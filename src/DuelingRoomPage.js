@@ -12,6 +12,7 @@ import { OpponentBoard, OpponentHand, RoomHostBoard, RoomHostHand, DuelingRoomDi
 import SideMenu from "./ComplexComponents/SideMenuWithButton"
 import CustomSideMenu from "./SideMenu"
 import removeFirst from './utils/removeFirst';
+import { isExtraDeckCard } from './utils/extraDeck';
 
 class DuelingRoomPage extends Component {
     constructor() {
@@ -247,8 +248,7 @@ class DuelingRoomPage extends Component {
         if (requestType == "Return-To-Hand") {
             boardCopy[cardZone][cardZoneIndex] = { card: { exists: false, defensePosition: false } }
             cardDetails.defensePosition = false
-            const extraDeckTypes = ["XYZ Monster", "Synchro Monster", "Fusion Monster", "Link Monster", "Synchro Tuner Monster"]
-            if (extraDeckTypes.includes(cardDetails.type)) {
+            if (isExtraDeckCard(cardDetails)) {
                 const modifiedExtraDeck = [...this.state.extraDeck, cardDetails]
                 this.setState({ [board]: boardCopy, extraDeck: modifiedExtraDeck, cardInfo: "" })
                 await alterBoard({ location: cardInfo, zone: boardCopy[cardZone], hostUsername: this.state.hostedBy })
@@ -294,8 +294,7 @@ class DuelingRoomPage extends Component {
 
         if (requestType == "Return-To-Hand") {
 
-            const extraDeckTypes = ["XYZ Monster", "Synchro Monster", "Fusion Monster", "Link Monster", "Synchro Tuner Monster"]
-            if (extraDeckTypes.includes(cardDetails.type)) {
+            if (isExtraDeckCard(cardDetails)) {
                 const modifiedExtraDeck = [...this.state.extraDeck, cardDetails]
                 removeFirst(graveyard, e => e.id === cardDetails.id);
                 boardCopy["graveyard"] = graveyard;
@@ -368,8 +367,7 @@ class DuelingRoomPage extends Component {
 
         if (requestType == "Return-To-Hand-BZ") {
 
-            const extraDeckTypes = ["XYZ Monster", "Synchro Monster", "Fusion Monster", "Link Monster", "Synchro Tuner Monster"]
-            if (extraDeckTypes.includes(cardDetails.type)) {
+            if (isExtraDeckCard(cardDetails)) {
                 const modifiedExtraDeck = [...this.state.extraDeck, cardDetails]
                 removeFirst(banishedZone, e => e.id === cardDetails.id);
                 boardCopy["banishedZone"] = banishedZone;

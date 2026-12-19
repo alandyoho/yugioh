@@ -1,4 +1,5 @@
 import { firestore, auth, storage, FieldValue, serverNow } from "./client"
+import { isExtraDeckCard } from "../src/utils/extraDeck"
 import NumericInput from 'react-native-numeric-input'
 
 
@@ -55,10 +56,9 @@ const deleteDeck = async (obj) => {
 }
 
 const deleteCard = async (obj) => {
-    const extraDeckTypes = ["XYZ Monster", "Synchro Monster", "Fusion Monster", "Link Monster", "Synchro Tuner Monster"]
     const { mainDeck, extraDeck } = await retrieveCardsFromDeck(obj)
 
-    if (extraDeckTypes.includes(obj.card.type)) {
+    if (isExtraDeckCard(obj.card)) {
         const filteredCard = extraDeck.filter(card => card.id != obj.card.id)
         firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).set({
             "extraDeck": filteredCard
@@ -72,9 +72,8 @@ const deleteCard = async (obj) => {
 }
 const removeCardsFromDeck = async (obj) => {
     //check quantity property.
-    const extraDeckTypes = ["XYZ Monster", "Synchro Monster", "Fusion Monster", "Link Monster", "Synchro Tuner Monster"]
     const { mainDeck, extraDeck } = await retrieveCardsFromDeck(obj)
-    if (extraDeckTypes.includes(obj.card.type)) {
+    if (isExtraDeckCard(obj.card)) {
         const filt = extraDeck.filter(card => card.id == obj.card.id)
         if (filt.length && obj.val == 0) {
             await deleteCard(obj)
@@ -193,9 +192,8 @@ const addCardsToDeck = async (obj) => {
 
 
 
-    const extraDeckTypes = ["XYZ Monster", "Synchro Monster", "Fusion Monster", "Link Monster", "Synchro Tuner Monster"]
 
-    if (extraDeckTypes.includes(obj.card.type)) {
+    if (isExtraDeckCard(obj.card)) {
         const { extraDeck } = await retrieveCardsFromDeck(obj)
         const filt = extraDeck.filter(card => card.id == obj.card.id)
         //check if card exists in "deck" model

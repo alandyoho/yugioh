@@ -20,6 +20,7 @@ import ShakeEventExpo from "./ShakeGestureLogic"
 import setNativeProps from './utils/setNativeProps';
 import removeFirst from './utils/removeFirst';
 import { Asset } from 'expo-asset';
+import { isExtraDeckCard } from './utils/extraDeck';
 // Token cards use a bundled image (they used to hotlink a wiki picture).
 const TOKEN_IMAGE = Asset.fromModule(require('../assets/default_card.png')).uri;
 
@@ -69,7 +70,6 @@ class DraggableDuelingRoomPage extends Component {
         this.popupBackgroundColorOpacity = "#FFF"
         this.popupOpacity = 1
     }
-    extraDeckTypes = ["XYZ Monster", "Synchro Monster", "Fusion Monster", "Link Monster", "Synchro Tuner Monster"]
     async componentDidMount() {
         const backgroundImages = [require("../assets/background-0.png"), require("../assets/background-1.png"), require("../assets/background-2.png"), require("../assets/background-3.png"), require("../assets/background-4.png"), require("../assets/background-5.png"), require("../assets/background-6.png"), require("../assets/background-7.png"), require("../assets/background-8.png"), require("../assets/background-9.png")]
         const randomNum = this.getRandomInt()
@@ -373,7 +373,7 @@ class DraggableDuelingRoomPage extends Component {
             }
         }
         //attempt to escape fuction if end card zone is invalid 
-        if (endCardZone === "extraDeck" && !(this.extraDeckTypes.includes(card.type)) || endCardZone === "mainDeck" && (this.extraDeckTypes.includes(card.type))) {
+        if (endCardZone === "extraDeck" && !(isExtraDeckCard(card)) || endCardZone === "mainDeck" && (isExtraDeckCard(card))) {
             this.toggleAppropriateZone(startCardZone)
             return console.log("bad request!")
         }
@@ -421,7 +421,7 @@ class DraggableDuelingRoomPage extends Component {
             card.set = false
             card.defensePosition = false
             if (endCardZone === "cancel") endCardZone = "hand"
-            if (endCardZone === "hand" && this.extraDeckTypes.includes(card.type)) {
+            if (endCardZone === "hand" && isExtraDeckCard(card)) {
                 this.setState(s => ({ extraDeck: [...s.extraDeck, card] }))
             } else {
                 endBoardCopy[endCardZone] = [...endBoardCopy[endCardZone], card] //update Locally
@@ -430,7 +430,7 @@ class DraggableDuelingRoomPage extends Component {
             this.toggleAppropriateZone(startCardZone)
         } else if (endCardZone === "MainDeckView" || endCardZone === "mainDeck") {
 
-            if (this.extraDeckTypes.includes(card.type)) {
+            if (isExtraDeckCard(card)) {
                 this.setState(s => ({ extraDeck: [...s.extraDeck, card] }))
             } else {
                 this.setState(s => ({ mainDeck: [...s.mainDeck, card] }))
@@ -439,7 +439,7 @@ class DraggableDuelingRoomPage extends Component {
                 this.toggleAppropriateZone(startCardZone)
             }
         } else if (endCardZone === "extraDeck") {
-            if (this.extraDeckTypes.includes(card.type)) {
+            if (isExtraDeckCard(card)) {
                 this.setState(s => ({ extraDeck: [...s.extraDeck, card] }))
                 this.toggleAppropriateZone(startCardZone)
             }
@@ -488,7 +488,7 @@ class DraggableDuelingRoomPage extends Component {
 
         let boardCopy = { ...this.state[thisBoard] }
         console.log(startCardZone, "=>", endCardZone)
-        if (endCardZone === "extraDeck" && !(this.extraDeckTypes.includes(card.type)) || endCardZone === "mainDeck" && (this.extraDeckTypes.includes(card.type))) {
+        if (endCardZone === "extraDeck" && !(isExtraDeckCard(card)) || endCardZone === "mainDeck" && (isExtraDeckCard(card))) {
             this.toggleAppropriateZone(startCardZone)
             return console.log("bad request!")
         }
@@ -541,7 +541,7 @@ class DraggableDuelingRoomPage extends Component {
                 card.counters = 0
             }
             if (endCardZone === "cancel") endCardZone = "hand"
-            if (endCardZone === "hand" && this.extraDeckTypes.includes(card.type)) {
+            if (endCardZone === "hand" && isExtraDeckCard(card)) {
                 this.setState(s => ({ extraDeck: [...s.extraDeck, card] }))
             } else {
                 if (card.desc !== "This card can be used as any Token.") {
@@ -562,7 +562,7 @@ class DraggableDuelingRoomPage extends Component {
             }
             let linkZones = [...this.state.linkZones]
             if (endCardZone === "cancel") endCardZone = "hand"
-            if (endCardZone === "hand" && this.extraDeckTypes.includes(card.type)) {
+            if (endCardZone === "hand" && isExtraDeckCard(card)) {
                 this.setState(s => ({ extraDeck: [...s.extraDeck, card] }))
             } else {
                 linkZones[startCardIndex] = { card: { defenseMode: false, exists: false } }
