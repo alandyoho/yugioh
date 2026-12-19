@@ -58,11 +58,6 @@ This is meant for a home network. Every signed-in player can read and write ever
 
 ## Local test accounts
 
-These were created while testing and exist only in this computer's `server/data`. They're test values, not real accounts:
-
-| Username       | Email                  | Password     |
-|----------------|------------------------|--------------|
-| `testduelist`  | `duelist@example.test` | `Duel-Test-2026`     |
-| `guestduelist` | `guest@example.test`   | `RL1J4R-Zcwgm`    |
+Testing created two accounts, `testduelist` (`duelist@example.test`) and `guestduelist` (`guest@example.test`). They exist only in this computer's `server/data`, and their passwords are in `server/data/TEST_ACCOUNTS.md`, which git ignores. To give one a new password, run `npm run reset-password -- <email>`.
 
 To start over without them, stop the server and delete `server/data`.
