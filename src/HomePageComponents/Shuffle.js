@@ -6,9 +6,9 @@ class Shuffle {
         var m = this.cards.length, t, i;
         while (m) {
             i = Math.floor(Math.random() * m--);
-            t = array[m];
-            array[m] = array[i];
-            array[i] = t;
+            t = this.cards[m];
+            this.cards[m] = this.cards[i];
+            this.cards[i] = t;
         }
         return this.cards;
     }

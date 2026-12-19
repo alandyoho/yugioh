@@ -8,14 +8,15 @@ import PhotoReel from './PhotoReel';
 import Dialog, { DialogContent, DialogTitle, DialogFooter, DialogButton, ScaleAnimation } from 'react-native-popup-dialog';
 import { DuelingRoomSelectPage, DeckSelectPage, DeckSelectPopup, SettingsPopup } from "./HomePageComponents"
 import { updateSelectedDeck, updatePreferences, updateUser, updateFriendsList, addFriendToList } from "./actions"
-import SideMenu from "react-native-side-menu"
+import SideMenu from "./ComplexComponents/SideMenuWithButton"
 import CustomSideMenu from "./SideMenu"
-import { Audio } from 'expo-av';
+import { createAudioPlayer } from 'expo-audio';
 import { FadeImage } from "./ComplexComponents"
 import * as Haptics from 'expo-haptics';
 import EditProfileForm from "./HomePageComponents/EditProfileForm"
 import FriendsPopup from "./HomePageComponents/FriendsPopup"
 import TouchableScale from 'react-native-touchable-scale';
+import setNativeProps from './utils/setNativeProps';
 
 
 
@@ -36,7 +37,7 @@ class HomePage extends Component {
             animatedValue: new Animated.Value(0),
             FadeViewZIndex: 20
         }
-        this.soundObject = new Audio.Sound();
+        this.soundObject = null;
         this.animatedValue = new Animated.Value(0)
         this.duelingRoomButtonAnimatedValue = new Animated.Value(1)
         this.deckConstructorButtonAnimatedValue = new Animated.Value(1)
@@ -55,7 +56,7 @@ class HomePage extends Component {
                 duration: 400,
             }).start();
             setTimeout(() => {
-                this.fadeView.setNativeProps({ zIndex: -1 })
+                setNativeProps(this.fadeView, { zIndex: -1 })
             }, 400)
         }, 1000)
 
@@ -65,8 +66,11 @@ class HomePage extends Component {
     }
     loadAndEnableAudio = async () => {
         try {
-            await this.soundObject.loadAsync(require('../assets/yugioh-theme2.mp3'));
-            await this.soundObject.playAsync();
+            if (!this.soundObject) {
+                this.soundObject = createAudioPlayer(require('../assets/yugioh-theme2.mp3'));
+                this.soundObject.loop = true;
+            }
+            this.soundObject.play();
             // Your sound is playing!
         } catch (error) {
             // An error occurred!
@@ -74,7 +78,7 @@ class HomePage extends Component {
     }
     stopAudio = async () => {
         try {
-            await this.soundObject.pauseAsync()
+            this.soundObject && this.soundObject.pause()
 
         } catch (err) {
 
@@ -83,7 +87,13 @@ class HomePage extends Component {
         // await this.soundObject.unloadAsync()
     }
     enableAudio = async () => {
-        await this.soundObject.playAsync()
+        await this.loadAndEnableAudio()
+    }
+    componentWillUnmount() {
+        if (this.soundObject) {
+            this.soundObject.remove();
+            this.soundObject = null;
+        }
     }
     fadeOutDuelingRoomSelectPage = (type) => {
         Animated.timing(this.state.duelingRoomSelectPageOpacity, { toValue: 0, useNativeDriver: true, }).start();

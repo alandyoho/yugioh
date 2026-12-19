@@ -4,11 +4,10 @@ import { Alert, ActivityIndicator, Keyboard, KeyboardAvoidingView, StyleSheet, T
 import { Button, Block, Input, Text } from '../components';
 import { theme } from '../constants';
 import * as ImagePicker from 'expo-image-picker'
-import * as Permissions from 'expo-permissions'
-import uuid from 'uuid';
+import { randomUUID } from 'expo-crypto';
 import defaultAvatarImage from "../../assets/default-image.jpg"
-import { storage, auth, firestore } from "../../Firebase/Fire"
-import { updateUserInfo } from "../../Firebase/FireMethods"
+import { storage, auth, firestore } from "../../backend/client"
+import { updateUserInfo } from "../../backend/methods"
 
 import { createUser } from "../actions"
 import { connect } from 'react-redux';
@@ -45,7 +44,7 @@ class SignUp extends Component {
     if (!errors.length) {
       const user = {
         email, username, password,
-        "imageURL": this.state.image || "https://www.silhouette.pics/images/quotes/english/general/yugi-muto-yugioh-yu-gi-52650-91229.jpg"
+        "imageURL": this.state.image || null
       }
 
       //check if user email exists as authenticated user
@@ -60,7 +59,7 @@ class SignUp extends Component {
 
   }
   _pickImage = async () => {
-    await Permissions.askAsync(Permissions.CAMERA_ROLL);
+    await ImagePicker.requestMediaLibraryPermissionsAsync();
     let pickerResult = await ImagePicker.launchImageLibraryAsync({
       allowsEditing: true,
       aspect: [4, 3],
@@ -72,8 +71,8 @@ class SignUp extends Component {
     try {
       this.setState({ uploading: true });
 
-      if (!pickerResult.cancelled) {
-        uploadUrl = await this.uploadImageAsync(pickerResult.uri);
+      if (!pickerResult.canceled) {
+        const uploadUrl = await this.uploadImageAsync(pickerResult.assets[0].uri);
         this.setState({ image: uploadUrl });
 
       }
@@ -101,13 +100,13 @@ class SignUp extends Component {
     });
     const ref = storage
       .ref()
-      .child(uuid.v4());
+      .child(randomUUID());
     const snapshot = await ref.put(blob);
-    blob.close();
+    if (typeof blob.close === "function") blob.close();
     return await snapshot.ref.getDownloadURL();
   }
   signUp = async (user) => {
-    //create auth user in firebase
+    //create the account on the local server
     try {
       await firestore.collection("users").doc(user.username).get()
         .then(async (docSnapshot) => {
@@ -126,9 +125,13 @@ class SignUp extends Component {
             )
             //update redux store with user info
             this.props.createUser(user)
+            // Write the profile before signing back in: signing in triggers the auth listener,
+            // which loads this document and would find nothing if it came second.
+            // The password is never stored in Firestore.
+            const { password, ...profile } = user
+            await updateUserInfo(profile)
             await auth.signOut()
             await auth.signInWithEmailAndPassword(user.email, user.password)
-            await updateUserInfo({ ...user, password: "" })
           }
         });
       //users can currently overwrite other usernames during signUp
@@ -136,8 +139,12 @@ class SignUp extends Component {
 
 
     } catch (err) {
-      if (err.toString() === "Error: Password should be at least 6 characters") {
+      if (err.code === "auth/weak-password") {
         Alert.alert("Password must have at least six characters.")
+      } else if (err.code === "auth/email-already-in-use") {
+        Alert.alert("An account with that email already exists. Please log in.")
+      } else if (err.code === "auth/invalid-email") {
+        Alert.alert("That email address isn't valid.")
       } else {
         Alert.alert(err.toString())
       }
@@ -157,7 +164,7 @@ class SignUp extends Component {
         <Block padding={[0, theme.sizes.base * 2]}>
           <Text h1 bold>Sign Up</Text>
           <TouchableOpacity style={styles.avatarContainer} onPress={this._pickImage}>
-            <Image style={styles.avatar} source={defaultAvatarImage} source={this.state.uploading ? { uri: "https://ro-echs.sourceinfosys.com/resources/res_internal/img/loader.gif" } : (this.state.image ? { uri: this.state.image } : defaultAvatarImage)} />
+            <Image style={styles.avatar} source={this.state.uploading ? require("../../assets/loading.gif") : (this.state.image ? { uri: this.state.image } : defaultAvatarImage)} />
           </TouchableOpacity>
           <Block middle>
             <Input

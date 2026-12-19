@@ -1,11 +1,11 @@
 import React, { Component } from 'react';
 import { TouchableOpacity, Alert, View, Image, Dimensions, StyleSheet, Text, Animated, TextInput, TouchableWithoutFeedback, Keyboard, LayoutAnimation, DeviceEventEmitter, ActivityIndicator, SectionList } from "react-native"
 import CoverFlow from 'react-native-coverflow';
-import { functions } from "../Firebase/Fire"
+import searchCards from "./api/searchCards"
 import { FlatList } from 'react-native-gesture-handler';
 import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
-import { retrieveCardsFromDeck, addCardsToDeck, deleteCard, removeCardsFromDeck } from "../Firebase/FireMethods"
+import { retrieveCardsFromDeck, addCardsToDeck, deleteCard, removeCardsFromDeck } from "../backend/methods"
 import { FadeScaleImage, SwipeableRow, ShakingImage } from './ComplexComponents';
 import CARDS from "./cards.js"
 import Dialog, { DialogContent, DialogTitle, DialogFooter, DialogButton, ScaleAnimation, SlideAnimation } from 'react-native-popup-dialog';
@@ -67,7 +67,7 @@ class ExtraDeckDeckConstructor extends Component {
     search = async (cardName) => {
         this.setState({ loading: true })
         try {
-            const { data } = await functions.httpsCallable("searchResults")({ name: cardName, type: this.state.cardType })
+            const { data } = await searchCards({ name: cardName, type: this.state.cardType })
             data && this.setState({ cards: data })
         } catch (err) {
             console.error(err)
@@ -186,7 +186,7 @@ class ExtraDeckDeckConstructor extends Component {
                         <Text style={{
                             paddingVertical: 10,
                             paddingHorizontal: 20,
-                            backgroundColor: "transparent",
+                            
                             fontWeight: "800",
                             fontSize: 20,
                             backgroundColor: "#FFF"
@@ -267,16 +267,7 @@ const styles = StyleSheet.create({
         borderColor: '#fff',
         borderRadius: 10,
     },
-    panelStyles: {
-        flex: 1,
-        backgroundColor: 'white',
-        flexDirection: "column",
-        justifyContent: "flex-start",
-        alignItems: 'center',
-        borderTopLeftRadius: 25,
-        borderTopRightRadius: 25,
-        padding: 20
-    },
+    
     container: {
         flex: 1,
         backgroundColor: '#FFF',

@@ -4,53 +4,33 @@ import { Alert, ActivityIndicator, Keyboard, KeyboardAvoidingView, StyleSheet } 
 import { Button, Block, Input, Text } from '../components';
 import { theme } from '../constants';
 
-const VALID_EMAIL = "contact@react-ui-kit.com";
-
 export default class Forgot extends Component {
   state = {
-    email: VALID_EMAIL,
+    email: '',
     errors: [],
     loading: false,
   }
 
+  // There's no email service on the local server, so a forgotten password is reset by
+  // whoever runs it (`npm run reset-password -- <email>` in the server folder).
   handleForgot() {
     const { navigation } = this.props;
-    const { email } = this.state;
-    const errors = [];
-
+    const email = this.state.email.trim();
     Keyboard.dismiss();
-    this.setState({ loading: true });
 
-    // check with backend API or with some static data
-    if (email !== VALID_EMAIL) {
-      errors.push('email');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      this.setState({ errors: ['email'] });
+      Alert.alert('Error', 'Please check your email address.', [{ text: 'Try again' }], { cancelable: false });
+      return;
     }
 
-    this.setState({ errors, loading: false });
-
-    if (!errors.length) {
-      Alert.alert(
-        'Password sent!',
-        'Please check you email.',
-        [
-          {
-            text: 'OK', onPress: () => {
-              navigation.navigate('Login')
-            }
-          }
-        ],
-        { cancelable: false }
-      )
-    } else {
-      Alert.alert(
-        'Error',
-        'Please check you Email address.',
-        [
-          { text: 'Try again', }
-        ],
-        { cancelable: false }
-      )
-    }
+    this.setState({ errors: [] });
+    Alert.alert(
+      'Ask the server owner',
+      `Passwords can't be emailed from this server. Ask the person who runs it to reset the password for ${email}. They'll give you a temporary one, which you can change from your profile.`,
+      [{ text: 'OK', onPress: () => navigation.navigate('Login') }],
+      { cancelable: false }
+    );
   }
 
   render() {

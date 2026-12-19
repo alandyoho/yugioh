@@ -1,19 +1,22 @@
 import React, { Component } from 'react';
 import {
     View,
-    Image, Dimensions, Animated
+    Image, Dimensions, Animated, Platform
 } from 'react-native';
-import * as firebase from "firebase"
+import { auth } from '../backend/client';
 import { createUser, updateDeckList, updatePreferences, updateStoredCardsList } from "./actions"
 import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
-import { retrieveDeckInfo, retrieveCardsFromDeck, updateUser } from "../Firebase/FireMethods"
+import { retrieveDeckInfo, retrieveCardsFromDeck, updateUser } from "../backend/methods"
 import { Asset } from 'expo-asset';
 import * as Font from "expo-font"
 import { FadeImage } from "./ComplexComponents"
 import MatrixRegularSmallCaps from "../assets/MatrixRegularSmallCaps.ttf"
-import { AsyncStorage } from 'react-native';
-import * as FileSystem from 'expo-file-system';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as FileSystem from 'expo-file-system/legacy';
+
+// The web build has no file system, so card images are loaded straight from their URLs there.
+const HAS_FILE_SYSTEM = Platform.OS !== 'web';
 
 function cacheImages(images) {
     return images.map(image => {
@@ -35,16 +38,18 @@ class AuthLoadingScreen extends Component {
             loaded: false,
             animatedValue: new Animated.Value(0)
         }
-        this.ifNecessaryCreateDirectory()
-        this.authSubscription()
     }
     componentDidMount() {
         Animated.timing(this.state.animatedValue, {
             toValue: 150,
-            duration: 1500
+            duration: 1500,
+            useNativeDriver: false,
         }).start();
+        this.ifNecessaryCreateDirectory().catch(e => console.info("ERROR", e))
+        this.authSubscription()
     }
     ifNecessaryCreateDirectory = async () => {
+        if (!HAS_FILE_SYSTEM) return
         const metaDataDir = await FileSystem.getInfoAsync(FileSystem.documentDirectory + "CARD_IMAGES");
         const isDir = metaDataDir.isDirectory;
         if (!isDir) {
@@ -62,7 +67,7 @@ class AuthLoadingScreen extends Component {
             try {
                 const storedCards = await FileSystem.readDirectoryAsync(FileSystem.documentDirectory + "CARD_IMAGES")
                 console.log("stored cards {1}", storedCards)
-                storedCardsAsObj = storedCards.reduce(function (result, item, index, array) {
+                const storedCardsAsObj = storedCards.reduce(function (result, item, index, array) {
                     result[item] = true; //a, b, c
                     return result;
                 }, {})
@@ -113,11 +118,12 @@ class AuthLoadingScreen extends Component {
         }
     };
     createEntry = async (uri) => {
+        if (!HAS_FILE_SYSTEM) return { exists: true, uri }
         let parsedURI;
         if (!uri.includes("ygoprodeck.com")) {
             parsedURI = uri.slice(uri.indexOf("/o/") + 3, uri.indexOf("?"))
         } else {
-            parsedURI = uri.slice(uri.indexOf("/pics_small/") + 12, uri.indexOf(".jpg"))
+            parsedURI = uri.split("?")[0].split("/").pop().replace(/\.jpg$/, "")
             // console.log("card is from ygoprodeck", parsedURI)
         }
         try {
@@ -129,12 +135,13 @@ class AuthLoadingScreen extends Component {
         }
     }
     retrieveEntry = async (uri) => {
+        if (!HAS_FILE_SYSTEM) return { exists: true, uri }
         let parsedURI;
         if (!uri.includes("ygoprodeck.com")) {
             parsedURI = uri.slice(uri.indexOf("/o/") + 3, uri.indexOf("?"))
             // console.log("card is not from ygoprodeck", parsedURI)
         } else {
-            parsedURI = uri.slice(uri.indexOf("/pics_small/") + 12, uri.indexOf(".jpg"))
+            parsedURI = uri.split("?")[0].split("/").pop().replace(/\.jpg$/, "")
             // console.log("lookup uri", parsedURI)
         }
         try {
@@ -146,15 +153,17 @@ class AuthLoadingScreen extends Component {
         }
     }
     retrieveDocumentInfo = async () => {
+        if (!HAS_FILE_SYSTEM) return
         try {
             const info = await FileSystem.getInfoAsync(FileSystem.documentDirectory + "CARD_IMAGES")
         } catch (e) {
             console.log("error :(", e)
         }
     }
-    authSubscription = async () => {
-        await setTimeout(async () => {
-            await firebase.auth().onAuthStateChanged(async (user) => {
+    authSubscription = () => {
+        // Give the intro animation time to play before leaving this screen.
+        this.authTimer = setTimeout(() => {
+            this.unsubscribeAuth = auth.onAuthStateChanged(async (user) => {
                 console.log("auth listener firing")
                 console.log("user!!", user)
                 if (user && user.displayName) {
@@ -217,7 +226,9 @@ class AuthLoadingScreen extends Component {
                         this.props.navigation.navigate("App")
                         this.props.updateDeckList(userFromDB.decks)
                     } catch (err) {
+                        // Without this the app sat on the loading screen forever when the profile couldn't be loaded.
                         console.error(err)
+                        this.props.navigation.navigate("Auth")
                     }
                 } else {
                     await this._loadAssetsAsync()

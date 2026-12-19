@@ -1,14 +1,15 @@
 import React, { Component } from "react"
-import { StyleSheet, View, Dimensions, Image, Text, Animated, ImageBackground, LayoutAnimation, ActionSheetIOS, ActivityIndicator, Alert } from 'react-native';
+import { StyleSheet, View, Dimensions, Image, Text, Animated, ImageBackground, LayoutAnimation, ActivityIndicator, Alert } from 'react-native';
+import showActionSheet from './utils/showActionSheet';
 import { FadeScaleImage, FadeScaleText, DraggableCardInHand, DraggableCardInPopup, DraggableCardOnField, RequestAccessToOpponentGraveyardPopup } from "./ComplexComponents"
 import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
 import { createUser, updateSelectedDeck } from "./actions"
-import { retrieveCardsFromDeck, retrieveDeckInfo, leaveDuel, alterBoard, alterLinkZone, requestAccessToGraveyard, dismissRequestAccessToGraveyard, approveAccessToGraveyard, updateLifePoints, highlightCard, requestAccessToHand, dismissRequestAccessToHand, approveAccessToHand } from "../Firebase/FireMethods"
-import { firestore } from "../Firebase/Fire"
+import { ROOM_HEARTBEAT_MS, keepRoomAlive, retrieveCardsFromDeck, retrieveDeckInfo, leaveDuel, alterBoard, alterLinkZone, requestAccessToGraveyard, dismissRequestAccessToGraveyard, approveAccessToGraveyard, updateLifePoints, highlightCard, requestAccessToHand, dismissRequestAccessToHand, approveAccessToHand } from "../backend/methods"
+import { firestore } from "../backend/client"
 import { TouchableOpacity, FlatList } from 'react-native-gesture-handler';
 import { GameLogic } from "./DuelingRoomPageComponents"
-import SideMenu from "react-native-side-menu"
+import SideMenu from "./ComplexComponents/SideMenuWithButton"
 import CustomSideMenu from "./SideMenu"
 import Dialog, { DialogContent, ScaleAnimation, SlideAnimation } from 'react-native-popup-dialog';
 import DraggableOpponentBoard from "./DraggableOpponentBoard"
@@ -16,6 +17,11 @@ import * as Haptics from 'expo-haptics';
 import LifePointsCircle from "./LifePointsCircle"
 import CardFlip from './react-native-card-flip';
 import ShakeEventExpo from "./ShakeGestureLogic"
+import setNativeProps from './utils/setNativeProps';
+import removeFirst from './utils/removeFirst';
+import { Asset } from 'expo-asset';
+// Token cards use a bundled image (they used to hotlink a wiki picture).
+const TOKEN_IMAGE = Asset.fromModule(require('../assets/default_card.png')).uri;
 
 class DraggableDuelingRoomPage extends Component {
     constructor() {
@@ -65,7 +71,7 @@ class DraggableDuelingRoomPage extends Component {
     }
     extraDeckTypes = ["XYZ Monster", "Synchro Monster", "Fusion Monster", "Link Monster", "Synchro Tuner Monster"]
     async componentDidMount() {
-        const backgroundImages = [require("../assets/background-0.png"), require("../assets/background-1.png"), require("../assets/background-2.png"), require("../assets/background-3.png"), require("../assets/background-4.png"), require("../assets/background-5.png"), require("../assets/background-6.png"), require("../assets/background-7.png"), , require("../assets/background-8.png"), require("../assets/background-9.png")]
+        const backgroundImages = [require("../assets/background-0.png"), require("../assets/background-1.png"), require("../assets/background-2.png"), require("../assets/background-3.png"), require("../assets/background-4.png"), require("../assets/background-5.png"), require("../assets/background-6.png"), require("../assets/background-7.png"), require("../assets/background-8.png"), require("../assets/background-9.png")]
         const randomNum = this.getRandomInt()
         // const sensorsEnabled = await Accelerometer.isAvailableAsync()
         ShakeEventExpo.addListener(() => {
@@ -117,11 +123,18 @@ class DraggableDuelingRoomPage extends Component {
         const thisBoard = hosting ? "hostBoard" : "guestBoard"
         const thatBoard = hosting ? "guestBoard" : "hostBoard"
         this.setState({ hosting, hostedBy, thisBoard, thatBoard })
-        firestore.collection("rooms").doc(hostedBy)
+        this.stopListeningToRoom()
+        if (hosting) {
+            keepRoomAlive(hostedBy)
+            this.roomHeartbeat = setInterval(() => keepRoomAlive(hostedBy), ROOM_HEARTBEAT_MS)
+        }
+        this.unsubscribeFromRoom = firestore.collection("rooms").doc(hostedBy)
             .onSnapshot(async doc => {
                 if (doc.exists) {
-                    const { guestBoard, hostBoard, opponent, host, linkZones } = doc.data()
+                    const room = doc.data()
+                    const { guestBoard, hostBoard, opponent, host, linkZones } = room
                     this.setState({ guestBoard, hostBoard, opponent, host, linkZones, boardsRetrieved: true })
+                    const myBoard = room[thisBoard]
 
                     if (this.state.initializeNewGame && opponent) {
                         this.onOpponentJoin()
@@ -129,13 +142,13 @@ class DraggableDuelingRoomPage extends Component {
                         this.setState({ initializeNewGame: false, opponentData })
                         this.initialDraw()
                     }
-                    if (this.state[thisBoard].requestingAccessToHand.popupVisible) {
+                    if (myBoard.requestingAccessToHand.popupVisible) {
                         if (!this.state.requestingAccessToHand) {
                             this.setState({ requestingAccessToHand: true })
                             const options = ["Deny", "Approve"]
-                            ActionSheetIOS.showActionSheetWithOptions(
+                            showActionSheet(
                                 {
-                                    title: `${this.state.opponent === this.props.user.username ? this.state.hostedBy : this.state.opponent} would like to see your hand`,
+                                    title: `${opponent === this.props.user.username ? hostedBy : opponent} would like to see your hand`,
                                     options: options,
                                     // cancelButtonIndex: 0,
                                     tintColor: "black"
@@ -144,7 +157,7 @@ class DraggableDuelingRoomPage extends Component {
                             );
                         }
 
-                    } else if (this.state[thisBoard].requestingAccessToHand.approved) {
+                    } else if (myBoard.requestingAccessToHand.approved) {
                         this.flipOpponentHand()
 
                         // setTimeout(() => {
@@ -164,8 +177,9 @@ class DraggableDuelingRoomPage extends Component {
     initialDraw = async () => {
         const { mainDeck, extraDeck } = await retrieveCardsFromDeck({ username: this.props.user.username, deck: this.props.selectedDeck })
         GameLogic.shared.addUser(this.props.user.username)
-        this.setState({ selectedDeck: this.props.selectedDeck, mainDeck: GameLogic.shared.initialShuffleDeck(mainDeck), extraDeck: GameLogic.shared.alphabetize(extraDeck) })
-        const { shallowCards, drawnCards } = GameLogic.shared.initialDraw(this.state.mainDeck)
+        const shuffledDeck = GameLogic.shared.initialShuffleDeck(mainDeck)
+        this.setState({ selectedDeck: this.props.selectedDeck, mainDeck: shuffledDeck, extraDeck: GameLogic.shared.alphabetize(extraDeck) })
+        const { shallowCards, drawnCards } = GameLogic.shared.initialDraw(shuffledDeck)
         await alterBoard({ hostUsername: this.state.hostedBy, location: [this.state.thisBoard, "hand"], zone: [...drawnCards] })
 
         this.setState({ mainDeck: shallowCards })
@@ -186,13 +200,13 @@ class DraggableDuelingRoomPage extends Component {
         this.setState({ popupZoneCoords: zones })
     }
     clearPopupZoneBackgrounds = () => {
-        this[`_SendToBanishedZone0`].setNativeProps({
+        setNativeProps(this[`_SendToBanishedZone0`], {
             backgroundColor: "transparent"
         });
-        this[`_SendToGraveyard0`].setNativeProps({
+        setNativeProps(this[`_SendToGraveyard0`], {
             backgroundColor: "transparent"
         });
-        this[`_MainDeckView0`].setNativeProps({
+        setNativeProps(this[`_MainDeckView0`], {
             backgroundColor: "transparent"
         });
     }
@@ -257,12 +271,12 @@ class DraggableDuelingRoomPage extends Component {
         }
     }
     raiseSelectedZone = ([zone, idx]) => {
-        this[`_${zone}${idx}`].setNativeProps({
+        setNativeProps(this[`_${zone}${idx}`], {
             zIndex: 100,
         });
     }
     lowerSelectedZone = ([zone, idx]) => {
-        this[`_${zone}${idx}`].setNativeProps({
+        setNativeProps(this[`_${zone}${idx}`], {
             zIndex: 0,
         });
     }
@@ -275,42 +289,42 @@ class DraggableDuelingRoomPage extends Component {
             this.clearZoneBackgrounds()
         }
         if (zone !== "cancel") {
-            this[`_${zone}${idx}`].setNativeProps({
+            setNativeProps(this[`_${zone}${idx}`], {
                 backgroundColor: "#ADD8E6",
             });
         }
     }
     clearZoneBackgrounds = () => {
         for (let i = 1; i < 6; i++) {
-            this[`_m1${i}`].setNativeProps({
+            setNativeProps(this[`_m1${i}`], {
                 backgroundColor: "transparent",
             });
-            this[`_st${i}`].setNativeProps({
+            setNativeProps(this[`_st${i}`], {
                 backgroundColor: "transparent"
             });
         }
-        this[`_st6`].setNativeProps({
+        setNativeProps(this[`_st6`], {
             backgroundColor: "transparent"
         });
-        this[`_cancel0`].setNativeProps({
+        setNativeProps(this[`_cancel0`], {
             backgroundColor: "transparent"
         });
-        this[`_banishedZone0`].setNativeProps({
+        setNativeProps(this[`_banishedZone0`], {
             backgroundColor: "transparent"
         });
-        this[`_graveyard0`].setNativeProps({
+        setNativeProps(this[`_graveyard0`], {
             backgroundColor: "transparent"
         });
-        this[`_mainDeck0`].setNativeProps({
+        setNativeProps(this[`_mainDeck0`], {
             backgroundColor: "transparent"
         });
-        this["_extraDeck0"].setNativeProps({
+        setNativeProps(this["_extraDeck0"], {
             backgroundColor: "transparent"
         })
-        this["_linkZone0"].setNativeProps({
+        setNativeProps(this["_linkZone0"], {
             backgroundColor: "transparent"
         })
-        this["_linkZone1"].setNativeProps({
+        setNativeProps(this["_linkZone1"], {
             backgroundColor: "transparent"
         })
     }
@@ -365,21 +379,25 @@ class DraggableDuelingRoomPage extends Component {
         }
 
         if (startCardZone === "MainDeckView") {
-            let filteredDeck = [...this.state.mainDeck]
-            filteredDeck.splice(filteredDeck.findIndex(e => e.id === card.id), 1)
-            this.setState({ mainDeck: filteredDeck })
+            this.setState(s => {
+                const mainDeck = [...s.mainDeck]
+                removeFirst(mainDeck, e => e.id === card.id)
+                return { mainDeck }
+            })
         } else if (startCardZone === "SendToGraveyard") {
             let graveyard = startBoardCopy["graveyard"]
-            graveyard.splice(graveyard.findIndex(e => e.id === card.id), 1);
+            removeFirst(graveyard, e => e.id === card.id);
             await alterBoard({ location: [startBoard, "graveyard"], zone: graveyard, hostUsername: this.state.hostedBy })
         } else if (startCardZone === "SendToBanishedZone") {
             let banishedZone = startBoardCopy["banishedZone"]
-            banishedZone.splice(banishedZone.findIndex(e => e.id === card.id), 1);
+            removeFirst(banishedZone, e => e.id === card.id);
             await alterBoard({ location: [startBoard, "banishedZone"], zone: banishedZone, hostUsername: this.state.hostedBy })
         } else if (startCardZone === "ExtraDeckView") {
-            let filteredDeck = [...this.state.extraDeck]
-            filteredDeck.splice(filteredDeck.findIndex(e => e.id === card.id), 1)
-            this.setState({ extraDeck: filteredDeck })
+            this.setState(s => {
+                const extraDeck = [...s.extraDeck]
+                removeFirst(extraDeck, e => e.id === card.id)
+                return { extraDeck }
+            })
         }
         if (endCardZone === "SendToBanishedZone" || endCardZone === "SendToGraveyard") {
             startBoardCopy[types[endCardZone]] = [...startBoardCopy[types[endCardZone]], card] //update Locally
@@ -404,7 +422,7 @@ class DraggableDuelingRoomPage extends Component {
             card.defensePosition = false
             if (endCardZone === "cancel") endCardZone = "hand"
             if (endCardZone === "hand" && this.extraDeckTypes.includes(card.type)) {
-                this.setState({ extraDeck: [...this.state.extraDeck, card] })
+                this.setState(s => ({ extraDeck: [...s.extraDeck, card] }))
             } else {
                 endBoardCopy[endCardZone] = [...endBoardCopy[endCardZone], card] //update Locally
                 await alterBoard({ location: [endBoard, endCardZone], zone: endBoardCopy[endCardZone], hostUsername: this.state.hostedBy })
@@ -413,18 +431,16 @@ class DraggableDuelingRoomPage extends Component {
         } else if (endCardZone === "MainDeckView" || endCardZone === "mainDeck") {
 
             if (this.extraDeckTypes.includes(card.type)) {
-                this.setState({ extraDeck: [...this.state.extraDeck, card] })
+                this.setState(s => ({ extraDeck: [...s.extraDeck, card] }))
             } else {
-                this.setState({ mainDeck: [...this.state.mainDeck, card] })
+                this.setState(s => ({ mainDeck: [...s.mainDeck, card] }))
             }
             if (endCardZone === "mainDeck") {
                 this.toggleAppropriateZone(startCardZone)
             }
         } else if (endCardZone === "extraDeck") {
             if (this.extraDeckTypes.includes(card.type)) {
-                let extraDeck = [...this.state.extraDeck]
-                extraDeck.push(card)
-                this.setState({ extraDeck })
+                this.setState(s => ({ extraDeck: [...s.extraDeck, card] }))
                 this.toggleAppropriateZone(startCardZone)
             }
         } else if (endCardZone === "linkZone") {
@@ -442,14 +458,17 @@ class DraggableDuelingRoomPage extends Component {
             await alterLinkZone({ location: ["linkZones"], updates: linkZoneCopy, hostUsername: this.state.hostedBy })
             this.toggleAppropriateZone(startCardZone)
         }
-        this.setState({ [endBoard]: boardCopy })
-        if (startCardZone === "MainDeckView") {
-            if (!this.state.mainDeck.length) this.toggleMainDeckPopup()
-        } else if (startCardZone === "SendToGraveyard") {
-            if (!this.state[thisBoard].graveyard.length) this.toggleGraveyardPopup()
-        } else if (startCardZone === "SendToBanishedZone") {
-            if (!this.state[thisBoard].banishedZone.length) this.toggleBanishedZonePopup()
-        }
+        // Close the viewer once its last card is gone. The callback runs after React applies
+        // the updates above, so it sees the new deck rather than the old one.
+        this.setState({ [endBoard]: boardCopy }, () => {
+            if (startCardZone === "MainDeckView") {
+                if (!this.state.mainDeck.length) this.toggleMainDeckPopup()
+            } else if (startCardZone === "SendToGraveyard") {
+                if (!this.state[thisBoard].graveyard.length) this.toggleGraveyardPopup()
+            } else if (startCardZone === "SendToBanishedZone") {
+                if (!this.state[thisBoard].banishedZone.length) this.toggleBanishedZonePopup()
+            }
+        })
     }
     toggleAppropriateZone = (startCardZone) => {
         if (startCardZone === "MainDeckView") {
@@ -523,7 +542,7 @@ class DraggableDuelingRoomPage extends Component {
             }
             if (endCardZone === "cancel") endCardZone = "hand"
             if (endCardZone === "hand" && this.extraDeckTypes.includes(card.type)) {
-                this.setState({ extraDeck: [...this.state.extraDeck, card] })
+                this.setState(s => ({ extraDeck: [...s.extraDeck, card] }))
             } else {
                 if (card.desc !== "This card can be used as any Token.") {
                     boardCopy[startCardZone][startCardIndex] = { card: { defenseMode: false, exists: false } }
@@ -544,7 +563,7 @@ class DraggableDuelingRoomPage extends Component {
             let linkZones = [...this.state.linkZones]
             if (endCardZone === "cancel") endCardZone = "hand"
             if (endCardZone === "hand" && this.extraDeckTypes.includes(card.type)) {
-                this.setState({ extraDeck: [...this.state.extraDeck, card] })
+                this.setState(s => ({ extraDeck: [...s.extraDeck, card] }))
             } else {
                 linkZones[startCardIndex] = { card: { defenseMode: false, exists: false } }
                 boardCopy[endCardZone].push(card)
@@ -636,13 +655,13 @@ class DraggableDuelingRoomPage extends Component {
         const filteredHand = [...boardCopy.hand]
         if (requestType === "SendToGraveyard" || requestType === "SendToBanishedZone" || requestType === "SendToMainDeck") {
             if (requestType === "SendToMainDeck") {
-                this.setState({ mainDeck: [...this.state.mainDeck, card] })
-                filteredHand.splice(filteredHand.findIndex(e => e.id === card.id), 1);
+                this.setState(s => ({ mainDeck: [...s.mainDeck, card] }))
+                removeFirst(filteredHand, e => e.id === card.id);
                 boardCopy.hand = filteredHand
                 await alterBoard({ location: [thisBoard, "hand"], hostUsername: this.state.hostedBy, zone: filteredHand })
             } else {
                 boardCopy[cardZone].push(card)
-                filteredHand.splice(filteredHand.findIndex(e => e.id === card.id), 1);
+                removeFirst(filteredHand, e => e.id === card.id);
                 boardCopy.hand = filteredHand
                 // this.setState({ [thisBoard]: boardCopy })
                 await alterBoard({ location: [thisBoard, cardZone], hostUsername: this.state.hostedBy, zone: boardCopy[cardZone] })
@@ -673,7 +692,7 @@ class DraggableDuelingRoomPage extends Component {
 
             }
             boardCopy[cardZone][cardZoneIndex] = card
-            filteredHand.splice(filteredHand.findIndex(e => e.id === card.id), 1);
+            removeFirst(filteredHand, e => e.id === card.id);
             boardCopy.hand = filteredHand
             await alterBoard({ location: [thisBoard, cardZone], hostUsername: this.state.hostedBy, zone: boardCopy[cardZone] })
             await alterBoard({ location: [thisBoard, "hand"], hostUsername: this.state.hostedBy, zone: filteredHand })
@@ -693,7 +712,7 @@ class DraggableDuelingRoomPage extends Component {
         } else if (location[0] === "linkZone") {
 
         } else {
-            ActionSheetIOS.showActionSheetWithOptions(
+            showActionSheet(
                 {
                     options: options[location[0]],
                     cancelButtonIndex: 0,
@@ -727,7 +746,7 @@ class DraggableDuelingRoomPage extends Component {
             } else {
                 options = ["Cancel", "Add Counter", "Remove Counter", "Examine"]
             }
-            ActionSheetIOS.showActionSheetWithOptions(
+            showActionSheet(
                 {
                     options: options,
                     cancelButtonIndex: 0,
@@ -778,7 +797,7 @@ class DraggableDuelingRoomPage extends Component {
     presentDeckOptions = () => {
         if (this.state.mainDeck.length > 0) {
             let options = ["Cancel", "Draw", "Shuffle", "Mill", "View"]
-            ActionSheetIOS.showActionSheetWithOptions(
+            showActionSheet(
                 {
                     options: options,
                     cancelButtonIndex: 0,
@@ -839,18 +858,6 @@ class DraggableDuelingRoomPage extends Component {
         const boardCopy = this.state[board]
         const modifiedHand = GameLogic.shared.shuffleDeck([...boardCopy.hand])
         await alterBoard({ location: [board, "hand"], hostUsername: this.state.hostedBy, zone: modifiedHand })
-    }
-    drawCard = async () => {
-        const mainDeck = [...this.state.mainDeck]
-        if (mainDeck.length) {
-            const { drewCard, shallowCards } = GameLogic.shared.drawCard(mainDeck)
-            const board = this.state.thisBoard
-            const boardCopy = this.state[board]
-            const modifiedHand = [...boardCopy.hand, drewCard]
-            boardCopy.hand = modifiedHand
-            this.setState({ [board]: boardCopy, mainDeck: shallowCards })
-            await alterBoard({ location: [board, "hand"], hostUsername: this.state.hostedBy, zone: modifiedHand })
-        }
     }
     drawCard = async () => {
         const mainDeck = [...this.state.mainDeck]
@@ -933,7 +940,7 @@ class DraggableDuelingRoomPage extends Component {
             toValue: 0,
             duration: 1000
         }).start();
-        this.waitingForOpponentView.setNativeProps({
+        setNativeProps(this.waitingForOpponentView, {
             zIndex: -100
         })
     }
@@ -964,7 +971,18 @@ class DraggableDuelingRoomPage extends Component {
     toggleBanishedZonePopup = () => {
         this.setState({ banishedZonePopupVisible: !this.state.banishedZonePopupVisible })
     }
+    stopListeningToRoom = () => {
+        if (this.unsubscribeFromRoom) this.unsubscribeFromRoom()
+        this.unsubscribeFromRoom = null
+        clearInterval(this.roomHeartbeat)
+        this.roomHeartbeat = null
+    }
+    componentWillUnmount() {
+        this.stopListeningToRoom()
+        ShakeEventExpo.removeListener()
+    }
     leaveDuel = async () => {
+        this.stopListeningToRoom()
         ShakeEventExpo.removeListener()
         leaveDuel([this.props.user.username, this.state.hostedBy])
         try {
@@ -995,10 +1013,10 @@ class DraggableDuelingRoomPage extends Component {
 
         updateLifePoints({ hostUsername: this.state.hostedBy, location: [thisBoard, "lifePoints"], lifePoints })
         if (this.state.lifePointsCircleExpanded) {
-            this.userInfoView.setNativeProps({ right: null })
+            setNativeProps(this.userInfoView, { right: null })
             this.setState({ lifePointsCircleExpanded: false })
         } else {
-            this.userInfoView.setNativeProps({ right: 0 })
+            setNativeProps(this.userInfoView, { right: 0 })
             this.setState({ lifePointsCircleExpanded: true })
 
         }
@@ -1046,7 +1064,7 @@ class DraggableDuelingRoomPage extends Component {
         const thatHandLength = boardsRetrieved && Array(thatHand.length).fill("")
         const draggableCardOnFieldProps = { storedCards: this.props.storedCards, manageCardOnField: this.manageCardOnField, raiseSelectedZone: this.raiseSelectedZone, lowerSelectedZone: this.lowerSelectedZone, clearZoneBackgrounds: this.clearZoneBackgrounds, highlightClosestZone: this.highlightClosestZone, coords: coords, toggleHandZone: this.toggleHandZone, examineCard: this.examineCard, dismissExaminePopup: () => this.setState({ examinePopupVisible: false }), flipCardPosition: this.flipCardPosition }
         const HALFWIDTH = Dimensions.get("window").width / 2
-        const token = { "user": this.props.user.username, "id": "token", "desc": "This card can be used as any Token.", "card_images": [{ "image_url": "https://vignette.wikia.nocookie.net/yugioh/images/8/8d/Token-CT14-EN-UR-LE-YugiMutoYamiYugi.png/revision/latest?cb=20170824231645", "image_url_small": "https://vignette.wikia.nocookie.net/yugioh/images/8/8d/Token-CT14-EN-UR-LE-YugiMutoYamiYugi.png/revision/latest?cb=20170824231645" }] }
+        const token = { "user": this.props.user.username, "id": "token", "desc": "This card can be used as any Token.", "card_images": [{ "image_url": TOKEN_IMAGE, "image_url_small": TOKEN_IMAGE }] }
 
         return (
             <SideMenu openMenuOffset={HALFWIDTH} menu={<CustomSideMenu screen={"DuelingRoomPage"} navigation={this.props.navigation} leaveDuel={this.leaveDuel} />}>
@@ -1233,7 +1251,7 @@ class DraggableDuelingRoomPage extends Component {
                             <View style={{ height: 0, width: 0 }} onLayout={(event) => { this.storePopupZoneLocations(event) }} collapsable={false} ref={view => { this[`_SendToGraveyard0`] = view; }}>
                             </View>
                             <Animated.View style={{ height: Dimensions.get("window").height * 0.50, width: Dimensions.get("window").width, flexDirection: "column", justifyContent: "center", alignItems: "center", backgroundColor: this.popupBackgroundColorOpacity, borderBottomRightRadius: 20, borderBottomLeftRadius: 20, opacity: this.popupOpacity, borderColor: "black", borderWidth: 2 }}>
-                                <View style={{ height: Dimensions.get("window").height * 0.50, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center", borderWidth: 1, borderColor: "transparent", borderWidth: 1, borderBottomRightRadius: 20, borderBottomLeftRadius: 20 }} onLayout={(event) => { this.storePopupZoneLocations(event) }} collapsable={false} ref={view => { this[`_MainDeckView0`] = view; }}>
+                                <View style={{ height: Dimensions.get("window").height * 0.50, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center", borderColor: "transparent", borderWidth: 1, borderBottomRightRadius: 20, borderBottomLeftRadius: 20 }} onLayout={(event) => { this.storePopupZoneLocations(event) }} collapsable={false} ref={view => { this[`_MainDeckView0`] = view; }}>
                                 </View>
                             </Animated.View>
                         </DialogContent>
@@ -1299,7 +1317,7 @@ class DraggableDuelingRoomPage extends Component {
                                 <View style={{ height: Dimensions.get("window").height * 0.10, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center", borderColor: this.state.popupFontColor, borderTopColor: "transparent", borderLeftColor: "transparent", borderRightColor: "transparent", borderBottomColor: this.state.popupFontColor, borderWidth: 1 }} onLayout={(event) => { this.storePopupZoneLocations(event) }} collapsable={false} ref={view => { this[`_SendToBanishedZone0`] = view; }}>
                                     <Text style={{ color: this.state.popupFontColor }}>Send to Banished Zone</Text>
                                 </View>
-                                <View style={{ height: Dimensions.get("window").height * 0.10, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center", borderWidth: 1, borderColor: this.state.popupFontColor, borderTopColor: "transparent", borderLeftColor: "transparent", borderRightColor: "transparent", borderBottomColor: this.state.popupFontColor, borderWidth: 1 }} onLayout={(event) => { this.storePopupZoneLocations(event) }} collapsable={false} ref={view => { this[`_MainDeckView0`] = view; }}>
+                                <View style={{ height: Dimensions.get("window").height * 0.10, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center", borderColor: this.state.popupFontColor, borderTopColor: "transparent", borderLeftColor: "transparent", borderRightColor: "transparent", borderBottomColor: this.state.popupFontColor, borderWidth: 1 }} onLayout={(event) => { this.storePopupZoneLocations(event) }} collapsable={false} ref={view => { this[`_MainDeckView0`] = view; }}>
                                     <Text style={{ color: this.state.popupFontColor }}>Send to Deck</Text>
                                 </View>
                                 <View style={{ height: Dimensions.get("window").height * 0.30, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center", borderWidth: 1, borderColor: "transparent", borderBottomLeftRadius: 20, borderBottomRightRadius: 20 }} onLayout={(event) => { this.storePopupZoneLocations(event) }} collapsable={false} ref={view => { this[`_SendToGraveyard0`] = view; }}>
@@ -1393,7 +1411,7 @@ class DraggableDuelingRoomPage extends Component {
                                 <View style={{ height: Dimensions.get("window").height * 0.10, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center", borderColor: this.state.popupFontColor, borderTopColor: "transparent", borderLeftColor: "transparent", borderRightColor: "transparent", borderBottomColor: this.state.popupFontColor, borderWidth: 1 }} onLayout={(event) => { this.storePopupZoneLocations(event) }} collapsable={false} ref={view => { this[`_MainDeckView0`] = view; }}>
                                     <Text style={{ color: this.state.popupFontColor }}>Send to Deck</Text>
                                 </View>
-                                <View style={{ height: Dimensions.get("window").height * 0.10, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center", borderWidth: 1, borderColor: this.state.popupFontColor, borderTopColor: "transparent", borderLeftColor: "transparent", borderRightColor: "transparent", borderBottomColor: this.state.popupFontColor, borderWidth: 1 }} onLayout={(event) => { this.storePopupZoneLocations(event) }} collapsable={false} ref={view => { this[`_SendToGraveyard0`] = view; }}>
+                                <View style={{ height: Dimensions.get("window").height * 0.10, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center", borderColor: this.state.popupFontColor, borderTopColor: "transparent", borderLeftColor: "transparent", borderRightColor: "transparent", borderBottomColor: this.state.popupFontColor, borderWidth: 1 }} onLayout={(event) => { this.storePopupZoneLocations(event) }} collapsable={false} ref={view => { this[`_SendToGraveyard0`] = view; }}>
                                     <Text style={{ color: this.state.popupFontColor }}>Send to Graveyard</Text>
                                 </View>
                                 <View style={{ height: Dimensions.get("window").height * 0.30, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center", borderWidth: 1, borderColor: "transparent", borderBottomLeftRadius: 20, borderBottomRightRadius: 20 }} onLayout={(event) => { this.storePopupZoneLocations(event) }} collapsable={false} ref={view => { this[`_SendToBanishedZone0`] = view; }}>
@@ -1434,7 +1452,7 @@ class DraggableDuelingRoomPage extends Component {
                                 <View style={{ height: Dimensions.get("window").height * 0.10, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center", borderColor: this.state.popupFontColor, borderTopColor: "transparent", borderLeftColor: "transparent", borderRightColor: "transparent", borderBottomColor: this.state.popupFontColor, borderWidth: 1 }} onLayout={(event) => { this.storePopupZoneLocations(event) }} collapsable={false} ref={view => { this[`_SendToBanishedZone0`] = view; }}>
                                     <Text style={{ color: this.state.popupFontColor }}>Send to Banished Zone</Text>
                                 </View>
-                                <View style={{ height: Dimensions.get("window").height * 0.10, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center", borderWidth: 1, borderColor: this.state.popupFontColor, borderTopColor: "transparent", borderLeftColor: "transparent", borderRightColor: "transparent", borderBottomColor: this.state.popupFontColor, borderWidth: 1 }} onLayout={(event) => { this.storePopupZoneLocations(event) }} collapsable={false} ref={view => { this[`_SendToGraveyard0`] = view; }}>
+                                <View style={{ height: Dimensions.get("window").height * 0.10, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center", borderColor: this.state.popupFontColor, borderTopColor: "transparent", borderLeftColor: "transparent", borderRightColor: "transparent", borderBottomColor: this.state.popupFontColor, borderWidth: 1 }} onLayout={(event) => { this.storePopupZoneLocations(event) }} collapsable={false} ref={view => { this[`_SendToGraveyard0`] = view; }}>
                                     <Text style={{ color: this.state.popupFontColor }}>Send to Graveyard</Text>
                                 </View>
                                 <View style={{ height: Dimensions.get("window").height * 0.30, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center", borderWidth: 1, borderColor: "transparent", borderBottomLeftRadius: 20, borderBottomRightRadius: 20 }} onLayout={(event) => { this.storePopupZoneLocations(event) }} collapsable={false} ref={view => { this[`_MainDeckView0`] = view; }}>
@@ -1454,7 +1472,7 @@ class DraggableDuelingRoomPage extends Component {
                         })}
                         // overlayOpacity={0}
                         dialogStyle={{ position: "absolute", width: "100%", height: "20%", top: Dimensions.get("window").width * 0.02, backgroundColor: "transparent" }}>
-                        <DialogContent style={{ width: "100%", height: "100%", flexDirection: "row", justifyContent: "center", alignItems: "center", backgroundColor: "rgb(255, 255, 255)", top: 0, backgroundColor: "transparent" }}>
+                        <DialogContent style={{ width: "100%", height: "100%", flexDirection: "row", justifyContent: "center", alignItems: "center", top: 0, backgroundColor: "transparent" }}>
                             <RequestAccessToOpponentGraveyardPopup dismissRequestAccessToGraveyard={this.dismissRequestAccessToGraveyard} approveAccessToGraveyard={this.approveAccessToGraveyard} opponent={this.state.opponent} host={this.state.host} user={this.props.user.username} />
                         </DialogContent>
                     </Dialog>

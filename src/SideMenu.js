@@ -1,23 +1,24 @@
 import React, { Component } from "react"
-import { ScrollView, SafeAreaView, StyleSheet, View, Dimensions, Image, Text, Animated } from 'react-native';
+import { ScrollView, StyleSheet, View, Dimensions, Image, Text, Animated } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { TouchableOpacity } from "react-native-gesture-handler";
-import { auth } from "../Firebase/Fire"
+import { auth } from "../backend/client"
 import * as Haptics from 'expo-haptics';
 import defaultAvatarImage from "../assets/default-image.jpg"
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons'
+import Icon from '@expo/vector-icons/MaterialCommunityIcons'
 
-import FriendsIcon from "react-native-vector-icons/FontAwesome5"
+import FriendsIcon from '@expo/vector-icons/FontAwesome5'
 
-import SettingsIcon from "react-native-vector-icons/Octicons"
+import SettingsIcon from '@expo/vector-icons/Octicons'
 
-import LogOutIcon from "react-native-vector-icons/SimpleLineIcons"
+import LogOutIcon from '@expo/vector-icons/SimpleLineIcons'
 
-import BackIcon from "react-native-vector-icons/Entypo"
+import BackIcon from '@expo/vector-icons/Entypo'
 
 export default class CustomSideMenu extends Component {
     logOut = () => {
         auth.signOut()
-        this.props.navigation.navigate("LogInSignUpPage")
+        this.props.navigation.navigate("Auth")
     }
     handleLongPress = (type) => {
         Haptics.impactAsync("heavy")
@@ -49,7 +50,7 @@ export default class CustomSideMenu extends Component {
                     <TouchableOpacity onPress={this.props.toggleProfilePopup} onLongPress={() => this.handleLongPress("profile")} style={styles.tabContainerTouchableOpacity}>
                         <View style={styles.tabContainerContents}>
                             <Icon
-                                name="face-profile"
+                                name="face-man-profile"
                                 color={"black"}
                                 size={20}
                                 style={{ paddingRight: 10 }}
@@ -73,7 +74,7 @@ export default class CustomSideMenu extends Component {
                     <TouchableOpacity onPress={this.props.toggleSettingsPopup} onLongPress={() => this.handleLongPress("preferences")} style={styles.tabContainerTouchableOpacity}>
                         <View style={styles.tabContainerContents}>
                             <SettingsIcon
-                                name="settings"
+                                name="gear"
                                 color={"black"}
                                 size={20}
                                 style={{ paddingRight: 10 }}

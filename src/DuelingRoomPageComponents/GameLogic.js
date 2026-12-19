@@ -75,9 +75,8 @@ class GameLogic {
     initialDraw = (cards) => {
         const shallowCards = [...cards]
         let drawnCards = []
-        for (let i = 0; i < 5; i++) {
-            const topCard = shallowCards.shift()
-            drawnCards.push(topCard)
+        for (let i = 0; i < 5 && shallowCards.length; i++) {
+            drawnCards.push(shallowCards.shift())
         }
         return { drawnCards, shallowCards }
     }

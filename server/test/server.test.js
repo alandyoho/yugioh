@@ -1,0 +1,241 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import WebSocket from 'ws';
+import { createServer } from '../src/server.js';
+
+let app;
+let base;
+
+before(async () => {
+  app = createServer({ dataDir: ':memory:', log: { error() {} } });
+  const { port } = await app.listen(0, '127.0.0.1');
+  base = `http://127.0.0.1:${port}`;
+});
+after(() => app.close());
+
+async function call(method, path, { token, body, raw, contentType } = {}) {
+  const headers = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (contentType) headers['Content-Type'] = contentType;
+  const res = await fetch(base + path, { method, headers, body: raw ?? (body === undefined ? undefined : JSON.stringify(body)) });
+  const type = res.headers.get('content-type') || '';
+  return { status: res.status, body: type.includes('json') ? await res.json() : Buffer.from(await res.arrayBuffer()) };
+}
+
+let counter = 0;
+async function newUser() {
+  counter += 1;
+  const email = `duelist${counter}@example.test`;
+  const { status, body } = await call('POST', '/auth/signup', { body: { email, password: 'secret123' } });
+  assert.equal(status, 201);
+  return { email, token: body.token, uid: body.user.uid };
+}
+
+test('sign up, log in, profile and log out', async () => {
+  const { email, token } = await newUser();
+  assert.equal((await call('POST', '/auth/signup', { body: { email, password: 'secret123' } })).body.error.code, 'auth/email-already-in-use');
+  assert.equal((await call('POST', '/auth/signup', { body: { email: 'x@example.test', password: '123' } })).body.error.code, 'auth/weak-password');
+  assert.equal((await call('POST', '/auth/signup', { body: { email: 'nope', password: 'secret123' } })).body.error.code, 'auth/invalid-email');
+
+  const bad = await call('POST', '/auth/login', { body: { email, password: 'wrong-password' } });
+  assert.equal(bad.status, 401);
+  assert.equal(bad.body.error.code, 'auth/invalid-credential');
+
+  const login = await call('POST', '/auth/login', { body: { email: email.toUpperCase(), password: 'secret123' } });
+  assert.equal(login.status, 200);
+
+  const profile = await call('PATCH', '/auth/profile', { token, body: { displayName: 'Yugi', photoURL: 'http://x/y.png' } });
+  assert.equal(profile.body.user.displayName, 'Yugi');
+  assert.equal((await call('GET', '/auth/me', { token: login.body.token })).body.user.photoURL, 'http://x/y.png');
+
+  await call('POST', '/auth/logout', { token });
+  assert.equal((await call('GET', '/auth/me', { token })).status, 401);
+});
+
+test('changing the password needs the old one and signs out other devices', async () => {
+  const { email, token } = await newUser();
+  const other = (await call('POST', '/auth/login', { body: { email, password: 'secret123' } })).body.token;
+  assert.equal((await call('POST', '/auth/password', { token, body: { currentPassword: 'nope', newPassword: 'another1' } })).status, 401);
+  assert.equal((await call('POST', '/auth/password', { token, body: { currentPassword: 'secret123', newPassword: 'another1' } })).status, 200);
+  assert.equal((await call('GET', '/auth/me', { token })).status, 200);
+  assert.equal((await call('GET', '/auth/me', { token: other })).status, 401);
+  assert.equal((await call('POST', '/auth/login', { body: { email, password: 'another1' } })).status, 200);
+});
+
+test('signed-out clients can only check whether a username exists', async () => {
+  const { token } = await newUser();
+  await call('PUT', '/db/users/kaiba', { token, body: { data: { username: 'kaiba', email: 'k@example.test' } } });
+  assert.deepEqual((await call('GET', '/db/users/kaiba')).body, { id: 'kaiba', exists: true });
+  assert.deepEqual((await call('GET', '/db/users/nobody')).body, { id: 'nobody', exists: false });
+  assert.equal((await call('GET', '/db/decks/kaiba-deck')).status, 401);
+  assert.equal((await call('PUT', '/db/users/kaiba', { body: { data: {} } })).status, 401);
+  assert.equal((await call('GET', '/db/users')).status, 401);
+  assert.equal((await call('GET', '/db/secrets/x', { token })).status, 404);
+});
+
+test('set, merge, update with dotted paths and array operations, delete', async () => {
+  const { token } = await newUser();
+  const put = (data, merge) => call('PUT', '/db/rooms/yugi', { token, body: { data, merge } });
+  const patch = (fields) => call('PATCH', '/db/rooms/yugi', { token, body: { fields } });
+
+  await put({ host: 'yugi', opponent: '', hostBoard: { hand: [1, 2], graveyard: [] }, friends: ['a'] });
+  await put({ hostBoard: { banished: [] }, friends: { __op: 'arrayUnion', values: ['b', 'a'] } }, true);
+  let doc = (await call('GET', '/db/rooms/yugi', { token })).body.data;
+  assert.deepEqual(doc.hostBoard, { hand: [1, 2], graveyard: [], banished: [] });
+  assert.deepEqual(doc.friends, ['a', 'b']);
+
+  await patch({ 'hostBoard.hand': [3], 'guestBoard.requestingAccessToHand': { popupVisible: true, approved: false }, opponent: 'joey' });
+  await patch({ friends: { __op: 'arrayRemove', values: ['a'] } });
+  doc = (await call('GET', '/db/rooms/yugi', { token })).body.data;
+  assert.deepEqual(doc.hostBoard.hand, [3]);
+  assert.deepEqual(doc.hostBoard.graveyard, []);
+  assert.equal(doc.guestBoard.requestingAccessToHand.popupVisible, true);
+  assert.equal(doc.opponent, 'joey');
+  assert.deepEqual(doc.friends, ['b']);
+
+  // arrayUnion/arrayRemove compare objects by content, regardless of key order
+  await patch({ deck: { __op: 'arrayUnion', values: [{ id: 1, q: 1 }] } });
+  await patch({ deck: { __op: 'arrayUnion', values: [{ q: 1, id: 1 }, { id: 2, q: 1 }] } });
+  await patch({ deck: { __op: 'arrayRemove', values: [{ q: 1, id: 1 }] } });
+  assert.deepEqual((await call('GET', '/db/rooms/yugi', { token })).body.data.deck, [{ id: 2, q: 1 }]);
+
+  assert.equal((await call('PATCH', '/db/rooms/missing', { token, body: { fields: { a: 1 } } })).status, 404);
+  assert.equal((await call('PATCH', '/db/rooms/yugi', { token, body: { fields: { '__proto__.polluted': 1 } } })).status, 400);
+
+  await call('DELETE', '/db/rooms/yugi', { token });
+  assert.equal((await call('GET', '/db/rooms/yugi', { token })).body.exists, false);
+});
+
+test('passwords are never stored in user documents', async () => {
+  const { token } = await newUser();
+  await call('PUT', '/db/users/joey', { token, body: { data: { username: 'joey', password: 'hunter2' } } });
+  await call('PATCH', '/db/users/joey', { token, body: { fields: { password: 'hunter3', name: 'Joey' } } });
+  const doc = (await call('GET', '/db/users/joey', { token })).body.data;
+  assert.deepEqual(doc, { username: 'joey', name: 'Joey' });
+});
+
+test('collection queries', async () => {
+  const { token } = await newUser();
+  for (const name of ['mai', 'marik', 'bakura']) {
+    await call('PUT', `/db/users/${name}`, { token, body: { data: { username: name } } });
+  }
+  const filters = encodeURIComponent(JSON.stringify([{ field: 'username', op: '>=', value: 'mar' }]));
+  const names = (await call('GET', `/db/users?filters=${filters}`, { token })).body.docs.map(d => d.data.username);
+  assert.ok(names.includes('marik'));
+  assert.ok(!names.includes('mai') && !names.includes('bakura'));
+  const limited = await call('GET', `/db/users?filters=${filters}&limit=1`, { token });
+  assert.equal(limited.body.docs.length, 1);
+});
+
+test('file upload and download', async () => {
+  const { token } = await newUser();
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+  assert.equal((await call('PUT', '/files/avatar.png', { raw: png, contentType: 'image/png' })).status, 401);
+  const up = await call('PUT', '/files/avatar.png', { token, raw: png, contentType: 'image/png' });
+  assert.equal(up.status, 201);
+  assert.match(up.body.url, /\/files\/avatar\.png$/);
+  const down = await fetch(up.body.url);
+  assert.equal(down.headers.get('content-type'), 'image/png');
+  assert.deepEqual(Buffer.from(await down.arrayBuffer()), png);
+  assert.equal((await call('PUT', '/files/..%2Fescape', { token, raw: png })).status, 400);
+});
+
+test('live updates over WebSocket', async () => {
+  const { token } = await newUser();
+  await call('PUT', '/db/rooms/joey', { token, body: { data: { opponent: '' } } });
+
+  const ws = new WebSocket(`${base.replace('http', 'ws')}/realtime?token=${token}`);
+  const snapshots = [];
+  let wake;
+  ws.on('message', (m) => {
+    snapshots.push(JSON.parse(m.toString()));
+    if (wake) wake();
+  });
+  const waitFor = (n) => new Promise((resolve) => {
+    wake = () => snapshots.length >= n && resolve();
+    wake();
+  });
+  await new Promise((resolve) => ws.on('open', resolve));
+  ws.send(JSON.stringify({ type: 'subscribe', path: 'rooms/joey' }));
+  await waitFor(1);
+  assert.deepEqual(snapshots[0], { type: 'snapshot', path: 'rooms/joey', exists: true, data: { opponent: '' } });
+
+  await call('PATCH', '/db/rooms/joey', { token, body: { fields: { opponent: 'yugi' } } });
+  await waitFor(2);
+  assert.equal(snapshots[1].data.opponent, 'yugi');
+
+  await call('DELETE', '/db/rooms/joey', { token });
+  await waitFor(3);
+  assert.equal(snapshots[2].exists, false);
+  ws.close();
+
+  const rejected = new WebSocket(`${base.replace('http', 'ws')}/realtime?token=bad`);
+  await new Promise((resolve) => rejected.on('error', resolve));
+});
+
+test('card image mirror only copies from YGOPRODeck', async () => {
+  const requested = [];
+  const fakeFetch = async (url) => {
+    requested.push(String(url));
+    return new Response(Buffer.from([0xff, 0xd8, 0xff]), { status: 200, headers: { 'content-type': 'image/jpeg' } });
+  };
+  const local = createServer({ dataDir: ':memory:', log: { error() {} }, fetchImpl: fakeFetch });
+  const { port } = await local.listen(0, '127.0.0.1');
+  const url = `http://127.0.0.1:${port}`;
+  try {
+    const signup = await (await fetch(`${url}/auth/signup`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'mirror@example.test', password: 'secret123' }) })).json();
+    const mirror = (source) => fetch(`${url}/files/46986414.jpg/mirror`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${signup.token}` },
+      body: JSON.stringify({ url: source }),
+    });
+    const ok = await mirror('https://images.ygoprodeck.com/images/cards/46986414.jpg');
+    assert.equal(ok.status, 201);
+    const { url: copy } = await ok.json();
+    const image = await fetch(copy);
+    assert.equal(image.headers.get('content-type'), 'image/jpeg');
+    assert.equal((await mirror('https://images.ygoprodeck.com/images/cards/46986414.jpg')).status, 201);
+    assert.equal(requested.length, 1, 'already-copied images are not downloaded again');
+
+    assert.equal((await mirror('http://169.254.169.254/latest/meta-data')).status, 400);
+    assert.equal((await mirror('https://evil.example/x.jpg')).status, 400);
+    assert.equal((await mirror('http://images.ygoprodeck.com/images/cards/1.jpg')).status, 400);
+    assert.equal(requested.length, 1);
+  } finally {
+    await local.close();
+  }
+});
+
+test('password reset command signs the player out and sets a new password', async () => {
+  const { openDatabase } = await import('../src/db.js');
+  const { createAuth } = await import('../src/auth.js');
+  const db = openDatabase(':memory:');
+  const auth = createAuth(db);
+  const { token } = auth.signUp('forgetful@example.test', 'oldpass1');
+  assert.ok(auth.userForToken(token));
+  auth.resetPassword('Forgetful@example.test', 'newpass1');
+  assert.equal(auth.userForToken(token), null, 'existing sessions end');
+  assert.throws(() => auth.signIn('forgetful@example.test', 'oldpass1'), /invalid|incorrect/i);
+  assert.ok(auth.signIn('forgetful@example.test', 'newpass1').token);
+  assert.throws(() => auth.resetPassword('nobody@example.test', 'newpass1'), /No account/);
+  db.raw.close();
+});
+
+test('serverTimestamp writes the server clock, and /health reports it', async () => {
+  const { applySet, applyUpdate } = await import('../src/documents.js');
+  const before = Date.now();
+  const created = applySet(undefined, { host: 'a', lastSeen: { __op: 'serverTimestamp' } });
+  assert.ok(created.lastSeen >= before && created.lastSeen <= Date.now());
+  const updated = applyUpdate({ host: 'a', lastSeen: 1 }, { lastSeen: { __op: 'serverTimestamp' } });
+  assert.ok(updated.lastSeen >= before);
+
+  const local = createServer({ dataDir: ':memory:', log: { error() {} } });
+  const { port } = await local.listen(0, '127.0.0.1');
+  try {
+    const health = await (await fetch(`http://127.0.0.1:${port}/health`)).json();
+    assert.ok(Math.abs(health.time - Date.now()) < 5000);
+  } finally {
+    await local.close();
+  }
+});

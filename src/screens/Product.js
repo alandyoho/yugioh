@@ -1,6 +1,6 @@
 import React, { Component } from 'react';
 import { Dimensions, Image, FlatList, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
-import Icon from 'react-native-vector-icons';
+import Icon from '@expo/vector-icons';
 
 import { Button, Divider, Input, Block, Text } from '../components';
 import { theme, mocks } from '../constants';

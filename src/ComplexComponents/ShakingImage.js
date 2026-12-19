@@ -1,6 +1,6 @@
 import { View, StyleSheet, Animated, Easing, Text, TouchableOpacity } from 'react-native';
 import React, { Component } from "react"
-import * as FileSystem from "expo-file-system"
+import * as FileSystem from 'expo-file-system/legacy'
 
 
 export default class ShakingImage extends Component {

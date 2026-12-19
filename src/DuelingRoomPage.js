@@ -5,12 +5,13 @@ import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
 import { createUser } from "./actions"
 import { updateSelectedDeck } from "./actions"
-import { retrieveCardsFromDeck, retrieveDeckInfo, leaveDuel, alterBoard, doubleAlterBoard, requestAccessToGraveyard, dismissRequestAccessToGraveyard, approveAccessToGraveyard, updateLifePointsField, alterLinkZone } from "../Firebase/FireMethods"
-import { firestore } from "../Firebase/Fire"
+import { ROOM_HEARTBEAT_MS, keepRoomAlive, retrieveCardsFromDeck, retrieveDeckInfo, leaveDuel, alterBoard, doubleAlterBoard, requestAccessToGraveyard, dismissRequestAccessToGraveyard, approveAccessToGraveyard, updateLifePointsField, alterLinkZone } from "../backend/methods"
+import { firestore } from "../backend/client"
 import { TouchableOpacity } from 'react-native-gesture-handler';
 import { OpponentBoard, OpponentHand, RoomHostBoard, RoomHostHand, DuelingRoomDialogs, GameLogic } from "./DuelingRoomPageComponents"
-import SideMenu from "react-native-side-menu"
+import SideMenu from "./ComplexComponents/SideMenuWithButton"
 import CustomSideMenu from "./SideMenu"
+import removeFirst from './utils/removeFirst';
 
 class DuelingRoomPage extends Component {
     constructor() {
@@ -81,30 +82,36 @@ class DuelingRoomPage extends Component {
             obj.hostedBy = this.props.user.username
         }
         this.setState({ hosting: obj.hosting, hostedBy: obj.hostedBy })
-        firestore.collection("rooms").doc(obj.hostedBy)
+        this.stopListeningToRoom()
+        if (obj.hosting) {
+            keepRoomAlive(obj.hostedBy)
+            this.roomHeartbeat = setInterval(() => keepRoomAlive(obj.hostedBy), ROOM_HEARTBEAT_MS)
+        }
+        this.unsubscribeFromRoom = firestore.collection("rooms").doc(obj.hostedBy)
             .onSnapshot(doc => {
                 if (doc.exists) {
-                    const { guestBoard, hostBoard, opponent, host, linkZones } = doc.data()
+                    const room = doc.data()
+                    const { guestBoard, hostBoard, opponent, host, linkZones } = room
                     this.setState({ guestBoard, hostBoard, opponent, host, boardsRetrieved: true, linkZones: linkZones })
 
-                    if (this.state.opponent != "" && this.state.waitingForOpponentPopupVisible == true) {
+                    if (opponent != "" && this.state.waitingForOpponentPopupVisible == true) {
                         this.setState({ waitingForOpponentPopupVisible: false })
                         this.initialDraw()
                     }
 
                     //find opponent's board
-                    const board = this.state.hosting ? "hostBoard" : "guestBoard"
+                    const board = obj.hosting ? "hostBoard" : "guestBoard"
 
                     // const board = obj.hostedBy === this.props.user.username ? "hostBoard" : "guestBoard"
                     //check if opponent is requesting access to Graveyard
-                    if (this.state[board].requestingAccessToGraveyard.popupVisible) {
+                    if (room[board].requestingAccessToGraveyard.popupVisible) {
                         //if so, present popup 
                         this.setState({ requestingAccessToGraveyardPopupVisible: true })
                     } else {
                         this.setState({ requestingAccessToGraveyardPopupVisible: false })
                     }
 
-                    if (this.state[board].requestingAccessToGraveyard.approved) {
+                    if (room[board].requestingAccessToGraveyard.approved) {
                         this.toggleOpponentGraveyardPopup("reveal")
                     }
                 }
@@ -290,11 +297,13 @@ class DuelingRoomPage extends Component {
             const extraDeckTypes = ["XYZ Monster", "Synchro Monster", "Fusion Monster", "Link Monster", "Synchro Tuner Monster"]
             if (extraDeckTypes.includes(cardDetails.type)) {
                 const modifiedExtraDeck = [...this.state.extraDeck, cardDetails]
-                boardCopy["graveyard"] = graveyard.splice(graveyard.findIndex(e => e.id === cardDetails.id), 1);
+                removeFirst(graveyard, e => e.id === cardDetails.id);
+                boardCopy["graveyard"] = graveyard;
                 this.setState({ [board]: boardCopy, extraDeck: modifiedExtraDeck, cardInfo: "" })
                 await alterBoard({ location: [board, "graveyard"], zone: graveyard, hostUsername: this.state.hostedBy })
             } else {
-                boardCopy["graveyard"] = graveyard.splice(graveyard.findIndex(e => e.id === cardDetails.id), 1);
+                removeFirst(graveyard, e => e.id === cardDetails.id);
+                boardCopy["graveyard"] = graveyard;
 
 
                 const modifiedHand = [...boardCopy.hand, cardDetails]
@@ -315,7 +324,8 @@ class DuelingRoomPage extends Component {
         } else if (requestType == "Set-ST-GY") {
             //update state's graveyard to remove card
             this.toggleGraveyardPopup()
-            boardCopy["graveyard"] = graveyard.splice(graveyard.findIndex(e => e.id === cardDetails.id), 1);
+            removeFirst(graveyard, e => e.id === cardDetails.id);
+                boardCopy["graveyard"] = graveyard;
             //update the card's set property to true
             await alterBoard({ location: [board, "graveyard"], zone: graveyard, hostUsername: this.state.hostedBy })
             //update the cardOptionsPresented to the card
@@ -325,7 +335,8 @@ class DuelingRoomPage extends Component {
         } else if (requestType == "Activate-GY") {
             //update state's graveyard to remove card
             this.toggleGraveyardPopup()
-            boardCopy["graveyard"] = graveyard.splice(graveyard.findIndex(e => e.id === cardDetails.id), 1);
+            removeFirst(graveyard, e => e.id === cardDetails.id);
+                boardCopy["graveyard"] = graveyard;
             //update the card's set property to true
             await alterBoard({ location: [board, "graveyard"], zone: graveyard, hostUsername: this.state.hostedBy })
             //update the cardOptionsPresented to the card
@@ -334,7 +345,8 @@ class DuelingRoomPage extends Component {
         } else if (requestType == "Banish-GY") {
 
             this.toggleGraveyardPopup()
-            boardCopy["graveyard"] = graveyard.splice(graveyard.findIndex(e => e.id === cardDetails.id), 1);
+            removeFirst(graveyard, e => e.id === cardDetails.id);
+                boardCopy["graveyard"] = graveyard;
             const updatedBanishedZone = [...banishedZone, cardDetails]
             boardCopy["banishedZone"] = updatedBanishedZone
 
@@ -359,11 +371,13 @@ class DuelingRoomPage extends Component {
             const extraDeckTypes = ["XYZ Monster", "Synchro Monster", "Fusion Monster", "Link Monster", "Synchro Tuner Monster"]
             if (extraDeckTypes.includes(cardDetails.type)) {
                 const modifiedExtraDeck = [...this.state.extraDeck, cardDetails]
-                boardCopy["banishedZone"] = banishedZone.splice(banishedZone.findIndex(e => e.id === cardDetails.id), 1);
+                removeFirst(banishedZone, e => e.id === cardDetails.id);
+                boardCopy["banishedZone"] = banishedZone;
                 this.setState({ [board]: boardCopy, extraDeck: modifiedExtraDeck, cardInfo: "" })
                 await alterBoard({ location: [board, "banishedZone"], zone: banishedZone, hostUsername: this.state.hostedBy })
             } else {
-                boardCopy["banishedZone"] = banishedZone.splice(banishedZone.findIndex(e => e.id === cardDetails.id), 1);
+                removeFirst(banishedZone, e => e.id === cardDetails.id);
+                boardCopy["banishedZone"] = banishedZone;
 
 
                 const modifiedHand = [...boardCopy.hand, cardDetails]
@@ -384,7 +398,8 @@ class DuelingRoomPage extends Component {
         } else if (requestType == "Set-ST-BZ") {
             //update state's graveyard to remove card
             this.toggleBanishedZonePopup()
-            boardCopy["banishedZone"] = banishedZone.splice(banishedZone.findIndex(e => e.id === cardDetails.id), 1);
+            removeFirst(banishedZone, e => e.id === cardDetails.id);
+                boardCopy["banishedZone"] = banishedZone;
             //update the card's set property to true
             await alterBoard({ location: [board, "banishedZone"], zone: banishedZone, hostUsername: this.state.hostedBy })
             //update the cardOptionsPresented to the card
@@ -394,7 +409,8 @@ class DuelingRoomPage extends Component {
         } else if (requestType == "Activate-BZ") {
             //update state's graveyard to remove card
             this.toggleBanishedZonePopup()
-            boardCopy["banishedZone"] = banishedZone.splice(banishedZone.findIndex(e => e.id === cardDetails.id), 1);
+            removeFirst(banishedZone, e => e.id === cardDetails.id);
+                boardCopy["banishedZone"] = banishedZone;
             //update the card's set property to true
             await alterBoard({ location: [board, "banishedZone"], zone: banishedZone, hostUsername: this.state.hostedBy })
             //update the cardOptionsPresented to the card
@@ -403,7 +419,8 @@ class DuelingRoomPage extends Component {
         } else if (requestType == "Send-To-Graveyard-BZ") {
 
             this.toggleBanishedZonePopup()
-            boardCopy["banishedZone"] = banishedZone.splice(banishedZone.findIndex(e => e.id === cardDetails.id), 1);
+            removeFirst(banishedZone, e => e.id === cardDetails.id);
+                boardCopy["banishedZone"] = banishedZone;
             const updatedGraveyard = [...graveyard, cardDetails]
             boardCopy["graveyard"] = updatedGraveyard
 
@@ -420,7 +437,7 @@ class DuelingRoomPage extends Component {
         if (requestType == "Add-To-Hand-D") {
             let filteredDeck = [...this.state.mainDeck]
             // //
-            filteredDeck.splice(filteredDeck.findIndex(e => e.id === cardDetails.id), 1);
+            removeFirst(filteredDeck, e => e.id === cardDetails.id);
             this.toggleCardInDeckOptions()
             this.toggleDeckPopup()
 
@@ -431,7 +448,7 @@ class DuelingRoomPage extends Component {
         } else if (requestType == "Special-D") {
             let filteredDeck = [...this.state.mainDeck]
             // //
-            filteredDeck.splice(filteredDeck.findIndex(e => e.id === cardDetails.id), 1);
+            removeFirst(filteredDeck, e => e.id === cardDetails.id);
             // //
             this.toggleCardInDeckOptions()
             this.toggleDeckPopup()
@@ -443,7 +460,7 @@ class DuelingRoomPage extends Component {
         } else if (requestType == "Send-To-Graveyard-D") {
             boardCopy["graveyard"] = [...boardCopy["graveyard"], cardDetails]
             let filteredDeck = [...this.state.mainDeck]
-            filteredDeck.splice(filteredDeck.findIndex(e => e.id === cardDetails.id), 1);
+            removeFirst(filteredDeck, e => e.id === cardDetails.id);
             this.setState({ [board]: boardCopy, cardInfo: "", mainDeck: filteredDeck })
             this.toggleCardInDeckOptions()
             this.toggleDeckPopup()
@@ -474,10 +491,11 @@ class DuelingRoomPage extends Component {
         //after retrieving appropriate deck from firestore, update proper board's hand property 
         GameLogic.shared.addUser(this.props.user.username)
 
-        this.setState({ selectedDeck: this.props.selectedDeck, mainDeck: GameLogic.shared.initialShuffleDeck(mainDeck), extraDeck: GameLogic.shared.alphabetize(extraDeck) })
+        const shuffledDeck = GameLogic.shared.initialShuffleDeck(mainDeck)
+        this.setState({ selectedDeck: this.props.selectedDeck, mainDeck: shuffledDeck, extraDeck: GameLogic.shared.alphabetize(extraDeck) })
 
         //set the state with five cards 
-        const { shallowCards, drawnCards } = GameLogic.shared.initialDraw(this.state.mainDeck)
+        const { shallowCards, drawnCards } = GameLogic.shared.initialDraw(shuffledDeck)
 
 
 
@@ -512,7 +530,17 @@ class DuelingRoomPage extends Component {
         }
         this.toggleMainDeckOptions()
     }
+    stopListeningToRoom = () => {
+        if (this.unsubscribeFromRoom) this.unsubscribeFromRoom()
+        this.unsubscribeFromRoom = null
+        clearInterval(this.roomHeartbeat)
+        this.roomHeartbeat = null
+    }
+    componentWillUnmount() {
+        this.stopListeningToRoom()
+    }
     leaveDuel = async () => {
+        this.stopListeningToRoom()
         leaveDuel([this.props.user.username, this.state.hostedBy])
         try {
             const enableAudio = this.props.navigation.getParam('enableAudio', 'NO-ID');
@@ -602,7 +630,8 @@ class DuelingRoomPage extends Component {
 
 
 
-                boardCopy["graveyard"] = graveyard.splice(graveyard.findIndex(e => e.id === cardDetails.id), 1);
+                removeFirst(graveyard, e => e.id === cardDetails.id);
+                boardCopy["graveyard"] = graveyard;
                 await alterBoard({ location: [propBoard, "graveyard"], zone: graveyard, hostUsername: this.state.hostedBy })
 
 
@@ -613,18 +642,17 @@ class DuelingRoomPage extends Component {
                 await alterLinkZone({ location: ["linkZones"], updates: linkZoneCopy, hostUsername: this.state.hostedBy })
                 this.setState({ cardInfo: "", cardType: { type: "" }, requestType: "" })
                 return
-
-
-                return
             } else {
                 let graveyard = boardCopy["graveyard"]
-                boardCopy["graveyard"] = graveyard.splice(graveyard.findIndex(e => e.id === cardDetails.id), 1);
+                removeFirst(graveyard, e => e.id === cardDetails.id);
+                boardCopy["graveyard"] = graveyard;
                 await alterBoard({ location: [board, "graveyard"], zone: graveyard, hostUsername: this.state.hostedBy })
             }
         }
         if (requestType === "Special-BZ") {
             let banishedZone = boardCopy["banishedZone"]
-            boardCopy["banishedZone"] = banishedZone.splice(banishedZone.findIndex(e => e.id === cardDetails.id), 1);
+            removeFirst(banishedZone, e => e.id === cardDetails.id);
+                boardCopy["banishedZone"] = banishedZone;
             await alterBoard({ location: [board, "banishedZone"], zone: banishedZone, hostUsername: this.state.hostedBy })
         }
 
@@ -632,7 +660,7 @@ class DuelingRoomPage extends Component {
         if (requestType === "Special-ED") {
             let filteredExtraDeck = [...this.state.extraDeck]
             //
-            filteredExtraDeck.splice(filteredExtraDeck.findIndex(e => e.id === cardDetails.id), 1);
+            removeFirst(filteredExtraDeck, e => e.id === cardDetails.id);
             //
             this.setState({ extraDeck: filteredExtraDeck })
         }
@@ -647,7 +675,7 @@ class DuelingRoomPage extends Component {
 
         if (!requestType.includes("-GY") && !requestType.includes("-ED") && !requestType.includes("-D") && !requestType.includes("-BZ")) {
             const filteredHand = [...boardCopy.hand]
-            filteredHand.splice(filteredHand.findIndex(e => e.id === cardDetails.id), 1);
+            removeFirst(filteredHand, e => e.id === cardDetails.id);
             boardCopy.hand = filteredHand
             await alterBoard({ location: [board, "hand"], hostUsername: this.state.hostedBy, zone: filteredHand })
             this.setState({ [board]: boardCopy, cardOptionsPresented: false })
@@ -772,7 +800,7 @@ class DuelingRoomPage extends Component {
 
                     </View>
                     <View style={{ flex: 6 / 20, flexDirection: "column", alignItems: "center", justifyContent: "flex-start" }}>
-                        <View style={{ flexDirection: "column", justifyContent: "center", alignItems: "center", position: "absolute", top: 0, left: 10, backgroundColor: "#FFF", borderRadius: 10, borderRadius: 10, padding: 10 }}>
+                        <View style={{ flexDirection: "column", justifyContent: "center", alignItems: "center", position: "absolute", top: 0, left: 10, backgroundColor: "#FFF", borderRadius: 10, padding: 10 }}>
                             <Text>{this.props.user.username}</Text>
                             <TouchableOpacity onPress={() => this.alterLifePoints("host")}>
                                 {/* <Text>{this.state.hostLifePoints}</Text> */}

@@ -1,0 +1,355 @@
+// Client for the local yugioh server (../server). It offers the small slice of the
+// Firebase API this app was written against, so the game code didn't need rewriting:
+//
+//   auth       signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut,
+//              onAuthStateChanged, currentUser.updateProfile, changePassword, changeEmail
+//   firestore  collection(name).doc(id).get/set/update/delete/onSnapshot,
+//              collection(name).where(field, op, value).limit(n).get()
+//   FieldValue arrayUnion, arrayRemove, delete
+//   storage    ref().child(name).put(blob) -> snapshot.ref.getDownloadURL()
+//
+// Server address: EXPO_PUBLIC_API_URL if set. Otherwise, in development the app assumes
+// the server runs on the same computer as the Expo dev server, on port 4000.
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import Constants from 'expo-constants';
+import { Platform } from 'react-native';
+import { randomUUID } from 'expo-crypto';
+
+const SERVER_PORT = 4000;
+const SESSION_KEY = 'yugioh-session';
+
+function defaultApiUrl() {
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    return `${window.location.protocol}//${window.location.hostname}:${SERVER_PORT}`;
+  }
+  // e.g. "192.168.1.20:8081": the computer running Expo, as the phone sees it.
+  const hostUri = Constants.expoConfig?.hostUri || Constants.expoGoConfig?.debuggerHost;
+  const host = hostUri ? hostUri.split(':')[0] : 'localhost';
+  return `http://${host}:${SERVER_PORT}`;
+}
+
+export const API_URL = (process.env.EXPO_PUBLIC_API_URL || defaultApiUrl()).replace(/\/+$/, '');
+
+// ---------------------------------------------------------------- requests
+
+export class BackendError extends Error {
+  constructor(message, code, status) {
+    super(message);
+    this.code = code;
+    this.status = status;
+  }
+}
+
+let session = { token: null, user: null };
+
+async function request(method, path, { body, raw, contentType } = {}) {
+  const headers = {};
+  if (session.token) headers.Authorization = `Bearer ${session.token}`;
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (contentType) headers['Content-Type'] = contentType;
+  let response;
+  try {
+    response = await fetch(API_URL + path, {
+      method,
+      headers,
+      body: raw !== undefined ? raw : body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch (err) {
+    throw new BackendError(`Can't reach the yugioh server at ${API_URL}. Is it running?`, 'unavailable', 0);
+  }
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = payload.error || {};
+    throw new BackendError(error.message || `Request failed (${response.status})`, error.code || 'error', response.status);
+  }
+  return payload;
+}
+
+const docPath = (collection, id) => `/db/${encodeURIComponent(collection)}/${encodeURIComponent(id)}`;
+
+// ---------------------------------------------------------------- field values
+
+export const FieldValue = {
+  arrayUnion: (...values) => ({ __op: 'arrayUnion', values }),
+  arrayRemove: (...values) => ({ __op: 'arrayRemove', values }),
+  delete: () => ({ __op: 'delete' }),
+  serverTimestamp: () => ({ __op: 'serverTimestamp' }),
+};
+
+// ---------------------------------------------------------------- live updates
+
+const subscriptions = new Map(); // "rooms/alice" -> Set of callbacks
+let socket = null;
+let reconnectTimer = null;
+let reconnectDelay = 500;
+
+function sendSubscription(type, key) {
+  if (socket && socket.readyState === 1) socket.send(JSON.stringify({ type, path: key }));
+}
+
+function connectSocket() {
+  if (socket || !session.token || !subscriptions.size) return;
+  const ws = new WebSocket(`${API_URL.replace(/^http/, 'ws')}/realtime?token=${encodeURIComponent(session.token)}`);
+  socket = ws;
+  ws.onopen = () => {
+    reconnectDelay = 500;
+    for (const key of subscriptions.keys()) sendSubscription('subscribe', key);
+  };
+  ws.onmessage = (event) => {
+    let msg;
+    try {
+      msg = JSON.parse(event.data);
+    } catch {
+      return;
+    }
+    if (msg.type !== 'snapshot') return;
+    const snapshot = new DocumentSnapshot(msg.path.split('/')[1], msg.exists, msg.data);
+    for (const callback of subscriptions.get(msg.path) || []) callback(snapshot);
+  };
+  ws.onclose = () => {
+    if (socket === ws) socket = null;
+    // Keep retrying while someone is still listening (e.g. the server restarted).
+    if (subscriptions.size && session.token && !reconnectTimer) {
+      reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        connectSocket();
+      }, reconnectDelay);
+      reconnectDelay = Math.min(reconnectDelay * 2, 10000);
+    }
+  };
+  ws.onerror = () => {};
+}
+
+function closeSocket() {
+  clearTimeout(reconnectTimer);
+  reconnectTimer = null;
+  if (socket) {
+    const ws = socket;
+    socket = null;
+    ws.close();
+  }
+}
+
+function subscribe(key, callback) {
+  if (!subscriptions.has(key)) {
+    subscriptions.set(key, new Set());
+    sendSubscription('subscribe', key);
+  }
+  subscriptions.get(key).add(callback);
+  connectSocket();
+  return () => {
+    const callbacks = subscriptions.get(key);
+    if (!callbacks) return;
+    callbacks.delete(callback);
+    if (!callbacks.size) {
+      subscriptions.delete(key);
+      sendSubscription('unsubscribe', key);
+      if (!subscriptions.size) closeSocket();
+    }
+  };
+}
+
+// ---------------------------------------------------------------- documents
+
+class DocumentSnapshot {
+  constructor(id, exists, data) {
+    this.id = id;
+    this.exists = exists;
+    this._data = data;
+  }
+  data() {
+    return this.exists ? this._data : undefined;
+  }
+}
+
+class DocumentReference {
+  constructor(collection, id) {
+    this.collection = collection;
+    this.id = String(id);
+    this.path = `${collection}/${this.id}`;
+  }
+  async get() {
+    const { exists, data } = await request('GET', docPath(this.collection, this.id));
+    return new DocumentSnapshot(this.id, exists, data);
+  }
+  async set(data, options = {}) {
+    await request('PUT', docPath(this.collection, this.id), { body: { data, merge: !!options.merge } });
+  }
+  async update(fields) {
+    await request('PATCH', docPath(this.collection, this.id), { body: { fields } });
+  }
+  async delete() {
+    await request('DELETE', docPath(this.collection, this.id));
+  }
+  // Calls onNext with the current document and again after every change. Returns unsubscribe.
+  onSnapshot(onNext) {
+    return subscribe(this.path, onNext);
+  }
+}
+
+class QuerySnapshot {
+  constructor(docs) {
+    this.docs = docs;
+    this.size = docs.length;
+    this.empty = docs.length === 0;
+  }
+  forEach(callback) {
+    this.docs.forEach(callback);
+  }
+}
+
+class Query {
+  constructor(collection, filters = [], limit) {
+    this.collection = collection;
+    this.filters = filters;
+    this._limit = limit;
+  }
+  where(field, op, value) {
+    return new Query(this.collection, [...this.filters, { field, op, value }], this._limit);
+  }
+  limit(n) {
+    return new Query(this.collection, this.filters, n);
+  }
+  async get() {
+    const params = new URLSearchParams({ filters: JSON.stringify(this.filters) });
+    if (this._limit !== undefined) params.set('limit', String(this._limit));
+    const { docs } = await request('GET', `/db/${encodeURIComponent(this.collection)}?${params}`);
+    return new QuerySnapshot(docs.map(d => new DocumentSnapshot(d.id, true, d.data)));
+  }
+}
+
+class CollectionReference extends Query {
+  doc(id) {
+    return new DocumentReference(this.collection, id ?? randomUUID());
+  }
+}
+
+// The server's clock in milliseconds, for comparing against server timestamps.
+export async function serverNow() {
+  const { time } = await request('GET', '/health');
+  return time;
+}
+
+export const firestore = {
+  collection: (name) => new CollectionReference(name),
+};
+
+// ---------------------------------------------------------------- accounts
+
+const authListeners = new Set();
+let authReady = false;
+
+function makeCurrentUser(user) {
+  if (!user) return null;
+  return {
+    ...user,
+    async updateProfile(profile) {
+      const { user: updated } = await request('PATCH', '/auth/profile', { body: profile });
+      await setSession(session.token, updated, { notify: false });
+    },
+  };
+}
+
+async function setSession(token, user, { notify = true } = {}) {
+  const changedUser = (session.user && session.user.uid) !== (user && user.uid);
+  session = { token, user };
+  auth.currentUser = makeCurrentUser(user);
+  if (token) await AsyncStorage.setItem(SESSION_KEY, JSON.stringify({ token, user }));
+  else await AsyncStorage.removeItem(SESSION_KEY);
+  if (!token) closeSocket();
+  if (notify && changedUser) for (const listener of authListeners) listener(auth.currentUser);
+}
+
+// Restore the saved session when the app starts.
+const restored = (async () => {
+  try {
+    const saved = JSON.parse((await AsyncStorage.getItem(SESSION_KEY)) || 'null');
+    if (saved && saved.token) {
+      session = saved;
+      try {
+        const { user } = await request('GET', '/auth/me');
+        session.user = user;
+        await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(session));
+      } catch (err) {
+        // Signed out elsewhere (or the password changed): drop the session.
+        // If the server just isn't reachable, keep it and let later requests report that.
+        if (err.status === 401) {
+          session = { token: null, user: null };
+          await AsyncStorage.removeItem(SESSION_KEY);
+        }
+      }
+    }
+  } catch {
+    session = { token: null, user: null };
+  }
+  auth.currentUser = makeCurrentUser(session.user);
+  authReady = true;
+  for (const listener of authListeners) listener(auth.currentUser);
+})();
+
+export const auth = {
+  currentUser: null,
+
+  onAuthStateChanged(listener) {
+    authListeners.add(listener);
+    if (authReady) listener(auth.currentUser);
+    return () => authListeners.delete(listener);
+  },
+
+  async createUserWithEmailAndPassword(email, password) {
+    await restored;
+    const { token, user } = await request('POST', '/auth/signup', { body: { email, password } });
+    await setSession(token, user);
+    return { user: auth.currentUser };
+  },
+
+  async signInWithEmailAndPassword(email, password) {
+    await restored;
+    const { token, user } = await request('POST', '/auth/login', { body: { email, password } });
+    await setSession(token, user);
+    return { user: auth.currentUser };
+  },
+
+  async signOut() {
+    await restored;
+    if (session.token) await request('POST', '/auth/logout').catch(() => {});
+    await setSession(null, null);
+  },
+
+  // Both need the current password, like Firebase's reauthenticate-then-update flow.
+  async changePassword(currentPassword, newPassword) {
+    await request('POST', '/auth/password', { body: { currentPassword, newPassword } });
+  },
+
+  async changeEmail(currentPassword, newEmail) {
+    const { user } = await request('POST', '/auth/email', { body: { currentPassword, newEmail } });
+    await setSession(session.token, user, { notify: false });
+  },
+};
+
+// ---------------------------------------------------------------- files
+
+export const storage = {
+  // Has the server copy a card image from YGOPRODeck and returns its local URL.
+  async mirror(url, name) {
+    const fileName = String(name).replace(/[^A-Za-z0-9._-]/g, '_');
+    const { url: localUrl } = await request('POST', `/files/${encodeURIComponent(fileName)}/mirror`, { body: { url } });
+    return localUrl;
+  },
+  ref() {
+    return {
+      child(name) {
+        const fileName = String(name).replace(/[^A-Za-z0-9._-]/g, '_');
+        return {
+          async put(blob) {
+            const { url } = await request('PUT', `/files/${encodeURIComponent(fileName)}`, {
+              raw: blob,
+              contentType: (blob && blob.type) || 'application/octet-stream',
+            });
+            return { ref: { getDownloadURL: async () => url } };
+          },
+        };
+      },
+    };
+  },
+};

@@ -1,18 +1,19 @@
 import React, { Component } from 'react';
 import { TouchableOpacity, Alert, View, Image, Dimensions, StyleSheet, Text, Animated, TextInput, TouchableWithoutFeedback, Keyboard, LayoutAnimation, DeviceEventEmitter, ActivityIndicator, SectionList, Button } from "react-native"
 import CoverFlow from 'react-native-coverflow';
-import { functions } from "../Firebase/Fire"
+import searchCards from "./api/searchCards"
+import { searchResultCardSize } from "./utils/cardSize"
 import { FlatList } from 'react-native-gesture-handler';
 import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
-import { retrieveCardsFromDeck, addCardsToDeck, deleteCard, removeCardsFromDeck } from "../Firebase/FireMethods"
+import { retrieveCardsFromDeck, addCardsToDeck, deleteCard, removeCardsFromDeck } from "../backend/methods"
 import { FadeScaleImage, SwipeableRow, ShakingImage } from './ComplexComponents';
 import CARDS from "./cards.js"
 import Dialog, { DialogContent, DialogTitle, DialogFooter, DialogButton, ScaleAnimation, SlideAnimation } from 'react-native-popup-dialog';
 import KeyboardSpacer from 'react-native-keyboard-spacer';
-// import Icon from 'react-native-vector-icons/Feather';
+// import Icon from '@expo/vector-icons/Feather';
 import * as Animatable from 'react-native-animatable'
-import Icon from 'react-native-vector-icons/Feather'
+import Icon from '@expo/vector-icons/Feather'
 const AnimatedIcon = Animatable.createAnimatableComponent(Icon)
 
 import ExaminePopupContent from "./ExaminePopupContents"
@@ -87,7 +88,7 @@ class MainDeckDeckConstructor extends Component {
         try {
             console.log("type,(1) ", this.state.cardType)
             console.log("type, (2)", this.props.navigation.state.params.type)
-            const { data: cards } = await functions.httpsCallable("searchResults")({ name: cardName, type: this.props.navigation.state.params.type })
+            const { data: cards } = await searchCards({ name: cardName, type: this.props.navigation.state.params.type })
             cards && this.setState({ cards })
         } catch (err) {
             console.error(err)
@@ -196,6 +197,10 @@ class MainDeckDeckConstructor extends Component {
         }
     }
 
+    addCardAtIndex = (index) => {
+        const keys = Object.keys(this.state.cards)
+        if (keys.length && keys[index] !== undefined) this.addCard(this.state.cards[keys[index]])
+    }
     getCards() {
         const res = [];
         const exists = Object.keys(this.state.cards).length
@@ -208,10 +213,7 @@ class MainDeckDeckConstructor extends Component {
                         key={card}
                         source={exists ? { uri: this.state.cards[card]["card_images"][0]["image_url"] } : CARDS[card]}
                         resizeMode="contain"
-                        style={{
-                            height: "90%",
-                            width: Dimensions.get("window").width * 0.60
-                        }}
+                        style={searchResultCardSize()}
                     />
                 </TouchableWithoutFeedback>
             )
@@ -233,7 +235,7 @@ class MainDeckDeckConstructor extends Component {
                 <Text style={{
                     paddingVertical: 10,
                     paddingHorizontal: 20,
-                    backgroundColor: "transparent",
+                    
                     fontWeight: "800",
                     fontSize: 20,
                     backgroundColor: "#FFF"
@@ -294,6 +296,8 @@ class MainDeckDeckConstructor extends Component {
                         {!this.state.loading ? <CoverFlow
                             style={{ flex: 1 }}
                             onChange={() => true}
+                            // The carousel takes every touch for swiping, so taps on a card arrive here.
+                            onPress={this.addCardAtIndex}
                             spacing={100}
                             wingSpan={80}
                             rotation={50}
@@ -382,16 +386,7 @@ const styles = StyleSheet.create({
         borderColor: '#fff',
         borderRadius: 10,
     },
-    panelStyles: {
-        flex: 1,
-        backgroundColor: 'white',
-        flexDirection: "column",
-        justifyContent: "flex-start",
-        alignItems: 'center',
-        borderTopLeftRadius: 25,
-        borderTopRightRadius: 25,
-        padding: 20
-    },
+    
     container: {
         flex: 1,
         backgroundColor: '#FFF',

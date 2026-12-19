@@ -123,7 +123,8 @@ export default class Block extends Component {
     const blockStyles = [
       styles.block,
       flex && { flex },
-      flex === false && { flex: 0 }, // reset / disable flex
+      // size to content and don't grow or shrink (plain "flex: 0" collapses to zero height on web)
+      flex === false && { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
       row && styles.row,
       column && styles.column,
       center && styles.center,
