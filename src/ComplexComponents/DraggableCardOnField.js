@@ -11,6 +11,10 @@ export default class DraggableCardOnField extends Component {
             pan: new Animated.ValueXY(),
             overReturnToHand: false
         };
+        this.shouldStartDrag = (gestureState) => {
+            const moved = Math.abs(gestureState.dy) > 20 || Math.abs(gestureState.dx) > 20
+            return this.props.user ? (this.props.user === this.props.item.user && moved) : moved
+        }
         this.panResponder = PanResponder.create({    //Step 2
             // onStartShouldSetPanResponder: () => this.props.user ? (this.props.user === this.props.item.user) : true,
             onStartShouldSetPanResponder: () => true,
@@ -19,9 +23,10 @@ export default class DraggableCardOnField extends Component {
                 this.props.raiseSelectedZone(this.props.zoneLocation)
                 this.props.toggleHandZone()
             },
-            onMoveShouldSetPanResponder: (evt, gestureState) => {
-                return this.props.user ? (this.props.user === this.props.item.user && (Math.abs(gestureState.dy) > 20 || Math.abs(gestureState.dx) > 20)) : (Math.abs(gestureState.dy) > 20 || Math.abs(gestureState.dx) > 20)
-            },
+            onMoveShouldSetPanResponder: (evt, gestureState) => this.shouldStartDrag(gestureState),
+            // The card's tap handler takes the gesture first; claim it here, before the tap
+            // handler is asked, once the finger has moved far enough to be a drag.
+            onMoveShouldSetPanResponderCapture: (evt, gestureState) => this.shouldStartDrag(gestureState),
             onPanResponderMove: (evt, gestureState) => {
                 // do whatever you need here
                 // be sure to return the Animated.event as it returns a function
@@ -116,7 +121,7 @@ export default class DraggableCardOnField extends Component {
                     </View> : <React.Fragment></React.Fragment>}
                     <FadeScaleImage
                         source={this.props.item.set ? require("../../assets/default_card.png") : { uri: this.props.storedCards[this.props.item.id] ? this.props.storedCards[this.props.item.id] : this.props.item.card_images[0].image_url_small }} resizeMode={"contain"}
-                        style={[{ transform: (this.props.user && !this.props.item.defensePosition) ? (this.props.user === this.props.host ? [{ rotate: '180deg' }] : [{ rotate: "0deg" }]) : (this.props.item.defensePosition ? [{ rotate: '270deg' }] : [{ rotate: '180deg' }]) }, this.state.overReturnToHand ? { width: 150 * 0.65, height: 300 * 0.65 } : { flex: 1, width: 50, height: 100 }]} />
+                        style={[{ transform: (this.props.user && !this.props.item.defensePosition) ? (this.props.user === this.props.host ? [{ rotate: '180deg' }] : [{ rotate: "0deg" }]) : (this.props.item.defensePosition ? [{ rotate: '270deg' }] : [{ rotate: '180deg' }]) }, this.state.overReturnToHand ? { width: 150 * 0.65, height: 300 * 0.65 } : { width: 50, height: 100 }]} />
                 </TouchableOpacity>
             </Animated.View>
         );

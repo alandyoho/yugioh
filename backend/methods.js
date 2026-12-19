@@ -49,10 +49,11 @@ const deleteDeck = async (obj) => {
     const refinedDecks = decks.filter(function (ele) {
         return ele != obj.deck;
     });
-    firestore.collection("users").doc(obj.username).update({
+    // Wait for both, so the deck list reloads without the deleted deck.
+    await firestore.collection("users").doc(obj.username).update({
         "decks": refinedDecks
     })
-    firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).delete()
+    await firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).delete()
 }
 
 const deleteCard = async (obj) => {
