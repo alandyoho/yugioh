@@ -327,7 +327,7 @@ class HomePage extends Component {
                             useNativeDriver: true, // optional
                         })}
                         width={0.90}
-                        height={0.60}
+                        height={0.80}
                     // dialogStyle={{ backgroundColor: "transparent", width: Dimensions.get("window").width * 0.80, height: Dimensions.get("window").height * 0.80 }}
                     >
                         <DialogContent style={{ flex: 1, flexDirection: "row", justifyContent: "center", alignItems: "flex-start", backgroundColor: "white" }}>

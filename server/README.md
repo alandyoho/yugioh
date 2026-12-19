@@ -62,7 +62,7 @@ These were created while testing and exist only in this computer's `server/data`
 
 | Username       | Email                  | Password     |
 |----------------|------------------------|--------------|
-| `testduelist`  | `duelist@example.test` | `09WL1Vvy2JFU`     |
+| `testduelist`  | `duelist@example.test` | `Duel-Test-2026`     |
 | `guestduelist` | `guest@example.test`   | `RL1J4R-Zcwgm`    |
 
 To start over without them, stop the server and delete `server/data`.
