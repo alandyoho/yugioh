@@ -4,8 +4,8 @@ import { Button } from 'react-native-elements';
 import Dialog, { DialogContent, DialogTitle, DialogFooter, DialogButton, ScaleAnimation } from 'react-native-popup-dialog';
 import Swipeable from 'react-native-swipeable';
 import { TextInput } from "react-native-gesture-handler";
-import { updateMainDeckInfo, retrieveDeckInfo, deleteDeck, hostDuel, joinDuel } from "../../Firebase/FireMethods"
-import { AsyncStorage } from 'react-native';
+import { updateMainDeckInfo, retrieveDeckInfo, deleteDeck, hostDuel, joinDuel } from "../../backend/methods"
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import ToggleSwitch from 'toggle-switch-react-native'
 
 

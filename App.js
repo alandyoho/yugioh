@@ -1,264 +1,116 @@
-import React, { Component } from 'react';
-import { LogInSignUpPage, HomePage, DeckConstructorPage, DuelingRoomPage } from "./src"
+import React, { useEffect } from 'react';
+import { Image, StatusBar } from 'react-native';
 import { Provider } from 'react-redux';
 import { createStore } from 'redux';
+import { NavigationContainer } from '@react-navigation/native';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { RootSiblingParent } from 'react-native-root-siblings';
 
 import userReducer from './src/reducer';
-import { Platform, Image } from 'react-native'
-import AuthLoadingScreen from "./src/AuthLoadingPage"
-import { createSwitchNavigator, createStackNavigator, createAppContainer, createBottomTabNavigator } from 'react-navigation';
-import { StatusBar } from 'react-native';
-import DraggableRoomHostBoard from "./src/DraggableDuelingRoomPage"
-import { Root } from "native-base";
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
-import { MultiBar, MultiBarToggle } from 'react-native-multibar';
-import MainDeckDeckConstructor from "./src/MainDeckDeckConstructor"
-import ExtraDeckDeckConstructor from "./src/ExtraDeckDeckConstructor"
-import CircleSliderContainer from "./src/LifePointsCircle"
-
-
-
+import { HomePage, DuelingRoomPage } from './src';
+import AuthLoadingScreen from './src/AuthLoadingPage';
+import DraggableDuelingRoomPage from './src/DraggableDuelingRoomPage';
+import MainDeckDeckConstructor from './src/MainDeckDeckConstructor';
+import ExtraDeckDeckConstructor from './src/ExtraDeckDeckConstructor';
 import Welcome from './src/screens/Welcome';
 import Login from './src/screens/Login';
 import SignUp from './src/screens/SignUp';
 import Forgot from './src/screens/Forgot';
-import Explore from './src/screens/Explore';
-import Browse from './src/screens/Browse';
-import Product from './src/screens/Product';
-import Settings from './src/screens/Settings';
 import { theme } from './src/constants';
+import { withLegacyNavigation, navigationRef } from './src/navigation/legacyNavigation';
+import DeckConstructorTabBar from './src/navigation/DeckConstructorTabBar';
 
+const store = createStore(userReducer);
 
+const RootStack = createNativeStackNavigator();
+const AppStack = createNativeStackNavigator();
+const AuthStack = createNativeStackNavigator();
+const DeckTabs = createBottomTabNavigator();
 
+const screen = (Component) => withLegacyNavigation(Component);
 
+const Screens = {
+  AuthLoading: screen(AuthLoadingScreen),
+  HomePage: screen(HomePage),
+  MainDeckDeckConstructor: screen(MainDeckDeckConstructor),
+  ExtraDeckDeckConstructor: screen(ExtraDeckDeckConstructor),
+  DuelingRoomPage: screen(DuelingRoomPage),
+  DraggableDuelingRoomPage: screen(DraggableDuelingRoomPage),
+  Welcome: screen(Welcome),
+  Login: screen(Login),
+  SignUp: screen(SignUp),
+  Forgot: screen(Forgot),
+};
 
-
-
-
-
-
-const DeckConstructorPageTabsNavigator = createBottomTabNavigator({
-  MainDeckDeckConstructor: {
-    screen: MainDeckDeckConstructor,
-    navigationOptions: () => ({
-      tabBarIcon: ({ tintColor }) => (
-        <Icon
-          name="alpha-m-circle"
-          color={tintColor}
-          size={24}
-        />
-      )
-    })
-  },
-  MultiBar: {
-    screen: () => null,
-    navigationOptions: ({ navigation }) => ({
-      tabBarIcon: () => (
-        <MultiBarToggle
-          actionVibration={true}
-          navigation={navigation}
-          actionSize={30}
-          routes={[
-            {
-              routeName: "MainDeckDeckConstructor",
-              params: { requestingSearch: true, type: "monsters", deactivateShaking: true },
-              color: 'rgb(130, 69, 91)',
-              icon: (
-                <Icon
-                  name="alpha-m"
-                  color="#FFF"
-                  size={25}
-                />
-              )
-            },
-            {
-              routeName: "MainDeckDeckConstructor",
-              params: { requestingSearch: true, type: "spells", deactivateShaking: true },
-              color: 'rgb(130, 69, 91)',
-              icon: (
-                <Icon
-                  name="alpha-s"
-                  color="#FFF"
-                  size={25}
-                />
-              )
-            },
-            {
-              routeName: "MainDeckDeckConstructor",
-              params: { requestingSearch: true, type: "traps", deactivateShaking: true },
-
-              color: 'rgb(130, 69, 91)',
-              icon: (
-                <Icon
-                  name="alpha-t"
-                  color="#FFF"
-                  size={25}
-                />
-              )
-            },
-          ]}
-          icon={(
-            <Icon
-              name="plus"
-              color="#FFFFFF"
-              size={24}
-            />
-          )}
-        />
-      )
-    }),
-    params: {
-      navigationDisabled: true
-    }
-  },
-  TabsProfile: {
-    screen: ExtraDeckDeckConstructor,
-    navigationOptions: () => ({
-      tabBarIcon: ({ tintColor }) => (
-        <Icon
-          name="alpha-e-circle"
-          color={tintColor}
-          size={24}
-        />
-      )
-    })
-  }
-}, {
-  initialRouteName: "MainDeckDeckConstructor",
-  tabBarComponent: MultiBar,
-  tabBarOptions: {
-    showLabel: true,
-    // activeTintColor: '#F8F8F8',
-    // activeBackgroundColor: "#586589",
-    // activeBackgroundColor: "blue",
-    // inactiveBackgroundColor: "#F8F8F8",
-    // inactiveTintColor: '#586589',
-    style: {
-      backgroundColor: 'transparent'
-    },
-    tabStyle: {
-
-    }
-  },
-
-});
-
-
-
-
-const AppStack = createStackNavigator({
-  HomePage: {
-    screen: HomePage,
-    navigationOptions: {
-      header: null
-    }
-  },
-  DeckConstructorPage: {
-    screen: DeckConstructorPageTabsNavigator,
-    // screen: DeckConstructorPage,
-    navigationOptions: {
-      header: null,
-      gesturesEnabled: true
-    }
-  },
-  DuelingRoomPage: {
-    screen: DuelingRoomPage,
-    navigationOptions: {
-      header: null,
-      gesturesEnabled: false,
-
-    }
-  },
-  DraggableDuelingRoomPage: {
-    screen: DraggableRoomHostBoard,
-    navigationOptions: {
-      header: null,
-      gesturesEnabled: false,
-
-    }
-  },
-});
-
-
-// const AuthStack = createStackNavigator({
-//   LogInSignUpPage: {
-//     screen: LogInSignUpPage,
-//     navigationOptions: {
-//       header: null
-//     }
-//   }
-// });
-const AuthStack = createStackNavigator({
-  Welcome,
-  Login,
-  SignUp,
-  Forgot,
-  Explore,
-  Browse,
-  Product,
-  Settings,
-}, {
-  defaultNavigationOptions: {
-    headerStyle: {
-      height: theme.sizes.base * 4,
-      backgroundColor: theme.colors.white, // or 'white
-      borderBottomColor: "transparent",
-      elevation: 0, // for android
-    },
-    headerBackImage: <Image source={require('./assets/icons/back.png')} />,
-    headerBackTitle: null,
-    headerLeftContainerStyle: {
-      alignItems: 'center',
-      marginLeft: theme.sizes.base * 2,
-      paddingRight: theme.sizes.base,
-    },
-    headerRightContainerStyle: {
-      alignItems: 'center',
-      paddingRight: theme.sizes.base,
-    },
-  }
-});
-
-if (Platform.OS !== 'web') {
-  window = undefined
+function DeckConstructorTabs() {
+  return (
+    <DeckTabs.Navigator
+      initialRouteName="MainDeckDeckConstructor"
+      tabBar={(props) => <DeckConstructorTabBar {...props} />}
+      screenOptions={{ headerShown: false }}
+    >
+      <DeckTabs.Screen name="MainDeckDeckConstructor" component={Screens.MainDeckDeckConstructor} />
+      <DeckTabs.Screen name="TabsProfile" component={Screens.ExtraDeckDeckConstructor} />
+    </DeckTabs.Navigator>
+  );
 }
-const store = createStore(userReducer)
 
-export default class App extends Component {
-  constructor() {
-    super();
-    Yugioh = createAppContainer(createSwitchNavigator(
-      {
-        AuthLoading: AuthLoadingScreen,
-        // AuthLoading: CircleSliderContainer,
-        App: AppStack,
-        Auth: AuthStack,
-      },
-      {
-        initialRouteName: 'AuthLoading',
+const DeckConstructorPage = withLegacyNavigation(DeckConstructorTabs);
 
-      }
-    ));
-  }
-  componentDidMount() {
+function AppFlow() {
+  return (
+    <AppStack.Navigator screenOptions={{ headerShown: false }}>
+      <AppStack.Screen name="HomePage" component={Screens.HomePage} />
+      <AppStack.Screen name="DeckConstructorPage" component={DeckConstructorPage} options={{ gestureEnabled: true }} />
+      <AppStack.Screen name="DuelingRoomPage" component={Screens.DuelingRoomPage} options={{ gestureEnabled: false }} />
+      <AppStack.Screen name="DraggableDuelingRoomPage" component={Screens.DraggableDuelingRoomPage} options={{ gestureEnabled: false }} />
+    </AppStack.Navigator>
+  );
+}
+
+function AuthFlow() {
+  return (
+    <AuthStack.Navigator
+      screenOptions={{
+        headerTitle: '',
+        headerShadowVisible: false,
+        headerStyle: { backgroundColor: theme.colors.white },
+        headerBackButtonDisplayMode: 'minimal',
+        headerBackImageSource: require('./assets/icons/back.png'),
+      }}
+    >
+      <AuthStack.Screen name="Welcome" component={Screens.Welcome} options={{ headerShown: false }} />
+      <AuthStack.Screen name="Login" component={Screens.Login} />
+      <AuthStack.Screen name="SignUp" component={Screens.SignUp} />
+      <AuthStack.Screen name="Forgot" component={Screens.Forgot} />
+    </AuthStack.Navigator>
+  );
+}
+
+export default function App() {
+  useEffect(() => {
     StatusBar.setHidden(true);
+  }, []);
 
-
-  }
-
-
-
-
-  render() {
-    return (
-      <Provider store={store}>
-        <Root>
-          <Yugioh />
-        </Root>
-
-      </Provider>
-    )
-  }
+  return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider>
+        <Provider store={store}>
+          {/* Popups (react-native-popup-dialog) render here, above the screens. */}
+          <RootSiblingParent>
+          <NavigationContainer ref={navigationRef}>
+            <RootStack.Navigator initialRouteName="AuthLoading" screenOptions={{ headerShown: false, animation: 'fade' }}>
+              <RootStack.Screen name="AuthLoading" component={Screens.AuthLoading} />
+              <RootStack.Screen name="App" component={AppFlow} />
+              <RootStack.Screen name="Auth" component={AuthFlow} />
+            </RootStack.Navigator>
+          </NavigationContainer>
+          </RootSiblingParent>
+        </Provider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
+  );
 }
-
-

@@ -2,7 +2,7 @@ import React, { Component } from "react";
 import { StyleSheet, PanResponder, Animated, Image, TouchableOpacity, View, Text } from "react-native";
 import * as Haptics from 'expo-haptics';
 import FadeScaleImage from "./FadeScaleImage"
-import CardFlip from 'react-native-card-flip';
+import CardFlip from '../react-native-card-flip';
 
 export default class DraggableCardOnField extends Component {
     constructor(props) {

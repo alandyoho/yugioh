@@ -2,6 +2,7 @@ import React, { Component } from "react"
 
 import { View, FlatList, Text, StyleSheet, Dimensions, Image, Animated } from "react-native"
 import { Button } from 'react-native-elements';
+import defaultAvatarImage from "../../assets/default-image.jpg"
 let FriendRequestLoadingSmall = require("../../assets/friendRequestLoadingSmall.gif")
 
 export default class FriendRow extends Component {
@@ -55,7 +56,7 @@ export default class FriendRow extends Component {
                             marginLeft: "5%"
                         }}
                         onLoad={this.handleContentLoad}
-                        source={{ uri: imageURL }} />
+                        source={imageURL ? { uri: imageURL } : defaultAvatarImage} />
                     <View style={{ flexDirection: "column", justifyContent: "flex-start", alignItems: "flex-start" }}>
                         <Animated.Text
                             style={{
@@ -109,6 +110,7 @@ export default class FriendRow extends Component {
                     </View>
                 </Animated.View>
                 <Animated.Image
+                    pointerEvents="none"
                     resizeMode={"cover"}
                     onLoad={this.fadeInLoadingImage}
                     style={{

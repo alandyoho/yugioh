@@ -5,7 +5,7 @@ import { FadeScaleImage } from "../ComplexComponents"
 import FriendRow from "./FriendRow"
 import FriendRequestRow from "./FriendRequestRow"
 import FriendSearchRow from "./FriendSearchRow"
-import { addFriend, retrieveFriendInfo, deleteFriendRequest, retrieveUsers, sendFriendRequest } from "../../Firebase/FireMethods"
+import { addFriend, retrieveFriendInfo, deleteFriendRequest, retrieveUsers, sendFriendRequest } from "../../backend/methods"
 
 export default class FriendsComponent extends Component {
     constructor() {

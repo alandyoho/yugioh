@@ -8,7 +8,7 @@ import {
 } from 'react-native';
 
 
-export default class CardFlip extends Component<Props> {
+export default class CardFlip extends Component {
 
   constructor(props) {
     super(props);

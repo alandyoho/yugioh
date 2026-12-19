@@ -8,4 +8,7 @@ npm-debug.*
 *.orig.*
 web-build/
 web-report/
-Firebase/Fire.js
+.env
+.expo/
+ios/
+android/

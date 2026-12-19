@@ -1,21 +1,17 @@
-import { GiftedForm, GiftedFormManager } from "react-native-gifted-form"
 import React, { Component } from "react"
-import { StyleSheet, Text, View, Dimensions, ART } from 'react-native';
+import { StyleSheet, Text, View, Dimensions } from 'react-native';
 import { TouchableWithoutFeedback, Keyboard } from 'react-native';
-// import { auth } from "../Firebase/Fire"
-import submitChangesFormValidators from "../LogInSignUpPageComponents/SignUpFormValidators"
+// import { auth } from "../backend/client"
 import defaultAvatarImage from "../../assets/default-image.jpg"
-import { updateUserInfo, updateUser } from "../../Firebase/FireMethods"
-import firebase from "firebase"
+import { updateUserInfo, updateUser } from "../../backend/methods"
 
 import Image from 'react-native-image-progress';
 import ProgressBar from 'react-native-progress/Pie'
 
-import { functions, auth, storage } from "../../Firebase/Fire"
+import { auth, storage } from "../../backend/client"
 // import { ImagePicker, Permissions } from 'expo';
 import * as ImagePicker from 'expo-image-picker'
-import * as Permissions from 'expo-permissions'
-import uuid from 'uuid';
+import { randomUUID } from 'expo-crypto';
 import { TouchableOpacity } from "react-native-gesture-handler";
 
 
@@ -30,7 +26,7 @@ export default class EditProfileForm extends Component {
         this.inputs = {};
     }
     _pickImage = async () => {
-        await Permissions.askAsync(Permissions.CAMERA_ROLL);
+        await ImagePicker.requestMediaLibraryPermissionsAsync();
         let pickerResult = await ImagePicker.launchImageLibraryAsync({
             allowsEditing: true,
             aspect: [4, 3],
@@ -42,23 +38,13 @@ export default class EditProfileForm extends Component {
         try {
             this.setState({ uploading: true });
 
-            if (!pickerResult.cancelled) {
-                let uploadUrl = await this.uploadImageAsync(pickerResult.uri);
-                const indexOfInsertion = uploadUrl.indexOf(".com/o/") + 7
-                const output = [uploadUrl.slice(0, indexOfInsertion), "thumb_", uploadUrl.slice(indexOfInsertion)].join('');
-                console.log("upload url", output)
-                auth.currentUser.updateProfile({
-                    photoURL: output
-                })
-
-                // "https://firebasestorage.googleapis.com/v0/b/yugioh-c720d.appspot.com/o/fbe07d24-3b5b-4a32-af4e-828fc4853b02?alt=media&token=5f253bd6-89e6-4c5d-98da-303bda4f851f"
+            if (!pickerResult.canceled) {
+                // The old Firebase version swapped in a "thumb_" copy made by a cloud function that
+                // was never deployed, so the picture broke after 10 seconds. Use the upload directly.
+                const uploadUrl = await this.uploadImageAsync(pickerResult.assets[0].uri);
+                await auth.currentUser.updateProfile({ photoURL: uploadUrl })
                 this.props.updateUser({ "imageURL": uploadUrl })
-                setTimeout(() => {
-                    this.props.updateUser({ "imageURL": output })
-                }, 10000)
-                // this.props.updateUser({ "imageURL": output })
-                // this.props.createUser(user)
-                await updateUser(this.props.user.username, { "imageURL": output })
+                await updateUser(this.props.user.username, { "imageURL": uploadUrl })
 
                 // //create user info in firestore, update user object to contain displayName
                 //     await updateUserInfo(user)
@@ -96,9 +82,9 @@ export default class EditProfileForm extends Component {
         });
         const ref = storage
             .ref()
-            .child(uuid.v4());
+            .child(randomUUID());
         const snapshot = await ref.put(blob);
-        blob.close();
+        if (typeof blob.close === 'function') blob.close();
         return await snapshot.ref.getDownloadURL();
     }
 
@@ -118,164 +104,43 @@ export default class EditProfileForm extends Component {
         // console.log("user beans", this.props.user)
     }
 
-    reauthenticate = (currentPassword) => {
-        var user = firebase.auth().currentUser;
-        var cred = firebase.auth.EmailAuthProvider.credential(
-            user.email, currentPassword);
-        return user.reauthenticateWithCredential(cred);
-    }
-    changePassword = (currentPassword, newPassword) => {
-        this.reauthenticate(currentPassword).then(() => {
-            var user = firebase.auth().currentUser;
-            user.updatePassword(newPassword).then(() => {
-                console.log("Password updated!");
-            }).catch((error) => { console.log(error); });
-        }).catch((error) => { console.log(error); });
-    }
-    changeEmail = (currentPassword, newEmail) => {
-        this.reauthenticate(currentPassword).then(() => {
-            var user = firebase.auth().currentUser;
-            user.updateEmail(newEmail).then(() => {
-                console.log("Email updated!");
-            }).catch((error) => { console.log(error); });
-        }).catch((error) => { console.log(error); });
-    }
+    changePassword = (currentPassword, newPassword) => auth.changePassword(currentPassword, newPassword)
+    changeEmail = (currentPassword, newEmail) => auth.changeEmail(currentPassword, newEmail)
 
 
+
+    renderField(label, value) {
+        return (
+            <View style={styles.field} key={label}>
+                <Text style={styles.fieldLabel}>{label}</Text>
+                <Text style={styles.fieldValue} numberOfLines={1}>{value || "—"}</Text>
+            </View>
+        )
+    }
 
     render() {
+        const { user } = this.props;
         return (
-            <TouchableWithoutFeedback
-                onPress={Keyboard.dismiss}>
-                <View style={styles.container} >
-                    <GiftedForm
-                        scrollEnabled={false}
-                        style={{
-                            backgroundColor: "#FFF",
-                        }}
-                        formName='signupForm' // GiftedForm instances that use the same name will also share the same states
-                        openModal={() => { }}
-                        clearOnClose={false} // delete the values of the form when unmounted
-                        validators={submitChangesFormValidators}
-                    >
-                        <GiftedForm.SeparatorWidget />
-                        <TouchableOpacity style={styles.avatarContainer} onPress={this._pickImage}>
-                            <Image
-                                source={this.state.image ? { uri: this.state.image } : (this.props.user.imageURL ? { uri: this.props.user.imageURL } : defaultAvatarImage)}
-                                indicator={ProgressBar}
-                                indicatorProps={{
-                                    size: 80,
-                                    borderWidth: 0,
-                                    color: 'rgb(130, 69, 91)',
-                                    unfilledColor: 'rgba(200, 200, 200, 0.2)'
-                                }}
-                                imageStyle={styles.avatar}
-                                style={{ ...styles.avatar, borderColor: "transparent" }} />
-                        </TouchableOpacity>
-                        <GiftedForm.TextInputWidget
-                            keyboardType="default"
-                            returnKeyType="next"
-                            name='fullName'
-                            title='Full name'
-                            autoFocus={false}
-                            blurOnSubmit={false}
-                            // image={require('../../assets/user.png')}
-                            defaultValue={this.props.user.name}
-                            editable={false}
-                            placeholder='Yugi Muto'
-                            clearButtonMode='while-editing'
-                            ref={input => {
-                                this.inputs['one'] = input;
+            <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+                <View style={styles.container}>
+                    <TouchableOpacity style={styles.avatarContainer} onPress={this._pickImage} accessibilityLabel="Change profile picture">
+                        <Image
+                            source={this.state.image ? { uri: this.state.image } : (user.imageURL ? { uri: user.imageURL } : defaultAvatarImage)}
+                            indicator={ProgressBar}
+                            indicatorProps={{
+                                size: 80,
+                                borderWidth: 0,
+                                color: 'rgb(130, 69, 91)',
+                                unfilledColor: 'rgba(200, 200, 200, 0.2)'
                             }}
-                            onSubmitEditing={() => { this.focusNextField('two'); }}
-                        />
-                        <GiftedForm.TextInputWidget
-                            returnKeyType="next"
-                            name='username'
-                            title='Username'
-                            // image={require('../../assets/username.png')}
-                            placeholder='DarkMagicianGirlFan21'
-                            clearButtonMode='while-editing'
-                            blurOnSubmit={false}
-                            defaultValue={this.props.user.username}
-                            editable={false}
-                            onSubmitEditing={() => { this.focusNextField('three'); }}
-                            ref={input => { this.inputs['two'] = input }}
-                        />
-
-                        <GiftedForm.TextInputWidget
-                            name='password' // mandatory
-                            title='Password'
-                            placeholder='******'
-                            clearButtonMode='while-editing'
-                            secureTextEntry={true}
-                            returnKeyType="next"
-                            defaultValue={"******"}
-                            editable={false}
-                            // image={require('../../assets/lock.png')}
-                            blurOnSubmit={false}
-                            onSubmitEditing={() => { this.focusNextField('four') }}
-                            ref={input => { this.inputs['three'] = input; }}
-                        />
-                        <GiftedForm.TextInputWidget
-                            name='emailAddress' // mandatory
-                            title='Email address'
-                            placeholder='yugi@gmail.com'
-                            defaultValue={this.props.user.email}
-                            editable={false}
-                            keyboardType='email-address'
-                            returnKeyType="done"
-                            clearButtonMode='while-editing'
-                            // image={require('../../assets/email.png')}
-                            blurOnSubmit={true}
-                            ref={input => { this.inputs['four'] = input }}
-                        />
-                        <GiftedForm.SeparatorWidget />
-                        <GiftedForm.ErrorsWidget />
-                        <GiftedForm.SubmitWidget
-                            title={"Submit Changes"}
-                            widgetStyles={{
-                                submitButton: styles.submitButton,
-                                textSubmitButton: styles.textSubmitButton
-                            }}
-                            disabled={true}
-                            onSubmit={async (isValid, values, validationResults, postSubmit = null, modalNavigator = null) => {
-                                if (isValid === true) {
-                                    //prepare user object
-                                    const user = {
-                                        "email": values.emailAddress,
-                                        "name": values.fullName,
-                                        "password": values.password,
-                                        "username": values.username
-                                    }
-                                    //check if user email exists as authenticated user
-                                    const signedUp = await this.submitChanges(user)
-                                    //if exists => popup saying "user exists with email. Please log in"
-                                    if (signedUp == false) {
-                                        postSubmit("Email already taken!")
-                                    } else {
-                                        postSubmit()
-                                        // this.props.navigateToHomePage()
-                                        // this.props.dismissPopup()
-                                        GiftedFormManager.reset('signupForm')
-                                    }
-                                    //else => create new authenticated user in firebase, store user info in redux, segue to home screen
-
-                                    /* Implement the request to your server using values variable
-                                    ** then you can do:
-                                    ** postSubmit(); // disable the loader
-                                    ** postSubmit(['An error occurred, please try again']); // disable the loader and display an error message
-                                    ** postSubmit(['Username already taken', 'Email already taken']); // disable the loader and display an error message
-                                    ** GiftedFormManager.reset('signupForm'); // clear the states of the form manually. 'signupForm' is the formName used
-                                    */
-                                }
-                            }
-                            }
-                        />
-                        <GiftedForm.HiddenWidget name='tos' value={true} />
-                    </GiftedForm >
+                            imageStyle={styles.avatar}
+                            style={{ ...styles.avatar, borderColor: "transparent" }} />
+                        <Text style={styles.avatarHint}>{this.state.uploading ? "Uploading…" : "Tap to change picture"}</Text>
+                    </TouchableOpacity>
+                    {this.renderField("Full name", user.name)}
+                    {this.renderField("Username", user.username)}
+                    {this.renderField("Email address", user.email)}
                 </View>
-
             </TouchableWithoutFeedback>
         )
     }
@@ -301,6 +166,25 @@ const styles = StyleSheet.create({
         borderWidth: 2,
         borderColor: 'rgb(130, 69, 91)',
         marginBottom: 10,
+    },
+    avatarHint: {
+        color: 'rgb(130, 69, 91)',
+        fontSize: 13,
+    },
+    field: {
+        width: Dimensions.get("window").width - 64,
+        paddingVertical: 10,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: '#ccc',
+    },
+    fieldLabel: {
+        color: '#888',
+        fontSize: 13,
+        marginBottom: 2,
+    },
+    fieldValue: {
+        color: 'black',
+        fontSize: 17,
     },
     welcomeDuelist: {
         color: 'black',

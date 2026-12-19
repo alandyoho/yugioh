@@ -1,0 +1,19 @@
+{
+  "name": "yugioh-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local replacement for the Firebase services the yugioh app used: accounts, a document database with live updates, and file storage.",
+  "type": "module",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test 'test/**/*.test.js'",
+    "reset-password": "node src/reset-password.js"
+  },
+  "dependencies": {
+    "ws": "^8.23.4"
+  }
+}

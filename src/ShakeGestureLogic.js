@@ -1,38 +1,43 @@
-import React from 'react';
 import { Accelerometer } from 'expo-sensors';
-
 
 const THRESHOLD = 100;
 
+// Calls `handler` when the phone is shaken (used to draw a card in the dueling room).
+// Does nothing where there is no accelerometer, such as a web browser or a simulator.
 export default class ShakeEventExpo {
-    static addListener(handler) {
-        let
-            last_x,
-            last_y,
-            last_z;
+    static subscription = null;
+
+    static async addListener(handler) {
+        ShakeEventExpo.removeListener();
+        try {
+            if (!(await Accelerometer.isAvailableAsync())) return;
+        } catch {
+            return;
+        }
+        let lastX, lastY, lastZ;
         let lastUpdate = 0;
-        Accelerometer.addListener(accelerometerData => {
-            let { x, y, z } = accelerometerData;
-            let currTime = Date.now();
-            if ((currTime - lastUpdate) > 100) {
-                let diffTime = (currTime - lastUpdate);
-                lastUpdate = currTime;
-
-                let speed = Math.abs(x + y + z - last_x - last_y - last_z) / diffTime * 10000;
-
-                if (speed > THRESHOLD) {
-                    console.log(currTime + 'lastupdate: ' + lastUpdate);
-                    console.log(diffTime);
-                    console.log("sensor", "shake detected w/ speed: " + speed);
-                    handler();
-                }
-                last_x = x;
-                last_y = y;
-                last_z = z;
+        const onReading = ({ x, y, z }) => {
+            const now = Date.now();
+            if (now - lastUpdate <= 100) return;
+            const elapsed = now - lastUpdate;
+            lastUpdate = now;
+            if (lastX !== undefined) {
+                const speed = Math.abs(x + y + z - lastX - lastY - lastZ) / elapsed * 10000;
+                if (speed > THRESHOLD) handler();
             }
-        });
+            lastX = x;
+            lastY = y;
+            lastZ = z;
+        };
+        try {
+            ShakeEventExpo.subscription = Accelerometer.addListener(onReading);
+        } catch {
+            // Some browsers report a sensor but can't deliver readings.
+        }
     }
+
     static removeListener() {
-        Accelerometer.removeAllListeners()
+        ShakeEventExpo.subscription?.remove();
+        ShakeEventExpo.subscription = null;
     }
-};
+}

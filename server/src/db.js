@@ -1,0 +1,77 @@
+// SQLite storage (Node's built-in node:sqlite). Three tables:
+//   documents - every app document, keyed by collection + id, data stored as JSON
+//   accounts  - login accounts with scrypt password hashes
+//   sessions  - bearer tokens handed out at login
+import { DatabaseSync } from 'node:sqlite';
+import fs from 'node:fs';
+import path from 'node:path';
+
+export function openDatabase(file) {
+  if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
+  const db = new DatabaseSync(file);
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    PRAGMA foreign_keys = ON;
+    PRAGMA busy_timeout = 5000;
+    CREATE TABLE IF NOT EXISTS documents (
+      collection TEXT NOT NULL,
+      id         TEXT NOT NULL,
+      data       TEXT NOT NULL,
+      updated_at INTEGER NOT NULL,
+      PRIMARY KEY (collection, id)
+    );
+    CREATE TABLE IF NOT EXISTS accounts (
+      uid           TEXT PRIMARY KEY,
+      email         TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      password_hash TEXT NOT NULL,
+      display_name  TEXT,
+      photo_url     TEXT,
+      created_at    INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS sessions (
+      token      TEXT PRIMARY KEY,
+      uid        TEXT NOT NULL REFERENCES accounts(uid) ON DELETE CASCADE,
+      created_at INTEGER NOT NULL
+    );
+  `);
+
+  const statements = {
+    getDoc: db.prepare('SELECT data FROM documents WHERE collection = ? AND id = ?'),
+    putDoc: db.prepare(`INSERT INTO documents (collection, id, data, updated_at) VALUES (?, ?, ?, ?)
+                        ON CONFLICT (collection, id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`),
+    deleteDoc: db.prepare('DELETE FROM documents WHERE collection = ? AND id = ?'),
+    listDocs: db.prepare('SELECT id, data FROM documents WHERE collection = ? ORDER BY id'),
+  };
+
+  return {
+    raw: db,
+    getDocument(collection, id) {
+      const row = statements.getDoc.get(collection, id);
+      return row ? JSON.parse(row.data) : null;
+    },
+    putDocument(collection, id, data) {
+      statements.putDoc.run(collection, id, JSON.stringify(data), Date.now());
+    },
+    deleteDocument(collection, id) {
+      return statements.deleteDoc.run(collection, id).changes > 0;
+    },
+    listDocuments(collection) {
+      return statements.listDocs.all(collection).map(row => ({ id: row.id, data: JSON.parse(row.data) }));
+    },
+    // Runs fn inside a transaction so read-modify-write updates can't interleave.
+    transaction(fn) {
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        const result = fn();
+        db.exec('COMMIT');
+        return result;
+      } catch (err) {
+        db.exec('ROLLBACK');
+        throw err;
+      }
+    },
+    close() {
+      db.close();
+    },
+  };
+}

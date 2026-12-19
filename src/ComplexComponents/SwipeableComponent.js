@@ -4,12 +4,25 @@ import NumericInput from 'react-native-numeric-input'
 
 import { RectButton } from 'react-native-gesture-handler';
 
-import Swipeable from 'react-native-gesture-handler/Swipeable';
-import Icon from 'react-native-vector-icons/MaterialIcons';
+import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
+import Reanimated, { useAnimatedStyle, interpolate, Extrapolation } from 'react-native-reanimated';
+import Icon from '@expo/vector-icons/MaterialIcons';
 import CustomText from "./CustomText"
 
 
-const AnimatedIcon = Animated.createAnimatedComponent(Icon);
+// Delete button revealed when the row is swiped left; the icon grows as the row is dragged.
+const DeleteAction = ({ drag, onPress }) => {
+    const iconStyle = useAnimatedStyle(() => ({
+        transform: [{ scale: interpolate(drag.value, [-80, 0], [1, 0], Extrapolation.CLAMP) }],
+    }));
+    return (
+        <RectButton style={styles.rightAction} onPress={onPress}>
+            <Reanimated.View style={[styles.actionIcon, iconStyle]}>
+                <Icon name="delete-forever" size={30} color="#fff" />
+            </Reanimated.View>
+        </RectButton>
+    );
+};
 
 
 const Row = ({ item, updateCardQuantity, username, selectedDeck }) => (
@@ -42,23 +55,7 @@ const Row = ({ item, updateCardQuantity, username, selectedDeck }) => (
 );
 
 export default class AppleStyleSwipeableRow extends Component {
-    renderRightActions = (progress, dragX) => {
-        const scale = dragX.interpolate({
-            inputRange: [-80, 0],
-            outputRange: [1, 0],
-            extrapolate: 'clamp',
-        });
-        return (
-            <RectButton style={styles.rightAction} onPress={this.close}>
-                <AnimatedIcon
-                    name="delete-forever"
-                    size={30}
-                    color="#fff"
-                    style={[styles.actionIcon, { transform: [{ scale }] }]}
-                />
-            </RectButton>
-        );
-    };
+    renderRightActions = (progress, drag) => <DeleteAction drag={drag} onPress={this.close} />;
     updateRef = ref => {
         this._swipeableRow = ref;
     };
@@ -101,12 +98,12 @@ const styles = StyleSheet.create({
     rectButton: {
         // flex: 1,
         // width: Dimensions.get("window").width * 0.80,
-        height: 40,
+        
         // paddingVertical: 10,
         // paddingHorizontal: 20,
         // justifyContent: 'space-between',
         flexDirection: 'column',
-        borderRadius: 10,
+        
         shadowColor: 'grey',
         backgroundColor: "#FFF",
         shadowOffset: { height: 0.25, width: 0.25 },

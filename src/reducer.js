@@ -1,7 +1,7 @@
 
 const INITIAL_STATE = { user: {}, decks: [], selectedDeck: "", hostName: "", preferences: {}, storedCards: {} };
 
-export default reducer = (state = INITIAL_STATE, action) => {
+const reducer = (state = INITIAL_STATE, action) => {
     const newState = { ...state }
     switch (action.type) {
         case "UPDATE_USER":
@@ -30,3 +30,5 @@ export default reducer = (state = INITIAL_STATE, action) => {
     }
 
 };
+
+export default reducer

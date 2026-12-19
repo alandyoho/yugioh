@@ -1,0 +1,352 @@
+// HTTP + WebSocket server that stands in for the Firebase services the app used.
+//
+//   POST   /auth/signup | /auth/login | /auth/logout      accounts and sessions
+//   GET    /auth/me    PATCH /auth/profile                  current account
+//   POST   /auth/password | /auth/email                     need the current password
+//   GET    /db/:collection?filters=[...]&limit=n            query a collection
+//   GET    /db/:collection/:id                              read a document
+//   PUT    /db/:collection/:id   { data, merge }            set (replace or deep-merge)
+//   PATCH  /db/:collection/:id   { fields }                 update (dotted paths, array ops)
+//   DELETE /db/:collection/:id
+//   PUT    /files/:name  (raw body)                         upload, returns { url }
+//   POST   /files/:name/mirror  { url }                     copy a card image from YGOPRODeck, returns { url }
+//   GET    /files/:name                                     download (public, so <Image> can load it)
+//   WS     /realtime?token=...                              live document updates
+//
+// Every request except signup/login, file downloads and /health needs
+// "Authorization: Bearer <token>". Signed-out clients may only ask whether a username is
+// taken (GET /db/users/:id answers { exists } and nothing else).
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { WebSocketServer } from 'ws';
+import { openDatabase } from './db.js';
+import { createAuth, AuthError } from './auth.js';
+import { applySet, applyUpdate, queryDocuments, BadRequestError, NotFoundError } from './documents.js';
+
+const COLLECTIONS = new Set(['users', 'decks', 'rooms', 'cards']);
+const MAX_JSON_BYTES = 5 * 1024 * 1024;
+const MAX_FILE_BYTES = 15 * 1024 * 1024;
+const FILE_NAME_RE = /^[A-Za-z0-9._-]{1,200}$/;
+// Hosts the server may copy card images from. Kept to a fixed list so the mirror
+// endpoint can't be used to make the server fetch arbitrary URLs.
+const MIRROR_HOSTS = new Set(['images.ygoprodeck.com']);
+const CONTENT_TYPES = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.gif': 'image/gif', '.webp': 'image/webp' };
+
+class HttpError extends Error {
+  constructor(status, message, code) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+function send(res, status, body) {
+  const json = JSON.stringify(body);
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(json) });
+  res.end(json);
+}
+
+function readBody(req, limit) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > limit) {
+        reject(new HttpError(413, 'Request body too large'));
+        req.destroy();
+      } else {
+        chunks.push(chunk);
+      }
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+
+async function readJson(req) {
+  const buffer = await readBody(req, MAX_JSON_BYTES);
+  if (!buffer.length) return {};
+  try {
+    return JSON.parse(buffer.toString('utf8'));
+  } catch {
+    throw new HttpError(400, 'Body is not valid JSON');
+  }
+}
+
+const bearer = (header = '') => (header.startsWith('Bearer ') ? header.slice(7).trim() : null);
+
+function checkDocumentPath(collection, id) {
+  if (!COLLECTIONS.has(collection)) throw new HttpError(404, `Unknown collection "${collection}"`);
+  if (id !== undefined && (!id || id.length > 300 || id.includes('/'))) throw new HttpError(400, 'Invalid document id');
+}
+
+// Passwords never belong in the database; the old app wrote them into user documents.
+function stripSecrets(collection, data) {
+  if (collection === 'users' && data && typeof data === 'object') {
+    const { password, ...rest } = data;
+    return rest;
+  }
+  return data;
+}
+
+export function createServer({ dataDir, log = console, fetchImpl = fetch } = {}) {
+  const db = openDatabase(dataDir === ':memory:' ? ':memory:' : path.join(dataDir, 'yugioh.sqlite'));
+  const auth = createAuth(db);
+  const uploadsDir = dataDir === ':memory:' ? fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'yugioh-uploads-')) : path.join(dataDir, 'uploads');
+  fs.mkdirSync(uploadsDir, { recursive: true });
+
+  // path ("rooms/alice") -> Set of sockets watching it
+  const watchers = new Map();
+  const notify = (collection, id) => {
+    const key = `${collection}/${id}`;
+    const sockets = watchers.get(key);
+    if (!sockets || !sockets.size) return;
+    const data = db.getDocument(collection, id);
+    const message = JSON.stringify({ type: 'snapshot', path: key, exists: data !== null, data });
+    for (const socket of sockets) if (socket.readyState === socket.OPEN) socket.send(message);
+  };
+
+  const baseUrl = (req) => `http://${req.headers.host}`;
+
+  async function handle(req, res) {
+    const url = new URL(req.url, 'http://local');
+    const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+    const token = bearer(req.headers.authorization);
+    const user = auth.userForToken(token);
+    const requireUser = () => {
+      if (!user) throw new HttpError(401, 'Sign in first', 'auth/unauthenticated');
+      return user;
+    };
+
+    if (req.method === 'GET' && url.pathname === '/health') return send(res, 200, { ok: true, time: Date.now() });
+
+    // ---- accounts ----
+    if (parts[0] === 'auth') {
+      const route = `${req.method} ${parts.slice(1).join('/')}`;
+      switch (route) {
+        case 'POST signup': {
+          const { email, password } = await readJson(req);
+          return send(res, 201, auth.signUp(email, password));
+        }
+        case 'POST login': {
+          const { email, password } = await readJson(req);
+          return send(res, 200, auth.signIn(email, password));
+        }
+        case 'POST logout':
+          if (token) auth.signOut(token);
+          return send(res, 200, { ok: true });
+        case 'GET me':
+          return send(res, 200, { user: requireUser() });
+        case 'PATCH profile': {
+          const { displayName, photoURL } = await readJson(req);
+          return send(res, 200, { user: auth.updateProfile(requireUser().uid, { displayName, photoURL }) });
+        }
+        case 'POST password': {
+          const { currentPassword, newPassword } = await readJson(req);
+          auth.updatePassword(requireUser().uid, token, currentPassword, newPassword);
+          return send(res, 200, { ok: true });
+        }
+        case 'POST email': {
+          const { currentPassword, newEmail } = await readJson(req);
+          return send(res, 200, { user: auth.updateEmail(requireUser().uid, currentPassword, newEmail) });
+        }
+        default:
+          throw new HttpError(404, 'Not found');
+      }
+    }
+
+    // ---- documents ----
+    if (parts[0] === 'db' && (parts.length === 2 || parts.length === 3)) {
+      const [, collection, id] = parts;
+      checkDocumentPath(collection, id);
+
+      if (id === undefined) {
+        if (req.method !== 'GET') throw new HttpError(405, 'Method not allowed');
+        requireUser();
+        let filters = [];
+        try {
+          filters = JSON.parse(url.searchParams.get('filters') || '[]');
+        } catch {
+          throw new HttpError(400, 'filters must be JSON');
+        }
+        const limit = url.searchParams.has('limit') ? Number(url.searchParams.get('limit')) : undefined;
+        const docs = queryDocuments(db.listDocuments(collection), filters, limit);
+        return send(res, 200, { docs });
+      }
+
+      switch (req.method) {
+        case 'GET': {
+          const data = db.getDocument(collection, id);
+          if (!user) {
+            if (collection !== 'users') requireUser();
+            return send(res, 200, { id, exists: data !== null });
+          }
+          return send(res, 200, { id, exists: data !== null, data });
+        }
+        case 'PUT': {
+          requireUser();
+          const { data, merge } = await readJson(req);
+          const written = db.transaction(() => {
+            const next = stripSecrets(collection, applySet(db.getDocument(collection, id), data, { merge: !!merge }));
+            db.putDocument(collection, id, next);
+            return next;
+          });
+          notify(collection, id);
+          return send(res, 200, { id, exists: true, data: written });
+        }
+        case 'PATCH': {
+          requireUser();
+          const { fields } = await readJson(req);
+          const written = db.transaction(() => {
+            const next = stripSecrets(collection, applyUpdate(db.getDocument(collection, id), fields));
+            db.putDocument(collection, id, next);
+            return next;
+          });
+          notify(collection, id);
+          return send(res, 200, { id, exists: true, data: written });
+        }
+        case 'DELETE':
+          requireUser();
+          db.deleteDocument(collection, id);
+          notify(collection, id);
+          return send(res, 200, { ok: true });
+        default:
+          throw new HttpError(405, 'Method not allowed');
+      }
+    }
+
+    // ---- files ----
+    if (parts[0] === 'files' && parts.length === 3 && parts[2] === 'mirror' && req.method === 'POST') {
+      requireUser();
+      const name = parts[1];
+      if (!FILE_NAME_RE.test(name)) throw new HttpError(400, 'Invalid file name');
+      const { url: source } = await readJson(req);
+      let sourceUrl;
+      try {
+        sourceUrl = new URL(source);
+      } catch {
+        throw new HttpError(400, 'url must be an absolute URL');
+      }
+      if (sourceUrl.protocol !== 'https:' || !MIRROR_HOSTS.has(sourceUrl.hostname)) {
+        throw new HttpError(400, `Can only copy images from ${[...MIRROR_HOSTS].join(', ')}`);
+      }
+      const file = path.join(uploadsDir, name);
+      if (!fs.existsSync(file)) {
+        const upstream = await fetchImpl(sourceUrl, { redirect: 'error' });
+        if (!upstream.ok) throw new HttpError(502, `Image download failed (${upstream.status})`);
+        const contentType = (upstream.headers.get('content-type') || '').split(';')[0];
+        if (!contentType.startsWith('image/')) throw new HttpError(502, 'That URL is not an image');
+        const body = Buffer.from(await upstream.arrayBuffer());
+        if (body.length > MAX_FILE_BYTES) throw new HttpError(502, 'Image too large');
+        fs.writeFileSync(file, body);
+        fs.writeFileSync(`${file}.meta.json`, JSON.stringify({ contentType }));
+      }
+      return send(res, 201, { url: `${baseUrl(req)}/files/${encodeURIComponent(name)}` });
+    }
+    if (parts[0] === 'files' && parts.length === 2) {
+      const name = parts[1];
+      if (!FILE_NAME_RE.test(name)) throw new HttpError(400, 'Invalid file name');
+      const file = path.join(uploadsDir, name);
+      const metaFile = `${file}.meta.json`;
+      if (req.method === 'PUT' || req.method === 'POST') {
+        requireUser();
+        const body = await readBody(req, MAX_FILE_BYTES);
+        if (!body.length) throw new HttpError(400, 'Empty upload');
+        const contentType = (req.headers['content-type'] || '').split(';')[0] || CONTENT_TYPES[path.extname(name).toLowerCase()] || 'application/octet-stream';
+        fs.writeFileSync(file, body);
+        fs.writeFileSync(metaFile, JSON.stringify({ contentType }));
+        return send(res, 201, { url: `${baseUrl(req)}/files/${encodeURIComponent(name)}` });
+      }
+      if (req.method === 'GET' || req.method === 'HEAD') {
+        if (name.endsWith('.meta.json') || !fs.existsSync(file)) throw new HttpError(404, 'No such file');
+        let contentType = CONTENT_TYPES[path.extname(name).toLowerCase()] || 'application/octet-stream';
+        if (fs.existsSync(metaFile)) contentType = JSON.parse(fs.readFileSync(metaFile, 'utf8')).contentType || contentType;
+        const { size } = fs.statSync(file);
+        res.writeHead(200, { 'Content-Type': contentType, 'Content-Length': size, 'Cache-Control': 'public, max-age=86400' });
+        if (req.method === 'HEAD') return res.end();
+        return fs.createReadStream(file).pipe(res);
+      }
+      throw new HttpError(405, 'Method not allowed');
+    }
+
+    throw new HttpError(404, 'Not found');
+  }
+
+  const server = http.createServer(async (req, res) => {
+    // The web build of the app runs on another port, so allow cross-origin calls.
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS');
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204);
+      return res.end();
+    }
+    try {
+      await handle(req, res);
+    } catch (err) {
+      const known = err instanceof HttpError || err instanceof AuthError || err instanceof BadRequestError || err instanceof NotFoundError;
+      if (!known) log.error(err);
+      if (!res.headersSent) {
+        send(res, known ? err.status : 500, { error: { code: err.code || (err.status === 404 ? 'not-found' : 'error'), message: known ? err.message : 'Internal server error' } });
+      } else {
+        res.destroy();
+      }
+    }
+  });
+
+  // ---- live updates ----
+  const wss = new WebSocketServer({ noServer: true });
+  server.on('upgrade', (req, socket, head) => {
+    const url = new URL(req.url, 'http://local');
+    if (url.pathname !== '/realtime' || !auth.userForToken(url.searchParams.get('token'))) {
+      socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+      return socket.destroy();
+    }
+    wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws));
+  });
+  wss.on('connection', (ws) => {
+    const watching = new Set();
+    ws.on('message', (raw) => {
+      let msg;
+      try {
+        msg = JSON.parse(raw.toString());
+      } catch {
+        return;
+      }
+      const [collection, id] = String(msg.path || '').split('/');
+      try {
+        checkDocumentPath(collection, id);
+      } catch (err) {
+        return ws.send(JSON.stringify({ type: 'error', path: msg.path, message: err.message }));
+      }
+      const key = `${collection}/${id}`;
+      if (msg.type === 'subscribe') {
+        if (!watchers.has(key)) watchers.set(key, new Set());
+        watchers.get(key).add(ws);
+        watching.add(key);
+        const data = db.getDocument(collection, id);
+        ws.send(JSON.stringify({ type: 'snapshot', path: key, exists: data !== null, data }));
+      } else if (msg.type === 'unsubscribe') {
+        watchers.get(key)?.delete(ws);
+        watching.delete(key);
+      }
+    });
+    ws.on('close', () => {
+      for (const key of watching) watchers.get(key)?.delete(ws);
+    });
+  });
+
+  return {
+    server,
+    listen(port, host) {
+      return new Promise((resolve) => server.listen(port, host, () => resolve(server.address())));
+    },
+    async close() {
+      for (const client of wss.clients) client.terminate();
+      await new Promise((resolve) => server.close(resolve));
+      db.close();
+    },
+  };
+}

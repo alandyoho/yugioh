@@ -6,6 +6,7 @@ import { theme } from '../constants';
 import { createUser } from "../actions"
 import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
+import setNativeProps from '../utils/setNativeProps';
 
 const { width, height } = Dimensions.get('window');
 
@@ -26,7 +27,7 @@ class Welcome extends Component {
         duration: 400,
       }).start();
       setTimeout(() => {
-        this.fadeView.setNativeProps({ zIndex: -1 })
+        setNativeProps(this.fadeView, { zIndex: -1 })
       }, 400)
     }, 1000)
   }

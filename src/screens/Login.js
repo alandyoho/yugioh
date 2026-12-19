@@ -9,7 +9,7 @@ const VALID_PASSWORD = "******";
 import { createUser } from "../actions"
 import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
-import { auth } from "../../Firebase/Fire"
+import { auth } from "../../backend/client"
 
 class Login extends Component {
   state = {
@@ -47,12 +47,15 @@ class Login extends Component {
       try {
         await this.signIn(email, password)
       } catch (err) {
-        if (err.toString() === "Error: There is no user record corresponding to this identifier. The user may have been deleted.") {
+        if (err.code === "auth/user-not-found") {
           Alert.alert('Email does not exist!')
-        } else if (err.toString() === "Error: The password is invalid or the user does not have a password.") {
-          Alert.alert('Invalid Username/Password!')
+        } else if (err.code === "auth/wrong-password" || err.code === "auth/invalid-credential") {
+          Alert.alert('Invalid email or password!')
+        } else if (err.code === "auth/too-many-requests") {
+          Alert.alert('Too many attempts. Please wait a moment and try again.')
         } else {
           console.log(err.toString())
+          Alert.alert('Login failed', err.message)
         }
       }
       this.setState({ loading: false });

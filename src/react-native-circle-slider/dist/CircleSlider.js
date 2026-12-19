@@ -59,7 +59,7 @@ class CircleSlider extends React.Component {
         };
         this.measureLocation = () => {
             // @ts-ignore
-            this.refs.circleslider.measure(this.handleMeasure);
+            this.circleslider && this.circleslider.measure(this.handleMeasure);
         };
         this.getOnPressAngle = (x, y) => {
             const xOrigin = this.state.xCenter - (this.props.sliderRadius + this.props.btnRadius);
@@ -193,7 +193,7 @@ class CircleSlider extends React.Component {
         const sweepFlag = this.props.arcDirection === CLOCKWISE ? 1 : 0;
         return (
             <View style={{ flex: this.props.flex ? this.props.flex : 1, justifyContent: "center", alignItems: "center", width: "100%", height: "100%" }}>
-                <Svg onLayout={this.measureLocation} ref="circleslider" width={width} height={width} flex={1}>
+                <Svg onLayout={this.measureLocation} ref={(r) => { this.circleslider = r; }} width={width} height={width} flex={1}>
                     <Defs>
                         <LinearGradient id="gradient1" x1="0%" y1="0%" x2="100%" y2="0%">
                             <Stop offset="0%" stopColor={this.props.startGradient} />

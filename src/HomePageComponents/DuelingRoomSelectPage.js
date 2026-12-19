@@ -1,7 +1,7 @@
 import React, { Component } from "react"
 import { StyleSheet, View, Text, TouchableOpacity, FlatList, Dimensions } from 'react-native';
 import { Button } from 'react-native-elements';
-import { hostDuel, returnAvailableDuels, joinDuel } from "../../Firebase/FireMethods"
+import { hostDuel, returnAvailableDuels, joinDuel } from "../../backend/methods"
 import FriendRow from "./FriendRow"
 
 export default class DuelingRoomSelectPage extends Component {

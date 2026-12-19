@@ -2,9 +2,12 @@ import React, { Component } from "react"
 import { View, Image, Text, Dimensions, FlatList, StyleSheet } from 'react-native';
 import { TouchableOpacity } from 'react-native-gesture-handler';
 import Dialog, { DialogContent, DialogTitle, DialogFooter, DialogButton, ScaleAnimation, SlideAnimation } from 'react-native-popup-dialog';
-import { addCardToBoard } from "../../Firebase/FireMethods";
+import { addCardToBoard } from "../../backend/methods";
 import LifePointsCalculator from "../LifePointsCalculator"
 import { FadeScaleImage } from "../ComplexComponents"
+import { Asset } from 'expo-asset';
+// Token cards use a bundled image (they used to hotlink a wiki picture).
+const TOKEN_IMAGE = Asset.fromModule(require('../../assets/default_card.png')).uri;
 
 const DuelingRoomDialogs = ({ waitingForOpponentPopupVisible, cardInHandPressedPopupVisible, dismissCardPopup, cardOptionsPresented, fadeOutHand, board, addCardToBoard, cardOnFieldPressedPopupVisible, manageCardOnBoard, cardType, toggleExaminePopup, examinePopupVisible, graveyardPopupVisible, toggleGraveyardPopup, graveyard = [], manageCardInGraveyard, cardInGraveyardPressed, presentCardInGraveyardOptions, toggleCardInGraveyardOptions, toggleOpponentGraveyardPopup, requestingAccessToGraveyardPopupVisible, opponentGraveyard, extraDeck, extraDeckPopupVisible, toggleExtraDeckPopup, toggleCardInExtraDeckOptions, cardInExtraDeckPressed, manageCardInExtraDeck, hostLifePoints, guestLifePoints, hostLifePointsSelected, calculatorVisible, toggleLifePointsCalculator, returnNewLifePointVal, toggleMainDeckOptions, mainDeckOptionsVisible, drawCard, deck, deckPopupVisible, toggleDeckPopup, toggleCardInDeckOptions, manageCardInDeck, cardInDeckPressed, shuffleDeck, banishedZone, banishedZonePopupVisible, toggleBanishedZonePopup, toggleCardInBanishedZoneOptions, cardInBanishedZonePressed, manageCardInBanishedZone }) => {
     const size = Dimensions.get('window').width / 3
@@ -13,7 +16,7 @@ const DuelingRoomDialogs = ({ waitingForOpponentPopupVisible, cardInHandPressedP
     const BUTTONHEIGHT = Dimensions.get("window").height * 0.05
     const WIDTH = Dimensions.get("window").width * 0.95
     const SPACE = Dimensions.get("window").width * 0.025
-    const token = { "id": "token", "card_images": [{ "image_url_small": "https://vignette.wikia.nocookie.net/yugioh/images/8/8d/Token-CT14-EN-UR-LE-YugiMutoYamiYugi.png/revision/latest?cb=20170824231645" }] }
+    const token = { "id": "token", "card_images": [{ "image_url_small": TOKEN_IMAGE }] }
     return (
         <React.Fragment>
             <Dialog
