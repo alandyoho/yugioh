@@ -1,5 +1,5 @@
 import React, { Component } from "react"
-import { StyleSheet, View, Dimensions, FlatList, Text, TouchableOpacity, Image } from 'react-native';
+import { StyleSheet, View, Dimensions, FlatList, Text, TouchableOpacity, Image, ActivityIndicator, Alert } from 'react-native';
 import { Button } from 'react-native-elements';
 import Dialog, { DialogContent, DialogTitle, DialogFooter, DialogButton, ScaleAnimation } from 'react-native-popup-dialog';
 import Swipeable from 'react-native-swipeable';
@@ -13,6 +13,7 @@ export default class DeckSelectPage extends Component {
             visible: false,
             dialogVisible: false,
             deckName: "",
+            creatingDeck: false,
             decks: [],
             currentlyOpenSwipeable: null
         }
@@ -28,17 +29,27 @@ export default class DeckSelectPage extends Component {
     }
 
     addNewDeck = async () => {
-        const { deckName } = this.state
+        const deckName = this.state.deckName.trim()
         const { username } = this.props.user
-        if (deckName == "") {
+        // Ignore taps while a deck is being created, and empty names.
+        if (this.creatingDeck || deckName === "") {
             return
         }
-        const exists = await updateMainDeckInfo({ username, deck: deckName })
-        if (exists === false) {
-            this.setState({ dialogVisible: true })
+        this.creatingDeck = true // set at once, before the re-render, so a fast second tap is ignored too
+        this.setState({ creatingDeck: true })
+        try {
+            const created = await updateMainDeckInfo({ username, deck: deckName })
+            await this.refreshDeckInfo()
+            this.setState({ visible: false, deckName: "" })
+            if (created === false) {
+                this.setState({ dialogVisible: true })
+            }
+        } catch (err) {
+            Alert.alert("Couldn't create the deck", "Check your connection and try again.")
+        } finally {
+            this.creatingDeck = false
+            this.setState({ creatingDeck: false })
         }
-        this.setState({ visible: false, deckName: "" })
-        await this.refreshDeckInfo()
     }
     deleteDeck = async (deck) => {
         const { username } = this.props.user
@@ -137,7 +148,7 @@ export default class DeckSelectPage extends Component {
                     visible={visible}
                     dialogTitle={<DialogTitle title="New Deck Name" />}
                     onTouchOutside={() => {
-                        this.setState({ visible: false });
+                        if (!this.state.creatingDeck) this.setState({ visible: false });
                     }}
                     dialogAnimation={new ScaleAnimation({
                         initialValue: 0, // optional
@@ -146,7 +157,8 @@ export default class DeckSelectPage extends Component {
                     footer={
                         <DialogFooter>
                             <DialogButton
-                                text="Submit"
+                                text={this.state.creatingDeck ? "Creating…" : "Submit"}
+                                disabled={this.state.creatingDeck}
                                 onPress={this.addNewDeck}
                             />
                         </DialogFooter>
@@ -161,8 +173,10 @@ export default class DeckSelectPage extends Component {
                                 value={deckName}
                                 placeholder={"Deck name"}
                                 onSubmitEditing={this.addNewDeck}
+                                editable={!this.state.creatingDeck}
                                 autoFocus={true}
                             />
+                            {this.state.creatingDeck && <ActivityIndicator style={{ marginTop: 12 }} size="small" color="rgb(130, 69, 91)" />}
                         </View>
                     </DialogContent>
                 </Dialog>

@@ -37,7 +37,8 @@ const updateMainDeckInfo = async (obj) => {
         // //
         return false
     }
-    firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).set({
+    // Wait for the deck itself, so it exists before it shows up in the list.
+    await firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).set({
         "mainDeck": [], "extraDeck": []
     })
     return firestore.collection("users").doc(obj.username).update({
