@@ -1,5 +1,5 @@
 import React, { Component } from "react"
-import { StyleSheet, Text, View, Dimensions } from 'react-native';
+import { StyleSheet, Text, View, Dimensions, TextInput, Alert, ActivityIndicator, ScrollView } from 'react-native';
 import { TouchableWithoutFeedback, Keyboard } from 'react-native';
 // import { auth } from "../backend/client"
 import defaultAvatarImage from "../../assets/default-image.jpg"
@@ -104,8 +104,38 @@ export default class EditProfileForm extends Component {
         // console.log("user beans", this.props.user)
     }
 
-    changePassword = (currentPassword, newPassword) => auth.changePassword(currentPassword, newPassword)
-    changeEmail = (currentPassword, newEmail) => auth.changeEmail(currentPassword, newEmail)
+    submitPasswordChange = async () => {
+        const { currentPassword, newPassword, confirmPassword } = this.state
+        if (!currentPassword || !newPassword) return Alert.alert("Enter your current password and a new one.")
+        if (newPassword.length < 6) return Alert.alert("Password must have at least six characters.")
+        if (newPassword !== confirmPassword) return Alert.alert("The new passwords don't match.")
+        this.setState({ changingPassword: true })
+        try {
+            await auth.changePassword(currentPassword, newPassword)
+            this.setState({ currentPassword: "", newPassword: "", confirmPassword: "" })
+            Alert.alert("Password changed", "You've been signed out on your other devices.")
+        } catch (err) {
+            Alert.alert(err.code === "auth/invalid-credential" ? "Your current password is incorrect." : `Couldn't change your password: ${err.message}`)
+        }
+        this.setState({ changingPassword: false })
+    }
+
+    renderPasswordInput(key, placeholder) {
+        return (
+            <TextInput
+                style={styles.passwordInput}
+                placeholder={placeholder}
+                placeholderTextColor="#999"
+                secureTextEntry
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete={key === "currentPassword" ? "current-password" : "new-password"}
+                value={this.state[key] || ""}
+                onChangeText={text => this.setState({ [key]: text })}
+                accessibilityLabel={placeholder}
+            />
+        )
+    }
 
 
 
@@ -121,8 +151,9 @@ export default class EditProfileForm extends Component {
     render() {
         const { user } = this.props;
         return (
+            <ScrollView style={styles.scroll} contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
             <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-                <View style={styles.container}>
+                <View style={styles.inner}>
                     <TouchableOpacity style={styles.avatarContainer} onPress={this._pickImage} accessibilityLabel="Change profile picture">
                         <Image
                             source={this.state.image ? { uri: this.state.image } : (user.imageURL ? { uri: user.imageURL } : defaultAvatarImage)}
@@ -140,18 +171,38 @@ export default class EditProfileForm extends Component {
                     {this.renderField("Full name", user.name)}
                     {this.renderField("Username", user.username)}
                     {this.renderField("Email address", user.email)}
+                    <Text style={styles.sectionTitle}>Change password</Text>
+                    {this.renderPasswordInput("currentPassword", "Current password")}
+                    {this.renderPasswordInput("newPassword", "New password")}
+                    {this.renderPasswordInput("confirmPassword", "Confirm new password")}
+                    <TouchableOpacity style={styles.submitButton} onPress={this.submitPasswordChange} disabled={this.state.changingPassword} accessibilityRole="button" accessibilityLabel="Change password">
+                        {this.state.changingPassword ? <ActivityIndicator color="#FFF" /> : <Text style={styles.submitButtonText}>Change password</Text>}
+                    </TouchableOpacity>
                 </View>
             </TouchableWithoutFeedback>
+            </ScrollView>
         )
     }
 }
 
 const styles = StyleSheet.create({
-    container: {
+    // Sized to the popup, not the screen: fields used to be screen-wide and got cut off.
+    scroll: {
         flex: 1,
+        alignSelf: 'stretch',
         backgroundColor: '#fff',
+    },
+    container: {
+        flexGrow: 1,
         alignItems: 'center',
         justifyContent: 'center',
+        paddingHorizontal: 24,
+        paddingBottom: 24,
+    },
+    inner: {
+        width: '100%',
+        maxWidth: 480,
+        alignItems: 'center',
     },
     avatarContainer: {
         alignItems: 'center',
@@ -172,7 +223,7 @@ const styles = StyleSheet.create({
         fontSize: 13,
     },
     field: {
-        width: Dimensions.get("window").width - 64,
+        width: '100%',
         paddingVertical: 10,
         borderBottomWidth: StyleSheet.hairlineWidth,
         borderBottomColor: '#ccc',
@@ -186,6 +237,27 @@ const styles = StyleSheet.create({
         color: 'black',
         fontSize: 17,
     },
+    sectionTitle: {
+        width: '100%',
+        color: 'rgb(130, 69, 91)',
+        fontWeight: '700',
+        fontSize: 15,
+        marginTop: 22,
+        marginBottom: 4,
+    },
+    passwordInput: {
+        width: '100%',
+        height: 40,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: '#ccc',
+        fontSize: 16,
+        color: 'black',
+    },
+    submitButtonText: {
+        color: '#FFF',
+        fontWeight: '700',
+        textAlign: 'center',
+    },
     welcomeDuelist: {
         color: 'black',
         fontWeight: '800',
@@ -197,9 +269,10 @@ const styles = StyleSheet.create({
         backgroundColor: 'rgb(130, 69, 91)',
         marginTop: 10,
         borderRadius: 10,
-        width: Dimensions.get("window").width - 64,
+        width: '100%',
         height: 50,
-        alignSelf: "center"
+        alignSelf: "center",
+        justifyContent: "center",
     },
     textSubmitButton: {
         color: 'white',

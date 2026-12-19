@@ -12,11 +12,10 @@ import ToggleSwitch from 'toggle-switch-react-native'
 export default class SettingsPopup extends Component {
     constructor(props) {
         super(props)
-        this.state = {
-            musicEnabled: false,
-            soundEffectsEnabled: false,
-            dragAndDropEnabled: false
-        }
+        // Start from the settings the app is using right now. These come from storage, or from
+        // the defaults (music and drag-and-drop on) when nothing has been saved yet.
+        const { musicEnabled = true, soundEffectsEnabled = false, dragAndDropEnabled = true } = props.preferences || {}
+        this.state = { musicEnabled, soundEffectsEnabled, dragAndDropEnabled }
     }
     _storeData = async ({ musicEnabled, soundEffectsEnabled, dragAndDropEnabled }) => {
         try {
@@ -48,15 +47,19 @@ export default class SettingsPopup extends Component {
     }
     updateDragAndDropEnabled = async (isOn) => {
         this.setState({ dragAndDropEnabled: isOn })
-        await this._storeData({ musicEnabled: this.state.musicEnabled, soundEffectsEnabled: this.state.musicEnabled, dragAndDropEnabled: isOn })
+        await this._storeData({ musicEnabled: this.state.musicEnabled, soundEffectsEnabled: this.state.soundEffectsEnabled, dragAndDropEnabled: isOn })
     }
 
 
     async componentDidMount() {
         const presets = await this._retrieveData()
-
-        const { musicEnabled, soundEffectsEnabled, dragAndDropEnabled } = JSON.parse(presets)
-        this.setState({ musicEnabled, soundEffectsEnabled, dragAndDropEnabled })
+        if (!presets) return // nothing saved yet: keep the app's current settings
+        try {
+            const { musicEnabled, soundEffectsEnabled, dragAndDropEnabled } = JSON.parse(presets)
+            this.setState({ musicEnabled, soundEffectsEnabled, dragAndDropEnabled })
+        } catch (err) {
+            // ignore a corrupt saved value; the next change overwrites it
+        }
     }
 
     render() {
