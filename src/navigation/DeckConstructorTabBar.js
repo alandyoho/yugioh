@@ -28,7 +28,8 @@ export default function DeckConstructorTabBar({ state, navigation }) {
 
   const requestSearch = (type) => {
     toggle(false);
-    navigation.navigate('MainDeckDeckConstructor', { requestingSearch: true, type, deactivateShaking: true });
+    // A fresh id per request, so the deck screen opens the search once per tap.
+    navigation.navigate('MainDeckDeckConstructor', { requestingSearch: true, searchRequestId: Date.now(), type, deactivateShaking: true });
   };
 
   const tab = (routeName, icon) => {

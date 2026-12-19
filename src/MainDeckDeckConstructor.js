@@ -48,6 +48,7 @@ class MainDeckDeckConstructor extends Component {
 
     componentDidMount = () => {
         this.refreshCards()
+        this.openSearchIfRequested(null) // a request that arrived as this tab was first shown
     }
     animateIcon = () => {
         this.largeAnimatedIcon.stopAnimation()
@@ -190,11 +191,16 @@ class MainDeckDeckConstructor extends Component {
             this.refreshCards()
         })
     }
-    componentDidUpdate(prevProps) {
-
-        if (this.props.navigation.state.params && this.props.navigation.state.params.requestingSearch && !this.state.searchPopupVisible) {
-            this.setState({ searchPopupVisible: true, cardType: this.props.navigation.state.params.type, shaking: false })
+    // Open the search when the + menu sends a new request. Reacting to the flag alone
+    // reopened the popup right after closing it, before the cleared flag arrived.
+    openSearchIfRequested(prevParams) {
+        const params = this.props.navigation.state.params || {}
+        if (params.requestingSearch && params.searchRequestId !== (prevParams || {}).searchRequestId) {
+            this.setState({ searchPopupVisible: true, cardType: params.type, shaking: false })
         }
+    }
+    componentDidUpdate(prevProps) {
+        this.openSearchIfRequested(prevProps.navigation.state.params)
     }
 
     addCardAtIndex = (index) => {
@@ -279,19 +285,23 @@ class MainDeckDeckConstructor extends Component {
 
                     onTouchOutside={() => {
                         this.setState({ searchPopupVisible: false })
-                        this.props.navigation.setParams({ requestingSearch: false, type: "" });
+                        this.props.navigation.setParams({ requestingSearch: false, type: "" }); // keeps searchRequestId, so it won't reopen
                     }}
                 >
                     <DialogContent style={{ flex: 1 }}>
-                        <AnimatedIcon
-                            ref={v => this.largeAnimatedIcon = v}
-                            name="check-circle"
-                            color={"#FFF"}
-                            size={150}
-                            style={{ position: "absolute", zIndex: 5, left: Dimensions.get("window").width / 2 - 75, top: Dimensions.get("window").height * 0.60 / 2 - 75, opacity: 0 }}
-                            duration={500}
-                            delay={200}
-                        />
+                        {/* The "card added" checkmark sits over the carousel even while invisible,
+                            so it must let taps through to the card underneath. */}
+                        <View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0, zIndex: 5 }}>
+                            <AnimatedIcon
+                                ref={v => this.largeAnimatedIcon = v}
+                                name="check-circle"
+                                color={"#FFF"}
+                                size={150}
+                                style={{ position: "absolute", left: Dimensions.get("window").width / 2 - 75, top: Dimensions.get("window").height * 0.60 / 2 - 75, opacity: 0 }}
+                                duration={500}
+                                delay={200}
+                            />
+                        </View>
 
                         {!this.state.loading ? <CoverFlow
                             style={{ flex: 1 }}
