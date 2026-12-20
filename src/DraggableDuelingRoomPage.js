@@ -249,12 +249,6 @@ class DraggableDuelingRoomPage extends Component {
         this[`_extraDeck0`].measure((x, y, width, height, pageX, pageY) => {
             zones.push({ location: ["extraDeck", 0], coords: { x: pageX + width / 2, y: pageY + height / 2 } })
         })
-        this[`_linkZone0`].measure((x, y, width, height, pageX, pageY) => {
-            zones.push({ location: ["linkZone", 0], coords: { x: pageX + width / 2, y: pageY + height / 2 } })
-        })
-        this[`_linkZone1`].measure((x, y, width, height, pageX, pageY) => {
-            zones.push({ location: ["linkZone", 1], coords: { x: pageX + width / 2, y: pageY + height / 2 } })
-        })
         this.setState({ coords: zones })
     }
     // The card being dragged out of the hand is drawn in an overlay above the whole screen.
@@ -331,12 +325,6 @@ class DraggableDuelingRoomPage extends Component {
             backgroundColor: "transparent"
         });
         setNativeProps(this["_extraDeck0"], {
-            backgroundColor: "transparent"
-        })
-        setNativeProps(this["_linkZone0"], {
-            backgroundColor: "transparent"
-        })
-        setNativeProps(this["_linkZone1"], {
             backgroundColor: "transparent"
         })
     }
@@ -1126,21 +1114,13 @@ class DraggableDuelingRoomPage extends Component {
                             <View key={cardIndex} style={{ ...styles.viewStyles, borderColor: "transparent" }}>
                             </View>
                         ))}
-                        {this.state.hosting && <View key={0} style={{ ...styles.viewStyles }} onLayout={this.storeZoneLocations} collapsable={false} ref={view => { this[`_linkZone0`] = view }}>
-                            {boardsRetrieved === true && this.state.linkZones[0].exists && <DraggableCardOnField {...draggableCardOnFieldProps} zoneLocation={["linkZone", 0]} item={this.state.linkZones[0]} user={this.props.user.username} host={this.state.host} />}
-                        </View>}
-                        {!this.state.hosting && <View key={0} style={{ ...styles.viewStyles }} onLayout={this.storeZoneLocations} collapsable={false} ref={view => { this[`_linkZone1`] = view }}>
-                            {boardsRetrieved === true && this.state.linkZones[1].exists && <DraggableCardOnField {...draggableCardOnFieldProps} zoneLocation={["linkZone", 1]} item={this.state.linkZones[1]} user={this.props.user.username} host={this.state.host} />}
-                        </View>}
+                        {/* Master Rule 2 has no Extra Monster Zones: where Master Rule 4 put them, the board keeps an
+                            empty space so nothing else moves, and Extra Deck monsters go to the Monster Zones. */}
+                        <View style={{ ...styles.viewStyles, borderColor: "transparent" }} />
 
                         <View style={{ ...styles.viewStyles, borderColor: "transparent" }}>
                         </View>
-                        {this.state.hosting && <View key={1} style={{ ...styles.viewStyles }} onLayout={this.storeZoneLocations} collapsable={false} ref={view => { this[`_linkZone1`] = view }}>
-                            {boardsRetrieved === true && this.state.linkZones[1].exists && <DraggableCardOnField {...draggableCardOnFieldProps} zoneLocation={["linkZone", 1]} item={this.state.linkZones[1]} user={this.props.user.username} host={this.state.host} />}
-                        </View>}
-                        {!this.state.hosting && <View key={1} style={{ ...styles.viewStyles }} onLayout={this.storeZoneLocations} collapsable={false} ref={view => { this[`_linkZone0`] = view }}>
-                            {boardsRetrieved === true && this.state.linkZones[0].exists && <DraggableCardOnField {...draggableCardOnFieldProps} zoneLocation={["linkZone", 0]} item={this.state.linkZones[0]} user={this.props.user.username} host={this.state.host} />}
-                        </View>}
+                        <View style={{ ...styles.viewStyles, borderColor: "transparent" }} />
                         {[1, 2].map(cardIndex => (
                             <View key={cardIndex} style={{ ...styles.viewStyles, borderColor: "transparent" }}>
                             </View>
