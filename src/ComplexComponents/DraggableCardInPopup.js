@@ -54,6 +54,9 @@ export default class DraggableCardInPopup extends Component {
                 }])(evt, gestureState)
             },
             onPanResponderRelease: (evt, gestureState) => {
+                // Picking the card up turned drag mode on, so always turn it off again, even
+                // when the card is let go without landing anywhere.
+                this.props.toggleHandZone()
                 this.setState({ selectedCard: false })
                 if (Math.abs(gestureState.dx) > 1 || Math.abs(gestureState.dy) > 1) {
                     const closestSpot = this.closestSpot(gestureState)
@@ -65,7 +68,6 @@ export default class DraggableCardInPopup extends Component {
                         let closestZone = closestSpot["location"]
 
                         this.props.manageCardInPopup([this.props.location, 0], closestZone, this.props.item)
-                        this.props.toggleHandZone()
                         this.props.clearPopupZoneBackgrounds()
                         this.props.clearZoneBackgrounds()
 
@@ -78,6 +80,9 @@ export default class DraggableCardInPopup extends Component {
                 ).start();
             },
             onPanResponderTerminate: (evt, gestureState) => {
+                // Picking the card up turned drag mode on, so always turn it off again, even
+                // when the card is let go without landing anywhere.
+                this.props.toggleHandZone()
                 this.setState({ selectedCard: false })
                 if (Math.abs(gestureState.dx) > 1 || Math.abs(gestureState.dy) > 1) {
                     const closestSpot = this.closestSpot(gestureState)
@@ -89,7 +94,6 @@ export default class DraggableCardInPopup extends Component {
                         let closestZone = closestSpot["location"]
 
                         this.props.manageCardInPopup([this.props.location, 0], closestZone, this.props.item)
-                        this.props.toggleHandZone()
                         this.props.clearPopupZoneBackgrounds()
                         this.props.clearZoneBackgrounds()
                     }
