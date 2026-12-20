@@ -6,8 +6,8 @@ import { addCardToBoard } from "../../backend/methods";
 import LifePointsCalculator from "../LifePointsCalculator"
 import { FadeScaleImage } from "../ComplexComponents"
 import { Asset } from 'expo-asset';
-// Token cards use a bundled image (they used to hotlink a wiki picture).
-const TOKEN_IMAGE = Asset.fromModule(require('../../assets/default_card.png')).uri;
+// A generic Token card ("Doomsday Token", from YGOPRODeck): it can be used as any Token.
+const TOKEN_IMAGE = Asset.fromModule(require('../../assets/token_card.jpg')).uri;
 
 const DuelingRoomDialogs = ({ waitingForOpponentPopupVisible, cardInHandPressedPopupVisible, dismissCardPopup, cardOptionsPresented, fadeOutHand, board, addCardToBoard, cardOnFieldPressedPopupVisible, manageCardOnBoard, cardType, toggleExaminePopup, examinePopupVisible, graveyardPopupVisible, toggleGraveyardPopup, graveyard = [], manageCardInGraveyard, cardInGraveyardPressed, presentCardInGraveyardOptions, toggleCardInGraveyardOptions, toggleOpponentGraveyardPopup, requestingAccessToGraveyardPopupVisible, opponentGraveyard, extraDeck, extraDeckPopupVisible, toggleExtraDeckPopup, toggleCardInExtraDeckOptions, cardInExtraDeckPressed, manageCardInExtraDeck, hostLifePoints, guestLifePoints, hostLifePointsSelected, calculatorVisible, toggleLifePointsCalculator, returnNewLifePointVal, toggleMainDeckOptions, mainDeckOptionsVisible, drawCard, deck, deckPopupVisible, toggleDeckPopup, toggleCardInDeckOptions, manageCardInDeck, cardInDeckPressed, shuffleDeck, banishedZone, banishedZonePopupVisible, toggleBanishedZonePopup, toggleCardInBanishedZoneOptions, cardInBanishedZonePressed, manageCardInBanishedZone }) => {
     const size = Dimensions.get('window').width / 3

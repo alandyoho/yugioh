@@ -22,7 +22,6 @@ import removeFirst from './utils/removeFirst';
 import { Asset } from 'expo-asset';
 import { initialWindowMetrics } from 'react-native-safe-area-context';
 import { isExtraDeckCard } from './utils/extraDeck';
-// Token cards use a bundled image (they used to hotlink a wiki picture).
 // Room the phone's status bar and camera cutout take at the top. The card popups (graveyard,
 // banished zone, deck, extra deck) start below it so their drop bands aren't hidden.
 const TOP_INSET = (initialWindowMetrics && initialWindowMetrics.insets.top) || 0
@@ -32,7 +31,8 @@ const POPUP_CARD_ROW_HEIGHT = Math.max(Dimensions.get("window").height * 0.20, 3
 // Size of the card drawn under your finger while dragging it from your hand.
 const DRAGGED_CARD_WIDTH = 60
 const DRAGGED_CARD_HEIGHT = 120
-const TOKEN_IMAGE = Asset.fromModule(require('../assets/default_card.png')).uri;
+// A generic Token card ("Doomsday Token", from YGOPRODeck): it can be used as any Token.
+const TOKEN_IMAGE = Asset.fromModule(require('../assets/token_card.jpg')).uri;
 
 class DraggableDuelingRoomPage extends Component {
     constructor() {
