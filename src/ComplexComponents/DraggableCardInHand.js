@@ -19,6 +19,8 @@ export default class DraggableCardInHand extends Component {
             onPanResponderGrant: (evt, gestureState) => {
                 this.props.toggleHandZone()
                 this.setState({ selectedCard: true })
+                // The screen draws the dragged card above everything (see beginCardDrag).
+                this.props.beginCardDrag && this.props.beginCardDrag(this.props.item, evt.nativeEvent.pageX, evt.nativeEvent.pageY)
             },
             onMoveShouldSetPanResponder: (evt, gestureState) => {
                 // return !(gestureState.dx < 2 && gestureState.dy < 2 && Math.abs(gestureState.vx) < 5)
@@ -40,19 +42,13 @@ export default class DraggableCardInHand extends Component {
                     }
                     this.props.highlightClosestZone(closestSpot.location)
                 }
-                return Animated.event([null, {
-                    dx: this.state.pan.x,
-                    dy: this.state.pan.y,
-                }])(evt, gestureState)
+                this.props.moveDraggedCard && this.props.moveDraggedCard(gestureState.moveX, gestureState.moveY)
             }
             ,
             onPanResponderRelease: (evt, gestureState) => {
                 this.props.toggleHandZone()
                 this.props.clearZoneBackgrounds()
-                Animated.spring(            //Step 1
-                    this.state.pan,         //Step 2
-                    { toValue: { x: 0, y: 0 } }     //Step 3
-                ).start();
+                this.props.endCardDrag && this.props.endCardDrag()
                 this.setState({ selectedCard: false })
                 if (Math.abs(gestureState.dx) > 1 || Math.abs(gestureState.dy) > 1) {
                     const closestSpot = this.closestSpot(gestureState)
@@ -66,10 +62,7 @@ export default class DraggableCardInHand extends Component {
             onPanResponderTerminate: (evt, gestureState) => {
                 this.props.toggleHandZone()
                 this.props.clearZoneBackgrounds()
-                Animated.spring(            //Step 1
-                    this.state.pan,         //Step 2
-                    { toValue: { x: 0, y: 0 } }     //Step 3
-                ).start();
+                this.props.endCardDrag && this.props.endCardDrag()
                 this.setState({ selectedCard: false })
                 if (Math.abs(gestureState.dx) > 1 || Math.abs(gestureState.dy) > 1) {
                     const closestSpot = this.closestSpot(gestureState)
@@ -94,18 +87,15 @@ export default class DraggableCardInHand extends Component {
         Haptics.impactAsync("heavy")
         this.props.examineCard(this.props.item)
     }
-    componentDidMount() {
-        console.log("in draggable card in hand...stored cards list", this.props.storedCards)
-    }
     render() {
         return (
             <Animated.View
                 {...this.panResponder.panHandlers}
-                style={[this.state.pan.getLayout(), { flex: 1, flexDirection: "column", justifyContent: "flex-end", alignItems: "center", opacity: (this.props.dragBegin) ? (this.state.selectedCard ? 1 : 0) : 1 }]}>
+                style={[{ flex: 1, flexDirection: "column", justifyContent: "flex-end", alignItems: "center", opacity: this.state.selectedCard ? 0.25 : 1 }]}>
                 <TouchableOpacity onLongPress={this.examineCard} activeOpacity={1} style={{ flexDirection: "column", justifyContent: "flex-start", alignItems: "center", width: 100, height: 200 }}>
                     <FadeScaleImage
                         source={{ uri: this.props.storedCards[this.props.item.id] ? this.props.storedCards[this.props.item.id] : this.props.item.card_images[0].image_url_small }}
-                        resizeMode={"contain"} style={(this.props.dragBegin && !this.state.overReturnToHand) ? { width: 50, height: 100, alignSelf: "center" } : { width: 100, height: 200, alignSelf: "center" }} />
+                        resizeMode={"contain"} style={{ width: 100, height: 200, alignSelf: "center" }} />
                 </TouchableOpacity>
             </Animated.View>
         );

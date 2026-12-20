@@ -1,5 +1,5 @@
 import React, { Component } from "react"
-import { StyleSheet, View, Dimensions, Image, Text, Animated, ImageBackground, LayoutAnimation, ActivityIndicator, Alert } from 'react-native';
+import { StyleSheet, View, Dimensions, Image, Text, Animated, ImageBackground, LayoutAnimation, ActivityIndicator, Alert, FlatList as RNFlatList } from 'react-native';
 import showActionSheet from './utils/showActionSheet';
 import { FadeScaleImage, FadeScaleText, DraggableCardInHand, DraggableCardInPopup, DraggableCardOnField, RequestAccessToOpponentGraveyardPopup } from "./ComplexComponents"
 import { connect } from 'react-redux';
@@ -22,6 +22,9 @@ import removeFirst from './utils/removeFirst';
 import { Asset } from 'expo-asset';
 import { isExtraDeckCard } from './utils/extraDeck';
 // Token cards use a bundled image (they used to hotlink a wiki picture).
+// Size of the card drawn under your finger while dragging it from your hand.
+const DRAGGED_CARD_WIDTH = 60
+const DRAGGED_CARD_HEIGHT = 120
 const TOKEN_IMAGE = Asset.fromModule(require('../assets/default_card.png')).uri;
 
 class DraggableDuelingRoomPage extends Component {
@@ -47,6 +50,7 @@ class DraggableDuelingRoomPage extends Component {
             coords: [],
             popupZoneCoords: [],
             dragBegin: false,
+            draggedCard: null,
             examinedCard: null,
             popupOverlayOpacity: 0.5,
             popupOpacity: 1,
@@ -246,6 +250,25 @@ class DraggableDuelingRoomPage extends Component {
         })
         this.setState({ coords: zones })
     }
+    // The card being dragged out of the hand is drawn in an overlay above the whole screen.
+    // Drawn inside the hand's scrolling list, phones cut it off at the list's edges.
+    dragPosition = new Animated.ValueXY()
+    rootOffset = { x: 0, y: 0 }
+    measureRoot = () => {
+        if (this.rootView && this.rootView.measureInWindow) {
+            this.rootView.measureInWindow((x, y) => { this.rootOffset = { x: x || 0, y: y || 0 } })
+        }
+    }
+    moveDraggedCard = (pageX, pageY) => {
+        this.dragPosition.setValue({ x: pageX - this.rootOffset.x - DRAGGED_CARD_WIDTH / 2, y: pageY - this.rootOffset.y - DRAGGED_CARD_HEIGHT / 2 })
+    }
+    beginCardDrag = (item, pageX, pageY) => {
+        this.moveDraggedCard(pageX, pageY)
+        this.setState({ draggedCard: item })
+    }
+    endCardDrag = () => {
+        this.setState({ draggedCard: null })
+    }
     toggleHandZone = () => {
         this.setState({ dragBegin: !this.state.dragBegin })
         LayoutAnimation.configureNext({
@@ -260,15 +283,6 @@ class DraggableDuelingRoomPage extends Component {
                 springDamping: 0.7,
             },
         });
-        if (this.state.handZoneHeight === 200) {
-            this.setState({
-                handZoneHeight: "100%"
-            })
-        } else {
-            this.setState({
-                handZoneHeight: 200
-            })
-        }
     }
     raiseSelectedZone = ([zone, idx]) => {
         setNativeProps(this[`_${zone}${idx}`], {
@@ -1075,7 +1089,7 @@ class DraggableDuelingRoomPage extends Component {
 
         return (
             <SideMenu openMenuOffset={HALFWIDTH} menu={<CustomSideMenu screen={"DuelingRoomPage"} navigation={this.props.navigation} leaveDuel={this.leaveDuel} />}>
-                <View style={{ flex: 1, backgroundColor: "#FFF" }}>
+                <View style={{ flex: 1, backgroundColor: "#FFF" }} ref={v => { this.rootView = v }} onLayout={this.measureRoot} collapsable={false}>
                     <Animated.View ref={v => this.waitingForOpponentView = v} style={{ backgroundColor: 'black', opacity: this.waitingForOpponentViewOpacity, position: 'absolute', left: 0, top: 0, right: 0, height: Dimensions.get("window").height * 12 / 32, zIndex: 20, justifyContent: "center", alignItems: "center" }}>
                         <ActivityIndicator color={"#FFF"} size={"large"} />
                         <Text style={{ color: "#FFF", fontSize: 30 }}>Waiting for opponent...</Text>
@@ -1214,10 +1228,11 @@ class DraggableDuelingRoomPage extends Component {
                         </View>
                     </View>
                     <Animated.View style={{ position: "absolute", bottom: -30, left: 0, right: 0, height: this.state.handZoneHeight, zIndex: 0, opacity: this.state.opacity }}>
-                        <FlatList
+                        <RNFlatList
                             data={thisHand}
                             ref={list => { this["hand"] = list; }}
-                            renderItem={({ item }) => <DraggableCardInHand storedCards={this.props.storedCards} item={item} toggleHandZone={this.toggleHandZone} coords={this.state.coords} dragBegin={dragBegin} presentHandOptions={this.presentHandOptions} examineCard={this.examineCard} dismissExaminePopup={() => this.setState({ examinePopupVisible: false })} highlightClosestZone={this.highlightClosestZone} clearZoneBackgrounds={this.clearZoneBackgrounds} />}
+                            scrollEnabled={!dragBegin}
+                            renderItem={({ item }) => <DraggableCardInHand storedCards={this.props.storedCards} item={item} toggleHandZone={this.toggleHandZone} beginCardDrag={this.beginCardDrag} moveDraggedCard={this.moveDraggedCard} endCardDrag={this.endCardDrag} coords={this.state.coords} dragBegin={dragBegin} presentHandOptions={this.presentHandOptions} examineCard={this.examineCard} dismissExaminePopup={() => this.setState({ examinePopupVisible: false })} highlightClosestZone={this.highlightClosestZone} clearZoneBackgrounds={this.clearZoneBackgrounds} />}
                             keyExtractor={(item, index) => index.toString()}
                             horizontal={true}
                             style={{ position: "absolute", bottom: 0, left: 0, right: 0, height: this.state.handZoneHeight, zIndex: 2 }}
@@ -1483,6 +1498,13 @@ class DraggableDuelingRoomPage extends Component {
                             <RequestAccessToOpponentGraveyardPopup dismissRequestAccessToGraveyard={this.dismissRequestAccessToGraveyard} approveAccessToGraveyard={this.approveAccessToGraveyard} opponent={this.state.opponent} host={this.state.host} user={this.props.user.username} />
                         </DialogContent>
                     </Dialog>
+                    {this.state.draggedCard && (
+                        <Animated.View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, width: DRAGGED_CARD_WIDTH, height: DRAGGED_CARD_HEIGHT, zIndex: 1000, elevation: 1000, transform: this.dragPosition.getTranslateTransform() }}>
+                            <Image
+                                source={{ uri: this.props.storedCards[this.state.draggedCard.id] || this.state.draggedCard.card_images[0].image_url_small }}
+                                resizeMode={"contain"} style={{ width: DRAGGED_CARD_WIDTH, height: DRAGGED_CARD_HEIGHT }} />
+                        </Animated.View>
+                    )}
                 </View>
             </SideMenu >
         )

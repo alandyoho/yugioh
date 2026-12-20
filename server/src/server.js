@@ -297,6 +297,12 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch } = {})
   });
 
   // ---- live updates ----
+  // Node closes idle keep-alive connections after 5 s by default. A client reusing one at that
+  // moment gets "connection reset", which phones on slow links and scripts hit now and then.
+  // Keep them open longer than clients do (headersTimeout must stay above keepAliveTimeout).
+  server.keepAliveTimeout = 65_000;
+  server.headersTimeout = 66_000;
+
   const wss = new WebSocketServer({ noServer: true });
   server.on('upgrade', (req, socket, head) => {
     const url = new URL(req.url, 'http://local');
