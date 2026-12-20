@@ -117,39 +117,35 @@ class AuthLoadingScreen extends Component {
             // Error saving data
         }
     };
+    // File name for a card image cached on the phone. Works for any image link: the card
+    // database's (".../images/cards_small/46986414.jpg") and our own server's
+    // ("http://<server>:4000/files/<name>"). The old code expected Firebase Storage links
+    // ("/o/<name>?..."), and for anything else built a name with slashes in it, so the
+    // download failed and startup crashed.
+    cacheFileName = (uri) => {
+        const last = String(uri).split("?")[0].split("#")[0].split("/").pop() || "card"
+        return decodeURIComponent(last).replace(/\.jpe?g$/i, "").replace(/[^A-Za-z0-9._-]/g, "_")
+    }
     createEntry = async (uri) => {
         if (!HAS_FILE_SYSTEM) return { exists: true, uri }
-        let parsedURI;
-        if (!uri.includes("ygoprodeck.com")) {
-            parsedURI = uri.slice(uri.indexOf("/o/") + 3, uri.indexOf("?"))
-        } else {
-            parsedURI = uri.split("?")[0].split("/").pop().replace(/\.jpg$/, "")
-            // console.log("card is from ygoprodeck", parsedURI)
-        }
         try {
-            const createdEntry = await FileSystem.downloadAsync(uri, FileSystem.documentDirectory + "CARD_IMAGES/" + `${parsedURI}.jpg`)
-            // console.log("CREATED_ENTRY", createdEntry)
-            return createdEntry
+            const createdEntry = await FileSystem.downloadAsync(uri, FileSystem.documentDirectory + "CARD_IMAGES/" + `${this.cacheFileName(uri)}.jpg`)
+            if (createdEntry && createdEntry.status === 200) return createdEntry
+            console.log("ERROR_CREATING_ENTRY: status", createdEntry && createdEntry.status, uri)
         } catch (e) {
             console.log("ERROR_CREATING_ENTRY", e)
         }
+        // Couldn't save it on the phone: show it straight from the server instead.
+        return { exists: false, uri }
     }
     retrieveEntry = async (uri) => {
         if (!HAS_FILE_SYSTEM) return { exists: true, uri }
-        let parsedURI;
-        if (!uri.includes("ygoprodeck.com")) {
-            parsedURI = uri.slice(uri.indexOf("/o/") + 3, uri.indexOf("?"))
-            // console.log("card is not from ygoprodeck", parsedURI)
-        } else {
-            parsedURI = uri.split("?")[0].split("/").pop().replace(/\.jpg$/, "")
-            // console.log("lookup uri", parsedURI)
-        }
         try {
-            const retrievedEntry = await FileSystem.getInfoAsync(FileSystem.documentDirectory + "CARD_IMAGES/" + `${parsedURI}.jpg`, { md5: false, size: false })
-            // console.log("RETRIEVED_ENTRY", retrievedEntry)
-            return retrievedEntry
+            const retrievedEntry = await FileSystem.getInfoAsync(FileSystem.documentDirectory + "CARD_IMAGES/" + `${this.cacheFileName(uri)}.jpg`, { md5: false, size: false })
+            return retrievedEntry || { exists: false }
         } catch (e) {
             console.log("ERROR_RETRIEVING_ENTRY", e)
+            return { exists: false }
         }
     }
     retrieveDocumentInfo = async () => {
@@ -184,7 +180,8 @@ class AuthLoadingScreen extends Component {
                             for (let i = 0; i < userFromDB.decks.length; i++) {
                                 const { mainDeck, extraDeck } = await retrieveCardsFromDeck({ username: userFromDB.username, deck: userFromDB.decks[i] })
                                 for (let j = 0; j < mainDeck.length; j++) {
-                                    const cardImg = mainDeck[j]["card_images"][0]["image_url_small"]
+                                    const cardImg = mainDeck[j]?.card_images?.[0]?.image_url_small
+                                    if (!cardImg) continue
                                     const info = await this.retrieveEntry(cardImg)
 
                                     if (!info.exists) {
@@ -199,7 +196,8 @@ class AuthLoadingScreen extends Component {
                                     }
                                 }
                                 for (let j = 0; j < extraDeck.length; j++) {
-                                    const cardImg = extraDeck[j]["card_images"][0]["image_url_small"]
+                                    const cardImg = extraDeck[j]?.card_images?.[0]?.image_url_small
+                                    if (!cardImg) continue
 
                                     const info = await this.retrieveEntry(cardImg)
                                     if (!info.exists) {
