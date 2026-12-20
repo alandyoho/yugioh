@@ -793,16 +793,10 @@ class DuelingRoomPage extends Component {
                     </View>
 
                     <View style={{ flex: 2 / 20, flexDirection: "row", justifyContent: "space-evenly", alignItems: "center", transform: this.props.user.username === this.state.host ? [{ rotate: '180deg' }] : [{ rotate: "0deg" }] }}>
-                        <TouchableOpacity style={{ width: Dimensions.get("window").width / 7, height: 75, borderColor: 'black', borderRadius: 10, borderWidth: 2, transform: this.state.boardsRetrieved == true && this.state.linkZones[0]['card'].user && this.props.user.username === this.state.linkZones[0]['card'].user ? [{ rotate: "0deg" }] : [{ rotate: '180deg' }] }} onPress={boardsRetrieved == true && !this.state.linkZones[0]['card'].exists ? () => this.addCardToBoard(["linkZones", 0, null]) : () => this.presentCardOnBoardOptions(["linkZones", 0])}>
-
-                            {this.state.boardsRetrieved == true && this.state.linkZones[0]['card'].exists && (<FadeScaleImage source={{ uri: this.state.linkZones[0]['card'].card_images[0].image_url_small }} resizeMode={"contain"} style={{ flex: 1, width: null, height: null, transform: this.props.user.username === this.state.host ? [{ rotate: '180deg' }] : [{ rotate: "0deg" }] }} />)}
-                        </TouchableOpacity>
-
-                        <TouchableOpacity style={{ width: Dimensions.get("window").width / 7, height: 75, borderColor: 'black', borderRadius: 10, borderWidth: 2, transform: this.state.boardsRetrieved == true && this.state.linkZones[1]['card'].user && this.props.user.username === this.state.linkZones[1]['card'].user ? [{ rotate: "0deg" }] : [{ rotate: '180deg' }] }} onPress={boardsRetrieved == true && !this.state.linkZones[1]['card'].exists ? () => this.addCardToBoard(["linkZones", 1, null]) : () => this.presentCardOnBoardOptions(["linkZones", 1])}>
-                            {this.state.boardsRetrieved == true && this.state.linkZones[1]['card'].exists && (<FadeScaleImage source={{ uri: this.state.linkZones[1]['card'].card_images[0].image_url_small }} resizeMode={"contain"} style={{ flex: 1, width: null, height: null, transform: this.props.user.username === this.state.host ? [{ rotate: '180deg' }] : [{ rotate: "0deg" }] }} />)}
-
-                        </TouchableOpacity>
-
+                        {/* Master Rule 2 has no Extra Monster Zones: the row stays as empty space so the board keeps its
+                            layout, and Extra Deck monsters are summoned to the Monster Zones. */}
+                        <View style={{ width: Dimensions.get("window").width / 7, height: 75 }} />
+                        <View style={{ width: Dimensions.get("window").width / 7, height: 75 }} />
                     </View>
                     <View style={{ flex: 6 / 20, flexDirection: "column", alignItems: "center", justifyContent: "flex-start" }}>
                         <View style={{ flexDirection: "column", justifyContent: "center", alignItems: "center", position: "absolute", top: 0, left: 10, backgroundColor: "#FFF", borderRadius: 10, padding: 10 }}>
