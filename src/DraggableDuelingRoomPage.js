@@ -26,8 +26,7 @@ import { isExtraDeckCard } from './utils/extraDeck';
 // Room the phone's status bar and camera cutout take at the top. The card popups (graveyard,
 // banished zone, deck, extra deck) start below it so their drop bands aren't hidden.
 const TOP_INSET = (initialWindowMetrics && initialWindowMetrics.insets.top) || 0
-// The card row in those popups: as tall as the cards in it, so it can only scroll sideways.
-// Each card (see DraggableCardInPopup) is at least 20% of the screen, or a 195-point picture
+// The cards in those popups' rows: each card (see DraggableCardInPopup) is at least 20% of the screen, or a 195-point picture
 // that hangs 20 points lower, whichever is taller.
 const POPUP_CARD_ROW_HEIGHT = Math.max(Dimensions.get("window").height * 0.20, 300 * 0.65 + 20)
 // Size of the card drawn under your finger while dragging it from your hand.
@@ -1282,10 +1281,12 @@ class DraggableDuelingRoomPage extends Component {
                                     data={[token, ...extraDeck]}
                                     renderItem={({ item }) => <DraggableCardInPopup storedCards={this.props.storedCards} location={"ExtraDeckView"} inDreamState={this.state.inDreamState} toggleExtraDeckPopup={this.toggleExtraDeckPopup} dispelInfiniteTsukuyomi={this.dispelInfiniteTsukuyomi} createInfiniteTsukuyomi={this.createInfiniteTsukuyomi} manageCardInPopup={this.manageCardInPopup} clearPopupZoneBackgrounds={this.clearPopupZoneBackgrounds} popupZoneCoords={this.state.popupZoneCoords} item={item} toggleHandZone={this.toggleHandZone} coords={this.state.coords} dragBegin={dragBegin} presentHandOptions={this.presentHandOptions} examineCard={this.examineCard} dismissExaminePopup={() => this.setState({ examinePopupVisible: false })} highlightClosestZone={this.highlightClosestZone} clearZoneBackgrounds={this.clearZoneBackgrounds} />}
                                     keyExtractor={(item, index) => index.toString()}
-                                    // Sideways only. The row sits a quarter of the way down and is as tall as its cards; it
-                                    // used to stretch to the whole screen with the cards pushed down inside it, which let it
-                                    // scroll up and down, so dragging a card up to a band moved the whole row.
-                                    style={{ position: "absolute", left: 0, top: Dimensions.get("window").height * 0.25 + TOP_INSET, height: POPUP_CARD_ROW_HEIGHT, flexGrow: 0, width: Dimensions.get("window").width }}
+                                    // The row covers the whole screen, so a card being dragged out of it to the field stays
+                                    // visible (a scrolling row hides whatever is drawn outside it). Its cards sit a quarter
+                                    // of the way down, padded rather than pushed, so the contents are shorter than the row
+                                    // and it can only scroll sideways: dragging a card up to a band moves the card, not the row.
+                                    style={{ position: "absolute", left: 0, top: 0, height: Dimensions.get("window").height, width: Dimensions.get("window").width }}
+                                    contentContainerStyle={{ paddingTop: Dimensions.get("window").height * 0.25 + TOP_INSET, height: Dimensions.get("window").height * 0.25 + TOP_INSET + POPUP_CARD_ROW_HEIGHT }}
                                     alwaysBounceVertical={false}
                                     showsVerticalScrollIndicator={false}
                                     directionalLockEnabled={true}
@@ -1355,10 +1356,12 @@ class DraggableDuelingRoomPage extends Component {
                                     data={(boardsRetrieved && this.state[thisBoard].requestingAccessToGraveyard.approved) ? thatGraveyard : thisGraveyard}
                                     renderItem={({ item }) => <DraggableCardInPopup storedCards={this.props.storedCards} location={"SendToGraveyard"} inDreamState={this.state.inDreamState} toggleGraveyardPopup={this.toggleGraveyardPopup} dispelInfiniteTsukuyomi={this.dispelInfiniteTsukuyomi} createInfiniteTsukuyomi={this.createInfiniteTsukuyomi} manageCardInPopup={this.manageCardInPopup} clearPopupZoneBackgrounds={this.clearPopupZoneBackgrounds} popupZoneCoords={this.state.popupZoneCoords} item={item} toggleHandZone={this.toggleHandZone} coords={this.state.coords} dragBegin={dragBegin} presentHandOptions={this.presentHandOptions} examineCard={this.examineCard} dismissExaminePopup={() => this.setState({ examinePopupVisible: false })} highlightClosestZone={this.highlightClosestZone} clearZoneBackgrounds={this.clearZoneBackgrounds} />}
                                     keyExtractor={(item, index) => index.toString()}
-                                    // Sideways only. The row sits a quarter of the way down and is as tall as its cards; it
-                                    // used to stretch to the whole screen with the cards pushed down inside it, which let it
-                                    // scroll up and down, so dragging a card up to a band moved the whole row.
-                                    style={{ position: "absolute", left: 0, top: Dimensions.get("window").height * 0.25 + TOP_INSET, height: POPUP_CARD_ROW_HEIGHT, flexGrow: 0, width: Dimensions.get("window").width }}
+                                    // The row covers the whole screen, so a card being dragged out of it to the field stays
+                                    // visible (a scrolling row hides whatever is drawn outside it). Its cards sit a quarter
+                                    // of the way down, padded rather than pushed, so the contents are shorter than the row
+                                    // and it can only scroll sideways: dragging a card up to a band moves the card, not the row.
+                                    style={{ position: "absolute", left: 0, top: 0, height: Dimensions.get("window").height, width: Dimensions.get("window").width }}
+                                    contentContainerStyle={{ paddingTop: Dimensions.get("window").height * 0.25 + TOP_INSET, height: Dimensions.get("window").height * 0.25 + TOP_INSET + POPUP_CARD_ROW_HEIGHT }}
                                     alwaysBounceVertical={false}
                                     showsVerticalScrollIndicator={false}
                                     directionalLockEnabled={true}
@@ -1408,10 +1411,12 @@ class DraggableDuelingRoomPage extends Component {
                                     data={(boardsRetrieved && this.state[thisBoard].requestingAccessToGraveyard.approved) && thatGraveyard}
                                     renderItem={({ item }) => <DraggableCardInPopup storedCards={this.props.storedCards} location={"SendToGraveyard"} inDreamState={this.state.inDreamState} toggleGraveyardPopup={this.toggleGraveyardPopup} dispelInfiniteTsukuyomi={this.dispelInfiniteTsukuyomi} createInfiniteTsukuyomi={this.createInfiniteTsukuyomi} manageCardInPopup={this.manageCardInPopup} clearPopupZoneBackgrounds={this.clearPopupZoneBackgrounds} popupZoneCoords={this.state.popupZoneCoords} item={item} toggleHandZone={this.toggleHandZone} coords={this.state.coords} dragBegin={dragBegin} presentHandOptions={this.presentHandOptions} examineCard={this.examineCard} dismissExaminePopup={() => this.setState({ examinePopupVisible: false })} highlightClosestZone={this.highlightClosestZone} clearZoneBackgrounds={this.clearZoneBackgrounds} />}
                                     keyExtractor={(item, index) => index.toString()}
-                                    // Sideways only. The row sits a quarter of the way down and is as tall as its cards; it
-                                    // used to stretch to the whole screen with the cards pushed down inside it, which let it
-                                    // scroll up and down, so dragging a card up to a band moved the whole row.
-                                    style={{ position: "absolute", left: 0, top: Dimensions.get("window").height * 0.25 + TOP_INSET, height: POPUP_CARD_ROW_HEIGHT, flexGrow: 0, width: Dimensions.get("window").width }}
+                                    // The row covers the whole screen, so a card being dragged out of it to the field stays
+                                    // visible (a scrolling row hides whatever is drawn outside it). Its cards sit a quarter
+                                    // of the way down, padded rather than pushed, so the contents are shorter than the row
+                                    // and it can only scroll sideways: dragging a card up to a band moves the card, not the row.
+                                    style={{ position: "absolute", left: 0, top: 0, height: Dimensions.get("window").height, width: Dimensions.get("window").width }}
+                                    contentContainerStyle={{ paddingTop: Dimensions.get("window").height * 0.25 + TOP_INSET, height: Dimensions.get("window").height * 0.25 + TOP_INSET + POPUP_CARD_ROW_HEIGHT }}
                                     alwaysBounceVertical={false}
                                     showsVerticalScrollIndicator={false}
                                     directionalLockEnabled={true}
@@ -1461,10 +1466,12 @@ class DraggableDuelingRoomPage extends Component {
                                     data={thisBanishedZone}
                                     renderItem={({ item }) => <DraggableCardInPopup storedCards={this.props.storedCards} location={"SendToBanishedZone"} inDreamState={this.state.inDreamState} toggleBanishedZonePopup={this.toggleBanishedZonePopup} dispelInfiniteTsukuyomi={this.dispelInfiniteTsukuyomi} createInfiniteTsukuyomi={this.createInfiniteTsukuyomi} manageCardInPopup={this.manageCardInPopup} clearPopupZoneBackgrounds={this.clearPopupZoneBackgrounds} popupZoneCoords={this.state.popupZoneCoords} item={item} toggleHandZone={this.toggleHandZone} coords={this.state.coords} dragBegin={dragBegin} presentHandOptions={this.presentHandOptions} examineCard={this.examineCard} dismissExaminePopup={() => this.setState({ examinePopupVisible: false })} highlightClosestZone={this.highlightClosestZone} clearZoneBackgrounds={this.clearZoneBackgrounds} />}
                                     keyExtractor={(item, index) => index.toString()}
-                                    // Sideways only. The row sits a quarter of the way down and is as tall as its cards; it
-                                    // used to stretch to the whole screen with the cards pushed down inside it, which let it
-                                    // scroll up and down, so dragging a card up to a band moved the whole row.
-                                    style={{ position: "absolute", left: 0, top: Dimensions.get("window").height * 0.25 + TOP_INSET, height: POPUP_CARD_ROW_HEIGHT, flexGrow: 0, width: Dimensions.get("window").width }}
+                                    // The row covers the whole screen, so a card being dragged out of it to the field stays
+                                    // visible (a scrolling row hides whatever is drawn outside it). Its cards sit a quarter
+                                    // of the way down, padded rather than pushed, so the contents are shorter than the row
+                                    // and it can only scroll sideways: dragging a card up to a band moves the card, not the row.
+                                    style={{ position: "absolute", left: 0, top: 0, height: Dimensions.get("window").height, width: Dimensions.get("window").width }}
+                                    contentContainerStyle={{ paddingTop: Dimensions.get("window").height * 0.25 + TOP_INSET, height: Dimensions.get("window").height * 0.25 + TOP_INSET + POPUP_CARD_ROW_HEIGHT }}
                                     alwaysBounceVertical={false}
                                     showsVerticalScrollIndicator={false}
                                     directionalLockEnabled={true}
@@ -1508,10 +1515,12 @@ class DraggableDuelingRoomPage extends Component {
                                     data={mainDeck}
                                     renderItem={({ item }) => <DraggableCardInPopup storedCards={this.props.storedCards} location={"MainDeckView"} inDreamState={this.state.inDreamState} toggleMainDeckPopup={this.toggleMainDeckPopup} dispelInfiniteTsukuyomi={this.dispelInfiniteTsukuyomi} createInfiniteTsukuyomi={this.createInfiniteTsukuyomi} manageCardInPopup={this.manageCardInPopup} clearPopupZoneBackgrounds={this.clearPopupZoneBackgrounds} popupZoneCoords={this.state.popupZoneCoords} item={item} toggleHandZone={this.toggleHandZone} coords={this.state.coords} dragBegin={dragBegin} presentHandOptions={this.presentHandOptions} examineCard={this.examineCard} dismissExaminePopup={() => this.setState({ examinePopupVisible: false })} highlightClosestZone={this.highlightClosestZone} clearZoneBackgrounds={this.clearZoneBackgrounds} />}
                                     keyExtractor={(item, index) => index.toString()}
-                                    // Sideways only. The row sits a quarter of the way down and is as tall as its cards; it
-                                    // used to stretch to the whole screen with the cards pushed down inside it, which let it
-                                    // scroll up and down, so dragging a card up to a band moved the whole row.
-                                    style={{ position: "absolute", left: 0, top: Dimensions.get("window").height * 0.25 + TOP_INSET, height: POPUP_CARD_ROW_HEIGHT, flexGrow: 0, width: Dimensions.get("window").width }}
+                                    // The row covers the whole screen, so a card being dragged out of it to the field stays
+                                    // visible (a scrolling row hides whatever is drawn outside it). Its cards sit a quarter
+                                    // of the way down, padded rather than pushed, so the contents are shorter than the row
+                                    // and it can only scroll sideways: dragging a card up to a band moves the card, not the row.
+                                    style={{ position: "absolute", left: 0, top: 0, height: Dimensions.get("window").height, width: Dimensions.get("window").width }}
+                                    contentContainerStyle={{ paddingTop: Dimensions.get("window").height * 0.25 + TOP_INSET, height: Dimensions.get("window").height * 0.25 + TOP_INSET + POPUP_CARD_ROW_HEIGHT }}
                                     alwaysBounceVertical={false}
                                     showsVerticalScrollIndicator={false}
                                     directionalLockEnabled={true}
