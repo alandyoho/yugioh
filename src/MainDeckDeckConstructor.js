@@ -69,15 +69,15 @@ class MainDeckDeckConstructor extends Component {
         for (let card of mainDeck) {
             if (card.type.includes("Monster")) {
                 monsters.push(card)
-                monstersQuant += card.quantity
+                monstersQuant += Number(card.quantity) || 1
             }
             else if (card.type.includes("Spell")) {
                 spells.push(card)
-                spellsQuant += card.quantity
+                spellsQuant += Number(card.quantity) || 1
             }
             else if (card.type.includes("Trap")) {
                 traps.push(card)
-                trapsQuant += card.quantity
+                trapsQuant += Number(card.quantity) || 1
             }
         }
         this.setState({ selectedDeck: this.props.selectedDeck, monsters, spells, traps, refreshing: false, quantities: { monstersQuant, spellsQuant, trapsQuant } })
