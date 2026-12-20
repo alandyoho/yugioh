@@ -7,6 +7,7 @@ import { FadeScaleImage, SwipeableRow, ShakingImage } from './ComplexComponents'
 class ExaminePopupContent extends Component {
     constructor() {
         super()
+        this.state = { savingQuantity: null }
         this._panResponder = PanResponder.create({
             // Ask to be the responder:
             onStartShouldSetPanResponder: (evt, gestureState) => true,
@@ -41,6 +42,22 @@ class ExaminePopupContent extends Component {
             },
         });
     }
+    // One quantity change at a time: the tapped number shows a spinner until the deck is saved.
+    setQuantity = async (value) => {
+        const selectedCard = this.props.selectedCard
+        if (this.savingQuantity || value == selectedCard.quantity) return
+        this.savingQuantity = true
+        this.setState({ savingQuantity: value })
+        try {
+            await this.props.updateCardQuantity({ value, card: selectedCard, username: this.props.user.username, deck: this.props.selectedDeck })
+            selectedCard.quantity = value
+        } catch (err) {
+            Alert.alert("Couldn't change the quantity", "Check your connection and try again.")
+        } finally {
+            this.savingQuantity = false
+            this.setState({ savingQuantity: null })
+        }
+    }
     render() {
         return (
             <React.Fragment>
@@ -71,11 +88,11 @@ class ExaminePopupContent extends Component {
                                     maxQuant = 2
                                 }
                             }
-                            return index + 1 <= maxQuant && (<TouchableOpacity style={{ width: 80, height: "100%", borderRadius: 10, borderColor: "black", borderWidth: 2, justifyContent: "center", alignItems: "center", margin: 10, backgroundColor: index + 1 == selectedCard.quantity ? "black" : "white" }} onPress={() => {
-                                this.props.updateCardQuantity({ value: item, card: selectedCard, username: this.props.user.username, deck: this.props.selectedDeck })
-                                selectedCard.quantity = item
-                            }}>
-                                <Text style={{ fontSize: 25, color: index + 1 == selectedCard.quantity ? "white" : "black" }}>{item}</Text>
+                            const saving = this.state.savingQuantity
+                            return index + 1 <= maxQuant && (<TouchableOpacity disabled={saving !== null} style={{ width: 80, height: "100%", borderRadius: 10, borderColor: "black", borderWidth: 2, justifyContent: "center", alignItems: "center", margin: 10, opacity: saving !== null && saving !== item ? 0.4 : 1, backgroundColor: index + 1 == selectedCard.quantity ? "black" : "white" }} onPress={() => this.setQuantity(item)}>
+                                {saving === item ?
+                                    <ActivityIndicator color={index + 1 == selectedCard.quantity ? "white" : "black"} /> :
+                                    <Text style={{ fontSize: 25, color: index + 1 == selectedCard.quantity ? "white" : "black" }}>{item}</Text>}
                             </TouchableOpacity>)
                         }}
                     />

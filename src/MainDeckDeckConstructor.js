@@ -115,13 +115,12 @@ class MainDeckDeckConstructor extends Component {
         await this.refreshCards()
     }
     updateCardQuantity = async (obj) => {
-        console.log("inside updateCardQuant, here's what we're passing through", obj)
         if (obj.value > obj.card.quantity) {
             await addCardsToDeck({ ...obj, val: obj.value })
         } else if (obj.value < obj.card.quantity) {
             await removeCardsFromDeck({ ...obj, val: obj.value })
         }
-        this.refreshCards()
+        await this.refreshCards()
     }
     switchDisplayedDeck = () => {
         this.setState({ extraDeckCardsVisible: !this.state.extraDeckCardsVisible })

@@ -1,6 +1,6 @@
 import React, { Component } from "react"
 
-import { View, FlatList, Text, StyleSheet, Dimensions, Image, Animated } from "react-native"
+import { View, FlatList, Text, StyleSheet, Dimensions, Image, Animated, Alert } from "react-native"
 import { Button } from 'react-native-elements';
 import defaultAvatarImage from "../../assets/default-image.jpg"
 let FriendRequestLoadingSmall = require("../../assets/friendRequestLoadingSmall.gif")
@@ -8,7 +8,7 @@ let FriendRequestLoadingSmall = require("../../assets/friendRequestLoadingSmall.
 export default class FriendRow extends Component {
     constructor() {
         super()
-        this.state = { loadingImageOpacity: new Animated.Value(0), contentOpacity: new Animated.Value(0) }
+        this.state = { loadingImageOpacity: new Animated.Value(0), contentOpacity: new Animated.Value(0), pending: null }
 
     }
     fadeInLoadingImage = () => {
@@ -33,12 +33,22 @@ export default class FriendRow extends Component {
             }).start();
         }, 1000)
     }
-    addFriend = async () => {
-        await this.props.addFriend(this.props.item)
+    // Confirm and Delete lock together while either is saving; the row goes away when it's done.
+    respond = async (which, action) => {
+        if (this.pending) return
+        this.pending = which
+        this.setState({ pending: which })
+        try {
+            await action(this.props.item)
+        } catch (err) {
+            Alert.alert("Couldn't update the friend request", "Check your connection and try again.")
+        } finally {
+            this.pending = null
+            this.setState({ pending: null })
+        }
     }
-    deleteFriendRequest = async () => {
-        await this.props.deleteFriendRequest(this.props.item)
-    }
+    addFriend = () => this.respond("confirm", this.props.addFriend)
+    deleteFriendRequest = () => this.respond("delete", this.props.deleteFriendRequest)
 
     render() {
         const { username, imageURL } = this.props.item
@@ -82,7 +92,8 @@ export default class FriendRow extends Component {
                                     height: 40,
                                     alignSelf: "flex-end"
                                 }}
-                                loading={false}
+                                loading={this.state.pending === "confirm"}
+                                disabled={this.state.pending === "delete"}
                                 onPress={this.addFriend}
                             />
                             <Button
@@ -103,7 +114,9 @@ export default class FriendRow extends Component {
                                     height: 40,
                                     alignSelf: "flex-end"
                                 }}
-                                loading={false}
+                                loading={this.state.pending === "delete"}
+                                loadingProps={{ color: "rgb(142, 149, 156)" }}
+                                disabled={this.state.pending === "confirm"}
                                 onPress={this.deleteFriendRequest}
                             />
                         </View>

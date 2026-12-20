@@ -29,6 +29,18 @@ class SignUp extends Component {
   }
 
   handleSignUp = async () => {
+    // Ignore taps while a sign-up is in progress (the flag is set at once, before re-render).
+    if (this.busy) return;
+    this.busy = true;
+    try {
+      await this.signUpWithForm();
+    } finally {
+      this.busy = false;
+      this.setState({ loading: false });
+    }
+  }
+
+  signUpWithForm = async () => {
     const { navigation } = this.props;
     const { email, username, password } = this.state;
     const errors = [];
@@ -193,7 +205,7 @@ class SignUp extends Component {
               placeholder={"******"}
               onChangeText={text => this.setState({ password: text })}
             />
-            <Button gradient onPress={() => this.handleSignUp()}>
+            <Button gradient onPress={() => this.handleSignUp()} disabled={loading}>
               {loading ?
                 <ActivityIndicator size="small" color="white" /> :
                 <Text bold white center>Sign Up</Text>

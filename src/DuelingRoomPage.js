@@ -538,8 +538,15 @@ class DuelingRoomPage extends Component {
         this.stopListeningToRoom()
     }
     leaveDuel = async () => {
+        // Ignore repeat taps; the menu shows "Leaving…" until the room is cleaned up.
+        if (this.leaving) return
+        this.leaving = true
         this.stopListeningToRoom()
-        leaveDuel([this.props.user.username, this.state.hostedBy])
+        try {
+            await leaveDuel([this.props.user.username, this.state.hostedBy])
+        } catch (error) {
+            console.log(error)
+        }
         try {
             const enableAudio = this.props.navigation.getParam('enableAudio', 'NO-ID');
             if (this.props.preferences.musicEnabled) {

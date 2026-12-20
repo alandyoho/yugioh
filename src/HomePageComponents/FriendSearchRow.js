@@ -1,6 +1,6 @@
 import React, { Component } from "react"
 
-import { View, FlatList, Text, StyleSheet, Dimensions, Image, Animated } from "react-native"
+import { View, FlatList, Text, StyleSheet, Dimensions, Image, Animated, Alert } from "react-native"
 import { Button } from 'react-native-elements';
 import defaultAvatarImage from "../../assets/default-image.jpg"
 let FriendRequestLoadingSmall = require("../../assets/friendRequestLoadingSmall.gif")
@@ -8,7 +8,7 @@ let FriendRequestLoadingSmall = require("../../assets/friendRequestLoadingSmall.
 export default class FriendSearchRow extends Component {
     constructor() {
         super()
-        this.state = { loadingImageOpacity: new Animated.Value(0), contentOpacity: new Animated.Value(0), buttonText: "Add Friend" }
+        this.state = { loadingImageOpacity: new Animated.Value(0), contentOpacity: new Animated.Value(0), buttonText: "Add Friend", sending: false, sent: false }
 
     }
     fadeInLoadingImage = () => {
@@ -33,12 +33,20 @@ export default class FriendSearchRow extends Component {
             }).start();
         }, 1000)
     }
+    // Spinner while sending, then "Sent!"; the button stays locked once a request has gone.
     sendFriendRequest = async () => {
-        this.setState({ buttonText: "Sent!" })
-        setTimeout(async () => {
+        if (this.sending || this.state.sent) return
+        this.sending = true
+        this.setState({ sending: true })
+        try {
             await this.props.sendFriendRequest(this.props.item)
-        }, 500)
-        console.log("in send friend request nested")
+            this.setState({ sent: true, buttonText: "Sent!" })
+        } catch (err) {
+            Alert.alert("Couldn't send the friend request", "Check your connection and try again.")
+        } finally {
+            this.sending = false
+            this.setState({ sending: false })
+        }
     }
 
 
@@ -84,7 +92,10 @@ export default class FriendSearchRow extends Component {
                                     height: 40,
                                     alignSelf: "flex-end"
                                 }}
-                                loading={false}
+                                loading={this.state.sending}
+                                disabled={this.state.sent}
+                                disabledStyle={{ backgroundColor: 'rgb(74, 130, 247)', opacity: 0.6 }}
+                                disabledTitleStyle={{ color: 'white' }}
                                 onPress={this.sendFriendRequest}
                             />
                         </View>

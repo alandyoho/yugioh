@@ -14,6 +14,7 @@ export default class DeckSelectPage extends Component {
             dialogVisible: false,
             deckName: "",
             creatingDeck: false,
+            deletingDeck: null,
             decks: [],
             currentlyOpenSwipeable: null
         }
@@ -51,10 +52,21 @@ export default class DeckSelectPage extends Component {
             this.setState({ creatingDeck: false })
         }
     }
+    // One deck delete at a time; its Delete button shows a spinner until the list updates.
     deleteDeck = async (deck) => {
+        if (this.deletingDeck) return
         const { username } = this.props.user
-        await deleteDeck({ username, deck })
-        await this.refreshDeckInfo()
+        this.deletingDeck = deck
+        this.setState({ deletingDeck: deck })
+        try {
+            await deleteDeck({ username, deck })
+            await this.refreshDeckInfo()
+        } catch (err) {
+            Alert.alert("Couldn't delete the deck", "Check your connection and try again.")
+        } finally {
+            this.deletingDeck = null
+            this.setState({ deletingDeck: null })
+        }
     }
 
     onPressItem = async (deck) => {
@@ -80,8 +92,8 @@ export default class DeckSelectPage extends Component {
             <Swipeable
                 style={{ height: 75 }}
                 rightButtons={[
-                    <TouchableOpacity onPress={async () => await this.deleteDeck(item)} style={[styles.rightSwipeItem, { backgroundColor: 'red' }]}>
-                        <Text>Delete</Text>
+                    <TouchableOpacity disabled={this.state.deletingDeck !== null} onPress={() => this.deleteDeck(item)} style={[styles.rightSwipeItem, { backgroundColor: 'red' }]}>
+                        {this.state.deletingDeck === item ? <ActivityIndicator color="white" /> : <Text>Delete</Text>}
                     </TouchableOpacity>,
                 ]}
                 onRightButtonsOpenRelease={onOpen}
