@@ -1,3 +1,5 @@
+// Must come first: restores a StyleSheet constant that older libraries read when they load.
+import './src/utils/styleSheetCompat';
 import { registerRootComponent } from 'expo';
 
 import './src/utils/webAlert';

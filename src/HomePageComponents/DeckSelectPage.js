@@ -90,7 +90,8 @@ export default class DeckSelectPage extends Component {
         const onClose = () => this.setState({ currentlyOpenSwipeable: null })
         return (
             <Swipeable
-                style={{ height: 75 }}
+                // Clip the red Delete button so it only shows when the row is swiped.
+                style={{ height: 75, overflow: "hidden" }}
                 rightButtons={[
                     <TouchableOpacity disabled={this.state.deletingDeck !== null} onPress={() => this.deleteDeck(item)} style={[styles.rightSwipeItem, { backgroundColor: 'red' }]}>
                         {this.state.deletingDeck === item ? <ActivityIndicator color="white" /> : <Text>Delete</Text>}
