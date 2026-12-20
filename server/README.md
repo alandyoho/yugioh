@@ -86,3 +86,32 @@ This is meant for a home network. Every signed-in player can read and write ever
 Testing created two accounts, `testduelist` (`duelist@example.test`) and `guestduelist` (`guest@example.test`). They exist only in this computer's `server/data`, and their passwords are in `server/data/TEST_ACCOUNTS.md`, which git ignores. To give one a new password, run `npm run reset-password -- <email>`.
 
 To start over without them, stop the server and delete `server/data`.
+
+## Practice decks and the duel bot
+
+`scripts/` has two tools that talk to the running server over its normal API (run them on
+the Pi from `~/yugioh-server`, with Node 24 on the PATH):
+
+- **`node scripts/import-structure-decks.js [player] [--force]`** builds the official 2016
+  Structure Decks from `scripts/structure-decks.json`: "Yugi Muto Structure Deck" (40 main,
+  5 extra) in `player`'s account (default `yugi`), and "Seto Kaiba Structure Deck" in the
+  bot's account. Card data comes from YGOPRODeck; pictures are copied to this server.
+- **`node scripts/duel-bot.js [host] [--turns=5] [--quiet=15]`** is a practice opponent,
+  `kaiba-bot`. It waits for `host` to open a duel room, joins with the Kaiba deck, and
+  plays `--turns` turns. The app has no turn button, so the bot takes its turn once the host
+  has changed their side of the board and then left it alone for `--quiet` seconds. It
+  stops when a player reaches 0 LP or the host leaves the room.
+
+The first run creates the bot's account; its password is kept in `data/bot-account.json`.
+To run the bot in the background on the Pi, with its log in `data/bot.log`:
+
+```bash
+systemd-run --user --unit=yugioh-bot --working-directory=$HOME/yugioh-server --collect \
+  -p StandardOutput=append:$HOME/yugioh-server/data/bot.log -p StandardError=append:$HOME/yugioh-server/data/bot.log \
+  $HOME/.local/opt/node/bin/node scripts/duel-bot.js yugi
+```
+
+Stop it early with `systemctl --user stop yugioh-bot` (it leaves the room first).
+
+The scripts call the server at `http://100.94.219.48:4000` (set `API_URL` to change it).
+Don't use `localhost`: the server builds picture links from the address it's called on.
