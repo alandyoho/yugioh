@@ -99,6 +99,16 @@ class HomePage extends Component {
         Animated.timing(this.state.deckSelectPopupOpacity, { toValue: 1, useNativeDriver: true, }).start();
         this.setState({ duelingRoomSelectPageZPosition: 2, deckSelectPopupZPosition: 3, type })
     }
+    // Always open on the room list, fully shown, with the deck picker hidden. Going into a duel
+    // closes this popup partway through its fade, which used to leave both pages half
+    // see-through the next time it opened.
+    openDuelingRoomSelect = () => {
+        this.state.duelingRoomSelectPageOpacity.stopAnimation()
+        this.state.deckSelectPopupOpacity.stopAnimation()
+        this.state.duelingRoomSelectPageOpacity.setValue(1)
+        this.state.deckSelectPopupOpacity.setValue(0)
+        this.setState({ duelingRoomSelectPageVisible: true, duelingRoomSelectPageZPosition: 3, deckSelectPopupZPosition: 2, type: "" })
+    }
     resetState = () => {
         Animated.timing(this.state.duelingRoomSelectPageOpacity, { toValue: 1, useNativeDriver: true, }).start();
         Animated.timing(this.state.deckSelectPopupOpacity, { toValue: 0, useNativeDriver: true, }).start();
@@ -122,7 +132,7 @@ class HomePage extends Component {
         if (type === "DeckConstructor") {
             this.setState({ deckSelectPageVisible: true })
         } else {
-            this.setState({ duelingRoomSelectPageVisible: true })
+            this.openDuelingRoomSelect()
         }
     }
     toggleFriendsPopup = () => {
@@ -199,7 +209,7 @@ class HomePage extends Component {
                     <TouchableWithoutFeedback
                         onPressIn={() => this.handlePressIn("duelingRoom")}
                         onPressOut={() => this.handlePressOut("duelingRoom")}
-                        onPress={() => this.setState({ duelingRoomSelectPageVisible: true })}
+                        onPress={() => this.openDuelingRoomSelect()}
                         onLongPress={() => this.handleLongPress("DuelingRoom")}
                     >
                         <Animated.View style={[{
@@ -236,7 +246,7 @@ class HomePage extends Component {
                             alignSelf: "center"
                         }}
                         loading={false}
-                        onPress={() => this.setState({ duelingRoomSelectPageVisible: true })}
+                        onPress={() => this.openDuelingRoomSelect()}
                         onLongPress={() => this.handleLongPress("DuelingRoom")}
 
                     /> */}
