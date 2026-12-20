@@ -1,6 +1,6 @@
 import React, { Component } from 'react';
 import { TouchableOpacity, Alert, View, Image, Dimensions, StyleSheet, Text, Animated, TextInput, TouchableWithoutFeedback, Keyboard, LayoutAnimation, DeviceEventEmitter, ActivityIndicator, SectionList, Button } from "react-native"
-import CoverFlow from 'react-native-coverflow';
+import CoverFlow from './components/CardCarousel';
 import searchCards from "./api/searchCards"
 import { searchResultCardSize } from "./utils/cardSize"
 import { FlatList } from 'react-native-gesture-handler';

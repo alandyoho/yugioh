@@ -1,6 +1,5 @@
 import React, { Component } from 'react';
 import { TouchableOpacity, Alert, View, Image, Dimensions, StyleSheet, Text, Animated, TextInput, TouchableWithoutFeedback, Keyboard, LayoutAnimation, DeviceEventEmitter, ActivityIndicator, SectionList } from "react-native"
-import CoverFlow from 'react-native-coverflow';
 import searchCards from "./api/searchCards"
 import { FlatList } from 'react-native-gesture-handler';
 import { connect } from 'react-redux';
