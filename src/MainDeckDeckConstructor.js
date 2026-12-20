@@ -14,7 +14,6 @@ import KeyboardSpacer from 'react-native-keyboard-spacer';
 // import Icon from '@expo/vector-icons/Feather';
 import * as Animatable from 'react-native-animatable'
 import Icon from '@expo/vector-icons/Feather'
-const AnimatedIcon = Animatable.createAnimatableComponent(Icon)
 
 import ExaminePopupContent from "./ExaminePopupContents"
 class MainDeckDeckConstructor extends Component {
@@ -291,15 +290,16 @@ class MainDeckDeckConstructor extends Component {
                         {/* The "card added" checkmark sits over the carousel even while invisible,
                             so it must let taps through to the card underneath. */}
                         <View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0, zIndex: 5 }}>
-                            <AnimatedIcon
+                            {/* Animate a View around the icon, not the icon itself: on phones the animation
+                                updates its target directly, which icon components no longer support. */}
+                            <Animatable.View
                                 ref={v => this.largeAnimatedIcon = v}
-                                name="check-circle"
-                                color={"#FFF"}
-                                size={150}
                                 style={{ position: "absolute", left: Dimensions.get("window").width / 2 - 75, top: Dimensions.get("window").height * 0.60 / 2 - 75, opacity: 0 }}
                                 duration={500}
                                 delay={200}
-                            />
+                            >
+                                <Icon name="check-circle" color={"#FFF"} size={150} />
+                            </Animatable.View>
                         </View>
 
                         {!this.state.loading ? <CoverFlow
