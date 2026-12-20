@@ -121,10 +121,12 @@ export default class Block extends Component {
     } = this.props;
 
     const blockStyles = [
-      styles.block,
+      // flex={false}: size to content and don't grow or shrink. Leave out the default flex: 1
+      // entirely; on phones, flex: 1 forces a zero flex basis even when flexBasis is "auto",
+      // so the block collapsed to zero height. (Plain flex: 0 collapses on web instead.)
+      flex !== false && styles.block,
       flex && { flex },
-      // size to content and don't grow or shrink (plain "flex: 0" collapses to zero height on web)
-      flex === false && { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
+      flex === false && { flexGrow: 0, flexShrink: 0 },
       row && styles.row,
       column && styles.column,
       center && styles.center,
