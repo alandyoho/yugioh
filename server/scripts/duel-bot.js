@@ -64,8 +64,18 @@ const hand = deck.splice(0, 5);
 await api.update('rooms', HOST, { 'guestBoard.hand': hand });
 log(`Drew opening hand: ${hand.map((c) => c.name).join(', ')}`);
 
-// ---- follow the room live ----
+// The host's screen deals their opening hand just after we join. Wait for it to arrive and
+// settle, so it isn't mistaken for the host's first move.
 let latest = await getDoc(api, 'rooms', HOST);
+for (let i = 0, stableFor = 0, last = ''; i < 30 && stableFor < 3; i++) {
+  await sleep(1000);
+  latest = (await getDoc(api, 'rooms', HOST)) || latest;
+  const now = JSON.stringify(latest.hostBoard);
+  stableFor = latest.hostBoard.hand.length > 0 && now === last ? stableFor + 1 : 0;
+  last = now;
+}
+
+// ---- follow the room live ----
 let hostBaseline = JSON.stringify(latest.hostBoard);
 let hostChangedAt = 0;
 let botBusy = false;
