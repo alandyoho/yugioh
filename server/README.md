@@ -92,9 +92,10 @@ To start over without them, stop the server and delete `server/data`.
 `scripts/` has two tools that talk to the running server over its normal API (run them on
 the Pi from `~/yugioh-server`, with Node 24 on the PATH):
 
-- **`node scripts/import-structure-decks.js [player] [--force]`** builds the official 2016
-  Structure Decks from `scripts/structure-decks.json`: "Yugi Muto Structure Deck" (40 main,
-  5 extra) in `player`'s account (default `yugi`), and "Seto Kaiba Structure Deck" in the
+- **`node scripts/import-structure-decks.js [player] [--force]`** builds the practice decks
+  from `scripts/structure-decks.json`, the 2009 starter decks (the game follows Master Rule 2,
+  and all their cards came out before 2014-07-10): "Yugi Reloaded Starter Deck" (46 cards) in
+  `player`'s account (default `yugi`), and "Kaiba Reloaded Starter Deck" (48 cards) in the
   bot's account. Card data comes from YGOPRODeck; pictures are copied to this server.
 - **`node scripts/duel-bot.js [host] [--turns=5] [--quiet=15]`** is a practice opponent,
   `kaiba-bot`. It waits for `host` to open a duel room, joins with the Kaiba deck, and

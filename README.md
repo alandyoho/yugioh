@@ -3,6 +3,18 @@
 
 This here is a fully functional, mobile friendly yugioh simulator. You can do a whole lotta fun stuff, like create decks using any card you want, search for and add friends also using the app, and...of course...DUEL. If releasing this bad boy to the public were legal, I would have done so already. If you're a programmer and a yugioh fan, please feel free to fork this bad boy, and try it out. 
 
+## Rules
+
+Duels follow **Master Rule 2** (the rules from 2011 until Pendulum cards arrived in 2014):
+
+- The board has no Extra Monster Zones: Fusion, Synchro and Xyz Monsters go to the Monster Zones.
+- Only one Field Spell can be face-up on the whole field. When a player puts one face-up, a
+  face-up Field Spell on the other side goes to its owner's graveyard (the server does this).
+- The deck builder only offers cards released in English before 2014-07-10, so no Pendulum
+  or Link Monsters.
+
+The app doesn't enforce the other rules: players move their own cards, as at a table.
+
 ## Running it
 
 Everything runs on your own computer; there's no cloud backend anymore. You need Node 24 or newer.

@@ -1,5 +1,5 @@
 // A practice opponent: waits for <host> (default "yugi") to open a duel room, joins it with
-// the bot's "Seto Kaiba Structure Deck", and plays <turns> turns (default 5).
+// the bot's "Kaiba Reloaded Starter Deck", and plays <turns> turns (default 5).
 //
 //   node scripts/duel-bot.js [host] [--turns=5] [--quiet=15]
 //
@@ -16,7 +16,7 @@ const HOST = args.find((a) => !a.startsWith('--')) || 'yugi';
 const TURNS = flag('turns', 5);
 const QUIET_MS = flag('quiet', 15) * 1000;
 const ROOM_FRESH_MS = 2 * 60 * 1000; // same rule as the app's room list
-const DECK = 'Seto Kaiba Structure Deck';
+const DECK = 'Kaiba Reloaded Starter Deck';
 const STEP_MS = 1500; // pause between moves, so they can be followed on screen
 
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);

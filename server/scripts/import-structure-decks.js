@@ -1,11 +1,13 @@
-// Builds the official 2016 Structure Decks (lists in structure-decks.json) in players' accounts:
+// Builds the practice decks (lists in structure-decks.json) in players' accounts:
 //
 //   node scripts/import-structure-decks.js [player] [--force]
 //
-// The Yugi Muto deck (40 main, 5 extra) goes to <player> (default "yugi"), and the Seto Kaiba
-// deck goes to the duel bot's account. Card data comes from YGOPRODeck, like the app's search;
-// pictures are copied to this server the same way the deck builder does. An existing deck of
-// the same name is left alone unless --force is given.
+// The game follows Master Rule 2, so these are the 2009 starter decks, whose cards all came out
+// in English before Master Rule 3 (the deck builder only offers cards released before
+// 2014-07-10). "Yugi Reloaded Starter Deck" (46 cards) goes to <player> (default "yugi"), and
+// "Kaiba Reloaded Starter Deck" (48 cards) to the duel bot's account. Card data comes from
+// YGOPRODeck, like the app's search; pictures are copied to this server the same way the deck
+// builder does. An existing deck of the same name is left alone unless --force is given.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -69,5 +71,5 @@ async function buildDeck(api, owner, deckName) {
 }
 
 const bot = await botLogin();
-await buildDeck(bot.api, player, 'Yugi Muto Structure Deck');
-await buildDeck(bot.api, bot.username, 'Seto Kaiba Structure Deck');
+await buildDeck(bot.api, player, 'Yugi Reloaded Starter Deck');
+await buildDeck(bot.api, bot.username, 'Kaiba Reloaded Starter Deck');
