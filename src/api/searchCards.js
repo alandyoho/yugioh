@@ -3,6 +3,10 @@
 // supports. Returns the same shape the function did: { data: { [cardId]: card } }, or
 // { data: false } when the search fails.
 const API = 'https://db.ygoprodeck.com/api/v7/cardinfo.php';
+// The game follows Master Rule 2, so only cards released in English before Master Rule 3
+// arrived (the first Pendulum cards came out in the TCG on 2014-07-10) can be added to decks.
+// That leaves out Pendulum and Link Monsters and every card printed after them.
+export const LAST_CARD_DATE = '2014-07-09';
 const TYPE_FILTERS = {
   spells: 'Spell Card',
   traps: 'Trap Card',
@@ -10,7 +14,7 @@ const TYPE_FILTERS = {
 const MONSTER_EXCLUDES = new Set(['Spell Card', 'Trap Card', 'Skill Card', 'Token']);
 
 export default async function searchCards({ name, type }) {
-  const params = new URLSearchParams({ fname: name || '', sort: 'name', num: '25', offset: '0' });
+  const params = new URLSearchParams({ fname: name || '', sort: 'name', num: '25', offset: '0', enddate: LAST_CARD_DATE, dateregion: 'tcg_date' });
   if (TYPE_FILTERS[type]) params.set('type', TYPE_FILTERS[type]);
   try {
     const response = await fetch(`${API}?${params.toString()}`);
