@@ -950,6 +950,16 @@ class DraggableDuelingRoomPage extends Component {
             this.setState({ inDreamState: false, popupOverlayOpacity: 0.5, popupBackgroundColor: "#FFF", overlayBackgroundColor: "black", popupFontColor: "black" })
         }
     }
+    // Dragging a card from a popup down toward the field turns the popup see-through
+    // (the "dream state"). Dropping it there closes the popup, but nothing turned that mode
+    // off, so the next popup opened see-through with its cards invisible. Reset it, without
+    // the fade, once a popup has finished closing.
+    endDreamState = () => {
+        if (!this.state.inDreamState) return
+        this.popupBackgroundColor.stopAnimation()
+        this.popupBackgroundColor.setValue(0)
+        this.setState({ inDreamState: false, popupOverlayOpacity: 0.5, popupBackgroundColor: "#FFF", overlayBackgroundColor: "black", popupFontColor: "black" })
+    }
     togglePopupFade = () => {
         Animated.timing(this.popupBackgroundColor, {
             toValue: this.state.inDreamState ? 0 : 150,
@@ -1252,6 +1262,7 @@ class DraggableDuelingRoomPage extends Component {
                         visible={extraDeckPopupVisible}
                         children={[]}
                         onTouchOutside={this.toggleExtraDeckPopup}
+                        onDismiss={this.endDreamState}
                         dialogAnimation={new SlideAnimation({
                             slideFrom: 'top',
                             useNativeDriver: true
@@ -1324,6 +1335,7 @@ class DraggableDuelingRoomPage extends Component {
                         rounded={false}
                         children={[]}
                         onTouchOutside={this.toggleGraveyardPopup}
+                        onDismiss={this.endDreamState}
                         dialogAnimation={new SlideAnimation({
                             slideFrom: 'top',
                             useNativeDriver: true
@@ -1376,6 +1388,7 @@ class DraggableDuelingRoomPage extends Component {
                         rounded={false}
                         children={[]}
                         onTouchOutside={this.toggleGraveyardPopup}
+                        onDismiss={this.endDreamState}
                         dialogAnimation={new SlideAnimation({
                             slideFrom: 'top',
                             useNativeDriver: true
@@ -1427,6 +1440,7 @@ class DraggableDuelingRoomPage extends Component {
                         visible={banishedZonePopupVisible}
                         children={[]}
                         onTouchOutside={this.toggleBanishedZonePopup}
+                        onDismiss={this.endDreamState}
                         dialogAnimation={new SlideAnimation({
                             slideFrom: 'top',
                             useNativeDriver: true
@@ -1473,6 +1487,7 @@ class DraggableDuelingRoomPage extends Component {
                         visible={mainDeckPopupVisible}
                         children={[]}
                         onTouchOutside={this.toggleMainDeckPopup}
+                        onDismiss={this.endDreamState}
                         dialogAnimation={new SlideAnimation({
                             slideFrom: 'top',
                             useNativeDriver: true
