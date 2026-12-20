@@ -5,7 +5,7 @@ import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
 import { createUser } from "./actions"
 import PhotoReel from './PhotoReel';
-import Dialog, { DialogContent, DialogTitle, DialogFooter, DialogButton, ScaleAnimation } from 'react-native-popup-dialog';
+import Dialog, { DialogContent, DialogTitle, DialogFooter, DialogButton, ScaleAnimation } from './components/Dialog';
 import { DuelingRoomSelectPage, DeckSelectPage, DeckSelectPopup, SettingsPopup } from "./HomePageComponents"
 import { updateSelectedDeck, updatePreferences, updateUser, updateFriendsList, addFriendToList } from "./actions"
 import SideMenu from "./ComplexComponents/SideMenuWithButton"
