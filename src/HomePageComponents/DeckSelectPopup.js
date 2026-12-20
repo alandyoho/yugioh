@@ -2,7 +2,6 @@ import React, { Component } from "react"
 import { StyleSheet, View, Dimensions, FlatList, Text, TouchableOpacity, Image } from 'react-native';
 import { Button } from 'react-native-elements';
 import Dialog, { DialogContent, DialogTitle, DialogFooter, DialogButton, ScaleAnimation } from 'react-native-popup-dialog';
-import Swipeable from 'react-native-swipeable';
 import { TextInput } from "react-native-gesture-handler";
 import { updateMainDeckInfo, retrieveDeckInfo, deleteDeck, hostDuel, joinDuel } from "../../backend/methods"
 
@@ -14,7 +13,7 @@ export default class DeckSelectPopup extends Component {
             dialogVisible: false,
             deckName: "",
             decks: [],
-            currentlyOpenSwipeable: null
+
         }
     }
     async componentDidMount() {

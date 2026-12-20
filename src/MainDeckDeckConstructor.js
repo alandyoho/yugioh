@@ -7,12 +7,11 @@ import { FlatList } from 'react-native-gesture-handler';
 import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
 import { retrieveCardsFromDeck, addCardsToDeck, deleteCard, removeCardsFromDeck } from "../backend/methods"
-import { FadeScaleImage, SwipeableRow, ShakingImage } from './ComplexComponents';
+import { FadeScaleImage, ShakingImage } from './ComplexComponents';
 import CARDS from "./cards.js"
 import Dialog, { DialogContent, DialogTitle, DialogFooter, DialogButton, ScaleAnimation, SlideAnimation } from 'react-native-popup-dialog';
-import KeyboardSpacer from 'react-native-keyboard-spacer';
+import KeyboardSpacer from './components/KeyboardSpacer';
 // import Icon from '@expo/vector-icons/Feather';
-import * as Animatable from 'react-native-animatable'
 import Icon from '@expo/vector-icons/Feather'
 
 import ExaminePopupContent from "./ExaminePopupContents"
@@ -49,10 +48,16 @@ class MainDeckDeckConstructor extends Component {
         this.refreshCards()
         this.openSearchIfRequested(null) // a request that arrived as this tab was first shown
     }
+    // The big checkmark shown when a card is added: bounces in, then out.
+    checkmark = new Animated.Value(0)
     animateIcon = () => {
-        this.largeAnimatedIcon.stopAnimation()
-        this.largeAnimatedIcon.bounceIn()
-            .then(() => this.largeAnimatedIcon.bounceOut())
+        this.checkmark.stopAnimation()
+        this.checkmark.setValue(0)
+        Animated.sequence([
+            Animated.delay(200),
+            Animated.spring(this.checkmark, { toValue: 1, friction: 4, tension: 80, useNativeDriver: true }),
+            Animated.timing(this.checkmark, { toValue: 2, duration: 350, useNativeDriver: true }),
+        ]).start()
     }
 
 
@@ -292,14 +297,16 @@ class MainDeckDeckConstructor extends Component {
                         <View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0, zIndex: 5 }}>
                             {/* Animate a View around the icon, not the icon itself: on phones the animation
                                 updates its target directly, which icon components no longer support. */}
-                            <Animatable.View
-                                ref={v => this.largeAnimatedIcon = v}
-                                style={{ position: "absolute", left: Dimensions.get("window").width / 2 - 75, top: Dimensions.get("window").height * 0.60 / 2 - 75, opacity: 0 }}
-                                duration={500}
-                                delay={200}
+                            <Animated.View
+                                pointerEvents="none"
+                                style={{
+                                    position: "absolute", left: Dimensions.get("window").width / 2 - 75, top: Dimensions.get("window").height * 0.60 / 2 - 75,
+                                    opacity: this.checkmark.interpolate({ inputRange: [0, 0.5, 1, 1.6, 2], outputRange: [0, 1, 1, 1, 0] }),
+                                    transform: [{ scale: this.checkmark.interpolate({ inputRange: [0, 1, 1.4, 2], outputRange: [0.3, 1, 1.1, 0.3] }) }],
+                                }}
                             >
                                 <Icon name="check-circle" color={"#FFF"} size={150} />
-                            </Animatable.View>
+                            </Animated.View>
                         </View>
 
                         {!this.state.loading ? <CoverFlow

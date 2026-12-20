@@ -15,7 +15,6 @@ import { FadeImage } from "./ComplexComponents"
 import * as Haptics from 'expo-haptics';
 import EditProfileForm from "./HomePageComponents/EditProfileForm"
 import FriendsPopup from "./HomePageComponents/FriendsPopup"
-import TouchableScale from 'react-native-touchable-scale';
 import setNativeProps from './utils/setNativeProps';
 
 

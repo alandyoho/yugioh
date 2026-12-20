@@ -1,6 +1,5 @@
 import { firestore, auth, storage, FieldValue, serverNow } from "./client"
 import { isExtraDeckCard } from "../src/utils/extraDeck"
-import NumericInput from 'react-native-numeric-input'
 
 
 const updateLifePointsField = (val) => {

@@ -1,12 +1,10 @@
 import React, { Component } from "react"
-import { StyleSheet, Text, View, Dimensions, TextInput, Alert, ActivityIndicator, ScrollView } from 'react-native';
+import { StyleSheet, Text, View, Dimensions, TextInput, Alert, ActivityIndicator, ScrollView, Image } from 'react-native';
 import { TouchableWithoutFeedback, Keyboard } from 'react-native';
 // import { auth } from "../backend/client"
 import defaultAvatarImage from "../../assets/default-image.jpg"
 import { updateUserInfo, updateUser } from "../../backend/methods"
 
-import Image from 'react-native-image-progress';
-import ProgressBar from 'react-native-progress/Pie'
 
 import { auth, storage } from "../../backend/client"
 // import { ImagePicker, Permissions } from 'expo';
@@ -155,17 +153,14 @@ export default class EditProfileForm extends Component {
             <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
                 <View style={styles.inner}>
                     <TouchableOpacity style={styles.avatarContainer} onPress={this._pickImage} disabled={this.state.uploading} accessibilityLabel="Change profile picture">
-                        <Image
-                            source={this.state.image ? { uri: this.state.image } : (user.imageURL ? { uri: user.imageURL } : defaultAvatarImage)}
-                            indicator={ProgressBar}
-                            indicatorProps={{
-                                size: 80,
-                                borderWidth: 0,
-                                color: 'rgb(130, 69, 91)',
-                                unfilledColor: 'rgba(200, 200, 200, 0.2)'
-                            }}
-                            imageStyle={styles.avatar}
-                            style={{ ...styles.avatar, borderColor: "transparent" }} />
+                        <View>
+                            <Image
+                                source={this.state.image ? { uri: this.state.image } : (user.imageURL ? { uri: user.imageURL } : defaultAvatarImage)}
+                                onLoadStart={() => this.setState({ avatarLoading: true })}
+                                onLoadEnd={() => this.setState({ avatarLoading: false })}
+                                style={styles.avatar} />
+                            {this.state.avatarLoading && <ActivityIndicator color={'rgb(130, 69, 91)'} size={"large"} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }} />}
+                        </View>
                         <Text style={styles.avatarHint}>{this.state.uploading ? "Uploading…" : "Tap to change picture"}</Text>
                     </TouchableOpacity>
                     {this.renderField("Full name", user.name)}

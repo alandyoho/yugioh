@@ -6,7 +6,7 @@ import { FlatList } from 'react-native-gesture-handler';
 import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
 import { retrieveCardsFromDeck, addCardsToDeck, deleteCard, removeCardsFromDeck } from "../backend/methods"
-import { FadeScaleImage, SwipeableRow, ShakingImage } from './ComplexComponents';
+import { FadeScaleImage, ShakingImage } from './ComplexComponents';
 import CARDS from "./cards.js"
 import Dialog, { DialogContent, DialogTitle, DialogFooter, DialogButton, ScaleAnimation, SlideAnimation } from 'react-native-popup-dialog';
 import ExaminePopupContent from "./ExaminePopupContents"
