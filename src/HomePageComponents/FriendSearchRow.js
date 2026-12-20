@@ -1,7 +1,7 @@
 import React, { Component } from "react"
 
 import { View, FlatList, Text, StyleSheet, Dimensions, Image, Animated, Alert } from "react-native"
-import { Button } from 'react-native-elements';
+import Button from '../components/PlainButton';
 import defaultAvatarImage from "../../assets/default-image.jpg"
 let FriendRequestLoadingSmall = require("../../assets/friendRequestLoadingSmall.gif")
 

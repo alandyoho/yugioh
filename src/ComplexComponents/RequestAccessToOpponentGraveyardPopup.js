@@ -2,7 +2,7 @@ import React, { Component } from "react";
 import { StyleSheet, PanResponder, Animated, Image, TouchableOpacity, Dimensions, View, Text } from "react-native";
 import * as Haptics from 'expo-haptics';
 import FadeScaleImage from "./FadeScaleImage"
-import { Button } from 'react-native-elements';
+import Button from '../components/PlainButton';
 
 export default class RequestAccessToOpponentGraveyard extends Component {
     render() {
