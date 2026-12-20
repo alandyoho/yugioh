@@ -209,15 +209,17 @@ const addCardsToDeck = async (obj) => {
                 maxQuant = 2
             }
         }
-        if (filt.length && filt[0].quantity <= maxQuant) {
-            console.log("old card", filt[0])
-
-            if (filt[0].quantity === maxQuant) return "max quantity reached"
+        if (filt.length) {
+            // Adding from search passes no val: that means one more copy. (It used to save
+            // the quantity as undefined, which showed as "x" and made the totals "NaN".)
+            const current = Number(filt[0].quantity) || 1
+            const next = obj.val ?? current + 1
+            if (obj.val === undefined && current >= maxQuant) return "max quantity reached"
             // const quant = filt[0].quantity
             await firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).update({
                 "extraDeck": FieldValue.arrayRemove(filt[0])
             })
-            filt[0].quantity = obj.val
+            filt[0].quantity = Math.min(next, maxQuant)
             await firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).update({
                 "extraDeck": FieldValue.arrayUnion(filt[0])
             })
@@ -247,13 +249,17 @@ const addCardsToDeck = async (obj) => {
         }
         //check if card exists in "deck" model
         //if exists, increase quantity property by one 
-        if (filt.length && filt[0].quantity <= maxQuant) {
-            if (filt[0].quantity === maxQuant) return "max quantity reached"
+        if (filt.length) {
+            // Adding from search passes no val: that means one more copy. (It used to save
+            // the quantity as undefined, which showed as "x" and made the totals "NaN".)
+            const current = Number(filt[0].quantity) || 1
+            const next = obj.val ?? current + 1
+            if (obj.val === undefined && current >= maxQuant) return "max quantity reached"
             // const quant = filt[0].quantity
             await firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).update({
                 "mainDeck": FieldValue.arrayRemove(filt[0])
             })
-            filt[0].quantity = obj.val
+            filt[0].quantity = Math.min(next, maxQuant)
             await firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).update({
                 "mainDeck": FieldValue.arrayUnion(filt[0])
             })

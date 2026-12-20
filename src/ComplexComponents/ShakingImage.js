@@ -118,7 +118,7 @@ export default class ShakingImage extends Component {
                     <TouchableOpacity style={{ width: 30, height: 30, position: "absolute", top: 0, right: 0, borderRadius: 15, zIndex: 5, borderColor: "black", borderWidth: 2, backgroundColor: "red", justifyContent: "center", alignItems: "center" }} disabled={this.state.deleting} onPress={this.handleDelete}>
                         {this.state.deleting ? <ActivityIndicator size="small" color="white" /> : <Text>x</Text>}
                     </TouchableOpacity> : <Animated.View style={{ width: 30, height: 30, position: "absolute", top: 0, right: 0, borderRadius: 15, zIndex: 5, borderColor: "black", borderWidth: 2, backgroundColor: "#FFF", justifyContent: "center", alignItems: "center", opacity: this.state.imageOpacity }}>
-                        <Text>x{this.props.item && this.props.item.quantity}</Text>
+                        <Text>x{(this.props.item && Number(this.props.item.quantity)) || 1}</Text>
                     </Animated.View>}
             </Animated.View>
         );

@@ -59,7 +59,7 @@ class ExtraDeckDeckConstructor extends Component {
         let monstersQuant = 0
 
         for (let card of extraDeck) {
-            monstersQuant += card.quantity
+            monstersQuant += Number(card.quantity) || 1
         }
         this.setState({ selectedDeck: this.props.selectedDeck, monsters, refreshing: false, quantities: { monstersQuant } })
     }
