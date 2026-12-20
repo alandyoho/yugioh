@@ -27,6 +27,17 @@ class Login extends Component {
   };
 
   handleLogin = async () => {
+    // Ignore taps while a login is in progress (the flag is set at once, before re-render).
+    if (this.busy) return;
+    this.busy = true;
+    try {
+      await this.login();
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  login = async () => {
     const { navigation } = this.props;
     const { email, password } = this.state;
     const errors = [];
@@ -93,7 +104,7 @@ class Login extends Component {
               placeholder={"******"}
               onChangeText={text => this.setState({ password: text })}
             />
-            <Button gradient onPress={this.handleLogin}>
+            <Button gradient onPress={this.handleLogin} disabled={loading}>
               {loading ?
                 <ActivityIndicator size="small" color="white" /> :
                 <Text bold white center>Login</Text>

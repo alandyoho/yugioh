@@ -1,4 +1,4 @@
-import { View, StyleSheet, Animated, Easing, Text, TouchableOpacity } from 'react-native';
+import { View, StyleSheet, Animated, Easing, Text, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
 import React, { Component } from "react"
 import * as FileSystem from 'expo-file-system/legacy'
 
@@ -13,6 +13,22 @@ export default class ShakingImage extends Component {
         imageOpacity: new Animated.Value(0),
         imageBackground: new Animated.Value(0),
         opacity: new Animated.Value(0),
+        deleting: false,
+    }
+
+    // The red X shows a spinner and ignores taps until the card is removed.
+    handleDelete = async () => {
+        if (this.deleting) return
+        this.deleting = true
+        this.setState({ deleting: true })
+        try {
+            await this.props.deleteCard(this.props.item)
+        } catch (err) {
+            Alert.alert("Couldn't remove the card", "Check your connection and try again.")
+        } finally {
+            this.deleting = false
+            this.setState({ deleting: false })
+        }
     }
 
     onLoadEnd = async () => {
@@ -99,8 +115,8 @@ export default class ShakingImage extends Component {
                     source={{ uri: this.props.storedCards[this.props.item.id] ? this.props.storedCards[this.props.item.id] : this.props.source }}
                 />
                 {this.props.shaking ?
-                    <TouchableOpacity style={{ width: 30, height: 30, position: "absolute", top: 0, right: 0, borderRadius: 15, zIndex: 5, borderColor: "black", borderWidth: 2, backgroundColor: "red", justifyContent: "center", alignItems: "center" }} onPress={() => this.props.deleteCard(this.props.item)}>
-                        <Text>x</Text>
+                    <TouchableOpacity style={{ width: 30, height: 30, position: "absolute", top: 0, right: 0, borderRadius: 15, zIndex: 5, borderColor: "black", borderWidth: 2, backgroundColor: "red", justifyContent: "center", alignItems: "center" }} disabled={this.state.deleting} onPress={this.handleDelete}>
+                        {this.state.deleting ? <ActivityIndicator size="small" color="white" /> : <Text>x</Text>}
                     </TouchableOpacity> : <Animated.View style={{ width: 30, height: 30, position: "absolute", top: 0, right: 0, borderRadius: 15, zIndex: 5, borderColor: "black", borderWidth: 2, backgroundColor: "#FFF", justifyContent: "center", alignItems: "center", opacity: this.state.imageOpacity }}>
                         <Text>x{this.props.item && this.props.item.quantity}</Text>
                     </Animated.View>}

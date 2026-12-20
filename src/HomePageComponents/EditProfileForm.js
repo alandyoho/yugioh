@@ -154,7 +154,7 @@ export default class EditProfileForm extends Component {
             <ScrollView style={styles.scroll} contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
             <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
                 <View style={styles.inner}>
-                    <TouchableOpacity style={styles.avatarContainer} onPress={this._pickImage} accessibilityLabel="Change profile picture">
+                    <TouchableOpacity style={styles.avatarContainer} onPress={this._pickImage} disabled={this.state.uploading} accessibilityLabel="Change profile picture">
                         <Image
                             source={this.state.image ? { uri: this.state.image } : (user.imageURL ? { uri: user.imageURL } : defaultAvatarImage)}
                             indicator={ProgressBar}

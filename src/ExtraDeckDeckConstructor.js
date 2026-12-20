@@ -98,7 +98,7 @@ class ExtraDeckDeckConstructor extends Component {
         } else if (obj.value < obj.card.quantity) {
             await removeCardsFromDeck({ ...obj, val: obj.value })
         }
-        this.refreshCards()
+        await this.refreshCards()
     }
     switchDisplayedDeck = () => {
         this.setState({ extraDeckCardsVisible: !this.state.extraDeckCardsVisible })

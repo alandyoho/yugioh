@@ -1,5 +1,5 @@
 import React, { Component } from "react"
-import { ScrollView, StyleSheet, View, Dimensions, Image, Text, Animated } from 'react-native';
+import { ScrollView, StyleSheet, View, Dimensions, Image, Text, Animated, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { TouchableOpacity } from "react-native-gesture-handler";
 import { auth } from "../backend/client"
@@ -16,6 +16,19 @@ import LogOutIcon from '@expo/vector-icons/SimpleLineIcons'
 import BackIcon from '@expo/vector-icons/Entypo'
 
 export default class CustomSideMenu extends Component {
+    // Shows "Leaving…" and ignores repeat taps while the duel room is cleaned up.
+    handleLeaveDuel = async () => {
+        if (this.leaving) return
+        this.leaving = true
+        this.setState({ leaving: true })
+        try {
+            await this.props.leaveDuel()
+        } finally {
+            this.leaving = false
+            if (this.mounted !== false) this.setState({ leaving: false })
+        }
+    }
+    componentWillUnmount() { this.mounted = false }
     logOut = () => {
         auth.signOut()
         this.props.navigation.navigate("Auth")
@@ -100,16 +113,17 @@ export default class CustomSideMenu extends Component {
         } else if (this.props.screen === "DuelingRoomPage") {
             return (
 
-                <TouchableOpacity onPress={this.props.leaveDuel} style={styles.tabContainerTouchableOpacity}>
+                <TouchableOpacity disabled={!!(this.state && this.state.leaving)} onPress={this.handleLeaveDuel} style={styles.tabContainerTouchableOpacity}>
                     <View style={styles.tabContainerContents}>
-                        <BackIcon
-                            name="back"
-                            color={"black"}
-                            size={20}
-                            style={{ paddingRight: 10 }}
-
-                        />
-                        <Text style={styles.tabContainerText}>Leave Duel</Text>
+                        {this.state && this.state.leaving ?
+                            <ActivityIndicator size="small" color="black" style={{ paddingRight: 10 }} /> :
+                            <BackIcon
+                                name="back"
+                                color={"black"}
+                                size={20}
+                                style={{ paddingRight: 10 }}
+                            />}
+                        <Text style={styles.tabContainerText}>{this.state && this.state.leaving ? "Leaving…" : "Leave Duel"}</Text>
                     </View>
                 </TouchableOpacity>
             )

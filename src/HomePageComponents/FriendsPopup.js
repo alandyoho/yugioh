@@ -73,9 +73,9 @@ export default class FriendsComponent extends Component {
     }
     sendFriendRequest = async (item) => {
         //trigger a function in firemethods
-        console.log("in send friend request")
-        this.contractSearchView()
         await sendFriendRequest({ item, username: this.props.user.username })
+        // Leave the row up briefly so "Sent!" can be seen, then close the search.
+        setTimeout(() => this.contractSearchView(), 700)
         //add the current user's username to the passed in item's friend request array in db
     }
     handleRefresh = () => {

@@ -62,12 +62,12 @@ const deleteCard = async (obj) => {
 
     if (isExtraDeckCard(obj.card)) {
         const filteredCard = extraDeck.filter(card => card.id != obj.card.id)
-        firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).set({
+        await firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).set({
             "extraDeck": filteredCard
         }, { merge: true })
     } else {
         const filteredCard = mainDeck.filter(card => card.id != obj.card.id)
-        firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).set({
+        await firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).set({
             "mainDeck": filteredCard
         }, { merge: true })
     }
@@ -80,11 +80,11 @@ const removeCardsFromDeck = async (obj) => {
         if (filt.length && obj.val == 0) {
             await deleteCard(obj)
         } else {
-            firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).update({
+            await firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).update({
                 "extraDeck": FieldValue.arrayRemove(filt[0])
             })
             filt[0].quantity = obj.val
-            firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).update({
+            await firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).update({
                 "extraDeck": FieldValue.arrayUnion(filt[0])
             })
         }
@@ -94,11 +94,11 @@ const removeCardsFromDeck = async (obj) => {
         if (filt.length && obj.val == 0) {
             await deleteCard(obj)
         } else {
-            firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).update({
+            await firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).update({
                 "mainDeck": FieldValue.arrayRemove(filt[0])
             })
             filt[0].quantity = obj.val
-            firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).update({
+            await firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).update({
                 "mainDeck": FieldValue.arrayUnion(filt[0])
             })
         }
@@ -214,11 +214,11 @@ const addCardsToDeck = async (obj) => {
 
             if (filt[0].quantity === maxQuant) return "max quantity reached"
             // const quant = filt[0].quantity
-            firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).update({
+            await firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).update({
                 "extraDeck": FieldValue.arrayRemove(filt[0])
             })
             filt[0].quantity = obj.val
-            firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).update({
+            await firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).update({
                 "extraDeck": FieldValue.arrayUnion(filt[0])
             })
         } else {
@@ -227,7 +227,7 @@ const addCardsToDeck = async (obj) => {
             obj.card.card_images[0].image_url_small = cardImgUrlSmall
             obj.card.card_images[0].image_url = cardImgUrl
             console.log("new card", obj.card)
-            firestore.collection("users").doc(obj.username).set({ hasUpdates: true }, { merge: true })
+            await firestore.collection("users").doc(obj.username).set({ hasUpdates: true }, { merge: true })
             return firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).update({
                 "extraDeck": FieldValue.arrayUnion(obj.card)
             })
@@ -250,11 +250,11 @@ const addCardsToDeck = async (obj) => {
         if (filt.length && filt[0].quantity <= maxQuant) {
             if (filt[0].quantity === maxQuant) return "max quantity reached"
             // const quant = filt[0].quantity
-            firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).update({
+            await firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).update({
                 "mainDeck": FieldValue.arrayRemove(filt[0])
             })
             filt[0].quantity = obj.val
-            firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).update({
+            await firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).update({
                 "mainDeck": FieldValue.arrayUnion(filt[0])
             })
         } else {
@@ -263,7 +263,7 @@ const addCardsToDeck = async (obj) => {
             obj.card.card_images[0].image_url_small = cardImgUrlSmall
             obj.card.card_images[0].image_url = cardImgUrl
             console.log("card!!!", obj.card)
-            firestore.collection("users").doc(obj.username).set({ hasUpdates: true }, { merge: true })
+            await firestore.collection("users").doc(obj.username).set({ hasUpdates: true }, { merge: true })
             return firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).update({
                 "mainDeck": FieldValue.arrayUnion(obj.card)
             })
@@ -305,15 +305,15 @@ const leaveDuel = async (obj) => {
     if (username == hostedBy) {
         //request is being made by room host
         //delete room from database
-        firestore.collection("rooms").doc(hostedBy).delete()
+        await firestore.collection("rooms").doc(hostedBy).delete()
         //
     } else {
         //request is being made by room guest
         //delete opponent property on room
-        firestore.collection("rooms").doc(hostedBy).set({ opponent: "" }, { merge: true })
+        await firestore.collection("rooms").doc(hostedBy).set({ opponent: "" }, { merge: true })
         //
     }
-    firestore.collection("users").doc(username).set({ hostedBy: "", hosting: false }, { merge: true })
+    await firestore.collection("users").doc(username).set({ hostedBy: "", hosting: false }, { merge: true })
 }
 
 const listenForBoardUpdates = (obj) => {
