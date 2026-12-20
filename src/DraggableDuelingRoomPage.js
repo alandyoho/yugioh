@@ -1,5 +1,5 @@
 import React, { Component } from "react"
-import { StyleSheet, View, Dimensions, Image, Text, Animated, ImageBackground, LayoutAnimation, ActivityIndicator, Alert, FlatList as RNFlatList } from 'react-native';
+import { StyleSheet, View, Dimensions, Image, Text, Animated, ImageBackground, ActivityIndicator, Alert, FlatList as RNFlatList } from 'react-native';
 import showActionSheet from './utils/showActionSheet';
 import { FadeScaleImage, FadeScaleText, DraggableCardInHand, DraggableCardInPopup, DraggableCardOnField, RequestAccessToOpponentGraveyardPopup } from "./ComplexComponents"
 import { connect } from 'react-redux';
@@ -276,20 +276,11 @@ class DraggableDuelingRoomPage extends Component {
     endCardDrag = () => {
         this.setState({ draggedCard: null })
     }
+    // No LayoutAnimation here: on the new React Native renderer it animated every view that
+    // changed in the same update, and could leave the board's zones squashed flat. The
+    // "Return to Hand" picture already fades in by itself.
     toggleHandZone = () => {
-        this.setState({ dragBegin: !this.state.dragBegin })
-        LayoutAnimation.configureNext({
-            duration: 375,
-            create: {
-                type: LayoutAnimation.Types.spring,
-                property: LayoutAnimation.Properties.scaleXY,
-                springDamping: 0.7,
-            },
-            update: {
-                type: LayoutAnimation.Types.spring,
-                springDamping: 0.7,
-            },
-        });
+        this.setState(s => ({ dragBegin: !s.dragBegin }))
     }
     raiseSelectedZone = ([zone, idx]) => {
         setNativeProps(this[`_${zone}${idx}`], {
