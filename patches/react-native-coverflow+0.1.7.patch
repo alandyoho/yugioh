@@ -1,0 +1,50 @@
+diff --git a/node_modules/react-native-coverflow/lib/Item.js b/node_modules/react-native-coverflow/lib/Item.js
+index 0000000..0000000 100644
+--- a/node_modules/react-native-coverflow/lib/Item.js
++++ b/node_modules/react-native-coverflow/lib/Item.js
+@@ -14,34 +14,7 @@ alignItems:'center'}});var
+ 
+ 
+ 
+-Item=function(_Component){_inherits(Item,_Component);function Item(){_classCallCheck(this,Item);return _possibleConstructorReturn(this,(Item.__proto__||Object.getPrototypeOf(Item)).apply(this,arguments));}_createClass(Item,[{key:'getChildContext',value:function getChildContext()
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-{var _props=
+-this.props,scroll=_props.scroll,position=_props.position;
+-return{
+-animatedPosition:scroll.interpolate({
+-inputRange:[position-2,position-1,position,position+1,position+2],
+-outputRange:[-1,-1,0,1,1]})};
+-
+-
+-}},{key:'shouldComponentUpdate',value:function shouldComponentUpdate(
++Item=function(_Component){_inherits(Item,_Component);function Item(){_classCallCheck(this,Item);return _possibleConstructorReturn(this,(Item.__proto__||Object.getPrototypeOf(Item)).apply(this,arguments));}_createClass(Item,[{key:'shouldComponentUpdate',value:function shouldComponentUpdate(
+ 
+ nextProps){
+ 
+@@ -119,7 +92,7 @@ this.props.children))));
+ 
+ 
+ 
+-}}]);return Item;}(_react.Component);Item.propTypes={scroll:_propTypes2.default.instanceOf(_reactNative.Animated.Value).isRequired,position:_propTypes2.default.number.isRequired,children:_propTypes2.default.element.isRequired,wingSpan:_propTypes2.default.number.isRequired,spacing:_propTypes2.default.number.isRequired,rotation:_propTypes2.default.number.isRequired,midRotation:_propTypes2.default.number.isRequired,perspective:_propTypes2.default.number.isRequired,scaleDown:_propTypes2.default.number.isRequired,scaleFurther:_propTypes2.default.number.isRequired,onSelect:_propTypes2.default.func.isRequired};Item.childContextTypes={animatedPosition:_propTypes2.default.instanceOf(_reactNative.Animated.Interpolation)};exports.default=
++}}]);return Item;}(_react.Component);Item.propTypes={scroll:_propTypes2.default.instanceOf(_reactNative.Animated.Value).isRequired,position:_propTypes2.default.number.isRequired,children:_propTypes2.default.element.isRequired,wingSpan:_propTypes2.default.number.isRequired,spacing:_propTypes2.default.number.isRequired,rotation:_propTypes2.default.number.isRequired,midRotation:_propTypes2.default.number.isRequired,perspective:_propTypes2.default.number.isRequired,scaleDown:_propTypes2.default.number.isRequired,scaleFurther:_propTypes2.default.number.isRequired,onSelect:_propTypes2.default.func.isRequired};/* React 19 removed legacy context (childContextTypes/getChildContext); nothing read it. */exports.default=
+ 
+ 
+ Item;
+\ No newline at end of file
