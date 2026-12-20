@@ -1,22 +1,37 @@
 import React, { Component } from 'react';
-import { StyleSheet, TouchableOpacity, View } from 'react-native';
-import SideMenu from 'react-native-side-menu';
+import { Dimensions, StyleSheet, TouchableOpacity, View } from 'react-native';
+import DrawerLayout, { DrawerPosition, DrawerType } from 'react-native-gesture-handler/ReanimatedDrawerLayout';
 import Icon from '@expo/vector-icons/Feather';
 
-// The side menu used to open only with a swipe from the left edge, which is easy to miss
-// and awkward with a mouse. This adds a menu button in the top-left corner that toggles it.
-// Swiping still works.
+// The side menu: swipe from the left edge, or tap the menu button in the top-left corner.
+// Built on gesture-handler's drawer (react-native-side-menu was unmaintained). As before,
+// the menu stays put and the screen slides right to reveal it.
+//   menu            what to show in the menu
+//   openMenuOffset  how wide the menu is (default: half the screen)
 export default class SideMenuWithButton extends Component {
-  menu = null;
+  drawer = null;
+  isOpen = false;
 
   toggle = () => {
-    if (this.menu) this.menu.openMenu(!this.menu.isOpen);
+    if (!this.drawer) return;
+    if (this.isOpen) this.drawer.closeDrawer();
+    else this.drawer.openDrawer();
   };
 
   render() {
-    const { children, ...props } = this.props;
+    const { children, menu, openMenuOffset } = this.props;
     return (
-      <SideMenu ref={(m) => { this.menu = m; }} {...props}>
+      <DrawerLayout
+        ref={(d) => { this.drawer = d; }}
+        drawerWidth={openMenuOffset || Dimensions.get('window').width / 2}
+        drawerPosition={DrawerPosition.LEFT}
+        drawerType={DrawerType.BACK}
+        edgeWidth={30}
+        overlayColor="rgba(0, 0, 0, 0)"
+        onDrawerOpen={() => { this.isOpen = true; }}
+        onDrawerClose={() => { this.isOpen = false; }}
+        renderNavigationView={() => <View style={styles.menu}>{menu}</View>}
+      >
         <View style={styles.content}>
           {children}
           <TouchableOpacity
@@ -29,13 +44,15 @@ export default class SideMenuWithButton extends Component {
             <Icon name="menu" size={22} color="#FFF" />
           </TouchableOpacity>
         </View>
-      </SideMenu>
+      </DrawerLayout>
     );
   }
 }
 
 const styles = StyleSheet.create({
-  content: { flex: 1 },
+  // Clip to the screen: the home screen parks its opening curtains just off the edges.
+  content: { flex: 1, overflow: 'hidden' },
+  menu: { flex: 1 },
   button: {
     position: 'absolute',
     top: 12,
