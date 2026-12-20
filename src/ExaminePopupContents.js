@@ -1,7 +1,7 @@
 import React, { Component } from 'react';
 import { TouchableOpacity, Alert, View, Image, Dimensions, StyleSheet, Text, Animated, TextInput, TouchableWithoutFeedback, Keyboard, LayoutAnimation, DeviceEventEmitter, ActivityIndicator, SectionList, Button, PanResponder } from "react-native"
 import { FlatList } from 'react-native-gesture-handler';
-import { FadeScaleImage, SwipeableRow, ShakingImage } from './ComplexComponents';
+import { FadeScaleImage, ShakingImage } from './ComplexComponents';
 
 
 class ExaminePopupContent extends Component {

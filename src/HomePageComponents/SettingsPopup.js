@@ -1,12 +1,10 @@
 import React, { Component } from "react"
-import { StyleSheet, View, Dimensions, FlatList, Text, TouchableOpacity, Image } from 'react-native';
+import { StyleSheet, View, Dimensions, FlatList, Text, TouchableOpacity, Image, Switch } from 'react-native';
 import { Button } from 'react-native-elements';
 import Dialog, { DialogContent, DialogTitle, DialogFooter, DialogButton, ScaleAnimation } from 'react-native-popup-dialog';
-import Swipeable from 'react-native-swipeable';
 import { TextInput } from "react-native-gesture-handler";
 import { updateMainDeckInfo, retrieveDeckInfo, deleteDeck, hostDuel, joinDuel } from "../../backend/methods"
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import ToggleSwitch from 'toggle-switch-react-native'
 
 
 export default class SettingsPopup extends Component {
@@ -68,36 +66,30 @@ export default class SettingsPopup extends Component {
                 <Text style={{ fontSize: 30, alignSelf: "center" }}>Preferences</Text>
                 <View style={{ alignSelf: "center", flex: 1, flexDirection: "row", justifyContent: "flex-end", alignItems: "center", width: "80%" }}>
                     <Text style={{ fontSize: 15, fontWeight: '900', position: "absolute", left: 20 }}>Music</Text>
-                    <ToggleSwitch
-                        isOn={this.state.musicEnabled}
-                        onColor='green'
-                        offColor='#808080'
-                        size='small'
-
-                        onToggle={(isOn) => this.updateMusicEnabled(isOn)}
+                    <Switch
+                        value={this.state.musicEnabled}
+                        trackColor={{ false: '#808080', true: 'green' }}
+                        ios_backgroundColor='#808080'
+                        onValueChange={(isOn) => this.updateMusicEnabled(isOn)}
                     />
                 </View>
 
                 <View style={{ alignSelf: "center", flex: 1, flexDirection: "row", justifyContent: "flex-end", alignItems: "center", width: "80%" }}>
                     <Text style={{ fontSize: 15, fontWeight: '900', position: "absolute", left: 20 }}>Sound Effects</Text>
-                    <ToggleSwitch
-                        isOn={this.state.soundEffectsEnabled}
-                        onColor='green'
-                        offColor='#808080'
-                        labelStyle={{ color: 'black', fontWeight: '900' }}
-                        size='small'
-                        onToggle={(isOn) => this.updateSoundEffectsEnabled(isOn)}
+                    <Switch
+                        value={this.state.soundEffectsEnabled}
+                        trackColor={{ false: '#808080', true: 'green' }}
+                        ios_backgroundColor='#808080'
+                        onValueChange={(isOn) => this.updateSoundEffectsEnabled(isOn)}
                     />
                 </View>
                 <View style={{ alignSelf: "center", flex: 1, flexDirection: "row", justifyContent: "flex-end", alignItems: "center", width: "80%" }}>
                     <Text style={{ fontSize: 15, fontWeight: '900', position: "absolute", left: 20 }}>Drag and Drop</Text>
-                    <ToggleSwitch
-                        isOn={this.state.dragAndDropEnabled}
-                        onColor='green'
-                        offColor='#808080'
-                        labelStyle={{ color: 'black', fontWeight: '900' }}
-                        size='small'
-                        onToggle={(isOn) => this.updateDragAndDropEnabled(isOn)}
+                    <Switch
+                        value={this.state.dragAndDropEnabled}
+                        trackColor={{ false: '#808080', true: 'green' }}
+                        ios_backgroundColor='#808080'
+                        onValueChange={(isOn) => this.updateDragAndDropEnabled(isOn)}
                     />
                 </View>
             </View>

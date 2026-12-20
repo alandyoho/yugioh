@@ -5,8 +5,7 @@ import DraggableCardOnField from "./DraggableCardOnField"
 import FadeImage from "./FadeImage"
 import FadeScaleImage from "./FadeScaleImage"
 import FadeScaleText from "./FadeScaleText"
-import SwipeableRow from "./SwipeableComponent"
 import MultiSwitch from "./rn-slider-switch"
 import RequestAccessToOpponentGraveyardPopup from "./RequestAccessToOpponentGraveyardPopup"
 import ShakingImage from "./ShakingImage"
-export { ShakingImage, CustomText, DraggableCardInHand, DraggableCardInPopup, DraggableCardOnField, FadeImage, FadeScaleImage, FadeScaleText, SwipeableRow, MultiSwitch, RequestAccessToOpponentGraveyardPopup }
+export { ShakingImage, CustomText, DraggableCardInHand, DraggableCardInPopup, DraggableCardOnField, FadeImage, FadeScaleImage, FadeScaleText, MultiSwitch, RequestAccessToOpponentGraveyardPopup }
