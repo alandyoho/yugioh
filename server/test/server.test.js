@@ -239,3 +239,48 @@ test('serverTimestamp writes the server clock, and /health reports it', async ()
     await local.close();
   }
 });
+
+test('Master Rule 2: a new face-up Field Spell sends the other player\'s to their graveyard', async () => {
+  const { token } = await newUser();
+  const empty = () => ({ card: { defenseMode: false, exists: false } });
+  const row = () => Array.from({ length: 7 }, empty);
+  const board = () => ({ st: row(), m1: row(), graveyard: [], hand: [] });
+  const field = (name, user, extra = {}) => ({ id: name.length, name, user, type: 'Spell Card', race: 'Field', exists: true, ...extra });
+  await call('PUT', '/db/rooms/fieldtest', { token, body: { data: { host: 'host', hostBoard: board(), guestBoard: board() } } });
+  const room = async () => (await call('GET', '/db/rooms/fieldtest', { token })).body.data;
+  const setZone = (b, zone) => call('PATCH', '/db/rooms/fieldtest', { token, body: { fields: { [`${b}.st`]: zone } } });
+
+  // The host plays a Field Spell: nothing else to destroy.
+  let st = row(); st[6] = field('Yami', 'host');
+  await setZone('hostBoard', st);
+  let r = await room();
+  assert.equal(r.hostBoard.st[6].name, 'Yami');
+
+  // The guest sets one face-down: the host's stays.
+  st = row(); st[6] = field('Sogen', 'guest', { set: true });
+  await setZone('guestBoard', st);
+  r = await room();
+  assert.equal(r.hostBoard.st[6].name, 'Yami');
+  assert.equal(r.hostBoard.graveyard.length, 0);
+
+  // The guest flips it face-up (stored the { card } way, like the tap-to-play screen does): the
+  // host's Field Spell is destroyed and goes to the host's graveyard.
+  st = row(); st[6] = { card: field('Sogen', 'guest') };
+  await setZone('guestBoard', st);
+  r = await room();
+  assert.equal(r.hostBoard.st[6].card.exists, false);
+  assert.deepEqual(r.hostBoard.graveyard.map((c) => [c.name, c.exists, c.set]), [['Yami', false, false]]);
+  assert.equal(r.guestBoard.st[6].card.name, 'Sogen');
+
+  // A later change to the guest's row that leaves Sogen in place destroys nothing more.
+  st[1] = field('Pot of Greed', 'guest');
+  await setZone('guestBoard', st);
+  r = await room();
+  assert.equal(r.guestBoard.st[6].card.name, 'Sogen');
+  assert.equal(r.hostBoard.graveyard.length, 1);
+
+  // Other collections are left alone.
+  await call('PUT', '/db/decks/fieldtest', { token, body: { data: { hostBoard: { st: [0, 0, 0, 0, 0, 0, field('A', 'x')] }, guestBoard: { st: [0, 0, 0, 0, 0, 0, field('B', 'y')] } } } });
+  const deck = (await call('GET', '/db/decks/fieldtest', { token })).body.data;
+  assert.equal(deck.hostBoard.st[6].name, 'A');
+});

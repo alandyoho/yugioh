@@ -23,6 +23,7 @@ import { WebSocketServer } from 'ws';
 import { openDatabase } from './db.js';
 import { createAuth, AuthError } from './auth.js';
 import { applySet, applyUpdate, queryDocuments, BadRequestError, NotFoundError } from './documents.js';
+import { applyRoomRules } from './rules.js';
 
 const COLLECTIONS = new Set(['users', 'decks', 'rooms', 'cards']);
 const MAX_JSON_BYTES = 5 * 1024 * 1024;
@@ -189,7 +190,9 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch } = {})
           requireUser();
           const { data, merge } = await readJson(req);
           const written = db.transaction(() => {
-            const next = stripSecrets(collection, applySet(db.getDocument(collection, id), data, { merge: !!merge }));
+            const previous = db.getDocument(collection, id);
+            const updated = stripSecrets(collection, applySet(previous, data, { merge: !!merge }));
+            const next = collection === 'rooms' ? applyRoomRules(previous, updated) : updated;
             db.putDocument(collection, id, next);
             return next;
           });
@@ -200,7 +203,9 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch } = {})
           requireUser();
           const { fields } = await readJson(req);
           const written = db.transaction(() => {
-            const next = stripSecrets(collection, applyUpdate(db.getDocument(collection, id), fields));
+            const previous = db.getDocument(collection, id);
+            const updated = stripSecrets(collection, applyUpdate(previous, fields));
+            const next = collection === 'rooms' ? applyRoomRules(previous, updated) : updated;
             db.putDocument(collection, id, next);
             return next;
           });
