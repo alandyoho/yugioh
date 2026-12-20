@@ -1,7 +1,7 @@
 import React, { Component } from "react"
 import { View, Image, Text, Dimensions, FlatList, StyleSheet } from 'react-native';
 import { TouchableOpacity } from 'react-native-gesture-handler';
-import Dialog, { DialogContent, DialogTitle, DialogFooter, DialogButton, ScaleAnimation, SlideAnimation } from 'react-native-popup-dialog';
+import Dialog, { DialogContent, DialogTitle, DialogFooter, DialogButton, ScaleAnimation, SlideAnimation } from '../components/Dialog';
 import { addCardToBoard } from "../../backend/methods";
 import LifePointsCalculator from "../LifePointsCalculator"
 import { FadeScaleImage } from "../ComplexComponents"

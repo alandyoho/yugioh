@@ -6,11 +6,15 @@ import Icon from '@expo/vector-icons/Feather';
 // The side menu: swipe from the left edge, or tap the menu button in the top-left corner.
 // Built on gesture-handler's drawer (react-native-side-menu was unmaintained). As before,
 // the menu stays put and the screen slides right to reveal it.
-//   menu            what to show in the menu
+//   menu            what to show in the menu (it gets a closeMenu prop)
 //   openMenuOffset  how wide the menu is (default: half the screen)
 export default class SideMenuWithButton extends Component {
   drawer = null;
   isOpen = false;
+
+  close = () => {
+    if (this.drawer && this.isOpen) this.drawer.closeDrawer();
+  };
 
   toggle = () => {
     if (!this.drawer) return;
@@ -30,7 +34,11 @@ export default class SideMenuWithButton extends Component {
         overlayColor="rgba(0, 0, 0, 0)"
         onDrawerOpen={() => { this.isOpen = true; }}
         onDrawerClose={() => { this.isOpen = false; }}
-        renderNavigationView={() => <View style={styles.menu}>{menu}</View>}
+        renderNavigationView={() => (
+          <View style={styles.menu}>
+            {React.isValidElement(menu) ? React.cloneElement(menu, { closeMenu: this.close }) : menu}
+          </View>
+        )}
       >
         <View style={styles.content}>
           {children}

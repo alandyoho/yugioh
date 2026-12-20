@@ -7,7 +7,7 @@ import { bindActionCreators } from 'redux';
 import { retrieveCardsFromDeck, addCardsToDeck, deleteCard, removeCardsFromDeck } from "../backend/methods"
 import { FadeScaleImage, ShakingImage } from './ComplexComponents';
 import CARDS from "./cards.js"
-import Dialog, { DialogContent, DialogTitle, DialogFooter, DialogButton, ScaleAnimation, SlideAnimation } from 'react-native-popup-dialog';
+import Dialog, { DialogContent, DialogTitle, DialogFooter, DialogButton, ScaleAnimation, SlideAnimation } from './components/Dialog';
 import ExaminePopupContent from "./ExaminePopupContents"
 
 class ExtraDeckDeckConstructor extends Component {

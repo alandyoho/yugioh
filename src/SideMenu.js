@@ -16,6 +16,11 @@ import LogOutIcon from '@expo/vector-icons/SimpleLineIcons'
 import BackIcon from '@expo/vector-icons/Entypo'
 
 export default class CustomSideMenu extends Component {
+    // Close the menu, then open what was picked, so the popup isn't covered by the open menu.
+    choose = (open) => {
+        if (this.props.closeMenu) this.props.closeMenu()
+        if (open) open()
+    }
     // Shows "Leaving…" and ignores repeat taps while the duel room is cleaned up.
     handleLeaveDuel = async () => {
         if (this.leaving) return
@@ -48,7 +53,7 @@ export default class CustomSideMenu extends Component {
             return (
                 <React.Fragment>
 
-                    <TouchableOpacity onPress={this.props.toggleProfilePopup} onLongPress={() => this.handleLongPress("profile")}>
+                    <TouchableOpacity onPress={() => this.choose(this.props.toggleProfilePopup)} onLongPress={() => this.handleLongPress("profile")}>
                         <Image style={{
                             width: 130,
                             height: 130,
@@ -60,7 +65,7 @@ export default class CustomSideMenu extends Component {
                         />
 
                     </TouchableOpacity>
-                    <TouchableOpacity onPress={this.props.toggleProfilePopup} onLongPress={() => this.handleLongPress("profile")} style={styles.tabContainerTouchableOpacity}>
+                    <TouchableOpacity onPress={() => this.choose(this.props.toggleProfilePopup)} onLongPress={() => this.handleLongPress("profile")} style={styles.tabContainerTouchableOpacity}>
                         <View style={styles.tabContainerContents}>
                             <Icon
                                 name="face-man-profile"
@@ -71,7 +76,7 @@ export default class CustomSideMenu extends Component {
                             <Text style={styles.tabContainerText}>Profile</Text>
                         </View>
                     </TouchableOpacity>
-                    <TouchableOpacity onPress={this.props.toggleFriendsPopup} onLongPress={() => this.handleLongPress("friends")} style={styles.tabContainerTouchableOpacity}>
+                    <TouchableOpacity onPress={() => this.choose(this.props.toggleFriendsPopup)} onLongPress={() => this.handleLongPress("friends")} style={styles.tabContainerTouchableOpacity}>
                         <View style={styles.tabContainerContents}>
                             <FriendsIcon
                                 name="user-friends"
@@ -84,7 +89,7 @@ export default class CustomSideMenu extends Component {
                         </View>
                     </TouchableOpacity>
 
-                    <TouchableOpacity onPress={this.props.toggleSettingsPopup} onLongPress={() => this.handleLongPress("preferences")} style={styles.tabContainerTouchableOpacity}>
+                    <TouchableOpacity onPress={() => this.choose(this.props.toggleSettingsPopup)} onLongPress={() => this.handleLongPress("preferences")} style={styles.tabContainerTouchableOpacity}>
                         <View style={styles.tabContainerContents}>
                             <SettingsIcon
                                 name="gear"

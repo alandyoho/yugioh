@@ -7,7 +7,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { RootSiblingParent } from 'react-native-root-siblings';
+import { PortalHost } from './src/components/Portal';
 
 import userReducer from './src/reducer';
 import { HomePage, DuelingRoomPage } from './src';
@@ -99,8 +99,8 @@ export default function App() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <Provider store={store}>
-          {/* Popups (react-native-popup-dialog) render here, above the screens. */}
-          <RootSiblingParent>
+          {/* Popups (src/components/Dialog.js) render here, above the screens. */}
+          <PortalHost>
           <NavigationContainer ref={navigationRef}>
             <RootStack.Navigator initialRouteName="AuthLoading" screenOptions={{ headerShown: false, animation: 'fade' }}>
               <RootStack.Screen name="AuthLoading" component={Screens.AuthLoading} />
@@ -108,7 +108,7 @@ export default function App() {
               <RootStack.Screen name="Auth" component={AuthFlow} />
             </RootStack.Navigator>
           </NavigationContainer>
-          </RootSiblingParent>
+          </PortalHost>
         </Provider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
