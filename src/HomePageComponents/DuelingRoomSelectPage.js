@@ -1,6 +1,6 @@
 import React, { Component } from "react"
 import { StyleSheet, View, Text, TouchableOpacity, FlatList, Dimensions } from 'react-native';
-import { Button } from 'react-native-elements';
+import Button from '../components/PlainButton';
 import { hostDuel, returnAvailableDuels, joinDuel } from "../../backend/methods"
 import FriendRow from "./FriendRow"
 
