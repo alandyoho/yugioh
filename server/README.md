@@ -36,6 +36,31 @@ Settings (environment variables):
 
 **Back up** by copying `server/data` while the server is stopped. It is git-ignored.
 
+## Where it runs now: pi-homelab
+
+The live server runs on the Raspberry Pi `pi-homelab`, not on the Mac. The Pi is wired and on
+Tailscale, so phones on the tailnet reach it at `http://100.94.219.48:4000`.
+
+- Code and data: `~/yugioh-server` on the Pi (data in `~/yugioh-server/data`). That copy is the
+  real one; `server/data` on the Mac is an old copy from before the move. Don't start the server
+  on the Mac too, or the two copies will drift apart.
+- Node 24 is installed in `~/.local/opt/node` on the Pi (not system-wide).
+- It runs as a user service that starts at boot and restarts on failure:
+  ```bash
+  ssh yoho@pi-homelab systemctl --user status yugioh-server
+  ssh yoho@pi-homelab journalctl --user -u yugioh-server -n 50
+  ssh yoho@pi-homelab systemctl --user restart yugioh-server
+  ```
+- To deploy server code changes from the Mac:
+  ```bash
+  rsync -a --delete --exclude node_modules --exclude data server/ yoho@pi-homelab:yugioh-server/
+  ssh yoho@pi-homelab 'cd ~/yugioh-server && PATH=$HOME/.local/opt/node/bin:$PATH npm ci --omit=dev && systemctl --user restart yugioh-server'
+  ```
+- Password resets run on the Pi: `ssh yoho@pi-homelab 'cd ~/yugioh-server && ~/.local/opt/node/bin/node src/reset-password.js <email>'`
+- The app finds it through `EXPO_PUBLIC_API_URL=http://100.94.219.48:4000` in the app's `.env`.
+- Saved picture links include the server's address. When the server moved, links pointing at the
+  Mac were rewritten to the Pi's address; a future move needs the same rewrite.
+
 ## Forgotten passwords
 
 There's no email service, so the person running the server resets the password:
