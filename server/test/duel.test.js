@@ -142,3 +142,8 @@ test('a Tribute Summon names the tributed monsters', () => {
   const set = step(room, (r) => { r.duel.event = { by: 'kaiba', kind: 'tribute', tributes: ['Vorse Raider'], set: true }; return r; });
   assert.ok(texts(set).includes('kaiba tributed Vorse Raider for a Tribute Set.'));
 });
+
+test('shuffling the Deck is logged', () => {
+  const room = step(start(), (r) => { r.duel.event = { by: 'kaiba', kind: 'shuffled' }; return r; });
+  assert.ok(texts(room).includes('kaiba shuffled their Deck.'));
+});
