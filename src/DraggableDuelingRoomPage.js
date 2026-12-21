@@ -1260,8 +1260,10 @@ class DraggableDuelingRoomPage extends Component {
     toggleLifePoints = (lifePoints) => {
         console.log("user has ", lifePoints, " life points")
         let { thisBoard } = this.state
-
-        updateLifePoints({ hostUsername: this.state.hostedBy, location: [thisBoard, "lifePoints"], lifePoints })
+        const current = this.state[thisBoard] && this.state[thisBoard].lifePoints
+        if (typeof lifePoints === "number" && lifePoints !== current) {
+            updateLifePoints({ hostUsername: this.state.hostedBy, location: [thisBoard, "lifePoints"], lifePoints })
+        }
         if (this.state.lifePointsCircleExpanded) {
             setNativeProps(this.userInfoView, { right: null })
             this.setState({ lifePointsCircleExpanded: false })
@@ -1375,6 +1377,8 @@ class DraggableDuelingRoomPage extends Component {
                         <View ref={view => this.userInfoView = view} style={{ position: "absolute", bottom: Dimensions.get("window").height * 0.46, left: 0, flexDirection: "column", justifyContent: "center", alignItems: "center", backgroundColor: "transparent", right: null, zIndex: 50 }}>
                             <LifePointsCircle
                                 toggleLifePoints={this.toggleLifePoints}
+                                value={boardsRetrieved && typeof this.state[thisBoard].lifePoints === "number" ? Math.min(359, Math.max(0, this.state[thisBoard].lifePoints) / 8000 * 359) : undefined}
+                                lifePoints={boardsRetrieved ? this.state[thisBoard].lifePoints : undefined}
                                 imageUrl={this.props.user.imageURL}
                                 styles={{
                                     width: 80,
@@ -1397,7 +1401,7 @@ class DraggableDuelingRoomPage extends Component {
                             {this.state.opponentData &&
                                 <React.Fragment>
                                     <LifePointsCircle
-                                        value={boardsRetrieved && ((this.state[thatBoard].lifePoints) / 8000) * 359}
+                                        value={boardsRetrieved ? Math.min(359, Math.max(0, this.state[thatBoard].lifePoints) / 8000 * 359) : undefined}
                                         user={this.state.opponentData}
                                         lifePoints={boardsRetrieved && this.state[thatBoard].lifePoints}
                                         imageUrl={this.state.opponentData.imageURL} styles={{

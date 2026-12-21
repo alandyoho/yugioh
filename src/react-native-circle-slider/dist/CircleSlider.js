@@ -173,11 +173,10 @@ class CircleSlider extends React.Component {
             onStartShouldSetPanResponderCapture: (e, gs) => true,
         });
     }
-    componentWillReceiveProps(nextProps) {
-        if (this.props.value !== nextProps.value) {
-            // @ts-ignore
-            console.log(`New props value: ${nextProps.value}`);
-            this.setValue((nextProps.value !== undefined ? nextProps.value : 0));
+    // Follow the value it's given, e.g. Life Points changed by the other player or the bot.
+    componentDidUpdate(prevProps) {
+        if (this.props.value !== prevProps.value) {
+            this.setValue((this.props.value !== undefined ? this.props.value : 0));
         }
     }
     render() {
