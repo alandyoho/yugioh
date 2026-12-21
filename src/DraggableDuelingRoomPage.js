@@ -671,14 +671,16 @@ class DraggableDuelingRoomPage extends Component {
             this.toggleAppropriateZone(startCardZone)
         }
         // Close the viewer once its last card is gone. The callback runs after React applies
-        // the updates above, so it sees the new deck rather than the old one.
+        // the updates above, so it sees the new deck rather than the old one. Most drops above
+        // have closed it already, and the close is a toggle, so only close one still open:
+        // toggling again reopened an empty popup whose card row covered the screen (a freeze).
         this.setState({ [endBoard]: boardCopy }, () => {
             if (startCardZone === "MainDeckView") {
-                if (!this.state.mainDeck.length) this.toggleMainDeckPopup()
+                if (!this.state.mainDeck.length && this.state.mainDeckPopupVisible) this.toggleMainDeckPopup()
             } else if (startCardZone === "SendToGraveyard") {
-                if (!this.state[thisBoard].graveyard.length) this.toggleGraveyardPopup()
+                if (!this.state[thisBoard].graveyard.length && this.state.graveyardPopupVisible) this.toggleGraveyardPopup()
             } else if (startCardZone === "SendToBanishedZone") {
-                if (!this.state[thisBoard].banishedZone.length) this.toggleBanishedZonePopup()
+                if (!this.state[thisBoard].banishedZone.length && this.state.banishedZonePopupVisible) this.toggleBanishedZonePopup()
             }
         })
     }
@@ -1441,35 +1443,35 @@ class DraggableDuelingRoomPage extends Component {
             { text: "Activate Anyway", onPress: () => resolve(true) },
         ], { cancelable: true, onDismiss: () => resolve(false) })
     })
+    // this.dreaming follows the see-through mode at once, unlike this.state, which updates later.
+    // Checking this.state here let an interrupted drag (iOS taking the touch away just as the
+    // mode turned on) skip turning it off, leaving an invisible popup over the whole screen.
     createInfiniteTsukuyomi = () => {
-        if (!this.state.inDreamState) {
-            this.clearPopupZoneBackgrounds()
-            this.togglePopupFade()
-            this.setState({ inDreamState: true, popupOverlayOpacity: 0, popupBackgroundColor: "transparent", overlayBackgroundColor: "transparent", popupFontColor: "transparent" })
-        }
+        if (this.dreaming) return
+        this.dreaming = true
+        this.clearPopupZoneBackgrounds()
+        this.fadePopupTo(150)
+        this.setState({ inDreamState: true, popupOverlayOpacity: 0, popupBackgroundColor: "transparent", overlayBackgroundColor: "transparent", popupFontColor: "transparent" })
     }
     dispelInfiniteTsukuyomi = () => {
-        if (this.state.inDreamState) {
-            this.togglePopupFade()
-            this.setState({ inDreamState: false, popupOverlayOpacity: 0.5, popupBackgroundColor: "#FFF", overlayBackgroundColor: "black", popupFontColor: "black" })
-        }
+        if (!this.dreaming) return
+        this.dreaming = false
+        this.fadePopupTo(0)
+        this.setState({ inDreamState: false, popupOverlayOpacity: 0.5, popupBackgroundColor: "#FFF", overlayBackgroundColor: "black", popupFontColor: "black" })
     }
     // Dragging a card from a popup down toward the field turns the popup see-through
     // (the "dream state"). Dropping it there closes the popup, but nothing turned that mode
     // off, so the next popup opened see-through with its cards invisible. Reset it, without
     // the fade, once a popup has finished closing.
     endDreamState = () => {
-        if (!this.state.inDreamState) return
+        if (!this.state.inDreamState && !this.dreaming) return
+        this.dreaming = false
         this.popupBackgroundColor.stopAnimation()
         this.popupBackgroundColor.setValue(0)
         this.setState({ inDreamState: false, popupOverlayOpacity: 0.5, popupBackgroundColor: "#FFF", overlayBackgroundColor: "black", popupFontColor: "black" })
     }
-    togglePopupFade = () => {
-        Animated.timing(this.popupBackgroundColor, {
-            toValue: this.state.inDreamState ? 0 : 150,
-            duration: 1000
-        }).start();
-        console.log(this.popupBackgroundColor)
+    fadePopupTo = (toValue) => {
+        Animated.timing(this.popupBackgroundColor, { toValue, duration: 1000, useNativeDriver: false }).start()
     }
     inviteBot = async () => {
         if (this.state.invitingBot || this.state.botInvited) return
@@ -1856,6 +1858,9 @@ class DraggableDuelingRoomPage extends Component {
                                     alwaysBounceVertical={false}
                                     showsVerticalScrollIndicator={false}
                                     directionalLockEnabled={true}
+                                    // While a card is being dragged the row mustn't scroll: a scroll taking the
+                                    // touch is what interrupts the drag.
+                                    scrollEnabled={!this.state.dragBegin}
                                     horizontal={true}
                                 />
                             </View>
@@ -1955,6 +1960,9 @@ class DraggableDuelingRoomPage extends Component {
                                     alwaysBounceVertical={false}
                                     showsVerticalScrollIndicator={false}
                                     directionalLockEnabled={true}
+                                    // While a card is being dragged the row mustn't scroll: a scroll taking the
+                                    // touch is what interrupts the drag.
+                                    scrollEnabled={!this.state.dragBegin}
                                     horizontal={true}
                                 />
                             </View>
@@ -2010,6 +2018,9 @@ class DraggableDuelingRoomPage extends Component {
                                     alwaysBounceVertical={false}
                                     showsVerticalScrollIndicator={false}
                                     directionalLockEnabled={true}
+                                    // While a card is being dragged the row mustn't scroll: a scroll taking the
+                                    // touch is what interrupts the drag.
+                                    scrollEnabled={!this.state.dragBegin}
                                     horizontal={true}
                                 />
                             </View>
@@ -2065,6 +2076,9 @@ class DraggableDuelingRoomPage extends Component {
                                     alwaysBounceVertical={false}
                                     showsVerticalScrollIndicator={false}
                                     directionalLockEnabled={true}
+                                    // While a card is being dragged the row mustn't scroll: a scroll taking the
+                                    // touch is what interrupts the drag.
+                                    scrollEnabled={!this.state.dragBegin}
                                     horizontal={true}
                                 />
                             </View>
@@ -2114,6 +2128,9 @@ class DraggableDuelingRoomPage extends Component {
                                     alwaysBounceVertical={false}
                                     showsVerticalScrollIndicator={false}
                                     directionalLockEnabled={true}
+                                    // While a card is being dragged the row mustn't scroll: a scroll taking the
+                                    // touch is what interrupts the drag.
+                                    scrollEnabled={!this.state.dragBegin}
                                     horizontal={true}
                                 />
                             </View>
