@@ -95,3 +95,27 @@ test('the log records players looking at zones and asking to see the other playe
     'kaiba looked at their graveyard.',
   ]);
 });
+
+test('attacks are logged before their results, and the list of attackers resets each turn', () => {
+  let room = start();
+  room = step(room, (r) => { r.hostBoard.m1[2] = card(10, 'Dark Magician'); r.guestBoard.m1[1] = card(30, 'Blade Knight'); return r; });
+  room = step(room, (r) => {
+    r.duel.battle = { by: 'yugi', attacker: 'Dark Magician', target: 'Blade Knight' };
+    r.duel.attacks = [2];
+    r.guestBoard.graveyard.push(card(30, 'Blade Knight')); r.guestBoard.m1[1] = empty(); r.guestBoard.lifePoints = 7100;
+    return r;
+  });
+  room = step(room, (r) => { r.duel.battle = { by: 'yugi', attacker: 'Dark Magician', target: null }; r.guestBoard.lifePoints = 4600; return r; });
+  room = step(room, (r) => { r.duel.battle = { by: 'joey', attacker: 'Dark Magician', target: null }; return r; });
+  assert.equal(room.duel.battle, undefined);
+  assert.deepEqual(room.duel.attacks, [2]);
+  assert.deepEqual(texts(room).slice(-5), [
+    "yugi's Dark Magician attacked Blade Knight.",
+    "Blade Knight was sent to kaiba's graveyard.",
+    'kaiba: 8000 → 7100 LP (−900).',
+    "yugi's Dark Magician attacked directly.",
+    'kaiba: 7100 → 4600 LP (−2500).',
+  ]);
+  room = step(room, (r) => { r.duel.turn = 2; r.duel.turnPlayer = 'kaiba'; return r; });
+  assert.deepEqual(room.duel.attacks, []);
+});

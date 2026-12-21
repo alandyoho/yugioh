@@ -1,0 +1,83 @@
+// Battle: what happens when one monster attacks another, or attacks directly.
+// Pure functions, so the duel screen and tests share them.
+
+const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0)
+export const atkOf = (card) => num(card && card.atk)
+export const defOf = (card) => num(card && card.def)
+const emptySlot = () => ({ card: { defenseMode: false, exists: false } })
+const toGraveyard = (card) => ({ ...card, exists: false, set: false, defensePosition: false, highlighted: false })
+
+// Can this monster declare an attack? (Face-up Attack Position, in a Monster Zone.)
+export const canAttack = (card) => !!(card && card.exists && !card.set && !card.defensePosition)
+
+// The outcome of an attack. target is null for a direct attack.
+export function resolveBattle(attacker, target) {
+    const a = atkOf(attacker)
+    if (!target) return { direct: true, damageToDefender: a, damageToAttacker: 0, attackerDestroyed: false, targetDestroyed: false, flip: false }
+    const flip = !!target.set
+    if (!target.defensePosition && !target.set) {
+        const t = atkOf(target)
+        return {
+            direct: false, flip, defending: false,
+            attackerDestroyed: a <= t,
+            targetDestroyed: a >= t,
+            damageToDefender: a > t ? a - t : 0,
+            damageToAttacker: a < t ? t - a : 0,
+        }
+    }
+    const d = defOf(target)
+    return {
+        direct: false, flip, defending: true,
+        attackerDestroyed: false,
+        targetDestroyed: a > d,
+        damageToDefender: 0,
+        damageToAttacker: a < d ? d - a : 0,
+    }
+}
+
+// Plain-language lines for the result, from the attacking player's side.
+export function describeBattle(attacker, target, result, opponentName) {
+    const lines = []
+    if (result.direct) {
+        lines.push(`${opponentName} takes ${result.damageToDefender} damage.`)
+        return lines
+    }
+    if (result.flip) lines.push(`${target.name} is flipped face-up.`)
+    if (result.targetDestroyed) lines.push(`${target.name} is destroyed.`)
+    if (result.attackerDestroyed) lines.push(`${attacker.name} is destroyed.`)
+    if (result.damageToDefender) lines.push(`${opponentName} takes ${result.damageToDefender} damage.`)
+    if (result.damageToAttacker) lines.push(`You take ${result.damageToAttacker} damage.`)
+    if (lines.length === (result.flip ? 1 : 0)) lines.push("Neither monster is destroyed and no damage is dealt.")
+    return lines
+}
+
+// The room fields to write for an attack. boards: { mine, theirs } (copies are made).
+// owners: { mine: username, theirs: username }, boardNames: { mine: "hostBoard", theirs: "guestBoard" }.
+export function battleWrite({ boards, boardNames, owners, attackerIndex, targetIndex, result }) {
+    const mine = { ...boards.mine, m1: [...boards.mine.m1], graveyard: [...(boards.mine.graveyard || [])] }
+    const theirs = { ...boards.theirs, m1: [...boards.theirs.m1], graveyard: [...(boards.theirs.graveyard || [])] }
+    // A destroyed card goes to its owner's graveyard, whoever controls it.
+    const graveOf = (card) => (card.user === owners.theirs ? theirs : mine)
+    const attacker = mine.m1[attackerIndex]
+    const target = targetIndex == null ? null : theirs.m1[targetIndex]
+
+    if (target && result.flip) theirs.m1[targetIndex] = { ...target, set: false }
+    if (target && result.targetDestroyed) {
+        graveOf(target).graveyard.push(toGraveyard(target))
+        theirs.m1[targetIndex] = emptySlot()
+    }
+    if (result.attackerDestroyed) {
+        graveOf(attacker).graveyard.push(toGraveyard(attacker))
+        mine.m1[attackerIndex] = emptySlot()
+    }
+    const lp = (board) => (typeof board.lifePoints === "number" ? board.lifePoints : 8000)
+    const fields = {
+        [`${boardNames.mine}.m1`]: mine.m1,
+        [`${boardNames.theirs}.m1`]: theirs.m1,
+        [`${boardNames.mine}.graveyard`]: mine.graveyard,
+        [`${boardNames.theirs}.graveyard`]: theirs.graveyard,
+    }
+    if (result.damageToDefender) fields[`${boardNames.theirs}.lifePoints`] = Math.max(0, lp(theirs) - result.damageToDefender)
+    if (result.damageToAttacker) fields[`${boardNames.mine}.lifePoints`] = Math.max(0, lp(mine) - result.damageToAttacker)
+    return fields
+}

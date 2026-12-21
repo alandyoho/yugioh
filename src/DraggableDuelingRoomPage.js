@@ -11,6 +11,8 @@ import { TouchableOpacity, FlatList } from 'react-native-gesture-handler';
 import { GameLogic } from "./DuelingRoomPageComponents"
 import DuelStatus, { nextPhaseOf } from "./DuelingRoomPageComponents/DuelStatus"
 import { LifePointsCounter, LifePointsCalculator } from "./DuelingRoomPageComponents/LifePoints"
+import BattleDialog from "./DuelingRoomPageComponents/BattleDialog"
+import { canAttack, resolveBattle, battleWrite } from "./utils/battle"
 import SideMenu from "./ComplexComponents/SideMenuWithButton"
 import CustomSideMenu from "./SideMenu"
 import Dialog, { DialogContent, ScaleAnimation, SlideAnimation } from './components/Dialog';
@@ -59,6 +61,8 @@ class DraggableDuelingRoomPage extends Component {
             duel: null,
             advancingPhase: false,
             lifePointsCalculator: null,
+            battle: null,
+            attackHover: false,
             botInvited: false,
             host: "",
             opponent: "",
@@ -261,6 +265,45 @@ class DraggableDuelingRoomPage extends Component {
     flashDamage = () => {
         this.damageFlash.setValue(0.45)
         Animated.timing(this.damageFlash, { toValue: 0, duration: 700, useNativeDriver: false }).start()
+    }
+    // ---- battle ----
+    // Your monster can declare an attack: your turn, your Battle Phase, face-up Attack Position.
+    canDeclareAttack = (zoneLocation) => {
+        const { duel, thisBoard } = this.state
+        if (!duel || duel.result || duel.turnPlayer !== this.props.user.username || duel.phase !== "battle") return false
+        if (!zoneLocation || zoneLocation[0] !== "m1") return false
+        return canAttack(this.state[thisBoard].m1[zoneLocation[1]])
+    }
+    // The opponent's side of the field is the top 12/32 of the screen.
+    isOverOpponent = (pageY) => pageY < (this.rootOffset ? this.rootOffset.y : 0) + Dimensions.get("window").height * 12 / 32
+    setAttackHover = (attackHover) => this.setState({ attackHover })
+    declareAttack = (zoneLocation) => this.setState({ battle: { attackerIndex: zoneLocation[1] }, attackHover: false })
+    attack = async (targetIndex, apply) => {
+        const { battle, thisBoard, thatBoard, duel, host, opponent } = this.state
+        if (!battle) return
+        this.setState({ battle: null })
+        const me = this.props.user.username
+        const attacker = this.state[thisBoard].m1[battle.attackerIndex]
+        const target = targetIndex == null ? null : this.state[thatBoard].m1[targetIndex]
+        const fields = {
+            "duel.battle": { by: me, attacker: attacker.name, target: target ? (target.set ? "a face-down monster" : target.name) : null },
+            "duel.attacks": [...((duel && duel.attacks) || []), battle.attackerIndex],
+        }
+        if (apply) {
+            Object.assign(fields, battleWrite({
+                boards: { mine: this.state[thisBoard], theirs: this.state[thatBoard] },
+                boardNames: { mine: thisBoard, theirs: thatBoard },
+                owners: { mine: me, theirs: me === host ? opponent : host },
+                attackerIndex: battle.attackerIndex,
+                targetIndex,
+                result: resolveBattle(attacker, target),
+            }))
+        }
+        try {
+            await this.updateDuel(fields)
+        } catch (error) {
+            Alert.alert("Couldn't attack", error.message)
+        }
     }
     surrender = () => this.updateDuel({ "duel.surrender": this.props.user.username }).catch(error => Alert.alert("Couldn't surrender", error.message))
     storePopupZoneLocations = () => {
@@ -1337,7 +1380,7 @@ class DraggableDuelingRoomPage extends Component {
         const { hand: thisHand, graveyard: thisGraveyard, banishedZone: thisBanishedZone } = boardsRetrieved && this.state[thisBoard]
         const { hand: thatHand, graveyard: thatGraveyard, banishedZone: thatBanishedZone } = boardsRetrieved && this.state[thatBoard]
         const thatHandLength = boardsRetrieved && Array(thatHand.length).fill("")
-        const draggableCardOnFieldProps = { storedCards: this.props.storedCards, manageCardOnField: this.manageCardOnField, raiseSelectedZone: this.raiseSelectedZone, lowerSelectedZone: this.lowerSelectedZone, clearZoneBackgrounds: this.clearZoneBackgrounds, highlightClosestZone: this.highlightClosestZone, coords: coords, toggleHandZone: this.toggleHandZone, examineCard: this.examineCard, dismissExaminePopup: () => this.setState({ examinePopupVisible: false }), flipCardPosition: this.flipCardPosition }
+        const draggableCardOnFieldProps = { canDeclareAttack: this.canDeclareAttack, isOverOpponent: this.isOverOpponent, onAttackHover: this.setAttackHover, declareAttack: this.declareAttack, storedCards: this.props.storedCards, manageCardOnField: this.manageCardOnField, raiseSelectedZone: this.raiseSelectedZone, lowerSelectedZone: this.lowerSelectedZone, clearZoneBackgrounds: this.clearZoneBackgrounds, highlightClosestZone: this.highlightClosestZone, coords: coords, toggleHandZone: this.toggleHandZone, examineCard: this.examineCard, dismissExaminePopup: () => this.setState({ examinePopupVisible: false }), flipCardPosition: this.flipCardPosition }
         const HALFWIDTH = Dimensions.get("window").width / 2
         const token = { "user": this.props.user.username, "id": "token", "desc": "This card can be used as any Token.", "card_images": [{ "image_url": TOKEN_IMAGE, "image_url_small": TOKEN_IMAGE }] }
 
@@ -1345,6 +1388,16 @@ class DraggableDuelingRoomPage extends Component {
             <SideMenu openMenuOffset={HALFWIDTH} menu={<CustomSideMenu screen={"DuelingRoomPage"} navigation={this.props.navigation} leaveDuel={this.leaveDuel} />}>
                 <View style={{ flex: 1, backgroundColor: "#FFF" }} ref={v => { this.rootView = v }} onLayout={this.measureRoot} collapsable={false}>
                     <Animated.View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, zIndex: 45, backgroundColor: "#FF0000", opacity: this.damageFlash }} />
+                    {this.state.attackHover && <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, height: Dimensions.get("window").height * 12 / 32, zIndex: 44, backgroundColor: "rgba(176,0,32,0.25)", borderWidth: 3, borderColor: "#B00020", justifyContent: "center", alignItems: "center" }}>
+                        <Text style={{ color: "#FFF", fontSize: 26, fontWeight: "900", textShadowColor: "#000", textShadowRadius: 6 }}>Drop to attack</Text>
+                    </View>}
+                    {boardsRetrieved && <BattleDialog
+                        attacker={this.state.battle ? this.state[thisBoard].m1[this.state.battle.attackerIndex] : null}
+                        alreadyAttacked={!!(this.state.battle && this.state.duel && (this.state.duel.attacks || []).includes(this.state.battle.attackerIndex))}
+                        opponentBoard={this.state[thatBoard]}
+                        opponentName={(this.state.opponentData && this.state.opponentData.username) || "Your opponent"}
+                        onAttack={this.attack}
+                        onCancel={() => this.setState({ battle: null })} />}
                     {boardsRetrieved && <LifePointsCalculator
                         visible={!!this.state.lifePointsCalculator}
                         initialTarget={this.state.lifePointsCalculator}
