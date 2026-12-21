@@ -2,6 +2,7 @@ import React, { Component } from "react";
 import { StyleSheet, PanResponder, Animated, Image, TouchableOpacity, Dimensions } from "react-native";
 import * as Haptics from 'expo-haptics';
 import FadeScaleImage from "./FadeScaleImage"
+import { zoneUnderFinger, nearestZone, LIFT_GAP } from "../utils/dropZone"
 
 export default class DraggableCardInPopup extends Component {
     constructor(props) {
@@ -22,96 +23,79 @@ export default class DraggableCardInPopup extends Component {
             onPanResponderGrant: (evt, gestureState) => {
                 this.props.toggleHandZone()
                 this.setState({ selectedCard: true })
+                // Over the board the card shrinks to the bottom of its slot (see render); draw it
+                // just above the fingertip, so the zone under the finger stays in view.
+                this.liftY = 0
+                const startY = gestureState.y0
+                if (this.cardView && this.cardView.measure) {
+                    this.cardView.measure((x, y, width, height, pageX, pageY) => {
+                        if (height) this.liftY = startY - LIFT_GAP - (pageY + height + 10)
+                    })
+                }
             },
             onMoveShouldSetPanResponder: (evt, gestureState) => {
-                // return !(gestureState.dx < 2 && gestureState.dy < 2 && Math.abs(gestureState.vx) < 5)
                 return Math.abs(gestureState.dy) > 50
             },
             onPanResponderMove: (evt, gestureState) => {
+                if (this.overPopup(gestureState)) {
+                    this.props.dispelInfiniteTsukuyomi()
+                } else {
+                    this.props.createInfiniteTsukuyomi()
+                }
                 const closestSpot = this.closestSpot(gestureState)
                 if (closestSpot) {
-                    if (closestSpot.coords.y < this.state.popupZoneHeight * 0.40) {
-                        this.props.dispelInfiniteTsukuyomi()
-                        this.props.highlightClosestZone(closestSpot.location)
-                    } else {
-                        this.props.createInfiniteTsukuyomi()
-                        this.props.highlightClosestZone(closestSpot.location)
-                        if (closestSpot.location[0] === "cancel") {
-                            if (!this.state.overReturnToHand) {
-                                this.setState({ overReturnToHand: true })
-                            }
-                        } else {
-                            if (this.state.overReturnToHand) {
-                                this.setState({ overReturnToHand: false })
-                            }
-                        }
-
-                    }
+                    this.props.highlightClosestZone(closestSpot.location)
+                } else {
+                    this.props.clearZoneBackgrounds()
                 }
-                return Animated.event([null, {
-                    dx: this.state.pan.x,
-                    dy: this.state.pan.y,
-                }])(evt, gestureState)
+                const overReturnToHand = !!closestSpot && closestSpot.location[0] === "cancel"
+                if (overReturnToHand !== this.state.overReturnToHand) {
+                    this.setState({ overReturnToHand })
+                }
+                this.state.pan.setValue({ x: gestureState.dx, y: gestureState.dy + (this.liftY || 0) })
             },
             onPanResponderRelease: (evt, gestureState) => {
                 // Picking the card up turned drag mode on, so always turn it off again, even
                 // when the card is let go without landing anywhere.
                 this.props.toggleHandZone()
-                this.setState({ selectedCard: false })
-                if (Math.abs(gestureState.dx) > 1 || Math.abs(gestureState.dy) > 1) {
-                    const closestSpot = this.closestSpot(gestureState)
-                    if (closestSpot) {
-                        Animated.timing(this.state.opacity, {
-                            toValue: 0,
-                            duration: 500,
-                        }).start();
-                        let closestZone = closestSpot["location"]
-
-                        this.props.manageCardInPopup([this.props.location, 0], closestZone, this.props.item)
-                        this.props.clearPopupZoneBackgrounds()
-                        this.props.clearZoneBackgrounds()
-
-
-                    }
+                this.setState({ selectedCard: false, overReturnToHand: false })
+                const closestSpot = (Math.abs(gestureState.dx) > 1 || Math.abs(gestureState.dy) > 1) ? this.closestSpot(gestureState) : null
+                if (closestSpot) {
+                    Animated.timing(this.state.opacity, {
+                        toValue: 0,
+                        duration: 500,
+                    }).start();
+                    this.props.manageCardInPopup([this.props.location, 0], closestSpot.location, this.props.item)
+                    this.props.clearPopupZoneBackgrounds()
+                    this.props.clearZoneBackgrounds()
+                } else {
+                    this.putBack()
                 }
-                Animated.spring(            //Step 1
-                    this.state.pan,         //Step 2
-                    { toValue: { x: 0, y: 0 } }     //Step 3
-                ).start();
+                Animated.spring(this.state.pan, { toValue: { x: 0, y: 0 } }).start();
             },
-            onPanResponderTerminate: (evt, gestureState) => {
-                // Picking the card up turned drag mode on, so always turn it off again, even
-                // when the card is let go without landing anywhere.
+            // iOS can take the touch away mid-drag (an edge swipe, a scroll starting). That is not
+            // a drop: the card goes back into the popup.
+            onPanResponderTerminate: () => {
                 this.props.toggleHandZone()
-                this.setState({ selectedCard: false })
-                if (Math.abs(gestureState.dx) > 1 || Math.abs(gestureState.dy) > 1) {
-                    const closestSpot = this.closestSpot(gestureState)
-                    if (closestSpot) {
-                        Animated.timing(this.state.opacity, {
-                            toValue: 0,
-                            duration: 500,
-                        }).start();
-                        let closestZone = closestSpot["location"]
-
-                        this.props.manageCardInPopup([this.props.location, 0], closestZone, this.props.item)
-                        this.props.clearPopupZoneBackgrounds()
-                        this.props.clearZoneBackgrounds()
-                    }
-                }
-                Animated.spring(            //Step 1
-                    this.state.pan,         //Step 2
-                    { toValue: { x: 0, y: 0 } }     //Step 3
-                ).start();
+                this.setState({ selectedCard: false, overReturnToHand: false })
+                this.putBack()
+                Animated.spring(this.state.pan, { toValue: { x: 0, y: 0 } }).start();
             }
         })
     }
+    // The top of the screen is the popup's own targets; below that, the board.
+    overPopup = (gesture) => gesture.moveY < this.state.popupZoneHeight * 0.40
     closestSpot = (gesture) => {
-        const monsterZones = [...this.props.coords, ...this.props.popupZoneCoords]
-        if (monsterZones.length) {
-            const closestSpot = monsterZones.sort((zone1, zone2) => Math.hypot(zone1.coords.x - gesture.moveX, zone1.coords.y - gesture.moveY) - Math.hypot(zone2.coords.x - gesture.moveX, zone2.coords.y - gesture.moveY))[0]
-            return closestSpot
+        if (this.overPopup(gesture)) {
+            return nearestZone(this.props.popupZoneCoords, gesture.moveX, gesture.moveY)
         }
-        return null
+        return zoneUnderFinger(this.props.coords, gesture.moveX, gesture.moveY)
+    }
+    // Let go over nothing: show the popup again, with the card back in its row.
+    putBack = () => {
+        this.props.clearPopupZoneBackgrounds()
+        this.props.clearZoneBackgrounds()
+        this.props.dispelInfiniteTsukuyomi()
     }
     examineCard = () => {
         Haptics.impactAsync("heavy")
@@ -125,6 +109,8 @@ export default class DraggableCardInPopup extends Component {
         return (
             <Animated.View
                 {...this.panResponder.panHandlers}
+                ref={view => { this.cardView = view }}
+                collapsable={false}
                 style={[this.state.pan.getLayout(), { height: Dimensions.get("window").height * 0.20, flexDirection: "column", justifyContent: "flex-end", alignItems: "center", opacity: (this.props.dragBegin) ? (this.state.selectedCard ? this.state.opacity : 0) : (this.props.inDreamState ? 0 : this.state.opacity) }]}>
                 <TouchableOpacity onLongPress={this.examineCard} activeOpacity={1} style={{ flexDirection: "column", justifyContent: "flex-end", alignItems: "center", width: 150 * 0.65, height: 300 * 0.65 }}>
                     <FadeScaleImage

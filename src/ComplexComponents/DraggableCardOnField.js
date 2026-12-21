@@ -3,6 +3,7 @@ import { StyleSheet, PanResponder, Animated, Image, TouchableOpacity, View, Text
 import * as Haptics from 'expo-haptics';
 import FadeScaleImage from "./FadeScaleImage"
 import CardFlip from '../react-native-card-flip';
+import { zoneUnderFinger, LIFT_GAP } from "../utils/dropZone"
 
 export default class DraggableCardOnField extends Component {
     constructor(props) {
@@ -22,6 +23,14 @@ export default class DraggableCardOnField extends Component {
             onPanResponderGrant: (evt, gestureState) => {
                 this.props.raiseSelectedZone(this.props.zoneLocation)
                 this.props.toggleHandZone()
+                // Draw the card just above the fingertip, so the zone under the finger stays in view.
+                this.liftY = 0
+                const startY = gestureState.y0
+                if (this.cardView && this.cardView.measure) {
+                    this.cardView.measure((x, y, width, height, pageX, pageY) => {
+                        if (height) this.liftY = startY - LIFT_GAP - (pageY + height)
+                    })
+                }
             },
             onMoveShouldSetPanResponder: (evt, gestureState) => this.shouldStartDrag(gestureState),
             // The card's tap handler takes the gesture first; claim it here, before the tap
@@ -33,7 +42,6 @@ export default class DraggableCardOnField extends Component {
                 const closestSpot = this.closestSpot(gestureState)
                 if (closestSpot) {
                     this.props.highlightClosestZone(closestSpot.location)
-
                     if (closestSpot.location[0] === "cancel") {
                         if (!this.state.overReturnToHand) {
                             this.setState({ overReturnToHand: true })
@@ -43,17 +51,17 @@ export default class DraggableCardOnField extends Component {
                             this.setState({ overReturnToHand: false })
                         }
                     }
+                } else {
+                    this.props.clearZoneBackgrounds()
+                    if (this.state.overReturnToHand) this.setState({ overReturnToHand: false })
                 }
-
-                return Animated.event([null, {
-                    dx: this.state.pan.x,
-                    dy: this.state.pan.y,
-                }])(evt, gestureState)
+                this.state.pan.setValue({ x: gestureState.dx, y: gestureState.dy + (this.liftY || 0) })
             },
             onPanResponderRelease: (evt, gestureState) => {
                 this.props.toggleHandZone()
                 this.props.clearZoneBackgrounds()
                 this.props.lowerSelectedZone(this.props.zoneLocation)
+                if (this.state.overReturnToHand) this.setState({ overReturnToHand: false })
 
                 const closestSpot = this.closestSpot(gestureState)
                 if (closestSpot) {
@@ -66,9 +74,12 @@ export default class DraggableCardOnField extends Component {
                     { toValue: { x: 0, y: 0 } }     //Step 3
                 ).start();
             },
-            onPanResponderTerminate: (evt, gestureState) => {
+            // iOS can take the touch away mid-drag: the card goes back to its zone.
+            onPanResponderTerminate: () => {
                 this.props.toggleHandZone()
                 this.props.clearZoneBackgrounds()
+                this.props.lowerSelectedZone(this.props.zoneLocation)
+                if (this.state.overReturnToHand) this.setState({ overReturnToHand: false })
 
                 Animated.spring(            //Step 1
                     this.state.pan,         //Step 2
@@ -82,12 +93,7 @@ export default class DraggableCardOnField extends Component {
         this.props.examineCard(this.props.item, this.props.zoneLocation)
     }
     closestSpot = (gesture) => {
-        const monsterZones = this.props.coords
-        if (monsterZones.length) {
-            const closestSpot = monsterZones.sort((zone1, zone2) => Math.hypot(zone1.coords.x - gesture.moveX, zone1.coords.y - gesture.moveY) - Math.hypot(zone2.coords.x - gesture.moveX, zone2.coords.y - gesture.moveY))
-            return closestSpot[0]
-        }
-        return null
+        return zoneUnderFinger(this.props.coords, gesture.moveX, gesture.moveY)
     }
     lastTap = null;
     handleDoubleTap = () => {
@@ -115,6 +121,8 @@ export default class DraggableCardOnField extends Component {
         return (
             <Animated.View
                 {...this.panResponder.panHandlers}
+                ref={view => { this.cardView = view }}
+                collapsable={false}
                 style={[this.state.pan.getLayout(), { flexDirection: "column", justifyContent: "center", alignItems: "center", zIndex: 10, transform: this.props.user ? (this.props.user === this.props.host ? [{ rotate: '180deg' }] : [{ rotate: "0deg" }]) : [{ rotate: "0deg" }] }]}>
                 <TouchableOpacity onLongPress={this.examineCard} onPress={this.handleDoubleTap} style={{ flexDirection: "column", justifyContent: "center", alignItems: "center", transform: this.props.user ? (this.props.item.user && this.props.user === this.props.item.user ? [{ rotate: "0deg" }] : [{ rotate: '180deg' }]) : [{ rotate: '180deg' }] }}>
                     {this.props.item.counters ? <View style={{ position: "absolute", width: 25, height: 25, backgroundColor: "white", borderRadius: 12.5, left: 0, bottom: 0, zIndex: 30, justifyContent: "center", alignItems: "center", transform: uprightTurn }}>
