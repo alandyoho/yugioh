@@ -15,7 +15,7 @@ import BattleDialog from "./DuelingRoomPageComponents/BattleDialog"
 import AttackResponse from "./DuelingRoomPageComponents/AttackResponse"
 import { findResponses, applyResponse, applyModifiers } from "../server/shared/attack-responses"
 import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boostTargets, canBoost } from "../server/shared/stats"
-import { parseActions, describeStep, candidates, applyStep, leavesAfterUse, fusionMaterials } from "../server/shared/card-actions"
+import { parseActions, describeStep, candidates, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom } from "../server/shared/card-actions"
 import ActionPickDialog from "./DuelingRoomPageComponents/ActionPickDialog"
 import EquipDialog from "./DuelingRoomPageComponents/EquipDialog"
 import StatBadge from "./DuelingRoomPageComponents/StatBadge"
@@ -343,9 +343,11 @@ class DraggableDuelingRoomPage extends Component {
         return null
     }
     offerActions = (card, zoneLocation) => {
-        const { effects } = parseActions(card)
-        if (!effects.length) return false
         const self = this.selfOf(card, zoneLocation)
+        // Only the effects used from where the card is (Cyber Dragon's from the hand, Sangan's
+        // from the graveyard, most monsters' on the field).
+        const effects = self ? effectsUsableFrom(card, self.zone) : []
+        if (!effects.length) return false
         const go = (effect) => {
             const lines = effect.steps.map((step, i) => `${i + 1}. ${describeStep(step)}`).join("\n")
             const note = effect.note ? `\n\nYou do the rest by hand: ${effect.note}.` : ""
@@ -1536,7 +1538,7 @@ class DraggableDuelingRoomPage extends Component {
         // graveyard or banished cards.
         const where = this.selfOf(examinedCard, zoneLocation)
         const canUseEffect = isOwnedByRequester && !!where && !(isOnField && examinedCard.set)
-            && (parseActions(examinedCard).effects.length > 0 || (isOnField && zoneLocation && parseTemporaryBoosts(examinedCard).length > 0))
+            && (effectsUsableFrom(examinedCard, where.zone).length > 0 || (isOnField && zoneLocation && parseTemporaryBoosts(examinedCard).length > 0))
         if ((canHoldCounters || canDetach || canUseEffect) && isOwnedByRequester && (isOnField || canUseEffect)) {
             let options = ["Cancel"]
             if (canUseEffect) options.push("Use Effect")

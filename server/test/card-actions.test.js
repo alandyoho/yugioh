@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseActions, describeStep, candidates, applyStep, parseWhich, leavesAfterUse, fusionMaterials, matchesFilter } from '../shared/card-actions.js';
+import { parseActions, describeStep, candidates, applyStep, parseWhich, leavesAfterUse, fusionMaterials, matchesFilter, effectsUsableFrom } from '../shared/card-actions.js';
 
 const card = (name, type, desc, extra = {}) => ({ id: name.length * 13 + desc.length, name, type, desc, ...extra });
 const steps = (c) => parseActions(c).steps.map(describeStep);
@@ -107,4 +107,17 @@ test('reads Fusion Summons and Fusion Materials', () => {
   assert.deepEqual(poly.steps[0].materials, { from: ['hand', 'monsters'], side: 'mine' });
   assert.deepEqual(fusionMaterials({ desc: '"Dark Magician" + "Buster Blader"\nThis card gains 500 ATK...' }), { text: '"Dark Magician" + "Buster Blader"', count: 2, upTo: false });
   assert.equal(fusionMaterials({ desc: '2+ "Elemental HERO" monsters\nMust be Fusion Summoned.' }).upTo, true);
+});
+
+test('knows where each effect is used from', () => {
+  const from = (desc, type = 'Effect Monster') => parseActions({ id: desc.length * 3 + type.length, name: `x${desc.length}`, type, desc }).effects.map((e) => e.from.join('+'));
+  assert.deepEqual(from('If only your opponent controls a monster, you can Special Summon this card (from your hand).'), ['hand']);
+  assert.deepEqual(from('If this card is sent from the field to the GY: Add 1 monster with 1500 or less ATK from your Deck to your hand.'), ['graveyard']);
+  assert.deepEqual(from('When this card is Normal Summoned: You can add 1 "Red Gadget" from your Deck to your hand.'), ['monsters']);
+  assert.deepEqual(from('If this face-up card you control is destroyed by your opponent\'s card effect and sent to your Graveyard: Draw 1 card.', 'Spell Card'), ['graveyard']);
+  assert.deepEqual(from('Draw 2 cards.', 'Spell Card'), ['spelltraps']);
+  assert.deepEqual(from('You can banish this card from your GY; Special Summon 1 "Destiny HERO - Malicious" from your Deck.'), ['graveyard']);
+  const dragon = { id: 9, name: 'Cyber Dragon', type: 'Effect Monster', desc: 'If only your opponent controls a monster, you can Special Summon this card (from your hand).' };
+  assert.equal(effectsUsableFrom(dragon, 'hand').length, 1);
+  assert.equal(effectsUsableFrom(dragon, 'monsters').length, 0);
 });
