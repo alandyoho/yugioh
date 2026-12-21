@@ -13,6 +13,7 @@ import DuelStatus, { nextPhaseOf } from "./DuelingRoomPageComponents/DuelStatus"
 import { LifePointsCounter, LifePointsCalculator } from "./DuelingRoomPageComponents/LifePoints"
 import BattleDialog from "./DuelingRoomPageComponents/BattleDialog"
 import AttackResponse from "./DuelingRoomPageComponents/AttackResponse"
+import { findResponses, applyResponse, applyModifiers } from "../server/shared/attack-responses"
 import { canAttack, resolveBattle, battleWrite } from "./utils/battle"
 import SideMenu from "./ComplexComponents/SideMenuWithButton"
 import CustomSideMenu from "./SideMenu"
@@ -325,6 +326,44 @@ class DraggableDuelingRoomPage extends Component {
             target: there(defenderBoard, pending.targetIndex, pending.targetId),
         }
     }
+    // The defender uses a card against the pending attack (see server/shared/attack-responses.js).
+    // A listed card's effect is carried out; any other card is only moved (flipped, discarded,
+    // banished), and the defender finishes it by hand, then continues or stops the attack.
+    useResponse = async (option) => {
+        const me = this.props.user.username
+        const { duel } = this.state
+        const { pending, attackerBoard, defenderBoard } = this.pendingAttackCards()
+        if (!pending || this.state.answeringAttack) return
+        const r = applyResponse({ option, defender: this.state[defenderBoard], attacker: this.state[attackerBoard], pending, defenderName: me, attackerName: pending.by, turn: duel.turn })
+        const fields = {}
+        for (const [name, board] of [[defenderBoard, r.defender], [attackerBoard, r.attacker]]) {
+            for (const key of ["m1", "st", "hand", "graveyard", "banishedZone", "lifePoints"]) {
+                if (JSON.stringify(board[key]) !== JSON.stringify(this.state[name][key])) fields[`${name}.${key}`] = board[key]
+            }
+        }
+        const events = []
+        if (pending.status !== "responding") events.push({ by: me, kind: "responded" })
+        // A set card that stays face-up is logged as activated already; one that left at once isn't.
+        const leftAtOnce = option.from === "st" && !(r.defender.st[option.index] && r.defender.st[option.index].exists && !r.defender.st[option.index].set)
+        if (option.from !== "st" || leftAtOnce) events.push({ by: me, kind: "usedCard", name: option.card.name, from: option.from })
+        if (r.stop || r.attackerGone) {
+            fields["duel.pendingAttack"] = null
+            events.push({ by: me, kind: r.attackerGone ? "attackerGone" : "stopped" })
+        } else {
+            fields["duel.pendingAttack.status"] = "responding"
+            if (Object.keys(r.modifiers).length) fields["duel.pendingAttack.modifiers"] = { ...(pending.modifiers || {}), ...r.modifiers }
+        }
+        if (r.endBattle && duel.phase === "battle") fields["duel.phase"] = "main2"
+        fields["duel.event"] = events
+        this.setState({ answeringAttack: true })
+        try {
+            await this.updateDuel(fields)
+            for (let i = 0; i < r.draw; i++) await this.drawCard()
+        } catch (error) {
+            Alert.alert(`Couldn't use ${option.card.name}`, error.message)
+        }
+        this.setState({ answeringAttack: false })
+    }
     // The defender's (or, to call it off, the attacker's) answer to the pending attack.
     answerAttack = async (kind) => {
         const me = this.props.user.username
@@ -346,7 +385,7 @@ class DraggableDuelingRoomPage extends Component {
                     owners: { mine: pending.by, theirs: me },
                     attackerIndex: pending.attackerIndex,
                     targetIndex: pending.targetIndex,
-                    result: resolveBattle(attacker, target),
+                    result: applyModifiers(resolveBattle(attacker, target), pending.modifiers),
                 }),
                 ...done(kind === "continue" ? "continued" : "noResponse"),
             }
@@ -1604,6 +1643,8 @@ class DraggableDuelingRoomPage extends Component {
                             target={target}
                             defenderName={defenderName}
                             busy={this.state.answeringAttack}
+                            options={pending.by === this.props.user.username ? [] : findResponses({ board: this.state[this.state.thisBoard], duel: this.state.duel, pending })}
+                            onUse={this.useResponse}
                             onAnswer={this.answerAttack} />
                     })()}
                     {boardsRetrieved && <BattleDialog

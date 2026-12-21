@@ -9,6 +9,7 @@
 // monster (tributing when needed), sets a spell or trap, attacks where it would win (not on
 // turn 1), and ends its turn. It writes the room the same way the drag-and-drop duel screen
 // does. It stops when the duel is over or the host leaves (room deleted).
+import { findResponses, applyResponse, applyModifiers } from '../shared/attack-responses.js';
 import { API, botLogin, getDoc, isExtraDeckCard, sleep } from './lib.js';
 
 const args = process.argv.slice(2);
@@ -192,74 +193,79 @@ process.on('SIGTERM', async () => {
 });
 
 // ---- answering the host's attacks ----
-// Traps the bot knows how to use against an attack, and what each one does.
-const ATTACK_TRAPS = {
-  'Sakuretsu Armor': 'destroyAttacker',
-  'Mirror Force': 'destroyAllAttackers',
-  'Negate Attack': 'negate',
-  'Magic Cylinder': 'cylinder',
-  'Draining Shield': 'drain',
-  'Dimensional Prison': 'banishAttacker',
-};
-const toGrave = (c) => ({ ...c, exists: false, set: false, defensePosition: false, highlighted: false });
+// The bot uses the same table of cards as the duel screen (shared/attack-responses.js): it plays
+// an automated card that stops the attack or removes the attacker, else one that softens it
+// when the battle would cost it, else it doesn't respond.
+const STOPS = (o) => o.entry.stop || o.entry.destroy || o.entry.banishAttacker || o.entry.returnAttacker;
 
-// The same battle rules as the duel screens (src/utils/battle.js), for the bot's side.
-function resolveAgainstBot(attacker, target) {
+function resolveAgainstBot(attacker, target, modifiers) {
   const a = atk(attacker);
-  if (!target) return { damageToBot: a, damageToHost: 0, attackerDestroyed: false, targetDestroyed: false };
-  if (!target.set && !target.defensePosition) {
+  let r;
+  if (!target) r = { damageToDefender: a, damageToAttacker: 0, attackerDestroyed: false, targetDestroyed: false };
+  else if (!target.set && !target.defensePosition) {
     const t = atk(target);
-    return { attackerDestroyed: a <= t, targetDestroyed: a >= t, damageToBot: a > t ? a - t : 0, damageToHost: a < t ? t - a : 0 };
+    r = { attackerDestroyed: a <= t, targetDestroyed: a >= t, damageToDefender: a > t ? a - t : 0, damageToAttacker: a < t ? t - a : 0 };
+  } else {
+    const d = def(target);
+    r = { attackerDestroyed: false, targetDestroyed: a > d, damageToDefender: 0, damageToAttacker: a < d ? d - a : 0 };
   }
-  const d = def(target);
-  return { attackerDestroyed: false, targetDestroyed: a > d, damageToBot: 0, damageToHost: a < d ? d - a : 0 };
+  return applyModifiers(r, modifiers);
 }
 
 async function answerAttack(pending) {
-  const me = structuredClone(latest.guestBoard);
-  const them = structuredClone(latest.hostBoard);
-  const attacker = them.m1[pending.attackerIndex];
-  const done = (kind) => ({ 'duel.pendingAttack': null, 'duel.event': { by: BOT, kind } });
+  const done = (...kinds) => ({ 'duel.pendingAttack': null, 'duel.event': kinds.map((kind) => ({ by: BOT, kind })) });
+  const host = latest.hostBoard;
+  const attacker = host.m1[pending.attackerIndex];
   if (!attacker?.exists || attacker.id !== pending.attackerId) return patch(done('attackerGone'));
   await sleep(2000); // a moment to "think"
 
-  const trapSlot = SPELL_SLOTS.find((i) => me.st[i]?.exists && me.st[i].set && ATTACK_TRAPS[me.st[i].name]);
-  if (trapSlot) {
-    const trap = me.st[trapSlot];
-    await patch({ 'duel.pendingAttack.status': 'responding', 'duel.event': { by: BOT, kind: 'responded' } });
-    me.st[trapSlot] = { ...trap, set: false };
-    await patch({ 'guestBoard.st': me.st }); // logged as "activated <trap>"
-    log(`Activated ${trap.name} against ${attacker.name}.`);
-    const effect = ATTACK_TRAPS[trap.name];
-    const destroy = (i) => { them.graveyard.push(toGrave(them.m1[i])); them.m1[i] = emptySlot(); };
-    if (effect === 'destroyAttacker') destroy(pending.attackerIndex);
-    if (effect === 'destroyAllAttackers') MONSTER_SLOTS.filter((i) => them.m1[i]?.exists && !them.m1[i].set && !them.m1[i].defensePosition).forEach(destroy);
-    if (effect === 'banishAttacker') { them.banishedZone = [...(them.banishedZone || []), toGrave(attacker)]; them.m1[pending.attackerIndex] = emptySlot(); }
-    if (effect === 'cylinder') them.lifePoints = Math.max(0, them.lifePoints - atk(attacker));
-    if (effect === 'drain') me.lifePoints += atk(attacker);
-    me.st[trapSlot] = emptySlot();
-    me.graveyard.push(toGrave(trap));
-    await patch({
-      'hostBoard.m1': them.m1, 'hostBoard.graveyard': them.graveyard, 'hostBoard.banishedZone': them.banishedZone || [], 'hostBoard.lifePoints': them.lifePoints,
-      'guestBoard.st': me.st, 'guestBoard.graveyard': me.graveyard, 'guestBoard.lifePoints': me.lifePoints,
-      ...done('stopped'),
-    });
-    return;
-  }
-
-  // No response: the attack resolves.
+  const me = latest.guestBoard;
   const target = pending.targetIndex == null ? null : me.m1[pending.targetIndex];
   if (pending.targetIndex != null && (!target?.exists || target.id !== pending.targetId)) return patch(done('targetGone'));
-  const r = resolveAgainstBot(attacker, target);
-  if (target && target.set) me.m1[pending.targetIndex] = { ...target, set: false };
-  if (target && r.targetDestroyed) { me.graveyard.push(toGrave(target)); me.m1[pending.targetIndex] = emptySlot(); }
+  const hurts = (() => { const r = resolveAgainstBot(attacker, target); return r.damageToDefender > 0 || r.targetDestroyed; })();
+  const options = findResponses({ board: me, duel: latest.duel, pending }).filter((o) => o.entry);
+  const option = options.find(STOPS) || (hurts ? options.find((o) => o.entry.modifiers) : null);
+
+  let modifiers = {};
+  let defender = me;
+  let attackerBoard = host;
+  if (option) {
+    const r = applyResponse({ option, defender: me, attacker: host, pending, defenderName: BOT, attackerName: HOST, turn: latest.duel.turn });
+    const events = [{ by: BOT, kind: 'responded' }];
+    const stays = option.from === 'st' && r.defender.st[option.index]?.exists && !r.defender.st[option.index].set;
+    if (option.from !== 'st' || !stays) events.push({ by: BOT, kind: 'usedCard', name: option.card.name, from: option.from });
+    const fields = { 'duel.event': events };
+    for (const key of ['m1', 'st', 'hand', 'graveyard', 'banishedZone', 'lifePoints']) {
+      fields[`guestBoard.${key}`] = r.defender[key];
+      fields[`hostBoard.${key}`] = r.attacker[key];
+    }
+    if (r.endBattle && latest.duel.phase === 'battle') fields['duel.phase'] = 'main2';
+    log(`Used ${option.card.name} against ${attacker.name}.`);
+    if (r.stop || r.attackerGone) {
+      Object.assign(fields, { 'duel.pendingAttack': null });
+      fields['duel.event'].push({ by: BOT, kind: r.attackerGone ? 'attackerGone' : 'stopped' });
+      return patch(fields);
+    }
+    await patch(fields);
+    modifiers = r.modifiers;
+    defender = r.defender;
+    attackerBoard = r.attacker;
+  }
+
+  // The attack resolves, with any modifiers from the bot's card.
+  const meNow = structuredClone(defender);
+  const them = structuredClone(attackerBoard);
+  const r = resolveAgainstBot(attacker, target, modifiers);
+  if (target && target.set) meNow.m1[pending.targetIndex] = { ...target, set: false };
+  if (target && r.targetDestroyed) { meNow.graveyard.push(toGrave(target)); meNow.m1[pending.targetIndex] = emptySlot(); }
   if (r.attackerDestroyed) { them.graveyard.push(toGrave(attacker)); them.m1[pending.attackerIndex] = emptySlot(); }
-  const fields = { 'guestBoard.m1': me.m1, 'guestBoard.graveyard': me.graveyard, 'hostBoard.m1': them.m1, 'hostBoard.graveyard': them.graveyard, ...done('noResponse') };
-  if (r.damageToBot) fields['guestBoard.lifePoints'] = Math.max(0, me.lifePoints - r.damageToBot);
-  if (r.damageToHost) fields['hostBoard.lifePoints'] = Math.max(0, them.lifePoints - r.damageToHost);
+  const fields = { 'guestBoard.m1': meNow.m1, 'guestBoard.graveyard': meNow.graveyard, 'hostBoard.m1': them.m1, 'hostBoard.graveyard': them.graveyard, ...done(option ? 'continued' : 'noResponse') };
+  if (r.damageToDefender || r.gainToDefender) fields['guestBoard.lifePoints'] = Math.max(0, meNow.lifePoints + r.gainToDefender - r.damageToDefender);
+  if (r.damageToAttacker) fields['hostBoard.lifePoints'] = Math.max(0, them.lifePoints - r.damageToAttacker);
   await patch(fields);
-  log(`No response to ${attacker.name}'s attack.`);
+  if (!option) log(`No response to ${attacker.name}'s attack.`);
 }
+const toGrave = (c) => ({ ...c, exists: false, set: false, defensePosition: false, highlighted: false });
 
 let turns = 0;
 // Live updates may not report a deleted room, so check it directly every few seconds too.

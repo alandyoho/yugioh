@@ -77,7 +77,8 @@ export function battleWrite({ boards, boardNames, owners, attackerIndex, targetI
         [`${boardNames.mine}.graveyard`]: mine.graveyard,
         [`${boardNames.theirs}.graveyard`]: theirs.graveyard,
     }
-    if (result.damageToDefender) fields[`${boardNames.theirs}.lifePoints`] = Math.max(0, lp(theirs) - result.damageToDefender)
+    // gainToDefender: LP gained first, as with Nutrient Z (shared/attack-responses.js).
+    if (result.damageToDefender || result.gainToDefender) fields[`${boardNames.theirs}.lifePoints`] = Math.max(0, lp(theirs) + (result.gainToDefender || 0) - (result.damageToDefender || 0))
     if (result.damageToAttacker) fields[`${boardNames.mine}.lifePoints`] = Math.max(0, lp(mine) - result.damageToAttacker)
     return fields
 }
