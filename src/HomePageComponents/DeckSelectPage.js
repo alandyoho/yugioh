@@ -1,5 +1,5 @@
 import React, { Component } from "react"
-import { StyleSheet, View, Dimensions, FlatList, Text, TouchableOpacity, Image, ActivityIndicator, Alert } from 'react-native';
+import { StyleSheet, View, Dimensions, FlatList, Text, TouchableOpacity, TouchableHighlight, Image, ActivityIndicator, Alert } from 'react-native';
 import Button from '../components/PlainButton';
 import Dialog, { DialogContent, DialogTitle, DialogFooter, DialogButton, ScaleAnimation } from '../components/Dialog';
 import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
@@ -97,7 +97,9 @@ export default class DeckSelectPage extends Component {
                     </TouchableOpacity>
                 )}
             >
-                <TouchableOpacity style={[styles.listItem, { alignItems: "flex-start", backgroundColor: 'white' }]}
+                {/* The Delete button sits behind the row, so a tap must not make the row see-through
+                    (which fading does): the row turns light grey instead. */}
+                <TouchableHighlight underlayColor="#E6E6E6" style={[styles.listItem, { alignItems: "flex-start", backgroundColor: 'white' }]}
                     onPressIn={e => { this.pressStart = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY } }}
                     onPress={e => {
                         // Letting go of a swipe can count as a tap; only open the deck if the finger stayed put.
@@ -110,7 +112,7 @@ export default class DeckSelectPage extends Component {
                         this.onPressItem(item)
                     }}>
                     <Text style={{ fontSize: 20, alignSelf: "flex-start" }}>{item}</Text>
-                </TouchableOpacity>
+                </TouchableHighlight>
             </Swipeable>
         )
     }
