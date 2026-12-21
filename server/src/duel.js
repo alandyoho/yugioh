@@ -147,6 +147,11 @@ const EVENTS = {
   cancelled: (by) => `${by} called off the attack.`,
   attackerGone: () => 'The attack ended: the attacking monster is no longer on the field.',
   targetGone: () => 'The attack ended: its target is no longer on the field.',
+  usedCard: (by, e) => {
+    if (e.from === 'st') return typeof e.name === 'string' ? `${by} activated ${e.name.slice(0, 80)}.` : null;
+    const where = { hand: 'from their hand', graveyard: 'from their graveyard', banishedZone: 'while it was banished', m1: 'on the field' }[e.from];
+    return typeof e.name === 'string' && where ? `${by} used ${e.name.slice(0, 80)} ${where}.` : null;
+  },
   tribute: (by, e) => {
     const names = (Array.isArray(e.tributes) ? e.tributes : []).filter((n) => typeof n === 'string').slice(0, 5);
     if (!names.length) return null;
@@ -234,10 +239,12 @@ export function applyDuelRules(previous, next, { now = Date.now(), random = Math
     }
   }
   if (duel.event) {
-    const event = duel.event;
-    const { by, kind } = event;
+    // One event, or a list of them written together (a card used, then the attack stopped).
+    const events = (Array.isArray(duel.event) ? duel.event : [duel.event]).slice(0, 5);
     delete duel.event;
-    if ([next.host, next.opponent].includes(by) && Object.hasOwn(EVENTS, kind)) {
+    for (const event of events) {
+      const { by, kind } = event || {};
+      if (![next.host, next.opponent].includes(by) || !Object.hasOwn(EVENTS, kind)) continue;
       const line = EVENTS[kind](by, event);
       if (line) lines.push(line);
     }

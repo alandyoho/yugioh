@@ -1,0 +1,213 @@
+// Responding to an attack: which of the defender's cards might be used, and what the common
+// ones do. Shared by the duel screen (src/DuelingRoomPageComponents/AttackResponse.js) and the
+// duel bot (server/scripts/duel-bot.js), so both play these cards the same way.
+//
+// Two parts:
+//   findResponses  - a wide net, by card text and where the card is: set Traps and Quick-Play
+//                    Spells, hand monsters, graveyard and banished cards, face-up monsters.
+//                    Light checking: it can't check every condition (a "Blackwing" monster, say),
+//                    so it suggests and the player decides.
+//   RESPONSES      - about 20 popular cards whose effect the app carries out itself.
+//
+// Boards are the room's hostBoard/guestBoard: m1 and st hold card objects, or an empty slot
+// ({ card: { exists: false } }); graveyard, banishedZone and hand are lists of cards.
+
+// ---- the cards the app carries out itself ----
+// from: where the card is used from. after: where the card goes afterwards ("graveyard" if not
+// given). The rest says what it does:
+//   stop          the attack is negated (or can't happen)
+//   endBattle     the Battle Phase ends
+//   destroy       "attacker" | "attackPosition" (all the attacker's side's) | "highestAtk"
+//   banishAttacker, returnAttacker (to its owner's hand), attackerLoses (ATK)
+//   damageByAtk   the attacking player takes damage equal to the attacker's ATK
+//   gainByAtk     the defender gains LP equal to the attacker's ATK
+//   modifiers     applied when the attack resolves: noBattleDamage, noDestroy, nutrientZ
+//   draw          the defender draws this many cards
+//   directOnly    only against a direct attack
+export const RESPONSES = {
+  'Mirror Force': { from: 'st', destroy: 'attackPosition' },
+  'Sakuretsu Armor': { from: 'st', destroy: 'attacker' },
+  'Dimensional Prison': { from: 'st', banishAttacker: true },
+  'Negate Attack': { from: 'st', stop: true, endBattle: true },
+  'Magic Cylinder': { from: 'st', stop: true, damageByAtk: true },
+  'Draining Shield': { from: 'st', stop: true, gainByAtk: true },
+  'Scrap-Iron Scarecrow': { from: 'st', stop: true, after: 'setAgain' },
+  'Widespread Ruin': { from: 'st', destroy: 'highestAtk' },
+  'Compulsory Evacuation Device': { from: 'st', returnAttacker: true },
+  'Threatening Roar': { from: 'st', stop: true, endBattle: true },
+  'Waboku': { from: 'st', modifiers: { noBattleDamage: true, noDestroy: true } },
+  'Defense Draw': { from: 'st', modifiers: { noBattleDamage: true }, draw: 1 },
+  'Nutrient Z': { from: 'st', modifiers: { nutrientZ: true } },
+  'Enchanted Javelin': { from: 'st', gainByAtk: true },
+  'Spellbinding Circle': { from: 'st', stop: true, after: 'stay' },
+  'Shadow Spell': { from: 'st', stop: true, attackerLoses: 700, after: 'stay' },
+  'Kuriboh': { from: 'hand', modifiers: { noBattleDamage: true } },
+  'Swift Scarecrow': { from: 'hand', stop: true, endBattle: true, directOnly: true },
+  'Battle Fader': { from: 'hand', stop: true, endBattle: true, directOnly: true, after: 'summonDefense' },
+  'Necro Gardna': { from: 'graveyard', stop: true, after: 'banish' },
+};
+
+// A short plain-language summary of what an automated card will do.
+export function describeResponse(entry) {
+  const parts = [];
+  if (entry.destroy === 'attacker') parts.push('destroys the attacker');
+  if (entry.destroy === 'attackPosition') parts.push("destroys all their Attack Position monsters");
+  if (entry.destroy === 'highestAtk') parts.push('destroys their highest-ATK Attack Position monster');
+  if (entry.banishAttacker) parts.push('banishes the attacker');
+  if (entry.returnAttacker) parts.push("returns the attacker to its owner's hand");
+  if (entry.attackerLoses) parts.push(`the attacker loses ${entry.attackerLoses} ATK and can't attack`);
+  else if (entry.after === 'stay' && entry.stop) parts.push("the attacker can't attack");
+  if (entry.stop && entry.after !== 'stay') parts.push('negates the attack');
+  if (entry.damageByAtk) parts.push("deals them damage equal to the attacker's ATK");
+  if (entry.gainByAtk) parts.push("you gain LP equal to the attacker's ATK");
+  if (entry.endBattle) parts.push('ends the Battle Phase');
+  if (entry.modifiers?.noBattleDamage) parts.push('you take no battle damage');
+  if (entry.modifiers?.noDestroy) parts.push("your monsters aren't destroyed by battle");
+  if (entry.modifiers?.nutrientZ) parts.push('you gain 4000 LP first if you would take 2000 or more');
+  if (entry.draw) parts.push(`you draw ${entry.draw} card${entry.draw === 1 ? '' : 's'}`);
+  if (entry.after === 'setAgain') parts.push('then it is set again');
+  if (entry.after === 'summonDefense') parts.push('it is Special Summoned in Defense Position');
+  const text = parts.join(', ');
+  return text.charAt(0).toUpperCase() + text.slice(1) + '.';
+}
+
+// ---- finding cards that might be used ----
+const exists = (slot) => !!(slot && slot.exists);
+const SLOTS = [1, 2, 3, 4, 5];
+export const isTrap = (card) => /Trap/.test(card?.type || '') && !/Monster/.test(card?.type || '');
+export const isQuickPlay = (card) => /Spell/.test(card?.type || '') && card?.race === 'Quick-Play';
+const isMonster = (card) => /Monster/.test(card?.type || '');
+const BATTLE = /(declares? an attack|attack declaration|is attacked|targeted for an attack|attacking monster|direct attack|damage calculation|battle damage|destroyed by battle|Battle Phase|negate (the|an|that|its) attack)/i;
+const FROM_HAND = /(discard this card|this card from your hand|from your hand[^.]*this card)/i;
+const FROM_GRAVE = /(banish this card from your (Graveyard|GY)|this card is in your (Graveyard|GY)|this card from your (Graveyard|GY))/i;
+const WHILE_BANISHED = /(this card is banished|while this card is banished|this banished card)/i;
+const QUICK = /(When (an|your) opponent's monster declares an attack|When this card is (targeted for an attack|attacked)|Quick Effect|during either player's turn|During damage calculation)/i;
+
+// The defender's options. Each: { key, card, from, index, entry (automated) or null, note }.
+// from is st | hand | graveyard | banishedZone | m1; index is the slot or list position.
+export function findResponses({ board, duel, pending }) {
+  if (!board) return [];
+  const direct = pending && pending.targetIndex == null;
+  const out = [];
+  const add = (card, from, index, note) => {
+    const entry = RESPONSES[card.name] || null;
+    if (entry && entry.from !== from) return;
+    if (entry && entry.directOnly && !direct) return;
+    out.push({ key: `${from}:${index}:${card.id}`, card, from, index, entry, note });
+  };
+  for (const i of SLOTS) {
+    const card = board.st && board.st[i];
+    if (!exists(card) || !card.set || !(isTrap(card) || isQuickPlay(card))) continue;
+    if (duel && card.setTurn != null && card.setTurn === duel.turn) continue; // set this turn
+    add(card, 'st', i, BATTLE.test(card.desc || '') ? 'Set card' : 'Set card (no attack wording)');
+  }
+  (board.hand || []).forEach((card, i) => {
+    if (RESPONSES[card.name]?.from === 'hand' || (isMonster(card) && FROM_HAND.test(card.desc || '') && BATTLE.test(card.desc || ''))) add(card, 'hand', i, 'In your hand');
+  });
+  (board.graveyard || []).forEach((card, i) => {
+    if (RESPONSES[card.name]?.from === 'graveyard' || (FROM_GRAVE.test(card.desc || '') && BATTLE.test(card.desc || ''))) add(card, 'graveyard', i, 'In your graveyard');
+  });
+  (board.banishedZone || []).forEach((card, i) => {
+    if (WHILE_BANISHED.test(card.desc || '') && BATTLE.test(card.desc || '')) add(card, 'banishedZone', i, 'Banished');
+  });
+  for (const i of SLOTS) {
+    const card = board.m1 && board.m1[i];
+    if (exists(card) && !card.set && QUICK.test(card.desc || '') && BATTLE.test(card.desc || '')) add(card, 'm1', i, 'On your field');
+  }
+  // Automated cards first, then attack-related set cards, then the rest.
+  const rank = (o) => (o.entry ? 0 : o.note === 'Set card (no attack wording)' ? 2 : 1);
+  return out.sort((a, b) => rank(a) - rank(b));
+}
+
+// ---- carrying out a response ----
+const emptySlot = () => ({ card: { defenseMode: false, exists: false } });
+const leaving = (card) => ({ ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 });
+const atk = (card) => (Number.isFinite(Number(card?.atk)) ? Number(card.atk) : 0);
+const lp = (board) => (typeof board.lifePoints === 'number' ? board.lifePoints : 8000);
+const copy = (board) => ({
+  ...board,
+  m1: [...(board.m1 || [])], st: [...(board.st || [])], hand: [...(board.hand || [])],
+  graveyard: [...(board.graveyard || [])], banishedZone: [...(board.banishedZone || [])],
+});
+
+// Uses one of the defender's options. Returns the new boards and what follows:
+//   { defender, attacker, stop, endBattle, modifiers, draw, attackerGone, usedFrom }
+// defenderName/attackerName are usernames: a card goes to its owner's pile (card.user).
+// For an option without an entry this only does the visible part (flip the set card, discard
+// or summon the hand monster, banish the graveyard card); the player carries out the rest.
+export function applyResponse({ option, defender, attacker, pending, defenderName, attackerName, turn }) {
+  const d = copy(defender);
+  const a = copy(attacker);
+  const owner = (card) => (card.user === defenderName ? d : card.user === attackerName ? a : d);
+  const entry = option.entry;
+  const result = { stop: false, endBattle: false, modifiers: {}, draw: 0, attackerGone: false, usedFrom: option.from };
+  const card = option.card;
+
+  // 1. Move the card itself.
+  const after = entry ? entry.after || 'graveyard' : null;
+  if (option.from === 'st') {
+    if (!entry || after === 'stay') d.st[option.index] = { ...card, set: false };
+    else if (after === 'setAgain') d.st[option.index] = { ...card, set: true, setTurn: turn ?? card.setTurn };
+    else { d.st[option.index] = emptySlot(); owner(card).graveyard.push(leaving(card)); }
+  } else if (option.from === 'hand') {
+    const handIndex = d.hand.findIndex((c) => c.id === card.id);
+    const discard = entry ? after === 'graveyard' : /discard this card/i.test(card.desc || '');
+    const summon = entry ? after === 'summonDefense' : /Special Summon this card/i.test(card.desc || '');
+    const zone = SLOTS.find((i) => !exists(d.m1[i]));
+    if (handIndex >= 0 && (discard || (summon && zone))) d.hand.splice(handIndex, 1);
+    if (handIndex >= 0 && discard) owner(card).graveyard.push(leaving(card));
+    else if (handIndex >= 0 && summon && zone) d.m1[zone] = { ...card, exists: true, set: false, defensePosition: true, user: card.user || defenderName };
+  } else if (option.from === 'graveyard') {
+    const banish = entry ? after === 'banish' : /banish this card from your (Graveyard|GY)/i.test(card.desc || '');
+    const i = d.graveyard.findIndex((c) => c.id === card.id);
+    if (banish && i >= 0) { d.graveyard.splice(i, 1); d.banishedZone.push(leaving(card)); }
+  }
+  if (!entry) return { defender: d, attacker: a, ...result };
+
+  // 2. The effect.
+  const ai = pending.attackerIndex;
+  const attackerCard = exists(a.m1[ai]) && a.m1[ai].id === pending.attackerId ? a.m1[ai] : null;
+  const removeAttackerTo = (pile) => {
+    if (!attackerCard) return;
+    a.m1[ai] = emptySlot();
+    const home = owner(attackerCard);
+    if (pile === 'hand') home.hand.push(leaving(attackerCard));
+    else home[pile].push(leaving(attackerCard));
+    result.attackerGone = true;
+  };
+  const destroyAt = (i) => {
+    const c = a.m1[i];
+    if (!exists(c)) return;
+    a.m1[i] = emptySlot();
+    owner(c).graveyard.push(leaving(c));
+    if (i === ai) result.attackerGone = true;
+  };
+  const attackPosition = SLOTS.filter((i) => exists(a.m1[i]) && !a.m1[i].set && !a.m1[i].defensePosition);
+  if (entry.destroy === 'attacker' && attackerCard) destroyAt(ai);
+  if (entry.destroy === 'attackPosition') attackPosition.forEach(destroyAt);
+  if (entry.destroy === 'highestAtk' && attackPosition.length) {
+    // Ties go to the attacking monster, since that's the usual choice.
+    const best = Math.max(...attackPosition.map((i) => atk(a.m1[i])));
+    destroyAt(attackPosition.includes(ai) && atk(a.m1[ai]) === best ? ai : attackPosition.find((i) => atk(a.m1[i]) === best));
+  }
+  if (entry.banishAttacker) removeAttackerTo('banishedZone');
+  if (entry.returnAttacker) removeAttackerTo('hand');
+  if (entry.attackerLoses && attackerCard && exists(a.m1[ai])) a.m1[ai] = { ...a.m1[ai], atk: Math.max(0, atk(a.m1[ai]) - entry.attackerLoses) };
+  const power = atk(attackerCard || { atk: pending.attackerAtk });
+  if (entry.damageByAtk) a.lifePoints = Math.max(0, lp(a) - power);
+  if (entry.gainByAtk) d.lifePoints = lp(d) + power;
+  result.stop = !!entry.stop;
+  result.endBattle = !!entry.endBattle;
+  result.modifiers = { ...(entry.modifiers || {}) };
+  result.draw = entry.draw || 0;
+  return { defender: d, attacker: a, ...result };
+}
+
+// Adjusts a battle result (src/utils/battle.js resolveBattle) for the modifiers in play.
+export function applyModifiers(battle, modifiers = {}) {
+  const r = { ...battle, gainToDefender: 0 };
+  if (modifiers.noDestroy) r.targetDestroyed = false;
+  if (modifiers.nutrientZ && r.damageToDefender >= 2000) r.gainToDefender = 4000;
+  if (modifiers.noBattleDamage) r.damageToDefender = 0;
+  return r;
+}

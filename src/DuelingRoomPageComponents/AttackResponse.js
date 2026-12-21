@@ -1,10 +1,12 @@
 import React, { Component } from "react"
-import { View, Text, Modal, TouchableOpacity, StyleSheet, Dimensions } from "react-native"
+import { View, Text, Modal, TouchableOpacity, StyleSheet, Dimensions, ScrollView, Image } from "react-native"
 import { resolveBattle, atkOf, defOf } from "../utils/battle"
+import { describeResponse } from "../../server/shared/attack-responses"
 
 // A declared attack waiting for the defender (room.duel.pendingAttack). There's no time limit:
 // the defender answers whenever they next look, so duels can be played at any pace.
-//   Defender: No Response (it resolves) · Respond (pause, use a card, then Continue or Stop)
+//   Defender: a card from "Cards you could use" (findResponses), No Response (it resolves),
+//             Respond with another card (pause, use it by hand, then Continue or Stop)
 //             · Resolve manually (players sort it out with the board and the LP calculator)
 //   Attacker: waits, and can call the attack off until the defender starts responding.
 
@@ -22,9 +24,34 @@ function defenderLines(attacker, target, attackerName) {
     return lines
 }
 
+const imageOf = (card) => (card.card_images && card.card_images[0] && card.card_images[0].image_url_small) || card.image_url_small || null
+
 export default class AttackResponse extends Component {
+    state = { listOpen: false }
+
+    renderOptions() {
+        const { options = [], onUse, busy } = this.props
+        if (!options.length) return <Text style={styles.none}>No cards found that look like they can respond.</Text>
+        return (
+            <ScrollView style={styles.list}>
+                {options.map(option => (
+                    <TouchableOpacity key={option.key} disabled={busy} onPress={() => { this.setState({ listOpen: false }); onUse(option) }} style={[styles.option, busy && styles.off]}
+                        accessibilityLabel={`Use ${option.card.name}`}>
+                        {imageOf(option.card) ? <Image source={{ uri: imageOf(option.card) }} style={styles.thumb} /> : <View style={styles.thumb} />}
+                        <View style={{ flex: 1 }}>
+                            <Text style={styles.optionName}>{option.card.name}</Text>
+                            <Text style={styles.optionWhere}>{option.note}{option.entry ? " · done for you" : ""}</Text>
+                            <Text style={styles.optionText} numberOfLines={option.entry ? 2 : 3}>{option.entry ? describeResponse(option.entry) : option.card.desc}</Text>
+                        </View>
+                    </TouchableOpacity>
+                ))}
+            </ScrollView>
+        )
+    }
+
     renderDefender() {
         const { pending, attacker, target, onAnswer, busy } = this.props
+        const responding = pending.status === "responding"
         const by = pending.by
         const heading = target
             ? `${by}'s ${pending.attackerName} (ATK ${atkOf(attacker)}) attacks your ${target.name}${target.set ? " (face-down)" : ""} (${target.defensePosition || target.set ? `DEF ${defOf(target)}` : `ATK ${atkOf(target)}`})`
@@ -37,15 +64,25 @@ export default class AttackResponse extends Component {
                         <Text style={styles.heading}>{heading}</Text>
                         <Text style={styles.sub}>If you don't respond:</Text>
                         {defenderLines(attacker, target, by).map((line, i) => <Text key={i} style={styles.line}>{line}</Text>)}
-                        <TouchableOpacity disabled={busy} onPress={() => onAnswer("noResponse")} style={[styles.button, styles.primary, busy && styles.off]}>
-                            <Text style={styles.buttonText}>No Response</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity disabled={busy} onPress={() => onAnswer("respond")} style={[styles.button, styles.secondary, busy && styles.off]}>
-                            <Text style={[styles.buttonText, styles.secondaryText]}>Respond with a card</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity disabled={busy} onPress={() => onAnswer("manual")} style={styles.small}>
-                            <Text style={styles.smallText}>Resolve manually</Text>
-                        </TouchableOpacity>
+                        <Text style={styles.listTitle}>Cards you could use</Text>
+                        {this.renderOptions()}
+                        {responding ? (
+                            <TouchableOpacity disabled={busy} onPress={() => this.setState({ listOpen: false })} style={[styles.button, styles.primary, busy && styles.off]}>
+                                <Text style={styles.buttonText}>Back</Text>
+                            </TouchableOpacity>
+                        ) : (
+                            <React.Fragment>
+                                <TouchableOpacity disabled={busy} onPress={() => onAnswer("noResponse")} style={[styles.button, styles.primary, busy && styles.off]}>
+                                    <Text style={styles.buttonText}>No Response</Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity disabled={busy} onPress={() => onAnswer("respond")} style={[styles.button, styles.secondary, busy && styles.off]}>
+                                    <Text style={[styles.buttonText, styles.secondaryText]}>Respond with another card</Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity disabled={busy} onPress={() => onAnswer("manual")} style={styles.small}>
+                                    <Text style={styles.smallText}>Resolve manually</Text>
+                                </TouchableOpacity>
+                            </React.Fragment>
+                        )}
                     </View>
                 </View>
             </Modal>
@@ -58,7 +95,7 @@ export default class AttackResponse extends Component {
                 <Text style={styles.bannerText}>{text}</Text>
                 {buttons.length > 0 && <View style={styles.bannerButtons}>
                     {buttons.map(({ label, kind, strong }) => (
-                        <TouchableOpacity key={kind} disabled={this.props.busy} onPress={() => this.props.onAnswer(kind)} style={[styles.bannerButton, strong && styles.bannerButtonStrong, this.props.busy && styles.off]}>
+                        <TouchableOpacity key={kind} disabled={this.props.busy} onPress={() => kind === "list" ? this.setState({ listOpen: true }) : this.props.onAnswer(kind)} style={[styles.bannerButton, strong && styles.bannerButtonStrong, this.props.busy && styles.off]}>
                             <Text style={[styles.bannerButtonText, strong && styles.bannerButtonTextStrong]}>{label}</Text>
                         </TouchableOpacity>
                     ))}
@@ -72,10 +109,12 @@ export default class AttackResponse extends Component {
         if (!pending || !attacker) return null
         const responding = pending.status === "responding"
         if (role === "defender") {
-            if (!responding) return this.renderDefender()
-            return this.renderBanner(`Responding to ${pending.attackerName}'s attack. Use your card, then:`, [
-                { label: "Continue the attack", kind: "continue", strong: true },
+            if (!responding || this.state.listOpen) return this.renderDefender()
+            const effects = pending.modifiers && Object.keys(pending.modifiers).length
+            return this.renderBanner(effects ? `Responding to ${pending.attackerName}'s attack. Your card's effect applies when you continue.` : `Responding to ${pending.attackerName}'s attack. Carry out your card, then:`, [
+                { label: "Continue", kind: "continue", strong: true },
                 { label: "Attack stopped", kind: "stopped" },
+                { label: "Use a card", kind: "list" },
             ])
         }
         return this.renderBanner(
@@ -99,6 +138,14 @@ const styles = StyleSheet.create({
     buttonText: { color: "#FFF", fontSize: 16, fontWeight: "800" },
     secondaryText: { color: "#B00020" },
     small: { marginTop: 10, alignItems: "center", paddingVertical: 4 },
+    listTitle: { fontSize: 14, fontWeight: "800", marginTop: 10, marginBottom: 4 },
+    list: { maxHeight: Dimensions.get("window").height * 0.32 },
+    none: { fontSize: 13, color: "#777", marginBottom: 2 },
+    option: { flexDirection: "row", alignItems: "center", borderWidth: 1, borderColor: "#DDD", borderRadius: 8, padding: 6, marginBottom: 6 },
+    thumb: { width: 40, height: 58, marginRight: 8, backgroundColor: "#EEE", borderRadius: 3 },
+    optionName: { fontSize: 15, fontWeight: "800" },
+    optionWhere: { fontSize: 12, color: "#B00020", fontWeight: "700" },
+    optionText: { fontSize: 12, color: "#444" },
     smallText: { fontSize: 14, color: "#555", fontWeight: "600" },
     banner: { position: "absolute", top: Dimensions.get("window").height * 0.12, left: 10, right: 10, zIndex: 46, backgroundColor: "rgba(0,0,0,0.88)", borderRadius: 10, padding: 10 },
     bannerText: { color: "#FFF", fontSize: 14, fontWeight: "700", textAlign: "center" },
