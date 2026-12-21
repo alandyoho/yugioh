@@ -121,23 +121,19 @@ const requestAccessToGraveyard = async (obj) => {
 const requestAccessToHand = async (obj) => {
     firestore.collection("rooms").doc(obj.hostUsername).update({ [`${obj.board}.requestingAccessToHand`]: { popupVisible: true, approved: false } });
 }
-const dismissRequestAccessToHand = async (obj) => {
-    firestore.collection("rooms").doc(obj.hostUsername).update({ [`${obj.board1}.requestingAccessToHand`]: { popupVisible: false, approved: false } });
-    firestore.collection("rooms").doc(obj.hostUsername).update({ [`${obj.board2}.requestingAccessToHand`]: { popupVisible: false, approved: false } });
-}
-const approveAccessToHand = (obj) => {
-    firestore.collection("rooms").doc(obj.hostUsername).update({ [`${obj.board1}.requestingAccessToHand`]: { popupVisible: false, approved: false } });
-    firestore.collection("rooms").doc(obj.hostUsername).update({ [`${obj.board2}.requestingAccessToHand`]: { popupVisible: false, approved: true } });
-}
-
-const dismissRequestAccessToGraveyard = async (obj) => {
-    firestore.collection("rooms").doc(obj.hostUsername).update({ [`${obj.board1}.requestingAccessToGraveyard`]: { popupVisible: false, approved: false } });
-    firestore.collection("rooms").doc(obj.hostUsername).update({ [`${obj.board2}.requestingAccessToGraveyard`]: { popupVisible: false, approved: false } });
-}
-const approveAccessToGraveyard = (obj) => {
-    firestore.collection("rooms").doc(obj.hostUsername).update({ [`${obj.board1}.requestingAccessToGraveyard`]: { popupVisible: false, approved: false } });
-    firestore.collection("rooms").doc(obj.hostUsername).update({ [`${obj.board2}.requestingAccessToGraveyard`]: { popupVisible: false, approved: true } });
-}
+// Answering a request to see a hand or graveyard. Each is one write, so the server sees an
+// approval or a decline whole. obj: { hostUsername, board1 (the asked player's board), board2
+// (the asker's) }, plus declinedBy (a username) when the asked player said no, which the duel
+// log records. Without declinedBy, dismissing just clears the request (after a look, say).
+const answerRequest = (flag, obj, approved) => firestore.collection("rooms").doc(obj.hostUsername).update({
+    [`${obj.board1}.${flag}`]: { popupVisible: false, approved: false },
+    [`${obj.board2}.${flag}`]: { popupVisible: false, approved },
+    ...(obj.declinedBy ? { "duel.event": { by: obj.declinedBy, kind: "declined", zone: flag === "requestingAccessToHand" ? "hand" : "graveyard" } } : {}),
+})
+const dismissRequestAccessToHand = (obj) => answerRequest("requestingAccessToHand", obj, false)
+const approveAccessToHand = (obj) => answerRequest("requestingAccessToHand", obj, true)
+const dismissRequestAccessToGraveyard = (obj) => answerRequest("requestingAccessToGraveyard", obj, false)
+const approveAccessToGraveyard = (obj) => answerRequest("requestingAccessToGraveyard", obj, true)
 
 const doubleAlterBoard = async (obj) => {
     // await doubleAlterBoard({ location: cardInfo, zoneOne: boardCopy["graveyard"], zoneTwo: boardCopy[cardZone], hostUsername: this.state.hostedBy })
