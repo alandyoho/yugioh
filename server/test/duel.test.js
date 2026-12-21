@@ -132,3 +132,13 @@ test('answering an attack is logged, and a waiting attack ends with the turn', (
   room = step(room, (r) => { r.duel.turn = 2; r.duel.turnPlayer = 'kaiba'; return r; });
   assert.equal(room.duel.pendingAttack, undefined);
 });
+
+test('a Tribute Summon names the tributed monsters', () => {
+  const room = step(start(), (r) => { r.duel.event = { by: 'yugi', kind: 'tribute', tributes: ['Celtic Guardian', 'Battle Ox'], set: false }; return r; });
+  assert.ok(texts(room).includes('yugi tributed Celtic Guardian and Battle Ox for a Tribute Summon.'));
+  assert.equal(room.duel.event, undefined);
+  const odd = step(room, (r) => { r.duel.event = { by: 'yugi', kind: 'tribute', tributes: 'nope' }; return r; });
+  assert.equal(odd.duel.log.length, room.duel.log.length);
+  const set = step(room, (r) => { r.duel.event = { by: 'kaiba', kind: 'tribute', tributes: ['Vorse Raider'], set: true }; return r; });
+  assert.ok(texts(set).includes('kaiba tributed Vorse Raider for a Tribute Set.'));
+});

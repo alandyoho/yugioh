@@ -14,7 +14,7 @@
 //     pendingAttack: { by, attackerIndex, attackerId, attackerName, targetIndex, targetId,
 //                      targetName, status }   // an attack waiting for the defender's answer
 //                                        // (status 'declared' or 'responding'); no time limit
-//     event: { by, kind }                // a step in answering an attack (EVENTS), logged and removed
+//     event: { by, kind, ... }           // an attack step or a Tribute Summon (EVENTS), logged and removed
 //     result: null | { winner, loser, reason }   // winner and loser are null for a draw
 //     log: [{ at, text }]                // oldest first, last LOG_LIMIT entries
 //   }
@@ -146,6 +146,12 @@ const EVENTS = {
   cancelled: (by) => `${by} called off the attack.`,
   attackerGone: () => 'The attack ended: the attacking monster is no longer on the field.',
   targetGone: () => 'The attack ended: its target is no longer on the field.',
+  tribute: (by, e) => {
+    const names = (Array.isArray(e.tributes) ? e.tributes : []).filter((n) => typeof n === 'string').slice(0, 5);
+    if (!names.length) return null;
+    const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+    return `${by} tributed ${list} for a Tribute ${e.set ? 'Set' : 'Summon'}.`;
+  },
 };
 
 const VIEWABLE = {
@@ -227,9 +233,13 @@ export function applyDuelRules(previous, next, { now = Date.now(), random = Math
     }
   }
   if (duel.event) {
-    const { by, kind } = duel.event;
+    const event = duel.event;
+    const { by, kind } = event;
     delete duel.event;
-    if ([next.host, next.opponent].includes(by) && EVENTS[kind]) lines.push(EVENTS[kind](by));
+    if ([next.host, next.opponent].includes(by) && Object.hasOwn(EVENTS, kind)) {
+      const line = EVENTS[kind](by, event);
+      if (line) lines.push(line);
+    }
   }
   for (const board of BOARDS) lines.push(...describeBoard(ownerOf(next, board), previous[board], next[board], duel));
   lines.push(...describeRequests(next, previous));
