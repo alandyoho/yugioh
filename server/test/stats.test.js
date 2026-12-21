@@ -88,3 +88,21 @@ test('an Equip Spell goes to its owner\'s graveyard when its monster leaves', ()
   r2.hostBoard.st[2] = spell('Axe of Despair', 'Equip', 'x', { user: 'yugi', equippedTo: { board: 'guestBoard', index: 2, id: 12345 } });
   assert.equal(applyRoomRules(null, r2).hostBoard.graveyard.length, 1);
 });
+
+test('a recorded boost counts for its monster while it stays in its zone', async () => {
+  const { parseTemporaryBoosts, boostTargets, canBoost } = await import('../shared/stats.js');
+  const r = room();
+  r.duel.boosts = [{ name: 'Rush Recklessly', board: 'hostBoard', index: 1, id: r.hostBoard.m1[1].id, atk: 700, def: 0, until: 'turn' }];
+  assert.equal(currentStats(r, 'hostBoard', 1).atk, 2100);
+  r.hostBoard.m1[1] = { ...r.hostBoard.m1[1], id: 999 };
+  assert.equal(currentStats(r, 'hostBoard', 1).atk, 1400);
+  const rush = parseTemporaryBoosts({ id: 1, name: 'Rush Recklessly', type: 'Spell Card', race: 'Quick-Play', desc: 'Target 1 face-up monster on the field; it gains 700 ATK until the end of this turn.' });
+  assert.deepEqual(rush, [{ pick: 'one', side: 'any', filter: {}, atk: 700, def: 0, until: 'turn' }]);
+  const curse = parseTemporaryBoosts({ id: 2, name: 'Curse of Aging', type: 'Trap Card', race: 'Normal', desc: 'Discard 1 card from your hand. Decrease the ATK and DEF of all monsters on your opponent\'s side of the field by 500 points until the end of the turn this card is activated.' });
+  assert.deepEqual(curse.map((b) => [b.pick, b.side, b.atk, b.def]), [['none', 'theirs', -500, -500]]);
+  assert.deepEqual(boostTargets(room(), 'hostBoard', curse[0]), [{ board: 'guestBoard', index: 2 }]);
+  const tensen = parseTemporaryBoosts({ id: 3, name: 'Tensen', type: 'Spell Card', race: 'Continuous', desc: 'When this card is activated: Target 1 Beast-Warrior-Type monster you control; it gains 700 ATK until the end of this turn.' })[0];
+  assert.equal(canBoost(room(), 'hostBoard', tensen, 'hostBoard', 1), false); // Celtic Guardian is a Warrior
+  assert.deepEqual(parseTemporaryBoosts({ id: 4, name: 'Card Trooper', type: 'Effect Monster', desc: 'You can send cards from the top of your Deck to the GY; this card gains 500 ATK for each card sent to the GY this way, until the end of this turn.' }), []);
+  assert.equal(parseTemporaryBoosts({ id: 5, name: 'Dreadscythe', type: 'Effect Monster', desc: 'You can Tribute 1 Insect-Type monster to have this card gain 500 ATK until the end of the turn.' })[0].pick, 'self');
+});

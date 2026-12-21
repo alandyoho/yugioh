@@ -163,3 +163,27 @@ test('declining to show a hand or graveyard is logged', () => {
   const odd = step(gy, (r) => { r.duel.event = { by: 'yugi', kind: 'declined', zone: 'deck' }; return r; });
   assert.equal(odd.duel.log.length, gy.duel.log.length);
 });
+
+test('boosts until the end of the turn are logged and dropped when due', () => {
+  const boost = (until, extra = {}) => ({ name: 'Rush Recklessly', board: 'hostBoard', index: 1, id: 7, atk: 700, def: 0, until, by: 'yugi', ...extra });
+  let room = step(start(), (r) => {
+    r.duel.boosts = [boost('turn'), boost('battle', { name: 'Ego Boost', atk: 1000 }), boost('nextTurn', { name: 'Diskblade Rider', atk: 500 }), { board: 'nowhere' }];
+    r.duel.event = { by: 'yugi', kind: 'boost', name: 'Rush Recklessly', targets: ['Celtic Guardian'], atk: 700, def: 0, until: 'turn' };
+    return r;
+  });
+  assert.equal(room.duel.boosts.length, 3);
+  assert.ok(room.duel.boosts.every((b) => b.turn === room.duel.turn));
+  assert.ok(texts(room).includes('yugi used Rush Recklessly: Celtic Guardian gains 700 ATK until the end of the turn.'));
+  // Leaving the Battle Phase ends Ego Boost's.
+  room = step(room, (r) => { r.duel.phase = 'battle'; return r; });
+  room = step(room, (r) => { r.duel.phase = 'main2'; return r; });
+  assert.deepEqual(room.duel.boosts.map((b) => b.name), ['Rush Recklessly', 'Diskblade Rider']);
+  // The next turn: only "until the end of your opponent's turn" is left; the turn after, nothing.
+  const t = room.duel.turn;
+  room = step(room, (r) => { r.duel.turn = t + 1; r.duel.turnPlayer = r.duel.turnPlayer === 'yugi' ? 'kaiba' : 'yugi'; return r; });
+  assert.deepEqual(room.duel.boosts.map((b) => b.name), ['Diskblade Rider']);
+  room = step(room, (r) => { r.duel.turn = t + 2; r.duel.turnPlayer = r.duel.turnPlayer === 'yugi' ? 'kaiba' : 'yugi'; return r; });
+  assert.equal(room.duel.boosts, undefined);
+  const many = step(room, (r) => { r.duel.event = { by: 'kaiba', kind: 'boost', name: 'Curse of Aging', targets: ['Celtic Guardian', 'Battle Ox'], atk: -500, def: -500, until: 'turn' }; return r; });
+  assert.ok(texts(many).includes('kaiba used Curse of Aging: Celtic Guardian and Battle Ox lose 500 ATK/DEF until the end of the turn.'));
+});

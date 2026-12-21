@@ -14,7 +14,7 @@ import { LifePointsCounter, LifePointsCalculator } from "./DuelingRoomPageCompon
 import BattleDialog from "./DuelingRoomPageComponents/BattleDialog"
 import AttackResponse from "./DuelingRoomPageComponents/AttackResponse"
 import { findResponses, applyResponse, applyModifiers } from "../server/shared/attack-responses"
-import { currentStats, withCurrentStats, isEquipSpell } from "../server/shared/stats"
+import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boostTargets, canBoost } from "../server/shared/stats"
 import EquipDialog from "./DuelingRoomPageComponents/EquipDialog"
 import StatBadge from "./DuelingRoomPageComponents/StatBadge"
 import { canAttack, resolveBattle, battleWrite } from "./utils/battle"
@@ -51,6 +51,14 @@ const DRAGGED_CARD_WIDTH = 60
 const DRAGGED_CARD_HEIGHT = 120
 // A generic Token card ("Doomsday Token", from YGOPRODeck): it can be used as any Token.
 const TOKEN_IMAGE = Asset.fromModule(require('../assets/token_card.jpg')).uri;
+
+// "gains 700 ATK until the end of the turn", for the duel screen's questions.
+const describeBoost = (boost) => {
+    const part = (n, w) => (n ? `${n > 0 ? "gains" : "loses"} ${Math.abs(n)} ${w}` : "")
+    const change = boost.atk && boost.atk === boost.def ? part(boost.atk, "ATK/DEF") : [part(boost.atk, "ATK"), part(boost.def, "DEF")].filter(Boolean).join(" and ")
+    const until = { turn: "until the end of the turn", battle: "until the end of the Battle Phase", nextTurn: "until the end of the opponent's next turn" }[boost.until]
+    return `${change} ${until}`
+}
 
 class DraggableDuelingRoomPage extends Component {
     constructor() {
@@ -264,6 +272,50 @@ class DraggableDuelingRoomPage extends Component {
     beginEquip = (stIndex) => {
         const card = this.state[this.state.thisBoard].st[stIndex]
         if (card && card.exists && !card.set) this.setState({ equipPick: { stIndex, card } })
+    }
+    // ---- ATK/DEF changes until the end of the turn (Rush Recklessly, Curse of Aging, a monster's own effect) ----
+    // Starts once a card with such an effect is used: a Spell or Trap activated, or "Use Effect" on a card.
+    beginBoost = (card, zoneLocation) => {
+        const boosts = parseTemporaryBoosts(card)
+        if (!boosts.length) return
+        const go = (boost) => {
+            const { thisBoard } = this.state
+            if (boost.pick === "self") {
+                if (!zoneLocation || zoneLocation[0] !== "m1") return
+                return this.applyBoost(card, boost, [{ board: thisBoard, index: zoneLocation[1] }])
+            }
+            if (boost.pick === "one") return this.setState({ boostPick: { card, boost } })
+            const targets = boostTargets(this.roomNow(), thisBoard, boost)
+            if (!targets.length) return Alert.alert(card.name, "No face-up monster on the field is affected.")
+            const names = targets.map(t => this.state[t.board].m1[t.index].name).join(", ")
+            Alert.alert(card.name, `${names}: ${describeBoost(boost)}. Apply it?`, [
+                { text: "Not now", style: "cancel" },
+                { text: "Apply", onPress: () => this.applyBoost(card, boost, targets) },
+            ])
+        }
+        if (boosts.length === 1) return go(boosts[0])
+        const options = ["Cancel", ...boosts.map(describeBoost)]
+        showActionSheet({ title: `Which effect of ${card.name}?`, options, cancelButtonIndex: 0, tintColor: "black" }, index => { if (index > 0) go(boosts[index - 1]) })
+    }
+    finishBoostPick = (side, index) => {
+        const { boostPick, thisBoard, thatBoard } = this.state
+        this.setState({ boostPick: null })
+        if (boostPick) this.applyBoost(boostPick.card, boostPick.boost, [{ board: side === "mine" ? thisBoard : thatBoard, index }])
+    }
+    applyBoost = async (card, boost, targets) => {
+        const { duel } = this.state
+        const me = this.props.user.username
+        const live = targets.map(t => ({ ...t, monster: this.state[t.board].m1[t.index] })).filter(t => t.monster && t.monster.exists)
+        if (!live.length) return
+        const entries = live.map(t => ({ name: card.name, board: t.board, index: t.index, id: t.monster.id, atk: boost.atk, def: boost.def, until: boost.until, by: me }))
+        try {
+            await this.updateDuel({
+                "duel.boosts": [...((duel && duel.boosts) || []), ...entries],
+                "duel.event": { by: me, kind: "boost", name: card.name, targets: live.map(t => t.monster.name), atk: boost.atk, def: boost.def, until: boost.until },
+            })
+        } catch (error) {
+            Alert.alert(`Couldn't use ${card.name}`, error.message)
+        }
     }
     finishEquip = async (side, index) => {
         const { equipPick, thisBoard, thatBoard } = this.state
@@ -995,6 +1047,7 @@ class DraggableDuelingRoomPage extends Component {
             await alterBoard({ location: [thisBoard, "hand"], hostUsername: this.state.hostedBy, zone: filteredHand })
             if (this.isNormalSummon(card, cardZone, requestType)) await this.recordNormalSummon(card, requestType === "Set").catch(() => { })
             if (cardZone === "st" && requestType === "Activate" && isEquipSpell(card)) this.beginEquip(cardZoneIndex)
+            else if (cardZone === "st" && requestType === "Activate") this.beginBoost(card, ["st", cardZoneIndex])
         }
 
     }
@@ -1299,8 +1352,11 @@ class DraggableDuelingRoomPage extends Component {
         const isOnField = examinedCard["exists"]
         console.log("the card in question", canHoldCounters)
         const canDetach = isOwnedByRequester && isOnField && zoneLocation && (examinedCard.xyzMaterials || []).length > 0
-        if ((canHoldCounters || canDetach) && isOwnedByRequester && isOnField) {
+        // A face-up card of yours whose effect changes ATK/DEF until the end of the turn.
+        const canUseEffect = isOwnedByRequester && isOnField && !examinedCard.set && zoneLocation && parseTemporaryBoosts(examinedCard).length > 0
+        if ((canHoldCounters || canDetach || canUseEffect) && isOwnedByRequester && isOnField) {
             let options = ["Cancel"]
+            if (canUseEffect) options.push("Use Effect")
             if (canDetach) options.push("Detach Material")
             if (canHoldCounters) options.push("Add Counter")
             if (canHoldCounters && !hasZeroCounters) options.push("Remove Counter")
@@ -1313,7 +1369,9 @@ class DraggableDuelingRoomPage extends Component {
                 },
                 async (index) => {
                     if (index !== 0) {
-                        if (options[index] === "Detach Material") {
+                        if (options[index] === "Use Effect") {
+                            this.beginBoost(examinedCard, zoneLocation)
+                        } else if (options[index] === "Detach Material") {
                             this.detachXyzMaterial(zoneLocation, examinedCard)
                         } else if (options[index] === "Add Counter") {
                             let [cardZone, cardZoneIndex] = zoneLocation
@@ -1456,6 +1514,7 @@ class DraggableDuelingRoomPage extends Component {
             boardCopy[cardZone][cardZoneIndex] = pertinentCard
             await alterBoard({ location: [board, cardZone], zone: boardCopy[cardZone], hostUsername: this.state.hostedBy })
             if (cardZone === "st" && !pertinentCard.set && isEquipSpell(pertinentCard) && !pertinentCard.equippedTo) this.beginEquip(cardZoneIndex)
+            else if (cardZone === "st" && !pertinentCard.set) this.beginBoost(pertinentCard, ["st", cardZoneIndex])
         }
 
 
@@ -1692,6 +1751,16 @@ class DraggableDuelingRoomPage extends Component {
                         opponentName={(this.state.opponentData && this.state.opponentData.username) || "Your opponent"}
                         onEquip={this.finishEquip}
                         onCancel={() => this.setState({ equipPick: null })} />}
+                    {boardsRetrieved && this.state.boostPick && <EquipDialog
+                        card={this.state.boostPick.card}
+                        title={this.state.boostPick.card.name}
+                        question={`Which monster? It ${describeBoost(this.state.boostPick.boost)}.`}
+                        canPick={(side, index) => canBoost(this.roomNow(), thisBoard, this.state.boostPick.boost, side === "mine" ? thisBoard : thatBoard, index)}
+                        myBoard={this.state[thisBoard]}
+                        theirBoard={this.state[thatBoard]}
+                        opponentName={(this.state.opponentData && this.state.opponentData.username) || "Your opponent"}
+                        onEquip={this.finishBoostPick}
+                        onCancel={() => this.setState({ boostPick: null })} />}
                     {boardsRetrieved && <BattleDialog
                         attacker={this.state.battle ? this.statCard(thisBoard, this.state.battle.attackerIndex) : null}
                         alreadyAttacked={!!(this.state.battle && this.state.duel && (this.state.duel.attacks || []).includes(this.state.battle.attackerIndex))}

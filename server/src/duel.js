@@ -15,6 +15,10 @@
 //     pendingAttack: { by, attackerIndex, attackerId, attackerName, targetIndex, targetId,
 //                      targetName, status }   // an attack waiting for the defender's answer
 //                                        // (status 'declared' or 'responding'); no time limit
+//     boosts: [{ name, board, index, id, atk, def, until, turn, by }]
+//                                        // ATK/DEF changes that last until the end of the turn
+//                                        // ('turn'), the Battle Phase ('battle') or the next turn
+//                                        // ('nextTurn'); see shared/stats.js. Dropped here when due.
 //     event: { by, kind, ... }           // an attack step or a Tribute Summon (EVENTS), logged and removed
 //     result: null | { winner, loser, reason }   // winner and loser are null for a draw
 //     log: [{ at, text }]                // oldest first, last LOG_LIMIT entries
@@ -28,6 +32,25 @@ export const PHASE_NAMES = { draw: 'Draw Phase', standby: 'Standby Phase', main1
 export const LOG_LIMIT = 200;
 
 const BOARDS = ['hostBoard', 'guestBoard'];
+const UNTILS = ['turn', 'battle', 'nextTurn'];
+
+// Keeps only well-formed boosts (a screen wrote them), stamping each with the turn it was added.
+function cleanBoosts(list, duel) {
+  if (!Array.isArray(list)) return [];
+  return list.slice(-40).filter((b) => b && BOARDS.includes(b.board) && Number.isInteger(b.index) && b.index >= 1 && b.index <= 5
+    && UNTILS.includes(b.until) && Number.isFinite(Number(b.atk)) && Number.isFinite(Number(b.def)))
+    .map((b) => ({
+      name: String(b.name || 'a card').slice(0, 80), board: b.board, index: b.index, ...(b.id !== undefined ? { id: b.id } : {}),
+      atk: Math.max(-10000, Math.min(10000, Number(b.atk))), def: Math.max(-10000, Math.min(10000, Number(b.def))),
+      until: b.until, turn: Number.isInteger(b.turn) ? b.turn : duel.turn, ...(typeof b.by === 'string' ? { by: b.by.slice(0, 40) } : {}),
+    }));
+}
+const UNTIL_TEXT = { turn: 'until the end of the turn', battle: 'until the end of the Battle Phase', nextTurn: "until the end of the opponent's next turn" };
+const statText = (atk, def) => {
+  const part = (n, w) => (n ? `${n > 0 ? 'gains' : 'loses'} ${Math.abs(n)} ${w}` : '');
+  if (atk && atk === def) return part(atk, 'ATK/DEF');
+  return [part(atk, 'ATK'), part(def, 'DEF')].filter(Boolean).join(' and ');
+};
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
 const present = (slot) => {
   const card = cardIn(slot);
@@ -148,6 +171,14 @@ const EVENTS = {
   attackerGone: () => 'The attack ended: the attacking monster is no longer on the field.',
   targetGone: () => 'The attack ended: its target is no longer on the field.',
   shuffled: (by) => `${by} shuffled their Deck.`,
+  // A card's ATK/DEF change until the end of the turn: { name, targets: [monster names], atk, def, until }
+  boost: (by, e) => {
+    const targets = (Array.isArray(e.targets) ? e.targets : []).filter((n) => typeof n === 'string').slice(0, 10).map((n) => n.slice(0, 80));
+    const change = statText(Number(e.atk) || 0, Number(e.def) || 0);
+    if (typeof e.name !== 'string' || !targets.length || !change || !UNTIL_TEXT[e.until]) return null;
+    const who = targets.length === 1 ? targets[0] : `${targets.slice(0, -1).join(', ')} and ${targets.at(-1)}`;
+    return `${by} used ${e.name.slice(0, 80)}: ${who} ${targets.length === 1 ? change : change.replace(/\bgains\b/g, 'gain').replace(/\bloses\b/g, 'lose')} ${UNTIL_TEXT[e.until]}.`;
+  },
   declined: (by, e) => (['hand', 'graveyard'].includes(e.zone) ? `${by} declined to show their ${e.zone}.` : null),
   equipped: (by, e) => typeof e.name === 'string' && typeof e.target === 'string'
     ? `${by} equipped ${e.name.slice(0, 80)} to ${e.target.slice(0, 80)}.` : null,
@@ -227,7 +258,16 @@ export function applyDuelRules(previous, next, { now = Date.now(), random = Math
   const duel = { ...next.duel };
   const lines = [];
 
-  if (duel.turn !== before.turn || duel.turnPlayer !== before.turnPlayer) {
+  const newTurn = duel.turn !== before.turn || duel.turnPlayer !== before.turnPlayer;
+  duel.boosts = cleanBoosts(duel.boosts, duel);
+  if (newTurn) {
+    // Boosts "until the end of this turn" are over; "until the end of your opponent's turn" last one more.
+    duel.boosts = duel.boosts.filter((b) => b.until === 'nextTurn' && b.turn >= duel.turn - 1);
+  } else if (before.phase === 'battle' && duel.phase !== 'battle') {
+    duel.boosts = duel.boosts.filter((b) => b.until !== 'battle');
+  }
+  if (!duel.boosts.length) delete duel.boosts;
+  if (newTurn) {
     lines.push(`Turn ${duel.turn}: ${duel.turnPlayer}'s turn.`);
     duel.attacks = [];
     delete duel.pendingAttack;
