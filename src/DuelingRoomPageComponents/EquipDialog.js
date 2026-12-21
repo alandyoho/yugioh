@@ -3,13 +3,15 @@ import { View, Text, Modal, TouchableOpacity, StyleSheet, Image, ScrollView } fr
 
 const CARD_BACK = require("../../assets/default_card.png")
 
-// Choosing the monster an Equip Spell (or a monster used as one) equips to: any monster on
-// either side of the field. The card then counts for that monster's ATK and DEF
-// (server/shared/stats.js), and goes to the graveyard when that monster leaves the field.
+// Choosing a monster on either side of the field: the one an Equip Spell (or a monster used as
+// one) equips to, or the one a card like Rush Recklessly targets. title, question and canPick
+// (side, index) => boolean adjust it; by default it's the Equip Spell picker, where any monster
+// can be chosen and the card then counts for its ATK and DEF (server/shared/stats.js).
 export default class EquipDialog extends Component {
     monsters(board, side) {
         const row = (board && board.m1) || []
-        return [1, 2, 3, 4, 5].filter(i => row[i] && row[i].exists).map(i => ({ index: i, card: row[i], side }))
+        const ok = this.props.canPick || (() => true)
+        return [1, 2, 3, 4, 5].filter(i => row[i] && row[i].exists && ok(side, i)).map(i => ({ index: i, card: row[i], side }))
     }
     renderRow(title, list) {
         if (!list.length) return null
@@ -19,7 +21,7 @@ export default class EquipDialog extends Component {
                 <ScrollView horizontal contentContainerStyle={styles.targets}>
                     {list.map(({ index, card, side }) => (
                         <TouchableOpacity key={side + index} onPress={() => this.props.onEquip(side, index)} style={styles.target}
-                            accessibilityLabel={`Equip to ${card.set ? "the face-down monster" : card.name}`}>
+                            accessibilityLabel={`${this.props.title ? "Choose" : "Equip to"} ${card.set ? "the face-down monster" : card.name}`}>
                             <Image source={card.set ? CARD_BACK : { uri: card.card_images[0].image_url_small }} style={[styles.targetImage, card.defensePosition && styles.sideways]} resizeMode="contain" />
                             <Text style={styles.targetName} numberOfLines={2}>{card.set ? "Face-down monster" : card.name}</Text>
                         </TouchableOpacity>
@@ -29,7 +31,7 @@ export default class EquipDialog extends Component {
         )
     }
     render() {
-        const { card, myBoard, theirBoard, opponentName, onCancel } = this.props
+        const { card, myBoard, theirBoard, opponentName, onCancel, title = "Equip", question } = this.props
         if (!card) return null
         const mine = this.monsters(myBoard, "mine")
         const theirs = this.monsters(theirBoard, "theirs")
@@ -37,11 +39,11 @@ export default class EquipDialog extends Component {
             <Modal visible transparent animationType="fade" onRequestClose={onCancel}>
                 <View style={styles.dim}>
                     <View style={styles.box}>
-                        <Text style={styles.title}>Equip</Text>
-                        <Text style={styles.subtitle}>{`Which monster does ${card.name} equip to?`}</Text>
+                        <Text style={styles.title}>{title}</Text>
+                        <Text style={styles.subtitle}>{question || `Which monster does ${card.name} equip to?`}</Text>
                         {this.renderRow("Your monsters", mine)}
                         {this.renderRow(`${opponentName}'s monsters`, theirs)}
-                        {!mine.length && !theirs.length && <Text style={styles.note}>There are no monsters on the field to equip.</Text>}
+                        {!mine.length && !theirs.length && <Text style={styles.note}>{this.props.title ? "No monster on the field can be chosen." : "There are no monsters on the field to equip."}</Text>}
                         <TouchableOpacity onPress={onCancel} style={styles.small}>
                             <Text style={styles.smallText}>Not now</Text>
                         </TouchableOpacity>

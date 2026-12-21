@@ -66,12 +66,14 @@ function parseFilter(text) {
 // "loses 1000 DEF", "Increase the ATK of ... by 500 points".
 function parseChange(text) {
   let atk = 0, def = 0, found = false;
-  const re = /\b(gains?|loses?)\s+(\d+)\s+(ATK\s*\/\s*DEF|ATK and DEF|ATK|DEF)\b/gi;
+  const re = /\b(gains?|loses?)\s+(\d+)\s+(ATK\s*\/\s*DEF|ATK and DEF|ATK|DEF)\b(?:\s+and\s+(\d+)\s+(DEF)\b)?/gi;
   for (let m; (m = re.exec(text)); ) {
-    const n = Number(m[2]) * (/^lose/i.test(m[1]) ? -1 : 1);
+    const sign = /^lose/i.test(m[1]) ? -1 : 1;
+    const n = Number(m[2]) * sign;
     const what = m[3].toUpperCase().replace(/\s/g, '');
     if (what.startsWith('ATK')) atk += n;
     if (what === 'DEF' || what.includes('DEF')) def += n;
+    if (m[4]) def += Number(m[4]) * sign; // "gains 500 ATK and 1500 DEF"
     found = true;
   }
   // "increases its ATK by 400 points and decreases its DEF by 200 points"
@@ -195,6 +197,103 @@ function sources(room) {
 
 const otherBoard = (board) => (board === 'hostBoard' ? 'guestBoard' : 'hostBoard');
 
+// ---- changes that last until the end of the turn (or of the Battle Phase) ----
+//
+// Cards like Rush Recklessness ("Target 1 face-up monster on the field; it gains 700 ATK until
+// the end of this turn") change stats for a while. When one is used, the duel screen records the
+// change in room.duel.boosts, one entry per monster:
+//   { name, board, index, id, atk, def, until: 'turn' | 'battle' | 'nextTurn', turn, by }
+// currentStats counts it while that monster stays in that zone, and the server drops it when the
+// turn ends ('battle': when the Battle Phase ends).
+//
+// parseTemporaryBoosts reads what such a card does:
+//   { pick: 'one' | 'self' | 'none', side: 'mine' | 'theirs' | 'any', filter, atk, def, until }
+//     pick 'one': you choose a monster (side says whose); 'self': the monster itself (a monster's
+//     own effect); 'none': every face-up monster that matches (side, filter) when it's used.
+const UNTIL = /until the end of (?:this|the) Battle Phase|until the end of (?:this|the) turn(?: this card is activated)?|until the end of your opponent's(?: next)? turn|until (?:the|your opponent's|your) End Phase|until the End Phase(?: of (?:this|that) turn)?/i;
+const NOT_SIMPLE = /for each|for every|x 100|x the|equal to|halve|original|roll|die\b|dice|toss|during damage calculation|during the damage step|total|difference/i;
+
+function untilOf(text) {
+  const m = text.match(UNTIL);
+  if (!m) return null;
+  if (/Battle Phase/i.test(m[0])) return 'battle';
+  // "until the end of your opponent's turn": through the next turn too.
+  if (/opponent's(?: next)? turn|your opponent's End Phase/i.test(m[0])) return 'nextTurn';
+  return 'turn';
+}
+function sideOf(text) {
+  if (/your opponent controls|your opponent's side|on your opponent's/i.test(text)) return 'theirs';
+  if (/you control|on your side|your side of the field/i.test(text)) return 'mine';
+  return 'any';
+}
+
+const boostCache = new Map();
+export function parseTemporaryBoosts(card) {
+  if (!card || !card.desc) return [];
+  const key = `${card.id}|${card.name}`;
+  if (boostCache.has(key)) return boostCache.get(key);
+  const out = [];
+  const text = card.desc.replace(/\([^)]*\)/g, ' ').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ');
+  // Join "Select 1 face-up monster. It gains 500 ATK, until the End Phase." into one piece.
+  const sentences = text.split(/(?<=\.)\s+/);
+  for (let i = 0; i < sentences.length; i++) {
+    let piece = sentences[i];
+    if (/^(?:Target|Select) 1\b[^.;]*\.$/i.test(piece) && sentences[i + 1] && /^(?:It|That (?:target|monster))\b/i.test(sentences[i + 1])) {
+      piece = `${piece.replace(/\.$/, ';')} ${sentences[++i]}`;
+    }
+    const until = untilOf(piece);
+    if (!until || NOT_SIMPLE.test(piece)) continue;
+    // What it does is in the last part: after the activation condition (":") and cost/target (";").
+    const parts = piece.split(/;\s*/);
+    // "...; place 1 Spell Counter on it, and if you do, this card gains 600 ATK" → the gain.
+    const effect = parts[parts.length - 1].replace(/^.*?,? and if you do,\s*/i, '');
+    const change = parseChange(effect.replace(UNTIL, ''))
+    if (!change || (!change.atk && !change.def)) continue;
+    const before = parts.length > 1 ? parts[parts.length - 2].replace(/^.*:\s*/, '') : '';
+    const pickOne = /(?:Target|Select|select|target) 1\b([^;]*?)\bmonster/.exec(before) || /\bof 1 (face-up )?([^.]*?)monster\b/i.exec(effect);
+    const bare = effect.replace(/^.*:\s*/, '');
+    if (!/Spell|Trap/.test(card.type || '') && (/^(?:this card|until [^,]+, this card)\b/i.test(bare) || /\bhave this card gain\b/i.test(bare))) {
+      out.push({ pick: 'self', side: 'mine', filter: {}, ...change, until });
+    } else if (/^that monster\b/i.test(bare) && !pickOne) {
+      // "When a monster you control is attacking or being attacked: ...; that monster gains 1000 ATK"
+      out.push({ pick: 'one', side: /monster you control|your monster/i.test(piece) ? 'mine' : 'any', filter: {}, ...change, until });
+    } else if (pickOne && /^(?:until [^,]+, )?(?:it|that target|that monster|the selected monster|increase|decrease)\b/i.test(effect.replace(/^.*:\s*/, ''))) {
+      const who = pickOne[0];
+      if (/\bwith\b|\bLevel\b|\//i.test(who)) continue;
+      out.push({ pick: 'one', side: sideOf(before || effect), filter: parseFilter(who.replace(/you control|your opponent controls|on the field|face-up/gi, '')), ...change, until });
+    } else {
+      // "All monsters you control gain 300 ATK until the end of this turn", "Decrease the ATK of all monsters on your opponent's side ... by 500 points".
+      const all = effect.replace(/^.*:\s*/, '').match(/^(?:All|Decrease the (?:ATK|DEF)(?: and DEF)? of all|Increase the (?:ATK|DEF)(?: and DEF)? of all)\s+(.*?)\s*\b(?:currently\s+)?(?:gains?|loses?|by)\b/i);
+      if (!all || !/monsters?/i.test(all[1]) || /\bwith\b|\bLevel\b|\//i.test(all[1])) continue;
+      out.push({ pick: 'none', side: sideOf(all[1]), filter: parseFilter(all[1].replace(/you control|your opponent controls|on the field|face-up|currently/gi, '')), ...change, until });
+    }
+  }
+  boostCache.set(key, out);
+  return out;
+}
+
+// The monsters a 'none' boost applies to right now, as [{ board, index }].
+export function boostTargets(room, controllerBoard, boost) {
+  const boards = boost.side === 'mine' ? [controllerBoard] : boost.side === 'theirs' ? [otherBoard(controllerBoard)] : BOARDS;
+  const out = [];
+  for (const board of boards) {
+    for (const index of MONSTER_SLOTS) {
+      const m = cardIn(room?.[board]?.m1?.[index]);
+      if (faceUp(m) && matches(m, boost.filter || {})) out.push({ board, index });
+    }
+  }
+  return out;
+}
+
+// Whether a monster can be chosen for a 'one' boost (face-up, right side, matching).
+export function canBoost(room, controllerBoard, boost, board, index) {
+  const m = cardIn(room?.[board]?.m1?.[index]);
+  if (!faceUp(m)) return false;
+  if (boost.side === 'mine' && board !== controllerBoard) return false;
+  if (boost.side === 'theirs' && board === controllerBoard) return false;
+  return matches(m, boost.filter || {});
+}
+
 // A monster's current ATK and DEF, and the changes that make them up.
 //   room      the duel room (both boards and room.duel)
 //   board     'hostBoard' | 'guestBoard': the field the monster is on
@@ -230,6 +329,14 @@ export function currentStats(room, board, index) {
       result.def += effect.def;
       result.changes.push({ name: src.card.name, atk: effect.atk, def: effect.def });
     }
+  }
+  for (const boost of Array.isArray(duel.boosts) ? duel.boosts : []) {
+    if (!boost || boost.board !== board || boost.index !== index || (boost.id !== undefined && boost.id !== monster.id)) continue;
+    const atk = num(boost.atk), def = num(boost.def);
+    if (!atk && !def) continue;
+    result.atk += atk;
+    result.def += def;
+    result.changes.push({ name: String(boost.name || 'a card'), atk, def, until: boost.until });
   }
   result.atk = Math.max(0, result.atk);
   result.def = Math.max(0, result.def);
