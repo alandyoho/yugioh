@@ -1,5 +1,5 @@
 import React, { Component } from "react"
-import { StyleSheet, View, Dimensions, Image, Text, Animated, ImageBackground, ActivityIndicator, Alert, FlatList as RNFlatList, TouchableOpacity as RNTouchableOpacity } from 'react-native';
+import { StyleSheet, View, Dimensions, Image, Text, Animated, ImageBackground, ActivityIndicator, Alert, FlatList as RNFlatList, ScrollView as RNScrollView, TouchableOpacity as RNTouchableOpacity } from 'react-native';
 import showActionSheet from './utils/showActionSheet';
 import { FadeScaleImage, FadeScaleText, DraggableCardInHand, DraggableCardInPopup, DraggableCardOnField, RequestAccessToOpponentGraveyardPopup } from "./ComplexComponents"
 import { connect } from 'react-redux';
@@ -28,6 +28,8 @@ import { isXyzMonster, xyzRequirement, countText, materialProblem, asMaterials }
 const TOP_INSET = (initialWindowMetrics && initialWindowMetrics.insets.top) || 0
 // Height of the Xyz Material pictures under an examined card.
 const XYZ_MATERIAL_HEIGHT = Dimensions.get("window").height * 0.15
+const XYZ_MATERIAL_WIDTH = XYZ_MATERIAL_HEIGHT * 0.686
+const XYZ_ROW_WIDTH = Dimensions.get("window").width * 0.86
 // The cards in those popups' rows: each card (see DraggableCardInPopup) is at least 20% of the screen, or a 195-point picture
 // that hangs 20 points lower, whichever is taller.
 const POPUP_CARD_ROW_HEIGHT = Math.max(Dimensions.get("window").height * 0.20, 300 * 0.65 + 20)
@@ -1472,25 +1474,27 @@ class DraggableDuelingRoomPage extends Component {
                                     />}
                                 </TouchableOpacity>
                                 {this.state.examinedCard && (this.state.examinedCard.xyzMaterials || []).length > 0 &&
-                                    <View style={{ marginTop: 10, width: Dimensions.get("window").width * 0.86, alignItems: "center" }}>
+                                    <View style={{ marginTop: 10, width: XYZ_ROW_WIDTH, alignItems: "center" }}>
                                         <Text style={{ fontSize: 15, fontWeight: "bold", color: "#FFF", marginBottom: 6 }}>{`Xyz Materials (${this.state.examinedCard.xyzMaterials.length})`}</Text>
-                                        {/* The materials' pictures in a row; it scrolls sideways when they don't all fit. */}
-                                        <RNFlatList
+                                        {/* The materials' pictures in a row of fixed width, centred. It scrolls sideways
+                                            only when they don't all fit. (A FlatList here lost its cards when swiped.) */}
+                                        <RNScrollView
                                             horizontal
-                                            data={this.state.examinedCard.xyzMaterials}
-                                            keyExtractor={(m, i) => `${m.id}-${i}`}
+                                            scrollEnabled={this.state.examinedCard.xyzMaterials.length * (XYZ_MATERIAL_WIDTH + 8) + 8 > XYZ_ROW_WIDTH}
                                             showsHorizontalScrollIndicator={false}
-                                            style={{ flexGrow: 0, maxWidth: "100%" }}
-                                            contentContainerStyle={{ paddingHorizontal: 4 }}
-                                            renderItem={({ item: m }) => (
-                                                <FadeScaleImage
+                                            style={{ width: XYZ_ROW_WIDTH, flexGrow: 0 }}
+                                            contentContainerStyle={{ flexGrow: 1, justifyContent: "center", paddingHorizontal: 4 }}
+                                        >
+                                            {this.state.examinedCard.xyzMaterials.map((m, i) => (
+                                                <Image
+                                                    key={`${m.id}-${i}`}
                                                     accessibilityLabel={m.name}
                                                     source={{ uri: this.props.storedCards[m.id] || m.card_images[0].image_url_small }}
                                                     resizeMode="contain"
-                                                    style={{ height: XYZ_MATERIAL_HEIGHT, width: XYZ_MATERIAL_HEIGHT * 0.686, marginHorizontal: 4 }}
+                                                    style={{ height: XYZ_MATERIAL_HEIGHT, width: XYZ_MATERIAL_WIDTH, marginHorizontal: 4 }}
                                                 />
-                                            )}
-                                        />
+                                            ))}
+                                        </RNScrollView>
                                     </View>}
                             </View>
                         </DialogContent>
