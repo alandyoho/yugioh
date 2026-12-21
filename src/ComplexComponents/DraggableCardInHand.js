@@ -2,6 +2,7 @@ import React, { Component } from "react";
 import { StyleSheet, PanResponder, Animated, Image, TouchableOpacity } from "react-native";
 import * as Haptics from 'expo-haptics';
 import FadeScaleImage from "./FadeScaleImage"
+import { zoneUnderFinger } from "../utils/dropZone"
 
 export default class DraggableCardInHand extends Component {
     constructor(props) {
@@ -41,6 +42,9 @@ export default class DraggableCardInHand extends Component {
                         }
                     }
                     this.props.highlightClosestZone(closestSpot.location)
+                } else {
+                    this.props.clearZoneBackgrounds()
+                    if (this.state.overReturnToHand) this.setState({ overReturnToHand: false })
                 }
                 this.props.moveDraggedCard && this.props.moveDraggedCard(gestureState.moveX, gestureState.moveY)
             }
@@ -59,29 +63,18 @@ export default class DraggableCardInHand extends Component {
 
                 }
             },
-            onPanResponderTerminate: (evt, gestureState) => {
+            // iOS can take the touch away mid-drag (an edge swipe, a scroll starting). That is not
+            // a drop: the card stays in the hand.
+            onPanResponderTerminate: () => {
                 this.props.toggleHandZone()
                 this.props.clearZoneBackgrounds()
                 this.props.endCardDrag && this.props.endCardDrag()
-                this.setState({ selectedCard: false })
-                if (Math.abs(gestureState.dx) > 1 || Math.abs(gestureState.dy) > 1) {
-                    const closestSpot = this.closestSpot(gestureState)
-                    if (closestSpot && closestSpot.location[0] !== "cancel") {
-                        this.props.presentHandOptions(closestSpot.location, this.props.item)
-                    }
-                } else {
-
-                }
+                this.setState({ selectedCard: false, overReturnToHand: false })
             }
         });
     }
     closestSpot = (gesture) => {
-        const monsterZones = this.props.coords
-        if (monsterZones.length) {
-            const closestSpot = monsterZones.sort((zone1, zone2) => Math.hypot(zone1.coords.x - gesture.moveX, zone1.coords.y - gesture.moveY) - Math.hypot(zone2.coords.x - gesture.moveX, zone2.coords.y - gesture.moveY))
-            return closestSpot[0]
-        }
-        return null
+        return zoneUnderFinger(this.props.coords, gesture.moveX, gesture.moveY)
     }
     examineCard = () => {
         Haptics.impactAsync("heavy")

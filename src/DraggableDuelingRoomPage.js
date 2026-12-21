@@ -19,6 +19,7 @@ import CardFlip from './react-native-card-flip';
 import ShakeEventExpo from "./ShakeGestureLogic"
 import setNativeProps from './utils/setNativeProps';
 import removeFirst from './utils/removeFirst';
+import { zoneFromMeasure, LIFT_GAP } from './utils/dropZone';
 import { Asset } from 'expo-asset';
 import { initialWindowMetrics } from 'react-native-safe-area-context';
 import { isExtraDeckCard } from './utils/extraDeck';
@@ -232,29 +233,29 @@ class DraggableDuelingRoomPage extends Component {
         let zones = []
         for (let i = 1; i < 6; i++) {
             this[`_m1${i}`].measure((x, y, width, height, pageX, pageY) => {
-                zones.push({ location: ["m1", i], coords: { x: pageX, y: pageY + height } })
+                zones.push(zoneFromMeasure(["m1", i], { x: pageX, y: pageY + height }, width, height, pageX, pageY))
             })
             this[`_st${i}`].measure((x, y, width, height, pageX, pageY) => {
-                zones.push({ location: ["st", i], coords: { x: pageX, y: pageY + height } })
+                zones.push(zoneFromMeasure(["st", i], { x: pageX, y: pageY + height }, width, height, pageX, pageY))
             })
         }
         this[`_cancel0`].measure((x, y, width, height, pageX, pageY) => {
-            zones.push({ location: ["cancel", 0], coords: { x: pageX + width / 2, y: pageY + height / 2 } })
+            zones.push(zoneFromMeasure(["cancel", 0], { x: pageX + width / 2, y: pageY + height / 2 }, width, height, pageX, pageY))
         })
         this[`_banishedZone0`].measure((x, y, width, height, pageX, pageY) => {
-            zones.push({ location: ["banishedZone", 0], coords: { x: pageX, y: pageY + height } })
+            zones.push(zoneFromMeasure(["banishedZone", 0], { x: pageX, y: pageY + height }, width, height, pageX, pageY))
         })
         this[`_graveyard0`].measure((x, y, width, height, pageX, pageY) => {
-            zones.push({ location: ["graveyard", 0], coords: { x: pageX, y: pageY + height } })
+            zones.push(zoneFromMeasure(["graveyard", 0], { x: pageX, y: pageY + height }, width, height, pageX, pageY))
         })
         this[`_st6`].measure((x, y, width, height, pageX, pageY) => {
-            zones.push({ location: ["st", 6], coords: { x: pageX + width / 2, y: pageY + height / 2 } })
+            zones.push(zoneFromMeasure(["st", 6], { x: pageX + width / 2, y: pageY + height / 2 }, width, height, pageX, pageY))
         })
         this[`_mainDeck0`].measure((x, y, width, height, pageX, pageY) => {
-            zones.push({ location: ["mainDeck", 0], coords: { x: pageX + width / 2, y: pageY + height / 2 } })
+            zones.push(zoneFromMeasure(["mainDeck", 0], { x: pageX + width / 2, y: pageY + height / 2 }, width, height, pageX, pageY))
         })
         this[`_extraDeck0`].measure((x, y, width, height, pageX, pageY) => {
-            zones.push({ location: ["extraDeck", 0], coords: { x: pageX + width / 2, y: pageY + height / 2 } })
+            zones.push(zoneFromMeasure(["extraDeck", 0], { x: pageX + width / 2, y: pageY + height / 2 }, width, height, pageX, pageY))
         })
         this.setState({ coords: zones })
     }
@@ -268,7 +269,7 @@ class DraggableDuelingRoomPage extends Component {
         }
     }
     moveDraggedCard = (pageX, pageY) => {
-        this.dragPosition.setValue({ x: pageX - this.rootOffset.x - DRAGGED_CARD_WIDTH / 2, y: pageY - this.rootOffset.y - DRAGGED_CARD_HEIGHT / 2 })
+        this.dragPosition.setValue({ x: pageX - this.rootOffset.x - DRAGGED_CARD_WIDTH / 2, y: pageY - this.rootOffset.y - DRAGGED_CARD_HEIGHT - LIFT_GAP })
     }
     beginCardDrag = (item, pageX, pageY) => {
         this.moveDraggedCard(pageX, pageY)
