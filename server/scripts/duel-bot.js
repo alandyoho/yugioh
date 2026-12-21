@@ -53,17 +53,32 @@ log(`Waiting for ${HOST} to open a duel room (API ${API})…`);
 let room;
 for (;;) {
   room = await getDoc(api, 'rooms', HOST);
-  if (room && room.opponent === '' && typeof room.lastSeen === 'number' && Date.now() - room.lastSeen < ROOM_FRESH_MS) break;
+  const fresh = room && typeof room.lastSeen === 'number' && Date.now() - room.lastSeen < ROOM_FRESH_MS;
+  // A room that already lists the bot is one it was in before a restart: pick it back up.
+  if (fresh && (room.opponent === '' || room.opponent === BOT)) break;
   await sleep(3000);
 }
-await api.update('rooms', HOST, { opponent: BOT });
-await api.update('users', BOT, { hostedBy: HOST });
-log(`Joined ${HOST}'s room.`);
-
-// Opening hand.
-const hand = deck.splice(0, 5);
-await api.update('rooms', HOST, { 'guestBoard.hand': hand });
-log(`Drew opening hand: ${hand.map((c) => c.name).join(', ')}`);
+const resuming = room.opponent === BOT && !!room.duel;
+if (resuming) {
+  // Take out of the Deck every card already in the bot's hand, on its field or in its piles.
+  const board = room.guestBoard || {};
+  const slots = (row) => (row || []).filter((c) => c && c.exists);
+  const used = [...(board.hand || []), ...slots(board.m1), ...slots(board.st), ...(board.graveyard || []), ...(board.banishedZone || []),
+    ...slots(board.m1).flatMap((c) => c.xyzMaterials || [])];
+  for (const card of used) {
+    const i = deck.findIndex((c) => c.id === card.id);
+    if (i >= 0) deck.splice(i, 1);
+  }
+  log(`Rejoined ${HOST}'s duel after a restart (${deck.length} cards left in the Deck).`);
+} else {
+  await api.update('rooms', HOST, { opponent: BOT });
+  await api.update('users', BOT, { hostedBy: HOST });
+  log(`Joined ${HOST}'s room.`);
+  // Opening hand.
+  const hand = deck.splice(0, 5);
+  await api.update('rooms', HOST, { 'guestBoard.hand': hand });
+  log(`Drew opening hand: ${hand.map((c) => c.name).join(', ')}`);
+}
 
 let latest = await getDoc(api, 'rooms', HOST);
 
