@@ -154,7 +154,7 @@ async function playTurn(duel) {
     const targets = MONSTER_SLOTS.filter((i) => them.m1[i]?.exists);
     if (!targets.length) {
       them.lifePoints = Math.max(0, them.lifePoints - atk(attacker));
-      await patch({ 'hostBoard.lifePoints': them.lifePoints });
+      await patch({ 'hostBoard.lifePoints': them.lifePoints, 'duel.battle': { by: BOT, attacker: attacker.name, target: null } });
       log(`${attacker.name} attacks directly for ${atk(attacker)} (you: ${them.lifePoints} LP)`);
       continue;
     }
@@ -167,7 +167,7 @@ async function playTurn(duel) {
       them.lifePoints = Math.max(0, them.lifePoints - (atk(attacker) - atk(target)));
       them.graveyard.push(asGraveCard(target));
       them.m1[t] = emptySlot();
-      await patch({ 'hostBoard.m1': them.m1, 'hostBoard.graveyard': them.graveyard, 'hostBoard.lifePoints': them.lifePoints });
+      await patch({ 'hostBoard.m1': them.m1, 'hostBoard.graveyard': them.graveyard, 'hostBoard.lifePoints': them.lifePoints, 'duel.battle': { by: BOT, attacker: attacker.name, target: target.name } });
       log(`${attacker.name} destroys your ${target.name} (you: ${them.lifePoints} LP)`);
     } else if (inDefense.length && atk(attacker) >= 1500) {
       const t = inDefense[0];
@@ -175,12 +175,12 @@ async function playTurn(duel) {
       if (atk(attacker) > def(target)) {
         them.graveyard.push(asGraveCard(target));
         them.m1[t] = emptySlot();
-        await patch({ 'hostBoard.m1': them.m1, 'hostBoard.graveyard': them.graveyard });
+        await patch({ 'hostBoard.m1': them.m1, 'hostBoard.graveyard': them.graveyard, 'duel.battle': { by: BOT, attacker: attacker.name, target: target.set ? 'a face-down monster' : target.name } });
         log(`${attacker.name} destroys your defending ${target.name}`);
       } else {
         them.m1[t] = { ...target, set: false }; // the attack flips it face-up
         me.lifePoints = Math.max(0, me.lifePoints - (def(target) - atk(attacker)));
-        await patch({ 'hostBoard.m1': them.m1, 'guestBoard.lifePoints': me.lifePoints });
+        await patch({ 'hostBoard.m1': them.m1, 'guestBoard.lifePoints': me.lifePoints, 'duel.battle': { by: BOT, attacker: attacker.name, target: target.set ? 'a face-down monster' : target.name } });
         log(`${attacker.name} bounces off your ${target.name} (bot: ${me.lifePoints} LP)`);
       }
     }

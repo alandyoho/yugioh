@@ -55,6 +55,12 @@ export default class DraggableCardOnField extends Component {
                     this.props.clearZoneBackgrounds()
                     if (this.state.overReturnToHand) this.setState({ overReturnToHand: false })
                 }
+                // Over the opponent's side in your Battle Phase: dropping here declares an attack.
+                const attacking = !closestSpot && this.attackPossible(gestureState)
+                if (attacking !== !!this.overOpponent) {
+                    this.overOpponent = attacking
+                    if (this.props.onAttackHover) this.props.onAttackHover(attacking)
+                }
                 this.state.pan.setValue({ x: Number.isFinite(gestureState.dx) ? gestureState.dx : 0, y: (Number.isFinite(gestureState.dy) ? gestureState.dy : 0) + (this.liftY || 0) })
             },
             onPanResponderRelease: (evt, gestureState) => {
@@ -64,9 +70,13 @@ export default class DraggableCardOnField extends Component {
                 if (this.state.overReturnToHand) this.setState({ overReturnToHand: false })
 
                 const closestSpot = this.closestSpot(gestureState)
+                const attacking = !closestSpot && this.attackPossible(gestureState)
+                this.endAttackHover()
                 if (closestSpot) {
                     this.props.manageCardOnField(this.props.zoneLocation, closestSpot.location, this.props.item)
                     // this.props.presentCardOptions(closestSpot.location, this.props.item)
+                } else if (attacking) {
+                    this.props.declareAttack(this.props.zoneLocation)
                 }
 
                 Animated.spring(            //Step 1
@@ -76,6 +86,7 @@ export default class DraggableCardOnField extends Component {
             },
             // iOS can take the touch away mid-drag: the card goes back to its zone.
             onPanResponderTerminate: () => {
+                this.endAttackHover()
                 this.props.toggleHandZone()
                 this.props.clearZoneBackgrounds()
                 this.props.lowerSelectedZone(this.props.zoneLocation)
@@ -91,6 +102,12 @@ export default class DraggableCardOnField extends Component {
     examineCard = () => {
         Haptics.impactAsync("heavy")
         this.props.examineCard(this.props.item, this.props.zoneLocation)
+    }
+    attackPossible = (gesture) => !!(this.props.canDeclareAttack && this.props.isOverOpponent &&
+        this.props.canDeclareAttack(this.props.zoneLocation) && this.props.isOverOpponent(gesture.moveY))
+    endAttackHover = () => {
+        if (this.overOpponent && this.props.onAttackHover) this.props.onAttackHover(false)
+        this.overOpponent = false
     }
     closestSpot = (gesture) => {
         return zoneUnderFinger(this.props.coords, gesture.moveX, gesture.moveY)
