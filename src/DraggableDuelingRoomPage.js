@@ -207,14 +207,14 @@ class DraggableDuelingRoomPage extends Component {
         let zones = []
         if (!this.state.extraDeckPopupVisible) {
             this[`_SendToBanishedZone0`].measure((x, y, width, height, pageX, pageY) => {
-                zones.push({ location: ["SendToBanishedZone", 0], coords: { x: pageX + width / 2, y: pageY + height / 2 } })
+                zones.push(zoneFromMeasure(["SendToBanishedZone", 0], { x: pageX + width / 2, y: pageY + height / 2 }, width, height, pageX, pageY))
             })
             this[`_SendToGraveyard0`].measure((x, y, width, height, pageX, pageY) => {
-                zones.push({ location: ["SendToGraveyard", 0], coords: { x: pageX + width / 2, y: pageY + height / 2 } })
+                zones.push(zoneFromMeasure(["SendToGraveyard", 0], { x: pageX + width / 2, y: pageY + height / 2 }, width, height, pageX, pageY))
             })
         }
         this[`_MainDeckView0`].measure((x, y, width, height, pageX, pageY) => {
-            zones.push({ location: ["MainDeckView", 0], coords: { x: pageX + width / 2, y: pageY + height / 2 } })
+            zones.push(zoneFromMeasure(["MainDeckView", 0], { x: pageX + width / 2, y: pageY + height / 2 }, width, height, pageX, pageY))
         })
         this.setState({ popupZoneCoords: zones })
     }
