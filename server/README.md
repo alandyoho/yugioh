@@ -94,7 +94,8 @@ the Pi from `~/yugioh-server`, with Node 24 on the PATH):
 
 - **`node scripts/import-structure-decks.js [player] [--force]`** builds the practice decks
   from `scripts/structure-decks.json`, the 2009 starter decks (the game follows Master Rule 2,
-  and all their cards came out before 2014-07-10): "Yugi Reloaded Starter Deck" (46 cards) in
+  and all their cards came out before 2014-07-10): "Yugi Reloaded Starter Deck" (46 cards),
+  "Dawn of the Xyz Starter Deck" (40 + 3 Xyz) and "5D's 2009 Starter Deck" (40 + 3 Synchro) in
   `player`'s account (default `yugi`), and "Kaiba Reloaded Starter Deck" (48 cards) in the
   bot's account. Card data comes from YGOPRODeck; pictures are copied to this server.
 - **`node scripts/duel-bot.js [host] [--turns=5] [--quiet=15]`** is a practice opponent,

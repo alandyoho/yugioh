@@ -4,8 +4,10 @@
 //
 // The game follows Master Rule 2, so these are the 2009 starter decks, whose cards all came out
 // in English before Master Rule 3 (the deck builder only offers cards released before
-// 2014-07-10). "Yugi Reloaded Starter Deck" (46 cards) goes to <player> (default "yugi"), and
-// "Kaiba Reloaded Starter Deck" (48 cards) to the duel bot's account. Card data comes from
+// 2014-07-10). <player> (default "yugi") gets "Yugi Reloaded Starter Deck" (46 cards) and two
+// decks with an Extra Deck, for trying Xyz and Synchro Summons: "Dawn of the Xyz Starter
+// Deck" (40 main, 3 Xyz, 2011) and "5D's 2009 Starter Deck" (40 main, 3 Synchro). The duel
+// bot's account gets "Kaiba Reloaded Starter Deck" (48 cards). Card data comes from
 // YGOPRODeck, like the app's search; pictures are copied to this server the same way the deck
 // builder does. An existing deck of the same name is left alone unless --force is given.
 import fs from 'node:fs';
@@ -72,4 +74,6 @@ async function buildDeck(api, owner, deckName) {
 
 const bot = await botLogin();
 await buildDeck(bot.api, player, 'Yugi Reloaded Starter Deck');
+await buildDeck(bot.api, player, 'Dawn of the Xyz Starter Deck');
+await buildDeck(bot.api, player, "5D's 2009 Starter Deck");
 await buildDeck(bot.api, bot.username, 'Kaiba Reloaded Starter Deck');
