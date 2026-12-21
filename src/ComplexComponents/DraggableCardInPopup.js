@@ -62,7 +62,7 @@ export default class DraggableCardInPopup extends Component {
                 this.props.toggleHandZone()
                 this.setState({ selectedCard: false, overReturnToHand: false })
                 const closestSpot = (Math.abs(gestureState.dx) > 1 || Math.abs(gestureState.dy) > 1) ? this.closestSpot(gestureState) : null
-                if (closestSpot) {
+                if (closestSpot && !this.staysPut(closestSpot.location[0])) {
                     Animated.timing(this.state.opacity, {
                         toValue: 0,
                         duration: 500,
@@ -92,6 +92,18 @@ export default class DraggableCardInPopup extends Component {
             return zoneUnderFinger(this.props.popupZoneCoords, gesture.moveX, gesture.moveY) || nearestZone(this.props.popupZoneCoords, gesture.moveX, gesture.moveY)
         }
         return zoneUnderFinger(this.props.coords, gesture.moveX, gesture.moveY)
+    }
+    // Dropped where it already is (its own popup's row, its own zone on the board, or the Extra
+    // Deck onto the Main Deck, which is refused): nothing moves, so the card must not fade out.
+    staysPut = (target) => {
+        const from = this.props.location
+        const zoneOf = { SendToBanishedZone: "banishedZone", SendToGraveyard: "graveyard", MainDeckView: "mainDeck", ExtraDeckView: "extraDeck" }
+        return target === from || zoneOf[from] === target || (from === "ExtraDeckView" && target === "MainDeckView")
+    }
+    // The row reuses each slot for whichever card is now in that place, so a slot that faded
+    // out a card that moved away must show the next card.
+    componentDidUpdate(prevProps) {
+        if (prevProps.item !== this.props.item) this.state.opacity.setValue(1)
     }
     // Let go over nothing: show the popup again, with the card back in its row.
     putBack = () => {
