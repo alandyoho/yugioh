@@ -1,0 +1,176 @@
+import React, { Component } from "react"
+import { View, Text, Modal, TouchableOpacity, StyleSheet, Animated } from "react-native"
+import { createAudioPlayer } from "expo-audio"
+
+// Life Points: a large number for each player that counts to its new value when it changes,
+// and a calculator to change it.
+
+export const LOW_LIFE_POINTS = 1000
+const COUNT_MS = 900
+
+let sound = null
+function playCountingSound() {
+    try {
+        if (!sound) sound = createAudioPlayer(require("../../assets/lp-change.wav"))
+        sound.seekTo(0)
+        sound.play()
+    } catch (error) {
+        console.log("life points sound failed", error)
+    }
+}
+
+export class LifePointsCounter extends Component {
+    constructor(props) {
+        super(props)
+        this.state = { shown: props.lifePoints }
+        this.pulse = new Animated.Value(0)
+    }
+    componentDidUpdate(prev) {
+        const { lifePoints } = this.props
+        if (typeof lifePoints !== "number" || lifePoints === prev.lifePoints) return
+        if (typeof prev.lifePoints !== "number" || typeof this.state.shown !== "number") {
+            this.setState({ shown: lifePoints })
+            return
+        }
+        this.countTo(lifePoints, lifePoints < prev.lifePoints)
+    }
+    componentWillUnmount() { cancelAnimationFrame(this.frame) }
+    countTo(target, damage) {
+        cancelAnimationFrame(this.frame)
+        const from = this.state.shown
+        const startedAt = Date.now()
+        if (this.props.soundEnabled) playCountingSound()
+        if (damage && this.props.onDamage) this.props.onDamage(from - target)
+        this.pulse.setValue(1)
+        Animated.timing(this.pulse, { toValue: 0, duration: COUNT_MS + 300, useNativeDriver: false }).start()
+        const step = () => {
+            const t = Math.min(1, (Date.now() - startedAt) / COUNT_MS)
+            this.setState({ shown: Math.round(from + (target - from) * t) })
+            if (t < 1) this.frame = requestAnimationFrame(step)
+        }
+        this.frame = requestAnimationFrame(step)
+    }
+    render() {
+        const { shown } = this.state
+        const value = typeof shown === "number" ? shown : 8000
+        const low = value <= LOW_LIFE_POINTS
+        const scale = this.pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.25] })
+        return (
+            <TouchableOpacity onPress={this.props.onPress} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} style={[styles.counter, this.props.style]}>
+                <Text style={styles.lp}>LP</Text>
+                <Animated.Text style={[styles.number, low && styles.low, { transform: [{ scale }] }]}>{Math.max(0, value)}</Animated.Text>
+            </TouchableOpacity>
+        )
+    }
+}
+
+const QUICK = [100, 500, 1000]
+
+export class LifePointsCalculator extends Component {
+    state = { target: "me", amount: "" }
+    componentDidUpdate(prev) {
+        if (this.props.visible && !prev.visible) this.setState({ target: this.props.initialTarget || "me", amount: "" })
+    }
+    press = (key) => {
+        this.setState(({ amount }) => {
+            if (key === "⌫") return { amount: amount.slice(0, -1) }
+            const next = (amount + key).replace(/^0+/, "")
+            return { amount: next.length > 6 ? amount : next }
+        })
+    }
+    add = (n) => this.setState(({ amount }) => ({ amount: String((Number(amount) || 0) + n) }))
+    apply = (newLifePoints) => {
+        const { target } = this.state
+        const player = this.props.players[target]
+        this.props.onApply(target, Math.max(0, Math.round(newLifePoints)), player)
+    }
+    render() {
+        const { visible, players, onClose } = this.props
+        if (!visible || !players) return null
+        const { target, amount } = this.state
+        const player = players[target]
+        const current = typeof player.lifePoints === "number" ? player.lifePoints : 8000
+        const n = Number(amount) || 0
+        return (
+            <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+                <View style={styles.dim}>
+                    <View style={styles.box}>
+                        <View style={styles.tabs}>
+                            {["me", "them"].map(key => (
+                                <TouchableOpacity key={key} onPress={() => this.setState({ target: key })} style={[styles.tab, target === key && styles.tabOn]}>
+                                    <Text style={[styles.tabName, target === key && styles.tabTextOn]} numberOfLines={1}>{key === "me" ? "You" : players.them.name}</Text>
+                                    <Text style={[styles.tabLp, target === key && styles.tabTextOn]}>{players[key].lifePoints ?? 8000}</Text>
+                                </TouchableOpacity>
+                            ))}
+                        </View>
+                        <Text style={styles.amount}>{amount || "0"}</Text>
+                        <View style={styles.quickRow}>
+                            {QUICK.map(q => (
+                                <TouchableOpacity key={q} onPress={() => this.add(q)} style={styles.quick}><Text style={styles.quickText}>+{q}</Text></TouchableOpacity>
+                            ))}
+                        </View>
+                        <View style={styles.pad}>
+                            {["1", "2", "3", "4", "5", "6", "7", "8", "9", "00", "0", "⌫"].map(key => (
+                                <TouchableOpacity key={key} onPress={() => this.press(key)} style={styles.key}><Text style={styles.keyText}>{key}</Text></TouchableOpacity>
+                            ))}
+                        </View>
+                        <View style={styles.actions}>
+                            <TouchableOpacity disabled={!n} onPress={() => this.apply(current - n)} style={[styles.action, styles.damage, !n && styles.off]}>
+                                <Text style={styles.actionText}>− {n || ""}</Text>
+                                <Text style={styles.actionSub}>Damage / pay</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity disabled={!n} onPress={() => this.apply(current + n)} style={[styles.action, styles.gain, !n && styles.off]}>
+                                <Text style={styles.actionText}>+ {n || ""}</Text>
+                                <Text style={styles.actionSub}>Gain</Text>
+                            </TouchableOpacity>
+                        </View>
+                        <View style={styles.actions}>
+                            <TouchableOpacity onPress={() => this.apply(Math.ceil(current / 2))} style={[styles.action, styles.plain]}>
+                                <Text style={[styles.actionText, styles.plainText]}>Halve</Text>
+                                <Text style={[styles.actionSub, styles.plainText]}>{current} → {Math.ceil(current / 2)}</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity disabled={!amount} onPress={() => this.apply(n)} style={[styles.action, styles.plain, !amount && styles.off]}>
+                                <Text style={[styles.actionText, styles.plainText]}>Set</Text>
+                                <Text style={[styles.actionSub, styles.plainText]}>to {amount || "…"}</Text>
+                            </TouchableOpacity>
+                        </View>
+                        <TouchableOpacity onPress={onClose} style={styles.close}><Text style={styles.closeText}>Cancel</Text></TouchableOpacity>
+                    </View>
+                </View>
+            </Modal>
+        )
+    }
+}
+
+const styles = StyleSheet.create({
+    counter: { alignItems: "center", backgroundColor: "rgba(255,255,255,0.85)", borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2, borderWidth: 1, borderColor: "#000" },
+    lp: { fontSize: 10, fontWeight: "800", color: "#555", marginBottom: -2 },
+    number: { fontSize: 22, fontWeight: "900", color: "#000", fontVariant: ["tabular-nums"] },
+    low: { color: "#D00000" },
+    dim: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "center", alignItems: "center" },
+    box: { width: "88%", maxWidth: 380, backgroundColor: "#FFF", borderRadius: 14, padding: 14 },
+    tabs: { flexDirection: "row", marginBottom: 8 },
+    tab: { flex: 1, marginHorizontal: 3, borderWidth: 1, borderColor: "#000", borderRadius: 8, paddingVertical: 6, alignItems: "center" },
+    tabOn: { backgroundColor: "#000" },
+    tabName: { fontSize: 13, fontWeight: "700" },
+    tabLp: { fontSize: 18, fontWeight: "900" },
+    tabTextOn: { color: "#FFF" },
+    amount: { fontSize: 40, fontWeight: "900", textAlign: "center", fontVariant: ["tabular-nums"] },
+    quickRow: { flexDirection: "row", justifyContent: "space-between", marginBottom: 6 },
+    quick: { flex: 1, marginHorizontal: 3, backgroundColor: "#EEE", borderRadius: 8, paddingVertical: 8, alignItems: "center" },
+    quickText: { fontSize: 15, fontWeight: "700" },
+    pad: { flexDirection: "row", flexWrap: "wrap" },
+    key: { width: "33.33%", paddingVertical: 10, alignItems: "center" },
+    keyText: { fontSize: 22, fontWeight: "600" },
+    actions: { flexDirection: "row", marginTop: 6 },
+    action: { flex: 1, marginHorizontal: 3, borderRadius: 8, paddingVertical: 8, alignItems: "center" },
+    damage: { backgroundColor: "#C62828" },
+    gain: { backgroundColor: "#2E7D32" },
+    plain: { borderWidth: 1, borderColor: "#000" },
+    off: { opacity: 0.35 },
+    actionText: { color: "#FFF", fontSize: 18, fontWeight: "800" },
+    actionSub: { color: "#FFF", fontSize: 11 },
+    plainText: { color: "#000" },
+    close: { marginTop: 10, alignItems: "center", paddingVertical: 6 },
+    closeText: { fontSize: 16, fontWeight: "600", color: "#555" },
+})

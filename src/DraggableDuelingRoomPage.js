@@ -10,6 +10,7 @@ import { firestore, inviteBot } from "../backend/client"
 import { TouchableOpacity, FlatList } from 'react-native-gesture-handler';
 import { GameLogic } from "./DuelingRoomPageComponents"
 import DuelStatus, { nextPhaseOf } from "./DuelingRoomPageComponents/DuelStatus"
+import { LifePointsCounter, LifePointsCalculator } from "./DuelingRoomPageComponents/LifePoints"
 import SideMenu from "./ComplexComponents/SideMenuWithButton"
 import CustomSideMenu from "./SideMenu"
 import Dialog, { DialogContent, ScaleAnimation, SlideAnimation } from './components/Dialog';
@@ -57,6 +58,7 @@ class DraggableDuelingRoomPage extends Component {
             invitingBot: false,
             duel: null,
             advancingPhase: false,
+            lifePointsCalculator: null,
             botInvited: false,
             host: "",
             opponent: "",
@@ -91,6 +93,7 @@ class DraggableDuelingRoomPage extends Component {
         }
         this.popupBackgroundColor = new Animated.Value(0)
         this.waitingForOpponentViewOpacity = new Animated.Value(0.50)
+        this.damageFlash = new Animated.Value(0)
         this.popupBackgroundColorOpacity = "#FFF"
         this.popupOpacity = 1
     }
@@ -247,6 +250,17 @@ class DraggableDuelingRoomPage extends Component {
             Alert.alert("Couldn't change phase", error.message)
         }
         this.setState({ advancingPhase: false })
+    }
+    // ---- life points ----
+    openLifePoints = (target) => this.setState({ lifePointsCalculator: target })
+    applyLifePoints = (target, lifePoints) => {
+        const board = target === "me" ? this.state.thisBoard : this.state.thatBoard
+        this.setState({ lifePointsCalculator: null })
+        updateLifePoints({ hostUsername: this.state.hostedBy, location: [board, "lifePoints"], lifePoints })
+    }
+    flashDamage = () => {
+        this.damageFlash.setValue(0.45)
+        Animated.timing(this.damageFlash, { toValue: 0, duration: 700, useNativeDriver: false }).start()
     }
     surrender = () => this.updateDuel({ "duel.surrender": this.props.user.username }).catch(error => Alert.alert("Couldn't surrender", error.message))
     storePopupZoneLocations = () => {
@@ -1321,6 +1335,13 @@ class DraggableDuelingRoomPage extends Component {
         return (
             <SideMenu openMenuOffset={HALFWIDTH} menu={<CustomSideMenu screen={"DuelingRoomPage"} navigation={this.props.navigation} leaveDuel={this.leaveDuel} />}>
                 <View style={{ flex: 1, backgroundColor: "#FFF" }} ref={v => { this.rootView = v }} onLayout={this.measureRoot} collapsable={false}>
+                    <Animated.View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, zIndex: 45, backgroundColor: "#FF0000", opacity: this.damageFlash }} />
+                    {boardsRetrieved && <LifePointsCalculator
+                        visible={!!this.state.lifePointsCalculator}
+                        initialTarget={this.state.lifePointsCalculator}
+                        players={{ me: { name: this.props.user.username, lifePoints: this.state[thisBoard].lifePoints }, them: { name: (this.state.opponentData && this.state.opponentData.username) || "Opponent", lifePoints: this.state[thatBoard].lifePoints } }}
+                        onApply={this.applyLifePoints}
+                        onClose={() => this.setState({ lifePointsCalculator: null })} />}
                     {this.state.opponent ? <DuelStatus duel={this.state.duel} me={this.props.user.username} busy={this.state.advancingPhase} onNextPhase={this.nextPhase} onSurrender={this.surrender} onLeave={this.leaveDuel} /> : null}
                     <Animated.View ref={v => this.waitingForOpponentView = v} style={{ backgroundColor: 'black', opacity: this.waitingForOpponentViewOpacity, position: 'absolute', left: 0, top: 0, right: 0, height: Dimensions.get("window").height * 12 / 32, zIndex: 20, justifyContent: "center", alignItems: "center" }}>
                         <ActivityIndicator color={"#FFF"} size={"large"} />
@@ -1375,7 +1396,11 @@ class DraggableDuelingRoomPage extends Component {
                             </View>
                         ))}
                         <View ref={view => this.userInfoView = view} style={{ position: "absolute", bottom: Dimensions.get("window").height * 0.46, left: 0, flexDirection: "column", justifyContent: "center", alignItems: "center", backgroundColor: "transparent", right: null, zIndex: 50 }}>
+                            {boardsRetrieved && <LifePointsCounter lifePoints={this.state[thisBoard].lifePoints} soundEnabled={!!(this.props.preferences && this.props.preferences.soundEffectsEnabled)} onDamage={this.flashDamage} onPress={() => this.openLifePoints("me")} style={{ marginBottom: 4 }} />}
                             <LifePointsCircle
+                                hideNumber
+                                user={this.props.user}
+                                onPress={() => this.openLifePoints("me")}
                                 toggleLifePoints={this.toggleLifePoints}
                                 value={boardsRetrieved && typeof this.state[thisBoard].lifePoints === "number" ? Math.min(359, Math.max(0, this.state[thisBoard].lifePoints) / 8000 * 359) : undefined}
                                 lifePoints={boardsRetrieved ? this.state[thisBoard].lifePoints : undefined}
@@ -1400,7 +1425,10 @@ class DraggableDuelingRoomPage extends Component {
                         <View style={{ position: "absolute", bottom: Dimensions.get("window").height * 0.55, right: 0, flexDirection: "column", justifyContent: "center", alignItems: "center" }}>
                             {this.state.opponentData &&
                                 <React.Fragment>
+                                    {boardsRetrieved && <LifePointsCounter lifePoints={this.state[thatBoard].lifePoints} soundEnabled={!!(this.props.preferences && this.props.preferences.soundEffectsEnabled)} onPress={() => this.openLifePoints("them")} style={{ marginBottom: 4 }} />}
                                     <LifePointsCircle
+                                        hideNumber
+                                        onPress={() => this.openLifePoints("them")}
                                         value={boardsRetrieved ? Math.min(359, Math.max(0, this.state[thatBoard].lifePoints) / 8000 * 359) : undefined}
                                         user={this.state.opponentData}
                                         lifePoints={boardsRetrieved && this.state[thatBoard].lifePoints}

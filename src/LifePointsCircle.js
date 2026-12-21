@@ -17,6 +17,7 @@ export default class CircleSliderContainer extends Component {
         }
     }
     toggleLifePoints = () => {
+        if (this.props.onPress) { this.props.onPress(); return }
         if (this.props.user) return
         const { width } = Dimensions.get("window")
         const expanded = this.state.btnRadius !== 3
@@ -66,9 +67,9 @@ export default class CircleSliderContainer extends Component {
                     onValueChange={this.onValueChange}
                     // component={<Image source={{ uri: this.props.imageUrl }} style={{ width: "80%", height: "80%", borderRadius: 32.5 * 0.80 }} />}
                     component={<View style={{ width: "80%", height: "80%", justifyContent: "center", alignItems: "center" }}>
-                        <View style={{ borderRadius: textInputWidth / 2, width: textInputWidth, height: textInputHeight, position: "absolute", zIndex: 1, backgroundColor: "#FFF", justifyContent: "center", alignItems: "center" }}>
+                        {!this.props.hideNumber && <View style={{ borderRadius: textInputWidth / 2, width: textInputWidth, height: textInputHeight, position: "absolute", zIndex: 1, backgroundColor: "#FFF", justifyContent: "center", alignItems: "center" }}>
                             <TextInput style={{ fontSize: textInputHeight * 0.80 }} keyboardType={"numeric"} value={String((this.state.btnRadius !== 3 ? value : null) ?? this.props.lifePoints ?? 8000)} />
-                        </View>
+                        </View>}
                         {this.state.btnRadius === 3 && <FadeImage source={{ uri: this.props.imageUrl }} style={{ width: "100%", height: "100%", borderRadius: (sliderRadius * 2 + sliderWidth) / 2 * 0.80 }} />}
                     </View>}
                 />
