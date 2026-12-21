@@ -1,0 +1,176 @@
+// The duel itself: who goes first, whose turn and phase it is, what happened, and who won.
+// It lives in room.duel and the server keeps it up to date on every write to a room, so every
+// screen and the practice bot see the same thing.
+//
+//   room.duel = {
+//     startedAt, coin: 'heads' | 'tails', firstPlayer,
+//     turn, turnPlayer, phase,           // phase: one of PHASES
+//     surrender, deckOut,                // written by a player's screen: that player loses
+//     result: null | { winner, loser, reason }   // winner and loser are null for a draw
+//     log: [{ at, text }]                // oldest first, last LOG_LIMIT entries
+//   }
+//
+// Players write turn, turnPlayer and phase themselves (the "Next phase" button); the server
+// adds the coin toss, the log and the result.
+
+export const PHASES = ['draw', 'standby', 'main1', 'battle', 'main2', 'end'];
+export const PHASE_NAMES = { draw: 'Draw Phase', standby: 'Standby Phase', main1: 'Main Phase 1', battle: 'Battle Phase', main2: 'Main Phase 2', end: 'End Phase' };
+export const LOG_LIMIT = 200;
+
+const BOARDS = ['hostBoard', 'guestBoard'];
+const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
+const present = (slot) => {
+  const card = cardIn(slot);
+  return card && card.exists ? card : null;
+};
+const sameCard = (a, b) => a && b && a.id === b.id;
+const position = (c) => (c.defensePosition ? 'Defense Position' : 'Attack Position');
+
+function ownerOf(room, board) {
+  return board === 'hostBoard' ? room.host : room.opponent;
+}
+
+function newDuel(room, now, random) {
+  const coin = random() < 0.5 ? 'heads' : 'tails';
+  // Heads: the host goes first.
+  const firstPlayer = coin === 'heads' ? room.host : room.opponent;
+  return {
+    startedAt: now,
+    coin,
+    firstPlayer,
+    turn: 1,
+    turnPlayer: firstPlayer,
+    phase: 'draw',
+    surrender: null,
+    deckOut: null,
+    result: null,
+    log: [{ at: now, text: `Coin toss: ${coin === 'heads' ? 'Heads' : 'Tails'}. ${firstPlayer} goes first.` }],
+  };
+}
+
+// What changed in one row of zones (Monster or Spell & Trap), as log lines.
+function describeRow(name, zone, before = [], after = []) {
+  const lines = [];
+  const removed = [];
+  const added = [];
+  const count = Math.max(before.length, after.length);
+  for (let i = 0; i < count; i++) {
+    const was = present(before[i]);
+    const now = present(after[i]);
+    if (was && now && sameCard(was, now)) {
+      if (was.set && !now.set) {
+        lines.push(zone === 'm1' ? `${name} flipped ${now.name} face-up.` : `${name} activated ${now.name}.`);
+      } else if (!was.set && now.set) {
+        lines.push(`${name} set ${zone === 'm1' ? 'a monster' : 'a card'} face-down.`);
+      } else if (zone === 'm1' && !!was.defensePosition !== !!now.defensePosition && !now.set) {
+        lines.push(`${name} changed ${now.name} to ${position(now)}.`);
+      }
+      continue;
+    }
+    if (was) removed.push(was);
+    if (now) added.push(now);
+  }
+  for (const card of added) {
+    // A card that only moved to another zone of the same row isn't news.
+    const moved = removed.findIndex((r) => sameCard(r, card));
+    if (moved !== -1) { removed.splice(moved, 1); continue; }
+    if (zone === 'm1') {
+      if (card.set) lines.push(`${name} set a monster.`);
+      else if (Array.isArray(card.xyzMaterials) && card.xyzMaterials.length) lines.push(`${name} Xyz Summoned ${card.name}.`);
+      else lines.push(`${name} summoned ${card.name}${card.defensePosition ? ' in Defense Position' : ''}.`);
+    } else if (card.set) {
+      lines.push(`${name} set a card.`);
+    } else {
+      lines.push(`${name} activated ${card.name}.`);
+    }
+  }
+  return lines;
+}
+
+const names = (cards) => {
+  const list = cards.map((c) => c.name);
+  return list.length <= 2 ? list.join(' and ') : `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`;
+};
+
+// What changed on one player's side of the field, as log lines.
+function describeBoard(name, before, after, duel) {
+  if (!before || !after) return [];
+  const lines = [];
+  lines.push(...describeRow(name, 'm1', before.m1, after.m1));
+  lines.push(...describeRow(name, 'st', before.st, after.st));
+
+  const grew = (zone) => {
+    const was = Array.isArray(before[zone]) ? before[zone].length : 0;
+    const now = Array.isArray(after[zone]) ? after[zone] : [];
+    return now.length > was ? now.slice(was) : [];
+  };
+  const toGraveyard = grew('graveyard');
+  if (toGraveyard.length) lines.push(`${names(toGraveyard)} ${toGraveyard.length === 1 ? 'was' : 'were'} sent to ${name}'s graveyard.`);
+  const banished = grew('banishedZone');
+  if (banished.length) lines.push(`${names(banished)} ${banished.length === 1 ? 'was' : 'were'} banished.`);
+
+  const handBefore = Array.isArray(before.hand) ? before.hand.length : 0;
+  const handAfter = Array.isArray(after.hand) ? after.hand.length : 0;
+  if (handAfter > handBefore) {
+    const n = handAfter - handBefore;
+    const dealt = Array.isArray(duel.dealt) ? duel.dealt : [];
+    if (handBefore === 0 && !dealt.includes(name)) {
+      duel.dealt = [...dealt, name];
+      lines.push(`${name} drew their opening hand.`);
+    } else if (duel.phase === 'draw' && duel.turnPlayer === name && n === 1) lines.push(`${name} drew a card.`);
+    else lines.push(`${name} added ${n === 1 ? 'a card' : `${n} cards`} to their hand.`);
+  }
+
+  if (typeof before.lifePoints === 'number' && typeof after.lifePoints === 'number' && before.lifePoints !== after.lifePoints) {
+    const diff = after.lifePoints - before.lifePoints;
+    lines.push(`${name}: ${before.lifePoints} → ${after.lifePoints} LP (${diff > 0 ? '+' : '−'}${Math.abs(diff)}).`);
+  }
+  return lines;
+}
+
+function decideResult(room, duel) {
+  if (duel.result) return null;
+  const players = [room.host, room.opponent];
+  const other = (p) => (p === room.host ? room.opponent : room.host);
+  if (players.includes(duel.surrender)) return { winner: other(duel.surrender), loser: duel.surrender, reason: `${duel.surrender} surrendered` };
+  if (players.includes(duel.deckOut)) return { winner: other(duel.deckOut), loser: duel.deckOut, reason: `${duel.deckOut} couldn't draw a card` };
+  const lp = (board) => (room[board] && typeof room[board].lifePoints === 'number' ? room[board].lifePoints : 1);
+  const hostOut = lp('hostBoard') <= 0;
+  const guestOut = lp('guestBoard') <= 0;
+  if (hostOut && guestOut) return { winner: null, loser: null, reason: 'Both players reached 0 Life Points' };
+  if (hostOut) return { winner: room.opponent, loser: room.host, reason: `${room.host}'s Life Points reached 0` };
+  if (guestOut) return { winner: room.host, loser: room.opponent, reason: `${room.opponent}'s Life Points reached 0` };
+  return null;
+}
+
+export function applyDuelRules(previous, next, { now = Date.now(), random = Math.random } = {}) {
+  if (!next) return next;
+  // No opponent (yet, or any more): no duel.
+  if (!next.opponent) {
+    if (!next.duel) return next;
+    const { duel, ...rest } = next;
+    return rest;
+  }
+  const opponentJustJoined = !previous || previous.opponent !== next.opponent;
+  if (!next.duel || opponentJustJoined) return { ...next, duel: newDuel(next, now, random) };
+
+  const before = previous.duel || {};
+  const duel = { ...next.duel };
+  const lines = [];
+
+  if (duel.turn !== before.turn || duel.turnPlayer !== before.turnPlayer) {
+    lines.push(`Turn ${duel.turn}: ${duel.turnPlayer}'s turn.`);
+  } else if (duel.phase !== before.phase && duel.phase === 'battle') {
+    lines.push(`${duel.turnPlayer} entered the Battle Phase.`);
+  }
+  for (const board of BOARDS) lines.push(...describeBoard(ownerOf(next, board), previous[board], next[board], duel));
+
+  const result = decideResult(next, duel);
+  if (result) {
+    duel.result = result;
+    lines.push(result.winner ? `${result.winner} wins! ${result.reason}.` : `The duel is a draw. ${result.reason}.`);
+  }
+
+  if (lines.length) duel.log = [...(Array.isArray(duel.log) ? duel.log : []), ...lines.map((text) => ({ at: now, text }))].slice(-LOG_LIMIT);
+  return { ...next, duel };
+}

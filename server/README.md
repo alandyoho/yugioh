@@ -98,11 +98,12 @@ the Pi from `~/yugioh-server`, with Node 24 on the PATH):
   "Dawn of the Xyz Starter Deck" (40 + 3 Xyz) and "5D's 2009 Starter Deck" (40 + 3 Synchro) in
   `player`'s account (default `yugi`), and "Kaiba Reloaded Starter Deck" (48 cards) in the
   bot's account. Card data comes from YGOPRODeck; pictures are copied to this server.
-- **`node scripts/duel-bot.js [host] [--turns=5] [--quiet=15]`** is a practice opponent,
-  `kaiba-bot`. It waits for `host` to open a duel room, joins with the Kaiba deck, and
-  plays `--turns` turns. The app has no turn button, so the bot takes its turn once the host
-  has changed their side of the board and then left it alone for `--quiet` seconds. It
-  stops when a player reaches 0 LP or the host leaves the room.
+- **`node scripts/duel-bot.js [host] [--turns=N]`** is a practice opponent, `kaiba-bot`.
+  It waits for `host` to open a duel room, joins with the Kaiba deck, and plays its turns
+  when the duel (kept by the server in `room.duel`) says it's the bot's turn, going through
+  the phases and ending its turn. It stops when the duel is over, after `--turns` of its own
+  turns if given, or when the host leaves the room. The app's "Play against the bot" button
+  asks the server to start it (`POST /bot/invite`), so it rarely needs starting by hand.
 
 The first run creates the bot's account; its password is kept in `data/bot-account.json`.
 To run the bot in the background on the Pi, with its log in `data/bot.log`:

@@ -1,20 +1,20 @@
 // A practice opponent: waits for <host> (default "yugi") to open a duel room, joins it with
-// the bot's "Kaiba Reloaded Starter Deck", and plays <turns> turns (default 5).
+// the bot's "Kaiba Reloaded Starter Deck", and duels until someone wins (or for --turns of
+// its own turns, if given).
 //
-//   node scripts/duel-bot.js [host] [--turns=5] [--quiet=15]
+//   node scripts/duel-bot.js [host] [--turns=N]
 //
-// The app has no turn button, so the bot treats your turn as over once you've changed your
-// side of the board and then left it alone for --quiet seconds. On its turn it draws, normal
-// summons its strongest monster (tributing when needed), sets a spell or trap, and attacks
-// where it would win. It writes the room the same way the drag-and-drop duel screen does.
-// It stops when its turns are done, a player hits 0, or the host leaves (room deleted).
+// The server tosses the coin and keeps whose turn and phase it is in room.duel. On its turn
+// the bot goes through the phases: it draws (not on turn 1), normal summons its strongest
+// monster (tributing when needed), sets a spell or trap, attacks where it would win (not on
+// turn 1), and ends its turn. It writes the room the same way the drag-and-drop duel screen
+// does. It stops when the duel is over or the host leaves (room deleted).
 import { API, botLogin, getDoc, isExtraDeckCard, sleep } from './lib.js';
 
 const args = process.argv.slice(2);
 const flag = (name, def) => Number((args.find((a) => a.startsWith(`--${name}=`)) || '').split('=')[1]) || def;
 const HOST = args.find((a) => !a.startsWith('--')) || 'yugi';
-const TURNS = flag('turns', 5);
-const QUIET_MS = flag('quiet', 15) * 1000;
+const TURNS = flag('turns', Infinity);
 const ROOM_FRESH_MS = 2 * 60 * 1000; // same rule as the app's room list
 const DECK = 'Kaiba Reloaded Starter Deck';
 const STEP_MS = 1500; // pause between moves, so they can be followed on screen
@@ -64,21 +64,9 @@ const hand = deck.splice(0, 5);
 await api.update('rooms', HOST, { 'guestBoard.hand': hand });
 log(`Drew opening hand: ${hand.map((c) => c.name).join(', ')}`);
 
-// The host's screen deals their opening hand just after we join. Wait for it to arrive and
-// settle, so it isn't mistaken for the host's first move.
 let latest = await getDoc(api, 'rooms', HOST);
-for (let i = 0, stableFor = 0, last = ''; i < 30 && stableFor < 3; i++) {
-  await sleep(1000);
-  latest = (await getDoc(api, 'rooms', HOST)) || latest;
-  const now = JSON.stringify(latest.hostBoard);
-  stableFor = latest.hostBoard.hand.length > 0 && now === last ? stableFor + 1 : 0;
-  last = now;
-}
 
 // ---- follow the room live ----
-let hostBaseline = JSON.stringify(latest.hostBoard);
-let hostChangedAt = 0;
-let botBusy = false;
 let roomGone = false;
 const ws = new WebSocket(`${API.replace(/^http/, 'ws')}/realtime?token=${encodeURIComponent(token)}`);
 ws.addEventListener('open', () => ws.send(JSON.stringify({ type: 'subscribe', path: `rooms/${HOST}` })));
@@ -87,11 +75,6 @@ ws.addEventListener('message', (ev) => {
   if (msg.type !== 'snapshot' || msg.path !== `rooms/${HOST}`) return;
   if (!msg.exists || msg.data.opponent !== BOT) { roomGone = true; return; }
   latest = msg.data;
-  const hostNow = JSON.stringify(latest.hostBoard);
-  if (!botBusy && hostNow !== hostBaseline) {
-    hostBaseline = hostNow;
-    hostChangedAt = Date.now();
-  }
 });
 ws.addEventListener('close', () => { if (!roomGone) log('Live connection closed.'); });
 
@@ -100,18 +83,28 @@ async function patch(fields) {
   await sleep(STEP_MS);
 }
 
-async function playTurn(turn) {
+const phase = (name) => patch({ 'duel.phase': name });
+
+async function playTurn(duel) {
   const me = structuredClone(latest.guestBoard);
   const them = structuredClone(latest.hostBoard);
-  log(`--- Bot turn ${turn} of ${TURNS} ---`);
+  const firstTurn = duel.turn === 1;
+  log(`--- Turn ${duel.turn}: the bot's turn ---`);
 
-  // Draw.
-  if (deck.length) {
+  // Draw Phase: the player going first doesn't draw on turn 1.
+  if (!firstTurn && duel.drawnTurn !== duel.turn) {
+    if (!deck.length) {
+      await patch({ 'duel.deckOut': BOT, 'duel.drawnTurn': duel.turn });
+      log('Out of cards to draw: the bot loses.');
+      return;
+    }
     const card = deck.shift();
     me.hand.push(card);
-    await patch({ 'guestBoard.hand': me.hand });
+    await patch({ 'guestBoard.hand': me.hand, 'duel.drawnTurn': duel.turn });
     log(`Drew ${card.name} (${deck.length} left in deck)`);
   }
+  await phase('standby');
+  await phase('main1');
 
   // Normal summon: strongest monster it can pay for.
   const mine = () => MONSTER_SLOTS.filter((i) => me.m1[i]?.exists);
@@ -151,8 +144,10 @@ async function playTurn(turn) {
     log(`Set a card face-down (${card.name})`);
   }
 
-  // Battle: each attack-position monster attacks only when it wins (or hits directly).
-  for (const a of MONSTER_SLOTS) {
+  // Battle Phase (none on turn 1): each attack-position monster attacks only when it wins
+  // (or hits directly).
+  if (!firstTurn) await phase('battle');
+  for (const a of firstTurn ? [] : MONSTER_SLOTS) {
     const attacker = me.m1[a];
     if (!attacker?.exists || attacker.set || attacker.defensePosition) continue;
     if (them.lifePoints <= 0) break;
@@ -190,6 +185,8 @@ async function playTurn(turn) {
       }
     }
   }
+  if (!firstTurn) await phase('main2');
+  await phase('end');
 }
 
 process.on('SIGTERM', async () => {
@@ -201,39 +198,43 @@ process.on('SIGTERM', async () => {
   process.exit(0);
 });
 
-let turn = 0;
-log(`Your move. When you're done, leave your side alone for ${QUIET_MS / 1000} s and the bot will play.`);
+let turns = 0;
 // Live updates may not report a deleted room, so check it directly every few seconds too.
 async function checkRoom() {
   const r = await getDoc(api, 'rooms', HOST).catch(() => latest);
   if (!r || r.opponent !== BOT) roomGone = true;
+  else latest = r;
 }
+const over = () => !!(latest.duel && latest.duel.result);
+let announced = '';
 let ticks = 0;
-while (!roomGone && turn < TURNS) {
+while (!roomGone && !over() && turns < TURNS) {
   await sleep(1000);
   if (++ticks % 3 === 0) await checkRoom();
-  if (roomGone) break;
-  if (!hostChangedAt || Date.now() - hostChangedAt < QUIET_MS) continue;
-  if (latest.hostBoard.lifePoints <= 0 || latest.guestBoard.lifePoints <= 0) break;
-  turn += 1;
-  botBusy = true;
+  if (roomGone || over()) break;
+  const duel = latest.duel;
+  if (!duel) continue;
+  if (duel.turnPlayer !== BOT) {
+    const note = `${duel.turn}:${duel.turnPlayer}`;
+    if (note !== announced) { announced = note; log(`Turn ${duel.turn}: your turn. Tap "End Turn" on your screen when you're done.`); }
+    continue;
+  }
+  turns += 1;
   try {
-    await playTurn(turn);
+    await playTurn(duel);
+    latest = (await getDoc(api, 'rooms', HOST)) || latest;
+    if (!over()) await patch({ 'duel.turn': duel.turn + 1, 'duel.turnPlayer': HOST, 'duel.phase': 'draw' });
   } catch (err) {
     log('Turn failed:', err.message);
+    await sleep(5000);
   }
-  await sleep(1500);
   latest = (await getDoc(api, 'rooms', HOST)) || latest;
-  hostBaseline = JSON.stringify(latest.hostBoard);
-  hostChangedAt = 0;
-  botBusy = false;
-  log(turn < TURNS ? 'Your turn.' : `That was the bot's last turn.`);
 }
 
+const result = latest.duel && latest.duel.result;
 if (roomGone) log('The room closed; the bot left.');
-else if (latest.hostBoard.lifePoints <= 0) log('You hit 0 LP: the bot wins.');
-else if (latest.guestBoard.lifePoints <= 0) log('The bot hit 0 LP: you win!');
-else log(`Done after ${turn} turns. The bot stays in the room until you leave.`);
+else if (result) log(result.winner === BOT ? `The bot wins: ${result.reason}.` : result.winner ? `You win: ${result.reason}.` : `Draw: ${result.reason}.`);
+else log(`Done after ${turns} turns. The bot stays in the room until you leave.`);
 
 // Wait in the room until the host leaves, then tidy up.
 while (!roomGone) { await sleep(3000); await checkRoom(); }

@@ -5,6 +5,8 @@
 // player's Field Zone is destroyed and goes to that player's graveyard. (Replacing your own is
 // handled by the duel screens, which already send the old card to the graveyard.)
 
+import { applyDuelRules } from './duel.js';
+
 const BOARDS = ['hostBoard', 'guestBoard'];
 export const FIELD_ZONE = 6; // index of the Field Zone in a board's "st" row
 
@@ -69,6 +71,6 @@ export function applyXyzMaterialRule(next) {
   return result;
 }
 
-export function applyRoomRules(previous, next) {
-  return applyXyzMaterialRule(applyFieldSpellRule(previous, next));
+export function applyRoomRules(previous, next, options) {
+  return applyDuelRules(previous, applyXyzMaterialRule(applyFieldSpellRule(previous, next)), options);
 }

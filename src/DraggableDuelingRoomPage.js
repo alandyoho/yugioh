@@ -9,6 +9,7 @@ import { ROOM_HEARTBEAT_MS, keepRoomAlive, retrieveCardsFromDeck, retrieveDeckIn
 import { firestore, inviteBot } from "../backend/client"
 import { TouchableOpacity, FlatList } from 'react-native-gesture-handler';
 import { GameLogic } from "./DuelingRoomPageComponents"
+import DuelStatus, { nextPhaseOf } from "./DuelingRoomPageComponents/DuelStatus"
 import SideMenu from "./ComplexComponents/SideMenuWithButton"
 import CustomSideMenu from "./SideMenu"
 import Dialog, { DialogContent, ScaleAnimation, SlideAnimation } from './components/Dialog';
@@ -54,6 +55,8 @@ class DraggableDuelingRoomPage extends Component {
             linkZones: [],
             hostedBy: "",
             invitingBot: false,
+            duel: null,
+            advancingPhase: false,
             botInvited: false,
             host: "",
             opponent: "",
@@ -154,7 +157,7 @@ class DraggableDuelingRoomPage extends Component {
                 if (doc.exists) {
                     const room = doc.data()
                     const { guestBoard, hostBoard, opponent, host, linkZones } = room
-                    this.setState({ guestBoard, hostBoard, opponent, host, linkZones, boardsRetrieved: true })
+                    this.setState({ guestBoard, hostBoard, opponent, host, linkZones, duel: room.duel || null, boardsRetrieved: true }, () => this.maybeAutoDraw())
                     const myBoard = room[thisBoard]
 
                     if (this.state.initializeNewGame && opponent) {
@@ -203,8 +206,49 @@ class DraggableDuelingRoomPage extends Component {
         const { shallowCards, drawnCards } = GameLogic.shared.initialDraw(shuffledDeck)
         await alterBoard({ hostUsername: this.state.hostedBy, location: [this.state.thisBoard, "hand"], zone: [...drawnCards] })
 
-        this.setState({ mainDeck: shallowCards })
+        this.setState({ mainDeck: shallowCards }, () => { this.openingHandDealt = true; this.maybeAutoDraw() })
     }
+    // ---- turns and phases (the server keeps the duel in room.duel) ----
+    updateDuel = (fields) => firestore.collection("rooms").doc(this.state.hostedBy).update(fields)
+    // At the start of each of your turns but the first player's first, draw a card for you.
+    // duel.drawnTurn records it, so reloading the screen doesn't draw twice.
+    maybeAutoDraw = async () => {
+        const { duel } = this.state
+        const me = this.props.user.username
+        if (!duel || duel.result || duel.turnPlayer !== me || duel.phase !== "draw") return
+        if (duel.turn === 1 || duel.drawnTurn === duel.turn || !this.openingHandDealt) return
+        if (this.autoDrawingTurn === duel.turn) return
+        this.autoDrawingTurn = duel.turn
+        try {
+            if (!this.state.mainDeck.length) {
+                await this.updateDuel({ "duel.deckOut": me, "duel.drawnTurn": duel.turn })
+            } else {
+                await this.drawCard()
+                await this.updateDuel({ "duel.drawnTurn": duel.turn })
+            }
+        } catch (error) {
+            this.autoDrawingTurn = null
+            console.log("auto draw failed", error)
+        }
+    }
+    nextPhase = async () => {
+        const { duel, advancingPhase, host, opponent } = this.state
+        const me = this.props.user.username
+        if (!duel || duel.result || duel.turnPlayer !== me || advancingPhase) return
+        this.setState({ advancingPhase: true })
+        try {
+            const next = nextPhaseOf(duel)
+            if (next) {
+                await this.updateDuel({ "duel.phase": next })
+            } else {
+                await this.updateDuel({ "duel.turn": duel.turn + 1, "duel.turnPlayer": me === host ? opponent : host, "duel.phase": "draw" })
+            }
+        } catch (error) {
+            Alert.alert("Couldn't change phase", error.message)
+        }
+        this.setState({ advancingPhase: false })
+    }
+    surrender = () => this.updateDuel({ "duel.surrender": this.props.user.username }).catch(error => Alert.alert("Couldn't surrender", error.message))
     storePopupZoneLocations = () => {
         let zones = []
         if (!this.state.extraDeckPopupVisible) {
@@ -1275,6 +1319,7 @@ class DraggableDuelingRoomPage extends Component {
         return (
             <SideMenu openMenuOffset={HALFWIDTH} menu={<CustomSideMenu screen={"DuelingRoomPage"} navigation={this.props.navigation} leaveDuel={this.leaveDuel} />}>
                 <View style={{ flex: 1, backgroundColor: "#FFF" }} ref={v => { this.rootView = v }} onLayout={this.measureRoot} collapsable={false}>
+                    {this.state.opponent ? <DuelStatus duel={this.state.duel} me={this.props.user.username} busy={this.state.advancingPhase} onNextPhase={this.nextPhase} onSurrender={this.surrender} onLeave={this.leaveDuel} /> : null}
                     <Animated.View ref={v => this.waitingForOpponentView = v} style={{ backgroundColor: 'black', opacity: this.waitingForOpponentViewOpacity, position: 'absolute', left: 0, top: 0, right: 0, height: Dimensions.get("window").height * 12 / 32, zIndex: 20, justifyContent: "center", alignItems: "center" }}>
                         <ActivityIndicator color={"#FFF"} size={"large"} />
                         <Text style={{ color: "#FFF", fontSize: 30 }}>Waiting for opponent...</Text>

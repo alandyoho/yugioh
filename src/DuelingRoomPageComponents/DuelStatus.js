@@ -1,0 +1,209 @@
+import React, { Component } from "react"
+import { View, Text, Modal, ScrollView, Dimensions, Animated, TouchableOpacity, StyleSheet, Alert } from "react-native"
+import showActionSheet from "../utils/showActionSheet"
+
+// Whose turn and phase it is, the coin toss, the duel log and the result, drawn over the
+// middle of the duel screen. The duel itself is kept by the server in room.duel.
+
+export const PHASES = ["draw", "standby", "main1", "battle", "main2", "end"]
+const SHORT = { draw: "DP", standby: "SP", main1: "M1", battle: "BP", main2: "M2", end: "EP" }
+const LONG = { draw: "Draw Phase", standby: "Standby Phase", main1: "Main Phase 1", battle: "Battle Phase", main2: "Main Phase 2", end: "End Phase" }
+
+// The player going first has no Battle Phase on turn 1 (and so no Main Phase 2).
+export const skipsBattle = (duel) => duel && duel.turn === 1
+export function nextPhaseOf(duel) {
+    if (!duel) return null
+    if (duel.phase === "end") return null // the turn passes
+    if (duel.phase === "main1" && skipsBattle(duel)) return "end"
+    return PHASES[PHASES.indexOf(duel.phase) + 1] || "end"
+}
+
+export default class DuelStatus extends Component {
+    state = { logVisible: false, coinVisible: false, resultDismissed: false }
+    coinOpacity = new Animated.Value(0)
+
+    componentDidMount() { this.checkCoinToss() }
+    componentDidUpdate(prev) {
+        this.checkCoinToss()
+        const was = prev.duel && prev.duel.result
+        const now = this.props.duel && this.props.duel.result
+        if (!was && now && this.state.resultDismissed) this.setState({ resultDismissed: false })
+    }
+    componentWillUnmount() { clearTimeout(this.coinTimer) }
+
+    // Show the coin toss once per duel, only at its very start.
+    checkCoinToss() {
+        const { duel } = this.props
+        if (!duel || this.shownCoinFor === duel.startedAt) return
+        this.shownCoinFor = duel.startedAt
+        if (duel.turn !== 1 || duel.result) return
+        this.setState({ coinVisible: true })
+        this.coinOpacity.setValue(0)
+        Animated.timing(this.coinOpacity, { toValue: 1, duration: 400, useNativeDriver: false }).start()
+        this.coinTimer = setTimeout(() => {
+            Animated.timing(this.coinOpacity, { toValue: 0, duration: 400, useNativeDriver: false }).start(() => this.setState({ coinVisible: false }))
+        }, 3500)
+    }
+
+    openMenu = () => {
+        const finished = !!(this.props.duel && this.props.duel.result)
+        const options = finished ? ["Duel Log", "Cancel"] : ["Duel Log", "Surrender", "Cancel"]
+        showActionSheet({ options, cancelButtonIndex: options.length - 1, destructiveButtonIndex: finished ? undefined : 1 }, (index) => {
+            if (options[index] === "Duel Log") this.setState({ logVisible: true })
+            if (options[index] === "Surrender") {
+                Alert.alert("Surrender?", "Your opponent wins the duel.", [
+                    { text: "Cancel", style: "cancel" },
+                    { text: "Surrender", style: "destructive", onPress: this.props.onSurrender },
+                ])
+            }
+        })
+    }
+
+    renderBar() {
+        const { duel, me, busy } = this.props
+        const myTurn = duel.turnPlayer === me
+        const next = nextPhaseOf(duel)
+        const log = Array.isArray(duel.log) ? duel.log : []
+        const latest = log.length ? log[log.length - 1].text : ""
+        const finished = !!duel.result
+        return (
+            <View style={styles.bar}>
+                <View style={styles.row}>
+                    <Text style={styles.turn} numberOfLines={1}>
+                        {finished ? "Duel over" : `Turn ${duel.turn} · ${myTurn ? "Your turn" : `${duel.turnPlayer}'s turn`}`}
+                    </Text>
+                    <TouchableOpacity onPress={this.openMenu} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={styles.menu}>
+                        <Text style={styles.menuText}>•••</Text>
+                    </TouchableOpacity>
+                </View>
+                <View style={styles.phases}>
+                    {PHASES.map(phase => {
+                        const current = phase === duel.phase && !finished
+                        const skipped = skipsBattle(duel) && (phase === "battle" || phase === "main2")
+                        return (
+                            <View key={phase} style={[styles.chip, current && (myTurn ? styles.chipMine : styles.chipTheirs), skipped && styles.chipSkipped]}>
+                                <Text style={[styles.chipText, current && styles.chipTextCurrent]}>{SHORT[phase]}</Text>
+                            </View>
+                        )
+                    })}
+                </View>
+                {!finished && (myTurn ?
+                    <TouchableOpacity disabled={busy} onPress={this.props.onNextPhase} style={[styles.next, busy && { opacity: 0.5 }]}>
+                        <Text style={styles.nextText}>{next ? `${LONG[next]} ▸` : "End Turn ▸"}</Text>
+                    </TouchableOpacity> :
+                    <Text style={styles.waiting} numberOfLines={1}>{LONG[duel.phase]}</Text>)}
+                <TouchableOpacity onPress={() => this.setState({ logVisible: true })}>
+                    <Text style={styles.latest} numberOfLines={2}>{latest}</Text>
+                </TouchableOpacity>
+            </View>
+        )
+    }
+
+    renderLog() {
+        const log = (this.props.duel && Array.isArray(this.props.duel.log)) ? this.props.duel.log : []
+        return (
+            <Modal visible={this.state.logVisible} transparent animationType="fade" onRequestClose={() => this.setState({ logVisible: false })}>
+                <View style={styles.dim}>
+                    <View style={styles.logBox}>
+                        <Text style={styles.logTitle}>Duel Log</Text>
+                        <ScrollView style={{ flexGrow: 0 }} ref={v => { this.logScroll = v }} onContentSizeChange={() => this.logScroll && this.logScroll.scrollToEnd({ animated: false })}>
+                            {log.map((entry, i) => <Text key={i} style={styles.logLine}>{entry.text}</Text>)}
+                        </ScrollView>
+                        <TouchableOpacity onPress={() => this.setState({ logVisible: false })} style={styles.button}>
+                            <Text style={styles.buttonText}>Close</Text>
+                        </TouchableOpacity>
+                    </View>
+                </View>
+            </Modal>
+        )
+    }
+
+    renderCoin() {
+        const { duel, me } = this.props
+        if (!this.state.coinVisible || !duel) return null
+        const first = duel.firstPlayer === me ? "You go first" : `${duel.firstPlayer} goes first`
+        return (
+            <Animated.View pointerEvents="none" style={[styles.coin, { opacity: this.coinOpacity }]}>
+                <View style={styles.coinFace}><Text style={styles.coinFaceText}>{duel.coin === "heads" ? "H" : "T"}</Text></View>
+                <Text style={styles.coinTitle}>Coin toss: {duel.coin === "heads" ? "Heads" : "Tails"}</Text>
+                <Text style={styles.coinText}>{first}</Text>
+                {duel.firstPlayer === me && <Text style={styles.coinNote}>The first player doesn't draw or attack on turn 1.</Text>}
+            </Animated.View>
+        )
+    }
+
+    renderResult() {
+        const { duel, me } = this.props
+        if (!duel || !duel.result || this.state.resultDismissed) return null
+        const { winner, reason } = duel.result
+        const title = !winner ? "Draw" : winner === me ? "You Win!" : "You Lose"
+        return (
+            <View style={styles.resultDim}>
+                <View style={styles.resultBox}>
+                    <Text style={[styles.resultTitle, { color: !winner ? "#333" : winner === me ? "#1B7F3B" : "#B00020" }]}>{title}</Text>
+                    <Text style={styles.resultReason}>{reason}.</Text>
+                    <Text style={styles.resultTurns}>The duel lasted {duel.turn} {duel.turn === 1 ? "turn" : "turns"}.</Text>
+                    <TouchableOpacity onPress={this.props.onLeave} style={styles.button}>
+                        <Text style={styles.buttonText}>Leave Duel</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity onPress={() => this.setState({ resultDismissed: true })} style={[styles.button, styles.buttonPlain]}>
+                        <Text style={[styles.buttonText, { color: "#000" }]}>View the Board</Text>
+                    </TouchableOpacity>
+                </View>
+            </View>
+        )
+    }
+
+    render() {
+        const { duel } = this.props
+        if (!duel) return null
+        return (
+            <React.Fragment>
+                <View pointerEvents="box-none" style={[styles.barHolder, { top: Dimensions.get("window").height * 0.385 }]}>
+                    {this.renderBar()}
+                </View>
+                {this.renderCoin()}
+                {this.renderResult()}
+                {this.renderLog()}
+            </React.Fragment>
+        )
+    }
+}
+
+const styles = StyleSheet.create({
+    barHolder: { position: "absolute", left: 92, right: 88, zIndex: 15, alignItems: "center" },
+    bar: { width: "100%", backgroundColor: "rgba(255,255,255,0.92)", borderRadius: 10, borderWidth: 1, borderColor: "#000", paddingHorizontal: 8, paddingVertical: 6 },
+    row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+    turn: { fontSize: 13, fontWeight: "700", flexShrink: 1 },
+    menu: { paddingHorizontal: 4 },
+    menuText: { fontSize: 13, fontWeight: "800", letterSpacing: 1 },
+    phases: { flexDirection: "row", justifyContent: "space-between", marginTop: 5 },
+    chip: { flex: 1, marginHorizontal: 1, paddingVertical: 3, borderRadius: 4, borderWidth: 1, borderColor: "#BBB", alignItems: "center" },
+    chipMine: { backgroundColor: "#1E5BD8", borderColor: "#1E5BD8" },
+    chipTheirs: { backgroundColor: "#B00020", borderColor: "#B00020" },
+    chipSkipped: { opacity: 0.3 },
+    chipText: { fontSize: 10, fontWeight: "700", color: "#555" },
+    chipTextCurrent: { color: "#FFF" },
+    next: { marginTop: 6, backgroundColor: "#000", borderRadius: 6, paddingVertical: 6, alignItems: "center" },
+    nextText: { color: "#FFF", fontSize: 13, fontWeight: "700" },
+    waiting: { marginTop: 6, textAlign: "center", fontSize: 13, color: "#B00020", fontWeight: "600", paddingVertical: 6 },
+    latest: { marginTop: 4, fontSize: 10, color: "#333" },
+    dim: { flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "center", alignItems: "center" },
+    logBox: { width: "88%", maxHeight: "70%", backgroundColor: "#FFF", borderRadius: 12, padding: 16 },
+    logTitle: { fontSize: 20, fontWeight: "800", marginBottom: 10 },
+    logLine: { fontSize: 14, paddingVertical: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#DDD" },
+    button: { marginTop: 12, backgroundColor: "#000", borderRadius: 8, paddingVertical: 10, alignItems: "center" },
+    buttonPlain: { backgroundColor: "#FFF", borderWidth: 1, borderColor: "#000" },
+    buttonText: { color: "#FFF", fontSize: 16, fontWeight: "700" },
+    coin: { position: "absolute", left: 40, right: 40, top: Dimensions.get("window").height * 0.3, zIndex: 40, alignItems: "center", backgroundColor: "rgba(0,0,0,0.8)", borderRadius: 16, paddingVertical: 20 },
+    coinFace: { width: 90, height: 90, borderRadius: 45, backgroundColor: "#D4AF37", borderWidth: 4, borderColor: "#8C6D1F", justifyContent: "center", alignItems: "center" },
+    coinFaceText: { fontSize: 44, fontWeight: "900", color: "#5B4410" },
+    coinTitle: { marginTop: 10, fontSize: 24, fontWeight: "800", color: "#FFF", textShadowColor: "#000", textShadowRadius: 6 },
+    coinText: { fontSize: 20, fontWeight: "700", color: "#FFF", textShadowColor: "#000", textShadowRadius: 6 },
+    coinNote: { marginTop: 4, fontSize: 13, color: "#FFF", textShadowColor: "#000", textShadowRadius: 6, textAlign: "center", paddingHorizontal: 30 },
+    resultDim: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, zIndex: 50, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "center", alignItems: "center" },
+    resultBox: { width: "80%", backgroundColor: "#FFF", borderRadius: 14, padding: 20, alignItems: "stretch" },
+    resultTitle: { fontSize: 34, fontWeight: "900", textAlign: "center" },
+    resultReason: { marginTop: 8, fontSize: 16, textAlign: "center" },
+    resultTurns: { marginTop: 4, fontSize: 13, color: "#555", textAlign: "center" },
+})
