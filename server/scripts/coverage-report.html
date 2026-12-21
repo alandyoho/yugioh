@@ -27,7 +27,7 @@ h2{font-size:clamp(22px,3vw,30px);margin-bottom:14px}
 .fig b{display:block;font-size:clamp(28px,4vw,40px);font-weight:600;line-height:1.1}
 .fig span{color:var(--soft);font-size:14px}
 .chart{margin-top:30px;display:grid;gap:14px}
-.row{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) 4.5em;gap:12px;align-items:center}
+.row{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) 6.5em;gap:12px;align-items:center}
 .row .lab{font-weight:500}.row .lab small{display:block;color:var(--soft);font-weight:400;font-size:13px}
 .bar{display:flex;height:34px;border-radius:6px;overflow:hidden;background:var(--none)}
 .bar i{display:block;height:100%}
@@ -98,7 +98,7 @@ details div{white-space:pre-wrap;font-size:14px;margin-top:6px;padding:10px 12px
     <label class="f">Kind<select id="kind"></select></label>
     <label class="f">Effect<select id="effect"></select></label>
     <label class="f">Deck<select id="deck"></select></label>
-    <label class="f">Sort<select id="sort"><option value="views">Most popular first</option><option value="name">By name</option></select></label>
+    <label class="f">Show<select id="sort"><option value="views">Most popular first</option><option value="top100">Top 100 only</option><option value="top500">Top 500 only</option><option value="name">By name</option></select></label>
   </div>
   <p class="count" id="count"></p>
   <ul class="cards" id="list"></ul>
@@ -139,7 +139,9 @@ details div{white-space:pre-wrap;font-size:14px;margin-top:6px;padding:10px 12px
     $('figs').innerHTML = ORDER.map((s) => `<div class="fig" style="--c:${STATUS[s].c}"><b>${fmt(t[s] || 0)}</b><span>${STATUS[s].label}</span></div>`).join('');
     const kindRows = KINDS.map((k) => { const list = rows.filter((r) => r.kind === k); return { k, list, t: tally(list) }; });
     const mine = rows.filter((r) => r.decks.length);
-    const chartRows = kindRows.map(({ k, list, t: kt }) => `<div class="row"><span class="lab">${esc(k)}s</span>${bar(kt, list.length)}<span class="n">${fmt(list.length)}</span></div>`);
+    const ranked = rows.filter((r) => r.rank).sort((a, b) => a.rank - b.rank);
+    const popular = [100, 500].map((n) => { const list = ranked.slice(0, n); return `<div class="row"><span class="lab">Top ${n} cards<small>most viewed with an effect</small></span>${bar(tally(list), list.length)}<span class="n">${fmt((tally(list).applied || 0) + (tally(list).partly || 0))} of ${fmt(list.length)}</span></div>`; });
+    const chartRows = [...popular, ...kindRows.map(({ k, list, t: kt }) => `<div class="row"><span class="lab">${esc(k)}s</span>${bar(kt, list.length)}<span class="n">${fmt(list.length)}</span></div>`)];
     if (mine.length) chartRows.push(`<div class="row"><span class="lab">In your decks<small>different cards in saved decks</small></span>${bar(tally(mine), mine.length)}<span class="n">${fmt(mine.length)}</span></div>`);
     $('chart').innerHTML = chartRows.join('');
     $('key').innerHTML = ORDER.map((s) => `<span style="--c:${STATUS[s].c}">${STATUS[s].label}: ${STATUS[s].long}</span>`).join('');
@@ -168,7 +170,9 @@ details div{white-space:pre-wrap;font-size:14px;margin-top:6px;padding:10px 12px
       && (!deck || (deck === '*' ? r.decks.length > 0 : r.decks.includes(deck)))
       && (!ef || (ef.startsWith('r:') ? r.reason === ef.slice(2) : ef === 'e:Other' ? r.status === 'manual' && !r.left.length : r.left.includes(ef.slice(2))))
       && (!q || r.name.toLowerCase().includes(q) || r.text.toLowerCase().includes(q)));
-    if ($('sort').value === 'name') list = [...list].sort((a, b) => a.name.localeCompare(b.name));
+    const sort = $('sort').value;
+    if (sort === 'top100' || sort === 'top500') list = list.filter((r) => r.rank && r.rank <= (sort === 'top100' ? 100 : 500));
+    if (sort === 'name') list = [...list].sort((a, b) => a.name.localeCompare(b.name));
     return list;
   }
 
@@ -187,7 +191,7 @@ details div{white-space:pre-wrap;font-size:14px;margin-top:6px;padding:10px 12px
     page = Math.min(page, pages - 1);
     $('count').textContent = `${fmt(list.length)} card${list.length === 1 ? '' : 's'}`;
     $('list').innerHTML = list.slice(page * PAGE, page * PAGE + PAGE).map((r) => `<li>
-      <div class="h"><span class="nm">${esc(r.name)}</span><span class="pill ${r.status}" style="--c:${STATUS[r.status].c}">${STATUS[r.status].label}</span><span class="k">${esc(r.sub ? `${r.kind} \u00b7 ${r.sub}` : r.kind)}</span></div>
+      <div class="h"><span class="nm">${esc(r.name)}</span><span class="pill ${r.status}" style="--c:${STATUS[r.status].c}">${STATUS[r.status].label}</span><span class="k">${esc(r.sub ? `${r.kind} \u00b7 ${r.sub}` : r.kind)}${r.rank ? ` \u00b7 #${fmt(r.rank)} most viewed` : ''}</span></div>
       ${describe(r)}
       <details><summary>Card text</summary><div>${esc(r.text)}</div></details></li>`).join('');
     $('page').textContent = `Page ${page + 1} of ${fmt(pages)}`;

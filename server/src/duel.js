@@ -171,6 +171,12 @@ const EVENTS = {
   attackerGone: () => 'The attack ended: the attacking monster is no longer on the field.',
   targetGone: () => 'The attack ended: its target is no longer on the field.',
   shuffled: (by) => `${by} shuffled their Deck.`,
+  // A card effect the app carried out: { name, steps: ["Draw 2 cards", ...] }
+  effect: (by, e) => {
+    const steps = (Array.isArray(e.steps) ? e.steps : []).filter((t) => typeof t === 'string').slice(0, 8).map((t) => t.slice(0, 120));
+    if (typeof e.name !== 'string' || !steps.length) return null;
+    return `${by} carried out ${e.name.slice(0, 80)}: ${steps.join('; ')}.`;
+  },
   // A card's ATK/DEF change until the end of the turn: { name, targets: [monster names], atk, def, until }
   boost: (by, e) => {
     const targets = (Array.isArray(e.targets) ? e.targets : []).filter((n) => typeof n === 'string').slice(0, 10).map((n) => n.slice(0, 80));
