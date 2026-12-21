@@ -19,7 +19,10 @@ export default class CircleSliderContainer extends Component {
     toggleLifePoints = () => {
         if (this.props.user) return
         const { width } = Dimensions.get("window")
-        this.props.toggleLifePoints(this.state.value)
+        const expanded = this.state.btnRadius !== 3
+        // Opening: start the slider from the current Life Points. Closing: save what was chosen.
+        this.props.toggleLifePoints(expanded ? this.state.value : null)
+        if (!expanded) this.setState({ value: this.props.lifePoints ?? 8000 })
         this.setState((state) => {
             let updatedState = {}
             state.btnRadius === 3 ? updatedState.btnRadius = width / 2 / 10 : updatedState.btnRadius = 3
@@ -28,7 +31,6 @@ export default class CircleSliderContainer extends Component {
             state.textInputWidth === 50 ? updatedState.textInputWidth = 200 : updatedState.textInputWidth = 50
             state.textInputHeight === 20 ? updatedState.textInputHeight = 80 : updatedState.textInputHeight = 20
 
-            updatedState.value = state.value
             return updatedState
         })
 
@@ -52,7 +54,7 @@ export default class CircleSliderContainer extends Component {
                 <CircleSlider
                     user={this.props.user}
                     btnColor={"black"}
-                    value={this.props.value || 359}
+                    value={this.props.value ?? 359}
                     backgroundColor={"transparent"}
                     btnRadius={btnRadius}
                     sliderWidth={sliderWidth}
@@ -65,7 +67,7 @@ export default class CircleSliderContainer extends Component {
                     // component={<Image source={{ uri: this.props.imageUrl }} style={{ width: "80%", height: "80%", borderRadius: 32.5 * 0.80 }} />}
                     component={<View style={{ width: "80%", height: "80%", justifyContent: "center", alignItems: "center" }}>
                         <View style={{ borderRadius: textInputWidth / 2, width: textInputWidth, height: textInputHeight, position: "absolute", zIndex: 1, backgroundColor: "#FFF", justifyContent: "center", alignItems: "center" }}>
-                            <TextInput style={{ fontSize: textInputHeight * 0.80 }} keyboardType={"numeric"} value={String((this.props.lifePoints || value) || 8000)} />
+                            <TextInput style={{ fontSize: textInputHeight * 0.80 }} keyboardType={"numeric"} value={String((this.state.btnRadius !== 3 ? value : null) ?? this.props.lifePoints ?? 8000)} />
                         </View>
                         {this.state.btnRadius === 3 && <FadeImage source={{ uri: this.props.imageUrl }} style={{ width: "100%", height: "100%", borderRadius: (sliderRadius * 2 + sliderWidth) / 2 * 0.80 }} />}
                     </View>}
