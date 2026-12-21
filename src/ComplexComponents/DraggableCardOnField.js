@@ -108,6 +108,7 @@ export default class DraggableCardOnField extends Component {
         console.log("in draggableCardOnField...this.props.storedCards", this.props.storedCards)
     }
     render() {
+        const materialCount = (this.props.item.xyzMaterials || []).length
         return (
             <Animated.View
                 {...this.panResponder.panHandlers}
@@ -119,6 +120,13 @@ export default class DraggableCardOnField extends Component {
                             {this.props.item.counters}
                         </Text>
                     </View> : <React.Fragment></React.Fragment>}
+                    {/* Xyz Materials: the edges of the stacked cards behind it, and how many there are. */}
+                    {materialCount > 0 && [...Array(Math.min(materialCount, 2))].map((_, k) => (
+                        <View key={k} pointerEvents="none" style={{ position: "absolute", width: 50, height: 73, top: 13.5 + 4 * (k + 1), left: 4 * (k + 1), borderRadius: 3, borderWidth: 1, borderColor: "#B8860B", backgroundColor: "#5C3A1A" }} />
+                    ))}
+                    {materialCount > 0 && <View pointerEvents="none" accessibilityLabel={`${materialCount} Xyz Materials`} style={{ position: "absolute", width: 22, height: 22, backgroundColor: "#B8860B", borderRadius: 11, borderWidth: 1, borderColor: "#FFF", right: -6, top: 8, zIndex: 30, justifyContent: "center", alignItems: "center", transform: this.props.user ? (this.props.user === this.props.host ? [{ rotate: '180deg' }] : [{ rotate: "0deg" }]) : [{ rotate: "0deg" }] }}>
+                        <Text style={{ fontSize: 13, fontWeight: "bold", color: "#FFF" }}>{materialCount}</Text>
+                    </View>}
                     <FadeScaleImage
                         source={this.props.item.set ? require("../../assets/default_card.png") : { uri: this.props.storedCards[this.props.item.id] ? this.props.storedCards[this.props.item.id] : this.props.item.card_images[0].image_url_small }} resizeMode={"contain"}
                         style={[{ transform: (this.props.user && !this.props.item.defensePosition) ? (this.props.user === this.props.host ? [{ rotate: '180deg' }] : [{ rotate: "0deg" }]) : (this.props.item.defensePosition ? [{ rotate: '270deg' }] : [{ rotate: '180deg' }]) }, this.state.overReturnToHand ? { width: 150 * 0.65, height: 300 * 0.65 } : { width: 50, height: 100 }]} />

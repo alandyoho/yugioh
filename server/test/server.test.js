@@ -284,3 +284,40 @@ test('Master Rule 2: a new face-up Field Spell sends the other player\'s to thei
   const deck = (await call('GET', '/db/decks/fieldtest', { token })).body.data;
   assert.equal(deck.hostBoard.st[6].name, 'A');
 });
+
+test('an Xyz Monster that leaves the Monster Zones sends its materials to the graveyard', async () => {
+  const { token } = await newUser();
+  const empty = () => ({ card: { defenseMode: false, exists: false } });
+  const row = () => Array.from({ length: 7 }, empty);
+  const mat = (name) => ({ id: name.length, name, type: 'Normal Monster', level: 4, exists: false });
+  const utopia = { id: 84013237, name: 'Number 39: Utopia', frameType: 'xyz', exists: true, xyzMaterials: [mat('Gagaga Magician'), mat('Goblindbergh')] };
+  const m1 = row(); m1[3] = utopia;
+  await call('PUT', '/db/rooms/xyztest', { token, body: { data: { hostBoard: { m1, st: row(), graveyard: [], banishedZone: [], hand: [] }, guestBoard: { m1: row(), st: row(), graveyard: [] } } } });
+  const room = async () => (await call('GET', '/db/rooms/xyztest', { token })).body.data;
+  const patch = (fields) => call('PATCH', '/db/rooms/xyztest', { token, body: { fields } });
+
+  // Moving it to another Monster Zone keeps the materials.
+  const moved = row(); moved[1] = utopia;
+  await patch({ 'hostBoard.m1': moved });
+  let r = await room();
+  assert.equal(r.hostBoard.m1[1].xyzMaterials.length, 2);
+  assert.equal(r.hostBoard.graveyard.length, 0);
+
+  // Sending it to the graveyard before the Monster Zone is saved (the screens do either order):
+  // its materials follow it, and the card itself no longer carries them.
+  await patch({ 'hostBoard.graveyard': [{ ...utopia, exists: false }] });
+  r = await room();
+  assert.deepEqual(r.hostBoard.graveyard.map((c) => c.name), ['Number 39: Utopia', 'Gagaga Magician', 'Goblindbergh']);
+  assert.equal(r.hostBoard.graveyard[0].xyzMaterials, undefined);
+  await patch({ 'hostBoard.m1': row() });
+  r = await room();
+  assert.equal(r.hostBoard.graveyard.length, 3);
+
+  // Banishing one, or returning it to the hand, works the same way.
+  const banished = { ...utopia, name: 'Utopia 2', exists: false };
+  await patch({ 'hostBoard.banishedZone': [banished], 'hostBoard.hand': [{ ...utopia, name: 'Utopia 3', exists: false, xyzMaterials: [mat('Kuriboh')] }] });
+  r = await room();
+  assert.deepEqual(r.hostBoard.banishedZone.map((c) => [c.name, c.xyzMaterials]), [['Utopia 2', undefined]]);
+  assert.equal(r.hostBoard.hand[0].xyzMaterials, undefined);
+  assert.deepEqual(r.hostBoard.graveyard.slice(3).map((c) => [c.name, c.exists]), [['Gagaga Magician', false], ['Goblindbergh', false], ['Kuriboh', false]]);
+});

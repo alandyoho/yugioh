@@ -1,5 +1,5 @@
 import React, { Component } from "react"
-import { StyleSheet, View, Dimensions, Image, Text, Animated, ImageBackground, ActivityIndicator, Alert, FlatList as RNFlatList } from 'react-native';
+import { StyleSheet, View, Dimensions, Image, Text, Animated, ImageBackground, ActivityIndicator, Alert, FlatList as RNFlatList, TouchableOpacity as RNTouchableOpacity } from 'react-native';
 import showActionSheet from './utils/showActionSheet';
 import { FadeScaleImage, FadeScaleText, DraggableCardInHand, DraggableCardInPopup, DraggableCardOnField, RequestAccessToOpponentGraveyardPopup } from "./ComplexComponents"
 import { connect } from 'react-redux';
@@ -22,6 +22,7 @@ import removeFirst from './utils/removeFirst';
 import { Asset } from 'expo-asset';
 import { initialWindowMetrics } from 'react-native-safe-area-context';
 import { isExtraDeckCard } from './utils/extraDeck';
+import { isXyzMonster, xyzRequirement, countText, materialProblem, asMaterials } from './utils/xyz';
 // Room the phone's status bar and camera cutout take at the top. The card popups (graveyard,
 // banished zone, deck, extra deck) start below it so their drop bands aren't hidden.
 const TOP_INSET = (initialWindowMetrics && initialWindowMetrics.insets.top) || 0
@@ -66,6 +67,8 @@ class DraggableDuelingRoomPage extends Component {
             popupFontColor: "black",
             inDreamState: false,
             examinePopupVisible: false,
+            // An Xyz Summon in progress: { card, anchor, chosen: [zone indexes], requirement }
+            xyzSummon: null,
             mainDeckPopupVisible: false,
             graveyardPopupVisible: false,
             extraDeckPopupVisible: false,
@@ -378,6 +381,12 @@ class DraggableDuelingRoomPage extends Component {
             return console.log("bad request!")
         }
 
+        // An Xyz Monster dropped from the Extra Deck onto one of your monsters starts an Xyz
+        // Summon with that monster as the first material. On an empty zone it is just placed.
+        if (startCardZone === "ExtraDeckView" && endCardZone === "m1" && isXyzMonster(card) && endBoard === thisBoard && endBoardCopy.m1[endCardIndex] && endBoardCopy.m1[endCardIndex].exists) {
+            this.toggleAppropriateZone(startCardZone)
+            return this.beginXyzSummon(card, endCardIndex)
+        }
         if (startCardZone === "MainDeckView") {
             this.setState(s => {
                 const mainDeck = [...s.mainDeck]
@@ -506,6 +515,11 @@ class DraggableDuelingRoomPage extends Component {
             card.exists = false
             card.set = false
             card.defensePosition = false
+            // An Xyz Monster going back to a deck leaves its Xyz Materials in the graveyard.
+            if ((card.xyzMaterials || []).length) {
+                await alterBoard({ location: [thisBoard, "graveyard"], hostUsername: this.state.hostedBy, zone: [...boardCopy.graveyard, ...card.xyzMaterials] })
+            }
+            delete card.xyzMaterials
             this.setState({ [endCardZone]: [...this.state[endCardZone], card] })
             boardCopy[startCardZone][startCardIndex] = { card: { defenseMode: false, exists: false } }
             return await alterBoard({ location: [thisBoard, startCardZone], hostUsername: this.state.hostedBy, zone: boardCopy[startCardZone] })
@@ -542,6 +556,15 @@ class DraggableDuelingRoomPage extends Component {
             }
             if (endCardZone === "cancel") endCardZone = "hand"
             if (endCardZone === "hand" && isExtraDeckCard(card)) {
+                // An Extra Deck monster returns to the Extra Deck, and leaves its zone. Its Xyz
+                // Materials go to the graveyard: the Extra Deck is kept on this phone, so the
+                // server's rule for them can't see this move.
+                boardCopy[startCardZone][startCardIndex] = { card: { defenseMode: false, exists: false } }
+                if ((card.xyzMaterials || []).length) {
+                    boardCopy.graveyard = [...boardCopy.graveyard, ...card.xyzMaterials]
+                    await alterBoard({ location: [thisBoard, "graveyard"], hostUsername: this.state.hostedBy, zone: boardCopy.graveyard })
+                }
+                delete card.xyzMaterials
                 this.setState(s => ({ extraDeck: [...s.extraDeck, card] }))
             } else {
                 if (card.desc !== "This card can be used as any Token.") {
@@ -722,6 +745,124 @@ class DraggableDuelingRoomPage extends Component {
             );
         }
     }
+    // ---- Xyz Summons (see utils/xyz.js) ----
+    // Light checking: a monster that doesn't fit what the card asks for can still be used, after
+    // saying why, since card effects can change Levels or allow other materials.
+    confirmXyzMaterial = (card, requirement) => new Promise(resolve => {
+        const problem = materialProblem(card, requirement)
+        if (!problem) return resolve(true)
+        Alert.alert("Use as Xyz Material?", `${card.name} ${problem}. Use it anyway?`, [
+            { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
+            { text: "Use It", onPress: () => resolve(true) },
+        ], { cancelable: true, onDismiss: () => resolve(false) })
+    })
+    beginXyzSummon = async (card, anchor) => {
+        const requirement = xyzRequirement(card)
+        const first = this.state[this.state.thisBoard].m1[anchor]
+        if (!(await this.confirmXyzMaterial(first, requirement))) return
+        Haptics.impactAsync("medium")
+        this.setState({ xyzSummon: { card, anchor, chosen: [anchor], requirement } })
+    }
+    toggleXyzMaterial = async (index) => {
+        const { xyzSummon } = this.state
+        if (!xyzSummon || index === xyzSummon.anchor) return
+        if (xyzSummon.chosen.includes(index)) {
+            return this.setState({ xyzSummon: { ...xyzSummon, chosen: xyzSummon.chosen.filter(i => i !== index) } })
+        }
+        const card = this.state[this.state.thisBoard].m1[index]
+        if (!card || !card.exists) return
+        if (!(await this.confirmXyzMaterial(card, xyzSummon.requirement))) return
+        Haptics.selectionAsync()
+        // The summon may have been cancelled while the question was open.
+        this.setState(s => s.xyzSummon ? { xyzSummon: { ...s.xyzSummon, chosen: [...s.xyzSummon.chosen, index] } } : null)
+    }
+    cancelXyzSummon = () => this.setState({ xyzSummon: null })
+    confirmXyzSummon = () => {
+        const { xyzSummon } = this.state
+        if (!xyzSummon) return
+        const { card, chosen, requirement } = xyzSummon
+        const { min, max } = requirement
+        const outOfRange = chosen.length < min || (max && chosen.length > max)
+        if (!outOfRange) return this.finishXyzSummon()
+        Alert.alert("Xyz Summon?", `${card.name} needs ${countText(requirement)} materials, and ${chosen.length} ${chosen.length === 1 ? "is" : "are"} chosen. Summon it anyway?`, [
+            { text: "Cancel", style: "cancel" },
+            { text: "Summon", onPress: this.finishXyzSummon },
+        ])
+    }
+    finishXyzSummon = async () => {
+        const { xyzSummon, thisBoard } = this.state
+        if (!xyzSummon) return
+        const { card, anchor, chosen } = xyzSummon
+        const m1 = [...this.state[thisBoard].m1]
+        const xyzMaterials = []
+        for (const index of chosen) {
+            if (m1[index] && m1[index].exists) xyzMaterials.push(...asMaterials(m1[index]))
+            if (index !== anchor) m1[index] = { card: { defenseMode: false, exists: false } }
+        }
+        m1[anchor] = { ...card, exists: true, set: false, defensePosition: false, user: this.props.user.username, xyzMaterials }
+        this.setState(s => {
+            const extraDeck = [...s.extraDeck]
+            removeFirst(extraDeck, e => e.id === card.id)
+            return { extraDeck, xyzSummon: null }
+        })
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+        await alterBoard({ location: [thisBoard, "m1"], zone: m1, hostUsername: this.state.hostedBy })
+    }
+    detachXyzMaterial = (zoneLocation, xyzCard) => {
+        const [cardZone, cardZoneIndex] = zoneLocation
+        const materials = xyzCard.xyzMaterials || []
+        const detach = async (i) => {
+            const { thisBoard } = this.state
+            const board = this.state[thisBoard]
+            const zone = [...board[cardZone]]
+            const current = zone[cardZoneIndex]
+            if (!current || !current.xyzMaterials || !current.xyzMaterials[i]) return
+            const remaining = current.xyzMaterials.filter((_, k) => k !== i)
+            zone[cardZoneIndex] = { ...current, xyzMaterials: remaining }
+            await alterBoard({ location: [thisBoard, "graveyard"], zone: [...board.graveyard, current.xyzMaterials[i]], hostUsername: this.state.hostedBy })
+            await alterBoard({ location: [thisBoard, cardZone], zone, hostUsername: this.state.hostedBy })
+        }
+        if (materials.length === 1) return detach(0)
+        const options = ["Cancel", ...materials.map(m => m.name)]
+        showActionSheet({ title: "Detach which material?", options, cancelButtonIndex: 0, tintColor: "black" }, index => index !== 0 && detach(index - 1))
+    }
+    // The Xyz Summon controls: a bar saying what the card needs, and a tap target over each of
+    // your Monster Zones (gold: chosen, blue: fits the card's text).
+    renderXyzSummon = () => {
+        const { xyzSummon, thisBoard, coords } = this.state
+        const { card, anchor, chosen, requirement } = xyzSummon
+        const m1 = this.state[thisBoard].m1
+        const offset = this.rootOffset || { x: 0, y: 0 }
+        const { width, height } = styles.viewStyles
+        const what = requirement.level ? `${countText(requirement)} Level ${requirement.level} monsters` : "its Xyz Materials"
+        return (
+            <React.Fragment>
+                {coords.filter(z => z.location[0] === "m1").map(({ location: [, index], coords: c }) => {
+                    const isChosen = chosen.includes(index)
+                    const fits = m1[index] && m1[index].exists && !materialProblem(m1[index], requirement)
+                    return (
+                        <RNTouchableOpacity key={index} activeOpacity={0.6} onPress={() => this.toggleXyzMaterial(index)}
+                            accessibilityLabel={`Monster Zone ${index}${isChosen ? ", chosen" : ""}`}
+                            style={{ position: "absolute", zIndex: 60, left: c.x - offset.x, top: c.y - offset.y - height, width, height, borderRadius: 10, borderWidth: isChosen || fits ? 3 : 0, borderColor: isChosen ? "#FFD700" : "#1E90FF", backgroundColor: isChosen ? "rgba(255, 215, 0, 0.25)" : "transparent" }}>
+                            {index === anchor && <Text style={{ position: "absolute", top: -18, alignSelf: "center", fontSize: 11, fontWeight: "bold", color: "#B8860B" }}>{card.name.length > 14 ? "Xyz" : card.name}</Text>}
+                        </RNTouchableOpacity>
+                    )
+                })}
+                <View style={{ position: "absolute", zIndex: 70, top: TOP_INSET + 8, left: 64, right: 8, padding: 12, borderRadius: 12, backgroundColor: "rgba(20, 20, 20, 0.92)" }}>
+                    <Text style={{ color: "#FFF", fontSize: 16, fontWeight: "bold" }}>{`Xyz Summon ${card.name}`}</Text>
+                    <Text style={{ color: "#DDD", fontSize: 14, marginTop: 4 }}>{`Needs ${what}. Tap your monsters to choose them: ${chosen.length} chosen.`}</Text>
+                    <View style={{ flexDirection: "row", justifyContent: "flex-end", marginTop: 10 }}>
+                        <RNTouchableOpacity onPress={this.cancelXyzSummon} style={{ paddingVertical: 8, paddingHorizontal: 16, marginRight: 8, borderRadius: 8, borderWidth: 1, borderColor: "#888" }}>
+                            <Text style={{ color: "#FFF", fontSize: 15 }}>Cancel</Text>
+                        </RNTouchableOpacity>
+                        <RNTouchableOpacity onPress={this.confirmXyzSummon} style={{ paddingVertical: 8, paddingHorizontal: 16, borderRadius: 8, backgroundColor: "#B8860B" }}>
+                            <Text style={{ color: "#FFF", fontSize: 15, fontWeight: "bold" }}>Xyz Summon</Text>
+                        </RNTouchableOpacity>
+                    </View>
+                </View>
+            </React.Fragment>
+        )
+    }
     toggleExaminePopup = () => {
         this.setState({ examinePopupVisible: !this.state.examinePopupVisible })
     }
@@ -739,13 +880,13 @@ class DraggableDuelingRoomPage extends Component {
         const hasZeroCounters = canHoldCounters && examinedCard["counters"] === 0
         const isOnField = examinedCard["exists"]
         console.log("the card in question", canHoldCounters)
-        if (canHoldCounters && isOwnedByRequester && isOnField) {
-            let options;
-            if (hasZeroCounters) {
-                options = ["Cancel", "Add Counter", "Examine"]
-            } else {
-                options = ["Cancel", "Add Counter", "Remove Counter", "Examine"]
-            }
+        const canDetach = isOwnedByRequester && isOnField && zoneLocation && (examinedCard.xyzMaterials || []).length > 0
+        if ((canHoldCounters || canDetach) && isOwnedByRequester && isOnField) {
+            let options = ["Cancel"]
+            if (canDetach) options.push("Detach Material")
+            if (canHoldCounters) options.push("Add Counter")
+            if (canHoldCounters && !hasZeroCounters) options.push("Remove Counter")
+            options.push("Examine")
             showActionSheet(
                 {
                     options: options,
@@ -754,7 +895,9 @@ class DraggableDuelingRoomPage extends Component {
                 },
                 async (index) => {
                     if (index !== 0) {
-                        if (options[index] === "Add Counter") {
+                        if (options[index] === "Detach Material") {
+                            this.detachXyzMaterial(zoneLocation, examinedCard)
+                        } else if (options[index] === "Add Counter") {
                             let [cardZone, cardZoneIndex] = zoneLocation
                             let board = this.state.thisBoard
                             let boardCopy = { ...this.state[board] }
@@ -1215,6 +1358,7 @@ class DraggableDuelingRoomPage extends Component {
                             </View>}
                         </View>
                     </View>
+                    {this.state.xyzSummon && this.renderXyzSummon()}
                     <Animated.View style={{ position: "absolute", bottom: -30, left: 0, right: 0, height: this.state.handZoneHeight, zIndex: 0, opacity: this.state.opacity }}>
                         <RNFlatList
                             data={thisHand}
@@ -1299,6 +1443,10 @@ class DraggableDuelingRoomPage extends Component {
                                         }}
                                     />}
                                 </TouchableOpacity>
+                                {this.state.examinedCard && (this.state.examinedCard.xyzMaterials || []).length > 0 &&
+                                    <Text style={{ marginTop: 8, fontSize: 16, color: "#FFF", textAlign: "center" }}>
+                                        {`Xyz Materials (${this.state.examinedCard.xyzMaterials.length}): ${this.state.examinedCard.xyzMaterials.map(m => m.name).join(", ")}`}
+                                    </Text>}
                             </View>
                         </DialogContent>
                     </Dialog>
