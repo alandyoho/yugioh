@@ -10,6 +10,7 @@
 // turn 1), and ends its turn. It writes the room the same way the drag-and-drop duel screen
 // does. It stops when the duel is over or the host leaves (room deleted).
 import { findResponses, applyResponse, applyModifiers } from '../shared/attack-responses.js';
+import { withCurrentStats } from '../shared/stats.js';
 import { API, botLogin, getDoc, isExtraDeckCard, sleep } from './lib.js';
 
 const args = process.argv.slice(2);
@@ -145,15 +146,17 @@ async function playTurn(duel) {
   if (!firstTurn) await phase('battle');
   for (const a of firstTurn ? [] : MONSTER_SLOTS) {
     const board = () => ({ me: latest.guestBoard, them: latest.hostBoard });
-    const attacker = board().me.m1[a];
+    // Current ATK/DEF (Equip Spells, Field Spells, Banner of Courage...) for choosing targets.
+    const now = (b, i) => withCurrentStats(latest, b, i);
+    const attacker = now('guestBoard', a);
     if (!attacker?.exists || attacker.set || attacker.defensePosition) continue;
     if (board().them.lifePoints <= 0 || over()) break;
     const them = board().them;
     const targets = MONSTER_SLOTS.filter((i) => them.m1[i]?.exists);
     let t = null;
     if (targets.length) {
-      const inAttack = targets.filter((i) => !them.m1[i].set && !them.m1[i].defensePosition && atk(them.m1[i]) < atk(attacker))
-        .sort((x, y) => atk(them.m1[y]) - atk(them.m1[x]));
+      const inAttack = targets.filter((i) => !them.m1[i].set && !them.m1[i].defensePosition && atk(now('hostBoard', i)) < atk(attacker))
+        .sort((x, y) => atk(now('hostBoard', y)) - atk(now('hostBoard', x)));
       const inDefense = targets.filter((i) => them.m1[i].set || them.m1[i].defensePosition);
       if (inAttack.length) t = inAttack[0];
       else if (inDefense.length && atk(attacker) >= 1500) t = inDefense[0];
@@ -217,7 +220,12 @@ async function answerAttack(pending) {
   const me = latest.guestBoard;
   const target = pending.targetIndex == null ? null : me.m1[pending.targetIndex];
   if (pending.targetIndex != null && (!target?.exists || target.id !== pending.targetId)) return patch(done('targetGone'));
-  const hurts = (() => { const r = resolveAgainstBot(attacker, target); return r.damageToDefender > 0 || r.targetDestroyed; })();
+  // The monsters with their current ATK/DEF, as a face-up monster (a face-down target is flipped).
+  const statsOf = (room) => {
+    const flipped = target && target.set ? { ...room, guestBoard: { ...room.guestBoard, m1: room.guestBoard.m1.map((c, i) => (i === pending.targetIndex ? { ...c, set: false } : c)) } } : room;
+    return { a: withCurrentStats(flipped, 'hostBoard', pending.attackerIndex), t: target ? withCurrentStats(flipped, 'guestBoard', pending.targetIndex) : null };
+  };
+  const hurts = (() => { const { a, t } = statsOf(latest); const r = resolveAgainstBot(a, t); return r.damageToDefender > 0 || r.targetDestroyed; })();
   const options = findResponses({ board: me, duel: latest.duel, pending }).filter((o) => o.entry);
   const option = options.find(STOPS) || (hurts ? options.find((o) => o.entry.modifiers) : null);
 
@@ -250,7 +258,8 @@ async function answerAttack(pending) {
   // The attack resolves, with any modifiers from the bot's card.
   const meNow = structuredClone(defender);
   const them = structuredClone(attackerBoard);
-  const r = resolveAgainstBot(attacker, target, modifiers);
+  const live = statsOf({ ...latest, hostBoard: attackerBoard, guestBoard: defender });
+  const r = resolveAgainstBot(live.a || attacker, live.t || target, modifiers);
   if (target && target.set) meNow.m1[pending.targetIndex] = { ...target, set: false };
   if (target && r.targetDestroyed) { meNow.graveyard.push(toGrave(target)); meNow.m1[pending.targetIndex] = emptySlot(); }
   if (r.attackerDestroyed) { them.graveyard.push(toGrave(attacker)); them.m1[pending.attackerIndex] = emptySlot(); }

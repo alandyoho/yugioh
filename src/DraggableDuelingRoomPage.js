@@ -14,6 +14,9 @@ import { LifePointsCounter, LifePointsCalculator } from "./DuelingRoomPageCompon
 import BattleDialog from "./DuelingRoomPageComponents/BattleDialog"
 import AttackResponse from "./DuelingRoomPageComponents/AttackResponse"
 import { findResponses, applyResponse, applyModifiers } from "../server/shared/attack-responses"
+import { currentStats, withCurrentStats, isEquipSpell } from "../server/shared/stats"
+import EquipDialog from "./DuelingRoomPageComponents/EquipDialog"
+import StatBadge from "./DuelingRoomPageComponents/StatBadge"
 import { canAttack, resolveBattle, battleWrite } from "./utils/battle"
 import SideMenu from "./ComplexComponents/SideMenuWithButton"
 import CustomSideMenu from "./SideMenu"
@@ -244,6 +247,43 @@ class DraggableDuelingRoomPage extends Component {
     putInDeck = (pile, card) => this.deckOp("put", { pile, card }).catch(error => Alert.alert("Couldn't put the card back", error.message))
     // ---- turns and phases (the server keeps the duel in room.duel) ----
     updateDuel = (fields) => firestore.collection("rooms").doc(this.state.hostedBy).update(fields)
+    // ---- current ATK and DEF (server/shared/stats.js) ----
+    roomNow = () => {
+        const { host, opponent, hostBoard, guestBoard, duel, linkZones } = this.state
+        return { host, opponent, hostBoard, guestBoard, duel, linkZones }
+    }
+    // The monster in that zone with its current ATK/DEF (printed ones kept as baseAtk/baseDef).
+    statCard = (board, index) => withCurrentStats(this.roomNow(), board, index)
+    // A board copy whose monsters carry their current ATK/DEF, for the battle dialog.
+    withStats = (board) => {
+        const b = this.state[board]
+        return b ? { ...b, m1: b.m1.map((c, i) => (i >= 1 && i <= 5 ? this.statCard(board, i) : c)) } : b
+    }
+    statsAt = (board, index) => (this.state[board] && this.state[board].m1[index] && this.state[board].m1[index].exists ? currentStats(this.roomNow(), board, index) : null)
+    // An Equip Spell just went face-up in a Spell & Trap Zone: choose what it equips to.
+    beginEquip = (stIndex) => {
+        const card = this.state[this.state.thisBoard].st[stIndex]
+        if (card && card.exists && !card.set) this.setState({ equipPick: { stIndex, card } })
+    }
+    finishEquip = async (side, index) => {
+        const { equipPick, thisBoard, thatBoard } = this.state
+        this.setState({ equipPick: null })
+        if (!equipPick) return
+        const board = side === "mine" ? thisBoard : thatBoard
+        const target = this.state[board].m1[index]
+        const st = [...this.state[thisBoard].st]
+        const card = st[equipPick.stIndex]
+        if (!card || !card.exists || card.id !== equipPick.card.id || !target || !target.exists) return
+        st[equipPick.stIndex] = { ...card, equippedTo: { board, index, id: target.id } }
+        try {
+            await this.updateDuel({
+                [`${thisBoard}.st`]: st,
+                "duel.event": { by: this.props.user.username, kind: "equipped", name: card.name, target: target.set ? "a face-down monster" : target.name },
+            })
+        } catch (error) {
+            Alert.alert("Couldn't equip it", error.message)
+        }
+    }
     // At the start of each of your turns but the first player's first, draw a card for you.
     // duel.drawnTurn records it, so reloading the screen doesn't draw twice.
     maybeAutoDraw = async () => {
@@ -311,7 +351,7 @@ class DraggableDuelingRoomPage extends Component {
         if (!battle) return
         this.setState({ battle: null })
         const me = this.props.user.username
-        const attacker = this.state[thisBoard].m1[battle.attackerIndex]
+        const attacker = this.statCard(thisBoard, battle.attackerIndex)
         const target = targetIndex == null ? null : this.state[thatBoard].m1[targetIndex]
         const targetName = target ? (target.set ? "a face-down monster" : target.name) : null
         try {
@@ -337,7 +377,13 @@ class DraggableDuelingRoomPage extends Component {
         const defenderBoard = attackerBoard === "hostBoard" ? "guestBoard" : "hostBoard"
         const there = (board, index, id) => {
             const card = index == null ? null : this.state[board] && this.state[board].m1[index]
-            return card && card.exists && card.id === id ? card : null
+            // With its current ATK/DEF, so the preview and the result count Equip Spells, Field Spells and the like.
+            // A face-down target is flipped by the attack, so it's worked out as face-up (and stays marked set).
+            if (!(card && card.exists && card.id === id)) return null
+            if (!card.set) return this.statCard(board, index)
+            const room = this.roomNow()
+            const flipped = { ...room, [board]: { ...room[board], m1: room[board].m1.map((c, i) => (i === index ? { ...c, set: false } : c)) } }
+            return { ...withCurrentStats(flipped, board, index), set: true }
         }
         return {
             pending, attackerBoard, defenderBoard,
@@ -948,6 +994,7 @@ class DraggableDuelingRoomPage extends Component {
             await alterBoard({ location: [thisBoard, cardZone], hostUsername: this.state.hostedBy, zone: boardCopy[cardZone] })
             await alterBoard({ location: [thisBoard, "hand"], hostUsername: this.state.hostedBy, zone: filteredHand })
             if (this.isNormalSummon(card, cardZone, requestType)) await this.recordNormalSummon(card, requestType === "Set").catch(() => { })
+            if (cardZone === "st" && requestType === "Activate" && isEquipSpell(card)) this.beginEquip(cardZoneIndex)
         }
 
     }
@@ -1408,6 +1455,7 @@ class DraggableDuelingRoomPage extends Component {
         } else {
             boardCopy[cardZone][cardZoneIndex] = pertinentCard
             await alterBoard({ location: [board, cardZone], zone: boardCopy[cardZone], hostUsername: this.state.hostedBy })
+            if (cardZone === "st" && !pertinentCard.set && isEquipSpell(pertinentCard) && !pertinentCard.equippedTo) this.beginEquip(cardZoneIndex)
         }
 
 
@@ -1633,10 +1681,17 @@ class DraggableDuelingRoomPage extends Component {
                             onUse={this.useResponse}
                             onAnswer={this.answerAttack} />
                     })()}
+                    {boardsRetrieved && <EquipDialog
+                        card={this.state.equipPick && this.state.equipPick.card}
+                        myBoard={this.state[thisBoard]}
+                        theirBoard={this.state[thatBoard]}
+                        opponentName={(this.state.opponentData && this.state.opponentData.username) || "Your opponent"}
+                        onEquip={this.finishEquip}
+                        onCancel={() => this.setState({ equipPick: null })} />}
                     {boardsRetrieved && <BattleDialog
-                        attacker={this.state.battle ? this.state[thisBoard].m1[this.state.battle.attackerIndex] : null}
+                        attacker={this.state.battle ? this.statCard(thisBoard, this.state.battle.attackerIndex) : null}
                         alreadyAttacked={!!(this.state.battle && this.state.duel && (this.state.duel.attacks || []).includes(this.state.battle.attackerIndex))}
-                        opponentBoard={this.state[thatBoard]}
+                        opponentBoard={this.state.battle ? this.withStats(thatBoard) : this.state[thatBoard]}
                         opponentName={(this.state.opponentData && this.state.opponentData.username) || "Your opponent"}
                         onAttack={this.attack}
                         onCancel={() => this.setState({ battle: null })} />}
@@ -1677,7 +1732,7 @@ class DraggableDuelingRoomPage extends Component {
                         scrollEnabled={true}
                         style={{ position: "absolute", top: -90, left: 0, right: 0, zIndex: 5, transform: [{ rotate: '180deg' }] }} />
                     <View style={{ flex: 12 / 32, flexDirection: 'row', flexWrap: 'wrap', justifyContent: "center", alignItems: "flex-start", transform: [{ rotate: '180deg' }] }}>
-                        <DraggableOpponentBoard highlightCard={this.highlightCard} examineCard={this.examineCard} boardsRetrieved={boardsRetrieved} thatBanishedZone={thatBanishedZone} thatBoard={this.state[thatBoard]} thatGraveyard={thatGraveyard} requestAccessToOpponentGraveyard={this.requestAccessToOpponentGraveyard} />
+                        <DraggableOpponentBoard statsAt={(i) => this.statsAt(thatBoard, i)} highlightCard={this.highlightCard} examineCard={this.examineCard} boardsRetrieved={boardsRetrieved} thatBanishedZone={thatBanishedZone} thatBoard={this.state[thatBoard]} thatGraveyard={thatGraveyard} requestAccessToOpponentGraveyard={this.requestAccessToOpponentGraveyard} />
                     </View>
                     <View style={{ flex: 20 / 32, flexDirection: 'row', flexWrap: 'wrap', justifyContent: "center", alignItems: "flex-end" }}>
                         {[1, 2].map(cardIndex => (
@@ -1765,6 +1820,7 @@ class DraggableDuelingRoomPage extends Component {
                         {[1, 2, 3, 4, 5].map(cardIndex => (
                             <View key={cardIndex} style={{ ...styles.viewStyles, borderColor: boardsRetrieved === true && this.state[thisBoard].m1[cardIndex].highlighted ? "red" : "black" }} onLayout={this.storeZoneLocations} collapsable={false} ref={view => { this[`_m1${cardIndex}`] = view }}>
                                 {boardsRetrieved === true && this.state[thisBoard].m1[cardIndex].exists && <DraggableCardOnField  {...draggableCardOnFieldProps} zoneLocation={["m1", cardIndex]} item={this.state[thisBoard].m1[cardIndex]} />}
+                            {boardsRetrieved === true && <StatBadge stats={this.statsAt(thisBoard, cardIndex)} />}
                             </View>))}
                         <TouchableOpacity style={{ ...styles.viewStyles, borderWidth: 0 }} onPress={this.toggleGraveyardPopup} onLongPress={this.handleGraveyardLongPress} disabled={boardsRetrieved && this.state[this.state.thisBoard].graveyard.length === 0}>
                             {boardsRetrieved === true && thisGraveyard.length > 0 && <FadeScaleImage storedCards={this.props.storedCards} source={{ uri: thisGraveyard[thisGraveyard.length - 1].card_images[0].image_url_small }} resizeMode={"contain"} style={{ flex: 1, width: null, height: null }} />}

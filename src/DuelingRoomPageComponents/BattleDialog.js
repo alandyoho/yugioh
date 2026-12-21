@@ -1,6 +1,7 @@
 import React, { Component } from "react"
 import { View, Text, Modal, TouchableOpacity, StyleSheet, Image, ScrollView } from "react-native"
 import { resolveBattle, describeBattle, atkOf, defOf } from "../utils/battle"
+import { describeChanges } from "../../server/shared/stats"
 
 const CARD_BACK = require("../../assets/default_card.png")
 
@@ -55,6 +56,7 @@ export default class BattleDialog extends Component {
         return (
             <React.Fragment>
                 <Text style={styles.heading}>{heading}</Text>
+                {target && !target.set && (target.statChanges || []).length > 0 && <Text style={styles.changes}>{`${target.name} includes ${describeChanges(target.statChanges)}`}</Text>}
                 {lines.map((line, i) => <Text key={i} style={styles.line}>{line}</Text>)}
                 {!target && this.targets().length > 0 && <Text style={styles.warning}>{opponentName} controls monsters, so this needs a card effect.</Text>}
                 <Text style={styles.note}>{opponentName} can respond before it resolves.</Text>
@@ -75,6 +77,7 @@ export default class BattleDialog extends Component {
                     <View style={styles.box}>
                         <Text style={styles.title}>Battle</Text>
                         <Text style={styles.attacker}>{attacker.name} · ATK {atkOf(attacker)}</Text>
+                        {(attacker.statChanges || []).length > 0 && <Text style={styles.changes}>{`Includes ${describeChanges(attacker.statChanges)}`}</Text>}
                         {alreadyAttacked && <Text style={styles.warning}>{attacker.name} has already attacked this turn.</Text>}
                         {ready ? this.renderPreview(target) : this.renderTargets(targets)}
                         {ready && <TouchableOpacity onPress={this.attack} style={[styles.button, styles.attack]}><Text style={styles.buttonText}>Declare Attack</Text></TouchableOpacity>}
@@ -94,6 +97,7 @@ const styles = StyleSheet.create({
     box: { width: "90%", maxWidth: 400, backgroundColor: "#FFF", borderRadius: 14, padding: 16 },
     title: { fontSize: 22, fontWeight: "900", color: "#B00020" },
     attacker: { fontSize: 15, fontWeight: "700", marginTop: 2, marginBottom: 8 },
+    changes: { fontSize: 12, color: "#1B5E20", marginTop: -6, marginBottom: 8 },
     prompt: { fontSize: 14, color: "#333", marginBottom: 6 },
     targets: { paddingVertical: 4 },
     target: { width: 92, marginRight: 8, alignItems: "center" },

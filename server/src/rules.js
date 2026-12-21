@@ -71,6 +71,34 @@ export function applyXyzMaterialRule(next) {
   return result;
 }
 
+// Equip Spells: an equipped card (card.equippedTo = { board, index, id }) stays only while that
+// monster is still face-up or face-down in that Monster Zone. Once the monster leaves, the
+// equipped card goes to its owner's graveyard, as the rules say.
+export function applyEquipRule(next) {
+  if (!next) return next;
+  let result = next;
+  for (const boardName of BOARDS) {
+    const board = result[boardName];
+    if (!board || !Array.isArray(board.st)) continue;
+    board.st.forEach((slot, i) => {
+      const card = cardIn(slot);
+      const to = card && card.exists && card.equippedTo;
+      if (!to || typeof to !== 'object') return;
+      const target = cardIn(result[to.board]?.m1?.[to.index]);
+      if (target && target.exists && (to.id === undefined || target.id === to.id)) return;
+      const ownerBoard = card.user && card.user === result.opponent ? 'guestBoard' : card.user && card.user === result.host ? 'hostBoard' : boardName;
+      const here = result[boardName];
+      const st = [...here.st];
+      st[i] = { card: { defenseMode: false, exists: false } };
+      result = { ...result, [boardName]: { ...here, st } };
+      const { equippedTo, ...rest } = card;
+      const owner = result[ownerBoard] || {};
+      result = { ...result, [ownerBoard]: { ...owner, graveyard: [...(owner.graveyard || []), { ...rest, exists: false, set: false, defensePosition: false }] } };
+    });
+  }
+  return result;
+}
+
 export function applyRoomRules(previous, next, options) {
-  return applyDuelRules(previous, applyXyzMaterialRule(applyFieldSpellRule(previous, next)), options);
+  return applyDuelRules(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, next))), options);
 }
