@@ -225,6 +225,11 @@ class CollectionReference extends Query {
 }
 
 // The server's clock in milliseconds, for comparing against server timestamps.
+// Ask the server to send the practice bot into this player's open duel room.
+export async function inviteBot(username) {
+  return request('POST', '/bot/invite', { body: { username } });
+}
+
 export async function serverNow() {
   const { time } = await request('GET', '/health');
   return time;

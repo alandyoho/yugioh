@@ -321,3 +321,37 @@ test('an Xyz Monster that leaves the Monster Zones sends its materials to the gr
   assert.equal(r.hostBoard.hand[0].xyzMaterials, undefined);
   assert.deepEqual(r.hostBoard.graveyard.slice(3).map((c) => [c.name, c.exists]), [['Gagaga Magician', false], ['Goblindbergh', false], ['Kuriboh', false]]);
 });
+
+test('the host of an open room can invite the practice bot, once', async () => {
+  const started = [];
+  const fakeBot = () => ({ exitCode: null, killed: false, kill() { this.exitCode = 0; } });
+  const local = createServer({ dataDir: ':memory:', log: { error() {}, log() {} }, startBot: (host, apiUrl) => { started.push([host, apiUrl]); return fakeBot(); } });
+  const { port } = await local.listen(0, '127.0.0.1');
+  const go = async (method, p, { token, body } = {}) => {
+    const res = await fetch(`http://127.0.0.1:${port}${p}`, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body && JSON.stringify(body) });
+    return { status: res.status, body: await res.json() };
+  };
+  try {
+    const signup = async (email) => (await go('POST', '/auth/signup', { body: { email, password: 'secret123' } })).body.token;
+    const alice = await signup('alice@example.test');
+    const mallory = await signup('mallory@example.test');
+    await go('PUT', '/db/users/alice', { token: alice, body: { data: { username: 'alice', email: 'alice@example.test' } } });
+
+    assert.equal((await go('POST', '/bot/invite', { body: { username: 'alice' } })).status, 401);
+    assert.equal((await go('POST', '/bot/invite', { token: mallory, body: { username: 'alice' } })).status, 403);
+    assert.equal((await go('POST', '/bot/invite', { token: alice, body: { username: 'alice' } })).status, 404);
+
+    await go('PUT', '/db/rooms/alice', { token: alice, body: { data: { host: 'alice', opponent: '' } } });
+    assert.equal((await go('POST', '/bot/invite', { token: alice, body: { username: 'alice' } })).status, 202);
+    assert.deepEqual(started, [['alice', `http://127.0.0.1:${port}`]]);
+    const again = await go('POST', '/bot/invite', { token: alice, body: { username: 'alice' } });
+    assert.equal(again.status, 200);
+    assert.equal(again.body.alreadyRunning, true);
+    assert.equal(started.length, 1);
+
+    await go('PATCH', '/db/rooms/alice', { token: alice, body: { fields: { opponent: 'kaiba-bot' } } });
+    assert.equal((await go('POST', '/bot/invite', { token: alice, body: { username: 'alice' } })).status, 409);
+  } finally {
+    await local.close();
+  }
+});

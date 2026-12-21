@@ -19,6 +19,8 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { openDatabase } from './db.js';
 import { createAuth, AuthError } from './auth.js';
@@ -92,7 +94,9 @@ function stripSecrets(collection, data) {
   return data;
 }
 
-export function createServer({ dataDir, log = console, fetchImpl = fetch } = {}) {
+const BOT_SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'duel-bot.js');
+
+export function createServer({ dataDir, log = console, fetchImpl = fetch, startBot = null } = {}) {
   const db = openDatabase(dataDir === ':memory:' ? ':memory:' : path.join(dataDir, 'yugioh.sqlite'));
   const auth = createAuth(db);
   const uploadsDir = dataDir === ':memory:' ? fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'yugioh-uploads-')) : path.join(dataDir, 'uploads');
@@ -111,6 +115,21 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch } = {})
 
   const baseUrl = (req) => `http://${req.headers.host}`;
 
+  // One practice bot at a time; it writes to data/bot.log and exits when its duel is over.
+  let bot = null;
+  const spawnBot = (host, apiUrl) => {
+    const logFile = path.join(dataDir === ':memory:' ? uploadsDir : dataDir, 'bot.log');
+    const out = fs.openSync(logFile, 'a');
+    const child = spawn(process.execPath, [BOT_SCRIPT, host, '--turns=5', '--quiet=15'], {
+      cwd: path.dirname(path.dirname(BOT_SCRIPT)),
+      env: { ...process.env, API_URL: apiUrl },
+      stdio: ['ignore', out, out],
+    });
+    fs.closeSync(out);
+    child.on('error', (err) => log.error('The practice bot failed to start:', err.message));
+    return child;
+  };
+
   async function handle(req, res) {
     const url = new URL(req.url, 'http://local');
     const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
@@ -122,6 +141,25 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch } = {})
     };
 
     if (req.method === 'GET' && url.pathname === '/health') return send(res, 200, { ok: true, time: Date.now() });
+
+    // ---- practice bot: the host of an open room asks for the bot to join it ----
+    if (req.method === 'POST' && url.pathname === '/bot/invite') {
+      const me = requireUser();
+      const { username } = await readJson(req);
+      const profile = typeof username === 'string' && username ? db.getDocument('users', username) : null;
+      if (!profile || profile.email !== me.email) throw new HttpError(403, "That isn't your account", 'permission-denied');
+      const room = db.getDocument('rooms', username);
+      if (!room) throw new HttpError(404, 'Open a duel room first', 'not-found');
+      if (room.opponent) throw new HttpError(409, 'Your room already has an opponent', 'already-exists');
+      if (bot && bot.exitCode === null && !bot.killed) {
+        if (bot.host === username) return send(res, 200, { ok: true, alreadyRunning: true });
+        throw new HttpError(409, 'The bot is busy in another room', 'resource-exhausted');
+      }
+      bot = (startBot || spawnBot)(username, `http://127.0.0.1:${req.socket.localPort}`);
+      bot.host = username;
+      log.log(`Started the practice bot for ${username}'s room`);
+      return send(res, 202, { ok: true });
+    }
 
     // ---- accounts ----
     if (parts[0] === 'auth') {
@@ -355,6 +393,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch } = {})
       return new Promise((resolve) => server.listen(port, host, () => resolve(server.address())));
     },
     async close() {
+      if (bot && bot.exitCode === null) bot.kill();
       for (const client of wss.clients) client.terminate();
       await new Promise((resolve) => server.close(resolve));
       db.close();
