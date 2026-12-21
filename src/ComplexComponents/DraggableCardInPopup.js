@@ -2,7 +2,7 @@ import React, { Component } from "react";
 import { StyleSheet, PanResponder, Animated, Image, TouchableOpacity, Dimensions } from "react-native";
 import * as Haptics from 'expo-haptics';
 import FadeScaleImage from "./FadeScaleImage"
-import { zoneUnderFinger, nearestZone, LIFT_GAP } from "../utils/dropZone"
+import { zoneUnderFinger, nearestZone, liftFor } from "../utils/dropZone"
 
 export default class DraggableCardInPopup extends Component {
     constructor(props) {
@@ -29,7 +29,8 @@ export default class DraggableCardInPopup extends Component {
                 const startY = gestureState.y0
                 if (this.cardView && this.cardView.measure) {
                     this.cardView.measure((x, y, width, height, pageX, pageY) => {
-                        if (height) this.liftY = startY - LIFT_GAP - (pageY + height + 10)
+                        this.liftY = liftFor(startY, pageY + height + 10)
+                        console.log("popup drag: picked up", this.props.location, "lift", this.liftY)
                     })
                 }
             },
@@ -54,7 +55,9 @@ export default class DraggableCardInPopup extends Component {
                 }
                 // Over the popup the card stays under the finger: its bands are aimed at with the card.
                 // Over the board it is drawn just above the fingertip.
-                this.state.pan.setValue({ x: gestureState.dx, y: gestureState.dy + (this.overPopup(gestureState) ? 0 : (this.liftY || 0)) })
+                const x = Number.isFinite(gestureState.dx) ? gestureState.dx : 0
+                const y = (Number.isFinite(gestureState.dy) ? gestureState.dy : 0) + (this.overPopup(gestureState) ? 0 : (this.liftY || 0))
+                this.state.pan.setValue({ x, y })
             },
             onPanResponderRelease: (evt, gestureState) => {
                 // Picking the card up turned drag mode on, so always turn it off again, even
@@ -62,6 +65,7 @@ export default class DraggableCardInPopup extends Component {
                 this.props.toggleHandZone()
                 this.setState({ selectedCard: false, overReturnToHand: false })
                 const closestSpot = (Math.abs(gestureState.dx) > 1 || Math.abs(gestureState.dy) > 1) ? this.closestSpot(gestureState) : null
+                console.log("popup drag: let go", this.props.location, "->", closestSpot ? closestSpot.location : "nowhere")
                 if (closestSpot && !this.staysPut(closestSpot.location[0])) {
                     Animated.timing(this.state.opacity, {
                         toValue: 0,
@@ -78,6 +82,7 @@ export default class DraggableCardInPopup extends Component {
             // iOS can take the touch away mid-drag (an edge swipe, a scroll starting). That is not
             // a drop: the card goes back into the popup.
             onPanResponderTerminate: () => {
+                console.log("popup drag: interrupted", this.props.location)
                 this.props.toggleHandZone()
                 this.setState({ selectedCard: false, overReturnToHand: false })
                 this.putBack()
