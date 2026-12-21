@@ -110,12 +110,25 @@ test('attacks are logged before their results, and the list of attackers resets 
   assert.equal(room.duel.battle, undefined);
   assert.deepEqual(room.duel.attacks, [2]);
   assert.deepEqual(texts(room).slice(-5), [
-    "yugi's Dark Magician attacked Blade Knight.",
+    "yugi's Dark Magician attacks Blade Knight.",
     "Blade Knight was sent to kaiba's graveyard.",
     'kaiba: 8000 → 7100 LP (−900).',
-    "yugi's Dark Magician attacked directly.",
+    "yugi's Dark Magician attacks directly.",
     'kaiba: 7100 → 4600 LP (−2500).',
   ]);
   room = step(room, (r) => { r.duel.turn = 2; r.duel.turnPlayer = 'kaiba'; return r; });
   assert.deepEqual(room.duel.attacks, []);
+});
+
+test('answering an attack is logged, and a waiting attack ends with the turn', () => {
+  let room = start();
+  room = step(room, (r) => { r.duel.pendingAttack = { by: 'yugi', attackerIndex: 2, targetIndex: null, status: 'declared' }; r.duel.battle = { by: 'yugi', attacker: 'Dark Magician', target: null }; return r; });
+  room = step(room, (r) => { r.duel.pendingAttack.status = 'responding'; r.duel.event = { by: 'kaiba', kind: 'responded' }; return r; });
+  room = step(room, (r) => { delete r.duel.pendingAttack; r.duel.event = { by: 'kaiba', kind: 'stopped' }; return r; });
+  room = step(room, (r) => { r.duel.event = { by: 'kaiba', kind: 'hacked' }; return r; });
+  assert.equal(room.duel.event, undefined);
+  assert.deepEqual(texts(room).slice(-3), ["yugi's Dark Magician attacks directly.", 'kaiba responded to the attack.', 'kaiba stopped the attack.']);
+  room = step(room, (r) => { r.duel.pendingAttack = { by: 'yugi', attackerIndex: 2, status: 'declared' }; return r; });
+  room = step(room, (r) => { r.duel.turn = 2; r.duel.turnPlayer = 'kaiba'; return r; });
+  assert.equal(room.duel.pendingAttack, undefined);
 });

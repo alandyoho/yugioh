@@ -11,6 +11,10 @@
 //     battle: { by, attacker, target }   // an attack being declared (target null: directly);
 //                                        // logged and removed like view
 //     attacks: [zone index, ...]         // monsters that attacked this turn; cleared each turn
+//     pendingAttack: { by, attackerIndex, attackerId, attackerName, targetIndex, targetId,
+//                      targetName, status }   // an attack waiting for the defender's answer
+//                                        // (status 'declared' or 'responding'); no time limit
+//     event: { by, kind }                // a step in answering an attack (EVENTS), logged and removed
 //     result: null | { winner, loser, reason }   // winner and loser are null for a draw
 //     log: [{ at, text }]                // oldest first, last LOG_LIMIT entries
 //   }
@@ -133,6 +137,17 @@ function describeBoard(name, before, after, duel) {
   return lines;
 }
 
+const EVENTS = {
+  noResponse: (by) => `${by} didn't respond.`,
+  responded: (by) => `${by} responded to the attack.`,
+  continued: () => 'The attack continued.',
+  stopped: (by) => `${by} stopped the attack.`,
+  manual: (by) => `${by} chose to resolve the attack by hand.`,
+  cancelled: (by) => `${by} called off the attack.`,
+  attackerGone: () => 'The attack ended: the attacking monster is no longer on the field.',
+  targetGone: () => 'The attack ended: its target is no longer on the field.',
+};
+
 const VIEWABLE = {
   graveyard: (whose) => `looked at ${whose} graveyard`,
   banishedZone: (whose) => `looked at ${whose} banished cards`,
@@ -199,6 +214,7 @@ export function applyDuelRules(previous, next, { now = Date.now(), random = Math
   if (duel.turn !== before.turn || duel.turnPlayer !== before.turnPlayer) {
     lines.push(`Turn ${duel.turn}: ${duel.turnPlayer}'s turn.`);
     duel.attacks = [];
+    delete duel.pendingAttack;
   } else if (duel.phase !== before.phase && duel.phase === 'battle') {
     lines.push(`${duel.turnPlayer} entered the Battle Phase.`);
   }
@@ -207,8 +223,13 @@ export function applyDuelRules(previous, next, { now = Date.now(), random = Math
     const { by, attacker, target } = duel.battle;
     delete duel.battle;
     if ([next.host, next.opponent].includes(by) && typeof attacker === 'string' && attacker) {
-      lines.push(target ? `${by}'s ${attacker} attacked ${target}.` : `${by}'s ${attacker} attacked directly.`);
+      lines.push(target ? `${by}'s ${attacker} attacks ${target}.` : `${by}'s ${attacker} attacks directly.`);
     }
+  }
+  if (duel.event) {
+    const { by, kind } = duel.event;
+    delete duel.event;
+    if ([next.host, next.opponent].includes(by) && EVENTS[kind]) lines.push(EVENTS[kind](by));
   }
   for (const board of BOARDS) lines.push(...describeBoard(ownerOf(next, board), previous[board], next[board], duel));
   lines.push(...describeRequests(next, previous));

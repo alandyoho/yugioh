@@ -4,7 +4,8 @@ import { resolveBattle, describeBattle, atkOf, defOf } from "../utils/battle"
 
 const CARD_BACK = require("../../assets/default_card.png")
 
-// Declaring an attack: choose what to attack, see what will happen, then attack.
+// Declaring an attack: choose what to attack and see what should happen. The defender then
+// decides whether it resolves (AttackResponse).
 // Light checking, like the rest of the app: a warning, not a block, where a card effect could
 // make it legal (attacking twice, or directly while the opponent has monsters).
 export default class BattleDialog extends Component {
@@ -20,7 +21,7 @@ export default class BattleDialog extends Component {
         return [1, 2, 3, 4, 5].filter(i => row[i] && row[i].exists).map(i => ({ index: i, card: row[i] }))
     }
     choose = (index) => this.setState({ targetIndex: index, direct: false })
-    attack = (apply) => this.props.onAttack(this.state.direct ? null : this.state.targetIndex, apply)
+    attack = () => this.props.onAttack(this.state.direct ? null : this.state.targetIndex)
 
     renderTargets(targets) {
         return (
@@ -56,6 +57,7 @@ export default class BattleDialog extends Component {
                 <Text style={styles.heading}>{heading}</Text>
                 {lines.map((line, i) => <Text key={i} style={styles.line}>{line}</Text>)}
                 {!target && this.targets().length > 0 && <Text style={styles.warning}>{opponentName} controls monsters, so this needs a card effect.</Text>}
+                <Text style={styles.note}>{opponentName} can respond before it resolves.</Text>
             </React.Fragment>
         )
     }
@@ -75,8 +77,7 @@ export default class BattleDialog extends Component {
                         <Text style={styles.attacker}>{attacker.name} · ATK {atkOf(attacker)}</Text>
                         {alreadyAttacked && <Text style={styles.warning}>{attacker.name} has already attacked this turn.</Text>}
                         {ready ? this.renderPreview(target) : this.renderTargets(targets)}
-                        {ready && <TouchableOpacity onPress={() => this.attack(true)} style={[styles.button, styles.attack]}><Text style={styles.buttonText}>Attack</Text></TouchableOpacity>}
-                        {ready && <TouchableOpacity onPress={() => this.attack(false)} style={[styles.button, styles.plain]}><Text style={[styles.buttonText, styles.plainText]}>Declare only (we'll resolve it)</Text></TouchableOpacity>}
+                        {ready && <TouchableOpacity onPress={this.attack} style={[styles.button, styles.attack]}><Text style={styles.buttonText}>Declare Attack</Text></TouchableOpacity>}
                         <View style={styles.row}>
                             {ready && targets.length > 0 && <TouchableOpacity onPress={() => this.setState({ targetIndex: null, direct: false })} style={styles.small}><Text style={styles.smallText}>Back</Text></TouchableOpacity>}
                             <TouchableOpacity onPress={onCancel} style={styles.small}><Text style={styles.smallText}>Cancel</Text></TouchableOpacity>
@@ -103,6 +104,7 @@ const styles = StyleSheet.create({
     link: { marginTop: 8, fontSize: 13, color: "#1E5BD8", textAlign: "center" },
     heading: { fontSize: 16, fontWeight: "800", marginBottom: 6 },
     line: { fontSize: 15, marginVertical: 2 },
+    note: { fontSize: 13, color: "#555", marginTop: 6 },
     warning: { fontSize: 13, color: "#8A5A00", backgroundColor: "#FFF4D6", borderRadius: 6, padding: 6, marginVertical: 6 },
     button: { marginTop: 10, borderRadius: 8, paddingVertical: 11, alignItems: "center" },
     attack: { backgroundColor: "#B00020" },

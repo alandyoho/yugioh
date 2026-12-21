@@ -144,46 +144,39 @@ async function playTurn(duel) {
     log(`Set a card face-down (${card.name})`);
   }
 
-  // Battle Phase (none on turn 1): each attack-position monster attacks only when it wins
-  // (or hits directly).
+  // Battle Phase (none on turn 1): each attack-position monster attacks only when it should
+  // win (or hits directly). Each attack waits, with no time limit, for the host to answer it.
   if (!firstTurn) await phase('battle');
   for (const a of firstTurn ? [] : MONSTER_SLOTS) {
-    const attacker = me.m1[a];
+    const board = () => ({ me: latest.guestBoard, them: latest.hostBoard });
+    const attacker = board().me.m1[a];
     if (!attacker?.exists || attacker.set || attacker.defensePosition) continue;
-    if (them.lifePoints <= 0) break;
+    if (board().them.lifePoints <= 0 || over()) break;
+    const them = board().them;
     const targets = MONSTER_SLOTS.filter((i) => them.m1[i]?.exists);
-    if (!targets.length) {
-      them.lifePoints = Math.max(0, them.lifePoints - atk(attacker));
-      await patch({ 'hostBoard.lifePoints': them.lifePoints, 'duel.battle': { by: BOT, attacker: attacker.name, target: null } });
-      log(`${attacker.name} attacks directly for ${atk(attacker)} (you: ${them.lifePoints} LP)`);
-      continue;
+    let t = null;
+    if (targets.length) {
+      const inAttack = targets.filter((i) => !them.m1[i].set && !them.m1[i].defensePosition && atk(them.m1[i]) < atk(attacker))
+        .sort((x, y) => atk(them.m1[y]) - atk(them.m1[x]));
+      const inDefense = targets.filter((i) => them.m1[i].set || them.m1[i].defensePosition);
+      if (inAttack.length) t = inAttack[0];
+      else if (inDefense.length && atk(attacker) >= 1500) t = inDefense[0];
+      else continue;
     }
-    const inAttack = targets.filter((i) => !them.m1[i].set && !them.m1[i].defensePosition && atk(them.m1[i]) < atk(attacker))
-      .sort((x, y) => atk(them.m1[y]) - atk(them.m1[x]));
-    const inDefense = targets.filter((i) => them.m1[i].set || them.m1[i].defensePosition);
-    if (inAttack.length) {
-      const t = inAttack[0];
-      const target = them.m1[t];
-      them.lifePoints = Math.max(0, them.lifePoints - (atk(attacker) - atk(target)));
-      them.graveyard.push(asGraveCard(target));
-      them.m1[t] = emptySlot();
-      await patch({ 'hostBoard.m1': them.m1, 'hostBoard.graveyard': them.graveyard, 'hostBoard.lifePoints': them.lifePoints, 'duel.battle': { by: BOT, attacker: attacker.name, target: target.name } });
-      log(`${attacker.name} destroys your ${target.name} (you: ${them.lifePoints} LP)`);
-    } else if (inDefense.length && atk(attacker) >= 1500) {
-      const t = inDefense[0];
-      const target = them.m1[t];
-      if (atk(attacker) > def(target)) {
-        them.graveyard.push(asGraveCard(target));
-        them.m1[t] = emptySlot();
-        await patch({ 'hostBoard.m1': them.m1, 'hostBoard.graveyard': them.graveyard, 'duel.battle': { by: BOT, attacker: attacker.name, target: target.set ? 'a face-down monster' : target.name } });
-        log(`${attacker.name} destroys your defending ${target.name}`);
-      } else {
-        them.m1[t] = { ...target, set: false }; // the attack flips it face-up
-        me.lifePoints = Math.max(0, me.lifePoints - (def(target) - atk(attacker)));
-        await patch({ 'hostBoard.m1': them.m1, 'guestBoard.lifePoints': me.lifePoints, 'duel.battle': { by: BOT, attacker: attacker.name, target: target.set ? 'a face-down monster' : target.name } });
-        log(`${attacker.name} bounces off your ${target.name} (bot: ${me.lifePoints} LP)`);
-      }
+    const target = t == null ? null : them.m1[t];
+    const targetName = target ? (target.set ? 'a face-down monster' : target.name) : null;
+    await patch({
+      'duel.pendingAttack': { by: BOT, status: 'declared', attackerIndex: a, attackerId: attacker.id, attackerName: attacker.name, attackerAtk: attacker.atk, targetIndex: t, targetId: target ? target.id : null, targetName },
+      'duel.battle': { by: BOT, attacker: attacker.name, target: targetName },
+      'duel.attacks': [...(latest.duel.attacks || []), a],
+    });
+    log(`${attacker.name} attacks ${targetName || 'you directly'}. Waiting for your answer…`);
+    while (!roomGone && !over() && latest.duel && latest.duel.pendingAttack) {
+      await sleep(1000);
+      if (++ticks % 3 === 0) await checkRoom();
     }
+    log(`You answered (you: ${latest.hostBoard.lifePoints} LP, bot: ${latest.guestBoard.lifePoints} LP).`);
+    await sleep(STEP_MS);
   }
   if (!firstTurn) await phase('main2');
   await phase('end');
@@ -198,6 +191,76 @@ process.on('SIGTERM', async () => {
   process.exit(0);
 });
 
+// ---- answering the host's attacks ----
+// Traps the bot knows how to use against an attack, and what each one does.
+const ATTACK_TRAPS = {
+  'Sakuretsu Armor': 'destroyAttacker',
+  'Mirror Force': 'destroyAllAttackers',
+  'Negate Attack': 'negate',
+  'Magic Cylinder': 'cylinder',
+  'Draining Shield': 'drain',
+  'Dimensional Prison': 'banishAttacker',
+};
+const toGrave = (c) => ({ ...c, exists: false, set: false, defensePosition: false, highlighted: false });
+
+// The same battle rules as the duel screens (src/utils/battle.js), for the bot's side.
+function resolveAgainstBot(attacker, target) {
+  const a = atk(attacker);
+  if (!target) return { damageToBot: a, damageToHost: 0, attackerDestroyed: false, targetDestroyed: false };
+  if (!target.set && !target.defensePosition) {
+    const t = atk(target);
+    return { attackerDestroyed: a <= t, targetDestroyed: a >= t, damageToBot: a > t ? a - t : 0, damageToHost: a < t ? t - a : 0 };
+  }
+  const d = def(target);
+  return { attackerDestroyed: false, targetDestroyed: a > d, damageToBot: 0, damageToHost: a < d ? d - a : 0 };
+}
+
+async function answerAttack(pending) {
+  const me = structuredClone(latest.guestBoard);
+  const them = structuredClone(latest.hostBoard);
+  const attacker = them.m1[pending.attackerIndex];
+  const done = (kind) => ({ 'duel.pendingAttack': null, 'duel.event': { by: BOT, kind } });
+  if (!attacker?.exists || attacker.id !== pending.attackerId) return patch(done('attackerGone'));
+  await sleep(2000); // a moment to "think"
+
+  const trapSlot = SPELL_SLOTS.find((i) => me.st[i]?.exists && me.st[i].set && ATTACK_TRAPS[me.st[i].name]);
+  if (trapSlot) {
+    const trap = me.st[trapSlot];
+    await patch({ 'duel.pendingAttack.status': 'responding', 'duel.event': { by: BOT, kind: 'responded' } });
+    me.st[trapSlot] = { ...trap, set: false };
+    await patch({ 'guestBoard.st': me.st }); // logged as "activated <trap>"
+    log(`Activated ${trap.name} against ${attacker.name}.`);
+    const effect = ATTACK_TRAPS[trap.name];
+    const destroy = (i) => { them.graveyard.push(toGrave(them.m1[i])); them.m1[i] = emptySlot(); };
+    if (effect === 'destroyAttacker') destroy(pending.attackerIndex);
+    if (effect === 'destroyAllAttackers') MONSTER_SLOTS.filter((i) => them.m1[i]?.exists && !them.m1[i].set && !them.m1[i].defensePosition).forEach(destroy);
+    if (effect === 'banishAttacker') { them.banishedZone = [...(them.banishedZone || []), toGrave(attacker)]; them.m1[pending.attackerIndex] = emptySlot(); }
+    if (effect === 'cylinder') them.lifePoints = Math.max(0, them.lifePoints - atk(attacker));
+    if (effect === 'drain') me.lifePoints += atk(attacker);
+    me.st[trapSlot] = emptySlot();
+    me.graveyard.push(toGrave(trap));
+    await patch({
+      'hostBoard.m1': them.m1, 'hostBoard.graveyard': them.graveyard, 'hostBoard.banishedZone': them.banishedZone || [], 'hostBoard.lifePoints': them.lifePoints,
+      'guestBoard.st': me.st, 'guestBoard.graveyard': me.graveyard, 'guestBoard.lifePoints': me.lifePoints,
+      ...done('stopped'),
+    });
+    return;
+  }
+
+  // No response: the attack resolves.
+  const target = pending.targetIndex == null ? null : me.m1[pending.targetIndex];
+  if (pending.targetIndex != null && (!target?.exists || target.id !== pending.targetId)) return patch(done('targetGone'));
+  const r = resolveAgainstBot(attacker, target);
+  if (target && target.set) me.m1[pending.targetIndex] = { ...target, set: false };
+  if (target && r.targetDestroyed) { me.graveyard.push(toGrave(target)); me.m1[pending.targetIndex] = emptySlot(); }
+  if (r.attackerDestroyed) { them.graveyard.push(toGrave(attacker)); them.m1[pending.attackerIndex] = emptySlot(); }
+  const fields = { 'guestBoard.m1': me.m1, 'guestBoard.graveyard': me.graveyard, 'hostBoard.m1': them.m1, 'hostBoard.graveyard': them.graveyard, ...done('noResponse') };
+  if (r.damageToBot) fields['guestBoard.lifePoints'] = Math.max(0, me.lifePoints - r.damageToBot);
+  if (r.damageToHost) fields['hostBoard.lifePoints'] = Math.max(0, them.lifePoints - r.damageToHost);
+  await patch(fields);
+  log(`No response to ${attacker.name}'s attack.`);
+}
+
 let turns = 0;
 // Live updates may not report a deleted room, so check it directly every few seconds too.
 async function checkRoom() {
@@ -207,6 +270,7 @@ async function checkRoom() {
 }
 const over = () => !!(latest.duel && latest.duel.result);
 let announced = '';
+let answering = null;
 let ticks = 0;
 while (!roomGone && !over() && turns < TURNS) {
   await sleep(1000);
@@ -215,6 +279,13 @@ while (!roomGone && !over() && turns < TURNS) {
   const duel = latest.duel;
   if (!duel) continue;
   if (duel.turnPlayer !== BOT) {
+    const pending = duel.pendingAttack;
+    if (pending && pending.by === HOST && pending.status === 'declared' && pending !== answering) {
+      answering = pending;
+      try { await answerAttack(pending); } catch (err) { log('Answering the attack failed:', err.message); }
+      latest = (await getDoc(api, 'rooms', HOST)) || latest;
+      continue;
+    }
     const note = `${duel.turn}:${duel.turnPlayer}`;
     if (note !== announced) { announced = note; log(`Turn ${duel.turn}: your turn. Tap "End Turn" on your screen when you're done.`); }
     continue;

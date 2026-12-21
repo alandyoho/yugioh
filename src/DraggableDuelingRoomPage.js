@@ -12,6 +12,7 @@ import { GameLogic } from "./DuelingRoomPageComponents"
 import DuelStatus, { nextPhaseOf } from "./DuelingRoomPageComponents/DuelStatus"
 import { LifePointsCounter, LifePointsCalculator } from "./DuelingRoomPageComponents/LifePoints"
 import BattleDialog from "./DuelingRoomPageComponents/BattleDialog"
+import AttackResponse from "./DuelingRoomPageComponents/AttackResponse"
 import { canAttack, resolveBattle, battleWrite } from "./utils/battle"
 import SideMenu from "./ComplexComponents/SideMenuWithButton"
 import CustomSideMenu from "./SideMenu"
@@ -63,6 +64,7 @@ class DraggableDuelingRoomPage extends Component {
             lifePointsCalculator: null,
             battle: null,
             attackHover: false,
+            answeringAttack: false,
             botInvited: false,
             host: "",
             opponent: "",
@@ -270,7 +272,7 @@ class DraggableDuelingRoomPage extends Component {
     // Your monster can declare an attack: your turn, your Battle Phase, face-up Attack Position.
     canDeclareAttack = (zoneLocation) => {
         const { duel, thisBoard } = this.state
-        if (!duel || duel.result || duel.turnPlayer !== this.props.user.username || duel.phase !== "battle") return false
+        if (!duel || duel.result || duel.pendingAttack || duel.turnPlayer !== this.props.user.username || duel.phase !== "battle") return false
         if (!zoneLocation || zoneLocation[0] !== "m1") return false
         return canAttack(this.state[thisBoard].m1[zoneLocation[1]])
     }
@@ -278,32 +280,80 @@ class DraggableDuelingRoomPage extends Component {
     isOverOpponent = (pageY) => pageY < (this.rootOffset ? this.rootOffset.y : 0) + Dimensions.get("window").height * 12 / 32
     setAttackHover = (attackHover) => this.setState({ attackHover })
     declareAttack = (zoneLocation) => this.setState({ battle: { attackerIndex: zoneLocation[1] }, attackHover: false })
-    attack = async (targetIndex, apply) => {
-        const { battle, thisBoard, thatBoard, duel, host, opponent } = this.state
+    // Declare the attack; the defender decides whether it resolves (answerAttack on their side).
+    attack = async (targetIndex) => {
+        const { battle, thisBoard, thatBoard, duel } = this.state
         if (!battle) return
         this.setState({ battle: null })
         const me = this.props.user.username
         const attacker = this.state[thisBoard].m1[battle.attackerIndex]
         const target = targetIndex == null ? null : this.state[thatBoard].m1[targetIndex]
-        const fields = {
-            "duel.battle": { by: me, attacker: attacker.name, target: target ? (target.set ? "a face-down monster" : target.name) : null },
-            "duel.attacks": [...((duel && duel.attacks) || []), battle.attackerIndex],
+        const targetName = target ? (target.set ? "a face-down monster" : target.name) : null
+        try {
+            await this.updateDuel({
+                "duel.pendingAttack": {
+                    by: me, status: "declared",
+                    attackerIndex: battle.attackerIndex, attackerId: attacker.id, attackerName: attacker.name, attackerAtk: attacker.atk,
+                    targetIndex: targetIndex == null ? null : targetIndex, targetId: target ? target.id : null, targetName,
+                },
+                "duel.battle": { by: me, attacker: attacker.name, target: targetName },
+                "duel.attacks": [...((duel && duel.attacks) || []), battle.attackerIndex],
+            })
+        } catch (error) {
+            Alert.alert("Couldn't declare the attack", error.message)
         }
-        if (apply) {
-            Object.assign(fields, battleWrite({
-                boards: { mine: this.state[thisBoard], theirs: this.state[thatBoard] },
-                boardNames: { mine: thisBoard, theirs: thatBoard },
-                owners: { mine: me, theirs: me === host ? opponent : host },
-                attackerIndex: battle.attackerIndex,
-                targetIndex,
-                result: resolveBattle(attacker, target),
-            }))
+    }
+    // The pending attack's monsters as they are now (the attacker may have left the field).
+    pendingAttackCards = () => {
+        const { duel, host, opponent } = this.state
+        const pending = duel && duel.pendingAttack
+        if (!pending) return {}
+        const attackerBoard = pending.by === host ? "hostBoard" : "guestBoard"
+        const defenderBoard = attackerBoard === "hostBoard" ? "guestBoard" : "hostBoard"
+        const there = (board, index, id) => {
+            const card = index == null ? null : this.state[board] && this.state[board].m1[index]
+            return card && card.exists && card.id === id ? card : null
         }
+        return {
+            pending, attackerBoard, defenderBoard,
+            defenderName: pending.by === host ? opponent : host,
+            attacker: there(attackerBoard, pending.attackerIndex, pending.attackerId),
+            target: there(defenderBoard, pending.targetIndex, pending.targetId),
+        }
+    }
+    // The defender's (or, to call it off, the attacker's) answer to the pending attack.
+    answerAttack = async (kind) => {
+        const me = this.props.user.username
+        const { pending, attackerBoard, defenderBoard, attacker, target } = this.pendingAttackCards()
+        if (!pending || this.state.answeringAttack) return
+        const done = (eventKind) => ({ "duel.pendingAttack": null, "duel.event": { by: me, kind: eventKind } })
+        let fields
+        if (kind === "respond") fields = { "duel.pendingAttack.status": "responding", "duel.event": { by: me, kind: "responded" } }
+        else if (kind === "cancel") fields = done("cancelled")
+        else if (kind === "stopped" || kind === "manual") fields = done(kind)
+        else if (!attacker || !canAttack(attacker)) fields = done("attackerGone")
+        else if (pending.targetIndex != null && !target) fields = done("targetGone")
+        else {
+            // No response, or continuing after a response: work it out from the board as it is now.
+            fields = {
+                ...battleWrite({
+                    boards: { mine: this.state[attackerBoard], theirs: this.state[defenderBoard] },
+                    boardNames: { mine: attackerBoard, theirs: defenderBoard },
+                    owners: { mine: pending.by, theirs: me },
+                    attackerIndex: pending.attackerIndex,
+                    targetIndex: pending.targetIndex,
+                    result: resolveBattle(attacker, target),
+                }),
+                ...done(kind === "continue" ? "continued" : "noResponse"),
+            }
+        }
+        this.setState({ answeringAttack: true })
         try {
             await this.updateDuel(fields)
         } catch (error) {
-            Alert.alert("Couldn't attack", error.message)
+            Alert.alert("Couldn't answer the attack", error.message)
         }
+        this.setState({ answeringAttack: false })
     }
     surrender = () => this.updateDuel({ "duel.surrender": this.props.user.username }).catch(error => Alert.alert("Couldn't surrender", error.message))
     storePopupZoneLocations = () => {
@@ -1391,6 +1441,18 @@ class DraggableDuelingRoomPage extends Component {
                     {this.state.attackHover && <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, height: Dimensions.get("window").height * 12 / 32, zIndex: 44, backgroundColor: "rgba(176,0,32,0.25)", borderWidth: 3, borderColor: "#B00020", justifyContent: "center", alignItems: "center" }}>
                         <Text style={{ color: "#FFF", fontSize: 26, fontWeight: "900", textShadowColor: "#000", textShadowRadius: 6 }}>Drop to attack</Text>
                     </View>}
+                    {boardsRetrieved && (() => {
+                        const { pending, attacker, target, defenderName } = this.pendingAttackCards()
+                        if (!pending) return null
+                        return <AttackResponse
+                            pending={pending}
+                            role={pending.by === this.props.user.username ? "attacker" : "defender"}
+                            attacker={attacker || { name: pending.attackerName, atk: pending.attackerAtk }}
+                            target={target}
+                            defenderName={defenderName}
+                            busy={this.state.answeringAttack}
+                            onAnswer={this.answerAttack} />
+                    })()}
                     {boardsRetrieved && <BattleDialog
                         attacker={this.state.battle ? this.state[thisBoard].m1[this.state.battle.attackerIndex] : null}
                         alreadyAttacked={!!(this.state.battle && this.state.duel && (this.state.duel.attacks || []).includes(this.state.battle.attackerIndex))}
@@ -1404,7 +1466,7 @@ class DraggableDuelingRoomPage extends Component {
                         players={{ me: { name: this.props.user.username, lifePoints: this.state[thisBoard].lifePoints }, them: { name: (this.state.opponentData && this.state.opponentData.username) || "Opponent", lifePoints: this.state[thatBoard].lifePoints } }}
                         onApply={this.applyLifePoints}
                         onClose={() => this.setState({ lifePointsCalculator: null })} />}
-                    {this.state.opponent ? <DuelStatus duel={this.state.duel} me={this.props.user.username} busy={this.state.advancingPhase} onNextPhase={this.nextPhase} onSurrender={this.surrender} onLeave={this.leaveDuel} /> : null}
+                    {this.state.opponent ? <DuelStatus duel={this.state.duel} me={this.props.user.username} busy={this.state.advancingPhase || !!(this.state.duel && this.state.duel.pendingAttack)} onNextPhase={this.nextPhase} onSurrender={this.surrender} onLeave={this.leaveDuel} /> : null}
                     <Animated.View ref={v => this.waitingForOpponentView = v} style={{ backgroundColor: 'black', opacity: this.waitingForOpponentViewOpacity, position: 'absolute', left: 0, top: 0, right: 0, height: Dimensions.get("window").height * 12 / 32, zIndex: 20, justifyContent: "center", alignItems: "center" }}>
                         <ActivityIndicator color={"#FFF"} size={"large"} />
                         <Text style={{ color: "#FFF", fontSize: 30 }}>Waiting for opponent...</Text>
