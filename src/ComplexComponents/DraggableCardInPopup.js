@@ -52,7 +52,9 @@ export default class DraggableCardInPopup extends Component {
                 if (overReturnToHand !== this.state.overReturnToHand) {
                     this.setState({ overReturnToHand })
                 }
-                this.state.pan.setValue({ x: gestureState.dx, y: gestureState.dy + (this.liftY || 0) })
+                // Over the popup the card stays under the finger: its bands are aimed at with the card.
+                // Over the board it is drawn just above the fingertip.
+                this.state.pan.setValue({ x: gestureState.dx, y: gestureState.dy + (this.overPopup(gestureState) ? 0 : (this.liftY || 0)) })
             },
             onPanResponderRelease: (evt, gestureState) => {
                 // Picking the card up turned drag mode on, so always turn it off again, even
@@ -87,7 +89,7 @@ export default class DraggableCardInPopup extends Component {
     overPopup = (gesture) => gesture.moveY < this.state.popupZoneHeight * 0.40
     closestSpot = (gesture) => {
         if (this.overPopup(gesture)) {
-            return nearestZone(this.props.popupZoneCoords, gesture.moveX, gesture.moveY)
+            return zoneUnderFinger(this.props.popupZoneCoords, gesture.moveX, gesture.moveY) || nearestZone(this.props.popupZoneCoords, gesture.moveX, gesture.moveY)
         }
         return zoneUnderFinger(this.props.coords, gesture.moveX, gesture.moveY)
     }
