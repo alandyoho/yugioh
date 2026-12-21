@@ -8,12 +8,16 @@ import { createAudioPlayer } from "expo-audio"
 export const LOW_LIFE_POINTS = 1000
 const COUNT_MS = 900
 
-let sound = null
-function playCountingSound() {
+// Falling ticks for damage or paying, rising ticks and a chime for gaining.
+const SOUNDS = { damage: require("../../assets/lp-damage.wav"), gain: require("../../assets/lp-gain.wav") }
+const players = {}
+function playCountingSound(kind) {
     try {
-        if (!sound) sound = createAudioPlayer(require("../../assets/lp-change.wav"))
-        sound.seekTo(0)
-        sound.play()
+        if (!players[kind]) players[kind] = createAudioPlayer(SOUNDS[kind])
+        const other = players[kind === "damage" ? "gain" : "damage"]
+        if (other) other.pause()
+        players[kind].seekTo(0)
+        players[kind].play()
     } catch (error) {
         console.log("life points sound failed", error)
     }
@@ -39,7 +43,7 @@ export class LifePointsCounter extends Component {
         cancelAnimationFrame(this.frame)
         const from = this.state.shown
         const startedAt = Date.now()
-        if (this.props.soundEnabled) playCountingSound()
+        if (this.props.soundEnabled) playCountingSound(damage ? "damage" : "gain")
         if (damage && this.props.onDamage) this.props.onDamage(from - target)
         this.pulse.setValue(1)
         Animated.timing(this.pulse, { toValue: 0, duration: COUNT_MS + 300, useNativeDriver: false }).start()
