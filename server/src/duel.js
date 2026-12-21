@@ -147,6 +147,7 @@ const EVENTS = {
   cancelled: (by) => `${by} called off the attack.`,
   attackerGone: () => 'The attack ended: the attacking monster is no longer on the field.',
   targetGone: () => 'The attack ended: its target is no longer on the field.',
+  shuffled: (by) => `${by} shuffled their Deck.`,
   usedCard: (by, e) => {
     if (e.from === 'st') return typeof e.name === 'string' ? `${by} activated ${e.name.slice(0, 80)}.` : null;
     const where = { hand: 'from their hand', graveyard: 'from their graveyard', banishedZone: 'while it was banished', m1: 'on the field' }[e.from];

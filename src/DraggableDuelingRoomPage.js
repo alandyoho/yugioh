@@ -1364,6 +1364,8 @@ class DraggableDuelingRoomPage extends Component {
         const mainDeck = [...this.state.mainDeck]
         if (mainDeck.length) {
             this.setState({ mainDeck: GameLogic.shared.shuffleDeck(mainDeck) })
+            // The Deck lives only on this phone, so tell the duel log about the shuffle.
+            if (this.state.duel) this.updateDuel({ "duel.event": { by: this.props.user.username, kind: "shuffled" } }).catch(error => console.log("shuffle log failed", error))
         }
     }
     shuffleHand = async () => {
