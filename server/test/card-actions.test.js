@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseActions, describeStep, candidates, applyStep, parseWhich, leavesAfterUse } from '../shared/card-actions.js';
+import { parseActions, describeStep, candidates, applyStep, parseWhich, leavesAfterUse, fusionMaterials, matchesFilter } from '../shared/card-actions.js';
 
 const card = (name, type, desc, extra = {}) => ({ id: name.length * 13 + desc.length, name, type, desc, ...extra });
 const steps = (c) => parseActions(c).steps.map(describeStep);
@@ -61,4 +61,50 @@ test('a card the step is used on can be "this card"', () => {
   const r = applyStep({ mine, theirs: board(), step, picks: options, me: 'yugi', opponent: 'kaiba', position: 'attack' });
   assert.equal(r.mine.hand.length, 0);
   assert.equal(r.mine.m1[1].name, 'Cyber Dragon');
+});
+
+test('reads names left out, Tuners, Tributes and summoning procedures', () => {
+  const secrets = parseActions({ id: 1, name: 'Spellbook of Secrets', type: 'Spell Card', desc: 'Add 1 "Spellbook" card from your Deck to your hand, except "Spellbook of Secrets". You can only activate 1 "Spellbook of Secrets" per turn.' });
+  assert.equal(secrets.left.length, 0);
+  assert.equal(secrets.steps[0].pick.filter.except, 'Spellbook of Secrets');
+  assert.equal(matchesFilter({ name: 'Spellbook of Secrets', type: 'Spell Card' }, secrets.steps[0].pick.filter), false);
+  assert.equal(describeStep(secrets.steps[0]), 'Add 1 "Spellbook" card from your Deck to your hand, except "Spellbook of Secrets"');
+
+  const consonance = parseActions({ id: 2, name: 'Cards of Consonance', type: 'Spell Card', desc: 'Discard 1 Dragon Tuner with 1000 or less ATK; draw 2 cards.' });
+  assert.deepEqual(consonance.steps.map((s) => s.do), ['move', 'draw']);
+  assert.equal(consonance.steps[0].pick.filter.frame, 'tuner');
+
+  const lonefire = parseActions({ id: 3, name: 'Lonefire Blossom', type: 'Effect Monster', desc: 'Once per turn: You can Tribute 1 face-up Plant monster; Special Summon 1 Plant monster from your Deck.' });
+  assert.equal(lonefire.left.length, 0);
+  assert.ok(lonefire.steps[0].tribute && lonefire.steps[0].cost);
+  assert.deepEqual(lonefire.steps[0].pick.from, ['monsters']);
+
+  const redEyes = parseActions({ id: 4, name: 'Red-Eyes Darkness Metal Dragon', type: 'Effect Monster', desc: 'You can Special Summon this card (from your hand) by banishing 1 face-up Dragon monster you control. You can only Special Summon "Red-Eyes Darkness Metal Dragon" once per turn this way.' });
+  assert.equal(redEyes.left.length, 0);
+  assert.deepEqual(redEyes.steps.map((s) => s.to), ['banished', 'field']);
+  assert.ok(redEyes.steps[1].pick.self);
+});
+
+test('reads damage to each player and a choice of effects', () => {
+  const each = parseActions({ id: 5, name: 'Each', type: 'Spell Card', desc: 'Inflict 500 damage to each player.' });
+  assert.deepEqual(each.steps.map((s) => [s.who, s.amount]), [['me', -500], ['opponent', -500]]);
+
+  const ravine = parseActions({ id: 6, name: 'Dragon Ravine', type: 'Spell Card', desc: 'Once per turn: You can discard 1 card, then activate 1 of these effects; ● Add 1 Level 4 or lower "Dragunity" monster from your Deck to your hand. ● Send 1 Dragon monster from your Deck to the GY.' });
+  assert.equal(ravine.effects.length, 2);
+  assert.ok(ravine.effects.every((e) => e.steps[0].cost && e.steps.length === 2));
+  assert.equal(ravine.effects[1].steps[1].to, 'graveyard');
+
+  const bls = parseActions({ id: 7, name: 'BLS', type: 'Effect Monster', desc: 'Once per turn, you can activate 1 of these effects. ● Target 1 monster on the field; banish it. This card cannot attack the turn this effect is activated. ● If this attacking card destroys an opponent\'s monster, it can make a second attack.' });
+  assert.equal(bls.effects.length, 1);
+  assert.equal(bls.effects[0].steps[0].to, 'banished');
+  assert.match(bls.effects[0].note, /cannot attack/);
+});
+
+test('reads Fusion Summons and Fusion Materials', () => {
+  const poly = parseActions({ id: 8, name: 'Polymerization', type: 'Spell Card', desc: 'Fusion Summon 1 Fusion Monster from your Extra Deck, using monsters from your hand or field as Fusion Material.' });
+  assert.equal(poly.left.length, 0);
+  assert.equal(poly.steps[0].do, 'fusion');
+  assert.deepEqual(poly.steps[0].materials, { from: ['hand', 'monsters'], side: 'mine' });
+  assert.deepEqual(fusionMaterials({ desc: '"Dark Magician" + "Buster Blader"\nThis card gains 500 ATK...' }), { text: '"Dark Magician" + "Buster Blader"', count: 2, upTo: false });
+  assert.equal(fusionMaterials({ desc: '2+ "Elemental HERO" monsters\nMust be Fusion Summoned.' }).upTo, true);
 });

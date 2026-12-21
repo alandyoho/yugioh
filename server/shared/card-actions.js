@@ -63,6 +63,8 @@ export function parseWhich(text) {
   for (const a of ATTRIBUTES) take(new RegExp(` ${a} `), () => { f.attribute = a; });
   for (const r of RACES) take(new RegExp(` ${r}(?:-Type)? `), () => { f.race = r; });
   take(/ (Normal|Effect|Ritual|Fusion|Synchro|Xyz|Tuner|Gemini|Spirit|Toon|Union|Flip) (?=monsters?\b|Monsters?\b)/, (m) => { f.frame = m[1].toLowerCase(); });
+  // "1 Dragon Tuner with 1000 or less ATK": a Tuner monster.
+  if (!f.frame && take(/ Tuners? (?=with |$)/, () => { f.frame = 'tuner'; })) t = `${t} monster `;
   // What kind of card.
   const kinds = [
     [/ (?:Spell (?:and|or|\/) Trap|Spell\/Trap) Cards? | Spells? and Traps? | Spell\/Traps? | Spell or Trap Cards? /i, 'spelltrap'],
@@ -91,6 +93,7 @@ export function matchesFilter(card, filter = {}) {
   if (filter.kind === 'trap' && !/Trap/.test(type)) return false;
   if (filter.kind === 'spelltrap' && monster) return false;
   if (filter.sub && (filter.kind === 'spell' || filter.kind === 'trap') && card.race !== filter.sub) return false;
+  if (filter.except && card.name === filter.except) return false;
   if (filter.named && card.name !== filter.named && !(card.name || '').includes(filter.named) && card.archetype !== filter.named) return false;
   if (filter.attribute && card.attribute !== filter.attribute) return false;
   if (filter.race && card.race !== filter.race) return false;
@@ -114,6 +117,7 @@ export function matchesFilter(card, filter = {}) {
 // ---- places: "from your Deck", "in either GY", "your opponent controls" ----
 const PLACES = [
   [/\bfrom your hand or Deck\b/i, ['hand', 'deck'], 'mine'],
+  [/\bfrom your hand or (?:face-up )?field\b|\bfrom your hand or your side of the field\b/i, ['hand', 'field'], 'mine'],
   [/\bfrom your Deck or (?:GY|Graveyard)\b/i, ['deck', 'graveyard'], 'mine'],
   [/\bfrom your (?:GY|Graveyard) or Deck\b/i, ['graveyard', 'deck'], 'mine'],
   [/\bfrom your hand or (?:GY|Graveyard)\b/i, ['hand', 'graveyard'], 'mine'],
@@ -153,8 +157,47 @@ const selfPick = (text) => (SELF.test(text.trim()) ? { self: true, from: ['self'
 const PRONOUN = /^(?:it|them|that target|those targets|that monster|that card|the targets?|those monsters|those cards)\b/i;
 const COUNT = '(\\d|an?|one|two|three)';
 function clause(raw, target) {
-  const c = raw.replace(/^(?:you can|then|and|also)\s+/i, '').replace(/[.,]$/, '').trim();
+  let c = raw.replace(/^(?:you can|then|and|also)\s+/i, '').replace(/[.,]$/, '').trim();
+  // ', except "Spellbook of Secrets"': the step can't pick a card of that name.
+  const except = c.match(/,?\s+except\s+"([^"]+)"$/);
+  if (except) {
+    c = c.slice(0, except.index).trim();
+    const step = clause(c, target);
+    if (step && step.pick && !step.pick.self) step.pick = { ...step.pick, filter: { ...step.pick.filter, except: except[1] } };
+    return step && step.pick && !step.pick.self ? step : null;
+  }
+  return plainClause(c, target);
+}
+function plainClause(c, target) {
   let m;
+  if ((m = c.match(/^(?:you )?take (\d+) damage$/i))) return { do: 'lp', who: 'me', amount: -Number(m[1]) };
+  if ((m = c.match(/^your opponent takes (\d+) damage$/i))) return { do: 'lp', who: 'opponent', amount: -Number(m[1]) };
+  if ((m = c.match(/^inflict (\d+) damage to each player$/i)) || (m = c.match(/^each player takes (\d+) damage$/i))) {
+    return [{ do: 'lp', who: 'me', amount: -Number(m[1]) }, { do: 'lp', who: 'opponent', amount: -Number(m[1]) }];
+  }
+  if ((m = c.match(/^each player gains (\d+) (?:LP|Life Points)$/i))) return [{ do: 'lp', who: 'me', amount: Number(m[1]) }, { do: 'lp', who: 'opponent', amount: Number(m[1]) }];
+  // "Tribute 1 monster", "Tribute 1 face-up Plant monster" (a cost, from your field)
+  if ((m = c.match(/^Tribute (.+)$/)) && !/^this card$/i.test(m[1])) {
+    const pick = pickOf(m[1], { from: ['field'], side: 'mine' });
+    return pick && pick.side === 'mine' && pick.from.every((z) => z === 'monsters') ? { do: 'move', pick, to: 'graveyard', cost: true, tribute: true } : null;
+  }
+  // "You can Special Summon this card by banishing 1 face-up Dragon monster you control",
+  // "Must first be Special Summoned by Tributing 2 monsters": the cost, then the card itself.
+  if ((m = c.match(/^(?:Special Summon this card|(?:Must (?:first )?be|can only be) Special Summoned) by (banishing|removing from play|Tributing|sending|discarding) (.+?)(?: to the (?:GY|Graveyard))?$/i))) {
+    const verb = m[1].toLowerCase();
+    const pick = verb === 'discarding' ? (() => { const w = parseWhich(m[2]); return w ? { from: ['hand'], side: 'mine', filter: w.filter, n: w.n, all: w.all } : null; })()
+      : pickOf(m[2], { from: ['field'], side: 'mine' });
+    if (!pick || pick.side !== 'mine') return null;
+    const to = verb === 'banishing' || verb === 'removing from play' ? 'banished' : 'graveyard';
+    return [{ do: 'move', pick, to, cost: true, tribute: verb === 'tributing' }, { do: 'move', pick: selfPick('this card'), to: 'field', position: null }];
+  }
+  // "Fusion Summon 1 Fusion Monster from your Extra Deck, using monsters from your hand or field as Fusion Material"
+  if ((m = c.match(/^Fusion Summon (.+?) from your Extra Deck,? using (?:monsters )?(from your hand or field|from either field|you control|from your field|from your hand|monsters you control) as (?:Fusion )?Materials?$/i))) {
+    const which = parseWhich(m[1]);
+    if (!which || which.filter.frame !== 'fusion') return null;
+    const from = /hand or field/i.test(m[2]) ? ['hand', 'monsters'] : /hand/i.test(m[2]) ? ['hand'] : ['monsters'];
+    return { do: 'fusion', filter: which.filter, materials: { from, side: /either/i.test(m[2]) ? 'either' : 'mine' } };
+  }
   if ((m = c.match(new RegExp(`^draw ${COUNT} cards?$`, 'i')))) return { do: 'draw', n: NUMBERS[m[1].toLowerCase()] };
   if ((m = c.match(/^(you|your opponent) gains? (\d+) (?:LP|Life Points)$/i)) || (m = c.match(/^gain (\d+) (?:LP|Life Points)$/i))) {
     const who = m.length === 3 && /opponent/i.test(m[1]) ? 'opponent' : 'me';
@@ -221,6 +264,16 @@ function clause(raw, target) {
   return null;
 }
 
+// What a Fusion Monster's first line asks for: '"Dark Magician" + "Buster Blader"' is 2 monsters,
+// '2+ "Elemental HERO" monsters' 2 or more. { text, count, upTo }
+export function fusionMaterials(card) {
+  const line = String((card && card.desc) || '').split(/\r?\n/)[0].trim();
+  if (!/\+|\d\+/.test(line)) return { text: 'its Fusion Materials', count: 2, upTo: true };
+  let count = 0;
+  for (const term of line.split(/\s+\+\s+/)) count += Number((term.match(/^(\d+)/) || [0, 1])[1]);
+  return { text: line, count: Math.max(2, count), upTo: /\d\+/.test(line) };
+}
+
 // "Target 1 Spell/Trap on the field" -> the pick the next clause refers to.
 function targetOf(raw) {
   const m = raw.replace(/^(?:you can|then)\s+/i, '').match(/^(?:target|activate (?:this card )?by targeting|select) (.+?)$/i);
@@ -240,13 +293,56 @@ export function parseActions(card) {
   // Leave out notes in brackets, material lines and the "You can only use this effect once per turn" rules.
   let text = card.desc.replace(/\([^)]*\)/g, ' ').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim();
   if (/Fusion|Synchro|XYZ|Xyz/.test(card.type || '')) text = text.replace(/^[^.:;]*?(?:monsters?|\+[^.:;]*)\s+(?=[A-Z])/, '');
+  // "activate 1 of these effects. ● A. ● B.": each bullet is an effect of its own, after any cost
+  // that comes before the choice ("discard 1 card, then activate 1 of these effects").
+  let bullets = [];
+  const bulletAt = text.indexOf('●');
+  if (bulletAt >= 0) {
+    bullets = text.slice(bulletAt).split('●').map((x) => x.trim()).filter(Boolean);
+    text = text.slice(0, bulletAt).trim();
+  }
   const sentences = text.split(/(?<=\.)\s+(?=[A-Z●"])/).map((s) => s.trim()).filter(Boolean)
-    .filter((s) => !/^You can only (?:use|activate)|^Once per turn\.?$|^You can only control 1/i.test(s));
+    .filter((s) => !/^You can only (?:use|activate)|^Once per turn\.?$|^You can only control 1|^Cannot be Normal Summoned\/Set\.?$|^You can only Special Summon .* once per turn/i.test(s));
   const effects = [];
   const left = [];
+  const CHOOSE = /^(?:you can )?(?:activate|apply|use|choose) (?:1|one|either|1 of the following|1 of these)(?: of (?:these|the following)(?: effects?)?| effect)?[.;:]?$/i;
+  let chooser = null;
+  if (bullets.length && sentences.length && /\b(?:activate|apply|use|choose) (?:1|one|either)\b[^.]*effects?|\bof these effects\b/i.test(sentences[sentences.length - 1])) {
+    chooser = sentences.pop();
+  }
+  const read = (sentence, extraCosts = []) => {
+    let body = sentence.replace(/^Once per turn,\s*/i, '').replace(/^(?:[^:"]|"[^"]*")*?\s?:\s+(?=[A-Z])/, '').replace(/\.$/, '')
+      .replace(/^(?:If|When|While)\b[^,;:]*,\s+you can\s+/i, '');
+    const but = body.search(/,\s+but\s+/i);
+    let restriction = null;
+    if (but > 0) { restriction = body.slice(but).replace(/^,\s+/, ''); body = body.slice(0, but); }
+    let target = null;
+    const got = [...extraCosts];
+    const clauses = splitClauses(body).filter((x) => !CHOOSE.test(x));
+    for (const raw of clauses) {
+      const t = targetOf(raw);
+      if (t) { target = t; continue; }
+      const step = clause(raw, target);
+      if (!step) return null;
+      got.push(...(Array.isArray(step) ? step : [step]));
+    }
+    return { steps: got, note: restriction ? restriction.charAt(0).toUpperCase() + restriction.slice(1) : null };
+  };
+  if (chooser) {
+    const costs = read(chooser);
+    for (const bullet of bullets) {
+      const [first, ...more] = bullet.split(/(?<=\.)\s+(?=[A-Z"])/).map((x) => x.trim()).filter(Boolean);
+      const got = costs && read(first, costs.steps);
+      if (got && got.steps.length > costs.steps.length) {
+        const note = [got.note, ...more].filter(Boolean).join(' ') || null;
+        effects.push({ text: `${chooser} ● ${bullet}`, steps: got.steps, note });
+        if (note) left.push(note);
+      } else left.push(`● ${bullet}`);
+    }
+  } else sentences.push(...bullets);
   for (const sentence of sentences) {
     // The timing or condition ("When a monster is Summoned:", "Once per turn:") is the player's call.
-    let body = sentence.replace(/^(?:[^:"]|"[^"]*")*?\s?:\s+(?=[A-Z])/, '').replace(/\.$/, '')
+    let body = sentence.replace(/^Once per turn,\s*/i, '').replace(/^(?:[^:"]|"[^"]*")*?\s?:\s+(?=[A-Z])/, '').replace(/\.$/, '')
       // "If only your opponent controls a monster, you can Special Summon this card"
       .replace(/^(?:If|When|While)\b[^,;:]*,\s+you can\s+/i, '');
     // ", but it cannot attack", ", but banish it during the End Phase": a restriction or a
@@ -263,7 +359,7 @@ export function parseActions(card) {
       if (t) { target = t; continue; }
       const step = clause(raw, target);
       if (!step) { ok = false; break; }
-      got.push(step);
+      got.push(...(Array.isArray(step) ? step : [step]));
     }
     if (ok && got.length) {
       const note = restriction ? restriction.charAt(0).toUpperCase() + restriction.slice(1) : null;
@@ -308,6 +404,12 @@ function describeFrom(pick) {
   return `from ${whose} ${zones.join(' or ')}`;
 }
 export function describeStep(step) {
+  const s = describePlain(step);
+  return step.pick && step.pick.filter && step.pick.filter.except ? `${s}, except "${step.pick.filter.except}"` : s;
+}
+function describePlain(step) {
+  if (step.do === 'fusion') return `Fusion Summon ${describeWhich({ filter: step.filter, n: 1 })} from your Extra Deck, using monsters ${step.materials.side === 'either' ? 'from either field' : step.materials.from.includes('hand') && step.materials.from.includes('monsters') ? 'from your hand or field' : step.materials.from.includes('hand') ? 'from your hand' : 'you control'}`;
+  if (step.tribute) return `Tribute ${describeWhich(step.pick)}`;
   if (step.pick && step.pick.self) {
     if (step.to === 'field') return 'Special Summon this card';
     if (step.to === 'banished') return 'Banish this card';
@@ -354,7 +456,8 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
         for (const i of slots) {
           const card = cardIn(row[i]);
           if (!exists(card) || !ok(card)) continue;
-          if (self && self.zone === zone && self.side === side && self.index === i) continue; // not the card being used
+          // Not the card being used, except as a Tribute (Lonefire Blossom can Tribute itself).
+          if (self && self.zone === zone && self.side === side && self.index === i && !step.tribute) continue;
           out.push({ key: `${side}:${zone}:${i}`, card, side, zone, index: i });
         }
       } else {
