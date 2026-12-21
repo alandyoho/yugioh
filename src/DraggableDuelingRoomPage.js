@@ -6,7 +6,7 @@ import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
 import { createUser, updateSelectedDeck } from "./actions"
 import { ROOM_HEARTBEAT_MS, keepRoomAlive, retrieveCardsFromDeck, retrieveDeckInfo, leaveDuel, alterBoard, alterLinkZone, requestAccessToGraveyard, dismissRequestAccessToGraveyard, approveAccessToGraveyard, updateLifePoints, highlightCard, requestAccessToHand, dismissRequestAccessToHand, approveAccessToHand } from "../backend/methods"
-import { firestore } from "../backend/client"
+import { firestore, inviteBot } from "../backend/client"
 import { TouchableOpacity, FlatList } from 'react-native-gesture-handler';
 import { GameLogic } from "./DuelingRoomPageComponents"
 import SideMenu from "./ComplexComponents/SideMenuWithButton"
@@ -53,6 +53,8 @@ class DraggableDuelingRoomPage extends Component {
             hostBoard: {},
             linkZones: [],
             hostedBy: "",
+            invitingBot: false,
+            botInvited: false,
             host: "",
             opponent: "",
             opponentData: null,
@@ -1118,6 +1120,19 @@ class DraggableDuelingRoomPage extends Component {
         }).start();
         console.log(this.popupBackgroundColor)
     }
+    inviteBot = async () => {
+        if (this.state.invitingBot || this.state.botInvited) return
+        this.setState({ invitingBot: true })
+        try {
+            await inviteBot(this.props.user.username)
+            this.setState({ invitingBot: false, botInvited: true })
+            // If the bot hasn't joined in 30 s, let the player try again.
+            this.botInviteTimer = setTimeout(() => { if (!this.state.opponent) this.setState({ botInvited: false }) }, 30000)
+        } catch (err) {
+            this.setState({ invitingBot: false })
+            Alert.alert("Couldn't start the bot", err.message)
+        }
+    }
     onOpponentJoin = () => {
         Animated.timing(this.waitingForOpponentViewOpacity, {
             toValue: 0,
@@ -1161,6 +1176,7 @@ class DraggableDuelingRoomPage extends Component {
         this.roomHeartbeat = null
     }
     componentWillUnmount() {
+        clearTimeout(this.botInviteTimer)
         this.stopListeningToRoom()
         ShakeEventExpo.removeListener()
     }
@@ -1262,6 +1278,15 @@ class DraggableDuelingRoomPage extends Component {
                     <Animated.View ref={v => this.waitingForOpponentView = v} style={{ backgroundColor: 'black', opacity: this.waitingForOpponentViewOpacity, position: 'absolute', left: 0, top: 0, right: 0, height: Dimensions.get("window").height * 12 / 32, zIndex: 20, justifyContent: "center", alignItems: "center" }}>
                         <ActivityIndicator color={"#FFF"} size={"large"} />
                         <Text style={{ color: "#FFF", fontSize: 30 }}>Waiting for opponent...</Text>
+                        {this.state.host === this.props.user.username && !this.state.opponent && (
+                            <RNTouchableOpacity
+                                onPress={this.inviteBot}
+                                disabled={this.state.invitingBot || this.state.botInvited}
+                                style={{ marginTop: 20, paddingVertical: 12, paddingHorizontal: 24, borderRadius: 8, borderWidth: 1, borderColor: "#FFF", flexDirection: "row", alignItems: "center", opacity: this.state.invitingBot || this.state.botInvited ? 0.6 : 1 }}>
+                                {this.state.invitingBot && <ActivityIndicator color={"#FFF"} style={{ marginRight: 10 }} />}
+                                <Text style={{ color: "#FFF", fontSize: 18, fontWeight: "600" }}>{this.state.botInvited ? "Bot is joining..." : this.state.invitingBot ? "Starting bot..." : "Play against the bot"}</Text>
+                            </RNTouchableOpacity>
+                        )}
                     </Animated.View>
                     <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, top: 0, zIndex: -3 }}>
                         {backgroundImageUrl && <FadeScaleImage source={backgroundImageUrl} style={{ flex: 1, width: null, height: null, zIndex: -3 }} resizeMode={"contain"} />}
