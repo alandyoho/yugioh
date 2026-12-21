@@ -3,7 +3,8 @@
 // For every card in the downloaded card library (data/card-library/cards.json, about 6,160 cards),
 // it works out what the app does with the card's effect:
 //   applied   the app carries out the whole effect: an ATK/DEF change it reads
-//             (shared/stats.js) or an attack response it carries out (shared/attack-responses.js)
+//             (shared/stats.js), an attack response it carries out (shared/attack-responses.js)
+//             or card actions like draw, search, Special Summon and destroy (shared/card-actions.js)
 //   partly    the app carries out part of it; the rest you play by hand
 //   skipped   its text changes ATK/DEF, but in a way the app deliberately doesn't apply yet
 //             (a count, dice, "equal to", a condition...); says which
@@ -23,6 +24,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { DATA_DIR } from './lib.js';
 import { parseStatEffects, parseTemporaryBoosts } from '../shared/stats.js';
 import { RESPONSES, describeResponse } from '../shared/attack-responses.js';
+import { parseActions, describeStep } from '../shared/card-actions.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const arg = (name, fallback) => {
@@ -103,17 +105,22 @@ export function coverageOf(card) {
   if (lasting.length) handled.push(card.race === 'Equip' ? 'Equip: changes the equipped monster\'s ATK/DEF' : 'Changes ATK/DEF while it\'s on the field');
   const temporary = parseTemporaryBoosts(card);
   if (temporary.length) handled.push('Changes ATK/DEF until the end of the turn');
+  const actions = parseActions(card);
+  for (const effect of actions.effects) handled.push(`Carries out: ${effect.steps.map(describeStep).join('; ')}`);
 
   // Which sentences that's from, so what's left over can be described.
   const parts = sentences(desc);
   // (A sentence gets its own id: the stats code remembers its answer per card id and name.)
   const covered = (s, i) => {
     const piece = { ...card, id: `${card.id}#${i}`, desc: s };
-    return !!response || parseStatEffects(piece).length > 0 || parseTemporaryBoosts(piece).length > 0;
+    const acts = parseActions(piece);
+    return !!response || parseStatEffects(piece).length > 0 || parseTemporaryBoosts(piece).length > 0 || acts.effects.length > 0;
   };
-  const rest = (lasting.length || temporary.length) && !response ? parts.filter((s, i) => !covered(s, i) && !(STAT.test(s) && parts.some(covered))) : [];
+  const rest = handled.length && !response ? parts.filter((s, i) => !covered(s, i) && !(STAT.test(s) && parts.some(covered))) : [];
   // Material lines ("2 Level 4 monsters") and summoning conditions aren't effects to carry out.
   const leftover = rest.filter((s) => kindsOf(s).length && !/^\d+ (?:Level|\+|"|[A-Z])/.test(s) && !/^Equip only to/i.test(s));
+  // What's left of a sentence the app carries out (", but banish it during the End Phase").
+  for (const effect of actions.effects) if (effect.note) leftover.push(kindsOf(effect.note).length ? effect.note : 'cannot');
 
   if (handled.length) {
     const left = [...new Set(leftover.flatMap(kindsOf))].filter((k) => k !== 'Summon condition');
@@ -156,6 +163,9 @@ function main() {
   const decks = deckMembership();
   const rows = cards.map((card) => ({ ...coverageOf(card), decks: [...(decks.get(card.name) || [])].sort() }));
   rows.sort((a, b) => b.views - a.views);
+  // Popularity rank among cards with an effect (1 = most viewed on YGOPRODeck).
+  let rank = 0;
+  for (const r of rows) r.rank = r.status === 'none' ? null : ++rank;
   const counts = {};
   for (const r of rows) counts[r.status] = (counts[r.status] || 0) + 1;
   fs.mkdirSync(OUT_DIR, { recursive: true });

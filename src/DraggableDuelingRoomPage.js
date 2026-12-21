@@ -15,6 +15,8 @@ import BattleDialog from "./DuelingRoomPageComponents/BattleDialog"
 import AttackResponse from "./DuelingRoomPageComponents/AttackResponse"
 import { findResponses, applyResponse, applyModifiers } from "../server/shared/attack-responses"
 import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boostTargets, canBoost } from "../server/shared/stats"
+import { parseActions, describeStep, candidates, applyStep, leavesAfterUse } from "../server/shared/card-actions"
+import ActionPickDialog from "./DuelingRoomPageComponents/ActionPickDialog"
 import EquipDialog from "./DuelingRoomPageComponents/EquipDialog"
 import StatBadge from "./DuelingRoomPageComponents/StatBadge"
 import { canAttack, resolveBattle, battleWrite } from "./utils/battle"
@@ -316,6 +318,148 @@ class DraggableDuelingRoomPage extends Component {
         } catch (error) {
             Alert.alert(`Couldn't use ${card.name}`, error.message)
         }
+    }
+    // ---- card effects carried out step by step (server/shared/card-actions.js) ----
+    // A card's effect is used: on activation, on flipping it face-up, or "Use Effect". Effects the
+    // app can carry out are offered; otherwise a change to ATK/DEF until the end of the turn.
+    useCardEffect = (card, zoneLocation) => {
+        if (this.offerActions(card, zoneLocation)) return
+        if (zoneLocation && (zoneLocation[0] === "m1" || zoneLocation[0] === "st")) this.beginBoost(card, zoneLocation)
+    }
+    // Where a card of yours is: { side, zone, index, id, card }, or null.
+    selfOf = (card, zoneLocation) => {
+        const b = this.state[this.state.thisBoard]
+        if (!card || !b) return null
+        if (zoneLocation && (zoneLocation[0] === "m1" || zoneLocation[0] === "st")) return { side: "mine", zone: zoneLocation[0] === "m1" ? "monsters" : "spelltraps", index: zoneLocation[1], id: card.id, card }
+        for (const [zone, key] of [["hand", "hand"], ["graveyard", "graveyard"], ["banished", "banishedZone"]]) {
+            const i = (b[key] || []).findIndex(c => c && c.id === card.id)
+            if (i >= 0) return { side: "mine", zone, index: i, id: card.id, card }
+        }
+        return null
+    }
+    offerActions = (card, zoneLocation) => {
+        const { effects } = parseActions(card)
+        if (!effects.length) return false
+        const self = this.selfOf(card, zoneLocation)
+        const go = (effect) => {
+            const lines = effect.steps.map((step, i) => `${i + 1}. ${describeStep(step)}`).join("\n")
+            const note = effect.note ? `\n\nYou do the rest by hand: ${effect.note}.` : ""
+            Alert.alert(card.name, `Carry out this effect?\n\n${lines}${note}`, [
+                { text: "Not now", style: "cancel" },
+                { text: "Carry Out", onPress: () => this.runEffect(card, effect, self) },
+            ])
+        }
+        if (effects.length === 1) go(effects[0])
+        else {
+            const options = ["Cancel", ...effects.map(e => e.steps.map(describeStep).join(", then "))]
+            showActionSheet({ title: `Which effect of ${card.name}?`, options, cancelButtonIndex: 0, tintColor: "black" }, i => { if (i > 0) go(effects[i - 1]) })
+        }
+        return true
+    }
+    pickCards = (props) => new Promise(resolve => this.setState({ actionPick: { ...props, resolve } }))
+    finishPick = (keys) => {
+        const pick = this.state.actionPick
+        this.setState({ actionPick: null })
+        if (pick) pick.resolve(keys)
+    }
+    askPosition = (names) => new Promise(resolve => Alert.alert(`Special Summon ${names}`, "In which position?", [
+        { text: "Attack Position", onPress: () => resolve("attack") },
+        { text: "Defense Position", onPress: () => resolve("defense") },
+    ], { cancelable: false }))
+    // Writes what changed between two versions of the boards, in one update.
+    writeBoards = async (mine, theirs, before, extra = {}) => {
+        const { thisBoard, thatBoard } = this.state
+        const fields = { ...extra }
+        for (const [name, now, was] of [[thisBoard, mine, before.mine], [thatBoard, theirs, before.theirs]]) {
+            for (const key of ["m1", "st", "hand", "graveyard", "banishedZone", "lifePoints"]) {
+                if (JSON.stringify(now[key]) !== JSON.stringify(was[key])) fields[`${name}.${key}`] = now[key]
+            }
+        }
+        if (Object.keys(fields).length) await this.updateDuel(fields)
+    }
+    runEffect = async (card, effect, self) => {
+        if (this.runningEffect) return
+        this.runningEffect = true
+        const me = this.props.user.username
+        const { host, opponent, thisBoard, thatBoard } = this.state
+        const them = me === host ? opponent : host
+        let mine = this.state[thisBoard]
+        let theirs = this.state[thatBoard]
+        const done = []
+        const stop = (message) => Object.assign(new Error(message || ""), { quiet: !message })
+        try {
+            for (const step of effect.steps) {
+                if (step.do === "draw") {
+                    for (let i = 0; i < step.n; i++) {
+                        const r = await this.drawCard()
+                        if (!r || !r.drawn) throw stop("Your Deck has no cards left to draw.")
+                        mine = { ...mine, hand: r.hand, graveyard: r.graveyard }
+                    }
+                    done.push(describeStep(step))
+                    continue
+                }
+                if (step.do === "lp") {
+                    const side = step.who === "me" ? "mine" : "theirs"
+                    const board = side === "mine" ? mine : theirs
+                    const lp = Number(board.lifePoints) || 0
+                    const next = step.amount === "half" ? Math.ceil(lp / 2) : Math.max(0, lp + step.amount)
+                    const changed = { ...board, lifePoints: next }
+                    await this.writeBoards(side === "mine" ? changed : mine, side === "mine" ? theirs : changed, { mine, theirs })
+                    if (side === "mine") mine = changed; else theirs = changed
+                    done.push(describeStep(step))
+                    continue
+                }
+                const options = candidates({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step, self })
+                if (!options.length) {
+                    // Nothing to pay a cost with stops the effect; otherwise this step just does nothing.
+                    if (step.cost || step.pick.self) throw stop(`There's nothing for "${describeStep(step)}".`)
+                    done.push(`${describeStep(step)} (nothing to choose)`)
+                    continue
+                }
+                let picks = options
+                if (!step.pick.all && !step.pick.self) {
+                    const keys = await this.pickCards({ title: card.name, question: describeStep(step), options, n: Math.min(step.pick.n, options.length), upTo: !!step.pick.upTo })
+                    if (!keys) throw stop(null)
+                    picks = options.filter(o => keys.includes(o.key)).map(o => ({ ...o }))
+                }
+                // Cards from your Deck or Extra Deck come out through the server first.
+                const searched = picks.some(p => p.zone === "deck")
+                for (const p of picks.filter(p => p.zone === "deck" || p.zone === "extraDeck")) {
+                    const r = await this.deckOp("take", { pile: p.zone === "deck" ? "mainDeck" : "extraDeck", id: p.card.id })
+                    if (!r.card) throw stop(`${p.card.name} isn't in your Deck any more.`)
+                    p.card = r.card
+                    p.zone = "taken"
+                    mine = { ...mine, hand: r.hand, graveyard: r.graveyard }
+                }
+                const position = step.to === "field" && !step.position && step.do === "move" ? await this.askPosition(picks.map(p => p.card.name).join(", ")) : null
+                const r = applyStep({ mine, theirs, step, picks, me, opponent: them, position })
+                await this.writeBoards(r.mine, r.theirs, { mine, theirs })
+                mine = r.mine
+                theirs = r.theirs
+                for (const { side, card: back } of r.toDeck) {
+                    if (side === "mine") await this.deckOp("put", { pile: /Fusion|Synchro|XYZ/.test(back.type || "") ? "extraDeck" : "mainDeck", card: back, position: "shuffle" })
+                }
+                if (r.toDeck.some(x => x.side === "theirs")) Alert.alert(card.name, "Your opponent's cards go back into their own Deck: ask them to put them back.")
+                if (searched) await this.deckOp("shuffle")
+                if (r.full) Alert.alert("No free Monster Zone", "The card went to the graveyard instead.")
+                done.push(describeStep(step))
+            }
+            // A Normal Spell or Trap goes to the graveyard once it resolves.
+            if (self && self.zone === "spelltraps" && leavesAfterUse(card)) {
+                const st = [...mine.st]
+                const here = st[self.index]
+                if (here && here.exists && here.id === card.id) {
+                    st[self.index] = { card: { defenseMode: false, exists: false } }
+                    const after = { ...mine, st, graveyard: [...mine.graveyard, { ...here, exists: false, set: false, defensePosition: false }] }
+                    await this.writeBoards(after, theirs, { mine, theirs })
+                    mine = after
+                }
+            }
+        } catch (error) {
+            if (!error.quiet) Alert.alert(`Couldn't finish ${card.name}`, error.message)
+        }
+        if (done.length) await this.updateDuel({ "duel.event": { by: me, kind: "effect", name: card.name, steps: done } }).catch(() => { })
+        this.runningEffect = false
     }
     finishEquip = async (side, index) => {
         const { equipPick, thisBoard, thatBoard } = this.state
@@ -1047,7 +1191,7 @@ class DraggableDuelingRoomPage extends Component {
             await alterBoard({ location: [thisBoard, "hand"], hostUsername: this.state.hostedBy, zone: filteredHand })
             if (this.isNormalSummon(card, cardZone, requestType)) await this.recordNormalSummon(card, requestType === "Set").catch(() => { })
             if (cardZone === "st" && requestType === "Activate" && isEquipSpell(card)) this.beginEquip(cardZoneIndex)
-            else if (cardZone === "st" && requestType === "Activate") this.beginBoost(card, ["st", cardZoneIndex])
+            else if (cardZone === "st" && requestType === "Activate") this.useCardEffect(card, ["st", cardZoneIndex])
         }
 
     }
@@ -1353,8 +1497,13 @@ class DraggableDuelingRoomPage extends Component {
         console.log("the card in question", canHoldCounters)
         const canDetach = isOwnedByRequester && isOnField && zoneLocation && (examinedCard.xyzMaterials || []).length > 0
         // A face-up card of yours whose effect changes ATK/DEF until the end of the turn.
-        const canUseEffect = isOwnedByRequester && isOnField && !examinedCard.set && zoneLocation && parseTemporaryBoosts(examinedCard).length > 0
-        if ((canHoldCounters || canDetach || canUseEffect) && isOwnedByRequester && isOnField) {
+        // A card of yours whose effect the app can carry out (server/shared/card-actions.js), or
+        // that changes ATK/DEF until the end of the turn: face-up on the field, or in your hand,
+        // graveyard or banished cards.
+        const where = this.selfOf(examinedCard, zoneLocation)
+        const canUseEffect = isOwnedByRequester && !!where && !(isOnField && examinedCard.set)
+            && (parseActions(examinedCard).effects.length > 0 || (isOnField && zoneLocation && parseTemporaryBoosts(examinedCard).length > 0))
+        if ((canHoldCounters || canDetach || canUseEffect) && isOwnedByRequester && (isOnField || canUseEffect)) {
             let options = ["Cancel"]
             if (canUseEffect) options.push("Use Effect")
             if (canDetach) options.push("Detach Material")
@@ -1370,7 +1519,7 @@ class DraggableDuelingRoomPage extends Component {
                 async (index) => {
                     if (index !== 0) {
                         if (options[index] === "Use Effect") {
-                            this.beginBoost(examinedCard, zoneLocation)
+                            this.useCardEffect(examinedCard, zoneLocation)
                         } else if (options[index] === "Detach Material") {
                             this.detachXyzMaterial(zoneLocation, examinedCard)
                         } else if (options[index] === "Add Counter") {
@@ -1514,7 +1663,7 @@ class DraggableDuelingRoomPage extends Component {
             boardCopy[cardZone][cardZoneIndex] = pertinentCard
             await alterBoard({ location: [board, cardZone], zone: boardCopy[cardZone], hostUsername: this.state.hostedBy })
             if (cardZone === "st" && !pertinentCard.set && isEquipSpell(pertinentCard) && !pertinentCard.equippedTo) this.beginEquip(cardZoneIndex)
-            else if (cardZone === "st" && !pertinentCard.set) this.beginBoost(pertinentCard, ["st", cardZoneIndex])
+            else if (cardZone === "st" && !pertinentCard.set) this.useCardEffect(pertinentCard, ["st", cardZoneIndex])
         }
 
 
@@ -1751,6 +1900,15 @@ class DraggableDuelingRoomPage extends Component {
                         opponentName={(this.state.opponentData && this.state.opponentData.username) || "Your opponent"}
                         onEquip={this.finishEquip}
                         onCancel={() => this.setState({ equipPick: null })} />}
+                    {boardsRetrieved && this.state.actionPick && <ActionPickDialog
+                        title={this.state.actionPick.title}
+                        question={this.state.actionPick.question}
+                        options={this.state.actionPick.options}
+                        n={this.state.actionPick.n}
+                        upTo={this.state.actionPick.upTo}
+                        opponentName={(this.state.opponentData && this.state.opponentData.username) || "Your opponent"}
+                        onDone={this.finishPick}
+                        onCancel={() => this.finishPick(null)} />}
                     {boardsRetrieved && this.state.boostPick && <EquipDialog
                         card={this.state.boostPick.card}
                         title={this.state.boostPick.card.name}
