@@ -136,6 +136,7 @@ and stays stopped once the download is done:
 
 ```bash
 cd ~/yugioh-server && PATH=$HOME/.local/opt/node/bin:$PATH node scripts/fetch-card-library.js --status
+cd ~/yugioh-server && PATH=$HOME/.local/opt/node/bin:$PATH node scripts/fetch-card-library.js --verify   # COMPLETE, or what's missing
 tail -5 ~/yugioh-server/data/card-library.log
 systemctl --user stop yugioh-card-library      # pause; start it again to resume
 ```

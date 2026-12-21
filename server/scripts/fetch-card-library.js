@@ -13,6 +13,8 @@
 //
 //   node scripts/fetch-card-library.js            run (or resume) the download
 //   node scripts/fetch-card-library.js --status   show progress and exit
+//   node scripts/fetch-card-library.js --verify   check that everything is downloaded and intact;
+//                                                 exits 0 if so, 1 with a list of problems if not
 //   --days=7                                      how long the whole download should take
 
 import fs from 'node:fs';
@@ -107,6 +109,51 @@ function status() {
   console.log(`Pictures on disk: ${(bytes / 1e6).toFixed(0)} MB`);
   if (state.failures) console.log(`Failures in a row: ${state.failures}`);
   if (state.stopped) console.log(`Stopped: ${state.stopped}`);
+}
+
+// Checks the finished library from the files on disk, not the saved progress: every card's
+// details, both pictures of every card (real JPEGs), and both lists. Makes no requests.
+function verify() {
+  const problems = [];
+  const state = loadState();
+  let cards = [];
+  try { cards = loadCards(); } catch (error) { problems.push(`cards.json can't be read: ${error.message}`); }
+  const ids = new Set(cards.map((c) => c.id));
+  if (ids.size !== cards.length) problems.push(`cards.json has ${cards.length - ids.size} repeated cards`);
+  if (!state.totalCards) problems.push('the total number of cards was never recorded');
+  else if (ids.size !== state.totalCards) problems.push(`${ids.size} cards saved, but YGOPRODeck said there are ${state.totalCards}`);
+  const late = cards.filter((c) => !(c.misc_info && c.misc_info[0] && c.misc_info[0].tcg_date < '2014-07-10'));
+  if (late.length) problems.push(`${late.length} saved cards are outside the card pool, e.g. ${late[0].name}`);
+  let checked = 0;
+  const bad = [];
+  for (const card of cards) {
+    for (const image of card.card_images || []) {
+      for (const [size, url] of [['small', image.image_url_small], ['full', image.image_url]]) {
+        if (!url) { bad.push(`${card.name}: no ${size} picture address`); continue; }
+        const file = path.join(PICTURE_DIRS[size], path.basename(new URL(url).pathname));
+        checked += 1;
+        let head = null;
+        try {
+          const fd = fs.openSync(file, 'r');
+          head = Buffer.alloc(3);
+          fs.readSync(fd, head, 0, 3, 0);
+          fs.closeSync(fd);
+        } catch { bad.push(`${card.name}: ${size} picture missing`); continue; }
+        if (fs.statSync(file).size < 1000 || head[0] !== 0xff || head[1] !== 0xd8 || head[2] !== 0xff) bad.push(`${card.name}: ${size} picture is not a JPEG`);
+      }
+    }
+  }
+  if (bad.length) problems.push(`${bad.length} of ${checked} pictures missing or damaged, e.g. ${bad.slice(0, 3).join('; ')}`);
+  for (const name of Object.keys(EXTRAS)) {
+    try { JSON.parse(fs.readFileSync(path.join(LIBRARY_DIR, name), 'utf8')); } catch { problems.push(`${name} missing or unreadable`); }
+  }
+  if (problems.length) {
+    console.log(`NOT COMPLETE (${problems.length} problem${problems.length > 1 ? 's' : ''}):`);
+    for (const p of problems) console.log(`- ${p}`);
+    process.exitCode = 1;
+  } else {
+    console.log(`COMPLETE: ${ids.size} cards, ${checked} pictures (all JPEGs), ${Object.keys(EXTRAS).length} lists.`);
+  }
 }
 
 // How long to wait before the next request, so the rest finishes around the deadline.
@@ -266,4 +313,5 @@ async function run() {
 }
 
 if (process.argv.includes('--status')) status();
+else if (process.argv.includes('--verify')) verify();
 else await run();
