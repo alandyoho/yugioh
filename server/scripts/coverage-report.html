@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Card rules coverage</title>
+<meta name="claude:search" content="A report on how much of a Yu-Gi-Oh! card pool a duel app's rules code handles. Bars show, for each kind of card, how many effects the app carries out, partly carries out, skips or leaves to the player. Below is a searchable, filterable list of every card with what is handled and what is left. Like a test coverage report for card effects.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111015);--ink:light-dark(#17151c,#ece9f2);--soft:light-dark(#5d5868,#a7a1b3);--line:light-dark(#e4e1ea,#2a2733);--panel:light-dark(#f6f4f9,#1a1820);
+--applied:#1f8a66;--partly:#72bfa2;--skipped:#d9902b;--manual:light-dark(#b9b4c4,#55505f);--none:light-dark(#e9e6ee,#2b2832);--accent:#a3346f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2{font-family:Cinzel,Georgia,serif;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,50px)}
+h2{font-size:clamp(22px,3vw,30px);margin-bottom:14px}
+.lede{font-size:18px;max-width:62ch;margin:14px 0 0}
+.made{color:var(--soft);font-size:14px;margin-top:6px}
+.top{background:linear-gradient(180deg,light-dark(#f4eef7,#1b1622),var(--bg))}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-top:26px}
+.fig{border-top:4px solid var(--c);padding-top:8px}
+.fig b{display:block;font-size:clamp(28px,4vw,40px);font-weight:600;line-height:1.1}
+.fig span{color:var(--soft);font-size:14px}
+.chart{margin-top:30px;display:grid;gap:14px}
+.row{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) 4.5em;gap:12px;align-items:center}
+.row .lab{font-weight:500}.row .lab small{display:block;color:var(--soft);font-weight:400;font-size:13px}
+.bar{display:flex;height:34px;border-radius:6px;overflow:hidden;background:var(--none)}
+.bar i{display:block;height:100%}
+.bar.thin{height:14px}
+.row .n{text-align:end;color:var(--soft);font-size:14px}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:14px;font-size:14px;color:var(--soft)}
+.key span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--c);margin-inline-end:6px;vertical-align:-1px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:clamp(24px,4vw,56px)}
+.list button.pick{all:unset;cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) 3.5em;gap:4px 12px;width:100%;padding:6px 0}
+.list button.pick:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
+.list .pick .bar{grid-column:1/-1;height:10px;background:transparent}
+.list .pick .bar i{background:var(--c);border-radius:5px}
+.list .pick .n{text-align:end;color:var(--soft)}
+.note{color:var(--soft);font-size:14px;margin:0 0 12px}
+.alt{background:var(--panel)}
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px;margin-bottom:14px}
+label.f{display:grid;gap:4px;font-size:13px;color:var(--soft)}
+input,select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 10px;min-height:44px;width:100%}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.count{color:var(--soft);font-size:14px;margin:0 0 8px}
+.cards{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.cards li{border-bottom:1px solid var(--line);padding:12px 0}
+.cards .h{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline}
+.cards .nm{font-weight:600}
+.cards .k{color:var(--soft);font-size:14px}
+.pill{font-size:13px;font-weight:600;padding:1px 9px;border-radius:99px;background:var(--c);color:#fff}
+.pill.manual,.pill.none{color:var(--ink)}
+.cards p{margin:4px 0 0;font-size:15px}
+.cards .dk{color:var(--accent);font-size:14px}
+details summary{cursor:pointer;color:var(--soft);font-size:14px;margin-top:4px;min-height:24px}
+details div{white-space:pre-wrap;font-size:14px;margin-top:6px;padding:10px 12px;background:var(--panel);border-radius:8px}
+.pager{display:flex;gap:10px;align-items:center;justify-content:center;margin-top:16px;flex-wrap:wrap}
+.pager button{font:inherit;min-height:44px;padding:0 18px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.pager button:disabled{opacity:.4;cursor:default}
+#wait{color:var(--soft)}
+@media(max-width:600px){.row{grid-template-columns:minmax(0,1fr) 3.5em}.row .lab{grid-column:1/-1}.lede{font-size:17px}}
+</style>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+  <h1 id="title">Card rules coverage</h1>
+  <p class="lede" id="lede">How much of the card pool the app's rules code carries out, card by card.</p>
+  <p class="made" id="made"></p>
+  <p id="wait">Loading the report…</p>
+  <div class="figs" id="figs"></div>
+  <div class="chart" id="chart"></div>
+  <div class="key" id="key"></div>
+</div></header>
+
+<section class="band"><div class="wrap two">
+  <div>
+    <h2>Why cards are skipped</h2>
+    <p class="note">These change ATK or DEF in a way the app deliberately doesn't apply yet. Tap a reason to list its cards.</p>
+    <div class="list" id="reasons"></div>
+  </div>
+  <div>
+    <h2>What you play by hand</h2>
+    <p class="note">The most common kinds of effect among cards the app doesn't handle. A card can have several. Tap one to list its cards.</p>
+    <div class="list" id="effects"></div>
+  </div>
+</div></section>
+
+<section class="band alt" id="cards-section"><div class="wrap">
+  <h2>Every card</h2>
+  <div class="controls">
+    <label class="f">Search name or text<input id="q" type="search" placeholder="Mirror Force, Special Summon…" autocomplete="off"></label>
+    <label class="f">Status<select id="status"></select></label>
+    <label class="f">Kind<select id="kind"></select></label>
+    <label class="f">Effect<select id="effect"></select></label>
+    <label class="f">Deck<select id="deck"></select></label>
+    <label class="f">Sort<select id="sort"><option value="views">Most popular first</option><option value="name">By name</option></select></label>
+  </div>
+  <p class="count" id="count"></p>
+  <ul class="cards" id="list"></ul>
+  <div class="pager"><button id="prev" type="button">Previous</button><span id="page" class="count"></span><button id="next" type="button">Next</button></div>
+</div></section>
+
+<script>
+{
+  const STATUS = {
+    applied: { label: 'Applied', long: 'The app carries out the whole effect', c: 'var(--applied)' },
+    partly: { label: 'Partly applied', long: 'The app carries out part; you play the rest by hand', c: 'var(--partly)' },
+    skipped: { label: 'Skipped', long: 'Changes ATK/DEF in a way the app doesn\u2019t apply yet', c: 'var(--skipped)' },
+    manual: { label: 'Manual', long: 'You play it by hand', c: 'var(--manual)' },
+    none: { label: 'No effect', long: 'Normal Monsters and effectless Fusions', c: 'var(--none)' },
+  };
+  const ORDER = ['applied', 'partly', 'skipped', 'manual', 'none'];
+  const KINDS = ['Effect monster', 'Extra Deck monster', 'Spell', 'Trap', 'Normal Monster'];
+  const PAGE = 50;
+  const $ = (id) => document.getElementById(id);
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmt = (n) => n.toLocaleString('en-US');
+  const pct = (n, d) => (d ? (100 * n) / d : 0);
+  let rows = [];
+  let page = 0;
+  const saved = (() => { try { return JSON.parse(localStorage.getItem('coverage-filters') || '{}'); } catch { return {}; } })();
+
+  const tally = (list) => { const t = {}; for (const r of list) t[r.status] = (t[r.status] || 0) + 1; return t; };
+  const bar = (t, total, thin) => `<div class="bar${thin ? ' thin' : ''}">${ORDER.map((s) => (t[s] ? `<i style="width:${pct(t[s], total)}%;background:${STATUS[s].c}" title="${STATUS[s].label}: ${fmt(t[s])}"></i>` : '')).join('')}</div>`;
+  const pickList = (pairs, max, color, filter) => pairs.map(([name, n]) => `<button class="pick" type="button" data-f="${filter}" data-v="${esc(name)}"><span>${esc(name)}</span><span class="n">${fmt(n)}</span><span class="bar" style="--c:${color}"><i style="width:${pct(n, max)}%"></i></span></button>`).join('');
+
+  function summary(report) {
+    const t = report.counts;
+    const effects = rows.length - (t.none || 0);
+    const done = (t.applied || 0) + (t.partly || 0);
+    $('lede').textContent = `The app carries out ${fmt(done)} of the ${fmt(effects)} card effects in the pool, ${fmt(t.applied || 0)} of them in full. You play the other ${fmt(effects - done)} by hand.`;
+    const when = new Date(report.made);
+    $('made').textContent = `${fmt(rows.length)} cards: English cards released before 10 July 2014. Report made ${when.toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric' })}.`;
+    $('figs').innerHTML = ORDER.map((s) => `<div class="fig" style="--c:${STATUS[s].c}"><b>${fmt(t[s] || 0)}</b><span>${STATUS[s].label}</span></div>`).join('');
+    const kindRows = KINDS.map((k) => { const list = rows.filter((r) => r.kind === k); return { k, list, t: tally(list) }; });
+    const mine = rows.filter((r) => r.decks.length);
+    const chartRows = kindRows.map(({ k, list, t: kt }) => `<div class="row"><span class="lab">${esc(k)}s</span>${bar(kt, list.length)}<span class="n">${fmt(list.length)}</span></div>`);
+    if (mine.length) chartRows.push(`<div class="row"><span class="lab">In your decks<small>different cards in saved decks</small></span>${bar(tally(mine), mine.length)}<span class="n">${fmt(mine.length)}</span></div>`);
+    $('chart').innerHTML = chartRows.join('');
+    $('key').innerHTML = ORDER.map((s) => `<span style="--c:${STATUS[s].c}">${STATUS[s].label}: ${STATUS[s].long}</span>`).join('');
+    const count = (list, key) => { const m = new Map(); for (const r of list) for (const v of key(r)) m.set(v, (m.get(v) || 0) + 1); return [...m].sort((a, b) => b[1] - a[1]); };
+    const reasons = count(rows.filter((r) => r.status === 'skipped'), (r) => [r.reason]);
+    $('reasons').innerHTML = pickList(reasons, reasons[0]?.[1] || 1, 'var(--skipped)', 'reason');
+    const effectsLeft = count(rows.filter((r) => r.status === 'manual'), (r) => (r.left.length ? r.left : ['Other']));
+    $('effects').innerHTML = pickList(effectsLeft.slice(0, 14), effectsLeft[0]?.[1] || 1, 'var(--accent)', 'effect');
+  }
+
+  function options() {
+    $('status').innerHTML = `<option value="">All statuses</option>${ORDER.map((s) => `<option value="${s}">${STATUS[s].label}</option>`).join('')}`;
+    $('kind').innerHTML = `<option value="">All kinds</option>${KINDS.map((k) => `<option>${esc(k)}</option>`).join('')}`;
+    const effects = [...new Set(rows.flatMap((r) => r.left))].sort();
+    const reasons = [...new Set(rows.map((r) => r.reason).filter(Boolean))].sort();
+    $('effect').innerHTML = `<option value="">Any effect</option>${effects.map((e) => `<option value="e:${esc(e)}">${esc(e)}</option>`).join('')}<option value="e:Other">Other</option>${reasons.map((r) => `<option value="r:${esc(r)}">Skipped: ${esc(r)}</option>`).join('')}`;
+    const decks = [...new Set(rows.flatMap((r) => r.decks))].sort();
+    $('deck').innerHTML = `<option value="">All cards</option><option value="*">In any saved deck</option>${decks.map((d) => `<option>${esc(d)}</option>`).join('')}`;
+    for (const id of ['q', 'status', 'kind', 'effect', 'deck', 'sort']) if (saved[id] !== undefined) $(id).value = saved[id];
+  }
+
+  function filtered() {
+    const q = $('q').value.trim().toLowerCase();
+    const st = $('status').value, kind = $('kind').value, ef = $('effect').value, deck = $('deck').value;
+    let list = rows.filter((r) => (!st || r.status === st) && (!kind || r.kind === kind)
+      && (!deck || (deck === '*' ? r.decks.length > 0 : r.decks.includes(deck)))
+      && (!ef || (ef.startsWith('r:') ? r.reason === ef.slice(2) : ef === 'e:Other' ? r.status === 'manual' && !r.left.length : r.left.includes(ef.slice(2))))
+      && (!q || r.name.toLowerCase().includes(q) || r.text.toLowerCase().includes(q)));
+    if ($('sort').value === 'name') list = [...list].sort((a, b) => a.name.localeCompare(b.name));
+    return list;
+  }
+
+  const describe = (r) => {
+    const parts = [];
+    if (r.handled.length) parts.push(`<p><b>The app:</b> ${r.handled.map(esc).join('; ')}</p>`);
+    if (r.status === 'skipped') parts.push(`<p><b>Skipped:</b> ${esc(r.reason)}</p>`);
+    if (r.left.length && r.status !== 'none') parts.push(`<p><b>${r.status === 'manual' ? 'Its effect' : 'By hand'}:</b> ${r.left.map(esc).join(', ')}</p>`);
+    if (r.decks.length) parts.push(`<p class="dk">In ${r.decks.map(esc).join(', ')}</p>`);
+    return parts.join('');
+  };
+
+  function render() {
+    const list = filtered();
+    const pages = Math.max(1, Math.ceil(list.length / PAGE));
+    page = Math.min(page, pages - 1);
+    $('count').textContent = `${fmt(list.length)} card${list.length === 1 ? '' : 's'}`;
+    $('list').innerHTML = list.slice(page * PAGE, page * PAGE + PAGE).map((r) => `<li>
+      <div class="h"><span class="nm">${esc(r.name)}</span><span class="pill ${r.status}" style="--c:${STATUS[r.status].c}">${STATUS[r.status].label}</span><span class="k">${esc(r.sub ? `${r.kind} \u00b7 ${r.sub}` : r.kind)}</span></div>
+      ${describe(r)}
+      <details><summary>Card text</summary><div>${esc(r.text)}</div></details></li>`).join('');
+    $('page').textContent = `Page ${page + 1} of ${fmt(pages)}`;
+    $('prev').disabled = page === 0;
+    $('next').disabled = page >= pages - 1;
+    try { localStorage.setItem('coverage-filters', JSON.stringify(Object.fromEntries(['q', 'status', 'kind', 'effect', 'deck', 'sort'].map((id) => [id, $(id).value])))); } catch {}
+  }
+
+  for (const id of ['status', 'kind', 'effect', 'deck', 'sort']) $(id).addEventListener('change', () => { page = 0; render(); });
+  $('q').addEventListener('input', () => { page = 0; render(); });
+  $('prev').addEventListener('click', () => { page--; render(); $('cards-section').scrollIntoView(); });
+  $('next').addEventListener('click', () => { page++; render(); $('cards-section').scrollIntoView(); });
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('button.pick');
+    if (!b) return;
+    $('q').value = ''; $('kind').value = ''; $('deck').value = '';
+    $('status').value = b.dataset.f === 'reason' ? 'skipped' : 'manual';
+    $('effect').value = `${b.dataset.f === 'reason' ? 'r' : 'e'}:${b.dataset.v}`;
+    page = 0; render(); $('cards-section').scrollIntoView();
+  });
+  addEventListener('claude:export', (e) => e.detail.setRows('#list', filtered().map((r) => ({
+    Card: r.name, Kind: r.sub ? `${r.kind} (${r.sub})` : r.kind, Status: STATUS[r.status].label,
+    'The app': r.handled.join('; '), Skipped: r.reason, 'By hand': r.left.join(', '), Decks: r.decks.join(', '), Text: r.text,
+  }))));
+
+  fetch('coverage.json').then((res) => res.json()).then((report) => {
+    rows = report.rows;
+    $('wait').remove();
+    summary(report);
+    options();
+    render();
+  }).catch((err) => { $('wait').textContent = `Couldn't load the report: ${err.message}`; });
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
