@@ -1,7 +1,7 @@
 import React, { Component } from "react"
 import { StyleSheet, View, Text, TouchableOpacity, FlatList, Dimensions } from 'react-native';
 import Button from '../components/PlainButton';
-import { hostDuel, returnAvailableDuels, joinDuel } from "../../backend/methods"
+import { hostDuel, returnAvailableDuels, joinDuel, findActiveDuel } from "../../backend/methods"
 import FriendRow from "./FriendRow"
 
 export default class DuelingRoomSelectPage extends Component {
@@ -9,7 +9,8 @@ export default class DuelingRoomSelectPage extends Component {
         super()
         this.state = {
             rooms: [],
-            refreshing: false
+            refreshing: false,
+            activeDuel: null,
 
         }
     }
@@ -18,8 +19,11 @@ export default class DuelingRoomSelectPage extends Component {
     }
 
     retrieveInfo = async () => {
-        const rooms = await returnAvailableDuels(this.props.user.username)
-        this.setState({ rooms, refreshing: false })
+        const [rooms, activeDuel] = await Promise.all([
+            returnAvailableDuels(this.props.user.username),
+            findActiveDuel(this.props.user.username).catch(() => null),
+        ])
+        this.setState({ rooms, activeDuel, refreshing: false })
     }
     hostDuel = () => {
         // hostDuel(this.props.user.username)
@@ -74,6 +78,13 @@ export default class DuelingRoomSelectPage extends Component {
 
                 </View>
                 <View style={{ flex: 5 / 16, flexDirection: "column", justifyContent: "flex-start" }}>
+                    {this.state.activeDuel &&
+                        <Button
+                            title={`Return to your duel with ${this.state.activeDuel.opponentName}`}
+                            titleStyle={{ color: 'white', fontWeight: '800', fontSize: 16 }}
+                            buttonStyle={{ backgroundColor: 'rgb(46, 125, 50)', marginBottom: 10, borderRadius: 10, height: 50, alignSelf: "center", paddingHorizontal: 16 }}
+                            onPress={() => this.props.returnToDuel(this.state.activeDuel)}
+                        />}
                     <Text style={{ fontSize: 15, alignSelf: "center" }}>—or—</Text>
                     <Button
                         title="Create Room"

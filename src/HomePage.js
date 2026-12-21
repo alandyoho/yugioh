@@ -109,6 +109,14 @@ class HomePage extends Component {
         this.state.deckSelectPopupOpacity.setValue(0)
         this.setState({ duelingRoomSelectPageVisible: true, duelingRoomSelectPageZPosition: 3, deckSelectPopupZPosition: 2, type: "" })
     }
+    // Back into a duel that's still going: the server kept the Deck and hand, so the duel screen
+    // picks up where it was (it asks the server, which recognizes a duel already dealt).
+    returnToDuel = async () => {
+        this.setState({ duelingRoomSelectPageVisible: false })
+        await this.stopAudio()
+        const screen = this.props.preferences.dragAndDropEnabled ? "DraggableDuelingRoomPage" : "DuelingRoomPage"
+        this.props.navigation.navigate(screen, { enableAudio: this.enableAudio })
+    }
     resetState = () => {
         Animated.timing(this.state.duelingRoomSelectPageOpacity, { toValue: 1, useNativeDriver: true, }).start();
         Animated.timing(this.state.deckSelectPopupOpacity, { toValue: 0, useNativeDriver: true, }).start();
@@ -283,7 +291,7 @@ class HomePage extends Component {
                     >
                         <DialogContent style={{ flex: 1, flexDirection: "row", justifyContent: "center", alignItems: "flex-start", backgroundColor: "transparent" }}>
                             <Animated.View style={{ flex: 1, zIndex: this.state.duelingRoomSelectPageZPosition, opacity: this.state.duelingRoomSelectPageOpacity, width: Dimensions.get('window').width * 0.90, height: Dimensions.get("window").height * 0.40, backgroundColor: "rgb(255, 253, 255)", borderRadius: 5 }}>
-                                <DuelingRoomSelectPage user={user} dismissDuelingRoomSelectPage={() => this.setState({ duelingRoomSelectPageVisible: false })} fadeOutDuelingRoomSelectPage={this.fadeOutDuelingRoomSelectPage} />
+                                <DuelingRoomSelectPage user={user} dismissDuelingRoomSelectPage={() => this.setState({ duelingRoomSelectPageVisible: false })} fadeOutDuelingRoomSelectPage={this.fadeOutDuelingRoomSelectPage} returnToDuel={this.returnToDuel} />
                             </Animated.View>
                             <Animated.View style={{ flex: 1, zIndex: this.state.deckSelectPopupZPosition, opacity: this.state.deckSelectPopupOpacity, width: Dimensions.get('window').width * 0.90, height: Dimensions.get("window").height * 0.40, backgroundColor: "rgb(255, 253, 255)", borderRadius: 5, position: "absolute" }}>
                                 <DeckSelectPopup user={user} navigation={navigation} dismissDuelingRoomSelectPage={() => this.setState({ duelingRoomSelectPageVisible: false })} updateSelectedDeck={this.props.updateSelectedDeck} resetState={this.resetState} type={this.state.type} disableAudio={this.stopAudio} enableAudio={this.enableAudio} preferences={this.props.preferences} />

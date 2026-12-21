@@ -6,7 +6,7 @@ import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
 import { createUser, updateSelectedDeck } from "./actions"
 import { ROOM_HEARTBEAT_MS, keepRoomAlive, retrieveCardsFromDeck, retrieveDeckInfo, leaveDuel, alterBoard, alterLinkZone, requestAccessToGraveyard, dismissRequestAccessToGraveyard, approveAccessToGraveyard, updateLifePoints, highlightCard, requestAccessToHand, dismissRequestAccessToHand, approveAccessToHand } from "../backend/methods"
-import { firestore, inviteBot } from "../backend/client"
+import { firestore, inviteBot, duelDeck } from "../backend/client"
 import { TouchableOpacity, FlatList } from 'react-native-gesture-handler';
 import { GameLogic } from "./DuelingRoomPageComponents"
 import DuelStatus, { nextPhaseOf } from "./DuelingRoomPageComponents/DuelStatus"
@@ -212,16 +212,36 @@ class DraggableDuelingRoomPage extends Component {
                 }
             })
     }
+    // The server keeps the Deck and Extra Deck and deals the opening hand, once per duel: reopening
+    // the duel screen gets the same Deck back instead of a new one (server/src/duelDecks.js).
     initialDraw = async () => {
-        const { mainDeck, extraDeck } = await retrieveCardsFromDeck({ username: this.props.user.username, deck: this.props.selectedDeck })
         GameLogic.shared.addUser(this.props.user.username)
-        const shuffledDeck = GameLogic.shared.initialShuffleDeck(mainDeck)
-        this.setState({ selectedDeck: this.props.selectedDeck, mainDeck: shuffledDeck, extraDeck: GameLogic.shared.alphabetize(extraDeck) })
-        const { shallowCards, drawnCards } = GameLogic.shared.initialDraw(shuffledDeck)
-        await alterBoard({ hostUsername: this.state.hostedBy, location: [this.state.thisBoard, "hand"], zone: [...drawnCards] })
-
-        this.setState({ mainDeck: shallowCards }, () => { this.openingHandDealt = true; this.maybeAutoDraw() })
+        this.setState({ selectedDeck: this.props.selectedDeck })
+        try {
+            await this.deckOp("start", { deck: this.props.selectedDeck })
+        } catch (error) {
+            return Alert.alert("Couldn't get your Deck", error.message)
+        }
+        this.openingHandDealt = true
+        this.maybeAutoDraw()
     }
+    // Every Deck request goes through here, one at a time, so answers arrive in order. Each
+    // answer holds this player's cards, which replace the copies shown on this phone.
+    deckOp = (op, extra = {}) => {
+        const run = async () => {
+            const result = await duelDeck({ host: this.state.hostedBy, username: this.props.user.username, op, ...extra })
+            this.setState(s => ({
+                mainDeck: result.mainDeck || [], extraDeck: result.extraDeck || [],
+                // The hand and graveyard as the server now has them, so a move made before the room
+                // update arrives doesn't write back a hand without the card just drawn.
+                ...(s.thisBoard && s[s.thisBoard] && result.hand ? { [s.thisBoard]: { ...s[s.thisBoard], hand: result.hand, graveyard: result.graveyard } } : {}),
+            }))
+            return result
+        }
+        this.deckQueue = (this.deckQueue || Promise.resolve()).catch(() => { }).then(run)
+        return this.deckQueue
+    }
+    putInDeck = (pile, card) => this.deckOp("put", { pile, card }).catch(error => Alert.alert("Couldn't put the card back", error.message))
     // ---- turns and phases (the server keeps the duel in room.duel) ----
     updateDuel = (fields) => firestore.collection("rooms").doc(this.state.hostedBy).update(fields)
     // At the start of each of your turns but the first player's first, draw a card for you.
@@ -234,10 +254,10 @@ class DraggableDuelingRoomPage extends Component {
         if (this.autoDrawingTurn === duel.turn) return
         this.autoDrawingTurn = duel.turn
         try {
-            if (!this.state.mainDeck.length) {
+            const drew = this.state.mainDeck.length ? await this.drawCard() : null
+            if (!drew || !drew.drawn) {
                 await this.updateDuel({ "duel.deckOut": me, "duel.drawnTurn": duel.turn })
             } else {
-                await this.drawCard()
                 await this.updateDuel({ "duel.drawnTurn": duel.turn })
             }
         } catch (error) {
@@ -591,11 +611,7 @@ class DraggableDuelingRoomPage extends Component {
             return this.beginXyzSummon(card, endCardIndex, { from: xyzSources[startCardZone], board: startBoard })
         }
         if (startCardZone === "MainDeckView") {
-            this.setState(s => {
-                const mainDeck = [...s.mainDeck]
-                removeFirst(mainDeck, e => e.id === card.id)
-                return { mainDeck }
-            })
+            await this.deckOp("take", { pile: "mainDeck", id: card.id })
         } else if (startCardZone === "SendToGraveyard") {
             let graveyard = startBoardCopy["graveyard"]
             removeFirst(graveyard, e => e.id === card.id);
@@ -605,11 +621,7 @@ class DraggableDuelingRoomPage extends Component {
             removeFirst(banishedZone, e => e.id === card.id);
             await alterBoard({ location: [startBoard, "banishedZone"], zone: banishedZone, hostUsername: this.state.hostedBy })
         } else if (startCardZone === "ExtraDeckView") {
-            this.setState(s => {
-                const extraDeck = [...s.extraDeck]
-                removeFirst(extraDeck, e => e.id === card.id)
-                return { extraDeck }
-            })
+            await this.deckOp("take", { pile: "extraDeck", id: card.id })
         }
         if (endCardZone === "SendToBanishedZone" || endCardZone === "SendToGraveyard") {
             startBoardCopy[types[endCardZone]] = [...startBoardCopy[types[endCardZone]], card] //update Locally
@@ -634,7 +646,7 @@ class DraggableDuelingRoomPage extends Component {
             card.defensePosition = false
             if (endCardZone === "cancel") endCardZone = "hand"
             if (endCardZone === "hand" && isExtraDeckCard(card)) {
-                this.setState(s => ({ extraDeck: [...s.extraDeck, card] }))
+                await this.putInDeck("extraDeck", card)
             } else {
                 endBoardCopy[endCardZone] = [...endBoardCopy[endCardZone], card] //update Locally
                 await alterBoard({ location: [endBoard, endCardZone], zone: endBoardCopy[endCardZone], hostUsername: this.state.hostedBy })
@@ -643,16 +655,16 @@ class DraggableDuelingRoomPage extends Component {
         } else if (endCardZone === "MainDeckView" || endCardZone === "mainDeck") {
 
             if (isExtraDeckCard(card)) {
-                this.setState(s => ({ extraDeck: [...s.extraDeck, card] }))
+                await this.putInDeck("extraDeck", card)
             } else {
-                this.setState(s => ({ mainDeck: [...s.mainDeck, card] }))
+                await this.putInDeck("mainDeck", card)
             }
             if (endCardZone === "mainDeck") {
                 this.toggleAppropriateZone(startCardZone)
             }
         } else if (endCardZone === "extraDeck") {
             if (isExtraDeckCard(card)) {
-                this.setState(s => ({ extraDeck: [...s.extraDeck, card] }))
+                await this.putInDeck("extraDeck", card)
                 this.toggleAppropriateZone(startCardZone)
             }
         } else if (endCardZone === "linkZone") {
@@ -725,7 +737,7 @@ class DraggableDuelingRoomPage extends Component {
                 await alterBoard({ location: [thisBoard, "graveyard"], hostUsername: this.state.hostedBy, zone: [...boardCopy.graveyard, ...card.xyzMaterials] })
             }
             delete card.xyzMaterials
-            this.setState({ [endCardZone]: [...this.state[endCardZone], card] })
+            await this.putInDeck(endCardZone, card)
             boardCopy[startCardZone][startCardIndex] = { card: { defenseMode: false, exists: false } }
             return await alterBoard({ location: [thisBoard, startCardZone], hostUsername: this.state.hostedBy, zone: boardCopy[startCardZone] })
         } else if ((endCardZone === "mainDeck" || endCardZone === "extraDeck") && startCardZone === "linkZone") {
@@ -742,7 +754,7 @@ class DraggableDuelingRoomPage extends Component {
             card.exists = false
             card.set = false
             card.defensePosition = false
-            this.setState({ [endCardZone]: [...this.state[endCardZone], card] })
+            await this.putInDeck(endCardZone, card)
 
             linkZones[startCardIndex] = { card: { defenseMode: false, exists: false } }
             card.exists = true
@@ -770,7 +782,7 @@ class DraggableDuelingRoomPage extends Component {
                     await alterBoard({ location: [thisBoard, "graveyard"], hostUsername: this.state.hostedBy, zone: boardCopy.graveyard })
                 }
                 delete card.xyzMaterials
-                this.setState(s => ({ extraDeck: [...s.extraDeck, card] }))
+                await this.putInDeck("extraDeck", card)
             } else {
                 if (card.desc !== "This card can be used as any Token.") {
                     boardCopy[startCardZone][startCardIndex] = { card: { defenseMode: false, exists: false } }
@@ -791,7 +803,7 @@ class DraggableDuelingRoomPage extends Component {
             let linkZones = [...this.state.linkZones]
             if (endCardZone === "cancel") endCardZone = "hand"
             if (endCardZone === "hand" && isExtraDeckCard(card)) {
-                this.setState(s => ({ extraDeck: [...s.extraDeck, card] }))
+                await this.putInDeck("extraDeck", card)
             } else {
                 linkZones[startCardIndex] = { card: { defenseMode: false, exists: false } }
                 boardCopy[endCardZone].push(card)
@@ -888,7 +900,7 @@ class DraggableDuelingRoomPage extends Component {
         const filteredHand = [...boardCopy.hand]
         if (requestType === "SendToGraveyard" || requestType === "SendToBanishedZone" || requestType === "SendToMainDeck") {
             if (requestType === "SendToMainDeck") {
-                this.setState(s => ({ mainDeck: [...s.mainDeck, card] }))
+                await this.putInDeck("mainDeck", card)
                 removeFirst(filteredHand, e => e.id === card.id);
                 boardCopy.hand = filteredHand
                 await alterBoard({ location: [thisBoard, "hand"], hostUsername: this.state.hostedBy, zone: filteredHand })
@@ -1032,11 +1044,7 @@ class DraggableDuelingRoomPage extends Component {
         this.setState({ xyzSummon: null })
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
         if (source.from === "extraDeck") {
-            this.setState(s => {
-                const extraDeck = [...s.extraDeck]
-                removeFirst(extraDeck, e => e.id === card.id)
-                return { extraDeck }
-            })
+            await this.deckOp("take", { pile: "extraDeck", id: card.id }).catch(error => console.log("extra deck take failed", error))
         } else if (source.from === "graveyard" || source.from === "banishedZone") {
             const pile = [...this.state[source.board][source.from]]
             removeFirst(pile, e => e.id === card.id)
@@ -1349,25 +1357,9 @@ class DraggableDuelingRoomPage extends Component {
             this.setState({ graveyardPopupVisible: !this.state.graveyardPopupVisible })
         }
     }
-    millCard = async () => {
-        let deck = this.state.mainDeck
-        let { thisBoard } = this.state
-        if (deck.length) {
-            let boardCopy = { ...this.state[thisBoard] }
-            let milledCard = deck.pop()
-            boardCopy["graveyard"].push(milledCard)
-            await alterBoard({ location: [thisBoard, "graveyard"], hostUsername: this.state.hostedBy, zone: boardCopy["graveyard"] })
-            this.setState({ mainDeck: deck })
-        }
-    }
-    shuffleDeck = async () => {
-        const mainDeck = [...this.state.mainDeck]
-        if (mainDeck.length) {
-            this.setState({ mainDeck: GameLogic.shared.shuffleDeck(mainDeck) })
-            // The Deck lives only on this phone, so tell the duel log about the shuffle.
-            if (this.state.duel) this.updateDuel({ "duel.event": { by: this.props.user.username, kind: "shuffled" } }).catch(error => console.log("shuffle log failed", error))
-        }
-    }
+    millCard = () => this.deckOp("mill").catch(error => Alert.alert("Couldn't mill a card", error.message))
+    // The server shuffles, and logs it.
+    shuffleDeck = () => this.deckOp("shuffle").catch(error => Alert.alert("Couldn't shuffle", error.message))
     shuffleHand = async () => {
         //when in Austin, implement this function in the proper location
         const board = this.state.thisBoard
@@ -1375,18 +1367,8 @@ class DraggableDuelingRoomPage extends Component {
         const modifiedHand = GameLogic.shared.shuffleDeck([...boardCopy.hand])
         await alterBoard({ location: [board, "hand"], hostUsername: this.state.hostedBy, zone: modifiedHand })
     }
-    drawCard = async () => {
-        const mainDeck = [...this.state.mainDeck]
-        if (mainDeck.length) {
-            const { drewCard, shallowCards } = GameLogic.shared.drawCard(mainDeck)
-            const board = this.state.thisBoard
-            const boardCopy = this.state[board]
-            const modifiedHand = [...boardCopy.hand, drewCard]
-            boardCopy.hand = modifiedHand
-            this.setState({ [board]: boardCopy, mainDeck: shallowCards })
-            await alterBoard({ location: [board, "hand"], hostUsername: this.state.hostedBy, zone: modifiedHand })
-        }
-    }
+    // Draws the top card into the hand (the server does it). Resolves to the server's answer.
+    drawCard = () => this.deckOp("draw").catch(error => { Alert.alert("Couldn't draw", error.message); return null })
     flipCardPosition = async (location) => {
 
 

@@ -364,6 +364,18 @@ const keepRoomAlive = (hostUsername) => {
         .catch(() => { }) // the room may already be gone
 }
 
+// The duel this player is in, if it's still going: { host, opponentName } or null. Used to offer
+// "Return to your duel" after the app was closed or reloaded mid-duel.
+const findActiveDuel = async (username) => {
+    const me = (await firestore.collection("users").doc(username).get()).data() || {}
+    const host = me.hosting ? username : me.hostedBy
+    if (!host) return null
+    const room = (await firestore.collection("rooms").doc(host).get()).data()
+    if (!room || !room.opponent || !room.duel || room.duel.result) return null
+    if (room.host !== username && room.opponent !== username) return null
+    return { host, opponentName: room.host === username ? room.opponent : room.host }
+}
+
 const returnAvailableDuels = async (requestId) => {
     const snapshot = await firestore.collection('rooms').get()
     // Compare against the server's clock, read back from a timestamp it just wrote, not this device's.
@@ -421,4 +433,4 @@ const highlightCard = ({ location, hostUsername }) => {
 }
 
 
-export { ROOM_HEARTBEAT_MS, keepRoomAlive, updateUser, updateUserInfo, updateMainDeckInfo, retrieveDeckInfo, retrieveCardsFromDeck, addCardsToDeck, deleteDeck, deleteCard, removeCardsFromDeck, hostDuel, returnAvailableDuels, joinDuel, listenForBoardUpdates, leaveDuel, alterBoard, doubleAlterBoard, requestAccessToGraveyard, approveAccessToGraveyard, dismissRequestAccessToGraveyard, updateLifePointsField, alterLinkZone, addFriend, retrieveFriendInfo, deleteFriendRequest, retrieveUsers, sendFriendRequest, updateLifePoints, highlightCard, requestAccessToHand, dismissRequestAccessToHand, approveAccessToHand }
+export { ROOM_HEARTBEAT_MS, keepRoomAlive, updateUser, updateUserInfo, updateMainDeckInfo, retrieveDeckInfo, retrieveCardsFromDeck, addCardsToDeck, deleteDeck, deleteCard, removeCardsFromDeck, hostDuel, returnAvailableDuels, findActiveDuel, joinDuel, listenForBoardUpdates, leaveDuel, alterBoard, doubleAlterBoard, requestAccessToGraveyard, approveAccessToGraveyard, dismissRequestAccessToGraveyard, updateLifePointsField, alterLinkZone, addFriend, retrieveFriendInfo, deleteFriendRequest, retrieveUsers, sendFriendRequest, updateLifePoints, highlightCard, requestAccessToHand, dismissRequestAccessToHand, approveAccessToHand }

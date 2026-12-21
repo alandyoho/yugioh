@@ -30,23 +30,13 @@ const atk = (c) => Number(c.atk) || 0;
 const def = (c) => Number(c.def) || 0;
 const asGraveCard = (c) => ({ ...c, exists: false, set: false, defensePosition: false });
 
-function shuffle(cards) {
-  for (let m = cards.length; m; ) {
-    const i = Math.floor(Math.random() * m--);
-    [cards[m], cards[i]] = [cards[i], cards[m]];
-  }
-  return cards;
-}
-
 const { api, username: BOT, token } = await botLogin();
 const stored = await getDoc(api, 'decks', `${BOT}-${DECK}`);
 if (!stored) throw new Error(`The bot has no "${DECK}". Run scripts/import-structure-decks.js first.`);
 
-// Expand quantities like the app does (GameLogic.initialShuffleDeck).
-let deck = shuffle(stored.mainDeck.flatMap((c) =>
-  Array.from({ length: Number(c.quantity) || 1 }, () => ({
-    ...c, user: BOT, ...(/counter/i.test(c.desc || '') ? { counters: 0 } : {}),
-  }))));
+// The server keeps the bot's Deck, like the players' (server/src/duelDecks.js).
+const deckRequest = (op, extra = {}) => api.request('POST', '/duel/deck', { host: HOST, username: BOT, op, ...extra });
+let deckLeft = 0;
 
 // ---- wait for the host's room ----
 log(`Waiting for ${HOST} to open a duel room (API ${API})…`);
@@ -59,26 +49,15 @@ for (;;) {
   await sleep(3000);
 }
 const resuming = room.opponent === BOT && !!room.duel;
-if (resuming) {
-  // Take out of the Deck every card already in the bot's hand, on its field or in its piles.
-  const board = room.guestBoard || {};
-  const slots = (row) => (row || []).filter((c) => c && c.exists);
-  const used = [...(board.hand || []), ...slots(board.m1), ...slots(board.st), ...(board.graveyard || []), ...(board.banishedZone || []),
-    ...slots(board.m1).flatMap((c) => c.xyzMaterials || [])];
-  for (const card of used) {
-    const i = deck.findIndex((c) => c.id === card.id);
-    if (i >= 0) deck.splice(i, 1);
-  }
-  log(`Rejoined ${HOST}'s duel after a restart (${deck.length} cards left in the Deck).`);
-} else {
+if (!resuming) {
   await api.update('rooms', HOST, { opponent: BOT });
   await api.update('users', BOT, { hostedBy: HOST });
-  log(`Joined ${HOST}'s room.`);
-  // Opening hand.
-  const hand = deck.splice(0, 5);
-  await api.update('rooms', HOST, { 'guestBoard.hand': hand });
-  log(`Drew opening hand: ${hand.map((c) => c.name).join(', ')}`);
 }
+// Deals the opening hand for this duel; after a restart it just returns the same Deck.
+const dealt = await deckRequest('start', { deck: DECK });
+deckLeft = dealt.mainDeck.length;
+if (dealt.resumed) log(`Rejoined ${HOST}'s duel after a restart (${deckLeft} cards left in the Deck).`);
+else log(`Joined ${HOST}'s room. Drew opening hand: ${dealt.hand.map((c) => c.name).join(', ')}`);
 
 let latest = await getDoc(api, 'rooms', HOST);
 
@@ -102,22 +81,23 @@ async function patch(fields) {
 const phase = (name) => patch({ 'duel.phase': name });
 
 async function playTurn(duel) {
-  const me = structuredClone(latest.guestBoard);
+  let me = structuredClone(latest.guestBoard);
   const them = structuredClone(latest.hostBoard);
   const firstTurn = duel.turn === 1;
   log(`--- Turn ${duel.turn}: the bot's turn ---`);
 
   // Draw Phase: the player going first doesn't draw on turn 1.
   if (!firstTurn && duel.drawnTurn !== duel.turn) {
-    if (!deck.length) {
+    const drew = await deckRequest('draw');
+    deckLeft = drew.mainDeck.length;
+    if (!drew.drawn) {
       await patch({ 'duel.deckOut': BOT, 'duel.drawnTurn': duel.turn });
       log('Out of cards to draw: the bot loses.');
       return;
     }
-    const card = deck.shift();
-    me.hand.push(card);
-    await patch({ 'guestBoard.hand': me.hand, 'duel.drawnTurn': duel.turn });
-    log(`Drew ${card.name} (${deck.length} left in deck)`);
+    me = structuredClone({ ...latest.guestBoard, hand: drew.hand });
+    await patch({ 'duel.drawnTurn': duel.turn });
+    log(`Drew ${drew.hand[drew.hand.length - 1].name} (${deckLeft} left in deck)`);
   }
   await phase('standby');
   await phase('main1');

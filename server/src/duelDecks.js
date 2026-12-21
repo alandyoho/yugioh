@@ -1,0 +1,153 @@
+// Each player's Deck and Extra Deck during a duel, kept on the server.
+//
+// They live in the "duelDecks" collection, which isn't one of the collections the /db API or
+// live updates serve (server.js COLLECTIONS), so neither phone can read them. A player asks for
+// changes through POST /duel/deck and gets back their own cards, with the Deck sorted by name
+// so its order stays secret. The room shows everyone each Deck's size (deckCount, extraDeckCount).
+//
+// Keeping them here means a duel survives the app being closed or reloaded: the Deck is dealt
+// once per duel (room.duel.startedAt), not each time the duel screen opens.
+
+export const DECKS = 'duelDecks';
+const HAND_SIZE = 5;
+const MAX_TAKE = 60;
+
+const deckId = (host, username) => `${host}~${username}`;
+const boardOf = (room, username) => (room.host === username ? 'hostBoard' : room.opponent === username ? 'guestBoard' : null);
+const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+const offField = (card) => ({ ...card, exists: false, set: false, defensePosition: false, highlighted: false });
+
+export function shuffle(cards, random = Math.random) {
+  const out = [...cards];
+  for (let m = out.length; m; ) {
+    const i = Math.floor(random() * m--);
+    [out[m], out[i]] = [out[i], out[m]];
+  }
+  return out;
+}
+
+// One card per copy, owned by the player (as the app's GameLogic did).
+function expand(list, username) {
+  return (Array.isArray(list) ? list : []).flatMap((card) =>
+    Array.from({ length: Math.max(1, Math.min(3, Number(card.quantity) || 1)) }, () => ({
+      ...card, user: username, ...(/counter/i.test(card.desc || '') ? { counters: 0 } : {}),
+    })));
+}
+
+// This player's own cards already out of the Deck: hand, field, piles and Xyz Materials.
+function cardsInPlay(room, board, username) {
+  const b = room[board] || {};
+  const zones = [...(b.m1 || []), ...(b.st || []), ...(room.linkZones || []).map((z) => z.card || z)]
+    .map((z) => (z && z.card ? z.card : z)).filter((c) => c && c.exists);
+  const all = [...(b.hand || []), ...(b.graveyard || []), ...(b.banishedZone || []), ...zones,
+    ...zones.flatMap((c) => c.xyzMaterials || [])];
+  // Cards on this board that belong to the other player (taken control of) aren't from this Deck.
+  return all.filter((c) => c && c.name && (!c.user || c.user === username));
+}
+
+export class DeckError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+// Applies one request to the room and the player's private Deck. Called inside a transaction.
+//   room     the current room document (it is changed in place)
+//   stored   the player's private { startedAt, deck, mainDeck, extraDeck } or null
+//   decks    (name) => the saved deck document, for "start"
+// Returns { stored, room, result }.
+export function applyDeckRequest({ room, stored, username, request, loadDeck, random = Math.random }) {
+  const board = boardOf(room, username);
+  if (!board) throw new DeckError(403, "You aren't in this duel");
+  const startedAt = room.duel?.startedAt ?? null;
+  const { op } = request;
+  const result = {};
+
+  if (op === 'start') {
+    // Already dealt for this duel (the screen was reopened): change nothing.
+    // (Whatever deck name is sent: "Return to your duel" doesn't know which deck was chosen.)
+    if (stored && stored.startedAt === startedAt) {
+      room[board] = { ...room[board], deckCount: stored.mainDeck.length, extraDeckCount: stored.extraDeck.length };
+      return { stored, room, result: { resumed: true, deck: stored.deck, mainDeck: [...stored.mainDeck].sort(byName), extraDeck: stored.extraDeck, hand: room[board].hand || [], graveyard: room[board].graveyard || [] } };
+    }
+    const saved = loadDeck(request.deck);
+    if (!saved) throw new DeckError(404, `No deck called "${request.deck}"`);
+    let mainDeck = shuffle(expand(saved.mainDeck, username), random);
+    let extraDeck = expand(saved.extraDeck, username).sort(byName);
+    const inPlay = cardsInPlay(room, board, username);
+    if (inPlay.length) {
+      // A duel that began before the server kept Decks: this player already has cards out, so
+      // rebuild the Deck from the rest instead of dealing a new hand over them.
+      for (const card of inPlay) {
+        const pile = extraDeck.some((c) => c.id === card.id) ? extraDeck : mainDeck;
+        const i = pile.findIndex((c) => c.id === card.id);
+        if (i >= 0) pile.splice(i, 1);
+      }
+      result.rebuilt = true;
+    } else {
+      const hand = mainDeck.splice(0, HAND_SIZE);
+      room[board] = { ...(room[board] || {}), hand };
+      result.dealt = hand.length;
+    }
+    stored = { startedAt, deck: request.deck, mainDeck, extraDeck };
+  } else {
+    if (!stored || stored.startedAt !== startedAt) throw new DeckError(409, 'Your Deck for this duel has not been dealt yet');
+    stored = { ...stored, mainDeck: [...stored.mainDeck], extraDeck: [...stored.extraDeck] };
+    const b = { ...(room[board] || {}) };
+    room[board] = b;
+    const count = Math.max(1, Math.min(MAX_TAKE, Number(request.count) || 1));
+    switch (op) {
+      case 'get':
+        break;
+      case 'draw': {
+        const drawn = stored.mainDeck.splice(0, count);
+        b.hand = [...(b.hand || []), ...drawn];
+        result.drawn = drawn.length;
+        result.empty = drawn.length < count;
+        break;
+      }
+      case 'mill': {
+        const milled = stored.mainDeck.splice(0, count).map(offField);
+        b.graveyard = [...(b.graveyard || []), ...milled];
+        result.milled = milled.length;
+        break;
+      }
+      case 'shuffle':
+        stored.mainDeck = shuffle(stored.mainDeck, random);
+        room.duel = { ...(room.duel || {}), event: { by: username, kind: 'shuffled' } };
+        break;
+      case 'take': {
+        // A card leaves the Deck or Extra Deck by the player's own move (to the field, say).
+        const pile = request.pile === 'extraDeck' ? 'extraDeck' : 'mainDeck';
+        const i = stored[pile].findIndex((c) => c.id === request.id);
+        result.card = i >= 0 ? stored[pile].splice(i, 1)[0] : null;
+        break;
+      }
+      case 'put': {
+        // A card goes back: to the bottom of the Deck (or shuffled in), or into the Extra Deck.
+        const card = request.card;
+        if (!card || typeof card !== 'object' || typeof card.name !== 'string') throw new DeckError(400, 'card is required');
+        const pile = request.pile === 'extraDeck' ? 'extraDeck' : 'mainDeck';
+        const back = offField({ ...card, xyzMaterials: undefined, counters: card.counters === undefined ? undefined : 0 });
+        for (const key of Object.keys(back)) if (back[key] === undefined) delete back[key];
+        if (pile === 'extraDeck') stored.extraDeck = [...stored.extraDeck, back].sort(byName);
+        else if (request.position === 'top') stored.mainDeck.unshift(back);
+        else if (request.position === 'shuffle') stored.mainDeck = shuffle([...stored.mainDeck, back], random);
+        else stored.mainDeck.push(back);
+        break;
+      }
+      default:
+        throw new DeckError(400, `Unknown Deck request "${op}"`);
+    }
+  }
+  room[board] = { ...room[board], deckCount: stored.mainDeck.length, extraDeckCount: stored.extraDeck.length };
+  result.mainDeck = [...stored.mainDeck].sort(byName);
+  result.extraDeck = stored.extraDeck;
+  // The player's hand and graveyard as they now are, so the phone needn't wait for the room.
+  result.hand = room[board].hand || [];
+  result.graveyard = room[board].graveyard || [];
+  return { stored, room, result };
+}
+
+export { deckId, boardOf };

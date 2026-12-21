@@ -26,7 +26,11 @@ import { openDatabase } from './db.js';
 import { createAuth, AuthError } from './auth.js';
 import { applySet, applyUpdate, queryDocuments, BadRequestError, NotFoundError } from './documents.js';
 import { applyRoomRules } from './rules.js';
+import { DECKS, deckId, applyDeckRequest, DeckError } from './duelDecks.js';
 
+// Duels can be left for days (there's no time limit on a turn), so the bot comes back to any it
+// was in that someone opened in the last week.
+const BOT_RESUME_MS = 7 * 24 * 60 * 60 * 1000;
 const COLLECTIONS = new Set(['users', 'decks', 'rooms', 'cards']);
 const MAX_JSON_BYTES = 5 * 1024 * 1024;
 const MAX_FILE_BYTES = 15 * 1024 * 1024;
@@ -136,7 +140,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     try {
       const account = JSON.parse(fs.readFileSync(path.join(dataDir === ':memory:' ? uploadsDir : dataDir, 'bot-account.json'), 'utf8'));
       const rooms = db.listDocuments('rooms').map(({ id, data }) => ({ id, ...data }));
-      const room = rooms.find((r) => r.opponent === account.username && !(r.duel && r.duel.result) && typeof r.lastSeen === 'number' && Date.now() - r.lastSeen < 10 * 60 * 1000);
+      const room = rooms.find((r) => r.opponent === account.username && !(r.duel && r.duel.result) && typeof r.lastSeen === 'number' && Date.now() - r.lastSeen < BOT_RESUME_MS);
       if (!room || bot) return;
       bot = (startBot || spawnBot)(room.id, apiUrl);
       bot.host = room.id;
@@ -175,6 +179,38 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       bot.host = username;
       log.log(`Started the practice bot for ${username}'s room`);
       return send(res, 202, { ok: true });
+    }
+
+    // ---- a player's Deck and Extra Deck during a duel (see duelDecks.js) ----
+    if (req.method === 'POST' && url.pathname === '/duel/deck') {
+      const me = requireUser();
+      const request = await readJson(req);
+      const { host, username } = request;
+      const profile = typeof username === 'string' && username ? db.getDocument('users', username) : null;
+      if (!profile || profile.email !== me.email) throw new HttpError(403, "That isn't your account", 'permission-denied');
+      if (typeof host !== 'string' || !host || host.includes('/')) throw new HttpError(400, 'host is required');
+      let result;
+      try {
+        result = db.transaction(() => {
+          const previous = db.getDocument('rooms', host);
+          if (!previous) throw new DeckError(404, 'That duel room is gone');
+          const out = applyDeckRequest({
+            room: structuredClone(previous),
+            stored: db.getDocument(DECKS, deckId(host, username)),
+            username,
+            request,
+            loadDeck: (name) => (typeof name === 'string' && name ? db.getDocument('decks', `${username}-${name}`) : null),
+          });
+          db.putDocument(DECKS, deckId(host, username), out.stored);
+          db.putDocument('rooms', host, applyRoomRules(previous, out.room));
+          return out.result;
+        });
+      } catch (err) {
+        if (err instanceof DeckError) throw new HttpError(err.status, err.message);
+        throw err;
+      }
+      notify('rooms', host);
+      return send(res, 200, result);
     }
 
     // ---- accounts ----

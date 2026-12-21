@@ -1,0 +1,116 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { applyDeckRequest, shuffle } from '../src/duelDecks.js';
+import { createServer } from '../src/server.js';
+
+const saved = {
+  mainDeck: [
+    { id: 1, name: 'Pot of Greed', quantity: 1, desc: '' },
+    { id: 2, name: 'Celtic Guardian', quantity: 3, desc: '' },
+    { id: 3, name: 'Battle Ox', quantity: 2, desc: '' },
+    { id: 4, name: 'Mystical Elf', quantity: 2, desc: 'gains counters' },
+  ],
+  extraDeck: [{ id: 9, name: 'Utopia', quantity: 1 }, { id: 8, name: 'Gaia Dragon', quantity: 1 }],
+};
+const room = () => ({ host: 'yugi', opponent: 'kaiba', hostBoard: { hand: [], graveyard: [] }, guestBoard: { hand: [], graveyard: [] }, duel: { startedAt: 100 } });
+const go = (state, request, username = 'yugi') => applyDeckRequest({ room: state.room, stored: state.stored, username, request, loadDeck: () => saved, random: () => 0.3 });
+
+test('start deals a hand once per duel, and a reopened screen gets the same Deck back', () => {
+  let s = { room: room(), stored: null };
+  s = go(s, { op: 'start', deck: 'Starter' });
+  assert.equal(s.room.hostBoard.hand.length, 5);
+  assert.equal(s.stored.mainDeck.length, 3);
+  assert.equal(s.room.hostBoard.deckCount, 3);
+  assert.deepEqual(s.stored.extraDeck.map((c) => c.name), ['Gaia Dragon', 'Utopia']);
+  assert.ok(s.stored.mainDeck.every((c) => c.user === 'yugi'));
+  assert.ok([...s.room.hostBoard.hand, ...s.stored.mainDeck].filter((c) => c.id === 4).every((c) => c.counters === 0));
+  const hand = s.room.hostBoard.hand;
+  const again = go(s, { op: 'start', deck: 'Starter' });
+  assert.equal(again.result.resumed, true);
+  assert.deepEqual(again.room.hostBoard.hand, hand);
+  // A new duel deals again.
+  again.room.duel = { startedAt: 200 };
+  again.room.hostBoard = { hand: [], graveyard: [] };
+  assert.equal(go(again, { op: 'start', deck: 'Starter' }).result.dealt, 5);
+});
+
+test('a duel that began before the server kept Decks: rebuild without dealing', () => {
+  const r = room();
+  r.hostBoard.hand = [{ id: 2, name: 'Celtic Guardian', user: 'yugi' }];
+  r.hostBoard.graveyard = [{ id: 1, name: 'Pot of Greed', user: 'yugi' }];
+  r.hostBoard.m1 = [{ card: { exists: false } }, { id: 9, name: 'Utopia', exists: true, user: 'yugi', xyzMaterials: [{ id: 3, name: 'Battle Ox', user: 'yugi' }] }, { id: 50, name: 'Borrowed', exists: true, user: 'kaiba' }];
+  const s = go({ room: r, stored: null }, { op: 'start', deck: 'Starter' });
+  assert.equal(s.result.rebuilt, true);
+  assert.equal(s.room.hostBoard.hand.length, 1);
+  // 8 cards, minus Celtic Guardian, Pot of Greed and Battle Ox.
+  assert.equal(s.stored.mainDeck.length, 5);
+  assert.deepEqual(s.stored.extraDeck.map((c) => c.name), ['Gaia Dragon']);
+});
+
+test('draw, mill, shuffle, take and put', () => {
+  let s = go({ room: room(), stored: null }, { op: 'start', deck: 'Starter' });
+  const top = s.stored.mainDeck[0];
+  s = go(s, { op: 'draw' });
+  assert.equal(s.room.hostBoard.hand.at(-1).id, top.id);
+  assert.equal(s.result.mainDeck.length, 2);
+  const next = s.stored.mainDeck[0];
+  s = go(s, { op: 'mill' });
+  assert.equal(s.room.hostBoard.graveyard.at(-1).id, next.id);
+  assert.equal(s.room.hostBoard.graveyard.at(-1).exists, false);
+  s = go(s, { op: 'shuffle' });
+  assert.deepEqual(s.room.duel.event, { by: 'yugi', kind: 'shuffled' });
+  s = go(s, { op: 'take', pile: 'extraDeck', id: 9 });
+  assert.equal(s.result.card.name, 'Utopia');
+  assert.equal(s.room.hostBoard.extraDeckCount, 1);
+  s = go(s, { op: 'put', pile: 'extraDeck', card: { ...s.result.card, exists: true, xyzMaterials: [{ name: 'x' }] } });
+  assert.deepEqual(s.stored.extraDeck.map((c) => [c.name, !!c.exists, c.xyzMaterials]), [['Gaia Dragon', false, undefined], ['Utopia', false, undefined]]);
+  s = go(s, { op: 'put', card: { id: 77, name: 'Kuriboh', exists: true }, position: 'top' });
+  assert.equal(s.stored.mainDeck[0].name, 'Kuriboh');
+  // Drawing past the end reports it.
+  s = go(s, { op: 'draw', count: 10 });
+  assert.equal(s.result.empty, true);
+  assert.equal(s.room.hostBoard.deckCount, 0);
+  // The list sent back is sorted, so the order stays secret.
+  assert.deepEqual(go(s, { op: 'get' }).result.mainDeck, []);
+});
+
+test('only players in the duel, and only before dealing for the wrong duel', () => {
+  const s = { room: room(), stored: null };
+  assert.throws(() => go(s, { op: 'start', deck: 'Starter' }, 'mallory'), /aren't in this duel/);
+  assert.throws(() => go(s, { op: 'draw' }), /not been dealt/);
+  assert.equal(shuffle([1, 2, 3], () => 0).length, 3);
+});
+
+test('the Deck endpoint: own account only, and the private Deck is never served', async () => {
+  const local = createServer({ dataDir: ':memory:', log: { error() {}, log() {} } });
+  const { port } = await local.listen(0, '127.0.0.1');
+  const call = async (method, p, { token, body } = {}) => {
+    const res = await fetch(`http://127.0.0.1:${port}${p}`, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body && JSON.stringify(body) });
+    return { status: res.status, body: await res.json() };
+  };
+  try {
+    const signup = async (email) => (await call('POST', '/auth/signup', { body: { email, password: 'secret123' } })).body.token;
+    const yugi = await signup('yugi@example.test');
+    const kaiba = await signup('kaiba@example.test');
+    await call('PUT', '/db/users/yugi', { token: yugi, body: { data: { username: 'yugi', email: 'yugi@example.test' } } });
+    await call('PUT', '/db/users/kaiba', { token: kaiba, body: { data: { username: 'kaiba', email: 'kaiba@example.test' } } });
+    await call('PUT', '/db/decks/yugi-Starter', { token: yugi, body: { data: saved } });
+    await call('PUT', '/db/rooms/yugi', { token: yugi, body: { data: { host: 'yugi', opponent: '', hostBoard: { hand: [] }, guestBoard: { hand: [] } } } });
+    await call('PATCH', '/db/rooms/yugi', { token: kaiba, body: { fields: { opponent: 'kaiba' } } });
+
+    assert.equal((await call('POST', '/duel/deck', { token: kaiba, body: { host: 'yugi', username: 'yugi', op: 'start', deck: 'Starter' } })).status, 403);
+    const start = await call('POST', '/duel/deck', { token: yugi, body: { host: 'yugi', username: 'yugi', op: 'start', deck: 'Starter' } });
+    assert.equal(start.status, 200);
+    assert.equal(start.body.mainDeck.length, 3);
+    const roomNow = (await call('GET', '/db/rooms/yugi', { token: kaiba })).body.data;
+    assert.equal(roomNow.hostBoard.hand.length, 5);
+    assert.equal(roomNow.hostBoard.deckCount, 3);
+    assert.ok(roomNow.duel.log.some((l) => /opening hand/.test(l.text)));
+    assert.equal((await call('GET', '/db/duelDecks/yugi~yugi', { token: kaiba })).status, 404);
+    const draw = await call('POST', '/duel/deck', { token: yugi, body: { host: 'yugi', username: 'yugi', op: 'draw' } });
+    assert.equal(draw.body.drawn, 1);
+    assert.equal((await call('POST', '/duel/deck', { token: yugi, body: { host: 'yugi', username: 'yugi', op: 'nope' } })).status, 400);
+  } finally {
+    await local.close();
+  }
+});
