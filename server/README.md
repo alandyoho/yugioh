@@ -143,3 +143,18 @@ systemctl --user stop yugioh-card-library      # pause; start it again to resume
 ```
 
 The app still uses YGOPRODeck directly until this finishes and is switched over.
+
+## Card rules coverage report
+
+`scripts/coverage-report.js` sorts every card in the card library by what the app's rules code
+does with it: applied (the app carries out the whole effect), partly applied, skipped (its text
+changes ATK/DEF in a way the app doesn't apply yet, with the reason), manual (you play it by
+hand, with what kind of effect it is) or no effect. It also marks the cards in saved decks. It
+writes `data/coverage/coverage.json` and a page to browse it, `data/coverage/index.html`.
+Run it again after changing `shared/stats.js` or `shared/attack-responses.js`:
+
+```bash
+cd ~/yugioh-server && PATH=$HOME/.local/opt/node/bin:$PATH node scripts/coverage-report.js
+```
+
+The page loads `coverage.json` with fetch, so open it through a web server, not as a file.

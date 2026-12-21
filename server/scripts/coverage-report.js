@@ -1,0 +1,169 @@
+// How much of the card pool the app's rules code handles, card by card.
+//
+// For every card in the downloaded card library (data/card-library/cards.json, about 6,160 cards),
+// it works out what the app does with the card's effect:
+//   applied   the app carries out the whole effect: an ATK/DEF change it reads
+//             (shared/stats.js) or an attack response it carries out (shared/attack-responses.js)
+//   partly    the app carries out part of it; the rest you play by hand
+//   skipped   its text changes ATK/DEF, but in a way the app deliberately doesn't apply yet
+//             (a count, dice, "equal to", a condition...); says which
+//   manual    the app doesn't handle it; you play it by hand. Says what kind of effect it is
+//   none      a Normal Monster: no effect
+// and marks the cards in the decks saved in the database.
+//
+// It writes data/coverage/coverage.json (one record per card) and copies the report page
+// (scripts/coverage-report.html) beside it, so data/coverage/ can be opened or published as it is.
+//
+//   node scripts/coverage-report.js [--cards=path/to/cards.json] [--out=dir] [--no-decks]
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
+import { DATA_DIR } from './lib.js';
+import { parseStatEffects, parseTemporaryBoosts } from '../shared/stats.js';
+import { RESPONSES, describeResponse } from '../shared/attack-responses.js';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const arg = (name, fallback) => {
+  const hit = process.argv.find((a) => a.startsWith(`--${name}=`));
+  return hit ? hit.slice(name.length + 3) : fallback;
+};
+const CARDS_FILE = arg('cards', path.join(DATA_DIR, 'card-library', 'cards.json'));
+const OUT_DIR = arg('out', path.join(DATA_DIR, 'coverage'));
+
+// ---- what kind of effect a piece of text is (for cards the app doesn't handle) ----
+const KINDS = [
+  ['Search', /\badd\b[^.]*\bfrom your (?:Deck|Graveyard|GY)\b[^.]*\bto your hand|\badd 1\b[^.]*\bto your hand/i],
+  ['Add to hand', /\badd\b[^.]*\bto (?:your|the|its|their)?\s*(?:owner's )?hand/i],
+  ['Fusion Summon', /\bFusion Summon|\bPolymerization/],
+  ['Xyz Materials', /\bdetach|\bXyz Materials?\b|\bmaterials? from this card/i],
+  ['Extra Normal Summon', /\bNormal Summons?\/Sets?\b|\badditional Normal Summon|\bNormal Summon 1\b/],
+  ['Win the duel', /\bwin the Duel/i],
+  ['Special Summon', /\bSpecial Summons?\b/],
+  ['Pay LP', /\bpay(?:ing)?\b[^.]*\b(?:LP|Life Points)\b/i],
+  ['Destroy', /\bdestroy\b/i],
+  ['Negate', /\bnegate\b/i],
+  ['Draw', /\bdraws? (?:1|2|3|a|cards?|\d)\b/i],
+  ['Damage', /\binflict\b[^.]*\bdamage\b/i],
+  ['Gain LP', /\bgain\b[^.]*\bLife Points|\bgain \d+ LP|\bincrease your Life Points/i],
+  ['Banish', /\bbanish|\bremove[sd]? from play/i],
+  ['Send to graveyard', /\bsend\b[^.]*\bto the (?:Graveyard|GY)/i],
+  ['Return to Deck', /\b(?:on (?:the )?top of|on the bottom of|shuffle[^.]*into) (?:your|the|its owner's|their owner's|their) (?:Main )?Deck|\breturn\b[^.]*\bto the (?:Main )?Deck/i],
+  ['Return to hand', /\breturn\b[^.]*\bto (?:the|its|their|your)?\s*(?:owner's )?hand/i],
+  ['Battle position', /\bchange\b[^.]*\bbattle position|\bto (?:face-up |face-down )?(?:Defense|Attack) Position/i],
+  ['Counters', /\bCounters?\b/],
+  ['Tokens', /\bTokens?\b/],
+  ['Discard', /\bdiscard/i],
+  ['Take control', /\btake control|\bgain control/i],
+  ['Attack rules', /\battack directly|\battack twice|\bcannot attack|\bcan attack\b|\bpiercing|\bmore than once/i],
+  ['Restriction', /\bcannot\b|\bcan't\b|\bneither player can/i],
+  ['Look or reveal', /\blook at|\breveal|\bexcavate/i],
+  ['Summon condition', /\bMust (?:first )?be (?:Special Summoned|Ritual Summoned)|\bcannot be Normal Summoned|\bRitual Summon/i],
+  ['Coin or dice', /\btoss a coin|\broll a (?:six-sided )?die|\bcoin\b/i],
+];
+const kindsOf = (text) => KINDS.filter(([, re]) => re.test(text)).map(([k]) => k);
+
+// ---- why an ATK/DEF change was skipped ----
+const STAT = /\b(?:gains?|loses?|increase|decrease|becomes?|halve|double)\b[^.]*\b(?:ATK|DEF)\b|\b(?:ATK|DEF)\b[^.]*\b(?:increase|decrease|becomes?|is halved|is doubled|equal to)\b/i;
+const REASONS = [
+  ['Depends on a count ("for each")', /for each|for every|x 100|\bx \d|number of/i],
+  ['Equal to another card\'s ATK/DEF, or halved/doubled', /equal to|halve|half|double|original/i],
+  ['Coin or dice', /toss|coin|roll|die\b|dice/i],
+  ['Only during battle (damage calculation, Damage Step)', /damage calculation|Damage Step|during battle|battles?\b/i],
+  ['Sets ATK/DEF to a number ("becomes")', /becomes?\b/i],
+  ['Depends on a condition', /\bwhile\b|as long as|\bif\b|\bwhen\b|\bonly\b|\bunless\b/i],
+  ['One-time effect with a cost', /\bTribute|\bdiscard|\bpay\b|\bbanish|\bremove from play|\bdetach|\bsend\b/i],
+];
+const reasonOf = (text) => (REASONS.find(([, re]) => re.test(text)) || ['Wording the app doesn\'t read yet'])[0];
+
+const sentences = (desc) => desc.replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').split(/(?<=[.!])\s+(?=[A-Z●"(])/).map((s) => s.trim()).filter(Boolean);
+
+function kindOf(card) {
+  const t = card.type || '';
+  if (/Spell/.test(t)) return { kind: 'Spell', sub: card.race || '' };
+  if (/Trap/.test(t)) return { kind: 'Trap', sub: card.race || '' };
+  if (/Fusion|Synchro|XYZ|Xyz/.test(t)) return { kind: 'Extra Deck monster', sub: t.replace(/ Monster$/, '') };
+  if (/Normal Monster/.test(t)) return { kind: 'Normal Monster', sub: '' };
+  return { kind: 'Effect monster', sub: t.replace(/ Monster$/, '') };
+}
+
+// What the app does with one card.
+export function coverageOf(card) {
+  const { kind, sub } = kindOf(card);
+  const desc = card.desc || '';
+  const base = { id: card.id, name: card.name, kind, sub, views: card.misc_info?.[0]?.views || 0, text: desc };
+  if (kind === 'Normal Monster' || (kind === 'Extra Deck monster' && !/Effect/.test(card.type) && !/ ● |:|;/.test(desc.split(/\n/).slice(1).join(' ')))) {
+    return { ...base, status: 'none', handled: [], left: [], reason: '' };
+  }
+  const handled = [];
+  const response = RESPONSES[card.name];
+  if (response) handled.push(`Attack response: ${describeResponse(response)}`);
+  const lasting = parseStatEffects(card);
+  if (lasting.length) handled.push(card.race === 'Equip' ? 'Equip: changes the equipped monster\'s ATK/DEF' : 'Changes ATK/DEF while it\'s on the field');
+  const temporary = parseTemporaryBoosts(card);
+  if (temporary.length) handled.push('Changes ATK/DEF until the end of the turn');
+
+  // Which sentences that's from, so what's left over can be described.
+  const parts = sentences(desc);
+  // (A sentence gets its own id: the stats code remembers its answer per card id and name.)
+  const covered = (s, i) => {
+    const piece = { ...card, id: `${card.id}#${i}`, desc: s };
+    return !!response || parseStatEffects(piece).length > 0 || parseTemporaryBoosts(piece).length > 0;
+  };
+  const rest = (lasting.length || temporary.length) && !response ? parts.filter((s, i) => !covered(s, i) && !(STAT.test(s) && parts.some(covered))) : [];
+  // Material lines ("2 Level 4 monsters") and summoning conditions aren't effects to carry out.
+  const leftover = rest.filter((s) => kindsOf(s).length && !/^\d+ (?:Level|\+|"|[A-Z])/.test(s) && !/^Equip only to/i.test(s));
+
+  if (handled.length) {
+    const left = [...new Set(leftover.flatMap(kindsOf))].filter((k) => k !== 'Summon condition');
+    return { ...base, status: left.length ? 'partly' : 'applied', handled, left, reason: '' };
+  }
+  const statText = parts.filter((s) => STAT.test(s));
+  if (statText.length) {
+    return { ...base, status: 'skipped', handled, left: [...new Set(parts.filter((s) => !STAT.test(s)).flatMap(kindsOf))], reason: reasonOf(statText.join(' ')) };
+  }
+  return { ...base, status: 'manual', handled, left: [...new Set(kindsOf(desc))], reason: '' };
+}
+
+// Card name -> the saved decks it's in ("yugi: Alans deck").
+function deckMembership() {
+  const file = path.join(DATA_DIR, 'yugioh.sqlite');
+  const decks = new Map();
+  if (process.argv.includes('--no-decks') || !fs.existsSync(file)) return decks;
+  const db = new DatabaseSync(file, { readOnly: true });
+  try {
+    for (const row of db.prepare("select id, data from documents where collection = 'decks'").all()) {
+      const deck = JSON.parse(row.data);
+      const label = row.id.replace(/^([^-]+)-/, '$1: ');
+      for (const card of [...(Array.isArray(deck.mainDeck) ? deck.mainDeck : []), ...(Array.isArray(deck.extraDeck) ? deck.extraDeck : [])]) {
+        if (!card || !card.name) continue;
+        if (!decks.has(card.name)) decks.set(card.name, new Set());
+        decks.get(card.name).add(label);
+      }
+    }
+  } finally {
+    db.close();
+  }
+  return decks;
+}
+
+function main() {
+  const raw = JSON.parse(fs.readFileSync(CARDS_FILE, 'utf8'));
+  // Only the game's card pool: English cards released before 2014-07-10 (the library holds only
+  // those already; a full YGOPRODeck download needs this).
+  const cards = (Array.isArray(raw) ? raw : raw.data).filter((c) => (c.misc_info?.[0]?.tcg_date || '9999') < '2014-07-10');
+  const decks = deckMembership();
+  const rows = cards.map((card) => ({ ...coverageOf(card), decks: [...(decks.get(card.name) || [])].sort() }));
+  rows.sort((a, b) => b.views - a.views);
+  const counts = {};
+  for (const r of rows) counts[r.status] = (counts[r.status] || 0) + 1;
+  fs.mkdirSync(OUT_DIR, { recursive: true });
+  const report = { made: new Date().toISOString(), cards: rows.length, counts, rows };
+  fs.writeFileSync(path.join(OUT_DIR, 'coverage.json'), JSON.stringify(report));
+  fs.copyFileSync(path.join(HERE, 'coverage-report.html'), path.join(OUT_DIR, 'index.html'));
+  console.log(`${rows.length} cards:`, Object.entries(counts).map(([k, n]) => `${k} ${n}`).join(', '));
+  console.log(`Wrote ${path.join(OUT_DIR, 'coverage.json')} and index.html`);
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) main();
