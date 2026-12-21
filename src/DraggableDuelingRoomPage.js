@@ -866,6 +866,8 @@ class DraggableDuelingRoomPage extends Component {
                     card.defensePosition = true
                 }
                 card.set = true
+                // Remember when it was set: a Trap normally can't be activated that turn.
+                if (this.state.duel) card.setTurn = this.state.duel.turn
             }
             //update locally
             if (boardCopy[cardZone][cardZoneIndex].exists) {
@@ -1241,7 +1243,9 @@ class DraggableDuelingRoomPage extends Component {
                 pertinentCard.defensePosition = !pertinentCard.defensePosition
             }
         } else {
+            if (pertinentCard.set && !(await this.confirmTrapActivation(pertinentCard))) return
             pertinentCard.set = !pertinentCard.set
+            if (pertinentCard.set && this.state.duel) pertinentCard.setTurn = this.state.duel.turn
         }
         if (cardZone === "linkZone") {
             linkZoneCopy[cardZoneIndex] = pertinentCard
@@ -1256,6 +1260,18 @@ class DraggableDuelingRoomPage extends Component {
 
 
     }
+    // Light checking: a Trap Card can't normally be activated the turn it was set. Temple of the
+    // Kings lets one be, and Dimension Slice can be after an Xyz Summon, so it's a warning.
+    confirmTrapActivation = (card) => new Promise(resolve => {
+        const { duel, thisBoard } = this.state
+        if (!isTrapCard(card) || !duel || card.setTurn !== duel.turn) return resolve(true)
+        const templeFaceUp = (this.state[thisBoard].st || []).some(c => c && c.exists && !c.set && c.name === "Temple of the Kings")
+        if (templeFaceUp) return resolve(true)
+        Alert.alert(`Activate ${card.name}?`, "A Trap Card can't normally be activated the turn it was set. Activate it anyway?", [
+            { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
+            { text: "Activate Anyway", onPress: () => resolve(true) },
+        ], { cancelable: true, onDismiss: () => resolve(false) })
+    })
     createInfiniteTsukuyomi = () => {
         if (!this.state.inDreamState) {
             this.clearPopupZoneBackgrounds()
