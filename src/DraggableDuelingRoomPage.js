@@ -15,7 +15,7 @@ import BattleDialog from "./DuelingRoomPageComponents/BattleDialog"
 import AttackResponse from "./DuelingRoomPageComponents/AttackResponse"
 import { findResponses, applyResponse, applyModifiers } from "../server/shared/attack-responses"
 import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boostTargets, canBoost } from "../server/shared/stats"
-import { parseActions, describeStep, candidates, applyStep, leavesAfterUse } from "../server/shared/card-actions"
+import { parseActions, describeStep, candidates, applyStep, leavesAfterUse, fusionMaterials } from "../server/shared/card-actions"
 import ActionPickDialog from "./DuelingRoomPageComponents/ActionPickDialog"
 import EquipDialog from "./DuelingRoomPageComponents/EquipDialog"
 import StatBadge from "./DuelingRoomPageComponents/StatBadge"
@@ -389,6 +389,35 @@ class DraggableDuelingRoomPage extends Component {
         const stop = (message) => Object.assign(new Error(message || ""), { quiet: !message })
         try {
             for (const step of effect.steps) {
+                if (step.do === "fusion") {
+                    // Choose the Fusion Monster, then its materials; the materials go to the graveyard.
+                    const look = { mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, self }
+                    const fusionStep = { do: "move", pick: { from: ["extraDeck"], side: "mine", filter: step.filter, n: 1 }, to: "field" }
+                    const fusions = candidates({ ...look, step: fusionStep })
+                    if (!fusions.length) throw stop("You have no Fusion Monster in your Extra Deck for this.")
+                    const fusionKeys = await this.pickCards({ title: card.name, question: "Which Fusion Monster?", options: fusions, n: 1, upTo: false })
+                    if (!fusionKeys) throw stop(null)
+                    const fusion = { ...fusions.find(o => fusionKeys.includes(o.key)) }
+                    const need = fusionMaterials(fusion.card)
+                    const materialStep = { do: "move", pick: { from: step.materials.from, side: step.materials.side, filter: { kind: "monster" }, n: need.count, upTo: false }, to: "graveyard" }
+                    const materials = candidates({ ...look, step: materialStep }).filter(o => !(self && o.card.id === card.id && o.zone === self.zone && o.index === self.index))
+                    if (materials.length < Math.min(2, need.count)) throw stop(`You don't have enough monsters for ${fusion.card.name}'s Fusion Materials.`)
+                    const materialKeys = await this.pickCards({ title: fusion.card.name, question: `Fusion Materials: ${need.text}`, options: materials, n: need.upTo ? materials.length : Math.min(need.count, materials.length), upTo: need.upTo })
+                    if (!materialKeys || !materialKeys.length) throw stop(null)
+                    const used = materials.filter(o => materialKeys.includes(o.key)).map(o => ({ ...o }))
+                    const taken = await this.deckOp("take", { pile: "extraDeck", id: fusion.card.id })
+                    if (!taken.card) throw stop(`${fusion.card.name} isn't in your Extra Deck any more.`)
+                    mine = { ...mine, hand: taken.hand, graveyard: taken.graveyard }
+                    // The hand or graveyard the server sent back doesn't move the chosen hand cards.
+                    const sent = applyStep({ mine, theirs, step: materialStep, picks: used, me, opponent: them })
+                    const position = await this.askPosition(fusion.card.name)
+                    const summoned = applyStep({ mine: sent.mine, theirs: sent.theirs, step: fusionStep, picks: [{ ...fusion, card: taken.card, zone: "taken" }], me, opponent: them, position })
+                    await this.writeBoards(summoned.mine, summoned.theirs, { mine, theirs })
+                    mine = summoned.mine
+                    theirs = summoned.theirs
+                    done.push(`Fusion Summon ${fusion.card.name} using ${used.map(o => o.card.name).join(" and ")}`)
+                    continue
+                }
                 if (step.do === "draw") {
                     for (let i = 0; i < step.n; i++) {
                         const r = await this.drawCard()
