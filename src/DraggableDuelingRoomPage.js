@@ -1040,7 +1040,13 @@ class DraggableDuelingRoomPage extends Component {
             );
         }
     }
+    // Tell the duel log a player looked at one of their zones (the server writes the line).
+    logView = (zone, owner = this.props.user.username) => {
+        if (!this.state.duel || !this.state.opponent) return
+        this.updateDuel({ "duel.view": { by: this.props.user.username, zone, owner } }).catch(error => console.log("view log failed", error))
+    }
     toggleExtraDeckPopup = () => {
+        if (!this.state.extraDeckPopupVisible) this.logView("extraDeck")
         this.setState({ extraDeckPopupVisible: !this.state.extraDeckPopupVisible })
     }
     manageCardInDeck = async (type) => {
@@ -1055,6 +1061,7 @@ class DraggableDuelingRoomPage extends Component {
         }
     }
     toggleMainDeckPopup = async () => {
+        if (!this.state.mainDeckPopupVisible) this.logView("mainDeck")
         this.setState({ mainDeckPopupVisible: !this.state.mainDeckPopupVisible })
     }
     dismissMainDeckPopup = () => {
@@ -1065,6 +1072,7 @@ class DraggableDuelingRoomPage extends Component {
             await this.dismissRequestAccessToGraveyard()
             this.setState({ graveyardPopupVisible: false })
         } else {
+            if (!this.state.graveyardPopupVisible) this.logView("graveyard")
             this.setState({ graveyardPopupVisible: !this.state.graveyardPopupVisible })
         }
     }
@@ -1225,6 +1233,7 @@ class DraggableDuelingRoomPage extends Component {
         }
     }
     toggleBanishedZonePopup = () => {
+        if (!this.state.banishedZonePopupVisible) this.logView("banishedZone")
         this.setState({ banishedZonePopupVisible: !this.state.banishedZonePopupVisible })
     }
     stopListeningToRoom = () => {

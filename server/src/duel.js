@@ -6,6 +6,8 @@
 //     startedAt, coin: 'heads' | 'tails', firstPlayer,
 //     turn, turnPlayer, phase,           // phase: one of PHASES
 //     surrender, deckOut,                // written by a player's screen: that player loses
+//     view: { by, zone, owner }          // written by a screen when a player looks at a zone;
+//                                        // the server logs it and removes it
 //     result: null | { winner, loser, reason }   // winner and loser are null for a draw
 //     log: [{ at, text }]                // oldest first, last LOG_LIMIT entries
 //   }
@@ -128,6 +130,39 @@ function describeBoard(name, before, after, duel) {
   return lines;
 }
 
+const VIEWABLE = {
+  graveyard: (whose) => `looked at ${whose} graveyard`,
+  banishedZone: (whose) => `looked at ${whose} banished cards`,
+  extraDeck: (whose) => `looked at ${whose} Extra Deck`,
+  mainDeck: (whose) => `looked through ${whose} Deck`,
+  hand: (whose) => `looked at ${whose} hand`,
+};
+const VIEW_REPEAT_MS = 15000; // the same look again this soon isn't logged twice
+
+function describeView(room, view) {
+  const players = [room.host, room.opponent];
+  if (!view || !players.includes(view.by) || !players.includes(view.owner) || !VIEWABLE[view.zone]) return null;
+  return `${view.by} ${VIEWABLE[view.zone](view.by === view.owner ? 'their' : `${view.owner}'s`)}.`;
+}
+
+// Requests to see the other player's hand or graveyard, from the flags the duel screens write:
+// <board>.requestingAccessTo<Zone> = { popupVisible, approved }. A request sets popupVisible on
+// the board being asked; an approval sets approved on the asking player's board.
+function describeRequests(room, previous) {
+  const lines = [];
+  const other = (board) => ownerOf(room, board === 'hostBoard' ? 'guestBoard' : 'hostBoard');
+  for (const board of BOARDS) {
+    const owner = ownerOf(room, board);
+    for (const [flag, zone] of [['requestingAccessToHand', 'hand'], ['requestingAccessToGraveyard', 'graveyard']]) {
+      const was = (previous[board] && previous[board][flag]) || {};
+      const now = (room[board] && room[board][flag]) || {};
+      if (now.popupVisible && !was.popupVisible) lines.push(`${other(board)} asked to see ${owner}'s ${zone}.`);
+      if (now.approved && !was.approved) lines.push(`${other(board)} let ${owner} see their ${zone}.`);
+    }
+  }
+  return lines;
+}
+
 function decideResult(room, duel) {
   if (duel.result) return null;
   const players = [room.host, room.opponent];
@@ -164,6 +199,14 @@ export function applyDuelRules(previous, next, { now = Date.now(), random = Math
     lines.push(`${duel.turnPlayer} entered the Battle Phase.`);
   }
   for (const board of BOARDS) lines.push(...describeBoard(ownerOf(next, board), previous[board], next[board], duel));
+  lines.push(...describeRequests(next, previous));
+  if (duel.view) {
+    const line = describeView(next, duel.view);
+    delete duel.view;
+    const log = Array.isArray(duel.log) ? duel.log : [];
+    const repeat = log.slice(-5).some((entry) => entry.text === line && now - entry.at < VIEW_REPEAT_MS);
+    if (line && !repeat) lines.push(line);
+  }
 
   const result = decideResult(next, duel);
   if (result) {

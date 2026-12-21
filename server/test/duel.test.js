@@ -70,3 +70,28 @@ test('the duel ends at 0 Life Points, on surrender, or when a player cannot draw
   // Someone who isn't playing can't surrender for a player.
   assert.equal(step(start(), (r) => { r.duel.surrender = 'joey'; return r; }).duel.result, null);
 });
+
+test('the log records players looking at zones and asking to see the other player\'s', () => {
+  let room = start();
+  const at = (t) => (r, change) => applyDuelRules(r, change(structuredClone(r)), { now: t });
+  room = at(10)(room, (r) => { r.duel.view = { by: 'kaiba', zone: 'graveyard', owner: 'kaiba' }; return r; });
+  room = at(20)(room, (r) => { r.duel.view = { by: 'kaiba', zone: 'graveyard', owner: 'kaiba' }; return r; }); // again too soon
+  room = at(30)(room, (r) => { r.duel.view = { by: 'yugi', zone: 'extraDeck', owner: 'yugi' }; return r; });
+  room = at(40)(room, (r) => { r.duel.view = { by: 'yugi', zone: 'graveyard', owner: 'kaiba' }; return r; });
+  room = at(50)(room, (r) => { r.duel.view = { by: 'joey', zone: 'graveyard', owner: 'kaiba' }; return r; }); // not playing
+  room = at(60)(room, (r) => { r.duel.view = { by: 'yugi', zone: 'secrets', owner: 'kaiba' }; return r; }); // not a zone
+  room = at(70)(room, (r) => { r.guestBoard.requestingAccessToHand = { popupVisible: true, approved: false }; return r; });
+  room = at(80)(room, (r) => { r.hostBoard.requestingAccessToHand = { popupVisible: false, approved: true }; return r; });
+  room = at(90)(room, (r) => { r.hostBoard.requestingAccessToGraveyard = { popupVisible: true, approved: false }; return r; });
+  room = at(20000)(room, (r) => { r.duel.view = { by: 'kaiba', zone: 'graveyard', owner: 'kaiba' }; return r; }); // later: logged
+  assert.equal(room.duel.view, undefined);
+  assert.deepEqual(texts(room).slice(1), [
+    'kaiba looked at their graveyard.',
+    'yugi looked at their Extra Deck.',
+    "yugi looked at kaiba's graveyard.",
+    "yugi asked to see kaiba's hand.",
+    'kaiba let yugi see their hand.',
+    "kaiba asked to see yugi's graveyard.",
+    'kaiba looked at their graveyard.',
+  ]);
+});
