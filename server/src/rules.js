@@ -99,6 +99,78 @@ export function applyEquipRule(next) {
   return result;
 }
 
+const ownerOf = (doc, card, fallback) => (card && card.user && card.user === doc.opponent ? 'guestBoard' : card && card.user && card.user === doc.host ? 'hostBoard' : fallback);
+const gone = (card) => { const { equippedTo, banishWhenLeaves, xyzMaterials, ...rest } = card; return { ...rest, exists: false, set: false, defensePosition: false }; };
+
+// A card tied to the monster its effect Special Summoned (card.equippedTo with bond: true, set by
+// the duel screen for Call of the Haunted, Premature Burial, Limit Reverse): when the card leaves
+// the field, that monster is destroyed. (The other way round, the monster leaving, is the Equip
+// rule below.)
+export function applyBondRule(previous, next) {
+  if (!previous || !next) return next;
+  let result = next;
+  for (const boardName of BOARDS) {
+    const before = previous[boardName]?.st;
+    if (!Array.isArray(before)) continue;
+    before.forEach((slot, i) => {
+      const card = cardIn(slot);
+      const to = card && card.exists && card.equippedTo;
+      if (!to || !to.bond) return;
+      const now = cardIn(result[boardName]?.st?.[i]);
+      if (now && now.exists && now.id === card.id) return; // still there
+      const target = cardIn(result[to.board]?.m1?.[to.index]);
+      if (!target || !target.exists || (to.id !== undefined && target.id !== to.id)) return;
+      const here = result[to.board];
+      const m1 = [...here.m1];
+      m1[to.index] = { card: { defenseMode: false, exists: false } };
+      result = { ...result, [to.board]: { ...here, m1 } };
+      const ownerBoard = ownerOf(result, target, to.board);
+      const owner = result[ownerBoard] || {};
+      const materials = (target.xyzMaterials || []).map(gone);
+      // A monster that's banished when it leaves the field goes there instead.
+      const updated = target.banishWhenLeaves
+        ? { ...owner, banishedZone: [...(owner.banishedZone || []), gone(target)], graveyard: [...(owner.graveyard || []), ...materials] }
+        : { ...owner, graveyard: [...(owner.graveyard || []), gone(target), ...materials] };
+      result = { ...result, [ownerBoard]: updated };
+    });
+  }
+  return result;
+}
+
+// A monster Special Summoned "but banish it when it leaves the field" (card.banishWhenLeaves):
+// once it has left its Monster Zone, it's banished from wherever it went (graveyard or hand).
+export function applyBanishOnLeaveRule(previous, next) {
+  if (!previous || !next) return next;
+  let result = next;
+  for (const boardName of BOARDS) {
+    const before = previous[boardName]?.m1;
+    if (!Array.isArray(before)) continue;
+    before.forEach((slot, i) => {
+      const card = cardIn(slot);
+      if (!card || !card.exists || !card.banishWhenLeaves) return;
+      const now = cardIn(result[boardName]?.m1?.[i]);
+      if (now && now.exists && now.id === card.id) return;
+      for (const b of BOARDS) {
+        for (const pile of ['graveyard', 'hand']) {
+          const list = result[b]?.[pile];
+          if (!Array.isArray(list)) continue;
+          const k = list.map((c) => c && c.id === card.id && c.banishWhenLeaves).lastIndexOf(true);
+          if (k < 0) continue;
+          const moved = gone(list[k]);
+          const ownerBoard = ownerOf(result, moved, b);
+          const rest = list.filter((_, j) => j !== k);
+          result = { ...result, [b]: { ...result[b], [pile]: rest } };
+          const owner = result[ownerBoard];
+          result = { ...result, [ownerBoard]: { ...owner, banishedZone: [...(owner.banishedZone || []), moved] } };
+          return;
+        }
+      }
+    });
+  }
+  return result;
+}
+
 export function applyRoomRules(previous, next, options) {
-  return applyDuelRules(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, next))), options);
+  const linked = applyBondRule(previous, next);
+  return applyDuelRules(previous, applyBanishOnLeaveRule(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, linked)))), options);
 }

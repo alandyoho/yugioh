@@ -1,3 +1,4 @@
+import { parseCount, countOf } from './card-actions.js';
 // Current ATK and DEF: a monster's printed stats plus every lasting effect now on the field.
 //
 // Nothing here is stored. Each time it's asked, it looks at what is face-up on both fields
@@ -96,9 +97,23 @@ function parseChange(text) {
 
 // One sentence of card text → an effect, or null.
 function parseSentence(sentence, card) {
-  const s = sentence.trim();
+  let s = sentence.trim();
+  // "Gains 500 ATK for each Dragon monster on the field and in the GY": the change counts that.
+  let per = null;
+  const forEach = s.match(/^(.*?\b(?:gains?|loses?)\s+\d+\s+(?:ATK\s*\/\s*DEF|ATK and DEF|ATK|DEF))\s+for (?:each|every) (.+?)\.?$/i);
+  if (forEach) {
+    per = parseCount(forEach[2]);
+    if (!per) return null;
+    s = forEach[1];
+    // Dark Paladin: "Gains 500 ATK for each ..." with no subject is about the card itself.
+    if (isMonster(card) && /^gains?\b|^loses?\b/i.test(s)) s = `This card ${s.charAt(0).toLowerCase()}${s.slice(1)}`;
+  }
   const change = parseChange(s);
   if (!change) return null;
+  const effect = parseFixed(s, card, change);
+  return effect && per ? { ...effect, per } : effect;
+}
+function parseFixed(s, card, change) {
   let when = null;
   let body = s;
   if (/during your Battle Phase(?: only)?/i.test(body)) {
@@ -147,9 +162,10 @@ export function parseStatEffects(card) {
   if (parsed.has(key)) return parsed.get(key);
   // Monster text before the first ":" or ";" is often a condition or cost; keep whole sentences
   // and let NOT_LASTING throw out the conditional ones.
-  const text = card.desc.replace(/\([^)]*\)/g, ' ').replace(/\r?\n/g, ' ');
-  // "..., also all Fairy monsters on the field lose 200 ATK/DEF." is a second effect.
-  const effects = text.split(/(?<=\.)\s+/)
+  const text = card.desc.replace(/\([^)]*\)/g, ' ');
+  // "..., also all Fairy monsters on the field lose 200 ATK/DEF." is a second effect. A line
+  // break ends a sentence too (a Fusion Monster's materials line has no full stop).
+  const effects = text.split(/(?<=\.)\s+|\s*\r?\n+\s*/).filter(Boolean)
     // "gains 1000 ATK, also its effects are negated": two parts.
     .flatMap((s) => s.split(/,\s+also\s+/i).map((part) => part.replace(/^all\b/, 'All')))
     .flatMap((s) => {
@@ -189,7 +205,9 @@ function sources(room) {
     }
     for (const i of MONSTER_SLOTS) {
       const c = cardIn((b.m1 || [])[i]);
-      if (faceUp(c) && /effect/i.test(c.frameType || c.type || '')) out.push({ card: c, board, zone: 'm1', index: i });
+      // Any monster with an effect: Effect Monsters, and Fusion, Synchro, Xyz and Ritual Monsters
+      // (Dark Paladin), but not a Normal Monster's flavor text.
+      if (faceUp(c) && !/normal|token/i.test(c.frameType || c.type || '') && !/Normal Monster/.test(c.type || '')) out.push({ card: c, board, zone: 'm1', index: i });
     }
   }
   return out;
@@ -325,9 +343,12 @@ export function currentStats(room, board, index) {
         applies = sideOk && matches(monster, effect.filter);
       }
       if (!applies || (!effect.atk && !effect.def)) continue;
-      result.atk += effect.atk;
-      result.def += effect.def;
-      result.changes.push({ name: src.card.name, atk: effect.atk, def: effect.def });
+      // "for each ...": counted from the side of the card whose effect it is.
+      const times = effect.per ? countOf(effect.per, { mine: room[src.board], theirs: room[otherBoard(src.board)], self: src.card }) : 1;
+      if (!times) continue;
+      result.atk += effect.atk * times;
+      result.def += effect.def * times;
+      result.changes.push({ name: src.card.name, atk: effect.atk * times, def: effect.def * times });
     }
   }
   for (const boost of Array.isArray(duel.boosts) ? duel.boosts : []) {
