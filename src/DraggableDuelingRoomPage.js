@@ -173,6 +173,9 @@ class DraggableDuelingRoomPage extends Component {
         }
         const thisBoard = hosting ? "hostBoard" : "guestBoard"
         const thatBoard = hosting ? "guestBoard" : "hostBoard"
+        // Kept on the instance too: a room update can arrive before React applies this state, and
+        // the Deck requests it starts need the room right away.
+        this.hostedBy = hostedBy
         this.setState({ hosting, hostedBy, thisBoard, thatBoard })
         this.stopListeningToRoom()
         if (hosting) {
@@ -187,7 +190,9 @@ class DraggableDuelingRoomPage extends Component {
                     this.setState({ guestBoard, hostBoard, opponent, host, linkZones, duel: room.duel || null, boardsRetrieved: true }, () => this.maybeAutoDraw())
                     const myBoard = room[thisBoard]
 
-                    if (this.state.initializeNewGame && opponent) {
+                    // Once per duel screen: several room updates can arrive before this state changes.
+                    if (this.state.initializeNewGame && opponent && !this.joinHandled) {
+                        this.joinHandled = true
                         this.onOpponentJoin()
                         const opponentData = await retrieveDeckInfo(host === this.props.user.username ? opponent : host)
                         this.setState({ initializeNewGame: false, opponentData })
@@ -242,7 +247,7 @@ class DraggableDuelingRoomPage extends Component {
     // answer holds this player's cards, which replace the copies shown on this phone.
     deckOp = (op, extra = {}) => {
         const run = async () => {
-            const result = await duelDeck({ host: this.state.hostedBy, username: this.props.user.username, op, ...extra })
+            const result = await duelDeck({ host: this.state.hostedBy || this.hostedBy, username: this.props.user.username, op, ...extra })
             this.setState(s => ({
                 mainDeck: result.mainDeck || [], extraDeck: result.extraDeck || [],
                 // The hand and graveyard as the server now has them, so a move made before the room
