@@ -11,6 +11,7 @@
 //     battle: { by, attacker, target }   // an attack being declared (target null: directly);
 //                                        // logged and removed like view
 //     attacks: [zone index, ...]         // monsters that attacked this turn; cleared each turn
+//     normalSummon: { turn, by, name }  // the turn's Normal Summon or Set (name null for a Set)
 //     pendingAttack: { by, attackerIndex, attackerId, attackerName, targetIndex, targetId,
 //                      targetName, status }   // an attack waiting for the defender's answer
 //                                        // (status 'declared' or 'responding'); no time limit

@@ -859,6 +859,8 @@ class DraggableDuelingRoomPage extends Component {
                 await alterBoard({ location: [thisBoard, cardZone], hostUsername: this.state.hostedBy, zone: boardCopy[cardZone] })
                 await alterBoard({ location: [thisBoard, "hand"], hostUsername: this.state.hostedBy, zone: filteredHand })
             }
+        } else if (this.isNormalSummon(card, cardZone, requestType) && !(await this.confirmNormalSummon())) {
+            return
         } else if (cardZone === "m1" && (requestType === "NormalSummon" || requestType === "Set") && tributesNeeded(card) > 0) {
             this.beginTributeSummon(card, cardZoneIndex, requestType === "Set")
         } else {
@@ -892,6 +894,7 @@ class DraggableDuelingRoomPage extends Component {
             boardCopy.hand = filteredHand
             await alterBoard({ location: [thisBoard, cardZone], hostUsername: this.state.hostedBy, zone: boardCopy[cardZone] })
             await alterBoard({ location: [thisBoard, "hand"], hostUsername: this.state.hostedBy, zone: filteredHand })
+            if (this.isNormalSummon(card, cardZone, requestType)) await this.recordNormalSummon(card, requestType === "Set").catch(() => { })
         }
 
     }
@@ -1022,6 +1025,30 @@ class DraggableDuelingRoomPage extends Component {
         const options = ["Cancel", ...materials.map(m => m.name)]
         showActionSheet({ title: "Detach which material?", options, cancelButtonIndex: 0, tintColor: "black" }, index => index !== 0 && detach(index - 1))
     }
+    // ---- One Normal Summon or Set per turn ----
+    // duel.normalSummon records the turn's Normal Summon or Set (a Set's name stays hidden).
+    // Light checking: a second one asks first, since cards like Double Summon allow it.
+    isNormalSummon = (card, zone, requestType) => zone === "m1" && (requestType === "NormalSummon" || requestType === "Set") && /Monster/.test((card && card.type) || "")
+    confirmNormalSummon = () => new Promise(resolve => {
+        const { duel } = this.state
+        const me = this.props.user.username
+        const done = duel && duel.normalSummon
+        if (!duel || !done || done.by !== me || done.turn !== duel.turn) return resolve(true)
+        const what = done.name ? `Normal Summoned ${done.name}` : "Normal Set a monster"
+        Alert.alert("Normal Summon again?", `You already ${what} this turn, and you normally get one Normal Summon or Set per turn. Do it anyway?`, [
+            { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
+            { text: "Do It Anyway", onPress: () => resolve(true) },
+        ], { cancelable: true, onDismiss: () => resolve(false) })
+    })
+    normalSummonField = (card, set) => {
+        const { duel } = this.state
+        if (!duel) return {}
+        return { "duel.normalSummon": { turn: duel.turn, by: this.props.user.username, name: set ? null : card.name } }
+    }
+    recordNormalSummon = (card, set) => {
+        const fields = this.normalSummonField(card, set)
+        return Object.keys(fields).length ? this.updateDuel(fields) : Promise.resolve()
+    }
     // ---- Tribute Summons (see utils/tribute.js) ----
     // Dropping a Level 5+ monster from the hand with Normal Summon or Set asks which monsters to
     // Tribute. A monster in the zone it was dropped on is chosen to start with.
@@ -1077,7 +1104,7 @@ class DraggableDuelingRoomPage extends Component {
         const hand = [...board.hand]
         removeFirst(hand, e => e.id === card.id)
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
-        const fields = { [`${thisBoard}.m1`]: m1, [`${thisBoard}.graveyard`]: graveyard, [`${thisBoard}.hand`]: hand }
+        const fields = { [`${thisBoard}.m1`]: m1, [`${thisBoard}.graveyard`]: graveyard, [`${thisBoard}.hand`]: hand, ...this.normalSummonField(card, set) }
         if (tributed.length) fields["duel.event"] = { by: this.props.user.username, kind: "tribute", tributes: tributed.map(c => c.name), set }
         try {
             await this.updateDuel(fields)
