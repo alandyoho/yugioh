@@ -381,11 +381,13 @@ class DraggableDuelingRoomPage extends Component {
             return console.log("bad request!")
         }
 
-        // An Xyz Monster dropped from the Extra Deck onto one of your monsters starts an Xyz
-        // Summon with that monster as the first material. On an empty zone it is just placed.
-        if (startCardZone === "ExtraDeckView" && endCardZone === "m1" && isXyzMonster(card) && endBoard === thisBoard && endBoardCopy.m1[endCardIndex] && endBoardCopy.m1[endCardIndex].exists) {
+        // An Xyz Monster dropped from the Extra Deck, a graveyard or the banished zone onto one of
+        // your monsters starts an Xyz Summon with that monster as the first material. On an empty
+        // zone it is just placed.
+        const xyzSources = { ExtraDeckView: "extraDeck", SendToGraveyard: "graveyard", SendToBanishedZone: "banishedZone" }
+        if ((startCardZone in xyzSources) && endCardZone === "m1" && isXyzMonster(card) && endBoard === thisBoard && endBoardCopy.m1[endCardIndex] && endBoardCopy.m1[endCardIndex].exists) {
             this.toggleAppropriateZone(startCardZone)
-            return this.beginXyzSummon(card, endCardIndex)
+            return this.beginXyzSummon(card, endCardIndex, { from: xyzSources[startCardZone], board: startBoard })
         }
         if (startCardZone === "MainDeckView") {
             this.setState(s => {
@@ -599,6 +601,11 @@ class DraggableDuelingRoomPage extends Component {
             if ((startCardZone == endCardZone && startCardIndex == endCardIndex)) {
                 return console.log("bad request!")
             }
+            // An Xyz Monster on the field dropped onto another of your monsters starts an Xyz
+            // Summon on top of it (as Rank-Up effects do); it keeps its own materials.
+            if (isXyzMonster(card) && card.user === this.props.user.username && endCardZone === "m1" && boardCopy.m1[endCardIndex] && boardCopy.m1[endCardIndex].exists && boardCopy.m1[endCardIndex].user === this.props.user.username) {
+                return this.beginXyzSummon({ ...card }, endCardIndex, { from: startCardZone, index: startCardIndex })
+            }
             if (endCardZone === "st" && startCardZone === "m1") {
                 if (card.set) {
                     card.defensePosition = false
@@ -756,16 +763,20 @@ class DraggableDuelingRoomPage extends Component {
             { text: "Use It", onPress: () => resolve(true) },
         ], { cancelable: true, onDismiss: () => resolve(false) })
     })
-    beginXyzSummon = async (card, anchor) => {
+    // source says where the Xyz Monster comes from: { from: "extraDeck" }, { from: "graveyard" |
+    // "banishedZone", board }, or a field zone { from: "m1" | "st", index }.
+    beginXyzSummon = async (card, anchor, source = { from: "extraDeck" }) => {
         const requirement = xyzRequirement(card)
         const first = this.state[this.state.thisBoard].m1[anchor]
         if (!(await this.confirmXyzMaterial(first, requirement))) return
         Haptics.impactAsync("medium")
-        this.setState({ xyzSummon: { card, anchor, chosen: [anchor], requirement } })
+        this.setState({ xyzSummon: { card, anchor, chosen: [anchor], requirement, source } })
     }
     toggleXyzMaterial = async (index) => {
         const { xyzSummon } = this.state
         if (!xyzSummon || index === xyzSummon.anchor) return
+        // The Xyz Monster being moved can't be its own material.
+        if (xyzSummon.source && xyzSummon.source.from === "m1" && xyzSummon.source.index === index) return
         if (xyzSummon.chosen.includes(index)) {
             return this.setState({ xyzSummon: { ...xyzSummon, chosen: xyzSummon.chosen.filter(i => i !== index) } })
         }
@@ -792,20 +803,34 @@ class DraggableDuelingRoomPage extends Component {
     finishXyzSummon = async () => {
         const { xyzSummon, thisBoard } = this.state
         if (!xyzSummon) return
-        const { card, anchor, chosen } = xyzSummon
+        const { card, anchor, chosen, source = { from: "extraDeck" } } = xyzSummon
+        const empty = () => ({ card: { defenseMode: false, exists: false } })
         const m1 = [...this.state[thisBoard].m1]
-        const xyzMaterials = []
+        // A monster moved from the field keeps its own materials, under the new ones.
+        const xyzMaterials = source.from === "m1" || source.from === "st" ? [...(card.xyzMaterials || [])] : []
         for (const index of chosen) {
             if (m1[index] && m1[index].exists) xyzMaterials.push(...asMaterials(m1[index]))
-            if (index !== anchor) m1[index] = { card: { defenseMode: false, exists: false } }
+            if (index !== anchor) m1[index] = empty()
         }
+        if (source.from === "m1") m1[source.index] = empty()
         m1[anchor] = { ...card, exists: true, set: false, defensePosition: false, user: this.props.user.username, xyzMaterials }
-        this.setState(s => {
-            const extraDeck = [...s.extraDeck]
-            removeFirst(extraDeck, e => e.id === card.id)
-            return { extraDeck, xyzSummon: null }
-        })
+        this.setState({ xyzSummon: null })
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+        if (source.from === "extraDeck") {
+            this.setState(s => {
+                const extraDeck = [...s.extraDeck]
+                removeFirst(extraDeck, e => e.id === card.id)
+                return { extraDeck }
+            })
+        } else if (source.from === "graveyard" || source.from === "banishedZone") {
+            const pile = [...this.state[source.board][source.from]]
+            removeFirst(pile, e => e.id === card.id)
+            await alterBoard({ location: [source.board, source.from], zone: pile, hostUsername: this.state.hostedBy })
+        } else if (source.from === "st") {
+            const st = [...this.state[thisBoard].st]
+            st[source.index] = empty()
+            await alterBoard({ location: [thisBoard, "st"], zone: st, hostUsername: this.state.hostedBy })
+        }
         await alterBoard({ location: [thisBoard, "m1"], zone: m1, hostUsername: this.state.hostedBy })
     }
     detachXyzMaterial = (zoneLocation, xyzCard) => {

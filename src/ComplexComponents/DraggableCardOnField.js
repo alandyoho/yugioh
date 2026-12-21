@@ -109,14 +109,17 @@ export default class DraggableCardOnField extends Component {
     }
     render() {
         const materialCount = (this.props.item.xyzMaterials || []).length
+        // The card's contents are drawn turned around, and the picture turns itself back the
+        // same way: badges use the picture's turn (in Attack Position) so their numbers read upright.
+        const uprightTurn = [{ rotate: this.props.user ? (this.props.user === this.props.host ? '180deg' : '0deg') : '180deg' }]
         return (
             <Animated.View
                 {...this.panResponder.panHandlers}
                 style={[this.state.pan.getLayout(), { flexDirection: "column", justifyContent: "center", alignItems: "center", zIndex: 10, transform: this.props.user ? (this.props.user === this.props.host ? [{ rotate: '180deg' }] : [{ rotate: "0deg" }]) : [{ rotate: "0deg" }] }]}>
                 <TouchableOpacity onLongPress={this.examineCard} onPress={this.handleDoubleTap} style={{ flexDirection: "column", justifyContent: "center", alignItems: "center", transform: this.props.user ? (this.props.item.user && this.props.user === this.props.item.user ? [{ rotate: "0deg" }] : [{ rotate: '180deg' }]) : [{ rotate: '180deg' }] }}>
-                    {this.props.item.counters ? <View style={{ position: "absolute", width: 25, height: 25, backgroundColor: "white", borderRadius: 12.5, left: 0, bottom: 0, zIndex: 30, justifyContent: "center", alignItems: "center", transform: this.props.user ? (this.props.user === this.props.host ? [{ rotate: '180deg' }] : [{ rotate: "0deg" }]) : [{ rotate: "0deg" }] }}>
+                    {this.props.item.counters ? <View style={{ position: "absolute", width: 25, height: 25, backgroundColor: "white", borderRadius: 12.5, left: 0, bottom: 0, zIndex: 30, justifyContent: "center", alignItems: "center", transform: uprightTurn }}>
                         <Text
-                            style={{ fontSize: 20, transform: this.props.user ? [{ rotate: "0deg" }] : (this.props.user === this.props.host ? [{ rotate: '180deg' }] : [{ rotate: "0deg" }]) }}>
+                            style={{ fontSize: 20 }}>
                             {this.props.item.counters}
                         </Text>
                     </View> : <React.Fragment></React.Fragment>}
@@ -124,7 +127,7 @@ export default class DraggableCardOnField extends Component {
                     {materialCount > 0 && [...Array(Math.min(materialCount, 2))].map((_, k) => (
                         <View key={k} pointerEvents="none" style={{ position: "absolute", width: 50, height: 73, top: 13.5 + 4 * (k + 1), left: 4 * (k + 1), borderRadius: 3, borderWidth: 1, borderColor: "#B8860B", backgroundColor: "#5C3A1A" }} />
                     ))}
-                    {materialCount > 0 && <View pointerEvents="none" accessibilityLabel={`${materialCount} Xyz Materials`} style={{ position: "absolute", width: 22, height: 22, backgroundColor: "#B8860B", borderRadius: 11, borderWidth: 1, borderColor: "#FFF", right: -6, top: 8, zIndex: 30, justifyContent: "center", alignItems: "center", transform: this.props.user ? (this.props.user === this.props.host ? [{ rotate: '180deg' }] : [{ rotate: "0deg" }]) : [{ rotate: "0deg" }] }}>
+                    {materialCount > 0 && <View pointerEvents="none" accessibilityLabel={`${materialCount} Xyz Materials`} style={{ position: "absolute", width: 22, height: 22, backgroundColor: "#B8860B", borderRadius: 11, borderWidth: 1, borderColor: "#FFF", right: -6, top: 8, zIndex: 30, justifyContent: "center", alignItems: "center", transform: uprightTurn }}>
                         <Text style={{ fontSize: 13, fontWeight: "bold", color: "#FFF" }}>{materialCount}</Text>
                     </View>}
                     <FadeScaleImage
