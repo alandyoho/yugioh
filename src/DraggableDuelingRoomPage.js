@@ -28,6 +28,8 @@ import { zoneFromMeasure, LIFT_GAP } from './utils/dropZone';
 import { Asset } from 'expo-asset';
 import { initialWindowMetrics } from 'react-native-safe-area-context';
 import { isExtraDeckCard } from './utils/extraDeck';
+const isTrapCard = (card) => !!(card && /Trap/.test(card.type || "") && !/Monster/.test(card.type || ""))
+const trapActivatesFromHand = (card) => /activate this card from your hand/i.test((card && card.desc) || "")
 import { isXyzMonster, xyzRequirement, countText, materialProblem, asMaterials } from './utils/xyz';
 // Room the phone's status bar and camera cutout take at the top. The card popups (graveyard,
 // banished zone, deck, extra deck) start below it so their drop bands aren't hidden.
@@ -899,6 +901,11 @@ class DraggableDuelingRoomPage extends Component {
 
         } else if (location[0] === "linkZone") {
 
+        } else if (location[0] === "st" && isTrapCard(card) && !trapActivatesFromHand(card)) {
+            // A Trap is set first and activated later. Among cards released up to July 2014 only
+            // Black Sonic and Delta Crow - Anti Reverse say they can be activated from the hand,
+            // so those still get the choice.
+            this.manageCardInHand("Set", location, card)
         } else {
             showActionSheet(
                 {
