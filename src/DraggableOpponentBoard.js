@@ -1,4 +1,4 @@
-import { StyleSheet, View, Dimensions, TouchableOpacity } from 'react-native';
+import { StyleSheet, View, Dimensions, TouchableOpacity, Text } from 'react-native';
 import React, { PureComponent } from "react"
 import { FadeScaleImage } from "./ComplexComponents"
 import * as Haptics from 'expo-haptics';
@@ -34,6 +34,11 @@ class DraggableOpponentBoard extends PureComponent {
                 {[1, 2, 3, 4, 5].map(cardIndex => (
                     <TouchableOpacity key={cardIndex} style={{ ...styles.viewStyles, borderColor: boardsRetrieved === true && thatBoard.m1[cardIndex].highlighted ? "red" : "black" }} onLongPress={() => this.examineCard(thatBoard.m1[cardIndex])} onPress={() => this.highlightCard(["thatBoard", "m1", cardIndex])}>
                         {boardsRetrieved === true && thatBoard.m1[cardIndex].exists && <FadeScaleImage item={thatBoard.m1[cardIndex]} source={{ uri: thatBoard.m1[cardIndex].card_images[0].image_url_small }} resizeMode={"contain"} style={{ flex: 1, width: null, height: null }} />}
+                        {/* An Xyz Monster's material count. The board is drawn upside down, so the number is turned back. */}
+                        {boardsRetrieved === true && thatBoard.m1[cardIndex].exists && (thatBoard.m1[cardIndex].xyzMaterials || []).length > 0 &&
+                            <View pointerEvents="none" accessibilityLabel={`${thatBoard.m1[cardIndex].xyzMaterials.length} Xyz Materials`} style={{ position: "absolute", right: 2, bottom: 2, width: 22, height: 22, borderRadius: 11, borderWidth: 1, borderColor: "#FFF", backgroundColor: "#B8860B", justifyContent: "center", alignItems: "center", transform: [{ rotate: "180deg" }] }}>
+                                <Text style={{ fontSize: 13, fontWeight: "bold", color: "#FFF" }}>{thatBoard.m1[cardIndex].xyzMaterials.length}</Text>
+                            </View>}
                     </TouchableOpacity>))}
                 <TouchableOpacity style={{ ...styles.viewStyles, borderWidth: 0 }} onLongPress={requestAccessToOpponentGraveyard} >
                     {boardsRetrieved === true && thatGraveyard.length > 0 && <FadeScaleImage source={{ uri: thatGraveyard[thatGraveyard.length - 1].card_images[0].image_url_small }} resizeMode={"contain"} style={{ flex: 1, width: null, height: null }} />}

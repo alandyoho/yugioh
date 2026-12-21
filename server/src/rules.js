@@ -37,6 +37,38 @@ export function applyFieldSpellRule(previous, next) {
   return { ...next, [other]: { ...board, st, graveyard } };
 }
 
+// Xyz Materials: an Xyz Monster keeps its materials (card.xyzMaterials) only while it is in a
+// Monster Zone. Wherever else it ends up (graveyard, banished, hand, a Spell & Trap Zone), its
+// materials go to the graveyard of that board. Checking where the card is, rather than which
+// write moved it, keeps this right whatever order the screens save the zones in.
+export function applyXyzMaterialRule(next) {
+  if (!next) return next;
+  let result = next;
+  for (const boardName of BOARDS) {
+    const board = result[boardName];
+    if (!board) continue;
+    const freed = [];
+    const changed = {};
+    for (const [zone, slots] of Object.entries(board)) {
+      if (zone === 'm1' || !Array.isArray(slots)) continue;
+      let touched = false;
+      const cleaned = slots.map((slot) => {
+        const card = cardIn(slot);
+        if (!card || !Array.isArray(card.xyzMaterials) || !card.xyzMaterials.length) return slot;
+        touched = true;
+        freed.push(...card.xyzMaterials);
+        const { xyzMaterials, ...rest } = card;
+        return slot && slot.card ? { ...slot, card: rest } : rest;
+      });
+      if (touched) changed[zone] = cleaned;
+    }
+    if (!freed.length) continue;
+    const graveyard = [...(changed.graveyard || board.graveyard || []), ...freed.map((c) => ({ ...c, exists: false, set: false, defensePosition: false }))];
+    result = { ...result, [boardName]: { ...board, ...changed, graveyard } };
+  }
+  return result;
+}
+
 export function applyRoomRules(previous, next) {
-  return applyFieldSpellRule(previous, next);
+  return applyXyzMaterialRule(applyFieldSpellRule(previous, next));
 }
