@@ -26,6 +26,8 @@ import { isXyzMonster, xyzRequirement, countText, materialProblem, asMaterials }
 // Room the phone's status bar and camera cutout take at the top. The card popups (graveyard,
 // banished zone, deck, extra deck) start below it so their drop bands aren't hidden.
 const TOP_INSET = (initialWindowMetrics && initialWindowMetrics.insets.top) || 0
+// Height of the Xyz Material pictures under an examined card.
+const XYZ_MATERIAL_HEIGHT = Dimensions.get("window").height * 0.15
 // The cards in those popups' rows: each card (see DraggableCardInPopup) is at least 20% of the screen, or a 195-point picture
 // that hangs 20 points lower, whichever is taller.
 const POPUP_CARD_ROW_HEIGHT = Math.max(Dimensions.get("window").height * 0.20, 300 * 0.65 + 20)
@@ -1463,15 +1465,33 @@ class DraggableDuelingRoomPage extends Component {
                                         source={{ uri: this.state.examinedCard["card_images"][0]["image_url"] }}
                                         resizeMode="contain"
                                         style={{
-                                            height: Dimensions.get("window").height * 0.70,
+                                            // Smaller when its Xyz Materials are shown underneath.
+                                            height: Dimensions.get("window").height * ((this.state.examinedCard.xyzMaterials || []).length ? 0.56 : 0.70),
                                             width: Dimensions.get("window").width * 0.70
                                         }}
                                     />}
                                 </TouchableOpacity>
                                 {this.state.examinedCard && (this.state.examinedCard.xyzMaterials || []).length > 0 &&
-                                    <Text style={{ marginTop: 8, fontSize: 16, color: "#FFF", textAlign: "center" }}>
-                                        {`Xyz Materials (${this.state.examinedCard.xyzMaterials.length}): ${this.state.examinedCard.xyzMaterials.map(m => m.name).join(", ")}`}
-                                    </Text>}
+                                    <View style={{ marginTop: 10, width: Dimensions.get("window").width * 0.86, alignItems: "center" }}>
+                                        <Text style={{ fontSize: 15, fontWeight: "bold", color: "#FFF", marginBottom: 6 }}>{`Xyz Materials (${this.state.examinedCard.xyzMaterials.length})`}</Text>
+                                        {/* The materials' pictures in a row; it scrolls sideways when they don't all fit. */}
+                                        <RNFlatList
+                                            horizontal
+                                            data={this.state.examinedCard.xyzMaterials}
+                                            keyExtractor={(m, i) => `${m.id}-${i}`}
+                                            showsHorizontalScrollIndicator={false}
+                                            style={{ flexGrow: 0, maxWidth: "100%" }}
+                                            contentContainerStyle={{ paddingHorizontal: 4 }}
+                                            renderItem={({ item: m }) => (
+                                                <FadeScaleImage
+                                                    accessibilityLabel={m.name}
+                                                    source={{ uri: this.props.storedCards[m.id] || m.card_images[0].image_url_small }}
+                                                    resizeMode="contain"
+                                                    style={{ height: XYZ_MATERIAL_HEIGHT, width: XYZ_MATERIAL_HEIGHT * 0.686, marginHorizontal: 4 }}
+                                                />
+                                            )}
+                                        />
+                                    </View>}
                             </View>
                         </DialogContent>
                     </Dialog>
