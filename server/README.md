@@ -117,3 +117,27 @@ Stop it early with `systemctl --user stop yugioh-bot` (it leaves the room first)
 
 The scripts call the server at `http://100.94.219.48:4000` (set `API_URL` to change it).
 Don't use `localhost`: the server builds picture links from the address it's called on.
+
+## Card library (slow download from YGOPRODeck)
+
+`scripts/fetch-card-library.js` downloads, over about a week, everything needed to stop asking
+YGOPRODeck for cards: the details of all ~6,160 cards in the game's card pool (English cards
+released before 2014-07-10), each card's small and full-size pictures (~12,600 files, about
+1.1 GB), and the card set and archetype lists. It goes to `data/card-library/`.
+
+YGOPRODeck blocks clients that make more than 20 API requests a second, and blacklists ones that
+pull many images quickly, so the script is deliberately slow: one request at a time, a random
+gap of at least 20 seconds (about 45 seconds on average), a few random breaks of 20 minutes to
+2 hours, and waits of hours after any failure. After 6 failures in a row it stops for good and
+says so in its log. It saves progress after every request and resumes where it left off.
+
+On the Pi it runs as the user service `yugioh-card-library`, which starts again after a reboot
+and stays stopped once the download is done:
+
+```bash
+cd ~/yugioh-server && PATH=$HOME/.local/opt/node/bin:$PATH node scripts/fetch-card-library.js --status
+tail -5 ~/yugioh-server/data/card-library.log
+systemctl --user stop yugioh-card-library      # pause; start it again to resume
+```
+
+The app still uses YGOPRODeck directly until this finishes and is switched over.
