@@ -36,6 +36,15 @@
 //     position: 'attack' | 'defense' | null (ask) for a Special Summon
 //     destroy: true when it's destroyed (for the log)
 //   { do: 'position', pick, to: 'set' | 'attack' | 'defense' | 'flip' }
+//   { do: 'detach', n }                       // detach n Xyz Materials from this card (a cost)
+//   { do: 'choose', pick }                    // choose a card an amount is read from
+//   { do: 'fusion', filter, materials }
+// Extras on a step:
+//   per: a count (parseCount) the amount or number of draws is multiplied by ("for each ...")
+//   equalTo: 'atk' | 'def', original, sign: an LP change equal to the chosen card's ATK or DEF
+//   bond: the card using the effect is tied to the monster Special Summoned (Call of the
+//     Haunted): the server destroys the monster when the card leaves the field, and the other way
+//   banishOnLeave: the Special Summoned monster is banished when it leaves the field
 
 const RACES = ['Aqua', 'Beast-Warrior', 'Beast', 'Dinosaur', 'Divine-Beast', 'Dragon', 'Fairy', 'Fiend', 'Fish',
   'Insect', 'Machine', 'Plant', 'Psychic', 'Pyro', 'Reptile', 'Rock', 'Sea Serpent', 'Spellcaster', 'Thunder',
@@ -43,6 +52,71 @@ const RACES = ['Aqua', 'Beast-Warrior', 'Beast', 'Dinosaur', 'Divine-Beast', 'Dr
 const ATTRIBUTES = ['DARK', 'LIGHT', 'EARTH', 'WATER', 'FIRE', 'WIND', 'DIVINE'];
 const NUMBERS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5 };
 const SLOTS = [1, 2, 3, 4, 5];
+
+// ---- "for each ...": what to count ----
+// parseCount('card in your hand') -> { places: [{ zone, side }], filter, text } or { self: 'materials' |
+// 'counters', text }, or null. zone: hand, graveyard, banished, monsters, spelltraps; side: mine,
+// theirs. countOf(spec, { mine, theirs, self }) counts it on those boards (face-up cards only on
+// the field); self is the card whose effect it is.
+const COUNT_PLACES = [
+  [/ on the field and in (?:the|either player's|both) (?:GYs?|Graveyards?)$/i, [['monsters', 'mine'], ['monsters', 'theirs'], ['graveyard', 'mine'], ['graveyard', 'theirs']]],
+  [/ in (?:either player's|the|both players'|each player's) (?:GYs?|Graveyards?)$| in either (?:GY|Graveyard)$/i, [['graveyard', 'mine'], ['graveyard', 'theirs']]],
+  [/ in your opponent's (?:GY|Graveyard)$/i, [['graveyard', 'theirs']]],
+  [/ in your (?:GY|Graveyard)$/i, [['graveyard', 'mine']]],
+  [/ in your opponent's hand$| in their hand$/i, [['hand', 'theirs']]],
+  [/ in your hand$/i, [['hand', 'mine']]],
+  [/ (?:your opponent controls|on your opponent's side of the field|on your opponent's field)$/i, [['field', 'theirs']]],
+  [/ (?:you control|on your side of the field|on your field)$/i, [['field', 'mine']]],
+  [/ on the field$/i, [['field', 'mine'], ['field', 'theirs']]],
+  [/ (?:that is |that are )?banished$/i, [['banished', 'mine'], ['banished', 'theirs']]],
+];
+export function parseCount(raw) {
+  let text = String(raw || '').replace(/[.,]$/, '').trim();
+  if (/^(?:Xyz )?Materials? attached to (?:it|this card)$/i.test(text)) return { self: 'materials', text };
+  if (/^(?:Spell )?Counters? on (?:it|this card)$/i.test(text)) return { self: 'counters', text };
+  // Soul Charge: "for each monster Special Summoned by this effect": the cards the step before moved.
+  if (/^(?:monster|card)s? (?:Special Summoned|destroyed|banished|returned|sent to the (?:GY|Graveyard)) by this effect$/i.test(text)) return { moved: true, text };
+  let except = null;
+  const ex = text.match(/,?\s+except\s+"([^"]+)"$/);
+  if (ex) { except = ex[1]; text = text.slice(0, ex.index).trim(); }
+  let which = text;
+  let places = null;
+  // "of your banished cards" / "your banished cards"
+  const banished = text.match(/^(?:of )?your banished (.+)$/i);
+  if (banished) { which = banished[1].replace(/s$/, ''); places = [['banished', 'mine']]; }
+  for (const [re, where] of COUNT_PLACES) {
+    if (places) break;
+    if (re.test(` ${text}`)) { which = ` ${text}`.replace(re, '').trim(); places = where; }
+  }
+  if (!places) return null;
+  const w = parseWhich(`1 ${which}`);
+  if (!w || w.upTo || w.all) return null;
+  const filter = { ...w.filter, ...(except ? { except } : {}) };
+  const zones = places.flatMap(([zone, side]) => (zone === 'field' ? fieldZonesOf(filter).map((z) => [z, side]) : [[zone, side]]));
+  return { places: zones.map(([zone, side]) => ({ zone, side })), filter, text: String(raw).replace(/[.,]$/, '').trim() };
+}
+const fieldZonesOf = (filter) => (filter.kind === 'monster' ? ['monsters'] : filter.kind === 'card' ? ['monsters', 'spelltraps'] : ['spelltraps']);
+export function countOf(spec, { mine, theirs, self, moved = 0 } = {}) {
+  if (!spec) return 0;
+  if (spec.moved) return moved;
+  if (spec.self === 'materials') return ((self && self.xyzMaterials) || []).length;
+  if (spec.self === 'counters') return Number((self && self.counters) || 0);
+  let n = 0;
+  for (const { zone, side } of spec.places) {
+    const b = side === 'mine' ? mine : theirs;
+    if (!b) continue;
+    if (zone === 'monsters' || zone === 'spelltraps') {
+      const row = (zone === 'monsters' ? b.m1 : b.st) || [];
+      for (const i of zone === 'monsters' ? SLOTS : [1, 2, 3, 4, 5, 6]) {
+        const c = cardIn(row[i]);
+        if (exists(c) && !c.set && matchesFilter(c, spec.filter)) n++;
+      }
+    } else {
+      for (const c of b[zone === 'banished' ? 'banishedZone' : zone] || []) if (c && matchesFilter(c, spec.filter)) n++;
+    }
+  }
+  return n;
+}
 
 // ---- which cards: "1 Level 4 or lower Warrior monster", "all Spell and Trap Cards" ----
 // Returns { n, all, upTo, filter } or null if any word isn't understood.
@@ -52,6 +126,7 @@ export function parseWhich(text) {
   const f = out.filter;
   const take = (re, fn) => { const m = t.match(re); if (!m) return false; fn(m); t = t.replace(re, ' '); return true; };
   take(/^ (?:up to (\d|one|two|three|five) )/i, (m) => { out.upTo = true; out.n = NUMBERS[m[1].toLowerCase()]; });
+  if (!out.upTo && take(/^ any number of /i, () => { out.upTo = true; out.n = 99; })) { /* "any number of monsters" */ }
   if (!out.upTo) take(/^ (all|\d|an?|one|two|three|four|five) /i, (m) => { if (/^all$/i.test(m[1])) out.all = true; else out.n = NUMBERS[m[1].toLowerCase()]; });
   take(/ other /i, () => { f.other = true; });
   take(/ face-up /i, () => { f.faceUp = true; });
@@ -59,6 +134,8 @@ export function parseWhich(text) {
   take(/ "([^"]+)" /, (m) => { f.named = m[1]; });
   take(/ Level (\d+) or (lower|higher) /i, (m) => { if (/lower/i.test(m[2])) f.levelMax = Number(m[1]); else f.levelMin = Number(m[1]); });
   take(/ Level (\d+) /i, (m) => { f.level = Number(m[1]); });
+  take(/ Rank (\d+) or (lower|higher) /i, (m) => { if (/lower/i.test(m[2])) f.rankMax = Number(m[1]); else f.rankMin = Number(m[1]); });
+  take(/ Rank (\d+) /i, (m) => { f.rank = Number(m[1]); });
   take(/ with (\d+) or (less|more) (ATK|DEF) /i, (m) => { f[`${m[3].toLowerCase()}${/less/i.test(m[2]) ? 'Max' : 'Min'}`] = Number(m[1]); });
   for (const a of ATTRIBUTES) take(new RegExp(` ${a} `), () => { f.attribute = a; });
   for (const r of RACES) take(new RegExp(` ${r}(?:-Type)? `), () => { f.race = r; });
@@ -101,6 +178,11 @@ export function matchesFilter(card, filter = {}) {
   if (filter.level !== undefined && level !== filter.level) return false;
   if (filter.levelMax !== undefined && !(level <= filter.levelMax)) return false;
   if (filter.levelMin !== undefined && !(level >= filter.levelMin)) return false;
+  // An Xyz Monster's Rank is in its level field.
+  if ((filter.rank !== undefined || filter.rankMax !== undefined || filter.rankMin !== undefined) && !/xyz/i.test(card.frameType || type)) return false;
+  if (filter.rank !== undefined && level !== filter.rank) return false;
+  if (filter.rankMax !== undefined && !(level <= filter.rankMax)) return false;
+  if (filter.rankMin !== undefined && !(level >= filter.rankMin)) return false;
   if (filter.atkMax !== undefined && !(Number(card.atk) <= filter.atkMax)) return false;
   if (filter.atkMin !== undefined && !(Number(card.atk) >= filter.atkMin)) return false;
   if (filter.defMax !== undefined && !(Number(card.def) <= filter.defMax)) return false;
@@ -170,6 +252,21 @@ function clause(raw, target) {
 }
 function plainClause(c, target) {
   let m;
+  // "... for each card in your hand": the amount is counted when the effect is used.
+  if ((m = c.match(/^(.+?) for (?:each|every) (.+)$/i))) {
+    const per = parseCount(m[2]);
+    const step = per && plainClause(m[1], target);
+    if (!step || Array.isArray(step) || !(step.do === 'draw' || (step.do === 'lp' && typeof step.amount === 'number'))) return null;
+    return { ...step, per };
+  }
+  // "inflict damage to your opponent equal to its ATK", "gain LP equal to that target's original ATK"
+  if ((m = c.match(/^(inflict damage to your opponent|(?:you )?gain (?:LP|Life Points)|you take damage|(?:you )?lose (?:LP|Life Points)) equal to (?:the |its |that target's |that monster's |the target's |the destroyed monster's )?(original )?(ATK|DEF)(?: of (?:that|the) (?:target|monster|destroyed monster))?$/i))) {
+    const who = /opponent/i.test(m[1]) ? 'opponent' : 'me';
+    const sign = /gain/i.test(m[1]) ? 1 : -1;
+    return { do: 'lp', who, amount: 0, equalTo: m[3].toLowerCase(), original: !!m[2], sign, needsPick: true };
+  }
+  // "detach 1 material from this card" (an Xyz Monster's cost)
+  if ((m = c.match(new RegExp(`^detach ${COUNT} (?:Xyz )?materials? from this card$`, 'i')))) return { do: 'detach', n: NUMBERS[m[1].toLowerCase()], cost: true };
   if ((m = c.match(/^(?:you )?take (\d+) damage$/i))) return { do: 'lp', who: 'me', amount: -Number(m[1]) };
   if ((m = c.match(/^your opponent takes (\d+) damage$/i))) return { do: 'lp', who: 'opponent', amount: -Number(m[1]) };
   if ((m = c.match(/^inflict (\d+) damage to each player$/i)) || (m = c.match(/^each player takes (\d+) damage$/i))) {
@@ -204,6 +301,7 @@ function plainClause(c, target) {
     return { do: 'lp', who, amount: Number(m[m.length - 1]) };
   }
   if ((m = c.match(/^inflict (\d+) damage to your opponent$/i))) return { do: 'lp', who: 'opponent', amount: -Number(m[1]) };
+  if ((m = c.match(/^(?:you )?lose (\d+) (?:LP|Life Points)$/i))) return { do: 'lp', who: 'me', amount: -Number(m[1]) };
   if ((m = c.match(/^(?:pay|activate (?:this card )?by paying) (\d+) (?:LP|Life Points)$/i))) return { do: 'lp', who: 'me', amount: -Number(m[1]), cost: true };
   if (/^pay half your (?:LP|Life Points)$/i.test(c)) return { do: 'lp', who: 'me', amount: 'half', cost: true };
   // "Add 1 X from your Deck to your hand"
@@ -225,7 +323,12 @@ function plainClause(c, target) {
     return which ? { do: 'move', pick: { from: ['hand'], side: 'mine', filter: which.filter, n: which.n, all: which.all }, to: 'graveyard', cost: true } : null;
   }
   // "Special Summon it", "Special Summon 1 Level 1 monster from your hand or Deck", "... in Attack Position"
-  if ((m = c.match(/^Special Summon (.+?)(?:,? in (face-up )?(Attack|Defense) Position)?$/))) {
+  // "Special Summon that target in Attack Position and equip it with this card" (Premature Burial)
+  if ((m = c.match(/^(Special Summon .+?) and equip it with this card$/))) {
+    const step = plainClause(m[1], target);
+    return step && !Array.isArray(step) && step.to === 'field' && !step.pick.self ? { ...step, bond: true } : null;
+  }
+  if ((m = c.match(/^Special Summon (.+?)(?: to your (?:side of the )?field)?(?:,? in (face-up )?(Attack|Defense) Position)?$/))) {
     const position = m[3] ? m[3].toLowerCase() : null;
     if (PRONOUN.test(m[1])) return target && target.from.every((z) => z !== 'monsters') ? { do: 'move', pick: { ...target, target: true }, to: 'field', position } : null;
     if (selfPick(m[1])) return { do: 'move', pick: selfPick(m[1]), to: 'field', position };
@@ -283,6 +386,19 @@ function targetOf(raw) {
 
 // Splits an effect into clauses: "A; B, then C, and if you do, D. E".
 const splitClauses = (s) => s.split(/;\s*|,? then\s+|,? and if you do,?\s+|,? also,?\s+(?:after that,?\s+)?/i).map((x) => x.trim()).filter(Boolean);
+
+// Adds a clause's steps. An amount "equal to its ATK" needs a card chosen earlier in the effect,
+// or the target, which is then chosen first. False if there's no such card.
+function addSteps(got, step, target) {
+  for (const one of Array.isArray(step) ? step : [step]) {
+    if (one.needsPick && !got.some((g) => g.pick && !g.pick.self)) {
+      if (!target) return false;
+      got.push({ do: 'choose', pick: { ...target, target: true } });
+    }
+    got.push(one);
+  }
+  return true;
+}
 
 const unmark = (s) => s.replace(/\s*⟨[a-z]*⟩/g, '');
 
@@ -349,7 +465,7 @@ export function parseActions(card) {
       if (t) { target = t; continue; }
       const step = clause(raw, target);
       if (!step) return null;
-      got.push(...(Array.isArray(step) ? step : [step]));
+      if (!addSteps(got, step, target)) return null;
     }
     return { steps: got, note: restriction ? restriction.charAt(0).toUpperCase() + restriction.slice(1) : null };
   };
@@ -365,7 +481,20 @@ export function parseActions(card) {
       } else left.push(`● ${bullet}`);
     }
   } else sentences.push(...bullets);
+  // "When this card leaves the field, destroy that monster." ties the card to the monster its
+  // effect Special Summoned (Call of the Haunted); "If Summoned this way, banish it when it leaves
+  // the field." marks that monster.
+  const BOND = /^When this card (?:leaves the field|is destroyed), destroy (?:that monster|the equipped monster|that target|the target|it)\.?$/i;
+  const BOND_BACK = /^When (?:that monster|the equipped monster|that target|the target) (?:is destroyed|leaves the field), destroy this card\.?$/i;
+  const BANISH = /^(?:If Summoned this way, )?banish it when it leaves the field\.?$/i;
+  const lastSummon = () => { const e = effects[effects.length - 1]; return e && [...e.steps].reverse().find((st) => st.do === 'move' && st.to === 'field' && !st.pick.self); };
   for (const sentence of sentences) {
+    const plain = unmark(sentence).trim();
+    if ((BOND.test(plain) || BOND_BACK.test(plain)) && lastSummon()) { lastSummon().bond = true; continue; }
+    if (BANISH.test(plain) && effects.length && [...effects[effects.length - 1].steps].reverse().find((st) => st.to === 'field')) {
+      [...effects[effects.length - 1].steps].reverse().find((st) => st.to === 'field').banishOnLeave = true;
+      continue;
+    }
     // The timing or condition ("When a monster is Summoned:", "Once per turn:") is the player's call.
     let body = unmark(sentence).replace(/^Once per turn,\s*/i, '').replace(/^(?:[^:"]|"[^"]*")*?\s?:\s+(?=[A-Z])/, '').replace(/\.$/, '')
       // "If only your opponent controls a monster, you can Special Summon this card"
@@ -375,6 +504,8 @@ export function parseActions(card) {
     const but = body.search(/,\s+but\s+/i);
     let restriction = null;
     if (but > 0) { restriction = body.slice(but).replace(/^,\s+/, ''); body = body.slice(0, but); }
+    let banishOnLeave = false;
+    if (restriction && /^but banish it when it leaves the field$/i.test(restriction)) { banishOnLeave = true; restriction = null; }
     const clauses = splitClauses(body);
     let target = null;
     const got = [];
@@ -383,8 +514,11 @@ export function parseActions(card) {
       const t = targetOf(raw);
       if (t) { target = t; continue; }
       const step = clause(raw, target);
-      if (!step) { ok = false; break; }
-      got.push(...(Array.isArray(step) ? step : [step]));
+      if (!step || !addSteps(got, step, target)) { ok = false; break; }
+    }
+    if (ok && got.length && banishOnLeave) {
+      const summon = [...got].reverse().find((st) => st.to === 'field');
+      if (summon) summon.banishOnLeave = true; else ok = false;
     }
     if (ok && got.length) {
       const note = restriction ? restriction.charAt(0).toUpperCase() + restriction.slice(1) : null;
@@ -406,6 +540,9 @@ function describeWhich(pick) {
   if (f.faceDown) words.push('face-down');
   if (f.level !== undefined) words.push(`Level ${f.level}`);
   if (f.levelMax !== undefined) words.push(`Level ${f.levelMax} or lower`);
+  if (f.rank !== undefined) words.push(`Rank ${f.rank}`);
+  if (f.rankMax !== undefined) words.push(`Rank ${f.rankMax} or lower`);
+  if (f.rankMin !== undefined) words.push(`Rank ${f.rankMin} or higher`);
   if (f.levelMin !== undefined) words.push(`Level ${f.levelMin} or higher`);
   if (f.attribute) words.push(f.attribute);
   if (f.race) words.push(f.race);
@@ -433,6 +570,17 @@ export function describeStep(step) {
   return step.pick && step.pick.filter && step.pick.filter.except ? `${s}, except "${step.pick.filter.except}"` : s;
 }
 function describePlain(step) {
+  if (step.do === 'detach') return `Detach ${plural(step.n, 'material')} from this card`;
+  if (step.do === 'choose') return `Choose ${describeWhich(step.pick)} ${describeFrom(step.pick)}`;
+  if (step.do === 'lp' && step.equalTo) {
+    const what = `${step.original ? 'the original ' : ''}${step.equalTo.toUpperCase()} of the chosen card`;
+    if (step.who === 'opponent') return `Inflict damage to your opponent equal to ${what}`;
+    return step.sign > 0 ? `Gain LP equal to ${what}` : `Lose LP equal to ${what}`;
+  }
+  if (step.per) return `${describeSimple(step)} for each ${step.per.text}`;
+  return describeSimple(step);
+}
+function describeSimple(step) {
   if (step.do === 'fusion') return `Fusion Summon ${describeWhich({ filter: step.filter, n: 1 })} from your Extra Deck, using monsters ${step.materials.side === 'either' ? 'from either field' : step.materials.from.includes('hand') && step.materials.from.includes('monsters') ? 'from your hand or field' : step.materials.from.includes('hand') ? 'from your hand' : 'you control'}`;
   if (step.tribute) return `Tribute ${describeWhich(step.pick)}`;
   if (step.pick && step.pick.self) {
@@ -518,7 +666,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position })
   const boards = { mine: copy(mine), theirs: copy(theirs) };
   const ownerSide = (card, fallback) => (card.user === me ? 'mine' : card.user === opponent ? 'theirs' : fallback);
   const toDeck = [];
-  const result = { toDeck, summoned: [], moved: 0, full: false };
+  const result = { toDeck, summoned: [], placed: [], moved: 0, full: false };
   // Take every picked card out first (indexes in lists shift, so by id, last first).
   const taken = [];
   const sorted = [...picks].sort((a, b) => b.index - a.index);
@@ -560,8 +708,9 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position })
       const zone = SLOTS.find((i) => !exists(cardIn(boards.mine.m1[i])));
       if (!zone) { result.full = true; boards[owner].graveyard.push(leaving(card)); continue; }
       const pos = step.position || position || 'attack';
-      boards.mine.m1[zone] = { ...leaving(card), exists: true, set: false, defensePosition: pos === 'defense', user: card.user || me };
+      boards.mine.m1[zone] = { ...leaving(card), exists: true, set: false, defensePosition: pos === 'defense', user: card.user || me, ...(step.banishOnLeave ? { banishWhenLeaves: true } : {}) };
       result.summoned.push(card.name);
+      result.placed.push({ index: zone, id: card.id });
     }
     result.moved++;
   }

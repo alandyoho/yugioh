@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseStatEffects, currentStats, withCurrentStats, describeChanges } from '../shared/stats.js';
-import { applyRoomRules, applyEquipRule } from '../src/rules.js';
+import { applyRoomRules, applyEquipRule, applyBondRule, applyBanishOnLeaveRule } from '../src/rules.js';
 
 const empty = () => ({ card: { exists: false } });
 const row = () => Array.from({ length: 7 }, empty);
@@ -67,7 +67,7 @@ test('monster effects: Command Knight boosts its controller\'s Warriors, includi
 test('reading card text: conditional and one-time wording is left out', () => {
   const p = (desc, type = 'Effect Monster', race = 'Warrior') => parseStatEffects({ id: desc.length, name: desc.slice(0, 20), type, race, desc });
   assert.deepEqual(p('You can Tribute 1 Dinosaur monster; this card gains 500 ATK.'), []);
-  assert.deepEqual(p('The equipped monster gains 300 ATK for each monster your opponent controls.', 'Spell Card', 'Equip'), []);
+  assert.deepEqual(p('The equipped monster gains 300 ATK for each monster your opponent controls.', 'Spell Card', 'Equip').map((e) => [e.scope, e.atk, e.per.places]), [['equipped', 300, [{ zone: 'monsters', side: 'theirs' }]]]);
   assert.deepEqual(p('If the equipped monster attacks a face-down Defense Position monster, it gains 1500 ATK during damage calculation only.', 'Spell Card', 'Equip'), []);
   assert.equal(p('Equip only to a "Mermail" monster. It gains 800 ATK.', 'Spell Card', 'Equip')[0].atk, 800);
   assert.deepEqual(p('A FIRE monster equipped with this card increases its ATK by 400 points and decreases its DEF by 200 points.', 'Spell Card', 'Equip').map((e) => [e.scope, e.atk, e.def]), [['equipped', 400, -200]]);
@@ -105,4 +105,57 @@ test('a recorded boost counts for its monster while it stays in its zone', async
   assert.equal(canBoost(room(), 'hostBoard', tensen, 'hostBoard', 1), false); // Celtic Guardian is a Warrior
   assert.deepEqual(parseTemporaryBoosts({ id: 4, name: 'Card Trooper', type: 'Effect Monster', desc: 'You can send cards from the top of your Deck to the GY; this card gains 500 ATK for each card sent to the GY this way, until the end of this turn.' }), []);
   assert.equal(parseTemporaryBoosts({ id: 5, name: 'Dreadscythe', type: 'Effect Monster', desc: 'You can Tribute 1 Insect-Type monster to have this card gain 500 ATK until the end of the turn.' })[0].pick, 'self');
+});
+
+test('"for each" changes are counted from the board', () => {
+  const r = room();
+  // Dark Paladin: "Gains 500 ATK for each Dragon monster on the field and in the GY."
+  r.hostBoard.m1[3] = mon('Dark Paladin', 2900, 2400, { type: 'Fusion Monster', frameType: 'fusion', user: 'yugi', desc: '"Dark Magician" + "Buster Blader"\nGains 500 ATK for each Dragon monster on the field and in the GY.' });
+  assert.equal(currentStats(r, 'hostBoard', 3).atk, 2900);
+  r.guestBoard.m1[4] = mon('Blue-Eyes White Dragon', 3000, 2500, { race: 'Dragon', user: 'kaiba' });
+  r.hostBoard.graveyard.push(mon('Luster Dragon', 1900, 1600, { race: 'Dragon', exists: false, user: 'yugi' }));
+  r.guestBoard.m1[5] = mon('Hidden Dragon', 1000, 1000, { race: 'Dragon', set: true, user: 'kaiba' }); // face-down: not counted
+  const s = currentStats(r, 'hostBoard', 3);
+  assert.equal(s.atk, 3900);
+  assert.equal(describeChanges(s.changes), '+1000 ATK (Dark Paladin)');
+  // Slifer: "Gains 1000 ATK/DEF for each card in your hand."
+  r.hostBoard.hand = [mon('a', 0, 0), mon('bb', 0, 0)];
+  r.hostBoard.m1[2] = mon('Slifer the Sky Dragon', 0, 0, { type: 'Effect Monster', frameType: 'effect', user: 'yugi', desc: 'Gains 1000 ATK/DEF for each card in your hand.' });
+  assert.deepEqual([currentStats(r, 'hostBoard', 2).atk, currentStats(r, 'hostBoard', 2).def], [2000, 2000]);
+  // Per Xyz Material attached to it.
+  r.hostBoard.m1[4] = mon('Downerd Magician', 2100, 200, { type: 'XYZ Monster', frameType: 'xyz', user: 'yugi', desc: 'This card gains 200 ATK for each Xyz Material attached to it.', xyzMaterials: [mon('m', 0, 0), mon('mm', 0, 0)] });
+  assert.equal(currentStats(r, 'hostBoard', 4).atk, 2500);
+});
+
+test('a linked card destroys its monster when it leaves, and the other way', () => {
+  const r = room();
+  const id = r.hostBoard.m1[1].id;
+  r.hostBoard.st[1] = { id: 97077563, name: 'Call of the Haunted', type: 'Trap Card', race: 'Continuous', user: 'yugi', exists: true, set: false, equippedTo: { board: 'hostBoard', index: 1, id, bond: true } };
+  const next = structuredClone(r);
+  next.hostBoard.st[1] = empty(); // destroyed by Mystical Space Typhoon
+  next.hostBoard.graveyard.push({ ...r.hostBoard.st[1], exists: false });
+  const after = applyRoomRules(r, next);
+  assert.equal(after.hostBoard.m1[1].card.exists, false);
+  assert.deepEqual(after.hostBoard.graveyard.map((c) => c.name), ['Call of the Haunted', 'Celtic Guardian']);
+  // The monster leaving takes the trap with it (the Equip rule).
+  const next2 = structuredClone(r);
+  next2.hostBoard.m1[1] = empty();
+  next2.hostBoard.graveyard.push({ ...r.hostBoard.m1[1], exists: false });
+  const after2 = applyRoomRules(r, next2);
+  assert.equal(after2.hostBoard.st[1].card.exists, false);
+  assert.deepEqual(after2.hostBoard.graveyard.map((c) => c.name).sort(), ['Call of the Haunted', 'Celtic Guardian']);
+  // Nothing happens while both stay.
+  assert.deepEqual(applyBondRule(r, structuredClone(r)), r);
+});
+
+test('a monster summoned "but banish it when it leaves the field" is banished', () => {
+  const r = room();
+  r.hostBoard.banishedZone = [];
+  r.hostBoard.m1[3] = mon('Quillbolt Hedgehog', 800, 800, { user: 'yugi', banishWhenLeaves: true });
+  const next = structuredClone(r);
+  next.hostBoard.m1[3] = empty();
+  next.hostBoard.graveyard.push({ ...r.hostBoard.m1[3], exists: false });
+  const after = applyBanishOnLeaveRule(r, next);
+  assert.deepEqual(after.hostBoard.graveyard, []);
+  assert.deepEqual(after.hostBoard.banishedZone.map((c) => [c.name, c.banishWhenLeaves]), [['Quillbolt Hedgehog', undefined]]);
 });

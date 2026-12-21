@@ -15,7 +15,7 @@ import BattleDialog from "./DuelingRoomPageComponents/BattleDialog"
 import AttackResponse from "./DuelingRoomPageComponents/AttackResponse"
 import { findResponses, applyResponse, applyModifiers } from "../server/shared/attack-responses"
 import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boostTargets, canBoost } from "../server/shared/stats"
-import { parseActions, describeStep, candidates, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom } from "../server/shared/card-actions"
+import { parseActions, describeStep, candidates, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf } from "../server/shared/card-actions"
 import ActionPickDialog from "./DuelingRoomPageComponents/ActionPickDialog"
 import EquipDialog from "./DuelingRoomPageComponents/EquipDialog"
 import StatBadge from "./DuelingRoomPageComponents/StatBadge"
@@ -327,6 +327,7 @@ class DraggableDuelingRoomPage extends Component {
     // ---- card effects carried out step by step (server/shared/card-actions.js) ----
     // A card's effect is used: on activation, on flipping it face-up, or "Use Effect". Effects the
     // app can carry out are offered; otherwise a change to ATK/DEF until the end of the turn.
+    summonsWhatItEquips = (card) => parseActions(card).steps.some(step => step.bond)
     useCardEffect = (card, zoneLocation) => {
         if (this.offerActions(card, zoneLocation)) return
         if (zoneLocation && (zoneLocation[0] === "m1" || zoneLocation[0] === "st")) this.beginBoost(card, zoneLocation)
@@ -394,6 +395,11 @@ class DraggableDuelingRoomPage extends Component {
         let theirs = this.state[thatBoard]
         const done = []
         const stop = (message) => Object.assign(new Error(message || ""), { quiet: !message })
+        // The cards the last step chose, for "equal to its ATK" and "for each monster Special
+        // Summoned by this effect".
+        let lastPicks = []
+        let lastMoved = 0
+        const times = (step) => step.per ? countOf(step.per, { mine, theirs, self: self && self.card, moved: lastMoved }) : 1
         try {
             for (const step of effect.steps) {
                 if (step.do === "fusion") {
@@ -425,8 +431,38 @@ class DraggableDuelingRoomPage extends Component {
                     done.push(`Fusion Summon ${fusion.card.name} using ${used.map(o => o.card.name).join(" and ")}`)
                     continue
                 }
+                if (step.do === "detach") {
+                    const slot = self && self.zone === "monsters" ? mine.m1[self.index] : null
+                    const here = slot && slot.card ? slot.card : slot
+                    const materials = (here && here.exists && here.xyzMaterials) || []
+                    if (materials.length < step.n) throw stop(`${card.name} doesn't have ${step.n === 1 ? "a material" : `${step.n} materials`} to detach.`)
+                    let chosen = materials.map((_, i) => i).slice(0, step.n)
+                    if (materials.length > step.n) {
+                        const options = materials.map((c, i) => ({ key: `material:${i}`, card: c, side: "mine", zone: "materials", index: i }))
+                        const keys = await this.pickCards({ title: card.name, question: describeStep(step), options, n: step.n, upTo: false })
+                        if (!keys) throw stop(null)
+                        chosen = keys.map(k => Number(k.split(":")[1]))
+                    }
+                    const m1 = [...mine.m1]
+                    m1[self.index] = { ...here, xyzMaterials: materials.filter((_, i) => !chosen.includes(i)) }
+                    const after = { ...mine, m1, graveyard: [...mine.graveyard, ...chosen.map(i => ({ ...materials[i], exists: false, set: false, defensePosition: false }))] }
+                    await this.writeBoards(after, theirs, { mine, theirs })
+                    mine = after
+                    done.push(describeStep(step))
+                    continue
+                }
+                if (step.do === "choose") {
+                    const options = candidates({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step, self })
+                    if (!options.length) throw stop(`There's nothing for "${describeStep(step)}".`)
+                    const keys = await this.pickCards({ title: card.name, question: describeStep(step), options, n: 1, upTo: false })
+                    if (!keys) throw stop(null)
+                    lastPicks = options.filter(o => keys.includes(o.key))
+                    done.push(`Choose ${lastPicks.map(p => p.card.name).join(", ")}`)
+                    continue
+                }
                 if (step.do === "draw") {
-                    for (let i = 0; i < step.n; i++) {
+                    const draws = step.n * times(step)
+                    for (let i = 0; i < draws; i++) {
                         const r = await this.drawCard()
                         if (!r || !r.drawn) throw stop("Your Deck has no cards left to draw.")
                         mine = { ...mine, hand: r.hand, graveyard: r.graveyard }
@@ -438,7 +474,13 @@ class DraggableDuelingRoomPage extends Component {
                     const side = step.who === "me" ? "mine" : "theirs"
                     const board = side === "mine" ? mine : theirs
                     const lp = Number(board.lifePoints) || 0
-                    const next = step.amount === "half" ? Math.ceil(lp / 2) : Math.max(0, lp + step.amount)
+                    let amount = step.amount === "half" ? 0 : step.amount * times(step)
+                    if (step.equalTo) {
+                        const from = lastPicks[0] && lastPicks[0].card
+                        if (!from) throw stop("There's no chosen card to take the amount from.")
+                        amount = step.sign * (Number(from[step.equalTo]) || 0)
+                    }
+                    const next = step.amount === "half" ? Math.ceil(lp / 2) : Math.max(0, lp + amount)
                     const changed = { ...board, lifePoints: next }
                     await this.writeBoards(side === "mine" ? changed : mine, side === "mine" ? theirs : changed, { mine, theirs })
                     if (side === "mine") mine = changed; else theirs = changed
@@ -469,6 +511,18 @@ class DraggableDuelingRoomPage extends Component {
                 }
                 const position = step.to === "field" && !step.position && step.do === "move" ? await this.askPosition(picks.map(p => p.card.name).join(", ")) : null
                 const r = applyStep({ mine, theirs, step, picks, me, opponent: them, position })
+                lastPicks = picks
+                lastMoved = r.moved
+                // Call of the Haunted and the like: tie this card to the monster it summoned.
+                if (step.bond && self && self.zone === "spelltraps" && r.placed.length) {
+                    const st = [...r.mine.st]
+                    const slot = st[self.index]
+                    const here = slot && slot.card ? slot.card : slot
+                    if (here && here.exists && here.id === card.id) {
+                        st[self.index] = { ...here, equippedTo: { board: this.state.thisBoard, index: r.placed[0].index, id: r.placed[0].id, bond: true } }
+                        r.mine = { ...r.mine, st }
+                    }
+                }
                 await this.writeBoards(r.mine, r.theirs, { mine, theirs })
                 mine = r.mine
                 theirs = r.theirs
@@ -1226,7 +1280,8 @@ class DraggableDuelingRoomPage extends Component {
             await alterBoard({ location: [thisBoard, cardZone], hostUsername: this.state.hostedBy, zone: boardCopy[cardZone] })
             await alterBoard({ location: [thisBoard, "hand"], hostUsername: this.state.hostedBy, zone: filteredHand })
             if (this.isNormalSummon(card, cardZone, requestType)) await this.recordNormalSummon(card, requestType === "Set").catch(() => { })
-            if (cardZone === "st" && requestType === "Activate" && isEquipSpell(card)) this.beginEquip(cardZoneIndex)
+            // An Equip Spell that summons what it equips (Premature Burial) runs its effect instead.
+            if (cardZone === "st" && requestType === "Activate" && isEquipSpell(card) && !this.summonsWhatItEquips(card)) this.beginEquip(cardZoneIndex)
             else if (cardZone === "st" && requestType === "Activate") this.useCardEffect(card, ["st", cardZoneIndex])
         }
 
@@ -1698,7 +1753,7 @@ class DraggableDuelingRoomPage extends Component {
         } else {
             boardCopy[cardZone][cardZoneIndex] = pertinentCard
             await alterBoard({ location: [board, cardZone], zone: boardCopy[cardZone], hostUsername: this.state.hostedBy })
-            if (cardZone === "st" && !pertinentCard.set && isEquipSpell(pertinentCard) && !pertinentCard.equippedTo) this.beginEquip(cardZoneIndex)
+            if (cardZone === "st" && !pertinentCard.set && isEquipSpell(pertinentCard) && !pertinentCard.equippedTo && !this.summonsWhatItEquips(pertinentCard)) this.beginEquip(cardZoneIndex)
             else if (cardZone === "st" && !pertinentCard.set) this.useCardEffect(pertinentCard, ["st", cardZoneIndex])
         }
 

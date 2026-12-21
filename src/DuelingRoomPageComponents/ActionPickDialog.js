@@ -8,7 +8,7 @@ const CARD_BACK = require("../../assets/default_card.png")
 // Spell/Trap on the field" the Spells and Traps on both sides. Cards are grouped by where they are.
 //   options: [{ key, card, side, zone }]   n: how many to choose   upTo: fewer is fine
 //   onDone(keys) / onCancel()
-const ZONES = { deck: "Deck", extraDeck: "Extra Deck", hand: "hand", graveyard: "graveyard", banished: "banished cards", monsters: "monsters", spelltraps: "Spells and Traps" }
+const ZONES = { deck: "Deck", extraDeck: "Extra Deck", hand: "hand", graveyard: "graveyard", banished: "banished cards", monsters: "monsters", spelltraps: "Spells and Traps", materials: "Xyz Materials" }
 
 export default class ActionPickDialog extends Component {
     state = { chosen: [] }

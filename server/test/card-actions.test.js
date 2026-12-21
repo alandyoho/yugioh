@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseActions, describeStep, candidates, applyStep, parseWhich, leavesAfterUse, fusionMaterials, matchesFilter, effectsUsableFrom } from '../shared/card-actions.js';
+import { parseActions, describeStep, candidates, applyStep, parseWhich, leavesAfterUse, fusionMaterials, matchesFilter, effectsUsableFrom, parseCount, countOf } from '../shared/card-actions.js';
 
 const card = (name, type, desc, extra = {}) => ({ id: name.length * 13 + desc.length, name, type, desc, ...extra });
 const steps = (c) => parseActions(c).steps.map(describeStep);
@@ -120,4 +120,44 @@ test('knows where each effect is used from', () => {
   const dragon = { id: 9, name: 'Cyber Dragon', type: 'Effect Monster', desc: 'If only your opponent controls a monster, you can Special Summon this card (from your hand).' };
   assert.equal(effectsUsableFrom(dragon, 'hand').length, 1);
   assert.equal(effectsUsableFrom(dragon, 'monsters').length, 0);
+});
+
+test('reads detach costs, counted amounts and amounts equal to a card\'s ATK', () => {
+  const gustav = parseActions({ id: 11, name: 'Gustav Max', type: 'XYZ Monster', desc: '2 Level 10 monsters\nOnce per turn: You can detach 1 material from this card; inflict 2000 damage to your opponent.' });
+  assert.deepEqual(gustav.steps.map((s) => s.do), ['detach', 'lp']);
+  assert.equal(describeStep(gustav.steps[0]), 'Detach 1 material from this card');
+  const shark = parseActions({ id: 12, name: 'Bahamut Shark', type: 'XYZ Monster', desc: '2 Level 4 WATER monsters\nOnce per turn: You can detach 1 material from this card; Special Summon 1 Rank 3 or lower WATER Xyz Monster from your Extra Deck.' });
+  assert.equal(shark.steps[1].pick.filter.rankMax, 3);
+  assert.equal(matchesFilter({ type: 'XYZ Monster', frameType: 'xyz', level: 3, attribute: 'WATER' }, shark.steps[1].pick.filter), true);
+  assert.equal(matchesFilter({ type: 'Effect Monster', frameType: 'effect', level: 3, attribute: 'WATER' }, shark.steps[1].pick.filter), false);
+
+  const burn = parseActions({ id: 13, name: 'Burn', type: 'Spell Card', desc: 'Inflict 300 damage to your opponent for each card in their hand.' });
+  assert.equal(burn.steps[0].amount, -300);
+  assert.deepEqual(burn.steps[0].per.places, [{ zone: 'hand', side: 'theirs' }]);
+  assert.equal(countOf(burn.steps[0].per, { mine: { hand: [] }, theirs: { hand: [{}, {}, {}] } }), 3);
+  assert.equal(describeStep(burn.steps[0]), 'Inflict 300 damage to your opponent for each card in their hand');
+
+  const soul = parseActions({ id: 14, name: 'Soul Charge', type: 'Spell Card', desc: 'Target any number of monsters in your GY; Special Summon them, and if you do, you lose 1000 LP for each monster Special Summoned by this effect.' });
+  assert.deepEqual(soul.steps.map((s) => s.do), ['move', 'lp']);
+  assert.ok(soul.steps[0].pick.upTo && soul.steps[1].per.moved);
+
+  const drain = parseActions({ id: 15, name: 'Drain', type: 'Spell Card', desc: 'Target 1 face-up monster your opponent controls; gain LP equal to its ATK.' });
+  assert.deepEqual(drain.steps.map((s) => s.do), ['choose', 'lp']);
+  assert.deepEqual([drain.steps[1].equalTo, drain.steps[1].sign, drain.steps[1].who], ['atk', 1, 'me']);
+  assert.deepEqual(parseCount('WATER monster on the field, except "Elemental HERO Absolute Zero"').filter, { kind: 'monster', attribute: 'WATER', except: 'Elemental HERO Absolute Zero' });
+});
+
+test('ties Call of the Haunted to its monster and marks monsters banished when they leave', () => {
+  const coth = parseActions({ id: 16, name: 'Call of the Haunted', type: 'Trap Card', race: 'Continuous', desc: 'Activate this card by targeting 1 monster in your GY; Special Summon that target in Attack Position. When this card leaves the field, destroy that monster. When that monster is destroyed, destroy this card.' });
+  assert.equal(coth.left.length, 0);
+  assert.ok(coth.steps[0].bond);
+  const burial = parseActions({ id: 17, name: 'Premature Burial', type: 'Spell Card', race: 'Equip', desc: 'Activate this card by paying 800 LP, then target 1 monster in your GY; Special Summon that target in Attack Position and equip it with this card. When this card is destroyed, destroy the equipped monster.' });
+  assert.equal(burial.left.length, 0);
+  assert.deepEqual(burial.steps.map((s) => [s.do, !!s.bond]), [['lp', false], ['move', true]]);
+  const hedgehog = parseActions({ id: 18, name: 'Quillbolt Hedgehog', type: 'Effect Monster', desc: 'If this card is in your Graveyard: You can Special Summon this card, but banish it when it leaves the field.' });
+  assert.equal(hedgehog.left.length, 0);
+  assert.ok(hedgehog.steps[0].banishOnLeave);
+  const r = applyStep({ mine: { m1: Array.from({ length: 6 }, () => ({ card: { exists: false } })), st: [], hand: [], graveyard: [{ id: 18, name: 'Quillbolt Hedgehog' }], banishedZone: [] }, theirs: { m1: [], st: [], hand: [], graveyard: [], banishedZone: [] }, step: hedgehog.steps[0], picks: [{ key: 'self', card: { id: 18, name: 'Quillbolt Hedgehog' }, side: 'mine', zone: 'graveyard', index: 0 }], me: 'yugi', opponent: 'kaiba', position: 'defense' });
+  assert.equal(r.mine.m1[1].banishWhenLeaves, true);
+  assert.deepEqual(r.placed, [{ index: 1, id: 18 }]);
 });
