@@ -147,3 +147,19 @@ test('shuffling the Deck is logged', () => {
   const room = step(start(), (r) => { r.duel.event = { by: 'kaiba', kind: 'shuffled' }; return r; });
   assert.ok(texts(room).includes('kaiba shuffled their Deck.'));
 });
+
+test('declining to show a hand or graveyard is logged', () => {
+  let room = step(start(), (r) => { r.guestBoard.requestingAccessToHand = { popupVisible: true, approved: false }; return r; });
+  room = step(room, (r) => {
+    r.guestBoard.requestingAccessToHand = { popupVisible: false, approved: false };
+    r.hostBoard.requestingAccessToHand = { popupVisible: false, approved: false };
+    r.duel.event = { by: 'kaiba', kind: 'declined', zone: 'hand' };
+    return r;
+  });
+  assert.ok(texts(room).includes('kaiba declined to show their hand.'));
+  assert.ok(!texts(room).some((t) => /let .* see/.test(t)));
+  const gy = step(room, (r) => { r.duel.event = { by: 'yugi', kind: 'declined', zone: 'graveyard' }; return r; });
+  assert.ok(texts(gy).includes('yugi declined to show their graveyard.'));
+  const odd = step(gy, (r) => { r.duel.event = { by: 'yugi', kind: 'declined', zone: 'deck' }; return r; });
+  assert.equal(odd.duel.log.length, gy.duel.log.length);
+});

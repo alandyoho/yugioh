@@ -148,6 +148,7 @@ const EVENTS = {
   attackerGone: () => 'The attack ended: the attacking monster is no longer on the field.',
   targetGone: () => 'The attack ended: its target is no longer on the field.',
   shuffled: (by) => `${by} shuffled their Deck.`,
+  declined: (by, e) => (['hand', 'graveyard'].includes(e.zone) ? `${by} declined to show their ${e.zone}.` : null),
   equipped: (by, e) => typeof e.name === 'string' && typeof e.target === 'string'
     ? `${by} equipped ${e.name.slice(0, 80)} to ${e.target.slice(0, 80)}.` : null,
   usedCard: (by, e) => {

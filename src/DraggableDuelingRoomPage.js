@@ -134,7 +134,7 @@ class DraggableDuelingRoomPage extends Component {
             }, 3000)
 
         } else {
-            dismissRequestAccessToHand({ hostUsername: this.state.hostedBy, board1: this.state.thisBoard, board2: this.state.thatBoard })
+            dismissRequestAccessToHand({ hostUsername: this.state.hostedBy, board1: this.state.thisBoard, board2: this.state.thatBoard, declinedBy: this.props.user.username })
         }
         this.setState({ requestingAccessToHand: false })
 
@@ -1592,6 +1592,10 @@ class DraggableDuelingRoomPage extends Component {
         this.setState({ requestAccessToOpponentGraveyardPopupVisible: !this.state.requestAccessToOpponentGraveyardPopupVisible })
         await requestAccessToGraveyard({ hostUsername: this.state.hostedBy, board: this.state.thatBoard })
     }
+    // The asked player says no (the request popup's button, or tapping outside it).
+    declineAccessToGraveyard = async () => {
+        await dismissRequestAccessToGraveyard({ hostUsername: this.state.hostedBy, board1: this.state.thisBoard, board2: this.state.thatBoard, declinedBy: this.props.user.username })
+    }
     dismissRequestAccessToGraveyard = async () => {
         await dismissRequestAccessToGraveyard({ hostUsername: this.state.hostedBy, board1: this.state.thisBoard, board2: this.state.thatBoard })
     }
@@ -2191,7 +2195,7 @@ class DraggableDuelingRoomPage extends Component {
                     <Dialog
                         visible={boardsRetrieved ? this.state[this.state.thisBoard].requestingAccessToGraveyard.popupVisible : false}
                         children={[]}
-                        onTouchOutside={this.dismissRequestAccessToGraveyard}
+                        onTouchOutside={this.declineAccessToGraveyard}
                         dialogAnimation={new SlideAnimation({
                             slideFrom: 'top',
                             useNativeDriver: true
@@ -2199,7 +2203,7 @@ class DraggableDuelingRoomPage extends Component {
                         // overlayOpacity={0}
                         dialogStyle={{ position: "absolute", width: "100%", height: "20%", top: Dimensions.get("window").width * 0.02, backgroundColor: "transparent" }}>
                         <DialogContent style={{ width: "100%", height: "100%", flexDirection: "row", justifyContent: "center", alignItems: "center", top: 0, backgroundColor: "transparent" }}>
-                            <RequestAccessToOpponentGraveyardPopup dismissRequestAccessToGraveyard={this.dismissRequestAccessToGraveyard} approveAccessToGraveyard={this.approveAccessToGraveyard} opponent={this.state.opponent} host={this.state.host} user={this.props.user.username} />
+                            <RequestAccessToOpponentGraveyardPopup dismissRequestAccessToGraveyard={this.declineAccessToGraveyard} approveAccessToGraveyard={this.approveAccessToGraveyard} opponent={this.state.opponent} host={this.state.host} user={this.props.user.username} />
                         </DialogContent>
                     </Dialog>
                     {this.state.draggedCard && (
