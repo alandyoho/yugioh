@@ -355,3 +355,23 @@ test('the host of an open room can invite the practice bot, once', async () => {
     await local.close();
   }
 });
+
+test('on start, the server resumes the bot in a duel it was in', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { openDatabase } = await import('../src/db.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yugioh-resume-'));
+  fs.writeFileSync(path.join(dir, 'bot-account.json'), JSON.stringify({ username: 'kaiba-bot', email: 'kaiba-bot@bot.local', password: 'x' }));
+  const seed = openDatabase(path.join(dir, 'yugioh.sqlite'));
+  seed.putDocument('rooms', 'yugi', { opponent: 'kaiba-bot', lastSeen: Date.now(), duel: { turn: 3 } });
+  seed.putDocument('rooms', 'old', { opponent: 'kaiba-bot', lastSeen: Date.now() - 60 * 60 * 1000, duel: { turn: 3 } });
+  seed.putDocument('rooms', 'done', { opponent: 'kaiba-bot', lastSeen: Date.now(), duel: { result: { winner: 'done' } } });
+  seed.close();
+  const started = [];
+  const local = createServer({ dataDir: dir, log: { error() {}, log() {} }, startBot: (host) => { started.push(host); return { exitCode: null, killed: false, kill() {} }; } });
+  await local.listen(0, '127.0.0.1');
+  await local.close();
+  assert.deepEqual(started, ['yugi']);
+  fs.rmSync(dir, { recursive: true, force: true });
+});

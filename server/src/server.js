@@ -130,6 +130,22 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     return child;
   };
 
+  // A restart stops the bot mid-duel (systemd ends the whole service). On start, bring it back
+  // to a duel it was in: a room that still lists it as the opponent, unfinished and recently open.
+  const resumeBot = (apiUrl) => {
+    try {
+      const account = JSON.parse(fs.readFileSync(path.join(dataDir === ':memory:' ? uploadsDir : dataDir, 'bot-account.json'), 'utf8'));
+      const rooms = db.listDocuments('rooms').map(({ id, data }) => ({ id, ...data }));
+      const room = rooms.find((r) => r.opponent === account.username && !(r.duel && r.duel.result) && typeof r.lastSeen === 'number' && Date.now() - r.lastSeen < 10 * 60 * 1000);
+      if (!room || bot) return;
+      bot = (startBot || spawnBot)(room.id, apiUrl);
+      bot.host = room.id;
+      log.log(`Resumed the practice bot in ${room.id}'s room`);
+    } catch {
+      // No bot account here, or nothing to resume.
+    }
+  };
+
   async function handle(req, res) {
     const url = new URL(req.url, 'http://local');
     const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
@@ -389,8 +405,10 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
 
   return {
     server,
-    listen(port, host) {
-      return new Promise((resolve) => server.listen(port, host, () => resolve(server.address())));
+    async listen(port, host) {
+      const address = await new Promise((resolve) => server.listen(port, host, () => resolve(server.address())));
+      resumeBot(`http://127.0.0.1:${address.port}`);
+      return address;
     },
     async close() {
       if (bot && bot.exitCode === null) bot.kill();
