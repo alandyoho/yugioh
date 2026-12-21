@@ -230,6 +230,13 @@ export async function inviteBot(username) {
   return request('POST', '/bot/invite', { body: { username } });
 }
 
+// A request about this player's Deck or Extra Deck in a duel, which the server keeps (see
+// server/src/duelDecks.js): { host, username, op: start | get | draw | mill | shuffle | take | put, ... }.
+// The answer holds the player's own cards: mainDeck (sorted by name) and extraDeck.
+export async function duelDeck(body) {
+  return request('POST', '/duel/deck', { body });
+}
+
 export async function serverNow() {
   const { time } = await request('GET', '/health');
   return time;
