@@ -3,7 +3,7 @@ import { StyleSheet, PanResponder, Animated, Image, TouchableOpacity, View, Text
 import * as Haptics from 'expo-haptics';
 import FadeScaleImage from "./FadeScaleImage"
 import CardFlip from '../react-native-card-flip';
-import { zoneUnderFinger, LIFT_GAP } from "../utils/dropZone"
+import { zoneUnderFinger, liftFor } from "../utils/dropZone"
 
 export default class DraggableCardOnField extends Component {
     constructor(props) {
@@ -28,7 +28,7 @@ export default class DraggableCardOnField extends Component {
                 const startY = gestureState.y0
                 if (this.cardView && this.cardView.measure) {
                     this.cardView.measure((x, y, width, height, pageX, pageY) => {
-                        if (height) this.liftY = startY - LIFT_GAP - (pageY + height)
+                        this.liftY = liftFor(startY, pageY + height)
                     })
                 }
             },
@@ -55,7 +55,7 @@ export default class DraggableCardOnField extends Component {
                     this.props.clearZoneBackgrounds()
                     if (this.state.overReturnToHand) this.setState({ overReturnToHand: false })
                 }
-                this.state.pan.setValue({ x: gestureState.dx, y: gestureState.dy + (this.liftY || 0) })
+                this.state.pan.setValue({ x: Number.isFinite(gestureState.dx) ? gestureState.dx : 0, y: (Number.isFinite(gestureState.dy) ? gestureState.dy : 0) + (this.liftY || 0) })
             },
             onPanResponderRelease: (evt, gestureState) => {
                 this.props.toggleHandZone()

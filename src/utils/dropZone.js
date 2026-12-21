@@ -43,3 +43,12 @@ export function nearestZone(zones, x, y) {
 
 export const zoneFromMeasure = (location, coords, width, height, pageX, pageY) =>
     ({ location, coords, rect: { x: pageX, y: pageY, width, height } })
+
+// How far to move a dragged card up so it sits just above the fingertip, from the card's
+// measured position. A measurement that isn't a real number gives no lift rather than an
+// invalid position, and the lift is kept within a card's height or two.
+export function liftFor(fingerY, cardBottom) {
+    const lift = fingerY - LIFT_GAP - cardBottom
+    if (!Number.isFinite(lift)) return 0
+    return Math.max(-300, Math.min(0, lift))
+}
