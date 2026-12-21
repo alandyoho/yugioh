@@ -225,7 +225,7 @@ function plainClause(c, target) {
     return which ? { do: 'move', pick: { from: ['hand'], side: 'mine', filter: which.filter, n: which.n, all: which.all }, to: 'graveyard', cost: true } : null;
   }
   // "Special Summon it", "Special Summon 1 Level 1 monster from your hand or Deck", "... in Attack Position"
-  if ((m = c.match(/^Special Summon (.+?)(?: in (face-up )?(Attack|Defense) Position)?$/))) {
+  if ((m = c.match(/^Special Summon (.+?)(?:,? in (face-up )?(Attack|Defense) Position)?$/))) {
     const position = m[3] ? m[3].toLowerCase() : null;
     if (PRONOUN.test(m[1])) return target && target.from.every((z) => z !== 'monsters') ? { do: 'move', pick: { ...target, target: true }, to: 'field', position } : null;
     if (selfPick(m[1])) return { do: 'move', pick: selfPick(m[1]), to: 'field', position };
@@ -284,6 +284,28 @@ function targetOf(raw) {
 // Splits an effect into clauses: "A; B, then C, and if you do, D. E".
 const splitClauses = (s) => s.split(/;\s*|,? then\s+|,? and if you do,?\s+|,? also,?\s+(?:after that,?\s+)?/i).map((x) => x.trim()).filter(Boolean);
 
+const unmark = (s) => s.replace(/\s*⟨[a-z]*⟩/g, '');
+
+// Where a card has to be for this effect to be used: 'hand', 'monsters' (face-up on the field),
+// 'spelltraps', 'graveyard' or 'banished'. Spells and Traps are used on the field (activating
+// one from the hand puts it there first), monsters on the field unless the text says otherwise.
+const IN_GY = /\bthis card is in your (?:GY|Graveyard)|\bthis card from your (?:GY|Graveyard)|\bthis (?:face-up )?card(?: you control)? is (?:sent|destroyed|discarded|Tributed)\b|\bthis card in your (?:GY|Graveyard)|\bsent from the field to the (?:GY|Graveyard)/i;
+const IN_HAND = /\bthis card is in your hand|\bthis card from your hand|\bdiscard this card|\breveal this card\b|\bsend this card from your hand/i;
+function usedFrom(sentence, card) {
+  const from = new Set();
+  const marker = (sentence.match(/⟨([a-z]*)⟩/) || [])[1] || '';
+  if (marker.includes('hand') || IN_HAND.test(sentence)) from.add('hand');
+  if (marker.includes('gy') || IN_GY.test(sentence)) from.add('graveyard');
+  if (/\bthis card is banished|\bthis card from your banished/i.test(sentence)) from.add('banished');
+  if (!from.size) from.add(/Spell|Trap/.test(card.type || '') ? 'spelltraps' : 'monsters');
+  return [...from];
+}
+
+// The effects of a card that can be used where it is now (zone as in usedFrom).
+export function effectsUsableFrom(card, zone) {
+  return parseActions(card).effects.filter((e) => e.from.includes(zone));
+}
+
 const cache = new Map();
 export function parseActions(card) {
   const empty = { effects: [], steps: [], left: [] };
@@ -291,7 +313,10 @@ export function parseActions(card) {
   const key = `${card.id}|${card.name}|${card.desc.length}`;
   if (cache.has(key)) return cache.get(key);
   // Leave out notes in brackets, material lines and the "You can only use this effect once per turn" rules.
-  let text = card.desc.replace(/\([^)]*\)/g, ' ').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim();
+  // "(from your hand)" says where an effect is used from: kept as a marker, the rest of the notes in
+  // brackets go.
+  let text = card.desc.replace(/\(from your (hand|GY|Graveyard)(?: or (?:GY|Graveyard|hand))?\)/gi, (m) => ` ⟨${/hand/i.test(m) ? 'hand' : ''}${/GY|Graveyard/i.test(m) ? 'gy' : ''}⟩ `)
+    .replace(/\([^)]*\)/g, ' ').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim();
   if (/Fusion|Synchro|XYZ|Xyz/.test(card.type || '')) text = text.replace(/^[^.:;]*?(?:monsters?|\+[^.:;]*)\s+(?=[A-Z])/, '');
   // "activate 1 of these effects. ● A. ● B.": each bullet is an effect of its own, after any cost
   // that comes before the choice ("discard 1 card, then activate 1 of these effects").
@@ -311,7 +336,7 @@ export function parseActions(card) {
     chooser = sentences.pop();
   }
   const read = (sentence, extraCosts = []) => {
-    let body = sentence.replace(/^Once per turn,\s*/i, '').replace(/^(?:[^:"]|"[^"]*")*?\s?:\s+(?=[A-Z])/, '').replace(/\.$/, '')
+    let body = unmark(sentence).replace(/^Once per turn,\s*/i, '').replace(/^(?:[^:"]|"[^"]*")*?\s?:\s+(?=[A-Z])/, '').replace(/\.$/, '')
       .replace(/^(?:If|When|While)\b[^,;:]*,\s+you can\s+/i, '');
     const but = body.search(/,\s+but\s+/i);
     let restriction = null;
@@ -335,14 +360,14 @@ export function parseActions(card) {
       const got = costs && read(first, costs.steps);
       if (got && got.steps.length > costs.steps.length) {
         const note = [got.note, ...more].filter(Boolean).join(' ') || null;
-        effects.push({ text: `${chooser} ● ${bullet}`, steps: got.steps, note });
+        effects.push({ text: unmark(`${chooser} ● ${bullet}`), steps: got.steps, note, from: usedFrom(`${chooser} ${bullet}`, card) });
         if (note) left.push(note);
       } else left.push(`● ${bullet}`);
     }
   } else sentences.push(...bullets);
   for (const sentence of sentences) {
     // The timing or condition ("When a monster is Summoned:", "Once per turn:") is the player's call.
-    let body = sentence.replace(/^Once per turn,\s*/i, '').replace(/^(?:[^:"]|"[^"]*")*?\s?:\s+(?=[A-Z])/, '').replace(/\.$/, '')
+    let body = unmark(sentence).replace(/^Once per turn,\s*/i, '').replace(/^(?:[^:"]|"[^"]*")*?\s?:\s+(?=[A-Z])/, '').replace(/\.$/, '')
       // "If only your opponent controls a monster, you can Special Summon this card"
       .replace(/^(?:If|When|While)\b[^,;:]*,\s+you can\s+/i, '');
     // ", but it cannot attack", ", but banish it during the End Phase": a restriction or a
@@ -363,7 +388,7 @@ export function parseActions(card) {
     }
     if (ok && got.length) {
       const note = restriction ? restriction.charAt(0).toUpperCase() + restriction.slice(1) : null;
-      effects.push({ text: sentence, steps: got, note });
+      effects.push({ text: unmark(sentence), steps: got, note, from: usedFrom(sentence, card) });
       if (note) left.push(note);
     } else left.push(sentence);
   }
