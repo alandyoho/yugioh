@@ -31,6 +31,7 @@ import { isExtraDeckCard } from './utils/extraDeck';
 const isTrapCard = (card) => !!(card && /Trap/.test(card.type || "") && !/Monster/.test(card.type || ""))
 const trapActivatesFromHand = (card) => /activate this card from your hand/i.test((card && card.desc) || "")
 import { isXyzMonster, xyzRequirement, countText, materialProblem, asMaterials } from './utils/xyz';
+import { tributesNeeded, canSkipTributes, asTributed } from './utils/tribute';
 // Room the phone's status bar and camera cutout take at the top. The card popups (graveyard,
 // banished zone, deck, extra deck) start below it so their drop bands aren't hidden.
 const TOP_INSET = (initialWindowMetrics && initialWindowMetrics.insets.top) || 0
@@ -89,6 +90,7 @@ class DraggableDuelingRoomPage extends Component {
             examinePopupVisible: false,
             // An Xyz Summon in progress: { card, anchor, chosen: [zone indexes], requirement }
             xyzSummon: null,
+            tributeSummon: null,
             mainDeckPopupVisible: false,
             graveyardPopupVisible: false,
             extraDeckPopupVisible: false,
@@ -857,6 +859,8 @@ class DraggableDuelingRoomPage extends Component {
                 await alterBoard({ location: [thisBoard, cardZone], hostUsername: this.state.hostedBy, zone: boardCopy[cardZone] })
                 await alterBoard({ location: [thisBoard, "hand"], hostUsername: this.state.hostedBy, zone: filteredHand })
             }
+        } else if (cardZone === "m1" && (requestType === "NormalSummon" || requestType === "Set") && tributesNeeded(card) > 0) {
+            this.beginTributeSummon(card, cardZoneIndex, requestType === "Set")
         } else {
             card.exists = true
             //add to field
@@ -1017,6 +1021,105 @@ class DraggableDuelingRoomPage extends Component {
         if (materials.length === 1) return detach(0)
         const options = ["Cancel", ...materials.map(m => m.name)]
         showActionSheet({ title: "Detach which material?", options, cancelButtonIndex: 0, tintColor: "black" }, index => index !== 0 && detach(index - 1))
+    }
+    // ---- Tribute Summons (see utils/tribute.js) ----
+    // Dropping a Level 5+ monster from the hand with Normal Summon or Set asks which monsters to
+    // Tribute. A monster in the zone it was dropped on is chosen to start with.
+    beginTributeSummon = (card, index, set) => {
+        const m1 = this.state[this.state.thisBoard].m1
+        const own = (i) => m1[i] && m1[i].exists && m1[i].user === this.props.user.username
+        Haptics.impactAsync("medium")
+        this.setState({ tributeSummon: { card, index, set, needed: tributesNeeded(card), chosen: own(index) ? [index] : [] } })
+    }
+    toggleTribute = (index) => {
+        const { tributeSummon, thisBoard } = this.state
+        if (!tributeSummon) return
+        if (tributeSummon.chosen.includes(index)) {
+            return this.setState({ tributeSummon: { ...tributeSummon, chosen: tributeSummon.chosen.filter(i => i !== index) } })
+        }
+        const card = this.state[thisBoard].m1[index]
+        if (!card || !card.exists) return
+        Haptics.selectionAsync()
+        this.setState({ tributeSummon: { ...tributeSummon, chosen: [...tributeSummon.chosen, index] } })
+    }
+    cancelTributeSummon = () => this.setState({ tributeSummon: null })
+    confirmTributeSummon = () => {
+        const { tributeSummon } = this.state
+        if (!tributeSummon) return
+        const { card, chosen, needed, set } = tributeSummon
+        const what = set ? "Set" : "Summon"
+        if (chosen.length === needed || (chosen.length === 0 && canSkipTributes(card))) return this.finishTributeSummon()
+        Alert.alert(`Tribute ${what}?`, `${card.name} normally needs ${needed} Tribute${needed === 1 ? "" : "s"}, and ${chosen.length} ${chosen.length === 1 ? "is" : "are"} chosen. ${what} it anyway?`, [
+            { text: "Cancel", style: "cancel" },
+            { text: `${what} Anyway`, onPress: this.finishTributeSummon },
+        ])
+    }
+    finishTributeSummon = async () => {
+        const { tributeSummon, thisBoard, duel } = this.state
+        if (!tributeSummon) return
+        const { card, index, chosen, set } = tributeSummon
+        const board = this.state[thisBoard]
+        const m1 = [...board.m1]
+        const empty = () => ({ card: { defenseMode: false, exists: false } })
+        const tributed = chosen.filter(i => m1[i] && m1[i].exists).map(i => m1[i])
+        // The new monster goes where it was dropped, or into a tributed or empty zone.
+        const free = (i) => !(m1[i] && m1[i].exists) || chosen.includes(i)
+        const zones = [index, ...chosen, 1, 2, 3, 4, 5]
+        const target = zones.find(free)
+        if (target == null) return Alert.alert("No free Monster Zone", "Choose a monster to Tribute, or free up a Monster Zone first.")
+        this.setState({ tributeSummon: null })
+        const graveyard = [...board.graveyard]
+        for (const i of chosen) {
+            if (m1[i] && m1[i].exists) graveyard.push(...asTributed(m1[i]))
+            m1[i] = empty()
+        }
+        m1[target] = { ...card, exists: true, set, defensePosition: set, user: this.props.user.username, ...(set && duel ? { setTurn: duel.turn } : {}) }
+        const hand = [...board.hand]
+        removeFirst(hand, e => e.id === card.id)
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+        const fields = { [`${thisBoard}.m1`]: m1, [`${thisBoard}.graveyard`]: graveyard, [`${thisBoard}.hand`]: hand }
+        if (tributed.length) fields["duel.event"] = { by: this.props.user.username, kind: "tribute", tributes: tributed.map(c => c.name), set }
+        try {
+            await this.updateDuel(fields)
+        } catch (error) {
+            Alert.alert("Couldn't summon the monster", error.message)
+        }
+    }
+    renderTributeSummon = () => {
+        const { tributeSummon, thisBoard, coords } = this.state
+        const { card, chosen, needed, set } = tributeSummon
+        const m1 = this.state[thisBoard].m1
+        const offset = this.rootOffset || { x: 0, y: 0 }
+        const { width, height } = styles.viewStyles
+        const what = set ? "Set" : "Summon"
+        const skip = canSkipTributes(card) ? " Its text also lets you summon it with none." : ""
+        return (
+            <React.Fragment>
+                {coords.filter(z => z.location[0] === "m1").map(({ location: [, index], coords: c }) => {
+                    const isChosen = chosen.includes(index)
+                    const hasMonster = m1[index] && m1[index].exists
+                    return (
+                        <RNTouchableOpacity key={index} activeOpacity={0.6} onPress={() => this.toggleTribute(index)}
+                            accessibilityLabel={`Monster Zone ${index}${isChosen ? ", chosen to Tribute" : ""}`}
+                            style={{ position: "absolute", zIndex: 60, left: c.x - offset.x, top: c.y - offset.y - height, width, height, borderRadius: 10, borderWidth: isChosen || hasMonster ? 3 : 0, borderColor: isChosen ? "#B00020" : "#4A90E2", backgroundColor: isChosen ? "rgba(176, 0, 32, 0.25)" : "transparent" }}>
+                            {isChosen && <Text style={{ position: "absolute", top: -18, alignSelf: "center", fontSize: 11, fontWeight: "bold", color: "#B00020" }}>Tribute</Text>}
+                        </RNTouchableOpacity>
+                    )
+                })}
+                <View style={{ position: "absolute", zIndex: 70, top: TOP_INSET + 8, left: 64, right: 8, padding: 12, borderRadius: 12, backgroundColor: "rgba(20, 20, 20, 0.92)" }}>
+                    <Text style={{ color: "#FFF", fontSize: 16, fontWeight: "bold" }}>{`Tribute ${what} ${card.name}`}</Text>
+                    <Text style={{ color: "#DDD", fontSize: 14, marginTop: 4 }}>{`Needs ${needed} Tribute${needed === 1 ? "" : "s"}.${skip} Tap your monsters to choose them: ${chosen.length} chosen.`}</Text>
+                    <View style={{ flexDirection: "row", justifyContent: "flex-end", marginTop: 10 }}>
+                        <RNTouchableOpacity onPress={this.cancelTributeSummon} style={{ paddingVertical: 8, paddingHorizontal: 16, marginRight: 8, borderRadius: 8, borderWidth: 1, borderColor: "#888" }}>
+                            <Text style={{ color: "#FFF", fontSize: 15 }}>Cancel</Text>
+                        </RNTouchableOpacity>
+                        <RNTouchableOpacity onPress={this.confirmTributeSummon} style={{ paddingVertical: 8, paddingHorizontal: 16, borderRadius: 8, backgroundColor: "#B00020" }}>
+                            <Text style={{ color: "#FFF", fontSize: 15, fontWeight: "bold" }}>{`Tribute ${what}`}</Text>
+                        </RNTouchableOpacity>
+                    </View>
+                </View>
+            </React.Fragment>
+        )
     }
     // The Xyz Summon controls: a bar saying what the card needs, and a tap target over each of
     // your Monster Zones (gold: chosen, blue: fits the card's text).
@@ -1638,6 +1741,7 @@ class DraggableDuelingRoomPage extends Component {
                         </View>
                     </View>
                     {this.state.xyzSummon && this.renderXyzSummon()}
+                    {this.state.tributeSummon && this.renderTributeSummon()}
                     <Animated.View style={{ position: "absolute", bottom: -30, left: 0, right: 0, height: this.state.handZoneHeight, zIndex: 0, opacity: this.state.opacity }}>
                         <RNFlatList
                             data={thisHand}
