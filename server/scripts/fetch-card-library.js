@@ -32,6 +32,7 @@ const EXTRAS = {
 const STATE_FILE = path.join(LIBRARY_DIR, 'state.json');
 const CARDS_FILE = path.join(LIBRARY_DIR, 'cards.json');
 const LOG_FILE = path.join(DATA_DIR, 'card-library.log');
+const LOCK_FILE = path.join(LIBRARY_DIR, 'running.lock');
 
 const arg = (name, fallback) => {
   const hit = process.argv.find((a) => a.startsWith(`--${name}=`));
@@ -135,8 +136,52 @@ async function getPicture(url, file) {
   fs.renameSync(`${file}.tmp`, file);
 }
 
+// Is the copy that wrote this lock still running? A lock is left behind if the Pi loses power,
+// and after a reboot its process number can belong to something else, so on Linux the process
+// must also be this script.
+function lockHolderAlive(pid) {
+  try {
+    process.kill(pid, 0);
+  } catch (error) {
+    if (error.code !== 'EPERM') return false; // no such process (EPERM: it exists, someone else's)
+  }
+  try {
+    return fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes('fetch-card-library');
+  } catch {
+    return true; // not Linux: going by the process number alone
+  }
+}
+
+// Only one copy may download at a time, or requests would be repeated. Returns false if another
+// copy is running.
+function takeLock() {
+  for (;;) {
+    try {
+      fs.writeFileSync(LOCK_FILE, String(process.pid), { flag: 'wx' });
+      break;
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+      const holder = Number(fs.readFileSync(LOCK_FILE, 'utf8'));
+      if (holder && holder !== process.pid && lockHolderAlive(holder)) return false;
+      fs.rmSync(LOCK_FILE, { force: true }); // left by a copy that is gone
+    }
+  }
+  const release = () => {
+    try {
+      if (Number(fs.readFileSync(LOCK_FILE, 'utf8')) === process.pid) fs.rmSync(LOCK_FILE);
+    } catch { /* already gone */ }
+  };
+  process.on('exit', release);
+  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(signal, () => process.exit(0));
+  return true;
+}
+
 async function run() {
   for (const dir of Object.values(PICTURE_DIRS)) fs.mkdirSync(dir, { recursive: true });
+  if (!takeLock()) {
+    log(`Not starting: another copy is already downloading (process ${fs.readFileSync(LOCK_FILE, 'utf8')}).`);
+    return;
+  }
   let state = loadState();
   if (state.stopped) {
     log(`Not starting: it stopped earlier (${state.stopped}). Delete "stopped" from ${STATE_FILE} to try again.`);
