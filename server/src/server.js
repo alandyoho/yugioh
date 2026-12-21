@@ -120,7 +120,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
   const spawnBot = (host, apiUrl) => {
     const logFile = path.join(dataDir === ':memory:' ? uploadsDir : dataDir, 'bot.log');
     const out = fs.openSync(logFile, 'a');
-    const child = spawn(process.execPath, [BOT_SCRIPT, host, '--turns=5', '--quiet=15'], {
+    const child = spawn(process.execPath, [BOT_SCRIPT, host], {
       cwd: path.dirname(path.dirname(BOT_SCRIPT)),
       env: { ...process.env, API_URL: apiUrl },
       stdio: ['ignore', out, out],

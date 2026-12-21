@@ -1,0 +1,72 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { applyDuelRules } from '../src/duel.js';
+
+const empty = () => ({ card: { defenseMode: false, exists: false } });
+const row = () => Array.from({ length: 7 }, empty);
+const board = () => ({ lifePoints: 8000, m1: row(), st: row(), graveyard: [], banishedZone: [], hand: [] });
+const card = (id, name, extra = {}) => ({ id, name, exists: true, set: false, defensePosition: false, ...extra });
+const start = (random = 0.1) => applyDuelRules({ host: 'yugi', opponent: '' }, { host: 'yugi', opponent: 'kaiba', hostBoard: board(), guestBoard: board() }, { now: 1, random: () => random });
+const step = (room, change) => applyDuelRules(room, change(structuredClone(room)), { now: 2 });
+const texts = (room) => room.duel.log.map((l) => l.text);
+
+test('a coin toss starts the duel when the opponent joins', () => {
+  const heads = start(0.1);
+  assert.equal(heads.duel.coin, 'heads');
+  assert.equal(heads.duel.firstPlayer, 'yugi');
+  assert.equal(heads.duel.turnPlayer, 'yugi');
+  assert.equal(heads.duel.turn, 1);
+  assert.equal(heads.duel.phase, 'draw');
+  assert.deepEqual(texts(heads), ['Coin toss: Heads. yugi goes first.']);
+  assert.equal(start(0.9).duel.firstPlayer, 'kaiba');
+});
+
+test('no opponent, no duel', () => {
+  const room = start();
+  const left = applyDuelRules(room, { ...room, opponent: '' });
+  assert.equal(left.duel, undefined);
+  assert.equal(applyDuelRules(null, { host: 'yugi', opponent: '' }).duel, undefined);
+});
+
+test('the log describes turns and what players do', () => {
+  let room = start();
+  room = step(room, (r) => { r.hostBoard.hand = [1, 2, 3, 4, 5].map((i) => card(i, `c${i}`)); return r; });
+  room = step(room, (r) => { r.hostBoard.m1[2] = card(10, 'Dark Magician'); return r; });
+  room = step(room, (r) => { r.hostBoard.m1[3] = r.hostBoard.m1[2]; r.hostBoard.m1[2] = empty(); return r; }); // moved: no line
+  room = step(room, (r) => { r.hostBoard.st[1] = card(20, 'Mirror Force', { set: true }); return r; });
+  room = step(room, (r) => { r.hostBoard.st[1] = { ...r.hostBoard.st[1], set: false }; return r; });
+  room = step(room, (r) => { r.duel.phase = 'battle'; return r; });
+  room = step(room, (r) => { r.guestBoard.m1[1] = card(30, 'Blade Knight', { set: true, defensePosition: true }); return r; });
+  room = step(room, (r) => { r.guestBoard.graveyard.push(card(30, 'Blade Knight')); r.guestBoard.m1[1] = empty(); r.guestBoard.lifePoints = 6500; return r; });
+  room = step(room, (r) => { r.duel.turn = 2; r.duel.turnPlayer = 'kaiba'; r.duel.phase = 'draw'; return r; });
+  room = step(room, (r) => { r.guestBoard.hand.push(card(40, 'Pot of Greed')); return r; }); // kaiba's first cards
+  room = step(room, (r) => { r.guestBoard.hand.push(card(41, 'Dark Hole')); return r; });
+  assert.deepEqual(texts(room).slice(1), [
+    'yugi drew their opening hand.',
+    'yugi summoned Dark Magician.',
+    'yugi set a card.',
+    'yugi activated Mirror Force.',
+    'yugi entered the Battle Phase.',
+    'kaiba set a monster.',
+    'Blade Knight was sent to kaiba\'s graveyard.',
+    'kaiba: 8000 → 6500 LP (−1500).',
+    'Turn 2: kaiba\'s turn.',
+    'kaiba drew their opening hand.',
+    'kaiba drew a card.',
+  ]);
+});
+
+test('the duel ends at 0 Life Points, on surrender, or when a player cannot draw', () => {
+  const lp = step(start(), (r) => { r.guestBoard.lifePoints = 0; return r; });
+  assert.deepEqual(lp.duel.result, { winner: 'yugi', loser: 'kaiba', reason: "kaiba's Life Points reached 0" });
+  assert.equal(texts(lp).at(-1), "yugi wins! kaiba's Life Points reached 0.");
+  // Decided once: later writes don't change it.
+  assert.deepEqual(step(lp, (r) => { r.hostBoard.lifePoints = 0; return r; }).duel.result, lp.duel.result);
+
+  assert.equal(step(start(), (r) => { r.duel.surrender = 'yugi'; return r; }).duel.result.winner, 'kaiba');
+  assert.equal(step(start(), (r) => { r.duel.deckOut = 'kaiba'; return r; }).duel.result.reason, "kaiba couldn't draw a card");
+  const draw = step(start(), (r) => { r.hostBoard.lifePoints = 0; r.guestBoard.lifePoints = 0; return r; });
+  assert.equal(draw.duel.result.winner, null);
+  // Someone who isn't playing can't surrender for a player.
+  assert.equal(step(start(), (r) => { r.duel.surrender = 'joey'; return r; }).duel.result, null);
+});
