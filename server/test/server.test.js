@@ -486,3 +486,42 @@ test('repeated wrong passwords and signups are slowed down', async () => {
     await local.close();
   }
 });
+
+test('through Funnel, picture links use the public address and the downloads page is hidden', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const downloadsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dl-'));
+  fs.writeFileSync(path.join(downloadsDir, 'app.ipa'), 'x');
+  const local = createServer({ dataDir: ':memory:', log: { error() {} }, downloadsDir });
+  const { port } = await local.listen(0, '127.0.0.1');
+  const base = `http://127.0.0.1:${port}`;
+  const funnel = { 'X-Forwarded-For': '198.51.100.7', 'X-Forwarded-Proto': 'https', 'X-Forwarded-Host': 'pi.example.ts.net' };
+  try {
+    const { token } = await (await fetch(`${base}/auth/signup`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'f@example.test', password: 'secret123' }) })).json();
+    const auth = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+    const data = {
+      own: 'http://127.0.0.1:4000/files/a.jpg',
+      tailnet: 'http://pi.example.ts.net/files/b.jpg',
+      elsewhere: 'https://images.ygoprodeck.com/images/cards/1.jpg',
+    };
+    await fetch(`${base}/db/decks/f-1`, { method: 'PUT', headers: auth, body: JSON.stringify({ data }) });
+
+    const direct = await (await fetch(`${base}/db/decks/f-1`, { headers: auth })).json();
+    assert.equal(direct.data.own, `${base}/files/a.jpg`);
+    assert.equal(direct.data.elsewhere, data.elsewhere);
+
+    const outside = await (await fetch(`${base}/db/decks/f-1`, { headers: { ...auth, ...funnel } })).json();
+    assert.equal(outside.data.own, 'https://pi.example.ts.net/files/a.jpg');
+    assert.equal(outside.data.tailnet, 'https://pi.example.ts.net/files/b.jpg');
+    assert.equal(outside.data.elsewhere, data.elsewhere);
+    // What's stored doesn't change.
+    assert.equal(local.db.getDocument('decks', 'f-1').own, data.own);
+
+    assert.equal((await fetch(`${base}/downloads`)).status, 200);
+    assert.equal((await fetch(`${base}/downloads`, { headers: funnel })).status, 404);
+    assert.equal((await fetch(`${base}/downloads/app.ipa`, { headers: funnel })).status, 404);
+  } finally {
+    await local.close();
+  }
+});
