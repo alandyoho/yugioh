@@ -14,6 +14,9 @@
 //   GET    /files/:name                                     download (public, so <Image> can load it)
 //   GET    /cards/search?q=&type=&limit=&sort=&<filters>    search the card library (cardSearch.js)
 //   GET    /cards/filters?type=                             the values its filters can take
+//   GET    /starter-decks                                   Starter and Structure Decks to copy (starterDecks.js)
+//   GET    /starter-decks/:id                               one of them, card by card
+//   POST   /starter-decks/:id/copy  { name? }               copy it into your decks; answers { deck: name }
 //   GET    /players                                         everyone signed up: { username, imageURL } and
 //                                                            how they relate to you (friend, request sent/received)
 //   WS     /realtime?token=...                              live document updates
@@ -35,6 +38,7 @@ import { applyRoomRules } from './rules.js';
 import { DECKS, deckId, applyDeckRequest, DeckError } from './duelDecks.js';
 import { createLimiter, DEFAULT_LIMITS, LimitError } from './limits.js';
 import { createCardSearch } from './cardSearch.js';
+import { createStarterDecks } from './starterDecks.js';
 
 const NO_LIMIT = { check() {}, hit() {}, clear() {}, sweep() {} };
 
@@ -202,6 +206,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
 
   // Card search; without a card library the app searches YGOPRODeck instead.
   const cards = createCardSearch(cardLibraryFile || (dataDir === ':memory:' ? '/nonexistent' : path.join(dataDir, 'card-library', 'cards.json')));
+  const starterDecks = createStarterDecks(cards);
 
   // The practice bot's username, so it isn't offered as a friend.
   const practiceBotName = () => {
@@ -287,6 +292,46 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       const options = cards.options(url.searchParams.get('type'));
       if (options === null) throw new HttpError(503, 'No card library on this server', 'unavailable');
       return send(res, 200, options);
+    }
+
+    // ---- starter decks ----
+    if (parts[0] === 'starter-decks') {
+      const me = requireUser();
+      const unavailable = () => new HttpError(503, 'No card library on this server', 'unavailable');
+      if (req.method === 'GET' && parts.length === 1) {
+        const list = starterDecks.list();
+        if (list === null) throw unavailable();
+        return sendDocs(res, req, 200, { decks: list });
+      }
+      if (req.method === 'GET' && parts.length === 2) {
+        const deck = starterDecks.get(parts[1]);
+        if (deck === undefined) throw new HttpError(404, 'No such starter deck');
+        if (deck === null) throw unavailable();
+        return sendDocs(res, req, 200, deck);
+      }
+      if (req.method === 'POST' && parts.length === 3 && parts[2] === 'copy') {
+        const body = await readJson(req).catch(() => ({}));
+        if (starterDecks.list() === null) throw unavailable();
+        const built = starterDecks.build(parts[1], (id) => db.getDocument('cards', id));
+        if (built === undefined) throw new HttpError(404, 'No such starter deck');
+        const profile = db.listDocuments('users').find(({ data }) => data && data.email === me.email);
+        if (!profile) throw new HttpError(409, 'Set up your profile first');
+        const username = profile.id;
+        // The name you asked for, or the deck's own; "(2)", "(3)"... if you already have one by that name.
+        const wanted = String((body && body.name) || built.title).replace(/\//g, '-').trim().slice(0, 60) || built.title;
+        const taken = new Set(Array.isArray(profile.data.decks) ? profile.data.decks : []);
+        let name = wanted;
+        for (let n = 2; taken.has(name) || db.getDocument('decks', `${username}-${name}`); n += 1) name = `${wanted} (${n})`;
+        db.transaction(() => {
+          db.putDocument('decks', `${username}-${name}`, built.deck);
+          // hasUpdates makes the app save the new pictures on the phone.
+          db.putDocument('users', username, applyUpdate(db.getDocument('users', username), { decks: { __op: 'arrayUnion', values: [name] }, hasUpdates: true }));
+        });
+        notify('decks', `${username}-${name}`);
+        notify('users', username);
+        return send(res, 201, { deck: name });
+      }
+      throw new HttpError(404, 'Not found');
     }
 
     // ---- everyone signed up, for adding friends without searching ----
