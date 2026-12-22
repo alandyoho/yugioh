@@ -626,3 +626,49 @@ test('card search uses the card library: names first, then card text, filtered b
     await missing.close();
   }
 });
+
+test("other players' profiles come without their email, over HTTP and live updates", async () => {
+  const alice = await newUser();
+  const bob = await newUser();
+  await call('PUT', '/db/users/alice-p', { token: alice.token, body: { data: { username: 'alice-p', email: alice.email, uid: alice.uid, friends: [], imageURL: 'pic' } } });
+  // Your own profile is whole.
+  assert.equal((await call('GET', '/db/users/alice-p', { token: alice.token })).body.data.email, alice.email);
+  // Someone else's has no email or account id, but everything else.
+  const seen = (await call('GET', '/db/users/alice-p', { token: bob.token })).body.data;
+  assert.deepEqual(seen, { username: 'alice-p', friends: [], imageURL: 'pic' });
+  // Writing to someone's profile (a friend request) doesn't hand back their email either.
+  const written = await call('PATCH', '/db/users/alice-p', { token: bob.token, body: { fields: { friendRequests: ['bob-p'] } } });
+  assert.equal(written.body.data.email, undefined);
+  assert.deepEqual(written.body.data.friendRequests, ['bob-p']);
+  assert.equal((await call('GET', '/db/users/alice-p', { token: alice.token })).body.data.email, alice.email, 'the email is still stored');
+  // Lists, and no looking players up by email.
+  const list = (await call('GET', '/db/users', { token: bob.token })).body.docs.find((d) => d.id === 'alice-p');
+  assert.equal(list.data.email, undefined);
+  const byEmail = await call('GET', `/db/users?filters=${encodeURIComponent(JSON.stringify([{ field: 'email', op: '==', value: alice.email }]))}`, { token: bob.token });
+  assert.equal(byEmail.status, 400);
+  // Signed out: still only whether the name is taken.
+  assert.deepEqual((await call('GET', '/db/users/alice-p')).body, { id: 'alice-p', exists: true });
+
+  // Live updates: alice gets her profile whole, bob without the email.
+  const watch = async (token) => {
+    const ws = new WebSocket(`${base.replace('http', 'ws')}/realtime?token=${token}`);
+    const got = [];
+    let wake;
+    ws.on('message', (m) => { got.push(JSON.parse(m.toString())); if (wake) wake(); });
+    await new Promise((resolve) => ws.on('open', resolve));
+    ws.send(JSON.stringify({ type: 'subscribe', path: 'users/alice-p' }));
+    const waitFor = (n) => new Promise((resolve) => { wake = () => got.length >= n && resolve(); wake(); });
+    return { ws, got, waitFor };
+  };
+  const a = await watch(alice.token);
+  const b = await watch(bob.token);
+  await a.waitFor(1); await b.waitFor(1);
+  assert.equal(a.got[0].data.email, alice.email);
+  assert.equal(b.got[0].data.email, undefined);
+  await call('PATCH', '/db/users/alice-p', { token: alice.token, body: { fields: { imageURL: 'new' } } });
+  await a.waitFor(2); await b.waitFor(2);
+  assert.equal(a.got[1].data.email, alice.email);
+  assert.equal(b.got[1].data.email, undefined);
+  assert.equal(b.got[1].data.imageURL, 'new');
+  a.ws.close(); b.ws.close();
+});
