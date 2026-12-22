@@ -12,7 +12,8 @@
 //   PUT    /files/:name  (raw body)                         upload, returns { url }
 //   POST   /files/:name/mirror  { url }                     copy a card image from YGOPRODeck, returns { url }
 //   GET    /files/:name                                     download (public, so <Image> can load it)
-//   GET    /cards/search?q=&type=&limit=                    search the card library (cardSearch.js)
+//   GET    /cards/search?q=&type=&limit=&<filters>          search the card library (cardSearch.js)
+//   GET    /cards/filters?type=                             the values its filters can take
 //   GET    /players                                         everyone signed up: { username, imageURL } and
 //                                                            how they relate to you (friend, request sent/received)
 //   WS     /realtime?token=...                              live document updates
@@ -260,9 +261,19 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     if (req.method === 'GET' && url.pathname === '/cards/search') {
       requireUser();
       const limit = Math.min(50, Math.max(1, Number(url.searchParams.get('limit')) || 20));
-      const found = cards.search({ query: url.searchParams.get('q') || '', type: url.searchParams.get('type'), limit });
+      const filters = {};
+      for (const key of ['attribute', 'race', 'archetype', 'minLevel', 'maxLevel', 'minAtk', 'maxAtk', 'minDef', 'maxDef', 'hideForbidden']) {
+        if (url.searchParams.has(key)) filters[key] = url.searchParams.get(key);
+      }
+      const found = cards.search({ query: url.searchParams.get('q') || '', type: url.searchParams.get('type'), limit, filters });
       if (found === null) throw new HttpError(503, 'No card library on this server', 'unavailable');
       return send(res, 200, { cards: found });
+    }
+    if (req.method === 'GET' && url.pathname === '/cards/filters') {
+      requireUser();
+      const options = cards.options(url.searchParams.get('type'));
+      if (options === null) throw new HttpError(503, 'No card library on this server', 'unavailable');
+      return send(res, 200, options);
     }
 
     // ---- everyone signed up, for adding friends without searching ----

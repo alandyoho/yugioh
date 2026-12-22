@@ -563,10 +563,10 @@ test('card search uses the card library: names first, then card text, filtered b
   fs.writeFileSync(file, JSON.stringify([
     card(1, 'Dark Hole', 'Spell Card', 'Destroy all monsters on the field.', { race: 'Normal' }),
     card(2, 'Raigeki', 'Spell Card', "Destroy all monsters your opponent controls.", { race: 'Normal' }),
-    card(3, 'Dark Magician', 'Normal Monster', 'The ultimate wizard.', { race: 'Spellcaster', frameType: 'normal' }),
-    card(4, 'Dark Magician Girl', 'Effect Monster', 'Gains 300 ATK for every Dark Magician in the GY.', { race: 'Spellcaster' }),
-    card(5, 'Blue-Eyes White Dragon', 'Normal Monster', 'This legendary dragon...', { race: 'Dragon', frameType: 'normal' }),
-    card(6, 'Blue-Eyes Ultimate Dragon', 'Fusion Monster', '"Blue-Eyes White Dragon" x3', { race: 'Dragon', frameType: 'fusion' }),
+    card(3, 'Dark Magician', 'Normal Monster', 'The ultimate wizard.', { race: 'Spellcaster', frameType: 'normal', attribute: 'DARK', level: 7, atk: 2500, def: 2100, archetype: 'Dark Magician' }),
+    card(4, 'Dark Magician Girl', 'Effect Monster', 'Gains 300 ATK for every Dark Magician in the GY.', { race: 'Spellcaster', attribute: 'DARK', level: 6, atk: 2000, def: 1700, archetype: 'Dark Magician' }),
+    card(5, 'Blue-Eyes White Dragon', 'Normal Monster', 'This legendary dragon...', { race: 'Dragon', frameType: 'normal', attribute: 'LIGHT', level: 8, atk: 3000, def: 2500, archetype: 'Blue-Eyes' }),
+    card(6, 'Blue-Eyes Ultimate Dragon', 'Fusion Monster', '"Blue-Eyes White Dragon" x3', { race: 'Dragon', frameType: 'fusion', attribute: 'LIGHT', level: 12, atk: 4500, def: 3800, archetype: 'Blue-Eyes' }),
     card(7, 'Sheep Token', 'Token', 'Dark token.', { frameType: 'token' }),
     card(8, 'Mirror Force', 'Trap Card', 'When an opponent attacks: destroy all their Attack Position monsters.', { race: 'Normal' }),
   ]));
@@ -597,6 +597,25 @@ test('card search uses the card library: names first, then card text, filtered b
     // Each result is the whole card, as the deck builder needs it.
     const res = await fetch(`http://127.0.0.1:${port}/cards/search?q=raigeki`, { headers: { Authorization: `Bearer ${token}` } });
     assert.equal((await res.json()).cards[0].card_images[0].image_url_small, 'https://img/s/2.jpg');
+
+    // Filters, with or without words.
+    const filtered = async (params) => {
+      const res = await fetch(`http://127.0.0.1:${port}/cards/search?${new URLSearchParams(params)}`, { headers: { Authorization: `Bearer ${token}` } });
+      return (await res.json()).cards.map((c) => c.name);
+    };
+    assert.deepEqual(await filtered({ race: 'Spellcaster' }), ['Dark Magician', 'Dark Magician Girl']);
+    assert.deepEqual(await filtered({ attribute: 'LIGHT', type: 'monsters' }), ['Blue-Eyes Ultimate Dragon', 'Blue-Eyes White Dragon']);
+    assert.deepEqual(await filtered({ minAtk: '3500', type: 'monsters' }), ['Blue-Eyes Ultimate Dragon']);
+    assert.deepEqual(await filtered({ q: 'dark', minLevel: '7', maxLevel: '7' }), ['Dark Magician']);
+    assert.deepEqual(await filtered({ archetype: 'blue eyes' }), ['Blue-Eyes Ultimate Dragon', 'Blue-Eyes White Dragon']);
+    // Spells have no ATK, so an ATK filter leaves them out.
+    assert.deepEqual(await filtered({ q: 'dark', minAtk: '0' }), ['Dark Magician', 'Dark Magician Girl']);
+    // Raigeki is Forbidden on the April 2014 list.
+    assert.deepEqual(await filtered({ q: 'destroy all', type: 'spells', hideForbidden: '1' }), ['Dark Hole']);
+    // Only "hide Forbidden" isn't a search on its own.
+    assert.deepEqual(await filtered({ hideForbidden: '1' }), []);
+    const opts = await (await fetch(`http://127.0.0.1:${port}/cards/filters?type=monsters`, { headers: { Authorization: `Bearer ${token}` } })).json();
+    assert.deepEqual(opts, { attributes: ['DARK', 'LIGHT'], races: ['Dragon', 'Spellcaster'], archetypes: ['Blue-Eyes', 'Dark Magician'] });
 
     // No card library: the app is told to search elsewhere.
     const t2 = await signup(other.port);

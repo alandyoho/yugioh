@@ -1,0 +1,102 @@
+import React, { useState } from 'react';
+import { ScrollView, View, Text, TextInput, TouchableOpacity, Switch, StyleSheet } from 'react-native';
+
+// The deck builder's search filters. `filters` is a plain object of the server's filter names
+// (see the server's cardSearch.js); numbers are kept as typed and checked by the server.
+export const EMPTY_FILTERS = { attribute: null, race: null, archetype: null, minLevel: '', maxLevel: '', minAtk: '', maxAtk: '', minDef: '', maxDef: '', hideForbidden: false };
+
+// How many filters are set; "hide Forbidden" counts too.
+export const activeFilterCount = (f) => Object.entries(f || {}).filter(([k, v]) => (k === 'hideForbidden' ? v === true : v !== null && v !== '')).length;
+
+const ATTRIBUTE_COLORS = { DARK: '#5B2C83', LIGHT: '#C9A227', EARTH: '#7A5230', WATER: '#1F6FB2', FIRE: '#C0392B', WIND: '#2E8B57', DIVINE: '#B8860B' };
+
+const Chip = ({ label, selected, onPress, color }) => (
+  <TouchableOpacity onPress={onPress} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={label}
+    style={[styles.chip, selected && { backgroundColor: color || ACCENT, borderColor: color || ACCENT }]}>
+    <Text style={[styles.chipText, selected && { color: '#FFF' }]}>{label}</Text>
+  </TouchableOpacity>
+);
+
+const Range = ({ label, min, max, onMin, onMax }) => (
+  <View style={styles.rangeRow}>
+    <Text style={styles.rangeLabel}>{label}</Text>
+    <TextInput value={min} onChangeText={onMin} placeholder="from" keyboardType="number-pad" style={styles.rangeInput} accessibilityLabel={`${label} from`} maxLength={4} />
+    <Text style={styles.rangeDash}>–</Text>
+    <TextInput value={max} onChangeText={onMax} placeholder="to" keyboardType="number-pad" style={styles.rangeInput} accessibilityLabel={`${label} to`} maxLength={4} />
+  </View>
+);
+
+// type: 'monsters', 'spells' or 'traps'. options: { attributes, races, archetypes } from the server.
+export default function SearchFilters({ type, options, filters, onChange }) {
+  const [archetypeText, setArchetypeText] = useState('');
+  const set = (patch) => onChange({ ...filters, ...patch });
+  const toggle = (key, value) => set({ [key]: filters[key] === value ? null : value });
+  const monsters = type === 'monsters';
+  const opts = options || { attributes: [], races: [], archetypes: [] };
+  const typed = archetypeText.trim().toLowerCase();
+  const archetypeMatches = typed ? opts.archetypes.filter((a) => a.toLowerCase().includes(typed)).slice(0, 12) : [];
+
+  return (
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 16 }} keyboardShouldPersistTaps="handled">
+      {monsters && (
+        <>
+          <Text style={styles.heading}>Attribute</Text>
+          <View style={styles.wrap}>
+            {opts.attributes.map((a) => <Chip key={a} label={a} color={ATTRIBUTE_COLORS[a]} selected={filters.attribute === a} onPress={() => toggle('attribute', a)} />)}
+          </View>
+        </>
+      )}
+      <Text style={styles.heading}>{monsters ? 'Monster type' : type === 'spells' ? 'Spell type' : 'Trap type'}</Text>
+      <View style={styles.wrap}>
+        {opts.races.map((r) => <Chip key={r} label={r} selected={filters.race === r} onPress={() => toggle('race', r)} />)}
+      </View>
+      {monsters && (
+        <>
+          <Text style={styles.heading}>Stats</Text>
+          <Range label="Level / Rank" min={filters.minLevel} max={filters.maxLevel} onMin={(v) => set({ minLevel: v })} onMax={(v) => set({ maxLevel: v })} />
+          <Range label="ATK" min={filters.minAtk} max={filters.maxAtk} onMin={(v) => set({ minAtk: v })} onMax={(v) => set({ maxAtk: v })} />
+          <Range label="DEF" min={filters.minDef} max={filters.maxDef} onMin={(v) => set({ minDef: v })} onMax={(v) => set({ maxDef: v })} />
+        </>
+      )}
+      <Text style={styles.heading}>Archetype</Text>
+      {filters.archetype ? (
+        <View style={styles.wrap}>
+          <Chip label={`${filters.archetype}  ✕`} selected onPress={() => set({ archetype: null })} />
+        </View>
+      ) : (
+        <>
+          <TextInput value={archetypeText} onChangeText={setArchetypeText} placeholder="Type to find one (HERO, Blackwing…)" style={styles.archetypeInput}
+            autoCorrect={false} autoCapitalize="none" accessibilityLabel="Find an archetype" />
+          <View style={styles.wrap}>
+            {archetypeMatches.map((a) => <Chip key={a} label={a} selected={false} onPress={() => { set({ archetype: a }); setArchetypeText(''); }} />)}
+          </View>
+        </>
+      )}
+      <View style={styles.switchRow}>
+        <Text style={styles.rangeLabel}>Hide Forbidden cards</Text>
+        <Switch value={filters.hideForbidden} onValueChange={(v) => set({ hideForbidden: v })} accessibilityLabel="Hide Forbidden cards" />
+      </View>
+      {activeFilterCount(filters) > 0 && (
+        <TouchableOpacity onPress={() => onChange(EMPTY_FILTERS)} style={styles.clear} accessibilityRole="button" accessibilityLabel="Clear filters">
+          <Text style={styles.clearText}>Clear filters</Text>
+        </TouchableOpacity>
+      )}
+    </ScrollView>
+  );
+}
+
+const ACCENT = 'rgb(130, 69, 91)';
+const styles = StyleSheet.create({
+  heading: { fontWeight: '800', fontSize: 15, marginTop: 14, marginBottom: 6, marginHorizontal: 12 },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: 8 },
+  chip: { paddingVertical: 6, paddingHorizontal: 10, borderRadius: 16, borderWidth: 1, borderColor: '#BBB', margin: 4, backgroundColor: '#FFF' },
+  chipText: { fontSize: 13, fontWeight: '600', color: '#333' },
+  rangeRow: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 12, marginVertical: 4 },
+  rangeLabel: { flex: 1, fontSize: 14, fontWeight: '600', color: '#333' },
+  rangeInput: { width: 70, height: 34, borderWidth: 1, borderColor: '#BBB', borderRadius: 6, paddingHorizontal: 8, textAlign: 'center', backgroundColor: '#FFF' },
+  rangeDash: { marginHorizontal: 8, color: '#666' },
+  archetypeInput: { height: 36, borderWidth: 1, borderColor: '#BBB', borderRadius: 6, paddingHorizontal: 10, marginHorizontal: 12, marginBottom: 4, backgroundColor: '#FFF' },
+  switchRow: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 12, marginTop: 16 },
+  clear: { alignSelf: 'center', marginTop: 18, paddingVertical: 8, paddingHorizontal: 18, borderRadius: 18, borderWidth: 1, borderColor: ACCENT },
+  clearText: { color: ACCENT, fontWeight: '700' },
+});

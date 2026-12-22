@@ -17,14 +17,17 @@ export const DeckRulesNote = ({ deck }) => {
 // A card's place on the 2014 list, over its picture in the deck builder's search results:
 // nothing for a card a deck may have 3 of.
 const BADGE_COLORS = { Forbidden: "#B00020", Limited: "#D9480F", "Semi-Limited": "#B08900" }
-export const StatusBadge = ({ card }) => {
+// compact: a small badge for a card in the search grid.
+export const StatusBadge = ({ card, compact }) => {
     const status = statusOf(card)
     if (!status) return null
-    const label = status === "Forbidden" ? "FORBIDDEN" : `${status.toUpperCase()} · ${limitOf(card)}`
+    const label = compact
+        ? (status === "Forbidden" ? "FORBIDDEN" : `${status === "Limited" ? "LIMITED" : "SEMI"} · ${limitOf(card)}`)
+        : (status === "Forbidden" ? "FORBIDDEN" : `${status.toUpperCase()} · ${limitOf(card)}`)
     return (
         <View pointerEvents="none" accessibilityLabel={`${status}${status === "Forbidden" ? "" : `, at most ${limitOf(card)}`}`}
-            style={{ position: "absolute", top: "38%", alignSelf: "center", paddingVertical: 4, paddingHorizontal: 12, borderRadius: 14, backgroundColor: BADGE_COLORS[status], borderWidth: 2, borderColor: "#FFF" }}>
-            <Text style={{ color: "#FFF", fontWeight: "900", fontSize: 15, letterSpacing: 0.5 }}>{label}</Text>
+            style={{ position: "absolute", top: compact ? 4 : "38%", alignSelf: "center", paddingVertical: compact ? 2 : 4, paddingHorizontal: compact ? 6 : 12, borderRadius: 14, backgroundColor: BADGE_COLORS[status], borderWidth: compact ? 1 : 2, borderColor: "#FFF" }}>
+            <Text style={{ color: "#FFF", fontWeight: "900", fontSize: compact ? 9 : 15, letterSpacing: 0.5 }}>{label}</Text>
         </View>
     )
 }
