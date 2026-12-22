@@ -78,3 +78,20 @@ test('"It cannot attack this turn" marks the summon step', () => {
   const steps = parseActions(c).steps;
   assert.ok(steps.some((s) => s.noAttackThisTurn), JSON.stringify(steps));
 });
+
+test('effects that target skip cards that can\'t be targeted', async () => {
+  const { candidates } = await import('../shared/card-actions.js');
+  const { describeRestrictions, restrictionLabels } = await import('../shared/restrictions.js');
+  const shy = card('Shy Monster', 'Your opponent cannot target this card with card effects.');
+  const mine = board(shy), theirs = board(obelisk, spear);
+  const target = { do: 'move', pick: { from: ['monsters'], side: 'both', filter: {}, n: 1, target: true }, to: 'graveyard' };
+  const names = (step) => candidates({ mine, theirs, step }).map((o) => o.card.name).sort();
+  assert.deepEqual(names(target), ['Shy Monster', 'Spear Dragon'], 'Obelisk out; my own Shy Monster still in');
+  assert.deepEqual(names({ ...target, pick: { ...target.pick, target: false } }), ['Obelisk the Tormentor', 'Shy Monster', 'Spear Dragon'], 'not targeting: all');
+  const facedown = board({ ...obelisk, set: true });
+  assert.equal(candidates({ mine: board(), theirs: facedown, step: target }).length, 1, 'face-down: its text doesn\'t apply');
+  assert.ok(describeRestrictions(obelisk).includes("Card effects can't target it."));
+  assert.deepEqual(restrictionLabels({ ...toon, summonedTurn: 2 }, 2), ["Can't attack"]);
+  assert.deepEqual(restrictionLabels(marshmallon, 2), ['Battle-proof']);
+  assert.deepEqual(restrictionLabels(obelisk, 2), ['No target']);
+});

@@ -212,6 +212,29 @@ export function canBeTargeted(card, { byOwner }) {
   return u === 'opponent' ? !!byOwner : false;
 }
 
+// A card's restrictions in plain sentences, for Examine. turn: duel.turn, for this turn's ones.
+export function describeRestrictions(card, turn) {
+  if (!card) return [];
+  const r = restrictionsOf(card);
+  const out = [];
+  if (r.cannotAttack) out.push("Can't attack.");
+  if (r.cannotAttackTurnSummoned) out.push(card.summonedTurn === turn ? "Can't attack this turn: it was Summoned this turn." : "Can't attack the turn it's Summoned.");
+  if (card.noAttackTurn === turn) out.push("Can't attack this turn.");
+  if (r.cannotAttackDirectly) out.push("Can't attack directly.");
+  if (r.canAttackDirectly) out.push('Can attack directly.');
+  if (r.othersCannotAttack) out.push("Your other monsters can't attack.");
+  if (r.cannotBeAttacked) out.push("Can't be attacked.");
+  if (r.indestructibleByBattle) out.push("Can't be destroyed by battle.");
+  if (r.piercing) out.push('Inflicts piercing damage.');
+  if (r.noBattleDamage) out.push('Its controller takes no battle damage from its battles.');
+  if (r.untargetable) out.push(r.untargetable === 'both' ? "Card effects can't target it." : "Your opponent's card effects can't target it.");
+  if (r.neitherPlayerSpecialSummons) out.push("Neither player can Special Summon while it's face-up.");
+  if (r.cannotNormalSummon) out.push("Can't be Normal Summoned or Set.");
+  if (r.cannotNormalSet && !r.cannotNormalSummon) out.push("Can't be Normal Set.");
+  if (r.cannotSpecialSummon) out.push("Can't be Special Summoned.");
+  return out;
+}
+
 // Short labels for a card's restrictions, for showing on it ("Can't attack", "Piercing").
 export function restrictionLabels(card, turn) {
   const r = restrictionsOf(card);
@@ -219,8 +242,9 @@ export function restrictionLabels(card, turn) {
   if (r.cannotAttack || card.noAttackTurn === turn || (r.cannotAttackTurnSummoned && card.summonedTurn === turn)) out.push("Can't attack");
   if (r.indestructibleByBattle) out.push('Battle-proof');
   if (r.piercing) out.push('Piercing');
-  if (r.canAttackDirectly) out.push('Attacks directly');
-  if (r.cannotBeAttacked) out.push("Can't be attacked");
+  if (r.canAttackDirectly) out.push('Direct attack');
+  if (r.cannotBeAttacked) out.push('Unattackable');
+  if (r.untargetable && !card.set) out.push('No target');
   return out;
 }
 

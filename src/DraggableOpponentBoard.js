@@ -1,6 +1,7 @@
 import { View, TouchableOpacity, Text } from 'react-native';
 import { zoneStyle } from './utils/screenSize';
 import StatBadge from './DuelingRoomPageComponents/StatBadge'
+import RestrictionTag from './DuelingRoomPageComponents/RestrictionTag'
 import React, { PureComponent } from "react"
 import { FadeScaleImage } from "./ComplexComponents"
 import * as Haptics from 'expo-haptics';
@@ -41,7 +42,8 @@ class DraggableOpponentBoard extends PureComponent {
                             <View pointerEvents="none" accessibilityLabel={`${thatBoard.m1[cardIndex].xyzMaterials.length} Xyz Materials`} style={{ position: "absolute", right: 2, bottom: 2, width: 22, height: 22, borderRadius: 11, borderWidth: 1, borderColor: "#FFF", backgroundColor: "#B8860B", justifyContent: "center", alignItems: "center", transform: [{ rotate: "180deg" }] }}>
                                 <Text style={{ fontSize: 13, fontWeight: "bold", color: "#FFF" }}>{thatBoard.m1[cardIndex].xyzMaterials.length}</Text>
                             </View>}
-                        {boardsRetrieved === true && this.props.statsAt && <StatBadge stats={this.props.statsAt(cardIndex)} />}
+                        {boardsRetrieved === true && this.props.statsAt && <StatBadge stats={this.props.statsAt(cardIndex)} upsideDown />}
+                        {boardsRetrieved === true && <RestrictionTag card={thatBoard.m1[cardIndex]} turn={this.props.turn} upsideDown />}
                     </TouchableOpacity>))}
                 <TouchableOpacity style={{ ...styles.viewStyles, borderWidth: 0 }} onLongPress={requestAccessToOpponentGraveyard} >
                     {boardsRetrieved === true && thatGraveyard.length > 0 && <FadeScaleImage source={{ uri: thatGraveyard[thatGraveyard.length - 1].card_images[0].image_url_small }} resizeMode={"contain"} style={{ flex: 1, width: null, height: null }} />}

@@ -20,7 +20,8 @@ import ActionPickDialog from "./DuelingRoomPageComponents/ActionPickDialog"
 import EquipDialog from "./DuelingRoomPageComponents/EquipDialog"
 import StatBadge from "./DuelingRoomPageComponents/StatBadge"
 import { canAttack, resolveBattle, battleWrite } from "./utils/battle"
-import { attackProblems, attacksDirectly, phaseProblem, summonProblems, locksFromUsing, activeLocks } from "../server/shared/restrictions"
+import { attackProblems, attacksDirectly, phaseProblem, summonProblems, locksFromUsing, activeLocks, describeRestrictions } from "../server/shared/restrictions"
+import RestrictionTag from "./DuelingRoomPageComponents/RestrictionTag"
 import SideMenu from "./ComplexComponents/SideMenuWithButton"
 import CustomSideMenu from "./SideMenu"
 import Dialog, { DialogContent, ScaleAnimation, SlideAnimation } from './components/Dialog';
@@ -1639,6 +1640,13 @@ class DraggableDuelingRoomPage extends Component {
     toggleExaminePopup = () => {
         this.setState({ examinePopupVisible: !this.state.examinePopupVisible })
     }
+    // What the examined card's text restricts (shared/restrictions.js); nothing for a card that's
+    // face-down and not yours.
+    examinedRestrictions = () => {
+        const card = this.state.examinedCard
+        if (!card || (card.set && card.user && card.user !== this.props.user.username)) return []
+        return describeRestrictions(card, this.state.duel && this.state.duel.turn)
+    }
     examineCard = (examinedCard, zoneLocation = null) => {
         console.log("what we have to work with ...", zoneLocation)
         this.setState({ examinedCard })
@@ -2125,7 +2133,7 @@ class DraggableDuelingRoomPage extends Component {
                         scrollEnabled={true}
                         style={{ position: "absolute", top: -90, left: 0, right: 0, zIndex: 5, transform: [{ rotate: '180deg' }] }} />
                     <View style={{ flex: 12 / 32, flexDirection: 'row', flexWrap: 'wrap', justifyContent: "center", alignItems: "flex-start", transform: [{ rotate: '180deg' }] }}>
-                        <DraggableOpponentBoard windowKey={this.state.windowKey} statsAt={(i) => this.statsAt(thatBoard, i)} highlightCard={this.highlightCard} examineCard={this.examineCard} boardsRetrieved={boardsRetrieved} thatBanishedZone={thatBanishedZone} thatBoard={this.state[thatBoard]} thatGraveyard={thatGraveyard} requestAccessToOpponentGraveyard={this.requestAccessToOpponentGraveyard} />
+                        <DraggableOpponentBoard windowKey={this.state.windowKey} statsAt={(i) => this.statsAt(thatBoard, i)} turn={this.state.duel && this.state.duel.turn} highlightCard={this.highlightCard} examineCard={this.examineCard} boardsRetrieved={boardsRetrieved} thatBanishedZone={thatBanishedZone} thatBoard={this.state[thatBoard]} thatGraveyard={thatGraveyard} requestAccessToOpponentGraveyard={this.requestAccessToOpponentGraveyard} />
                     </View>
                     <View style={{ flex: 20 / 32, flexDirection: 'row', flexWrap: 'wrap', justifyContent: "center", alignItems: "flex-end" }}>
                         {[1, 2].map(cardIndex => (
@@ -2214,6 +2222,7 @@ class DraggableDuelingRoomPage extends Component {
                             <View key={cardIndex} style={{ ...styles.viewStyles, borderColor: boardsRetrieved === true && this.state[thisBoard].m1[cardIndex].highlighted ? "red" : "black" }} onLayout={this.storeZoneLocations} collapsable={false} ref={view => { this[`_m1${cardIndex}`] = view }}>
                                 {boardsRetrieved === true && this.state[thisBoard].m1[cardIndex].exists && <DraggableCardOnField  {...draggableCardOnFieldProps} zoneLocation={["m1", cardIndex]} item={this.state[thisBoard].m1[cardIndex]} />}
                             {boardsRetrieved === true && <StatBadge stats={this.statsAt(thisBoard, cardIndex)} />}
+                            {boardsRetrieved === true && <RestrictionTag card={this.state[thisBoard].m1[cardIndex]} turn={this.state.duel && this.state.duel.turn} />}
                             </View>))}
                         <TouchableOpacity style={{ ...styles.viewStyles, borderWidth: 0 }} onPress={this.toggleGraveyardPopup} onLongPress={this.handleGraveyardLongPress} disabled={boardsRetrieved && this.state[this.state.thisBoard].graveyard.length === 0}>
                             {boardsRetrieved === true && thisGraveyard.length > 0 && <FadeScaleImage storedCards={this.props.storedCards} source={{ uri: thisGraveyard[thisGraveyard.length - 1].card_images[0].image_url_small }} resizeMode={"contain"} style={{ flex: 1, width: null, height: null }} />}
@@ -2328,11 +2337,15 @@ class DraggableDuelingRoomPage extends Component {
                                         resizeMode="contain"
                                         style={{
                                             // Smaller when its Xyz Materials are shown underneath.
-                                            height: Dimensions.get("window").height * ((this.state.examinedCard.xyzMaterials || []).length ? 0.56 : 0.70),
+                                            height: Dimensions.get("window").height * ((this.state.examinedCard.xyzMaterials || []).length ? 0.56 : this.examinedRestrictions().length ? 0.62 : 0.70),
                                             width: Dimensions.get("window").width * 0.70
                                         }}
                                     />}
                                 </TouchableOpacity>
+                                {this.examinedRestrictions().length > 0 &&
+                                    <View style={{ marginTop: 8, width: Dimensions.get("window").width * 0.78, backgroundColor: "rgba(0,0,0,0.6)", borderRadius: 8, padding: 8 }}>
+                                        {this.examinedRestrictions().map(line => <Text key={line} style={{ fontSize: 13, color: "#FFF", fontWeight: "600" }}>{`• ${line}`}</Text>)}
+                                    </View>}
                                 {this.state.examinedCard && (this.state.examinedCard.xyzMaterials || []).length > 0 &&
                                     <View style={{ marginTop: 10, width: XYZ_ROW_WIDTH(), alignItems: "center" }}>
                                         <Text style={{ fontSize: 15, fontWeight: "bold", color: "#FFF", marginBottom: 6 }}>{`Xyz Materials (${this.state.examinedCard.xyzMaterials.length})`}</Text>
