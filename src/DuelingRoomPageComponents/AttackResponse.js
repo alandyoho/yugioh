@@ -21,7 +21,7 @@ function defenderLines(attacker, target, attackerName) {
     if (r.damageToDefender) lines.push(`You take ${r.damageToDefender} damage.`)
     if (r.damageToAttacker) lines.push(`${attackerName} takes ${r.damageToAttacker} damage.`)
     if (lines.length === (r.flip ? 1 : 0)) lines.push("Neither monster is destroyed and no damage is dealt.")
-    return lines
+    return [...lines, ...(r.notes || [])]
 }
 
 const imageOf = (card) => (card.card_images && card.card_images[0] && card.card_images[0].image_url_small) || card.image_url_small || null

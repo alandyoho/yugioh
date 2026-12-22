@@ -9,6 +9,8 @@ const CARD_BACK = require("../../assets/default_card.png")
 // decides whether it resolves (AttackResponse).
 // Light checking, like the rest of the app: a warning, not a block, where a card effect could
 // make it legal (attacking twice, or directly while the opponent has monsters).
+//   problemsFor(targetIndex | null)  why this attack breaks a restriction (shared/restrictions.js)
+//   attacksDirectly                  the attacker's text lets it attack directly anyway
 export default class BattleDialog extends Component {
     state = { targetIndex: null, direct: false }
     componentDidUpdate(prev) {
@@ -22,6 +24,7 @@ export default class BattleDialog extends Component {
         return [1, 2, 3, 4, 5].filter(i => row[i] && row[i].exists).map(i => ({ index: i, card: row[i] }))
     }
     choose = (index) => this.setState({ targetIndex: index, direct: false })
+    problems = (targetIndex) => (this.props.problemsFor ? this.props.problemsFor(targetIndex) : [])
     attack = () => this.props.onAttack(this.state.direct ? null : this.state.targetIndex)
 
     renderTargets(targets) {
@@ -34,11 +37,12 @@ export default class BattleDialog extends Component {
                             <Image source={card.set ? CARD_BACK : { uri: card.card_images[0].image_url_small }} style={[styles.targetImage, card.defensePosition && styles.sideways]} resizeMode="contain" />
                             <Text style={styles.targetName} numberOfLines={2}>{card.set ? "Face-down monster" : card.name}</Text>
                             {!card.set && <Text style={styles.targetStats}>{card.defensePosition ? `DEF ${defOf(card)}` : `ATK ${atkOf(card)}`}</Text>}
+                            {this.problems(index).some(p => /can't be attacked/.test(p)) && <Text style={styles.targetWarning}>Can't be attacked</Text>}
                         </TouchableOpacity>
                     ))}
                 </ScrollView>
                 <TouchableOpacity onPress={() => this.setState({ direct: true, targetIndex: null })}>
-                    <Text style={styles.link}>Attack directly anyway (a card lets it)</Text>
+                    <Text style={styles.link}>{this.props.attacksDirectly ? `Attack directly (${this.props.attacker.name} can)` : "Attack directly anyway (a card lets it)"}</Text>
                 </TouchableOpacity>
             </React.Fragment>
         )
@@ -58,7 +62,8 @@ export default class BattleDialog extends Component {
                 <Text style={styles.heading}>{heading}</Text>
                 {target && !target.set && (target.statChanges || []).length > 0 && <Text style={styles.changes}>{`${target.name} includes ${describeChanges(target.statChanges)}`}</Text>}
                 {lines.map((line, i) => <Text key={i} style={styles.line}>{line}</Text>)}
-                {!target && this.targets().length > 0 && <Text style={styles.warning}>{opponentName} controls monsters, so this needs a card effect.</Text>}
+                {!target && this.targets().length > 0 && !this.props.attacksDirectly && <Text style={styles.warning}>{opponentName} controls monsters, so this needs a card effect.</Text>}
+                {this.problems(target ? this.state.targetIndex : null).map(p => <Text key={p} style={styles.warning}>{p}</Text>)}
                 <Text style={styles.note}>{opponentName} can respond before it resolves.</Text>
             </React.Fragment>
         )
@@ -80,7 +85,7 @@ export default class BattleDialog extends Component {
                         {(attacker.statChanges || []).length > 0 && <Text style={styles.changes}>{`Includes ${describeChanges(attacker.statChanges)}`}</Text>}
                         {alreadyAttacked && <Text style={styles.warning}>{attacker.name} has already attacked this turn.</Text>}
                         {ready ? this.renderPreview(target) : this.renderTargets(targets)}
-                        {ready && <TouchableOpacity onPress={this.attack} style={[styles.button, styles.attack]}><Text style={styles.buttonText}>Declare Attack</Text></TouchableOpacity>}
+                        {ready && <TouchableOpacity onPress={this.attack} style={[styles.button, styles.attack]}><Text style={styles.buttonText}>{this.problems(direct ? null : targetIndex).length ? "Declare Attack Anyway" : "Declare Attack"}</Text></TouchableOpacity>}
                         <View style={styles.row}>
                             {ready && targets.length > 0 && <TouchableOpacity onPress={() => this.setState({ targetIndex: null, direct: false })} style={styles.small}><Text style={styles.smallText}>Back</Text></TouchableOpacity>}
                             <TouchableOpacity onPress={onCancel} style={styles.small}><Text style={styles.smallText}>Cancel</Text></TouchableOpacity>
@@ -105,6 +110,7 @@ const styles = StyleSheet.create({
     sideways: { transform: [{ rotate: "90deg" }] },
     targetName: { fontSize: 11, fontWeight: "700", textAlign: "center", marginTop: 4 },
     targetStats: { fontSize: 11, color: "#555" },
+    targetWarning: { fontSize: 10, color: "#B00020", fontWeight: "800", textAlign: "center" },
     link: { marginTop: 8, fontSize: 13, color: "#1E5BD8", textAlign: "center" },
     heading: { fontSize: 16, fontWeight: "800", marginBottom: 6 },
     line: { fontSize: 15, marginVertical: 2 },

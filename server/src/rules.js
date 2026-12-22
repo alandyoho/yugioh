@@ -170,7 +170,34 @@ export function applyBanishOnLeaveRule(previous, next) {
   return result;
 }
 
+// Records the turn a monster arrived face-up in a Monster Zone (card.summonedTurn), for cards
+// that "cannot attack the turn they are Summoned" (shared/restrictions.js). However it got
+// there: Normal, Tribute, Special, Xyz or Fusion Summon, or an effect. A monster Set face-down
+// isn't Summoned, and flipping one face-up later doesn't count.
+export function applySummonTurnRule(previous, next) {
+  const turn = next && next.duel && next.duel.turn;
+  if (!turn) return next;
+  let out = next;
+  for (const board of ['hostBoard', 'guestBoard']) {
+    const row = next[board] && next[board].m1;
+    if (!Array.isArray(row)) continue;
+    const before = (previous && previous[board] && previous[board].m1) || [];
+    let changed = null;
+    row.forEach((slot, i) => {
+      const card = slot && slot.card ? slot.card : slot;
+      if (!card || !card.exists || card.set || card.summonedTurn === turn) return;
+      const old = before[i] && before[i].card ? before[i].card : before[i];
+      const arrived = !(old && old.exists && old.id === card.id);
+      if (!arrived) return;
+      changed = changed || [...row];
+      changed[i] = { ...card, summonedTurn: turn };
+    });
+    if (changed) out = { ...out, [board]: { ...out[board], m1: changed } };
+  }
+  return out;
+}
+
 export function applyRoomRules(previous, next, options) {
   const linked = applyBondRule(previous, next);
-  return applyDuelRules(previous, applyBanishOnLeaveRule(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, linked)))), options);
+  return applyDuelRules(previous, applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, linked))))), options);
 }

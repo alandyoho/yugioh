@@ -487,10 +487,18 @@ export function parseActions(card) {
   const BOND = /^When this card (?:leaves the field|is destroyed), destroy (?:that monster|the equipped monster|that target|the target|it)\.?$/i;
   const BOND_BACK = /^When (?:that monster|the equipped monster|that target|the target) (?:is destroyed|leaves the field), destroy this card\.?$/i;
   const BANISH = /^(?:If Summoned this way, )?banish it when it leaves the field\.?$/i;
+  // "It cannot attack this turn." after a Special Summon: the summoned monster can't attack
+  // (step.noAttackThisTurn; the duel screen marks it, see shared/restrictions.js).
+  const NO_ATTACK = /^(?:It|That monster|They|Those monsters) cannot (?:declare an )?attack this turn\.?$/i;
+  const NO_ATTACK_BUT = /^but (?:it|that monster|they|those monsters) cannot (?:declare an )?attack(?: this turn)?$/i;
   const lastSummon = () => { const e = effects[effects.length - 1]; return e && [...e.steps].reverse().find((st) => st.do === 'move' && st.to === 'field' && !st.pick.self); };
   for (const sentence of sentences) {
     const plain = unmark(sentence).trim();
     if ((BOND.test(plain) || BOND_BACK.test(plain)) && lastSummon()) { lastSummon().bond = true; continue; }
+    if (NO_ATTACK.test(plain) && effects.length && [...effects[effects.length - 1].steps].reverse().find((st) => st.to === 'field')) {
+      [...effects[effects.length - 1].steps].reverse().find((st) => st.to === 'field').noAttackThisTurn = true;
+      continue;
+    }
     if (BANISH.test(plain) && effects.length && [...effects[effects.length - 1].steps].reverse().find((st) => st.to === 'field')) {
       [...effects[effects.length - 1].steps].reverse().find((st) => st.to === 'field').banishOnLeave = true;
       continue;
@@ -506,6 +514,8 @@ export function parseActions(card) {
     if (but > 0) { restriction = body.slice(but).replace(/^,\s+/, ''); body = body.slice(0, but); }
     let banishOnLeave = false;
     if (restriction && /^but banish it when it leaves the field$/i.test(restriction)) { banishOnLeave = true; restriction = null; }
+    let noAttack = false;
+    if (restriction && NO_ATTACK_BUT.test(restriction)) { noAttack = true; restriction = null; }
     const clauses = splitClauses(body);
     let target = null;
     const got = [];
@@ -519,6 +529,10 @@ export function parseActions(card) {
     if (ok && got.length && banishOnLeave) {
       const summon = [...got].reverse().find((st) => st.to === 'field');
       if (summon) summon.banishOnLeave = true; else ok = false;
+    }
+    if (ok && got.length && noAttack) {
+      const summon = [...got].reverse().find((st) => st.to === 'field');
+      if (summon) summon.noAttackThisTurn = true; else ok = false;
     }
     if (ok && got.length) {
       const note = restriction ? restriction.charAt(0).toUpperCase() + restriction.slice(1) : null;

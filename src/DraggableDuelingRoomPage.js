@@ -20,6 +20,7 @@ import ActionPickDialog from "./DuelingRoomPageComponents/ActionPickDialog"
 import EquipDialog from "./DuelingRoomPageComponents/EquipDialog"
 import StatBadge from "./DuelingRoomPageComponents/StatBadge"
 import { canAttack, resolveBattle, battleWrite } from "./utils/battle"
+import { attackProblems, attacksDirectly, phaseProblem, summonProblems, locksFromUsing, activeLocks } from "../server/shared/restrictions"
 import SideMenu from "./ComplexComponents/SideMenuWithButton"
 import CustomSideMenu from "./SideMenu"
 import Dialog, { DialogContent, ScaleAnimation, SlideAnimation } from './components/Dialog';
@@ -516,8 +517,24 @@ class DraggableDuelingRoomPage extends Component {
                     p.zone = "taken"
                     mine = { ...mine, hand: r.hand, graveyard: r.graveyard }
                 }
+                if (step.to === "field" && step.do === "move") {
+                    for (const p of picks) {
+                        const from = { hand: "hand", graveyard: "graveyard", banished: "banished", taken: "deck" }[p.zone] || p.zone
+                        if (!(await this.confirmSummon(p.card, "special", from))) throw stop(null)
+                    }
+                }
                 const position = step.to === "field" && !step.position && step.do === "move" ? await this.askPosition(picks.map(p => p.card.name).join(", ")) : null
                 const r = applyStep({ mine, theirs, step, picks, me, opponent: them, position })
+                // "It cannot attack this turn": mark the monsters this step summoned.
+                if (step.noAttackThisTurn && r.placed.length && this.state.duel) {
+                    const m1 = [...r.mine.m1]
+                    for (const { index, id } of r.placed) {
+                        const slot = m1[index]
+                        const here = slot && slot.card ? slot.card : slot
+                        if (here && here.id === id) m1[index] = { ...here, noAttackTurn: this.state.duel.turn }
+                    }
+                    r.mine = { ...r.mine, m1 }
+                }
                 lastPicks = picks
                 lastMoved = r.moved
                 // Call of the Haunted and the like: tie this card to the monster it summoned.
@@ -555,7 +572,14 @@ class DraggableDuelingRoomPage extends Component {
         } catch (error) {
             if (!error.quiet) Alert.alert(`Couldn't finish ${card.name}`, error.message)
         }
-        if (done.length) await this.updateDuel({ "duel.event": { by: me, kind: "effect", name: card.name, steps: done } }).catch(() => { })
+        if (done.length) {
+            const { duel } = this.state
+            const locks = duel ? locksFromUsing(card, { by: me, turn: duel.turn }) : []
+            const fields = { "duel.event": { by: me, kind: "effect", name: card.name, steps: done } }
+            // Soul Charge and the like: no Battle Phase (or no Special Summons) for the rest of the turn.
+            if (locks.length) fields["duel.locks"] = [...activeLocks(duel), ...locks]
+            await this.updateDuel(fields).catch(() => { })
+        }
         this.runningEffect = false
     }
     finishEquip = async (side, index) => {
@@ -604,7 +628,14 @@ class DraggableDuelingRoomPage extends Component {
         if (!duel || duel.result || duel.turnPlayer !== me || advancingPhase) return
         this.setState({ advancingPhase: true })
         try {
-            const next = nextPhaseOf(duel)
+            let next = nextPhaseOf(duel)
+            const problem = next && phaseProblem(next, duel, me)
+            if (problem) {
+                // Light checking: skip the Battle Phase, or go into it anyway.
+                const choice = await this.askChoice("No Battle Phase", problem, ["Skip to Main Phase 2", "Enter It Anyway"])
+                if (choice == null) return this.setState({ advancingPhase: false })
+                if (choice === 0) next = "main2"
+            }
             if (next) {
                 await this.updateDuel({ "duel.phase": next })
             } else {
@@ -638,6 +669,28 @@ class DraggableDuelingRoomPage extends Component {
     isOverOpponent = (pageY) => pageY < (this.rootOffset ? this.rootOffset.y : 0) + Dimensions.get("window").height * 12 / 32
     setAttackHover = (attackHover) => this.setState({ attackHover })
     declareAttack = (zoneLocation) => this.setState({ battle: { attackerIndex: zoneLocation[1] }, attackHover: false })
+    // What the cards' own text says against this attack (shared/restrictions.js), for BattleDialog.
+    attackProblemsFor = (targetIndex) => {
+        const { battle, thisBoard, thatBoard, duel } = this.state
+        if (!battle) return []
+        const target = targetIndex == null ? null : this.statCard(thatBoard, targetIndex)
+        return attackProblems({ attacker: this.statCard(thisBoard, battle.attackerIndex), attackerIndex: battle.attackerIndex, target, mine: this.state[thisBoard], theirs: this.state[thatBoard], turn: duel && duel.turn })
+    }
+    // A question with a few answers: resolves to the chosen index, or null for Cancel.
+    askChoice = (title, message, answers) => new Promise(resolve => {
+        Alert.alert(title, message, [
+            { text: "Cancel", style: "cancel", onPress: () => resolve(null) },
+            ...answers.map((text, i) => ({ text, onPress: () => resolve(i) })),
+        ], { cancelable: true, onDismiss: () => resolve(null) })
+    })
+    // Light checking for summons: explains what the card's text says, and asks.
+    confirmSummon = async (card, how, from) => {
+        const { thisBoard, thatBoard, duel } = this.state
+        const problems = summonProblems(card, { how, from, boards: [this.state[thisBoard], this.state[thatBoard]], duel, username: this.props.user.username })
+        if (!problems.length) return true
+        const word = how === "set" ? "Set" : how === "special" ? "Special Summon" : "Normal Summon"
+        return (await this.askChoice(`${word} anyway?`, problems.join(" "), [`${word} Anyway`])) === 0
+    }
     // Declare the attack; the defender decides whether it resolves (answerAttack on their side).
     attack = async (targetIndex) => {
         const { battle, thisBoard, thatBoard, duel } = this.state
@@ -949,6 +1002,11 @@ class DraggableDuelingRoomPage extends Component {
             this.toggleAppropriateZone(startCardZone)
             return this.beginXyzSummon(card, endCardIndex, { from: xyzSources[startCardZone], board: startBoard })
         }
+        // A monster dragged onto a Monster Zone from a pile is Special Summoned: check its text.
+        const summonFrom = { MainDeckView: "deck", SendToGraveyard: "graveyard", SendToBanishedZone: "banished", ExtraDeckView: "extraDeck" }[startCardZone]
+        if (summonFrom && endCardZone === "m1" && /Monster/.test(card.type || "") && !(await this.confirmSummon(card, "special", summonFrom))) {
+            return this.toggleAppropriateZone(startCardZone)
+        }
         if (startCardZone === "MainDeckView") {
             await this.deckOp("take", { pile: "mainDeck", id: card.id })
         } else if (startCardZone === "SendToGraveyard") {
@@ -1251,6 +1309,8 @@ class DraggableDuelingRoomPage extends Component {
                 await alterBoard({ location: [thisBoard, cardZone], hostUsername: this.state.hostedBy, zone: boardCopy[cardZone] })
                 await alterBoard({ location: [thisBoard, "hand"], hostUsername: this.state.hostedBy, zone: filteredHand })
             }
+        } else if (cardZone === "m1" && /Monster/.test(card.type || "") && !(await this.confirmSummon(card, requestType === "Set" ? "set" : requestType === "SpecialSummon" ? "special" : "normal", "hand"))) {
+            return
         } else if (this.isNormalSummon(card, cardZone, requestType) && !(await this.confirmNormalSummon())) {
             return
         } else if (cardZone === "m1" && (requestType === "NormalSummon" || requestType === "Set") && tributesNeeded(card) > 0) {
@@ -2024,6 +2084,8 @@ class DraggableDuelingRoomPage extends Component {
                         alreadyAttacked={!!(this.state.battle && this.state.duel && (this.state.duel.attacks || []).includes(this.state.battle.attackerIndex))}
                         opponentBoard={this.state.battle ? this.withStats(thatBoard) : this.state[thatBoard]}
                         opponentName={(this.state.opponentData && this.state.opponentData.username) || "Your opponent"}
+                        problemsFor={this.attackProblemsFor}
+                        attacksDirectly={!!(this.state.battle && attacksDirectly(this.statCard(thisBoard, this.state.battle.attackerIndex)))}
                         onAttack={this.attack}
                         onCancel={() => this.setState({ battle: null })} />}
                     {boardsRetrieved && <LifePointsCalculator

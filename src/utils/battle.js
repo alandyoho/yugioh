@@ -1,6 +1,8 @@
 // Battle: what happens when one monster attacks another, or attacks directly.
 // Pure functions, so the duel screen and tests share them.
 
+import { applyRestrictions } from "../../server/shared/restrictions"
+
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0)
 export const atkOf = (card) => num(card && card.atk)
 export const defOf = (card) => num(card && card.def)
@@ -10,8 +12,15 @@ const toGraveyard = (card) => ({ ...card, exists: false, set: false, defensePosi
 // Can this monster declare an attack? (Face-up Attack Position, in a Monster Zone.)
 export const canAttack = (card) => !!(card && card.exists && !card.set && !card.defensePosition)
 
-// The outcome of an attack. target is null for a direct attack.
+// The outcome of an attack. target is null for a direct attack. Includes what the two monsters'
+// own text changes (shared/restrictions.js): can't be destroyed by battle, piercing damage, no
+// battle damage; result.notes says what changed.
 export function resolveBattle(attacker, target) {
+    return applyRestrictions(plainBattle(attacker, target), attacker, target)
+}
+
+// The outcome from ATK and DEF alone.
+function plainBattle(attacker, target) {
     const a = atkOf(attacker)
     if (!target) return { direct: true, damageToDefender: a, damageToAttacker: 0, attackerDestroyed: false, targetDestroyed: false, flip: false }
     const flip = !!target.set
@@ -48,7 +57,7 @@ export function describeBattle(attacker, target, result, opponentName) {
     if (result.damageToDefender) lines.push(`${opponentName} takes ${result.damageToDefender} damage.`)
     if (result.damageToAttacker) lines.push(`You take ${result.damageToAttacker} damage.`)
     if (lines.length === (result.flip ? 1 : 0)) lines.push("Neither monster is destroyed and no damage is dealt.")
-    return lines
+    return [...lines, ...(result.notes || [])]
 }
 
 // The room fields to write for an attack. boards: { mine, theirs } (copies are made).
