@@ -19,6 +19,11 @@
 //                                        // ATK/DEF changes that last until the end of the turn
 //                                        // ('turn'), the Battle Phase ('battle') or the next turn
 //                                        // ('nextTurn'); see shared/stats.js. Dropped here when due.
+//     locks: [{ by, turn, kind, source }]
+//                                        // a player's own restrictions for the rest of a turn,
+//                                        // from using a card (Soul Charge: kind 'noBattlePhase';
+//                                        // Pot of Duality: 'noSpecialSummon'); see
+//                                        // shared/restrictions.js. Dropped here when the turn ends.
 //     event: { by, kind, ... }           // an attack step or a Tribute Summon (EVENTS), logged and removed
 //     result: null | { winner, loser, reason }   // winner and loser are null for a draw
 //     log: [{ at, text }]                // oldest first, last LOG_LIMIT entries
@@ -273,6 +278,11 @@ export function applyDuelRules(previous, next, { now = Date.now(), random = Math
     duel.boosts = duel.boosts.filter((b) => b.until !== 'battle');
   }
   if (!duel.boosts.length) delete duel.boosts;
+  if (duel.locks !== undefined) {
+    duel.locks = (Array.isArray(duel.locks) ? duel.locks : []).slice(-20)
+      .filter((l) => l && typeof l.by === 'string' && typeof l.kind === 'string' && l.turn === duel.turn);
+    if (!duel.locks.length) delete duel.locks;
+  }
   if (newTurn) {
     lines.push(`Turn ${duel.turn}: ${duel.turnPlayer}'s turn.`);
     duel.attacks = [];
