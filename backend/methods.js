@@ -1,3 +1,4 @@
+import { limitOf } from '../server/shared/banlist'
 import { firestore, auth, storage, FieldValue, serverNow } from "./client"
 import { isExtraDeckCard } from "../src/utils/extraDeck"
 
@@ -155,10 +156,16 @@ const uploadImageAsync = async (imageUrl, id) => {
         return imageUrl
     }
 }
+// Adds a card to a deck, or sets its quantity (obj.val). Returns a reason instead when the 2014
+// Forbidden & Limited list doesn't allow it: "forbidden", or "max quantity reached" when the deck
+// already has as many copies as that card may have (counted by name, across both decks).
 const addCardsToDeck = async (obj) => {
-    //check if card exists in "deck" model
-    //if exists, increase quantity property by one 
-    //else add card to deck model and set quantity property to 1
+    if (limitOf(obj.card) === 0) return "forbidden"
+    if (obj.val === undefined) {
+        const { mainDeck = [], extraDeck = [] } = (await retrieveCardsFromDeck(obj)) || {}
+        const copies = [...mainDeck, ...extraDeck].filter(card => card.name === obj.card.name).reduce((n, card) => n + (Number(card.quantity) || 1), 0)
+        if (copies >= limitOf(obj.card)) return "max quantity reached"
+    }
     console.log("beans, toast", obj)
     const cardRef = firestore.collection('cards').doc(obj.card.id)
     let oldImgs = obj.card.card_images[0]
@@ -196,14 +203,8 @@ const addCardsToDeck = async (obj) => {
         //check if card exists in "deck" model
         //if exists, increase quantity property by one 
 
-        let maxQuant = 3
-        if ('banlist_info' in obj.card) {
-            if (obj.card["banlist_info"]["ban_tcg"] == "Limited") {
-                maxQuant = 1
-            } else if (obj.card["banlist_info"]["ban_tcg"] == "Semi-Limited") {
-                maxQuant = 2
-            }
-        }
+        // The April 2014 list's limit (server/shared/banlist.js), not today's (banlist_info).
+        const maxQuant = limitOf(obj.card)
         if (filt.length) {
             // Adding from search passes no val: that means one more copy. (It used to save
             // the quantity as undefined, which showed as "x" and made the totals "NaN".)
@@ -234,14 +235,8 @@ const addCardsToDeck = async (obj) => {
         const { mainDeck } = await retrieveCardsFromDeck(obj)
         const filt = mainDeck.filter(card => card.id == obj.card.id)
 
-        let maxQuant = 3
-        if ('banlist_info' in obj.card) {
-            if (obj.card["banlist_info"]["ban_tcg"] == "Limited") {
-                maxQuant = 1
-            } else if (obj.card["banlist_info"]["ban_tcg"] == "Semi-Limited") {
-                maxQuant = 2
-            }
-        }
+        // The April 2014 list's limit (server/shared/banlist.js), not today's (banlist_info).
+        const maxQuant = limitOf(obj.card)
         //check if card exists in "deck" model
         //if exists, increase quantity property by one 
         if (filt.length) {

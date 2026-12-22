@@ -13,7 +13,14 @@ const saved = {
   extraDeck: [{ id: 9, name: 'Utopia', quantity: 1 }, { id: 8, name: 'Gaia Dragon', quantity: 1 }],
 };
 const room = () => ({ host: 'yugi', opponent: 'kaiba', hostBoard: { hand: [], graveyard: [] }, guestBoard: { hand: [], graveyard: [] }, duel: { startedAt: 100 } });
-const go = (state, request, username = 'yugi') => applyDeckRequest({ room: state.room, stored: state.stored, username, request, loadDeck: () => saved, random: () => 0.3 });
+// These tests use a small deck to keep the counts easy to follow, so the deck rules are left out
+// here; the tests at the end check them.
+const go = (state, request, username = 'yugi') => applyDeckRequest({ room: state.room, stored: state.stored, username, request, loadDeck: () => saved, random: () => 0.3, rules: () => [] });
+// A deck that follows the rules: 40 cards in the Main Deck.
+const legal = {
+  mainDeck: [...saved.mainDeck.filter((c) => c.name !== 'Pot of Greed'), ...Array.from({ length: 11 }, (_, i) => ({ id: 100 + i, name: `Filler ${i}`, quantity: 3, desc: '' }))],
+  extraDeck: saved.extraDeck,
+};
 
 test('start deals a hand once per duel, and a reopened screen gets the same Deck back', () => {
   let s = { room: room(), stored: null };
@@ -94,17 +101,22 @@ test('the Deck endpoint: own account only, and the private Deck is never served'
     const kaiba = await signup('kaiba@example.test');
     await call('PUT', '/db/users/yugi', { token: yugi, body: { data: { username: 'yugi', email: 'yugi@example.test' } } });
     await call('PUT', '/db/users/kaiba', { token: kaiba, body: { data: { username: 'kaiba', email: 'kaiba@example.test' } } });
-    await call('PUT', '/db/decks/yugi-Starter', { token: yugi, body: { data: saved } });
+    await call('PUT', '/db/decks/yugi-Starter', { token: yugi, body: { data: legal } });
+    await call('PUT', '/db/decks/yugi-Pots', { token: yugi, body: { data: { ...legal, mainDeck: [...legal.mainDeck, { id: 1, name: 'Pot of Greed', quantity: 1 }] } } });
     await call('PUT', '/db/rooms/yugi', { token: yugi, body: { data: { host: 'yugi', opponent: '', hostBoard: { hand: [] }, guestBoard: { hand: [] } } } });
     await call('PATCH', '/db/rooms/yugi', { token: kaiba, body: { fields: { opponent: 'kaiba' } } });
 
     assert.equal((await call('POST', '/duel/deck', { token: kaiba, body: { host: 'yugi', username: 'yugi', op: 'start', deck: 'Starter' } })).status, 403);
+    // A deck with a Forbidden card isn't dealt.
+    const refused = await call('POST', '/duel/deck', { token: yugi, body: { host: 'yugi', username: 'yugi', op: 'start', deck: 'Pots' } });
+    assert.equal(refused.status, 422);
+    assert.match(refused.body.error.message, /Pot of Greed is Forbidden/);
     const start = await call('POST', '/duel/deck', { token: yugi, body: { host: 'yugi', username: 'yugi', op: 'start', deck: 'Starter' } });
     assert.equal(start.status, 200);
-    assert.equal(start.body.mainDeck.length, 3);
+    assert.equal(start.body.mainDeck.length, 35);
     const roomNow = (await call('GET', '/db/rooms/yugi', { token: kaiba })).body.data;
     assert.equal(roomNow.hostBoard.hand.length, 5);
-    assert.equal(roomNow.hostBoard.deckCount, 3);
+    assert.equal(roomNow.hostBoard.deckCount, 35);
     assert.ok(roomNow.duel.log.some((l) => /opening hand/.test(l.text)));
     assert.equal((await call('GET', '/db/duelDecks/yugi~yugi', { token: kaiba })).status, 404);
     const draw = await call('POST', '/duel/deck', { token: yugi, body: { host: 'yugi', username: 'yugi', op: 'draw' } });
@@ -113,4 +125,17 @@ test('the Deck endpoint: own account only, and the private Deck is never served'
   } finally {
     await local.close();
   }
+});
+
+test('only a deck that follows the 2014 rules is dealt, and a duel under way keeps its Deck', () => {
+  const start = (deck, stored = null, r = room()) => applyDeckRequest({ room: r, stored, username: 'yugi', request: { op: 'start', deck: 'D' }, loadDeck: () => deck, random: () => 0.3 });
+  assert.equal(start(legal).stored.mainDeck.length, 35);
+  const tooSmall = { mainDeck: saved.mainDeck.filter((c) => c.name !== 'Pot of Greed'), extraDeck: [] };
+  assert.throws(() => start(tooSmall), (e) => e.status === 422 && /has 7 cards: it needs at least 40/.test(e.message));
+  const limited = { ...legal, mainDeck: [...legal.mainDeck, { id: 7, name: 'Dark Hole', quantity: 2 }] };
+  assert.throws(() => start(limited), /2 copies of Dark Hole: Limited cards can have at most 1/);
+  // Dealt before the deck changed: reopening the duel gets the same Deck back.
+  const dealt = start(legal);
+  const again = applyDeckRequest({ room: dealt.room, stored: dealt.stored, username: 'yugi', request: { op: 'start', deck: 'D' }, loadDeck: () => limited });
+  assert.equal(again.result.resumed, true);
 });

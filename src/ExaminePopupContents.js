@@ -2,6 +2,7 @@ import React, { Component } from 'react';
 import { TouchableOpacity, Alert, View, Image, Dimensions, StyleSheet, Text, Animated, TextInput, TouchableWithoutFeedback, Keyboard, LayoutAnimation, DeviceEventEmitter, ActivityIndicator, SectionList, Button, PanResponder } from "react-native"
 import { FlatList } from 'react-native-gesture-handler';
 import { FadeScaleImage, ShakingImage } from './ComplexComponents';
+import { limitOf, statusOf } from '../server/shared/banlist';
 
 
 class ExaminePopupContent extends Component {
@@ -72,6 +73,9 @@ class ExaminePopupContent extends Component {
                         paddingHorizontal: 20,
                         paddingVertical: 20,
                     }}>Quantity</Text>
+                    {statusOf(this.props.selectedCard) && <Text style={{ fontSize: 15, fontWeight: "700", color: "#8B0000", marginTop: -14, marginBottom: 6 }}>
+                        {limitOf(this.props.selectedCard) === 0 ? "Forbidden: remove it to use this deck" : `${statusOf(this.props.selectedCard)}: at most ${limitOf(this.props.selectedCard)}`}
+                    </Text>}
                     <FlatList
                         data={[1, 2, 3]}
                         horizontal={true}
@@ -80,14 +84,8 @@ class ExaminePopupContent extends Component {
                         keyExtractor={(item) => `${item}`}
                         renderItem={({ item, index }) => {
                             let selectedCard = this.props.selectedCard
-                            let maxQuant = 3
-                            if ('banlist_info' in selectedCard) {
-                                if (selectedCard["banlist_info"]["ban_tcg"] == "Limited") {
-                                    maxQuant = 1
-                                } else if (selectedCard["banlist_info"]["ban_tcg"] == "Semi-Limited") {
-                                    maxQuant = 2
-                                }
-                            }
+                            // The April 2014 list's limit (server/shared/banlist.js), not today's.
+                            const maxQuant = limitOf(selectedCard)
                             const saving = this.state.savingQuantity
                             return index + 1 <= maxQuant && (<TouchableOpacity disabled={saving !== null} style={{ width: 80, height: "100%", borderRadius: 10, borderColor: "black", borderWidth: 2, justifyContent: "center", alignItems: "center", margin: 10, opacity: saving !== null && saving !== item ? 0.4 : 1, backgroundColor: index + 1 == selectedCard.quantity ? "black" : "white" }} onPress={() => this.setQuantity(item)}>
                                 {saving === item ?

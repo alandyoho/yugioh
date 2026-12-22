@@ -15,6 +15,7 @@ import KeyboardSpacer from './components/KeyboardSpacer';
 import Icon from '@expo/vector-icons/Feather'
 
 import ExaminePopupContent from "./ExaminePopupContents"
+import { DeckRulesNote, explainAddResult } from "./DeckRulesNote"
 class MainDeckDeckConstructor extends Component {
     constructor(props) {
         super(props);
@@ -64,7 +65,8 @@ class MainDeckDeckConstructor extends Component {
 
 
     refreshCards = async () => {
-        const { mainDeck } = await retrieveCardsFromDeck({ username: this.props.user.username, deck: this.props.selectedDeck })
+        const deck = await retrieveCardsFromDeck({ username: this.props.user.username, deck: this.props.selectedDeck })
+        const mainDeck = (deck && deck.mainDeck) || []
         let monsters = []
         let spells = []
         let traps = []
@@ -85,7 +87,7 @@ class MainDeckDeckConstructor extends Component {
                 trapsQuant += Number(card.quantity) || 1
             }
         }
-        this.setState({ selectedDeck: this.props.selectedDeck, monsters, spells, traps, refreshing: false, quantities: { monstersQuant, spellsQuant, trapsQuant } })
+        this.setState({ selectedDeck: this.props.selectedDeck, monsters, spells, traps, refreshing: false, quantities: { monstersQuant, spellsQuant, trapsQuant }, deck })
     }
 
     search = async (cardName) => {
@@ -105,7 +107,7 @@ class MainDeckDeckConstructor extends Component {
     }
     addCard = async (card) => {
         this.animateIcon()
-        await addCardsToDeck({ username: this.props.user.username, deck: this.props.selectedDeck, card })
+        explainAddResult(await addCardsToDeck({ username: this.props.user.username, deck: this.props.selectedDeck, card }), card)
         await this.refreshCards()
     }
 
@@ -249,6 +251,7 @@ class MainDeckDeckConstructor extends Component {
                     fontSize: 20,
                     backgroundColor: "#FFF"
                 }}>Main Deck: {this.state.quantities.monstersQuant + this.state.quantities.spellsQuant + this.state.quantities.trapsQuant} cards</Text>
+                <DeckRulesNote deck={this.state.deck} />
 
                 <SectionList
                     refreshing={this.state.refreshing}

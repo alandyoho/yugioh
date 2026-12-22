@@ -1,9 +1,10 @@
 import React, { Component } from "react"
-import { StyleSheet, View, Dimensions, FlatList, Text, TouchableOpacity, Image } from 'react-native';
+import { StyleSheet, View, Dimensions, FlatList, Text, TouchableOpacity, Image, Alert, ActivityIndicator } from 'react-native';
 import Button from '../components/PlainButton';
 import Dialog, { DialogContent, DialogTitle, DialogFooter, DialogButton, ScaleAnimation } from '../components/Dialog';
 import { TextInput } from "react-native-gesture-handler";
-import { updateMainDeckInfo, retrieveDeckInfo, deleteDeck, hostDuel, joinDuel } from "../../backend/methods"
+import { updateMainDeckInfo, retrieveDeckInfo, retrieveCardsFromDeck, deleteDeck, hostDuel, joinDuel } from "../../backend/methods"
+import { deckProblems, LIST_NAME } from "../../server/shared/banlist"
 
 export default class DeckSelectPopup extends Component {
     constructor(props) {
@@ -13,6 +14,9 @@ export default class DeckSelectPopup extends Component {
             dialogVisible: false,
             deckName: "",
             decks: [],
+            // Each deck's problems under the 2014 rules, by name (missing until it has been checked).
+            problems: {},
+            checking: null,
 
         }
     }
@@ -23,9 +27,29 @@ export default class DeckSelectPopup extends Component {
         const { username } = this.props.user
         const { decks } = await retrieveDeckInfo(username)
         this.setState({ decks })
+        const problems = {}
+        await Promise.all((decks || []).map(async (deck) => {
+            try { problems[deck] = deckProblems(await retrieveCardsFromDeck({ username, deck })) } catch (err) { /* checked again when chosen */ }
+        }))
+        this.setState({ problems })
     }
 
     onPressItem = async (deck) => {
+        // Only a deck that follows the 2014 rules can be used: check it before opening the room.
+        // (The server checks again when it deals the Deck.)
+        if (this.state.checking) return
+        this.setState({ checking: deck })
+        let problems
+        try {
+            problems = deckProblems(await retrieveCardsFromDeck({ username: this.props.user.username, deck }))
+        } catch (err) {
+            this.setState({ checking: null })
+            return Alert.alert("Couldn't open that deck", "Check your connection and try again.")
+        }
+        this.setState({ checking: null, problems: { ...this.state.problems, [deck]: problems } })
+        if (problems.length) {
+            return Alert.alert(`"${deck}" can't be used yet`, `Under the ${LIST_NAME}:\n\n${problems.map((p) => `• ${p}`).join("\n")}\n\nFix it in the Deck Builder, or choose another deck.`)
+        }
         this.props.resetState()
         if (this.props.type == "Host") {
 
@@ -58,6 +82,10 @@ export default class DeckSelectPopup extends Component {
             >
                 <TouchableOpacity style={[styles.listItem, { alignSelf: "flex-start", backgroundColor: 'white' }]} onPress={() => this.onPressItem(item)}>
                     <Text style={{ fontSize: 20, alignSelf: "flex-start" }}>{item}</Text>
+                    {this.state.checking === item && <ActivityIndicator style={{ position: "absolute", right: 10, top: 10 }} />}
+                    {(this.state.problems[item] || []).length > 0 && <Text style={{ fontSize: 13, color: "#B00020", fontWeight: "700", alignSelf: "flex-start" }} numberOfLines={1}>
+                        {`Can't be used yet (${this.state.problems[item].length === 1 ? "1 problem" : `${this.state.problems[item].length} problems`})`}
+                    </Text>}
                 </TouchableOpacity>
             </View>
         )
