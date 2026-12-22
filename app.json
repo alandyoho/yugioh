@@ -24,7 +24,8 @@
           "audio"
         ],
         "NSAppTransportSecurity": {
-          "NSAllowsLocalNetworking": true
+          "NSAllowsLocalNetworking": true,
+          "NSAllowsArbitraryLoads": true
         },
         "NSLocalNetworkUsageDescription": "Connects to your yugioh server on this network."
       }
