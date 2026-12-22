@@ -12,6 +12,7 @@
 //   PUT    /files/:name  (raw body)                         upload, returns { url }
 //   POST   /files/:name/mirror  { url }                     copy a card image from YGOPRODeck, returns { url }
 //   GET    /files/:name                                     download (public, so <Image> can load it)
+//   GET    /cards/search?q=&type=&limit=                    search the card library (cardSearch.js)
 //   GET    /players                                         everyone signed up: { username, imageURL } and
 //                                                            how they relate to you (friend, request sent/received)
 //   WS     /realtime?token=...                              live document updates
@@ -32,6 +33,7 @@ import { applySet, applyUpdate, queryDocuments, BadRequestError, NotFoundError }
 import { applyRoomRules } from './rules.js';
 import { DECKS, deckId, applyDeckRequest, DeckError } from './duelDecks.js';
 import { createLimiter, DEFAULT_LIMITS, LimitError } from './limits.js';
+import { createCardSearch } from './cardSearch.js';
 
 const NO_LIMIT = { check() {}, hit() {}, clear() {}, sweep() {} };
 
@@ -151,7 +153,7 @@ function stripSecrets(collection, data) {
 
 const BOT_SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'duel-bot.js');
 
-export function createServer({ dataDir, log = console, fetchImpl = fetch, startBot = null, downloadsDir = null, inviteOnly = false, limits = {} } = {}) {
+export function createServer({ dataDir, log = console, fetchImpl = fetch, startBot = null, downloadsDir = null, inviteOnly = false, limits = {}, cardLibraryFile = null } = {}) {
   const db = openDatabase(dataDir === ':memory:' ? ':memory:' : path.join(dataDir, 'yugioh.sqlite'));
   const auth = createAuth(db);
   const uploadsDir = dataDir === ':memory:' ? fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'yugioh-uploads-')) : path.join(dataDir, 'uploads');
@@ -183,6 +185,9 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(json) });
     res.end(json);
   };
+
+  // Card search; without a card library the app searches YGOPRODeck instead.
+  const cards = createCardSearch(cardLibraryFile || (dataDir === ':memory:' ? '/nonexistent' : path.join(dataDir, 'card-library', 'cards.json')));
 
   // The practice bot's username, so it isn't offered as a friend.
   const practiceBotName = () => {
@@ -250,6 +255,15 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     };
 
     if (req.method === 'GET' && url.pathname === '/health') return send(res, 200, { ok: true, time: Date.now() });
+
+    // ---- card search (deck builder) ----
+    if (req.method === 'GET' && url.pathname === '/cards/search') {
+      requireUser();
+      const limit = Math.min(50, Math.max(1, Number(url.searchParams.get('limit')) || 20));
+      const found = cards.search({ query: url.searchParams.get('q') || '', type: url.searchParams.get('type'), limit });
+      if (found === null) throw new HttpError(503, 'No card library on this server', 'unavailable');
+      return send(res, 200, { cards: found });
+    }
 
     // ---- everyone signed up, for adding friends without searching ----
     // Only names and pictures: other players' email addresses, decks and friend lists stay private.
