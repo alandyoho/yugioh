@@ -24,7 +24,6 @@
           "audio"
         ],
         "NSAppTransportSecurity": {
-          "NSAllowsLocalNetworking": true,
           "NSAllowsArbitraryLoads": true
         },
         "NSLocalNetworkUsageDescription": "Connects to your yugioh server on this network.",
@@ -32,7 +31,7 @@
         "ITSAppUsesNonExemptEncryption": false
       },
       "appleTeamId": "EXDGWQ4Y4B",
-      "buildNumber": "1"
+      "buildNumber": "2"
     },
     "description": "",
     "plugins": [
