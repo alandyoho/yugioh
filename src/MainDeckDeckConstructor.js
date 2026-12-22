@@ -15,6 +15,9 @@ import KeyboardSpacer from './components/KeyboardSpacer';
 import Icon from '@expo/vector-icons/Feather'
 
 import ExaminePopupContent from "./ExaminePopupContents"
+import SearchFilters, { EMPTY_FILTERS, activeFilterCount } from "./components/SearchFilters"
+import SearchResultsGrid from "./components/SearchResultsGrid"
+import { cardSearchFilters } from "../backend/client"
 import { DeckRulesNote, explainAddResult, StatusBadge } from "./DeckRulesNote"
 class MainDeckDeckConstructor extends Component {
     constructor(props) {
@@ -40,7 +43,12 @@ class MainDeckDeckConstructor extends Component {
             quantities: { monstersQuant: 0, spellsQuant: 0, trapsQuant: 0 },
             shaking: false,
             searchPopupVisible: false,
-
+            // Search: filters, their choices for the section being searched, grid or carousel.
+            filters: EMPTY_FILTERS,
+            filtersOpen: false,
+            filterOptions: null,
+            resultsView: "grid",
+            searched: false,
         }
     }
 
@@ -90,13 +98,21 @@ class MainDeckDeckConstructor extends Component {
         this.setState({ selectedDeck: this.props.selectedDeck, monsters, spells, traps, refreshing: false, quantities: { monstersQuant, spellsQuant, trapsQuant }, deck })
     }
 
+    loadFilterOptions = async (type) => {
+        try {
+            const filterOptions = await cardSearchFilters(type)
+            if (type === this.searchedType) this.setState({ filterOptions })
+        } catch (err) {
+            // No card library on the server: the Filters button stays hidden.
+        }
+    }
     // Only the newest search's results are shown: an older, slower one finishing later is ignored.
-    search = async (cardName) => {
+    search = async (cardName, filters = this.state.filters) => {
         const id = (this.searchId = (this.searchId || 0) + 1)
         this.setState({ loading: true })
         try {
-            const { data: cards } = await searchCards({ name: cardName, type: this.props.navigation.state.params.type })
-            if (id === this.searchId && cards) this.setState({ cards })
+            const { data: cards } = await searchCards({ name: cardName, type: this.props.navigation.state.params.type, filters })
+            if (id === this.searchId && cards) this.setState({ cards, searched: true })
         } catch (err) {
             console.error(err)
         }
@@ -108,9 +124,80 @@ class MainDeckDeckConstructor extends Component {
     // Searches a moment after typing stops, so each letter doesn't start a search.
     onSearchChange = (search) => {
         this.setState({ search })
+        this.searchSoon(search, this.state.filters)
+    }
+    onFiltersChange = (filters) => {
+        this.setState({ filters })
+        this.searchSoon(this.state.search, filters)
+    }
+    // With filters set, an empty search box browses every card that passes them.
+    searchSoon = (search, filters) => {
         clearTimeout(this.searchTimer)
-        if (search.trim().length < 2) return
-        this.searchTimer = setTimeout(() => this.search(search), 300)
+        const words = search.trim().length >= 2
+        const filtered = activeFilterCount({ ...filters, hideForbidden: false }) > 0
+        if (!words && !filtered) {
+            this.searchId = (this.searchId || 0) + 1 // drops a search still on its way
+            this.setState({ cards: {}, searched: false, loading: false })
+            return
+        }
+        this.searchTimer = setTimeout(() => this.search(search, filters), 300)
+    }
+    // Copies of each card already in the deck, Main and Extra, by name.
+    copiesInDeck = () => {
+        const counts = {}
+        const deck = this.state.deck || {}
+        for (const card of [...(deck.mainDeck || []), ...(deck.extraDeck || [])]) counts[card.name] = (counts[card.name] || 0) + (Number(card.quantity) || 1)
+        return counts
+    }
+    renderResults = () => {
+        if (this.state.filtersOpen) {
+            return <SearchFilters type={this.state.cardType} options={this.state.filterOptions} filters={this.state.filters} onChange={this.onFiltersChange} />
+        }
+        if (this.state.loading && !Object.keys(this.state.cards).length) return <ActivityIndicator color={"rgb(130, 69, 91)"} size={"large"} style={{ flex: 1 }} />
+        if (this.state.resultsView === "grid") {
+            return <SearchResultsGrid cards={Object.values(this.state.cards)} inDeck={this.copiesInDeck()} onPress={this.addCard}
+                emptyText={this.state.searched ? "No cards match." : "Type a name or card text, or open Filters to browse."} />
+        }
+        return this.state.loading ? <ActivityIndicator color={"rgb(130, 69, 91)"} size={"large"} style={{ flex: 1 }} /> : (
+            <CoverFlow
+                style={{ flex: 1 }}
+                onChange={() => true}
+                // The carousel takes every touch for swiping, so taps on a card arrive here.
+                onPress={this.addCardAtIndex}
+                spacing={100}
+                wingSpan={80}
+                rotation={50}
+                midRotation={50}
+                scaleDown={0.8}
+                scaleFurther={0.75}
+                perspective={800}
+                initialSelection={0}
+            >
+                {this.getCards()}
+            </CoverFlow>
+        )
+    }
+    renderSearchToolbar = () => {
+        const count = activeFilterCount(this.state.filters)
+        const results = Object.keys(this.state.cards).length
+        return (
+            <View style={styles.searchToolbar}>
+                {this.state.filterOptions && (
+                    <TouchableOpacity onPress={() => { Keyboard.dismiss(); this.setState({ filtersOpen: !this.state.filtersOpen }) }} style={[styles.toolbarButton, (this.state.filtersOpen || count > 0) && styles.toolbarButtonOn]}
+                        accessibilityRole="button" accessibilityLabel={this.state.filtersOpen ? "Show results" : `Filters${count ? `, ${count} set` : ""}`}>
+                        <Icon name={this.state.filtersOpen ? "check" : "sliders"} size={15} color={(this.state.filtersOpen || count > 0) ? "#FFF" : "rgb(130, 69, 91)"} />
+                        <Text style={[styles.toolbarText, (this.state.filtersOpen || count > 0) && { color: "#FFF" }]}>{this.state.filtersOpen ? `Show ${results} result${results === 1 ? "" : "s"}` : `Filters${count ? ` (${count})` : ""}`}</Text>
+                    </TouchableOpacity>
+                )}
+                <View style={{ flex: 1 }} />
+                {!this.state.filtersOpen && (
+                    <TouchableOpacity onPress={() => this.setState({ resultsView: this.state.resultsView === "grid" ? "carousel" : "grid" })} style={styles.toolbarButton}
+                        accessibilityRole="button" accessibilityLabel={this.state.resultsView === "grid" ? "Show as carousel" : "Show as grid"}>
+                        <Icon name={this.state.resultsView === "grid" ? "layers" : "grid"} size={15} color={"rgb(130, 69, 91)"} />
+                    </TouchableOpacity>
+                )}
+            </View>
+        )
     }
     expandCard = async (cardInfo) => {
         this.setState({ selectedCard: cardInfo, popUpVisible: true })
@@ -123,7 +210,7 @@ class MainDeckDeckConstructor extends Component {
 
     onSubmit = async () => {
         clearTimeout(this.searchTimer)
-        if (this.state.search.trim() !== "") {
+        if (this.state.search.trim() !== "" || activeFilterCount({ ...this.state.filters, hideForbidden: false }) > 0) {
             await this.search(this.state.search)
         }
     }
@@ -212,7 +299,11 @@ class MainDeckDeckConstructor extends Component {
     openSearchIfRequested(prevParams) {
         const params = this.props.navigation.state.params || {}
         if (params.requestingSearch && params.searchRequestId !== (prevParams || {}).searchRequestId) {
-            this.setState({ searchPopupVisible: true, cardType: params.type, shaking: false })
+            // A different section (monsters, spells, traps) starts a fresh search: its filters differ.
+            const fresh = params.type !== this.searchedType
+            this.searchedType = params.type
+            this.setState({ searchPopupVisible: true, cardType: params.type, shaking: false, ...(fresh ? { filters: EMPTY_FILTERS, filtersOpen: false, filterOptions: null, cards: {}, searched: false, search: "" } : {}) })
+            if (fresh) this.loadFilterOptions(params.type)
         }
     }
     componentDidUpdate(prevProps) {
@@ -326,27 +417,13 @@ class MainDeckDeckConstructor extends Component {
                             </Animated.View>
                         </View>
 
-                        {!this.state.loading ? <CoverFlow
-                            style={{ flex: 1 }}
-                            onChange={() => true}
-                            // The carousel takes every touch for swiping, so taps on a card arrive here.
-                            onPress={this.addCardAtIndex}
-                            spacing={100}
-                            wingSpan={80}
-                            rotation={50}
-                            midRotation={50}
-                            scaleDown={0.8}
-                            scaleFurther={0.75}
-                            perspective={800}
-                            initialSelection={0}
-                        >
-                            {this.getCards()}
-                        </CoverFlow> : <ActivityIndicator color={"rgb(130, 69, 91)"} size={"large"} style={{ flex: 1 }} />}
+                        {this.renderResults()}
+                        {this.renderSearchToolbar()}
 
 
                         {/* <View style={{ flex: 1 / 10 }}> */}
                         <View style={{ ...styles.deckSearchContainer, marginBottom: 5 }}>
-                            <TextInput placeholderTextColor={"black"} placeholder={"Search names or card text..."} style={styles.deckSearchTextInput} onChangeText={this.onSearchChange} onSubmitEditing={this.onSubmit} onFocus={this.resetViewsToDefault} returnKeyType={"search"} autoCorrect={false} autoCapitalize={"none"} />
+                            <TextInput placeholderTextColor={"black"} placeholder={"Search names or card text..."} style={styles.deckSearchTextInput} value={this.state.search} onChangeText={this.onSearchChange} onSubmitEditing={this.onSubmit} onFocus={() => this.setState({ filtersOpen: false })} returnKeyType={"search"} autoCorrect={false} autoCapitalize={"none"} />
                             <FadeScaleImage source={require("../assets/searchIcon.png")} style={styles.searchIcon} />
                         </View>
                         <KeyboardSpacer />
@@ -453,6 +530,31 @@ const styles = StyleSheet.create({
         borderTopLeftRadius: 25,
         borderTopRightRadius: 25,
         padding: 20
+    },
+    searchToolbar: {
+        flexDirection: "row",
+        alignItems: "center",
+        width: "95%",
+        alignSelf: "center",
+        marginVertical: 6,
+    },
+    toolbarButton: {
+        flexDirection: "row",
+        alignItems: "center",
+        paddingVertical: 6,
+        paddingHorizontal: 12,
+        borderRadius: 16,
+        borderWidth: 1,
+        borderColor: "rgb(130, 69, 91)",
+        backgroundColor: "#FFF",
+    },
+    toolbarButtonOn: {
+        backgroundColor: "rgb(130, 69, 91)",
+    },
+    toolbarText: {
+        marginLeft: 6,
+        fontWeight: "700",
+        color: "rgb(130, 69, 91)",
     },
     searchIcon: {
         position: "absolute",

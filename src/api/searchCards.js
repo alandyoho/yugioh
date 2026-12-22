@@ -26,9 +26,10 @@ const keyed = (cards) => {
 
 // Searches the game server's card library first (instant, names and card text, only cards
 // in the game's pool). Only if the server has no card library does it ask YGOPRODeck.
-export default async function searchCards({ name, type }) {
+// filters: see the server's cardSearch.js. YGOPRODeck searches ignore them.
+export default async function searchCards({ name, type, filters, limit = 50 }) {
   try {
-    const cards = await searchCardLibrary(name, type, 20);
+    const cards = await searchCardLibrary(name, type, limit, filters);
     return { data: keyed(cards) };
   } catch (err) {
     if (err && err.status !== 503) {
