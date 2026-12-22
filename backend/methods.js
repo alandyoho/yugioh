@@ -57,6 +57,27 @@ const deleteDeck = async (obj) => {
     await firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).delete()
 }
 
+// Changes a card's number of copies where it is, so it keeps its place in the deck.
+// (Removing it and adding it back moved it to the end of its section.)
+const setCopies = (obj, list, cards, card, quantity) => {
+    const updated = cards.map(c => (c.id == card.id ? { ...c, quantity } : c))
+    return firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).update({ [list]: updated })
+}
+
+// Puts the cards of one section (Monsters, Spells, Traps or the Extra Deck) in the order of
+// ids. Only the places those cards already hold change, so the other sections stay as they are.
+const reorderDeckCards = async ({ username, deck, list, ids }) => {
+    const current = (await retrieveCardsFromDeck({ username, deck })) || {}
+    const cards = current[list] || []
+    const rank = new Map(ids.map((id, i) => [String(id), i]))
+    const slots = []
+    cards.forEach((c, i) => { if (rank.has(String(c.id))) slots.push(i) })
+    const moved = slots.map(i => cards[i]).sort((a, b) => rank.get(String(a.id)) - rank.get(String(b.id)))
+    const updated = cards.slice()
+    slots.forEach((slot, k) => { updated[slot] = moved[k] })
+    await firestore.collection("decks").doc(`${username}-${deck}`).update({ [list]: updated })
+}
+
 const deleteCard = async (obj) => {
     const { mainDeck, extraDeck } = await retrieveCardsFromDeck(obj)
 
@@ -80,13 +101,7 @@ const removeCardsFromDeck = async (obj) => {
         if (filt.length && obj.val == 0) {
             await deleteCard(obj)
         } else {
-            await firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).update({
-                "extraDeck": FieldValue.arrayRemove(filt[0])
-            })
-            filt[0].quantity = obj.val
-            await firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).update({
-                "extraDeck": FieldValue.arrayUnion(filt[0])
-            })
+            await setCopies(obj, "extraDeck", extraDeck, filt[0], obj.val)
         }
     } else {
         // //
@@ -94,13 +109,7 @@ const removeCardsFromDeck = async (obj) => {
         if (filt.length && obj.val == 0) {
             await deleteCard(obj)
         } else {
-            await firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).update({
-                "mainDeck": FieldValue.arrayRemove(filt[0])
-            })
-            filt[0].quantity = obj.val
-            await firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).update({
-                "mainDeck": FieldValue.arrayUnion(filt[0])
-            })
+            await setCopies(obj, "mainDeck", mainDeck, filt[0], obj.val)
         }
     }
     //if quantity property === 1
@@ -212,13 +221,7 @@ const addCardsToDeck = async (obj) => {
             const next = obj.val ?? current + 1
             if (obj.val === undefined && current >= maxQuant) return "max quantity reached"
             // const quant = filt[0].quantity
-            await firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).update({
-                "extraDeck": FieldValue.arrayRemove(filt[0])
-            })
-            filt[0].quantity = Math.min(next, maxQuant)
-            await firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).update({
-                "extraDeck": FieldValue.arrayUnion(filt[0])
-            })
+            await setCopies(obj, "extraDeck", extraDeck, filt[0], Math.min(next, maxQuant))
         } else {
             obj.card.set = false
             obj.card.quantity = 1
@@ -246,13 +249,7 @@ const addCardsToDeck = async (obj) => {
             const next = obj.val ?? current + 1
             if (obj.val === undefined && current >= maxQuant) return "max quantity reached"
             // const quant = filt[0].quantity
-            await firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).update({
-                "mainDeck": FieldValue.arrayRemove(filt[0])
-            })
-            filt[0].quantity = Math.min(next, maxQuant)
-            await firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).update({
-                "mainDeck": FieldValue.arrayUnion(filt[0])
-            })
+            await setCopies(obj, "mainDeck", mainDeck, filt[0], Math.min(next, maxQuant))
         } else {
             obj.card.set = false
             obj.card.quantity = 1
@@ -412,4 +409,4 @@ const highlightCard = ({ location, hostUsername }) => {
 }
 
 
-export { ROOM_HEARTBEAT_MS, keepRoomAlive, updateUser, updateUserInfo, updateMainDeckInfo, retrieveDeckInfo, retrieveCardsFromDeck, addCardsToDeck, deleteDeck, deleteCard, removeCardsFromDeck, hostDuel, returnAvailableDuels, findActiveDuel, joinDuel, listenForBoardUpdates, leaveDuel, alterBoard, doubleAlterBoard, requestAccessToGraveyard, approveAccessToGraveyard, dismissRequestAccessToGraveyard, updateLifePointsField, alterLinkZone, addFriend, retrieveFriendInfo, deleteFriendRequest, sendFriendRequest, updateLifePoints, highlightCard, requestAccessToHand, dismissRequestAccessToHand, approveAccessToHand }
+export { ROOM_HEARTBEAT_MS, keepRoomAlive, updateUser, updateUserInfo, updateMainDeckInfo, retrieveDeckInfo, retrieveCardsFromDeck, addCardsToDeck, deleteDeck, deleteCard, removeCardsFromDeck, reorderDeckCards, hostDuel, returnAvailableDuels, findActiveDuel, joinDuel, listenForBoardUpdates, leaveDuel, alterBoard, doubleAlterBoard, requestAccessToGraveyard, approveAccessToGraveyard, dismissRequestAccessToGraveyard, updateLifePointsField, alterLinkZone, addFriend, retrieveFriendInfo, deleteFriendRequest, sendFriendRequest, updateLifePoints, highlightCard, requestAccessToHand, dismissRequestAccessToHand, approveAccessToHand }
