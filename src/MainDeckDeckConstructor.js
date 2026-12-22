@@ -6,7 +6,8 @@ import { searchResultCardSize } from "./utils/cardSize"
 import { FlatList } from 'react-native-gesture-handler';
 import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
-import { retrieveCardsFromDeck, addCardsToDeck, deleteCard, removeCardsFromDeck } from "../backend/methods"
+import { retrieveCardsFromDeck, addCardsToDeck, deleteCard, removeCardsFromDeck, reorderDeckCards } from "../backend/methods"
+import SortableGrid from "./components/SortableGrid"
 import { FadeScaleImage, ShakingImage } from './ComplexComponents';
 import CARDS from "./cards.js"
 import Dialog, { DialogContent, DialogTitle, DialogFooter, DialogButton, ScaleAnimation, SlideAnimation } from './components/Dialog';
@@ -282,43 +283,47 @@ class MainDeckDeckConstructor extends Component {
     presentImage = () => {
 
     }
-    renderSubItem = ({ item }) => {
+    // One card in the deck grid. In edit mode its button is off, so holding it starts a drag
+    // (see SortableGrid), and its red X still removes it.
+    renderDeckCard = (item) => {
         const size = Dimensions.get('window').width / 6
+        const card = item["card_images"] && <ShakingImage presentImage={this.presentImage} storedCards={this.props.storedCards} deleteCard={this.deleteCard} item={item} shaking={this.state.shaking} source={item["card_images"][0]["image_url_small"]} style={{
+                                width: size * 0.90, height: 100
+                            }} />
+        const cardBox = { width: size * 0.90, height: 100, flexDirection: "row", justifyContent: "center", alignItems: "flex-end", zIndex: 4 }
         return (
-            <View style={{
-                width: size,
-                height: 100,
-                marginTop: 30,
-                flex: 1,
-                justifyContent: "center",
-                alignItems: "center",
-            }}>
-                <Animated.View style={{ width: size * 0.90, height: 100, backgroundColor: "transparent", borderRadius: 10 }}>
-                    <TouchableOpacity style={{ width: size * 0.90, height: 100, flexDirection: "row", justifyContent: "center", alignItems: "flex-end", zIndex: 4, opacity: 1 }} onLongPress={this.toggleDeleteMode} onPress={() => this.expandCard(item)}>
-                        {item["card_images"] && <ShakingImage presentImage={this.presentImage} storedCards={this.props.storedCards} deleteCard={this.deleteCard} item={item} shaking={this.state.shaking} source={item["card_images"][0]["image_url_small"]} style={{
-                            width: size * 0.90, height: 100
-                        }} />}
-                    </TouchableOpacity>
-                </Animated.View>
-
+            <View style={{ width: size, height: CELL_HEIGHT, paddingTop: 30, alignItems: "center" }}>
+                {/* Switched off rather than swapped for a plain View, which would reload the picture. */}
+                <TouchableOpacity style={cardBox} disabled={this.state.shaking} activeOpacity={0.6} onLongPress={this.toggleDeleteMode} onPress={() => this.expandCard(item)}>{card}</TouchableOpacity>
             </View>
         )
-
-
     }
-    renderItem = (item) => {
+    renderItem = (item, title) => {
         return (
-            <FlatList
-                data={item}
-                numColumns={6}
-                keyExtractor={(item) => `${item.id}`}
-                renderItem={this.renderSubItem}
-                contentContainerStyle={{
-                    justifyContent: "flex-start"
-                }}
+            <SortableGrid
+                items={item}
+                columns={6}
+                cellWidth={Dimensions.get('window').width / 6}
+                cellHeight={CELL_HEIGHT}
+                enabled={this.state.shaking}
+                renderItem={this.renderDeckCard}
+                onDragStart={() => this.setState({ dragging: true })}
+                onDragEnd={() => this.setState({ dragging: false })}
+                onReorder={(cards) => this.reorderCards(title, cards)}
             />
         )
     };
+    // Shows the new order straight away, then saves it. If saving fails, the saved order comes back.
+    reorderCards = async (title, cards) => {
+        const key = { Monsters: "monsters", Spells: "spells", Traps: "traps" }[title]
+        this.setState({ [key]: cards })
+        try {
+            await reorderDeckCards({ username: this.props.user.username, deck: this.state.selectedDeck, list: "mainDeck", ids: cards.map(c => c.id) })
+        } catch (err) {
+            Alert.alert("Couldn't save the new order", "Check your connection and try again.")
+            this.refreshCards()
+        }
+    }
     handleRefresh = () => {
         this.setState({
             refreshing: true,
@@ -373,13 +378,26 @@ class MainDeckDeckConstructor extends Component {
             <View style={styles.container}>
                 <FadeScaleImage resizeMode={"contain"} source={require("../assets/yugiohGif.gif")} style={{ width: Dimensions.get("window").width * 1.1, zIndex: 0, position: "absolute", left: 0, right: 0, bottom: 0 }} />
 
-                <Text style={{
-                    fontWeight: "800",
-                    fontSize: 25,
-                    backgroundColor: "transparent",
-                    paddingHorizontal: 20,
-                    paddingVertical: 20,
-                }}>{this.props.selectedDeck}</Text>
+                <View style={{ flexDirection: "row", alignItems: "center", paddingRight: 16 }}>
+                    <View style={{ flex: 1 }}>
+                    <Text style={{
+                        fontWeight: "800",
+                        fontSize: 25,
+                        backgroundColor: "transparent",
+                        paddingHorizontal: 20,
+                        paddingVertical: 20,
+                    }} numberOfLines={1}>{this.props.selectedDeck}</Text>
+                    </View>
+                    {this.state.shaking &&
+                        <TouchableOpacity onPress={this.toggleDeleteMode} accessibilityRole="button" accessibilityLabel="Done"
+                            style={{ backgroundColor: "rgb(130, 69, 91)", borderRadius: 16, paddingVertical: 7, paddingHorizontal: 16 }}>
+                            <Text style={{ color: "#FFF", fontWeight: "800", fontSize: 15 }}>Done</Text>
+                        </TouchableOpacity>}
+                </View>
+                {this.state.shaking &&
+                    <Text style={{ paddingHorizontal: 20, paddingBottom: 6, color: "#333", fontSize: 13, fontWeight: "600" }}>
+                        Drag a card to move it · its red X removes it
+                    </Text>}
                 <Text style={{
                     paddingVertical: 10,
                     paddingHorizontal: 20,
@@ -393,7 +411,8 @@ class MainDeckDeckConstructor extends Component {
                 <SectionList
                     refreshing={this.state.refreshing}
                     onRefresh={this.handleRefresh}
-                    renderItem={({ item }) => this.renderItem(item)}
+                    renderItem={({ item, section }) => this.renderItem(item, section.title)}
+                    scrollEnabled={!this.state.dragging}
                     stickySectionHeadersEnabled={false}
                     renderSectionHeader={({ section: { title } }) => (
                         <Text style={{
@@ -495,6 +514,9 @@ const mapDispatchToProps = dispatch => (
     bindActionCreators({
     }, dispatch)
 );
+
+// Each card's cell in the deck grid: 30 above the card, 100 for the card.
+const CELL_HEIGHT = 130
 
 export default connect(mapStateToProps, mapDispatchToProps)(MainDeckDeckConstructor);
 
