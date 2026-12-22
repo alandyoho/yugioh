@@ -14,6 +14,21 @@ export const DeckRulesNote = ({ deck }) => {
     )
 }
 
+// A card's place on the 2014 list, over its picture in the deck builder's search results:
+// nothing for a card a deck may have 3 of.
+const BADGE_COLORS = { Forbidden: "#B00020", Limited: "#D9480F", "Semi-Limited": "#B08900" }
+export const StatusBadge = ({ card }) => {
+    const status = statusOf(card)
+    if (!status) return null
+    const label = status === "Forbidden" ? "FORBIDDEN" : `${status.toUpperCase()} · ${limitOf(card)}`
+    return (
+        <View pointerEvents="none" accessibilityLabel={`${status}${status === "Forbidden" ? "" : `, at most ${limitOf(card)}`}`}
+            style={{ position: "absolute", top: "38%", alignSelf: "center", paddingVertical: 4, paddingHorizontal: 12, borderRadius: 14, backgroundColor: BADGE_COLORS[status], borderWidth: 2, borderColor: "#FFF" }}>
+            <Text style={{ color: "#FFF", fontWeight: "900", fontSize: 15, letterSpacing: 0.5 }}>{label}</Text>
+        </View>
+    )
+}
+
 // After adding a card: explain a refusal from addCardsToDeck ("forbidden" or "max quantity reached").
 export const explainAddResult = (result, card) => {
     if (result === "forbidden") Alert.alert(`${card.name} is Forbidden`, `It can't be put in a deck under the ${LIST_NAME}.`)

@@ -15,7 +15,7 @@ import KeyboardSpacer from './components/KeyboardSpacer';
 import Icon from '@expo/vector-icons/Feather'
 
 import ExaminePopupContent from "./ExaminePopupContents"
-import { DeckRulesNote, explainAddResult } from "./DeckRulesNote"
+import { DeckRulesNote, explainAddResult, StatusBadge } from "./DeckRulesNote"
 class MainDeckDeckConstructor extends Component {
     constructor(props) {
         super(props);
@@ -220,12 +220,15 @@ class MainDeckDeckConstructor extends Component {
             const card = keys[i];
             res.push(
                 <TouchableWithoutFeedback disabled={!exists} onPress={() => exists && this.addCard(this.state.cards[card])} key={card}>
-                    <FadeScaleImage
-                        key={card}
-                        source={exists ? { uri: this.state.cards[card]["card_images"][0]["image_url"] } : CARDS[card]}
-                        resizeMode="contain"
-                        style={searchResultCardSize()}
-                    />
+                    <View style={searchResultCardSize()}>
+                        <FadeScaleImage
+                            key={card}
+                            source={exists ? { uri: this.state.cards[card]["card_images"][0]["image_url"] } : CARDS[card]}
+                            resizeMode="contain"
+                            style={searchResultCardSize()}
+                        />
+                        {exists && <StatusBadge card={this.state.cards[card]} />}
+                    </View>
                 </TouchableWithoutFeedback>
             )
         }
