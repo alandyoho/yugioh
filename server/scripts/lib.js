@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { openDatabase } from '../src/db.js';
+import { createInvites } from '../src/invites.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const DATA_DIR = path.join(here, '..', 'data');
@@ -67,7 +69,15 @@ export async function botLogin(username = 'kaiba-bot') {
   try {
     session = await anon.request('POST', '/auth/login', { email: account.email, password: account.password });
   } catch {
-    session = await anon.request('POST', '/auth/signup', { email: account.email, password: account.password });
+    // The bot runs next to the server, so it can make its own invite code for the first signup.
+    const db = openDatabase(path.join(process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : DATA_DIR, 'yugioh.sqlite'));
+    let inviteCode;
+    try {
+      inviteCode = createInvites(db).create('practice bot');
+    } finally {
+      db.raw.close();
+    }
+    session = await anon.request('POST', '/auth/signup', { email: account.email, password: account.password, inviteCode });
     fs.mkdirSync(DATA_DIR, { recursive: true });
     fs.writeFileSync(BOT_ACCOUNT_FILE, JSON.stringify(account, null, 2) + '\n', { mode: 0o600 });
   }

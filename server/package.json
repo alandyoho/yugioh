@@ -11,7 +11,8 @@
   "scripts": {
     "start": "node src/index.js",
     "test": "node --test 'test/**/*.test.js'",
-    "reset-password": "node src/reset-password.js"
+    "reset-password": "node src/reset-password.js",
+    "invite": "node src/invite.js"
   },
   "dependencies": {
     "ws": "^8.23.4"
