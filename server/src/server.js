@@ -152,6 +152,17 @@ function stripSecrets(collection, data) {
   return data;
 }
 
+// Another player's profile as you may see it: without their email address or account id.
+// Your own profile (the one with your email) comes back whole.
+const PRIVATE_PROFILE_FIELDS = ['email', 'uid'];
+export function profileFor(viewer, collection, data) {
+  if (collection !== 'users' || !data || typeof data !== 'object') return data;
+  if (viewer && viewer.email && typeof data.email === 'string' && data.email.toLowerCase() === String(viewer.email).toLowerCase()) return data;
+  const shown = { ...data };
+  for (const field of PRIVATE_PROFILE_FIELDS) delete shown[field];
+  return shown;
+}
+
 const BOT_SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'duel-bot.js');
 
 export function createServer({ dataDir, log = console, fetchImpl = fetch, startBot = null, downloadsDir = null, inviteOnly = false, limits = {}, cardLibraryFile = null } = {}) {
@@ -169,12 +180,14 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     const sockets = watchers.get(key);
     if (!sockets || !sockets.size) return;
     const data = db.getDocument(collection, id);
-    const message = JSON.stringify({ type: 'snapshot', path: key, exists: data !== null, data });
-    const byOrigin = new Map();
+    // One message per (address, owner or not): a profile's owner gets it whole, others without the email.
+    const messages = new Map();
     for (const socket of sockets) {
       if (socket.readyState !== socket.OPEN) continue;
-      if (!byOrigin.has(socket.origin)) byOrigin.set(socket.origin, localizeLinks(message, socket.origin, hosts));
-      socket.send(byOrigin.get(socket.origin));
+      const shown = profileFor(socket.user, collection, data);
+      const variant = `${socket.origin}\n${shown === data}`;
+      if (!messages.has(variant)) messages.set(variant, localizeLinks(JSON.stringify({ type: 'snapshot', path: key, exists: data !== null, data: shown }), socket.origin, hosts));
+      socket.send(messages.get(variant));
     }
   };
 
@@ -407,7 +420,6 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
 
       if (id === undefined) {
         if (req.method !== 'GET') throw new HttpError(405, 'Method not allowed');
-        requireUser();
         let filters = [];
         try {
           filters = JSON.parse(url.searchParams.get('filters') || '[]');
@@ -415,7 +427,12 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
           throw new HttpError(400, 'filters must be JSON');
         }
         const limit = url.searchParams.has('limit') ? Number(url.searchParams.get('limit')) : undefined;
-        const docs = queryDocuments(db.listDocuments(collection), filters, limit);
+        const viewer = requireUser();
+        // Filters on private fields would let anyone test a guess at someone's email.
+        if (collection === 'users' && Array.isArray(filters) && filters.some((f) => f && PRIVATE_PROFILE_FIELDS.includes(String(f.field).split('.')[0]))) {
+          throw new HttpError(400, "Players can't be looked up by email");
+        }
+        const docs = queryDocuments(db.listDocuments(collection), filters, limit).map((doc) => ({ ...doc, data: profileFor(viewer, collection, doc.data) }));
         return sendDocs(res, req, 200, { docs });
       }
 
@@ -426,7 +443,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
             if (collection !== 'users') requireUser();
             return send(res, 200, { id, exists: data !== null });
           }
-          return sendDocs(res, req, 200, { id, exists: data !== null, data });
+          return sendDocs(res, req, 200, { id, exists: data !== null, data: profileFor(user, collection, data) });
         }
         case 'PUT': {
           requireUser();
@@ -439,7 +456,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
             return next;
           });
           notify(collection, id);
-          return sendDocs(res, req, 200, { id, exists: true, data: written });
+          return sendDocs(res, req, 200, { id, exists: true, data: profileFor(user, collection, written) });
         }
         case 'PATCH': {
           requireUser();
@@ -452,7 +469,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
             return next;
           });
           notify(collection, id);
-          return sendDocs(res, req, 200, { id, exists: true, data: written });
+          return sendDocs(res, req, 200, { id, exists: true, data: profileFor(user, collection, written) });
         }
         case 'DELETE':
           requireUser();
@@ -581,12 +598,14 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
   const wss = new WebSocketServer({ noServer: true });
   server.on('upgrade', (req, socket, head) => {
     const url = new URL(req.url, 'http://local');
-    if (url.pathname !== '/realtime' || !auth.userForToken(url.searchParams.get('token'))) {
+    const wsUser = url.pathname === '/realtime' ? auth.userForToken(url.searchParams.get('token')) : null;
+    if (!wsUser) {
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
       return socket.destroy();
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
       ws.origin = requestOrigin(req);
+      ws.user = wsUser;
       wss.emit('connection', ws);
     });
   });
@@ -610,7 +629,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
         if (!watchers.has(key)) watchers.set(key, new Set());
         watchers.get(key).add(ws);
         watching.add(key);
-        const data = db.getDocument(collection, id);
+        const data = profileFor(ws.user, collection, db.getDocument(collection, id));
         ws.send(localizeLinks(JSON.stringify({ type: 'snapshot', path: key, exists: data !== null, data }), ws.origin, hosts));
       } else if (msg.type === 'unsubscribe') {
         watchers.get(key)?.delete(ws);
