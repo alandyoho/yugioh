@@ -23,15 +23,12 @@
         "UIBackgroundModes": [
           "audio"
         ],
-        "NSAppTransportSecurity": {
-          "NSAllowsArbitraryLoads": true
-        },
         "NSLocalNetworkUsageDescription": "Connects to your yugioh server on this network.",
         "CFBundleDisplayName": "Dungeon Dice",
         "ITSAppUsesNonExemptEncryption": false
       },
       "appleTeamId": "EXDGWQ4Y4B",
-      "buildNumber": "3"
+      "buildNumber": "4"
     },
     "description": "",
     "plugins": [
