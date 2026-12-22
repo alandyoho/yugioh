@@ -1,3 +1,4 @@
+import Icon from '@expo/vector-icons/Feather'
 import React, { Component } from "react"
 import { StyleSheet, View, Dimensions, FlatList, Text, TouchableOpacity, Image, Alert, ActivityIndicator } from 'react-native';
 import Button from '../components/PlainButton';
@@ -77,26 +78,24 @@ export default class DeckSelectPopup extends Component {
     // }
     renderItem = ({ item }) => {
         return (
-            <View
-                style={{ height: 75 }}
-            >
-                <TouchableOpacity style={[styles.listItem, { alignSelf: "flex-start", backgroundColor: 'white' }]} onPress={() => this.onPressItem(item)}>
-                    <Text style={{ fontSize: 20, alignSelf: "flex-start" }}>{item}</Text>
-                    {this.state.checking === item && <ActivityIndicator style={{ position: "absolute", right: 10, top: 10 }} />}
-                    {(this.state.problems[item] || []).length > 0 && <Text style={{ fontSize: 13, color: "#B00020", fontWeight: "700", alignSelf: "flex-start" }} numberOfLines={1}>
+            <TouchableOpacity style={styles.row} onPress={() => this.onPressItem(item)} accessibilityRole="button" accessibilityLabel={`Duel with ${item}`}>
+                <View style={{ flex: 1 }}>
+                    <Text style={styles.rowText} numberOfLines={1}>{item}</Text>
+                    {(this.state.problems[item] || []).length > 0 && <Text style={styles.problem} numberOfLines={1}>
                         {`Can't be used yet (${this.state.problems[item].length === 1 ? "1 problem" : `${this.state.problems[item].length} problems`})`}
                     </Text>}
-                </TouchableOpacity>
-            </View>
+                </View>
+                {this.state.checking === item ? <ActivityIndicator /> : <Icon name="chevron-right" size={20} color="#BBB" />}
+            </TouchableOpacity>
         )
     }
     FlatListItemSeparator = () => {
         return (
             <View
                 style={{
-                    height: 1,
+                    height: StyleSheet.hairlineWidth,
                     width: "100%",
-                    backgroundColor: "#607D8B",
+                    backgroundColor: "#BBB",
                 }}
             />
         );
@@ -105,23 +104,61 @@ export default class DeckSelectPopup extends Component {
         const { decks } = this.state
         return (
             <View style={styles.container}>
-                {this.state.decks.length ?
-                    <View style={{ flex: 1 }}>
-                        <Text style={{ fontSize: 30, alignSelf: "center" }}>Select Deck</Text>
-                        <FlatList
-                            data={decks}
-                            renderItem={(item) => this.renderItem(item)}
-                            keyExtractor={(item, index) => index.toString()}
-                            ItemSeparatorComponent={this.FlatListItemSeparator}
-                        />
-                    </View>
-                    : <Text style={{ fontSize: 30, alignSelf: "center" }}>No Saved Decks!</Text>}
+                <Text style={styles.heading}>Choose Your Deck</Text>
+                <Text style={styles.hint}>{decks.length ? "Tap the deck to duel with" : " "}</Text>
+                {decks.length ?
+                    <FlatList
+                        style={{ flex: 1, marginTop: 8 }}
+                        data={decks}
+                        renderItem={(item) => this.renderItem(item)}
+                        keyExtractor={(item, index) => index.toString()}
+                        ItemSeparatorComponent={this.FlatListItemSeparator}
+                    />
+                    : <View style={styles.empty}>
+                        <Text style={styles.emptyTitle}>No decks yet</Text>
+                        <Text style={[styles.hint, { marginTop: 4 }]}>Make one, or add a Starter Deck, in Deck Constructor.</Text>
+                    </View>}
             </View>
         )
     }
 }
 
 const styles = StyleSheet.create({
+    heading: {
+        fontSize: 24,
+        fontWeight: "800",
+        textAlign: "center",
+    },
+    hint: {
+        fontSize: 12,
+        color: "#777",
+        textAlign: "center",
+        marginTop: 2,
+    },
+    empty: {
+        flex: 1,
+        alignItems: "center",
+        justifyContent: "center",
+        paddingHorizontal: 16,
+    },
+    emptyTitle: {
+        fontSize: 18,
+        fontWeight: "700",
+    },
+    row: {
+        minHeight: 56,
+        flexDirection: "row",
+        alignItems: "center",
+        paddingHorizontal: 4,
+    },
+    rowText: {
+        fontSize: 18,
+    },
+    problem: {
+        fontSize: 13,
+        color: "#B00020",
+        fontWeight: "700",
+    },
     panelStyles: {
         flex: 1,
         backgroundColor: 'white',
@@ -134,10 +171,7 @@ const styles = StyleSheet.create({
     },
     container: {
         flex: 1,
-        borderRadius: 5,
-        backgroundColor: '#FFF',
-        paddingLeft: 20,
-        paddingRight: 20
+        backgroundColor: 'transparent',
     },
     listItem: {
         height: 75,

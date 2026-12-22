@@ -275,8 +275,8 @@ class HomePage extends Component {
                     </Dialog>
                     <Dialog
                         visible={duelingRoomSelectPageVisible}
-                        width={0.90}
-                        height={0.40}
+                        width={0.88}
+                        height={0.60}
 
                         dialogAnimation={new ScaleAnimation({
                             initialValue: 0, // optional
@@ -286,13 +286,13 @@ class HomePage extends Component {
                             this.setState({ duelingRoomSelectPageVisible: false });
                             this.resetState()
                         }}
-                        dialogStyle={{ width: Dimensions.get('window').width, heigth: Dimensions.get("window").height * 0.40, backgroundColor: "transparent", borderRadius: 5 }}
+                        dialogStyle={{ width: Dimensions.get('window').width, height: Dimensions.get("window").height * 0.60, backgroundColor: "transparent", borderRadius: 10 }}
                     >
                         <DialogContent style={{ flex: 1, flexDirection: "row", justifyContent: "center", alignItems: "flex-start", backgroundColor: "transparent" }}>
-                            <Animated.View style={{ flex: 1, zIndex: this.state.duelingRoomSelectPageZPosition, opacity: this.state.duelingRoomSelectPageOpacity, width: Dimensions.get('window').width * 0.90, height: Dimensions.get("window").height * 0.40, backgroundColor: "rgb(255, 253, 255)", borderRadius: 5 }}>
+                            <Animated.View style={{ flex: 1, zIndex: this.state.duelingRoomSelectPageZPosition, opacity: this.state.duelingRoomSelectPageOpacity, width: Dimensions.get('window').width * 0.88, height: Dimensions.get("window").height * 0.60, backgroundColor: "rgb(255, 253, 255)", borderRadius: 10, padding: 16 }}>
                                 <DuelingRoomSelectPage user={user} dismissDuelingRoomSelectPage={() => this.setState({ duelingRoomSelectPageVisible: false })} fadeOutDuelingRoomSelectPage={this.fadeOutDuelingRoomSelectPage} returnToDuel={this.returnToDuel} />
                             </Animated.View>
-                            <Animated.View style={{ flex: 1, zIndex: this.state.deckSelectPopupZPosition, opacity: this.state.deckSelectPopupOpacity, width: Dimensions.get('window').width * 0.90, height: Dimensions.get("window").height * 0.40, backgroundColor: "rgb(255, 253, 255)", borderRadius: 5, position: "absolute" }}>
+                            <Animated.View style={{ flex: 1, zIndex: this.state.deckSelectPopupZPosition, opacity: this.state.deckSelectPopupOpacity, width: Dimensions.get('window').width * 0.88, height: Dimensions.get("window").height * 0.60, backgroundColor: "rgb(255, 253, 255)", borderRadius: 10, padding: 16, position: "absolute" }}>
                                 <DeckSelectPopup user={user} navigation={navigation} dismissDuelingRoomSelectPage={() => this.setState({ duelingRoomSelectPageVisible: false })} updateSelectedDeck={this.props.updateSelectedDeck} resetState={this.resetState} type={this.state.type} disableAudio={this.stopAudio} enableAudio={this.enableAudio} preferences={this.props.preferences} />
                             </Animated.View>
                         </DialogContent>
