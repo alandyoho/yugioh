@@ -95,3 +95,52 @@ test('effects that target skip cards that can\'t be targeted', async () => {
   assert.deepEqual(restrictionLabels(marshmallon, 2), ['Battle-proof']);
   assert.deepEqual(restrictionLabels(obelisk, 2), ['No target']);
 });
+
+test('restrictions that depend on the board', async () => {
+  const { inPlay, describeRestrictions, restrictionLabels } = await import('../shared/restrictions.js');
+  const dracossa = card('Mecha Phantom Beast Dracossack', 'While you control a Token, this card cannot be destroyed by battle or card effects.', { atk: 2600, def: 2200 });
+  const token = { id: 31533706, name: 'Mecha Phantom Beast Token', type: 'Token', desc: '', atk: 0, def: 0, exists: true };
+  assert.equal(inPlay(dracossa, { own: board(dracossa), other: board() }).indestructibleByBattle, undefined);
+  assert.equal(inPlay(dracossa, { own: board(dracossa, token), other: board() }).indestructibleByBattle, true);
+  const plain = { direct: false, flip: false, defending: false, attackerDestroyed: false, targetDestroyed: true, damageToDefender: 400, damageToAttacker: 0 };
+  const attacker = card('Big One', '', { atk: 3000 });
+  assert.equal(applyRestrictions(plain, attacker, dracossa).targetDestroyed, true, 'no boards: only unconditional');
+  assert.equal(applyRestrictions(plain, attacker, dracossa, { attackerBoard: board(attacker), defenderBoard: board(dracossa, token), turn: 1 }).targetDestroyed, false);
+  assert.deepEqual(restrictionLabels(dracossa, 1, { own: board(dracossa, token), other: board() }), ['Battle-proof']);
+  assert.deepEqual(restrictionLabels(dracossa, 1, { own: board(dracossa), other: board() }), []);
+  assert.match(describeRestrictions(dracossa, 1, { own: board(dracossa), other: board() })[0], /while you control a Token \(doesn't apply now\)/);
+
+  // Ghostrick: Normal Summon only with another Ghostrick; it can still be Set.
+  const jiangshi = card('Ghostrick Jiangshi', 'Cannot be Normal Summoned, unless you control a "Ghostrick" monster. Once per turn: You can change this card to face-down Defense Position.');
+  assert.match(summonProblems(jiangshi, { how: 'normal', boards: [board(), board()] })[0], /unless you control a "Ghostrick" monster/);
+  assert.equal(summonProblems(jiangshi, { how: 'normal', boards: [board(card('Ghostrick Yeti', '', { set: true })), board()] }).length, 0);
+  assert.equal(summonProblems(jiangshi, { how: 'set', boards: [board(), board()] }).length, 0);
+
+  // Command Knight: can't be attacked while you control another monster.
+  const knight = card('Command Knight', 'All Warrior monsters you control gain 400 ATK. If you control another monster, monsters your opponent controls cannot target this card for attacks.');
+  assert.equal(attackProblems({ attacker, attackerIndex: 1, target: knight, mine: board(attacker), theirs: board(knight), turn: 1 }).length, 0);
+  assert.equal(attackProblems({ attacker, attackerIndex: 1, target: knight, mine: board(attacker), theirs: board(knight, spear), turn: 1 }).length, 1);
+});
+
+test('once per turn, cards that affect others', () => {
+  const slacker = card('Slacker Magician', 'This card cannot attack. Once per turn, this card cannot be destroyed by battle.', { atk: 2600, def: 2000 });
+  const plain = { direct: false, flip: false, defending: false, attackerDestroyed: true, targetDestroyed: false, damageToDefender: 0, damageToAttacker: 400 };
+  const big = card('Big One', '', { atk: 3000 });
+  const ctx = { attackerBoard: board(slacker), defenderBoard: board(big), turn: 7 };
+  const first = applyRestrictions(plain, slacker, big, ctx);
+  assert.equal(first.attackerDestroyed, false);
+  assert.deepEqual(first.saved, [{ side: 'attacker', id: slacker.id }]);
+  assert.equal(applyRestrictions(plain, { ...slacker, battleSavedTurn: 7 }, big, ctx).attackerDestroyed, true, 'used this turn');
+  assert.equal(applyRestrictions(plain, { ...slacker, battleSavedTurn: 6 }, big, ctx).attackerDestroyed, false, 'a new turn');
+
+  const swords = { id: 72302403, name: 'Swords of Revealing Light', type: 'Spell Card', desc: 'After this card\'s activation, it remains on the field, but destroy it during the End Phase of your opponent\'s 3rd turn. When this card is activated: If your opponent controls a face-down monster, flip all monsters they control face-up. While this card is face-up on the field, your opponent\'s monsters cannot declare an attack.', exists: true };
+  const theirs = { ...board(big), st: [null, swords] };
+  assert.match(attackProblems({ attacker: spear, attackerIndex: 1, target: big, mine: board(spear), theirs, turn: 1 })[0], /Swords of Revealing Light stops your monsters attacking/);
+  assert.equal(attackProblems({ attacker: spear, attackerIndex: 1, target: big, mine: board(spear), theirs: { ...board(big), st: [null, { ...swords, set: true }] }, turn: 1 }).length, 0, 'face-down');
+
+  const barrier = { id: 53239672, name: 'Spirit Barrier', type: 'Trap Card', desc: 'While you control a monster, you take no battle damage.', exists: true };
+  const hit = { direct: false, flip: false, defending: false, attackerDestroyed: false, targetDestroyed: true, damageToDefender: 1100, damageToAttacker: 0 };
+  assert.equal(applyRestrictions(hit, big, spear, { attackerBoard: board(big), defenderBoard: { ...board(spear), st: [null, barrier] }, turn: 1 }).damageToDefender, 0);
+  const direct = { direct: true, damageToDefender: 3000, damageToAttacker: 0 };
+  assert.equal(applyRestrictions(direct, big, null, { attackerBoard: board(big), defenderBoard: { ...board(), st: [null, barrier] }, turn: 1 }).damageToDefender, 3000, 'no monster: no protection');
+});

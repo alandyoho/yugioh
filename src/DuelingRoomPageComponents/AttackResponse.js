@@ -11,8 +11,8 @@ import { describeResponse } from "../../server/shared/attack-responses"
 //   Attacker: waits, and can call the attack off until the defender starts responding.
 
 // What will happen, from the defender's side.
-function defenderLines(attacker, target, attackerName) {
-    const r = resolveBattle(attacker, target)
+function defenderLines(attacker, target, attackerName, context) {
+    const r = resolveBattle(attacker, target, context)
     if (r.direct) return [`You take ${r.damageToDefender} damage.`]
     const lines = []
     if (r.flip) lines.push(`Your ${target.name} is flipped face-up.`)
@@ -63,7 +63,7 @@ export default class AttackResponse extends Component {
                         <Text style={styles.title}>Attack!</Text>
                         <Text style={styles.heading}>{heading}</Text>
                         <Text style={styles.sub}>If you don't respond:</Text>
-                        {defenderLines(attacker, target, by).map((line, i) => <Text key={i} style={styles.line}>{line}</Text>)}
+                        {defenderLines(attacker, target, by, this.props.context).map((line, i) => <Text key={i} style={styles.line}>{line}</Text>)}
                         <Text style={styles.listTitle}>Cards you could use</Text>
                         {this.renderOptions()}
                         {responding ? (

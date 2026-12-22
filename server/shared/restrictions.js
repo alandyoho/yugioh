@@ -29,6 +29,19 @@
 //   neitherPlayerSpecialSummons  Neither player can Special Summon monsters (while it's face-up).
 //   locksWhenUsed                Using this card (or its effect) stops you, for the rest of the turn:
 //                                ['noBattlePhase'] and/or ['noSpecialSummon'].
+//   indestructibleByBattleOnce   Once per turn, this card cannot be destroyed by battle. (card.battleSavedTurn
+//                                records the turn it was used; battleWrite sets it.)
+//   noNormalSummon               Cannot be Normal Summoned (it can still be Set): with a condition, "unless ...".
+//   Cards that affect others, while face-up on the field:
+//   opponentMonstersCannotAttack Your opponent's monsters cannot declare an attack (Swords of Revealing Light).
+//   controllerNoBattleDamage     You take no battle damage (Spirit Barrier, while you control a monster).
+//   noDamageFromAttackers        You take no battle damage from attacking monsters (Tornado Wall).
+//   attractsAttacks              Your opponent's monsters can only attack this one (Hamon, in Defense Position).
+//
+// A restriction can hold only while something is true on the board ("While you control a Token, this
+// card cannot be destroyed by battle"): rulesOf gives it with its condition (CONDITIONS), and
+// inPlay(card, { own, other }) gives what holds now, from the boards of the card's controller
+// (own) and the other player. Without boards only the unconditional ones apply.
 
 const clean = (s) => s.trim().replace(/\s+/g, ' ').replace(/\.\)?$/, '').replace(/^\(/, '');
 
@@ -65,8 +78,14 @@ const WORDINGS = [
   ['cannotAttackDirectly', /^This card cannot attack (?:your opponent )?directly$/i],
   ['canAttackDirectly', /^(?:This card )?can attack (?:your opponent )?directly$/i],
   ['othersCannotAttack', /^Other monsters you control cannot (?:declare an )?attack$/i],
-  ['cannotBeAttacked', /^(?:Your opponent cannot target this card for attacks|Your opponent cannot select this card as an attack target|This card cannot be (?:targeted for|selected as an) attack(?: target)?)$/i],
-  ['indestructibleByBattle', /^(?:This card )?(?:cannot|can't) be destroyed by battle$/i],
+  ['cannotBeAttacked', /^(?:Your opponent cannot target this card for attacks|Your opponent cannot select this card as an attack target|Monsters your opponent controls cannot target this card for attacks|This card cannot be (?:targeted for|selected as an) attacks?(?: target)?)$/i],
+  ['indestructibleByBattle', /^(?:This card )?(?:cannot|can't) be destroyed by battle(?: or (?:by )?card effects)?$/i],
+  ['indestructibleByBattleOnce', /^Once per turn, this card cannot be destroyed by battle$/i],
+  ['noNormalSummon', /^Cannot be Normal Summoned$/i],
+  ['opponentMonstersCannotAttack', /^Your opponent's monsters cannot declare an attack$/i],
+  ['controllerNoBattleDamage', /^You take no battle damage$/i],
+  ['noDamageFromAttackers', /^You take no battle damage from attacking monsters$/i],
+  ['attractsAttacks', /^Monsters your opponent controls cannot target monsters for attacks, except this one$/i],
   ['piercing', /^(?:If this card attacks a Defense Position monster, inflict (?:piercing )?battle damage(?: to your opponent)?|During battle between this attacking card and a Defense Position monster whose DEF is lower than the ATK of this card, inflict the difference as Battle Damage to your opponent|This card inflicts piercing battle damage(?: to your opponent)?)$/i],
   ['noBattleDamage', /^(?:You take no battle damage from battles involving this card|Battle damage to you from battles involving this card is 0|Any battle damage you take from battles involving this card becomes 0)$/i],
   ['cannotNormalSummon', /^(?:This card )?(?:cannot|can't) be Normal Summoned(?:\/| or )Set$/i],
@@ -79,36 +98,145 @@ const WORDINGS = [
   ['locksWhenUsed', /^You cannot Special Summon(?: monsters)? (?:during )?the turn you activate this (?:card|effect)$/i, () => ['noSpecialSummon']],
 ];
 
+// Conditions a restriction can depend on: [wording before the restriction, condition].
+// A condition: { token } you control a Token · { another, named } you control another monster
+// (whose name includes named) · { tuner } a face-up Tuner · { noMaterial } this card has no Xyz
+// Material · { defense } this card is in face-up Defense Position · { anyMonster } you control a
+// monster · { fieldHas } that card is face-up on the field · { youControl } you control that card
+// face-up · { opponentNoToons } your opponent controls no face-up Toon monster · { not: condition }.
+const CONDITIONS = [
+  [/^While you control a Token, /i, () => ({ token: true })],
+  [/^(?:If|While) you control another "([^"]+)" monster, /i, (m) => ({ another: true, named: m[1] })],
+  [/^(?:If|While) you control another monster, /i, () => ({ another: true })],
+  [/^(?:If|While) you control a face-up Tuner monster, /i, () => ({ tuner: true })],
+  [/^(?:If|While) this card has no Xyz Material, /i, () => ({ noMaterial: true })],
+  [/^While this card is in face-up Defense Position, /i, () => ({ defense: true })],
+  [/^While you control a monster, /i, () => ({ anyMonster: true })],
+  [/^While you control "([^"]+)" and your opponent controls no Toon monsters, /i, (m) => ({ all: [{ youControl: m[1] }, { opponentNoToons: true }] })],
+  [/^While "([^"]+)" is (?:face-up )?on the field, /i, (m) => ({ fieldHas: m[1] })],
+  [/^While this card is face-up on the field, /i, () => null],
+];
+// Whole sentences with their own shape: [wording, kind, condition].
+const SPECIAL = [
+  [/^Can attack your opponent directly, unless they control a Toon monster, in which case this card must target a Toon monster for its attacks$/i, 'canAttackDirectly', () => ({ opponentNoToons: true })],
+  [/^While "([^"]+)" is on the field, this card is unaffected by Spell effects and cannot be targeted for attacks, but does not prevent your opponent from attacking you directly$/i, 'cannotBeAttacked', (m) => ({ fieldHas: m[1] })],
+];
+// "Cannot be Normal Summoned, unless you control a "Ghostrick" monster": the restriction holds
+// unless the condition does.
+const UNLESS = /^(.*), unless you control an? "([^"]+)" monster$/i;
+
+// The condition's words, for Examine.
+function conditionText(when) {
+  if (!when) return '';
+  if (when.not) return `unless ${conditionText(when.not).replace(/^while /, '')}`;
+  if (when.all) return when.all.map(conditionText).join(' and ').replace(/ and while /g, ' and ');
+  if (when.token) return 'while you control a Token';
+  if (when.another) return `while you control another ${when.named ? `"${when.named}" ` : ''}monster`;
+  if (when.named) return `while you control a "${when.named}" monster`;
+  if (when.tuner) return 'while you control a face-up Tuner';
+  if (when.noMaterial) return 'while it has no Xyz Material';
+  if (when.defense) return 'while it is in face-up Defense Position';
+  if (when.anyMonster) return 'while you control a monster';
+  if (when.fieldHas) return `while "${when.fieldHas}" is on the field`;
+  if (when.youControl) return `while you control "${when.youControl}"`;
+  if (when.opponentNoToons) return 'while your opponent controls no Toon monster';
+  return '';
+}
+
 const cache = new Map();
 
-// The restrictions a card's own text gives it: { kind: true | value }.
-export function restrictionsOf(card) {
-  if (!card || !card.desc) return {};
+const addTo = (found, kind, v) => { found[kind] = Array.isArray(v) && Array.isArray(found[kind]) ? [...new Set([...found[kind], ...v])] : v; };
+const matchWording = (text) => {
+  for (const [kind, re, value] of WORDINGS) {
+    const m = clean(text).match(re);
+    if (m) return [kind, value ? value(m) : true];
+  }
+  return null;
+};
+
+// A card's restrictions: { always: { kind: value }, conditional: [{ kind, value, when }] }.
+export function rulesOf(card) {
+  if (!card || !card.desc) return { always: {}, conditional: [] };
   const key = `${card.id}|${card.desc}`;
   if (cache.has(key)) return cache.get(key);
-  const found = {};
+  const always = {};
+  const conditional = [];
   for (const sentence of sentencesOf(card)) {
     // "Cannot be Normal Summoned/Set. Must be Special Summoned ..." and the like.
-    const pieces = sentence.split(/(?<=Set)\.\s+/);
-    for (const piece of pieces) {
-      for (const [kind, re, value] of WORDINGS) {
-        const m = clean(piece).match(re);
-        if (!m) continue;
-        const v = value ? value(m) : true;
-        found[kind] = Array.isArray(v) && Array.isArray(found[kind]) ? [...new Set([...found[kind], ...v])] : v;
+    for (const piece of sentence.split(/(?<=Set)\.\s+/)) {
+      const text = clean(piece);
+      const special = SPECIAL.map(([re, kind, when]) => [text.match(re), kind, when]).find(([m]) => m);
+      if (special) { conditional.push({ kind: special[1], value: true, when: special[2](special[0]) }); continue; }
+      const unless = text.match(UNLESS);
+      if (unless) {
+        const got = matchWording(unless[1]);
+        if (got) conditional.push({ kind: got[0], value: got[1], when: { not: { named: unless[2] } } });
+        continue;
       }
+      const cond = CONDITIONS.map(([re, when]) => [text.match(re), when]).find(([m]) => m);
+      if (cond) {
+        const rest = text.slice(cond[0][0].length).replace(/^(?:it|this card)\b/i, 'This card');
+        const got = matchWording(rest.charAt(0).toUpperCase() + rest.slice(1));
+        if (!got) continue;
+        const when = cond[1](cond[0]);
+        if (when) conditional.push({ kind: got[0], value: got[1], when });
+        else addTo(always, got[0], got[1]);
+        continue;
+      }
+      const got = matchWording(text);
+      if (got) addTo(always, got[0], got[1]);
     }
   }
   // How it has to be Summoned instead, for the message: "Must be Special Summoned by ..."
   const how = sentencesOf(card).find((s) => /^Must (?:first )?be Special Summoned\b/i.test(s));
-  if (found.cannotNormalSummon && how) found.summonedBy = how;
-  cache.set(key, found);
-  return found;
+  if (always.cannotNormalSummon && how) always.summonedBy = how;
+  const result = { always, conditional };
+  cache.set(key, result);
+  return result;
 }
 
+// The restrictions a card's own text always gives it: { kind: true | value }.
+export const restrictionsOf = (card) => rulesOf(card).always;
+
+const cardIn = (z) => (z && z.card ? z.card : z);
 const faceUp = (card) => !!(card && card.exists && !card.set);
-const monstersOf = (board) => [1, 2, 3, 4, 5].map((i) => board && board.m1 && board.m1[i]).map((z) => (z && z.card ? z.card : z)).filter((c) => c && c.exists);
-const faceUpCardsOf = (board) => [...((board && board.m1) || []), ...((board && board.st) || [])].map((z) => (z && z.card ? z.card : z)).filter(faceUp);
+const monstersOf = (board) => [1, 2, 3, 4, 5].map((i) => cardIn(board && board.m1 && board.m1[i])).filter((c) => c && c.exists);
+const faceUpCardsOf = (board) => [...((board && board.m1) || []), ...((board && board.st) || [])].map(cardIn).filter(faceUp);
+const isToken = (c) => /Token/.test(`${c.type || ''} ${c.name || ''}`);
+const isToon = (c) => /Toon/.test(c.type || '') || /^Toon /.test(c.name || '');
+
+// Does this condition hold for this card now? ctx: { own, other } boards.
+function holds(when, card, ctx) {
+  if (!ctx || !ctx.own) return false;
+  const { own, other } = ctx;
+  if (when.not) return !holds(when.not, card, ctx);
+  if (when.all) return when.all.every((w) => holds(w, card, ctx));
+  if (when.token) return monstersOf(own).some((c) => faceUp(c) && isToken(c));
+  if (when.another) return monstersOf(own).some((c) => c.id !== card.id && (!when.named || (faceUp(c) && (c.name || '').includes(when.named))));
+  if (when.named) return monstersOf(own).some((c) => (c.name || '').includes(when.named));
+  if (when.tuner) return monstersOf(own).some((c) => faceUp(c) && /Tuner/.test(c.type || ''));
+  if (when.noMaterial) return !((card.xyzMaterials || []).length);
+  if (when.defense) return faceUp(card) && !!card.defensePosition;
+  if (when.anyMonster) return monstersOf(own).length > 0;
+  if (when.fieldHas) return [own, other].some((b) => faceUpCardsOf(b).some((c) => c.name === when.fieldHas));
+  if (when.youControl) return faceUpCardsOf(own).some((c) => c.name === when.youControl);
+  if (when.opponentNoToons) return !monstersOf(other).some((c) => faceUp(c) && isToon(c));
+  return false;
+}
+
+// What holds for this card now: its unconditional restrictions and the conditional ones whose
+// condition holds. ctx: { own, other }, the boards of the card's controller and the other player.
+export function inPlay(card, ctx) {
+  if (!card) return {};
+  const { always, conditional } = rulesOf(card);
+  if (!conditional.length) return always;
+  const out = { ...always };
+  for (const rule of conditional) if (holds(rule.when, card, ctx)) addTo(out, rule.kind, rule.value);
+  return out;
+}
+
+// Face-up cards on a board whose text affects the field, with what holds for them now.
+const fieldCards = (board, other, kind) => faceUpCardsOf(board).filter((c) => inPlay(c, { own: board, other })[kind]);
 
 // Restrictions that last for the rest of a turn: duel.locks, [{ by, turn, kind, source }].
 export const activeLocks = (duel, username) => ((duel && duel.locks) || []).filter((l) => l && l.turn === duel.turn && (!username || l.by === username));
@@ -125,37 +253,48 @@ export function locksFromUsing(card, { by, turn }) {
 export function attackProblems({ attacker, attackerIndex, target, mine, theirs, turn }) {
   const problems = [];
   if (!attacker) return problems;
-  const r = restrictionsOf(attacker);
+  const r = inPlay(attacker, { own: mine, other: theirs });
   if (r.cannotAttack) problems.push(`${attacker.name} can't attack.`);
   if (r.cannotAttackTurnSummoned && attacker.summonedTurn === turn) problems.push(`${attacker.name} can't attack the turn it's Summoned.`);
   if (attacker.noAttackTurn === turn) problems.push(`${attacker.name} can't attack this turn.`);
-  const other = [1, 2, 3, 4, 5].map((i) => i !== attackerIndex && mine && mine.m1 && mine.m1[i]).find((c) => faceUp(c) && restrictionsOf(c).othersCannotAttack);
+  const other = [1, 2, 3, 4, 5].map((i) => i !== attackerIndex && cardIn(mine && mine.m1 && mine.m1[i])).find((c) => faceUp(c) && inPlay(c, { own: mine, other: theirs }).othersCannotAttack);
   if (other) problems.push(`${other.name} stops your other monsters attacking.`);
+  const swords = fieldCards(theirs, mine, 'opponentMonstersCannotAttack')[0];
+  if (swords) problems.push(`${swords.name} stops your monsters attacking.`);
   if (!target) {
     if (r.cannotAttackDirectly) problems.push(`${attacker.name} can't attack directly.`);
-  } else if (restrictionsOf(target).cannotBeAttacked && !target.set) {
-    problems.push(`${target.name} can't be attacked.`);
+  } else {
+    if (!target.set && inPlay(target, { own: theirs, other: mine }).cannotBeAttacked) problems.push(`${target.name} can't be attacked.`);
+    const hamon = fieldCards(theirs, mine, 'attractsAttacks').find((c) => c.id !== target.id);
+    if (hamon) problems.push(`While ${hamon.name} is in Defense Position, your monsters can only attack it.`);
   }
   return problems;
 }
 
-// May this monster attack directly although the opponent controls monsters?
-export const attacksDirectly = (attacker) => !!restrictionsOf(attacker).canAttackDirectly;
+// May this monster attack directly although the opponent controls monsters? ctx: { own, other }.
+export const attacksDirectly = (attacker, ctx) => !!inPlay(attacker, ctx).canAttackDirectly;
 
-// Adjusts a battle result (src/utils/battle.js resolveBattle) for the two monsters' restrictions.
-// Also returns notes: what changed, in plain words.
-export function applyRestrictions(result, attacker, target) {
+// Adjusts a battle result (src/utils/battle.js resolveBattle) for what the cards' text says.
+// ctx: { attackerBoard, defenderBoard, turn }; without it, only the two monsters' unconditional
+// restrictions apply. Also returns notes (what changed, in plain words) and saved: the monsters
+// whose "once per turn, cannot be destroyed by battle" was used ([{ side, id }], with turn).
+export function applyRestrictions(result, attacker, target, ctx = {}) {
   const r = { ...result, notes: [...(result.notes || [])] };
-  const a = restrictionsOf(attacker);
-  const t = target ? restrictionsOf(target) : {};
-  if (target && r.targetDestroyed && t.indestructibleByBattle) {
-    r.targetDestroyed = false;
-    r.notes.push(`${target.name} can't be destroyed by battle.`);
-  }
-  if (r.attackerDestroyed && a.indestructibleByBattle) {
-    r.attackerDestroyed = false;
-    r.notes.push(`${attacker.name} can't be destroyed by battle.`);
-  }
+  const { attackerBoard, defenderBoard, turn } = ctx;
+  const a = inPlay(attacker, attackerBoard && { own: attackerBoard, other: defenderBoard });
+  const t = target ? inPlay(target, defenderBoard && { own: defenderBoard, other: attackerBoard }) : {};
+  const saved = [];
+  const survive = (card, rules, side) => {
+    if (rules.indestructibleByBattle) { r.notes.push(`${card.name} can't be destroyed by battle.`); return true; }
+    if (rules.indestructibleByBattleOnce && turn != null && card.battleSavedTurn !== turn) {
+      saved.push({ side, id: card.id });
+      r.notes.push(`${card.name} isn't destroyed: once per turn, it can't be destroyed by battle.`);
+      return true;
+    }
+    return false;
+  };
+  if (target && r.targetDestroyed && survive(target, t, 'target')) r.targetDestroyed = false;
+  if (r.attackerDestroyed && survive(attacker, a, 'attacker')) r.attackerDestroyed = false;
   if (target && r.defending && a.piercing) {
     const atk = Number(attacker.atk) || 0;
     const def = Number(target.def) || 0;
@@ -164,14 +303,22 @@ export function applyRestrictions(result, attacker, target) {
       r.notes.push(`${attacker.name} inflicts piercing damage.`);
     }
   }
-  if (target && r.damageToDefender && t.noBattleDamage) {
-    r.damageToDefender = 0;
-    r.notes.push(`${target.name}: its controller takes no battle damage.`);
+  if (r.damageToDefender) {
+    const shield = target && t.noBattleDamage ? target
+      : defenderBoard && (fieldCards(defenderBoard, attackerBoard, 'controllerNoBattleDamage')[0] || fieldCards(defenderBoard, attackerBoard, 'noDamageFromAttackers')[0]);
+    if (shield) {
+      r.damageToDefender = 0;
+      r.notes.push(shield === target ? `${target.name}: its controller takes no battle damage.` : `${shield.name}: no battle damage is taken.`);
+    }
   }
-  if (r.damageToAttacker && a.noBattleDamage) {
-    r.damageToAttacker = 0;
-    r.notes.push(`${attacker.name}: its controller takes no battle damage.`);
+  if (r.damageToAttacker) {
+    const shield = a.noBattleDamage ? attacker : attackerBoard && fieldCards(attackerBoard, defenderBoard, 'controllerNoBattleDamage')[0];
+    if (shield) {
+      r.damageToAttacker = 0;
+      r.notes.push(shield === attacker ? `${attacker.name}: its controller takes no battle damage.` : `${shield.name}: no battle damage is taken.`);
+    }
   }
+  if (saved.length) { r.saved = saved; r.turn = turn; }
   return r;
 }
 
@@ -185,13 +332,17 @@ export function phaseProblem(phase, duel, username) {
 // Why this monster may not be Summoned this way, as sentences.
 //   how    'normal' (Normal Summon), 'set' (Normal Set) or 'special'
 //   from   for a Special Summon: 'hand', 'deck', 'graveyard', 'banished' or 'extraDeck'
-//   boards the two boards, for cards that stop Special Summons; duel and username for locks
+//   boards the Summoning player's board, then the other's; duel and username for locks
 export function summonProblems(card, { how, from, boards = [], duel, username } = {}) {
   const problems = [];
   if (!card) return problems;
-  const r = restrictionsOf(card);
+  const r = inPlay(card, boards[0] && { own: boards[0], other: boards[1] });
   if ((how === 'normal' || how === 'set') && r.cannotNormalSummon) {
     problems.push(`${card.name} can't be Normal Summoned or Set${r.summonedBy ? `: ${r.summonedBy.replace(/\.$/, '')}` : ''}.`);
+  }
+  if (how === 'normal' && r.noNormalSummon && !r.cannotNormalSummon) {
+    const rule = rulesOf(card).conditional.find((x) => x.kind === 'noNormalSummon');
+    problems.push(`${card.name} can't be Normal Summoned${rule ? ` ${conditionText(rule.when)}` : ''}.`);
   }
   if (how === 'set' && r.cannotNormalSet && !r.cannotNormalSummon) problems.push(`${card.name} can't be Normal Set.`);
   if (how === 'special') {
@@ -212,35 +363,60 @@ export function canBeTargeted(card, { byOwner }) {
   return u === 'opponent' ? !!byOwner : false;
 }
 
-// A card's restrictions in plain sentences, for Examine. turn: duel.turn, for this turn's ones.
-export function describeRestrictions(card, turn) {
+// One restriction in plain words (without its condition).
+function ruleText(kind, value, card, turn) {
+  switch (kind) {
+    case 'cannotAttack': return "Can't attack";
+    case 'cannotAttackTurnSummoned': return card.summonedTurn === turn ? "Can't attack this turn: it was Summoned this turn" : "Can't attack the turn it's Summoned";
+    case 'cannotAttackDirectly': return "Can't attack directly";
+    case 'canAttackDirectly': return 'Can attack directly';
+    case 'othersCannotAttack': return "Your other monsters can't attack";
+    case 'cannotBeAttacked': return "Can't be attacked";
+    case 'indestructibleByBattle': return "Can't be destroyed by battle";
+    case 'indestructibleByBattleOnce': return card.battleSavedTurn === turn ? 'Once per turn, it can\'t be destroyed by battle (used this turn)' : "Once per turn, it can't be destroyed by battle";
+    case 'piercing': return 'Inflicts piercing damage';
+    case 'noBattleDamage': return 'Its controller takes no battle damage from its battles';
+    case 'untargetable': return value === 'both' ? "Card effects can't target it" : "Your opponent's card effects can't target it";
+    case 'neitherPlayerSpecialSummons': return "Neither player can Special Summon while it's face-up";
+    case 'cannotNormalSummon': return "Can't be Normal Summoned or Set";
+    case 'noNormalSummon': return "Can't be Normal Summoned";
+    case 'cannotSpecialSummon': return "Can't be Special Summoned";
+    case 'opponentMonstersCannotAttack': return "Your opponent's monsters can't attack";
+    case 'controllerNoBattleDamage': return 'Its controller takes no battle damage';
+    case 'noDamageFromAttackers': return 'Its controller takes no battle damage from attacking monsters';
+    case 'attractsAttacks': return "Your opponent's monsters can only attack this one";
+    default: return null;
+  }
+}
+
+// A card's restrictions in plain sentences, for Examine. turn: duel.turn, for this turn's ones;
+// ctx: { own, other } boards, to say whether a conditional one applies now.
+export function describeRestrictions(card, turn, ctx) {
   if (!card) return [];
-  const r = restrictionsOf(card);
+  const { always, conditional } = rulesOf(card);
   const out = [];
-  if (r.cannotAttack) out.push("Can't attack.");
-  if (r.cannotAttackTurnSummoned) out.push(card.summonedTurn === turn ? "Can't attack this turn: it was Summoned this turn." : "Can't attack the turn it's Summoned.");
+  for (const [kind, value] of Object.entries(always)) {
+    if (kind === 'cannotNormalSet' && always.cannotNormalSummon) continue;
+    const text = kind === 'cannotNormalSet' ? "Can't be Normal Set" : ruleText(kind, value, card, turn);
+    if (text) out.push(`${text}.`);
+  }
   if (card.noAttackTurn === turn) out.push("Can't attack this turn.");
-  if (r.cannotAttackDirectly) out.push("Can't attack directly.");
-  if (r.canAttackDirectly) out.push('Can attack directly.');
-  if (r.othersCannotAttack) out.push("Your other monsters can't attack.");
-  if (r.cannotBeAttacked) out.push("Can't be attacked.");
-  if (r.indestructibleByBattle) out.push("Can't be destroyed by battle.");
-  if (r.piercing) out.push('Inflicts piercing damage.');
-  if (r.noBattleDamage) out.push('Its controller takes no battle damage from its battles.');
-  if (r.untargetable) out.push(r.untargetable === 'both' ? "Card effects can't target it." : "Your opponent's card effects can't target it.");
-  if (r.neitherPlayerSpecialSummons) out.push("Neither player can Special Summon while it's face-up.");
-  if (r.cannotNormalSummon) out.push("Can't be Normal Summoned or Set.");
-  if (r.cannotNormalSet && !r.cannotNormalSummon) out.push("Can't be Normal Set.");
-  if (r.cannotSpecialSummon) out.push("Can't be Special Summoned.");
+  for (const rule of conditional) {
+    const text = ruleText(rule.kind, rule.value, card, turn);
+    if (!text) continue;
+    const now = ctx && ctx.own ? (holds(rule.when, card, ctx) ? ' (applies now)' : " (doesn't apply now)") : '';
+    out.push(`${text} ${conditionText(rule.when)}${now}.`);
+  }
   return out;
 }
 
-// Short labels for a card's restrictions, for showing on it ("Can't attack", "Piercing").
-export function restrictionLabels(card, turn) {
-  const r = restrictionsOf(card);
+// Short labels for what holds for a card now, for showing on it ("Can't attack", "Piercing").
+// ctx: { own, other } boards, for conditional ones.
+export function restrictionLabels(card, turn, ctx) {
+  const r = inPlay(card, ctx);
   const out = [];
   if (r.cannotAttack || card.noAttackTurn === turn || (r.cannotAttackTurnSummoned && card.summonedTurn === turn)) out.push("Can't attack");
-  if (r.indestructibleByBattle) out.push('Battle-proof');
+  if (r.indestructibleByBattle || (r.indestructibleByBattleOnce && card.battleSavedTurn !== turn)) out.push('Battle-proof');
   if (r.piercing) out.push('Piercing');
   if (r.canAttackDirectly) out.push('Direct attack');
   if (r.cannotBeAttacked) out.push('Unattackable');

@@ -43,7 +43,7 @@ class DraggableOpponentBoard extends PureComponent {
                                 <Text style={{ fontSize: 13, fontWeight: "bold", color: "#FFF" }}>{thatBoard.m1[cardIndex].xyzMaterials.length}</Text>
                             </View>}
                         {boardsRetrieved === true && this.props.statsAt && <StatBadge stats={this.props.statsAt(cardIndex)} upsideDown />}
-                        {boardsRetrieved === true && <RestrictionTag card={thatBoard.m1[cardIndex]} turn={this.props.turn} upsideDown />}
+                        {boardsRetrieved === true && <RestrictionTag card={thatBoard.m1[cardIndex]} turn={this.props.turn} context={this.props.restrictionContext} upsideDown />}
                     </TouchableOpacity>))}
                 <TouchableOpacity style={{ ...styles.viewStyles, borderWidth: 0 }} onLongPress={requestAccessToOpponentGraveyard} >
                     {boardsRetrieved === true && thatGraveyard.length > 0 && <FadeScaleImage source={{ uri: thatGraveyard[thatGraveyard.length - 1].card_images[0].image_url_small }} resizeMode={"contain"} style={{ flex: 1, width: null, height: null }} />}

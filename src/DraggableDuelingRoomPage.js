@@ -798,7 +798,7 @@ class DraggableDuelingRoomPage extends Component {
                     owners: { mine: pending.by, theirs: me },
                     attackerIndex: pending.attackerIndex,
                     targetIndex: pending.targetIndex,
-                    result: applyModifiers(resolveBattle(attacker, target), pending.modifiers),
+                    result: applyModifiers(resolveBattle(attacker, target, { attackerBoard: this.state[attackerBoard], defenderBoard: this.state[defenderBoard], turn: this.state.duel && this.state.duel.turn }), pending.modifiers),
                 }),
                 ...done(kind === "continue" ? "continued" : "noResponse"),
             }
@@ -1645,7 +1645,11 @@ class DraggableDuelingRoomPage extends Component {
     examinedRestrictions = () => {
         const card = this.state.examinedCard
         if (!card || (card.set && card.user && card.user !== this.props.user.username)) return []
-        return describeRestrictions(card, this.state.duel && this.state.duel.turn)
+        const { thisBoard, thatBoard } = this.state
+        // On the field, the conditional ones are worked out from its controller's side.
+        const mine = !card.user || card.user === this.props.user.username
+        const context = { own: this.state[mine ? thisBoard : thatBoard], other: this.state[mine ? thatBoard : thisBoard] }
+        return describeRestrictions(card, this.state.duel && this.state.duel.turn, context)
     }
     examineCard = (examinedCard, zoneLocation = null) => {
         console.log("what we have to work with ...", zoneLocation)
@@ -2056,6 +2060,7 @@ class DraggableDuelingRoomPage extends Component {
                             attacker={attacker || { name: pending.attackerName, atk: pending.attackerAtk }}
                             target={target}
                             defenderName={defenderName}
+                            context={pending ? { attackerBoard: this.state[pending.by === this.state.host ? "hostBoard" : "guestBoard"], defenderBoard: this.state[pending.by === this.state.host ? "guestBoard" : "hostBoard"], turn: this.state.duel && this.state.duel.turn } : null}
                             busy={this.state.answeringAttack}
                             options={pending.by === this.props.user.username ? [] : findResponses({ board: this.state[this.state.thisBoard], duel: this.state.duel, pending })}
                             onUse={this.useResponse}
@@ -2093,7 +2098,8 @@ class DraggableDuelingRoomPage extends Component {
                         opponentBoard={this.state.battle ? this.withStats(thatBoard) : this.state[thatBoard]}
                         opponentName={(this.state.opponentData && this.state.opponentData.username) || "Your opponent"}
                         problemsFor={this.attackProblemsFor}
-                        attacksDirectly={!!(this.state.battle && attacksDirectly(this.statCard(thisBoard, this.state.battle.attackerIndex)))}
+                        context={{ attackerBoard: this.state[thisBoard], defenderBoard: this.state[thatBoard], turn: this.state.duel && this.state.duel.turn }}
+                        attacksDirectly={!!(this.state.battle && attacksDirectly(this.statCard(thisBoard, this.state.battle.attackerIndex), { own: this.state[thisBoard], other: this.state[thatBoard] }))}
                         onAttack={this.attack}
                         onCancel={() => this.setState({ battle: null })} />}
                     {boardsRetrieved && <LifePointsCalculator
@@ -2133,7 +2139,7 @@ class DraggableDuelingRoomPage extends Component {
                         scrollEnabled={true}
                         style={{ position: "absolute", top: -90, left: 0, right: 0, zIndex: 5, transform: [{ rotate: '180deg' }] }} />
                     <View style={{ flex: 12 / 32, flexDirection: 'row', flexWrap: 'wrap', justifyContent: "center", alignItems: "flex-start", transform: [{ rotate: '180deg' }] }}>
-                        <DraggableOpponentBoard windowKey={this.state.windowKey} statsAt={(i) => this.statsAt(thatBoard, i)} turn={this.state.duel && this.state.duel.turn} highlightCard={this.highlightCard} examineCard={this.examineCard} boardsRetrieved={boardsRetrieved} thatBanishedZone={thatBanishedZone} thatBoard={this.state[thatBoard]} thatGraveyard={thatGraveyard} requestAccessToOpponentGraveyard={this.requestAccessToOpponentGraveyard} />
+                        <DraggableOpponentBoard windowKey={this.state.windowKey} statsAt={(i) => this.statsAt(thatBoard, i)} turn={this.state.duel && this.state.duel.turn} restrictionContext={{ own: this.state[thatBoard], other: this.state[thisBoard] }} highlightCard={this.highlightCard} examineCard={this.examineCard} boardsRetrieved={boardsRetrieved} thatBanishedZone={thatBanishedZone} thatBoard={this.state[thatBoard]} thatGraveyard={thatGraveyard} requestAccessToOpponentGraveyard={this.requestAccessToOpponentGraveyard} />
                     </View>
                     <View style={{ flex: 20 / 32, flexDirection: 'row', flexWrap: 'wrap', justifyContent: "center", alignItems: "flex-end" }}>
                         {[1, 2].map(cardIndex => (
@@ -2222,7 +2228,7 @@ class DraggableDuelingRoomPage extends Component {
                             <View key={cardIndex} style={{ ...styles.viewStyles, borderColor: boardsRetrieved === true && this.state[thisBoard].m1[cardIndex].highlighted ? "red" : "black" }} onLayout={this.storeZoneLocations} collapsable={false} ref={view => { this[`_m1${cardIndex}`] = view }}>
                                 {boardsRetrieved === true && this.state[thisBoard].m1[cardIndex].exists && <DraggableCardOnField  {...draggableCardOnFieldProps} zoneLocation={["m1", cardIndex]} item={this.state[thisBoard].m1[cardIndex]} />}
                             {boardsRetrieved === true && <StatBadge stats={this.statsAt(thisBoard, cardIndex)} />}
-                            {boardsRetrieved === true && <RestrictionTag card={this.state[thisBoard].m1[cardIndex]} turn={this.state.duel && this.state.duel.turn} />}
+                            {boardsRetrieved === true && <RestrictionTag card={this.state[thisBoard].m1[cardIndex]} turn={this.state.duel && this.state.duel.turn} context={{ own: this.state[thisBoard], other: this.state[thatBoard] }} />}
                             </View>))}
                         <TouchableOpacity style={{ ...styles.viewStyles, borderWidth: 0 }} onPress={this.toggleGraveyardPopup} onLongPress={this.handleGraveyardLongPress} disabled={boardsRetrieved && this.state[this.state.thisBoard].graveyard.length === 0}>
                             {boardsRetrieved === true && thisGraveyard.length > 0 && <FadeScaleImage storedCards={this.props.storedCards} source={{ uri: thisGraveyard[thisGraveyard.length - 1].card_images[0].image_url_small }} resizeMode={"contain"} style={{ flex: 1, width: null, height: null }} />}
