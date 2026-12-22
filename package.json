@@ -49,6 +49,9 @@
     },
     "plist": "^5.2.2",
     "css-what": "^8.1.0",
-    "minimatch": "^11.0.21"
+    "minimatch": "^11.0.21",
+    "react-native-svg": {
+      "css-select": "^7.0.0"
+    }
   }
 }
