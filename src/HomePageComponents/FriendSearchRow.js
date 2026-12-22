@@ -6,9 +6,11 @@ import defaultAvatarImage from "../../assets/default-image.jpg"
 let FriendRequestLoadingSmall = require("../../assets/friendRequestLoadingSmall.gif")
 
 export default class FriendSearchRow extends Component {
-    constructor() {
-        super()
-        this.state = { loadingImageOpacity: new Animated.Value(0), contentOpacity: new Animated.Value(0), buttonText: "Add Friend", sending: false, sent: false }
+    constructor(props) {
+        super(props)
+        // A request sent earlier shows as already sent.
+        const sent = !!(props.item && props.item.requestSent)
+        this.state = { loadingImageOpacity: new Animated.Value(0), contentOpacity: new Animated.Value(0), buttonText: sent ? "Sent!" : "Add Friend", sending: false, sent }
 
     }
     fadeInLoadingImage = () => {
