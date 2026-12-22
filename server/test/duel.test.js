@@ -148,6 +148,20 @@ test('shuffling the Deck is logged', () => {
   assert.ok(texts(room).includes('kaiba shuffled their Deck.'));
 });
 
+test('taking back a move is logged as one line, not as cards moving', () => {
+  const card = { id: 1, name: 'Dark Magician', exists: true, set: false, defensePosition: false };
+  const summoned = step(start(), (r) => { r.hostBoard.m1 = [...r.hostBoard.m1]; r.hostBoard.m1[1] = card; return r; });
+  assert.ok(texts(summoned).includes('yugi summoned Dark Magician.'));
+  const undone = step(summoned, (r) => {
+    r.hostBoard.m1 = [...r.hostBoard.m1]; r.hostBoard.m1[1] = { exists: false };
+    r.hostBoard.hand = [...(r.hostBoard.hand || []), card];
+    r.duel.event = { by: 'yugi', kind: 'undo' };
+    return r;
+  });
+  const added = undone.duel.log.slice(summoned.duel.log.length).map((l) => l.text);
+  assert.deepEqual(added, ['yugi took back their last move.']);
+});
+
 test('declining to show a hand or graveyard is logged', () => {
   let room = step(start(), (r) => { r.guestBoard.requestingAccessToHand = { popupVisible: true, approved: false }; return r; });
   room = step(room, (r) => {

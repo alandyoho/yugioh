@@ -5,7 +5,7 @@ import { FadeScaleImage, FadeScaleText, DraggableCardInHand, DraggableCardInPopu
 import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
 import { createUser, updateSelectedDeck } from "./actions"
-import { ROOM_HEARTBEAT_MS, keepRoomAlive, retrieveCardsFromDeck, retrieveDeckInfo, leaveDuel, alterBoard, alterLinkZone, requestAccessToGraveyard, dismissRequestAccessToGraveyard, approveAccessToGraveyard, updateLifePoints, highlightCard, requestAccessToHand, dismissRequestAccessToHand, approveAccessToHand } from "../backend/methods"
+import { ROOM_HEARTBEAT_MS, keepRoomAlive, retrieveCardsFromDeck, retrieveDeckInfo, leaveDuel, alterBoard as saveZone, alterLinkZone, requestAccessToGraveyard, dismissRequestAccessToGraveyard, approveAccessToGraveyard, updateLifePoints as saveLifePoints, highlightCard, requestAccessToHand, dismissRequestAccessToHand, approveAccessToHand } from "../backend/methods"
 import { firestore, inviteBot, duelDeck } from "../backend/client"
 import { TouchableOpacity, FlatList } from 'react-native-gesture-handler';
 import { GameLogic } from "./DuelingRoomPageComponents"
@@ -65,9 +65,27 @@ const describeBoost = (boost) => {
     return `${change} ${until}`
 }
 
+// Shaking the phone takes back your last move (undoLastMove). Every board write on this screen
+// goes through these, so the screen knows whether a write belongs to the move being made.
+let activeScreen = null
+const alterBoard = (obj) => { if (activeScreen) activeScreen.noteWrite([obj.location && obj.location[0]]); return saveZone(obj) }
+const updateLifePoints = (obj) => { if (activeScreen) activeScreen.noteWrite(["lifePoints"]); return saveLifePoints(obj) }
+
+// What a move is: a drop of a card somewhere, or what a dialog it opened finishes.
+const MOVES = ["manageCardInPopup", "manageCardOnField", "manageCardInHand", "flipCardPosition", "runEffect", "finishEquip", "finishXyzSummon", "finishTributeSummon"]
+// Duel fields that mean the duel moved on (a turn, a phase, an attack): a move from before can't be taken back.
+const duelMoment = (duel) => JSON.stringify(duel ? [duel.turn, duel.phase, duel.pendingAttack || null, duel.battle || null, duel.attacks || null, duel.result || null] : null)
+const ZONES = ["m1", "st", "hand", "graveyard", "banishedZone", "lifePoints"]
+const zonesOf = (board) => JSON.stringify(ZONES.map(k => board && board[k]))
+
 class DraggableDuelingRoomPage extends Component {
     constructor() {
         super()
+        // Each move is recorded, so a shake can take back the last one.
+        for (const name of MOVES) {
+            const run = this[name]
+            this[name] = (...args) => this.asMove(() => run(...args))
+        }
         this.state = {
             selectedDeck: "",
             thisBoard: "",
@@ -134,8 +152,9 @@ class DraggableDuelingRoomPage extends Component {
         const backgroundImages = [require("../assets/background-0.png"), require("../assets/background-1.png"), require("../assets/background-2.png"), require("../assets/background-3.png"), require("../assets/background-4.png"), require("../assets/background-5.png"), require("../assets/background-6.png"), require("../assets/background-7.png"), require("../assets/background-8.png"), require("../assets/background-9.png")]
         const randomNum = this.getRandomInt()
         // const sensorsEnabled = await Accelerometer.isAvailableAsync()
+        activeScreen = this
         ShakeEventExpo.addListener(() => {
-            this.shuffleHand()
+            this.undoLastMove()
         });
         // console.log("sensors??", sensorsEnabled)
         this.setState({ backgroundImageUrl: backgroundImages[randomNum], waitingForOpponentPopupVisible: true })
@@ -255,6 +274,8 @@ class DraggableDuelingRoomPage extends Component {
     // Every Deck request goes through here, one at a time, so answers arrive in order. Each
     // answer holds this player's cards, which replace the copies shown on this phone.
     deckOp = (op, extra = {}) => {
+        if (this.currentMove) this.currentMove.touchedDeck = true
+        else if (this.lastMove) this.lastMove = { blocked: true }
         const run = async () => {
             const result = await duelDeck({ host: this.state.hostedBy || this.hostedBy, username: this.props.user.username, op, ...extra })
             this.setState(s => ({
@@ -270,7 +291,63 @@ class DraggableDuelingRoomPage extends Component {
     }
     putInDeck = (pile, card) => this.deckOp("put", { pile, card }).catch(error => Alert.alert("Couldn't put the card back", error.message))
     // ---- turns and phases (the server keeps the duel in room.duel) ----
-    updateDuel = (fields) => firestore.collection("rooms").doc(this.state.hostedBy).update(fields)
+    updateDuel = (fields) => {
+        this.noteWrite(Object.keys(fields).map(k => k.split(".")[0]))
+        return firestore.collection("rooms").doc(this.state.hostedBy).update(fields)
+    }
+    // ---- taking back the last move (shake the phone) ----
+    // A move's writes are part of it; any other write (a phase, an attack, a draw, LP) ends the
+    // chance to take the last move back. "boards" are the top-level room fields written.
+    noteWrite = (boards) => {
+        if (!this.currentMove) { if (this.lastMove) this.lastMove = { blocked: true }; return }
+        this.currentMove.wrote = true
+        if (boards.includes(this.state.thatBoard)) this.currentMove.touchedTheirs = true
+    }
+    asMove = async (run) => {
+        if (this.currentMove) return run()
+        const { thisBoard, thatBoard, duel } = this.state
+        // Full copies: moves change the board objects in place.
+        const copy = (board) => JSON.parse(JSON.stringify(board || {}))
+        const move = { mine: copy(this.state[thisBoard]), theirs: copy(this.state[thatBoard]), moment: duelMoment(duel), normalSummon: duel ? duel.normalSummon : undefined, wrote: false }
+        this.currentMove = move
+        try {
+            return await run()
+        } finally {
+            this.currentMove = null
+            if (move.wrote) this.lastMove = move
+        }
+    }
+    undoLastMove = async () => {
+        const move = this.lastMove
+        const { thisBoard, thatBoard, duel } = this.state
+        if (!thisBoard || !duel || this.currentMove || this.undoing) return
+        const refuse = (why) => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning); this.showNotice(why) }
+        if (!move) return refuse("Nothing to undo")
+        if (move.blocked) return refuse("Can't undo: you've done something since your last move")
+        if (move.touchedDeck) return refuse("Can't undo: that move used your Deck")
+        if (move.touchedTheirs) return refuse("Can't undo: that move changed your opponent's cards")
+        if (duelMoment(duel) !== move.moment) return refuse("Can't undo: the duel has moved on")
+        if (zonesOf(this.state[thatBoard]) !== zonesOf(move.theirs)) return refuse("Can't undo: your opponent has made a move since")
+        this.lastMove = null
+        this.undoing = true
+        try {
+            const fields = { "duel.event": { by: this.props.user.username, kind: "undo" } }
+            if (JSON.stringify(duel.normalSummon) !== JSON.stringify(move.normalSummon)) fields["duel.normalSummon"] = move.normalSummon || null
+            await this.writeBoards(move.mine, this.state[thatBoard], { mine: this.state[thisBoard], theirs: this.state[thatBoard] }, fields)
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+            this.showNotice("Last move undone")
+        } catch (error) {
+            Alert.alert("Couldn't undo", error.message)
+        } finally {
+            this.undoing = false
+        }
+    }
+    // A short message over the field, gone after a moment.
+    showNotice = (text) => {
+        clearTimeout(this.noticeTimer)
+        this.setState({ notice: text })
+        this.noticeTimer = setTimeout(() => this.setState({ notice: null }), 2200)
+    }
     // ---- current ATK and DEF (server/shared/stats.js) ----
     roomNow = () => {
         const { host, opponent, hostBoard, guestBoard, duel, linkZones } = this.state
@@ -1784,13 +1861,6 @@ class DraggableDuelingRoomPage extends Component {
     millCard = () => this.deckOp("mill").catch(error => Alert.alert("Couldn't mill a card", error.message))
     // The server shuffles, and logs it.
     shuffleDeck = () => this.deckOp("shuffle").catch(error => Alert.alert("Couldn't shuffle", error.message))
-    shuffleHand = async () => {
-        //when in Austin, implement this function in the proper location
-        const board = this.state.thisBoard
-        const boardCopy = this.state[board]
-        const modifiedHand = GameLogic.shared.shuffleDeck([...boardCopy.hand])
-        await alterBoard({ location: [board, "hand"], hostUsername: this.state.hostedBy, zone: modifiedHand })
-    }
     // Draws the top card into the hand (the server does it). Resolves to the server's answer.
     drawCard = () => this.deckOp("draw").catch(error => { Alert.alert("Couldn't draw", error.message); return null })
     flipCardPosition = async (location) => {
@@ -1945,6 +2015,8 @@ class DraggableDuelingRoomPage extends Component {
         if (this.appStateListener) this.appStateListener.remove()
         this.stopListeningToRoom()
         ShakeEventExpo.removeListener()
+        if (activeScreen === this) activeScreen = null
+        clearTimeout(this.noticeTimer)
     }
     leaveDuel = async () => {
         // Ignore repeat taps; the menu shows "Leaving…" until the room is cleaned up.
@@ -1952,6 +2024,8 @@ class DraggableDuelingRoomPage extends Component {
         this.leaving = true
         this.stopListeningToRoom()
         ShakeEventExpo.removeListener()
+        if (activeScreen === this) activeScreen = null
+        clearTimeout(this.noticeTimer)
         try {
             await leaveDuel([this.props.user.username, this.state.hostedBy])
         } catch (error) {
@@ -2048,6 +2122,9 @@ class DraggableDuelingRoomPage extends Component {
             <SideMenu openMenuOffset={HALFWIDTH} menu={<CustomSideMenu screen={"DuelingRoomPage"} navigation={this.props.navigation} leaveDuel={this.leaveDuel} />}>
                 <View style={{ flex: 1, backgroundColor: "#FFF" }} ref={v => { this.rootView = v }} onLayout={this.measureRoot} collapsable={false}>
                     <Animated.View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, zIndex: 45, backgroundColor: "#FF0000", opacity: this.damageFlash }} />
+                    {this.state.notice ? <View pointerEvents="none" accessibilityLiveRegion="polite" style={{ position: "absolute", top: "27%", alignSelf: "center", zIndex: 50, paddingVertical: 10, paddingHorizontal: 18, borderRadius: 20, backgroundColor: "rgba(0,0,0,0.8)" }}>
+                        <Text style={{ color: "#FFF", fontSize: 16, fontWeight: "700", textAlign: "center" }}>{this.state.notice}</Text>
+                    </View> : null}
                     {this.state.attackHover && <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, height: Dimensions.get("window").height * 12 / 32, zIndex: 44, backgroundColor: "rgba(176,0,32,0.25)", borderWidth: 3, borderColor: "#B00020", justifyContent: "center", alignItems: "center" }}>
                         <Text style={{ color: "#FFF", fontSize: 26, fontWeight: "900", textShadowColor: "#000", textShadowRadius: 6 }}>Drop to attack</Text>
                     </View>}

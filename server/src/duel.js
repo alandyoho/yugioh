@@ -190,6 +190,7 @@ const EVENTS = {
     const who = targets.length === 1 ? targets[0] : `${targets.slice(0, -1).join(', ')} and ${targets.at(-1)}`;
     return `${by} used ${e.name.slice(0, 80)}: ${who} ${targets.length === 1 ? change : change.replace(/\bgains\b/g, 'gain').replace(/\bloses\b/g, 'lose')} ${UNTIL_TEXT[e.until]}.`;
   },
+  undo: (by) => `${by} took back their last move.`,
   declined: (by, e) => (['hand', 'graveyard'].includes(e.zone) ? `${by} declined to show their ${e.zone}.` : null),
   equipped: (by, e) => typeof e.name === 'string' && typeof e.target === 'string'
     ? `${by} equipped ${e.name.slice(0, 80)} to ${e.target.slice(0, 80)}.` : null,
@@ -298,6 +299,9 @@ export function applyDuelRules(previous, next, { now = Date.now(), random = Math
       lines.push(target ? `${by}'s ${attacker} attacks ${target}.` : `${by}'s ${attacker} attacks directly.`);
     }
   }
+  // Taking back a move puts the cards back where they were: that's logged as one line, not as
+  // the cards moving again.
+  let undone = false;
   if (duel.event) {
     // One event, or a list of them written together (a card used, then the attack stopped).
     const events = (Array.isArray(duel.event) ? duel.event : [duel.event]).slice(0, 5);
@@ -307,9 +311,10 @@ export function applyDuelRules(previous, next, { now = Date.now(), random = Math
       if (![next.host, next.opponent].includes(by) || !Object.hasOwn(EVENTS, kind)) continue;
       const line = EVENTS[kind](by, event);
       if (line) lines.push(line);
+      if (kind === 'undo') undone = true;
     }
   }
-  for (const board of BOARDS) lines.push(...describeBoard(ownerOf(next, board), previous[board], next[board], duel));
+  if (!undone) for (const board of BOARDS) lines.push(...describeBoard(ownerOf(next, board), previous[board], next[board], duel));
   lines.push(...describeRequests(next, previous));
   if (duel.view) {
     const line = describeView(next, duel.view);
