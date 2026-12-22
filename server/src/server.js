@@ -100,11 +100,13 @@ function stripSecrets(collection, data) {
 
 const BOT_SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'duel-bot.js');
 
-export function createServer({ dataDir, log = console, fetchImpl = fetch, startBot = null } = {}) {
+export function createServer({ dataDir, log = console, fetchImpl = fetch, startBot = null, downloadsDir = null } = {}) {
   const db = openDatabase(dataDir === ':memory:' ? ':memory:' : path.join(dataDir, 'yugioh.sqlite'));
   const auth = createAuth(db);
   const uploadsDir = dataDir === ':memory:' ? fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'yugioh-uploads-')) : path.join(dataDir, 'uploads');
   fs.mkdirSync(uploadsDir, { recursive: true });
+  // Files the owner puts here for testers (the iPhone app): read-only, nothing can upload to it.
+  const downloads = downloadsDir || (dataDir === ':memory:' ? null : path.join(dataDir, 'downloads'));
 
   // path ("rooms/alice") -> Set of sockets watching it
   const watchers = new Map();
@@ -339,6 +341,30 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
         fs.writeFileSync(`${file}.meta.json`, JSON.stringify({ contentType }));
       }
       return send(res, 201, { url: `${baseUrl(req)}/files/${encodeURIComponent(name)}` });
+    }
+    if (parts[0] === 'downloads' && downloads && parts.length <= 2 && (req.method === 'GET' || req.method === 'HEAD')) {
+      const listed = () => (fs.existsSync(downloads) ? fs.readdirSync(downloads) : []).filter((n) => FILE_NAME_RE.test(n) && !n.startsWith('.')).sort();
+      if (parts.length === 1) {
+        // A plain page with a link to each file.
+        const esc = (t) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+        const items = listed().map((n) => `<li><a href="/downloads/${encodeURIComponent(n)}">${esc(n)}</a> (${(fs.statSync(path.join(downloads, n)).size / 1048576).toFixed(1)} MB)</li>`).join('');
+        const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Downloads</title></head><body style="font-family:-apple-system,sans-serif;padding:20px;font-size:18px;line-height:1.6"><h1>Downloads</h1><ul>${items || '<li>Nothing here yet.</li>'}</ul></body></html>`;
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': Buffer.byteLength(html), 'Cache-Control': 'no-store' });
+        return res.end(req.method === 'HEAD' ? undefined : html);
+      }
+      const name = parts[1];
+      if (!listed().includes(name)) throw new HttpError(404, 'No such file');
+      const file = path.join(downloads, name);
+      const types = { '.md': 'text/markdown; charset=utf-8', '.txt': 'text/plain; charset=utf-8' };
+      const inline = Object.hasOwn(types, path.extname(name).toLowerCase());
+      res.writeHead(200, {
+        'Content-Type': types[path.extname(name).toLowerCase()] || 'application/octet-stream',
+        'Content-Length': fs.statSync(file).size,
+        'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename="${name}"`,
+        'Cache-Control': 'no-store',
+      });
+      if (req.method === 'HEAD') return res.end();
+      return fs.createReadStream(file).pipe(res);
     }
     if (parts[0] === 'files' && parts.length === 2) {
       const name = parts[1];
