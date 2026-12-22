@@ -1,5 +1,5 @@
 import React, { Component } from "react"
-import { StyleSheet, Text, View, Dimensions, TextInput, Alert, ActivityIndicator, ScrollView, Image } from 'react-native';
+import { StyleSheet, Text, View, Dimensions, TextInput, Alert, ActivityIndicator, ScrollView, Image, TouchableOpacity } from 'react-native';
 import { TouchableWithoutFeedback, Keyboard } from 'react-native';
 // import { auth } from "../backend/client"
 import defaultAvatarImage from "../../assets/default-image.jpg"
@@ -10,7 +10,6 @@ import { auth, storage } from "../../backend/client"
 // import { ImagePicker, Permissions } from 'expo';
 import * as ImagePicker from 'expo-image-picker'
 import { randomUUID } from 'expo-crypto';
-import { TouchableOpacity } from "react-native-gesture-handler";
 
 
 
@@ -152,6 +151,7 @@ export default class EditProfileForm extends Component {
             <ScrollView style={styles.scroll} contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
             <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
                 <View style={styles.inner}>
+                    <Text style={styles.heading}>Profile</Text>
                     <TouchableOpacity style={styles.avatarContainer} onPress={this._pickImage} disabled={this.state.uploading} accessibilityLabel="Change profile picture">
                         <View>
                             <Image
@@ -163,7 +163,7 @@ export default class EditProfileForm extends Component {
                         </View>
                         <Text style={styles.avatarHint}>{this.state.uploading ? "Uploading…" : "Tap to change picture"}</Text>
                     </TouchableOpacity>
-                    {this.renderField("Full name", user.name)}
+                    {!!user.name && this.renderField("Full name", user.name)}
                     {this.renderField("Username", user.username)}
                     {this.renderField("Email address", user.email)}
                     <Text style={styles.sectionTitle}>Change password</Text>
@@ -190,9 +190,15 @@ const styles = StyleSheet.create({
     container: {
         flexGrow: 1,
         alignItems: 'center',
-        justifyContent: 'center',
-        paddingHorizontal: 24,
-        paddingBottom: 24,
+        justifyContent: 'flex-start',
+        paddingHorizontal: 16,
+        paddingTop: 4,
+        paddingBottom: 16,
+    },
+    heading: {
+        fontSize: 24,
+        fontWeight: '800',
+        textAlign: 'center',
     },
     inner: {
         width: '100%',
@@ -203,12 +209,12 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
         backgroundColor: "#ffff",
-        padding: 15
+        paddingVertical: 10,
     },
     avatar: {
-        width: 110,
-        height: 110,
-        borderRadius: 55,
+        width: 96,
+        height: 96,
+        borderRadius: 48,
         borderWidth: 2,
         borderColor: 'rgb(130, 69, 91)',
         marginBottom: 10,
@@ -250,7 +256,8 @@ const styles = StyleSheet.create({
     },
     submitButtonText: {
         color: '#FFF',
-        fontWeight: '700',
+        fontWeight: '800',
+        fontSize: 16,
         textAlign: 'center',
     },
     welcomeDuelist: {
@@ -262,11 +269,12 @@ const styles = StyleSheet.create({
     },
     submitButton: {
         backgroundColor: 'rgb(130, 69, 91)',
-        marginTop: 10,
+        marginTop: 16,
         borderRadius: 10,
-        width: '100%',
-        height: 50,
-        alignSelf: "center",
+        alignSelf: 'stretch',
+        height: 46,
+        paddingHorizontal: 16,
+        alignItems: 'center',
         justifyContent: "center",
     },
     textSubmitButton: {

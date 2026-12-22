@@ -299,8 +299,8 @@ class HomePage extends Component {
                     </Dialog>
                     <Dialog
                         visible={settingsPopupVisible}
-                        width={0.85}
-                        height={0.40}
+                        width={0.88}
+                        height={205}
 
                         dialogAnimation={new ScaleAnimation({
                             initialValue: 0, // optional
@@ -342,8 +342,8 @@ class HomePage extends Component {
                             initialValue: 0, // optional
                             useNativeDriver: true, // optional
                         })}
-                        width={0.90}
-                        height={0.80}
+                        width={0.88}
+                        height={Math.min(Dimensions.get("window").height * 0.85, 600)}
                     // dialogStyle={{ backgroundColor: "transparent", width: Dimensions.get("window").width * 0.80, height: Dimensions.get("window").height * 0.80 }}
                     >
                         <DialogContent style={{ flex: 1, flexDirection: "row", justifyContent: "center", alignItems: "flex-start", backgroundColor: "white" }}>
