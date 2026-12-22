@@ -1,11 +1,13 @@
 import React, { Component } from "react"
 import { StyleSheet, View, Dimensions, FlatList, Text, TouchableOpacity, TouchableHighlight, Image, ActivityIndicator, Alert } from 'react-native';
-import Button from '../components/PlainButton';
 import Dialog, { DialogContent, DialogTitle, DialogFooter, DialogButton, ScaleAnimation } from '../components/Dialog';
 import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { TextInput } from "react-native-gesture-handler";
 import { updateMainDeckInfo, retrieveDeckInfo, deleteDeck } from "../../backend/methods"
 import StarterDecksPopup from "./StarterDecksPopup"
+import Icon from '@expo/vector-icons/Feather'
+
+const ACCENT = 'rgb(130, 69, 91)'
 
 export default class DeckSelectPage extends Component {
     constructor(props) {
@@ -87,7 +89,7 @@ export default class DeckSelectPage extends Component {
         return (
             <Swipeable
                 ref={row => { if (row) this.openRows.set(item, row); else this.openRows.delete(item) }}
-                containerStyle={{ height: 75 }}
+                containerStyle={{ height: ROW_HEIGHT }}
                 friction={2}
                 rightThreshold={40}
                 overshootRight={false}
@@ -113,7 +115,10 @@ export default class DeckSelectPage extends Component {
                         if (this.openRowName === item && row) { row.close(); return }
                         this.onPressItem(item)
                     }}>
-                    <Text style={{ fontSize: 20, alignSelf: "flex-start" }}>{item}</Text>
+                    <View style={styles.rowContent}>
+                        <Text style={styles.rowText} numberOfLines={1}>{item}</Text>
+                        <Icon name="chevron-right" size={20} color="#BBB" />
+                    </View>
                 </TouchableHighlight>
             </Swipeable>
         )
@@ -123,9 +128,9 @@ export default class DeckSelectPage extends Component {
         return (
             <View
                 style={{
-                    height: 1,
+                    height: StyleSheet.hairlineWidth,
                     width: "100%",
-                    backgroundColor: "#607D8B",
+                    backgroundColor: "#BBB",
                 }}
             />
         );
@@ -134,59 +139,34 @@ export default class DeckSelectPage extends Component {
         const { decks, visible, deckName, dialogVisible } = this.state
         return (
             <View style={styles.container}>
-                <View style={{ flex: 3 / 4 }}>
-                    {this.state.decks.length ?
-                        <React.Fragment>
-                            <Text style={{ fontSize: 30, alignSelf: "center" }}>Select Deck</Text>
-                            <FlatList
-                                data={decks}
-                                renderItem={(item) => this.renderItem(item)}
-                                keyExtractor={(item, index) => index.toString()}
-                                ItemSeparatorComponent={this.FlatListItemSeparator}
-                            />
-                        </React.Fragment>
-                        : <Text style={{ fontSize: 30, alignSelf: "center" }}>No Available Decks!</Text>}
-
+                {/* Header, then the deck list taking the space left, then the two buttons in a
+                    bar of fixed height, so they always fit however many decks there are. */}
+                <Text style={styles.heading}>Your Decks</Text>
+                {decks.length > 0 && <Text style={styles.hint}>Tap a deck to open it · swipe left to delete</Text>}
+                <View style={styles.listArea}>
+                    {decks.length ?
+                        <FlatList
+                            data={decks}
+                            renderItem={(item) => this.renderItem(item)}
+                            keyExtractor={(item, index) => index.toString()}
+                            ItemSeparatorComponent={this.FlatListItemSeparator}
+                        />
+                        : <View style={styles.empty}>
+                            <Text style={styles.emptyTitle}>No decks yet</Text>
+                            <Text style={styles.hint}>Make your own, or start from a Starter Deck.</Text>
+                        </View>}
                 </View>
-                <View style={{ flex: 1 / 4 }}>
-                    <Text style={{ fontSize: 15, alignSelf: "center" }}>—or—</Text>
-                    <Button
-                        title="Create New Deck"
-                        titleStyle={{
-                            color: 'white',
-                            fontWeight: '800',
-                            fontSize: 18
-                        }}
-                        buttonStyle={{
-                            backgroundColor: 'rgb(130, 69, 91)',
-                            marginTop: 10,
-                            borderRadius: 10,
-                            height: 50,
-                            alignSelf: "center"
-                        }}
-                        loading={false}
-                        onPress={() => this.setState({ visible: true })}
-                    />
-                    <Button
-                        title="Starter Decks"
-                        titleStyle={{
-                            color: 'rgb(130, 69, 91)',
-                            fontWeight: '800',
-                            fontSize: 18
-                        }}
-                        buttonStyle={{
-                            backgroundColor: '#FFF',
-                            borderWidth: 2,
-                            borderColor: 'rgb(130, 69, 91)',
-                            marginTop: 10,
-                            borderRadius: 10,
-                            height: 50,
-                            alignSelf: "center"
-                        }}
-                        loading={false}
-                        onPress={() => this.setState({ starterDecksVisible: true })}
-                    />
-
+                <View style={styles.buttonBar}>
+                    <TouchableOpacity style={[styles.barButton, styles.barButtonFilled]} onPress={() => this.setState({ visible: true })}
+                        accessibilityRole="button" accessibilityLabel="New Deck">
+                        <Icon name="plus" size={18} color="#FFF" />
+                        <Text style={[styles.barButtonText, { color: "#FFF" }]}>New Deck</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={[styles.barButton, styles.barButtonOutline]} onPress={() => this.setState({ starterDecksVisible: true })}
+                        accessibilityRole="button" accessibilityLabel="Starter Decks">
+                        <Icon name="layers" size={18} color={ACCENT} />
+                        <Text style={[styles.barButtonText, { color: ACCENT }]}>Starter Decks</Text>
+                    </TouchableOpacity>
                 </View>
                 <StarterDecksPopup
                     visible={this.state.starterDecksVisible}
@@ -256,7 +236,72 @@ export default class DeckSelectPage extends Component {
     }
 }
 
+const ROW_HEIGHT = 56
+
 const styles = StyleSheet.create({
+    heading: {
+        fontSize: 24,
+        fontWeight: "800",
+        textAlign: "center",
+    },
+    hint: {
+        fontSize: 12,
+        color: "#777",
+        textAlign: "center",
+        marginTop: 2,
+    },
+    listArea: {
+        flex: 1,
+        marginTop: 8,
+    },
+    empty: {
+        flex: 1,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    emptyTitle: {
+        fontSize: 18,
+        fontWeight: "700",
+    },
+    rowContent: {
+        flex: 1,
+        flexDirection: "row",
+        alignItems: "center",
+        width: "100%",
+        paddingHorizontal: 4,
+    },
+    rowText: {
+        flex: 1,
+        fontSize: 18,
+    },
+    buttonBar: {
+        flexDirection: "row",
+        paddingTop: 10,
+        borderTopWidth: StyleSheet.hairlineWidth,
+        borderTopColor: "#BBB",
+    },
+    barButton: {
+        flex: 1,
+        height: 46,
+        borderRadius: 10,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        marginHorizontal: 4,
+    },
+    barButtonFilled: {
+        backgroundColor: ACCENT,
+    },
+    barButtonOutline: {
+        backgroundColor: "#FFF",
+        borderWidth: 2,
+        borderColor: ACCENT,
+    },
+    barButtonText: {
+        fontSize: 15,
+        fontWeight: "800",
+        marginLeft: 6,
+    },
     panelStyles: {
         flex: 1,
         backgroundColor: 'white',
@@ -272,7 +317,7 @@ const styles = StyleSheet.create({
         backgroundColor: '#FFF',
     },
     listItem: {
-        height: 75,
+        height: ROW_HEIGHT,
         alignItems: 'center',
         justifyContent: 'center',
         // Fill the popup, not the whole screen, so a swiped-open row uncovers the Delete button.

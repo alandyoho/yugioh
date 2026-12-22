@@ -259,8 +259,8 @@ class HomePage extends Component {
                     /> */}
                     <Dialog
                         visible={deckSelectPageVisible}
-                        width={0.85}
-                        height={0.40}
+                        width={0.88}
+                        height={0.60}
                         dialogAnimation={new ScaleAnimation({
                             initialValue: 0, // optional
                             useNativeDriver: true, // optional
