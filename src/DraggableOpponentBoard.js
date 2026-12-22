@@ -1,4 +1,5 @@
-import { StyleSheet, View, Dimensions, TouchableOpacity, Text } from 'react-native';
+import { View, TouchableOpacity, Text } from 'react-native';
+import { zoneStyle } from './utils/screenSize';
 import StatBadge from './DuelingRoomPageComponents/StatBadge'
 import React, { PureComponent } from "react"
 import { FadeScaleImage } from "./ComplexComponents"
@@ -66,12 +67,7 @@ class DraggableOpponentBoard extends PureComponent {
 }
 export default DraggableOpponentBoard
 
-const styles = StyleSheet.create({
-    viewStyles: {
-        height: Dimensions.get("window").height / 12, //10.5
-        width: Dimensions.get("window").width / 7.1,
-        borderColor: "black",
-        borderRadius: 10,
-        borderWidth: 1
-    }
-})
+// A field zone, sized from the window each time it is drawn (see utils/screenSize).
+const styles = {
+    get viewStyles() { return zoneStyle() }
+}
