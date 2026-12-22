@@ -227,7 +227,7 @@ class MainDeckDeckConstructor extends Component {
                             resizeMode="contain"
                             style={searchResultCardSize()}
                         />
-                        {exists && <StatusBadge card={this.state.cards[card]} />}
+                        {exists > 0 && <StatusBadge card={this.state.cards[card]} />}
                     </View>
                 </TouchableWithoutFeedback>
             )
