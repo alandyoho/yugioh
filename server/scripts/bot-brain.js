@@ -1,0 +1,234 @@
+// The practice bot's decisions (scripts/duel-bot.js carries them out). Pure functions of the
+// boards, so they can be tested (test/bot-brain.test.js).
+//
+// The bot plays by the same rules code as the duel screen:
+//   - battles are worked out with shared/restrictions.js (can't be destroyed by battle,
+//     piercing, Spirit Barrier, "once per turn"...), and it won't declare an attack a card's
+//     text forbids (Swords of Revealing Light, Toons the turn they're Summoned)
+//   - Spells are carried out with shared/card-actions.js, the same steps the screen runs.
+//     The bot tries a Spell on a copy of the board first (planEffect) and plays it only when
+//     the board is clearly better for it afterwards (valueOf)
+//   - it doesn't look at your face-down cards: a face-down monster is attacked only by a
+//     monster with 1500 or more ATK
+import { parseActions, candidates, applyStep, countOf } from '../shared/card-actions.js';
+import { summonProblems, attackProblems, applyRestrictions, inPlay } from '../shared/restrictions.js';
+
+export const SLOTS = [1, 2, 3, 4, 5];
+export const atk = (c) => Number(c && c.atk) || 0;
+export const def = (c) => Number(c && c.def) || 0;
+const cardIn = (z) => (z && z.card ? z.card : z);
+const here = (c) => !!(c && c.exists);
+const isMonster = (c) => /Monster/.test((c && c.type) || '') && !/Fusion|Synchro|XYZ|Xyz/.test(c.type);
+export const tributesFor = (c) => ((c.level || 0) >= 7 ? 2 : (c.level || 0) >= 5 ? 1 : 0);
+export const monsters = (board) => SLOTS.filter((i) => here(cardIn(board.m1 && board.m1[i])));
+
+// ---- how good a board is for its owner ----
+// Monsters by their ATK (or DEF, if higher, a little less), cards in the Spell & Trap Zones
+// and in the hand, and LP. Used to compare a board before and after a Spell.
+const monsterValue = (c) => Math.max(atk(c), def(c) * 0.8) + 200;
+export function valueOf(mine, theirs) {
+  const side = (b) => {
+    let v = 0;
+    for (const i of SLOTS) { const c = cardIn(b.m1 && b.m1[i]); if (here(c)) v += monsterValue(c); }
+    for (const i of [1, 2, 3, 4, 5, 6]) { const c = cardIn(b.st && b.st[i]); if (here(c) && !c.spent) v += 400; }
+    v += 350 * ((b.hand || []).length);
+    v += 0.25 * (typeof b.lifePoints === 'number' ? b.lifePoints : 8000);
+    return v;
+  };
+  return side(mine) - side(theirs);
+}
+
+// ---- Normal Summon or Set ----
+// The strongest monster it may Normal Summon (tributing its weakest when that's worth it: 500+ ATK
+// more than what it gives up). Set face-down when it would lose to the opponent's strongest
+// face-up Attack Position monster and its DEF is the better stat, or for a FLIP monster.
+export function chooseSummon({ me, them }) {
+  const mine = monsters(me);
+  const weakest = (n) => [...mine].sort((a, b) => atk(me.m1[a]) - atk(me.m1[b])).slice(0, n);
+  const worthIt = (c) => tributesFor(c) === 0 || atk(c) >= Math.max(...weakest(tributesFor(c)).map((i) => atk(me.m1[i]))) + 500;
+  const strongest = Math.max(0, ...monsters(them).map((i) => cardIn(them.m1[i])).filter((c) => !c.set && !c.defensePosition).map(atk));
+  const options = (me.hand || []).filter(isMonster)
+    .filter((c) => tributesFor(c) <= mine.length && (tributesFor(c) > 0 || mine.length < SLOTS.length))
+    .filter(worthIt)
+    .map((c) => {
+      const set = /Flip/.test(c.type || '') || (atk(c) < strongest && def(c) > atk(c));
+      return { card: c, set, tributes: weakest(tributesFor(c)) };
+    })
+    .filter(({ card, set }) => !summonProblems(card, { how: set ? 'set' : 'normal', boards: [me, them] }).length)
+    .sort((a, b) => atk(b.card) - atk(a.card));
+  return options[0] || null;
+}
+
+// ---- Spells ----
+// Effects the bot will use: a Spell's, from the Spell & Trap Zone, that the shared code carries
+// out in full, with no timing or condition the bot can't judge ("When...", "If you control...").
+export function usableEffect(card) {
+  if (!/Spell/.test((card && card.type) || '') || /Field|Equip|Continuous|Ritual/.test(card.race || '')) return null;
+  const parsed = parseActions(card);
+  if (parsed.left.length || parsed.effects.length !== 1) return null;
+  const effect = parsed.effects[0];
+  if (effect.note || !effect.from.includes('spelltraps')) return null;
+  if (/^(?:If|When|While|During|Once per turn)\b|:\s/.test(effect.text)) return null;
+  if (effect.steps.some((s) => ['detach', 'fusion'].includes(s.do))) return null;
+  return effect;
+}
+
+// Which cards a step is used on: the opponent's best cards for what removes cards; for what
+// brings a monster out or into the hand, the bot's best; for a cost, its least useful.
+function pickFor(step, options) {
+  const n = step.pick.all || step.pick.self ? options.length : Math.min(step.pick.n || 1, options.length);
+  const removing = ['graveyard', 'banished', 'hand', 'deck'].includes(step.to) && !step.cost;
+  const worth = (o) => (isMonster(o.card) ? Math.max(atk(o.card), def(o.card)) : 300);
+  const ranked = [...options].sort((a, b) => {
+    if (step.cost) return worth(a) - worth(b);
+    if (removing && ['monsters', 'spelltraps'].includes(a.zone)) {
+      // Take the opponent's cards from the field first, strongest first; the bot's own last.
+      if (a.side !== b.side) return a.side === 'theirs' ? -1 : 1;
+      return a.side === 'theirs' ? worth(b) - worth(a) : worth(a) - worth(b);
+    }
+    return worth(b) - worth(a);
+  });
+  // "up to": only what helps (the opponent's field cards, or the bot's own gains).
+  if (step.pick.upTo && removing) return ranked.filter((o) => o.side === 'theirs' || !['monsters', 'spelltraps'].includes(o.zone)).slice(0, n);
+  return ranked.slice(0, n);
+}
+
+// Carries out an effect on these boards with the bot's choices. io gives the Deck: take(pile,
+// card) -> card or null, draw() -> card or null, put(pile, card); it keeps decks (the cards a
+// step can search for: { mainDeck, extraDeck }) up to date. Returns the boards after it,
+// the steps done (for the log) and how many cards it drew, or null when it can't be carried out.
+export async function runEffect({ card, effect, mine, theirs, self, me, opponent, io, decks = {} }) {
+  let lastPicks = [];
+  let lastMoved = 0;
+  const done = [];
+  let drawn = 0;
+  const times = (step) => (step.per ? countOf(step.per, { mine, theirs, self: self && self.card, moved: lastMoved }) : 1);
+  for (const step of effect.steps) {
+    if (step.do === 'draw') {
+      for (let i = 0; i < step.n * times(step); i++) {
+        const got = await io.draw();
+        if (!got) return null;
+        mine = { ...mine, hand: [...(mine.hand || []), got] };
+        drawn += 1;
+      }
+      done.push(step);
+      continue;
+    }
+    if (step.do === 'lp') {
+      const side = step.who === 'me' ? 'mine' : 'theirs';
+      const board = side === 'mine' ? mine : theirs;
+      const lp = typeof board.lifePoints === 'number' ? board.lifePoints : 8000;
+      let amount = step.amount === 'half' ? 0 : step.amount * times(step);
+      if (step.equalTo) amount = step.sign * (Number(lastPicks[0] && lastPicks[0].card[step.equalTo]) || 0);
+      const next = step.amount === 'half' ? Math.ceil(lp / 2) : Math.max(0, lp + amount);
+      if (side === 'mine') mine = { ...mine, lifePoints: next }; else theirs = { ...theirs, lifePoints: next };
+      done.push(step);
+      continue;
+    }
+    const options = candidates({ mine, theirs, mainDeck: decks.mainDeck || [], extraDeck: decks.extraDeck || [], step, self })
+      // A monster its own text says can't be Special Summoned this way isn't brought out.
+      .filter((o) => step.to !== 'field' || !summonProblems(o.card, { how: 'special', from: o.zone === 'deck' ? 'deck' : o.zone, boards: [mine, theirs] }).length);
+    if (step.do === 'choose') {
+      if (!options.length) return null;
+      lastPicks = pickFor({ ...step, pick: { ...step.pick, n: 1 } }, options);
+      done.push(step);
+      continue;
+    }
+    if (!options.length) {
+      if (step.cost || step.pick.self) return null;
+      continue;
+    }
+    if (step.cost && !step.pick.all && !step.pick.upTo && options.length < (step.pick.n || 1)) return null;
+    const picks = pickFor(step, options).map((o) => ({ ...o }));
+    if (!picks.length) continue;
+    for (const p of picks.filter((x) => x.zone === 'deck' || x.zone === 'extraDeck')) {
+      const pile = p.zone === 'deck' ? 'mainDeck' : 'extraDeck';
+      const got = await io.take(pile, p.card);
+      if (!got) return null;
+      p.card = got;
+      p.zone = 'taken';
+    }
+    const strongest = Math.max(0, ...monsters(theirs).map((i) => cardIn(theirs.m1[i])).filter((c) => !c.set).map(atk));
+    const position = step.to === 'field' && !step.position && step.do === 'move'
+      ? (atk(picks[0].card) >= strongest ? 'attack' : 'defense') : null;
+    const r = applyStep({ mine, theirs, step, picks, me, opponent, position });
+    lastPicks = picks;
+    lastMoved = r.moved;
+    mine = r.mine;
+    theirs = r.theirs;
+    for (const { side, card: back } of r.toDeck) if (side === 'mine') await io.put(/Fusion|Synchro|XYZ/.test(back.type || '') ? 'extraDeck' : 'mainDeck', back);
+    done.push(step);
+  }
+  return { mine, theirs, done, drawn };
+}
+
+// A dry run of an effect: the board's value for the bot afterwards minus before, with the Deck
+// copied (a drawn card counts as an unknown card in the hand). null when it can't be used.
+export async function planEffect({ card, effect, mine, theirs, self, me, opponent, mainDeck = [], extraDeck = [] }) {
+  const decks = { mainDeck: [...mainDeck], extraDeck: [...extraDeck] };
+  const io = {
+    take: async (pile, c) => { const i = decks[pile].findIndex((x) => x.id === c.id); if (i < 0) return null; const [got] = decks[pile].splice(i, 1); return got; },
+    draw: async () => (decks.mainDeck.length ? { ...decks.mainDeck.shift(), unknown: true } : null),
+    put: async () => {},
+  };
+  const before = valueOf(mine, theirs);
+  const after = await runEffect({ card, effect, mine, theirs, self, me, opponent, io, decks });
+  if (!after) return null;
+  return { gain: valueOf(after.mine, after.theirs) - before, after };
+}
+
+// ---- Battle ----
+const plainBattle = (a, t) => {
+  if (!t) return { direct: true, damageToDefender: atk(a), damageToAttacker: 0, attackerDestroyed: false, targetDestroyed: false };
+  if (t.set || t.defensePosition) {
+    const d = def(t);
+    return { defending: true, flip: !!t.set, attackerDestroyed: false, targetDestroyed: atk(a) > d, damageToDefender: 0, damageToAttacker: atk(a) < d ? d - atk(a) : 0 };
+  }
+  const x = atk(a), y = atk(t);
+  return { attackerDestroyed: x <= y, targetDestroyed: x >= y, damageToDefender: x > y ? x - y : 0, damageToAttacker: x < y ? y - x : 0 };
+};
+// The outcome of a battle, as the duel screen works it out (with the boards' restrictions).
+export const battle = (attacker, target, ctx) => applyRestrictions(plainBattle(attacker, target), attacker, target, ctx);
+
+// The next attack to declare, or null. stats(board, index) gives a monster with its current
+// ATK/DEF. Attacks the opponent's strongest monster that some attacker beats, with the weakest
+// attacker that still wins it; with nothing to beat, attacks directly where it can.
+//   attacked: zone indexes that already attacked this turn
+export function chooseAttack({ me, them, turn, attacked = [], stats }) {
+  const ready = monsters(me).filter((i) => !attacked.includes(i)).map((i) => ({ i, c: stats('mine', i) }))
+    .filter(({ c }) => c && !c.set && !c.defensePosition);
+  const foes = monsters(them).map((i) => ({ i, c: stats('theirs', i) }));
+  const ctx = { attackerBoard: me, defenderBoard: them, turn };
+  const allowed = (a, t) => !attackProblems({ attacker: a.c, attackerIndex: a.i, target: t ? t.c : null, mine: me, theirs: them, turn }).length;
+  const good = [];
+  for (const t of foes) {
+    for (const a of ready) {
+      if (!allowed(a, t)) continue;
+      // A face-down monster's DEF is unknown to the bot: attack it only with 1500+ ATK.
+      if (t.c.set) { if (atk(a.c) >= 1500) good.push({ a, t, worth: 500, cost: atk(a.c) }); continue; }
+      const r = battle(a.c, t.c, ctx);
+      if (r.targetDestroyed && !r.attackerDestroyed) good.push({ a, t, worth: monsterValue(t.c), cost: atk(a.c) });
+      else if (!r.attackerDestroyed && !r.targetDestroyed && r.damageToDefender > 0) good.push({ a, t, worth: r.damageToDefender / 4, cost: atk(a.c) });
+    }
+  }
+  good.sort((x, y) => y.worth - x.worth || x.cost - y.cost);
+  if (good.length) return { attackerIndex: good[0].a.i, targetIndex: good[0].t.i };
+  // Directly: with no monsters in the way, or a monster that can attack directly anyway.
+  const direct = ready.filter((a) => (!foes.length || inPlay(a.c, { own: me, other: them }).canAttackDirectly) && allowed(a, null))
+    .sort((x, y) => atk(y.c) - atk(x.c));
+  return direct.length ? { attackerIndex: direct[0].i, targetIndex: null } : null;
+}
+
+// ---- Battle positions (Main Phase 2) ----
+// A face-up Attack Position monster that would lose to the opponent's strongest face-up monster
+// goes to Defense Position when its DEF holds better; not the turn it was Summoned, after it
+// attacked, or twice a turn. Returns the zone indexes to change.
+export function choosePositionChanges({ me, them, turn, attacked = [], changed = [], stats }) {
+  const threat = Math.max(0, ...monsters(them).map((i) => stats('theirs', i)).filter((c) => c && !c.set && !c.defensePosition).map(atk));
+  if (!threat) return [];
+  return monsters(me).filter((i) => {
+    const c = stats('mine', i);
+    if (!c || c.set || c.defensePosition || c.summonedTurn === turn || attacked.includes(i) || changed.includes(i)) return false;
+    return atk(c) < threat && def(c) > atk(c);
+  });
+}
