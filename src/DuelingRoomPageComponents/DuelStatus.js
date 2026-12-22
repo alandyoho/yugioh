@@ -170,7 +170,10 @@ export default class DuelStatus extends Component {
     }
 }
 
-const styles = StyleSheet.create({
+// coin depends on the window, so it is worked out each time it is drawn.
+const styles = {
+    get coin() { return { position: "absolute", left: 40, right: 40, top: Dimensions.get("window").height * 0.3, zIndex: 40, alignItems: "center", backgroundColor: "rgba(0,0,0,0.8)", borderRadius: 16, paddingVertical: 20 } },
+    ...StyleSheet.create({
     barHolder: { position: "absolute", left: 92, right: 88, zIndex: 15, alignItems: "center" },
     bar: { width: "100%", backgroundColor: "rgba(255,255,255,0.92)", borderRadius: 10, borderWidth: 1, borderColor: "#000", paddingHorizontal: 8, paddingVertical: 6 },
     row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
@@ -195,7 +198,6 @@ const styles = StyleSheet.create({
     button: { marginTop: 12, backgroundColor: "#000", borderRadius: 8, paddingVertical: 10, alignItems: "center" },
     buttonPlain: { backgroundColor: "#FFF", borderWidth: 1, borderColor: "#000" },
     buttonText: { color: "#FFF", fontSize: 16, fontWeight: "700" },
-    coin: { position: "absolute", left: 40, right: 40, top: Dimensions.get("window").height * 0.3, zIndex: 40, alignItems: "center", backgroundColor: "rgba(0,0,0,0.8)", borderRadius: 16, paddingVertical: 20 },
     coinFace: { width: 90, height: 90, borderRadius: 45, backgroundColor: "#D4AF37", borderWidth: 4, borderColor: "#8C6D1F", justifyContent: "center", alignItems: "center" },
     coinFaceText: { fontSize: 44, fontWeight: "900", color: "#5B4410" },
     coinTitle: { marginTop: 10, fontSize: 24, fontWeight: "800", color: "#FFF", textShadowColor: "#000", textShadowRadius: 6 },
@@ -206,4 +208,5 @@ const styles = StyleSheet.create({
     resultTitle: { fontSize: 34, fontWeight: "900", textAlign: "center" },
     resultReason: { marginTop: 8, fontSize: 16, textAlign: "center" },
     resultTurns: { marginTop: 4, fontSize: 13, color: "#555", textAlign: "center" },
-})
+    })
+}

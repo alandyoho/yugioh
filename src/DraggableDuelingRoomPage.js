@@ -1,5 +1,5 @@
 import React, { Component } from "react"
-import { StyleSheet, View, Dimensions, Image, Text, Animated, ImageBackground, ActivityIndicator, Alert, FlatList as RNFlatList, ScrollView as RNScrollView, TouchableOpacity as RNTouchableOpacity } from 'react-native';
+import { StyleSheet, View, Dimensions, AppState, Image, Text, Animated, ImageBackground, ActivityIndicator, Alert, FlatList as RNFlatList, ScrollView as RNScrollView, TouchableOpacity as RNTouchableOpacity } from 'react-native';
 import showActionSheet from './utils/showActionSheet';
 import { FadeScaleImage, FadeScaleText, DraggableCardInHand, DraggableCardInPopup, DraggableCardOnField, RequestAccessToOpponentGraveyardPopup } from "./ComplexComponents"
 import { connect } from 'react-redux';
@@ -33,6 +33,7 @@ import removeFirst from './utils/removeFirst';
 import { zoneFromMeasure, LIFT_GAP } from './utils/dropZone';
 import { Asset } from 'expo-asset';
 import { initialWindowMetrics } from 'react-native-safe-area-context';
+import { zoneStyle, windowSize } from './utils/screenSize';
 import { isExtraDeckCard } from './utils/extraDeck';
 const isTrapCard = (card) => !!(card && /Trap/.test(card.type || "") && !/Monster/.test(card.type || ""))
 const trapActivatesFromHand = (card) => /activate this card from your hand/i.test((card && card.desc) || "")
@@ -42,12 +43,12 @@ import { tributesNeeded, canSkipTributes, asTributed } from './utils/tribute';
 // banished zone, deck, extra deck) start below it so their drop bands aren't hidden.
 const TOP_INSET = (initialWindowMetrics && initialWindowMetrics.insets.top) || 0
 // Height of the Xyz Material pictures under an examined card.
-const XYZ_MATERIAL_HEIGHT = Dimensions.get("window").height * 0.15
-const XYZ_MATERIAL_WIDTH = XYZ_MATERIAL_HEIGHT * 0.686
-const XYZ_ROW_WIDTH = Dimensions.get("window").width * 0.86
+const XYZ_MATERIAL_HEIGHT = () => Dimensions.get("window").height * 0.15
+const XYZ_MATERIAL_WIDTH = () => XYZ_MATERIAL_HEIGHT() * 0.686
+const XYZ_ROW_WIDTH = () => Dimensions.get("window").width * 0.86
 // The cards in those popups' rows: each card (see DraggableCardInPopup) is at least 20% of the screen, or a 195-point picture
 // that hangs 20 points lower, whichever is taller.
-const POPUP_CARD_ROW_HEIGHT = Math.max(Dimensions.get("window").height * 0.20, 300 * 0.65 + 20)
+const POPUP_CARD_ROW_HEIGHT = () => Math.max(Dimensions.get("window").height * 0.20, 300 * 0.65 + 20)
 // Size of the card drawn under your finger while dragging it from your hand.
 const DRAGGED_CARD_WIDTH = 60
 const DRAGGED_CARD_HEIGHT = 120
@@ -122,6 +123,12 @@ class DraggableDuelingRoomPage extends Component {
         this.popupOpacity = 1
     }
     async componentDidMount() {
+        // The field is sized from the window when it's drawn: redraw it whenever the window
+        // changes size, and when the app comes back on screen, in case the size read while it
+        // was away was wrong.
+        const redraw = () => { const { width, height } = windowSize(); this.setState({ windowKey: `${width}x${height}` }) }
+        this.windowSizeListener = Dimensions.addEventListener("change", redraw)
+        this.appStateListener = AppState.addEventListener("change", (next) => { if (next === "active") redraw() })
         const backgroundImages = [require("../assets/background-0.png"), require("../assets/background-1.png"), require("../assets/background-2.png"), require("../assets/background-3.png"), require("../assets/background-4.png"), require("../assets/background-5.png"), require("../assets/background-6.png"), require("../assets/background-7.png"), require("../assets/background-8.png"), require("../assets/background-9.png")]
         const randomNum = this.getRandomInt()
         // const sensorsEnabled = await Accelerometer.isAvailableAsync()
@@ -1862,6 +1869,8 @@ class DraggableDuelingRoomPage extends Component {
     }
     componentWillUnmount() {
         clearTimeout(this.botInviteTimer)
+        if (this.windowSizeListener) this.windowSizeListener.remove()
+        if (this.appStateListener) this.appStateListener.remove()
         this.stopListeningToRoom()
         ShakeEventExpo.removeListener()
     }
@@ -2054,7 +2063,7 @@ class DraggableDuelingRoomPage extends Component {
                         scrollEnabled={true}
                         style={{ position: "absolute", top: -90, left: 0, right: 0, zIndex: 5, transform: [{ rotate: '180deg' }] }} />
                     <View style={{ flex: 12 / 32, flexDirection: 'row', flexWrap: 'wrap', justifyContent: "center", alignItems: "flex-start", transform: [{ rotate: '180deg' }] }}>
-                        <DraggableOpponentBoard statsAt={(i) => this.statsAt(thatBoard, i)} highlightCard={this.highlightCard} examineCard={this.examineCard} boardsRetrieved={boardsRetrieved} thatBanishedZone={thatBanishedZone} thatBoard={this.state[thatBoard]} thatGraveyard={thatGraveyard} requestAccessToOpponentGraveyard={this.requestAccessToOpponentGraveyard} />
+                        <DraggableOpponentBoard windowKey={this.state.windowKey} statsAt={(i) => this.statsAt(thatBoard, i)} highlightCard={this.highlightCard} examineCard={this.examineCard} boardsRetrieved={boardsRetrieved} thatBanishedZone={thatBanishedZone} thatBoard={this.state[thatBoard]} thatGraveyard={thatGraveyard} requestAccessToOpponentGraveyard={this.requestAccessToOpponentGraveyard} />
                     </View>
                     <View style={{ flex: 20 / 32, flexDirection: 'row', flexWrap: 'wrap', justifyContent: "center", alignItems: "flex-end" }}>
                         {[1, 2].map(cardIndex => (
@@ -2216,7 +2225,7 @@ class DraggableDuelingRoomPage extends Component {
                                     // of the way down, padded rather than pushed, so the contents are shorter than the row
                                     // and it can only scroll sideways: dragging a card up to a band moves the card, not the row.
                                     style={{ position: "absolute", left: 0, top: 0, height: Dimensions.get("window").height, width: Dimensions.get("window").width }}
-                                    contentContainerStyle={{ paddingTop: Dimensions.get("window").height * 0.25 + TOP_INSET, height: Dimensions.get("window").height * 0.25 + TOP_INSET + POPUP_CARD_ROW_HEIGHT }}
+                                    contentContainerStyle={{ paddingTop: Dimensions.get("window").height * 0.25 + TOP_INSET, height: Dimensions.get("window").height * 0.25 + TOP_INSET + POPUP_CARD_ROW_HEIGHT() }}
                                     alwaysBounceVertical={false}
                                     showsVerticalScrollIndicator={false}
                                     directionalLockEnabled={true}
@@ -2263,15 +2272,15 @@ class DraggableDuelingRoomPage extends Component {
                                     />}
                                 </TouchableOpacity>
                                 {this.state.examinedCard && (this.state.examinedCard.xyzMaterials || []).length > 0 &&
-                                    <View style={{ marginTop: 10, width: XYZ_ROW_WIDTH, alignItems: "center" }}>
+                                    <View style={{ marginTop: 10, width: XYZ_ROW_WIDTH(), alignItems: "center" }}>
                                         <Text style={{ fontSize: 15, fontWeight: "bold", color: "#FFF", marginBottom: 6 }}>{`Xyz Materials (${this.state.examinedCard.xyzMaterials.length})`}</Text>
                                         {/* The materials' pictures in a row of fixed width, centred. It scrolls sideways
                                             only when they don't all fit. (A FlatList here lost its cards when swiped.) */}
                                         <RNScrollView
                                             horizontal
-                                            scrollEnabled={this.state.examinedCard.xyzMaterials.length * (XYZ_MATERIAL_WIDTH + 8) + 8 > XYZ_ROW_WIDTH}
+                                            scrollEnabled={this.state.examinedCard.xyzMaterials.length * (XYZ_MATERIAL_WIDTH() + 8) + 8 > XYZ_ROW_WIDTH()}
                                             showsHorizontalScrollIndicator={false}
-                                            style={{ width: XYZ_ROW_WIDTH, flexGrow: 0 }}
+                                            style={{ width: XYZ_ROW_WIDTH(), flexGrow: 0 }}
                                             contentContainerStyle={{ flexGrow: 1, justifyContent: "center", paddingHorizontal: 4 }}
                                         >
                                             {this.state.examinedCard.xyzMaterials.map((m, i) => (
@@ -2280,7 +2289,7 @@ class DraggableDuelingRoomPage extends Component {
                                                     accessibilityLabel={m.name}
                                                     source={{ uri: this.props.storedCards[m.id] || m.card_images[0].image_url_small }}
                                                     resizeMode="contain"
-                                                    style={{ height: XYZ_MATERIAL_HEIGHT, width: XYZ_MATERIAL_WIDTH, marginHorizontal: 4 }}
+                                                    style={{ height: XYZ_MATERIAL_HEIGHT(), width: XYZ_MATERIAL_WIDTH(), marginHorizontal: 4 }}
                                                 />
                                             ))}
                                         </RNScrollView>
@@ -2318,7 +2327,7 @@ class DraggableDuelingRoomPage extends Component {
                                     // of the way down, padded rather than pushed, so the contents are shorter than the row
                                     // and it can only scroll sideways: dragging a card up to a band moves the card, not the row.
                                     style={{ position: "absolute", left: 0, top: 0, height: Dimensions.get("window").height, width: Dimensions.get("window").width }}
-                                    contentContainerStyle={{ paddingTop: Dimensions.get("window").height * 0.25 + TOP_INSET, height: Dimensions.get("window").height * 0.25 + TOP_INSET + POPUP_CARD_ROW_HEIGHT }}
+                                    contentContainerStyle={{ paddingTop: Dimensions.get("window").height * 0.25 + TOP_INSET, height: Dimensions.get("window").height * 0.25 + TOP_INSET + POPUP_CARD_ROW_HEIGHT() }}
                                     alwaysBounceVertical={false}
                                     showsVerticalScrollIndicator={false}
                                     directionalLockEnabled={true}
@@ -2376,7 +2385,7 @@ class DraggableDuelingRoomPage extends Component {
                                     // of the way down, padded rather than pushed, so the contents are shorter than the row
                                     // and it can only scroll sideways: dragging a card up to a band moves the card, not the row.
                                     style={{ position: "absolute", left: 0, top: 0, height: Dimensions.get("window").height, width: Dimensions.get("window").width }}
-                                    contentContainerStyle={{ paddingTop: Dimensions.get("window").height * 0.25 + TOP_INSET, height: Dimensions.get("window").height * 0.25 + TOP_INSET + POPUP_CARD_ROW_HEIGHT }}
+                                    contentContainerStyle={{ paddingTop: Dimensions.get("window").height * 0.25 + TOP_INSET, height: Dimensions.get("window").height * 0.25 + TOP_INSET + POPUP_CARD_ROW_HEIGHT() }}
                                     alwaysBounceVertical={false}
                                     showsVerticalScrollIndicator={false}
                                     directionalLockEnabled={true}
@@ -2434,7 +2443,7 @@ class DraggableDuelingRoomPage extends Component {
                                     // of the way down, padded rather than pushed, so the contents are shorter than the row
                                     // and it can only scroll sideways: dragging a card up to a band moves the card, not the row.
                                     style={{ position: "absolute", left: 0, top: 0, height: Dimensions.get("window").height, width: Dimensions.get("window").width }}
-                                    contentContainerStyle={{ paddingTop: Dimensions.get("window").height * 0.25 + TOP_INSET, height: Dimensions.get("window").height * 0.25 + TOP_INSET + POPUP_CARD_ROW_HEIGHT }}
+                                    contentContainerStyle={{ paddingTop: Dimensions.get("window").height * 0.25 + TOP_INSET, height: Dimensions.get("window").height * 0.25 + TOP_INSET + POPUP_CARD_ROW_HEIGHT() }}
                                     alwaysBounceVertical={false}
                                     showsVerticalScrollIndicator={false}
                                     directionalLockEnabled={true}
@@ -2486,7 +2495,7 @@ class DraggableDuelingRoomPage extends Component {
                                     // of the way down, padded rather than pushed, so the contents are shorter than the row
                                     // and it can only scroll sideways: dragging a card up to a band moves the card, not the row.
                                     style={{ position: "absolute", left: 0, top: 0, height: Dimensions.get("window").height, width: Dimensions.get("window").width }}
-                                    contentContainerStyle={{ paddingTop: Dimensions.get("window").height * 0.25 + TOP_INSET, height: Dimensions.get("window").height * 0.25 + TOP_INSET + POPUP_CARD_ROW_HEIGHT }}
+                                    contentContainerStyle={{ paddingTop: Dimensions.get("window").height * 0.25 + TOP_INSET, height: Dimensions.get("window").height * 0.25 + TOP_INSET + POPUP_CARD_ROW_HEIGHT() }}
                                     alwaysBounceVertical={false}
                                     showsVerticalScrollIndicator={false}
                                     directionalLockEnabled={true}
@@ -2537,14 +2546,10 @@ class DraggableDuelingRoomPage extends Component {
     }
 }
 
-const styles = StyleSheet.create({
-    viewStyles: {
-        height: Dimensions.get("window").height / 12, //10.5
-        width: Dimensions.get("window").width / 7.1,
-        borderColor: "black",
-        borderRadius: 10,
-        borderWidth: 1
-    },
+// viewStyles is a field zone, sized from the window each time it is drawn (see utils/screenSize).
+const styles = {
+    get viewStyles() { return zoneStyle() },
+    ...StyleSheet.create({
     panelStyles: {
         flex: 1,
         backgroundColor: 'white',
@@ -2561,7 +2566,8 @@ const styles = StyleSheet.create({
         flexDirection: "column",
         justifyContent: "center",
     },
-});
+    })
+};
 
 const mapStateToProps = (state) => {
     const { user, cards, selectedDeck, preferences, storedCards } = state
