@@ -21,6 +21,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { openDatabase } from './db.js';
@@ -99,6 +100,39 @@ function clientAddress(req) {
   return direct;
 }
 
+// Came through a proxy on this machine (Tailscale Serve or Funnel) rather than straight to the
+// server's port over Tailscale or the local network.
+const viaProxy = (req) => {
+  const direct = (req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+  return (direct === '127.0.0.1' || direct === '::1') && typeof req.headers['x-forwarded-for'] === 'string';
+};
+
+// The address the client used to reach the server, for links back to it (uploaded pictures).
+function requestOrigin(req) {
+  if (viaProxy(req)) {
+    const proto = String(req.headers['x-forwarded-proto'] || 'https').split(',')[0].trim();
+    const host = String(req.headers['x-forwarded-host'] || req.headers.host).split(',')[0].trim();
+    return `${proto}://${host}`;
+  }
+  return `http://${req.headers.host}`;
+}
+
+// Picture links are stored with whichever address made them (often the Tailscale one), but
+// someone coming in over Funnel can't use that address. So links to this server's own /files/
+// are rewritten to the address each client used. Links elsewhere are left alone.
+const ownHosts = () => {
+  const names = new Set(['localhost', '127.0.0.1', '[::1]']);
+  for (const i of Object.values(os.networkInterfaces()).flat()) if (i) names.add(i.family === 'IPv6' ? `[${i.address}]` : i.address);
+  return names;
+};
+const OWN_FILE_LINK = /\bhttps?:\/\/((?:\[[0-9a-fA-F:]+\]|[A-Za-z0-9.-]+)(?::\d+)?)\/files\//g;
+function localizeLinks(json, origin, hosts) {
+  return json.replace(OWN_FILE_LINK, (link, hostPort) => {
+    const host = hostPort.replace(/:\d+$/, '');
+    return hosts.has(host) || host.endsWith('.ts.net') ? `${origin}/files/` : link;
+  });
+}
+
 function checkDocumentPath(collection, id) {
   if (!COLLECTIONS.has(collection)) throw new HttpError(404, `Unknown collection "${collection}"`);
   if (id !== undefined && (!id || id.length > 300 || id.includes('/'))) throw new HttpError(400, 'Invalid document id');
@@ -131,10 +165,22 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     if (!sockets || !sockets.size) return;
     const data = db.getDocument(collection, id);
     const message = JSON.stringify({ type: 'snapshot', path: key, exists: data !== null, data });
-    for (const socket of sockets) if (socket.readyState === socket.OPEN) socket.send(message);
+    const byOrigin = new Map();
+    for (const socket of sockets) {
+      if (socket.readyState !== socket.OPEN) continue;
+      if (!byOrigin.has(socket.origin)) byOrigin.set(socket.origin, localizeLinks(message, socket.origin, hosts));
+      socket.send(byOrigin.get(socket.origin));
+    }
   };
 
-  const baseUrl = (req) => `http://${req.headers.host}`;
+  const baseUrl = requestOrigin;
+  // This machine's own addresses, worked out once (see localizeLinks).
+  const hosts = ownHosts();
+  const sendDocs = (res, req, status, body) => {
+    const json = localizeLinks(JSON.stringify(body), requestOrigin(req), hosts);
+    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(json) });
+    res.end(json);
+  };
 
   // One practice bot at a time; it writes to data/bot.log and exits when its duel is over.
   let bot = null;
@@ -312,7 +358,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
         }
         const limit = url.searchParams.has('limit') ? Number(url.searchParams.get('limit')) : undefined;
         const docs = queryDocuments(db.listDocuments(collection), filters, limit);
-        return send(res, 200, { docs });
+        return sendDocs(res, req, 200, { docs });
       }
 
       switch (req.method) {
@@ -322,7 +368,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
             if (collection !== 'users') requireUser();
             return send(res, 200, { id, exists: data !== null });
           }
-          return send(res, 200, { id, exists: data !== null, data });
+          return sendDocs(res, req, 200, { id, exists: data !== null, data });
         }
         case 'PUT': {
           requireUser();
@@ -335,7 +381,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
             return next;
           });
           notify(collection, id);
-          return send(res, 200, { id, exists: true, data: written });
+          return sendDocs(res, req, 200, { id, exists: true, data: written });
         }
         case 'PATCH': {
           requireUser();
@@ -348,7 +394,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
             return next;
           });
           notify(collection, id);
-          return send(res, 200, { id, exists: true, data: written });
+          return sendDocs(res, req, 200, { id, exists: true, data: written });
         }
         case 'DELETE':
           requireUser();
@@ -388,7 +434,8 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       }
       return send(res, 201, { url: `${baseUrl(req)}/files/${encodeURIComponent(name)}` });
     }
-    if (parts[0] === 'downloads' && downloads && parts.length <= 2 && (req.method === 'GET' || req.method === 'HEAD')) {
+    // Over Tailscale only: through Funnel (a local proxy) the downloads page doesn't exist.
+    if (parts[0] === 'downloads' && downloads && !viaProxy(req) && parts.length <= 2 && (req.method === 'GET' || req.method === 'HEAD')) {
       const listed = () => (fs.existsSync(downloads) ? fs.readdirSync(downloads) : []).filter((n) => FILE_NAME_RE.test(n) && !n.startsWith('.')).sort();
       if (parts.length === 1) {
         // A plain page with a link to each file.
@@ -478,7 +525,10 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
       return socket.destroy();
     }
-    wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws));
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      ws.origin = requestOrigin(req);
+      wss.emit('connection', ws);
+    });
   });
   wss.on('connection', (ws) => {
     const watching = new Set();
@@ -501,7 +551,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
         watchers.get(key).add(ws);
         watching.add(key);
         const data = db.getDocument(collection, id);
-        ws.send(JSON.stringify({ type: 'snapshot', path: key, exists: data !== null, data }));
+        ws.send(localizeLinks(JSON.stringify({ type: 'snapshot', path: key, exists: data !== null, data }), ws.origin, hosts));
       } else if (msg.type === 'unsubscribe') {
         watchers.get(key)?.delete(ws);
         watching.delete(key);
