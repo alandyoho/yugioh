@@ -56,71 +56,70 @@ export default class SettingsPopup extends Component {
         }
     }
 
+    renderRow(title, detail, value, onChange, last) {
+        return (
+            <View style={[styles.row, !last && styles.rowDivider]}>
+                <View style={{ flex: 1, paddingRight: 12 }}>
+                    <Text style={styles.rowTitle}>{title}</Text>
+                    <Text style={styles.rowDetail}>{detail}</Text>
+                </View>
+                <Switch
+                    value={value}
+                    trackColor={{ false: '#808080', true: 'green' }}
+                    ios_backgroundColor='#808080'
+                    onValueChange={onChange}
+                    accessibilityLabel={title}
+                />
+            </View>
+        )
+    }
+
     render() {
         return (
             <View style={styles.container}>
-                <Text style={{ fontSize: 30, alignSelf: "center" }}>Preferences</Text>
-                <View style={{ alignSelf: "center", flex: 1, flexDirection: "row", justifyContent: "flex-end", alignItems: "center", width: "80%" }}>
-                    <Text style={{ fontSize: 15, fontWeight: '900', position: "absolute", left: 20 }}>Music</Text>
-                    <Switch
-                        value={this.state.musicEnabled}
-                        trackColor={{ false: '#808080', true: 'green' }}
-                        ios_backgroundColor='#808080'
-                        onValueChange={(isOn) => this.updateMusicEnabled(isOn)}
-                    />
-                </View>
-
-                <View style={{ alignSelf: "center", flex: 1, flexDirection: "row", justifyContent: "flex-end", alignItems: "center", width: "80%" }}>
-                    <Text style={{ fontSize: 15, fontWeight: '900', position: "absolute", left: 20 }}>Sound Effects</Text>
-                    <Switch
-                        value={this.state.soundEffectsEnabled}
-                        trackColor={{ false: '#808080', true: 'green' }}
-                        ios_backgroundColor='#808080'
-                        onValueChange={(isOn) => this.updateSoundEffectsEnabled(isOn)}
-                    />
+                <Text style={styles.heading}>Preferences</Text>
+                <View style={styles.card}>
+                    {this.renderRow("Music", "Background music on the menus", this.state.musicEnabled, (isOn) => this.updateMusicEnabled(isOn))}
+                    {this.renderRow("Sound Effects", "Sounds during a duel", this.state.soundEffectsEnabled, (isOn) => this.updateSoundEffectsEnabled(isOn), true)}
                 </View>
             </View>
         )
     }
 }
 
-
-
-
 const styles = StyleSheet.create({
-    panelStyles: {
-        flex: 1,
-        backgroundColor: 'white',
-        flexDirection: "column",
-        justifyContent: "flex-start",
-        alignItems: 'center',
-        borderTopLeftRadius: 25,
-        borderTopRightRadius: 25,
-        padding: 20
-    },
     container: {
         flex: 1,
         backgroundColor: '#FFF',
-        flexDirection: "column",
-        justifyContent: "center",
-        alignItems: "flex-start"
     },
-    listItem: {
-        height: 75,
-        alignItems: 'center',
-        justifyContent: 'center',
-        width: Dimensions.get("window").width
+    heading: {
+        fontSize: 24,
+        fontWeight: "800",
+        textAlign: "center",
+        marginBottom: 12,
     },
-    leftSwipeItem: {
-        flex: 1,
-        alignItems: 'flex-end',
-        justifyContent: 'center',
-        paddingRight: 20
+    card: {
+        borderRadius: 10,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: "#BBB",
+        paddingHorizontal: 14,
     },
-    rightSwipeItem: {
-        flex: 1,
-        justifyContent: 'center',
-        paddingLeft: 20
+    row: {
+        flexDirection: "row",
+        alignItems: "center",
+        paddingVertical: 14,
     },
-
+    rowDivider: {
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: "#BBB",
+    },
+    rowTitle: {
+        fontSize: 17,
+        fontWeight: "700",
+    },
+    rowDetail: {
+        fontSize: 12,
+        color: "#777",
+        marginTop: 2,
+    },
 });
