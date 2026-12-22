@@ -39,15 +39,9 @@ export default class DeckSelectPopup extends Component {
         this.props.updateSelectedDeck(deck)
         this.props.dismissDuelingRoomSelectPage()
 
-        if (this.props.preferences.dragAndDropEnabled) {
-            this.props.navigation.navigate("DraggableDuelingRoomPage", {
-                enableAudio: this.props.enableAudio
-            })
-        } else {
-            this.props.navigation.navigate("DuelingRoomPage", {
-                enableAudio: this.props.enableAudio
-            })
-        }
+        this.props.navigation.navigate("DraggableDuelingRoomPage", {
+            enableAudio: this.props.enableAudio
+        })
     }
 
     // renderItem = ({ item }) => {

@@ -10,7 +10,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PortalHost } from './src/components/Portal';
 
 import userReducer from './src/reducer';
-import { HomePage, DuelingRoomPage } from './src';
+import { HomePage } from './src';
 import AuthLoadingScreen from './src/AuthLoadingPage';
 import DraggableDuelingRoomPage from './src/DraggableDuelingRoomPage';
 import MainDeckDeckConstructor from './src/MainDeckDeckConstructor';
@@ -37,7 +37,6 @@ const Screens = {
   HomePage: screen(HomePage),
   MainDeckDeckConstructor: screen(MainDeckDeckConstructor),
   ExtraDeckDeckConstructor: screen(ExtraDeckDeckConstructor),
-  DuelingRoomPage: screen(DuelingRoomPage),
   DraggableDuelingRoomPage: screen(DraggableDuelingRoomPage),
   Welcome: screen(Welcome),
   Login: screen(Login),
@@ -65,7 +64,6 @@ function AppFlow() {
     <AppStack.Navigator screenOptions={{ headerShown: false }}>
       <AppStack.Screen name="HomePage" component={Screens.HomePage} />
       <AppStack.Screen name="DeckConstructorPage" component={DeckConstructorPage} options={{ gestureEnabled: true }} />
-      <AppStack.Screen name="DuelingRoomPage" component={Screens.DuelingRoomPage} options={{ gestureEnabled: false }} />
       <AppStack.Screen name="DraggableDuelingRoomPage" component={Screens.DraggableDuelingRoomPage} options={{ gestureEnabled: false }} />
     </AppStack.Navigator>
   );

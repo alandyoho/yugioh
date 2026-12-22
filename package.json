@@ -46,6 +46,9 @@
   "overrides": {
     "react-native-popup-dialog": {
       "react-native-root-siblings": "^5.0.1"
-    }
+    },
+    "plist": "^5.2.2",
+    "css-what": "^8.1.0",
+    "minimatch": "^11.0.21"
   }
 }
