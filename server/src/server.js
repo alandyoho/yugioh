@@ -478,7 +478,9 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
         let contentType = CONTENT_TYPES[path.extname(name).toLowerCase()] || 'application/octet-stream';
         if (fs.existsSync(metaFile)) contentType = JSON.parse(fs.readFileSync(metaFile, 'utf8')).contentType || contentType;
         const { size } = fs.statSync(file);
-        res.writeHead(200, { 'Content-Type': contentType, 'Content-Length': size, 'Cache-Control': 'public, max-age=86400' });
+        // Pictures never change once saved (card pictures are named after the card), so phones
+        // may keep them for a year.
+        res.writeHead(200, { 'Content-Type': contentType, 'Content-Length': size, 'Cache-Control': 'public, max-age=31536000, immutable' });
         if (req.method === 'HEAD') return res.end();
         return fs.createReadStream(file).pipe(res);
       }
