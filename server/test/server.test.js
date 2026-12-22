@@ -614,6 +614,12 @@ test('card search uses the card library: names first, then card text, filtered b
     assert.deepEqual(await filtered({ q: 'destroy all', type: 'spells', hideForbidden: '1' }), ['Dark Hole']);
     // Only "hide Forbidden" isn't a search on its own.
     assert.deepEqual(await filtered({ hideForbidden: '1' }), []);
+    // Sorting happens before the limit, so "highest ATK" really is the highest.
+    assert.deepEqual(await filtered({ type: 'monsters', minAtk: '0', sort: 'atk' }), ['Blue-Eyes Ultimate Dragon', 'Blue-Eyes White Dragon', 'Dark Magician', 'Dark Magician Girl']);
+    assert.deepEqual(await filtered({ type: 'monsters', minAtk: '0', sort: 'atk', limit: '1' }), ['Blue-Eyes Ultimate Dragon']);
+    assert.deepEqual(await filtered({ q: 'dark', sort: 'level' }), ['Dark Magician', 'Dark Magician Girl', 'Dark Hole']);
+    assert.deepEqual(await filtered({ q: 'dark', sort: 'def' }), ['Dark Magician', 'Dark Magician Girl', 'Dark Hole']);
+    assert.deepEqual(await filtered({ race: 'Dragon', sort: 'name' }), ['Blue-Eyes Ultimate Dragon', 'Blue-Eyes White Dragon']);
     const opts = await (await fetch(`http://127.0.0.1:${port}/cards/filters?type=monsters`, { headers: { Authorization: `Bearer ${token}` } })).json();
     assert.deepEqual(opts, { attributes: ['DARK', 'LIGHT'], races: ['Dragon', 'Spellcaster'], archetypes: ['Blue-Eyes', 'Dark Magician'] });
 

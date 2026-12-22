@@ -8,8 +8,8 @@ const COLUMNS = 3;
 
 // Search results as a scrolling grid: tap a card to add it. Each card shows its Forbidden or
 // Limited badge and how many copies the deck already has. cards: an array, best match first.
-// inDeck: { [card name]: copies }.
-export default function SearchResultsGrid({ cards, inDeck, onPress, emptyText }) {
+// inDeck: { [card name]: copies }. Holding a card calls onLongPress, to read it.
+export default function SearchResultsGrid({ cards, inDeck, onPress, onLongPress, emptyText }) {
   const width = (Dimensions.get('window').width * 0.95) / COLUMNS - 8;
   if (!cards.length) return <View style={styles.empty}><Text style={styles.emptyText}>{emptyText}</Text></View>;
   return (
@@ -23,8 +23,8 @@ export default function SearchResultsGrid({ cards, inDeck, onPress, emptyText })
         const copies = inDeck[card.name] || 0;
         const image = card.card_images && card.card_images[0];
         return (
-          <TouchableOpacity onPress={() => onPress(card)} style={{ margin: 4 }} accessibilityRole="button"
-            accessibilityLabel={`Add ${card.name}${copies ? `, ${copies} in deck` : ''}`}>
+          <TouchableOpacity onPress={() => onPress(card)} onLongPress={onLongPress && (() => onLongPress(card))} delayLongPress={350} style={{ margin: 4 }} accessibilityRole="button"
+            accessibilityLabel={`Add ${card.name}${copies ? `, ${copies} in deck` : ''}`} accessibilityHint="Hold to read the card">
             <FadeScaleImage source={{ uri: image ? image.image_url_small || image.image_url : undefined }} resizeMode="contain" style={{ width, height: width / CARD_ASPECT }} />
             <StatusBadge card={card} compact />
             {copies > 0 && (

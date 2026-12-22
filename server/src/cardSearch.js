@@ -55,6 +55,8 @@ function filterOf(filters = {}) {
   return { active, pass };
 }
 
+const STAT_SORTS = { atk: 'atk', def: 'def', level: 'level' };
+
 export function createCardSearch(file) {
   let loaded = null; // { mtimeMs, cards: [{ card, name, text }] }
 
@@ -87,7 +89,8 @@ export function createCardSearch(file) {
     // Best matches first: exact name, name starting with the words, initials ("MST"), name
     // containing the words in order, every word somewhere in the name, then the same for the card's text.
     // With filters but no words, every card that passes the filters, by name.
-    search({ query, type, limit = 20, filters }) {
+    // sort: 'relevance' (the default), 'name', or 'atk' / 'def' / 'level', highest first.
+    search({ query, type, limit = 20, filters, sort = 'relevance' }) {
       const library = load();
       if (!library) return null;
       const q = normalize(query);
@@ -113,7 +116,17 @@ export function createCardSearch(file) {
         else if (allIn(entry.name + entry.text)) score = 100;
         if (score) scored.push([score, entry]);
       }
-      scored.sort((a, b) => b[0] - a[0] || a[1].card.name.localeCompare(b[1].card.name));
+      const byName = (a, b) => a[1].card.name.localeCompare(b[1].card.name);
+      const stat = STAT_SORTS[sort];
+      if (stat) {
+        // Cards without the number (Spells, Traps) go last; "?" counts as 0.
+        const value = (entry) => (entry.card[stat] === undefined || entry.card[stat] === null ? -Infinity : Math.max(0, Number(entry.card[stat])));
+        scored.sort((a, b) => value(b[1]) - value(a[1]) || byName(a, b));
+      } else if (sort === 'name') {
+        scored.sort(byName);
+      } else {
+        scored.sort((a, b) => b[0] - a[0] || byName(a, b));
+      }
       return scored.slice(0, limit).map(([, entry]) => entry.card);
     },
     // The values the filters can take in a deck builder section, for the app's filter choices.
