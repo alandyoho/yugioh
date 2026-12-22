@@ -1,7 +1,10 @@
-// Card search against the public YGOPRODeck API (v7). This replaces the old "searchResults"
+// Card search. Normally the game server's card library (see the server's cardSearch.js);
+// YGOPRODeck's public API (v7) only when the server has none. This replaces the old "searchResults"
 // Cloud Function, which called the retired v5 API and ran on a Node runtime Firebase no longer
 // supports. Returns the same shape the function did: { data: { [cardId]: card } }, or
 // { data: false } when the search fails.
+import { searchCardLibrary } from '../../backend/client';
+
 const API = 'https://db.ygoprodeck.com/api/v7/cardinfo.php';
 // The game follows Master Rule 2, so only cards released in English before Master Rule 3
 // arrived (the first Pendulum cards came out in the TCG on 2014-07-10) can be added to decks.
@@ -13,7 +16,30 @@ const TYPE_FILTERS = {
 };
 const MONSTER_EXCLUDES = new Set(['Spell Card', 'Trap Card', 'Skill Card', 'Token']);
 
+// Results are keyed "#<id>" rather than by id: JavaScript lists number-like keys in number
+// order, which would lose the best-match-first order.
+const keyed = (cards) => {
+  const byKey = {};
+  for (const card of cards) byKey[`#${card.id}`] = card;
+  return byKey;
+};
+
+// Searches the game server's card library first (instant, names and card text, only cards
+// in the game's pool). Only if the server has no card library does it ask YGOPRODeck.
 export default async function searchCards({ name, type }) {
+  try {
+    const cards = await searchCardLibrary(name, type, 20);
+    return { data: keyed(cards) };
+  } catch (err) {
+    if (err && err.status !== 503) {
+      console.warn(err);
+      return { data: false };
+    }
+  }
+  return searchYgoprodeck({ name, type });
+}
+
+async function searchYgoprodeck({ name, type }) {
   const params = new URLSearchParams({ fname: name || '', sort: 'name', num: '25', offset: '0', enddate: LAST_CARD_DATE, dateregion: 'tcg_date' });
   if (TYPE_FILTERS[type]) params.set('type', TYPE_FILTERS[type]);
   try {
@@ -23,9 +49,7 @@ export default async function searchCards({ name, type }) {
     if (!response.ok) throw new Error(`Card search failed with HTTP ${response.status}`);
     const { data = [] } = await response.json();
     const cards = type === 'monsters' ? data.filter(card => !MONSTER_EXCLUDES.has(card.type)) : data;
-    const byId = {};
-    for (const card of cards.slice(0, 10)) byId[card.id] = card;
-    return { data: byId };
+    return { data: keyed(cards.slice(0, 10)) };
   } catch (err) {
     console.warn(err);
     return { data: false };

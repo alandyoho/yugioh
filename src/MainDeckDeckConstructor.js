@@ -90,17 +90,27 @@ class MainDeckDeckConstructor extends Component {
         this.setState({ selectedDeck: this.props.selectedDeck, monsters, spells, traps, refreshing: false, quantities: { monstersQuant, spellsQuant, trapsQuant }, deck })
     }
 
+    // Only the newest search's results are shown: an older, slower one finishing later is ignored.
     search = async (cardName) => {
+        const id = (this.searchId = (this.searchId || 0) + 1)
         this.setState({ loading: true })
         try {
-            console.log("type,(1) ", this.state.cardType)
-            console.log("type, (2)", this.props.navigation.state.params.type)
             const { data: cards } = await searchCards({ name: cardName, type: this.props.navigation.state.params.type })
-            cards && this.setState({ cards })
+            if (id === this.searchId && cards) this.setState({ cards })
         } catch (err) {
             console.error(err)
         }
-        this.setState({ loading: false })
+        if (id === this.searchId) this.setState({ loading: false })
+    }
+    componentWillUnmount() {
+        clearTimeout(this.searchTimer)
+    }
+    // Searches a moment after typing stops, so each letter doesn't start a search.
+    onSearchChange = (search) => {
+        this.setState({ search })
+        clearTimeout(this.searchTimer)
+        if (search.trim().length < 2) return
+        this.searchTimer = setTimeout(() => this.search(search), 300)
     }
     expandCard = async (cardInfo) => {
         this.setState({ selectedCard: cardInfo, popUpVisible: true })
@@ -112,7 +122,8 @@ class MainDeckDeckConstructor extends Component {
     }
 
     onSubmit = async () => {
-        if (this.state.search !== "") {
+        clearTimeout(this.searchTimer)
+        if (this.state.search.trim() !== "") {
             await this.search(this.state.search)
         }
     }
@@ -335,7 +346,7 @@ class MainDeckDeckConstructor extends Component {
 
                         {/* <View style={{ flex: 1 / 10 }}> */}
                         <View style={{ ...styles.deckSearchContainer, marginBottom: 5 }}>
-                            <TextInput placeholderTextColor={"black"} placeholder={"Search..."} style={styles.deckSearchTextInput} onChangeText={(search) => this.setState({ search })} onSubmitEditing={this.onSubmit} onFocus={this.resetViewsToDefault} returnKeyType={"search"} autoCorrect={false} autoCapitalize={"none"} />
+                            <TextInput placeholderTextColor={"black"} placeholder={"Search names or card text..."} style={styles.deckSearchTextInput} onChangeText={this.onSearchChange} onSubmitEditing={this.onSubmit} onFocus={this.resetViewsToDefault} returnKeyType={"search"} autoCorrect={false} autoCapitalize={"none"} />
                             <FadeScaleImage source={require("../assets/searchIcon.png")} style={styles.searchIcon} />
                         </View>
                         <KeyboardSpacer />

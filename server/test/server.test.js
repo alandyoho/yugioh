@@ -552,3 +552,58 @@ test('the player list shows names and pictures only, and how each player relates
     await local.close();
   }
 });
+
+test('card search uses the card library: names first, then card text, filtered by deck section', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cards-'));
+  const file = path.join(dir, 'cards.json');
+  const card = (id, name, type, desc, extra = {}) => ({ id, name, type, desc, frameType: 'effect', race: 'Warrior', card_images: [{ image_url: `https://img/${id}.jpg`, image_url_small: `https://img/s/${id}.jpg` }], ...extra });
+  fs.writeFileSync(file, JSON.stringify([
+    card(1, 'Dark Hole', 'Spell Card', 'Destroy all monsters on the field.', { race: 'Normal' }),
+    card(2, 'Raigeki', 'Spell Card', "Destroy all monsters your opponent controls.", { race: 'Normal' }),
+    card(3, 'Dark Magician', 'Normal Monster', 'The ultimate wizard.', { race: 'Spellcaster', frameType: 'normal' }),
+    card(4, 'Dark Magician Girl', 'Effect Monster', 'Gains 300 ATK for every Dark Magician in the GY.', { race: 'Spellcaster' }),
+    card(5, 'Blue-Eyes White Dragon', 'Normal Monster', 'This legendary dragon...', { race: 'Dragon', frameType: 'normal' }),
+    card(6, 'Blue-Eyes Ultimate Dragon', 'Fusion Monster', '"Blue-Eyes White Dragon" x3', { race: 'Dragon', frameType: 'fusion' }),
+    card(7, 'Sheep Token', 'Token', 'Dark token.', { frameType: 'token' }),
+    card(8, 'Mirror Force', 'Trap Card', 'When an opponent attacks: destroy all their Attack Position monsters.', { race: 'Normal' }),
+  ]));
+  const local = createServer({ dataDir: ':memory:', log: { error() {} }, cardLibraryFile: file });
+  const missing = createServer({ dataDir: ':memory:', log: { error() {} } });
+  const { port } = await local.listen(0, '127.0.0.1');
+  const other = await missing.listen(0, '127.0.0.1');
+  try {
+    const signup = async (p) => (await (await fetch(`http://127.0.0.1:${p}/auth/signup`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 's@example.test', password: 'secret123' }) })).json()).token;
+    const token = await signup(port);
+    const find = async (q, type) => {
+      const res = await fetch(`http://127.0.0.1:${port}/cards/search?q=${encodeURIComponent(q)}${type ? `&type=${type}` : ''}`, { headers: { Authorization: `Bearer ${token}` } });
+      return (await res.json()).cards.map((c) => c.name);
+    };
+    assert.equal((await fetch(`http://127.0.0.1:${port}/cards/search?q=dark`)).status, 401);
+    // Exact name first, then names starting with it, then card text; tokens never.
+    assert.deepEqual(await find('dark magician'), ['Dark Magician', 'Dark Magician Girl']);
+    assert.deepEqual(await find('dark'), ['Dark Hole', 'Dark Magician', 'Dark Magician Girl']);
+    // Punctuation and case don't matter.
+    assert.deepEqual(await find('blue eyes'), ['Blue-Eyes Ultimate Dragon', 'Blue-Eyes White Dragon']);
+    // Card text, type and race.
+    assert.deepEqual(await find('destroy all', 'spells'), ['Dark Hole', 'Raigeki']);
+    assert.deepEqual(await find('destroy all'), ['Dark Hole', 'Mirror Force', 'Raigeki']);
+    assert.deepEqual(await find('spellcaster'), ['Dark Magician', 'Dark Magician Girl']);
+    // Deck sections.
+    assert.deepEqual(await find('dragon', 'extra'), ['Blue-Eyes Ultimate Dragon']);
+    assert.deepEqual(await find('mirror', 'monsters'), []);
+    // Each result is the whole card, as the deck builder needs it.
+    const res = await fetch(`http://127.0.0.1:${port}/cards/search?q=raigeki`, { headers: { Authorization: `Bearer ${token}` } });
+    assert.equal((await res.json()).cards[0].card_images[0].image_url_small, 'https://img/s/2.jpg');
+
+    // No card library: the app is told to search elsewhere.
+    const t2 = await signup(other.port);
+    const none = await fetch(`http://127.0.0.1:${other.port}/cards/search?q=dark`, { headers: { Authorization: `Bearer ${t2}` } });
+    assert.equal(none.status, 503);
+  } finally {
+    await local.close();
+    await missing.close();
+  }
+});

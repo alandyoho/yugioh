@@ -226,6 +226,15 @@ class CollectionReference extends Query {
 
 // The server's clock in milliseconds, for comparing against server timestamps.
 // Ask the server to send the practice bot into this player's open duel room.
+// Searches the server's card library (GET /cards/search). Throws with status 503 when the
+// server has no card library.
+export async function searchCardLibrary(query, type, limit = 20) {
+  const params = new URLSearchParams({ q: query || '', limit: String(limit) });
+  if (type) params.set('type', type);
+  const { cards } = await request('GET', `/cards/search?${params.toString()}`);
+  return cards;
+}
+
 // Everyone signed up (see the server's GET /players).
 export async function listPlayers() {
   const { players } = await request('GET', '/players');
