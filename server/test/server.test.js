@@ -734,3 +734,107 @@ test('starter decks: list, preview and copy into your decks', async () => {
     await local.close();
   }
 });
+
+test('password reset by emailed code: request, wrong tries, expiry, limits, and signing in', async () => {
+  const sent = [];
+  let configured = true;
+  const mailer = { configured: () => configured, send: async (message) => { sent.push(message); } };
+  const limits = {
+    resetRequestPerEmail: { max: 3, windowMs: 60_000 },
+    resetRequestPerAddress: { max: 8, windowMs: 60_000 },
+    resetConfirmPerAddress: { max: 9, windowMs: 60_000 },
+  };
+  const local = createServer({ dataDir: ':memory:', log: { error() {} }, limits, mailer });
+  const { port } = await local.listen(0, '127.0.0.1');
+  const go = async (path, body, { token, forwardedFor } = {}) => {
+    const headers = { 'Content-Type': 'application/json' };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    if (forwardedFor) headers['X-Forwarded-For'] = forwardedFor;
+    const res = await fetch(`http://127.0.0.1:${port}${path}`, { method: 'POST', headers, body: JSON.stringify(body) });
+    return { status: res.status, body: await res.json() };
+  };
+  const me = async (token) => (await fetch(`http://127.0.0.1:${port}/auth/me`, { headers: { Authorization: `Bearer ${token}` } })).status;
+  const codeIn = (message) => /(\d{6})/.exec(message.subject)[1];
+  const settle = () => new Promise((r) => setTimeout(r, 20));
+  try {
+    const { token: oldToken } = (await go('/auth/signup', { email: 'forgetful@example.test', password: 'secret123' })).body;
+
+    // An email with no account gets the same answer, and no email is sent.
+    assert.deepEqual((await go('/auth/reset/request', { email: 'nobody@example.test' })).body, { ok: true });
+    await settle();
+    assert.equal(sent.length, 0);
+    assert.equal((await go('/auth/reset/request', { email: 'not an email' })).status, 400);
+
+    // A real account gets a 6-digit code at its own address.
+    assert.equal((await go('/auth/reset/request', { email: ' Forgetful@example.test ' })).status, 200);
+    await settle();
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].to, 'forgetful@example.test');
+    assert.match(sent[0].text, /works for 15 minutes/);
+    const first = codeIn(sent[0]);
+
+    // Asking again replaces the code: the first one stops working.
+    await go('/auth/reset/request', { email: 'forgetful@example.test' });
+    await settle();
+    const second = codeIn(sent[1]);
+    if (first !== second) {
+      assert.equal((await go('/auth/reset/confirm', { email: 'forgetful@example.test', code: first, newPassword: 'brandnew1' })).body.error.code, 'auth/invalid-code');
+    }
+    // A weak new password is refused before the code is checked, so it doesn't use up a try.
+    assert.equal((await go('/auth/reset/confirm', { email: 'forgetful@example.test', code: second, newPassword: '123' })).body.error.code, 'auth/weak-password');
+
+    // The right code sets the password, signs this device in and signs the old one out.
+    const wrong = second === '000000' ? '111111' : '000000';
+    assert.equal((await go('/auth/reset/confirm', { email: 'forgetful@example.test', code: wrong, newPassword: 'brandnew1' })).status, 400);
+    const done = await go('/auth/reset/confirm', { email: 'forgetful@example.test', code: `${second.slice(0, 3)} ${second.slice(3)}`, newPassword: 'brandnew1' });
+    assert.equal(done.status, 200);
+    assert.equal(done.body.user.email, 'forgetful@example.test');
+    assert.equal(await me(done.body.token), 200);
+    assert.equal(await me(oldToken), 401);
+    assert.equal((await go('/auth/login', { email: 'forgetful@example.test', password: 'secret123' })).status, 401);
+    assert.equal((await go('/auth/login', { email: 'forgetful@example.test', password: 'brandnew1' })).status, 200);
+    // A code works once.
+    assert.equal((await go('/auth/reset/confirm', { email: 'forgetful@example.test', code: second, newPassword: 'again1234' })).body.error.code, 'auth/invalid-code');
+
+    // Three codes per email per hour (limit set to 3 here): the fourth request waits.
+    assert.equal((await go('/auth/reset/request', { email: 'forgetful@example.test' })).status, 200);
+    assert.equal((await go('/auth/reset/request', { email: 'forgetful@example.test' })).status, 429);
+
+    // Five wrong tries end a code, even if the right one comes next.
+    await go('/auth/signup', { email: 'guessed@example.test', password: 'secret123' });
+    await go('/auth/reset/request', { email: 'guessed@example.test' }, { forwardedFor: '198.51.100.7' });
+    await settle();
+    const target = codeIn(sent[sent.length - 1]);
+    const miss = target === '000000' ? '111111' : '000000';
+    for (let i = 0; i < 5; i++) {
+      assert.equal((await go('/auth/reset/confirm', { email: 'guessed@example.test', code: miss, newPassword: 'brandnew1' }, { forwardedFor: '198.51.100.7' })).status, 400);
+    }
+    assert.equal((await go('/auth/reset/confirm', { email: 'guessed@example.test', code: target, newPassword: 'brandnew1' }, { forwardedFor: '198.51.100.8' })).body.error.code, 'auth/invalid-code');
+    // That address has now had 5 wrong codes; with a limit of 9, four more are allowed.
+    for (let i = 0; i < 4; i++) await go('/auth/reset/confirm', { email: 'guessed@example.test', code: miss, newPassword: 'brandnew1' }, { forwardedFor: '198.51.100.7' });
+    assert.equal((await go('/auth/reset/confirm', { email: 'guessed@example.test', code: miss, newPassword: 'brandnew1' }, { forwardedFor: '198.51.100.7' })).status, 429);
+
+    // Without email set up, the app is told to ask the owner instead.
+    configured = false;
+    const off = await go('/auth/reset/request', { email: 'forgetful@example.test' }, { forwardedFor: '192.0.2.1' });
+    assert.equal(off.status, 503);
+    assert.equal(off.body.error.code, 'auth/reset-unavailable');
+  } finally {
+    await local.close();
+  }
+});
+
+test('a reset code stops working after 15 minutes', async () => {
+  const { openDatabase } = await import('../src/db.js');
+  const { createAuth } = await import('../src/auth.js');
+  let clock = 1_000_000;
+  const auth = createAuth(openDatabase(':memory:'), { now: () => clock });
+  auth.signUp('late@example.test', 'secret123');
+  const { code } = auth.createResetCode('late@example.test');
+  assert.equal(auth.createResetCode('nobody@example.test'), null);
+  clock += 15 * 60_000 + 1;
+  assert.throws(() => auth.confirmReset('late@example.test', code, 'brandnew1'), { code: 'auth/invalid-code' });
+  // Expired codes are removed, so asking again gives a fresh one that works.
+  const fresh = auth.createResetCode('late@example.test').code;
+  assert.ok(auth.confirmReset('late@example.test', fresh, 'brandnew1').token);
+});

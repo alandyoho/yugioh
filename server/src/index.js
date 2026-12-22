@@ -9,6 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from './server.js';
 import { DEFAULT_LIMITS } from './limits.js';
+import { createGmailMailer } from './mailer.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT || 4000);
@@ -16,7 +17,9 @@ const host = process.env.HOST || '0.0.0.0';
 const dataDir = path.resolve(process.env.DATA_DIR || path.join(here, '..', 'data'));
 
 const inviteOnly = process.env.OPEN_SIGNUP !== '1';
-const app = createServer({ dataDir, inviteOnly, limits: DEFAULT_LIMITS });
+// Password-reset emails go out through the Gmail account in data/mail.json (see mailer.js).
+const mailer = createGmailMailer(path.join(dataDir, 'mail.json'));
+const app = createServer({ dataDir, inviteOnly, limits: DEFAULT_LIMITS, mailer });
 await app.listen(port, host);
 
 const lanAddresses = Object.values(os.networkInterfaces()).flat()
@@ -26,6 +29,7 @@ console.log(`yugioh server listening on http://localhost:${port}`);
 if (lanAddresses.length) console.log(`On your network: ${lanAddresses.join(', ')}  (put one in the app's .env as EXPO_PUBLIC_API_URL)`);
 console.log(`Data directory: ${dataDir}`);
 console.log(inviteOnly ? 'New accounts need an invite code (npm run invite).' : 'Anyone can create an account (OPEN_SIGNUP=1).');
+console.log(mailer.configured() ? 'Password-reset codes are emailed (data/mail.json).' : 'Password-reset emails are off: add data/mail.json to turn them on (see src/mailer.js).');
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, async () => {

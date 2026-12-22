@@ -4,6 +4,7 @@
 //          (signup needs { inviteCode } when the server is invite-only; see invites.js)
 //   GET    /auth/me    PATCH /auth/profile                  current account
 //   POST   /auth/password | /auth/email                     need the current password
+//   POST   /auth/reset/request | /auth/reset/confirm        emailed password-reset codes
 //   GET    /db/:collection?filters=[...]&limit=n            query a collection
 //   GET    /db/:collection/:id                              read a document
 //   PUT    /db/:collection/:id   { data, merge }            set (replace or deep-merge)
@@ -32,7 +33,8 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { openDatabase } from './db.js';
-import { createAuth, AuthError } from './auth.js';
+import { createAuth, AuthError, RESET_CODE_MS } from './auth.js';
+import { resetCodeEmail } from './mailer.js';
 import { applySet, applyUpdate, queryDocuments, BadRequestError, NotFoundError } from './documents.js';
 import { applyRoomRules } from './rules.js';
 import { DECKS, deckId, applyDeckRequest, DeckError } from './duelDecks.js';
@@ -169,7 +171,7 @@ export function profileFor(viewer, collection, data) {
 
 const BOT_SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'duel-bot.js');
 
-export function createServer({ dataDir, log = console, fetchImpl = fetch, startBot = null, downloadsDir = null, inviteOnly = false, limits = {}, cardLibraryFile = null } = {}) {
+export function createServer({ dataDir, log = console, fetchImpl = fetch, startBot = null, downloadsDir = null, inviteOnly = false, limits = {}, cardLibraryFile = null, mailer = null } = {}) {
   const db = openDatabase(dataDir === ':memory:' ? ':memory:' : path.join(dataDir, 'yugioh.sqlite'));
   const auth = createAuth(db);
   const uploadsDir = dataDir === ':memory:' ? fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'yugioh-uploads-')) : path.join(dataDir, 'uploads');
@@ -258,7 +260,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     try {
       return check();
     } catch (err) {
-      if (err instanceof AuthError && err.code === 'auth/invalid-credential') for (const [l, key] of counters) l.hit(key);
+      if (err instanceof AuthError && (err.code === 'auth/invalid-credential' || err.code === 'auth/invalid-code')) for (const [l, key] of counters) l.hit(key);
       throw err;
     }
   };
@@ -445,6 +447,32 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
           limiter.passwordPerAccount.check(uid);
           countFailures(() => auth.updatePassword(uid, token, currentPassword, newPassword), [[limiter.passwordPerAccount, uid]]);
           return send(res, 200, { ok: true });
+        }
+        // Emails a reset code. The answer is the same whether or not the email has an account,
+        // so this can't be used to find out who plays. 503 when the server can't send email.
+        case 'POST reset/request': {
+          if (!mailer || !mailer.configured()) throw new AuthError('auth/reset-unavailable', "This server can't email reset codes. Ask the person who runs it to reset your password.", 503);
+          const { email } = await readJson(req);
+          const address = clientAddress(req);
+          const account = String(email || '').trim().toLowerCase();
+          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(account)) throw new AuthError('auth/invalid-email', "That email address isn't valid.");
+          limiter.resetRequestPerAddress.check(address);
+          limiter.resetRequestPerEmail.check(account);
+          limiter.resetRequestPerAddress.hit(address);
+          limiter.resetRequestPerEmail.hit(account);
+          const reset = auth.createResetCode(account);
+          if (reset) {
+            mailer.send({ to: reset.user.email, ...resetCodeEmail(reset.code, Math.round(RESET_CODE_MS / 60_000)) })
+              .catch((err) => log.error(`Couldn't email a reset code: ${err.message}`));
+          }
+          return send(res, 200, { ok: true });
+        }
+        case 'POST reset/confirm': {
+          const { email, code, newPassword } = await readJson(req);
+          const address = clientAddress(req);
+          limiter.resetConfirmPerAddress.check(address);
+          const session = countFailures(() => auth.confirmReset(email, code, newPassword), [[limiter.resetConfirmPerAddress, address]]);
+          return send(res, 200, session);
         }
         case 'POST email': {
           const { currentPassword, newEmail } = await readJson(req);

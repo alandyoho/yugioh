@@ -2,7 +2,8 @@
 // Firebase API this app was written against, so the game code didn't need rewriting:
 //
 //   auth       signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut,
-//              onAuthStateChanged, currentUser.updateProfile, changePassword, changeEmail
+//              onAuthStateChanged, currentUser.updateProfile, changePassword, changeEmail,
+//              requestPasswordReset, confirmPasswordReset
 //   firestore  collection(name).doc(id).get/set/update/delete/onSnapshot,
 //              collection(name).where(field, op, value).limit(n).get()
 //   FieldValue arrayUnion, arrayRemove, delete
@@ -368,6 +369,19 @@ export const auth = {
     await restored;
     if (session.token) await request('POST', '/auth/logout').catch(() => {});
     await setSession(null, null);
+  },
+
+  // Forgotten password: the server emails a 6-digit code (it answers the same for any
+  // address), then the code and a new password sign this device in.
+  async requestPasswordReset(email) {
+    await request('POST', '/auth/reset/request', { body: { email } });
+  },
+
+  async confirmPasswordReset(email, code, newPassword) {
+    await restored;
+    const { token, user } = await request('POST', '/auth/reset/confirm', { body: { email, code, newPassword } });
+    await setSession(token, user);
+    return { user: auth.currentUser };
   },
 
   // Both need the current password, like Firebase's reauthenticate-then-update flow.

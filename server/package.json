@@ -15,6 +15,7 @@
     "invite": "node src/invite.js"
   },
   "dependencies": {
+    "nodemailer": "^11.1.0",
     "ws": "^8.23.4"
   }
 }

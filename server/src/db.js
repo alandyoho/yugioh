@@ -34,6 +34,12 @@ export function openDatabase(file) {
       uid        TEXT NOT NULL REFERENCES accounts(uid) ON DELETE CASCADE,
       created_at INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS password_resets (
+      uid        TEXT PRIMARY KEY REFERENCES accounts(uid) ON DELETE CASCADE,
+      code_hash  TEXT NOT NULL,
+      expires_at INTEGER NOT NULL,
+      attempts   INTEGER NOT NULL DEFAULT 0
+    );
     CREATE TABLE IF NOT EXISTS invites (
       code       TEXT PRIMARY KEY,
       note       TEXT,
