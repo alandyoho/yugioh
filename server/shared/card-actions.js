@@ -46,6 +46,8 @@
 //     Haunted): the server destroys the monster when the card leaves the field, and the other way
 //   banishOnLeave: the Special Summoned monster is banished when it leaves the field
 
+import { canBeTargeted } from './restrictions.js';
+
 const RACES = ['Aqua', 'Beast-Warrior', 'Beast', 'Dinosaur', 'Divine-Beast', 'Dragon', 'Fairy', 'Fiend', 'Fish',
   'Insect', 'Machine', 'Plant', 'Psychic', 'Pyro', 'Reptile', 'Rock', 'Sea Serpent', 'Spellcaster', 'Thunder',
   'Warrior', 'Winged Beast', 'Zombie'];
@@ -624,6 +626,9 @@ function describeSimple(step) {
 const exists = (c) => !!(c && c.exists);
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
 export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, self }) {
+  // An effect that targets can't choose a face-up card that "can't be targeted" (Obelisk);
+  // "your opponent cannot target" only stops the other player's effects. See restrictions.js.
+  const targetable = (card, side) => !step.pick || !step.pick.target || canBeTargeted(card, { byOwner: side === 'mine' });
   const pick = step.pick;
   if (!pick) return [];
   if (pick.self) return self ? [{ key: 'self', card: self.card, side: self.side, zone: self.zone, index: self.index }] : [];
@@ -642,7 +647,7 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
         const slots = zone === 'monsters' ? SLOTS : [1, 2, 3, 4, 5, 6];
         for (const i of slots) {
           const card = cardIn(row[i]);
-          if (!exists(card) || !ok(card)) continue;
+          if (!exists(card) || !ok(card) || !targetable(card, side)) continue;
           // Not the card being used, except as a Tribute (Lonefire Blossom can Tribute itself).
           if (self && self.zone === zone && self.side === side && self.index === i && !step.tribute) continue;
           out.push({ key: `${side}:${zone}:${i}`, card, side, zone, index: i });
