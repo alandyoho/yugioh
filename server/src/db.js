@@ -2,6 +2,7 @@
 //   documents - every app document, keyed by collection + id, data stored as JSON
 //   accounts  - login accounts with scrypt password hashes
 //   sessions  - bearer tokens handed out at login
+//   invites   - single-use codes that let someone create an account (see invites.js)
 import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -32,6 +33,13 @@ export function openDatabase(file) {
       token      TEXT PRIMARY KEY,
       uid        TEXT NOT NULL REFERENCES accounts(uid) ON DELETE CASCADE,
       created_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS invites (
+      code       TEXT PRIMARY KEY,
+      note       TEXT,
+      created_at INTEGER NOT NULL,
+      used_by    TEXT,
+      used_at    INTEGER
     );
   `);
 

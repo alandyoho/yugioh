@@ -401,3 +401,88 @@ test('downloads: a read-only folder of files for testers', async () => {
     server.close();
   }
 });
+
+test('an invite-only server needs a valid, unused invite code to sign up', async () => {
+  const { createInvites } = await import('../src/invites.js');
+  const local = createServer({ dataDir: ':memory:', log: { error() {} }, inviteOnly: true });
+  const { port } = await local.listen(0, '127.0.0.1');
+  const go = async (body) => {
+    const res = await fetch(`http://127.0.0.1:${port}/auth/signup`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    return { status: res.status, body: await res.json() };
+  };
+  try {
+    const none = await go({ email: 'a@example.test', password: 'secret123' });
+    assert.equal(none.status, 403);
+    assert.equal(none.body.error.code, 'auth/invalid-invite');
+    assert.equal((await go({ email: 'a@example.test', password: 'secret123', inviteCode: 'AAAA-BBBB-CCCC' })).body.error.code, 'auth/invalid-invite');
+
+    const code = createInvites(local.db).create('for a');
+    // Typed in lower case without dashes still counts.
+    const ok = await go({ email: 'a@example.test', password: 'secret123', inviteCode: code.toLowerCase().replace(/-/g, '') });
+    assert.equal(ok.status, 201);
+    assert.ok(ok.body.token);
+    // Each code works once.
+    assert.equal((await go({ email: 'b@example.test', password: 'secret123', inviteCode: code })).body.error.code, 'auth/invalid-invite');
+    // A failed signup (weak password) doesn't use up the code.
+    const second = createInvites(local.db).create();
+    assert.equal((await go({ email: 'b@example.test', password: '123', inviteCode: second })).body.error.code, 'auth/weak-password');
+    assert.equal((await go({ email: 'b@example.test', password: 'secret123', inviteCode: second })).status, 201);
+    const listed = createInvites(local.db).list();
+    assert.deepEqual(listed.map((i) => i.usedBy), ['a@example.test', 'b@example.test']);
+    // Used codes can't be revoked; unused ones can.
+    assert.equal(createInvites(local.db).revoke(code), false);
+    const third = createInvites(local.db).create();
+    assert.equal(createInvites(local.db).revoke(third), true);
+    assert.equal((await go({ email: 'c@example.test', password: 'secret123', inviteCode: third })).body.error.code, 'auth/invalid-invite');
+  } finally {
+    await local.close();
+  }
+});
+
+test('repeated wrong passwords and signups are slowed down', async () => {
+  const limits = {
+    loginPerEmail: { max: 3, windowMs: 60_000 },
+    loginPerAddress: { max: 5, windowMs: 60_000 },
+    signupPerAddress: { max: 4, windowMs: 60_000 },
+    passwordPerAccount: { max: 2, windowMs: 60_000 },
+  };
+  const local = createServer({ dataDir: ':memory:', log: { error() {} }, limits });
+  const { port } = await local.listen(0, '127.0.0.1');
+  const go = async (method, path, body, { token, forwardedFor } = {}) => {
+    const headers = { 'Content-Type': 'application/json' };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    if (forwardedFor) headers['X-Forwarded-For'] = forwardedFor;
+    const res = await fetch(`http://127.0.0.1:${port}${path}`, { method, headers, body: JSON.stringify(body) });
+    return { status: res.status, retryAfter: res.headers.get('retry-after'), body: await res.json() };
+  };
+  try {
+    const { token } = (await go('POST', '/auth/signup', { email: 'p@example.test', password: 'secret123' })).body;
+    // Wrong passwords for one account: three are allowed, then even the right one waits.
+    for (let i = 0; i < 3; i++) assert.equal((await go('POST', '/auth/login', { email: 'p@example.test', password: 'wrong' })).status, 401);
+    const locked = await go('POST', '/auth/login', { email: 'P@example.test ', password: 'secret123' });
+    assert.equal(locked.status, 429);
+    assert.equal(locked.body.error.code, 'auth/too-many-requests');
+    assert.ok(Number(locked.retryAfter) > 0);
+
+    // Another account from the same address still works, and a right password clears its count.
+    await go('POST', '/auth/signup', { email: 'q@example.test', password: 'secret123' });
+    assert.equal((await go('POST', '/auth/login', { email: 'q@example.test', password: 'wrong' })).status, 401);
+    assert.equal((await go('POST', '/auth/login', { email: 'q@example.test', password: 'secret123' })).status, 200);
+    // That address has now had 4 wrong passwords; one more uses up its 5.
+    assert.equal((await go('POST', '/auth/login', { email: 'q@example.test', password: 'wrong' })).status, 401);
+    assert.equal((await go('POST', '/auth/login', { email: 'q@example.test', password: 'secret123' })).status, 429);
+    // Through a local proxy (Funnel), the forwarded address is counted instead.
+    assert.equal((await go('POST', '/auth/login', { email: 'q@example.test', password: 'secret123' }, { forwardedFor: '203.0.113.9' })).status, 200);
+
+    // Signups per address: 2 used above, 2 more allowed.
+    assert.equal((await go('POST', '/auth/signup', { email: 'r@example.test', password: 'secret123' })).status, 201);
+    assert.equal((await go('POST', '/auth/signup', { email: 'bad', password: 'secret123' })).status, 400);
+    assert.equal((await go('POST', '/auth/signup', { email: 's@example.test', password: 'secret123' })).status, 429);
+
+    // Wrong current password when changing the password.
+    for (let i = 0; i < 2; i++) assert.equal((await go('POST', '/auth/password', { currentPassword: 'nope', newPassword: 'another123' }, { token })).status, 401);
+    assert.equal((await go('POST', '/auth/password', { currentPassword: 'secret123', newPassword: 'another123' }, { token })).status, 429);
+  } finally {
+    await local.close();
+  }
+});

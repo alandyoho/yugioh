@@ -308,9 +308,10 @@ export const auth = {
     return () => authListeners.delete(listener);
   },
 
-  async createUserWithEmailAndPassword(email, password) {
+  // inviteCode: needed when the server is invite-only (it's ignored otherwise).
+  async createUserWithEmailAndPassword(email, password, inviteCode) {
     await restored;
-    const { token, user } = await request('POST', '/auth/signup', { body: { email, password } });
+    const { token, user } = await request('POST', '/auth/signup', { body: { email, password, inviteCode } });
     await setSession(token, user);
     return { user: auth.currentUser };
   },

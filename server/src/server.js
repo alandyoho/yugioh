@@ -1,6 +1,7 @@
 // HTTP + WebSocket server that stands in for the Firebase services the app used.
 //
 //   POST   /auth/signup | /auth/login | /auth/logout      accounts and sessions
+//          (signup needs { inviteCode } when the server is invite-only; see invites.js)
 //   GET    /auth/me    PATCH /auth/profile                  current account
 //   POST   /auth/password | /auth/email                     need the current password
 //   GET    /db/:collection?filters=[...]&limit=n            query a collection
@@ -27,6 +28,9 @@ import { createAuth, AuthError } from './auth.js';
 import { applySet, applyUpdate, queryDocuments, BadRequestError, NotFoundError } from './documents.js';
 import { applyRoomRules } from './rules.js';
 import { DECKS, deckId, applyDeckRequest, DeckError } from './duelDecks.js';
+import { createLimiter, DEFAULT_LIMITS, LimitError } from './limits.js';
+
+const NO_LIMIT = { check() {}, hit() {}, clear() {}, sweep() {} };
 
 // Duels can be left for days (there's no time limit on a turn), so the bot comes back to any it
 // was in that someone opened in the last week.
@@ -84,6 +88,17 @@ async function readJson(req) {
 
 const bearer = (header = '') => (header.startsWith('Bearer ') ? header.slice(7).trim() : null);
 
+// Who's asking, for the attempt limits. A request from this machine with X-Forwarded-For came
+// through a local proxy (Tailscale Serve or Funnel), so the address that header names is the
+// real one. From anywhere else the header is ignored, since a client could write anything in it.
+function clientAddress(req) {
+  const direct = (req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+  const loopback = direct === '127.0.0.1' || direct === '::1';
+  const forwarded = req.headers['x-forwarded-for'];
+  if (loopback && typeof forwarded === 'string' && forwarded.trim()) return forwarded.split(',')[0].trim();
+  return direct;
+}
+
 function checkDocumentPath(collection, id) {
   if (!COLLECTIONS.has(collection)) throw new HttpError(404, `Unknown collection "${collection}"`);
   if (id !== undefined && (!id || id.length > 300 || id.includes('/'))) throw new HttpError(400, 'Invalid document id');
@@ -100,7 +115,7 @@ function stripSecrets(collection, data) {
 
 const BOT_SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'duel-bot.js');
 
-export function createServer({ dataDir, log = console, fetchImpl = fetch, startBot = null, downloadsDir = null } = {}) {
+export function createServer({ dataDir, log = console, fetchImpl = fetch, startBot = null, downloadsDir = null, inviteOnly = false, limits = {} } = {}) {
   const db = openDatabase(dataDir === ':memory:' ? ':memory:' : path.join(dataDir, 'yugioh.sqlite'));
   const auth = createAuth(db);
   const uploadsDir = dataDir === ':memory:' ? fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'yugioh-uploads-')) : path.join(dataDir, 'uploads');
@@ -149,6 +164,20 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       log.log(`Resumed the practice bot in ${room.id}'s room`);
     } catch {
       // No bot account here, or nothing to resume.
+    }
+  };
+
+  // Attempt limits (limits.js). index.js turns on DEFAULT_LIMITS; a rule left out has no limit.
+  const limiter = Object.fromEntries(Object.keys(DEFAULT_LIMITS).map((name) => [name, limits[name] ? createLimiter(limits[name]) : NO_LIMIT]));
+  const sweeper = setInterval(() => Object.values(limiter).forEach((l) => l.sweep()), 10 * 60_000);
+  sweeper.unref();
+  // Runs a password check, counting a wrong password against each [limiter, key].
+  const countFailures = (check, counters) => {
+    try {
+      return check();
+    } catch (err) {
+      if (err instanceof AuthError && err.code === 'auth/invalid-credential') for (const [l, key] of counters) l.hit(key);
+      throw err;
     }
   };
 
@@ -220,12 +249,24 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       const route = `${req.method} ${parts.slice(1).join('/')}`;
       switch (route) {
         case 'POST signup': {
-          const { email, password } = await readJson(req);
-          return send(res, 201, auth.signUp(email, password));
+          const address = clientAddress(req);
+          limiter.signupPerAddress.check(address);
+          limiter.signupPerAddress.hit(address);
+          const { email, password, inviteCode } = await readJson(req);
+          return send(res, 201, auth.signUp(email, password, { inviteCode, requireInvite: inviteOnly }));
         }
         case 'POST login': {
           const { email, password } = await readJson(req);
-          return send(res, 200, auth.signIn(email, password));
+          const address = clientAddress(req);
+          const account = String(email || '').trim().toLowerCase();
+          limiter.loginPerAddress.check(address);
+          limiter.loginPerEmail.check(account);
+          const session = countFailures(() => auth.signIn(email, password), [
+            [limiter.loginPerAddress, address],
+            [limiter.loginPerEmail, account],
+          ]);
+          limiter.loginPerEmail.clear(account);
+          return send(res, 200, session);
         }
         case 'POST logout':
           if (token) auth.signOut(token);
@@ -238,12 +279,17 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
         }
         case 'POST password': {
           const { currentPassword, newPassword } = await readJson(req);
-          auth.updatePassword(requireUser().uid, token, currentPassword, newPassword);
+          const { uid } = requireUser();
+          limiter.passwordPerAccount.check(uid);
+          countFailures(() => auth.updatePassword(uid, token, currentPassword, newPassword), [[limiter.passwordPerAccount, uid]]);
           return send(res, 200, { ok: true });
         }
         case 'POST email': {
           const { currentPassword, newEmail } = await readJson(req);
-          return send(res, 200, { user: auth.updateEmail(requireUser().uid, currentPassword, newEmail) });
+          const { uid } = requireUser();
+          limiter.passwordPerAccount.check(uid);
+          const updated = countFailures(() => auth.updateEmail(uid, currentPassword, newEmail), [[limiter.passwordPerAccount, uid]]);
+          return send(res, 200, { user: updated });
         }
         default:
           throw new HttpError(404, 'Not found');
@@ -407,7 +453,8 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     try {
       await handle(req, res);
     } catch (err) {
-      const known = err instanceof HttpError || err instanceof AuthError || err instanceof BadRequestError || err instanceof NotFoundError;
+      const known = err instanceof HttpError || err instanceof AuthError || err instanceof BadRequestError || err instanceof NotFoundError || err instanceof LimitError;
+      if (err instanceof LimitError && !res.headersSent) res.setHeader('Retry-After', String(err.retryAfter));
       if (!known) log.error(err);
       if (!res.headersSent) {
         send(res, known ? err.status : 500, { error: { code: err.code || (err.status === 404 ? 'not-found' : 'error'), message: known ? err.message : 'Internal server error' } });
@@ -467,12 +514,14 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
 
   return {
     server,
+    db, // for tests and the scripts that run beside the server
     async listen(port, host) {
       const address = await new Promise((resolve) => server.listen(port, host, () => resolve(server.address())));
       resumeBot(`http://127.0.0.1:${address.port}`);
       return address;
     },
     async close() {
+      clearInterval(sweeper);
       if (bot && bot.exitCode === null) bot.kill();
       for (const client of wss.clients) client.terminate();
       await new Promise((resolve) => server.close(resolve));

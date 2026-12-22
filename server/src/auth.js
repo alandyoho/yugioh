@@ -1,6 +1,7 @@
 // Email/password accounts. Passwords are hashed with scrypt (salted, never stored in
 // plain text); login hands out a random bearer token stored in the sessions table.
 import crypto from 'node:crypto';
+import { normalizeInviteCode } from './invites.js';
 
 export class AuthError extends Error {
   constructor(code, message, status = 400) {
@@ -63,6 +64,8 @@ export function createAuth(db) {
     endSession: sql.prepare('DELETE FROM sessions WHERE token = ?'),
     endOtherSessions: sql.prepare('DELETE FROM sessions WHERE uid = ? AND token != ?'),
     endAllSessions: sql.prepare('DELETE FROM sessions WHERE uid = ?'),
+    invite: sql.prepare('SELECT * FROM invites WHERE code = ?'),
+    useInvite: sql.prepare('UPDATE invites SET used_by = ?, used_at = ? WHERE code = ? AND used_by IS NULL'),
   };
 
   const startSession = (uid) => {
@@ -78,14 +81,34 @@ export function createAuth(db) {
   };
 
   return {
-    signUp(email, password) {
+    // With requireInvite, a new account needs an unused invite code (see invites.js). The code
+    // is checked first, so without one the server says nothing about which emails have accounts.
+    signUp(email, password, { inviteCode, requireInvite = false } = {}) {
+      const code = requireInvite ? normalizeInviteCode(inviteCode) : null;
+      if (requireInvite) {
+        const invite = code ? q.invite.get(code) : null;
+        if (!invite || invite.used_by) {
+          throw new AuthError('auth/invalid-invite', "That invite code isn't valid, or it has already been used.", 403);
+        }
+      }
       email = validateEmail(email);
       validatePassword(password);
       if (q.byEmail.get(email)) {
         throw new AuthError('auth/email-already-in-use', 'An account with that email already exists.', 409);
       }
       const uid = crypto.randomUUID();
-      q.insert.run(uid, email, hashPassword(password), Date.now());
+      const hash = hashPassword(password);
+      sql.exec('BEGIN IMMEDIATE');
+      try {
+        if (code && q.useInvite.run(uid, Date.now(), code).changes !== 1) {
+          throw new AuthError('auth/invalid-invite', "That invite code isn't valid, or it has already been used.", 403);
+        }
+        q.insert.run(uid, email, hash, Date.now());
+        sql.exec('COMMIT');
+      } catch (err) {
+        sql.exec('ROLLBACK');
+        throw err;
+      }
       return { token: startSession(uid), user: publicUser(q.byUid.get(uid)) };
     },
     signIn(email, password) {

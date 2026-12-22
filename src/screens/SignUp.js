@@ -18,6 +18,7 @@ class SignUp extends Component {
     email: null,
     username: null,
     password: null,
+    inviteCode: null,
     errors: [],
     loading: false,
     uploading: false,
@@ -42,7 +43,7 @@ class SignUp extends Component {
 
   signUpWithForm = async () => {
     const { navigation } = this.props;
-    const { email, username, password } = this.state;
+    const { email, username, password, inviteCode } = this.state;
     const errors = [];
 
     Keyboard.dismiss();
@@ -55,7 +56,7 @@ class SignUp extends Component {
 
     if (!errors.length) {
       const user = {
-        email, username, password,
+        email, username, password, inviteCode,
         "imageURL": this.state.image || null
       }
 
@@ -125,7 +126,7 @@ class SignUp extends Component {
           if (docSnapshot.exists) {
             return Alert.alert("Username already taken!")
           } else {
-            await auth.createUserWithEmailAndPassword(user.email, user.password);
+            await auth.createUserWithEmailAndPassword(user.email, user.password, user.inviteCode);
             await auth.currentUser.updateProfile({
               photoURL: user.photoURL,
               displayName: user.username
@@ -140,7 +141,7 @@ class SignUp extends Component {
             // Write the profile before signing back in: signing in triggers the auth listener,
             // which loads this document and would find nothing if it came second.
             // The password is never stored in Firestore.
-            const { password, ...profile } = user
+            const { password, inviteCode, ...profile } = user
             await updateUserInfo(profile)
             await auth.signOut()
             await auth.signInWithEmailAndPassword(user.email, user.password)
@@ -157,6 +158,10 @@ class SignUp extends Component {
         Alert.alert("An account with that email already exists. Please log in.")
       } else if (err.code === "auth/invalid-email") {
         Alert.alert("That email address isn't valid.")
+      } else if (err.code === "auth/invalid-invite") {
+        Alert.alert("Invite code not valid", "Check the code you were sent. Each code works for one account.")
+      } else if (err.code === "auth/too-many-requests") {
+        Alert.alert("Too many attempts", err.message)
       } else {
         Alert.alert(err.toString())
       }
@@ -204,6 +209,14 @@ class SignUp extends Component {
               defaultValue={this.state.password}
               placeholder={"******"}
               onChangeText={text => this.setState({ password: text })}
+            />
+            <Input
+              label="Invite code"
+              style={styles.input}
+              defaultValue={this.state.inviteCode}
+              placeholder={"ABCD-EFGH-JKLM"}
+              autoCapitalize="characters"
+              onChangeText={text => this.setState({ inviteCode: text })}
             />
             <Button gradient onPress={() => this.handleSignUp()} disabled={loading}>
               {loading ?
