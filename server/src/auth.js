@@ -14,6 +14,10 @@ export class AuthError extends Error {
 const SCRYPT = { N: 16384, r: 8, p: 1, keylen: 64 };
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MIN_PASSWORD = 6;
+// Emailed password-reset codes: 6 digits, good for 15 minutes or 5 wrong tries.
+export const RESET_CODE_MS = 15 * 60_000;
+export const RESET_CODE_TRIES = 5;
+const hashCode = (uid, code) => crypto.createHash('sha256').update(`${uid}:${code}`).digest('hex');
 
 function hashPassword(password) {
   const salt = crypto.randomBytes(16);
@@ -50,7 +54,7 @@ const publicUser = (row) => ({
   photoURL: row.photo_url || null,
 });
 
-export function createAuth(db) {
+export function createAuth(db, { now = Date.now } = {}) {
   const sql = db.raw;
   const q = {
     byEmail: sql.prepare('SELECT * FROM accounts WHERE email = ?'),
@@ -66,6 +70,11 @@ export function createAuth(db) {
     endAllSessions: sql.prepare('DELETE FROM sessions WHERE uid = ?'),
     invite: sql.prepare('SELECT * FROM invites WHERE code = ?'),
     useInvite: sql.prepare('UPDATE invites SET used_by = ?, used_at = ? WHERE code = ? AND used_by IS NULL'),
+    putReset: sql.prepare(`INSERT INTO password_resets (uid, code_hash, expires_at, attempts) VALUES (?, ?, ?, 0)
+                           ON CONFLICT (uid) DO UPDATE SET code_hash = excluded.code_hash, expires_at = excluded.expires_at, attempts = 0`),
+    getReset: sql.prepare('SELECT * FROM password_resets WHERE uid = ?'),
+    missReset: sql.prepare('UPDATE password_resets SET attempts = attempts + 1 WHERE uid = ?'),
+    endReset: sql.prepare('DELETE FROM password_resets WHERE uid = ?'),
   };
 
   const startSession = (uid) => {
@@ -148,6 +157,40 @@ export function createAuth(db) {
       q.setPassword.run(hashPassword(validatePassword(newPassword)), row.uid);
       q.endAllSessions.run(row.uid);
       return publicUser(row);
+    },
+    // Makes a new reset code for an email, replacing any earlier one. Returns { code, user },
+    // or null when no account has that email (the caller mustn't say which).
+    createResetCode(email) {
+      const row = typeof email === 'string' ? q.byEmail.get(email.trim()) : null;
+      if (!row) return null;
+      const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
+      q.putReset.run(row.uid, hashCode(row.uid, code), now() + RESET_CODE_MS);
+      return { code, user: publicUser(row) };
+    },
+    // Checks an emailed code and sets the new password. The code works once; it stops working
+    // when it expires or after RESET_CODE_TRIES wrong tries. Signs the account out everywhere,
+    // then signs this device in.
+    confirmReset(email, code, newPassword) {
+      const invalid = () => new AuthError('auth/invalid-code', "That code isn't right, or it has expired. Ask for a new one.", 400);
+      validatePassword(newPassword);
+      const row = typeof email === 'string' ? q.byEmail.get(email.trim()) : null;
+      const reset = row ? q.getReset.get(row.uid) : null;
+      if (!reset) throw invalid();
+      if (reset.expires_at < now() || reset.attempts >= RESET_CODE_TRIES) {
+        q.endReset.run(row.uid);
+        throw invalid();
+      }
+      const given = String(code || '').replace(/\D/g, '');
+      const ok = given.length === 6 && crypto.timingSafeEqual(Buffer.from(hashCode(row.uid, given)), Buffer.from(reset.code_hash));
+      if (!ok) {
+        q.missReset.run(row.uid);
+        if (reset.attempts + 1 >= RESET_CODE_TRIES) q.endReset.run(row.uid);
+        throw invalid();
+      }
+      q.setPassword.run(hashPassword(newPassword), row.uid);
+      q.endReset.run(row.uid);
+      q.endAllSessions.run(row.uid);
+      return { token: startSession(row.uid), user: publicUser(row) };
     },
     updateEmail(uid, currentPassword, newEmail) {
       requirePassword(q.byUid.get(uid), currentPassword);

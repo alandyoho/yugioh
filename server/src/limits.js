@@ -47,4 +47,7 @@ export const DEFAULT_LIMITS = {
   loginPerAddress: { max: 20, windowMs: 15 * MINUTE }, // wrong passwords from one address
   signupPerAddress: { max: 10, windowMs: 60 * MINUTE }, // every signup attempt, including bad invite codes
   passwordPerAccount: { max: 5, windowMs: 15 * MINUTE }, // wrong current password when changing password or email
+  resetRequestPerEmail: { max: 3, windowMs: 60 * MINUTE }, // reset codes emailed to one address
+  resetRequestPerAddress: { max: 10, windowMs: 60 * MINUTE }, // reset codes asked for from one address
+  resetConfirmPerAddress: { max: 20, windowMs: 15 * MINUTE }, // wrong reset codes from one address
 };
