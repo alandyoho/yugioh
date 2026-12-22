@@ -129,6 +129,13 @@ export function createCardSearch(file) {
       }
       return scored.slice(0, limit).map(([, entry]) => entry.card);
     },
+    // One card by its exact name, or null (undefined without a card library).
+    card(name) {
+      const library = load();
+      if (!library) return undefined;
+      if (!library.byName) library.byName = new Map(library.cards.map(({ card }) => [card.name, card]));
+      return library.byName.get(name) || null;
+    },
     // The values the filters can take in a deck builder section, for the app's filter choices.
     options(type) {
       const library = load();

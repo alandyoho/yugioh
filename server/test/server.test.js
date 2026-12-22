@@ -678,3 +678,59 @@ test("other players' profiles come without their email, over HTTP and live updat
   assert.equal(b.got[1].data.imageURL, 'new');
   a.ws.close(); b.ws.close();
 });
+
+test('starter decks: list, preview and copy into your decks', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { decks } = JSON.parse(fs.readFileSync(new URL('../src/starter-decks.json', import.meta.url)));
+  // A card library holding every card the starter decks need.
+  const names = [...new Set(decks.flatMap((d) => d.cards.map((c) => c.name)))];
+  const extraNames = new Set(decks.flatMap((d) => d.cards.filter((c) => c.extra).map((c) => c.name)));
+  const extraFrame = (n) => (extraNames.has(n) ? 'xyz' : 'effect');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'starter-'));
+  const file = path.join(dir, 'cards.json');
+  fs.writeFileSync(file, JSON.stringify(names.map((name, i) => ({ id: 1000 + i, name, type: 'Effect Monster', frameType: extraFrame(name), desc: '', card_sets: [{}], card_prices: [{}], card_images: [{ id: 1000 + i, image_url: `https://img/${i}.jpg`, image_url_small: `https://img/s/${i}.jpg` }] }))));
+  const local = createServer({ dataDir: ':memory:', log: { error() {} }, cardLibraryFile: file });
+  const { port } = await local.listen(0, '127.0.0.1');
+  const url = `http://127.0.0.1:${port}`;
+  try {
+    const signup = await (await fetch(`${url}/auth/signup`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'starter@example.test', password: 'secret123' }) })).json();
+    const go = (method, p, body) => fetch(url + p, { method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${signup.token}` }, body: body && JSON.stringify(body) });
+    await go('PUT', '/db/users/rookie', { data: { username: 'rookie', email: 'starter@example.test', decks: ['Mine'], friends: [] } });
+    assert.equal((await fetch(`${url}/starter-decks`)).status, 401);
+
+    const list = (await (await go('GET', '/starter-decks')).json()).decks;
+    assert.equal(list.length, 20);
+    const saga = list.find((d) => d.id === 'sdbe');
+    assert.equal(saga.title, 'Saga of Blue-Eyes White Dragon');
+    assert.equal(saga.cover.name, 'Blue-Eyes White Dragon');
+    assert.deepEqual(saga.swaps, [{ out: 'Monster Reborn', in: "Silver's Cry" }]);
+    assert.equal(saga.mainCount + saga.extraCount, 41);
+    for (const d of list) assert.ok(d.mainCount >= 40 && d.mainCount <= 60, `${d.title} has ${d.mainCount}`);
+
+    const preview = await (await go('GET', '/starter-decks/sdbe')).json();
+    assert.equal(preview.cards.find((c) => c.name === "Silver's Cry").qty, 2);
+    assert.equal(preview.cards.some((c) => c.name === 'Monster Reborn'), false);
+    assert.equal((await go('GET', '/starter-decks/nope')).status, 404);
+
+    // Copy it twice: the second copy gets "(2)".
+    const first = await go('POST', '/starter-decks/sdbe/copy', {});
+    assert.equal(first.status, 201);
+    assert.deepEqual(await first.json(), { deck: 'Saga of Blue-Eyes White Dragon' });
+    assert.deepEqual(await (await go('POST', '/starter-decks/sdbe/copy', {})).json(), { deck: 'Saga of Blue-Eyes White Dragon (2)' });
+    assert.deepEqual(await (await go('POST', '/starter-decks/ysyr/copy', { name: 'My Yugi' })).json(), { deck: 'My Yugi' });
+
+    const me = (await (await go('GET', '/db/users/rookie')).json()).data;
+    assert.deepEqual(me.decks, ['Mine', 'Saga of Blue-Eyes White Dragon', 'Saga of Blue-Eyes White Dragon (2)', 'My Yugi']);
+    assert.equal(me.hasUpdates, true);
+    const deck = (await (await go('GET', '/db/decks/rookie-Saga%20of%20Blue-Eyes%20White%20Dragon')).json()).data;
+    const total = (cards) => cards.reduce((n, c) => n + c.quantity, 0);
+    assert.equal(total(deck.mainDeck) + total(deck.extraDeck), 41);
+    assert.equal(deck.mainDeck.find((c) => c.name === "Silver's Cry").quantity, 2);
+    assert.equal(deck.mainDeck[0].card_prices, undefined, 'price lists are left out');
+    assert.equal(deck.mainDeck[0].set, false);
+  } finally {
+    await local.close();
+  }
+});

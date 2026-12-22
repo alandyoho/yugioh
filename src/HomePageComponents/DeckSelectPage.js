@@ -5,6 +5,7 @@ import Dialog, { DialogContent, DialogTitle, DialogFooter, DialogButton, ScaleAn
 import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { TextInput } from "react-native-gesture-handler";
 import { updateMainDeckInfo, retrieveDeckInfo, deleteDeck } from "../../backend/methods"
+import StarterDecksPopup from "./StarterDecksPopup"
 
 export default class DeckSelectPage extends Component {
     constructor(props) {
@@ -16,6 +17,7 @@ export default class DeckSelectPage extends Component {
             creatingDeck: false,
             deletingDeck: null,
             decks: [],
+            starterDecksVisible: false,
 
         }
 
@@ -165,8 +167,32 @@ export default class DeckSelectPage extends Component {
                         loading={false}
                         onPress={() => this.setState({ visible: true })}
                     />
+                    <Button
+                        title="Starter Decks"
+                        titleStyle={{
+                            color: 'rgb(130, 69, 91)',
+                            fontWeight: '800',
+                            fontSize: 18
+                        }}
+                        buttonStyle={{
+                            backgroundColor: '#FFF',
+                            borderWidth: 2,
+                            borderColor: 'rgb(130, 69, 91)',
+                            marginTop: 10,
+                            borderRadius: 10,
+                            height: 50,
+                            alignSelf: "center"
+                        }}
+                        loading={false}
+                        onPress={() => this.setState({ starterDecksVisible: true })}
+                    />
 
                 </View>
+                <StarterDecksPopup
+                    visible={this.state.starterDecksVisible}
+                    onDismiss={() => this.setState({ starterDecksVisible: false })}
+                    onAdded={() => { this.setState({ starterDecksVisible: false }); this.refreshDeckInfo() }}
+                />
                 <Dialog
                     visible={visible}
                     dialogTitle={<DialogTitle title="New Deck Name" />}

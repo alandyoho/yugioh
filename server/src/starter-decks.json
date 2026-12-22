@@ -1,0 +1,3535 @@
+{
+ "about": "Starter and Structure Decks players can copy (GET /starter-decks). Lists from Yugipedia set card lists (TCG-EN), read in December 2026; cards Forbidden on the April 2014 list are swapped for legal ones (swaps).",
+ "decks": [
+  {
+   "id": "sdsc",
+   "title": "Spellcaster's Command",
+   "product": "Spellcaster's Command Structure Deck",
+   "kind": "Structure Deck",
+   "code": "SDSC",
+   "released": "2009-03-31",
+   "cover": "Endymion, the Master Magician",
+   "swaps": [
+    {
+     "out": "Giant Trunade",
+     "in": "Mystical Space Typhoon"
+    }
+   ],
+   "cards": [
+    {
+     "name": "Endymion, the Master Magician",
+     "qty": 1
+    },
+    {
+     "name": "Disenchanter",
+     "qty": 1
+    },
+    {
+     "name": "Defender, the Magical Knight",
+     "qty": 1
+    },
+    {
+     "name": "Hannibal Necromancer",
+     "qty": 1
+    },
+    {
+     "name": "Summoner Monk",
+     "qty": 1
+    },
+    {
+     "name": "Dark Red Enchanter",
+     "qty": 1
+    },
+    {
+     "name": "Skilled Dark Magician",
+     "qty": 1
+    },
+    {
+     "name": "Apprentice Magician",
+     "qty": 2
+    },
+    {
+     "name": "Old Vindictive Magician",
+     "qty": 1
+    },
+    {
+     "name": "Magical Marionette",
+     "qty": 1
+    },
+    {
+     "name": "Breaker the Magical Warrior",
+     "qty": 1
+    },
+    {
+     "name": "Magical Plant Mandragola",
+     "qty": 1
+    },
+    {
+     "name": "Royal Magical Library",
+     "qty": 1
+    },
+    {
+     "name": "Blast Magician",
+     "qty": 1
+    },
+    {
+     "name": "Mythical Beast Cerberus",
+     "qty": 1
+    },
+    {
+     "name": "Mei-Kou, Master of Barriers",
+     "qty": 1
+    },
+    {
+     "name": "Crystal Seer",
+     "qty": 1
+    },
+    {
+     "name": "Magical Exemplar",
+     "qty": 1
+    },
+    {
+     "name": "Magical Citadel of Endymion",
+     "qty": 1
+    },
+    {
+     "name": "Spell Power Grasp",
+     "qty": 1
+    },
+    {
+     "name": "Magicians Unite",
+     "qty": 1
+    },
+    {
+     "name": "Mist Body",
+     "qty": 1
+    },
+    {
+     "name": "Malevolent Nuzzler",
+     "qty": 1
+    },
+    {
+     "name": "Fissure",
+     "qty": 1
+    },
+    {
+     "name": "Swords of Revealing Light",
+     "qty": 1
+    },
+    {
+     "name": "Mage Power",
+     "qty": 1
+    },
+    {
+     "name": "Terraforming",
+     "qty": 1
+    },
+    {
+     "name": "Enemy Controller",
+     "qty": 1
+    },
+    {
+     "name": "Book of Moon",
+     "qty": 1
+    },
+    {
+     "name": "Magical Blast",
+     "qty": 1
+    },
+    {
+     "name": "Magical Dimension",
+     "qty": 1
+    },
+    {
+     "name": "Twister",
+     "qty": 1
+    },
+    {
+     "name": "Field Barrier",
+     "qty": 1
+    },
+    {
+     "name": "Magician's Circle",
+     "qty": 1
+    },
+    {
+     "name": "Pitch-Black Power Stone",
+     "qty": 2
+    },
+    {
+     "name": "Tower of Babel",
+     "qty": 1
+    },
+    {
+     "name": "Magic Cylinder",
+     "qty": 1
+    },
+    {
+     "name": "Mystical Space Typhoon",
+     "qty": 1
+    }
+   ]
+  },
+  {
+   "id": "5ds2",
+   "title": "5D's 2009",
+   "product": "Starter Deck: Yu-Gi-Oh! 5D's 2009",
+   "kind": "Starter Deck",
+   "code": "5DS2",
+   "released": "2009-06-09",
+   "cover": "Road Warrior",
+   "swaps": [
+    {
+     "out": "Giant Trunade",
+     "in": "Mystical Space Typhoon"
+    }
+   ],
+   "cards": [
+    {
+     "name": "Gogiga Gagagigo",
+     "qty": 1
+    },
+    {
+     "name": "Sabersaurus",
+     "qty": 1
+    },
+    {
+     "name": "Cyber-Tech Alligator",
+     "qty": 1
+    },
+    {
+     "name": "X-Saber Anu Piranha",
+     "qty": 1
+    },
+    {
+     "name": "The Dragon Dwelling in the Cave",
+     "qty": 1
+    },
+    {
+     "name": "Road Synchron",
+     "qty": 1
+    },
+    {
+     "name": "Powered Tuner",
+     "qty": 1
+    },
+    {
+     "name": "Goblin Attack Force",
+     "qty": 1
+    },
+    {
+     "name": "Penguin Soldier",
+     "qty": 1
+    },
+    {
+     "name": "Sasuke Samurai",
+     "qty": 1
+    },
+    {
+     "name": "Des Koala",
+     "qty": 1
+    },
+    {
+     "name": "Saber Beetle",
+     "qty": 1
+    },
+    {
+     "name": "Quillbolt Hedgehog",
+     "qty": 1
+    },
+    {
+     "name": "Junk Synchron",
+     "qty": 1
+    },
+    {
+     "name": "Speed Warrior",
+     "qty": 1
+    },
+    {
+     "name": "Skelengel",
+     "qty": 1
+    },
+    {
+     "name": "Sonic Chick",
+     "qty": 1
+    },
+    {
+     "name": "Magna Drago",
+     "qty": 1
+    },
+    {
+     "name": "X-Saber Airbellum",
+     "qty": 1
+    },
+    {
+     "name": "X-Saber Galahad",
+     "qty": 1
+    },
+    {
+     "name": "Pride of the Weak",
+     "qty": 1
+    },
+    {
+     "name": "Rush Recklessly",
+     "qty": 1
+    },
+    {
+     "name": "Tribute to the Doomed",
+     "qty": 1
+    },
+    {
+     "name": "The Warrior Returning Alive",
+     "qty": 1
+    },
+    {
+     "name": "Emergency Provisions",
+     "qty": 1
+    },
+    {
+     "name": "Creature Swap",
+     "qty": 1
+    },
+    {
+     "name": "Twister",
+     "qty": 1
+    },
+    {
+     "name": "De-Synchro",
+     "qty": 1
+    },
+    {
+     "name": "Unstable Evolution",
+     "qty": 1
+    },
+    {
+     "name": "Ookazi",
+     "qty": 1
+    },
+    {
+     "name": "Synchro Boost",
+     "qty": 1
+    },
+    {
+     "name": "Gottoms' Emergency Call",
+     "qty": 1
+    },
+    {
+     "name": "Dust Tornado",
+     "qty": 1
+    },
+    {
+     "name": "Magic Drain",
+     "qty": 1
+    },
+    {
+     "name": "Raigeki Break",
+     "qty": 1
+    },
+    {
+     "name": "Limit Reverse",
+     "qty": 1
+    },
+    {
+     "name": "Scrap-Iron Scarecrow",
+     "qty": 1
+    },
+    {
+     "name": "Miniaturize",
+     "qty": 1
+    },
+    {
+     "name": "Widespread Ruin",
+     "qty": 1
+    },
+    {
+     "name": "Road Warrior",
+     "qty": 1,
+     "extra": true
+    },
+    {
+     "name": "Junk Warrior",
+     "qty": 1,
+     "extra": true
+    },
+    {
+     "name": "X-Saber Urbellum",
+     "qty": 1,
+     "extra": true
+    },
+    {
+     "name": "Mystical Space Typhoon",
+     "qty": 1
+    }
+   ]
+  },
+  {
+   "id": "sdws",
+   "title": "Warriors' Strike",
+   "product": "Warriors' Strike Structure Deck",
+   "kind": "Structure Deck",
+   "code": "SDWS",
+   "released": "2009-10-23",
+   "cover": "Phoenix Gearfried",
+   "swaps": [],
+   "cards": [
+    {
+     "name": "Phoenix Gearfried",
+     "qty": 1
+    },
+    {
+     "name": "Evocator Chevalier",
+     "qty": 1
+    },
+    {
+     "name": "Featherizer",
+     "qty": 1
+    },
+    {
+     "name": "Gemini Soldier",
+     "qty": 1
+    },
+    {
+     "name": "Spell Striker",
+     "qty": 1
+    },
+    {
+     "name": "Freed the Matchless General",
+     "qty": 1
+    },
+    {
+     "name": "Marauding Captain",
+     "qty": 1
+    },
+    {
+     "name": "Exiled Force",
+     "qty": 1
+    },
+    {
+     "name": "D.D. Warrior Lady",
+     "qty": 1
+    },
+    {
+     "name": "Card Trooper",
+     "qty": 1
+    },
+    {
+     "name": "Gemini Summoner",
+     "qty": 1
+    },
+    {
+     "name": "Blazewing Butterfly",
+     "qty": 2
+    },
+    {
+     "name": "D.D. Warrior",
+     "qty": 1
+    },
+    {
+     "name": "Future Samurai",
+     "qty": 2
+    },
+    {
+     "name": "Field-Commander Rahz",
+     "qty": 1
+    },
+    {
+     "name": "Dark Valkyria",
+     "qty": 1
+    },
+    {
+     "name": "Supervise",
+     "qty": 1
+    },
+    {
+     "name": "Mind Control",
+     "qty": 1
+    },
+    {
+     "name": "Burden of the Mighty",
+     "qty": 1
+    },
+    {
+     "name": "Silent Doom",
+     "qty": 1
+    },
+    {
+     "name": "Hidden Armory",
+     "qty": 1
+    },
+    {
+     "name": "Nightmare's Steelcage",
+     "qty": 1
+    },
+    {
+     "name": "Mystical Space Typhoon",
+     "qty": 1
+    },
+    {
+     "name": "Ekibyo Drakmord",
+     "qty": 1
+    },
+    {
+     "name": "Reinforcement of the Army",
+     "qty": 1
+    },
+    {
+     "name": "Big Bang Shot",
+     "qty": 1
+    },
+    {
+     "name": "Divine Sword - Phoenix Blade",
+     "qty": 1
+    },
+    {
+     "name": "Double Summon",
+     "qty": 1
+    },
+    {
+     "name": "Symbols of Duty",
+     "qty": 1
+    },
+    {
+     "name": "Swing of Memories",
+     "qty": 1
+    },
+    {
+     "name": "Unleash Your Power!",
+     "qty": 1
+    },
+    {
+     "name": "Dark Bribe",
+     "qty": 1
+    },
+    {
+     "name": "Kunai with Chain",
+     "qty": 1
+    },
+    {
+     "name": "Sakuretsu Armor",
+     "qty": 1
+    },
+    {
+     "name": "Soul Resurrection",
+     "qty": 1
+    },
+    {
+     "name": "Justi-Break",
+     "qty": 1
+    },
+    {
+     "name": "Birthright",
+     "qty": 1
+    },
+    {
+     "name": "Gemini Trap Hole",
+     "qty": 1
+    }
+   ]
+  },
+  {
+   "id": "sdmm",
+   "title": "Machina Mayhem",
+   "product": "Machina Mayhem Structure Deck",
+   "kind": "Structure Deck",
+   "code": "SDMM",
+   "released": "2010-02-19",
+   "cover": "Machina Fortress",
+   "swaps": [],
+   "cards": [
+    {
+     "name": "Machina Fortress",
+     "qty": 1
+    },
+    {
+     "name": "Machina Gearframe",
+     "qty": 1
+    },
+    {
+     "name": "Machina Peacekeeper",
+     "qty": 1
+    },
+    {
+     "name": "Scrap Recycler",
+     "qty": 1
+    },
+    {
+     "name": "Commander Covington",
+     "qty": 1
+    },
+    {
+     "name": "Machina Soldier",
+     "qty": 1
+    },
+    {
+     "name": "Machina Sniper",
+     "qty": 1
+    },
+    {
+     "name": "Machina Defender",
+     "qty": 1
+    },
+    {
+     "name": "Machina Force",
+     "qty": 1
+    },
+    {
+     "name": "Cipher Soldier",
+     "qty": 1
+    },
+    {
+     "name": "Blast Sphere",
+     "qty": 1
+    },
+    {
+     "name": "Heavy Mech Support Platform",
+     "qty": 2
+    },
+    {
+     "name": "Cyber Dragon",
+     "qty": 1
+    },
+    {
+     "name": "Proto-Cyber Dragon",
+     "qty": 1
+    },
+    {
+     "name": "Green Gadget",
+     "qty": 1
+    },
+    {
+     "name": "Red Gadget",
+     "qty": 1
+    },
+    {
+     "name": "Yellow Gadget",
+     "qty": 1
+    },
+    {
+     "name": "Armored Cybern",
+     "qty": 2
+    },
+    {
+     "name": "Cyber Valley",
+     "qty": 1
+    },
+    {
+     "name": "The Big Saturn",
+     "qty": 1
+    },
+    {
+     "name": "Machina Armored Unit",
+     "qty": 1
+    },
+    {
+     "name": "Prohibition",
+     "qty": 1
+    },
+    {
+     "name": "Swords of Revealing Light",
+     "qty": 1
+    },
+    {
+     "name": "Shrink",
+     "qty": 1
+    },
+    {
+     "name": "Frontline Base",
+     "qty": 1
+    },
+    {
+     "name": "Machine Duplication",
+     "qty": 1
+    },
+    {
+     "name": "Inferno Reckless Summon",
+     "qty": 1
+    },
+    {
+     "name": "Hand Destruction",
+     "qty": 1
+    },
+    {
+     "name": "Card Trader",
+     "qty": 1
+    },
+    {
+     "name": "Solidarity",
+     "qty": 1
+    },
+    {
+     "name": "Time Machine",
+     "qty": 1
+    },
+    {
+     "name": "Dimensional Prison",
+     "qty": 1
+    },
+    {
+     "name": "Metalmorph",
+     "qty": 1
+    },
+    {
+     "name": "Rare Metalmorph",
+     "qty": 1
+    },
+    {
+     "name": "Ceasefire",
+     "qty": 1
+    },
+    {
+     "name": "Compulsory Evacuation Device",
+     "qty": 1
+    },
+    {
+     "name": "Roll Out!",
+     "qty": 2
+    }
+   ]
+  },
+  {
+   "id": "5ds3",
+   "title": "Duelist Toolbox",
+   "product": "Starter Deck: Duelist Toolbox",
+   "kind": "Starter Deck",
+   "code": "5DS3",
+   "released": "2010-05-28",
+   "cover": "Junk Destroyer",
+   "swaps": [
+    {
+     "out": "Giant Trunade",
+     "in": "Mystical Space Typhoon"
+    },
+    {
+     "out": "Card Destruction",
+     "in": "Upstart Goblin"
+    }
+   ],
+   "cards": [
+    {
+     "name": "Battle Footballer",
+     "qty": 1
+    },
+    {
+     "name": "Blazing Inpachi",
+     "qty": 1
+    },
+    {
+     "name": "Tune Warrior",
+     "qty": 1
+    },
+    {
+     "name": "Rapid Warrior",
+     "qty": 1
+    },
+    {
+     "name": "Synchron Explorer",
+     "qty": 1
+    },
+    {
+     "name": "Man-Eater Bug",
+     "qty": 1
+    },
+    {
+     "name": "Hayabusa Knight",
+     "qty": 1
+    },
+    {
+     "name": "Chainsaw Insect",
+     "qty": 1
+    },
+    {
+     "name": "Worm Apocalypse",
+     "qty": 1
+    },
+    {
+     "name": "Junk Synchron",
+     "qty": 2
+    },
+    {
+     "name": "Speed Warrior",
+     "qty": 1
+    },
+    {
+     "name": "Quillbolt Hedgehog",
+     "qty": 2
+    },
+    {
+     "name": "X-Saber Galahad",
+     "qty": 1
+    },
+    {
+     "name": "Fortress Warrior",
+     "qty": 1
+    },
+    {
+     "name": "Turret Warrior",
+     "qty": 1
+    },
+    {
+     "name": "Twin-Sword Marauder",
+     "qty": 1
+    },
+    {
+     "name": "Dark Tinker",
+     "qty": 1
+    },
+    {
+     "name": "Quickdraw Synchron",
+     "qty": 1
+    },
+    {
+     "name": "Half Shut",
+     "qty": 1
+    },
+    {
+     "name": "Reinforcement of the Army",
+     "qty": 1
+    },
+    {
+     "name": "The Warrior Returning Alive",
+     "qty": 1
+    },
+    {
+     "name": "Banner of Courage",
+     "qty": 1
+    },
+    {
+     "name": "Enemy Controller",
+     "qty": 1
+    },
+    {
+     "name": "Hammer Shot",
+     "qty": 1
+    },
+    {
+     "name": "Monster Reincarnation",
+     "qty": 1
+    },
+    {
+     "name": "Synchro Boost",
+     "qty": 1
+    },
+    {
+     "name": "Wild Tornado",
+     "qty": 1
+    },
+    {
+     "name": "Trap Hole",
+     "qty": 1
+    },
+    {
+     "name": "Dust Tornado",
+     "qty": 1
+    },
+    {
+     "name": "Raigeki Break",
+     "qty": 1
+    },
+    {
+     "name": "Rope of Life",
+     "qty": 1
+    },
+    {
+     "name": "Secret Barrel",
+     "qty": 1
+    },
+    {
+     "name": "Sakuretsu Armor",
+     "qty": 1
+    },
+    {
+     "name": "Threatening Roar",
+     "qty": 1
+    },
+    {
+     "name": "Rising Energy",
+     "qty": 1
+    },
+    {
+     "name": "Defense Draw",
+     "qty": 1
+    },
+    {
+     "name": "Junk Destroyer",
+     "qty": 1,
+     "extra": true
+    },
+    {
+     "name": "X-Saber Urbellum",
+     "qty": 1,
+     "extra": true
+    },
+    {
+     "name": "Gaia Knight, the Force of Earth",
+     "qty": 1,
+     "extra": true
+    },
+    {
+     "name": "X-Saber Wayne",
+     "qty": 1,
+     "extra": true
+    },
+    {
+     "name": "Mystical Space Typhoon",
+     "qty": 1
+    },
+    {
+     "name": "Upstart Goblin",
+     "qty": 1
+    }
+   ]
+  },
+  {
+   "id": "sdma",
+   "title": "Marik",
+   "product": "Structure Deck: Marik",
+   "kind": "Structure Deck",
+   "code": "SDMA",
+   "released": "2010-10-15",
+   "cover": "Mystical Beast of Serket",
+   "swaps": [
+    {
+     "out": "Temple of the Kings",
+     "in": "Necrovalley"
+    }
+   ],
+   "cards": [
+    {
+     "name": "Gil Garth",
+     "qty": 1
+    },
+    {
+     "name": "Mystic Tomato",
+     "qty": 1
+    },
+    {
+     "name": "Viser Des",
+     "qty": 1
+    },
+    {
+     "name": "Legendary Fiend",
+     "qty": 1
+    },
+    {
+     "name": "Dark Jeroid",
+     "qty": 1
+    },
+    {
+     "name": "Newdoria",
+     "qty": 1
+    },
+    {
+     "name": "Gravekeeper's Spy",
+     "qty": 2
+    },
+    {
+     "name": "Gravekeeper's Curse",
+     "qty": 1
+    },
+    {
+     "name": "Gravekeeper's Guard",
+     "qty": 2
+    },
+    {
+     "name": "Gravekeeper's Spear Soldier",
+     "qty": 1
+    },
+    {
+     "name": "Gravekeeper's Chief",
+     "qty": 1
+    },
+    {
+     "name": "Gravekeeper's Cannonholder",
+     "qty": 1
+    },
+    {
+     "name": "Gravekeeper's Assailant",
+     "qty": 2
+    },
+    {
+     "name": "Lava Golem",
+     "qty": 1
+    },
+    {
+     "name": "Drillago",
+     "qty": 1
+    },
+    {
+     "name": "Bowganian",
+     "qty": 1
+    },
+    {
+     "name": "Gravekeeper's Commandant",
+     "qty": 1
+    },
+    {
+     "name": "Gravekeeper's Visionary",
+     "qty": 1
+    },
+    {
+     "name": "Gravekeeper's Descendant",
+     "qty": 1
+    },
+    {
+     "name": "Mystical Space Typhoon",
+     "qty": 1
+    },
+    {
+     "name": "Nightmare's Steelcage",
+     "qty": 1
+    },
+    {
+     "name": "Creature Swap",
+     "qty": 1
+    },
+    {
+     "name": "Book of Moon",
+     "qty": 1
+    },
+    {
+     "name": "Dark Room of Nightmare",
+     "qty": 1
+    },
+    {
+     "name": "Necrovalley",
+     "qty": 3
+    },
+    {
+     "name": "Foolish Burial",
+     "qty": 1
+    },
+    {
+     "name": "Magical Stone Excavation",
+     "qty": 1
+    },
+    {
+     "name": "Allure of Darkness",
+     "qty": 1
+    },
+    {
+     "name": "Acid Trap Hole",
+     "qty": 1
+    },
+    {
+     "name": "Mirror Force",
+     "qty": 1
+    },
+    {
+     "name": "Skull Invitation",
+     "qty": 1
+    },
+    {
+     "name": "Coffin Seller",
+     "qty": 1
+    },
+    {
+     "name": "Nightmare Wheel",
+     "qty": 1
+    },
+    {
+     "name": "Metal Reflect Slime",
+     "qty": 1
+    },
+    {
+     "name": "Malevolent Catastrophe",
+     "qty": 1
+    },
+    {
+     "name": "Dark Illusion",
+     "qty": 1
+    },
+    {
+     "name": "Mystical Beast of Serket",
+     "qty": 1
+    }
+   ]
+  },
+  {
+   "id": "sddl",
+   "title": "Dragunity Legion",
+   "product": "Dragunity Legion Structure Deck",
+   "kind": "Structure Deck",
+   "code": "SDDL",
+   "released": "2011-03-04",
+   "cover": "Dragunity Arma Leyvaten",
+   "swaps": [
+    {
+     "out": "Dragon Ravine",
+     "in": "Mystical Space Typhoon"
+    },
+    {
+     "out": "Card Destruction",
+     "in": "Upstart Goblin"
+    }
+   ],
+   "cards": [
+    {
+     "name": "Dragunity Arma Leyvaten",
+     "qty": 1
+    },
+    {
+     "name": "Dragunity Arma Mystletainn",
+     "qty": 1
+    },
+    {
+     "name": "Dragunity Aklys",
+     "qty": 1
+    },
+    {
+     "name": "Dragunity Dux",
+     "qty": 1
+    },
+    {
+     "name": "Dragunity Legionnaire",
+     "qty": 1
+    },
+    {
+     "name": "Dragunity Tribus",
+     "qty": 1
+    },
+    {
+     "name": "Dragunity Darkspear",
+     "qty": 1
+    },
+    {
+     "name": "Dragunity Militum",
+     "qty": 1
+    },
+    {
+     "name": "Dragunity Primus Pilus",
+     "qty": 1
+    },
+    {
+     "name": "Dragunity Brandistock",
+     "qty": 1
+    },
+    {
+     "name": "Dragunity Javelin",
+     "qty": 1
+    },
+    {
+     "name": "Mist Valley Falcon",
+     "qty": 1
+    },
+    {
+     "name": "Hunter Owl",
+     "qty": 1
+    },
+    {
+     "name": "Garuda the Wind Spirit",
+     "qty": 1
+    },
+    {
+     "name": "Flying Kamakiri #1",
+     "qty": 1
+    },
+    {
+     "name": "Spear Dragon",
+     "qty": 1
+    },
+    {
+     "name": "Twin-Headed Behemoth",
+     "qty": 1
+    },
+    {
+     "name": "Armed Dragon LV3",
+     "qty": 1
+    },
+    {
+     "name": "Armed Dragon LV5",
+     "qty": 1
+    },
+    {
+     "name": "Masked Dragon",
+     "qty": 2
+    },
+    {
+     "name": "Dragon Mastery",
+     "qty": 1
+    },
+    {
+     "name": "United We Stand",
+     "qty": 1
+    },
+    {
+     "name": "Mage Power",
+     "qty": 1
+    },
+    {
+     "name": "Dragon's Gunfire",
+     "qty": 1
+    },
+    {
+     "name": "Stamping Destruction",
+     "qty": 1
+    },
+    {
+     "name": "Creature Swap",
+     "qty": 1
+    },
+    {
+     "name": "Monster Reincarnation",
+     "qty": 1
+    },
+    {
+     "name": "Foolish Burial",
+     "qty": 1
+    },
+    {
+     "name": "Windstorm of Etaqua",
+     "qty": 1
+    },
+    {
+     "name": "Relieve Monster",
+     "qty": 1
+    },
+    {
+     "name": "Legacy of Yata-Garasu",
+     "qty": 1
+    },
+    {
+     "name": "Final Attack Orders",
+     "qty": 1
+    },
+    {
+     "name": "Mirror Force",
+     "qty": 1
+    },
+    {
+     "name": "Dragon's Rage",
+     "qty": 1
+    },
+    {
+     "name": "Bottomless Trap Hole",
+     "qty": 1
+    },
+    {
+     "name": "Spiritual Wind Art - Miyabi",
+     "qty": 1
+    },
+    {
+     "name": "Icarus Attack",
+     "qty": 1
+    },
+    {
+     "name": "Mystical Space Typhoon",
+     "qty": 1
+    },
+    {
+     "name": "Upstart Goblin",
+     "qty": 1
+    }
+   ]
+  },
+  {
+   "id": "sdls",
+   "title": "Lost Sanctuary",
+   "product": "Lost Sanctuary Structure Deck",
+   "kind": "Structure Deck",
+   "code": "SDLS",
+   "released": "2011-06-10",
+   "cover": "Master Hyperion",
+   "swaps": [
+    {
+     "out": "Return from the Different Dimension",
+     "in": "Dust Tornado"
+    },
+    {
+     "out": "Solemn Judgment",
+     "in": "Solemn Warning"
+    }
+   ],
+   "cards": [
+    {
+     "name": "Master Hyperion",
+     "qty": 1
+    },
+    {
+     "name": "The Agent of Mystery - Earth",
+     "qty": 1
+    },
+    {
+     "name": "The Agent of Miracles - Jupiter",
+     "qty": 1
+    },
+    {
+     "name": "The Agent of Judgment - Saturn",
+     "qty": 1
+    },
+    {
+     "name": "The Agent of Wisdom - Mercury",
+     "qty": 1
+    },
+    {
+     "name": "The Agent of Creation - Venus",
+     "qty": 1
+    },
+    {
+     "name": "The Agent of Force - Mars",
+     "qty": 1
+    },
+    {
+     "name": "Mystical Shine Ball",
+     "qty": 1
+    },
+    {
+     "name": "Splendid Venus",
+     "qty": 1
+    },
+    {
+     "name": "Tethys, Goddess of Light",
+     "qty": 1
+    },
+    {
+     "name": "Victoria",
+     "qty": 1
+    },
+    {
+     "name": "Athena",
+     "qty": 1
+    },
+    {
+     "name": "Marshmallon",
+     "qty": 1
+    },
+    {
+     "name": "Hecatrice",
+     "qty": 1
+    },
+    {
+     "name": "Shining Angel",
+     "qty": 1
+    },
+    {
+     "name": "Soul of Purity and Light",
+     "qty": 1
+    },
+    {
+     "name": "Airknight Parshath",
+     "qty": 1
+    },
+    {
+     "name": "Nova Summoner",
+     "qty": 1
+    },
+    {
+     "name": "Zeradias, Herald of Heaven",
+     "qty": 1
+    },
+    {
+     "name": "Honest",
+     "qty": 1
+    },
+    {
+     "name": "Hanewata",
+     "qty": 1
+    },
+    {
+     "name": "Consecrated Light",
+     "qty": 1
+    },
+    {
+     "name": "Cards from the Sky",
+     "qty": 1
+    },
+    {
+     "name": "Valhalla, Hall of the Fallen",
+     "qty": 1
+    },
+    {
+     "name": "Terraforming",
+     "qty": 1
+    },
+    {
+     "name": "Smashing Ground",
+     "qty": 1
+    },
+    {
+     "name": "The Sanctuary in the Sky",
+     "qty": 2
+    },
+    {
+     "name": "Celestial Transformation",
+     "qty": 1
+    },
+    {
+     "name": "Burial from a Different Dimension",
+     "qty": 1
+    },
+    {
+     "name": "Mausoleum of the Emperor",
+     "qty": 1
+    },
+    {
+     "name": "Solidarity",
+     "qty": 1
+    },
+    {
+     "name": "The Fountain in the Sky",
+     "qty": 1
+    },
+    {
+     "name": "Divine Punishment",
+     "qty": 1
+    },
+    {
+     "name": "Torrential Tribute",
+     "qty": 1
+    },
+    {
+     "name": "Beckoning Light",
+     "qty": 1
+    },
+    {
+     "name": "Miraculous Descent",
+     "qty": 2
+    },
+    {
+     "name": "Dust Tornado",
+     "qty": 1
+    },
+    {
+     "name": "Solemn Warning",
+     "qty": 1
+    }
+   ]
+  },
+  {
+   "id": "ys11",
+   "title": "Dawn of the Xyz",
+   "product": "Starter Deck: Dawn of the Xyz",
+   "kind": "Starter Deck",
+   "code": "YS11",
+   "released": "2011-07-08",
+   "cover": "Number 39: Utopia",
+   "swaps": [],
+   "cards": [
+    {
+     "name": "Spirit of the Harp",
+     "qty": 1
+    },
+    {
+     "name": "Luster Dragon #2",
+     "qty": 1
+    },
+    {
+     "name": "Dark Blade",
+     "qty": 1
+    },
+    {
+     "name": "Gene-Warped Warwolf",
+     "qty": 1
+    },
+    {
+     "name": "Zubaba Knight",
+     "qty": 1
+    },
+    {
+     "name": "Ganbara Knight",
+     "qty": 1
+    },
+    {
+     "name": "Feedback Warrior",
+     "qty": 1
+    },
+    {
+     "name": "Speed Bird",
+     "qty": 1
+    },
+    {
+     "name": "Key Man the Key Warrior",
+     "qty": 1
+    },
+    {
+     "name": "Tenshin",
+     "qty": 1
+    },
+    {
+     "name": "Shine Knight",
+     "qty": 1
+    },
+    {
+     "name": "Giant Rat",
+     "qty": 1
+    },
+    {
+     "name": "Shining Angel",
+     "qty": 1
+    },
+    {
+     "name": "Blade Knight",
+     "qty": 1
+    },
+    {
+     "name": "Marauding Captain",
+     "qty": 1
+    },
+    {
+     "name": "Majestic Mech - Senku",
+     "qty": 1
+    },
+    {
+     "name": "Vengeful Shinobi",
+     "qty": 1
+    },
+    {
+     "name": "Field-Commander Rahz",
+     "qty": 1
+    },
+    {
+     "name": "Trident Warrior",
+     "qty": 1
+    },
+    {
+     "name": "Warrior Lady of the Wasteland",
+     "qty": 1
+    },
+    {
+     "name": "Blustering Winds",
+     "qty": 1
+    },
+    {
+     "name": "Harmonic Waves",
+     "qty": 1
+    },
+    {
+     "name": "Xyz Energy",
+     "qty": 1
+    },
+    {
+     "name": "Mystical Space Typhoon",
+     "qty": 1
+    },
+    {
+     "name": "Fissure",
+     "qty": 1
+    },
+    {
+     "name": "Swords of Revealing Light",
+     "qty": 1
+    },
+    {
+     "name": "The Warrior Returning Alive",
+     "qty": 1
+    },
+    {
+     "name": "Banner of Courage",
+     "qty": 1
+    },
+    {
+     "name": "Poison of the Old Man",
+     "qty": 1
+    },
+    {
+     "name": "Lucky Iron Axe",
+     "qty": 1
+    },
+    {
+     "name": "Reinforced Space",
+     "qty": 1
+    },
+    {
+     "name": "Xyz Effect",
+     "qty": 1
+    },
+    {
+     "name": "Dust Tornado",
+     "qty": 1
+    },
+    {
+     "name": "Trap Hole",
+     "qty": 1
+    },
+    {
+     "name": "Seven Tools of the Bandit",
+     "qty": 1
+    },
+    {
+     "name": "Mirror Force",
+     "qty": 1
+    },
+    {
+     "name": "Raigeki Break",
+     "qty": 1
+    },
+    {
+     "name": "Shield Spear",
+     "qty": 1
+    },
+    {
+     "name": "Limit Reverse",
+     "qty": 1
+    },
+    {
+     "name": "Reinforce Truth",
+     "qty": 1
+    },
+    {
+     "name": "Number 39: Utopia",
+     "qty": 1,
+     "extra": true
+    },
+    {
+     "name": "Gachi Gachi Gantetsu",
+     "qty": 1,
+     "extra": true
+    },
+    {
+     "name": "Grenosaurus",
+     "qty": 1,
+     "extra": true
+    }
+   ]
+  },
+  {
+   "id": "sdgu",
+   "title": "Gates of the Underworld",
+   "product": "Gates of the Underworld Structure Deck",
+   "kind": "Structure Deck",
+   "code": "SDGU",
+   "released": "2011-10-13",
+   "cover": "Grapha, Dragon Lord of Dark World",
+   "swaps": [
+    {
+     "out": "Sangan",
+     "in": "Mystic Tomato"
+    },
+    {
+     "out": "Card Destruction",
+     "in": "Dark World Dealings"
+    }
+   ],
+   "cards": [
+    {
+     "name": "Grapha, Dragon Lord of Dark World",
+     "qty": 1
+    },
+    {
+     "name": "Snoww, Unlight of Dark World",
+     "qty": 1
+    },
+    {
+     "name": "Ceruli, Guru of Dark World",
+     "qty": 1
+    },
+    {
+     "name": "Zure, Knight of Dark World",
+     "qty": 1
+    },
+    {
+     "name": "Renge, Gatekeeper of Dark World",
+     "qty": 1
+    },
+    {
+     "name": "Scarr, Scout of Dark World",
+     "qty": 1
+    },
+    {
+     "name": "Kahkki, Guerilla of Dark World",
+     "qty": 1
+    },
+    {
+     "name": "Gren, Tactician of Dark World",
+     "qty": 1
+    },
+    {
+     "name": "Broww, Huntsman of Dark World",
+     "qty": 1
+    },
+    {
+     "name": "Beiige, Vanguard of Dark World",
+     "qty": 1
+    },
+    {
+     "name": "Brron, Mad King of Dark World",
+     "qty": 1
+    },
+    {
+     "name": "Sillva, Warlord of Dark World",
+     "qty": 1
+    },
+    {
+     "name": "Goldd, Wu-Lord of Dark World",
+     "qty": 1
+    },
+    {
+     "name": "Reign-Beaux, Overlord of Dark World",
+     "qty": 1
+    },
+    {
+     "name": "Belial - Marquis of Darkness",
+     "qty": 1
+    },
+    {
+     "name": "Tragoedia",
+     "qty": 1
+    },
+    {
+     "name": "Newdoria",
+     "qty": 1
+    },
+    {
+     "name": "Goblin King",
+     "qty": 1
+    },
+    {
+     "name": "Grave Squirmer",
+     "qty": 1
+    },
+    {
+     "name": "Card Guard",
+     "qty": 1
+    },
+    {
+     "name": "Battle Fader",
+     "qty": 1
+    },
+    {
+     "name": "The Gates of Dark World",
+     "qty": 1
+    },
+    {
+     "name": "Dark World Lightning",
+     "qty": 1
+    },
+    {
+     "name": "Gateway to Dark World",
+     "qty": 2
+    },
+    {
+     "name": "Dark World Dealings",
+     "qty": 2
+    },
+    {
+     "name": "Allure of Darkness",
+     "qty": 1
+    },
+    {
+     "name": "Terraforming",
+     "qty": 1
+    },
+    {
+     "name": "Dark Eruption",
+     "qty": 1
+    },
+    {
+     "name": "Dark Scheme",
+     "qty": 1
+    },
+    {
+     "name": "The Forces of Darkness",
+     "qty": 1
+    },
+    {
+     "name": "Deck Devastation Virus",
+     "qty": 1
+    },
+    {
+     "name": "Eradicator Epidemic Virus",
+     "qty": 1
+    },
+    {
+     "name": "Mind Crush",
+     "qty": 1
+    },
+    {
+     "name": "Dark Deal",
+     "qty": 1
+    },
+    {
+     "name": "The Transmigration Prophecy",
+     "qty": 1
+    },
+    {
+     "name": "Escape from the Dark Dimension",
+     "qty": 1
+    },
+    {
+     "name": "Dark Bribe",
+     "qty": 1
+    },
+    {
+     "name": "Mystic Tomato",
+     "qty": 1
+    }
+   ]
+  },
+  {
+   "id": "sddc",
+   "title": "Dragons Collide",
+   "product": "Dragons Collide Structure Deck",
+   "kind": "Structure Deck",
+   "code": "SDDC",
+   "released": "2012-02-03",
+   "cover": "Lightpulsar Dragon",
+   "swaps": [],
+   "cards": [
+    {
+     "name": "Lightpulsar Dragon",
+     "qty": 1
+    },
+    {
+     "name": "Darkflare Dragon",
+     "qty": 1
+    },
+    {
+     "name": "Eclipse Wyvern",
+     "qty": 1
+    },
+    {
+     "name": "Blue-Eyes White Dragon",
+     "qty": 1
+    },
+    {
+     "name": "Red-Eyes Black Dragon",
+     "qty": 1
+    },
+    {
+     "name": "The White Stone of Legend",
+     "qty": 1
+    },
+    {
+     "name": "Black Dragon's Chick",
+     "qty": 1
+    },
+    {
+     "name": "Axe Dragonute",
+     "qty": 1
+    },
+    {
+     "name": "Vice Dragon",
+     "qty": 1
+    },
+    {
+     "name": "Gragonith, Lightsworn Dragon",
+     "qty": 1
+    },
+    {
+     "name": "Prime Material Dragon",
+     "qty": 1
+    },
+    {
+     "name": "Dark Armed Dragon",
+     "qty": 1
+    },
+    {
+     "name": "Red-Eyes Darkness Metal Dragon",
+     "qty": 1
+    },
+    {
+     "name": "Chaos Sorcerer",
+     "qty": 1
+    },
+    {
+     "name": "Lord of D.",
+     "qty": 1
+    },
+    {
+     "name": "Mystic Tomato",
+     "qty": 1
+    },
+    {
+     "name": "Summoner Monk",
+     "qty": 1
+    },
+    {
+     "name": "Snipe Hunter",
+     "qty": 1
+    },
+    {
+     "name": "Herald of Creation",
+     "qty": 1
+    },
+    {
+     "name": "Jain, Lightsworn Paladin",
+     "qty": 1
+    },
+    {
+     "name": "Lyla, Lightsworn Sorceress",
+     "qty": 1
+    },
+    {
+     "name": "Kaibaman",
+     "qty": 1
+    },
+    {
+     "name": "Ryko, Lightsworn Hunter",
+     "qty": 1
+    },
+    {
+     "name": "Chaos Zone",
+     "qty": 1
+    },
+    {
+     "name": "Burst Stream of Destruction",
+     "qty": 1
+    },
+    {
+     "name": "Inferno Fire Blast",
+     "qty": 1
+    },
+    {
+     "name": "The Flute of Summoning Dragon",
+     "qty": 1
+    },
+    {
+     "name": "A Wingbeat of Giant Dragon",
+     "qty": 1
+    },
+    {
+     "name": "Book of Moon",
+     "qty": 1
+    },
+    {
+     "name": "Magical Stone Excavation",
+     "qty": 1
+    },
+    {
+     "name": "Reasoning",
+     "qty": 1
+    },
+    {
+     "name": "Monster Gate",
+     "qty": 1
+    },
+    {
+     "name": "Card Trader",
+     "qty": 1
+    },
+    {
+     "name": "D.D.R. - Different Dimension Reincarnation",
+     "qty": 1
+    },
+    {
+     "name": "Charge of the Light Brigade",
+     "qty": 1
+    },
+    {
+     "name": "Dragon's Rebirth",
+     "qty": 1
+    },
+    {
+     "name": "Burst Breath",
+     "qty": 1
+    },
+    {
+     "name": "Call of the Haunted",
+     "qty": 1
+    },
+    {
+     "name": "Interdimensional Matter Transporter",
+     "qty": 1
+    },
+    {
+     "name": "Escape from the Dark Dimension",
+     "qty": 1
+    }
+   ]
+  },
+  {
+   "id": "ys12",
+   "title": "Xyz Symphony",
+   "product": "Starter Deck: Xyz Symphony",
+   "kind": "Starter Deck",
+   "code": "YS12",
+   "released": "2012-04-13",
+   "cover": "Number 39: Utopia",
+   "swaps": [
+    {
+     "out": "Sangan",
+     "in": "Mystic Tomato"
+    }
+   ],
+   "cards": [
+    {
+     "name": "Alexandrite Dragon",
+     "qty": 1
+    },
+    {
+     "name": "Spirit of the Harp",
+     "qty": 1
+    },
+    {
+     "name": "Frostosaurus",
+     "qty": 1
+    },
+    {
+     "name": "Zubaba Knight",
+     "qty": 1
+    },
+    {
+     "name": "Ganbara Knight",
+     "qty": 1
+    },
+    {
+     "name": "Gogogo Golem",
+     "qty": 1
+    },
+    {
+     "name": "Gogogo Giant",
+     "qty": 1
+    },
+    {
+     "name": "Goblindbergh",
+     "qty": 1
+    },
+    {
+     "name": "Feedback Warrior",
+     "qty": 1
+    },
+    {
+     "name": "Shine Knight",
+     "qty": 1
+    },
+    {
+     "name": "Cyber Dragon",
+     "qty": 1
+    },
+    {
+     "name": "Trident Warrior",
+     "qty": 1
+    },
+    {
+     "name": "Chiron the Mage",
+     "qty": 1
+    },
+    {
+     "name": "Marauding Captain",
+     "qty": 1
+    },
+    {
+     "name": "Penguin Soldier",
+     "qty": 1
+    },
+    {
+     "name": "Giant Rat",
+     "qty": 2
+    },
+    {
+     "name": "Shining Angel",
+     "qty": 2
+    },
+    {
+     "name": "Blustering Winds",
+     "qty": 1
+    },
+    {
+     "name": "Ego Boost",
+     "qty": 1
+    },
+    {
+     "name": "Xyz Energy",
+     "qty": 1
+    },
+    {
+     "name": "Star Changer",
+     "qty": 1
+    },
+    {
+     "name": "Swords of Revealing Light",
+     "qty": 1
+    },
+    {
+     "name": "Mystical Space Typhoon",
+     "qty": 1
+    },
+    {
+     "name": "Fissure",
+     "qty": 1
+    },
+    {
+     "name": "Gravity Axe - Grarl",
+     "qty": 1
+    },
+    {
+     "name": "Reinforcement of the Army",
+     "qty": 1
+    },
+    {
+     "name": "Burden of the Mighty",
+     "qty": 1
+    },
+    {
+     "name": "Heartfelt Appeal",
+     "qty": 1
+    },
+    {
+     "name": "Xyz Effect",
+     "qty": 1
+    },
+    {
+     "name": "Raigeki Break",
+     "qty": 1
+    },
+    {
+     "name": "Trap Hole",
+     "qty": 1
+    },
+    {
+     "name": "Dust Tornado",
+     "qty": 1
+    },
+    {
+     "name": "Magic Cylinder",
+     "qty": 1
+    },
+    {
+     "name": "Draining Shield",
+     "qty": 1
+    },
+    {
+     "name": "Call of the Haunted",
+     "qty": 1
+    },
+    {
+     "name": "Limit Reverse",
+     "qty": 1
+    },
+    {
+     "name": "Seven Tools of the Bandit",
+     "qty": 1
+    },
+    {
+     "name": "Number 39: Utopia",
+     "qty": 1,
+     "extra": true
+    },
+    {
+     "name": "Muzurhythm the String Djinn",
+     "qty": 1,
+     "extra": true
+    },
+    {
+     "name": "Temtempo the Percussion Djinn",
+     "qty": 1,
+     "extra": true
+    },
+    {
+     "name": "Melomelody the Brass Djinn",
+     "qty": 1,
+     "extra": true
+    },
+    {
+     "name": "Maestroke the Symphony Djinn",
+     "qty": 1,
+     "extra": true
+    },
+    {
+     "name": "Mystic Tomato",
+     "qty": 1
+    }
+   ]
+  },
+  {
+   "id": "sdwa",
+   "title": "Samurai Warlords",
+   "product": "Samurai Warlords Structure Deck",
+   "kind": "Structure Deck",
+   "code": "SDWA",
+   "released": "2012-06-21",
+   "cover": "Shadow of the Six Samurai - Shien",
+   "swaps": [
+    {
+     "out": "Gateway of the Six",
+     "in": "Six Samurai United"
+    }
+   ],
+   "cards": [
+    {
+     "name": "Chamberlain of the Six Samurai",
+     "qty": 1
+    },
+    {
+     "name": "Grandmaster of the Six Samurai",
+     "qty": 1
+    },
+    {
+     "name": "The Six Samurai - Yariza",
+     "qty": 1
+    },
+    {
+     "name": "The Six Samurai - Zanji",
+     "qty": 1
+    },
+    {
+     "name": "The Six Samurai - Nisashi",
+     "qty": 1
+    },
+    {
+     "name": "The Six Samurai - Yaichi",
+     "qty": 1
+    },
+    {
+     "name": "The Six Samurai - Kamon",
+     "qty": 1
+    },
+    {
+     "name": "The Six Samurai - Irou",
+     "qty": 1
+    },
+    {
+     "name": "Great Shogun Shien",
+     "qty": 1
+    },
+    {
+     "name": "Shien's Footsoldier",
+     "qty": 1
+    },
+    {
+     "name": "Enishi, Shien's Chancellor",
+     "qty": 1
+    },
+    {
+     "name": "Spirit of the Six Samurai",
+     "qty": 1
+    },
+    {
+     "name": "Future Samurai",
+     "qty": 1
+    },
+    {
+     "name": "The Immortal Bushi",
+     "qty": 1
+    },
+    {
+     "name": "Hand of the Six Samurai",
+     "qty": 1
+    },
+    {
+     "name": "Legendary Six Samurai - Kizan",
+     "qty": 1
+    },
+    {
+     "name": "Legendary Six Samurai - Enishi",
+     "qty": 1
+    },
+    {
+     "name": "Legendary Six Samurai - Kageki",
+     "qty": 1
+    },
+    {
+     "name": "Shien's Squire",
+     "qty": 1
+    },
+    {
+     "name": "Shien's Daredevil",
+     "qty": 1
+    },
+    {
+     "name": "Elder of the Six Samurai",
+     "qty": 1
+    },
+    {
+     "name": "Shien's Advisor",
+     "qty": 1
+    },
+    {
+     "name": "Dark Hole",
+     "qty": 1
+    },
+    {
+     "name": "The A. Forces",
+     "qty": 1
+    },
+    {
+     "name": "Reinforcement of the Army",
+     "qty": 1
+    },
+    {
+     "name": "The Warrior Returning Alive",
+     "qty": 1
+    },
+    {
+     "name": "Cunning of the Six Samurai",
+     "qty": 1
+    },
+    {
+     "name": "Six Samurai United",
+     "qty": 2
+    },
+    {
+     "name": "Shien's Smoke Signal",
+     "qty": 1
+    },
+    {
+     "name": "Temple of the Six",
+     "qty": 1
+    },
+    {
+     "name": "Shien's Dojo",
+     "qty": 1
+    },
+    {
+     "name": "Rivalry of Warlords",
+     "qty": 1
+    },
+    {
+     "name": "Return of the Six Samurai",
+     "qty": 1
+    },
+    {
+     "name": "Double-Edged Sword Technique",
+     "qty": 1
+    },
+    {
+     "name": "Fiendish Chain",
+     "qty": 1
+    },
+    {
+     "name": "Musakani Magatama",
+     "qty": 1
+    },
+    {
+     "name": "Shien's Scheme",
+     "qty": 1
+    },
+    {
+     "name": "Six Strike - Thunder Blast",
+     "qty": 1
+    },
+    {
+     "name": "Six Style - Dual Wield",
+     "qty": 1
+    },
+    {
+     "name": "Shadow of the Six Samurai - Shien",
+     "qty": 1,
+     "extra": true
+    }
+   ]
+  },
+  {
+   "id": "sdre",
+   "title": "Realm of the Sea Emperor",
+   "product": "Realm of the Sea Emperor Structure Deck",
+   "kind": "Structure Deck",
+   "code": "SDRE",
+   "released": "2012-10-11",
+   "cover": "Poseidra, the Atlantean Dragon",
+   "swaps": [],
+   "cards": [
+    {
+     "name": "Poseidra, the Atlantean Dragon",
+     "qty": 1
+    },
+    {
+     "name": "Atlantean Dragoons",
+     "qty": 1
+    },
+    {
+     "name": "Atlantean Marksman",
+     "qty": 1
+    },
+    {
+     "name": "Atlantean Heavy Infantry",
+     "qty": 1
+    },
+    {
+     "name": "Atlantean Pikeman",
+     "qty": 1
+    },
+    {
+     "name": "Atlantean Attack Squad",
+     "qty": 1
+    },
+    {
+     "name": "Lost Blue Breaker",
+     "qty": 1
+    },
+    {
+     "name": "Armed Sea Hunter",
+     "qty": 1
+    },
+    {
+     "name": "Spined Gillman",
+     "qty": 1
+    },
+    {
+     "name": "Deep Sea Diva",
+     "qty": 1
+    },
+    {
+     "name": "Mermaid Archer",
+     "qty": 1
+    },
+    {
+     "name": "Codarus",
+     "qty": 1
+    },
+    {
+     "name": "Warrior of Atlantis",
+     "qty": 1
+    },
+    {
+     "name": "Abyss Soldier",
+     "qty": 1
+    },
+    {
+     "name": "Skreech",
+     "qty": 1
+    },
+    {
+     "name": "Snowman Eater",
+     "qty": 1
+    },
+    {
+     "name": "Nightmare Penguin",
+     "qty": 1
+    },
+    {
+     "name": "Penguin Soldier",
+     "qty": 1
+    },
+    {
+     "name": "Deep Diver",
+     "qty": 1
+    },
+    {
+     "name": "Reese the Ice Mistress",
+     "qty": 1
+    },
+    {
+     "name": "Mother Grizzly",
+     "qty": 1
+    },
+    {
+     "name": "Friller Rabca",
+     "qty": 1
+    },
+    {
+     "name": "Call of the Atlanteans",
+     "qty": 1
+    },
+    {
+     "name": "A Legendary Ocean",
+     "qty": 2
+    },
+    {
+     "name": "Terraforming",
+     "qty": 1
+    },
+    {
+     "name": "Water Hazard",
+     "qty": 1
+    },
+    {
+     "name": "Aqua Jet",
+     "qty": 1
+    },
+    {
+     "name": "Surface",
+     "qty": 1
+    },
+    {
+     "name": "Moray of Greed",
+     "qty": 1
+    },
+    {
+     "name": "Salvage",
+     "qty": 1
+    },
+    {
+     "name": "Dark Hole",
+     "qty": 1
+    },
+    {
+     "name": "Big Wave Small Wave",
+     "qty": 1
+    },
+    {
+     "name": "Aegis of the Ocean Dragon Lord",
+     "qty": 1
+    },
+    {
+     "name": "Forgotten Temple of the Deep",
+     "qty": 1
+    },
+    {
+     "name": "Tornado Wall",
+     "qty": 1
+    },
+    {
+     "name": "Torrential Tribute",
+     "qty": 1
+    },
+    {
+     "name": "Spiritual Water Art - Aoi",
+     "qty": 1
+    },
+    {
+     "name": "Gravity Bind",
+     "qty": 1
+    },
+    {
+     "name": "Poseidon Wave",
+     "qty": 1
+    }
+   ]
+  },
+  {
+   "id": "sdok",
+   "title": "Onslaught of the Fire Kings",
+   "product": "Onslaught of the Fire Kings Structure Deck",
+   "kind": "Structure Deck",
+   "code": "SDOK",
+   "released": "2013-02-08",
+   "cover": "Fire King High Avatar Garunix",
+   "swaps": [],
+   "cards": [
+    {
+     "name": "Fire King High Avatar Garunix",
+     "qty": 1
+    },
+    {
+     "name": "Fire King Avatar Barong",
+     "qty": 1
+    },
+    {
+     "name": "Fire King Avatar Kirin",
+     "qty": 1
+    },
+    {
+     "name": "Sacred Phoenix of Nephthys",
+     "qty": 1
+    },
+    {
+     "name": "Manticore of Darkness",
+     "qty": 1
+    },
+    {
+     "name": "Goka, the Pyre of Malice",
+     "qty": 1
+    },
+    {
+     "name": "Hazy Flame Hyppogrif",
+     "qty": 1
+    },
+    {
+     "name": "Laval Lancelord",
+     "qty": 1
+    },
+    {
+     "name": "Flamvell Firedog",
+     "qty": 1
+    },
+    {
+     "name": "Flamvell Poun",
+     "qty": 1
+    },
+    {
+     "name": "Neo Flamvell Sabre",
+     "qty": 1
+    },
+    {
+     "name": "Royal Firestorm Guards",
+     "qty": 1
+    },
+    {
+     "name": "Volcanic Rocket",
+     "qty": 1
+    },
+    {
+     "name": "Volcanic Counter",
+     "qty": 1
+    },
+    {
+     "name": "Molten Zombie",
+     "qty": 1
+    },
+    {
+     "name": "Spirit of Flames",
+     "qty": 1
+    },
+    {
+     "name": "Raging Flame Sprite",
+     "qty": 1
+    },
+    {
+     "name": "Fox Fire",
+     "qty": 1
+    },
+    {
+     "name": "Flame Tiger",
+     "qty": 1
+    },
+    {
+     "name": "Little Chimera",
+     "qty": 1
+    },
+    {
+     "name": "UFO Turtle",
+     "qty": 2
+    },
+    {
+     "name": "Onslaught of the Fire Kings",
+     "qty": 1
+    },
+    {
+     "name": "Circle of the Fire Kings",
+     "qty": 1
+    },
+    {
+     "name": "Rekindling",
+     "qty": 1
+    },
+    {
+     "name": "Blaze Accelerator",
+     "qty": 1
+    },
+    {
+     "name": "Wild Nature's Release",
+     "qty": 1
+    },
+    {
+     "name": "Pot of Duality",
+     "qty": 1
+    },
+    {
+     "name": "Hand Destruction",
+     "qty": 1
+    },
+    {
+     "name": "Creature Swap",
+     "qty": 1
+    },
+    {
+     "name": "Burden of the Mighty",
+     "qty": 1
+    },
+    {
+     "name": "Backfire",
+     "qty": 1
+    },
+    {
+     "name": "Flamvell Counter",
+     "qty": 1
+    },
+    {
+     "name": "Phoenix Wing Wind Blast",
+     "qty": 1
+    },
+    {
+     "name": "Horn of the Phantom Beast",
+     "qty": 1
+    },
+    {
+     "name": "Blast with Chain",
+     "qty": 1
+    },
+    {
+     "name": "Spiritual Fire Art - Kurenai",
+     "qty": 1
+    },
+    {
+     "name": "Regretful Rebirth",
+     "qty": 1
+    },
+    {
+     "name": "Nightmare Wheel",
+     "qty": 1
+    },
+    {
+     "name": "Call of the Haunted",
+     "qty": 1
+    }
+   ]
+  },
+  {
+   "id": "sdbe",
+   "title": "Saga of Blue-Eyes White Dragon",
+   "product": "Saga of Blue-Eyes White Dragon Structure Deck",
+   "kind": "Structure Deck",
+   "code": "SDBE",
+   "released": "2013-09-12",
+   "cover": "Blue-Eyes White Dragon",
+   "swaps": [
+    {
+     "out": "Monster Reborn",
+     "in": "Silver's Cry"
+    }
+   ],
+   "cards": [
+    {
+     "name": "Blue-Eyes White Dragon",
+     "qty": 1
+    },
+    {
+     "name": "Rabidragon",
+     "qty": 1
+    },
+    {
+     "name": "Alexandrite Dragon",
+     "qty": 1
+    },
+    {
+     "name": "Luster Dragon",
+     "qty": 1
+    },
+    {
+     "name": "Flamvell Guard",
+     "qty": 1
+    },
+    {
+     "name": "Maiden with Eyes of Blue",
+     "qty": 1
+    },
+    {
+     "name": "Rider of the Storm Winds",
+     "qty": 1
+    },
+    {
+     "name": "Darkstorm Dragon",
+     "qty": 1
+    },
+    {
+     "name": "Kaiser Glider",
+     "qty": 1
+    },
+    {
+     "name": "Hieratic Dragon of Tefnuit",
+     "qty": 1
+    },
+    {
+     "name": "Mirage Dragon",
+     "qty": 1
+    },
+    {
+     "name": "Divine Dragon Apocralyph",
+     "qty": 1
+    },
+    {
+     "name": "The White Stone of Legend",
+     "qty": 1
+    },
+    {
+     "name": "Kaibaman",
+     "qty": 1
+    },
+    {
+     "name": "Herald of Creation",
+     "qty": 1
+    },
+    {
+     "name": "Kaiser Sea Horse",
+     "qty": 1
+    },
+    {
+     "name": "Honest",
+     "qty": 1
+    },
+    {
+     "name": "Shining Angel",
+     "qty": 2
+    },
+    {
+     "name": "Dragon Shrine",
+     "qty": 1
+    },
+    {
+     "name": "Silver's Cry",
+     "qty": 2
+    },
+    {
+     "name": "Burst Stream of Destruction",
+     "qty": 1
+    },
+    {
+     "name": "Stamping Destruction",
+     "qty": 1
+    },
+    {
+     "name": "A Wingbeat of Giant Dragon",
+     "qty": 1
+    },
+    {
+     "name": "Trade-In",
+     "qty": 1
+    },
+    {
+     "name": "Cards of Consonance",
+     "qty": 1
+    },
+    {
+     "name": "White Elephant's Gift",
+     "qty": 1
+    },
+    {
+     "name": "One for One",
+     "qty": 1
+    },
+    {
+     "name": "Dragonic Tactics",
+     "qty": 1
+    },
+    {
+     "name": "Soul Exchange",
+     "qty": 1
+    },
+    {
+     "name": "Swords of Revealing Light",
+     "qty": 1
+    },
+    {
+     "name": "Enemy Controller",
+     "qty": 1
+    },
+    {
+     "name": "Castle of Dragon Souls",
+     "qty": 1
+    },
+    {
+     "name": "Fiendish Chain",
+     "qty": 1
+    },
+    {
+     "name": "Kunai with Chain",
+     "qty": 1
+    },
+    {
+     "name": "Damage Condenser",
+     "qty": 1
+    },
+    {
+     "name": "Call of the Haunted",
+     "qty": 1
+    },
+    {
+     "name": "Compulsory Evacuation Device",
+     "qty": 1
+    },
+    {
+     "name": "Champion's Vigilance",
+     "qty": 1
+    },
+    {
+     "name": "Azure-Eyes Silver Dragon",
+     "qty": 1,
+     "extra": true
+    }
+   ]
+  },
+  {
+   "id": "yskr",
+   "title": "Kaiba Reloaded",
+   "product": "Starter Deck: Kaiba Reloaded",
+   "kind": "Starter Deck",
+   "code": "YSKR",
+   "released": "2013-12-06",
+   "cover": "Blue-Eyes White Dragon",
+   "swaps": [],
+   "cards": [
+    {
+     "name": "Blue-Eyes White Dragon",
+     "qty": 2
+    },
+    {
+     "name": "Aqua Madoor",
+     "qty": 1
+    },
+    {
+     "name": "La Jinn the Mystical Genie of the Lamp",
+     "qty": 1
+    },
+    {
+     "name": "Battle Ox",
+     "qty": 1
+    },
+    {
+     "name": "Opticlops",
+     "qty": 1
+    },
+    {
+     "name": "The Dragon Dwelling in the Cave",
+     "qty": 1
+    },
+    {
+     "name": "Luster Dragon",
+     "qty": 1
+    },
+    {
+     "name": "X-Head Cannon",
+     "qty": 1
+    },
+    {
+     "name": "Mad Dog of Darkness",
+     "qty": 1
+    },
+    {
+     "name": "Vorse Raider",
+     "qty": 1
+    },
+    {
+     "name": "Alexandrite Dragon",
+     "qty": 1
+    },
+    {
+     "name": "Wattaildragon",
+     "qty": 1
+    },
+    {
+     "name": "Twin-Headed Behemoth",
+     "qty": 1
+    },
+    {
+     "name": "Yomi Ship",
+     "qty": 1
+    },
+    {
+     "name": "Des Feral Imp",
+     "qty": 1
+    },
+    {
+     "name": "Kaiser Sea Horse",
+     "qty": 2
+    },
+    {
+     "name": "Chaos Necromancer",
+     "qty": 1
+    },
+    {
+     "name": "Blade Knight",
+     "qty": 1
+    },
+    {
+     "name": "Horus the Black Flame Dragon LV4",
+     "qty": 1
+    },
+    {
+     "name": "Horus the Black Flame Dragon LV6",
+     "qty": 1
+    },
+    {
+     "name": "Cybernetic Cyclopean",
+     "qty": 1
+    },
+    {
+     "name": "Puppet Plant",
+     "qty": 1
+    },
+    {
+     "name": "Des Mosquito",
+     "qty": 1
+    },
+    {
+     "name": "Tiger Dragon",
+     "qty": 1
+    },
+    {
+     "name": "Vanguard of the Dragon",
+     "qty": 1
+    },
+    {
+     "name": "Divine Dragon Apocralyph",
+     "qty": 1
+    },
+    {
+     "name": "Interplanetarypurplythorny Dragon",
+     "qty": 1
+    },
+    {
+     "name": "Dark Hole",
+     "qty": 1
+    },
+    {
+     "name": "Soul Exchange",
+     "qty": 1
+    },
+    {
+     "name": "Tribute to the Doomed",
+     "qty": 1
+    },
+    {
+     "name": "Rush Recklessly",
+     "qty": 1
+    },
+    {
+     "name": "Mystical Space Typhoon",
+     "qty": 1
+    },
+    {
+     "name": "Offerings to the Doomed",
+     "qty": 1
+    },
+    {
+     "name": "Stamping Destruction",
+     "qty": 1
+    },
+    {
+     "name": "Enemy Controller",
+     "qty": 1
+    },
+    {
+     "name": "Burst Stream of Destruction",
+     "qty": 1
+    },
+    {
+     "name": "Shrink",
+     "qty": 1
+    },
+    {
+     "name": "Shield Crush",
+     "qty": 1
+    },
+    {
+     "name": "Silent Doom",
+     "qty": 1
+    },
+    {
+     "name": "Dragonic Tactics",
+     "qty": 1
+    },
+    {
+     "name": "Shard of Greed",
+     "qty": 1
+    },
+    {
+     "name": "Trap Hole",
+     "qty": 1
+    },
+    {
+     "name": "Sakuretsu Armor",
+     "qty": 1
+    },
+    {
+     "name": "Shadow Spell",
+     "qty": 1
+    },
+    {
+     "name": "Widespread Ruin",
+     "qty": 1
+    },
+    {
+     "name": "Threatening Roar",
+     "qty": 1
+    },
+    {
+     "name": "Birthright",
+     "qty": 1
+    },
+    {
+     "name": "Damage Gate",
+     "qty": 1
+    }
+   ]
+  },
+  {
+   "id": "ysyr",
+   "title": "Yugi Reloaded",
+   "product": "Starter Deck: Yugi Reloaded",
+   "kind": "Starter Deck",
+   "code": "YSYR",
+   "released": "2013-12-06",
+   "cover": "Dark Magician",
+   "swaps": [],
+   "cards": [
+    {
+     "name": "Dark Magician",
+     "qty": 2
+    },
+    {
+     "name": "Mystical Elf",
+     "qty": 1
+    },
+    {
+     "name": "Giant Soldier of Stone",
+     "qty": 1
+    },
+    {
+     "name": "Summoned Skull",
+     "qty": 1
+    },
+    {
+     "name": "Neo the Magic Swordsman",
+     "qty": 1
+    },
+    {
+     "name": "Gemini Elf",
+     "qty": 1
+    },
+    {
+     "name": "Dark Blade",
+     "qty": 1
+    },
+    {
+     "name": "Kuriboh",
+     "qty": 1
+    },
+    {
+     "name": "Buster Blader",
+     "qty": 1
+    },
+    {
+     "name": "4-Starred Ladybug of Doom",
+     "qty": 1
+    },
+    {
+     "name": "Dark Magician Girl",
+     "qty": 1
+    },
+    {
+     "name": "Skilled White Magician",
+     "qty": 2
+    },
+    {
+     "name": "Skilled Dark Magician",
+     "qty": 2
+    },
+    {
+     "name": "Old Vindictive Magician",
+     "qty": 1
+    },
+    {
+     "name": "Breaker the Magical Warrior",
+     "qty": 1
+    },
+    {
+     "name": "Double Coston",
+     "qty": 1
+    },
+    {
+     "name": "Silent Swordsman LV3",
+     "qty": 2
+    },
+    {
+     "name": "Silent Swordsman LV5",
+     "qty": 1
+    },
+    {
+     "name": "Green Gadget",
+     "qty": 1
+    },
+    {
+     "name": "Red Gadget",
+     "qty": 1
+    },
+    {
+     "name": "Yellow Gadget",
+     "qty": 1
+    },
+    {
+     "name": "Electric Virus",
+     "qty": 1
+    },
+    {
+     "name": "Magician's Valkyria",
+     "qty": 1
+    },
+    {
+     "name": "The Tricky",
+     "qty": 1
+    },
+    {
+     "name": "Dark Hole",
+     "qty": 1
+    },
+    {
+     "name": "Swords of Revealing Light",
+     "qty": 1
+    },
+    {
+     "name": "Black Pendant",
+     "qty": 1
+    },
+    {
+     "name": "Mystical Space Typhoon",
+     "qty": 1
+    },
+    {
+     "name": "Mage Power",
+     "qty": 1
+    },
+    {
+     "name": "Book of Moon",
+     "qty": 1
+    },
+    {
+     "name": "Thousand Knives",
+     "qty": 1
+    },
+    {
+     "name": "Dark Magic Attack",
+     "qty": 1
+    },
+    {
+     "name": "Magical Dimension",
+     "qty": 1
+    },
+    {
+     "name": "Ancient Rules",
+     "qty": 1
+    },
+    {
+     "name": "Magicians Unite",
+     "qty": 1
+    },
+    {
+     "name": "Soul Taker",
+     "qty": 1
+    },
+    {
+     "name": "Shard of Greed",
+     "qty": 1
+    },
+    {
+     "name": "Trap Hole",
+     "qty": 1
+    },
+    {
+     "name": "Waboku",
+     "qty": 1
+    },
+    {
+     "name": "Mirror Force",
+     "qty": 1
+    },
+    {
+     "name": "Spellbinding Circle",
+     "qty": 1
+    },
+    {
+     "name": "Call of the Haunted",
+     "qty": 1
+    },
+    {
+     "name": "Magic Cylinder",
+     "qty": 1
+    },
+    {
+     "name": "Miracle Restoring",
+     "qty": 1
+    },
+    {
+     "name": "Zero Gravity",
+     "qty": 1
+    },
+    {
+     "name": "Rising Energy",
+     "qty": 1
+    }
+   ]
+  },
+  {
+   "id": "sdcr",
+   "title": "Cyber Dragon Revolution",
+   "product": "Cyber Dragon Revolution Structure Deck",
+   "kind": "Structure Deck",
+   "code": "SDCR",
+   "released": "2014-02-06",
+   "cover": "Cyber Twin Dragon",
+   "swaps": [],
+   "cards": [
+    {
+     "name": "Cyber Dragon Core",
+     "qty": 1
+    },
+    {
+     "name": "Cyber Dragon Drei",
+     "qty": 1
+    },
+    {
+     "name": "Cyber Dragon",
+     "qty": 2
+    },
+    {
+     "name": "Cyber Dragon Zwei",
+     "qty": 2
+    },
+    {
+     "name": "Proto-Cyber Dragon",
+     "qty": 2
+    },
+    {
+     "name": "Cyber Valley",
+     "qty": 1
+    },
+    {
+     "name": "Cyber Larva",
+     "qty": 2
+    },
+    {
+     "name": "Cyber Phoenix",
+     "qty": 1
+    },
+    {
+     "name": "Cyber Dinosaur",
+     "qty": 1
+    },
+    {
+     "name": "Cyber Eltanin",
+     "qty": 1
+    },
+    {
+     "name": "Armored Cybern",
+     "qty": 1
+    },
+    {
+     "name": "Satellite Cannon",
+     "qty": 1
+    },
+    {
+     "name": "Solar Wind Jammer",
+     "qty": 1
+    },
+    {
+     "name": "Jade Knight",
+     "qty": 1
+    },
+    {
+     "name": "Falchion Beta",
+     "qty": 1
+    },
+    {
+     "name": "Reflect Bounder",
+     "qty": 1
+    },
+    {
+     "name": "The Light - Hex-Sealed Fusion",
+     "qty": 1
+    },
+    {
+     "name": "Shining Angel",
+     "qty": 1
+    },
+    {
+     "name": "Cyber Repair Plant",
+     "qty": 1
+    },
+    {
+     "name": "Evolution Burst",
+     "qty": 1
+    },
+    {
+     "name": "Super Polymerization",
+     "qty": 1
+    },
+    {
+     "name": "Power Bond",
+     "qty": 1
+    },
+    {
+     "name": "Limiter Removal",
+     "qty": 1
+    },
+    {
+     "name": "Megamorph",
+     "qty": 1
+    },
+    {
+     "name": "D.D.R. - Different Dimension Reincarnation",
+     "qty": 1
+    },
+    {
+     "name": "Mystical Space Typhoon",
+     "qty": 1
+    },
+    {
+     "name": "Light of Redemption",
+     "qty": 1
+    },
+    {
+     "name": "Machina Armored Unit",
+     "qty": 1
+    },
+    {
+     "name": "Cyber Network",
+     "qty": 1
+    },
+    {
+     "name": "Cybernetic Hidden Technology",
+     "qty": 1
+    },
+    {
+     "name": "Three of a Kind",
+     "qty": 1
+    },
+    {
+     "name": "Trap Stun",
+     "qty": 1
+    },
+    {
+     "name": "Dimensional Prison",
+     "qty": 1
+    },
+    {
+     "name": "Malevolent Catastrophe",
+     "qty": 1
+    },
+    {
+     "name": "Waboku",
+     "qty": 1
+    },
+    {
+     "name": "Call of the Haunted",
+     "qty": 1
+    },
+    {
+     "name": "Cyber Twin Dragon",
+     "qty": 1,
+     "extra": true
+    },
+    {
+     "name": "Cyber Dragon Nova",
+     "qty": 1,
+     "extra": true
+    }
+   ]
+  },
+  {
+   "id": "sdli",
+   "title": "Realm of Light",
+   "product": "Realm of Light Structure Deck",
+   "kind": "Structure Deck",
+   "code": "SDLI",
+   "released": "2014-06-27",
+   "cover": "Michael, the Arch-Lightsworn",
+   "swaps": [],
+   "cards": [
+    {
+     "name": "Alexandrite Dragon",
+     "qty": 1
+    },
+    {
+     "name": "Minerva, Lightsworn Maiden",
+     "qty": 1
+    },
+    {
+     "name": "Raiden, Hand of the Lightsworn",
+     "qty": 1
+    },
+    {
+     "name": "Judgment Dragon",
+     "qty": 1
+    },
+    {
+     "name": "Gragonith, Lightsworn Dragon",
+     "qty": 1
+    },
+    {
+     "name": "Celestia, Lightsworn Angel",
+     "qty": 1
+    },
+    {
+     "name": "Jain, Lightsworn Paladin",
+     "qty": 2
+    },
+    {
+     "name": "Lyla, Lightsworn Sorceress",
+     "qty": 2
+    },
+    {
+     "name": "Garoth, Lightsworn Warrior",
+     "qty": 1
+    },
+    {
+     "name": "Wulf, Lightsworn Beast",
+     "qty": 1
+    },
+    {
+     "name": "Ehren, Lightsworn Monk",
+     "qty": 1
+    },
+    {
+     "name": "Lumina, Lightsworn Summoner",
+     "qty": 2
+    },
+    {
+     "name": "Aurkus, Lightsworn Druid",
+     "qty": 1
+    },
+    {
+     "name": "Shire, Lightsworn Spirit",
+     "qty": 1
+    },
+    {
+     "name": "Ryko, Lightsworn Hunter",
+     "qty": 2
+    },
+    {
+     "name": "Honest",
+     "qty": 1
+    },
+    {
+     "name": "Lightray Diabolos",
+     "qty": 1
+    },
+    {
+     "name": "Lightray Daedalus",
+     "qty": 1
+    },
+    {
+     "name": "Vylon Prism",
+     "qty": 1
+    },
+    {
+     "name": "Fabled Raven",
+     "qty": 1
+    },
+    {
+     "name": "The Fabled Cerburrel",
+     "qty": 1
+    },
+    {
+     "name": "Blackwing - Zephyros the Elite",
+     "qty": 1
+    },
+    {
+     "name": "Necro Gardna",
+     "qty": 1
+    },
+    {
+     "name": "Lightsworn Sanctuary",
+     "qty": 1
+    },
+    {
+     "name": "Realm of Light",
+     "qty": 2
+    },
+    {
+     "name": "Solar Recharge",
+     "qty": 1
+    },
+    {
+     "name": "Charge of the Light Brigade",
+     "qty": 1
+    },
+    {
+     "name": "Monster Reincarnation",
+     "qty": 1
+    },
+    {
+     "name": "Foolish Burial",
+     "qty": 1
+    },
+    {
+     "name": "Glorious Illusion",
+     "qty": 1
+    },
+    {
+     "name": "Lightsworn Barrier",
+     "qty": 1
+    },
+    {
+     "name": "Vanquishing Light",
+     "qty": 1
+    },
+    {
+     "name": "Beckoning Light",
+     "qty": 1
+    },
+    {
+     "name": "Skill Successor",
+     "qty": 1
+    },
+    {
+     "name": "Breakthrough Skill",
+     "qty": 1
+    },
+    {
+     "name": "Michael, the Arch-Lightsworn",
+     "qty": 1,
+     "extra": true
+    }
+   ]
+  }
+ ]
+}

@@ -247,6 +247,20 @@ export async function cardSearchFilters(type) {
   return request('GET', `/cards/filters?${params.toString()}`);
 }
 
+// Starter and Structure Decks to copy (see the server's starterDecks.js).
+export async function listStarterDecks() {
+  const { decks } = await request('GET', '/starter-decks');
+  return decks;
+}
+export async function getStarterDeck(id) {
+  return request('GET', `/starter-decks/${encodeURIComponent(id)}`);
+}
+// Copies one into your decks; answers the new deck's name.
+export async function copyStarterDeck(id, name) {
+  const { deck } = await request('POST', `/starter-decks/${encodeURIComponent(id)}/copy`, { body: name ? { name } : {} });
+  return deck;
+}
+
 // Everyone signed up (see the server's GET /players).
 export async function listPlayers() {
   const { players } = await request('GET', '/players');
