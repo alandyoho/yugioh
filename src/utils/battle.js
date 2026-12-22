@@ -14,9 +14,10 @@ export const canAttack = (card) => !!(card && card.exists && !card.set && !card.
 
 // The outcome of an attack. target is null for a direct attack. Includes what the two monsters'
 // own text changes (shared/restrictions.js): can't be destroyed by battle, piercing damage, no
-// battle damage; result.notes says what changed.
-export function resolveBattle(attacker, target) {
-    return applyRestrictions(plainBattle(attacker, target), attacker, target)
+// battle damage; result.notes says what changed. context: { attackerBoard, defenderBoard, turn },
+// for what depends on the board (Spirit Barrier, "while you control a Token") and once-per-turn ones.
+export function resolveBattle(attacker, target, context) {
+    return applyRestrictions(plainBattle(attacker, target), attacker, target, context)
 }
 
 // The outcome from ATK and DEF alone.
@@ -71,6 +72,12 @@ export function battleWrite({ boards, boardNames, owners, attackerIndex, targetI
     const target = targetIndex == null ? null : theirs.m1[targetIndex]
 
     if (target && result.flip) theirs.m1[targetIndex] = { ...target, set: false }
+    // "Once per turn, this card cannot be destroyed by battle": remember it was used this turn.
+    for (const { side } of result.saved || []) {
+        const row = side === "target" ? theirs.m1 : mine.m1
+        const index = side === "target" ? targetIndex : attackerIndex
+        if (index != null && row[index] && row[index].exists) row[index] = { ...row[index], battleSavedTurn: result.turn }
+    }
     if (target && result.targetDestroyed) {
         graveOf(target).graveyard.push(toGraveyard(target))
         theirs.m1[targetIndex] = emptySlot()

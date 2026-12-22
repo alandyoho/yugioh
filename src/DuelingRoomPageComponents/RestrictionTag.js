@@ -4,10 +4,11 @@ import { restrictionLabels } from "../../server/shared/restrictions"
 
 // What a face-up monster's own text says about it ("Can't attack", "Piercing"), shown at the top
 // of its zone. The first label, and how many more there are; Examine lists them all.
+// context: { own, other } boards, for restrictions that depend on the field.
 // upsideDown: on the opponent's half, which is drawn rotated; the tag is turned back to read.
-export default function RestrictionTag({ card, turn, upsideDown }) {
+export default function RestrictionTag({ card, turn, context, upsideDown }) {
     if (!card || !card.exists || card.set) return null
-    const labels = restrictionLabels(card, turn)
+    const labels = restrictionLabels(card, turn, context)
     if (!labels.length) return null
     const warn = /^Can't attack/.test(labels[0])
     return (

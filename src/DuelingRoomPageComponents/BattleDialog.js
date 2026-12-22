@@ -11,6 +11,7 @@ const CARD_BACK = require("../../assets/default_card.png")
 // make it legal (attacking twice, or directly while the opponent has monsters).
 //   problemsFor(targetIndex | null)  why this attack breaks a restriction (shared/restrictions.js)
 //   attacksDirectly                  the attacker's text lets it attack directly anyway
+//   context                          { attackerBoard, defenderBoard, turn }, for resolveBattle
 export default class BattleDialog extends Component {
     state = { targetIndex: null, direct: false }
     componentDidUpdate(prev) {
@@ -50,7 +51,7 @@ export default class BattleDialog extends Component {
 
     renderPreview(target) {
         const { attacker, opponentName } = this.props
-        const result = resolveBattle(attacker, target)
+        const result = resolveBattle(attacker, target, this.props.context)
         const lines = target && target.set
             ? ["The face-down monster is flipped face-up, then the battle is worked out from its DEF."]
             : describeBattle(attacker, target, result, opponentName)
