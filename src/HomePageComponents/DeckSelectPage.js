@@ -64,6 +64,8 @@ export default class DeckSelectPage extends Component {
         this.setState({ deletingDeck: deck })
         try {
             await deleteDeck({ username, deck })
+            this.openRows.delete(deck)
+            if (this.openRowName === deck) this.openRowName = null
             await this.refreshDeckInfo()
         } catch (err) {
             Alert.alert("Couldn't delete the deck", "Check your connection and try again.")
@@ -148,7 +150,9 @@ export default class DeckSelectPage extends Component {
                         <FlatList
                             data={decks}
                             renderItem={(item) => this.renderItem(item)}
-                            keyExtractor={(item, index) => index.toString()}
+                            // Keyed by name, not position: after a delete the next deck took over the
+                            // deleted row, which was still swiped open, so its Delete button showed.
+                            keyExtractor={(item) => item}
                             ItemSeparatorComponent={this.FlatListItemSeparator}
                         />
                         : <View style={styles.empty}>
