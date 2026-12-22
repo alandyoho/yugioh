@@ -8,6 +8,8 @@
 // Keeping them here means a duel survives the app being closed or reloaded: the Deck is dealt
 // once per duel (room.duel.startedAt), not each time the duel screen opens.
 
+import { deckProblems, LIST_NAME } from '../shared/banlist.js';
+
 export const DECKS = 'duelDecks';
 const HAND_SIZE = 5;
 const MAX_TAKE = 60;
@@ -55,9 +57,10 @@ export class DeckError extends Error {
 // Applies one request to the room and the player's private Deck. Called inside a transaction.
 //   room     the current room document (it is changed in place)
 //   stored   the player's private { startedAt, deck, mainDeck, extraDeck } or null
-//   decks    (name) => the saved deck document, for "start"
+//   loadDeck (name) => the saved deck document, for "start"
+//   rules    (deck) => the reasons it can't be used: the 2014 Forbidden & Limited list and deck sizes
 // Returns { stored, room, result }.
-export function applyDeckRequest({ room, stored, username, request, loadDeck, random = Math.random }) {
+export function applyDeckRequest({ room, stored, username, request, loadDeck, random = Math.random, rules = deckProblems }) {
   const board = boardOf(room, username);
   if (!board) throw new DeckError(403, "You aren't in this duel");
   const startedAt = room.duel?.startedAt ?? null;
@@ -73,6 +76,9 @@ export function applyDeckRequest({ room, stored, username, request, loadDeck, ra
     }
     const saved = loadDeck(request.deck);
     if (!saved) throw new DeckError(404, `No deck called "${request.deck}"`);
+    // Only a deck that follows the rules is dealt (a duel already under way keeps its Deck, above).
+    const problems = rules(saved);
+    if (problems.length) throw new DeckError(422, `"${request.deck}" can't be used under the ${LIST_NAME}. ${problems.join(' ')}`);
     let mainDeck = shuffle(expand(saved.mainDeck, username), random);
     let extraDeck = expand(saved.extraDeck, username).sort(byName);
     const inPlay = cardsInPlay(room, board, username);

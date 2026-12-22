@@ -9,6 +9,7 @@ import { FadeScaleImage, ShakingImage } from './ComplexComponents';
 import CARDS from "./cards.js"
 import Dialog, { DialogContent, DialogTitle, DialogFooter, DialogButton, ScaleAnimation, SlideAnimation } from './components/Dialog';
 import ExaminePopupContent from "./ExaminePopupContents"
+import { DeckRulesNote, explainAddResult } from "./DeckRulesNote"
 
 class ExtraDeckDeckConstructor extends Component {
     constructor(props) {
@@ -52,7 +53,8 @@ class ExtraDeckDeckConstructor extends Component {
 
     refreshCards = async () => {
 
-        const { extraDeck } = await retrieveCardsFromDeck({ username: this.props.user.username, deck: this.props.selectedDeck })
+        const deck = await retrieveCardsFromDeck({ username: this.props.user.username, deck: this.props.selectedDeck })
+        const extraDeck = (deck && deck.extraDeck) || []
         let monsters = extraDeck
 
         let monstersQuant = 0
@@ -60,7 +62,7 @@ class ExtraDeckDeckConstructor extends Component {
         for (let card of extraDeck) {
             monstersQuant += Number(card.quantity) || 1
         }
-        this.setState({ selectedDeck: this.props.selectedDeck, monsters, refreshing: false, quantities: { monstersQuant } })
+        this.setState({ selectedDeck: this.props.selectedDeck, monsters, refreshing: false, quantities: { monstersQuant }, deck })
     }
 
     search = async (cardName) => {
@@ -78,7 +80,7 @@ class ExtraDeckDeckConstructor extends Component {
     }
     addCard = async (cardInfo) => {
         this.setState({ popUpVisible: false })
-        await addCardsToDeck({ username: this.props.user.username, deck: this.props.selectedDeck, card: cardInfo })
+        explainAddResult(await addCardsToDeck({ username: this.props.user.username, deck: this.props.selectedDeck, card: cardInfo }), cardInfo)
         await this.refreshCards()
     }
 
@@ -176,6 +178,7 @@ class ExtraDeckDeckConstructor extends Component {
                     paddingVertical: 20,
                     backgroundColor: "transparent"
                 }}>{this.props.selectedDeck}</Text>
+                <DeckRulesNote deck={this.state.deck} />
                 <SectionList
                     refreshing={this.state.refreshing}
                     onRefresh={this.handleRefresh}
