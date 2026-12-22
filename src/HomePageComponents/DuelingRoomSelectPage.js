@@ -1,8 +1,11 @@
 import React, { Component } from "react"
-import { StyleSheet, View, Text, TouchableOpacity, FlatList, Dimensions } from 'react-native';
-import Button from '../components/PlainButton';
-import { hostDuel, returnAvailableDuels, joinDuel, findActiveDuel } from "../../backend/methods"
-import FriendRow from "./FriendRow"
+import { StyleSheet, View, Text, TouchableOpacity, FlatList, Image } from 'react-native';
+import Icon from '@expo/vector-icons/Feather'
+import { returnAvailableDuels, findActiveDuel } from "../../backend/methods"
+import defaultAvatarImage from "../../assets/default-image.jpg"
+
+const ACCENT = 'rgb(130, 69, 91)'
+const GREEN = 'rgb(46, 125, 50)'
 
 export default class DuelingRoomSelectPage extends Component {
     constructor() {
@@ -36,8 +39,16 @@ export default class DuelingRoomSelectPage extends Component {
 
     renderItem = ({ item }) => {
         return (
-            <TouchableOpacity style={{ flex: 1 }} onPress={() => this.joinDuel({ hostUsername: item.username, username: this.props.user.username })}>
-                <FriendRow item={item} />
+            <TouchableOpacity style={styles.row} onPress={() => this.joinDuel({ hostUsername: item.username, username: this.props.user.username })}
+                accessibilityRole="button" accessibilityLabel={`Join ${item.username}'s room`}>
+                <Image style={styles.avatar} source={item.imageURL ? { uri: item.imageURL } : defaultAvatarImage} />
+                <View style={{ flex: 1 }}>
+                    <Text style={styles.rowTitle} numberOfLines={1}>{item.username}</Text>
+                    <Text style={styles.hint}>Waiting for an opponent</Text>
+                </View>
+                <View style={styles.joinPill}>
+                    <Text style={styles.joinText}>Join</Text>
+                </View>
             </TouchableOpacity>
         )
     }
@@ -45,9 +56,9 @@ export default class DuelingRoomSelectPage extends Component {
         return (
             <View
                 style={{
-                    height: 1,
+                    height: StyleSheet.hairlineWidth,
                     width: "100%",
-                    backgroundColor: "#607D8B",
+                    backgroundColor: "#BBB",
                 }}
             />
         );
@@ -60,50 +71,42 @@ export default class DuelingRoomSelectPage extends Component {
         })
     }
     render() {
+        const { rooms, activeDuel } = this.state
         return (
-            <View style={{ ...styles.container, borderRadius: 5, backgroundColor: "#FFF" }}>
-                <View style={{ flex: 11 / 16 }}>
-                    <React.Fragment>
-                        {this.state.rooms.length ? <Text style={{ fontSize: 30, alignSelf: "center" }}>Join Room</Text> : <Text style={{ fontSize: 30, alignSelf: "center" }}>No Available Rooms</Text>}
-                        <FlatList
-                            data={this.state.rooms}
-                            refreshing={this.state.refreshing}
-                            onRefresh={this.handleRefresh}
-                            renderItem={(item) => this.renderItem(item)}
-                            keyExtractor={(item, index) => index.toString()}
-                            ItemSeparatorComponent={this.FlatListItemSeparator}
-                            style={{ paddingVertical: 25 }}
-                        />
-                    </React.Fragment>
-
-                </View>
-                <View style={{ flex: 5 / 16, flexDirection: "column", justifyContent: "flex-start" }}>
-                    {this.state.activeDuel &&
-                        <Button
-                            title={`Return to your duel with ${this.state.activeDuel.opponentName}`}
-                            titleStyle={{ color: 'white', fontWeight: '800', fontSize: 16 }}
-                            buttonStyle={{ backgroundColor: 'rgb(46, 125, 50)', marginBottom: 10, borderRadius: 10, height: 50, alignSelf: "center", paddingHorizontal: 16 }}
-                            onPress={() => this.props.returnToDuel(this.state.activeDuel)}
-                        />}
-                    <Text style={{ fontSize: 15, alignSelf: "center" }}>—or—</Text>
-                    <Button
-                        title="Create Room"
-                        titleStyle={{
-                            color: 'white',
-                            fontWeight: '800',
-                            fontSize: 18,
-
-                        }}
-                        buttonStyle={{
-                            backgroundColor: 'rgb(130, 69, 91)',
-                            marginTop: 10,
-                            borderRadius: 10,
-                            height: 50,
-                            alignSelf: "center",
-                        }}
-                        loading={false}
-                        onPress={this.hostDuel}
+            <View style={styles.container}>
+                {/* Header, then the rooms taking the space left, then the buttons in a bar of
+                    fixed height, so they always fit. */}
+                <Text style={styles.heading}>Dueling Rooms</Text>
+                <Text style={[styles.hint, { textAlign: "center" }]}>{rooms.length ? "Tap a room to join it · pull down to refresh" : "Pull down to refresh"}</Text>
+                <View style={styles.listArea}>
+                    <FlatList
+                        data={rooms}
+                        refreshing={this.state.refreshing}
+                        onRefresh={this.handleRefresh}
+                        renderItem={(item) => this.renderItem(item)}
+                        keyExtractor={(item, index) => index.toString()}
+                        ItemSeparatorComponent={this.FlatListItemSeparator}
+                        contentContainerStyle={rooms.length ? null : { flexGrow: 1 }}
+                        ListEmptyComponent={
+                            <View style={styles.empty}>
+                                <Text style={styles.emptyTitle}>No open rooms</Text>
+                                <Text style={[styles.hint, { textAlign: "center" }]}>Create one and wait for a friend to join, or play the practice bot.</Text>
+                            </View>
+                        }
                     />
+                </View>
+                <View style={styles.buttonBar}>
+                    {activeDuel &&
+                        <TouchableOpacity style={[styles.barButton, { backgroundColor: GREEN, marginBottom: 8 }]} onPress={() => this.props.returnToDuel(activeDuel)}
+                            accessibilityRole="button" accessibilityLabel={`Return to your duel with ${activeDuel.opponentName}`}>
+                            <Icon name="corner-up-left" size={18} color="#FFF" />
+                            <Text style={styles.barButtonText} numberOfLines={1}>Resume duel with {activeDuel.opponentName}</Text>
+                        </TouchableOpacity>}
+                    <TouchableOpacity style={[styles.barButton, { backgroundColor: ACCENT }]} onPress={this.hostDuel}
+                        accessibilityRole="button" accessibilityLabel="Create Room">
+                        <Icon name="plus" size={18} color="#FFF" />
+                        <Text style={styles.barButtonText}>Create Room</Text>
+                    </TouchableOpacity>
                 </View>
             </View>
         )
@@ -113,13 +116,77 @@ export default class DuelingRoomSelectPage extends Component {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        borderRadius: 5,
-        backgroundColor: "#FFF"
+        backgroundColor: "transparent",
     },
-    listItem: {
-        height: 75,
-        alignItems: 'center',
-        justifyContent: 'center',
-        width: Dimensions.get("window").width
+    heading: {
+        fontSize: 24,
+        fontWeight: "800",
+        textAlign: "center",
+    },
+    hint: {
+        fontSize: 12,
+        color: "#777",
+        marginTop: 2,
+    },
+    listArea: {
+        flex: 1,
+        marginTop: 8,
+    },
+    empty: {
+        flex: 1,
+        alignItems: "center",
+        justifyContent: "center",
+        paddingHorizontal: 16,
+    },
+    emptyTitle: {
+        fontSize: 18,
+        fontWeight: "700",
+    },
+    row: {
+        height: 60,
+        flexDirection: "row",
+        alignItems: "center",
+        paddingHorizontal: 4,
+    },
+    avatar: {
+        width: 40,
+        height: 40,
+        borderRadius: 20,
+        marginRight: 12,
+        backgroundColor: "#EEE",
+    },
+    rowTitle: {
+        fontSize: 17,
+        fontWeight: "700",
+    },
+    joinPill: {
+        paddingVertical: 6,
+        paddingHorizontal: 14,
+        borderRadius: 16,
+        backgroundColor: ACCENT,
+    },
+    joinText: {
+        color: "#FFF",
+        fontWeight: "800",
+    },
+    buttonBar: {
+        paddingTop: 10,
+        borderTopWidth: StyleSheet.hairlineWidth,
+        borderTopColor: "#BBB",
+    },
+    barButton: {
+        height: 46,
+        borderRadius: 10,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        paddingHorizontal: 12,
+    },
+    barButtonText: {
+        color: "#FFF",
+        fontSize: 15,
+        fontWeight: "800",
+        marginLeft: 6,
+        flexShrink: 1,
     },
 })
