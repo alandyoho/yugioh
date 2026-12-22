@@ -13,10 +13,8 @@ import * as Font from "expo-font"
 import { FadeImage } from "./ComplexComponents"
 import MatrixRegularSmallCaps from "../assets/MatrixRegularSmallCaps.ttf"
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as FileSystem from 'expo-file-system/legacy';
+import { loadCacheIndex, storedCardsMap, onCacheChange, cacheCards } from './utils/cardImages';
 
-// The web build has no file system, so card images are loaded straight from their URLs there.
-const HAS_FILE_SYSTEM = Platform.OS !== 'web';
 
 function cacheImages(images) {
     return images.map(image => {
@@ -45,39 +43,10 @@ class AuthLoadingScreen extends Component {
             duration: 1500,
             useNativeDriver: false,
         }).start();
-        this.ifNecessaryCreateDirectory().catch(e => console.info("ERROR", e))
+        // Saved card pictures (cardImages.js): paths are rebuilt from the folder every launch.
+        loadCacheIndex().then(() => this.props.updateStoredCardsList(storedCardsMap()))
+        this.stopCacheUpdates = onCacheChange((map) => this.props.updateStoredCardsList(map))
         this.authSubscription()
-    }
-    ifNecessaryCreateDirectory = async () => {
-        if (!HAS_FILE_SYSTEM) return
-        const metaDataDir = await FileSystem.getInfoAsync(FileSystem.documentDirectory + "CARD_IMAGES");
-        const isDir = metaDataDir.isDirectory;
-        if (!isDir) {
-            console.log("no directory here")
-            try {
-                await FileSystem.makeDirectoryAsync(
-                    FileSystem.documentDirectory + "CARD_IMAGES",
-                    { intermediates: true }
-                );
-            } catch (e) {
-                console.info("ERROR", e);
-            }
-        } else {
-            console.log("directory present")
-            try {
-                const storedCards = await FileSystem.readDirectoryAsync(FileSystem.documentDirectory + "CARD_IMAGES")
-                console.log("stored cards {1}", storedCards)
-                const storedCardsAsObj = storedCards.reduce(function (result, item, index, array) {
-                    result[item] = true; //a, b, c
-                    return result;
-                }, {})
-                console.log("stored cards {2}", storedCardsAsObj)
-
-                this.props.updateStoredCardsList(storedCardsAsObj)
-            } catch (e) {
-                console.info("ERROR,", e)
-            }
-        }
     }
     _retrieveData = async () => {
         try {
@@ -94,66 +63,16 @@ class AuthLoadingScreen extends Component {
 
         }
     };
-    _retrieveCardHash = async () => {
+    cacheDeckPictures = async (userFromDB) => {
         try {
-            const value = await AsyncStorage.getItem('card-hash');
-            if (value !== null) {
-                // We have data!!
-                const valueAsObj = JSON.parse(value)
-
-                return valueAsObj
-            } else {
-                return {}
+            await loadCacheIndex()
+            for (const deck of userFromDB.decks || []) {
+                const { mainDeck = [], extraDeck = [] } = (await retrieveCardsFromDeck({ username: userFromDB.username, deck })) || {}
+                await cacheCards([...mainDeck, ...extraDeck])
             }
-        } catch (error) {
-
-        }
-    };
-    _storeCardHash = async (obj) => {
-        try {
-            await AsyncStorage.setItem('card-hash', JSON.stringify(obj));
-        } catch (error) {
-            console.error(error)
-            // Error saving data
-        }
-    };
-    // File name for a card image cached on the phone. Works for any image link: the card
-    // database's (".../images/cards_small/46986414.jpg") and our own server's
-    // ("http://<server>:4000/files/<name>"). The old code expected Firebase Storage links
-    // ("/o/<name>?..."), and for anything else built a name with slashes in it, so the
-    // download failed and startup crashed.
-    cacheFileName = (uri) => {
-        const last = String(uri).split("?")[0].split("#")[0].split("/").pop() || "card"
-        return decodeURIComponent(last).replace(/\.jpe?g$/i, "").replace(/[^A-Za-z0-9._-]/g, "_")
-    }
-    createEntry = async (uri) => {
-        if (!HAS_FILE_SYSTEM) return { exists: true, uri }
-        try {
-            const createdEntry = await FileSystem.downloadAsync(uri, FileSystem.documentDirectory + "CARD_IMAGES/" + `${this.cacheFileName(uri)}.jpg`)
-            if (createdEntry && createdEntry.status === 200) return createdEntry
-            console.log("ERROR_CREATING_ENTRY: status", createdEntry && createdEntry.status, uri)
-        } catch (e) {
-            console.log("ERROR_CREATING_ENTRY", e)
-        }
-        // Couldn't save it on the phone: show it straight from the server instead.
-        return { exists: false, uri }
-    }
-    retrieveEntry = async (uri) => {
-        if (!HAS_FILE_SYSTEM) return { exists: true, uri }
-        try {
-            const retrievedEntry = await FileSystem.getInfoAsync(FileSystem.documentDirectory + "CARD_IMAGES/" + `${this.cacheFileName(uri)}.jpg`, { md5: false, size: false })
-            return retrievedEntry || { exists: false }
-        } catch (e) {
-            console.log("ERROR_RETRIEVING_ENTRY", e)
-            return { exists: false }
-        }
-    }
-    retrieveDocumentInfo = async () => {
-        if (!HAS_FILE_SYSTEM) return
-        try {
-            const info = await FileSystem.getInfoAsync(FileSystem.documentDirectory + "CARD_IMAGES")
-        } catch (e) {
-            console.log("error :(", e)
+            if (userFromDB.hasUpdates) await updateUser(userFromDB.username, { hasUpdates: false })
+        } catch (err) {
+            console.warn("Couldn't save deck pictures", err)
         }
     }
     authSubscription = () => {
@@ -174,53 +93,10 @@ class AuthLoadingScreen extends Component {
 
                         this.props.updatePreferences(preferences)
 
-                        let cardImgs = []
-                        if (userFromDB.hasUpdates) {
-                            let storedCards = {}
-                            for (let i = 0; i < userFromDB.decks.length; i++) {
-                                const { mainDeck, extraDeck } = await retrieveCardsFromDeck({ username: userFromDB.username, deck: userFromDB.decks[i] })
-                                for (let j = 0; j < mainDeck.length; j++) {
-                                    const cardImg = mainDeck[j]?.card_images?.[0]?.image_url_small
-                                    if (!cardImg) continue
-                                    const info = await this.retrieveEntry(cardImg)
-
-                                    if (!info.exists) {
-                                        console.log("card is not in file system")
-                                        const createdEntry = await this.createEntry(cardImg)
-
-                                        storedCards[mainDeck[j].id] = createdEntry.uri
-                                        cardImgs.push(createdEntry.uri)
-                                    } else {
-                                        storedCards[mainDeck[j].id] = info.uri
-                                        cardImgs.push(info.uri)
-                                    }
-                                }
-                                for (let j = 0; j < extraDeck.length; j++) {
-                                    const cardImg = extraDeck[j]?.card_images?.[0]?.image_url_small
-                                    if (!cardImg) continue
-
-                                    const info = await this.retrieveEntry(cardImg)
-                                    if (!info.exists) {
-                                        console.log("card is not in file system")
-                                        const createdEntry = await this.createEntry(cardImg)
-                                        storedCards[extraDeck[j].id] = createdEntry.uri
-                                        cardImgs.push(createdEntry.uri)
-                                    } else {
-                                        storedCards[extraDeck[j].id] = info.uri
-                                        cardImgs.push(info.uri)
-                                    }
-                                }
-                            }
-                            this.props.updateStoredCardsList(storedCards)
-                            await this._storeCardHash(storedCards)
-                            await updateUser(user.displayName, { hasUpdates: false })
-                        } else {
-                            const storedMap = await this._retrieveCardHash()
-                            this.props.updateStoredCardsList(storedMap)
-                            cardImgs = Object.values(storedMap)
-                        }
-                        // await this._loadAssetsAsync(cardImgs)
-                        await this._loadAssetsAsync(cardImgs)
+                        await this._loadAssetsAsync()
+                        // Save this player's deck pictures in the background; the cache tells the
+                        // app as they arrive, so nothing waits on it.
+                        this.cacheDeckPictures(userFromDB)
                         this.props.navigation.navigate("App")
                         this.props.updateDeckList(userFromDB.decks)
                     } catch (err) {
@@ -230,7 +106,6 @@ class AuthLoadingScreen extends Component {
                     }
                 } else {
                     await this._loadAssetsAsync()
-                    this.retrieveDocumentInfo()
                     this.props.navigation.navigate("Auth")
                 }
             })
