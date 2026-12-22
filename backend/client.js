@@ -228,9 +228,10 @@ class CollectionReference extends Query {
 // Ask the server to send the practice bot into this player's open duel room.
 // Searches the server's card library (GET /cards/search). Throws with status 503 when the
 // server has no card library.
-export async function searchCardLibrary(query, type, limit = 20, filters = {}) {
+export async function searchCardLibrary(query, type, limit = 20, filters = {}, sort = 'relevance') {
   const params = new URLSearchParams({ q: query || '', limit: String(limit) });
   if (type) params.set('type', type);
+  if (sort && sort !== 'relevance') params.set('sort', sort);
   for (const [key, value] of Object.entries(filters || {})) {
     if (value === null || value === undefined || value === '' || value === false) continue;
     params.set(key, value === true ? '1' : String(value));
