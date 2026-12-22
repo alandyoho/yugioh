@@ -375,3 +375,29 @@ test('on start, the server resumes the bot in a duel it was in', async () => {
   assert.deepEqual(started, ['yugi']);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('downloads: a read-only folder of files for testers', async () => {
+  const fsm = await import('node:fs');
+  const pathm = await import('node:path');
+  const dir = fsm.mkdtempSync(pathm.join(process.env.TMPDIR || '/tmp', 'yugioh-downloads-'));
+  fsm.writeFileSync(pathm.join(dir, 'app.ipa'), 'not really an app');
+  fsm.writeFileSync(pathm.join(dir, '.hidden'), 'secret');
+  const server = createServer({ dataDir: ':memory:', downloadsDir: dir, log: { error() {} } });
+  const { port } = await server.listen(0, '127.0.0.1');
+  try {
+    const at = (p, init) => fetch(`http://127.0.0.1:${port}${p}`, init);
+    const page = await at('/downloads');
+    assert.equal(page.status, 200);
+    const html = await page.text();
+    assert.ok(html.includes('href="/downloads/app.ipa"') && !html.includes('hidden'));
+    const file = await at('/downloads/app.ipa');
+    assert.equal(file.headers.get('content-disposition'), 'attachment; filename="app.ipa"');
+    assert.equal(await file.text(), 'not really an app');
+    assert.equal((await at('/downloads/.hidden')).status, 404);
+    assert.equal((await at('/downloads/..%2Fyugioh.sqlite')).status, 404);
+    assert.equal((await at('/downloads/app.ipa', { method: 'PUT', body: 'x' })).status, 404);
+    assert.equal(fsm.readFileSync(pathm.join(dir, 'app.ipa'), 'utf8'), 'not really an app');
+  } finally {
+    server.close();
+  }
+});
