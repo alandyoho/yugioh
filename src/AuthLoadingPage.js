@@ -88,7 +88,7 @@ class AuthLoadingScreen extends Component {
 
                 return valueAsObj
             } else {
-                return { musicEnabled: true, soundEffectsEnabled: false, dragAndDropEnabled: true }
+                return { musicEnabled: true, soundEffectsEnabled: false }
             }
         } catch (error) {
 

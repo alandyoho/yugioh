@@ -11,13 +11,13 @@ export default class SettingsPopup extends Component {
     constructor(props) {
         super(props)
         // Start from the settings the app is using right now. These come from storage, or from
-        // the defaults (music and drag-and-drop on) when nothing has been saved yet.
-        const { musicEnabled = true, soundEffectsEnabled = false, dragAndDropEnabled = true } = props.preferences || {}
-        this.state = { musicEnabled, soundEffectsEnabled, dragAndDropEnabled }
+        // the defaults (music on) when nothing has been saved yet.
+        const { musicEnabled = true, soundEffectsEnabled = false } = props.preferences || {}
+        this.state = { musicEnabled, soundEffectsEnabled }
     }
-    _storeData = async ({ musicEnabled, soundEffectsEnabled, dragAndDropEnabled }) => {
+    _storeData = async ({ musicEnabled, soundEffectsEnabled }) => {
         try {
-            const preferences = { musicEnabled, soundEffectsEnabled, dragAndDropEnabled }
+            const preferences = { musicEnabled, soundEffectsEnabled }
             await AsyncStorage.setItem('sound-preferences', JSON.stringify(preferences));
             this.props.updatePreferences(preferences)
         } catch (error) {
@@ -37,15 +37,11 @@ export default class SettingsPopup extends Component {
     };
     updateMusicEnabled = async (isOn) => {
         this.setState({ musicEnabled: isOn })
-        await this._storeData({ musicEnabled: isOn, soundEffectsEnabled: this.state.soundEffectsEnabled, dragAndDropEnabled: this.state.dragAndDropEnabled })
+        await this._storeData({ musicEnabled: isOn, soundEffectsEnabled: this.state.soundEffectsEnabled })
     }
     updateSoundEffectsEnabled = async (isOn) => {
         this.setState({ soundEffectsEnabled: isOn })
-        await this._storeData({ musicEnabled: this.state.musicEnabled, soundEffectsEnabled: isOn, dragAndDropEnabled: this.state.dragAndDropEnabled })
-    }
-    updateDragAndDropEnabled = async (isOn) => {
-        this.setState({ dragAndDropEnabled: isOn })
-        await this._storeData({ musicEnabled: this.state.musicEnabled, soundEffectsEnabled: this.state.soundEffectsEnabled, dragAndDropEnabled: isOn })
+        await this._storeData({ musicEnabled: this.state.musicEnabled, soundEffectsEnabled: isOn })
     }
 
 
@@ -53,8 +49,8 @@ export default class SettingsPopup extends Component {
         const presets = await this._retrieveData()
         if (!presets) return // nothing saved yet: keep the app's current settings
         try {
-            const { musicEnabled, soundEffectsEnabled, dragAndDropEnabled } = JSON.parse(presets)
-            this.setState({ musicEnabled, soundEffectsEnabled, dragAndDropEnabled })
+            const { musicEnabled, soundEffectsEnabled } = JSON.parse(presets)
+            this.setState({ musicEnabled, soundEffectsEnabled })
         } catch (err) {
             // ignore a corrupt saved value; the next change overwrites it
         }
@@ -81,15 +77,6 @@ export default class SettingsPopup extends Component {
                         trackColor={{ false: '#808080', true: 'green' }}
                         ios_backgroundColor='#808080'
                         onValueChange={(isOn) => this.updateSoundEffectsEnabled(isOn)}
-                    />
-                </View>
-                <View style={{ alignSelf: "center", flex: 1, flexDirection: "row", justifyContent: "flex-end", alignItems: "center", width: "80%" }}>
-                    <Text style={{ fontSize: 15, fontWeight: '900', position: "absolute", left: 20 }}>Drag and Drop</Text>
-                    <Switch
-                        value={this.state.dragAndDropEnabled}
-                        trackColor={{ false: '#808080', true: 'green' }}
-                        ios_backgroundColor='#808080'
-                        onValueChange={(isOn) => this.updateDragAndDropEnabled(isOn)}
                     />
                 </View>
             </View>

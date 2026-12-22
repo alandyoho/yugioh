@@ -114,8 +114,7 @@ class HomePage extends Component {
     returnToDuel = async () => {
         this.setState({ duelingRoomSelectPageVisible: false })
         await this.stopAudio()
-        const screen = this.props.preferences.dragAndDropEnabled ? "DraggableDuelingRoomPage" : "DuelingRoomPage"
-        this.props.navigation.navigate(screen, { enableAudio: this.enableAudio })
+        this.props.navigation.navigate("DraggableDuelingRoomPage", { enableAudio: this.enableAudio })
     }
     resetState = () => {
         Animated.timing(this.state.duelingRoomSelectPageOpacity, { toValue: 1, useNativeDriver: true, }).start();
