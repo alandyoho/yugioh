@@ -333,18 +333,6 @@ const deleteFriendRequest = async (obj) => {
 }
 
 
-const retrieveUsers = (user) => {
-    return firestore.collection("users").where("username", ">=", user).get().then(function (querySnapshot) {
-        let data = []
-        querySnapshot.forEach(function (doc) {
-            data.push(doc.data())
-        });
-        return data
-    })
-        .catch(function (error) {
-            console.log("Error getting documents: ", error);
-        });
-}
 // A host's open dueling room checks in this often; rooms that stop checking in (the host's
 // app closed without leaving the duel) drop out of the room list.
 const ROOM_HEARTBEAT_MS = 30 * 1000
@@ -424,4 +412,4 @@ const highlightCard = ({ location, hostUsername }) => {
 }
 
 
-export { ROOM_HEARTBEAT_MS, keepRoomAlive, updateUser, updateUserInfo, updateMainDeckInfo, retrieveDeckInfo, retrieveCardsFromDeck, addCardsToDeck, deleteDeck, deleteCard, removeCardsFromDeck, hostDuel, returnAvailableDuels, findActiveDuel, joinDuel, listenForBoardUpdates, leaveDuel, alterBoard, doubleAlterBoard, requestAccessToGraveyard, approveAccessToGraveyard, dismissRequestAccessToGraveyard, updateLifePointsField, alterLinkZone, addFriend, retrieveFriendInfo, deleteFriendRequest, retrieveUsers, sendFriendRequest, updateLifePoints, highlightCard, requestAccessToHand, dismissRequestAccessToHand, approveAccessToHand }
+export { ROOM_HEARTBEAT_MS, keepRoomAlive, updateUser, updateUserInfo, updateMainDeckInfo, retrieveDeckInfo, retrieveCardsFromDeck, addCardsToDeck, deleteDeck, deleteCard, removeCardsFromDeck, hostDuel, returnAvailableDuels, findActiveDuel, joinDuel, listenForBoardUpdates, leaveDuel, alterBoard, doubleAlterBoard, requestAccessToGraveyard, approveAccessToGraveyard, dismissRequestAccessToGraveyard, updateLifePointsField, alterLinkZone, addFriend, retrieveFriendInfo, deleteFriendRequest, sendFriendRequest, updateLifePoints, highlightCard, requestAccessToHand, dismissRequestAccessToHand, approveAccessToHand }

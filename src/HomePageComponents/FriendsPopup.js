@@ -1,136 +1,110 @@
 import React, { Component } from "react"
-import { View, Text, StyleSheet, Dimensions, Image, SectionList, TextInput, Animated } from "react-native"
-import { FlatList } from "react-native-gesture-handler"
-import { FadeScaleImage } from "../ComplexComponents"
+import { View, Text, StyleSheet, SectionList } from "react-native"
 import FriendRow from "./FriendRow"
 import FriendRequestRow from "./FriendRequestRow"
 import FriendSearchRow from "./FriendSearchRow"
-import { addFriend, retrieveFriendInfo, deleteFriendRequest, retrieveUsers, sendFriendRequest } from "../../backend/methods"
+import { addFriend, retrieveFriendInfo, deleteFriendRequest, sendFriendRequest } from "../../backend/methods"
+import { listPlayers } from "../../backend/client"
 
+// Friends, friend requests, and everyone else signed up, each with an Add Friend button.
 export default class FriendsComponent extends Component {
     constructor() {
         super()
-        this.state = { friends: [], requests: [], height: new Animated.Value(0), searchResults: [], expanded: false, refreshing: false }
+        this.state = { friends: [], requests: [], players: [], refreshing: false, playersError: false }
     }
-    expanded = false
     addFriend = async (user) => {
         await addFriend({ name: user.username, username: this.props.user.username })
-        this.setState({ requests: [...this.state.requests].filter(friend => friend.username !== user.username), friends: [...this.state.friends, user] })
+        this.setState({
+            requests: this.state.requests.filter(friend => friend.username !== user.username),
+            friends: [...this.state.friends, user],
+            players: this.state.players.filter(p => p.username !== user.username),
+        })
     }
     deleteFriendRequest = async (user) => {
         await deleteFriendRequest({ name: user.username, username: this.props.user.username })
-        this.setState({ requests: [...this.state.requests].filter(friend => friend.username !== user.username) })
+        const requests = this.state.requests.filter(friend => friend.username !== user.username)
+        // A declined request puts them back in the list of players.
+        const declined = { username: user.username, imageURL: user.imageURL || null, friend: false, requestSent: false, requestReceived: false }
+        const players = [...this.state.players.filter(p => p.username !== user.username), declined]
+            .sort((a, b) => a.username.localeCompare(b.username, undefined, { sensitivity: "base" }))
+        this.setState({ requests, players })
     }
     async componentDidMount() {
         await this.retrieveInfo()
     }
     retrieveInfo = async () => {
-        let { friends, requests } = await retrieveFriendInfo(this.props.user.username)
-        this.setState({ friends: friends, requests: requests, refreshing: false })
-    }
-
-    renderItem = (item, index, section) => {
-        if (section.title === "Friends") {
-            return (
-                <FriendRow item={item} />
-            )
-        } else {
-            return (
-                <FriendRequestRow item={item} addFriend={this.addFriend} deleteFriendRequest={this.deleteFriendRequest} />
-            )
-        }
-    }
-    retrieveUsers = async (search) => {
-        console.log("search", search)
-        if (search.length === 0) {
-            this.contractSearchView()
-        } else {
-            if (!this.expanded) {
-                this.expandSearchView()
-            }
-        }
-        let result = await retrieveUsers(search)
-        let friends = this.state.friends.map((friend) => friend.username)
-        result = result.filter(friend => !friends.includes(friend.username))
-        this.setState({ searchResults: result })
-
-    }
-    expandSearchView = () => {
-        let height = Dimensions.get("window").height * 0.60
-        Animated.timing(this.state.height, {
-            toValue: height,
-            duration: 500,
-        }).start();
-        this.expanded = true
-    }
-    contractSearchView = () => {
-        Animated.timing(this.state.height, {
-            toValue: 0,
-            duration: 500,
-        }).start();
-        this.expanded = false
-
-    }
-    sendFriendRequest = async (item) => {
-        //trigger a function in firemethods
-        await sendFriendRequest({ item, username: this.props.user.username })
-        // Leave the row up briefly so "Sent!" can be seen, then close the search.
-        setTimeout(() => this.contractSearchView(), 700)
-        //add the current user's username to the passed in item's friend request array in db
-    }
-    handleRefresh = () => {
+        const [info, players] = await Promise.all([
+            retrieveFriendInfo(this.props.user.username),
+            listPlayers().catch(() => null),
+        ])
         this.setState({
-            refreshing: true,
-        }, () => {
-            this.retrieveInfo()
+            friends: info.friends,
+            requests: info.requests,
+            // Friends and people who've asked you are already in the sections above.
+            players: players ? players.filter(p => !p.friend && !p.requestReceived) : this.state.players,
+            playersError: !players,
+            refreshing: false,
         })
     }
+    sendFriendRequest = async (item) => {
+        await sendFriendRequest({ item, username: this.props.user.username })
+        this.setState({ players: this.state.players.map(p => p.username === item.username ? { ...p, requestSent: true } : p) })
+    }
+    handleRefresh = () => {
+        this.setState({ refreshing: true }, () => this.retrieveInfo())
+    }
+    renderItem = (item, section) => {
+        if (section.title === "Friends") return <FriendRow item={item} />
+        if (section.title === "Friend Requests") {
+            return <FriendRequestRow item={item} addFriend={this.addFriend} deleteFriendRequest={this.deleteFriendRequest} />
+        }
+        return <FriendSearchRow item={item} sendFriendRequest={this.sendFriendRequest} />
+    }
+    renderEmpty = (section) => {
+        const text = section.title === "Players"
+            ? (this.state.playersError ? "Couldn't load the list of players. Pull down to try again." : "Everyone signed up is already your friend.")
+            : section.title === "Friends" ? "No friends yet. Add someone from Players below." : null
+        return text ? <Text style={styles.emptyText}>{text}</Text> : null
+    }
     render() {
-        const { friends, requests, searchResults } = this.state
+        const { friends, requests, players } = this.state
+        const sections = [
+            { title: "Friends", data: friends },
+            ...(requests.length ? [{ title: "Friend Requests", data: requests }] : []),
+            { title: "Players", data: players },
+        ]
         return (
             <View style={{ flex: 1 }}>
-                <View style={{ ...styles.deckSearchContainer, zIndex: 6 }}>
-                    <TextInput placeholderTextColor={"black"} placeholder={"Search for a new friend..."} style={styles.deckSearchTextInput} onChangeText={(search) => this.retrieveUsers(search)} onFocus={this.expandSearchView} returnKeyType={"search"} autoCorrect={false} autoCapitalize={"none"} />
-                    <FadeScaleImage source={require("../../assets/searchIcon.png")} style={styles.searchIcon} />
-                </View>
-                <Animated.View style={{ height: this.state.height, width: "100%", position: "absolute", zIndex: 5, top: 0, left: 0, right: 0, backgroundColor: "#FFF", borderRadius: 5 }}>
-                    <FlatList
-                        refreshing={this.state.refreshing}
-                        onRefresh={this.handleRefresh}
-                        renderItem={({ item, index }) => <FriendSearchRow item={item} sendFriendRequest={this.sendFriendRequest} />}
-                        data={searchResults}
-                        keyExtractor={(item, index) => item + index}
-                        style={{ top: 50 }}
-                    />
-                </Animated.View>
                 <SectionList
                     refreshing={this.state.refreshing}
                     onRefresh={this.handleRefresh}
-                    renderItem={({ item, index, section }) => this.renderItem(item, index, section)}
+                    renderItem={({ item, section }) => this.renderItem(item, section)}
+                    renderSectionFooter={({ section }) => section.data.length === 0 ? this.renderEmpty(section) : null}
                     stickySectionHeadersEnabled={false}
                     renderSectionHeader={({ section: { title } }) => (
-                        <Text style={{
-                            paddingVertical: 10,
-                            paddingHorizontal: 20,
-                            fontWeight: "800",
-                            fontSize: 20
-                        }}>{title}</Text>
+                        <Text style={styles.sectionTitle}>{title}</Text>
                     )}
-                    sections={[
-                        { title: 'Friends', data: friends },
-                        { title: 'Friend Requests', data: requests },
-                    ]}
-                    keyExtractor={(item, index) => item + index}
+                    sections={sections}
+                    keyExtractor={(item, index) => `${item.username}-${index}`}
                 />
             </View>
         )
     }
 }
 
-
-
-
 const styles = StyleSheet.create({
+    sectionTitle: {
+        paddingVertical: 10,
+        paddingHorizontal: 20,
+        fontWeight: "800",
+        fontSize: 20
+    },
+    emptyText: {
+        paddingHorizontal: 20,
+        paddingBottom: 10,
+        color: "#999",
+        fontSize: 15
+    },
     deckSearchTextInput: {
         alignItems: "center",
         left: 6,

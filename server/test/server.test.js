@@ -525,3 +525,30 @@ test('through Funnel, picture links use the public address and the downloads pag
     await local.close();
   }
 });
+
+test('the player list shows names and pictures only, and how each player relates to you', async () => {
+  const local = createServer({ dataDir: ':memory:', log: { error() {} } });
+  const { port } = await local.listen(0, '127.0.0.1');
+  const base = `http://127.0.0.1:${port}`;
+  const json = { 'Content-Type': 'application/json' };
+  const signup = async (email) => (await (await fetch(`${base}/auth/signup`, { method: 'POST', headers: json, body: JSON.stringify({ email, password: 'secret123' }) })).json()).token;
+  try {
+    const [ann, bo, cy, di] = await Promise.all(['ann', 'bo', 'cy', 'di'].map((n) => signup(`${n}@example.test`)));
+    const profile = (username, extra = {}) => ({ username, email: `${username}@example.test`, imageURL: null, friends: [], friendRequests: [], decks: ['secret deck'], ...extra });
+    const put = (token, username, data) => fetch(`${base}/db/users/${username}`, { method: 'PUT', headers: { ...json, Authorization: `Bearer ${token}` }, body: JSON.stringify({ data }) });
+    await put(ann, 'ann', profile('ann', { friends: ['bo'], friendRequests: ['cy'] }));
+    await put(bo, 'bo', profile('bo', { friends: ['ann'] }));
+    await put(cy, 'cy', profile('cy'));
+    await put(di, 'Di', profile('Di', { email: 'di@example.test', friendRequests: ['ann'], imageURL: 'https://images.example/di.jpg' }));
+
+    assert.equal((await fetch(`${base}/players`)).status, 401);
+    const { players } = await (await fetch(`${base}/players`, { headers: { Authorization: `Bearer ${ann}` } })).json();
+    assert.deepEqual(players, [
+      { username: 'bo', imageURL: null, friend: true, requestSent: false, requestReceived: false },
+      { username: 'cy', imageURL: null, friend: false, requestSent: false, requestReceived: true },
+      { username: 'Di', imageURL: 'https://images.example/di.jpg', friend: false, requestSent: true, requestReceived: false },
+    ]);
+  } finally {
+    await local.close();
+  }
+});

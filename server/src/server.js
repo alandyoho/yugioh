@@ -12,6 +12,8 @@
 //   PUT    /files/:name  (raw body)                         upload, returns { url }
 //   POST   /files/:name/mirror  { url }                     copy a card image from YGOPRODeck, returns { url }
 //   GET    /files/:name                                     download (public, so <Image> can load it)
+//   GET    /players                                         everyone signed up: { username, imageURL } and
+//                                                            how they relate to you (friend, request sent/received)
 //   WS     /realtime?token=...                              live document updates
 //
 // Every request except signup/login, file downloads and /health needs
@@ -182,6 +184,16 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     res.end(json);
   };
 
+  // The practice bot's username, so it isn't offered as a friend.
+  const practiceBotName = () => {
+    if (dataDir === ':memory:') return null;
+    try {
+      return JSON.parse(fs.readFileSync(path.join(dataDir, 'bot-account.json'), 'utf8')).username || null;
+    } catch {
+      return null;
+    }
+  };
+
   // One practice bot at a time; it writes to data/bot.log and exits when its duel is over.
   let bot = null;
   const spawnBot = (host, apiUrl) => {
@@ -238,6 +250,27 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     };
 
     if (req.method === 'GET' && url.pathname === '/health') return send(res, 200, { ok: true, time: Date.now() });
+
+    // ---- everyone signed up, for adding friends without searching ----
+    // Only names and pictures: other players' email addresses, decks and friend lists stay private.
+    if (req.method === 'GET' && url.pathname === '/players') {
+      const me = requireUser();
+      const profiles = db.listDocuments('users').map(({ data }) => data).filter((p) => p && typeof p.username === 'string' && p.username);
+      const mine = profiles.find((p) => p.email === me.email);
+      const botName = practiceBotName();
+      const players = profiles
+        .filter((p) => p !== mine && p.username !== botName)
+        .map((p) => ({
+          username: p.username,
+          imageURL: p.imageURL || null,
+          friend: !!mine && Array.isArray(mine.friends) && mine.friends.includes(p.username),
+          // I've asked them / they've asked me.
+          requestSent: !!mine && Array.isArray(p.friendRequests) && p.friendRequests.includes(mine.username),
+          requestReceived: !!mine && Array.isArray(mine.friendRequests) && mine.friendRequests.includes(p.username),
+        }))
+        .sort((a, b) => a.username.localeCompare(b.username, undefined, { sensitivity: 'base' }));
+      return sendDocs(res, req, 200, { players });
+    }
 
     // ---- practice bot: the host of an open room asks for the bot to join it ----
     if (req.method === 'POST' && url.pathname === '/bot/invite') {
