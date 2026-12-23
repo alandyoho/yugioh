@@ -19,6 +19,18 @@ export function tributesNeeded(card) {
 // Barbaros, Gilford the Legend's relatives).
 export const canSkipTributes = (card) => /Normal Summon(ed)? (this card )?without Tributing/i.test((card && card.desc) || "")
 
+// The original ATK a monster gets when it's Normal Summoned without its Tributes (Hieratic
+// Dragon of Eset: "You can Normal Summon this card without Tributing, but its original ATK
+// becomes 1000"), or null.
+export function noTributeAtk(card) {
+    const m = /Normal Summon(?:ed)?(?:\/Set)? (?:this card )?without Tributing, but its original ATK becomes (\d+)/i.exec((card && card.desc) || "")
+    return m ? Number(m[1]) : null
+}
+
+// "This card cannot attack during the turn it is Special Summoned this way": its own Special
+// Summon from the hand (Hieratic Dragon of Tefnuit).
+export const noAttackWhenSummonedFromHand = (card) => /cannot attack (?:during )?the turn (?:it|this card) (?:is|was) Special Summoned this way/i.test((card && card.desc) || "")
+
 // A tributed monster and its Xyz Materials, as they go to the graveyard.
 export function asTributed(card) {
     const { xyzMaterials = [], ...rest } = card

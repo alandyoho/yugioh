@@ -159,3 +159,19 @@ test('a monster summoned "but banish it when it leaves the field" is banished', 
   assert.deepEqual(after.hostBoard.graveyard, []);
   assert.deepEqual(after.hostBoard.banishedZone.map((c) => [c.name, c.banishWhenLeaves]), [['Quillbolt Hedgehog', undefined]]);
 });
+
+test("a monster's own original ATK change (Hieratic Dragon of Eset) lasts while it's on the field", () => {
+  const eset = { id: 1, name: 'Hieratic Dragon of Eset', type: 'Effect Monster', atk: 1900, def: 1200, level: 5, exists: true, user: 'yugi', originalAtk: 1000, desc: 'You can Normal Summon this card without Tributing, but its original ATK becomes 1000.' };
+  const empty = { card: { exists: false } };
+  const room = { host: 'yugi', opponent: 'kaiba', hostBoard: { m1: [empty, eset, empty, empty, empty, empty], st: [], hand: [], graveyard: [] }, guestBoard: { m1: [], st: [], hand: [], graveyard: [] } };
+  const s = currentStats(room, 'hostBoard', 1);
+  assert.equal(s.atk, 1000);
+  assert.equal(s.baseAtk, 1000);
+  // Sent to the graveyard: its printed ATK again.
+  const next = structuredClone(room);
+  next.hostBoard.m1[1] = empty;
+  next.hostBoard.graveyard = [{ ...eset, exists: false }];
+  const after = applyRoomRules(room, next);
+  assert.equal(after.hostBoard.graveyard[0].originalAtk, undefined);
+  assert.equal(after.hostBoard.graveyard[0].atk, 1900);
+});
