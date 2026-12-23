@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from './server.js';
 import { DEFAULT_LIMITS } from './limits.js';
 import { createGmailMailer } from './mailer.js';
+import { createApnsSender } from './push.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT || 4000);
@@ -19,7 +20,9 @@ const dataDir = path.resolve(process.env.DATA_DIR || path.join(here, '..', 'data
 const inviteOnly = process.env.OPEN_SIGNUP !== '1';
 // Password-reset emails go out through the Gmail account in data/mail.json (see mailer.js).
 const mailer = createGmailMailer(path.join(dataDir, 'mail.json'));
-const app = createServer({ dataDir, inviteOnly, limits: DEFAULT_LIMITS, mailer });
+// Duel invites are pushed to iPhones with the Apple push key in data/apns.json (see push.js).
+const push = createApnsSender(path.join(dataDir, 'apns.json'));
+const app = createServer({ dataDir, inviteOnly, limits: DEFAULT_LIMITS, mailer, push });
 await app.listen(port, host);
 
 const lanAddresses = Object.values(os.networkInterfaces()).flat()
@@ -30,6 +33,7 @@ if (lanAddresses.length) console.log(`On your network: ${lanAddresses.join(', ')
 console.log(`Data directory: ${dataDir}`);
 console.log(inviteOnly ? 'New accounts need an invite code (npm run invite).' : 'Anyone can create an account (OPEN_SIGNUP=1).');
 console.log(mailer.configured() ? 'Password-reset codes are emailed (data/mail.json).' : 'Password-reset emails are off: add data/mail.json to turn them on (see src/mailer.js).');
+console.log(push.configured() ? 'Duel invites are pushed to iPhones (data/apns.json).' : 'Push notifications are off: add data/apns.json to turn them on (see src/push.js).');
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, async () => {

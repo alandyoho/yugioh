@@ -1,0 +1,41 @@
+// Push notifications for duel invites (iPhone only). The phone's push address goes to the game
+// server, which pushes an invite straight to Apple when a friend invites this player
+// (server/src/push.js). Opening the app from the notification lands on the home screen, where
+// the invite pops up as usual.
+import { Platform } from 'react-native'
+import * as Notifications from 'expo-notifications'
+import { registerPushToken, unregisterPushToken } from '../../backend/client'
+
+// While the app is open, invites pop up inside it instead of as a banner.
+if (Platform.OS === 'ios') {
+    Notifications.setNotificationHandler({
+        handleNotification: async () => ({ shouldShowBanner: false, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }),
+    })
+}
+
+let registered = null // { token, username }
+
+// Asks once for permission, then tells the server where to reach this phone. Quiet on failure:
+// invites still show up in the app without pushes.
+export async function registerForPushNotifications(username) {
+    if (Platform.OS !== 'ios' || !username) return
+    try {
+        let { status } = await Notifications.getPermissionsAsync()
+        if (status === 'undetermined') status = (await Notifications.requestPermissionsAsync()).status
+        if (status !== 'granted') return
+        const { data: token } = await Notifications.getDevicePushTokenAsync()
+        if (typeof token !== 'string' || !token) return
+        await registerPushToken(token, username)
+        registered = { token, username }
+    } catch (err) {
+        console.log("Couldn't set up push notifications:", err && err.message)
+    }
+}
+
+// Before signing out, so the next player on this phone doesn't get this one's invites.
+export async function unregisterPushNotifications() {
+    if (!registered) return
+    const { token, username } = registered
+    registered = null
+    await unregisterPushToken(token, username).catch(() => {})
+}

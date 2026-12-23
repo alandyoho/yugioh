@@ -279,6 +279,20 @@ export async function duelDeck(body) {
   return request('POST', '/duel/deck', { body });
 }
 
+// Push notifications (see the server's /push endpoints): where to reach this phone, and a
+// nudge to a friend's phones once a duel invite is in place.
+export async function registerPushToken(token, username) {
+  return request('POST', '/push/register', { body: { token, username } });
+}
+
+export async function unregisterPushToken(token, username) {
+  return request('POST', '/push/unregister', { body: { token, username } });
+}
+
+export async function pushDuelInvite(from, to) {
+  return request('POST', '/push/duel-invite', { body: { from, to } });
+}
+
 export async function serverNow() {
   const { time } = await request('GET', '/health');
   return time;

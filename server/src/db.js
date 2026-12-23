@@ -3,6 +3,7 @@
 //   accounts  - login accounts with scrypt password hashes
 //   sessions  - bearer tokens handed out at login
 //   invites   - single-use codes that let someone create an account (see invites.js)
+//   push_tokens - each phone's push address and the player signed in on it (see push.js)
 import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -47,6 +48,12 @@ export function openDatabase(file) {
       used_by    TEXT,
       used_at    INTEGER
     );
+    CREATE TABLE IF NOT EXISTS push_tokens (
+      token      TEXT PRIMARY KEY,
+      username   TEXT NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS push_tokens_by_user ON push_tokens (username);
   `);
 
   const statements = {
@@ -55,6 +62,11 @@ export function openDatabase(file) {
                         ON CONFLICT (collection, id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`),
     deleteDoc: db.prepare('DELETE FROM documents WHERE collection = ? AND id = ?'),
     listDocs: db.prepare('SELECT id, data FROM documents WHERE collection = ? ORDER BY id'),
+    putPushToken: db.prepare(`INSERT INTO push_tokens (token, username, updated_at) VALUES (?, ?, ?)
+                              ON CONFLICT (token) DO UPDATE SET username = excluded.username, updated_at = excluded.updated_at`),
+    deletePushToken: db.prepare('DELETE FROM push_tokens WHERE token = ?'),
+    deleteUserPushToken: db.prepare('DELETE FROM push_tokens WHERE token = ? AND username = ?'),
+    pushTokensFor: db.prepare('SELECT token FROM push_tokens WHERE username = ?'),
   };
 
   return {
@@ -71,6 +83,17 @@ export function openDatabase(file) {
     },
     listDocuments(collection) {
       return statements.listDocs.all(collection).map(row => ({ id: row.id, data: JSON.parse(row.data) }));
+    },
+    // A phone's push address belongs to whoever signed in on it last.
+    savePushToken(token, username) {
+      statements.putPushToken.run(token, username, Date.now());
+    },
+    // With a username, only if the token is still that player's.
+    deletePushToken(token, username) {
+      return (username ? statements.deleteUserPushToken.run(token, username) : statements.deletePushToken.run(token)).changes > 0;
+    },
+    pushTokensFor(username) {
+      return statements.pushTokensFor.all(username).map((row) => row.token);
     },
     // Runs fn inside a transaction so read-modify-write updates can't interleave.
     transaction(fn) {

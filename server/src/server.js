@@ -20,6 +20,8 @@
 //   POST   /starter-decks/:id/copy  { name? }               copy it into your decks; answers { deck: name }
 //   GET    /players                                         everyone signed up: { username, imageURL } and
 //                                                            how they relate to you (friend, request sent/received)
+//   POST   /push/register | /push/unregister  { token, username? }   this phone's push address (push.js)
+//   POST   /push/duel-invite  { from, to }                  push a duel invite to a friend's phones
 //   WS     /realtime?token=...                              live document updates
 //
 // Every request except signup/login, file downloads and /health needs
@@ -35,6 +37,7 @@ import { WebSocketServer } from 'ws';
 import { openDatabase } from './db.js';
 import { createAuth, AuthError, RESET_CODE_MS } from './auth.js';
 import { resetCodeEmail } from './mailer.js';
+import { duelInviteNotification } from './push.js';
 import { applySet, applyUpdate, queryDocuments, BadRequestError, NotFoundError } from './documents.js';
 import { applyRoomRules } from './rules.js';
 import { DECKS, deckId, applyDeckRequest, DeckError } from './duelDecks.js';
@@ -171,7 +174,7 @@ export function profileFor(viewer, collection, data) {
 
 const BOT_SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'duel-bot.js');
 
-export function createServer({ dataDir, log = console, fetchImpl = fetch, startBot = null, downloadsDir = null, inviteOnly = false, limits = {}, cardLibraryFile = null, mailer = null } = {}) {
+export function createServer({ dataDir, log = console, fetchImpl = fetch, startBot = null, downloadsDir = null, inviteOnly = false, limits = {}, cardLibraryFile = null, mailer = null, push = null } = {}) {
   const db = openDatabase(dataDir === ':memory:' ? ':memory:' : path.join(dataDir, 'yugioh.sqlite'));
   const auth = createAuth(db);
   const uploadsDir = dataDir === ':memory:' ? fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'yugioh-uploads-')) : path.join(dataDir, 'uploads');
@@ -374,6 +377,48 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       bot.host = username;
       log.log(`Started the practice bot for ${username}'s room`);
       return send(res, 202, { ok: true });
+    }
+
+    // ---- push notifications (push.js) ----
+    // Apple's push address for this phone, for the signed-in player.
+    if (req.method === 'POST' && (url.pathname === '/push/register' || url.pathname === '/push/unregister')) {
+      const me = requireUser();
+      const { token: pushToken, username } = await readJson(req);
+      if (typeof pushToken !== 'string' || !/^[0-9a-fA-F]{32,200}$/.test(pushToken)) throw new HttpError(400, 'A push token is required');
+      const profile = typeof username === 'string' && username ? db.getDocument('users', username) : null;
+      if (!profile || profile.email !== me.email) throw new HttpError(403, "That isn't your account", 'permission-denied');
+      if (url.pathname === '/push/register') db.savePushToken(pushToken.toLowerCase(), username);
+      else db.deletePushToken(pushToken.toLowerCase(), username);
+      return send(res, 200, { ok: true });
+    }
+
+    // Tells a friend's phones about a duel invite. Only for a real one: the sender's open room
+    // invites that friend and has no opponent yet.
+    if (req.method === 'POST' && url.pathname === '/push/duel-invite') {
+      const me = requireUser();
+      const { from, to } = await readJson(req);
+      const profile = typeof from === 'string' && from ? db.getDocument('users', from) : null;
+      if (!profile || profile.email !== me.email) throw new HttpError(403, "That isn't your account", 'permission-denied');
+      const room = db.getDocument('rooms', from);
+      if (typeof to !== 'string' || !to || !room || room.invited !== to || room.opponent || room.inviteDeclined) {
+        throw new HttpError(409, "Your room isn't inviting that player", 'failed-precondition');
+      }
+      if (!push || !push.configured()) return send(res, 200, { ok: true, sent: 0, pushOff: true });
+      const pair = `${from}\n${to}`;
+      try {
+        limiter.invitePushPerPair.check(pair);
+      } catch (err) {
+        if (err instanceof LimitError) return send(res, 200, { ok: true, sent: 0, limited: true });
+        throw err;
+      }
+      limiter.invitePushPerPair.hit(pair);
+      const tokens = db.pushTokensFor(to);
+      const results = await push.send(tokens, duelInviteNotification(from));
+      for (const r of results) {
+        if (r.gone) db.deletePushToken(r.token);
+        else if (!r.ok) log.error(`A duel-invite push failed (${r.status} ${r.reason})`);
+      }
+      return send(res, 200, { ok: true, sent: results.filter((r) => r.ok).length });
     }
 
     // ---- a player's Deck and Extra Deck during a duel (see duelDecks.js) ----
@@ -724,6 +769,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     },
     async close() {
       clearInterval(sweeper);
+      if (push && push.close) push.close();
       if (bot && bot.exitCode === null) bot.kill();
       for (const client of wss.clients) client.terminate();
       await new Promise((resolve) => server.close(resolve));

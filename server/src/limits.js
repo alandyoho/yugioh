@@ -50,4 +50,5 @@ export const DEFAULT_LIMITS = {
   resetRequestPerEmail: { max: 3, windowMs: 60 * MINUTE }, // reset codes emailed to one address
   resetRequestPerAddress: { max: 10, windowMs: 60 * MINUTE }, // reset codes asked for from one address
   resetConfirmPerAddress: { max: 20, windowMs: 15 * MINUTE }, // wrong reset codes from one address
+  invitePushPerPair: { max: 3, windowMs: 10 * MINUTE }, // duel-invite pushes from one player to one friend
 };
