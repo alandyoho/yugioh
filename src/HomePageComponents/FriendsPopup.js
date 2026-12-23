@@ -6,12 +6,13 @@ import FriendSearchRow from "./FriendSearchRow"
 import { addFriend, retrieveFriendInfo, deleteFriendRequest, sendFriendRequest } from "../../backend/methods"
 import { listPlayers } from "../../backend/client"
 import { colors } from '../ui/theme';
+import FriendDecksDialog from '../components/FriendDecksDialog';
 
 // Friends, friend requests, and everyone else signed up, each with an Add Friend button.
 export default class FriendsComponent extends Component {
     constructor() {
         super()
-        this.state = { friends: [], requests: [], players: [], refreshing: false, playersError: false }
+        this.state = { friends: [], requests: [], players: [], refreshing: false, playersError: false, decksOf: null }
     }
     addFriend = async (user) => {
         await addFriend({ name: user.username, username: this.props.user.username })
@@ -55,7 +56,7 @@ export default class FriendsComponent extends Component {
         this.setState({ refreshing: true }, () => this.retrieveInfo())
     }
     renderItem = (item, section) => {
-        if (section.title === "Friends") return <FriendRow item={item} onInvite={this.props.inviteToDuel} />
+        if (section.title === "Friends") return <FriendRow item={item} onInvite={this.props.inviteToDuel} onDecks={(f) => this.setState({ decksOf: f.username })} />
         if (section.title === "Friend Requests") {
             return <FriendRequestRow item={item} addFriend={this.addFriend} deleteFriendRequest={this.deleteFriendRequest} />
         }
@@ -76,6 +77,7 @@ export default class FriendsComponent extends Component {
         ]
         return (
             <View style={{ flex: 1 }}>
+                {this.state.decksOf && <FriendDecksDialog username={this.props.user.username} friend={this.state.decksOf} onClose={() => this.setState({ decksOf: null })} />}
                 <SectionList
                     refreshing={this.state.refreshing}
                     onRefresh={this.handleRefresh}

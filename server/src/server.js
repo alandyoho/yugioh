@@ -37,7 +37,7 @@ import { WebSocketServer } from 'ws';
 import { openDatabase } from './db.js';
 import { createAuth, AuthError, RESET_CODE_MS } from './auth.js';
 import { resetCodeEmail } from './mailer.js';
-import { duelInviteNotification } from './push.js';
+import { duelInviteNotification, deckGiftNotification } from './push.js';
 import { checkWrite, AccessError } from './access.js';
 import { applySet, applyUpdate, queryDocuments, BadRequestError, NotFoundError } from './documents.js';
 import { applyRoomRules } from './rules.js';
@@ -46,6 +46,7 @@ import { DECKS, deckId, applyDeckRequest, DeckError } from './duelDecks.js';
 import { createLimiter, DEFAULT_LIMITS, LimitError } from './limits.js';
 import { createCardSearch } from './cardSearch.js';
 import { createStarterDecks } from './starterDecks.js';
+import { GIFTS, MAX_PENDING_GIFTS, areFriends, deckSize, deckCopy, freeDeckName } from './deckSharing.js';
 
 const NO_LIMIT = { check() {}, hit() {}, clear() {}, sweep() {} };
 
@@ -254,6 +255,28 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     return child;
   };
 
+  // The signed-in account's own profile by username, or a 403.
+  const ownProfile = (me, username) => {
+    const profile = typeof username === 'string' && username ? db.getDocument('users', username) : null;
+    if (!profile || profile.email !== me.email) throw new HttpError(403, "That isn't your account", 'permission-denied');
+    return { ...profile, username };
+  };
+  // Saves a copy of a deck among the player's decks, under a name they don't have yet, and
+  // answers that name. hasUpdates makes the app save the new pictures on the phone.
+  const saveDeckCopy = (username, wanted, deck) => {
+    let name;
+    db.transaction(() => {
+      const profile = db.getDocument('users', username);
+      const taken = new Set(Array.isArray(profile.decks) ? profile.decks : []);
+      name = freeDeckName(wanted, (n) => taken.has(n) || !!db.getDocument('decks', `${username}-${n}`));
+      db.putDocument('decks', `${username}-${name}`, deck);
+      db.putDocument('users', username, applyUpdate(profile, { decks: { __op: 'arrayUnion', values: [name] }, hasUpdates: true }));
+    });
+    notify('decks', `${username}-${name}`);
+    notify('users', username);
+    return name;
+  };
+
   // A player came back to a duel with the bot that has no bot running (it stopped waiting, or
   // the server restarted): start one, which picks the duel back up.
   const rejoinBot = (host, room, apiUrl) => {
@@ -359,20 +382,70 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
         if (built === undefined) throw new HttpError(404, 'No such starter deck');
         const profile = db.listDocuments('users').find(({ data }) => data && data.email === me.email);
         if (!profile) throw new HttpError(409, 'Set up your profile first');
-        const username = profile.id;
         // The name you asked for, or the deck's own; "(2)", "(3)"... if you already have one by that name.
-        const wanted = String((body && body.name) || built.title).replace(/\//g, '-').trim().slice(0, 60) || built.title;
-        const taken = new Set(Array.isArray(profile.data.decks) ? profile.data.decks : []);
-        let name = wanted;
-        for (let n = 2; taken.has(name) || db.getDocument('decks', `${username}-${name}`); n += 1) name = `${wanted} (${n})`;
-        db.transaction(() => {
-          db.putDocument('decks', `${username}-${name}`, built.deck);
-          // hasUpdates makes the app save the new pictures on the phone.
-          db.putDocument('users', username, applyUpdate(db.getDocument('users', username), { decks: { __op: 'arrayUnion', values: [name] }, hasUpdates: true }));
-        });
-        notify('decks', `${username}-${name}`);
-        notify('users', username);
-        return send(res, 201, { deck: name });
+        return send(res, 201, { deck: saveDeckCopy(profile.id, (body && body.name) || built.title, built.deck) });
+      }
+      throw new HttpError(404, 'Not found');
+    }
+
+    // ---- sharing decks between friends (deckSharing.js) ----
+    if (parts[0] === 'decks' || (parts[0] === 'friends' && parts[2] === 'decks')) {
+      const me = requireUser();
+      const body = req.method === 'POST' ? await readJson(req).catch(() => ({})) : {};
+      const mine = ownProfile(me, (body && (body.username || body.from)) || url.searchParams.get('username'));
+      // Send a copy of one of your decks to a friend.
+      if (req.method === 'POST' && url.pathname === '/decks/send') {
+        const friend = typeof body.to === 'string' && body.to ? db.getDocument('users', body.to) : null;
+        if (!areFriends(mine, friend)) throw new HttpError(403, 'You can only send decks to friends', 'permission-denied');
+        const deck = typeof body.deck === 'string' && body.deck ? db.getDocument('decks', `${mine.username}-${body.deck}`) : null;
+        if (!deck) throw new HttpError(404, "You don't have that deck");
+        const pending = db.listDocuments(GIFTS).filter(({ data }) => data.to === friend.username);
+        if (pending.length >= MAX_PENDING_GIFTS) throw new HttpError(409, `${friend.username} has ${MAX_PENDING_GIFTS} decks waiting already`, 'resource-exhausted');
+        const id = `${friend.username}~${mine.username}~${Date.now()}`;
+        db.putDocument(GIFTS, id, { to: friend.username, from: mine.username, name: body.deck, deck: deckCopy(deck), at: Date.now() });
+        if (push && push.configured()) {
+          push.send(db.pushTokensFor(friend.username), deckGiftNotification(mine.username, body.deck)).then((results) => {
+            for (const r of results) if (r.gone) db.deletePushToken(r.token);
+          }).catch((err) => log.error('A deck push failed:', err.message));
+        }
+        return send(res, 201, { ok: true, id });
+      }
+      // Decks friends sent you, newest first.
+      if (req.method === 'GET' && url.pathname === '/decks/gifts') {
+        const gifts = db.listDocuments(GIFTS).filter(({ data }) => data.to === mine.username)
+          .map(({ id, data }) => ({ id, from: data.from, name: data.name, at: data.at, ...deckSize(data.deck) }))
+          .sort((a, b) => b.at - a.at);
+        return send(res, 200, { gifts });
+      }
+      if (parts[0] === 'decks' && parts[1] === 'gifts' && parts.length >= 3) {
+        const id = parts[2];
+        const gift = db.getDocument(GIFTS, id);
+        if (!gift || gift.to !== mine.username) throw new HttpError(404, 'That deck is gone');
+        if (req.method === 'POST' && parts[3] === 'accept') {
+          const name = saveDeckCopy(mine.username, gift.name, gift.deck);
+          db.deleteDocument(GIFTS, id);
+          return send(res, 201, { deck: name });
+        }
+        if (req.method === 'DELETE' && parts.length === 3) {
+          db.deleteDocument(GIFTS, id);
+          return send(res, 200, { ok: true });
+        }
+      }
+      // A friend's decks, and copying one of them.
+      if (parts[0] === 'friends') {
+        const friend = db.getDocument('users', parts[1]);
+        if (!areFriends(mine, friend)) throw new HttpError(403, "You can only see your friends' decks", 'permission-denied');
+        const names = Array.isArray(friend.decks) ? friend.decks : [];
+        if (req.method === 'GET' && parts.length === 3) {
+          const decks = names.map((name) => ({ name, deck: db.getDocument('decks', `${friend.username}-${name}`) }))
+            .filter((d) => d.deck).map((d) => ({ name: d.name, ...deckSize(d.deck) }));
+          return send(res, 200, { decks });
+        }
+        if (req.method === 'POST' && parts.length === 5 && parts[4] === 'copy') {
+          const deck = names.includes(parts[3]) ? db.getDocument('decks', `${friend.username}-${parts[3]}`) : null;
+          if (!deck) throw new HttpError(404, `${friend.username} doesn't have that deck`);
+          return send(res, 201, { deck: saveDeckCopy(mine.username, parts[3], deckCopy(deck)) });
+        }
       }
       throw new HttpError(404, 'Not found');
     }

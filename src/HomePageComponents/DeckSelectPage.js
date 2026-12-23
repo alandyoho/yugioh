@@ -8,6 +8,7 @@ import StarterDecksPopup from "./StarterDecksPopup"
 import Icon from '@expo/vector-icons/Feather'
 import { colors } from '../ui/theme';
 import AppButton from '../ui/AppButton';
+import { deckGifts, acceptDeckGift, declineDeckGift } from '../../backend/client';
 
 const ACCENT = colors.accent
 
@@ -21,6 +22,8 @@ export default class DeckSelectPage extends Component {
             creatingDeck: false,
             deletingDeck: null,
             decks: [],
+            gifts: [],
+            giftBusy: null,
             starterDecksVisible: false,
 
         }
@@ -31,9 +34,39 @@ export default class DeckSelectPage extends Component {
     }
     refreshDeckInfo = async () => {
         const { username } = this.props.user
-        const { decks } = await retrieveDeckInfo(username)
-        this.setState({ decks })
+        const [{ decks }, gifts] = await Promise.all([retrieveDeckInfo(username), deckGifts(username).catch(() => this.state.gifts)])
+        this.setState({ decks, gifts })
     }
+    // Decks friends sent: add one to Your Decks, or turn it down.
+    answerGift = async (gift, accept) => {
+        const { username } = this.props.user
+        this.setState({ giftBusy: gift.id })
+        try {
+            if (accept) await acceptDeckGift(username, gift.id)
+            else await declineDeckGift(username, gift.id)
+            await this.refreshDeckInfo()
+        } catch (error) {
+            Alert.alert(accept ? "Couldn't add the deck" : "Couldn't turn down the deck", error.message)
+        }
+        this.setState({ giftBusy: null })
+    }
+    renderGifts = () => (
+        <View style={styles.gifts}>
+            <Text style={styles.giftsTitle}>From friends</Text>
+            {this.state.gifts.map(gift => (
+                <View key={gift.id} style={styles.giftRow}>
+                    <Text style={styles.giftName} numberOfLines={2}>{gift.name}</Text>
+                    <Text style={styles.giftFrom} numberOfLines={1}>from {gift.from} · {gift.main} cards{gift.extra ? ` + ${gift.extra} Extra` : ""}</Text>
+                    <View style={styles.giftButtons}>
+                    <AppButton size="small" variant="text" title="No thanks" disabled={!!this.state.giftBusy} onPress={() => this.answerGift(gift, false)}
+                        accessibilityLabel={`Turn down ${gift.name} from ${gift.from}`} />
+                    <AppButton size="small" icon="plus" title="Add" loading={this.state.giftBusy === gift.id} disabled={!!this.state.giftBusy} onPress={() => this.answerGift(gift, true)}
+                        accessibilityLabel={`Add ${gift.name} from ${gift.from}`} />
+                    </View>
+                </View>
+            ))}
+        </View>
+    )
 
     addNewDeck = async () => {
         const deckName = this.state.deckName.trim()
@@ -147,6 +180,7 @@ export default class DeckSelectPage extends Component {
                     bar of fixed height, so they always fit however many decks there are. */}
                 <Text style={styles.heading}>Your Decks</Text>
                 {decks.length > 0 && <Text style={styles.hint}>Tap a deck to open it · swipe left to delete</Text>}
+                {this.state.gifts.length > 0 && this.renderGifts()}
                 <View style={styles.listArea}>
                     {decks.length ?
                         <FlatList
@@ -230,6 +264,12 @@ export default class DeckSelectPage extends Component {
 const ROW_HEIGHT = 56
 
 const styles = StyleSheet.create({
+    gifts: { marginHorizontal: 16, marginBottom: 8, padding: 10, borderRadius: 12, backgroundColor: colors.accentSoft },
+    giftsTitle: { fontSize: 13, fontWeight: "800", color: colors.accent, marginBottom: 4 },
+    giftRow: { paddingVertical: 4 },
+    giftButtons: { flexDirection: "row", justifyContent: "flex-end", gap: 4, marginTop: 4 },
+    giftName: { fontSize: 15, fontWeight: "700", color: colors.text },
+    giftFrom: { fontSize: 12, color: colors.textMuted },
     input: {
         height: 48,
         borderRadius: 12,
