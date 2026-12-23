@@ -37,7 +37,7 @@ export const PHASE_NAMES = { draw: 'Draw Phase', standby: 'Standby Phase', main1
 export const LOG_LIMIT = 200;
 
 const BOARDS = ['hostBoard', 'guestBoard'];
-const UNTILS = ['turn', 'battle', 'nextTurn'];
+const UNTILS = ['turn', 'battle', 'nextTurn', 'attack'];
 
 // Keeps only well-formed boosts (a screen wrote them), stamping each with the turn it was added.
 function cleanBoosts(list, duel) {
@@ -50,7 +50,7 @@ function cleanBoosts(list, duel) {
       until: b.until, turn: Number.isInteger(b.turn) ? b.turn : duel.turn, ...(typeof b.by === 'string' ? { by: b.by.slice(0, 40) } : {}),
     }));
 }
-const UNTIL_TEXT = { turn: 'until the end of the turn', battle: 'until the end of the Battle Phase', nextTurn: "until the end of the opponent's next turn" };
+const UNTIL_TEXT = { attack: 'for this battle', turn: 'until the end of the turn', battle: 'until the end of the Battle Phase', nextTurn: "until the end of the opponent's next turn" };
 const statText = (atk, def) => {
   const part = (n, w) => (n ? `${n > 0 ? 'gains' : 'loses'} ${Math.abs(n)} ${w}` : '');
   if (atk && atk === def) return part(atk, 'ATK/DEF');
@@ -176,6 +176,7 @@ const EVENTS = {
   stopped: (by) => `${by} stopped the attack.`,
   manual: (by) => `${by} chose to resolve the attack by hand.`,
   cancelled: (by) => `${by} called off the attack.`,
+  damageStep: (by) => `${by} can use a card in the Damage Step.`,
   attackerGone: () => 'The attack ended: the attacking monster is no longer on the field.',
   targetGone: () => 'The attack ended: its target is no longer on the field.',
   shuffled: (by) => `${by} shuffled their Deck.`,
@@ -298,8 +299,10 @@ export function applyDuelRules(previous, next, { now = Date.now(), random = Math
     // Boosts "until the end of this turn" are over; "until the end of your opponent's turn" last one more.
     duel.boosts = duel.boosts.filter((b) => b.until === 'nextTurn' && b.turn >= duel.turn - 1);
   } else if (before.phase === 'battle' && duel.phase !== 'battle') {
-    duel.boosts = duel.boosts.filter((b) => b.until !== 'battle');
+    duel.boosts = duel.boosts.filter((b) => b.until !== 'battle' && b.until !== 'attack');
   }
+  // "Until the end of the Damage Step" (Battle Fusion): over once that attack is.
+  if (!duel.pendingAttack) duel.boosts = duel.boosts.filter((b) => b.until !== 'attack');
   if (!duel.boosts.length) delete duel.boosts;
   if (duel.locks !== undefined) {
     duel.locks = (Array.isArray(duel.locks) ? duel.locks : []).slice(-20)

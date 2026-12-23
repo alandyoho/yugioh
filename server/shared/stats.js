@@ -385,3 +385,114 @@ export function describeChanges(changes) {
 }
 
 export const isEquipSpell = (card) => !!card && card.type === 'Spell Card' && card.race === 'Equip';
+
+// ---- effects that only count while two monsters battle ("during damage calculation only") ----
+//
+// Field Spells like Skyscraper ("If an "Elemental HERO" monster attacks a monster that has a
+// higher ATK, the attacking monster gains 1000 ATK during damage calculation only"), Equip Spells
+// like Ballista of Rampart Smashing, and monsters like Cyber Ogre 2 change stats only for the
+// battle. parseBattleEffects reads the common wordings:
+//   { who, role, filter, cond, atk, def, mode, perRank }
+//     who     'attacker' | 'target' (whichever monster attacks / is attacked, if it matches filter),
+//             'battling' (each battling monster that matches), 'self' (this monster, when it
+//             battles), 'equipped' (the monster this card is equipped to, when it battles)
+//     role    for 'self'/'equipped': 'attacker' if it only counts when attacking
+//     cond    { targetHigherAtk, attackerLowerAtk, targetFaceDown, targetFilter, opponentAttribute }
+//     mode    'add' (atk/def), 'set' (ATK becomes atk), 'halfOpponent' (gains half the other
+//             monster's ATK), 'twiceOpponent' (ATK becomes twice the other's), 'opponentOriginal'
+//             (gains the other monster's printed ATK)
+//     perRank multiply by the monster's Rank (Xyz Territory)
+const battleCache = new Map();
+export function parseBattleEffects(card) {
+  if (!card || !card.desc) return [];
+  const key = `${card.id}|${card.name}`;
+  if (battleCache.has(key)) return battleCache.get(key);
+  const out = [];
+  const text = card.desc.replace(/\([^)]*\)/g, ' ').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ');
+  const filterOf = (who) => parseFilter(who.replace(/you control|your opponent controls|on the field|face-up/gi, ''));
+  for (const s of text.split(/(?<=\.)\s+/)) {
+    let m;
+    if ((m = s.match(/^If an? (.+?) monster attacks a monster (?:that has a|with(?: a)?) higher ATK, the attacking monster gains (\d+) ATK during damage calculation only/i))) {
+      out.push({ who: 'attacker', filter: filterOf(m[1]), cond: { targetHigherAtk: true }, atk: Number(m[2]), def: 0, mode: 'add' });
+    } else if ((m = s.match(/^When an? (.+?) monster attacks, if its ATK is lower than the ATK of the attack target, the attacking monster gains (\d+) ATK during damage calculation only/i))) {
+      out.push({ who: 'attacker', filter: filterOf(m[1]), cond: { targetHigherAtk: true }, atk: Number(m[2]), def: 0, mode: 'add' });
+    } else if ((m = s.match(/^When an? (.+?) monster is attacked, the attacking monster loses (\d+) ATK during damage calculation only/i))) {
+      out.push({ who: 'attacker', filter: {}, cond: { targetFilter: filterOf(m[1]) }, atk: -Number(m[2]), def: 0, mode: 'add' });
+    } else if ((m = s.match(/^If the equipped monster attacks a face-down Defense Position monster, it gains (\d+) ATK during damage calculation only/i))) {
+      out.push({ who: 'equipped', role: 'attacker', filter: {}, cond: { targetFaceDown: true }, atk: Number(m[1]), def: 0, mode: 'add' });
+    } else if ((m = s.match(/^If (?:it|the equipped monster) attacks, it gains ATK equal to half the ATK of the attack target, during damage calculation only/i))) {
+      out.push({ who: 'equipped', role: 'attacker', filter: {}, cond: {}, atk: 0, def: 0, mode: 'halfOpponent' });
+    } else if ((m = s.match(/^When this card attacks, it gains ATK equal to half the ATK of the attack target, during damage calculation/i))) {
+      out.push({ who: 'self', role: 'attacker', filter: {}, cond: {}, atk: 0, def: 0, mode: 'halfOpponent' });
+    } else if ((m = s.match(/^When this card attacks an opponent's face-down Defense Position monster, this card's ATK becomes (\d+) during damage calculation only/i))) {
+      out.push({ who: 'self', role: 'attacker', filter: {}, cond: { targetFaceDown: true }, atk: Number(m[1]), def: 0, mode: 'set' });
+    } else if ((m = s.match(/^If this card attacks an opponent's monster, the ATK of this card becomes twice the ATK of the attack target, during damage calculation only/i))) {
+      out.push({ who: 'self', role: 'attacker', filter: {}, cond: {}, atk: 0, def: 0, mode: 'twiceOpponent' });
+    } else if ((m = s.match(/^During damage calculation only, this card gains ATK equal to the original ATK of the opponent's monster it (?:is battling|battles)/i))) {
+      out.push({ who: 'self', filter: {}, cond: {}, atk: 0, def: 0, mode: 'opponentOriginal' });
+    } else if ((m = s.match(/^If this card battles an? (DARK|LIGHT|EARTH|WATER|FIRE|WIND) monster, during damage calculation: This card gains (\d+) ATK during damage calculation only/i))) {
+      out.push({ who: 'self', filter: {}, cond: { opponentAttribute: m[1].toUpperCase() }, atk: Number(m[2]), def: 0, mode: 'add' });
+    } else if ((m = s.match(/^When an Xyz Monster battles another monster, that Xyz Monster gains (\d+) ATK & DEF x its Rank, during damage calculation only/i))) {
+      out.push({ who: 'battling', filter: { frame: 'xyz' }, cond: {}, atk: Number(m[1]), def: Number(m[1]), mode: 'add', perRank: true });
+    } else if ((m = s.match(/^(.+?) monsters gain (\d+) ATK during damage calculation only/i)) && !/\bif\b|\bwhen\b/i.test(m[1])) {
+      out.push({ who: 'battling', filter: filterOf(m[1]), cond: {}, atk: Number(m[2]), def: 0, mode: 'add' });
+    }
+  }
+  battleCache.set(key, out);
+  return out;
+}
+
+// The two monsters of a battle with their ATK and DEF for damage calculation: their current
+// stats (currentStats) plus the battle-only effects on the field. attackerBoard/defenderBoard are
+// 'hostBoard' | 'guestBoard'; targetIndex is null for a direct attack. targetSet: the target was
+// face-down when attacked (it's flipped by the attack). Returns { attacker, target } as card
+// copies (like withCurrentStats), each with battleChanges: [{ name, atk, def }].
+export function battleStats(room, { attackerBoard, attackerIndex, defenderBoard, targetIndex, targetSet = false }) {
+  const flip = (r) => (targetIndex == null || !targetSet ? r : { ...r, [defenderBoard]: { ...r[defenderBoard], m1: r[defenderBoard].m1.map((c, i) => (i === targetIndex ? { ...cardIn(c), set: false } : c)) } });
+  const live = flip(room);
+  const a = withCurrentStats(live, attackerBoard, attackerIndex);
+  const t = targetIndex == null ? null : withCurrentStats(live, defenderBoard, targetIndex);
+  if (!a || !faceUp(a)) return { attacker: a, target: t };
+  const out = { attacker: { ...a, battleChanges: [] }, target: t ? { ...t, set: targetSet || t.set, battleChanges: [] } : null };
+  if (!t) return out;
+  const before = { attacker: a, target: t };
+  const roleOf = (board, index) => (board === attackerBoard && index === attackerIndex ? 'attacker' : board === defenderBoard && index === targetIndex ? 'target' : null);
+  const apply = (role, effect, name) => {
+    const me = before[role], other = before[role === 'attacker' ? 'target' : 'attacker'];
+    const c = effect.cond || {};
+    if (c.targetHigherAtk && !(num(before.target.atk) > num(before.attacker.atk))) return;
+    if (c.targetFaceDown && !targetSet) return;
+    if (c.targetFilter && !matches(before.target, c.targetFilter)) return;
+    if (c.opponentAttribute && other.attribute !== c.opponentAttribute) return;
+    if (effect.role === 'attacker' && role !== 'attacker') return;
+    const card = out[role];
+    let atk = 0, def = 0;
+    if (effect.mode === 'add') { const k = effect.perRank ? num(me.level) : 1; atk = effect.atk * k; def = effect.def * k; }
+    else if (effect.mode === 'set') atk = effect.atk - num(card.atk);
+    else if (effect.mode === 'halfOpponent') atk = Math.floor(num(other.atk) / 2);
+    else if (effect.mode === 'twiceOpponent') atk = num(other.atk) * 2 - num(card.atk);
+    else if (effect.mode === 'opponentOriginal') atk = num(other.baseAtk ?? other.atk);
+    if (!atk && !def) return;
+    card.atk = Math.max(0, num(card.atk) + atk);
+    card.def = Math.max(0, num(card.def) + def);
+    card.battleChanges.push({ name, atk, def });
+  };
+  for (const src of sources(live)) {
+    for (const effect of parseBattleEffects(src.card)) {
+      if (effect.who === 'attacker' || effect.who === 'target') {
+        const role = effect.who;
+        if (matches(before[role], effect.filter || {})) apply(role, effect, src.card.name);
+      } else if (effect.who === 'battling') {
+        for (const role of ['attacker', 'target']) if (matches(before[role], effect.filter || {})) apply(role, effect, src.card.name);
+      } else if (effect.who === 'self') {
+        const role = src.zone === 'm1' ? roleOf(src.board, src.index) : null;
+        if (role) apply(role, effect, src.card.name);
+      } else if (effect.who === 'equipped') {
+        const to = src.card.equippedTo;
+        const role = to ? roleOf(to.board, to.index) : null;
+        if (role) apply(role, effect, src.card.name);
+      }
+    }
+  }
+  return out;
+}
