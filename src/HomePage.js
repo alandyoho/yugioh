@@ -1,5 +1,6 @@
 import React, { Component } from "react"
 import { StyleSheet, View, Dimensions, Image, Text, Animated, TouchableOpacity, TouchableWithoutFeedback, Alert } from 'react-native';
+import { colors, radius } from './ui/theme';
 import { firestore } from '../backend/client';
 import { openDuelInvites, declineDuelInvite } from '../backend/methods';
 import { registerForPushNotifications } from './utils/pushNotifications';
@@ -238,10 +239,10 @@ class HomePage extends Component {
                     <Animated.View style={{ position: "absolute", flex: 1, flexDirection: "row", justifyContent: "center", alignItems: "center", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: "transparent", zIndex: 20 }} ref={v => this.fadeView = v}>
 
                         {/* <Animated.View style={{ position: "absolute", backgroundColor: interpolateColor, flex: 1, flexDirection: "row", justifyContent: "center", alignItems: "center", left: 0, right: 0, top: 0, bottom: 0, zIndex: this.state.FadeViewZIndex }}> */}
-                        <Animated.View style={{ position: "absolute", left: this.animatedValue, top: 0, bottom: 0, width: Dimensions.get("window").width / 2, backgroundColor: 'rgb(230, 77, 61)', justifyContent: "center", alignItems: 'flex-end' }}>
+                        <Animated.View style={{ position: "absolute", left: this.animatedValue, top: 0, bottom: 0, width: Dimensions.get("window").width / 2, backgroundColor: colors.danger, justifyContent: "center", alignItems: 'flex-end' }}>
                             <Image source={require("../assets/loadingGifAdvanced1.png")} style={{ height: 100, width: 50 }} />
                         </Animated.View>
-                        <Animated.View style={{ position: "absolute", right: this.animatedValue, top: 0, bottom: 0, width: Dimensions.get("window").width / 2, backgroundColor: 'rgb(230, 77, 61)', justifyContent: "center", alignItems: 'flex-start' }}>
+                        <Animated.View style={{ position: "absolute", right: this.animatedValue, top: 0, bottom: 0, width: Dimensions.get("window").width / 2, backgroundColor: colors.danger, justifyContent: "center", alignItems: 'flex-start' }}>
                             <Image source={require("../assets/loadingGifAdvanced2.png")} style={{ height: 100, width: 50 }} />
                         </Animated.View>
 
@@ -257,9 +258,9 @@ class HomePage extends Component {
                         onPress={() => this.setState({ deckSelectPageVisible: true })}
                     >
                         <Animated.View style={[{
-                            backgroundColor: 'rgb(130, 69, 91)',
+                            backgroundColor: colors.accent,
                             marginTop: 10,
-                            borderRadius: 10,
+                            borderRadius: radius.control,
                             width: Dimensions.get("window").width - 64,
                             height: 50,
                             alignSelf: "center",
@@ -267,7 +268,7 @@ class HomePage extends Component {
                             alignItems: "center"
                         }, deckConstructorAnimatedStyle]}>
                             <Text style={{
-                                color: 'white',
+                                color: colors.white,
                                 fontWeight: '800',
                                 fontSize: 18,
                             }}>Deck Constructor</Text>
@@ -280,9 +281,9 @@ class HomePage extends Component {
                         onLongPress={() => this.handleLongPress("DuelingRoom")}
                     >
                         <Animated.View style={[{
-                            backgroundColor: 'rgb(130, 69, 91)',
+                            backgroundColor: colors.accent,
                             marginTop: 10,
-                            borderRadius: 10,
+                            borderRadius: radius.control,
                             width: Dimensions.get("window").width - 64,
                             height: 50,
                             alignSelf: "center",
@@ -290,7 +291,7 @@ class HomePage extends Component {
                             alignItems: "center"
                         }, duelingRoomAnimatedStyle]}>
                             <Text style={{
-                                color: 'white',
+                                color: colors.white,
                                 fontWeight: '800',
                                 fontSize: 18,
                             }}>Dueling Room</Text>
@@ -300,14 +301,14 @@ class HomePage extends Component {
                     {/* <Button
                         title="Dueling Room"
                         titleStyle={{
-                            color: 'white',
+                            color: colors.white,
                             fontWeight: '800',
                             fontSize: 18
                         }}
                         buttonStyle={{
-                            backgroundColor: 'rgb(130, 69, 91)',
+                            backgroundColor: colors.accent,
                             marginTop: 10,
-                            borderRadius: 10,
+                            borderRadius: radius.control,
                             width: Dimensions.get("window").width - 64,
                             height: 50,
                             alignSelf: "center"
@@ -346,13 +347,13 @@ class HomePage extends Component {
                             this.setState({ duelingRoomSelectPageVisible: false });
                             this.resetState()
                         }}
-                        dialogStyle={{ width: Dimensions.get('window').width, height: Dimensions.get("window").height * 0.60, backgroundColor: "transparent", borderRadius: 10 }}
+                        dialogStyle={{ width: Dimensions.get('window').width, height: Dimensions.get("window").height * 0.60, backgroundColor: "transparent", borderRadius: radius.card }}
                     >
                         <DialogContent style={{ flex: 1, flexDirection: "row", justifyContent: "center", alignItems: "flex-start", backgroundColor: "transparent" }}>
-                            <Animated.View style={{ flex: 1, zIndex: this.state.duelingRoomSelectPageZPosition, opacity: this.state.duelingRoomSelectPageOpacity, width: Dimensions.get('window').width * 0.88, height: Dimensions.get("window").height * 0.60, backgroundColor: "rgb(255, 253, 255)", borderRadius: 10, padding: 16 }}>
+                            <Animated.View style={{ flex: 1, zIndex: this.state.duelingRoomSelectPageZPosition, opacity: this.state.duelingRoomSelectPageOpacity, width: Dimensions.get('window').width * 0.88, height: Dimensions.get("window").height * 0.60, backgroundColor: colors.surface, borderRadius: radius.card, padding: 16 }}>
                                 <DuelingRoomSelectPage user={user} dismissDuelingRoomSelectPage={() => this.setState({ duelingRoomSelectPageVisible: false })} fadeOutDuelingRoomSelectPage={this.fadeOutDuelingRoomSelectPage} returnToDuel={this.returnToDuel} />
                             </Animated.View>
-                            <Animated.View style={{ flex: 1, zIndex: this.state.deckSelectPopupZPosition, opacity: this.state.deckSelectPopupOpacity, width: Dimensions.get('window').width * 0.88, height: Dimensions.get("window").height * 0.60, backgroundColor: "rgb(255, 253, 255)", borderRadius: 10, padding: 16, position: "absolute" }}>
+                            <Animated.View style={{ flex: 1, zIndex: this.state.deckSelectPopupZPosition, opacity: this.state.deckSelectPopupOpacity, width: Dimensions.get('window').width * 0.88, height: Dimensions.get("window").height * 0.60, backgroundColor: colors.surface, borderRadius: radius.card, padding: 16, position: "absolute" }}>
                                 <DeckSelectPopup user={user} navigation={navigation} dismissDuelingRoomSelectPage={() => this.setState({ duelingRoomSelectPageVisible: false })} updateSelectedDeck={this.props.updateSelectedDeck} resetState={this.resetState} type={this.state.type} disableAudio={this.stopAudio} enableAudio={this.enableAudio} preferences={this.props.preferences} />
                             </Animated.View>
                         </DialogContent>
@@ -384,10 +385,10 @@ class HomePage extends Component {
                         })}
                         width={0.90}
                         height={0.60}
-                        dialogStyle={{ width: Dimensions.get('window').width, heigth: Dimensions.get("window").height * 0.60, backgroundColor: "transparent", borderRadius: 5 }}
+                        dialogStyle={{ width: Dimensions.get('window').width, height: Dimensions.get("window").height * 0.60, backgroundColor: "transparent", borderRadius: radius.card }}
                     >
                         <DialogContent style={{ flex: 1, flexDirection: "row", justifyContent: "center", alignItems: "flex-start", backgroundColor: "transparent" }}>
-                            <View style={{ width: Dimensions.get('window').width * 0.90, heigth: Dimensions.get("window").height * 0.60, backgroundColor: "rgb(255, 253, 255)", borderRadius: 5 }}>
+                            <View style={{ width: Dimensions.get('window').width * 0.90, height: Dimensions.get("window").height * 0.60, backgroundColor: colors.surface, borderRadius: radius.card, overflow: "hidden", paddingTop: 8 }}>
                                 <FriendsPopup user={this.props.user} inviteToDuel={this.inviteToDuel} friendsList={this.props.friendsList} updateFriendsList={this.props.updateFriendsList} addFriendToList={this.props.addFriendToList} />
                             </View>
                         </DialogContent>
@@ -406,7 +407,7 @@ class HomePage extends Component {
                         height={Math.min(Dimensions.get("window").height * 0.85, 600)}
                     // dialogStyle={{ backgroundColor: "transparent", width: Dimensions.get("window").width * 0.80, height: Dimensions.get("window").height * 0.80 }}
                     >
-                        <DialogContent style={{ flex: 1, flexDirection: "row", justifyContent: "center", alignItems: "flex-start", backgroundColor: "white" }}>
+                        <DialogContent style={{ flex: 1, flexDirection: "row", justifyContent: "center", alignItems: "flex-start", backgroundColor: colors.white }}>
                             <EditProfileForm user={this.props.user} updateUser={this.props.updateUser} />
                         </DialogContent>
                     </Dialog>
@@ -420,7 +421,7 @@ class HomePage extends Component {
 const styles = StyleSheet.create({
     panelStyles: {
         flex: 1,
-        backgroundColor: 'white',
+        backgroundColor: colors.white,
         flexDirection: "column",
         justifyContent: "flex-start",
         alignItems: 'center',
@@ -430,7 +431,7 @@ const styles = StyleSheet.create({
     },
     container: {
         flex: 1,
-        backgroundColor: 'black',
+        backgroundColor: colors.text,
         justifyContent: 'center',
         alignItems: 'center'
     },

@@ -41,6 +41,8 @@ const isTrapCard = (card) => !!(card && /Trap/.test(card.type || "") && !/Monste
 const trapActivatesFromHand = (card) => /activate this card from your hand/i.test((card && card.desc) || "")
 import { isXyzMonster, xyzRequirement, countText, materialProblem, asMaterials } from './utils/xyz';
 import { tributesNeeded, canSkipTributes, asTributed } from './utils/tribute';
+import { colors, radius } from './ui/theme';
+import AppButton from './ui/AppButton';
 // Room the phone's status bar and camera cutout take at the top. The card popups (graveyard,
 // banished zone, deck, extra deck) start below it so their drop bands aren't hidden.
 const TOP_INSET = (initialWindowMetrics && initialWindowMetrics.insets.top) || 0
@@ -1657,21 +1659,17 @@ class DraggableDuelingRoomPage extends Component {
                     return (
                         <RNTouchableOpacity key={index} activeOpacity={0.6} onPress={() => this.toggleTribute(index)}
                             accessibilityLabel={`Monster Zone ${index}${isChosen ? ", chosen to Tribute" : ""}`}
-                            style={{ position: "absolute", zIndex: 60, left: c.x - offset.x, top: c.y - offset.y - height, width, height, borderRadius: 10, borderWidth: isChosen || hasMonster ? 3 : 0, borderColor: isChosen ? "#B00020" : "#4A90E2", backgroundColor: isChosen ? "rgba(176, 0, 32, 0.25)" : "transparent" }}>
-                            {isChosen && <Text style={{ position: "absolute", top: -18, alignSelf: "center", fontSize: 11, fontWeight: "bold", color: "#B00020" }}>Tribute</Text>}
+                            style={{ position: "absolute", zIndex: 60, left: c.x - offset.x, top: c.y - offset.y - height, width, height, borderRadius: 10, borderWidth: isChosen || hasMonster ? 3 : 0, borderColor: isChosen ? colors.accent : colors.accentDisabled, backgroundColor: isChosen ? colors.accentSoft : "transparent" }}>
+                            {isChosen && <Text style={{ position: "absolute", top: -18, alignSelf: "center", fontSize: 11, fontWeight: "bold", color: colors.accent }}>Tribute</Text>}
                         </RNTouchableOpacity>
                     )
                 })}
-                <View style={{ position: "absolute", zIndex: 70, top: TOP_INSET + 8, left: 64, right: 8, padding: 12, borderRadius: 12, backgroundColor: "rgba(20, 20, 20, 0.92)" }}>
+                <View style={{ position: "absolute", zIndex: 70, top: TOP_INSET + 8, left: 64, right: 8, padding: 12, borderRadius: radius.card, backgroundColor: colors.toast }}>
                     <Text style={{ color: "#FFF", fontSize: 16, fontWeight: "bold" }}>{`Tribute ${what} ${card.name}`}</Text>
                     <Text style={{ color: "#DDD", fontSize: 14, marginTop: 4 }}>{`Needs ${needed} Tribute${needed === 1 ? "" : "s"}.${skip} Tap your monsters to choose them: ${chosen.length} chosen.`}</Text>
                     <View style={{ flexDirection: "row", justifyContent: "flex-end", marginTop: 10 }}>
-                        <RNTouchableOpacity onPress={this.cancelTributeSummon} style={{ paddingVertical: 8, paddingHorizontal: 16, marginRight: 8, borderRadius: 8, borderWidth: 1, borderColor: "#888" }}>
-                            <Text style={{ color: "#FFF", fontSize: 15 }}>Cancel</Text>
-                        </RNTouchableOpacity>
-                        <RNTouchableOpacity onPress={this.confirmTributeSummon} style={{ paddingVertical: 8, paddingHorizontal: 16, borderRadius: 8, backgroundColor: "#B00020" }}>
-                            <Text style={{ color: "#FFF", fontSize: 15, fontWeight: "bold" }}>{`Tribute ${what}`}</Text>
-                        </RNTouchableOpacity>
+                        <AppButton size="small" variant="text" title="Cancel" textStyle={{ color: colors.white }} onPress={this.cancelTributeSummon} style={{ marginRight: 8 }} />
+                        <AppButton size="small" title={`Tribute ${what}`} onPress={this.confirmTributeSummon} />
                     </View>
                 </View>
             </React.Fragment>
@@ -1694,21 +1692,17 @@ class DraggableDuelingRoomPage extends Component {
                     return (
                         <RNTouchableOpacity key={index} activeOpacity={0.6} onPress={() => this.toggleXyzMaterial(index)}
                             accessibilityLabel={`Monster Zone ${index}${isChosen ? ", chosen" : ""}`}
-                            style={{ position: "absolute", zIndex: 60, left: c.x - offset.x, top: c.y - offset.y - height, width, height, borderRadius: 10, borderWidth: isChosen || fits ? 3 : 0, borderColor: isChosen ? "#FFD700" : "#1E90FF", backgroundColor: isChosen ? "rgba(255, 215, 0, 0.25)" : "transparent" }}>
-                            {index === anchor && <Text style={{ position: "absolute", top: -18, alignSelf: "center", fontSize: 11, fontWeight: "bold", color: "#B8860B" }}>{card.name.length > 14 ? "Xyz" : card.name}</Text>}
+                            style={{ position: "absolute", zIndex: 60, left: c.x - offset.x, top: c.y - offset.y - height, width, height, borderRadius: 10, borderWidth: isChosen || fits ? 3 : 0, borderColor: isChosen ? colors.accent : colors.accentDisabled, backgroundColor: isChosen ? colors.accentSoft : "transparent" }}>
+                            {index === anchor && <Text style={{ position: "absolute", top: -18, alignSelf: "center", fontSize: 11, fontWeight: "bold", color: colors.accent }}>{card.name.length > 14 ? "Xyz" : card.name}</Text>}
                         </RNTouchableOpacity>
                     )
                 })}
-                <View style={{ position: "absolute", zIndex: 70, top: TOP_INSET + 8, left: 64, right: 8, padding: 12, borderRadius: 12, backgroundColor: "rgba(20, 20, 20, 0.92)" }}>
+                <View style={{ position: "absolute", zIndex: 70, top: TOP_INSET + 8, left: 64, right: 8, padding: 12, borderRadius: radius.card, backgroundColor: colors.toast }}>
                     <Text style={{ color: "#FFF", fontSize: 16, fontWeight: "bold" }}>{`Xyz Summon ${card.name}`}</Text>
                     <Text style={{ color: "#DDD", fontSize: 14, marginTop: 4 }}>{`Needs ${what}. Tap your monsters to choose them: ${chosen.length} chosen.`}</Text>
                     <View style={{ flexDirection: "row", justifyContent: "flex-end", marginTop: 10 }}>
-                        <RNTouchableOpacity onPress={this.cancelXyzSummon} style={{ paddingVertical: 8, paddingHorizontal: 16, marginRight: 8, borderRadius: 8, borderWidth: 1, borderColor: "#888" }}>
-                            <Text style={{ color: "#FFF", fontSize: 15 }}>Cancel</Text>
-                        </RNTouchableOpacity>
-                        <RNTouchableOpacity onPress={this.confirmXyzSummon} style={{ paddingVertical: 8, paddingHorizontal: 16, borderRadius: 8, backgroundColor: "#B8860B" }}>
-                            <Text style={{ color: "#FFF", fontSize: 15, fontWeight: "bold" }}>Xyz Summon</Text>
-                        </RNTouchableOpacity>
+                        <AppButton size="small" variant="text" title="Cancel" textStyle={{ color: colors.white }} onPress={this.cancelXyzSummon} style={{ marginRight: 8 }} />
+                        <AppButton size="small" title="Xyz Summon" onPress={this.confirmXyzSummon} />
                     </View>
                 </View>
             </React.Fragment>
@@ -2197,9 +2191,9 @@ class DraggableDuelingRoomPage extends Component {
                             <RNTouchableOpacity
                                 onPress={this.inviteBot}
                                 disabled={this.state.invitingBot || this.state.botInvited}
-                                style={{ marginTop: 20, paddingVertical: 12, paddingHorizontal: 24, borderRadius: 8, borderWidth: 1, borderColor: "#FFF", flexDirection: "row", alignItems: "center", opacity: this.state.invitingBot || this.state.botInvited ? 0.6 : 1 }}>
+                                style={{ marginTop: 20, minHeight: 48, paddingHorizontal: 24, borderRadius: radius.control, backgroundColor: colors.accent, flexDirection: "row", alignItems: "center", opacity: this.state.invitingBot || this.state.botInvited ? 0.6 : 1 }}>
                                 {this.state.invitingBot && <ActivityIndicator color={"#FFF"} style={{ marginRight: 10 }} />}
-                                <Text style={{ color: "#FFF", fontSize: 18, fontWeight: "600" }}>{this.state.botInvited ? "Bot is joining..." : this.state.invitingBot ? "Starting bot..." : "Play against the bot"}</Text>
+                                <Text style={{ color: "#FFF", fontSize: 16, fontWeight: "800" }}>{this.state.botInvited ? "Bot is joining..." : this.state.invitingBot ? "Starting bot..." : "Play against the bot"}</Text>
                             </RNTouchableOpacity>
                         )}
                     </Animated.View>
@@ -2302,11 +2296,11 @@ class DraggableDuelingRoomPage extends Component {
                             <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'center', alignItems: 'center', flex: 1, borderRadius: 10, borderWidth: 1 }} onLayout={this.storeZoneLocations} ref={view => { this[`_banishedZone0`] = view; }}>
                             </View>
                         </TouchableOpacity>
-                        <View style={{ ...styles.viewStyles, borderColor: boardsRetrieved === true && this.state[thisBoard].st[6].highlighted ? "red" : "black" }} onLayout={this.storeZoneLocations} collapsable={false} ref={view => { this[`_st6`] = view; }}>
+                        <View style={{ ...styles.viewStyles, borderColor: boardsRetrieved === true && this.state[thisBoard].st[6].highlighted ? colors.accent : "black" }} onLayout={this.storeZoneLocations} collapsable={false} ref={view => { this[`_st6`] = view; }}>
                             {boardsRetrieved === true && this.state[thisBoard].st[6].exists && <DraggableCardOnField  {...draggableCardOnFieldProps} zoneLocation={["st", 6]} item={this.state[thisBoard].st[6]} />}
                         </View>
                         {[1, 2, 3, 4, 5].map(cardIndex => (
-                            <View key={cardIndex} style={{ ...styles.viewStyles, borderColor: boardsRetrieved === true && this.state[thisBoard].m1[cardIndex].highlighted ? "red" : "black" }} onLayout={this.storeZoneLocations} collapsable={false} ref={view => { this[`_m1${cardIndex}`] = view }}>
+                            <View key={cardIndex} style={{ ...styles.viewStyles, borderColor: boardsRetrieved === true && this.state[thisBoard].m1[cardIndex].highlighted ? colors.accent : "black" }} onLayout={this.storeZoneLocations} collapsable={false} ref={view => { this[`_m1${cardIndex}`] = view }}>
                                 {boardsRetrieved === true && this.state[thisBoard].m1[cardIndex].exists && <DraggableCardOnField  {...draggableCardOnFieldProps} zoneLocation={["m1", cardIndex]} item={this.state[thisBoard].m1[cardIndex]} />}
                             {boardsRetrieved === true && <StatBadge stats={this.statsAt(thisBoard, cardIndex)} />}
                             {boardsRetrieved === true && <RestrictionTag card={this.state[thisBoard].m1[cardIndex]} turn={this.state.duel && this.state.duel.turn} context={{ own: this.state[thisBoard], other: this.state[thatBoard] }} />}
@@ -2322,7 +2316,7 @@ class DraggableDuelingRoomPage extends Component {
                             <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'center', alignItems: 'center', flex: 1, borderRadius: 10, borderWidth: 1 }} onLayout={this.storeZoneLocations} collapsable={false} ref={view => { this[`_extraDeck0`] = view; }}>
                             </View>
                         </TouchableOpacity>
-                        {[1, 2, 3, 4, 5].map(cardIndex => (<View key={cardIndex} style={{ ...styles.viewStyles, borderColor: boardsRetrieved === true && this.state[thisBoard].st[cardIndex].highlighted ? "red" : "black" }} onLayout={this.storeZoneLocations} collapsable={false} ref={view => { this[`_st${cardIndex}`] = view; }}>
+                        {[1, 2, 3, 4, 5].map(cardIndex => (<View key={cardIndex} style={{ ...styles.viewStyles, borderColor: boardsRetrieved === true && this.state[thisBoard].st[cardIndex].highlighted ? colors.accent : "black" }} onLayout={this.storeZoneLocations} collapsable={false} ref={view => { this[`_st${cardIndex}`] = view; }}>
                             {boardsRetrieved && this.state[thisBoard].st[cardIndex].exists && <DraggableCardOnField {...draggableCardOnFieldProps} storedCards={this.props.storedCards} zoneLocation={["st", cardIndex]} item={this.state[thisBoard].st[cardIndex]} />}
                         </View>))}
                         <TouchableOpacity style={{ ...styles.viewStyles, borderWidth: 0 }} onPress={this.presentDeckOptions} onLongPress={this.handleDeckLongPress} disabled={boardsRetrieved && this.state.mainDeck.length === 0}>

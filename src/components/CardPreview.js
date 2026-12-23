@@ -3,8 +3,10 @@ import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-nati
 import { FadeScaleImage } from '../ComplexComponents';
 import { statusOf, limitOf } from '../../server/shared/banlist';
 import { CARD_ASPECT } from '../utils/cardSize';
+import { colors } from '../ui/theme';
+import AppButton from '../ui/AppButton';
 
-const ACCENT = 'rgb(130, 69, 91)';
+const ACCENT = colors.accent;
 
 // "Spellcaster / Effect · DARK · Level 7 · ATK 2500 / DEF 2100", or "Equip Spell".
 export function cardFacts(card) {
@@ -32,12 +34,9 @@ export default function CardPreview({ card, copies, onAdd, onClose }) {
         <Text style={styles.desc}>{card.desc}</Text>
       </ScrollView>
       <View style={styles.buttons}>
-        <TouchableOpacity onPress={onClose} style={[styles.button, styles.secondary]} accessibilityRole="button" accessibilityLabel="Close">
-          <Text style={[styles.buttonText, { color: ACCENT }]}>Close</Text>
-        </TouchableOpacity>
-        <TouchableOpacity onPress={() => onAdd(card)} disabled={full} style={[styles.button, full && { opacity: 0.4 }]} accessibilityRole="button" accessibilityLabel={`Add ${card.name} to the deck`}>
-          <Text style={styles.buttonText}>{full ? `${copies} in deck (max)` : copies ? `Add (${copies} in deck)` : 'Add to deck'}</Text>
-        </TouchableOpacity>
+        <AppButton variant="secondary" title="Close" style={{ flex: 1 }} onPress={onClose} accessibilityLabel="Close" />
+        <AppButton title={full ? `${copies} in deck (max)` : copies ? `Add (${copies} in deck)` : 'Add to deck'} style={{ flex: 1 }} disabled={full}
+          onPress={() => onAdd(card)} accessibilityLabel={`Add ${card.name} to the deck`} />
       </View>
     </View>
   );
@@ -46,11 +45,11 @@ export default function CardPreview({ card, copies, onAdd, onClose }) {
 const styles = StyleSheet.create({
   wrap: { flex: 1 },
   name: { fontSize: 20, fontWeight: '800', marginTop: 10, textAlign: 'center', paddingHorizontal: 16 },
-  facts: { fontSize: 13, color: '#555', marginTop: 4, textAlign: 'center', paddingHorizontal: 16 },
-  status: { fontSize: 14, fontWeight: '700', color: '#8B0000', marginTop: 6 },
-  desc: { fontSize: 14, lineHeight: 20, color: '#222', marginTop: 10, paddingHorizontal: 18 },
-  buttons: { flexDirection: 'row', justifyContent: 'center', paddingVertical: 8 },
+  facts: { fontSize: 13, color: colors.textMuted, marginTop: 4, textAlign: 'center', paddingHorizontal: 16 },
+  status: { fontSize: 14, fontWeight: '700', color: colors.danger, marginTop: 6 },
+  desc: { fontSize: 14, lineHeight: 20, color: colors.text, marginTop: 10, paddingHorizontal: 18 },
+  buttons: { flexDirection: 'row', gap: 10, paddingVertical: 8 },
   button: { flex: 1, maxWidth: 170, marginHorizontal: 6, paddingVertical: 10, borderRadius: 20, backgroundColor: ACCENT, alignItems: 'center' },
-  secondary: { backgroundColor: '#FFF', borderWidth: 1, borderColor: ACCENT },
-  buttonText: { color: '#FFF', fontWeight: '800' },
+  secondary: { backgroundColor: colors.white, borderWidth: 1, borderColor: ACCENT },
+  buttonText: { color: colors.white, fontWeight: '800' },
 });

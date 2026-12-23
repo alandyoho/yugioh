@@ -76,6 +76,7 @@ function AuthFlow() {
         headerTitle: '',
         headerShadowVisible: false,
         headerStyle: { backgroundColor: theme.colors.white },
+        contentStyle: { backgroundColor: theme.colors.white },
         headerBackButtonDisplayMode: 'minimal',
         headerBackImageSource: require('./assets/icons/back.png'),
       }}

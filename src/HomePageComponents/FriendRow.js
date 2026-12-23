@@ -1,10 +1,9 @@
 import React, { Component } from "react"
 
-import { View, FlatList, Text, StyleSheet, Dimensions, Image, Animated, TouchableOpacity } from "react-native"
-import Icon from "@expo/vector-icons/Feather"
-import defaultAvatarImage from "../../assets/default-image.jpg"
+import { Animated } from "react-native"
+import PlayerRowLayout from "./PlayerRowLayout"
+import AppButton from "../ui/AppButton"
 
-let FriendRequestLoadingSmall = require("../../assets/friendRequestLoadingSmall.gif")
 
 export default class FriendRow extends Component {
     constructor() {
@@ -34,67 +33,14 @@ export default class FriendRow extends Component {
         }, 1000)
     }
     render() {
-        const { username, imageURL } = this.props.item
+        const { username } = this.props.item
         return (
-            <View style={{ width: "100%", height: 120, flexDirection: "row" }}>
-                <Animated.View
-                    style={{ opacity: this.state.contentOpacity, flexDirection: "row", width: "100%", height: 80 }}
-                >
-                    <Image
-                        style={{
-                            width: 80,
-                            height: 80,
-                            borderRadius: 40,
-                            borderColor: "#000000",
-                            marginLeft: "5%"
-                        }}
-                        onLoad={this.handleContentLoad}
-                        source={imageURL ? { uri: imageURL } : defaultAvatarImage} />
-                    <View style={{ flexDirection: "column", justifyContent: "flex-start", alignItems: "flex-start" }}>
-                        <Animated.Text
-                            style={{
-                                fontWeight: 'bold',
-                                backgroundColor: 'transparent',
-                                fontSize: 18,
-                                left: 20,
-                            }}
-                        >{username}</Animated.Text>
-                    </View>
-                    {this.props.onInvite &&
-                        <TouchableOpacity onPress={() => this.props.onInvite(this.props.item)} style={styles.duelPill}
-                            accessibilityRole="button" accessibilityLabel={`Invite ${username} to a duel`}>
-                            <Icon name="zap" size={14} color="#FFF" style={{ marginRight: 5 }} />
-                            <Text style={styles.duelText}>Duel</Text>
-                        </TouchableOpacity>}
-                </Animated.View>
-                <Animated.Image
-                    pointerEvents="none"
-                    resizeMode={"cover"}
-                    onLoad={this.fadeInLoadingImage}
-                    style={{
-                        width: "100%", height: "80%", position: "absolute", left: 0, top: 0, opacity: this.state.loadingImageOpacity, zIndex: 10
-                    }}
-                    source={FriendRequestLoadingSmall} />
-            </View>
+            <PlayerRowLayout item={this.props.item} contentOpacity={this.state.contentOpacity} loadingOpacity={this.state.loadingImageOpacity}
+                onImageLoad={this.handleContentLoad} onLoadingImageLoad={this.fadeInLoadingImage}>
+                {this.props.onInvite &&
+                    <AppButton size="small" icon="zap" title="Duel" onPress={() => this.props.onInvite(this.props.item)}
+                        accessibilityLabel={`Invite ${username} to a duel`} />}
+            </PlayerRowLayout>
         )
     }
 }
-
-const styles = StyleSheet.create({
-    duelPill: {
-        marginLeft: "auto",
-        marginRight: "5%",
-        alignSelf: "center",
-        flexDirection: "row",
-        alignItems: "center",
-        backgroundColor: "rgb(130, 69, 91)",
-        paddingVertical: 8,
-        paddingHorizontal: 14,
-        borderRadius: 16,
-    },
-    duelText: {
-        color: "#FFF",
-        fontWeight: "700",
-        fontSize: 14,
-    },
-})

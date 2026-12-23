@@ -112,7 +112,7 @@ class Login extends Component {
             </Button>
 
             <Button onPress={() => navigation.navigate('Forgot')}>
-              <Text gray caption center style={{ textDecorationLine: 'underline' }}>
+              <Text primary semibold center>
                 Forgot your password?
               </Text>
             </Button>

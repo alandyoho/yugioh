@@ -5,6 +5,7 @@ import { auth } from "../backend/client"
 import { unregisterPushNotifications } from "./utils/pushNotifications"
 import defaultAvatarImage from "../assets/default-image.jpg"
 import Icon from '@expo/vector-icons/Feather'
+import { colors } from './ui/theme';
 
 // The slide-out menu. On the home page: the player at the top (tap for Profile), then
 // Friends and Preferences, with Log Out kept apart at the bottom. Elsewhere it holds one way back.
@@ -35,8 +36,8 @@ export default class CustomSideMenu extends Component {
     }
     renderRow = ({ icon, label, onPress, danger, busy, disabled }) => (
         <TouchableOpacity key={label} onPress={onPress} disabled={disabled} style={styles.row} accessibilityRole="button" accessibilityLabel={label}>
-            {busy ? <ActivityIndicator size="small" color="#222" style={styles.rowIcon} /> :
-                <Icon name={icon} size={20} color={danger ? DANGER : "#222"} style={styles.rowIcon} />}
+            {busy ? <ActivityIndicator size="small" color={colors.text} style={styles.rowIcon} /> :
+                <Icon name={icon} size={20} color={danger ? DANGER : colors.text} style={styles.rowIcon} />}
             <Text style={[styles.rowText, danger && { color: DANGER }]} numberOfLines={1}>{label}</Text>
         </TouchableOpacity>
     )
@@ -87,12 +88,12 @@ export default class CustomSideMenu extends Component {
     }
 }
 
-const DANGER = "#C0392B"
+const DANGER = colors.danger
 
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: "#FFF",
+        backgroundColor: colors.white,
     },
     column: {
         flex: 1,
@@ -111,7 +112,7 @@ const styles = StyleSheet.create({
         height: 52,
         borderRadius: 26,
         marginRight: 12,
-        backgroundColor: "#EEE",
+        backgroundColor: colors.surfaceAlt,
     },
     name: {
         fontSize: 17,
@@ -120,12 +121,12 @@ const styles = StyleSheet.create({
     },
     subtle: {
         fontSize: 13,
-        color: "#888",
+        color: colors.textMuted,
         marginTop: 2,
     },
     divider: {
         height: StyleSheet.hairlineWidth,
-        backgroundColor: "#DDD",
+        backgroundColor: colors.border,
         marginVertical: 8,
         marginHorizontal: 8,
     },
@@ -142,7 +143,7 @@ const styles = StyleSheet.create({
     rowText: {
         fontSize: 17,
         fontWeight: "600",
-        color: "#222",
+        color: colors.text,
         flexShrink: 1,
     },
 });

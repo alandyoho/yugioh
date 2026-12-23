@@ -3,9 +3,10 @@ import { StyleSheet, View, Text, TouchableOpacity, FlatList, Image } from 'react
 import Icon from '@expo/vector-icons/Feather'
 import { returnAvailableDuels, findActiveDuel } from "../../backend/methods"
 import defaultAvatarImage from "../../assets/default-image.jpg"
+import { colors } from '../ui/theme';
+import AppButton from '../ui/AppButton';
 
-const ACCENT = 'rgb(130, 69, 91)'
-const GREEN = 'rgb(46, 125, 50)'
+const ACCENT = colors.accent
 
 export default class DuelingRoomSelectPage extends Component {
     constructor() {
@@ -60,7 +61,7 @@ export default class DuelingRoomSelectPage extends Component {
                 style={{
                     height: StyleSheet.hairlineWidth,
                     width: "100%",
-                    backgroundColor: "#BBB",
+                    backgroundColor: colors.border,
                 }}
             />
         );
@@ -99,16 +100,9 @@ export default class DuelingRoomSelectPage extends Component {
                 </View>
                 <View style={styles.buttonBar}>
                     {activeDuel &&
-                        <TouchableOpacity style={[styles.barButton, { backgroundColor: GREEN, marginBottom: 8 }]} onPress={() => this.props.returnToDuel(activeDuel)}
-                            accessibilityRole="button" accessibilityLabel={`Return to your duel with ${activeDuel.opponentName}`}>
-                            <Icon name="corner-up-left" size={18} color="#FFF" />
-                            <Text style={styles.barButtonText} numberOfLines={1}>Resume duel with {activeDuel.opponentName}</Text>
-                        </TouchableOpacity>}
-                    <TouchableOpacity style={[styles.barButton, { backgroundColor: ACCENT }]} onPress={this.hostDuel}
-                        accessibilityRole="button" accessibilityLabel="Create Room">
-                        <Icon name="plus" size={18} color="#FFF" />
-                        <Text style={styles.barButtonText}>Create Room</Text>
-                    </TouchableOpacity>
+                        <AppButton icon="corner-up-left" title={`Resume duel with ${activeDuel.opponentName}`} style={{ marginBottom: 8 }}
+                            onPress={() => this.props.returnToDuel(activeDuel)} accessibilityLabel={`Return to your duel with ${activeDuel.opponentName}`} />}
+                    <AppButton icon="plus" title="Create Room" variant={activeDuel ? "secondary" : "primary"} onPress={this.hostDuel} accessibilityLabel="Create Room" />
                 </View>
             </View>
         )
@@ -127,7 +121,7 @@ const styles = StyleSheet.create({
     },
     hint: {
         fontSize: 12,
-        color: "#777",
+        color: colors.textMuted,
         marginTop: 2,
     },
     listArea: {
@@ -155,7 +149,7 @@ const styles = StyleSheet.create({
         height: 40,
         borderRadius: 20,
         marginRight: 12,
-        backgroundColor: "#EEE",
+        backgroundColor: colors.surfaceAlt,
     },
     rowTitle: {
         fontSize: 17,
@@ -168,13 +162,13 @@ const styles = StyleSheet.create({
         backgroundColor: ACCENT,
     },
     joinText: {
-        color: "#FFF",
+        color: colors.white,
         fontWeight: "800",
     },
     buttonBar: {
         paddingTop: 10,
         borderTopWidth: StyleSheet.hairlineWidth,
-        borderTopColor: "#BBB",
+        borderTopColor: colors.border,
     },
     barButton: {
         height: 46,
@@ -185,7 +179,7 @@ const styles = StyleSheet.create({
         paddingHorizontal: 12,
     },
     barButtonText: {
-        color: "#FFF",
+        color: colors.white,
         fontSize: 15,
         fontWeight: "800",
         marginLeft: 6,

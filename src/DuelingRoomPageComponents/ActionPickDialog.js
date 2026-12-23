@@ -1,5 +1,6 @@
 import React, { Component } from "react"
 import { View, Text, Modal, TouchableOpacity, StyleSheet, Image, ScrollView } from "react-native"
+import { colors, radius } from '../ui/theme';
 
 const CARD_BACK = require("../../assets/default_card.png")
 
@@ -77,21 +78,21 @@ export default class ActionPickDialog extends Component {
 }
 
 const styles = StyleSheet.create({
-    dim: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "center", alignItems: "center" },
-    box: { width: "92%", maxWidth: 420, maxHeight: "85%", backgroundColor: "#FFF", borderRadius: 14, padding: 16 },
-    title: { fontSize: 22, fontWeight: "900", color: "#1B5E20" },
+    dim: { flex: 1, backgroundColor: colors.overlay, justifyContent: "center", alignItems: "center" },
+    box: { width: "92%", maxWidth: 420, maxHeight: "85%", backgroundColor: colors.white, borderRadius: radius.card, padding: 16 },
+    title: { fontSize: 22, fontWeight: "800", color: colors.text },
     subtitle: { fontSize: 15, fontWeight: "700", marginTop: 2, marginBottom: 4 },
     list: { flexGrow: 0 },
-    prompt: { fontSize: 14, color: "#333", marginTop: 8, marginBottom: 4 },
+    prompt: { fontSize: 14, color: colors.text, marginTop: 8, marginBottom: 4 },
     targets: { paddingVertical: 4 },
     target: { width: 92, marginRight: 8, alignItems: "center", borderRadius: 8, padding: 3, borderWidth: 3, borderColor: "transparent" },
-    on: { borderColor: "#1B5E20", backgroundColor: "#E8F5E9" },
+    on: { borderColor: colors.accent, backgroundColor: colors.accentSoft },
     targetImage: { width: 70, height: 100 },
     targetName: { fontSize: 11, fontWeight: "700", textAlign: "center", marginTop: 4 },
     buttons: { flexDirection: "row", justifyContent: "flex-end", alignItems: "center", marginTop: 12 },
     small: { paddingHorizontal: 16, paddingVertical: 10, minHeight: 44, justifyContent: "center" },
-    smallText: { fontSize: 15, fontWeight: "600", color: "#555" },
-    go: { backgroundColor: "#1B5E20", borderRadius: 8, paddingHorizontal: 18, minHeight: 44, justifyContent: "center", marginLeft: 8 },
+    smallText: { fontSize: 15, fontWeight: "800", color: colors.accent },
+    go: { backgroundColor: colors.accent, borderRadius: radius.control, paddingHorizontal: 18, minHeight: 44, justifyContent: "center", marginLeft: 8 },
     off: { opacity: 0.4 },
-    goText: { color: "#FFF", fontSize: 15, fontWeight: "800" },
+    goText: { color: colors.white, fontSize: 15, fontWeight: "800" },
 })

@@ -13,6 +13,7 @@ import CARDS from "./cards.js"
 import Dialog, { DialogContent, DialogTitle, DialogFooter, DialogButton, ScaleAnimation, SlideAnimation } from './components/Dialog';
 import ExaminePopupContent from "./ExaminePopupContents"
 import { DeckRulesNote, explainAddResult } from "./DeckRulesNote"
+import { colors } from './ui/theme';
 
 class ExtraDeckDeckConstructor extends Component {
     constructor(props) {
@@ -190,7 +191,7 @@ class ExtraDeckDeckConstructor extends Component {
                 </View>
                 {this.state.shaking &&
                     <View style={styles.editBar}>
-                        <Icon name="move" size={16} color="#FFF" />
+                        <Icon name="move" size={16} color={colors.white} />
                         <Text style={styles.editBarText}>Drag to move · tap the red X to remove</Text>
                         <TouchableOpacity onPress={this.toggleDeleteMode} accessibilityRole="button" accessibilityLabel="Done"
                             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} style={styles.editBarButton}>
@@ -211,7 +212,7 @@ class ExtraDeckDeckConstructor extends Component {
                             
                             fontWeight: "800",
                             fontSize: 20,
-                            backgroundColor: "#FFF"
+                            backgroundColor: colors.white
                         }}>{title}: {this.state.quantities.monstersQuant} cards</Text>
                     )}
                     sections={[
@@ -272,23 +273,23 @@ const styles = StyleSheet.create({
         paddingLeft: 14,
         paddingRight: 8,
         borderRadius: 12,
-        backgroundColor: "rgb(130, 69, 91)",
+        backgroundColor: colors.accent,
     },
     editBarText: {
         flex: 1,
-        color: "#FFF",
+        color: colors.white,
         fontSize: 13,
         fontWeight: "600",
         marginLeft: 8,
     },
     editBarButton: {
-        backgroundColor: "#FFF",
-        borderRadius: 16,
+        backgroundColor: colors.white,
+        borderRadius: 10,
         paddingVertical: 7,
         paddingHorizontal: 18,
     },
     editBarButtonText: {
-        color: "rgb(130, 69, 91)",
+        color: colors.accent,
         fontWeight: "800",
         fontSize: 15,
     },
@@ -298,8 +299,8 @@ const styles = StyleSheet.create({
         color: "#6F8FA9"
     },
     deckSearchContainer: {
-        shadowColor: 'black',
-        backgroundColor: "#FFF",
+        shadowColor: colors.text,
+        backgroundColor: colors.white,
         shadowOffset: { height: 5, width: 5 },
         shadowOpacity: 0.4,
         shadowRadius: 5,
@@ -318,13 +319,13 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
         borderWidth: 2,
-        borderColor: '#fff',
+        borderColor: colors.white,
         borderRadius: 10,
     },
     
     container: {
         flex: 1,
-        backgroundColor: '#FFF',
+        backgroundColor: colors.white,
         marginBottom: 50
     },
     listItem: {
@@ -348,7 +349,7 @@ const styles = StyleSheet.create({
     },
     panelStyles: {
         flex: 1,
-        backgroundColor: 'white',
+        backgroundColor: colors.white,
         flexDirection: "column",
         justifyContent: "flex-start",
         alignItems: 'center',

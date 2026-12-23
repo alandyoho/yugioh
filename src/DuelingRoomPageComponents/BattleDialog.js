@@ -2,6 +2,7 @@ import React, { Component } from "react"
 import { View, Text, Modal, TouchableOpacity, StyleSheet, Image, ScrollView } from "react-native"
 import { resolveBattle, describeBattle, atkOf, defOf } from "../utils/battle"
 import { describeChanges } from "../../server/shared/stats"
+import { colors, radius } from '../ui/theme';
 
 const CARD_BACK = require("../../assets/default_card.png")
 
@@ -99,30 +100,30 @@ export default class BattleDialog extends Component {
 }
 
 const styles = StyleSheet.create({
-    dim: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "center", alignItems: "center" },
-    box: { width: "90%", maxWidth: 400, backgroundColor: "#FFF", borderRadius: 14, padding: 16 },
-    title: { fontSize: 22, fontWeight: "900", color: "#B00020" },
+    dim: { flex: 1, backgroundColor: colors.overlay, justifyContent: "center", alignItems: "center" },
+    box: { width: "90%", maxWidth: 400, backgroundColor: colors.white, borderRadius: radius.card, padding: 16 },
+    title: { fontSize: 22, fontWeight: "800", color: colors.text },
     attacker: { fontSize: 15, fontWeight: "700", marginTop: 2, marginBottom: 8 },
-    changes: { fontSize: 12, color: "#1B5E20", marginTop: -6, marginBottom: 8 },
-    prompt: { fontSize: 14, color: "#333", marginBottom: 6 },
+    changes: { fontSize: 12, color: colors.success, marginTop: -6, marginBottom: 8 },
+    prompt: { fontSize: 14, color: colors.text, marginBottom: 6 },
     targets: { paddingVertical: 4 },
     target: { width: 92, marginRight: 8, alignItems: "center" },
     targetImage: { width: 70, height: 100 },
     sideways: { transform: [{ rotate: "90deg" }] },
     targetName: { fontSize: 11, fontWeight: "700", textAlign: "center", marginTop: 4 },
-    targetStats: { fontSize: 11, color: "#555" },
-    targetWarning: { fontSize: 10, color: "#B00020", fontWeight: "800", textAlign: "center" },
-    link: { marginTop: 8, fontSize: 13, color: "#1E5BD8", textAlign: "center" },
+    targetStats: { fontSize: 11, color: colors.textMuted },
+    targetWarning: { fontSize: 10, color: colors.danger, fontWeight: "800", textAlign: "center" },
+    link: { marginTop: 8, fontSize: 14, fontWeight: "700", color: colors.accent, textAlign: "center" },
     heading: { fontSize: 16, fontWeight: "800", marginBottom: 6 },
     line: { fontSize: 15, marginVertical: 2 },
-    note: { fontSize: 13, color: "#555", marginTop: 6 },
+    note: { fontSize: 13, color: colors.textMuted, marginTop: 6 },
     warning: { fontSize: 13, color: "#8A5A00", backgroundColor: "#FFF4D6", borderRadius: 6, padding: 6, marginVertical: 6 },
-    button: { marginTop: 10, borderRadius: 8, paddingVertical: 11, alignItems: "center" },
-    attack: { backgroundColor: "#B00020" },
-    plain: { borderWidth: 1, borderColor: "#000" },
-    buttonText: { color: "#FFF", fontSize: 16, fontWeight: "800" },
-    plainText: { color: "#000", fontSize: 14, fontWeight: "600" },
+    button: { marginTop: 10, borderRadius: radius.control, minHeight: 48, justifyContent: "center", alignItems: "center" },
+    attack: { backgroundColor: colors.accent },
+    plain: { borderWidth: 1.5, borderColor: colors.accent },
+    buttonText: { color: colors.white, fontSize: 16, fontWeight: "800" },
+    plainText: { color: colors.accent, fontSize: 16, fontWeight: "800" },
     row: { flexDirection: "row", justifyContent: "center", marginTop: 8 },
     small: { paddingHorizontal: 16, paddingVertical: 6 },
-    smallText: { fontSize: 15, fontWeight: "600", color: "#555" },
+    smallText: { fontSize: 15, fontWeight: "800", color: colors.accent },
 })
