@@ -44,6 +44,8 @@ import { colors, radius } from './ui/theme';
 import AppButton from './ui/AppButton';
 // Room the phone's status bar and camera cutout take at the top. The card popups (graveyard,
 // banished zone, deck, extra deck) start below it so their drop bands aren't hidden.
+// Space between each player's Life Points and the zones around it.
+const LP_GAP = 10
 const TOP_INSET = (initialWindowMetrics && initialWindowMetrics.insets.top) || 0
 // Height of the Xyz Material pictures under an examined card.
 const XYZ_MATERIAL_HEIGHT = () => Dimensions.get("window").height * 0.15
@@ -2221,7 +2223,7 @@ class DraggableDuelingRoomPage extends Component {
                             <View key={cardIndex} style={{ ...styles.viewStyles, borderColor: "transparent" }}>
                             </View>
                         ))}
-                        <View ref={view => this.userInfoView = view} style={{ position: "absolute", bottom: HAND_SPACE + 2 * boardLayout().zone, left: 0, flexDirection: "column", justifyContent: "center", alignItems: "center", backgroundColor: "transparent", right: null, zIndex: 50 }}>
+                        <View ref={view => this.userInfoView = view} style={{ position: "absolute", bottom: HAND_SPACE + 2 * boardLayout().zone + LP_GAP, left: LP_GAP, flexDirection: "column", justifyContent: "center", alignItems: "center", backgroundColor: "transparent", right: null, zIndex: 50 }}>
                             {boardsRetrieved && <LifePointsCounter lifePoints={this.state[thisBoard].lifePoints} soundEnabled={!!(this.props.preferences && this.props.preferences.soundEffectsEnabled)} onDamage={this.flashDamage} onPress={() => this.openLifePoints("me")} style={{ marginBottom: 4 }} />}
                             <FadeScaleText style={{
                                 fontWeight: 'bold',
@@ -2231,7 +2233,7 @@ class DraggableDuelingRoomPage extends Component {
                             }} title={this.props.user.username} />
                         </View>
 
-                        <View style={{ position: "absolute", top: -boardLayout().zone, right: 0, flexDirection: "column", justifyContent: "center", alignItems: "center" }}>
+                        <View style={{ position: "absolute", top: -boardLayout().zone + LP_GAP, right: LP_GAP, flexDirection: "column", justifyContent: "center", alignItems: "center" }}>
                             {this.state.opponentData &&
                                 <React.Fragment>
                                     {boardsRetrieved && <LifePointsCounter lifePoints={this.state[thatBoard].lifePoints} soundEnabled={!!(this.props.preferences && this.props.preferences.soundEffectsEnabled)} onPress={() => this.openLifePoints("them")} style={{ marginBottom: 4 }} />}
