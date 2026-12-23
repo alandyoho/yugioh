@@ -1,20 +1,12 @@
 import React, { Component } from "react"
-import { ScrollView, StyleSheet, View, Dimensions, Image, Text, Animated, ActivityIndicator } from 'react-native';
+import { StyleSheet, View, Image, Text, ActivityIndicator, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { TouchableOpacity } from "react-native-gesture-handler";
 import { auth } from "../backend/client"
-import * as Haptics from 'expo-haptics';
 import defaultAvatarImage from "../assets/default-image.jpg"
-import Icon from '@expo/vector-icons/MaterialCommunityIcons'
+import Icon from '@expo/vector-icons/Feather'
 
-import FriendsIcon from '@expo/vector-icons/FontAwesome5'
-
-import SettingsIcon from '@expo/vector-icons/Octicons'
-
-import LogOutIcon from '@expo/vector-icons/SimpleLineIcons'
-
-import BackIcon from '@expo/vector-icons/Entypo'
-
+// The slide-out menu. On the home page: the player at the top (tap for Profile), then
+// Friends and Preferences, with Log Out kept apart at the bottom. Elsewhere it holds one way back.
 export default class CustomSideMenu extends Component {
     // Close the menu, then open what was picked, so the popup isn't covered by the open menu.
     choose = (open) => {
@@ -38,178 +30,116 @@ export default class CustomSideMenu extends Component {
         auth.signOut()
         this.props.navigation.navigate("Auth")
     }
-    handleLongPress = (type) => {
-        Haptics.impactAsync("heavy")
-        if (type === "preferences") {
-            this.props.toggleSettingsPopup()
-        } else if (type === "friends") {
-            this.props.toggleFriendsPopup()
-        } else if (type === "profile") {
-            this.props.toggleProfilePopup()
-        }
-    }
+    renderRow = ({ icon, label, onPress, danger, busy, disabled }) => (
+        <TouchableOpacity key={label} onPress={onPress} disabled={disabled} style={styles.row} accessibilityRole="button" accessibilityLabel={label}>
+            {busy ? <ActivityIndicator size="small" color="#222" style={styles.rowIcon} /> :
+                <Icon name={icon} size={20} color={danger ? DANGER : "#222"} style={styles.rowIcon} />}
+            <Text style={[styles.rowText, danger && { color: DANGER }]} numberOfLines={1}>{label}</Text>
+        </TouchableOpacity>
+    )
     renderScreen = () => {
-        if (this.props.screen === "HomePage") {
+        const { screen, user = {} } = this.props
+        if (screen === "HomePage") {
             return (
-                <React.Fragment>
-
-                    <TouchableOpacity onPress={() => this.choose(this.props.toggleProfilePopup)} onLongPress={() => this.handleLongPress("profile")}>
-                        <Image style={{
-                            width: 130,
-                            height: 130,
-                            borderRadius: 63,
-                            borderWidth: 2,
-                            borderColor: "#000000",
-                            marginBottom: 10,
-                        }} source={(this.props.user.imageURL ? { uri: this.props.user.imageURL } : defaultAvatarImage)}
-                        />
-
-                    </TouchableOpacity>
-                    <TouchableOpacity onPress={() => this.choose(this.props.toggleProfilePopup)} onLongPress={() => this.handleLongPress("profile")} style={styles.tabContainerTouchableOpacity}>
-                        <View style={styles.tabContainerContents}>
-                            <Icon
-                                name="face-man-profile"
-                                color={"black"}
-                                size={20}
-                                style={{ paddingRight: 10 }}
-                            />
-                            <Text style={styles.tabContainerText}>Profile</Text>
+                <View style={styles.column}>
+                    <TouchableOpacity style={styles.player} onPress={() => this.choose(this.props.toggleProfilePopup)} accessibilityRole="button" accessibilityLabel="Profile">
+                        <Image style={styles.avatar} source={user.imageURL ? { uri: user.imageURL } : defaultAvatarImage} />
+                        <View style={{ flex: 1 }}>
+                            <Text style={styles.name} numberOfLines={1}>{user.username || "Your profile"}</Text>
+                            <Text style={styles.subtle}>View profile</Text>
                         </View>
                     </TouchableOpacity>
-                    <TouchableOpacity onPress={() => this.choose(this.props.toggleFriendsPopup)} onLongPress={() => this.handleLongPress("friends")} style={styles.tabContainerTouchableOpacity}>
-                        <View style={styles.tabContainerContents}>
-                            <FriendsIcon
-                                name="user-friends"
-                                color={"black"}
-                                size={20}
-                                style={{ paddingRight: 10 }}
-
-                            />
-                            <Text style={styles.tabContainerText}>Friends</Text>
-                        </View>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity onPress={() => this.choose(this.props.toggleSettingsPopup)} onLongPress={() => this.handleLongPress("preferences")} style={styles.tabContainerTouchableOpacity}>
-                        <View style={styles.tabContainerContents}>
-                            <SettingsIcon
-                                name="gear"
-                                color={"black"}
-                                size={20}
-                                style={{ paddingRight: 10 }}
-
-                            />
-                            <Text style={styles.tabContainerText}>Preferences</Text>
-                        </View>
-                    </TouchableOpacity>
-                    <TouchableOpacity onPress={this.logOut} style={styles.tabContainerTouchableOpacity}>
-                        <View style={styles.tabContainerContents}>
-                            <LogOutIcon
-                                name="logout"
-                                color={"black"}
-                                size={20}
-                                style={{ paddingRight: 10 }}
-
-                            />
-                            <Text style={styles.tabContainerText}>Log Out</Text>
-                        </View>
-                    </TouchableOpacity>
-                </React.Fragment>
+                    <View style={styles.divider} />
+                    {this.renderRow({ icon: "users", label: "Friends", onPress: () => this.choose(this.props.toggleFriendsPopup) })}
+                    {this.renderRow({ icon: "settings", label: "Preferences", onPress: () => this.choose(this.props.toggleSettingsPopup) })}
+                    <View style={{ flex: 1 }} />
+                    <View style={styles.divider} />
+                    {this.renderRow({ icon: "log-out", label: "Log Out", onPress: this.logOut, danger: true })}
+                </View>
             )
-        } else if (this.props.screen === "DuelingRoomPage") {
-            return (
-
-                <TouchableOpacity disabled={!!(this.state && this.state.leaving)} onPress={this.handleLeaveDuel} style={styles.tabContainerTouchableOpacity}>
-                    <View style={styles.tabContainerContents}>
-                        {this.state && this.state.leaving ?
-                            <ActivityIndicator size="small" color="black" style={{ paddingRight: 10 }} /> :
-                            <BackIcon
-                                name="back"
-                                color={"black"}
-                                size={20}
-                                style={{ paddingRight: 10 }}
-                            />}
-                        <Text style={styles.tabContainerText}>{this.state && this.state.leaving ? "Leaving…" : "Leave Duel"}</Text>
-                    </View>
-                </TouchableOpacity>
-            )
-        } else if (this.props.screen === "DeckConstructorPage") {
-            return (
-                <TouchableOpacity onPress={this.props.goHome} style={styles.tabContainerTouchableOpacity}>
-                    <View style={styles.tabContainerContents}>
-                        <BackIcon
-                            name="back"
-                            color={"black"}
-                            size={20}
-                            style={{ paddingRight: 10 }}
-                        />
-                        <Text style={styles.tabContainerText}>Home</Text>
-                    </View>
-                </TouchableOpacity>
-            )
-
         }
+        if (screen === "DuelingRoomPage") {
+            const leaving = !!(this.state && this.state.leaving)
+            return (
+                <View style={styles.column}>
+                    {this.renderRow({ icon: "arrow-left", label: leaving ? "Leaving…" : "Leave Duel", onPress: this.handleLeaveDuel, busy: leaving, disabled: leaving })}
+                </View>
+            )
+        }
+        if (screen === "DeckConstructorPage") {
+            return (
+                <View style={styles.column}>
+                    {this.renderRow({ icon: "home", label: "Home", onPress: this.props.goHome })}
+                </View>
+            )
+        }
+        return null
     }
     render() {
         return (
-            <ScrollView style={styles.scrollViewContainer}
-                scrollEnabled={false}
-                contentContainerStyle={{
-                    flex: 1,
-                    flexDirection: "column",
-                    justifyContent: "flex-end",
-                    backgroundColor: 'black'
-                }}>
-                <SafeAreaView style={styles.safeAreaViewContainer} forceInset={{ top: 'always', horizontal: 'never' }}>
-                    <View style={styles.tabContainer}>
-                        {
-                            this.renderScreen()
-                        }
-
-                    </View>
-                </SafeAreaView>
-            </ScrollView >
-
+            <SafeAreaView style={styles.container} edges={["top", "bottom", "left"]}>
+                {this.renderScreen()}
+            </SafeAreaView>
         )
     }
 }
 
+const DANGER = "#C0392B"
 
 const styles = StyleSheet.create({
-    scrollViewContainer: {
-        backgroundColor: "#FFF"
-    },
-    safeAreaViewContainer: {
+    container: {
         flex: 1,
-        backgroundColor: "#FFF"
+        backgroundColor: "#FFF",
     },
-    tabContainer: {
+    column: {
         flex: 1,
-        paddingLeft: 20,
-        flexDirection: "column",
-        justifyContent: "flex-end",
-        backgroundColor: "#FFF"
+        paddingHorizontal: 12,
+        paddingTop: 12,
+        paddingBottom: 8,
     },
-
-    tabContainerTouchableOpacity: {
-        // borderWidth: 2,
-        // borderColor: "#fff",
-        padding: 20
-    },
-    tabContainerContents: {
+    player: {
         flexDirection: "row",
-        justifyContent: "flex-start",
         alignItems: "center",
+        paddingHorizontal: 8,
+        paddingVertical: 12,
     },
-    tabContainerImage: {
-        width: 25,
-        height: 25
+    avatar: {
+        width: 52,
+        height: 52,
+        borderRadius: 26,
+        marginRight: 12,
+        backgroundColor: "#EEE",
     },
-    tabContainerText: {
-        fontSize: 20,
-        color: "black",
-        fontWeight: "800"
-    }
-
-
+    name: {
+        fontSize: 17,
+        fontWeight: "700",
+        color: "#111",
+    },
+    subtle: {
+        fontSize: 13,
+        color: "#888",
+        marginTop: 2,
+    },
+    divider: {
+        height: StyleSheet.hairlineWidth,
+        backgroundColor: "#DDD",
+        marginVertical: 8,
+        marginHorizontal: 8,
+    },
+    row: {
+        flexDirection: "row",
+        alignItems: "center",
+        paddingHorizontal: 8,
+        paddingVertical: 14,
+        borderRadius: 10,
+    },
+    rowIcon: {
+        width: 28,
+    },
+    rowText: {
+        fontSize: 17,
+        fontWeight: "600",
+        color: "#222",
+        flexShrink: 1,
+    },
 });
-
