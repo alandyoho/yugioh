@@ -38,6 +38,7 @@ import { openDatabase } from './db.js';
 import { createAuth, AuthError, RESET_CODE_MS } from './auth.js';
 import { resetCodeEmail } from './mailer.js';
 import { duelInviteNotification } from './push.js';
+import { checkWrite, AccessError } from './access.js';
 import { applySet, applyUpdate, queryDocuments, BadRequestError, NotFoundError } from './documents.js';
 import { applyRoomRules } from './rules.js';
 import { DECKS, deckId, applyDeckRequest, DeckError } from './duelDecks.js';
@@ -267,6 +268,13 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       throw err;
     }
   };
+
+  const allowWrite = (me, collection, id, method, body, previous, next) => checkWrite({
+    me, collection, id, method, body, previous, next,
+    profiles: db.listDocuments('users'),
+    botName: practiceBotName(),
+    roomOf: (host) => db.getDocument('rooms', host),
+  });
 
   async function handle(req, res) {
     const url = new URL(req.url, 'http://local');
@@ -521,9 +529,16 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
         }
         case 'POST email': {
           const { currentPassword, newEmail } = await readJson(req);
-          const { uid } = requireUser();
+          const { uid, email: oldEmail } = requireUser();
           limiter.passwordPerAccount.check(uid);
           const updated = countFailures(() => auth.updateEmail(uid, currentPassword, newEmail), [[limiter.passwordPerAccount, uid]]);
+          // The profile says whose it is by email (access.js), so it follows the account.
+          for (const { id: name, data } of db.listDocuments('users')) {
+            if (data && typeof data.email === 'string' && data.email.toLowerCase() === oldEmail.toLowerCase()) {
+              db.putDocument('users', name, { ...data, email: updated.email });
+              notify('users', name);
+            }
+          }
           return send(res, 200, { user: updated });
         }
         default:
@@ -563,37 +578,31 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
           }
           return sendDocs(res, req, 200, { id, exists: data !== null, data: profileFor(user, collection, data) });
         }
-        case 'PUT': {
-          requireUser();
-          const { data, merge } = await readJson(req);
-          const written = db.transaction(() => {
-            const previous = db.getDocument(collection, id);
-            const updated = stripSecrets(collection, applySet(previous, data, { merge: !!merge }));
-            const next = collection === 'rooms' ? applyRoomRules(previous, updated) : updated;
-            db.putDocument(collection, id, next);
-            return next;
-          });
-          notify(collection, id);
-          return sendDocs(res, req, 200, { id, exists: true, data: profileFor(user, collection, written) });
-        }
+        case 'PUT':
         case 'PATCH': {
-          requireUser();
-          const { fields } = await readJson(req);
-          const written = db.transaction(() => {
+          const me = requireUser();
+          const body = await readJson(req);
+          const outcome = db.transaction(() => {
             const previous = db.getDocument(collection, id);
-            const updated = stripSecrets(collection, applyUpdate(previous, fields));
+            const updated = stripSecrets(collection, req.method === 'PUT' ? applySet(previous, body.data, { merge: !!body.merge }) : applyUpdate(previous, body.fields));
             const next = collection === 'rooms' ? applyRoomRules(previous, updated) : updated;
+            // Who may change what: access.js.
+            if (allowWrite(me, collection, id, req.method, body, previous, next) === 'skip') return { skipped: true, data: previous };
             db.putDocument(collection, id, next);
-            return next;
+            return { data: next };
           });
-          notify(collection, id);
-          return sendDocs(res, req, 200, { id, exists: true, data: profileFor(user, collection, written) });
+          if (!outcome.skipped) notify(collection, id);
+          return sendDocs(res, req, 200, { id, exists: outcome.data !== null, data: profileFor(user, collection, outcome.data) });
         }
-        case 'DELETE':
-          requireUser();
+        case 'DELETE': {
+          const me = requireUser();
+          const previous = db.getDocument(collection, id);
+          if (previous === null) return send(res, 200, { ok: true });
+          allowWrite(me, collection, id, 'DELETE', null, previous, null);
           db.deleteDocument(collection, id);
           notify(collection, id);
           return send(res, 200, { ok: true });
+        }
         default:
           throw new HttpError(405, 'Method not allowed');
       }
@@ -695,7 +704,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     try {
       await handle(req, res);
     } catch (err) {
-      const known = err instanceof HttpError || err instanceof AuthError || err instanceof BadRequestError || err instanceof NotFoundError || err instanceof LimitError;
+      const known = err instanceof HttpError || err instanceof AuthError || err instanceof BadRequestError || err instanceof NotFoundError || err instanceof LimitError || err instanceof AccessError;
       if (err instanceof LimitError && !res.headersSent) res.setHeader('Retry-After', String(err.retryAfter));
       if (!known) log.error(err);
       if (!res.headersSent) {

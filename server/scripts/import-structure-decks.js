@@ -10,10 +10,15 @@
 // bot's account gets "Kaiba Reloaded Starter Deck" (48 cards). Card data comes from
 // YGOPRODeck, like the app's search; pictures are copied to this server the same way the deck
 // builder does. An existing deck of the same name is left alone unless --force is given.
+//
+// Players may only change their own decks through the server (src/access.js), so this writes
+// the decks and profiles straight into the database: run it on the server's own machine.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { botLogin, getDoc, isExtraDeckCard, op } from './lib.js';
+import { botLogin, getDoc, isExtraDeckCard, DATA_DIR } from './lib.js';
+import { openDatabase } from '../src/db.js';
+import { applyUpdate } from '../src/documents.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const LISTS = JSON.parse(fs.readFileSync(path.join(here, 'structure-decks.json'), 'utf8'));
@@ -49,11 +54,12 @@ async function storeCard(api, card) {
   await api.set('cards', String(card.id), card);
 }
 
-async function buildDeck(api, owner, deckName) {
+async function buildDeck(api, db, owner, deckName) {
   const list = LISTS[deckName];
-  if (!(await getDoc(api, 'users', owner))) throw new Error(`No player named "${owner}"`);
+  const profile = db.getDocument('users', owner);
+  if (!profile) throw new Error(`No player named "${owner}"`);
   const deckId = `${owner}-${deckName}`;
-  if ((await getDoc(api, 'decks', deckId)) && !force) {
+  if (db.getDocument('decks', deckId) && !force) {
     console.log(`${owner}: "${deckName}" already exists, left as is (use --force to rebuild it)`);
     return;
   }
@@ -66,14 +72,21 @@ async function buildDeck(api, owner, deckName) {
     card.set = false;
     (isExtraDeckCard(card) ? extraDeck : mainDeck).push(card);
   }
-  await api.set('decks', deckId, { mainDeck, extraDeck });
-  // hasUpdates makes the app save the new pictures on the phone at the next sign-in.
-  await api.update('users', owner, { decks: op('arrayUnion', [deckName]), hasUpdates: true });
+  db.transaction(() => {
+    db.putDocument('decks', deckId, { mainDeck, extraDeck });
+    // hasUpdates makes the app save the new pictures on the phone at the next sign-in.
+    db.putDocument('users', owner, applyUpdate(db.getDocument('users', owner), { decks: { __op: 'arrayUnion', values: [deckName] }, hasUpdates: true }));
+  });
   console.log(`${owner}: "${deckName}" built from ${list.product}: ${mainDeck.length} main, ${extraDeck.length} extra`);
 }
 
 const bot = await botLogin();
-await buildDeck(bot.api, player, 'Yugi Reloaded Starter Deck');
-await buildDeck(bot.api, player, 'Dawn of the Xyz Starter Deck');
-await buildDeck(bot.api, player, "5D's 2009 Starter Deck");
-await buildDeck(bot.api, bot.username, 'Kaiba Reloaded Starter Deck');
+const db = openDatabase(path.join(process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : DATA_DIR, 'yugioh.sqlite'));
+try {
+  await buildDeck(bot.api, db, player, 'Yugi Reloaded Starter Deck');
+  await buildDeck(bot.api, db, player, 'Dawn of the Xyz Starter Deck');
+  await buildDeck(bot.api, db, player, "5D's 2009 Starter Deck");
+  await buildDeck(bot.api, db, bot.username, 'Kaiba Reloaded Starter Deck');
+} finally {
+  db.close();
+}
