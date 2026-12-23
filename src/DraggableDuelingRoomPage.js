@@ -588,7 +588,7 @@ class DraggableDuelingRoomPage extends Component {
                 if (step.do === "draw") {
                     const draws = step.n * times(step)
                     for (let i = 0; i < draws; i++) {
-                        const r = await this.drawCard()
+                        const r = await this.drawCard("effect")
                         if (!r || !r.drawn) throw stop("Your Deck has no cards left to draw.")
                         mine = { ...mine, hand: r.hand, graveyard: r.graveyard }
                     }
@@ -895,7 +895,7 @@ class DraggableDuelingRoomPage extends Component {
         this.setState({ answeringAttack: true })
         try {
             await this.updateDuel(fields)
-            for (let i = 0; i < r.draw; i++) await this.drawCard()
+            for (let i = 0; i < r.draw; i++) await this.drawCard("effect")
         } catch (error) {
             Alert.alert(`Couldn't use ${option.card.name}`, error.message)
         }
@@ -2216,7 +2216,7 @@ class DraggableDuelingRoomPage extends Component {
     }
     manageCardInDeck = async (type) => {
         if (type === "Draw") {
-            await this.drawCard()
+            await this.drawFromDeck()
         } else if (type === "Shuffle") {
             this.shuffleDeck()
         } else if (type === "Mill") {
@@ -2245,7 +2245,24 @@ class DraggableDuelingRoomPage extends Component {
     // The server shuffles, and logs it.
     shuffleDeck = () => this.deckOp("shuffle").catch(error => Alert.alert("Couldn't shuffle", error.message))
     // Draws the top card into the hand (the server does it). Resolves to the server's answer.
-    drawCard = () => this.deckOp("draw").catch(error => { Alert.alert("Couldn't draw", error.message); return null })
+    // reason: "effect" for a card's effect, "extra" for a draw the player chose to make anyway.
+    // A plain draw is the turn's normal one; the server refuses any other (code "extra-draw").
+    drawCard = (reason) => this.deckOp("draw", reason ? { reason } : {}).catch(error => {
+        if (error.code === "extra-draw") throw error
+        Alert.alert("Couldn't draw", error.message)
+        return null
+    })
+    // The Deck's "Draw": the normal draw if it's due, else ask first (a card the app can't carry out may say to draw).
+    drawFromDeck = async () => {
+        try {
+            return await this.drawCard()
+        } catch (error) {
+            if (error.code !== "extra-draw") throw error
+            const choice = await this.askChoice("Draw another card?", `${error.message} Your opponent will see it in the duel log.`, ["Draw for a Card Effect"])
+            if (choice === 0) return this.drawCard("extra").catch(e => { Alert.alert("Couldn't draw", e.message); return null })
+            return null
+        }
+    }
     // Double-tapping one of your monsters changes its battle position (see utils/position.js):
     // a face-down monster is Flip Summoned, a face-up one switches between Attack and Defense.
     // When the rules don't allow it now, the player is told why and can go ahead anyway, or turn

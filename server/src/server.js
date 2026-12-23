@@ -568,7 +568,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
           return out.result;
         });
       } catch (err) {
-        if (err instanceof DeckError) throw new HttpError(err.status, err.message);
+        if (err instanceof DeckError) throw new HttpError(err.status, err.message, err.code);
         throw err;
       }
       notify('rooms', host);

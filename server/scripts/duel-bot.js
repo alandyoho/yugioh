@@ -115,7 +115,7 @@ async function useSpell(card, effect) {
       return r.card;
     },
     draw: async () => {
-      const r = await deckRequest('draw');
+      const r = await deckRequest('draw', { reason: 'effect' });
       if (!r.drawn) return null;
       botDeck = r.mainDeck || botDeck;
       decks.mainDeck = [...botDeck];

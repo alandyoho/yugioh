@@ -48,10 +48,19 @@ function cardsInPlay(room, board, username) {
 }
 
 export class DeckError extends Error {
-  constructor(status, message) {
+  constructor(status, message, code) {
     super(message);
     this.status = status;
+    this.code = code;
   }
+}
+
+// A draw is the turn's normal draw (your Draw Phase, not turn 1, not drawn yet this turn), a
+// card effect's (request.reason 'effect'), or an extra one the player chose to make anyway
+// (reason 'extra', logged as such). Any other draw is refused with code 'extra-draw', so the
+// screen can ask first.
+export function isNormalDraw(duel, username) {
+  return !!duel && duel.turnPlayer === username && duel.phase === 'draw' && duel.turn !== 1 && duel.drawnTurn !== duel.turn;
 }
 
 // Applies one request to the room and the player's private Deck. Called inside a transaction.
@@ -107,6 +116,14 @@ export function applyDeckRequest({ room, stored, username, request, loadDeck, ra
       case 'get':
         break;
       case 'draw': {
+        const reason = request.reason;
+        if (room.duel && !room.duel.result && reason !== 'effect' && reason !== 'extra' && !isNormalDraw(room.duel, username)) {
+          throw new DeckError(409, room.duel.turnPlayer !== username
+            ? "It's not your turn: you only draw on your own turn, or for a card's effect."
+            : room.duel.turn === 1 ? "The player who goes first doesn't draw on their first turn."
+            : "You've already drawn your card for this turn. Only draw more for a card's effect.", 'extra-draw');
+        }
+        if (reason === 'extra') room.duel = { ...room.duel, event: { by: username, kind: 'extraDraw' } };
         const drawn = stored.mainDeck.splice(0, count);
         b.hand = [...(b.hand || []), ...drawn];
         result.drawn = drawn.length;
