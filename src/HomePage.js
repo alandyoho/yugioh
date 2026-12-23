@@ -2,6 +2,7 @@ import React, { Component } from "react"
 import { StyleSheet, View, Dimensions, Image, Text, Animated, TouchableOpacity, TouchableWithoutFeedback, Alert } from 'react-native';
 import { firestore } from '../backend/client';
 import { openDuelInvites, declineDuelInvite } from '../backend/methods';
+import { registerForPushNotifications } from './utils/pushNotifications';
 import Button from './components/PlainButton';
 import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
@@ -61,6 +62,7 @@ class HomePage extends Component {
             }, 400)
         }, 1000)
         this.watchDuelInvites()
+        registerForPushNotifications(this.props.user && this.props.user.username)
     }
     // ---- duel invites from friends ----
     // The player's own profile is watched live; a new invite whose room is still open pops up

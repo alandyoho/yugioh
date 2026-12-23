@@ -2,6 +2,7 @@ import React, { Component } from "react"
 import { StyleSheet, View, Image, Text, ActivityIndicator, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { auth } from "../backend/client"
+import { unregisterPushNotifications } from "./utils/pushNotifications"
 import defaultAvatarImage from "../assets/default-image.jpg"
 import Icon from '@expo/vector-icons/Feather'
 
@@ -26,7 +27,9 @@ export default class CustomSideMenu extends Component {
         }
     }
     componentWillUnmount() { this.mounted = false }
-    logOut = () => {
+    logOut = async () => {
+        // Stop this phone getting the player's invites, without holding up Log Out for long.
+        await Promise.race([unregisterPushNotifications(), new Promise((resolve) => setTimeout(resolve, 3000))])
         auth.signOut()
         this.props.navigation.navigate("Auth")
     }

@@ -1,5 +1,5 @@
 import { limitOf } from '../server/shared/banlist'
-import { firestore, auth, storage, FieldValue, serverNow } from "./client"
+import { firestore, auth, storage, FieldValue, serverNow, pushDuelInvite } from "./client"
 import { isExtraDeckCard } from "../src/utils/extraDeck"
 
 
@@ -295,8 +295,11 @@ const joinDuel = (obj) => {
 // Inviting a friend opens a room that only they can join (room.invited) and adds the host's name
 // to the friend's duelInvites, which their home page watches. An invite lasts as long as the
 // room is open and waiting: when the host leaves, the room goes and the invite with it.
-const sendDuelInvite = ({ from, to }) => {
-    return firestore.collection("users").doc(to).update({ duelInvites: FieldValue.arrayUnion(from) })
+// Lists the invite on the friend's profile, then pushes it to their phones. The push is a
+// bonus: if it fails, the invite still shows up when they open the app.
+const sendDuelInvite = async ({ from, to }) => {
+    await firestore.collection("users").doc(to).update({ duelInvites: FieldValue.arrayUnion(from) })
+    pushDuelInvite(from, to).catch(() => {})
 }
 
 // The invites to this player that can still be taken up: [{ username, imageURL }], newest
