@@ -1,6 +1,7 @@
 // A cover-flow style card carousel: the centered card faces you, its neighbours are turned,
 // shrunk and fanned out to the sides. Swipe to scroll; it snaps to a card when you let go.
 // Tap the centered card to call onPress(index); tap a side card to bring it to the center.
+// Hold the centered card still to call onLongPress(index).
 // Stands in for react-native-coverflow (unmaintained since 2018), with the same look and
 // the same options. Only the cards near the center are drawn, so long result lists stay quick.
 import React, { Component } from 'react';
@@ -8,6 +9,7 @@ import { Animated, PanResponder, StyleSheet, View } from 'react-native';
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const VISIBLE_EACH_SIDE = 4;
+const HOLD_MS = 450; // how long a still finger on the centered card counts as holding it
 
 export default class CardCarousel extends Component {
   static defaultProps = {
@@ -53,6 +55,7 @@ export default class CardCarousel extends Component {
   }
 
   componentWillUnmount() {
+    clearTimeout(this.holdTimer);
     this.scroll.stopAnimation();
     this.scroll.removeAllListeners();
   }
@@ -79,15 +82,31 @@ export default class CardCarousel extends Component {
     onStartShouldSetPanResponder: () => true,
     onMoveShouldSetPanResponder: (evt, gesture) => Math.abs(gesture.dx) > 10,
     onPanResponderTerminationRequest: () => true,
-    onPanResponderGrant: () => {
+    onPanResponderGrant: (evt) => {
       this.scroll.stopAnimation();
       this.scroll.extractOffset();
+      // Holding still on the centered card: onLongPress (to read it), and no tap on release.
+      this.held = false;
+      clearTimeout(this.holdTimer);
+      const x = evt.nativeEvent.locationX;
+      if (this.props.onLongPress) {
+        this.holdTimer = setTimeout(() => {
+          const half = (this.state.cardWidth || this.props.spacing) / 2;
+          const offset = (x ?? this.state.width / 2) - this.state.width / 2;
+          if (Math.abs(offset) > half) return;
+          this.held = true;
+          this.props.onLongPress(Math.round(this.position));
+        }, HOLD_MS);
+      }
     },
     onPanResponderMove: (evt, gesture) => {
+      if (Math.abs(gesture.dx) + Math.abs(gesture.dy) > 8) clearTimeout(this.holdTimer);
       this.scroll.setValue(-gesture.dx / this.props.sensitivity);
     },
     onPanResponderRelease: (evt, gesture) => {
+      clearTimeout(this.holdTimer);
       this.scroll.flattenOffset();
+      if (this.held) { this.held = false; this.snapTo(); return; }
       if (Math.abs(gesture.dx) < 6 && Math.abs(gesture.dy) < 6) {
         this.handleTap(evt.nativeEvent.locationX ?? gesture.x0 - (this.pageX || 0));
         return;
@@ -104,6 +123,8 @@ export default class CardCarousel extends Component {
       }
     },
     onPanResponderTerminate: () => {
+      clearTimeout(this.holdTimer);
+      this.held = false;
       this.scroll.flattenOffset();
       this.snapTo();
     },
