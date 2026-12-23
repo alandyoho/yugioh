@@ -109,7 +109,7 @@ const styles = StyleSheet.create({
     deckSearchTextInput: {
         alignItems: "center",
         left: 6,
-        color: "#6F8FA9"
+        color: colors.textMuted
     },
     deckSearchContainer: {
         shadowColor: colors.text,
@@ -142,7 +142,7 @@ const styles = StyleSheet.create({
     },
     rightAction: {
         alignItems: 'flex-end',
-        backgroundColor: '#dd2c00',
+        backgroundColor: colors.danger,
         flex: 1,
         justifyContent: 'center',
     },

@@ -154,7 +154,7 @@ class AuthLoadingScreen extends Component {
     render() {
         const interpolateColor = this.state.animatedValue.interpolate({
             inputRange: [0, 150],
-            outputRange: ['rgb(0,0,0)', 'rgb(230, 77, 61)']
+            outputRange: ['rgb(0,0,0)', 'rgb(130, 69, 91)']
         })
 
 

@@ -992,7 +992,7 @@ class DraggableDuelingRoomPage extends Component {
         }
         if (zone !== "cancel") {
             setNativeProps(this[`_${zone}${idx}`], {
-                backgroundColor: "#ADD8E6",
+                backgroundColor: colors.accentLight,
             });
         }
     }

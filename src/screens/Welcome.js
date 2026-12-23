@@ -7,6 +7,7 @@ import { createUser } from "../actions"
 import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
 import setNativeProps from '../utils/setNativeProps';
+import { colors } from '../ui/theme';
 
 const { width, height } = Dimensions.get('window');
 
@@ -153,10 +154,10 @@ class Welcome extends Component {
         <Animated.View style={{ position: "absolute", flex: 1, flexDirection: "row", justifyContent: "center", alignItems: "center", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: "transparent", zIndex: 20 }} ref={v => this.fadeView = v}>
 
           {/* <Animated.View style={{ position: "absolute", backgroundColor: interpolateColor, flex: 1, flexDirection: "row", justifyContent: "center", alignItems: "center", left: 0, right: 0, top: 0, bottom: 0, zIndex: this.state.FadeViewZIndex }}> */}
-          <Animated.View style={{ position: "absolute", left: this.animatedValue, top: 0, bottom: 0, width: Dimensions.get("window").width / 2, backgroundColor: 'rgb(230, 77, 61)', justifyContent: "center", alignItems: 'flex-end' }}>
+          <Animated.View style={{ position: "absolute", left: this.animatedValue, top: 0, bottom: 0, width: Dimensions.get("window").width / 2, backgroundColor: colors.accent, justifyContent: "center", alignItems: 'flex-end' }}>
             <Image source={require("../../assets/loadingGifAdvanced1.png")} style={{ height: 100, width: 50 }} />
           </Animated.View>
-          <Animated.View style={{ position: "absolute", right: this.animatedValue, top: 0, bottom: 0, width: Dimensions.get("window").width / 2, backgroundColor: 'rgb(230, 77, 61)', justifyContent: "center", alignItems: 'flex-start' }}>
+          <Animated.View style={{ position: "absolute", right: this.animatedValue, top: 0, bottom: 0, width: Dimensions.get("window").width / 2, backgroundColor: colors.accent, justifyContent: "center", alignItems: 'flex-start' }}>
             <Image source={require("../../assets/loadingGifAdvanced2.png")} style={{ height: 100, width: 50 }} />
           </Animated.View>
 

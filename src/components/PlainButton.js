@@ -4,8 +4,9 @@
 //   buttonStyle, titleStyle, disabledStyle, disabledTitleStyle, loadingProps, containerStyle
 import React from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { colors } from '../ui/theme';
 
-const PRIMARY = '#2089dc';
+const PRIMARY = colors.accent;
 const DISABLED = 'hsl(208, 8%, 90%)';
 const DISABLED_TITLE = 'hsl(208, 8%, 63%)';
 
