@@ -227,18 +227,19 @@ class CollectionReference extends Query {
 
 // The server's clock in milliseconds, for comparing against server timestamps.
 // Ask the server to send the practice bot into this player's open duel room.
-// Searches the server's card library (GET /cards/search). Throws with status 503 when the
-// server has no card library.
-export async function searchCardLibrary(query, type, limit = 20, filters = {}, sort = 'relevance') {
+// Searches the server's card library (GET /cards/search): { cards, total }, the cards from
+// offset on and how many match in all. Throws with status 503 when the server has no card library.
+export async function searchCardLibrary(query, type, limit = 20, filters = {}, sort = 'relevance', offset = 0) {
   const params = new URLSearchParams({ q: query || '', limit: String(limit) });
+  if (offset) params.set('offset', String(offset));
   if (type) params.set('type', type);
   if (sort && sort !== 'relevance') params.set('sort', sort);
   for (const [key, value] of Object.entries(filters || {})) {
     if (value === null || value === undefined || value === '' || value === false) continue;
     params.set(key, value === true ? '1' : String(value));
   }
-  const { cards } = await request('GET', `/cards/search?${params.toString()}`);
-  return cards;
+  const { cards, total } = await request('GET', `/cards/search?${params.toString()}`);
+  return { cards, total: typeof total === 'number' ? total : cards.length };
 }
 
 // The values the card search's filters can take in a deck builder section (GET /cards/filters).

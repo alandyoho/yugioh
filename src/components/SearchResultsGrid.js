@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { FlatList, View, Text, TouchableOpacity, Dimensions, StyleSheet } from 'react-native';
+import { FlatList, View, Text, TouchableOpacity, Dimensions, StyleSheet, ActivityIndicator } from 'react-native';
 import { FadeScaleImage } from '../ComplexComponents';
 import { StatusBadge } from '../DeckRulesNote';
 import { CARD_ASPECT } from '../utils/cardSize';
@@ -9,10 +9,11 @@ const COLUMNS = 3;
 
 // Search results as a scrolling grid: tap a card to add it. Each card shows its Forbidden or
 // Limited badge and how many copies the deck already has. cards: an array, best match first.
-// inDeck: { [card name]: copies }. Holding a card calls onLongPress, to read it.
+// inDeck: { [card name]: copies }. Holding a card calls onLongPress, to read it. total: how many
+// cards match in all; scrolling near the end calls onEndReached, to load the next ones.
 const GAP = 8; // space between cards (4 on each side)
 
-export default function SearchResultsGrid({ cards, inDeck, onPress, onLongPress, emptyText }) {
+export default function SearchResultsGrid({ cards, inDeck, onPress, onLongPress, emptyText, total, loadingMore, onEndReached }) {
   // Cards are sized from the space the grid really has, which is narrower than the window
   // (the popup has padding), so the outer columns are never cut off.
   const [gridWidth, setGridWidth] = useState(Dimensions.get('window').width * 0.9);
@@ -28,6 +29,14 @@ export default function SearchResultsGrid({ cards, inDeck, onPress, onLongPress,
       data={cards}
       keyExtractor={(card) => String(card.id)}
       numColumns={COLUMNS}
+      onEndReached={onEndReached}
+      onEndReachedThreshold={0.6}
+      ListFooterComponent={total > 0 ? (
+        <View style={styles.footer}>
+          {loadingMore ? <ActivityIndicator color={colors.accent} /> : null}
+          <Text style={styles.footerText}>{cards.length < total ? `Showing ${cards.length} of ${total} cards` : `${total} card${total === 1 ? '' : 's'}`}</Text>
+        </View>
+      ) : null}
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={{ paddingVertical: 6, alignItems: 'center' }}
       renderItem={({ item: card }) => {
@@ -57,4 +66,6 @@ const styles = StyleSheet.create({
   copies: { position: 'absolute', right: 4, bottom: 22, minWidth: 26, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 12, backgroundColor: colors.accent, borderWidth: 1, borderColor: colors.white, alignItems: 'center' },
   copiesText: { color: colors.white, fontWeight: '900', fontSize: 12 },
   name: { fontSize: 11, color: colors.text, marginTop: 2, textAlign: 'center' },
+  footer: { paddingVertical: 14, alignItems: 'center', gap: 6 },
+  footerText: { color: colors.textMuted, fontSize: 13 },
 });

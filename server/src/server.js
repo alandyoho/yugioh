@@ -13,7 +13,7 @@
 //   PUT    /files/:name  (raw body)                         upload, returns { url }
 //   POST   /files/:name/mirror  { url }                     copy a card image from YGOPRODeck, returns { url }
 //   GET    /files/:name                                     download (public, so <Image> can load it)
-//   GET    /cards/search?q=&type=&limit=&sort=&<filters>    search the card library (cardSearch.js)
+//   GET    /cards/search?q=&type=&limit=&offset=&sort=&<filters>    search the card library (cardSearch.js)
 //   GET    /cards/filters?type=                             the values its filters can take
 //   GET    /starter-decks                                   Starter and Structure Decks to copy (starterDecks.js)
 //   GET    /starter-decks/:id                               one of them, card by card
@@ -52,6 +52,8 @@ const NO_LIMIT = { check() {}, hit() {}, clear() {}, sweep() {} };
 // Duels can be left for days (there's no time limit on a turn), so the bot comes back to any it
 // was in that someone opened in the last week.
 const BOT_RESUME_MS = 7 * 24 * 60 * 60 * 1000;
+// How many duels the practice bot plays at once (one process each, about 60 MB apiece on the Pi).
+const MAX_BOTS = 4;
 const COLLECTIONS = new Set(['users', 'decks', 'rooms', 'cards']);
 const MAX_JSON_BYTES = 5 * 1024 * 1024;
 const MAX_FILE_BYTES = 15 * 1024 * 1024;
@@ -216,17 +218,29 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
   const starterDecks = createStarterDecks(cards);
 
   // The practice bot's username, so it isn't offered as a friend.
+  let botNameFound = null;
   const practiceBotName = () => {
-    if (dataDir === ':memory:') return null;
+    if (botNameFound || dataDir === ':memory:') return botNameFound;
     try {
-      return JSON.parse(fs.readFileSync(path.join(dataDir, 'bot-account.json'), 'utf8')).username || null;
+      botNameFound = JSON.parse(fs.readFileSync(path.join(dataDir, 'bot-account.json'), 'utf8')).username || null;
+      return botNameFound;
     } catch {
       return null;
     }
   };
 
-  // One practice bot at a time; it writes to data/bot.log and exits when its duel is over.
-  let bot = null;
+  // A practice bot per room, up to MAX_BOTS at once. Each writes to data/bot.log and exits when
+  // its duel is over, or when the room it's waiting for doesn't open.
+  const bots = new Map(); // host -> child process
+  const running = (child) => child && child.exitCode === null && !child.killed;
+  const botCount = () => [...bots.values()].filter(running).length;
+  const launchBot = (host, apiUrl) => {
+    const child = (startBot || spawnBot)(host, apiUrl);
+    child.host = host;
+    bots.set(host, child);
+    if (typeof child.on === 'function') child.on('exit', () => { if (bots.get(host) === child) bots.delete(host); });
+    return child;
+  };
   const spawnBot = (host, apiUrl) => {
     const logFile = path.join(dataDir === ':memory:' ? uploadsDir : dataDir, 'bot.log');
     const out = fs.openSync(logFile, 'a');
@@ -240,17 +254,30 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     return child;
   };
 
+  // A player came back to a duel with the bot that has no bot running (it stopped waiting, or
+  // the server restarted): start one, which picks the duel back up.
+  const rejoinBot = (host, room, apiUrl) => {
+    const botName = practiceBotName();
+    if (!botName || !room || room.opponent !== botName || !room.duel || room.duel.result) return;
+    if (running(bots.get(host)) || botCount() >= MAX_BOTS) return;
+    launchBot(host, apiUrl);
+    log.log(`Brought the practice bot back to ${host}'s room`);
+  };
+
   // A restart stops the bot mid-duel (systemd ends the whole service). On start, bring it back
   // to a duel it was in: a room that still lists it as the opponent, unfinished and recently open.
   const resumeBot = (apiUrl) => {
     try {
       const account = JSON.parse(fs.readFileSync(path.join(dataDir === ':memory:' ? uploadsDir : dataDir, 'bot-account.json'), 'utf8'));
       const rooms = db.listDocuments('rooms').map(({ id, data }) => ({ id, ...data }));
-      const room = rooms.find((r) => r.opponent === account.username && !(r.duel && r.duel.result) && typeof r.lastSeen === 'number' && Date.now() - r.lastSeen < BOT_RESUME_MS);
-      if (!room || bot) return;
-      bot = (startBot || spawnBot)(room.id, apiUrl);
-      bot.host = room.id;
-      log.log(`Resumed the practice bot in ${room.id}'s room`);
+      const waiting = rooms
+        .filter((r) => r.opponent === account.username && !(r.duel && r.duel.result) && typeof r.lastSeen === 'number' && Date.now() - r.lastSeen < BOT_RESUME_MS)
+        .sort((a, b) => b.lastSeen - a.lastSeen);
+      for (const room of waiting) {
+        if (running(bots.get(room.id)) || botCount() >= MAX_BOTS) continue;
+        launchBot(room.id, apiUrl);
+        log.log(`Resumed the practice bot in ${room.id}'s room`);
+      }
     } catch {
       // No bot account here, or nothing to resume.
     }
@@ -292,14 +319,16 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     // ---- card search (deck builder) ----
     if (req.method === 'GET' && url.pathname === '/cards/search') {
       requireUser();
+      // A page of at most 50 cards; offset asks for the next ones, and total says how many match.
       const limit = Math.min(50, Math.max(1, Number(url.searchParams.get('limit')) || 20));
+      const offset = Math.min(20000, Math.max(0, Math.floor(Number(url.searchParams.get('offset')) || 0)));
       const filters = {};
-      for (const key of ['attribute', 'race', 'archetype', 'minLevel', 'maxLevel', 'minAtk', 'maxAtk', 'minDef', 'maxDef', 'hideForbidden']) {
+      for (const key of ['attribute', 'kind', 'race', 'archetype', 'minLevel', 'maxLevel', 'minAtk', 'maxAtk', 'minDef', 'maxDef', 'hideForbidden']) {
         if (url.searchParams.has(key)) filters[key] = url.searchParams.get(key);
       }
-      const found = cards.search({ query: url.searchParams.get('q') || '', type: url.searchParams.get('type'), limit, filters, sort: url.searchParams.get('sort') || 'relevance' });
+      const found = cards.searchPage({ query: url.searchParams.get('q') || '', type: url.searchParams.get('type'), limit, offset, filters, sort: url.searchParams.get('sort') || 'relevance' });
       if (found === null) throw new HttpError(503, 'No card library on this server', 'unavailable');
-      return send(res, 200, { cards: found });
+      return send(res, 200, { cards: found.cards, total: found.total, offset });
     }
     if (req.method === 'GET' && url.pathname === '/cards/filters') {
       requireUser();
@@ -378,12 +407,9 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       const room = db.getDocument('rooms', username);
       if (!room) throw new HttpError(404, 'Open a duel room first', 'not-found');
       if (room.opponent) throw new HttpError(409, 'Your room already has an opponent', 'already-exists');
-      if (bot && bot.exitCode === null && !bot.killed) {
-        if (bot.host === username) return send(res, 200, { ok: true, alreadyRunning: true });
-        throw new HttpError(409, 'The bot is busy in another room', 'resource-exhausted');
-      }
-      bot = (startBot || spawnBot)(username, `http://127.0.0.1:${req.socket.localPort}`);
-      bot.host = username;
+      if (running(bots.get(username))) return send(res, 200, { ok: true, alreadyRunning: true });
+      if (botCount() >= MAX_BOTS) throw new HttpError(409, `The practice bot is already in ${MAX_BOTS} duels. Try again in a few minutes.`, 'resource-exhausted');
+      launchBot(username, `http://127.0.0.1:${req.socket.localPort}`);
       log.log(`Started the practice bot for ${username}'s room`);
       return send(res, 202, { ok: true });
     }
@@ -608,6 +634,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
             return { data: next };
           });
           if (!outcome.skipped) notify(collection, id);
+          if (!outcome.skipped && collection === 'rooms') rejoinBot(id, outcome.data, `http://127.0.0.1:${req.socket.localPort}`);
           return sendDocs(res, req, 200, { id, exists: outcome.data !== null, data: profileFor(user, collection, outcome.data) });
         }
         case 'DELETE': {
@@ -795,7 +822,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     async close() {
       clearInterval(sweeper);
       if (push && push.close) push.close();
-      if (bot && bot.exitCode === null) bot.kill();
+      for (const child of bots.values()) if (running(child)) child.kill();
       for (const client of wss.clients) client.terminate();
       await new Promise((resolve) => server.close(resolve));
       db.close();
