@@ -29,13 +29,20 @@ const inRange = (value, min, max) => {
   return (min === null || v >= min) && (max === null || v <= max);
 };
 
+// The kinds of monster a card can be ("Synchro", "Tuner"...), from its typeline, in the order the
+// deck builder offers them.
+export const KINDS = ['Normal', 'Effect', 'Ritual', 'Fusion', 'Synchro', 'Xyz', 'Tuner', 'Flip', 'Gemini', 'Spirit', 'Union', 'Toon'];
+const kindsOf = (c) => (Array.isArray(c.typeline) ? c.typeline : String(c.type || '').replace(/XYZ/g, 'Xyz').split(' ')).filter((t) => KINDS.includes(t));
+
 // Filters from the deck builder; every one is optional.
+//   kind       a monster kind from KINDS
 //   attribute  DARK, LIGHT...      race       Dragon, Spellcaster... (or Equip, Counter... for Spells/Traps)
 //   archetype  exact archetype     minLevel / maxLevel (Rank for Xyz)
 //   minAtk / maxAtk / minDef / maxDef          hideForbidden  true to leave out Forbidden cards
 function filterOf(filters = {}) {
   const f = {
     attribute: filters.attribute || null,
+    kind: KINDS.includes(filters.kind) ? filters.kind : null,
     race: filters.race || null,
     archetype: filters.archetype ? normalize(filters.archetype) : null,
     minLevel: num(filters.minLevel), maxLevel: num(filters.maxLevel),
@@ -46,6 +53,7 @@ function filterOf(filters = {}) {
   const active = Object.entries(f).some(([k, v]) => (k === 'hideForbidden' ? false : v !== null));
   const pass = (c) =>
     (!f.attribute || c.attribute === f.attribute) &&
+    (!f.kind || kindsOf(c).includes(f.kind)) &&
     (!f.race || c.race === f.race) &&
     (!f.archetype || normalize(c.archetype) === f.archetype) &&
     inRange(c.level, f.minLevel, f.maxLevel) &&
@@ -90,12 +98,18 @@ export function createCardSearch(file) {
     // containing the words in order, every word somewhere in the name, then the same for the card's text.
     // With filters but no words, every card that passes the filters, by name.
     // sort: 'relevance' (the default), 'name', or 'atk' / 'def' / 'level', highest first.
-    search({ query, type, limit = 20, filters, sort = 'relevance' }) {
+    // The matching cards from offset on, at most limit of them: an array.
+    search(options) {
+      const page = this.searchPage(options);
+      return page && page.cards;
+    },
+    // The same, with how many cards match in all: { cards, total }.
+    searchPage({ query, type, limit = 20, offset = 0, filters, sort = 'relevance' }) {
       const library = load();
       if (!library) return null;
       const q = normalize(query);
       const filter = filterOf(filters);
-      if (!q && !filter.active) return [];
+      if (!q && !filter.active) return { cards: [], total: 0 };
       const words = q ? q.split(' ') : [];
       // Words match whole words, except the last, which may be unfinished: "dark mag" finds
       // Dark Magician, "mst" doesn't find Hamstrat, "destroy all" doesn't find Destroyer.
@@ -127,7 +141,7 @@ export function createCardSearch(file) {
       } else {
         scored.sort((a, b) => b[0] - a[0] || byName(a, b));
       }
-      return scored.slice(0, limit).map(([, entry]) => entry.card);
+      return { cards: scored.slice(offset, offset + limit).map(([, entry]) => entry.card), total: scored.length };
     },
     // One card by its exact name, or null (undefined without a card library).
     card(name) {
@@ -141,15 +155,16 @@ export function createCardSearch(file) {
       const library = load();
       if (!library) return null;
       const keep = TYPE_FILTERS[type] || (() => true);
-      const sets = { attributes: new Set(), races: new Set(), archetypes: new Set() };
+      const sets = { attributes: new Set(), races: new Set(), archetypes: new Set(), kinds: new Set() };
       for (const { card } of library.cards) {
         if (!keep(card)) continue;
         if (card.attribute) sets.attributes.add(card.attribute);
         if (card.race) sets.races.add(card.race);
         if (card.archetype) sets.archetypes.add(card.archetype);
+        if (card.type !== SPELL && card.type !== TRAP) kindsOf(card).forEach((k) => sets.kinds.add(k));
       }
       const sorted = (set) => [...set].sort((a, b) => a.localeCompare(b));
-      return { attributes: sorted(sets.attributes), races: sorted(sets.races), archetypes: sorted(sets.archetypes) };
+      return { attributes: sorted(sets.attributes), races: sorted(sets.races), archetypes: sorted(sets.archetypes), kinds: KINDS.filter((k) => sets.kinds.has(k)) };
     },
   };
 }

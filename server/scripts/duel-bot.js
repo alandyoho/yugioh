@@ -23,6 +23,7 @@ const flag = (name, def) => Number((args.find((a) => a.startsWith(`--${name}=`))
 const HOST = args.find((a) => !a.startsWith('--')) || 'yugi';
 const TURNS = flag('turns', Infinity);
 const ROOM_FRESH_MS = 2 * 60 * 1000; // same rule as the app's room list
+const GIVE_UP_MS = 10 * 60 * 1000; // how long to wait for a room to open
 const DECK = 'Kaiba Reloaded Starter Deck';
 const STEP_MS = 1500; // pause between moves, so they can be followed on screen
 
@@ -43,11 +44,18 @@ let botExtra = [];
 // ---- wait for the host's room ----
 log(`Waiting for ${HOST} to open a duel room (API ${API})…`);
 let room;
+const waitingSince = Date.now();
 for (;;) {
   room = await getDoc(api, 'rooms', HOST);
   const fresh = room && typeof room.lastSeen === 'number' && Date.now() - room.lastSeen < ROOM_FRESH_MS;
   // A room that already lists the bot is one it was in before a restart: pick it back up.
   if (fresh && (room.opponent === '' || room.opponent === BOT)) break;
+  // Nobody came back to it: stop waiting, so the bot isn't held up. A duel it was in stays as
+  // it is, and the server brings the bot back once the player opens that room again.
+  if (Date.now() - waitingSince > GIVE_UP_MS) {
+    log(`${HOST}'s room didn't open, so the bot stopped waiting.`);
+    process.exit(0);
+  }
   await sleep(3000);
 }
 const resuming = room.opponent === BOT && !!room.duel;

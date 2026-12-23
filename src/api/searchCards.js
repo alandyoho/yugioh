@@ -2,7 +2,8 @@
 // YGOPRODeck's public API (v7) only when the server has none. This replaces the old "searchResults"
 // Cloud Function, which called the retired v5 API and ran on a Node runtime Firebase no longer
 // supports. Returns the same shape the function did: { data: { [cardId]: card } }, or
-// { data: false } when the search fails.
+// { data: false } when the search fails, plus total: how many cards match in all (results come
+// 50 at a time; offset asks for the next ones).
 import { searchCardLibrary } from '../../backend/client';
 
 const API = 'https://db.ygoprodeck.com/api/v7/cardinfo.php';
@@ -27,16 +28,17 @@ const keyed = (cards) => {
 // Searches the game server's card library first (instant, names and card text, only cards
 // in the game's pool). Only if the server has no card library does it ask YGOPRODeck.
 // filters: see the server's cardSearch.js. YGOPRODeck searches ignore them.
-export default async function searchCards({ name, type, filters, sort, limit = 50 }) {
+export default async function searchCards({ name, type, filters, sort, limit = 50, offset = 0 }) {
   try {
-    const cards = await searchCardLibrary(name, type, limit, filters, sort);
-    return { data: keyed(cards) };
+    const { cards, total } = await searchCardLibrary(name, type, limit, filters, sort, offset);
+    return { data: keyed(cards), total };
   } catch (err) {
     if (err && err.status !== 503) {
       console.warn(err);
       return { data: false };
     }
   }
+  if (offset) return { data: {}, total: 0 };
   return searchYgoprodeck({ name, type });
 }
 

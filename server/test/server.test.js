@@ -354,6 +354,19 @@ test('the host of an open room can invite the practice bot, once', async () => {
     assert.equal(again.body.alreadyRunning, true);
     assert.equal(started.length, 1);
 
+    // Other rooms get their own bot, up to four at once.
+    for (const name of ['bob', 'carol', 'dave', 'erin']) {
+      const t = await signup(`${name}@example.test`);
+      await go('PUT', `/db/users/${name}`, { token: t, body: { data: { username: name, email: `${name}@example.test` } } });
+      await go('PUT', `/db/rooms/${name}`, { token: t, body: { data: { host: name, opponent: '' } } });
+      const answer = await go('POST', '/bot/invite', { token: t, body: { username: name } });
+      if (name === 'erin') {
+        assert.equal(answer.status, 409);
+        assert.match(answer.body.error.message, /already in 4 duels/);
+      } else assert.equal(answer.status, 202);
+    }
+    assert.deepEqual(started.map(([h]) => h), ['alice', 'bob', 'carol', 'dave']);
+
     // Once someone joins, there's no room for the bot.
     await go('PUT', '/db/users/mallory', { token: mallory, body: { data: { username: 'mallory', email: 'mallory@example.test' } } });
     assert.equal((await go('PATCH', '/db/rooms/alice', { token: mallory, body: { fields: { opponent: 'mallory' } } })).status, 200);
@@ -381,6 +394,51 @@ test('on start, the server resumes the bot in a duel it was in', async () => {
   await local.close();
   assert.deepEqual(started, ['yugi']);
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('a player coming back to a duel with the bot brings the bot back', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { openDatabase } = await import('../src/db.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yugioh-rejoin-'));
+  fs.writeFileSync(path.join(dir, 'bot-account.json'), JSON.stringify({ username: 'kaiba-bot', email: 'kaiba-bot@bot.local', password: 'x' }));
+  // Duels with the bot, left too long ago for the server to resume them when it starts.
+  const old = Date.now() - 8 * 24 * 60 * 60 * 1000;
+  const seed = openDatabase(path.join(dir, 'yugioh.sqlite'));
+  seed.putDocument('rooms', 'yugi', { host: 'yugi', opponent: 'kaiba-bot', lastSeen: old, duel: { turn: 3, startedAt: 1, log: [] } });
+  seed.putDocument('rooms', 'joey', { host: 'joey', opponent: 'kaiba-bot', lastSeen: old, duel: { turn: 9, result: { winner: 'joey' }, startedAt: 1, log: [] } });
+  seed.close();
+  const started = [];
+  const local = createServer({ dataDir: dir, log: { error() {}, log() {} }, startBot: (host) => {
+    started.push(host);
+    return { exitCode: null, killed: false, kill() {}, on() {} };
+  } });
+  const { port } = await local.listen(0, '127.0.0.1');
+  const go = async (method, p, { token, body } = {}) => {
+    const res = await fetch(`http://127.0.0.1:${port}${p}`, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body && JSON.stringify(body) });
+    return { status: res.status, body: await res.json() };
+  };
+  try {
+    assert.deepEqual(started, []);
+    const signup = async (name) => {
+      const t = (await go('POST', '/auth/signup', { body: { email: `${name}@example.test`, password: 'secret123' } })).body.token;
+      await go('PUT', `/db/users/${name}`, { token: t, body: { data: { username: name, email: `${name}@example.test` } } });
+      return t;
+    };
+    const yugi = await signup('yugi');
+    const joey = await signup('joey');
+    // Opening the room again (the duel screen's heartbeat) brings the bot back, once.
+    assert.equal((await go('PATCH', '/db/rooms/yugi', { token: yugi, body: { fields: { lastSeen: Date.now() } } })).status, 200);
+    await go('PATCH', '/db/rooms/yugi', { token: yugi, body: { fields: { lastSeen: Date.now() } } });
+    assert.deepEqual(started, ['yugi']);
+    // A finished duel doesn't.
+    await go('PATCH', '/db/rooms/joey', { token: joey, body: { fields: { lastSeen: Date.now() } } });
+    assert.deepEqual(started, ['yugi']);
+  } finally {
+    await local.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('downloads: a read-only folder of files for testers', async () => {
@@ -629,7 +687,22 @@ test('card search uses the card library: names first, then card text, filtered b
     assert.deepEqual(await filtered({ q: 'dark', sort: 'def' }), ['Dark Magician', 'Dark Magician Girl', 'Dark Hole']);
     assert.deepEqual(await filtered({ race: 'Dragon', sort: 'name' }), ['Blue-Eyes Ultimate Dragon', 'Blue-Eyes White Dragon']);
     const opts = await (await fetch(`http://127.0.0.1:${port}/cards/filters?type=monsters`, { headers: { Authorization: `Bearer ${token}` } })).json();
-    assert.deepEqual(opts, { attributes: ['DARK', 'LIGHT'], races: ['Dragon', 'Spellcaster'], archetypes: ['Blue-Eyes', 'Dark Magician'] });
+    assert.deepEqual(opts, { attributes: ['DARK', 'LIGHT'], races: ['Dragon', 'Spellcaster'], archetypes: ['Blue-Eyes', 'Dark Magician'], kinds: ['Normal', 'Effect', 'Fusion'] });
+
+    // Card type: from the typeline, or the type when a card has none.
+    assert.deepEqual(await filtered({ kind: 'Fusion' }), ['Blue-Eyes Ultimate Dragon']);
+    assert.deepEqual(await filtered({ kind: 'Normal', type: 'monsters' }), ['Blue-Eyes White Dragon', 'Dark Magician']);
+    assert.deepEqual(await filtered({ q: 'dark', kind: 'Effect' }), ['Dark Magician Girl']);
+
+    // Pages: offset carries on where the last page stopped, and total counts every match.
+    const page = async (params) => (await (await fetch(`http://127.0.0.1:${port}/cards/search?${new URLSearchParams(params)}`, { headers: { Authorization: `Bearer ${token}` } })).json());
+    const first = await page({ type: 'monsters', minAtk: '0', sort: 'atk', limit: '3' });
+    assert.equal(first.total, 4);
+    assert.equal(first.cards.length, 3);
+    const rest = await page({ type: 'monsters', minAtk: '0', sort: 'atk', limit: '3', offset: '3' });
+    assert.deepEqual(rest.cards.map((c) => c.name), ['Dark Magician Girl']);
+    assert.equal(rest.total, 4);
+    assert.deepEqual((await page({ q: 'dark', offset: '99' })).cards, []);
 
     // No card library: the app is told to search elsewhere.
     const t2 = await signup(other.port);

@@ -4,7 +4,7 @@ import { colors } from '../ui/theme';
 
 // The deck builder's search filters. `filters` is a plain object of the server's filter names
 // (see the server's cardSearch.js); numbers are kept as typed and checked by the server.
-export const EMPTY_FILTERS = { attribute: null, race: null, archetype: null, minLevel: '', maxLevel: '', minAtk: '', maxAtk: '', minDef: '', maxDef: '', hideForbidden: false };
+export const EMPTY_FILTERS = { kind: null, attribute: null, race: null, archetype: null, minLevel: '', maxLevel: '', minAtk: '', maxAtk: '', minDef: '', maxDef: '', hideForbidden: false };
 
 // How many filters are set; "hide Forbidden" counts too.
 export const activeFilterCount = (f) => Object.entries(f || {}).filter(([k, v]) => (k === 'hideForbidden' ? v === true : v !== null && v !== '')).length;
@@ -33,12 +33,20 @@ export default function SearchFilters({ type, options, filters, onChange }) {
   const set = (patch) => onChange({ ...filters, ...patch });
   const toggle = (key, value) => set({ [key]: filters[key] === value ? null : value });
   const monsters = type === 'monsters';
-  const opts = options || { attributes: [], races: [], archetypes: [] };
+  const opts = { attributes: [], races: [], archetypes: [], kinds: [], ...(options || {}) };
   const typed = archetypeText.trim().toLowerCase();
   const archetypeMatches = typed ? opts.archetypes.filter((a) => a.toLowerCase().includes(typed)).slice(0, 12) : [];
 
   return (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 16 }} keyboardShouldPersistTaps="handled">
+      {monsters && opts.kinds.length > 1 && (
+        <>
+          <Text style={styles.heading}>Card type</Text>
+          <View style={styles.wrap}>
+            {opts.kinds.map((k) => <Chip key={k} label={k} selected={filters.kind === k} onPress={() => toggle('kind', k)} />)}
+          </View>
+        </>
+      )}
       {monsters && (
         <>
           <Text style={styles.heading}>Attribute</Text>
@@ -47,7 +55,7 @@ export default function SearchFilters({ type, options, filters, onChange }) {
           </View>
         </>
       )}
-      <Text style={styles.heading}>{monsters ? 'Monster type' : type === 'spells' ? 'Spell type' : 'Trap type'}</Text>
+      <Text style={styles.heading}>{monsters ? 'Monster type' : 'Card type'}</Text>
       <View style={styles.wrap}>
         {opts.races.map((r) => <Chip key={r} label={r} selected={filters.race === r} onPress={() => toggle('race', r)} />)}
       </View>

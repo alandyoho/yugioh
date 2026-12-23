@@ -37,6 +37,8 @@ class MainDeckDeckConstructor extends Component {
         this.state = {
             search: "",
             cards: {},
+            total: 0,
+            loadingMore: false,
             mainDeck: [],
             monsters: [],
             spells: [],
@@ -125,12 +127,28 @@ class MainDeckDeckConstructor extends Component {
         const id = (this.searchId = (this.searchId || 0) + 1)
         this.setState({ loading: true })
         try {
-            const { data: cards } = await searchCards({ name: cardName, type: this.props.navigation.state.params.type, filters, sort })
-            if (id === this.searchId && cards) this.setState({ cards, searched: true })
+            const { data: cards, total } = await searchCards({ name: cardName, type: this.props.navigation.state.params.type, filters, sort })
+            if (id === this.searchId && cards) this.setState({ cards, total: total || Object.keys(cards).length, searched: true })
         } catch (err) {
             console.error(err)
         }
         if (id === this.searchId) this.setState({ loading: false })
+    }
+    // The next 50 results of the current search, when it has more. Called near the end of the
+    // grid or the carousel.
+    loadMore = async () => {
+        const { cards, total, loading, loadingMore, search, filters, sort } = this.state
+        const have = Object.keys(cards).length
+        if (loading || loadingMore || !have || have >= total) return
+        const id = this.searchId
+        this.setState({ loadingMore: true })
+        try {
+            const { data: more } = await searchCards({ name: search, type: this.props.navigation.state.params.type, filters, sort, offset: have })
+            if (id === this.searchId && more) this.setState(s => ({ cards: { ...s.cards, ...more } }))
+        } catch (err) {
+            console.warn(err)
+        }
+        if (id === this.searchId) this.setState({ loadingMore: false })
     }
     componentWillUnmount() {
         clearTimeout(this.searchTimer)
@@ -160,7 +178,7 @@ class MainDeckDeckConstructor extends Component {
         const filtered = activeFilterCount({ ...filters, hideForbidden: false }) > 0
         if (!words && !filtered) {
             this.searchId = (this.searchId || 0) + 1 // drops a search still on its way
-            this.setState({ cards: {}, searched: false, loading: false })
+            this.setState({ cards: {}, total: 0, searched: false, loading: false })
             return
         }
         this.searchTimer = setTimeout(() => this.search(search, filters), 300)
@@ -183,13 +201,14 @@ class MainDeckDeckConstructor extends Component {
         }
         if (this.state.loading && !Object.keys(this.state.cards).length) return <ActivityIndicator color={colors.accent} size={"large"} style={{ flex: 1 }} />
         if (this.state.resultsView === "grid") {
-            return <SearchResultsGrid cards={Object.values(this.state.cards)} inDeck={this.copiesInDeck()} onPress={this.addCard} onLongPress={(previewCard) => { Keyboard.dismiss(); this.setState({ previewCard }) }}
+            return <SearchResultsGrid cards={Object.values(this.state.cards)} total={this.state.total} loadingMore={this.state.loadingMore} onEndReached={this.loadMore}
+                inDeck={this.copiesInDeck()} onPress={this.addCard} onLongPress={(previewCard) => { Keyboard.dismiss(); this.setState({ previewCard }) }}
                 emptyText={this.state.searched ? "No cards match." : "Type a name or card text, or open Filters to browse. Tap a card to add it, hold it to read it."} />
         }
         return this.state.loading ? <ActivityIndicator color={colors.accent} size={"large"} style={{ flex: 1 }} /> : (
             <CoverFlow
                 style={{ flex: 1 }}
-                onChange={() => true}
+                onChange={(index) => { if (index >= Object.keys(this.state.cards).length - 5) this.loadMore() }}
                 // The carousel takes every touch for swiping, so taps on a card arrive here.
                 onPress={this.addCardAtIndex}
                 spacing={100}
@@ -207,7 +226,7 @@ class MainDeckDeckConstructor extends Component {
     }
     renderSearchToolbar = () => {
         const count = activeFilterCount(this.state.filters)
-        const results = Object.keys(this.state.cards).length
+        const results = Math.max(this.state.total, Object.keys(this.state.cards).length)
         return (
             <View style={styles.searchToolbar}>
                 {this.state.filterOptions && (
