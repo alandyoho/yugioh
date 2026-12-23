@@ -1,16 +1,15 @@
 import React, { Component } from "react"
 
-import { View, FlatList, Text, StyleSheet, Dimensions, Image, Animated, Alert } from "react-native"
-import Button from '../components/PlainButton';
-import defaultAvatarImage from "../../assets/default-image.jpg"
-let FriendRequestLoadingSmall = require("../../assets/friendRequestLoadingSmall.gif")
+import { Animated, Alert } from "react-native"
+import PlayerRowLayout from "./PlayerRowLayout"
+import AppButton from "../ui/AppButton"
 
 export default class FriendSearchRow extends Component {
     constructor(props) {
         super(props)
         // A request sent earlier shows as already sent.
         const sent = !!(props.item && props.item.requestSent)
-        this.state = { loadingImageOpacity: new Animated.Value(0), contentOpacity: new Animated.Value(0), buttonText: sent ? "Sent!" : "Add Friend", sending: false, sent }
+        this.state = { loadingImageOpacity: new Animated.Value(0), contentOpacity: new Animated.Value(0), sending: false, sent }
 
     }
     fadeInLoadingImage = () => {
@@ -42,7 +41,7 @@ export default class FriendSearchRow extends Component {
         this.setState({ sending: true })
         try {
             await this.props.sendFriendRequest(this.props.item)
-            this.setState({ sent: true, buttonText: "Sent!" })
+            this.setState({ sent: true })
         } catch (err) {
             Alert.alert("Couldn't send the friend request", "Check your connection and try again.")
         } finally {
@@ -53,65 +52,12 @@ export default class FriendSearchRow extends Component {
 
 
     render() {
-        const { username, imageURL } = this.props.item
         return (
-            <View style={{ width: "100%", height: 120, flexDirection: "row" }}>
-                <Animated.View
-                    style={{ opacity: this.state.contentOpacity, flexDirection: "row" }}
-                >
-                    <Image
-                        style={{
-                            width: 80,
-                            height: 80,
-                            borderRadius: 40,
-                            borderColor: "#000000",
-                            marginLeft: "5%"
-                        }}
-                        onLoad={this.handleContentLoad}
-                        source={imageURL ? { uri: imageURL } : defaultAvatarImage} />
-                    <View style={{ flexDirection: "column", justifyContent: "flex-start", alignItems: "flex-start" }}>
-                        <Animated.Text
-                            style={{
-                                fontWeight: 'bold',
-                                backgroundColor: 'transparent',
-                                fontSize: 18,
-                                left: 20,
-                            }}
-                        >{username}</Animated.Text>
-                        <View style={{ flexDirection: "row", justifyContent: "center", alignItems: "flex-end", left: 20 }}>
-                            <Button
-                                title={this.state.buttonText}
-                                titleStyle={{
-                                    color: 'white',
-                                    fontWeight: '500',
-                                    fontSize: 12,
-                                }}
-                                buttonStyle={{
-                                    backgroundColor: 'rgb(74, 130, 247)',
-                                    marginTop: 10,
-                                    borderRadius: 10,
-                                    width: 80,
-                                    height: 40,
-                                    alignSelf: "flex-end"
-                                }}
-                                loading={this.state.sending}
-                                disabled={this.state.sent}
-                                disabledStyle={{ backgroundColor: 'rgb(74, 130, 247)', opacity: 0.6 }}
-                                disabledTitleStyle={{ color: 'white' }}
-                                onPress={this.sendFriendRequest}
-                            />
-                        </View>
-                    </View>
-                </Animated.View>
-                <Animated.Image
-                    pointerEvents="none"
-                    resizeMode={"cover"}
-                    onLoad={this.fadeInLoadingImage}
-                    style={{
-                        width: "100%", height: "80%", position: "absolute", left: 0, top: 0, opacity: this.state.loadingImageOpacity, zIndex: 10
-                    }}
-                    source={FriendRequestLoadingSmall} />
-            </View>
+            <PlayerRowLayout item={this.props.item} contentOpacity={this.state.contentOpacity} loadingOpacity={this.state.loadingImageOpacity}
+                onImageLoad={this.handleContentLoad} onLoadingImageLoad={this.fadeInLoadingImage}>
+                <AppButton size="small" variant={this.state.sent ? "text" : "secondary"} icon={this.state.sent ? "check" : "user-plus"} title={this.state.sent ? "Sent" : "Add Friend"}
+                    loading={this.state.sending} disabled={this.state.sent} onPress={this.sendFriendRequest} />
+            </PlayerRowLayout>
         )
     }
 }

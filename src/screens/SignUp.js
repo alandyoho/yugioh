@@ -226,7 +226,7 @@ class SignUp extends Component {
             </Button>
 
             <Button onPress={() => navigation.navigate('Welcome')}>
-              <Text gray caption center style={{ textDecorationLine: 'underline' }}>
+              <Text primary semibold center>
                 Back
               </Text>
             </Button>

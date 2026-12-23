@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ScrollView, View, Text, TextInput, TouchableOpacity, Switch, StyleSheet } from 'react-native';
+import { colors } from '../ui/theme';
 
 // The deck builder's search filters. `filters` is a plain object of the server's filter names
 // (see the server's cardSearch.js); numbers are kept as typed and checked by the server.
@@ -8,12 +9,12 @@ export const EMPTY_FILTERS = { attribute: null, race: null, archetype: null, min
 // How many filters are set; "hide Forbidden" counts too.
 export const activeFilterCount = (f) => Object.entries(f || {}).filter(([k, v]) => (k === 'hideForbidden' ? v === true : v !== null && v !== '')).length;
 
-const ATTRIBUTE_COLORS = { DARK: '#5B2C83', LIGHT: '#C9A227', EARTH: '#7A5230', WATER: '#1F6FB2', FIRE: '#C0392B', WIND: '#2E8B57', DIVINE: '#B8860B' };
+const ATTRIBUTE_COLORS = { DARK: '#5B2C83', LIGHT: '#C9A227', EARTH: '#7A5230', WATER: '#1F6FB2', FIRE: colors.danger, WIND: '#2E8B57', DIVINE: colors.warning };
 
 const Chip = ({ label, selected, onPress, color }) => (
   <TouchableOpacity onPress={onPress} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={label}
     style={[styles.chip, selected && { backgroundColor: color || ACCENT, borderColor: color || ACCENT }]}>
-    <Text style={[styles.chipText, selected && { color: '#FFF' }]}>{label}</Text>
+    <Text style={[styles.chipText, selected && { color: colors.white }]}>{label}</Text>
   </TouchableOpacity>
 );
 
@@ -85,18 +86,18 @@ export default function SearchFilters({ type, options, filters, onChange }) {
   );
 }
 
-const ACCENT = 'rgb(130, 69, 91)';
+const ACCENT = colors.accent;
 const styles = StyleSheet.create({
   heading: { fontWeight: '800', fontSize: 15, marginTop: 14, marginBottom: 6, marginHorizontal: 12 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: 8 },
-  chip: { paddingVertical: 6, paddingHorizontal: 10, borderRadius: 16, borderWidth: 1, borderColor: '#BBB', margin: 4, backgroundColor: '#FFF' },
-  chipText: { fontSize: 13, fontWeight: '600', color: '#333' },
+  chip: { paddingVertical: 6, paddingHorizontal: 10, borderRadius: 16, borderWidth: 1, borderColor: colors.border, margin: 4, backgroundColor: colors.white },
+  chipText: { fontSize: 13, fontWeight: '600', color: colors.text },
   rangeRow: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 12, marginVertical: 4 },
-  rangeLabel: { flex: 1, fontSize: 14, fontWeight: '600', color: '#333' },
-  rangeInput: { width: 70, height: 34, borderWidth: 1, borderColor: '#BBB', borderRadius: 6, paddingHorizontal: 8, textAlign: 'center', backgroundColor: '#FFF' },
-  rangeDash: { marginHorizontal: 8, color: '#666' },
-  archetypeInput: { height: 36, borderWidth: 1, borderColor: '#BBB', borderRadius: 6, paddingHorizontal: 10, marginHorizontal: 12, marginBottom: 4, backgroundColor: '#FFF' },
+  rangeLabel: { flex: 1, fontSize: 14, fontWeight: '600', color: colors.text },
+  rangeInput: { width: 70, height: 34, borderWidth: 1, borderColor: colors.border, borderRadius: 6, paddingHorizontal: 8, textAlign: 'center', backgroundColor: colors.white },
+  rangeDash: { marginHorizontal: 8, color: colors.textMuted },
+  archetypeInput: { height: 36, borderWidth: 1, borderColor: colors.border, borderRadius: 6, paddingHorizontal: 10, marginHorizontal: 12, marginBottom: 4, backgroundColor: colors.white },
   switchRow: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 12, marginTop: 16 },
-  clear: { alignSelf: 'center', marginTop: 18, paddingVertical: 8, paddingHorizontal: 18, borderRadius: 18, borderWidth: 1, borderColor: ACCENT },
+  clear: { alignSelf: 'center', marginTop: 18, minHeight: 36, justifyContent: 'center', paddingHorizontal: 18, borderRadius: 10, borderWidth: 1.5, borderColor: ACCENT },
   clearText: { color: ACCENT, fontWeight: '700' },
 });

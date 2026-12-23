@@ -1,6 +1,7 @@
 import React, { Component } from "react"
 import { View, Text, Modal, TouchableOpacity, StyleSheet, Animated } from "react-native"
 import { createAudioPlayer } from "expo-audio"
+import { colors, radius } from '../ui/theme';
 
 // Life Points: a large number for each player that counts to its new value when it changes,
 // and a calculator to change it.
@@ -147,34 +148,34 @@ export class LifePointsCalculator extends Component {
 }
 
 const styles = StyleSheet.create({
-    counter: { alignItems: "center", backgroundColor: "rgba(255,255,255,0.85)", borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2, borderWidth: 1, borderColor: "#000" },
-    lp: { fontSize: 10, fontWeight: "800", color: "#555", marginBottom: -2 },
-    number: { fontSize: 22, fontWeight: "900", color: "#000", fontVariant: ["tabular-nums"] },
-    low: { color: "#D00000" },
-    dim: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "center", alignItems: "center" },
-    box: { width: "88%", maxWidth: 380, backgroundColor: "#FFF", borderRadius: 14, padding: 14 },
+    counter: { alignItems: "center", backgroundColor: "rgba(255,255,255,0.85)", borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2, borderWidth: 1, borderColor: colors.text },
+    lp: { fontSize: 10, fontWeight: "800", color: colors.textMuted, marginBottom: -2 },
+    number: { fontSize: 22, fontWeight: "900", color: colors.text, fontVariant: ["tabular-nums"] },
+    low: { color: colors.danger },
+    dim: { flex: 1, backgroundColor: colors.overlay, justifyContent: "center", alignItems: "center" },
+    box: { width: "88%", maxWidth: 380, backgroundColor: colors.white, borderRadius: radius.card, padding: 14 },
     tabs: { flexDirection: "row", marginBottom: 8 },
-    tab: { flex: 1, marginHorizontal: 3, borderWidth: 1, borderColor: "#000", borderRadius: 8, paddingVertical: 6, alignItems: "center" },
-    tabOn: { backgroundColor: "#000" },
+    tab: { flex: 1, marginHorizontal: 3, borderWidth: 1.5, borderColor: colors.accent, borderRadius: 10, paddingVertical: 6, alignItems: "center" },
+    tabOn: { backgroundColor: colors.accent },
     tabName: { fontSize: 13, fontWeight: "700" },
     tabLp: { fontSize: 18, fontWeight: "900" },
-    tabTextOn: { color: "#FFF" },
+    tabTextOn: { color: colors.white },
     amount: { fontSize: 40, fontWeight: "900", textAlign: "center", fontVariant: ["tabular-nums"] },
     quickRow: { flexDirection: "row", justifyContent: "space-between", marginBottom: 6 },
-    quick: { flex: 1, marginHorizontal: 3, backgroundColor: "#EEE", borderRadius: 8, paddingVertical: 8, alignItems: "center" },
+    quick: { flex: 1, marginHorizontal: 3, backgroundColor: colors.surfaceAlt, borderRadius: 8, paddingVertical: 8, alignItems: "center" },
     quickText: { fontSize: 15, fontWeight: "700" },
     pad: { flexDirection: "row", flexWrap: "wrap" },
     key: { width: "33.33%", paddingVertical: 10, alignItems: "center" },
     keyText: { fontSize: 22, fontWeight: "600" },
     actions: { flexDirection: "row", marginTop: 6 },
     action: { flex: 1, marginHorizontal: 3, borderRadius: 8, paddingVertical: 8, alignItems: "center" },
-    damage: { backgroundColor: "#C62828" },
-    gain: { backgroundColor: "#2E7D32" },
-    plain: { borderWidth: 1, borderColor: "#000" },
+    damage: { backgroundColor: colors.danger },
+    gain: { backgroundColor: colors.success },
+    plain: { borderWidth: 1.5, borderColor: colors.accent },
     off: { opacity: 0.35 },
-    actionText: { color: "#FFF", fontSize: 18, fontWeight: "800" },
-    actionSub: { color: "#FFF", fontSize: 11 },
-    plainText: { color: "#000" },
+    actionText: { color: colors.white, fontSize: 18, fontWeight: "800" },
+    actionSub: { color: colors.white, fontSize: 11 },
+    plainText: { color: colors.accent },
     close: { marginTop: 10, alignItems: "center", paddingVertical: 6 },
-    closeText: { fontSize: 16, fontWeight: "600", color: "#555" },
+    closeText: { fontSize: 16, fontWeight: "800", color: colors.accent },
 })

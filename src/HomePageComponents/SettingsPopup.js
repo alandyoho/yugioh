@@ -5,6 +5,7 @@ import Dialog, { DialogContent, DialogTitle, DialogFooter, DialogButton, ScaleAn
 import { TextInput } from "react-native-gesture-handler";
 import { updateMainDeckInfo, retrieveDeckInfo, deleteDeck, hostDuel, joinDuel } from "../../backend/methods"
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { colors, switchColors } from '../ui/theme';
 
 
 export default class SettingsPopup extends Component {
@@ -65,8 +66,8 @@ export default class SettingsPopup extends Component {
                 </View>
                 <Switch
                     value={value}
-                    trackColor={{ false: '#808080', true: 'green' }}
-                    ios_backgroundColor='#808080'
+                    {...switchColors}
+                    activeThumbColor={colors.white}
                     onValueChange={onChange}
                     accessibilityLabel={title}
                 />
@@ -90,7 +91,7 @@ export default class SettingsPopup extends Component {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#FFF',
+        backgroundColor: colors.white,
     },
     heading: {
         fontSize: 24,
@@ -101,7 +102,7 @@ const styles = StyleSheet.create({
     card: {
         borderRadius: 10,
         borderWidth: StyleSheet.hairlineWidth,
-        borderColor: "#BBB",
+        borderColor: colors.border,
         paddingHorizontal: 14,
     },
     row: {
@@ -111,7 +112,7 @@ const styles = StyleSheet.create({
     },
     rowDivider: {
         borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: "#BBB",
+        borderBottomColor: colors.border,
     },
     rowTitle: {
         fontSize: 17,
@@ -119,7 +120,7 @@ const styles = StyleSheet.create({
     },
     rowDetail: {
         fontSize: 12,
-        color: "#777",
+        color: colors.textMuted,
         marginTop: 2,
     },
 });

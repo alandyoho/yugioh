@@ -4,8 +4,10 @@ import Dialog, { DialogContent, SlideAnimation } from '../components/Dialog';
 import { FadeScaleImage } from '../ComplexComponents';
 import { listStarterDecks, getStarterDeck, copyStarterDeck } from '../../backend/client';
 import { CARD_ASPECT } from '../utils/cardSize';
+import { colors } from '../ui/theme';
+import AppButton from '../ui/AppButton';
 
-const ACCENT = 'rgb(130, 69, 91)';
+const ACCENT = colors.accent;
 const year = (date) => (date ? date.slice(0, 4) : '');
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -86,7 +88,7 @@ export default class StarterDecksPopup extends Component {
         <TouchableOpacity onPress={() => this.setState({ preview: null })} accessibilityRole="button" accessibilityLabel="Back to starter decks">
           <Text style={styles.back}>‹ Starter Decks</Text>
         </TouchableOpacity>
-        <Text style={styles.heading}>{deck.title}</Text>
+        <Text style={[styles.heading, { textAlign: 'left' }]}>{deck.title}</Text>
         <Text style={styles.sub}>{deck.product} · {deck.released}</Text>
         {deck.swaps.length > 0 && (
           <Text style={styles.swaps}>
@@ -110,9 +112,7 @@ export default class StarterDecksPopup extends Component {
             </View>
           )}
         />
-        <TouchableOpacity onPress={this.add} disabled={this.state.adding} style={[styles.add, this.state.adding && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel="Add to my decks">
-          {this.state.adding ? <ActivityIndicator color="#FFF" /> : <Text style={styles.addText}>Add to my decks</Text>}
-        </TouchableOpacity>
+        <AppButton title="Add to my decks" icon="plus" loading={this.state.adding} onPress={this.add} accessibilityLabel="Add to my decks" style={{ marginTop: 10 }} />
       </View>
     );
   }
@@ -126,7 +126,7 @@ export default class StarterDecksPopup extends Component {
           {preview ? this.renderPreview() : (
             <View style={{ flex: 1 }}>
               <Text style={styles.heading}>Starter Decks</Text>
-              <Text style={styles.sub}>Ready-to-play decks from 2009 to 2014. Add one, then change any card you like.</Text>
+              <Text style={[styles.sub, { textAlign: 'center' }]}>Ready-to-play decks from 2009 to 2014. Add one, then change any card you like.</Text>
               {error ? (
                 <TouchableOpacity onPress={this.load} style={{ marginTop: 30 }} accessibilityRole="button">
                   <Text style={[styles.sub, { textAlign: 'center' }]}>Couldn't load the decks. Tap to try again.</Text>
@@ -150,18 +150,18 @@ const chunk = (list, n) => {
 };
 
 const styles = StyleSheet.create({
-  heading: { fontSize: 24, fontWeight: '800' },
-  sub: { fontSize: 13, color: '#555', marginTop: 2 },
+  heading: { fontSize: 22, fontWeight: '800', color: colors.text, textAlign: 'center' },
+  sub: { fontSize: 13, color: colors.textMuted, marginTop: 2 },
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8 },
   cover: { width: 48, height: 48 / CARD_ASPECT, marginRight: 12 },
   title: { fontSize: 16, fontWeight: '700' },
-  chevron: { fontSize: 28, color: '#BBB', paddingHorizontal: 6 },
-  separator: { height: StyleSheet.hairlineWidth, backgroundColor: '#CCC' },
+  chevron: { fontSize: 28, color: colors.border, paddingHorizontal: 6 },
+  separator: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
   back: { color: ACCENT, fontWeight: '700', fontSize: 15, marginBottom: 6 },
-  swaps: { fontSize: 13, color: '#8B0000', marginTop: 6 },
+  swaps: { fontSize: 13, color: colors.danger, marginTop: 6 },
   section: { fontSize: 15, fontWeight: '800', marginTop: 10, marginBottom: 2 },
-  qty: { position: 'absolute', right: 2, bottom: 2, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 10, backgroundColor: ACCENT, borderWidth: 1, borderColor: '#FFF' },
-  qtyText: { color: '#FFF', fontWeight: '900', fontSize: 11 },
+  qty: { position: 'absolute', right: 2, bottom: 2, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 10, backgroundColor: ACCENT, borderWidth: 1, borderColor: colors.white },
+  qtyText: { color: colors.white, fontWeight: '900', fontSize: 11 },
   add: { marginTop: 8, marginBottom: 4, height: 48, borderRadius: 10, backgroundColor: ACCENT, alignItems: 'center', justifyContent: 'center' },
-  addText: { color: '#FFF', fontWeight: '800', fontSize: 17 },
+  addText: { color: colors.white, fontWeight: '800', fontSize: 17 },
 });

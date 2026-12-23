@@ -6,6 +6,7 @@ import Dialog, { DialogContent, DialogTitle, DialogFooter, DialogButton, ScaleAn
 import { TextInput } from "react-native-gesture-handler";
 import { updateMainDeckInfo, retrieveDeckInfo, retrieveCardsFromDeck, deleteDeck, hostDuel, joinDuel, sendDuelInvite } from "../../backend/methods"
 import { deckProblems, LIST_NAME } from "../../server/shared/banlist"
+import { colors } from '../ui/theme';
 
 export default class DeckSelectPopup extends Component {
     constructor(props) {
@@ -92,7 +93,7 @@ export default class DeckSelectPopup extends Component {
                         {`Can't be used yet (${this.state.problems[item].length === 1 ? "1 problem" : `${this.state.problems[item].length} problems`})`}
                     </Text>}
                 </View>
-                {this.state.checking === item ? <ActivityIndicator /> : <Icon name="chevron-right" size={20} color="#BBB" />}
+                {this.state.checking === item ? <ActivityIndicator /> : <Icon name="chevron-right" size={20} color={colors.border} />}
             </TouchableOpacity>
         )
     }
@@ -102,7 +103,7 @@ export default class DeckSelectPopup extends Component {
                 style={{
                     height: StyleSheet.hairlineWidth,
                     width: "100%",
-                    backgroundColor: "#BBB",
+                    backgroundColor: colors.border,
                 }}
             />
         );
@@ -138,7 +139,7 @@ const styles = StyleSheet.create({
     },
     hint: {
         fontSize: 12,
-        color: "#777",
+        color: colors.textMuted,
         textAlign: "center",
         marginTop: 2,
     },
@@ -163,12 +164,12 @@ const styles = StyleSheet.create({
     },
     problem: {
         fontSize: 13,
-        color: "#B00020",
+        color: colors.danger,
         fontWeight: "700",
     },
     panelStyles: {
         flex: 1,
-        backgroundColor: 'white',
+        backgroundColor: colors.white,
         flexDirection: "column",
         justifyContent: "flex-start",
         alignItems: 'center',

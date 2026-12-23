@@ -1,7 +1,7 @@
 import React, { Component } from 'react';
 import { StyleSheet, TouchableOpacity } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { theme } from '../constants';
+import { colors as ui, radius } from '../ui/theme';
 
 class Button extends Component {
   render() {
@@ -28,38 +28,17 @@ class Button extends Component {
       style,
     ];
 
-    if (gradient) {
-      return (
-        <TouchableOpacity
-          style={buttonStyles}
-          activeOpacity={opacity}
-          {...props}
-        >
-          <LinearGradient
-            start={start}
-            end={end}
-            locations={locations}
-            style={buttonStyles}
-            colors={[startColor, endColor]}
-          >
-            {children}
-          </LinearGradient>
-        </TouchableOpacity>
-      )
-    }
-
+    // The old gradient buttons are now the theme's filled plum (src/ui/theme.js), and the white
+    // ones with a shadow are its plum outline. Plain white ones are text-only links.
+    const variantStyle = gradient ? styles.filled : shadow ? styles.outline : (!this.props.color || this.props.color === theme.colors.white) ? styles.link : null;
+    const finalStyles = [styles.button, color && !gradient && !shadow && color !== theme.colors.white && (styles[color] || { backgroundColor: color }), variantStyle, style];
     return (
-      <TouchableOpacity
-        style={buttonStyles}
-        activeOpacity={opacity || 0.8}
-        {...props}
-      >
+      <TouchableOpacity style={finalStyles} activeOpacity={opacity || 0.8} {...props}>
         {children}
       </TouchableOpacity>
     )
   }
 }
-
 Button.defaultProps = {
   startColor: theme.colors.primary,
   endColor: theme.colors.secondary,
@@ -74,8 +53,8 @@ export default Button;
 
 const styles = StyleSheet.create({
   button: {
-    borderRadius: theme.sizes.radius,
-    height: theme.sizes.base * 3,
+    borderRadius: radius.control,
+    height: 48,
     justifyContent: 'center',
     marginVertical: theme.sizes.padding / 3,
   },
@@ -85,6 +64,9 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.1,
     shadowRadius: 10,
   },
+  filled: { backgroundColor: ui.accent },
+  outline: { backgroundColor: ui.surface, borderWidth: 1.5, borderColor: ui.accent },
+  link: { backgroundColor: 'transparent' },
   accent: { backgroundColor: theme.colors.accent, },
   primary: { backgroundColor: theme.colors.primary, },
   secondary: { backgroundColor: theme.colors.secondary, },

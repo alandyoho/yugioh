@@ -1,6 +1,8 @@
 import { View, StyleSheet, Animated, Easing, Text, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
 import React, { Component } from "react"
 import * as FileSystem from 'expo-file-system/legacy'
+import { colors, shapes } from '../ui/theme';
+import Icon from '@expo/vector-icons/Feather';
 
 
 export default class ShakingImage extends Component {
@@ -81,7 +83,7 @@ export default class ShakingImage extends Component {
     render() {
         const imageBackground = this.state.imageBackground.interpolate({
             inputRange: [0, 1],
-            outputRange: ["rgb(237, 235, 239)", "#FFF"]
+            outputRange: ["rgb(237, 235, 239)", colors.white]
 
         })
         if (this.props.shaking) {
@@ -115,12 +117,18 @@ export default class ShakingImage extends Component {
                     source={{ uri: this.props.storedCards[this.props.item.id] ? this.props.storedCards[this.props.item.id] : this.props.source }}
                 />
                 {this.props.shaking ?
-                    <TouchableOpacity style={{ width: 30, height: 30, position: "absolute", top: 0, right: 0, borderRadius: 15, zIndex: 5, borderColor: "black", borderWidth: 2, backgroundColor: "red", justifyContent: "center", alignItems: "center" }} disabled={this.state.deleting} onPress={this.handleDelete}>
-                        {this.state.deleting ? <ActivityIndicator size="small" color="white" /> : <Text>x</Text>}
-                    </TouchableOpacity> : <Animated.View style={{ width: 30, height: 30, position: "absolute", top: 0, right: 0, borderRadius: 15, zIndex: 5, borderColor: "black", borderWidth: 2, backgroundColor: "#FFF", justifyContent: "center", alignItems: "center", opacity: this.state.imageOpacity }}>
-                        <Text>x{(this.props.item && Number(this.props.item.quantity)) || 1}</Text>
+                    <TouchableOpacity style={styles.remove} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} disabled={this.state.deleting} onPress={this.handleDelete}
+                        accessibilityRole="button" accessibilityLabel={`Remove ${this.props.item && this.props.item.name}`}>
+                        {this.state.deleting ? <ActivityIndicator size="small" color={colors.white} /> : <Icon name="x" size={16} color={colors.white} />}
+                    </TouchableOpacity> : <Animated.View pointerEvents="none" style={[shapes.countBadge, styles.count, { opacity: this.state.imageOpacity }]}>
+                        <Text style={shapes.countBadgeText}>×{(this.props.item && Number(this.props.item.quantity)) || 1}</Text>
                     </Animated.View>}
             </Animated.View>
         );
     }
 }
+
+const styles = StyleSheet.create({
+    remove: { width: 26, height: 26, position: "absolute", top: -2, right: -2, borderRadius: 13, zIndex: 5, borderColor: colors.white, borderWidth: 2, backgroundColor: colors.danger, justifyContent: "center", alignItems: "center" },
+    count: { position: "absolute", top: -2, right: -2, zIndex: 5 },
+})

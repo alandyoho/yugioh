@@ -10,6 +10,8 @@ import { auth, storage } from "../../backend/client"
 // import { ImagePicker, Permissions } from 'expo';
 import * as ImagePicker from 'expo-image-picker'
 import { randomUUID } from 'expo-crypto';
+import { colors } from '../ui/theme';
+import AppButton from '../ui/AppButton';
 
 
 
@@ -122,7 +124,7 @@ export default class EditProfileForm extends Component {
             <TextInput
                 style={styles.passwordInput}
                 placeholder={placeholder}
-                placeholderTextColor="#999"
+                placeholderTextColor={colors.textFaint}
                 secureTextEntry
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -159,7 +161,7 @@ export default class EditProfileForm extends Component {
                                 onLoadStart={() => this.setState({ avatarLoading: true })}
                                 onLoadEnd={() => this.setState({ avatarLoading: false })}
                                 style={styles.avatar} />
-                            {this.state.avatarLoading && <ActivityIndicator color={'rgb(130, 69, 91)'} size={"large"} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }} />}
+                            {this.state.avatarLoading && <ActivityIndicator color={colors.accent} size={"large"} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }} />}
                         </View>
                         <Text style={styles.avatarHint}>{this.state.uploading ? "Uploading…" : "Tap to change picture"}</Text>
                     </TouchableOpacity>
@@ -170,9 +172,7 @@ export default class EditProfileForm extends Component {
                     {this.renderPasswordInput("currentPassword", "Current password")}
                     {this.renderPasswordInput("newPassword", "New password")}
                     {this.renderPasswordInput("confirmPassword", "Confirm new password")}
-                    <TouchableOpacity style={styles.submitButton} onPress={this.submitPasswordChange} disabled={this.state.changingPassword} accessibilityRole="button" accessibilityLabel="Change password">
-                        {this.state.changingPassword ? <ActivityIndicator color="#FFF" /> : <Text style={styles.submitButtonText}>Change password</Text>}
-                    </TouchableOpacity>
+                    <AppButton title="Change password" loading={this.state.changingPassword} onPress={this.submitPasswordChange} accessibilityLabel="Change password" style={{ marginTop: 16, alignSelf: "stretch" }} />
                 </View>
             </TouchableWithoutFeedback>
             </ScrollView>
@@ -185,7 +185,7 @@ const styles = StyleSheet.create({
     scroll: {
         flex: 1,
         alignSelf: 'stretch',
-        backgroundColor: '#fff',
+        backgroundColor: colors.white,
     },
     container: {
         flexGrow: 1,
@@ -208,7 +208,7 @@ const styles = StyleSheet.create({
     avatarContainer: {
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: "#ffff",
+        backgroundColor: colors.white,
         paddingVertical: 10,
     },
     avatar: {
@@ -216,31 +216,31 @@ const styles = StyleSheet.create({
         height: 96,
         borderRadius: 48,
         borderWidth: 2,
-        borderColor: 'rgb(130, 69, 91)',
+        borderColor: colors.accent,
         marginBottom: 10,
     },
     avatarHint: {
-        color: 'rgb(130, 69, 91)',
+        color: colors.accent,
         fontSize: 13,
     },
     field: {
         width: '100%',
         paddingVertical: 10,
         borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: '#ccc',
+        borderBottomColor: colors.border,
     },
     fieldLabel: {
-        color: '#888',
+        color: colors.textMuted,
         fontSize: 13,
         marginBottom: 2,
     },
     fieldValue: {
-        color: 'black',
+        color: colors.text,
         fontSize: 17,
     },
     sectionTitle: {
         width: '100%',
-        color: 'rgb(130, 69, 91)',
+        color: colors.accent,
         fontWeight: '700',
         fontSize: 15,
         marginTop: 22,
@@ -250,25 +250,25 @@ const styles = StyleSheet.create({
         width: '100%',
         height: 40,
         borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: '#ccc',
+        borderBottomColor: colors.border,
         fontSize: 16,
-        color: 'black',
+        color: colors.text,
     },
     submitButtonText: {
-        color: '#FFF',
+        color: colors.white,
         fontWeight: '800',
         fontSize: 16,
         textAlign: 'center',
     },
     welcomeDuelist: {
-        color: 'black',
+        color: colors.text,
         fontWeight: '800',
         fontSize: 30,
         fontStyle: "italic",
         alignSelf: "center"
     },
     submitButton: {
-        backgroundColor: 'rgb(130, 69, 91)',
+        backgroundColor: colors.accent,
         marginTop: 16,
         borderRadius: 10,
         alignSelf: 'stretch',
@@ -278,7 +278,7 @@ const styles = StyleSheet.create({
         justifyContent: "center",
     },
     textSubmitButton: {
-        color: 'white',
+        color: colors.white,
         fontWeight: '800',
         fontSize: 18
     }

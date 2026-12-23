@@ -3,6 +3,7 @@ import { FlatList, View, Text, TouchableOpacity, Dimensions, StyleSheet } from '
 import { FadeScaleImage } from '../ComplexComponents';
 import { StatusBadge } from '../DeckRulesNote';
 import { CARD_ASPECT } from '../utils/cardSize';
+import { colors } from '../ui/theme';
 
 const COLUMNS = 3;
 
@@ -52,8 +53,8 @@ export default function SearchResultsGrid({ cards, inDeck, onPress, onLongPress,
 
 const styles = StyleSheet.create({
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 30 },
-  emptyText: { color: '#666', fontSize: 15, textAlign: 'center' },
-  copies: { position: 'absolute', right: 4, bottom: 22, minWidth: 26, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 12, backgroundColor: 'rgb(130, 69, 91)', borderWidth: 1, borderColor: '#FFF', alignItems: 'center' },
-  copiesText: { color: '#FFF', fontWeight: '900', fontSize: 12 },
-  name: { fontSize: 11, color: '#333', marginTop: 2, textAlign: 'center' },
+  emptyText: { color: colors.textMuted, fontSize: 15, textAlign: 'center' },
+  copies: { position: 'absolute', right: 4, bottom: 22, minWidth: 26, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 12, backgroundColor: colors.accent, borderWidth: 1, borderColor: colors.white, alignItems: 'center' },
+  copiesText: { color: colors.white, fontWeight: '900', fontSize: 12 },
+  name: { fontSize: 11, color: colors.text, marginTop: 2, textAlign: 'center' },
 });

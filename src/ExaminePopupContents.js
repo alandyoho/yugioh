@@ -2,6 +2,7 @@ import React, { Component } from 'react';
 import { TouchableOpacity, Alert, View, StyleSheet, Text, ActivityIndicator, PanResponder } from "react-native"
 import { FadeScaleImage } from './ComplexComponents';
 import { limitOf, statusOf } from '../server/shared/banlist';
+import { colors } from './ui/theme';
 
 
 class ExaminePopupContent extends Component {
@@ -73,7 +74,7 @@ class ExaminePopupContent extends Component {
                 <View style={styles.footer}>
                     <Text style={styles.heading} numberOfLines={1} adjustsFontSizeToFit>{card.name}</Text>
                     {status ?
-                        <View style={[styles.badge, { backgroundColor: maxQuant === 0 ? "#B00020" : "#B26A00" }]}>
+                        <View style={[styles.badge, { backgroundColor: maxQuant === 0 ? colors.danger : colors.warning }]}>
                             <Text style={styles.badgeText}>{maxQuant === 0 ? "Forbidden: remove it to use this deck" : `${status}: at most ${maxQuant}`}</Text>
                         </View> :
                         <Text style={styles.hint}>Copies in this deck</Text>}
@@ -88,8 +89,8 @@ class ExaminePopupContent extends Component {
                                     onPress={() => this.setQuantity(item)}
                                     style={[styles.segment, index > 0 && styles.segmentDivider, selected && styles.segmentSelected, saving !== null && saving !== item && { opacity: 0.5 }]}>
                                     {saving === item ?
-                                        <ActivityIndicator color={selected ? "#FFF" : ACCENT} /> :
-                                        <Text style={[styles.segmentText, selected && { color: "#FFF" }, !allowed && { color: "#CCC" }]}>{item}</Text>}
+                                        <ActivityIndicator color={selected ? colors.white : ACCENT} /> :
+                                        <Text style={[styles.segmentText, selected && { color: colors.white }, !allowed && { color: colors.border }]}>{item}</Text>}
                                 </TouchableOpacity>
                             )
                         })}
@@ -100,7 +101,7 @@ class ExaminePopupContent extends Component {
     }
 }
 
-const ACCENT = 'rgb(130, 69, 91)'
+const ACCENT = colors.accent
 
 const styles = StyleSheet.create({
     container: {
@@ -115,7 +116,7 @@ const styles = StyleSheet.create({
         width: 40,
         height: 5,
         borderRadius: 3,
-        backgroundColor: "#CCC",
+        backgroundColor: colors.border,
         marginBottom: 10,
     },
     image: {
@@ -135,7 +136,7 @@ const styles = StyleSheet.create({
     },
     hint: {
         fontSize: 12,
-        color: "#777",
+        color: colors.textMuted,
         marginTop: 4,
     },
     badge: {
@@ -145,7 +146,7 @@ const styles = StyleSheet.create({
         borderRadius: 12,
     },
     badgeText: {
-        color: "#FFF",
+        color: colors.white,
         fontSize: 12,
         fontWeight: "700",
     },
@@ -156,7 +157,7 @@ const styles = StyleSheet.create({
         marginTop: 14,
         borderRadius: 12,
         borderWidth: StyleSheet.hairlineWidth,
-        borderColor: "#BBB",
+        borderColor: colors.border,
         overflow: "hidden",
     },
     segment: {
@@ -166,7 +167,7 @@ const styles = StyleSheet.create({
     },
     segmentDivider: {
         borderLeftWidth: StyleSheet.hairlineWidth,
-        borderLeftColor: "#BBB",
+        borderLeftColor: colors.border,
     },
     segmentSelected: {
         backgroundColor: ACCENT,

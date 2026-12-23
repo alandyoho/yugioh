@@ -1,11 +1,11 @@
 const colors = {
-  accent: "#F3534A",
+  accent: "#B00020", // errors (src/ui/theme.js danger)
   primary: "rgb(130, 69, 91)",
-  secondary: "rgb(130, 69, 0)",
+  secondary: "rgb(104, 52, 71)",
   tertiary: "#FFE358",
-  black: "#323643",
+  black: "#1C1C1E",
   white: "#FFFFFF",
-  gray: "#9DA3B4",
+  gray: "#6E6E73",
   gray2: "#C5CCD6",
 };
 

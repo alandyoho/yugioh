@@ -5,6 +5,7 @@ import FriendRequestRow from "./FriendRequestRow"
 import FriendSearchRow from "./FriendSearchRow"
 import { addFriend, retrieveFriendInfo, deleteFriendRequest, sendFriendRequest } from "../../backend/methods"
 import { listPlayers } from "../../backend/client"
+import { colors } from '../ui/theme';
 
 // Friends, friend requests, and everyone else signed up, each with an Add Friend button.
 export default class FriendsComponent extends Component {
@@ -102,7 +103,7 @@ const styles = StyleSheet.create({
     emptyText: {
         paddingHorizontal: 20,
         paddingBottom: 10,
-        color: "#999",
+        color: colors.textFaint,
         fontSize: 15
     },
     deckSearchTextInput: {
@@ -111,8 +112,8 @@ const styles = StyleSheet.create({
         color: "#6F8FA9"
     },
     deckSearchContainer: {
-        shadowColor: 'black',
-        backgroundColor: "#FFF",
+        shadowColor: colors.text,
+        backgroundColor: colors.white,
         shadowOffset: { height: 5, width: 5 },
         shadowOpacity: 0.4,
         shadowRadius: 5,
@@ -132,7 +133,7 @@ const styles = StyleSheet.create({
     },
     leftAction: {
         flex: 1,
-        backgroundColor: '#388e3c',
+        backgroundColor: colors.success,
         justifyContent: 'center',
     },
     actionIcon: {
@@ -156,7 +157,7 @@ const styles = StyleSheet.create({
         flex: 1,
         // borderRadius: 10,
         // shadowColor: 'grey',
-        backgroundColor: "#FFF",
+        backgroundColor: colors.white,
         // shadowOffset: { height: 0.25, width: 0.25 },
         // shadowOpacity: 0.8,
         // shadowRadius: 2.5,
@@ -176,7 +177,7 @@ const styles = StyleSheet.create({
         paddingHorizontal: 20,
         justifyContent: 'space-between',
         flexDirection: 'row',
-        backgroundColor: 'white',
+        backgroundColor: colors.white,
     },
     separator: {
         backgroundColor: 'rgb(200, 199, 204)',
@@ -189,7 +190,7 @@ const styles = StyleSheet.create({
         left: 20
     },
     messageText: {
-        color: '#999',
+        color: colors.textFaint,
         backgroundColor: 'transparent',
         fontSize: 15
     },
@@ -198,7 +199,7 @@ const styles = StyleSheet.create({
         position: 'absolute',
         right: 20,
         top: 10,
-        color: '#999',
+        color: colors.textFaint,
         fontWeight: 'bold',
     },
 });

@@ -22,6 +22,7 @@ import SearchResultsGrid from "./components/SearchResultsGrid"
 import CardPreview from "./components/CardPreview"
 import { cardSearchFilters } from "../backend/client"
 import { DeckRulesNote, explainAddResult, StatusBadge } from "./DeckRulesNote"
+import { colors } from './ui/theme';
 // How search results can be sorted; ATK, DEF and Level only make sense for monsters.
 const SORTS = [
     { key: "relevance", label: "Best match" },
@@ -180,12 +181,12 @@ class MainDeckDeckConstructor extends Component {
         if (this.state.filtersOpen) {
             return <SearchFilters type={this.state.cardType} options={this.state.filterOptions} filters={this.state.filters} onChange={this.onFiltersChange} />
         }
-        if (this.state.loading && !Object.keys(this.state.cards).length) return <ActivityIndicator color={"rgb(130, 69, 91)"} size={"large"} style={{ flex: 1 }} />
+        if (this.state.loading && !Object.keys(this.state.cards).length) return <ActivityIndicator color={colors.accent} size={"large"} style={{ flex: 1 }} />
         if (this.state.resultsView === "grid") {
             return <SearchResultsGrid cards={Object.values(this.state.cards)} inDeck={this.copiesInDeck()} onPress={this.addCard} onLongPress={(previewCard) => { Keyboard.dismiss(); this.setState({ previewCard }) }}
                 emptyText={this.state.searched ? "No cards match." : "Type a name or card text, or open Filters to browse. Tap a card to add it, hold it to read it."} />
         }
-        return this.state.loading ? <ActivityIndicator color={"rgb(130, 69, 91)"} size={"large"} style={{ flex: 1 }} /> : (
+        return this.state.loading ? <ActivityIndicator color={colors.accent} size={"large"} style={{ flex: 1 }} /> : (
             <CoverFlow
                 style={{ flex: 1 }}
                 onChange={() => true}
@@ -212,22 +213,22 @@ class MainDeckDeckConstructor extends Component {
                 {this.state.filterOptions && (
                     <TouchableOpacity onPress={() => { Keyboard.dismiss(); this.setState({ filtersOpen: !this.state.filtersOpen, previewCard: null }) }} style={[styles.toolbarButton, (this.state.filtersOpen || count > 0) && styles.toolbarButtonOn]}
                         accessibilityRole="button" accessibilityLabel={this.state.filtersOpen ? "Show results" : `Filters${count ? `, ${count} set` : ""}`}>
-                        <Icon name={this.state.filtersOpen ? "check" : "sliders"} size={15} color={(this.state.filtersOpen || count > 0) ? "#FFF" : "rgb(130, 69, 91)"} />
-                        <Text style={[styles.toolbarText, (this.state.filtersOpen || count > 0) && { color: "#FFF" }]}>{this.state.filtersOpen ? `Show ${results} result${results === 1 ? "" : "s"}` : `Filters${count ? ` (${count})` : ""}`}</Text>
+                        <Icon name={this.state.filtersOpen ? "check" : "sliders"} size={15} color={(this.state.filtersOpen || count > 0) ? colors.white : colors.accent} />
+                        <Text style={[styles.toolbarText, (this.state.filtersOpen || count > 0) && { color: colors.white }]}>{this.state.filtersOpen ? `Show ${results} result${results === 1 ? "" : "s"}` : `Filters${count ? ` (${count})` : ""}`}</Text>
                     </TouchableOpacity>
                 )}
                 <View style={{ flex: 1 }} />
                 {!this.state.filtersOpen && !this.state.previewCard && (
                     <TouchableOpacity onPress={this.nextSort} style={[styles.toolbarButton, { marginRight: 8 }]}
                         accessibilityRole="button" accessibilityLabel={`Sort: ${(SORTS.find((c) => c.key === this.state.sort) || SORTS[0]).label}`} accessibilityHint="Tap for the next way to sort">
-                        <Icon name="bar-chart-2" size={15} color={"rgb(130, 69, 91)"} />
+                        <Icon name="bar-chart-2" size={15} color={colors.accent} />
                         <Text style={styles.toolbarText}>{(SORTS.find((c) => c.key === this.state.sort) || SORTS[0]).label}</Text>
                     </TouchableOpacity>
                 )}
                 {!this.state.filtersOpen && !this.state.previewCard && (
                     <TouchableOpacity onPress={() => this.setState({ resultsView: this.state.resultsView === "grid" ? "carousel" : "grid" })} style={styles.toolbarButton}
                         accessibilityRole="button" accessibilityLabel={this.state.resultsView === "grid" ? "Show as carousel" : "Show as grid"}>
-                        <Icon name={this.state.resultsView === "grid" ? "layers" : "grid"} size={15} color={"rgb(130, 69, 91)"} />
+                        <Icon name={this.state.resultsView === "grid" ? "layers" : "grid"} size={15} color={colors.accent} />
                     </TouchableOpacity>
                 )}
             </View>
@@ -392,7 +393,7 @@ class MainDeckDeckConstructor extends Component {
                 </View>
                 {this.state.shaking &&
                     <View style={styles.editBar}>
-                        <Icon name="move" size={16} color="#FFF" />
+                        <Icon name="move" size={16} color={colors.white} />
                         <Text style={styles.editBarText}>Drag to move · tap the red X to remove</Text>
                         <TouchableOpacity onPress={this.toggleDeleteMode} accessibilityRole="button" accessibilityLabel="Done"
                             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} style={styles.editBarButton}>
@@ -405,7 +406,7 @@ class MainDeckDeckConstructor extends Component {
                     
                     fontWeight: "800",
                     fontSize: 20,
-                    backgroundColor: "#FFF"
+                    backgroundColor: colors.white
                 }}>Main Deck: {this.state.quantities.monstersQuant + this.state.quantities.spellsQuant + this.state.quantities.trapsQuant} cards</Text>
                 <DeckRulesNote deck={this.state.deck} />
 
@@ -465,7 +466,7 @@ class MainDeckDeckConstructor extends Component {
                                     transform: [{ scale: this.checkmark.interpolate({ inputRange: [0, 1, 1.4, 2], outputRange: [0.3, 1, 1.1, 0.3] }) }],
                                 }}
                             >
-                                <Icon name="check-circle" color={"#FFF"} size={150} />
+                                <Icon name="check-circle" color={colors.white} size={150} />
                             </Animated.View>
                         </View>
 
@@ -475,7 +476,7 @@ class MainDeckDeckConstructor extends Component {
 
                         {/* <View style={{ flex: 1 / 10 }}> */}
                         <View style={{ ...styles.deckSearchContainer, marginBottom: 5 }}>
-                            <TextInput placeholderTextColor={"black"} placeholder={"Search names or card text..."} style={styles.deckSearchTextInput} value={this.state.search} onChangeText={this.onSearchChange} onSubmitEditing={this.onSubmit} onFocus={() => this.setState({ filtersOpen: false, previewCard: null })} returnKeyType={"search"} autoCorrect={false} autoCapitalize={"none"} />
+                            <TextInput placeholderTextColor={colors.text} placeholder={"Search names or card text..."} style={styles.deckSearchTextInput} value={this.state.search} onChangeText={this.onSearchChange} onSubmitEditing={this.onSubmit} onFocus={() => this.setState({ filtersOpen: false, previewCard: null })} returnKeyType={"search"} autoCorrect={false} autoCapitalize={"none"} />
                             <FadeScaleImage source={require("../assets/searchIcon.png")} style={styles.searchIcon} />
                         </View>
                         <KeyboardSpacer />
@@ -531,23 +532,23 @@ const styles = StyleSheet.create({
         paddingLeft: 14,
         paddingRight: 8,
         borderRadius: 12,
-        backgroundColor: "rgb(130, 69, 91)",
+        backgroundColor: colors.accent,
     },
     editBarText: {
         flex: 1,
-        color: "#FFF",
+        color: colors.white,
         fontSize: 13,
         fontWeight: "600",
         marginLeft: 8,
     },
     editBarButton: {
-        backgroundColor: "#FFF",
-        borderRadius: 16,
+        backgroundColor: colors.white,
+        borderRadius: 10,
         paddingVertical: 7,
         paddingHorizontal: 18,
     },
     editBarButtonText: {
-        color: "rgb(130, 69, 91)",
+        color: colors.accent,
         fontWeight: "800",
         fontSize: 15,
     },
@@ -557,8 +558,8 @@ const styles = StyleSheet.create({
         color: "#6F8FA9"
     },
     deckSearchContainer: {
-        shadowColor: 'black',
-        backgroundColor: "#FFF",
+        shadowColor: colors.text,
+        backgroundColor: colors.white,
         shadowOffset: { height: 5, width: 5 },
         shadowOpacity: 0.4,
         shadowRadius: 5,
@@ -577,13 +578,13 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
         borderWidth: 2,
-        borderColor: '#fff',
+        borderColor: colors.white,
         borderRadius: 10,
     },
     
     container: {
         flex: 1,
-        backgroundColor: '#FFF',
+        backgroundColor: colors.white,
         marginBottom: 49
     },
     listItem: {
@@ -607,7 +608,7 @@ const styles = StyleSheet.create({
     },
     panelStyles: {
         flex: 1,
-        backgroundColor: 'white',
+        backgroundColor: colors.white,
         flexDirection: "column",
         justifyContent: "flex-start",
         alignItems: 'center',
@@ -627,18 +628,19 @@ const styles = StyleSheet.create({
         alignItems: "center",
         paddingVertical: 6,
         paddingHorizontal: 12,
-        borderRadius: 16,
-        borderWidth: 1,
-        borderColor: "rgb(130, 69, 91)",
-        backgroundColor: "#FFF",
+        minHeight: 36,
+        borderRadius: 10,
+        borderWidth: 1.5,
+        borderColor: colors.accent,
+        backgroundColor: colors.white,
     },
     toolbarButtonOn: {
-        backgroundColor: "rgb(130, 69, 91)",
+        backgroundColor: colors.accent,
     },
     toolbarText: {
         marginLeft: 6,
         fontWeight: "700",
-        color: "rgb(130, 69, 91)",
+        color: colors.accent,
     },
     searchIcon: {
         position: "absolute",

@@ -1,6 +1,7 @@
 import React, { Component } from "react"
 import { View, Text, Modal, ScrollView, Dimensions, Animated, TouchableOpacity, StyleSheet, Alert } from "react-native"
 import showActionSheet from "../utils/showActionSheet"
+import { colors, radius } from '../ui/theme';
 
 // Whose turn and phase it is, the coin toss, the duel log and the result, drawn over the
 // middle of the duel screen. The duel itself is kept by the server in room.duel.
@@ -140,14 +141,14 @@ export default class DuelStatus extends Component {
         return (
             <View style={styles.resultDim}>
                 <View style={styles.resultBox}>
-                    <Text style={[styles.resultTitle, { color: !winner ? "#333" : winner === me ? "#1B7F3B" : "#B00020" }]}>{title}</Text>
+                    <Text style={[styles.resultTitle, { color: !winner ? colors.text : winner === me ? colors.success : colors.danger }]}>{title}</Text>
                     <Text style={styles.resultReason}>{reason}.</Text>
                     <Text style={styles.resultTurns}>The duel lasted {duel.turn} {duel.turn === 1 ? "turn" : "turns"}.</Text>
                     <TouchableOpacity onPress={this.props.onLeave} style={styles.button}>
                         <Text style={styles.buttonText}>Leave Duel</Text>
                     </TouchableOpacity>
                     <TouchableOpacity onPress={() => this.setState({ resultDismissed: true })} style={[styles.button, styles.buttonPlain]}>
-                        <Text style={[styles.buttonText, { color: "#000" }]}>View the Board</Text>
+                        <Text style={[styles.buttonText, { color: colors.accent }]}>View the Board</Text>
                     </TouchableOpacity>
                 </View>
             </View>
@@ -175,38 +176,38 @@ const styles = {
     get coin() { return { position: "absolute", left: 40, right: 40, top: Dimensions.get("window").height * 0.3, zIndex: 40, alignItems: "center", backgroundColor: "rgba(0,0,0,0.8)", borderRadius: 16, paddingVertical: 20 } },
     ...StyleSheet.create({
     barHolder: { position: "absolute", left: 92, right: 88, zIndex: 15, alignItems: "center" },
-    bar: { width: "100%", backgroundColor: "rgba(255,255,255,0.92)", borderRadius: 10, borderWidth: 1, borderColor: "#000", paddingHorizontal: 8, paddingVertical: 6 },
+    bar: { width: "100%", backgroundColor: "rgba(255,255,255,0.92)", borderRadius: 10, borderWidth: 1, borderColor: colors.text, paddingHorizontal: 8, paddingVertical: 6 },
     row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
     turn: { fontSize: 13, fontWeight: "700", flexShrink: 1 },
     menu: { paddingHorizontal: 4 },
     menuText: { fontSize: 13, fontWeight: "800", letterSpacing: 1 },
     phases: { flexDirection: "row", justifyContent: "space-between", marginTop: 5 },
-    chip: { flex: 1, marginHorizontal: 1, paddingVertical: 3, borderRadius: 4, borderWidth: 1, borderColor: "#BBB", alignItems: "center" },
-    chipMine: { backgroundColor: "#1E5BD8", borderColor: "#1E5BD8" },
-    chipTheirs: { backgroundColor: "#B00020", borderColor: "#B00020" },
+    chip: { flex: 1, marginHorizontal: 1, paddingVertical: 3, borderRadius: 4, borderWidth: 1, borderColor: colors.border, alignItems: "center" },
+    chipMine: { backgroundColor: colors.accent, borderColor: colors.accent },
+    chipTheirs: { backgroundColor: colors.textMuted, borderColor: colors.textMuted },
     chipSkipped: { opacity: 0.3 },
-    chipText: { fontSize: 10, fontWeight: "700", color: "#555" },
-    chipTextCurrent: { color: "#FFF" },
-    next: { marginTop: 6, backgroundColor: "#000", borderRadius: 6, paddingVertical: 6, alignItems: "center" },
-    nextText: { color: "#FFF", fontSize: 13, fontWeight: "700" },
-    waiting: { marginTop: 6, textAlign: "center", fontSize: 13, color: "#B00020", fontWeight: "600", paddingVertical: 6 },
-    latest: { marginTop: 4, fontSize: 10, color: "#333" },
-    dim: { flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "center", alignItems: "center" },
-    logBox: { width: "88%", maxHeight: "70%", backgroundColor: "#FFF", borderRadius: 12, padding: 16 },
+    chipText: { fontSize: 10, fontWeight: "700", color: colors.textMuted },
+    chipTextCurrent: { color: colors.white },
+    next: { marginTop: 6, backgroundColor: colors.accent, borderRadius: 8, paddingVertical: 6, alignItems: "center" },
+    nextText: { color: colors.white, fontSize: 13, fontWeight: "700" },
+    waiting: { marginTop: 6, textAlign: "center", fontSize: 13, color: colors.textMuted, fontWeight: "700", paddingVertical: 6 },
+    latest: { marginTop: 4, fontSize: 10, color: colors.text },
+    dim: { flex: 1, backgroundColor: colors.overlay, justifyContent: "center", alignItems: "center" },
+    logBox: { width: "88%", maxHeight: "70%", backgroundColor: colors.white, borderRadius: radius.card, padding: 16 },
     logTitle: { fontSize: 20, fontWeight: "800", marginBottom: 10 },
-    logLine: { fontSize: 14, paddingVertical: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#DDD" },
-    button: { marginTop: 12, backgroundColor: "#000", borderRadius: 8, paddingVertical: 10, alignItems: "center" },
-    buttonPlain: { backgroundColor: "#FFF", borderWidth: 1, borderColor: "#000" },
-    buttonText: { color: "#FFF", fontSize: 16, fontWeight: "700" },
+    logLine: { fontSize: 14, paddingVertical: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+    button: { marginTop: 12, backgroundColor: colors.accent, borderRadius: radius.control, minHeight: 48, justifyContent: "center", alignItems: "center" },
+    buttonPlain: { backgroundColor: colors.white, borderWidth: 1.5, borderColor: colors.accent },
+    buttonText: { color: colors.white, fontSize: 16, fontWeight: "800" },
     coinFace: { width: 90, height: 90, borderRadius: 45, backgroundColor: "#D4AF37", borderWidth: 4, borderColor: "#8C6D1F", justifyContent: "center", alignItems: "center" },
     coinFaceText: { fontSize: 44, fontWeight: "900", color: "#5B4410" },
-    coinTitle: { marginTop: 10, fontSize: 24, fontWeight: "800", color: "#FFF", textShadowColor: "#000", textShadowRadius: 6 },
-    coinText: { fontSize: 20, fontWeight: "700", color: "#FFF", textShadowColor: "#000", textShadowRadius: 6 },
-    coinNote: { marginTop: 4, fontSize: 13, color: "#FFF", textShadowColor: "#000", textShadowRadius: 6, textAlign: "center", paddingHorizontal: 30 },
-    resultDim: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, zIndex: 50, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "center", alignItems: "center" },
-    resultBox: { width: "80%", backgroundColor: "#FFF", borderRadius: 14, padding: 20, alignItems: "stretch" },
+    coinTitle: { marginTop: 10, fontSize: 24, fontWeight: "800", color: colors.white, textShadowColor: colors.text, textShadowRadius: 6 },
+    coinText: { fontSize: 20, fontWeight: "700", color: colors.white, textShadowColor: colors.text, textShadowRadius: 6 },
+    coinNote: { marginTop: 4, fontSize: 13, color: colors.white, textShadowColor: colors.text, textShadowRadius: 6, textAlign: "center", paddingHorizontal: 30 },
+    resultDim: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, zIndex: 50, backgroundColor: colors.overlay, justifyContent: "center", alignItems: "center" },
+    resultBox: { width: "80%", backgroundColor: colors.white, borderRadius: radius.card, padding: 20, alignItems: "stretch" },
     resultTitle: { fontSize: 34, fontWeight: "900", textAlign: "center" },
     resultReason: { marginTop: 8, fontSize: 16, textAlign: "center" },
-    resultTurns: { marginTop: 4, fontSize: 13, color: "#555", textAlign: "center" },
+    resultTurns: { marginTop: 4, fontSize: 13, color: colors.textMuted, textAlign: "center" },
     })
 }

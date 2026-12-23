@@ -1,6 +1,7 @@
 import React from "react"
 import { Text, View, Alert } from "react-native"
 import { deckProblems, statusOf, limitOf, LIST_NAME } from "../server/shared/banlist"
+import { colors } from './ui/theme';
 
 // What's wrong with a deck under the 2014 rules, shown in the deck builder. Nothing when it's fine.
 export const DeckRulesNote = ({ deck }) => {
@@ -8,7 +9,7 @@ export const DeckRulesNote = ({ deck }) => {
     if (!problems.length) return null
     return (
         <View accessibilityLabel="Deck rules" style={{ marginHorizontal: 20, marginBottom: 8, padding: 10, borderRadius: 8, backgroundColor: "#FDECEC", borderWidth: 1, borderColor: "#E0A0A0" }}>
-            <Text style={{ fontWeight: "800", fontSize: 15, color: "#8B0000" }}>Can't be used in a duel yet</Text>
+            <Text style={{ fontWeight: "800", fontSize: 15, color: colors.danger }}>Can't be used in a duel yet</Text>
             {problems.map((problem) => <Text key={problem} style={{ fontSize: 14, color: "#5A0000", marginTop: 2 }}>{`• ${problem}`}</Text>)}
         </View>
     )
@@ -16,7 +17,7 @@ export const DeckRulesNote = ({ deck }) => {
 
 // A card's place on the 2014 list, over its picture in the deck builder's search results:
 // nothing for a card a deck may have 3 of.
-const BADGE_COLORS = { Forbidden: "#B00020", Limited: "#D9480F", "Semi-Limited": "#B08900" }
+const BADGE_COLORS = { Forbidden: colors.danger, Limited: "#D9480F", "Semi-Limited": "#B08900" }
 // compact: a small badge for a card in the search grid.
 export const StatusBadge = ({ card, compact }) => {
     const status = statusOf(card)
@@ -26,8 +27,8 @@ export const StatusBadge = ({ card, compact }) => {
         : (status === "Forbidden" ? "FORBIDDEN" : `${status.toUpperCase()} · ${limitOf(card)}`)
     return (
         <View pointerEvents="none" accessibilityLabel={`${status}${status === "Forbidden" ? "" : `, at most ${limitOf(card)}`}`}
-            style={{ position: "absolute", top: compact ? 4 : "38%", alignSelf: "center", paddingVertical: compact ? 2 : 4, paddingHorizontal: compact ? 6 : 12, borderRadius: 14, backgroundColor: BADGE_COLORS[status], borderWidth: compact ? 1 : 2, borderColor: "#FFF" }}>
-            <Text style={{ color: "#FFF", fontWeight: "900", fontSize: compact ? 9 : 15, letterSpacing: 0.5 }}>{label}</Text>
+            style={{ position: "absolute", top: compact ? 4 : "38%", alignSelf: "center", paddingVertical: compact ? 2 : 4, paddingHorizontal: compact ? 6 : 12, borderRadius: 14, backgroundColor: BADGE_COLORS[status], borderWidth: compact ? 1 : 2, borderColor: colors.white }}>
+            <Text style={{ color: colors.white, fontWeight: "900", fontSize: compact ? 9 : 15, letterSpacing: 0.5 }}>{label}</Text>
         </View>
     )
 }

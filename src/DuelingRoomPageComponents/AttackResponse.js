@@ -2,6 +2,7 @@ import React, { Component } from "react"
 import { View, Text, Modal, TouchableOpacity, StyleSheet, Dimensions, ScrollView, Image } from "react-native"
 import { resolveBattle, atkOf, defOf } from "../utils/battle"
 import { describeResponse } from "../../server/shared/attack-responses"
+import { colors, radius } from '../ui/theme';
 
 // A declared attack waiting for the defender (room.duel.pendingAttack). There's no time limit:
 // the defender answers whenever they next look, so duels can be played at any pace.
@@ -129,32 +130,32 @@ const styles = {
     get list() { return { maxHeight: Dimensions.get("window").height * 0.32 } },
     get banner() { return { position: "absolute", top: Dimensions.get("window").height * 0.12, left: 10, right: 10, zIndex: 46, backgroundColor: "rgba(0,0,0,0.88)", borderRadius: 10, padding: 10 } },
     ...StyleSheet.create({
-    dim: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "center", alignItems: "center" },
-    box: { width: "90%", maxWidth: 400, backgroundColor: "#FFF", borderRadius: 14, padding: 16 },
-    title: { fontSize: 26, fontWeight: "900", color: "#B00020" },
+    dim: { flex: 1, backgroundColor: colors.overlay, justifyContent: "center", alignItems: "center" },
+    box: { width: "90%", maxWidth: 400, backgroundColor: colors.white, borderRadius: radius.card, padding: 16 },
+    title: { fontSize: 24, fontWeight: "800", color: colors.text },
     heading: { fontSize: 16, fontWeight: "800", marginTop: 4, marginBottom: 8 },
-    sub: { fontSize: 13, color: "#555" },
+    sub: { fontSize: 13, color: colors.textMuted },
     line: { fontSize: 15, marginVertical: 2 },
-    button: { marginTop: 10, borderRadius: 8, paddingVertical: 12, alignItems: "center" },
-    primary: { backgroundColor: "#000" },
-    secondary: { borderWidth: 2, borderColor: "#B00020" },
+    button: { marginTop: 10, borderRadius: radius.control, minHeight: 48, justifyContent: "center", alignItems: "center" },
+    primary: { backgroundColor: colors.accent },
+    secondary: { borderWidth: 1.5, borderColor: colors.accent },
     off: { opacity: 0.5 },
-    buttonText: { color: "#FFF", fontSize: 16, fontWeight: "800" },
-    secondaryText: { color: "#B00020" },
+    buttonText: { color: colors.white, fontSize: 16, fontWeight: "800" },
+    secondaryText: { color: colors.accent },
     small: { marginTop: 10, alignItems: "center", paddingVertical: 4 },
     listTitle: { fontSize: 14, fontWeight: "800", marginTop: 10, marginBottom: 4 },
-    none: { fontSize: 13, color: "#777", marginBottom: 2 },
-    option: { flexDirection: "row", alignItems: "center", borderWidth: 1, borderColor: "#DDD", borderRadius: 8, padding: 6, marginBottom: 6 },
-    thumb: { width: 40, height: 58, marginRight: 8, backgroundColor: "#EEE", borderRadius: 3 },
+    none: { fontSize: 13, color: colors.textMuted, marginBottom: 2 },
+    option: { flexDirection: "row", alignItems: "center", borderWidth: 1, borderColor: colors.border, borderRadius: 8, padding: 6, marginBottom: 6 },
+    thumb: { width: 40, height: 58, marginRight: 8, backgroundColor: colors.surfaceAlt, borderRadius: 3 },
     optionName: { fontSize: 15, fontWeight: "800" },
-    optionWhere: { fontSize: 12, color: "#B00020", fontWeight: "700" },
-    optionText: { fontSize: 12, color: "#444" },
-    smallText: { fontSize: 14, color: "#555", fontWeight: "600" },
-    bannerText: { color: "#FFF", fontSize: 14, fontWeight: "700", textAlign: "center" },
+    optionWhere: { fontSize: 12, color: colors.accent, fontWeight: "700" },
+    optionText: { fontSize: 12, color: colors.textMuted },
+    smallText: { fontSize: 15, color: colors.accent, fontWeight: "800" },
+    bannerText: { color: colors.white, fontSize: 14, fontWeight: "700", textAlign: "center" },
     bannerButtons: { flexDirection: "row", justifyContent: "center", marginTop: 8 },
-    bannerButton: { marginHorizontal: 4, borderRadius: 6, borderWidth: 1, borderColor: "#FFF", paddingVertical: 7, paddingHorizontal: 12 },
-    bannerButtonStrong: { backgroundColor: "#FFF" },
-    bannerButtonText: { color: "#FFF", fontSize: 14, fontWeight: "700" },
-    bannerButtonTextStrong: { color: "#000" },
+    bannerButton: { marginHorizontal: 4, borderRadius: radius.control, borderWidth: 1, borderColor: colors.white, paddingVertical: 7, paddingHorizontal: 12 },
+    bannerButtonStrong: { backgroundColor: colors.white },
+    bannerButtonText: { color: colors.white, fontSize: 14, fontWeight: "700" },
+    bannerButtonTextStrong: { color: colors.text },
     })
 }

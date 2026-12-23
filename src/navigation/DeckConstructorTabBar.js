@@ -6,13 +6,14 @@ import { Animated, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
+import { colors } from '../ui/theme';
 
 const ACTIONS = [
   { type: 'monsters', icon: 'alpha-m', dx: -70, dy: -60 },
   { type: 'spells', icon: 'alpha-s', dx: 0, dy: -95 },
   { type: 'traps', icon: 'alpha-t', dx: 70, dy: -60 },
 ];
-const ACTIVE = 'rgb(130, 69, 91)';
+const ACTIVE = colors.accent;
 const INACTIVE = '#8E8E93';
 
 export default function DeckConstructorTabBar({ state, navigation }) {
@@ -58,13 +59,13 @@ export default function DeckConstructorTabBar({ state, navigation }) {
             }]}
           >
             <TouchableOpacity style={styles.actionButton} onPress={() => requestSearch(type)} accessibilityLabel={`Search ${type}`}>
-              <Icon name={icon} size={25} color="#FFF" />
+              <Icon name={icon} size={25} color={colors.white} />
             </TouchableOpacity>
           </Animated.View>
         ))}
         <TouchableOpacity style={styles.toggle} onPress={() => toggle()} accessibilityLabel="Search cards">
           <Animated.View style={{ transform: [{ rotate: progress.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '45deg'] }) }] }}>
-            <Icon name="plus" size={24} color="#FFF" />
+            <Icon name="plus" size={24} color={colors.white} />
           </Animated.View>
         </TouchableOpacity>
       </View>

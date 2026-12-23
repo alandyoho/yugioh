@@ -6,8 +6,10 @@ import { TextInput } from "react-native-gesture-handler";
 import { updateMainDeckInfo, retrieveDeckInfo, deleteDeck } from "../../backend/methods"
 import StarterDecksPopup from "./StarterDecksPopup"
 import Icon from '@expo/vector-icons/Feather'
+import { colors } from '../ui/theme';
+import AppButton from '../ui/AppButton';
 
-const ACCENT = 'rgb(130, 69, 91)'
+const ACCENT = colors.accent
 
 export default class DeckSelectPage extends Component {
     constructor(props) {
@@ -98,14 +100,14 @@ export default class DeckSelectPage extends Component {
                 onSwipeableWillOpen={() => { this.openRowName = item; for (const [name, row] of this.openRows) if (name !== item) row.close() }}
                 onSwipeableWillClose={() => { if (this.openRowName === item) this.openRowName = null }}
                 renderRightActions={() => (
-                    <TouchableOpacity disabled={this.state.deletingDeck !== null} onPress={() => this.deleteDeck(item)} style={[styles.rightSwipeItem, { backgroundColor: 'red' }]} accessibilityLabel={`Delete ${item}`}>
-                        {this.state.deletingDeck === item ? <ActivityIndicator color="white" /> : <Text>Delete</Text>}
+                    <TouchableOpacity disabled={this.state.deletingDeck !== null} onPress={() => this.deleteDeck(item)} style={[styles.rightSwipeItem, { backgroundColor: colors.danger }]} accessibilityLabel={`Delete ${item}`}>
+                        {this.state.deletingDeck === item ? <ActivityIndicator color={colors.white} /> : <Text>Delete</Text>}
                     </TouchableOpacity>
                 )}
             >
                 {/* The Delete button sits behind the row, so a tap must not make the row see-through
                     (which fading does): the row turns light grey instead. */}
-                <TouchableHighlight underlayColor="#E6E6E6" style={[styles.listItem, { alignItems: "flex-start", backgroundColor: 'white' }]}
+                <TouchableHighlight underlayColor="#E6E6E6" style={[styles.listItem, { alignItems: "flex-start", backgroundColor: colors.white }]}
                     onPressIn={e => { this.pressStart = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY } }}
                     onPress={e => {
                         // Letting go of a swipe can count as a tap; only open the deck if the finger stayed put.
@@ -119,7 +121,7 @@ export default class DeckSelectPage extends Component {
                     }}>
                     <View style={styles.rowContent}>
                         <Text style={styles.rowText} numberOfLines={1}>{item}</Text>
-                        <Icon name="chevron-right" size={20} color="#BBB" />
+                        <Icon name="chevron-right" size={20} color={colors.border} />
                     </View>
                 </TouchableHighlight>
             </Swipeable>
@@ -132,7 +134,7 @@ export default class DeckSelectPage extends Component {
                 style={{
                     height: StyleSheet.hairlineWidth,
                     width: "100%",
-                    backgroundColor: "#BBB",
+                    backgroundColor: colors.border,
                 }}
             />
         );
@@ -161,16 +163,8 @@ export default class DeckSelectPage extends Component {
                         </View>}
                 </View>
                 <View style={styles.buttonBar}>
-                    <TouchableOpacity style={[styles.barButton, styles.barButtonFilled]} onPress={() => this.setState({ visible: true })}
-                        accessibilityRole="button" accessibilityLabel="New Deck">
-                        <Icon name="plus" size={18} color="#FFF" />
-                        <Text style={[styles.barButtonText, { color: "#FFF" }]}>New Deck</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity style={[styles.barButton, styles.barButtonOutline]} onPress={() => this.setState({ starterDecksVisible: true })}
-                        accessibilityRole="button" accessibilityLabel="Starter Decks">
-                        <Icon name="layers" size={18} color={ACCENT} />
-                        <Text style={[styles.barButtonText, { color: ACCENT }]}>Starter Decks</Text>
-                    </TouchableOpacity>
+                    <AppButton icon="plus" title="New Deck" style={{ flex: 1 }} onPress={() => this.setState({ visible: true })} accessibilityLabel="New Deck" />
+                    <AppButton icon="layers" title="Starter Decks" variant="secondary" style={{ flex: 1 }} onPress={() => this.setState({ starterDecksVisible: true })} accessibilityLabel="Starter Decks" />
                 </View>
                 <StarterDecksPopup
                     visible={this.state.starterDecksVisible}
@@ -179,7 +173,7 @@ export default class DeckSelectPage extends Component {
                 />
                 <Dialog
                     visible={visible}
-                    dialogTitle={<DialogTitle title="New Deck Name" />}
+                    dialogTitle={<DialogTitle title="New Deck" />}
                     onTouchOutside={() => {
                         if (!this.state.creatingDeck) this.setState({ visible: false });
                     }}
@@ -187,35 +181,28 @@ export default class DeckSelectPage extends Component {
                         initialValue: 0, // optional
                         useNativeDriver: true, // optional
                     })}
-                    footer={
-                        <DialogFooter>
-                            <DialogButton
-                                text={this.state.creatingDeck ? "Creating…" : "Submit"}
-                                disabled={this.state.creatingDeck}
-                                onPress={this.addNewDeck}
-                            />
-                        </DialogFooter>
-                    }
                     width={Dimensions.get("window").width * 0.80}
                 >
                     <DialogContent>
-                        <View style={{ justifyContent: "center", alignItems: "center" }}>
-                            <TextInput
-                                style={{ height: 40, borderColor: 'black', borderWidth: 1, width: Dimensions.get("window").width * 0.70 }}
-                                onChangeText={(deckName) => this.setState({ deckName })}
-                                value={deckName}
-                                placeholder={"Deck name"}
-                                onSubmitEditing={this.addNewDeck}
-                                editable={!this.state.creatingDeck}
-                                autoFocus={true}
-                            />
-                            {this.state.creatingDeck && <ActivityIndicator style={{ marginTop: 12 }} size="small" color="rgb(130, 69, 91)" />}
+                        <TextInput
+                            style={styles.input}
+                            onChangeText={(deckName) => this.setState({ deckName })}
+                            value={deckName}
+                            placeholder={"Deck name"}
+                            placeholderTextColor={colors.textFaint}
+                            onSubmitEditing={this.addNewDeck}
+                            editable={!this.state.creatingDeck}
+                            autoFocus={true}
+                        />
+                        <View style={{ flexDirection: "row", gap: 10, marginTop: 14 }}>
+                            <AppButton variant="text" title="Cancel" style={{ flex: 1 }} disabled={this.state.creatingDeck} onPress={() => this.setState({ visible: false })} />
+                            <AppButton title="Create" style={{ flex: 1 }} loading={this.state.creatingDeck} onPress={this.addNewDeck} />
                         </View>
                     </DialogContent>
                 </Dialog>
                 <Dialog
                     visible={dialogVisible}
-                    dialogTitle={<DialogTitle title="Deck Name Already Taken!" />}
+                    dialogTitle={<DialogTitle title="That name is taken" />}
                     onTouchOutside={() => {
                         this.setState({ dialogVisible: false });
                     }}
@@ -243,6 +230,15 @@ export default class DeckSelectPage extends Component {
 const ROW_HEIGHT = 56
 
 const styles = StyleSheet.create({
+    input: {
+        height: 48,
+        borderRadius: 12,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: colors.border,
+        paddingHorizontal: 14,
+        fontSize: 16,
+        color: colors.text,
+    },
     heading: {
         fontSize: 24,
         fontWeight: "800",
@@ -250,7 +246,7 @@ const styles = StyleSheet.create({
     },
     hint: {
         fontSize: 12,
-        color: "#777",
+        color: colors.textMuted,
         textAlign: "center",
         marginTop: 2,
     },
@@ -280,9 +276,10 @@ const styles = StyleSheet.create({
     },
     buttonBar: {
         flexDirection: "row",
+        gap: 10,
         paddingTop: 10,
         borderTopWidth: StyleSheet.hairlineWidth,
-        borderTopColor: "#BBB",
+        borderTopColor: colors.border,
     },
     barButton: {
         flex: 1,
@@ -297,7 +294,7 @@ const styles = StyleSheet.create({
         backgroundColor: ACCENT,
     },
     barButtonOutline: {
-        backgroundColor: "#FFF",
+        backgroundColor: colors.white,
         borderWidth: 2,
         borderColor: ACCENT,
     },
@@ -308,7 +305,7 @@ const styles = StyleSheet.create({
     },
     panelStyles: {
         flex: 1,
-        backgroundColor: 'white',
+        backgroundColor: colors.white,
         flexDirection: "column",
         justifyContent: "flex-start",
         alignItems: 'center',
@@ -318,7 +315,7 @@ const styles = StyleSheet.create({
     },
     container: {
         flex: 1,
-        backgroundColor: '#FFF',
+        backgroundColor: colors.white,
     },
     listItem: {
         height: ROW_HEIGHT,

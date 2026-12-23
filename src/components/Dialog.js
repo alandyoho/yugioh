@@ -12,6 +12,7 @@
 // app (see Portal.js), above every screen.
 import React, { Children, cloneElement, Component } from 'react';
 import { Animated, BackHandler, Dimensions, PixelRatio, Platform, StyleSheet, Text, TouchableHighlight, TouchableOpacity, View } from 'react-native';
+import { colors, radius } from '../ui/theme';
 import { portal } from './Portal';
 
 const isAndroid = Platform.OS === 'android';
@@ -275,7 +276,7 @@ export function DialogFooter({ style = null, bordered = true, children }) {
 export function DialogButton({ text, onPress, activeOpacity = 0.6, align = 'center', style = null, textStyle = null, disabled = false, bordered = false }) {
   return (
     <TouchableHighlight
-      underlayColor="#F1F2F2"
+      underlayColor={colors.accentSoft}
       onPress={onPress}
       disabled={disabled}
       activeOpacity={activeOpacity}
@@ -291,16 +292,16 @@ const styles = StyleSheet.create({
   container: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, justifyContent: 'center', alignItems: 'center', zIndex: 1000, elevation: 10 },
   hidden: { top: -10000, left: 0, height: 0, width: 0 },
   dialog: { overflow: 'hidden', backgroundColor: '#ffffff' },
-  round: { borderRadius: 8 },
+  round: { borderRadius: radius.card },
   content: { paddingLeft: 18, paddingRight: 18, paddingBottom: 24 },
-  title: { padding: 24, paddingLeft: 18, paddingRight: 18, borderTopLeftRadius: 8, borderTopRightRadius: 8 },
-  titleBar: { padding: 14, borderBottomWidth: hairline, backgroundColor: '#F9F9FB', borderColor: '#DAD9DC' },
-  titleText: { fontWeight: isAndroid ? '400' : '500', fontFamily: isAndroid ? 'sans-serif-medium' : 'System', fontSize: isAndroid ? 19 : 15, color: '#151822' },
-  footerBorder: { borderColor: '#CCD0D5', borderTopWidth: hairline },
+  title: { paddingTop: 20, paddingBottom: 12, paddingLeft: 18, paddingRight: 18, borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card },
+  titleBar: {},
+  titleText: { fontSize: 20, fontWeight: '800', color: colors.text, textAlign: 'center' },
+  footerBorder: { borderColor: colors.border, borderTopWidth: hairline },
   actionsVertical: { height: 200, flexDirection: 'column' },
   actionsHorizontal: { flexDirection: 'row' },
   button: { flex: 1, width: '100%', justifyContent: 'center', alignItems: 'center', paddingTop: 16, paddingBottom: 16 },
-  buttonBorder: { borderLeftColor: '#CCD0D5', borderLeftWidth: hairline },
-  buttonText: { fontWeight: isAndroid ? '400' : '500', fontFamily: isAndroid ? 'sans-serif-medium' : 'System', fontSize: isAndroid ? 19 : 16, color: '#044DE0' },
-  buttonTextDisabled: { color: '#C5C6C5' },
+  buttonBorder: { borderLeftColor: colors.border, borderLeftWidth: hairline },
+  buttonText: { fontWeight: '800', fontSize: 16, color: colors.accent },
+  buttonTextDisabled: { color: colors.textFaint },
 });

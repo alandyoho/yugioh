@@ -17,7 +17,7 @@ export default class Input extends Component {
 
     return (
       <Block flex={false}>
-        {label ? <Text gray2={!error} accent={error}>{label}</Text> : null}
+        {label ? <Text gray={!error} accent={error} caption bold>{label}</Text> : null}
       </Block>
     )
   }

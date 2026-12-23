@@ -146,10 +146,10 @@ export default class Forgot extends Component {
           {loading ? <ActivityIndicator size="small" color="white" /> : <Text bold white center>Reset password</Text>}
         </Button>
         <Button onPress={this.sendCode} disabled={loading}>
-          <Text gray caption center style={{ textDecorationLine: 'underline' }}>Send a new code</Text>
+          <Text primary semibold center>Send a new code</Text>
         </Button>
         <Button onPress={() => this.setState({ step: 'email', errors: [] })} disabled={loading}>
-          <Text gray caption center style={{ textDecorationLine: 'underline' }}>Use a different email</Text>
+          <Text primary semibold center>Use a different email</Text>
         </Button>
       </>
     );
@@ -168,7 +168,7 @@ export default class Forgot extends Component {
             <Block middle style={{ marginTop: theme.sizes.base }}>
               {step === 'email' ? this.renderEmailStep(hasErrors) : this.renderCodeStep(hasErrors)}
               <Button onPress={() => navigation.navigate('Login')}>
-                <Text gray caption center style={{ textDecorationLine: 'underline' }}>
+                <Text primary semibold center>
                   Back to Login
                 </Text>
               </Button>

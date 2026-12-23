@@ -178,13 +178,13 @@ class Welcome extends Component {
         </Block>
         <Block middle flex={0.5} margin={[0, theme.sizes.padding * 2]}>
           <Button gradient onPress={() => navigation.navigate('Login')}>
-            <Text center semibold white>Login</Text>
+            <Text center bold white>Login</Text>
           </Button>
           <Button shadow onPress={() => navigation.navigate('SignUp')}>
-            <Text center semibold>Signup</Text>
+            <Text center bold primary>Signup</Text>
           </Button>
           <Button onPress={() => this.setState({ showTerms: true })}>
-            <Text center caption gray>Terms of service</Text>
+            <Text center semibold primary>Terms of service</Text>
           </Button>
         </Block>
         {this.renderTermsService()}
