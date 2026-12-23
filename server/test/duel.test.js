@@ -219,3 +219,17 @@ test('turning a face-down monster face-up in Attack Position is a Flip Summon', 
   attacked = step(attacked, (r) => { r.hostBoard.m1 = [...r.hostBoard.m1]; r.hostBoard.m1[2] = { ...setMonster, set: false }; return r; });
   assert.ok(texts(attacked).includes('yugi flipped Man-Eater Bug face-up.'));
 });
+
+test('a Ritual Summon names its Spell and Tributes', () => {
+  const room = step(start(), (r) => { r.duel.event = { by: 'yugi', kind: 'ritual', name: 'Magician of Black Chaos', spell: 'Black Magic Ritual', tributes: ['Dark Magician', 'Mystical Elf'] }; return r; });
+  assert.ok(texts(room).includes('yugi Ritual Summoned Magician of Black Chaos with Black Magic Ritual, tributing Dark Magician and Mystical Elf.'));
+  const bare = step(room, (r) => { r.duel.event = { by: 'yugi', kind: 'ritual', name: 'Relinquished', spell: null, tributes: [] }; return r; });
+  assert.ok(texts(bare).includes('yugi Ritual Summoned Relinquished.'));
+});
+
+test('discarding for the hand size limit is logged', () => {
+  const room = step(start(), (r) => { r.duel.event = { by: 'kaiba', kind: 'discarded', names: ['Kuriboh'] }; return r; });
+  assert.ok(texts(room).includes('kaiba discarded Kuriboh for the hand size limit.'));
+  const none = step(room, (r) => { r.duel.event = { by: 'kaiba', kind: 'discarded', names: [] }; return r; });
+  assert.equal(none.duel.log.length, room.duel.log.length);
+});

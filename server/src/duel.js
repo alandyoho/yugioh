@@ -202,6 +202,19 @@ const EVENTS = {
     const where = { hand: 'from their hand', graveyard: 'from their graveyard', banishedZone: 'while it was banished', m1: 'on the field' }[e.from];
     return typeof e.name === 'string' && where ? `${by} used ${e.name.slice(0, 80)} ${where}.` : null;
   },
+  ritual: (by, e) => {
+    if (typeof e.name !== 'string') return null;
+    const names = (Array.isArray(e.tributes) ? e.tributes : []).filter((n) => typeof n === 'string').slice(0, 6).map((n) => n.slice(0, 80));
+    const spell = typeof e.spell === 'string' ? ` with ${e.spell.slice(0, 80)}` : '';
+    const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+    return `${by} Ritual Summoned ${e.name.slice(0, 80)}${spell}${names.length ? `, tributing ${list}` : ''}.`;
+  },
+  discarded: (by, e) => {
+    const names = (Array.isArray(e.names) ? e.names : []).filter((n) => typeof n === 'string').slice(0, 10).map((n) => n.slice(0, 80));
+    if (!names.length) return null;
+    const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+    return `${by} discarded ${list} for the hand size limit.`;
+  },
   synchro: (by, e) => {
     const names = (Array.isArray(e.materials) ? e.materials : []).filter((n) => typeof n === 'string').slice(0, 6).map((n) => n.slice(0, 80));
     if (!names.length || typeof e.name !== 'string') return null;
