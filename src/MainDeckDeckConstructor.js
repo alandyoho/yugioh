@@ -23,6 +23,8 @@ import CardPreview from "./components/CardPreview"
 import { cardSearchFilters } from "../backend/client"
 import { DeckRulesNote, explainAddResult, StatusBadge } from "./DeckRulesNote"
 import { colors } from './ui/theme';
+import DeckStatsDialog from './components/DeckStatsDialog';
+import ShareDeckDialog from './components/ShareDeckDialog';
 // How search results can be sorted; ATK, DEF and Level only make sense for monsters.
 const SORTS = [
     { key: "relevance", label: "Best match" },
@@ -409,7 +411,17 @@ class MainDeckDeckConstructor extends Component {
                         paddingVertical: 20,
                     }} numberOfLines={1}>{this.props.selectedDeck}</Text>
                     </View>
+                    <TouchableOpacity onPress={() => this.setState({ statsVisible: true })} style={[styles.headerIcon, { marginRight: 8 }]}
+                        accessibilityRole="button" accessibilityLabel="Deck stats" hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
+                        <Icon name="bar-chart-2" size={18} color={colors.accent} />
+                    </TouchableOpacity>
+                    <TouchableOpacity onPress={() => this.setState({ shareVisible: true })} style={styles.headerIcon}
+                        accessibilityRole="button" accessibilityLabel="Share deck" hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
+                        <Icon name="send" size={18} color={colors.accent} />
+                    </TouchableOpacity>
                 </View>
+                <DeckStatsDialog visible={!!this.state.statsVisible} deck={this.state.deck} name={this.props.selectedDeck} onClose={() => this.setState({ statsVisible: false })} />
+                {this.state.shareVisible && <ShareDeckDialog username={this.props.user.username} deck={this.props.selectedDeck} onClose={() => this.setState({ shareVisible: false })} />}
                 {this.state.shaking &&
                     <View style={styles.editBar}>
                         <Icon name="move" size={16} color={colors.white} />
@@ -542,6 +554,7 @@ const CELL_HEIGHT = 130
 export default connect(mapStateToProps, mapDispatchToProps)(MainDeckDeckConstructor);
 
 const styles = StyleSheet.create({
+    headerIcon: { width: 38, height: 38, borderRadius: 19, borderWidth: 1.5, borderColor: colors.accent, backgroundColor: colors.white, alignItems: "center", justifyContent: "center" },
     editBar: {
         flexDirection: "row",
         alignItems: "center",

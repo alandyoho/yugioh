@@ -124,3 +124,11 @@ export function duelInviteNotification(from) {
     data: { type: 'duelInvite', from },
   };
 }
+
+export function deckGiftNotification(from, deck) {
+  return {
+    title: 'A deck for you',
+    body: `${from} sent you their deck "${String(deck).slice(0, 60)}". Open Your Decks to add it.`,
+    data: { type: 'deckGift', from },
+  };
+}

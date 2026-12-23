@@ -442,3 +442,27 @@ export const storage = {
 export async function duelReplay(host, username) {
   return request('GET', `/duel/replay?host=${encodeURIComponent(host)}&username=${encodeURIComponent(username)}`);
 }
+
+// Sharing decks between friends (the server's deckSharing.js).
+export async function sendDeck(from, deck, to) {
+  return request('POST', '/decks/send', { body: { from, deck, to } });
+}
+export async function deckGifts(username) {
+  const { gifts } = await request('GET', `/decks/gifts?username=${encodeURIComponent(username)}`);
+  return gifts;
+}
+export async function acceptDeckGift(username, id) {
+  const { deck } = await request('POST', `/decks/gifts/${encodeURIComponent(id)}/accept`, { body: { username } });
+  return deck;
+}
+export async function declineDeckGift(username, id) {
+  return request('DELETE', `/decks/gifts/${encodeURIComponent(id)}?username=${encodeURIComponent(username)}`);
+}
+export async function friendDecks(username, friend) {
+  const { decks } = await request('GET', `/friends/${encodeURIComponent(friend)}/decks?username=${encodeURIComponent(username)}`);
+  return decks;
+}
+export async function copyFriendDeck(username, friend, deck) {
+  const { deck: name } = await request('POST', `/friends/${encodeURIComponent(friend)}/decks/${encodeURIComponent(deck)}/copy`, { body: { username } });
+  return name;
+}
