@@ -2198,13 +2198,13 @@ class DraggableDuelingRoomPage extends Component {
                             }
                             console.log("we wanna remove a counter")
                         } else if (options[index] === "Examine") {
-                            this.toggleExaminePopup()
+                            this.setState({ examinePopupVisible: true })
                         }
                     }
                 }
             );
         } else {
-            this.toggleExaminePopup()
+            this.setState({ examinePopupVisible: true })
         }
 
     }
