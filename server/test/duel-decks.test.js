@@ -57,7 +57,7 @@ test('a duel that began before the server kept Decks: rebuild without dealing', 
 test('draw, mill, shuffle, take and put', () => {
   let s = go({ room: room(), stored: null }, { op: 'start', deck: 'Starter' });
   const top = s.stored.mainDeck[0];
-  s = go(s, { op: 'draw' });
+  s = go(s, { op: 'draw', reason: 'effect' });
   assert.equal(s.room.hostBoard.hand.at(-1).id, top.id);
   assert.equal(s.result.mainDeck.length, 2);
   const next = s.stored.mainDeck[0];
@@ -74,7 +74,7 @@ test('draw, mill, shuffle, take and put', () => {
   s = go(s, { op: 'put', card: { id: 77, name: 'Kuriboh', exists: true }, position: 'top' });
   assert.equal(s.stored.mainDeck[0].name, 'Kuriboh');
   // Drawing past the end reports it.
-  s = go(s, { op: 'draw', count: 10 });
+  s = go(s, { op: 'draw', count: 10, reason: 'effect' });
   assert.equal(s.result.empty, true);
   assert.equal(s.room.hostBoard.deckCount, 0);
   // The list sent back is sorted, so the order stays secret.
@@ -120,7 +120,10 @@ test('the Deck endpoint: own account only, and the private Deck is never served'
     assert.ok(roomNow.duel.log.some((l) => /opening hand/.test(l.text)));
     assert.equal((await call('GET', '/db/duelDecks/yugi~yugi', { token: kaiba })).status, 404);
     const draw = await call('POST', '/duel/deck', { token: yugi, body: { host: 'yugi', username: 'yugi', op: 'draw' } });
-    assert.equal(draw.body.drawn, 1);
+    assert.equal(draw.status, 409);
+    assert.equal(draw.body.error.code, 'extra-draw');
+    const effectDraw = await call('POST', '/duel/deck', { token: yugi, body: { host: 'yugi', username: 'yugi', op: 'draw', reason: 'effect' } });
+    assert.equal(effectDraw.body.drawn, 1);
     assert.equal((await call('POST', '/duel/deck', { token: yugi, body: { host: 'yugi', username: 'yugi', op: 'nope' } })).status, 400);
   } finally {
     await local.close();
@@ -138,4 +141,28 @@ test('only a deck that follows the 2014 rules is dealt, and a duel under way kee
   const dealt = start(legal);
   const again = applyDeckRequest({ room: dealt.room, stored: dealt.stored, username: 'yugi', request: { op: 'start', deck: 'D' }, loadDeck: () => limited });
   assert.equal(again.result.resumed, true);
+});
+
+test('one normal draw a turn; card effects and chosen extra draws are separate', () => {
+  let s = go({ room: room(), stored: null }, { op: 'start', deck: 'Starter' });
+  const at = (duel) => { s = { ...s, room: { ...s.room, duel: { ...s.room.duel, ...duel } } }; };
+  // Turn 1, the player going first: no draw.
+  at({ turn: 1, turnPlayer: 'yugi', phase: 'draw' });
+  assert.throws(() => go(s, { op: 'draw' }), (e) => e.code === 'extra-draw' && /goes first/.test(e.message));
+  // The other player's turn.
+  at({ turn: 2, turnPlayer: 'kaiba', phase: 'draw' });
+  assert.throws(() => go(s, { op: 'draw' }), (e) => e.code === 'extra-draw' && /not your turn/.test(e.message));
+  // Your Draw Phase: one draw, then (once it's recorded) no more.
+  at({ turn: 3, turnPlayer: 'yugi', phase: 'draw' });
+  s = go(s, { op: 'draw' });
+  assert.equal(s.result.drawn, 1);
+  at({ drawnTurn: 3 });
+  assert.throws(() => go(s, { op: 'draw' }), (e) => e.code === 'extra-draw' && /already drawn/.test(e.message));
+  at({ phase: 'main1' });
+  assert.throws(() => go(s, { op: 'draw' }), (e) => e.code === 'extra-draw');
+  // Pot of Greed's draws, and an extra draw the player chose (logged).
+  assert.equal(go(s, { op: 'draw', reason: 'effect' }).result.drawn, 1);
+  const extra = go(s, { op: 'draw', reason: 'extra' });
+  assert.equal(extra.result.drawn, 1);
+  assert.deepEqual(extra.room.duel.event, { by: 'yugi', kind: 'extraDraw' });
 });
