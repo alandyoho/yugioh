@@ -229,12 +229,12 @@ class ExtraDeckDeckConstructor extends Component {
                         slideFrom: 'bottom',
                         useNativeDriver: true
                     })}
-                    dialogStyle={{ position: 'absolute', bottom: 0 }}
+                    dialogStyle={{ position: 'absolute', bottom: 0, borderTopLeftRadius: 25, borderTopRightRadius: 25 }}
                     onTouchOutside={() => {
                         this.setState({ popUpVisible: false })
                     }}
                 >
-                    <DialogContent style={{ flex: 1 }}>
+                    <DialogContent style={{ flex: 1, paddingBottom: 0 }}>
                         <ExaminePopupContent updateCardQuantity={this.updateCardQuantity} dismissExaminePopup={() => this.setState({ popUpVisible: false })} selectedCard={this.state.selectedCard} selectedCard={this.state.selectedCard} user={this.props.user} selectedDeck={this.props.selectedDeck} />
 
                     </DialogContent>
