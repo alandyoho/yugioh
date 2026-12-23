@@ -41,8 +41,8 @@ export default class AttackResponse extends Component {
                         {imageOf(option.card) ? <Image source={{ uri: imageOf(option.card) }} style={styles.thumb} /> : <View style={styles.thumb} />}
                         <View style={{ flex: 1 }}>
                             <Text style={styles.optionName}>{option.card.name}</Text>
-                            <Text style={styles.optionWhere}>{option.note}{option.entry ? " · done for you" : ""}</Text>
-                            <Text style={styles.optionText} numberOfLines={option.entry ? 2 : 3}>{option.entry ? describeResponse(option.entry) : option.card.desc}</Text>
+                            <Text style={styles.optionWhere}>{option.note}{option.entry || option.trick ? " · done for you" : ""}</Text>
+                            <Text style={styles.optionText} numberOfLines={option.entry || option.trick ? 2 : 3}>{option.trick ? option.trick.text : option.entry ? describeResponse(option.entry) : option.card.desc}</Text>
                         </View>
                     </TouchableOpacity>
                 ))}
@@ -109,6 +109,9 @@ export default class AttackResponse extends Component {
         const { pending, role, attacker, defenderName } = this.props
         if (!pending || !attacker) return null
         const responding = pending.status === "responding"
+        if (pending.status === "damageStep") {
+            return role === "defender" ? this.renderBanner(`Damage Step: ${pending.by} can use a card before damage is worked out…`, []) : null
+        }
         if (role === "defender") {
             if (!responding || this.state.listOpen) return this.renderDefender()
             const effects = pending.modifiers && Object.keys(pending.modifiers).length

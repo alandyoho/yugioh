@@ -14,7 +14,9 @@ import { LifePointsCounter, LifePointsCalculator } from "./DuelingRoomPageCompon
 import BattleDialog from "./DuelingRoomPageComponents/BattleDialog"
 import AttackResponse from "./DuelingRoomPageComponents/AttackResponse"
 import { findResponses, applyResponse, applyModifiers } from "../server/shared/attack-responses"
-import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boostTargets, canBoost } from "../server/shared/stats"
+import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boostTargets, canBoost, battleStats } from "../server/shared/stats"
+import { findBattleTricks, useBattleTrick } from "../server/shared/battle-tricks"
+import DamageStepDialog from "./DuelingRoomPageComponents/DamageStepDialog"
 import { parseActions, describeStep, candidates, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf } from "../server/shared/card-actions"
 import ActionPickDialog from "./DuelingRoomPageComponents/ActionPickDialog"
 import EquipDialog from "./DuelingRoomPageComponents/EquipDialog"
@@ -485,6 +487,29 @@ class DraggableDuelingRoomPage extends Component {
         }
         if (Object.keys(fields).length) await this.updateDuel(fields)
     }
+    // Moves one of your graveyard or banished cards (examineCard's tap menu).
+    movePileCard = async (card, where, choice) => {
+        const { thisBoard, thatBoard } = this.state
+        const before = { mine: this.state[thisBoard], theirs: this.state[thatBoard] }
+        const key = where.zone === "graveyard" ? "graveyard" : "banishedZone"
+        const pile = [...(before.mine[key] || [])]
+        const i = pile.findIndex(c => c && c.id === card.id)
+        if (i < 0) return
+        const [moving] = pile.splice(i, 1)
+        const mine = { ...before.mine, [key]: pile }
+        const plain = { ...moving, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 }
+        if (choice === "Banish") mine.banishedZone = [...(mine.banishedZone || []), plain]
+        else if (choice === "Send to Graveyard") mine.graveyard = [...(mine.graveyard || []), plain]
+        else if (choice === "Add to Hand") mine.hand = [...(mine.hand || []), plain]
+        try {
+            await this.writeBoards(mine, before.theirs, before)
+            if (choice === "Shuffle into Deck" || choice === "Return to Extra Deck") {
+                await this.deckOp("put", { pile: choice === "Return to Extra Deck" ? "extraDeck" : "mainDeck", card: plain, position: "shuffle" })
+            }
+        } catch (error) {
+            Alert.alert(`Couldn't move ${card.name}`, error.message)
+        }
+    }
     runEffect = async (card, effect, self) => {
         if (this.runningEffect) return
         this.runningEffect = true
@@ -828,12 +853,15 @@ class DraggableDuelingRoomPage extends Component {
             const flipped = { ...room, [board]: { ...room[board], m1: room[board].m1.map((c, i) => (i === index ? { ...c, set: false } : c)) } }
             return { ...withCurrentStats(flipped, board, index), set: true }
         }
-        return {
-            pending, attackerBoard, defenderBoard,
-            defenderName: pending.by === host ? opponent : host,
-            attacker: there(attackerBoard, pending.attackerIndex, pending.attackerId),
-            target: there(defenderBoard, pending.targetIndex, pending.targetId),
+        let attacker = there(attackerBoard, pending.attackerIndex, pending.attackerId)
+        let target = there(defenderBoard, pending.targetIndex, pending.targetId)
+        // Effects that count only in this battle (Skyscraper, Metalmorph...), for the preview and the result.
+        if (attacker && target) {
+            const b = battleStats(this.roomNow(), { attackerBoard, attackerIndex: pending.attackerIndex, defenderBoard, targetIndex: pending.targetIndex, targetSet: !!target.set })
+            if (b.attacker) attacker = b.attacker
+            if (b.target) target = b.target
         }
+        return { pending, attackerBoard, defenderBoard, defenderName: pending.by === host ? opponent : host, attacker, target }
     }
     // The defender uses a card against the pending attack (see server/shared/attack-responses.js).
     // A listed card's effect is carried out; any other card is only moved (flipped, discarded,
@@ -885,18 +913,26 @@ class DraggableDuelingRoomPage extends Component {
         else if (kind === "stopped" || kind === "manual") fields = done(kind)
         else if (!attacker || !canAttack(attacker)) fields = done("attackerGone")
         else if (pending.targetIndex != null && !target) fields = done("targetGone")
-        else {
+        else if (kind !== "damage" && pending.by !== me && !pending.noDamageStep && findBattleTricks(this.roomNow(), "attacker").length) {
+            // The attacking player has a card they could use in the Damage Step: they go next.
+            fields = {
+                "duel.pendingAttack.status": "damageStep",
+                "duel.event": [{ by: me, kind: kind === "continue" ? "continued" : "noResponse" }, { by: pending.by, kind: "damageStep" }],
+            }
+        } else {
             // No response, or continuing after a response: work it out from the board as it is now.
+            const eventKind = kind === "damage" ? null : kind === "continue" ? "continued" : "noResponse"
             fields = {
                 ...battleWrite({
                     boards: { mine: this.state[attackerBoard], theirs: this.state[defenderBoard] },
                     boardNames: { mine: attackerBoard, theirs: defenderBoard },
-                    owners: { mine: pending.by, theirs: me },
+                    owners: { mine: pending.by, theirs: this.pendingAttackCards().defenderName },
                     attackerIndex: pending.attackerIndex,
                     targetIndex: pending.targetIndex,
                     result: applyModifiers(resolveBattle(attacker, target, { attackerBoard: this.state[attackerBoard], defenderBoard: this.state[defenderBoard], turn: this.state.duel && this.state.duel.turn }), pending.modifiers),
                 }),
-                ...done(kind === "continue" ? "continued" : "noResponse"),
+                "duel.pendingAttack": null,
+                ...(eventKind ? { "duel.event": { by: me, kind: eventKind } } : {}),
             }
         }
         this.setState({ answeringAttack: true })
@@ -904,6 +940,29 @@ class DraggableDuelingRoomPage extends Component {
             await this.updateDuel(fields)
         } catch (error) {
             Alert.alert("Couldn't answer the attack", error.message)
+        }
+        this.setState({ answeringAttack: false })
+    }
+    // A Damage Step card (Honest, Battle Fusion, Rush Recklessness...): see server/shared/battle-tricks.js.
+    useTrick = async (option) => {
+        const me = this.props.user.username
+        const { pending } = this.pendingAttackCards()
+        if (!pending || this.state.answeringAttack) return
+        const role = pending.by === me ? "attacker" : "defender"
+        const r = useBattleTrick(this.roomNow(), role, option, me)
+        if (!r) return
+        const { duel } = this.state
+        const fields = { "duel.boosts": [...((duel && duel.boosts) || []), ...r.boosts], "duel.event": [r.event] }
+        for (const key of ["hand", "st", "graveyard"]) fields[`${r.boardName}.${key}`] = r.board[key]
+        if (role === "defender" && pending.status !== "responding") {
+            fields["duel.pendingAttack.status"] = "responding"
+            fields["duel.event"].unshift({ by: me, kind: "responded" })
+        }
+        this.setState({ answeringAttack: true })
+        try {
+            await this.updateDuel(fields)
+        } catch (error) {
+            Alert.alert(`Couldn't use ${option.card.name}`, error.message)
         }
         this.setState({ answeringAttack: false })
     }
@@ -2067,9 +2126,14 @@ class DraggableDuelingRoomPage extends Component {
         const where = this.selfOf(examinedCard, zoneLocation)
         const canUseEffect = isOwnedByRequester && !!where && !(isOnField && examinedCard.set)
             && (effectsUsableFrom(examinedCard, where.zone).length > 0 || (isOnField && zoneLocation && parseTemporaryBoosts(examinedCard).length > 0))
-        if ((canHoldCounters || canDetach || canUseEffect) && isOwnedByRequester && (isOnField || canUseEffect)) {
+        // A card of yours in the graveyard or banished: move it with a tap instead of dragging it.
+        const pileMoves = isOwnedByRequester && where && !isOnField && (where.zone === "graveyard" || where.zone === "banished")
+            ? [where.zone === "graveyard" ? "Banish" : "Send to Graveyard", isExtraDeckCard(examinedCard) ? "Return to Extra Deck" : "Add to Hand", ...(isExtraDeckCard(examinedCard) ? [] : ["Shuffle into Deck"])]
+            : []
+        if ((canHoldCounters || canDetach || canUseEffect || pileMoves.length) && isOwnedByRequester && (isOnField || canUseEffect || pileMoves.length)) {
             let options = ["Cancel"]
             if (canUseEffect) options.push("Use Effect")
+            options.push(...pileMoves)
             if (canDetach) options.push("Detach Material")
             if (canHoldCounters) options.push("Add Counter")
             if (canHoldCounters && !hasZeroCounters) options.push("Remove Counter")
@@ -2082,7 +2146,9 @@ class DraggableDuelingRoomPage extends Component {
                 },
                 async (index) => {
                     if (index !== 0) {
-                        if (options[index] === "Use Effect") {
+                        if (pileMoves.includes(options[index])) {
+                            this.movePileCard(examinedCard, where, options[index])
+                        } else if (options[index] === "Use Effect") {
                             this.useCardEffect(examinedCard, zoneLocation)
                         } else if (options[index] === "Detach Material") {
                             this.detachXyzMaterial(zoneLocation, examinedCard)
@@ -2488,6 +2554,17 @@ class DraggableDuelingRoomPage extends Component {
                     {boardsRetrieved && (() => {
                         const { pending, attacker, target, defenderName } = this.pendingAttackCards()
                         if (!pending) return null
+                        const mine = pending.by === this.props.user.username
+                        if (mine && pending.status === "damageStep") return <DamageStepDialog
+                            attacker={attacker || { name: pending.attackerName, atk: pending.attackerAtk }}
+                            target={target}
+                            defenderName={defenderName}
+                            context={{ attackerBoard: this.state[pending.by === this.state.host ? "hostBoard" : "guestBoard"], defenderBoard: this.state[pending.by === this.state.host ? "guestBoard" : "hostBoard"], turn: this.state.duel && this.state.duel.turn }}
+                            modifiers={pending.modifiers}
+                            options={findBattleTricks(this.roomNow(), "attacker")}
+                            busy={this.state.answeringAttack}
+                            onUse={this.useTrick}
+                            onDamage={() => this.answerAttack("damage")} />
                         return <AttackResponse
                             pending={pending}
                             role={pending.by === this.props.user.username ? "attacker" : "defender"}
@@ -2496,8 +2573,8 @@ class DraggableDuelingRoomPage extends Component {
                             defenderName={defenderName}
                             context={pending ? { attackerBoard: this.state[pending.by === this.state.host ? "hostBoard" : "guestBoard"], defenderBoard: this.state[pending.by === this.state.host ? "guestBoard" : "hostBoard"], turn: this.state.duel && this.state.duel.turn } : null}
                             busy={this.state.answeringAttack}
-                            options={pending.by === this.props.user.username ? [] : findResponses({ board: this.state[this.state.thisBoard], duel: this.state.duel, pending })}
-                            onUse={this.useResponse}
+                            options={mine ? [] : [...findResponses({ board: this.state[this.state.thisBoard], duel: this.state.duel, pending }).filter(o => !findBattleTricks(this.roomNow(), "defender").some(t => t.card.id === o.card.id && t.from === o.from)), ...findBattleTricks(this.roomNow(), "defender")]}
+                            onUse={option => (option.trick ? this.useTrick(option) : this.useResponse(option))}
                             onAnswer={this.answerAttack} />
                     })()}
                     {boardsRetrieved && <EquipDialog

@@ -15,7 +15,8 @@ import { findResponses, applyResponse, applyModifiers } from '../shared/attack-r
 import { describeStep, leavesAfterUse } from '../shared/card-actions.js';
 import { phaseProblem } from '../shared/restrictions.js';
 import { SLOTS, atk, battle, chooseSummon, usableEffect, planEffect, runEffect, chooseAttack, choosePositionChanges } from './bot-brain.js';
-import { withCurrentStats } from '../shared/stats.js';
+import { withCurrentStats, battleStats } from '../shared/stats.js';
+import { findBattleTricks } from '../shared/battle-tricks.js';
 import { API, botLogin, getDoc, sleep } from './lib.js';
 
 const args = process.argv.slice(2);
@@ -233,7 +234,7 @@ async function playTurn(duel) {
       const target = t == null ? null : latest.hostBoard.m1[t];
       const targetName = target ? (target.set ? 'a face-down monster' : target.name) : null;
       await patch({
-        'duel.pendingAttack': { by: BOT, status: 'declared', attackerIndex: a, attackerId: attacker.id, attackerName: attacker.name, attackerAtk: attacker.atk, targetIndex: t, targetId: target ? target.id : null, targetName },
+        'duel.pendingAttack': { by: BOT, status: 'declared', noDamageStep: true, attackerIndex: a, attackerId: attacker.id, attackerName: attacker.name, attackerAtk: attacker.atk, targetIndex: t, targetId: target ? target.id : null, targetName },
         'duel.battle': { by: BOT, attacker: attacker.name, target: targetName },
         'duel.attacks': [...(latest.duel.attacks || []), a],
       });
@@ -291,7 +292,10 @@ async function answerAttack(pending) {
   // The monsters with their current ATK/DEF, as a face-up monster (a face-down target is flipped).
   const statsOf = (room) => {
     const flipped = target && target.set ? { ...room, guestBoard: { ...room.guestBoard, m1: room.guestBoard.m1.map((c, i) => (i === pending.targetIndex ? { ...c, set: false } : c)) } } : room;
-    return { a: withCurrentStats(flipped, 'hostBoard', pending.attackerIndex), t: target ? withCurrentStats(flipped, 'guestBoard', pending.targetIndex) : null };
+    if (!target) return { a: withCurrentStats(flipped, 'hostBoard', pending.attackerIndex), t: null };
+    // With effects that count only in this battle (Skyscraper and the like).
+    const b = battleStats(room, { attackerBoard: 'hostBoard', attackerIndex: pending.attackerIndex, defenderBoard: 'guestBoard', targetIndex: pending.targetIndex, targetSet: !!target.set });
+    return { a: b.attacker, t: b.target };
   };
   const hurts = (() => { const { a, t } = statsOf(latest); const r = resolveAgainstBot(a, t, {}, { attackerBoard: latest.hostBoard, defenderBoard: me, turn: latest.duel.turn }); return r.damageToDefender > 0 || r.targetDestroyed; })();
   const options = findResponses({ board: me, duel: latest.duel, pending }).filter((o) => o.entry);
@@ -321,6 +325,16 @@ async function answerAttack(pending) {
     modifiers = r.modifiers;
     defender = r.defender;
     attackerBoard = r.attacker;
+  }
+
+  // You may have a card to use in the Damage Step (Honest, Battle Fusion...): your duel screen
+  // asks, then works the battle out itself.
+  const roomNow = { ...latest, hostBoard: attackerBoard, guestBoard: defender, duel: { ...latest.duel, pendingAttack: pending } };
+  if (findBattleTricks(roomNow, 'attacker').length) {
+    const fields = { 'duel.pendingAttack.status': 'damageStep', 'duel.event': [{ by: BOT, kind: option ? 'continued' : 'noResponse' }, { by: HOST, kind: 'damageStep' }] };
+    if (Object.keys(modifiers).length) fields['duel.pendingAttack.modifiers'] = { ...(pending.modifiers || {}), ...modifiers };
+    log(`Waiting for you in the Damage Step.`);
+    return patch(fields);
   }
 
   // The attack resolves, with any modifiers from the bot's card.
