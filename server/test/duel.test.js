@@ -201,3 +201,21 @@ test('boosts until the end of the turn are logged and dropped when due', () => {
   const many = step(room, (r) => { r.duel.event = { by: 'kaiba', kind: 'boost', name: 'Curse of Aging', targets: ['Celtic Guardian', 'Battle Ox'], atk: -500, def: -500, until: 'turn' }; return r; });
   assert.ok(texts(many).includes('kaiba used Curse of Aging: Celtic Guardian and Battle Ox lose 500 ATK/DEF until the end of the turn.'));
 });
+
+test('a Synchro Summon names its materials', () => {
+  const room = step(start(), (r) => { r.duel.event = { by: 'yugi', kind: 'synchro', name: 'Junk Warrior', materials: ['Junk Synchron', 'Speed Warrior'] }; return r; });
+  assert.ok(texts(room).includes('yugi sent Junk Synchron and Speed Warrior to the graveyard to Synchro Summon Junk Warrior.'));
+  const odd = step(room, (r) => { r.duel.event = { by: 'yugi', kind: 'synchro', name: 'Junk Warrior', materials: 'nope' }; return r; });
+  assert.equal(odd.duel.log.length, room.duel.log.length);
+});
+
+test('turning a face-down monster face-up in Attack Position is a Flip Summon', () => {
+  const setMonster = card(7, 'Man-Eater Bug', { set: true, defensePosition: true });
+  let room = step(start(), (r) => { r.hostBoard.m1 = [...r.hostBoard.m1]; r.hostBoard.m1[2] = setMonster; return r; });
+  room = step(room, (r) => { r.hostBoard.m1 = [...r.hostBoard.m1]; r.hostBoard.m1[2] = { ...setMonster, set: false, defensePosition: false }; return r; });
+  assert.ok(texts(room).includes('yugi Flip Summoned Man-Eater Bug.'));
+  // Attacked while face-down, it's flipped face-up and stays in Defense Position.
+  let attacked = step(start(), (r) => { r.hostBoard.m1 = [...r.hostBoard.m1]; r.hostBoard.m1[2] = setMonster; return r; });
+  attacked = step(attacked, (r) => { r.hostBoard.m1 = [...r.hostBoard.m1]; r.hostBoard.m1[2] = { ...setMonster, set: false }; return r; });
+  assert.ok(texts(attacked).includes('yugi flipped Man-Eater Bug face-up.'));
+});
