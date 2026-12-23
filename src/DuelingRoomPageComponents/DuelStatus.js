@@ -49,8 +49,9 @@ export default class DuelStatus extends Component {
 
     openMenu = () => {
         const finished = !!(this.props.duel && this.props.duel.result)
-        const options = finished ? ["Duel Log", "Cancel"] : ["Duel Log", "Surrender", "Cancel"]
-        showActionSheet({ options, cancelButtonIndex: options.length - 1, destructiveButtonIndex: finished ? undefined : 1 }, (index) => {
+        const options = ["Replay Last Turn", "Duel Log", ...(finished ? [] : ["Surrender"]), "Cancel"]
+        showActionSheet({ options, cancelButtonIndex: options.length - 1, destructiveButtonIndex: finished ? undefined : options.indexOf("Surrender"), tintColor: colors.accent }, (index) => {
+            if (options[index] === "Replay Last Turn") this.props.onReplay && this.props.onReplay()
             if (options[index] === "Duel Log") this.setState({ logVisible: true })
             if (options[index] === "Surrender") {
                 Alert.alert("Surrender?", "Your opponent wins the duel.", [

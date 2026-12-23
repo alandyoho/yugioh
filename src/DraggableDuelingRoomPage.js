@@ -19,6 +19,7 @@ import { parseActions, describeStep, candidates, applyStep, leavesAfterUse, fusi
 import ActionPickDialog from "./DuelingRoomPageComponents/ActionPickDialog"
 import EquipDialog from "./DuelingRoomPageComponents/EquipDialog"
 import PickCardsDialog from "./DuelingRoomPageComponents/PickCardsDialog"
+import ReplayDialog from "./DuelingRoomPageComponents/ReplayDialog"
 import StatBadge from "./DuelingRoomPageComponents/StatBadge"
 import { canAttack, resolveBattle, battleWrite } from "./utils/battle"
 import { attackProblems, attacksDirectly, phaseProblem, summonProblems, locksFromUsing, activeLocks, describeRestrictions } from "../server/shared/restrictions"
@@ -137,6 +138,7 @@ class DraggableDuelingRoomPage extends Component {
             tributeSummon: null,
             synchroSummon: null,
             ritualSummon: null,
+            replayVisible: false,
             handDiscard: null,
             mainDeckPopupVisible: false,
             graveyardPopupVisible: false,
@@ -2540,7 +2542,7 @@ class DraggableDuelingRoomPage extends Component {
                         players={{ me: { name: this.props.user.username, lifePoints: this.state[thisBoard].lifePoints }, them: { name: (this.state.opponentData && this.state.opponentData.username) || "Opponent", lifePoints: this.state[thatBoard].lifePoints } }}
                         onApply={this.applyLifePoints}
                         onClose={() => this.setState({ lifePointsCalculator: null })} />}
-                    {this.state.opponent ? <DuelStatus duel={this.state.duel} me={this.props.user.username} busy={this.state.advancingPhase || !!(this.state.duel && this.state.duel.pendingAttack)} onNextPhase={this.nextPhase} onSurrender={this.surrender} onLeave={this.leaveDuel} /> : null}
+                    {this.state.opponent ? <DuelStatus duel={this.state.duel} me={this.props.user.username} busy={this.state.advancingPhase || !!(this.state.duel && this.state.duel.pendingAttack)} onNextPhase={this.nextPhase} onReplay={() => this.setState({ replayVisible: true })} onSurrender={this.surrender} onLeave={this.leaveDuel} /> : null}
                     <Animated.View ref={v => this.waitingForOpponentView = v} style={{ backgroundColor: 'black', opacity: this.waitingForOpponentViewOpacity, position: 'absolute', left: 0, top: 0, right: 0, height: Dimensions.get("window").height * 12 / 32, zIndex: 20, justifyContent: "center", alignItems: "center" }}>
                         {!this.state.inviteDeclined && <ActivityIndicator color={"#FFF"} size={"large"} />}
                         {this.state.host === this.props.user.username && this.state.invited && !this.state.opponent ? (
@@ -2653,6 +2655,10 @@ class DraggableDuelingRoomPage extends Component {
                     {this.state.synchroSummon && this.renderSynchroSummon()}
                     {this.state.ritualSummon && this.renderRitualSummon()}
                     {this.state.handDiscard && this.renderHandDiscard()}
+                    {this.state.replayVisible && this.state.opponent ? (
+                        <ReplayDialog host={this.state.hostedBy || this.hostedBy} me={this.props.user.username} opponent={this.state.host === this.props.user.username ? this.state.opponent : this.state.host}
+                            myBoard={this.state.thisBoard} onClose={() => this.setState({ replayVisible: false })} />
+                    ) : null}
                     <Animated.View style={{ position: "absolute", bottom: -30, left: 0, right: 0, height: this.state.handZoneHeight, zIndex: 0, opacity: this.state.opacity }}>
                         <RNFlatList
                             data={thisHand}
