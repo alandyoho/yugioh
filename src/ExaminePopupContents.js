@@ -1,7 +1,6 @@
 import React, { Component } from 'react';
-import { TouchableOpacity, Alert, View, Image, Dimensions, StyleSheet, Text, Animated, TextInput, TouchableWithoutFeedback, Keyboard, LayoutAnimation, DeviceEventEmitter, ActivityIndicator, SectionList, Button, PanResponder } from "react-native"
-import { FlatList } from 'react-native-gesture-handler';
-import { FadeScaleImage, ShakingImage } from './ComplexComponents';
+import { TouchableOpacity, Alert, View, StyleSheet, Text, ActivityIndicator, PanResponder } from "react-native"
+import { FadeScaleImage } from './ComplexComponents';
 import { limitOf, statusOf } from '../server/shared/banlist';
 
 
@@ -60,44 +59,122 @@ class ExaminePopupContent extends Component {
         }
     }
     render() {
+        const card = this.props.selectedCard
+        if (!card) return null
+        const maxQuant = limitOf(card)
+        const status = statusOf(card)
+        const saving = this.state.savingQuantity
         return (
-            <React.Fragment>
-                <View {...this._panResponder.panHandlers} style={{ flex: 8 / 10 }}>
-                    {this.props.selectedCard && <FadeScaleImage resizeMode={"contain"} source={{ uri: this.props.selectedCard.card_images[0].image_url }} style={{ width: "100%", height: "100%", marginTop: 20 }} />}
+            <View style={styles.container}>
+                <View {...this._panResponder.panHandlers} style={styles.imageArea}>
+                    <View style={styles.grabber} />
+                    <FadeScaleImage resizeMode={"contain"} source={{ uri: card.card_images[0].image_url }} style={styles.image} />
                 </View>
-                <View style={{ flex: 2 / 10, justifyContent: "center", alignItems: "center" }}>
-                    <Text style={{
-                        fontWeight: "800",
-                        fontSize: 25,
-                        backgroundColor: "transparent",
-                        paddingHorizontal: 20,
-                        paddingVertical: 20,
-                    }}>Quantity</Text>
-                    {statusOf(this.props.selectedCard) && <Text style={{ fontSize: 15, fontWeight: "700", color: "#8B0000", marginTop: -14, marginBottom: 6 }}>
-                        {limitOf(this.props.selectedCard) === 0 ? "Forbidden: remove it to use this deck" : `${statusOf(this.props.selectedCard)}: at most ${limitOf(this.props.selectedCard)}`}
-                    </Text>}
-                    <FlatList
-                        data={[1, 2, 3]}
-                        horizontal={true}
-                        contentContainerStyle={{ flex: 1, justifyContent: "center", alignItems: "center" }}
-                        style={{ flex: 1, width: "100%" }}
-                        keyExtractor={(item) => `${item}`}
-                        renderItem={({ item, index }) => {
-                            let selectedCard = this.props.selectedCard
-                            // The April 2014 list's limit (server/shared/banlist.js), not today's.
-                            const maxQuant = limitOf(selectedCard)
-                            const saving = this.state.savingQuantity
-                            return index + 1 <= maxQuant && (<TouchableOpacity disabled={saving !== null} style={{ width: 80, height: "100%", borderRadius: 10, borderColor: "black", borderWidth: 2, justifyContent: "center", alignItems: "center", margin: 10, opacity: saving !== null && saving !== item ? 0.4 : 1, backgroundColor: index + 1 == selectedCard.quantity ? "black" : "white" }} onPress={() => this.setQuantity(item)}>
-                                {saving === item ?
-                                    <ActivityIndicator color={index + 1 == selectedCard.quantity ? "white" : "black"} /> :
-                                    <Text style={{ fontSize: 25, color: index + 1 == selectedCard.quantity ? "white" : "black" }}>{item}</Text>}
-                            </TouchableOpacity>)
-                        }}
-                    />
+                <View style={styles.footer}>
+                    <Text style={styles.heading} numberOfLines={1} adjustsFontSizeToFit>{card.name}</Text>
+                    {status ?
+                        <View style={[styles.badge, { backgroundColor: maxQuant === 0 ? "#B00020" : "#B26A00" }]}>
+                            <Text style={styles.badgeText}>{maxQuant === 0 ? "Forbidden: remove it to use this deck" : `${status}: at most ${maxQuant}`}</Text>
+                        </View> :
+                        <Text style={styles.hint}>Copies in this deck</Text>}
+                    <View style={styles.segments}>
+                        {[1, 2, 3].map((item, index) => {
+                            const allowed = item <= maxQuant
+                            const selected = item == card.quantity
+                            return (
+                                <TouchableOpacity
+                                    key={item}
+                                    disabled={!allowed || saving !== null}
+                                    onPress={() => this.setQuantity(item)}
+                                    style={[styles.segment, index > 0 && styles.segmentDivider, selected && styles.segmentSelected, saving !== null && saving !== item && { opacity: 0.5 }]}>
+                                    {saving === item ?
+                                        <ActivityIndicator color={selected ? "#FFF" : ACCENT} /> :
+                                        <Text style={[styles.segmentText, selected && { color: "#FFF" }, !allowed && { color: "#CCC" }]}>{item}</Text>}
+                                </TouchableOpacity>
+                            )
+                        })}
+                    </View>
                 </View>
-            </React.Fragment>
+            </View>
         )
     }
 }
+
+const ACCENT = 'rgb(130, 69, 91)'
+
+const styles = StyleSheet.create({
+    container: {
+        flex: 1,
+    },
+    imageArea: {
+        flex: 1,
+        alignItems: "center",
+        paddingTop: 8,
+    },
+    grabber: {
+        width: 40,
+        height: 5,
+        borderRadius: 3,
+        backgroundColor: "#CCC",
+        marginBottom: 10,
+    },
+    image: {
+        flex: 1,
+        width: "100%",
+    },
+    footer: {
+        alignItems: "center",
+        paddingTop: 14,
+        paddingBottom: 24,
+    },
+    heading: {
+        fontSize: 22,
+        fontWeight: "800",
+        textAlign: "center",
+        paddingHorizontal: 12,
+    },
+    hint: {
+        fontSize: 12,
+        color: "#777",
+        marginTop: 4,
+    },
+    badge: {
+        marginTop: 6,
+        paddingVertical: 4,
+        paddingHorizontal: 10,
+        borderRadius: 12,
+    },
+    badgeText: {
+        color: "#FFF",
+        fontSize: 12,
+        fontWeight: "700",
+    },
+    segments: {
+        flexDirection: "row",
+        width: "80%",
+        height: 48,
+        marginTop: 14,
+        borderRadius: 12,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: "#BBB",
+        overflow: "hidden",
+    },
+    segment: {
+        flex: 1,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    segmentDivider: {
+        borderLeftWidth: StyleSheet.hairlineWidth,
+        borderLeftColor: "#BBB",
+    },
+    segmentSelected: {
+        backgroundColor: ACCENT,
+    },
+    segmentText: {
+        fontSize: 20,
+        fontWeight: "700",
+    },
+})
 
 export default ExaminePopupContent
