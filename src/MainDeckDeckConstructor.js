@@ -213,6 +213,7 @@ class MainDeckDeckConstructor extends Component {
                 onChange={(index) => { if (index >= Object.keys(this.state.cards).length - 5) this.loadMore() }}
                 // The carousel takes every touch for swiping, so taps on a card arrive here.
                 onPress={this.addCardAtIndex}
+                onLongPress={this.previewCardAtIndex}
                 spacing={100}
                 wingSpan={80}
                 rotation={50}
@@ -373,6 +374,11 @@ class MainDeckDeckConstructor extends Component {
     addCardAtIndex = (index) => {
         const keys = Object.keys(this.state.cards)
         if (keys.length && keys[index] !== undefined) this.addCard(this.state.cards[keys[index]])
+    }
+    // Holding the centered card in the carousel: read it up close, as in the grid.
+    previewCardAtIndex = (index) => {
+        const keys = Object.keys(this.state.cards)
+        if (keys.length && keys[index] !== undefined) { Keyboard.dismiss(); this.setState({ previewCard: this.state.cards[keys[index]] }) }
     }
     getCards() {
         const res = [];
