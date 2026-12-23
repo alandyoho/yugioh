@@ -435,3 +435,9 @@ export const storage = {
     };
   },
 };
+
+// The other player's latest turn in this duel, move by move (server/src/replay.js):
+// { replay: { turn, player, frames: [{ lines, phase, boards: { hostBoard, guestBoard } }] } | null }.
+export async function duelReplay(host, username) {
+  return request('GET', `/duel/replay?host=${encodeURIComponent(host)}&username=${encodeURIComponent(username)}`);
+}

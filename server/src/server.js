@@ -41,6 +41,7 @@ import { duelInviteNotification } from './push.js';
 import { checkWrite, AccessError } from './access.js';
 import { applySet, applyUpdate, queryDocuments, BadRequestError, NotFoundError } from './documents.js';
 import { applyRoomRules } from './rules.js';
+import { recordReplay, replayFor, REPLAYS } from './replay.js';
 import { DECKS, deckId, applyDeckRequest, DeckError } from './duelDecks.js';
 import { createLimiter, DEFAULT_LIMITS, LimitError } from './limits.js';
 import { createCardSearch } from './cardSearch.js';
@@ -429,6 +430,18 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       return send(res, 200, { ok: true, sent: results.filter((r) => r.ok).length });
     }
 
+    // ---- the other player's last turn, move by move (see replay.js) ----
+    if (req.method === 'GET' && url.pathname === '/duel/replay') {
+      const me = requireUser();
+      const host = url.searchParams.get('host');
+      const username = url.searchParams.get('username');
+      const profile = username ? db.getDocument('users', username) : null;
+      if (!profile || profile.email !== me.email) throw new HttpError(403, "That isn't your account", 'permission-denied');
+      const room = host && !host.includes('/') ? db.getDocument('rooms', host) : null;
+      if (!room || ![room.host, room.opponent].includes(username)) throw new HttpError(404, 'That duel room is gone');
+      return send(res, 200, { replay: replayFor(db.getDocument(REPLAYS, host), room, username) });
+    }
+
     // ---- a player's Deck and Extra Deck during a duel (see duelDecks.js) ----
     if (req.method === 'POST' && url.pathname === '/duel/deck') {
       const me = requireUser();
@@ -450,7 +463,9 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
             loadDeck: (name) => (typeof name === 'string' && name ? db.getDocument('decks', `${username}-${name}`) : null),
           });
           db.putDocument(DECKS, deckId(host, username), out.stored);
-          db.putDocument('rooms', host, applyRoomRules(previous, out.room));
+          const room = applyRoomRules(previous, out.room);
+          db.putDocument('rooms', host, room);
+          recordReplay(db, host, previous, room);
           return out.result;
         });
       } catch (err) {
@@ -589,6 +604,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
             // Who may change what: access.js.
             if (allowWrite(me, collection, id, req.method, body, previous, next) === 'skip') return { skipped: true, data: previous };
             db.putDocument(collection, id, next);
+            if (collection === 'rooms') recordReplay(db, id, previous, next);
             return { data: next };
           });
           if (!outcome.skipped) notify(collection, id);
