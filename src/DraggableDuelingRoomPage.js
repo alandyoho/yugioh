@@ -215,7 +215,7 @@ class DraggableDuelingRoomPage extends Component {
                 if (doc.exists) {
                     const room = doc.data()
                     const { guestBoard, hostBoard, opponent, host, linkZones } = room
-                    this.setState({ guestBoard, hostBoard, opponent, host, linkZones, duel: room.duel || null, boardsRetrieved: true }, () => this.maybeAutoDraw())
+                    this.setState({ guestBoard, hostBoard, opponent, host, linkZones, duel: room.duel || null, invited: room.invited || "", inviteDeclined: !!room.inviteDeclined, boardsRetrieved: true }, () => this.maybeAutoDraw())
                     const myBoard = room[thisBoard]
 
                     // Once per duel screen: several room updates can arrive before this state changes.
@@ -2187,8 +2187,12 @@ class DraggableDuelingRoomPage extends Component {
                         onClose={() => this.setState({ lifePointsCalculator: null })} />}
                     {this.state.opponent ? <DuelStatus duel={this.state.duel} me={this.props.user.username} busy={this.state.advancingPhase || !!(this.state.duel && this.state.duel.pendingAttack)} onNextPhase={this.nextPhase} onSurrender={this.surrender} onLeave={this.leaveDuel} /> : null}
                     <Animated.View ref={v => this.waitingForOpponentView = v} style={{ backgroundColor: 'black', opacity: this.waitingForOpponentViewOpacity, position: 'absolute', left: 0, top: 0, right: 0, height: Dimensions.get("window").height * 12 / 32, zIndex: 20, justifyContent: "center", alignItems: "center" }}>
-                        <ActivityIndicator color={"#FFF"} size={"large"} />
-                        <Text style={{ color: "#FFF", fontSize: 30 }}>Waiting for opponent...</Text>
+                        {!this.state.inviteDeclined && <ActivityIndicator color={"#FFF"} size={"large"} />}
+                        {this.state.host === this.props.user.username && this.state.invited && !this.state.opponent ? (
+                            this.state.inviteDeclined ?
+                                <Text style={{ color: "#FFF", fontSize: 22, textAlign: "center", paddingHorizontal: 20 }}>{this.state.invited} declined your invite</Text> :
+                                <Text style={{ color: "#FFF", fontSize: 22, textAlign: "center", paddingHorizontal: 20 }}>Waiting for {this.state.invited} to join...</Text>
+                        ) : <Text style={{ color: "#FFF", fontSize: 30 }}>Waiting for opponent...</Text>}
                         {this.state.host === this.props.user.username && !this.state.opponent && (
                             <RNTouchableOpacity
                                 onPress={this.inviteBot}

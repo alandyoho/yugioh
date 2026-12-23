@@ -19,7 +19,7 @@ const updateUserInfo = async (obj) => {
     obj = clean(obj)
     delete obj.password // never store passwords in Firestore
 
-    await firestore.collection("users").doc(obj.username).set({ hasUpdates: true, hostedBy: "", hosting: false, decks: [], friends: [], friendRequests: [], ...obj }, { merge: true })
+    await firestore.collection("users").doc(obj.username).set({ hasUpdates: true, hostedBy: "", hosting: false, decks: [], friends: [], friendRequests: [], duelInvites: [], ...obj }, { merge: true })
     var authUser = auth.currentUser;
     return authUser.updateProfile({
         displayName: obj.username,
@@ -272,9 +272,11 @@ const retrieveCardsFromDeck = async (obj) => {
     return firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).get().then(info => info.data())
 }
 
-const hostDuel = (obj) => {
-    firestore.collection("rooms").doc(obj).set({ host: obj, opponent: "", lastSeen: FieldValue.serverTimestamp(), linkZones: [{ card: { exists: false, defensePosition: false, user: "" } }, { card: { exists: false, defensePosition: false, user: "" } }], hostBoard: { lifePoints: 8000, requestingAccessToGraveyard: { popupVisible: false, approved: false }, requestingAccessToHand: { popupVisible: false, approved: false }, hand: [], link: [{ card: { exists: false } }, { card: { exists: false } }], st: [{ card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }], m1: [{ card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }], m2: [{ card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }], graveyard: [], extraDeck: [], banishedZone: [] }, guestBoard: { lifePoints: 8000, requestingAccessToGraveyard: { popupVisible: false, approved: false }, requestingAccessToHand: { popupVisible: false, approved: false }, hand: [], link: [{ card: { exists: false } }, { card: { exists: false } }], st: [{ card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }], m1: [{ card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }], m2: [{ card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }], graveyard: [], extraDeck: [], banishedZone: [] } })
+// invited: a friend's username makes the room private to them (see sendDuelInvite).
+const hostDuel = (obj, invited = "") => {
+    const opened = firestore.collection("rooms").doc(obj).set({ host: obj, opponent: "", invited, inviteDeclined: false, lastSeen: FieldValue.serverTimestamp(), linkZones: [{ card: { exists: false, defensePosition: false, user: "" } }, { card: { exists: false, defensePosition: false, user: "" } }], hostBoard: { lifePoints: 8000, requestingAccessToGraveyard: { popupVisible: false, approved: false }, requestingAccessToHand: { popupVisible: false, approved: false }, hand: [], link: [{ card: { exists: false } }, { card: { exists: false } }], st: [{ card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }], m1: [{ card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }], m2: [{ card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }], graveyard: [], extraDeck: [], banishedZone: [] }, guestBoard: { lifePoints: 8000, requestingAccessToGraveyard: { popupVisible: false, approved: false }, requestingAccessToHand: { popupVisible: false, approved: false }, hand: [], link: [{ card: { exists: false } }, { card: { exists: false } }], st: [{ card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }], m1: [{ card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }], m2: [{ card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }], graveyard: [], extraDeck: [], banishedZone: [] } })
     firestore.collection("users").doc(obj).set({ hosting: true }, { merge: true })
+    return opened
 }
 
 
@@ -286,7 +288,42 @@ const updateLifePoints = (obj) => {
 
 const joinDuel = (obj) => {
     firestore.collection("rooms").doc(obj.hostUsername).update({ opponent: obj.username })
-    firestore.collection("users").doc(obj.username).update({ hostedBy: obj.hostUsername })
+    firestore.collection("users").doc(obj.username).update({ hostedBy: obj.hostUsername, duelInvites: FieldValue.arrayRemove(obj.hostUsername) })
+}
+
+// ---- duel invites ----
+// Inviting a friend opens a room that only they can join (room.invited) and adds the host's name
+// to the friend's duelInvites, which their home page watches. An invite lasts as long as the
+// room is open and waiting: when the host leaves, the room goes and the invite with it.
+const sendDuelInvite = ({ from, to }) => {
+    return firestore.collection("users").doc(to).update({ duelInvites: FieldValue.arrayUnion(from) })
+}
+
+// The invites to this player that can still be taken up: [{ username, imageURL }], newest
+// rooms first. Invites whose room has closed are tidied away.
+const openDuelInvites = async (username, invites) => {
+    if (!invites) invites = ((await firestore.collection("users").doc(username).get()).data() || {}).duelInvites || []
+    if (!invites.length) return []
+    const now = await serverNow()
+    const open = [], gone = []
+    for (const host of invites) {
+        const room = (await firestore.collection("rooms").doc(host).get()).data()
+        const waiting = room && room.invited === username && room.opponent === "" && !room.inviteDeclined &&
+            typeof room.lastSeen === "number" && now - room.lastSeen < ROOM_STALE_MS
+        if (waiting) open.push({ ...(await retrieveDeckInfo(host)), invitedAt: room.lastSeen })
+        else gone.push(host)
+    }
+    if (gone.length) firestore.collection("users").doc(username).update({ duelInvites: FieldValue.arrayRemove(...gone) }).catch(() => { })
+    return open
+}
+
+// Turning an invite down tells the host, whose waiting screen says so.
+const declineDuelInvite = async ({ username, host }) => {
+    await firestore.collection("users").doc(username).update({ duelInvites: FieldValue.arrayRemove(host) })
+    const room = (await firestore.collection("rooms").doc(host).get()).data()
+    if (room && room.invited === username && room.opponent === "") {
+        await firestore.collection("rooms").doc(host).update({ inviteDeclined: true })
+    }
 }
 
 const leaveDuel = async (obj) => {
@@ -358,13 +395,14 @@ const returnAvailableDuels = async (requestId) => {
     const now = await serverNow()
     const docsWithRequestIdFiltered = snapshot.docs.filter(doc => doc.id != requestId).map(d => d.data())
         .filter(c => c.opponent === "" && typeof c.lastSeen === "number" && now - c.lastSeen < ROOM_STALE_MS)
-        .map(d => d.host)
-    console.log("docs", docsWithRequestIdFiltered)
+        // A room opened for an invited friend is private to them; theirs comes first.
+        .filter(c => !c.invited || (c.invited === requestId && !c.inviteDeclined))
+        .sort((a, b) => (b.invited ? 1 : 0) - (a.invited ? 1 : 0))
+        .map(d => ({ host: d.host, invitedYou: !!d.invited }))
     let requests = []
-    for (const friend of docsWithRequestIdFiltered) {
-        console.log("friend", friend)
-        let info = await retrieveDeckInfo(friend)
-        requests.push(info)
+    for (const { host, invitedYou } of docsWithRequestIdFiltered) {
+        let info = await retrieveDeckInfo(host)
+        requests.push({ ...info, invitedYou })
     }
     return requests
 }
@@ -409,4 +447,4 @@ const highlightCard = ({ location, hostUsername }) => {
 }
 
 
-export { ROOM_HEARTBEAT_MS, keepRoomAlive, updateUser, updateUserInfo, updateMainDeckInfo, retrieveDeckInfo, retrieveCardsFromDeck, addCardsToDeck, deleteDeck, deleteCard, removeCardsFromDeck, reorderDeckCards, hostDuel, returnAvailableDuels, findActiveDuel, joinDuel, listenForBoardUpdates, leaveDuel, alterBoard, doubleAlterBoard, requestAccessToGraveyard, approveAccessToGraveyard, dismissRequestAccessToGraveyard, updateLifePointsField, alterLinkZone, addFriend, retrieveFriendInfo, deleteFriendRequest, sendFriendRequest, updateLifePoints, highlightCard, requestAccessToHand, dismissRequestAccessToHand, approveAccessToHand }
+export { ROOM_HEARTBEAT_MS, keepRoomAlive, updateUser, updateUserInfo, updateMainDeckInfo, retrieveDeckInfo, retrieveCardsFromDeck, addCardsToDeck, deleteDeck, deleteCard, removeCardsFromDeck, reorderDeckCards, hostDuel, returnAvailableDuels, findActiveDuel, joinDuel, sendDuelInvite, openDuelInvites, declineDuelInvite, listenForBoardUpdates, leaveDuel, alterBoard, doubleAlterBoard, requestAccessToGraveyard, approveAccessToGraveyard, dismissRequestAccessToGraveyard, updateLifePointsField, alterLinkZone, addFriend, retrieveFriendInfo, deleteFriendRequest, sendFriendRequest, updateLifePoints, highlightCard, requestAccessToHand, dismissRequestAccessToHand, approveAccessToHand }

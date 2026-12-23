@@ -4,7 +4,7 @@ import { StyleSheet, View, Dimensions, FlatList, Text, TouchableOpacity, Image, 
 import Button from '../components/PlainButton';
 import Dialog, { DialogContent, DialogTitle, DialogFooter, DialogButton, ScaleAnimation } from '../components/Dialog';
 import { TextInput } from "react-native-gesture-handler";
-import { updateMainDeckInfo, retrieveDeckInfo, retrieveCardsFromDeck, deleteDeck, hostDuel, joinDuel } from "../../backend/methods"
+import { updateMainDeckInfo, retrieveDeckInfo, retrieveCardsFromDeck, deleteDeck, hostDuel, joinDuel, sendDuelInvite } from "../../backend/methods"
 import { deckProblems, LIST_NAME } from "../../server/shared/banlist"
 
 export default class DeckSelectPopup extends Component {
@@ -55,6 +55,13 @@ export default class DeckSelectPopup extends Component {
         if (this.props.type == "Host") {
 
             hostDuel(this.props.user.username)
+        } else if (this.props.type && this.props.type.invite) {
+            // A private room for the invited friend, then the invite itself.
+            const friend = this.props.type.invite
+            // The room has to be open before the invite lands, or the friend's app finds no room.
+            Promise.resolve(hostDuel(this.props.user.username, friend))
+                .then(() => sendDuelInvite({ from: this.props.user.username, to: friend })).catch(() =>
+                Alert.alert("Couldn't send the invite", `Your room is open, but ${friend} wasn't told. Leave the duel and try again.`))
         } else {
 
             joinDuel(this.props.type)
