@@ -1,8 +1,10 @@
 // Card pictures saved on the phone, so they show at once instead of being downloaded every time.
 //
-// Files live in <documents>/CARD_IMAGES/, named after the end of their link, which for card
-// pictures is the card's id ("46986414.jpg", whether from our server's /files/ or the card
-// database). Only file names are remembered: iOS can move the app's documents folder when the
+// Files live in <documents>/CARD_IMAGES_2/, named after the card's id and the picture's size:
+// "46986414.jpg" for the full picture, "46986414_small.jpg" and "46986414_cropped.jpg" for the
+// others, whether the link is our server's /files/ or the card database's /cards_small/ folder.
+// (The first folder, CARD_IMAGES/, named database thumbnails "46986414.jpg" too, so a full-size
+// picture could be shown from a saved thumbnail. It's deleted on start.) Only file names are remembered: iOS can move the app's documents folder when the
 // app is updated, so a full path saved earlier can stop working. Paths are rebuilt from the
 // current folder every launch.
 import { Platform } from 'react-native';
@@ -10,7 +12,8 @@ import * as FileSystem from 'expo-file-system/legacy';
 
 // The web build has no file system; pictures load straight from their links there.
 const HAS_FILE_SYSTEM = Platform.OS !== 'web';
-const DIR = HAS_FILE_SYSTEM ? `${FileSystem.documentDirectory}CARD_IMAGES/` : null;
+const DIR = HAS_FILE_SYSTEM ? `${FileSystem.documentDirectory}CARD_IMAGES_2/` : null;
+const OLD_DIR = HAS_FILE_SYSTEM ? `${FileSystem.documentDirectory}CARD_IMAGES/` : null;
 const MAX_DOWNLOADS = 4;
 
 const saved = new Set(); // file names in DIR
@@ -23,15 +26,23 @@ const listeners = new Set();
 const isRemote = (uri) => typeof uri === 'string' && /^https?:\/\//i.test(uri);
 
 // "http://server/files/46986414.jpg?x" -> "46986414.jpg". Anything unusual becomes "_".
+// The card database keeps sizes in folders (cards/, cards_small/, cards_cropped/) with the same
+// file name in each; our server puts the size in the name ("46986414_small.jpg"). Both end up
+// as the same name here.
 export function cacheFileName(uri) {
-  const last = String(uri).split('?')[0].split('#')[0].split('/').pop() || 'card';
+  const parts = String(uri).split('?')[0].split('#')[0].split('/');
+  const last = parts.pop() || 'card';
+  const folder = parts.pop() || '';
   let name;
   try {
     name = decodeURIComponent(last);
   } catch {
     name = last;
   }
-  return `${name.replace(/\.jpe?g$/i, '').replace(/[^A-Za-z0-9._-]/g, '_')}.jpg`;
+  name = name.replace(/\.jpe?g$/i, '').replace(/[^A-Za-z0-9._-]/g, '_');
+  const size = /^cards_(small|cropped)$/i.exec(folder);
+  if (size && !name.endsWith(`_${size[1].toLowerCase()}`)) name += `_${size[1].toLowerCase()}`;
+  return `${name}.jpg`;
 }
 
 // Reads which pictures are already saved. Safe to call more than once.
@@ -39,6 +50,8 @@ export function loadCacheIndex() {
   if (!HAS_FILE_SYSTEM) return Promise.resolve();
   if (!indexReady) {
     indexReady = (async () => {
+      // The old folder may hold thumbnails saved under full-size names: start again without it.
+      FileSystem.deleteAsync(OLD_DIR, { idempotent: true }).catch(() => {});
       await FileSystem.makeDirectoryAsync(DIR, { intermediates: true }).catch(() => {});
       const names = await FileSystem.readDirectoryAsync(DIR);
       for (const name of names) {
