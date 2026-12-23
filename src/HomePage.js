@@ -1,5 +1,7 @@
 import React, { Component } from "react"
-import { StyleSheet, View, Dimensions, Image, Text, Animated, TouchableOpacity, TouchableWithoutFeedback } from 'react-native';
+import { StyleSheet, View, Dimensions, Image, Text, Animated, TouchableOpacity, TouchableWithoutFeedback, Alert } from 'react-native';
+import { firestore } from '../backend/client';
+import { openDuelInvites, declineDuelInvite } from '../backend/methods';
 import Button from './components/PlainButton';
 import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
@@ -58,10 +60,64 @@ class HomePage extends Component {
                 setNativeProps(this.fadeView, { zIndex: -1 })
             }, 400)
         }, 1000)
-
-
-
-
+        this.watchDuelInvites()
+    }
+    // ---- duel invites from friends ----
+    // The player's own profile is watched live; a new invite whose room is still open pops up
+    // with Join (pick a deck, then into the duel), Decline (the host is told) or Not now (it
+    // stays at the top of Dueling Rooms). Only on the home screen, never in the middle of a duel.
+    watchDuelInvites = () => {
+        const username = this.props.user && this.props.user.username
+        if (!username) return
+        this.promptedInvites = new Set()
+        this.latestInvites = []
+        this.unsubscribeUser = firestore.collection("users").doc(username).onSnapshot((doc) => {
+            this.latestInvites = (doc.exists && doc.data().duelInvites) || []
+            // An invite that was taken up, turned down or closed is forgotten, so a new one
+            // from the same friend pops up again. "Not now" keeps it listed, so it stays quiet.
+            for (const host of this.promptedInvites) if (!this.latestInvites.includes(host)) this.promptedInvites.delete(host)
+            this.offerDuelInvites()
+        })
+        if (this.props.navigation && this.props.navigation.addListener) {
+            this.unsubscribeFocus = this.props.navigation.addListener("focus", () => this.offerDuelInvites())
+        }
+    }
+    onHomeScreen = () => {
+        const nav = this.props.navigation
+        return !nav || typeof nav.isFocused !== "function" || nav.isFocused()
+    }
+    offerDuelInvites = async () => {
+        const fresh = this.latestInvites.filter((host) => !this.promptedInvites.has(host))
+        if (!fresh.length || this.offeringInvite || !this.onHomeScreen()) return
+        this.offeringInvite = true
+        try {
+            const open = await openDuelInvites(this.props.user.username, fresh)
+            const invite = open[0]
+            if (!invite || !this.onHomeScreen()) return
+            this.promptedInvites.add(invite.username)
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => { })
+            Alert.alert(`${invite.username} invited you to a duel`, "Join, and pick the deck you'll play with.", [
+                { text: "Not now", style: "cancel" },
+                { text: "Decline", style: "destructive", onPress: () => declineDuelInvite({ username: this.props.user.username, host: invite.username }).catch(() => { }) },
+                { text: "Join", onPress: () => this.acceptDuelInvite(invite.username) },
+            ])
+        } catch (err) {
+            // Offline for a moment: the next update tries again.
+        } finally {
+            this.offeringInvite = false
+        }
+    }
+    // Straight to the deck picker, set to join that room.
+    acceptDuelInvite = (host) => {
+        this.setState({ friendsPopupVisible: false })
+        this.openDuelingRoomSelect()
+        this.fadeOutDuelingRoomSelectPage({ hostUsername: host, username: this.props.user.username })
+    }
+    // From Friends: pick a deck, then a room opens that only this friend can join.
+    inviteToDuel = (friend) => {
+        this.setState({ friendsPopupVisible: false })
+        this.openDuelingRoomSelect()
+        this.fadeOutDuelingRoomSelectPage({ invite: friend.username })
     }
     loadAndEnableAudio = async () => {
         try {
@@ -89,6 +145,8 @@ class HomePage extends Component {
         await this.loadAndEnableAudio()
     }
     componentWillUnmount() {
+        if (this.unsubscribeUser) this.unsubscribeUser()
+        if (this.unsubscribeFocus) this.unsubscribeFocus()
         if (this.soundObject) {
             this.soundObject.remove();
             this.soundObject = null;
@@ -328,7 +386,7 @@ class HomePage extends Component {
                     >
                         <DialogContent style={{ flex: 1, flexDirection: "row", justifyContent: "center", alignItems: "flex-start", backgroundColor: "transparent" }}>
                             <View style={{ width: Dimensions.get('window').width * 0.90, heigth: Dimensions.get("window").height * 0.60, backgroundColor: "rgb(255, 253, 255)", borderRadius: 5 }}>
-                                <FriendsPopup user={this.props.user} friendsList={this.props.friendsList} updateFriendsList={this.props.updateFriendsList} addFriendToList={this.props.addFriendToList} />
+                                <FriendsPopup user={this.props.user} inviteToDuel={this.inviteToDuel} friendsList={this.props.friendsList} updateFriendsList={this.props.updateFriendsList} addFriendToList={this.props.addFriendToList} />
                             </View>
                         </DialogContent>
                     </Dialog>

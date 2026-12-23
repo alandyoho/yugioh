@@ -54,7 +54,7 @@ export default class FriendsComponent extends Component {
         this.setState({ refreshing: true }, () => this.retrieveInfo())
     }
     renderItem = (item, section) => {
-        if (section.title === "Friends") return <FriendRow item={item} />
+        if (section.title === "Friends") return <FriendRow item={item} onInvite={this.props.inviteToDuel} />
         if (section.title === "Friend Requests") {
             return <FriendRequestRow item={item} addFriend={this.addFriend} deleteFriendRequest={this.deleteFriendRequest} />
         }

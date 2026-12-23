@@ -1,6 +1,7 @@
 import React, { Component } from "react"
 
-import { View, FlatList, Text, StyleSheet, Dimensions, Image, Animated } from "react-native"
+import { View, FlatList, Text, StyleSheet, Dimensions, Image, Animated, TouchableOpacity } from "react-native"
+import Icon from "@expo/vector-icons/Feather"
 import defaultAvatarImage from "../../assets/default-image.jpg"
 
 let FriendRequestLoadingSmall = require("../../assets/friendRequestLoadingSmall.gif")
@@ -59,6 +60,12 @@ export default class FriendRow extends Component {
                             }}
                         >{username}</Animated.Text>
                     </View>
+                    {this.props.onInvite &&
+                        <TouchableOpacity onPress={() => this.props.onInvite(this.props.item)} style={styles.duelPill}
+                            accessibilityRole="button" accessibilityLabel={`Invite ${username} to a duel`}>
+                            <Icon name="zap" size={14} color="#FFF" style={{ marginRight: 5 }} />
+                            <Text style={styles.duelText}>Duel</Text>
+                        </TouchableOpacity>}
                 </Animated.View>
                 <Animated.Image
                     pointerEvents="none"
@@ -72,3 +79,22 @@ export default class FriendRow extends Component {
         )
     }
 }
+
+const styles = StyleSheet.create({
+    duelPill: {
+        marginLeft: "auto",
+        marginRight: "5%",
+        alignSelf: "center",
+        flexDirection: "row",
+        alignItems: "center",
+        backgroundColor: "rgb(130, 69, 91)",
+        paddingVertical: 8,
+        paddingHorizontal: 14,
+        borderRadius: 16,
+    },
+    duelText: {
+        color: "#FFF",
+        fontWeight: "700",
+        fontSize: 14,
+    },
+})

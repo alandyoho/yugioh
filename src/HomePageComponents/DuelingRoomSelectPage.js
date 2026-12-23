@@ -44,7 +44,9 @@ export default class DuelingRoomSelectPage extends Component {
                 <Image style={styles.avatar} source={item.imageURL ? { uri: item.imageURL } : defaultAvatarImage} />
                 <View style={{ flex: 1 }}>
                     <Text style={styles.rowTitle} numberOfLines={1}>{item.username}</Text>
-                    <Text style={styles.hint}>Waiting for an opponent</Text>
+                    {item.invitedYou ?
+                        <Text style={[styles.hint, { color: ACCENT, fontWeight: "700" }]}>Invited you to a duel</Text> :
+                        <Text style={styles.hint}>Waiting for an opponent</Text>}
                 </View>
                 <View style={styles.joinPill}>
                     <Text style={styles.joinText}>Join</Text>
@@ -84,7 +86,7 @@ export default class DuelingRoomSelectPage extends Component {
                         refreshing={this.state.refreshing}
                         onRefresh={this.handleRefresh}
                         renderItem={(item) => this.renderItem(item)}
-                        keyExtractor={(item, index) => index.toString()}
+                        keyExtractor={(item) => item.username}
                         ItemSeparatorComponent={this.FlatListItemSeparator}
                         contentContainerStyle={rooms.length ? null : { flexGrow: 1 }}
                         ListEmptyComponent={
