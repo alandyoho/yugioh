@@ -9,6 +9,7 @@ import { bindActionCreators } from 'redux';
 import { retrieveCardsFromDeck, addCardsToDeck, deleteCard, removeCardsFromDeck, reorderDeckCards } from "../backend/methods"
 import SortableGrid from "./components/SortableGrid"
 import { FadeScaleImage, ShakingImage } from './ComplexComponents';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import CARDS from "./cards.js"
 import Dialog, { DialogContent, DialogTitle, DialogFooter, DialogButton, ScaleAnimation, SlideAnimation } from './components/Dialog';
 import KeyboardSpacer from './components/KeyboardSpacer';
@@ -375,7 +376,7 @@ class MainDeckDeckConstructor extends Component {
     }
     render() {
         return (
-            <View style={styles.container}>
+            <SafeAreaView style={styles.container} edges={["top"]}>
                 <FadeScaleImage resizeMode={"contain"} source={require("../assets/yugiohGif.gif")} style={{ width: Dimensions.get("window").width * 1.1, zIndex: 0, position: "absolute", left: 0, right: 0, bottom: 0 }} />
 
                 <View style={{ flexDirection: "row", alignItems: "center", paddingRight: 16 }}>
@@ -388,16 +389,16 @@ class MainDeckDeckConstructor extends Component {
                         paddingVertical: 20,
                     }} numberOfLines={1}>{this.props.selectedDeck}</Text>
                     </View>
-                    {this.state.shaking &&
-                        <TouchableOpacity onPress={this.toggleDeleteMode} accessibilityRole="button" accessibilityLabel="Done"
-                            style={{ backgroundColor: "rgb(130, 69, 91)", borderRadius: 16, paddingVertical: 7, paddingHorizontal: 16 }}>
-                            <Text style={{ color: "#FFF", fontWeight: "800", fontSize: 15 }}>Done</Text>
-                        </TouchableOpacity>}
                 </View>
                 {this.state.shaking &&
-                    <Text style={{ paddingHorizontal: 20, paddingBottom: 6, color: "#333", fontSize: 13, fontWeight: "600" }}>
-                        Drag a card to move it · its red X removes it
-                    </Text>}
+                    <View style={styles.editBar}>
+                        <Icon name="move" size={16} color="#FFF" />
+                        <Text style={styles.editBarText}>Drag to move · tap the red X to remove</Text>
+                        <TouchableOpacity onPress={this.toggleDeleteMode} accessibilityRole="button" accessibilityLabel="Done"
+                            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} style={styles.editBarButton}>
+                            <Text style={styles.editBarButtonText}>Done</Text>
+                        </TouchableOpacity>
+                    </View>}
                 <Text style={{
                     paddingVertical: 10,
                     paddingHorizontal: 20,
@@ -499,7 +500,7 @@ class MainDeckDeckConstructor extends Component {
                         <ExaminePopupContent updateCardQuantity={this.updateCardQuantity} dismissExaminePopup={() => this.setState({ popUpVisible: false })} selectedCard={this.state.selectedCard} selectedCard={this.state.selectedCard} user={this.props.user} selectedDeck={this.props.selectedDeck} />
                     </DialogContent>
                 </Dialog>
-            </View >
+            </SafeAreaView>
         );
     }
 }
@@ -521,6 +522,35 @@ const CELL_HEIGHT = 130
 export default connect(mapStateToProps, mapDispatchToProps)(MainDeckDeckConstructor);
 
 const styles = StyleSheet.create({
+    editBar: {
+        flexDirection: "row",
+        alignItems: "center",
+        marginHorizontal: 16,
+        marginBottom: 8,
+        paddingVertical: 8,
+        paddingLeft: 14,
+        paddingRight: 8,
+        borderRadius: 12,
+        backgroundColor: "rgb(130, 69, 91)",
+    },
+    editBarText: {
+        flex: 1,
+        color: "#FFF",
+        fontSize: 13,
+        fontWeight: "600",
+        marginLeft: 8,
+    },
+    editBarButton: {
+        backgroundColor: "#FFF",
+        borderRadius: 16,
+        paddingVertical: 7,
+        paddingHorizontal: 18,
+    },
+    editBarButtonText: {
+        color: "rgb(130, 69, 91)",
+        fontWeight: "800",
+        fontSize: 15,
+    },
     deckSearchTextInput: {
         alignItems: "center",
         left: 6,
