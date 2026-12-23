@@ -18,6 +18,7 @@ import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boo
 import { parseActions, describeStep, candidates, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf } from "../server/shared/card-actions"
 import ActionPickDialog from "./DuelingRoomPageComponents/ActionPickDialog"
 import EquipDialog from "./DuelingRoomPageComponents/EquipDialog"
+import PickCardsDialog from "./DuelingRoomPageComponents/PickCardsDialog"
 import StatBadge from "./DuelingRoomPageComponents/StatBadge"
 import { canAttack, resolveBattle, battleWrite } from "./utils/battle"
 import { attackProblems, attacksDirectly, phaseProblem, summonProblems, locksFromUsing, activeLocks, describeRestrictions } from "../server/shared/restrictions"
@@ -40,12 +41,15 @@ const isTrapCard = (card) => !!(card && /Trap/.test(card.type || "") && !/Monste
 const trapActivatesFromHand = (card) => /activate this card from your hand/i.test((card && card.desc) || "")
 import { isXyzMonster, xyzRequirement, countText, materialProblem, asMaterials } from './utils/xyz';
 import { tributesNeeded, canSkipTributes, asTributed } from './utils/tribute';
+import { isRitualMonster, isRitualSpell, spellFits, findRitualSpell, ritualRequirement, ritualProblems, levelSum, requirementWords } from './utils/ritual';
 import { positionProblems, nextPosition, changeName } from './utils/position';
 import { isSynchroMonster, isTuner, synchroRequirement, synchroMaterialProblem, synchroProblems, levelTotal, requirementText } from './utils/synchro';
 import { colors, radius } from './ui/theme';
 import AppButton from './ui/AppButton';
 // Room the phone's status bar and camera cutout take at the top. The card popups (graveyard,
 // banished zone, deck, extra deck) start below it so their drop bands aren't hidden.
+// The most cards a player can end their turn holding.
+const HAND_LIMIT = 6
 // Space between each player's Life Points and the zones around it.
 const LP_GAP = 10
 const TOP_INSET = (initialWindowMetrics && initialWindowMetrics.insets.top) || 0
@@ -132,6 +136,8 @@ class DraggableDuelingRoomPage extends Component {
             xyzSummon: null,
             tributeSummon: null,
             synchroSummon: null,
+            ritualSummon: null,
+            handDiscard: null,
             mainDeckPopupVisible: false,
             graveyardPopupVisible: false,
             extraDeckPopupVisible: false,
@@ -241,7 +247,7 @@ class DraggableDuelingRoomPage extends Component {
                                     title: `${opponent === this.props.user.username ? hostedBy : opponent} would like to see your hand`,
                                     options: options,
                                     // cancelButtonIndex: 0,
-                                    tintColor: "black"
+                                    tintColor: colors.accent
                                 },
                                 index => this.respondToOpponentRequest(options[index])
                             );
@@ -394,7 +400,7 @@ class DraggableDuelingRoomPage extends Component {
         }
         if (boosts.length === 1) return go(boosts[0])
         const options = ["Cancel", ...boosts.map(describeBoost)]
-        showActionSheet({ title: `Which effect of ${card.name}?`, options, cancelButtonIndex: 0, tintColor: "black" }, index => { if (index > 0) go(boosts[index - 1]) })
+        showActionSheet({ title: `Which effect of ${card.name}?`, options, cancelButtonIndex: 0, tintColor: colors.accent }, index => { if (index > 0) go(boosts[index - 1]) })
     }
     finishBoostPick = (side, index) => {
         const { boostPick, thisBoard, thatBoard } = this.state
@@ -452,7 +458,7 @@ class DraggableDuelingRoomPage extends Component {
         if (effects.length === 1) go(effects[0])
         else {
             const options = ["Cancel", ...effects.map(e => e.steps.map(describeStep).join(", then "))]
-            showActionSheet({ title: `Which effect of ${card.name}?`, options, cancelButtonIndex: 0, tintColor: "black" }, i => { if (i > 0) go(effects[i - 1]) })
+            showActionSheet({ title: `Which effect of ${card.name}?`, options, cancelButtonIndex: 0, tintColor: colors.accent }, i => { if (i > 0) go(effects[i - 1]) })
         }
         return true
     }
@@ -723,6 +729,11 @@ class DraggableDuelingRoomPage extends Component {
             if (next) {
                 await this.updateDuel({ "duel.phase": next })
             } else {
+                // The hand size limit: at the end of your turn, discard down to 6 cards.
+                const fields = await this.handLimitDiscard()
+                if (!fields) return this.setState({ advancingPhase: false })
+                // The discard is saved first, so the log has it before the next turn starts.
+                if (Object.keys(fields).length) await this.updateDuel(fields)
                 await this.updateDuel({ "duel.turn": duel.turn + 1, "duel.turnPlayer": me === host ? opponent : host, "duel.phase": "draw" })
             }
         } catch (error) {
@@ -1383,6 +1394,7 @@ class DraggableDuelingRoomPage extends Component {
         let { thisBoard } = this.state
         let [cardZone, cardZoneIndex] = location
         let requestType = type.split(" ").join("")
+        if (requestType === "RitualSummon") return this.beginRitualSummon(card, cardZoneIndex)
         let boardCopy = { ...this.state[thisBoard] }
         const filteredHand = [...boardCopy.hand]
         if (requestType === "SendToGraveyard" || requestType === "SendToBanishedZone" || requestType === "SendToMainDeck") {
@@ -1439,6 +1451,7 @@ class DraggableDuelingRoomPage extends Component {
             if (this.isNormalSummon(card, cardZone, requestType)) await this.recordNormalSummon(card, requestType === "Set").catch(() => { })
             // An Equip Spell that summons what it equips (Premature Burial) runs its effect instead.
             if (cardZone === "st" && requestType === "Activate" && isEquipSpell(card) && !this.summonsWhatItEquips(card)) this.beginEquip(cardZoneIndex)
+            else if (cardZone === "st" && requestType === "Activate" && isRitualSpell(card)) this.offerRitualFromSpell(card, cardZoneIndex)
             else if (cardZone === "st" && requestType === "Activate") this.useCardEffect(card, ["st", cardZoneIndex])
         }
 
@@ -1451,6 +1464,12 @@ class DraggableDuelingRoomPage extends Component {
         if (location[0] === "graveyard" || location[0] === "banishedZone" || location[0] === "mainDeck") {
             const type = `Send To ${location[0].charAt(0).toUpperCase() + location[0].slice(1)}`
             this.manageCardInHand(type, location, card)
+        } else if (location[0] === "m1" && isRitualMonster(card)) {
+            // Ritual Monsters aren't Normal Summoned or Set: they're Ritual Summoned with a Ritual
+            // Spell, or Special Summoned by another card's effect.
+            const ritualOptions = ["Cancel", "Ritual Summon", "Special Summon"]
+            showActionSheet({ options: ritualOptions, cancelButtonIndex: 0, tintColor: colors.accent },
+                index => index !== 0 && this.manageCardInHand(ritualOptions[index], location, card))
         } else if (location[0] === "extraDeck") {
 
         } else if (location[0] === "linkZone") {
@@ -1465,7 +1484,7 @@ class DraggableDuelingRoomPage extends Component {
                 {
                     options: options[location[0]],
                     cancelButtonIndex: 0,
-                    tintColor: "black"
+                    tintColor: colors.accent
                 },
                 index => index !== 0 && this.manageCardInHand(options[location[0]][index], location, card)
             );
@@ -1564,7 +1583,7 @@ class DraggableDuelingRoomPage extends Component {
         }
         if (materials.length === 1) return detach(0)
         const options = ["Cancel", ...materials.map(m => m.name)]
-        showActionSheet({ title: "Detach which material?", options, cancelButtonIndex: 0, tintColor: "black" }, index => index !== 0 && detach(index - 1))
+        showActionSheet({ title: "Detach which material?", options, cancelButtonIndex: 0, tintColor: colors.accent }, index => index !== 0 && detach(index - 1))
     }
     // ---- One Normal Summon or Set per turn ----
     // duel.normalSummon records the turn's Normal Summon or Set (a Set's name stays hidden).
@@ -1652,6 +1671,185 @@ class DraggableDuelingRoomPage extends Component {
         } catch (error) {
             Alert.alert("Couldn't summon the monster", error.message)
         }
+    }
+    // ---- the hand size limit ----
+    // Ending your turn with more than HAND_LIMIT cards asks which to discard. Resolves to the
+    // fields to write with the turn change ({} when nothing is discarded), or null to stay in
+    // the End Phase. Effects that lift the limit are why ending the turn without discarding is
+    // still offered.
+    handLimitDiscard = () => {
+        const { thisBoard } = this.state
+        const hand = this.state[thisBoard].hand || []
+        const excess = hand.length - HAND_LIMIT
+        if (excess <= 0) return Promise.resolve({})
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning)
+        return new Promise(resolve => this.setState({ handDiscard: { excess, chosen: [], resolve } }))
+    }
+    finishHandDiscard = (result) => {
+        const { handDiscard, thisBoard } = this.state
+        if (!handDiscard) return
+        this.setState({ handDiscard: null })
+        if (result !== "discard") return handDiscard.resolve(result === "skip" ? {} : null)
+        const board = this.state[thisBoard]
+        const picked = handDiscard.chosen.map(k => Number(k.split(":")[1])).filter(i => board.hand[i])
+        const discarded = picked.map(i => board.hand[i])
+        const hand = board.hand.filter((_, i) => !picked.includes(i))
+        handDiscard.resolve({
+            [`${thisBoard}.hand`]: hand,
+            [`${thisBoard}.graveyard`]: [...board.graveyard, ...discarded.map(c => ({ ...c, exists: false, set: false, defensePosition: false }))],
+            "duel.event": { by: this.props.user.username, kind: "discarded", names: discarded.map(c => c.name) },
+        })
+    }
+    renderHandDiscard = () => {
+        const { handDiscard, thisBoard } = this.state
+        const hand = this.state[thisBoard].hand || []
+        const { excess, chosen } = handDiscard
+        const toggle = (key) => this.setState(s => {
+            const d = s.handDiscard
+            if (!d) return null
+            if (d.chosen.includes(key)) return { handDiscard: { ...d, chosen: d.chosen.filter(k => k !== key) } }
+            if (d.chosen.length >= d.excess) return null
+            return { handDiscard: { ...d, chosen: [...d.chosen, key] } }
+        })
+        const confirm = () => {
+            if (chosen.length === excess) return this.finishHandDiscard("discard")
+            Alert.alert("Choose the cards to discard", `Choose ${excess} card${excess === 1 ? "" : "s"}: ${chosen.length} ${chosen.length === 1 ? "is" : "are"} chosen.`)
+        }
+        return (
+            <PickCardsDialog
+                title="Hand size limit"
+                subtitle={`You have ${hand.length} cards. Discard ${excess} to end your turn with ${HAND_LIMIT}.`}
+                sections={[{ title: "Your hand", items: hand.map((card, i) => ({ key: `hand:${i}`, card })) }]}
+                chosen={chosen}
+                onToggle={toggle}
+                status={`${chosen.length} of ${excess} chosen`}
+                ready={chosen.length === excess}
+                confirmTitle={`Discard ${excess}`}
+                onConfirm={confirm}
+                onCancel={() => this.finishHandDiscard(null)}
+                otherAction={{ title: "End turn without discarding (a card lets me)", onPress: () => this.finishHandDiscard("skip") }}
+            />
+        )
+    }
+    // ---- Ritual Summons (see utils/ritual.js) ----
+    // A Ritual Spell activated with a Ritual Monster it can summon in the hand offers to summon it.
+    offerRitualFromSpell = (spell, stIndex) => {
+        const hand = this.state[this.state.thisBoard].hand || []
+        const monsters = hand.filter(c => isRitualMonster(c) && spellFits(spell, c))
+        if (!monsters.length) return this.useCardEffect(spell, ["st", stIndex])
+        const start = (monster) => this.beginRitualSummon(monster, null, { from: "st", index: stIndex, card: spell })
+        if (monsters.length === 1) {
+            return Alert.alert(spell.name, `Ritual Summon ${monsters[0].name}?`, [
+                { text: "Not now", style: "cancel" },
+                { text: "Ritual Summon", onPress: () => start(monsters[0]) },
+            ])
+        }
+        const options = ["Cancel", ...monsters.map(m => m.name)]
+        showActionSheet({ title: "Ritual Summon which monster?", options, cancelButtonIndex: 0, tintColor: colors.accent }, i => i !== 0 && start(monsters[i - 1]))
+    }
+    // index is the Monster Zone it was dropped on (null to pick one when it's summoned); spell is
+    // the Ritual Spell used, when it's already known.
+    beginRitualSummon = async (monster, index, spell = null) => {
+        const { thisBoard } = this.state
+        const board = this.state[thisBoard]
+        const found = spell || findRitualSpell(monster, board.hand || [], board.st || [])
+        if (!found) {
+            const go = await new Promise(resolve => Alert.alert("No Ritual Spell", `${monster.name} is Ritual Summoned with a Ritual Spell, and there's none in your hand or face-up on your field that can summon it. Ritual Summon it anyway?`, [
+                { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
+                { text: "Summon Anyway", onPress: () => resolve(true) },
+            ], { cancelable: true, onDismiss: () => resolve(false) }))
+            if (!go) return
+        }
+        Haptics.impactAsync("medium")
+        this.setState({ ritualSummon: { monster, index, spell: found, requirement: ritualRequirement(found && found.card, monster), chosen: [] } })
+    }
+    // The cards a Ritual Summon can Tribute: your monsters on the field, and the monsters in your
+    // hand other than the Ritual Monster itself.
+    ritualCandidates = () => {
+        const { ritualSummon, thisBoard } = this.state
+        const board = this.state[thisBoard]
+        const hand = board.hand || []
+        const own = hand.findIndex(c => c.id === ritualSummon.monster.id)
+        const spellInHand = ritualSummon.spell && ritualSummon.spell.from === "hand" ? ritualSummon.spell.index : -1
+        const fromHand = hand.map((card, i) => ({ key: `hand:${i}`, card })).filter(({ card }, i) => i !== own && i !== spellInHand && /Monster/.test(card.type || ""))
+        const fromField = (board.m1 || []).map((card, i) => ({ key: `m1:${i}`, card })).filter(({ card }) => card && card.exists && card.user === this.props.user.username)
+        return { fromHand, fromField, own }
+    }
+    ritualTributes = () => {
+        const { fromHand, fromField } = this.ritualCandidates()
+        const chosen = this.state.ritualSummon.chosen
+        return [...fromHand, ...fromField].filter(item => chosen.includes(item.key))
+    }
+    confirmRitualSummon = () => {
+        const { ritualSummon } = this.state
+        if (!ritualSummon) return
+        const problems = ritualProblems(this.ritualTributes().map(t => t.card), ritualSummon.requirement)
+        if (!problems.length) return this.finishRitualSummon()
+        Alert.alert("Ritual Summon anyway?", problems.join(" "), [
+            { text: "Cancel", style: "cancel" },
+            { text: "Summon Anyway", onPress: this.finishRitualSummon },
+        ])
+    }
+    finishRitualSummon = async () => {
+        const { ritualSummon, thisBoard } = this.state
+        if (!ritualSummon) return
+        const { monster, index, spell } = ritualSummon
+        const board = this.state[thisBoard]
+        const { own } = this.ritualCandidates()
+        const tributes = this.ritualTributes()
+        const handTaken = new Set([own, ...tributes.filter(t => t.key.startsWith("hand:")).map(t => Number(t.key.split(":")[1]))])
+        if (spell && spell.from === "hand") handTaken.add(spell.index)
+        const fieldTaken = tributes.filter(t => t.key.startsWith("m1:")).map(t => Number(t.key.split(":")[1]))
+        const empty = () => ({ card: { defenseMode: false, exists: false } })
+        const m1 = [...board.m1]
+        const free = (i) => i != null && (!(m1[i] && m1[i].exists) || fieldTaken.includes(i))
+        const target = [index, ...fieldTaken, 1, 2, 3, 4, 5].find(free)
+        if (target == null) return Alert.alert("No free Monster Zone", "Tribute a monster on the field, or free up a Monster Zone first.")
+        this.setState({ ritualSummon: null })
+        const graveyard = [...board.graveyard]
+        for (const t of tributes) graveyard.push(...asTributed(t.card))
+        for (const i of fieldTaken) m1[i] = empty()
+        const st = [...board.st]
+        if (spell) {
+            graveyard.push({ ...spell.card, exists: false, set: false, defensePosition: false })
+            if (spell.from === "st") st[spell.index] = empty()
+        }
+        m1[target] = { ...monster, exists: true, set: false, defensePosition: false, user: this.props.user.username }
+        const hand = (board.hand || []).filter((_, i) => !handTaken.has(i))
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+        const fields = { [`${thisBoard}.m1`]: m1, [`${thisBoard}.st`]: st, [`${thisBoard}.hand`]: hand, [`${thisBoard}.graveyard`]: graveyard }
+        fields["duel.event"] = { by: this.props.user.username, kind: "ritual", name: monster.name, spell: spell ? spell.card.name : null, tributes: tributes.map(t => t.card.name) }
+        try {
+            await this.updateDuel(fields)
+        } catch (error) {
+            Alert.alert("Couldn't Ritual Summon the monster", error.message)
+        }
+    }
+    renderRitualSummon = () => {
+        const { ritualSummon } = this.state
+        const { monster, spell, requirement, chosen } = ritualSummon
+        const { fromHand, fromField } = this.ritualCandidates()
+        const total = levelSum(this.ritualTributes().map(t => t.card))
+        const ready = !ritualProblems(this.ritualTributes().map(t => t.card), requirement).length
+        const level = (c) => (Number(c.level) ? `Level ${c.level}` : "")
+        const toggle = (key) => this.setState(s => s.ritualSummon ? { ritualSummon: { ...s.ritualSummon, chosen: s.ritualSummon.chosen.includes(key) ? s.ritualSummon.chosen.filter(k => k !== key) : [...s.ritualSummon.chosen, key] } } : null)
+        return (
+            <PickCardsDialog
+                title={`Ritual Summon ${monster.name}`}
+                subtitle={`${spell ? `With ${spell.card.name}: ` : ""}Tribute monsters whose Levels add up to ${requirementWords(requirement)}.`}
+                sections={[
+                    { title: "Your hand", items: fromHand.map(i => ({ ...i, note: level(i.card) })) },
+                    { title: "Your monsters", items: fromField.map(i => ({ ...i, note: i.card.set ? "Face-down" : level(i.card) })) },
+                ]}
+                chosen={chosen}
+                onToggle={toggle}
+                status={`Levels chosen: ${total} of ${requirementWords(requirement)}`}
+                ready={ready}
+                confirmTitle="Ritual Summon"
+                onConfirm={this.confirmRitualSummon}
+                onCancel={() => this.setState({ ritualSummon: null })}
+            />
+        )
     }
     // ---- Synchro Summons (see utils/synchro.js) ----
     // A monster of yours in the zone the Synchro Monster was dropped on is chosen to start with.
@@ -1878,7 +2076,7 @@ class DraggableDuelingRoomPage extends Component {
                 {
                     options: options,
                     cancelButtonIndex: 0,
-                    tintColor: "black"
+                    tintColor: colors.accent
                 },
                 async (index) => {
                     if (index !== 0) {
@@ -1933,7 +2131,7 @@ class DraggableDuelingRoomPage extends Component {
                 {
                     options: options,
                     cancelButtonIndex: 0,
-                    tintColor: "black"
+                    tintColor: colors.accent
                 },
                 index => index !== 0 && this.manageCardInDeck(options[index])
             );
@@ -2059,6 +2257,7 @@ class DraggableDuelingRoomPage extends Component {
             boardCopy[cardZone][cardZoneIndex] = pertinentCard
             await alterBoard({ location: [board, cardZone], zone: boardCopy[cardZone], hostUsername: this.state.hostedBy })
             if (cardZone === "st" && !pertinentCard.set && isEquipSpell(pertinentCard) && !pertinentCard.equippedTo && !this.summonsWhatItEquips(pertinentCard)) this.beginEquip(cardZoneIndex)
+            else if (cardZone === "st" && !pertinentCard.set && isRitualSpell(pertinentCard)) this.offerRitualFromSpell(pertinentCard, cardZoneIndex)
             else if (cardZone === "st" && !pertinentCard.set) this.useCardEffect(pertinentCard, ["st", cardZoneIndex])
         }
 
@@ -2452,6 +2651,8 @@ class DraggableDuelingRoomPage extends Component {
                     {this.state.xyzSummon && this.renderXyzSummon()}
                     {this.state.tributeSummon && this.renderTributeSummon()}
                     {this.state.synchroSummon && this.renderSynchroSummon()}
+                    {this.state.ritualSummon && this.renderRitualSummon()}
+                    {this.state.handDiscard && this.renderHandDiscard()}
                     <Animated.View style={{ position: "absolute", bottom: -30, left: 0, right: 0, height: this.state.handZoneHeight, zIndex: 0, opacity: this.state.opacity }}>
                         <RNFlatList
                             data={thisHand}
