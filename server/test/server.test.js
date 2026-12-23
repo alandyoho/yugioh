@@ -32,6 +32,14 @@ async function newUser() {
   return { email, token: body.token, uid: body.user.uid };
 }
 
+// A signed-up player with their own profile, users/<username>.
+async function newPlayer(username) {
+  const player = await newUser();
+  const made = await call('PUT', `/db/users/${username}`, { token: player.token, body: { data: { username, email: player.email } } });
+  assert.equal(made.status, 200);
+  return { ...player, username };
+}
+
 test('sign up, log in, profile and log out', async () => {
   const { email, token } = await newUser();
   assert.equal((await call('POST', '/auth/signup', { body: { email, password: 'secret123' } })).body.error.code, 'auth/email-already-in-use');
@@ -64,8 +72,7 @@ test('changing the password needs the old one and signs out other devices', asyn
 });
 
 test('signed-out clients can only check whether a username exists', async () => {
-  const { token } = await newUser();
-  await call('PUT', '/db/users/kaiba', { token, body: { data: { username: 'kaiba', email: 'k@example.test' } } });
+  const { token } = await newPlayer('kaiba');
   assert.deepEqual((await call('GET', '/db/users/kaiba')).body, { id: 'kaiba', exists: true });
   assert.deepEqual((await call('GET', '/db/users/nobody')).body, { id: 'nobody', exists: false });
   assert.equal((await call('GET', '/db/decks/kaiba-deck')).status, 401);
@@ -75,7 +82,7 @@ test('signed-out clients can only check whether a username exists', async () => 
 });
 
 test('set, merge, update with dotted paths and array operations, delete', async () => {
-  const { token } = await newUser();
+  const { token } = await newPlayer('yugi');
   const put = (data, merge) => call('PUT', '/db/rooms/yugi', { token, body: { data, merge } });
   const patch = (fields) => call('PATCH', '/db/rooms/yugi', { token, body: { fields } });
 
@@ -85,13 +92,13 @@ test('set, merge, update with dotted paths and array operations, delete', async 
   assert.deepEqual(doc.hostBoard, { hand: [1, 2], graveyard: [], banished: [] });
   assert.deepEqual(doc.friends, ['a', 'b']);
 
-  await patch({ 'hostBoard.hand': [3], 'guestBoard.requestingAccessToHand': { popupVisible: true, approved: false }, opponent: 'joey' });
+  await patch({ 'hostBoard.hand': [3], 'guestBoard.requestingAccessToHand': { popupVisible: true, approved: false }, invited: 'joey' });
   await patch({ friends: { __op: 'arrayRemove', values: ['a'] } });
   doc = (await call('GET', '/db/rooms/yugi', { token })).body.data;
   assert.deepEqual(doc.hostBoard.hand, [3]);
   assert.deepEqual(doc.hostBoard.graveyard, []);
   assert.equal(doc.guestBoard.requestingAccessToHand.popupVisible, true);
-  assert.equal(doc.opponent, 'joey');
+  assert.equal(doc.invited, 'joey');
   assert.deepEqual(doc.friends, ['b']);
 
   // arrayUnion/arrayRemove compare objects by content, regardless of key order
@@ -108,18 +115,16 @@ test('set, merge, update with dotted paths and array operations, delete', async 
 });
 
 test('passwords are never stored in user documents', async () => {
-  const { token } = await newUser();
-  await call('PUT', '/db/users/joey', { token, body: { data: { username: 'joey', password: 'hunter2' } } });
+  const { token, email } = await newUser();
+  await call('PUT', '/db/users/joey', { token, body: { data: { username: 'joey', email, password: 'hunter2' } } });
   await call('PATCH', '/db/users/joey', { token, body: { fields: { password: 'hunter3', name: 'Joey' } } });
   const doc = (await call('GET', '/db/users/joey', { token })).body.data;
-  assert.deepEqual(doc, { username: 'joey', name: 'Joey' });
+  assert.deepEqual(doc, { username: 'joey', email, name: 'Joey' });
 });
 
 test('collection queries', async () => {
   const { token } = await newUser();
-  for (const name of ['mai', 'marik', 'bakura']) {
-    await call('PUT', `/db/users/${name}`, { token, body: { data: { username: name } } });
-  }
+  for (const name of ['mai', 'marik', 'bakura']) await newPlayer(name);
   const filters = encodeURIComponent(JSON.stringify([{ field: 'username', op: '>=', value: 'mar' }]));
   const names = (await call('GET', `/db/users?filters=${filters}`, { token })).body.docs.map(d => d.data.username);
   assert.ok(names.includes('marik'));
@@ -142,8 +147,8 @@ test('file upload and download', async () => {
 });
 
 test('live updates over WebSocket', async () => {
-  const { token } = await newUser();
-  await call('PUT', '/db/rooms/joey', { token, body: { data: { opponent: '' } } });
+  const { token } = await newPlayer('wsjoey');
+  await call('PUT', '/db/rooms/wsjoey', { token, body: { data: { opponent: '' } } });
 
   const ws = new WebSocket(`${base.replace('http', 'ws')}/realtime?token=${token}`);
   const snapshots = [];
@@ -157,15 +162,15 @@ test('live updates over WebSocket', async () => {
     wake();
   });
   await new Promise((resolve) => ws.on('open', resolve));
-  ws.send(JSON.stringify({ type: 'subscribe', path: 'rooms/joey' }));
+  ws.send(JSON.stringify({ type: 'subscribe', path: 'rooms/wsjoey' }));
   await waitFor(1);
-  assert.deepEqual(snapshots[0], { type: 'snapshot', path: 'rooms/joey', exists: true, data: { opponent: '' } });
+  assert.deepEqual(snapshots[0], { type: 'snapshot', path: 'rooms/wsjoey', exists: true, data: { opponent: '' } });
 
-  await call('PATCH', '/db/rooms/joey', { token, body: { fields: { opponent: 'yugi' } } });
+  await call('PATCH', '/db/rooms/wsjoey', { token, body: { fields: { invited: 'yugi' } } });
   await waitFor(2);
-  assert.equal(snapshots[1].data.opponent, 'yugi');
+  assert.equal(snapshots[1].data.invited, 'yugi');
 
-  await call('DELETE', '/db/rooms/joey', { token });
+  await call('DELETE', '/db/rooms/wsjoey', { token });
   await waitFor(3);
   assert.equal(snapshots[2].exists, false);
   ws.close();
@@ -241,12 +246,12 @@ test('serverTimestamp writes the server clock, and /health reports it', async ()
 });
 
 test('Master Rule 2: a new face-up Field Spell sends the other player\'s to their graveyard', async () => {
-  const { token } = await newUser();
+  const { token } = await newPlayer('fieldtest');
   const empty = () => ({ card: { defenseMode: false, exists: false } });
   const row = () => Array.from({ length: 7 }, empty);
   const board = () => ({ st: row(), m1: row(), graveyard: [], hand: [] });
   const field = (name, user, extra = {}) => ({ id: name.length, name, user, type: 'Spell Card', race: 'Field', exists: true, ...extra });
-  await call('PUT', '/db/rooms/fieldtest', { token, body: { data: { host: 'host', hostBoard: board(), guestBoard: board() } } });
+  await call('PUT', '/db/rooms/fieldtest', { token, body: { data: { host: 'fieldtest', hostBoard: board(), guestBoard: board() } } });
   const room = async () => (await call('GET', '/db/rooms/fieldtest', { token })).body.data;
   const setZone = (b, zone) => call('PATCH', '/db/rooms/fieldtest', { token, body: { fields: { [`${b}.st`]: zone } } });
 
@@ -280,13 +285,13 @@ test('Master Rule 2: a new face-up Field Spell sends the other player\'s to thei
   assert.equal(r.hostBoard.graveyard.length, 1);
 
   // Other collections are left alone.
-  await call('PUT', '/db/decks/fieldtest', { token, body: { data: { hostBoard: { st: [0, 0, 0, 0, 0, 0, field('A', 'x')] }, guestBoard: { st: [0, 0, 0, 0, 0, 0, field('B', 'y')] } } } });
-  const deck = (await call('GET', '/db/decks/fieldtest', { token })).body.data;
+  await call('PUT', '/db/decks/fieldtest-deck', { token, body: { data: { hostBoard: { st: [0, 0, 0, 0, 0, 0, field('A', 'x')] }, guestBoard: { st: [0, 0, 0, 0, 0, 0, field('B', 'y')] } } } });
+  const deck = (await call('GET', '/db/decks/fieldtest-deck', { token })).body.data;
   assert.equal(deck.hostBoard.st[6].name, 'A');
 });
 
 test('an Xyz Monster that leaves the Monster Zones sends its materials to the graveyard', async () => {
-  const { token } = await newUser();
+  const { token } = await newPlayer('xyztest');
   const empty = () => ({ card: { defenseMode: false, exists: false } });
   const row = () => Array.from({ length: 7 }, empty);
   const mat = (name) => ({ id: name.length, name, type: 'Normal Monster', level: 4, exists: false });
@@ -349,7 +354,9 @@ test('the host of an open room can invite the practice bot, once', async () => {
     assert.equal(again.body.alreadyRunning, true);
     assert.equal(started.length, 1);
 
-    await go('PATCH', '/db/rooms/alice', { token: alice, body: { fields: { opponent: 'kaiba-bot' } } });
+    // Once someone joins, there's no room for the bot.
+    await go('PUT', '/db/users/mallory', { token: mallory, body: { data: { username: 'mallory', email: 'mallory@example.test' } } });
+    assert.equal((await go('PATCH', '/db/rooms/alice', { token: mallory, body: { fields: { opponent: 'mallory' } } })).status, 200);
     assert.equal((await go('POST', '/bot/invite', { token: alice, body: { username: 'alice' } })).status, 409);
   } finally {
     await local.close();
@@ -500,6 +507,7 @@ test('through Funnel, picture links use the public address and the downloads pag
   try {
     const { token } = await (await fetch(`${base}/auth/signup`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'f@example.test', password: 'secret123' }) })).json();
     const auth = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+    await fetch(`${base}/db/users/f`, { method: 'PUT', headers: auth, body: JSON.stringify({ data: { username: 'f', email: 'f@example.test' } }) });
     const data = {
       own: 'http://127.0.0.1:4000/files/a.jpg',
       tailnet: 'http://pi.example.ts.net/files/b.jpg',
@@ -635,7 +643,7 @@ test('card search uses the card library: names first, then card text, filtered b
 
 test("other players' profiles come without their email, over HTTP and live updates", async () => {
   const alice = await newUser();
-  const bob = await newUser();
+  const bob = await newPlayer('bob-p');
   await call('PUT', '/db/users/alice-p', { token: alice.token, body: { data: { username: 'alice-p', email: alice.email, uid: alice.uid, friends: [], imageURL: 'pic' } } });
   // Your own profile is whole.
   assert.equal((await call('GET', '/db/users/alice-p', { token: alice.token })).body.data.email, alice.email);
@@ -643,7 +651,8 @@ test("other players' profiles come without their email, over HTTP and live updat
   const seen = (await call('GET', '/db/users/alice-p', { token: bob.token })).body.data;
   assert.deepEqual(seen, { username: 'alice-p', friends: [], imageURL: 'pic' });
   // Writing to someone's profile (a friend request) doesn't hand back their email either.
-  const written = await call('PATCH', '/db/users/alice-p', { token: bob.token, body: { fields: { friendRequests: ['bob-p'] } } });
+  const written = await call('PATCH', '/db/users/alice-p', { token: bob.token, body: { fields: { friendRequests: { __op: 'arrayUnion', values: ['bob-p'] } } } });
+  assert.equal(written.status, 200);
   assert.equal(written.body.data.email, undefined);
   assert.deepEqual(written.body.data.friendRequests, ['bob-p']);
   assert.equal((await call('GET', '/db/users/alice-p', { token: alice.token })).body.data.email, alice.email, 'the email is still stored');
