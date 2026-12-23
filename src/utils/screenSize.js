@@ -14,3 +14,18 @@ export const zoneStyle = () => {
     const { width, height } = windowSize()
     return { height: height / 12, width: width / 7.1, borderColor: "black", borderRadius: 10, borderWidth: 1 }
 }
+
+// Room kept under your board for your hand: your Spell & Trap row sits right above it.
+export const HAND_SPACE = 150
+
+// Where the two boards end, worked out the same way the screen lays them out: the
+// opponent's board fills the top 12/32 of the screen, and your three rows sit on
+// top of the hand space at the bottom. The band between them holds the phase panel
+// and the Life Points.
+export const boardLayout = () => {
+    const { height } = windowSize()
+    const zone = height / 12
+    const opponentBottom = height * 12 / 32
+    const myTop = height - HAND_SPACE - 3 * zone
+    return { zone, opponentBottom, myTop, bandCenter: (opponentBottom + myTop) / 2 }
+}

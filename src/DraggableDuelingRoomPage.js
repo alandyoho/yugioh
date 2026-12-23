@@ -27,7 +27,6 @@ import CustomSideMenu from "./SideMenu"
 import Dialog, { DialogContent, ScaleAnimation, SlideAnimation } from './components/Dialog';
 import DraggableOpponentBoard from "./DraggableOpponentBoard"
 import * as Haptics from 'expo-haptics';
-import LifePointsCircle from "./LifePointsCircle"
 import CardFlip from './react-native-card-flip';
 import ShakeEventExpo from "./ShakeGestureLogic"
 import setNativeProps from './utils/setNativeProps';
@@ -35,7 +34,7 @@ import removeFirst from './utils/removeFirst';
 import { zoneFromMeasure, LIFT_GAP } from './utils/dropZone';
 import { Asset } from 'expo-asset';
 import { initialWindowMetrics } from 'react-native-safe-area-context';
-import { zoneStyle, windowSize } from './utils/screenSize';
+import { zoneStyle, windowSize, boardLayout, HAND_SPACE } from './utils/screenSize';
 import { isExtraDeckCard } from './utils/extraDeck';
 const isTrapCard = (card) => !!(card && /Trap/.test(card.type || "") && !/Monster/.test(card.type || ""))
 const trapActivatesFromHand = (card) => /activate this card from your hand/i.test((card && card.desc) || "")
@@ -2216,76 +2215,30 @@ class DraggableDuelingRoomPage extends Component {
                     <View style={{ flex: 12 / 32, flexDirection: 'row', flexWrap: 'wrap', justifyContent: "center", alignItems: "flex-start", transform: [{ rotate: '180deg' }] }}>
                         <DraggableOpponentBoard windowKey={this.state.windowKey} statsAt={(i) => this.statsAt(thatBoard, i)} turn={this.state.duel && this.state.duel.turn} restrictionContext={{ own: this.state[thatBoard], other: this.state[thisBoard] }} highlightCard={this.highlightCard} examineCard={this.examineCard} boardsRetrieved={boardsRetrieved} thatBanishedZone={thatBanishedZone} thatBoard={this.state[thatBoard]} thatGraveyard={thatGraveyard} requestAccessToOpponentGraveyard={this.requestAccessToOpponentGraveyard} />
                     </View>
-                    <View style={{ flex: 20 / 32, flexDirection: 'row', flexWrap: 'wrap', justifyContent: "center", alignItems: "flex-end" }}>
-                        {[1, 2].map(cardIndex => (
-                            <View key={cardIndex} style={{ ...styles.viewStyles, borderColor: "transparent" }}>
-                            </View>
-                        ))}
-                        {/* Master Rule 2 has no Extra Monster Zones: where Master Rule 4 put them, the board keeps an
-                            empty space so nothing else moves, and Extra Deck monsters go to the Monster Zones. */}
-                        <View style={{ ...styles.viewStyles, borderColor: "transparent" }} />
-
-                        <View style={{ ...styles.viewStyles, borderColor: "transparent" }}>
-                        </View>
-                        <View style={{ ...styles.viewStyles, borderColor: "transparent" }} />
-                        {[1, 2].map(cardIndex => (
-                            <View key={cardIndex} style={{ ...styles.viewStyles, borderColor: "transparent" }}>
-                            </View>
-                        ))}
+                    {/* Your board sits at the bottom, its Spell & Trap row right above your hand. */}
+                    <View style={{ flex: 20 / 32, flexDirection: 'row', flexWrap: 'wrap', justifyContent: "center", alignItems: "flex-end", alignContent: "flex-end" }}>
                         {[1, 2, 3, 4, 5, 6].map(cardIndex => (
                             <View key={cardIndex} style={{ ...styles.viewStyles, borderColor: "transparent" }}>
                             </View>
                         ))}
-                        <View ref={view => this.userInfoView = view} style={{ position: "absolute", bottom: Dimensions.get("window").height * 0.46, left: 0, flexDirection: "column", justifyContent: "center", alignItems: "center", backgroundColor: "transparent", right: null, zIndex: 50 }}>
+                        <View ref={view => this.userInfoView = view} style={{ position: "absolute", bottom: HAND_SPACE + 2 * boardLayout().zone, left: 0, flexDirection: "column", justifyContent: "center", alignItems: "center", backgroundColor: "transparent", right: null, zIndex: 50 }}>
                             {boardsRetrieved && <LifePointsCounter lifePoints={this.state[thisBoard].lifePoints} soundEnabled={!!(this.props.preferences && this.props.preferences.soundEffectsEnabled)} onDamage={this.flashDamage} onPress={() => this.openLifePoints("me")} style={{ marginBottom: 4 }} />}
-                            <LifePointsCircle
-                                hideNumber
-                                user={this.props.user}
-                                onPress={() => this.openLifePoints("me")}
-                                toggleLifePoints={this.toggleLifePoints}
-                                value={boardsRetrieved && typeof this.state[thisBoard].lifePoints === "number" ? Math.min(359, Math.max(0, this.state[thisBoard].lifePoints) / 8000 * 359) : undefined}
-                                lifePoints={boardsRetrieved ? this.state[thisBoard].lifePoints : undefined}
-                                imageUrl={this.props.user.imageURL}
-                                styles={{
-                                    width: 80,
-                                    height: 80,
-                                    borderRadius: 40,
-                                    justifyContent: "center",
-                                    alignItems: "center",
-                                    borderColor: "#000000",
-                                }} />
                             <FadeScaleText style={{
                                 fontWeight: 'bold',
                                 backgroundColor: 'transparent',
-                                fontSize: 18,
-                                marginLeft: 10,
+                                fontSize: 16,
                                 alignSelf: "center"
                             }} title={this.props.user.username} />
                         </View>
 
-                        <View style={{ position: "absolute", bottom: Dimensions.get("window").height * 0.55, right: 0, flexDirection: "column", justifyContent: "center", alignItems: "center" }}>
+                        <View style={{ position: "absolute", top: -boardLayout().zone, right: 0, flexDirection: "column", justifyContent: "center", alignItems: "center" }}>
                             {this.state.opponentData &&
                                 <React.Fragment>
                                     {boardsRetrieved && <LifePointsCounter lifePoints={this.state[thatBoard].lifePoints} soundEnabled={!!(this.props.preferences && this.props.preferences.soundEffectsEnabled)} onPress={() => this.openLifePoints("them")} style={{ marginBottom: 4 }} />}
-                                    <LifePointsCircle
-                                        hideNumber
-                                        onPress={() => this.openLifePoints("them")}
-                                        value={boardsRetrieved ? Math.min(359, Math.max(0, this.state[thatBoard].lifePoints) / 8000 * 359) : undefined}
-                                        user={this.state.opponentData}
-                                        lifePoints={boardsRetrieved && this.state[thatBoard].lifePoints}
-                                        imageUrl={this.state.opponentData.imageURL} styles={{
-                                            width: 80,
-                                            height: 80,
-                                            borderRadius: 40,
-                                            justifyContent: "center",
-                                            alignItems: "center",
-                                            borderColor: "#000000",
-                                        }} />
                                     <FadeScaleText style={{
                                         fontWeight: 'bold',
                                         backgroundColor: 'transparent',
-                                        fontSize: 18,
-                                        marginLeft: 10,
+                                        fontSize: 16,
                                         alignSelf: "center"
                                     }} title={this.state.opponentData.username} />
                                 </React.Fragment>
@@ -2326,7 +2279,7 @@ class DraggableDuelingRoomPage extends Component {
                                 <Text style={{ color: boardsRetrieved && mainDeck.length > 0 ? "#FFF" : "black" }} >{this.state.mainDeck.length}</Text>
                             </View>
                         </TouchableOpacity>
-                        <View style={{ height: 150, width: "100%", justifyContent: "center", alignItems: "center", zIndex: -10, backgroundColor: "transparent" }}>
+                        <View style={{ height: HAND_SPACE, width: "100%", justifyContent: "center", alignItems: "center", zIndex: -10, backgroundColor: "transparent" }}>
                             {dragBegin && <View style={{ backgroundColor: "transparent", bottom: -100 }}>
                                 <Text style={{ position: "absolute", bottom: 80, left: Dimensions.get("window").width / 2 - 50, right: 0, zIndex: -5, width: 100 }}>Return to Hand</Text>
                                 <FadeScaleImage source={require("../assets/returnToHand.gif")} resizeMode={"contain"} style={{ width: 400, height: 400, zIndex: -10 }} />
