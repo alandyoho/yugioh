@@ -43,7 +43,7 @@ import { isExtraDeckCard } from './utils/extraDeck';
 const isTrapCard = (card) => !!(card && /Trap/.test(card.type || "") && !/Monster/.test(card.type || ""))
 const trapActivatesFromHand = (card) => /activate this card from your hand/i.test((card && card.desc) || "")
 import { isXyzMonster, xyzRequirement, countText, materialProblem, asMaterials } from './utils/xyz';
-import { tributesNeeded, canSkipTributes, asTributed } from './utils/tribute';
+import { tributesNeeded, canSkipTributes, asTributed, noTributeAtk, noAttackWhenSummonedFromHand } from './utils/tribute';
 import { isRitualMonster, isRitualSpell, spellFits, findRitualSpell, ritualRequirement, ritualProblems, levelSum, requirementWords } from './utils/ritual';
 import { positionProblems, nextPosition, changeName } from './utils/position';
 import { isSynchroMonster, isTuner, synchroRequirement, synchroMaterialProblem, synchroProblems, levelTotal, requirementText } from './utils/synchro';
@@ -1152,7 +1152,7 @@ class DraggableDuelingRoomPage extends Component {
 
         // An Xyz Monster dropped from the Extra Deck, a graveyard or the banished zone onto one of
         // your monsters starts an Xyz Summon with that monster as the first material. On an empty
-        // zone it is just placed.
+        // zone it asks first (below).
         // A Synchro Monster dropped from the Extra Deck onto one of your Monster Zones starts a Synchro
         // Summon: choose the Tuner and non-Tuners to send to the graveyard.
         if (startCardZone === "ExtraDeckView" && endCardZone === "m1" && isSynchroMonster(card) && endBoard === thisBoard) {
@@ -1163,6 +1163,17 @@ class DraggableDuelingRoomPage extends Component {
         if ((startCardZone in xyzSources) && endCardZone === "m1" && isXyzMonster(card) && endBoard === thisBoard && endBoardCopy.m1[endCardIndex] && endBoardCopy.m1[endCardIndex].exists) {
             this.toggleAppropriateZone(startCardZone)
             return this.beginXyzSummon(card, endCardIndex, { from: xyzSources[startCardZone], board: startBoard })
+        }
+        // An Xyz or Fusion Monster dropped from the Extra Deck onto an empty zone has no materials:
+        // say how it's Summoned, and place it only if the player says a card effect allows it.
+        if (startCardZone === "ExtraDeckView" && endCardZone === "m1" && endBoard === thisBoard && (isXyzMonster(card) || /Fusion/.test(card.type || ""))) {
+            const xyz = isXyzMonster(card)
+            const how = xyz
+                ? `An Xyz Summon needs its materials (${xyzRequirement(card).text || "the monsters its text names"}). Drop ${card.name} onto one of your face-up monsters to choose them.`
+                : `A Fusion Summon needs its materials and a card like Polymerization: use that card's effect to choose them.`
+            if ((await this.askChoice(`Summon ${card.name} without materials?`, `${how} Place it anyway only if a card effect Summons it.`, ["Place Anyway"])) !== 0) {
+                return this.toggleAppropriateZone(startCardZone)
+            }
         }
         // A monster dragged onto a Monster Zone from a pile is Special Summoned: check its text.
         const summonFrom = { MainDeckView: "deck", SendToGraveyard: "graveyard", SendToBanishedZone: "banished", ExtraDeckView: "extraDeck" }[startCardZone]
@@ -1504,6 +1515,8 @@ class DraggableDuelingRoomPage extends Component {
                 }
 
             }
+            // Hieratic Dragon of Tefnuit can't attack the turn it's Special Summoned from the hand.
+            if (cardZone === "m1" && requestType === "SpecialSummon" && this.state.duel && noAttackWhenSummonedFromHand(card)) card.noAttackTurn = this.state.duel.turn
             boardCopy[cardZone][cardZoneIndex] = card
             removeFirst(filteredHand, e => e.id === card.id);
             boardCopy.hand = filteredHand
@@ -1722,6 +1735,9 @@ class DraggableDuelingRoomPage extends Component {
             m1[i] = empty()
         }
         m1[target] = { ...card, exists: true, set, defensePosition: set, user: this.props.user.username, ...(set && duel ? { setTurn: duel.turn } : {}) }
+        // Summoned without its Tributes: some cards' original ATK changes (Hieratic Dragon of Eset).
+        const lowered = !tributed.length && tributesNeeded(card) > 0 ? noTributeAtk(card) : null
+        if (lowered != null) m1[target].originalAtk = lowered
         const hand = [...board.hand]
         removeFirst(hand, e => e.id === card.id)
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)

@@ -17,7 +17,7 @@ const MAX_TAKE = 60;
 const deckId = (host, username) => `${host}~${username}`;
 const boardOf = (room, username) => (room.host === username ? 'hostBoard' : room.opponent === username ? 'guestBoard' : null);
 const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
-const offField = (card) => ({ ...card, exists: false, set: false, defensePosition: false, highlighted: false });
+const offField = ({ originalAtk, ...card }) => ({ ...card, exists: false, set: false, defensePosition: false, highlighted: false });
 
 export function shuffle(cards, random = Math.random) {
   const out = [...cards];

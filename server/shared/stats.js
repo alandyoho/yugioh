@@ -320,7 +320,8 @@ export function canBoost(room, controllerBoard, boost, board, index) {
 // gets nothing: its stats aren't known, and effects don't apply to it.
 export function currentStats(room, board, index) {
   const monster = cardIn(room?.[board]?.m1?.[index]);
-  const baseAtk = num(monster?.atk), baseDef = num(monster?.def);
+  // originalAtk: the original ATK a card set for itself (Hieratic Dragon of Eset Summoned without Tributes).
+  const baseAtk = num(monster?.originalAtk ?? monster?.atk), baseDef = num(monster?.def);
   const result = { atk: baseAtk, def: baseDef, baseAtk, baseDef, changes: [] };
   if (!faceUp(monster)) return result;
   const duel = room.duel || {};
