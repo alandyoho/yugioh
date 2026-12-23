@@ -97,7 +97,10 @@ function describeRow(name, zone, before = [], after = []) {
     const now = present(after[i]);
     if (was && now && sameCard(was, now)) {
       if (was.set && !now.set) {
-        lines.push(zone === 'm1' ? `${name} flipped ${now.name} face-up.` : `${name} activated ${now.name}.`);
+        // Turned face-up into Attack Position is a Flip Summon; a face-down monster that's attacked
+        // is flipped face-up in Defense Position.
+        if (zone !== 'm1') lines.push(`${name} activated ${now.name}.`);
+        else lines.push(now.defensePosition ? `${name} flipped ${now.name} face-up.` : `${name} Flip Summoned ${now.name}.`);
       } else if (!was.set && now.set) {
         lines.push(`${name} set ${zone === 'm1' ? 'a monster' : 'a card'} face-down.`);
       } else if (zone === 'm1' && !!was.defensePosition !== !!now.defensePosition && !now.set) {
@@ -198,6 +201,12 @@ const EVENTS = {
     if (e.from === 'st') return typeof e.name === 'string' ? `${by} activated ${e.name.slice(0, 80)}.` : null;
     const where = { hand: 'from their hand', graveyard: 'from their graveyard', banishedZone: 'while it was banished', m1: 'on the field' }[e.from];
     return typeof e.name === 'string' && where ? `${by} used ${e.name.slice(0, 80)} ${where}.` : null;
+  },
+  synchro: (by, e) => {
+    const names = (Array.isArray(e.materials) ? e.materials : []).filter((n) => typeof n === 'string').slice(0, 6).map((n) => n.slice(0, 80));
+    if (!names.length || typeof e.name !== 'string') return null;
+    const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+    return `${by} sent ${list} to the graveyard to Synchro Summon ${e.name.slice(0, 80)}.`;
   },
   tribute: (by, e) => {
     const names = (Array.isArray(e.tributes) ? e.tributes : []).filter((n) => typeof n === 'string').slice(0, 5);

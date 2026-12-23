@@ -40,6 +40,8 @@ const isTrapCard = (card) => !!(card && /Trap/.test(card.type || "") && !/Monste
 const trapActivatesFromHand = (card) => /activate this card from your hand/i.test((card && card.desc) || "")
 import { isXyzMonster, xyzRequirement, countText, materialProblem, asMaterials } from './utils/xyz';
 import { tributesNeeded, canSkipTributes, asTributed } from './utils/tribute';
+import { positionProblems, nextPosition, changeName } from './utils/position';
+import { isSynchroMonster, isTuner, synchroRequirement, synchroMaterialProblem, synchroProblems, levelTotal, requirementText } from './utils/synchro';
 import { colors, radius } from './ui/theme';
 import AppButton from './ui/AppButton';
 // Room the phone's status bar and camera cutout take at the top. The card popups (graveyard,
@@ -129,6 +131,7 @@ class DraggableDuelingRoomPage extends Component {
             // An Xyz Summon in progress: { card, anchor, chosen: [zone indexes], requirement }
             xyzSummon: null,
             tributeSummon: null,
+            synchroSummon: null,
             mainDeckPopupVisible: false,
             graveyardPopupVisible: false,
             extraDeckPopupVisible: false,
@@ -1078,6 +1081,12 @@ class DraggableDuelingRoomPage extends Component {
         // An Xyz Monster dropped from the Extra Deck, a graveyard or the banished zone onto one of
         // your monsters starts an Xyz Summon with that monster as the first material. On an empty
         // zone it is just placed.
+        // A Synchro Monster dropped from the Extra Deck onto one of your Monster Zones starts a Synchro
+        // Summon: choose the Tuner and non-Tuners to send to the graveyard.
+        if (startCardZone === "ExtraDeckView" && endCardZone === "m1" && isSynchroMonster(card) && endBoard === thisBoard) {
+            this.toggleAppropriateZone(startCardZone)
+            return this.beginSynchroSummon(card, endCardIndex)
+        }
         const xyzSources = { ExtraDeckView: "extraDeck", SendToGraveyard: "graveyard", SendToBanishedZone: "banishedZone" }
         if ((startCardZone in xyzSources) && endCardZone === "m1" && isXyzMonster(card) && endBoard === thisBoard && endBoardCopy.m1[endCardIndex] && endBoardCopy.m1[endCardIndex].exists) {
             this.toggleAppropriateZone(startCardZone)
@@ -1644,6 +1653,119 @@ class DraggableDuelingRoomPage extends Component {
             Alert.alert("Couldn't summon the monster", error.message)
         }
     }
+    // ---- Synchro Summons (see utils/synchro.js) ----
+    // A monster of yours in the zone the Synchro Monster was dropped on is chosen to start with.
+    beginSynchroSummon = (card, index) => {
+        const m1 = this.state[this.state.thisBoard].m1
+        const here = m1[index]
+        const usable = here && here.exists && here.user === this.props.user.username && !synchroMaterialProblem(here)
+        Haptics.impactAsync("medium")
+        this.setState({ synchroSummon: { card, index, requirement: synchroRequirement(card), chosen: usable ? [index] : [] } })
+    }
+    toggleSynchroMaterial = async (index) => {
+        const { synchroSummon, thisBoard } = this.state
+        if (!synchroSummon) return
+        if (synchroSummon.chosen.includes(index)) {
+            return this.setState({ synchroSummon: { ...synchroSummon, chosen: synchroSummon.chosen.filter(i => i !== index) } })
+        }
+        const card = this.state[thisBoard].m1[index]
+        if (!card || !card.exists) return
+        const problem = synchroMaterialProblem(card)
+        if (problem) {
+            const useIt = await new Promise(resolve => Alert.alert("Use as Synchro Material?", `${card.name} ${problem}. Use it anyway?`, [
+                { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
+                { text: "Use It", onPress: () => resolve(true) },
+            ], { cancelable: true, onDismiss: () => resolve(false) }))
+            if (!useIt) return
+        }
+        Haptics.selectionAsync()
+        // The summon may have been cancelled while the question was open.
+        this.setState(s => s.synchroSummon ? { synchroSummon: { ...s.synchroSummon, chosen: [...s.synchroSummon.chosen, index] } } : null)
+    }
+    cancelSynchroSummon = () => this.setState({ synchroSummon: null })
+    synchroMaterials = () => {
+        const { synchroSummon, thisBoard } = this.state
+        const m1 = this.state[thisBoard].m1
+        return synchroSummon.chosen.filter(i => m1[i] && m1[i].exists).map(i => m1[i])
+    }
+    confirmSynchroSummon = () => {
+        const { synchroSummon } = this.state
+        if (!synchroSummon) return
+        const problems = synchroProblems(synchroSummon.card, this.synchroMaterials(), synchroSummon.requirement)
+        if (!problems.length) return this.finishSynchroSummon()
+        Alert.alert("Synchro Summon anyway?", problems.join(" "), [
+            { text: "Cancel", style: "cancel" },
+            { text: "Summon Anyway", onPress: this.finishSynchroSummon },
+        ])
+    }
+    finishSynchroSummon = async () => {
+        const { synchroSummon, thisBoard } = this.state
+        if (!synchroSummon) return
+        const { card, index, chosen } = synchroSummon
+        const board = this.state[thisBoard]
+        const m1 = [...board.m1]
+        const empty = () => ({ card: { defenseMode: false, exists: false } })
+        const materials = this.synchroMaterials()
+        // It goes where it was dropped, or into a material's zone or an empty one.
+        const free = (i) => !(m1[i] && m1[i].exists) || chosen.includes(i)
+        const target = [index, ...chosen, 1, 2, 3, 4, 5].find(free)
+        if (target == null) return Alert.alert("No free Monster Zone", "Choose its materials, or free up a Monster Zone first.")
+        this.setState({ synchroSummon: null })
+        const graveyard = [...board.graveyard]
+        for (const i of chosen) {
+            if (m1[i] && m1[i].exists) graveyard.push(...asTributed(m1[i]))
+            m1[i] = empty()
+        }
+        m1[target] = { ...card, exists: true, set: false, defensePosition: false, user: this.props.user.username }
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+        try {
+            await this.deckOp("take", { pile: "extraDeck", id: card.id })
+            const fields = { [`${thisBoard}.m1`]: m1, [`${thisBoard}.graveyard`]: graveyard }
+            if (materials.length) fields["duel.event"] = { by: this.props.user.username, kind: "synchro", name: card.name, materials: materials.map(c => c.name) }
+            await this.updateDuel(fields)
+        } catch (error) {
+            Alert.alert("Couldn't Synchro Summon the monster", error.message)
+        }
+    }
+    // The Synchro Summon controls: a bar with what the card needs and the Levels chosen so far,
+    // and a tap target over each of your monsters.
+    renderSynchroSummon = () => {
+        const { synchroSummon, thisBoard, coords } = this.state
+        const { card, chosen, requirement } = synchroSummon
+        const m1 = this.state[thisBoard].m1
+        const offset = this.rootOffset || { x: 0, y: 0 }
+        const { width, height } = styles.viewStyles
+        const materials = this.synchroMaterials()
+        const tuners = materials.filter(isTuner).length
+        const total = levelTotal(materials)
+        const level = Number(card.level) || 0
+        const fits = materials.length > 0 && !synchroProblems(card, materials, requirement).length
+        return (
+            <React.Fragment>
+                {coords.filter(z => z.location[0] === "m1").map(({ location: [, index], coords: c }) => {
+                    const isChosen = chosen.includes(index)
+                    const mine = m1[index] && m1[index].exists && m1[index].user === this.props.user.username
+                    const usable = mine && !synchroMaterialProblem(m1[index])
+                    return (
+                        <RNTouchableOpacity key={index} activeOpacity={0.6} onPress={() => this.toggleSynchroMaterial(index)}
+                            accessibilityLabel={`Monster Zone ${index}${isChosen ? ", chosen as a Synchro Material" : ""}`}
+                            style={{ position: "absolute", zIndex: 60, left: c.x - offset.x, top: c.y - offset.y - height, width, height, borderRadius: 10, borderWidth: isChosen || usable ? 3 : 0, borderColor: isChosen ? colors.accent : colors.accentDisabled, backgroundColor: isChosen ? colors.accentSoft : "transparent" }}>
+                            {isChosen && <Text style={{ position: "absolute", top: -18, alignSelf: "center", fontSize: 11, fontWeight: "bold", color: colors.accent }}>{isTuner(m1[index]) ? "Tuner" : "Material"}</Text>}
+                        </RNTouchableOpacity>
+                    )
+                })}
+                <View style={{ position: "absolute", zIndex: 70, top: TOP_INSET + 8, left: 64, right: 8, padding: 12, borderRadius: radius.card, backgroundColor: colors.toast }}>
+                    <Text style={{ color: "#FFF", fontSize: 16, fontWeight: "bold" }}>{`Synchro Summon ${card.name}`}</Text>
+                    <Text style={{ color: "#DDD", fontSize: 14, marginTop: 4 }}>{`Needs ${requirementText(requirement)}, Levels adding up to ${level}. Tap your monsters to choose them.`}</Text>
+                    <Text style={{ color: fits ? "#9BE7A7" : "#FFF", fontSize: 14, fontWeight: "bold", marginTop: 6 }}>{`Chosen: ${tuners} Tuner${tuners === 1 ? "" : "s"} + ${materials.length - tuners} non-Tuner${materials.length - tuners === 1 ? "" : "s"} · Levels ${total} of ${level}`}</Text>
+                    <View style={{ flexDirection: "row", justifyContent: "flex-end", marginTop: 10 }}>
+                        <AppButton size="small" variant="text" title="Cancel" textStyle={{ color: colors.white }} onPress={this.cancelSynchroSummon} style={{ marginRight: 8 }} />
+                        <AppButton size="small" title="Synchro Summon" onPress={this.confirmSynchroSummon} />
+                    </View>
+                </View>
+            </React.Fragment>
+        )
+    }
     renderTributeSummon = () => {
         const { tributeSummon, thisBoard, coords } = this.state
         const { card, chosen, needed, set } = tributeSummon
@@ -1858,6 +1980,44 @@ class DraggableDuelingRoomPage extends Component {
     shuffleDeck = () => this.deckOp("shuffle").catch(error => Alert.alert("Couldn't shuffle", error.message))
     // Draws the top card into the hand (the server does it). Resolves to the server's answer.
     drawCard = () => this.deckOp("draw").catch(error => { Alert.alert("Couldn't draw", error.message); return null })
+    // Double-tapping one of your monsters changes its battle position (see utils/position.js):
+    // a face-down monster is Flip Summoned, a face-up one switches between Attack and Defense.
+    // When the rules don't allow it now, the player is told why and can go ahead anyway, or turn
+    // a face-up monster face-down (as Book of Moon does).
+    changeMonsterPosition = async (index) => {
+        const { thisBoard, duel } = this.state
+        const current = this.state[thisBoard].m1[index]
+        if (!current || !current.exists || current.user !== this.props.user.username) return
+        const problems = positionProblems(current, index, duel, this.props.user.username)
+        let choice = "change"
+        if (problems.length) {
+            choice = await new Promise(resolve => {
+                const buttons = [
+                    { text: "Cancel", style: "cancel", onPress: () => resolve(null) },
+                    { text: current.set ? "Flip Summon Anyway" : `${changeName(current)} Anyway`, onPress: () => resolve("change") },
+                ]
+                if (!current.set) buttons.push({ text: "Turn Face-Down (card effect)", onPress: () => resolve("faceDown") })
+                Alert.alert(current.set ? "Flip Summon anyway?" : "Change its position anyway?", `${problems.join(" ")} Card effects can change positions at other times.`, buttons, { cancelable: true, onDismiss: () => resolve(null) })
+            })
+            if (!choice) return
+        }
+        const latest = this.state[thisBoard].m1[index]
+        if (!latest || !latest.exists || latest.id !== current.id) return
+        const turn = duel ? { positionTurn: duel.turn } : {}
+        let changed, flipSummon = false
+        if (choice === "faceDown") changed = { ...latest, set: true, defensePosition: true, ...(duel ? { setTurn: duel.turn } : {}) }
+        else ({ card: changed, flipSummon } = nextPosition(latest))
+        const m1 = [...this.state[thisBoard].m1]
+        m1[index] = { ...changed, ...(choice === "faceDown" ? {} : turn) }
+        Haptics.impactAsync("medium")
+        try {
+            await alterBoard({ location: [thisBoard, "m1"], zone: m1, hostUsername: this.state.hostedBy })
+        } catch (error) {
+            return Alert.alert("Couldn't change its position", error.message)
+        }
+        // A Flip Summon starts its FLIP effect, when the app can carry it out.
+        if (flipSummon && /\bFLIP\b/.test(changed.desc || "")) this.offerActions(changed, ["m1", index])
+    }
     flipCardPosition = async (location) => {
 
 
@@ -1877,6 +2037,7 @@ class DraggableDuelingRoomPage extends Component {
         }
 
 
+        if (cardZone === "m1") return this.changeMonsterPosition(cardZoneIndex)
         if (cardZone !== "st") {
             if (pertinentCard.set) {
                 pertinentCard.set = !pertinentCard.set
@@ -2290,6 +2451,7 @@ class DraggableDuelingRoomPage extends Component {
                     </View>
                     {this.state.xyzSummon && this.renderXyzSummon()}
                     {this.state.tributeSummon && this.renderTributeSummon()}
+                    {this.state.synchroSummon && this.renderSynchroSummon()}
                     <Animated.View style={{ position: "absolute", bottom: -30, left: 0, right: 0, height: this.state.handZoneHeight, zIndex: 0, opacity: this.state.opacity }}>
                         <RNFlatList
                             data={thisHand}
