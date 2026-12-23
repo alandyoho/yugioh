@@ -2,6 +2,7 @@ import React, { Component } from "react"
 import { View, Text, Modal, ScrollView, Dimensions, Animated, TouchableOpacity, StyleSheet, Alert } from "react-native"
 import showActionSheet from "../utils/showActionSheet"
 import { colors, radius } from '../ui/theme';
+import { boardLayout } from '../utils/screenSize';
 
 // Whose turn and phase it is, the coin toss, the duel log and the result, drawn over the
 // middle of the duel screen. The duel itself is kept by the server in room.duel.
@@ -160,7 +161,7 @@ export default class DuelStatus extends Component {
         if (!duel) return null
         return (
             <React.Fragment>
-                <View pointerEvents="box-none" style={[styles.barHolder, { top: Dimensions.get("window").height * 0.385 }]}>
+                <View pointerEvents="box-none" style={[styles.barHolder, { top: boardLayout().bandCenter - 52 }]}>
                     {this.renderBar()}
                 </View>
                 {this.renderCoin()}
