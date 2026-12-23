@@ -8,16 +8,16 @@ export const DeckRulesNote = ({ deck }) => {
     const problems = deck ? deckProblems(deck) : []
     if (!problems.length) return null
     return (
-        <View accessibilityLabel="Deck rules" style={{ marginHorizontal: 20, marginBottom: 8, padding: 10, borderRadius: 8, backgroundColor: "#FDECEC", borderWidth: 1, borderColor: "#E0A0A0" }}>
+        <View accessibilityLabel="Deck rules" style={{ marginHorizontal: 20, marginBottom: 8, padding: 10, borderRadius: 12, backgroundColor: colors.dangerSoft, borderWidth: 1, borderColor: "rgba(176, 0, 32, 0.3)" }}>
             <Text style={{ fontWeight: "800", fontSize: 15, color: colors.danger }}>Can't be used in a duel yet</Text>
-            {problems.map((problem) => <Text key={problem} style={{ fontSize: 14, color: "#5A0000", marginTop: 2 }}>{`• ${problem}`}</Text>)}
+            {problems.map((problem) => <Text key={problem} style={{ fontSize: 14, color: colors.danger, marginTop: 2 }}>{`• ${problem}`}</Text>)}
         </View>
     )
 }
 
 // A card's place on the 2014 list, over its picture in the deck builder's search results:
 // nothing for a card a deck may have 3 of.
-const BADGE_COLORS = { Forbidden: colors.danger, Limited: "#D9480F", "Semi-Limited": "#B08900" }
+const BADGE_COLORS = { Forbidden: colors.danger, Limited: colors.warning, "Semi-Limited": colors.warning }
 // compact: a small badge for a card in the search grid.
 export const StatusBadge = ({ card, compact }) => {
     const status = statusOf(card)

@@ -296,7 +296,7 @@ const styles = StyleSheet.create({
     deckSearchTextInput: {
         alignItems: "center",
         left: 6,
-        color: "#6F8FA9"
+        color: colors.textMuted
     },
     deckSearchContainer: {
         shadowColor: colors.text,

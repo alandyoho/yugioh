@@ -14,7 +14,7 @@ const ACTIONS = [
   { type: 'traps', icon: 'alpha-t', dx: 70, dy: -60 },
 ];
 const ACTIVE = colors.accent;
-const INACTIVE = '#8E8E93';
+const INACTIVE = colors.textFaint;
 
 export default function DeckConstructorTabBar({ state, navigation }) {
   const insets = useSafeAreaInsets();

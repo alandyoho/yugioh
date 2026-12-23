@@ -10,6 +10,7 @@ export const colors = {
   accentPressed: 'rgb(104, 52, 71)',
   accentSoft: 'rgba(130, 69, 91, 0.12)', // selected rows and chips
   accentDisabled: 'rgba(130, 69, 91, 0.35)',
+  accentLight: 'rgb(236, 220, 226)', // an opaque light plum, for zones highlighted under a dragged card
   text: '#1C1C1E',
   textMuted: '#6E6E73',
   textFaint: '#AEAEB2',
