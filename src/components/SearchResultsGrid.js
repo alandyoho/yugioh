@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { FlatList, View, Text, TouchableOpacity, Dimensions, StyleSheet } from 'react-native';
 import { FadeScaleImage } from '../ComplexComponents';
 import { StatusBadge } from '../DeckRulesNote';
@@ -9,11 +9,21 @@ const COLUMNS = 3;
 // Search results as a scrolling grid: tap a card to add it. Each card shows its Forbidden or
 // Limited badge and how many copies the deck already has. cards: an array, best match first.
 // inDeck: { [card name]: copies }. Holding a card calls onLongPress, to read it.
+const GAP = 8; // space between cards (4 on each side)
+
 export default function SearchResultsGrid({ cards, inDeck, onPress, onLongPress, emptyText }) {
-  const width = (Dimensions.get('window').width * 0.95) / COLUMNS - 8;
+  // Cards are sized from the space the grid really has, which is narrower than the window
+  // (the popup has padding), so the outer columns are never cut off.
+  const [gridWidth, setGridWidth] = useState(Dimensions.get('window').width * 0.9);
+  const width = Math.floor(gridWidth / COLUMNS - GAP);
   if (!cards.length) return <View style={styles.empty}><Text style={styles.emptyText}>{emptyText}</Text></View>;
   return (
     <FlatList
+      onLayout={(e) => {
+        const w = e.nativeEvent.layout.width;
+        if (w > 0 && Math.abs(w - gridWidth) > 1) setGridWidth(w);
+      }}
+      style={{ alignSelf: 'stretch' }}
       data={cards}
       keyExtractor={(card) => String(card.id)}
       numColumns={COLUMNS}
@@ -23,7 +33,7 @@ export default function SearchResultsGrid({ cards, inDeck, onPress, onLongPress,
         const copies = inDeck[card.name] || 0;
         const image = card.card_images && card.card_images[0];
         return (
-          <TouchableOpacity onPress={() => onPress(card)} onLongPress={onLongPress && (() => onLongPress(card))} delayLongPress={350} style={{ margin: 4 }} accessibilityRole="button"
+          <TouchableOpacity onPress={() => onPress(card)} onLongPress={onLongPress && (() => onLongPress(card))} delayLongPress={350} style={{ margin: GAP / 2 }} accessibilityRole="button"
             accessibilityLabel={`Add ${card.name}${copies ? `, ${copies} in deck` : ''}`} accessibilityHint="Hold to read the card">
             <FadeScaleImage source={{ uri: image ? image.image_url_small || image.image_url : undefined }} resizeMode="contain" style={{ width, height: width / CARD_ASPECT }} />
             <StatusBadge card={card} compact />
