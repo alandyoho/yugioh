@@ -179,7 +179,9 @@ export function matchesFilter(card, filter = {}) {
   if (filter.kind === 'spelltrap' && monster) return false;
   if (filter.sub && (filter.kind === 'spell' || filter.kind === 'trap') && card.race !== filter.sub) return false;
   if (filter.except && card.name === filter.except) return false;
-  if (filter.named && card.name !== filter.named && !(card.name || '').includes(filter.named) && card.archetype !== filter.named) return false;
+  // "Cyber Dragons" (Photon Generator Unit) means "Cyber Dragon".
+  const plural = filter.named && /s$/.test(filter.named) ? filter.named.slice(0, -1) : null;
+  if (filter.named && card.name !== filter.named && !(card.name || '').includes(filter.named) && card.archetype !== filter.named && card.name !== plural) return false;
   if (filter.attribute && card.attribute !== filter.attribute) return false;
   if (filter.anyOf && !filter.anyOf.some((one) => matchesFilter(card, one))) return false;
   if (filter.defensePosition && !(card.defensePosition || card.set)) return false;
@@ -295,7 +297,9 @@ function plainClause(c, target) {
   if ((m = c.match(/^each player gains (\d+) (?:LP|Life Points)$/i))) return [{ do: 'lp', who: 'me', amount: Number(m[1]) }, { do: 'lp', who: 'opponent', amount: Number(m[1]) }];
   // "Tribute 1 monster", "Tribute 1 face-up Plant monster" (a cost, from your field)
   if ((m = c.match(/^Tribute (.+)$/)) && !/^this card$/i.test(m[1])) {
-    const pick = pickOf(m[1], { from: ['field'], side: 'mine' });
+    // 'Tribute 2 "Cyber Dragons"': a name with no "monsters" after it.
+    const what = m[1].replace(/^(\d+) ("[^"]+")$/, '$1 $2 monsters');
+    const pick = pickOf(what, { from: ['field'], side: 'mine' });
     return pick && pick.side === 'mine' && pick.from.every((z) => z === 'monsters' || z === 'hand') ? { do: 'move', pick, to: 'graveyard', cost: true, tribute: true } : null;
   }
   // "You can Special Summon this card by banishing 1 face-up Dragon monster you control",
@@ -566,6 +570,9 @@ export function parseActions(card) {
   // The material line ("1 Tuner + 1+ non-Tuner monsters", "\"A\" + \"B\""): up to the monsters or
   // the closing quote, not into the first effect ("When this card is Synchro Summoned:").
   if (/Fusion|Synchro|XYZ|Xyz/.test(card.type || '')) text = text.replace(/^[^.:;]*?(?:\+[^.:;]*?(?:monsters?|")|monsters?)\s+(?=[A-Z])/, '');
+  // "Tribute 2 "Cyber Dragons". Special Summon 1 ..." (Photon Generator Unit): a Tribute written
+  // as a sentence of its own is the cost of the next.
+  text = text.replace(/^(Tribute (?:\d+|one|two)\b[^.;:]*)\.\s+(?=[A-Z])/, '$1; ');
   // "activate 1 of these effects. ● A. ● B.": each bullet is an effect of its own, after any cost
   // that comes before the choice ("discard 1 card, then activate 1 of these effects").
   let bullets = [];
@@ -831,7 +838,8 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
           const card = cardIn(row[i]);
           if (!exists(card) || !ok(card) || !targetable(card, side)) continue;
           // Not the card being used, except as a Tribute (Lonefire Blossom can Tribute itself).
-          if (self && self.zone === zone && self.side === side && self.index === i && (!step.tribute || pick.notSelf)) continue;
+          // "Destroy all cards on the field" takes this card too (Black Rose Dragon, Heavy Storm).
+          if (self && self.zone === zone && self.side === side && self.index === i && (!step.tribute || pick.notSelf) && !(pick.all && !pick.notSelf)) continue;
           out.push({ key: `${side}:${zone}:${i}`, card, side, zone, index: i });
         }
       } else {

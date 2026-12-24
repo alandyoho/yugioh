@@ -309,3 +309,19 @@ test('once per turn: soft for each copy, hard by name, and shared for "1 effect 
   void pot;
 });
 const REDOX_FULL = wcard('Redox, Dragon Ruler of Boulders', 'Effect Monster', 'If this card is in your hand or Graveyard: You can banish a total of 2 EARTH and/or Dragon-Type monsters from your hand and/or Graveyard, except this card; Special Summon this card. During your opponent\'s End Phase, if this card was Special Summoned: Return it to the hand. If this card is banished: You can add 1 EARTH Dragon-Type monster from your Deck to your hand. You can only use 1 "Redox, Dragon Ruler of Boulders" effect per turn, and only once that turn.', { race: 'Dragon', attribute: 'EARTH' });
+
+test('Photon Generator Unit Tributes 2 Cyber Dragons; "destroy all cards on the field" takes the card itself', async () => {
+  const { parseActions, candidates } = await import('../shared/card-actions.js');
+  const unit = parseActions({ name: 'Photon Generator Unit', type: 'Spell Card', race: 'Normal', desc: 'Tribute 2 "Cyber Dragons". Special Summon 1 "Cyber Laser Dragon" from your hand, Deck, or Graveyard.' });
+  const [cost, summon] = unit.effects[0].steps;
+  assert.equal(cost.cost && cost.tribute && cost.pick.n, 2);
+  assert.equal(summon.pick.filter.named, 'Cyber Laser Dragon');
+  const e = () => Array.from({ length: 7 }, () => ({ card: { exists: false } }));
+  const board = (m1) => ({ m1, st: e(), graveyard: [], hand: [], banishedZone: [] });
+  const m1 = e(); m1[1] = { id: 1, name: 'Cyber Dragon', type: 'Effect Monster', exists: true }; m1[2] = { id: 2, name: 'Cyber Dragon', type: 'Effect Monster', exists: true }; m1[3] = { id: 3, name: 'Luster Dragon', type: 'Normal Monster', exists: true };
+  assert.deepEqual(candidates({ mine: board(m1), theirs: board(e()), step: cost, self: { zone: 'spelltraps', side: 'mine', index: 1 } }).map((o) => o.index), [1, 2]);
+  const rose = { id: 7, name: 'Black Rose Dragon', type: 'Synchro Monster', desc: '1 Tuner + 1+ non-Tuner monsters\nWhen this card is Synchro Summoned: You can destroy all cards on the field.' };
+  const all = parseActions(rose).effects[0].steps[0];
+  const m = e(); m[1] = { ...rose, exists: true }; m[2] = { id: 3, name: 'Luster Dragon', type: 'Normal Monster', exists: true };
+  assert.deepEqual(candidates({ mine: board(m), theirs: board(e()), step: all, self: { zone: 'monsters', side: 'mine', index: 1, id: 7 } }).map((o) => o.card.name), ['Black Rose Dragon', 'Luster Dragon']);
+});
