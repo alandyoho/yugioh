@@ -222,7 +222,9 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
   const done = [];
   let drawn = 0;
   const times = (step) => (step.per ? countOf(step.per, { mine, theirs, self: self && self.card, moved: lastMoved }) : 1);
-  for (const step of effect.steps) {
+  for (const [stepIndex, step] of effect.steps.entries()) {
+    const prev = effect.steps[stepIndex - 1];
+    if (step.ifDone && prev && (prev.do === 'move' || prev.do === 'token') && lastMoved === 0) break;
     if (step.do === 'lasting') { done.push(step); continue; }
     // Polymerization: the strongest Fusion Monster whose materials it has, made from its weakest ones.
     if (step.do === 'fusion') {

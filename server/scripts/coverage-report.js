@@ -25,6 +25,7 @@ import { DATA_DIR } from './lib.js';
 import { parseStatEffects, parseTemporaryBoosts } from '../shared/stats.js';
 import { RESPONSES, describeResponse } from '../shared/attack-responses.js';
 import { parseActions, describeStep } from '../shared/card-actions.js';
+import { counterRules, lpRules } from '../shared/counters.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const arg = (name, fallback) => {
@@ -107,6 +108,10 @@ export function coverageOf(card) {
   if (temporary.length) handled.push('Changes ATK/DEF until the end of the turn');
   const actions = parseActions(card);
   for (const effect of actions.effects) handled.push(`Carries out: ${effect.steps.map(describeStep).join('; ')}`);
+  // What the server does by itself as the duel goes (shared/counters.js).
+  if (counterRules(card).length) handled.push('Places its counters by itself');
+  if (lpRules(card).length) handled.push('Changes Life Points by itself');
+  const removesCounters = actions.effects.some((e) => e.steps.some((st) => st.do === 'uncounter'));
 
   // Which sentences that's from, so what's left over can be described.
   const parts = sentences(desc);
@@ -114,6 +119,13 @@ export function coverageOf(card) {
   const covered = (s, i) => {
     const piece = { ...card, id: `${card.id}#${i}`, desc: s };
     const acts = parseActions(piece);
+    if (counterRules(piece).length || lpRules(piece).length) return true;
+    // Rules the whole card's reading uses: counter costs for its bullets, the Gemini reminder,
+    // "once while this card is face-up", Tokens that can't be Tributed.
+    if (removesCounters && /^You can remove (?:any number of )?.*Counters? from .* to activate/i.test(s)) return true;
+    if (actions.effects.length && /^(?:This card is treated as (?:a|an) Normal Monster while face-up|While this card is (?:a Normal Monster|face-up) on the field, you can Normal Summon it)/i.test(s)) return true;
+    if (actions.effects.some((e) => e.whileUp) && /once while this card is face-up on the field\.?$/i.test(s)) return true;
+    if (actions.effects.some((e) => e.steps.some((st) => st.noTributeSummon)) && /cannot be Tributed for a Tribute Summon/i.test(s)) return true;
     return !!response || parseStatEffects(piece).length > 0 || parseTemporaryBoosts(piece).length > 0 || acts.effects.length > 0;
   };
   const rest = handled.length && !response ? parts.filter((s, i) => !covered(s, i) && !(STAT.test(s) && parts.some(covered))) : [];

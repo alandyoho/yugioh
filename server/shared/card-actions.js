@@ -486,7 +486,11 @@ function targetOf(raw) {
 }
 
 // Splits an effect into clauses: "A; B, then C, and if you do, D. E".
-const splitClauses = (s) => s.replace(/,\s+to target\s+/i, '; target ').split(/;\s*|,? then\s+|,? and if you do,?\s+|,? also,?\s+(?:after that,?\s+)?/i).map((x) => x.trim()).filter(Boolean);
+// A clause after "and if you do" starts with IF_DONE: its steps only happen if the step before
+// did something (step.ifDone; the duel screen and the bot skip it when nothing moved).
+const IF_DONE = '⟦ifdone⟧ ';
+const splitClauses = (s) => s.replace(/,\s+to target\s+/i, '; target ').replace(/,? and if (?:you do|it does|they do),?\s+/gi, `; ${IF_DONE}`)
+  .split(/;\s*|,? then\s+|,? also,?\s+(?:after that,?\s+)?/i).map((x) => x.trim()).filter(Boolean);
 
 // Adds a clause's steps. An amount "equal to its ATK" needs a card chosen earlier in the effect,
 // or the target, which is then chosen first. False if there's no such card.
@@ -691,11 +695,14 @@ export function parseActions(card) {
     let target = null;
     const got = [...extraCosts];
     const clauses = splitClauses(body).filter((x) => !CHOOSE.test(x));
-    for (const raw of clauses) {
+    for (const piece of clauses) {
+      const ifDone = piece.startsWith(IF_DONE.trim());
+      const raw = ifDone ? piece.slice(IF_DONE.trim().length).trim() : piece;
       const t = targetOf(raw);
       if (t) { target = t; continue; }
-      const step = clause(raw, target);
-      if (!step) return null;
+      const made = clause(raw, target);
+      if (!made) return null;
+      const step = ifDone ? (Array.isArray(made) ? made.map((x, i) => (i === 0 ? { ...x, ifDone: true } : x)) : { ...made, ifDone: true }) : made;
       if (!addSteps(got, step, target)) return null;
     }
     return { steps: got, note: restriction ? restriction.charAt(0).toUpperCase() + restriction.slice(1) : null };
@@ -791,10 +798,13 @@ export function parseActions(card) {
     let target = null;
     const got = [];
     let ok = clauses.length > 0;
-    for (const [n, raw] of clauses.entries()) {
+    for (const [n, piece] of clauses.entries()) {
+      const ifDone = piece.startsWith(IF_DONE.trim());
+      const raw = ifDone ? piece.slice(IF_DONE.trim().length).trim() : piece;
       const t = targetOf(raw);
       if (t) { target = t; continue; }
-      const step = clause(raw, target);
+      const made = clause(raw, target);
+      const step = made && ifDone ? (Array.isArray(made) ? made.map((x, i) => (i === 0 ? { ...x, ifDone: true } : x)) : { ...made, ifDone: true }) : made;
       const before = got.length;
       if (!step || !addSteps(got, step, target)) { ok = false; break; }
       if (n < costClauses) for (const one of got.slice(before)) if (one.do === 'move' && one.pick && one.pick.side === 'mine' && !one.pick.target) one.cost = true;
