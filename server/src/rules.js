@@ -10,6 +10,7 @@ import { FIELD_ONLY, endPhaseReturn } from '../shared/card-actions.js';
 import { applyCounterRule } from '../shared/counters.js';
 import { applySummonWindow } from '../shared/summon-responses.js';
 import { applyLocks } from '../shared/lockdown.js';
+import { applyUpkeepRule } from '../shared/upkeep.js';
 import { applyActivationWindow, applyChainRule } from '../shared/activation-responses.js';
 
 const BOARDS = ['hostBoard', 'guestBoard'];
@@ -343,5 +344,5 @@ export function applyNegationRule(next) {
 
 export function applyRoomRules(previous, next, options) {
   const linked = applyBondRule(previous, next);
-  return applyActivationWindow(previous, applySummonWindow(previous, applyNegationRule(applyEndPhaseRule(previous, applyDuelRules(previous, applyChainRule(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, linked)))))))), options)))));
+  return applyActivationWindow(previous, applySummonWindow(previous, applyNegationRule(applyEndPhaseRule(previous, applyDuelRules(previous, applyUpkeepRule(previous, applyChainRule(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, linked))))))))), options)))));
 }

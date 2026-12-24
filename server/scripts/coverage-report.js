@@ -27,6 +27,7 @@ import { RESPONSES, describeResponse } from '../shared/attack-responses.js';
 import { SUMMON_RESPONSES, describeSummonResponse } from '../shared/summon-responses.js';
 import { ACTIVATION_RESPONSES, describeActivationResponse } from '../shared/activation-responses.js';
 import { LOCKS } from '../shared/lockdown.js';
+import { upkeepOf } from '../shared/upkeep.js';
 import { parseActions, describeStep } from '../shared/card-actions.js';
 import { counterRules, lpRules } from '../shared/counters.js';
 
@@ -107,8 +108,7 @@ export function coverageOf(card) {
   if (response) handled.push(`Attack response: ${describeResponse(response)}`);
   // Answers to a Summon or an activation, carried out as a whole: nothing of their text is left.
   if (SUMMON_RESPONSES[card.name]) return { ...base, status: 'applied', handled: [`Summon response: ${describeSummonResponse(SUMMON_RESPONSES[card.name])}`], left: [], reason: '' };
-  if (LOCKS[card.name] && card.name !== 'Imperial Order') return { ...base, status: 'applied', handled: [`Negates ${LOCKS[card.name].negates} on the field by itself`], left: [], reason: '' };
-  if (card.name === 'Imperial Order') return { ...base, status: 'partly', handled: ['Negates spells on the field by itself'], left: ['Once per turn, during the Standby Phase, you must pay 700 LP (this is not optional), or this card is destroyed.'], reason: '' };
+  if (LOCKS[card.name]) return { ...base, status: 'applied', handled: [`Negates ${LOCKS[card.name].negates} on the field by itself`], left: [], reason: '' };
   if (ACTIVATION_RESPONSES[card.name]) return { ...base, status: 'applied', handled: [`Activation response: ${describeActivationResponse(ACTIVATION_RESPONSES[card.name])}`], left: [], reason: '' };
   const lasting = parseStatEffects(card);
   if (lasting.length) handled.push(card.race === 'Equip' ? 'Equip: changes the equipped monster\'s ATK/DEF' : 'Changes ATK/DEF while it\'s on the field');
@@ -119,6 +119,7 @@ export function coverageOf(card) {
   // What the server does by itself as the duel goes (shared/counters.js).
   if (counterRules(card).length) handled.push('Places its counters by itself');
   if (lpRules(card).length) handled.push('Changes Life Points by itself');
+  if (upkeepOf(card)) handled.push('Asks for its Standby Phase payment by itself');
   const removesCounters = actions.effects.some((e) => e.steps.some((st) => st.do === 'uncounter'));
 
   // Which sentences that's from, so what's left over can be described.
@@ -127,7 +128,7 @@ export function coverageOf(card) {
   const covered = (s, i) => {
     const piece = { ...card, id: `${card.id}#${i}`, desc: s };
     const acts = parseActions(piece);
-    if (counterRules(piece).length || lpRules(piece).length) return true;
+    if (counterRules(piece).length || lpRules(piece).length || upkeepOf(piece)) return true;
     // Rules the whole card's reading uses: counter costs for its bullets, the Gemini reminder,
     // "once while this card is face-up", Tokens that can't be Tributed.
     if (removesCounters && /^You can remove (?:any number of )?.*Counters? from .* to activate/i.test(s)) return true;
