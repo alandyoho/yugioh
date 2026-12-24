@@ -42,6 +42,7 @@ import { checkWrite, AccessError } from './access.js';
 import { applySet, applyUpdate, queryDocuments, BadRequestError, NotFoundError } from './documents.js';
 import { applyRoomRules } from './rules.js';
 import { recordReplay, replayFor, REPLAYS } from './replay.js';
+import { roomFor, liveDuels } from './spectate.js';
 import { DECKS, deckId, applyDeckRequest, DeckError } from './duelDecks.js';
 import { createLimiter, DEFAULT_LIMITS, LimitError } from './limits.js';
 import { createCardSearch } from './cardSearch.js';
@@ -198,12 +199,21 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     const messages = new Map();
     for (const socket of sockets) {
       if (socket.readyState !== socket.OPEN) continue;
-      const shown = profileFor(socket.user, collection, data);
+      if (collection === 'rooms' && !socket.names) socket.names = namesOf(socket.user);
+      const shown = shownTo(socket.user, collection, data, socket.names);
       const variant = `${socket.origin}\n${shown === data}`;
       if (!messages.has(variant)) messages.set(variant, localizeLinks(JSON.stringify({ type: 'snapshot', path: key, exists: data !== null, data: shown }), socket.origin, hosts));
       socket.send(messages.get(variant));
     }
   };
+
+  // The account's usernames (normally one), for showing it a room as a player or a watcher.
+  const namesOf = (viewer) => new Set(viewer && viewer.email ? db.listDocuments('users')
+    .filter(({ data }) => data && typeof data.email === 'string' && data.email.toLowerCase() === String(viewer.email).toLowerCase())
+    .map(({ id }) => id) : []);
+  // A document as this viewer sees it: other players' profiles without their email; a room
+  // they're not playing in without the players' hidden cards (spectate.js).
+  const shownTo = (viewer, collection, data, names) => (collection === 'rooms' ? roomFor(names || namesOf(viewer), data) : profileFor(viewer, collection, data));
 
   const baseUrl = requestOrigin;
   // This machine's own addresses, worked out once (see localizeLinks).
@@ -471,6 +481,16 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       return sendDocs(res, req, 200, { players });
     }
 
+    // ---- friends' duels under way, to watch (see spectate.js) ----
+    if (req.method === 'GET' && url.pathname === '/duel/live') {
+      const me = requireUser();
+      const profiles = db.listDocuments('users').map(({ data }) => data).filter((p) => p && typeof p.username === 'string');
+      const username = url.searchParams.get('username');
+      const mine = profiles.find((p) => p.username === username && typeof p.email === 'string' && p.email.toLowerCase() === String(me.email).toLowerCase())
+        || profiles.find((p) => typeof p.email === 'string' && p.email.toLowerCase() === String(me.email).toLowerCase());
+      return send(res, 200, { duels: liveDuels({ rooms: db.listDocuments('rooms'), me: mine, profiles }) });
+    }
+
     // ---- practice bot: the host of an open room asks for the bot to join it ----
     if (req.method === 'POST' && url.pathname === '/bot/invite') {
       const me = requireUser();
@@ -679,7 +699,8 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
         if (collection === 'users' && Array.isArray(filters) && filters.some((f) => f && PRIVATE_PROFILE_FIELDS.includes(String(f.field).split('.')[0]))) {
           throw new HttpError(400, "Players can't be looked up by email");
         }
-        const docs = queryDocuments(db.listDocuments(collection), filters, limit).map((doc) => ({ ...doc, data: profileFor(viewer, collection, doc.data) }));
+        const viewerNames = collection === 'rooms' ? namesOf(viewer) : null;
+        const docs = queryDocuments(db.listDocuments(collection), filters, limit).map((doc) => ({ ...doc, data: shownTo(viewer, collection, doc.data, viewerNames) }));
         return sendDocs(res, req, 200, { docs });
       }
 
@@ -690,7 +711,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
             if (collection !== 'users') requireUser();
             return send(res, 200, { id, exists: data !== null });
           }
-          return sendDocs(res, req, 200, { id, exists: data !== null, data: profileFor(user, collection, data) });
+          return sendDocs(res, req, 200, { id, exists: data !== null, data: shownTo(user, collection, data) });
         }
         case 'PUT':
         case 'PATCH': {
@@ -708,7 +729,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
           });
           if (!outcome.skipped) notify(collection, id);
           if (!outcome.skipped && collection === 'rooms') rejoinBot(id, outcome.data, `http://127.0.0.1:${req.socket.localPort}`);
-          return sendDocs(res, req, 200, { id, exists: outcome.data !== null, data: profileFor(user, collection, outcome.data) });
+          return sendDocs(res, req, 200, { id, exists: outcome.data !== null, data: shownTo(user, collection, outcome.data) });
         }
         case 'DELETE': {
           const me = requireUser();
@@ -872,7 +893,8 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
         if (!watchers.has(key)) watchers.set(key, new Set());
         watchers.get(key).add(ws);
         watching.add(key);
-        const data = profileFor(ws.user, collection, db.getDocument(collection, id));
+        if (collection === 'rooms') ws.names = namesOf(ws.user);
+        const data = shownTo(ws.user, collection, db.getDocument(collection, id), ws.names);
         ws.send(localizeLinks(JSON.stringify({ type: 'snapshot', path: key, exists: data !== null, data }), ws.origin, hosts));
       } else if (msg.type === 'unsubscribe') {
         watchers.get(key)?.delete(ws);

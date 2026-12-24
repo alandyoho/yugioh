@@ -920,3 +920,49 @@ test('a reset code stops working after 15 minutes', async () => {
   const fresh = auth.createResetCode('late@example.test').code;
   assert.ok(auth.confirmReset('late@example.test', fresh, 'brandnew1').token);
 });
+
+test('watching a duel: hands and face-down cards are hidden from anyone not playing; friends\' duels are listed', async () => {
+  const host = await newPlayer('watchhost');
+  const guest = await newPlayer('watchguest');
+  const fan = await newPlayer('watchfan');
+  const empty = () => ({ card: { exists: false } });
+  const row = (o) => Array.from({ length: 7 }, (_, i) => o[i] || empty());
+  const secret = { id: 44095762, name: 'Mirror Force', type: 'Trap Card', exists: true, set: true };
+  const board = (who) => ({ hand: [{ id: 1, name: `${who}'s Pot of Greed` }, { id: 2, name: `${who}'s Raigeki` }], m1: row({ 1: { id: 3, name: 'Dark Magician', exists: true }, 2: { id: 4, name: 'Man-Eater Bug', exists: true, set: true, defensePosition: true } }), st: row({ 1: secret }), graveyard: [{ id: 5, name: 'Kuriboh' }], lifePoints: 8000 });
+  assert.equal((await call('PUT', '/db/rooms/watchhost', { token: host.token, body: { data: { host: 'watchhost', opponent: '', hostBoard: board('host'), guestBoard: board('guest') } } })).status, 200);
+  assert.equal((await call('PATCH', '/db/rooms/watchhost', { token: guest.token, body: { fields: { opponent: 'watchguest' } } })).status, 200);
+  await call('PATCH', '/db/rooms/watchhost', { token: host.token, body: { fields: { duel: { turn: 3, turnPlayer: 'watchhost', phase: 'main1', log: [] } } } });
+
+  const asPlayer = (await call('GET', '/db/rooms/watchhost', { token: guest.token })).body.data;
+  assert.equal(asPlayer.hostBoard.hand[0].name, "host's Pot of Greed", 'a player sees the room as it is');
+  const asFan = (await call('GET', '/db/rooms/watchhost', { token: fan.token })).body.data;
+  for (const b of [asFan.hostBoard, asFan.guestBoard]) {
+    assert.equal(b.hand.length, 2);
+    assert.ok(b.hand.every((c) => c.hidden && !/Pot|Raigeki/.test(c.name)));
+    assert.equal(b.m1[1].name, 'Dark Magician', 'face-up cards are shown');
+    assert.ok(b.m1[2].hidden && b.m1[2].set && b.m1[2].defensePosition && b.m1[2].name !== 'Man-Eater Bug');
+    assert.ok(b.st[1].hidden && b.st[1].name !== 'Mirror Force');
+    assert.equal(b.graveyard[0].name, 'Kuriboh');
+  }
+  assert.ok(!JSON.stringify(asFan).includes('Mirror Force') && !JSON.stringify(asFan).includes('Raigeki'));
+
+  // Live updates too.
+  const ws = new WebSocket(`${base.replace('http', 'ws')}/realtime?token=${encodeURIComponent(fan.token)}`);
+  const snaps = [];
+  ws.on('message', (m) => snaps.push(JSON.parse(String(m))));
+  await new Promise((r) => ws.on('open', r));
+  ws.send(JSON.stringify({ type: 'subscribe', path: 'rooms/watchhost' }));
+  await new Promise((r) => setTimeout(r, 150));
+  await call('PATCH', '/db/rooms/watchhost', { token: host.token, body: { fields: { 'hostBoard.hand': [{ id: 9, name: 'Monster Reborn' }] } } });
+  await new Promise((r) => setTimeout(r, 150));
+  ws.close();
+  assert.ok(snaps.length >= 2);
+  assert.ok(snaps.every((s) => !JSON.stringify(s).includes('Monster Reborn') && !JSON.stringify(s).includes('Mirror Force')));
+
+  // The list: only friends' duels.
+  assert.deepEqual((await call('GET', '/duel/live?username=watchfan', { token: fan.token })).body.duels, []);
+  await call('PATCH', '/db/users/watchfan', { token: fan.token, body: { fields: { friends: ['watchguest'] } } });
+  const g = (await call('GET', '/db/users/watchguest', { token: guest.token })).body.data;
+  await call('PUT', '/db/users/watchguest', { token: guest.token, body: { data: { ...g, friends: ['watchfan'] } } });
+  assert.deepEqual((await call('GET', '/duel/live?username=watchfan', { token: fan.token })).body.duels, [{ host: 'watchhost', opponent: 'watchguest', turn: 3, turnPlayer: 'watchhost' }]);
+});
