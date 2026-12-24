@@ -21,6 +21,7 @@ import { resolveUpkeep } from "../server/shared/upkeep"
 import { findSummonResponses, paySummonResponse, summonLink } from "../server/shared/summon-responses"
 import { lockProblems, effectActions, NAME_LOCK } from "../server/shared/turn-locks"
 import { handTrapProblem, handTrapLock, maxxDraws } from "../server/shared/hand-traps"
+import { swapProblem, swappable, choiceFor } from "../server/shared/creature-swap"
 import { findResponses, applyResponse, applyModifiers } from "../server/shared/attack-responses"
 import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boostTargets, canBoost, battleStats } from "../server/shared/stats"
 import { findBattleTricks, useBattleTrick } from "../server/shared/battle-tricks"
@@ -288,6 +289,7 @@ class DraggableDuelingRoomPage extends Component {
                     if (room.duel && Array.isArray(room.duel.upkeep) && room.duel.upkeep.length && room.duel.turnPlayer === this.props.user.username) setTimeout(() => this.answerUpkeep(), 300)
                     if (thisBoard) this.refreshDeckIfChanged(room)
                     if (seenBefore && sameDuel && !undone) this.watchForHandTraps(seenBefore, room)
+                    if (thisBoard && room.duel && room.duel.pendingChoice) this.answerChoice(room)
                     if (rematchStarted) this.setState({ showDrawOrder: false, deckDrawOrder: null, mainDeckPopupVisible: false, extraDeckPopupVisible: false, graveyardPopupVisible: false, banishedZonePopupVisible: false }, () => this.initialDraw())
                     const myBoard = room[thisBoard]
 
@@ -601,6 +603,7 @@ class DraggableDuelingRoomPage extends Component {
         if (limited) return Alert.alert(card.name, limited)
         if (effect.steps.length === 1 && effect.steps[0].do === "special") return this.runSpecial(card, effect, self)
         if (effect.steps.length === 1 && effect.steps[0].do === "handTrap") return this.runHandTrap(card, effect, self)
+        if (effect.steps.length === 1 && effect.steps[0].do === "swap") return this.runCreatureSwap(card, effect, self)
         const handBefore = new Set(((this.state[this.state.thisBoard] || {}).hand || []).map(c => c && c.id))
         this.runningEffect = true
         const tributed = []
@@ -1011,6 +1014,53 @@ class DraggableDuelingRoomPage extends Component {
         } finally {
             this.runningEffect = false
         }
+    }
+    // Creature Swap (server/shared/creature-swap.js): you pick your monster, then your opponent
+    // picks theirs on their screen; the server switches the two.
+    runCreatureSwap = async (card, effect, self) => {
+        const { thisBoard, duel, host, opponent } = this.state
+        const me = this.props.user.username, them = me === host ? opponent : host
+        const problem = swapProblem(this.roomNow(), thisBoard)
+        if (problem) return Alert.alert(card.name, problem)
+        if (this.runningEffect) return
+        this.runningEffect = true
+        try {
+            const answer = await this.askActivation(card, self)
+            if (!answer.negated) {
+                const options = swappable(this.state[thisBoard]).map(({ index, card: c }) => ({ key: `mine:monsters:${index}`, card: c, side: "mine", zone: "monsters", index }))
+                let keys = null
+                while (!keys) keys = await this.pickCards({ title: card.name, question: "Choose 1 monster you control to switch.", options, n: 1, upTo: false })
+                const pick = options.find(o => o.key === keys[0])
+                const d = this.state.duel
+                await this.updateDuel({ "duel.pendingChoice": { kind: "creatureSwap", by: me, board: thisBoard, chooser: them, at: Date.now(), turn: d.turn, name: card.name, mine: { index: pick.index, id: pick.card.id } } })
+            }
+            // A Normal Spell goes to the graveyard once it resolves.
+            const mine = this.state[thisBoard]
+            const here = self && self.zone === "spelltraps" ? mine.st[self.index] : null
+            if (here && here.exists && here.id === card.id) {
+                const st = [...mine.st]
+                st[self.index] = { card: { defenseMode: false, exists: false } }
+                await this.updateDuel({ [`${thisBoard}.st`]: st, [`${thisBoard}.graveyard`]: [...mine.graveyard, { ...here, exists: false, set: false, defensePosition: false }] })
+            }
+        } catch (e) {
+            Alert.alert(card.name, e.message || "That didn't work.")
+        } finally {
+            this.runningEffect = false
+        }
+    }
+    // Your opponent's Creature Swap: choose the monster you give them.
+    answerChoice = async (room) => {
+        const p = room.duel && room.duel.pendingChoice
+        const me = this.props.user.username
+        if (!p || choiceFor(room.duel) !== me || this.answeringChoice === p.at) return
+        this.answeringChoice = p.at
+        const { thisBoard } = this.state
+        const options = swappable(room[thisBoard]).map(({ index, card: c }) => ({ key: `mine:monsters:${index}`, card: c, side: "mine", zone: "monsters", index }))
+        if (!options.length) return
+        let keys = null
+        while (!keys) keys = await this.pickCards({ title: p.name, question: `${p.by} activated ${p.name}. Choose 1 monster you control to switch with theirs.`, options, n: 1, upTo: false })
+        const pick = options.find(o => o.key === keys[0])
+        await this.updateDuel({ "duel.choiceAnswer": { at: p.at, by: me, index: pick.index, id: pick.card.id } }).catch(() => { })
     }
     // What your opponent just did, for your hand traps: Droll & Lock Bird is offered once they add a
     // card from their Deck to their hand outside the Draw Phase; Maxx "C" draws for their Special Summons.
