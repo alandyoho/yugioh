@@ -168,3 +168,15 @@ test('one normal draw a turn; card effects and chosen extra draws are separate',
   assert.equal(extra.result.drawn, 1);
   assert.deepEqual(extra.room.duel.event, { by: 'yugi', kind: 'extraDraw' });
 });
+
+test('the Deck in draw order only when asked for, and the look is logged', () => {
+  let s = go({ room: room(), stored: null }, { op: 'start', deck: 'Starter' });
+  const plain = go(s, { op: 'get' });
+  assert.equal(plain.result.drawOrder, undefined);
+  const ordered = go(s, { op: 'get', order: 'draw' });
+  assert.deepEqual(ordered.result.drawOrder.map((c) => c.id), s.stored.mainDeck.map((c) => c.id));
+  assert.deepEqual(ordered.room.duel.event, { by: 'yugi', kind: 'deckOrder' });
+  // Drawing while it's shown keeps it current: the drawn card is gone from the front.
+  const drew = go(s, { op: 'draw', reason: 'effect', order: 'draw' });
+  assert.equal(drew.result.drawOrder[0].id, s.stored.mainDeck[1].id);
+});

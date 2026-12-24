@@ -181,6 +181,7 @@ const EVENTS = {
   targetGone: () => 'The attack ended: its target is no longer on the field.',
   shuffled: (by) => `${by} shuffled their Deck.`,
   extraDraw: (by) => `${by} drew an extra card, outside their normal draw.`,
+  deckOrder: (by) => `${by} looked through their Deck in draw order.`,
   // A card effect the app carried out: { name, steps: ["Draw 2 cards", ...] }
   effect: (by, e) => {
     const steps = (Array.isArray(e.steps) ? e.steps : []).filter((t) => typeof t === 'string').slice(0, 8).map((t) => t.slice(0, 120));

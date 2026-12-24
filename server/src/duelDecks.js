@@ -115,6 +115,8 @@ export function applyDeckRequest({ room, stored, username, request, loadDeck, ra
     const count = Math.max(1, Math.min(MAX_TAKE, Number(request.count) || 1));
     switch (op) {
       case 'get':
+        // Looking through the Deck in draw order is logged: the opponent sees that you looked.
+        if (request.order === 'draw' && room.duel) room.duel = { ...room.duel, event: { by: username, kind: 'deckOrder' } };
         break;
       case 'draw': {
         const reason = request.reason;
@@ -167,6 +169,8 @@ export function applyDeckRequest({ room, stored, username, request, loadDeck, ra
   }
   room[board] = { ...room[board], deckCount: stored.mainDeck.length, extraDeckCount: stored.extraDeck.length };
   result.mainDeck = [...stored.mainDeck].sort(byName);
+  // The Deck as it will be drawn (the first card is the next draw), only when asked for.
+  if (request.order === 'draw') result.drawOrder = [...stored.mainDeck];
   result.extraDeck = stored.extraDeck;
   // The player's hand and graveyard as they now are, so the phone needn't wait for the room.
   result.hand = room[board].hand || [];
