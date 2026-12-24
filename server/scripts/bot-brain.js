@@ -10,7 +10,7 @@
 //     the board is clearly better for it afterwards (valueOf)
 //   - it doesn't look at your face-down cards: a face-down monster is attacked only by a
 //     monster with 1500 or more ATK
-import { parseActions, candidates, applyStep, countOf, levelOf } from '../shared/card-actions.js';
+import { parseActions, candidates, applyStep, countOf, levelOf, parseWhich, matchesFilter } from '../shared/card-actions.js';
 import { isSynchroMonster, isTuner, synchroRequirement, isXyzMonster, xyzRequirement } from '../shared/extra-summon.js';
 import { summonProblems, attackProblems, applyRestrictions, inPlay } from '../shared/restrictions.js';
 
@@ -100,7 +100,12 @@ function materialSets(card, faceUp, me) {
   if (isXyzMonster(card)) {
     const req = xyzRequirement(card);
     if (!req.level) return [];
-    const fit = byAtk.filter((i) => levelOf(c(i)) === req.level);
+    // "2 Level 6 Dragon monsters", '2 Level 4 "Constellar" monsters', "2 Level 4 LIGHT monsters":
+    // what's between the Level and "monsters" has to fit too.
+    const kind = String(req.text || '').replace(/^\d+(?:\+| or more)?\s+Level \d+\s*/i, '').replace(/\s*monsters?$/i, '').trim();
+    const which = kind ? parseWhich(`1 ${kind} monster`) : null;
+    if (kind && !which) return [];
+    const fit = byAtk.filter((i) => levelOf(c(i)) === req.level && (!which || matchesFilter(c(i), which.filter)));
     return fit.length >= req.min ? [fit.slice(0, req.min)] : [];
   }
   if (!isSynchroMonster(card)) return [];
@@ -120,6 +125,59 @@ function materialSets(card, faceUp, me) {
   return sets.sort((a, b) => a.length - b.length);
 }
 
+// ---- Fusion Summons ----
+// A Fusion Monster's materials, one term each: '"Blue-Eyes White Dragon" + "Blue-Eyes White Dragon"'
+// gives two named terms; '1 Dragon-Type monster' or '2 "Elemental HERO" monsters' are read with
+// parseWhich. null if a term can't be read, so the bot leaves that Fusion Monster alone.
+export function fusionTerms(card) {
+  const line = String((card && card.desc) || '').split(/\r?\n/)[0].trim();
+  if (!/\s\+\s/.test(line)) return null;
+  const terms = [];
+  for (const raw of line.split(/\s+\+\s+/)) {
+    const t = raw.trim();
+    const named = t.match(/^(?:(\d+) )?"([^"]+)"$/);
+    if (named) { for (let k = 0; k < Number(named[1] || 1); k++) terms.push({ name: named[2] }); continue; }
+    if (/\d\+|or more|\bor\b/i.test(t)) return null;
+    const which = parseWhich(/^\d/.test(t) ? t : `1 ${t}`);
+    if (!which || !which.n || which.all || which.upTo) return null;
+    for (let k = 0; k < which.n; k++) terms.push({ filter: { ...which.filter, kind: 'monster' } });
+  }
+  return terms;
+}
+
+// The Fusion Monster to make and the materials (in the shape candidates() gives) for it: the
+// strongest one it can, with each term filled by its weakest fitting card (hand first, since
+// monsters on the field are already doing something). null if none fits.
+export function chooseFusion({ mine, extra = [], filter = {}, from = ['hand', 'monsters'], self }) {
+  const pool = [];
+  if (from.includes('hand')) (mine.hand || []).forEach((c, index) => { if (c && /Monster/.test(c.type || '')) pool.push({ key: `mine:hand:${c.id}:${index}`, card: c, side: 'mine', zone: 'hand', index, rank: 0 }); });
+  if (from.includes('monsters')) for (const i of monsters(mine)) {
+    const c = cardIn(mine.m1[i]);
+    if (self && self.zone === 'monsters' && self.index === i) continue;
+    pool.push({ key: `mine:monsters:${i}`, card: c, side: 'mine', zone: 'monsters', index: i, rank: 1 });
+  }
+  pool.sort((a, b) => a.rank - b.rank || atk(a.card) - atk(b.card));
+  const options = [];
+  for (const card of extra) {
+    if (!/Fusion/.test(card.type || '') || !matchesFilter(card, filter)) continue;
+    if (summonProblems(card, { how: 'special', from: 'extraDeck', boards: [mine] }).length) continue;
+    const terms = fusionTerms(card);
+    if (!terms) continue;
+    const used = new Set();
+    const materials = [];
+    // Named terms first, so a generic one doesn't take a card a name needs.
+    for (const term of [...terms].sort((a, b) => (a.name ? 0 : 1) - (b.name ? 0 : 1))) {
+      const fit = pool.find((o) => !used.has(o.key) && (term.name ? o.card.name === term.name : matchesFilter(o.card, term.filter)));
+      if (!fit) break;
+      used.add(fit.key);
+      materials.push(fit);
+    }
+    if (materials.length === terms.length) options.push({ card, materials });
+  }
+  options.sort((a, b) => atk(b.card) - atk(a.card));
+  return options[0] || null;
+}
+
 // ---- Spells ----
 // Effects the bot will use: a Spell's, from the Spell & Trap Zone, that the shared code carries
 // out in full, with no timing or condition the bot can't judge ("When...", "If you control...").
@@ -130,7 +188,7 @@ export function usableEffect(card) {
   const effect = parsed.effects[0];
   if (effect.note || !effect.from.includes('spelltraps')) return null;
   if (/^(?:If|When|While|During|Once per turn)\b|:\s/.test(effect.text)) return null;
-  if (effect.steps.some((s) => ['detach', 'fusion'].includes(s.do))) return null;
+  if (effect.steps.some((s) => s.do === 'detach')) return null;
   return effect;
 }
 
@@ -166,6 +224,30 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
   const times = (step) => (step.per ? countOf(step.per, { mine, theirs, self: self && self.card, moved: lastMoved }) : 1);
   for (const step of effect.steps) {
     if (step.do === 'lasting') { done.push(step); continue; }
+    // Polymerization: the strongest Fusion Monster whose materials it has, made from its weakest ones.
+    if (step.do === 'fusion') {
+      const plan = chooseFusion({ mine, extra: decks.extraDeck || [], filter: step.filter, from: step.materials.from, self });
+      if (!plan) return null;
+      const taken = await io.take('extraDeck', plan.card);
+      if (!taken) return null;
+      const sent = applyStep({ mine, theirs, step: { do: 'move', pick: { from: step.materials.from, side: 'mine', filter: { kind: 'monster' }, n: plan.materials.length }, to: 'graveyard' }, picks: plan.materials, me, opponent, turn, self });
+      const strongest = Math.max(0, ...monsters(theirs).map((i) => cardIn(theirs.m1[i])).filter((c) => !c.set).map(atk));
+      const summoned = applyStep({ mine: sent.mine, theirs: sent.theirs, step: { do: 'move', pick: { from: ['extraDeck'], side: 'mine', filter: step.filter, n: 1 }, to: 'field' },
+        picks: [{ key: 'fusion', card: taken, side: 'mine', zone: 'taken', index: 0 }], me, opponent, position: atk(taken) >= strongest ? 'attack' : 'defense', turn, self });
+      mine = summoned.mine;
+      theirs = summoned.theirs;
+      if (decks.extraDeck) decks.extraDeck = decks.extraDeck.filter((c, i) => i !== decks.extraDeck.findIndex((x) => x.id === taken.id));
+      done.push(step);
+      continue;
+    }
+    if (step.do === 'token') {
+      const r = applyStep({ mine, theirs, step, picks: [], me, opponent, position: step.position || 'defense', turn, self });
+      mine = r.mine;
+      theirs = r.theirs;
+      lastMoved = r.moved;
+      done.push(step);
+      continue;
+    }
     if (step.do === 'draw') {
       for (let i = 0; i < step.n * times(step); i++) {
         const got = await io.draw();

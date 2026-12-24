@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chooseSummon, chooseExtraSummon, usableEffect, planEffect, chooseAttack, choosePositionChanges, valueOf } from '../scripts/bot-brain.js';
+import { chooseSummon, chooseExtraSummon, chooseFusion, fusionTerms, usableEffect, planEffect, chooseAttack, choosePositionChanges, valueOf } from '../scripts/bot-brain.js';
 
 const empty = () => ({ card: { exists: false } });
 const board = (m = [], st = [], extra = {}) => {
@@ -108,4 +108,39 @@ test('Synchro and Xyz Summons: the right materials, only when the new monster is
   // Not when a material can already beat it, or it's face-down.
   assert.equal(chooseExtraSummon({ me: raiders, them: board([mon('Small', 1800, 1000)]), extra: [djinn] }), null);
   assert.equal(chooseExtraSummon({ me: raiders, them: board([mon('Big', 2000, 1000, { set: true })]), extra: [djinn] }), null);
+});
+
+test('Fusion Summons: Polymerization with the materials the Fusion Monster names', async () => {
+  const bewd = (id) => ({ id, name: 'Blue-Eyes White Dragon', type: 'Normal Monster', race: 'Dragon', level: 8, atk: 3000, def: 2500, desc: '' });
+  const ultimate = { id: 23995346, name: 'Blue-Eyes Ultimate Dragon', type: 'Fusion Monster', frameType: 'fusion', level: 12, atk: 4500, def: 3800, desc: '"Blue-Eyes White Dragon" + "Blue-Eyes White Dragon" + "Blue-Eyes White Dragon"' };
+  const dragonKnight = { id: 7, name: 'Some Dragon Knight', type: 'Fusion Monster', frameType: 'fusion', level: 6, atk: 2500, def: 1000, desc: '"Battle Ox" + 1 Dragon-Type monster' };
+  assert.deepEqual(fusionTerms(ultimate), [{ name: 'Blue-Eyes White Dragon' }, { name: 'Blue-Eyes White Dragon' }, { name: 'Blue-Eyes White Dragon' }]);
+  assert.equal(fusionTerms({ desc: '2+ "Elemental HERO" monsters' }), null, 'not read: left alone');
+  const ox = mon('Battle Ox', 1700, 1000);
+  // Two in the hand and one on the field: the Ultimate Dragon.
+  const me = board([bewd(3)], [], { hand: [bewd(1), bewd(2), ox] });
+  const plan = chooseFusion({ mine: me, extra: [ultimate, dragonKnight] });
+  assert.equal(plan.card.name, 'Blue-Eyes Ultimate Dragon');
+  assert.deepEqual(plan.materials.map((o) => o.zone).sort(), ['hand', 'hand', 'monsters']);
+  // Only two Blue-Eyes: the other Fusion Monster, with the Battle Ox and a Blue-Eyes.
+  const two = board([], [], { hand: [bewd(1), bewd(2), ox] });
+  assert.equal(chooseFusion({ mine: two, extra: [ultimate, dragonKnight] }).card.name, 'Some Dragon Knight');
+  assert.equal(chooseFusion({ mine: board([], [], { hand: [bewd(1)] }), extra: [ultimate, dragonKnight] }), null);
+  // Polymerization is played when it helps, and the board comes out right.
+  const poly = { id: 24094653, name: 'Polymerization', type: 'Spell Card', race: 'Normal', desc: 'Fusion Summon 1 Fusion Monster from your Extra Deck, using monsters from your hand or field as Fusion Material.' };
+  const effect = usableEffect(poly);
+  assert.ok(effect, 'the bot uses Polymerization');
+  const r = await planEffect({ card: poly, effect, mine: me, theirs: board([mon('Big', 2500, 2000)]), self: { side: 'mine', zone: 'spelltraps', index: 1, card: poly }, me: 'kaiba', opponent: 'yugi', extraDeck: [ultimate, dragonKnight] });
+  assert.ok(r.gain > 0);
+  const field = r.after.mine.m1.filter((c) => c && c.exists).map((c) => c.name);
+  assert.deepEqual(field, ['Blue-Eyes Ultimate Dragon']);
+  assert.deepEqual(r.after.mine.hand.map((c) => c.name), ['Battle Ox']);
+  assert.equal(r.after.mine.graveyard.filter((c) => c.name === 'Blue-Eyes White Dragon').length, 3);
+});
+
+test("Xyz Summons: the materials' type has to fit too", () => {
+  const atum = { id: 27337596, name: 'Hieratic Dragon King of Atum', type: 'XYZ Monster', frameType: 'xyz', level: 6, atk: 2400, def: 2100, desc: '2 Level 6 Dragon monsters\nSome effect.' };
+  const them = board([mon('Big', 2450, 1000)]);
+  assert.equal(chooseExtraSummon({ me: board([mon('A', 1000, 0, { level: 6, race: 'Dragon' }), mon('B', 1100, 0, { level: 6, race: 'Dragon' })]), them, extra: [atum] }).card.name, 'Hieratic Dragon King of Atum');
+  assert.equal(chooseExtraSummon({ me: board([mon('A', 1000, 0, { level: 6, race: 'Dragon' }), mon('B', 1100, 0, { level: 6, race: 'Warrior' })]), them, extra: [atum] }), null);
 });
