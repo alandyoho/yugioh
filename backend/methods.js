@@ -268,6 +268,11 @@ const addCardsToDeck = async (obj) => {
 const retrieveDeckInfo = (username) => {
     return firestore.collection("users").doc(username).get().then(info => info.data())
 }
+// Which Token picture a deck uses (a key from the server's /tokens list), or null for the app's own.
+const setDeckToken = async ({ username, deck, token }) => {
+    await firestore.collection("decks").doc(`${username}-${deck}`).update({ token: token || null })
+}
+
 const retrieveCardsFromDeck = async (obj) => {
     return firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).get().then(info => info.data())
 }
@@ -450,4 +455,4 @@ const highlightCard = ({ location, hostUsername }) => {
 }
 
 
-export { ROOM_HEARTBEAT_MS, keepRoomAlive, updateUser, updateUserInfo, updateMainDeckInfo, retrieveDeckInfo, retrieveCardsFromDeck, addCardsToDeck, deleteDeck, deleteCard, removeCardsFromDeck, reorderDeckCards, hostDuel, returnAvailableDuels, findActiveDuel, joinDuel, sendDuelInvite, openDuelInvites, declineDuelInvite, listenForBoardUpdates, leaveDuel, alterBoard, doubleAlterBoard, requestAccessToGraveyard, approveAccessToGraveyard, dismissRequestAccessToGraveyard, updateLifePointsField, alterLinkZone, addFriend, retrieveFriendInfo, deleteFriendRequest, sendFriendRequest, updateLifePoints, highlightCard, requestAccessToHand, dismissRequestAccessToHand, approveAccessToHand }
+export { ROOM_HEARTBEAT_MS, setDeckToken, keepRoomAlive, updateUser, updateUserInfo, updateMainDeckInfo, retrieveDeckInfo, retrieveCardsFromDeck, addCardsToDeck, deleteDeck, deleteCard, removeCardsFromDeck, reorderDeckCards, hostDuel, returnAvailableDuels, findActiveDuel, joinDuel, sendDuelInvite, openDuelInvites, declineDuelInvite, listenForBoardUpdates, leaveDuel, alterBoard, doubleAlterBoard, requestAccessToGraveyard, approveAccessToGraveyard, dismissRequestAccessToGraveyard, updateLifePointsField, alterLinkZone, addFriend, retrieveFriendInfo, deleteFriendRequest, sendFriendRequest, updateLifePoints, highlightCard, requestAccessToHand, dismissRequestAccessToHand, approveAccessToHand }

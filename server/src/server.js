@@ -15,6 +15,7 @@
 //   GET    /files/:name                                     download (public, so <Image> can load it)
 //   GET    /cards/search?q=&type=&limit=&offset=&sort=&<filters>    search the card library (cardSearch.js)
 //   GET    /cards/filters?type=                             the values its filters can take
+//   GET    /tokens                                          the Token pictures a deck can pick (tokens.js)
 //   GET    /starter-decks                                   Starter and Structure Decks to copy (starterDecks.js)
 //   GET    /starter-decks/:id                               one of them, card by card
 //   POST   /starter-decks/:id/copy  { name? }               copy it into your decks; answers { deck: name }
@@ -44,6 +45,7 @@ import { applyRoomRules } from './rules.js';
 import { recordReplay, replayFor, REPLAYS } from './replay.js';
 import { roomFor, liveDuels } from './spectate.js';
 import { DECKS, deckId, applyDeckRequest, DeckError } from './duelDecks.js';
+import { createTokens } from './tokens.js';
 import { createLimiter, DEFAULT_LIMITS, LimitError } from './limits.js';
 import { createCardSearch } from './cardSearch.js';
 import { createStarterDecks } from './starterDecks.js';
@@ -185,6 +187,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
   const auth = createAuth(db);
   const uploadsDir = dataDir === ':memory:' ? fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'yugioh-uploads-')) : path.join(dataDir, 'uploads');
   fs.mkdirSync(uploadsDir, { recursive: true });
+  const tokens = createTokens(uploadsDir);
   // Files the owner puts here for testers (the iPhone app): read-only, nothing can upload to it.
   const downloads = downloadsDir || (dataDir === ':memory:' ? null : path.join(dataDir, 'downloads'));
 
@@ -368,6 +371,13 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       const options = cards.options(url.searchParams.get('type'));
       if (options === null) throw new HttpError(503, 'No card library on this server', 'unavailable');
       return send(res, 200, options);
+    }
+
+    // ---- Token pictures a deck can pick (tokens.js) ----
+    if (req.method === 'GET' && url.pathname === '/tokens') {
+      requireUser();
+      const files = `${baseUrl(req)}/files/`;
+      return send(res, 200, { tokens: tokens.list().map((t) => ({ ...t, image: files + encodeURIComponent(t.file), smallImage: files + encodeURIComponent(t.small) })) });
     }
 
     // ---- starter decks ----
@@ -580,6 +590,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
             username,
             request,
             loadDeck: (name) => (typeof name === 'string' && name ? db.getDocument('decks', `${username}-${name}`) : null),
+            tokenPicture: tokens.picture,
           });
           db.putDocument(DECKS, deckId(host, username), out.stored);
           const room = applyRoomRules(previous, out.room);

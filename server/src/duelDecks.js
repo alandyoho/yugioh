@@ -69,8 +69,10 @@ export function isNormalDraw(duel, username) {
 //   stored   the player's private { startedAt, deck, mainDeck, extraDeck } or null
 //   loadDeck (name) => the saved deck document, for "start"
 //   rules    (deck) => the reasons it can't be used: the 2014 Forbidden & Limited list and deck sizes
+//   tokenPicture (key) => the Token picture a deck picked ({ key, name, file, small }) or null;
+//            "start" puts it on the board as board.token, so both players see that deck's Tokens
 // Returns { stored, room, result }.
-export function applyDeckRequest({ room, stored, username, request, loadDeck, random = Math.random, rules = deckProblems }) {
+export function applyDeckRequest({ room, stored, username, request, loadDeck, random = Math.random, rules = deckProblems, tokenPicture = () => null }) {
   const board = boardOf(room, username);
   if (!board) throw new DeckError(403, "You aren't in this duel");
   const startedAt = room.duel?.startedAt ?? null;
@@ -106,6 +108,8 @@ export function applyDeckRequest({ room, stored, username, request, loadDeck, ra
       room[board] = { ...(room[board] || {}), hand };
       result.dealt = hand.length;
     }
+    const token = saved.token ? tokenPicture(saved.token) : null;
+    room[board] = { ...(room[board] || {}), token: token ? { key: token.key, name: token.name, file: token.file, small: token.small } : null };
     stored = { startedAt, deck: request.deck, mainDeck, extraDeck };
   } else {
     if (!stored || stored.startedAt !== startedAt) throw new DeckError(409, 'Your Deck for this duel has not been dealt yet');

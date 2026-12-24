@@ -6,7 +6,7 @@ import { searchResultCardSize } from "./utils/cardSize"
 import { FlatList } from 'react-native-gesture-handler';
 import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
-import { retrieveCardsFromDeck, addCardsToDeck, deleteCard, removeCardsFromDeck, reorderDeckCards } from "../backend/methods"
+import { retrieveCardsFromDeck, addCardsToDeck, deleteCard, removeCardsFromDeck, reorderDeckCards, setDeckToken } from "../backend/methods"
 import SortableGrid from "./components/SortableGrid"
 import { FadeScaleImage, ShakingImage } from './ComplexComponents';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -25,6 +25,7 @@ import { DeckRulesNote, explainAddResult, StatusBadge } from "./DeckRulesNote"
 import { colors } from './ui/theme';
 import DeckStatsDialog from './components/DeckStatsDialog';
 import ShareDeckDialog from './components/ShareDeckDialog';
+import TokenPickerDialog from './components/TokenPickerDialog';
 // How search results can be sorted; ATK, DEF and Level only make sense for monsters.
 const SORTS = [
     { key: "relevance", label: "Best match" },
@@ -417,6 +418,10 @@ class MainDeckDeckConstructor extends Component {
                         paddingVertical: 20,
                     }} numberOfLines={1}>{this.props.selectedDeck}</Text>
                     </View>
+                    <TouchableOpacity onPress={() => this.setState({ tokenVisible: true })} style={[styles.headerIcon, { marginRight: 8 }]}
+                        accessibilityRole="button" accessibilityLabel="Deck Token picture" hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
+                        <Icon name="hexagon" size={18} color={colors.accent} />
+                    </TouchableOpacity>
                     <TouchableOpacity onPress={() => this.setState({ statsVisible: true })} style={[styles.headerIcon, { marginRight: 8 }]}
                         accessibilityRole="button" accessibilityLabel="Deck stats" hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
                         <Icon name="bar-chart-2" size={18} color={colors.accent} />
@@ -427,6 +432,12 @@ class MainDeckDeckConstructor extends Component {
                     </TouchableOpacity>
                 </View>
                 <DeckStatsDialog visible={!!this.state.statsVisible} deck={this.state.deck} name={this.props.selectedDeck} onClose={() => this.setState({ statsVisible: false })} />
+                {this.state.tokenVisible && <TokenPickerDialog deckName={this.props.selectedDeck} current={(this.state.deck && this.state.deck.token) || null}
+                    onPick={async token => {
+                        await setDeckToken({ username: this.props.user.username, deck: this.props.selectedDeck, token })
+                        this.setState(s => ({ deck: { ...(s.deck || {}), token } }))
+                    }}
+                    onClose={() => this.setState({ tokenVisible: false })} />}
                 {this.state.shareVisible && <ShareDeckDialog username={this.props.user.username} deck={this.props.selectedDeck} onClose={() => this.setState({ shareVisible: false })} />}
                 {this.state.shaking &&
                     <View style={styles.editBar}>
