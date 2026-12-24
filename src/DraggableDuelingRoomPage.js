@@ -718,6 +718,12 @@ class DraggableDuelingRoomPage extends Component {
                     done.push(`${step.reveal ? "Reveal" : "Choose"} ${lastPicks.map(p => p.card.name).join(", ")}`)
                     continue
                 }
+                if (step.do === "mill") {
+                    const r = await this.deckOp("mill", { count: step.n * times(step) })
+                    mine = { ...mine, graveyard: r.graveyard }
+                    done.push(describeStep(step))
+                    continue
+                }
                 if (step.do === "draw") {
                     const draws = step.n * times(step)
                     for (let i = 0; i < draws; i++) {
@@ -2780,8 +2786,7 @@ class DraggableDuelingRoomPage extends Component {
         } catch (error) {
             return Alert.alert("Couldn't change its position", error.message)
         }
-        // A Flip Summon starts its FLIP effect, when the app can carry it out.
-        if (flipSummon && /\bFLIP\b/.test(changed.desc || "")) this.offerActions(changed, ["m1", index])
+        // Its FLIP effect is offered by the flip trigger (server/shared/triggers.js), like any other flip.
     }
     flipCardPosition = async (location) => {
 

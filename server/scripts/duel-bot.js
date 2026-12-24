@@ -341,6 +341,7 @@ async function carryOut(card, effect, self, me) {
       return r.hand[r.hand.length - 1];
     },
     put: async (pile, c) => { await deckRequest('put', { pile, card: c, position: 'shuffle' }); },
+    mill: async (count) => { const r = await deckRequest('mill', { count }); botDeck = r.mainDeck || botDeck; decks.mainDeck = [...botDeck]; return r.graveyard; },
   };
   const asked = await payThenAsk(card, effect, self, io, decks);
   if (!asked) { log(`${card.name} couldn't be carried out.`); return null; }
@@ -396,6 +397,7 @@ async function useSpell(card, effect) {
       return r.hand[r.hand.length - 1];
     },
     put: async (pile, c) => { await deckRequest('put', { pile, card: c, position: 'shuffle' }); },
+    mill: async (count) => { const r = await deckRequest('mill', { count }); botDeck = r.mainDeck || botDeck; decks.mainDeck = [...botDeck]; return r.graveyard; },
   };
   const self = { card: me.st[slot], side: 'mine', zone: 'spelltraps', index: slot };
   const asked = await payThenAsk(card, effect, self, io, decks);
