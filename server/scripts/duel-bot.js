@@ -12,7 +12,7 @@
 // the same rules code as the duel screen (card restrictions, card effects). It writes the room the same way the drag-and-drop duel screen
 // does. It stops when the duel is over or the host leaves (room deleted).
 import { findResponses, applyResponse, applyModifiers } from '../shared/attack-responses.js';
-import { describeStep, leavesAfterUse, usedAlready, useEntry, triggeredEffects } from '../shared/card-actions.js';
+import { describeStep, leavesAfterUse, usedAlready, useEntry, triggeredEffects, usedWhileUp, markWhileUp } from '../shared/card-actions.js';
 import { findTriggers } from '../shared/triggers.js';
 import { phaseProblem } from '../shared/restrictions.js';
 import { SLOTS, atk, battle, chooseSummon, chooseExtraSummon, usableEffect, planEffect, runEffect, chooseAttack, choosePositionChanges } from './bot-brain.js';
@@ -106,7 +106,7 @@ async function useTriggers(before, tributed = []) {
   }
   if (before) found.push(...findTriggers(before, latest, { me: BOT, board: 'guestBoard' }));
   for (const { card, effect, self } of found) {
-    if (over() || usedAlready(latest.duel, BOT, card, effect, self)) continue;
+    if (over() || usedAlready(latest.duel, BOT, card, effect, self) || usedWhileUp(effect, { ...self, card })) continue;
     const plan = await planEffect({ card, effect, mine: structuredClone(latest.guestBoard), theirs: structuredClone(latest.hostBoard), self: { ...self, card }, me: BOT, opponent: HOST, mainDeck: botDeck, extraDeck: botExtra });
     if (!plan || plan.gain <= 0) { log(`${card.name}'s effect isn't worth it now.`); continue; }
     await carryOut(card, effect, { ...self, card }, structuredClone(latest.guestBoard));
@@ -241,6 +241,8 @@ async function carryOut(card, effect, self, me) {
   const duel = latest.duel;
   const used = duel ? useEntry(duel, BOT, card, effect, self) : null;
   if (used) fields['duel.used'] = [...(duel.used || []).filter((u) => u && (u.duel || u.turn === duel.turn)), used];
+  const once = markWhileUp(r.mine, effect, self);
+  if (once) fields[`guestBoard.${once.row}`] = once.list;
   await patch(fields);
   if (searched) await deckRequest('shuffle');
   log(`Used ${card.name}: ${r.done.map(describeStep).join('; ')}`);

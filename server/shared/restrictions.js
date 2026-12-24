@@ -479,3 +479,34 @@ export function restrictionLabels(card, turn, ctx) {
 }
 
 export { monstersOf };
+
+// ---- "cannot be Tributed" ----
+// Why this monster can't be Tributed (null if it can). use: 'summon' (for a Tribute Summon, of
+// summoning) or 'effect' (a card's cost or effect).
+//   "While this card is face-up on the field, it cannot be Tributed." (the Dustons, Summoner Monk)
+//   "This card cannot be Tributed for a Tribute Summon." (Nimble Musasabi, Fox Fire)
+//   "..., except for a Tribute Summon." (Level Eater), "... except for the Tribute Summon of a
+//   "Steelswarm" monster" / "of a Warrior-Type monster", "Cannot be Tributed by card effects"
+//   card.noTributeSummon: a Token made by an effect that says so (Scapegoat, Multiply).
+export function tributeBlock(card, use, summoning) {
+  if (!card) return null;
+  if (card.noTributeSummon && use === 'summon') {
+    const only = card.noTributeSummon !== true ? card.noTributeSummon : null;
+    if (!only || !summoning || !String(summoning.name || '').includes(only)) return `${card.name} can't be Tributed for a Tribute Summon.`;
+  }
+  const d = String(card.desc || '').replace(/\([^)]*\)/g, ' ');
+  const m = d.match(/(?:^|\.\s+|\n)(?:While this card is face-up on the field, it|This (?:face-up )?card(?: on the field)?|Cannot) (?:cannot )?be Tributed([^.]*)\./i);
+  if (!m) return null;
+  const rest = m[1].trim();
+  const no = `${card.name} can't be Tributed${use === 'summon' ? ' for this' : ''}.`;
+  if (/^by card effects/i.test(rest)) return use === 'effect' ? no : null;
+  if (/^for a Tribute Summon/i.test(rest)) return use === 'summon' ? no : null;
+  const except = rest.match(/^,?\s*except for (?:a|the) Tribute Summon(?: of (?:a|an) (?:"([^"]+)"|([A-Za-z]+)(?:-Type)?) monster)?/i);
+  if (except) {
+    if (use !== 'summon') return no;
+    if (!except[1] && !except[2]) return null;
+    const ok = except[1] ? String((summoning && summoning.name) || '').includes(except[1]) : summoning && summoning.race === except[2];
+    return ok ? null : `${card.name} can only be Tributed for ${except[1] ? `a "${except[1]}"` : `a ${except[2]}`} monster.`;
+  }
+  return no;
+}

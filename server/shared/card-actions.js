@@ -46,7 +46,8 @@
 //     Haunted): the server destroys the monster when the card leaves the field, and the other way
 //   banishOnLeave: the Special Summoned monster is banished when it leaves the field
 
-import { canBeTargeted, isUnaffected } from './restrictions.js';
+import { maxCounters, counterRules } from './counters.js';
+import { canBeTargeted, isUnaffected, tributeBlock } from './restrictions.js';
 
 const RACES = ['Aqua', 'Beast-Warrior', 'Beast', 'Dinosaur', 'Divine-Beast', 'Dragon', 'Fairy', 'Fiend', 'Fish',
   'Insect', 'Machine', 'Plant', 'Psychic', 'Pyro', 'Reptile', 'Rock', 'Sea Serpent', 'Spellcaster', 'Thunder',
@@ -75,7 +76,7 @@ const COUNT_PLACES = [
 export function parseCount(raw) {
   let text = String(raw || '').replace(/[.,]$/, '').trim();
   if (/^(?:Xyz )?Materials? attached to (?:it|this card)$/i.test(text)) return { self: 'materials', text };
-  if (/^(?:Spell )?Counters? on (?:it|this card)$/i.test(text)) return { self: 'counters', text };
+  if (/^(?:[A-Z][\w'-]*(?:[ -][A-Z][\w'-]*)? )?Counters? on (?:it|this card)$/i.test(text)) return { self: 'counters', text };
   // Soul Charge: "for each monster Special Summoned by this effect": the cards the step before moved.
   if (/^(?:monster|card)s? (?:Special Summoned|destroyed|banished|returned|sent to the (?:GY|Graveyard)) by this effect$/i.test(text)) return { moved: true, text };
   let except = null;
@@ -287,6 +288,19 @@ function plainClause(c, target) {
     const who = /opponent/i.test(m[1]) ? 'opponent' : 'me';
     const sign = /gain/i.test(m[1]) ? 1 : -1;
     return { do: 'lp', who, amount: 0, equalTo: m[3].toLowerCase(), original: !!m[2], sign, needsPick: true };
+  }
+  // Counters (counters.js): "place 1 Spell Counter on it", "remove 2 Spell Counters from this card"
+  // or "from your field" (a cost), "Tribute this card with 3 Spell Counters on it", "send this
+  // card with 2 or more Greed Counters to the GY" (it needs that many).
+  const KIND = "(?:[A-Z][\\w'-]*(?:[ -][A-Z][\\w'-]*)? )?[Cc]ounters?";
+  if ((m = c.match(new RegExp(`^place (\\d+|an?|one|two|three|four|five) ${KIND} on (?:it|this card)$`, 'i')))) return { do: 'counter', n: (NUMBERS[m[1].toLowerCase()] || Number(m[1])) };
+  if ((m = c.match(new RegExp(`^remove (\\d+|an?|one|two|three|four|five) ${KIND} from (it|this card|your (?:side of the )?field|a card you control|cards you control)$`, 'i')))) {
+    return { do: 'uncounter', n: (NUMBERS[m[1].toLowerCase()] || Number(m[1])), from: /^(it|this card)$/i.test(m[2]) ? 'self' : 'field', cost: true };
+  }
+  if ((m = c.match(new RegExp(`^(Tribute this card|send this card) with (\\d+|an?|one|two|three|four|five)(?: or more)? ${KIND}(?: on it)?((?: to the (?:GY|Graveyard))?)$`, 'i')))) {
+    const rest = plainClause(`${m[1]}${m[3]}`, target);
+    if (!rest || Array.isArray(rest)) return null;
+    return [{ do: 'needCounters', n: (NUMBERS[m[2].toLowerCase()] || Number(m[2])), cost: true }, { ...rest, cost: true }];
   }
   // "detach 1 material from this card" (an Xyz Monster's cost)
   if ((m = c.match(new RegExp(`^detach ${COUNT} (?:Xyz )?materials? from this card$`, 'i')))) return { do: 'detach', n: NUMBERS[m[1].toLowerCase()], cost: true };
@@ -558,6 +572,18 @@ export function usedAlready(duel, username, card, effect, self) {
   const perDuel = effect.limit.per === 'duel';
   return (duel.used || []).some((u) => u && u.by === username && u.key === key && (perDuel ? u.duel : u.turn === duel.turn));
 }
+// "once while this card is face-up": whether it's been used, and the board with the use recorded.
+export const usedWhileUp = (effect, self) => !!(effect && effect.whileUp && self && self.card && self.card.onceWhileUp);
+export function markWhileUp(board, effect, self) {
+  const row = self && ({ monsters: 'm1', spelltraps: 'st' })[self.zone];
+  if (!effect || !effect.whileUp || !row || !board || !board[row]) return null;
+  const slot = board[row][self.index];
+  const here = slot && slot.card ? slot.card : slot;
+  if (!here || !here.exists || here.id !== self.id) return null;
+  const list = [...board[row]];
+  list[self.index] = slot && slot.card ? { ...slot, card: { ...here, onceWhileUp: true } } : { ...here, onceWhileUp: true };
+  return { row, list };
+}
 // The entry to add to duel.used for a use of it.
 export function useEntry(duel, username, card, effect, self) {
   const key = limitKey(card, effect, self);
@@ -595,9 +621,13 @@ export function describeStep(step) {
 export const levelOf = (card) => Number(card && (card.levelNow != null ? card.levelNow : card.level)) || 0;
 
 const cache = new Map();
+// A Gemini monster in a duel is a Normal Monster until it's Normal Summoned again on the field
+// (card.geminiActive, set by "Gemini Summon"); until then it has no effects.
+export const isGemini = (card) => /Gemini/.test((card && card.type) || '');
+export const geminiAsleep = (card) => isGemini(card) && !!card.user && !card.geminiActive;
 export function parseActions(card) {
   const empty = { effects: [], steps: [], left: [] };
-  if (!card || !card.desc || /Normal Monster/.test(card.type || '')) return empty;
+  if (!card || !card.desc || /Normal Monster/.test(card.type || '') || geminiAsleep(card)) return empty;
   const key = `${card.id}|${card.name}|${card.desc.length}`;
   if (cache.has(key)) return cache.get(key);
   // Leave out notes in brackets, material lines and the "You can only use this effect once per turn" rules.
@@ -611,6 +641,12 @@ export function parseActions(card) {
   });
   text = text.replace(/\(from your (hand|GY|Graveyard)(?: or (?:GY|Graveyard|hand))?\)/gi, (m) => ` ⟨${/hand/i.test(m) ? 'hand' : ''}${/GY|Graveyard/i.test(m) ? 'gy' : ''}⟩ `)
     .replace(/\([^)]*\)/g, ' ').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim();
+  if (isGemini(card)) {
+    text = text.replace(/This card is treated as (?:a|an) Normal Monster while face-up on the field or in the (?:GY|Graveyard)\.\s*/i, '')
+      .replace(/While this card is (?:a Normal Monster|face-up) on the field, you can Normal Summon it to have it (?:become|be treated as) an Effect Monster with (?:this|these|the following) effects?[.:]?\s*/i, '')
+      // One effect after the reminder is written as a bullet: it's the card's text, not a choice.
+      .replace(/^\s*●\s*(?=[^●]*$)/, '');
+  }
   // The material line ("1 Tuner + 1+ non-Tuner monsters", "\"A\" + \"B\""): up to the monsters or
   // the closing quote, not into the first effect ("When this card is Synchro Summoned:").
   if (/Fusion|Synchro|XYZ|Xyz/.test(card.type || '')) text = text.replace(/^[^.:;]*?(?:\+[^.:;]*?(?:monsters?|")|monsters?)\s+(?=[A-Z])/, '');
@@ -622,6 +658,13 @@ export function parseActions(card) {
   text = text.replace(/^(Tribute (?:\d+|one|two)\b[^.;:]*)\.\s+(?=[A-Z])/, '$1; ');
   // "activate 1 of these effects. ● A. ● B.": each bullet is an effect of its own, after any cost
   // that comes before the choice ("discard 1 card, then activate 1 of these effects").
+  // "You can remove Bushido Counters from your field to activate these effects. ● 2 Counters: ..."
+  // (Gateway of the Six, The World Tree): each bullet's counters are its cost.
+  const payWith = text.match(/(?:^|\.\s+)You can remove (?:any number of )?(?:[A-Z][\w'-]*(?:[ -][A-Z][\w'-]*)? )?Counters? from (this card|your (?:side of the )?field) to activate (?:these|1 of these|the following) effects\.?/i);
+  if (payWith) {
+    const from = /this card/i.test(payWith[1]) ? 'this card' : 'your field';
+    text = text.replace(payWith[0], payWith[0].startsWith('.') ? '.' : '').replace(/●\s*(\d+) Counters?:\s*/g, (all, n) => `● Remove ${n} Counters from ${from}; `);
+  }
   let bullets = [];
   const bulletAt = text.indexOf('●');
   if (bulletAt >= 0) {
@@ -632,6 +675,8 @@ export function parseActions(card) {
     .filter((s) => !/^You can only (?:use (?!this effect of)|activate)|^Once per turn\.?$|^You can only control 1|^Cannot be Normal Summoned\/Set\.?$|^You can only Special Summon .* once per turn/i.test(s));
   const effects = [];
   const left = [];
+  // Counters placed by themselves are the server's (counters.js: applyCounterRule).
+  const byServer = new Set(counterRules(card).length ? sentences.filter((x) => /^Each time\b.*\bplace\b.*\bcounters?\b/i.test(x)) : []);
   const CHOOSE = /^(?:you can )?(?:activate|apply|use|choose) (?:1|one|either|1 of the following|1 of these)(?: of (?:these|the following)(?: effects?)?| effect)?[.;:]?$/i;
   let chooser = null;
   if (bullets.length && sentences.length && /\b(?:activate|apply|use|choose) (?:1|one|either)\b[^.]*effects?|\bof these effects\b/i.test(sentences[sentences.length - 1])) {
@@ -684,10 +729,22 @@ export function parseActions(card) {
   const ZERO_AFTER = /^(?:Its|Their) (ATK and DEF|ATK\/DEF|ATK|DEF) (?:become|becomes) 0\.?$/i;
   let previous = null; // the effect the sentence before made, if it made one
   for (const sentence of sentences) {
+    if (byServer.has(sentence)) continue;
     const plain = unmark(sentence).trim();
     const madeBefore = previous;
     previous = null;
     let z;
+    // 'They cannot be Tributed for a Tribute Summon.' (Scapegoat): the Tokens it made can't be.
+    if ((z = plain.match(/^(?:They|These Tokens|This Token) cannot be Tributed for a Tribute Summon(?:, unless it is for a "([^"]+)" monster)?\.?$/i))) {
+      const made = madeBefore && madeBefore.steps.find((st) => st.do === 'token');
+      if (made) { made.noTributeSummon = z[1] || true; previous = madeBefore; continue; }
+    }
+    // "This effect can only be used once while this card is face-up on the field." (Wind-Up
+    // monsters): card.onceWhileUp records the use until the card leaves the field.
+    if (/^This effect can (?:only be used|be used only) once while this card is face-up on the field\.?$/i.test(plain)) {
+      if (madeBefore) madeBefore.whileUp = true;
+      continue;
+    }
     if ((z = plain.match(THIS_LIMIT))) {
       if (madeBefore) madeBefore.limit = { hard: true, per: /Duel/i.test(z[1]) ? 'duel' : 'turn' };
       continue;
@@ -762,6 +819,7 @@ export function parseActions(card) {
       const tributed = when && when.trigger === 'tributed';
       const effect = { text: unmark(sentence), steps: got, note, from: tributed ? [] : usedFrom(sentence, card), ...(when ? { trigger: when.trigger, ...(when.how ? { how: when.how } : {}), ...(when.fromField ? { fromField: true } : {}) } : {}) };
       if (/^Once per turn\b/i.test(plain)) effect.limit = { per: 'turn' };
+      if (/^Once,? while this card is face-up on the field\b/i.test(plain)) effect.whileUp = true;
       effects.push(effect);
       previous = effect;
       if (note) left.push(note);
@@ -822,6 +880,9 @@ function describeStepOnly(step) {
 function describePlain(step) {
   if (step.do === 'detach') return `Detach ${plural(step.n, 'material')} from this card`;
   if (step.do === 'lasting') return `${step.text}, while this card is face-up`;
+  if (step.do === 'counter') return `Place ${plural(step.n, 'counter')} on this card`;
+  if (step.do === 'uncounter') return `Remove ${plural(step.n, 'counter')} from ${step.from === 'self' ? 'this card' : 'your cards'}`;
+  if (step.do === 'needCounters') return `This card needs ${step.n} or more counters on it`;
   if (step.do === 'token') {
     const t = step.token;
     return `Special Summon ${step.n === 1 ? `1 "${t.name}"` : `${step.n} "${t.name}s"`} (${t.race}/${t.attribute}/Level ${t.level}/ATK ${t.atk}/DEF ${t.def})${step.side === 'theirs' ? " to your opponent's field" : ''}${step.position ? ` in ${step.position === 'defense' ? 'Defense' : 'Attack'} Position` : ''}`;
@@ -908,6 +969,7 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
           const card = cardIn(row[i]);
           if (!exists(card) || !ok(card) || !targetable(card, side)) continue;
           if (zone === 'monsters' && !step.cost && isUnaffected(card, { by: source, own: board, other: side === 'mine' ? theirs : mine })) continue;
+          if (zone === 'monsters' && step.tribute && tributeBlock(card, 'effect')) continue;
           // Not the card being used, except as a Tribute (Lonefire Blossom can Tribute itself).
           // "Destroy all cards on the field" takes this card too (Black Rose Dragon, Heavy Storm).
           if (self && self.zone === zone && self.side === side && self.index === i && (!step.tribute || pick.notSelf) && !(pick.all && !pick.notSelf)) continue;
@@ -929,7 +991,7 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
 // ---- carrying out a step that doesn't touch a Deck ----
 const emptySlot = () => ({ card: { defenseMode: false, exists: false } });
 // What a card keeps only while it's on the field.
-export const FIELD_ONLY = ['originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'levelNow', 'levelUntil', 'gained'];
+export const FIELD_ONLY = ['originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp'];
 const leaving = (card) => {
   const out = { ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 };
   delete out.equippedTo; delete out.setTurn; delete out.xyzMaterials; delete out.controlTaken;
@@ -964,11 +1026,62 @@ const zeroed = (step, turn) => (!step.zero ? {} : {
   ...(step.zero.def ? { originalDef: 0 } : {}),
   ...(step.zero.thisTurn && turn ? { statsUntilTurn: turn } : {}),
 });
+const ROW = { monsters: 'm1', spelltraps: 'st' };
+// The face-up card of yours with the most counters: { side, row, index } or null.
+function mostCounters(board) {
+  let best = null;
+  for (const row of ['m1', 'st']) (board[row] || []).forEach((slot, index) => {
+    const c = cardIn(slot);
+    if (exists(c) && !c.set && (Number(c.counters) || 0) > 0 && (!best || c.counters > best.n)) best = { side: 'mine', row, index, n: Number(c.counters) };
+  });
+  return best;
+}
+// Why an effect's counter costs can't be paid ("This card has 1 counter; it needs 3."), or null.
+export function counterProblem({ mine, steps, self }) {
+  const card = self && self.card;
+  const has = Number(card && card.counters) || 0;
+  for (const step of steps || []) {
+    if ((step.do === 'needCounters' || (step.do === 'uncounter' && step.from === 'self')) && has < step.n) {
+      return `${card ? card.name : 'This card'} has ${has === 0 ? 'no counters' : has === 1 ? '1 counter' : `${has} counters`}; this needs ${step.n}.`;
+    }
+    if (step.do === 'uncounter' && step.from === 'field') {
+      let total = 0;
+      for (const row of ['m1', 'st']) for (const slot of (mine && mine[row]) || []) { const c = cardIn(slot); if (exists(c) && !c.set) total += Number(c.counters) || 0; }
+      if (total < step.n) return `Your cards have ${total === 0 ? 'no counters' : total === 1 ? '1 counter' : `${total} counters`}; this needs ${step.n}.`;
+    }
+  }
+  return null;
+}
+
 export function applyStep({ mine, theirs, step, picks, me, opponent, position, turn, self }) {
   const boards = { mine: copy(mine), theirs: copy(theirs) };
   const ownerSide = (card, fallback) => (card.user === me ? 'mine' : card.user === opponent ? 'theirs' : fallback);
   const toDeck = [];
   const result = { toDeck, summoned: [], placed: [], moved: 0, full: false };
+  // Counters (counters.js): on this card, up to its maximum, or taken off it (or off the card of
+  // yours with the most, for "from your field").
+  if (step.do === 'counter' || step.do === 'uncounter' || step.do === 'needCounters') {
+    if (step.do === 'needCounters') return { mine: boards.mine, theirs: boards.theirs, ...result };
+    if (step.do === 'uncounter' && step.from === 'field') {
+      let left = step.n;
+      for (let best = mostCounters(boards.mine); left > 0 && best; best = mostCounters(boards.mine)) {
+        const here = cardIn(boards.mine[best.row][best.index]);
+        const take = Math.min(left, best.n);
+        boards.mine[best.row][best.index] = { ...here, counters: best.n - take };
+        left -= take;
+        result.moved += take;
+      }
+      return { mine: boards.mine, theirs: boards.theirs, ...result };
+    }
+    const at = self && ROW[self.zone] ? { side: self.side || 'mine', row: ROW[self.zone], index: self.index } : null;
+    const here = at && cardIn(boards[at.side][at.row][at.index]);
+    if (!exists(here)) return { mine: boards.mine, theirs: boards.theirs, ...result };
+    const have = Number(here.counters) || 0;
+    const counters = step.do === 'counter' ? have + Math.max(0, Math.min(step.n, maxCounters(here) - have)) : Math.max(0, have - step.n);
+    boards[at.side][at.row][at.index] = { ...here, counters };
+    result.moved = Math.abs(counters - have);
+    return { mine: boards.mine, theirs: boards.theirs, ...result };
+  }
   // Tokens: new monsters in the free Monster Zones of that side (tokenRoom says whether they fit).
   if (step.do === 'token') {
     const side = step.side === 'theirs' ? 'theirs' : 'mine';
@@ -981,7 +1094,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
         race: t.race, attribute: t.attribute, level: t.level, atk: t.atk, def: t.def, desc: '',
         card_images: [{ image_url: '', image_url_small: '' }],
         exists: true, set: false, defensePosition: step.position === 'defense' || (!step.position && position === 'defense'),
-        specialSummoned: true, summonedTurn: turn, ...(owner ? { user: owner } : {}),
+        specialSummoned: true, summonedTurn: turn, ...(owner ? { user: owner } : {}), ...(step.noTributeSummon ? { noTributeSummon: step.noTributeSummon } : {}),
       };
       result.summoned.push(t.name);
       result.placed.push({ index: i, id: boards[side].m1[i].id });

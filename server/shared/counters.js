@@ -1,0 +1,261 @@
+// Counters (Spell Counters, Bushido Counters, Greed Counters...): how many a card on the field has
+// is card.counters, a number (a card only ever uses one kind). This file reads what puts
+// counters on cards by itself ("Each time a Spell Card is activated, place 1 Spell Counter on this
+// card", "(max. 3)") and the server places them as the duel goes (applyCounterRule). Effects that
+// place or remove counters themselves ("Place 1 Spell Counter on it", "remove 1 Spell Counter
+// from this card") are card-actions.js steps.
+
+const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
+const on = (slot) => { const c = cardIn(slot); return c && c.exists ? c : null; };
+const NUMBERS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5 };
+const KIND = "([A-Z][\\w'-]*(?:[ -][A-Z][\\w'-]*)?) Counters?";
+
+// The most counters a card can have ("(max. 3)"), or Infinity.
+export function maxCounters(card) {
+  const m = String((card && card.desc) || '').match(/\(max\.?\s*(\d+)\)/i);
+  return m ? Number(m[1]) : Infinity;
+}
+// The kind of counter a card uses ("Spell"), from its text, or null.
+export function counterKind(card) {
+  const m = String((card && card.desc) || '').match(new RegExp(`\\b${KIND}`));
+  return m && !/^Counter$/.test(m[1]) ? m[1] : null;
+}
+
+// What puts counters on this card by itself: [{ on, by, named, n, kind }]
+//   on: 'spell' (a Spell Card is activated), 'summon' (a monster is Summoned, or Set: rule.set),
+//       'normalDraw' (its controller's normal draw), 'draw' (any draw), 'banish' (a monster is
+//       banished), 'destroyed' (a face-up monster left the field for the GY), 'attack' (declared)
+//   by: 'any' | 'opponent' | 'me' (whose card, move or draw it is, from the counter card's side)
+//   named: an archetype or name the card's name must contain; race: its Type
+const cache = new Map();
+export function counterRules(card) {
+  const desc = String((card && card.desc) || '');
+  if (!/counter/i.test(desc)) return [];
+  const key = `${card.id}|${desc.length}`;
+  if (cache.has(key)) return cache.get(key);
+  const rules = [];
+  const place = `place (\\d|an?|one|two) (?:${KIND}|(counters?)) on (?:this card|it)`;
+  const kindOf = (m, i) => m[i] || '';
+  const count = (x) => NUMBERS[String(x).toLowerCase()];
+  for (const sentence of desc.split(/(?<=\.)\s+|\n+/)) {
+    let m;
+    const t = sentence.replace(/\(s\)/g, '').replace(/-Type\b/g, '');
+    if ((m = t.match(new RegExp(`^Each time (?:a|an|your opponent activates a|you activate a) (?:"([^"]+)" )?Spell Card(?: is activated)?(?: by your opponent)?, (?:immediately after it resolves, )?${place}`, 'i')))) {
+      const by = /your opponent activates|by your opponent/i.test(t) ? 'opponent' : /you activate/i.test(t) ? 'me' : 'any';
+      rules.push({ on: 'spell', by, named: m[1] || null, n: count(m[2]), kind: kindOf(m, 3) });
+    } else if ((m = t.match(new RegExp(`^Each time (?:a|an) (?:face-up )?(?:"([^"]+)" )?([A-Z][a-z]+(?: [A-Z][a-z]+)? )?monsters? (?:is|are) (Normal or Special|Normal|Special)? ?Summoned(?: or Set|\\/Set)?, ${place}`, 'i')))) {
+      const how = (m[3] || 'any').toLowerCase();
+      rules.push({ on: 'summon', by: 'any', named: m[1] || null, race: m[2] ? m[2].trim() : null, how, set: /or Set|\/Set/i.test(t), n: count(m[4]), kind: kindOf(m, 5) });
+    } else if ((m = t.match(new RegExp(`^Each time your opponent (Normal|Special) Summons a monster, ${place}`, 'i')))) {
+      rules.push({ on: 'summon', by: 'opponent', how: m[1].toLowerCase(), n: count(m[2]), kind: kindOf(m, 3) });
+    } else if ((m = t.match(new RegExp(`^Each time you draw a card for your normal draw(?: in your Draw Phase)?, ${place}`, 'i')))) {
+      rules.push({ on: 'normalDraw', by: 'me', n: count(m[1]), kind: kindOf(m, 2) });
+    } else if ((m = t.match(new RegExp(`^Each time (you|your opponent) draws? a card, ${place}`, 'i')))) {
+      rules.push({ on: 'draw', by: /opponent/i.test(m[1]) ? 'opponent' : 'me', n: count(m[2]), kind: kindOf(m, 3) });
+    } else if ((m = t.match(new RegExp(`^Each time (?:a|an) monsters? (?:is|are) banished, ${place}`, 'i')))) {
+      rules.push({ on: 'banish', by: 'any', n: count(m[1]), kind: kindOf(m, 2) });
+    } else if ((m = t.match(new RegExp(`^Each time (?:a|an) (?:face-up )?(?:"([^"]+)" )?([A-Z][a-z]+(?: [A-Z][a-z]+)? )?monsters? (?:on the field|(you control))? ?(?:is|are) destroyed(?: by battle or card effect)?, ${place}`, 'i')))) {
+      rules.push({ on: 'destroyed', by: m[3] ? 'me' : 'any', named: m[1] || null, race: m[2] ? m[2].trim() : null, n: count(m[4]), kind: kindOf(m, 5) });
+    } else if ((m = t.match(new RegExp(`^Each time (?:a|an) monsters? you control (?:is|are) sent to the (?:GY|Graveyard), ${place}`, 'i')))) {
+      rules.push({ on: 'destroyed', by: 'me', anyWay: true, n: count(m[1]), kind: kindOf(m, 2) });
+    } else if ((m = t.match(new RegExp(`^Each time (?:a|an) monster you control declares an attack, ${place}`, 'i')))) {
+      rules.push({ on: 'attack', by: 'me', n: count(m[1]), kind: kindOf(m, 2) });
+    }
+  }
+  cache.set(key, rules);
+  return rules;
+}
+
+
+// ---- Life Points "each time" ----
+// What changes Life Points by itself: [{ on, by, frame, race, who, amount }]
+//   who: 'me' (the card's controller), 'opponent', or 'actor' (the player who did it)
+//   frame: the kind of card ("Normal" Spell, "Synchro", "Xyz", "Machine" race for monsters)
+const lpCache = new Map();
+const LP_RULES = [
+  [/Each time a Spell Card is activated, gain (\d+) LP/i, (m) => ({ on: 'spell', by: 'any', who: 'me', amount: +m[1] })],
+  [/Each time a Normal Spell Card is activated, inflict (\d+) damage to your opponent/i, (m) => ({ on: 'spell', by: 'any', frame: 'Normal', who: 'opponent', amount: -m[1] })],
+  [/Each time a Spell Card is activated, immediately after it resolves, the player that activated it takes (\d+) damage/i, (m) => ({ on: 'spell', by: 'any', who: 'actor', amount: -m[1] })],
+  [/Each time a ([A-Z][a-z]+) monster is Special Summoned, while this card is already face-up[^:]*: Inflict (\d+) damage to your opponent/i, (m) => ({ on: 'summon', by: 'any', how: 'special', race: m[1], who: 'opponent', amount: -m[2] })],
+  [/Each time you Synchro Summon a Synchro Monster, inflict (\d+) damage to your opponent/i, (m) => ({ on: 'summon', by: 'me', frame: 'Synchro', who: 'opponent', amount: -m[1] })],
+  [/Each time a Synchro Monster is Special Summoned: Inflict (\d+) damage to the Summoning player/i, (m) => ({ on: 'summon', by: 'any', frame: 'Synchro', who: 'actor', amount: -m[1] })],
+  [/Each time a monster is Xyz Summoned: The Summoning player takes (\d+) damage/i, (m) => ({ on: 'summon', by: 'any', frame: 'Xyz', who: 'actor', amount: -m[1] })],
+  [/Each time you Xyz Summon: Inflict (\d+) damage to your opponent/i, (m) => ({ on: 'summon', by: 'me', frame: 'Xyz', who: 'opponent', amount: -m[1] })],
+];
+export function lpRules(card) {
+  const desc = String((card && card.desc) || '').replace(/\([^)]*\)/g, '');
+  if (!/Each time/i.test(desc)) return [];
+  const key = `${card.id}|${desc.length}`;
+  if (lpCache.has(key)) return lpCache.get(key);
+  const rules = [];
+  for (const [re, make] of LP_RULES) { const m = desc.match(re); if (m) { const r = make(m); r.amount = Number(r.amount); rules.push(r); } }
+  lpCache.set(key, rules);
+  return rules;
+}
+const kindFits = (card, rule) => {
+  if (rule.race && card.race !== rule.race) return false;
+  if (rule.frame === 'Normal') return card.race === 'Normal';
+  if (rule.frame) return new RegExp(rule.frame).test(card.type || '');
+  return true;
+};
+
+// What happened in one room update that can put counters on cards:
+// { spells: [{ by }], summons: [{ by, card, how }], normalDraw: username | null, banished: n }
+const BOARDS = [['hostBoard', 'host'], ['guestBoard', 'opponent']];
+const isSpell = (c) => /Spell/.test((c && c.type) || '');
+export function counterEvents(before, after) {
+  const events = { spells: [], summons: [], normalDraw: null, banished: 0, draws: [], destroyed: [], attacks: [] };
+  if (!before || !after || !before.duel || !after.duel || before.duel.startedAt !== after.duel.startedAt) return events;
+  for (const [board, who] of BOARDS) {
+    const was = before[board] || {}, now = after[board] || {};
+    const by = after[who];
+    const idsOn = (b, row) => new Set((b[row] || []).map(on).filter(Boolean).map((c) => c.id));
+    // A Spell face-up in a Spell & Trap Zone that wasn't there face-up before.
+    const shown = new Set();
+    (now.st || []).forEach((slot, i) => {
+      const c = on(slot);
+      if (!c || c.set || !isSpell(c)) return;
+      const old = on((was.st || [])[i]);
+      if (old && old.id === c.id && !old.set) return;
+      if (!old || old.id !== c.id) { if ((was.st || []).some((s) => { const o = on(s); return o && o.id === c.id && !o.set; })) return; }
+      shown.add(c.id);
+      events.spells.push({ by, card: c });
+    });
+    // A Spell played straight from the hand to the graveyard.
+    const inHand = (b, id) => (b.hand || []).filter((c) => c && c.id === id).length;
+    const gyWas = new Map(); for (const c of was.graveyard || []) if (c) gyWas.set(c.id, (gyWas.get(c.id) || 0) + 1);
+    const gySeen = new Map();
+    for (const c of now.graveyard || []) {
+      if (!c) continue;
+      const k = (gySeen.get(c.id) || 0) + 1; gySeen.set(c.id, k);
+      if (k <= (gyWas.get(c.id) || 0) || !isSpell(c) || shown.has(c.id) || idsOn(was, 'st').has(c.id)) continue;
+      if (inHand(now, c.id) < inHand(was, c.id)) events.spells.push({ by, card: c });
+    }
+    // A monster Summoned face-up: a card in a Monster Zone that wasn't anywhere in them before.
+    const before1 = idsOn(was, 'm1');
+    (now.m1 || []).forEach((slot) => {
+      const c = on(slot);
+      if (!c || c.set || before1.has(c.id) || c.controlTaken) return;
+      const fromHand = inHand(now, c.id) < inHand(was, c.id);
+      events.summons.push({ by, card: c, how: !!c.specialSummoned || !fromHand ? 'special' : 'normal' });
+    });
+    // Set face-down in a Monster Zone (for "Normal Summoned or Set").
+    (now.m1 || []).forEach((slot) => {
+      const c = on(slot);
+      if (c && c.set && !before1.has(c.id) && inHand(now, c.id) < inHand(was, c.id)) events.summons.push({ by, card: c, how: 'set' });
+    });
+    // Drawn: the Deck has fewer cards and the hand more.
+    const drawn = Math.min(Math.max(0, (Number(was.deckCount) || 0) - (Number(now.deckCount) || 0)), Math.max(0, (now.hand || []).length - (was.hand || []).length));
+    if (drawn && was.deckCount != null) events.draws.push({ by, n: drawn });
+    // Left the field for the graveyard: face-up monsters no longer in a Monster Zone that arrived in a graveyard.
+    const nowIds = idsOn(now, 'm1');
+    const arrivedGy = new Map();
+    for (const b of [after.hostBoard, after.guestBoard]) for (const c of (b && b.graveyard) || []) if (c) arrivedGy.set(c.id, (arrivedGy.get(c.id) || 0) + 1);
+    for (const b of [before.hostBoard, before.guestBoard]) for (const c of (b && b.graveyard) || []) if (c) arrivedGy.set(c.id, (arrivedGy.get(c.id) || 0) - 1);
+    (was.m1 || []).forEach((slot) => {
+      const c = on(slot);
+      if (!c || c.set || nowIds.has(c.id) || !((arrivedGy.get(c.id) || 0) > 0)) return;
+      arrivedGy.set(c.id, arrivedGy.get(c.id) - 1);
+      events.destroyed.push({ by, card: c });
+    });
+    const banishedBefore = (was.banishedZone || []).filter((c) => /Monster/.test((c && c.type) || '')).length;
+    const banishedNow = (now.banishedZone || []).filter((c) => /Monster/.test((c && c.type) || '')).length;
+    events.banished += Math.max(0, banishedNow - banishedBefore);
+  }
+  if (after.duel.drawnTurn === after.duel.turn && before.duel.drawnTurn !== after.duel.drawnTurn) events.normalDraw = after.duel.turnPlayer;
+  const pa = after.duel.pendingAttack, pb = before.duel.pendingAttack;
+  if (pa && pa.status === 'declared' && (!pb || pb.attackerId !== pa.attackerId || pb.status !== 'declared' || pb.at !== pa.at)) events.attacks.push({ by: pa.by });
+  return events;
+}
+
+// How many counters these events put on one card, by its rules.
+const fits = (card, rule) => (!rule.named || String(card.name).includes(rule.named)) && (!rule.race || card.race === rule.race);
+function earned(card, rules, events) {
+  let n = 0;
+  const owner = card.user;
+  const mineOrNot = (by, rule) => rule.by === 'any' || (rule.by === 'opponent' ? by !== owner : by === owner);
+  for (const rule of rules) {
+    if (rule.on === 'spell') n += rule.n * events.spells.filter((e) => e.card.id !== card.id && mineOrNot(e.by, rule) && fits(e.card, rule)).length;
+    if (rule.on === 'summon') {
+      n += rule.n * events.summons.filter((e) => mineOrNot(e.by, rule) && fits(e.card, rule)
+        && (e.how === 'set' ? rule.set : rule.how === 'any' || rule.how === 'normal or special' || rule.how === e.how)).length;
+    }
+    if (rule.on === 'normalDraw' && events.normalDraw && events.normalDraw === owner) n += rule.n;
+    if (rule.on === 'draw') n += rule.n * events.draws.filter((e) => mineOrNot(e.by, rule)).length;
+    if (rule.on === 'banish') n += rule.n * events.banished;
+    if (rule.on === 'destroyed') n += rule.n * events.destroyed.filter((e) => mineOrNot(e.by, rule) && fits(e.card, rule)).length;
+    if (rule.on === 'attack') n += rule.n * events.attacks.filter((e) => mineOrNot(e.by, rule)).length;
+  }
+  return n;
+}
+
+// The server's rule: places the counters these events earn on the face-up cards that were on the
+// field before them, up to each card's maximum, and logs it.
+export function applyCounterRule(previous, next) {
+  if (!next || !next.duel || next.duel.result) return next;
+  // Taking back a move puts cards back: nothing new happened.
+  const ev = next.duel.event;
+  if ((Array.isArray(ev) ? ev : [ev]).some((e) => e && e.kind === 'undo')) return next;
+  const events = counterEvents(previous, next);
+  if (!events.spells.length && !events.summons.length && !events.normalDraw && !events.banished && !events.draws.length && !events.destroyed.length && !events.attacks.length) return next;
+  const out = { ...next };
+  const lines = [];
+  // Life Points first: who gains or loses what, from the face-up cards already on the field.
+  const owners = { [next.host]: 'hostBoard', [next.opponent]: 'guestBoard' };
+  for (const [board] of BOARDS) {
+    for (const row of ['m1', 'st']) {
+      ((next[board] || {})[row] || []).forEach((slot, i) => {
+        const c = on(slot);
+        if (!c || c.set) return;
+        const rules = lpRules(c);
+        if (!rules.length) return;
+        const old = on(((previous[board] || {})[row] || [])[i]);
+        if (!old || old.id !== c.id || old.set) return;
+        const owner = c.user;
+        const other = owner === next.host ? next.opponent : next.host;
+        for (const rule of rules) {
+          const list = rule.on === 'spell' ? events.spells.filter((e) => e.card.id !== c.id) : rule.on === 'summon' ? events.summons.filter((e) => e.how !== 'set' && (rule.how !== 'special' || e.how === 'special')) : [];
+          for (const e of list) {
+            if (rule.by === 'me' && e.by !== owner) continue;
+            if (!kindFits(e.card, rule)) continue;
+            const whom = rule.who === 'me' ? owner : rule.who === 'opponent' ? other : e.by;
+            const b = owners[whom];
+            if (!b || !out[b]) continue;
+            const lp = Math.max(0, (Number(out[b].lifePoints) || 0) + rule.amount);
+            out[b] = { ...out[b], lifePoints: lp };
+            lines.push(`${c.name}: ${whom} ${rule.amount > 0 ? `gains ${rule.amount}` : `takes ${-rule.amount} damage`} (${lp} LP).`);
+          }
+        }
+      });
+    }
+  }
+  for (const [board] of BOARDS) {
+    const b = out[board];
+    if (!b) continue;
+    for (const row of ['m1', 'st']) {
+      (b[row] || []).forEach((slot, i) => {
+        const c = on(slot);
+        if (!c || c.set) return;
+        const rules = counterRules(c);
+        if (!rules.length) return;
+        // It was already on the field, face-up, before this update.
+        const old = on(((previous[board] || {})[row] || [])[i]);
+        if (!old || old.id !== c.id || old.set) return;
+        const have = Number(c.counters) || 0;
+        const add = Math.min(earned(c, rules, events), maxCounters(c) - have);
+        if (add <= 0) return;
+        if (out[board] === b) out[board] = { ...b, [row]: [...b[row]] };
+        else if (out[board][row] === b[row]) out[board] = { ...out[board], [row]: [...b[row]] };
+        const updated = { ...c, counters: have + add };
+        out[board][row][i] = slot && slot.card ? { ...slot, card: updated } : updated;
+        const kind = rules[0].kind ? `${rules[0].kind} ` : '';
+        lines.push(`${c.name} got ${add === 1 ? `a ${kind}Counter` : `${add} ${kind}Counters`} (${have + add}).`);
+      });
+    }
+  }
+  if (lines.length) {
+    const at = Date.now();
+    out.duel = { ...next.duel, log: [...(next.duel.log || []), ...lines.map((text) => ({ at, text }))].slice(-200) };
+  }
+  return out;
+}

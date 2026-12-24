@@ -17,7 +17,7 @@ import { findResponses, applyResponse, applyModifiers } from "../server/shared/a
 import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boostTargets, canBoost, battleStats } from "../server/shared/stats"
 import { findBattleTricks, useBattleTrick } from "../server/shared/battle-tricks"
 import DamageStepDialog from "./DuelingRoomPageComponents/DamageStepDialog"
-import { parseActions, describeStep, candidates, unpaidTribute, tokenRoom, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, triggeredEffects } from "../server/shared/card-actions"
+import { parseActions, isGemini, describeStep, candidates, unpaidTribute, tokenRoom, counterProblem, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
 import { findTriggers } from "../server/shared/triggers"
 import { withTokenPictures, boardTokenPicture } from "./utils/tokens"
 import ActionPickDialog from "./DuelingRoomPageComponents/ActionPickDialog"
@@ -26,7 +26,7 @@ import PickCardsDialog from "./DuelingRoomPageComponents/PickCardsDialog"
 import ReplayDialog from "./DuelingRoomPageComponents/ReplayDialog"
 import StatBadge from "./DuelingRoomPageComponents/StatBadge"
 import { canAttack, resolveBattle, battleWrite } from "./utils/battle"
-import { attackProblems, attacksDirectly, phaseProblem, summonProblems, locksFromUsing, activeLocks, describeRestrictions } from "../server/shared/restrictions"
+import { attackProblems, attacksDirectly, phaseProblem, summonProblems, locksFromUsing, activeLocks, describeRestrictions, tributeBlock } from "../server/shared/restrictions"
 import RestrictionTag from "./DuelingRoomPageComponents/RestrictionTag"
 import SideMenu from "./ComplexComponents/SideMenuWithButton"
 import CustomSideMenu from "./SideMenu"
@@ -593,6 +593,11 @@ class DraggableDuelingRoomPage extends Component {
         let mine = this.state[thisBoard]
         let theirs = this.state[thatBoard]
         const done = []
+        // Cancelling before anything but its costs happened gives the costs back (counters, LP,
+        // materials, cards from the field or hand), not ones that took cards from the Deck.
+        const start = { mine, theirs }
+        let stepsDone = 0
+        const undoable = (st) => st.cost && (["uncounter", "needCounters", "detach", "lp"].includes(st.do) || (st.do === "move" && st.pick && !st.pick.from.some(z => z === "deck" || z === "extraDeck")))
         const stop = (message) => Object.assign(new Error(message || ""), { quiet: !message })
         // The cards the last step chose, for "equal to its ATK" and "for each monster Special
         // Summoned by this effect".
@@ -603,9 +608,12 @@ class DraggableDuelingRoomPage extends Component {
             // Several Tributes (Elemental Burst) are checked together, before any is paid.
             const unpaid = unpaidTribute({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, steps: effect.steps, self, source: card })
             if (unpaid) throw stop(`There's nothing for "${unpaid}".`)
+            const noCounters = counterProblem({ mine, steps: effect.steps, self })
+            if (noCounters) throw stop(noCounters)
             const noRoom = tokenRoom({ mine, theirs, steps: effect.steps })
             if (noRoom) throw stop(`There's no room to ${noRoom.charAt(0).toLowerCase()}${noRoom.slice(1)}.`)
-            for (const step of effect.steps) {
+            for (const [stepIndex, step] of effect.steps.entries()) {
+                stepsDone = stepIndex
                 if (step.do === "fusion") {
                     // Choose the Fusion Monster, then its materials; the materials go to the graveyard.
                     const look = { mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, self }
@@ -641,6 +649,15 @@ class DraggableDuelingRoomPage extends Component {
                     continue
                 }
                 // Tokens (Scapegoat): placed in the free Monster Zones, in the position the card says or one you choose.
+                // Counters (server/shared/counters.js): placed on or taken off this card (or your cards).
+                if (step.do === "counter" || step.do === "uncounter" || step.do === "needCounters") {
+                    const r = applyStep({ mine, theirs, step, picks: [], me, opponent: them, turn: this.state.duel && this.state.duel.turn, self })
+                    if (step.do !== "needCounters") await this.writeBoards(r.mine, r.theirs, { mine, theirs })
+                    mine = r.mine
+                    theirs = r.theirs
+                    if (step.do !== "needCounters") done.push(describeStep(step))
+                    continue
+                }
                 if (step.do === "token") {
                     let position = step.position
                     if (!position) position = await this.askPosition(step.token.name)
@@ -786,6 +803,11 @@ class DraggableDuelingRoomPage extends Component {
             }
         } catch (error) {
             if (!error.quiet) Alert.alert(`Couldn't finish ${card.name}`, error.message)
+            if (error.quiet && done.length && effect.steps.slice(0, stepsDone).every(undoable)) {
+                await this.writeBoards(start.mine, start.theirs, { mine, theirs }).catch(() => { })
+                done.length = 0
+                tributed.length = 0
+            }
         }
         if (done.length) {
             const { duel } = this.state
@@ -796,6 +818,8 @@ class DraggableDuelingRoomPage extends Component {
             // Once per turn: remember the use (the server keeps this turn's and "once per Duel" ones).
             const used = duel ? useEntry(duel, me, card, effect, self) : null
             if (used) fields["duel.used"] = [...(duel.used || []).filter(u => u && (u.duel || u.turn === duel.turn)), used]
+            const once = markWhileUp(this.state[this.state.thisBoard], effect, self)
+            if (once) fields[`${this.state.thisBoard}.${once.row}`] = once.list
             await this.updateDuel(fields).catch(() => { })
         }
         this.runningEffect = false
@@ -803,6 +827,7 @@ class DraggableDuelingRoomPage extends Component {
     }
     // "Once per turn", "You can only use 1 Redox effect per turn": why it can't be used again, or null.
     limitProblem = (card, effect, self) => {
+        if (usedWhileUp(effect, self)) return "This effect can only be used once while this card is face-up on the field. You've used it already."
         if (!this.state.duel || !usedAlready(this.state.duel, this.props.user.username, card, effect, self)) return null
         const limit = effect.limit
         const why = limit.shared === "effect" ? `You can only use 1 "${card.name}" effect per turn.`
@@ -1915,6 +1940,20 @@ class DraggableDuelingRoomPage extends Component {
         const options = ["Cancel", ...materials.map(m => m.name)]
         showActionSheet({ title: "Detach which material?", options, cancelButtonIndex: 0, tintColor: colors.accent }, index => index !== 0 && detach(index - 1))
     }
+    // A Gemini Summon is the turn's Normal Summon: the monster gets its effects until it leaves the field.
+    geminiSummon = async (card, zoneLocation) => {
+        const [zone, index] = zoneLocation
+        if (zone !== "m1") return
+        if (!(await this.confirmNormalSummon())) return
+        const board = this.state.thisBoard
+        const m1 = [...this.state[board].m1]
+        const slot = m1[index]
+        const here = slot && slot.card ? slot.card : slot
+        if (!here || !here.exists || here.id !== card.id) return
+        const updated = { ...here, geminiActive: true }
+        m1[index] = slot && slot.card ? { ...slot, card: updated } : updated
+        await this.updateDuel({ [`${board}.m1`]: m1, ...this.normalSummonField(card, false) })
+    }
     // ---- One Normal Summon or Set per turn ----
     // duel.normalSummon records the turn's Normal Summon or Set (a Set's name stays hidden).
     // Light checking: a second one asks first, since cards like Double Summon allow it.
@@ -1944,7 +1983,7 @@ class DraggableDuelingRoomPage extends Component {
     // Tribute. A monster in the zone it was dropped on is chosen to start with.
     beginTributeSummon = (card, index, set) => {
         const m1 = this.state[this.state.thisBoard].m1
-        const own = (i) => m1[i] && m1[i].exists && m1[i].user === this.props.user.username
+        const own = (i) => m1[i] && m1[i].exists && m1[i].user === this.props.user.username && !tributeBlock(m1[i], "summon", card)
         Haptics.impactAsync("medium")
         this.setState({ tributeSummon: { card, index, set, needed: tributesNeeded(card), chosen: own(index) ? [index] : [] } })
     }
@@ -1956,6 +1995,8 @@ class DraggableDuelingRoomPage extends Component {
         }
         const card = this.state[thisBoard].m1[index]
         if (!card || !card.exists) return
+        const blocked = tributeBlock(card, "summon", tributeSummon.card)
+        if (blocked) return Alert.alert("Can't Tribute it", blocked)
         Haptics.selectionAsync()
         this.setState({ tributeSummon: { ...tributeSummon, chosen: [...tributeSummon.chosen, index] } })
     }
@@ -2411,6 +2452,8 @@ class DraggableDuelingRoomPage extends Component {
             if (canUseEffect) options.push("Use Effect")
             options.push(...pileMoves)
             if (canDetach) options.push("Detach Material")
+            // A Gemini monster face-up on your field: Normal Summon it again to give it its effects.
+            if (isOnField && zoneLocation && zoneLocation[0] === "m1" && !examinedCard.set && isGemini(examinedCard) && !examinedCard.geminiActive) options.push("Gemini Summon")
             if (canHoldCounters) options.push("Add Counter")
             if (canHoldCounters && !hasZeroCounters) options.push("Remove Counter")
             options.push("Examine")
@@ -2426,6 +2469,8 @@ class DraggableDuelingRoomPage extends Component {
                             this.movePileCard(examinedCard, where, options[index])
                         } else if (options[index] === "Use Effect") {
                             this.useCardEffect(examinedCard, zoneLocation)
+                        } else if (options[index] === "Gemini Summon") {
+                            this.geminiSummon(examinedCard, zoneLocation)
                         } else if (options[index] === "Detach Material") {
                             this.detachXyzMaterial(zoneLocation, examinedCard)
                         } else if (options[index] === "Add Counter") {
