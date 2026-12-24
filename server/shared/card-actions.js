@@ -296,6 +296,20 @@ function plainClause(c, target) {
   }
   if ((m = c.match(/^each player gains (\d+) (?:LP|Life Points)$/i))) return [{ do: 'lp', who: 'me', amount: Number(m[1]) }, { do: 'lp', who: 'opponent', amount: Number(m[1]) }];
   // "Tribute 1 monster", "Tribute 1 face-up Plant monster" (a cost, from your field)
+  // "It gains ATK equal to the total ATK of all Level 2 or lower monsters you currently control"
+  // (Junk Warrior): this card gains it while it stays on the field (card.gained).
+  if ((m = c.match(/^(?:it|this card) gains (ATK|DEF) equal to the (?:total|combined) (ATK|DEF) of (all .+?)$/i))) {
+    const pick = pickOf(m[3].replace(/\bcurrently\s+/i, ''), { from: ['field'] });
+    if (!pick || !pick.all || !pick.from.every((z) => z === 'monsters')) return null;
+    return { do: 'gain', stat: m[1].toLowerCase(), totalOf: m[2].toLowerCase(), pick };
+  }
+  // "Tribute 1 each of WIND, WATER, FIRE, and EARTH monsters" (Elemental Burst): one Tribute per kind.
+  if ((m = c.match(/^Tribute 1 each of (.+) monsters$/i))) {
+    const kinds = m[1].split(/,\s*(?:and\s+)?|\s+and\s+/).map((k) => k.trim()).filter(Boolean);
+    const steps = kinds.map((k) => pickOf(`1 ${k} monster`, { from: ['field'], side: 'mine' }));
+    if (kinds.length < 2 || steps.some((p) => !p || p.side !== 'mine' || !p.from.every((z) => z === 'monsters'))) return null;
+    return steps.map((pick) => ({ do: 'move', pick, to: 'graveyard', cost: true, tribute: true }));
+  }
   if ((m = c.match(/^Tribute (.+)$/)) && !/^this card$/i.test(m[1])) {
     // 'Tribute 2 "Cyber Dragons"': a name with no "monsters" after it.
     const what = m[1].replace(/^(\d+) ("[^"]+")$/, '$1 $2 monsters');
@@ -572,6 +586,9 @@ export function parseActions(card) {
   if (/Fusion|Synchro|XYZ|Xyz/.test(card.type || '')) text = text.replace(/^[^.:;]*?(?:\+[^.:;]*?(?:monsters?|")|monsters?)\s+(?=[A-Z])/, '');
   // "Tribute 2 "Cyber Dragons". Special Summon 1 ..." (Photon Generator Unit): a Tribute written
   // as a sentence of its own is the cost of the next.
+  // "Tribute 1 monster to activate this card. Destroy ..." (Tyrant's Temper, Elemental Burst): the
+  // cost of the sentence after it.
+  text = text.replace(/^((?:Tribute|Send|Discard|Banish|Remove from play) [^.;:]*?) to activate this card\.\s+(?=[A-Z])/, '$1; ');
   text = text.replace(/^(Tribute (?:\d+|one|two)\b[^.;:]*)\.\s+(?=[A-Z])/, '$1; ');
   // "activate 1 of these effects. ● A. ● B.": each bullet is an effect of its own, after any cost
   // that comes before the choice ("discard 1 card, then activate 1 of these effects").
@@ -774,6 +791,7 @@ function describeStepOnly(step) {
 }
 function describePlain(step) {
   if (step.do === 'detach') return `Detach ${plural(step.n, 'material')} from this card`;
+  if (step.do === 'gain') return `This card gains ${step.stat.toUpperCase()} equal to the total ${step.totalOf.toUpperCase()} of ${describeWhich(step.pick)} ${describeFrom(step.pick)}`;
   if (step.do === 'level') return `The Levels of all ${step.ofWords} monsters on the field become the Level of ${describeWhich(step.pick)} ${describeFrom(step.pick)}, until the End Phase`;
   if (step.do === 'choose') return `Choose ${describeWhich(step.pick)} ${describeFrom(step.pick)}`;
   if (step.do === 'lp' && step.equalTo) {
@@ -814,6 +832,21 @@ function describeSimple(step) {
 // ---- the cards a step can be used on ----
 const exists = (c) => !!(c && c.exists);
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
+// Whether the effect's Tributes can all be paid before any is: several Tributes in a row
+// (Elemental Burst's WIND, WATER, FIRE and EARTH monster) need a different monster each. The
+// first one that can't be paid ("Tribute 1 FIRE monster"), or null.
+export function unpaidTribute({ mine, theirs, mainDeck = [], extraDeck = [], steps, self }) {
+  const used = new Set();
+  for (const step of steps) {
+    if (!step.tribute || !step.cost || !step.pick || step.pick.self || step.pick.all) continue;
+    const options = candidates({ mine, theirs, mainDeck, extraDeck, step, self }).filter((o) => !used.has(o.key));
+    const n = step.pick.n || 1;
+    if (options.length < n) return describeStep(step);
+    options.slice(0, n).forEach((o) => used.add(o.key));
+  }
+  return null;
+}
+
 export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, self }) {
   // An effect that targets can't choose a face-up card that "can't be targeted" (Obelisk);
   // "your opponent cannot target" only stops the other player's effects. See restrictions.js.
@@ -858,7 +891,7 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
 // ---- carrying out a step that doesn't touch a Deck ----
 const emptySlot = () => ({ card: { defenseMode: false, exists: false } });
 // What a card keeps only while it's on the field.
-export const FIELD_ONLY = ['originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'levelNow', 'levelUntil'];
+export const FIELD_ONLY = ['originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'levelNow', 'levelUntil', 'gained'];
 const leaving = (card) => {
   const out = { ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 };
   delete out.equippedTo; delete out.setTurn; delete out.xyzMaterials; delete out.controlTaken;
@@ -880,11 +913,22 @@ const zeroed = (step, turn) => (!step.zero ? {} : {
   ...(step.zero.def ? { originalDef: 0 } : {}),
   ...(step.zero.thisTurn && turn ? { statsUntilTurn: turn } : {}),
 });
-export function applyStep({ mine, theirs, step, picks, me, opponent, position, turn }) {
+export function applyStep({ mine, theirs, step, picks, me, opponent, position, turn, self }) {
   const boards = { mine: copy(mine), theirs: copy(theirs) };
   const ownerSide = (card, fallback) => (card.user === me ? 'mine' : card.user === opponent ? 'theirs' : fallback);
   const toDeck = [];
   const result = { toDeck, summoned: [], placed: [], moved: 0, full: false };
+  // picks: the monsters whose ATK (or DEF) is added up; self: where this card is.
+  if (step.do === 'gain') {
+    const total = picks.reduce((n, p) => n + (Number(p.card && p.card[step.totalOf]) || 0), 0);
+    const at = self && self.zone === 'monsters' ? self : null;
+    const here = at && cardIn(boards[at.side || 'mine'].m1[at.index]);
+    if (!exists(here) || here.set || !total) return { mine: boards.mine, theirs: boards.theirs, ...result };
+    const gained = { atk: 0, def: 0, ...(here.gained || {}) };
+    gained[step.stat] += total;
+    boards[at.side || 'mine'].m1[at.index] = { ...here, gained };
+    return { mine: boards.mine, theirs: boards.theirs, ...result };
+  }
   if (step.do === 'level') {
     const chosen = picks[0] && cardIn(boards[picks[0].side].m1[picks[0].index]);
     const level = chosen && levelOf(chosen);
