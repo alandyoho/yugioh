@@ -15,6 +15,7 @@ import { findResponses, applyResponse, applyModifiers } from '../shared/attack-r
 import { describeStep, leavesAfterUse, usedAlready, useEntry, triggeredEffects, usedWhileUp, markWhileUp } from '../shared/card-actions.js';
 import { findTriggers } from '../shared/triggers.js';
 import { findSummonResponses, applySummonResponse } from '../shared/summon-responses.js';
+import { findActivationResponses, applyActivationResponse, activationKind } from '../shared/activation-responses.js';
 import { phaseProblem } from '../shared/restrictions.js';
 import { SLOTS, atk, battle, chooseSummon, chooseExtraSummon, usableEffect, planEffect, runEffect, chooseAttack, choosePositionChanges } from './bot-brain.js';
 import { withCurrentStats, battleStats } from '../shared/stats.js';
@@ -105,6 +106,40 @@ async function waitOnSummon() {
 }
 // Your Summon, and the bot has a set card that could answer it: it uses one the app carries
 // out when the monster is worth it (1500+ ATK, or Torrential Tribute with you ahead on monsters).
+// Before the bot's card's effect: you may negate it (duel.pendingActivation; the server
+// answers at once when you have nothing that could). True when it was negated.
+async function negatedByYou(card, self) {
+  const duel = latest.duel;
+  if (!duel || duel.result) return false;
+  const at = Date.now();
+  const zone = self && self.zone;
+  await api.update('rooms', HOST, { 'duel.pendingActivation': { by: BOT, board: 'guestBoard', kind: activationKind(card), name: card.name, id: card.id, zone, index: self ? self.index : null, at, turn: duel.turn }, 'duel.activationAnswer': null });
+  let told = false;
+  for (let i = 0; !roomGone && !over(); i++) {
+    const a = latest.duel && latest.duel.activationAnswer;
+    if (a && a.at === at) {
+      if (a.negated) log(`${card.name} was negated by ${a.name || 'your card'}.`);
+      return !!a.negated;
+    }
+    if (!told && i > 2) { told = true; log(`Waiting for you to respond to ${card.name}.`); }
+    await sleep(700);
+    if (i % 5 === 4) latest = (await getDoc(api, 'rooms', HOST)) || latest;
+  }
+  return false;
+}
+// Your card's activation, and the bot could negate it: it does when the card it negates with
+// costs little (Solemn Judgment only while it has 4000+ LP).
+async function answerActivation(pending) {
+  const me = latest.guestBoard;
+  const option = findActivationResponses({ board: me, duel: latest.duel, pending }).find((o) => o.entry && (o.entry.pay !== 'half' || (Number(me.lifePoints) || 0) >= 4000));
+  if (!option) return patch({ 'duel.pendingActivation': null, 'duel.activationAnswer': { at: pending.at, by: BOT, negated: false }, 'duel.event': { by: BOT, kind: 'noActivationResponse' } });
+  const discard = option.entry.discard ? [...me.hand].filter((c) => c.id !== option.card.id && (option.entry.discard !== 'Spell' || /Spell/.test(c.type || ''))).sort((a, b) => (Number(a.atk) || 0) - (Number(b.atk) || 0))[0] : null;
+  const r = applyActivationResponse({ option, responder: structuredClone(me), activator: structuredClone(latest.hostBoard), pending, discard, names: { responder: BOT, activator: HOST } });
+  const fields = { 'duel.pendingActivation': null, 'duel.activationAnswer': { at: pending.at, by: BOT, negated: r.negated, name: option.card.name }, 'duel.event': { by: BOT, kind: 'negatedActivation', name: option.card.name, target: pending.name } };
+  for (const key of ['m1', 'st', 'hand', 'graveyard', 'lifePoints']) { fields[`guestBoard.${key}`] = r.responder[key]; fields[`hostBoard.${key}`] = r.activator[key]; }
+  log(`Negated ${pending.name} with ${option.card.name}.`);
+  return patch(fields);
+}
 async function answerSummon(pending) {
   const options = findSummonResponses({ board: latest.guestBoard, duel: latest.duel, pending }).filter((o) => o.entry);
   const count = (b) => SLOTS.filter((i) => b.m1[i] && (b.m1[i].card ? b.m1[i].card : b.m1[i]).exists).length;
@@ -257,6 +292,8 @@ async function carryOut(card, effect, self, me) {
     },
     put: async (pile, c) => { await deckRequest('put', { pile, card: c, position: 'shuffle' }); },
   };
+  if (await negatedByYou(card, self)) return null;
+  me = structuredClone(latest.guestBoard);
   const r = await runEffect({ card, effect, mine: me, theirs: structuredClone(latest.hostBoard), self, me: BOT, opponent: HOST, io, decks, turn: latest.duel && latest.duel.turn });
   if (!r || !r.done.length) { log(`${card.name} couldn't be carried out.`); return null; }
   const fields = {};
@@ -308,6 +345,7 @@ async function useSpell(card, effect) {
     put: async (pile, c) => { await deckRequest('put', { pile, card: c, position: 'shuffle' }); },
   };
   const self = { card: me.st[slot], side: 'mine', zone: 'spelltraps', index: slot };
+  if (await negatedByYou(card, self)) return;
   const r = await runEffect({ card, effect, mine: me, theirs: structuredClone(latest.hostBoard), self, me: BOT, opponent: HOST, io, decks });
   const mine = r ? r.mine : me;
   const theirs = r ? r.theirs : latest.hostBoard;
@@ -578,6 +616,7 @@ const over = () => !!(latest.duel && latest.duel.result);
 let announced = '';
 let answering = null;
 let answeringSummon = null; // the .at of the last Summon answered
+let answeringActivation = null;
 let ticks = 0;
 // The room as the bot last looked at it in your turn, to see what happened to its cards since
 // (your Dark Hole destroys its Sangan: it searches, as you would).
@@ -602,6 +641,13 @@ while (!roomGone && !over() && turns < TURNS) {
   if (roomGone || over()) break;
   const duel = latest.duel;
   if (!duel) continue;
+  const activation = duel.pendingActivation;
+  if (activation && activation.by === HOST && activation.at !== answeringActivation) {
+    answeringActivation = activation.at;
+    try { await answerActivation(activation); } catch (err) { log('Answering the activation failed:', err.message); }
+    latest = (await getDoc(api, 'rooms', HOST)) || latest;
+    continue;
+  }
   const summon = duel.pendingSummon;
   if (summon && summon.by === HOST && summon.at !== answeringSummon) {
     answeringSummon = summon.at;
@@ -659,7 +705,7 @@ const redealt = await deckRequest('start', { deck: DECK });
 botDeck = redealt.mainDeck || [];
 botExtra = redealt.extraDeck || [];
 log(`Rematch! Drew opening hand: ${(redealt.hand || []).map((c) => c.name).join(', ')}`);
-turns = 0; announced = ''; answering = null; answeringSummon = null; watched = null;
+turns = 0; announced = ''; answering = null; answeringSummon = null; answeringActivation = null; watched = null;
 latest = (await getDoc(api, 'rooms', HOST)) || latest;
 }
 ws.close();
