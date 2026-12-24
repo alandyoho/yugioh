@@ -614,6 +614,9 @@ class DraggableDuelingRoomPage extends Component {
             if (noRoom) throw stop(`There's no room to ${noRoom.charAt(0).toLowerCase()}${noRoom.slice(1)}.`)
             for (const [stepIndex, step] of effect.steps.entries()) {
                 stepsDone = stepIndex
+                // "..., and if you do, ...": only if the step before moved a card.
+                const prev = effect.steps[stepIndex - 1]
+                if (step.ifDone && prev && (prev.do === "move" || prev.do === "token") && lastMoved === 0) break
                 if (step.do === "fusion") {
                     // Choose the Fusion Monster, then its materials; the materials go to the graveyard.
                     const look = { mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, self }
