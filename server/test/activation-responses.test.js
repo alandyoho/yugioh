@@ -53,3 +53,22 @@ test('Solemn Judgment pays half; Divine Wrath destroys the monster', () => {
   const r2 = applyActivationResponse({ option: sj, responder: guest, activator: { ...empty(), st: (() => { const a = Array(7).fill(null); a[2] = pot; return a; })() }, pending: sp, names: { responder: 'bob', activator: 'ann' } });
   assert.equal(r2.responder.lifePoints, 2500);
 });
+
+test("Effect Veiler from the hand negates a monster's effect during the opponent's Main Phase", () => {
+  const host = empty(); host.m1[1] = { card: { id: 77, name: 'Sangan', type: 'Effect Monster', exists: true, user: 'ann' } };
+  const guest = empty(); guest.hand = [{ id: 8, name: 'Effect Veiler', type: 'Tuner Monster', user: 'bob' }];
+  const p = pending({ kind: 'monster', name: 'Sangan', id: 77, zone: 'monsters', index: 1 });
+  const [opt] = findActivationResponses({ board: guest, duel: { turn: 3, turnPlayer: 'ann', phase: 'main1' }, pending: p });
+  assert.equal(opt.from, 'hand');
+  const r = applyActivationResponse({ option: opt, responder: guest, activator: host, pending: p, names: { responder: 'bob', activator: 'ann' } });
+  assert.equal(r.negated, true);
+  assert.equal(r.activator.m1[1].card.negated, 3);
+  assert.equal(r.activator.m1[1].card.exists, true);
+  assert.deepEqual(r.responder.graveyard.map((c) => c.name), ['Effect Veiler']);
+  assert.equal(r.responder.hand.length, 0);
+  // Not in the Battle Phase, not against a Spell, not on your own turn.
+  assert.equal(findActivationResponses({ board: guest, duel: { turn: 3, turnPlayer: 'ann', phase: 'battle' }, pending: p }).length, 0);
+  assert.equal(findActivationResponses({ board: guest, duel: { turn: 3, turnPlayer: 'ann', phase: 'main1' }, pending: pending() }).length, 0);
+  // Ann activates during Bob's turn: Bob's Veiler would be used on his own turn.
+  assert.equal(findActivationResponses({ board: guest, duel: { turn: 3, turnPlayer: 'bob', phase: 'main1' }, pending: p }).length, 0);
+});
