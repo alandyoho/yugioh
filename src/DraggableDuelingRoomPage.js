@@ -19,7 +19,7 @@ import { findBattleTricks, useBattleTrick } from "../server/shared/battle-tricks
 import DamageStepDialog from "./DuelingRoomPageComponents/DamageStepDialog"
 import { parseActions, describeStep, candidates, unpaidTribute, tokenRoom, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, triggeredEffects } from "../server/shared/card-actions"
 import { findTriggers } from "../server/shared/triggers"
-import { withTokenPictures } from "./utils/tokens"
+import { withTokenPictures, boardTokenPicture } from "./utils/tokens"
 import ActionPickDialog from "./DuelingRoomPageComponents/ActionPickDialog"
 import EquipDialog from "./DuelingRoomPageComponents/EquipDialog"
 import PickCardsDialog from "./DuelingRoomPageComponents/PickCardsDialog"
@@ -264,8 +264,9 @@ class DraggableDuelingRoomPage extends Component {
                         if (found.length) this.queueTriggers(found)
                     }
                     const { opponent, host, linkZones } = room
-                    const guestBoard = withTokenPictures(room.guestBoard, TOKEN_IMAGE)
-                    const hostBoard = withTokenPictures(room.hostBoard, TOKEN_IMAGE)
+                    // Each deck's Tokens show the picture its owner picked in the deck builder.
+                    const guestBoard = withTokenPictures(room.guestBoard, boardTokenPicture(room.guestBoard, TOKEN_IMAGE))
+                    const hostBoard = withTokenPictures(room.hostBoard, boardTokenPicture(room.hostBoard, TOKEN_IMAGE))
                     this.setState({ guestBoard, hostBoard, opponent, host, linkZones, duel: room.duel || null, invited: room.invited || "", inviteDeclined: !!room.inviteDeclined, boardsRetrieved: true }, () => this.maybeAutoDraw())
                     const myBoard = room[thisBoard]
 
@@ -2821,7 +2822,8 @@ class DraggableDuelingRoomPage extends Component {
         const thatHandLength = boardsRetrieved && Array(thatHand.length).fill("")
         const draggableCardOnFieldProps = { canDeclareAttack: this.canDeclareAttack, isOverOpponent: this.isOverOpponent, onAttackHover: this.setAttackHover, declareAttack: this.declareAttack, storedCards: this.props.storedCards, manageCardOnField: this.manageCardOnField, raiseSelectedZone: this.raiseSelectedZone, lowerSelectedZone: this.lowerSelectedZone, clearZoneBackgrounds: this.clearZoneBackgrounds, highlightClosestZone: this.highlightClosestZone, coords: coords, toggleHandZone: this.toggleHandZone, examineCard: this.examineCard, dismissExaminePopup: () => this.setState({ examinePopupVisible: false }), flipCardPosition: this.flipCardPosition }
         const HALFWIDTH = Dimensions.get("window").width / 2
-        const token = { "user": this.props.user.username, "id": "token", "desc": "This card can be used as any Token.", "card_images": [{ "image_url": TOKEN_IMAGE, "image_url_small": TOKEN_IMAGE }] }
+        const myBoard = boardsRetrieved ? this.state[thisBoard] : null
+        const token = { "user": this.props.user.username, "id": "token", "desc": "This card can be used as any Token.", "card_images": [{ "image_url": boardTokenPicture(myBoard, TOKEN_IMAGE), "image_url_small": boardTokenPicture(myBoard, TOKEN_IMAGE, "small") }] }
 
         return (
             <SideMenu openMenuOffset={HALFWIDTH} menu={<CustomSideMenu screen={"DuelingRoomPage"} navigation={this.props.navigation} leaveDuel={this.leaveDuel} />}>

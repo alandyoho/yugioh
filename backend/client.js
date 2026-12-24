@@ -249,6 +249,14 @@ export async function cardSearchFilters(type) {
   return request('GET', `/cards/filters?${params.toString()}`);
 }
 
+// The Token pictures a deck can pick (the server's tokens.js): [{ key, name, from, set, image, smallImage }].
+export async function listTokens() {
+  const { tokens } = await request('GET', '/tokens');
+  return tokens;
+}
+// The link to one of the server's saved files, such as a board's Token picture (board.token.file).
+export const serverFileUrl = (file) => `${API_URL}/files/${encodeURIComponent(file)}`;
+
 // Starter and Structure Decks to copy (see the server's starterDecks.js).
 export async function listStarterDecks() {
   const { decks } = await request('GET', '/starter-decks');
