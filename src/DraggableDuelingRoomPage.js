@@ -17,7 +17,7 @@ import { findResponses, applyResponse, applyModifiers } from "../server/shared/a
 import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boostTargets, canBoost, battleStats } from "../server/shared/stats"
 import { findBattleTricks, useBattleTrick } from "../server/shared/battle-tricks"
 import DamageStepDialog from "./DuelingRoomPageComponents/DamageStepDialog"
-import { parseActions, describeStep, candidates, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf } from "../server/shared/card-actions"
+import { parseActions, describeStep, candidates, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, triggeredEffects } from "../server/shared/card-actions"
 import ActionPickDialog from "./DuelingRoomPageComponents/ActionPickDialog"
 import EquipDialog from "./DuelingRoomPageComponents/EquipDialog"
 import PickCardsDialog from "./DuelingRoomPageComponents/PickCardsDialog"
@@ -477,6 +477,8 @@ class DraggableDuelingRoomPage extends Component {
         const effects = self ? effectsUsableFrom(card, self.zone) : []
         if (!effects.length) return false
         const go = (effect) => {
+            const limited = this.limitProblem(card, effect, self)
+            if (limited) return Alert.alert(card.name, limited)
             const lines = effect.steps.map((step, i) => `${i + 1}. ${describeStep(step)}`).join("\n")
             const note = effect.note ? `\n\nYou do the rest by hand: ${effect.note}.` : ""
             Alert.alert(card.name, `Carry out this effect?\n\n${lines}${note}`, [
@@ -550,8 +552,11 @@ class DraggableDuelingRoomPage extends Component {
     }
     runEffect = async (card, effect, self) => {
         if (this.runningEffect) return
-        this.runningEffect = true
         const me = this.props.user.username
+        const limited = this.limitProblem(card, effect, self)
+        if (limited) return Alert.alert(card.name, limited)
+        this.runningEffect = true
+        const tributed = []
         const { host, opponent, thisBoard, thatBoard } = this.state
         const them = me === host ? opponent : host
         let mine = this.state[thisBoard]
@@ -587,7 +592,7 @@ class DraggableDuelingRoomPage extends Component {
                     // The hand or graveyard the server sent back doesn't move the chosen hand cards.
                     const sent = applyStep({ mine, theirs, step: materialStep, picks: used, me, opponent: them })
                     const position = await this.askPosition(fusion.card.name)
-                    const summoned = applyStep({ mine: sent.mine, theirs: sent.theirs, step: fusionStep, picks: [{ ...fusion, card: taken.card, zone: "taken" }], me, opponent: them, position })
+                    const summoned = applyStep({ mine: sent.mine, theirs: sent.theirs, step: fusionStep, picks: [{ ...fusion, card: taken.card, zone: "taken" }], me, opponent: them, position, turn: this.state.duel && this.state.duel.turn })
                     await this.writeBoards(summoned.mine, summoned.theirs, { mine, theirs })
                     mine = summoned.mine
                     theirs = summoned.theirs
@@ -679,7 +684,8 @@ class DraggableDuelingRoomPage extends Component {
                     }
                 }
                 const position = step.to === "field" && !step.position && step.do === "move" ? await this.askPosition(picks.map(p => p.card.name).join(", ")) : null
-                const r = applyStep({ mine, theirs, step, picks, me, opponent: them, position })
+                const r = applyStep({ mine, theirs, step, picks, me, opponent: them, position, turn: this.state.duel && this.state.duel.turn })
+                if (step.tribute) tributed.push(...picks.map(p => p.card).filter(c => c.user === me || !c.user))
                 // "It cannot attack this turn": mark the monsters this step summoned.
                 if (step.noAttackThisTurn && r.placed.length && this.state.duel) {
                     const m1 = [...r.mine.m1]
@@ -733,9 +739,48 @@ class DraggableDuelingRoomPage extends Component {
             const fields = { "duel.event": { by: me, kind: "effect", name: card.name, steps: done } }
             // Soul Charge and the like: no Battle Phase (or no Special Summons) for the rest of the turn.
             if (locks.length) fields["duel.locks"] = [...activeLocks(duel), ...locks]
+            // Once per turn: remember the use (the server keeps this turn's and "once per Duel" ones).
+            const used = duel ? useEntry(duel, me, card, effect, self) : null
+            if (used) fields["duel.used"] = [...(duel.used || []).filter(u => u && (u.duel || u.turn === duel.turn)), used]
             await this.updateDuel(fields).catch(() => { })
         }
         this.runningEffect = false
+        if (done.length && tributed.length) await this.offerTributeTriggers(tributed)
+    }
+    // "Once per turn", "You can only use 1 Redox effect per turn": why it can't be used again, or null.
+    limitProblem = (card, effect, self) => {
+        if (!this.state.duel || !usedAlready(this.state.duel, this.props.user.username, card, effect, self)) return null
+        const limit = effect.limit
+        const why = limit.shared === "effect" ? `You can only use 1 "${card.name}" effect per turn.`
+            : limit.shared === "activate" ? `You can only activate 1 "${card.name}" per turn.`
+                : limit.per === "duel" ? "You can only use this effect once per Duel."
+                    : limit.hard ? `You can only use this effect of "${card.name}" once per turn.` : "This effect can only be used once per turn."
+        return `${why} You've used it already${limit.per === "duel" ? " this Duel" : " this turn"}.`
+    }
+    // Waits (up to a few seconds) until the room the server sends back passes the test.
+    waitForRoom = async (test, ms = 4000) => {
+        for (let waited = 0; waited < ms; waited += 150) {
+            if (test(this.state)) return true
+            await new Promise(r => setTimeout(r, 150))
+        }
+        return test(this.state)
+    }
+    // "When this card is Tributed:" (the Hieratic Dragons): once the Tributed monsters are in your
+    // graveyard, each one's effect is offered, one after the other.
+    offerTributeTriggers = async (cards) => {
+        const me = this.props.user.username
+        for (const card of cards) {
+            for (const effect of triggeredEffects(card, "tributed")) {
+                const inGraveyard = (state) => ((state[state.thisBoard] || {}).graveyard || []).some(c => c && c.id === card.id)
+                if (!(await this.waitForRoom(inGraveyard))) continue
+                const steps = effect.steps.map(st => describeStep(st)).join(", then ")
+                const answer = await this.askChoice(`${card.name} was Tributed`, `Its effect: ${steps}.`, ["Carry It Out"])
+                if (answer !== 0) continue
+                const self = this.selfOf(card, null)
+                await this.runEffect(card, effect, self && self.zone === "graveyard" ? self : { side: "mine", zone: "graveyard", index: -1, id: card.id, card })
+                if (card.user && card.user !== me) break
+            }
+        }
     }
     finishEquip = async (side, index) => {
         const { equipPick, thisBoard, thatBoard } = this.state
@@ -1638,6 +1683,8 @@ class DraggableDuelingRoomPage extends Component {
             }
             // Hieratic Dragon of Tefnuit can't attack the turn it's Special Summoned from the hand.
             if (cardZone === "m1" && requestType === "SpecialSummon" && this.state.duel && noAttackWhenSummonedFromHand(card)) card.noAttackTurn = this.state.duel.turn
+            // A Special Summon from the hand (the Dragon Rulers go back in the End Phase).
+            if (cardZone === "m1" && requestType === "SpecialSummon") card.specialSummoned = true
             boardCopy[cardZone][cardZoneIndex] = card
             removeFirst(filteredHand, e => e.id === card.id);
             boardCopy.hand = filteredHand
@@ -1867,8 +1914,9 @@ class DraggableDuelingRoomPage extends Component {
         try {
             await this.updateDuel(fields)
         } catch (error) {
-            Alert.alert("Couldn't summon the monster", error.message)
+            return Alert.alert("Couldn't summon the monster", error.message)
         }
+        if (tributed.length) await this.offerTributeTriggers(tributed)
     }
     // ---- the hand size limit ----
     // Ending your turn with more than HAND_LIMIT cards asks which to discard. Resolves to the
@@ -2020,8 +2068,9 @@ class DraggableDuelingRoomPage extends Component {
         try {
             await this.updateDuel(fields)
         } catch (error) {
-            Alert.alert("Couldn't Ritual Summon the monster", error.message)
+            return Alert.alert("Couldn't Ritual Summon the monster", error.message)
         }
+        await this.offerTributeTriggers(tributes.map(t => t.card))
     }
     renderRitualSummon = () => {
         const { ritualSummon } = this.state

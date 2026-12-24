@@ -220,7 +220,11 @@ test('Number 11: Big Eye takes control of the target as it is; Scrap Dragon dest
   assert.equal(mine.controlTaken, true);
   assert.equal(describeStep(step), 'Take control of 1 monster your opponent controls');
   const enemyController = wcard('Enemy Controller', 'Spell Card', 'Tribute 1 monster, then target 1 face-up monster your opponent controls; take control of it until the End Phase.');
-  assert.equal(parseActions(enemyController).effects.length, 0, 'control until the End Phase is left to the player');
+  const [, until] = parseActions(enemyController).effects[0].steps;
+  assert.equal(until.control, true);
+  assert.equal(until.untilEndPhase, true, 'control until the End Phase: it goes back then');
+  const taken = applyStep({ mine: { m1: [empty(), empty(), empty(), empty(), empty(), empty()], st: [], hand: [], graveyard: [], banishedZone: [] }, theirs: { m1: [empty(), empty(), dm, empty(), empty(), empty()], st: [], hand: [], graveyard: [], banishedZone: [] }, step: until, picks: [{ side: 'theirs', zone: 'monsters', index: 2, card: dm }], me: 'yugi', opponent: 'kaiba', turn: 4 });
+  assert.equal(taken.mine.m1.find((c) => c.exists).controlUntil, 4);
   const scrap = wcard('Scrap Dragon', 'Synchro Monster', '1 Tuner + 1+ non-Tuner monsters\nOnce per turn: You can target 1 card you control and 1 card your opponent controls; destroy them.');
   const steps = parseActions(scrap).effects[0].steps;
   assert.deepEqual(steps.map((s) => s.pick.side), ['mine', 'theirs']);
@@ -239,3 +243,69 @@ test('"in any Graveyard" counts both graveyards (Colossal Fighter)', () => {
   const w = { type: 'Normal Monster', race: 'Warrior' };
   assert.equal(countOf(spec, { mine: { graveyard: [w, w] }, theirs: { graveyard: [w, { type: 'Spell Card' }] } }), 3);
 });
+
+// ---- Tributed triggers, once-per-turn limits, ATK and DEF 0 ----
+const HIERATIC_SU = 'You can Special Summon this card (from your hand) by Tributing 1 "Hieratic" monster. Once per turn: You can Tribute 1 "Hieratic" monster, except this card, from your hand or your side of the field, to target 1 Spell/Trap Card your opponent controls; destroy that target. When this card is Tributed: Special Summon 1 Dragon-Type Normal Monster from your hand, Deck, or Graveyard, and make its ATK and DEF 0.';
+
+test('"When this card is Tributed" is a triggered effect, not a Use Effect one, and its monster has 0 ATK and DEF', async () => {
+  const { triggeredEffects } = await import('../shared/card-actions.js');
+  const su = wcard('Hieratic Dragon of Su', 'Effect Monster', HIERATIC_SU, { race: 'Dragon', level: 5 });
+  const [trigger] = triggeredEffects(su, 'tributed');
+  assert.ok(trigger);
+  assert.deepEqual(trigger.from, []);
+  const [summon] = trigger.steps;
+  assert.deepEqual(summon.pick.from, ['hand', 'deck', 'graveyard']);
+  assert.deepEqual(summon.zero, { atk: true, def: true });
+  assert.ok(!effectsUsableFrom(su, 'graveyard').includes(trigger));
+  const tefnuit = wcard('Hieratic Dragon of Tefnuit', 'Effect Monster', 'When this card is Tributed: Special Summon 1 Dragon Normal Monster from your hand, Deck, or GY, but make its ATK/DEF 0.');
+  assert.deepEqual(triggeredEffects(tefnuit, 'tributed')[0].steps[0].zero, { atk: true, def: true });
+  const empty = () => ({ card: { exists: false } });
+  const luster = { id: 5, name: 'Luster Dragon', type: 'Normal Monster', race: 'Dragon', atk: 1900, def: 1600 };
+  const r = applyStep({ mine: { m1: [empty(), empty(), empty(), empty(), empty(), empty()], st: [], hand: [luster], graveyard: [], banishedZone: [] }, theirs: { m1: [], st: [], hand: [], graveyard: [], banishedZone: [] }, step: summon, picks: [{ side: 'mine', zone: 'hand', index: 0, card: luster }], me: 'yugi', opponent: 'kaiba' });
+  const placed = r.mine.m1.find((c) => c.exists);
+  assert.equal(placed.originalAtk, 0);
+  assert.equal(placed.originalDef, 0);
+  assert.equal(placed.specialSummoned, true);
+});
+
+test('Atum\'s "but make its ATK/DEF 0" and Black Rose\'s ATK 0 until the end of this turn', () => {
+  const atum = wcard('Hieratic Dragon King of Atum', 'XYZ Monster', '2 Level 6 Dragon monsters\nOnce per turn: You can detach 1 material from this card; Special Summon 1 Dragon monster from your Deck, but make its ATK/DEF 0. This card cannot attack during the turn you activate this effect.');
+  const [effect] = parseActions(atum).effects;
+  assert.deepEqual(effect.steps[1].zero, { atk: true, def: true });
+  assert.equal(effect.note, null);
+  const rose = wcard('Black Rose Dragon', 'Synchro Monster', '1 Tuner + 1+ non-Tuner monsters\nOnce per turn: You can banish 1 Plant monster from your GY, then target 1 Defense Position monster your opponent controls; change that target to face-up Attack Position, and if you do, its ATK becomes 0 until the end of this turn.');
+  const turn = parseActions(rose).effects[0].steps[1];
+  assert.equal(turn.do, 'position');
+  assert.deepEqual(turn.zero, { atk: true, thisTurn: true });
+  const empty = () => ({ card: { exists: false } });
+  const wall = { id: 8, name: 'Wall', type: 'Normal Monster', exists: true, set: false, defensePosition: true, atk: 1500, def: 2000, user: 'kaiba' };
+  const r = applyStep({ mine: { m1: [], st: [], hand: [], graveyard: [], banishedZone: [] }, theirs: { m1: [empty(), wall, empty(), empty(), empty(), empty()], st: [], hand: [], graveyard: [], banishedZone: [] }, step: turn, picks: [{ side: 'theirs', zone: 'monsters', index: 1, card: wall }], me: 'yugi', opponent: 'kaiba', turn: 6 });
+  assert.equal(r.theirs.m1[1].defensePosition, false);
+  assert.equal(r.theirs.m1[1].originalAtk, 0);
+  assert.equal(r.theirs.m1[1].statsUntilTurn, 6);
+});
+
+test('once per turn: soft for each copy, hard by name, and shared for "1 effect per turn"', async () => {
+  const { limitKey, usedAlready, useEntry } = await import('../shared/card-actions.js');
+  const su = wcard('Hieratic Dragon of Su', 'Effect Monster', HIERATIC_SU);
+  const opt = parseActions(su).effects[1];
+  assert.deepEqual(opt.limit, { per: 'turn', index: 1 });
+  const a = { zone: 'monsters', index: 1 }, b = { zone: 'monsters', index: 3 };
+  assert.notEqual(limitKey(su, opt, a), limitKey(su, opt, b), 'each copy has its own');
+  const duel = { turn: 5, used: [useEntry({ turn: 5 }, 'yugi', su, opt, a)] };
+  assert.equal(usedAlready(duel, 'yugi', su, opt, a), true);
+  assert.equal(usedAlready(duel, 'yugi', su, opt, b), false);
+  assert.equal(usedAlready(duel, 'kaiba', su, opt, a), false, 'each player has their own');
+  assert.equal(usedAlready({ ...duel, turn: 6 }, 'yugi', su, opt, a), false, 'a new turn');
+  assert.equal(parseActions(su).effects[0].limit, undefined, 'no limit on its summon');
+  const [summon, search] = parseActions(REDOX_FULL).effects;
+  assert.equal(limitKey(REDOX_FULL, summon, a), limitKey(REDOX_FULL, search, { zone: 'banished', index: 0 }), 'one key for every Redox effect');
+  const pot = wcard('Pot of Riches', 'Spell Card', 'Shuffle 3 monsters from your Graveyard into the Deck. You can only activate 1 "Pot of Riches" per turn.');
+  const hard = wcard('Sangan Test', 'Effect Monster', 'If this card is in your Graveyard: You can banish this card; draw 1 card. You can only use this effect of "Sangan Test" once per Duel.');
+  const [draw] = parseActions(hard).effects;
+  assert.deepEqual(draw.limit, { hard: true, per: 'duel', index: 0 });
+  const used = { turn: 2, used: [useEntry({ turn: 2 }, 'yugi', hard, draw, null)] };
+  assert.equal(usedAlready({ ...used, turn: 9 }, 'yugi', hard, draw, { zone: 'graveyard', index: 4 }), true, 'once per Duel lasts');
+  void pot;
+});
+const REDOX_FULL = wcard('Redox, Dragon Ruler of Boulders', 'Effect Monster', 'If this card is in your hand or Graveyard: You can banish a total of 2 EARTH and/or Dragon-Type monsters from your hand and/or Graveyard, except this card; Special Summon this card. During your opponent\'s End Phase, if this card was Special Summoned: Return it to the hand. If this card is banished: You can add 1 EARTH Dragon-Type monster from your Deck to your hand. You can only use 1 "Redox, Dragon Ruler of Boulders" effect per turn, and only once that turn.', { race: 'Dragon', attribute: 'EARTH' });
