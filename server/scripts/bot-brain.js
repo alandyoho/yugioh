@@ -97,7 +97,7 @@ function pickFor(step, options) {
 // card) -> card or null, draw() -> card or null, put(pile, card); it keeps decks (the cards a
 // step can search for: { mainDeck, extraDeck }) up to date. Returns the boards after it,
 // the steps done (for the log) and how many cards it drew, or null when it can't be carried out.
-export async function runEffect({ card, effect, mine, theirs, self, me, opponent, io, decks = {} }) {
+export async function runEffect({ card, effect, mine, theirs, self, me, opponent, io, decks = {}, turn }) {
   let lastPicks = [];
   let lastMoved = 0;
   const done = [];
@@ -151,7 +151,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     const strongest = Math.max(0, ...monsters(theirs).map((i) => cardIn(theirs.m1[i])).filter((c) => !c.set).map(atk));
     const position = step.to === 'field' && !step.position && step.do === 'move'
       ? (atk(picks[0].card) >= strongest ? 'attack' : 'defense') : null;
-    const r = applyStep({ mine, theirs, step, picks, me, opponent, position });
+    const r = applyStep({ mine, theirs, step, picks, me, opponent, position, turn });
     lastPicks = picks;
     lastMoved = r.moved;
     mine = r.mine;

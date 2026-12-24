@@ -1,3 +1,4 @@
+import { levelOf } from "../../server/shared/card-actions"
 // Ritual Summons. A Ritual Monster is Special Summoned from the hand with a Ritual Spell: you
 // Tribute monsters from your hand or field whose Levels add up to what the Spell asks, then the
 // Spell goes to the graveyard. Most Spells of this era say "total Levels equal 8 or more" and
@@ -41,7 +42,7 @@ export function ritualRequirement(spell, monster) {
     return { level, exact: false }
 }
 
-export const levelSum = (cards) => cards.reduce((sum, c) => sum + (Number(c && c.level) || 0), 0)
+export const levelSum = (cards) => cards.reduce((sum, c) => sum + levelOf(c), 0)
 
 // What's wrong with the chosen Tributes, as sentences (empty when they fit).
 export function ritualProblems(tributes, requirement) {
