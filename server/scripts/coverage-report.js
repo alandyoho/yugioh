@@ -17,6 +17,7 @@
 //
 //   node scripts/coverage-report.js [--cards=path/to/cards.json] [--out=dir] [--no-decks]
 
+import { takesControlWhenEquipped } from '../shared/control-equips.js';
 import { turnLocksOf, NAME_LOCK } from '../shared/turn-locks.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -110,6 +111,7 @@ export function coverageOf(card) {
   // Answers to a Summon or an activation, carried out as a whole: nothing of their text is left.
   if (SUMMON_RESPONSES[card.name]) return { ...base, status: 'applied', handled: [`Summon response: ${describeSummonResponse(SUMMON_RESPONSES[card.name])}`], left: [], reason: '' };
   if (LOCKS[card.name]) return { ...base, status: 'applied', handled: [`Negates ${LOCKS[card.name].negates} on the field by itself`], left: [], reason: '' };
+  if (takesControlWhenEquipped(card)) return { ...base, status: 'applied', handled: ['Equip: takes control of the equipped monster while equipped (and the Standby Phase LP)'], left: [], reason: '' };
   if (ACTIVATION_RESPONSES[card.name]) return { ...base, status: 'applied', handled: [`Activation response: ${describeActivationResponse(ACTIVATION_RESPONSES[card.name])}`], left: [], reason: '' };
   const lasting = parseStatEffects(card);
   if (lasting.length) handled.push(card.race === 'Equip' ? 'Equip: changes the equipped monster\'s ATK/DEF' : 'Changes ATK/DEF while it\'s on the field');

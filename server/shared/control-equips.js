@@ -1,0 +1,78 @@
+// Equip Spells that take control (Snatch Steal: "Equip only to a monster your opponent
+// controls. Take control of the equipped monster."), kept by the server (applyControlEquips):
+//   - equipped to the opponent's monster, the monster moves to the Spell's side (card.controlBy:
+//     the Spell's id; card.controlTaken) and the Spell's equippedTo follows it;
+//   - once that Spell isn't on the field equipped to it, the monster goes back to its owner
+//     (their graveyard, with no room);
+//   - "During each of your opponent's Standby Phases: They gain 1000 Life Points" while it's face-up.
+
+const BOARDS = ['hostBoard', 'guestBoard'];
+const SLOTS = [1, 2, 3, 4, 5];
+const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
+const exists = (c) => !!(c && c.exists);
+const emptySlot = () => ({ card: { defenseMode: false, exists: false } });
+const otherBoard = (b) => (b === 'hostBoard' ? 'guestBoard' : 'hostBoard');
+const TAKES = /\bTake control of the equipped monster\b/i;
+const GAIN = /During each of your opponent's Standby Phases: They gain (\d+) (?:LP|Life Points)/i;
+
+export const takesControlWhenEquipped = (card) => !!(card && TAKES.test(card.desc || ''));
+
+export function applyControlEquips(previous, next) {
+  if (!next || !next.hostBoard || !next.guestBoard) return next;
+  let out = next;
+  const set = (board, key, list) => { out = { ...out, [board]: { ...out[board], [key]: list } }; };
+  // 1. Newly equipped: the monster comes over.
+  for (const board of BOARDS) {
+    (out[board].st || []).forEach((slot, i) => {
+      const spell = cardIn(slot);
+      const to = exists(spell) && !spell.set && spell.equippedTo;
+      if (!to || !takesControlWhenEquipped(spell) || to.board === board) return;
+      const monster = cardIn(out[to.board].m1 && out[to.board].m1[to.index]);
+      if (!exists(monster) || (to.id != null && monster.id !== to.id)) return;
+      const free = SLOTS.find((k) => !exists(cardIn(out[board].m1[k])));
+      if (!free) return;
+      const theirs = [...out[to.board].m1];
+      theirs[to.index] = emptySlot();
+      set(to.board, 'm1', theirs);
+      const mine = [...out[board].m1];
+      mine[free] = { ...monster, controlTaken: true, controlBy: spell.id };
+      set(board, 'm1', mine);
+      const st = [...out[board].st];
+      st[i] = { ...spell, equippedTo: { board, index: free, id: monster.id } };
+      set(board, 'st', st);
+    });
+  }
+  // 2. The Spell is gone: the monster goes back.
+  for (const board of BOARDS) {
+    (out[board].m1 || []).forEach((slot, i) => {
+      const monster = cardIn(slot);
+      if (!exists(monster) || monster.controlBy == null) return;
+      const held = (out[board].st || []).some((s) => { const c = cardIn(s); return exists(c) && c.id === monster.controlBy && c.equippedTo && c.equippedTo.id === monster.id; });
+      if (held) return;
+      const home = otherBoard(board);
+      const m1 = [...out[board].m1];
+      m1[i] = emptySlot();
+      set(board, 'm1', m1);
+      const { controlTaken, controlBy, controlUntil, ...back } = monster;
+      const free = SLOTS.find((k) => !exists(cardIn(out[home].m1[k])));
+      if (free) { const h = [...out[home].m1]; h[free] = { ...back, exists: true }; set(home, 'm1', h); }
+      else set(home, 'graveyard', [...(out[home].graveyard || []), { ...back, exists: false, set: false, defensePosition: false }]);
+    });
+  }
+  // 3. Snatch Steal's Standby Phase gift to the player it took from.
+  const duel = out.duel;
+  const was = previous && previous.duel;
+  if (duel && duel.phase === 'standby' && !duel.result && !(was && was.phase === 'standby' && was.turn === duel.turn)) {
+    const turnBoard = duel.turnPlayer === out.host ? 'hostBoard' : duel.turnPlayer === out.opponent ? 'guestBoard' : null;
+    if (turnBoard) {
+      let gain = 0;
+      for (const s of out[otherBoard(turnBoard)].st || []) {
+        const c = cardIn(s);
+        const m = exists(c) && !c.set && !c.negated ? (c.desc || '').match(GAIN) : null;
+        if (m) gain += Number(m[1]);
+      }
+      if (gain) out = { ...out, [turnBoard]: { ...out[turnBoard], lifePoints: (Number(out[turnBoard].lifePoints) || 0) + gain } };
+    }
+  }
+  return out;
+}

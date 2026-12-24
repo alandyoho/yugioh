@@ -12,7 +12,7 @@
 // the same rules code as the duel screen (card restrictions, card effects). It writes the room the same way the drag-and-drop duel screen
 // does. It stops when the duel is over or the host leaves (room deleted).
 import { findResponses, applyResponse, applyModifiers } from '../shared/attack-responses.js';
-import { describeStep, leavesAfterUse, usedAlready, useEntry, triggeredEffects, usedWhileUp, markWhileUp } from '../shared/card-actions.js';
+import { describeStep, leavesAfterUse, usedAlready, useEntry, triggeredEffects, usedWhileUp, markWhileUp, triggerOf, parseActions } from '../shared/card-actions.js';
 import { findTriggers } from '../shared/triggers.js';
 import { findSummonResponses, paySummonResponse, summonLink } from '../shared/summon-responses.js';
 import { findActivationResponses, payResponse, linkFor, activationKind } from '../shared/activation-responses.js';
@@ -554,6 +554,26 @@ async function useGoodSpells() {
   }
 }
 
+// The bot's Xyz Monsters' own effects ("Once per turn: You can detach 1 material from this card;
+// ..."): each one whose result the bot's planner likes (as for Spells), once per turn.
+async function useXyzEffects() {
+  for (const index of SLOTS) {
+    if (over()) return;
+    const card = latest.guestBoard.m1[index];
+    if (!card || !card.exists || card.set || card.negated || !(card.xyzMaterials || []).length) continue;
+    for (const effect of parseActions(card).effects) {
+      if (!effect.from.includes('monsters') || !effect.steps.some((s) => s.do === 'detach') || triggerOf(effect.text)) continue;
+      const self = { side: 'mine', zone: 'monsters', index, id: card.id, card };
+      if (lockedOut(latest, card) || usedAlready(latest.duel, BOT, card, effect, self) || usedWhileUp(effect, self) || effectBlocked(card, effect)) continue;
+      const plan = await planEffect({ card, effect, mine: structuredClone(latest.guestBoard), theirs: structuredClone(latest.hostBoard), self, me: BOT, opponent: HOST, mainDeck: botDeck, extraDeck: botExtra });
+      if (!plan || plan.gain <= 300) continue;
+      log(`${card.name}'s effect looks worth it (+${Math.round(plan.gain)}).`);
+      await carryOut(card, effect, self, structuredClone(latest.guestBoard));
+      break;
+    }
+  }
+}
+
 async function playTurn(duel) {
   let me = structuredClone(latest.guestBoard);
   const firstTurn = duel.turn === 1;
@@ -612,6 +632,7 @@ async function playTurn(duel) {
   }
   await useGoodSpells();
   await extraSummons();
+  await useXyzEffects();
   me = structuredClone(latest.guestBoard);
   let setAny = false;
   for (const card of me.hand.filter((c) => /Trap/.test(c.type))) {

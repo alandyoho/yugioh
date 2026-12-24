@@ -13,6 +13,7 @@
 // ({ card: { exists: false } }); graveyard, banishedZone and hand are lists of cards.
 
 import { isUnaffected } from './restrictions.js';
+import { materialsOf, detach } from './xyz.js';
 
 // ---- the cards the app carries out itself ----
 // from: where the card is used from. after: where the card goes afterwards ("graveyard" if not
@@ -47,6 +48,8 @@ export const RESPONSES = {
   'Swift Scarecrow': { from: 'hand', stop: true, endBattle: true, directOnly: true },
   'Battle Fader': { from: 'hand', stop: true, endBattle: true, directOnly: true, after: 'summonDefense' },
   'Necro Gardna': { from: 'graveyard', stop: true, after: 'banish' },
+  // Face-up Xyz Monsters that detach materials (shared/xyz.js) and stay.
+  'Number 39: Utopia': { from: 'm1', stop: true, after: 'detach', detach: 1 },
 };
 
 // A short plain-language summary of what an automated card will do.
@@ -68,6 +71,7 @@ export function describeResponse(entry) {
   if (entry.modifiers?.nutrientZ) parts.push('you gain 4000 LP first if you would take 2000 or more');
   if (entry.draw) parts.push(`you draw ${entry.draw} card${entry.draw === 1 ? '' : 's'}`);
   if (entry.after === 'setAgain') parts.push('then it is set again');
+  if (entry.detach) parts.unshift(`detach ${entry.detach} material${entry.detach === 1 ? '' : 's'}`);
   if (entry.after === 'summonDefense') parts.push('it is Special Summoned in Defense Position');
   const text = parts.join(', ');
   return text.charAt(0).toUpperCase() + text.slice(1) + '.';
@@ -95,6 +99,7 @@ export function findResponses({ board, duel, pending }) {
     const entry = RESPONSES[card.name] || null;
     if (entry && entry.from !== from) return;
     if (entry && entry.directOnly && !direct) return;
+    if (entry && entry.detach && materialsOf(card) < entry.detach) return;
     out.push({ key: `${from}:${index}:${card.id}`, card, from, index, entry, note });
   };
   for (const i of SLOTS) {
@@ -114,7 +119,7 @@ export function findResponses({ board, duel, pending }) {
   });
   for (const i of SLOTS) {
     const card = board.m1 && board.m1[i];
-    if (exists(card) && !card.set && QUICK.test(card.desc || '') && BATTLE.test(card.desc || '')) add(card, 'm1', i, 'On your field');
+    if (exists(card) && !card.set && (RESPONSES[card.name]?.from === 'm1' || (QUICK.test(card.desc || '') && BATTLE.test(card.desc || '')))) add(card, 'm1', i, 'On your field');
   }
   // Automated cards first, then attack-related set cards, then the rest.
   const rank = (o) => (o.entry ? 0 : o.note === 'Set card (no attack wording)' ? 2 : 1);
@@ -159,6 +164,8 @@ export function applyResponse({ option, defender, attacker, pending, defenderNam
     if (handIndex >= 0 && (discard || (summon && zone))) d.hand.splice(handIndex, 1);
     if (handIndex >= 0 && discard) owner(card).graveyard.push(leaving(card));
     else if (handIndex >= 0 && summon && zone) d.m1[zone] = { ...card, exists: true, set: false, defensePosition: true, user: card.user || defenderName };
+  } else if (option.from === 'm1' && entry && entry.detach) {
+    detach({ board: d, other: a, index: option.index, n: entry.detach, owner: defenderName });
   } else if (option.from === 'graveyard') {
     const banish = entry ? after === 'banish' : /banish this card from your (Graveyard|GY)/i.test(card.desc || '');
     const i = d.graveyard.findIndex((c) => c.id === card.id);

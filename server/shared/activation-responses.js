@@ -16,6 +16,7 @@
 // a link that wasn't negated itself negates the one under it.
 
 import { lockedOut } from './lockdown.js';
+import { materialsOf, detach } from './xyz.js';
 import { SUMMON_RESPONSES, resolveSummonResponse } from './summon-responses.js';
 
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
@@ -39,6 +40,10 @@ export const ACTIVATION_RESPONSES = {
   // the monster stays. Effect Veiler is used from the hand, during the opponent's Main Phase.
   'Breakthrough Skill': { kinds: ['monster'], negateMonster: true, onField: true },
   'Effect Veiler': { kinds: ['monster'], negateMonster: true, onField: true, from: 'hand', phases: ['main1', 'main2'] },
+  // Face-up Xyz Monsters that detach materials (shared/xyz.js) and stay on the field.
+  'Evolzar Dolkka': { kinds: ['monster'], from: 'm1', detach: 1, destroyMonster: true },
+  'Evolzar Laggia': { kinds: ['spell', 'trap'], from: 'm1', detach: 2 },
+  'Photon Strike Bounzer': { kinds: ['monster'], from: 'm1', detach: 1, opponentsOnly: true, damage: 1000, oncePerTurn: true },
 };
 const NEGATE_WORDING = /negate (?:the|its|that card's|their) activation/i;
 
@@ -47,7 +52,8 @@ export function describeActivationResponse(entry) {
   if (entry.pay) parts.push(entry.pay === 'half' ? 'pay half your LP' : `pay ${entry.pay} LP`);
   if (entry.discard) parts.push(entry.discard === 'Spell' ? 'discard 1 Spell' : 'discard 1 card');
   if (entry.from === 'hand') parts.push('send this card to the graveyard');
-  parts.push(entry.negateMonster ? "negate that monster's effects until the end of the turn" : entry.destroyMonster ? 'negate it and destroy that monster' : 'negate it and destroy that card');
+  if (entry.detach) parts.push(`detach ${entry.detach} material${entry.detach === 1 ? '' : 's'}`);
+  parts.push(entry.negateMonster ? "negate that monster's effects until the end of the turn" : entry.destroyMonster ? 'negate it and destroy that monster' : entry.damage ? `negate it and inflict ${entry.damage} damage` : 'negate it and destroy that card');
   return parts.join(', ');
 }
 export const activationKind = (card) => (/Monster/.test((card && card.type) || '') ? 'monster' : /Trap/.test((card && card.type) || '') ? 'trap' : 'spell');
@@ -63,7 +69,7 @@ export function findActivationResponses({ board, duel, pending, room }) {
     if (duel && card.setTurn != null && card.setTurn === duel.turn) continue;
     if (room && lockedOut(room, card)) continue;
     const entry = ACTIVATION_RESPONSES[card.name] || null;
-    if (entry && entry.from === 'hand') continue;
+    if (entry && entry.from) continue;
     if (entry) {
       if (!entry.kinds.includes(pending.kind)) continue;
       if (entry.onField && pending.zone !== 'monsters') continue;
@@ -82,6 +88,16 @@ export function findActivationResponses({ board, duel, pending, room }) {
     if (entry.phases && duel && duel.phase && !entry.phases.includes(duel.phase)) return;
     out.push({ key: `hand:${i}:${card.id}`, card, index: i, from: 'hand', entry });
   });
+  // Face-up Xyz Monsters (Evolzar Dolkka): enough materials, face-up, not negated, either turn.
+  for (const i of [1, 2, 3, 4, 5]) {
+    const card = cardIn((board.m1 || [])[i]);
+    const entry = exists(card) && !card.set && !card.negated ? ACTIVATION_RESPONSES[card.name] : null;
+    if (!entry || entry.from !== 'm1' || !entry.kinds.includes(pending.kind)) continue;
+    if (materialsOf(card) < entry.detach) continue;
+    if (room && lockedOut(room, card)) continue;
+    if (entry.oncePerTurn && duel && (duel.used || []).some((u) => u && u.key === `xyzResponse:${card.id}` && u.turn === duel.turn)) continue;
+    out.push({ key: `m1:${i}:${card.id}`, card, index: i, from: 'm1', entry });
+  }
   return out.sort((a, b) => (a.entry ? 0 : 1) - (b.entry ? 0 : 1));
 }
 
@@ -109,6 +125,11 @@ export function payResponse({ option, responder, discard }) {
   const card = option.card;
   const entry = option.entry;
   if (!entry) { r.st[option.index] = { ...card, set: false }; return r; }
+  if (option.from === 'm1') {
+    r.m1 = [...r.m1];
+    detach({ board: r, index: option.index, n: entry.detach });
+    return r;
+  }
   if (option.from === 'hand') {
     const i = r.hand.findIndex((c) => c && c.id === card.id);
     if (i >= 0) r.hand.splice(i, 1);
@@ -128,7 +149,7 @@ export function linkFor({ option, by, board, turn, under }) {
   const { chain = [], passed: _, ...below } = under;
   return {
     by, board, kind: activationKind(option.card), name: option.card.name, id: option.card.id,
-    zone: option.from === 'hand' ? 'hand' : 'spelltraps', index: option.index, at: Math.max(Date.now(), (under.at || 0) + 1), turn,
+    zone: option.from === 'hand' ? 'hand' : option.from === 'm1' ? 'monsters' : 'spelltraps', index: option.index, at: Math.max(Date.now(), (under.at || 0) + 1), turn,
     response: option.card.name, chain: [...chain, below],
   };
 }
@@ -139,6 +160,11 @@ export function linkFor({ option, by, board, turn, under }) {
 export function resolveResponse({ entry, target, owner, targetBoard, names }) {
   const r = copyBoard(owner);
   const a = copyBoard(targetBoard);
+  // Photon Strike Bounzer: the effect is negated (the monster stays) and its player takes damage.
+  if (entry.damage) {
+    a.lifePoints = Math.max(0, (Number(a.lifePoints) || 0) - entry.damage);
+    return { owner: r, targetBoard: a };
+  }
   if (entry.negateMonster) {
     const here = target.zone === 'monsters' ? cardIn(a.m1[target.index]) : null;
     if (exists(here) && here.id === target.id) {
@@ -185,6 +211,7 @@ export function applyChainRule(previous, next) {
   const boards = { hostBoard: next.hostBoard, guestBoard: next.guestBoard };
   const negated = links.map(() => false);
   const events = [];
+  const used = [];
   for (let i = links.length - 1; i >= 1; i--) {
     if (negated[i]) continue;
     const link = links[i];
@@ -196,6 +223,7 @@ export function applyChainRule(previous, next) {
     boards[target.board] = r.targetBoard;
     negated[i - 1] = true;
     events.push({ by: link.by, kind: 'negatedActivation', name: link.response, target: target.name });
+    if (entry.oncePerTurn) used.push({ by: link.by, key: `xyzResponse:${link.id}`, turn: next.duel.turn });
   }
   // A Summon response at the bottom that wasn't negated: it resolves (the server does it, as
   // there's no one waiting to carry it out).
@@ -214,5 +242,6 @@ export function applyChainRule(previous, next) {
   const ev = next.duel.event;
   const before = ev ? (Array.isArray(ev) ? ev : [ev]) : [];
   const answer = { at: links[0].at, by: links[1] ? links[1].by : null, negated: negated[0], ...(negated[0] ? { name: links[1].response } : {}) };
-  return { ...next, ...boards, duel: { ...next.duel, pendingActivation: null, activationAnswer: answer, event: [...before, ...events] } };
+  const usedNow = used.length ? { used: [...(next.duel.used || []).filter((u) => u && (u.duel || u.turn === next.duel.turn)), ...used] } : {};
+  return { ...next, ...boards, duel: { ...next.duel, ...usedNow, pendingActivation: null, activationAnswer: answer, event: [...before, ...events] } };
 }
