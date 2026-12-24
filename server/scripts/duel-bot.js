@@ -15,7 +15,7 @@ import { findResponses, applyResponse, applyModifiers } from '../shared/attack-r
 import { describeStep, leavesAfterUse, usedAlready, useEntry, triggeredEffects, usedWhileUp, markWhileUp } from '../shared/card-actions.js';
 import { findTriggers } from '../shared/triggers.js';
 import { findSummonResponses, applySummonResponse } from '../shared/summon-responses.js';
-import { findActivationResponses, applyActivationResponse, activationKind } from '../shared/activation-responses.js';
+import { findActivationResponses, payResponse, linkFor, activationKind } from '../shared/activation-responses.js';
 import { lockedOut } from '../shared/lockdown.js';
 import { phaseProblem } from '../shared/restrictions.js';
 import { SLOTS, atk, battle, chooseSummon, chooseExtraSummon, usableEffect, planEffect, runEffect, chooseAttack, choosePositionChanges } from './bot-brain.js';
@@ -117,6 +117,13 @@ async function negatedByYou(card, self) {
   await api.update('rooms', HOST, { 'duel.pendingActivation': { by: BOT, board: 'guestBoard', kind: activationKind(card), name: card.name, id: card.id, zone, index: self ? self.index : null, at, turn: duel.turn }, 'duel.activationAnswer': null });
   let told = false;
   for (let i = 0; !roomGone && !over(); i++) {
+    const top = latest.duel && latest.duel.pendingActivation;
+    if (top && top.by === HOST && top.at !== answeringActivation) {
+      answeringActivation = top.at;
+      try { await answerActivation(top); } catch (err) { log('Answering the Chain failed:', err.message); }
+      latest = (await getDoc(api, 'rooms', HOST)) || latest;
+      continue;
+    }
     const a = latest.duel && latest.duel.activationAnswer;
     if (a && a.at === at) {
       if (a.negated) log(`${card.name} was negated by ${a.name || 'your card'}.`);
@@ -128,17 +135,18 @@ async function negatedByYou(card, self) {
   }
   return false;
 }
-// Your card's activation, and the bot could negate it: it does when the card it negates with
-// costs little (Solemn Judgment only while it has 4000+ LP).
+// Your card's activation (or your response to the bot's), and the bot could negate it: it does
+// when the card it negates with costs little (Solemn Judgment only while it has 4000+ LP). Its
+// response becomes the top link of the Chain; passing lets the server resolve it.
 async function answerActivation(pending) {
   const me = latest.guestBoard;
   const option = findActivationResponses({ board: me, duel: latest.duel, pending, room: latest }).find((o) => o.entry && (o.entry.pay !== 'half' || (Number(me.lifePoints) || 0) >= 4000));
-  if (!option) return patch({ 'duel.pendingActivation': null, 'duel.activationAnswer': { at: pending.at, by: BOT, negated: false }, 'duel.event': { by: BOT, kind: 'noActivationResponse' } });
+  if (!option) return patch({ 'duel.pendingActivation.passed': true });
   const discard = option.entry.discard ? [...me.hand].filter((c) => c.id !== option.card.id && (option.entry.discard !== 'Spell' || /Spell/.test(c.type || ''))).sort((a, b) => (Number(a.atk) || 0) - (Number(b.atk) || 0))[0] : null;
-  const r = applyActivationResponse({ option, responder: structuredClone(me), activator: structuredClone(latest.hostBoard), pending, discard, names: { responder: BOT, activator: HOST } });
-  const fields = { 'duel.pendingActivation': null, 'duel.activationAnswer': { at: pending.at, by: BOT, negated: r.negated, name: option.card.name }, 'duel.event': { by: BOT, kind: 'negatedActivation', name: option.card.name, target: pending.name } };
-  for (const key of ['m1', 'st', 'hand', 'graveyard', 'lifePoints']) { fields[`guestBoard.${key}`] = r.responder[key]; fields[`hostBoard.${key}`] = r.activator[key]; }
-  log(`Negated ${pending.name} with ${option.card.name}.`);
+  const paid = payResponse({ option, responder: structuredClone(me), discard });
+  const fields = { 'duel.pendingActivation': linkFor({ option, by: BOT, board: 'guestBoard', turn: latest.duel.turn, under: pending }) };
+  for (const key of ['m1', 'st', 'hand', 'graveyard', 'lifePoints']) fields[`guestBoard.${key}`] = paid[key];
+  log(`Responded to ${pending.name} with ${option.card.name}.`);
   return patch(fields);
 }
 async function answerSummon(pending) {

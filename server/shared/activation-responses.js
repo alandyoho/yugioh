@@ -4,9 +4,16 @@
 // at the other's face-down cards. The other player answers on their screen (or the bot does),
 // writing duel.activationAnswer; a negated effect stops and its card goes to the graveyard.
 //
-//   duel.pendingActivation: { by, board, kind, name, id, zone, index, at, turn }
-//     kind: 'spell' | 'trap' | 'monster' (a monster's effect)
-//   duel.activationAnswer: { at, by, negated, name }   (at: the pendingActivation it answers)
+//   duel.pendingActivation: the top link of the Chain
+//     { by, board, kind, name, id, zone, index, at, turn, response?, chain: [lower links], passed? }
+//     kind: 'spell' | 'trap' | 'monster' (a monster's effect); response: the response card's name
+//     (a link added by responding); chain: the links under it, the first card at the bottom
+//   duel.activationAnswer: { at, by, negated, name }   (at: the bottom link it answers)
+//
+// A Chain: responding adds a link (its costs are paid then: the card goes to the graveyard, LP,
+// the discard) that the other player can respond to in turn. When the player who could respond
+// passes, or can't respond, the server resolves the links from the top down (applyChainRule):
+// a link that wasn't negated itself negates the one under it.
 
 import { lockedOut } from './lockdown.js';
 
@@ -87,20 +94,20 @@ export function applyActivationWindow(previous, next) {
   const was = previous && previous.duel && previous.duel.pendingActivation;
   if (duel.result || p.turn !== duel.turn) return { ...next, duel: { ...duel, pendingActivation: null } };
   if (was && was.at === p.at) return next;
+  if (Array.isArray(p.chain) && p.chain.length) return next; // applyChainRule
   if (findActivationResponses({ board: next[other(p.board)], duel, pending: p, room: next }).length) return next;
   return { ...next, duel: { ...duel, pendingActivation: null, activationAnswer: { at: p.at, by: null, negated: false } } };
 }
 
-// Uses one option: discard is the hand card discarded for it (when the entry needs one).
-// Returns { responder, activator, negated } (boards copied). Without an entry the card is only
-// flipped face-up (the player does the rest) and nothing is negated.
-export function applyActivationResponse({ option, responder, activator, pending, discard, names }) {
-  const copy = (b) => ({ ...b, m1: [...(b.m1 || [])], st: [...(b.st || [])], graveyard: [...(b.graveyard || [])], hand: [...(b.hand || [])] });
-  const r = copy(responder);
-  const a = copy(activator);
+const copyBoard = (b) => ({ ...b, m1: [...(b.m1 || [])], st: [...(b.st || [])], graveyard: [...(b.graveyard || [])], hand: [...(b.hand || [])] });
+
+// Using a response: its costs, paid when it's added to the Chain. The card goes to the graveyard
+// (or, without an entry, is only flipped face-up), the LP and the discard are paid.
+export function payResponse({ option, responder, discard }) {
+  const r = copyBoard(responder);
   const card = option.card;
   const entry = option.entry;
-  if (!entry) { r.st[option.index] = { ...card, set: false }; return { responder: r, activator: a, negated: false }; }
+  if (!entry) { r.st[option.index] = { ...card, set: false }; return r; }
   if (option.from === 'hand') {
     const i = r.hand.findIndex((c) => c && c.id === card.id);
     if (i >= 0) r.hand.splice(i, 1);
@@ -112,26 +119,85 @@ export function applyActivationResponse({ option, responder, activator, pending,
     const i = r.hand.findIndex((c) => c && c.id === discard.id);
     if (i >= 0) r.graveyard.push(leaving(r.hand.splice(i, 1)[0]));
   }
-  // Effect Veiler, Breakthrough Skill: that monster's effects are negated until the end of the turn.
+  return r;
+}
+
+// The link a response adds to the Chain.
+export function linkFor({ option, by, board, turn, under }) {
+  const { chain = [], passed: _, ...below } = under;
+  return {
+    by, board, kind: activationKind(option.card), name: option.card.name, id: option.card.id,
+    zone: option.from === 'hand' ? 'hand' : 'spelltraps', index: option.index, at: Math.max(Date.now(), (under.at || 0) + 1), turn,
+    response: option.card.name, chain: [...chain, below],
+  };
+}
+
+// A response resolving against the link under it (target): its card is destroyed where it is (a
+// Spell or Trap; the monster for Divine Wrath), or the monster's effects are negated (Effect
+// Veiler). owner/target: the boards of the response's and the target's players.
+export function resolveResponse({ entry, target, owner, targetBoard, names }) {
+  const r = copyBoard(owner);
+  const a = copyBoard(targetBoard);
   if (entry.negateMonster) {
-    const here = pending.zone === 'monsters' ? cardIn(a.m1[pending.index]) : null;
-    if (exists(here) && here.id === pending.id) {
-      const updated = { ...here, negated: pending.turn || true };
-      a.m1[pending.index] = a.m1[pending.index] && a.m1[pending.index].card ? { ...a.m1[pending.index], card: updated } : updated;
+    const here = target.zone === 'monsters' ? cardIn(a.m1[target.index]) : null;
+    if (exists(here) && here.id === target.id) {
+      const updated = { ...here, negated: target.turn || true };
+      a.m1[target.index] = a.m1[target.index] && a.m1[target.index].card ? { ...a.m1[target.index], card: updated } : updated;
     }
-    return { responder: r, activator: a, negated: true };
+    return { owner: r, targetBoard: a };
   }
-  // The card whose activation it was: destroyed (a Spell or Trap where it is; the monster for
-  // Divine Wrath).
-  const row = pending.zone === 'monsters' ? 'm1' : pending.zone === 'spelltraps' ? 'st' : null;
+  const row = target.zone === 'monsters' ? 'm1' : target.zone === 'spelltraps' ? 'st' : null;
   if (row && (row === 'st' || entry.destroyMonster)) {
-    const here = cardIn(a[row][pending.index]);
-    if (exists(here) && here.id === pending.id) {
-      a[row][pending.index] = emptySlot();
-      const home = here.user === names.responder ? r : a;
+    const here = cardIn(a[row][target.index]);
+    if (exists(here) && here.id === target.id) {
+      a[row][target.index] = emptySlot();
+      const home = here.user === names.owner ? r : a;
       home.graveyard.push(leaving(here));
       for (const m of here.xyzMaterials || []) home.graveyard.push(leaving(m));
     }
   }
-  return { responder: r, activator: a, negated: true };
+  return { owner: r, targetBoard: a };
+}
+
+// Uses one option and resolves it at once (a Chain of two): { responder, activator, negated }.
+export function applyActivationResponse({ option, responder, activator, pending, discard, names }) {
+  const paid = payResponse({ option, responder, discard });
+  if (!option.entry) return { responder: paid, activator: copyBoard(activator), negated: false };
+  const r = resolveResponse({ entry: option.entry, target: pending, owner: paid, targetBoard: activator, names: { owner: names.responder, target: names.activator } });
+  return { responder: r.owner, activator: r.targetBoard, negated: true };
+}
+
+const BOARD_OF = { hostBoard: 'host', guestBoard: 'opponent' };
+// The server rule for a Chain: once the player who could respond passes (pendingActivation.passed),
+// or a new link has nothing that could answer it, the links resolve from the top down.
+export function applyChainRule(previous, next) {
+  if (!next || !next.duel) return next;
+  const p = next.duel.pendingActivation;
+  if (!p || next.duel.result) return next;
+  const chain = Array.isArray(p.chain) ? p.chain : [];
+  const was = previous && previous.duel && previous.duel.pendingActivation;
+  const fresh = !(was && was.at === p.at);
+  const stuck = chain.length && fresh && !findActivationResponses({ board: next[other(p.board)], duel: next.duel, pending: p, room: next }).length;
+  if (!p.passed && !stuck) return next;
+  const links = [...chain, p];
+  const boards = { hostBoard: next.hostBoard, guestBoard: next.guestBoard };
+  const negated = links.map(() => false);
+  const events = [];
+  for (let i = links.length - 1; i >= 1; i--) {
+    if (negated[i]) continue;
+    const link = links[i];
+    const target = links[i - 1];
+    const entry = ACTIVATION_RESPONSES[link.response];
+    if (!entry || link.board === target.board) continue;
+    const r = resolveResponse({ entry, target, owner: boards[link.board], targetBoard: boards[target.board], names: { owner: link.by } });
+    boards[link.board] = r.owner;
+    boards[target.board] = r.targetBoard;
+    negated[i - 1] = true;
+    events.push({ by: link.by, kind: 'negatedActivation', name: link.response, target: target.name });
+  }
+  if (!events.length) events.push({ by: next[BOARD_OF[other(p.board)]] || null, kind: 'noActivationResponse' });
+  const ev = next.duel.event;
+  const before = ev ? (Array.isArray(ev) ? ev : [ev]) : [];
+  const answer = { at: links[0].at, by: links[1] ? links[1].by : null, negated: negated[0], ...(negated[0] ? { name: links[1].response } : {}) };
+  return { ...next, ...boards, duel: { ...next.duel, pendingActivation: null, activationAnswer: answer, event: [...before, ...events] } };
 }
