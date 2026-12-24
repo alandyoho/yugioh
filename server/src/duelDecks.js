@@ -55,10 +55,11 @@ export class DeckError extends Error {
   }
 }
 
-// A draw is the turn's normal draw (your Draw Phase, not turn 1, not drawn yet this turn), a
-// card effect's (request.reason 'effect'), or an extra one the player chose to make anyway
-// (reason 'extra', logged as such). Any other draw is refused with code 'extra-draw', so the
-// screen can ask first.
+// A draw from the Deck's own Draw button (request.reason 'deck') is checked: outside the turn's
+// normal draw (your Draw Phase, not turn 1, not drawn yet this turn) it's refused with code
+// 'extra-draw', so the screen can ask first. An extra one the player chose to make anyway
+// (reason 'extra') is logged as such. Card effects ('effect') and the automatic Draw Phase draw
+// aren't checked, and neither are draws from older app builds, which send no reason.
 export function isNormalDraw(duel, username) {
   return !!duel && duel.turnPlayer === username && duel.phase === 'draw' && duel.turn !== 1 && duel.drawnTurn !== duel.turn;
 }
@@ -117,7 +118,7 @@ export function applyDeckRequest({ room, stored, username, request, loadDeck, ra
         break;
       case 'draw': {
         const reason = request.reason;
-        if (room.duel && !room.duel.result && reason !== 'effect' && reason !== 'extra' && !isNormalDraw(room.duel, username)) {
+        if (reason === 'deck' && room.duel && !room.duel.result && !isNormalDraw(room.duel, username)) {
           throw new DeckError(409, room.duel.turnPlayer !== username
             ? "It's not your turn: you only draw on your own turn, or for a card's effect."
             : room.duel.turn === 1 ? "The player who goes first doesn't draw on their first turn."
