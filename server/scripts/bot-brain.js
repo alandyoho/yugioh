@@ -12,6 +12,7 @@
 //     monster with 1500 or more ATK
 import { parseActions, candidates, applyStep, countOf, levelOf, parseWhich, matchesFilter, counterProblem } from '../shared/card-actions.js';
 import { isSynchroMonster, isTuner, synchroRequirement, isXyzMonster, xyzRequirement } from '../shared/extra-summon.js';
+import { detach } from '../shared/xyz.js';
 import { summonProblems, attackProblems, applyRestrictions, inPlay } from '../shared/restrictions.js';
 
 export const SLOTS = [1, 2, 3, 4, 5];
@@ -226,6 +227,17 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     const prev = effect.steps[stepIndex - 1];
     if (step.ifDone && prev && (prev.do === 'move' || prev.do === 'token') && lastMoved === 0) break;
     if (step.do === 'lasting') { done.push(step); continue; }
+    // Detach materials from this card (an Xyz Monster's cost): the oldest ones.
+    if (step.do === 'detach') {
+      if (!self || self.zone !== 'monsters') return null;
+      const b = { ...mine, m1: [...mine.m1], graveyard: [...(mine.graveyard || [])] };
+      const o = { ...theirs, graveyard: [...(theirs.graveyard || [])] };
+      if (!detach({ board: b, other: o, index: self.index, n: step.n, owner: me })) return null;
+      mine = b;
+      theirs = o;
+      done.push(step);
+      continue;
+    }
     // Polymerization: the strongest Fusion Monster whose materials it has, made from its weakest ones.
     if (step.do === 'fusion') {
       const plan = chooseFusion({ mine, extra: decks.extraDeck || [], filter: step.filter, from: step.materials.from, self });

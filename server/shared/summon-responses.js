@@ -8,6 +8,7 @@
 //     by: the player who Summoned; board: their board ('hostBoard' | 'guestBoard')
 //     how: 'normal' | 'special' | 'flip'
 
+import { materialsOf, detach } from './xyz.js';
 import { lockedOut } from './lockdown.js';
 
 const SLOTS = [1, 2, 3, 4, 5];
@@ -33,6 +34,8 @@ export const SUMMON_RESPONSES = {
   'Void Trap Hole': { how: ['special'], minAtk: 2000, negate: true, destroy: 'summoned' },
   // A face-up monster sent to the graveyard (monster: true), only against exactly 1 monster.
   'Thunder King Rai-Oh': { how: ['special'], negate: true, destroy: 'summoned', monster: true, exactlyOne: true },
+  // A face-up Xyz Monster that detaches materials (shared/xyz.js) and stays.
+  'Evolzar Laggia': { how: ['normal', 'special'], negate: true, destroy: 'summoned', monster: true, detach: 2 },
 };
 // Set cards worded for a Summon (looked at, not carried out: the player does that by hand).
 const SUMMON_WORDING = /\bwould (?:be )?(?:Normal |Special |Flip )?Summon|\bWhen (?:your opponent|a (?:player|monster)|a monster(?:\(s\))? (?:is|would be))[^:]*\bSummon/i;
@@ -40,6 +43,8 @@ const SUMMON_WORDING = /\bwould (?:be )?(?:Normal |Special |Flip )?Summon|\bWhen
 export function describeSummonResponse(entry) {
   const parts = [];
   if (entry.pay) parts.push(entry.pay === 'half' ? 'pay half your LP' : `pay ${entry.pay} LP`);
+  if (entry.detach) parts.push(`detach ${entry.detach} material${entry.detach === 1 ? '' : 's'}`);
+  else if (entry.monster) parts.push('send this card to the graveyard');
   if (entry.negate) parts.push('negate the Summon');
   if (entry.destroy === 'all') parts.push('destroy all monsters on the field');
   else parts.push(`${entry.banish ? 'destroy and banish' : 'destroy'} the monster${entry.minAtk ? ` (${entry.minAtk}+ ATK)` : ''}`);
@@ -98,6 +103,7 @@ export function findSummonResponses({ board, duel, pending, room }) {
     if (room && lockedOut(room, card)) continue; // Skill Drain
     const fits = pending.summons.filter((s) => entry.how.includes(s.how));
     if (!fits.length || (entry.exactlyOne && pending.summons.length !== 1)) continue;
+    if (entry.detach && materialsOf(card) < entry.detach) continue;
     out.push({ key: `m1:${i}:${card.id}`, card, index: i, zone: 'm1', entry });
   }
   return out.sort((a, b) => (a.entry ? 0 : 1) - (b.entry ? 0 : 1));
@@ -139,6 +145,7 @@ export function paySummonResponse({ option, responder }) {
   const card = option.card;
   const entry = option.entry;
   if (!entry) { r.st[option.index] = { ...card, set: false }; return r; }
+  if (option.zone === 'm1' && entry.detach) { detach({ board: r, index: option.index, n: entry.detach }); return r; }
   if (option.zone === 'm1') r.m1[option.index] = emptySlot(); else r.st[option.index] = emptySlot();
   r.graveyard.push(strip(card));
   const lp = Number(r.lifePoints) || 0;

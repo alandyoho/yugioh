@@ -492,6 +492,8 @@ export { monstersOf };
 //   card.noTributeSummon: a Token made by an effect that says so (Scapegoat, Multiply).
 export function tributeBlock(card, use, summoning) {
   if (!card) return null;
+  // Mind Control: "it cannot ... be Tributed" while it's borrowed (card.noTributeTurn).
+  if (card.noTributeTurn != null && card.controlTaken) return `${card.name} can't be Tributed this turn.`;
   if (card.noTributeSummon && use === 'summon') {
     const only = card.noTributeSummon !== true ? card.noTributeSummon : null;
     if (!only || !summoning || !String(summoning.name || '').includes(only)) return `${card.name} can't be Tributed for a Tribute Summon.`;

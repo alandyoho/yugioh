@@ -137,6 +137,10 @@ export function parseWhich(text) {
   take(/^ a total of (?=\d )/i, () => { });
   if (!out.upTo) take(/^ (all|\d|an?|one|two|three|four|five) /i, (m) => { if (/^all$/i.test(m[1])) out.all = true; else out.n = NUMBERS[m[1].toLowerCase()]; });
   take(/ other /i, () => { f.other = true; });
+  // "1 Special Summoned monster" (Silent Honor ARK); "that can be Normal Summoned/Set" (Brain Control).
+  take(/ Special Summoned (?=monsters?\b)/, () => { f.specialSummoned = true; });
+  take(/ that can be Normal Summoned\/Set /i, () => { f.normalSummonable = true; });
+  take(/ in\s+(?:face-up\s+)?(?=(?:Attack|Defense) Position )/i, () => { });
   take(/ face-up /i, () => { f.faceUp = true; });
   take(/ face-down /i, () => { f.faceDown = true; });
   take(/ "([^"]+)" /, (m) => { f.named = m[1]; });
@@ -183,6 +187,8 @@ export function matchesFilter(card, filter = {}) {
   if (filter.kind === 'spelltrap' && monster) return false;
   if (filter.sub && (filter.kind === 'spell' || filter.kind === 'trap') && card.race !== filter.sub) return false;
   if (filter.except && card.name === filter.except) return false;
+  if (filter.specialSummoned && !card.specialSummoned) return false;
+  if (filter.normalSummonable && (!monster || /Fusion|Synchro|XYZ|Ritual|Link|Token/i.test(type) || /\bCannot be Normal Summoned/i.test(card.desc || ''))) return false;
   // "Cyber Dragons" (Photon Generator Unit) means "Cyber Dragon".
   const plural = filter.named && /s$/.test(filter.named) ? filter.named.slice(0, -1) : null;
   if (filter.named && card.name !== filter.named && !(card.name || '').includes(filter.named) && card.archetype !== filter.named && card.name !== plural) return false;
@@ -230,7 +236,8 @@ const PLACES = [
   [/\bfrom (?:either player's|either) (?:GY|Graveyard)\b|\bin (?:either player's|either) (?:GY|Graveyard)\b/i, ['graveyard'], 'either'],
   [/\bin your opponent's (?:GY|Graveyard)\b|\bfrom your opponent's (?:GY|Graveyard)\b/i, ['graveyard'], 'theirs'],
   [/\bin your (?:GY|Graveyard)\b/i, ['graveyard'], 'mine'],
-  [/\bthat are banished\b|\bbanished\b(?= ?$)/i, ['banished'], 'either'],
+  [/\bof your banished\b/i, ['banished'], 'mine'],
+  [/\bthat are banished\b|\bbanished\b(?= ?$)|(?<=^(?:\d|an?|one|two|three|all) )banished\b/i, ['banished'], 'either'],
   [/\byour opponent controls\b|\bon your opponent's (?:side of the )?field\b/i, ['field'], 'theirs'],
   [/\byou control\b|\bon your (?:side of the )?field\b/i, ['field'], 'mine'],
   [/\bon the field\b/i, ['field'], 'either'],
@@ -405,7 +412,7 @@ function plainClause(c, target) {
   }
   // "Special Summon it", "Special Summon 1 Level 1 monster from your hand or Deck", "... in Attack Position"
   // "Special Summon that target in Attack Position and equip it with this card" (Premature Burial)
-  if ((m = c.match(/^(Special Summon .+?) and equip it with this card$/))) {
+  if ((m = c.match(/^(Special Summon .+?),? and equip it with this card$/))) {
     const step = plainClause(m[1], target);
     return step && !Array.isArray(step) && step.to === 'field' && !step.pick.self ? { ...step, bond: true } : null;
   }
@@ -443,6 +450,20 @@ function plainClause(c, target) {
   if ((m = c.match(/^shuffle (?:all \d+|them|those targets|that target|it) into (?:the|your|its owner's) Deck$/i))) {
     return target ? { do: 'move', pick: { ...target, target: true }, to: 'deck' } : null;
   }
+  // "attach it to this card as material" (Number 101: Silent Honor ARK): the target goes under
+  // this card (card.xyzMaterials); its own materials go to the graveyard.
+  if ((m = c.match(/^attach (?:it|that target|that monster) to this card as (?:an )?(?:Xyz )?Materials?$/i))) {
+    return target && target.from.every((z) => z === 'monsters') ? { do: 'attach', pick: { ...target, target: true } } : null;
+  }
+  // "your opponent takes no further damage this turn" (Evilswarm Exciton Knight): a reminder;
+  // the player keeps to it.
+  if (/^your opponent takes no (?:further )?damage (?:for the rest of )?this turn$/i.test(c)) return { do: 'remind', text: 'Your opponent takes no further damage this turn' };
+  // Shien's Spy: "give control of that target to your opponent until the End Phase of this turn".
+  if ((m = c.match(/^give control of (?:it|that target|that monster|the selected monster) to your opponent(,? until the End Phase(?: of this turn)?)?$/i))) {
+    return target && target.side === 'mine' && target.from.every((z) => z === 'monsters') ? { do: 'move', pick: { ...target, target: true }, to: 'field', give: true, ...(m[1] ? { untilEndPhase: true } : {}) } : null;
+  }
+  // Owner's Seal.
+  if (/^return control of all monsters on the field to their (?:original )?owners$/i.test(c)) return { do: 'returnControl' };
   // "take control of that monster" (Number 11: Big Eye): it moves to your field as it is.
   // Hieratic Dragon of Eset: "the Levels of all face-up "Hieratic" monsters currently on the field
   // become the Level of that monster, until the End Phase" (card.levelNow, until the End Phase).
@@ -453,6 +474,12 @@ function plainClause(c, target) {
   }
   // "until the End Phase" (Enemy Controller, Brain Control): it goes back in the End Phase
   // (server/src/rules.js). "while this card is face-up" is left to the player.
+  // Mind Control: "until the End Phase, take control of that target, but it cannot declare an
+  // attack or be Tributed" (card.noAttackTurn, card.noTributeTurn).
+  if ((m = c.match(/^until the End Phase, take control of (.+?)(, but it cannot declare an attack or be Tributed)?$/i))) {
+    const step = clause(`take control of ${m[1]} until the End Phase`, target);
+    return step && !Array.isArray(step) ? { ...step, ...(m[2] ? { noAttack: true, noTribute: true } : {}) } : null;
+  }
   if ((m = c.match(/^take control of (.+)$/i))) {
     const until = m[1].match(/^(.+?),? until the End Phase(?: of this turn| of your turn)?$/i);
     const what = until ? until[1] : m[1];
@@ -684,7 +711,7 @@ export function describeStep(step) {
     const which = step.zero.atk && step.zero.def ? 'ATK and DEF' : step.zero.def ? 'DEF' : 'ATK';
     s += step.do === 'position' ? `, and its ${which} becomes 0${step.zero.thisTurn ? ' until the end of this turn' : ''}` : `, with 0 ${which}`;
   }
-  if (step && step.untilEndPhase) s += ' until the End Phase';
+  if (step && step.untilEndPhase && !step.noAttack) s += ' until the End Phase';
   if (step && step.negateSummoned) s += ', with its effects negated';
   return s;
 }
@@ -735,6 +762,8 @@ export function parseActions(card) {
   }
   // The material line ("1 Tuner + 1+ non-Tuner monsters", "\"A\" + \"B\""): up to the monsters or
   // the closing quote, not into the first effect ("When this card is Synchro Summoned:").
+  // Shien's Spy: "Select 1 face-up monster you control to activate this card. Give control of the selected monster ...".
+  text = text.replace(/^Select (1 face-up monster you control) to activate this card\.\s+Give control of the selected monster/i, 'Target $1; give control of that target');
   if (/Fusion|Synchro|XYZ|Xyz/.test(card.type || '')) text = text.replace(/^[^.:;]*?(?:\+[^.:;]*?(?:monsters?|")|monsters?)\s+(?=[A-Z])/, '');
   // "Tribute 2 "Cyber Dragons". Special Summon 1 ..." (Photon Generator Unit): a Tribute written
   // as a sentence of its own is the cost of the next.
@@ -883,6 +912,9 @@ export function parseActions(card) {
     if (restriction && /^but banish it when it leaves the field$/i.test(restriction)) { banishOnLeave = true; restriction = null; }
     let noAttack = false;
     if (restriction && NO_ATTACK_BUT.test(restriction)) { noAttack = true; restriction = null; }
+    // Mind Control: the monster taken can't attack or be Tributed.
+    let borrowedOnly = false;
+    if (restriction && /^but it cannot declare an attack or be Tributed$/i.test(restriction)) { borrowedOnly = true; restriction = null; }
     // "but its effects are negated" (Junk Synchron, Rescue Cat, Tour Guide From the Underworld):
     // the monster summoned has card.negated until it leaves the field. Another "also ..." or
     // "and ..." after it is still left to the player.
@@ -926,6 +958,10 @@ export function parseActions(card) {
       const summon = [...got].reverse().find((st) => st.to === 'field');
       if (summon) summon.noAttackThisTurn = true; else ok = false;
     }
+    if (ok && got.length && borrowedOnly) {
+      const taken = got.find((st) => st.control);
+      if (taken) { taken.noAttack = true; taken.noTribute = true; } else ok = false;
+    }
     if (ok && got.length && negateSummoned) {
       const summons = got.filter((st) => st.to === 'field');
       if (summons.length) summons.forEach((st) => { st.negateSummoned = true; }); else ok = false;
@@ -966,7 +1002,9 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 function describeWhich(pick) {
   const f = pick.filter;
   const words = [];
+  if (f.other) words.push('other');
   if (f.faceUp) words.push('face-up');
+  if (f.specialSummoned) words.push('Special Summoned');
   if (f.faceDown) words.push('face-down');
   if (f.level !== undefined) words.push(`Level ${f.level}`);
   if (f.levelMax !== undefined) words.push(`Level ${f.levelMax} or lower`);
@@ -985,6 +1023,7 @@ function describeWhich(pick) {
   const noun = { monster: 'monster', spell: 'Spell', trap: 'Trap', spelltrap: 'Spell/Trap', card: 'card' }[f.kind];
   const n = pick.all ? 'all' : pick.upTo ? `up to ${pick.n}` : String(pick.n);
   let s = `${n} ${words.join(' ')}${words.length ? ' ' : ''}${pick.all || pick.n !== 1 ? `${noun}s` : noun}`;
+  if (f.normalSummonable) s += ' that can be Normal Summoned/Set';
   if (f.atkMax !== undefined) s += ` with ${f.atkMax} or less ATK`;
   if (f.atkMin !== undefined) s += ` with ${f.atkMin} or more ATK`;
   if (f.defMax !== undefined) s += ` with ${f.defMax} or less DEF`;
@@ -996,6 +1035,7 @@ function describeFrom(pick) {
   const zones = [...new Set(pick.from.map((z) => ZONE_WORDS[z]))];
   const whose = pick.side === 'mine' ? 'your' : pick.side === 'theirs' ? "your opponent's" : 'either';
   if (zones.length === 1 && zones[0] === 'field') return pick.side === 'mine' ? 'you control' : pick.side === 'theirs' ? 'your opponent controls' : 'on the field';
+  if (zones.length === 1 && zones[0] === 'banished cards' && pick.side === 'either') return 'that is banished';
   return `from ${whose} ${zones.join(' or ')}`;
 }
 function describeStepOnly(step) {
@@ -1005,6 +1045,10 @@ function describeStepOnly(step) {
 }
 function describePlain(step) {
   if (step.do === 'detach') return `Detach ${plural(step.n, 'material')} from this card`;
+  if (step.do === 'attach') return `Attach ${describeWhich(step.pick)} ${describeFrom(step.pick)} to this card as material`;
+  if (step.do === 'remind') return step.text;
+  if (step.do === 'returnControl') return 'Return every monster on the field to its owner';
+  if (step.give) return `Give control of ${describeWhich(step.pick)} ${describeFrom(step.pick)} to your opponent`;
   if (step.do === 'lasting') return `${step.text}, while this card is face-up`;
   if (step.do === 'counter') return `Place ${plural(step.n, 'counter')} on this card`;
   if (step.do === 'uncounter') return `Remove ${plural(step.n, 'counter')} from ${step.from === 'self' ? 'this card' : 'your cards'}`;
@@ -1045,7 +1089,7 @@ function describeSimple(step) {
   const from = describeFrom(step.pick);
   if (step.do === 'negate') return `Negate the effects of ${which} ${from}${step.untilEndOfTurn ? ' until the end of this turn' : ''}`;
   if (step.do === 'position') return `Change ${which} ${from} to ${{ set: 'face-down Defense', defense: 'Defense', attack: 'Attack', flip: 'face-up' }[step.to]} Position`;
-  if (step.control) return `Take control of ${which} ${from}`;
+  if (step.control) return `Take control of ${which} ${from}${step.noAttack ? `${step.untilEndPhase ? ' until the End Phase' : ''}, but it can't attack or be Tributed` : ''}`;
   if (step.to === 'hand') return step.pick.from.some((z) => z === 'monsters' || z === 'spelltraps') && step.pick.target ? `Return ${which} ${from} to the hand` : `Add ${which} ${from} to your hand`;
   if (step.to === 'field') return `Special Summon ${which} ${from}${step.position ? ` in ${step.position === 'attack' ? 'Attack' : step.position === 'set' ? 'face-down Defense' : 'Defense'} Position` : ''}`;
   if (step.to === 'banished') return `Banish ${which} ${from}`;
@@ -1102,7 +1146,9 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
           if (zone === 'monsters' && step.tribute && tributeBlock(card, 'effect')) continue;
           // Not the card being used, except as a Tribute (Lonefire Blossom can Tribute itself).
           // "Destroy all cards on the field" takes this card too (Black Rose Dragon, Heavy Storm).
-          if (self && self.zone === zone && self.side === side && self.index === i && (!step.tribute || pick.notSelf) && !(pick.all && !pick.notSelf)) continue;
+          // "all other cards" (filter.other) never takes it.
+          const exceptSelf = pick.notSelf || !!(pick.filter && pick.filter.other);
+          if (self && self.zone === zone && self.side === side && self.index === i && (!step.tribute || exceptSelf) && !(pick.all && !exceptSelf)) continue;
           out.push({ key: `${side}:${zone}:${i}`, card, side, zone, index: i });
         }
       } else {
@@ -1121,7 +1167,7 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
 // ---- carrying out a step that doesn't touch a Deck ----
 const emptySlot = () => ({ card: { defenseMode: false, exists: false } });
 // What a card keeps only while it's on the field.
-export const FIELD_ONLY = ['originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'negated'];
+export const FIELD_ONLY = ['originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'negated'];
 const leaving = (card) => {
   const out = { ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 };
   delete out.equippedTo; delete out.setTurn; delete out.xyzMaterials; delete out.controlTaken;
@@ -1212,6 +1258,45 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
     result.moved = Math.abs(counters - have);
     return { mine: boards.mine, theirs: boards.theirs, ...result };
   }
+  // Remind the player of something they keep to (Evilswarm Exciton Knight's "no further damage").
+  if (step.do === 'remind') return { mine: boards.mine, theirs: boards.theirs, ...result };
+  // Owner's Seal: every monster goes back to its owner's field (or their graveyard, with no room).
+  if (step.do === 'returnControl') {
+    for (const [side, otherSide, owner] of [['mine', 'theirs', opponent], ['theirs', 'mine', me]]) {
+      for (const i of SLOTS) {
+        const here = cardIn(boards[side].m1[i]);
+        if (!exists(here) || !here.user || here.user !== owner) continue;
+        boards[side].m1[i] = emptySlot();
+        const { controlTaken, controlUntil, controlBy, equippedTo, ...back } = here;
+        const free = SLOTS.find((k) => !exists(cardIn(boards[otherSide].m1[k])));
+        if (free) boards[otherSide].m1[free] = { ...back, exists: true };
+        else boards[otherSide].graveyard.push(leaving(here));
+        result.moved++;
+      }
+    }
+    return { mine: boards.mine, theirs: boards.theirs, ...result };
+  }
+  // Attach the picked monster to this card as material (Number 101: Silent Honor ARK).
+  if (step.do === 'attach') {
+    const zone = self && self.zone === 'monsters' ? self.index : null;
+    const slot0 = zone != null ? boards.mine.m1[zone] : null;
+    const host = slot0 && slot0.card ? slot0.card : slot0;
+    if (!host || !host.exists || (self.id != null && host.id !== self.id)) return { mine: boards.mine, theirs: boards.theirs, ...result };
+    const mats = [...(host.xyzMaterials || [])];
+    for (const p of picks) {
+      if (p.zone !== 'monsters') continue;
+      const b = boards[p.side];
+      const slot = b.m1[p.index];
+      const here = slot && slot.card ? slot.card : slot;
+      if (!here || !here.exists || here.id !== p.card.id || (p.side === 'mine' && p.index === zone)) continue;
+      b.m1[p.index] = { card: { defenseMode: false, exists: false } };
+      for (const mat of here.xyzMaterials || []) boards[ownerSide(mat, p.side)].graveyard.push(leaving(mat));
+      mats.push({ ...leaving(here), user: here.user || (p.side === 'mine' ? me : opponent) });
+      result.moved += 1;
+    }
+    boards.mine.m1[zone] = { ...host, xyzMaterials: mats };
+    return { mine: boards.mine, theirs: boards.theirs, ...result };
+  }
   // Tokens: new monsters in the free Monster Zones of that side (tokenRoom says whether they fit).
   if (step.do === 'token') {
     const side = step.side === 'theirs' ? 'theirs' : 'mine';
@@ -1285,8 +1370,9 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
         continue;
       }
       row[p.index] = emptySlot();
-      // An Xyz Monster's materials go to the graveyard with it.
-      for (const mat of here.xyzMaterials || []) boards[ownerSide(mat, p.side)].graveyard.push(leaving(mat));
+      // An Xyz Monster's materials go to the graveyard with it (they stay with a monster that
+      // only changes control).
+      if (!step.control && !step.give) for (const mat of here.xyzMaterials || []) boards[ownerSide(mat, p.side)].graveyard.push(leaving(mat));
     } else if (p.zone !== 'taken') {
       const list = b[p.zone === 'banished' ? 'banishedZone' : p.zone];
       const i = list.findIndex((c, k) => c && c.id === p.card.id && (k === p.index || list[p.index]?.id !== p.card.id));
@@ -1301,12 +1387,20 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
     else if (step.to === 'graveyard') boards[owner].graveyard.push(leaving(card));
     else if (step.to === 'banished') boards[owner].banishedZone.push(leaving(card));
     else if (step.to === 'deck') { if (!card.isToken) toDeck.push({ side: owner, card: leaving(card) }); }
+    else if (step.to === 'field' && step.give) {
+      // Shien's Spy: your monster goes to your opponent's field until the End Phase.
+      const zone = SLOTS.find((i) => !exists(cardIn(boards.theirs.m1[i])));
+      if (!zone) { const was = picks.find((p) => p.card && p.card.id === card.id); if (was) boards.mine.m1[was.index] = card; continue; }
+      const { equippedTo, ...kept } = card;
+      boards.theirs.m1[zone] = { ...kept, exists: true, user: card.user || me, controlTaken: true, ...(step.untilEndPhase ? { controlUntil: turn || true } : {}) };
+      result.moved++;
+    }
     else if (step.to === 'field') {
       const zone = SLOTS.find((i) => !exists(cardIn(boards.mine.m1[i])));
       if (!zone) { result.full = true; boards[owner].graveyard.push(leaving(card)); continue; }
       if (step.control) {
         const { equippedTo, ...kept } = card;
-        boards.mine.m1[zone] = { ...kept, exists: true, user: card.user || opponent, controlTaken: true, ...(step.untilEndPhase ? { controlUntil: turn || true } : {}) };
+        boards.mine.m1[zone] = { ...kept, exists: true, user: card.user || opponent, controlTaken: true, ...(step.untilEndPhase ? { controlUntil: turn || true } : {}), ...(step.noAttack && turn ? { noAttackTurn: turn } : {}), ...(step.noTribute && turn ? { noTributeTurn: turn } : {}) };
         result.placed.push({ index: zone, id: card.id });
         result.moved++;
         continue;
