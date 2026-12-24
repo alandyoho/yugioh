@@ -60,9 +60,31 @@ const TOP_INSET = (initialWindowMetrics && initialWindowMetrics.insets.top) || 0
 const XYZ_MATERIAL_HEIGHT = () => Dimensions.get("window").height * 0.15
 const XYZ_MATERIAL_WIDTH = () => XYZ_MATERIAL_HEIGHT() * 0.686
 const XYZ_ROW_WIDTH = () => Dimensions.get("window").width * 0.86
-// The cards in those popups' rows: each card (see DraggableCardInPopup) is at least 20% of the screen, or a 195-point picture
-// that hangs 20 points lower, whichever is taller.
-const POPUP_CARD_ROW_HEIGHT = () => Math.max(Dimensions.get("window").height * 0.20, 300 * 0.65 + 20)
+// The Deck, Extra Deck, graveyard and banished popups show their cards in a grid in the top half
+// of the screen, a page at a time: left to right, then down, then swipe sideways for the next
+// page. Sideways paging (not scrolling up and down) keeps a downward drag free for pulling a
+// card out of the popup onto the board.
+const PILE_GRID_HEADER = 36
+const pileGridLayout = () => {
+    const { width, height } = Dimensions.get("window")
+    const gap = 8, pad = 12, cols = width >= 600 ? 6 : 4
+    const top = TOP_INSET + 6 + PILE_GRID_HEADER
+    const space = height * 0.50 - 6 - PILE_GRID_HEADER - 24
+    let w = Math.floor((width - 2 * pad - (cols - 1) * gap) / cols)
+    let h = Math.round(w * 1.46)
+    let rows = Math.max(1, Math.floor((space + gap) / (h + gap)))
+    // On a tall screen, one more row of slightly smaller cards fits.
+    const smaller = Math.floor((space - rows * gap) / (rows + 1))
+    if (smaller >= h * 0.85) {
+        rows += 1
+        h = smaller
+        w = Math.floor(h / 1.46)
+    }
+    // Centred: smaller cards leave some width over.
+    const padX = Math.floor((width - cols * w - (cols - 1) * gap) / 2)
+    return { cols, rows, perPage: cols * rows, w, h, gap, pad, padX, top }
+}
+const PILE_TITLES = { ExtraDeckView: "Extra Deck", SendToGraveyard: "Graveyard", SendToBanishedZone: "Banished", MainDeckView: "Deck" }
 // Size of the card drawn under your finger while dragging it from your hand.
 const DRAGGED_CARD_WIDTH = 60
 const DRAGGED_CARD_HEIGHT = 120
@@ -293,9 +315,12 @@ class DraggableDuelingRoomPage extends Component {
         if (this.currentMove) this.currentMove.touchedDeck = true
         else if (this.lastMove) this.lastMove = { blocked: true }
         const run = async () => {
-            const result = await duelDeck({ host: this.state.hostedBy || this.hostedBy, username: this.props.user.username, op, ...extra })
+            // While the Deck popup shows the draw order, every request asks for it, so it stays current.
+            const order = this.state.showDrawOrder ? { order: "draw" } : {}
+            const result = await duelDeck({ host: this.state.hostedBy || this.hostedBy, username: this.props.user.username, op, ...order, ...extra })
             this.setState(s => ({
                 mainDeck: result.mainDeck || [], extraDeck: result.extraDeck || [],
+                ...(result.drawOrder ? { deckDrawOrder: result.drawOrder } : {}),
                 // The hand and graveyard as the server now has them, so a move made before the room
                 // update arrives doesn't write back a hand without the card just drawn.
                 ...(s.thisBoard && s[s.thisBoard] && result.hand ? { [s.thisBoard]: { ...s[s.thisBoard], hand: result.hand, graveyard: result.graveyard } } : {}),
@@ -487,9 +512,22 @@ class DraggableDuelingRoomPage extends Component {
         }
         if (Object.keys(fields).length) await this.updateDuel(fields)
     }
-    // Moves one of your graveyard or banished cards (examineCard's tap menu).
+    // Moves one of your Deck, graveyard or banished cards (examineCard's tap menu).
     movePileCard = async (card, where, choice) => {
         const { thisBoard, thatBoard } = this.state
+        if (where.zone === "mainDeck") {
+            try {
+                const taken = await this.deckOp("take", { pile: "mainDeck", id: card.id })
+                if (!taken || !taken.card) return
+                const before = { mine: this.state[thisBoard], theirs: this.state[thatBoard] }
+                const plain = { ...taken.card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 }
+                const key = choice === "Banish" ? "banishedZone" : choice === "Send to Graveyard" ? "graveyard" : "hand"
+                await this.writeBoards({ ...before.mine, [key]: [...(before.mine[key] || []), plain] }, before.theirs, before)
+            } catch (error) {
+                Alert.alert(`Couldn't move ${card.name}`, error.message)
+            }
+            return
+        }
         const before = { mine: this.state[thisBoard], theirs: this.state[thatBoard] }
         const key = where.zone === "graveyard" ? "graveyard" : "banishedZone"
         const pile = [...(before.mine[key] || [])]
@@ -967,32 +1005,78 @@ class DraggableDuelingRoomPage extends Component {
         this.setState({ answeringAttack: false })
     }
     surrender = () => this.updateDuel({ "duel.surrender": this.props.user.username }).catch(error => Alert.alert("Couldn't surrender", error.message))
-    storePopupZoneLocations = () => {
-        let zones = []
-        if (!this.state.extraDeckPopupVisible) {
-            this[`_SendToBanishedZone0`].measure((x, y, width, height, pageX, pageY) => {
-                zones.push(zoneFromMeasure(["SendToBanishedZone", 0], { x: pageX + width / 2, y: pageY + height / 2 }, width, height, pageX, pageY))
-            })
-            this[`_SendToGraveyard0`].measure((x, y, width, height, pageX, pageY) => {
-                zones.push(zoneFromMeasure(["SendToGraveyard", 0], { x: pageX + width / 2, y: pageY + height / 2 }, width, height, pageX, pageY))
-            })
+    // The Deck popup's cards in draw order (the top-left card is the next draw), or alphabetical
+    // again. Your opponent sees in the duel log that you looked.
+    toggleDrawOrder = async () => {
+        if (this.state.showDrawOrder) return this.setState({ showDrawOrder: false, deckDrawOrder: null, pileGridPage: 0 })
+        try {
+            const result = await this.deckOp("get", { order: "draw" })
+            this.setState({ showDrawOrder: true, deckDrawOrder: (result && result.drawOrder) || null, pileGridPage: 0 })
+        } catch (error) {
+            Alert.alert("Couldn't show the draw order", error.message)
         }
-        this[`_MainDeckView0`].measure((x, y, width, height, pageX, pageY) => {
-            zones.push(zoneFromMeasure(["MainDeckView", 0], { x: pageX + width / 2, y: pageY + height / 2 }, width, height, pageX, pageY))
-        })
-        this.setState({ popupZoneCoords: zones })
     }
-    clearPopupZoneBackgrounds = () => {
-        setNativeProps(this[`_SendToBanishedZone0`], {
-            backgroundColor: "transparent"
-        });
-        setNativeProps(this[`_SendToGraveyard0`], {
-            backgroundColor: "transparent"
-        });
-        setNativeProps(this[`_MainDeckView0`], {
-            backgroundColor: "transparent"
-        });
+    // One pile popup's cards as a paged grid (see pileGridLayout). The graveyard and banished
+    // cards go most recent first; the Deck alphabetically, or in draw order when that's on.
+    renderPileGrid = (cards, location, renderCard) => {
+        const { width, height } = Dimensions.get("window")
+        const g = pileGridLayout()
+        const latestFirst = location === "SendToGraveyard" || location === "SendToBanishedZone"
+        const drawOrder = location === "MainDeckView" && this.state.showDrawOrder && this.state.deckDrawOrder
+        const list = drawOrder ? this.state.deckDrawOrder : latestFirst ? [...(cards || [])].reverse() : (cards || [])
+        const pages = []
+        for (let i = 0; i < list.length; i += g.perPage) pages.push(list.slice(i, i + g.perPage))
+        const page = Math.min(this.state.pileGridPage || 0, Math.max(0, pages.length - 1))
+        const hidden = this.state.dragBegin || this.state.inDreamState
+        const count = location === "ExtraDeckView" ? Math.max(0, list.length - 1) : list.length
+        return (
+            <>
+                <FlatList
+                    data={pages}
+                    keyExtractor={(_, i) => String(i)}
+                    renderItem={({ item: onPage, index: pageIndex }) => (
+                        <View style={{ width, height, paddingTop: g.top, paddingHorizontal: g.padX, flexDirection: "row", flexWrap: "wrap", alignContent: "flex-start" }}>
+                            {onPage.map((card, i) => (
+                                <View key={`${pageIndex}-${i}`} style={{ width: g.w, height: g.h, marginRight: i % g.cols === g.cols - 1 ? 0 : g.gap, marginBottom: g.gap }}>
+                                    {renderCard({ item: card, size: { width: g.w, height: g.h } })}
+                                </View>
+                            ))}
+                        </View>
+                    )}
+                    // The list covers the whole screen, so a card dragged out of it onto the board stays
+                    // visible (a scrolling list hides whatever is drawn outside it).
+                    style={{ position: "absolute", left: 0, top: 0, height, width }}
+                    horizontal={true}
+                    pagingEnabled={true}
+                    showsHorizontalScrollIndicator={false}
+                    // While a card is being dragged the list mustn't scroll: a scroll taking the touch
+                    // is what interrupts the drag.
+                    scrollEnabled={!this.state.dragBegin}
+                    scrollEventThrottle={50}
+                    onScroll={(e) => {
+                        const now = Math.round(e.nativeEvent.contentOffset.x / width)
+                        if (now !== (this.state.pileGridPage || 0)) this.setState({ pileGridPage: now })
+                    }}
+                />
+                <View pointerEvents="box-none" style={{ position: "absolute", top: TOP_INSET + 6, left: 0, right: 0, height: PILE_GRID_HEADER, flexDirection: "row", alignItems: "center", paddingHorizontal: g.pad, opacity: hidden ? 0 : 1 }}>
+                    <Text style={{ color: this.state.popupFontColor, fontWeight: "700", fontSize: 16 }}>{PILE_TITLES[location]}</Text>
+                    <Text style={{ color: colors.textMuted, marginLeft: 8, flex: 1 }}>{count} {count === 1 ? "card" : "cards"}{pages.length > 1 ? `  ·  page ${page + 1} of ${pages.length}` : ""}</Text>
+                    {location === "MainDeckView" && (
+                        <RNTouchableOpacity onPress={this.toggleDrawOrder} hitSlop={8}>
+                            <Text style={{ color: colors.accent, fontWeight: "600" }}>{this.state.showDrawOrder ? "Alphabetical" : "Show draw order"}</Text>
+                        </RNTouchableOpacity>
+                    )}
+                </View>
+                {!list.length && !hidden && (
+                    <Text pointerEvents="none" style={{ position: "absolute", top: g.top + 24, left: 0, right: 0, textAlign: "center", color: colors.textMuted }}>No cards</Text>
+                )}
+            </>
+        )
     }
+    // The pile popups have no drop targets of their own any more (a card is moved by dragging it to
+    // the board, or with the tap menu), so there's nothing to register or light up.
+    storePopupZoneLocations = () => { }
+    clearPopupZoneBackgrounds = () => { }
     storeZoneLocations = () => {
         let zones = []
         for (let i = 1; i < 6; i++) {
@@ -2120,7 +2204,8 @@ class DraggableDuelingRoomPage extends Component {
         const context = { own: this.state[mine ? thisBoard : thatBoard], other: this.state[mine ? thatBoard : thisBoard] }
         return describeRestrictions(card, this.state.duel && this.state.duel.turn, context)
     }
-    examineCard = (examinedCard, zoneLocation = null) => {
+    // popup: the pile popup the card was tapped in ("MainDeckView" for the Deck), if any.
+    examineCard = (examinedCard, zoneLocation = null, popup = null) => {
         console.log("what we have to work with ...", zoneLocation)
         this.setState({ examinedCard })
         console.log("card to be examined", examinedCard)
@@ -2139,11 +2224,12 @@ class DraggableDuelingRoomPage extends Component {
         // A card of yours whose effect the app can carry out (server/shared/card-actions.js), or
         // that changes ATK/DEF until the end of the turn: face-up on the field, or in your hand,
         // graveyard or banished cards.
-        const where = this.selfOf(examinedCard, zoneLocation)
+        const where = popup === "MainDeckView" && isOwnedByRequester ? { side: "mine", zone: "mainDeck", id: examinedCard.id, card: examinedCard } : this.selfOf(examinedCard, zoneLocation)
         const canUseEffect = isOwnedByRequester && !!where && !(isOnField && examinedCard.set)
             && (effectsUsableFrom(examinedCard, where.zone).length > 0 || (isOnField && zoneLocation && parseTemporaryBoosts(examinedCard).length > 0))
-        // A card of yours in the graveyard or banished: move it with a tap instead of dragging it.
-        const pileMoves = isOwnedByRequester && where && !isOnField && (where.zone === "graveyard" || where.zone === "banished")
+        // A card of yours in the Deck, graveyard or banished: move it with a tap instead of dragging it.
+        const pileMoves = isOwnedByRequester && where && where.zone === "mainDeck" ? ["Add to Hand", "Send to Graveyard", "Banish"]
+            : isOwnedByRequester && where && !isOnField && (where.zone === "graveyard" || where.zone === "banished")
             ? [where.zone === "graveyard" ? "Banish" : "Send to Graveyard", isExtraDeckCard(examinedCard) ? "Return to Extra Deck" : "Add to Hand", ...(isExtraDeckCard(examinedCard) ? [] : ["Shuffle into Deck"])]
             : []
         if ((canHoldCounters || canDetach || canUseEffect || pileMoves.length) && isOwnedByRequester && (isOnField || canUseEffect || pileMoves.length)) {
@@ -2228,7 +2314,7 @@ class DraggableDuelingRoomPage extends Component {
     }
     toggleExtraDeckPopup = () => {
         if (!this.state.extraDeckPopupVisible) this.logView("extraDeck")
-        this.setState({ extraDeckPopupVisible: !this.state.extraDeckPopupVisible })
+        this.setState({ extraDeckPopupVisible: !this.state.extraDeckPopupVisible, pileGridPage: 0 })
     }
     manageCardInDeck = async (type) => {
         if (type === "Draw") {
@@ -2243,7 +2329,7 @@ class DraggableDuelingRoomPage extends Component {
     }
     toggleMainDeckPopup = async () => {
         if (!this.state.mainDeckPopupVisible) this.logView("mainDeck")
-        this.setState({ mainDeckPopupVisible: !this.state.mainDeckPopupVisible })
+        this.setState({ mainDeckPopupVisible: !this.state.mainDeckPopupVisible, pileGridPage: 0, showDrawOrder: false, deckDrawOrder: null })
     }
     dismissMainDeckPopup = () => {
         this.setState({ mainDeckPopupVisible: false })
@@ -2457,7 +2543,7 @@ class DraggableDuelingRoomPage extends Component {
     }
     toggleBanishedZonePopup = () => {
         if (!this.state.banishedZonePopupVisible) this.logView("banishedZone")
-        this.setState({ banishedZonePopupVisible: !this.state.banishedZonePopupVisible })
+        this.setState({ banishedZonePopupVisible: !this.state.banishedZonePopupVisible, pileGridPage: 0 })
     }
     stopListeningToRoom = () => {
         if (this.unsubscribeFromRoom) this.unsubscribeFromRoom()
@@ -2802,31 +2888,10 @@ class DraggableDuelingRoomPage extends Component {
                     >
                         <DialogContent style={{ width: Dimensions.get("window").width, flexDirection: "row", justifyContent: "center", alignItems: "center", backgroundColor: "transparent", height: Dimensions.get("window").height * 0.50 + TOP_INSET, zIndex: 31 }}>
                             <View style={{ position: "absolute", left: 0, right: 0, top: 0, zIndex: 32, backgroundColor: "transparent", height: Dimensions.get("window").height, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center" }} >
-                                <FlatList
-                                    data={[token, ...extraDeck]}
-                                    renderItem={({ item }) => <DraggableCardInPopup storedCards={this.props.storedCards} location={"ExtraDeckView"} inDreamState={this.state.inDreamState} toggleExtraDeckPopup={this.toggleExtraDeckPopup} dispelInfiniteTsukuyomi={this.dispelInfiniteTsukuyomi} createInfiniteTsukuyomi={this.createInfiniteTsukuyomi} manageCardInPopup={this.manageCardInPopup} clearPopupZoneBackgrounds={this.clearPopupZoneBackgrounds} popupZoneCoords={this.state.popupZoneCoords} item={item} toggleHandZone={this.toggleHandZone} coords={this.state.coords} dragBegin={dragBegin} presentHandOptions={this.presentHandOptions} examineCard={this.examineCard} dismissExaminePopup={() => this.setState({ examinePopupVisible: false })} highlightClosestZone={this.highlightClosestZone} clearZoneBackgrounds={this.clearZoneBackgrounds} />}
-                                    keyExtractor={(item, index) => index.toString()}
-                                    // The row covers the whole screen, so a card being dragged out of it to the field stays
-                                    // visible (a scrolling row hides whatever is drawn outside it). Its cards sit a quarter
-                                    // of the way down, padded rather than pushed, so the contents are shorter than the row
-                                    // and it can only scroll sideways: dragging a card up to a band moves the card, not the row.
-                                    style={{ position: "absolute", left: 0, top: 0, height: Dimensions.get("window").height, width: Dimensions.get("window").width }}
-                                    contentContainerStyle={{ paddingTop: Dimensions.get("window").height * 0.25 + TOP_INSET, height: Dimensions.get("window").height * 0.25 + TOP_INSET + POPUP_CARD_ROW_HEIGHT() }}
-                                    alwaysBounceVertical={false}
-                                    showsVerticalScrollIndicator={false}
-                                    directionalLockEnabled={true}
-                                    // While a card is being dragged the row mustn't scroll: a scroll taking the
-                                    // touch is what interrupts the drag.
-                                    scrollEnabled={!this.state.dragBegin}
-                                    horizontal={true}
-                                />
-                            </View>
-                            <View style={{ height: 0, width: 0 }} onLayout={(event) => { this.storePopupZoneLocations(event) }} collapsable={false} ref={view => { this[`_SendToBanishedZone0`] = view; }}>
-                            </View>
-                            <View style={{ height: 0, width: 0 }} onLayout={(event) => { this.storePopupZoneLocations(event) }} collapsable={false} ref={view => { this[`_SendToGraveyard0`] = view; }}>
+                                {this.renderPileGrid([token, ...extraDeck], "ExtraDeckView", ({ item, size }) => <DraggableCardInPopup size={size} storedCards={this.props.storedCards} location={"ExtraDeckView"} inDreamState={this.state.inDreamState} toggleExtraDeckPopup={this.toggleExtraDeckPopup} dispelInfiniteTsukuyomi={this.dispelInfiniteTsukuyomi} createInfiniteTsukuyomi={this.createInfiniteTsukuyomi} manageCardInPopup={this.manageCardInPopup} clearPopupZoneBackgrounds={this.clearPopupZoneBackgrounds} popupZoneCoords={this.state.popupZoneCoords} item={item} toggleHandZone={this.toggleHandZone} coords={this.state.coords} dragBegin={dragBegin} presentHandOptions={this.presentHandOptions} examineCard={this.examineCard} dismissExaminePopup={() => this.setState({ examinePopupVisible: false })} highlightClosestZone={this.highlightClosestZone} clearZoneBackgrounds={this.clearZoneBackgrounds} />)}
                             </View>
                             <Animated.View style={{ height: Dimensions.get("window").height * 0.50 + TOP_INSET, paddingTop: TOP_INSET, width: Dimensions.get("window").width, flexDirection: "column", justifyContent: "center", alignItems: "center", backgroundColor: this.popupBackgroundColorOpacity, borderBottomRightRadius: 20, borderBottomLeftRadius: 20, opacity: this.popupOpacity, borderColor: "black", borderWidth: 2 }}>
-                                <View style={{ height: Dimensions.get("window").height * 0.50, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center", borderColor: "transparent", borderWidth: 1, borderBottomRightRadius: 20, borderBottomLeftRadius: 20 }} onLayout={(event) => { this.storePopupZoneLocations(event) }} collapsable={false} ref={view => { this[`_MainDeckView0`] = view; }}>
+                                <View style={{ height: Dimensions.get("window").height * 0.50, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center", borderColor: "transparent", borderWidth: 1, borderBottomRightRadius: 20, borderBottomLeftRadius: 20 }}>
                                 </View>
                             </Animated.View>
                         </DialogContent>
@@ -2908,33 +2973,10 @@ class DraggableDuelingRoomPage extends Component {
                     >
                         <DialogContent style={{ width: Dimensions.get("window").width, flexDirection: "row", justifyContent: "center", alignItems: "center", backgroundColor: "transparent", height: Dimensions.get("window").height * 0.50 + TOP_INSET, zIndex: 31 }}>
                             <View style={{ position: "absolute", left: 0, right: 0, top: 0, zIndex: 32, backgroundColor: "transparent", height: Dimensions.get("window").height, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center" }} >
-                                <FlatList
-                                    data={(boardsRetrieved && this.state[thisBoard].requestingAccessToGraveyard.approved) ? thatGraveyard : thisGraveyard}
-                                    renderItem={({ item }) => <DraggableCardInPopup storedCards={this.props.storedCards} location={"SendToGraveyard"} inDreamState={this.state.inDreamState} toggleGraveyardPopup={this.toggleGraveyardPopup} dispelInfiniteTsukuyomi={this.dispelInfiniteTsukuyomi} createInfiniteTsukuyomi={this.createInfiniteTsukuyomi} manageCardInPopup={this.manageCardInPopup} clearPopupZoneBackgrounds={this.clearPopupZoneBackgrounds} popupZoneCoords={this.state.popupZoneCoords} item={item} toggleHandZone={this.toggleHandZone} coords={this.state.coords} dragBegin={dragBegin} presentHandOptions={this.presentHandOptions} examineCard={this.examineCard} dismissExaminePopup={() => this.setState({ examinePopupVisible: false })} highlightClosestZone={this.highlightClosestZone} clearZoneBackgrounds={this.clearZoneBackgrounds} />}
-                                    keyExtractor={(item, index) => index.toString()}
-                                    // The row covers the whole screen, so a card being dragged out of it to the field stays
-                                    // visible (a scrolling row hides whatever is drawn outside it). Its cards sit a quarter
-                                    // of the way down, padded rather than pushed, so the contents are shorter than the row
-                                    // and it can only scroll sideways: dragging a card up to a band moves the card, not the row.
-                                    style={{ position: "absolute", left: 0, top: 0, height: Dimensions.get("window").height, width: Dimensions.get("window").width }}
-                                    contentContainerStyle={{ paddingTop: Dimensions.get("window").height * 0.25 + TOP_INSET, height: Dimensions.get("window").height * 0.25 + TOP_INSET + POPUP_CARD_ROW_HEIGHT() }}
-                                    alwaysBounceVertical={false}
-                                    showsVerticalScrollIndicator={false}
-                                    directionalLockEnabled={true}
-                                    // While a card is being dragged the row mustn't scroll: a scroll taking the
-                                    // touch is what interrupts the drag.
-                                    scrollEnabled={!this.state.dragBegin}
-                                    horizontal={true}
-                                />
+                                {this.renderPileGrid((boardsRetrieved && this.state[thisBoard].requestingAccessToGraveyard.approved) ? thatGraveyard : thisGraveyard, "SendToGraveyard", ({ item, size }) => <DraggableCardInPopup size={size} storedCards={this.props.storedCards} location={"SendToGraveyard"} inDreamState={this.state.inDreamState} toggleGraveyardPopup={this.toggleGraveyardPopup} dispelInfiniteTsukuyomi={this.dispelInfiniteTsukuyomi} createInfiniteTsukuyomi={this.createInfiniteTsukuyomi} manageCardInPopup={this.manageCardInPopup} clearPopupZoneBackgrounds={this.clearPopupZoneBackgrounds} popupZoneCoords={this.state.popupZoneCoords} item={item} toggleHandZone={this.toggleHandZone} coords={this.state.coords} dragBegin={dragBegin} presentHandOptions={this.presentHandOptions} examineCard={this.examineCard} dismissExaminePopup={() => this.setState({ examinePopupVisible: false })} highlightClosestZone={this.highlightClosestZone} clearZoneBackgrounds={this.clearZoneBackgrounds} />)}
                             </View>
                             <View style={{ height: Dimensions.get("window").height * 0.50 + TOP_INSET, paddingTop: TOP_INSET, width: Dimensions.get("window").width, flexDirection: "column", justifyContent: "center", alignItems: "center", backgroundColor: this.state.popupBackgroundColor, borderBottomRightRadius: 20, borderBottomLeftRadius: 20, opacity: this.state.popupOpacity }}>
-                                <View style={{ height: Dimensions.get("window").height * 0.10, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center", borderColor: this.state.popupFontColor, borderTopColor: "transparent", borderLeftColor: "transparent", borderRightColor: "transparent", borderBottomColor: this.state.popupFontColor, borderWidth: 1 }} onLayout={(event) => { this.storePopupZoneLocations(event) }} collapsable={false} ref={view => { this[`_SendToBanishedZone0`] = view; }}>
-                                    <Text style={{ color: this.state.popupFontColor }}>Send to Banished Zone</Text>
-                                </View>
-                                <View style={{ height: Dimensions.get("window").height * 0.10, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center", borderColor: this.state.popupFontColor, borderTopColor: "transparent", borderLeftColor: "transparent", borderRightColor: "transparent", borderBottomColor: this.state.popupFontColor, borderWidth: 1 }} onLayout={(event) => { this.storePopupZoneLocations(event) }} collapsable={false} ref={view => { this[`_MainDeckView0`] = view; }}>
-                                    <Text style={{ color: this.state.popupFontColor }}>Send to Deck</Text>
-                                </View>
-                                <View style={{ height: Dimensions.get("window").height * 0.30, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center", borderWidth: 1, borderColor: "transparent", borderBottomLeftRadius: 20, borderBottomRightRadius: 20 }} onLayout={(event) => { this.storePopupZoneLocations(event) }} collapsable={false} ref={view => { this[`_SendToGraveyard0`] = view; }}>
+                                <View style={{ height: Dimensions.get("window").height * 0.30, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center", borderWidth: 1, borderColor: "transparent", borderBottomLeftRadius: 20, borderBottomRightRadius: 20 }}>
 
                                 </View>
 
@@ -2966,32 +3008,10 @@ class DraggableDuelingRoomPage extends Component {
                     >
                         <DialogContent style={{ width: Dimensions.get("window").width, flexDirection: "row", justifyContent: "center", alignItems: "center", backgroundColor: "transparent", height: Dimensions.get("window").height * 0.50 + TOP_INSET, zIndex: 31 }}>
                             <View style={{ position: "absolute", left: 0, right: 0, top: 0, zIndex: 32, backgroundColor: "transparent", height: Dimensions.get("window").height, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center" }} >
-                                <FlatList
-                                    data={(boardsRetrieved && this.state[thisBoard].requestingAccessToGraveyard.approved) && thatGraveyard}
-                                    renderItem={({ item }) => <DraggableCardInPopup storedCards={this.props.storedCards} location={"SendToGraveyard"} inDreamState={this.state.inDreamState} toggleGraveyardPopup={this.toggleGraveyardPopup} dispelInfiniteTsukuyomi={this.dispelInfiniteTsukuyomi} createInfiniteTsukuyomi={this.createInfiniteTsukuyomi} manageCardInPopup={this.manageCardInPopup} clearPopupZoneBackgrounds={this.clearPopupZoneBackgrounds} popupZoneCoords={this.state.popupZoneCoords} item={item} toggleHandZone={this.toggleHandZone} coords={this.state.coords} dragBegin={dragBegin} presentHandOptions={this.presentHandOptions} examineCard={this.examineCard} dismissExaminePopup={() => this.setState({ examinePopupVisible: false })} highlightClosestZone={this.highlightClosestZone} clearZoneBackgrounds={this.clearZoneBackgrounds} />}
-                                    keyExtractor={(item, index) => index.toString()}
-                                    // The row covers the whole screen, so a card being dragged out of it to the field stays
-                                    // visible (a scrolling row hides whatever is drawn outside it). Its cards sit a quarter
-                                    // of the way down, padded rather than pushed, so the contents are shorter than the row
-                                    // and it can only scroll sideways: dragging a card up to a band moves the card, not the row.
-                                    style={{ position: "absolute", left: 0, top: 0, height: Dimensions.get("window").height, width: Dimensions.get("window").width }}
-                                    contentContainerStyle={{ paddingTop: Dimensions.get("window").height * 0.25 + TOP_INSET, height: Dimensions.get("window").height * 0.25 + TOP_INSET + POPUP_CARD_ROW_HEIGHT() }}
-                                    alwaysBounceVertical={false}
-                                    showsVerticalScrollIndicator={false}
-                                    directionalLockEnabled={true}
-                                    // While a card is being dragged the row mustn't scroll: a scroll taking the
-                                    // touch is what interrupts the drag.
-                                    scrollEnabled={!this.state.dragBegin}
-                                    horizontal={true}
-                                />
+                                {this.renderPileGrid((boardsRetrieved && this.state[thisBoard].requestingAccessToGraveyard.approved) && thatGraveyard, "SendToGraveyard", ({ item, size }) => <DraggableCardInPopup size={size} storedCards={this.props.storedCards} location={"SendToGraveyard"} inDreamState={this.state.inDreamState} toggleGraveyardPopup={this.toggleGraveyardPopup} dispelInfiniteTsukuyomi={this.dispelInfiniteTsukuyomi} createInfiniteTsukuyomi={this.createInfiniteTsukuyomi} manageCardInPopup={this.manageCardInPopup} clearPopupZoneBackgrounds={this.clearPopupZoneBackgrounds} popupZoneCoords={this.state.popupZoneCoords} item={item} toggleHandZone={this.toggleHandZone} coords={this.state.coords} dragBegin={dragBegin} presentHandOptions={this.presentHandOptions} examineCard={this.examineCard} dismissExaminePopup={() => this.setState({ examinePopupVisible: false })} highlightClosestZone={this.highlightClosestZone} clearZoneBackgrounds={this.clearZoneBackgrounds} />)}
                             </View>
                             <View style={{ height: Dimensions.get("window").height * 0.50 + TOP_INSET, paddingTop: TOP_INSET, width: Dimensions.get("window").width, flexDirection: "column", justifyContent: "center", alignItems: "center", backgroundColor: this.state.popupBackgroundColor, borderBottomRightRadius: 20, borderBottomLeftRadius: 20, opacity: this.state.popupOpacity }}>
-                                <View style={{ height: Dimensions.get("window").height * 0.10, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center", borderColor: this.state.popupFontColor, borderTopColor: "transparent", borderLeftColor: "transparent", borderRightColor: "transparent", borderBottomColor: this.state.popupFontColor, borderWidth: 1 }} onLayout={(event) => { this.storePopupZoneLocations(event) }} collapsable={false} ref={view => { this[`_SendToBanishedZone0`] = view; }}>
-                                    <Text style={{ color: this.state.popupFontColor }}>Send to Banished Zone</Text>
-                                </View>
-                                <View style={{ height: 0, width: 0 }} onLayout={(event) => { this.storePopupZoneLocations(event) }} collapsable={false} ref={view => { this[`_MainDeckView0`] = view; }}>
-                                </View>
-                                <View style={{ height: Dimensions.get("window").height * 0.40, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center", borderWidth: 1, borderColor: "transparent", borderBottomLeftRadius: 20, borderBottomRightRadius: 20 }} onLayout={(event) => { this.storePopupZoneLocations(event) }} collapsable={false} ref={view => { this[`_SendToGraveyard0`] = view; }}>
+                                <View style={{ height: Dimensions.get("window").height * 0.40, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center", borderWidth: 1, borderColor: "transparent", borderBottomLeftRadius: 20, borderBottomRightRadius: 20 }}>
 
                                 </View>
 
@@ -3024,33 +3044,10 @@ class DraggableDuelingRoomPage extends Component {
                     >
                         <DialogContent style={{ width: Dimensions.get("window").width, flexDirection: "row", justifyContent: "center", alignItems: "center", backgroundColor: "transparent", height: Dimensions.get("window").height * 0.50 + TOP_INSET, zIndex: 31 }}>
                             <View style={{ position: "absolute", left: 0, right: 0, top: 0, zIndex: 32, backgroundColor: "transparent", height: Dimensions.get("window").height, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center" }} >
-                                <FlatList
-                                    data={thisBanishedZone}
-                                    renderItem={({ item }) => <DraggableCardInPopup storedCards={this.props.storedCards} location={"SendToBanishedZone"} inDreamState={this.state.inDreamState} toggleBanishedZonePopup={this.toggleBanishedZonePopup} dispelInfiniteTsukuyomi={this.dispelInfiniteTsukuyomi} createInfiniteTsukuyomi={this.createInfiniteTsukuyomi} manageCardInPopup={this.manageCardInPopup} clearPopupZoneBackgrounds={this.clearPopupZoneBackgrounds} popupZoneCoords={this.state.popupZoneCoords} item={item} toggleHandZone={this.toggleHandZone} coords={this.state.coords} dragBegin={dragBegin} presentHandOptions={this.presentHandOptions} examineCard={this.examineCard} dismissExaminePopup={() => this.setState({ examinePopupVisible: false })} highlightClosestZone={this.highlightClosestZone} clearZoneBackgrounds={this.clearZoneBackgrounds} />}
-                                    keyExtractor={(item, index) => index.toString()}
-                                    // The row covers the whole screen, so a card being dragged out of it to the field stays
-                                    // visible (a scrolling row hides whatever is drawn outside it). Its cards sit a quarter
-                                    // of the way down, padded rather than pushed, so the contents are shorter than the row
-                                    // and it can only scroll sideways: dragging a card up to a band moves the card, not the row.
-                                    style={{ position: "absolute", left: 0, top: 0, height: Dimensions.get("window").height, width: Dimensions.get("window").width }}
-                                    contentContainerStyle={{ paddingTop: Dimensions.get("window").height * 0.25 + TOP_INSET, height: Dimensions.get("window").height * 0.25 + TOP_INSET + POPUP_CARD_ROW_HEIGHT() }}
-                                    alwaysBounceVertical={false}
-                                    showsVerticalScrollIndicator={false}
-                                    directionalLockEnabled={true}
-                                    // While a card is being dragged the row mustn't scroll: a scroll taking the
-                                    // touch is what interrupts the drag.
-                                    scrollEnabled={!this.state.dragBegin}
-                                    horizontal={true}
-                                />
+                                {this.renderPileGrid(thisBanishedZone, "SendToBanishedZone", ({ item, size }) => <DraggableCardInPopup size={size} storedCards={this.props.storedCards} location={"SendToBanishedZone"} inDreamState={this.state.inDreamState} toggleBanishedZonePopup={this.toggleBanishedZonePopup} dispelInfiniteTsukuyomi={this.dispelInfiniteTsukuyomi} createInfiniteTsukuyomi={this.createInfiniteTsukuyomi} manageCardInPopup={this.manageCardInPopup} clearPopupZoneBackgrounds={this.clearPopupZoneBackgrounds} popupZoneCoords={this.state.popupZoneCoords} item={item} toggleHandZone={this.toggleHandZone} coords={this.state.coords} dragBegin={dragBegin} presentHandOptions={this.presentHandOptions} examineCard={this.examineCard} dismissExaminePopup={() => this.setState({ examinePopupVisible: false })} highlightClosestZone={this.highlightClosestZone} clearZoneBackgrounds={this.clearZoneBackgrounds} />)}
                             </View>
                             <View style={{ height: Dimensions.get("window").height * 0.50 + TOP_INSET, paddingTop: TOP_INSET, width: Dimensions.get("window").width, flexDirection: "column", justifyContent: "center", alignItems: "center", backgroundColor: this.state.popupBackgroundColor, borderBottomRightRadius: 20, borderBottomLeftRadius: 20, opacity: this.state.popupOpacity }}>
-                                <View style={{ height: Dimensions.get("window").height * 0.10, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center", borderColor: this.state.popupFontColor, borderTopColor: "transparent", borderLeftColor: "transparent", borderRightColor: "transparent", borderBottomColor: this.state.popupFontColor, borderWidth: 1 }} onLayout={(event) => { this.storePopupZoneLocations(event) }} collapsable={false} ref={view => { this[`_MainDeckView0`] = view; }}>
-                                    <Text style={{ color: this.state.popupFontColor }}>Send to Deck</Text>
-                                </View>
-                                <View style={{ height: Dimensions.get("window").height * 0.10, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center", borderColor: this.state.popupFontColor, borderTopColor: "transparent", borderLeftColor: "transparent", borderRightColor: "transparent", borderBottomColor: this.state.popupFontColor, borderWidth: 1 }} onLayout={(event) => { this.storePopupZoneLocations(event) }} collapsable={false} ref={view => { this[`_SendToGraveyard0`] = view; }}>
-                                    <Text style={{ color: this.state.popupFontColor }}>Send to Graveyard</Text>
-                                </View>
-                                <View style={{ height: Dimensions.get("window").height * 0.30, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center", borderWidth: 1, borderColor: "transparent", borderBottomLeftRadius: 20, borderBottomRightRadius: 20 }} onLayout={(event) => { this.storePopupZoneLocations(event) }} collapsable={false} ref={view => { this[`_SendToBanishedZone0`] = view; }}>
+                                <View style={{ height: Dimensions.get("window").height * 0.30, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center", borderWidth: 1, borderColor: "transparent", borderBottomLeftRadius: 20, borderBottomRightRadius: 20 }}>
                                 </View>
                             </View>
                         </DialogContent>
@@ -3076,33 +3073,10 @@ class DraggableDuelingRoomPage extends Component {
                     >
                         <DialogContent style={{ width: Dimensions.get("window").width, flexDirection: "row", justifyContent: "center", alignItems: "center", backgroundColor: "transparent", height: Dimensions.get("window").height * 0.50 + TOP_INSET, zIndex: 31 }}>
                             <View style={{ position: "absolute", left: 0, right: 0, top: 0, zIndex: 32, backgroundColor: "transparent", height: Dimensions.get("window").height, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center" }} >
-                                <FlatList
-                                    data={mainDeck}
-                                    renderItem={({ item }) => <DraggableCardInPopup storedCards={this.props.storedCards} location={"MainDeckView"} inDreamState={this.state.inDreamState} toggleMainDeckPopup={this.toggleMainDeckPopup} dispelInfiniteTsukuyomi={this.dispelInfiniteTsukuyomi} createInfiniteTsukuyomi={this.createInfiniteTsukuyomi} manageCardInPopup={this.manageCardInPopup} clearPopupZoneBackgrounds={this.clearPopupZoneBackgrounds} popupZoneCoords={this.state.popupZoneCoords} item={item} toggleHandZone={this.toggleHandZone} coords={this.state.coords} dragBegin={dragBegin} presentHandOptions={this.presentHandOptions} examineCard={this.examineCard} dismissExaminePopup={() => this.setState({ examinePopupVisible: false })} highlightClosestZone={this.highlightClosestZone} clearZoneBackgrounds={this.clearZoneBackgrounds} />}
-                                    keyExtractor={(item, index) => index.toString()}
-                                    // The row covers the whole screen, so a card being dragged out of it to the field stays
-                                    // visible (a scrolling row hides whatever is drawn outside it). Its cards sit a quarter
-                                    // of the way down, padded rather than pushed, so the contents are shorter than the row
-                                    // and it can only scroll sideways: dragging a card up to a band moves the card, not the row.
-                                    style={{ position: "absolute", left: 0, top: 0, height: Dimensions.get("window").height, width: Dimensions.get("window").width }}
-                                    contentContainerStyle={{ paddingTop: Dimensions.get("window").height * 0.25 + TOP_INSET, height: Dimensions.get("window").height * 0.25 + TOP_INSET + POPUP_CARD_ROW_HEIGHT() }}
-                                    alwaysBounceVertical={false}
-                                    showsVerticalScrollIndicator={false}
-                                    directionalLockEnabled={true}
-                                    // While a card is being dragged the row mustn't scroll: a scroll taking the
-                                    // touch is what interrupts the drag.
-                                    scrollEnabled={!this.state.dragBegin}
-                                    horizontal={true}
-                                />
+                                {this.renderPileGrid(mainDeck, "MainDeckView", ({ item, size }) => <DraggableCardInPopup size={size} storedCards={this.props.storedCards} location={"MainDeckView"} inDreamState={this.state.inDreamState} toggleMainDeckPopup={this.toggleMainDeckPopup} dispelInfiniteTsukuyomi={this.dispelInfiniteTsukuyomi} createInfiniteTsukuyomi={this.createInfiniteTsukuyomi} manageCardInPopup={this.manageCardInPopup} clearPopupZoneBackgrounds={this.clearPopupZoneBackgrounds} popupZoneCoords={this.state.popupZoneCoords} item={item} toggleHandZone={this.toggleHandZone} coords={this.state.coords} dragBegin={dragBegin} presentHandOptions={this.presentHandOptions} examineCard={this.examineCard} dismissExaminePopup={() => this.setState({ examinePopupVisible: false })} highlightClosestZone={this.highlightClosestZone} clearZoneBackgrounds={this.clearZoneBackgrounds} />)}
                             </View>
                             <View style={{ height: Dimensions.get("window").height * 0.50 + TOP_INSET, paddingTop: TOP_INSET, width: Dimensions.get("window").width, flexDirection: "column", justifyContent: "center", alignItems: "center", backgroundColor: this.state.popupBackgroundColor, borderBottomRightRadius: 20, borderBottomLeftRadius: 20, opacity: this.state.popupOpacity }}>
-                                <View style={{ height: Dimensions.get("window").height * 0.10, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center", borderColor: this.state.popupFontColor, borderTopColor: "transparent", borderLeftColor: "transparent", borderRightColor: "transparent", borderBottomColor: this.state.popupFontColor, borderWidth: 1 }} onLayout={(event) => { this.storePopupZoneLocations(event) }} collapsable={false} ref={view => { this[`_SendToBanishedZone0`] = view; }}>
-                                    <Text style={{ color: this.state.popupFontColor }}>Send to Banished Zone</Text>
-                                </View>
-                                <View style={{ height: Dimensions.get("window").height * 0.10, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center", borderColor: this.state.popupFontColor, borderTopColor: "transparent", borderLeftColor: "transparent", borderRightColor: "transparent", borderBottomColor: this.state.popupFontColor, borderWidth: 1 }} onLayout={(event) => { this.storePopupZoneLocations(event) }} collapsable={false} ref={view => { this[`_SendToGraveyard0`] = view; }}>
-                                    <Text style={{ color: this.state.popupFontColor }}>Send to Graveyard</Text>
-                                </View>
-                                <View style={{ height: Dimensions.get("window").height * 0.30, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center", borderWidth: 1, borderColor: "transparent", borderBottomLeftRadius: 20, borderBottomRightRadius: 20 }} onLayout={(event) => { this.storePopupZoneLocations(event) }} collapsable={false} ref={view => { this[`_MainDeckView0`] = view; }}>
+                                <View style={{ height: Dimensions.get("window").height * 0.30, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center", borderWidth: 1, borderColor: "transparent", borderBottomLeftRadius: 20, borderBottomRightRadius: 20 }}>
 
                                 </View>
 
