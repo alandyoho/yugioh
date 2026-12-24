@@ -1,4 +1,6 @@
 import { levelOf } from "../../server/shared/card-actions"
+import { isSynchroMonster, isTuner, synchroRequirement } from "../../server/shared/extra-summon"
+export { isSynchroMonster, isTuner, synchroRequirement }
 // Synchro Summons. A Synchro Monster is Special Summoned from the Extra Deck by sending face-up
 // monsters you control to the graveyard: Tuners plus non-Tuners whose Levels add up exactly to
 // the Synchro Monster's Level. Its first line of text names them, e.g. "1 Tuner + 1 or more
@@ -7,36 +9,6 @@ import { levelOf } from "../../server/shared/card-actions"
 //
 // The app only checks lightly, as it does for Xyz Summons: it says what doesn't fit and lets the
 // player go ahead anyway, since card effects change Levels and allow other materials.
-
-export const isSynchroMonster = (card) => !!card && (String(card.frameType || '').startsWith('synchro') || /\bSynchro\b/.test(card.type || ''));
-
-export const isTuner = (card) => !!card && ((Array.isArray(card.typeline) && card.typeline.includes('Tuner')) || /\bTuner\b/.test(card.type || ''));
-
-// What the card's text asks for: { tuners, tunerNames, min, max, text }. tunerNames lists Tuners
-// the text names in quotes ("Junk Synchron"); min and max count the non-Tuners (max null for
-// "or more").
-export function synchroRequirement(card) {
-  const text = ((card && card.desc) || '').split(/\r?\n/)[0].trim();
-  let tuners = 0, min = 0, open = false;
-  const tunerNames = [];
-  for (const part of text.split(/\s\+\s/)) {
-    const quoted = part.match(/^"([^"]+)"$/);
-    const count = part.match(/^(\d+)(\+|\s+or more)?/);
-    const n = count ? Number(count[1]) : 1;
-    // A part naming Tuners ("1 Tuner", "2 Tuners", "1 DARK Tuner") or, first, a named card
-    // ("Junk Synchron" + ...), which is its Tuner.
-    const tunerPart = (/\bTuners?\b/.test(part) && !/non-Tuner/i.test(part)) || (quoted && tuners === 0 && min === 0);
-    if (tunerPart) {
-      tuners += n;
-      if (quoted) tunerNames.push(quoted[1]);
-    } else {
-      min += n;
-      if (count && count[2]) open = true;
-    }
-  }
-  if (!tuners) return { tuners: 1, tunerNames: [], min: 1, max: null, text };
-  return { tuners, tunerNames, min: min || 1, max: open ? null : (min || 1), text };
-}
 
 // Why a card on the field can't be a Synchro Material at all, or null.
 export function synchroMaterialProblem(card) {

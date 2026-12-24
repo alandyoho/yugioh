@@ -15,9 +15,9 @@ import { findResponses, applyResponse, applyModifiers } from '../shared/attack-r
 import { describeStep, leavesAfterUse, usedAlready, useEntry, triggeredEffects } from '../shared/card-actions.js';
 import { findTriggers } from '../shared/triggers.js';
 import { phaseProblem } from '../shared/restrictions.js';
-import { SLOTS, atk, battle, chooseSummon, usableEffect, planEffect, runEffect, chooseAttack, choosePositionChanges } from './bot-brain.js';
+import { SLOTS, atk, battle, chooseSummon, chooseExtraSummon, usableEffect, planEffect, runEffect, chooseAttack, choosePositionChanges } from './bot-brain.js';
 import { withCurrentStats, battleStats } from '../shared/stats.js';
-import { findBattleTricks } from '../shared/battle-tricks.js';
+import { findBattleTricks, useBattleTrick } from '../shared/battle-tricks.js';
 import { API, botLogin, getDoc, sleep } from './lib.js';
 
 const args = process.argv.slice(2);
@@ -110,6 +110,102 @@ async function useTriggers(before, tributed = []) {
     const plan = await planEffect({ card, effect, mine: structuredClone(latest.guestBoard), theirs: structuredClone(latest.hostBoard), self: { ...self, card }, me: BOT, opponent: HOST, mainDeck: botDeck, extraDeck: botExtra });
     if (!plan || plan.gain <= 0) { log(`${card.name}'s effect isn't worth it now.`); continue; }
     await carryOut(card, effect, { ...self, card }, structuredClone(latest.guestBoard));
+  }
+}
+
+// ---- Damage Step tricks (Honest, Rush Recklessly...) ----
+// How a battle in the room would go for the bot: the bot's gain in board value.
+function battleScore(room) {
+  const pending = room.duel && room.duel.pendingAttack;
+  if (!pending) return 0;
+  const ab = pending.by === BOT ? 'guestBoard' : 'hostBoard', db = ab === 'guestBoard' ? 'hostBoard' : 'guestBoard';
+  const target = pending.targetIndex == null ? null : room[db].m1[pending.targetIndex];
+  const b = battleStats(room, { attackerBoard: ab, attackerIndex: pending.attackerIndex, defenderBoard: db, targetIndex: pending.targetIndex, targetSet: !!(target && target.set) });
+  if (!b.attacker) return 0;
+  const r = applyModifiers(battle(b.attacker, b.target, { attackerBoard: room[ab], defenderBoard: room[db], turn: room.duel.turn }), pending.modifiers || {});
+  const worth = (c) => (c ? Math.max(atk(c), Number(c.def) || 0) + 200 : 0);
+  const botAttacks = ab === 'guestBoard';
+  let v = 0;
+  if (r.targetDestroyed) v += botAttacks ? worth(b.target) : -worth(b.target);
+  if (r.attackerDestroyed) v += botAttacks ? -worth(b.attacker) : worth(b.attacker);
+  v += 0.5 * ((botAttacks ? 1 : -1) * (r.damageToDefender || 0) + (botAttacks ? -1 : 1) * (r.damageToAttacker || 0));
+  return v;
+}
+
+// Uses the bot's best battle trick for this battle, when it changes the battle by more than the
+// card is worth. role: 'attacker' | 'defender'. Returns true when one was used.
+async function useBestTrick(role) {
+  const room = latest;
+  const now = battleScore(room);
+  let best = null;
+  for (const option of findBattleTricks(room, role)) {
+    const r = useBattleTrick(room, role, option, BOT);
+    if (!r) continue;
+    const after = { ...room, [r.boardName]: r.board, duel: { ...room.duel, boosts: [...(room.duel.boosts || []), ...r.boosts] } };
+    const gain = battleScore(after) - now;
+    if (gain > 400 && (!best || gain > best.gain)) best = { option, r, gain };
+  }
+  if (!best) return false;
+  const { r, option } = best;
+  const fields = { 'duel.boosts': [...(room.duel.boosts || []), ...r.boosts], 'duel.event': [r.event] };
+  for (const key of ['hand', 'st', 'graveyard']) fields[`${r.boardName}.${key}`] = r.board[key];
+  await patch(fields);
+  latest = (await getDoc(api, 'rooms', HOST)) || latest;
+  log(`Used ${option.card.name} in the Damage Step: ${option.trick.text}`);
+  return true;
+}
+
+// The bot's own attack, after you answered: it may use a trick, then works the battle out, as
+// your screen's Damage Step does.
+async function finishOwnAttack() {
+  await useBestTrick('attacker');
+  const pending = latest.duel && latest.duel.pendingAttack;
+  if (!pending || pending.by !== BOT) return;
+  const me = structuredClone(latest.guestBoard), them = structuredClone(latest.hostBoard);
+  const attacker = me.m1[pending.attackerIndex];
+  const target = pending.targetIndex == null ? null : them.m1[pending.targetIndex];
+  if (!attacker || !attacker.exists || attacker.id !== pending.attackerId) return patch({ 'duel.pendingAttack': null, 'duel.event': { by: BOT, kind: 'attackerGone' } });
+  if (pending.targetIndex != null && (!target || !target.exists || target.id !== pending.targetId)) return patch({ 'duel.pendingAttack': null, 'duel.event': { by: BOT, kind: 'targetGone' } });
+  const b = battleStats(latest, { attackerBoard: 'guestBoard', attackerIndex: pending.attackerIndex, defenderBoard: 'hostBoard', targetIndex: pending.targetIndex, targetSet: !!(target && target.set) });
+  const r = applyModifiers(battle(b.attacker, b.target, { attackerBoard: me, defenderBoard: them, turn: latest.duel.turn }), pending.modifiers || {});
+  if (target && target.set) them.m1[pending.targetIndex] = { ...target, set: false };
+  for (const { side } of r.saved || []) {
+    const [row, i] = side === 'target' ? [them.m1, pending.targetIndex] : [me.m1, pending.attackerIndex];
+    if (row[i]?.exists) row[i] = { ...row[i], battleSavedTurn: r.turn };
+  }
+  if (target && r.targetDestroyed) { them.graveyard.push(toGrave(them.m1[pending.targetIndex])); them.m1[pending.targetIndex] = emptySlot(); }
+  if (r.attackerDestroyed) { me.graveyard.push(toGrave(me.m1[pending.attackerIndex])); me.m1[pending.attackerIndex] = emptySlot(); }
+  const fields = { 'guestBoard.m1': me.m1, 'guestBoard.graveyard': me.graveyard, 'hostBoard.m1': them.m1, 'hostBoard.graveyard': them.graveyard, 'duel.pendingAttack': null };
+  if (r.damageToDefender || r.gainToDefender) fields['hostBoard.lifePoints'] = Math.max(0, (them.lifePoints ?? 8000) + (r.gainToDefender || 0) - r.damageToDefender);
+  if (r.damageToAttacker) fields['guestBoard.lifePoints'] = Math.max(0, (me.lifePoints ?? 8000) - r.damageToAttacker);
+  await patch(fields);
+}
+
+// Synchro and Xyz Summons from the Extra Deck, while one is worth making (at most 2 a turn).
+async function extraSummons() {
+  for (let n = 0; n < 2 && !over() && !roomGone; n++) {
+    const me = structuredClone(latest.guestBoard);
+    const choice = chooseExtraSummon({ me, them: latest.hostBoard, extra: botExtra });
+    if (!choice) return;
+    const { card, kind, materials } = choice;
+    const taken = await deckRequest('take', { pile: 'extraDeck', id: card.id }).catch(() => ({}));
+    if (!taken.card) { log(`Couldn't take ${card.name} from the Extra Deck.`); return; }
+    botExtra = botExtra.filter((c, i) => i !== botExtra.findIndex((x) => x.id === card.id));
+    const before = structuredClone(latest);
+    const used = materials.map((i) => me.m1[i]);
+    const xyzMaterials = [];
+    for (const i of materials) {
+      const { xyzMaterials: under = [], ...rest } = me.m1[i];
+      const off = { ...rest, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 };
+      if (kind === 'xyz') xyzMaterials.push(off, ...under); else me.graveyard.push(off, ...under);
+      me.m1[i] = emptySlot();
+    }
+    me.m1[materials[0]] = { ...taken.card, exists: true, set: false, defensePosition: false, user: BOT, specialSummoned: true, ...(kind === 'xyz' ? { xyzMaterials } : {}) };
+    const fields = { 'guestBoard.m1': me.m1, 'guestBoard.graveyard': me.graveyard };
+    if (kind === 'synchro') fields['duel.event'] = { by: BOT, kind: 'synchro', name: card.name, materials: used.map((c) => c.name) };
+    await patch(fields);
+    log(`${kind === 'xyz' ? 'Xyz' : 'Synchro'} Summoned ${card.name} (ATK ${atk(card)}) with ${used.map((c) => c.name).join(' and ')}`);
+    await useTriggers(before);
   }
 }
 
@@ -275,6 +371,7 @@ async function playTurn(duel) {
     await useTriggers(beforeSummon, tributedCards);
   }
   await useGoodSpells();
+  await extraSummons();
   me = structuredClone(latest.guestBoard);
   let setAny = false;
   for (const card of me.hand.filter((c) => /Trap/.test(c.type))) {
@@ -299,8 +396,10 @@ async function playTurn(duel) {
       const attacker = withCurrentStats(latest, 'guestBoard', a);
       const target = t == null ? null : latest.hostBoard.m1[t];
       const targetName = target ? (target.set ? 'a face-down monster' : target.name) : null;
+      // Your screen gives the bot a Damage Step only when it has a card it could use there.
+      const tricks = findBattleTricks({ ...latest, duel: { ...latest.duel, pendingAttack: { by: BOT, attackerIndex: a, attackerId: attacker.id, targetIndex: t, targetId: target ? target.id : null } } }, 'attacker').length > 0;
       await patch({
-        'duel.pendingAttack': { by: BOT, status: 'declared', noDamageStep: true, attackerIndex: a, attackerId: attacker.id, attackerName: attacker.name, attackerAtk: attacker.atk, targetIndex: t, targetId: target ? target.id : null, targetName },
+        'duel.pendingAttack': { by: BOT, status: 'declared', noDamageStep: !tricks, attackerIndex: a, attackerId: attacker.id, attackerName: attacker.name, attackerAtk: attacker.atk, targetIndex: t, targetId: target ? target.id : null, targetName },
         'duel.battle': { by: BOT, attacker: attacker.name, target: targetName },
         'duel.attacks': [...(latest.duel.attacks || []), a],
       });
@@ -308,6 +407,11 @@ async function playTurn(duel) {
       while (!roomGone && !over() && latest.duel && latest.duel.pendingAttack) {
         await sleep(1000);
         if (++ticks % 3 === 0) await checkRoom();
+        const p = latest.duel && latest.duel.pendingAttack;
+        if (p && p.by === BOT && p.status === 'damageStep') {
+          try { await finishOwnAttack(); } catch (err) { log('The Damage Step failed:', err.message); }
+          latest = (await getDoc(api, 'rooms', HOST)) || latest;
+        }
       }
       log(`You answered (you: ${latest.hostBoard.lifePoints} LP, bot: ${latest.guestBoard.lifePoints} LP).`);
       await sleep(STEP_MS);
@@ -393,6 +497,16 @@ async function answerAttack(pending) {
     attackerBoard = r.attacker;
   }
 
+  // A trick of the bot's own (from the hand or a set card), when it changes the battle.
+  {
+    const roomThen = { ...latest, hostBoard: attackerBoard, guestBoard: defender, duel: { ...latest.duel, pendingAttack: { ...pending, modifiers: { ...(pending.modifiers || {}), ...modifiers } } } };
+    const saved = latest;
+    latest = roomThen;
+    let used = false;
+    try { used = await useBestTrick('defender'); } finally { if (!used) latest = saved; }
+    if (used) { defender = latest.guestBoard; attackerBoard = latest.hostBoard; }
+  }
+
   // You may have a card to use in the Damage Step (Honest, Battle Fusion...): your duel screen
   // asks, then works the battle out itself.
   const roomNow = { ...latest, hostBoard: attackerBoard, guestBoard: defender, duel: { ...latest.duel, pendingAttack: pending } };
@@ -435,6 +549,22 @@ const over = () => !!(latest.duel && latest.duel.result);
 let announced = '';
 let answering = null;
 let ticks = 0;
+// The room as the bot last looked at it in your turn, to see what happened to its cards since
+// (your Dark Hole destroys its Sangan: it searches, as you would).
+let watched = null;
+const tookBack = (before, after) => {
+  const was = (before.duel && before.duel.log) || [], now = (after.duel && after.duel.log) || [];
+  return now.slice(was.length).some((l) => /took back their last move/.test((l && l.text) || ''));
+};
+async function reactToYourMoves() {
+  if (!watched) { watched = latest; return; }
+  if (watched === latest) return;
+  const before = watched;
+  watched = latest;
+  if (tookBack(before, latest)) return;
+  try { await useTriggers(before); } catch (err) { log('Using an effect failed:', err.message); }
+  watched = latest;
+}
 while (!roomGone && !over() && turns < TURNS) {
   await sleep(1000);
   if (++ticks % 3 === 0) await checkRoom();
@@ -449,6 +579,7 @@ while (!roomGone && !over() && turns < TURNS) {
       latest = (await getDoc(api, 'rooms', HOST)) || latest;
       continue;
     }
+    if (!(duel.pendingAttack && duel.pendingAttack.status !== 'declared')) await reactToYourMoves();
     const note = `${duel.turn}:${duel.turnPlayer}`;
     if (note !== announced) { announced = note; log(`Turn ${duel.turn}: your turn. Tap "End Turn" on your screen when you're done.`); }
     continue;
@@ -457,6 +588,7 @@ while (!roomGone && !over() && turns < TURNS) {
   try {
     await playTurn(duel);
     latest = (await getDoc(api, 'rooms', HOST)) || latest;
+    watched = latest;
     if (!over()) await patch({ 'duel.turn': duel.turn + 1, 'duel.turnPlayer': HOST, 'duel.phase': 'draw' });
   } catch (err) {
     log('Turn failed:', err.message);
