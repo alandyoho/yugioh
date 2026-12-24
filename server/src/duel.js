@@ -176,6 +176,8 @@ function describeBoard(name, before, after, duel) {
 const EVENTS = {
   noResponse: (by) => `${by} didn't respond.`,
   noSummonResponse: (by) => `${by} didn't respond to the Summon.`,
+  noActivationResponse: (by) => `${by} didn't respond.`,
+  negatedActivation: (by, e) => `${by} negated ${e.target || 'the activation'} with ${e.name || 'a card'}.`,
   summonResponse: (by, e) => `${by} responded to the Summon with ${e.name || 'a card'}${e.destroyed && e.destroyed.length ? `: ${e.destroyed.join(', ')} ${e.banish ? 'banished' : 'destroyed'}` : ''}.`,
   responded: (by) => `${by} responded to the attack.`,
   continued: () => 'The attack continued.',

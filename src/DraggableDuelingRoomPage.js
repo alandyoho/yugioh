@@ -14,6 +14,8 @@ import { LifePointsCounter, LifePointsCalculator } from "./DuelingRoomPageCompon
 import BattleDialog from "./DuelingRoomPageComponents/BattleDialog"
 import AttackResponse from "./DuelingRoomPageComponents/AttackResponse"
 import SummonResponse from "./DuelingRoomPageComponents/SummonResponse"
+import ActivationResponse from "./DuelingRoomPageComponents/ActivationResponse"
+import { findActivationResponses, applyActivationResponse, activationKind } from "../server/shared/activation-responses"
 import { findSummonResponses, applySummonResponse } from "../server/shared/summon-responses"
 import { findResponses, applyResponse, applyModifiers } from "../server/shared/attack-responses"
 import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boostTargets, canBoost, battleStats } from "../server/shared/stats"
@@ -615,8 +617,15 @@ class DraggableDuelingRoomPage extends Component {
             if (noCounters) throw stop(noCounters)
             const noRoom = tokenRoom({ mine, theirs, steps: effect.steps })
             if (noRoom) throw stop(`There's no room to ${noRoom.charAt(0).toLowerCase()}${noRoom.slice(1)}.`)
+            let asked = false
             for (const [stepIndex, step] of effect.steps.entries()) {
                 stepsDone = stepIndex
+                // Costs paid: the other player may now negate it (Solemn Judgment, Magic Jammer...).
+                if (!asked && !step.cost && step.do !== "lasting") {
+                    asked = true
+                    const answer = await this.askActivation(card, self)
+                    if (answer.negated) throw Object.assign(new Error(""), { quiet: true, negated: answer })
+                }
                 // "..., and if you do, ...": only if the step before moved a card.
                 const prev = effect.steps[stepIndex - 1]
                 if (step.ifDone && prev && (prev.do === "move" || prev.do === "token") && lastMoved === 0) break
@@ -808,8 +817,13 @@ class DraggableDuelingRoomPage extends Component {
                 }
             }
         } catch (error) {
+            if (error.negated) {
+                Alert.alert(card.name, `${error.negated.by} negated it with ${error.negated.name || "a card"}.`)
+                done.length = 0
+                tributed.length = 0
+            }
             if (!error.quiet) Alert.alert(`Couldn't finish ${card.name}`, error.message)
-            if (error.quiet && done.length && effect.steps.slice(0, stepsDone).every(undoable)) {
+            if (error.quiet && !error.negated && done.length && effect.steps.slice(0, stepsDone).every(undoable)) {
                 await this.writeBoards(start.mine, start.theirs, { mine, theirs }).catch(() => { })
                 done.length = 0
                 tributed.length = 0
@@ -984,6 +998,52 @@ class DraggableDuelingRoomPage extends Component {
     flashDamage = () => {
         this.damageFlash.setValue(0.45)
         Animated.timing(this.damageFlash, { toValue: 0, duration: 700, useNativeDriver: false }).start()
+    }
+    // ---- answering an activation (server/shared/activation-responses.js) ----
+    // Before your card's effect: the server answers at once when the other player has nothing
+    // that could negate it; otherwise this waits for their answer. Returns duel.activationAnswer.
+    askActivation = async (card, self) => {
+        const { duel, thisBoard, opponent } = this.state
+        if (!duel || duel.result || !opponent) return { negated: false }
+        const at = Date.now()
+        const pending = { by: this.props.user.username, board: thisBoard, kind: activationKind(card), name: card.name, id: card.id, zone: self ? self.zone : null, index: self ? self.index : null, at, turn: duel.turn }
+        try { await this.updateDuel({ "duel.pendingActivation": pending, "duel.activationAnswer": null }) } catch (e) { return { negated: false } }
+        const answered = s => !!(s.duel && s.duel.activationAnswer && s.duel.activationAnswer.at === at)
+        for (;;) {
+            if (await this.waitForRoom(s => answered(s) || !s.duel || !!s.duel.result, 60000)) break
+        }
+        return answered(this.state) ? this.state.duel.activationAnswer : { negated: false }
+    }
+    passActivation = async () => {
+        const p = this.state.duel && this.state.duel.pendingActivation
+        if (!p || this.state.answeringActivation) return
+        this.setState({ answeringActivation: true })
+        try { await this.updateDuel({ "duel.pendingActivation": null, "duel.activationAnswer": { at: p.at, by: this.props.user.username, negated: false }, "duel.event": { by: this.props.user.username, kind: "noActivationResponse" } }) }
+        finally { this.setState({ answeringActivation: false }) }
+    }
+    useActivationResponse = async (option) => {
+        const { duel, thisBoard, thatBoard } = this.state
+        const p = duel && duel.pendingActivation
+        if (!p || this.state.answeringActivation) return
+        const me = this.props.user.username
+        let discard = null
+        if (option.entry && option.entry.discard) {
+            const hand = this.state[thisBoard].hand.filter(c => c.id !== option.card.id && (option.entry.discard !== "Spell" || /Spell/.test(c.type || "")))
+            const i = await this.askChoice(option.card.name, option.entry.discard === "Spell" ? "Discard which Spell?" : "Discard which card?", hand.map(c => c.name))
+            if (i == null || i < 0 || !hand[i]) return
+            discard = hand[i]
+        }
+        this.setState({ answeringActivation: true })
+        try {
+            const r = applyActivationResponse({ option, responder: this.state[thisBoard], activator: this.state[thatBoard], pending: p, discard, names: { responder: me, activator: p.by } })
+            const fields = {}
+            for (const [board, b] of [[thisBoard, r.responder], [thatBoard, r.activator]]) for (const key of ["m1", "st", "hand", "graveyard", "lifePoints"]) fields[`${board}.${key}`] = b[key]
+            fields["duel.pendingActivation"] = null
+            fields["duel.activationAnswer"] = { at: p.at, by: me, negated: r.negated, name: option.card.name }
+            fields["duel.event"] = r.negated ? { by: me, kind: "negatedActivation", name: option.card.name, target: p.name } : { by: me, kind: "noActivationResponse" }
+            await this.updateDuel(fields)
+            if (!option.entry) Alert.alert(option.card.name, "It's face-up now. Carry out its effect by hand.")
+        } finally { this.setState({ answeringActivation: false }) }
     }
     // ---- answering a Summon (server/shared/summon-responses.js) ----
     // While your own Summon waits for an answer, your next move waits too.
@@ -2964,6 +3024,19 @@ class DraggableDuelingRoomPage extends Component {
                             options={mine ? [] : [...findResponses({ board: this.state[this.state.thisBoard], duel: this.state.duel, pending }).filter(o => !findBattleTricks(this.roomNow(), "defender").some(t => t.card.id === o.card.id && t.from === o.from)), ...findBattleTricks(this.roomNow(), "defender")]}
                             onUse={option => (option.trick ? this.useTrick(option) : this.useResponse(option))}
                             onAnswer={this.answerAttack} />
+                    })()}
+                    {(() => {
+                        const pending = this.state.duel && !this.state.duel.result && this.state.duel.pendingActivation
+                        if (!pending) return null
+                        const mine = pending.by === this.props.user.username
+                        return <ActivationResponse
+                            pending={pending}
+                            role={mine ? "activator" : "responder"}
+                            otherName={pending.by === this.state.host ? this.state.opponent : this.state.host}
+                            busy={this.state.answeringActivation}
+                            options={mine ? [] : findActivationResponses({ board: this.state[this.state.thisBoard], duel: this.state.duel, pending })}
+                            onUse={this.useActivationResponse}
+                            onPass={this.passActivation} />
                     })()}
                     {(() => {
                         const pending = this.state.duel && !this.state.duel.result && this.state.duel.pendingSummon
