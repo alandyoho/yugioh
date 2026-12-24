@@ -499,6 +499,16 @@ function targetOf(raw) {
 // A clause after "and if you do" starts with IF_DONE: its steps only happen if the step before
 // did something (step.ifDone; the duel screen and the bot skip it when nothing moved).
 const IF_DONE = '⟦ifdone⟧ ';
+// "You can ..." inside an effect: a ⟦may⟧ bullet, or "..., then you can draw 1 card" after its first
+// part. Returns the clause without it and whether it's optional.
+const MAY = /^(?:then,?\s+|and\s+|also,?\s+)?you can\s+/i;
+function optionalPart(raw, index) {
+  const optional = /^⟦may⟧\s*/.test(raw) || (index > 0 && MAY.test(raw));
+  const rest = raw.replace(/^⟦may⟧\s*/, '');
+  return { raw: optional ? rest.replace(MAY, '') : rest, optional };
+}
+const markOptional = (step) => (Array.isArray(step) ? step.map((x, i) => (i === 0 ? { ...x, optional: true } : x)) : { ...step, optional: true });
+
 const splitClauses = (s) => s.replace(/,\s+to target\s+/i, '; target ').replace(/,? and if (?:you do|it does|they do),?\s+/gi, `; ${IF_DONE}`)
   .split(/;\s*|,? then\s+|,? also,?\s+(?:after that,?\s+)?/i).map((x) => x.trim()).filter(Boolean);
 
@@ -667,6 +677,7 @@ export function endPhaseReturn(card) {
 // A step in words, with what it does to the monster afterwards.
 export function describeStep(step) {
   let s = describeStepOnly(step);
+  if (step && step.optional && s) s = `You can ${/^Special Summon/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1)}`;
   if (step && step.zero) {
     const which = step.zero.atk && step.zero.def ? 'ATK and DEF' : step.zero.def ? 'DEF' : 'ATK';
     s += step.do === 'position' ? `, and its ${which} becomes 0${step.zero.thisTurn ? ' until the end of this turn' : ''}` : `, with 0 ${which}`;
@@ -748,16 +759,17 @@ export function parseActions(card) {
   let chooser = null;
   if (bullets.length && sentences.length && /\b(?:activate|apply|use|choose) (?:1|one|either)\b[^.]*effects?|\bof these effects\b/i.test(sentences[sentences.length - 1])) {
     chooser = sentences.pop();
-  } else if (bullets.length && sentences.length && /\bapply (?:these|the following|both|all of these) effects?\b/i.test(sentences[sentences.length - 1])) {
+  } else if (bullets.length && sentences.length && !bullets.some((b) => /^[^.]*:\s/.test(b)) && /\bapply (?:these|the following|both|all of these) effects?\b/i.test(sentences[sentences.length - 1])) {
     // "FLIP: Apply these effects. ● You can destroy 1 card on the field. ● Send the top 3 cards of
     // your Deck to the GY." (Ryko): every bullet, one after the other, as one effect.
     const lead = sentences.pop().replace(/\bapply (?:these|the following|both|all of these) effects?\b.*$/i, '').trim();
-    const parts = bullets.map((b) => b.replace(/\.$/, '').replace(/^you can /i, ''));
-    sentences.push(`${lead} ${parts.map((p, i) => (i ? p.charAt(0).toLowerCase() + p.slice(1) : p.charAt(0).toUpperCase() + p.slice(1))).join(', then ')}.`.trim());
+    // A "You can" bullet is optional: marked ⟦may⟧ for read() below.
+    const parts = bullets.map((b) => b.replace(/\.$/, '').replace(/^you can (.)/i, (all, c) => `⟦may⟧ ${c.toUpperCase()}`));
+    sentences.push(`${lead} ${parts.map((p, i) => (i && !p.startsWith('⟦') ? p.charAt(0).toLowerCase() + p.slice(1) : p)).join(', then ')}.`.trim());
     bullets = [];
   }
   const read = (sentence, extraCosts = []) => {
-    let body = unmark(sentence).replace(/^Once per turn,\s*/i, '').replace(/^(?:[^:"]|"[^"]*")*?\s?:\s+(?=[A-Z])/, '').replace(/\.$/, '')
+    let body = unmark(sentence).replace(/^Once per turn,\s*/i, '').replace(/^(?:[^:"]|"[^"]*")*?\s?:\s+(?=[A-Z⟦])/, '').replace(/\.$/, '')
       .replace(/^(?:If|When|While)\b[^,;:]*,\s+you can\s+/i, '');
     const but = body.search(/,\s+but\s+/i);
     let restriction = null;
@@ -765,14 +777,15 @@ export function parseActions(card) {
     let target = null;
     const got = [...extraCosts];
     const clauses = splitClauses(body).filter((x) => !CHOOSE.test(x));
-    for (const piece of clauses) {
+    for (const [pieceIndex, piece] of clauses.entries()) {
       const ifDone = piece.startsWith(IF_DONE.trim());
-      const raw = ifDone ? piece.slice(IF_DONE.trim().length).trim() : piece;
+      const { raw, optional } = optionalPart(ifDone ? piece.slice(IF_DONE.trim().length).trim() : piece, pieceIndex);
       const t = targetOf(raw);
       if (t) { target = t; continue; }
       const made = clause(raw, target);
       if (!made) return null;
-      const step = ifDone ? (Array.isArray(made) ? made.map((x, i) => (i === 0 ? { ...x, ifDone: true } : x)) : { ...made, ifDone: true }) : made;
+      let step = ifDone ? (Array.isArray(made) ? made.map((x, i) => (i === 0 ? { ...x, ifDone: true } : x)) : { ...made, ifDone: true }) : made;
+      if (optional) step = markOptional(step);
       if (!addSteps(got, step, target)) return null;
     }
     return { steps: got, note: restriction ? restriction.charAt(0).toUpperCase() + restriction.slice(1) : null };
@@ -846,7 +859,7 @@ export function parseActions(card) {
       continue;
     }
     // The timing or condition ("When a monster is Summoned:", "Once per turn:") is the player's call.
-    let body = unmark(sentence).replace(/^Once per turn,\s*/i, '').replace(/^(?:[^:"]|"[^"]*")*?\s?:\s+(?=[A-Z])/, '').replace(/\.$/, '')
+    let body = unmark(sentence).replace(/^Once per turn,\s*/i, '').replace(/^(?:[^:"]|"[^"]*")*?\s?:\s+(?=[A-Z⟦])/, '').replace(/\.$/, '')
       // "If only your opponent controls a monster, you can Special Summon this card"
       .replace(/^(?:If|When|While)\b[^,;:]*,\s+you can\s+/i, '');
     // ", but it cannot attack", ", but banish it during the End Phase": a restriction or a
@@ -887,11 +900,12 @@ export function parseActions(card) {
     let ok = clauses.length > 0;
     for (const [n, piece] of clauses.entries()) {
       const ifDone = piece.startsWith(IF_DONE.trim());
-      const raw = ifDone ? piece.slice(IF_DONE.trim().length).trim() : piece;
+      const { raw, optional } = optionalPart(ifDone ? piece.slice(IF_DONE.trim().length).trim() : piece, n);
       const t = targetOf(raw);
       if (t) { target = t; continue; }
       const made = clause(raw, target);
-      const step = made && ifDone ? (Array.isArray(made) ? made.map((x, i) => (i === 0 ? { ...x, ifDone: true } : x)) : { ...made, ifDone: true }) : made;
+      let step = made && ifDone ? (Array.isArray(made) ? made.map((x, i) => (i === 0 ? { ...x, ifDone: true } : x)) : { ...made, ifDone: true }) : made;
+      if (step && optional) step = markOptional(step);
       const before = got.length;
       if (!step || !addSteps(got, step, target)) { ok = false; break; }
       if (n < costClauses) for (const one of got.slice(before)) if (one.do === 'move' && one.pick && one.pick.side === 'mine' && !one.pick.target) one.cost = true;
@@ -933,6 +947,7 @@ export function parseActions(card) {
   else if (/You can only use each effect of "[^"]+" once per turn/i.test(text)) effects.forEach((e) => { e.limit = { hard: true, per: 'turn' }; });
   if (/You can only activate 1 "[^"]+" per turn/i.test(text)) effects.forEach((e) => { e.limit = { hard: true, per: 'turn', shared: 'activate' }; });
   effects.forEach((e, i) => { if (e.limit) e.limit.index = i; });
+  for (const e of effects) e.text = e.text.replace(/⟦may⟧ ?([A-Z])/g, (all, c) => `You can ${c.toLowerCase()}`);
   const result = { effects, steps: effects.flatMap((e) => e.steps), left };
   cache.set(key, result);
   return result;

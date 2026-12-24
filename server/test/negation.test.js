@@ -105,3 +105,11 @@ test('older FLIP wordings: Select …, top cards of the Deck, face-down Special 
   assert.deepEqual(read('FLIP: Send the top 3 cards of your Deck to the GY.'), ['Send the top 3 cards of your Deck to the graveyard']);
   assert.deepEqual(read('FLIP: You can Special Summon 1 Level 3 or lower Beast monster from your Deck in face-down Defense Position.'), ['Special Summon 1 Level 3 or lower Beast monster from your Deck in face-down Defense Position']);
 });
+
+test('"you can" parts of an effect are optional steps', async () => {
+  const { parseActions } = await import('../shared/card-actions.js');
+  const steps = (desc) => parseActions({ id: Math.random(), name: 'X', type: 'Flip Effect Monster', desc }).effects.map((e) => e.steps.map((s) => !!s.optional));
+  assert.deepEqual(steps('FLIP: Apply these effects (simultaneously). ● You can destroy 1 card on the field. ● Send the top 3 cards of your Deck to the GY.'), [[true, false]]);
+  assert.deepEqual(steps('FLIP: Destroy 1 card on the field, then you can send the top 3 cards of your Deck to the GY.'), [[false, true]]);
+  assert.deepEqual(steps('You can discard 1 card; draw 1 card.'), [[false, false]]);
+});

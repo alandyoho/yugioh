@@ -208,7 +208,7 @@ function pickFor(step, options) {
     return worth(b) - worth(a);
   });
   // "up to": only what helps (the opponent's field cards, or the bot's own gains).
-  if (step.pick.upTo && removing) return ranked.filter((o) => o.side === 'theirs' || !['monsters', 'spelltraps'].includes(o.zone)).slice(0, n);
+  if ((step.pick.upTo || step.optional) && removing) return ranked.filter((o) => o.side === 'theirs' || !['monsters', 'spelltraps'].includes(o.zone)).slice(0, n);
   return ranked.slice(0, n);
 }
 

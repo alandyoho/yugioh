@@ -633,6 +633,11 @@ class DraggableDuelingRoomPage extends Component {
                 // "..., and if you do, ...": only if the step before moved a card.
                 const prev = effect.steps[stepIndex - 1]
                 if (step.ifDone && prev && (prev.do === "move" || prev.do === "token") && lastMoved === 0) break
+                // "You can ...": the player may skip it.
+                if (step.optional && (await this.askChoice(card.name, `${describeStep(step)}?`, ["Do It", "Skip"])) !== 0) {
+                    lastMoved = 0
+                    continue
+                }
                 if (step.do === "fusion") {
                     // Choose the Fusion Monster, then its materials; the materials go to the graveyard.
                     const look = { mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, self }
