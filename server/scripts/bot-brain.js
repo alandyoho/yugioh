@@ -10,7 +10,7 @@
 //     the board is clearly better for it afterwards (valueOf)
 //   - it doesn't look at your face-down cards: a face-down monster is attacked only by a
 //     monster with 1500 or more ATK
-import { parseActions, candidates, applyStep, countOf, levelOf, parseWhich, matchesFilter } from '../shared/card-actions.js';
+import { parseActions, candidates, applyStep, countOf, levelOf, parseWhich, matchesFilter, counterProblem } from '../shared/card-actions.js';
 import { isSynchroMonster, isTuner, synchroRequirement, isXyzMonster, xyzRequirement } from '../shared/extra-summon.js';
 import { summonProblems, attackProblems, applyRestrictions, inPlay } from '../shared/restrictions.js';
 
@@ -237,6 +237,14 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       mine = summoned.mine;
       theirs = summoned.theirs;
       if (decks.extraDeck) decks.extraDeck = decks.extraDeck.filter((c, i) => i !== decks.extraDeck.findIndex((x) => x.id === taken.id));
+      done.push(step);
+      continue;
+    }
+    if (step.do === 'counter' || step.do === 'uncounter' || step.do === 'needCounters') {
+      if (counterProblem({ mine, steps: [step], self })) return null;
+      const r = applyStep({ mine, theirs, step, picks: [], me, opponent, turn, self });
+      mine = r.mine;
+      theirs = r.theirs;
       done.push(step);
       continue;
     }

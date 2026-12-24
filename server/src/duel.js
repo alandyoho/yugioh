@@ -103,6 +103,8 @@ function describeRow(name, zone, before = [], after = []) {
         else lines.push(now.defensePosition ? `${name} flipped ${now.name} face-up.` : `${name} Flip Summoned ${now.name}.`);
       } else if (!was.set && now.set) {
         lines.push(`${name} set ${zone === 'm1' ? 'a monster' : 'a card'} face-down.`);
+      } else if (zone === 'm1' && now.geminiActive && !was.geminiActive) {
+        lines.push(`${name} Gemini Summoned ${now.name}.`);
       } else if (zone === 'm1' && !!was.defensePosition !== !!now.defensePosition && !now.set) {
         lines.push(`${name} changed ${now.name} to ${position(now)}.`);
       }

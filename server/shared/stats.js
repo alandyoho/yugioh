@@ -1,4 +1,4 @@
-import { parseCount, countOf } from './card-actions.js';
+import { parseCount, countOf, geminiAsleep } from './card-actions.js';
 import { isUnaffected } from './restrictions.js';
 // Current ATK and DEF: a monster's printed stats plus every lasting effect now on the field.
 //
@@ -158,7 +158,7 @@ function parseFixed(s, card, change) {
 const parsed = new Map();
 // The lasting stat effects a card's text describes ([] if none we can read).
 export function parseStatEffects(card) {
-  if (!card || !card.desc) return [];
+  if (!card || !card.desc || geminiAsleep(card)) return [];
   const key = `${card.id}|${card.name}`;
   if (parsed.has(key)) return parsed.get(key);
   // Monster text before the first ":" or ";" is often a condition or cost; keep whole sentences
@@ -250,6 +250,7 @@ function sideOf(text) {
 
 const boostCache = new Map();
 export function parseTemporaryBoosts(card) {
+  if (geminiAsleep(card)) return [];
   if (!card || !card.desc) return [];
   const key = `${card.id}|${card.name}`;
   if (boostCache.has(key)) return boostCache.get(key);
@@ -420,6 +421,7 @@ export const isEquipSpell = (card) => !!card && card.type === 'Spell Card' && ca
 //     perRank multiply by the monster's Rank (Xyz Territory)
 const battleCache = new Map();
 export function parseBattleEffects(card) {
+  if (geminiAsleep(card)) return [];
   if (!card || !card.desc) return [];
   const key = `${card.id}|${card.name}`;
   if (battleCache.has(key)) return battleCache.get(key);
