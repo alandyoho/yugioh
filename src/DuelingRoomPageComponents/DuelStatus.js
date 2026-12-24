@@ -30,6 +30,8 @@ export default class DuelStatus extends Component {
         const was = prev.duel && prev.duel.result
         const now = this.props.duel && this.props.duel.result
         if (!was && now && this.state.resultDismissed) this.setState({ resultDismissed: false })
+        // A new duel (a rematch): its result card is shown again when it ends.
+        if (prev.duel && this.props.duel && prev.duel.startedAt !== this.props.duel.startedAt) this.setState({ resultDismissed: false, rematchSending: false })
     }
     componentWillUnmount() { clearTimeout(this.coinTimer) }
 
@@ -90,6 +92,14 @@ export default class DuelStatus extends Component {
                         )
                     })}
                 </View>
+                {finished && (() => {
+                    const r = this.rematchState()
+                    return (
+                        <TouchableOpacity disabled={r.waiting || this.state.rematchSending} onPress={this.askRematch} style={[styles.next, (r.waiting || this.state.rematchSending) && { opacity: 0.6 }]}>
+                            <Text style={styles.nextText} numberOfLines={1}>{r.invited ? `${this.props.rival} wants a rematch · Accept ▸` : r.waiting ? r.label : "Rematch ▸"}</Text>
+                        </TouchableOpacity>
+                    )
+                })()}
                 {!finished && (myTurn ?
                     <TouchableOpacity disabled={busy} onPress={this.props.onNextPhase} style={[styles.next, busy && { opacity: 0.5 }]}>
                         <Text style={styles.nextText}>{next ? `${LONG[next]} ▸` : "End Turn ▸"}</Text>
@@ -135,19 +145,39 @@ export default class DuelStatus extends Component {
         )
     }
 
+    // "Rematch", "Accept Rematch" or "Waiting for …", depending on who has asked (room.rematch).
+    rematchState() {
+        const { rematch = [], me, rival } = this.props
+        if (rematch.includes(me)) return { label: `Waiting for ${rival || "your opponent"}…`, waiting: true }
+        if (rival && rematch.includes(rival)) return { label: "Accept Rematch", invited: true }
+        return { label: "Rematch" }
+    }
+    askRematch = async () => {
+        if (this.state.rematchSending || !this.props.onRematch) return
+        this.setState({ rematchSending: true })
+        try { await this.props.onRematch() } finally { this.setState({ rematchSending: false }) }
+    }
+
     renderResult() {
         const { duel, me } = this.props
         if (!duel || !duel.result || this.state.resultDismissed) return null
         const { winner, reason } = duel.result
         const title = !winner ? "Draw" : winner === me ? "You Win!" : "You Lose"
+        const rematch = this.rematchState()
+        const { rival } = this.props
         return (
             <View style={styles.resultDim}>
                 <View style={styles.resultBox}>
                     <Text style={[styles.resultTitle, { color: !winner ? colors.text : winner === me ? colors.success : colors.danger }]}>{title}</Text>
                     <Text style={styles.resultReason}>{reason}.</Text>
                     <Text style={styles.resultTurns}>The duel lasted {duel.turn} {duel.turn === 1 ? "turn" : "turns"}.</Text>
-                    <TouchableOpacity onPress={this.props.onLeave} style={styles.button}>
-                        <Text style={styles.buttonText}>Leave Duel</Text>
+                    {rival ? <Text style={styles.resultTurns}>{rematch.invited ? `${rival} wants a rematch.` : rematch.waiting ? "You asked for a rematch." : ""}</Text> : null}
+                    <TouchableOpacity disabled={rematch.waiting || this.state.rematchSending} onPress={this.askRematch} style={[styles.button, (rematch.waiting || this.state.rematchSending) && { opacity: 0.6 }]}
+                        accessibilityRole="button" accessibilityLabel={rematch.label}>
+                        <Text style={styles.buttonText}>{rematch.label}</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity onPress={this.props.onLeave} style={[styles.button, styles.buttonPlain]}>
+                        <Text style={[styles.buttonText, { color: colors.accent }]}>Leave Duel</Text>
                     </TouchableOpacity>
                     <TouchableOpacity onPress={() => this.setState({ resultDismissed: true })} style={[styles.button, styles.buttonPlain]}>
                         <Text style={[styles.buttonText, { color: colors.accent }]}>View the Board</Text>

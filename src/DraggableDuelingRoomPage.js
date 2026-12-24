@@ -6,7 +6,7 @@ import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
 import { createUser, updateSelectedDeck } from "./actions"
 import { ROOM_HEARTBEAT_MS, keepRoomAlive, retrieveCardsFromDeck, retrieveDeckInfo, leaveDuel, alterBoard as saveZone, alterLinkZone, requestAccessToGraveyard, dismissRequestAccessToGraveyard, approveAccessToGraveyard, updateLifePoints as saveLifePoints, highlightCard, requestAccessToHand, dismissRequestAccessToHand, approveAccessToHand } from "../backend/methods"
-import { firestore, inviteBot, duelDeck } from "../backend/client"
+import { firestore, inviteBot, duelDeck, requestRematch } from "../backend/client"
 import { TouchableOpacity, FlatList } from 'react-native-gesture-handler';
 import { GameLogic } from "./DuelingRoomPageComponents"
 import DuelStatus, { nextPhaseOf } from "./DuelingRoomPageComponents/DuelStatus"
@@ -259,7 +259,8 @@ class DraggableDuelingRoomPage extends Component {
                     const seenBefore = this.lastRoom
                     this.lastRoom = room
                     const undone = room.duel && Array.isArray(room.duel.log) && room.duel.log.slice(-6).some(l => l && / took back their last move\.$/.test(l.text) && !(seenBefore && seenBefore.duel && (seenBefore.duel.log || []).some(o => o && o.at === l.at && o.text === l.text)))
-                    if (seenBefore && thisBoard && !undone) {
+                    const sameDuel = !!(seenBefore && seenBefore.duel && room.duel && seenBefore.duel.startedAt === room.duel.startedAt)
+                    if (seenBefore && thisBoard && !undone && sameDuel) {
                         const found = findTriggers(seenBefore, room, { me: this.props.user.username, board: thisBoard })
                         if (found.length) this.queueTriggers(found)
                     }
@@ -267,7 +268,15 @@ class DraggableDuelingRoomPage extends Component {
                     // Each deck's Tokens show the picture its owner picked in the deck builder.
                     const guestBoard = withTokenPictures(room.guestBoard, boardTokenPicture(room.guestBoard, TOKEN_IMAGE))
                     const hostBoard = withTokenPictures(room.hostBoard, boardTokenPicture(room.hostBoard, TOKEN_IMAGE))
-                    this.setState({ guestBoard, hostBoard, opponent, host, linkZones, duel: room.duel || null, invited: room.invited || "", inviteDeclined: !!room.inviteDeclined, boardsRetrieved: true }, () => this.maybeAutoDraw())
+                    // A rematch (server/src/rematch.js): the boards start over and the Deck is dealt again.
+                    const wasDuel = this.state.duel
+                    const rematchStarted = !!(wasDuel && room.duel && wasDuel.startedAt !== room.duel.startedAt && this.openingHandDealt)
+                    if (rematchStarted) {
+                        this.openingHandDealt = false
+                        this.lastMove = null
+                    }
+                    this.setState({ guestBoard, hostBoard, opponent, host, linkZones, rematch: Array.isArray(room.rematch) ? room.rematch : [], duel: room.duel || null, invited: room.invited || "", inviteDeclined: !!room.inviteDeclined, boardsRetrieved: true }, () => this.maybeAutoDraw())
+                    if (rematchStarted) this.setState({ showDrawOrder: false, deckDrawOrder: null, mainDeckPopupVisible: false, extraDeckPopupVisible: false, graveyardPopupVisible: false, banishedZonePopupVisible: false }, () => this.initialDraw())
                     const myBoard = room[thisBoard]
 
                     // Once per duel screen: several room updates can arrive before this state changes.
@@ -309,6 +318,14 @@ class DraggableDuelingRoomPage extends Component {
                     this.props.navigation.navigate("HomePage")
                 }
             })
+    }
+    // Asks for another duel once this one is over; the second player to ask starts it.
+    requestRematch = async () => {
+        try {
+            await requestRematch({ host: this.state.hostedBy || this.hostedBy, username: this.props.user.username })
+        } catch (error) {
+            Alert.alert("Couldn't ask for a rematch", error.message)
+        }
     }
     // The server keeps the Deck and Extra Deck and deals the opening hand, once per duel: reopening
     // the duel screen gets the same Deck back instead of a new one (server/src/duelDecks.js).
@@ -2903,7 +2920,7 @@ class DraggableDuelingRoomPage extends Component {
                         players={{ me: { name: this.props.user.username, lifePoints: this.state[thisBoard].lifePoints }, them: { name: (this.state.opponentData && this.state.opponentData.username) || "Opponent", lifePoints: this.state[thatBoard].lifePoints } }}
                         onApply={this.applyLifePoints}
                         onClose={() => this.setState({ lifePointsCalculator: null })} />}
-                    {this.state.opponent ? <DuelStatus duel={this.state.duel} me={this.props.user.username} busy={this.state.advancingPhase || !!(this.state.duel && this.state.duel.pendingAttack)} onNextPhase={this.nextPhase} onReplay={() => this.setState({ replayVisible: true })} onSurrender={this.surrender} onLeave={this.leaveDuel} /> : null}
+                    {this.state.opponent ? <DuelStatus duel={this.state.duel} me={this.props.user.username} busy={this.state.advancingPhase || !!(this.state.duel && this.state.duel.pendingAttack)} onNextPhase={this.nextPhase} onReplay={() => this.setState({ replayVisible: true })} onSurrender={this.surrender} onLeave={this.leaveDuel} rematch={this.state.rematch || []} onRematch={this.requestRematch} rival={this.state.host === this.props.user.username ? this.state.opponent : this.state.host} /> : null}
                     <Animated.View ref={v => this.waitingForOpponentView = v} style={{ backgroundColor: 'black', opacity: this.waitingForOpponentViewOpacity, position: 'absolute', left: 0, top: 0, right: 0, height: Dimensions.get("window").height * 12 / 32, zIndex: 20, justifyContent: "center", alignItems: "center" }}>
                         {!this.state.inviteDeclined && <ActivityIndicator color={"#FFF"} size={"large"} />}
                         {this.state.host === this.props.user.username && this.state.invited && !this.state.opponent ? (

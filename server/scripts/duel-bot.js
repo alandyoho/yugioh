@@ -565,6 +565,7 @@ async function reactToYourMoves() {
   try { await useTriggers(before); } catch (err) { log('Using an effect failed:', err.message); }
   watched = latest;
 }
+for (;;) {
 while (!roomGone && !over() && turns < TURNS) {
   await sleep(1000);
   if (++ticks % 3 === 0) await checkRoom();
@@ -602,8 +603,28 @@ if (roomGone) log('The room closed; the bot left.');
 else if (result) log(result.winner === BOT ? `The bot wins: ${result.reason}.` : result.winner ? `You win: ${result.reason}.` : `Draw: ${result.reason}.`);
 else log(`Done after ${turns} turns. The bot stays in the room until you leave.`);
 
-// Wait in the room until the host leaves, then tidy up.
-while (!roomGone) { await sleep(3000); await checkRoom(); }
+// Wait in the room until the host leaves, then tidy up. If they ask for a rematch, the bot
+// accepts (server/src/rematch.js), gets a new Deck and plays again.
+const playedStart = latest.duel && latest.duel.startedAt;
+let again = false;
+while (!roomGone) {
+  await sleep(3000);
+  await checkRoom();
+  const asked = Array.isArray(latest.rematch) ? latest.rematch : [];
+  if (latest.duel && latest.duel.result && asked.includes(HOST) && !asked.includes(BOT)) {
+    await api.request('POST', '/duel/rematch', { host: HOST, username: BOT }).catch((err) => log('Accepting the rematch failed:', err.message));
+    latest = (await getDoc(api, 'rooms', HOST).catch(() => latest)) || latest;
+  }
+  if (latest.duel && !latest.duel.result && latest.duel.startedAt !== playedStart) { again = true; break; }
+}
+if (!again) break;
+const redealt = await deckRequest('start', { deck: DECK });
+botDeck = redealt.mainDeck || [];
+botExtra = redealt.extraDeck || [];
+log(`Rematch! Drew opening hand: ${(redealt.hand || []).map((c) => c.name).join(', ')}`);
+turns = 0; announced = ''; answering = null; watched = null;
+latest = (await getDoc(api, 'rooms', HOST)) || latest;
+}
 ws.close();
 await api.update('users', BOT, { hostedBy: '' }).catch(() => {});
 process.exit(0);
