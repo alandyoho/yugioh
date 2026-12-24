@@ -99,4 +99,13 @@ test('Synchro and Xyz Summons: the right materials, only when the new monster is
   // A Level changed until the End Phase (Hieratic Dragon of Eset) counts.
   assert.equal(chooseExtraSummon({ me: board([ox, m('Level Six Monster', 6, 1200, { levelNow: 4 })]), them, extra: [utopia] }).card.name, 'Number 39: Utopia');
   assert.equal(chooseExtraSummon({ me: board([ox, m('Level Six Monster', 6, 1200)]), them, extra: [utopia] }), null);
+  // Two 1900s for one 2200 isn't worth it on an empty field, but it is when the 2200 can beat a
+  // face-up monster of theirs that neither 1900 can.
+  const djinn = { id: 90726340, name: 'Queen Dragun Djinn', type: 'XYZ Monster', frameType: 'xyz', level: 4, atk: 2200, def: 1200, desc: '2 Level 4 monsters\nSome effect.' };
+  const raiders = board([{ ...ox, atk: 1900 }, { ...ox, id: 6, name: 'Luster Dragon', atk: 1900 }]);
+  assert.equal(chooseExtraSummon({ me: raiders, them, extra: [djinn] }), null);
+  assert.equal(chooseExtraSummon({ me: raiders, them: board([mon('Big', 2000, 1000)]), extra: [djinn] }).card.name, 'Queen Dragun Djinn');
+  // Not when a material can already beat it, or it's face-down.
+  assert.equal(chooseExtraSummon({ me: raiders, them: board([mon('Small', 1800, 1000)]), extra: [djinn] }), null);
+  assert.equal(chooseExtraSummon({ me: raiders, them: board([mon('Big', 2000, 1000, { set: true })]), extra: [djinn] }), null);
 });
