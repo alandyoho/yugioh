@@ -13,6 +13,8 @@ import DuelStatus, { nextPhaseOf } from "./DuelingRoomPageComponents/DuelStatus"
 import { LifePointsCounter, LifePointsCalculator } from "./DuelingRoomPageComponents/LifePoints"
 import BattleDialog from "./DuelingRoomPageComponents/BattleDialog"
 import AttackResponse from "./DuelingRoomPageComponents/AttackResponse"
+import SummonResponse from "./DuelingRoomPageComponents/SummonResponse"
+import { findSummonResponses, applySummonResponse } from "../server/shared/summon-responses"
 import { findResponses, applyResponse, applyModifiers } from "../server/shared/attack-responses"
 import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boostTargets, canBoost, battleStats } from "../server/shared/stats"
 import { findBattleTricks, useBattleTrick } from "../server/shared/battle-tricks"
@@ -502,6 +504,7 @@ class DraggableDuelingRoomPage extends Component {
         return null
     }
     offerActions = (card, zoneLocation) => {
+        if (this.waitingOnSummon()) return true
         const self = this.selfOf(card, zoneLocation)
         // Only the effects used from where the card is (Cyber Dragon's from the hand, Sangan's
         // from the graveyard, most monsters' on the field).
@@ -850,6 +853,9 @@ class DraggableDuelingRoomPage extends Component {
         try {
             while ((this.triggerQueue || []).length) {
                 await this.waitForRoom(s => !this.runningEffect && !s.tributeSummon && !s.ritualSummon && !s.battle && !s.actionPick, 60000)
+                // A Summon waiting for an answer: its "when Summoned" effects wait too (and the
+                // monster may be gone after it).
+                while (this.state.duel && this.state.duel.pendingSummon && !this.state.duel.result) await this.waitForRoom(s => !(s.duel && s.duel.pendingSummon), 60000)
                 const { card, effect, self, what } = this.triggerQueue.shift()
                 const steps = effect.steps.map(st => describeStep(st)).join(", then ")
                 const answer = await this.askChoice(`${card.name} ${what}`, `Its effect: ${steps}.${effect.note ? `\n\nYou do the rest by hand: ${effect.note}.` : ""}`, ["Carry It Out"])
@@ -939,6 +945,7 @@ class DraggableDuelingRoomPage extends Component {
         }
     }
     nextPhase = async () => {
+        if (this.waitingOnSummon()) return
         const { duel, advancingPhase, host, opponent } = this.state
         const me = this.props.user.username
         if (!duel || duel.result || duel.turnPlayer !== me || advancingPhase) return
@@ -978,11 +985,42 @@ class DraggableDuelingRoomPage extends Component {
         this.damageFlash.setValue(0.45)
         Animated.timing(this.damageFlash, { toValue: 0, duration: 700, useNativeDriver: false }).start()
     }
+    // ---- answering a Summon (server/shared/summon-responses.js) ----
+    // While your own Summon waits for an answer, your next move waits too.
+    waitingOnSummon = () => {
+        const duel = this.state.duel
+        const p = duel && !duel.result && duel.pendingSummon
+        if (!p || p.by !== this.props.user.username) return false
+        Alert.alert("Waiting for a response", `Your opponent can respond to your Summon of ${p.summons.map(s => s.name).join(", ")} first.`)
+        return true
+    }
+    passSummon = async () => {
+        if (this.state.answeringSummon) return
+        this.setState({ answeringSummon: true })
+        try { await this.updateDuel({ "duel.pendingSummon": null, "duel.event": { by: this.props.user.username, kind: "noSummonResponse" } }) }
+        finally { this.setState({ answeringSummon: false }) }
+    }
+    useSummonResponse = async (option) => {
+        const { duel, thisBoard, thatBoard } = this.state
+        const pending = duel && duel.pendingSummon
+        if (!pending || this.state.answeringSummon) return
+        this.setState({ answeringSummon: true })
+        try {
+            const me = this.props.user.username
+            const r = applySummonResponse({ option, responder: this.state[thisBoard], summoner: this.state[thatBoard], pending, names: { responder: me, summoner: pending.by } })
+            const fields = {}
+            for (const [board, b] of [[thisBoard, r.responder], [thatBoard, r.summoner]]) for (const key of ["m1", "st", "graveyard", "banishedZone", "lifePoints"]) fields[`${board}.${key}`] = b[key]
+            fields["duel.pendingSummon"] = null
+            fields["duel.event"] = { by: me, kind: "summonResponse", name: option.card.name, destroyed: r.destroyed, banish: !!(option.entry && option.entry.banish) }
+            await this.updateDuel(fields)
+            if (!option.entry) Alert.alert(option.card.name, "It's face-up now. Carry out its effect by hand.")
+        } finally { this.setState({ answeringSummon: false }) }
+    }
     // ---- battle ----
     // Your monster can declare an attack: your turn, your Battle Phase, face-up Attack Position.
     canDeclareAttack = (zoneLocation) => {
         const { duel, thisBoard } = this.state
-        if (!duel || duel.result || duel.pendingAttack || duel.turnPlayer !== this.props.user.username || duel.phase !== "battle") return false
+        if (!duel || duel.result || duel.pendingAttack || duel.pendingSummon || duel.turnPlayer !== this.props.user.username || duel.phase !== "battle") return false
         if (!zoneLocation || zoneLocation[0] !== "m1") return false
         return canAttack(this.state[thisBoard].m1[zoneLocation[1]])
     }
@@ -1742,6 +1780,7 @@ class DraggableDuelingRoomPage extends Component {
         await alterBoard({ location: [thisBoard, endCardZone], hostUsername: this.state.hostedBy, zone: boardCopy[endCardZone] })
     }
     manageCardInHand = async (type, location, card) => {
+        if (this.waitingOnSummon()) return
 
         let { thisBoard } = this.state
         let [cardZone, cardZoneIndex] = location
@@ -2925,6 +2964,22 @@ class DraggableDuelingRoomPage extends Component {
                             options={mine ? [] : [...findResponses({ board: this.state[this.state.thisBoard], duel: this.state.duel, pending }).filter(o => !findBattleTricks(this.roomNow(), "defender").some(t => t.card.id === o.card.id && t.from === o.from)), ...findBattleTricks(this.roomNow(), "defender")]}
                             onUse={option => (option.trick ? this.useTrick(option) : this.useResponse(option))}
                             onAnswer={this.answerAttack} />
+                    })()}
+                    {(() => {
+                        const pending = this.state.duel && !this.state.duel.result && this.state.duel.pendingSummon
+                        if (!pending) return null
+                        const me = this.props.user.username
+                        const mine = pending.by === me
+                        const other = pending.by === this.state.host ? this.state.opponent : this.state.host
+                        return <SummonResponse
+                            pending={pending}
+                            role={mine ? "summoner" : "responder"}
+                            summonerName={pending.by}
+                            responderName={other}
+                            busy={this.state.answeringSummon}
+                            options={mine ? [] : findSummonResponses({ board: this.state[this.state.thisBoard], duel: this.state.duel, pending })}
+                            onUse={this.useSummonResponse}
+                            onPass={this.passSummon} />
                     })()}
                     {boardsRetrieved && <EquipDialog
                         card={this.state.equipPick && this.state.equipPick.card}

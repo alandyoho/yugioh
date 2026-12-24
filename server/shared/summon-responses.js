@@ -1,0 +1,157 @@
+// Responding to a Summon: after a player Summons, the other player may answer with a set Trap
+// (Bottomless Trap Hole, Solemn Warning, Torrential Tribute...). The server opens the window
+// (duel.pendingSummon, applySummonWindow) when the other player has a set card that could
+// answer; the duel screen (src/DuelingRoomPageComponents/SummonResponse.js) and the bot
+// (server/scripts/duel-bot.js) answer it with applySummonResponse or let it pass.
+//
+//   duel.pendingSummon: { by, board, summons: [{ index, id, name, how, atk }], at, turn }
+//     by: the player who Summoned; board: their board ('hostBoard' | 'guestBoard')
+//     how: 'normal' | 'special' | 'flip'
+
+const SLOTS = [1, 2, 3, 4, 5];
+const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
+const exists = (c) => !!(c && c.exists);
+const BOARDS = { hostBoard: 'host', guestBoard: 'opponent' };
+const other = (board) => (board === 'hostBoard' ? 'guestBoard' : 'hostBoard');
+
+// ---- the cards the app carries out itself ----
+//   how: the kinds of Summon it answers; minAtk: only monsters with this much ATK or more
+//   pay: LP the responder pays ('half' or a number)
+//   negate: the Summon is negated (the monster is destroyed; it never counts as Summoned)
+//   destroy: 'summoned' (the monsters that fit) | 'all' (every monster on the field)
+//   banish: they're banished instead of going to the graveyard
+export const SUMMON_RESPONSES = {
+  'Bottomless Trap Hole': { how: ['normal', 'special', 'flip'], minAtk: 1500, destroy: 'summoned', banish: true },
+  'Trap Hole': { how: ['normal', 'flip'], minAtk: 1000, destroy: 'summoned' },
+  'Torrential Tribute': { how: ['normal', 'special', 'flip'], destroy: 'all' },
+  'Solemn Warning': { how: ['normal', 'special', 'flip'], pay: 2000, negate: true, destroy: 'summoned' },
+  'Solemn Strike': { how: ['normal', 'special', 'flip'], pay: 1500, negate: true, destroy: 'summoned' },
+  'Solemn Judgment': { how: ['normal', 'special', 'flip'], pay: 'half', negate: true, destroy: 'summoned' },
+  'Black Horn of Heaven': { how: ['special'], negate: true, destroy: 'summoned' },
+  'Void Trap Hole': { how: ['special'], minAtk: 2000, negate: true, destroy: 'summoned' },
+};
+// Set cards worded for a Summon (looked at, not carried out: the player does that by hand).
+const SUMMON_WORDING = /\bwould (?:be )?(?:Normal |Special |Flip )?Summon|\bWhen (?:your opponent|a (?:player|monster)|a monster(?:\(s\))? (?:is|would be))[^:]*\bSummon/i;
+
+export function describeSummonResponse(entry) {
+  const parts = [];
+  if (entry.pay) parts.push(entry.pay === 'half' ? 'pay half your LP' : `pay ${entry.pay} LP`);
+  if (entry.negate) parts.push('negate the Summon');
+  if (entry.destroy === 'all') parts.push('destroy all monsters on the field');
+  else parts.push(`${entry.banish ? 'destroy and banish' : 'destroy'} the monster${entry.minAtk ? ` (${entry.minAtk}+ ATK)` : ''}`);
+  return parts.join(', ');
+}
+
+// What was Summoned in this update, by whom: [{ board, by, index, id, name, how, atk }].
+// A monster new to a Monster Zone face-up (a Normal Summon, unless it's marked specialSummoned,
+// as effects and the duel screen's Special Summon do, or it's a Token or an Extra Deck or Ritual
+// Monster), or a Set monster turned face-up in Attack Position (a Flip Summon). Not monsters
+// taken over.
+export function summonsIn(previous, next) {
+  const out = [];
+  if (!previous || !next || !previous.duel || !next.duel || previous.duel.startedAt !== next.duel.startedAt) return out;
+  for (const [board, role] of Object.entries(BOARDS)) {
+    const was = previous[board] || {}, now = next[board] || {};
+    const before = new Map();
+    for (const slot of was.m1 || []) { const c = cardIn(slot); if (exists(c)) before.set(c.id, c); }
+    SLOTS.forEach((i) => {
+      const c = cardIn((now.m1 || [])[i]);
+      if (!exists(c) || c.set || c.controlTaken) return;
+      const old = before.get(c.id);
+      let how = null;
+      if (!old) how = c.specialSummoned || c.isToken || /Fusion|Synchro|XYZ|Xyz|Ritual/.test(c.type || '') ? 'special' : 'normal';
+      else if (old.set && !c.defensePosition) how = 'flip';
+      if (!how) return;
+      out.push({ board, by: next[role], index: i, id: c.id, name: c.name, how, atk: Number(c.atk) || 0 });
+    });
+  }
+  return out;
+}
+
+// The responder's options: [{ key, card, index, entry }] (entry null: worded for a Summon, not
+// carried out). Only set cards set before this turn.
+export function findSummonResponses({ board, duel, pending }) {
+  const out = [];
+  if (!board || !pending) return out;
+  for (const i of [1, 2, 3, 4, 5, 6]) {
+    const card = cardIn((board.st || [])[i]);
+    if (!exists(card) || !card.set || !/Trap|Spell/.test(card.type || '')) continue;
+    if (duel && card.setTurn != null && card.setTurn === duel.turn) continue;
+    const entry = SUMMON_RESPONSES[card.name] || null;
+    if (entry) {
+      const fits = pending.summons.filter((s) => entry.how.includes(s.how) && (!entry.minAtk || s.atk >= entry.minAtk));
+      if (!fits.length) continue;
+      if (entry.pay && entry.pay !== 'half' && (Number(board.lifePoints) || 0) <= entry.pay) continue;
+      out.push({ key: `st:${i}:${card.id}`, card, index: i, entry });
+    } else if (SUMMON_WORDING.test(card.desc || '')) out.push({ key: `st:${i}:${card.id}`, card, index: i, entry: null });
+  }
+  return out.sort((a, b) => (a.entry ? 0 : 1) - (b.entry ? 0 : 1));
+}
+
+// The server rule: opens a window after a Summon when the other player could respond, and
+// closes a stale one (the turn moved on, or the monsters are gone).
+export function applySummonWindow(previous, next) {
+  if (!next || !next.duel) return next;
+  const duel = next.duel;
+  if (duel.result) return duel.pendingSummon ? { ...next, duel: { ...duel, pendingSummon: null } } : next;
+  if (duel.pendingSummon) {
+    const p = duel.pendingSummon;
+    const still = p.turn === duel.turn && p.summons.some((s) => { const c = cardIn(((next[p.board] || {}).m1 || [])[s.index]); return exists(c) && c.id === s.id; });
+    return still ? next : { ...next, duel: { ...duel, pendingSummon: null } };
+  }
+  const ev = duel.event;
+  if ((Array.isArray(ev) ? ev : [ev]).some((e) => e && e.kind === 'undo')) return next;
+  const summons = summonsIn(previous, next);
+  if (!summons.length) return next;
+  const board = summons[0].board;
+  const mine = summons.filter((s) => s.board === board);
+  const pending = { by: mine[0].by, board, summons: mine.map(({ board: _, by: __, ...s }) => s), turn: duel.turn, at: Date.now() };
+  if (!findSummonResponses({ board: next[other(board)], duel, pending }).length) return next;
+  return { ...next, duel: { ...duel, pendingSummon: pending } };
+}
+
+// ---- answering ----
+const emptySlot = () => ({ card: { defenseMode: false, exists: false } });
+const leaving = (card) => ({ ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 });
+const copy = (b) => ({ ...b, m1: [...(b.m1 || [])], st: [...(b.st || [])], graveyard: [...(b.graveyard || [])], banishedZone: [...(b.banishedZone || [])], hand: [...(b.hand || [])] });
+const STRIP = ['negated', 'geminiActive', 'onceWhileUp', 'gained', 'levelNow', 'levelUntil', 'statsUntilTurn', 'originalAtk', 'originalDef', 'controlTaken', 'controlUntil', 'specialSummoned', 'summonedTurn'];
+const strip = (c) => { const r = leaving(c); for (const k of STRIP) delete r[k]; return r; };
+
+// Uses one option. responder/summoner: their boards; names: { responder, summoner } usernames.
+// Returns { responder, summoner, destroyed: [names], paid } (boards copied). An option without
+// an entry only flips the card face-up: the player does the rest.
+export function applySummonResponse({ option, responder, summoner, pending, names }) {
+  const r = copy(responder);
+  const s = copy(summoner);
+  const card = option.card;
+  const entry = option.entry;
+  const result = { destroyed: [], paid: 0 };
+  if (!entry) {
+    r.st[option.index] = { ...card, set: false };
+    return { responder: r, summoner: s, ...result };
+  }
+  r.st[option.index] = emptySlot();
+  r.graveyard.push(strip(card));
+  const lp = Number(r.lifePoints) || 0;
+  if (entry.pay) { result.paid = entry.pay === 'half' ? Math.floor(lp / 2) : entry.pay; r.lifePoints = Math.max(0, lp - result.paid); }
+  const ownerPile = (c, side) => (c.user === names.responder ? r : c.user === names.summoner ? s : side);
+  const remove = (b, i) => {
+    const c = cardIn(b.m1[i]);
+    if (!exists(c)) return;
+    b.m1[i] = emptySlot();
+    const home = ownerPile(c, b);
+    home[entry.banish ? 'banishedZone' : 'graveyard'].push(strip(c));
+    for (const m of c.xyzMaterials || []) home.graveyard.push(strip(m));
+    result.destroyed.push(c.name);
+  };
+  if (entry.destroy === 'all') {
+    for (const b of [s, r]) for (const i of SLOTS) remove(b, i);
+  } else {
+    for (const sm of pending.summons) {
+      if (!entry.how.includes(sm.how) || (entry.minAtk && sm.atk < entry.minAtk)) continue;
+      const c = cardIn(s.m1[sm.index]);
+      if (exists(c) && c.id === sm.id) remove(s, sm.index);
+    }
+  }
+  return { responder: r, summoner: s, ...result };
+}
