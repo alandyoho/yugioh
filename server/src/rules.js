@@ -9,6 +9,7 @@ import { applyDuelRules } from './duel.js';
 import { FIELD_ONLY, endPhaseReturn } from '../shared/card-actions.js';
 import { applyCounterRule } from '../shared/counters.js';
 import { applySummonWindow } from '../shared/summon-responses.js';
+import { applyLocks } from '../shared/lockdown.js';
 import { applyActivationWindow } from '../shared/activation-responses.js';
 
 const BOARDS = ['hostBoard', 'guestBoard'];
@@ -332,39 +333,12 @@ export function applyEndPhaseRule(previous, next) {
 }
 
 // ---- negation ----
-// Skill Drain, face-up on the field: every face-up monster has its effects negated
-// (card.negated = 'Skill Drain'), and stops having them negated once it's gone. A negation that
-// lasts "until the end of this turn" (card.negated is that turn) ends when the next turn starts.
-const NEGATE_ALL = { 'Skill Drain': 'monsters' };
+// Skill Drain, Jinzo, Royal Decree, Imperial Order and Spell Canceller, face-up on the field:
+// the cards they reach have card.negated = the source's name, cleared once it's gone
+// (shared/lockdown.js). A negation that lasts "until the end of this turn" (card.negated is that
+// turn) ends when the next turn starts.
 export function applyNegationRule(next) {
-  if (!next || !next.duel) return next;
-  const turn = next.duel.turn;
-  const active = new Set();
-  for (const board of BOARDS) for (const slot of (next[board] && next[board].st) || []) {
-    const c = cardIn(slot);
-    if (c && c.exists && !c.set && NEGATE_ALL[c.name] && !c.negated) active.add(c.name);
-  }
-  let out = next;
-  for (const board of BOARDS) {
-    const row = out[board] && out[board].m1;
-    if (!Array.isArray(row)) continue;
-    let changed = false;
-    const m1 = row.map((slot) => {
-      const c = cardIn(slot);
-      if (!c || !c.exists) return slot;
-      let negated = c.negated;
-      if (typeof negated === 'number' && negated < turn) negated = undefined;
-      if (typeof negated === 'string' && !active.has(negated)) negated = undefined;
-      if (!negated && !c.set && active.size) negated = [...active][0];
-      if (negated === c.negated) return slot;
-      changed = true;
-      const { negated: _, ...rest } = c;
-      const updated = negated ? { ...rest, negated } : rest;
-      return slot && slot.card ? { ...slot, card: updated } : updated;
-    });
-    if (changed) out = { ...out, [board]: { ...out[board], m1 } };
-  }
-  return out;
+  return applyLocks(next);
 }
 
 export function applyRoomRules(previous, next, options) {

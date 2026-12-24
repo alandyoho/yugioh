@@ -8,6 +8,8 @@
 //     by: the player who Summoned; board: their board ('hostBoard' | 'guestBoard')
 //     how: 'normal' | 'special' | 'flip'
 
+import { lockedOut } from './lockdown.js';
+
 const SLOTS = [1, 2, 3, 4, 5];
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
 const exists = (c) => !!(c && c.exists);
@@ -70,13 +72,14 @@ export function summonsIn(previous, next) {
 
 // The responder's options: [{ key, card, index, entry }] (entry null: worded for a Summon, not
 // carried out). Only set cards set before this turn.
-export function findSummonResponses({ board, duel, pending }) {
+export function findSummonResponses({ board, duel, pending, room }) {
   const out = [];
   if (!board || !pending) return out;
   for (const i of [1, 2, 3, 4, 5, 6]) {
     const card = cardIn((board.st || [])[i]);
     if (!exists(card) || !card.set || !/Trap|Spell/.test(card.type || '')) continue;
     if (duel && card.setTurn != null && card.setTurn === duel.turn) continue;
+    if (room && lockedOut(room, card)) continue; // Jinzo, Royal Decree...
     const entry = SUMMON_RESPONSES[card.name] || null;
     if (entry) {
       const fits = pending.summons.filter((s) => entry.how.includes(s.how) && (!entry.minAtk || s.atk >= entry.minAtk));
@@ -106,7 +109,7 @@ export function applySummonWindow(previous, next) {
   const board = summons[0].board;
   const mine = summons.filter((s) => s.board === board);
   const pending = { by: mine[0].by, board, summons: mine.map(({ board: _, by: __, ...s }) => s), turn: duel.turn, at: Date.now() };
-  if (!findSummonResponses({ board: next[other(board)], duel, pending }).length) return next;
+  if (!findSummonResponses({ board: next[other(board)], duel, pending, room: next }).length) return next;
   return { ...next, duel: { ...duel, pendingSummon: pending } };
 }
 

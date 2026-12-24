@@ -16,6 +16,7 @@ import AttackResponse from "./DuelingRoomPageComponents/AttackResponse"
 import SummonResponse from "./DuelingRoomPageComponents/SummonResponse"
 import ActivationResponse from "./DuelingRoomPageComponents/ActivationResponse"
 import { findActivationResponses, applyActivationResponse, activationKind } from "../server/shared/activation-responses"
+import { lockedOut } from "../server/shared/lockdown"
 import { findSummonResponses, applySummonResponse } from "../server/shared/summon-responses"
 import { findResponses, applyResponse, applyModifiers } from "../server/shared/attack-responses"
 import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boostTargets, canBoost, battleStats } from "../server/shared/stats"
@@ -849,6 +850,8 @@ class DraggableDuelingRoomPage extends Component {
     limitProblem = (card, effect, self) => {
         const early = timingProblem(effect, this.state.duel, this.props.user.username)
         if (early) return early
+        const locked = lockedOut(this.roomNow(), card)
+        if (locked) return locked
         if (usedWhileUp(effect, self)) return "This effect can only be used once while this card is face-up on the field. You've used it already."
         if (!this.state.duel || !usedAlready(this.state.duel, this.props.user.username, card, effect, self)) return null
         const limit = effect.limit
@@ -1843,6 +1846,10 @@ class DraggableDuelingRoomPage extends Component {
     }
     manageCardInHand = async (type, location, card) => {
         if (this.waitingOnSummon()) return
+        if (type === "Activate") {
+            const locked = lockedOut(this.roomNow(), card)
+            if (locked) return Alert.alert(card.name, locked)
+        }
 
         let { thisBoard } = this.state
         let [cardZone, cardZoneIndex] = location
@@ -3023,7 +3030,7 @@ class DraggableDuelingRoomPage extends Component {
                             defenderName={defenderName}
                             context={pending ? { attackerBoard: this.state[pending.by === this.state.host ? "hostBoard" : "guestBoard"], defenderBoard: this.state[pending.by === this.state.host ? "guestBoard" : "hostBoard"], turn: this.state.duel && this.state.duel.turn } : null}
                             busy={this.state.answeringAttack}
-                            options={mine ? [] : [...findResponses({ board: this.state[this.state.thisBoard], duel: this.state.duel, pending }).filter(o => !findBattleTricks(this.roomNow(), "defender").some(t => t.card.id === o.card.id && t.from === o.from)), ...findBattleTricks(this.roomNow(), "defender")]}
+                            options={mine ? [] : [...findResponses({ board: this.state[this.state.thisBoard], duel: this.state.duel, pending }).filter(o => !lockedOut(this.roomNow(), o.card)).filter(o => !findBattleTricks(this.roomNow(), "defender").some(t => t.card.id === o.card.id && t.from === o.from)), ...findBattleTricks(this.roomNow(), "defender")]}
                             onUse={option => (option.trick ? this.useTrick(option) : this.useResponse(option))}
                             onAnswer={this.answerAttack} />
                     })()}
@@ -3036,7 +3043,7 @@ class DraggableDuelingRoomPage extends Component {
                             role={mine ? "activator" : "responder"}
                             otherName={pending.by === this.state.host ? this.state.opponent : this.state.host}
                             busy={this.state.answeringActivation}
-                            options={mine ? [] : findActivationResponses({ board: this.state[this.state.thisBoard], duel: this.state.duel, pending })}
+                            options={mine ? [] : findActivationResponses({ board: this.state[this.state.thisBoard], duel: this.state.duel, pending, room: this.roomNow() })}
                             onUse={this.useActivationResponse}
                             onPass={this.passActivation} />
                     })()}
@@ -3052,7 +3059,7 @@ class DraggableDuelingRoomPage extends Component {
                             summonerName={pending.by}
                             responderName={other}
                             busy={this.state.answeringSummon}
-                            options={mine ? [] : findSummonResponses({ board: this.state[this.state.thisBoard], duel: this.state.duel, pending })}
+                            options={mine ? [] : findSummonResponses({ board: this.state[this.state.thisBoard], duel: this.state.duel, pending, room: this.roomNow() })}
                             onUse={this.useSummonResponse}
                             onPass={this.passSummon} />
                     })()}
