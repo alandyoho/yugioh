@@ -822,6 +822,14 @@ class DraggableDuelingRoomPage extends Component {
                 Alert.alert(card.name, `${error.negated.by} negated it with ${error.negated.name || "a card"}.`)
                 done.length = 0
                 tributed.length = 0
+                // Its costs stay paid, and it still counts as used ("once per turn").
+                const { duel } = this.state
+                const fields = {}
+                const used = duel ? useEntry(duel, me, card, effect, self) : null
+                if (used) fields["duel.used"] = [...(duel.used || []).filter(u => u && (u.duel || u.turn === duel.turn)), used]
+                const once = markWhileUp(this.state[this.state.thisBoard], effect, self)
+                if (once) fields[`${this.state.thisBoard}.${once.row}`] = once.list
+                if (Object.keys(fields).length) await this.updateDuel(fields).catch(() => { })
             }
             if (!error.quiet) Alert.alert(`Couldn't finish ${card.name}`, error.message)
             if (error.quiet && !error.negated && done.length && effect.steps.slice(0, stepsDone).every(undoable)) {

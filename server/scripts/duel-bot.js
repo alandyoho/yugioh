@@ -281,6 +281,39 @@ async function extraSummons() {
 }
 
 // Carries out an effect on the boards, then writes them, logs it and records a once-per-turn use.
+// The bot's costs come first, as on the duel screen: the steps before the first non-cost one are
+// carried out and written, then you may respond. A negated effect keeps its costs paid and still
+// counts as used ("once per turn"). Returns { rest, paid, negated } (rest: the effect without
+// its costs), or null when the costs couldn't be paid.
+async function payThenAsk(card, effect, self, io, decks) {
+  const first = effect.steps.findIndex((s) => !s.cost);
+  const k = first < 0 ? effect.steps.length : first;
+  let paid = [];
+  if (k > 0) {
+    const r = await runEffect({ card, effect: { ...effect, steps: effect.steps.slice(0, k) }, mine: structuredClone(latest.guestBoard), theirs: structuredClone(latest.hostBoard), self, me: BOT, opponent: HOST, io, decks, turn: latest.duel && latest.duel.turn });
+    if (!r || r.done.length < k) return null;
+    const fields = {};
+    for (const key of ['m1', 'st', 'hand', 'graveyard', 'banishedZone', 'lifePoints']) {
+      if (r.mine[key] !== undefined) fields[`guestBoard.${key}`] = r.mine[key];
+      if (r.theirs[key] !== undefined) fields[`hostBoard.${key}`] = r.theirs[key];
+    }
+    await patch(fields);
+    paid = r.done;
+  }
+  const negated = await negatedByYou(card, self);
+  if (negated) {
+    const duel = latest.duel;
+    const fields = {};
+    const used = duel ? useEntry(duel, BOT, card, effect, self) : null;
+    if (used) fields['duel.used'] = [...(duel.used || []).filter((u) => u && (u.duel || u.turn === duel.turn)), used];
+    const once = markWhileUp(latest.guestBoard, effect, self);
+    if (once) fields[`guestBoard.${once.row}`] = once.list;
+    if (Object.keys(fields).length) await patch(fields);
+    if (paid.length) log(`Paid for ${card.name}: ${paid.map(describeStep).join('; ')}`);
+  }
+  return { rest: { ...effect, steps: effect.steps.slice(k) }, paid, negated };
+}
+
 async function carryOut(card, effect, self, me) {
   const decks = { mainDeck: [...botDeck], extraDeck: [...botExtra] };
   let searched = false;
@@ -301,9 +334,12 @@ async function carryOut(card, effect, self, me) {
     },
     put: async (pile, c) => { await deckRequest('put', { pile, card: c, position: 'shuffle' }); },
   };
-  if (await negatedByYou(card, self)) return null;
+  const asked = await payThenAsk(card, effect, self, io, decks);
+  if (!asked) { log(`${card.name} couldn't be carried out.`); return null; }
+  if (asked.negated) return null;
   me = structuredClone(latest.guestBoard);
-  const r = await runEffect({ card, effect, mine: me, theirs: structuredClone(latest.hostBoard), self, me: BOT, opponent: HOST, io, decks, turn: latest.duel && latest.duel.turn });
+  const r = await runEffect({ card, effect: asked.rest, mine: me, theirs: structuredClone(latest.hostBoard), self, me: BOT, opponent: HOST, io, decks, turn: latest.duel && latest.duel.turn });
+  if (r) r.done = [...asked.paid, ...r.done];
   if (!r || !r.done.length) { log(`${card.name} couldn't be carried out.`); return null; }
   const fields = {};
   for (const key of ['m1', 'st', 'hand', 'graveyard', 'banishedZone', 'lifePoints']) {
@@ -328,7 +364,7 @@ const statsFn = (room) => (side, i) => withCurrentStats(room, side === 'mine' ? 
 // Plays a Spell from the hand: puts it face-up in a Spell & Trap Zone, then carries out its effect
 // with the bot's choices, the way the duel screen does.
 async function useSpell(card, effect) {
-  const me = structuredClone(latest.guestBoard);
+  let me = structuredClone(latest.guestBoard);
   const slot = SPELL_SLOTS.find((i) => !me.st[i]?.exists);
   if (!slot) return false;
   me.hand.splice(me.hand.findIndex((c) => c.id === card.id), 1);
@@ -354,8 +390,11 @@ async function useSpell(card, effect) {
     put: async (pile, c) => { await deckRequest('put', { pile, card: c, position: 'shuffle' }); },
   };
   const self = { card: me.st[slot], side: 'mine', zone: 'spelltraps', index: slot };
-  if (await negatedByYou(card, self)) return;
-  const r = await runEffect({ card, effect, mine: me, theirs: structuredClone(latest.hostBoard), self, me: BOT, opponent: HOST, io, decks });
+  const asked = await payThenAsk(card, effect, self, io, decks);
+  if (asked && asked.negated) return true;
+  const r = asked ? await runEffect({ card, effect: asked.rest, mine: structuredClone(latest.guestBoard), theirs: structuredClone(latest.hostBoard), self, me: BOT, opponent: HOST, io, decks }) : null;
+  if (r) r.done = [...asked.paid, ...r.done];
+  if (!r) me = structuredClone(latest.guestBoard);
   const mine = r ? r.mine : me;
   const theirs = r ? r.theirs : latest.hostBoard;
   // A Normal Spell goes to the graveyard once it resolves.
