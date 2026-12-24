@@ -450,7 +450,7 @@ async function carryOut(card, effect, self, me) {
       decks.mainDeck = [...botDeck];
       return r.hand[r.hand.length - 1];
     },
-    put: async (pile, c) => { await deckRequest('put', { pile, card: c, position: 'shuffle' }); },
+    put: async (pile, c, position = 'shuffle') => { await deckRequest('put', { pile, card: c, position }); },
     mill: async (count) => { const r = await deckRequest('mill', { count }); botDeck = r.mainDeck || botDeck; decks.mainDeck = [...botDeck]; return r.graveyard; },
   };
   const asked = await payThenAsk(card, effect, self, io, decks);
@@ -512,7 +512,7 @@ async function useSpell(card, effect) {
       decks.mainDeck = [...botDeck];
       return r.hand[r.hand.length - 1];
     },
-    put: async (pile, c) => { await deckRequest('put', { pile, card: c, position: 'shuffle' }); },
+    put: async (pile, c, position = 'shuffle') => { await deckRequest('put', { pile, card: c, position }); },
     mill: async (count) => { const r = await deckRequest('mill', { count }); botDeck = r.mainDeck || botDeck; decks.mainDeck = [...botDeck]; return r.graveyard; },
   };
   const self = { card: me.st[slot], side: 'mine', zone: 'spelltraps', index: slot };

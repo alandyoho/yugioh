@@ -1,0 +1,99 @@
+// Spells and Traps that leave the field after a set number of turns, carried out by the server:
+//   end      "...you must destroy it during the End Phase of your opponent's 3rd turn" (Swords of
+//            Revealing Light), "This card remains on the field for 2 of your opponent's turns"
+//            (Nightmare's Steelcage): destroyed in the End Phase of the opponent's Nth turn.
+//   standby  "Destroy this card during your 2nd Standby Phase after activation" (Swords of
+//            Concealing Light, Deck Lockdown): destroyed in its controller's Nth Standby Phase.
+//   ekibyo   Ekibyo Drakmord: "Destroy the equipped monster at the end of its controller's 2nd turn
+//            after this card is activated. At that time, this card is returned to the owner's hand."
+// A card is stamped with the turn it was activated (card.activatedTurn) when it's first seen
+// face-up in a Spell & Trap Zone; the turn it goes is worked out from that.
+
+const SLOTS = [0, 1, 2, 3, 4, 5, 6];
+const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
+const exists = (c) => !!(c && c.exists);
+const BOARDS = ['hostBoard', 'guestBoard'];
+const otherBoard = (b) => (b === 'hostBoard' ? 'guestBoard' : 'hostBoard');
+const ORDINAL = { '1st': 1, first: 1, '2nd': 2, second: 2, '3rd': 3, third: 3, one: 1, two: 2, three: 3, 1: 1, 2: 2, 3: 3 };
+const empty = () => ({ card: { defenseMode: false, exists: false } });
+
+export function countdownOf(card) {
+  const text = String((card && card.desc) || '');
+  let m;
+  if ((m = text.match(/you must destroy it during the End Phase of your opponent's (\w+) turn/i))) return ORDINAL[m[1].toLowerCase()] ? { kind: 'end', n: ORDINAL[m[1].toLowerCase()] } : null;
+  if ((m = text.match(/This card remains on the field for (\w+) of your opponent's turns/i))) return ORDINAL[m[1].toLowerCase()] ? { kind: 'end', n: ORDINAL[m[1].toLowerCase()] } : null;
+  if ((m = text.match(/(?:^|\.\s+)Destroy this card during your (\w+) Standby Phase after (?:activation|this card's activation|this card is activated)\./i))) return ORDINAL[m[1].toLowerCase()] ? { kind: 'standby', n: ORDINAL[m[1].toLowerCase()] } : null;
+  if ((m = text.match(/Destroy the equipped monster at the end of its controller's (\w+) turn after this card is activated\. At that time, this card is returned to the owner's hand/i))) return ORDINAL[m[1].toLowerCase()] ? { kind: 'ekibyo', n: ORDINAL[m[1].toLowerCase()] } : null;
+  return null;
+}
+
+// The turn it goes, from the turn it was activated and whose turn that was. Turns alternate, so the
+// controller's own turns after turn T are T+2, T+4, ... (T+1, T+3, ... if T was the opponent's).
+export function countdownTurn(countdown, { activatedTurn, ownTurn, forController }) {
+  const { n } = countdown;
+  if (forController) return activatedTurn + (ownTurn ? 2 * n : 2 * n - 1);
+  return activatedTurn + (ownTurn ? 2 * n - 1 : 2 * n);
+}
+
+// How many turns are left, for the card's label, or null.
+export function countdownLabel(card, turn) {
+  const c = countdownOf(card);
+  if (!c || !Number.isFinite(Number(turn)) || card.goesTurn == null) return null;
+  const left = Math.max(0, Math.ceil((card.goesTurn - Number(turn)) / 2));
+  return left === 0 ? 'Leaves this turn' : `Leaves in ${left} turn${left === 1 ? '' : 's'}`;
+}
+
+export function applyCountdowns(previous, next) {
+  const duel = next && next.duel;
+  if (!duel || duel.result || !Number.isFinite(Number(duel.turn))) return next;
+  const turn = Number(duel.turn);
+  const userOf = (board) => (board === 'hostBoard' ? next.host : next.opponent);
+  let out = next;
+  for (const board of BOARDS) {
+    const st = (out[board] && out[board].st) || [];
+    const was = (previous && previous[board] && previous[board].st) || [];
+    let row = null;
+    for (const i of SLOTS) {
+      const card = cardIn(st[i]);
+      if (!exists(card) || card.set) continue;
+      const countdown = countdownOf(card);
+      if (!countdown) continue;
+      const old = cardIn(was[i]);
+      let here = card;
+      // Stamp it the first time it's seen face-up here (a new card, or one just flipped face-up).
+      if (here.goesTurn == null || !(old && exists(old) && old.id === here.id && !old.set)) {
+        const forController = countdown.kind !== 'end';
+        const ownTurn = duel.turnPlayer === userOf(board);
+        here = { ...here, activatedTurn: turn, goesTurn: countdownTurn(countdown, { activatedTurn: turn, ownTurn, forController }) };
+        row = row || [...st];
+        row[i] = here;
+        continue;
+      }
+      const due = turn > here.goesTurn
+        || (turn === here.goesTurn && (countdown.kind === 'standby' ? ['standby', 'main1', 'battle', 'main2', 'end'].includes(duel.phase) : duel.phase === 'end'));
+      if (!due) continue;
+      row = row || [...st];
+      row[i] = empty();
+      const owner = here.user && here.user === next.opponent ? 'guestBoard' : here.user && here.user === next.host ? 'hostBoard' : board;
+      const { activatedTurn, goesTurn, equippedTo, ...kept } = here;
+      if (countdown.kind === 'ekibyo') {
+        // The equipped monster is destroyed, and Ekibyo goes back to its owner's hand.
+        out = { ...out, [owner]: { ...out[owner], hand: [...(out[owner].hand || []), { ...kept, exists: false, set: false }] } };
+        if (equippedTo && out[equippedTo.board]) {
+          const m1 = [...(out[equippedTo.board].m1 || [])];
+          const mon = cardIn(m1[equippedTo.index]);
+          if (exists(mon) && (equippedTo.id === undefined || mon.id === equippedTo.id)) {
+            m1[equippedTo.index] = empty();
+            const monOwner = mon.user && mon.user === next.opponent ? 'guestBoard' : mon.user && mon.user === next.host ? 'hostBoard' : equippedTo.board;
+            out = { ...out, [equippedTo.board]: { ...out[equippedTo.board], m1 } };
+            out = { ...out, [monOwner]: { ...out[monOwner], graveyard: [...(out[monOwner].graveyard || []), { ...mon, exists: false, set: false, defensePosition: false }] } };
+          }
+        }
+      } else {
+        out = { ...out, [owner]: { ...out[owner], graveyard: [...(out[owner].graveyard || []), { ...kept, exists: false, set: false }] } };
+      }
+    }
+    if (row) out = { ...out, [board]: { ...out[board], st: row } };
+  }
+  return out;
+}

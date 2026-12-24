@@ -822,8 +822,8 @@ class DraggableDuelingRoomPage extends Component {
                 await this.writeBoards(r.mine, r.theirs, { mine, theirs })
                 mine = r.mine
                 theirs = r.theirs
-                for (const { side, card: back } of r.toDeck) {
-                    if (side === "mine") await this.deckOp("put", { pile: /Fusion|Synchro|XYZ/.test(back.type || "") ? "extraDeck" : "mainDeck", card: back, position: "shuffle" })
+                for (const { side, card: back, top } of r.toDeck) {
+                    if (side === "mine") await this.deckOp("put", { pile: /Fusion|Synchro|XYZ/.test(back.type || "") ? "extraDeck" : "mainDeck", card: back, position: top ? "top" : "shuffle" })
                 }
                 if (r.toDeck.some(x => x.side === "theirs")) Alert.alert(card.name, "Your opponent's cards go back into their own Deck: ask them to put them back.")
                 if (searched) await this.deckOp("shuffle")
@@ -3446,6 +3446,7 @@ class DraggableDuelingRoomPage extends Component {
                         </TouchableOpacity>
                         {[1, 2, 3, 4, 5].map(cardIndex => (<View key={cardIndex} style={{ ...styles.viewStyles, borderColor: boardsRetrieved === true && this.state[thisBoard].st[cardIndex].highlighted ? colors.accent : "black" }} onLayout={this.storeZoneLocations} collapsable={false} ref={view => { this[`_st${cardIndex}`] = view; }}>
                             {boardsRetrieved && this.state[thisBoard].st[cardIndex].exists && <DraggableCardOnField {...draggableCardOnFieldProps} storedCards={this.props.storedCards} zoneLocation={["st", cardIndex]} item={this.state[thisBoard].st[cardIndex]} />}
+                            {boardsRetrieved === true && <RestrictionTag card={this.state[thisBoard].st[cardIndex]} turn={this.state.duel && this.state.duel.turn} context={{ own: this.state[thisBoard], other: this.state[thatBoard] }} />}
                         </View>))}
                         <TouchableOpacity style={{ ...styles.viewStyles, borderWidth: 0 }} onPress={this.presentDeckOptions} onLongPress={this.handleDeckLongPress} disabled={!this.myBoard() || this.state.mainDeck.length === 0}>
                             {boardsRetrieved && mainDeck.length > 0 &&

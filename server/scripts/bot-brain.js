@@ -330,7 +330,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     lastMoved = r.moved;
     mine = r.mine;
     theirs = r.theirs;
-    for (const { side, card: back } of r.toDeck) if (side === 'mine') await io.put(/Fusion|Synchro|XYZ/.test(back.type || '') ? 'extraDeck' : 'mainDeck', back);
+    for (const { side, card: back, top } of r.toDeck) if (side === 'mine') await io.put(/Fusion|Synchro|XYZ/.test(back.type || '') ? 'extraDeck' : 'mainDeck', back, top ? 'top' : 'shuffle');
     done.push(step);
   }
   return { mine, theirs, done, drawn };

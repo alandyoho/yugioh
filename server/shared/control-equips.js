@@ -14,6 +14,9 @@ const emptySlot = () => ({ card: { defenseMode: false, exists: false } });
 const otherBoard = (b) => (b === 'hostBoard' ? 'guestBoard' : 'hostBoard');
 const TAKES = /\bTake control of the equipped monster\b/i;
 const GAIN = /During each of your opponent's Standby Phases: They gain (\d+) (?:LP|Life Points)/i;
+// Mask of the Accursed: "Once per turn, during your Standby Phase: Inflict 500 damage to the
+// controller of the equipped monster."
+const BURN = /during your Standby Phase: Inflict (\d+) damage to the controller of the equipped monster/i;
 
 export const takesControlWhenEquipped = (card) => !!(card && TAKES.test(card.desc || ''));
 
@@ -72,6 +75,16 @@ export function applyControlEquips(previous, next) {
         if (m) gain += Number(m[1]);
       }
       if (gain) out = { ...out, [turnBoard]: { ...out[turnBoard], lifePoints: (Number(out[turnBoard].lifePoints) || 0) + gain } };
+      // The turn player's equips that burn the equipped monster's controller.
+      for (const s of out[turnBoard].st || []) {
+        const c = cardIn(s);
+        const m = exists(c) && !c.set && !c.negated && c.equippedTo ? (c.desc || '').match(BURN) : null;
+        if (!m) continue;
+        const to = c.equippedTo;
+        const target = out[to.board] && cardIn((out[to.board].m1 || [])[to.index]);
+        if (!exists(target) || (to.id !== undefined && target.id !== to.id)) continue;
+        out = { ...out, [to.board]: { ...out[to.board], lifePoints: Math.max(0, (Number(out[to.board].lifePoints) || 0) - Number(m[1])) } };
+      }
     }
   }
   return out;

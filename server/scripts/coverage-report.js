@@ -18,6 +18,7 @@
 //   node scripts/coverage-report.js [--cards=path/to/cards.json] [--out=dir] [--no-decks]
 
 import { takesControlWhenEquipped } from '../shared/control-equips.js';
+import { countdownOf } from '../shared/countdowns.js';
 import { turnLocksOf, NAME_LOCK } from '../shared/turn-locks.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -123,6 +124,9 @@ export function coverageOf(card) {
   if (counterRules(card).length) handled.push('Places its counters by itself');
   if (lpRules(card).length) handled.push('Changes Life Points by itself');
   if (upkeepOf(card)) handled.push('Asks for its Standby Phase payment by itself');
+  if (countdownOf(card)) handled.push('Leaves the field by itself when its turns are up');
+  if (card.race === 'Equip' && /(?:^|\.\s+)(?:The equipped monster|A non[ -][A-Za-z]+[ -]Type monster equipped with this card) cannot (?:declare an )?attack\b/i.test(desc)) handled.push("Equip: the equipped monster can't attack");
+  if (card.race === 'Equip' && /during your Standby Phase: Inflict \d+ damage to the controller of the equipped monster/i.test(desc)) handled.push("Equip: damages the equipped monster's controller each Standby Phase");
   const removesCounters = actions.effects.some((e) => e.steps.some((st) => st.do === 'uncounter'));
 
   // Which sentences that's from, so what's left over can be described.
@@ -141,6 +145,14 @@ export function coverageOf(card) {
     if (actions.effects.some((e) => e.whileUp) && /once while this card is face-up on the field\.?$/i.test(s)) return true;
     if (actions.effects.some((e) => e.steps.some((st) => st.noTributeSummon)) && /cannot be Tributed for a Tribute Summon/i.test(s)) return true;
     if (/^Negate the effects of all face-up monsters while they are face-up on the field/i.test(s)) return true;
+    // Equip Spells the server or the attack checks carry out: Megamorph's LP swing (stats), "the
+    // equipped monster cannot attack" (restrictions), Mask of the Accursed's Standby Phase damage.
+    if (countdownOf(card) && countdownOf({ desc: s })) return true;
+    if (/^While this card is face-up on the field, no monsters can attack\.?$/i.test(s)) return true;
+    if (countdownOf(card) && /^At that time, this card is returned to the owner's hand\.?$/i.test(s)) return true;
+    if (lasting.some((e) => e.lpSwing) && /^While your LP is (?:lower|higher)\b/i.test(s)) return true;
+    if (card.race === 'Equip' && /^(?:The equipped monster|A non[ -][A-Za-z]+[ -]Type monster equipped with this card) cannot (?:declare an )?attack\.?$/i.test(s)) return true;
+    if (card.race === 'Equip' && /^Once per turn, during your Standby Phase: Inflict \d+ damage to the controller of the equipped monster\.?$/i.test(s)) return true;
     if (actions.effects.some((e) => e.steps.some((st) => st.negateSummoned)) && /^(?:Its|Their) effects are negated\s*\.?$/i.test(s)) return true;
     return !!response || parseStatEffects(piece).length > 0 || parseTemporaryBoosts(piece).length > 0 || acts.effects.length > 0;
   };
