@@ -49,6 +49,7 @@
 
 import { SPECIAL_FLIPS, isSpecialFlip, specialFlipEffect } from './special-flips.js';
 import { HAND_TRAPS, isHandTrap, handTrapEffect } from './hand-traps.js';
+import { isCreatureSwap, creatureSwapEffect } from './creature-swap.js';
 import { maxCounters, counterRules } from './counters.js';
 import { canBeTargeted, isUnaffected, tributeBlock } from './restrictions.js';
 
@@ -733,8 +734,8 @@ export function parseActions(card) {
   if (!card || !card.desc || /Normal Monster/.test(card.type || '') || geminiAsleep(card)) return empty;
   const key = `${card.id}|${card.name}|${card.desc.length}`;
   if (cache.has(key)) return cache.get(key);
-  if (isSpecialFlip(card) || isHandTrap(card)) {
-    const effects = [isHandTrap(card) ? handTrapEffect(card) : specialFlipEffect(card)];
+  if (isSpecialFlip(card) || isHandTrap(card) || isCreatureSwap(card)) {
+    const effects = [isCreatureSwap(card) ? creatureSwapEffect(card) : isHandTrap(card) ? handTrapEffect(card) : specialFlipEffect(card)];
     const result = { effects, steps: effects.flatMap((e) => e.steps), left: [] };
     cache.set(key, result);
     return result;
@@ -1047,6 +1048,7 @@ function describePlain(step) {
   if (step.do === 'detach') return `Detach ${plural(step.n, 'material')} from this card`;
   if (step.do === 'attach') return `Attach ${describeWhich(step.pick)} ${describeFrom(step.pick)} to this card as material`;
   if (step.do === 'remind') return step.text;
+  if (step.do === 'swap') return 'Each player chooses 1 monster they control, and the two switch control (neither can change position this turn)';
   if (step.do === 'returnControl') return 'Return every monster on the field to its owner';
   if (step.give) return `Give control of ${describeWhich(step.pick)} ${describeFrom(step.pick)} to your opponent`;
   if (step.do === 'lasting') return `${step.text}, while this card is face-up`;

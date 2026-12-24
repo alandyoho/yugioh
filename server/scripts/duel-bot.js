@@ -21,6 +21,7 @@ import { resolveUpkeep } from '../shared/upkeep.js';
 import { phaseProblem, summonProblems } from '../shared/restrictions.js';
 import { lockProblems, effectActions, NAME_LOCK } from '../shared/turn-locks.js';
 import { HAND_TRAPS, handTrapEffect, handTrapProblem, handTrapLock, maxxDraws } from '../shared/hand-traps.js';
+import { choiceFor, swappable } from '../shared/creature-swap.js';
 import { SLOTS, atk, battle, chooseSummon, chooseExtraSummon, usableEffect, planEffect, runEffect, chooseAttack, choosePositionChanges } from './bot-brain.js';
 import { withCurrentStats, battleStats } from '../shared/stats.js';
 import { findBattleTricks, useBattleTrick } from '../shared/battle-tricks.js';
@@ -227,6 +228,19 @@ async function useSpecial(card, name, self) {
   } catch (err) {
     log(`${name} failed:`, err.message);
   }
+}
+
+// Creature Swap (shared/creature-swap.js): the bot gives its weakest monster (a face-down one
+// counts as weak, since you don't know what it is).
+async function answerChoice() {
+  const p = latest.duel && latest.duel.pendingChoice;
+  if (!p || choiceFor(latest.duel) !== BOT) return;
+  const options = swappable(latest.guestBoard);
+  if (!options.length) return;
+  const worth = (c) => (c.set ? 500 : Math.max(Number(c.atk) || 0, Number(c.def) || 0));
+  const pick = options.sort((x, y) => worth(x.card) - worth(y.card))[0];
+  await patch({ 'duel.choiceAnswer': { at: p.at, by: BOT, index: pick.index, id: pick.card.id } });
+  log(`Creature Swap: gave ${pick.card.name}.`);
 }
 
 // Hand traps (shared/hand-traps.js), in your turn: Droll & Lock Bird once you've added a card from
@@ -826,6 +840,7 @@ async function reactToYourMoves() {
   watched = latest;
   if (tookBack(before, latest)) return;
   try { await handTraps(before); } catch (err) { log('Using a hand trap failed:', err.message); }
+  try { await answerChoice(); } catch (err) { log('Answering a choice failed:', err.message); }
   try { await useTriggers(before); } catch (err) { log('Using an effect failed:', err.message); }
   watched = latest;
 }

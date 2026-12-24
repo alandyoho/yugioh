@@ -7,6 +7,7 @@
 
 import { applyTurnRecord } from '../shared/turn-locks.js';
 import { applyControlEquips } from '../shared/control-equips.js';
+import { applyCreatureSwap } from '../shared/creature-swap.js';
 import { applyDuelRules } from './duel.js';
 import { FIELD_ONLY, endPhaseReturn } from '../shared/card-actions.js';
 import { applyCounterRule } from '../shared/counters.js';
@@ -346,5 +347,5 @@ export function applyNegationRule(next) {
 
 export function applyRoomRules(previous, next, options) {
   const linked = applyBondRule(previous, next);
-  return applyTurnRecord(previous, applyActivationWindow(previous, applySummonWindow(previous, applyNegationRule(applyEndPhaseRule(previous, applyDuelRules(previous, applyUpkeepRule(previous, applyChainRule(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyControlEquips(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, linked)))))))))), options))))));
+  return applyTurnRecord(previous, applyActivationWindow(previous, applySummonWindow(previous, applyNegationRule(applyEndPhaseRule(previous, applyDuelRules(previous, applyUpkeepRule(previous, applyCreatureSwap(previous, applyChainRule(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyControlEquips(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, linked))))))))))), options))))));
 }

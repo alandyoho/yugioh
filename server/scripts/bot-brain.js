@@ -227,6 +227,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     const prev = effect.steps[stepIndex - 1];
     if (step.ifDone && prev && (prev.do === 'move' || prev.do === 'token') && lastMoved === 0) break;
     if (step.do === 'lasting') { done.push(step); continue; }
+    if (step.do === 'swap') return null; // Creature Swap is the duel screen's (and the bot only answers it)
     // Detach materials from this card (an Xyz Monster's cost): the oldest ones.
     if (step.do === 'detach') {
       if (!self || self.zone !== 'monsters') return null;

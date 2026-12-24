@@ -27,6 +27,7 @@ export function positionProblems(card, index, duel, me) {
     if (card.set && card.setTurn === duel.turn) problems.push("It was Set this turn.")
     else if (!card.set && card.summonedTurn === duel.turn) problems.push("It was Summoned this turn.")
     if ((duel.attacks || []).includes(index)) problems.push("It attacked this turn.")
+    if (card.noPositionTurn === duel.turn) problems.push("It can't change its battle position this turn (Creature Swap).")
     if (card.positionTurn === duel.turn) problems.push("Its position was already changed this turn.")
     return problems
 }
