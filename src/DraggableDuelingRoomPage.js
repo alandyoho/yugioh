@@ -2334,8 +2334,13 @@ class DraggableDuelingRoomPage extends Component {
     dismissMainDeckPopup = () => {
         this.setState({ mainDeckPopupVisible: false })
     }
+    // This player's board, or null until the room's first update has arrived. The pile buttons
+    // are pressable as soon as the screen opens, and an error in their handlers closes the app.
+    myBoard = () => (this.state.boardsRetrieved && this.state.thisBoard && this.state[this.state.thisBoard]) || null
     toggleGraveyardPopup = async () => {
-        if (this.state[this.state.thisBoard].requestingAccessToGraveyard.approved) {
+        const board = this.myBoard()
+        if (!board) return
+        if (board.requestingAccessToGraveyard && board.requestingAccessToGraveyard.approved) {
             await this.dismissRequestAccessToGraveyard()
             this.setState({ graveyardPopupVisible: false })
         } else {
@@ -2518,25 +2523,27 @@ class DraggableDuelingRoomPage extends Component {
         })
     }
     handleDeckLongPress = () => {
-        if (this.state.mainDeck.length > 0) {
+        if (this.myBoard() && this.state.mainDeck.length > 0) {
             Haptics.impactAsync("heavy")
             this.toggleMainDeckPopup()
         }
     }
     handleGraveyardLongPress = () => {
-        if (this.state[this.state.thisBoard].graveyard.length > 0) {
+        const board = this.myBoard()
+        if (board && board.graveyard.length > 0) {
             Haptics.impactAsync("heavy")
             this.toggleGraveyardPopup()
         }
     }
     handleBanishedZoneLongPress = () => {
-        if (this.state[this.state.thisBoard].banishedZone.length > 0) {
+        const board = this.myBoard()
+        if (board && board.banishedZone.length > 0) {
             Haptics.impactAsync("heavy")
             this.toggleBanishedZonePopup()
         }
     }
     handleExtraDeckLongPress = () => {
-        if (this.state.extraDeck.length > 0) {
+        if (this.myBoard() && this.state.extraDeck.length > 0) {
             Haptics.impactAsync("heavy")
             this.toggleExtraDeckPopup()
         }
@@ -2804,7 +2811,7 @@ class DraggableDuelingRoomPage extends Component {
                                 </React.Fragment>
                             }
                         </View>
-                        <TouchableOpacity style={{ ...styles.viewStyles, borderWidth: 0 }} onPress={this.toggleBanishedZonePopup} onLongPress={this.handleBanishedZoneLongPress} disabled={boardsRetrieved && this.state[this.state.thisBoard].banishedZone.length === 0}>
+                        <TouchableOpacity style={{ ...styles.viewStyles, borderWidth: 0 }} onPress={this.toggleBanishedZonePopup} onLongPress={this.handleBanishedZoneLongPress} disabled={!this.myBoard() || this.myBoard().banishedZone.length === 0}>
                             {boardsRetrieved === true && thisBanishedZone.length > 0 && <FadeScaleImage storedCards={this.props.storedCards} source={{ uri: thisBanishedZone[thisBanishedZone.length - 1].card_images[0].image_url_small }} resizeMode={"contain"} style={{ flex: 1, width: null, height: null }} />}
                             <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'center', alignItems: 'center', flex: 1, borderRadius: 10, borderWidth: 1 }} onLayout={this.storeZoneLocations} ref={view => { this[`_banishedZone0`] = view; }}>
                             </View>
@@ -2818,12 +2825,12 @@ class DraggableDuelingRoomPage extends Component {
                             {boardsRetrieved === true && <StatBadge stats={this.statsAt(thisBoard, cardIndex)} />}
                             {boardsRetrieved === true && <RestrictionTag card={this.state[thisBoard].m1[cardIndex]} turn={this.state.duel && this.state.duel.turn} context={{ own: this.state[thisBoard], other: this.state[thatBoard] }} />}
                             </View>))}
-                        <TouchableOpacity style={{ ...styles.viewStyles, borderWidth: 0 }} onPress={this.toggleGraveyardPopup} onLongPress={this.handleGraveyardLongPress} disabled={boardsRetrieved && this.state[this.state.thisBoard].graveyard.length === 0}>
+                        <TouchableOpacity style={{ ...styles.viewStyles, borderWidth: 0 }} onPress={this.toggleGraveyardPopup} onLongPress={this.handleGraveyardLongPress} disabled={!this.myBoard() || this.myBoard().graveyard.length === 0}>
                             {boardsRetrieved === true && thisGraveyard.length > 0 && <FadeScaleImage storedCards={this.props.storedCards} source={{ uri: thisGraveyard[thisGraveyard.length - 1].card_images[0].image_url_small }} resizeMode={"contain"} style={{ flex: 1, width: null, height: null }} />}
                             <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'center', alignItems: 'center', flex: 1, borderRadius: 10, borderWidth: 1 }} onLayout={this.storeZoneLocations} collapsable={false} ref={view => { this[`_graveyard0`] = view; }}>
                             </View>
                         </TouchableOpacity>
-                        <TouchableOpacity style={{ ...styles.viewStyles, borderWidth: 0 }} onPress={this.toggleExtraDeckPopup} onLongPress={this.handleExtraDeckLongPress} disabled={boardsRetrieved && this.state.extraDeck.length === 0}>
+                        <TouchableOpacity style={{ ...styles.viewStyles, borderWidth: 0 }} onPress={this.toggleExtraDeckPopup} onLongPress={this.handleExtraDeckLongPress} disabled={!this.myBoard() || this.state.extraDeck.length === 0}>
                             {boardsRetrieved && extraDeck.length > 0 &&
                                 <FadeScaleImage source={require("../assets/default_card.png")} resizeMode={"contain"} style={{ flex: 1, width: null, height: null }} />}
                             <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'center', alignItems: 'center', flex: 1, borderRadius: 10, borderWidth: 1 }} onLayout={this.storeZoneLocations} collapsable={false} ref={view => { this[`_extraDeck0`] = view; }}>
@@ -2832,7 +2839,7 @@ class DraggableDuelingRoomPage extends Component {
                         {[1, 2, 3, 4, 5].map(cardIndex => (<View key={cardIndex} style={{ ...styles.viewStyles, borderColor: boardsRetrieved === true && this.state[thisBoard].st[cardIndex].highlighted ? colors.accent : "black" }} onLayout={this.storeZoneLocations} collapsable={false} ref={view => { this[`_st${cardIndex}`] = view; }}>
                             {boardsRetrieved && this.state[thisBoard].st[cardIndex].exists && <DraggableCardOnField {...draggableCardOnFieldProps} storedCards={this.props.storedCards} zoneLocation={["st", cardIndex]} item={this.state[thisBoard].st[cardIndex]} />}
                         </View>))}
-                        <TouchableOpacity style={{ ...styles.viewStyles, borderWidth: 0 }} onPress={this.presentDeckOptions} onLongPress={this.handleDeckLongPress} disabled={boardsRetrieved && this.state.mainDeck.length === 0}>
+                        <TouchableOpacity style={{ ...styles.viewStyles, borderWidth: 0 }} onPress={this.presentDeckOptions} onLongPress={this.handleDeckLongPress} disabled={!this.myBoard() || this.state.mainDeck.length === 0}>
                             {boardsRetrieved && mainDeck.length > 0 &&
                                 <FadeScaleImage source={require("../assets/default_card.png")} resizeMode={"contain"} style={{ flex: 1, width: null, height: null }} />}
                             <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'center', alignItems: 'center', flex: 1, borderRadius: 10, borderWidth: 1 }} onLayout={this.storeZoneLocations} collapsable={false} ref={view => { this[`_mainDeck0`] = view; }}>
