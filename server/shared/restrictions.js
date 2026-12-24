@@ -1,3 +1,4 @@
+import { countdownLabel } from './countdowns.js';
 // Restrictions: what a card says can't (or can) happen, read from its text, and checks the duel
 // screen and the server use with them.
 //
@@ -272,11 +273,33 @@ export function locksFromUsing(card, { by, turn }) {
 // Why this monster may not attack this target (null for a direct attack), as sentences.
 //   attacker, target  the cards (with current stats); attackerIndex is its Monster Zone
 //   mine, theirs      the two boards; turn is duel.turn
+// An Equip Spell on either field that stops the monster it's equipped to attacking ("The equipped
+// monster cannot attack", Mask of the Accursed; "A non Machine-Type monster equipped with this card
+// cannot attack", Paralyzing Potion), or null.
+const EQUIP_NO_ATTACK = /(?:^|\.\s+)(?:The equipped monster|A non[ -]([A-Za-z]+)[ -]Type monster equipped with this card) cannot (?:declare an )?attack\b/i;
+export function equipStopsAttack(monster, boards) {
+  if (!monster) return null;
+  for (const board of boards) {
+    for (const slot of (board && board.st) || []) {
+      const c = cardIn(slot);
+      if (!faceUp(c) || c.negated || !c.equippedTo || c.equippedTo.id !== monster.id) continue;
+      const m = String(c.desc || '').match(EQUIP_NO_ATTACK);
+      if (m && !(m[1] && String(monster.race || '').toLowerCase() === m[1].toLowerCase())) return c;
+    }
+  }
+  return null;
+}
+
 export function attackProblems({ attacker, attackerIndex, target, mine, theirs, turn }) {
   const problems = [];
   if (!attacker) return problems;
   const r = inPlay(attacker, { own: mine, other: theirs });
   if (r.cannotAttack) problems.push(`${attacker.name} can't attack.`);
+  const equip = equipStopsAttack(attacker, [mine, theirs]);
+  if (equip) problems.push(`${equip.name} stops ${attacker.name} attacking.`);
+  // Nightmare's Steelcage: "While this card is face-up on the field, no monsters can attack."
+  const cage = [mine, theirs].flatMap((b) => ((b && b.st) || []).map(cardIn)).find((c) => faceUp(c) && !c.negated && /While this card is face-up on the field, no monsters can attack/i.test(c.desc || ''));
+  if (cage) problems.push(`${cage.name} stops all monsters attacking.`);
   if (r.cannotAttackTurnSummoned && attacker.summonedTurn === turn) problems.push(`${attacker.name} can't attack the turn it's Summoned.`);
   if (attacker.noAttackTurn === turn) problems.push(`${attacker.name} can't attack this turn.`);
   const other = [1, 2, 3, 4, 5].map((i) => i !== attackerIndex && cardIn(mine && mine.m1 && mine.m1[i])).find((c) => faceUp(c) && inPlay(c, { own: mine, other: theirs }).othersCannotAttack);
@@ -467,7 +490,9 @@ export function restrictionLabels(card, turn, ctx) {
   const r = inPlay(card, ctx);
   const out = [];
   if (card.negated && card.exists) out.push('Negated');
-  if (r.cannotAttack || card.noAttackTurn === turn || (r.cannotAttackTurnSummoned && card.summonedTurn === turn)) out.push("Can't attack");
+  const leaves = countdownLabel(card, turn);
+  if (leaves) out.push(leaves);
+  if (r.cannotAttack || card.noAttackTurn === turn || (r.cannotAttackTurnSummoned && card.summonedTurn === turn) || (ctx && equipStopsAttack(card, [ctx.own, ctx.other]))) out.push("Can't attack");
   if (r.indestructibleByBattle || (r.indestructibleByBattleOnce && card.battleSavedTurn !== turn)) out.push('Battle-proof');
   if (r.piercing) out.push('Piercing');
   if (r.canAttackDirectly) out.push('Direct attack');

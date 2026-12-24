@@ -157,13 +157,19 @@ function parseFixed(s, card, change) {
 
 const parsed = new Map();
 // The lasting stat effects a card's text describes ([] if none we can read).
+const LP_SWING = /While your LP is lower than your opponent's, the equipped monster's ATK becomes double its original ATK\.\s*While your LP is higher, the equipped monster's ATK becomes half its original ATK\./i;
 export function parseStatEffects(card) {
   if (!card || !card.desc || geminiAsleep(card)) return [];
   const key = `${card.id}|${card.name}`;
   if (parsed.has(key)) return parsed.get(key);
   // Monster text before the first ":" or ";" is often a condition or cost; keep whole sentences
   // and let NOT_LASTING throw out the conditional ones.
-  const text = card.desc.replace(/\([^)]*\)/g, ' ');
+  let text = card.desc.replace(/\([^)]*\)/g, ' ');
+  // Megamorph: "While your LP is lower than your opponent's, the equipped monster's ATK becomes
+  // double its original ATK. While your LP is higher, the equipped monster's ATK becomes half its
+  // original ATK." Worked out from both players' LP (currentStats).
+  const lpSwing = LP_SWING.test(text);
+  if (lpSwing) text = text.replace(LP_SWING, ' ');
   // "..., also all Fairy monsters on the field lose 200 ATK/DEF." is a second effect. A line
   // break ends a sentence too (a Fusion Monster's materials line has no full stop).
   const effects = text.split(/(?<=\.)\s+|\s*\r?\n+\s*/).filter(Boolean)
@@ -177,6 +183,7 @@ export function parseStatEffects(card) {
       return rest.length ? (isEquip && /^equip only/i.test(first) ? rest : []) : [first];
     })
     .map((s) => parseSentence(s, card)).filter(Boolean);
+  if (lpSwing) effects.push({ scope: 'equipped', filter: {}, atk: 0, def: 0, when: null, exceptSelf: false, lpSwing: true });
   // Equip text whose "It gains" follows the "Equip only to ..." sentence, which also says who.
   parsed.set(key, effects);
   return effects;
@@ -358,6 +365,13 @@ export function currentStats(room, board, index) {
           || (effect.scope === 'yours' && src.board === board)
           || (effect.scope === 'theirs' && src.board === otherBoard(board));
         applies = sideOk && matches(monster, effect.filter);
+      }
+      if (applies && effect.lpSwing) {
+        // Its controller's LP (the Equip Spell's) against the other player's.
+        const own = num(room[src.board] && room[src.board].lifePoints), their = num(room[otherBoard(src.board)] && room[otherBoard(src.board)].lifePoints);
+        const atk = own < their ? baseAtk : own > their ? Math.ceil(baseAtk / 2) - baseAtk : 0;
+        if (atk) { result.atk += atk; result.changes.push({ name: src.card.name, atk, def: 0 }); }
+        continue;
       }
       if (!applies || (!effect.atk && !effect.def)) continue;
       // "for each ...": counted from the side of the card whose effect it is.

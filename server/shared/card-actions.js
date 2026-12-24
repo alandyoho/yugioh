@@ -447,6 +447,10 @@ function plainClause(c, target) {
     const pick = pickOf(m[1]);
     return pick && pick.from.every((z) => z === 'monsters' || z === 'spelltraps') ? { do: 'move', pick, to: 'hand' } : null;
   }
+  // "place this card on the top of your Deck" (Axe of Despair, Sword of Deep-Seated): from where it is now.
+  if (/^(?:place|put|return) (?:this card|it) (?:on|to) (?:the )?top of (?:your|its owner's|the) Deck$/i.test(c)) {
+    return { do: 'move', pick: selfPick('this card'), to: 'deck', top: true };
+  }
   // "shuffle all 5 into the Deck" (Pot of Avarice) — only for targets
   if ((m = c.match(/^shuffle (?:all \d+|them|those targets|that target|it) into (?:the|your|its owner's) Deck$/i))) {
     return target ? { do: 'move', pick: { ...target, target: true }, to: 'deck' } : null;
@@ -632,14 +636,27 @@ export function effectsUsableFrom(card, zone) {
 //                tribute or any ("Normal or Special Summoned")
 //   flip         FLIP: it was turned face-up
 //   battleKill   it destroyed a monster by battle
+const DESTROYED_TRIGGER = /^(?:When|If) this card is destroyed(?: and sent to the (?:GY|Graveyard))?(?:,? (by battle|by (?:a |an opponent's |your opponent's )?card effect|by battle or card effect|by your opponent's card(?: \(either by battle or by card effect\))?|as a result of battle))?(?: and sent to the (?:GY|Graveyard))?:/i;
+// "When this card is destroyed by battle and sent to the Graveyard, inflict 500 damage to your
+// opponent." reads as "...Graveyard: Inflict 500 damage to your opponent."
+export function colonTrigger(sentence) {
+  return String(sentence || '').replace(/^((?:When|If) this card is (?:destroyed|sent to the (?:GY|Graveyard))[^,:;"]*?), (?!you can\b)(?=(?:inflict|destroy|draw|special summon|add|target|select|return|send|banish|gain|place|shuffle|take|both|each|your opponent|change)\b)(.)/i, (all, head, c) => `${head}: ${c.toUpperCase()}`);
+}
 export function triggerOf(sentence) {
   // "When this card is Synchro Summoned, you can ..." reads as "When this card is Synchro Summoned: ...".
-  const s = unmark(sentence || '').trim().replace(/^Once per turn,\s*/i, '').replace(/^((?:When|If) this card [^,:;]*?), you can\s+/i, '$1: ');
+  const s = colonTrigger(unmark(sentence || '').trim().replace(/^Once per turn,\s*/i, '')).replace(/^((?:When|If) this card [^,:;]*?), you can\s+/i, '$1: ');
   let m;
   if (/^(?:When|If) this card is Tributed:/i.test(s)) return { trigger: 'tributed' };
   if (/^(?:When|If) this card is sent from the field to the (?:GY|Graveyard)\b[^:]*:/i.test(s)) return { trigger: 'graveyard', fromField: true };
-  if (/^(?:When|If) this card is destroyed(?: and sent to the (?:GY|Graveyard))?(?: by (?:battle|a card effect|card effect|battle or card effect))?:/i.test(s)) return { trigger: 'graveyard', fromField: true };
-  if (/^(?:When|If) this card is sent to the (?:GY|Graveyard)(?: by a card effect)?:/i.test(s)) return { trigger: 'graveyard' };
+  // Destroyed: by battle or by a card effect, or by the opponent's card ("cause", "byOpponent").
+  if ((m = s.match(DESTROYED_TRIGGER))) {
+    const how = (m[1] || '').toLowerCase();
+    const cause = /result of battle|^by battle$/.test(how) ? 'battle' : /card effect/.test(how) && !/battle/.test(how) ? 'effect' : null;
+    return { trigger: 'graveyard', fromField: true, destroyed: true, ...(cause ? { cause } : {}), ...(/opponent/.test(how) ? { byOpponent: true } : {}) };
+  }
+  if ((m = s.match(/^(?:When|If) this card is sent to (?:the|your) (?:GY|Graveyard)(?: by (a card effect|your opponent's card effect|a card effect your opponent controls))?:/i))) {
+    return { trigger: 'graveyard', ...(m[1] ? { cause: 'effect' } : {}), ...(m[1] && /opponent/i.test(m[1]) ? { byOpponent: true } : {}) };
+  }
   if (/^(?:When|If) this card is banished(?: from the field)?:/i.test(s)) return { trigger: 'banished' };
   if (/^(?:When|If) this card destroys (?:an opponent's|a|your opponent's|1) monster by battle(?: and sends it to the (?:GY|Graveyard))?:/i.test(s)) return { trigger: 'battleKill' };
   if ((m = s.match(/^(?:When|If) this card is (Normal or Special|Normal or Flip|Normal|Special|Flip|Synchro|Xyz|Fusion|Ritual|Tribute) Summoned(?: successfully)?:/i))) {
@@ -856,9 +873,11 @@ export function parseActions(card) {
   // "Its ATK and DEF become 0." after a Special Summon (Hieratic Dragon King of Atum).
   const ZERO_AFTER = /^(?:Its|Their) (ATK and DEF|ATK\/DEF|ATK|DEF) (?:become|becomes) 0\.?$/i;
   let previous = null; // the effect the sentence before made, if it made one
-  for (const sentence of sentences) {
-    if (byServer.has(sentence)) continue;
-    const plain = unmark(sentence).trim();
+  for (const original of sentences) {
+    if (byServer.has(original)) continue;
+    // Only a trigger it understands: "while equipped" and the like stay the player's.
+    const sentence = triggerOf(original) ? colonTrigger(original) : original;
+    const plain = unmark(original).trim(); // as printed: triggerOf reads the comma form itself
     const madeBefore = previous;
     previous = null;
     let z;
@@ -977,7 +996,7 @@ export function parseActions(card) {
       // then (the duel screen), not from the Use Effect menu.
       const when = triggerOf(plain);
       const tributed = when && when.trigger === 'tributed';
-      const effect = { text: unmark(sentence), steps: got, note, from: tributed ? [] : usedFrom(sentence, card), ...(when ? { trigger: when.trigger, ...(when.how ? { how: when.how } : {}), ...(when.fromField ? { fromField: true } : {}) } : {}) };
+      const effect = { text: unmark(sentence), steps: got, note, from: tributed ? [] : usedFrom(sentence, card), ...(when ? { trigger: when.trigger, ...(when.how ? { how: when.how } : {}), ...(when.fromField ? { fromField: true } : {}), ...(when.cause ? { cause: when.cause } : {}), ...(when.byOpponent ? { byOpponent: true } : {}) } : {}) };
       if (/^Once per turn\b/i.test(plain)) effect.limit = { per: 'turn' };
       if (/^Once,? while this card is face-up on the field\b/i.test(plain)) effect.whileUp = true;
       const timing = timingOf(plain);
@@ -1076,6 +1095,8 @@ function describeSimple(step) {
   if (step.pick && step.pick.self) {
     if (step.to === 'field') return 'Special Summon this card';
     if (step.to === 'banished') return 'Banish this card';
+    if (step.to === 'deck') return step.top ? 'Place this card on top of your Deck' : 'Shuffle this card into the Deck';
+    if (step.to === 'hand') return 'Add this card to your hand';
     return 'Send this card to the graveyard';
   }
   if (step.do === 'draw') return `Draw ${plural(step.n, 'card')}`;
@@ -1388,7 +1409,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
     if (step.to === 'hand') boards[owner].hand.push(leaving(card));
     else if (step.to === 'graveyard') boards[owner].graveyard.push(leaving(card));
     else if (step.to === 'banished') boards[owner].banishedZone.push(leaving(card));
-    else if (step.to === 'deck') { if (!card.isToken) toDeck.push({ side: owner, card: leaving(card) }); }
+    else if (step.to === 'deck') { if (!card.isToken) toDeck.push({ side: owner, card: leaving(card), ...(step.top ? { top: true } : {}) }); }
     else if (step.to === 'field' && step.give) {
       // Shien's Spy: your monster goes to your opponent's field until the End Phase.
       const zone = SLOTS.find((i) => !exists(cardIn(boards.theirs.m1[i])));

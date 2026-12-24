@@ -30,6 +30,21 @@ function arrivals(beforeList, afterList) {
 }
 const onField = (board, id) => ['m1', 'st'].some((row) => (board && board[row] || []).some((slot) => { const c = on(slot); return c && c.id === id; }));
 
+// Whether the card was the attacker or the attack target of an attack this update finished.
+function inBattle(before, after, id) {
+  const a = before.duel && before.duel.pendingAttack;
+  if (!a || (after.duel && after.duel.pendingAttack && after.duel.pendingAttack.attackerId === a.attackerId)) return false;
+  return a.attackerId === id || (a.targetId != null && a.targetId === id);
+}
+// Who made this update: the events it records (duel.event) or, failing those, whose turn it is.
+function madeBy(after, me) {
+  const ev = after.duel && after.duel.event;
+  const list = ev ? (Array.isArray(ev) ? ev : [ev]) : [];
+  const by = list.map((e) => e && e.by).filter(Boolean);
+  if (by.length) return by.some((b) => b !== me) ? 'opponent' : 'me';
+  return after.duel && after.duel.turnPlayer && after.duel.turnPlayer !== me ? 'opponent' : 'me';
+}
+
 export function findTriggers(before, after, { me, board }) {
   if (!before || !after || !before.duel || !after.duel || after.duel.result) return [];
   const was = before[board], now = after[board];
@@ -47,7 +62,12 @@ export function findTriggers(before, after, { me, board }) {
     if (!mine(card)) continue;
     // It left the field: your zones, or your opponent's (a monster of yours they had taken).
     const fromField = (onField(was, card.id) && !onField(now, card.id)) || (onField(before[other], card.id) && !onField(after[other], card.id));
-    add(card, 'graveyard', { zone: 'graveyard', index }, 'was sent to the graveyard', (e) => !e.fromField || fromField);
+    // How: by battle (it was in the attack this update finished), or else by a card effect; and
+    // whether it was the opponent's doing (a battle, or a move they made).
+    const cause = inBattle(before, after, card.id) ? 'battle' : 'effect';
+    const byOpponent = cause === 'battle' || madeBy(after, me) === 'opponent';
+    add(card, 'graveyard', { zone: 'graveyard', index }, cause === 'battle' && fromField ? 'was destroyed by battle' : 'was sent to the graveyard',
+      (e) => (!e.fromField || fromField) && (!e.cause || (fromField && e.cause === cause)) && (!e.byOpponent || byOpponent));
   }
   for (const { card, index } of arrivals(was.banishedZone, now.banishedZone)) {
     if (mine(card)) add(card, 'banished', { zone: 'banished', index }, 'was banished');

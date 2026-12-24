@@ -58,6 +58,7 @@ class DraggableOpponentBoard extends PureComponent {
                 </TouchableOpacity>
                 {[1, 2, 3, 4, 5].map(cardIndex => (<TouchableOpacity key={cardIndex} style={{ ...styles.viewStyles, borderColor: boardsRetrieved === true && thatBoard.st[cardIndex].highlighted ? colors.accent : "black" }} onLongPress={() => this.examineCard(thatBoard.st[cardIndex])} onPress={() => this.highlightCard(["thatBoard", "st", cardIndex])}>
                     {boardsRetrieved && thatBoard.st[cardIndex].exists && <FadeScaleImage item={thatBoard.st[cardIndex]} source={{ uri: thatBoard.st[cardIndex].card_images[0].image_url_small }} resizeMode={"contain"} style={{ flex: 1, width: null, height: null }} />}
+                    {boardsRetrieved === true && <RestrictionTag card={thatBoard.st[cardIndex]} turn={this.props.turn} context={this.props.restrictionContext} upsideDown />}
                 </TouchableOpacity>))}
                 <TouchableOpacity style={{ ...styles.viewStyles, borderWidth: 0 }} >
                     <FadeScaleImage source={require("../assets/default_card.png")} resizeMode={"contain"} style={{ flex: 1, width: null, height: null }} />
