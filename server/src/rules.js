@@ -8,6 +8,7 @@
 import { applyDuelRules } from './duel.js';
 import { FIELD_ONLY, endPhaseReturn } from '../shared/card-actions.js';
 import { applyCounterRule } from '../shared/counters.js';
+import { applySummonWindow } from '../shared/summon-responses.js';
 
 const BOARDS = ['hostBoard', 'guestBoard'];
 export const FIELD_ZONE = 6; // index of the Field Zone in a board's "st" row
@@ -367,5 +368,5 @@ export function applyNegationRule(next) {
 
 export function applyRoomRules(previous, next, options) {
   const linked = applyBondRule(previous, next);
-  return applyNegationRule(applyEndPhaseRule(previous, applyDuelRules(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, linked))))))), options)));
+  return applySummonWindow(previous, applyNegationRule(applyEndPhaseRule(previous, applyDuelRules(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, linked))))))), options))));
 }
