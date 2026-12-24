@@ -17,6 +17,7 @@ import { findTriggers } from '../shared/triggers.js';
 import { findSummonResponses, applySummonResponse } from '../shared/summon-responses.js';
 import { findActivationResponses, payResponse, linkFor, activationKind } from '../shared/activation-responses.js';
 import { lockedOut } from '../shared/lockdown.js';
+import { resolveUpkeep } from '../shared/upkeep.js';
 import { phaseProblem } from '../shared/restrictions.js';
 import { SLOTS, atk, battle, chooseSummon, chooseExtraSummon, usableEffect, planEffect, runEffect, chooseAttack, choosePositionChanges } from './bot-brain.js';
 import { withCurrentStats, battleStats } from '../shared/stats.js';
@@ -459,6 +460,17 @@ async function playTurn(duel) {
     log(`Drew ${drew.hand[drew.hand.length - 1].name} (${botDeck.length} left in deck)`);
   }
   await phase('standby');
+  // "Pay 100 LP or destroy this card": the bot pays while it keeps 3000 LP or more.
+  latest = (await getDoc(api, 'rooms', HOST)) || latest;
+  for (const entry of (latest.duel && latest.duel.upkeep) || []) {
+    const board = latest.guestBoard;
+    const pay = (Number(board.lifePoints) || 0) - entry.pay >= 3000;
+    const r = resolveUpkeep(board, entry, pay, BOT);
+    const rest = (latest.duel.upkeep || []).filter((e) => e.id !== entry.id);
+    await patch({ [`guestBoard.${entry.row}`]: r.board[entry.row], 'guestBoard.graveyard': r.board.graveyard, 'guestBoard.lifePoints': r.board.lifePoints, 'duel.upkeep': rest.length ? rest : null, ...(r.event ? { 'duel.event': r.event } : {}) });
+    log(pay ? `Paid ${entry.pay} LP to keep ${entry.name}.` : `Let ${entry.name} be destroyed.`);
+    latest = (await getDoc(api, 'rooms', HOST)) || latest;
+  }
   await phase('main1');
 
   // Main Phase 1: Spells that clear the way (Dark Hole...), the Normal Summon, then Spells

@@ -17,6 +17,7 @@ import SummonResponse from "./DuelingRoomPageComponents/SummonResponse"
 import ActivationResponse from "./DuelingRoomPageComponents/ActivationResponse"
 import { findActivationResponses, payResponse, linkFor, activationKind } from "../server/shared/activation-responses"
 import { lockedOut } from "../server/shared/lockdown"
+import { resolveUpkeep } from "../server/shared/upkeep"
 import { findSummonResponses, applySummonResponse } from "../server/shared/summon-responses"
 import { findResponses, applyResponse, applyModifiers } from "../server/shared/attack-responses"
 import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boostTargets, canBoost, battleStats } from "../server/shared/stats"
@@ -281,6 +282,8 @@ class DraggableDuelingRoomPage extends Component {
                         this.lastMove = null
                     }
                     this.setState({ guestBoard, hostBoard, opponent, host, linkZones, rematch: Array.isArray(room.rematch) ? room.rematch : [], duel: room.duel || null, invited: room.invited || "", inviteDeclined: !!room.inviteDeclined, boardsRetrieved: true }, () => this.maybeAutoDraw())
+                    // Standby Phase payments to choose (server/shared/upkeep.js).
+                    if (room.duel && Array.isArray(room.duel.upkeep) && room.duel.upkeep.length && room.duel.turnPlayer === this.props.user.username) setTimeout(() => this.answerUpkeep(), 300)
                     if (rematchStarted) this.setState({ showDrawOrder: false, deckDrawOrder: null, mainDeckPopupVisible: false, extraDeckPopupVisible: false, graveyardPopupVisible: false, banishedZonePopupVisible: false }, () => this.initialDraw())
                     const myBoard = room[thisBoard]
 
@@ -976,6 +979,7 @@ class DraggableDuelingRoomPage extends Component {
         const { duel, advancingPhase, host, opponent } = this.state
         const me = this.props.user.username
         if (!duel || duel.result || duel.turnPlayer !== me || advancingPhase) return
+        if (Array.isArray(duel.upkeep) && duel.upkeep.length) return this.answerUpkeep()
         this.setState({ advancingPhase: true })
         try {
             let next = nextPhaseOf(duel)
@@ -1011,6 +1015,31 @@ class DraggableDuelingRoomPage extends Component {
     flashDamage = () => {
         this.damageFlash.setValue(0.45)
         Animated.timing(this.damageFlash, { toValue: 0, duration: 700, useNativeDriver: false }).start()
+    }
+    // ---- Standby Phase payments (server/shared/upkeep.js) ----
+    // "Pay 100 LP or destroy this card": asked once per card when your Standby Phase starts.
+    answerUpkeep = async () => {
+        if (this.answeringUpkeep) return
+        this.answeringUpkeep = true
+        try {
+            for (;;) {
+                const duel = this.state.duel
+                const me = this.props.user.username
+                const list = duel && !duel.result && duel.turnPlayer === me && Array.isArray(duel.upkeep) ? duel.upkeep : []
+                const entry = list[0]
+                if (!entry) break
+                const board = this.state[entry.board]
+                const lp = Number(board.lifePoints) || 0
+                const canPay = lp > entry.pay
+                const choice = await this.askChoice(entry.name, canPay ? `Pay ${entry.pay} LP to keep ${entry.name}? Otherwise it's destroyed.` : `You can't pay ${entry.pay} LP, so ${entry.name} is destroyed.`, canPay ? [`Pay ${entry.pay} LP`, "Destroy It"] : ["OK"])
+                if (choice == null && canPay) break
+                const r = resolveUpkeep(board, entry, canPay && choice === 0, me)
+                const fields = { [`${entry.board}.${entry.row}`]: r.board[entry.row], [`${entry.board}.graveyard`]: r.board.graveyard, [`${entry.board}.lifePoints`]: r.board.lifePoints, "duel.upkeep": list.slice(1).length ? list.slice(1) : null }
+                if (r.event) fields["duel.event"] = r.event
+                await this.updateDuel(fields)
+                await this.waitForRoom(s => !(s.duel && Array.isArray(s.duel.upkeep) && s.duel.upkeep[0] && s.duel.upkeep[0].id === entry.id), 4000)
+            }
+        } finally { this.answeringUpkeep = false }
     }
     // ---- answering an activation (server/shared/activation-responses.js) ----
     // Before your card's effect: the server answers at once when the other player has nothing
