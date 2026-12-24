@@ -77,3 +77,22 @@ test('timing: Effect Veiler only during the opponent\'s Main Phase', async () =>
   assert.equal(timingProblem(e, { turnPlayer: 'bob', phase: 'main2' }, 'ann'), null);
   assert.ok(timingProblem(e, { turnPlayer: 'bob', phase: 'battle' }, 'ann'));
 });
+
+test('when Spells and Traps can be activated', async () => {
+  const { activationTimingProblem: p } = await import('../shared/card-actions.js');
+  const mine = { turn: 4, turnPlayer: 'ann', phase: 'main1' };
+  const theirs = { turn: 5, turnPlayer: 'bob', phase: 'battle' };
+  const mst = { name: 'Mystical Space Typhoon', type: 'Spell Card', race: 'Quick-Play', setTurn: 4 };
+  const pot = { name: 'Pot of Greed', type: 'Spell Card', race: 'Normal', setTurn: 2 };
+  const trap = { name: 'Mirror Force', type: 'Trap Card', race: 'Normal', setTurn: 5 };
+  assert.equal(p(mst, { from: 'field', duel: theirs, me: 'ann' }), null);
+  assert.match(p(mst, { from: 'hand', duel: theirs, me: 'ann' }), /only be activated from the hand during your own turn/);
+  assert.equal(p(mst, { from: 'hand', duel: { ...mine, phase: 'battle' }, me: 'ann' }), null);
+  assert.match(p({ ...mst, setTurn: 5 }, { from: 'field', duel: theirs, me: 'ann' }), /set this turn/);
+  assert.match(p(pot, { from: 'field', duel: theirs, me: 'ann' }), /only be activated during your own Main Phase/);
+  assert.match(p(pot, { from: 'hand', duel: { ...mine, phase: 'battle' }, me: 'ann' }), /Main Phase/);
+  assert.equal(p(pot, { from: 'hand', duel: mine, me: 'ann' }), null);
+  assert.match(p(trap, { from: 'field', duel: theirs, me: 'ann' }), /the turn it was set/);
+  assert.equal(p(trap, { from: 'field', duel: theirs, me: 'ann', temple: true }), null);
+  assert.equal(p({ ...trap, setTurn: 4 }, { from: 'field', duel: theirs, me: 'ann' }), null);
+});

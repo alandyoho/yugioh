@@ -23,7 +23,7 @@ import { findResponses, applyResponse, applyModifiers } from "../server/shared/a
 import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boostTargets, canBoost, battleStats } from "../server/shared/stats"
 import { findBattleTricks, useBattleTrick } from "../server/shared/battle-tricks"
 import DamageStepDialog from "./DuelingRoomPageComponents/DamageStepDialog"
-import { parseActions, isGemini, describeStep, candidates, unpaidTribute, tokenRoom, counterProblem, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
+import { parseActions, isGemini, describeStep, candidates, unpaidTribute, tokenRoom, counterProblem, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, activationTimingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
 import { findTriggers } from "../server/shared/triggers"
 import { withTokenPictures, boardTokenPicture } from "./utils/tokens"
 import ActionPickDialog from "./DuelingRoomPageComponents/ActionPickDialog"
@@ -1893,6 +1893,7 @@ class DraggableDuelingRoomPage extends Component {
         if (type === "Activate") {
             const locked = lockedOut(this.roomNow(), card)
             if (locked) return Alert.alert(card.name, locked)
+            if (!(await this.confirmActivation(card, "hand"))) return
         }
 
         let { thisBoard } = this.state
@@ -2812,7 +2813,11 @@ class DraggableDuelingRoomPage extends Component {
                 pertinentCard.defensePosition = !pertinentCard.defensePosition
             }
         } else {
-            if (pertinentCard.set && !(await this.confirmTrapActivation(pertinentCard))) return
+            if (pertinentCard.set) {
+                const locked = lockedOut(this.roomNow(), pertinentCard)
+                if (locked) return Alert.alert(pertinentCard.name, locked)
+                if (!(await this.confirmActivation(pertinentCard, "field"))) return
+            }
             pertinentCard.set = !pertinentCard.set
             if (pertinentCard.set && this.state.duel) pertinentCard.setTurn = this.state.duel.turn
         }
@@ -2834,12 +2839,14 @@ class DraggableDuelingRoomPage extends Component {
     }
     // Light checking: a Trap Card can't normally be activated the turn it was set. Temple of the
     // Kings lets one be, and Dimension Slice can be after an Xyz Summon, so it's a warning.
-    confirmTrapActivation = (card) => new Promise(resolve => {
+    // Light checking (card effects can allow exceptions): a Spell or Trap activated when the rules
+    // don't normally allow it (server/shared/card-actions.js activationTimingProblem) asks first.
+    confirmActivation = (card, from) => new Promise(resolve => {
         const { duel, thisBoard } = this.state
-        if (!isTrapCard(card) || !duel || card.setTurn !== duel.turn) return resolve(true)
-        const templeFaceUp = (this.state[thisBoard].st || []).some(c => c && c.exists && !c.set && c.name === "Temple of the Kings")
-        if (templeFaceUp) return resolve(true)
-        Alert.alert(`Activate ${card.name}?`, "A Trap Card can't normally be activated the turn it was set. Activate it anyway?", [
+        const temple = (this.state[thisBoard].st || []).some(c => c && c.exists && !c.set && c.name === "Temple of the Kings")
+        const problem = activationTimingProblem(card, { from, duel, me: this.props.user.username, temple })
+        if (!problem) return resolve(true)
+        Alert.alert(`Activate ${card.name}?`, `${problem} Activate it anyway?`, [
             { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
             { text: "Activate Anyway", onPress: () => resolve(true) },
         ], { cancelable: true, onDismiss: () => resolve(false) })

@@ -542,6 +542,25 @@ export function timingOf(sentence) {
   if (!turn && !phases) return null;
   return { turn, phases };
 }
+// When a Spell or Trap can be activated (2014 rules), or why not now: from: 'hand' or 'field'
+// (a set card). Traps: either player's turn, not the turn they were set (Temple of the Kings
+// aside). Quick-Play Spells: from the hand only in your own turn; set, in either turn but not
+// the turn they were set. Other Spells: only in your own Main Phase.
+export function activationTimingProblem(card, { from, duel, me, temple = false }) {
+  if (!card || !duel || !duel.turnPlayer || /Monster/.test(card.type || '')) return null;
+  const mine = duel.turnPlayer === me;
+  const setThisTurn = from === 'field' && card.setTurn != null && card.setTurn === duel.turn;
+  if (/Trap/.test(card.type || '')) return setThisTurn && !temple ? "A Trap Card can't normally be activated the turn it was set." : null;
+  if (!/Spell/.test(card.type || '')) return null;
+  if (card.race === 'Quick-Play') {
+    if (from === 'hand' && !mine) return "A Quick-Play Spell can only be activated from the hand during your own turn. Set it first to use it in your opponent's turn.";
+    if (setThisTurn && !mine) return "A set Quick-Play Spell can't be activated in your opponent's turn if it was set this turn.";
+    return null;
+  }
+  if (!mine || !['main1', 'main2'].includes(duel.phase)) return `A ${card.race && card.race !== 'Normal' ? `${card.race} ` : ''}Spell Card can only be activated during your own Main Phase.`;
+  return null;
+}
+
 // Why the effect can't be used now (duel: room.duel; me: the player), or null.
 export function timingProblem(effect, duel, me) {
   const t = effect && effect.timing;
