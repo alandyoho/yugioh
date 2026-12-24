@@ -173,7 +173,31 @@ async function answerSummon(pending) {
   return patch(fields);
 }
 
-const phase = (name) => patch({ 'duel.phase': name });
+// While the other player is carrying out an effect (duel.resolving, written by their screen),
+// the bot waits before its next move, answering any activation or choice in the meantime. A mark
+// older than 2 minutes is ignored (a screen that closed mid-effect).
+const RESOLVING_LIMIT = 120000;
+async function waitForTheirEffect() {
+  let waited = false;
+  for (;;) {
+    latest = (await getDoc(api, 'rooms', HOST)) || latest;
+    const duel = latest && latest.duel;
+    const r = duel && duel.resolving;
+    if (!r || r.by !== HOST || Date.now() - (Number(r.at) || 0) > RESOLVING_LIMIT || over()) break;
+    if (!waited) { waited = true; log(`Waiting for you to finish ${r.name || 'your effect'}...`); }
+    const activation = duel.pendingActivation;
+    if (activation && activation.by === HOST && activation.at !== answeringActivation) {
+      answeringActivation = activation.at;
+      try { await answerActivation(activation); } catch (err) { log('Answering the activation failed:', err.message); }
+    }
+    try { await answerChoice(); } catch (err) { log('Answering a choice failed:', err.message); }
+    await sleep(1000);
+  }
+  // Give the room a moment to settle after the effect (its last writes, then the rules).
+  if (waited) { await sleep(1500); latest = (await getDoc(api, 'rooms', HOST)) || latest; }
+  return waited;
+}
+const phase = async (name) => { await waitForTheirEffect(); return patch({ 'duel.phase': name }); };
 
 // ---- effects that happen when something is done to the bot's cards ----
 // The Tributed monsters' effects ("When this card is Tributed:"), and what findTriggers sees in
@@ -623,6 +647,7 @@ async function playTurn(duel) {
   // Main Phase 1: Spells that clear the way (Dark Hole...), the Normal Summon, then Spells
   // that need a monster (Tribute to the Doomed...), then Set the Traps.
   await useGoodSpells();
+  await waitForTheirEffect();
   me = structuredClone(latest.guestBoard);
   const summon = chooseSummon({ me, them: latest.hostBoard });
   if (summon && !summonBlocked(summon.card, summon.set ? 'set' : 'normal')) {
@@ -665,6 +690,7 @@ async function playTurn(duel) {
     await phase('battle');
     for (let n = 0; n < 5 && !over() && !roomGone && latest.duel.phase === 'battle'; n++) {
       if ((latest.hostBoard.lifePoints ?? 8000) <= 0) break;
+      if (await waitForTheirEffect() && latest.duel.phase !== 'battle') break;
       const choice = chooseAttack({ me: latest.guestBoard, them: latest.hostBoard, turn: latest.duel.turn, attacked: latest.duel.attacks || [], stats: statsFn(latest) });
       if (!choice) break;
       const a = choice.attackerIndex, t = choice.targetIndex;
@@ -883,6 +909,7 @@ while (!roomGone && !over() && turns < TURNS) {
     await playTurn(duel);
     latest = (await getDoc(api, 'rooms', HOST)) || latest;
     watched = latest;
+    await waitForTheirEffect();
     if (!over()) await patch({ 'duel.turn': duel.turn + 1, 'duel.turnPlayer': HOST, 'duel.phase': 'draw' });
   } catch (err) {
     log('Turn failed:', err.message);

@@ -596,7 +596,25 @@ class DraggableDuelingRoomPage extends Component {
             Alert.alert(`Couldn't move ${card.name}`, error.message)
         }
     }
+    // While an effect is being carried out (costs paid, cards picked), duel.resolving says so: the
+    // bot waits for it before its next move, so its turn doesn't go on (or end) under your effect.
     runEffect = async (card, effect, self) => {
+        if (this.runningEffect) return
+        const at = Date.now()
+        this.resolvingAt = at
+        this.updateDuel({ "duel.resolving": { by: this.props.user.username, name: card.name, at } }).catch(() => { })
+        try {
+            return await this.runEffectSteps(card, effect, self)
+        } finally {
+            this.runningEffect = false
+            if (this.resolvingAt === at) {
+                this.resolvingAt = null
+                this.updateDuel({ "duel.resolving": null }).catch(() => { })
+            }
+        }
+    }
+
+    runEffectSteps = async (card, effect, self) => {
         if (this.runningEffect) return
         const me = this.props.user.username
         const limited = this.limitProblem(card, effect, self)
