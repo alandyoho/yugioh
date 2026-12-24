@@ -374,7 +374,7 @@ export function summonProblems(card, { how, from, boards = [], duel, username } 
     if ((r.cannotSpecialSummonFrom || []).includes(from)) problems.push(`${card.name} can't be Special Summoned from the ${from === 'deck' ? 'Deck' : 'Graveyard'}.`);
     const stopper = boards.flatMap(faceUpCardsOf).find((c) => restrictionsOf(c).neitherPlayerSpecialSummons);
     if (stopper) problems.push(`${stopper.name} stops both players Special Summoning.`);
-    const lock = activeLocks(duel, username).find((l) => l.kind === 'noSpecialSummon');
+    const lock = activeLocks(duel, username).find((l) => l.kind === 'noSpecialSummon' && !l.except);
     if (lock) problems.push(`You activated ${lock.source} this turn, so you can't Special Summon.`);
   }
   return problems;

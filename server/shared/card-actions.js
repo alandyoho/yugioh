@@ -48,6 +48,7 @@
 //   banishOnLeave: the Special Summoned monster is banished when it leaves the field
 
 import { SPECIAL_FLIPS, isSpecialFlip, specialFlipEffect } from './special-flips.js';
+import { HAND_TRAPS, isHandTrap, handTrapEffect } from './hand-traps.js';
 import { maxCounters, counterRules } from './counters.js';
 import { canBeTargeted, isUnaffected, tributeBlock } from './restrictions.js';
 
@@ -705,8 +706,8 @@ export function parseActions(card) {
   if (!card || !card.desc || /Normal Monster/.test(card.type || '') || geminiAsleep(card)) return empty;
   const key = `${card.id}|${card.name}|${card.desc.length}`;
   if (cache.has(key)) return cache.get(key);
-  if (isSpecialFlip(card)) {
-    const effects = [specialFlipEffect(card)];
+  if (isSpecialFlip(card) || isHandTrap(card)) {
+    const effects = [isHandTrap(card) ? handTrapEffect(card) : specialFlipEffect(card)];
     const result = { effects, steps: effects.flatMap((e) => e.steps), left: [] };
     cache.set(key, result);
     return result;
@@ -1033,6 +1034,7 @@ function describeSimple(step) {
   }
   if (step.do === 'draw') return `Draw ${plural(step.n, 'card')}`;
   if (step.do === 'special') return SPECIAL_FLIPS[step.name] || step.name;
+  if (step.do === 'handTrap') return HAND_TRAPS[step.name] || step.name;
   if (step.do === 'mill') return `Send the top ${plural(step.n, 'card')} of your Deck to the graveyard`;
   if (step.do === 'lp') {
     if (step.amount === 'half') return 'Pay half your LP';

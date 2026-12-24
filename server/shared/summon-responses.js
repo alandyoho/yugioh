@@ -31,6 +31,8 @@ export const SUMMON_RESPONSES = {
   'Solemn Judgment': { how: ['normal', 'special', 'flip'], pay: 'half', negate: true, destroy: 'summoned' },
   'Black Horn of Heaven': { how: ['special'], negate: true, destroy: 'summoned' },
   'Void Trap Hole': { how: ['special'], minAtk: 2000, negate: true, destroy: 'summoned' },
+  // A face-up monster sent to the graveyard (monster: true), only against exactly 1 monster.
+  'Thunder King Rai-Oh': { how: ['special'], negate: true, destroy: 'summoned', monster: true, exactlyOne: true },
 };
 // Set cards worded for a Summon (looked at, not carried out: the player does that by hand).
 const SUMMON_WORDING = /\bwould (?:be )?(?:Normal |Special |Flip )?Summon|\bWhen (?:your opponent|a (?:player|monster)|a monster(?:\(s\))? (?:is|would be))[^:]*\bSummon/i;
@@ -88,6 +90,16 @@ export function findSummonResponses({ board, duel, pending, room }) {
       out.push({ key: `st:${i}:${card.id}`, card, index: i, entry });
     } else if (SUMMON_WORDING.test(card.desc || '')) out.push({ key: `st:${i}:${card.id}`, card, index: i, entry: null });
   }
+  // Face-up monsters that answer a Summon (Thunder King Rai-Oh).
+  for (const i of [1, 2, 3, 4, 5]) {
+    const card = cardIn((board.m1 || [])[i]);
+    const entry = exists(card) && !card.set && !card.negated ? SUMMON_RESPONSES[card.name] : null;
+    if (!entry || !entry.monster) continue;
+    if (room && lockedOut(room, card)) continue; // Skill Drain
+    const fits = pending.summons.filter((s) => entry.how.includes(s.how));
+    if (!fits.length || (entry.exactlyOne && pending.summons.length !== 1)) continue;
+    out.push({ key: `m1:${i}:${card.id}`, card, index: i, zone: 'm1', entry });
+  }
   return out.sort((a, b) => (a.entry ? 0 : 1) - (b.entry ? 0 : 1));
 }
 
@@ -127,7 +139,7 @@ export function paySummonResponse({ option, responder }) {
   const card = option.card;
   const entry = option.entry;
   if (!entry) { r.st[option.index] = { ...card, set: false }; return r; }
-  r.st[option.index] = emptySlot();
+  if (option.zone === 'm1') r.m1[option.index] = emptySlot(); else r.st[option.index] = emptySlot();
   r.graveyard.push(strip(card));
   const lp = Number(r.lifePoints) || 0;
   if (entry.pay) r.lifePoints = Math.max(0, lp - (entry.pay === 'half' ? Math.floor(lp / 2) : entry.pay));
@@ -166,7 +178,7 @@ export function resolveSummonResponse({ entry, responder, summoner, pending, nam
 // answer it (Seven Tools of the Bandit, Solemn Judgment) before it resolves.
 export function summonLink({ option, by, board, pending, turn }) {
   return {
-    by, board, kind: 'trap', name: option.card.name, id: option.card.id, zone: 'spelltraps', index: option.index,
+    by, board, kind: option.zone === 'm1' ? 'monster' : 'trap', name: option.card.name, id: option.card.id, zone: option.zone === 'm1' ? 'monsters' : 'spelltraps', index: option.index,
     at: Math.max(Date.now(), (pending.at || 0) + 1), turn, response: option.card.name, summon: pending, chain: [],
   };
 }

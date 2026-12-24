@@ -19,6 +19,8 @@ import { findActivationResponses, payResponse, linkFor, activationKind } from ".
 import { lockedOut } from "../server/shared/lockdown"
 import { resolveUpkeep } from "../server/shared/upkeep"
 import { findSummonResponses, paySummonResponse, summonLink } from "../server/shared/summon-responses"
+import { lockProblems, effectActions, NAME_LOCK } from "../server/shared/turn-locks"
+import { handTrapProblem, handTrapLock, maxxDraws } from "../server/shared/hand-traps"
 import { findResponses, applyResponse, applyModifiers } from "../server/shared/attack-responses"
 import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boostTargets, canBoost, battleStats } from "../server/shared/stats"
 import { findBattleTricks, useBattleTrick } from "../server/shared/battle-tricks"
@@ -285,6 +287,7 @@ class DraggableDuelingRoomPage extends Component {
                     // Standby Phase payments to choose (server/shared/upkeep.js).
                     if (room.duel && Array.isArray(room.duel.upkeep) && room.duel.upkeep.length && room.duel.turnPlayer === this.props.user.username) setTimeout(() => this.answerUpkeep(), 300)
                     if (thisBoard) this.refreshDeckIfChanged(room)
+                    if (seenBefore && sameDuel && !undone) this.watchForHandTraps(seenBefore, room)
                     if (rematchStarted) this.setState({ showDrawOrder: false, deckDrawOrder: null, mainDeckPopupVisible: false, extraDeckPopupVisible: false, graveyardPopupVisible: false, banishedZonePopupVisible: false }, () => this.initialDraw())
                     const myBoard = room[thisBoard]
 
@@ -597,6 +600,8 @@ class DraggableDuelingRoomPage extends Component {
         const limited = this.limitProblem(card, effect, self)
         if (limited) return Alert.alert(card.name, limited)
         if (effect.steps.length === 1 && effect.steps[0].do === "special") return this.runSpecial(card, effect, self)
+        if (effect.steps.length === 1 && effect.steps[0].do === "handTrap") return this.runHandTrap(card, effect, self)
+        const handBefore = new Set(((this.state[this.state.thisBoard] || {}).hand || []).map(c => c && c.id))
         this.runningEffect = true
         const tributed = []
         const { host, opponent, thisBoard, thatBoard } = this.state
@@ -859,6 +864,12 @@ class DraggableDuelingRoomPage extends Component {
             const locks = duel ? locksFromUsing(card, { by: me, turn: duel.turn }) : []
             const fields = { "duel.event": { by: me, kind: "effect", name: card.name, steps: done } }
             // Soul Charge and the like: no Battle Phase (or no Special Summons) for the rest of the turn.
+            // Sangan: "...you cannot activate cards, or the effects of cards, with that name": the names of
+            // the cards the effect added to the hand (server/shared/turn-locks.js).
+            if (effect.note && NAME_LOCK.test(effect.note)) {
+                const names = [...new Set((mine.hand || []).filter(c => c && !handBefore.has(c.id)).map(c => c.name))]
+                if (names.length) locks.push({ by: me, turn: duel.turn, kind: "name", names, source: card.name })
+            }
             if (locks.length) fields["duel.locks"] = [...activeLocks(duel), ...locks]
             // Once per turn: remember the use (the server keeps this turn's and "once per Duel" ones).
             const used = duel ? useEntry(duel, me, card, effect, self) : null
@@ -874,6 +885,8 @@ class DraggableDuelingRoomPage extends Component {
     limitProblem = (card, effect, self) => {
         const early = timingProblem(effect, this.state.duel, this.props.user.username)
         if (early) return early
+        const turnLocked = this.turnLockProblems(card, effect)
+        if (turnLocked.length) return turnLocked.join(" ")
         const locked = lockedOut(this.roomNow(), card)
         if (locked) return locked
         if (usedWhileUp(effect, self)) return "This effect can only be used once while this card is face-up on the field. You've used it already."
@@ -884,6 +897,16 @@ class DraggableDuelingRoomPage extends Component {
                 : limit.per === "duel" ? "You can only use this effect once per Duel."
                     : limit.hard ? `You can only use this effect of "${card.name}" once per turn.` : "This effect can only be used once per turn."
         return `${why} You've used it already${limit.per === "duel" ? " this Duel" : " this turn"}.`
+    }
+    // The turn's restrictions on using this effect (server/shared/turn-locks.js, restrictions.js locks).
+    turnLockProblems = (card, effect) => {
+        const room = this.roomNow(), me = this.props.user.username
+        const out = lockProblems(room, me, { kind: "activate", card })
+        for (const kind of effectActions(effect)) {
+            out.push(...lockProblems(room, me, { kind }))
+            if (kind === "special") out.push(...summonProblems({ name: "a monster", type: "Effect Monster" }, { how: "special", boards: [this.state[this.state.thisBoard], this.state[this.state.thisBoard === "hostBoard" ? "guestBoard" : "hostBoard"]], duel: this.state.duel, username: me }).filter(p => /^You activated/.test(p)))
+        }
+        return [...new Set(out)]
     }
     // Effects that happen when something is done to a card, offered one after the other once
     // nothing else is going on (an effect being carried out, a summon being chosen, a battle).
@@ -960,6 +983,61 @@ class DraggableDuelingRoomPage extends Component {
             Alert.alert(card.name, e.message || "That didn't work.")
         } finally {
             this.runningEffect = false
+        }
+    }
+    // Droll & Lock Bird and Maxx "C" (server/shared/hand-traps.js): from the hand to the graveyard,
+    // then (unless negated) the lock they put on the rest of the turn.
+    runHandTrap = async (card, effect, self) => {
+        await new Promise(done => this.setState({}, done)) // the latest room update first
+        const { duel, thisBoard, host, opponent } = this.state
+        const me = this.props.user.username, them = me === host ? opponent : host
+        const problem = handTrapProblem(card, { duel, me, them })
+        if (problem) return Alert.alert(card.name, problem)
+        if (this.runningEffect) return
+        this.runningEffect = true
+        try {
+            const b = this.state[thisBoard]
+            const i = (b.hand || []).findIndex(c => c && c.id === card.id)
+            if (i < 0) return
+            const graveyard = [...(b.graveyard || []), { ...card, exists: false, set: false, defensePosition: false }]
+            await this.updateDuel({ [`${thisBoard}.hand`]: b.hand.filter((c, k) => k !== i), [`${thisBoard}.graveyard`]: graveyard })
+            const answer = await this.askActivation(card, { side: "mine", zone: "graveyard", index: graveyard.length - 1, id: card.id, card })
+            const d = this.state.duel
+            const fields = { "duel.event": { by: me, kind: "effect", name: card.name, steps: [describeStep(effect.steps[0])] } }
+            if (!answer.negated) fields["duel.locks"] = [...(d.locks || []).filter(l => l && l.turn === d.turn), handTrapLock(card, { duel: d, me, them })]
+            const used = useEntry(d, me, card, effect, self)
+            if (used) fields["duel.used"] = [...(d.used || []).filter(u => u && (u.duel || u.turn === d.turn)), used]
+            await this.updateDuel(fields).catch(() => { })
+        } finally {
+            this.runningEffect = false
+        }
+    }
+    // What your opponent just did, for your hand traps: Droll & Lock Bird is offered once they add a
+    // card from their Deck to their hand outside the Draw Phase; Maxx "C" draws for their Special Summons.
+    watchForHandTraps = (before, room) => {
+        const { thisBoard, host, opponent } = this.state
+        if (!thisBoard || !room.duel || room.duel.result) return
+        const me = this.props.user.username, them = me === host ? opponent : host
+        const didOf = (r, u) => (r && r.duel && r.duel.did && r.duel.did.turn === r.duel.turn && r.duel.did[u]) || {}
+        const droll = ((room[thisBoard] || {}).hand || []).find(c => c && c.name === "Droll & Lock Bird")
+        if (droll && !this.offeringDroll && (didOf(room, them).deckAdds || 0) > (didOf(before, them).deckAdds || 0) && !handTrapProblem(droll, { duel: room.duel, me, them })) {
+            this.offeringDroll = true
+            this.askChoice("Droll & Lock Bird", `${them} added a card from their Deck to their hand. Send Droll & Lock Bird to the graveyard so neither player can add cards from their Deck to their hand for the rest of this turn?`, ["Use It"])
+                .then(i => {
+                    const self = this.selfOf(droll, null)
+                    if (i === 0 && self) return this.runHandTrap(droll, parseActions(droll).effects[0], self)
+                })
+                .finally(() => { this.offeringDroll = false })
+        }
+        const draws = maxxDraws({ duel: room.duel, me, them })
+        if (draws && !this.maxxDrawing) {
+            this.maxxDrawing = true
+            ;(async () => {
+                try {
+                    await this.updateDuel({ "duel.locks": draws.locks })
+                    for (let k = 0; k < draws.n; k++) await this.drawCard("effect")
+                } catch (e) { } finally { this.maxxDrawing = false }
+            })()
         }
     }
     // Your Deck changed without you (your opponent's Morphing Jar): fetch it again, so what you
@@ -1186,7 +1264,7 @@ class DraggableDuelingRoomPage extends Component {
             const me = this.props.user.username
             const paid = paySummonResponse({ option, responder: this.state[thisBoard] })
             const fields = {}
-            for (const key of ["st", "graveyard", "lifePoints"]) fields[`${thisBoard}.${key}`] = paid[key]
+            for (const key of ["st", "m1", "graveyard", "lifePoints"]) fields[`${thisBoard}.${key}`] = paid[key]
             fields["duel.pendingSummon"] = null
             if (option.entry) fields["duel.pendingActivation"] = summonLink({ option, by: me, board: thisBoard, pending, turn: duel.turn })
             else fields["duel.event"] = { by: me, kind: "summonResponse", name: option.card.name, destroyed: [] }
@@ -1253,7 +1331,8 @@ class DraggableDuelingRoomPage extends Component {
     // Light checking for summons: explains what the card's text says, and asks.
     confirmSummon = async (card, how, from) => {
         const { thisBoard, thatBoard, duel } = this.state
-        const problems = summonProblems(card, { how, from, boards: [this.state[thisBoard], this.state[thatBoard]], duel, username: this.props.user.username })
+        const problems = [...summonProblems(card, { how, from, boards: [this.state[thisBoard], this.state[thatBoard]], duel, username: this.props.user.username }),
+            ...lockProblems(this.roomNow(), this.props.user.username, { kind: how === "set" ? "set" : how === "special" ? "special" : "normal", card })]
         if (!problems.length) return true
         const word = how === "set" ? "Set" : how === "special" ? "Special Summon" : "Normal Summon"
         return (await this.askChoice(`${word} anyway?`, problems.join(" "), [`${word} Anyway`])) === 0
@@ -2912,7 +2991,7 @@ class DraggableDuelingRoomPage extends Component {
     confirmActivation = (card, from) => new Promise(resolve => {
         const { duel, thisBoard } = this.state
         const temple = (this.state[thisBoard].st || []).some(c => c && c.exists && !c.set && c.name === "Temple of the Kings")
-        const problem = activationTimingProblem(card, { from, duel, me: this.props.user.username, temple })
+        const problem = [activationTimingProblem(card, { from, duel, me: this.props.user.username, temple }), ...lockProblems(this.roomNow(), this.props.user.username, { kind: "activate", card })].filter(Boolean).join(" ")
         if (!problem) return resolve(true)
         Alert.alert(`Activate ${card.name}?`, `${problem} Activate it anyway?`, [
             { text: "Cancel", style: "cancel", onPress: () => resolve(false) },

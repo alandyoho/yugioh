@@ -1,0 +1,215 @@
+// Restrictions that last for the rest of a turn, adding to restrictions.js's duel.locks
+// ([{ by, turn, kind, source }], kinds 'noBattlePhase', 'noSpecialSummon', 'noSummon', which
+// summonProblems and phaseProblem already check):
+//   - the server now adds them itself when a card is activated (applyTurnRecord below), so cards
+//     played by hand (Pot of Duality) and the bot's lock it too; the duel screen still adds them
+//     when it carries out an effect (locksFromUsing), and the same lock isn't added twice;
+//   - more wordings: "except Machine monsters" (Cyber Dragon Drei), Normal Summons ('noNormalSummon'),
+//     "the turn you Special Summon this card" (Lava Golem), "This card cannot attack the turn this
+//     effect is activated" (Black Luster Soldier);
+//   - "the turn you activate this card" also means you can't have done it already this turn: the
+//     server records what each player did (duel.did) and lockProblems says so;
+//   - Sangan's "cards with that name" ('name', with names), Droll & Lock Bird ('deckToHand', both
+//     players), Thunder King Rai-Oh (while it's face-up) and Maxx "C" ('maxx').
+//
+//   duel.did  { turn, [username]: { specials: [card], normal, summoned, battle, specialEvents, deckAdds, activated: [id] } }
+
+import { parseWhich, matchesFilter } from './card-actions.js';
+
+const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
+const on = (slot) => { const c = cardIn(slot); return c && c.exists ? c : null; };
+const owners = (room) => ({ hostBoard: room.host, guestBoard: room.opponent });
+const BOARDS = ['hostBoard', 'guestBoard'];
+
+// ---- reading a card ----
+// [{ kind, when, except }]: when is 'activate' (the turn you activate it: you can't have done it
+// already, and can't after), 'after' (for the rest of the turn, once activated), or
+// 'normalSummoned' / 'specialSummoned' (the turn you Summon this card that way).
+const ACTION = [
+  ['noSpecialSummon', /Special Summon(?: any)?(?: monsters?)?(?: from the Extra Deck)?/i],
+  ['noNormalSummon', /Normal Summon\/Set(?: monsters?)?/i],
+  ['noSummon', /Summon other monsters/i],
+  ['noBattlePhase', /conduct your Battle Phase/i],
+];
+const WHEN = [
+  ['activate', /(?:during )?the turn (?:you activate this (?:card|effect)|this effect is activated|you use this effect)/i],
+  ['normalSummoned', /(?:during )?the turn you Normal Summon this card/i],
+  ['specialSummoned', /(?:during )?the turn you Special Summon this card/i],
+  ['after', /for the rest of this turn|\bthis turn\b/i],
+];
+const cache = new Map();
+export function turnLocksOf(card) {
+  if (!card || !card.desc) return [];
+  const key = `${card.name}|${card.desc.length}`;
+  if (cache.has(key)) return cache.get(key);
+  const out = [];
+  for (const s of card.desc.replace(/\s+/g, ' ').split(/(?<=\.)\s+/)) {
+    // "This card cannot attack the turn this effect is activated." (Black Luster Soldier)
+    if (/^This card cannot attack (?:the turn|during the turn)/i.test(s)) { out.push({ kind: 'selfNoAttack', when: 'activate' }); continue; }
+    const m = s.match(/\byou cannot (.+?)(?:\.|$)/i);
+    if (!m) continue;
+    // The action is what comes before "the turn ..." (Lava Golem: "Normal Summon/Set the turn you Special Summon this card").
+    const verb = m[1].split(/\b(?:during the turn|the turn|for the rest of|this turn)\b/i)[0];
+    const kind = (ACTION.find(([, re]) => re.test(verb)) || [])[0];
+    const when = (WHEN.find(([, re]) => re.test(m[1])) || [])[0];
+    if (!kind || !when) continue;
+    let except = null;
+    const ex = m[1].match(/,? except (?:for )?((?:[^,(]|\([^)]*\))+?)(?:,|$)/i);
+    if (ex) {
+      const which = parseWhich(ex[1].trim());
+      if (!which) continue; // an exception the app can't read: left to the players
+      except = which.filter;
+    }
+    out.push({ kind, when, ...(except ? { except } : {}) });
+  }
+  cache.set(key, out);
+  return out;
+}
+// "but you cannot activate cards, or the effects of cards, with that name for the rest of this
+// turn" (Sangan, Witch of the Black Forest): about the card the effect added.
+export const NAME_LOCK = /you cannot (?:activate|use) cards?,? or the effects of cards?,? with (?:that|the same) name/i;
+
+// ---- what's in force ----
+export function locksFor(duel, user) {
+  if (!duel) return [];
+  return (duel.locks || []).filter((l) => l && l.turn === duel.turn && (l.by === user || l.both));
+}
+const raiOh = (room) => BOARDS.some((b) => ((room[b] || {}).m1 || []).map(on).some((c) => c && !c.set && !c.negated && c.name === 'Thunder King Rai-Oh'));
+const didOf = (duel, user) => (duel && duel.did && duel.did.turn === duel.turn && duel.did[user]) || {};
+
+// What stops this player doing something now, in words (empty when nothing does).
+//   action: { kind: 'special' | 'normal' | 'set' | 'battle' | 'activate' | 'search' | 'draw', card }
+//   'activate' also checks the card's own "the turn you activate this card" against what you did.
+export function lockProblems(room, user, action) {
+  const duel = room && room.duel;
+  if (!duel || duel.result) return [];
+  const out = [];
+  const card = action.card || null;
+  for (const l of locksFor(duel, user)) {
+    const because = l.source ? ` (${l.source})` : '';
+    // (A plain noSpecialSummon, noSummon or noBattlePhase is restrictions.js summonProblems' and phaseProblem's.)
+    if (action.kind === 'special' && l.kind === 'noSpecialSummon' && l.except && !(card && matchesFilter(card, l.except))) out.push(`You activated ${l.source} this turn, so you can only Special Summon some monsters, and not this one.`);
+    if ((action.kind === 'normal' || action.kind === 'set') && l.kind === 'noNormalSummon') out.push(`You can't Normal Summon or Set for the rest of this turn${because}.`);
+    if (action.kind === 'activate' && l.kind === 'name' && card && (l.names || []).includes(card.name)) out.push(`You can't activate cards or effects named "${card.name}" for the rest of this turn${because}.`);
+    if ((action.kind === 'search' || action.kind === 'draw') && l.kind === 'deckToHand') out.push(`Cards can't be added from the Deck to the hand for the rest of this turn${because}.`);
+  }
+  if (action.kind === 'search' && raiOh(room)) out.push('Thunder King Rai-Oh is face-up: neither player can add cards from their Deck to their hand except by drawing them.');
+  if (action.kind === 'activate' && card) {
+    const did = didOf(duel, user);
+    for (const l of turnLocksOf(card)) {
+      if (l.when !== 'activate') continue;
+      const specials = (did.specials || []).filter((c) => !(l.except && matchesFilter(c, l.except)));
+      if (l.kind === 'noSpecialSummon' && specials.length) out.push(`${card.name} can't be activated the turn you Special Summon${l.except ? ' other monsters' : ''}, and you already have.`);
+      if (l.kind === 'noNormalSummon' && did.normal) out.push(`${card.name} can't be activated the turn you Normal Summon or Set, and you already have.`);
+      if (l.kind === 'noSummon' && (did.summoned || specials.length)) out.push(`${card.name} can't be activated the turn you Summon another monster, and you already have.`);
+      if (l.kind === 'noBattlePhase' && did.battle) out.push(`${card.name} can't be activated the turn you conduct your Battle Phase, and you already have.`);
+    }
+  }
+  if ((action.kind === 'special' || action.kind === 'normal' || action.kind === 'set') && card) {
+    const did = didOf(duel, user);
+    const how = action.kind === 'special' ? 'specialSummoned' : 'normalSummoned';
+    for (const l of turnLocksOf(card)) {
+      if (l.when !== how) continue;
+      if (l.kind === 'noSpecialSummon' && (did.specials || []).length) out.push(`You can't Special Summon the turn you Normal Summon ${card.name}, and you already have.`);
+      if (l.kind === 'noNormalSummon' && did.normal) out.push(`You can't Normal Summon or Set the turn you Special Summon ${card.name}, and you already have.`);
+    }
+  }
+  return [...new Set(out)];
+}
+
+// Whether an effect's steps add from the Deck to the hand ('search'), draw ('draw') or Special
+// Summon ('special'): what lockProblems is asked about before carrying it out.
+export function effectActions(effect) {
+  const kinds = new Set();
+  for (const st of (effect && effect.steps) || []) {
+    if (st.do === 'draw') kinds.add('draw');
+    if (st.do === 'move' && st.to === 'hand' && st.pick && (st.pick.from || []).some((z) => z === 'deck' || z === 'extraDeck')) kinds.add('search');
+    if ((st.do === 'move' && st.to === 'field' && !st.control) || st.do === 'token' || st.do === 'fusion') kinds.add('special');
+    if (st.do === 'special' && ['Morphing Jar', 'Dekoichi the Battlechanted Locomotive', 'Magical Merchant'].includes(st.name)) kinds.add('draw');
+  }
+  return [...kinds];
+}
+
+// ---- the server rule ----
+const snap = (c) => ({ name: c.name, type: c.type, attribute: c.attribute, race: c.race, level: c.level, frameType: c.frameType });
+function findCard(room, id) {
+  for (const b of BOARDS) {
+    const board = room[b] || {};
+    for (const list of [board.m1, board.st, board.hand, board.graveyard, board.banishedZone]) {
+      for (const slot of list || []) { const c = cardIn(slot); if (c && c.id === id) return c; }
+    }
+  }
+  return null;
+}
+export function applyTurnRecord(previous, next) {
+  if (!next || !next.duel || !previous || !previous.duel) return next;
+  const duel = next.duel;
+  const turn = duel.turn;
+  const who = owners(next);
+  const fresh = !duel.did || duel.did.turn !== turn;
+  const did = fresh ? { turn } : structuredClone(duel.did);
+  let locks = Array.isArray(duel.locks) ? duel.locks : [];
+  const added = [];
+  const mine = (u) => (did[u] = did[u] || { specials: [], normal: false, summoned: false, battle: false, specialEvents: 0, deckAdds: 0, activated: [] });
+  const lockFrom = (card, user, when) => {
+    for (const l of turnLocksOf(card)) {
+      if (l.when !== when && !(when === 'activate' && l.when === 'after')) continue;
+      if (l.kind === 'selfNoAttack') continue;
+      const lock = { by: user, turn, kind: l.kind, source: card.name, ...(l.except ? { except: l.except } : {}) };
+      const same = (x) => x && x.by === lock.by && x.turn === turn && x.kind === lock.kind && x.source === lock.source;
+      if (!locks.some(same) && !added.some(same)) added.push(lock);
+    }
+  };
+  // A card activated: a Spell or Trap put face-up, or an effect announced (pendingActivation).
+  const activated = (card, user, board) => {
+    const d = mine(user);
+    if (!card || d.activated.includes(card.id)) return;
+    d.activated.push(card.id);
+    lockFrom(card, user, 'activate');
+    if (turnLocksOf(card).some((l) => l.kind === 'selfNoAttack') && board) {
+      const m1 = (next[board].m1 || []).map((slot) => { const c = cardIn(slot); return c && c.exists && c.id === card.id ? { ...c, noAttackTurn: turn } : slot; });
+      next = { ...next, [board]: { ...next[board], m1 } };
+    }
+  };
+  for (const b of BOARDS) {
+    const user = who[b];
+    if (!user) continue;
+    const before = previous[b] || {}, after = next[b] || {};
+    // Special Summons: monsters new to this Monster Zone, Special Summoned.
+    const was = new Set((before.m1 || []).map(on).filter(Boolean).map((c) => c.id));
+    const specials = (after.m1 || []).map(on).filter((c) => c && c.specialSummoned && !was.has(c.id));
+    if (specials.length) {
+      const d = mine(user);
+      d.specials.push(...specials.map(snap));
+      d.specialEvents += 1;
+      for (const c of specials) lockFrom(c, user, 'specialSummoned');
+    }
+    // Cards added from the Deck to the hand outside the Draw Phase (what Droll & Lock Bird answers).
+    const drew = (Number(before.deckCount) || 0) - (Number(after.deckCount) || 0);
+    if (duel.phase !== 'draw' && drew > 0 && (after.hand || []).length > (before.hand || []).length && previous.duel.turn === turn) mine(user).deckAdds += 1;
+    // Spells and Traps turned face-up.
+    const up = new Set((before.st || []).map(on).filter((c) => c && !c.set).map((c) => c.id));
+    for (const c of (after.st || []).map(on)) if (c && !c.set && !up.has(c.id) && /Spell|Trap/.test(c.type || '')) activated(c, user, null);
+  }
+  // The turn's Normal Summon or Set.
+  const ns = duel.normalSummon;
+  if (ns && ns.turn === turn && JSON.stringify(ns) !== JSON.stringify(previous.duel.normalSummon)) {
+    const d = mine(ns.by);
+    d.normal = true;
+    if (ns.name) {
+      d.summoned = true;
+      const board = BOARDS.find((b) => who[b] === ns.by);
+      const c = board && (next[board].m1 || []).map(on).find((x) => x && x.name === ns.name);
+      if (c) lockFrom(c, ns.by, 'normalSummoned');
+    }
+  }
+  if (duel.phase === 'battle' && duel.turnPlayer) mine(duel.turnPlayer).battle = true;
+  const pa = duel.pendingActivation;
+  if (pa && (!previous.duel.pendingActivation || previous.duel.pendingActivation.at !== pa.at) && pa.by) {
+    const board = BOARDS.find((b) => who[b] === pa.by);
+    activated(findCard(next, pa.id) || { name: pa.name, id: pa.id }, pa.by, board);
+  }
+  const didChanged = fresh || JSON.stringify(did) !== JSON.stringify(duel.did);
+  if (!didChanged && !added.length) return next;
+  return { ...next, duel: { ...next.duel, did, ...(added.length ? { locks: [...locks, ...added] } : {}) } };
+}
