@@ -56,6 +56,8 @@
     "source": "https://db.ygoprodeck.com/api/v7/cardinfo.php?cardset=Starter%20Deck%3A%20Kaiba%20Reloaded",
     "cards": [
       "Blue-Eyes White Dragon",
+      "Blue-Eyes White Dragon",
+      "Blue-Eyes White Dragon",
       "Aqua Madoor",
       "La Jinn the Mystical Genie of the Lamp",
       "Battle Ox",
@@ -82,6 +84,7 @@
       "Vanguard of the Dragon",
       "Divine Dragon Apocralyph",
       "Interplanetarypurplythorny Dragon",
+      "Polymerization",
       "Dark Hole",
       "Soul Exchange",
       "Tribute to the Doomed",
@@ -110,9 +113,10 @@
       "Number 17: Leviathan Dragon",
       "Hieratic Dragon King of Atum",
       "Number 25: Force Focus",
-      "Constellar Ptolemy M7"
+      "Constellar Ptolemy M7",
+      "Blue-Eyes Ultimate Dragon"
     ],
-    "extraNote": "The Extra Deck is not part of the 2009 product: 8 Xyz Monsters (dragons and machines) added so the duel bot can Xyz Summon with this deck's Level 3, 4 and 6 monsters."
+    "extraNote": "Not part of the 2009 product, added for the duel bot: an Extra Deck of 8 Xyz Monsters (dragons and machines its Level 3, 4 and 6 monsters can make) and Blue-Eyes Ultimate Dragon, with Polymerization and 2 more Blue-Eyes White Dragons in the Main Deck."
   },
   "Dawn of the Xyz Starter Deck": {
     "product": "Starter Deck: Dawn of the Xyz (YS11, TCG, Jul 2011)",
