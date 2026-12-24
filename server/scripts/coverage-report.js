@@ -19,6 +19,8 @@
 
 import { takesControlWhenEquipped } from '../shared/control-equips.js';
 import { countdownOf } from '../shared/countdowns.js';
+import { rulesOf } from '../shared/restrictions.js';
+import { EQUAL_TO_EQUIPPED, HALF_OF_EQUIPPED } from '../shared/stats.js';
 import { turnLocksOf, NAME_LOCK } from '../shared/turn-locks.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -125,6 +127,9 @@ export function coverageOf(card) {
   if (lpRules(card).length) handled.push('Changes Life Points by itself');
   if (upkeepOf(card)) handled.push('Asks for its Standby Phase payment by itself');
   if (countdownOf(card)) handled.push('Leaves the field by itself when its turns are up');
+  // Restrictions the attack, battle and Summon checks enforce (shared/restrictions.js).
+  const hasRules = (c) => { const r = rulesOf(c); return Object.keys(r.always || {}).length > 0 || (r.conditional || []).length > 0; };
+  if (hasRules(card)) handled.push('Its restrictions are enforced by the duel checks');
   if (card.race === 'Equip' && /(?:^|\.\s+)(?:The equipped monster|A non[ -][A-Za-z]+[ -]Type monster equipped with this card) cannot (?:declare an )?attack\b/i.test(desc)) handled.push("Equip: the equipped monster can't attack");
   if (card.race === 'Equip' && /during your Standby Phase: Inflict \d+ damage to the controller of the equipped monster/i.test(desc)) handled.push("Equip: damages the equipped monster's controller each Standby Phase");
   const removesCounters = actions.effects.some((e) => e.steps.some((st) => st.do === 'uncounter'));
@@ -147,6 +152,9 @@ export function coverageOf(card) {
     if (/^Negate the effects of all face-up monsters while they are face-up on the field/i.test(s)) return true;
     // Equip Spells the server or the attack checks carry out: Megamorph's LP swing (stats), "the
     // equipped monster cannot attack" (restrictions), Mask of the Accursed's Standby Phase damage.
+    if (hasRules(piece)) return true;
+    if (/^Other monsters on the field cannot change their battle positions or attack\.?$/i.test(s)) return true;
+    if (actions.effects.some((e) => e.steps.some((st) => st.do === 'equipTo')) && (EQUAL_TO_EQUIPPED.test(s) || HALF_OF_EQUIPPED.test(s))) return true;
     if (countdownOf(card) && countdownOf({ desc: s })) return true;
     if (/^While this card is face-up on the field, no monsters can attack\.?$/i.test(s)) return true;
     if (countdownOf(card) && /^At that time, this card is returned to the owner's hand\.?$/i.test(s)) return true;

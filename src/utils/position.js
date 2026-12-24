@@ -1,3 +1,5 @@
+import { othersLocked } from "../../server/shared/restrictions"
+
 // Changing a monster's battle position (Master Rule 2). In your Main Phase, once per turn, each
 // of your monsters can change position:
 //   face-down Defense -> face-up Attack (a Flip Summon, which starts any FLIP effect)
@@ -18,7 +20,8 @@ export function nextPosition(card) {
 
 // Why the rules don't allow the change now, as sentences (empty when they do). index is the
 // card's Monster Zone; me is the player changing it.
-export function positionProblems(card, index, duel, me) {
+// boards: both players' boards, for Thousand-Eyes Restrict.
+export function positionProblems(card, index, duel, me, boards = []) {
     if (!duel || !card) return []
     const problems = []
     const what = card.set ? "Flip Summon it" : "change its position"
@@ -27,6 +30,8 @@ export function positionProblems(card, index, duel, me) {
     if (card.set && card.setTurn === duel.turn) problems.push("It was Set this turn.")
     else if (!card.set && card.summonedTurn === duel.turn) problems.push("It was Summoned this turn.")
     if ((duel.attacks || []).includes(index)) problems.push("It attacked this turn.")
+    const restrict = othersLocked(card, boards)
+    if (restrict) problems.push(`${restrict.name} stops other monsters changing position.`)
     if (card.noPositionTurn === duel.turn) problems.push("It can't change its battle position this turn (Creature Swap).")
     if (card.positionTurn === duel.turn) problems.push("Its position was already changed this turn.")
     return problems

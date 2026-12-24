@@ -45,7 +45,7 @@ import { applySet, applyUpdate, queryDocuments, BadRequestError, NotFoundError }
 import { applyRoomRules } from './rules.js';
 import { recordReplay, replayFor, REPLAYS } from './replay.js';
 import { roomFor, liveDuels } from './spectate.js';
-import { DECKS, deckId, applyDeckRequest, DeckError } from './duelDecks.js';
+import { DECKS, deckId, applyDeckRequest, DeckError, settleReturns } from './duelDecks.js';
 import { applySpecial } from './special-effects.js';
 import { createTokens } from './tokens.js';
 import { applyRematch, RematchError } from './rematch.js';
@@ -187,6 +187,8 @@ const BOT_SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..',
 
 export function createServer({ dataDir, log = console, fetchImpl = fetch, startBot = null, downloadsDir = null, inviteOnly = false, limits = {}, cardLibraryFile = null, mailer = null, push = null } = {}) {
   const db = openDatabase(dataDir === ':memory:' ? ':memory:' : path.join(dataDir, 'yugioh.sqlite'));
+  // Cards the room rules sent back to a stored Deck (board.returning): moved there now.
+  const settle = (host, room) => settleReturns(room, (u) => db.getDocument(DECKS, deckId(host, u)), (u, stored) => db.putDocument(DECKS, deckId(host, u), stored));
   const auth = createAuth(db);
   const uploadsDir = dataDir === ':memory:' ? fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'yugioh-uploads-')) : path.join(dataDir, 'uploads');
   fs.mkdirSync(uploadsDir, { recursive: true });
@@ -625,7 +627,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
             next[otherBoard] = { ...next[otherBoard], deckCount: theirs.mainDeck.length, extraDeckCount: theirs.extraDeck.length };
             db.putDocument(DECKS, deckId(host, username), mine);
             db.putDocument(DECKS, deckId(host, other), theirs);
-            const room = applyRoomRules(previous, next);
+            const room = settle(host, applyRoomRules(previous, next));
             db.putDocument('rooms', host, room);
             recordReplay(db, host, previous, room);
             const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
@@ -640,7 +642,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
             tokenPicture: tokens.picture,
           });
           db.putDocument(DECKS, deckId(host, username), out.stored);
-          const room = applyRoomRules(previous, out.room);
+          const room = settle(host, applyRoomRules(previous, out.room));
           db.putDocument('rooms', host, room);
           recordReplay(db, host, previous, room);
           return out.result;
@@ -778,9 +780,10 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
           const outcome = db.transaction(() => {
             const previous = db.getDocument(collection, id);
             const updated = stripSecrets(collection, req.method === 'PUT' ? applySet(previous, body.data, { merge: !!body.merge }) : applyUpdate(previous, body.fields));
-            const next = collection === 'rooms' ? applyRoomRules(previous, updated) : updated;
+            let next = collection === 'rooms' ? applyRoomRules(previous, updated) : updated;
             // Who may change what: access.js.
             if (allowWrite(me, collection, id, req.method, body, previous, next) === 'skip') return { skipped: true, data: previous };
+            if (collection === 'rooms') next = settle(id, next);
             db.putDocument(collection, id, next);
             if (collection === 'rooms') recordReplay(db, id, previous, next);
             return { data: next };

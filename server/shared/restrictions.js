@@ -290,6 +290,18 @@ export function equipStopsAttack(monster, boards) {
   return null;
 }
 
+// A face-up monster on either field whose text stops every other monster attacking or changing
+// position (Thousand-Eyes Restrict), other than this one, or null.
+export function othersLocked(monster, boards) {
+  for (const board of boards) {
+    for (const slot of (board && board.m1) || []) {
+      const c = cardIn(slot);
+      if (faceUp(c) && !c.negated && (!monster || c.id !== monster.id) && /Other monsters on the field cannot change their battle positions or attack/i.test(c.desc || '')) return c;
+    }
+  }
+  return null;
+}
+
 export function attackProblems({ attacker, attackerIndex, target, mine, theirs, turn }) {
   const problems = [];
   if (!attacker) return problems;
@@ -297,6 +309,9 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
   if (r.cannotAttack) problems.push(`${attacker.name} can't attack.`);
   const equip = equipStopsAttack(attacker, [mine, theirs]);
   if (equip) problems.push(`${equip.name} stops ${attacker.name} attacking.`);
+  // Thousand-Eyes Restrict: "Other monsters on the field cannot change their battle positions or attack."
+  const restrict = othersLocked(attacker, [mine, theirs]);
+  if (restrict) problems.push(`${restrict.name} stops other monsters attacking.`);
   // Nightmare's Steelcage: "While this card is face-up on the field, no monsters can attack."
   const cage = [mine, theirs].flatMap((b) => ((b && b.st) || []).map(cardIn)).find((c) => faceUp(c) && !c.negated && /While this card is face-up on the field, no monsters can attack/i.test(c.desc || ''));
   if (cage) problems.push(`${cage.name} stops all monsters attacking.`);

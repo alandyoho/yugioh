@@ -44,6 +44,9 @@ export const ACTIVATION_RESPONSES = {
   'Evolzar Dolkka': { kinds: ['monster'], from: 'm1', detach: 1, destroyMonster: true },
   'Evolzar Laggia': { kinds: ['spell', 'trap'], from: 'm1', detach: 2 },
   'Photon Strike Bounzer': { kinds: ['monster'], from: 'm1', detach: 1, opponentsOnly: true, damage: 1000, oncePerTurn: true },
+  'Norito the Moral Leader': { kinds: ['spell', 'trap'], from: 'm1', detach: 1, opponentsOnly: true, oncePerTurn: true },
+  // Face-up monsters, no cost. specialSummonedOnly: only a Special Summoned monster's effect.
+  'Justice Bringer': { kinds: ['monster'], from: 'm1', detach: 0, opponentsOnly: true, oncePerTurn: true, specialSummonedOnly: true },
 };
 const NEGATE_WORDING = /negate (?:the|its|that card's|their) activation/i;
 
@@ -93,8 +96,12 @@ export function findActivationResponses({ board, duel, pending, room }) {
     const card = cardIn((board.m1 || [])[i]);
     const entry = exists(card) && !card.set && !card.negated ? ACTIVATION_RESPONSES[card.name] : null;
     if (!entry || entry.from !== 'm1' || !entry.kinds.includes(pending.kind)) continue;
-    if (materialsOf(card) < entry.detach) continue;
+    if (materialsOf(card) < (entry.detach || 0)) continue;
     if (room && lockedOut(room, card)) continue;
+    if (entry.specialSummonedOnly) {
+      const activator = room && cardIn(((room[pending.board] || {}).m1 || [])[pending.index]);
+      if (pending.zone !== 'monsters' || !activator || !activator.specialSummoned) continue;
+    }
     if (entry.oncePerTurn && duel && (duel.used || []).some((u) => u && u.key === `xyzResponse:${card.id}` && u.turn === duel.turn)) continue;
     out.push({ key: `m1:${i}:${card.id}`, card, index: i, from: 'm1', entry });
   }

@@ -331,6 +331,19 @@ export function canBoost(room, controllerBoard, boost, board, index, source) {
 //   index     its Monster Zone (1-5)
 // Returns { atk, def, baseAtk, baseDef, changes: [{ name, atk, def }] }. A face-down monster
 // gets nothing: its stats aren't known, and effects don't apply to it.
+// "This card's ATK/DEF become equal to that equipped monster's"; "Gains ATK equal to half the
+// original ATK of the monster equipped to it by this effect".
+export const EQUAL_TO_EQUIPPED = /This card's ATK\/DEF become equal to that equipped monster's/i;
+export const HALF_OF_EQUIPPED = /Gains ATK equal to half the original ATK of the monster equipped to it by this effect/i;
+function equipMonsterOf(room, board, monster) {
+  for (const b of BOARDS) {
+    for (const slot of (room?.[b]?.st || [])) {
+      const c = cardIn(slot);
+      if (c && c.exists && c.equipMonster && c.equippedTo && c.equippedTo.id === monster.id && (!c.equippedTo.board || c.equippedTo.board === board)) return c;
+    }
+  }
+  return null;
+}
 export function currentStats(room, board, index) {
   const monster = cardIn(room?.[board]?.m1?.[index]);
   // originalAtk: the original ATK a card set for itself (Hieratic Dragon of Eset Summoned without Tributes).
@@ -344,6 +357,15 @@ export function currentStats(room, board, index) {
     result.atk += num(gained.atk);
     result.def += num(gained.def);
     result.changes.push({ name: monster.name, atk: num(gained.atk), def: num(gained.def) });
+  }
+  // A monster it equipped to itself (Thousand-Eyes Restrict, Relinquished, Destiny HERO - Plasma).
+  const equipped = equipMonsterOf(room, board, monster);
+  if (equipped) {
+    const text = String(monster.desc || '');
+    let atk = 0, def = 0;
+    if (EQUAL_TO_EQUIPPED.test(text)) { atk = num(equipped.atk) - baseAtk; def = num(equipped.def) - baseDef; }
+    else if (HALF_OF_EQUIPPED.test(text)) atk = Math.floor(num(equipped.atk) / 2);
+    if (atk || def) { result.atk += atk; result.def += def; result.changes.push({ name: equipped.name, atk, def }); }
   }
   const duel = room.duel || {};
   const ownerOf = (b) => (b === 'hostBoard' ? room.host : room.opponent);
