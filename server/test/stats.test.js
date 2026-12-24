@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseStatEffects, currentStats, withCurrentStats, describeChanges } from '../shared/stats.js';
-import { applyRoomRules, applyEquipRule, applyBondRule, applyBanishOnLeaveRule } from '../src/rules.js';
+import { applyRoomRules, applyEquipRule, applyBondRule, applyBanishOnLeaveRule, applyLeftFieldRule } from '../src/rules.js';
 
 const empty = () => ({ card: { exists: false } });
 const row = () => Array.from({ length: 7 }, empty);
@@ -174,4 +174,13 @@ test("a monster's own original ATK change (Hieratic Dragon of Eset) lasts while 
   const after = applyRoomRules(room, next);
   assert.equal(after.hostBoard.graveyard[0].originalAtk, undefined);
   assert.equal(after.hostBoard.graveyard[0].atk, 1900);
+});
+
+test('a Token that leaves the field is gone', () => {
+  const sheep = { id: 1000000302, name: 'Sheep Token', type: 'Token', isToken: true, exists: false };
+  const room = { hostBoard: { graveyard: [{ id: 1, name: 'Kuriboh' }, sheep], hand: [sheep], banishedZone: [] }, guestBoard: { graveyard: [], hand: [], banishedZone: [sheep] } };
+  const out = applyLeftFieldRule(room);
+  assert.deepEqual(out.hostBoard.graveyard.map((c) => c.name), ['Kuriboh']);
+  assert.deepEqual(out.hostBoard.hand, []);
+  assert.deepEqual(out.guestBoard.banishedZone, []);
 });

@@ -28,7 +28,8 @@
 //   untargetable                 Neither player (or: your opponent) can target this card with card effects: 'both' or 'opponent'.
 //   neitherPlayerSpecialSummons  Neither player can Special Summon monsters (while it's face-up).
 //   locksWhenUsed                Using this card (or its effect) stops you, for the rest of the turn:
-//                                ['noBattlePhase'] and/or ['noSpecialSummon'].
+//                                ['noBattlePhase'], ['noSpecialSummon'] and/or ['noSummon'] (no Normal, Flip or
+//                                Special Summons; Setting is allowed).
 //   indestructibleByBattleOnce   Once per turn, this card cannot be destroyed by battle. (card.battleSavedTurn
 //                                records the turn it was used; battleWrite sets it.)
 //   noNormalSummon               Cannot be Normal Summoned (it can still be Set): with a condition, "unless ...".
@@ -106,6 +107,8 @@ const WORDINGS = [
   ['shieldsMonsters', /^All face-up monsters, except for Effect Monsters, are unaffected by other (Spell|Trap|Spell\/Trap) effects$/i, (m) => ({ kinds: kindsOf(m[1]), whose: 'all', nonEffect: true })],
   ['locksWhenUsed', /^You cannot conduct your Battle Phase (?:during )?the turn you activate this (?:card|effect)$/i, () => ['noBattlePhase']],
   ['locksWhenUsed', /^You cannot Special Summon(?: monsters)? (?:during )?the turn you activate this (?:card|effect)$/i, () => ['noSpecialSummon']],
+  // Scapegoat: "You cannot Summon other monsters the turn you activate this card (but you can Normal Set)."
+  ['locksWhenUsed', /^You cannot Summon other monsters (?:during )?the turn you activate this card(?: \(but you can (?:Normal )?Set\))?$/i, () => ['noSummon']],
 ];
 
 // Conditions a restriction can depend on: [wording before the restriction, condition].
@@ -364,6 +367,8 @@ export function summonProblems(card, { how, from, boards = [], duel, username } 
     problems.push(`${card.name} can't be Normal Summoned${rule ? ` ${conditionText(rule.when)}` : ''}.`);
   }
   if (how === 'set' && r.cannotNormalSet && !r.cannotNormalSummon) problems.push(`${card.name} can't be Normal Set.`);
+  const noSummon = how !== 'set' && activeLocks(duel, username).find((l) => l.kind === 'noSummon');
+  if (noSummon) problems.push(`You activated ${noSummon.source} this turn, so you can't Summon other monsters (you can still Set).`);
   if (how === 'special') {
     if (r.cannotSpecialSummon) problems.push(`${card.name} can't be Special Summoned.`);
     if ((r.cannotSpecialSummonFrom || []).includes(from)) problems.push(`${card.name} can't be Special Summoned from the ${from === 'deck' ? 'Deck' : 'Graveyard'}.`);
