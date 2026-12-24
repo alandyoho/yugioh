@@ -17,8 +17,9 @@ import { findResponses, applyResponse, applyModifiers } from "../server/shared/a
 import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boostTargets, canBoost, battleStats } from "../server/shared/stats"
 import { findBattleTricks, useBattleTrick } from "../server/shared/battle-tricks"
 import DamageStepDialog from "./DuelingRoomPageComponents/DamageStepDialog"
-import { parseActions, describeStep, candidates, unpaidTribute, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, triggeredEffects } from "../server/shared/card-actions"
+import { parseActions, describeStep, candidates, unpaidTribute, tokenRoom, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, triggeredEffects } from "../server/shared/card-actions"
 import { findTriggers } from "../server/shared/triggers"
+import { withTokenPictures } from "./utils/tokens"
 import ActionPickDialog from "./DuelingRoomPageComponents/ActionPickDialog"
 import EquipDialog from "./DuelingRoomPageComponents/EquipDialog"
 import PickCardsDialog from "./DuelingRoomPageComponents/PickCardsDialog"
@@ -262,7 +263,9 @@ class DraggableDuelingRoomPage extends Component {
                         const found = findTriggers(seenBefore, room, { me: this.props.user.username, board: thisBoard })
                         if (found.length) this.queueTriggers(found)
                     }
-                    const { guestBoard, hostBoard, opponent, host, linkZones } = room
+                    const { opponent, host, linkZones } = room
+                    const guestBoard = withTokenPictures(room.guestBoard, TOKEN_IMAGE)
+                    const hostBoard = withTokenPictures(room.hostBoard, TOKEN_IMAGE)
                     this.setState({ guestBoard, hostBoard, opponent, host, linkZones, duel: room.duel || null, invited: room.invited || "", inviteDeclined: !!room.inviteDeclined, boardsRetrieved: true }, () => this.maybeAutoDraw())
                     const myBoard = room[thisBoard]
 
@@ -582,6 +585,8 @@ class DraggableDuelingRoomPage extends Component {
             // Several Tributes (Elemental Burst) are checked together, before any is paid.
             const unpaid = unpaidTribute({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, steps: effect.steps, self, source: card })
             if (unpaid) throw stop(`There's nothing for "${unpaid}".`)
+            const noRoom = tokenRoom({ mine, theirs, steps: effect.steps })
+            if (noRoom) throw stop(`There's no room to ${noRoom.charAt(0).toLowerCase()}${noRoom.slice(1)}.`)
             for (const step of effect.steps) {
                 if (step.do === "fusion") {
                     // Choose the Fusion Monster, then its materials; the materials go to the graveyard.
@@ -617,6 +622,19 @@ class DraggableDuelingRoomPage extends Component {
                     done.push(describeStep(step))
                     continue
                 }
+                // Tokens (Scapegoat): placed in the free Monster Zones, in the position the card says or one you choose.
+                if (step.do === "token") {
+                    let position = step.position
+                    if (!position) position = await this.askPosition(step.token.name)
+                    if (!position) throw stop(null)
+                    const r = applyStep({ mine, theirs, step, picks: [], me, opponent: them, position, turn: this.state.duel && this.state.duel.turn, self })
+                    await this.writeBoards(r.mine, r.theirs, { mine, theirs })
+                    mine = r.mine
+                    theirs = r.theirs
+                    lastMoved = r.moved
+                    done.push(describeStep(step))
+                    continue
+                }
                 if (step.do === "detach") {
                     const slot = self && self.zone === "monsters" ? mine.m1[self.index] : null
                     const here = slot && slot.card ? slot.card : slot
@@ -643,7 +661,7 @@ class DraggableDuelingRoomPage extends Component {
                     const keys = await this.pickCards({ title: card.name, question: describeStep(step), options, n: 1, upTo: false })
                     if (!keys) throw stop(null)
                     lastPicks = options.filter(o => keys.includes(o.key))
-                    done.push(`Choose ${lastPicks.map(p => p.card.name).join(", ")}`)
+                    done.push(`${step.reveal ? "Reveal" : "Choose"} ${lastPicks.map(p => p.card.name).join(", ")}`)
                     continue
                 }
                 if (step.do === "draw") {

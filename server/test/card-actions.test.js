@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseActions, describeStep, candidates, unpaidTribute, applyStep, FIELD_ONLY, parseWhich, leavesAfterUse, fusionMaterials, matchesFilter, effectsUsableFrom, parseCount, countOf } from '../shared/card-actions.js';
+import { parseActions, describeStep, candidates, unpaidTribute, tokenRoom, applyStep, FIELD_ONLY, parseWhich, leavesAfterUse, fusionMaterials, matchesFilter, effectsUsableFrom, parseCount, countOf } from '../shared/card-actions.js';
 
 const card = (name, type, desc, extra = {}) => ({ id: name.length * 13 + desc.length, name, type, desc, ...extra });
 const steps = (c) => parseActions(c).steps.map(describeStep);
@@ -375,4 +375,32 @@ test("effects leave out monsters that are unaffected by them, but costs don't", 
   // Its own Tribute isn't stopped by another Tyrant's Temper already face-up.
   const mine = board([ox], { st: [null, { ...temper, exists: true }, ...[2, 3, 4, 5, 6].map(() => ({ card: { exists: false } }))] });
   assert.deepEqual(candidates({ mine, theirs: board(), step: steps[0], source: temper }).map((o) => o.card.name), ['Battle Ox']);
+});
+
+test('Scapegoat and Ojama Trio Special Summon Tokens, only when there is room for all of them', () => {
+  const goat = { id: 73915051, name: 'Scapegoat', type: 'Spell Card', race: 'Quick-Play', desc: 'Special Summon 4 "Sheep Tokens" (Beast/EARTH/Level 1/ATK 0/DEF 0) in Defense Position. They cannot be Tributed for a Tribute Summon. You cannot Summon other monsters the turn you activate this card (but you can Normal Set).' };
+  const step = parseActions(goat).effects[0].steps[0];
+  assert.equal(describeStep(step), 'Special Summon 4 "Sheep Tokens" (Beast/EARTH/Level 1/ATK 0/DEF 0) in Defense Position');
+  const ox = { id: 5053103, name: 'Battle Ox', type: 'Normal Monster', level: 4, atk: 1700, exists: true };
+  const out = applyStep({ mine: board([ox]), theirs: board(), step, picks: [], me: 'kaiba', opponent: 'yugi', turn: 3 });
+  const sheep = [2, 3, 4, 5].map((i) => out.mine.m1[i]);
+  assert.ok(sheep.every((c) => c.isToken && c.name === 'Sheep Token' && c.type === 'Token' && c.defensePosition && c.user === 'kaiba' && c.atk === 0 && c.level === 1));
+  assert.equal(new Set(sheep.map((c) => c.id)).size, 4, 'each Token has its own id');
+  assert.equal(out.mine.m1[1].name, 'Battle Ox');
+  assert.equal(tokenRoom({ mine: board([ox]), theirs: board(), steps: [step] }), null);
+  assert.match(tokenRoom({ mine: board([ox, ox]), theirs: board(), steps: [step] }), /needs 4 free Monster Zones/);
+  const trio = { id: 29843091, name: 'Ojama Trio', type: 'Spell Card', race: 'Normal', desc: 'Special Summon 3 "Ojama Tokens" (Beast-Type/LIGHT/Level 2/ATK 0/DEF 1000) to your opponent\'s field in Defense Position. They cannot be Tributed for a Tribute Summon.' };
+  const t = parseActions(trio).effects[0].steps[0];
+  assert.equal(t.side, 'theirs');
+  const given = applyStep({ mine: board(), theirs: board(), step: t, picks: [], me: 'kaiba', opponent: 'yugi', turn: 3 });
+  assert.deepEqual([1, 2, 3].map((i) => given.theirs.m1[i].name + ':' + given.theirs.m1[i].user + ':' + given.theirs.m1[i].def), Array(3).fill('Ojama Token:yugi:1000'));
+});
+
+test('Orbital Bombardment and Core Compression pay their costs', () => {
+  const orb = { id: 1, name: 'Orbital Bombardment', type: 'Spell Card', race: 'Normal', desc: 'Send 1 "Alien" monster from your side of the field to the Graveyard to activate this card. Destroy 1 Spell or Trap Card on the field.' };
+  const o = parseActions(orb).effects[0].steps;
+  assert.deepEqual(o.map((x) => [describeStep(x), !!x.cost]), [['Send 1 "Alien" monster you control to the graveyard', true], ['Destroy 1 Spell/Trap on the field', false]]);
+  const core = { id: 2, name: 'Core Compression', type: 'Spell Card', race: 'Normal', desc: 'Reveal 1 "Iron Core of Koa\'ki Meiru" in your hand and discard 1 "Koa\'ki Meiru" monster to activate this card. Draw 2 cards.' };
+  const c = parseActions(core).effects[0].steps;
+  assert.deepEqual(c.map((x) => [describeStep(x), !!x.cost]), [['Reveal 1 "Iron Core of Koa\'ki Meiru" card from your hand', true], ['Discard 1 "Koa\'ki Meiru" monster', true], ['Draw 2 cards', false]]);
 });

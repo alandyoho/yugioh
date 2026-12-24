@@ -220,7 +220,8 @@ const PLACES = [
   [/\bon the field or in (?:either player's|either) (?:GY|Graveyard)\b/i, ['field', 'graveyard'], 'either'],
   [/\bfrom your Extra Deck\b/i, ['extraDeck'], 'mine'],
   [/\bfrom your Deck\b/i, ['deck'], 'mine'],
-  [/\bfrom your hand\b/i, ['hand'], 'mine'],
+  [/\bfrom your hand\b|\bin your hand\b/i, ['hand'], 'mine'],
+  [/\bfrom your (?:side of the )?field\b/i, ['field'], 'mine'],
   [/\bfrom your (?:GY|Graveyard)\b/i, ['graveyard'], 'mine'],
   [/\bfrom (?:either player's|either) (?:GY|Graveyard)\b|\bin (?:either player's|either) (?:GY|Graveyard)\b/i, ['graveyard'], 'either'],
   [/\bin your opponent's (?:GY|Graveyard)\b|\bfrom your opponent's (?:GY|Graveyard)\b/i, ['graveyard'], 'theirs'],
@@ -296,6 +297,16 @@ function plainClause(c, target) {
   }
   if ((m = c.match(/^each player gains (\d+) (?:LP|Life Points)$/i))) return [{ do: 'lp', who: 'me', amount: Number(m[1]) }, { do: 'lp', who: 'opponent', amount: Number(m[1]) }];
   // "Tribute 1 monster", "Tribute 1 face-up Plant monster" (a cost, from your field)
+  // 'Special Summon 4 "Sheep Tokens" ⟪Beast|EARTH|1|0|0⟫ in Defense Position' (Scapegoat), '... 3
+  // "Ojama Tokens" ⟪...⟫ to your opponent's field in Defense Position' (Ojama Trio).
+  if ((m = c.match(/^Special Summon (\d|an?|one|two|three|four|five) "([^"]+?) Tokens?" ⟪([^|]+)\|([^|]+)\|(\d+)\|(\d+)\|(\d+)⟫(?: to your opponent's (?:field|side of the field))?(?: in (face-up )?(Attack|Defense) Position)?$/i))) {
+    const name = `${m[2]} Token`;
+    return {
+      do: 'token', n: NUMBERS[m[1].toLowerCase()], side: /opponent's/i.test(c) ? 'theirs' : 'mine',
+      token: { name, race: m[3].trim(), attribute: m[4], level: Number(m[5]), atk: Number(m[6]), def: Number(m[7]) },
+      position: m[9] ? m[9].toLowerCase() : null,
+    };
+  }
   // "All face-up monsters on the field that you own are unaffected by other Trap Cards" (Tyrant's
   // Temper): lasts while the card is face-up, applied by shared/restrictions.js (isUnaffected).
   if (/^All face-up monsters(?: on the field that you own|, except for Effect Monsters,) are unaffected by other (?:Spell|Trap|Spell\/Trap) (?:Cards|effects)$/i.test(c)) {
@@ -307,6 +318,14 @@ function plainClause(c, target) {
     const pick = pickOf(m[3].replace(/\bcurrently\s+/i, ''), { from: ['field'] });
     if (!pick || !pick.all || !pick.from.every((z) => z === 'monsters')) return null;
     return { do: 'gain', stat: m[1].toLowerCase(), totalOf: m[2].toLowerCase(), pick };
+  }
+  // 'Reveal 1 "Iron Core of Koa'ki Meiru" in your hand and discard 1 "Koa'ki Meiru" monster'
+  // (Core Compression): the card to reveal has to be there; then the discard.
+  if ((m = c.match(/^reveal (.+?) and (discard .+)$/i))) {
+    const pick = pickOf(m[1]);
+    const rest = clause(m[2], target);
+    if (!pick || pick.side !== 'mine' || !pick.from.every((z) => z === 'hand') || !rest) return null;
+    return [{ do: 'choose', pick, cost: true, reveal: true }, ...(Array.isArray(rest) ? rest : [rest])];
   }
   // "Tribute 1 each of WIND, WATER, FIRE, and EARTH monsters" (Elemental Burst): one Tribute per kind.
   if ((m = c.match(/^Tribute 1 each of (.+) monsters$/i))) {
@@ -584,7 +603,13 @@ export function parseActions(card) {
   // Leave out notes in brackets, material lines and the "You can only use this effect once per turn" rules.
   // "(from your hand)" says where an effect is used from: kept as a marker, the rest of the notes in
   // brackets go.
-  let text = card.desc.replace(/\(from your (hand|GY|Graveyard)(?: or (?:GY|Graveyard|hand))?\)/gi, (m) => ` ⟨${/hand/i.test(m) ? 'hand' : ''}${/GY|Graveyard/i.test(m) ? 'gy' : ''}⟩ `)
+  // A Token's stats ('"Sheep Tokens" (Beast/EARTH/Level 1/ATK 0/DEF 0)') are kept as a marker,
+  // ⟪race|attribute|level|atk|def⟫, before the notes in brackets go.
+  let text = card.desc.replace(/("[^"]+ Tokens?")\s*\(([^)]+)\)/g, (all, name, stats) => {
+    const m = stats.match(/^\s*([A-Za-z -]+?)(?:-Type)?\s*\/\s*(DARK|LIGHT|EARTH|WATER|FIRE|WIND|DIVINE)\s*\/\s*(?:Level|LEVEL) (\d+)\s*\/\s*ATK (\d+)\s*\/\s*DEF (\d+)\s*$/);
+    return m ? `${name} ⟪${m[1]}|${m[2]}|${m[3]}|${m[4]}|${m[5]}⟫` : all;
+  });
+  text = text.replace(/\(from your (hand|GY|Graveyard)(?: or (?:GY|Graveyard|hand))?\)/gi, (m) => ` ⟨${/hand/i.test(m) ? 'hand' : ''}${/GY|Graveyard/i.test(m) ? 'gy' : ''}⟩ `)
     .replace(/\([^)]*\)/g, ' ').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim();
   // The material line ("1 Tuner + 1+ non-Tuner monsters", "\"A\" + \"B\""): up to the monsters or
   // the closing quote, not into the first effect ("When this card is Synchro Summoned:").
@@ -593,7 +618,7 @@ export function parseActions(card) {
   // as a sentence of its own is the cost of the next.
   // "Tribute 1 monster to activate this card. Destroy ..." (Tyrant's Temper, Elemental Burst): the
   // cost of the sentence after it.
-  text = text.replace(/^((?:Tribute|Send|Discard|Banish|Remove from play) [^.;:]*?) to activate this card\.\s+(?=[A-Z])/, '$1; ');
+  text = text.replace(/^((?:Tribute|Send|Discard|Banish|Remove from play|Reveal) [^.;:]*?) to activate this card\.\s+(?=[A-Z])/, '$1; ');
   text = text.replace(/^(Tribute (?:\d+|one|two)\b[^.;:]*)\.\s+(?=[A-Z])/, '$1; ');
   // "activate 1 of these effects. ● A. ● B.": each bullet is an effect of its own, after any cost
   // that comes before the choice ("discard 1 card, then activate 1 of these effects").
@@ -797,9 +822,13 @@ function describeStepOnly(step) {
 function describePlain(step) {
   if (step.do === 'detach') return `Detach ${plural(step.n, 'material')} from this card`;
   if (step.do === 'lasting') return `${step.text}, while this card is face-up`;
+  if (step.do === 'token') {
+    const t = step.token;
+    return `Special Summon ${step.n === 1 ? `1 "${t.name}"` : `${step.n} "${t.name}s"`} (${t.race}/${t.attribute}/Level ${t.level}/ATK ${t.atk}/DEF ${t.def})${step.side === 'theirs' ? " to your opponent's field" : ''}${step.position ? ` in ${step.position === 'defense' ? 'Defense' : 'Attack'} Position` : ''}`;
+  }
   if (step.do === 'gain') return `This card gains ${step.stat.toUpperCase()} equal to the total ${step.totalOf.toUpperCase()} of ${describeWhich(step.pick)} ${describeFrom(step.pick)}`;
   if (step.do === 'level') return `The Levels of all ${step.ofWords} monsters on the field become the Level of ${describeWhich(step.pick)} ${describeFrom(step.pick)}, until the End Phase`;
-  if (step.do === 'choose') return `Choose ${describeWhich(step.pick)} ${describeFrom(step.pick)}`;
+  if (step.do === 'choose') return `${step.reveal ? 'Reveal' : 'Choose'} ${describeWhich(step.pick)} ${describeFrom(step.pick)}`;
   if (step.do === 'lp' && step.equalTo) {
     const what = `${step.original ? 'the original ' : ''}${step.equalTo.toUpperCase()} of the chosen card`;
     if (step.who === 'opponent') return `Inflict damage to your opponent equal to ${what}`;
@@ -907,6 +936,19 @@ const leaving = (card) => {
   for (const key of FIELD_ONLY) delete out[key];
   return out;
 };
+// A Token's id: a number no card has (card ids are 8 digits), unique on the field.
+// The turn and zone keep it apart from the other Tokens on the field.
+const tokenId = (turn, side, zone) => 1e9 + ((Number(turn) || 0) % 100000) * 100 + (side === 'theirs' ? 50 : 0) + zone;
+// Whether an effect's Tokens fit: the first Token step there isn't room for, in words, or null.
+export function tokenRoom({ mine, theirs, steps }) {
+  for (const step of steps) {
+    if (step.do !== 'token') continue;
+    const board = step.side === 'theirs' ? theirs : mine;
+    const free = SLOTS.filter((i) => !exists(cardIn(board && board.m1 && board.m1[i]))).length;
+    if (free < step.n) return `${describeStep(step)} (it needs ${step.n} free Monster Zones)`;
+  }
+  return null;
+}
 const copy = (board) => ({
   ...board,
   m1: [...(board.m1 || [])], st: [...(board.st || [])],
@@ -927,6 +969,26 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
   const ownerSide = (card, fallback) => (card.user === me ? 'mine' : card.user === opponent ? 'theirs' : fallback);
   const toDeck = [];
   const result = { toDeck, summoned: [], placed: [], moved: 0, full: false };
+  // Tokens: new monsters in the free Monster Zones of that side (tokenRoom says whether they fit).
+  if (step.do === 'token') {
+    const side = step.side === 'theirs' ? 'theirs' : 'mine';
+    const owner = side === 'mine' ? me : opponent;
+    const free = SLOTS.filter((i) => !exists(cardIn(boards[side].m1[i])));
+    free.slice(0, step.n).forEach((i) => {
+      const t = step.token;
+      boards[side].m1[i] = {
+        id: tokenId(turn, side, i), name: t.name, type: 'Token', frameType: 'token', isToken: true,
+        race: t.race, attribute: t.attribute, level: t.level, atk: t.atk, def: t.def, desc: '',
+        card_images: [{ image_url: '', image_url_small: '' }],
+        exists: true, set: false, defensePosition: step.position === 'defense' || (!step.position && position === 'defense'),
+        specialSummoned: true, summonedTurn: turn, ...(owner ? { user: owner } : {}),
+      };
+      result.summoned.push(t.name);
+      result.placed.push({ index: i, id: boards[side].m1[i].id });
+    });
+    result.moved = Math.min(step.n, free.length);
+    return { mine: boards.mine, theirs: boards.theirs, ...result };
+  }
   // picks: the monsters whose ATK (or DEF) is added up; self: where this card is.
   if (step.do === 'gain') {
     const total = picks.reduce((n, p) => n + (Number(p.card && p.card[step.totalOf]) || 0), 0);
@@ -989,7 +1051,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
     if (step.to === 'hand') boards[owner].hand.push(leaving(card));
     else if (step.to === 'graveyard') boards[owner].graveyard.push(leaving(card));
     else if (step.to === 'banished') boards[owner].banishedZone.push(leaving(card));
-    else if (step.to === 'deck') toDeck.push({ side: owner, card: leaving(card) });
+    else if (step.to === 'deck') { if (!card.isToken) toDeck.push({ side: owner, card: leaving(card) }); }
     else if (step.to === 'field') {
       const zone = SLOTS.find((i) => !exists(cardIn(boards.mine.m1[i])));
       if (!zone) { result.full = true; boards[owner].graveyard.push(leaving(card)); continue; }

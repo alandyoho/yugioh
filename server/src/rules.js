@@ -216,10 +216,17 @@ export function applySummonTurnRule(previous, next) {
 }
 
 // A monster's own original ATK change (card.originalAtk) lasts only while it's on the field: a
-// card in the hand, graveyard or banished has its printed ATK again.
+// card in the hand, graveyard or banished has its printed ATK again. A Token (card.isToken, made
+// by an effect such as Scapegoat's) that leaves the field is gone.
 export function applyLeftFieldRule(next) {
   let out = next;
   for (const board of ['hostBoard', 'guestBoard']) {
+    for (const pile of ['hand', 'graveyard', 'banishedZone']) {
+      const list = out && out[board] && out[board][pile];
+      if (Array.isArray(list) && list.some((c) => c && c.isToken)) {
+        out = { ...out, [board]: { ...out[board], [pile]: list.filter((c) => !(c && c.isToken)) } };
+      }
+    }
     for (const pile of ['hand', 'graveyard', 'banishedZone']) {
       const list = out && out[board] && out[board][pile];
       const onlyThere = (c) => c && FIELD_ONLY.some((k) => c[k] != null);

@@ -176,3 +176,14 @@ test("unaffected by Spells or Traps: the card's own text, Tyrant's Temper and No
   assert.equal(isUnaffected(imp, { by: darkHole, own: other, other: own }), true);
   assert.equal(isUnaffected({ ...ox, type: 'Effect Monster' }, { by: darkHole, own, other }), false);
 });
+
+test("Scapegoat's lock: no Summons that turn, but Setting is fine", () => {
+  const goat = { id: 73915051, name: 'Scapegoat', type: 'Spell Card', desc: 'Special Summon 4 "Sheep Tokens" (Beast/EARTH/Level 1/ATK 0/DEF 0) in Defense Position. You cannot Summon other monsters the turn you activate this card (but you can Normal Set).' };
+  assert.deepEqual(restrictionsOf(goat).locksWhenUsed, ['noSummon']);
+  const duel = { turn: 5, locks: locksFromUsing(goat, { by: 'kaiba', turn: 5 }) };
+  const ox = { id: 9, name: 'Battle Ox', type: 'Normal Monster', desc: '' };
+  assert.equal(summonProblems(ox, { how: 'normal', duel, username: 'kaiba' }).length, 1);
+  assert.equal(summonProblems(ox, { how: 'special', duel, username: 'kaiba' }).length, 1);
+  assert.equal(summonProblems(ox, { how: 'set', duel, username: 'kaiba' }).length, 0);
+  assert.equal(summonProblems(ox, { how: 'normal', duel, username: 'yugi' }).length, 0, "only the player who used it");
+});
