@@ -16,6 +16,7 @@
 //   GET    /cards/search?q=&type=&limit=&offset=&sort=&<filters>    search the card library (cardSearch.js)
 //   GET    /cards/filters?type=                             the values its filters can take
 //   GET    /tokens                                          the Token pictures a deck can pick (tokens.js)
+//   POST   /duel/rematch  { host, username }                ask for another duel once one is over (rematch.js)
 //   GET    /starter-decks                                   Starter and Structure Decks to copy (starterDecks.js)
 //   GET    /starter-decks/:id                               one of them, card by card
 //   POST   /starter-decks/:id/copy  { name? }               copy it into your decks; answers { deck: name }
@@ -46,6 +47,7 @@ import { recordReplay, replayFor, REPLAYS } from './replay.js';
 import { roomFor, liveDuels } from './spectate.js';
 import { DECKS, deckId, applyDeckRequest, DeckError } from './duelDecks.js';
 import { createTokens } from './tokens.js';
+import { applyRematch, RematchError } from './rematch.js';
 import { createLimiter, DEFAULT_LIMITS, LimitError } from './limits.js';
 import { createCardSearch } from './cardSearch.js';
 import { createStarterDecks } from './starterDecks.js';
@@ -515,6 +517,28 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       launchBot(username, `http://127.0.0.1:${req.socket.localPort}`);
       log.log(`Started the practice bot for ${username}'s room`);
       return send(res, 202, { ok: true });
+    }
+
+    // ---- rematches (rematch.js) ----
+    // Asks for another duel in the same room once this one is over; the second player to ask starts it.
+    if (req.method === 'POST' && url.pathname === '/duel/rematch') {
+      const me = requireUser();
+      const { host, username } = await readJson(req);
+      ownProfile(me, username);
+      if (typeof host !== 'string' || !host || host.includes('/')) throw new HttpError(400, 'host is required');
+      try {
+        const out = db.transaction(() => {
+          const result = applyRematch(db.getDocument('rooms', host), username);
+          db.putDocument('rooms', host, result.room);
+          return result;
+        });
+        notify('rooms', host);
+        if (out.started) log.log(`Rematch started in ${host}'s room`);
+        return send(res, 200, { started: out.started, waitingFor: out.waitingFor });
+      } catch (err) {
+        if (err instanceof RematchError) throw new HttpError(err.status, err.message);
+        throw err;
+      }
     }
 
     // ---- push notifications (push.js) ----

@@ -68,7 +68,7 @@ function ownerOf(room, board) {
   return board === 'hostBoard' ? room.host : room.opponent;
 }
 
-function newDuel(room, now, random) {
+export function newDuel(room, now, random) {
   const coin = random() < 0.5 ? 'heads' : 'tails';
   // Heads: the host goes first.
   const firstPlayer = coin === 'heads' ? room.host : room.opponent;

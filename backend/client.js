@@ -290,6 +290,10 @@ export async function duelDeck(body) {
 
 // Push notifications (see the server's /push endpoints): where to reach this phone, and a
 // nudge to a friend's phones once a duel invite is in place.
+// Asks for another duel in a finished duel's room (the server's rematch.js): { started, waitingFor }.
+export async function requestRematch({ host, username }) {
+  return request('POST', '/duel/rematch', { body: { host, username } });
+}
 export async function registerPushToken(token, username) {
   return request('POST', '/push/register', { body: { token, username } });
 }
