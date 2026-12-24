@@ -117,6 +117,8 @@ function describeRow(name, zone, before = [], after = []) {
     if (moved !== -1) { removed.splice(moved, 1); continue; }
     if (zone === 'm1') {
       if (card.set) lines.push(`${name} set a monster.`);
+      // A monster that belongs to the other player (Number 11: Big Eye, Change of Heart).
+      else if (card.controlTaken) lines.push(`${name} took control of ${card.name}.`);
       else if (Array.isArray(card.xyzMaterials) && card.xyzMaterials.length) lines.push(`${name} Xyz Summoned ${card.name}.`);
       else lines.push(`${name} summoned ${card.name}${card.defensePosition ? ' in Defense Position' : ''}.`);
     } else if (card.set) {

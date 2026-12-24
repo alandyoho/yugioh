@@ -161,3 +161,81 @@ test('ties Call of the Haunted to its monster and marks monsters banished when t
   assert.equal(r.mine.m1[1].banishWhenLeaves, true);
   assert.deepEqual(r.placed, [{ index: 1, id: 18 }]);
 });
+
+// ---- William's second round of notes: summons with a cost, once-per-turn field effects ----
+const wcard = (name, type, desc, extra = {}) => ({ id: name.length * 13, name, type, desc, frameType: /Xyz/.test(type) ? 'xyz' : /Synchro/.test(type) ? 'synchro' : 'effect', exists: false, set: false, defensePosition: false, ...extra });
+const REDOX = wcard('Redox, Dragon Ruler of Boulders', 'Effect Monster', 'If this card is in your hand or Graveyard: You can banish a total of 2 EARTH and/or Dragon-Type monsters from your hand and/or Graveyard, except this card; Special Summon this card. During your opponent\'s End Phase, if this card was Special Summoned: Return it to the hand.', { race: 'Dragon', attribute: 'EARTH', level: 7 });
+const SU = wcard('Hieratic Dragon of Su', 'Effect Monster', 'You can Special Summon this card (from your hand) by Tributing 1 "Hieratic" monster. Once per turn: You can Tribute 1 "Hieratic" monster, except this card, from your hand or your side of the field, to target 1 Spell/Trap Card your opponent controls; destroy that target. When this card is Tributed: Special Summon 1 Dragon-Type Normal Monster from your hand, Deck, or Graveyard, and make its ATK and DEF 0.', { race: 'Dragon', attribute: 'LIGHT', level: 5 });
+
+test('the Dragon Rulers banish 2 EARTH and/or Dragon monsters from the hand or graveyard, not themselves', () => {
+  const [summon] = effectsUsableFrom(REDOX, 'graveyard');
+  assert.ok(summon, 'usable from the graveyard');
+  assert.ok(effectsUsableFrom(REDOX, 'hand').includes(summon), 'and from the hand');
+  const [cost, self] = summon.steps;
+  assert.equal(cost.cost, true);
+  assert.equal(cost.to, 'banished');
+  assert.deepEqual(cost.pick.from, ['hand', 'graveyard']);
+  assert.equal(cost.pick.n, 2);
+  assert.ok(self.pick.self && self.to === 'field');
+  const dragon = { id: 1, name: 'Tidal', type: 'Effect Monster', race: 'Dragon', attribute: 'WATER' };
+  const rock = { id: 2, name: 'Rock', type: 'Normal Monster', race: 'Rock', attribute: 'EARTH' };
+  const spellcaster = { id: 3, name: 'Wizard', type: 'Normal Monster', race: 'Spellcaster', attribute: 'DARK' };
+  const mine = { m1: [], st: [], hand: [dragon], graveyard: [{ ...REDOX }, rock, spellcaster], banishedZone: [] };
+  const names = candidates({ mine, theirs: { m1: [], st: [], hand: [], graveyard: [], banishedZone: [] }, step: cost, self: { side: 'mine', zone: 'graveyard', index: 0, id: REDOX.id, card: REDOX } }).map((o) => o.card.name).sort();
+  assert.deepEqual(names, ['Rock', 'Tidal']);
+  assert.match(describeStep(cost), /2 EARTH and\/or Dragon monsters from your hand or graveyard, except this card/);
+});
+
+test('Hieratic Dragon of Su: its summon Tributes from the field; its once-per-turn effect from the hand or field, not itself', () => {
+  const [summon] = effectsUsableFrom(SU, 'hand');
+  assert.equal(summon.steps[0].tribute, true);
+  assert.deepEqual(summon.steps[0].pick.from, ['monsters']);
+  const [destroy] = effectsUsableFrom(SU, 'monsters');
+  assert.ok(destroy, 'the field effect is read');
+  const [tribute, target] = destroy.steps;
+  assert.deepEqual(tribute.pick.from, ['hand', 'monsters']);
+  assert.equal(tribute.pick.notSelf, true);
+  assert.equal(target.destroy, true);
+  assert.equal(target.pick.side, 'theirs');
+  const empty = () => ({ card: { exists: false } });
+  const tefnuit = { id: 7, name: 'Hieratic Dragon of Tefnuit', type: 'Effect Monster', exists: true };
+  const mine = { m1: [empty(), { ...SU, exists: true }, tefnuit, empty(), empty(), empty()], st: [], hand: [{ ...tefnuit, id: 8 }], graveyard: [], banishedZone: [] };
+  const options = candidates({ mine, theirs: { m1: [], st: [], hand: [], graveyard: [], banishedZone: [] }, step: tribute, self: { side: 'mine', zone: 'monsters', index: 1, id: SU.id, card: SU } });
+  assert.deepEqual(options.map((o) => `${o.zone}:${o.card.id}`).sort(), ['hand:8', 'monsters:7']);
+});
+
+test('Number 11: Big Eye takes control of the target as it is; Scrap Dragon destroys one card on each side', () => {
+  const bigEye = wcard('Number 11: Big Eye', 'XYZ Monster', '2 Level 7 monsters\nOnce per turn: You can detach 1 material from this card, then target 1 monster your opponent controls; take control of that monster. This card cannot attack the turn this effect is activated.');
+  const [take] = parseActions(bigEye).effects;
+  const step = take.steps[1];
+  assert.equal(step.control, true);
+  const empty = () => ({ card: { exists: false } });
+  const dm = { id: 9, name: 'Dark Magician', type: 'Normal Monster', user: 'kaiba', exists: true, set: false, defensePosition: true };
+  const r = applyStep({ mine: { m1: [empty(), empty(), empty(), empty(), empty(), empty()], st: [], hand: [], graveyard: [], banishedZone: [] }, theirs: { m1: [empty(), empty(), dm, empty(), empty(), empty()], st: [], hand: [], graveyard: [], banishedZone: [] }, step, picks: [{ side: 'theirs', zone: 'monsters', index: 2, card: dm }], me: 'yugi', opponent: 'kaiba' });
+  assert.equal(r.theirs.m1[2].card.exists, false);
+  const mine = r.mine.m1.find((c) => c.exists);
+  assert.equal(mine.name, 'Dark Magician');
+  assert.equal(mine.user, 'kaiba');
+  assert.equal(mine.defensePosition, true, 'keeps its position');
+  assert.equal(mine.controlTaken, true);
+  assert.equal(describeStep(step), 'Take control of 1 monster your opponent controls');
+  const enemyController = wcard('Enemy Controller', 'Spell Card', 'Tribute 1 monster, then target 1 face-up monster your opponent controls; take control of it until the End Phase.');
+  assert.equal(parseActions(enemyController).effects.length, 0, 'control until the End Phase is left to the player');
+  const scrap = wcard('Scrap Dragon', 'Synchro Monster', '1 Tuner + 1+ non-Tuner monsters\nOnce per turn: You can target 1 card you control and 1 card your opponent controls; destroy them.');
+  const steps = parseActions(scrap).effects[0].steps;
+  assert.deepEqual(steps.map((s) => s.pick.side), ['mine', 'theirs']);
+  assert.ok(steps.every((s) => s.destroy));
+});
+
+test('a cost before ";" stops the effect when it cannot be paid', () => {
+  const card = wcard('Gagagadraw', 'Spell Card', 'Banish 3 "Gagaga" monsters from your Graveyard; draw 2 cards.');
+  const [banish] = parseActions(card).effects[0].steps;
+  assert.equal(banish.cost, true);
+});
+
+test('"in any Graveyard" counts both graveyards (Colossal Fighter)', () => {
+  const spec = parseCount('Warrior-Type monster in any Graveyard');
+  assert.deepEqual(spec.places, [{ zone: 'graveyard', side: 'mine' }, { zone: 'graveyard', side: 'theirs' }]);
+  const w = { type: 'Normal Monster', race: 'Warrior' };
+  assert.equal(countOf(spec, { mine: { graveyard: [w, w] }, theirs: { graveyard: [w, { type: 'Spell Card' }] } }), 3);
+});
