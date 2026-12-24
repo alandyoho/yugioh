@@ -5,6 +5,7 @@
 // player's Field Zone is destroyed and goes to that player's graveyard. (Replacing your own is
 // handled by the duel screens, which already send the old card to the graveyard.)
 
+import { applyTurnRecord } from '../shared/turn-locks.js';
 import { applyDuelRules } from './duel.js';
 import { FIELD_ONLY, endPhaseReturn } from '../shared/card-actions.js';
 import { applyCounterRule } from '../shared/counters.js';
@@ -344,5 +345,5 @@ export function applyNegationRule(next) {
 
 export function applyRoomRules(previous, next, options) {
   const linked = applyBondRule(previous, next);
-  return applyActivationWindow(previous, applySummonWindow(previous, applyNegationRule(applyEndPhaseRule(previous, applyDuelRules(previous, applyUpkeepRule(previous, applyChainRule(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, linked))))))))), options)))));
+  return applyTurnRecord(previous, applyActivationWindow(previous, applySummonWindow(previous, applyNegationRule(applyEndPhaseRule(previous, applyDuelRules(previous, applyUpkeepRule(previous, applyChainRule(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, linked))))))))), options))))));
 }

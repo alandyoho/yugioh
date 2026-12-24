@@ -17,6 +17,7 @@
 //
 //   node scripts/coverage-report.js [--cards=path/to/cards.json] [--out=dir] [--no-decks]
 
+import { turnLocksOf, NAME_LOCK } from '../shared/turn-locks.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -129,6 +130,8 @@ export function coverageOf(card) {
     const piece = { ...card, id: `${card.id}#${i}`, desc: s };
     const acts = parseActions(piece);
     if (counterRules(piece).length || lpRules(piece).length || upkeepOf(piece)) return true;
+    // The turn's restrictions the server keeps (shared/turn-locks.js).
+    if (turnLocksOf(piece).length) return true;
     // Rules the whole card's reading uses: counter costs for its bullets, the Gemini reminder,
     // "once while this card is face-up", Tokens that can't be Tributed.
     if (removesCounters && /^You can remove (?:any number of )?.*Counters? from .* to activate/i.test(s)) return true;
@@ -143,7 +146,7 @@ export function coverageOf(card) {
   // Material lines ("2 Level 4 monsters") and summoning conditions aren't effects to carry out.
   const leftover = rest.filter((s) => kindsOf(s).length && !/^\d+ (?:Level|\+|"|[A-Z])/.test(s) && !/^Equip only to/i.test(s));
   // What's left of a sentence the app carries out (", but banish it during the End Phase").
-  for (const effect of actions.effects) if (effect.note) leftover.push(kindsOf(effect.note).length ? effect.note : 'cannot');
+  for (const effect of actions.effects) if (effect.note && !NAME_LOCK.test(effect.note)) leftover.push(kindsOf(effect.note).length ? effect.note : 'cannot');
 
   if (handled.length) {
     const left = [...new Set(leftover.flatMap(kindsOf))].filter((k) => k !== 'Summon condition');

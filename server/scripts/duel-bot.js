@@ -18,7 +18,9 @@ import { findSummonResponses, paySummonResponse, summonLink } from '../shared/su
 import { findActivationResponses, payResponse, linkFor, activationKind } from '../shared/activation-responses.js';
 import { lockedOut } from '../shared/lockdown.js';
 import { resolveUpkeep } from '../shared/upkeep.js';
-import { phaseProblem } from '../shared/restrictions.js';
+import { phaseProblem, summonProblems } from '../shared/restrictions.js';
+import { lockProblems, effectActions, NAME_LOCK } from '../shared/turn-locks.js';
+import { HAND_TRAPS, handTrapEffect, handTrapProblem, handTrapLock, maxxDraws } from '../shared/hand-traps.js';
 import { SLOTS, atk, battle, chooseSummon, chooseExtraSummon, usableEffect, planEffect, runEffect, chooseAttack, choosePositionChanges } from './bot-brain.js';
 import { withCurrentStats, battleStats } from '../shared/stats.js';
 import { findBattleTricks, useBattleTrick } from '../shared/battle-tricks.js';
@@ -165,7 +167,7 @@ async function answerSummon(pending) {
   if (!option) { log('No response to the Summon.'); return patch({ 'duel.pendingSummon': null, 'duel.event': { by: BOT, kind: 'noSummonResponse' } }); }
   const paid = paySummonResponse({ option, responder: structuredClone(latest.guestBoard) });
   const fields = { 'duel.pendingSummon': null, 'duel.pendingActivation': summonLink({ option, by: BOT, board: 'guestBoard', pending, turn: latest.duel.turn }) };
-  for (const key of ['st', 'graveyard', 'lifePoints']) fields[`guestBoard.${key}`] = paid[key];
+  for (const key of ['st', 'm1', 'graveyard', 'lifePoints']) fields[`guestBoard.${key}`] = paid[key];
   log(`Responded with ${option.card.name}.`);
   return patch(fields);
 }
@@ -194,6 +196,7 @@ async function useTriggers(before, tributed = []) {
   if (before) found.push(...findTriggers(before, latest, { me: BOT, board: 'guestBoard' }));
   for (const { card, effect, self } of found) {
     if (over() || usedAlready(latest.duel, BOT, card, effect, self) || usedWhileUp(effect, { ...self, card })) continue;
+    if (effectBlocked(card, effect)) continue;
     if (effect.steps.length === 1 && effect.steps[0].do === 'special') { await useSpecial(card, effect.steps[0].name, { ...self, card }); continue; }
     const plan = await planEffect({ card, effect, mine: structuredClone(latest.guestBoard), theirs: structuredClone(latest.hostBoard), self: { ...self, card }, me: BOT, opponent: HOST, mainDeck: botDeck, extraDeck: botExtra });
     if (!plan || plan.gain <= 0) { log(`${card.name}'s effect isn't worth it now.`); continue; }
@@ -224,6 +227,64 @@ async function useSpecial(card, name, self) {
   } catch (err) {
     log(`${name} failed:`, err.message);
   }
+}
+
+// Hand traps (shared/hand-traps.js), in your turn: Droll & Lock Bird once you've added a card from
+// your Deck to your hand; Maxx "C" once you've started Special Summoning (it draws for the ones
+// after). Then Maxx "C"'s draws.
+const didIn = (room, user) => (room && room.duel && room.duel.did && room.duel.did.turn === room.duel.turn && room.duel.did[user]) || {};
+async function handTraps(before) {
+  if (over() || !latest.duel || latest.duel.turnPlayer !== HOST) return;
+  const hand = latest.guestBoard.hand || [];
+  const droll = hand.find((c) => c.name === 'Droll & Lock Bird');
+  if (droll && (didIn(latest, HOST).deckAdds || 0) > (didIn(before, HOST).deckAdds || 0)) await useHandTrap(droll);
+  const maxx = hand.find((c) => c.name === 'Maxx "C"');
+  if (maxx && latest.duel.phase === 'main1' && (didIn(latest, HOST).specialEvents || 0) > 0) await useHandTrap(maxx);
+  const draws = maxxDraws({ duel: latest.duel, me: BOT, them: HOST });
+  if (draws) {
+    for (let i = 0; i < draws.n; i++) {
+      const r = await deckRequest('draw', { reason: 'effect' }).catch(() => null);
+      if (r) botDeck = r.mainDeck || botDeck;
+    }
+    await patch({ 'duel.locks': draws.locks });
+    log(`Maxx "C": drew ${draws.n} card${draws.n === 1 ? '' : 's'}.`);
+  }
+}
+async function useHandTrap(card) {
+  const effect = handTrapEffect(card);
+  if (handTrapProblem(card, { duel: latest.duel, me: BOT, them: HOST })) return;
+  const index = latest.guestBoard.hand.findIndex((c) => c.id === card.id);
+  if (index < 0 || usedAlready(latest.duel, BOT, card, effect, { zone: 'hand', index })) return;
+  const me = structuredClone(latest.guestBoard);
+  me.hand.splice(index, 1);
+  me.graveyard.push(asGraveCard(card));
+  await patch({ 'guestBoard.hand': me.hand, 'guestBoard.graveyard': me.graveyard });
+  const self = { side: 'mine', zone: 'graveyard', index: me.graveyard.length - 1, id: card.id, card };
+  const negated = await negatedByYou(card, self);
+  const duel = latest.duel;
+  const fields = { 'duel.event': { by: BOT, kind: 'effect', name: card.name, steps: [HAND_TRAPS[card.name]] } };
+  if (!negated) fields['duel.locks'] = [...(duel.locks || []).filter((l) => l && l.turn === duel.turn), handTrapLock(card, { duel, me: BOT, them: HOST })];
+  const used = useEntry(duel, BOT, card, effect, { zone: 'hand', index });
+  if (used) fields['duel.used'] = [...(duel.used || []).filter((u) => u && (u.duel || u.turn === duel.turn)), used];
+  await patch(fields);
+  log(negated ? `${card.name} was negated.` : `Used ${card.name}.`);
+}
+
+// The turn's restrictions (shared/turn-locks.js, restrictions.js): whether they stop the bot
+// using this effect, or Summoning this monster this way ('normal', 'set' or 'special').
+function effectBlocked(card, effect) {
+  const problems = lockProblems(latest, BOT, { kind: 'activate', card });
+  for (const kind of effectActions(effect)) {
+    problems.push(...lockProblems(latest, BOT, { kind }));
+    if (kind === 'special') problems.push(...summonProblems({ name: 'a monster', type: 'Effect Monster' }, { how: 'special', boards: [latest.guestBoard, latest.hostBoard], duel: latest.duel, username: BOT }).filter((p) => /^You activated/.test(p)));
+  }
+  if (problems.length) log(`Not using ${card.name}: ${problems[0]}`);
+  return problems.length > 0;
+}
+function summonBlocked(card, how) {
+  const problems = [...lockProblems(latest, BOT, { kind: how, card }), ...summonProblems(card, { how, boards: [latest.guestBoard, latest.hostBoard], duel: latest.duel, username: BOT }).filter((p) => /^You activated/.test(p))];
+  if (problems.length) log(`Not Summoning ${card.name}: ${problems[0]}`);
+  return problems.length > 0;
 }
 
 // ---- Damage Step tricks (Honest, Rush Recklessly...) ----
@@ -300,6 +361,7 @@ async function extraSummons() {
     const me = structuredClone(latest.guestBoard);
     const choice = chooseExtraSummon({ me, them: latest.hostBoard, extra: botExtra });
     if (!choice) return;
+    if (summonBlocked(choice.card, 'special')) return;
     const { card, kind, materials } = choice;
     const taken = await deckRequest('take', { pile: 'extraDeck', id: card.id }).catch(() => ({}));
     if (!taken.card) { log(`Couldn't take ${card.name} from the Extra Deck.`); return; }
@@ -381,6 +443,7 @@ async function carryOut(card, effect, self, me) {
   if (!asked) { log(`${card.name} couldn't be carried out.`); return null; }
   if (asked.negated) return null;
   me = structuredClone(latest.guestBoard);
+  const handBefore = new Set((me.hand || []).map((c) => c && c.id));
   const r = await runEffect({ card, effect: asked.rest, mine: me, theirs: structuredClone(latest.hostBoard), self, me: BOT, opponent: HOST, io, decks, turn: latest.duel && latest.duel.turn });
   if (r) r.done = [...asked.paid, ...r.done];
   if (!r || !r.done.length) { log(`${card.name} couldn't be carried out.`); return null; }
@@ -391,6 +454,11 @@ async function carryOut(card, effect, self, me) {
   }
   fields['duel.event'] = { by: BOT, kind: 'effect', name: card.name, steps: r.done.map(describeStep) };
   const duel = latest.duel;
+  // Sangan: no cards with the name of the card it added, for the rest of the turn (shared/turn-locks.js).
+  if (duel && effect.note && NAME_LOCK.test(effect.note)) {
+    const names = [...new Set((r.mine.hand || []).filter((c) => c && !handBefore.has(c.id)).map((c) => c.name))];
+    if (names.length) fields['duel.locks'] = [...(duel.locks || []).filter((l) => l && l.turn === duel.turn), { by: BOT, turn: duel.turn, kind: 'name', names, source: card.name }];
+  }
   const used = duel ? useEntry(duel, BOT, card, effect, self) : null;
   if (used) fields['duel.used'] = [...(duel.used || []).filter((u) => u && (u.duel || u.turn === duel.turn)), used];
   const once = markWhileUp(r.mine, effect, self);
@@ -473,6 +541,7 @@ async function useGoodSpells() {
     for (const card of me.hand) {
       const effect = usableEffect(card);
       if (!effect || lockedOut(latest, card) || usedAlready(latest.duel, BOT, card, effect, { zone: 'spelltraps', index: slot })) continue;
+      if (effectBlocked(card, effect)) continue;
       const placed = structuredClone(me);
       placed.hand.splice(placed.hand.findIndex((c) => c.id === card.id), 1);
       placed.st[slot] = { ...card, exists: true, set: false, spent: true };
@@ -522,7 +591,7 @@ async function playTurn(duel) {
   await useGoodSpells();
   me = structuredClone(latest.guestBoard);
   const summon = chooseSummon({ me, them: latest.hostBoard });
-  if (summon) {
+  if (summon && !summonBlocked(summon.card, summon.set ? 'set' : 'normal')) {
     const { card, set, tributes } = summon;
     const beforeSummon = structuredClone(latest);
     const tributedCards = tributes.map((i) => me.m1[i]).filter((c) => c && c.exists);
@@ -735,6 +804,7 @@ async function reactToYourMoves() {
   const before = watched;
   watched = latest;
   if (tookBack(before, latest)) return;
+  try { await handTraps(before); } catch (err) { log('Using a hand trap failed:', err.message); }
   try { await useTriggers(before); } catch (err) { log('Using an effect failed:', err.message); }
   watched = latest;
 }
