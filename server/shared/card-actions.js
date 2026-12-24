@@ -529,6 +529,31 @@ function usedFrom(sentence, card) {
 }
 
 // The effects of a card that can be used where it is now (zone as in usedFrom).
+// "During your opponent's Main Phase (Quick Effect):", "During your Standby Phase:": when the
+// effect can be used. { turn: 'mine' | 'opponent' | null (either), phases: [...] | null (any) }.
+const PHASE_WORDS = { 'Main Phase': ['main1', 'main2'], 'Main Phase 1': ['main1'], 'Main Phase 2': ['main2'], 'Battle Phase': ['battle'], 'Standby Phase': ['standby'], 'End Phase': ['end'], 'Draw Phase': ['draw'], 'Damage Step': ['battle'] };
+export function timingOf(sentence) {
+  const s = unmark(sentence || '').replace(/^Once per turn,?\s*/i, '');
+  const m = s.match(/^During (your opponent's|your|either player's|each player's) (turn|Main Phase 1|Main Phase 2|Main Phase|Battle Phase|Standby Phase|End Phase|Draw Phase|Damage Step)\b(?! or)/i);
+  if (!m) return null;
+  const turn = /opponent/i.test(m[1]) ? 'opponent' : /^your$/i.test(m[1]) ? 'mine' : null;
+  const key = Object.keys(PHASE_WORDS).find((k) => k.toLowerCase() === m[2].toLowerCase());
+  const phases = key ? PHASE_WORDS[key] : null;
+  if (!turn && !phases) return null;
+  return { turn, phases };
+}
+// Why the effect can't be used now (duel: room.duel; me: the player), or null.
+export function timingProblem(effect, duel, me) {
+  const t = effect && effect.timing;
+  if (!t || !duel || !duel.turnPlayer) return null;
+  const mine = duel.turnPlayer === me;
+  const when = `${t.turn === 'opponent' ? "your opponent's" : t.turn === 'mine' ? 'your' : "either player's"} ${t.phases ? phaseName(t.phases) : 'turn'}`;
+  if ((t.turn === 'opponent' && mine) || (t.turn === 'mine' && !mine)) return `This effect can only be used during ${when}.`;
+  if (t.phases && duel.phase && !t.phases.includes(duel.phase)) return `This effect can only be used during ${when}.`;
+  return null;
+}
+const phaseName = (phases) => (phases.length === 2 ? 'Main Phase' : { main1: 'Main Phase 1', main2: 'Main Phase 2', battle: 'Battle Phase', standby: 'Standby Phase', end: 'End Phase', draw: 'Draw Phase' }[phases[0]]);
+
 export function effectsUsableFrom(card, zone) {
   return parseActions(card).effects.filter((e) => e.from.includes(zone));
 }
@@ -862,6 +887,8 @@ export function parseActions(card) {
       const effect = { text: unmark(sentence), steps: got, note, from: tributed ? [] : usedFrom(sentence, card), ...(when ? { trigger: when.trigger, ...(when.how ? { how: when.how } : {}), ...(when.fromField ? { fromField: true } : {}) } : {}) };
       if (/^Once per turn\b/i.test(plain)) effect.limit = { per: 'turn' };
       if (/^Once,? while this card is face-up on the field\b/i.test(plain)) effect.whileUp = true;
+      const timing = timingOf(plain);
+      if (timing) effect.timing = timing;
       effects.push(effect);
       previous = effect;
       if (note) left.push(note);

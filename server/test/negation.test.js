@@ -67,3 +67,13 @@ test('a negated Gemini-like stat change and Veiler on a Set card do nothing', ()
   const r = applyStep({ mine: empty(), theirs, step, picks: [{ side: 'theirs', zone: 'monsters', index: 2, card: theirs.m1[2] }], me: 'ann', opponent: 'bob', turn: 3 });
   assert.equal(r.theirs.m1[2].negated, undefined);
 });
+
+test('timing: Effect Veiler only during the opponent\'s Main Phase', async () => {
+  const { parseActions, timingProblem } = await import('../shared/card-actions.js');
+  const veiler = { name: 'Effect Veiler', type: 'Tuner Monster', desc: "During your opponent's Main Phase (Quick Effect): You can send this card from your hand to the GY, then target 1 Effect Monster your opponent controls; negate the effects of that face-up monster your opponent controls, until the end of this turn." };
+  const [e] = parseActions(veiler).effects;
+  assert.deepEqual(e.timing, { turn: 'opponent', phases: ['main1', 'main2'] });
+  assert.match(timingProblem(e, { turnPlayer: 'ann', phase: 'main1' }, 'ann'), /opponent's Main Phase/);
+  assert.equal(timingProblem(e, { turnPlayer: 'bob', phase: 'main2' }, 'ann'), null);
+  assert.ok(timingProblem(e, { turnPlayer: 'bob', phase: 'battle' }, 'ann'));
+});
