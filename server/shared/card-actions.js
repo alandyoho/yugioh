@@ -46,7 +46,7 @@
 //     Haunted): the server destroys the monster when the card leaves the field, and the other way
 //   banishOnLeave: the Special Summoned monster is banished when it leaves the field
 
-import { canBeTargeted } from './restrictions.js';
+import { canBeTargeted, isUnaffected } from './restrictions.js';
 
 const RACES = ['Aqua', 'Beast-Warrior', 'Beast', 'Dinosaur', 'Divine-Beast', 'Dragon', 'Fairy', 'Fiend', 'Fish',
   'Insect', 'Machine', 'Plant', 'Psychic', 'Pyro', 'Reptile', 'Rock', 'Sea Serpent', 'Spellcaster', 'Thunder',
@@ -296,6 +296,11 @@ function plainClause(c, target) {
   }
   if ((m = c.match(/^each player gains (\d+) (?:LP|Life Points)$/i))) return [{ do: 'lp', who: 'me', amount: Number(m[1]) }, { do: 'lp', who: 'opponent', amount: Number(m[1]) }];
   // "Tribute 1 monster", "Tribute 1 face-up Plant monster" (a cost, from your field)
+  // "All face-up monsters on the field that you own are unaffected by other Trap Cards" (Tyrant's
+  // Temper): lasts while the card is face-up, applied by shared/restrictions.js (isUnaffected).
+  if (/^All face-up monsters(?: on the field that you own|, except for Effect Monsters,) are unaffected by other (?:Spell|Trap|Spell\/Trap) (?:Cards|effects)$/i.test(c)) {
+    return { do: 'lasting', text: c.replace(/^All face-up monsters on the field that you own/i, 'Your face-up monsters') };
+  }
   // "It gains ATK equal to the total ATK of all Level 2 or lower monsters you currently control"
   // (Junk Warrior): this card gains it while it stays on the field (card.gained).
   if ((m = c.match(/^(?:it|this card) gains (ATK|DEF) equal to the (?:total|combined) (ATK|DEF) of (all .+?)$/i))) {
@@ -791,6 +796,7 @@ function describeStepOnly(step) {
 }
 function describePlain(step) {
   if (step.do === 'detach') return `Detach ${plural(step.n, 'material')} from this card`;
+  if (step.do === 'lasting') return `${step.text}, while this card is face-up`;
   if (step.do === 'gain') return `This card gains ${step.stat.toUpperCase()} equal to the total ${step.totalOf.toUpperCase()} of ${describeWhich(step.pick)} ${describeFrom(step.pick)}`;
   if (step.do === 'level') return `The Levels of all ${step.ofWords} monsters on the field become the Level of ${describeWhich(step.pick)} ${describeFrom(step.pick)}, until the End Phase`;
   if (step.do === 'choose') return `Choose ${describeWhich(step.pick)} ${describeFrom(step.pick)}`;
@@ -835,11 +841,11 @@ const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
 // Whether the effect's Tributes can all be paid before any is: several Tributes in a row
 // (Elemental Burst's WIND, WATER, FIRE and EARTH monster) need a different monster each. The
 // first one that can't be paid ("Tribute 1 FIRE monster"), or null.
-export function unpaidTribute({ mine, theirs, mainDeck = [], extraDeck = [], steps, self }) {
+export function unpaidTribute({ mine, theirs, mainDeck = [], extraDeck = [], steps, self, source }) {
   const used = new Set();
   for (const step of steps) {
     if (!step.tribute || !step.cost || !step.pick || step.pick.self || step.pick.all) continue;
-    const options = candidates({ mine, theirs, mainDeck, extraDeck, step, self }).filter((o) => !used.has(o.key));
+    const options = candidates({ mine, theirs, mainDeck, extraDeck, step, self, source }).filter((o) => !used.has(o.key));
     const n = step.pick.n || 1;
     if (options.length < n) return describeStep(step);
     options.slice(0, n).forEach((o) => used.add(o.key));
@@ -847,7 +853,9 @@ export function unpaidTribute({ mine, theirs, mainDeck = [], extraDeck = [], ste
   return null;
 }
 
-export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, self }) {
+// source: the card whose effect it is (self.card if not given), so a monster unaffected by it
+// (Tyrant's Temper, Horus the Black Flame Dragon LV6) is left out, except to pay a cost.
+export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, self, source = self && self.card }) {
   // An effect that targets can't choose a face-up card that "can't be targeted" (Obelisk);
   // "your opponent cannot target" only stops the other player's effects. See restrictions.js.
   const targetable = (card, side) => !step.pick || !step.pick.target || canBeTargeted(card, { byOwner: side === 'mine' });
@@ -870,6 +878,7 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
         for (const i of slots) {
           const card = cardIn(row[i]);
           if (!exists(card) || !ok(card) || !targetable(card, side)) continue;
+          if (zone === 'monsters' && !step.cost && isUnaffected(card, { by: source, own: board, other: side === 'mine' ? theirs : mine })) continue;
           // Not the card being used, except as a Tribute (Lonefire Blossom can Tribute itself).
           // "Destroy all cards on the field" takes this card too (Black Rose Dragon, Heavy Storm).
           if (self && self.zone === zone && self.side === side && self.index === i && (!step.tribute || pick.notSelf) && !(pick.all && !pick.notSelf)) continue;

@@ -144,3 +144,35 @@ test('once per turn, cards that affect others', () => {
   const direct = { direct: true, damageToDefender: 3000, damageToAttacker: 0 };
   assert.equal(applyRestrictions(direct, big, null, { attackerBoard: board(big), defenderBoard: { ...board(), st: [null, barrier] }, turn: 1 }).damageToDefender, 3000, 'no monster: no protection');
 });
+
+test("unaffected by Spells or Traps: the card's own text, Tyrant's Temper and Non-Spellcasting Area", async () => {
+  const { isUnaffected, restrictionLabels, describeRestrictions } = await import('../shared/restrictions.js');
+  const empty = () => ({ card: { exists: false } });
+  const b = () => ({ m1: [null, empty(), empty(), empty(), empty(), empty()], st: [null, empty(), empty(), empty(), empty(), empty(), empty()] });
+  const up = (name, type, desc, x = {}) => ({ id: name.length, name, type, desc, exists: true, set: false, ...x });
+  const horus = up('Horus the Black Flame Dragon LV6', 'Effect Monster', 'This card is unaffected by Spell effects. During the End Phase, something else.');
+  const ox = up('Battle Ox', 'Normal Monster', 'A monster with tremendous power.');
+  const imp = up('Feral Imp', 'Normal Monster', 'A playful little fiend.');
+  const darkHole = up('Dark Hole', 'Spell Card', 'Destroy all monsters on the field.');
+  const mirror = up('Mirror Force', 'Trap Card', "When an opponent's monster declares an attack: Destroy all your opponent's Attack Position monsters.");
+  const temper = up("Tyrant's Temper", 'Trap Card', 'Tribute 1 monster to activate this card. All face-up monsters on the field that you own are unaffected by other Trap Cards.');
+  const own = b(), other = b();
+  own.m1[1] = horus; own.m1[2] = ox;
+  assert.equal(isUnaffected(horus, { by: darkHole, own, other }), true);
+  assert.equal(isUnaffected(horus, { by: mirror, own, other }), false);
+  assert.equal(isUnaffected({ ...horus, set: true }, { by: darkHole, own, other }), false, 'not face-down');
+  assert.equal(isUnaffected(ox, { by: mirror, own, other }), false);
+  own.st[1] = temper;
+  assert.equal(isUnaffected(ox, { by: mirror, own, other }), true);
+  assert.equal(isUnaffected(ox, { by: darkHole, own, other }), false, 'only Traps');
+  assert.equal(isUnaffected(ox, { by: temper, own, other }), false, '"other" Trap Cards');
+  other.m1[1] = imp;
+  assert.equal(isUnaffected(imp, { by: mirror, own: other, other: own }), false, "only its owner's monsters");
+  assert.deepEqual(restrictionLabels(ox, 1, { own, other }), ['Trap-proof']);
+  assert.deepEqual(restrictionLabels(horus, 1, { own, other }), ['Spell/Trap-proof']);
+  assert.deepEqual(describeRestrictions(temper, 1), ['Your face-up monsters are unaffected by other Trap Cards.']);
+  // Non-Spellcasting Area: monsters that aren't Effect Monsters, on both sides.
+  own.st[1] = up('Non-Spellcasting Area', 'Spell Card', 'All face-up monsters, except for Effect Monsters, are unaffected by other Spell effects.');
+  assert.equal(isUnaffected(imp, { by: darkHole, own: other, other: own }), true);
+  assert.equal(isUnaffected({ ...ox, type: 'Effect Monster' }, { by: darkHole, own, other }), false);
+});

@@ -37,6 +37,10 @@
 //   controllerNoBattleDamage     You take no battle damage (Spirit Barrier, while you control a monster).
 //   noDamageFromAttackers        You take no battle damage from attacking monsters (Tornado Wall).
 //   attractsAttacks              Your opponent's monsters can only attack this one (Hamon, in Defense Position).
+//   shieldsMonsters              Face-up monsters are unaffected by other Spell or Trap Cards: { kinds, whose:
+//                                'own' (Tyrant's Temper: the monsters its controller owns) | 'all', nonEffect (Non-Spellcasting
+//                                Area: only monsters that aren't Effect Monsters) }.
+//   unaffectedBy                 This card is unaffected by Spell (and/or Trap) effects: ['spell'], ['trap'] or both.
 //
 // A restriction can hold only while something is true on the board ("While you control a Token, this
 // card cannot be destroyed by battle"): rulesOf gives it with its condition (CONDITIONS), and
@@ -71,6 +75,9 @@ function sentencesOf(card) {
 }
 
 // [kind, wording, value]: value is true unless given.
+// 'Spell' -> ['spell'], 'Spell/Trap' -> ['spell', 'trap'].
+const kindsOf = (words) => ['spell', 'trap'].filter((k) => new RegExp(k, 'i').test(words));
+
 const WORDINGS = [
   ['cannotAttack', /^(?:This (?:face-up )?card|This monster) cannot (?:declare an )?attack$/i],
   ['cannotAttackTurnSummoned', /^(?:This card )?(?:cannot|can't) attack (?:during )?the turn (?:it is|it was|this card is|this card was) (?:Normal |Special |Flip )?Summoned$/i],
@@ -94,6 +101,9 @@ const WORDINGS = [
   ['cannotSpecialSummonFrom', /^(?:This card )?cannot be Special Summoned from the (Deck|Graveyard|GY)$/i, (m) => [/deck/i.test(m[1]) ? 'deck' : 'graveyard']],
   ['untargetable', /^(?:Neither player can|Your opponent (?:cannot|can't)) target this card with card effects$|^This card cannot be targeted by (?:your opponent's )?card effects$/i, (m) => (/opponent/i.test(m[0]) ? 'opponent' : 'both')],
   ['neitherPlayerSpecialSummons', /^Neither player can Special Summon(?: monsters)?$/i],
+  ['unaffectedBy', /^This card is unaffected by (Spell|Trap|Spell\/Trap|Spell and Trap) effects$/i, (m) => kindsOf(m[1])],
+  ['shieldsMonsters', /^All face-up monsters on the field that you own are unaffected by other (Spell|Trap|Spell\/Trap) Cards$/i, (m) => ({ kinds: kindsOf(m[1]), whose: 'own' })],
+  ['shieldsMonsters', /^All face-up monsters, except for Effect Monsters, are unaffected by other (Spell|Trap|Spell\/Trap) effects$/i, (m) => ({ kinds: kindsOf(m[1]), whose: 'all', nonEffect: true })],
   ['locksWhenUsed', /^You cannot conduct your Battle Phase (?:during )?the turn you activate this (?:card|effect)$/i, () => ['noBattlePhase']],
   ['locksWhenUsed', /^You cannot Special Summon(?: monsters)? (?:during )?the turn you activate this (?:card|effect)$/i, () => ['noSpecialSummon']],
 ];
@@ -120,6 +130,9 @@ const CONDITIONS = [
 const SPECIAL = [
   [/^Can attack your opponent directly, unless they control a Toon monster, in which case this card must target a Toon monster for its attacks$/i, 'canAttackDirectly', () => ({ opponentNoToons: true })],
   [/^While "([^"]+)" is on the field, this card is unaffected by Spell effects and cannot be targeted for attacks, but does not prevent your opponent from attacking you directly$/i, 'cannotBeAttacked', (m) => ({ fieldHas: m[1] })],
+  [/^While "([^"]+)" is on the field, this card is unaffected by Spell effects and cannot be targeted for attacks, but does not prevent your opponent from attacking you directly$/i, 'unaffectedBy', (m) => ({ fieldHas: m[1] }), ['spell']],
+  [/^This card is unaffected by Spell effects and cannot be targeted for attacks, but does not prevent your opponent from attacking you directly$/i, 'unaffectedBy', () => null, ['spell']],
+  [/^This card is unaffected by Spell effects and cannot be targeted for attacks, but does not prevent your opponent from attacking you directly$/i, 'cannotBeAttacked', () => null],
 ];
 // "Cannot be Normal Summoned, unless you control a "Ghostrick" monster": the restriction holds
 // unless the condition does.
@@ -165,8 +178,14 @@ export function rulesOf(card) {
     // "Cannot be Normal Summoned/Set. Must be Special Summoned ..." and the like.
     for (const piece of sentence.split(/(?<=Set)\.\s+/)) {
       const text = clean(piece);
-      const special = SPECIAL.map(([re, kind, when]) => [text.match(re), kind, when]).find(([m]) => m);
-      if (special) { conditional.push({ kind: special[1], value: true, when: special[2](special[0]) }); continue; }
+      const specials = SPECIAL.map(([re, kind, when, value]) => [text.match(re), kind, when, value]).filter(([m]) => m);
+      if (specials.length) {
+        for (const [m, kind, when, value = true] of specials) {
+          const w = when(m);
+          if (w) conditional.push({ kind, value, when: w }); else addTo(always, kind, value);
+        }
+        continue;
+      }
       const unless = text.match(UNLESS);
       if (unless) {
         const got = matchWording(unless[1]);
@@ -363,6 +382,30 @@ export function canBeTargeted(card, { byOwner }) {
   return u === 'opponent' ? !!byOwner : false;
 }
 
+// Is this monster unaffected by the effect of `by` (a card)? Only Spells and Traps are covered:
+// the monster's own text ("This card is unaffected by Spell effects", Horus the Black Flame Dragon
+// LV6) and face-up cards that shield monsters (Tyrant's Temper: "All face-up monsters on the field
+// that you own are unaffected by other Trap Cards"). own / other: the monster's controller's board
+// and the other one.
+export function isUnaffected(monster, { by, own, other }) {
+  if (!faceUp(monster) || !by) return false;
+  const kind = /Trap/.test(by.type || '') ? 'trap' : /Spell/.test(by.type || '') ? 'spell' : null;
+  if (!kind) return false;
+  const self = inPlay(monster, { own, other }).unaffectedBy;
+  if (Array.isArray(self) && self.includes(kind)) return true;
+  for (const [board, mine] of [[own, true], [other, false]]) {
+    for (const shield of faceUpCardsOf(board)) {
+      if (shield === by || (shield.id === by.id && shield.name === by.name)) continue; // "other" Trap Cards
+      const rule = inPlay(shield, { own: board, other: mine ? other : own }).shieldsMonsters;
+      if (!rule || !rule.kinds.includes(kind)) continue;
+      if (rule.whose === 'own' && !mine) continue;
+      if (rule.nonEffect && /Effect/.test(monster.type || '')) continue;
+      return true;
+    }
+  }
+  return false;
+}
+
 // One restriction in plain words (without its condition).
 function ruleText(kind, value, card, turn) {
   switch (kind) {
@@ -385,6 +428,8 @@ function ruleText(kind, value, card, turn) {
     case 'controllerNoBattleDamage': return 'Its controller takes no battle damage';
     case 'noDamageFromAttackers': return 'Its controller takes no battle damage from attacking monsters';
     case 'attractsAttacks': return "Your opponent's monsters can only attack this one";
+    case 'unaffectedBy': return `Unaffected by ${value.map((k) => (k === 'spell' ? 'Spell' : 'Trap')).join(' and ')} effects`;
+    case 'shieldsMonsters': return `${value.whose === 'own' ? 'Your face-up monsters are' : value.nonEffect ? 'Face-up monsters, except Effect Monsters, are' : 'Face-up monsters are'} unaffected by other ${value.kinds.map((k) => (k === 'spell' ? 'Spell' : 'Trap')).join(' and ')} Cards`;
     default: return null;
   }
 }
@@ -421,6 +466,10 @@ export function restrictionLabels(card, turn, ctx) {
   if (r.canAttackDirectly) out.push('Direct attack');
   if (r.cannotBeAttacked) out.push('Unattackable');
   if (r.untargetable && !card.set) out.push('No target');
+  // Its own text, or a face-up card shielding it (Tyrant's Temper).
+  const proof = ['spell', 'trap'].filter((k) => (Array.isArray(r.unaffectedBy) && r.unaffectedBy.includes(k))
+    || (ctx && ctx.own && isUnaffected(card, { by: { id: -1, name: '', type: k === 'spell' ? 'Spell Card' : 'Trap Card' }, own: ctx.own, other: ctx.other })));
+  if (proof.length && !card.set) out.push(`${proof.map((k) => (k === 'spell' ? 'Spell' : 'Trap')).join('/')}-proof`);
   return out;
 }
 

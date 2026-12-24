@@ -12,6 +12,8 @@
 // Boards are the room's hostBoard/guestBoard: m1 and st hold card objects, or an empty slot
 // ({ card: { exists: false } }); graveyard, banishedZone and hand are lists of cards.
 
+import { isUnaffected } from './restrictions.js';
+
 // ---- the cards the app carries out itself ----
 // from: where the card is used from. after: where the card goes afterwards ("graveyard" if not
 // given). The rest says what it does:
@@ -167,8 +169,10 @@ export function applyResponse({ option, defender, attacker, pending, defenderNam
   // 2. The effect.
   const ai = pending.attackerIndex;
   const attackerCard = exists(a.m1[ai]) && a.m1[ai].id === pending.attackerId ? a.m1[ai] : null;
+  // A monster unaffected by this card (Tyrant's Temper and Traps, Horus the Black Flame Dragon LV6 and Spells) stays.
+  const shielded = (c) => isUnaffected(c, { by: card, own: attacker, other: defender });
   const removeAttackerTo = (pile) => {
-    if (!attackerCard) return;
+    if (!attackerCard || shielded(attackerCard)) return;
     a.m1[ai] = emptySlot();
     const home = owner(attackerCard);
     if (pile === 'hand') home.hand.push(leaving(attackerCard));
@@ -177,7 +181,7 @@ export function applyResponse({ option, defender, attacker, pending, defenderNam
   };
   const destroyAt = (i) => {
     const c = a.m1[i];
-    if (!exists(c)) return;
+    if (!exists(c) || shielded(c)) return;
     a.m1[i] = emptySlot();
     owner(c).graveyard.push(leaving(c));
     if (i === ai) result.attackerGone = true;
@@ -192,7 +196,7 @@ export function applyResponse({ option, defender, attacker, pending, defenderNam
   }
   if (entry.banishAttacker) removeAttackerTo('banishedZone');
   if (entry.returnAttacker) removeAttackerTo('hand');
-  if (entry.attackerLoses && attackerCard && exists(a.m1[ai])) a.m1[ai] = { ...a.m1[ai], atk: Math.max(0, atk(a.m1[ai]) - entry.attackerLoses) };
+  if (entry.attackerLoses && attackerCard && exists(a.m1[ai]) && !shielded(attackerCard)) a.m1[ai] = { ...a.m1[ai], atk: Math.max(0, atk(a.m1[ai]) - entry.attackerLoses) };
   const power = atk(attackerCard || { atk: pending.attackerAtk });
   if (entry.damageByAtk) a.lifePoints = Math.max(0, lp(a) - power);
   if (entry.gainByAtk) d.lifePoints = lp(d) + power;

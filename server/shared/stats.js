@@ -1,4 +1,5 @@
 import { parseCount, countOf } from './card-actions.js';
+import { isUnaffected } from './restrictions.js';
 // Current ATK and DEF: a monster's printed stats plus every lasting effect now on the field.
 //
 // Nothing here is stored. Each time it's asked, it looks at what is face-up on both fields
@@ -214,6 +215,8 @@ function sources(room) {
 }
 
 const otherBoard = (board) => (board === 'hostBoard' ? 'guestBoard' : 'hostBoard');
+// Is this monster (on that board) unaffected by source's effects? See restrictions.js.
+const unaffected = (room, board, monster, source) => !!source && isUnaffected(monster, { by: source, own: room?.[board], other: room?.[otherBoard(board)] });
 
 // ---- changes that last until the end of the turn (or of the Battle Phase) ----
 //
@@ -291,22 +294,24 @@ export function parseTemporaryBoosts(card) {
 }
 
 // The monsters a 'none' boost applies to right now, as [{ board, index }].
-export function boostTargets(room, controllerBoard, boost) {
+// source: the card whose effect it is, so a monster unaffected by it (Horus the Black Flame
+// Dragon LV6 and Spells, Tyrant's Temper and Traps) is left out.
+export function boostTargets(room, controllerBoard, boost, source) {
   const boards = boost.side === 'mine' ? [controllerBoard] : boost.side === 'theirs' ? [otherBoard(controllerBoard)] : BOARDS;
   const out = [];
   for (const board of boards) {
     for (const index of MONSTER_SLOTS) {
       const m = cardIn(room?.[board]?.m1?.[index]);
-      if (faceUp(m) && matches(m, boost.filter || {})) out.push({ board, index });
+      if (faceUp(m) && matches(m, boost.filter || {}) && !unaffected(room, board, m, source)) out.push({ board, index });
     }
   }
   return out;
 }
 
 // Whether a monster can be chosen for a 'one' boost (face-up, right side, matching).
-export function canBoost(room, controllerBoard, boost, board, index) {
+export function canBoost(room, controllerBoard, boost, board, index, source) {
   const m = cardIn(room?.[board]?.m1?.[index]);
-  if (!faceUp(m)) return false;
+  if (!faceUp(m) || unaffected(room, board, m, source)) return false;
   if (boost.side === 'mine' && board !== controllerBoard) return false;
   if (boost.side === 'theirs' && board === controllerBoard) return false;
   return matches(m, boost.filter || {});
@@ -335,6 +340,8 @@ export function currentStats(room, board, index) {
   const duel = room.duel || {};
   const ownerOf = (b) => (b === 'hostBoard' ? room.host : room.opponent);
   for (const src of sources(room)) {
+    // A monster unaffected by Spells (Horus the Black Flame Dragon LV6) doesn't get an Equip or Field Spell's change.
+    if (src.card !== monster && unaffected(room, board, monster, src.card)) continue;
     for (const effect of parseStatEffects(src.card)) {
       if (effect.when === 'controllerBattlePhase' && !(duel.turnPlayer === ownerOf(src.board) && duel.phase === 'battle')) continue;
       if (effect.when === 'opponentBattlePhase' && !(duel.turnPlayer === ownerOf(otherBoard(src.board)) && duel.phase === 'battle')) continue;
