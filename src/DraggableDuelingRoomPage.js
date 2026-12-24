@@ -18,7 +18,7 @@ import ActivationResponse from "./DuelingRoomPageComponents/ActivationResponse"
 import { findActivationResponses, payResponse, linkFor, activationKind } from "../server/shared/activation-responses"
 import { lockedOut } from "../server/shared/lockdown"
 import { resolveUpkeep } from "../server/shared/upkeep"
-import { findSummonResponses, applySummonResponse } from "../server/shared/summon-responses"
+import { findSummonResponses, paySummonResponse, summonLink } from "../server/shared/summon-responses"
 import { findResponses, applyResponse, applyModifiers } from "../server/shared/attack-responses"
 import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boostTargets, canBoost, battleStats } from "../server/shared/stats"
 import { findBattleTricks, useBattleTrick } from "../server/shared/battle-tricks"
@@ -885,7 +885,8 @@ class DraggableDuelingRoomPage extends Component {
                 await this.waitForRoom(s => !this.runningEffect && !s.tributeSummon && !s.ritualSummon && !s.battle && !s.actionPick, 60000)
                 // A Summon waiting for an answer: its "when Summoned" effects wait too (and the
                 // monster may be gone after it).
-                while (this.state.duel && this.state.duel.pendingSummon && !this.state.duel.result) await this.waitForRoom(s => !(s.duel && s.duel.pendingSummon), 60000)
+                const summonPending = d => !!(d && !d.result && (d.pendingSummon || (d.pendingActivation && d.pendingActivation.summon)))
+                while (summonPending(this.state.duel)) await this.waitForRoom(s => !summonPending(s.duel), 60000)
                 const { card, effect, self, what } = this.triggerQueue.shift()
                 const steps = effect.steps.map(st => describeStep(st)).join(", then ")
                 const answer = await this.askChoice(`${card.name} ${what}`, `Its effect: ${steps}.${effect.note ? `\n\nYou do the rest by hand: ${effect.note}.` : ""}`, ["Carry It Out"])
@@ -1093,7 +1094,8 @@ class DraggableDuelingRoomPage extends Component {
     // While your own Summon waits for an answer, your next move waits too.
     waitingOnSummon = () => {
         const duel = this.state.duel
-        const p = duel && !duel.result && duel.pendingSummon
+        const chain = duel && !duel.result && duel.pendingActivation
+        const p = (duel && !duel.result && duel.pendingSummon) || (chain && chain.summon)
         if (!p || p.by !== this.props.user.username) return false
         Alert.alert("Waiting for a response", `Your opponent can respond to your Summon of ${p.summons.map(s => s.name).join(", ")} first.`)
         return true
@@ -1104,18 +1106,21 @@ class DraggableDuelingRoomPage extends Component {
         try { await this.updateDuel({ "duel.pendingSummon": null, "duel.event": { by: this.props.user.username, kind: "noSummonResponse" } }) }
         finally { this.setState({ answeringSummon: false }) }
     }
+    // Using a response: its costs are paid now and it starts a Chain the summoner can answer; the
+    // server resolves it (server/shared/activation-responses.js applyChainRule).
     useSummonResponse = async (option) => {
-        const { duel, thisBoard, thatBoard } = this.state
+        const { duel, thisBoard } = this.state
         const pending = duel && duel.pendingSummon
         if (!pending || this.state.answeringSummon) return
         this.setState({ answeringSummon: true })
         try {
             const me = this.props.user.username
-            const r = applySummonResponse({ option, responder: this.state[thisBoard], summoner: this.state[thatBoard], pending, names: { responder: me, summoner: pending.by } })
+            const paid = paySummonResponse({ option, responder: this.state[thisBoard] })
             const fields = {}
-            for (const [board, b] of [[thisBoard, r.responder], [thatBoard, r.summoner]]) for (const key of ["m1", "st", "graveyard", "banishedZone", "lifePoints"]) fields[`${board}.${key}`] = b[key]
+            for (const key of ["st", "graveyard", "lifePoints"]) fields[`${thisBoard}.${key}`] = paid[key]
             fields["duel.pendingSummon"] = null
-            fields["duel.event"] = { by: me, kind: "summonResponse", name: option.card.name, destroyed: r.destroyed, banish: !!(option.entry && option.entry.banish) }
+            if (option.entry) fields["duel.pendingActivation"] = summonLink({ option, by: me, board: thisBoard, pending, turn: duel.turn })
+            else fields["duel.event"] = { by: me, kind: "summonResponse", name: option.card.name, destroyed: [] }
             await this.updateDuel(fields)
             if (!option.entry) Alert.alert(option.card.name, "It's face-up now. Carry out its effect by hand.")
         } finally { this.setState({ answeringSummon: false }) }

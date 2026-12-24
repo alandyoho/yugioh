@@ -14,7 +14,7 @@
 import { findResponses, applyResponse, applyModifiers } from '../shared/attack-responses.js';
 import { describeStep, leavesAfterUse, usedAlready, useEntry, triggeredEffects, usedWhileUp, markWhileUp } from '../shared/card-actions.js';
 import { findTriggers } from '../shared/triggers.js';
-import { findSummonResponses, applySummonResponse } from '../shared/summon-responses.js';
+import { findSummonResponses, paySummonResponse, summonLink } from '../shared/summon-responses.js';
 import { findActivationResponses, payResponse, linkFor, activationKind } from '../shared/activation-responses.js';
 import { lockedOut } from '../shared/lockdown.js';
 import { resolveUpkeep } from '../shared/upkeep.js';
@@ -99,7 +99,14 @@ async function patch(fields) {
 async function waitOnSummon() {
   let told = false;
   for (let i = 0; !roomGone && !over(); i++) {
-    const p = latest && latest.duel && latest.duel.pendingSummon;
+    const top = latest && latest.duel && latest.duel.pendingActivation;
+    if (top && top.by === HOST && top.at !== answeringActivation) {
+      answeringActivation = top.at;
+      try { await answerActivation(top); } catch (err) { log('Answering the Chain failed:', err.message); }
+      latest = (await getDoc(api, 'rooms', HOST)) || latest;
+      continue;
+    }
+    const p = (latest && latest.duel && latest.duel.pendingSummon) || (top && top.summon);
     if (!p || p.by !== BOT) return;
     if (!told) { told = true; log(`Waiting for you to respond to the Summon of ${p.summons.map((x) => x.name).join(', ')}.`); }
     await sleep(1000);
@@ -156,9 +163,9 @@ async function answerSummon(pending) {
   const worth = (o) => (o.entry.destroy === 'all' ? count(latest.hostBoard) > count(latest.guestBoard) : pending.summons.some((x) => x.atk >= 1500));
   const option = options.find(worth);
   if (!option) { log('No response to the Summon.'); return patch({ 'duel.pendingSummon': null, 'duel.event': { by: BOT, kind: 'noSummonResponse' } }); }
-  const r = applySummonResponse({ option, responder: structuredClone(latest.guestBoard), summoner: structuredClone(latest.hostBoard), pending, names: { responder: BOT, summoner: HOST } });
-  const fields = { 'duel.pendingSummon': null, 'duel.event': { by: BOT, kind: 'summonResponse', name: option.card.name, destroyed: r.destroyed, banish: !!option.entry.banish } };
-  for (const key of ['m1', 'st', 'graveyard', 'banishedZone', 'lifePoints']) { fields[`guestBoard.${key}`] = r.responder[key]; fields[`hostBoard.${key}`] = r.summoner[key]; }
+  const paid = paySummonResponse({ option, responder: structuredClone(latest.guestBoard) });
+  const fields = { 'duel.pendingSummon': null, 'duel.pendingActivation': summonLink({ option, by: BOT, board: 'guestBoard', pending, turn: latest.duel.turn }) };
+  for (const key of ['st', 'graveyard', 'lifePoints']) fields[`guestBoard.${key}`] = paid[key];
   log(`Responded with ${option.card.name}.`);
   return patch(fields);
 }

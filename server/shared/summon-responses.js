@@ -120,23 +120,26 @@ const copy = (b) => ({ ...b, m1: [...(b.m1 || [])], st: [...(b.st || [])], grave
 const STRIP = ['negated', 'geminiActive', 'onceWhileUp', 'gained', 'levelNow', 'levelUntil', 'statsUntilTurn', 'originalAtk', 'originalDef', 'controlTaken', 'controlUntil', 'specialSummoned', 'summonedTurn'];
 const strip = (c) => { const r = leaving(c); for (const k of STRIP) delete r[k]; return r; };
 
-// Uses one option. responder/summoner: their boards; names: { responder, summoner } usernames.
-// Returns { responder, summoner, destroyed: [names], paid } (boards copied). An option without
-// an entry only flips the card face-up: the player does the rest.
-export function applySummonResponse({ option, responder, summoner, pending, names }) {
+// Using a response: its costs, paid when it's activated (the card goes to the graveyard, and the
+// LP for the Solemns). Without an entry the card is only flipped face-up.
+export function paySummonResponse({ option, responder }) {
   const r = copy(responder);
-  const s = copy(summoner);
   const card = option.card;
   const entry = option.entry;
-  const result = { destroyed: [], paid: 0 };
-  if (!entry) {
-    r.st[option.index] = { ...card, set: false };
-    return { responder: r, summoner: s, ...result };
-  }
+  if (!entry) { r.st[option.index] = { ...card, set: false }; return r; }
   r.st[option.index] = emptySlot();
   r.graveyard.push(strip(card));
   const lp = Number(r.lifePoints) || 0;
-  if (entry.pay) { result.paid = entry.pay === 'half' ? Math.floor(lp / 2) : entry.pay; r.lifePoints = Math.max(0, lp - result.paid); }
+  if (entry.pay) r.lifePoints = Math.max(0, lp - (entry.pay === 'half' ? Math.floor(lp / 2) : entry.pay));
+  return r;
+}
+
+// What it does when it resolves: the summoned monsters that fit (or all monsters) are destroyed
+// (or banished). Returns { responder, summoner, destroyed: [names] }.
+export function resolveSummonResponse({ entry, responder, summoner, pending, names }) {
+  const r = copy(responder);
+  const s = copy(summoner);
+  const destroyed = [];
   const ownerPile = (c, side) => (c.user === names.responder ? r : c.user === names.summoner ? s : side);
   const remove = (b, i) => {
     const c = cardIn(b.m1[i]);
@@ -145,7 +148,7 @@ export function applySummonResponse({ option, responder, summoner, pending, name
     const home = ownerPile(c, b);
     home[entry.banish ? 'banishedZone' : 'graveyard'].push(strip(c));
     for (const m of c.xyzMaterials || []) home.graveyard.push(strip(m));
-    result.destroyed.push(c.name);
+    destroyed.push(c.name);
   };
   if (entry.destroy === 'all') {
     for (const b of [s, r]) for (const i of SLOTS) remove(b, i);
@@ -156,5 +159,22 @@ export function applySummonResponse({ option, responder, summoner, pending, name
       if (exists(c) && c.id === sm.id) remove(s, sm.index);
     }
   }
-  return { responder: r, summoner: s, ...result };
+  return { responder: r, summoner: s, destroyed };
+}
+
+// The Chain link a response starts (server/shared/activation-responses.js): the summoner may
+// answer it (Seven Tools of the Bandit, Solemn Judgment) before it resolves.
+export function summonLink({ option, by, board, pending, turn }) {
+  return {
+    by, board, kind: 'trap', name: option.card.name, id: option.card.id, zone: 'spelltraps', index: option.index,
+    at: Math.max(Date.now(), (pending.at || 0) + 1), turn, response: option.card.name, summon: pending, chain: [],
+  };
+}
+
+// Uses one option and resolves it at once: { responder, summoner, destroyed, paid }.
+export function applySummonResponse({ option, responder, summoner, pending, names }) {
+  const paid = paySummonResponse({ option, responder });
+  if (!option.entry) return { responder: paid, summoner: copy(summoner), destroyed: [], paid: 0 };
+  const r = resolveSummonResponse({ entry: option.entry, responder: paid, summoner, pending, names });
+  return { ...r, paid: (Number(responder.lifePoints) || 0) - (Number(paid.lifePoints) || 0) };
 }
