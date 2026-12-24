@@ -176,7 +176,15 @@ const phase = (name) => patch({ 'duel.phase': name });
 // The Tributed monsters' effects ("When this card is Tributed:"), and what findTriggers sees in
 // the room since before (Summoned, sent to the graveyard, flipped...): each is carried out when
 // it leaves the board better for the bot, as the bot plays its Spells.
+// The bot's Deck list, fetched again when the room says its size changed (your Morphing Jar).
+async function refreshDeck() {
+  const count = latest && latest.guestBoard && latest.guestBoard.deckCount;
+  if (typeof count !== 'number' || count === botDeck.length) return;
+  try { const r = await deckRequest('get'); botDeck = r.mainDeck || botDeck; botExtra = r.extraDeck || botExtra; } catch (err) { log('Fetching the Deck failed:', err.message); }
+}
+
 async function useTriggers(before, tributed = []) {
+  await refreshDeck();
   const found = [];
   for (const card of tributed) {
     const index = (latest.guestBoard.graveyard || []).map((c) => c && c.id).lastIndexOf(card.id);
@@ -186,9 +194,35 @@ async function useTriggers(before, tributed = []) {
   if (before) found.push(...findTriggers(before, latest, { me: BOT, board: 'guestBoard' }));
   for (const { card, effect, self } of found) {
     if (over() || usedAlready(latest.duel, BOT, card, effect, self) || usedWhileUp(effect, { ...self, card })) continue;
+    if (effect.steps.length === 1 && effect.steps[0].do === 'special') { await useSpecial(card, effect.steps[0].name, { ...self, card }); continue; }
     const plan = await planEffect({ card, effect, mine: structuredClone(latest.guestBoard), theirs: structuredClone(latest.hostBoard), self: { ...self, card }, me: BOT, opponent: HOST, mainDeck: botDeck, extraDeck: botExtra });
     if (!plan || plan.gain <= 0) { log(`${card.name}'s effect isn't worth it now.`); continue; }
     await carryOut(card, effect, { ...self, card }, structuredClone(latest.guestBoard));
+  }
+}
+
+// A FLIP effect of its own kind (shared/special-flips.js), done by the server. FLIP effects
+// aren't optional, so the bot always carries it out: A Cat of Ill Omen puts its strongest-looking
+// Trap on top, Big Eye puts its monsters with the most ATK first.
+async function useSpecial(card, name, self) {
+  const request = { name, id: card.id };
+  if (name === 'A Cat of Ill Omen') {
+    const trap = botDeck.find((c) => /Trap/.test(c.type || '') && /destroy/i.test(c.desc || '')) || botDeck.find((c) => /Trap/.test(c.type || ''));
+    if (trap) request.choice = trap.id;
+  }
+  if (name === 'Big Eye') {
+    const { top = [] } = await deckRequest('special', request);
+    request.order = [...top].sort((a, b) => (Number(b.atk) || 0) - (Number(a.atk) || 0)).map((c) => c.id);
+  }
+  try {
+    const negated = await negatedByYou(card, self);
+    if (negated) { log(`${name} was negated.`); return; }
+    const r = await deckRequest('special', request);
+    botDeck = r.mainDeck || botDeck;
+    log(`Carried out ${name}: ${r.text}`);
+    latest = (await getDoc(api, 'rooms', HOST)) || latest;
+  } catch (err) {
+    log(`${name} failed:`, err.message);
   }
 }
 
@@ -455,6 +489,7 @@ async function playTurn(duel) {
   let me = structuredClone(latest.guestBoard);
   const firstTurn = duel.turn === 1;
   log(`--- Turn ${duel.turn}: the bot's turn ---`);
+  await refreshDeck();
 
   // Draw Phase: the player going first doesn't draw on turn 1.
   if (!firstTurn && duel.drawnTurn !== duel.turn) {

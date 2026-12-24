@@ -46,6 +46,7 @@ import { applyRoomRules } from './rules.js';
 import { recordReplay, replayFor, REPLAYS } from './replay.js';
 import { roomFor, liveDuels } from './spectate.js';
 import { DECKS, deckId, applyDeckRequest, DeckError } from './duelDecks.js';
+import { applySpecial } from './special-effects.js';
 import { createTokens } from './tokens.js';
 import { applyRematch, RematchError } from './rematch.js';
 import { createLimiter, DEFAULT_LIMITS, LimitError } from './limits.js';
@@ -608,6 +609,28 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
         result = db.transaction(() => {
           const previous = db.getDocument('rooms', host);
           if (!previous) throw new DeckError(404, 'That duel room is gone');
+          // A FLIP effect that works on both Decks (shared/special-flips.js).
+          if (request.op === 'special') {
+            const other = previous.host === username ? previous.opponent : previous.host;
+            if (previous.host !== username && previous.opponent !== username) throw new DeckError(403, "You aren't in this duel");
+            const mine = db.getDocument(DECKS, deckId(host, username));
+            const theirs = other ? db.getDocument(DECKS, deckId(host, other)) : null;
+            if (!mine || mine.startedAt !== (previous.duel?.startedAt ?? null)) throw new DeckError(409, "Your Deck isn't dealt yet.");
+            const next = structuredClone(previous);
+            const out = applySpecial({ room: next, mine, theirs: theirs && theirs.startedAt === mine.startedAt ? theirs : null, username, request });
+            if (out.result.top) return out.result;
+            const board = previous.host === username ? 'hostBoard' : 'guestBoard';
+            const otherBoard = board === 'hostBoard' ? 'guestBoard' : 'hostBoard';
+            next[board] = { ...next[board], deckCount: mine.mainDeck.length, extraDeckCount: mine.extraDeck.length };
+            next[otherBoard] = { ...next[otherBoard], deckCount: theirs.mainDeck.length, extraDeckCount: theirs.extraDeck.length };
+            db.putDocument(DECKS, deckId(host, username), mine);
+            db.putDocument(DECKS, deckId(host, other), theirs);
+            const room = applyRoomRules(previous, next);
+            db.putDocument('rooms', host, room);
+            recordReplay(db, host, previous, room);
+            const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+            return { ...out.result, mainDeck: [...mine.mainDeck].sort(byName), extraDeck: mine.extraDeck, hand: room[board].hand || [], graveyard: room[board].graveyard || [] };
+          }
           const out = applyDeckRequest({
             room: structuredClone(previous),
             stored: db.getDocument(DECKS, deckId(host, username)),

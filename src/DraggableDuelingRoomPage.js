@@ -284,6 +284,7 @@ class DraggableDuelingRoomPage extends Component {
                     this.setState({ guestBoard, hostBoard, opponent, host, linkZones, rematch: Array.isArray(room.rematch) ? room.rematch : [], duel: room.duel || null, invited: room.invited || "", inviteDeclined: !!room.inviteDeclined, boardsRetrieved: true }, () => this.maybeAutoDraw())
                     // Standby Phase payments to choose (server/shared/upkeep.js).
                     if (room.duel && Array.isArray(room.duel.upkeep) && room.duel.upkeep.length && room.duel.turnPlayer === this.props.user.username) setTimeout(() => this.answerUpkeep(), 300)
+                    if (thisBoard) this.refreshDeckIfChanged(room)
                     if (rematchStarted) this.setState({ showDrawOrder: false, deckDrawOrder: null, mainDeckPopupVisible: false, extraDeckPopupVisible: false, graveyardPopupVisible: false, banishedZonePopupVisible: false }, () => this.initialDraw())
                     const myBoard = room[thisBoard]
 
@@ -595,6 +596,7 @@ class DraggableDuelingRoomPage extends Component {
         const me = this.props.user.username
         const limited = this.limitProblem(card, effect, self)
         if (limited) return Alert.alert(card.name, limited)
+        if (effect.steps.length === 1 && effect.steps[0].do === "special") return this.runSpecial(card, effect, self)
         this.runningEffect = true
         const tributed = []
         const { host, opponent, thisBoard, thatBoard } = this.state
@@ -920,6 +922,62 @@ class DraggableDuelingRoomPage extends Component {
         } finally {
             this.offeringTriggers = false
         }
+    }
+    // A FLIP effect of its own kind (server/shared/special-flips.js): the server carries it out on
+    // both players' Decks (server/src/special-effects.js). Choices are asked here first.
+    runSpecial = async (card, effect, self) => {
+        this.runningEffect = true
+        try {
+            const answer = await this.askActivation(card, self)
+            if (answer.negated) return
+            const name = effect.steps[0].name
+            const request = { name, id: card.id }
+            if (name === "A Cat of Ill Omen") {
+                const traps = []
+                for (const c of this.state.mainDeck || []) if (/Trap/.test(c.type || "") && !traps.some(t => t.name === c.name)) traps.push(c)
+                if (traps.length) {
+                    const i = await this.askChoice(card.name, "Which Trap goes on top of your Deck?", traps.map(t => t.name))
+                    if (i == null) return
+                    request.choice = traps[i].id
+                    const necrovalley = ["hostBoard", "guestBoard"].some(b => ((this.state[b] || {}).st || []).some(z => { const c = z && z.card ? z.card : z; return c && c.exists && !c.set && c.name === "Necrovalley" }))
+                    if (necrovalley) request.toHand = (await this.askChoice(card.name, `"Necrovalley" is on the field: add ${traps[i].name} to your hand instead?`, ["Add to Hand", "Put on Top"])) === 0
+                }
+            }
+            if (name === "Big Eye") {
+                const { top = [] } = await duelDeck({ host: this.state.hostedBy || this.hostedBy, username: this.props.user.username, op: "special", name, id: card.id })
+                const left = [...top], order = []
+                while (left.length > 1) {
+                    const i = await this.askChoice(card.name, `Which card goes ${["on top", "2nd from the top", "3rd from the top", "4th from the top"][order.length]}?`, left.map(c => c.name))
+                    if (i == null) { order.push(...left.splice(0)); break }
+                    order.push(...left.splice(i, 1))
+                }
+                order.push(...left)
+                request.order = order.map(c => c.id)
+            }
+            const result = await this.deckOp("special", request)
+            if (result && result.rolls) Alert.alert(card.name, result.text)
+        } catch (e) {
+            Alert.alert(card.name, e.message || "That didn't work.")
+        } finally {
+            this.runningEffect = false
+        }
+    }
+    // Your Deck changed without you (your opponent's Morphing Jar): fetch it again, so what you
+    // can search for is right.
+    refreshDeckIfChanged = (room) => {
+        const b = room[this.state.thisBoard]
+        if (!b || typeof b.deckCount !== "number" || !this.openingHandDealt || this.refreshingDeck) return
+        if (b.deckCount === (this.state.mainDeck || []).length) return
+        this.refreshingDeck = true
+        setTimeout(async () => {
+            try {
+                const now = this.lastRoom && this.lastRoom[this.state.thisBoard]
+                if (now && now.deckCount !== (this.state.mainDeck || []).length) {
+                    const result = await duelDeck({ host: this.state.hostedBy || this.hostedBy, username: this.props.user.username, op: "get" })
+                    this.setState({ mainDeck: result.mainDeck || [], extraDeck: result.extraDeck || [] })
+                }
+            } catch (e) { } finally { this.refreshingDeck = false }
+        }, 1500)
     }
     // Waits (up to a few seconds) until the room the server sends back passes the test.
     waitForRoom = async (test, ms = 4000) => {
