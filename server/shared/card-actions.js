@@ -25,6 +25,7 @@
 //
 // A step:
 //   { do: 'draw', n }
+//   { do: 'mill', n }            the top n cards of your Deck go to the graveyard
 //   { do: 'lp', who: 'me' | 'opponent', amount: number | 'half' }    // amount < 0 loses LP
 //   { do: 'move', pick, to, position }
 //     pick: { from: [zones], side: 'mine' | 'theirs' | 'either', filter, n, all, upTo, target }
@@ -372,6 +373,8 @@ function plainClause(c, target) {
     return { do: 'fusion', filter: which.filter, materials: { from, side: /either/i.test(m[2]) ? 'either' : 'mine' } };
   }
   if ((m = c.match(new RegExp(`^draw ${COUNT} cards?$`, 'i')))) return { do: 'draw', n: NUMBERS[m[1].toLowerCase()] };
+  // "Send the top 3 cards of your Deck to the GY" (Lightsworn): straight from the Deck, unseen.
+  if ((m = c.match(/^send the top (\d|one|two|three|four|five) cards? (?:of|from) your Deck to the (?:GY|Graveyard)$/i))) return { do: 'mill', n: NUMBERS[m[1].toLowerCase()] };
   if ((m = c.match(/^(you|your opponent) gains? (\d+) (?:LP|Life Points)$/i)) || (m = c.match(/^gain (\d+) (?:LP|Life Points)$/i))) {
     const who = m.length === 3 && /opponent/i.test(m[1]) ? 'opponent' : 'me';
     return { do: 'lp', who, amount: Number(m[m.length - 1]) };
@@ -404,8 +407,9 @@ function plainClause(c, target) {
     const step = plainClause(m[1], target);
     return step && !Array.isArray(step) && step.to === 'field' && !step.pick.self ? { ...step, bond: true } : null;
   }
-  if ((m = c.match(/^Special Summon (.+?)(?: to your (?:side of the )?field)?(?:,? in (face-up )?(Attack|Defense) Position)?$/))) {
-    const position = m[3] ? m[3].toLowerCase() : null;
+  if ((m = c.match(/^Special Summon (.+?)(?: to your (?:side of the )?field)?(?:,? in (face-up |face-down )?(Attack|Defense) Position)?$/))) {
+    // "in face-down Defense Position" (Super-Nimble Mega Hamster): Set, to be flipped later.
+    const position = m[2] && /down/i.test(m[2]) && m[3] === 'Defense' ? 'set' : m[3] ? m[3].toLowerCase() : null;
     if (PRONOUN.test(m[1])) return target && target.from.every((z) => z !== 'monsters') ? { do: 'move', pick: { ...target, target: true }, to: 'field', position } : null;
     if (selfPick(m[1])) return { do: 'move', pick: selfPick(m[1]), to: 'field', position };
     const pick = pickOf(m[1]);
@@ -698,6 +702,10 @@ export function parseActions(card) {
     const m = stats.match(/^\s*([A-Za-z -]+?)(?:-Type)?\s*\/\s*(DARK|LIGHT|EARTH|WATER|FIRE|WIND|DIVINE)\s*\/\s*(?:Level|LEVEL) (\d+)\s*\/\s*ATK (\d+)\s*\/\s*DEF (\d+)\s*$/);
     return m ? `${name} ⟪${m[1]}|${m[2]}|${m[3]}|${m[4]}|${m[5]}⟫` : all;
   });
+  // Older wording, "Select 1 monster on the field and return it to its owner's hand" (Hane-Hane),
+  // reads as the current "Target 1 monster on the field; return that target to its owner's hand".
+  text = text.replace(/\b([Ss])elect (\d|one|two|up to \d) ((?:(?!\band\b)[^.;:"]|"[^"]*")+?),? and (destroy|return|banish|send|add|change) (it|them)\b/g,
+    (all, s, n, what, verb, it) => `${s === 'S' ? 'T' : 't'}arget ${n} ${what.replace(/ on (your opponent's|their) side of the field\b/i, ' your opponent controls').replace(/ on your side of the field\b/i, ' you control')}; ${verb} ${it === 'them' ? 'those targets' : 'that target'}`);
   text = text.replace(/\(from your (hand|GY|Graveyard)(?: or (?:GY|Graveyard|hand))?\)/gi, (m) => ` ⟨${/hand/i.test(m) ? 'hand' : ''}${/GY|Graveyard/i.test(m) ? 'gy' : ''}⟩ `)
     .replace(/\([^)]*\)/g, ' ').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim();
   if (isGemini(card)) {
@@ -740,6 +748,13 @@ export function parseActions(card) {
   let chooser = null;
   if (bullets.length && sentences.length && /\b(?:activate|apply|use|choose) (?:1|one|either)\b[^.]*effects?|\bof these effects\b/i.test(sentences[sentences.length - 1])) {
     chooser = sentences.pop();
+  } else if (bullets.length && sentences.length && /\bapply (?:these|the following|both|all of these) effects?\b/i.test(sentences[sentences.length - 1])) {
+    // "FLIP: Apply these effects. ● You can destroy 1 card on the field. ● Send the top 3 cards of
+    // your Deck to the GY." (Ryko): every bullet, one after the other, as one effect.
+    const lead = sentences.pop().replace(/\bapply (?:these|the following|both|all of these) effects?\b.*$/i, '').trim();
+    const parts = bullets.map((b) => b.replace(/\.$/, '').replace(/^you can /i, ''));
+    sentences.push(`${lead} ${parts.map((p, i) => (i ? p.charAt(0).toLowerCase() + p.slice(1) : p.charAt(0).toUpperCase() + p.slice(1))).join(', then ')}.`.trim());
+    bullets = [];
   }
   const read = (sentence, extraCosts = []) => {
     let body = unmark(sentence).replace(/^Once per turn,\s*/i, '').replace(/^(?:[^:"]|"[^"]*")*?\s?:\s+(?=[A-Z])/, '').replace(/\.$/, '')
@@ -995,6 +1010,7 @@ function describeSimple(step) {
     return 'Send this card to the graveyard';
   }
   if (step.do === 'draw') return `Draw ${plural(step.n, 'card')}`;
+  if (step.do === 'mill') return `Send the top ${plural(step.n, 'card')} of your Deck to the graveyard`;
   if (step.do === 'lp') {
     if (step.amount === 'half') return 'Pay half your LP';
     const who = step.who === 'me' ? 'You' : 'Your opponent';
@@ -1006,7 +1022,7 @@ function describeSimple(step) {
   if (step.do === 'position') return `Change ${which} ${from} to ${{ set: 'face-down Defense', defense: 'Defense', attack: 'Attack', flip: 'face-up' }[step.to]} Position`;
   if (step.control) return `Take control of ${which} ${from}`;
   if (step.to === 'hand') return step.pick.from.some((z) => z === 'monsters' || z === 'spelltraps') && step.pick.target ? `Return ${which} ${from} to the hand` : `Add ${which} ${from} to your hand`;
-  if (step.to === 'field') return `Special Summon ${which} ${from}${step.position ? ` in ${step.position === 'attack' ? 'Attack' : 'Defense'} Position` : ''}`;
+  if (step.to === 'field') return `Special Summon ${which} ${from}${step.position ? ` in ${step.position === 'attack' ? 'Attack' : step.position === 'set' ? 'face-down Defense' : 'Defense'} Position` : ''}`;
   if (step.to === 'banished') return `Banish ${which} ${from}`;
   if (step.to === 'deck') return `Shuffle ${which} ${from} into the Deck`;
   if (step.destroy) return `Destroy ${which} ${from}`;
@@ -1272,7 +1288,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       }
       const pos = step.position || position || 'attack';
       // Put on the field by an effect: a Special Summon (the Dragon Rulers go back in the End Phase).
-      boards.mine.m1[zone] = { ...leaving(card), exists: true, set: false, defensePosition: pos === 'defense', user: card.user || me, specialSummoned: true, ...(step.banishOnLeave ? { banishWhenLeaves: true } : {}), ...(step.negateSummoned ? { negated: true } : {}), ...zeroed(step, turn) };
+      boards.mine.m1[zone] = { ...leaving(card), exists: true, set: pos === 'set', defensePosition: pos === 'defense' || pos === 'set', ...(pos === 'set' && turn ? { setTurn: turn } : {}), user: card.user || me, specialSummoned: true, ...(step.banishOnLeave ? { banishWhenLeaves: true } : {}), ...(step.negateSummoned ? { negated: true } : {}), ...zeroed(step, turn) };
       result.summoned.push(card.name);
       result.placed.push({ index: zone, id: card.id });
     }

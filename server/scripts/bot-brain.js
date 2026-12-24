@@ -258,6 +258,13 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       done.push(step);
       continue;
     }
+    if (step.do === 'mill') {
+      const graveyard = io.mill ? await io.mill(step.n * times(step)) : null;
+      if (!graveyard) return null;
+      mine = { ...mine, graveyard };
+      done.push(step);
+      continue;
+    }
     if (step.do === 'draw') {
       for (let i = 0; i < step.n * times(step); i++) {
         const got = await io.draw();

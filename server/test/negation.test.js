@@ -96,3 +96,12 @@ test('when Spells and Traps can be activated', async () => {
   assert.equal(p(trap, { from: 'field', duel: theirs, me: 'ann', temple: true }), null);
   assert.equal(p({ ...trap, setTurn: 4 }, { from: 'field', duel: theirs, me: 'ann' }), null);
 });
+
+test('older FLIP wordings: Select …, top cards of the Deck, face-down Special Summons', async () => {
+  const { parseActions, describeStep } = await import('../shared/card-actions.js');
+  const read = (desc) => parseActions({ id: Math.random(), name: 'X', type: 'Flip Effect Monster', desc }).effects.map((e) => e.steps.map(describeStep).join('; '));
+  assert.deepEqual(read("FLIP: Select 1 monster on the field and return it to its owner's hand."), ['Return 1 monster on the field to the hand']);
+  assert.deepEqual(read('FLIP: Select 1 Defense Position monster on your opponent\'s side of the field and change it to Attack Position.'), ['Change 1 Defense Position monster your opponent controls to Attack Position']);
+  assert.deepEqual(read('FLIP: Send the top 3 cards of your Deck to the GY.'), ['Send the top 3 cards of your Deck to the graveyard']);
+  assert.deepEqual(read('FLIP: You can Special Summon 1 Level 3 or lower Beast monster from your Deck in face-down Defense Position.'), ['Special Summon 1 Level 3 or lower Beast monster from your Deck in face-down Defense Position']);
+});
