@@ -2261,8 +2261,8 @@ class DraggableDuelingRoomPage extends Component {
     // The server shuffles, and logs it.
     shuffleDeck = () => this.deckOp("shuffle").catch(error => Alert.alert("Couldn't shuffle", error.message))
     // Draws the top card into the hand (the server does it). Resolves to the server's answer.
-    // reason: "effect" for a card's effect, "extra" for a draw the player chose to make anyway.
-    // A plain draw is the turn's normal one; the server refuses any other (code "extra-draw").
+    // reason: "effect" for a card's effect, "deck" for the Deck's Draw button (refused outside the
+    // turn's normal draw, code "extra-draw"), "extra" for a draw the player chose to make anyway.
     drawCard = (reason) => this.deckOp("draw", reason ? { reason } : {}).catch(error => {
         if (error.code === "extra-draw") throw error
         Alert.alert("Couldn't draw", error.message)
@@ -2271,7 +2271,7 @@ class DraggableDuelingRoomPage extends Component {
     // The Deck's "Draw": the normal draw if it's due, else ask first (a card the app can't carry out may say to draw).
     drawFromDeck = async () => {
         try {
-            return await this.drawCard()
+            return await this.drawCard("deck")
         } catch (error) {
             if (error.code !== "extra-draw") throw error
             const choice = await this.askChoice("Draw another card?", `${error.message} Your opponent will see it in the duel log.`, ["Draw for a Card Effect"])

@@ -119,7 +119,7 @@ test('the Deck endpoint: own account only, and the private Deck is never served'
     assert.equal(roomNow.hostBoard.deckCount, 35);
     assert.ok(roomNow.duel.log.some((l) => /opening hand/.test(l.text)));
     assert.equal((await call('GET', '/db/duelDecks/yugi~yugi', { token: kaiba })).status, 404);
-    const draw = await call('POST', '/duel/deck', { token: yugi, body: { host: 'yugi', username: 'yugi', op: 'draw' } });
+    const draw = await call('POST', '/duel/deck', { token: yugi, body: { host: 'yugi', username: 'yugi', op: 'draw', reason: 'deck' } });
     assert.equal(draw.status, 409);
     assert.equal(draw.body.error.code, 'extra-draw');
     const effectDraw = await call('POST', '/duel/deck', { token: yugi, body: { host: 'yugi', username: 'yugi', op: 'draw', reason: 'effect' } });
@@ -148,20 +148,22 @@ test('one normal draw a turn; card effects and chosen extra draws are separate',
   const at = (duel) => { s = { ...s, room: { ...s.room, duel: { ...s.room.duel, ...duel } } }; };
   // Turn 1, the player going first: no draw.
   at({ turn: 1, turnPlayer: 'yugi', phase: 'draw' });
-  assert.throws(() => go(s, { op: 'draw' }), (e) => e.code === 'extra-draw' && /goes first/.test(e.message));
+  assert.throws(() => go(s, { op: 'draw', reason: 'deck' }), (e) => e.code === 'extra-draw' && /goes first/.test(e.message));
   // The other player's turn.
   at({ turn: 2, turnPlayer: 'kaiba', phase: 'draw' });
-  assert.throws(() => go(s, { op: 'draw' }), (e) => e.code === 'extra-draw' && /not your turn/.test(e.message));
+  assert.throws(() => go(s, { op: 'draw', reason: 'deck' }), (e) => e.code === 'extra-draw' && /not your turn/.test(e.message));
   // Your Draw Phase: one draw, then (once it's recorded) no more.
   at({ turn: 3, turnPlayer: 'yugi', phase: 'draw' });
-  s = go(s, { op: 'draw' });
+  s = go(s, { op: 'draw', reason: 'deck' });
   assert.equal(s.result.drawn, 1);
   at({ drawnTurn: 3 });
-  assert.throws(() => go(s, { op: 'draw' }), (e) => e.code === 'extra-draw' && /already drawn/.test(e.message));
+  assert.throws(() => go(s, { op: 'draw', reason: 'deck' }), (e) => e.code === 'extra-draw' && /already drawn/.test(e.message));
   at({ phase: 'main1' });
-  assert.throws(() => go(s, { op: 'draw' }), (e) => e.code === 'extra-draw');
+  assert.throws(() => go(s, { op: 'draw', reason: 'deck' }), (e) => e.code === 'extra-draw');
   // Pot of Greed's draws, and an extra draw the player chose (logged).
   assert.equal(go(s, { op: 'draw', reason: 'effect' }).result.drawn, 1);
+  // The automatic Draw Phase draw and older app builds send no reason: not checked.
+  assert.equal(go(s, { op: 'draw' }).result.drawn, 1);
   const extra = go(s, { op: 'draw', reason: 'extra' });
   assert.equal(extra.result.drawn, 1);
   assert.deepEqual(extra.room.duel.event, { by: 'yugi', kind: 'extraDraw' });
