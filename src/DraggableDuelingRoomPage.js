@@ -795,7 +795,8 @@ class DraggableDuelingRoomPage extends Component {
                     }
                 }
                 const position = step.to === "field" && !step.position && step.do === "move" ? await this.askPosition(picks.map(p => p.card.name).join(", ")) : null
-                const r = applyStep({ mine, theirs, step, picks, me, opponent: them, position, turn: this.state.duel && this.state.duel.turn, self })
+                const r = applyStep({ mine, theirs, step, picks, me, opponent: them, position, turn: this.state.duel && this.state.duel.turn, self, boardNames: { mine: this.state.thisBoard, theirs: this.state.thatBoard } })
+                if (r.blocked) Alert.alert(card.name, r.blocked)
                 if (step.tribute) tributed.push(...picks.map(p => p.card).filter(c => c.user === me || !c.user))
                 // "It cannot attack this turn": mark the monsters this step summoned.
                 if (step.noAttackThisTurn && r.placed.length && this.state.duel) {
@@ -2951,7 +2952,7 @@ class DraggableDuelingRoomPage extends Component {
         const { thisBoard, duel } = this.state
         const current = this.state[thisBoard].m1[index]
         if (!current || !current.exists || current.user !== this.props.user.username) return
-        const problems = positionProblems(current, index, duel, this.props.user.username)
+        const problems = positionProblems(current, index, duel, this.props.user.username, [this.state[thisBoard], this.state[this.state.thatBoard]])
         let choice = "change"
         if (problems.length) {
             choice = await new Promise(resolve => {

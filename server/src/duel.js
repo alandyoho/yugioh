@@ -125,6 +125,9 @@ function describeRow(name, zone, before = [], after = []) {
       else lines.push(`${name} summoned ${card.name}${card.defensePosition ? ' in Defense Position' : ''}.`);
     } else if (card.set) {
       lines.push(`${name} set a card.`);
+    } else if (card.equipMonster) {
+      // A monster equipped to another (Thousand-Eyes Restrict): not an activation.
+      lines.push(`${name} equipped ${card.name} to a monster.`);
     } else {
       lines.push(`${name} activated ${card.name}.`);
     }

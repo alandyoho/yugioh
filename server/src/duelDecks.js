@@ -183,3 +183,33 @@ export function applyDeckRequest({ room, stored, username, request, loadDeck, ra
 }
 
 export { deckId, boardOf };
+
+// Cards a room rule sent back to a Deck (board.returning: [{ pile, card }], e.g. the Neos Fusions
+// shuffled into the Extra Deck in the End Phase): moved into that player's stored Deck, and the
+// queue cleared. getStored(username) / putStored(username, stored) read and write the stored Deck.
+export function settleReturns(room, getStored, putStored) {
+  if (!room) return room;
+  let out = room;
+  for (const [board, username] of [['hostBoard', room.host], ['guestBoard', room.opponent]]) {
+    const queue = out[board] && out[board].returning;
+    if (!Array.isArray(queue) || !queue.length) continue;
+    const stored = username ? getStored(username) : null;
+    const { returning, ...rest } = out[board];
+    if (stored && Array.isArray(stored.mainDeck) && Array.isArray(stored.extraDeck)) {
+      const next = { ...stored, mainDeck: [...stored.mainDeck], extraDeck: [...stored.extraDeck] };
+      for (const item of queue) {
+        if (!item || !item.card || typeof item.card.name !== 'string') continue;
+        const back = offField({ ...item.card, xyzMaterials: undefined });
+        for (const key of Object.keys(back)) if (back[key] === undefined) delete back[key];
+        if (item.pile === 'extraDeck') next.extraDeck = [...next.extraDeck, back].sort(byName);
+        else next.mainDeck = shuffle([...next.mainDeck, back]);
+      }
+      putStored(username, next);
+      out = { ...out, [board]: { ...rest, deckCount: next.mainDeck.length, extraDeckCount: next.extraDeck.length } };
+    } else {
+      // No stored Deck (a duel from before the server kept them): the cards go to the graveyard.
+      out = { ...out, [board]: { ...rest, graveyard: [...(rest.graveyard || []), ...queue.map((x) => x && x.card).filter(Boolean)] } };
+    }
+  }
+  return out;
+}

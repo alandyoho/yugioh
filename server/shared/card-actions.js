@@ -144,6 +144,8 @@ export function parseWhich(text) {
   take(/ in\s+(?:face-up\s+)?(?=(?:Attack|Defense) Position )/i, () => { });
   take(/ face-up /i, () => { f.faceUp = true; });
   take(/ face-down /i, () => { f.faceDown = true; });
+  // "1 Set Spell/Trap" (Uria): face-down.
+  take(/ Set (?=Spells?\b|Traps?\b|Spell\/Traps?\b|cards?\b)/, () => { f.faceDown = true; });
   take(/ "([^"]+)" /, (m) => { f.named = m[1]; });
   take(/ Level (\d+) or (lower|higher) /i, (m) => { if (/lower/i.test(m[2])) f.levelMax = Number(m[1]); else f.levelMin = Number(m[1]); });
   take(/ Level (\d+) /i, (m) => { f.level = Number(m[1]); });
@@ -451,6 +453,15 @@ function plainClause(c, target) {
   if (/^(?:place|put|return) (?:this card|it) (?:on|to) (?:the )?top of (?:your|its owner's|the) Deck$/i.test(c)) {
     return { do: 'move', pick: selfPick('this card'), to: 'deck', top: true };
   }
+  // "equip that target to this card (max. 1)" (Thousand-Eyes Restrict, Relinquished, Destiny HERO
+  // - Plasma): the monster goes to your Spell & Trap Zone as an equip of this card (equipMonster).
+  if ((m = c.match(/^equip (?:that target|it|that monster) to this card(\s*\(max\.? 1\))?$/i))) {
+    return target && target.from.every((z) => z === 'monsters') ? { do: 'equipTo', pick: { ...target, target: true }, max1: true } : null;
+  }
+  // "return that target to the top of the Deck" (Crystal Beast Cobalt Eagle)
+  if ((m = c.match(/^(?:return|place) (?:that target|it|that card|that monster) (?:to|on) the top of (?:the|its owner's|your) Deck$/i))) {
+    return target ? { do: 'move', pick: { ...target, target: true }, to: 'deck', top: true } : null;
+  }
   // "shuffle all 5 into the Deck" (Pot of Avarice) — only for targets
   if ((m = c.match(/^shuffle (?:all \d+|them|those targets|that target|it) into (?:the|your|its owner's) Deck$/i))) {
     return target ? { do: 'move', pick: { ...target, target: true }, to: 'deck' } : null;
@@ -498,6 +509,17 @@ function plainClause(c, target) {
     return target && target.from.every((z) => z === 'monsters') ? { do: 'negate', pick: { ...target, target: true, filter: { ...target.filter, faceUp: true } }, untilEndOfTurn: !!m[1] } : null;
   }
   // "change that target to face-down Defense Position"
+  // "change this card to face-down Defense Position" (Stealth Bird), "flip this card into
+  // face-down Defense Position" (Medusa Worm).
+  if ((m = c.match(/^(?:change|flip) this card (?:to|into) (face-down Defense|face-up Defense|face-up Attack|Defense|Attack) Position$/i))) {
+    const to = /face-down/i.test(m[1]) ? 'set' : /Defense/i.test(m[1]) ? 'defense' : 'attack';
+    return { do: 'position', pick: selfPick('this card'), to };
+  }
+  // "change that target's battle position" (Avenging Knight Parshath): Attack <-> Defense, a
+  // face-down monster to face-up Attack Position.
+  if ((m = c.match(/^change (that target's|its|that monster's|the battle position of that target|the battle position of that monster)(?: battle position)?$/i))) {
+    return target && target.from.every((z) => z === 'monsters') ? { do: 'position', pick: { ...target, target: true }, to: 'other' } : null;
+  }
   if ((m = c.match(/^change (.+?) to (face-down Defense|face-up Defense|face-up Attack|Defense|Attack) Position$/i))) {
     const to = /face-down/i.test(m[2]) ? 'set' : /Defense/i.test(m[2]) ? 'defense' : 'attack';
     if (PRONOUN.test(m[1])) return target && target.from.every((z) => z === 'monsters') ? { do: 'position', pick: { ...target, target: true }, to } : null;
@@ -717,6 +739,10 @@ export function triggeredEffects(card, trigger) {
 export function endPhaseReturn(card) {
   const d = (card && card.desc) || '';
   if (/During your opponent's End Phase, if (?:this card was Special Summoned|you control this Special Summoned card): Return it to the hand/i.test(d)) return 'opponent';
+  // Slifer the Sky Dragon, Obelisk the Tormentor: "during the End Phase, if this card was Special Summoned: Send it to the GY."
+  if (/during the End Phase, if this card was Special Summoned: Send it to the (?:GY|Graveyard)/i.test(d)) return 'graveyardIfSpecial';
+  // The Neos Fusions: "Once per turn, during the End Phase: Shuffle this card into the Extra Deck."
+  if (/during (?:the|each) End Phase: (?:Shuffle|Return) this card (?:in)?to the Extra Deck|This card returns to the Extra Deck during the End Phase/i.test(d)) return 'extraDeck';
   if (/During the End Phase of the turn this card (?:is|was) Normal Summoned or flipped face-up: Return it to the hand|during the End Phase, if this card was Normal Summoned or flipped face-up this turn: Return it to the hand/i.test(d)) return 'spirit';
   return null;
 }
@@ -1092,6 +1118,7 @@ function describePlain(step) {
 function describeSimple(step) {
   if (step.do === 'fusion') return `Fusion Summon ${describeWhich({ filter: step.filter, n: 1 })} from your Extra Deck, using monsters ${step.materials.side === 'either' ? 'from either field' : step.materials.from.includes('hand') && step.materials.from.includes('monsters') ? 'from your hand or field' : step.materials.from.includes('hand') ? 'from your hand' : 'you control'}`;
   if (step.tribute) return `Tribute ${describeWhich(step.pick)}`;
+  if (step.pick && step.pick.self && step.do === 'position') return `Change this card to ${{ set: 'face-down Defense', defense: 'Defense', attack: 'Attack' }[step.to]} Position`;
   if (step.pick && step.pick.self) {
     if (step.to === 'field') return 'Special Summon this card';
     if (step.to === 'banished') return 'Banish this card';
@@ -1111,11 +1138,14 @@ function describeSimple(step) {
   const which = describeWhich(step.pick);
   const from = describeFrom(step.pick);
   if (step.do === 'negate') return `Negate the effects of ${which} ${from}${step.untilEndOfTurn ? ' until the end of this turn' : ''}`;
+  if (step.do === 'equipTo') return `Equip ${which} ${from} to this card`;
+  if (step.do === 'position' && step.to === 'other') return `Change the battle position of ${which} ${from}`;
   if (step.do === 'position') return `Change ${which} ${from} to ${{ set: 'face-down Defense', defense: 'Defense', attack: 'Attack', flip: 'face-up' }[step.to]} Position`;
   if (step.control) return `Take control of ${which} ${from}${step.noAttack ? `${step.untilEndPhase ? ' until the End Phase' : ''}, but it can't attack or be Tributed` : ''}`;
   if (step.to === 'hand') return step.pick.from.some((z) => z === 'monsters' || z === 'spelltraps') && step.pick.target ? `Return ${which} ${from} to the hand` : `Add ${which} ${from} to your hand`;
   if (step.to === 'field') return `Special Summon ${which} ${from}${step.position ? ` in ${step.position === 'attack' ? 'Attack' : step.position === 'set' ? 'face-down Defense' : 'Defense'} Position` : ''}`;
   if (step.to === 'banished') return `Banish ${which} ${from}`;
+  if (step.to === 'deck' && step.top) return `Place ${which} ${from} on top of the Deck`;
   if (step.to === 'deck') return `Shuffle ${which} ${from} into the Deck`;
   if (step.destroy) return `Destroy ${which} ${from}`;
   if (step.pick.from.length === 1 && step.pick.from[0] === 'hand' && step.pick.side === 'mine') return `Discard ${which}`;
@@ -1252,7 +1282,8 @@ export function counterProblem({ mine, steps, self }) {
   return null;
 }
 
-export function applyStep({ mine, theirs, step, picks, me, opponent, position, turn, self }) {
+// boardNames: { mine, theirs } ('hostBoard' / 'guestBoard'), for what an equip is tied to.
+export function applyStep({ mine, theirs, step, picks, me, opponent, position, turn, self, boardNames }) {
   const boards = { mine: copy(mine), theirs: copy(theirs) };
   const ownerSide = (card, fallback) => (card.user === me ? 'mine' : card.user === opponent ? 'theirs' : fallback);
   const toDeck = [];
@@ -1376,6 +1407,21 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       const here = cardIn(row[p.index]);
       if (!exists(here)) continue;
       card = here;
+      if (step.do === 'equipTo') {
+        // Only one at a time: not while this card already has a monster equipped this way.
+        const holder = self && self.zone === 'monsters' ? self : null;
+        const already = holder && (boards.mine.st || []).some((z) => { const c = cardIn(z); return exists(c) && c.equipMonster && c.equippedTo && c.equippedTo.id === holder.id; });
+        const zone = [1, 2, 3, 4, 5].find((i) => !exists(cardIn(boards.mine.st[i])));
+        if (!holder || already) { result.blocked = already ? 'This card already has a monster equipped.' : 'Only a monster on the field can do this.'; continue; }
+        row[p.index] = emptySlot();
+        for (const mat of here.xyzMaterials || []) boards[ownerSide(mat, p.side)].graveyard.push(leaving(mat));
+        const { xyzMaterials, equippedTo, controlTaken, controlUntil, controlBy, ...kept } = here;
+        if (!zone) { result.full = true; boards[ownerSide(here, p.side)].graveyard.push(leaving(kept)); continue; }
+        boards.mine.st[zone] = { ...kept, exists: true, set: false, defensePosition: false, equipMonster: true, user: here.user || (p.side === 'mine' ? me : opponent),
+          equippedTo: { ...(boardNames ? { board: boardNames.mine } : {}), index: holder.index, id: holder.id } };
+        result.moved++;
+        continue;
+      }
       if (step.do === 'negate') {
         if (here.set) continue;
         row[p.index] = { ...here, negated: step.untilEndOfTurn ? (turn || true) : true };
@@ -1387,6 +1433,8 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
         if (step.to === 'set') Object.assign(turned, { set: true, defensePosition: true });
         if (step.to === 'defense') Object.assign(turned, { set: false, defensePosition: true });
         if (step.to === 'attack') Object.assign(turned, { set: false, defensePosition: false });
+        if (step.to === 'other') Object.assign(turned, here.set ? { set: false, defensePosition: false } : { defensePosition: !here.defensePosition });
+        if (step.to === 'set' && turn) turned.setTurn = turn;
         Object.assign(turned, zeroed(step, turn));
         row[p.index] = turned;
         result.moved++;

@@ -305,6 +305,25 @@ export function applyEndPhaseRule(previous, next) {
         }
         if (card.set) return;
         const kind = endPhaseReturn(card);
+        if (card.negated) return;
+        if (kind === 'graveyardIfSpecial' && card.specialSummoned) {
+          setZone(board, i, emptyZone());
+          const materials = (card.xyzMaterials || []).map((m) => ({ ...strip(m), exists: false, set: false, defensePosition: false }));
+          const { xyzMaterials, ...rest } = strip(card);
+          out = { ...out, [owner]: { ...out[owner], graveyard: [...(out[owner].graveyard || []), ...materials, { ...rest, exists: false, set: false, defensePosition: false }] } };
+          lines.push(`${card.name} was sent to the graveyard (End Phase).`);
+          return;
+        }
+        if (kind === 'extraDeck') {
+          // Back to the Extra Deck, which the server keeps apart from the room: queued on the
+          // board (board.returning) for the server to move (settleReturns in duelDecks.js).
+          setZone(board, i, emptyZone());
+          const materials = (card.xyzMaterials || []).map((m) => ({ ...strip(m), exists: false, set: false, defensePosition: false }));
+          const { xyzMaterials, ...rest } = strip(card);
+          out = { ...out, [owner]: { ...out[owner], graveyard: [...(out[owner].graveyard || []), ...materials], returning: [...(out[owner].returning || []), { pile: 'extraDeck', card: { ...rest, exists: false, set: false, defensePosition: false } }] } };
+          lines.push(`${card.name} was shuffled into ${nameOf(owner)}'s Extra Deck (End Phase).`);
+          return;
+        }
         const goes = (kind === 'opponent' && card.specialSummoned && nameOf(board) !== ending.player)
           || (kind === 'spirit' && ((card.summonedTurn === ending.turn && !card.specialSummoned) || card.flippedTurn === ending.turn));
         if (!goes) return;
