@@ -62,7 +62,7 @@ const SLOTS = [1, 2, 3, 4, 5];
 // the field); self is the card whose effect it is.
 const COUNT_PLACES = [
   [/ on the field and in (?:the|either player's|both) (?:GYs?|Graveyards?)$/i, [['monsters', 'mine'], ['monsters', 'theirs'], ['graveyard', 'mine'], ['graveyard', 'theirs']]],
-  [/ in (?:either player's|the|both players'|each player's) (?:GYs?|Graveyards?)$| in either (?:GY|Graveyard)$/i, [['graveyard', 'mine'], ['graveyard', 'theirs']]],
+  [/ in (?:either player's|the|both players'|each player's|any) (?:GYs?|Graveyards?)$| in either (?:GY|Graveyard)$/i, [['graveyard', 'mine'], ['graveyard', 'theirs']]],
   [/ in your opponent's (?:GY|Graveyard)$/i, [['graveyard', 'theirs']]],
   [/ in your (?:GY|Graveyard)$/i, [['graveyard', 'mine']]],
   [/ in your opponent's hand$| in their hand$/i, [['hand', 'theirs']]],
@@ -129,6 +129,8 @@ export function parseWhich(text) {
   const take = (re, fn) => { const m = t.match(re); if (!m) return false; fn(m); t = t.replace(re, ' '); return true; };
   take(/^ (?:up to (\d|one|two|three|five) )/i, (m) => { out.upTo = true; out.n = NUMBERS[m[1].toLowerCase()]; });
   if (!out.upTo && take(/^ any number of /i, () => { out.upTo = true; out.n = 99; })) { /* "any number of monsters" */ }
+  // "a total of 2 EARTH and/or Dragon monsters" (the Dragon Rulers): 2 cards between them.
+  take(/^ a total of (?=\d )/i, () => { });
   if (!out.upTo) take(/^ (all|\d|an?|one|two|three|four|five) /i, (m) => { if (/^all$/i.test(m[1])) out.all = true; else out.n = NUMBERS[m[1].toLowerCase()]; });
   take(/ other /i, () => { f.other = true; });
   take(/ face-up /i, () => { f.faceUp = true; });
@@ -139,6 +141,10 @@ export function parseWhich(text) {
   take(/ Rank (\d+) or (lower|higher) /i, (m) => { if (/lower/i.test(m[2])) f.rankMax = Number(m[1]); else f.rankMin = Number(m[1]); });
   take(/ Rank (\d+) /i, (m) => { f.rank = Number(m[1]); });
   take(/ with (\d+) or (less|more) (ATK|DEF) /i, (m) => { f[`${m[3].toLowerCase()}${/less/i.test(m[2]) ? 'Max' : 'Min'}`] = Number(m[1]); });
+  take(/ (?:face-up )?Defense Position /i, () => { f.defensePosition = true; });
+  take(/ (?:face-up )?Attack Position /i, () => { f.attackPosition = true; });
+  // "EARTH and/or Dragon-Type monsters": a card that is either.
+  for (const a of ATTRIBUTES) for (const r of RACES) take(new RegExp(` ${a} (?:and/or|or) ${r}(?:-Type)? `), () => { f.anyOf = [{ attribute: a }, { race: r }]; });
   for (const a of ATTRIBUTES) take(new RegExp(` ${a} `), () => { f.attribute = a; });
   for (const r of RACES) take(new RegExp(` ${r}(?:-Type)? `), () => { f.race = r; });
   take(/ (Normal|Effect|Ritual|Fusion|Synchro|Xyz|Tuner|Gemini|Spirit|Toon|Union|Flip) (?=monsters?\b|Monsters?\b)/, (m) => { f.frame = m[1].toLowerCase(); });
@@ -175,6 +181,9 @@ export function matchesFilter(card, filter = {}) {
   if (filter.except && card.name === filter.except) return false;
   if (filter.named && card.name !== filter.named && !(card.name || '').includes(filter.named) && card.archetype !== filter.named) return false;
   if (filter.attribute && card.attribute !== filter.attribute) return false;
+  if (filter.anyOf && !filter.anyOf.some((one) => matchesFilter(card, one))) return false;
+  if (filter.defensePosition && !(card.defensePosition || card.set)) return false;
+  if (filter.attackPosition && (card.defensePosition || card.set)) return false;
   if (filter.race && card.race !== filter.race) return false;
   const level = Number(card.level);
   if (filter.level !== undefined && level !== filter.level) return false;
@@ -204,7 +213,8 @@ const PLACES = [
   [/\bfrom your hand or (?:face-up )?field\b|\bfrom your hand or your side of the field\b/i, ['hand', 'field'], 'mine'],
   [/\bfrom your Deck or (?:GY|Graveyard)\b/i, ['deck', 'graveyard'], 'mine'],
   [/\bfrom your (?:GY|Graveyard) or Deck\b/i, ['graveyard', 'deck'], 'mine'],
-  [/\bfrom your hand or (?:GY|Graveyard)\b/i, ['hand', 'graveyard'], 'mine'],
+  [/\bfrom your hand (?:or|and\/or) (?:GY|Graveyard)\b/i, ['hand', 'graveyard'], 'mine'],
+  [/\bon the field or in (?:either player's|either) (?:GY|Graveyard)\b/i, ['field', 'graveyard'], 'either'],
   [/\bfrom your Extra Deck\b/i, ['extraDeck'], 'mine'],
   [/\bfrom your Deck\b/i, ['deck'], 'mine'],
   [/\bfrom your hand\b/i, ['hand'], 'mine'],
@@ -242,6 +252,13 @@ const PRONOUN = /^(?:it|them|that target|those targets|that monster|that card|th
 const COUNT = '(\\d|an?|one|two|three)';
 function clause(raw, target) {
   let c = raw.replace(/^(?:you can|then|and|also)\s+/i, '').replace(/[.,]$/, '').trim();
+  // ", except this card": the step can't pick the card being used.
+  const notSelf = /,?\s+except this card,?(?=\s|$)/i;
+  if (notSelf.test(c)) {
+    const step = clause(c.replace(notSelf, ' ').replace(/\s+/g, ' ').trim(), target);
+    if (step && !Array.isArray(step) && step.pick && !step.pick.self) return { ...step, pick: { ...step.pick, notSelf: true } };
+    return null;
+  }
   // ', except "Spellbook of Secrets"': the step can't pick a card of that name.
   const except = c.match(/,?\s+except\s+"([^"]+)"$/);
   if (except) {
@@ -278,7 +295,7 @@ function plainClause(c, target) {
   // "Tribute 1 monster", "Tribute 1 face-up Plant monster" (a cost, from your field)
   if ((m = c.match(/^Tribute (.+)$/)) && !/^this card$/i.test(m[1])) {
     const pick = pickOf(m[1], { from: ['field'], side: 'mine' });
-    return pick && pick.side === 'mine' && pick.from.every((z) => z === 'monsters') ? { do: 'move', pick, to: 'graveyard', cost: true, tribute: true } : null;
+    return pick && pick.side === 'mine' && pick.from.every((z) => z === 'monsters' || z === 'hand') ? { do: 'move', pick, to: 'graveyard', cost: true, tribute: true } : null;
   }
   // "You can Special Summon this card by banishing 1 face-up Dragon monster you control",
   // "Must first be Special Summoned by Tributing 2 monsters": the cost, then the card itself.
@@ -337,6 +354,10 @@ function plainClause(c, target) {
     const pick = pickOf(m[1]);
     return pick && pick.side === 'mine' && !pick.from.includes('monsters') ? { do: 'move', pick, to: 'field', position } : null;
   }
+  // "destroy them" after "target 1 card you control and 1 card your opponent controls" (Scrap Dragon)
+  if (/^destroy (?:them|those targets|both)$/i.test(c) && target && target.both) {
+    return target.both.map((p) => ({ do: 'move', pick: { ...p, target: true }, to: 'graveyard', destroy: true }));
+  }
   // "Destroy all monsters your opponent controls", "destroy that target"
   if ((m = c.match(/^destroy (.+)$/i))) {
     if (PRONOUN.test(m[1])) return target && target.from.every((z) => z === 'monsters' || z === 'spelltraps') ? { do: 'move', pick: { ...target, target: true }, to: 'graveyard', destroy: true } : null;
@@ -351,13 +372,19 @@ function plainClause(c, target) {
   }
   // "return that target to the hand"
   if ((m = c.match(/^return (.+?) to (?:the|its owner's|their owner's|the owner's) hand$/i))) {
-    if (PRONOUN.test(m[1])) return target && target.from.every((z) => z === 'monsters' || z === 'spelltraps') ? { do: 'move', pick: { ...target, target: true }, to: 'hand' } : null;
+    if (PRONOUN.test(m[1])) return target && target.from.every((z) => ['monsters', 'spelltraps', 'graveyard'].includes(z)) ? { do: 'move', pick: { ...target, target: true }, to: 'hand' } : null;
     const pick = pickOf(m[1]);
     return pick && pick.from.every((z) => z === 'monsters' || z === 'spelltraps') ? { do: 'move', pick, to: 'hand' } : null;
   }
   // "shuffle all 5 into the Deck" (Pot of Avarice) — only for targets
   if ((m = c.match(/^shuffle (?:all \d+|them|those targets|that target|it) into (?:the|your|its owner's) Deck$/i))) {
     return target ? { do: 'move', pick: { ...target, target: true }, to: 'deck' } : null;
+  }
+  // "take control of that monster" (Number 11: Big Eye): it moves to your field as it is.
+  // Only for good: "until the End Phase" or "while this card is face-up" is left to the player.
+  if ((m = c.match(/^take control of (.+)$/i))) {
+    if (!/^(?:it|that monster|that target|the target)$/i.test(m[1])) return null;
+    return target && target.side === 'theirs' && target.from.every((z) => z === 'monsters') ? { do: 'move', pick: { ...target, target: true }, to: 'field', control: true, position: 'keep' } : null;
   }
   // "change that target to face-down Defense Position"
   if ((m = c.match(/^change (.+?) to (face-down Defense|face-up Defense|face-up Attack|Defense|Attack) Position$/i))) {
@@ -383,11 +410,16 @@ export function fusionMaterials(card) {
 function targetOf(raw) {
   const m = raw.replace(/^(?:you can|then)\s+/i, '').match(/^(?:target|activate (?:this card )?by targeting|select) (.+?)$/i);
   if (!m) return null;
+  const two = m[1].match(/^(1 (?:card|monster) you control) and (1 (?:card|monster) your opponent controls)$/i);
+  if (two) {
+    const a = pickOf(two[1], null), b = pickOf(two[2], null);
+    return a && b ? { ...a, both: [a, b] } : null;
+  }
   return pickOf(m[1], null);
 }
 
 // Splits an effect into clauses: "A; B, then C, and if you do, D. E".
-const splitClauses = (s) => s.split(/;\s*|,? then\s+|,? and if you do,?\s+|,? also,?\s+(?:after that,?\s+)?/i).map((x) => x.trim()).filter(Boolean);
+const splitClauses = (s) => s.replace(/,\s+to target\s+/i, '; target ').split(/;\s*|,? then\s+|,? and if you do,?\s+|,? also,?\s+(?:after that,?\s+)?/i).map((x) => x.trim()).filter(Boolean);
 
 // Adds a clause's steps. An amount "equal to its ATK" needs a card chosen earlier in the effect,
 // or the target, which is then chosen first. False if there's no such card.
@@ -407,7 +439,7 @@ const unmark = (s) => s.replace(/\s*⟨[a-z]*⟩/g, '');
 // Where a card has to be for this effect to be used: 'hand', 'monsters' (face-up on the field),
 // 'spelltraps', 'graveyard' or 'banished'. Spells and Traps are used on the field (activating
 // one from the hand puts it there first), monsters on the field unless the text says otherwise.
-const IN_GY = /\bthis card is in your (?:GY|Graveyard)|\bthis card from your (?:GY|Graveyard)|\bthis (?:face-up )?card(?: you control)? is (?:sent|destroyed|discarded|Tributed)\b|\bthis card in your (?:GY|Graveyard)|\bsent from the field to the (?:GY|Graveyard)/i;
+const IN_GY = /\bthis card from your hand or (?:GY|Graveyard)|\bthis card is in your (?:GY|Graveyard)|\bthis card is in your hand (?:or|and\/or) (?:GY|Graveyard)|\bthis card from your (?:GY|Graveyard)|\bthis (?:face-up )?card(?: you control)? is (?:sent|destroyed|discarded|Tributed)\b|\bthis card in your (?:GY|Graveyard)|\bsent from the field to the (?:GY|Graveyard)/i;
 const IN_HAND = /\bthis card is in your hand|\bthis card from your hand|\bdiscard this card|\breveal this card\b|\bsend this card from your hand/i;
 function usedFrom(sentence, card) {
   const from = new Set();
@@ -514,19 +546,27 @@ export function parseActions(card) {
     const but = body.search(/,\s+but\s+/i);
     let restriction = null;
     if (but > 0) { restriction = body.slice(but).replace(/^,\s+/, ''); body = body.slice(0, but); }
+    if (!restriction) {
+      const atkNote = body.search(/,?\s+and(?: if you do,)? (?:its|their) (?:ATK|DEF|ATK\/DEF|ATK and DEF) becomes? [^;]*$/i);
+      if (atkNote > 0) { restriction = body.slice(atkNote).replace(/^,?\s+and(?: if you do,)?\s+/i, ''); body = body.slice(0, atkNote); }
+    }
     let banishOnLeave = false;
     if (restriction && /^but banish it when it leaves the field$/i.test(restriction)) { banishOnLeave = true; restriction = null; }
     let noAttack = false;
     if (restriction && NO_ATTACK_BUT.test(restriction)) { noAttack = true; restriction = null; }
     const clauses = splitClauses(body);
+    // What comes before the first ";" is a cost: with nothing to pay it with, the effect stops.
+    const costClauses = body.includes(';') ? splitClauses(body.slice(0, body.indexOf(';'))).length : 0;
     let target = null;
     const got = [];
     let ok = clauses.length > 0;
-    for (const raw of clauses) {
+    for (const [n, raw] of clauses.entries()) {
       const t = targetOf(raw);
       if (t) { target = t; continue; }
       const step = clause(raw, target);
+      const before = got.length;
       if (!step || !addSteps(got, step, target)) { ok = false; break; }
+      if (n < costClauses) for (const one of got.slice(before)) if (one.do === 'move' && one.pick && one.pick.side === 'mine' && !one.pick.target) one.cost = true;
     }
     if (ok && got.length && banishOnLeave) {
       const summon = [...got].reverse().find((st) => st.to === 'field');
@@ -560,6 +600,9 @@ function describeWhich(pick) {
   if (f.rankMax !== undefined) words.push(`Rank ${f.rankMax} or lower`);
   if (f.rankMin !== undefined) words.push(`Rank ${f.rankMin} or higher`);
   if (f.levelMin !== undefined) words.push(`Level ${f.levelMin} or higher`);
+  if (f.defensePosition) words.push('Defense Position');
+  if (f.attackPosition) words.push('Attack Position');
+  if (f.anyOf) words.push(f.anyOf.map((one) => one.attribute || one.race).join(' and/or '));
   if (f.attribute) words.push(f.attribute);
   if (f.race) words.push(f.race);
   if (f.frame) words.push(f.frame.charAt(0).toUpperCase() + f.frame.slice(1));
@@ -583,6 +626,7 @@ function describeFrom(pick) {
 }
 export function describeStep(step) {
   const s = describePlain(step);
+  if (step.pick && step.pick.notSelf) return `${s}, except this card`;
   return step.pick && step.pick.filter && step.pick.filter.except ? `${s}, except "${step.pick.filter.except}"` : s;
 }
 function describePlain(step) {
@@ -613,7 +657,8 @@ function describeSimple(step) {
   const which = describeWhich(step.pick);
   const from = describeFrom(step.pick);
   if (step.do === 'position') return `Change ${which} ${from} to ${{ set: 'face-down Defense', defense: 'Defense', attack: 'Attack', flip: 'face-up' }[step.to]} Position`;
-  if (step.to === 'hand') return step.pick.from.some((z) => z === 'monsters' || z === 'spelltraps') ? `Return ${which} ${from} to the hand` : `Add ${which} ${from} to your hand`;
+  if (step.control) return `Take control of ${which} ${from}`;
+  if (step.to === 'hand') return step.pick.from.some((z) => z === 'monsters' || z === 'spelltraps') && step.pick.target ? `Return ${which} ${from} to the hand` : `Add ${which} ${from} to your hand`;
   if (step.to === 'field') return `Special Summon ${which} ${from}${step.position ? ` in ${step.position === 'attack' ? 'Attack' : 'Defense'} Position` : ''}`;
   if (step.to === 'banished') return `Banish ${which} ${from}`;
   if (step.to === 'deck') return `Shuffle ${which} ${from} into the Deck`;
@@ -649,7 +694,7 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
           const card = cardIn(row[i]);
           if (!exists(card) || !ok(card) || !targetable(card, side)) continue;
           // Not the card being used, except as a Tribute (Lonefire Blossom can Tribute itself).
-          if (self && self.zone === zone && self.side === side && self.index === i && !step.tribute) continue;
+          if (self && self.zone === zone && self.side === side && self.index === i && (!step.tribute || pick.notSelf)) continue;
           out.push({ key: `${side}:${zone}:${i}`, card, side, zone, index: i });
         }
       } else {
@@ -669,7 +714,7 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
 const emptySlot = () => ({ card: { defenseMode: false, exists: false } });
 const leaving = (card) => {
   const out = { ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 };
-  delete out.equippedTo; delete out.setTurn; delete out.xyzMaterials;
+  delete out.equippedTo; delete out.setTurn; delete out.xyzMaterials; delete out.controlTaken;
   return out;
 };
 const copy = (board) => ({
@@ -726,6 +771,13 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position })
     else if (step.to === 'field') {
       const zone = SLOTS.find((i) => !exists(cardIn(boards.mine.m1[i])));
       if (!zone) { result.full = true; boards[owner].graveyard.push(leaving(card)); continue; }
+      if (step.control) {
+        const { equippedTo, ...kept } = card;
+        boards.mine.m1[zone] = { ...kept, exists: true, user: card.user || opponent, controlTaken: true };
+        result.placed.push({ index: zone, id: card.id });
+        result.moved++;
+        continue;
+      }
       const pos = step.position || position || 'attack';
       boards.mine.m1[zone] = { ...leaving(card), exists: true, set: false, defensePosition: pos === 'defense', user: card.user || me, ...(step.banishOnLeave ? { banishWhenLeaves: true } : {}) };
       result.summoned.push(card.name);

@@ -233,3 +233,8 @@ test('discarding for the hand size limit is logged', () => {
   const none = step(room, (r) => { r.duel.event = { by: 'kaiba', kind: 'discarded', names: [] }; return r; });
   assert.equal(none.duel.log.length, room.duel.log.length);
 });
+
+test('a monster taken by "take control" is logged as taken, not summoned', () => {
+  const room = step(start(), (r) => { r.hostBoard.m1[2] = card(10, 'Dark Magician', { user: 'kaiba', controlTaken: true }); return r; });
+  assert.ok(texts(room).includes('yugi took control of Dark Magician.'));
+});

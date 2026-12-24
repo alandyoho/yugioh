@@ -672,7 +672,7 @@ class DraggableDuelingRoomPage extends Component {
                     p.zone = "taken"
                     mine = { ...mine, hand: r.hand, graveyard: r.graveyard }
                 }
-                if (step.to === "field" && step.do === "move") {
+                if (step.to === "field" && step.do === "move" && !step.control) {
                     for (const p of picks) {
                         const from = { hand: "hand", graveyard: "graveyard", banished: "banished", taken: "deck" }[p.zone] || p.zone
                         if (!(await this.confirmSummon(p.card, "special", from))) throw stop(null)
@@ -843,6 +843,36 @@ class DraggableDuelingRoomPage extends Component {
             ...answers.map((text, i) => ({ text, onPress: () => resolve(i) })),
         ], { cancelable: true, onDismiss: () => resolve(null) })
     })
+    // A monster's own way to Special Summon itself from where it is, with a cost the app can
+    // carry out: Hieratic Dragon of Su (Tribute 1 "Hieratic" monster), the Dragon Rulers
+    // (banish 2 cards from the hand or graveyard). zone: hand, graveyard or banished.
+    ownSummonEffect = (card, zone) => effectsUsableFrom(card, zone).find(e => {
+        const last = e.steps[e.steps.length - 1]
+        return last && last.do === "move" && last.pick && last.pick.self && last.to === "field" && e.steps.some(st => st.cost)
+    }) || null
+    // Placing a monster on the field from the hand by "Special Summon", or by dragging it out of a
+    // pile, is a Special Summon: by its own effect (its cost is paid), or by another card's effect.
+    // Returns "own" (the effect has been started), "place" or null (cancelled).
+    chooseSpecialSummon = async (card, from) => {
+        const pile = { hand: "hand", graveyard: "graveyard", banished: "banished cards", deck: "Deck" }[from]
+        const own = from === "deck" ? null : this.ownSummonEffect(card, from)
+        if (own) {
+            const steps = own.steps.map(describeStep).join(", then ")
+            const i = await this.askChoice(`Special Summon ${card.name}`, `By its own effect: ${steps}.\n\nChoose Another Card's Effect only if a different card Special Summons it.`, ["Pay the Cost", "Another Card's Effect"])
+            if (i === null) return null
+            if (i === 0) {
+                const self = this.selfOf(card, null)
+                if (!self) return null
+                this.runEffect(card, own, self)
+                return "own"
+            }
+            return "place"
+        }
+        if (from === "hand") return "place"
+        const xyz = isXyzMonster(card) ? " An Xyz Monster comes back without materials." : ""
+        const i = await this.askChoice(`Special Summon ${card.name}?`, `Moving a monster out of your ${pile} onto the field is a Special Summon, which needs a card effect (Monster Reborn and the like).${xyz} Place it only if one does.`, ["Place It"])
+        return i === 0 ? "place" : null
+    }
     // Light checking for summons: explains what the card's text says, and asks.
     confirmSummon = async (card, how, from) => {
         const { thisBoard, thatBoard, duel } = this.state
@@ -1261,6 +1291,11 @@ class DraggableDuelingRoomPage extends Component {
         }
         // A monster dragged onto a Monster Zone from a pile is Special Summoned: check its text.
         const summonFrom = { MainDeckView: "deck", SendToGraveyard: "graveyard", SendToBanishedZone: "banished", ExtraDeckView: "extraDeck" }[startCardZone]
+        // Out of your own Deck, graveyard or banished cards: by its own effect, or say a card effect does it.
+        if (summonFrom && summonFrom !== "extraDeck" && endCardZone === "m1" && endBoard === thisBoard && startBoard === thisBoard && /Monster/.test(card.type || "")) {
+            const way = await this.chooseSpecialSummon(card, summonFrom)
+            if (way !== "place") return this.toggleAppropriateZone(startCardZone)
+        }
         if (summonFrom && endCardZone === "m1" && /Monster/.test(card.type || "") && !(await this.confirmSummon(card, "special", summonFrom))) {
             return this.toggleAppropriateZone(startCardZone)
         }
@@ -1567,6 +1602,8 @@ class DraggableDuelingRoomPage extends Component {
                 await alterBoard({ location: [thisBoard, cardZone], hostUsername: this.state.hostedBy, zone: boardCopy[cardZone] })
                 await alterBoard({ location: [thisBoard, "hand"], hostUsername: this.state.hostedBy, zone: filteredHand })
             }
+        } else if (cardZone === "m1" && requestType === "SpecialSummon" && /Monster/.test(card.type || "") && (await this.chooseSpecialSummon(card, "hand")) !== "place") {
+            return
         } else if (cardZone === "m1" && /Monster/.test(card.type || "") && !(await this.confirmSummon(card, requestType === "Set" ? "set" : requestType === "SpecialSummon" ? "special" : "normal", "hand"))) {
             return
         } else if (this.isNormalSummon(card, cardZone, requestType) && !(await this.confirmNormalSummon())) {
