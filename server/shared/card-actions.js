@@ -185,7 +185,7 @@ export function matchesFilter(card, filter = {}) {
   if (filter.defensePosition && !(card.defensePosition || card.set)) return false;
   if (filter.attackPosition && (card.defensePosition || card.set)) return false;
   if (filter.race && card.race !== filter.race) return false;
-  const level = Number(card.level);
+  const level = levelOf(card);
   if (filter.level !== undefined && level !== filter.level) return false;
   if (filter.levelMax !== undefined && !(level <= filter.levelMax)) return false;
   if (filter.levelMin !== undefined && !(level >= filter.levelMin)) return false;
@@ -382,6 +382,13 @@ function plainClause(c, target) {
     return target ? { do: 'move', pick: { ...target, target: true }, to: 'deck' } : null;
   }
   // "take control of that monster" (Number 11: Big Eye): it moves to your field as it is.
+  // Hieratic Dragon of Eset: "the Levels of all face-up "Hieratic" monsters currently on the field
+  // become the Level of that monster, until the End Phase" (card.levelNow, until the End Phase).
+  if ((m = c.match(/^the Levels of all (face-up )?(.+?) monsters (?:currently )?on the field become the Level of (?:that monster|that target|the target),? until the End Phase$/i))) {
+    const which = parseWhich(`${m[2]} monster`);
+    if (!which || !target || !target.from.every((z) => z === 'monsters')) return null;
+    return { do: 'level', pick: { ...target, target: true }, of: which.filter, ofWords: `${m[1] || ''}${m[2]}`.trim() };
+  }
   // "until the End Phase" (Enemy Controller, Brain Control): it goes back in the End Phase
   // (server/src/rules.js). "while this card is face-up" is left to the player.
   if ((m = c.match(/^take control of (.+)$/i))) {
@@ -460,6 +467,35 @@ export function effectsUsableFrom(card, zone) {
   return parseActions(card).effects.filter((e) => e.from.includes(zone));
 }
 
+// What sets off an effect that happens when something is done to the card ("When this card is
+// Tributed:", "If this card is sent to the GY:"): { trigger, how?, fromField? }, or null for an
+// effect used when the player chooses. The duel screen offers these when it sees it happen
+// (shared/triggers.js).
+//   tributed     the card was Tributed (offered by the Tribute itself, not from Use Effect)
+//   graveyard    it arrived in its owner's graveyard; fromField: only from the field
+//   banished     it was banished
+//   summoned     it was Summoned face-up; how: normal, special, flip, synchro, xyz, fusion, ritual,
+//                tribute or any ("Normal or Special Summoned")
+//   flip         FLIP: it was turned face-up
+//   battleKill   it destroyed a monster by battle
+export function triggerOf(sentence) {
+  // "When this card is Synchro Summoned, you can ..." reads as "When this card is Synchro Summoned: ...".
+  const s = unmark(sentence || '').trim().replace(/^Once per turn,\s*/i, '').replace(/^((?:When|If) this card [^,:;]*?), you can\s+/i, '$1: ');
+  let m;
+  if (/^(?:When|If) this card is Tributed:/i.test(s)) return { trigger: 'tributed' };
+  if (/^(?:When|If) this card is sent from the field to the (?:GY|Graveyard)\b[^:]*:/i.test(s)) return { trigger: 'graveyard', fromField: true };
+  if (/^(?:When|If) this card is destroyed(?: and sent to the (?:GY|Graveyard))?(?: by (?:battle|a card effect|card effect|battle or card effect))?:/i.test(s)) return { trigger: 'graveyard', fromField: true };
+  if (/^(?:When|If) this card is sent to the (?:GY|Graveyard)(?: by a card effect)?:/i.test(s)) return { trigger: 'graveyard' };
+  if (/^(?:When|If) this card is banished(?: from the field)?:/i.test(s)) return { trigger: 'banished' };
+  if (/^(?:When|If) this card destroys (?:an opponent's|a|your opponent's|1) monster by battle(?: and sends it to the (?:GY|Graveyard))?:/i.test(s)) return { trigger: 'battleKill' };
+  if ((m = s.match(/^(?:When|If) this card is (Normal or Special|Normal or Flip|Normal|Special|Flip|Synchro|Xyz|Fusion|Ritual|Tribute) Summoned(?: successfully)?:/i))) {
+    const how = { 'normal or special': 'any', 'normal or flip': 'normalOrFlip' }[m[1].toLowerCase()] || m[1].toLowerCase();
+    return { trigger: 'summoned', how };
+  }
+  if (/^FLIP:/i.test(s)) return { trigger: 'flip' };
+  return null;
+}
+
 const zeroOf = (which) => (/ATK and DEF|ATK\/DEF/i.test(which) ? { atk: true, def: true } : /DEF/i.test(which) ? { def: true } : { atk: true });
 
 // ---- once per turn ----
@@ -513,6 +549,9 @@ export function describeStep(step) {
   return s;
 }
 
+// A monster's Level now: an effect may have changed it until the End Phase (card.levelNow).
+export const levelOf = (card) => Number(card && (card.levelNow != null ? card.levelNow : card.level)) || 0;
+
 const cache = new Map();
 export function parseActions(card) {
   const empty = { effects: [], steps: [], left: [] };
@@ -524,7 +563,9 @@ export function parseActions(card) {
   // brackets go.
   let text = card.desc.replace(/\(from your (hand|GY|Graveyard)(?: or (?:GY|Graveyard|hand))?\)/gi, (m) => ` ⟨${/hand/i.test(m) ? 'hand' : ''}${/GY|Graveyard/i.test(m) ? 'gy' : ''}⟩ `)
     .replace(/\([^)]*\)/g, ' ').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim();
-  if (/Fusion|Synchro|XYZ|Xyz/.test(card.type || '')) text = text.replace(/^[^.:;]*?(?:monsters?|\+[^.:;]*)\s+(?=[A-Z])/, '');
+  // The material line ("1 Tuner + 1+ non-Tuner monsters", "\"A\" + \"B\""): up to the monsters or
+  // the closing quote, not into the first effect ("When this card is Synchro Summoned:").
+  if (/Fusion|Synchro|XYZ|Xyz/.test(card.type || '')) text = text.replace(/^[^.:;]*?(?:\+[^.:;]*?(?:monsters?|")|monsters?)\s+(?=[A-Z])/, '');
   // "activate 1 of these effects. ● A. ● B.": each bullet is an effect of its own, after any cost
   // that comes before the choice ("discard 1 card, then activate 1 of these effects").
   let bullets = [];
@@ -663,8 +704,9 @@ export function parseActions(card) {
       const note = restriction ? restriction.charAt(0).toUpperCase() + restriction.slice(1) : null;
       // "When this card is Tributed:" happens on its own when the card is Tributed: it's offered
       // then (the duel screen), not from the Use Effect menu.
-      const tributed = /^(?:When|If) this card is Tributed:/i.test(plain);
-      const effect = { text: unmark(sentence), steps: got, note, from: tributed ? [] : usedFrom(sentence, card), ...(tributed ? { trigger: 'tributed' } : {}) };
+      const when = triggerOf(plain);
+      const tributed = when && when.trigger === 'tributed';
+      const effect = { text: unmark(sentence), steps: got, note, from: tributed ? [] : usedFrom(sentence, card), ...(when ? { trigger: when.trigger, ...(when.how ? { how: when.how } : {}), ...(when.fromField ? { fromField: true } : {}) } : {}) };
       if (/^Once per turn\b/i.test(plain)) effect.limit = { per: 'turn' };
       effects.push(effect);
       previous = effect;
@@ -725,6 +767,7 @@ function describeStepOnly(step) {
 }
 function describePlain(step) {
   if (step.do === 'detach') return `Detach ${plural(step.n, 'material')} from this card`;
+  if (step.do === 'level') return `The Levels of all ${step.ofWords} monsters on the field become the Level of ${describeWhich(step.pick)} ${describeFrom(step.pick)}, until the End Phase`;
   if (step.do === 'choose') return `Choose ${describeWhich(step.pick)} ${describeFrom(step.pick)}`;
   if (step.do === 'lp' && step.equalTo) {
     const what = `${step.original ? 'the original ' : ''}${step.equalTo.toUpperCase()} of the chosen card`;
@@ -807,7 +850,7 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
 // ---- carrying out a step that doesn't touch a Deck ----
 const emptySlot = () => ({ card: { defenseMode: false, exists: false } });
 // What a card keeps only while it's on the field.
-export const FIELD_ONLY = ['originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn'];
+export const FIELD_ONLY = ['originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'levelNow', 'levelUntil'];
 const leaving = (card) => {
   const out = { ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 };
   delete out.equippedTo; delete out.setTurn; delete out.xyzMaterials; delete out.controlTaken;
@@ -834,6 +877,20 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
   const ownerSide = (card, fallback) => (card.user === me ? 'mine' : card.user === opponent ? 'theirs' : fallback);
   const toDeck = [];
   const result = { toDeck, summoned: [], placed: [], moved: 0, full: false };
+  if (step.do === 'level') {
+    const chosen = picks[0] && cardIn(boards[picks[0].side].m1[picks[0].index]);
+    const level = chosen && levelOf(chosen);
+    if (!level) return { mine: boards.mine, theirs: boards.theirs, ...result };
+    for (const side of ['mine', 'theirs']) {
+      boards[side].m1 = boards[side].m1.map((slot) => {
+        const here = cardIn(slot);
+        if (!exists(here) || here.set || !matchesFilter(here, step.of)) return slot;
+        result.moved++;
+        return { ...here, levelNow: level, levelUntil: turn || true };
+      });
+    }
+    return { mine: boards.mine, theirs: boards.theirs, ...result };
+  }
   // Take every picked card out first (indexes in lists shift, so by id, last first).
   const taken = [];
   const sorted = [...picks].sort((a, b) => b.index - a.index);

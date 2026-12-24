@@ -258,6 +258,17 @@ export function applyEndPhaseRule(previous, next) {
   const setZone = (board, i, value) => { const m1 = [...out[board].m1]; m1[i] = value; out = { ...out, [board]: { ...out[board], m1 } }; };
   const strip = (card) => { const rest = { ...card }; for (const k of [...FIELD_ONLY, 'controlTaken', 'equippedTo', 'banishWhenLeaves']) delete rest[k]; return rest; };
   if (ending && !duel.result) {
+    // "until the End Phase": Level changes (Hieratic Dragon of Eset) end now.
+    for (const board of BOARDS) {
+      const row = out[board] && out[board].m1;
+      if (!Array.isArray(row) || !row.some((slot) => cardIn(slot) && cardIn(slot).levelUntil != null)) continue;
+      out = { ...out, [board]: { ...out[board], m1: row.map((slot) => {
+        const card = cardIn(slot);
+        if (!card || card.levelUntil == null || (card.levelUntil !== true && card.levelUntil > ending.turn)) return slot;
+        const { levelNow, levelUntil, ...rest } = card;
+        return rest;
+      }) } };
+    }
     for (const board of BOARDS) {
       const row = out[board] && out[board].m1;
       if (!Array.isArray(row)) continue;

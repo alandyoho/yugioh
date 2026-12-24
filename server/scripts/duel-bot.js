@@ -12,7 +12,8 @@
 // the same rules code as the duel screen (card restrictions, card effects). It writes the room the same way the drag-and-drop duel screen
 // does. It stops when the duel is over or the host leaves (room deleted).
 import { findResponses, applyResponse, applyModifiers } from '../shared/attack-responses.js';
-import { describeStep, leavesAfterUse, usedAlready, useEntry } from '../shared/card-actions.js';
+import { describeStep, leavesAfterUse, usedAlready, useEntry, triggeredEffects } from '../shared/card-actions.js';
+import { findTriggers } from '../shared/triggers.js';
 import { phaseProblem } from '../shared/restrictions.js';
 import { SLOTS, atk, battle, chooseSummon, usableEffect, planEffect, runEffect, chooseAttack, choosePositionChanges } from './bot-brain.js';
 import { withCurrentStats, battleStats } from '../shared/stats.js';
@@ -91,6 +92,64 @@ async function patch(fields) {
 }
 
 const phase = (name) => patch({ 'duel.phase': name });
+
+// ---- effects that happen when something is done to the bot's cards ----
+// The Tributed monsters' effects ("When this card is Tributed:"), and what findTriggers sees in
+// the room since before (Summoned, sent to the graveyard, flipped...): each is carried out when
+// it leaves the board better for the bot, as the bot plays its Spells.
+async function useTriggers(before, tributed = []) {
+  const found = [];
+  for (const card of tributed) {
+    const index = (latest.guestBoard.graveyard || []).map((c) => c && c.id).lastIndexOf(card.id);
+    if (index < 0) continue;
+    for (const effect of triggeredEffects(card, 'tributed')) found.push({ card, effect, self: { side: 'mine', zone: 'graveyard', index, id: card.id } });
+  }
+  if (before) found.push(...findTriggers(before, latest, { me: BOT, board: 'guestBoard' }));
+  for (const { card, effect, self } of found) {
+    if (over() || usedAlready(latest.duel, BOT, card, effect, self)) continue;
+    const plan = await planEffect({ card, effect, mine: structuredClone(latest.guestBoard), theirs: structuredClone(latest.hostBoard), self: { ...self, card }, me: BOT, opponent: HOST, mainDeck: botDeck, extraDeck: botExtra });
+    if (!plan || plan.gain <= 0) { log(`${card.name}'s effect isn't worth it now.`); continue; }
+    await carryOut(card, effect, { ...self, card }, structuredClone(latest.guestBoard));
+  }
+}
+
+// Carries out an effect on the boards, then writes them, logs it and records a once-per-turn use.
+async function carryOut(card, effect, self, me) {
+  const decks = { mainDeck: [...botDeck], extraDeck: [...botExtra] };
+  let searched = false;
+  const io = {
+    take: async (pile, c) => {
+      const r = await deckRequest('take', { pile, id: c.id });
+      if (!r.card) return null;
+      decks[pile] = decks[pile].filter((x, i) => i !== decks[pile].findIndex((y) => y.id === c.id));
+      if (pile === 'mainDeck') { searched = true; botDeck = decks.mainDeck; } else botExtra = decks.extraDeck;
+      return r.card;
+    },
+    draw: async () => {
+      const r = await deckRequest('draw', { reason: 'effect' });
+      if (!r.drawn) return null;
+      botDeck = r.mainDeck || botDeck;
+      decks.mainDeck = [...botDeck];
+      return r.hand[r.hand.length - 1];
+    },
+    put: async (pile, c) => { await deckRequest('put', { pile, card: c, position: 'shuffle' }); },
+  };
+  const r = await runEffect({ card, effect, mine: me, theirs: structuredClone(latest.hostBoard), self, me: BOT, opponent: HOST, io, decks, turn: latest.duel && latest.duel.turn });
+  if (!r || !r.done.length) { log(`${card.name} couldn't be carried out.`); return null; }
+  const fields = {};
+  for (const key of ['m1', 'st', 'hand', 'graveyard', 'banishedZone', 'lifePoints']) {
+    if (r.mine[key] !== undefined) fields[`guestBoard.${key}`] = r.mine[key];
+    if (r.theirs[key] !== undefined) fields[`hostBoard.${key}`] = r.theirs[key];
+  }
+  fields['duel.event'] = { by: BOT, kind: 'effect', name: card.name, steps: r.done.map(describeStep) };
+  const duel = latest.duel;
+  const used = duel ? useEntry(duel, BOT, card, effect, self) : null;
+  if (used) fields['duel.used'] = [...(duel.used || []).filter((u) => u && (u.duel || u.turn === duel.turn)), used];
+  await patch(fields);
+  if (searched) await deckRequest('shuffle');
+  log(`Used ${card.name}: ${r.done.map(describeStep).join('; ')}`);
+  return r;
+}
 
 // ---- the bot's turn (decisions in scripts/bot-brain.js) ----
 const statsFn = (room) => (side, i) => withCurrentStats(room, side === 'mine' ? 'guestBoard' : 'hostBoard', i);
@@ -198,6 +257,8 @@ async function playTurn(duel) {
   const summon = chooseSummon({ me, them: latest.hostBoard });
   if (summon) {
     const { card, set, tributes } = summon;
+    const beforeSummon = structuredClone(latest);
+    const tributedCards = tributes.map((i) => me.m1[i]).filter((c) => c && c.exists);
     for (const i of tributes) {
       me.graveyard.push(asGraveCard(me.m1[i]));
       log(`Tributed ${me.m1[i].name}`);
@@ -211,6 +272,7 @@ async function playTurn(duel) {
       'duel.normalSummon': { turn: duel.turn, by: BOT, name: set ? null : card.name },
     });
     log(set ? 'Set a monster face-down in Defense Position' : `Summoned ${card.name} (ATK ${atk(card)})`);
+    await useTriggers(beforeSummon, tributedCards);
   }
   await useGoodSpells();
   me = structuredClone(latest.guestBoard);

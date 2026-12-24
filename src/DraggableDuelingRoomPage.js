@@ -18,6 +18,7 @@ import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boo
 import { findBattleTricks, useBattleTrick } from "../server/shared/battle-tricks"
 import DamageStepDialog from "./DuelingRoomPageComponents/DamageStepDialog"
 import { parseActions, describeStep, candidates, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, triggeredEffects } from "../server/shared/card-actions"
+import { findTriggers } from "../server/shared/triggers"
 import ActionPickDialog from "./DuelingRoomPageComponents/ActionPickDialog"
 import EquipDialog from "./DuelingRoomPageComponents/EquipDialog"
 import PickCardsDialog from "./DuelingRoomPageComponents/PickCardsDialog"
@@ -252,6 +253,15 @@ class DraggableDuelingRoomPage extends Component {
             .onSnapshot(async doc => {
                 if (doc.exists) {
                     const room = doc.data()
+                    // What this update did to your cards: their "If this card is sent to the GY:"
+                    // and the like are offered (not after a move was taken back).
+                    const seenBefore = this.lastRoom
+                    this.lastRoom = room
+                    const undone = room.duel && Array.isArray(room.duel.log) && room.duel.log.slice(-6).some(l => l && / took back their last move\.$/.test(l.text) && !(seenBefore && seenBefore.duel && (seenBefore.duel.log || []).some(o => o && o.at === l.at && o.text === l.text)))
+                    if (seenBefore && thisBoard && !undone) {
+                        const found = findTriggers(seenBefore, room, { me: this.props.user.username, board: thisBoard })
+                        if (found.length) this.queueTriggers(found)
+                    }
                     const { guestBoard, hostBoard, opponent, host, linkZones } = room
                     this.setState({ guestBoard, hostBoard, opponent, host, linkZones, duel: room.duel || null, invited: room.invited || "", inviteDeclined: !!room.inviteDeclined, boardsRetrieved: true }, () => this.maybeAutoDraw())
                     const myBoard = room[thisBoard]
@@ -756,6 +766,40 @@ class DraggableDuelingRoomPage extends Component {
                 : limit.per === "duel" ? "You can only use this effect once per Duel."
                     : limit.hard ? `You can only use this effect of "${card.name}" once per turn.` : "This effect can only be used once per turn."
         return `${why} You've used it already${limit.per === "duel" ? " this Duel" : " this turn"}.`
+    }
+    // Effects that happen when something is done to a card, offered one after the other once
+    // nothing else is going on (an effect being carried out, a summon being chosen, a battle).
+    queueTriggers = (found) => {
+        this.triggerQueue = [...(this.triggerQueue || []), ...found]
+        if (!this.offeringTriggers) this.offerQueuedTriggers()
+    }
+    offerQueuedTriggers = async () => {
+        this.offeringTriggers = true
+        try {
+            while ((this.triggerQueue || []).length) {
+                await this.waitForRoom(s => !this.runningEffect && !s.tributeSummon && !s.ritualSummon && !s.battle && !s.actionPick, 60000)
+                const { card, effect, self, what } = this.triggerQueue.shift()
+                const steps = effect.steps.map(st => describeStep(st)).join(", then ")
+                const answer = await this.askChoice(`${card.name} ${what}`, `Its effect: ${steps}.${effect.note ? `\n\nYou do the rest by hand: ${effect.note}.` : ""}`, ["Carry It Out"])
+                if (answer !== 0) continue
+                // Where the card is now (it may have moved while the question was open; the room
+                // update that showed it may not be on this screen yet).
+                const where = (state) => {
+                    const b = state[state.thisBoard]
+                    if (!b) return null
+                    if (self.zone === "monsters") { const c = b.m1[self.index]; return c && c.exists && c.id === card.id ? self : null }
+                    const list = self.zone === "banished" ? b.banishedZone : b[self.zone]
+                    const i = (list || []).map(c => c && c.id).lastIndexOf(card.id)
+                    return i >= 0 ? { ...self, index: i } : null
+                }
+                await this.waitForRoom(s => !!where(s), 3000)
+                const here = where(this.state)
+                if (!here) { Alert.alert(card.name, "It isn't where it was any more."); continue }
+                await this.runEffect(card, effect, here)
+            }
+        } finally {
+            this.offeringTriggers = false
+        }
     }
     // Waits (up to a few seconds) until the room the server sends back passes the test.
     waitForRoom = async (test, ms = 4000) => {

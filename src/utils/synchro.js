@@ -1,3 +1,4 @@
+import { levelOf } from "../../server/shared/card-actions"
 // Synchro Summons. A Synchro Monster is Special Summoned from the Extra Deck by sending face-up
 // monsters you control to the graveyard: Tuners plus non-Tuners whose Levels add up exactly to
 // the Synchro Monster's Level. Its first line of text names them, e.g. "1 Tuner + 1 or more
@@ -68,7 +69,7 @@ export function synchroProblems(card, materials, requirement = synchroRequiremen
   return problems;
 }
 
-export const levelTotal = (materials) => materials.reduce((sum, c) => sum + (Number(c.level) || 0), 0);
+export const levelTotal = (materials) => materials.reduce((sum, c) => sum + levelOf(c), 0);
 
 // "1 Tuner + 1 or more non-Tuners", for telling the player what to pick.
 export function requirementText(requirement) {

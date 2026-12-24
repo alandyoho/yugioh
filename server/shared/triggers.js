@@ -1,0 +1,95 @@
+// Effects that happen when something is done to a card ("If this card is sent to the GY:",
+// "When this card is Synchro Summoned:", "FLIP:"): what one room update did to a player's own
+// cards, so the duel screen can offer each card's effect then. Being Tributed is offered by the
+// Tribute itself (the duel screen knows it's a Tribute); everything else is seen here, whoever made
+// the move: the player, their opponent or the bot.
+//
+//   findTriggers(before, after, { me, board }) -> [{ card, effect, self, what }]
+//     before, after  the room before and after the update
+//     me             the player's username; board: 'hostBoard' or 'guestBoard'
+//   self is where the card is now ({ side: 'mine', zone, index, id, card }), and what says what
+//   happened ("was sent to the graveyard").
+
+import { triggeredEffects } from './card-actions.js';
+
+const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
+const on = (slot) => { const c = cardIn(slot); return c && c.exists ? c : null; };
+const counts = (list) => { const n = new Map(); for (const c of list || []) if (c) n.set(c.id, (n.get(c.id) || 0) + 1); return n; };
+// The cards that arrived in a pile: the last copies of each card id that it has more of now.
+function arrivals(beforeList, afterList) {
+  const was = counts(beforeList);
+  const out = [];
+  const seen = new Map();
+  (afterList || []).forEach((c, index) => {
+    if (!c) return;
+    const k = (seen.get(c.id) || 0) + 1;
+    seen.set(c.id, k);
+    if (k > (was.get(c.id) || 0)) out.push({ card: c, index });
+  });
+  return out;
+}
+const onField = (board, id) => ['m1', 'st'].some((row) => (board && board[row] || []).some((slot) => { const c = on(slot); return c && c.id === id; }));
+
+export function findTriggers(before, after, { me, board }) {
+  if (!before || !after || !before.duel || !after.duel || after.duel.result) return [];
+  const was = before[board], now = after[board];
+  if (!was || !now) return [];
+  const other = board === 'hostBoard' ? 'guestBoard' : 'hostBoard';
+  const found = [];
+  const mine = (card) => !card.user || card.user === me;
+  const add = (card, trigger, self, what, test = () => true) => {
+    for (const effect of triggeredEffects(card, trigger)) if (test(effect)) found.push({ card, effect, self: { side: 'mine', ...self, id: card.id, card }, what });
+  };
+
+  // Sent to the graveyard: from the field (it left your Monster or Spell & Trap Zones), or from
+  // anywhere for "If this card is sent to the GY".
+  for (const { card, index } of arrivals(was.graveyard, now.graveyard)) {
+    if (!mine(card)) continue;
+    // It left the field: your zones, or your opponent's (a monster of yours they had taken).
+    const fromField = (onField(was, card.id) && !onField(now, card.id)) || (onField(before[other], card.id) && !onField(after[other], card.id));
+    add(card, 'graveyard', { zone: 'graveyard', index }, 'was sent to the graveyard', (e) => !e.fromField || fromField);
+  }
+  for (const { card, index } of arrivals(was.banishedZone, now.banishedZone)) {
+    if (mine(card)) add(card, 'banished', { zone: 'banished', index }, 'was banished');
+  }
+
+  // Summoned or flipped face-up in a Monster Zone.
+  const handBefore = counts(was.hand);
+  const handNow = counts(now.hand);
+  (now.m1 || []).forEach((slot, i) => {
+    const card = on(slot);
+    if (!card || card.set || !mine(card) || card.controlTaken) return;
+    const old = on((was.m1 || [])[i]);
+    if (old && old.id === card.id) {
+      if (old.set) {
+        add(card, 'flip', { zone: 'monsters', index: i }, 'was flipped face-up');
+        add(card, 'summoned', { zone: 'monsters', index: i }, 'was Flip Summoned', (e) => ['flip', 'normalOrFlip'].includes(e.how));
+      }
+      return;
+    }
+    // Only moved from another of your zones: nothing happened to it.
+    if ((was.m1 || []).some((s, k) => k !== i && on(s) && on(s).id === card.id && !(on((now.m1 || [])[k]) && on((now.m1 || [])[k]).id === card.id))) return;
+    const fromHand = (handBefore.get(card.id) || 0) > (handNow.get(card.id) || 0);
+    const special = !!card.specialSummoned || !fromHand;
+    const frame = String(card.frameType || '').toLowerCase();
+    const how = { synchro: 'synchro', xyz: 'xyz', fusion: 'fusion', ritual: 'ritual' }[frame];
+    const tribute = !special && fromHand && Number(card.level) >= 5;
+    add(card, 'summoned', { zone: 'monsters', index: i }, special ? 'was Special Summoned' : 'was Normal Summoned', (e) => e.how === 'any'
+      || (e.how === 'special' && special) || (e.how === how && special)
+      || ((e.how === 'normal' || e.how === 'normalOrFlip') && !special) || (e.how === 'tribute' && tribute));
+  });
+
+  // Destroyed a monster by battle: your attack's target went to its owner's graveyard and your
+  // attacker is still on the field.
+  const attack = before.duel.pendingAttack;
+  if (attack && attack.by === me && attack.targetId != null && !after.duel.pendingAttack) {
+    const target = on((before[other].m1 || [])[attack.targetIndex]);
+    const stillThere = on((after[other].m1 || [])[attack.targetIndex]);
+    const toGraveyard = arrivals(before[other].graveyard, after[other].graveyard).some((a) => a.card.id === attack.targetId);
+    const attacker = on((now.m1 || [])[attack.attackerIndex]);
+    if (target && !(stillThere && stillThere.id === target.id) && toGraveyard && attacker && attacker.id === attack.attackerId) {
+      add(attacker, 'battleKill', { zone: 'monsters', index: attack.attackerIndex }, `destroyed ${target.name} by battle`);
+    }
+  }
+  return found;
+}
