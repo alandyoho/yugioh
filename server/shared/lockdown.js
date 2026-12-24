@@ -1,0 +1,102 @@
+// Cards that keep negating while they're face-up: Skill Drain (monsters), Jinzo and Royal Decree
+// (Traps), Imperial Order and Spell Canceller (Spells). The server marks the cards they negate
+// (card.negated = the source's name; server/src/rules.js applyNegationRule) and clears it once
+// the source is gone. Jinzo and Spell Canceller also stop the cards being activated; with Royal
+// Decree or Imperial Order a card could be activated but would do nothing, so the app doesn't
+// let it be either (lockedOut).
+
+const SLOTS = [1, 2, 3, 4, 5];
+const ST = [1, 2, 3, 4, 5, 6];
+const BOARDS = ['hostBoard', 'guestBoard'];
+const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
+const exists = (c) => !!(c && c.exists);
+
+//   zone: where the source must be face-up; negates: 'monsters' | 'traps' | 'spells'
+//   blocks: activation is forbidden (not only negated). None negates itself (Royal Decree's
+//   "all other Trap effects").
+export const LOCKS = {
+  'Skill Drain': { zone: 'st', negates: 'monsters' },
+  Jinzo: { zone: 'm1', negates: 'traps', blocks: true },
+  'Royal Decree': { zone: 'st', negates: 'traps' },
+  'Imperial Order': { zone: 'st', negates: 'spells' },
+  'Spell Canceller': { zone: 'm1', negates: 'spells', blocks: true },
+};
+const kindOf = (card, row) => (row === 'm1' ? 'monsters' : /Trap/.test(card.type || '') ? 'traps' : /Spell/.test(card.type || '') ? 'spells' : null);
+
+// The face-up sources in play, not negated themselves: [{ name, id, ...LOCKS[name] }]. Two
+// that negate each other (Jinzo and Skill Drain): the one already negating the other keeps
+// winning, so the result doesn't flip back and forth between updates.
+export function activeLocks(room) {
+  const found = [];
+  for (const board of BOARDS) {
+    const b = room && room[board];
+    if (!b) continue;
+    for (const [row, slots] of [['m1', SLOTS], ['st', ST]]) {
+      for (const i of slots) {
+        const c = cardIn((b[row] || [])[i]);
+        const lock = c && LOCKS[c.name];
+        if (!exists(c) || c.set || !lock || lock.zone !== row) continue;
+        // Negated another way (Effect Veiler, or "its effects are negated"): out.
+        if (c.negated && !(typeof c.negated === 'string' && LOCKS[c.negated])) continue;
+        found.push({ card: c, row, lock: { name: c.name, id: c.id, ...lock } });
+      }
+    }
+  }
+  found.sort((a, b) => (a.card.negated ? 1 : 0) - (b.card.negated ? 1 : 0));
+  const active = [];
+  for (const f of found) if (!lockOn(active, f.card, f.row)) active.push(f.lock);
+  return active;
+}
+
+// The lock that negates this face-up card where it is (row 'm1' or 'st'), or null.
+export function lockOn(locks, card, row) {
+  const kind = kindOf(card, row);
+  if (!kind) return null;
+  const l = locks.find((x) => x.negates === kind && x.id !== card.id);
+  return l ? l.name : null;
+}
+
+// Why this Spell or Trap can't be activated now (room: the whole room), or null.
+export function lockedOut(room, card) {
+  if (!card || /Monster/.test(card.type || '')) return null;
+  const kind = /Trap/.test(card.type || '') ? 'traps' : 'spells';
+  const l = activeLocks(room).find((x) => x.negates === kind && x.id !== card.id);
+  if (!l) return null;
+  const what = kind === 'traps' ? 'Trap Cards' : 'Spell Cards';
+  return l.blocks ? `${what} can't be activated while ${l.name} is on the field.` : `${l.name} negates ${what}, so it would do nothing.`;
+}
+
+// Sets card.negated for every face-up card a lock reaches, and clears the ones whose lock is
+// gone (and "until the end of this turn" negations from an earlier turn).
+export function applyLocks(next) {
+  if (!next || !next.duel) return next;
+  const turn = next.duel.turn;
+  const locks = activeLocks(next);
+  let out = next;
+  for (const board of BOARDS) {
+    for (const row of ['m1', 'st']) {
+      const list = out[board] && out[board][row];
+      if (!Array.isArray(list)) continue;
+      let changed = false;
+      const updated = list.map((slot) => {
+        const c = cardIn(slot);
+        if (!exists(c)) return slot;
+        let negated = c.negated;
+        if (typeof negated === 'number' && negated < turn) negated = undefined;
+        if (typeof negated === 'string' && !locks.some((l) => l.name === negated)) negated = undefined;
+        if (!c.set) {
+          const by = lockOn(locks, c, row);
+          if (by && (!negated || typeof negated === 'string')) negated = by;
+          else if (!by && typeof negated === 'string') negated = undefined;
+        }
+        if (negated === c.negated) return slot;
+        changed = true;
+        const { negated: _, ...rest } = c;
+        const card = negated ? { ...rest, negated } : rest;
+        return slot && slot.card ? { ...slot, card } : card;
+      });
+      if (changed) out = { ...out, [board]: { ...out[board], [row]: updated } };
+    }
+  }
+  return out;
+}

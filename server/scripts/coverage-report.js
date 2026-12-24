@@ -26,6 +26,7 @@ import { parseStatEffects, parseTemporaryBoosts } from '../shared/stats.js';
 import { RESPONSES, describeResponse } from '../shared/attack-responses.js';
 import { SUMMON_RESPONSES, describeSummonResponse } from '../shared/summon-responses.js';
 import { ACTIVATION_RESPONSES, describeActivationResponse } from '../shared/activation-responses.js';
+import { LOCKS } from '../shared/lockdown.js';
 import { parseActions, describeStep } from '../shared/card-actions.js';
 import { counterRules, lpRules } from '../shared/counters.js';
 
@@ -106,6 +107,8 @@ export function coverageOf(card) {
   if (response) handled.push(`Attack response: ${describeResponse(response)}`);
   // Answers to a Summon or an activation, carried out as a whole: nothing of their text is left.
   if (SUMMON_RESPONSES[card.name]) return { ...base, status: 'applied', handled: [`Summon response: ${describeSummonResponse(SUMMON_RESPONSES[card.name])}`], left: [], reason: '' };
+  if (LOCKS[card.name] && card.name !== 'Imperial Order') return { ...base, status: 'applied', handled: [`Negates ${LOCKS[card.name].negates} on the field by itself`], left: [], reason: '' };
+  if (card.name === 'Imperial Order') return { ...base, status: 'partly', handled: ['Negates spells on the field by itself'], left: ['Once per turn, during the Standby Phase, you must pay 700 LP (this is not optional), or this card is destroyed.'], reason: '' };
   if (ACTIVATION_RESPONSES[card.name]) return { ...base, status: 'applied', handled: [`Activation response: ${describeActivationResponse(ACTIVATION_RESPONSES[card.name])}`], left: [], reason: '' };
   const lasting = parseStatEffects(card);
   if (lasting.length) handled.push(card.race === 'Equip' ? 'Equip: changes the equipped monster\'s ATK/DEF' : 'Changes ATK/DEF while it\'s on the field');

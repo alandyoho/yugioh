@@ -8,6 +8,8 @@
 //     kind: 'spell' | 'trap' | 'monster' (a monster's effect)
 //   duel.activationAnswer: { at, by, negated, name }   (at: the pendingActivation it answers)
 
+import { lockedOut } from './lockdown.js';
+
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
 const exists = (c) => !!(c && c.exists);
 const other = (board) => (board === 'hostBoard' ? 'guestBoard' : 'hostBoard');
@@ -38,13 +40,14 @@ export function describeActivationResponse(entry) {
 export const activationKind = (card) => (/Monster/.test((card && card.type) || '') ? 'monster' : /Trap/.test((card && card.type) || '') ? 'trap' : 'spell');
 
 // The responder's options: [{ key, card, index, entry }]; set cards set before this turn.
-export function findActivationResponses({ board, duel, pending }) {
+export function findActivationResponses({ board, duel, pending, room }) {
   const out = [];
   if (!board || !pending) return out;
   for (const i of [1, 2, 3, 4, 5, 6]) {
     const card = cardIn((board.st || [])[i]);
     if (!exists(card) || !card.set || !/Trap|Spell/.test(card.type || '')) continue;
     if (duel && card.setTurn != null && card.setTurn === duel.turn) continue;
+    if (room && lockedOut(room, card)) continue;
     const entry = ACTIVATION_RESPONSES[card.name] || null;
     if (entry) {
       if (!entry.kinds.includes(pending.kind)) continue;
@@ -67,7 +70,7 @@ export function applyActivationWindow(previous, next) {
   const was = previous && previous.duel && previous.duel.pendingActivation;
   if (duel.result || p.turn !== duel.turn) return { ...next, duel: { ...duel, pendingActivation: null } };
   if (was && was.at === p.at) return next;
-  if (findActivationResponses({ board: next[other(p.board)], duel, pending: p }).length) return next;
+  if (findActivationResponses({ board: next[other(p.board)], duel, pending: p, room: next }).length) return next;
   return { ...next, duel: { ...duel, pendingActivation: null, activationAnswer: { at: p.at, by: null, negated: false } } };
 }
 

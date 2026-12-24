@@ -16,6 +16,7 @@ import { describeStep, leavesAfterUse, usedAlready, useEntry, triggeredEffects, 
 import { findTriggers } from '../shared/triggers.js';
 import { findSummonResponses, applySummonResponse } from '../shared/summon-responses.js';
 import { findActivationResponses, applyActivationResponse, activationKind } from '../shared/activation-responses.js';
+import { lockedOut } from '../shared/lockdown.js';
 import { phaseProblem } from '../shared/restrictions.js';
 import { SLOTS, atk, battle, chooseSummon, chooseExtraSummon, usableEffect, planEffect, runEffect, chooseAttack, choosePositionChanges } from './bot-brain.js';
 import { withCurrentStats, battleStats } from '../shared/stats.js';
@@ -131,7 +132,7 @@ async function negatedByYou(card, self) {
 // costs little (Solemn Judgment only while it has 4000+ LP).
 async function answerActivation(pending) {
   const me = latest.guestBoard;
-  const option = findActivationResponses({ board: me, duel: latest.duel, pending }).find((o) => o.entry && (o.entry.pay !== 'half' || (Number(me.lifePoints) || 0) >= 4000));
+  const option = findActivationResponses({ board: me, duel: latest.duel, pending, room: latest }).find((o) => o.entry && (o.entry.pay !== 'half' || (Number(me.lifePoints) || 0) >= 4000));
   if (!option) return patch({ 'duel.pendingActivation': null, 'duel.activationAnswer': { at: pending.at, by: BOT, negated: false }, 'duel.event': { by: BOT, kind: 'noActivationResponse' } });
   const discard = option.entry.discard ? [...me.hand].filter((c) => c.id !== option.card.id && (option.entry.discard !== 'Spell' || /Spell/.test(c.type || ''))).sort((a, b) => (Number(a.atk) || 0) - (Number(b.atk) || 0))[0] : null;
   const r = applyActivationResponse({ option, responder: structuredClone(me), activator: structuredClone(latest.hostBoard), pending, discard, names: { responder: BOT, activator: HOST } });
@@ -141,7 +142,7 @@ async function answerActivation(pending) {
   return patch(fields);
 }
 async function answerSummon(pending) {
-  const options = findSummonResponses({ board: latest.guestBoard, duel: latest.duel, pending }).filter((o) => o.entry);
+  const options = findSummonResponses({ board: latest.guestBoard, duel: latest.duel, pending, room: latest }).filter((o) => o.entry);
   const count = (b) => SLOTS.filter((i) => b.m1[i] && (b.m1[i].card ? b.m1[i].card : b.m1[i]).exists).length;
   const worth = (o) => (o.entry.destroy === 'all' ? count(latest.hostBoard) > count(latest.guestBoard) : pending.summons.some((x) => x.atk >= 1500));
   const option = options.find(worth);
@@ -380,7 +381,7 @@ async function useGoodSpells() {
     let best = null;
     for (const card of me.hand) {
       const effect = usableEffect(card);
-      if (!effect || usedAlready(latest.duel, BOT, card, effect, { zone: 'spelltraps', index: slot })) continue;
+      if (!effect || lockedOut(latest, card) || usedAlready(latest.duel, BOT, card, effect, { zone: 'spelltraps', index: slot })) continue;
       const placed = structuredClone(me);
       placed.hand.splice(placed.hand.findIndex((c) => c.id === card.id), 1);
       placed.st[slot] = { ...card, exists: true, set: false, spent: true };
@@ -535,7 +536,7 @@ async function answerAttack(pending) {
     return { a: b.attacker, t: b.target };
   };
   const hurts = (() => { const { a, t } = statsOf(latest); const r = resolveAgainstBot(a, t, {}, { attackerBoard: latest.hostBoard, defenderBoard: me, turn: latest.duel.turn }); return r.damageToDefender > 0 || r.targetDestroyed; })();
-  const options = findResponses({ board: me, duel: latest.duel, pending }).filter((o) => o.entry);
+  const options = findResponses({ board: me, duel: latest.duel, pending }).filter((o) => o.entry && !lockedOut(latest, o.card));
   const option = options.find(STOPS) || (hurts ? options.find((o) => o.entry.modifiers) : null);
 
   let modifiers = {};
