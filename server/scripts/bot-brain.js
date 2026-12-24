@@ -67,6 +67,7 @@ export function chooseSummon({ me, them }) {
 // or the new monster is at least 500 ATK stronger than the strongest material.
 export function chooseExtraSummon({ me, them, extra = [] }) {
   const faceUp = monsters(me).filter((i) => { const c = cardIn(me.m1[i]); return !c.set && !isXyzMonster(c) && /Monster/.test(c.type || ''); });
+  const faceUpTheirs = monsters(them).map((i) => cardIn(them.m1[i])).filter((c) => !c.set);
   const options = [];
   const seen = new Set();
   for (const card of extra) {
@@ -78,8 +79,11 @@ export function chooseExtraSummon({ me, them, extra = [] }) {
       if (summonProblems(card, { how: 'special', from: 'extraDeck', boards: [me, them] }).length) continue;
       const after = { ...me, m1: me.m1.map((z, i) => (materials.includes(i) ? { card: { exists: false } } : z)) };
       after.m1[materials[0]] = { ...card, exists: true };
-      // A board that's better for it, or one monster clearly stronger than its materials.
-      const gain = Math.max(valueOf(after, them) - valueOf(me, them), atk(card) - strongest - 500);
+      // A board that's better for it, one monster clearly stronger than its materials, or one
+      // that can win a battle against a face-up monster of theirs that none of its materials can.
+      const beaten = (power) => faceUpTheirs.filter((c) => power > (c.defensePosition ? Number(c.def) || 0 : atk(c))).length;
+      const newWins = (beaten(atk(card)) - beaten(strongest)) * 600;
+      const gain = Math.max(valueOf(after, them) - valueOf(me, them), atk(card) - strongest - 500, newWins);
       if (gain > 0) options.push({ card, kind: isXyzMonster(card) ? 'xyz' : 'synchro', materials, gain });
     }
   }

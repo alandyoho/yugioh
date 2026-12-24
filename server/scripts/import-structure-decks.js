@@ -7,7 +7,8 @@
 // 2014-07-10). <player> (default "yugi") gets "Yugi Reloaded Starter Deck" (46 cards) and two
 // decks with an Extra Deck, for trying Xyz and Synchro Summons: "Dawn of the Xyz Starter
 // Deck" (40 main, 3 Xyz, 2011) and "5D's 2009 Starter Deck" (40 main, 3 Synchro). The duel
-// bot's account gets "Kaiba Reloaded Starter Deck" (48 cards). Card data comes from
+// bot's account gets "Kaiba Reloaded Starter Deck" (48 cards, plus an Extra Deck of 8 Xyz
+// Monsters added for the bot; set-extra-deck.js puts it in place). Card data comes from
 // YGOPRODeck, like the app's search; pictures are copied to this server the same way the deck
 // builder does. An existing deck of the same name is left alone unless --force is given.
 //
