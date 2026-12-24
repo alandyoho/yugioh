@@ -453,6 +453,12 @@ function plainClause(c, target) {
     if (!/^(?:it|that monster|that target|the target)$/i.test(what)) return null;
     return target && target.side === 'theirs' && target.from.every((z) => z === 'monsters') ? { do: 'move', pick: { ...target, target: true }, to: 'field', control: true, position: 'keep', ...(until ? { untilEndPhase: true } : {}) } : null;
   }
+  // "negate the effects of that face-up monster your opponent controls, until the end of this
+  // turn" (Effect Veiler), "negate its effects until the end of this turn" (Breakthrough Skill),
+  // "negate that target's effects": card.negated (see isNegated).
+  if ((m = c.match(/^(?:negate (?:the effects of (?:that face-up monster|that monster|that target|it)(?: your opponent controls)?|(?:its|that target's|that monster's|the target's) effects)|(?:that face-up monster|that target|that monster|it)(?: your opponent controls)? has its effects negated)(,? until the end of (?:this|the) turn)?$/i))) {
+    return target && target.from.every((z) => z === 'monsters') ? { do: 'negate', pick: { ...target, target: true, filter: { ...target.filter, faceUp: true } }, untilEndOfTurn: !!m[1] } : null;
+  }
   // "change that target to face-down Defense Position"
   if ((m = c.match(/^change (.+?) to (face-down Defense|face-up Defense|face-up Attack|Defense|Attack) Position$/i))) {
     const to = /face-down/i.test(m[2]) ? 'set' : /Defense/i.test(m[2]) ? 'defense' : 'attack';
@@ -618,6 +624,7 @@ export function describeStep(step) {
     s += step.do === 'position' ? `, and its ${which} becomes 0${step.zero.thisTurn ? ' until the end of this turn' : ''}` : `, with 0 ${which}`;
   }
   if (step && step.untilEndPhase) s += ' until the End Phase';
+  if (step && step.negateSummoned) s += ', with its effects negated';
   return s;
 }
 
@@ -628,7 +635,11 @@ const cache = new Map();
 // A Gemini monster in a duel is a Normal Monster until it's Normal Summoned again on the field
 // (card.geminiActive, set by "Gemini Summon"); until then it has no effects.
 export const isGemini = (card) => /Gemini/.test((card && card.type) || '');
-export const geminiAsleep = (card) => isGemini(card) && !!card.user && !card.geminiActive;
+export const geminiAsleep = (card) => (isGemini(card) && !!card.user && !card.geminiActive) || isNegated(card);
+// A face-up card whose effects are negated (card.negated: a turn number, "until the end of that
+// turn", cleared by the server's End Phase rule; true until it leaves the field; or the name of
+// the card doing it, such as "Skill Drain", kept up by the server's negation rule).
+export const isNegated = (card) => !!(card && card.negated && card.exists);
 export function parseActions(card) {
   const empty = { effects: [], steps: [], left: [] };
   if (!card || !card.desc || /Normal Monster/.test(card.type || '') || geminiAsleep(card)) return empty;
@@ -741,6 +752,15 @@ export function parseActions(card) {
     const madeBefore = previous;
     previous = null;
     let z;
+    // Skill Drain's "Negate the effects of all face-up monsters while they are face-up on the
+    // field.": the server's negation rule (rules.js) keeps it up.
+    if (/^Negate the effects of all face-up monsters while they are face-up on the field\s*\.?$/i.test(plain)) continue;
+    // "Special Summon 1 ... from your GY. Its effects are negated." (Coach Soldier Wolfbark)
+    if (/^(?:Its|Their) effects are negated\s*\.?$/i.test(plain) && madeBefore && madeBefore.steps.some((st) => st.to === 'field')) {
+      madeBefore.steps.filter((st) => st.to === 'field').forEach((st) => { st.negateSummoned = true; });
+      previous = madeBefore;
+      continue;
+    }
     // 'They cannot be Tributed for a Tribute Summon.' (Scapegoat): the Tokens it made can't be.
     if ((z = plain.match(/^(?:They|These Tokens|This Token) cannot be Tributed for a Tribute Summon(?:, unless it is for a "([^"]+)" monster)?\.?$/i))) {
       const made = madeBefore && madeBefore.steps.find((st) => st.do === 'token');
@@ -783,6 +803,14 @@ export function parseActions(card) {
     if (restriction && /^but banish it when it leaves the field$/i.test(restriction)) { banishOnLeave = true; restriction = null; }
     let noAttack = false;
     if (restriction && NO_ATTACK_BUT.test(restriction)) { noAttack = true; restriction = null; }
+    // "but its effects are negated" (Junk Synchron, Rescue Cat, Tour Guide From the Underworld):
+    // the monster summoned has card.negated until it leaves the field. Another "also ..." or
+    // "and ..." after it is still left to the player.
+    let negateSummoned = false;
+    if (restriction && (z = restriction.match(/^but (?:(?:its|their) effects are negated|(?:it has its|they have their) effects negated|negate (?:its|their) effects)(?:,? (?:also|and) (.+))?$/i))) {
+      negateSummoned = true;
+      restriction = z[1] ? z[1].charAt(0).toUpperCase() + z[1].slice(1) : null;
+    }
     // "and make its ATK and DEF 0", "but make its ATK/DEF 0": set on the monster summoned.
     let zero = null;
     if (!restriction) {
@@ -816,6 +844,10 @@ export function parseActions(card) {
     if (ok && got.length && noAttack) {
       const summon = [...got].reverse().find((st) => st.to === 'field');
       if (summon) summon.noAttackThisTurn = true; else ok = false;
+    }
+    if (ok && got.length && negateSummoned) {
+      const summons = got.filter((st) => st.to === 'field');
+      if (summons.length) summons.forEach((st) => { st.negateSummoned = true; }); else ok = false;
     }
     if (ok && got.length && zero) {
       const on = zero.summon ? [...got].reverse().find((st) => st.do === 'move' && st.to === 'field' && !st.control) : got[got.length - 1];
@@ -924,6 +956,7 @@ function describeSimple(step) {
   }
   const which = describeWhich(step.pick);
   const from = describeFrom(step.pick);
+  if (step.do === 'negate') return `Negate the effects of ${which} ${from}${step.untilEndOfTurn ? ' until the end of this turn' : ''}`;
   if (step.do === 'position') return `Change ${which} ${from} to ${{ set: 'face-down Defense', defense: 'Defense', attack: 'Attack', flip: 'face-up' }[step.to]} Position`;
   if (step.control) return `Take control of ${which} ${from}`;
   if (step.to === 'hand') return step.pick.from.some((z) => z === 'monsters' || z === 'spelltraps') && step.pick.target ? `Return ${which} ${from} to the hand` : `Add ${which} ${from} to your hand`;
@@ -1001,7 +1034,7 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
 // ---- carrying out a step that doesn't touch a Deck ----
 const emptySlot = () => ({ card: { defenseMode: false, exists: false } });
 // What a card keeps only while it's on the field.
-export const FIELD_ONLY = ['originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp'];
+export const FIELD_ONLY = ['originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'negated'];
 const leaving = (card) => {
   const out = { ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 };
   delete out.equippedTo; delete out.setTurn; delete out.xyzMaterials; delete out.controlTaken;
@@ -1148,6 +1181,12 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       const here = cardIn(row[p.index]);
       if (!exists(here)) continue;
       card = here;
+      if (step.do === 'negate') {
+        if (here.set) continue;
+        row[p.index] = { ...here, negated: step.untilEndOfTurn ? (turn || true) : true };
+        result.moved++;
+        continue;
+      }
       if (step.do === 'position') {
         const turned = { ...here };
         if (step.to === 'set') Object.assign(turned, { set: true, defensePosition: true });
@@ -1187,7 +1226,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       }
       const pos = step.position || position || 'attack';
       // Put on the field by an effect: a Special Summon (the Dragon Rulers go back in the End Phase).
-      boards.mine.m1[zone] = { ...leaving(card), exists: true, set: false, defensePosition: pos === 'defense', user: card.user || me, specialSummoned: true, ...(step.banishOnLeave ? { banishWhenLeaves: true } : {}), ...zeroed(step, turn) };
+      boards.mine.m1[zone] = { ...leaving(card), exists: true, set: false, defensePosition: pos === 'defense', user: card.user || me, specialSummoned: true, ...(step.banishOnLeave ? { banishWhenLeaves: true } : {}), ...(step.negateSummoned ? { negated: true } : {}), ...zeroed(step, turn) };
       result.summoned.push(card.name);
       result.placed.push({ index: zone, id: card.id });
     }

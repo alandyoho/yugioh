@@ -126,6 +126,8 @@ export function coverageOf(card) {
     if (actions.effects.length && /^(?:This card is treated as (?:a|an) Normal Monster while face-up|While this card is (?:a Normal Monster|face-up) on the field, you can Normal Summon it)/i.test(s)) return true;
     if (actions.effects.some((e) => e.whileUp) && /once while this card is face-up on the field\.?$/i.test(s)) return true;
     if (actions.effects.some((e) => e.steps.some((st) => st.noTributeSummon)) && /cannot be Tributed for a Tribute Summon/i.test(s)) return true;
+    if (/^Negate the effects of all face-up monsters while they are face-up on the field/i.test(s)) return true;
+    if (actions.effects.some((e) => e.steps.some((st) => st.negateSummoned)) && /^(?:Its|Their) effects are negated\s*\.?$/i.test(s)) return true;
     return !!response || parseStatEffects(piece).length > 0 || parseTemporaryBoosts(piece).length > 0 || acts.effects.length > 0;
   };
   const rest = handled.length && !response ? parts.filter((s, i) => !covered(s, i) && !(STAT.test(s) && parts.some(covered))) : [];

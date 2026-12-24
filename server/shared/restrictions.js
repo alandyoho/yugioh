@@ -172,7 +172,7 @@ const matchWording = (text) => {
 
 // A card's restrictions: { always: { kind: value }, conditional: [{ kind, value, when }] }.
 export function rulesOf(card) {
-  if (!card || !card.desc) return { always: {}, conditional: [] };
+  if (!card || !card.desc || (card.negated && card.exists)) return { always: {}, conditional: [] };
   const key = `${card.id}|${card.desc}`;
   if (cache.has(key)) return cache.get(key);
   const always = {};
@@ -445,6 +445,7 @@ export function describeRestrictions(card, turn, ctx) {
   if (!card) return [];
   const { always, conditional } = rulesOf(card);
   const out = [];
+  if (card.negated && card.exists) out.push(card.negated === true || typeof card.negated === 'number' ? 'Its effects are negated.' : `Its effects are negated by ${card.negated}.`);
   for (const [kind, value] of Object.entries(always)) {
     if (kind === 'cannotNormalSet' && always.cannotNormalSummon) continue;
     const text = kind === 'cannotNormalSet' ? "Can't be Normal Set" : ruleText(kind, value, card, turn);
@@ -465,6 +466,7 @@ export function describeRestrictions(card, turn, ctx) {
 export function restrictionLabels(card, turn, ctx) {
   const r = inPlay(card, ctx);
   const out = [];
+  if (card.negated && card.exists) out.push('Negated');
   if (r.cannotAttack || card.noAttackTurn === turn || (r.cannotAttackTurnSummoned && card.summonedTurn === turn)) out.push("Can't attack");
   if (r.indestructibleByBattle || (r.indestructibleByBattleOnce && card.battleSavedTurn !== turn)) out.push('Battle-proof');
   if (r.piercing) out.push('Piercing');

@@ -329,7 +329,43 @@ export function applyEndPhaseRule(previous, next) {
   return applyEquipRule({ ...out, duel: { ...out.duel, log: log.slice(-200) } });
 }
 
+// ---- negation ----
+// Skill Drain, face-up on the field: every face-up monster has its effects negated
+// (card.negated = 'Skill Drain'), and stops having them negated once it's gone. A negation that
+// lasts "until the end of this turn" (card.negated is that turn) ends when the next turn starts.
+const NEGATE_ALL = { 'Skill Drain': 'monsters' };
+export function applyNegationRule(next) {
+  if (!next || !next.duel) return next;
+  const turn = next.duel.turn;
+  const active = new Set();
+  for (const board of BOARDS) for (const slot of (next[board] && next[board].st) || []) {
+    const c = cardIn(slot);
+    if (c && c.exists && !c.set && NEGATE_ALL[c.name] && !c.negated) active.add(c.name);
+  }
+  let out = next;
+  for (const board of BOARDS) {
+    const row = out[board] && out[board].m1;
+    if (!Array.isArray(row)) continue;
+    let changed = false;
+    const m1 = row.map((slot) => {
+      const c = cardIn(slot);
+      if (!c || !c.exists) return slot;
+      let negated = c.negated;
+      if (typeof negated === 'number' && negated < turn) negated = undefined;
+      if (typeof negated === 'string' && !active.has(negated)) negated = undefined;
+      if (!negated && !c.set && active.size) negated = [...active][0];
+      if (negated === c.negated) return slot;
+      changed = true;
+      const { negated: _, ...rest } = c;
+      const updated = negated ? { ...rest, negated } : rest;
+      return slot && slot.card ? { ...slot, card: updated } : updated;
+    });
+    if (changed) out = { ...out, [board]: { ...out[board], m1 } };
+  }
+  return out;
+}
+
 export function applyRoomRules(previous, next, options) {
   const linked = applyBondRule(previous, next);
-  return applyEndPhaseRule(previous, applyDuelRules(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, linked))))))), options));
+  return applyNegationRule(applyEndPhaseRule(previous, applyDuelRules(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, linked))))))), options)));
 }
