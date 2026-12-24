@@ -68,3 +68,40 @@ test('the window closes when the monster is gone or the turn moves on', () => {
   assert.equal(applySummonWindow(open, later).duel.pendingSummon, null);
   assert.ok(applySummonWindow(open, structuredClone(open)).duel.pendingSummon);
 });
+
+test('Bottomless Trap Hole starts a Chain: unanswered it resolves at once, Seven Tools stops it', async () => {
+  const { paySummonResponse, summonLink } = await import('../shared/summon-responses.js');
+  const { payResponse, linkFor, findActivationResponses } = await import('../shared/activation-responses.js');
+  const setUp = (withTools) => {
+    const before = empty(); before.hand = [ox];
+    if (withTools) before.st[3] = trap('Seven Tools of the Bandit', { user: 'ann', id: 700 });
+    const after = structuredClone(before); after.hand = []; after.m1[2] = { ...ox, exists: true };
+    const guest = empty(); guest.st[1] = trap('Bottomless Trap Hole');
+    return applyRoomRules(room(before, guest), room(after, guest));
+  };
+  const respond = (r) => {
+    const [opt] = findSummonResponses({ board: r.guestBoard, duel: r.duel, pending: r.duel.pendingSummon, room: r });
+    const next = structuredClone(r);
+    next.guestBoard = paySummonResponse({ option: opt, responder: r.guestBoard });
+    next.duel.pendingSummon = null;
+    next.duel.pendingActivation = summonLink({ option: opt, by: 'bob', board: 'guestBoard', pending: r.duel.pendingSummon, turn: 3 });
+    return applyRoomRules(r, next);
+  };
+  // Ann has nothing: Battle Ox is banished at once.
+  let r = respond(setUp(false));
+  assert.equal(r.duel.pendingActivation, null);
+  assert.deepEqual(r.hostBoard.banishedZone.map((c) => c.name), ['Battle Ox']);
+  assert.ok(r.duel.log.some((l) => /responded to the Summon with Bottomless Trap Hole: Battle Ox banished/.test(l.text)), r.duel.log.map((l) => l.text).join(' | '));
+  // Ann answers with Seven Tools: Bottomless is negated, Battle Ox stays.
+  r = respond(setUp(true));
+  assert.equal(r.duel.pendingActivation.response, 'Bottomless Trap Hole');
+  const [st] = findActivationResponses({ board: r.hostBoard, duel: r.duel, pending: r.duel.pendingActivation, room: r });
+  const next = structuredClone(r);
+  next.hostBoard = payResponse({ option: st, responder: r.hostBoard });
+  next.duel.pendingActivation = linkFor({ option: st, by: 'ann', board: 'hostBoard', turn: 3, under: r.duel.pendingActivation });
+  r = applyRoomRules(r, next);
+  assert.equal(r.duel.pendingActivation, null);
+  assert.equal((r.hostBoard.m1[2].card || r.hostBoard.m1[2]).name, 'Battle Ox');
+  assert.equal(r.hostBoard.lifePoints, 7000);
+  assert.equal(r.hostBoard.banishedZone.length, 0);
+});

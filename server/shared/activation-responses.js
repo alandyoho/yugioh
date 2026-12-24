@@ -16,6 +16,7 @@
 // a link that wasn't negated itself negates the one under it.
 
 import { lockedOut } from './lockdown.js';
+import { SUMMON_RESPONSES, resolveSummonResponse } from './summon-responses.js';
 
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
 const exists = (c) => !!(c && c.exists);
@@ -94,7 +95,7 @@ export function applyActivationWindow(previous, next) {
   const was = previous && previous.duel && previous.duel.pendingActivation;
   if (duel.result || p.turn !== duel.turn) return { ...next, duel: { ...duel, pendingActivation: null } };
   if (was && was.at === p.at) return next;
-  if (Array.isArray(p.chain) && p.chain.length) return next; // applyChainRule
+  if ((Array.isArray(p.chain) && p.chain.length) || p.summon) return next; // applyChainRule
   if (findActivationResponses({ board: next[other(p.board)], duel, pending: p, room: next }).length) return next;
   return { ...next, duel: { ...duel, pendingActivation: null, activationAnswer: { at: p.at, by: null, negated: false } } };
 }
@@ -177,7 +178,8 @@ export function applyChainRule(previous, next) {
   const chain = Array.isArray(p.chain) ? p.chain : [];
   const was = previous && previous.duel && previous.duel.pendingActivation;
   const fresh = !(was && was.at === p.at);
-  const stuck = chain.length && fresh && !findActivationResponses({ board: next[other(p.board)], duel: next.duel, pending: p, room: next }).length;
+  // A Summon response (Bottomless Trap Hole) is the first link of a Chain of its own.
+  const stuck = (chain.length || p.summon) && fresh && !findActivationResponses({ board: next[other(p.board)], duel: next.duel, pending: p, room: next }).length;
   if (!p.passed && !stuck) return next;
   const links = [...chain, p];
   const boards = { hostBoard: next.hostBoard, guestBoard: next.guestBoard };
@@ -194,6 +196,19 @@ export function applyChainRule(previous, next) {
     boards[target.board] = r.targetBoard;
     negated[i - 1] = true;
     events.push({ by: link.by, kind: 'negatedActivation', name: link.response, target: target.name });
+  }
+  // A Summon response at the bottom that wasn't negated: it resolves (the server does it, as
+  // there's no one waiting to carry it out).
+  const base = links[0];
+  if (base.summon && !negated[0]) {
+    const entry = SUMMON_RESPONSES[base.response];
+    const summonBoard = base.summon.board;
+    if (entry && summonBoard !== base.board) {
+      const r = resolveSummonResponse({ entry, responder: boards[base.board], summoner: boards[summonBoard], pending: base.summon, names: { responder: base.by, summoner: base.summon.by } });
+      boards[base.board] = r.responder;
+      boards[summonBoard] = r.summoner;
+      events.push({ by: base.by, kind: 'summonResponse', name: base.response, destroyed: r.destroyed, banish: !!entry.banish });
+    }
   }
   if (!events.length) events.push({ by: next[BOARD_OF[other(p.board)]] || null, kind: 'noActivationResponse' });
   const ev = next.duel.event;
