@@ -107,3 +107,14 @@ test('a card used from the hand is logged, and events can come in a list', () =>
   again.duel.event = { by: 'kaiba', kind: 'usedCard', name: 'Mirror Force', from: 'st' };
   assert.ok(applyDuelRules(room, again, { now: 3 }).duel.log.some((l) => l.text === 'kaiba activated Mirror Force.'));
 });
+
+test("Tyrant's Temper keeps its owner's monsters safe from Mirror Force", () => {
+  const s = scene();
+  s.def.st[2] = trap('Mirror Force', { user: 'kaiba' });
+  s.atk.st[1] = card("Tyrant's Temper", { type: 'Trap Card', race: 'Continuous', user: 'yugi', desc: 'Tribute 1 monster to activate this card. All face-up monsters on the field that you own are unaffected by other Trap Cards.' });
+  const [option] = findResponses({ board: s.def, duel: { turn: 4 }, pending: s.pending });
+  const r = use(option, s);
+  assert.equal(r.attackerGone, false);
+  assert.deepEqual([1, 2, 3].map((i) => r.attacker.m1[i].exists || false), [true, true, true]);
+  assert.deepEqual(r.defender.graveyard.map((c) => c.name), ['Mirror Force'], 'Mirror Force is still used up');
+});

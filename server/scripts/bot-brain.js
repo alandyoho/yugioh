@@ -165,6 +165,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
   let drawn = 0;
   const times = (step) => (step.per ? countOf(step.per, { mine, theirs, self: self && self.card, moved: lastMoved }) : 1);
   for (const step of effect.steps) {
+    if (step.do === 'lasting') { done.push(step); continue; }
     if (step.do === 'draw') {
       for (let i = 0; i < step.n * times(step); i++) {
         const got = await io.draw();
@@ -186,7 +187,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       done.push(step);
       continue;
     }
-    const options = candidates({ mine, theirs, mainDeck: decks.mainDeck || [], extraDeck: decks.extraDeck || [], step, self })
+    const options = candidates({ mine, theirs, mainDeck: decks.mainDeck || [], extraDeck: decks.extraDeck || [], step, self, source: card })
       // A monster its own text says can't be Special Summoned this way isn't brought out.
       .filter((o) => step.to !== 'field' || !summonProblems(o.card, { how: 'special', from: o.zone === 'deck' ? 'deck' : o.zone, boards: [mine, theirs] }).length);
     if (step.do === 'choose') {

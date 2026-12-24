@@ -429,7 +429,7 @@ class DraggableDuelingRoomPage extends Component {
                 return this.applyBoost(card, boost, [{ board: thisBoard, index: zoneLocation[1] }])
             }
             if (boost.pick === "one") return this.setState({ boostPick: { card, boost } })
-            const targets = boostTargets(this.roomNow(), thisBoard, boost)
+            const targets = boostTargets(this.roomNow(), thisBoard, boost, card)
             if (!targets.length) return Alert.alert(card.name, "No face-up monster on the field is affected.")
             const names = targets.map(t => this.state[t.board].m1[t.index].name).join(", ")
             Alert.alert(card.name, `${names}: ${describeBoost(boost)}. Apply it?`, [
@@ -580,7 +580,7 @@ class DraggableDuelingRoomPage extends Component {
         const times = (step) => step.per ? countOf(step.per, { mine, theirs, self: self && self.card, moved: lastMoved }) : 1
         try {
             // Several Tributes (Elemental Burst) are checked together, before any is paid.
-            const unpaid = unpaidTribute({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, steps: effect.steps, self })
+            const unpaid = unpaidTribute({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, steps: effect.steps, self, source: card })
             if (unpaid) throw stop(`There's nothing for "${unpaid}".`)
             for (const step of effect.steps) {
                 if (step.do === "fusion") {
@@ -612,6 +612,11 @@ class DraggableDuelingRoomPage extends Component {
                     done.push(`Fusion Summon ${fusion.card.name} using ${used.map(o => o.card.name).join(" and ")}`)
                     continue
                 }
+                // A lasting effect (Tyrant's Temper's shield) applies while the card is face-up: nothing to do now.
+                if (step.do === "lasting") {
+                    done.push(describeStep(step))
+                    continue
+                }
                 if (step.do === "detach") {
                     const slot = self && self.zone === "monsters" ? mine.m1[self.index] : null
                     const here = slot && slot.card ? slot.card : slot
@@ -633,7 +638,7 @@ class DraggableDuelingRoomPage extends Component {
                     continue
                 }
                 if (step.do === "choose") {
-                    const options = candidates({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step, self })
+                    const options = candidates({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step, self, source: card })
                     if (!options.length) throw stop(`There's nothing for "${describeStep(step)}".`)
                     const keys = await this.pickCards({ title: card.name, question: describeStep(step), options, n: 1, upTo: false })
                     if (!keys) throw stop(null)
@@ -668,7 +673,7 @@ class DraggableDuelingRoomPage extends Component {
                     done.push(describeStep(step))
                     continue
                 }
-                const options = candidates({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step, self })
+                const options = candidates({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step, self, source: card })
                 if (!options.length) {
                     // Nothing to pay a cost with stops the effect; otherwise this step just does nothing.
                     if (step.cost || step.pick.self) throw stop(`There's nothing for "${describeStep(step)}".`)
@@ -2856,7 +2861,7 @@ class DraggableDuelingRoomPage extends Component {
                         card={this.state.boostPick.card}
                         title={this.state.boostPick.card.name}
                         question={`Which monster? It ${describeBoost(this.state.boostPick.boost)}.`}
-                        canPick={(side, index) => canBoost(this.roomNow(), thisBoard, this.state.boostPick.boost, side === "mine" ? thisBoard : thatBoard, index)}
+                        canPick={(side, index) => canBoost(this.roomNow(), thisBoard, this.state.boostPick.boost, side === "mine" ? thisBoard : thatBoard, index, this.state.boostPick.card)}
                         myBoard={this.state[thisBoard]}
                         theirBoard={this.state[thatBoard]}
                         opponentName={(this.state.opponentData && this.state.opponentData.username) || "Your opponent"}

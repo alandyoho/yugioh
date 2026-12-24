@@ -9,6 +9,7 @@
 import { parseTemporaryBoosts, withCurrentStats } from './stats.js';
 import { RESPONSES } from './attack-responses.js';
 import { leavesAfterUse } from './card-actions.js';
+import { isUnaffected } from './restrictions.js';
 
 // Cards whose gain depends on the other monster, which the text reader can't work out.
 //   from: where it's used from. fits(monster): which battling monster it can be used on.
@@ -86,6 +87,9 @@ export function findBattleTricks(room, role) {
     const known = TRICKS[card.name];
     if (known && !known.from.includes(from)) return;
     const trick = trickOf(card, battle);
+    // Not on a monster unaffected by it (Horus the Black Flame Dragon LV6 and Spells, Tyrant's Temper and Traps).
+    const onBoard = trick && (trick.onOther ? otherBoard(battle.board) : battle.board);
+    if (trick && isUnaffected(trick.onOther ? battle.other : battle.monster, { by: card, own: room[onBoard], other: room[otherBoard(onBoard)] })) return;
     if (trick) out.push({ key: `trick:${from}:${index}:${card.id}`, card, from, index, trick, note: from === 'hand' ? 'In your hand' : 'Set card' });
   };
   (board.hand || []).forEach((card, i) => {

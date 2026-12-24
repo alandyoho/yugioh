@@ -361,3 +361,18 @@ test('Junk Warrior gains the total ATK of your Level 2 or lower monsters, while 
   assert.deepEqual(out.mine.m1[1].gained, { atk: 1200, def: 0 });
   assert.ok(FIELD_ONLY.includes('gained'), 'the gain ends when it leaves the field');
 });
+
+test("effects leave out monsters that are unaffected by them, but costs don't", () => {
+  const horus = { id: 11224103, name: 'Horus the Black Flame Dragon LV6', type: 'Effect Monster', level: 6, atk: 2300, desc: 'This card is unaffected by Spell effects.', exists: true };
+  const ox = { id: 5053103, name: 'Battle Ox', type: 'Normal Monster', level: 4, atk: 1700, exists: true };
+  const raigeki = { id: 12580477, name: 'Raigeki', type: 'Spell Card', race: 'Normal', desc: 'Destroy all monsters your opponent controls.' };
+  const step = parseActions(raigeki).effects[0].steps[0];
+  const opts = candidates({ mine: board(), theirs: board([horus, ox]), step, source: raigeki });
+  assert.deepEqual(opts.map((o) => o.card.name), ['Battle Ox']);
+  const temper = { id: 83266092, name: "Tyrant's Temper", type: 'Trap Card', race: 'Continuous', desc: 'Tribute 1 monster to activate this card. All face-up monsters on the field that you own are unaffected by other Trap Cards.' };
+  const steps = parseActions(temper).effects[0].steps;
+  assert.deepEqual(steps.map(describeStep), ['Tribute 1 monster', 'Your face-up monsters are unaffected by other Trap Cards, while this card is face-up']);
+  // Its own Tribute isn't stopped by another Tyrant's Temper already face-up.
+  const mine = board([ox], { st: [null, { ...temper, exists: true }, ...[2, 3, 4, 5, 6].map(() => ({ card: { exists: false } }))] });
+  assert.deepEqual(candidates({ mine, theirs: board(), step: steps[0], source: temper }).map((o) => o.card.name), ['Battle Ox']);
+});
