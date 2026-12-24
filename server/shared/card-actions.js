@@ -209,6 +209,7 @@ export function matchesFilter(card, filter = {}) {
 
 // ---- places: "from your Deck", "in either GY", "your opponent controls" ----
 const PLACES = [
+  [/\bfrom your hand, Deck,? (?:or|and\/or) (?:GY|Graveyard)\b/i, ['hand', 'deck', 'graveyard'], 'mine'],
   [/\bfrom your hand or Deck\b/i, ['hand', 'deck'], 'mine'],
   [/\bfrom your hand or (?:face-up )?field\b|\bfrom your hand or your side of the field\b/i, ['hand', 'field'], 'mine'],
   [/\bfrom your Deck or (?:GY|Graveyard)\b/i, ['deck', 'graveyard'], 'mine'],
@@ -381,10 +382,13 @@ function plainClause(c, target) {
     return target ? { do: 'move', pick: { ...target, target: true }, to: 'deck' } : null;
   }
   // "take control of that monster" (Number 11: Big Eye): it moves to your field as it is.
-  // Only for good: "until the End Phase" or "while this card is face-up" is left to the player.
+  // "until the End Phase" (Enemy Controller, Brain Control): it goes back in the End Phase
+  // (server/src/rules.js). "while this card is face-up" is left to the player.
   if ((m = c.match(/^take control of (.+)$/i))) {
-    if (!/^(?:it|that monster|that target|the target)$/i.test(m[1])) return null;
-    return target && target.side === 'theirs' && target.from.every((z) => z === 'monsters') ? { do: 'move', pick: { ...target, target: true }, to: 'field', control: true, position: 'keep' } : null;
+    const until = m[1].match(/^(.+?),? until the End Phase(?: of this turn| of your turn)?$/i);
+    const what = until ? until[1] : m[1];
+    if (!/^(?:it|that monster|that target|the target)$/i.test(what)) return null;
+    return target && target.side === 'theirs' && target.from.every((z) => z === 'monsters') ? { do: 'move', pick: { ...target, target: true }, to: 'field', control: true, position: 'keep', ...(until ? { untilEndPhase: true } : {}) } : null;
   }
   // "change that target to face-down Defense Position"
   if ((m = c.match(/^change (.+?) to (face-down Defense|face-up Defense|face-up Attack|Defense|Attack) Position$/i))) {
@@ -456,6 +460,59 @@ export function effectsUsableFrom(card, zone) {
   return parseActions(card).effects.filter((e) => e.from.includes(zone));
 }
 
+const zeroOf = (which) => (/ATK and DEF|ATK\/DEF/i.test(which) ? { atk: true, def: true } : /DEF/i.test(which) ? { def: true } : { atk: true });
+
+// ---- once per turn ----
+// The key a use of this effect is recorded under in duel.used (see usedAlready). "Once per turn"
+// alone is for each copy: the key includes where that copy is. A limit by name ("You can only use
+// this effect of X once per turn") counts every copy.
+export function limitKey(card, effect, self) {
+  const limit = effect && effect.limit;
+  if (!card || !limit) return null;
+  const which = limit.shared ? `#${limit.shared}` : `#${limit.index}`;
+  const copy = limit.hard ? '' : `@${self ? `${self.zone}:${self.index}` : 'hand'}`;
+  return `${card.name}${which}${copy}`;
+}
+// Whether this player has used it already: this turn, or this Duel for "once per Duel".
+export function usedAlready(duel, username, card, effect, self) {
+  const key = limitKey(card, effect, self);
+  if (!key || !duel) return false;
+  const perDuel = effect.limit.per === 'duel';
+  return (duel.used || []).some((u) => u && u.by === username && u.key === key && (perDuel ? u.duel : u.turn === duel.turn));
+}
+// The entry to add to duel.used for a use of it.
+export function useEntry(duel, username, card, effect, self) {
+  const key = limitKey(card, effect, self);
+  if (!key || !duel) return null;
+  return { by: username, key, turn: duel.turn, ...(effect.limit.per === 'duel' ? { duel: true } : {}) };
+}
+// Effects that happen when something is done to the card ("When this card is Tributed:").
+export function triggeredEffects(card, trigger) {
+  return parseActions(card).effects.filter((e) => e.trigger === trigger);
+}
+
+// ---- returning to the hand in the End Phase ----
+// "During your opponent's End Phase, if this card was Special Summoned: Return it to the hand."
+// (the Dragon Rulers): 'opponent'. Spirit monsters ("During the End Phase of the turn this card is
+// Normal Summoned or flipped face-up: Return it to the hand."): 'spirit'.
+export function endPhaseReturn(card) {
+  const d = (card && card.desc) || '';
+  if (/During your opponent's End Phase, if (?:this card was Special Summoned|you control this Special Summoned card): Return it to the hand/i.test(d)) return 'opponent';
+  if (/During the End Phase of the turn this card (?:is|was) Normal Summoned or flipped face-up: Return it to the hand|during the End Phase, if this card was Normal Summoned or flipped face-up this turn: Return it to the hand/i.test(d)) return 'spirit';
+  return null;
+}
+
+// A step in words, with what it does to the monster afterwards.
+export function describeStep(step) {
+  let s = describeStepOnly(step);
+  if (step && step.zero) {
+    const which = step.zero.atk && step.zero.def ? 'ATK and DEF' : step.zero.def ? 'DEF' : 'ATK';
+    s += step.do === 'position' ? `, and its ${which} becomes 0${step.zero.thisTurn ? ' until the end of this turn' : ''}` : `, with 0 ${which}`;
+  }
+  if (step && step.untilEndPhase) s += ' until the End Phase';
+  return s;
+}
+
 const cache = new Map();
 export function parseActions(card) {
   const empty = { effects: [], steps: [], left: [] };
@@ -477,7 +534,7 @@ export function parseActions(card) {
     text = text.slice(0, bulletAt).trim();
   }
   const sentences = text.split(/(?<=\.)\s+(?=[A-Z●"])/).map((s) => s.trim()).filter(Boolean)
-    .filter((s) => !/^You can only (?:use|activate)|^Once per turn\.?$|^You can only control 1|^Cannot be Normal Summoned\/Set\.?$|^You can only Special Summon .* once per turn/i.test(s));
+    .filter((s) => !/^You can only (?:use (?!this effect of)|activate)|^Once per turn\.?$|^You can only control 1|^Cannot be Normal Summoned\/Set\.?$|^You can only Special Summon .* once per turn/i.test(s));
   const effects = [];
   const left = [];
   const CHOOSE = /^(?:you can )?(?:activate|apply|use|choose) (?:1|one|either|1 of the following|1 of these)(?: of (?:these|the following)(?: effects?)?| effect)?[.;:]?$/i;
@@ -526,8 +583,21 @@ export function parseActions(card) {
   const NO_ATTACK = /^(?:It|That monster|They|Those monsters) cannot (?:declare an )?attack this turn\.?$/i;
   const NO_ATTACK_BUT = /^but (?:it|that monster|they|those monsters) cannot (?:declare an )?attack(?: this turn)?$/i;
   const lastSummon = () => { const e = effects[effects.length - 1]; return e && [...e.steps].reverse().find((st) => st.do === 'move' && st.to === 'field' && !st.pick.self); };
+  // "You can only use this effect of "X" once per turn": the effect just before it.
+  const THIS_LIMIT = /^You can only use this effect of "[^"]+" once per (turn|Duel)\.?$/i;
+  // "Its ATK and DEF become 0." after a Special Summon (Hieratic Dragon King of Atum).
+  const ZERO_AFTER = /^(?:Its|Their) (ATK and DEF|ATK\/DEF|ATK|DEF) (?:become|becomes) 0\.?$/i;
+  let previous = null; // the effect the sentence before made, if it made one
   for (const sentence of sentences) {
     const plain = unmark(sentence).trim();
+    const madeBefore = previous;
+    previous = null;
+    let z;
+    if ((z = plain.match(THIS_LIMIT))) {
+      if (madeBefore) madeBefore.limit = { hard: true, per: /Duel/i.test(z[1]) ? 'duel' : 'turn' };
+      continue;
+    }
+    if ((z = plain.match(ZERO_AFTER)) && lastSummon()) { lastSummon().zero = zeroOf(z[1]); continue; }
     if ((BOND.test(plain) || BOND_BACK.test(plain)) && lastSummon()) { lastSummon().bond = true; continue; }
     if (NO_ATTACK.test(plain) && effects.length && [...effects[effects.length - 1].steps].reverse().find((st) => st.to === 'field')) {
       [...effects[effects.length - 1].steps].reverse().find((st) => st.to === 'field').noAttackThisTurn = true;
@@ -554,6 +624,15 @@ export function parseActions(card) {
     if (restriction && /^but banish it when it leaves the field$/i.test(restriction)) { banishOnLeave = true; restriction = null; }
     let noAttack = false;
     if (restriction && NO_ATTACK_BUT.test(restriction)) { noAttack = true; restriction = null; }
+    // "and make its ATK and DEF 0", "but make its ATK/DEF 0": set on the monster summoned.
+    let zero = null;
+    if (!restriction) {
+      const at = body.search(/,?\s+and make (?:its|their) (?:ATK and DEF|ATK\/DEF|ATK|DEF) 0$/i);
+      if (at > 0) { restriction = body.slice(at).replace(/^,?\s+/, ''); body = body.slice(0, at); }
+    }
+    if (restriction && (z = restriction.match(/^(?:and|but) make (?:its|their) (ATK and DEF|ATK\/DEF|ATK|DEF) 0$/i))) { zero = { summon: zeroOf(z[1]) }; restriction = null; }
+    // Black Rose Dragon: "its ATK becomes 0 until the end of this turn", on the monster it turned.
+    if (restriction && (z = restriction.match(/^(?:its|their) (ATK and DEF|ATK\/DEF|ATK|DEF) (?:becomes?) 0 until the end of this turn$/i))) { zero = { last: { ...zeroOf(z[1]), thisTurn: true } }; restriction = null; }
     const clauses = splitClauses(body);
     // What comes before the first ";" is a cost: with nothing to pay it with, the effect stops.
     const costClauses = body.includes(';') ? splitClauses(body.slice(0, body.indexOf(';'))).length : 0;
@@ -576,12 +655,27 @@ export function parseActions(card) {
       const summon = [...got].reverse().find((st) => st.to === 'field');
       if (summon) summon.noAttackThisTurn = true; else ok = false;
     }
+    if (ok && got.length && zero) {
+      const on = zero.summon ? [...got].reverse().find((st) => st.do === 'move' && st.to === 'field' && !st.control) : got[got.length - 1];
+      if (on && (zero.summon || on.do === 'position')) on.zero = zero.summon || zero.last; else ok = false;
+    }
     if (ok && got.length) {
       const note = restriction ? restriction.charAt(0).toUpperCase() + restriction.slice(1) : null;
-      effects.push({ text: unmark(sentence), steps: got, note, from: usedFrom(sentence, card) });
+      // "When this card is Tributed:" happens on its own when the card is Tributed: it's offered
+      // then (the duel screen), not from the Use Effect menu.
+      const tributed = /^(?:When|If) this card is Tributed:/i.test(plain);
+      const effect = { text: unmark(sentence), steps: got, note, from: tributed ? [] : usedFrom(sentence, card), ...(tributed ? { trigger: 'tributed' } : {}) };
+      if (/^Once per turn\b/i.test(plain)) effect.limit = { per: 'turn' };
+      effects.push(effect);
+      previous = effect;
       if (note) left.push(note);
     } else left.push(sentence);
   }
+  // Limits written for the whole card, last sentence: they override "Once per turn".
+  if (/You can only use 1 "[^"]+" effect per turn/i.test(text)) effects.forEach((e) => { e.limit = { hard: true, per: 'turn', shared: 'effect' }; });
+  else if (/You can only use each effect of "[^"]+" once per turn/i.test(text)) effects.forEach((e) => { e.limit = { hard: true, per: 'turn' }; });
+  if (/You can only activate 1 "[^"]+" per turn/i.test(text)) effects.forEach((e) => { e.limit = { hard: true, per: 'turn', shared: 'activate' }; });
+  effects.forEach((e, i) => { if (e.limit) e.limit.index = i; });
   const result = { effects, steps: effects.flatMap((e) => e.steps), left };
   cache.set(key, result);
   return result;
@@ -624,7 +718,7 @@ function describeFrom(pick) {
   if (zones.length === 1 && zones[0] === 'field') return pick.side === 'mine' ? 'you control' : pick.side === 'theirs' ? 'your opponent controls' : 'on the field';
   return `from ${whose} ${zones.join(' or ')}`;
 }
-export function describeStep(step) {
+function describeStepOnly(step) {
   const s = describePlain(step);
   if (step.pick && step.pick.notSelf) return `${s}, except this card`;
   return step.pick && step.pick.filter && step.pick.filter.except ? `${s}, except "${step.pick.filter.except}"` : s;
@@ -712,9 +806,12 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
 
 // ---- carrying out a step that doesn't touch a Deck ----
 const emptySlot = () => ({ card: { defenseMode: false, exists: false } });
+// What a card keeps only while it's on the field.
+export const FIELD_ONLY = ['originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn'];
 const leaving = (card) => {
   const out = { ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 };
   delete out.equippedTo; delete out.setTurn; delete out.xyzMaterials; delete out.controlTaken;
+  for (const key of FIELD_ONLY) delete out[key];
   return out;
 };
 const copy = (board) => ({
@@ -726,7 +823,13 @@ const copy = (board) => ({
 // picks: the candidates chosen (all of them for an "all" step). A card from a Deck must already
 // have been taken from the server; pass it with zone 'taken'.
 // Returns { mine, theirs, toDeck: [{ side, card }], summoned: [names], moved: n }.
-export function applyStep({ mine, theirs, step, picks, me, opponent, position }) {
+// "and make its ATK and DEF 0": the stats a step sets on the cards it summons or turns.
+const zeroed = (step, turn) => (!step.zero ? {} : {
+  ...(step.zero.atk ? { originalAtk: 0 } : {}),
+  ...(step.zero.def ? { originalDef: 0 } : {}),
+  ...(step.zero.thisTurn && turn ? { statsUntilTurn: turn } : {}),
+});
+export function applyStep({ mine, theirs, step, picks, me, opponent, position, turn }) {
   const boards = { mine: copy(mine), theirs: copy(theirs) };
   const ownerSide = (card, fallback) => (card.user === me ? 'mine' : card.user === opponent ? 'theirs' : fallback);
   const toDeck = [];
@@ -747,6 +850,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position })
         if (step.to === 'set') Object.assign(turned, { set: true, defensePosition: true });
         if (step.to === 'defense') Object.assign(turned, { set: false, defensePosition: true });
         if (step.to === 'attack') Object.assign(turned, { set: false, defensePosition: false });
+        Object.assign(turned, zeroed(step, turn));
         row[p.index] = turned;
         result.moved++;
         continue;
@@ -773,13 +877,14 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position })
       if (!zone) { result.full = true; boards[owner].graveyard.push(leaving(card)); continue; }
       if (step.control) {
         const { equippedTo, ...kept } = card;
-        boards.mine.m1[zone] = { ...kept, exists: true, user: card.user || opponent, controlTaken: true };
+        boards.mine.m1[zone] = { ...kept, exists: true, user: card.user || opponent, controlTaken: true, ...(step.untilEndPhase ? { controlUntil: turn || true } : {}) };
         result.placed.push({ index: zone, id: card.id });
         result.moved++;
         continue;
       }
       const pos = step.position || position || 'attack';
-      boards.mine.m1[zone] = { ...leaving(card), exists: true, set: false, defensePosition: pos === 'defense', user: card.user || me, ...(step.banishOnLeave ? { banishWhenLeaves: true } : {}) };
+      // Put on the field by an effect: a Special Summon (the Dragon Rulers go back in the End Phase).
+      boards.mine.m1[zone] = { ...leaving(card), exists: true, set: false, defensePosition: pos === 'defense', user: card.user || me, specialSummoned: true, ...(step.banishOnLeave ? { banishWhenLeaves: true } : {}), ...zeroed(step, turn) };
       result.summoned.push(card.name);
       result.placed.push({ index: zone, id: card.id });
     }

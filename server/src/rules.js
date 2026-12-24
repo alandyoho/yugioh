@@ -6,6 +6,7 @@
 // handled by the duel screens, which already send the old card to the graveyard.)
 
 import { applyDuelRules } from './duel.js';
+import { FIELD_ONLY, endPhaseReturn } from '../shared/card-actions.js';
 
 const BOARDS = ['hostBoard', 'guestBoard'];
 export const FIELD_ZONE = 6; // index of the Field Zone in a board's "st" row
@@ -183,14 +184,31 @@ export function applySummonTurnRule(previous, next) {
     if (!Array.isArray(row)) continue;
     const before = (previous && previous[board] && previous[board].m1) || [];
     let changed = null;
+    // How many of each card the hand had before and has now: a monster that arrived without
+    // leaving the hand came from somewhere else (graveyard, Deck, Extra Deck, banished), which is
+    // a Special Summon. From the hand, the duel screen marks a Special Summon itself.
+    const count = (list) => { const n = new Map(); for (const c of list || []) if (c) n.set(c.id, (n.get(c.id) || 0) + 1); return n; };
+    const handBefore = count(previous && previous[board] && previous[board].hand);
+    const handNow = count(next[board].hand);
     row.forEach((slot, i) => {
       const card = slot && slot.card ? slot.card : slot;
-      if (!card || !card.exists || card.set || card.summonedTurn === turn) return;
+      if (!card || !card.exists) return;
       const old = before[i] && before[i].card ? before[i].card : before[i];
-      const arrived = !(old && old.exists && old.id === card.id);
-      if (!arrived) return;
+      const same = old && old.exists && old.id === card.id;
+      // Flipped face-up this turn (Spirit monsters go back to the hand in the End Phase).
+      if (same && old.set && !card.set && card.flippedTurn !== turn) {
+        changed = changed || [...row];
+        changed[i] = { ...card, flippedTurn: turn };
+        return;
+      }
+      if (card.set || card.summonedTurn === turn || same || card.controlTaken) return;
+      // Only moved from another of this row's zones: not Summoned.
+      const movedHere = before.some((o, k) => { const was = o && o.card ? o.card : o; const now = row[k] && row[k].card ? row[k].card : row[k]; return k !== i && was && was.exists && was.id === card.id && !(now && now.exists && now.id === card.id); });
+      if (movedHere) return;
+      const fromHand = (handBefore.get(card.id) || 0) > (handNow.get(card.id) || 0);
       changed = changed || [...row];
-      changed[i] = { ...card, summonedTurn: turn };
+      changed[i] = { ...card, summonedTurn: turn, ...(!fromHand && previous ? { specialSummoned: true } : {}) };
+      if (fromHand) handBefore.set(card.id, handBefore.get(card.id) - 1);
     });
     if (changed) out = { ...out, [board]: { ...out[board], m1: changed } };
   }
@@ -204,10 +222,12 @@ export function applyLeftFieldRule(next) {
   for (const board of ['hostBoard', 'guestBoard']) {
     for (const pile of ['hand', 'graveyard', 'banishedZone']) {
       const list = out && out[board] && out[board][pile];
-      if (!Array.isArray(list) || !list.some((c) => c && c.originalAtk != null)) continue;
+      const onlyThere = (c) => c && FIELD_ONLY.some((k) => c[k] != null);
+      if (!Array.isArray(list) || !list.some(onlyThere)) continue;
       out = { ...out, [board]: { ...out[board], [pile]: list.map((c) => {
-        if (!c || c.originalAtk == null) return c;
-        const { originalAtk, ...rest } = c;
+        if (!onlyThere(c)) return c;
+        const rest = { ...c };
+        for (const k of FIELD_ONLY) delete rest[k];
         return rest;
       }) } };
     }
@@ -215,7 +235,82 @@ export function applyLeftFieldRule(next) {
   return out;
 }
 
+// The End Phase: when a player moves to their End Phase (or ends the turn without it), cards
+// whose text says so go back:
+//   - a monster taken "until the End Phase" (card.controlUntil) returns to its owner's field;
+//   - the Dragon Rulers, Special Summoned, return to the hand in their opponent's End Phase;
+//   - Spirit monsters return to the hand in the End Phase of the turn they were Normal Summoned
+//     or flipped face-up.
+// And at the start of a turn, "until the end of this turn" ATK changes (card.statsUntilTurn) end.
+const emptyZone = () => ({ card: { defenseMode: false, exists: false } });
+export function applyEndPhaseRule(previous, next) {
+  const duel = next && next.duel;
+  const before = previous && previous.duel;
+  if (!duel || !before || !before.turn) return next;
+  const newTurn = duel.turn !== before.turn || duel.turnPlayer !== before.turnPlayer;
+  let ending = null;
+  if (!newTurn && duel.phase === 'end' && before.phase !== 'end') ending = { turn: duel.turn, player: duel.turnPlayer };
+  else if (newTurn && before.phase !== 'end') ending = { turn: before.turn, player: before.turnPlayer };
+  let out = next;
+  const lines = [];
+  const boardOf = (username, fallback) => (username === out.host ? 'hostBoard' : username === out.opponent ? 'guestBoard' : fallback);
+  const nameOf = (board) => (board === 'hostBoard' ? out.host : out.opponent);
+  const setZone = (board, i, value) => { const m1 = [...out[board].m1]; m1[i] = value; out = { ...out, [board]: { ...out[board], m1 } }; };
+  const strip = (card) => { const rest = { ...card }; for (const k of [...FIELD_ONLY, 'controlTaken', 'equippedTo', 'banishWhenLeaves']) delete rest[k]; return rest; };
+  if (ending && !duel.result) {
+    for (const board of BOARDS) {
+      const row = out[board] && out[board].m1;
+      if (!Array.isArray(row)) continue;
+      row.forEach((slot, i) => {
+        const card = cardIn(slot);
+        if (!card || !card.exists) return;
+        const owner = boardOf(card.user, board);
+        // Taken until the End Phase: back to its owner's field, as it is (or their graveyard if full).
+        if (card.controlTaken && card.controlUntil != null && (card.controlUntil === true || card.controlUntil <= ending.turn)) {
+          setZone(board, i, emptyZone());
+          const home = out[owner].m1 || [];
+          const free = [1, 2, 3, 4, 5].find((k) => !(cardIn(home[k]) && cardIn(home[k]).exists));
+          const { controlTaken, controlUntil, ...back } = card;
+          if (owner !== board && free) setZone(owner, free, { ...back, exists: true });
+          else out = { ...out, [owner]: { ...out[owner], graveyard: [...(out[owner].graveyard || []), { ...strip(card), exists: false, set: false, defensePosition: false }] } };
+          lines.push(`${card.name} went back to ${nameOf(owner)}.`);
+          return;
+        }
+        if (card.set) return;
+        const kind = endPhaseReturn(card);
+        const goes = (kind === 'opponent' && card.specialSummoned && nameOf(board) !== ending.player)
+          || (kind === 'spirit' && ((card.summonedTurn === ending.turn && !card.specialSummoned) || card.flippedTurn === ending.turn));
+        if (!goes) return;
+        setZone(board, i, emptyZone());
+        const materials = (card.xyzMaterials || []).map((m) => ({ ...strip(m), exists: false, set: false, defensePosition: false }));
+        const { xyzMaterials, ...rest } = strip(card);
+        out = { ...out, [owner]: { ...out[owner], hand: [...(out[owner].hand || []), { ...rest, exists: false, set: false, defensePosition: false }], graveyard: [...(out[owner].graveyard || []), ...materials] } };
+        lines.push(`${card.name} returned to ${nameOf(owner)}'s hand (End Phase).`);
+      });
+    }
+  }
+  if (newTurn) {
+    for (const board of BOARDS) {
+      const row = out[board] && out[board].m1;
+      if (!Array.isArray(row) || !row.some((slot) => cardIn(slot) && cardIn(slot).statsUntilTurn != null && cardIn(slot).statsUntilTurn < duel.turn)) continue;
+      out = { ...out, [board]: { ...out[board], m1: row.map((slot) => {
+        const card = cardIn(slot);
+        if (!card || card.statsUntilTurn == null || card.statsUntilTurn >= duel.turn) return slot;
+        const { statsUntilTurn, originalAtk, originalDef, ...rest } = card;
+        return rest;
+      }) } };
+    }
+  }
+  if (!lines.length) return out;
+  const at = Date.now();
+  const log = [...((out.duel && out.duel.log) || [])];
+  // Ending the turn without the End Phase: these come before the new turn's line.
+  const turnLine = newTurn ? log.map((l) => l && l.text).lastIndexOf(`Turn ${duel.turn}: ${duel.turnPlayer}'s turn.`) : -1;
+  log.splice(turnLine >= 0 ? turnLine : log.length, 0, ...lines.map((text) => ({ at, text })));
+  return applyEquipRule({ ...out, duel: { ...out.duel, log: log.slice(-200) } });
+}
+
 export function applyRoomRules(previous, next, options) {
   const linked = applyBondRule(previous, next);
-  return applyDuelRules(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, linked)))))), options);
+  return applyEndPhaseRule(previous, applyDuelRules(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, linked)))))), options));
 }

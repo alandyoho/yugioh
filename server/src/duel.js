@@ -308,6 +308,13 @@ export function applyDuelRules(previous, next, { now = Date.now(), random = Math
   // "Until the end of the Damage Step" (Battle Fusion): over once that attack is.
   if (!duel.pendingAttack) duel.boosts = duel.boosts.filter((b) => b.until !== 'attack');
   if (!duel.boosts.length) delete duel.boosts;
+  // Once-per-turn uses (duel.used, [{ by, key, turn, duel? }]): this turn's, and "once per Duel" ones.
+  if (duel.used !== undefined) {
+    duel.used = (Array.isArray(duel.used) ? duel.used : [])
+      .filter((u) => u && [next.host, next.opponent].includes(u.by) && typeof u.key === 'string' && u.key.length <= 200 && (u.duel === true || u.turn === duel.turn))
+      .slice(-60);
+    if (!duel.used.length) delete duel.used;
+  }
   if (duel.locks !== undefined) {
     duel.locks = (Array.isArray(duel.locks) ? duel.locks : []).slice(-20)
       .filter((l) => l && typeof l.by === 'string' && typeof l.kind === 'string' && l.turn === duel.turn);

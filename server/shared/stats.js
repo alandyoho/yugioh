@@ -321,7 +321,8 @@ export function canBoost(room, controllerBoard, boost, board, index) {
 export function currentStats(room, board, index) {
   const monster = cardIn(room?.[board]?.m1?.[index]);
   // originalAtk: the original ATK a card set for itself (Hieratic Dragon of Eset Summoned without Tributes).
-  const baseAtk = num(monster?.originalAtk ?? monster?.atk), baseDef = num(monster?.def);
+  // originalDef: "make its ATK and DEF 0" (the Hieratic Dragons' Tributed effects).
+  const baseAtk = num(monster?.originalAtk ?? monster?.atk), baseDef = num(monster?.originalDef ?? monster?.def);
   const result = { atk: baseAtk, def: baseDef, baseAtk, baseDef, changes: [] };
   if (!faceUp(monster)) return result;
   const duel = room.duel || {};

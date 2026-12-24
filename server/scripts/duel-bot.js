@@ -12,7 +12,7 @@
 // the same rules code as the duel screen (card restrictions, card effects). It writes the room the same way the drag-and-drop duel screen
 // does. It stops when the duel is over or the host leaves (room deleted).
 import { findResponses, applyResponse, applyModifiers } from '../shared/attack-responses.js';
-import { describeStep, leavesAfterUse } from '../shared/card-actions.js';
+import { describeStep, leavesAfterUse, usedAlready, useEntry } from '../shared/card-actions.js';
 import { phaseProblem } from '../shared/restrictions.js';
 import { SLOTS, atk, battle, chooseSummon, usableEffect, planEffect, runEffect, chooseAttack, choosePositionChanges } from './bot-brain.js';
 import { withCurrentStats, battleStats } from '../shared/stats.js';
@@ -139,6 +139,10 @@ async function useSpell(card, effect) {
     if (theirs[key] !== undefined) fields[`hostBoard.${key}`] = theirs[key];
   }
   if (r && r.done.length) fields['duel.event'] = { by: BOT, kind: 'effect', name: card.name, steps: r.done.map(describeStep) };
+  // "You can only activate 1 ... per turn": remember the use.
+  const duel = latest.duel;
+  const used = r && r.done.length && duel ? useEntry(duel, BOT, card, effect, self) : null;
+  if (used) fields['duel.used'] = [...(duel.used || []).filter((u) => u && (u.duel || u.turn === duel.turn)), used];
   await patch(fields);
   if (searched) await deckRequest('shuffle');
   log(r ? `Used ${card.name}: ${r.done.map(describeStep).join('; ')}` : `${card.name} couldn't be carried out.`);
@@ -154,7 +158,7 @@ async function useGoodSpells() {
     let best = null;
     for (const card of me.hand) {
       const effect = usableEffect(card);
-      if (!effect) continue;
+      if (!effect || usedAlready(latest.duel, BOT, card, effect, { zone: 'spelltraps', index: slot })) continue;
       const placed = structuredClone(me);
       placed.hand.splice(placed.hand.findIndex((c) => c.id === card.id), 1);
       placed.st[slot] = { ...card, exists: true, set: false, spent: true };
