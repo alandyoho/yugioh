@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseActions, describeStep, candidates, applyStep, parseWhich, leavesAfterUse, fusionMaterials, matchesFilter, effectsUsableFrom, parseCount, countOf } from '../shared/card-actions.js';
+import { parseActions, describeStep, candidates, unpaidTribute, applyStep, FIELD_ONLY, parseWhich, leavesAfterUse, fusionMaterials, matchesFilter, effectsUsableFrom, parseCount, countOf } from '../shared/card-actions.js';
 
 const card = (name, type, desc, extra = {}) => ({ id: name.length * 13 + desc.length, name, type, desc, ...extra });
 const steps = (c) => parseActions(c).steps.map(describeStep);
@@ -324,4 +324,40 @@ test('Photon Generator Unit Tributes 2 Cyber Dragons; "destroy all cards on the 
   const all = parseActions(rose).effects[0].steps[0];
   const m = e(); m[1] = { ...rose, exists: true }; m[2] = { id: 3, name: 'Luster Dragon', type: 'Normal Monster', exists: true };
   assert.deepEqual(candidates({ mine: board(m), theirs: board(e()), step: all, self: { zone: 'monsters', side: 'mine', index: 1, id: 7 } }).map((o) => o.card.name), ['Black Rose Dragon', 'Luster Dragon']);
+});
+
+test('Elemental Burst Tributes one monster of each Attribute, and only when all four are there', () => {
+  const burst = { id: 61411502, name: 'Elemental Burst', type: 'Spell Card', race: 'Normal', desc: "Tribute 1 each of WIND, WATER, FIRE, and EARTH monsters to activate this card. Destroy all cards on your opponent's side of the field." };
+  const { effects, left } = parseActions(burst);
+  assert.deepEqual(left, []);
+  assert.deepEqual(effects[0].steps.map(describeStep), ['Tribute 1 WIND monster', 'Tribute 1 WATER monster', 'Tribute 1 FIRE monster', 'Tribute 1 EARTH monster', 'Destroy all cards your opponent controls']);
+  const mon = (id, attribute) => ({ id, name: `${attribute} One`, type: 'Normal Monster', attribute, exists: true });
+  const four = [mon(1, 'WIND'), mon(2, 'WATER'), mon(3, 'FIRE'), mon(4, 'EARTH')];
+  assert.equal(unpaidTribute({ mine: board(four), theirs: board(), steps: effects[0].steps }), null);
+  const three = [...four]; three[2] = mon(5, 'WATER');
+  assert.equal(unpaidTribute({ mine: board(three), theirs: board(), steps: effects[0].steps }), 'Tribute 1 FIRE monster');
+  // A single Tribute written the same way ("Tribute 1 monster to activate this card.") is read as the cost too.
+  const temper = { id: 99, name: 'Test Spell', type: 'Spell Card', race: 'Normal', desc: 'Tribute 1 monster to activate this card. Destroy all monsters your opponent controls.' };
+  assert.deepEqual(parseActions(temper).effects[0].steps.map(describeStep).slice(0, 1), ['Tribute 1 monster']);
+});
+
+test('Junk Warrior gains the total ATK of your Level 2 or lower monsters, while it stays on the field', () => {
+  const junk = { id: 60800381, name: 'Junk Warrior', type: 'Synchro Effect Monster', frameType: 'synchro', level: 5, atk: 2300, def: 1300, desc: '"Junk Synchron" + 1 or more non-Tuner monsters\nIf this card is Synchro Summoned: It gains ATK equal to the total ATK of all Level 2 or lower monsters you currently control.' };
+  const { effects, left } = parseActions(junk);
+  assert.deepEqual(left, []);
+  assert.equal(effects[0].trigger, 'summoned');
+  assert.equal(effects[0].how, 'synchro');
+  const step = effects[0].steps[0];
+  const m = [
+    { ...junk, exists: true },
+    { id: 2, name: 'Speed Warrior', type: 'Normal Monster', level: 2, atk: 900, exists: true },
+    { id: 3, name: 'Sangan', type: 'Effect Monster', level: 3, atk: 1000, exists: true },
+    { id: 4, name: 'Kuriboh', type: 'Effect Monster', level: 1, atk: 300, exists: true },
+  ];
+  const self = { side: 'mine', zone: 'monsters', index: 1, id: junk.id };
+  const picks = candidates({ mine: board(m), theirs: board(), step, self });
+  assert.deepEqual(picks.map((o) => o.card.name), ['Speed Warrior', 'Kuriboh']);
+  const out = applyStep({ mine: board(m), theirs: board(), step, picks, me: 'me', opponent: 'them', self });
+  assert.deepEqual(out.mine.m1[1].gained, { atk: 1200, def: 0 });
+  assert.ok(FIELD_ONLY.includes('gained'), 'the gain ends when it leaves the field');
 });

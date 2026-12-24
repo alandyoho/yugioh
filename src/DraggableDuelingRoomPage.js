@@ -17,7 +17,7 @@ import { findResponses, applyResponse, applyModifiers } from "../server/shared/a
 import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boostTargets, canBoost, battleStats } from "../server/shared/stats"
 import { findBattleTricks, useBattleTrick } from "../server/shared/battle-tricks"
 import DamageStepDialog from "./DuelingRoomPageComponents/DamageStepDialog"
-import { parseActions, describeStep, candidates, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, triggeredEffects } from "../server/shared/card-actions"
+import { parseActions, describeStep, candidates, unpaidTribute, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, triggeredEffects } from "../server/shared/card-actions"
 import { findTriggers } from "../server/shared/triggers"
 import ActionPickDialog from "./DuelingRoomPageComponents/ActionPickDialog"
 import EquipDialog from "./DuelingRoomPageComponents/EquipDialog"
@@ -579,6 +579,9 @@ class DraggableDuelingRoomPage extends Component {
         let lastMoved = 0
         const times = (step) => step.per ? countOf(step.per, { mine, theirs, self: self && self.card, moved: lastMoved }) : 1
         try {
+            // Several Tributes (Elemental Burst) are checked together, before any is paid.
+            const unpaid = unpaidTribute({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, steps: effect.steps, self })
+            if (unpaid) throw stop(`There's nothing for "${unpaid}".`)
             for (const step of effect.steps) {
                 if (step.do === "fusion") {
                     // Choose the Fusion Monster, then its materials; the materials go to the graveyard.
@@ -694,7 +697,7 @@ class DraggableDuelingRoomPage extends Component {
                     }
                 }
                 const position = step.to === "field" && !step.position && step.do === "move" ? await this.askPosition(picks.map(p => p.card.name).join(", ")) : null
-                const r = applyStep({ mine, theirs, step, picks, me, opponent: them, position, turn: this.state.duel && this.state.duel.turn })
+                const r = applyStep({ mine, theirs, step, picks, me, opponent: them, position, turn: this.state.duel && this.state.duel.turn, self })
                 if (step.tribute) tributed.push(...picks.map(p => p.card).filter(c => c.user === me || !c.user))
                 // "It cannot attack this turn": mark the monsters this step summoned.
                 if (step.noAttackThisTurn && r.placed.length && this.state.duel) {

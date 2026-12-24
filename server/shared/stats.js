@@ -325,6 +325,13 @@ export function currentStats(room, board, index) {
   const baseAtk = num(monster?.originalAtk ?? monster?.atk), baseDef = num(monster?.originalDef ?? monster?.def);
   const result = { atk: baseAtk, def: baseDef, baseAtk, baseDef, changes: [] };
   if (!faceUp(monster)) return result;
+  // "It gains ATK equal to ..." while it stays on the field (Junk Warrior): card.gained.
+  const gained = monster.gained || {};
+  if (num(gained.atk) || num(gained.def)) {
+    result.atk += num(gained.atk);
+    result.def += num(gained.def);
+    result.changes.push({ name: monster.name, atk: num(gained.atk), def: num(gained.def) });
+  }
   const duel = room.duel || {};
   const ownerOf = (b) => (b === 'hostBoard' ? room.host : room.opponent);
   for (const src of sources(room)) {
