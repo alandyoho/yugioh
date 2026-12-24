@@ -174,6 +174,7 @@ function describeBoard(name, before, after, duel) {
 }
 
 const EVENTS = {
+  special: (by, e) => `${by} carried out ${e.name}: ${e.text}.`,
   noResponse: (by) => `${by} didn't respond.`,
   noSummonResponse: (by) => `${by} didn't respond to the Summon.`,
   noActivationResponse: (by) => `${by} didn't respond.`,

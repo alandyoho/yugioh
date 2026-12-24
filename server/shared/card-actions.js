@@ -47,6 +47,7 @@
 //     Haunted): the server destroys the monster when the card leaves the field, and the other way
 //   banishOnLeave: the Special Summoned monster is banished when it leaves the field
 
+import { SPECIAL_FLIPS, isSpecialFlip, specialFlipEffect } from './special-flips.js';
 import { maxCounters, counterRules } from './counters.js';
 import { canBeTargeted, isUnaffected, tributeBlock } from './restrictions.js';
 
@@ -704,6 +705,12 @@ export function parseActions(card) {
   if (!card || !card.desc || /Normal Monster/.test(card.type || '') || geminiAsleep(card)) return empty;
   const key = `${card.id}|${card.name}|${card.desc.length}`;
   if (cache.has(key)) return cache.get(key);
+  if (isSpecialFlip(card)) {
+    const effects = [specialFlipEffect(card)];
+    const result = { effects, steps: effects.flatMap((e) => e.steps), left: [] };
+    cache.set(key, result);
+    return result;
+  }
   // Leave out notes in brackets, material lines and the "You can only use this effect once per turn" rules.
   // "(from your hand)" says where an effect is used from: kept as a marker, the rest of the notes in
   // brackets go.
@@ -1025,6 +1032,7 @@ function describeSimple(step) {
     return 'Send this card to the graveyard';
   }
   if (step.do === 'draw') return `Draw ${plural(step.n, 'card')}`;
+  if (step.do === 'special') return SPECIAL_FLIPS[step.name] || step.name;
   if (step.do === 'mill') return `Send the top ${plural(step.n, 'card')} of your Deck to the graveyard`;
   if (step.do === 'lp') {
     if (step.amount === 'half') return 'Pay half your LP';
