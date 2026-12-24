@@ -21,7 +21,7 @@ import { findResponses, applyResponse, applyModifiers } from "../server/shared/a
 import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boostTargets, canBoost, battleStats } from "../server/shared/stats"
 import { findBattleTricks, useBattleTrick } from "../server/shared/battle-tricks"
 import DamageStepDialog from "./DuelingRoomPageComponents/DamageStepDialog"
-import { parseActions, isGemini, describeStep, candidates, unpaidTribute, tokenRoom, counterProblem, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
+import { parseActions, isGemini, describeStep, candidates, unpaidTribute, tokenRoom, counterProblem, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
 import { findTriggers } from "../server/shared/triggers"
 import { withTokenPictures, boardTokenPicture } from "./utils/tokens"
 import ActionPickDialog from "./DuelingRoomPageComponents/ActionPickDialog"
@@ -847,6 +847,8 @@ class DraggableDuelingRoomPage extends Component {
     }
     // "Once per turn", "You can only use 1 Redox effect per turn": why it can't be used again, or null.
     limitProblem = (card, effect, self) => {
+        const early = timingProblem(effect, this.state.duel, this.props.user.username)
+        if (early) return early
         if (usedWhileUp(effect, self)) return "This effect can only be used once while this card is face-up on the field. You've used it already."
         if (!this.state.duel || !usedAlready(this.state.duel, this.props.user.username, card, effect, self)) return null
         const limit = effect.limit
