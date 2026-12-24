@@ -40,6 +40,9 @@ export default class FriendRow extends Component {
                 {this.props.onDecks &&
                     <AppButton size="small" variant="secondary" icon="layers" title="Decks" onPress={() => this.props.onDecks(this.props.item)}
                         accessibilityLabel={`See ${username}'s decks`} style={{ marginRight: 6 }} />}
+                {this.props.duel && this.props.onWatch &&
+                    <AppButton size="small" variant="secondary" icon="eye" title="Watch" onPress={() => this.props.onWatch(this.props.duel)}
+                        accessibilityLabel={`Watch ${username}'s duel`} style={{ marginRight: 6 }} />}
                 {this.props.onInvite &&
                     <AppButton size="small" icon="zap" title="Duel" onPress={() => this.props.onInvite(this.props.item)}
                         accessibilityLabel={`Invite ${username} to a duel`} />}

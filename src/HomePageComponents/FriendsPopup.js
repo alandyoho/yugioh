@@ -4,15 +4,16 @@ import FriendRow from "./FriendRow"
 import FriendRequestRow from "./FriendRequestRow"
 import FriendSearchRow from "./FriendSearchRow"
 import { addFriend, retrieveFriendInfo, deleteFriendRequest, sendFriendRequest } from "../../backend/methods"
-import { listPlayers } from "../../backend/client"
+import { listPlayers, liveDuels } from "../../backend/client"
 import { colors } from '../ui/theme';
 import FriendDecksDialog from '../components/FriendDecksDialog';
+import WatchDialog from '../DuelingRoomPageComponents/WatchDialog';
 
 // Friends, friend requests, and everyone else signed up, each with an Add Friend button.
 export default class FriendsComponent extends Component {
     constructor() {
         super()
-        this.state = { friends: [], requests: [], players: [], refreshing: false, playersError: false, decksOf: null }
+        this.state = { friends: [], requests: [], players: [], refreshing: false, playersError: false, decksOf: null, duels: [], watching: null }
     }
     addFriend = async (user) => {
         await addFriend({ name: user.username, username: this.props.user.username })
@@ -35,9 +36,10 @@ export default class FriendsComponent extends Component {
         await this.retrieveInfo()
     }
     retrieveInfo = async () => {
-        const [info, players] = await Promise.all([
+        const [info, players, duels] = await Promise.all([
             retrieveFriendInfo(this.props.user.username),
             listPlayers().catch(() => null),
+            liveDuels(this.props.user.username).catch(() => []),
         ])
         this.setState({
             friends: info.friends,
@@ -46,6 +48,7 @@ export default class FriendsComponent extends Component {
             players: players ? players.filter(p => !p.friend && !p.requestReceived) : this.state.players,
             playersError: !players,
             refreshing: false,
+            duels: duels || [],
         })
     }
     sendFriendRequest = async (item) => {
@@ -56,7 +59,11 @@ export default class FriendsComponent extends Component {
         this.setState({ refreshing: true }, () => this.retrieveInfo())
     }
     renderItem = (item, section) => {
-        if (section.title === "Friends") return <FriendRow item={item} onInvite={this.props.inviteToDuel} onDecks={(f) => this.setState({ decksOf: f.username })} />
+        if (section.title === "Friends") {
+            // A duel this friend is playing in, to watch.
+            const duel = this.state.duels.find(d => d.host === item.username || d.opponent === item.username)
+            return <FriendRow item={item} duel={duel} onWatch={(d) => this.setState({ watching: d })} onInvite={this.props.inviteToDuel} onDecks={(f) => this.setState({ decksOf: f.username })} />
+        }
         if (section.title === "Friend Requests") {
             return <FriendRequestRow item={item} addFriend={this.addFriend} deleteFriendRequest={this.deleteFriendRequest} />
         }
@@ -77,6 +84,7 @@ export default class FriendsComponent extends Component {
         ]
         return (
             <View style={{ flex: 1 }}>
+                {this.state.watching && <WatchDialog host={this.state.watching.host} opponent={this.state.watching.opponent} onClose={() => this.setState({ watching: null })} />}
                 {this.state.decksOf && <FriendDecksDialog username={this.props.user.username} friend={this.state.decksOf} onClose={() => this.setState({ decksOf: null })} />}
                 <SectionList
                     refreshing={this.state.refreshing}
