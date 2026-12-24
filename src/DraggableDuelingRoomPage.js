@@ -15,7 +15,7 @@ import BattleDialog from "./DuelingRoomPageComponents/BattleDialog"
 import AttackResponse from "./DuelingRoomPageComponents/AttackResponse"
 import SummonResponse from "./DuelingRoomPageComponents/SummonResponse"
 import ActivationResponse from "./DuelingRoomPageComponents/ActivationResponse"
-import { findActivationResponses, applyActivationResponse, activationKind } from "../server/shared/activation-responses"
+import { findActivationResponses, payResponse, linkFor, activationKind } from "../server/shared/activation-responses"
 import { lockedOut } from "../server/shared/lockdown"
 import { findSummonResponses, applySummonResponse } from "../server/shared/summon-responses"
 import { findResponses, applyResponse, applyModifiers } from "../server/shared/attack-responses"
@@ -1019,15 +1019,18 @@ class DraggableDuelingRoomPage extends Component {
         }
         return answered(this.state) ? this.state.duel.activationAnswer : { negated: false }
     }
+    // Passing: the server resolves the Chain (server/shared/activation-responses.js applyChainRule).
     passActivation = async () => {
         const p = this.state.duel && this.state.duel.pendingActivation
         if (!p || this.state.answeringActivation) return
         this.setState({ answeringActivation: true })
-        try { await this.updateDuel({ "duel.pendingActivation": null, "duel.activationAnswer": { at: p.at, by: this.props.user.username, negated: false }, "duel.event": { by: this.props.user.username, kind: "noActivationResponse" } }) }
+        try { await this.updateDuel({ "duel.pendingActivation.passed": true }) }
         finally { this.setState({ answeringActivation: false }) }
     }
+    // Responding: its costs are paid now and it becomes the top link, which the other player can
+    // respond to in turn. A card the app doesn't carry out is only flipped face-up (a pass).
     useActivationResponse = async (option) => {
-        const { duel, thisBoard, thatBoard } = this.state
+        const { duel, thisBoard } = this.state
         const p = duel && duel.pendingActivation
         if (!p || this.state.answeringActivation) return
         const me = this.props.user.username
@@ -1040,12 +1043,11 @@ class DraggableDuelingRoomPage extends Component {
         }
         this.setState({ answeringActivation: true })
         try {
-            const r = applyActivationResponse({ option, responder: this.state[thisBoard], activator: this.state[thatBoard], pending: p, discard, names: { responder: me, activator: p.by } })
+            const paid = payResponse({ option, responder: this.state[thisBoard], discard })
             const fields = {}
-            for (const [board, b] of [[thisBoard, r.responder], [thatBoard, r.activator]]) for (const key of ["m1", "st", "hand", "graveyard", "lifePoints"]) fields[`${board}.${key}`] = b[key]
-            fields["duel.pendingActivation"] = null
-            fields["duel.activationAnswer"] = { at: p.at, by: me, negated: r.negated, name: option.card.name }
-            fields["duel.event"] = r.negated ? { by: me, kind: "negatedActivation", name: option.card.name, target: p.name } : { by: me, kind: "noActivationResponse" }
+            for (const key of ["m1", "st", "hand", "graveyard", "lifePoints"]) fields[`${thisBoard}.${key}`] = paid[key]
+            if (option.entry) fields["duel.pendingActivation"] = linkFor({ option, by: me, board: thisBoard, turn: duel.turn, under: p })
+            else fields["duel.pendingActivation.passed"] = true
             await this.updateDuel(fields)
             if (!option.entry) Alert.alert(option.card.name, "It's face-up now. Carry out its effect by hand.")
         } finally { this.setState({ answeringActivation: false }) }

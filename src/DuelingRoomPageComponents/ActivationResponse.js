@@ -25,8 +25,9 @@ export default class ActivationResponse extends Component {
             <Modal visible transparent animationType="fade" onRequestClose={() => { }}>
                 <View style={styles.dim}>
                     <View style={styles.box}>
-                        <Text style={styles.title}>Activation</Text>
-                        <Text style={styles.heading}>{`${pending.by} activated ${pending.name} (${KIND[pending.kind] || "a card"}).`}</Text>
+                        <Text style={styles.title}>{pending.response ? `Chain Link ${(pending.chain || []).length + 1}` : "Activation"}</Text>
+                        <Text style={styles.heading}>{pending.response ? `${pending.by} responded with ${pending.name}.` : `${pending.by} activated ${pending.name} (${KIND[pending.kind] || "a card"}).`}</Text>
+                        {(pending.chain || []).length > 0 && <Text style={styles.chain}>{`Chain: ${[...pending.chain.map(l => l.name), pending.name].join(" → ")}`}</Text>}
                         <Text style={styles.listTitle}>Cards you could use</Text>
                         <ScrollView style={styles.list}>
                             {options.map(option => (
@@ -57,6 +58,7 @@ const styles = {
         dim: { flex: 1, backgroundColor: colors.overlay, justifyContent: "center", alignItems: "center" },
         box: { width: "90%", maxWidth: 400, backgroundColor: colors.white, borderRadius: radius.card, padding: 16 },
         title: { fontSize: 24, fontWeight: "800", color: colors.text },
+        chain: { fontSize: 13, color: colors.textMuted, marginBottom: 6 },
         heading: { fontSize: 16, fontWeight: "800", marginTop: 4, marginBottom: 8 },
         button: { marginTop: 10, borderRadius: radius.control, minHeight: 48, justifyContent: "center", alignItems: "center" },
         primary: { backgroundColor: colors.accent },

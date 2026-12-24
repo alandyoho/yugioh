@@ -72,3 +72,61 @@ test("Effect Veiler from the hand negates a monster's effect during the opponent
   // Ann activates during Bob's turn: Bob's Veiler would be used on his own turn.
   assert.equal(findActivationResponses({ board: guest, duel: { turn: 3, turnPlayer: 'bob', phase: 'main1' }, pending: p }).length, 0);
 });
+
+test('a Chain: Magic Jammer answered by Seven Tools of the Bandit, so Pot of Greed resolves', async () => {
+  const { findActivationResponses: find, payResponse, linkFor } = await import('../shared/activation-responses.js');
+  const host = empty(); host.st[2] = pot; host.st[3] = set('Seven Tools of the Bandit', { user: 'ann', id: 701 });
+  const guest = empty(); guest.st[1] = set('Magic Jammer'); guest.hand = [{ id: 9, name: 'Kuriboh', user: 'bob' }];
+  let r = room(host, guest);
+  // Ann activates Pot of Greed: Bob could respond, so the window stays open.
+  let next = structuredClone(r); next.duel.pendingActivation = pending();
+  r = applyRoomRules(r, next);
+  assert.ok(r.duel.pendingActivation);
+  // Bob responds with Magic Jammer (Kuriboh discarded): Chain Link 2. Ann can answer a Trap.
+  const [mj] = find({ board: r.guestBoard, duel: r.duel, pending: r.duel.pendingActivation, room: r });
+  next = structuredClone(r);
+  next.guestBoard = payResponse({ option: mj, responder: r.guestBoard, discard: r.guestBoard.hand[0] });
+  next.duel.pendingActivation = linkFor({ option: mj, by: 'bob', board: 'guestBoard', turn: 3, under: r.duel.pendingActivation });
+  r = applyRoomRules(r, next);
+  assert.equal(r.duel.pendingActivation.response, 'Magic Jammer');
+  assert.equal(r.duel.pendingActivation.chain.length, 1);
+  // Ann responds with Seven Tools: Chain Link 3; Bob has nothing left, so it resolves at once.
+  const [st] = find({ board: r.hostBoard, duel: r.duel, pending: r.duel.pendingActivation, room: r });
+  assert.equal(st.card.name, 'Seven Tools of the Bandit');
+  next = structuredClone(r);
+  next.hostBoard = payResponse({ option: st, responder: r.hostBoard });
+  next.duel.pendingActivation = linkFor({ option: st, by: 'ann', board: 'hostBoard', turn: 3, under: r.duel.pendingActivation });
+  r = applyRoomRules(r, next);
+  assert.equal(r.duel.pendingActivation, null);
+  assert.deepEqual(r.duel.activationAnswer, { at: 1000, by: 'bob', negated: false });
+  assert.equal(r.hostBoard.lifePoints, 7000);
+  assert.equal(r.hostBoard.st[2].name, 'Pot of Greed'); // still there, to resolve
+  assert.ok(r.duel.log.some((l) => /negated Magic Jammer with Seven Tools/.test(l.text)), r.duel.log.map((l) => l.text).join(' | '));
+});
+
+test('a Chain: Ann passes on Magic Jammer, so Pot of Greed is negated and destroyed', async () => {
+  const { findActivationResponses: find, payResponse, linkFor } = await import('../shared/activation-responses.js');
+  const host = empty(); host.st[2] = pot; host.st[3] = set('Solemn Judgment', { user: 'ann', id: 702, setTurn: 3 }); // set this turn: can't
+  const guest = empty(); guest.st[1] = set('Magic Jammer'); guest.hand = [{ id: 9, name: 'Kuriboh', user: 'bob' }];
+  let r = room(host, guest);
+  let next = structuredClone(r); next.duel.pendingActivation = pending();
+  r = applyRoomRules(r, next);
+  const [mj] = find({ board: r.guestBoard, duel: r.duel, pending: r.duel.pendingActivation, room: r });
+  next = structuredClone(r);
+  next.guestBoard = payResponse({ option: mj, responder: r.guestBoard, discard: r.guestBoard.hand[0] });
+  next.duel.pendingActivation = linkFor({ option: mj, by: 'bob', board: 'guestBoard', turn: 3, under: r.duel.pendingActivation });
+  r = applyRoomRules(r, next);
+  // Ann has nothing: it resolved at once.
+  assert.equal(r.duel.pendingActivation, null);
+  assert.deepEqual(r.duel.activationAnswer, { at: 1000, by: 'bob', negated: true, name: 'Magic Jammer' });
+  assert.equal(r.hostBoard.st[2].card.exists, false);
+  assert.ok(r.hostBoard.graveyard.some((c) => c.name === 'Pot of Greed'));
+  // A plain pass with no Chain: not negated.
+  let r2 = room((() => { const h = empty(); h.st[2] = pot; return h; })(), (() => { const g = empty(); g.st[1] = set('Magic Jammer'); g.hand = [{ id: 9, name: 'Kuriboh' }]; return g; })());
+  next = structuredClone(r2); next.duel.pendingActivation = pending();
+  r2 = applyRoomRules(r2, next);
+  next = structuredClone(r2); next.duel.pendingActivation.passed = true;
+  r2 = applyRoomRules(r2, next);
+  assert.equal(r2.duel.pendingActivation, null);
+  assert.equal(r2.duel.activationAnswer.negated, false);
+});
