@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chooseSummon, usableEffect, planEffect, chooseAttack, choosePositionChanges, valueOf } from '../scripts/bot-brain.js';
+import { chooseSummon, chooseExtraSummon, usableEffect, planEffect, chooseAttack, choosePositionChanges, valueOf } from '../scripts/bot-brain.js';
 
 const empty = () => ({ card: { exists: false } });
 const board = (m = [], st = [], extra = {}) => {
@@ -76,4 +76,27 @@ test('moves monsters that would lose to Defense Position', () => {
 
 test('board value', () => {
   assert.ok(valueOf(board([mon('A', 2000, 0)]), board()) > valueOf(board(), board([mon('A', 2000, 0)])));
+});
+
+test('Synchro and Xyz Summons: the right materials, only when the new monster is stronger', () => {
+  const m = (name, level, atk, extra = {}) => ({ id: name.length * 100 + level, name, type: 'Effect Monster', level, atk, def: 0, ...extra });
+  const tuner = m('Junk Synchron', 3, 1300, { type: 'Tuner Effect Monster' });
+  const warrior = m('Speed Warrior', 2, 900);
+  const ox = m('Battle Ox', 4, 1700);
+  const junk = { id: 60800381, name: 'Junk Warrior', type: 'Synchro Effect Monster', frameType: 'synchro', level: 5, atk: 2300, def: 1300, desc: '"Junk Synchron" + 1 or more non-Tuner monsters\nSome effect.' };
+  const utopia = { id: 84013237, name: 'Number 39: Utopia', type: 'XYZ Monster', frameType: 'xyz', level: 4, atk: 2500, def: 2000, desc: '2 Level 4 monsters\nSome effect.' };
+  const them = board([]);
+  const s1 = chooseExtraSummon({ me: board([tuner, warrior, ox]), them, extra: [junk, utopia] });
+  assert.equal(s1.card.name, 'Junk Warrior');
+  assert.equal(s1.kind, 'synchro');
+  assert.deepEqual(s1.materials.sort(), [1, 2], 'Junk Synchron (3) + Speed Warrior (2) = 5');
+  const s2 = chooseExtraSummon({ me: board([ox, { ...ox, id: 5, name: 'Vorse Raider', atk: 1900 }]), them, extra: [junk, utopia] });
+  assert.equal(s2.card.name, 'Number 39: Utopia');
+  assert.deepEqual(s2.materials.sort(), [1, 2]);
+  // Not with a face-down monster, and not when a material is stronger than the new monster.
+  assert.equal(chooseExtraSummon({ me: board([ox, { ...ox, id: 5, set: true }]), them, extra: [utopia] }), null);
+  assert.equal(chooseExtraSummon({ me: board([ox, { ...ox, id: 5, atk: 3000 }]), them, extra: [utopia] }), null);
+  // A Level changed until the End Phase (Hieratic Dragon of Eset) counts.
+  assert.equal(chooseExtraSummon({ me: board([ox, m('Level Six Monster', 6, 1200, { levelNow: 4 })]), them, extra: [utopia] }).card.name, 'Number 39: Utopia');
+  assert.equal(chooseExtraSummon({ me: board([ox, m('Level Six Monster', 6, 1200)]), them, extra: [utopia] }), null);
 });

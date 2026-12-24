@@ -10,7 +10,8 @@
 //     the board is clearly better for it afterwards (valueOf)
 //   - it doesn't look at your face-down cards: a face-down monster is attacked only by a
 //     monster with 1500 or more ATK
-import { parseActions, candidates, applyStep, countOf } from '../shared/card-actions.js';
+import { parseActions, candidates, applyStep, countOf, levelOf } from '../shared/card-actions.js';
+import { isSynchroMonster, isTuner, synchroRequirement, isXyzMonster, xyzRequirement } from '../shared/extra-summon.js';
 import { summonProblems, attackProblems, applyRestrictions, inPlay } from '../shared/restrictions.js';
 
 export const SLOTS = [1, 2, 3, 4, 5];
@@ -57,6 +58,62 @@ export function chooseSummon({ me, them }) {
     .filter(({ card, set }) => !summonProblems(card, { how: set ? 'set' : 'normal', boards: [me, them] }).length)
     .sort((a, b) => atk(b.card) - atk(a.card));
   return options[0] || null;
+}
+
+// ---- Synchro and Xyz Summons ----
+// The best Synchro or Xyz Monster the bot can bring out of its Extra Deck now, or null:
+// { card, kind: 'synchro' | 'xyz', materials: [zone indexes] }. Only when the new monster is
+// stronger than every material it uses, and either the board is better for the bot afterwards
+// or the new monster is at least 500 ATK stronger than the strongest material.
+export function chooseExtraSummon({ me, them, extra = [] }) {
+  const faceUp = monsters(me).filter((i) => { const c = cardIn(me.m1[i]); return !c.set && !isXyzMonster(c) && /Monster/.test(c.type || ''); });
+  const options = [];
+  const seen = new Set();
+  for (const card of extra) {
+    if (seen.has(card.name)) continue;
+    seen.add(card.name);
+    for (const materials of materialSets(card, faceUp, me)) {
+      const strongest = Math.max(...materials.map((i) => atk(cardIn(me.m1[i]))));
+      if (atk(card) <= strongest) continue;
+      if (summonProblems(card, { how: 'special', from: 'extraDeck', boards: [me, them] }).length) continue;
+      const after = { ...me, m1: me.m1.map((z, i) => (materials.includes(i) ? { card: { exists: false } } : z)) };
+      after.m1[materials[0]] = { ...card, exists: true };
+      // A board that's better for it, or one monster clearly stronger than its materials.
+      const gain = Math.max(valueOf(after, them) - valueOf(me, them), atk(card) - strongest - 500);
+      if (gain > 0) options.push({ card, kind: isXyzMonster(card) ? 'xyz' : 'synchro', materials, gain });
+    }
+  }
+  options.sort((a, b) => b.gain - a.gain || atk(b.card) - atk(a.card));
+  return options[0] ? { card: options[0].card, kind: options[0].kind, materials: options[0].materials } : null;
+}
+
+// The sets of the bot's face-up monsters (zone indexes) that fit the card's materials, weakest
+// first: Xyz, the number of monsters with its Level; Synchro, its Tuner(s) and non-Tuners whose
+// Levels add up to its Level.
+function materialSets(card, faceUp, me) {
+  const c = (i) => cardIn(me.m1[i]);
+  const byAtk = [...faceUp].sort((a, b) => atk(c(a)) - atk(c(b)));
+  if (isXyzMonster(card)) {
+    const req = xyzRequirement(card);
+    if (!req.level) return [];
+    const fit = byAtk.filter((i) => levelOf(c(i)) === req.level);
+    return fit.length >= req.min ? [fit.slice(0, req.min)] : [];
+  }
+  if (!isSynchroMonster(card)) return [];
+  const req = synchroRequirement(card);
+  const level = Number(card.level) || 0;
+  if (!level || req.tuners !== 1) return [];
+  const sets = [];
+  for (const t of byAtk.filter((i) => isTuner(c(i)) && (!req.tunerNames.length || req.tunerNames.includes(c(i).name)))) {
+    const others = byAtk.filter((i) => i !== t && !isTuner(c(i)));
+    // Every group of non-Tuners (at most 4 of them on the field), smallest first.
+    for (let mask = 1; mask < 1 << others.length; mask++) {
+      const group = others.filter((_, k) => mask & (1 << k));
+      if (group.length < req.min || (req.max != null && group.length > req.max)) continue;
+      if (levelOf(c(t)) + group.reduce((sum, i) => sum + levelOf(c(i)), 0) === level) sets.push([t, ...group]);
+    }
+  }
+  return sets.sort((a, b) => a.length - b.length);
 }
 
 // ---- Spells ----
