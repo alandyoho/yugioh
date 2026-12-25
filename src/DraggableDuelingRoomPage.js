@@ -665,6 +665,13 @@ class DraggableDuelingRoomPage extends Component {
             if (noCounters) throw stop(noCounters)
             const noRoom = tokenRoom({ mine, theirs, steps: effect.steps })
             if (noRoom) throw stop(`There's no room to ${noRoom.charAt(0).toLowerCase()}${noRoom.slice(1)}.`)
+            // An effect that targets can't be activated without a target, so nothing is paid
+            // (Daigusto Phoenix with no face-up WIND monster keeps its material).
+            const firstTarget = !chained && effect.steps.find(s => s.pick && s.pick.target)
+            if (firstTarget && effect.steps.indexOf(firstTarget) > 0 && effect.steps.slice(0, effect.steps.indexOf(firstTarget)).some(s => s.cost)
+                && !candidates({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step: firstTarget, self, source: card }).length) {
+                throw stop(`There's nothing to target for "${describeStep(firstTarget)}".`)
+            }
             // A Chain link resolving (Book of Moon chained to Sakuretsu Armor) was answered already.
             let asked = chained
             for (const [stepIndex, written] of effect.steps.entries()) {
