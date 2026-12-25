@@ -130,6 +130,13 @@ export function countOf(spec, { mine, theirs, self, moved = 0 } = {}) {
 // ---- which cards: "1 Level 4 or lower Warrior monster", "all Spell and Trap Cards" ----
 // Returns { n, all, upTo, filter } or null if any word isn't understood.
 export function parseWhich(text) {
+  // "1 Ritual Monster or 1 Ritual Spell" (Manju of the Ten Thousand Hands): 1 card that is either.
+  const either = String(text).replace(/\s+/g, ' ').trim().match(/^(1|an?|one) (.+?) or (?:1|an?|one) (.+)$/i);
+  if (either) {
+    const a = parseWhich(`1 ${either[2]}`);
+    const b = parseWhich(`1 ${either[3]}`);
+    if (a && b && !a.upTo && !b.upTo) return { n: 1, all: false, upTo: false, filter: { kind: 'card', anyOf: [a.filter, b.filter] } };
+  }
   let t = ` ${text.replace(/\s+/g, ' ').trim()} `;
   const out = { n: 1, all: false, upTo: false, filter: {} };
   const f = out.filter;
@@ -150,10 +157,14 @@ export function parseWhich(text) {
   take(/ Set (?=Spells?\b|Traps?\b|Spell\/Traps?\b|cards?\b)/, () => { f.faceDown = true; });
   take(/ "([^"]+)" /, (m) => { f.named = m[1]; });
   take(/ Level (\d+) or (lower|higher) /i, (m) => { if (/lower/i.test(m[2])) f.levelMax = Number(m[1]); else f.levelMin = Number(m[1]); });
+  // "Level 3, 4 or 5" (Mermaid Shark), "Level 5 or 6".
+  take(/ Level ((?:\d+, )*\d+),? (?:or|and\/or) (\d+) (?!or (?:lower|higher))/i, (m) => { f.levels = [...m[1].split(/,\s*/), m[2]].map(Number); });
   take(/ Level (\d+) /i, (m) => { f.level = Number(m[1]); });
   take(/ Rank (\d+) or (lower|higher) /i, (m) => { if (/lower/i.test(m[2])) f.rankMax = Number(m[1]); else f.rankMin = Number(m[1]); });
   take(/ Rank (\d+) /i, (m) => { f.rank = Number(m[1]); });
   take(/ with (\d+) or (less|more) (ATK|DEF) /i, (m) => { f[`${m[3].toLowerCase()}${/less/i.test(m[2]) ? 'Max' : 'Min'}`] = Number(m[1]); });
+  // "1 monster with 0 DEF" (Masked Chameleon): exactly that.
+  take(/ with (\d+) (ATK|DEF) /i, (m) => { const k = m[2].toLowerCase(); f[`${k}Min`] = Number(m[1]); f[`${k}Max`] = Number(m[1]); });
   take(/ (?:face-up )?Defense Position /i, () => { f.defensePosition = true; });
   take(/ (?:face-up )?Attack Position /i, () => { f.attackPosition = true; });
   // "EARTH and/or Dragon-Type monsters": a card that is either.
@@ -213,6 +224,7 @@ export function matchesFilter(card, filter = {}) {
   if (filter.race && card.race !== filter.race) return false;
   const level = levelOf(card);
   if (filter.level !== undefined && level !== filter.level) return false;
+  if (filter.levels && !filter.levels.includes(level)) return false;
   if (filter.levelMax !== undefined && !(level <= filter.levelMax)) return false;
   if (filter.levelMin !== undefined && !(level >= filter.levelMin)) return false;
   // An Xyz Monster's Rank is in its level field.
@@ -236,7 +248,7 @@ export function matchesFilter(card, filter = {}) {
 // ---- places: "from your Deck", "in either GY", "your opponent controls" ----
 const PLACES = [
   [/\bfrom your hand, Deck,? (?:or|and\/or) (?:GY|Graveyard)\b/i, ['hand', 'deck', 'graveyard'], 'mine'],
-  [/\bfrom your hand or Deck\b/i, ['hand', 'deck'], 'mine'],
+  [/\bfrom your hand (?:or|and\/or) Deck\b/i, ['hand', 'deck'], 'mine'],
   [/\bfrom your hand or (?:face-up )?field\b|\bfrom your hand or your side of the field\b/i, ['hand', 'field'], 'mine'],
   // Swap Frog: "from your Deck or face-up field".
   [/\bfrom your Deck or (?:face-up )?field\b/i, ['deck', 'field'], 'mine'],
@@ -305,7 +317,10 @@ function clause(raw, target) {
     if (step && !Array.isArray(step) && step.pick && !step.pick.self) return { ...step, pick: { ...step.pick, notSelf: true } };
     return null;
   }
-  // ', except "Spellbook of Secrets"': the step can't pick a card of that name.
+  // ', except "Spellbook of Secrets"': the step can't pick a card of that name. In the middle
+  // ('1 "Batteryman" monster, except "Batteryman Charger", from your hand or Deck') it's moved to the end.
+  const middle = c.match(/,\s+except\s+("[^"]+"),\s+(?=(?:from|in|on)\b)/);
+  if (middle) c = `${c.slice(0, middle.index)} ${c.slice(middle.index + middle[0].length)}, except ${middle[1]}`;
   const except = c.match(/,?\s+except\s+"([^"]+)"$/);
   if (except) {
     c = c.slice(0, except.index).trim();
@@ -559,6 +574,11 @@ function plainClause(c, target) {
     const which = parseWhich(m[1]);
     return which && !which.all ? { do: 'move', pick: { from: ['hand'], side: 'mine', filter: which.filter, n: which.n, all: false, upTo: false }, to: 'deck', top: true } : null;
   }
+  // Vortex Trooper: "shuffle 2 cards from your hand into the Deck".
+  if ((m = c.match(/^(?:shuffle|return) (.+?) from your hand (?:in)?to (?:the|your) Deck$/i))) {
+    const which = parseWhich(m[1]);
+    return which && !which.all && !which.upTo ? { do: 'move', pick: { from: ['hand'], side: 'mine', filter: which.filter, n: which.n, all: false, upTo: false }, to: 'deck' } : null;
+  }
   // "place this card on the top of your Deck" (Axe of Despair, Sword of Deep-Seated): from where it is now.
   if (/^(?:place|put|return) (?:this card|it) (?:on|to) (?:the )?top of (?:your|its owner's|the) Deck$/i.test(c)) {
     return { do: 'move', pick: selfPick('this card'), to: 'deck', top: true };
@@ -665,6 +685,9 @@ function targetOf(raw) {
   // "Target 1 Flip Effect Monster in your Graveyard, except this card" (Night Assailant).
   const notSelf = /,?\s+except this card$/i;
   if (notSelf.test(m[1])) { const p = pickOf(m[1].replace(notSelf, ''), null); return p ? { ...p, notSelf: true } : null; }
+  // 'Target 2 "roid" monsters in your GY, except "Expressroid"': not a card of that name.
+  const except = m[1].match(/,?\s+except\s+"([^"]+)"$/);
+  if (except) { const p = pickOf(m[1].slice(0, except.index), null); return p ? { ...p, filter: { ...p.filter, except: except[1] } } : null; }
   return pickOf(m[1], null);
 }
 
@@ -789,6 +812,18 @@ const DESTROYED_TRIGGER = /^(?:When|If) this card is destroyed(?: and sent to th
 // opponent." reads as "...Graveyard: Inflict 500 damage to your opponent."
 export function colonTrigger(sentence) {
   return String(sentence || '')
+    // Older Summon wordings: "Normal Summoned or Flip Summoned" is "Normal or Flip Summoned";
+    // "Summoned (including Flip Summon and Special Summon)" is any Summon; "When this card is
+    // Flip Summoned, destroy 1 monster ..." reads as "...Flip Summoned: Destroy 1 monster ...".
+    .replace(/^((?:When|If) this card is )(Normal|Special) Summoned or (Flip|Special) Summoned\b/i, '$1$2 or $3 Summoned')
+    // "..., you can select 1 "Scrap" Tuner monster in your Graveyard and Special Summon it" (the
+    // older "select" is "target"): "...: You can target 1 ...; Special Summon that target".
+    .replace(/((?:^|: |, )(?:you can )?)select (\d|an?|one|two) ([^;:]+?),? and (Special Summon|destroy|banish|return) (?:it|them)\b(?: to (?:its|their) owners?'s? hand)?/i, (all, lead, n, what, verb) => `${lead}target ${n} ${what}; ${verb} ${/^(?:1|an?|one)$/i.test(n) ? 'that target' : 'those targets'}${/^return/i.test(verb) ? " to the hand" : ''}`)
+    .replace(/((?:^|: |, )(?:you can )?)select (\d|an?|one) ([^;:]+?),? and change its battle position/i, '$1target $2 $3; change that target\'s battle position')
+    // Infernity Necromancer: "When this card is Normal Summoned, it is changed to Defense Position."
+    .replace(/^((?:When|If) this card is [A-Za-z ]*?Summoned), it is changed to (Defense|Attack) Position/i, '$1: Change this card to $2 Position')
+    .replace(/^((?:When|If) this card is Summoned) \(including Flip Summon(?:s)? and Special Summon(?:s)?\)/i, '$1')
+    .replace(/^((?:When|If) this card is (?:(?:Normal|Special|Flip|Tribute|Synchro|Xyz|Fusion|Ritual)(?: or (?:Normal|Special|Flip))? )?Summoned(?: successfully)?)\s*, (?!you can\b|and\b|if\b|while\b|it is\b|this card\b|during\b|look\b|you control\b)(.)/i, (all, head, c) => `${head}: ${c.toUpperCase()}`)
     // "When this card inflicts Battle Damage to your opponent's Life Points, your opponent discards 1 random card."
     // Robbin' Goblin: "Each time a monster you control inflicts Battle Damage to your opponent, ..."
     .replace(/^(Each time (?:a|an) (?:[A-Z][\w-]*(?:-Type)? )?monster(?: you control)? inflicts (?:Battle Damage|battle damage) to (?:your opponent's Life Points|your opponent)), (.)/, (all, head, c) => `${head}: ${c.toUpperCase()}`)
@@ -1328,12 +1363,15 @@ function describeWhich(pick) {
   if (pick.battled) return 'the monster it battled';
   if (pick.random) return `${pick.n || 1} random card${(pick.n || 1) > 1 ? 's' : ''}`;
   const f = pick.filter;
+  // "1 Ritual Monster or 1 Ritual Spell": each one in words.
+  if (f.kind === 'card' && f.anyOf && f.anyOf.every((one) => one.kind)) return f.anyOf.map((one) => describeWhich({ filter: one, n: 1 })).join(' or ');
   const words = [];
   if (f.other) words.push('other');
   if (f.faceUp) words.push('face-up');
   if (f.specialSummoned) words.push('Special Summoned');
   if (f.faceDown) words.push('face-down');
   if (f.level !== undefined) words.push(`Level ${f.level}`);
+  if (f.levels) words.push(`Level ${f.levels.slice(0, -1).join(', ')} or ${f.levels[f.levels.length - 1]}`);
   if (f.levelMax !== undefined) words.push(`Level ${f.levelMax} or lower`);
   if (f.rank !== undefined) words.push(`Rank ${f.rank}`);
   if (f.rankMax !== undefined) words.push(`Rank ${f.rankMax} or lower`);
@@ -1341,7 +1379,7 @@ function describeWhich(pick) {
   if (f.levelMin !== undefined) words.push(`Level ${f.levelMin} or higher`);
   if (f.defensePosition) words.push('Defense Position');
   if (f.attackPosition) words.push('Attack Position');
-  if (f.anyOf) words.push(f.anyOf.map((one) => one.attribute || one.race).join(' and/or '));
+  if (f.anyOf && !f.anyOf.every((one) => one.kind)) words.push(f.anyOf.map((one) => one.attribute || one.race).join(' and/or '));
   if (f.attribute) words.push(f.attribute);
   if (f.race) words.push(f.race);
   if (f.frame) words.push(f.frame.charAt(0).toUpperCase() + f.frame.slice(1));
@@ -1354,10 +1392,15 @@ function describeWhich(pick) {
   let s = `${n} ${words.join(' ')}${words.length ? ' ' : ''}${pick.all || pick.n !== 1 ? `${noun}s` : noun}`;
   if (f.normalSummonable) s += ' that can be Normal Summoned/Set';
   if (f.extreme) s += ` with the ${f.extreme.way} ${f.extreme.stat.toUpperCase()}`;
-  if (f.atkMax !== undefined) s += ` with ${f.atkMax} or less ATK`;
-  if (f.atkMin !== undefined) s += ` with ${f.atkMin} or more ATK`;
-  if (f.defMax !== undefined) s += ` with ${f.defMax} or less DEF`;
-  if (f.defMin !== undefined) s += ` with ${f.defMin} or more DEF`;
+  for (const k of ['atk', 'def']) {
+    const max = f[`${k}Max`];
+    const min = f[`${k}Min`];
+    if (max !== undefined && max === min) s += ` with ${max} ${k.toUpperCase()}`;
+    else {
+      if (max !== undefined) s += ` with ${max} or less ${k.toUpperCase()}`;
+      if (min !== undefined) s += ` with ${min} or more ${k.toUpperCase()}`;
+    }
+  }
   return s;
 }
 const ZONE_WORDS = { deck: 'Deck', extraDeck: 'Extra Deck', hand: 'hand', graveyard: 'graveyard', banished: 'banished cards', monsters: 'field', spelltraps: 'field' };
@@ -1441,7 +1484,7 @@ function describeSimple(step) {
   if (step.do === 'position' && step.to === 'other') return `Change the battle position of ${which} ${from}`;
   if (step.do === 'position') return `Change ${which} ${from} to ${{ set: 'face-down Defense', defense: 'Defense', attack: 'Attack', flip: 'face-up' }[step.to]} Position`;
   if (step.control) return `Take control of ${which} ${from}${step.noAttack ? `${step.untilEndPhase ? ' until the End Phase' : ''}, but it can't attack or be Tributed` : ''}`;
-  if (step.to === 'hand') return step.pick.from.some((z) => z === 'monsters' || z === 'spelltraps') && step.pick.target ? `Return ${which} ${from} to the hand` : `Add ${which} ${from} to your hand`;
+  if (step.to === 'hand') return step.pick.from.some((z) => z === 'monsters' || z === 'spelltraps') ? `Return ${which} ${from} to the hand` : `Add ${which} ${from} to your hand`;
   if (step.to === 'field') return `Special Summon ${which} ${from}${step.position ? ` in ${step.position === 'attack' ? 'Attack' : step.position === 'set' ? 'face-down Defense' : 'Defense'} Position` : ''}`;
   if (step.to === 'banished') return `Banish ${which} ${from}`;
   if (step.to === 'deck' && step.top) return `Place ${which} ${from} on top of the Deck`;
