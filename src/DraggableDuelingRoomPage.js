@@ -22,6 +22,7 @@ import { findSummonResponses, paySummonResponse, summonLink } from "../server/sh
 import { lockProblems, effectActions, NAME_LOCK } from "../server/shared/turn-locks"
 import { handTrapProblem, handTrapLock, maxxDraws } from "../server/shared/hand-traps"
 import { swapProblem, swappable, choiceFor } from "../server/shared/creature-swap"
+import { SPECIAL_CARDS, namedMaterials } from "../server/shared/special-flips"
 import { findResponses, applyResponse, applyModifiers } from "../server/shared/attack-responses"
 import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boostTargets, canBoost, battleStats } from "../server/shared/stats"
 import { findBattleTricks, useBattleTrick } from "../server/shared/battle-tricks"
@@ -669,7 +670,7 @@ class DraggableDuelingRoomPage extends Component {
                 if (step.do === "fusion") {
                     // Choose the Fusion Monster, then its materials; the materials go to the graveyard.
                     const look = { mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, self }
-                    const fusionStep = { do: "move", pick: { from: ["extraDeck"], side: "mine", filter: step.filter, n: 1 }, to: "field" }
+                    const fusionStep = { do: "move", pick: { from: ["extraDeck"], side: "mine", filter: step.filter, n: 1 }, to: "field", ...(step.endPhase ? { endPhase: step.endPhase } : {}) }
                     const fusions = candidates({ ...look, step: fusionStep })
                     if (!fusions.length) throw stop("You have no Fusion Monster in your Extra Deck for this.")
                     const fusionKeys = await this.pickCards({ title: card.name, question: "Which Fusion Monster?", options: fusions, n: 1, upTo: false })
@@ -999,8 +1000,63 @@ class DraggableDuelingRoomPage extends Component {
                 order.push(...left)
                 request.order = order.map(c => c.id)
             }
+            const ask = (...a) => this.askChoice(...a)
+            const deckCall = (extra) => duelDeck({ host: this.state.hostedBy || this.hostedBy, username: this.props.user.username, op: "special", name, id: card.id, ...extra })
+            if (name === "Pot of Duality") {
+                // The top 3, then the one to add.
+                const { top = [] } = await deckCall({})
+                if (!top.length) return Alert.alert(card.name, "Your Deck is empty.")
+                let i = null
+                while (i == null) i = await ask(card.name, `You excavated ${top.map(c => c.name).join(", ")}. Add 1 to your hand (the rest are shuffled back).`, top.map(c => c.name))
+                request.choice = top[i].id
+            }
+            if (name === "Allure of Darkness") {
+                const first = await this.deckOp("special", request)
+                if (!first || !first.options) { if (first && first.text) Alert.alert(card.name, first.text); return }
+                let i = null
+                while (i == null) i = await ask(card.name, `You drew ${(first.drawn || []).map(c => c.name).join(" and ")}. Banish 1 DARK monster from your hand.`, first.options.map(c => c.name))
+                request.step = "banish"
+                request.choice = first.options[i].id
+            }
+            if (name === "Monster Gate") {
+                const mine = this.state[this.state.thisBoard]
+                const own = (mine.m1 || []).map((slot, index) => ({ c: slot && slot.card ? slot.card : slot, index })).filter(x => x.c && x.c.exists)
+                if (!own.length) return Alert.alert(card.name, "You need a monster to Tribute.")
+                const i = await ask(card.name, "Tribute 1 monster:", own.map(x => (x.c.set ? `Face-down monster (zone ${x.index})` : x.c.name)))
+                if (i == null) return
+                request.choice = own[i].c.id
+            }
+            if (name === "Reasoning") {
+                // Your opponent declares a Level (duel.pendingChoice, answered on their screen or by the bot).
+                const { host, opponent, thisBoard } = this.state
+                const me = this.props.user.username, them = me === host ? opponent : host
+                const at = Date.now()
+                await this.updateDuel({ "duel.pendingChoice": { kind: "declareLevel", by: me, board: thisBoard, chooser: them, at, turn: this.state.duel && this.state.duel.turn, name } })
+                let answer = null
+                for (let n = 0; n < 180 && !answer; n++) {
+                    await new Promise(r => setTimeout(r, 500))
+                    const d = (this.roomNow() || {}).duel || {}
+                    if (d.choiceAnswer && d.choiceAnswer.at === at) answer = d.choiceAnswer
+                }
+                await this.updateDuel({ "duel.pendingChoice": null }).catch(() => { })
+                if (!answer) return Alert.alert(card.name, `${them} didn't declare a Level.`)
+                request.level = answer.level
+            }
+            if (name === "Elemental HERO Prisma") {
+                // Reveal a Fusion Monster, then send one of its named materials from your Deck.
+                const deckNames = new Set((this.state.mainDeck || []).filter(c => /Monster/.test(c.type || "")).map(c => c.name))
+                const fusions = (this.state.extraDeck || []).filter(c => /Fusion/.test(c.type || "") && namedMaterials(c).some(n => deckNames.has(n)))
+                if (!fusions.length) return Alert.alert(card.name, "No Fusion Monster in your Extra Deck lists a monster that's in your Deck.")
+                const f = await ask(card.name, "Reveal 1 Fusion Monster from your Extra Deck:", fusions.map(c => c.name))
+                if (f == null) return
+                const listed = namedMaterials(fusions[f]).filter(n => deckNames.has(n))
+                const m = listed.length === 1 ? 0 : await ask(card.name, `Send 1 of ${fusions[f].name}'s materials from your Deck to the graveyard:`, listed)
+                if (m == null) return
+                request.fusionId = fusions[f].id
+                request.choice = listed[m]
+            }
             const result = await this.deckOp("special", request)
-            if (result && result.rolls) Alert.alert(card.name, result.text)
+            if (result && (result.rolls || (result.text && SPECIAL_CARDS[name]))) Alert.alert(card.name, result.text)
         } catch (e) {
             Alert.alert(card.name, e.message || "That didn't work.")
         } finally {
@@ -1074,6 +1130,14 @@ class DraggableDuelingRoomPage extends Component {
         if (!p || choiceFor(room.duel) !== me || this.answeringChoice === p.at) return
         this.answeringChoice = p.at
         const { thisBoard } = this.state
+        // Reasoning: declare a monster Level.
+        if (p.kind === "declareLevel") {
+            const levels = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+            let i = null
+            while (i == null) i = await this.askChoice(p.name, `${p.by} activated ${p.name}. Declare a monster Level:`, levels.map(n => `Level ${n}`))
+            await this.updateDuel({ "duel.choiceAnswer": { at: p.at, by: me, level: levels[i] } }).catch(() => { })
+            return
+        }
         const options = swappable(room[thisBoard]).map(({ index, card: c }) => ({ key: `mine:monsters:${index}`, card: c, side: "mine", zone: "monsters", index }))
         if (!options.length) return
         let keys = null
@@ -3060,7 +3124,7 @@ class DraggableDuelingRoomPage extends Component {
     confirmActivation = (card, from) => new Promise(resolve => {
         const { duel, thisBoard } = this.state
         const temple = (this.state[thisBoard].st || []).some(c => c && c.exists && !c.set && c.name === "Temple of the Kings")
-        const problem = [activationTimingProblem(card, { from, duel, me: this.props.user.username, temple }), ...lockProblems(this.roomNow(), this.props.user.username, { kind: "activate", card })].filter(Boolean).join(" ")
+        const problem = [activationTimingProblem(card, { from, duel, me: this.props.user.username, temple }), ...lockProblems(this.roomNow(), this.props.user.username, { kind: "activate", card, from })].filter(Boolean).join(" ")
         if (!problem) return resolve(true)
         Alert.alert(`Activate ${card.name}?`, `${problem} Activate it anyway?`, [
             { text: "Cancel", style: "cancel", onPress: () => resolve(false) },

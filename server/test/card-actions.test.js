@@ -20,7 +20,9 @@ test('keeps separate effects apart and leaves what it cannot read', () => {
   assert.equal(mimic.effects.length, 2);
   assert.deepEqual(mimic.effects[0].steps.map(describeStep), ['Draw 1 card']);
   const teleport = parseActions(card('Emergency Teleport', 'Spell Card', 'Special Summon 1 Level 3 or lower Psychic-Type monster from your hand or Deck, but banish it during the End Phase of this turn.'));
-  assert.equal(teleport.effects[0].note, 'But banish it during the End Phase of this turn');
+  // The End Phase banish is now the server's (card.endPhaseGo), not a note for the player.
+  assert.equal(teleport.effects[0].note, null);
+  assert.equal(teleport.effects[0].steps[0].endPhase, 'banish');
   assert.deepEqual(parseActions(card('Veiler', 'Effect Monster', 'During your opponent\'s Main Phase (Quick Effect): You can send this card from your hand to the GY, then target 1 Effect Monster your opponent controls; negate the effects of that face-up monster.')).steps.map((s) => s.do), ['move', 'negate']);
   assert.equal(parseWhich('1 Ritual Monster or 1 Ritual Spell'), null);
 });

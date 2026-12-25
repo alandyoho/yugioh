@@ -47,9 +47,10 @@
 //     Haunted): the server destroys the monster when the card leaves the field, and the other way
 //   banishOnLeave: the Special Summoned monster is banished when it leaves the field
 
-import { SPECIAL_FLIPS, isSpecialFlip, specialFlipEffect } from './special-flips.js';
+import { SPECIAL_FLIPS, isSpecialFlip, specialFlipEffect, isSpecialCard, specialCardEffect, SPECIAL_CARDS } from './special-flips.js';
 import { HAND_TRAPS, isHandTrap, handTrapEffect } from './hand-traps.js';
 import { isCreatureSwap, creatureSwapEffect } from './creature-swap.js';
+import { isUnion, unionEffects, UNION_SENTENCE } from './unions.js';
 import { maxCounters, counterRules } from './counters.js';
 import { canBeTargeted, isUnaffected, tributeBlock } from './restrictions.js';
 
@@ -190,6 +191,7 @@ export function matchesFilter(card, filter = {}) {
   if (filter.kind === 'spelltrap' && monster) return false;
   if (filter.sub && (filter.kind === 'spell' || filter.kind === 'trap') && card.race !== filter.sub) return false;
   if (filter.except && card.name === filter.except) return false;
+  if (filter.names && !filter.names.includes(card.name)) return false;
   if (filter.specialSummoned && !card.specialSummoned) return false;
   if (filter.normalSummonable && (!monster || /Fusion|Synchro|XYZ|Ritual|Link|Token/i.test(type) || /\bCannot be Normal Summoned/i.test(card.desc || ''))) return false;
   // "Cyber Dragons" (Photon Generator Unit) means "Cyber Dragon".
@@ -757,6 +759,8 @@ export function describeStep(step) {
   }
   if (step && step.untilEndPhase && !step.noAttack) s += ' until the End Phase';
   if (step && step.negateSummoned) s += ', with its effects negated';
+  if (step && step.endPhase) s += `, but ${{ destroy: 'destroy', banish: 'banish', deck: 'shuffle', hand: 'return' }[step.endPhase]} ${step.pick && (step.pick.n > 1 || step.pick.upTo) ? 'them' : 'it'} ${step.endPhase === 'deck' ? 'into the Deck ' : step.endPhase === 'hand' ? 'to the hand ' : ''}during the End Phase`;
+  if (step && step.returnAt === 'secondStandby') s += ' (it comes to your hand in your second Standby Phase)';
   return s;
 }
 
@@ -777,8 +781,8 @@ export function parseActions(card) {
   if (!card || !card.desc || /Normal Monster/.test(card.type || '') || geminiAsleep(card)) return empty;
   const key = `${card.id}|${card.name}|${card.desc.length}`;
   if (cache.has(key)) return cache.get(key);
-  if (isSpecialFlip(card) || isHandTrap(card) || isCreatureSwap(card)) {
-    const effects = [isCreatureSwap(card) ? creatureSwapEffect(card) : isHandTrap(card) ? handTrapEffect(card) : specialFlipEffect(card)];
+  if (isSpecialFlip(card) || isSpecialCard(card) || isHandTrap(card) || isCreatureSwap(card)) {
+    const effects = [isCreatureSwap(card) ? creatureSwapEffect(card) : isHandTrap(card) ? handTrapEffect(card) : isSpecialCard(card) ? specialCardEffect(card) : specialFlipEffect(card)];
     const result = { effects, steps: effects.flatMap((e) => e.steps), left: [] };
     cache.set(key, result);
     return result;
@@ -830,9 +834,15 @@ export function parseActions(card) {
     bullets = text.slice(bulletAt).split('●').map((x) => x.trim()).filter(Boolean);
     text = text.slice(0, bulletAt).trim();
   }
+  // A Union's equip / unequip (shared/unions.js), and destruction substitutes, which the server
+  // carries out (applyBattleSubstitutes): not read as effects here.
+  const union = isUnion(card) ? unionEffects(card) : null;
+  if (union) text = text.replace(UNION_SENTENCE, ' ').replace(/\s+/g, ' ').trim();
+  text = text.replace(/,? also if the equipped monster would be destroyed by battle(?: or card effect)?, destroy this card instead\./i, '.')
+    .replace(/(?:^|(?<=\.)\s+)(?:If the (?:equipped monster|monster that this card is equipped to) (?:would be destroyed|is destroyed as a result of battle)(?: by battle)?(?: or (?:by )?card effect)?, destroy this card instead|If this card would be destroyed by battle, destroy (?:that|the) equipped monster instead)\.\s*/gi, ' ').trim();
   const sentences = text.split(/(?<=\.)\s+(?=[A-Z●"])/).map((s) => s.trim()).filter(Boolean)
     .filter((s) => !/^You can only (?:use (?!this effect of)|activate)|^Once per turn\.?$|^You can only control 1|^Cannot be Normal Summoned\/Set\.?$|^You can only Special Summon .* once per turn/i.test(s));
-  const effects = [];
+  const effects = union ? [...union.effects] : [];
   const left = [];
   // Counters placed by themselves are the server's (counters.js: applyCounterRule).
   const byServer = new Set(counterRules(card).length ? sentences.filter((x) => /^Each time\b.*\bplace\b.*\bcounters?\b/i.test(x)) : []);
@@ -889,6 +899,12 @@ export function parseActions(card) {
   const BOND = /^When this card (?:leaves the field|is destroyed), destroy (?:that monster|the equipped monster|that target|the target|it)\.?$/i;
   const BOND_BACK = /^When (?:that monster|the equipped monster|that target|the target) (?:is destroyed|leaves the field), destroy this card\.?$/i;
   const BANISH = /^(?:If Summoned this way, )?banish it when it leaves the field\.?$/i;
+  // "Destroy it during the End Phase." / ", but banish it during the End Phase of this turn":
+  // the summoned monster is marked (card.endPhaseGo) for the server's End Phase rule.
+  const END_GO = /^(?:but )?(destroy|banish|shuffle|return) (?:it|them|that monster|those monsters)(?: to (?:the|its owner's) hand| into the (?:Main )?Deck)? during the End Phase(?: of this turn)?\.?$/i;
+  const endGoKind = (verb) => ({ destroy: 'destroy', banish: 'banish', shuffle: 'deck', return: 'hand' }[verb.toLowerCase()]);
+  // Gold Sarcophagus: "During your second Standby Phase after this card's activation, add that card to the hand."
+  const SECOND_STANDBY = /^During your second Standby Phase after this card's activation, add that card to (?:the|your) hand\.?$/i;
   // "It cannot attack this turn." after a Special Summon: the summoned monster can't attack
   // (step.noAttackThisTurn; the duel screen marks it, see shared/restrictions.js).
   const NO_ATTACK = /^(?:It|That monster|They|Those monsters) cannot (?:declare an )?attack this turn\.?$/i;
@@ -937,6 +953,14 @@ export function parseActions(card) {
       [...effects[effects.length - 1].steps].reverse().find((st) => st.to === 'field').noAttackThisTurn = true;
       continue;
     }
+    if ((z = plain.match(END_GO)) && effects.length && [...effects[effects.length - 1].steps].reverse().find((st) => st.to === 'field' || st.do === 'fusion')) {
+      [...effects[effects.length - 1].steps].reverse().find((st) => st.to === 'field' || st.do === 'fusion').endPhase = endGoKind(z[1]);
+      continue;
+    }
+    if (SECOND_STANDBY.test(plain) && effects.length && [...effects[effects.length - 1].steps].reverse().find((st) => st.to === 'banished')) {
+      [...effects[effects.length - 1].steps].reverse().find((st) => st.to === 'banished').returnAt = 'secondStandby';
+      continue;
+    }
     if (BANISH.test(plain) && effects.length && [...effects[effects.length - 1].steps].reverse().find((st) => st.to === 'field')) {
       [...effects[effects.length - 1].steps].reverse().find((st) => st.to === 'field').banishOnLeave = true;
       continue;
@@ -956,6 +980,8 @@ export function parseActions(card) {
     }
     let banishOnLeave = false;
     if (restriction && /^but banish it when it leaves the field$/i.test(restriction)) { banishOnLeave = true; restriction = null; }
+    let endGo = null;
+    if (restriction && (z = restriction.match(END_GO))) { endGo = endGoKind(z[1]); restriction = null; }
     let noAttack = false;
     if (restriction && NO_ATTACK_BUT.test(restriction)) { noAttack = true; restriction = null; }
     // Mind Control: the monster taken can't attack or be Tributed.
@@ -995,6 +1021,10 @@ export function parseActions(card) {
       const before = got.length;
       if (!step || !addSteps(got, step, target)) { ok = false; break; }
       if (n < costClauses) for (const one of got.slice(before)) if (one.do === 'move' && one.pick && one.pick.side === 'mine' && !one.pick.target) one.cost = true;
+    }
+    if (ok && got.length && endGo) {
+      const summon = [...got].reverse().find((st) => st.to === 'field');
+      if (summon) summon.endPhase = endGo; else ok = false;
     }
     if (ok && got.length && banishOnLeave) {
       const summon = [...got].reverse().find((st) => st.to === 'field');
@@ -1065,6 +1095,7 @@ function describeWhich(pick) {
   if (f.race) words.push(f.race);
   if (f.frame) words.push(f.frame.charAt(0).toUpperCase() + f.frame.slice(1));
   if (f.named) words.push(`"${f.named}"`);
+  if (f.names) words.push(f.names.map((n) => `"${n}"`).join(' or '));
   if (f.sub) words.push(f.sub);
   const noun = { monster: 'monster', spell: 'Spell', trap: 'Trap', spelltrap: 'Spell/Trap', card: 'card' }[f.kind];
   const n = pick.all ? 'all' : pick.upTo ? `up to ${pick.n}` : String(pick.n);
@@ -1118,6 +1149,7 @@ function describePlain(step) {
 function describeSimple(step) {
   if (step.do === 'fusion') return `Fusion Summon ${describeWhich({ filter: step.filter, n: 1 })} from your Extra Deck, using monsters ${step.materials.side === 'either' ? 'from either field' : step.materials.from.includes('hand') && step.materials.from.includes('monsters') ? 'from your hand or field' : step.materials.from.includes('hand') ? 'from your hand' : 'you control'}`;
   if (step.tribute) return `Tribute ${describeWhich(step.pick)}`;
+  if (step.do === 'unionUnequip') return 'Unequip this card and Special Summon it';
   if (step.pick && step.pick.self && step.do === 'position') return `Change this card to ${{ set: 'face-down Defense', defense: 'Defense', attack: 'Attack' }[step.to]} Position`;
   if (step.pick && step.pick.self) {
     if (step.to === 'field') return 'Special Summon this card';
@@ -1127,7 +1159,7 @@ function describeSimple(step) {
     return 'Send this card to the graveyard';
   }
   if (step.do === 'draw') return `Draw ${plural(step.n, 'card')}`;
-  if (step.do === 'special') return SPECIAL_FLIPS[step.name] || step.name;
+  if (step.do === 'special') return SPECIAL_FLIPS[step.name] || (SPECIAL_CARDS[step.name] && SPECIAL_CARDS[step.name].text) || step.name;
   if (step.do === 'handTrap') return HAND_TRAPS[step.name] || step.name;
   if (step.do === 'mill') return `Send the top ${plural(step.n, 'card')} of your Deck to the graveyard`;
   if (step.do === 'lp') {
@@ -1139,6 +1171,8 @@ function describeSimple(step) {
   const from = describeFrom(step.pick);
   if (step.do === 'negate') return `Negate the effects of ${which} ${from}${step.untilEndOfTurn ? ' until the end of this turn' : ''}`;
   if (step.do === 'equipTo') return `Equip ${which} ${from} to this card`;
+  if (step.do === 'unionEquip') return `Equip this card to ${which} ${from}`;
+  if (step.do === 'unionUnequip') return 'Unequip this card and Special Summon it';
   if (step.do === 'position' && step.to === 'other') return `Change the battle position of ${which} ${from}`;
   if (step.do === 'position') return `Change ${which} ${from} to ${{ set: 'face-down Defense', defense: 'Defense', attack: 'Attack', flip: 'face-up' }[step.to]} Position`;
   if (step.control) return `Take control of ${which} ${from}${step.noAttack ? `${step.untilEndPhase ? ' until the End Phase' : ''}, but it can't attack or be Tributed` : ''}`;
@@ -1220,7 +1254,7 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
 // ---- carrying out a step that doesn't touch a Deck ----
 const emptySlot = () => ({ card: { defenseMode: false, exists: false } });
 // What a card keeps only while it's on the field.
-export const FIELD_ONLY = ['originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'negated'];
+export const FIELD_ONLY = ['originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip'];
 const leaving = (card) => {
   const out = { ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 };
   delete out.equippedTo; delete out.setTurn; delete out.xyzMaterials; delete out.controlTaken;
@@ -1407,6 +1441,32 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       const here = cardIn(row[p.index]);
       if (!exists(here)) continue;
       card = here;
+      if (step.do === 'unionEquip') {
+        // A Union: this card (in your Monster Zone) goes to your Spell & Trap Zone, equipped to the pick.
+        const holder = self && self.zone === 'monsters' ? cardIn(boards.mine.m1[self.index]) : null;
+        const zone = [1, 2, 3, 4, 5].find((i) => !exists(cardIn(boards.mine.st[i])));
+        if (!exists(holder) || holder.id !== self.id) { result.blocked = 'Only this card on the field can do this.'; continue; }
+        if (p.side !== 'mine' || here.id === holder.id) continue;
+        if (!zone) { result.blocked = 'Your Spell & Trap Zones are full.'; continue; }
+        boards.mine.m1[self.index] = emptySlot();
+        const { equippedTo, specialSummoned, summonedTurn, ...kept } = holder;
+        boards.mine.st[zone] = { ...kept, exists: true, set: false, defensePosition: false, unionEquip: true,
+          equippedTo: { ...(boardNames ? { board: boardNames.mine } : {}), index: p.index, id: here.id } };
+        result.moved++;
+        continue;
+      }
+      if (step.do === 'unionUnequip') {
+        // Unequipped: back to a Monster Zone, face-up in Attack Position, as a Special Summon.
+        if (p.zone !== 'spelltraps' || !here.unionEquip) { result.blocked = 'This card is not equipped to a monster.'; continue; }
+        const zone = [1, 2, 3, 4, 5].find((i) => !exists(cardIn(boards.mine.m1[i])));
+        if (!zone) { result.blocked = 'Your Monster Zones are full.'; continue; }
+        row[p.index] = emptySlot();
+        const { equippedTo, unionEquip, ...kept } = here;
+        boards.mine.m1[zone] = { ...kept, exists: true, set: false, defensePosition: false, specialSummoned: true, ...(turn ? { summonedTurn: turn } : {}) };
+        result.placed.push({ index: zone, id: here.id });
+        result.moved++;
+        continue;
+      }
       if (step.do === 'equipTo') {
         // Only one at a time: not while this card already has a monster equipped this way.
         const holder = self && self.zone === 'monsters' ? self : null;
@@ -1456,7 +1516,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
     const owner = ownerSide(card, side);
     if (step.to === 'hand') boards[owner].hand.push(leaving(card));
     else if (step.to === 'graveyard') boards[owner].graveyard.push(leaving(card));
-    else if (step.to === 'banished') boards[owner].banishedZone.push(leaving(card));
+    else if (step.to === 'banished') boards[owner].banishedZone.push({ ...leaving(card), ...(step.returnAt === 'secondStandby' && turn ? { returnsToHand: { turn: turn + 4 } } : {}) });
     else if (step.to === 'deck') { if (!card.isToken) toDeck.push({ side: owner, card: leaving(card), ...(step.top ? { top: true } : {}) }); }
     else if (step.to === 'field' && step.give) {
       // Shien's Spy: your monster goes to your opponent's field until the End Phase.
@@ -1479,6 +1539,8 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       const pos = step.position || position || 'attack';
       // Put on the field by an effect: a Special Summon (the Dragon Rulers go back in the End Phase).
       boards.mine.m1[zone] = { ...leaving(card), exists: true, set: pos === 'set', defensePosition: pos === 'defense' || pos === 'set', ...(pos === 'set' && turn ? { setTurn: turn } : {}), user: card.user || me, specialSummoned: true, ...(step.banishOnLeave ? { banishWhenLeaves: true } : {}), ...(step.negateSummoned ? { negated: true } : {}), ...zeroed(step, turn) };
+      // "..., but destroy it during the End Phase" (Emergency Teleport, Flash Fusion): marked for the server's End Phase rule.
+      if (step.endPhase && turn) boards.mine.m1[zone] = { ...boards.mine.m1[zone], endPhaseGo: { kind: step.endPhase, turn } };
       result.summoned.push(card.name);
       result.placed.push({ index: zone, id: card.id });
     }

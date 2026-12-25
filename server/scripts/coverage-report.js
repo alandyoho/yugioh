@@ -17,6 +17,8 @@
 //
 //   node scripts/coverage-report.js [--cards=path/to/cards.json] [--out=dir] [--no-decks]
 
+import { fieldRulesOf, fieldRuleText } from '../shared/field-rules.js';
+import { revivalOf, revivalText } from '../shared/revivals.js';
 import { takesControlWhenEquipped } from '../shared/control-equips.js';
 import { countdownOf } from '../shared/countdowns.js';
 import { rulesOf } from '../shared/restrictions.js';
@@ -127,6 +129,9 @@ export function coverageOf(card) {
   if (lpRules(card).length) handled.push('Changes Life Points by itself');
   if (upkeepOf(card)) handled.push('Asks for its Standby Phase payment by itself');
   if (countdownOf(card)) handled.push('Leaves the field by itself when its turns are up');
+  // Field rules and Standby Phase revivals the server keeps (shared/field-rules.js, shared/revivals.js).
+  if (fieldRulesOf(card).length) handled.push('Its field rule is kept by the duel');
+  if (revivalOf(card)) handled.push('Comes back from the graveyard in the Standby Phase by itself');
   // Restrictions the attack, battle and Summon checks enforce (shared/restrictions.js).
   const hasRules = (c) => { const r = rulesOf(c); return Object.keys(r.always || {}).length > 0 || (r.conditional || []).length > 0; };
   if (hasRules(card)) handled.push('Its restrictions are enforced by the duel checks');
@@ -150,6 +155,17 @@ export function coverageOf(card) {
     if (actions.effects.some((e) => e.whileUp) && /once while this card is face-up on the field\.?$/i.test(s)) return true;
     if (actions.effects.some((e) => e.steps.some((st) => st.noTributeSummon)) && /cannot be Tributed for a Tribute Summon/i.test(s)) return true;
     if (/^Negate the effects of all face-up monsters while they are face-up on the field/i.test(s)) return true;
+    if (fieldRulesOf(piece).length || revivalOf(piece)) return true;
+    const inRule = (texts) => texts.some((t) => t && t.toLowerCase().includes(s.replace(/\.$/, '').replace(/^Once per turn,\s*/i, '').trim().toLowerCase()));
+    if (inRule(fieldRuleText(card)) || inRule([revivalText(card)])) return true;
+    // The rest of those cards' text, carried out with them.
+    const rules = fieldRulesOf(card);
+    if ((rules.includes('oneType') || rules.includes('oneAttribute')) && /^Send all other face-up monsters they control to the (?:GY|Graveyard)\.?$/i.test(s)) return true;
+    if (rules.includes('secretVillage') && /^If you control no Spellcaster(?:-Type)? monsters?, you cannot activate Spell Cards\.?$/i.test(s)) return true;
+    if (revivalOf(card) && /^(?:If|When) you do: Destroy all (?:Spells and Traps|other monsters) on the field\.?$/i.test(s)) return true;
+    // Read into the step before it: End Phase marks and Gold Sarcophagus's return.
+    if (actions.effects.some((e) => e.steps.some((st) => st.endPhase)) && /during the End Phase/i.test(s)) return true;
+    if (actions.effects.some((e) => e.steps.some((st) => st.returnAt)) && /^During your second Standby Phase after this card's activation/i.test(s)) return true;
     // Equip Spells the server or the attack checks carry out: Megamorph's LP swing (stats), "the
     // equipped monster cannot attack" (restrictions), Mask of the Accursed's Standby Phase damage.
     if (hasRules(piece)) return true;
