@@ -141,7 +141,7 @@ export function applySummonWindow(previous, next) {
 const emptySlot = () => ({ card: { defenseMode: false, exists: false } });
 const leaving = (card) => ({ ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 });
 const copy = (b) => ({ ...b, m1: [...(b.m1 || [])], st: [...(b.st || [])], graveyard: [...(b.graveyard || [])], banishedZone: [...(b.banishedZone || [])], hand: [...(b.hand || [])] });
-const STRIP = ['negated', 'geminiActive', 'onceWhileUp', 'gained', 'levelNow', 'levelUntil', 'statsUntilTurn', 'originalAtk', 'originalDef', 'controlTaken', 'controlUntil', 'specialSummoned', 'summonedTurn'];
+const STRIP = ['negated', 'geminiActive', 'onceWhileUp', 'gained', 'gainedTurn', 'setStats', 'levelNow', 'levelUntil', 'statsUntilTurn', 'originalAtk', 'originalDef', 'controlTaken', 'controlUntil', 'specialSummoned', 'summonedTurn'];
 const strip = (c) => { const r = leaving(c); for (const k of STRIP) delete r[k]; return r; };
 
 // Using a response: its costs, paid when it's activated (the card goes to the graveyard, and the
