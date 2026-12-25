@@ -11,6 +11,7 @@
 //   happened ("was sent to the graveyard").
 
 import { triggeredEffects } from './card-actions.js';
+import { RESPONSES } from './attack-responses.js';
 
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
 const on = (slot) => { const c = cardIn(slot); return c && c.exists ? c : null; };
@@ -136,6 +137,27 @@ export function findTriggers(before, after, { me, board }) {
       add(attacker, 'battleKill', { zone: 'monsters', index: attack.attackerIndex, battled: locate(after, target.id, board, other) }, `destroyed ${target.name} by battle`);
     }
   }
+  // An attack your opponent just declared: on the monster it targets ("When this card is targeted
+  // for an attack") and your face-up monsters ("When an opponent's monster declares an attack").
+  const declared = after.duel.pendingAttack;
+  const wasAttack = before.duel.pendingAttack;
+  if (declared && declared.by !== me && declared.status === 'declared' && !(wasAttack && wasAttack.attackerId === declared.attackerId && wasAttack.by === declared.by)) {
+    const direct = declared.targetId == null;
+    const attacker = locate(after, declared.attackerId, board, other);
+    (now.m1 || []).forEach((slot, i) => {
+      const card = on(slot);
+      if (!card || card.set || !mine(card)) return;
+      const self = { zone: 'monsters', index: i, ...(attacker ? { battled: attacker } : {}) };
+      if (!direct && card.id === declared.targetId) add(card, 'attackTargeted', self, 'was targeted for an attack');
+      add(card, 'attackDeclared', self, `saw ${declared.attackerName || 'a monster'} declare an attack`, (e) => !e.direct || direct);
+    });
+    // From the hand (Gentlemander, Junk Defender). Battle Fader and the like are answered from the
+    // attack response list (RESPONSES), so they aren't offered here as well.
+    (now.hand || []).forEach((card, i) => {
+      if (!card || !mine(card) || RESPONSES[card.name]) return;
+      add(card, 'attackDeclared', { zone: 'hand', index: i, ...(attacker ? { battled: attacker } : {}) }, `can answer ${declared.attackerName || 'the'} attack`, (e) => (e.from || []).includes('hand') && (!e.direct || direct));
+    });
+  }
   // Battled (D.D. Warrior Lady): an attack between this card and an opponent's monster finished.
   // This card is where it is now: still in its Monster Zone, or in your graveyard.
   if (finished && finished.targetId != null) {
@@ -157,6 +179,17 @@ export function findTriggers(before, after, { me, board }) {
       const direct = attack.targetId == null;
       const battled = direct ? null : locate(after, attack.targetId, board, other);
       add(attacker, 'battleDamage', { zone: 'monsters', index: attack.attackerIndex, ...(battled ? { battled } : {}) }, `inflicted ${lost} battle damage`, (e) => !e.direct || direct);
+    }
+    // Robbin' Goblin: your face-up cards that happen each time one of your monsters does it.
+    const hitter = on((was.m1 || [])[attack.attackerIndex]);
+    if (hitter && hitter.id === attack.attackerId && lost > 0) {
+      for (const [row, zone] of [['st', 'spelltraps'], ['m1', 'monsters']]) {
+        (now[row] || []).forEach((slot, i) => {
+          const card = on(slot);
+          if (!card || card.set || !mine(card)) return;
+          add(card, 'anyBattleDamage', { zone, index: i }, `saw ${hitter.name} inflict ${lost} battle damage`, (e) => !e.race || String(hitter.race || '').toLowerCase() === e.race.toLowerCase());
+        });
+      }
     }
   }
   return found;

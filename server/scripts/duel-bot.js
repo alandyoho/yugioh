@@ -15,6 +15,7 @@ import { findResponses, applyResponse, applyModifiers } from '../shared/attack-r
 import { needsProblem } from '../shared/card-actions.js';
 import { describeStep, leavesAfterUse, usedAlready, useEntry, triggeredEffects, usedWhileUp, markWhileUp, triggerOf, parseActions } from '../shared/card-actions.js';
 import { findTriggers } from '../shared/triggers.js';
+import { attackStepProblem } from '../shared/card-actions.js';
 import { findSummonResponses, paySummonResponse, summonLink } from '../shared/summon-responses.js';
 import { findActivationResponses, payResponse, linkFor, activationKind, unanswerable, discardFits } from '../shared/activation-responses.js';
 import { lockedOut } from '../shared/lockdown.js';
@@ -222,7 +223,22 @@ async function useTriggers(before, tributed = []) {
     for (const effect of triggeredEffects(card, 'tributed')) found.push({ card, effect, self: { side: 'mine', zone: 'graveyard', index, id: card.id } });
   }
   if (before) found.push(...findTriggers(before, latest, { me: BOT, board: 'guestBoard' }));
+  // "Activate 1 of these effects" (Don Zaloog): the best one only.
+  const chosen = new Set();
   for (const { card, effect, self } of found) {
+    if (effect.choice && chosen.has(`${card.id}:${effect.choice}`)) continue;
+    if (effect.choice && found.filter((t) => t.card.id === card.id && t.effect.choice === effect.choice).length > 1) {
+      const options = found.filter((t) => t.card.id === card.id && t.effect.choice === effect.choice);
+      let best = null;
+      for (const o of options) {
+        if (effectBlocked(o.card, o.effect)) continue;
+        const plan = await planEffect({ card, effect: o.effect, mine: structuredClone(latest.guestBoard), theirs: structuredClone(latest.hostBoard), self: { ...o.self, card }, me: BOT, opponent: HOST, mainDeck: botDeck, extraDeck: botExtra });
+        if (plan && plan.gain > 0 && (!best || plan.gain > best.gain)) best = { gain: plan.gain, o };
+      }
+      chosen.add(`${card.id}:${effect.choice}`);
+      if (best) await carryOut(card, best.o.effect, { ...best.o.self, card }, structuredClone(latest.guestBoard));
+      continue;
+    }
     if (over() || usedAlready(latest.duel, BOT, card, effect, self) || usedWhileUp(effect, { ...self, card })) continue;
     if (effectBlocked(card, effect)) continue;
     if (effect.steps.length === 1 && effect.steps[0].do === 'special') { await useSpecial(card, effect.steps[0].name, { ...self, card }); continue; }
@@ -441,6 +457,8 @@ function effectBlocked(card, effect) {
     problems.push(...lockProblems(latest, BOT, { kind }));
     if (kind === 'special') problems.push(...summonProblems({ name: 'a monster', type: 'Effect Monster' }, { how: 'special', boards: [latest.guestBoard, latest.hostBoard], duel: latest.duel, username: BOT }).filter((p) => /^You activated/.test(p)));
   }
+  const attackStep = attackStepProblem(effect, latest.duel, BOT);
+  if (attackStep) problems.push(attackStep);
   if (problems.length) log(`Not using ${card.name}: ${problems[0]}`);
   return problems.length > 0;
 }
@@ -674,6 +692,9 @@ async function carryOut(card, effect, self, me) {
   fields['duel.event'] = { by: BOT, kind: 'effect', name: card.name, steps: r.done.map(describeStep) };
   const duel = latest.duel;
   if (r.powerBond && duel) fields['duel.powerBond'] = [...(duel.powerBond || []).filter((x) => x && x.turn >= duel.turn), { user: BOT, turn: duel.turn, damage: r.powerBond }];
+  // Krebons, Battle Fader: the attack stops; the Battle Phase ends.
+  if (duel && (r.stopAttack || r.endBattle) && duel.pendingAttack) { fields['duel.pendingAttack'] = null; fields['duel.event'] = [fields['duel.event'], { by: BOT, kind: 'stopped' }]; }
+  if (duel && r.endBattle && duel.phase === 'battle') fields['duel.phase'] = 'main2';
   // Sangan: no cards with the name of the card it added, for the rest of the turn (shared/turn-locks.js).
   if (duel && effect.note && NAME_LOCK.test(effect.note)) {
     const names = [...new Set((r.mine.hand || []).filter((c) => c && !handBefore.has(c.id)).map((c) => c.name))];
@@ -684,6 +705,8 @@ async function carryOut(card, effect, self, me) {
   const once = markWhileUp(r.mine, effect, self);
   if (once) fields[`guestBoard.${once.row}`] = once.list;
   await patch(fields);
+  // Don Zaloog: the server mills your Deck (server/src/special-effects.js).
+  if (r.millTheirs) await deckRequest('special', { name: card.name, id: card.id, mill: r.millTheirs });
   if (searched) await deckRequest('shuffle');
   log(`Used ${card.name}: ${r.done.map(describeStep).join('; ')}`);
   return r;
@@ -1110,7 +1133,13 @@ while (!roomGone && !over() && turns < TURNS) {
     const pending = duel.pendingAttack;
     if (pending && pending.by === HOST && pending.status === 'declared' && pending !== answering) {
       answering = pending;
-      try { await answerAttack(pending); } catch (err) { log('Answering the attack failed:', err.message); }
+      // "When this card is targeted for an attack" (Krebons) and "When an opponent's monster
+      // declares an attack" (Gentlemander) first; the attack may be over after them.
+      await reactToYourMoves();
+      latest = (await getDoc(api, 'rooms', HOST)) || latest;
+      const still = latest.duel && latest.duel.pendingAttack;
+      if (!still || still.attackerId !== pending.attackerId) continue;
+      try { await answerAttack(still); } catch (err) { log('Answering the attack failed:', err.message); }
       latest = (await getDoc(api, 'rooms', HOST)) || latest;
       continue;
     }

@@ -56,6 +56,10 @@ test('Don Zaloog keeps its trigger on each bulleted choice', () => {
   const p = parseActions({ name: 'Don Zaloog', type: 'Effect Monster', id: 1, desc: 'When this card inflicts battle damage to your opponent: You can activate 1 of these effects.\n● Discard 1 random card from their hand.\n● Send the top 2 cards of their Deck to the GY.' });
   assert.ok(p.effects.length >= 1);
   for (const e of p.effects) assert.equal(e.trigger, 'battleDamage');
+  // Both bullets share one choice: only 1 of them is used.
+  assert.equal(p.effects.length, 2);
+  assert.equal(new Set(p.effects.map((e) => e.choice)).size, 1);
+  assert.ok(p.effects[0].choice);
 });
 
 const LADY = "After damage calculation, when this card battles an opponent's monster: You can banish that monster, also banish this card.";
@@ -109,4 +113,120 @@ test('Damage equal to the destroyed monster\'s ATK, and destroying the monster t
   const step = found[0].effect.steps[0];
   const picks = candidates({ mine: after.hostBoard, theirs: after.guestBoard, step, self: found[0].self });
   assert.deepEqual(picks.map((o) => [o.card.name, o.zone, o.index]), [['Foe', 'monsters', 3]]);
+});
+
+import { applyRestrictions } from '../shared/restrictions.js';
+const plain = (over) => ({ direct: false, attackerDestroyed: false, targetDestroyed: false, damageToDefender: 0, damageToAttacker: 0, ...over });
+
+test('Destroyed at the start of the Damage Step, without damage calculation', () => {
+  const sasuke = mon('Sasuke Samurai', 'ann', 'At the start of the Damage Step, if this card attacks a face-down Defense Position monster: Destroy that face-down monster.', { atk: 500 });
+  const wall = mon('Wall', 'bob', '', { atk: 0, def: 2500, set: true, defensePosition: true });
+  const r = applyRestrictions(plain({ defending: true, damageToAttacker: 2000 }), sasuke, wall, {});
+  assert.equal(r.targetDestroyed, true);
+  assert.equal(r.damageToAttacker, 0);
+  assert.equal(r.beforeDamage, 'target');
+  // Face-up: no.
+  assert.equal(applyRestrictions(plain({ defending: true, damageToAttacker: 2000 }), sasuke, { ...wall, set: false }, {}).targetDestroyed, false);
+  // Drillroid: any Defense Position monster, before damage calculation.
+  const drill = mon('Drillroid', 'ann', 'Before damage calculation, if this card attacks a Defense Position monster: Destroy that monster.');
+  assert.equal(applyRestrictions(plain({ defending: true }), drill, { ...wall, set: false }, {}).targetDestroyed, true);
+  // "battles": also when it is attacked (Ally of Justice Core Destroyer and a LIGHT attacker).
+  const core = mon('Ally of Justice Core Destroyer', 'bob', 'At the start of the Damage Step, if this card battles a LIGHT monster: Destroy that monster.', { attribute: 'DARK' });
+  const hit = applyRestrictions(plain({ attackerDestroyed: true, damageToAttacker: 100 }), mon('Lightray', 'ann', '', { attribute: 'LIGHT', atk: 3000 }), core, {});
+  assert.equal(hit.attackerDestroyed, true);
+  assert.equal(hit.targetDestroyed, false);
+  assert.equal(hit.damageToAttacker, 0);
+  // Catastor's "face-up non-DARK".
+  const catastor = mon('Ally of Justice Catastor', 'ann', 'At the start of the Damage Step, if this card battles a face-up non-DARK monster: Destroy that monster.', { atk: 1200 });
+  assert.equal(applyRestrictions(plain({ attackerDestroyed: true }), catastor, mon('B', 'bob', '', { attribute: 'DARK', atk: 2000 }), {}).beforeDamage, undefined);
+  assert.equal(applyRestrictions(plain({ attackerDestroyed: true }), catastor, mon('B', 'bob', '', { attribute: 'EARTH', atk: 2000 }), {}).beforeDamage, 'target');
+});
+
+const KREBONS = 'When this card is targeted for an attack: You can pay 800 LP; negate the attack.';
+test('Krebons: targeted for an attack, it can negate the attack', () => {
+  const krebons = mon('Krebons', 'ann', KREBONS, { atk: 1200, type: 'Tuner Effect Monster' });
+  const foe = mon('Foe', 'bob', '', { atk: 2000 });
+  const before = room();
+  before.duel.turnPlayer = 'bob';
+  before.hostBoard.m1[1] = krebons;
+  before.guestBoard.m1[3] = foe;
+  const after = structuredClone(before);
+  after.duel.pendingAttack = { by: 'bob', status: 'declared', attackerIndex: 3, attackerId: foe.id, attackerName: 'Foe', targetIndex: 1, targetId: krebons.id };
+  const found = findTriggers(before, after, { me: 'ann', board: 'hostBoard' });
+  assert.deepEqual(found.map((t) => t.effect.trigger), ['attackTargeted']);
+  assert.deepEqual(found[0].effect.steps.map((s) => s.do), ['lp', 'negateAttack']);
+  // Not when the attack is only being answered (status changes), or for a direct attack.
+  const later = structuredClone(after);
+  later.duel.pendingAttack.status = 'responding';
+  assert.equal(findTriggers(after, later, { me: 'ann', board: 'hostBoard' }).length, 0);
+});
+
+test('Gentlemander: an opponent\'s attack lets it be Special Summoned from the hand', () => {
+  const gent = { ...mon('Gentlemander', 'ann', "When an opponent's monster declares an attack: You can Special Summon this card from your hand. Your opponent's monsters cannot attack any monsters, except this one."), exists: false };
+  const fader = { ...mon('Battle Fader', 'ann', "When an opponent's monster declares a direct attack: You can Special Summon this card from your hand, then end the Battle Phase."), exists: false };
+  const foe = mon('Foe', 'bob', '', { atk: 2000 });
+  const before = room();
+  before.duel.turnPlayer = 'bob';
+  before.hostBoard.hand = [gent, fader];
+  before.guestBoard.m1[3] = foe;
+  const after = structuredClone(before);
+  after.duel.pendingAttack = { by: 'bob', status: 'declared', attackerIndex: 3, attackerId: foe.id, attackerName: 'Foe', targetIndex: null, targetId: null };
+  const found = findTriggers(before, after, { me: 'ann', board: 'hostBoard' });
+  // Battle Fader is answered from the attack response list instead.
+  assert.deepEqual(found.map((t) => [t.card.name, t.self.zone]), [['Gentlemander', 'hand']]);
+});
+
+test('Robbin\' Goblin: each time one of your monsters inflicts battle damage', () => {
+  const goblin = { name: "Robbin' Goblin", type: 'Trap Card', race: 'Continuous', id: nextId++, exists: true, user: 'ann', desc: 'Each time a monster you control inflicts Battle Damage to your opponent, your opponent discards 1 random card.' };
+  const fangs = { name: 'Poison Fangs', type: 'Spell Card', race: 'Continuous', id: nextId++, exists: true, user: 'ann', desc: "Each time a Beast-Type monster inflicts Battle Damage to your opponent's Life Points, inflict 500 damage to your opponent's Life Points." };
+  const hitter = mon('Hitter', 'ann', '', { atk: 1000, race: 'Warrior' });
+  const before = room();
+  before.hostBoard.st[1] = goblin;
+  before.hostBoard.st[2] = fangs;
+  before.hostBoard.m1[1] = hitter;
+  before.guestBoard.hand = [mon('A', 'bob')];
+  attack(before, hitter, null);
+  const after = structuredClone(before);
+  after.duel.pendingAttack = null;
+  after.guestBoard.lifePoints = 7000;
+  const found = findTriggers(before, after, { me: 'ann', board: 'hostBoard' });
+  // Not Poison Fangs: the attacker isn't a Beast.
+  assert.deepEqual(found.map((t) => t.card.name), ["Robbin' Goblin"]);
+  assert.equal(found[0].effect.steps[0].pick.random, true);
+});
+
+test('Sending the top cards of the opponent\'s Deck: a step for the server', () => {
+  const p = parseActions({ name: 'Iron Chain Dragon', type: 'Effect Monster', id: 9, desc: "When this card inflicts battle damage to your opponent: Send the top 3 cards of your opponent's Deck to the GY." });
+  assert.deepEqual(p.effects[0].steps, [{ do: 'millTheirs', n: 3 }]);
+  assert.equal(p.effects[0].trigger, 'battleDamage');
+});
+
+import { attackStepProblem } from '../shared/card-actions.js';
+test('"Negate the attack" needs an attack, "End the Battle Phase" the Battle Phase', () => {
+  const negate = { steps: [{ do: 'negateAttack' }] };
+  const end = { steps: [{ do: 'endBattle' }] };
+  assert.match(attackStepProblem(negate, { phase: 'main1' }, 'ann'), /no attack/);
+  assert.match(attackStepProblem(negate, { phase: 'battle', pendingAttack: { by: 'ann' } }, 'ann'), /no attack/, 'not your own attack');
+  assert.equal(attackStepProblem(negate, { phase: 'battle', pendingAttack: { by: 'bob' } }, 'ann'), null);
+  assert.match(attackStepProblem(end, { phase: 'main2' }, 'ann'), /Battle Phase/);
+  assert.equal(attackStepProblem(end, { phase: 'battle' }, 'ann'), null);
+  assert.equal(attackStepProblem({ steps: [{ do: 'draw', n: 1 }] }, {}, 'ann'), null);
+});
+
+import { applySpecial } from '../src/special-effects.js';
+test('The server mills the opponent\'s Deck for a card that says so, and no more', () => {
+  const zaloog = mon('Don Zaloog', 'ann', "When this card inflicts battle damage to your opponent: You can activate 1 of these effects.\n● Discard 1 random card from their hand.\n● Send the top 2 cards of their Deck to the GY.");
+  const make = () => { const r = room(); r.hostBoard.m1[1] = zaloog; return r; };
+  const deck = () => ({ mainDeck: [1, 2, 3, 4].map((i) => ({ name: `Card ${i}`, id: 9000 + i })), extraDeck: [] });
+  const r = make(), theirs = deck();
+  applySpecial({ room: r, mine: deck(), theirs, username: 'ann', request: { name: 'Don Zaloog', id: zaloog.id, mill: 2 } });
+  assert.deepEqual(r.guestBoard.graveyard.map((c) => c.name), ['Card 1', 'Card 2']);
+  assert.equal(theirs.mainDeck.length, 2);
+  assert.equal(r.guestBoard.deckCount, 2);
+  assert.throws(() => applySpecial({ room: make(), mine: deck(), theirs: deck(), username: 'ann', request: { name: 'Don Zaloog', id: zaloog.id, mill: 3 } }), /that many/);
+  assert.throws(() => applySpecial({ room: make(), mine: deck(), theirs: deck(), username: 'ann', request: { name: 'Don Zaloog', id: 1, mill: 1 } }), /isn't yours/);
+  // Another player's card won't do.
+  const theirsCard = make();
+  theirsCard.hostBoard.m1[1] = { ...zaloog, user: 'bob' };
+  assert.throws(() => applySpecial({ room: theirsCard, mine: deck(), theirs: deck(), username: 'ann', request: { name: 'Don Zaloog', id: zaloog.id, mill: 1 } }), /isn't yours/);
 });
