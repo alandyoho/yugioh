@@ -23,8 +23,8 @@ import { phaseProblem, summonProblems, monsterEffectsBlocked } from '../shared/r
 import { lockProblems, effectActions, NAME_LOCK } from '../shared/turn-locks.js';
 import { HAND_TRAPS, handTrapEffect, handTrapProblem, handTrapLock, maxxDraws } from '../shared/hand-traps.js';
 import { choiceFor, swappable } from '../shared/creature-swap.js';
-import { namedMaterials, VIRUS_TRIBUTE, virusTributes, skipsDraw } from '../shared/special-flips.js';
-import { SLOTS, atk, battle, chooseSummon, chooseExtraSummon, usableEffect, planEffect, runEffect, chooseAttack, choosePositionChanges } from './bot-brain.js';
+import { namedMaterials, VIRUS_TRIBUTE, virusTributes, skipsDraw, extraNormalSummon } from '../shared/special-flips.js';
+import { SLOTS, atk, battle, chooseSummon, chooseExtraSummon, chooseRitual, usableEffect, planEffect, runEffect, chooseAttack, choosePositionChanges } from './bot-brain.js';
 import { withCurrentStats, battleStats } from '../shared/stats.js';
 import { findBattleTricks, useBattleTrick } from '../shared/battle-tricks.js';
 import { API, botLogin, getDoc, sleep } from './lib.js';
@@ -519,6 +519,62 @@ async function finishOwnAttack() {
 }
 
 // Synchro and Xyz Summons from the Extra Deck, while one is worth making (at most 2 a turn).
+// Ritual Summons a Ritual Monster from the hand with a Ritual Spell from the hand, the way the
+// duel screen does (finishRitualSummon): the Tributes and the Spell go to the graveyard.
+async function ritualSummon() {
+  if (over() || roomGone) return;
+  const me = structuredClone(latest.guestBoard);
+  const choice = chooseRitual({ me, deck: botDeck || [] });
+  if (!choice || summonBlocked(choice.monster, 'special')) return;
+  const { monster, spell, tributes, fromDeck } = choice;
+  const zone = SLOTS.find((i) => !me.m1[i]?.exists || tributes.some((t) => t.from === 'monsters' && t.index === i));
+  if (!zone) return;
+  const before = structuredClone(latest);
+  const sent = [];
+  for (const card of fromDeck) {
+    const r = await deckRequest('take', { pile: 'mainDeck', id: card.id }).catch(() => ({}));
+    if (r.card) sent.push(asGraveCard(r.card));
+  }
+  if (fromDeck.length) {
+    if (!sent.length) return;
+    await deckRequest('shuffle').catch(() => {});
+    botDeck = (botDeck || []).filter((c) => !fromDeck.some((x) => x.id === c.id));
+  }
+  for (const t of tributes.filter((x) => x.from === 'monsters')) { sent.push(asGraveCard(me.m1[t.index])); me.m1[t.index] = emptySlot(); }
+  const handTributes = new Set(tributes.filter((x) => x.from === 'hand').map((x) => x.card.id));
+  for (const c of me.hand.filter((x) => handTributes.has(x.id))) sent.push(asGraveCard(c));
+  me.hand = me.hand.filter((c) => !handTributes.has(c.id) && c.id !== monster.id && c.id !== spell.id);
+  me.graveyard = [...me.graveyard, ...sent, asGraveCard(spell)];
+  me.m1[zone] = { ...monster, exists: true, set: false, defensePosition: false, user: BOT, specialSummoned: true };
+  await patch({
+    'guestBoard.hand': me.hand, 'guestBoard.m1': me.m1, 'guestBoard.graveyard': me.graveyard,
+    'duel.event': { by: BOT, kind: 'ritual', name: monster.name, spell: spell.name, tributes: (fromDeck.length ? fromDeck : tributes.map((t) => t.card)).map((c) => c.name), ...(fromDeck.length ? { fromDeck: true } : {}) },
+  });
+  log(`Ritual Summoned ${monster.name} (ATK ${atk(monster)}) with ${spell.name}`);
+  await useTriggers(before, tributes.filter((t) => t.from === 'monsters').map((t) => t.card));
+}
+
+// Double Summon: a second Normal Summon this turn (shared/special-flips.js extraNormalSummon).
+async function secondNormalSummon(duel) {
+  if (over() || roomGone || !extraNormalSummon(latest.duel, BOT)) return;
+  const done = latest.duel && latest.duel.normalSummon;
+  if (!done || done.turn !== duel.turn || done.by !== BOT || (done.count || 1) >= 2) return;
+  const me = structuredClone(latest.guestBoard);
+  const summon = chooseSummon({ me, them: latest.hostBoard });
+  if (!summon || summonBlocked(summon.card, summon.set ? 'set' : 'normal')) return;
+  const { card, set, tributes } = summon;
+  const before = structuredClone(latest);
+  const tributed = tributes.map((i) => me.m1[i]).filter((c) => c && c.exists);
+  for (const i of tributes) { me.graveyard.push(asGraveCard(me.m1[i])); me.m1[i] = emptySlot(); }
+  const slot = SLOTS.find((i) => !me.m1[i]?.exists);
+  if (!slot) return;
+  me.hand.splice(me.hand.findIndex((c) => c.id === card.id), 1);
+  me.m1[slot] = { ...card, exists: true, set, defensePosition: set };
+  await patch({ 'guestBoard.hand': me.hand, 'guestBoard.m1': me.m1, 'guestBoard.graveyard': me.graveyard, 'duel.normalSummon': { ...done, count: 2, name: set ? done.name : card.name } });
+  log(set ? 'Set a second monster (Double Summon)' : `Summoned ${card.name} with Double Summon (ATK ${atk(card)})`);
+  await useTriggers(before, tributed);
+}
+
 async function extraSummons() {
   for (let n = 0; n < 2 && !over() && !roomGone; n++) {
     const me = structuredClone(latest.guestBoard);
@@ -617,6 +673,7 @@ async function carryOut(card, effect, self, me) {
   }
   fields['duel.event'] = { by: BOT, kind: 'effect', name: card.name, steps: r.done.map(describeStep) };
   const duel = latest.duel;
+  if (r.powerBond && duel) fields['duel.powerBond'] = [...(duel.powerBond || []).filter((x) => x && x.turn >= duel.turn), { user: BOT, turn: duel.turn, damage: r.powerBond }];
   // Sangan: no cards with the name of the card it added, for the rest of the turn (shared/turn-locks.js).
   if (duel && effect.note && NAME_LOCK.test(effect.note)) {
     const names = [...new Set((r.mine.hand || []).filter((c) => c && !handBefore.has(c.id)).map((c) => c.name))];
@@ -686,6 +743,7 @@ async function useSpell(card, effect) {
   if (r && r.done.length) fields['duel.event'] = { by: BOT, kind: 'effect', name: card.name, steps: r.done.map(describeStep) };
   // "You can only activate 1 ... per turn": remember the use.
   const duel = latest.duel;
+  if (r && r.powerBond && duel) fields['duel.powerBond'] = [...(duel.powerBond || []).filter((x) => x && x.turn >= duel.turn), { user: BOT, turn: duel.turn, damage: r.powerBond }];
   const used = r && r.done.length && duel ? useEntry(duel, BOT, card, effect, self) : null;
   if (used) fields['duel.used'] = [...(duel.used || []).filter((u) => u && (u.duel || u.turn === duel.turn)), used];
   await patch(fields);
@@ -824,6 +882,8 @@ async function playTurn(duel) {
     await useTriggers(beforeSummon, tributedCards);
   }
   await useGoodSpells();
+  await ritualSummon();
+  await secondNormalSummon(duel);
   await useSummonProcedures();
   await extraSummons();
   await useXyzEffects();
