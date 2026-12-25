@@ -189,6 +189,61 @@ function earned(card, rules, events) {
   return n;
 }
 
+// A Spell or Trap's own counters (Pitch-Black Power Stone):
+//   "Activate this card by placing 3 Spell Counters on it": placed when it's activated (turned
+//   face-up in a Spell & Trap Zone, from the hand or from being Set);
+//   "When the last Spell Counter(s) is removed from this card, destroy it": sent to the graveyard
+//   when its counters go from some to none.
+const leaving = (card) => ({ ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 });
+export function ownCounterRules(card) {
+  const desc = String((card && card.desc) || '').replace(/\(s\)/g, '');
+  const m = desc.match(new RegExp(`Activate this card by placing (\\d|an?|one|two|three|four) ${KIND} on it`, 'i'));
+  return {
+    onActivate: m ? NUMBERS[m[1].toLowerCase()] : 0,
+    kind: m ? m[2] : counterKind(card),
+    destroyWhenEmpty: new RegExp(`When the last ${KIND} (?:is|are) removed from this card, destroy (?:it|this card)`, 'i').test(desc),
+  };
+}
+function applyOwnCounters(previous, next) {
+  if (!previous || !previous.duel || previous.duel.startedAt !== next.duel.startedAt) return next;
+  let out = next;
+  const lines = [];
+  for (const [board] of BOARDS) {
+    const was = previous[board] || {};
+    ((next[board] || {}).st || []).forEach((slot, i) => {
+      const c = on(slot);
+      if (!c || c.set || !/counter/i.test(c.desc || '')) return;
+      const rules = ownCounterRules(c);
+      if (!rules.onActivate && !rules.destroyWhenEmpty) return;
+      const old = on((was.st || [])[i]);
+      const same = old && old.id === c.id;
+      const have = Number(c.counters) || 0;
+      const put = (card) => {
+        const b = { ...out[board], st: [...out[board].st] };
+        b.st[i] = card ? (slot && slot.card ? { ...slot, card } : card) : { card: { defenseMode: false, exists: false } };
+        out = { ...out, [board]: b };
+        return b;
+      };
+      // Activated: face-up now, Set (or not on the field face-up) before.
+      const wasFaceUp = (was.st || []).some((s) => { const o = on(s); return o && o.id === c.id && !o.set; });
+      if (rules.onActivate && !wasFaceUp && !have) {
+        put({ ...c, counters: Math.min(rules.onActivate, maxCounters(c)) });
+        lines.push(`${c.name} got ${rules.onActivate} ${rules.kind ? `${rules.kind} ` : ''}Counters (${rules.onActivate}).`);
+        return;
+      }
+      // Its last counter removed: destroyed.
+      if (rules.destroyWhenEmpty && same && !old.set && (Number(old.counters) || 0) > 0 && have === 0) {
+        const b = put(null);
+        out = { ...out, [board]: { ...b, graveyard: [...(b.graveyard || []), leaving(c)] } };
+        lines.push(`${c.name} had no counters left and was destroyed.`);
+      }
+    });
+  }
+  if (!lines.length) return next;
+  const at = Date.now();
+  return { ...out, duel: { ...out.duel, log: [...(out.duel.log || []), ...lines.map((text) => ({ at, text }))].slice(-200) } };
+}
+
 // The server's rule: places the counters these events earn on the face-up cards that were on the
 // field before them, up to each card's maximum, and logs it.
 export function applyCounterRule(previous, next) {
@@ -196,6 +251,7 @@ export function applyCounterRule(previous, next) {
   // Taking back a move puts cards back: nothing new happened.
   const ev = next.duel.event;
   if ((Array.isArray(ev) ? ev : [ev]).some((e) => e && e.kind === 'undo')) return next;
+  next = applyOwnCounters(previous, next);
   const events = counterEvents(previous, next);
   if (!events.spells.length && !events.summons.length && !events.normalDraw && !events.banished && !events.draws.length && !events.destroyed.length && !events.attacks.length) return next;
   const out = { ...next };
