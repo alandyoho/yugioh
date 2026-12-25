@@ -6,7 +6,7 @@
 //     mine, theirs    the two players' stored Decks ({ mainDeck, extraDeck, ... }), changed in place
 //     request         { name, id, choice, toHand, order }
 //   Returns { result } (Big Eye without an order returns { result: { top } } and changes nothing).
-import { SPECIAL_FLIPS, SPECIAL_CARDS, normalSummonable, namedMaterials } from '../shared/special-flips.js';
+import { SPECIAL_FLIPS, SPECIAL_CARDS, normalSummonable, namedMaterials, virusTributes, virusHits } from '../shared/special-flips.js';
 import { FIELD_ONLY } from '../shared/card-actions.js';
 import { shuffle, DeckError } from './duelDecks.js';
 
@@ -26,6 +26,7 @@ function offField(card) {
   return out;
 }
 const fromDeck = (card) => offField(card);
+const VIRUSES = { 'Crush Card Virus': 'strong', 'Eradicator Epidemic Virus': null, 'Deck Devastation Virus': 'weak' };
 
 export function applySpecial({ room, mine, theirs, username, request, random = Math.random }) {
   const name = request && request.name;
@@ -170,7 +171,7 @@ export function applySpecial({ room, mine, theirs, username, request, random = M
     if (out.ask) return { result: out.ask };
     text = out.text;
     // A Normal Spell has resolved: to the graveyard.
-    if (sourceRow === 'st' && source.race === 'Normal') {
+    if (sourceRow === 'st' && (source.race === 'Normal' || source.race === 'Quick-Play')) {
       const b = room[meBoard];
       b.st = [...b.st];
       const i = b.st.findIndex((slot) => { const c = on(slot); return c && c.id === source.id; });
@@ -196,6 +197,138 @@ function applySpecialCard({ name, room, mine, sides, meBoard, username, them, re
     const [monster] = at < 0 ? [null] : deck.splice(0, 1);
     return [before, monster];
   };
+
+  // ---- each player, and your opponent's hand, field and Deck ----
+  const theirSide = sides[1];
+  const tb = room[theirSide.board];
+  const ownerOf = (c, fallback) => sides.find((s) => s.user === c.user) || fallback;
+  const banishTo = (side, list) => { const ob = room[side.board]; ob.banishedZone = [...(ob.banishedZone || []), ...list.map(offField)]; };
+  const graveTo = (side, list) => { const ob = room[side.board]; ob.graveyard = [...(ob.graveyard || []), ...list.map(offField)]; };
+  const randomFromHand = (sb) => {
+    const hand = [...(sb.hand || [])];
+    if (!hand.length) return null;
+    const [c] = hand.splice(Math.floor(random() * hand.length), 1);
+    sb.hand = hand;
+    return c;
+  };
+  // A card leaving a zone of side's board: the zone is emptied, its Xyz Materials go to the graveyard.
+  const takeFrom = (side, row, index) => {
+    const sb = room[side.board];
+    const c = on((sb[row] || [])[index]);
+    if (!c) return null;
+    sb[row] = [...sb[row]];
+    sb[row][index] = emptySlot();
+    if (c.xyzMaterials && c.xyzMaterials.length) graveTo(ownerOf(c, side), c.xyzMaterials);
+    return c;
+  };
+  const draw = (side, n) => { const sb = room[side.board]; sb.hand = [...(sb.hand || []), ...side.deck.mainDeck.splice(0, n).map(fromDeck)]; };
+  const justSummoned = () => { if (source.summonedTurn !== turn) throw new DeckError(409, `Only right after ${name} is Summoned.`); };
+
+  if (name === 'Dark World Dealings' || name === 'Hand Destruction') {
+    // Dealings: both draw (the first request), then both discard 1 (request.mine, request.theirs:
+    // the ids each player chose; a missing choice is made at random). Hand Destruction: both send
+    // 2, then both draw 2, in one request.
+    const n = name === 'Hand Destruction' ? 2 : 1;
+    const drawFirst = name === 'Dark World Dealings';
+    if (drawFirst && request.step !== 'discard') {
+      for (const side of sides) draw(side, 1);
+      room.duel = { ...(room.duel || {}), handSwap: { by: username, id: source.id, turn } };
+      return { ask: { hand: b.hand } };
+    }
+    if (drawFirst) {
+      const pending = room.duel && room.duel.handSwap;
+      if (!pending || pending.by !== username || pending.id !== source.id || pending.turn !== turn) throw new DeckError(409, 'Draw first.');
+      room.duel = { ...room.duel, handSwap: null };
+    }
+    const said = [];
+    for (const [side, ids] of [[sides[0], request.mine], [sides[1], request.theirs]]) {
+      const sb = room[side.board];
+      const hand = [...(sb.hand || [])];
+      const k = Math.min(n, hand.length);
+      const chosen = [];
+      for (const id of Array.isArray(ids) ? ids : []) {
+        const i = hand.findIndex((c) => c && c.id === id);
+        if (i >= 0 && chosen.length < k) chosen.push(...hand.splice(i, 1));
+      }
+      while (chosen.length < k) chosen.push(...hand.splice(Math.floor(random() * hand.length), 1));
+      sb.hand = hand;
+      graveTo(side, chosen);
+      said.push(`${side.user} ${drawFirst ? 'discarded' : 'sent'} ${names(chosen)}`);
+    }
+    if (!drawFirst) for (const side of sides) draw(side, n);
+    return { text: `${said.join('; ')}${drawFirst ? '' : `; then each player drew ${n}`}` };
+  }
+  if (name === 'One Day of Peace') {
+    for (const side of sides) draw(side, 1);
+    room.duel = { ...(room.duel || {}), noDamage: [...((room.duel && room.duel.noDamage) || []).filter((x) => x && x.until >= turn), ...sides.map((s) => ({ user: s.user, until: turn + 1, name }))] };
+    return { text: `each player drew 1 card; neither player takes damage until the end of ${them}'s next turn` };
+  }
+  if (name === 'Nobleman of Crossout') {
+    const pick = request.choice || {};
+    const side = pick.board === 'mine' ? sides[0] : theirSide;
+    const target = on(((room[side.board] || {}).m1 || [])[pick.index]);
+    if (!target || !target.set) throw new DeckError(400, 'Choose a face-down monster.');
+    takeFrom(side, 'm1', pick.index);
+    const owner = ownerOf(target, side);
+    banishTo(owner, [target]);
+    const flip = /Flip/i.test(target.type || '') || /(?:^|\n)FLIP:/.test(target.desc || '');
+    if (!flip) return { text: `${target.name} was destroyed and banished` };
+    const said = [];
+    for (const s of sides) {
+      const gone = s.deck.mainDeck.filter((c) => c.name === target.name);
+      s.deck.mainDeck = s.deck.mainDeck.filter((c) => c.name !== target.name);
+      banishTo(s, gone);
+      said.push(`${s.user} banished ${gone.length} from their Deck`);
+    }
+    return { text: `${target.name} was destroyed and banished; it's a Flip monster, so ${said.join(' and ')}` };
+  }
+  if (name === 'Trishula, Dragon of the Ice Barrier') {
+    justSummoned();
+    const said = [];
+    if (request.hand) { const c = randomFromHand(tb); if (c) { banishTo(theirSide, [c]); said.push(`${c.name} from ${them}'s hand`); } }
+    const f = request.field;
+    if (f && (f.row === 'm1' || f.row === 'st')) { const c = takeFrom(theirSide, f.row, f.index); if (c) { banishTo(ownerOf(c, theirSide), [c]); said.push(`${c.set ? 'a face-down card' : c.name} from the field`); } }
+    if (request.gy != null) {
+      const i = (tb.graveyard || []).findIndex((c) => c && c.id === request.gy);
+      if (i >= 0) { const gy = [...tb.graveyard]; const [c] = gy.splice(i, 1); tb.graveyard = gy; banishTo(theirSide, [c]); said.push(`${c.name} from the graveyard`); }
+    }
+    return { text: said.length ? `banished ${said.join(', ')}` : 'banished nothing' };
+  }
+  if (name === 'Thestalos the Firestorm Monarch') {
+    justSummoned();
+    const c = randomFromHand(tb);
+    if (!c) return { text: `${them} had no cards in their hand` };
+    graveTo(theirSide, [c]);
+    if (!isMonster(c)) return { text: `${them} discarded ${c.name} at random` };
+    const damage = level(c) * 100;
+    const peace = room.duel && Array.isArray(room.duel.noDamage) && room.duel.noDamage.some((x) => x && x.user === them && turn <= x.until);
+    if (!peace) tb.lifePoints = Math.max(0, (Number(tb.lifePoints) || 0) - damage);
+    return { text: `${them} discarded ${c.name} at random${peace ? '' : `, and took ${damage} damage`}` };
+  }
+  if (Object.prototype.hasOwnProperty.call(VIRUSES, name)) {
+    // The Tribute (request.choice), then the cards it looks at: their hand and field now, and for
+    // two of them what they draw until the end of their 3rd turn (duel.viruses, duelDecks.js).
+    const tribute = virusTributes(name, b).find((x) => x.c.id === request.choice);
+    if (!tribute) throw new DeckError(400, 'Choose a DARK monster to Tribute that fits the cost.');
+    takeFrom(sides[0], 'm1', tribute.index);
+    graveTo(ownerOf(tribute.c, sides[0]), [tribute.c]);
+    const kind = name === 'Eradicator Epidemic Virus' ? (request.declare === 'trap' ? 'trap' : request.declare === 'spell' ? 'spell' : null) : VIRUSES[name];
+    if (!kind) throw new DeckError(400, 'Declare Spell or Trap.');
+    const rows = kind === 'spell' || kind === 'trap' ? ['st'] : ['m1'];
+    const hit = [];
+    for (const row of rows) (tb[row] || []).forEach((slot, i) => { const c = on(slot); if (c && virusHits(kind, c)) { takeFrom(theirSide, row, i); graveTo(ownerOf(c, theirSide), [c]); hit.push(c); } });
+    const seen = [...(tb.hand || [])];
+    const fromHand = seen.filter((c) => virusHits(kind, c));
+    tb.hand = seen.filter((c) => !virusHits(kind, c));
+    graveTo(theirSide, fromHand);
+    const duel = room.duel || {};
+    const extra = {};
+    if (name === 'Crush Card Virus') extra.noDamage = [...(duel.noDamage || []).filter((x) => x && x.until >= turn), { user: them, until: turn + 1, name }];
+    else extra.viruses = [...(duel.viruses || []).filter((x) => x && x.until >= turn), { user: them, kind, until: turn + (duel.turnPlayer === them ? 6 : 5), name }];
+    room.duel = { ...duel, ...extra };
+    const what = { spell: 'Spells', trap: 'Traps', strong: 'monsters with 1500 or more ATK', weak: 'monsters with 1500 or less ATK' }[kind];
+    return { text: `${username} Tributed ${tribute.c.name} and looked at ${them}'s hand (${names(seen)}): destroyed ${names([...hit, ...fromHand])} (${what})${name === 'Crush Card Virus' ? `; ${them} takes no damage until the end of the next turn` : `, and the ${what} they draw until the end of their 3rd turn are destroyed too`}` };
+  }
 
   if (name === 'Pot of Duality') {
     const top = deck.slice(0, 3);

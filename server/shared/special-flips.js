@@ -29,8 +29,31 @@ export const SPECIAL_CARDS = {
   'Allure of Darkness': { zone: 'st', text: 'Draw 2 cards, then banish 1 DARK monster from your hand, or send your whole hand to the graveyard if you have none' },
   'Monster Gate': { zone: 'st', text: 'Tribute 1 monster; excavate until a monster that can be Normal Summoned: Special Summon it, and send the rest to the graveyard' },
   'Reasoning': { zone: 'st', text: 'Your opponent declares a Level; excavate until a monster that can be Normal Summoned: the same Level sends them all to the graveyard, otherwise Special Summon it and send the rest' },
+  // Each player, and your opponent's hand and Deck (the server sees them; the phones don't).
+  'Dark World Dealings': { zone: 'st', text: 'Each player draws 1 card, then each player discards 1 card' },
+  'Hand Destruction': { zone: 'st', text: 'Each player sends 2 cards from their hand to the graveyard, then draws 2 cards' },
+  'One Day of Peace': { zone: 'st', text: "Each player draws 1 card, and neither player takes damage until the end of the opponent's next turn" },
+  'Nobleman of Crossout': { zone: 'st', text: 'Destroy and banish 1 face-down monster; if it was a Flip monster, each player banishes all cards with its name from their Deck' },
+  'Crush Card Virus': { zone: 'st', text: "Tribute 1 DARK monster with 1000 or less ATK; your opponent takes no damage until the end of the next turn, and the monsters with 1500 or more ATK in their hand and on their field are destroyed" },
+  'Eradicator Epidemic Virus': { zone: 'st', text: "Tribute 1 DARK monster with 2500 or more ATK and declare Spell or Trap; destroy those in your opponent's hand and on their field, and in what they draw until the end of their 3rd turn" },
+  'Deck Devastation Virus': { zone: 'st', text: "Tribute 1 DARK monster with 2000 or more ATK; destroy the monsters with 1500 or less ATK in your opponent's hand and on their field, and in what they draw until the end of their 3rd turn" },
+  'Trishula, Dragon of the Ice Barrier': { zone: 'm1', oncePerTurn: true, text: "When this card is Synchro Summoned: banish up to 1 card each from your opponent's hand (at random), field and graveyard" },
+  'Thestalos the Firestorm Monarch': { zone: 'm1', oncePerTurn: true, text: "When this card is Tribute Summoned: discard 1 random card from your opponent's hand; a monster also inflicts its Level x 100 damage" },
   'Elemental HERO Prisma': { zone: 'm1', oncePerTurn: true, text: 'Reveal 1 Fusion Monster from your Extra Deck and send 1 of its listed Fusion Materials from your Deck to the graveyard: this card takes its name until the End Phase' },
 };
+// The viruses' Tribute: [attribute, ATK at least, ATK at most].
+export const VIRUS_TRIBUTE = { 'Crush Card Virus': [0, 1000], 'Eradicator Epidemic Virus': [2500, Infinity], 'Deck Devastation Virus': [2000, Infinity] };
+export const virusTributes = (name, board) => {
+  const [lo, hi] = VIRUS_TRIBUTE[name] || [0, -1];
+  return ((board && board.m1) || []).map((slot, index) => ({ c: slot && slot.card ? slot.card : slot, index }))
+    .filter(({ c }) => c && c.exists && /Monster/.test(c.type || '') && c.attribute === 'DARK' && (Number(c.atk) || 0) >= lo && (Number(c.atk) || 0) <= hi);
+};
+// What a virus destroys among the cards it looks at.
+export const virusHits = (kind, c) => !!c && (kind === 'spell' ? /Spell/.test(c.type || '') : kind === 'trap' ? /Trap/.test(c.type || '')
+  : kind === 'strong' ? /Monster/.test(c.type || '') && (Number(c.atk) || 0) >= 1500 : kind === 'weak' ? /Monster/.test(c.type || '') && (Number(c.atk) || 0) <= 1500 : false);
+// "neither player takes damage" (One Day of Peace) / "your opponent takes no damage" (Crush Card
+// Virus): duel.noDamage = [{ user, until }], kept by the server (src/rules.js).
+export const takesNoDamage = (duel, user) => !!(duel && Array.isArray(duel.noDamage) && duel.noDamage.some((x) => x && x.user === user && duel.turn <= x.until));
 export const isSpecialCard = (card) => !!(card && Object.prototype.hasOwnProperty.call(SPECIAL_CARDS, card.name));
 export function specialCardEffect(card) {
   const s = SPECIAL_CARDS[card.name];

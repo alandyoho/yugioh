@@ -5,6 +5,7 @@
 // player's Field Zone is destroyed and goes to that player's graveyard. (Replacing your own is
 // handled by the duel screens, which already send the old card to the graveyard.)
 
+import { takesNoDamage } from '../shared/special-flips.js';
 import { applyGraveStamps, applyStandbyRule } from '../shared/revivals.js';
 import { applyBattleSubstitutes } from '../shared/unions.js';
 import { applyFieldRules } from '../shared/field-rules.js';
@@ -389,7 +390,56 @@ export function applyNegationRule(next) {
   return applyLocks(next);
 }
 
+// board.returning (cards into the stored Deck, draws, mills) is for the room rules alone: what a
+// phone writes there is dropped, so no one can draw or add cards to their Deck that way.
+function dropClientReturning(previous, next) {
+  if (!next) return next;
+  let out = next;
+  for (const board of ['hostBoard', 'guestBoard']) {
+    const b = out[board];
+    if (!b || !('returning' in b)) continue;
+    const was = previous && previous[board] && previous[board].returning;
+    if (JSON.stringify(was || null) === JSON.stringify(b.returning || null)) continue;
+    const { returning: _, ...rest } = b;
+    out = { ...out, [board]: was ? { ...rest, returning: was } : rest };
+  }
+  return out;
+}
+
+// duel.noDamage, duel.viruses and duel.handSwap are the server's (server/src/special-effects.js):
+// a phone's changes to them are dropped.
+const SERVER_DUEL_FIELDS = ['noDamage', 'viruses', 'handSwap'];
+function dropServerFields(previous, next) {
+  if (!next || !next.duel) return next;
+  const was = (previous && previous.duel) || {};
+  let duel = next.duel;
+  if ((was.startedAt ?? null) !== (duel.startedAt ?? null)) return next; // a new duel starts clean
+  for (const key of SERVER_DUEL_FIELDS) {
+    if (JSON.stringify(duel[key] ?? null) === JSON.stringify(was[key] ?? null)) continue;
+    const { [key]: _, ...rest } = duel;
+    duel = key in was ? { ...rest, [key]: was[key] } : rest;
+  }
+  return duel === next.duel ? next : { ...next, duel };
+}
+
+// "neither player takes damage" (One Day of Peace, Crush Card Virus: duel.noDamage): Life Points a
+// protected player loses to the other player's write (battle damage, burn) are given back. What
+// a player writes to their own Life Points (a cost) stands.
+function applyNoDamage(previous, next, writer) {
+  const duel = next && next.duel;
+  if (!duel || !writer || !Array.isArray(duel.noDamage) || !duel.noDamage.length || !previous) return next;
+  let out = next;
+  for (const [board, user] of [['hostBoard', next.host], ['guestBoard', next.opponent]]) {
+    if (!user || user === writer || !takesNoDamage(duel, user)) continue;
+    const before = Number(previous[board] && previous[board].lifePoints);
+    const now = Number(out[board] && out[board].lifePoints);
+    if (Number.isFinite(before) && Number.isFinite(now) && now < before) out = { ...out, [board]: { ...out[board], lifePoints: before } };
+  }
+  return out;
+}
+
 export function applyRoomRules(previous, next, options) {
-  const linked = applyBondRule(previous, next);
-  return applyTurnRecord(previous, applyGraveStamps(previous, (options && options.writer) || null, applyFieldRules(previous, applyActivationWindow(previous, applySummonWindow(previous, applyNegationRule(applyEndPhaseRule(previous, applyDuelRules(previous, applyUpkeepRule(previous, applyCreatureSwap(previous, applyChainRule(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyCountdowns(previous, applyControlEquips(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, applyBattleSubstitutes(previous, applyStandbyRule(previous, linked)))))))))))))), options))))))));
+  const trusted = !!(options && options.trusted);
+  const linked = applyBondRule(previous, trusted ? next : dropServerFields(previous, dropClientReturning(previous, next)));
+  return applyNoDamage(previous, applyTurnRecord(previous, applyGraveStamps(previous, (options && options.writer) || null, applyFieldRules(previous, applyActivationWindow(previous, applySummonWindow(previous, applyNegationRule(applyEndPhaseRule(previous, applyDuelRules(previous, applyUpkeepRule(previous, applyCreatureSwap(previous, applyChainRule(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyCountdowns(previous, applyControlEquips(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, applyBattleSubstitutes(previous, applyStandbyRule(previous, linked)))))))))))))), options)))))))), (options && options.writer) || null);
 }

@@ -12,17 +12,18 @@
 // the same rules code as the duel screen (card restrictions, card effects). It writes the room the same way the drag-and-drop duel screen
 // does. It stops when the duel is over or the host leaves (room deleted).
 import { findResponses, applyResponse, applyModifiers } from '../shared/attack-responses.js';
+import { needsProblem } from '../shared/card-actions.js';
 import { describeStep, leavesAfterUse, usedAlready, useEntry, triggeredEffects, usedWhileUp, markWhileUp, triggerOf, parseActions } from '../shared/card-actions.js';
 import { findTriggers } from '../shared/triggers.js';
 import { findSummonResponses, paySummonResponse, summonLink } from '../shared/summon-responses.js';
-import { findActivationResponses, payResponse, linkFor, activationKind } from '../shared/activation-responses.js';
+import { findActivationResponses, payResponse, linkFor, activationKind, unanswerable, discardFits } from '../shared/activation-responses.js';
 import { lockedOut } from '../shared/lockdown.js';
 import { resolveUpkeep } from '../shared/upkeep.js';
 import { phaseProblem, summonProblems } from '../shared/restrictions.js';
 import { lockProblems, effectActions, NAME_LOCK } from '../shared/turn-locks.js';
 import { HAND_TRAPS, handTrapEffect, handTrapProblem, handTrapLock, maxxDraws } from '../shared/hand-traps.js';
 import { choiceFor, swappable } from '../shared/creature-swap.js';
-import { namedMaterials } from '../shared/special-flips.js';
+import { namedMaterials, VIRUS_TRIBUTE, virusTributes } from '../shared/special-flips.js';
 import { SLOTS, atk, battle, chooseSummon, chooseExtraSummon, usableEffect, planEffect, runEffect, chooseAttack, choosePositionChanges } from './bot-brain.js';
 import { withCurrentStats, battleStats } from '../shared/stats.js';
 import { findBattleTricks, useBattleTrick } from '../shared/battle-tricks.js';
@@ -123,7 +124,7 @@ async function waitOnSummon() {
 // answers at once when you have nothing that could). True when it was negated.
 async function negatedByYou(card, self) {
   const duel = latest.duel;
-  if (!duel || duel.result) return false;
+  if (!duel || duel.result || unanswerable(card)) return false;
   const at = Date.now();
   const zone = self && self.zone;
   await api.update('rooms', HOST, { 'duel.pendingActivation': { by: BOT, board: 'guestBoard', kind: activationKind(card), name: card.name, id: card.id, zone, index: self ? self.index : null, at, turn: duel.turn }, 'duel.activationAnswer': null });
@@ -152,12 +153,13 @@ async function negatedByYou(card, self) {
 // response becomes the top link of the Chain; passing lets the server resolve it.
 async function answerActivation(pending) {
   const me = latest.guestBoard;
-  const option = findActivationResponses({ board: me, duel: latest.duel, pending, room: latest }).find((o) => o.entry && (o.entry.pay !== 'half' || (Number(me.lifePoints) || 0) >= 4000));
+  const option = findActivationResponses({ board: me, duel: latest.duel, pending, room: latest }).find((o) => o.entry && !o.entry.judged && (o.entry.pay !== 'half' || (Number(me.lifePoints) || 0) >= 4000));
   if (!option) return patch({ 'duel.pendingActivation.passed': true });
-  const discard = option.entry.discard ? [...me.hand].filter((c) => c.id !== option.card.id && (option.entry.discard !== 'Spell' || /Spell/.test(c.type || ''))).sort((a, b) => (Number(a.atk) || 0) - (Number(b.atk) || 0))[0] : null;
-  const paid = payResponse({ option, responder: structuredClone(me), discard });
+  const discard = option.entry.discard ? [...me.hand].filter((c) => c.id !== option.card.id && discardFits(c, option.entry.discard)).sort((a, b) => (Number(a.atk) || 0) - (Number(b.atk) || 0))[0] : null;
+  // Naturia Barkion: the bot banishes its graveyard's first cards (payResponse picks them).
+  const paid = payResponse({ option, responder: structuredClone(me), discard, banish: [] });
   const fields = { 'duel.pendingActivation': linkFor({ option, by: BOT, board: 'guestBoard', turn: latest.duel.turn, under: pending }) };
-  for (const key of ['m1', 'st', 'hand', 'graveyard', 'lifePoints']) fields[`guestBoard.${key}`] = paid[key];
+  for (const key of ['m1', 'st', 'hand', 'graveyard', 'banishedZone', 'lifePoints']) fields[`guestBoard.${key}`] = paid[key];
   log(`Responded to ${pending.name} with ${option.card.name}.`);
   return patch(fields);
 }
@@ -257,9 +259,56 @@ async function useSpecial(card, name, self) {
     request.fusionId = fusion.id;
     request.choice = namedMaterials(fusion).find((n) => deckNames.has(n));
   }
+  // Each player, and your hand and field (the server carries them out).
+  const slotsOf = (b, row) => ((b && b[row]) || []).map((slot, index) => ({ c: slot && slot.card ? slot.card : slot, index })).filter((x) => x.c && x.c.exists);
+  const weakest = (hand, n) => [...(hand || [])].sort((a, b) => worth(a) - worth(b)).slice(0, n).map((c) => c.id);
+  if (name === 'Nobleman of Crossout') {
+    const down = slotsOf(latest.hostBoard, 'm1').find((x) => x.c.set);
+    if (!down) return;
+    request.choice = { board: 'theirs', index: down.index };
+  }
+  if (name === 'Trishula, Dragon of the Ice Barrier') {
+    request.hand = (latest.hostBoard.hand || []).length > 0;
+    // Its strongest face-up monster, else a set Spell/Trap, else any monster.
+    const up = slotsOf(latest.hostBoard, 'm1').filter((x) => !x.c.set).sort((a, b) => worth(b.c) - worth(a.c))[0];
+    const setST = slotsOf(latest.hostBoard, 'st').find((x) => x.c.set);
+    const anyMonster = slotsOf(latest.hostBoard, 'm1')[0];
+    if (up) request.field = { row: 'm1', index: up.index };
+    else if (setST) request.field = { row: 'st', index: setST.index };
+    else if (anyMonster) request.field = { row: 'm1', index: anyMonster.index };
+    const gy = [...(latest.hostBoard.graveyard || [])].sort((a, b) => worth(b) - worth(a))[0];
+    if (gy) request.gy = gy.id;
+  }
+  if (VIRUS_TRIBUTE[name]) {
+    const own = virusTributes(name, latest.guestBoard).sort((a, b) => worth(a.c) - worth(b.c));
+    if (!own.length) return;
+    request.choice = own[0].c.id;
+    if (name === 'Eradicator Epidemic Virus') request.declare = 'trap';
+  }
   try {
     const negated = await negatedByYou(card, self);
     if (negated) { log(`${name} was negated.`); return; }
+    if (name === 'Dark World Dealings' || name === 'Hand Destruction') {
+      const n = name === 'Hand Destruction' ? 2 : 1;
+      let hand = latest.guestBoard.hand || [];
+      if (name === 'Dark World Dealings') {
+        const first = await deckRequest('special', request);
+        hand = first.hand || hand;
+        request.step = 'discard';
+      }
+      // You choose yours on your screen (duel.pendingChoice); without an answer the server picks.
+      const at = Date.now();
+      await api.update('rooms', HOST, { 'duel.pendingChoice': { kind: 'discard', n, by: BOT, board: 'guestBoard', chooser: latest.host, at, turn: latest.duel && latest.duel.turn, name } });
+      let answer = null;
+      for (let i = 0; i < 120 && !answer; i++) {
+        await sleep(500);
+        const room = (await getDoc(api, 'rooms', HOST)) || latest;
+        if (room.duel && room.duel.choiceAnswer && room.duel.choiceAnswer.at === at) answer = room.duel.choiceAnswer;
+      }
+      await api.update('rooms', HOST, { 'duel.pendingChoice': null });
+      request.mine = weakest(hand.filter((c) => c.id !== card.id), n);
+      request.theirs = answer ? answer.ids : null;
+    }
     if (name === 'Pot of Duality') {
       // Adds the strongest monster it sees, else the first card.
       const { top = [] } = await deckRequest('special', request);
@@ -313,6 +362,15 @@ async function answerChoice() {
   }
   const p = latest.duel && latest.duel.pendingChoice;
   if (!p || choiceFor(latest.duel) !== BOT) return;
+  // Your Dark World Dealings or Hand Destruction: the bot sends its weakest cards.
+  if (p.kind === 'discard') {
+    if (answeredChoice === p.at) return;
+    answeredChoice = p.at;
+    const ids = [...(latest.guestBoard.hand || [])].sort((a, b) => Math.max(Number(a.atk) || 0, Number(a.def) || 0) - Math.max(Number(b.atk) || 0, Number(b.def) || 0)).slice(0, p.n || 1).map((c) => c.id);
+    await api.update('rooms', HOST, { 'duel.choiceAnswer': { at: p.at, by: BOT, ids } });
+    log(`${p.name}: sent ${ids.length} card${ids.length === 1 ? '' : 's'}.`);
+    return;
+  }
   // Your Reasoning: the bot declares Level 4, the most common Level in a Deck.
   if (p.kind === 'declareLevel') {
     if (answeredChoice === p.at) return;
@@ -674,6 +732,32 @@ async function useXyzEffects() {
   }
 }
 
+// Monsters in the hand with a Summon procedure of their own (Chaos Sorcerer: banish 1 LIGHT and 1
+// DARK monster from the graveyard; Dark Armed Dragon: exactly 3 DARK monsters there).
+async function useSummonProcedures() {
+  for (let n = 0; n < 3 && !over(); n++) {
+    const me = latest.guestBoard;
+    if (!SLOTS.some((i) => !me.m1[i]?.exists)) return;
+    let best = null;
+    me.hand.forEach((card, index) => {
+      if (!/Monster/.test(card.type || '')) return;
+      const effect = parseActions(card).effects.find((e) => e.from.includes('hand') && (e.steps.some((s) => s.cost) || e.needs)
+        && e.steps[e.steps.length - 1].to === 'field' && e.steps[e.steps.length - 1].pick && e.steps[e.steps.length - 1].pick.self);
+      if (!effect || (effect.needs && needsProblem(effect, me)) || summonBlocked(card, 'special') || effectBlocked(card, effect)) return;
+      const worth = Math.max(Number(card.atk) || 0, Number(card.def) || 0);
+      if (!best || worth > best.worth) best = { card, effect, index, worth };
+    });
+    if (!best) return;
+    const self = { side: 'mine', zone: 'hand', index: best.index, id: best.card.id, card: best.card };
+    const plan = await planEffect({ card: best.card, effect: best.effect, mine: structuredClone(me), theirs: structuredClone(latest.hostBoard), self, me: BOT, opponent: HOST, mainDeck: botDeck, extraDeck: botExtra });
+    if (!plan) return;
+    log(`Special Summoning ${best.card.name} by its own procedure.`);
+    const before = me.hand.length;
+    await carryOut(best.card, best.effect, self, structuredClone(me));
+    if ((latest.guestBoard.hand || []).length >= before) return;
+  }
+}
+
 async function playTurn(duel) {
   let me = structuredClone(latest.guestBoard);
   const firstTurn = duel.turn === 1;
@@ -732,6 +816,7 @@ async function playTurn(duel) {
     await useTriggers(beforeSummon, tributedCards);
   }
   await useGoodSpells();
+  await useSummonProcedures();
   await extraSummons();
   await useXyzEffects();
   me = structuredClone(latest.guestBoard);

@@ -315,6 +315,15 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
   // Nightmare's Steelcage: "While this card is face-up on the field, no monsters can attack."
   const cage = [mine, theirs].flatMap((b) => ((b && b.st) || []).map(cardIn)).find((c) => faceUp(c) && !c.negated && /While this card is face-up on the field, no monsters can attack/i.test(c.desc || ''));
   if (cage) problems.push(`${cage.name} stops all monsters attacking.`);
+  // Gravity Bind ("Level 4 or higher monsters cannot attack"), Messenger of Peace ("Monsters with
+  // 1500 or more ATK cannot declare an attack"): either player's face-up Spell or Trap.
+  for (const c of [mine, theirs].flatMap((b) => ((b && b.st) || []).map(cardIn))) {
+    if (!faceUp(c) || c.negated) continue;
+    const lv = String(c.desc || '').match(/(?:^|\.\s+)Level (\d+) or (higher|lower) monsters cannot (?:declare an )?attack/i);
+    if (lv && (lv[2].toLowerCase() === 'higher' ? Number(attacker.levelNow ?? attacker.level) >= Number(lv[1]) : Number(attacker.levelNow ?? attacker.level) <= Number(lv[1])) && !/Xyz|Link/.test(attacker.type || '')) problems.push(`${c.name} stops Level ${lv[1]} or ${lv[2].toLowerCase()} monsters attacking.`);
+    const at = String(c.desc || '').match(/(?:^|\.\s+)Monsters with (\d+) or (more|less) ATK cannot (?:declare an )?attack/i);
+    if (at && (at[2].toLowerCase() === 'more' ? Number(attacker.atk) >= Number(at[1]) : Number(attacker.atk) <= Number(at[1]))) problems.push(`${c.name} stops monsters with ${at[1]} or ${at[2].toLowerCase()} ATK attacking.`);
+  }
   if (r.cannotAttackTurnSummoned && attacker.summonedTurn === turn) problems.push(`${attacker.name} can't attack the turn it's Summoned.`);
   if (attacker.noAttackTurn === turn) problems.push(`${attacker.name} can't attack this turn.`);
   const other = [1, 2, 3, 4, 5].map((i) => i !== attackerIndex && cardIn(mine && mine.m1 && mine.m1[i])).find((c) => faceUp(c) && inPlay(c, { own: mine, other: theirs }).othersCannotAttack);
@@ -554,4 +563,16 @@ export function tributeBlock(card, use, summoning) {
     return ok ? null : `${card.name} can only be Tributed for ${except[1] ? `a "${except[1]}"` : `a ${except[2]}`} monster.`;
   }
   return no;
+}
+
+// How many attacks a monster may declare in a Battle Phase: 2 for "This card can make a second
+// attack during each Battle Phase" (Cyber Twin Dragon), and, with always: false left out, for
+// "If this attacking card destroys an opponent's monster by battle: It can make a second attack in
+// a row" (Black Luster Soldier - Envoy of the Beginning), which only the player can judge.
+export function attacksAllowed(card, { always = false } = {}) {
+  if (!card || card.negated) return 1;
+  const text = String(card.desc || '');
+  if (/This card can make a second attack during each Battle Phase/i.test(text)) return 2;
+  if (!always && /If this attacking card destroys an opponent's monster by battle: It can make a second attack in a row/i.test(text)) return 2;
+  return 1;
 }

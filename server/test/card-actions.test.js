@@ -99,7 +99,8 @@ test('reads damage to each player and a choice of effects', () => {
   const bls = parseActions({ id: 7, name: 'BLS', type: 'Effect Monster', desc: 'Once per turn, you can activate 1 of these effects. ● Target 1 monster on the field; banish it. This card cannot attack the turn this effect is activated. ● If this attacking card destroys an opponent\'s monster, it can make a second attack.' });
   assert.equal(bls.effects.length, 1);
   assert.equal(bls.effects[0].steps[0].to, 'banished');
-  assert.match(bls.effects[0].note, /cannot attack/);
+  // "This card cannot attack the turn this effect is activated" is carried out (it was a note).
+  assert.equal(bls.effects[0].steps.at(-1).do, 'selfNoAttack');
 });
 
 test('reads Fusion Summons and Fusion Materials', () => {
