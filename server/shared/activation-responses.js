@@ -9,6 +9,17 @@
 //     kind: 'spell' | 'trap' | 'monster' (a monster's effect); response: the response card's name
 //     (a link added by responding); chain: the links under it, the first card at the bottom
 //   duel.activationAnswer: { at, by, negated, name }   (at: the bottom link it answers)
+//   duel.reveal: { by, name, id, kind, zone, index, at, target? }: a card the server let resolve
+//     at once because the other player couldn't respond; their screen shows it (server-only)
+//   room.alwaysAsk: { [username]: true }: that player is asked to respond to every activation
+//     and Summon, with nothing to respond with too (the duel menu's "Response windows"), so a
+//     window opening doesn't tell the other player they hold a response
+//
+// Chaining a Quick-Play Spell or a Trap the app carries out (Book of Moon, Mystical Space
+// Typhoon): a generic link (generic: true). Nobody else can carry out its effect, so when the
+// Chain resolves down to it the server stops there (pendingActivation.resolving: its at); its
+// player's screen carries it out, then adds its at to pendingActivation.resolved and the Chain
+// goes on. negatedLinks: the links already negated by the links above them.
 //
 // A Chain: responding adds a link (its costs are paid then: the card goes to the graveyard, LP,
 // the discard) that the other player can respond to in turn. When the player who could respond
@@ -18,6 +29,7 @@
 import { lockedOut } from './lockdown.js';
 import { materialsOf, detach } from './xyz.js';
 import { SUMMON_RESPONSES, resolveSummonResponse } from './summon-responses.js';
+import { effectsUsableFrom } from './card-actions.js';
 
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
 const exists = (c) => !!(c && c.exists);
@@ -78,6 +90,19 @@ export const discardFits = (c, discard) => !!c && (discard === 'any' || discard 
   || (discard && typeof discard === 'object' && /Monster/.test(c.type || '') && (!discard.race || c.race === discard.race)));
 const NEGATE_WORDING = /negate (?:the|its|that card's|their) activation/i;
 
+// The effects a Quick-Play Spell or a Trap can be chained with: ones the app carries out, with no
+// cost (a cost is paid on activation, and the app pays them as it carries an effect out) and no
+// condition of their own ("When a monster is Summoned:", which the app wouldn't check).
+const CONDITION = /^(?:When|If|During|At the|Activate (?:only|this card only)|Each time|While|After)\b/i;
+export function chainEffects(card) {
+  if (!card || !/Quick-Play|^Normal$|^Continuous$/.test(String(card.race || '')) || !/Spell|Trap/.test(String(card.type || ''))) return [];
+  if (/Spell/.test(card.type) && card.race !== 'Quick-Play') return [];
+  if (CONDITION.test(String(card.desc || '').trim())) return [];
+  // Not the cards with handlers of their own (the Virus cards, Creature Swap): they ask for
+  // responses themselves.
+  return effectsUsableFrom(card, 'spelltraps').filter((e) => !e.trigger && e.steps.length && !e.steps.some((st) => st.cost || ['special', 'handTrap', 'swap'].includes(st.do)));
+}
+
 export function describeActivationResponse(entry) {
   const parts = [];
   if (entry.pay) parts.push(entry.pay === 'half' ? 'pay half your LP' : `pay ${entry.pay} LP`);
@@ -114,6 +139,7 @@ export function findActivationResponses({ board, duel, pending, room }) {
       if (entry.discard && !(board.hand || []).some((c) => c && c.id !== card.id && discardFits(c, entry.discard))) continue;
       out.push({ key: `st:${i}:${card.id}`, card, index: i, entry });
     } else if (NEGATE_WORDING.test(card.desc || '')) out.push({ key: `st:${i}:${card.id}`, card, index: i, entry: null });
+    else if (chainEffects(card).length) out.push({ key: `st:${i}:${card.id}`, card, index: i, entry: null, generic: true });
   }
   // From the hand (Effect Veiler): during the other player's turn, against a monster on the field.
   (board.hand || []).forEach((card, i) => {
@@ -125,6 +151,16 @@ export function findActivationResponses({ board, duel, pending, room }) {
     if (entry.discard && !(board.hand || []).some((c) => c && c.id !== card.id && discardFits(c, entry.discard))) return;
     out.push({ key: `hand:${i}:${card.id}`, card, index: i, from: 'hand', entry });
   });
+  // Quick-Play Spells from the hand, in your own turn, with a free Spell & Trap Zone.
+  const me = room && pending.board ? (pending.board === 'hostBoard' ? room.opponent : room.host) : null;
+  const freeZone = [1, 2, 3, 4, 5].some((z) => !exists(cardIn((board.st || [])[z])));
+  if (me && duel && duel.turnPlayer === me && freeZone) {
+    (board.hand || []).forEach((card, i) => {
+      if (!card || card.race !== 'Quick-Play' || ACTIVATION_RESPONSES[card.name] || !chainEffects(card).length) return;
+      if (room && lockedOut(room, card)) return;
+      out.push({ key: `hand:${i}:${card.id}`, card, index: i, from: 'hand', entry: null, generic: true });
+    });
+  }
   // Face-up Xyz Monsters (Evolzar Dolkka): enough materials, face-up, not negated, either turn.
   for (const i of [1, 2, 3, 4, 5]) {
     const card = cardIn((board.m1 || [])[i]);
@@ -157,9 +193,15 @@ export function applyActivationWindow(previous, next) {
   if (duel.result || p.turn !== duel.turn) return { ...next, duel: { ...duel, pendingActivation: null } };
   if (was && was.at === p.at) return next;
   if ((Array.isArray(p.chain) && p.chain.length) || p.summon) return next; // applyChainRule
-  if (findActivationResponses({ board: next[other(p.board)], duel, pending: p, room: next }).length) return next;
-  return { ...next, duel: { ...duel, pendingActivation: null, activationAnswer: { at: p.at, by: null, negated: false } } };
+  if (asksAlways(next, other(p.board)) || findActivationResponses({ board: next[other(p.board)], duel, pending: p, room: next }).length) return next;
+  return { ...next, duel: { ...duel, pendingActivation: null, activationAnswer: { at: p.at, by: null, negated: false }, reveal: revealOf(p) } };
 }
+// Whether the player of that board asked to be asked every time (room.alwaysAsk).
+export function asksAlways(room, board) {
+  const name = room && (board === 'hostBoard' ? room.host : room.opponent);
+  return !!(name && room.alwaysAsk && room.alwaysAsk[name]);
+}
+const revealOf = (p) => ({ by: p.by, name: p.name, id: p.id, kind: p.kind, zone: p.zone, index: p.index, at: p.at, ...(p.target ? { target: p.target } : {}) });
 
 const copyBoard = (b) => ({ ...b, m1: [...(b.m1 || [])], st: [...(b.st || [])], graveyard: [...(b.graveyard || [])], hand: [...(b.hand || [])], banishedZone: [...(b.banishedZone || [])] });
 
@@ -218,7 +260,7 @@ export function linkFor({ option, by, board, turn, under }) {
   return {
     by, board, kind: activationKind(option.card), name: option.card.name, id: option.card.id,
     zone: option.from === 'hand' ? 'hand' : option.from === 'm1' ? 'monsters' : 'spelltraps', index: option.index, at: Math.max(Date.now(), (under.at || 0) + 1), turn,
-    response: option.card.name, chain: [...chain, below],
+    response: option.card.name, chain: [...chain, below], ...(option.generic ? { generic: true } : {}),
   };
 }
 
@@ -275,30 +317,44 @@ export function applyChainRule(previous, next) {
   const was = previous && previous.duel && previous.duel.pendingActivation;
   const fresh = !(was && was.at === p.at);
   // A Summon response (Bottomless Trap Hole) is the first link of a Chain of its own.
-  const stuck = (chain.length || p.summon) && fresh && !findActivationResponses({ board: next[other(p.board)], duel: next.duel, pending: p, room: next }).length;
+  const stuck = (chain.length || p.summon) && fresh && !asksAlways(next, other(p.board)) && !findActivationResponses({ board: next[other(p.board)], duel: next.duel, pending: p, room: next }).length;
   // Naturia Beast's cost, the top cards of its player's Deck: the server sends them (settleReturns),
   // when the link is added.
   const millCost = fresh && p.response && ACTIVATION_RESPONSES[p.response] && ACTIVATION_RESPONSES[p.response].mill;
   if (millCost) next = { ...next, [p.board]: { ...next[p.board], returning: [...(next[p.board].returning || []), { mill: millCost }] } };
   if (!p.passed && !stuck) return next;
+  if (p.resolving) return next; // a generic link's player is carrying it out
   const links = [...chain, p];
   const boards = { hostBoard: next.hostBoard, guestBoard: next.guestBoard };
-  const negated = links.map(() => false);
+  const negatedAt = new Set(p.negatedLinks || []);
+  const resolved = new Set(p.resolved || []);
   const events = [];
   const used = [];
+  const ev = next.duel.event;
+  const before = ev ? (Array.isArray(ev) ? ev : [ev]) : [];
+  // The other player never saw this link (they couldn't respond to it): their screen shows it.
+  const reveal = stuck ? { reveal: revealOf(p) } : {};
   for (let i = links.length - 1; i >= 1; i--) {
-    if (negated[i]) continue;
     const link = links[i];
+    if (resolved.has(link.at)) continue;
+    resolved.add(link.at);
+    if (negatedAt.has(link.at)) continue;
+    if (link.generic) {
+      // Its player's screen carries it out, then the Chain goes on (pendingActivation.resolved).
+      const waiting = { ...p, passed: true, resolving: link.at, resolved: [...resolved].filter((at) => at !== link.at), negatedLinks: [...negatedAt] };
+      return { ...next, ...boards, duel: { ...next.duel, pendingActivation: waiting, ...reveal, event: [...before, ...events] } };
+    }
     const target = links[i - 1];
     const entry = ACTIVATION_RESPONSES[link.response];
     if (!entry || link.board === target.board) continue;
     const r = resolveResponse({ entry, target, owner: boards[link.board], targetBoard: boards[target.board], names: { owner: link.by } });
     boards[link.board] = r.owner;
     boards[target.board] = r.targetBoard;
-    negated[i - 1] = true;
+    negatedAt.add(target.at);
     events.push({ by: link.by, kind: 'negatedActivation', name: link.response, target: target.name });
     if (entry.oncePerTurn) used.push({ by: link.by, key: `xyzResponse:${link.id}`, turn: next.duel.turn });
   }
+  const negated = links.map((l) => negatedAt.has(l.at));
   // A Summon response at the bottom that wasn't negated: it resolves (the server does it, as
   // there's no one waiting to carry it out).
   const base = links[0];
@@ -312,12 +368,11 @@ export function applyChainRule(previous, next) {
       events.push({ by: base.by, kind: 'summonResponse', name: base.response, destroyed: r.destroyed, banish: !!entry.banish });
     }
   }
-  if (!events.length) events.push({ by: next[BOARD_OF[other(p.board)]] || null, kind: 'noActivationResponse' });
-  const ev = next.duel.event;
-  const before = ev ? (Array.isArray(ev) ? ev : [ev]) : [];
+  if (!events.length && links.length === 1) events.push({ by: next[BOARD_OF[other(p.board)]] || null, kind: 'noActivationResponse' });
+  // Which link negated the bottom one: the one right above it.
   const answer = { at: links[0].at, by: links[1] ? links[1].by : null, negated: negated[0], ...(negated[0] ? { name: links[1].response } : {}) };
   const usedNow = used.length ? { used: [...(next.duel.used || []).filter((u) => u && (u.duel || u.turn === next.duel.turn)), ...used] } : {};
-  return { ...next, ...boards, duel: { ...next.duel, ...usedNow, pendingActivation: null, activationAnswer: answer, event: [...before, ...events] } };
+  return { ...next, ...boards, duel: { ...next.duel, ...usedNow, ...reveal, pendingActivation: null, activationAnswer: answer, event: [...before, ...events] } };
 }
 
 // "Neither player can activate cards or effects in response to this card's activation" (Super

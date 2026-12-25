@@ -131,7 +131,9 @@ export function applySummonWindow(previous, next) {
   const board = summons[0].board;
   const mine = summons.filter((s) => s.board === board);
   const pending = { by: mine[0].by, board, summons: mine.map(({ board: _, by: __, ...s }) => s), turn: duel.turn, at: Date.now() };
-  if (!findSummonResponses({ board: next[other(board)], duel, pending, room: next }).length) return next;
+  const name = other(board) === 'hostBoard' ? next.host : next.opponent;
+  const always = !!(name && next.alwaysAsk && next.alwaysAsk[name]);
+  if (!always && !findSummonResponses({ board: next[other(board)], duel, pending, room: next }).length) return next;
   return { ...next, duel: { ...duel, pendingSummon: pending } };
 }
 

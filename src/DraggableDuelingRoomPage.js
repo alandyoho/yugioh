@@ -15,7 +15,7 @@ import BattleDialog from "./DuelingRoomPageComponents/BattleDialog"
 import AttackResponse from "./DuelingRoomPageComponents/AttackResponse"
 import SummonResponse from "./DuelingRoomPageComponents/SummonResponse"
 import ActivationResponse from "./DuelingRoomPageComponents/ActivationResponse"
-import { findActivationResponses, payResponse, linkFor, activationKind, unanswerable, discardFits } from "../server/shared/activation-responses"
+import { findActivationResponses, payResponse, linkFor, activationKind, unanswerable, discardFits, chainEffects } from "../server/shared/activation-responses"
 import { lockedOut } from "../server/shared/lockdown"
 import { resolveUpkeep } from "../server/shared/upkeep"
 import { findSummonResponses, paySummonResponse, summonLink } from "../server/shared/summon-responses"
@@ -24,7 +24,9 @@ import { handTrapProblem, handTrapLock, maxxDraws } from "../server/shared/hand-
 import { swapProblem, swappable, choiceFor } from "../server/shared/creature-swap"
 import { SPECIAL_CARDS, namedMaterials, VIRUS_TRIBUTE, virusTributes, skipsDraw, extraNormalSummon, FUTURE_FUSION } from "../server/shared/special-flips"
 import { fieldRuleProblems } from "../server/shared/field-rules"
-import { findResponses, applyResponse, applyModifiers } from "../server/shared/attack-responses"
+import { findResponses, applyResponse, applyModifiers, aimsAtAttacker, aimOf } from "../server/shared/attack-responses"
+import CardReveal from "./DuelingRoomPageComponents/CardReveal"
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boostTargets, canBoost, battleStats } from "../server/shared/stats"
 import { findBattleTricks, useBattleTrick } from "../server/shared/battle-tricks"
 import DamageStepDialog from "./DuelingRoomPageComponents/DamageStepDialog"
@@ -293,6 +295,8 @@ class DraggableDuelingRoomPage extends Component {
                     if (thisBoard) this.refreshDeckIfChanged(room)
                     if (seenBefore && sameDuel && !undone) this.watchForHandTraps(seenBefore, room)
                     if (thisBoard && room.duel && room.duel.pendingChoice) this.answerChoice(room)
+                    if (thisBoard && sameDuel) this.watchChain(room)
+                    if (thisBoard) this.syncAlwaysAsk(room)
                     if (thisBoard && room.duel && room.duel.keepGroup && room.duel.keepGroup[thisBoard]) this.answerKeepGroup(room)
                     if (rematchStarted) this.setState({ showDrawOrder: false, deckDrawOrder: null, mainDeckPopupVisible: false, extraDeckPopupVisible: false, graveyardPopupVisible: false, banishedZonePopupVisible: false }, () => this.initialDraw())
                     const myBoard = room[thisBoard]
@@ -606,7 +610,7 @@ class DraggableDuelingRoomPage extends Component {
     }
     // While an effect is being carried out (costs paid, cards picked), duel.resolving says so: the
     // bot waits for it before its next move, so its turn doesn't go on (or end) under your effect.
-    runEffect = async (card, effect, self) => {
+    runEffect = async (card, effect, self, options = {}) => {
         if (this.runningEffect) return
         const attackStep = attackStepProblem(effect, this.state.duel, this.props.user.username)
         if (attackStep) { Alert.alert(card.name, attackStep); return }
@@ -614,7 +618,7 @@ class DraggableDuelingRoomPage extends Component {
         this.resolvingAt = at
         this.updateDuel({ "duel.resolving": { by: this.props.user.username, name: card.name, at } }).catch(() => { })
         try {
-            return await this.runEffectSteps(card, effect, self)
+            return await this.runEffectSteps(card, effect, self, options)
         } finally {
             this.runningEffect = false
             if (this.resolvingAt === at) {
@@ -624,7 +628,7 @@ class DraggableDuelingRoomPage extends Component {
         }
     }
 
-    runEffectSteps = async (card, effect, self) => {
+    runEffectSteps = async (card, effect, self, { chained = false } = {}) => {
         if (this.runningEffect) return
         const me = this.props.user.username
         const limited = this.limitProblem(card, effect, self)
@@ -660,7 +664,8 @@ class DraggableDuelingRoomPage extends Component {
             if (noCounters) throw stop(noCounters)
             const noRoom = tokenRoom({ mine, theirs, steps: effect.steps })
             if (noRoom) throw stop(`There's no room to ${noRoom.charAt(0).toLowerCase()}${noRoom.slice(1)}.`)
-            let asked = false
+            // A Chain link resolving (Book of Moon chained to Sakuretsu Armor) was answered already.
+            let asked = chained
             for (const [stepIndex, written] of effect.steps.entries()) {
                 // "up to the number of HERO monsters you control": counted now.
                 const step = withCount(written, mine)
@@ -1609,11 +1614,101 @@ class DraggableDuelingRoomPage extends Component {
     // ---- answering an activation (server/shared/activation-responses.js) ----
     // Before your card's effect: the server answers at once when the other player has nothing
     // that could negate it; otherwise this waits for their answer. Returns duel.activationAnswer.
-    askActivation = async (card, self) => {
+    // ---- the Chain, as each room update shows it (server/shared/activation-responses.js) ----
+    // A card your opponent activated that resolved at once (you couldn't respond): shown here.
+    // A link of yours the Chain stopped at (a Quick-Play Spell or a Trap you chained): carried
+    // out here, then the Chain goes on.
+    watchChain = (room) => {
+        const me = this.props.user.username
+        const duel = room.duel || {}
+        const reveal = duel.reveal
+        if (reveal && reveal.at && reveal.by !== me && reveal.at !== this.revealSeen) {
+            const first = this.revealSeen === undefined
+            this.revealSeen = reveal.at
+            // Not one from before this screen opened.
+            if (!first || Date.now() - reveal.at < 60000) this.setState({ reveal })
+        } else if (this.revealSeen === undefined) this.revealSeen = (reveal && reveal.at) || null
+        const p = duel.pendingActivation
+        if (!p || !p.resolving || duel.result) return
+        const link = [...(p.chain || []), p].find(l => l.at === p.resolving)
+        if (!link || link.by !== me || this.resolvingLink === link.at) return
+        this.resolvingLink = link.at
+        setTimeout(() => this.resolveChainLink(link), 300)
+    }
+    resolveChainLink = async (link) => {
+        const finish = () => {
+            const p = this.state.duel && this.state.duel.pendingActivation
+            if (!p || p.resolving !== link.at) return
+            return this.updateDuel({ "duel.pendingActivation.resolving": null, "duel.pendingActivation.resolved": [...(p.resolved || []), link.at] }).catch(() => { })
+        }
+        try {
+            await this.waitForRoom(s => !this.runningEffect, 20000)
+            const b = this.state[this.state.thisBoard]
+            const slot = b && b.st[link.index]
+            const card = slot && slot.card ? slot.card : slot
+            if (!card || !card.exists || card.id !== link.id) {
+                Alert.alert(link.name, "It isn't on the field any more, so it does nothing.")
+                return
+            }
+            const effects = chainEffects(card)
+            let effect = effects[0]
+            if (effects.length > 1) {
+                const i = await this.askChoice(card.name, "Which effect?", effects.map(e => e.steps.map(st => describeStep(st)).join(", then ")))
+                effect = effects[i == null ? 0 : i]
+            }
+            if (!effect) return
+            await this.runEffect(card, effect, { side: "mine", zone: "spelltraps", index: link.index, id: card.id, card }, { chained: true })
+        } catch (e) {
+            Alert.alert(link.name, (e && e.message) || "Couldn't carry it out.")
+        } finally {
+            await finish()
+        }
+    }
+    // Response windows (the duel menu): whether you're asked about every card your opponent
+    // activates and every monster they Summon. Kept on this phone; the room has it for the server.
+    syncAlwaysAsk = (room) => {
+        const me = this.props.user.username
+        if (this.alwaysAskLoaded === undefined) {
+            this.alwaysAskLoaded = false
+            AsyncStorage.getItem("always-ask").then(v => {
+                this.alwaysAskLoaded = true
+                this.setState({ alwaysAsk: v === "true" }, () => this.lastRoom && this.syncAlwaysAsk(this.lastRoom))
+            }).catch(() => { this.alwaysAskLoaded = true })
+            return
+        }
+        if (!this.alwaysAskLoaded) return
+        const inRoom = !!(room.alwaysAsk && room.alwaysAsk[me])
+        if (inRoom !== !!this.state.alwaysAsk && this.alwaysAskWriting !== !!this.state.alwaysAsk) {
+            this.alwaysAskWriting = !!this.state.alwaysAsk
+            this.updateDuel({ [`alwaysAsk.${me}`]: !!this.state.alwaysAsk }).catch(() => { this.alwaysAskWriting = undefined })
+        }
+    }
+    setAlwaysAsk = (on) => {
+        AsyncStorage.setItem("always-ask", on ? "true" : "false").catch(() => { })
+        this.setState({ alwaysAsk: on }, () => this.lastRoom && this.syncAlwaysAsk(this.lastRoom))
+    }
+    // A card on either side of the field, in a hand or a pile, by its id (the card an activation
+    // names), or null.
+    cardById = (id) => {
+        if (id == null) return null
+        for (const b of [this.state.hostBoard, this.state.guestBoard]) {
+            if (!b) continue
+            for (const slot of [...(b.m1 || []), ...(b.st || [])]) {
+                const c = slot && slot.card ? slot.card : slot
+                if (c && c.exists && c.id === id) return c
+            }
+            for (const key of ["graveyard", "banishedZone", "hand"]) {
+                const c = (b[key] || []).find(x => x && x.id === id)
+                if (c) return c
+            }
+        }
+        return null
+    }
+    askActivation = async (card, self, target) => {
         const { duel, thisBoard, opponent } = this.state
         if (!duel || duel.result || !opponent || unanswerable(card)) return { negated: false }
         const at = Date.now()
-        const pending = { by: this.props.user.username, board: thisBoard, kind: activationKind(card), name: card.name, id: card.id, zone: self ? self.zone : null, index: self ? self.index : null, at, turn: duel.turn }
+        const pending = { by: this.props.user.username, board: thisBoard, kind: activationKind(card), name: card.name, id: card.id, zone: self ? self.zone : null, index: self ? self.index : null, at, turn: duel.turn, ...(target ? { target } : {}) }
         try { await this.updateDuel({ "duel.pendingActivation": pending, "duel.activationAnswer": null }) } catch (e) { return { negated: false } }
         const answered = s => !!(s.duel && s.duel.activationAnswer && s.duel.activationAnswer.at === at)
         for (;;) {
@@ -1653,6 +1748,30 @@ class DraggableDuelingRoomPage extends Component {
             const keys = await this.pickCards({ title: option.card.name, question: `Banish ${entry.banishFromGY} cards from your graveyard`, options, n: entry.banishFromGY, upTo: false })
             if (!keys) return
             banish = options.filter(o => keys.includes(o.key)).map(o => o.card.id)
+        }
+        // A Quick-Play Spell or a Trap chained: face-up in its zone (one from the hand goes to a free
+        // Spell & Trap Zone), carried out when the Chain resolves down to it. Not while an effect of
+        // yours is being carried out on this screen (it would have to wait for itself).
+        if (option.generic) {
+            if (this.runningEffect) return Alert.alert(option.card.name, "Finish the effect you're carrying out first.")
+            const board = this.state[thisBoard]
+            const st = [...board.st]
+            let index = option.index
+            let hand = board.hand
+            if (option.from === "hand") {
+                index = [1, 2, 3, 4, 5].find(z => { const c = st[z] && st[z].card ? st[z].card : st[z]; return !(c && c.exists) })
+                if (index == null) return Alert.alert(option.card.name, "You have no free Spell & Trap Zone.")
+                hand = board.hand.filter(c => !(c && c.id === option.card.id))
+            }
+            st[index] = { ...option.card, exists: true, set: false, user: me }
+            this.setState({ answeringActivation: true })
+            try {
+                const link = linkFor({ option: { ...option, from: "st", index }, by: me, board: thisBoard, turn: duel.turn, under: p })
+                await this.updateDuel({ [`${thisBoard}.st`]: st, [`${thisBoard}.hand`]: hand, "duel.pendingActivation": link })
+            } catch (e) {
+                Alert.alert(`Couldn't use ${option.card.name}`, e.message)
+            } finally { this.setState({ answeringActivation: false }) }
+            return
         }
         this.setState({ answeringActivation: true })
         try {
@@ -1728,7 +1847,7 @@ class DraggableDuelingRoomPage extends Component {
         const d = (s.duel && !s.duel.result && s.duel) || {}
         return !!((d.pendingActivation && d.pendingActivation.by !== me) || (d.pendingSummon && d.pendingSummon.by !== me)
             || (!exceptAttack && d.pendingAttack && (d.pendingAttack.by !== me || d.pendingAttack.status === "damageStep"))
-            || s.actionPick || s.equipPick || s.boostPick || s.examinePopupVisible || s.mainDeckPopupVisible || s.graveyardPopupVisible
+            || s.reveal || s.actionPick || s.equipPick || s.boostPick || s.examinePopupVisible || s.mainDeckPopupVisible || s.graveyardPopupVisible
             || s.banishedZonePopupVisible || s.extraDeckPopupVisible)
     }
     componentDidUpdate(prevProps, prevState) {
@@ -1846,11 +1965,64 @@ class DraggableDuelingRoomPage extends Component {
     // The defender uses a card against the pending attack (see server/shared/attack-responses.js).
     // A listed card's effect is carried out; any other card is only moved (flipped, discarded,
     // banished), and the defender finishes it by hand, then continues or stops the attack.
-    useResponse = async (option) => {
+    useResponse = async (picked) => {
         const me = this.props.user.username
-        const { duel } = this.state
-        const { pending, attackerBoard, defenderBoard } = this.pendingAttackCards()
+        let option = picked
+        let { pending, attackerBoard, defenderBoard } = this.pendingAttackCards()
         if (!pending || this.state.answeringAttack) return
+        // A card the app carries out (Sakuretsu Armor, Mirror Force): activating it starts a Chain.
+        // It's turned face-up, your opponent may respond to it (Trap Jammer, Book of Moon), then
+        // it resolves.
+        let attackOver = false
+        const declared = pending
+        const boards = { attackerBoard, defenderBoard }
+        if (option.entry) {
+            const card = { ...option.card, set: false }
+            const zone = option.from === "st" ? "spelltraps" : option.from === "m1" ? "monsters" : option.from
+            this.setState({ answeringAttack: true })
+            let answer = { negated: false }
+            try {
+                if (option.from === "st") {
+                    const st = [...this.state[defenderBoard].st]
+                    st[option.index] = card
+                    await this.updateDuel({ [`${defenderBoard}.st`]: st, "duel.event": { by: me, kind: "responded" } })
+                }
+                answer = await this.askActivation(card, { zone, index: option.index }, aimOf(option.entry, pending.attackerName))
+                await this.waitForRoom(s => !(s.duel && s.duel.pendingActivation), 3000)
+            } finally { this.setState({ answeringAttack: false }) }
+            const toGraveyard = async (extra = {}) => {
+                const b = this.state[defenderBoard]
+                const fields = { ...extra }
+                const gone = { ...card, exists: false, set: false, defensePosition: false }
+                const slot = option.from === "st" ? b.st[option.index] : null
+                const here = slot && slot.card ? slot.card : slot
+                if (here && here.exists && here.id === card.id) {
+                    const st = [...b.st]
+                    st[option.index] = { card: { defenseMode: false, exists: false } }
+                    Object.assign(fields, { [`${defenderBoard}.st`]: st, [`${defenderBoard}.graveyard`]: [...b.graveyard, gone] })
+                } else if (option.from === "hand" && b.hand.some(c => c && c.id === card.id)) {
+                    Object.assign(fields, { [`${defenderBoard}.hand`]: b.hand.filter(c => !(c && c.id === card.id)), [`${defenderBoard}.graveyard`]: [...b.graveyard, gone] })
+                }
+                if (Object.keys(fields).length) await this.updateDuel(fields).catch(() => { })
+            }
+            if (answer.negated) return toGraveyard()
+            pending = this.state.duel && this.state.duel.pendingAttack
+            ;({ attackerBoard, defenderBoard } = boards)
+            const now = pending && this.state[attackerBoard] && this.state[attackerBoard].m1[pending.attackerIndex]
+            const attacker = now && now.card ? now.card : now
+            attackOver = !pending || !attacker || !attacker.exists || attacker.id !== pending.attackerId || !!attacker.set || !!attacker.defensePosition
+            if (attackOver && aimsAtAttacker(option.entry)) {
+                // The attack is over before it resolved (Book of Moon turned the attacker face-down):
+                // a card that does something to "the attacking monster" does nothing.
+                const events = [{ by: me, kind: "fizzled", name: card.name }]
+                if (pending) events.push({ by: me, kind: "stopped" })
+                return toGraveyard({ "duel.event": events, ...(pending ? { "duel.pendingAttack": null } : {}) })
+            }
+            // Mirror Force and the like still resolve with the attack over (then it ends).
+            if (!pending) pending = declared
+            option = { ...option, card }
+        }
+        const { duel } = this.state
         // A set Spell/Trap or a face-up monster the app has no attack rule for, but whose effect it
         // can carry out (Enemy Controller): flipped face-up here, then used like any other time
         // (costs, targets, "until the End Phase", and a Quick-Play Spell to the graveyard after).
@@ -1864,13 +2036,14 @@ class DraggableDuelingRoomPage extends Component {
             }
         }
         const events = []
-        if (pending.status !== "responding") events.push({ by: me, kind: "responded" })
+        if (pending.status !== "responding" && !(picked.entry && picked.from === "st")) events.push({ by: me, kind: "responded" })
         // A set card that stays face-up is logged as activated already; one that left at once isn't.
         const leftAtOnce = option.from === "st" && !(r.defender.st[option.index] && r.defender.st[option.index].exists && !r.defender.st[option.index].set)
-        if (!runsEffect && (option.from !== "st" || leftAtOnce)) events.push({ by: me, kind: "usedCard", name: option.card.name, from: option.from })
-        if (r.stop || r.attackerGone) {
+        // A set card turned face-up when it was activated is logged already.
+        if (!runsEffect && (option.from !== "st" || leftAtOnce) && !(picked.entry && picked.from === "st")) events.push({ by: me, kind: "usedCard", name: option.card.name, from: option.from })
+        if (r.stop || r.attackerGone || attackOver) {
             fields["duel.pendingAttack"] = null
-            events.push({ by: me, kind: r.attackerGone ? "attackerGone" : "stopped" })
+            if (this.state.duel && this.state.duel.pendingAttack) events.push({ by: me, kind: r.attackerGone ? "attackerGone" : "stopped" })
         } else {
             fields["duel.pendingAttack.status"] = "responding"
             if (Object.keys(r.modifiers).length) fields["duel.pendingAttack.modifiers"] = { ...(pending.modifiers || {}), ...r.modifiers }
@@ -3726,6 +3899,7 @@ class DraggableDuelingRoomPage extends Component {
                         const mine = pending.by === this.props.user.username
                         return <ActivationResponse
                             pending={pending}
+                            card={this.cardById(pending.id)}
                             role={mine ? "activator" : "responder"}
                             otherName={pending.by === this.state.host ? this.state.opponent : this.state.host}
                             busy={this.state.answeringActivation}
@@ -3733,6 +3907,7 @@ class DraggableDuelingRoomPage extends Component {
                             onUse={this.useActivationResponse}
                             onPass={this.passActivation} />
                     })()}
+                    <CardReveal reveal={this.state.reveal} card={this.state.reveal ? this.cardById(this.state.reveal.id) : null} onClose={() => this.setState({ reveal: null })} />
                     {(() => {
                         const pending = this.state.duel && !this.state.duel.result && this.state.duel.pendingSummon
                         if (!pending) return null
@@ -3791,7 +3966,7 @@ class DraggableDuelingRoomPage extends Component {
                         players={{ me: { name: this.props.user.username, lifePoints: this.state[thisBoard].lifePoints }, them: { name: (this.state.opponentData && this.state.opponentData.username) || "Opponent", lifePoints: this.state[thatBoard].lifePoints } }}
                         onApply={this.applyLifePoints}
                         onClose={() => this.setState({ lifePointsCalculator: null })} />}
-                    {this.state.opponent ? <DuelStatus duel={this.state.duel} me={this.props.user.username} busy={this.state.advancingPhase || !!(this.state.duel && this.state.duel.pendingAttack)} onNextPhase={this.nextPhase} onReplay={() => this.setState({ replayVisible: true })} onSurrender={this.surrender} onLeave={this.leaveDuel} rematch={this.state.rematch || []} onRematch={this.requestRematch} rival={this.state.host === this.props.user.username ? this.state.opponent : this.state.host} /> : null}
+                    {this.state.opponent ? <DuelStatus duel={this.state.duel} me={this.props.user.username} busy={this.state.advancingPhase || !!(this.state.duel && this.state.duel.pendingAttack)} onNextPhase={this.nextPhase} onReplay={() => this.setState({ replayVisible: true })} onSurrender={this.surrender} onLeave={this.leaveDuel} rematch={this.state.rematch || []} onRematch={this.requestRematch} alwaysAsk={!!this.state.alwaysAsk} onAlwaysAsk={this.setAlwaysAsk} rival={this.state.host === this.props.user.username ? this.state.opponent : this.state.host} /> : null}
                     <Animated.View ref={v => this.waitingForOpponentView = v} style={{ backgroundColor: 'black', opacity: this.waitingForOpponentViewOpacity, position: 'absolute', left: 0, top: 0, right: 0, height: Dimensions.get("window").height * 12 / 32, zIndex: 20, justifyContent: "center", alignItems: "center" }}>
                         {!this.state.inviteDeclined && <ActivityIndicator color={"#FFF"} size={"large"} />}
                         {this.state.host === this.props.user.username && this.state.invited && !this.state.opponent ? (

@@ -11,7 +11,7 @@
 // Defense Position, and ends its turn. Its decisions are in scripts/bot-brain.js, and follow
 // the same rules code as the duel screen (card restrictions, card effects). It writes the room the same way the drag-and-drop duel screen
 // does. It stops when the duel is over or the host leaves (room deleted).
-import { findResponses, applyResponse, applyModifiers } from '../shared/attack-responses.js';
+import { findResponses, applyResponse, applyModifiers, aimsAtAttacker, aimOf } from '../shared/attack-responses.js';
 import { needsProblem } from '../shared/card-actions.js';
 import { describeStep, leavesAfterUse, usedAlready, useEntry, triggeredEffects, usedWhileUp, markWhileUp, triggerOf, parseActions } from '../shared/card-actions.js';
 import { findTriggers } from '../shared/triggers.js';
@@ -106,7 +106,7 @@ async function waitOnSummon() {
   let told = false;
   for (let i = 0; !roomGone && !over(); i++) {
     const top = latest && latest.duel && latest.duel.pendingActivation;
-    if (top && top.by === HOST && top.at !== answeringActivation) {
+    if (top && top.by === HOST && !top.passed && top.at !== answeringActivation) {
       answeringActivation = top.at;
       try { await answerActivation(top); } catch (err) { log('Answering the Chain failed:', err.message); }
       latest = (await getDoc(api, 'rooms', HOST)) || latest;
@@ -123,16 +123,16 @@ async function waitOnSummon() {
 // out when the monster is worth it (1500+ ATK, or Torrential Tribute with you ahead on monsters).
 // Before the bot's card's effect: you may negate it (duel.pendingActivation; the server
 // answers at once when you have nothing that could). True when it was negated.
-async function negatedByYou(card, self) {
+async function negatedByYou(card, self, target) {
   const duel = latest.duel;
   if (!duel || duel.result || unanswerable(card)) return false;
   const at = Date.now();
   const zone = self && self.zone;
-  await api.update('rooms', HOST, { 'duel.pendingActivation': { by: BOT, board: 'guestBoard', kind: activationKind(card), name: card.name, id: card.id, zone, index: self ? self.index : null, at, turn: duel.turn }, 'duel.activationAnswer': null });
+  await api.update('rooms', HOST, { 'duel.pendingActivation': { by: BOT, board: 'guestBoard', kind: activationKind(card), name: card.name, id: card.id, zone, index: self ? self.index : null, at, turn: duel.turn, ...(target ? { target } : {}) }, 'duel.activationAnswer': null });
   let told = false;
   for (let i = 0; !roomGone && !over(); i++) {
     const top = latest.duel && latest.duel.pendingActivation;
-    if (top && top.by === HOST && top.at !== answeringActivation) {
+    if (top && top.by === HOST && !top.passed && top.at !== answeringActivation) {
       answeringActivation = top.at;
       try { await answerActivation(top); } catch (err) { log('Answering the Chain failed:', err.message); }
       latest = (await getDoc(api, 'rooms', HOST)) || latest;
@@ -190,7 +190,7 @@ async function waitForTheirEffect() {
     if (!r || r.by !== HOST || Date.now() - (Number(r.at) || 0) > RESOLVING_LIMIT || over()) break;
     if (!waited) { waited = true; log(`Waiting for you to finish ${r.name || 'your effect'}...`); }
     const activation = duel.pendingActivation;
-    if (activation && activation.by === HOST && activation.at !== answeringActivation) {
+    if (activation && activation.by === HOST && !activation.passed && activation.at !== answeringActivation) {
       answeringActivation = activation.at;
       try { await answerActivation(activation); } catch (err) { log('Answering the activation failed:', err.message); }
     }
@@ -946,6 +946,14 @@ async function playTurn(duel) {
       while (!roomGone && !over() && latest.duel && latest.duel.pendingAttack) {
         await sleep(1000);
         if (++ticks % 3 === 0) await checkRoom();
+        // Your response to the attack started a Chain the bot could answer (Trap Jammer).
+        const top = latest.duel && latest.duel.pendingActivation;
+        if (top && top.by === HOST && !top.passed && top.at !== answeringActivation) {
+          answeringActivation = top.at;
+          try { await answerActivation(top); } catch (err) { log('Answering the Chain failed:', err.message); }
+          latest = (await getDoc(api, 'rooms', HOST)) || latest;
+          continue;
+        }
         const p = latest.duel && latest.duel.pendingAttack;
         if (p && p.by === BOT && p.status === 'damageStep') {
           try { await finishOwnAttack(); } catch (err) { log('The Damage Step failed:', err.message); }
@@ -990,12 +998,12 @@ const resolveAgainstBot = (attacker, target, modifiers, ctx) => applyModifiers(b
 
 async function answerAttack(pending) {
   const done = (...kinds) => ({ 'duel.pendingAttack': null, 'duel.event': kinds.map((kind) => ({ by: BOT, kind })) });
-  const host = latest.hostBoard;
+  let host = latest.hostBoard;
   const attacker = host.m1[pending.attackerIndex];
   if (!attacker?.exists || attacker.id !== pending.attackerId) return patch(done('attackerGone'));
   await sleep(2000); // a moment to "think"
 
-  const me = latest.guestBoard;
+  let me = latest.guestBoard;
   const target = pending.targetIndex == null ? null : me.m1[pending.targetIndex];
   if (pending.targetIndex != null && (!target?.exists || target.id !== pending.targetId)) return patch(done('targetGone'));
   // The monsters with their current ATK/DEF, as a face-up monster (a face-down target is flipped).
@@ -1008,7 +1016,55 @@ async function answerAttack(pending) {
   };
   const hurts = (() => { const { a, t } = statsOf(latest); const r = resolveAgainstBot(a, t, {}, { attackerBoard: latest.hostBoard, defenderBoard: me, turn: latest.duel.turn }); return r.damageToDefender > 0 || r.targetDestroyed; })();
   const options = findResponses({ board: me, duel: latest.duel, pending }).filter((o) => o.entry && !lockedOut(latest, o.card));
-  const option = options.find(STOPS) || (hurts ? options.find((o) => o.entry.modifiers) : null);
+  let option = options.find(STOPS) || (hurts ? options.find((o) => o.entry.modifiers) : null);
+  let attackOver = false;
+
+  // Activating it starts a Chain: a set card is turned face-up, and you may respond to it (Trap
+  // Jammer, Book of Moon...) before it resolves.
+  if (option) {
+    const card = { ...option.card, set: false };
+    if (option.from === 'st') {
+      const st = [...me.st];
+      st[option.index] = card;
+      await patch({ 'guestBoard.st': st });
+    }
+    const zone = option.from === 'st' ? 'spelltraps' : option.from === 'm1' ? 'monsters' : option.from;
+    const negated = await negatedByYou(card, { zone, index: option.index }, aimOf(option.entry, attacker.name));
+    latest = (await getDoc(api, 'rooms', HOST)) || latest;
+    me = latest.guestBoard;
+    host = latest.hostBoard;
+    const leave = (fields = {}) => {
+      // A card that was negated, or has nothing left to do, goes to the graveyard (one in the hand too).
+      const gone = (c) => ({ ...c, exists: false, set: false, defensePosition: false });
+      if (option.from === 'st' && me.st[option.index]?.exists && me.st[option.index].id === card.id) {
+        const st = [...me.st]; st[option.index] = { card: { defenseMode: false, exists: false } };
+        Object.assign(fields, { 'guestBoard.st': st, 'guestBoard.graveyard': [...me.graveyard, gone(card)] });
+      } else if (option.from === 'hand' && me.hand.some((c) => c && c.id === card.id)) {
+        Object.assign(fields, { 'guestBoard.hand': me.hand.filter((c) => !(c && c.id === card.id)), 'guestBoard.graveyard': [...me.graveyard, gone(card)] });
+      }
+      return fields;
+    };
+    const still = latest.duel && latest.duel.pendingAttack;
+    const attackerNow = host.m1[pending.attackerIndex];
+    attackOver = !still || !attackerNow?.exists || attackerNow.id !== pending.attackerId || !!attackerNow.set || !!attackerNow.defensePosition;
+    if (negated) {
+      log(`${option.card.name} was negated.`);
+      const fields = leave();
+      if (Object.keys(fields).length) await patch(fields);
+      option = null;
+      if (!still) return;
+    } else if (attackOver && aimsAtAttacker(option.entry)) {
+      // The attack is over before it resolves (Book of Moon turned the attacker face-down): a card
+      // that does something to "the attacking monster" does nothing (the Sakuretsu Armor ruling).
+      log(`${option.card.name} had nothing left to do.`);
+      const fields = leave({ 'duel.event': { by: BOT, kind: 'fizzled', name: option.card.name } });
+      if (still) Object.assign(fields, { 'duel.pendingAttack': null });
+      if (still) fields['duel.event'] = [fields['duel.event'], { by: BOT, kind: attackerNow?.exists && attackerNow.id === pending.attackerId ? 'stopped' : 'attackerGone' }];
+      return patch(fields);
+    } else {
+      option = { ...option, card };
+    }
+  }
 
   let modifiers = {};
   let defender = me;
@@ -1017,7 +1073,9 @@ async function answerAttack(pending) {
     const r = applyResponse({ option, defender: me, attacker: host, pending, defenderName: BOT, attackerName: HOST, turn: latest.duel.turn });
     const events = [{ by: BOT, kind: 'responded' }];
     const stays = option.from === 'st' && r.defender.st[option.index]?.exists && !r.defender.st[option.index].set;
-    if (option.from !== 'st' || !stays) events.push({ by: BOT, kind: 'usedCard', name: option.card.name, from: option.from });
+    // A set card was turned face-up when it was activated (logged then).
+    if (option.from !== 'st' && option.from !== 'hand') events.push({ by: BOT, kind: 'usedCard', name: option.card.name, from: option.from });
+    else if (option.from === 'hand' && !stays) events.push({ by: BOT, kind: 'usedCard', name: option.card.name, from: option.from });
     const fields = { 'duel.event': events };
     for (const key of ['m1', 'st', 'hand', 'graveyard', 'banishedZone', 'lifePoints']) {
       fields[`guestBoard.${key}`] = r.defender[key];
@@ -1025,9 +1083,9 @@ async function answerAttack(pending) {
     }
     if (r.endBattle && latest.duel.phase === 'battle') fields['duel.phase'] = 'main2';
     log(`Used ${option.card.name} against ${attacker.name}.`);
-    if (r.stop || r.attackerGone) {
+    if (r.stop || r.attackerGone || attackOver) {
       Object.assign(fields, { 'duel.pendingAttack': null });
-      fields['duel.event'].push({ by: BOT, kind: r.attackerGone ? 'attackerGone' : 'stopped' });
+      if (latest.duel && latest.duel.pendingAttack) fields['duel.event'].push({ by: BOT, kind: r.attackerGone ? 'attackerGone' : 'stopped' });
       return patch(fields);
     }
     await patch(fields);
@@ -1116,7 +1174,7 @@ while (!roomGone && !over() && turns < TURNS) {
   const duel = latest.duel;
   if (!duel) continue;
   const activation = duel.pendingActivation;
-  if (activation && activation.by === HOST && activation.at !== answeringActivation) {
+  if (activation && activation.by === HOST && !activation.passed && activation.at !== answeringActivation) {
     answeringActivation = activation.at;
     try { await answerActivation(activation); } catch (err) { log('Answering the activation failed:', err.message); }
     latest = (await getDoc(api, 'rooms', HOST)) || latest;

@@ -52,6 +52,13 @@ export const RESPONSES = {
   'Number 39: Utopia': { from: 'm1', stop: true, after: 'detach', detach: 1 },
 };
 
+// The cards that do something to "the attacking monster" (or use its ATK): once the attack is
+// over before they resolve (Book of Moon chained to Sakuretsu Armor turned the attacker
+// face-down), they do nothing. Mirror Force and the like still resolve.
+export const aimsAtAttacker = (entry) => !!(entry && (entry.destroy === 'attacker' || entry.banishAttacker || entry.returnAttacker || entry.attackerLoses || entry.damageByAtk || entry.gainByAtk || entry.stop));
+// How the activation reads to the attacking player.
+export const aimOf = (entry, attackerName) => (aimsAtAttacker(entry) ? `targeting ${attackerName}` : `against the attack of ${attackerName}`);
+
 // A short plain-language summary of what an automated card will do.
 export function describeResponse(entry) {
   const parts = [];

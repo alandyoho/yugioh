@@ -1,12 +1,15 @@
 import React, { Component } from "react"
 import { View, Text, Modal, TouchableOpacity, StyleSheet, Dimensions, ScrollView, Image } from "react-native"
 import CardPreview from "./CardPreview"
-import { describeActivationResponse } from "../../server/shared/activation-responses"
+import { describeActivationResponse, chainEffects } from "../../server/shared/activation-responses"
+import { describeStep } from "../../server/shared/card-actions"
 import { colors, radius } from '../ui/theme';
 
 // A card's effect waiting for the other player's answer (room.duel.pendingActivation; see
-// server/shared/activation-responses.js). The responder sees their set cards that could
-// negate it; the player using it sees a banner until the answer comes.
+// server/shared/activation-responses.js). The responder sees the card that was activated (tap it
+// to read it), what it targets, and their cards that could respond: ones that negate it, and
+// Quick-Play Spells and Traps to chain (carried out as the Chain resolves). The player using it
+// sees a banner until the answer comes. While the Chain resolves, both see which link is next.
 
 const imageOf = (card) => (card.card_images && card.card_images[0] && card.card_images[0].image_url_small) || card.image_url_small || null
 const KIND = { spell: "a Spell Card", trap: "a Trap Card", monster: "a monster's effect" }
@@ -14,8 +17,17 @@ const KIND = { spell: "a Spell Card", trap: "a Trap Card", monster: "a monster's
 export default class ActivationResponse extends Component {
     state = { preview: null }
     render() {
-        const { pending, role, otherName, options = [], onUse, onPass, busy } = this.props
+        const { pending, role, otherName, options = [], onUse, onPass, busy, card } = this.props
         if (!pending) return null
+        const links = [...(pending.chain || []), pending]
+        const resolvingLink = pending.resolving ? links.find(l => l.at === pending.resolving) : null
+        if (pending.passed || resolvingLink) {
+            return (
+                <View style={styles.banner} pointerEvents="box-none">
+                    <Text style={styles.bannerText}>{resolvingLink ? `Resolving the Chain: ${resolvingLink.by} carries out ${resolvingLink.name}…` : "Resolving the Chain…"}</Text>
+                </View>
+            )
+        }
         if (role === "activator") {
             return (
                 <View style={styles.banner} pointerEvents="box-none">
@@ -23,14 +35,22 @@ export default class ActivationResponse extends Component {
                 </View>
             )
         }
+        const picture = card && imageOf(card)
         return (
             <Modal visible transparent animationType="fade" onRequestClose={() => { }}>
                 <View style={styles.dim}>
                     <View style={styles.box}>
                         <Text style={styles.title}>{pending.response ? `Chain Link ${(pending.chain || []).length + 1}` : "Activation"}</Text>
-                        <Text style={styles.heading}>{pending.response ? `${pending.by} responded with ${pending.name}.` : `${pending.by} activated ${pending.name} (${KIND[pending.kind] || "a card"}).`}</Text>
+                        <TouchableOpacity disabled={!card} onPress={() => this.setState({ preview: card })} style={styles.activated} accessibilityLabel={`Read ${pending.name}`}>
+                            {picture ? <Image source={{ uri: picture }} style={styles.activatedImage} /> : null}
+                            <View style={{ flex: 1 }}>
+                                <Text style={styles.heading}>{pending.response ? `${pending.by} responded with ${pending.name}.` : `${pending.by} activated ${pending.name} (${KIND[pending.kind] || "a card"}).`}</Text>
+                                {pending.target ? <Text style={styles.target}>{pending.target.charAt(0).toUpperCase() + pending.target.slice(1)}.</Text> : null}
+                                {card ? <Text style={styles.readIt}>Tap to read it.</Text> : null}
+                            </View>
+                        </TouchableOpacity>
                         {(pending.chain || []).length > 0 && <Text style={styles.chain}>{`Chain: ${[...pending.chain.map(l => l.name), pending.name].join(" → ")}`}</Text>}
-                        <Text style={styles.listTitle}>Cards you could use</Text>
+                        <Text style={styles.listTitle}>{options.length ? "Cards you could use" : "You have nothing that can respond."}</Text>
                         <ScrollView style={styles.list}>
                             {options.map(option => (
                                 <TouchableOpacity key={option.key} disabled={busy} onPress={() => onUse(option)} onLongPress={() => this.setState({ preview: option.card })} delayLongPress={350} style={[styles.option, busy && styles.off]} accessibilityLabel={`Use ${option.card.name}`}>
@@ -38,7 +58,7 @@ export default class ActivationResponse extends Component {
                                     <View style={{ flex: 1 }}>
                                         <Text style={styles.optionName}>{option.card.name}</Text>
                                         <Text style={styles.optionWhere}>{option.from === "hand" ? "In your hand" : option.from === "m1" ? "On your field" : "Set card"}</Text>
-                                        <Text style={styles.optionText} numberOfLines={2}>{option.entry ? `Carried out for you: ${describeActivationResponse(option.entry)}.` : "Flips it face-up; you carry out its effect."}</Text>
+                                        <Text style={styles.optionText} numberOfLines={2}>{option.entry ? `Carried out for you: ${describeActivationResponse(option.entry)}.` : option.generic ? `Chain it: ${(chainEffects(option.card)[0] || { steps: [] }).steps.map(st => describeStep(st)).join(", then ")}. It resolves first.` : "Flips it face-up; you carry out its effect."}</Text>
                                     </View>
                                 </TouchableOpacity>
                             ))}
@@ -62,7 +82,11 @@ const styles = {
         box: { width: "90%", maxWidth: 400, backgroundColor: colors.white, borderRadius: radius.card, padding: 16 },
         title: { fontSize: 24, fontWeight: "800", color: colors.text },
         chain: { fontSize: 13, color: colors.textMuted, marginBottom: 6 },
-        heading: { fontSize: 16, fontWeight: "800", marginTop: 4, marginBottom: 8 },
+        heading: { fontSize: 16, fontWeight: "800", marginTop: 4, marginBottom: 4 },
+        activated: { flexDirection: "row", alignItems: "center", marginBottom: 6 },
+        activatedImage: { width: 64, height: 93, marginRight: 10, borderRadius: 3, backgroundColor: colors.surfaceAlt },
+        target: { fontSize: 14, color: colors.text, marginBottom: 2 },
+        readIt: { fontSize: 12, color: colors.accent, fontWeight: "700" },
         button: { marginTop: 10, borderRadius: radius.control, minHeight: 48, justifyContent: "center", alignItems: "center" },
         primary: { backgroundColor: colors.accent },
         off: { opacity: 0.5 },
