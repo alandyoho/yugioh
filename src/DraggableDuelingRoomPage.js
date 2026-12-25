@@ -1996,6 +1996,34 @@ class DraggableDuelingRoomPage extends Component {
         if (this.dialogShown(prevState) && !this.dialogShown(this.state)) this.dialogClosedAt = Date.now()
         if (!prevState.promptsQueued && this.state.promptsQueued && this.dialogShown(this.state)) this.responseHiddenAt = Date.now()
     }
+    // ---- one window at a time: the card reveal and the response questions ----
+    // On iOS, closing a window also closes any window opened on top of it, and React isn't told: a
+    // response question opened over the card reveal disappeared for good when the reveal was
+    // closed, and the attack waited forever. So only one of them is on screen at a time: the one
+    // that's up stays up, and the other waits until it has closed (and a moment more, for iOS to
+    // finish closing it).
+    responseWanted = () => {
+        const d = this.state.duel
+        if (!d || this.state.promptsQueued) return false
+        return !!(d.pendingAttack || (!d.result && (d.pendingActivation || d.pendingSummon)))
+    }
+    frontWindow = () => {
+        const now = Date.now()
+        if (this.windowUp === "reveal" && !this.state.reveal) this.windowUp = null
+        if (this.windowUp === "response" && !this.responseWanted()) this.windowUp = null
+        if (this.windowWas && !this.windowUp) {
+            this.windowWas = null
+            this.windowFreeAt = now + 650
+            clearTimeout(this.windowTimer)
+            this.windowTimer = setTimeout(() => this.forceUpdate(), 700)
+        }
+        if (!this.windowUp && now >= (this.windowFreeAt || 0)) {
+            if (this.state.reveal) this.windowUp = "reveal"
+            else if (this.responseWanted()) this.windowUp = "response"
+        }
+        if (this.windowUp) this.windowWas = this.windowUp
+        return this.windowUp
+    }
     dialogsSettled = () => this.waitForRoom(() => Date.now() - (this.dialogClosedAt || 0) > 700, 3000)
     askChoice = async (title, message, answers) => {
         await this.dialogsSettled()
@@ -3914,6 +3942,7 @@ class DraggableDuelingRoomPage extends Component {
     }
     componentWillUnmount() {
         clearTimeout(this.botInviteTimer)
+        clearTimeout(this.windowTimer)
         if (this.windowSizeListener) this.windowSizeListener.remove()
         if (this.appStateListener) this.appStateListener.remove()
         this.stopListeningToRoom()
@@ -4020,6 +4049,7 @@ class DraggableDuelingRoomPage extends Component {
         const draggableCardOnFieldProps = { canDeclareAttack: this.canDeclareAttack, isOverOpponent: this.isOverOpponent, onAttackHover: this.setAttackHover, declareAttack: this.declareAttack, storedCards: this.props.storedCards, manageCardOnField: this.manageCardOnField, raiseSelectedZone: this.raiseSelectedZone, lowerSelectedZone: this.lowerSelectedZone, clearZoneBackgrounds: this.clearZoneBackgrounds, highlightClosestZone: this.highlightClosestZone, coords: coords, toggleHandZone: this.toggleHandZone, examineCard: this.examineCard, dismissExaminePopup: () => this.setState({ examinePopupVisible: false }), flipCardPosition: this.flipCardPosition }
         const HALFWIDTH = Dimensions.get("window").width / 2
         const myBoard = boardsRetrieved ? this.state[thisBoard] : null
+        const front = this.frontWindow()
         const token = { "user": this.props.user.username, "id": "token", "desc": "This card can be used as any Token.", "card_images": [{ "image_url": boardTokenPicture(myBoard, TOKEN_IMAGE), "image_url_small": boardTokenPicture(myBoard, TOKEN_IMAGE, "small") }] }
 
         return (
@@ -4032,7 +4062,7 @@ class DraggableDuelingRoomPage extends Component {
                     {this.state.attackHover && <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, height: Dimensions.get("window").height * 12 / 32, zIndex: 44, backgroundColor: "rgba(176,0,32,0.25)", borderWidth: 3, borderColor: "#B00020", justifyContent: "center", alignItems: "center" }}>
                         <Text style={{ color: "#FFF", fontSize: 26, fontWeight: "900", textShadowColor: "#000", textShadowRadius: 6 }}>Drop to attack</Text>
                     </View>}
-                    {boardsRetrieved && !this.state.promptsQueued && (() => {
+                    {boardsRetrieved && !this.state.promptsQueued && front === "response" && (() => {
                         const { pending, attacker, target, defenderName } = this.pendingAttackCards()
                         if (!pending) return null
                         const mine = pending.by === this.props.user.username
@@ -4058,7 +4088,7 @@ class DraggableDuelingRoomPage extends Component {
                             onUse={option => (option.trick ? this.useTrick(option) : this.useResponse(option))}
                             onAnswer={this.answerAttack} />
                     })()}
-                    {!this.state.promptsQueued && (() => {
+                    {!this.state.promptsQueued && front === "response" && (() => {
                         const pending = this.state.duel && !this.state.duel.result && this.state.duel.pendingActivation
                         if (!pending) return null
                         const mine = pending.by === this.props.user.username
@@ -4072,8 +4102,8 @@ class DraggableDuelingRoomPage extends Component {
                             onUse={this.useActivationResponse}
                             onPass={this.passActivation} />
                     })()}
-                    <CardReveal reveal={this.state.reveal} card={this.state.reveal ? this.cardById(this.state.reveal.id) : null} onClose={() => this.setState({ reveal: null })} />
-                    {!this.state.promptsQueued && (() => {
+                    <CardReveal reveal={front === "reveal" ? this.state.reveal : null} card={this.state.reveal ? this.cardById(this.state.reveal.id) : null} onClose={() => this.setState({ reveal: null })} />
+                    {!this.state.promptsQueued && front === "response" && (() => {
                         const pending = this.state.duel && !this.state.duel.result && this.state.duel.pendingSummon
                         if (!pending) return null
                         const me = this.props.user.username
