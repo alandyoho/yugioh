@@ -1,5 +1,6 @@
 import { levelOf } from "../../server/shared/card-actions"
 import { isSynchroMonster, isTuner, synchroRequirement } from "../../server/shared/extra-summon"
+import { materialBlock, otherMaterialProblems } from "../../server/shared/restrictions"
 export { isSynchroMonster, isTuner, synchroRequirement }
 // Synchro Summons. A Synchro Monster is Special Summoned from the Extra Deck by sending face-up
 // monsters you control to the graveyard: Tuners plus non-Tuners whose Levels add up exactly to
@@ -25,6 +26,10 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 // What's wrong with the chosen materials as a whole, as sentences (empty when they fit).
 export function synchroProblems(card, materials, requirement = synchroRequirement(card)) {
   const problems = [];
+  // Debris Dragon ("except for the Synchro Summon of a Dragon monster"), Ronintoadin.
+  for (const m of materials) { const block = materialBlock(m, 'synchro', card); if (block) problems.push(block); }
+  // Debris Dragon: "The other Synchro Material(s) cannot be Level 4."
+  problems.push(...otherMaterialProblems(materials, levelOf))
   const tuners = materials.filter(isTuner);
   const others = materials.length - tuners.length;
   if (tuners.length !== requirement.tuners) problems.push(`It needs ${plural(requirement.tuners, 'Tuner')}, and ${tuners.length} ${tuners.length === 1 ? 'is' : 'are'} chosen.`);

@@ -10,10 +10,10 @@
 //     the board is clearly better for it afterwards (valueOf)
 //   - it doesn't look at your face-down cards: a face-down monster is attacked only by a
 //     monster with 1500 or more ATK
-import { parseActions, candidates, applyStep, countOf, levelOf, parseWhich, matchesFilter, counterProblem, withCount } from '../shared/card-actions.js';
+import { parseActions, candidates, applyStep, countOf, levelOf, parseWhich, matchesFilter, counterProblem, withCount, fusionMaterials } from '../shared/card-actions.js';
 import { isSynchroMonster, isTuner, synchroRequirement, isXyzMonster, xyzRequirement } from '../shared/extra-summon.js';
 import { detach } from '../shared/xyz.js';
-import { summonProblems, attackProblems, applyRestrictions, inPlay, attacksAllowed } from '../shared/restrictions.js';
+import { summonProblems, attackProblems, applyRestrictions, inPlay, attacksAllowed, materialBlock } from '../shared/restrictions.js';
 
 export const SLOTS = [1, 2, 3, 4, 5];
 export const atk = (c) => Number(c && c.atk) || 0;
@@ -97,7 +97,8 @@ export function chooseExtraSummon({ me, them, extra = [] }) {
 // Levels add up to its Level.
 function materialSets(card, faceUp, me) {
   const c = (i) => cardIn(me.m1[i]);
-  const byAtk = [...faceUp].sort((a, b) => atk(c(a)) - atk(c(b)));
+  // Debris Dragon, Ronintoadin and the like: only the monsters that may be materials for this card.
+  const byAtk = [...faceUp].filter((i) => !materialBlock(c(i), isXyzMonster(card) ? 'xyz' : 'synchro', card)).sort((a, b) => atk(c(a)) - atk(c(b)));
   if (isXyzMonster(card)) {
     const req = xyzRequirement(card);
     if (!req.level) return [];
@@ -115,7 +116,9 @@ function materialSets(card, faceUp, me) {
   if (!level || req.tuners !== 1) return [];
   const sets = [];
   for (const t of byAtk.filter((i) => isTuner(c(i)) && (!req.tunerNames.length || req.tunerNames.includes(c(i).name)))) {
-    const others = byAtk.filter((i) => i !== t && !isTuner(c(i)));
+    // Debris Dragon: "The other Synchro Material(s) cannot be Level 4."
+    const notLevel = String(c(t).desc || '').match(/The other Synchro Materials?(?:\(s\))? cannot be Level (\d+)/i);
+    const others = byAtk.filter((i) => i !== t && !isTuner(c(i)) && !(notLevel && levelOf(c(i)) === Number(notLevel[1])));
     // Every group of non-Tuners (at most 4 of them on the field), smallest first.
     for (let mask = 1; mask < 1 << others.length; mask++) {
       const group = others.filter((_, k) => mask & (1 << k));
@@ -156,6 +159,11 @@ export function chooseFusion({ mine, extra = [], filter = {}, from = ['hand', 'm
     const c = cardIn(mine.m1[i]);
     if (self && self.zone === 'monsters' && self.index === i) continue;
     pool.push({ key: `mine:monsters:${i}`, card: c, side: 'mine', zone: 'monsters', index: i, rank: 1 });
+  }
+  // Miracle Fusion and the like: materials in the graveyard (used first) or banished (Parallel World Fusion).
+  for (const zone of ['graveyard', 'banished']) {
+    if (!from.includes(zone)) continue;
+    (mine[zone === 'banished' ? 'banishedZone' : zone] || []).forEach((c, index) => { if (c && /Monster/.test(c.type || '')) pool.push({ key: `mine:${zone}:${c.id}:${index}`, card: c, side: 'mine', zone, index, rank: 0 }); });
   }
   pool.sort((a, b) => a.rank - b.rank || atk(a.card) - atk(b.card));
   const options = [];
@@ -241,12 +249,34 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       continue;
     }
     // Polymerization: the strongest Fusion Monster whose materials it has, made from its weakest ones.
+    // Metamorphosis (Tribute 1, a Fusion Monster of its Level) and The Eye of Timaeus (a Fusion Monster
+    // that lists the target): the strongest match for its weakest monster.
+    if (step.do === 'fusion' && (step.materials.sameLevel || step.materials.listed)) {
+      const extra = (decks.extraDeck || []).filter((c) => /Fusion/.test(c.type || '') && !summonProblems(c, { how: 'special', from: 'extraDeck', boards: [mine] }).length);
+      const fits = (o, f) => (step.materials.sameLevel ? Number(f.level) === Number(o.card.level) && !o.card.set : fusionMaterials(f).text.includes(`"${o.card.name}"`));
+      const firstStep = step.materials.listed ? { do: 'move', pick: step.materials.target, to: 'graveyard' } : { do: 'move', pick: { from: ['monsters'], side: 'mine', filter: { kind: 'monster' }, n: 1 }, to: 'graveyard', cost: true, tribute: true };
+      let best = null;
+      for (const o of candidates({ mine, theirs, step: firstStep, self })) {
+        for (const f of extra) if (fits(o, f) && atk(f) > atk(o.card) && (!best || atk(f) - atk(o.card) > atk(best.f) - atk(best.o.card))) best = { o, f };
+      }
+      if (!best) return null;
+      const taken = await io.take('extraDeck', best.f);
+      if (!taken) return null;
+      const sent = applyStep({ mine, theirs, step: { ...firstStep, to: 'graveyard' }, picks: [best.o], me, opponent, turn, self });
+      const summoned = applyStep({ mine: sent.mine, theirs: sent.theirs, step: { do: 'move', pick: { from: ['extraDeck'], side: 'mine', filter: step.filter, n: 1 }, to: 'field' }, picks: [{ key: 'fusion', card: taken, side: 'mine', zone: 'taken', index: 0 }], me, opponent, position: 'attack', turn, self });
+      mine = summoned.mine;
+      theirs = summoned.theirs;
+      if (decks.extraDeck) decks.extraDeck = decks.extraDeck.filter((c, i) => i !== decks.extraDeck.findIndex((x) => x.id === taken.id));
+      done.push(step);
+      continue;
+    }
     if (step.do === 'fusion') {
       const plan = chooseFusion({ mine, extra: decks.extraDeck || [], filter: step.filter, from: step.materials.from, self });
       if (!plan) return null;
       const taken = await io.take('extraDeck', plan.card);
       if (!taken) return null;
-      const sent = applyStep({ mine, theirs, step: { do: 'move', pick: { from: step.materials.from, side: 'mine', filter: { kind: 'monster' }, n: plan.materials.length }, to: 'graveyard' }, picks: plan.materials, me, opponent, turn, self });
+      const sent = applyStep({ mine, theirs, step: { do: 'move', pick: { from: step.materials.from, side: 'mine', filter: { kind: 'monster' }, n: plan.materials.length }, to: step.materials.to || 'graveyard' }, picks: plan.materials, me, opponent, turn, self });
+      for (const { side, card: back } of sent.toDeck || []) if (side === 'mine') await io.put(/Fusion|Synchro|XYZ/.test(back.type || '') ? 'extraDeck' : 'mainDeck', back, 'shuffle');
       const strongest = Math.max(0, ...monsters(theirs).map((i) => cardIn(theirs.m1[i])).filter((c) => !c.set).map(atk));
       const summoned = applyStep({ mine: sent.mine, theirs: sent.theirs, step: { do: 'move', pick: { from: ['extraDeck'], side: 'mine', filter: step.filter, n: 1 }, to: 'field', ...(step.endPhase ? { endPhase: step.endPhase } : {}) },
         picks: [{ key: 'fusion', card: taken, side: 'mine', zone: 'taken', index: 0 }], me, opponent, position: atk(taken) >= strongest ? 'attack' : 'defense', turn, self });

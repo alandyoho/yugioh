@@ -37,6 +37,11 @@ export const SPECIAL_CARDS = {
   'Crush Card Virus': { zone: 'st', text: "Tribute 1 DARK monster with 1000 or less ATK; your opponent takes no damage until the end of the next turn, and the monsters with 1500 or more ATK in their hand and on their field are destroyed" },
   'Eradicator Epidemic Virus': { zone: 'st', text: "Tribute 1 DARK monster with 2500 or more ATK and declare Spell or Trap; destroy those in your opponent's hand and on their field, and in what they draw until the end of their 3rd turn" },
   'Deck Devastation Virus': { zone: 'st', text: "Tribute 1 DARK monster with 2000 or more ATK; destroy the monsters with 1500 or less ATK in your opponent's hand and on their field, and in what they draw until the end of their 3rd turn" },
+  // Your own draws and Summons this turn.
+  'Double Summon': { zone: 'st', text: 'You can conduct 2 Normal Summons/Sets this turn' },
+  'Reckless Greed': { zone: 'st', text: 'Draw 2 cards and skip your next 2 Draw Phases' },
+  'Magical Mallet': { zone: 'st', text: 'Shuffle any number of cards from your hand into your Deck, then draw that many' },
+  'Into the Void': { zone: 'st', text: 'With 3 or more cards in your hand: draw 1, then discard your whole hand in the End Phase' },
   'Trishula, Dragon of the Ice Barrier': { zone: 'm1', oncePerTurn: true, text: "When this card is Synchro Summoned: banish up to 1 card each from your opponent's hand (at random), field and graveyard" },
   'Thestalos the Firestorm Monarch': { zone: 'm1', oncePerTurn: true, text: "When this card is Tribute Summoned: discard 1 random card from your opponent's hand; a monster also inflicts its Level x 100 damage" },
   'Elemental HERO Prisma': { zone: 'm1', oncePerTurn: true, text: 'Reveal 1 Fusion Monster from your Extra Deck and send 1 of its listed Fusion Materials from your Deck to the graveyard: this card takes its name until the End Phase' },
@@ -53,6 +58,13 @@ export const virusHits = (kind, c) => !!c && (kind === 'spell' ? /Spell/.test(c.
   : kind === 'strong' ? /Monster/.test(c.type || '') && (Number(c.atk) || 0) >= 1500 : kind === 'weak' ? /Monster/.test(c.type || '') && (Number(c.atk) || 0) <= 1500 : false);
 // "neither player takes damage" (One Day of Peace) / "your opponent takes no damage" (Crush Card
 // Virus): duel.noDamage = [{ user, until }], kept by the server (src/rules.js).
+// Reckless Greed: the turns whose Draw Phase this player skips (duel.skipDraws).
+export const skipsDraw = (duel, user) => !!(duel && Array.isArray(duel.skipDraws) && duel.skipDraws.some((x) => x && x.user === user && x.turns.includes(duel.turn)));
+// Double Summon: a second Normal Summon or Set this turn (duel.extraNormal).
+export const extraNormalSummon = (duel, user) => !!(duel && duel.extraNormal && duel.extraNormal.user === user && duel.extraNormal.turn === duel.turn);
+// Exodia: the five pieces in one hand.
+export const EXODIA = ['Exodia the Forbidden One', 'Right Leg of the Forbidden One', 'Left Leg of the Forbidden One', 'Right Arm of the Forbidden One', 'Left Arm of the Forbidden One'];
+export const hasExodia = (hand) => EXODIA.every((n) => (hand || []).some((c) => c && c.name === n));
 export const takesNoDamage = (duel, user) => !!(duel && Array.isArray(duel.noDamage) && duel.noDamage.some((x) => x && x.user === user && duel.turn <= x.until));
 export const isSpecialCard = (card) => !!(card && Object.prototype.hasOwnProperty.call(SPECIAL_CARDS, card.name));
 export function specialCardEffect(card) {

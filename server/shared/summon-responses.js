@@ -56,6 +56,8 @@ export function describeSummonResponse(entry) {
 // as effects and the duel screen's Special Summon do, or it's a Token or an Extra Deck or Ritual
 // Monster), or a Set monster turned face-up in Attack Position (a Flip Summon). Not monsters
 // taken over.
+const GOD_SUMMON = /When Normal Summoned, (?:other )?cards and effects cannot be activated/i;
+
 export function summonsIn(previous, next) {
   const out = [];
   if (!previous || !next || !previous.duel || !next.duel || previous.duel.startedAt !== next.duel.startedAt) return out;
@@ -122,7 +124,9 @@ export function applySummonWindow(previous, next) {
   }
   const ev = duel.event;
   if ((Array.isArray(ev) ? ev : [ev]).some((e) => e && e.kind === 'undo')) return next;
-  const summons = summonsIn(previous, next);
+  // The Egyptian Gods: "This card's Normal Summon cannot be negated. When Normal Summoned, (other)
+  // cards and effects cannot be activated." No window opens for them.
+  const summons = summonsIn(previous, next).filter((s) => !(s.how === 'normal' && GOD_SUMMON.test(String((cardIn(((next[s.board] || {}).m1 || [])[s.index]) || {}).desc || ''))));
   if (!summons.length) return next;
   const board = summons[0].board;
   const mine = summons.filter((s) => s.board === board);

@@ -19,11 +19,11 @@ import { findSummonResponses, paySummonResponse, summonLink } from '../shared/su
 import { findActivationResponses, payResponse, linkFor, activationKind, unanswerable, discardFits } from '../shared/activation-responses.js';
 import { lockedOut } from '../shared/lockdown.js';
 import { resolveUpkeep } from '../shared/upkeep.js';
-import { phaseProblem, summonProblems } from '../shared/restrictions.js';
+import { phaseProblem, summonProblems, monsterEffectsBlocked } from '../shared/restrictions.js';
 import { lockProblems, effectActions, NAME_LOCK } from '../shared/turn-locks.js';
 import { HAND_TRAPS, handTrapEffect, handTrapProblem, handTrapLock, maxxDraws } from '../shared/hand-traps.js';
 import { choiceFor, swappable } from '../shared/creature-swap.js';
-import { namedMaterials, VIRUS_TRIBUTE, virusTributes } from '../shared/special-flips.js';
+import { namedMaterials, VIRUS_TRIBUTE, virusTributes, skipsDraw } from '../shared/special-flips.js';
 import { SLOTS, atk, battle, chooseSummon, chooseExtraSummon, usableEffect, planEffect, runEffect, chooseAttack, choosePositionChanges } from './bot-brain.js';
 import { withCurrentStats, battleStats } from '../shared/stats.js';
 import { findBattleTricks, useBattleTrick } from '../shared/battle-tricks.js';
@@ -279,6 +279,9 @@ async function useSpecial(card, name, self) {
     const gy = [...(latest.hostBoard.graveyard || [])].sort((a, b) => worth(b) - worth(a))[0];
     if (gy) request.gy = gy.id;
   }
+  // Magical Mallet: its weakest half of the hand goes back. Into the Void: only with 3 or more cards.
+  if (name === 'Magical Mallet') { const hand = latest.guestBoard.hand || []; request.choice = weakest(hand, Math.floor(hand.length / 2)); }
+  if (name === 'Into the Void' && (latest.guestBoard.hand || []).length < 3) return;
   if (VIRUS_TRIBUTE[name]) {
     const own = virusTributes(name, latest.guestBoard).sort((a, b) => worth(a.c) - worth(b.c));
     if (!own.length) return;
@@ -432,6 +435,8 @@ async function useHandTrap(card) {
 // using this effect, or Summoning this monster this way ('normal', 'set' or 'special').
 function effectBlocked(card, effect) {
   const problems = lockProblems(latest, BOT, { kind: 'activate', card });
+  const fiend = monsterEffectsBlocked(card, [latest.guestBoard, latest.hostBoard]);
+  if (fiend && fiend.id !== card.id) problems.push(`${fiend.name} stops monster effects`);
   for (const kind of effectActions(effect)) {
     problems.push(...lockProblems(latest, BOT, { kind }));
     if (kind === 'special') problems.push(...summonProblems({ name: 'a monster', type: 'Effect Monster' }, { how: 'special', boards: [latest.guestBoard, latest.hostBoard], duel: latest.duel, username: BOT }).filter((p) => /^You activated/.test(p)));
@@ -765,7 +770,10 @@ async function playTurn(duel) {
   await refreshDeck();
 
   // Draw Phase: the player going first doesn't draw on turn 1.
-  if (!firstTurn && duel.drawnTurn !== duel.turn) {
+  if (!firstTurn && duel.drawnTurn !== duel.turn && skipsDraw(duel, BOT)) {
+    await patch({ 'duel.drawnTurn': duel.turn });
+    log('Skipped the Draw Phase (Reckless Greed).');
+  } else if (!firstTurn && duel.drawnTurn !== duel.turn) {
     const drew = await deckRequest('draw');
     botDeck = drew.mainDeck || botDeck;
     if (!drew.drawn) {

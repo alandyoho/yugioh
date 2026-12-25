@@ -11,6 +11,8 @@
 // A swapped monster keeps its owner (card.user) and has controlTaken; card.noPositionTurn stops
 // it changing position this turn.
 
+import { controlCanSwitch } from './restrictions.js';
+
 const SLOTS = [1, 2, 3, 4, 5];
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
 const exists = (c) => !!(c && c.exists);
@@ -21,7 +23,8 @@ export const isCreatureSwap = (card) => !!(card && CREATURE_SWAP_TEXT.test(Strin
 export const creatureSwapEffect = (card) => ({ text: card.desc, steps: [{ do: 'swap' }], note: null, from: ['spelltraps'] });
 
 // The monsters a player can give: face-up or face-down, in their Monster Zones.
-export const swappable = (board) => SLOTS.filter((i) => exists(cardIn(board && board.m1 && board.m1[i]))).map((index) => ({ index, card: cardIn(board.m1[index]) }));
+// Not one whose control can't switch while it's face-up (Horus the Black Flame Dragon LV4).
+export const swappable = (board) => SLOTS.filter((i) => exists(cardIn(board && board.m1 && board.m1[i])) && controlCanSwitch(cardIn(board.m1[i]))).map((index) => ({ index, card: cardIn(board.m1[index]) }));
 
 // Why it can't be used now, or null: both players need a monster.
 export function swapProblem(room, board) {
@@ -47,6 +50,10 @@ export function applyCreatureSwap(previous, next) {
   const theirs = cardIn(next[theirBoard].m1[a.index]);
   const ev = duel.event;
   const before = ev ? (Array.isArray(ev) ? ev : [ev]) : [];
+  if (!controlCanSwitch(mine) || !controlCanSwitch(theirs)) {
+    const stuck = !controlCanSwitch(mine) ? mine : theirs;
+    return { ...next, duel: { ...duel, pendingChoice: null, event: [...before, { by: p.by, kind: 'effect', name: p.name, steps: [`Control of ${stuck.name} can't switch, so nothing was switched`] }] } };
+  }
   if (!exists(mine) || mine.id !== p.mine.id || !exists(theirs) || theirs.id !== a.id) {
     return { ...next, duel: { ...duel, pendingChoice: null, event: [...before, { by: p.by, kind: 'effect', name: p.name, steps: ["The monsters weren't there any more, so nothing was switched"] }] } };
   }

@@ -258,6 +258,32 @@ function applySpecialCard({ name, room, mine, sides, meBoard, username, them, re
     if (!drawFirst) for (const side of sides) draw(side, n);
     return { text: `${said.join('; ')}${drawFirst ? '' : `; then each player drew ${n}`}` };
   }
+  if (name === 'Double Summon') {
+    room.duel = { ...(room.duel || {}), extraNormal: { user: username, turn } };
+    return { text: `${username} can Normal Summon or Set twice this turn` };
+  }
+  if (name === 'Reckless Greed') {
+    draw(sides[0], 2);
+    // Your next 2 Draw Phases: your next two turns.
+    const next = room.duel && room.duel.turnPlayer === username ? turn + 2 : turn + 1;
+    room.duel = { ...(room.duel || {}), skipDraws: [...((room.duel && room.duel.skipDraws) || []).filter((x) => x && x.turns.some((t) => t >= turn)), { user: username, turns: [next, next + 2] }] };
+    return { text: `${username} drew 2 cards and skips their next 2 Draw Phases` };
+  }
+  if (name === 'Magical Mallet') {
+    const ids = new Set(Array.isArray(request.choice) ? request.choice : []);
+    const back = (b.hand || []).filter((c) => c && ids.has(c.id));
+    b.hand = (b.hand || []).filter((c) => !(c && ids.has(c.id)));
+    mine.mainDeck = shuffle([...mine.mainDeck, ...back.map(fromDeck)], random);
+    sides[0].deck = mine;
+    draw(sides[0], back.length);
+    return { text: `${username} shuffled ${back.length} card${back.length === 1 ? '' : 's'} into their Deck and drew ${back.length}` };
+  }
+  if (name === 'Into the Void') {
+    if ((b.hand || []).length < 3) throw new DeckError(409, 'You need 3 or more cards in your hand.');
+    draw(sides[0], 1);
+    room.duel = { ...(room.duel || {}), endDiscard: [...((room.duel && room.duel.endDiscard) || []).filter((x) => x && x.turn >= turn), { user: username, turn }] };
+    return { text: `${username} drew 1 card, and discards their whole hand in this End Phase` };
+  }
   if (name === 'One Day of Peace') {
     for (const side of sides) draw(side, 1);
     room.duel = { ...(room.duel || {}), noDamage: [...((room.duel && room.duel.noDamage) || []).filter((x) => x && x.until >= turn), ...sides.map((s) => ({ user: s.user, until: turn + 1, name }))] };

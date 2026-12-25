@@ -22,7 +22,7 @@ import { findSummonResponses, paySummonResponse, summonLink } from "../server/sh
 import { lockProblems, effectActions, NAME_LOCK } from "../server/shared/turn-locks"
 import { handTrapProblem, handTrapLock, maxxDraws } from "../server/shared/hand-traps"
 import { swapProblem, swappable, choiceFor } from "../server/shared/creature-swap"
-import { SPECIAL_CARDS, namedMaterials, VIRUS_TRIBUTE, virusTributes } from "../server/shared/special-flips"
+import { SPECIAL_CARDS, namedMaterials, VIRUS_TRIBUTE, virusTributes, skipsDraw, extraNormalSummon } from "../server/shared/special-flips"
 import { fieldRuleProblems } from "../server/shared/field-rules"
 import { findResponses, applyResponse, applyModifiers } from "../server/shared/attack-responses"
 import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boostTargets, canBoost, battleStats } from "../server/shared/stats"
@@ -38,7 +38,7 @@ import PickCardsDialog from "./DuelingRoomPageComponents/PickCardsDialog"
 import ReplayDialog from "./DuelingRoomPageComponents/ReplayDialog"
 import StatBadge from "./DuelingRoomPageComponents/StatBadge"
 import { canAttack, resolveBattle, battleWrite } from "./utils/battle"
-import { attackProblems, attacksDirectly, phaseProblem, summonProblems, locksFromUsing, activeLocks, describeRestrictions, tributeBlock, attacksAllowed } from "../server/shared/restrictions"
+import { attackProblems, attacksDirectly, phaseProblem, summonProblems, locksFromUsing, activeLocks, describeRestrictions, tributeBlock, attacksAllowed, monsterEffectsBlocked } from "../server/shared/restrictions"
 import RestrictionTag from "./DuelingRoomPageComponents/RestrictionTag"
 import SideMenu from "./ComplexComponents/SideMenuWithButton"
 import CustomSideMenu from "./SideMenu"
@@ -58,7 +58,7 @@ const isTrapCard = (card) => !!(card && /Trap/.test(card.type || "") && !/Monste
 const trapActivatesFromHand = (card) => /activate this card from your hand/i.test((card && card.desc) || "")
 import { isXyzMonster, xyzRequirement, countText, materialProblem, asMaterials } from './utils/xyz';
 import { tributesNeeded, canSkipTributes, asTributed, noTributeAtk, noAttackWhenSummonedFromHand } from './utils/tribute';
-import { isRitualMonster, isRitualSpell, spellFits, findRitualSpell, ritualRequirement, ritualProblems, levelSum, requirementWords } from './utils/ritual';
+import { isRitualMonster, isRitualSpell, spellFits, findRitualSpell, ritualRequirement, ritualProblems, levelSum, requirementWords, ritualFromDeck } from './utils/ritual';
 import { positionProblems, nextPosition, changeName } from './utils/position';
 import { isSynchroMonster, isTuner, synchroRequirement, synchroMaterialProblem, synchroProblems, levelTotal, requirementText } from './utils/synchro';
 import { colors, radius } from './ui/theme';
@@ -543,7 +543,11 @@ class DraggableDuelingRoomPage extends Component {
         }
         return true
     }
-    pickCards = (props) => new Promise(resolve => this.setState({ actionPick: { ...props, resolve } }))
+    pickCards = (props) => new Promise(resolve => this.setState({ actionPick: { ...props, resolve } })).then(keys => { this.noteTargets(props.options, keys); return keys })
+    // The face-up monsters an effect targets, for Spirit Reaper (see runEffect).
+    noteTargets = (options, keys) => {
+        if (keys && this.effectTargets) this.effectTargets.push(...(options || []).filter(o => o.targeted && keys.includes(o.key) && o.zone === "monsters"))
+    }
     finishPick = (keys) => {
         const pick = this.state.actionPick
         this.setState({ actionPick: null })
@@ -634,6 +638,7 @@ class DraggableDuelingRoomPage extends Component {
         let mine = this.state[thisBoard]
         let theirs = this.state[thatBoard]
         const done = []
+        this.effectTargets = []
         // Cancelling before anything but its costs happened gives the costs back (counters, LP,
         // materials, cards from the field or hand), not ones that took cards from the Deck.
         const start = { mine, theirs }
@@ -676,13 +681,41 @@ class DraggableDuelingRoomPage extends Component {
                     // Choose the Fusion Monster, then its materials; the materials go to the graveyard.
                     const look = { mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, self }
                     const fusionStep = { do: "move", pick: { from: ["extraDeck"], side: "mine", filter: step.filter, n: 1 }, to: "field", ...(step.endPhase ? { endPhase: step.endPhase } : {}) }
-                    const fusions = candidates({ ...look, step: fusionStep })
+                    let fusions = candidates({ ...look, step: fusionStep })
                     if (!fusions.length) throw stop("You have no Fusion Monster in your Extra Deck for this.")
+                    // Metamorphosis and The Eye of Timaeus: one monster first (the Tribute, or the target), then
+                    // a Fusion Monster that matches it (its Level, or a material it lists).
+                    let firstPick = null
+                    if (step.materials.sameLevel || step.materials.listed) {
+                        const firstStep = step.materials.listed
+                            ? { do: "move", pick: step.materials.target, to: "graveyard" }
+                            : { do: "move", pick: { from: ["monsters"], side: "mine", filter: { kind: "monster" }, n: 1 }, to: "graveyard", cost: true, tribute: true }
+                        const fits = (o, f) => step.materials.sameLevel ? Number(f.card.level) === Number(o.card.level) && !o.card.set : fusionMaterials(f.card).text.includes(`"${o.card.name}"`)
+                        const firsts = candidates({ ...look, step: firstStep }).filter(o => fusions.some(f => fits(o, f)))
+                        if (!firsts.length) throw stop(step.materials.sameLevel ? "You control no face-up monster with the same Level as a Fusion Monster in your Extra Deck." : "You control no monster that a Fusion Monster in your Extra Deck lists as a material.")
+                        const firstKeys = await this.pickCards({ title: card.name, question: step.materials.sameLevel ? "Tribute which monster?" : "Target which monster?", options: firsts, n: 1, upTo: false })
+                        if (!firstKeys) throw stop(null)
+                        firstPick = { ...firsts.find(o => firstKeys.includes(o.key)) }
+                        fusions = fusions.filter(f => fits(firstPick, f))
+                    }
                     const fusionKeys = await this.pickCards({ title: card.name, question: "Which Fusion Monster?", options: fusions, n: 1, upTo: false })
                     if (!fusionKeys) throw stop(null)
                     const fusion = { ...fusions.find(o => fusionKeys.includes(o.key)) }
                     const need = fusionMaterials(fusion.card)
-                    const materialStep = { do: "move", pick: { from: step.materials.from, side: step.materials.side, filter: { kind: "monster" }, n: need.count, upTo: false }, to: "graveyard" }
+                    const materialStep = { do: "move", pick: { from: step.materials.from, side: step.materials.side, filter: { kind: "monster" }, n: need.count, upTo: false }, to: step.materials.to || "graveyard", ...(step.materials.tribute ? { tribute: true, cost: true } : {}) }
+                    if (firstPick) {
+                        const taken = await this.deckOp("take", { pile: "extraDeck", id: fusion.card.id })
+                        if (!taken.card) throw stop(`${fusion.card.name} isn't in your Extra Deck any more.`)
+                        mine = { ...mine, hand: taken.hand, graveyard: taken.graveyard }
+                        const sent = applyStep({ mine, theirs, step: { ...materialStep, pick: { ...materialStep.pick, n: 1 } }, picks: [firstPick], me, opponent: them })
+                        const position = await this.askPosition(fusion.card.name)
+                        const summoned = applyStep({ mine: sent.mine, theirs: sent.theirs, step: fusionStep, picks: [{ ...fusion, card: taken.card, zone: "taken" }], me, opponent: them, position, turn: this.state.duel && this.state.duel.turn })
+                        await this.writeBoards(summoned.mine, summoned.theirs, { mine, theirs })
+                        mine = summoned.mine
+                        theirs = summoned.theirs
+                        done.push(`${step.materials.sameLevel ? "Tribute" : "Fusion Summon using"} ${firstPick.card.name}${step.materials.sameLevel ? " and Special Summon" : ":"} ${fusion.card.name}`)
+                        continue
+                    }
                     const materials = candidates({ ...look, step: materialStep }).filter(o => !(self && o.card.id === card.id && o.zone === self.zone && o.index === self.index))
                     if (materials.length < Math.min(2, need.count)) throw stop(`You don't have enough monsters for ${fusion.card.name}'s Fusion Materials.`)
                     const materialKeys = await this.pickCards({ title: fusion.card.name, question: `Fusion Materials: ${need.text}`, options: materials, n: need.upTo ? materials.length : Math.min(need.count, materials.length), upTo: need.upTo })
@@ -698,6 +731,8 @@ class DraggableDuelingRoomPage extends Component {
                     await this.writeBoards(summoned.mine, summoned.theirs, { mine, theirs })
                     mine = summoned.mine
                     theirs = summoned.theirs
+                    // Parallel World Fusion: the banished materials are shuffled into the Deck.
+                    for (const { side, card: back } of sent.toDeck || []) if (side === "mine") await this.deckOp("put", { pile: /Fusion|Synchro|XYZ/.test(back.type || "") ? "extraDeck" : "mainDeck", card: back, position: "shuffle" })
                     done.push(`Fusion Summon ${fusion.card.name} using ${used.map(o => o.card.name).join(" and ")}`)
                     continue
                 }
@@ -720,7 +755,7 @@ class DraggableDuelingRoomPage extends Component {
                     let position = step.position
                     if (!position) position = await this.askPosition(step.token.name)
                     if (!position) throw stop(null)
-                    const r = applyStep({ mine, theirs, step, picks: [], me, opponent: them, position, turn: this.state.duel && this.state.duel.turn, self })
+                    const r = applyStep({ mine, theirs, step, picks: [], me, opponent: them, position, turn: this.state.duel && this.state.duel.turn })
                     await this.writeBoards(r.mine, r.theirs, { mine, theirs })
                     mine = r.mine
                     theirs = r.theirs
@@ -863,6 +898,19 @@ class DraggableDuelingRoomPage extends Component {
                 if (r.full) Alert.alert("No free Monster Zone", "The card went to the graveyard instead.")
                 done.push(describeStep(step))
             }
+            // Spirit Reaper: "After resolving a card effect that targets this face-up card, destroy this card."
+            const reapers = (this.effectTargets || []).filter(o => /After resolving a card effect that targets this face-up card, destroy this card/i.test(o.card.desc || ""))
+            for (const o of reapers) {
+                const side = o.side === "mine" ? mine : theirs
+                const slot = side.m1[o.index]
+                const here = slot && slot.card ? slot.card : slot
+                if (!here || !here.exists || here.set || here.id !== o.card.id) continue
+                const r = applyStep({ mine, theirs, step: { do: "move", pick: { from: ["monsters"], side: o.side, filter: {}, n: 1 }, to: "graveyard", destroy: true }, picks: [o], me, opponent: them })
+                await this.writeBoards(r.mine, r.theirs, { mine, theirs })
+                mine = r.mine
+                theirs = r.theirs
+                done.push(`${here.name} is destroyed (it was targeted)`)
+            }
             // A Normal Spell or Trap goes to the graveyard once it resolves.
             if (self && self.zone === "spelltraps" && leavesAfterUse(card)) {
                 const st = [...mine.st]
@@ -925,6 +973,9 @@ class DraggableDuelingRoomPage extends Component {
         if (turnLocked.length) return turnLocked.join(" ")
         const locked = lockedOut(this.roomNow(), card)
         if (locked) return locked
+        // Majesty's Fiend: "Neither player can activate monster effects."
+        const fiend = monsterEffectsBlocked(card, [this.state.hostBoard, this.state.guestBoard])
+        if (fiend && fiend.id !== card.id) return `${fiend.name} stops both players activating monster effects.`
         if (usedWhileUp(effect, self)) return "This effect can only be used once while this card is face-up on the field. You've used it already."
         if (!this.state.duel || !usedAlready(this.state.duel, this.props.user.username, card, effect, self)) return null
         const limit = effect.limit
@@ -1094,6 +1145,13 @@ class DraggableDuelingRoomPage extends Component {
                 const answer = await theirs
                 request.theirs = answer ? answer.ids : null
             }
+            if (name === "Magical Mallet") {
+                const options = handOptions(mineNow.hand)
+                const keys = options.length ? await this.pickCards({ title: card.name, question: "Shuffle which cards into your Deck? You draw the same number.", options, n: options.length, upTo: true }) : []
+                if (!keys) return
+                request.choice = options.filter(o => keys.includes(o.key)).map(o => o.card.id)
+            }
+            if (name === "Into the Void" && (mineNow.hand || []).length < 3) return Alert.alert(card.name, "You need 3 or more cards in your hand.")
             if (name === "Nobleman of Crossout") {
                 const downs = [...slotsOf(mineNow, "m1").filter(x => x.c.set).map(x => ({ ...x, board: "mine", label: `Your face-down ${x.c.name} (zone ${x.index})` })),
                     ...slotsOf(theirsNow, "m1").filter(x => x.c.set).map(x => ({ ...x, board: "theirs", label: `Their face-down monster (zone ${x.index})` }))]
@@ -1351,6 +1409,12 @@ class DraggableDuelingRoomPage extends Component {
         if (duel.turn === 1 || duel.drawnTurn === duel.turn || !this.openingHandDealt) return
         if (this.autoDrawingTurn === duel.turn) return
         this.autoDrawingTurn = duel.turn
+        // Reckless Greed: this Draw Phase is skipped.
+        if (skipsDraw(duel, me)) {
+            await this.updateDuel({ "duel.drawnTurn": duel.turn }).catch(() => { this.autoDrawingTurn = null })
+            Alert.alert("Draw Phase skipped", "Reckless Greed: you skip this Draw Phase.")
+            return
+        }
         try {
             const drew = this.state.mainDeck.length ? await this.drawCard() : null
             if (!drew || !drew.drawn) {
@@ -2528,6 +2592,8 @@ class DraggableDuelingRoomPage extends Component {
         const me = this.props.user.username
         const done = duel && duel.normalSummon
         if (!duel || !done || done.by !== me || done.turn !== duel.turn) return resolve(true)
+        // Double Summon: a second one this turn.
+        if (extraNormalSummon(duel, me) && (done.count || 1) < 2) return resolve(true)
         const what = done.name ? `Normal Summoned ${done.name}` : "Normal Set a monster"
         Alert.alert("Normal Summon again?", `You already ${what} this turn, and you normally get one Normal Summon or Set per turn. Do it anyway?`, [
             { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
@@ -2537,7 +2603,9 @@ class DraggableDuelingRoomPage extends Component {
     normalSummonField = (card, set) => {
         const { duel } = this.state
         if (!duel) return {}
-        return { "duel.normalSummon": { turn: duel.turn, by: this.props.user.username, name: set ? null : card.name } }
+        const me = this.props.user.username
+        const was = duel.normalSummon && duel.normalSummon.turn === duel.turn && duel.normalSummon.by === me ? (duel.normalSummon.count || 1) : 0
+        return { "duel.normalSummon": { turn: duel.turn, by: me, name: set ? null : card.name, count: was + 1 } }
     }
     recordNormalSummon = (card, set) => {
         const fields = this.normalSummonField(card, set)
@@ -2713,12 +2781,17 @@ class DraggableDuelingRoomPage extends Component {
         const spellInHand = ritualSummon.spell && ritualSummon.spell.from === "hand" ? ritualSummon.spell.index : -1
         const fromHand = hand.map((card, i) => ({ key: `hand:${i}`, card })).filter(({ card }, i) => i !== own && i !== spellInHand && /Monster/.test(card.type || ""))
         const fromField = (board.m1 || []).map((card, i) => ({ key: `m1:${i}`, card })).filter(({ card }) => card && card.exists && card.user === this.props.user.username)
-        return { fromHand, fromField, own }
+        // Advanced Ritual Art: Normal Monsters from the Deck, and nothing else.
+        if (ritualSummon.spell && ritualFromDeck(ritualSummon.spell.card)) {
+            const fromDeck = (this.state.mainDeck || []).map((card, i) => ({ key: `deck:${card.id}:${i}`, card })).filter(({ card }) => card.type === "Normal Monster")
+            return { fromHand: [], fromField: [], fromDeck, own }
+        }
+        return { fromHand, fromField, fromDeck: [], own }
     }
     ritualTributes = () => {
-        const { fromHand, fromField } = this.ritualCandidates()
+        const { fromHand, fromField, fromDeck } = this.ritualCandidates()
         const chosen = this.state.ritualSummon.chosen
-        return [...fromHand, ...fromField].filter(item => chosen.includes(item.key))
+        return [...fromHand, ...fromField, ...fromDeck].filter(item => chosen.includes(item.key))
     }
     confirmRitualSummon = () => {
         const { ritualSummon } = this.state
@@ -2747,7 +2820,14 @@ class DraggableDuelingRoomPage extends Component {
         if (target == null) return Alert.alert("No free Monster Zone", "Tribute a monster on the field, or free up a Monster Zone first.")
         this.setState({ ritualSummon: null })
         const graveyard = [...board.graveyard]
-        for (const t of tributes) graveyard.push(...asTributed(t.card))
+        // Advanced Ritual Art: the Normal Monsters leave the Deck for the graveyard (sent, not Tributed).
+        const fromDeck = tributes.filter(t => t.key.startsWith("deck:"))
+        for (const t of fromDeck) {
+            const taken = await this.deckOp("take", { pile: "mainDeck", id: t.card.id }).catch(() => null)
+            if (taken && taken.card) graveyard.push({ ...taken.card, exists: false, set: false, defensePosition: false })
+        }
+        if (fromDeck.length) await this.deckOp("shuffle").catch(() => {})
+        for (const t of tributes) if (!t.key.startsWith("deck:")) graveyard.push(...asTributed(t.card))
         for (const i of fieldTaken) m1[i] = empty()
         const st = [...board.st]
         if (spell) {
@@ -2758,18 +2838,18 @@ class DraggableDuelingRoomPage extends Component {
         const hand = (board.hand || []).filter((_, i) => !handTaken.has(i))
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
         const fields = { [`${thisBoard}.m1`]: m1, [`${thisBoard}.st`]: st, [`${thisBoard}.hand`]: hand, [`${thisBoard}.graveyard`]: graveyard }
-        fields["duel.event"] = { by: this.props.user.username, kind: "ritual", name: monster.name, spell: spell ? spell.card.name : null, tributes: tributes.map(t => t.card.name) }
+        fields["duel.event"] = { by: this.props.user.username, kind: "ritual", name: monster.name, spell: spell ? spell.card.name : null, tributes: tributes.map(t => t.card.name), ...(fromDeck.length ? { fromDeck: true } : {}) }
         try {
             await this.updateDuel(fields)
         } catch (error) {
             return Alert.alert("Couldn't Ritual Summon the monster", error.message)
         }
-        await this.offerTributeTriggers(tributes.map(t => t.card))
+        await this.offerTributeTriggers(tributes.filter(t => !t.key.startsWith("deck:")).map(t => t.card))
     }
     renderRitualSummon = () => {
         const { ritualSummon } = this.state
         const { monster, spell, requirement, chosen } = ritualSummon
-        const { fromHand, fromField } = this.ritualCandidates()
+        const { fromHand, fromField, fromDeck } = this.ritualCandidates()
         const total = levelSum(this.ritualTributes().map(t => t.card))
         const ready = !ritualProblems(this.ritualTributes().map(t => t.card), requirement).length
         const level = (c) => (Number(c.level) ? `Level ${c.level}` : "")
@@ -2777,10 +2857,11 @@ class DraggableDuelingRoomPage extends Component {
         return (
             <PickCardsDialog
                 title={`Ritual Summon ${monster.name}`}
-                subtitle={`${spell ? `With ${spell.card.name}: ` : ""}Tribute monsters whose Levels add up to ${requirementWords(requirement)}.`}
+                subtitle={`${spell ? `With ${spell.card.name}: ` : ""}${spell && ritualFromDeck(spell.card) ? "Send Normal Monsters from your Deck" : "Tribute monsters"} whose Levels add up to ${requirementWords(requirement)}.`}
                 sections={[
                     { title: "Your hand", items: fromHand.map(i => ({ ...i, note: level(i.card) })) },
                     { title: "Your monsters", items: fromField.map(i => ({ ...i, note: i.card.set ? "Face-down" : level(i.card) })) },
+                    ...(fromDeck.length ? [{ title: "Normal Monsters in your Deck", items: fromDeck.map(i => ({ ...i, note: level(i.card) })) }] : []),
                 ]}
                 chosen={chosen}
                 onToggle={toggle}

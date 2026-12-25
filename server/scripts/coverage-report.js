@@ -21,7 +21,7 @@ import { fieldRulesOf, fieldRuleText } from '../shared/field-rules.js';
 import { revivalOf, revivalText } from '../shared/revivals.js';
 import { takesControlWhenEquipped } from '../shared/control-equips.js';
 import { countdownOf } from '../shared/countdowns.js';
-import { rulesOf } from '../shared/restrictions.js';
+import { rulesOf, tributeBlock } from '../shared/restrictions.js';
 import { EQUAL_TO_EQUIPPED, HALF_OF_EQUIPPED } from '../shared/stats.js';
 import { turnLocksOf, NAME_LOCK } from '../shared/turn-locks.js';
 import fs from 'node:fs';
@@ -91,6 +91,8 @@ const REASONS = [
 ];
 const reasonOf = (text) => (REASONS.find(([, re]) => re.test(text)) || ['Wording the app doesn\'t read yet'])[0];
 
+const RITUAL_USE = /^This card (?:is|can be) used to Ritual Summon (?:any (?:1 )?(?:(?:"[^"]+"|[A-Z]+) )?Ritual Monster|"[^"]+"(?: or "[^"]+")?)\.?$/i;
+const RITUAL_COST = /^You must also (?:(?:Tribute|offer) (?:a monster|monsters)(?: from (?:your hand or field|the field or your hand))?(?: as a Tribute)?|send Normal Monsters from your Deck to the (?:GY|Graveyard)) whose (?:total )?(?:Levels?|Level Stars) (?:(?:exactly )?equals?|is) (?:exactly )?(?:\d+(?: or more)?|the Level of (?:the Ritual Monster you Ritual Summon|that Ritual Monster))(?: as a Tribute)?(?: from (?:the field or your hand|your hand or field))?\.?$/i;
 const sentences = (desc) => desc.replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').split(/(?<=[.!])\s+(?=[A-Z●"(])/).map((s) => s.trim()).filter(Boolean);
 
 function kindOf(card) {
@@ -115,6 +117,7 @@ export function coverageOf(card) {
   if (response) handled.push(`Attack response: ${describeResponse(response)}`);
   // Answers to a Summon or an activation, carried out as a whole: nothing of their text is left.
   if (SUMMON_RESPONSES[card.name]) return { ...base, status: 'applied', handled: [`Summon response: ${describeSummonResponse(SUMMON_RESPONSES[card.name])}`], left: [], reason: '' };
+  if (card.name === 'Exodia the Forbidden One') return { ...base, status: 'applied', handled: ['Wins the duel with all five pieces in the hand (the server checks)'], left: [], reason: '' };
   if (LOCKS[card.name]) return { ...base, status: 'applied', handled: [`Negates ${LOCKS[card.name].negates} on the field by itself`], left: [], reason: '' };
   if (takesControlWhenEquipped(card)) return { ...base, status: 'applied', handled: ['Equip: takes control of the equipped monster while equipped (and the Standby Phase LP)'], left: [], reason: '' };
   if (ACTIVATION_RESPONSES[card.name]) return { ...base, status: 'applied', handled: [`Activation response: ${describeActivationResponse(ACTIVATION_RESPONSES[card.name])}`], left: [], reason: '' };
@@ -144,6 +147,31 @@ export function coverageOf(card) {
   const parts = sentences(desc);
   // (A sentence gets its own id: the stats code remembers its answer per card id and name.)
   const covered = (s, i) => {
+    // "(This is treated as a Fusion Summon.)" in front of the next sentence: that sentence counts.
+    const after = s.replace(/^\(This is treated as an? [A-Za-z]+ Summon\.\)\s*/i, '');
+    if (after !== s) return !after || /^You can only (?:activate|use) 1 "[^"]+" per turn\.?$/i.test(after) || covered(after, i);
+    // Read with the card's other sentences: a Summon procedure's once-per-turn limit, the bond
+    // between Call of the Haunted and its monster, Creature Swap's position lock.
+    if (/^You can only Special Summon "[^"]+" once per turn this way\.?$/i.test(s) && actions.effects.some((e) => e.from.includes('hand') && e.limit && e.limit.hard)) return true;
+    if (/^When (?:this card (?:leaves the field|is destroyed)|that monster is destroyed|the equipped monster (?:is destroyed|leaves the field)), destroy (?:that monster|the equipped monster|this card)\.?$/i.test(s) && actions.effects.some((e) => e.steps.some((st) => st.bond))) return true;
+    if (/^This card cannot (?:declare an )?attack (?:the turn (?:this effect is activated|you activate this effect)|(?:for the rest of )?this turn)\.?$/i.test(s) && actions.effects.some((e) => e.steps.some((st) => st.do === 'selfNoAttack'))) return true;
+    // A Ritual Spell's own Ritual Summon (the duel screen's Ritual Summon, with the Levels it asks for).
+    if (card.race === 'Ritual' && /Spell/.test(card.type || '') && (RITUAL_USE.test(s) || RITUAL_COST.test(s))) return true;
+    // Rules the attack, battle, Summon, Tribute and material checks enforce, sentence by sentence.
+    const alone = { ...card, id: `${card.id}#rule${i}`, desc: s };
+    if (hasRules(alone) || tributeBlock(alone, 'summon', { name: '' }) || tributeBlock(alone, 'effect')) return true;
+    // Carried out by the server's End Phase rule (shared/card-actions.js endPhaseReturn).
+    if (/^Once per turn, during the End Phase, if this card was Special Summoned: Send it to the (?:GY|Graveyard)\.?$/i.test(s)) return true;
+    // Debris Dragon: checked with the Synchro materials (src/utils/synchro.js, the bot).
+    if (/^The other Synchro Materials?(?:\(s\))? cannot be Level \d+\.?$/i.test(s)) return true;
+    // The Gods: no Summon response window opens for their Normal Summon (shared/summon-responses.js).
+    if (/^(?:This card's Normal Summon cannot be negated|When Normal Summoned, (?:other )?cards and effects cannot be activated)\.?$/i.test(s)) return true;
+    // "Requires 3 Tributes to Normal Summon (cannot be Normal Set)": the Tribute Summon count.
+    if (/^Requires \d+ Tributes? to Normal Summon(?: \(cannot be Normal Set\))?\.?$/i.test(s)) return true;
+    // A Fusion material line in front of the first sentence ("Lord of D." + "Divine Dragon Ragnarok" ...).
+    const unlisted = s.replace(/^(?:"[^"]+"\s*\+\s*)+"[^"]+"\s+(?=[A-Z])/, '');
+    if (unlisted !== s) return covered(unlisted, i);
+    if (card.name === 'Creature Swap' && /^Those monsters cannot change their battle positions for the rest of this turn\.?$/i.test(s)) return true;
     const piece = { ...card, id: `${card.id}#${i}`, desc: s };
     const acts = parseActions(piece);
     if (counterRules(piece).length || lpRules(piece).length || upkeepOf(piece)) return true;
@@ -184,6 +212,7 @@ export function coverageOf(card) {
     if (actions.effects.some((e) => e.steps.some((st) => st.negateSummoned)) && /^(?:Its|Their) effects are negated\s*\.?$/i.test(s)) return true;
     return !!response || parseStatEffects(piece).length > 0 || parseTemporaryBoosts(piece).length > 0 || acts.effects.length > 0;
   };
+  if (card.race === 'Ritual' && /Spell/.test(card.type || '') && parts.some((p) => RITUAL_USE.test(p))) handled.push('Ritual Summon: the duel screen asks for the Tributes it names');
   const rest = handled.length && !response ? parts.filter((s, i) => !covered(s, i) && !(STAT.test(s) && parts.some(covered))) : [];
   // Material lines ("2 Level 4 monsters") and summoning conditions aren't effects to carry out.
   const leftover = rest.filter((s) => kindsOf(s).length && !/^\d+ (?:Level|\+|"|[A-Z])/.test(s) && !/^Equip only to/i.test(s));
