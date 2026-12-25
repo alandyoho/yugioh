@@ -125,6 +125,27 @@ export function duelInviteNotification(from) {
   };
 }
 
+// "It's your turn": when a duel's turn passes to a player (not at the duel's start, not once it's
+// over, not for the bot). The notification says whose duel it is and which turn; tapping it
+// opens the app on the duel (src/HomePage.js). While the app is open no banner shows.
+export function turnNotification(previous, next, { botName } = {}) {
+  const was = previous && previous.duel;
+  const duel = next && next.duel;
+  if (!was || !duel || duel.result || was.startedAt !== duel.startedAt) return null;
+  if (!duel.turnPlayer || duel.turnPlayer === was.turnPlayer || duel.turnPlayer === botName) return null;
+  const to = duel.turnPlayer;
+  const rival = to === next.host ? next.opponent : next.host;
+  if (!rival) return null;
+  return {
+    to,
+    message: {
+      title: "It's your turn",
+      body: `Turn ${duel.turn || ''}: your duel with ${rival} is waiting for you.`.replace('Turn : ', ''),
+      data: { type: 'yourTurn', room: next.host, rival },
+    },
+  };
+}
+
 export function deckGiftNotification(from, deck) {
   return {
     title: 'A deck for you',
