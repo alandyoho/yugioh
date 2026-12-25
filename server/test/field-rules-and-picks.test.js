@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applyRoomRules } from '../src/rules.js';
 import { applySpecial } from '../src/special-effects.js';
-import { parseActions, applyStep, describeStep } from '../shared/card-actions.js';
+import { parseActions, applyStep, describeStep, candidates } from '../shared/card-actions.js';
 import { fieldRuleProblems, activeFieldRules } from '../shared/field-rules.js';
 import { unionEffects } from '../shared/unions.js';
 import { lockProblems } from '../shared/turn-locks.js';
@@ -35,10 +35,48 @@ test('Rivalry of Warlords: one Type of monster each; a second Type is refused, a
   next.guestBoard.m1[2] = mon('Dragon 1', 'bob', { race: 'Dragon' });
   next.guestBoard.m1[3] = mon('Dragon 2', 'bob', { race: 'Dragon' });
   next.hostBoard.st[1] = card('Rivalry of Warlords', 'Spell Card', 'Continuous', RIVALRY, 'ann');
-  const out = applyRoomRules(before, next);
-  assert.equal(out.guestBoard.m1[1].card.exists, false);
-  assert.deepEqual(out.guestBoard.graveyard.map((c) => c.name), ['Fiend']);
-  assert.equal(out.guestBoard.m1[2].exists, true);
+  // The player is asked which Type to keep; nothing leaves until they answer.
+  const asked = applyRoomRules(before, next);
+  assert.deepEqual(asked.duel.keepGroup.guestBoard.options.sort(), ['Dragon', 'Fiend']);
+  assert.equal(asked.guestBoard.m1[1].exists, true);
+  // They keep the Fiend: the Dragons go.
+  const answered = structuredClone(asked);
+  answered.duel.keepAnswer = { guestBoard: 'Fiend' };
+  const out = applyRoomRules(asked, answered);
+  assert.deepEqual(out.guestBoard.graveyard.map((c) => c.name).sort(), ['Dragon 1', 'Dragon 2']);
+  assert.equal(out.guestBoard.m1[1].exists, true);
+  assert.equal(out.duel.keepGroup.guestBoard, null);
+  // No answer for a minute: the larger group stays.
+  const late = structuredClone(asked);
+  late.duel.keepGroup.guestBoard.at = Date.now() - 61000;
+  const auto = applyRoomRules(late, structuredClone(late));
+  assert.deepEqual(auto.guestBoard.graveyard.map((c) => c.name), ['Fiend']);
+});
+
+test('Summon Limit counts Flip Summons', () => {
+  const s0 = room();
+  s0.hostBoard.st[1] = card('Summon Limit', 'Trap Card', 'Continuous', SUMMON_LIMIT, 'ann');
+  s0.hostBoard.m1[1] = mon('Face-down', 'ann', { set: true, defensePosition: true });
+  s0.duel.did = { turn: 3, ann: { summoned: true, specials: [] } };
+  const s1 = structuredClone(s0);
+  s1.hostBoard.m1[1] = { ...s1.hostBoard.m1[1], set: false, defensePosition: false, flipSummoned: 3 };
+  const after = applyRoomRules(s0, s1);
+  assert.equal(after.duel.did.ann.flips, 1);
+  assert.equal(fieldRuleProblems(after, 'ann', { kind: 'flip', card: mon('Another', 'ann', { set: true }) }).length, 1);
+});
+
+test('Armored Cybern equips to "Cyber Dragon" or a Fusion Monster that lists it', () => {
+  const cybern = { name: 'Armored Cybern', type: 'Union Effect Monster', desc: 'Once per turn, you can either: Target 1 "Cyber Dragon" you control, or 1 Fusion Monster you control that lists "Cyber Dragon" as Fusion Material; equip this card to that target, OR: Unequip this card and Special Summon it. Once per turn, while equipped to a monster by this effect: You can target 1 face-up monster on the field; the equipped monster loses exactly 1000 ATK (even if this card leaves the field), and if it does, destroy that target.' };
+  const u = unionEffects(cybern);
+  const f = u.effects[0].steps[0].pick.filter;
+  assert.equal(f.nameOrMaterial, 'Cyber Dragon');
+  const mine = board();
+  mine.m1[1] = mon('Cyber Twin Dragon', 'ann', { type: 'Fusion Monster', desc: '"Cyber Dragon" + "Cyber Dragon"\nThis card can make a second attack.' });
+  mine.m1[2] = mon('Cyber Dragon', 'ann');
+  mine.m1[3] = mon('Other', 'ann');
+  const self = { side: 'mine', zone: 'monsters', index: 4, id: 1, card: { id: 1 } };
+  const names = candidates({ mine, theirs: board(), step: u.effects[0].steps[0], self }).map((o) => o.card.name).sort();
+  assert.deepEqual(names, ['Cyber Dragon', 'Cyber Twin Dragon']);
 });
 
 test('Gozen Match: one Attribute each', () => {
@@ -125,6 +163,18 @@ test('Emergency Teleport\'s monster is banished in the End Phase; Gold Sarcophag
 test('Vampire Lord comes back in its owner\'s next Standby Phase after an opponent\'s card effect, not after battle', () => {
   const VL = 'When this card inflicts battle damage to your opponent: Declare 1 card type (Monster, Spell, or Trap); your opponent sends 1 card of that type from their Deck to the GY. During your next Standby Phase after this card in your possession was destroyed and sent to your GY by an opponent\'s card effect: Special Summon this card from the GY.';
   const vamp = mon('Vampire Lord', 'ann', { race: 'Zombie', attribute: 'DARK', level: 5, atk: 2000, desc: VL });
+  // Who sent it decides, when the server knows: ann's own effect in bob's turn doesn't count.
+  const w0 = room();
+  w0.duel.turnPlayer = 'bob';
+  w0.hostBoard.m1[1] = vamp;
+  const w1 = structuredClone(w0);
+  w1.hostBoard.m1[1] = blank();
+  w1.hostBoard.graveyard = [{ ...vamp, exists: false }];
+  const self = applyRoomRules(w0, w1, { writer: 'ann' });
+  assert.equal(self.hostBoard.graveyard[0].wentToGrave.by, 'ann');
+  const x0 = structuredClone(self);
+  x0.duel = { ...x0.duel, turn: 4, turnPlayer: 'ann', phase: 'standby' };
+  assert.equal(applyRoomRules(self, x0).hostBoard.graveyard.length, 1);
   const s0 = room();
   s0.duel.turnPlayer = 'bob';
   s0.hostBoard.m1[1] = vamp;

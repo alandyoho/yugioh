@@ -13,7 +13,7 @@ const exists = (c) => !!(c && c.exists);
 const BOARDS = ['hostBoard', 'guestBoard'];
 const emptySlot = () => ({ card: { defenseMode: false, exists: false } });
 
-const UNION = /Once per turn,(?: during your Main Phase,)?(?: if you control this (?:monster|card) on the field,)? you can (?:either: )?(?:Target 1 ([^;]+?) you control; equip this card to that target|equip (?:it|this card) to (?:an? |your )?(.+?)(?: you control| on your side of the field)?(?: as an Equip (?:Spell )?Card)?),? OR:? unequip (?:the Union equipment|this card|it) (?:and|to) Special Summon (?:this card|it)(?: in (?:face-up )?Attack Position)?\./i;
+const UNION = /Once per turn,(?: during your Main Phase,)?(?: if you control this (?:monster|card) on the field,)? you can (?:either: )?(?:Target 1 ([^;]+?) you control(?:, or 1 Fusion Monster you control that lists "([^"]+)" as (?:a )?Fusion Material)?; equip this card to that target|equip (?:it|this card) to (?:an? |your )?(.+?)(?: you control| on your side of the field)?(?: as an Equip (?:Spell )?Card)?),? OR:? unequip (?:the Union equipment|this card|it) (?:and|to) Special Summon (?:this card|it)(?: in (?:face-up )?Attack Position)?\./i;
 
 // What a Union can equip to, as a filter: names in quotes, a Type, or any face-up monster.
 function unionFilter(who) {
@@ -26,6 +26,10 @@ function unionFilter(who) {
   return {};
 }
 
+// The monster is "name", or a Fusion Monster whose materials (its first line) list "name".
+export const namedOrListed = (card, name) => !!card && (card.name === name
+  || (/Fusion/.test(card.type || '') && String(card.desc || '').split(/\r?\n/)[0].includes(`"${name}"`)));
+
 export const UNION_SENTENCE = UNION;
 export function isUnion(card) {
   return !!(card && /Union/.test(card.type || '') && UNION.test(String(card.desc || '').replace(/\s+/g, ' ')));
@@ -36,7 +40,8 @@ export function unionEffects(card) {
   const text = String(card.desc || '').replace(/\s+/g, ' ');
   const m = text.match(UNION);
   if (!m) return null;
-  const filter = unionFilter(m[1] || m[2]);
+  // Armored Cybern: "Cyber Dragon", or a Fusion Monster that lists it as a material.
+  const filter = m[2] ? { nameOrMaterial: m[2] } : unionFilter(m[1] || m[3]);
   const limit = { per: 'turn', shared: 'union', index: 0 };
   return {
     sentence: m[0],
@@ -55,6 +60,7 @@ export function unionTargetOk(target, filter) {
   if (filter.names && !filter.names.includes(target.name)) return false;
   if (filter.named && !String(target.name || '').includes(filter.named) && target.archetype !== filter.named) return false;
   if (filter.race && target.race !== filter.race) return false;
+  if (filter.nameOrMaterial && !namedOrListed(target, filter.nameOrMaterial)) return false;
   return true;
 }
 

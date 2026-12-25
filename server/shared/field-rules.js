@@ -3,9 +3,10 @@
 //
 //   oneType / oneAttribute   Rivalry of Warlords, Gozen Match: each player can only control 1 Type
 //                            (Attribute) of face-up monster. Summoning another is a problem
-//                            (fieldRuleProblems); a player who ends up with more than one keeps the
-//                            one they have most of (ties: the higher total ATK) and the rest go to
-//                            the graveyard (applyFieldRules).
+//                            (fieldRuleProblems); a player who ends up with more than one chooses
+//                            which to keep (duel.keepGroup[board] asks, duel.keepAnswer[board]
+//                            answers) and the rest go to the graveyard (applyFieldRules). With no
+//                            answer for a minute, the one they have most of stays.
 //   setSpellsFirst           Anti-Spell Fragrance: Spells must be Set first, and can be activated
 //                            from their controller's next turn after Setting.
 //   secretVillage            Secret Village of the Spellcasters: if only its controller has a
@@ -17,6 +18,7 @@
 //                            monster (any card) sent to the graveyard is banished instead.
 
 const BOARDS = ['hostBoard', 'guestBoard'];
+export const KEEP_WAIT_MS = 60000;
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
 const faceUp = (c) => !!(c && c.exists && !c.set);
 const isMonster = (c) => /Monster/.test((c && c.type) || '');
@@ -71,7 +73,7 @@ export function fieldRuleProblems(room, user, action) {
   const duel = room.duel;
   const mine = boardOf(room, user);
   const card = action.card || null;
-  const summoning = action.kind === 'normal' || action.kind === 'special';
+  const summoning = action.kind === 'normal' || action.kind === 'special' || action.kind === 'flip';
   for (const r of rules) {
     if ((r.kind === 'oneType' || r.kind === 'oneAttribute') && summoning && card && isMonster(card) && mine) {
       const have = [...new Set(faceUpMonsters(room[mine]).filter((c) => c.id !== card.id).map((c) => groupKey(r.kind, c)).filter(Boolean))];
@@ -80,7 +82,7 @@ export function fieldRuleProblems(room, user, action) {
     }
     if (r.kind === 'summonLimit' && summoning) {
       const did = (duel.did && duel.did.turn === duel.turn && duel.did[user]) || {};
-      const count = (did.summoned ? 1 : 0) + (did.specials || []).length;
+      const count = (did.summoned ? 1 : 0) + (did.specials || []).length + (Number(did.flips) || 0);
       if (count >= 2) out.push(`${r.card.name}: neither player can Summon more than twice per turn.`);
     }
     if (r.kind === 'setSpellsFirst' && action.kind === 'activate' && card && isSpell(card)) {
@@ -115,9 +117,26 @@ export function applyFieldRules(previous, next) {
       const monsters = faceUpMonsters(out[board]).filter((c) => groupKey(r.kind, c));
       const groups = new Map();
       for (const c of monsters) groups.set(groupKey(r.kind, c), [...(groups.get(groupKey(r.kind, c)) || []), c]);
-      if (groups.size < 2) continue;
+      const asked = (out.duel.keepGroup || {})[board];
+      if (groups.size < 2) {
+        if (asked) out = { ...out, duel: { ...out.duel, keepGroup: { ...out.duel.keepGroup, [board]: null }, keepAnswer: { ...(out.duel.keepAnswer || {}), [board]: null } } };
+        continue;
+      }
+      // The player chooses which to keep (duel.keepGroup asks, duel.keepAnswer answers, on their
+      // screen or the bot's). Unanswered for a minute: the group they have most of (ties: the
+      // higher total ATK).
       const atk = (list) => list.reduce((s, c) => s + (Number(c.atk) || 0), 0);
-      const [keep] = [...groups.entries()].sort((a, b) => b[1].length - a[1].length || atk(b[1]) - atk(a[1]))[0];
+      const keys = [...groups.keys()];
+      const answer = (out.duel.keepAnswer || {})[board];
+      const now = Date.now();
+      let keep = asked && answer && keys.includes(answer) ? answer : null;
+      if (!keep && asked && now - (Number(asked.at) || 0) > KEEP_WAIT_MS) keep = [...groups.entries()].sort((a, b) => b[1].length - a[1].length || atk(b[1]) - atk(a[1]))[0][0];
+      if (!keep) {
+        const same = asked && asked.kind === r.kind && asked.options.length === keys.length && keys.every((k) => asked.options.includes(k));
+        if (!same) out = { ...out, duel: { ...out.duel, keepGroup: { ...(out.duel.keepGroup || {}), [board]: { kind: r.kind, by: userOf(out, board), name: r.card.name, options: keys, at: now } } } };
+        continue;
+      }
+      out = { ...out, duel: { ...out.duel, keepGroup: { ...(out.duel.keepGroup || {}), [board]: null }, keepAnswer: { ...(out.duel.keepAnswer || {}), [board]: null } } };
       const sent = [];
       const m1 = [...out[board].m1];
       m1.forEach((slot, i) => {

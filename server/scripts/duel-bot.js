@@ -298,7 +298,19 @@ async function useSpecial(card, name, self) {
 // Creature Swap (shared/creature-swap.js): the bot gives its weakest monster (a face-down one
 // counts as weak, since you don't know what it is).
 let answeredChoice = null;
+let answeredKeep = null;
 async function answerChoice() {
+  // Rivalry of Warlords or Gozen Match: the bot keeps the Type (Attribute) with the most ATK.
+  const keep = latest.duel && latest.duel.keepGroup && latest.duel.keepGroup.guestBoard;
+  if (keep && answeredKeep !== keep.at) {
+    answeredKeep = keep.at;
+    const key = (c) => (keep.kind === 'oneType' ? c.race : c.attribute);
+    const mine = (latest.guestBoard.m1 || []).map((slot) => (slot && slot.card ? slot.card : slot)).filter((c) => c && c.exists && !c.set);
+    const total = (k) => mine.filter((c) => key(c) === k).reduce((s, c) => s + (Number(c.atk) || 0), 0);
+    const pick = [...keep.options].sort((a, b) => total(b) - total(a))[0];
+    await api.update('rooms', HOST, { 'duel.keepAnswer.guestBoard': pick });
+    log(`${keep.name}: kept ${pick} monsters.`);
+  }
   const p = latest.duel && latest.duel.pendingChoice;
   if (!p || choiceFor(latest.duel) !== BOT) return;
   // Your Reasoning: the bot declares Level 4, the most common Level in a Deck.

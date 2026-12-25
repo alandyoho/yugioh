@@ -50,7 +50,7 @@
 import { SPECIAL_FLIPS, isSpecialFlip, specialFlipEffect, isSpecialCard, specialCardEffect, SPECIAL_CARDS } from './special-flips.js';
 import { HAND_TRAPS, isHandTrap, handTrapEffect } from './hand-traps.js';
 import { isCreatureSwap, creatureSwapEffect } from './creature-swap.js';
-import { isUnion, unionEffects, UNION_SENTENCE } from './unions.js';
+import { isUnion, unionEffects, UNION_SENTENCE, namedOrListed } from './unions.js';
 import { maxCounters, counterRules } from './counters.js';
 import { canBeTargeted, isUnaffected, tributeBlock } from './restrictions.js';
 
@@ -192,6 +192,7 @@ export function matchesFilter(card, filter = {}) {
   if (filter.sub && (filter.kind === 'spell' || filter.kind === 'trap') && card.race !== filter.sub) return false;
   if (filter.except && card.name === filter.except) return false;
   if (filter.names && !filter.names.includes(card.name)) return false;
+  if (filter.nameOrMaterial && !namedOrListed(card, filter.nameOrMaterial)) return false;
   if (filter.specialSummoned && !card.specialSummoned) return false;
   if (filter.normalSummonable && (!monster || /Fusion|Synchro|XYZ|Ritual|Link|Token/i.test(type) || /\bCannot be Normal Summoned/i.test(card.desc || ''))) return false;
   // "Cyber Dragons" (Photon Generator Unit) means "Cyber Dragon".
@@ -1096,6 +1097,7 @@ function describeWhich(pick) {
   if (f.frame) words.push(f.frame.charAt(0).toUpperCase() + f.frame.slice(1));
   if (f.named) words.push(`"${f.named}"`);
   if (f.names) words.push(f.names.map((n) => `"${n}"`).join(' or '));
+  if (f.nameOrMaterial) words.push(`"${f.nameOrMaterial}" (or a Fusion Monster that lists it)`);
   if (f.sub) words.push(f.sub);
   const noun = { monster: 'monster', spell: 'Spell', trap: 'Trap', spelltrap: 'Spell/Trap', card: 'card' }[f.kind];
   const n = pick.all ? 'all' : pick.upTo ? `up to ${pick.n}` : String(pick.n);
@@ -1254,7 +1256,7 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
 // ---- carrying out a step that doesn't touch a Deck ----
 const emptySlot = () => ({ card: { defenseMode: false, exists: false } });
 // What a card keeps only while it's on the field.
-export const FIELD_ONLY = ['originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip'];
+export const FIELD_ONLY = ['originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned'];
 const leaving = (card) => {
   const out = { ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 };
   delete out.equippedTo; delete out.setTurn; delete out.xyzMaterials; delete out.controlTaken;

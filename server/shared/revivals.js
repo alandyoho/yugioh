@@ -1,8 +1,9 @@
 // Cards that come back in a later Standby Phase.
 //
 // Stamps (applyGraveStamps): a card that goes from the field to a graveyard gets
-//   card.wentToGrave = { turn, battle, turnPlayer }
-// (battle: it was the attacker or the target of the attack that just resolved). It stays on the
+//   card.wentToGrave = { turn, battle, turnPlayer, by }
+// (battle: it was the attacker or the target of the attack that just resolved; by: the player whose
+// change sent it, when the server knows). It stays on the
 // card while it's in the graveyard.
 //
 // The Standby rule (applyStandbyRule), once the turn player is past their Draw Phase:
@@ -11,7 +12,7 @@
 //     Fire King High Avatar Garunix): in its owner's next turn (Garunix: the next turn), from its
 //     owner's graveyard to their field, face-up in Attack Position. Sacred Phoenix then destroys
 //     all Spells and Traps on the field; Garunix all other monsters. "By a card effect" is any way
-//     but battle; Vampire Lord's "by an opponent's card effect" is: during the opponent's turn.
+//     but battle; Vampire Lord's "by an opponent's card effect": the opponent's change sent it.
 //   - Gold Sarcophagus's card (card.returnsToHand = { turn }, set when it's banished): from the
 //     banished cards to its owner's hand in that turn.
 
@@ -32,7 +33,7 @@ const REVIVALS = [
 export const revivalOf = (card) => REVIVALS.find((r) => r.test.test(String((card && card.desc) || '').replace(/\s+/g, ' '))) || null;
 
 // ---- stamps ----
-export function applyGraveStamps(previous, next) {
+export function applyGraveStamps(previous, writer, next) {
   if (!previous || !previous.duel || !next || !next.duel || !previous.hostBoard || !next.hostBoard) return next;
   const onField = new Map();
   for (const b of BOARDS) for (const row of ['m1', 'st']) for (const slot of (previous[b] && previous[b][row]) || []) { const c = cardIn(slot); if (exists(c)) onField.set(c.id, c); }
@@ -48,7 +49,7 @@ export function applyGraveStamps(previous, next) {
       if (!c || before.has(c.id) || !onField.has(c.id)) return c;
       const battle = !!(cleared && (c.id === was.attackerId || c.id === was.targetId));
       const { revivalDone, ...rest } = c;
-      return { ...rest, wentToGrave: { turn: next.duel.turn, battle, turnPlayer: next.duel.turnPlayer } };
+      return { ...rest, wentToGrave: { turn: next.duel.turn, battle, turnPlayer: next.duel.turnPlayer, ...(writer ? { by: writer } : {}) } };
     }) } };
   }
   return out;
@@ -84,7 +85,9 @@ export function applyStandbyRule(previous, next) {
       if (w.turn >= duel.turn) continue;
       if (r.next === 'yours' && (owner !== turnBoard || duel.turn > w.turn + 2)) continue;
       if (r.next === 'any' && duel.turn !== w.turn + 1) continue;
-      const qualifies = !w.battle && (r.cause === 'effect' || (r.cause === 'opponentEffect' && w.turnPlayer !== ownerName));
+      // "By an opponent's card effect": the opponent made the change (w.by), or, when that isn't known, it was their turn.
+      const byOpponent = w.by ? w.by !== ownerName : w.turnPlayer !== ownerName;
+      const qualifies = !w.battle && (r.cause === 'effect' || (r.cause === 'opponentEffect' && byOpponent));
       if (!qualifies) continue;
       const grave = out[b].graveyard.filter((x) => !(x && x.id === c.id));
       const zone = SLOTS.find((i) => !exists(cardIn(((out[owner] || {}).m1 || [])[i])));

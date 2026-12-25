@@ -627,7 +627,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
             next[otherBoard] = { ...next[otherBoard], deckCount: theirs.mainDeck.length, extraDeckCount: theirs.extraDeck.length };
             db.putDocument(DECKS, deckId(host, username), mine);
             db.putDocument(DECKS, deckId(host, other), theirs);
-            const room = settle(host, applyRoomRules(previous, next));
+            const room = settle(host, applyRoomRules(previous, next, { writer: username }));
             db.putDocument('rooms', host, room);
             recordReplay(db, host, previous, room);
             const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
@@ -642,7 +642,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
             tokenPicture: tokens.picture,
           });
           db.putDocument(DECKS, deckId(host, username), out.stored);
-          const room = settle(host, applyRoomRules(previous, out.room));
+          const room = settle(host, applyRoomRules(previous, out.room, { writer: username }));
           db.putDocument('rooms', host, room);
           recordReplay(db, host, previous, room);
           return out.result;
@@ -780,7 +780,9 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
           const outcome = db.transaction(() => {
             const previous = db.getDocument(collection, id);
             const updated = stripSecrets(collection, req.method === 'PUT' ? applySet(previous, body.data, { merge: !!body.merge }) : applyUpdate(previous, body.fields));
-            let next = collection === 'rooms' ? applyRoomRules(previous, updated) : updated;
+            // Which player of the room wrote this (the Standby revivals ask whose effect sent a card).
+            const writer = collection === 'rooms' && previous ? [previous.host, previous.opponent].find((name) => name && (db.getDocument('users', name) || {}).email === me.email) : undefined;
+            let next = collection === 'rooms' ? applyRoomRules(previous, updated, { writer }) : updated;
             // Who may change what: access.js.
             if (allowWrite(me, collection, id, req.method, body, previous, next) === 'skip') return { skipped: true, data: previous };
             if (collection === 'rooms') next = settle(id, next);
