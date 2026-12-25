@@ -636,6 +636,11 @@ function plainClause(c, target) {
     if (!/^(?:it|that monster|that target|the target)$/i.test(what)) return null;
     return target && target.side === 'theirs' && target.from.every((z) => z === 'monsters') ? { do: 'move', pick: { ...target, target: true }, to: 'field', control: true, position: 'keep', ...(until ? { untilEndPhase: true } : {}) } : null;
   }
+  // Daigusto Phoenix: "this turn, it can attack twice during each Battle Phase" (card.attackTwiceTurn,
+  // read by attacksAllowed in restrictions.js).
+  if (/^(?:this turn, )?(?:it|that target|that monster) can (?:attack twice|make a second attack) during each Battle Phase(?: this turn)?$/i.test(c)) {
+    return target && target.from.every((z) => z === 'monsters') ? { do: 'attackTwice', pick: { ...target, target: true, filter: { ...target.filter, faceUp: true } } } : null;
+  }
   // "negate the effects of that face-up monster your opponent controls, until the end of this
   // turn" (Effect Veiler), "negate its effects until the end of this turn" (Breakthrough Skill),
   // "negate that target's effects": card.negated (see isNegated).
@@ -705,7 +710,9 @@ function optionalPart(raw, index) {
 }
 const markOptional = (step) => (Array.isArray(step) ? step.map((x, i) => (i === 0 ? { ...x, optional: true } : x)) : { ...step, optional: true });
 
-const splitClauses = (s) => s.replace(/,\s+to target\s+/i, '; target ').replace(/,? and if (?:you do|it does|they do),?\s+/gi, `; ${IF_DONE}`)
+const splitClauses = (s) => s.replace(/,\s+to target\s+/i, '; target ')
+  // Daigusto Phoenix: "detach 1 Xyz Material from this card to target 1 face-up WIND monster".
+  .replace(/^((?:⟦may⟧\s*)?(?:you can )?detach \S+ (?:Xyz )?materials? from this card) to target\s+/i, '$1; target ').replace(/,? and if (?:you do|it does|they do),?\s+/gi, `; ${IF_DONE}`)
   .split(/;\s*|,? then\s+|,? also,?\s+(?:after that,?\s+)?/i).map((x) => x.trim()).filter(Boolean);
 
 // Adds a clause's steps. An amount "equal to its ATK" needs a card chosen earlier in the effect,
@@ -1477,6 +1484,7 @@ function describeSimple(step) {
   const which = describeWhich(step.pick);
   const from = describeFrom(step.pick);
   if (step.pick.random && step.to === 'graveyard') return `Discard ${which} ${from}`;
+  if (step.do === 'attackTwice') return `${which.charAt(0).toUpperCase()}${which.slice(1)} ${from} can attack twice this turn`;
   if (step.do === 'negate') return `Negate the effects of ${which} ${from}${step.untilEndOfTurn ? ' until the end of this turn' : ''}`;
   if (step.do === 'equipTo') return `Equip ${which} ${from} to this card`;
   if (step.do === 'unionEquip') return `Equip this card to ${which} ${from}`;
@@ -1594,7 +1602,7 @@ const emptySlot = () => ({ card: { defenseMode: false, exists: false } });
 const PROCEDURE_IN_BRACKETS = /Special Summoned(?: \(from your (?:hand|GY|Graveyard)\))? by (?:banishing|removing from play|Tributing|sending|discarding) [^.(]*\([^)]*\)/i;
 // "This card cannot attack the turn this effect is activated" (Chaos Sorcerer, Black Luster Soldier).
 const SELF_NO_ATTACK = /^This card cannot (?:declare an )?attack (?:the turn (?:this effect is activated|you activate this effect)|(?:for the rest of )?this turn)\.?$/i;
-export const FIELD_ONLY = ['originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
+export const FIELD_ONLY = ['attackTwiceTurn', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
 const leaving = (card) => {
   const out = { ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 };
   delete out.equippedTo; delete out.setTurn; delete out.xyzMaterials; delete out.controlTaken;
@@ -1825,6 +1833,12 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
         if (!zone) { result.full = true; boards[ownerSide(here, p.side)].graveyard.push(leaving(kept)); continue; }
         boards.mine.st[zone] = { ...kept, exists: true, set: false, defensePosition: false, equipMonster: true, user: here.user || (p.side === 'mine' ? me : opponent),
           equippedTo: { ...(boardNames ? { board: boardNames.mine } : {}), index: holder.index, id: holder.id } };
+        result.moved++;
+        continue;
+      }
+      if (step.do === 'attackTwice') {
+        if (here.set || p.zone !== 'monsters') continue;
+        row[p.index] = { ...here, attackTwiceTurn: turn || true };
         result.moved++;
         continue;
       }

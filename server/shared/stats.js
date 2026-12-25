@@ -142,6 +142,8 @@ function parseFixed(s, card, change) {
   }
   // "All ... monsters [you control | your opponent controls | on the field] gain ..."
   // "Increase the ATK of all ... monsters by ..."
+  // Newer wording drops the "All": "Face-up monsters you control gain 200 ATK and DEF" (Gachi Gachi Gantetsu).
+  if (/^(?:face-up )?(?:[A-Z][\w-]* )*monsters (?:you control|your opponent controls|on the field) (?:gain|lose)\b/i.test(body)) body = `All ${body}`;
   const m = body.match(/^(?:All|Increase the (?:ATK|DEF)(?: and DEF)? of all|Decrease the (?:ATK|DEF)(?: and DEF)? of all)\s+(.*?)\s*\b(?:gains?|loses?|by)\b/i);
   if (!m) return null;
   const who = m[1];
