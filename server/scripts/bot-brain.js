@@ -235,7 +235,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
   let stopAttack = false, endBattle = false, millTheirs = 0;
   const times = (step) => (step.per ? countOf(step.per, { mine, theirs, self: self && self.card, moved: lastMoved }) : 1);
   for (const [stepIndex, written] of effect.steps.entries()) {
-    const step = withCount(written, mine);
+    const step = withCount(written, mine, lastPicks);
     const prev = effect.steps[stepIndex - 1];
     if (step.ifDone && prev && (prev.do === 'move' || prev.do === 'token') && lastMoved === 0) break;
     if (step.do === 'lasting') { done.push(step); continue; }
