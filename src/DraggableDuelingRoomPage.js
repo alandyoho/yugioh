@@ -885,6 +885,13 @@ class DraggableDuelingRoomPage extends Component {
                     done.push(describeStep(step))
                     continue
                 }
+                // Swap Frog: one more Normal Summon this turn, of a "Frog" monster.
+                if (step.do === "bonusNormal") {
+                    const duelNow = this.state.duel
+                    if (duelNow) await this.updateDuel({ "duel.bonusNormal": { user: me, turn: duelNow.turn, name: step.name, ...(step.except ? { except: step.except } : {}) } })
+                    done.push(describeStep(step))
+                    continue
+                }
                 if (step.do === "lp") {
                     const side = step.who === "me" ? "mine" : "theirs"
                     const board = side === "mine" ? mine : theirs
@@ -2864,7 +2871,7 @@ class DraggableDuelingRoomPage extends Component {
             return
         } else if (cardZone === "m1" && /Monster/.test(card.type || "") && !(await this.confirmSummon(card, requestType === "Set" ? "set" : requestType === "SpecialSummon" ? "special" : "normal", "hand"))) {
             return
-        } else if (this.isNormalSummon(card, cardZone, requestType) && !(await this.confirmNormalSummon())) {
+        } else if (this.isNormalSummon(card, cardZone, requestType) && !(await this.confirmNormalSummon(card))) {
             return
         } else if (cardZone === "m1" && (requestType === "NormalSummon" || requestType === "Set") && tributesNeeded(card) > 0) {
             this.beginTributeSummon(card, cardZoneIndex, requestType === "Set")
@@ -3047,7 +3054,7 @@ class DraggableDuelingRoomPage extends Component {
     geminiSummon = async (card, zoneLocation) => {
         const [zone, index] = zoneLocation
         if (zone !== "m1") return
-        if (!(await this.confirmNormalSummon())) return
+        if (!(await this.confirmNormalSummon(card))) return
         const board = this.state.thisBoard
         const m1 = [...this.state[board].m1]
         const slot = m1[index]
@@ -3061,13 +3068,13 @@ class DraggableDuelingRoomPage extends Component {
     // duel.normalSummon records the turn's Normal Summon or Set (a Set's name stays hidden).
     // Light checking: a second one asks first, since cards like Double Summon allow it.
     isNormalSummon = (card, zone, requestType) => zone === "m1" && (requestType === "NormalSummon" || requestType === "Set") && /Monster/.test((card && card.type) || "")
-    confirmNormalSummon = () => this.prompt(() => new Promise(resolve => {
+    confirmNormalSummon = (card = null) => this.prompt(() => new Promise(resolve => {
         const { duel } = this.state
         const me = this.props.user.username
         const done = duel && duel.normalSummon
         if (!duel || !done || done.by !== me || done.turn !== duel.turn) return resolve(true)
-        // Double Summon: a second one this turn.
-        if (extraNormalSummon(duel, me) && (done.count || 1) < 2) return resolve(true)
+        // Double Summon, or Swap Frog's for a "Frog" monster: a second one this turn.
+        if (extraNormalSummon(duel, me, card) && (done.count || 1) < 2) return resolve(true)
         const what = done.name ? `Normal Summoned ${done.name}` : "Normal Set a monster"
         Alert.alert("Normal Summon again?", `You already ${what} this turn, and you normally get one Normal Summon or Set per turn. Do it anyway?`, [
             { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
