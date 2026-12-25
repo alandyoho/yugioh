@@ -52,8 +52,8 @@ export default class PickCardsDialog extends Component {
                         </View>
                         {!!otherAction && <AppButton variant="text" size="small" title={otherAction.title} onPress={otherAction.onPress} style={{ alignSelf: "center", marginTop: 4 }} />}
                     </View>
+                    <CardPreview card={this.state.preview} onClose={() => this.setState({ preview: null })} />
                 </View>
-                <CardPreview card={this.state.preview} onClose={() => this.setState({ preview: null })} />
             </Modal>
         )
     }

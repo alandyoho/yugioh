@@ -49,8 +49,8 @@ export default class SummonResponse extends Component {
                             <Text style={styles.buttonText}>No Response</Text>
                         </TouchableOpacity>
                     </View>
+                    <CardPreview card={this.state.preview} onClose={() => this.setState({ preview: null })} />
                 </View>
-                <CardPreview card={this.state.preview} onClose={() => this.setState({ preview: null })} />
             </Modal>
         )
     }
