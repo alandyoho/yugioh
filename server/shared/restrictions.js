@@ -368,9 +368,38 @@ export const attacksDirectly = (attacker, ctx) => !!inPlay(attacker, ctx).canAtt
 // ctx: { attackerBoard, defenderBoard, turn }; without it, only the two monsters' unconditional
 // restrictions apply. Also returns notes (what changed, in plain words) and saved: the monsters
 // whose "once per turn, cannot be destroyed by battle" was used ([{ side, id }], with turn).
+// Destroyed before damage: "At the start of the Damage Step, if this card attacks a face-down
+// Defense Position monster: Destroy that face-down monster." (Sasuke Samurai, Mystic Swordsman),
+// "... if this card battles a LIGHT monster: Destroy that monster." (Ally of Justice Core
+// Destroyer, Catastor's face-up non-DARK), "Before damage calculation, if this card attacks a
+// Defense Position monster: Destroy that monster." (Drillroid, Junk Berserker). The monster goes
+// without damage calculation. "attacks"/"attacked" only counts this card's own attack; "battles"
+// counts either. A face-down monster is judged as it was when attacked, then flipped face-up.
+export const BEFORE_DAMAGE = /(?:^|\. |\n)(?:At the start of the Damage Step|Before damage calculation), if this card (attacks|attacked|battles) (?:an? |your opponent's )?(face-down Defense Position|face-up Defense Position|Defense Position|face-up non-(?:DARK|LIGHT|EARTH|WATER|FIRE|WIND)|non-(?:DARK|LIGHT|EARTH|WATER|FIRE|WIND)|DARK|LIGHT|EARTH|WATER|FIRE|WIND) monster(?: \([^)]*\))?: Destroy that (?:face-down )?monster\./i;
+function beforeDamage(card, other, attacking) {
+  const m = String((card && card.desc) || '').match(BEFORE_DAMAGE);
+  if (!m || !other || (m[1].toLowerCase() !== 'battles' && !attacking)) return false;
+  const what = m[2].toLowerCase();
+  if (what === 'face-down defense position') return !!other.set;
+  if (what === 'face-up defense position') return !other.set && !!other.defensePosition;
+  if (what === 'defense position') return !!(other.set || other.defensePosition);
+  const non = what.match(/non-(\w+)$/);
+  if (non) return String(other.attribute || '').toUpperCase() !== non[1].toUpperCase();
+  return String(other.attribute || '').toUpperCase() === what.toUpperCase();
+}
 export function applyRestrictions(result, attacker, target, ctx = {}) {
-  const r = { ...result, notes: [...(result.notes || [])] };
   const { attackerBoard, defenderBoard, turn } = ctx;
+  if (target && !result.direct) {
+    const negatedOrNot = (card) => card && card.exists !== false && !card.negated;
+    const first = negatedOrNot(attacker) && beforeDamage(attacker, target, true) && !isUnaffected(target, { by: attacker, own: defenderBoard, other: attackerBoard }) ? 'target'
+      : negatedOrNot(target) && !target.set && beforeDamage(target, attacker, false) && !isUnaffected(attacker, { by: target, own: attackerBoard, other: defenderBoard }) ? 'attacker' : null;
+    if (first) {
+      const [by, gone] = first === 'target' ? [attacker, target] : [target, attacker];
+      return { ...result, damageToDefender: 0, damageToAttacker: 0, attackerDestroyed: first === 'attacker', targetDestroyed: first === 'target', beforeDamage: first,
+        notes: [...(result.notes || []), `${by.name} destroys ${gone.set ? 'the face-down monster' : gone.name} before damage calculation.`] };
+    }
+  }
+  const r = { ...result, notes: [...(result.notes || [])] };
   const a = inPlay(attacker, attackerBoard && { own: attackerBoard, other: defenderBoard });
   const t = target ? inPlay(target, defenderBoard && { own: defenderBoard, other: attackerBoard }) : {};
   const saved = [];

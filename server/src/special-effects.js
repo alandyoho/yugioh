@@ -28,7 +28,32 @@ function offField(card) {
 const fromDeck = (card) => offField(card);
 const VIRUSES = { 'Crush Card Virus': 'strong', 'Eradicator Epidemic Virus': null, 'Deck Devastation Virus': 'weak' };
 
+// "Send the top 2 cards of your opponent's Deck to the GY" (Don Zaloog, Needle Worm): request
+// { name, id, mill: n }. The card must be yours (on the field, in the graveyard or banished) and
+// its text must say so, for at most that many cards.
+const MILL_THEIRS = /send the top (\d+|two|three|four|five|card) (?:cards? )?of (?:their|your opponent's) Deck to the (?:GY|Graveyard)/gi;
+const WORDS = { two: 2, three: 3, four: 4, five: 5, card: 1 };
+function millTheirs({ room, theirs, username, request }) {
+  const meBoard = room.host === username ? 'hostBoard' : 'guestBoard';
+  const themBoard = meBoard === 'hostBoard' ? 'guestBoard' : 'hostBoard';
+  const them = meBoard === 'hostBoard' ? room.opponent : room.host;
+  const b = room[meBoard] || {};
+  const mineNow = [...(b.m1 || []), ...(b.st || [])].map(on).filter(Boolean).concat(b.graveyard || [], b.banishedZone || []);
+  const source = mineNow.find((c) => c && c.id === request.id && c.name === request.name && (!c.user || c.user === username));
+  if (!source) throw new DeckError(409, `${request.name} isn't yours on the field, in the graveyard or banished.`);
+  const most = Math.max(0, ...[...String(source.desc || '').matchAll(MILL_THEIRS)].map((m) => WORDS[m[1].toLowerCase()] || Number(m[1])));
+  const n = Math.floor(Number(request.mill));
+  if (!most || !(n >= 1) || n > most) throw new DeckError(400, `${request.name} doesn't send that many cards from your opponent's Deck.`);
+  if (!theirs) throw new DeckError(409, "Your opponent's Deck isn't ready yet.");
+  const milled = theirs.mainDeck.splice(0, n).map(fromDeck);
+  const tb = room[themBoard];
+  room[themBoard] = { ...tb, graveyard: [...(tb.graveyard || []), ...milled], deckCount: theirs.mainDeck.length };
+  const text = milled.length ? `${request.name} sent the top ${milled.length} card${milled.length === 1 ? '' : 's'} of ${them}'s Deck to the graveyard: ${milled.map((c) => c.name).join(', ')}` : `${them}'s Deck is empty`;
+  room.duel = { ...(room.duel || {}), event: { by: username, kind: 'special', name: request.name, text } };
+  return { result: { milled: milled.length } };
+}
 export function applySpecial({ room, mine, theirs, username, request, random = Math.random }) {
+  if (request && request.mill != null) return millTheirs({ room, theirs, username, request });
   const name = request && request.name;
   const special = Object.prototype.hasOwnProperty.call(SPECIAL_CARDS, name) ? SPECIAL_CARDS[name] : null;
   if (!special && !Object.prototype.hasOwnProperty.call(SPECIAL_FLIPS, name)) throw new DeckError(400, `"${name}" has no special effect`);

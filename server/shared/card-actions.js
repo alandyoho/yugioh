@@ -311,6 +311,14 @@ function clause(raw, target) {
 }
 function plainClause(c, target) {
   let m;
+  // In answer to an attack (Krebons, Kid Guard): the attack stops; the Battle Phase ends.
+  if (/^negate (?:the|that) attack$/i.test(c)) return { do: 'negateAttack' };
+  if (/^end the Battle Phase$/i.test(c)) return { do: 'endBattle' };
+  // Don Zaloog, Dark Scorpion - Cliff: "send the top 2 cards of their Deck to the GY". The server
+  // mills the opponent's stored Deck (board.returning: [{ mill: n }], duelDecks.js settleReturns).
+  if ((m = c.match(/^(?:send|mill) the top (\d+|two|three|four|five|card) (?:cards? )?of (?:their|your opponent's) Deck to the (?:GY|Graveyard)$/i))) {
+    return { do: 'millTheirs', n: m[1].toLowerCase() === 'card' ? 1 : NUMBERS[m[1].toLowerCase()] || Number(m[1]) };
+  }
   // "... for each card in your hand": the amount is counted when the effect is used.
   if ((m = c.match(/^(.+?) for (?:each|every) (.+)$/i))) {
     const per = parseCount(m[2]);
@@ -742,6 +750,15 @@ export function timingProblem(effect, duel, me) {
 }
 const phaseName = (phases) => (phases.length === 2 ? 'Main Phase' : { main1: 'Main Phase 1', main2: 'Main Phase 2', battle: 'Battle Phase', standby: 'Standby Phase', end: 'End Phase', draw: 'Draw Phase' }[phases[0]]);
 
+// Why an effect that answers an attack can't be used now, or null: "Negate the attack" needs an
+// attack by the other player waiting (duel.pendingAttack), "End the Battle Phase" the Battle Phase.
+export function attackStepProblem(effect, duel, username) {
+  const steps = (effect && effect.steps) || [];
+  const p = duel && duel.pendingAttack;
+  if (steps.some((s) => s.do === 'negateAttack') && !(p && p.by !== username)) return "There's no attack to negate right now.";
+  if (steps.some((s) => s.do === 'endBattle') && !(duel && duel.phase === 'battle')) return "It's not the Battle Phase.";
+  return null;
+}
 export function effectsUsableFrom(card, zone) {
   return parseActions(card).effects.filter((e) => e.from.includes(zone));
 }
@@ -763,10 +780,12 @@ const DESTROYED_TRIGGER = /^(?:When|If) this card is destroyed(?: and sent to th
 export function colonTrigger(sentence) {
   return String(sentence || '')
     // "When this card inflicts Battle Damage to your opponent's Life Points, your opponent discards 1 random card."
+    // Robbin' Goblin: "Each time a monster you control inflicts Battle Damage to your opponent, ..."
+    .replace(/^(Each time (?:a|an) (?:[A-Z][\w-]*(?:-Type)? )?monster(?: you control)? inflicts (?:Battle Damage|battle damage) to (?:your opponent's Life Points|your opponent)), (.)/, (all, head, c) => `${head}: ${c.toUpperCase()}`)
     .replace(/^((?:When|If) this card inflicts (?:Battle Damage|battle damage) to (?:your opponent's Life Points|your opponent)(?: (?:by|with) a direct attack| by direct attack)?), (?!you can\b)(.)/i, (all, head, c) => `${head}: ${c.toUpperCase()}`).replace(/^((?:When|If) this card is (?:destroyed|sent to the (?:GY|Graveyard))[^,:;"]*?), (?!you can\b)(?=(?:inflict|destroy|draw|special summon|add|target|select|return|send|banish|gain|place|shuffle|take|both|each|your opponent|change)\b)(.)/i, (all, head, c) => `${head}: ${c.toUpperCase()}`);
 }
 // The fields an effect keeps from triggerOf's answer.
-export const triggerFields = (when) => (when ? Object.fromEntries(Object.entries(when).filter(([k, v]) => v && ['trigger', 'how', 'fromField', 'cause', 'byOpponent', 'fromHand', 'fromDeck', 'direct'].includes(k))) : {});
+export const triggerFields = (when) => (when ? Object.fromEntries(Object.entries(when).filter(([k, v]) => v && ['trigger', 'how', 'fromField', 'cause', 'byOpponent', 'fromHand', 'fromDeck', 'direct', 'race'].includes(k))) : {});
 export function triggerOf(sentence) {
   // "When this card is Synchro Summoned, you can ..." reads as "When this card is Synchro Summoned: ...".
   const s = colonTrigger(unmark(sentence || '').trim().replace(/^Once per turn,\s*/i, '')).replace(/^((?:When|If) this card [^,:;]*?), you can\s+/i, '$1: ');
@@ -793,6 +812,14 @@ export function triggerOf(sentence) {
   if (/^(?:When|If) this card is sent from (?:the|your) Deck to (?:the|your) (?:GY|Graveyard)(?: by a card effect)?:/i.test(s)) return { trigger: 'graveyard', fromDeck: true };
   if (/^(?:When|If) this card is banished(?: from the field)?:/i.test(s)) return { trigger: 'banished' };
   if (/^(?:When|If) this card destroys (?:an opponent's|a|your opponent's|1) monster by battle(?: and sends it to the (?:GY|Graveyard))?:/i.test(s)) return { trigger: 'battleKill' };
+  // An attack being declared: "When this card is targeted for an attack:" (Krebons, Decoy Dragon),
+  // "When an opponent's monster declares an (direct) attack:" (from the field).
+  if (/^(?:When|If) this (?:card|face-up card) is (?:targeted for an attack|selected as an attack target)(?: by an opponent's monster)?:/i.test(s)) return { trigger: 'attackTargeted' };
+  if ((m = s.match(/^(?:When|If) (?:an|your) opponent's monster declares (?:an attack|a (direct) attack):/i))) return { trigger: 'attackDeclared', ...(m[1] ? { direct: true } : {}) };
+  // Robbin' Goblin, Poison Fangs (a Beast-Type monster): any of your monsters' battle damage.
+  if ((m = s.match(/^Each time (?:a|an) (?:([A-Z][\w-]*?)(?:-Type)? )?monster(?: you control)? inflicts (?:Battle Damage|battle damage) to (?:your opponent's Life Points|your opponent):/i))) {
+    return { trigger: 'anyBattleDamage', ...(m[1] ? { race: m[1] } : {}) };
+  }
   // D.D. Warrior Lady: "After damage calculation, when this card battles an opponent's monster:".
   if (/^After damage calculation, (?:when|if) this card battles (?:an opponent's|a|your opponent's) monster:/i.test(s)) return { trigger: 'battled' };
   // "When this card inflicts battle damage to your opponent (by a direct attack):" (Spirit Reaper's
@@ -1040,7 +1067,8 @@ export function parseActions(card) {
         if (noAttack >= 0) { got.steps.push({ do: 'selfNoAttack' }); more.splice(noAttack, 1); }
         const note = [got.note, ...more].filter(Boolean).join(' ') || null;
         // Don Zaloog: "When this card inflicts battle damage to your opponent: You can activate 1 of these effects."
-        effects.push({ text: unmark(`${chooser} ● ${bullet}`), steps: got.steps, note, from: usedFrom(`${chooser} ${bullet}`, card), ...triggerFields(triggerOf(chooser)) });
+        // choice: the bullets of one "activate 1 of these effects" share it; only 1 of them is used.
+        effects.push({ text: unmark(`${chooser} ● ${bullet}`), steps: got.steps, note, from: usedFrom(`${chooser} ${bullet}`, card), choice: unmark(chooser), ...triggerFields(triggerOf(chooser)) });
         if (note) left.push(note);
       } else left.push(`● ${bullet}`);
     }
@@ -1323,6 +1351,9 @@ function describeFrom(pick) {
 }
 function describeStepOnly(step) {
   if (step.do === 'selfNoAttack') return "This card can't attack this turn";
+  if (step.do === 'negateAttack') return 'Negate the attack';
+  if (step.do === 'endBattle') return 'End the Battle Phase';
+  if (step.do === 'millTheirs') return `Send the top ${step.n} card${step.n === 1 ? '' : 's'} of your opponent's Deck to the graveyard`;
   const s = describePlain(step);
   if (step.pick && step.pick.notSelf) return `${s}, except this card`;
   return step.pick && step.pick.filter && step.pick.filter.except ? `${s}, except "${step.pick.filter.except}"` : s;

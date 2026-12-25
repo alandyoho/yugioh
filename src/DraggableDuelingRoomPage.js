@@ -29,7 +29,7 @@ import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boo
 import { findBattleTricks, useBattleTrick } from "../server/shared/battle-tricks"
 import DamageStepDialog from "./DuelingRoomPageComponents/DamageStepDialog"
 import { needsProblem, withCount } from "../server/shared/card-actions"
-import { parseActions, isGemini, describeStep, candidates, unpaidTribute, tokenRoom, counterProblem, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, activationTimingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
+import { attackStepProblem, parseActions, isGemini, describeStep, candidates, unpaidTribute, tokenRoom, counterProblem, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, activationTimingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
 import { findTriggers } from "../server/shared/triggers"
 import { withTokenPictures, boardTokenPicture } from "./utils/tokens"
 import ActionPickDialog from "./DuelingRoomPageComponents/ActionPickDialog"
@@ -608,6 +608,8 @@ class DraggableDuelingRoomPage extends Component {
     // bot waits for it before its next move, so its turn doesn't go on (or end) under your effect.
     runEffect = async (card, effect, self) => {
         if (this.runningEffect) return
+        const attackStep = attackStepProblem(effect, this.state.duel, this.props.user.username)
+        if (attackStep) { Alert.alert(card.name, attackStep); return }
         const at = Date.now()
         this.resolvingAt = at
         this.updateDuel({ "duel.resolving": { by: this.props.user.username, name: card.name, at } }).catch(() => { })
@@ -809,6 +811,30 @@ class DraggableDuelingRoomPage extends Component {
                         if (!r || !r.drawn) throw stop("Your Deck has no cards left to draw.")
                         mine = { ...mine, hand: r.hand, graveyard: r.graveyard }
                     }
+                    done.push(describeStep(step))
+                    continue
+                }
+                // Don Zaloog: the server mills the opponent's Deck (server/src/special-effects.js).
+                if (step.do === "millTheirs") {
+                    await this.deckOp("special", { name: card.name, id: card.id, mill: step.n * times(step) })
+                    await this.waitForRoom(st => (st[st.thatBoard].graveyard || []).length !== (theirs.graveyard || []).length, 3000)
+                    theirs = this.state[this.state.thatBoard]
+                    done.push(describeStep(step))
+                    continue
+                }
+                // Krebons, Battle Fader: the attack being declared stops; the Battle Phase ends.
+                if (step.do === "negateAttack" || step.do === "endBattle") {
+                    const duelNow = this.state.duel
+                    const fields = {}
+                    if (step.do === "negateAttack" && duelNow && duelNow.pendingAttack) {
+                        fields["duel.pendingAttack"] = null
+                        fields["duel.event"] = { by: me, kind: "stopped" }
+                    }
+                    if (step.do === "endBattle" && duelNow && duelNow.phase === "battle") {
+                        fields["duel.pendingAttack"] = null
+                        fields["duel.phase"] = "main2"
+                    }
+                    if (Object.keys(fields).length) await this.updateDuel(fields)
                     done.push(describeStep(step))
                     continue
                 }
@@ -1015,16 +1041,30 @@ class DraggableDuelingRoomPage extends Component {
                 // monster may be gone after it).
                 const summonPending = d => !!(d && !d.result && (d.pendingSummon || (d.pendingActivation && d.pendingActivation.summon)))
                 while (summonPending(this.state.duel)) await this.waitForRoom(s => !summonPending(s.duel), 60000)
-                const { card, effect, self, what } = this.triggerQueue.shift()
-                const steps = effect.steps.map(st => describeStep(st)).join(", then ")
-                const answer = await this.askChoice(`${card.name} ${what}`, `Its effect: ${steps}.${effect.note ? `\n\nYou do the rest by hand: ${effect.note}.` : ""}`, ["Carry It Out"])
-                if (answer !== 0) continue
+                let { card, effect, self, what } = this.triggerQueue.shift()
+                // "Activate 1 of these effects" (Don Zaloog): one question, one of them carried out.
+                const others = effect.choice ? this.triggerQueue.filter(t => t.card.id === card.id && t.effect.choice === effect.choice) : []
+                if (others.length) {
+                    this.triggerQueue = this.triggerQueue.filter(t => !others.includes(t))
+                    const options = [{ effect, self }, ...others]
+                    const pick = await this.askChoice(`${card.name} ${what}`, "Activate 1 of these effects:", options.map(o => o.effect.steps.map(st => describeStep(st)).join(", then ")))
+                    if (pick == null || pick < 0 || !options[pick]) continue
+                    ;({ effect, self } = options[pick])
+                } else {
+                    const steps = effect.steps.map(st => describeStep(st)).join(", then ")
+                    const answer = await this.askChoice(`${card.name} ${what}`, `Its effect: ${steps}.${effect.note ? `\n\nYou do the rest by hand: ${effect.note}.` : ""}`, ["Carry It Out"])
+                    if (answer !== 0) continue
+                }
                 // Where the card is now (it may have moved while the question was open; the room
                 // update that showed it may not be on this screen yet).
                 const where = (state) => {
                     const b = state[state.thisBoard]
                     if (!b) return null
-                    if (self.zone === "monsters") { const c = b.m1[self.index]; return c && c.exists && c.id === card.id ? self : null }
+                    if (self.zone === "monsters" || self.zone === "spelltraps") {
+                        const slot = (self.zone === "monsters" ? b.m1 : b.st)[self.index]
+                        const c = slot && slot.card ? slot.card : slot
+                        return c && c.exists && c.id === card.id ? self : null
+                    }
                     const list = self.zone === "banished" ? b.banishedZone : b[self.zone]
                     const i = (list || []).map(c => c && c.id).lastIndexOf(card.id)
                     return i >= 0 ? { ...self, index: i } : null
