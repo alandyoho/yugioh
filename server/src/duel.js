@@ -231,7 +231,8 @@ const EVENTS = {
   effect: (by, e) => {
     const steps = (Array.isArray(e.steps) ? e.steps : []).filter((t) => typeof t === 'string').slice(0, 8).map((t) => t.slice(0, 120));
     if (typeof e.name !== 'string' || !steps.length) return null;
-    return `${by} carried out ${e.name.slice(0, 80)}: ${steps.join('; ')}.`;
+    const replaced = (Array.isArray(e.replaced) ? e.replaced : []).filter((t) => typeof t === 'string').slice(0, 6).map((t) => t.slice(0, 160));
+    return `${by} carried out ${e.name.slice(0, 80)}: ${steps.join('; ')}.${replaced.length ? ` ${replaced.join(' ')}` : ''}`;
   },
   // A card's ATK/DEF change until the end of the turn: { name, targets: [monster names], atk, def, until }
   boost: (by, e) => {

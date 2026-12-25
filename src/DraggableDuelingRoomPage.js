@@ -644,6 +644,7 @@ class DraggableDuelingRoomPage extends Component {
         let mine = this.state[thisBoard]
         let theirs = this.state[thatBoard]
         const done = []
+        const replaced = [] // "... was destroyed instead of ..." (server/shared/substitutes.js)
         this.effectTargets = []
         // Cancelling before anything but its costs happened gives the costs back (counters, LP,
         // materials, cards from the field or hand), not ones that took cards from the Deck.
@@ -913,6 +914,7 @@ class DraggableDuelingRoomPage extends Component {
                 }
                 lastPicks = picks
                 lastMoved = r.moved
+                if (r.replaced) replaced.push(...r.replaced)
                 // Call of the Haunted and the like: tie this card to the monster it summoned.
                 if (step.bond && self && self.zone === "spelltraps" && r.placed.length) {
                     const st = [...r.mine.st]
@@ -982,7 +984,7 @@ class DraggableDuelingRoomPage extends Component {
         if (done.length) {
             const { duel } = this.state
             const locks = duel ? locksFromUsing(card, { by: me, turn: duel.turn }) : []
-            const fields = { "duel.event": { by: me, kind: "effect", name: card.name, steps: done } }
+            const fields = { "duel.event": { by: me, kind: "effect", name: card.name, steps: done, ...(replaced.length ? { replaced } : {}) } }
             // Soul Charge and the like: no Battle Phase (or no Special Summons) for the rest of the turn.
             // Sangan: "...you cannot activate cards, or the effects of cards, with that name": the names of
             // the cards the effect added to the hand (server/shared/turn-locks.js).

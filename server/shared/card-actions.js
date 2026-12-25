@@ -51,6 +51,7 @@ import { SPECIAL_FLIPS, isSpecialFlip, specialFlipEffect, isSpecialCard, special
 import { HAND_TRAPS, isHandTrap, handTrapEffect } from './hand-traps.js';
 import { isCreatureSwap, creatureSwapEffect } from './creature-swap.js';
 import { isUnion, unionEffects, UNION_SENTENCE, namedOrListed } from './unions.js';
+import { replaceDestruction, withoutSubstitutes, SUBSTITUTE_SENTENCES } from './substitutes.js';
 import { maxCounters, counterRules } from './counters.js';
 import { canBeTargeted, isUnaffected, tributeBlock, controlCanSwitch } from './restrictions.js';
 
@@ -1033,8 +1034,8 @@ export function parseActions(card) {
   // carries out (applyBattleSubstitutes): not read as effects here.
   const union = isUnion(card) ? unionEffects(card) : null;
   if (union) text = text.replace(UNION_SENTENCE, ' ').replace(/\s+/g, ' ').trim();
-  text = text.replace(/,? also if the equipped monster would be destroyed by battle(?: or card effect)?, destroy this card instead\./i, '.')
-    .replace(/(?:^|(?<=\.)\s+)(?:If the (?:equipped monster|monster that this card is equipped to) (?:would be destroyed|is destroyed as a result of battle)(?: by battle)?(?: or (?:by )?card effect)?, destroy this card instead|If this card would be destroyed by battle, destroy (?:that|the) equipped monster instead|If this face-up card on the field would be destroyed, you can destroy 1 of those cards,? instead)\.\s*/gi, ' ').trim();
+  text = text.replace(/,? also if the equipped monster would be destroyed by battle(?: or card effect)?, destroy this card instead\./i, '.');
+  if (SUBSTITUTE_SENTENCES.some((re) => re.test(text))) text = withoutSubstitutes(text);
   const sentences = text.split(/(?<=\.)\s+(?=[A-Z●"])/).map((s) => s.trim()).filter(Boolean)
     .filter((s) => !/^You can only (?:use (?!this effect of)|activate)|^Once per turn\.?$|^You can only control 1|^Cannot be Normal Summoned\/Set\.?$|^You can only Special Summon .* once per turn/i.test(s));
   const effects = union ? [...union.effects] : [];
@@ -1801,6 +1802,12 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
         row[p.index] = turned;
         result.moved++;
         continue;
+      }
+      // "If this card would be destroyed, ... instead" (substitutes.js): it stays, and its
+      // substitute goes instead.
+      if (step.destroy && step.to === 'graveyard') {
+        const line = replaceDestruction(boards, { board: p.side, zone: p.zone, index: p.index }, ownerSide, leaving);
+        if (line) { (result.replaced = result.replaced || []).push(line); continue; }
       }
       row[p.index] = emptySlot();
       // An Xyz Monster's materials go to the graveyard with it (they stay with a monster that

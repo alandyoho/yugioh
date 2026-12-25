@@ -1,0 +1,118 @@
+// "If this card would be destroyed, ... instead": what a card does in place of being destroyed.
+//
+// Two kinds, read from the card's text:
+//   - an equip that is destroyed in place of the monster it's equipped to (Unions, Machina
+//     Gearframe, Fighting Spirit, Gwenhwyfar), equipSubstitute(card);
+//   - a monster that saves itself (selfSubstitute(card)): by destroying the monster it has
+//     equipped (Relinquished, Thousand-Eyes Restrict, the Cyberdark Dragons), by detaching 1 Xyz
+//     material (Number 101: Silent Honor ARK, Number 49: Fortune Tune), or by removing 1 of its
+//     counters (Magical Citadel of Endymion).
+// Each says whether it works against destruction by battle, by a card effect, or both.
+//
+// Destruction by battle: applyBattleSubstitutes (unions.js) puts the monster back afterwards.
+// Destruction by a card effect: applyStep (card-actions.js) asks replaceDestruction before it
+// takes a card off the field. "You can ... instead" is always taken: the player would want to.
+//
+// Also here, the sentences the server carries out when a card leaves the field
+// (applyBanishOnLeaveRule in src/rules.js): "If this face-up card would leave the field, banish
+// it instead" (Dark Magician of Chaos) and "If this face-up card would be sent from the field to
+// the GY, place it on top of the Deck, instead" (Archlord Kristya).
+const cardIn = (slot) => (slot && slot.card ? slot.card : slot);
+const exists = (c) => !!(c && c.exists);
+const text = (card) => String((card && card.desc) || '').replace(/\s+/g, ' ');
+
+const CAUSE = '(?: by battle)?(?: or (?:by )?(?:a )?card effects?)?';
+// "If the equipped monster would be destroyed (by battle)(or card effect), (you can) destroy this card instead"
+// "If it would be destroyed by battle, you can destroy this card instead" (Fighting Spirit)
+// "● LIGHT: If the equipped monster would be destroyed by a card effect, you can destroy this card instead" (Gwenhwyfar)
+const EQUIP = new RegExp(`(?:If|if) (?:the (?:equipped monster|monster that this card is equipped to)|it) (would be destroyed${CAUSE}|is destroyed as a result of battle), (?:you can )?destroy this card,? instead`);
+const SELF = [
+  { kind: 'equipMonster', test: new RegExp(`If this card would be destroyed${CAUSE}, destroy (?:that|the) (?:equipped monster|monster equipped to it(?: by its effect)?),? instead`, 'i') },
+  // Sea Lancer: "If this face-up card on the field would be destroyed, you can destroy 1 of those cards, instead"
+  { kind: 'equipMonster', test: /If this face-up card on the field would be destroyed, you can destroy 1 of those cards,? instead/i },
+  { kind: 'detach', test: new RegExp(`If this (?:face-up )?card(?: on the field)? would be destroyed${CAUSE}, you can detach 1 (?:Xyz )?material from this card,? instead`, 'i') },
+  { kind: 'counter', test: new RegExp(`If this (?:face-up )?card(?: on the field)? would be destroyed${CAUSE}, you can remove 1 [A-Za-z-]+ Counters? from this card,? instead`, 'i') },
+];
+const LEAVE_BANISH = /If this face-up card would leave the field, banish it instead/i;
+const TO_DECK_TOP = /If this face-up card would be sent from the field to the (?:GY|Graveyard), place it on top of the Deck,? instead/i;
+
+// Which destruction a matched sentence covers.
+const causes = (sentence) => {
+  if (/as a result of battle/i.test(sentence)) return { battle: true, effect: false };
+  const battle = /by battle/i.test(sentence);
+  const effect = /card effect/i.test(sentence);
+  return battle || effect ? { battle, effect } : { battle: true, effect: true };
+};
+
+export function equipSubstitute(card) {
+  const m = EQUIP.exec(text(card));
+  return m ? causes(m[0]) : null;
+}
+export function selfSubstitute(card) {
+  const t = text(card);
+  for (const s of SELF) {
+    const m = s.test.exec(t);
+    if (m) return { kind: s.kind, ...causes(m[0]) };
+  }
+  return null;
+}
+export const banishesOnLeave = (card) => LEAVE_BANISH.test(text(card));
+export const goesToDeckTop = (card) => TO_DECK_TOP.test(text(card));
+
+// The sentences above, taken out of a card's text before its effects are read: the rules carry
+// them out, so they aren't left for the player.
+export const SUBSTITUTE_SENTENCES = [EQUIP, ...SELF.map((s) => s.test), LEAVE_BANISH, TO_DECK_TOP];
+export function withoutSubstitutes(desc) {
+  let out = String(desc || '');
+  for (const re of SUBSTITUTE_SENTENCES) {
+    out = out.replace(new RegExp(`(?:^|(?<=[.)]\\s*)|(?<=●\\s*[A-Z]+:\\s*))${re.source}[^.]*\\.\\)?\\s*`, re.flags.includes('i') ? 'gi' : 'g'), ' ');
+  }
+  return out.replace(/\s+/g, ' ').trim();
+}
+
+// What saves a monster (or a card in the Spell & Trap Zone, for counters) about to be destroyed:
+// { kind, board, index, card } for an equip, or { kind } for the card itself; null if nothing.
+// boards: { [name]: board } (both players); at: { board, zone: 'monsters'|'spelltraps', index }.
+export function substituteFor(boards, at, card, cause) {
+  if (!exists(card) || card.set || card.negated) return null;
+  const own = selfSubstitute(card);
+  const works = (c) => c && c[cause];
+  if (at.zone === 'monsters') {
+    for (const [name, b] of Object.entries(boards)) {
+      const st = (b && b.st) || [];
+      for (let i = 0; i < st.length; i++) {
+        const c = cardIn(st[i]);
+        if (!exists(c) || !c.equippedTo || c.equippedTo.id !== card.id) continue;
+        // The monster equipped to Relinquished; an equip that saves its monster.
+        if ((own && own.kind === 'equipMonster' && works(own) && c.equipMonster) || (!c.set && works(equipSubstitute(c)))) return { kind: 'equip', board: name, index: i, card: c };
+      }
+    }
+  }
+  if (own && works(own) && own.kind === 'detach' && ((card.xyzMaterials || []).length > 0)) return { kind: 'detach' };
+  if (own && works(own) && own.kind === 'counter' && Number(card.counters) > 0) return { kind: 'counter' };
+  return null;
+}
+
+// Destruction by a card effect: carries out the substitute in boards (changed in place) and
+// returns the log line, or null when the card is destroyed as usual. owners(card, boardName) is
+// the board of the graveyard a card goes to.
+export function replaceDestruction(boards, at, owners, leaving) {
+  const row = at.zone === 'monsters' ? 'm1' : 'st';
+  const card = cardIn(boards[at.board][row][at.index]);
+  const sub = substituteFor(boards, at, card, 'effect');
+  if (!sub) return null;
+  if (sub.kind === 'equip') {
+    boards[sub.board].st[sub.index] = { card: { defenseMode: false, exists: false } };
+    for (const mat of sub.card.xyzMaterials || []) boards[owners(mat, sub.board)].graveyard.push(leaving(mat));
+    boards[owners(sub.card, sub.board)].graveyard.push(leaving(sub.card));
+    return `${sub.card.name} was destroyed instead of ${card.name}.`;
+  }
+  if (sub.kind === 'detach') {
+    const [mat, ...rest] = card.xyzMaterials;
+    boards[at.board][row][at.index] = { ...card, xyzMaterials: rest };
+    boards[owners(mat, at.board)].graveyard.push(leaving(mat));
+    return `${card.name} detached ${mat.name} instead of being destroyed.`;
+  }
+  boards[at.board][row][at.index] = { ...card, counters: Number(card.counters) - 1 };
+  return `${card.name} removed a counter instead of being destroyed.`;
+}

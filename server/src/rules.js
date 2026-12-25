@@ -5,6 +5,7 @@
 // player's Field Zone is destroyed and goes to that player's graveyard. (Replacing your own is
 // handled by the duel screens, which already send the old card to the graveyard.)
 
+import { banishesOnLeave, goesToDeckTop } from '../shared/substitutes.js';
 import { takesNoDamage } from '../shared/special-flips.js';
 import { applyGraveStamps, applyStandbyRule } from '../shared/revivals.js';
 import { applyBattleSubstitutes } from '../shared/unions.js';
@@ -151,8 +152,12 @@ export function applyBondRule(previous, next) {
   return result;
 }
 
-// A monster Special Summoned "but banish it when it leaves the field" (card.banishWhenLeaves):
-// once it has left its Monster Zone, it's banished from wherever it went (graveyard or hand).
+// A monster Special Summoned "but banish it when it leaves the field" (card.banishWhenLeaves),
+// or whose text says "If this face-up card would leave the field, banish it instead" (Dark
+// Magician of Chaos): once it has left its Monster Zone, it's banished from wherever it went
+// (graveyard or hand). "If this face-up card would be sent from the field to the GY, place it on
+// top of the Deck, instead" (Archlord Kristya): from the graveyard to the top of its owner's Deck.
+// Not for a card face-down or negated when it left.
 export function applyBanishOnLeaveRule(previous, next) {
   if (!previous || !next) return next;
   let result = next;
@@ -161,21 +166,34 @@ export function applyBanishOnLeaveRule(previous, next) {
     if (!Array.isArray(before)) continue;
     before.forEach((slot, i) => {
       const card = cardIn(slot);
-      if (!card || !card.exists || !card.banishWhenLeaves) return;
+      if (!card || !card.exists) return;
+      const own = !card.set && !card.negated;
+      const banish = card.banishWhenLeaves || (own && banishesOnLeave(card));
+      const toTop = !banish && own && goesToDeckTop(card);
+      if (!banish && !toTop) return;
       const now = cardIn(result[boardName]?.m1?.[i]);
       if (now && now.exists && now.id === card.id) return;
+      if (BOARDS.some((b) => (result[b]?.m1 || []).some((z) => { const c = cardIn(z); return c && c.exists && c.id === card.id; }))) return; // only moved zones
       for (const b of BOARDS) {
-        for (const pile of ['graveyard', 'hand']) {
+        for (const pile of toTop ? ['graveyard'] : ['graveyard', 'hand']) {
           const list = result[b]?.[pile];
           if (!Array.isArray(list)) continue;
-          const k = list.map((c) => c && c.id === card.id && c.banishWhenLeaves).lastIndexOf(true);
+          const was = (previous[b]?.[pile] || []).filter((c) => c && c.id === card.id).length;
+          if (list.filter((c) => c && c.id === card.id).length <= was) continue;
+          const k = list.map((c) => c && c.id === card.id).lastIndexOf(true);
           if (k < 0) continue;
           const moved = gone(list[k]);
           const ownerBoard = ownerOf(result, moved, b);
           const rest = list.filter((_, j) => j !== k);
           result = { ...result, [b]: { ...result[b], [pile]: rest } };
           const owner = result[ownerBoard];
-          result = { ...result, [ownerBoard]: { ...owner, banishedZone: [...(owner.banishedZone || []), moved] } };
+          if (toTop) {
+            result = { ...result, [ownerBoard]: { ...owner, returning: [...(owner.returning || []), { pile: 'mainDeck', top: true, card: moved }] } };
+            if (result.duel) result = { ...result, duel: { ...result.duel, log: [...(result.duel.log || []), { at: Date.now(), text: `${card.name} went to the top of the Deck instead of the graveyard.` }].slice(-200) } };
+          } else {
+            result = { ...result, [ownerBoard]: { ...owner, banishedZone: [...(owner.banishedZone || []), moved] } };
+            if (!card.banishWhenLeaves && result.duel) result = { ...result, duel: { ...result.duel, log: [...(result.duel.log || []), { at: Date.now(), text: `${card.name} was banished instead.` }].slice(-200) } };
+          }
           return;
         }
       }
