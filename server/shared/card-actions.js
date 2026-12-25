@@ -134,7 +134,7 @@ export function parseWhich(text) {
   const f = out.filter;
   const take = (re, fn) => { const m = t.match(re); if (!m) return false; fn(m); t = t.replace(re, ' '); return true; };
   take(/^ (?:up to (\d|one|two|three|five) )/i, (m) => { out.upTo = true; out.n = NUMBERS[m[1].toLowerCase()]; });
-  if (!out.upTo && take(/^ any number of /i, () => { out.upTo = true; out.n = 99; })) { /* "any number of monsters" */ }
+  if (!out.upTo && take(/^ any number (?:of )?/i, () => { out.upTo = true; out.n = 99; })) { /* "any number of monsters" */ }
   // "a total of 2 EARTH and/or Dragon monsters" (the Dragon Rulers): 2 cards between them.
   take(/^ a total of (?=\d )/i, () => { });
   if (!out.upTo) take(/^ (all|\d|an?|one|two|three|four|five) /i, (m) => { if (/^all$/i.test(m[1])) out.all = true; else out.n = NUMBERS[m[1].toLowerCase()]; });
@@ -158,6 +158,11 @@ export function parseWhich(text) {
   // "EARTH and/or Dragon-Type monsters": a card that is either.
   for (const a of ATTRIBUTES) for (const r of RACES) take(new RegExp(` ${a} (?:and/or|or) ${r}(?:-Type)? `), () => { f.anyOf = [{ attribute: a }, { race: r }]; });
   for (const a of ATTRIBUTES) take(new RegExp(` ${a} `), () => { f.attribute = a; });
+  // "Fish, Sea Serpent, and Aqua-Type monsters" / "Fish or Aqua monsters" (Sea Lancer): a card of any of them.
+  const R = RACES.map((r) => r.replace(/[-]/g, '\\-')).join('|');
+  take(new RegExp(` ((?:(?:${R})(?:-Type)?, )+(?:(?:${R})(?:-Type)?,? (?:and|or|and/or) )(?:${R})(?:-Type)?|(?:${R})(?:-Type)? (?:or|and/or) (?:${R})(?:-Type)?) `), (m) => {
+    f.anyOf = m[1].split(/,\s*(?:and\/or |and |or )?|\s+(?:and\/or|or|and)\s+/).map((x) => x.replace(/-Type$/, '').trim()).filter(Boolean).map((race) => ({ race }));
+  });
   for (const r of RACES) take(new RegExp(` ${r}(?:-Type)? `), () => { f.race = r; });
   // Night Assailant: "1 Flip Effect Monster" is a Flip monster.
   take(/ Flip Effect (?=monsters?\b|Monsters?\b)/, () => { f.frame = 'flip'; });
@@ -559,8 +564,12 @@ function plainClause(c, target) {
   }
   // "equip that target to this card (max. 1)" (Thousand-Eyes Restrict, Relinquished, Destiny HERO
   // - Plasma): the monster goes to your Spell & Trap Zone as an equip of this card (equipMonster).
-  if ((m = c.match(/^equip (?:that target|it|that monster) to this card(\s*\(max\.? 1\))?$/i))) {
-    return target && target.from.every((z) => z === 'monsters') ? { do: 'equipTo', pick: { ...target, target: true }, max1: true } : null;
+  // "equip them to this card" (Sea Lancer: any number of your banished Fish, Sea Serpent and Aqua
+  // monsters); "(max. 1)": only while it has none equipped this way.
+  if ((m = c.match(/^equip (?:that target|it|that monster|them|those targets|those monsters) to this card(\s*\(max\.? 1\))?$/i))) {
+    const zones = ['monsters', 'graveyard', 'banished'];
+    return target && target.from.every((z) => zones.includes(z)) && (target.filter.kind === 'monster' || target.from.every((z) => z === 'monsters'))
+      ? { do: 'equipTo', pick: { ...target, target: true }, max1: !!m[1] || (target.n === 1 && !target.upTo && target.from.every((z) => z === 'monsters')) } : null;
   }
   // "return that target to the top of the Deck" (Crystal Beast Cobalt Eagle)
   if ((m = c.match(/^(?:return|place) (?:that target|it|that card|that monster) (?:to|on) the top of (?:the|its owner's|your) Deck$/i))) {
@@ -1014,7 +1023,7 @@ export function parseActions(card) {
   const union = isUnion(card) ? unionEffects(card) : null;
   if (union) text = text.replace(UNION_SENTENCE, ' ').replace(/\s+/g, ' ').trim();
   text = text.replace(/,? also if the equipped monster would be destroyed by battle(?: or card effect)?, destroy this card instead\./i, '.')
-    .replace(/(?:^|(?<=\.)\s+)(?:If the (?:equipped monster|monster that this card is equipped to) (?:would be destroyed|is destroyed as a result of battle)(?: by battle)?(?: or (?:by )?card effect)?, destroy this card instead|If this card would be destroyed by battle, destroy (?:that|the) equipped monster instead)\.\s*/gi, ' ').trim();
+    .replace(/(?:^|(?<=\.)\s+)(?:If the (?:equipped monster|monster that this card is equipped to) (?:would be destroyed|is destroyed as a result of battle)(?: by battle)?(?: or (?:by )?card effect)?, destroy this card instead|If this card would be destroyed by battle, destroy (?:that|the) equipped monster instead|If this face-up card on the field would be destroyed, you can destroy 1 of those cards,? instead)\.\s*/gi, ' ').trim();
   const sentences = text.split(/(?<=\.)\s+(?=[A-Z●"])/).map((s) => s.trim()).filter(Boolean)
     .filter((s) => !/^You can only (?:use (?!this effect of)|activate)|^Once per turn\.?$|^You can only control 1|^Cannot be Normal Summoned\/Set\.?$|^You can only Special Summon .* once per turn/i.test(s));
   const effects = union ? [...union.effects] : [];
@@ -1329,7 +1338,7 @@ function describeWhich(pick) {
   if (f.nameOrMaterial) words.push(`"${f.nameOrMaterial}" (or a Fusion Monster that lists it)`);
   if (f.sub) words.push(f.sub);
   const noun = { monster: 'monster', spell: 'Spell', trap: 'Trap', spelltrap: 'Spell/Trap', card: 'card' }[f.kind];
-  const n = pick.all ? 'all' : pick.upTo ? `up to ${pick.n}` : String(pick.n);
+  const n = pick.all ? 'all' : pick.upTo && pick.n >= 99 ? 'any number of' : pick.upTo ? `up to ${pick.n}` : String(pick.n);
   let s = `${n} ${words.join(' ')}${words.length ? ' ' : ''}${pick.all || pick.n !== 1 ? `${noun}s` : noun}`;
   if (f.normalSummonable) s += ' that can be Normal Summoned/Set';
   if (f.extreme) s += ` with the ${f.extreme.way} ${f.extreme.stat.toUpperCase()}`;
@@ -1752,7 +1761,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       if (step.do === 'equipTo') {
         // Only one at a time: not while this card already has a monster equipped this way.
         const holder = self && self.zone === 'monsters' ? self : null;
-        const already = holder && (boards.mine.st || []).some((z) => { const c = cardIn(z); return exists(c) && c.equipMonster && c.equippedTo && c.equippedTo.id === holder.id; });
+        const already = step.max1 && holder && (boards.mine.st || []).some((z) => { const c = cardIn(z); return exists(c) && c.equipMonster && c.equippedTo && c.equippedTo.id === holder.id; });
         const zone = [1, 2, 3, 4, 5].find((i) => !exists(cardIn(boards.mine.st[i])));
         if (!holder || already) { result.blocked = already ? 'This card already has a monster equipped.' : 'Only a monster on the field can do this.'; continue; }
         row[p.index] = emptySlot();
@@ -1787,6 +1796,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       // only changes control).
       if (!step.control && !step.give) for (const mat of here.xyzMaterials || []) boards[ownerSide(mat, p.side)].graveyard.push(leaving(mat));
     } else if (p.zone !== 'taken') {
+      if (step.do === 'equipTo' && !(self && self.zone === 'monsters' && exists(cardIn(boards.mine.m1[self.index])))) { result.blocked = 'Only a monster on the field can do this.'; continue; }
       const list = b[p.zone === 'banished' ? 'banishedZone' : p.zone];
       const i = list.findIndex((c, k) => c && c.id === p.card.id && (k === p.index || list[p.index]?.id !== p.card.id));
       if (i < 0) continue;
@@ -1796,6 +1806,15 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
   }
   for (const { card, side } of taken.reverse()) {
     const owner = ownerSide(card, side);
+    if (step.do === 'equipTo') {
+      // From the GY or banished cards (Sea Lancer): to your Spell & Trap Zone, equipped to this card.
+      const zone = [1, 2, 3, 4, 5].find((i) => !exists(cardIn(boards.mine.st[i])));
+      if (!zone) { result.full = true; boards[owner].graveyard.push(leaving(card)); continue; }
+      boards.mine.st[zone] = { ...leaving(card), exists: true, set: false, defensePosition: false, equipMonster: true, user: card.user || (side === 'mine' ? me : opponent),
+        equippedTo: { ...(boardNames ? { board: boardNames.mine } : {}), index: self.index, id: self.id } };
+      result.moved++;
+      continue;
+    }
     if (step.to === 'hand') boards[owner].hand.push(leaving(card));
     else if (step.to === 'graveyard') boards[owner].graveyard.push(leaving(card));
     else if (step.to === 'banished') boards[owner].banishedZone.push({ ...leaving(card), ...(step.returnAt === 'secondStandby' && turn ? { returnsToHand: { turn: turn + 4 } } : {}) });

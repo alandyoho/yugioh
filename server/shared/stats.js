@@ -335,6 +335,8 @@ export function canBoost(room, controllerBoard, boost, board, index, source) {
 // original ATK of the monster equipped to it by this effect".
 export const EQUAL_TO_EQUIPPED = /This card's ATK\/DEF become equal to that equipped monster's/i;
 export const HALF_OF_EQUIPPED = /Gains ATK equal to half the original ATK of the monster equipped to it by this effect/i;
+// "This card gains 1000 ATK while equipped with a monster(s) by this effect" (Sea Lancer).
+export const GAINS_WHILE_EQUIPPED = /This card gains (\d+) ATK(?: and DEF)? while (?:it is )?equipped with (?:a )?monsters?(?:\(s\))? by this effect/i;
 function equipMonsterOf(room, board, monster) {
   for (const b of BOARDS) {
     for (const slot of (room?.[b]?.st || [])) {
@@ -365,6 +367,7 @@ export function currentStats(room, board, index) {
     let atk = 0, def = 0;
     if (EQUAL_TO_EQUIPPED.test(text)) { atk = num(equipped.atk) - baseAtk; def = num(equipped.def) - baseDef; }
     else if (HALF_OF_EQUIPPED.test(text)) atk = Math.floor(num(equipped.atk) / 2);
+    else if (GAINS_WHILE_EQUIPPED.test(text)) { const g = text.match(GAINS_WHILE_EQUIPPED); atk = Number(g[1]); if (/ATK and DEF/i.test(g[0])) def = atk; }
     if (atk || def) { result.atk += atk; result.def += def; result.changes.push({ name: equipped.name, atk, def }); }
   }
   const duel = room.duel || {};
