@@ -13,7 +13,8 @@
 import { parseActions, candidates, applyStep, countOf, levelOf, parseWhich, matchesFilter, counterProblem, withCount, fusionMaterials } from '../shared/card-actions.js';
 import { isSynchroMonster, isTuner, synchroRequirement, isXyzMonster, xyzRequirement } from '../shared/extra-summon.js';
 import { detach } from '../shared/xyz.js';
-import { summonProblems, attackProblems, applyRestrictions, inPlay, attacksAllowed, materialBlock } from '../shared/restrictions.js';
+import { summonProblems, attackProblems, applyRestrictions, inPlay, attacksAllowed, materialBlock, tributeBlock } from '../shared/restrictions.js';
+import { isRitualMonster, findRitualSpell, ritualRequirement, ritualFromDeck, levelSum } from '../shared/rituals.js';
 
 export const SLOTS = [1, 2, 3, 4, 5];
 export const atk = (c) => Number(c && c.atk) || 0;
@@ -230,6 +231,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
   let lastMoved = 0;
   const done = [];
   let drawn = 0;
+  let powerBond = 0;
   const times = (step) => (step.per ? countOf(step.per, { mine, theirs, self: self && self.card, moved: lastMoved }) : 1);
   for (const [stepIndex, written] of effect.steps.entries()) {
     const step = withCount(written, mine);
@@ -278,8 +280,11 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       const sent = applyStep({ mine, theirs, step: { do: 'move', pick: { from: step.materials.from, side: 'mine', filter: { kind: 'monster' }, n: plan.materials.length }, to: step.materials.to || 'graveyard' }, picks: plan.materials, me, opponent, turn, self });
       for (const { side, card: back } of sent.toDeck || []) if (side === 'mine') await io.put(/Fusion|Synchro|XYZ/.test(back.type || '') ? 'extraDeck' : 'mainDeck', back, 'shuffle');
       const strongest = Math.max(0, ...monsters(theirs).map((i) => cardIn(theirs.m1[i])).filter((c) => !c.set).map(atk));
+      // Power Bond: it gains its original ATK, owed as damage in the End Phase (result.powerBond).
+      const bonded = step.powerBond ? { ...taken, gained: { ...(taken.gained || {}), atk: (Number(taken.gained && taken.gained.atk) || 0) + atk(taken) } } : taken;
+      if (step.powerBond) powerBond += atk(taken);
       const summoned = applyStep({ mine: sent.mine, theirs: sent.theirs, step: { do: 'move', pick: { from: ['extraDeck'], side: 'mine', filter: step.filter, n: 1 }, to: 'field', ...(step.endPhase ? { endPhase: step.endPhase } : {}) },
-        picks: [{ key: 'fusion', card: taken, side: 'mine', zone: 'taken', index: 0 }], me, opponent, position: atk(taken) >= strongest ? 'attack' : 'defense', turn, self });
+        picks: [{ key: 'fusion', card: bonded, side: 'mine', zone: 'taken', index: 0 }], me, opponent, position: atk(taken) >= strongest ? 'attack' : 'defense', turn, self });
       mine = summoned.mine;
       theirs = summoned.theirs;
       if (decks.extraDeck) decks.extraDeck = decks.extraDeck.filter((c, i) => i !== decks.extraDeck.findIndex((x) => x.id === taken.id));
@@ -373,7 +378,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     for (const { side, card: back, top } of r.toDeck) if (side === 'mine') await io.put(/Fusion|Synchro|XYZ/.test(back.type || '') ? 'extraDeck' : 'mainDeck', back, top ? 'top' : 'shuffle');
     done.push(step);
   }
-  return { mine, theirs, done, drawn };
+  return { mine, theirs, done, drawn, powerBond };
 }
 
 // A dry run of an effect: the board's value for the bot afterwards minus before, with the Deck
@@ -446,4 +451,58 @@ export function choosePositionChanges({ me, them, turn, attacked = [], changed =
     if (!c || c.set || c.defensePosition || c.summonedTurn === turn || attacked.includes(i) || changed.includes(i)) return false;
     return atk(c) < threat && def(c) > atk(c);
   });
+}
+
+// A Ritual Summon worth making: a Ritual Monster in the hand, a Ritual Spell in the hand that
+// can summon it, and Tributes from the hand or field whose Levels add up to what it asks. Hand
+// cards are Tributed before field monsters, weakest first, and only when the Ritual Monster beats
+// the field monsters it uses up. Advanced Ritual Art sends Normal Monsters from the Deck instead.
+// -> { monster, spell, tributes: [{ from: 'hand' | 'monsters', index, card }], fromDeck: [card] } or null
+export function chooseRitual({ me, deck = [] }) {
+  const hand = me.hand || [];
+  let best = null;
+  for (const monster of hand) {
+    if (!isRitualMonster(monster)) continue;
+    const spell = findRitualSpell(monster, hand, []);
+    if (!spell) continue;
+    const need = ritualRequirement(spell.card, monster);
+    if (!need.level) continue;
+    const pick = (pool) => {
+      // Smallest set (fewest cards, then weakest) reaching the Level; an exact one when asked.
+      const worth = (c) => Math.max(atk(c), Number(c && c.def) || 0) + (c && c.exists ? 1000 : 0);
+      const sorted = [...pool].sort((x, y) => worth(x.card) - worth(y.card));
+      let found = null;
+      const n = Math.min(sorted.length, 12);
+      const walk = (i, chosen, sum) => {
+        if (need.exact ? sum === need.level : sum >= need.level) {
+          if (!found || chosen.length < found.length) found = [...chosen];
+          return;
+        }
+        if (i >= n || (need.exact && sum > need.level) || (found && chosen.length >= found.length)) return;
+        chosen.push(sorted[i]); walk(i + 1, chosen, sum + levelOf(sorted[i].card)); chosen.pop();
+        walk(i + 1, chosen, sum);
+      };
+      walk(0, [], 0);
+      return found;
+    };
+    let tributes = null, fromDeck = [];
+    if (ritualFromDeck(spell.card)) {
+      const normals = deck.map((card, index) => ({ from: 'deck', index, card })).filter((o) => /Normal Monster/.test(o.card.type || ''));
+      const got = pick(normals);
+      if (got) fromDeck = got.map((o) => o.card);
+    }
+    if (!fromDeck.length) {
+      const pool = [
+        ...hand.map((card, index) => ({ from: 'hand', index, card })).filter((o) => o.card.id !== monster.id && o.card.id !== spell.card.id && /Monster/.test(o.card.type || '') && levelOf(o.card) > 0),
+        ...SLOTS.map((index) => ({ from: 'monsters', index, card: me.m1[index] })).filter((o) => o.card && o.card.exists && !o.card.isToken && levelOf(o.card) > 0),
+      ].filter((o) => !tributeBlock(o.card, 'ritual'));
+      tributes = pick(pool);
+      if (!tributes) continue;
+      const lost = tributes.filter((o) => o.from === 'monsters').reduce((sum, o) => sum + atk(o.card), 0);
+      if (atk(monster) <= lost) continue;
+    }
+    const score = atk(monster) - (tributes || []).length * 100;
+    if (!best || score > best.score) best = { monster, spell: spell.card, tributes: tributes || [], fromDeck, score };
+  }
+  return best && levelSum(best.fromDeck.length ? best.fromDeck : best.tributes.map((o) => o.card)) ? best : null;
 }

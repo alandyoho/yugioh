@@ -230,6 +230,8 @@ const PLACES = [
   [/\bfrom your hand, Deck,? (?:or|and\/or) (?:GY|Graveyard)\b/i, ['hand', 'deck', 'graveyard'], 'mine'],
   [/\bfrom your hand or Deck\b/i, ['hand', 'deck'], 'mine'],
   [/\bfrom your hand or (?:face-up )?field\b|\bfrom your hand or your side of the field\b/i, ['hand', 'field'], 'mine'],
+  // Swap Frog: "from your Deck or face-up field".
+  [/\bfrom your Deck or (?:face-up )?field\b/i, ['deck', 'field'], 'mine'],
   [/\bfrom your Deck or (?:GY|Graveyard)\b/i, ['deck', 'graveyard'], 'mine'],
   [/\bfrom your (?:GY|Graveyard) or Deck\b/i, ['graveyard', 'deck'], 'mine'],
   [/\bfrom your hand (?:or|and\/or) (?:GY|Graveyard)\b/i, ['hand', 'graveyard'], 'mine'],
@@ -250,7 +252,8 @@ const PLACES = [
 ];
 function place(text) {
   for (const [re, from, side] of PLACES) {
-    if (re.test(text)) return { from, side, rest: text.replace(re, ' ').replace(/\s+/g, ' ').trim() };
+    const m = text.match(re);
+    if (m) return { from, side, rest: text.replace(re, ' ').replace(/\s+/g, ' ').trim(), ...(/face-up field/i.test(m[0]) && from.includes('deck') ? { faceUp: true } : {}) };
   }
   return null;
 }
@@ -261,7 +264,7 @@ function pickOf(text, defaults) {
   const which = parseWhich(p.rest);
   if (!which) return null;
   const from = p.from.flatMap((z) => (z === 'field' ? fieldZones(which.filter) : [z]));
-  return { from, side: p.side, filter: which.filter, n: which.n, all: which.all, upTo: which.upTo };
+  return { from, side: p.side, filter: p.faceUp ? { ...which.filter, faceUp: true } : which.filter, n: which.n, all: which.all, upTo: which.upTo };
 }
 
 // "this card", "this card from your hand", "this card from your GY": the card being used.
@@ -406,11 +409,11 @@ function plainClause(c, target) {
     return [{ do: 'move', pick, to, cost: true, tribute: verb === 'tributing' }, { do: 'move', pick: selfPick('this card'), to: 'field', position: null }];
   }
   // "Fusion Summon 1 Fusion Monster from your Extra Deck, using monsters from your hand or field as Fusion Material"
-  if ((m = c.match(/^Fusion Summon (.+?) from your Extra Deck,? using (?:monsters )?(from your hand or field|from either field|you control|from your field|from your hand|monsters you control) as (?:Fusion )?Materials?$/i))) {
+  if ((m = c.match(/^Fusion Summon (.+?) from your Extra Deck,? using (?:monsters )?(from your hand or field|from either field|you control|from your field|from your hand|monsters you control) as (?:Fusion )?Materials?( ⟦powerbond⟧)?$/i))) {
     const which = parseWhich(m[1]);
     if (!which || which.filter.frame !== 'fusion') return null;
     const from = /hand or field/i.test(m[2]) ? ['hand', 'monsters'] : /hand/i.test(m[2]) ? ['hand'] : ['monsters'];
-    return { do: 'fusion', filter: which.filter, materials: { from, side: /either/i.test(m[2]) ? 'either' : 'mine' } };
+    return { do: 'fusion', filter: which.filter, materials: { from, side: /either/i.test(m[2]) ? 'either' : 'mine' }, ...(m[3] ? { powerBond: true } : {}) };
   }
   // Miracle Fusion, Dragon's Mirror, Overload Fusion: "Fusion Summon 1 X from your Extra Deck, by
   // banishing Fusion Materials listed on it from your field or GY". Parallel World Fusion: "by
@@ -744,6 +747,8 @@ export function triggerOf(sentence) {
     const how = { 'normal or special': 'any', 'normal or flip': 'normalOrFlip' }[m[1].toLowerCase()] || m[1].toLowerCase();
     return { trigger: 'summoned', how };
   }
+  // Swap Frog: "When this card is Summoned:" is any Summon, Flip Summons included.
+  if (/^(?:When|If) this card is Summoned(?: successfully)?:/i.test(s)) return { trigger: 'summoned', how: 'all' };
   if (/^FLIP:/i.test(s)) return { trigger: 'flip' };
   return null;
 }
@@ -818,6 +823,7 @@ export function describeStep(step) {
   if (step && step.pick && step.pick.countOf) s = `${s.replace(/\bup to \d+ /, '')}, up to the number of ${step.pick.countOf.text} you control`;
   const many = step && step.pick && (step.pick.n > 1 || step.pick.upTo || step.pick.all);
   if (step && step.negateSummoned) s += `, with ${many ? 'their' : 'its'} effects negated`;
+  if (step && step.noSynchroMaterial) s += ', and it can\'t be a Synchro Material';
   if (step && step.noAttackThisTurn && !/can't attack|cannot attack/.test(s)) s += `, and ${many ? 'they' : 'it'} can't attack this turn`;
   if (step && step.endPhase) s += `, but ${{ destroy: 'destroy', banish: 'banish', deck: 'shuffle', hand: 'return' }[step.endPhase]} ${step.pick && (step.pick.n > 1 || step.pick.upTo) ? 'them' : 'it'} ${step.endPhase === 'deck' ? 'into the Deck ' : step.endPhase === 'hand' ? 'to the hand ' : ''}during the End Phase`;
   if (step && step.returnAt === 'secondStandby') s += ' (it comes to your hand in your second Standby Phase)';
@@ -870,6 +876,9 @@ export function parseActions(card) {
     // the brackets: left to the player.
     (all, mark, from, cost) => (/\bwhile you control\b|\bduring your \d|\bincluding\b/i.test(cost) || PROCEDURE_IN_BRACKETS.test(String(card.desc || '')) ? all
       : `You can Special Summon this card ⟨${mark || (from && !/hand/i.test(from) ? 'gy' : 'hand')}⟩ by ${cost}.`));
+  // Power Bond: "..., and it gains ATK equal to its original ATK. During the End Phase of the turn
+  // this card is activated, you take damage equal to the amount of ATK gained ..." (step.powerBond).
+  text = text.replace(/(using monsters from your hand or field as Fusion Material), and it gains ATK equal to its original ATK\. During the End Phase of the turn this card is activated, you take damage equal to the amount of ATK gained from this effect at the time of the Summon\./i, '$1 ⟦powerbond⟧.');
   // Metamorphosis: its Tribute and its Summon are one step (the Level comes from the Tribute).
   text = text.replace(/\bTribute 1 monster\. Special Summon 1 Fusion Monster from your Extra Deck with the same Level as the Tributed monster\./i, 'Special Summon 1 Fusion Monster from your Extra Deck with the same Level as the Tributed monster ⟦metamorphosis⟧.');
   if (isGemini(card)) {
@@ -1104,6 +1113,9 @@ export function parseActions(card) {
       negateSummoned = true;
       restriction = z[1] ? z[1].charAt(0).toUpperCase() + z[1].slice(1) : null;
     }
+    // Tour Guide From the Underworld: "..., also it cannot be used as Synchro Material".
+    let noSynchro = false;
+    if (restriction && /^(?:it|they) cannot be used as (?:a )?Synchro Materials?$/i.test(restriction)) { noSynchro = true; restriction = null; }
     // "and make its ATK and DEF 0", "but make its ATK/DEF 0": set on the monster summoned.
     let zero = null;
     if (!restriction) {
@@ -1150,6 +1162,10 @@ export function parseActions(card) {
     if (ok && got.length && negateSummoned) {
       const summons = got.filter((st) => st.to === 'field');
       if (summons.length) summons.forEach((st) => { st.negateSummoned = true; }); else ok = false;
+    }
+    if (ok && got.length && noSynchro) {
+      const summons = got.filter((st) => st.to === 'field');
+      if (summons.length) summons.forEach((st) => { st.noSynchroMaterial = true; }); else ok = false;
     }
     if (ok && got.length && zero) {
       const on = zero.summon ? [...got].reverse().find((st) => st.do === 'move' && st.to === 'field' && !st.control) : got[got.length - 1];
@@ -1264,6 +1280,7 @@ function describePlain(step) {
   return describeSimple(step);
 }
 function describeSimple(step) {
+  if (step.do === 'fusion' && step.powerBond) return `Fusion Summon ${describeWhich({ filter: step.filter, n: 1 })} from your Extra Deck, using monsters from your hand or field; it gains its original ATK, and you take that much damage in the End Phase`;
   if (step.do === 'fusion' && step.materials.sameLevel) return 'Tribute 1 monster, then Special Summon 1 Fusion Monster with its Level from your Extra Deck';
   if (step.do === 'fusion' && step.materials.listed) return `Fusion Summon 1 Fusion Monster that lists the target, using it as the material`;
   if (step.do === 'fusion' && step.materials.to === 'banished') return `Fusion Summon ${describeWhich({ filter: step.filter, n: 1 })} from your Extra Deck, banishing its materials from your field or graveyard`;
@@ -1390,7 +1407,7 @@ const emptySlot = () => ({ card: { defenseMode: false, exists: false } });
 const PROCEDURE_IN_BRACKETS = /Special Summoned(?: \(from your (?:hand|GY|Graveyard)\))? by (?:banishing|removing from play|Tributing|sending|discarding) [^.(]*\([^)]*\)/i;
 // "This card cannot attack the turn this effect is activated" (Chaos Sorcerer, Black Luster Soldier).
 const SELF_NO_ATTACK = /^This card cannot (?:declare an )?attack (?:the turn (?:this effect is activated|you activate this effect)|(?:for the rest of )?this turn)\.?$/i;
-export const FIELD_ONLY = ['originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned'];
+export const FIELD_ONLY = ['originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
 const leaving = (card) => {
   const out = { ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 };
   delete out.equippedTo; delete out.setTurn; delete out.xyzMaterials; delete out.controlTaken;
@@ -1686,7 +1703,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       }
       const pos = step.position || position || 'attack';
       // Put on the field by an effect: a Special Summon (the Dragon Rulers go back in the End Phase).
-      boards.mine.m1[zone] = { ...leaving(card), exists: true, set: pos === 'set', defensePosition: pos === 'defense' || pos === 'set', ...(pos === 'set' && turn ? { setTurn: turn } : {}), user: card.user || me, specialSummoned: true, ...(step.banishOnLeave ? { banishWhenLeaves: true } : {}), ...(step.negateSummoned ? { negated: true } : {}), ...zeroed(step, turn) };
+      boards.mine.m1[zone] = { ...leaving(card), exists: true, set: pos === 'set', defensePosition: pos === 'defense' || pos === 'set', ...(pos === 'set' && turn ? { setTurn: turn } : {}), user: card.user || me, specialSummoned: true, ...(step.banishOnLeave ? { banishWhenLeaves: true } : {}), ...(step.negateSummoned ? { negated: true } : {}), ...(step.noSynchroMaterial ? { noSynchroMaterial: true } : {}), ...zeroed(step, turn) };
       // "..., but destroy it during the End Phase" (Emergency Teleport, Flash Fusion): marked for the server's End Phase rule.
       if (step.endPhase && turn) boards.mine.m1[zone] = { ...boards.mine.m1[zone], endPhaseGo: { kind: step.endPhase, turn } };
       result.summoned.push(card.name);

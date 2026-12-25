@@ -277,6 +277,17 @@ export function applyEndPhaseRule(previous, next) {
   const nameOf = (board) => (board === 'hostBoard' ? out.host : out.opponent);
   const setZone = (board, i, value) => { const m1 = [...out[board].m1]; m1[i] = value; out = { ...out, [board]: { ...out[board], m1 } }; };
   const strip = (card) => { const rest = { ...card }; for (const k of [...FIELD_ONLY, 'controlTaken', 'equippedTo', 'banishWhenLeaves']) delete rest[k]; return rest; };
+  if (ending && !duel.result && Array.isArray(duel.powerBond) && duel.powerBond.some((x) => x && x.turn === ending.turn)) {
+    // Power Bond: the ATK it gave becomes damage to its user now.
+    for (const x of duel.powerBond.filter((e) => e && e.turn === ending.turn)) {
+      const board = boardOf(x.user, null);
+      const dmg = Math.max(0, Math.min(100000, Number(x.damage) || 0));
+      if (!board || !dmg || !out[board]) continue;
+      out = { ...out, [board]: { ...out[board], lifePoints: Math.max(0, (Number(out[board].lifePoints) || 0) - dmg) } };
+      lines.push(`${x.user} took ${dmg} damage from Power Bond.`);
+    }
+    out = { ...out, duel: { ...out.duel, powerBond: duel.powerBond.filter((e) => e && e.turn !== ending.turn) } };
+  }
   if (ending && !duel.result && Array.isArray(duel.endDiscard) && duel.endDiscard.some((x) => x && x.turn === ending.turn)) {
     // Into the Void: that player discards their whole hand.
     for (const x of duel.endDiscard.filter((e) => e && e.turn === ending.turn)) {

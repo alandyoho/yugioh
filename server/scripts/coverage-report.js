@@ -37,6 +37,7 @@ import { LOCKS } from '../shared/lockdown.js';
 import { upkeepOf } from '../shared/upkeep.js';
 import { parseActions, describeStep } from '../shared/card-actions.js';
 import { counterRules, lpRules } from '../shared/counters.js';
+import { FUTURE_FUSION } from '../shared/special-flips.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const arg = (name, fallback) => {
@@ -117,6 +118,7 @@ export function coverageOf(card) {
   if (response) handled.push(`Attack response: ${describeResponse(response)}`);
   // Answers to a Summon or an activation, carried out as a whole: nothing of their text is left.
   if (SUMMON_RESPONSES[card.name]) return { ...base, status: 'applied', handled: [`Summon response: ${describeSummonResponse(SUMMON_RESPONSES[card.name])}`], left: [], reason: '' };
+  if (FUTURE_FUSION.test(card.desc || '')) return { ...base, status: 'applied', handled: ['Future Fusion: shows a Fusion Monster and sends its materials at the 1st Standby Phase, Summons it at the 2nd, tied to this card'], left: [], reason: '' };
   if (card.name === 'Exodia the Forbidden One') return { ...base, status: 'applied', handled: ['Wins the duel with all five pieces in the hand (the server checks)'], left: [], reason: '' };
   if (LOCKS[card.name]) return { ...base, status: 'applied', handled: [`Negates ${LOCKS[card.name].negates} on the field by itself`], left: [], reason: '' };
   if (takesControlWhenEquipped(card)) return { ...base, status: 'applied', handled: ['Equip: takes control of the equipped monster while equipped (and the Standby Phase LP)'], left: [], reason: '' };

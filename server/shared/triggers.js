@@ -83,7 +83,7 @@ export function findTriggers(before, after, { me, board }) {
     if (old && old.id === card.id) {
       if (old.set) {
         add(card, 'flip', { zone: 'monsters', index: i }, 'was flipped face-up');
-        add(card, 'summoned', { zone: 'monsters', index: i }, 'was Flip Summoned', (e) => ['flip', 'normalOrFlip'].includes(e.how));
+        add(card, 'summoned', { zone: 'monsters', index: i }, 'was Flip Summoned', (e) => ['flip', 'normalOrFlip', 'all'].includes(e.how));
       }
       return;
     }
@@ -94,7 +94,7 @@ export function findTriggers(before, after, { me, board }) {
     const frame = String(card.frameType || '').toLowerCase();
     const how = { synchro: 'synchro', xyz: 'xyz', fusion: 'fusion', ritual: 'ritual' }[frame];
     const tribute = !special && fromHand && Number(card.level) >= 5;
-    add(card, 'summoned', { zone: 'monsters', index: i }, special ? 'was Special Summoned' : 'was Normal Summoned', (e) => e.how === 'any'
+    add(card, 'summoned', { zone: 'monsters', index: i }, special ? 'was Special Summoned' : 'was Normal Summoned', (e) => e.how === 'any' || e.how === 'all'
       || (e.how === 'special' && special) || (e.how === how && special)
       || ((e.how === 'normal' || e.how === 'normalOrFlip') && !special) || (e.how === 'tribute' && tribute));
   });

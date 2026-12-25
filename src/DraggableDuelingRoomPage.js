@@ -22,7 +22,7 @@ import { findSummonResponses, paySummonResponse, summonLink } from "../server/sh
 import { lockProblems, effectActions, NAME_LOCK } from "../server/shared/turn-locks"
 import { handTrapProblem, handTrapLock, maxxDraws } from "../server/shared/hand-traps"
 import { swapProblem, swappable, choiceFor } from "../server/shared/creature-swap"
-import { SPECIAL_CARDS, namedMaterials, VIRUS_TRIBUTE, virusTributes, skipsDraw, extraNormalSummon } from "../server/shared/special-flips"
+import { SPECIAL_CARDS, namedMaterials, VIRUS_TRIBUTE, virusTributes, skipsDraw, extraNormalSummon, FUTURE_FUSION } from "../server/shared/special-flips"
 import { fieldRuleProblems } from "../server/shared/field-rules"
 import { findResponses, applyResponse, applyModifiers } from "../server/shared/attack-responses"
 import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boostTargets, canBoost, battleStats } from "../server/shared/stats"
@@ -287,7 +287,7 @@ class DraggableDuelingRoomPage extends Component {
                         this.openingHandDealt = false
                         this.lastMove = null
                     }
-                    this.setState({ guestBoard, hostBoard, opponent, host, linkZones, rematch: Array.isArray(room.rematch) ? room.rematch : [], duel: room.duel || null, invited: room.invited || "", inviteDeclined: !!room.inviteDeclined, boardsRetrieved: true }, () => this.maybeAutoDraw())
+                    this.setState({ guestBoard, hostBoard, opponent, host, linkZones, rematch: Array.isArray(room.rematch) ? room.rematch : [], duel: room.duel || null, invited: room.invited || "", inviteDeclined: !!room.inviteDeclined, boardsRetrieved: true }, () => { this.maybeAutoDraw(); this.maybeFutureFusion() })
                     // Standby Phase payments to choose (server/shared/upkeep.js).
                     if (room.duel && Array.isArray(room.duel.upkeep) && room.duel.upkeep.length && room.duel.turnPlayer === this.props.user.username) setTimeout(() => this.answerUpkeep(), 300)
                     if (thisBoard) this.refreshDeckIfChanged(room)
@@ -727,8 +727,12 @@ class DraggableDuelingRoomPage extends Component {
                     // The hand or graveyard the server sent back doesn't move the chosen hand cards.
                     const sent = applyStep({ mine, theirs, step: materialStep, picks: used, me, opponent: them })
                     const position = await this.askPosition(fusion.card.name)
-                    const summoned = applyStep({ mine: sent.mine, theirs: sent.theirs, step: fusionStep, picks: [{ ...fusion, card: taken.card, zone: "taken" }], me, opponent: them, position, turn: this.state.duel && this.state.duel.turn })
-                    await this.writeBoards(summoned.mine, summoned.theirs, { mine, theirs })
+                    // Power Bond: it gains its original ATK, and that much is owed in the End Phase.
+                    const bonded = step.powerBond ? { ...taken.card, gained: { ...(taken.card.gained || {}), atk: (Number(taken.card.gained && taken.card.gained.atk) || 0) + (Number(taken.card.atk) || 0) } } : taken.card
+                    const summoned = applyStep({ mine: sent.mine, theirs: sent.theirs, step: fusionStep, picks: [{ ...fusion, card: bonded, zone: "taken" }], me, opponent: them, position, turn: this.state.duel && this.state.duel.turn })
+                    const duelNow = this.state.duel
+                    const owed = step.powerBond && duelNow ? { "duel.powerBond": [...(duelNow.powerBond || []).filter(x => x && x.turn >= duelNow.turn), { user: me, turn: duelNow.turn, damage: Number(taken.card.atk) || 0 }] } : {}
+                    await this.writeBoards(summoned.mine, summoned.theirs, { mine, theirs }, owed)
                     mine = summoned.mine
                     theirs = summoned.theirs
                     // Parallel World Fusion: the banished materials are shuffled into the Deck.
@@ -1402,6 +1406,70 @@ class DraggableDuelingRoomPage extends Component {
     }
     // At the start of each of your turns but the first player's first, draw a card for you.
     // duel.drawnTurn records it, so reloading the screen doesn't draw twice.
+    // Future Fusion: "During your 1st Standby Phase after this card's activation: Show 1 Fusion Monster
+    // in your Extra Deck and send the Fusion Materials listed on it from your Main Deck to the GY.
+    // During your 2nd Standby Phase after this card's activation: Fusion Summon 1 Fusion Monster from
+    // your Extra Deck with the same name as the monster you showed, and target it with this card.
+    // When this card leaves the field, destroy that target. When that target is destroyed, destroy
+    // this card." The face-up card keeps card.futureFusion = { turn, shown: { id, name } }; the
+    // bond (equippedTo.bond, as for Call of the Haunted) destroys either with the other.
+    maybeFutureFusion = async () => {
+        const { duel, thisBoard } = this.state
+        const me = this.props.user.username
+        if (!duel || duel.result || duel.turnPlayer !== me || duel.phase !== "standby" || this.futureFusionTurn === duel.turn) return
+        const board = this.state[thisBoard]
+        const at = (board && board.st || []).findIndex(slot => { const c = slot && slot.card ? slot.card : slot; return c && c.exists && !c.set && !c.negated && FUTURE_FUSION.test(c.desc || "") && !(c.futureFusion && (c.futureFusion.done || c.futureFusion.turn === duel.turn)) })
+        if (at < 0) return
+        this.futureFusionTurn = duel.turn
+        const slot = board.st[at]
+        const card = slot && slot.card ? slot.card : slot
+        const stage = card.futureFusion && card.futureFusion.shown ? 2 : 1
+        const go = await new Promise(resolve => Alert.alert(card.name, stage === 1 ? "Your 1st Standby Phase since you activated it: show a Fusion Monster in your Extra Deck and send its Fusion Materials from your Deck to the graveyard?" : `Your 2nd Standby Phase: Fusion Summon ${card.futureFusion.shown.name} now?`, [
+            { text: "Not now", style: "cancel", onPress: () => resolve(false) },
+            { text: stage === 1 ? "Show One" : "Summon", onPress: () => resolve(true) },
+        ], { cancelable: true, onDismiss: () => resolve(false) }))
+        if (!go) return
+        const them = this.state.thatBoard === "hostBoard" ? this.state.host : this.state.opponent
+        try {
+            if (stage === 1) {
+                const fusions = (this.state.extraDeck || []).map((c, index) => ({ key: `mine:extraDeck:${c.id}:${index}`, card: c, side: "mine", zone: "extraDeck", index })).filter(o => /Fusion/.test(o.card.type || ""))
+                if (!fusions.length) return Alert.alert(card.name, "You have no Fusion Monster in your Extra Deck.")
+                const keys = await this.pickCards({ title: card.name, question: "Show which Fusion Monster?", options: fusions, n: 1, upTo: false })
+                if (!keys || !keys.length) return
+                const shown = fusions.find(o => keys.includes(o.key)).card
+                const need = fusionMaterials(shown)
+                const options = (this.state.mainDeck || []).map((c, index) => ({ key: `mine:deck:${c.id}:${index}`, card: c, side: "mine", zone: "deck", index })).filter(o => /Monster/.test(o.card.type || ""))
+                const picked = await this.pickCards({ title: shown.name, question: `Send its Fusion Materials from your Deck: ${need.text}`, options, n: need.upTo ? options.length : Math.min(need.count, options.length), upTo: need.upTo })
+                if (!picked) return
+                const graveyard = [...(board.graveyard || [])]
+                for (const o of options.filter(o => picked.includes(o.key))) {
+                    const taken = await this.deckOp("take", { pile: "mainDeck", id: o.card.id })
+                    if (taken && taken.card) graveyard.push({ ...taken.card, exists: false, set: false, defensePosition: false })
+                }
+                await this.deckOp("shuffle")
+                const st = [...board.st]
+                st[at] = { ...card, futureFusion: { turn: duel.turn, shown: { id: shown.id, name: shown.name } } }
+                await this.updateDuel({ [`${thisBoard}.st`]: st, [`${thisBoard}.graveyard`]: graveyard, "duel.event": { by: me, kind: "effect", name: card.name, steps: [`Showed ${shown.name} and sent ${picked.length} Fusion Material${picked.length === 1 ? "" : "s"} from the Deck to the graveyard`] } })
+                return
+            }
+            const shown = card.futureFusion.shown
+            const fusion = (this.state.extraDeck || []).find(c => c.id === shown.id) || (this.state.extraDeck || []).find(c => c.name === shown.name)
+            if (!fusion) return Alert.alert(card.name, `${shown.name} isn't in your Extra Deck any more.`)
+            const m1 = [...board.m1]
+            const zone = [1, 2, 3, 4, 5].find(i => { const c = m1[i] && m1[i].card ? m1[i].card : m1[i]; return !(c && c.exists) })
+            if (!zone) return Alert.alert(card.name, "You have no free Monster Zone.")
+            const taken = await this.deckOp("take", { pile: "extraDeck", id: fusion.id })
+            if (!taken.card) return Alert.alert(card.name, `${shown.name} isn't in your Extra Deck any more.`)
+            const position = await this.askPosition(shown.name)
+            m1[zone] = { ...taken.card, exists: true, set: false, defensePosition: position === "defense", user: me, specialSummoned: true, summonedTurn: duel.turn }
+            const st = [...this.state[thisBoard].st]
+            st[at] = { ...card, futureFusion: { ...card.futureFusion, done: true }, equippedTo: { board: thisBoard, index: zone, id: taken.card.id, bond: true } }
+            await this.updateDuel({ [`${thisBoard}.m1`]: m1, [`${thisBoard}.st`]: st, [`${thisBoard}.hand`]: taken.hand || this.state[thisBoard].hand, "duel.event": { by: me, kind: "effect", name: card.name, steps: [`Fusion Summon ${shown.name}, tied to ${card.name}`] } })
+        } catch (error) {
+            Alert.alert(`Couldn't finish ${card.name}`, error.message)
+        }
+        void them
+    }
     maybeAutoDraw = async () => {
         const { duel } = this.state
         const me = this.props.user.username
