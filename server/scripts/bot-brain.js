@@ -316,6 +316,8 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       done.push(step);
       continue;
     }
+    // Swap Frog's extra Normal Summon: the bot doesn't use it (its decks have no "Frog" monsters).
+    if (step.do === 'bonusNormal') { done.push(step); continue; }
     // Don Zaloog: duel-bot.js has the server mill your Deck.
     if (step.do === 'millTheirs') { millTheirs += step.n * times(step); done.push(step); continue; }
     // Krebons, Battle Fader: duel-bot.js stops the attack and ends the Battle Phase.
@@ -354,7 +356,10 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     }
     const options = candidates({ mine, theirs, mainDeck: decks.mainDeck || [], extraDeck: decks.extraDeck || [], step, self, source: card })
       // A monster its own text says can't be Special Summoned this way isn't brought out.
-      .filter((o) => step.to !== 'field' || !summonProblems(o.card, { how: 'special', from: o.zone === 'deck' ? 'deck' : o.zone, boards: [mine, theirs] }).length);
+      .filter((o) => step.to !== 'field' || !summonProblems(o.card, { how: 'special', from: o.zone === 'deck' ? 'deck' : o.zone, boards: [mine, theirs] }).length)
+      // The bot never pays a cost with the monster using the effect (only a player chooses to,
+      // as with Swap Frog).
+      .filter((o) => !(step.cost && !step.tribute && o.zone === 'monsters' && o.side === 'mine' && card && o.card.id === card.id));
     if (step.do === 'choose') {
       if (!options.length) return null;
       lastPicks = step.pick.battled ? options : pickFor({ ...step, pick: { ...step.pick, n: 1 } }, options);
