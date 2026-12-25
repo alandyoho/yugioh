@@ -119,7 +119,7 @@ const WORDINGS = [
   ['shieldsTypeFromTargets', /^Your opponent (?:cannot|can't) target ([A-Za-z]+)(?:-Type)? monsters with card effects$/i, (m) => m[1]],
   // Synchro Material limits: Ronintoadin; Debris Dragon ("except for the Synchro Summon of a Dragon
   // monster"); Quickdraw Synchron ("... of a monster that lists a "Synchron" Tuner as material").
-  ['noSynchroMaterial', /^(?:This card )?(?:Cannot|can't) be used as (?:a )?Synchro Material(?:, except for the Synchro Summon of (?:a|an) (?:([A-Za-z]+)(?:-Type)? monster|monster that lists (?:a|an) "([^"]+)" Tuner as material))?$/i, (m) => (m[1] ? { race: m[1] } : m[2] ? { listsTuner: m[2] } : true)],
+  ['noSynchroMaterial', /^(?:This card )?(?:Cannot|can't) be used as (?:a )?Synchro Material(?: Monster)?(?:, except for the Synchro Summon of (?:a|an) (?:([A-Za-z]+)(?:-Type)? monster|monster that lists (?:a|an) "([^"]+)" Tuner as material))?$/i, (m) => (m[1] ? { race: m[1] } : m[2] ? { listsTuner: m[2] } : true)],
   ['noXyzMaterial', /^(?:This card )?(?:Cannot|can't) be used as (?:an )?Xyz Material(?: for an Xyz Summon)?$/i],
   ['unaffectedBy', /^This card is unaffected by (Spell|Trap|Spell\/Trap|Spell and Trap) effects$/i, (m) => kindsOf(m[1])],
   ['shieldsMonsters', /^All face-up monsters on the field that you own are unaffected by other (Spell|Trap|Spell\/Trap) Cards$/i, (m) => ({ kinds: kindsOf(m[1]), whose: 'own' })],

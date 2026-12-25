@@ -460,6 +460,60 @@ function applyNoDamage(previous, next, writer) {
   return out;
 }
 
+// Monsters that depend on another card, and attackers that end up in Defense Position:
+//   'If "Toon World" on the field is destroyed, destroy this card.' (the Toons): once that card
+//     has left the field, these monsters are destroyed.
+//   "If there is no face-up Field Spell Card on the field, destroy this card." (the Malefics).
+//   "If this card attacks, it is changed to Defense Position at the end of the Battle Phase (or
+//     Damage Step)." (Goblin Attack Force, Spear Dragon): when the Battle Phase ends, the turn
+//     player's monsters that attacked (duel.attacks) are put in Defense Position.
+export const DEPENDS_ON = /If "([^"]+)" on the field is destroyed, destroy this card/i;
+export const NEEDS_FIELD_SPELL = /If there is no face-up Field Spell Card on the field, destroy this card/i;
+export const DEFENSE_AFTER_ATTACK = /If this card attacks, it is changed to Defense Position at the end of the (?:Battle Phase|Damage Step)/i;
+export function applyDependsRule(previous, next) {
+  if (!previous || !next || !next.duel || next.duel.result) return next;
+  const faceUpNamed = (doc, name) => BOARDS.some((b) => [...((doc[b] && doc[b].st) || []), ...((doc[b] && doc[b].m1) || [])].some((slot) => { const c = cardIn(slot); return isFaceUp(c) && c.name === name; }));
+  const anyFieldSpell = BOARDS.some((b) => isFaceUp(fieldSpell(next, b)));
+  const ownerOf = (card, board) => (card.user && card.user === next.host ? 'hostBoard' : card.user && card.user === next.opponent ? 'guestBoard' : board);
+  let out = next;
+  for (const board of BOARDS) {
+    const row = out[board] && out[board].m1;
+    if (!Array.isArray(row)) continue;
+    row.forEach((slot, i) => {
+      const card = cardIn(slot);
+      if (!isFaceUp(card) || card.negated) return;
+      const text = String(card.desc || '');
+      const lost = (() => { const m = text.match(DEPENDS_ON); return m && faceUpNamed(previous, m[1]) && !faceUpNamed(next, m[1]); })();
+      if (!lost && !(NEEDS_FIELD_SPELL.test(text) && !anyFieldSpell)) return;
+      const m1 = [...out[board].m1];
+      m1[i] = { card: { defenseMode: false, exists: false } };
+      out = { ...out, [board]: { ...out[board], m1 } };
+      const owner = ownerOf(card, board);
+      const { controlTaken, controlUntil, noPositionTurn, ...rest } = card;
+      out = { ...out, [owner]: { ...out[owner], graveyard: [...((out[owner] && out[owner].graveyard) || []), { ...rest, exists: false, set: false, defensePosition: false }] } };
+    });
+  }
+  // The end of the Battle Phase: attackers with DEFENSE_AFTER_ATTACK go to Defense Position.
+  const was = previous.duel || {}, now = out.duel;
+  if (was.phase === 'battle' && now.phase !== 'battle' && was.turn === now.turn && Array.isArray(was.attacks) && was.attacks.length) {
+    const board = now.turnPlayer === out.host ? 'hostBoard' : now.turnPlayer === out.opponent ? 'guestBoard' : null;
+    if (board && Array.isArray(out[board].m1)) {
+      const m1 = [...out[board].m1];
+      let changed = false;
+      for (const i of was.attacks) {
+        const slot = m1[i];
+        const card = cardIn(slot);
+        if (!isFaceUp(card) || card.defensePosition || !DEFENSE_AFTER_ATTACK.test(card.desc || '')) continue;
+        const turned = { ...card, defensePosition: true };
+        m1[i] = slot && slot.card ? { ...slot, card: turned } : turned;
+        changed = true;
+      }
+      if (changed) out = { ...out, [board]: { ...out[board], m1 } };
+    }
+  }
+  return out;
+}
+
 // A card always goes to its owner's graveyard, banished pile or hand, whoever controlled it: a
 // monster taken with Creature Swap or Change of Heart and destroyed by battle goes to its owner
 // (card.user), and that player's screen then sees it arrive (Dupe Frog's "sent to the GY").
@@ -497,5 +551,5 @@ export function applyOwnerPiles(previous, next) {
 export function applyRoomRules(previous, next, options) {
   const trusted = !!(options && options.trusted);
   const linked = applyBondRule(previous, trusted ? next : dropServerFields(previous, dropClientReturning(previous, next)));
-  return applyNoDamage(previous, applyTurnRecord(previous, applyGraveStamps(previous, (options && options.writer) || null, applyFieldRules(previous, applyActivationWindow(previous, applySummonWindow(previous, applyNegationRule(applyEndPhaseRule(previous, applyDuelRules(previous, applyUpkeepRule(previous, applyCreatureSwap(previous, applyChainRule(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyCountdowns(previous, applyControlEquips(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, applyBattleSubstitutes(previous, applyStandbyRule(previous, applyOwnerPiles(previous, linked))))))))))))))), options)))))))), (options && options.writer) || null);
+  return applyNoDamage(previous, applyTurnRecord(previous, applyGraveStamps(previous, (options && options.writer) || null, applyFieldRules(previous, applyActivationWindow(previous, applySummonWindow(previous, applyNegationRule(applyEndPhaseRule(previous, applyDuelRules(previous, applyUpkeepRule(previous, applyCreatureSwap(previous, applyChainRule(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyCountdowns(previous, applyControlEquips(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, applyBattleSubstitutes(previous, applyStandbyRule(previous, applyDependsRule(previous, applyOwnerPiles(previous, linked)))))))))))))))), options)))))))), (options && options.writer) || null);
 }

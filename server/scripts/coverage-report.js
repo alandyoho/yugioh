@@ -35,9 +35,10 @@ import { SUMMON_RESPONSES, describeSummonResponse } from '../shared/summon-respo
 import { ACTIVATION_RESPONSES, describeActivationResponse } from '../shared/activation-responses.js';
 import { LOCKS } from '../shared/lockdown.js';
 import { upkeepOf } from '../shared/upkeep.js';
-import { parseActions, describeStep } from '../shared/card-actions.js';
+import { parseActions, describeStep, endPhaseReturn } from '../shared/card-actions.js';
 import { counterRules, lpRules } from '../shared/counters.js';
 import { FUTURE_FUSION } from '../shared/special-flips.js';
+import { isRitualMonster } from '../shared/rituals.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const arg = (name, fallback) => {
@@ -148,7 +149,14 @@ export function coverageOf(card) {
   // Which sentences that's from, so what's left over can be described.
   const parts = sentences(desc);
   // (A sentence gets its own id: the stats code remembers its answer per card id and name.)
+  // The reader read the whole card with nothing left over (Power Bond, Metamorphosis: their
+  // sentences are read together, so no one sentence reads on its own).
+  // Only the cards whose sentences the reader joins on purpose: elsewhere a card with nothing
+  // left may still have lost a condition (see the trigger check in the tests).
+  const joined = actions.effects.some((e) => e.steps.some((st) => st.powerBond || (st.materials && (st.materials.sameLevel || st.materials.listed))));
+  const readWhole = joined && actions.effects.length > 0 && !actions.left.length && !actions.effects.some((e) => e.note);
   const covered = (s, i) => {
+    if (readWhole && !/^You can only control 1\b/i.test(s)) return true;
     // "(This is treated as a Fusion Summon.)" in front of the next sentence: that sentence counts.
     const after = s.replace(/^\(This is treated as an? [A-Za-z]+ Summon\.\)\s*/i, '');
     if (after !== s) return !after || /^You can only (?:activate|use) 1 "[^"]+" per turn\.?$/i.test(after) || covered(after, i);
@@ -164,6 +172,12 @@ export function coverageOf(card) {
     if (hasRules(alone) || tributeBlock(alone, 'summon', { name: '' }) || tributeBlock(alone, 'effect')) return true;
     // Carried out by the server's End Phase rule (shared/card-actions.js endPhaseReturn).
     if (/^Once per turn, during the End Phase, if this card was Special Summoned: Send it to the (?:GY|Graveyard)\.?$/i.test(s)) return true;
+    // The Toons, the Malefics and the attackers that end in Defense Position (rules.js applyDependsRule).
+    if (/^(?:If "[^"]+" on the field is destroyed, destroy this card|If there is no face-up Field Spell Card on the field, destroy this card|If this card attacks, it is changed to Defense Position at the end of the (?:Battle Phase|Damage Step))\.?$/i.test(s)) return true;
+    // The Spirit monsters' return to the hand: the server's End Phase rule (endPhaseReturn).
+    if (endPhaseReturn(card) === 'spirit' && /^(?:Once per turn, )?during the End Phase(?: of the turn this card is| of the turn this card was|, if this card was) Normal Summoned or flipped face-up(?: this turn)?: Return it to the (?:owner's )?hand\.?$/i.test(s)) return true;
+    // A Ritual Monster's "You can Ritual Summon this card with X": the duel screen's Ritual Summon.
+    if (isRitualMonster(card) && /^(?:You can|This (?:card|monster) can only be) Ritual Summon(?:ed)? (?:this card )?with (?:the Ritual Spell Card, )?"[^"]+"\.?$/i.test(s)) return true;
     // Debris Dragon: checked with the Synchro materials (src/utils/synchro.js, the bot).
     if (/^The other Synchro Materials?(?:\(s\))? cannot be Level \d+\.?$/i.test(s)) return true;
     // The Gods: no Summon response window opens for their Normal Summon (shared/summon-responses.js).
@@ -223,13 +237,13 @@ export function coverageOf(card) {
 
   if (handled.length) {
     const left = [...new Set(leftover.flatMap(kindsOf))].filter((k) => k !== 'Summon condition');
-    return { ...base, status: left.length ? 'partly' : 'applied', handled, left, reason: '' };
+    return { ...base, status: left.length ? 'partly' : 'applied', handled, left, leftText: leftover.filter((t) => kindsOf(t).some((k) => k !== 'Summon condition')), reason: '' };
   }
   const statText = parts.filter((s) => STAT.test(s));
   if (statText.length) {
     return { ...base, status: 'skipped', handled, left: [...new Set(parts.filter((s) => !STAT.test(s)).flatMap(kindsOf))], reason: reasonOf(statText.join(' ')) };
   }
-  return { ...base, status: 'manual', handled, left: [...new Set(kindsOf(desc))], reason: '' };
+  return { ...base, status: 'manual', handled, left: [...new Set(kindsOf(desc))], leftText: parts.filter((p, i) => kindsOf(p).length && !covered(p, i)), reason: '' };
 }
 
 // Card name -> the saved decks it's in ("yugi: Alans deck").

@@ -159,6 +159,8 @@ export function parseWhich(text) {
   for (const a of ATTRIBUTES) for (const r of RACES) take(new RegExp(` ${a} (?:and/or|or) ${r}(?:-Type)? `), () => { f.anyOf = [{ attribute: a }, { race: r }]; });
   for (const a of ATTRIBUTES) take(new RegExp(` ${a} `), () => { f.attribute = a; });
   for (const r of RACES) take(new RegExp(` ${r}(?:-Type)? `), () => { f.race = r; });
+  // Night Assailant: "1 Flip Effect Monster" is a Flip monster.
+  take(/ Flip Effect (?=monsters?\b|Monsters?\b)/, () => { f.frame = 'flip'; });
   take(/ (Normal|Effect|Ritual|Fusion|Synchro|Xyz|Tuner|Gemini|Spirit|Toon|Union|Flip) (?=monsters?\b|Monsters?\b)/, (m) => { f.frame = m[1].toLowerCase(); });
   // "1 Dragon Tuner with 1000 or less ATK": a Tuner monster.
   if (!f.frame && take(/ Tuners? (?=with |$)/, () => { f.frame = 'tuner'; })) t = `${t} monster `;
@@ -268,7 +270,7 @@ function pickOf(text, defaults) {
 }
 
 // "this card", "this card from your hand", "this card from your GY": the card being used.
-const SELF = /^this card(?: from your (hand|GY|Graveyard|hand or GY|hand or Graveyard))?(?: to the (?:GY|Graveyard))?$/i;
+const SELF = /^this card(?: from (?:your|the) (hand|GY|Graveyard|hand or GY|hand or Graveyard))?(?: to the (?:GY|Graveyard))?$/i;
 const selfPick = (text) => (SELF.test(text.trim()) ? { self: true, from: ['self'], side: 'mine', filter: {}, n: 1, all: false, upTo: false } : null);
 
 // ---- one clause ----
@@ -439,16 +441,27 @@ function plainClause(c, target) {
   if ((m = c.match(new RegExp(`^draw ${COUNT} cards?$`, 'i')))) return { do: 'draw', n: NUMBERS[m[1].toLowerCase()] };
   // "Send the top 3 cards of your Deck to the GY" (Lightsworn): straight from the Deck, unseen.
   if ((m = c.match(/^send the top (\d|one|two|three|four|five) cards? (?:of|from) your Deck to the (?:GY|Graveyard)$/i))) return { do: 'mill', n: NUMBERS[m[1].toLowerCase()] };
+  // Glow-Up Bulb: "send the top card of your Deck to the GY".
+  if (/^send the top card (?:of|from) your Deck to the (?:GY|Graveyard)$/i.test(c)) return { do: 'mill', n: 1 };
   if ((m = c.match(/^(you|your opponent) gains? (\d+) (?:LP|Life Points)$/i)) || (m = c.match(/^gain (\d+) (?:LP|Life Points)$/i))) {
     const who = m.length === 3 && /opponent/i.test(m[1]) ? 'opponent' : 'me';
     return { do: 'lp', who, amount: Number(m[m.length - 1]) };
   }
   if ((m = c.match(/^inflict (\d+) damage to your opponent$/i))) return { do: 'lp', who: 'opponent', amount: -Number(m[1]) };
+  // The older wordings: "Increase your Life Points by 1000 points", "Inflict 200 points of damage
+  // to your opponent's Life Points" (Tremendous Fire: "... and 500 points of damage to your Life Points").
+  if ((m = c.match(/^increase your Life Points by (\d+)(?: points)?$/i))) return { do: 'lp', who: 'me', amount: Number(m[1]) };
+  if ((m = c.match(/^inflict (\d+) points of damage to your opponent's Life Points$/i))) return { do: 'lp', who: 'opponent', amount: -Number(m[1]) };
+  if ((m = c.match(/^inflict (\d+) points of damage to your opponent's Life Points and (\d+) points of damage to your (?:own )?Life Points$/i))) {
+    return [{ do: 'lp', who: 'opponent', amount: -Number(m[1]) }, { do: 'lp', who: 'me', amount: -Number(m[2]) }];
+  }
   if ((m = c.match(/^(?:you )?lose (\d+) (?:LP|Life Points)$/i))) return { do: 'lp', who: 'me', amount: -Number(m[1]) };
   if ((m = c.match(/^(?:pay|activate (?:this card )?by paying) (\d+) (?:LP|Life Points)$/i))) return { do: 'lp', who: 'me', amount: -Number(m[1]), cost: true };
   if (/^pay half your (?:LP|Life Points)$/i.test(c)) return { do: 'lp', who: 'me', amount: 'half', cost: true };
   // "Add 1 X from your Deck to your hand"
   if ((m = c.match(/^add (.+?) to your hand$/i))) {
+    // Gem-Knight Fusion, Kuriphoton: "add this card (from your GY) to your hand" from where it is.
+    if (selfPick(m[1])) return { do: 'move', pick: selfPick(m[1]), to: 'hand' };
     if (PRONOUN.test(m[1])) return target && target.side === 'mine' && target.from.every((z) => ['graveyard', 'banished'].includes(z)) ? { do: 'move', pick: { ...target, target: true }, to: 'hand' } : null;
     const pick = pickOf(m[1]);
     return pick && pick.side === 'mine' && pick.from.every((z) => ['deck', 'graveyard', 'banished'].includes(z)) ? { do: 'move', pick, to: 'hand' } : null;
@@ -462,7 +475,8 @@ function plainClause(c, target) {
   if (/^discard this card(?: to the (?:GY|Graveyard))?$/i.test(c)) return { do: 'move', pick: selfPick('this card'), to: 'graveyard', cost: true };
   if (/^Tribute this card$/i.test(c)) return { do: 'move', pick: selfPick('this card'), to: 'graveyard', cost: true };
   if ((m = c.match(/^discard (.+)$/i))) {
-    const which = parseWhich(m[1]);
+    // Fabled Kushano: 'discard 1 "Fabled" monster to the GY, except "Fabled Kushano"'.
+    const which = parseWhich(m[1].replace(/ to the (?:GY|Graveyard)(?=,? except\b|$)/i, ''));
     return which ? { do: 'move', pick: { from: ['hand'], side: 'mine', filter: which.filter, n: which.n, all: which.all }, to: 'graveyard', cost: true } : null;
   }
   // "Special Summon it", "Special Summon 1 Level 1 monster from your hand or Deck", "... in Attack Position"
@@ -510,6 +524,11 @@ function plainClause(c, target) {
     if (PRONOUN.test(m[1])) return target && target.from.every((z) => ['monsters', 'spelltraps', 'graveyard'].includes(z)) ? { do: 'move', pick: { ...target, target: true }, to: 'hand' } : null;
     const pick = pickOf(m[1]);
     return pick && pick.from.every((z) => z === 'monsters' || z === 'spelltraps') ? { do: 'move', pick, to: 'hand' } : null;
+  }
+  // Plaguespreader Zombie: "place 1 card from your hand on the top of the Deck" (a cost).
+  if ((m = c.match(/^(?:place|put) (.+?) from your hand on (?:the )?top of (?:your|the) Deck$/i))) {
+    const which = parseWhich(m[1]);
+    return which && !which.all ? { do: 'move', pick: { from: ['hand'], side: 'mine', filter: which.filter, n: which.n, all: false, upTo: false }, to: 'deck', top: true } : null;
   }
   // "place this card on the top of your Deck" (Axe of Despair, Sword of Deep-Seated): from where it is now.
   if (/^(?:place|put|return) (?:this card|it) (?:on|to) (?:the )?top of (?:your|its owner's|the) Deck$/i.test(c)) {
@@ -610,6 +629,9 @@ function targetOf(raw) {
     const a = pickOf(two[1], null), b = pickOf(two[2], null);
     return a && b ? { ...a, both: [a, b] } : null;
   }
+  // "Target 1 Flip Effect Monster in your Graveyard, except this card" (Night Assailant).
+  const notSelf = /,?\s+except this card$/i;
+  if (notSelf.test(m[1])) { const p = pickOf(m[1].replace(notSelf, ''), null); return p ? { ...p, notSelf: true } : null; }
   return pickOf(m[1], null);
 }
 
@@ -741,6 +763,15 @@ export function triggerOf(sentence) {
   if ((m = s.match(/^(?:When|If) this card is sent to (?:the|your) (?:GY|Graveyard)(?: by (a card effect|your opponent's card effect|a card effect your opponent controls))?:/i))) {
     return { trigger: 'graveyard', ...(m[1] ? { cause: 'effect' } : {}), ...(m[1] && /opponent/i.test(m[1]) ? { byOpponent: true } : {}) };
   }
+  // The Fableds, the Dark World monsters: "If this card is discarded (to the GY) (by a card effect)";
+  // Reign-Beaux: "... discarded from your hand to your Graveyard by an opponent's card effect".
+  if ((m = s.match(/^(?:When|If) this card is discarded(?: directly)?(?: from your hand)?(?: (?:to|into) (?:the|your) (?:GY|Graveyard))?(?: by (a card effect|an opponent's card effect|your opponent's card effect|a card effect your opponent controls|an effect of a card controlled by your opponent))?:/i))) {
+    return { trigger: 'graveyard', fromHand: true, ...(m[1] && /opponent/i.test(m[1]) ? { byOpponent: true } : {}) };
+  }
+  // Night Assailant: "When this card is sent from the hand to the Graveyard:".
+  if (/^(?:When|If) this card is sent from (?:the|your) hand to (?:the|your) (?:GY|Graveyard):/i.test(s)) return { trigger: 'graveyard', fromHand: true };
+  // Wulf, Lightsworn Beast: "If this card is sent from your Deck to the GY:".
+  if (/^(?:When|If) this card is sent from (?:the|your) Deck to (?:the|your) (?:GY|Graveyard)(?: by a card effect)?:/i.test(s)) return { trigger: 'graveyard', fromDeck: true };
   if (/^(?:When|If) this card is banished(?: from the field)?:/i.test(s)) return { trigger: 'banished' };
   if (/^(?:When|If) this card destroys (?:an opponent's|a|your opponent's|1) monster by battle(?: and sends it to the (?:GY|Graveyard))?:/i.test(s)) return { trigger: 'battleKill' };
   if ((m = s.match(/^(?:When|If) this card is (Normal or Special|Normal or Flip|Normal|Special|Flip|Synchro|Xyz|Fusion|Ritual|Tribute) Summoned(?: successfully)?:/i))) {
@@ -876,6 +907,9 @@ export function parseActions(card) {
     // the brackets: left to the player.
     (all, mark, from, cost) => (/\bwhile you control\b|\bduring your \d|\bincluding\b/i.test(cost) || PROCEDURE_IN_BRACKETS.test(String(card.desc || '')) ? all
       : `You can Special Summon this card ⟨${mark || (from && !/hand/i.test(from) ? 'gy' : 'hand')}⟩ by ${cost}.`));
+  // "If this card is discarded to the GY: Special Summon it." (the Fableds, Wulf, the Dark World
+  // monsters, Sinister Serpent): "it" is this card, where it is now.
+  text = text.replace(/((?:^|\. |\n)(?:During your Standby Phase, if this card is in your (?:GY|Graveyard)|(?:When|If) this card is (?:discarded|sent from (?:the|your) (?:hand|Deck)|in your (?:GY|Graveyard))[^:]*): (?:You can )?)(Special Summon|add) it\b/gi, (all, head, verb) => `${head}${verb} this card`);
   // Power Bond: "..., and it gains ATK equal to its original ATK. During the End Phase of the turn
   // this card is activated, you take damage equal to the amount of ATK gained ..." (step.powerBond).
   text = text.replace(/(using monsters from your hand or field as Fusion Material), and it gains ATK equal to its original ATK\. During the End Phase of the turn this card is activated, you take damage equal to the amount of ATK gained from this effect at the time of the Summon\./i, '$1 ⟦powerbond⟧.');
@@ -1177,7 +1211,7 @@ export function parseActions(card) {
       // then (the duel screen), not from the Use Effect menu.
       const when = triggerOf(plain);
       const tributed = when && when.trigger === 'tributed';
-      const effect = { text: unmark(sentence), steps: got, note, from: tributed ? [] : usedFrom(sentence, card), ...(when ? { trigger: when.trigger, ...(when.how ? { how: when.how } : {}), ...(when.fromField ? { fromField: true } : {}), ...(when.cause ? { cause: when.cause } : {}), ...(when.byOpponent ? { byOpponent: true } : {}) } : {}) };
+      const effect = { text: unmark(sentence), steps: got, note, from: tributed ? [] : usedFrom(sentence, card), ...(when ? { trigger: when.trigger, ...(when.how ? { how: when.how } : {}), ...(when.fromField ? { fromField: true } : {}), ...(when.cause ? { cause: when.cause } : {}), ...(when.byOpponent ? { byOpponent: true } : {}), ...(when.fromHand ? { fromHand: true } : {}), ...(when.fromDeck ? { fromDeck: true } : {}) } : {}) };
       if (/^Once per turn\b/i.test(plain)) effect.limit = { per: 'turn' };
       if (/^Once,? while this card is face-up on the field\b/i.test(plain)) effect.whileUp = true;
       const timing = timingOf(plain);
@@ -1303,7 +1337,7 @@ function describeSimple(step) {
   if (step.do === 'lp') {
     if (step.amount === 'half') return 'Pay half your LP';
     const who = step.who === 'me' ? 'You' : 'Your opponent';
-    return step.amount >= 0 ? `${who} ${step.who === 'me' ? 'gain' : 'gains'} ${step.amount} LP` : step.who === 'opponent' ? `Inflict ${-step.amount} damage to your opponent` : `Pay ${-step.amount} LP`;
+    return step.amount >= 0 ? `${who} ${step.who === 'me' ? 'gain' : 'gains'} ${step.amount} LP` : step.who === 'opponent' ? `Inflict ${-step.amount} damage to your opponent` : !step.cost ? `You lose ${-step.amount} LP` : `Pay ${-step.amount} LP`;
   }
   const which = describeWhich(step.pick);
   const from = describeFrom(step.pick);
