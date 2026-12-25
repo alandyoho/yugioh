@@ -248,7 +248,8 @@ const styles = {
     coinTitle: { marginTop: 10, fontSize: 24, fontWeight: "800", color: colors.white, textShadowColor: colors.text, textShadowRadius: 6 },
     coinText: { fontSize: 20, fontWeight: "700", color: colors.white, textShadowColor: colors.text, textShadowRadius: 6 },
     coinNote: { marginTop: 4, fontSize: 13, color: colors.white, textShadowColor: colors.text, textShadowRadius: 6, textAlign: "center", paddingHorizontal: 30 },
-    resultDim: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, zIndex: 50, backgroundColor: colors.overlay, justifyContent: "center", alignItems: "center" },
+    // Above everything on the board (the LP badges are at 50, the picking banners at 70).
+    resultDim: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, zIndex: 90, elevation: 90, backgroundColor: colors.overlay, justifyContent: "center", alignItems: "center" },
     resultBox: { width: "80%", backgroundColor: colors.white, borderRadius: radius.card, padding: 20, alignItems: "stretch" },
     resultTitle: { fontSize: 34, fontWeight: "900", textAlign: "center" },
     resultReason: { marginTop: 8, fontSize: 16, textAlign: "center" },
