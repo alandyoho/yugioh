@@ -238,3 +238,23 @@ test('a monster taken by "take control" is logged as taken, not summoned', () =>
   const room = step(start(), (r) => { r.hostBoard.m1[2] = card(10, 'Dark Magician', { user: 'kaiba', controlTaken: true }); return r; });
   assert.ok(texts(room).includes('yugi took control of Dark Magician.'));
 });
+
+test('the log says where a card added to the hand came from', () => {
+  let room = start();
+  room = step(room, (r) => { r.hostBoard.hand = [1, 2, 3, 4, 5].map((i) => card(i, `c${i}`)); return r; });
+  room = step(room, (r) => { r.hostBoard.m1[2] = card(10, 'Kuriboh'); r.hostBoard.m1[3] = card(11, 'Man-Eater Bug', { set: true, defensePosition: true }); r.hostBoard.graveyard = [card(12, 'Sangan', { exists: false })]; r.hostBoard.banishedZone = [card(13, 'D.D. Warrior', { exists: false })]; return r; });
+  const from = texts(room).length;
+  // Still yugi's Draw Phase: a card back from the field isn't a draw.
+  room = step(room, (r) => { r.hostBoard.hand.push({ ...r.hostBoard.m1[2], exists: false }); r.hostBoard.m1[2] = empty(); return r; });
+  room = step(room, (r) => { r.hostBoard.hand.push({ ...r.hostBoard.m1[3], exists: false, set: false }); r.hostBoard.m1[3] = empty(); return r; });
+  room = step(room, (r) => { r.hostBoard.hand.push(r.hostBoard.graveyard.pop()); return r; });
+  room = step(room, (r) => { r.hostBoard.hand.push(r.hostBoard.banishedZone.pop()); return r; });
+  room = step(room, (r) => { r.hostBoard.hand.push(card(14, 'Pot of Greed')); return r; });
+  assert.deepEqual(texts(room).slice(from), [
+    "Kuriboh returned to yugi's hand.",
+    "A face-down card returned to yugi's hand.",
+    'yugi added Sangan from their graveyard to their hand.',
+    'yugi added D.D. Warrior from their banished cards to their hand.',
+    'yugi drew a card.',
+  ]);
+});
