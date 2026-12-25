@@ -639,8 +639,12 @@ export function tributeBlock(card, use, summoning) {
 // attack during each Battle Phase" (Cyber Twin Dragon), and, with always: false left out, for
 // "If this attacking card destroys an opponent's monster by battle: It can make a second attack in
 // a row" (Black Luster Soldier - Envoy of the Beginning), which only the player can judge.
-export function attacksAllowed(card, { always = false } = {}) {
-  if (!card || card.negated) return 1;
+export function attacksAllowed(slot, { always = false, turn = null } = {}) {
+  const card = cardIn(slot);
+  if (!card) return 1;
+  // Daigusto Phoenix's target: twice this turn.
+  if (turn && card.attackTwiceTurn === turn) return 2;
+  if (card.negated) return 1;
   const text = String(card.desc || '');
   if (/This card can make a second attack during each Battle Phase/i.test(text)) return 2;
   if (!always && /If this attacking card destroys an opponent's monster by battle: It can make a second attack in a row/i.test(text)) return 2;

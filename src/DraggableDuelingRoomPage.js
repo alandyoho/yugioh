@@ -3960,7 +3960,7 @@ class DraggableDuelingRoomPage extends Component {
                         onCancel={() => this.setState({ boostPick: null })} />}
                     {boardsRetrieved && <BattleDialog
                         attacker={this.state.battle ? this.statCard(thisBoard, this.state.battle.attackerIndex) : null}
-                        alreadyAttacked={!!(this.state.battle && this.state.duel && (this.state.duel.attacks || []).filter(i => i === this.state.battle.attackerIndex).length >= attacksAllowed(this.state[this.state.thisBoard].m1[this.state.battle.attackerIndex]))}
+                        alreadyAttacked={!!(this.state.battle && this.state.duel && (this.state.duel.attacks || []).filter(i => i === this.state.battle.attackerIndex).length >= attacksAllowed(this.state[this.state.thisBoard].m1[this.state.battle.attackerIndex], { turn: this.state.duel.turn }))}
                         opponentBoard={this.state.battle ? this.withStats(thatBoard) : this.state[thatBoard]}
                         opponentName={(this.state.opponentData && this.state.opponentData.username) || "Your opponent"}
                         problemsFor={this.attackProblemsFor}

@@ -426,7 +426,7 @@ export const battle = (attacker, target, ctx) => applyRestrictions(plainBattle(a
 //   attacked: zone indexes that already attacked this turn
 export function chooseAttack({ me, them, turn, attacked = [], stats }) {
   // Cyber Twin Dragon and the like attack twice.
-  const ready = monsters(me).filter((i) => attacked.filter((x) => x === i).length < attacksAllowed(cardIn(me.m1[i]), { always: true })).map((i) => ({ i, c: stats('mine', i) }))
+  const ready = monsters(me).filter((i) => attacked.filter((x) => x === i).length < attacksAllowed(cardIn(me.m1[i]), { always: true, turn })).map((i) => ({ i, c: stats('mine', i) }))
     .filter(({ c }) => c && !c.set && !c.defensePosition);
   const foes = monsters(them).map((i) => ({ i, c: stats('theirs', i) }));
   const ctx = { attackerBoard: me, defenderBoard: them, turn };
