@@ -2692,6 +2692,9 @@ class DraggableDuelingRoomPage extends Component {
         let requestType = type.split(" ").join("")
         if (requestType === "RitualSummon") return this.beginRitualSummon(card, cardZoneIndex)
         let boardCopy = { ...this.state[thisBoard] }
+        // The zone is copied before it's changed: the array is shared with the room the trigger check
+        // compares the next update with (this.lastRoom), which would then already show the card there.
+        if (Array.isArray(boardCopy[cardZone])) boardCopy[cardZone] = [...boardCopy[cardZone]]
         const filteredHand = [...boardCopy.hand]
         if (requestType === "SendToGraveyard" || requestType === "SendToBanishedZone" || requestType === "SendToMainDeck") {
             if (requestType === "SendToMainDeck") {
@@ -2703,9 +2706,9 @@ class DraggableDuelingRoomPage extends Component {
                 boardCopy[cardZone].push(card)
                 removeFirst(filteredHand, e => e.id === card.id);
                 boardCopy.hand = filteredHand
-                // this.setState({ [thisBoard]: boardCopy })
-                await alterBoard({ location: [thisBoard, cardZone], hostUsername: this.state.hostedBy, zone: boardCopy[cardZone] })
-                await alterBoard({ location: [thisBoard, "hand"], hostUsername: this.state.hostedBy, zone: filteredHand })
+                // One update, so it's seen leaving the hand ("If this card is discarded").
+                this.noteWrite([thisBoard])
+                await firestore.collection("rooms").doc(this.state.hostedBy).update({ [`${thisBoard}.${cardZone}`]: boardCopy[cardZone], [`${thisBoard}.hand`]: filteredHand })
             }
         } else if (cardZone === "m1" && requestType === "SpecialSummon" && /Monster/.test(card.type || "") && (await this.chooseSpecialSummon(card, "hand")) !== "place") {
             return
@@ -2748,8 +2751,11 @@ class DraggableDuelingRoomPage extends Component {
             boardCopy[cardZone][cardZoneIndex] = card
             removeFirst(filteredHand, e => e.id === card.id);
             boardCopy.hand = filteredHand
-            await alterBoard({ location: [thisBoard, cardZone], hostUsername: this.state.hostedBy, zone: boardCopy[cardZone] })
-            await alterBoard({ location: [thisBoard, "hand"], hostUsername: this.state.hostedBy, zone: filteredHand })
+            // The zone and the hand in one update: in two, the card would be on the field before it
+            // left the hand, and "When this card is Normal Summoned" effects (server/shared/triggers.js)
+            // would take it for a Special Summon.
+            this.noteWrite([thisBoard])
+            await firestore.collection("rooms").doc(this.state.hostedBy).update({ [`${thisBoard}.${cardZone}`]: boardCopy[cardZone], [`${thisBoard}.hand`]: filteredHand })
             if (this.isNormalSummon(card, cardZone, requestType)) await this.recordNormalSummon(card, requestType === "Set").catch(() => { })
             // An Equip Spell that summons what it equips (Premature Burial) runs its effect instead.
             if (cardZone === "st" && requestType === "Activate" && isEquipSpell(card) && !this.summonsWhatItEquips(card)) this.beginEquip(cardZoneIndex)
