@@ -2531,6 +2531,9 @@ class DraggableDuelingRoomPage extends Component {
         if (summonFrom && endCardZone === "m1" && /Monster/.test(card.type || "") && !(await this.confirmSummon(card, "special", summonFrom))) {
             return this.toggleAppropriateZone(startCardZone)
         }
+        if ((endCardZone === "m1" || endCardZone === "st") && !(await this.confirmReplace(endBoardCopy[endCardZone][endCardIndex]))) {
+            return this.toggleAppropriateZone(startCardZone)
+        }
         if (startCardZone === "MainDeckView") {
             await this.deckOp("take", { pile: "mainDeck", id: card.id })
         } else if (startCardZone === "SendToGraveyard") {
@@ -2743,6 +2746,8 @@ class DraggableDuelingRoomPage extends Component {
                 return this.beginXyzSummon({ ...card }, endCardIndex, { from: startCardZone, index: startCardIndex })
             }
             if (endCardZone === "st" && startCardZone === "m1") {
+                // A monster goes to a Spell & Trap Zone only when an effect puts it there.
+                if (/Monster/.test(card.type || "") && (await this.askChoice(`Move ${card.name} to a Spell & Trap Zone?`, "Monsters only go there when a card effect equips them or treats them as a Spell or Trap.", ["Move"])) !== 0) return
                 if (card.set) {
                     card.defensePosition = false
                 }
@@ -2786,6 +2791,7 @@ class DraggableDuelingRoomPage extends Component {
                 //finish implementing link zone logic here
 
             } else {
+                if (!(await this.confirmReplace(boardCopy[endCardZone][endCardIndex]))) return
                 if (boardCopy[endCardZone][endCardIndex].exists) {
                     let existingCard = boardCopy[endCardZone][endCardIndex]
                     if (existingCard.desc !== "This card can be used as any Token.") {
@@ -2811,6 +2817,14 @@ class DraggableDuelingRoomPage extends Component {
         }
         await alterBoard({ location: [thisBoard, startCardZone], hostUsername: this.state.hostedBy, zone: boardCopy[startCardZone] })
         await alterBoard({ location: [thisBoard, endCardZone], hostUsername: this.state.hostedBy, zone: boardCopy[endCardZone] })
+    }
+    // A card dropped onto a zone that already holds one replaces it only if the player says so
+    // (an accidental drop used to send the card there to the graveyard).
+    confirmReplace = async (existing) => {
+        if (!existing || !existing.exists) return true
+        const token = existing.desc === "This card can be used as any Token."
+        const name = existing.set && existing.user !== this.props.user.username ? "the Set card" : existing.name
+        return (await this.askChoice(`Replace ${name}?`, `${name} is already in that zone. Replacing it ${token ? "removes the Token" : `sends ${name} to the graveyard`}.`, ["Replace"])) === 0
     }
     manageCardInHand = async (type, location, card) => {
         if (this.waitingOnSummon()) return
