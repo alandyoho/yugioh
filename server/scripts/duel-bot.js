@@ -22,6 +22,7 @@ import { phaseProblem, summonProblems } from '../shared/restrictions.js';
 import { lockProblems, effectActions, NAME_LOCK } from '../shared/turn-locks.js';
 import { HAND_TRAPS, handTrapEffect, handTrapProblem, handTrapLock, maxxDraws } from '../shared/hand-traps.js';
 import { choiceFor, swappable } from '../shared/creature-swap.js';
+import { namedMaterials } from '../shared/special-flips.js';
 import { SLOTS, atk, battle, chooseSummon, chooseExtraSummon, usableEffect, planEffect, runEffect, chooseAttack, choosePositionChanges } from './bot-brain.js';
 import { withCurrentStats, battleStats } from '../shared/stats.js';
 import { findBattleTricks, useBattleTrick } from '../shared/battle-tricks.js';
@@ -242,9 +243,49 @@ async function useSpecial(card, name, self) {
     const { top = [] } = await deckRequest('special', request);
     request.order = [...top].sort((a, b) => (Number(b.atk) || 0) - (Number(a.atk) || 0)).map((c) => c.id);
   }
+  const worth = (c) => Math.max(Number(c.atk) || 0, Number(c.def) || 0);
+  if (name === 'Monster Gate') {
+    // Tribute its weakest monster; without one it doesn't use the card.
+    const own = (latest.guestBoard.m1 || []).map((slot) => (slot && slot.card ? slot.card : slot)).filter((c) => c && c.exists && c.id !== card.id);
+    if (!own.length) return;
+    request.choice = own.sort((a, b) => worth(a) - worth(b))[0].id;
+  }
+  if (name === 'Elemental HERO Prisma') {
+    const deckNames = new Set(botDeck.filter((c) => /Monster/.test(c.type || '')).map((c) => c.name));
+    const fusion = (botExtra || []).find((c) => /Fusion/.test(c.type || '') && namedMaterials(c).some((n) => deckNames.has(n)));
+    if (!fusion) return;
+    request.fusionId = fusion.id;
+    request.choice = namedMaterials(fusion).find((n) => deckNames.has(n));
+  }
   try {
     const negated = await negatedByYou(card, self);
     if (negated) { log(`${name} was negated.`); return; }
+    if (name === 'Pot of Duality') {
+      // Adds the strongest monster it sees, else the first card.
+      const { top = [] } = await deckRequest('special', request);
+      if (!top.length) return;
+      request.choice = ([...top].filter((c) => /Monster/.test(c.type || '')).sort((a, b) => worth(b) - worth(a))[0] || top[0]).id;
+    }
+    if (name === 'Allure of Darkness') {
+      const first = await deckRequest('special', request);
+      if (!first.options) { botDeck = first.mainDeck || botDeck; log(`Carried out ${name}: ${first.text}`); latest = (await getDoc(api, 'rooms', HOST)) || latest; return; }
+      request.step = 'banish';
+      request.choice = [...first.options].sort((a, b) => worth(a) - worth(b))[0].id;
+    }
+    if (name === 'Reasoning') {
+      // You declare a Level: the bot asks through duel.pendingChoice and waits for your answer.
+      const at = Date.now();
+      await api.update('rooms', HOST, { 'duel.pendingChoice': { kind: 'declareLevel', by: BOT, board: 'guestBoard', chooser: latest.host, at, turn: latest.duel && latest.duel.turn, name } });
+      let answer = null;
+      for (let n = 0; n < 180 && !answer; n++) {
+        await sleep(500);
+        const room = (await getDoc(api, 'rooms', HOST)) || latest;
+        if (room.duel && room.duel.choiceAnswer && room.duel.choiceAnswer.at === at) answer = room.duel.choiceAnswer;
+      }
+      await api.update('rooms', HOST, { 'duel.pendingChoice': null });
+      if (!answer) { log(`${name}: no Level was declared.`); return; }
+      request.level = answer.level;
+    }
     const r = await deckRequest('special', request);
     botDeck = r.mainDeck || botDeck;
     log(`Carried out ${name}: ${r.text}`);
@@ -256,9 +297,18 @@ async function useSpecial(card, name, self) {
 
 // Creature Swap (shared/creature-swap.js): the bot gives its weakest monster (a face-down one
 // counts as weak, since you don't know what it is).
+let answeredChoice = null;
 async function answerChoice() {
   const p = latest.duel && latest.duel.pendingChoice;
   if (!p || choiceFor(latest.duel) !== BOT) return;
+  // Your Reasoning: the bot declares Level 4, the most common Level in a Deck.
+  if (p.kind === 'declareLevel') {
+    if (answeredChoice === p.at) return;
+    answeredChoice = p.at;
+    await api.update('rooms', HOST, { 'duel.choiceAnswer': { at: p.at, by: BOT, level: 4 } });
+    log(`Declared Level 4 for ${p.name}.`);
+    return;
+  }
   const options = swappable(latest.guestBoard);
   if (!options.length) return;
   const worth = (c) => (c.set ? 500 : Math.max(Number(c.atk) || 0, Number(c.def) || 0));

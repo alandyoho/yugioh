@@ -18,3 +18,26 @@ export const isSpecialFlip = (card) => !!(card && Object.prototype.hasOwnPropert
 export function specialFlipEffect(card) {
   return { text: `FLIP: ${SPECIAL_FLIPS[card.name]}.`, steps: [{ do: 'special', name: card.name }], note: null, from: ['monsters'], trigger: 'flip' };
 }
+
+// Other cards that work in a way of their own on the Decks (server/src/special-effects.js), used
+// from the Spell & Trap Zone ('st': a Spell, activated) or the Monster Zone ('m1'). The duel
+// screen asks what the card needs first (a choice, the opponent's declared Level) and sends it in
+// the request.
+export const SPECIAL_CARDS = {
+  'Pot of Duality': { zone: 'st', text: 'Excavate the top 3 cards of your Deck, add 1 of them to your hand, and shuffle the rest back' },
+  'Card Destruction': { zone: 'st', text: 'Both players discard their hands, then each draws the same number of cards' },
+  'Allure of Darkness': { zone: 'st', text: 'Draw 2 cards, then banish 1 DARK monster from your hand, or send your whole hand to the graveyard if you have none' },
+  'Monster Gate': { zone: 'st', text: 'Tribute 1 monster; excavate until a monster that can be Normal Summoned: Special Summon it, and send the rest to the graveyard' },
+  'Reasoning': { zone: 'st', text: 'Your opponent declares a Level; excavate until a monster that can be Normal Summoned: the same Level sends them all to the graveyard, otherwise Special Summon it and send the rest' },
+  'Elemental HERO Prisma': { zone: 'm1', oncePerTurn: true, text: 'Reveal 1 Fusion Monster from your Extra Deck and send 1 of its listed Fusion Materials from your Deck to the graveyard: this card takes its name until the End Phase' },
+};
+export const isSpecialCard = (card) => !!(card && Object.prototype.hasOwnProperty.call(SPECIAL_CARDS, card.name));
+export function specialCardEffect(card) {
+  const s = SPECIAL_CARDS[card.name];
+  return { text: `${s.text}.`, steps: [{ do: 'special', name: card.name }], note: null, from: [s.zone === 'st' ? 'spelltraps' : 'monsters'], ...(s.oncePerTurn ? { limit: { per: 'turn', index: 0 } } : {}) };
+}
+// A monster that can be Normal Summoned/Set (what Monster Gate and Reasoning excavate for).
+export const normalSummonable = (c) => /Monster/.test((c && c.type) || '') && !/Fusion|Synchro|Xyz|Link|Ritual|Token/.test(c.type || '')
+  && !/Cannot be Normal Summoned/i.test(c.desc || '');
+// The Fusion Materials named on a Fusion Monster ('"A" + "B"', the first line).
+export const namedMaterials = (fusion) => [...String((fusion && fusion.desc) || '').split(/\r?\n/)[0].matchAll(/"([^"]+)"/g)].map((m) => m[1]);

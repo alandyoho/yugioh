@@ -14,6 +14,7 @@
 //
 //   duel.did  { turn, [username]: { specials: [card], normal, summoned, battle, specialEvents, deckAdds, activated: [id] } }
 
+import { fieldRuleProblems } from './field-rules.js';
 import { parseWhich, matchesFilter } from './card-actions.js';
 
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
@@ -83,7 +84,8 @@ const didOf = (duel, user) => (duel && duel.did && duel.did.turn === duel.turn &
 export function lockProblems(room, user, action) {
   const duel = room && room.duel;
   if (!duel || duel.result) return [];
-  const out = [];
+  // Rivalry of Warlords, Anti-Spell Fragrance, Summon Limit and the like (shared/field-rules.js).
+  const out = fieldRuleProblems(room, user, action);
   const card = action.card || null;
   for (const l of locksFor(duel, user)) {
     const because = l.source ? ` (${l.source})` : '';

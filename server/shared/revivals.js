@@ -1,0 +1,128 @@
+// Cards that come back in a later Standby Phase.
+//
+// Stamps (applyGraveStamps): a card that goes from the field to a graveyard gets
+//   card.wentToGrave = { turn, battle, turnPlayer }
+// (battle: it was the attacker or the target of the attack that just resolved). It stays on the
+// card while it's in the graveyard.
+//
+// The Standby rule (applyStandbyRule), once the turn player is past their Draw Phase:
+//   - "during your next Standby Phase after this card was destroyed (by a card effect) and sent
+//     to the GY: Special Summon this card from the GY" (Vampire Lord, Sacred Phoenix of Nephthys,
+//     Fire King High Avatar Garunix): in its owner's next turn (Garunix: the next turn), from its
+//     owner's graveyard to their field, face-up in Attack Position. Sacred Phoenix then destroys
+//     all Spells and Traps on the field; Garunix all other monsters. "By a card effect" is any way
+//     but battle; Vampire Lord's "by an opponent's card effect" is: during the opponent's turn.
+//   - Gold Sarcophagus's card (card.returnsToHand = { turn }, set when it's banished): from the
+//     banished cards to its owner's hand in that turn.
+
+const BOARDS = ['hostBoard', 'guestBoard'];
+const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
+const exists = (c) => !!(c && c.exists);
+const emptySlot = () => ({ card: { defenseMode: false, exists: false } });
+const SLOTS = [1, 2, 3, 4, 5];
+const userOf = (room, board) => (board === 'hostBoard' ? room.host : room.opponent);
+const ownerBoardOf = (room, card, fallback) => (card && card.user && card.user === room.host ? 'hostBoard' : card && card.user && card.user === room.opponent ? 'guestBoard' : fallback);
+const off = (c) => { const { equippedTo, xyzMaterials, controlTaken, ...rest } = c; return { ...rest, exists: false, set: false, defensePosition: false }; };
+
+const REVIVALS = [
+  { test: /during your next Standby Phase after this card in your possession was destroyed and sent to your (?:GY|Graveyard) by an opponent's card effect: Special Summon this card from the (?:GY|Graveyard)/i, next: 'yours', cause: 'opponentEffect' },
+  { test: /during your next Standby Phase after this card was destroyed by a card effect and sent to the (?:GY|Graveyard): Special Summon this card from the (?:GY|Graveyard)\. If you do: Destroy all Spells and Traps on the field/i, next: 'yours', cause: 'effect', then: 'spellsTraps' },
+  { test: /During the next Standby Phase after this card was destroyed by a card effect and sent to the (?:GY|Graveyard): Special Summon this card from the (?:GY|Graveyard)\. When you do: Destroy all other monsters on the field/i, next: 'any', cause: 'effect', then: 'otherMonsters' },
+];
+export const revivalOf = (card) => REVIVALS.find((r) => r.test.test(String((card && card.desc) || '').replace(/\s+/g, ' '))) || null;
+
+// ---- stamps ----
+export function applyGraveStamps(previous, next) {
+  if (!previous || !previous.duel || !next || !next.duel || !previous.hostBoard || !next.hostBoard) return next;
+  const onField = new Map();
+  for (const b of BOARDS) for (const row of ['m1', 'st']) for (const slot of (previous[b] && previous[b][row]) || []) { const c = cardIn(slot); if (exists(c)) onField.set(c.id, c); }
+  if (!onField.size) return next;
+  const was = previous.duel.pendingAttack;
+  const cleared = was && !(next.duel.pendingAttack && next.duel.pendingAttack.at === was.at);
+  let out = next;
+  for (const b of BOARDS) {
+    const before = new Set(((previous[b] && previous[b].graveyard) || []).map((c) => c && c.id));
+    const grave = (out[b] && out[b].graveyard) || [];
+    if (!grave.some((c) => c && !before.has(c.id) && onField.has(c.id))) continue;
+    out = { ...out, [b]: { ...out[b], graveyard: grave.map((c) => {
+      if (!c || before.has(c.id) || !onField.has(c.id)) return c;
+      const battle = !!(cleared && (c.id === was.attackerId || c.id === was.targetId));
+      const { revivalDone, ...rest } = c;
+      return { ...rest, wentToGrave: { turn: next.duel.turn, battle, turnPlayer: next.duel.turnPlayer } };
+    }) } };
+  }
+  return out;
+}
+
+// ---- the Standby rule ----
+export function applyStandbyRule(previous, next) {
+  const duel = next && next.duel;
+  if (!duel || !duel.turn || !duel.turnPlayer || duel.result || duel.phase === 'draw' || !next.hostBoard || !next.guestBoard) return next;
+  const turnBoard = duel.turnPlayer === next.host ? 'hostBoard' : duel.turnPlayer === next.opponent ? 'guestBoard' : null;
+  if (!turnBoard) return next;
+  let out = next;
+  const lines = [];
+
+  // Gold Sarcophagus: back to the hand.
+  for (const b of BOARDS) {
+    const banished = (out[b] && out[b].banishedZone) || [];
+    const due = banished.filter((c) => c && c.returnsToHand && c.returnsToHand.turn <= duel.turn && b === turnBoard);
+    if (!due.length) continue;
+    const ids = new Set(due.map((c) => c.id));
+    out = { ...out, [b]: { ...out[b], banishedZone: banished.filter((c) => !(c && ids.has(c.id))), hand: [...(out[b].hand || []), ...due.map(({ returnsToHand, ...c }) => c)] } };
+    lines.push(`${due.map((c) => c.name).join(', ')} came to ${userOf(out, b)}'s hand (Gold Sarcophagus).`);
+  }
+
+  // Revivals.
+  for (const b of BOARDS) {
+    for (const c of [...((out[b] && out[b].graveyard) || [])]) {
+      const r = c && c.wentToGrave && revivalOf(c);
+      if (!r || c.revivalDone) continue;
+      const w = c.wentToGrave;
+      const owner = ownerBoardOf(out, c, b);
+      const ownerName = userOf(out, owner);
+      if (w.turn >= duel.turn) continue;
+      if (r.next === 'yours' && (owner !== turnBoard || duel.turn > w.turn + 2)) continue;
+      if (r.next === 'any' && duel.turn !== w.turn + 1) continue;
+      const qualifies = !w.battle && (r.cause === 'effect' || (r.cause === 'opponentEffect' && w.turnPlayer !== ownerName));
+      if (!qualifies) continue;
+      const grave = out[b].graveyard.filter((x) => !(x && x.id === c.id));
+      const zone = SLOTS.find((i) => !exists(cardIn(((out[owner] || {}).m1 || [])[i])));
+      if (!zone) {
+        out = { ...out, [b]: { ...out[b], graveyard: [...grave, { ...c, revivalDone: true }] } };
+        lines.push(`${c.name} couldn't come back: ${ownerName}'s Monster Zones are full.`);
+        continue;
+      }
+      const { wentToGrave, revivalDone, ...card } = c;
+      out = { ...out, [b]: { ...out[b], graveyard: grave } };
+      const m1 = [...out[owner].m1];
+      m1[zone] = { ...card, exists: true, set: false, defensePosition: false, specialSummoned: true, summonedTurn: duel.turn, user: c.user || ownerName };
+      out = { ...out, [owner]: { ...out[owner], m1 } };
+      lines.push(`${c.name} was Special Summoned from the graveyard (Standby Phase).`);
+      if (r.then === 'spellsTraps' || r.then === 'otherMonsters') {
+        const row = r.then === 'spellsTraps' ? 'st' : 'm1';
+        const gone = [];
+        for (const fb of BOARDS) {
+          const list = [...((out[fb] && out[fb][row]) || [])];
+          list.forEach((slot, i) => {
+            const x = cardIn(slot);
+            if (!exists(x) || (row === 'm1' && x.id === c.id)) return;
+            list[i] = emptySlot();
+            gone.push(x);
+            const to = ownerBoardOf(out, x, fb);
+            const mats = (x.xyzMaterials || []).map(off);
+            out = { ...out, [to]: { ...out[to], graveyard: [...(out[to].graveyard || []), ...mats, off(x)] } };
+          });
+          out = { ...out, [fb]: { ...out[fb], [row]: list } };
+        }
+        if (gone.length) lines.push(`${c.name} destroyed ${gone.map((x) => (x.set ? 'a face-down card' : x.name)).join(', ')}.`);
+      }
+    }
+  }
+  if (!lines.length) return out;
+  const at = Date.now();
+  return { ...out, duel: { ...out.duel, log: [...(out.duel.log || []), ...lines.map((text) => ({ at, text }))].slice(-200) } };
+}
+
+// The text of a card's revival, as printed (the coverage report uses it).
+export const revivalText = (card) => { const r = revivalOf(card); return r ? (String(card.desc || '').replace(/\s+/g, ' ').match(r.test) || [])[0] || null : null; };

@@ -502,8 +502,9 @@ export function describeRestrictions(card, turn, ctx) {
 // Short labels for what holds for a card now, for showing on it ("Can't attack", "Piercing").
 // ctx: { own, other } boards, for conditional ones.
 export function restrictionLabels(card, turn, ctx) {
+  // Elemental HERO Prisma's borrowed name, until the End Phase.
   const r = inPlay(card, ctx);
-  const out = [];
+  const out = card && card.nameAs ? [`Treated as "${card.nameAs}"`] : [];
   if (card.negated && card.exists) out.push('Negated');
   const leaves = countdownLabel(card, turn);
   if (leaves) out.push(leaves);

@@ -5,6 +5,9 @@
 // player's Field Zone is destroyed and goes to that player's graveyard. (Replacing your own is
 // handled by the duel screens, which already send the old card to the graveyard.)
 
+import { applyGraveStamps, applyStandbyRule } from '../shared/revivals.js';
+import { applyBattleSubstitutes } from '../shared/unions.js';
+import { applyFieldRules } from '../shared/field-rules.js';
 import { applyTurnRecord } from '../shared/turn-locks.js';
 import { applyControlEquips } from '../shared/control-equips.js';
 import { applyCreatureSwap } from '../shared/creature-swap.js';
@@ -304,6 +307,27 @@ export function applyEndPhaseRule(previous, next) {
           return;
         }
         if (card.set) return;
+        // Elemental HERO Prisma: "this card's name becomes the sent monster's until the End Phase".
+        if (card.nameAs && (card.nameAsTurn == null || card.nameAsTurn <= ending.turn)) {
+          const { nameAs, nameAsTurn, ...plain } = card;
+          setZone(board, i, plain);
+          lines.push(`${card.name} is no longer treated as ${nameAs}.`);
+        }
+        // Marked by its Special Summon (Emergency Teleport, Flash Fusion): it goes now.
+        const go = card.endPhaseGo;
+        if (go && go.turn === ending.turn) {
+          setZone(board, i, emptyZone());
+          const materials = (card.xyzMaterials || []).map((m) => ({ ...strip(m), exists: false, set: false, defensePosition: false }));
+          const { xyzMaterials, endPhaseGo, ...rest } = strip(card);
+          const off = { ...rest, exists: false, set: false, defensePosition: false };
+          const extra = /Fusion|Synchro|Xyz/.test(card.type || '');
+          const pile = go.kind === 'banish' ? 'banishedZone' : go.kind === 'hand' && !extra ? 'hand' : go.kind === 'deck' ? null : 'graveyard';
+          out = { ...out, [owner]: { ...out[owner], graveyard: [...(out[owner].graveyard || []), ...materials] } };
+          if (pile) out = { ...out, [owner]: { ...out[owner], [pile]: [...(out[owner][pile] || []), off] } };
+          else out = { ...out, [owner]: { ...out[owner], returning: [...(out[owner].returning || []), { pile: extra ? 'extraDeck' : 'mainDeck', card: off }] } };
+          lines.push(`${card.name} was ${{ destroy: 'destroyed', banish: 'banished', deck: 'shuffled into the Deck', hand: 'returned to the hand' }[go.kind] || 'destroyed'} (End Phase).`);
+          return;
+        }
         const kind = endPhaseReturn(card);
         if (card.negated) return;
         if (kind === 'graveyardIfSpecial' && card.specialSummoned) {
@@ -367,5 +391,5 @@ export function applyNegationRule(next) {
 
 export function applyRoomRules(previous, next, options) {
   const linked = applyBondRule(previous, next);
-  return applyTurnRecord(previous, applyActivationWindow(previous, applySummonWindow(previous, applyNegationRule(applyEndPhaseRule(previous, applyDuelRules(previous, applyUpkeepRule(previous, applyCreatureSwap(previous, applyChainRule(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyCountdowns(previous, applyControlEquips(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, linked)))))))))))), options))))));
+  return applyTurnRecord(previous, applyGraveStamps(previous, applyFieldRules(previous, applyActivationWindow(previous, applySummonWindow(previous, applyNegationRule(applyEndPhaseRule(previous, applyDuelRules(previous, applyUpkeepRule(previous, applyCreatureSwap(previous, applyChainRule(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyCountdowns(previous, applyControlEquips(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, applyBattleSubstitutes(previous, applyStandbyRule(previous, linked)))))))))))))), options))))))));
 }

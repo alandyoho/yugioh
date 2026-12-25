@@ -168,7 +168,7 @@ export function chooseFusion({ mine, extra = [], filter = {}, from = ['hand', 'm
     const materials = [];
     // Named terms first, so a generic one doesn't take a card a name needs.
     for (const term of [...terms].sort((a, b) => (a.name ? 0 : 1) - (b.name ? 0 : 1))) {
-      const fit = pool.find((o) => !used.has(o.key) && (term.name ? o.card.name === term.name : matchesFilter(o.card, term.filter)));
+      const fit = pool.find((o) => !used.has(o.key) && (term.name ? (o.card.name === term.name || o.card.nameAs === term.name) : matchesFilter(o.card, term.filter)));
       if (!fit) break;
       used.add(fit.key);
       materials.push(fit);
@@ -247,7 +247,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       if (!taken) return null;
       const sent = applyStep({ mine, theirs, step: { do: 'move', pick: { from: step.materials.from, side: 'mine', filter: { kind: 'monster' }, n: plan.materials.length }, to: 'graveyard' }, picks: plan.materials, me, opponent, turn, self });
       const strongest = Math.max(0, ...monsters(theirs).map((i) => cardIn(theirs.m1[i])).filter((c) => !c.set).map(atk));
-      const summoned = applyStep({ mine: sent.mine, theirs: sent.theirs, step: { do: 'move', pick: { from: ['extraDeck'], side: 'mine', filter: step.filter, n: 1 }, to: 'field' },
+      const summoned = applyStep({ mine: sent.mine, theirs: sent.theirs, step: { do: 'move', pick: { from: ['extraDeck'], side: 'mine', filter: step.filter, n: 1 }, to: 'field', ...(step.endPhase ? { endPhase: step.endPhase } : {}) },
         picks: [{ key: 'fusion', card: taken, side: 'mine', zone: 'taken', index: 0 }], me, opponent, position: atk(taken) >= strongest ? 'attack' : 'defense', turn, self });
       mine = summoned.mine;
       theirs = summoned.theirs;
