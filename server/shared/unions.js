@@ -8,6 +8,8 @@
 // be destroyed by battle, destroy that equipped monster instead"): applyBattleSubstitutes puts
 // back a monster destroyed by battle and sends the equip to the graveyard instead.
 
+import { equipSubstitute, selfSubstitute, substituteFor } from './substitutes.js';
+
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
 const exists = (c) => !!(c && c.exists);
 const BOARDS = ['hostBoard', 'guestBoard'];
@@ -65,30 +67,9 @@ export function unionTargetOk(target, filter) {
 }
 
 // ---- destruction substitutes ----
-// "If the equipped monster would be destroyed (by battle)( or card effect), destroy this card
-// instead" (a Union, read from the Spell & Trap Zone).
-const EQUIP_SUBSTITUTE = /(?:If|if) the (?:equipped monster|monster that this card is equipped to) (?:would be destroyed|is destroyed as a result of battle)(?: by battle)?(?: or (?:by )?card effect)?, destroy this card instead/;
-// "If this card would be destroyed by battle, destroy that equipped monster instead" (Relinquished).
-// Sea Lancer: "If this face-up card on the field would be destroyed, you can destroy 1 of those cards, instead"
-// (in battle; an effect's destruction isn't replaced yet).
-const SELF_SUBSTITUTE = /If this card would be destroyed by battle, destroy (?:that|the) equipped monster instead|If this face-up card on the field would be destroyed, you can destroy 1 of those cards,? instead/i;
-export const isEquipSubstitute = (card) => EQUIP_SUBSTITUTE.test(String((card && card.desc) || ''));
-export const isSelfSubstitute = (card) => SELF_SUBSTITUTE.test(String((card && card.desc) || ''));
-
-// The equip in the Spell & Trap Zones that would be destroyed instead of this monster, or null.
-function substituteFor(room, board, index, monster) {
-  const ownSubstitute = isSelfSubstitute(monster);
-  for (const b of BOARDS) {
-    const st = (room[b] && room[b].st) || [];
-    for (let i = 0; i < st.length; i++) {
-      const c = cardIn(st[i]);
-      if (!exists(c) || !c.equippedTo || c.equippedTo.id !== monster.id) continue;
-      if (c.equippedTo.board && c.equippedTo.board !== board) continue;
-      if ((ownSubstitute && c.equipMonster) || isEquipSubstitute(c)) return { board: b, index: i, card: c };
-    }
-  }
-  return null;
-}
+// Read in substitutes.js; these two are kept for the callers that ask about one card.
+export const isEquipSubstitute = (card) => !!equipSubstitute(card);
+export const isSelfSubstitute = (card) => !!selfSubstitute(card);
 
 // The server rule: an attack just resolved (duel.pendingAttack gone) and its attacker or target
 // went from the Monster Zone to a graveyard while it had a substitute: it comes back to its zone
@@ -109,8 +90,24 @@ export function applyBattleSubstitutes(previous, next) {
     // It went to a graveyard (not banished, not returned to the hand).
     const graveBoard = BOARDS.find((b) => ((out[b] || {}).graveyard || []).some((c) => c && c.id === id) && !((previous[b] || {}).graveyard || []).some((c) => c && c.id === id));
     if (!graveBoard) continue;
-    const sub = substituteFor(previous, board, index, before);
+    const sub = substituteFor({ hostBoard: previous.hostBoard, guestBoard: previous.guestBoard }, { board, zone: 'monsters', index }, before, 'battle');
     if (!sub) continue;
+    if (sub.kind !== 'equip') {
+      // Detach 1 material, or remove 1 counter, instead: the monster back, its other materials
+      // out of the graveyard.
+      const kept = sub.kind === 'detach' ? before.xyzMaterials.slice(1) : before.xyzMaterials || [];
+      const ids = new Set([id, ...kept.map((m) => m && m.id)]);
+      for (const b of BOARDS) {
+        const list = (out[b] || {}).graveyard || [];
+        const was = new Set(((previous[b] || {}).graveyard || []).map((c) => c && c.id));
+        if (list.some((c) => c && ids.has(c.id) && !was.has(c.id))) out = { ...out, [b]: { ...out[b], graveyard: list.filter((c) => !(c && ids.has(c.id) && !was.has(c.id))) } };
+      }
+      const m1 = [...out[board].m1];
+      m1[index] = sub.kind === 'detach' ? { ...before, xyzMaterials: kept } : { ...before, counters: Number(before.counters) - 1 };
+      out = { ...out, [board]: { ...out[board], m1 } };
+      lines.push(sub.kind === 'detach' ? `${before.name} detached ${before.xyzMaterials[0].name} instead of being destroyed.` : `${before.name} removed a counter instead of being destroyed.`);
+      continue;
+    }
     // The substitute: still in its zone in this room?
     const subNow = cardIn(((out[sub.board] || {}).st || [])[sub.index]);
     const subGrave = BOARDS.find((b) => ((out[b] || {}).graveyard || []).some((c) => c && c.id === sub.card.id));

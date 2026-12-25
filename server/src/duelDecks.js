@@ -224,6 +224,7 @@ export function settleReturns(room, getStored, putStored) {
         const back = offField({ ...item.card, xyzMaterials: undefined });
         for (const key of Object.keys(back)) if (back[key] === undefined) delete back[key];
         if (item.pile === 'extraDeck') next.extraDeck = [...next.extraDeck, back].sort(byName);
+        else if (item.top) next.mainDeck = [back, ...next.mainDeck]; // "on top of the Deck" (Archlord Kristya)
         else next.mainDeck = shuffle([...next.mainDeck, back]);
       }
       putStored(username, next);

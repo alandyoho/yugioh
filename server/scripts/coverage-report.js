@@ -17,6 +17,7 @@
 //
 //   node scripts/coverage-report.js [--cards=path/to/cards.json] [--out=dir] [--no-decks]
 
+import { SUBSTITUTE_SENTENCES } from '../shared/substitutes.js';
 import { fieldRulesOf, fieldRuleText } from '../shared/field-rules.js';
 import { revivalOf, revivalText } from '../shared/revivals.js';
 import { takesControlWhenEquipped } from '../shared/control-equips.js';
@@ -144,6 +145,7 @@ export function coverageOf(card) {
   if (hasRules(card)) handled.push('Its restrictions are enforced by the duel checks');
   if (card.race === 'Equip' && /(?:^|\.\s+)(?:The equipped monster|A non[ -][A-Za-z]+[ -]Type monster equipped with this card) cannot (?:declare an )?attack\b/i.test(desc)) handled.push("Equip: the equipped monster can't attack");
   if (card.race === 'Equip' && /during your Standby Phase: Inflict \d+ damage to the controller of the equipped monster/i.test(desc)) handled.push("Equip: damages the equipped monster's controller each Standby Phase");
+  if (SUBSTITUTE_SENTENCES.some((re) => re.test(desc))) handled.push('Its "would be destroyed (or leave the field) ... instead" is carried out by the duel');
   const removesCounters = actions.effects.some((e) => e.steps.some((st) => st.do === 'uncounter'));
 
   // Which sentences that's from, so what's left over can be described.
@@ -157,6 +159,8 @@ export function coverageOf(card) {
   const readWhole = joined && actions.effects.length > 0 && !actions.left.length && !actions.effects.some((e) => e.note);
   const covered = (s, i) => {
     if (readWhole && !/^You can only control 1\b/i.test(s)) return true;
+    // "... would be destroyed, ... instead" and the like (shared/substitutes.js): the rules do it.
+    if (SUBSTITUTE_SENTENCES.some((re) => re.test(s))) return true;
     // "(This is treated as a Fusion Summon.)" in front of the next sentence: that sentence counts.
     const after = s.replace(/^\(This is treated as an? [A-Za-z]+ Summon\.\)\s*/i, '');
     if (after !== s) return !after || /^You can only (?:activate|use) 1 "[^"]+" per turn\.?$/i.test(after) || covered(after, i);
