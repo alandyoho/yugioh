@@ -74,3 +74,11 @@ test('Dark Magician of Chaos is banished instead; Kristya goes to the top of the
 test('the substitute sentences are taken out of the text left for the player', () => {
   assert.equal(withoutSubstitutes(`Gains 500 ATK. ${GEARFRAME} Once per turn: draw 1 card.`), 'Gains 500 ATK. Once per turn: draw 1 card.');
 });
+
+test("an equip saves only the copy it's equipped to", () => {
+  const theirs = board({ 1: mon(11, 'Ox', '', { user: 'them' }), 2: mon(11, 'Ox', '', { user: 'them' }) }, { 1: mon(21, 'Machina Gearframe', GEARFRAME, { user: 'them', equippedTo: { index: 2, id: 11 } }) });
+  const out = applyStep({ mine: board(), theirs, step: raigeki, picks: picksOf(theirs, 'theirs'), me: 'me', opponent: 'them' });
+  assert.equal(out.theirs.m1[2].name, 'Ox');
+  assert.equal((out.theirs.m1[1].card || out.theirs.m1[1]).exists, false);
+  assert.deepEqual(out.theirs.graveyard.map((c) => c.name).sort(), ['Machina Gearframe', 'Ox']);
+});

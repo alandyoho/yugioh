@@ -82,7 +82,8 @@ export function substituteFor(boards, at, card, cause) {
       const st = (b && b.st) || [];
       for (let i = 0; i < st.length; i++) {
         const c = cardIn(st[i]);
-        if (!exists(c) || !c.equippedTo || c.equippedTo.id !== card.id) continue;
+        // By zone too: copies of a card share its id.
+        if (!exists(c) || !c.equippedTo || c.equippedTo.id !== card.id || (c.equippedTo.index != null && c.equippedTo.index !== at.index)) continue;
         // The monster equipped to Relinquished; an equip that saves its monster.
         if ((own && own.kind === 'equipMonster' && works(own) && c.equipMonster) || (!c.set && works(equipSubstitute(c)))) return { kind: 'equip', board: name, index: i, card: c };
       }
