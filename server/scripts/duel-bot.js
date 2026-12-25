@@ -638,6 +638,15 @@ async function payThenAsk(card, effect, self, io, decks) {
       if (r.mine[key] !== undefined) fields[`guestBoard.${key}`] = r.mine[key];
       if (r.theirs[key] !== undefined) fields[`hostBoard.${key}`] = r.theirs[key];
     }
+    // The cards the costs sent to a graveyard miss the timing of their "When ... : You can"
+    // effects (shared/triggers.js).
+    const arrived = [];
+    for (const [after, before] of [[r.mine, latest.guestBoard], [r.theirs, latest.hostBoard]]) {
+      const had = new Map();
+      for (const c of (before && before.graveyard) || []) if (c) had.set(c.id, (had.get(c.id) || 0) + 1);
+      for (const c of (after && after.graveyard) || []) { if (!c) continue; const n = had.get(c.id) || 0; if (n > 0) had.set(c.id, n - 1); else arrived.push(c.id); }
+    }
+    if (arrived.length) fields['duel.missedTiming'] = { ids: arrived, at: Date.now() };
     await patch(fields);
     paid = r.done;
   }

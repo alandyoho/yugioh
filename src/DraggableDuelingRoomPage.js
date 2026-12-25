@@ -176,6 +176,7 @@ class DraggableDuelingRoomPage extends Component {
             // An Xyz Summon in progress: { card, anchor, chosen: [zone indexes], requirement }
             xyzSummon: null,
             tributeSummon: null,
+            promptsQueued: 0,
             synchroSummon: null,
             ritualSummon: null,
             replayVisible: false,
@@ -547,7 +548,7 @@ class DraggableDuelingRoomPage extends Component {
         }
         return true
     }
-    pickCards = (props) => new Promise(resolve => this.setState({ actionPick: { ...props, resolve } })).then(keys => { this.noteTargets(props.options, keys); return keys })
+    pickCards = (props) => this.prompt(() => new Promise(resolve => this.setState({ actionPick: { ...props, resolve } })), () => this.setState({ actionPick: null })).then(keys => { this.noteTargets(props.options, keys); return keys })
     // The face-up monsters an effect targets, for Spirit Reaper (see runEffect).
     noteTargets = (options, keys) => {
         if (keys && this.effectTargets) this.effectTargets.push(...(options || []).filter(o => o.targeted && keys.includes(o.key) && o.zone === "monsters"))
@@ -557,10 +558,34 @@ class DraggableDuelingRoomPage extends Component {
         this.setState({ actionPick: null })
         if (pick) pick.resolve(keys)
     }
-    askPosition = (names) => new Promise(resolve => Alert.alert(`Special Summon ${names}`, "In which position?", [
+    askPosition = (names) => this.prompt(() => new Promise(resolve => Alert.alert(`Special Summon ${names}`, "In which position?", [
         { text: "Attack Position", onPress: () => resolve("attack") },
         { text: "Defense Position", onPress: () => resolve("defense") },
-    ], { cancelable: false }))
+    ], { cancelable: false })))
+    // ---- one pop-up at a time ----
+    // Questions and pickers (askChoiceNow, askPosition, pickCards, the confirm... ones) are shown one
+    // after the other, in the order they were asked. While any is waiting or open, the response
+    // windows (an attack, a Summon, an activation) are held back, and come back once it's answered:
+    // on iPhone a window opening over a question throws the question away, and the effect asking it
+    // never finishes. A question left for 3 minutes counts as Cancel (onTimeout closes a picker).
+    prompt = (show, onTimeout) => {
+        this.setState(st => ({ promptsQueued: (st.promptsQueued || 0) + 1 }))
+        const run = async () => {
+            // Let a window that was just held back, or the last question, finish closing first.
+            const since = Date.now() - Math.max(this.promptClosedAt || 0, this.responseHiddenAt || 0)
+            if (since < 500) await new Promise(r => setTimeout(r, 500 - since))
+            let timer
+            try {
+                return await Promise.race([show(), new Promise(r => { timer = setTimeout(() => { if (onTimeout) onTimeout(); r(null) }, 180000) })])
+            } finally {
+                clearTimeout(timer)
+                this.promptClosedAt = Date.now()
+            }
+        }
+        const answer = (this.promptLane || Promise.resolve()).then(run, run)
+        this.promptLane = answer.catch(() => { })
+        return answer.finally(() => this.setState(st => ({ promptsQueued: Math.max(0, (st.promptsQueued || 0) - 1) })))
+    }
     // Writes what changed between two versions of the boards, in one update.
     writeBoards = async (mine, theirs, before, extra = {}) => {
         const { thisBoard, thatBoard } = this.state
@@ -616,6 +641,7 @@ class DraggableDuelingRoomPage extends Component {
         if (attackStep) { Alert.alert(card.name, attackStep); return }
         const at = Date.now()
         this.resolvingAt = at
+        this.decidingAt = null
         this.updateDuel({ "duel.resolving": { by: this.props.user.username, name: card.name, at } }).catch(() => { })
         try {
             return await this.runEffectSteps(card, effect, self, options)
@@ -932,7 +958,10 @@ class DraggableDuelingRoomPage extends Component {
                         r.mine = { ...r.mine, st }
                     }
                 }
-                await this.writeBoards(r.mine, r.theirs, { mine, theirs })
+                // A cost's cards miss the timing of their "When ... : You can" effects (see
+                // server/shared/triggers.js): the mark goes with the cost.
+                const costIds = step.cost ? picks.map(p => p.card && p.card.id).filter(id => id != null) : []
+                await this.writeBoards(r.mine, r.theirs, { mine, theirs }, costIds.length ? { "duel.missedTiming": { ids: costIds, at: Date.now() } } : {})
                 mine = r.mine
                 theirs = r.theirs
                 for (const { side, card: back, top } of r.toDeck) {
@@ -1048,8 +1077,25 @@ class DraggableDuelingRoomPage extends Component {
     }
     offerQueuedTriggers = async () => {
         this.offeringTriggers = true
+        // While you decide, duel.resolving says so (deciding: true): the bot holds its next move, and
+        // a friend's screen waits (waitingOnOpponent), as for an effect being carried out.
+        const markDeciding = () => {
+            if (this.runningEffect || this.resolvingAt || !(this.triggerQueue || []).length) return
+            const at = Date.now()
+            this.resolvingAt = at
+            this.decidingAt = at
+            this.updateDuel({ "duel.resolving": { by: this.props.user.username, name: this.triggerQueue[0].card.name, deciding: true, at } }).catch(() => { })
+        }
+        const clearDeciding = () => {
+            if (this.decidingAt && this.resolvingAt === this.decidingAt) {
+                this.resolvingAt = null
+                this.updateDuel({ "duel.resolving": null }).catch(() => { })
+            }
+            this.decidingAt = null
+        }
         try {
             while ((this.triggerQueue || []).length) {
+                markDeciding()
                 await this.waitForRoom(s => !this.runningEffect && !s.tributeSummon && !s.ritualSummon && !s.battle && !s.actionPick, 60000)
                 // A Summon waiting for an answer: its "when Summoned" effects wait too (and the
                 // monster may be gone after it).
@@ -1089,9 +1135,11 @@ class DraggableDuelingRoomPage extends Component {
                 await this.waitForRoom(s => !!where(s), 3000)
                 const here = where(this.state)
                 if (!here) { Alert.alert(card.name, "It isn't where it was any more."); continue }
+                // The effect's own mark replaces the deciding one (runEffect), and clears it when done.
                 await this.runEffect(card, effect, here)
             }
         } finally {
+            clearDeciding()
             this.offeringTriggers = false
         }
     }
@@ -1554,7 +1602,7 @@ class DraggableDuelingRoomPage extends Component {
         }
     }
     nextPhase = async () => {
-        if (this.waitingOnSummon()) return
+        if (this.waitingOnSummon() || this.waitingOnOpponent()) return
         const { duel, advancingPhase, host, opponent } = this.state
         const me = this.props.user.username
         if (!duel || duel.result || duel.turnPlayer !== me || advancingPhase) return
@@ -1795,6 +1843,15 @@ class DraggableDuelingRoomPage extends Component {
     }
     // ---- answering a Summon (server/shared/summon-responses.js) ----
     // While your own Summon waits for an answer, your next move waits too.
+    // The other player is deciding on an effect, or carrying one out (duel.resolving, by their
+    // screen; a mark older than 2 minutes is ignored): you move on once they're done.
+    waitingOnOpponent = () => {
+        const duel = this.state.duel
+        const r = duel && !duel.result && duel.resolving
+        if (!r || r.by === this.props.user.username || Date.now() - (Number(r.at) || 0) > 120000) return false
+        this.showNotice(r.deciding ? `Waiting for ${r.by} to decide on ${r.name || "an effect"}` : `Waiting for ${r.by} to finish ${r.name || "their effect"}`)
+        return true
+    }
     waitingOnSummon = () => {
         const duel = this.state.duel
         const chain = duel && !duel.result && duel.pendingActivation
@@ -1839,7 +1896,7 @@ class DraggableDuelingRoomPage extends Component {
     // The opponent's side of the field is the top 12/32 of the screen.
     isOverOpponent = (pageY) => pageY < (this.rootOffset ? this.rootOffset.y : 0) + Dimensions.get("window").height * 12 / 32
     setAttackHover = (attackHover) => this.setState({ attackHover })
-    declareAttack = (zoneLocation) => this.setState({ battle: { attackerIndex: zoneLocation[1] }, attackHover: false })
+    declareAttack = (zoneLocation) => this.waitingOnOpponent() ? null : this.setState({ battle: { attackerIndex: zoneLocation[1] }, attackHover: false })
     // What the cards' own text says against this attack (shared/restrictions.js), for BattleDialog.
     attackProblemsFor = (targetIndex) => {
         const { battle, thisBoard, thatBoard, duel } = this.state
@@ -1861,18 +1918,19 @@ class DraggableDuelingRoomPage extends Component {
     }
     componentDidUpdate(prevProps, prevState) {
         if (this.dialogShown(prevState) && !this.dialogShown(this.state)) this.dialogClosedAt = Date.now()
+        if (!prevState.promptsQueued && this.state.promptsQueued && this.dialogShown(this.state)) this.responseHiddenAt = Date.now()
     }
     dialogsSettled = () => this.waitForRoom(() => Date.now() - (this.dialogClosedAt || 0) > 700, 3000)
     askChoice = async (title, message, answers) => {
         await this.dialogsSettled()
         return this.askChoiceNow(title, message, answers)
     }
-    askChoiceNow = (title, message, answers) => new Promise(resolve => {
+    askChoiceNow = (title, message, answers) => this.prompt(() => new Promise(resolve => {
         Alert.alert(title, message, [
             { text: "Cancel", style: "cancel", onPress: () => resolve(null) },
             ...answers.map((text, i) => ({ text, onPress: () => resolve(i) })),
         ], { cancelable: true, onDismiss: () => resolve(null) })
-    })
+    }))
     // A monster's own way to Special Summon itself from where it is, with a cost the app can
     // carry out: Hieratic Dragon of Su (Tribute 1 "Hieratic" monster), the Dragon Rulers
     // (banish 2 cards from the hand or graveyard). zone: hand, graveyard or banished.
@@ -2808,14 +2866,14 @@ class DraggableDuelingRoomPage extends Component {
     // ---- Xyz Summons (see utils/xyz.js) ----
     // Light checking: a monster that doesn't fit what the card asks for can still be used, after
     // saying why, since card effects can change Levels or allow other materials.
-    confirmXyzMaterial = (card, requirement) => new Promise(resolve => {
+    confirmXyzMaterial = (card, requirement) => this.prompt(() => new Promise(resolve => {
         const problem = materialProblem(card, requirement)
         if (!problem) return resolve(true)
         Alert.alert("Use as Xyz Material?", `${card.name} ${problem}. Use it anyway?`, [
             { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
             { text: "Use It", onPress: () => resolve(true) },
         ], { cancelable: true, onDismiss: () => resolve(false) })
-    })
+    }))
     // source says where the Xyz Monster comes from: { from: "extraDeck" }, { from: "graveyard" |
     // "banishedZone", board }, or a field zone { from: "m1" | "st", index }.
     beginXyzSummon = async (card, anchor, source = { from: "extraDeck" }) => {
@@ -2918,7 +2976,7 @@ class DraggableDuelingRoomPage extends Component {
     // duel.normalSummon records the turn's Normal Summon or Set (a Set's name stays hidden).
     // Light checking: a second one asks first, since cards like Double Summon allow it.
     isNormalSummon = (card, zone, requestType) => zone === "m1" && (requestType === "NormalSummon" || requestType === "Set") && /Monster/.test((card && card.type) || "")
-    confirmNormalSummon = () => new Promise(resolve => {
+    confirmNormalSummon = () => this.prompt(() => new Promise(resolve => {
         const { duel } = this.state
         const me = this.props.user.username
         const done = duel && duel.normalSummon
@@ -2930,7 +2988,7 @@ class DraggableDuelingRoomPage extends Component {
             { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
             { text: "Do It Anyway", onPress: () => resolve(true) },
         ], { cancelable: true, onDismiss: () => resolve(false) })
-    })
+    }))
     normalSummonField = (card, set) => {
         const { duel } = this.state
         if (!duel) return {}
@@ -3664,7 +3722,7 @@ class DraggableDuelingRoomPage extends Component {
     // Kings lets one be, and Dimension Slice can be after an Xyz Summon, so it's a warning.
     // Light checking (card effects can allow exceptions): a Spell or Trap activated when the rules
     // don't normally allow it (server/shared/card-actions.js activationTimingProblem) asks first.
-    confirmActivation = (card, from) => new Promise(resolve => {
+    confirmActivation = (card, from) => this.prompt(() => new Promise(resolve => {
         const { duel, thisBoard } = this.state
         const temple = (this.state[thisBoard].st || []).some(c => c && c.exists && !c.set && c.name === "Temple of the Kings")
         const problem = [activationTimingProblem(card, { from, duel, me: this.props.user.username, temple }), ...lockProblems(this.roomNow(), this.props.user.username, { kind: "activate", card, from })].filter(Boolean).join(" ")
@@ -3673,7 +3731,7 @@ class DraggableDuelingRoomPage extends Component {
             { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
             { text: "Activate Anyway", onPress: () => resolve(true) },
         ], { cancelable: true, onDismiss: () => resolve(false) })
-    })
+    }))
     // this.dreaming follows the see-through mode at once, unlike this.state, which updates later.
     // Checking this.state here let an interrupted drag (iOS taking the touch away just as the
     // mode turned on) skip turning it off, leaving an invisible popup over the whole screen.
@@ -3882,7 +3940,7 @@ class DraggableDuelingRoomPage extends Component {
                     {this.state.attackHover && <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, height: Dimensions.get("window").height * 12 / 32, zIndex: 44, backgroundColor: "rgba(176,0,32,0.25)", borderWidth: 3, borderColor: "#B00020", justifyContent: "center", alignItems: "center" }}>
                         <Text style={{ color: "#FFF", fontSize: 26, fontWeight: "900", textShadowColor: "#000", textShadowRadius: 6 }}>Drop to attack</Text>
                     </View>}
-                    {boardsRetrieved && (() => {
+                    {boardsRetrieved && !this.state.promptsQueued && (() => {
                         const { pending, attacker, target, defenderName } = this.pendingAttackCards()
                         if (!pending) return null
                         const mine = pending.by === this.props.user.username
@@ -3908,7 +3966,7 @@ class DraggableDuelingRoomPage extends Component {
                             onUse={option => (option.trick ? this.useTrick(option) : this.useResponse(option))}
                             onAnswer={this.answerAttack} />
                     })()}
-                    {(() => {
+                    {!this.state.promptsQueued && (() => {
                         const pending = this.state.duel && !this.state.duel.result && this.state.duel.pendingActivation
                         if (!pending) return null
                         const mine = pending.by === this.props.user.username
@@ -3923,7 +3981,7 @@ class DraggableDuelingRoomPage extends Component {
                             onPass={this.passActivation} />
                     })()}
                     <CardReveal reveal={this.state.reveal} card={this.state.reveal ? this.cardById(this.state.reveal.id) : null} onClose={() => this.setState({ reveal: null })} />
-                    {(() => {
+                    {!this.state.promptsQueued && (() => {
                         const pending = this.state.duel && !this.state.duel.result && this.state.duel.pendingSummon
                         if (!pending) return null
                         const me = this.props.user.username
