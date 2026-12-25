@@ -37,7 +37,7 @@ import { ACTIVATION_RESPONSES, describeActivationResponse } from '../shared/acti
 import { LOCKS } from '../shared/lockdown.js';
 import { upkeepOf } from '../shared/upkeep.js';
 import { parseActions, describeStep, endPhaseReturn } from '../shared/card-actions.js';
-import { counterRules, lpRules } from '../shared/counters.js';
+import { counterRules, lpRules, ownCounterRules } from '../shared/counters.js';
 import { FUTURE_FUSION } from '../shared/special-flips.js';
 import { isRitualMonster } from '../shared/rituals.js';
 
@@ -133,6 +133,7 @@ export function coverageOf(card) {
   for (const effect of actions.effects) handled.push(`Carries out: ${effect.steps.map(describeStep).join('; ')}`);
   // What the server does by itself as the duel goes (shared/counters.js).
   if (counterRules(card).length) handled.push('Places its counters by itself');
+  { const own = ownCounterRules(card); if (own.onActivate) handled.push('Gets its counters when activated'); if (own.destroyWhenEmpty) handled.push('Is destroyed when its last counter is removed'); }
   if (lpRules(card).length) handled.push('Changes Life Points by itself');
   if (upkeepOf(card)) handled.push('Asks for its Standby Phase payment by itself');
   if (countdownOf(card)) handled.push('Leaves the field by itself when its turns are up');
@@ -195,6 +196,7 @@ export function coverageOf(card) {
     const piece = { ...card, id: `${card.id}#${i}`, desc: s };
     const acts = parseActions(piece);
     if (counterRules(piece).length || lpRules(piece).length || upkeepOf(piece)) return true;
+    { const own = ownCounterRules(piece); if (own.onActivate || own.destroyWhenEmpty) return true; }
     // The turn's restrictions the server keeps (shared/turn-locks.js).
     if (turnLocksOf(piece).length) return true;
     // Rules the whole card's reading uses: counter costs for its bullets, the Gemini reminder,
