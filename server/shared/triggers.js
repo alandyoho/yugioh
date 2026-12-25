@@ -65,9 +65,14 @@ export function findTriggers(before, after, { me, board }) {
     // How: by battle (it was in the attack this update finished), or else by a card effect; and
     // whether it was the opponent's doing (a battle, or a move they made).
     const cause = inBattle(before, after, card.id) ? 'battle' : 'effect';
+    // Discarded (it left your hand), or sent from the Deck (your Deck got smaller, and it came
+    // from nowhere else you can see).
+    const fromHand = (counts(was.hand).get(card.id) || 0) > (counts(now.hand).get(card.id) || 0);
+    const fromDeck = !fromField && !fromHand && Number(now.deckCount) < Number(was.deckCount);
     const byOpponent = cause === 'battle' || madeBy(after, me) === 'opponent';
     add(card, 'graveyard', { zone: 'graveyard', index }, cause === 'battle' && fromField ? 'was destroyed by battle' : 'was sent to the graveyard',
-      (e) => (!e.fromField || fromField) && (!e.cause || (fromField && e.cause === cause)) && (!e.byOpponent || byOpponent));
+      (e) => (!e.fromField || fromField) && (!e.cause || (fromField && e.cause === cause)) && (!e.byOpponent || byOpponent)
+        && (!e.fromHand || fromHand) && (!e.fromDeck || fromDeck));
   }
   for (const { card, index } of arrivals(was.banishedZone, now.banishedZone)) {
     if (mine(card)) add(card, 'banished', { zone: 'banished', index }, 'was banished');
