@@ -69,7 +69,9 @@ export function unionTargetOk(target, filter) {
 // instead" (a Union, read from the Spell & Trap Zone).
 const EQUIP_SUBSTITUTE = /(?:If|if) the (?:equipped monster|monster that this card is equipped to) (?:would be destroyed|is destroyed as a result of battle)(?: by battle)?(?: or (?:by )?card effect)?, destroy this card instead/;
 // "If this card would be destroyed by battle, destroy that equipped monster instead" (Relinquished).
-const SELF_SUBSTITUTE = /If this card would be destroyed by battle, destroy (?:that|the) equipped monster instead/i;
+// Sea Lancer: "If this face-up card on the field would be destroyed, you can destroy 1 of those cards, instead"
+// (in battle; an effect's destruction isn't replaced yet).
+const SELF_SUBSTITUTE = /If this card would be destroyed by battle, destroy (?:that|the) equipped monster instead|If this face-up card on the field would be destroyed, you can destroy 1 of those cards,? instead/i;
 export const isEquipSubstitute = (card) => EQUIP_SUBSTITUTE.test(String((card && card.desc) || ''));
 export const isSelfSubstitute = (card) => SELF_SUBSTITUTE.test(String((card && card.desc) || ''));
 
@@ -115,9 +117,10 @@ export function applyBattleSubstitutes(previous, next) {
     if (!(exists(subNow) && subNow.id === sub.card.id) && !subGrave) continue;
     // The monster back in its zone.
     const grave = out[graveBoard].graveyard.filter((c) => !(c && c.id === id));
+    out = { ...out, [graveBoard]: { ...out[graveBoard], graveyard: grave } };
     const m1 = [...out[board].m1];
     m1[index] = { ...before };
-    out = { ...out, [graveBoard]: { ...out[graveBoard], graveyard: grave }, [board]: { ...out[board], m1 } };
+    out = { ...out, [board]: { ...out[board], m1 } };
     // The substitute to its owner's graveyard (unless it's there already).
     if (exists(subNow) && subNow.id === sub.card.id) {
       const st = [...out[sub.board].st];

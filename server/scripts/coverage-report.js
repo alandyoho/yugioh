@@ -22,7 +22,7 @@ import { revivalOf, revivalText } from '../shared/revivals.js';
 import { takesControlWhenEquipped } from '../shared/control-equips.js';
 import { countdownOf } from '../shared/countdowns.js';
 import { rulesOf, tributeBlock } from '../shared/restrictions.js';
-import { EQUAL_TO_EQUIPPED, HALF_OF_EQUIPPED } from '../shared/stats.js';
+import { EQUAL_TO_EQUIPPED, HALF_OF_EQUIPPED, GAINS_WHILE_EQUIPPED } from '../shared/stats.js';
 import { turnLocksOf, NAME_LOCK } from '../shared/turn-locks.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -215,7 +215,7 @@ export function coverageOf(card) {
     // equipped monster cannot attack" (restrictions), Mask of the Accursed's Standby Phase damage.
     if (hasRules(piece)) return true;
     if (/^Other monsters on the field cannot change their battle positions or attack\.?$/i.test(s)) return true;
-    if (actions.effects.some((e) => e.steps.some((st) => st.do === 'equipTo')) && (EQUAL_TO_EQUIPPED.test(s) || HALF_OF_EQUIPPED.test(s))) return true;
+    if (actions.effects.some((e) => e.steps.some((st) => st.do === 'equipTo')) && (EQUAL_TO_EQUIPPED.test(s) || HALF_OF_EQUIPPED.test(s) || GAINS_WHILE_EQUIPPED.test(s))) return true;
     if (countdownOf(card) && countdownOf({ desc: s })) return true;
     if (/^While this card is face-up on the field, no monsters can attack\.?$/i.test(s)) return true;
     if (/^(?:● )?(?:If this attacking card destroys an opponent's monster by battle: It can make a second attack in a row|This card can make a second attack during each Battle Phase)\.?$/i.test(s)) return true;
