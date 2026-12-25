@@ -186,6 +186,10 @@ export function applyTurnRecord(previous, next) {
       d.specialEvents += 1;
       for (const c of specials) lockFrom(c, user, 'specialSummoned');
     }
+    // Flip Summons (the duel screen marks the monster card.flipSummoned = the turn): Summon Limit counts them.
+    const flippedBefore = new Set((before.m1 || []).map(on).filter((c) => c && c.flipSummoned === turn).map((c) => c.id));
+    const flips = (after.m1 || []).map(on).filter((c) => c && c.exists && c.flipSummoned === turn && !flippedBefore.has(c.id));
+    if (flips.length) mine(user).flips = (Number(mine(user).flips) || 0) + flips.length;
     // Cards added from the Deck to the hand outside the Draw Phase (what Droll & Lock Bird answers).
     const drew = (Number(before.deckCount) || 0) - (Number(after.deckCount) || 0);
     if (duel.phase !== 'draw' && drew > 0 && (after.hand || []).length > (before.hand || []).length && previous.duel.turn === turn) mine(user).deckAdds += 1;

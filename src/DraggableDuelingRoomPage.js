@@ -23,6 +23,7 @@ import { lockProblems, effectActions, NAME_LOCK } from "../server/shared/turn-lo
 import { handTrapProblem, handTrapLock, maxxDraws } from "../server/shared/hand-traps"
 import { swapProblem, swappable, choiceFor } from "../server/shared/creature-swap"
 import { SPECIAL_CARDS, namedMaterials } from "../server/shared/special-flips"
+import { fieldRuleProblems } from "../server/shared/field-rules"
 import { findResponses, applyResponse, applyModifiers } from "../server/shared/attack-responses"
 import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boostTargets, canBoost, battleStats } from "../server/shared/stats"
 import { findBattleTricks, useBattleTrick } from "../server/shared/battle-tricks"
@@ -291,6 +292,7 @@ class DraggableDuelingRoomPage extends Component {
                     if (thisBoard) this.refreshDeckIfChanged(room)
                     if (seenBefore && sameDuel && !undone) this.watchForHandTraps(seenBefore, room)
                     if (thisBoard && room.duel && room.duel.pendingChoice) this.answerChoice(room)
+                    if (thisBoard && room.duel && room.duel.keepGroup && room.duel.keepGroup[thisBoard]) this.answerKeepGroup(room)
                     if (rematchStarted) this.setState({ showDrawOrder: false, deckDrawOrder: null, mainDeckPopupVisible: false, extraDeckPopupVisible: false, graveyardPopupVisible: false, banishedZonePopupVisible: false }, () => this.initialDraw())
                     const myBoard = room[thisBoard]
 
@@ -1122,6 +1124,18 @@ class DraggableDuelingRoomPage extends Component {
         } finally {
             this.runningEffect = false
         }
+    }
+    // Rivalry of Warlords or Gozen Match: you control more than one Type (Attribute) of monster,
+    // so choose the one you keep; the others go to the graveyard (server/shared/field-rules.js).
+    answerKeepGroup = async (room) => {
+        const { thisBoard } = this.state
+        const ask = room.duel.keepGroup[thisBoard]
+        if (!ask || this.answeringKeep === ask.at) return
+        this.answeringKeep = ask.at
+        const word = ask.kind === "oneType" ? "Type" : "Attribute"
+        let i = null
+        while (i == null) i = await this.askChoice(ask.name, `You can only control 1 ${word} of monster. Which ${word} do you keep? Your other face-up monsters go to the graveyard.`, ask.options)
+        await this.updateDuel({ [`duel.keepAnswer.${thisBoard}`]: ask.options[i] }).catch(() => { })
     }
     // Your opponent's Creature Swap: choose the monster you give them.
     answerChoice = async (room) => {
@@ -3035,6 +3049,8 @@ class DraggableDuelingRoomPage extends Component {
         const current = this.state[thisBoard].m1[index]
         if (!current || !current.exists || current.user !== this.props.user.username) return
         const problems = positionProblems(current, index, duel, this.props.user.username, [this.state[thisBoard], this.state[this.state.thatBoard]])
+        // A Flip Summon is a Summon: Summon Limit, Rivalry of Warlords and Gozen Match count it.
+        if (current.set) problems.push(...fieldRuleProblems(this.roomNow(), this.props.user.username, { kind: "flip", card: current }))
         let choice = "change"
         if (problems.length) {
             choice = await new Promise(resolve => {
@@ -3053,6 +3069,7 @@ class DraggableDuelingRoomPage extends Component {
         let changed, flipSummon = false
         if (choice === "faceDown") changed = { ...latest, set: true, defensePosition: true, ...(duel ? { setTurn: duel.turn } : {}) }
         else ({ card: changed, flipSummon } = nextPosition(latest))
+        if (flipSummon && duel) changed = { ...changed, flipSummoned: duel.turn }
         const m1 = [...this.state[thisBoard].m1]
         m1[index] = { ...changed, ...(choice === "faceDown" ? {} : turn) }
         Haptics.impactAsync("medium")
