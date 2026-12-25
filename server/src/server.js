@@ -24,6 +24,7 @@
 //                                                            how they relate to you (friend, request sent/received)
 //   POST   /push/register | /push/unregister  { token, username? }   this phone's push address (push.js)
 //   POST   /push/duel-invite  { from, to }                  push a duel invite to a friend's phones
+//   GET    /updates/manifest | /updates/files/:name         the iPhone app's over-the-air updates (updates.js)
 //   WS     /realtime?token=...                              live document updates
 //
 // Every request except signup/login, file downloads and /health needs
@@ -37,6 +38,7 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { openDatabase } from './db.js';
+import { handleUpdates } from './updates.js';
 import { createAuth, AuthError, RESET_CODE_MS } from './auth.js';
 import { resetCodeEmail } from './mailer.js';
 import { duelInviteNotification, deckGiftNotification, turnNotification } from './push.js';
@@ -369,6 +371,8 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     };
 
     if (req.method === 'GET' && url.pathname === '/health') return send(res, 200, { ok: true, time: Date.now() });
+    // The iPhone app's over-the-air updates (updates.js): public, like file downloads.
+    if (handleUpdates(req, res, url, path.join(dataDir, 'updates'))) return;
 
     // ---- card search (deck builder) ----
     if (req.method === 'GET' && url.pathname === '/cards/search') {
