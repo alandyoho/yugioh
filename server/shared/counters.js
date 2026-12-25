@@ -195,6 +195,12 @@ function earned(card, rules, events) {
 //   "When the last Spell Counter(s) is removed from this card, destroy it": sent to the graveyard
 //   when its counters go from some to none.
 const leaving = (card) => ({ ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 });
+// Tower of Babel: "If the 4th Spell Counter is placed on this card: Destroy this card, and if you
+// do, the player who activated the Spell Card at that time takes 3000 damage". { at, damage } or null.
+export function counterLimitRule(card) {
+  const m = String((card && card.desc) || '').match(/If the (\d+)(?:st|nd|rd|th) [A-Za-z-]+ Counter is placed on this card: Destroy this card, and if you do, the player who activated the Spell Card at that time takes (\d+) damage/i);
+  return m ? { at: Number(m[1]), damage: Number(m[2]) } : null;
+}
 export function ownCounterRules(card) {
   const desc = String((card && card.desc) || '').replace(/\(s\)/g, '');
   const m = desc.match(new RegExp(`Activate this card by placing (\\d|an?|one|two|three|four) ${KIND} on it`, 'i'));
@@ -306,6 +312,20 @@ export function applyCounterRule(previous, next) {
         out[board][row][i] = slot && slot.card ? { ...slot, card: updated } : updated;
         const kind = rules[0].kind ? `${rules[0].kind} ` : '';
         lines.push(`${c.name} got ${add === 1 ? `a ${kind}Counter` : `${add} ${kind}Counters`} (${have + add}).`);
+        // Tower of Babel: its 4th counter destroys it, and the player who activated that Spell takes the damage.
+        const limit = counterLimitRule(c);
+        if (limit && have < limit.at && have + add >= limit.at) {
+          const spell = events.spells.filter((e) => e.card.id !== c.id).at(-1);
+          out[board] = { ...out[board], [row]: [...out[board][row]], graveyard: [...(out[board].graveyard || []), leaving(c)] };
+          out[board][row][i] = { card: { defenseMode: false, exists: false } };
+          lines.push(`${c.name} got its ${limit.at}th counter and was destroyed.`);
+          const hit = spell && owners[spell.by];
+          if (hit && out[hit]) {
+            const lp = Math.max(0, (Number(out[hit].lifePoints) || 0) - limit.damage);
+            out[hit] = { ...out[hit], lifePoints: lp };
+            lines.push(`${spell.by} activated the Spell Card that placed it and takes ${limit.damage} damage (${lp} LP).`);
+          }
+        }
       });
     }
   }
