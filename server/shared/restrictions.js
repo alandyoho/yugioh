@@ -353,9 +353,14 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
     if (r.cannotAttackDirectly) problems.push(`${attacker.name} can't attack directly.`);
   } else {
     if (!target.set && inPlay(target, { own: theirs, other: mine }).cannotBeAttacked) problems.push(`${target.name} can't be attacked.`);
-    const hamon = fieldCards(theirs, mine, 'attractsAttacks').find((c) => c.id !== target.id);
-    if (hamon) problems.push(`While ${hamon.name} is in Defense Position, your monsters can only attack it.`);
-    const captain = !target.set && fieldCards(theirs, mine, 'attractsTypeAttacks').find((c) => c.id !== target.id && target.race === inPlay(c, { own: theirs, other: mine }).attractsTypeAttacks);
+    // Counted, not matched by id: copies of a card share its id, and with two Dupe Frogs neither
+    // can be attacked (each says "except this one").
+    const ctx = { own: theirs, other: mine };
+    const hamons = fieldCards(theirs, mine, 'attractsAttacks');
+    const hamon = hamons.length > (inPlay(target, ctx).attractsAttacks ? 1 : 0) ? hamons[0] : null;
+    if (hamon) problems.push(/Defense Position/i.test(hamon.desc || '') ? `While ${hamon.name} is in Defense Position, your monsters can only attack it.` : `${hamon.name} stops your monsters attacking any monster but itself.`);
+    const captains = !target.set ? fieldCards(theirs, mine, 'attractsTypeAttacks').filter((c) => target.race === inPlay(c, ctx).attractsTypeAttacks) : [];
+    const captain = captains.length > (inPlay(target, ctx).attractsTypeAttacks === target.race ? 1 : 0) ? captains[0] : null;
     if (captain) problems.push(`${captain.name} stops your monsters attacking other ${target.race} monsters.`);
   }
   return problems;
