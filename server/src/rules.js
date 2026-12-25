@@ -277,6 +277,17 @@ export function applyEndPhaseRule(previous, next) {
   const nameOf = (board) => (board === 'hostBoard' ? out.host : out.opponent);
   const setZone = (board, i, value) => { const m1 = [...out[board].m1]; m1[i] = value; out = { ...out, [board]: { ...out[board], m1 } }; };
   const strip = (card) => { const rest = { ...card }; for (const k of [...FIELD_ONLY, 'controlTaken', 'equippedTo', 'banishWhenLeaves']) delete rest[k]; return rest; };
+  if (ending && !duel.result && Array.isArray(duel.endDiscard) && duel.endDiscard.some((x) => x && x.turn === ending.turn)) {
+    // Into the Void: that player discards their whole hand.
+    for (const x of duel.endDiscard.filter((e) => e && e.turn === ending.turn)) {
+      const board = boardOf(x.user, null);
+      const hand = (board && out[board] && out[board].hand) || [];
+      if (!board || !hand.length) continue;
+      out = { ...out, [board]: { ...out[board], hand: [], graveyard: [...(out[board].graveyard || []), ...hand] } };
+      lines.push(`${x.user} discarded their hand (${hand.map((c) => c.name).join(', ')}) for Into the Void.`);
+    }
+    out = { ...out, duel: { ...out.duel, endDiscard: duel.endDiscard.filter((e) => e && e.turn !== ending.turn) } };
+  }
   if (ending && !duel.result) {
     // "until the End Phase": Level changes (Hieratic Dragon of Eset) end now.
     for (const board of BOARDS) {
@@ -408,7 +419,7 @@ function dropClientReturning(previous, next) {
 
 // duel.noDamage, duel.viruses and duel.handSwap are the server's (server/src/special-effects.js):
 // a phone's changes to them are dropped.
-const SERVER_DUEL_FIELDS = ['noDamage', 'viruses', 'handSwap'];
+const SERVER_DUEL_FIELDS = ['noDamage', 'viruses', 'handSwap', 'extraNormal', 'skipDraws', 'endDiscard'];
 function dropServerFields(previous, next) {
   if (!next || !next.duel) return next;
   const was = (previous && previous.duel) || {};
@@ -438,8 +449,42 @@ function applyNoDamage(previous, next, writer) {
   return out;
 }
 
+// A card always goes to its owner's graveyard, banished pile or hand, whoever controlled it: a
+// monster taken with Creature Swap or Change of Heart and destroyed by battle goes to its owner
+// (card.user), and that player's screen then sees it arrive (Dupe Frog's "sent to the GY").
+const OWNER_PILES = ['graveyard', 'banishedZone', 'hand'];
+export function applyOwnerPiles(previous, next) {
+  if (!previous || !next) return next;
+  const boardOf = (user) => (user && user === next.host ? 'hostBoard' : user && user === next.opponent ? 'guestBoard' : null);
+  let out = next;
+  for (const board of BOARDS) {
+    for (const pile of OWNER_PILES) {
+      const list = out[board] && out[board][pile];
+      if (!Array.isArray(list) || !list.length) continue;
+      const was = new Map();
+      for (const c of (previous[board] && previous[board][pile]) || []) if (c) was.set(c.id, (was.get(c.id) || 0) + 1);
+      const seen = new Map();
+      const stay = [];
+      const away = [];
+      for (const c of list) {
+        const k = c ? (seen.get(c.id) || 0) + 1 : 0;
+        if (c) seen.set(c.id, k);
+        const owner = c && !c.isToken && boardOf(c.user);
+        if (c && k > (was.get(c.id) || 0) && owner && owner !== board) {
+          const { controlTaken, controlUntil, controlBy, noPositionTurn, ...rest } = c;
+          away.push([owner, rest]);
+        } else stay.push(c);
+      }
+      if (!away.length) continue;
+      out = { ...out, [board]: { ...out[board], [pile]: stay } };
+      for (const [owner, c] of away) out = { ...out, [owner]: { ...out[owner], [pile]: [...((out[owner] && out[owner][pile]) || []), c] } };
+    }
+  }
+  return out;
+}
+
 export function applyRoomRules(previous, next, options) {
   const trusted = !!(options && options.trusted);
   const linked = applyBondRule(previous, trusted ? next : dropServerFields(previous, dropClientReturning(previous, next)));
-  return applyNoDamage(previous, applyTurnRecord(previous, applyGraveStamps(previous, (options && options.writer) || null, applyFieldRules(previous, applyActivationWindow(previous, applySummonWindow(previous, applyNegationRule(applyEndPhaseRule(previous, applyDuelRules(previous, applyUpkeepRule(previous, applyCreatureSwap(previous, applyChainRule(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyCountdowns(previous, applyControlEquips(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, applyBattleSubstitutes(previous, applyStandbyRule(previous, linked)))))))))))))), options)))))))), (options && options.writer) || null);
+  return applyNoDamage(previous, applyTurnRecord(previous, applyGraveStamps(previous, (options && options.writer) || null, applyFieldRules(previous, applyActivationWindow(previous, applySummonWindow(previous, applyNegationRule(applyEndPhaseRule(previous, applyDuelRules(previous, applyUpkeepRule(previous, applyCreatureSwap(previous, applyChainRule(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyCountdowns(previous, applyControlEquips(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, applyBattleSubstitutes(previous, applyStandbyRule(previous, applyOwnerPiles(previous, linked))))))))))))))), options)))))))), (options && options.writer) || null);
 }

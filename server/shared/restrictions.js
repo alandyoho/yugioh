@@ -103,6 +103,24 @@ const WORDINGS = [
   ['cannotSpecialSummonFrom', /^(?:This card )?cannot be Special Summoned from the (Deck|Graveyard|GY)$/i, (m) => [/deck/i.test(m[1]) ? 'deck' : 'graveyard']],
   ['untargetable', /^(?:Neither player can|Your opponent (?:cannot|can't)) target this card with card effects$|^This card cannot be targeted by (?:your opponent's )?card effects$/i, (m) => (/opponent/i.test(m[0]) ? 'opponent' : 'both')],
   ['neitherPlayerSpecialSummons', /^Neither player can Special Summon(?: monsters)?$/i],
+  // Horus the Black Flame Dragon LV4/LV6/LV8 and the like: "Control of this face-up card cannot switch."
+  ['controlCannotSwitch', /^Control of this (?:face-up )?card cannot (?:switch|change|be switched|be changed)$/i],
+  // The Last Warrior from Another Planet: no Normal, Flip or Special Summons (Sets are fine).
+  ['neitherPlayerSummons', /^Neither player can Summon monsters$/i],
+  // Vanity's Ruler.
+  ['opponentNoSpecialSummon', /^Your opponent (?:cannot|can't) Special Summon(?: monsters)?$/i],
+  // Majesty's Fiend.
+  ['noMonsterEffects', /^Neither player can activate monster effects$/i],
+  // Photon Thrasher.
+  ['cannotAttackWithOthers', /^Cannot attack if you control another monster$/i],
+  // Marauding Captain: "Your opponent cannot target Warrior monsters for attacks, except this one."
+  ['attractsTypeAttacks', /^Your opponent (?:cannot|can't) target ([A-Za-z]+)(?:-Type)? monsters for attacks, except this one$/i, (m) => m[1]],
+  // King Dragun: "Your opponent cannot target Dragon monsters with card effects."
+  ['shieldsTypeFromTargets', /^Your opponent (?:cannot|can't) target ([A-Za-z]+)(?:-Type)? monsters with card effects$/i, (m) => m[1]],
+  // Synchro Material limits: Ronintoadin; Debris Dragon ("except for the Synchro Summon of a Dragon
+  // monster"); Quickdraw Synchron ("... of a monster that lists a "Synchron" Tuner as material").
+  ['noSynchroMaterial', /^(?:This card )?(?:Cannot|can't) be used as (?:a )?Synchro Material(?:, except for the Synchro Summon of (?:a|an) (?:([A-Za-z]+)(?:-Type)? monster|monster that lists (?:a|an) "([^"]+)" Tuner as material))?$/i, (m) => (m[1] ? { race: m[1] } : m[2] ? { listsTuner: m[2] } : true)],
+  ['noXyzMaterial', /^(?:This card )?(?:Cannot|can't) be used as (?:an )?Xyz Material(?: for an Xyz Summon)?$/i],
   ['unaffectedBy', /^This card is unaffected by (Spell|Trap|Spell\/Trap|Spell and Trap) effects$/i, (m) => kindsOf(m[1])],
   ['shieldsMonsters', /^All face-up monsters on the field that you own are unaffected by other (Spell|Trap|Spell\/Trap) Cards$/i, (m) => ({ kinds: kindsOf(m[1]), whose: 'own' })],
   ['shieldsMonsters', /^All face-up monsters, except for Effect Monsters, are unaffected by other (Spell|Trap|Spell\/Trap) effects$/i, (m) => ({ kinds: kindsOf(m[1]), whose: 'all', nonEffect: true })],
@@ -324,6 +342,7 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
     const at = String(c.desc || '').match(/(?:^|\.\s+)Monsters with (\d+) or (more|less) ATK cannot (?:declare an )?attack/i);
     if (at && (at[2].toLowerCase() === 'more' ? Number(attacker.atk) >= Number(at[1]) : Number(attacker.atk) <= Number(at[1]))) problems.push(`${c.name} stops monsters with ${at[1]} or ${at[2].toLowerCase()} ATK attacking.`);
   }
+  if (r.cannotAttackWithOthers && [1, 2, 3, 4, 5].some((i) => { const c = cardIn(mine && mine.m1 && mine.m1[i]); return i !== attackerIndex && !!(c && c.exists); })) problems.push(`${attacker.name} can't attack while you control another monster.`);
   if (r.cannotAttackTurnSummoned && attacker.summonedTurn === turn) problems.push(`${attacker.name} can't attack the turn it's Summoned.`);
   if (attacker.noAttackTurn === turn) problems.push(`${attacker.name} can't attack this turn.`);
   const other = [1, 2, 3, 4, 5].map((i) => i !== attackerIndex && cardIn(mine && mine.m1 && mine.m1[i])).find((c) => faceUp(c) && inPlay(c, { own: mine, other: theirs }).othersCannotAttack);
@@ -336,6 +355,8 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
     if (!target.set && inPlay(target, { own: theirs, other: mine }).cannotBeAttacked) problems.push(`${target.name} can't be attacked.`);
     const hamon = fieldCards(theirs, mine, 'attractsAttacks').find((c) => c.id !== target.id);
     if (hamon) problems.push(`While ${hamon.name} is in Defense Position, your monsters can only attack it.`);
+    const captain = !target.set && fieldCards(theirs, mine, 'attractsTypeAttacks').find((c) => c.id !== target.id && target.race === inPlay(c, { own: theirs, other: mine }).attractsTypeAttacks);
+    if (captain) problems.push(`${captain.name} stops your monsters attacking other ${target.race} monsters.`);
   }
   return problems;
 }
@@ -414,6 +435,10 @@ export function summonProblems(card, { how, from, boards = [], duel, username } 
     problems.push(`${card.name} can't be Normal Summoned${rule ? ` ${conditionText(rule.when)}` : ''}.`);
   }
   if (how === 'set' && r.cannotNormalSet && !r.cannotNormalSummon) problems.push(`${card.name} can't be Normal Set.`);
+  if (how !== 'set') {
+    const warrior = boards.flatMap(faceUpCardsOf).find((c) => c.id !== card.id && restrictionsOf(c).neitherPlayerSummons);
+    if (warrior) problems.push(`${warrior.name} stops both players Summoning monsters.`);
+  }
   const noSummon = how !== 'set' && activeLocks(duel, username).find((l) => l.kind === 'noSummon');
   if (noSummon) problems.push(`You activated ${noSummon.source} this turn, so you can't Summon other monsters (you can still Set).`);
   if (how === 'special') {
@@ -421,6 +446,8 @@ export function summonProblems(card, { how, from, boards = [], duel, username } 
     if ((r.cannotSpecialSummonFrom || []).includes(from)) problems.push(`${card.name} can't be Special Summoned from the ${from === 'deck' ? 'Deck' : 'Graveyard'}.`);
     const stopper = boards.flatMap(faceUpCardsOf).find((c) => restrictionsOf(c).neitherPlayerSpecialSummons);
     if (stopper) problems.push(`${stopper.name} stops both players Special Summoning.`);
+    const ruler = faceUpCardsOf(boards[1]).find((c) => restrictionsOf(c).opponentNoSpecialSummon);
+    if (ruler) problems.push(`${ruler.name} stops you Special Summoning.`);
     const lock = activeLocks(duel, username).find((l) => l.kind === 'noSpecialSummon' && !l.except);
     if (lock) problems.push(`You activated ${lock.source} this turn, so you can't Special Summon.`);
   }
@@ -428,7 +455,9 @@ export function summonProblems(card, { how, from, boards = [], duel, username } 
 }
 
 // May a card effect of this player target this card? byOwner: the effect is its owner's.
-export function canBeTargeted(card, { byOwner }) {
+export function canBeTargeted(card, { byOwner, board }) {
+  // King Dragun: the controller's face-up card shields its Type from the opponent's effects.
+  if (!byOwner && board && !card.set && faceUpCardsOf(board).some((c) => restrictionsOf(c).shieldsTypeFromTargets && restrictionsOf(c).shieldsTypeFromTargets === card.race)) return false;
   const u = restrictionsOf(card).untargetable;
   if (!u || card.set) return true;
   return u === 'opponent' ? !!byOwner : false;
@@ -555,6 +584,13 @@ export function tributeBlock(card, use, summoning) {
   const no = `${card.name} can't be Tributed${use === 'summon' ? ' for this' : ''}.`;
   if (/^by card effects/i.test(rest)) return use === 'effect' ? no : null;
   if (/^for a Tribute Summon/i.test(rest)) return use === 'summon' ? no : null;
+  // Ra's Disciple: "except for the Tribute Summon of "Slifer the Sky Dragon", "Obelisk the Tormentor", or "The Winged Dragon of Ra"".
+  const names = rest.match(/^,?\s*except for the Tribute Summon of ((?:"[^"]+",? )+(?:or|and) "[^"]+")/i);
+  if (names) {
+    const list = [...names[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]);
+    if (use !== 'summon') return no;
+    return list.includes(summoning && summoning.name) ? null : `${card.name} can only be Tributed for ${list.join(', ')}.`;
+  }
   const except = rest.match(/^,?\s*except for (?:a|the) Tribute Summon(?: of (?:a|an) (?:"([^"]+)"|([A-Za-z]+)(?:-Type)?) monster)?/i);
   if (except) {
     if (use !== 'summon') return no;
@@ -576,3 +612,37 @@ export function attacksAllowed(card, { always = false } = {}) {
   if (!always && /If this attacking card destroys an opponent's monster by battle: It can make a second attack in a row/i.test(text)) return 2;
   return 1;
 }
+
+// Majesty's Fiend: "Neither player can activate monster effects." The card stopping it, or null.
+export function monsterEffectsBlocked(card, boards) {
+  if (!card || !/Monster/.test(card.type || '')) return null;
+  return (boards || []).flatMap(faceUpCardsOf).find((c) => restrictionsOf(c).noMonsterEffects) || null;
+}
+
+// Why this monster can't be a Synchro or Xyz Material for `summoning`, or null.
+//   kind  'synchro' | 'xyz'
+export function materialBlock(card, kind, summoning) {
+  if (!card) return null;
+  if (kind === 'synchro' && card.noSynchroMaterial) return `${card.name} can't be used as a Synchro Material.`;
+  const r = restrictionsOf(card);
+  if (kind === 'xyz') return r.noXyzMaterial ? `${card.name} can't be used as an Xyz Material.` : null;
+  const no = r.noSynchroMaterial;
+  if (!no) return null;
+  if (no === true) return `${card.name} can't be used as a Synchro Material.`;
+  if (no.race) return summoning && summoning.race === no.race ? null : `${card.name} can only be a Synchro Material for a ${no.race} monster.`;
+  const line = String((summoning && summoning.desc) || '').split(/\r?\n/)[0];
+  return new RegExp(`"[^"]*${no.listsTuner}[^"]*"`, 'i').test(line) ? null : `${card.name} can only be a Synchro Material for a monster that lists a "${no.listsTuner}" Tuner.`;
+}
+
+// Debris Dragon: "The other Synchro Material(s) cannot be Level 4." The problems with these materials.
+export function otherMaterialProblems(materials, levelOf) {
+  const out = [];
+  for (const m of materials) {
+    const no = String((m && m.desc) || '').match(/The other Synchro Materials?(?:\(s\))? cannot be Level (\d+)/i);
+    if (no && materials.some((o) => o !== m && levelOf(o) === Number(no[1]))) out.push(`With ${m.name}, the other materials can't be Level ${no[1]}.`);
+  }
+  return out;
+}
+
+// Horus the Black Flame Dragon LV4: may control of this card change now? (Only while face-up.)
+export const controlCanSwitch = (card) => !(card && card.exists && !card.set && restrictionsOf(card).controlCannotSwitch);

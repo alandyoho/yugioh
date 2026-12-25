@@ -42,6 +42,9 @@ export function ritualRequirement(spell, monster) {
     return { level, exact: false }
 }
 
+// Advanced Ritual Art: "send Normal Monsters from your Deck to the GY" instead of Tributing.
+export const ritualFromDeck = (spell) => /send Normal Monsters from your Deck to the (?:GY|Graveyard)/i.test((spell && spell.desc) || "")
+
 export const levelSum = (cards) => cards.reduce((sum, c) => sum + levelOf(c), 0)
 
 // What's wrong with the chosen Tributes, as sentences (empty when they fit).

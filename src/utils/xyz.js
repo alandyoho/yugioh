@@ -1,5 +1,6 @@
 import { levelOf } from "../../server/shared/card-actions"
 import { isXyzMonster, xyzRequirement } from "../../server/shared/extra-summon"
+import { materialBlock } from "../../server/shared/restrictions"
 export { isXyzMonster, xyzRequirement }
 // Xyz Summons (Master Rule 2). An Xyz Monster is summoned from the Extra Deck by stacking the
 // face-up monsters its text names on its first line, e.g. "2 Level 4 monsters". They become its
@@ -22,6 +23,7 @@ export function materialProblem(card, requirement) {
   if (card.set) return 'is face-down (Xyz Materials must be face-up)';
   if (!/Monster/.test(card.type || '')) return 'is not a monster';
   if (isXyzMonster(card)) return 'is an Xyz Monster, which has a Rank, not a Level';
+  if (materialBlock(card, 'xyz')) return "can't be used as an Xyz Material";
   if (requirement.level && levelOf(card) !== requirement.level) return `is not a Level ${requirement.level} monster`;
   return null;
 }

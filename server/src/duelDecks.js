@@ -9,7 +9,7 @@
 // once per duel (room.duel.startedAt), not each time the duel screen opens.
 
 import { deckProblems, LIST_NAME } from '../shared/banlist.js';
-import { virusHits } from '../shared/special-flips.js';
+import { virusHits, skipsDraw } from '../shared/special-flips.js';
 
 export const DECKS = 'duelDecks';
 const HAND_SIZE = 5;
@@ -131,6 +131,8 @@ export function applyDeckRequest({ room, stored, username, request, loadDeck, ra
             : room.duel.turn === 1 ? "The player who goes first doesn't draw on their first turn."
             : "You've already drawn your card for this turn. Only draw more for a card's effect.", 'extra-draw');
         }
+        // Reckless Greed: this Draw Phase is skipped.
+        if (reason === 'deck' && skipsDraw(room.duel, username) && room.duel.phase === 'draw') throw new DeckError(409, 'You skip this Draw Phase (Reckless Greed).', 'skip-draw');
         if (reason === 'extra') room.duel = { ...room.duel, event: { by: username, kind: 'extraDraw' } };
         const drawn = stored.mainDeck.splice(0, count);
         // Eradicator Epidemic Virus / Deck Devastation Virus: what they draw is checked, and the

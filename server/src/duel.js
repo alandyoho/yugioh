@@ -32,6 +32,8 @@
 // Players write turn, turnPlayer and phase themselves (the "Next phase" button); the server
 // adds the coin toss, the log and the result.
 
+import { hasExodia } from '../shared/special-flips.js';
+
 export const PHASES = ['draw', 'standby', 'main1', 'battle', 'main2', 'end'];
 export const PHASE_NAMES = { draw: 'Draw Phase', standby: 'Standby Phase', main1: 'Main Phase 1', battle: 'Battle Phase', main2: 'Main Phase 2', end: 'End Phase' };
 export const LOG_LIMIT = 200;
@@ -224,7 +226,7 @@ const EVENTS = {
     const names = (Array.isArray(e.tributes) ? e.tributes : []).filter((n) => typeof n === 'string').slice(0, 6).map((n) => n.slice(0, 80));
     const spell = typeof e.spell === 'string' ? ` with ${e.spell.slice(0, 80)}` : '';
     const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-    return `${by} Ritual Summoned ${e.name.slice(0, 80)}${spell}${names.length ? `, tributing ${list}` : ''}.`;
+    return `${by} Ritual Summoned ${e.name.slice(0, 80)}${spell}${names.length ? `, ${e.fromDeck ? 'sending' : 'tributing'} ${list}${e.fromDeck ? ' from the Deck' : ''}` : ''}.`;
   },
   discarded: (by, e) => {
     const names = (Array.isArray(e.names) ? e.names : []).filter((n) => typeof n === 'string').slice(0, 10).map((n) => n.slice(0, 80));
@@ -285,6 +287,10 @@ function decideResult(room, duel) {
   const other = (p) => (p === room.host ? room.opponent : room.host);
   if (players.includes(duel.surrender)) return { winner: other(duel.surrender), loser: duel.surrender, reason: `${duel.surrender} surrendered` };
   if (players.includes(duel.deckOut)) return { winner: other(duel.deckOut), loser: duel.deckOut, reason: `${duel.deckOut} couldn't draw a card` };
+  // Exodia the Forbidden One: the five pieces in your hand win the duel.
+  const exodia = [['hostBoard', room.host], ['guestBoard', room.opponent]].filter(([board]) => hasExodia(room[board] && room[board].hand)).map(([, user]) => user);
+  if (exodia.length === 2) return { winner: null, loser: null, reason: 'Both players have all five pieces of Exodia' };
+  if (exodia.length === 1) return { winner: exodia[0], loser: other(exodia[0]), reason: `${exodia[0]} has all five pieces of Exodia the Forbidden One` };
   const lp = (board) => (room[board] && typeof room[board].lifePoints === 'number' ? room[board].lifePoints : 1);
   const hostOut = lp('hostBoard') <= 0;
   const guestOut = lp('guestBoard') <= 0;

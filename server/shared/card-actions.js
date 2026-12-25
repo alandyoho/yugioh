@@ -52,7 +52,7 @@ import { HAND_TRAPS, isHandTrap, handTrapEffect } from './hand-traps.js';
 import { isCreatureSwap, creatureSwapEffect } from './creature-swap.js';
 import { isUnion, unionEffects, UNION_SENTENCE, namedOrListed } from './unions.js';
 import { maxCounters, counterRules } from './counters.js';
-import { canBeTargeted, isUnaffected, tributeBlock } from './restrictions.js';
+import { canBeTargeted, isUnaffected, tributeBlock, controlCanSwitch } from './restrictions.js';
 
 const RACES = ['Aqua', 'Beast-Warrior', 'Beast', 'Dinosaur', 'Divine-Beast', 'Dragon', 'Fairy', 'Fiend', 'Fish',
   'Insect', 'Machine', 'Plant', 'Psychic', 'Pyro', 'Reptile', 'Rock', 'Sea Serpent', 'Spellcaster', 'Thunder',
@@ -412,6 +412,27 @@ function plainClause(c, target) {
     const from = /hand or field/i.test(m[2]) ? ['hand', 'monsters'] : /hand/i.test(m[2]) ? ['hand'] : ['monsters'];
     return { do: 'fusion', filter: which.filter, materials: { from, side: /either/i.test(m[2]) ? 'either' : 'mine' } };
   }
+  // Miracle Fusion, Dragon's Mirror, Overload Fusion: "Fusion Summon 1 X from your Extra Deck, by
+  // banishing Fusion Materials listed on it from your field or GY". Parallel World Fusion: "by
+  // shuffling your banished Fusion Materials listed on it into your Deck".
+  if ((m = c.match(/^Fusion Summon (.+?) from your Extra Deck,? by (banishing Fusion Materials listed on it from your (?:field or (?:your )?(?:GY|Graveyard)|(?:GY|Graveyard) or field)|shuffling your banished Fusion Materials listed on it into your Deck)$/i))) {
+    const which = parseWhich(m[1]);
+    if (!which || (which.filter.frame !== 'fusion' && !which.filter.name)) return null;
+    const filter = { ...which.filter, frame: 'fusion' };
+    return /^shuffling/i.test(m[2])
+      ? { do: 'fusion', filter, materials: { from: ['banished'], side: 'mine', to: 'deck' } }
+      : { do: 'fusion', filter, materials: { from: ['monsters', 'graveyard'], side: 'mine', to: 'banished' } };
+  }
+  // Metamorphosis: "Tribute 1 monster. Special Summon 1 Fusion Monster from your Extra Deck with the
+  // same Level as the Tributed monster." (Rewritten into one clause before reading.)
+  if (/^Special Summon 1 Fusion Monster from your Extra Deck with the same Level as the Tributed monster ⟦metamorphosis⟧$/i.test(c)) {
+    return { do: 'fusion', filter: { kind: 'monster', frame: 'fusion' }, materials: { from: ['monsters'], side: 'mine', to: 'graveyard', tribute: true, sameLevel: true } };
+  }
+  // The Eye of Timaeus: "Target 1 "Dark Magician" monster you control; Fusion Summon 1 Fusion
+  // Monster from your Extra Deck that lists that monster on the field as Fusion Material, using it as the Fusion Material."
+  if (/^Fusion Summon 1 Fusion Monster from your Extra Deck that lists that monster on the field as Fusion Material, using it as the Fusion Material$/i.test(c) && target) {
+    return { do: 'fusion', filter: { kind: 'monster', frame: 'fusion' }, materials: { from: ['monsters'], side: 'mine', to: 'graveyard', target: { ...target, target: true }, listed: true } };
+  }
   if ((m = c.match(new RegExp(`^draw ${COUNT} cards?$`, 'i')))) return { do: 'draw', n: NUMBERS[m[1].toLowerCase()] };
   // "Send the top 3 cards of your Deck to the GY" (Lightsworn): straight from the Deck, unseen.
   if ((m = c.match(/^send the top (\d|one|two|three|four|five) cards? (?:of|from) your Deck to the (?:GY|Graveyard)$/i))) return { do: 'mill', n: NUMBERS[m[1].toLowerCase()] };
@@ -458,6 +479,16 @@ function plainClause(c, target) {
   // "destroy them" after "target 1 card you control and 1 card your opponent controls" (Scrap Dragon)
   if (/^destroy (?:them|those targets|both)$/i.test(c) && target && target.both) {
     return target.both.map((p) => ({ do: 'move', pick: { ...p, target: true }, to: 'graveyard', destroy: true }));
+  }
+  // "Destroy the 1 face-up monster your opponent controls that has the lowest ATK" (Fissure;
+  // Smashing Ground: the highest DEF). Ties: the player picks.
+  if ((m = c.match(/^destroy the 1 face-up monster your opponent controls that has the (lowest|highest) (ATK|DEF)$/i))) {
+    return { do: 'move', pick: { from: ['monsters'], side: 'theirs', filter: { kind: 'monster', faceUp: true, extreme: { way: m[1].toLowerCase(), stat: m[2].toLowerCase() } }, n: 1, all: false, upTo: false }, to: 'graveyard', destroy: true };
+  }
+  // "then you can Set 1 Spell/Trap from your hand" (Dust Tornado).
+  if ((m = c.match(/^Set 1 (Spell\/Trap|Spell|Trap)(?: Card)? from your hand$/i))) {
+    const kind = m[1] === 'Spell' ? 'spell' : m[1] === 'Trap' ? 'trap' : 'spelltrap';
+    return { do: 'move', pick: { from: ['hand'], side: 'mine', filter: { kind }, n: 1, all: false, upTo: false }, to: 'spelltraps' };
   }
   // "Destroy all monsters your opponent controls", "destroy that target"
   if ((m = c.match(/^destroy (.+)$/i))) {
@@ -839,6 +870,8 @@ export function parseActions(card) {
     // the brackets: left to the player.
     (all, mark, from, cost) => (/\bwhile you control\b|\bduring your \d|\bincluding\b/i.test(cost) || PROCEDURE_IN_BRACKETS.test(String(card.desc || '')) ? all
       : `You can Special Summon this card ⟨${mark || (from && !/hand/i.test(from) ? 'gy' : 'hand')}⟩ by ${cost}.`));
+  // Metamorphosis: its Tribute and its Summon are one step (the Level comes from the Tribute).
+  text = text.replace(/\bTribute 1 monster\. Special Summon 1 Fusion Monster from your Extra Deck with the same Level as the Tributed monster\./i, 'Special Summon 1 Fusion Monster from your Extra Deck with the same Level as the Tributed monster ⟦metamorphosis⟧.');
   if (isGemini(card)) {
     text = text.replace(/This card is treated as (?:a|an) Normal Monster while face-up on the field or in the (?:GY|Graveyard)\.\s*/i, '')
       .replace(/While this card is (?:a Normal Monster|face-up) on the field, you can Normal Summon it to have it (?:become|be treated as) an Effect Monster with (?:this|these|the following) effects?[.:]?\s*/i, '')
@@ -1013,6 +1046,7 @@ export function parseActions(card) {
       if (madeBefore) madeBefore.limit = { hard: true, per: /Duel/i.test(z[1]) ? 'duel' : 'turn' };
       continue;
     }
+
     if ((z = plain.match(ZERO_AFTER)) && lastSummon()) { lastSummon().zero = zeroOf(z[1]); continue; }
     if ((BOND.test(plain) || BOND_BACK.test(plain)) && lastSummon()) { lastSummon().bond = true; continue; }
     if (NO_ATTACK.test(plain) && effects.length && [...effects[effects.length - 1].steps].reverse().find((st) => st.to === 'field')) {
@@ -1141,6 +1175,11 @@ export function parseActions(card) {
   if (/You can only use 1 "[^"]+" effect per turn/i.test(text)) effects.forEach((e) => { e.limit = { hard: true, per: 'turn', shared: 'effect' }; });
   else if (/You can only use each effect of "[^"]+" once per turn/i.test(text)) effects.forEach((e) => { e.limit = { hard: true, per: 'turn' }; });
   if (/You can only activate 1 "[^"]+" per turn/i.test(text)) effects.forEach((e) => { e.limit = { hard: true, per: 'turn', shared: 'activate' }; });
+  // "You can only Special Summon "X" once per turn this way": the Summon procedure's own limit.
+  if (/You can only Special Summon "[^"]+" once per turn this way/i.test(text)) {
+    const own = effects.find((e) => e.from.includes('hand') && e.steps.length && e.steps[e.steps.length - 1].to === 'field' && e.steps[e.steps.length - 1].pick && e.steps[e.steps.length - 1].pick.self);
+    if (own) own.limit = { hard: true, per: 'turn', index: effects.indexOf(own) };
+  }
   effects.forEach((e, i) => { if (e.limit) e.limit.index = i; });
   for (const e of effects) e.text = e.text.replace(/⟦may⟧ ?([A-Z])/g, (all, c) => `You can ${c.toLowerCase()}`);
   const result = { effects, steps: effects.flatMap((e) => e.steps), left };
@@ -1177,6 +1216,7 @@ function describeWhich(pick) {
   const n = pick.all ? 'all' : pick.upTo ? `up to ${pick.n}` : String(pick.n);
   let s = `${n} ${words.join(' ')}${words.length ? ' ' : ''}${pick.all || pick.n !== 1 ? `${noun}s` : noun}`;
   if (f.normalSummonable) s += ' that can be Normal Summoned/Set';
+  if (f.extreme) s += ` with the ${f.extreme.way} ${f.extreme.stat.toUpperCase()}`;
   if (f.atkMax !== undefined) s += ` with ${f.atkMax} or less ATK`;
   if (f.atkMin !== undefined) s += ` with ${f.atkMin} or more ATK`;
   if (f.defMax !== undefined) s += ` with ${f.defMax} or less DEF`;
@@ -1224,6 +1264,10 @@ function describePlain(step) {
   return describeSimple(step);
 }
 function describeSimple(step) {
+  if (step.do === 'fusion' && step.materials.sameLevel) return 'Tribute 1 monster, then Special Summon 1 Fusion Monster with its Level from your Extra Deck';
+  if (step.do === 'fusion' && step.materials.listed) return `Fusion Summon 1 Fusion Monster that lists the target, using it as the material`;
+  if (step.do === 'fusion' && step.materials.to === 'banished') return `Fusion Summon ${describeWhich({ filter: step.filter, n: 1 })} from your Extra Deck, banishing its materials from your field or graveyard`;
+  if (step.do === 'fusion' && step.materials.to === 'deck') return `Fusion Summon ${describeWhich({ filter: step.filter, n: 1 })} from your Extra Deck, shuffling its banished materials into your Deck`;
   if (step.do === 'fusion') return `Fusion Summon ${describeWhich({ filter: step.filter, n: 1 })} from your Extra Deck, using monsters ${step.materials.side === 'either' ? 'from either field' : step.materials.from.includes('hand') && step.materials.from.includes('monsters') ? 'from your hand or field' : step.materials.from.includes('hand') ? 'from your hand' : 'you control'}`;
   if (step.tribute) return `Tribute ${describeWhich(step.pick)}`;
   if (step.do === 'unionUnequip') return 'Unequip this card and Special Summon it';
@@ -1259,6 +1303,7 @@ function describeSimple(step) {
   if (step.to === 'deck' && step.top) return `Place ${which} ${from} on top of the Deck`;
   if (step.to === 'deck') return `Shuffle ${which} ${from} into the Deck`;
   if (step.destroy) return `Destroy ${which} ${from}`;
+  if (step.to === 'spelltraps') return `Set ${which} from your hand`;
   if (step.pick.from.length === 1 && step.pick.from[0] === 'hand' && step.pick.side === 'mine') return `Discard ${which}`;
   return `Send ${which} ${from} to the graveyard`;
 }
@@ -1286,7 +1331,7 @@ export function unpaidTribute({ mine, theirs, mainDeck = [], extraDeck = [], ste
 export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, self, source = self && self.card }) {
   // An effect that targets can't choose a face-up card that "can't be targeted" (Obelisk);
   // "your opponent cannot target" only stops the other player's effects. See restrictions.js.
-  const targetable = (card, side) => !step.pick || !step.pick.target || canBeTargeted(card, { byOwner: side === 'mine' });
+  const targetable = (card, side) => !step.pick || !step.pick.target || canBeTargeted(card, { byOwner: side === 'mine', board: side === 'mine' ? mine : theirs });
   const pick = step.pick;
   if (!pick) return [];
   if (pick.self) return self ? [{ key: 'self', card: self.card, side: self.side, zone: self.zone, index: self.index }] : [];
@@ -1308,6 +1353,8 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
           if (!exists(card) || !ok(card) || !targetable(card, side)) continue;
           if (zone === 'monsters' && !step.cost && isUnaffected(card, { by: source, own: board, other: side === 'mine' ? theirs : mine })) continue;
           if (zone === 'monsters' && step.tribute && tributeBlock(card, 'effect')) continue;
+          // Change of Heart, Shien's Spy: not a monster whose control can't switch (Horus the Black Flame Dragon LV4).
+          if (zone === 'monsters' && (step.control || step.give) && !controlCanSwitch(card)) continue;
           // Not the card being used, except as a Tribute (Lonefire Blossom can Tribute itself).
           // "Destroy all cards on the field" takes this card too (Black Rose Dragon, Heavy Storm).
           // "all other cards" (filter.other) never takes it.
@@ -1325,6 +1372,15 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
       }
     }
   }
+  // Targets are marked, for "after resolving a card effect that targets this face-up card" (Spirit Reaper).
+  if (pick.target) out.forEach((o) => { o.targeted = true; });
+  // "the 1 ... that has the lowest ATK": only the cards with it (ties stay, for the player to pick).
+  const extreme = pick.filter && pick.filter.extreme;
+  if (extreme && out.length) {
+    const val = (o) => Number(o.card[extreme.stat]) || 0;
+    const best = extreme.way === 'lowest' ? Math.min(...out.map(val)) : Math.max(...out.map(val));
+    return out.filter((o) => val(o) === best);
+  }
   return out;
 }
 
@@ -1333,7 +1389,7 @@ const emptySlot = () => ({ card: { defenseMode: false, exists: false } });
 // What a card keeps only while it's on the field.
 const PROCEDURE_IN_BRACKETS = /Special Summoned(?: \(from your (?:hand|GY|Graveyard)\))? by (?:banishing|removing from play|Tributing|sending|discarding) [^.(]*\([^)]*\)/i;
 // "This card cannot attack the turn this effect is activated" (Chaos Sorcerer, Black Luster Soldier).
-const SELF_NO_ATTACK = /^This card cannot (?:declare an )?attack (?:the turn (?:this effect is activated|you activate this effect)|this turn)\.?$/i;
+const SELF_NO_ATTACK = /^This card cannot (?:declare an )?attack (?:the turn (?:this effect is activated|you activate this effect)|(?:for the rest of )?this turn)\.?$/i;
 export const FIELD_ONLY = ['originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned'];
 const leaving = (card) => {
   const out = { ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 };
@@ -1604,6 +1660,12 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
     else if (step.to === 'graveyard') boards[owner].graveyard.push(leaving(card));
     else if (step.to === 'banished') boards[owner].banishedZone.push({ ...leaving(card), ...(step.returnAt === 'secondStandby' && turn ? { returnsToHand: { turn: turn + 4 } } : {}) });
     else if (step.to === 'deck') { if (!card.isToken) toDeck.push({ side: owner, card: leaving(card), ...(step.top ? { top: true } : {}) }); }
+    else if (step.to === 'spelltraps') {
+      // Set face-down in your Spell & Trap Zone (no room: it stays in your hand).
+      const zone = [1, 2, 3, 4, 5].find((i) => !exists(cardIn(boards.mine.st[i])));
+      if (!zone) { boards[owner].hand.push(leaving(card)); continue; }
+      boards.mine.st[zone] = { ...leaving(card), exists: true, set: true, ...(turn ? { setTurn: turn } : {}), user: card.user || me };
+    }
     else if (step.to === 'field' && step.give) {
       // Shien's Spy: your monster goes to your opponent's field until the End Phase.
       const zone = SLOTS.find((i) => !exists(cardIn(boards.theirs.m1[i])));
