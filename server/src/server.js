@@ -627,7 +627,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
             next[otherBoard] = { ...next[otherBoard], deckCount: theirs.mainDeck.length, extraDeckCount: theirs.extraDeck.length };
             db.putDocument(DECKS, deckId(host, username), mine);
             db.putDocument(DECKS, deckId(host, other), theirs);
-            const room = settle(host, applyRoomRules(previous, next, { writer: username }));
+            const room = settle(host, applyRoomRules(previous, next, { writer: username, trusted: true }));
             db.putDocument('rooms', host, room);
             recordReplay(db, host, previous, room);
             const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);

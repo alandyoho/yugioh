@@ -132,6 +132,7 @@ export function coverageOf(card) {
   // Field rules and Standby Phase revivals the server keeps (shared/field-rules.js, shared/revivals.js).
   if (fieldRulesOf(card).length) handled.push('Its field rule is kept by the duel');
   if (revivalOf(card)) handled.push('Comes back from the graveyard in the Standby Phase by itself');
+  if (/Spell|Trap/.test(card.type || '') && /(?:^|\.\s+)(?:Level \d+ or (?:higher|lower) monsters|Monsters with \d+ or (?:more|less) ATK) cannot (?:declare an )?attack/i.test(desc)) handled.push('Stops those monsters attacking');
   // Restrictions the attack, battle and Summon checks enforce (shared/restrictions.js).
   const hasRules = (c) => { const r = rulesOf(c); return Object.keys(r.always || {}).length > 0 || (r.conditional || []).length > 0; };
   if (hasRules(card)) handled.push('Its restrictions are enforced by the duel checks');
@@ -173,6 +174,9 @@ export function coverageOf(card) {
     if (actions.effects.some((e) => e.steps.some((st) => st.do === 'equipTo')) && (EQUAL_TO_EQUIPPED.test(s) || HALF_OF_EQUIPPED.test(s))) return true;
     if (countdownOf(card) && countdownOf({ desc: s })) return true;
     if (/^While this card is face-up on the field, no monsters can attack\.?$/i.test(s)) return true;
+    if (/^(?:● )?(?:If this attacking card destroys an opponent's monster by battle: It can make a second attack in a row|This card can make a second attack during each Battle Phase)\.?$/i.test(s)) return true;
+    if (/^Neither player can activate cards or effects in response to this card's (?:activation|effect's activation)\.?$/i.test(s)) return true;
+    if (/Spell|Trap/.test(card.type || '') && /^(?:Level \d+ or (?:higher|lower) monsters|Monsters with \d+ or (?:more|less) ATK) cannot (?:declare an )?attack\.?$/i.test(s)) return true;
     if (countdownOf(card) && /^At that time, this card is returned to the owner's hand\.?$/i.test(s)) return true;
     if (lasting.some((e) => e.lpSwing) && /^While your LP is (?:lower|higher)\b/i.test(s)) return true;
     if (card.race === 'Equip' && /^(?:The equipped monster|A non[ -][A-Za-z]+[ -]Type monster equipped with this card) cannot (?:declare an )?attack\.?$/i.test(s)) return true;

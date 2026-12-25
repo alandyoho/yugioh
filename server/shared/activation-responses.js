@@ -27,8 +27,14 @@ const leaving = (card) => ({ ...card, exists: false, set: false, defensePosition
 
 // ---- the cards the app carries out itself ----
 //   kinds: what it answers; pay: LP ('half' or a number); discard: 1 card from the hand
-//   ('Spell': a Spell); destroyMonster: the monster whose effect it was is destroyed;
-//   opponentsOnly: only the opponent's activation; battleOnly: only in the Battle Phase
+//   ('Spell': a Spell; { race }: a monster of that Type, sent with a Herald from the hand);
+//   destroyMonster: the monster whose effect it was is destroyed; opponentsOnly: only the
+//   opponent's activation; battleOnly: only in the Battle Phase; tributeSelf: the face-up monster
+//   is Tributed (Koa'ki Meiru Guardian); banishFromGY: n cards banished from your graveyard;
+//   mill: the top n cards of your Deck go to the graveyard (the server does it: board.returning);
+//   opponentDraws: the activator draws n (Dark Bribe, also by the server); anyTurn: a hand
+//   response used in either player's turn (the Heralds); judged: the text has a condition the
+//   app doesn't check ("that would destroy a card on the field"): the player judges it
 export const ACTIVATION_RESPONSES = {
   'Solemn Judgment': { kinds: ['spell', 'trap'], pay: 'half' },
   'Magic Jammer': { kinds: ['spell'], discard: 'any' },
@@ -47,13 +53,40 @@ export const ACTIVATION_RESPONSES = {
   'Norito the Moral Leader': { kinds: ['spell', 'trap'], from: 'm1', detach: 1, opponentsOnly: true, oncePerTurn: true },
   // Face-up monsters, no cost. specialSummonedOnly: only a Special Summoned monster's effect.
   'Justice Bringer': { kinds: ['monster'], from: 'm1', detach: 0, opponentsOnly: true, oncePerTurn: true, specialSummonedOnly: true },
+  'Shooting Quasar Dragon': { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 0, oncePerTurn: true, destroyMonster: true },
+  'Legendary Six Samurai - Shi En': { kinds: ['spell', 'trap'], from: 'm1', detach: 0, opponentsOnly: true, oncePerTurn: true },
+  // Face-up monsters with a cost of their own.
+  'Dark Paladin': { kinds: ['spell'], from: 'm1', detach: 0, discard: 'any' },
+  'Naturia Beast': { kinds: ['spell'], from: 'm1', detach: 0, mill: 2 },
+  'Naturia Barkion': { kinds: ['trap'], from: 'm1', detach: 0, banishFromGY: 2 },
+  "Koa'ki Meiru Guardian": { kinds: ['monster'], from: 'm1', detach: 0, tributeSelf: true, destroyMonster: true },
+  'Doomcaliber Knight': { kinds: ['monster'], from: 'm1', detach: 0, tributeSelf: true, destroyMonster: true },
+  'Stardust Dragon': { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 0, tributeSelf: true, destroyMonster: true, judged: 'that would destroy a card on the field' },
+  'Number 104: Masquerade': { kinds: ['monster'], from: 'm1', detach: 1, opponentsOnly: true, battleOnly: true, damage: 800, damageTo: 'activator' },
+  'Totem Bird': { kinds: ['spell', 'trap'], from: 'm1', detach: 2 },
+  'Number 65: Djinn Buster': { kinds: ['monster'], from: 'm1', detach: 2, opponentsOnly: true, destroyMonster: true },
+  // From the hand, with another Fairy, in either turn.
+  'Herald of Orange Light': { kinds: ['monster'], from: 'hand', discard: { race: 'Fairy' }, opponentsOnly: true, anyTurn: true, destroyMonster: true },
+  'Herald of Green Light': { kinds: ['spell'], from: 'hand', discard: { race: 'Fairy' }, opponentsOnly: true, anyTurn: true },
+  // Set cards.
+  'Dark Bribe': { kinds: ['spell', 'trap'], opponentDraws: 1 },
+  'My Body as a Shield': { kinds: ['spell', 'trap', 'monster'], pay: 1500, destroyMonster: true, judged: 'that would destroy a monster on the field' },
 };
+// Whether a hand card can be the discard (or the Fairy a Herald sends with it).
+export const discardFits = (c, discard) => !!c && (discard === 'any' || discard === true
+  || (discard === 'Spell' && /Spell/.test(c.type || ''))
+  || (discard && typeof discard === 'object' && /Monster/.test(c.type || '') && (!discard.race || c.race === discard.race)));
 const NEGATE_WORDING = /negate (?:the|its|that card's|their) activation/i;
 
 export function describeActivationResponse(entry) {
   const parts = [];
   if (entry.pay) parts.push(entry.pay === 'half' ? 'pay half your LP' : `pay ${entry.pay} LP`);
-  if (entry.discard) parts.push(entry.discard === 'Spell' ? 'discard 1 Spell' : 'discard 1 card');
+  if (entry.discard) parts.push(entry.discard === 'Spell' ? 'discard 1 Spell' : typeof entry.discard === 'object' ? `send 1 other ${entry.discard.race} monster from your hand to the graveyard` : 'discard 1 card');
+  if (entry.tributeSelf) parts.push('Tribute this card');
+  if (entry.banishFromGY) parts.push(`banish ${entry.banishFromGY} cards from your graveyard`);
+  if (entry.mill) parts.push(`send the top ${entry.mill} cards of your Deck to the graveyard`);
+  if (entry.opponentDraws) parts.push('your opponent draws 1 card');
+  if (entry.judged) parts.push(`(only ${entry.judged})`);
   if (entry.from === 'hand') parts.push('send this card to the graveyard');
   if (entry.detach) parts.push(`detach ${entry.detach} material${entry.detach === 1 ? '' : 's'}`);
   parts.push(entry.negateMonster ? "negate that monster's effects until the end of the turn" : entry.destroyMonster ? 'negate it and destroy that monster' : entry.damage ? `negate it and inflict ${entry.damage} damage` : 'negate it and destroy that card');
@@ -78,7 +111,7 @@ export function findActivationResponses({ board, duel, pending, room }) {
       if (entry.onField && pending.zone !== 'monsters') continue;
       if (entry.battleOnly && !(duel && duel.phase === 'battle')) continue;
       if (entry.pay && entry.pay !== 'half' && (Number(board.lifePoints) || 0) <= entry.pay) continue;
-      if (entry.discard && !(board.hand || []).some((c) => c && c.id !== card.id && (entry.discard !== 'Spell' || /Spell/.test(c.type || '')))) continue;
+      if (entry.discard && !(board.hand || []).some((c) => c && c.id !== card.id && discardFits(c, entry.discard))) continue;
       out.push({ key: `st:${i}:${card.id}`, card, index: i, entry });
     } else if (NEGATE_WORDING.test(card.desc || '')) out.push({ key: `st:${i}:${card.id}`, card, index: i, entry: null });
   }
@@ -87,8 +120,9 @@ export function findActivationResponses({ board, duel, pending, room }) {
     const entry = card && ACTIVATION_RESPONSES[card.name];
     if (!entry || entry.from !== 'hand' || !entry.kinds.includes(pending.kind)) return;
     if (entry.onField && pending.zone !== 'monsters') return;
-    if (duel && duel.turnPlayer && duel.turnPlayer !== pending.by) return;
+    if (!entry.anyTurn && duel && duel.turnPlayer && duel.turnPlayer !== pending.by) return;
     if (entry.phases && duel && duel.phase && !entry.phases.includes(duel.phase)) return;
+    if (entry.discard && !(board.hand || []).some((c) => c && c.id !== card.id && discardFits(c, entry.discard))) return;
     out.push({ key: `hand:${i}:${card.id}`, card, index: i, from: 'hand', entry });
   });
   // Face-up Xyz Monsters (Evolzar Dolkka): enough materials, face-up, not negated, either turn.
@@ -98,6 +132,10 @@ export function findActivationResponses({ board, duel, pending, room }) {
     if (!entry || entry.from !== 'm1' || !entry.kinds.includes(pending.kind)) continue;
     if (materialsOf(card) < (entry.detach || 0)) continue;
     if (room && lockedOut(room, card)) continue;
+    if (entry.battleOnly && !(duel && duel.phase === 'battle')) continue;
+    if (entry.discard && !(board.hand || []).some((c) => c && discardFits(c, entry.discard))) continue;
+    if (entry.banishFromGY && (board.graveyard || []).length < entry.banishFromGY) continue;
+    if (entry.mill && (Number(board.deckCount) || 0) < entry.mill) continue;
     if (entry.specialSummonedOnly) {
       const activator = room && cardIn(((room[pending.board] || {}).m1 || [])[pending.index]);
       if (pending.zone !== 'monsters' || !activator || !activator.specialSummoned) continue;
@@ -123,18 +161,43 @@ export function applyActivationWindow(previous, next) {
   return { ...next, duel: { ...duel, pendingActivation: null, activationAnswer: { at: p.at, by: null, negated: false } } };
 }
 
-const copyBoard = (b) => ({ ...b, m1: [...(b.m1 || [])], st: [...(b.st || [])], graveyard: [...(b.graveyard || [])], hand: [...(b.hand || [])] });
+const copyBoard = (b) => ({ ...b, m1: [...(b.m1 || [])], st: [...(b.st || [])], graveyard: [...(b.graveyard || [])], hand: [...(b.hand || [])], banishedZone: [...(b.banishedZone || [])] });
 
 // Using a response: its costs, paid when it's added to the Chain. The card goes to the graveyard
 // (or, without an entry, is only flipped face-up), the LP and the discard are paid.
-export function payResponse({ option, responder, discard }) {
+export function payResponse({ option, responder, discard, banish }) {
   const r = copyBoard(responder);
   const card = option.card;
   const entry = option.entry;
   if (!entry) { r.st[option.index] = { ...card, set: false }; return r; }
+  const payDiscard = () => {
+    if (!entry.discard || !discard) return;
+    const i = r.hand.findIndex((c) => c && c.id === discard.id);
+    if (i >= 0) r.graveyard.push(leaving(r.hand.splice(i, 1)[0]));
+  };
+  const payExtras = () => {
+    if (entry.banishFromGY) {
+      const ids = new Set((banish || []).slice(0, entry.banishFromGY));
+      const chosen = r.graveyard.filter((c) => c && ids.has(c.id));
+      const gone = [...chosen, ...r.graveyard.filter((c) => c && !ids.has(c.id))].slice(0, entry.banishFromGY);
+      const out = new Set(gone.map((c) => c.id));
+      r.graveyard = r.graveyard.filter((c) => !(c && out.has(c.id)));
+      r.banishedZone = [...(r.banishedZone || []), ...gone];
+    }
+  };
   if (option.from === 'm1') {
     r.m1 = [...r.m1];
-    detach({ board: r, index: option.index, n: entry.detach });
+    if (entry.detach) detach({ board: r, index: option.index, n: entry.detach });
+    if (entry.tributeSelf) {
+      const here = cardIn(r.m1[option.index]);
+      if (exists(here)) {
+        r.m1[option.index] = emptySlot();
+        for (const m of here.xyzMaterials || []) r.graveyard.push(leaving(m));
+        r.graveyard.push(leaving(here));
+      }
+    }
+    payDiscard();
+    payExtras();
     return r;
   }
   if (option.from === 'hand') {
@@ -144,10 +207,8 @@ export function payResponse({ option, responder, discard }) {
   r.graveyard.push(leaving(card));
   const lp = Number(r.lifePoints) || 0;
   if (entry.pay) r.lifePoints = Math.max(0, lp - (entry.pay === 'half' ? Math.floor(lp / 2) : entry.pay));
-  if (entry.discard && discard) {
-    const i = r.hand.findIndex((c) => c && c.id === discard.id);
-    if (i >= 0) r.graveyard.push(leaving(r.hand.splice(i, 1)[0]));
-  }
+  payDiscard();
+  payExtras();
   return r;
 }
 
@@ -172,6 +233,8 @@ export function resolveResponse({ entry, target, owner, targetBoard, names }) {
     a.lifePoints = Math.max(0, (Number(a.lifePoints) || 0) - entry.damage);
     return { owner: r, targetBoard: a };
   }
+  // Dark Bribe: the activator draws (the server does it, from their stored Deck).
+  if (entry.opponentDraws) a.returning = [...(a.returning || []), { draw: entry.opponentDraws }];
   if (entry.negateMonster) {
     const here = target.zone === 'monsters' ? cardIn(a.m1[target.index]) : null;
     if (exists(here) && here.id === target.id) {
@@ -213,6 +276,10 @@ export function applyChainRule(previous, next) {
   const fresh = !(was && was.at === p.at);
   // A Summon response (Bottomless Trap Hole) is the first link of a Chain of its own.
   const stuck = (chain.length || p.summon) && fresh && !findActivationResponses({ board: next[other(p.board)], duel: next.duel, pending: p, room: next }).length;
+  // Naturia Beast's cost, the top cards of its player's Deck: the server sends them (settleReturns),
+  // when the link is added.
+  const millCost = fresh && p.response && ACTIVATION_RESPONSES[p.response] && ACTIVATION_RESPONSES[p.response].mill;
+  if (millCost) next = { ...next, [p.board]: { ...next[p.board], returning: [...(next[p.board].returning || []), { mill: millCost }] } };
   if (!p.passed && !stuck) return next;
   const links = [...chain, p];
   const boards = { hostBoard: next.hostBoard, guestBoard: next.guestBoard };
@@ -252,3 +319,7 @@ export function applyChainRule(previous, next) {
   const usedNow = used.length ? { used: [...(next.duel.used || []).filter((u) => u && (u.duel || u.turn === next.duel.turn)), ...used] } : {};
   return { ...next, ...boards, duel: { ...next.duel, ...usedNow, pendingActivation: null, activationAnswer: answer, event: [...before, ...events] } };
 }
+
+// "Neither player can activate cards or effects in response to this card's activation" (Super
+// Polymerization): nobody is asked to respond.
+export const unanswerable = (card) => /Neither player can activate cards or effects in response to this card's (?:activation|effect's activation)/i.test(String((card && card.desc) || ''));

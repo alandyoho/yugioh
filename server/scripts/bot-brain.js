@@ -10,10 +10,10 @@
 //     the board is clearly better for it afterwards (valueOf)
 //   - it doesn't look at your face-down cards: a face-down monster is attacked only by a
 //     monster with 1500 or more ATK
-import { parseActions, candidates, applyStep, countOf, levelOf, parseWhich, matchesFilter, counterProblem } from '../shared/card-actions.js';
+import { parseActions, candidates, applyStep, countOf, levelOf, parseWhich, matchesFilter, counterProblem, withCount } from '../shared/card-actions.js';
 import { isSynchroMonster, isTuner, synchroRequirement, isXyzMonster, xyzRequirement } from '../shared/extra-summon.js';
 import { detach } from '../shared/xyz.js';
-import { summonProblems, attackProblems, applyRestrictions, inPlay } from '../shared/restrictions.js';
+import { summonProblems, attackProblems, applyRestrictions, inPlay, attacksAllowed } from '../shared/restrictions.js';
 
 export const SLOTS = [1, 2, 3, 4, 5];
 export const atk = (c) => Number(c && c.atk) || 0;
@@ -223,7 +223,8 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
   const done = [];
   let drawn = 0;
   const times = (step) => (step.per ? countOf(step.per, { mine, theirs, self: self && self.card, moved: lastMoved }) : 1);
-  for (const [stepIndex, step] of effect.steps.entries()) {
+  for (const [stepIndex, written] of effect.steps.entries()) {
+    const step = withCount(written, mine);
     const prev = effect.steps[stepIndex - 1];
     if (step.ifDone && prev && (prev.do === 'move' || prev.do === 'token') && lastMoved === 0) break;
     if (step.do === 'lasting') { done.push(step); continue; }
@@ -257,6 +258,14 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     }
     if (step.do === 'counter' || step.do === 'uncounter' || step.do === 'needCounters') {
       if (counterProblem({ mine, steps: [step], self })) return null;
+      const r = applyStep({ mine, theirs, step, picks: [], me, opponent, turn, self });
+      mine = r.mine;
+      theirs = r.theirs;
+      done.push(step);
+      continue;
+    }
+    // A step on this card alone, with nothing to pick ("This card can't attack this turn").
+    if (!step.pick && step.do === 'selfNoAttack') {
       const r = applyStep({ mine, theirs, step, picks: [], me, opponent, turn, self });
       mine = r.mine;
       theirs = r.theirs;
@@ -370,7 +379,8 @@ export const battle = (attacker, target, ctx) => applyRestrictions(plainBattle(a
 // attacker that still wins it; with nothing to beat, attacks directly where it can.
 //   attacked: zone indexes that already attacked this turn
 export function chooseAttack({ me, them, turn, attacked = [], stats }) {
-  const ready = monsters(me).filter((i) => !attacked.includes(i)).map((i) => ({ i, c: stats('mine', i) }))
+  // Cyber Twin Dragon and the like attack twice.
+  const ready = monsters(me).filter((i) => attacked.filter((x) => x === i).length < attacksAllowed(cardIn(me.m1[i]), { always: true })).map((i) => ({ i, c: stats('mine', i) }))
     .filter(({ c }) => c && !c.set && !c.defensePosition);
   const foes = monsters(them).map((i) => ({ i, c: stats('theirs', i) }));
   const ctx = { attackerBoard: me, defenderBoard: them, turn };

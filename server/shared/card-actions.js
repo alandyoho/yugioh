@@ -273,6 +273,15 @@ const PRONOUN = /^(?:it|them|that target|those targets|that monster|that card|th
 const COUNT = '(\\d|an?|one|two|three)';
 function clause(raw, target) {
   let c = raw.replace(/^(?:you can|then|and|also)\s+/i, '').replace(/[.,]$/, '').trim();
+  // "Destroy Spells/Traps on the field, up to the number of "HERO" monsters you control" (Elemental
+  // HERO Stratos): up to as many as you have of those when the effect resolves (pick.countOf,
+  // worked out by withCount).
+  let cm = c.match(/^(destroy|banish|return|send) (?:any number of )?(.+?),? up to the number of (.+?) you control((?:,? except this card)?)(.*)$/i);
+  if (cm && !/^(?:it|them|those)/i.test(cm[2])) {
+    const w = parseWhich(`1 ${cm[3].replace(/\bmonsters\b/, 'monster').replace(/\bCards\b/, 'Card')}`);
+    const step = w && clause(`${cm[1]} up to 5 ${cm[2].replace(/^Spells\/Traps\b/i, 'Spell/Trap Cards')}${cm[4]}${cm[5]}`, target);
+    if (step && !Array.isArray(step) && step.pick && step.pick.upTo) return { ...step, pick: { ...step.pick, countOf: { filter: w.filter, text: cm[3] } } };
+  }
   // ", except this card": the step can't pick the card being used.
   const notSelf = /,?\s+except this card,?(?=\s|$)/i;
   if (notSelf.test(c)) {
@@ -374,6 +383,22 @@ function plainClause(c, target) {
   // "Must first be Special Summoned by Tributing 2 monsters": the cost, then the card itself.
   if ((m = c.match(/^(?:Special Summon this card|(?:Must (?:first )?be|can only be) Special Summoned) by (banishing|removing from play|Tributing|sending|discarding) (.+?)(?: to the (?:GY|Graveyard))?$/i))) {
     const verb = m[1].toLowerCase();
+    const to0 = verb === 'banishing' || verb === 'removing from play' ? 'banished' : 'graveyard';
+    // Two kinds: "1 LIGHT and 1 DARK monster from your GY" -> one of each.
+    const two = m[2].match(/^(\d|one) ([A-Z]+|[A-Z][a-z]+(?:-Type)?) and (\d|one) ([A-Z]+|[A-Z][a-z]+(?:-Type)?) (monsters?)(.*)$/);
+    // Named ones: 'Tributing 1 "Sanga of the Thunder", "Kazejin", and "Suijin"' -> one of each.
+    const named = m[2].match(/^1 ((?:"[^"]+",? )+)and ("[^"]+")(.*)$/);
+    if (named) {
+      const names = [...`${named[1]}${named[2]}`.matchAll(/"([^"]+)"/g)].map((x) => x[1]);
+      const where = /hand and\/or field|hand or field/i.test(named[3]) ? ['hand', 'monsters'] : /hand/i.test(named[3]) ? ['hand'] : ['monsters'];
+      return [...names.map((n) => ({ do: 'move', pick: { from: where, side: 'mine', filter: { kind: 'monster', names: [n] }, n: 1, all: false, upTo: false }, to: to0, cost: true, tribute: verb === 'tributing' })),
+        { do: 'move', pick: selfPick('this card'), to: 'field', position: null }];
+    }
+    if (two) {
+      const picks = [[two[1], two[2]], [two[3], two[4]]].map(([n, kind]) => pickOf(`${n} ${kind} ${Number(NUMBERS[String(n).toLowerCase()] || n) > 1 ? 'monsters' : 'monster'}${two[6]}`, { from: ['field'], side: 'mine' }));
+      if (picks.every((p) => p && p.side === 'mine')) return [...picks.map((pick) => ({ do: 'move', pick, to: to0, cost: true, tribute: verb === 'tributing' })), { do: 'move', pick: selfPick('this card'), to: 'field', position: null }];
+      return null;
+    }
     const pick = verb === 'discarding' ? (() => { const w = parseWhich(m[2]); return w ? { from: ['hand'], side: 'mine', filter: w.filter, n: w.n, all: w.all } : null; })()
       : pickOf(m[2], { from: ['field'], side: 'mine' });
     if (!pick || pick.side !== 'mine') return null;
@@ -759,7 +784,10 @@ export function describeStep(step) {
     s += step.do === 'position' ? `, and its ${which} becomes 0${step.zero.thisTurn ? ' until the end of this turn' : ''}` : `, with 0 ${which}`;
   }
   if (step && step.untilEndPhase && !step.noAttack) s += ' until the End Phase';
-  if (step && step.negateSummoned) s += ', with its effects negated';
+  if (step && step.pick && step.pick.countOf) s = `${s.replace(/\bup to \d+ /, '')}, up to the number of ${step.pick.countOf.text} you control`;
+  const many = step && step.pick && (step.pick.n > 1 || step.pick.upTo || step.pick.all);
+  if (step && step.negateSummoned) s += `, with ${many ? 'their' : 'its'} effects negated`;
+  if (step && step.noAttackThisTurn && !/can't attack|cannot attack/.test(s)) s += `, and ${many ? 'they' : 'it'} can't attack this turn`;
   if (step && step.endPhase) s += `, but ${{ destroy: 'destroy', banish: 'banish', deck: 'shuffle', hand: 'return' }[step.endPhase]} ${step.pick && (step.pick.n > 1 || step.pick.upTo) ? 'them' : 'it'} ${step.endPhase === 'deck' ? 'into the Deck ' : step.endPhase === 'hand' ? 'to the hand ' : ''}during the End Phase`;
   if (step && step.returnAt === 'secondStandby') s += ' (it comes to your hand in your second Standby Phase)';
   return s;
@@ -803,6 +831,14 @@ export function parseActions(card) {
     (all, s, n, what, verb, it) => `${s === 'S' ? 'T' : 't'}arget ${n} ${what.replace(/ on (your opponent's|their) side of the field\b/i, ' your opponent controls').replace(/ on your side of the field\b/i, ' you control')}; ${verb} ${it === 'them' ? 'those targets' : 'that target'}`);
   text = text.replace(/\(from your (hand|GY|Graveyard)(?: or (?:GY|Graveyard|hand))?\)/gi, (m) => ` ⟨${/hand/i.test(m) ? 'hand' : ''}${/GY|Graveyard/i.test(m) ? 'gy' : ''}⟩ `)
     .replace(/\([^)]*\)/g, ' ').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim();
+  // A Summon procedure ("Must first be Special Summoned (from your hand) by banishing 1 LIGHT and 1
+  // DARK monster from your GY", Chaos Sorcerer): read as the monster's own effect from the hand.
+  // "Cannot be Normal Summoned/Set" stays for the Summon checks.
+  text = text.replace(/\b(?:This card )?(?:Must (?:first )?be|must (?:first )?be|can only be) Special Summoned(?: ⟨(hand|gy|handgy)⟩| from your (hand|GY|Graveyard))? by ((?:banishing|removing from play|Tributing|sending|discarding) [^.]+?)(?:,? and cannot be Special Summoned by other ways)?\./gi,
+    // A cost with a condition in brackets ("(1 "Blackwing" Tuner and 1 non-Tuner)") was lost with
+    // the brackets: left to the player.
+    (all, mark, from, cost) => (/\bwhile you control\b|\bduring your \d|\bincluding\b/i.test(cost) || PROCEDURE_IN_BRACKETS.test(String(card.desc || '')) ? all
+      : `You can Special Summon this card ⟨${mark || (from && !/hand/i.test(from) ? 'gy' : 'hand')}⟩ by ${cost}.`));
   if (isGemini(card)) {
     text = text.replace(/This card is treated as (?:a|an) Normal Monster while face-up on the field or in the (?:GY|Graveyard)\.\s*/i, '')
       .replace(/While this card is (?:a Normal Monster|face-up) on the field, you can Normal Summon it to have it (?:become|be treated as) an Effect Monster with (?:this|these|the following) effects?[.:]?\s*/i, '')
@@ -888,6 +924,9 @@ export function parseActions(card) {
       const [first, ...more] = bullet.split(/(?<=\.)\s+(?=[A-Z"])/).map((x) => x.trim()).filter(Boolean);
       const got = costs && read(first, costs.steps);
       if (got && got.steps.length > costs.steps.length) {
+        // "This card cannot attack the turn this effect is activated" after the bullet's effect.
+        const noAttack = more.findIndex((x) => SELF_NO_ATTACK.test(x));
+        if (noAttack >= 0) { got.steps.push({ do: 'selfNoAttack' }); more.splice(noAttack, 1); }
         const note = [got.note, ...more].filter(Boolean).join(' ') || null;
         effects.push({ text: unmark(`${chooser} ● ${bullet}`), steps: got.steps, note, from: usedFrom(`${chooser} ${bullet}`, card) });
         if (note) left.push(note);
@@ -903,6 +942,11 @@ export function parseActions(card) {
   // "Destroy it during the End Phase." / ", but banish it during the End Phase of this turn":
   // the summoned monster is marked (card.endPhaseGo) for the server's End Phase rule.
   const END_GO = /^(?:but )?(destroy|banish|shuffle|return) (?:it|them|that monster|those monsters)(?: to (?:the|its owner's) hand| into the (?:Main )?Deck)? during the End Phase(?: of this turn)?\.?$/i;
+  const END_PASSIVE = /,?\s+(?:also|and)\s+(?:it|they|that monster|those monsters) (?:is|are) (destroyed|banished|returned to the hand|shuffled into the Deck) during the End Phase(?: of this turn| this turn)?$/i;
+  // The same as a sentence after the Summon: "Their effects are negated, and they are destroyed
+  // during the End Phase." (Obedience Schooled, Onslaught of the Fire Kings)
+  const END_SENTENCE = /^(?:(?:Its|Their|Those monsters') effects are negated,? (?:and|also) )?(?:it|they) (?:is|are) (destroyed|banished|returned to the hand|shuffled into the Deck) during the End Phase(?: of this turn| this turn)?\.?$/i;
+  const passiveKind = (verb) => (/^destroyed/i.test(verb) ? 'destroy' : /^banished/i.test(verb) ? 'banish' : /hand/i.test(verb) ? 'hand' : 'deck');
   const endGoKind = (verb) => ({ destroy: 'destroy', banish: 'banish', shuffle: 'deck', return: 'hand' }[verb.toLowerCase()]);
   // Gold Sarcophagus: "During your second Standby Phase after this card's activation, add that card to the hand."
   const SECOND_STANDBY = /^During your second Standby Phase after this card's activation, add that card to (?:the|your) hand\.?$/i;
@@ -912,6 +956,7 @@ export function parseActions(card) {
   const NO_ATTACK_BUT = /^but (?:it|that monster|they|those monsters) cannot (?:declare an )?attack(?: this turn)?$/i;
   const lastSummon = () => { const e = effects[effects.length - 1]; return e && [...e.steps].reverse().find((st) => st.do === 'move' && st.to === 'field' && !st.pick.self); };
   // "You can only use this effect of "X" once per turn": the effect just before it.
+  const HAVING = /^(?:This card )?(?:must|can only) (?:first )?be Special Summoned(?: from your hand)? by having (exactly )?(\d+)( or more)? (.+?)( with different names)? (in your (?:GY|Graveyard)|on your field and\/or (?:GY|Graveyard))(?:,? and cannot be Special Summoned by other ways)?\.?$/i;
   const THIS_LIMIT = /^You can only use this effect of "[^"]+" once per (turn|Duel)\.?$/i;
   // "Its ATK and DEF become 0." after a Special Summon (Hieratic Dragon King of Atum).
   const ZERO_AFTER = /^(?:Its|Their) (ATK and DEF|ATK\/DEF|ATK|DEF) (?:become|becomes) 0\.?$/i;
@@ -924,6 +969,21 @@ export function parseActions(card) {
     const madeBefore = previous;
     previous = null;
     let z;
+    // "Must be Special Summoned (from your hand) by having exactly 3 DARK monsters in your GY"
+    // (Dark Armed Dragon): its own Special Summon from the hand, with a condition (effect.needs,
+    // checked by needsProblem) instead of a cost.
+    if ((z = plain.match(HAVING))) {
+      // '7 "Crystal Beast" cards' (they're monsters, also in the Spell & Trap Zone)
+      const w = parseWhich(`${z[2]} ${z[4]}`) || parseWhich(`${z[2]} ${z[4].replace(/\bcards\b/, 'monsters')}`);
+      if (w && !w.all) {
+        w.n = Number(z[2]);
+        const field = /field/i.test(z[6]);
+        effects.push({ text: plain, from: ['hand'], note: null, needs: { zone: field ? 'fieldAndGraveyard' : 'graveyard', filter: w.filter, n: w.n, exactly: !!z[1], distinct: !!z[5],
+          text: `${z[1] ? 'exactly ' : ''}${z[2]}${z[3] || ''} ${z[4]}${z[5] || ''} ${field ? 'on your field and in your graveyard' : 'in your graveyard'}` },
+          steps: [{ do: 'move', pick: selfPick('this card'), to: 'field', position: null }] });
+        continue;
+      }
+    }
     // Skill Drain's "Negate the effects of all face-up monsters while they are face-up on the
     // field.": the server's negation rule (rules.js) keeps it up.
     if (/^Negate the effects of all face-up monsters while they are face-up on the field\s*\.?$/i.test(plain)) continue;
@@ -944,6 +1004,11 @@ export function parseActions(card) {
       if (madeBefore) madeBefore.whileUp = true;
       continue;
     }
+    if (SELF_NO_ATTACK.test(plain) && madeBefore) {
+      madeBefore.steps.push({ do: 'selfNoAttack' });
+      previous = madeBefore;
+      continue;
+    }
     if ((z = plain.match(THIS_LIMIT))) {
       if (madeBefore) madeBefore.limit = { hard: true, per: /Duel/i.test(z[1]) ? 'duel' : 'turn' };
       continue;
@@ -952,6 +1017,12 @@ export function parseActions(card) {
     if ((BOND.test(plain) || BOND_BACK.test(plain)) && lastSummon()) { lastSummon().bond = true; continue; }
     if (NO_ATTACK.test(plain) && effects.length && [...effects[effects.length - 1].steps].reverse().find((st) => st.to === 'field')) {
       [...effects[effects.length - 1].steps].reverse().find((st) => st.to === 'field').noAttackThisTurn = true;
+      continue;
+    }
+    if ((z = plain.match(END_SENTENCE)) && effects.length && [...effects[effects.length - 1].steps].reverse().find((st) => st.to === 'field' || st.do === 'fusion')) {
+      const summon = [...effects[effects.length - 1].steps].reverse().find((st) => st.to === 'field' || st.do === 'fusion');
+      summon.endPhase = passiveKind(z[1]);
+      if (/effects are negated/i.test(plain)) summon.negateSummoned = true;
       continue;
     }
     if ((z = plain.match(END_GO)) && effects.length && [...effects[effects.length - 1].steps].reverse().find((st) => st.to === 'field' || st.do === 'fusion')) {
@@ -983,6 +1054,9 @@ export function parseActions(card) {
     if (restriction && /^but banish it when it leaves the field$/i.test(restriction)) { banishOnLeave = true; restriction = null; }
     let endGo = null;
     if (restriction && (z = restriction.match(END_GO))) { endGo = endGoKind(z[1]); restriction = null; }
+    // "..., but it cannot attack, also it is destroyed during the End Phase" (Instant Fusion): the
+    // End Phase part is the server's; the rest is read as before.
+    if (restriction && (z = restriction.match(END_PASSIVE))) { endGo = passiveKind(z[1]); restriction = restriction.slice(0, z.index).trim(); }
     let noAttack = false;
     if (restriction && NO_ATTACK_BUT.test(restriction)) { noAttack = true; restriction = null; }
     // Mind Control: the monster taken can't attack or be Tributed.
@@ -1118,6 +1192,7 @@ function describeFrom(pick) {
   return `from ${whose} ${zones.join(' or ')}`;
 }
 function describeStepOnly(step) {
+  if (step.do === 'selfNoAttack') return "This card can't attack this turn";
   const s = describePlain(step);
   if (step.pick && step.pick.notSelf) return `${s}, except this card`;
   return step.pick && step.pick.filter && step.pick.filter.except ? `${s}, except "${step.pick.filter.except}"` : s;
@@ -1256,6 +1331,9 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
 // ---- carrying out a step that doesn't touch a Deck ----
 const emptySlot = () => ({ card: { defenseMode: false, exists: false } });
 // What a card keeps only while it's on the field.
+const PROCEDURE_IN_BRACKETS = /Special Summoned(?: \(from your (?:hand|GY|Graveyard)\))? by (?:banishing|removing from play|Tributing|sending|discarding) [^.(]*\([^)]*\)/i;
+// "This card cannot attack the turn this effect is activated" (Chaos Sorcerer, Black Luster Soldier).
+const SELF_NO_ATTACK = /^This card cannot (?:declare an )?attack (?:the turn (?:this effect is activated|you activate this effect)|this turn)\.?$/i;
 export const FIELD_ONLY = ['originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned'];
 const leaving = (card) => {
   const out = { ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 };
@@ -1326,6 +1404,12 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
   const result = { toDeck, summoned: [], placed: [], moved: 0, full: false };
   // Counters (counters.js): on this card, up to its maximum, or taken off it (or off the card of
   // yours with the most, for "from your field").
+  // "This card cannot attack the turn this effect is activated" (Black Luster Soldier - Envoy of the Beginning).
+  if (step.do === 'selfNoAttack') {
+    const here = self && self.zone === 'monsters' ? cardIn(boards.mine.m1[self.index]) : null;
+    if (here && exists(here) && here.id === self.id && turn) boards.mine.m1[self.index] = { ...here, noAttackTurn: turn };
+    return { mine: boards.mine, theirs: boards.theirs, ...result };
+  }
   if (step.do === 'counter' || step.do === 'uncounter' || step.do === 'needCounters') {
     if (step.do === 'needCounters') return { mine: boards.mine, theirs: boards.theirs, ...result };
     if (step.do === 'uncounter' && step.from === 'field') {
@@ -1553,3 +1637,24 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
 
 // After a Normal or Quick-Play Spell, or a Normal Trap, resolves, it goes to the graveyard.
 export const leavesAfterUse = (card) => !!card && ((/Spell/.test(card.type || '') && ['Normal', 'Quick-Play', 'Ritual'].includes(card.race)) || (/Trap/.test(card.type || '') && card.race === 'Normal'));
+
+// Why a Summon procedure's condition (effect.needs) isn't met now, or null.
+export function needsProblem(effect, mine) {
+  const need = effect && effect.needs;
+  if (!need) return null;
+  const onField = need.zone === 'fieldAndGraveyard' ? ['m1', 'st'].flatMap((row) => ((mine && mine[row]) || []).map((slot) => (slot && slot.card ? slot.card : slot)).filter((c) => c && c.exists && !c.set)) : [];
+  const pile = [...((mine && mine.graveyard) || []), ...onField];
+  const fit = pile.filter((c) => c && matchesFilter(c, need.filter));
+  const n = need.distinct ? new Set(fit.map((c) => c.name)).size : fit.length;
+  if (need.exactly ? n === need.n : n >= need.n) return null;
+  return `It needs ${need.text}; you have ${n}.`;
+}
+
+// A step whose number is "up to the number of X you control" (pick.countOf): the same step with
+// that number now (face-up cards in your Monster and Spell & Trap Zones).
+export function withCount(step, mine) {
+  const of = step && step.pick && step.pick.countOf;
+  if (!of) return step;
+  const yours = ['m1', 'st'].flatMap((row) => ((mine && mine[row]) || []).map(cardIn)).filter((c) => exists(c) && !c.set && matchesFilter(c, of.filter));
+  return { ...step, pick: { ...step.pick, n: yours.length } };
+}

@@ -9,6 +9,7 @@
 // once per duel (room.duel.startedAt), not each time the duel screen opens.
 
 import { deckProblems, LIST_NAME } from '../shared/banlist.js';
+import { virusHits } from '../shared/special-flips.js';
 
 export const DECKS = 'duelDecks';
 const HAND_SIZE = 5;
@@ -132,7 +133,15 @@ export function applyDeckRequest({ room, stored, username, request, loadDeck, ra
         }
         if (reason === 'extra') room.duel = { ...room.duel, event: { by: username, kind: 'extraDraw' } };
         const drawn = stored.mainDeck.splice(0, count);
-        b.hand = [...(b.hand || []), ...drawn];
+        // Eradicator Epidemic Virus / Deck Devastation Virus: what they draw is checked, and the
+        // cards of the kind it named are destroyed.
+        const viruses = ((room.duel && room.duel.viruses) || []).filter((v) => v && v.user === username && room.duel.turn <= v.until);
+        const destroyed = viruses.length ? drawn.filter((c) => viruses.some((v) => virusHits(v.kind, c))) : [];
+        if (destroyed.length) {
+          b.graveyard = [...(b.graveyard || []), ...destroyed];
+          room.duel = { ...room.duel, event: { by: username, kind: 'special', name: viruses[0].name, text: `${username} drew ${destroyed.map((c) => c.name).join(', ')}, destroyed by ${viruses[0].name}` } };
+        }
+        b.hand = [...(b.hand || []), ...drawn.filter((c) => !destroyed.includes(c))];
         result.drawn = drawn.length;
         result.empty = drawn.length < count;
         break;
@@ -185,8 +194,8 @@ export function applyDeckRequest({ room, stored, username, request, loadDeck, ra
 export { deckId, boardOf };
 
 // Cards a room rule sent back to a Deck (board.returning: [{ pile, card }], e.g. the Neos Fusions
-// shuffled into the Extra Deck in the End Phase): moved into that player's stored Deck, and the
-// queue cleared. getStored(username) / putStored(username, stored) read and write the stored Deck.
+// shuffled into the Extra Deck in the End Phase): moved into that player's stored Deck; and draws
+// or mills ([{ draw: n }], [{ mill: n }]) from it. The queue is then cleared. getStored(username) / putStored(username, stored) read and write the stored Deck.
 export function settleReturns(room, getStored, putStored) {
   if (!room) return room;
   let out = room;
@@ -197,7 +206,18 @@ export function settleReturns(room, getStored, putStored) {
     const { returning, ...rest } = out[board];
     if (stored && Array.isArray(stored.mainDeck) && Array.isArray(stored.extraDeck)) {
       const next = { ...stored, mainDeck: [...stored.mainDeck], extraDeck: [...stored.extraDeck] };
+      let hand = rest.hand || [];
+      let graveyard = rest.graveyard || [];
       for (const item of queue) {
+        // { draw: n } (Dark Bribe: the activator draws) and { mill: n } (Naturia Beast's cost).
+        if (item && (Number.isInteger(item.draw) || Number.isInteger(item.mill))) {
+          const n = Math.min(Math.max(0, item.draw || item.mill), next.mainDeck.length, 10);
+          const top = next.mainDeck.slice(0, n);
+          next.mainDeck = next.mainDeck.slice(n);
+          if (item.draw) hand = [...hand, ...top];
+          else graveyard = [...graveyard, ...top];
+          continue;
+        }
         if (!item || !item.card || typeof item.card.name !== 'string') continue;
         const back = offField({ ...item.card, xyzMaterials: undefined });
         for (const key of Object.keys(back)) if (back[key] === undefined) delete back[key];
@@ -205,10 +225,10 @@ export function settleReturns(room, getStored, putStored) {
         else next.mainDeck = shuffle([...next.mainDeck, back]);
       }
       putStored(username, next);
-      out = { ...out, [board]: { ...rest, deckCount: next.mainDeck.length, extraDeckCount: next.extraDeck.length } };
+      out = { ...out, [board]: { ...rest, hand, graveyard, deckCount: next.mainDeck.length, extraDeckCount: next.extraDeck.length } };
     } else {
       // No stored Deck (a duel from before the server kept them): the cards go to the graveyard.
-      out = { ...out, [board]: { ...rest, graveyard: [...(rest.graveyard || []), ...queue.map((x) => x && x.card).filter(Boolean)] } };
+      out = { ...out, [board]: { ...rest, graveyard: [...(rest.graveyard || []), ...queue.map((x) => x && x.card).filter(Boolean)] } }; // (draws and mills need a stored Deck)
     }
   }
   return out;
