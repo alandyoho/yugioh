@@ -24,7 +24,9 @@ test('keeps separate effects apart and leaves what it cannot read', () => {
   assert.equal(teleport.effects[0].note, null);
   assert.equal(teleport.effects[0].steps[0].endPhase, 'banish');
   assert.deepEqual(parseActions(card('Veiler', 'Effect Monster', 'During your opponent\'s Main Phase (Quick Effect): You can send this card from your hand to the GY, then target 1 Effect Monster your opponent controls; negate the effects of that face-up monster.')).steps.map((s) => s.do), ['move', 'negate']);
-  assert.equal(parseWhich('1 Ritual Monster or 1 Ritual Spell'), null);
+  // Either of two kinds of card (Manju of the Ten Thousand Hands).
+  assert.deepEqual(parseWhich('1 Ritual Monster or 1 Ritual Spell').filter, { kind: 'card', anyOf: [{ frame: 'ritual', kind: 'monster' }, { kind: 'spell', sub: 'Ritual' }] });
+  assert.equal(parseWhich('1 Ritual Monster or 1 frobnicated Spell'), null);
 });
 
 const mon = (name, user, extra = {}) => ({ id: name.length, name, type: 'Normal Monster', frameType: 'normal', race: 'Warrior', atk: 1500, def: 1000, level: 4, user, exists: true, set: false, defensePosition: false, ...extra });
@@ -406,4 +408,29 @@ test('Orbital Bombardment and Core Compression pay their costs', () => {
   const core = { id: 2, name: 'Core Compression', type: 'Spell Card', race: 'Normal', desc: 'Reveal 1 "Iron Core of Koa\'ki Meiru" in your hand and discard 1 "Koa\'ki Meiru" monster to activate this card. Draw 2 cards.' };
   const c = parseActions(core).effects[0].steps;
   assert.deepEqual(c.map((x) => [describeStep(x), !!x.cost]), [['Reveal 1 "Iron Core of Koa\'ki Meiru" card from your hand', true], ['Discard 1 "Koa\'ki Meiru" monster', true], ['Draw 2 cards', false]]);
+});
+
+test('older Summon wordings and filters: comma triggers, "select ... and", Levels, exact DEF, except', () => {
+  const read = (desc) => { const p = parseActions(card('X', 'Effect Monster', desc)); return { steps: p.effects.map((e) => [e.trigger, e.how, e.steps.map(describeStep).join('; ')]), left: p.left }; };
+  assert.deepEqual(read('When this card is Flip Summoned, destroy 1 monster on your opponent\'s side of the field.').steps, [['summoned', 'flip', 'Destroy 1 monster your opponent controls']]);
+  assert.deepEqual(read('When this card is Normal Summoned or Flip Summoned, destroy 1 face-up Dragon-Type monster on the field.').steps[0].slice(0, 2), ['summoned', 'normalOrFlip']);
+  assert.deepEqual(read('When this card is Normal Summoned, you can select 1 "Scrap" Tuner monster in your Graveyard and Special Summon it.').steps, [['summoned', 'normal', 'Special Summon 1 Tuner "Scrap" monster from your graveyard']]);
+  assert.deepEqual(read('When this card is Normal Summoned: You can add 1 Level 3, 4 or 5 Fish-Type monster from your Deck to your hand.').steps[0][2], 'Add 1 Level 3, 4 or 5 Fish monster from your Deck to your hand');
+  assert.match(read('When this card is Normal Summoned: You can target 1 monster with 0 DEF in your Graveyard; Special Summon that target in face-up Defense Position.').steps[0][2], /with 0 DEF/);
+  assert.match(read('When this card is Normal Summoned: You can Special Summon 1 "Batteryman" monster, except "Batteryman Charger", from your hand or Deck.').steps[0][2], /except "Batteryman Charger"/);
+  assert.deepEqual(read('When this card is Normal Summoned, it is changed to Defense Position.').steps, [['summoned', 'normal', 'Change this card to Defense Position']]);
+  assert.deepEqual(read('When this card is Normal Summoned: You can shuffle 2 cards from your hand into the Deck, then draw 2 cards.').steps, [['summoned', 'normal', 'Shuffle 2 cards from your hand into the Deck; Draw 2 cards']]);
+});
+
+test('the new filters match the right cards', () => {
+  const which = parseWhich('1 Level 3, 4 or 5 Fish-Type monster');
+  assert.equal(matchesFilter({ type: 'Effect Monster', race: 'Fish', level: 4 }, which.filter), true);
+  assert.equal(matchesFilter({ type: 'Effect Monster', race: 'Fish', level: 6 }, which.filter), false);
+  const manju = parseWhich('1 Ritual Monster or 1 Ritual Spell').filter;
+  assert.equal(matchesFilter({ type: 'Ritual Effect Monster', frameType: 'ritual', race: 'Spellcaster' }, manju), true);
+  assert.equal(matchesFilter({ type: 'Spell Card', race: 'Ritual' }, manju), true);
+  assert.equal(matchesFilter({ type: 'Spell Card', race: 'Normal' }, manju), false);
+  const zero = parseWhich('1 monster with 0 DEF').filter;
+  assert.equal(matchesFilter({ type: 'Effect Monster', def: 0 }, zero), true);
+  assert.equal(matchesFilter({ type: 'Effect Monster', def: 100 }, zero), false);
 });
