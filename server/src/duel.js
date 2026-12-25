@@ -162,13 +162,41 @@ function describeBoard(name, before, after, duel) {
   const handBefore = Array.isArray(before.hand) ? before.hand.length : 0;
   const handAfter = Array.isArray(after.hand) ? after.hand.length : 0;
   if (handAfter > handBefore) {
-    const n = handAfter - handBefore;
     const dealt = Array.isArray(duel.dealt) ? duel.dealt : [];
     if (handBefore === 0 && !dealt.includes(name)) {
       duel.dealt = [...dealt, name];
       lines.push(`${name} drew their opening hand.`);
-    } else if (duel.phase === 'draw' && duel.turnPlayer === name && n === 1) lines.push(`${name} drew a card.`);
-    else lines.push(`${name} added ${n === 1 ? 'a card' : `${n} cards`} to their hand.`);
+    } else {
+      // Where each new card came from: back from the field (named unless it was face-down), the
+      // graveyard or the banished cards. The rest came from the Deck, which nobody sees.
+      const had = new Map();
+      for (const c of before.hand || []) if (c && c.id != null) had.set(c.id, (had.get(c.id) || 0) + 1);
+      const fresh = [];
+      for (const c of after.hand || []) {
+        if (c && c.id != null && had.get(c.id)) { had.set(c.id, had.get(c.id) - 1); continue; }
+        if (c) fresh.push(c);
+      }
+      const was = (list, id) => (list || []).map(present).find((c) => c && c.id === id) || null;
+      const leftList = (list, id) => (list || []).some((c) => c && c.id === id) && !(after[list === before.graveyard ? 'graveyard' : 'banishedZone'] || []).some((c) => c && c.id === id);
+      const returned = [], fromGy = [], fromBanished = [];
+      let fromDeck = 0;
+      for (const c of fresh) {
+        const onField = c.id != null && (was(before.m1, c.id) || was(before.st, c.id));
+        if (onField) returned.push(onField);
+        else if (c.id != null && leftList(before.graveyard, c.id)) fromGy.push(c);
+        else if (c.id != null && leftList(before.banishedZone, c.id)) fromBanished.push(c);
+        else fromDeck++;
+      }
+      const shown = returned.filter((c) => !c.set), hidden = returned.length - shown.length;
+      if (shown.length) lines.push(`${names(shown)} returned to ${name}'s hand.`);
+      if (hidden) lines.push(`${hidden === 1 ? 'A face-down card' : `${hidden} face-down cards`} returned to ${name}'s hand.`);
+      if (fromGy.length) lines.push(`${name} added ${names(fromGy)} from their graveyard to their hand.`);
+      if (fromBanished.length) lines.push(`${name} added ${names(fromBanished)} from their banished cards to their hand.`);
+      if (fromDeck) {
+        if (duel.phase === 'draw' && duel.turnPlayer === name && fromDeck === 1 && fresh.length === 1) lines.push(`${name} drew a card.`);
+        else lines.push(`${name} added ${fromDeck === 1 ? 'a card' : `${fromDeck} cards`} to their hand.`);
+      }
+    }
   }
 
   if (typeof before.lifePoints === 'number' && typeof after.lifePoints === 'number' && before.lifePoints !== after.lifePoints) {
