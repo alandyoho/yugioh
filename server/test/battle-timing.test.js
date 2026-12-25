@@ -230,3 +230,14 @@ test('The server mills the opponent\'s Deck for a card that says so, and no more
   theirsCard.hostBoard.m1[1] = { ...zaloog, user: 'bob' };
   assert.throws(() => applySpecial({ room: theirsCard, mine: deck(), theirs: deck(), username: 'ann', request: { name: 'Don Zaloog', id: zaloog.id, mill: 1 } }), /isn't yours/);
 });
+
+test('"When this face-up card on the field is sent to the Graveyard (unless ...), you can" is a trigger', () => {
+  const frog = parseActions({ name: 'Poison Draw Frog', type: 'Effect Monster', desc: 'When this face-up card on the field is sent to the Graveyard (unless it was attacked while face-down and destroyed by battle), you can draw 1 card.' });
+  assert.equal(frog.effects.length, 1);
+  assert.equal(frog.effects[0].trigger, 'graveyard');
+  assert.equal(frog.effects[0].fromField, true);
+  assert.equal(frog.effects[0].steps[0].do, 'draw');
+  // A card that replaces its own destruction isn't read as a trigger.
+  const pegasus = parseActions({ name: 'Crystal Beast Sapphire Pegasus', type: 'Effect Monster', desc: 'If this face-up card is destroyed in a Monster Zone, you can place it face-up in your Spell & Trap Zone as a Continuous Spell, instead of sending it to the GY.' });
+  assert.ok(pegasus.effects.every((e) => !e.trigger));
+});
