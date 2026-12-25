@@ -58,8 +58,8 @@ export default function DamageStepDialog({ attacker, target, defenderName, conte
                     </ScrollView>
                     <AppButton title="Go to damage" icon="zap" loading={busy} disabled={busy} onPress={onDamage} style={{ marginTop: 10 }} />
                 </View>
+                <CardPreview card={preview} onClose={() => setPreview(null)} />
             </View>
-            <CardPreview card={preview} onClose={() => setPreview(null)} />
         </Modal>
     )
 }

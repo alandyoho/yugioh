@@ -51,8 +51,8 @@ export default class EquipDialog extends Component {
                             <Text style={styles.smallText}>Not now</Text>
                         </TouchableOpacity>
                     </View>
+                    <CardPreview card={this.state.preview} onClose={() => this.setState({ preview: null })} />
                 </View>
-                <CardPreview card={this.state.preview} onClose={() => this.setState({ preview: null })} />
             </Modal>
         )
     }

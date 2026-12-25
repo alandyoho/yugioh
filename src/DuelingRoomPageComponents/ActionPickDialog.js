@@ -72,8 +72,8 @@ export default class ActionPickDialog extends Component {
                             </TouchableOpacity>
                         </View>
                     </View>
+                    <CardPreview card={this.state.preview} onClose={() => this.setState({ preview: null })} />
                 </View>
-                <CardPreview card={this.state.preview} onClose={() => this.setState({ preview: null })} />
             </Modal>
         )
     }

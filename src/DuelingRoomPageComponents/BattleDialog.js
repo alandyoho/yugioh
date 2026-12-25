@@ -94,8 +94,8 @@ export default class BattleDialog extends Component {
                             <TouchableOpacity onPress={onCancel} style={styles.small}><Text style={styles.smallText}>Cancel</Text></TouchableOpacity>
                         </View>
                     </View>
+                    <CardPreview card={this.state.preview} onClose={() => this.setState({ preview: null })} />
                 </View>
-                <CardPreview card={this.state.preview} onClose={() => this.setState({ preview: null })} />
             </Modal>
         )
     }

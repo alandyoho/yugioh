@@ -86,8 +86,8 @@ export default class AttackResponse extends Component {
                             </React.Fragment>
                         )}
                     </View>
+                    <CardPreview card={this.state.preview} onClose={() => this.setState({ preview: null })} />
                 </View>
-                <CardPreview card={this.state.preview} onClose={() => this.setState({ preview: null })} />
             </Modal>
         )
     }
