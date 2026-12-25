@@ -1041,6 +1041,9 @@ class DraggableDuelingRoomPage extends Component {
                 // monster may be gone after it).
                 const summonPending = d => !!(d && !d.result && (d.pendingSummon || (d.pendingActivation && d.pendingActivation.summon)))
                 while (summonPending(this.state.duel)) await this.waitForRoom(s => !summonPending(s.duel), 60000)
+                // Not over another pop-up (your opponent's activation, a pile you're looking at):
+                // asked once it's closed. During an attack it's asked over the attack dialog.
+                await this.waitForRoom(s => !this.dialogShown(s, { exceptAttack: true }), 60000)
                 let { card, effect, self, what } = this.triggerQueue.shift()
                 // "Activate 1 of these effects" (Don Zaloog): one question, one of them carried out.
                 const others = effect.choice ? this.triggerQueue.filter(t => t.card.id === card.id && t.effect.choice === effect.choice) : []
@@ -1717,7 +1720,26 @@ class DraggableDuelingRoomPage extends Component {
         return attackProblems({ attacker: this.statCard(thisBoard, battle.attackerIndex), attackerIndex: battle.attackerIndex, target, mine: this.state[thisBoard], theirs: this.state[thatBoard], turn: duel && duel.turn })
     }
     // A question with a few answers: resolves to the chosen index, or null for Cancel.
-    askChoice = (title, message, answers) => new Promise(resolve => {
+    // Whether one of the duel's own pop-ups is on screen (a Modal). On iOS an alert opened while a
+    // Modal is still closing is dropped without a word, and its question never gets an answer: so
+    // askChoice waits until a moment after the last one closed (componentDidUpdate notes when).
+    dialogShown = (s, { exceptAttack = false } = {}) => {
+        const me = this.props.user.username
+        const d = (s.duel && !s.duel.result && s.duel) || {}
+        return !!((d.pendingActivation && d.pendingActivation.by !== me) || (d.pendingSummon && d.pendingSummon.by !== me)
+            || (!exceptAttack && d.pendingAttack && (d.pendingAttack.by !== me || d.pendingAttack.status === "damageStep"))
+            || s.actionPick || s.equipPick || s.boostPick || s.examinePopupVisible || s.mainDeckPopupVisible || s.graveyardPopupVisible
+            || s.banishedZonePopupVisible || s.extraDeckPopupVisible)
+    }
+    componentDidUpdate(prevProps, prevState) {
+        if (this.dialogShown(prevState) && !this.dialogShown(this.state)) this.dialogClosedAt = Date.now()
+    }
+    dialogsSettled = () => this.waitForRoom(() => Date.now() - (this.dialogClosedAt || 0) > 700, 3000)
+    askChoice = async (title, message, answers) => {
+        await this.dialogsSettled()
+        return this.askChoiceNow(title, message, answers)
+    }
+    askChoiceNow = (title, message, answers) => new Promise(resolve => {
         Alert.alert(title, message, [
             { text: "Cancel", style: "cancel", onPress: () => resolve(null) },
             ...answers.map((text, i) => ({ text, onPress: () => resolve(i) })),
