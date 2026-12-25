@@ -29,6 +29,28 @@ function arrivals(beforeList, afterList) {
   });
   return out;
 }
+// Missing the timing: an optional "When ... : You can" effect is only offered if the card going
+// to the graveyard was the last thing to happen. Not when it was Tributed or used as material for a
+// Summon made in the same update (Dupe Frog Tributed for a Tribute Summon), or paid as a cost
+// (duel.missedTiming: { ids, at }, written with the cost by the duel screen or the bot). "If ..."
+// effects, and ones with no "you can" (Sangan), still go off.
+export const optionalWhen = (effect) => /^(?:Once per turn[,:]?\s*)?When\b/i.test(String(effect && effect.text || '').trim())
+  && /:\s*You can\b/i.test(String(effect && effect.text || ''));
+// Did this update put a monster on the field (a Summon) that wasn't there before?
+function summonedInUpdate(before, after) {
+  const ids = (room) => { const n = new Map(); for (const b of ['hostBoard', 'guestBoard']) for (const slot of (room[b] && room[b].m1) || []) { const c = on(slot); if (c) n.set(c.id, (n.get(c.id) || 0) + 1); } return n; };
+  const was = ids(before), now = ids(after);
+  for (const [id, n] of now) if (n > (was.get(id) || 0)) return true;
+  return false;
+}
+// The cards a cost sent away in this update.
+function paidAsCost(before, after) {
+  const mark = after.duel && after.duel.missedTiming;
+  const old = before.duel && before.duel.missedTiming;
+  if (!mark || !Array.isArray(mark.ids) || (old && old.at === mark.at)) return new Set();
+  return new Set(mark.ids);
+}
+
 const onField = (board, id) => ['m1', 'st'].some((row) => (board && board[row] || []).some((slot) => { const c = on(slot); return c && c.id === id; }));
 
 // Whether the card was the attacker or the attack target of an attack this update finished.
@@ -78,6 +100,8 @@ export function findTriggers(before, after, { me, board }) {
 
   // Sent to the graveyard: from the field (it left your Monster or Spell & Trap Zones), or from
   // anywhere for "If this card is sent to the GY".
+  const summoned = summonedInUpdate(before, after);
+  const costs = paidAsCost(before, after);
   for (const { card, index } of arrivals(was.graveyard, now.graveyard)) {
     if (!mine(card)) continue;
     // It left the field: your zones, or your opponent's (a monster of yours they had taken).
@@ -91,9 +115,10 @@ export function findTriggers(before, after, { me, board }) {
     const fromDeck = !fromField && !fromHand && Number(now.deckCount) < Number(was.deckCount);
     const byOpponent = cause === 'battle' || madeBy(after, me) === 'opponent';
     const battled = cause === 'battle' ? battledWith(card.id) : null;
+    const missed = costs.has(card.id) || (fromField && summoned);
     add(card, 'graveyard', { zone: 'graveyard', index, ...(battled ? { battled } : {}) }, cause === 'battle' && fromField ? 'was destroyed by battle' : 'was sent to the graveyard',
       (e) => (!e.fromField || fromField) && (!e.cause || (fromField && e.cause === cause)) && (!e.byOpponent || byOpponent)
-        && (!e.fromHand || fromHand) && (!e.fromDeck || fromDeck));
+        && (!e.fromHand || fromHand) && (!e.fromDeck || fromDeck) && !(missed && optionalWhen(e)));
   }
   for (const { card, index } of arrivals(was.banishedZone, now.banishedZone)) {
     if (mine(card)) add(card, 'banished', { zone: 'banished', index }, 'was banished');
