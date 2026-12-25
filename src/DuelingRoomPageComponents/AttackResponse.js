@@ -1,5 +1,6 @@
 import React, { Component } from "react"
 import { View, Text, Modal, TouchableOpacity, StyleSheet, Dimensions, ScrollView, Image } from "react-native"
+import CardPreview from "./CardPreview"
 import { resolveBattle, atkOf, defOf } from "../utils/battle"
 import { describeResponse } from "../../server/shared/attack-responses"
 import { colors, radius } from '../ui/theme';
@@ -28,7 +29,7 @@ function defenderLines(attacker, target, attackerName, context) {
 const imageOf = (card) => (card.card_images && card.card_images[0] && card.card_images[0].image_url_small) || card.image_url_small || null
 
 export default class AttackResponse extends Component {
-    state = { listOpen: false }
+    state = { listOpen: false, preview: null }
 
     renderOptions() {
         const { options = [], onUse, busy } = this.props
@@ -36,7 +37,7 @@ export default class AttackResponse extends Component {
         return (
             <ScrollView style={styles.list}>
                 {options.map(option => (
-                    <TouchableOpacity key={option.key} disabled={busy} onPress={() => { this.setState({ listOpen: false }); onUse(option) }} style={[styles.option, busy && styles.off]}
+                    <TouchableOpacity key={option.key} disabled={busy} onPress={() => { this.setState({ listOpen: false }); onUse(option) }} onLongPress={() => this.setState({ preview: option.card })} delayLongPress={350} style={[styles.option, busy && styles.off]}
                         accessibilityLabel={`Use ${option.card.name}`}>
                         {imageOf(option.card) ? <Image source={{ uri: imageOf(option.card) }} style={styles.thumb} /> : <View style={styles.thumb} />}
                         <View style={{ flex: 1 }}>
@@ -86,6 +87,7 @@ export default class AttackResponse extends Component {
                         )}
                     </View>
                 </View>
+                <CardPreview card={this.state.preview} onClose={() => this.setState({ preview: null })} />
             </Modal>
         )
     }

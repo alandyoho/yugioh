@@ -1,5 +1,6 @@
 import React, { Component } from "react"
 import { View, Text, Modal, TouchableOpacity, StyleSheet, Image, ScrollView } from "react-native"
+import CardPreview from "./CardPreview"
 import { colors, radius } from '../ui/theme';
 import AppButton from '../ui/AppButton';
 
@@ -11,6 +12,7 @@ const CARD_BACK = require("../../assets/default_card.png")
 //   status: a line under the rows, e.g. "Levels chosen: 6 of 8 or more"; ready colours it.
 //   confirmTitle / onConfirm, onCancel (cancelTitle), and an optional otherAction { title, onPress }.
 export default class PickCardsDialog extends Component {
+    state = { preview: null }
     render() {
         const { title, subtitle, sections = [], chosen = [], onToggle, status, ready, confirmTitle, onConfirm, onCancel, cancelTitle = "Cancel", otherAction } = this.props
         return (
@@ -27,7 +29,7 @@ export default class PickCardsDialog extends Component {
                                         {section.items.map(({ key, card, note }) => {
                                             const on = chosen.includes(key)
                                             return (
-                                                <TouchableOpacity key={key} onPress={() => onToggle(key)} style={styles.item}
+                                                <TouchableOpacity key={key} onPress={() => onToggle(key)} onLongPress={card.set ? undefined : () => this.setState({ preview: card })} delayLongPress={350} style={styles.item}
                                                     accessibilityLabel={`${on ? "Unchoose" : "Choose"} ${card.set ? "the face-down monster" : card.name}`}>
                                                     <View style={[styles.frame, on && styles.frameOn]}>
                                                         <Image source={card.set ? CARD_BACK : { uri: card.card_images[0].image_url_small }} style={styles.image} resizeMode="contain" />
@@ -51,6 +53,7 @@ export default class PickCardsDialog extends Component {
                         {!!otherAction && <AppButton variant="text" size="small" title={otherAction.title} onPress={otherAction.onPress} style={{ alignSelf: "center", marginTop: 4 }} />}
                     </View>
                 </View>
+                <CardPreview card={this.state.preview} onClose={() => this.setState({ preview: null })} />
             </Modal>
         )
     }

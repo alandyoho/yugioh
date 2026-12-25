@@ -1,5 +1,6 @@
 import React, { Component } from "react"
 import { View, Text, Modal, TouchableOpacity, StyleSheet, Image, ScrollView } from "react-native"
+import CardPreview from "./CardPreview"
 import { resolveBattle, describeBattle, atkOf, defOf } from "../utils/battle"
 import { describeChanges } from "../../server/shared/stats"
 import { colors, radius } from '../ui/theme';
@@ -14,7 +15,7 @@ const CARD_BACK = require("../../assets/default_card.png")
 //   attacksDirectly                  the attacker's text lets it attack directly anyway
 //   context                          { attackerBoard, defenderBoard, turn }, for resolveBattle
 export default class BattleDialog extends Component {
-    state = { targetIndex: null, direct: false }
+    state = { targetIndex: null, direct: false, preview: null }
     componentDidUpdate(prev) {
         if (this.props.attacker && !prev.attacker) {
             // No monsters to attack: go straight to a direct attack.
@@ -35,7 +36,7 @@ export default class BattleDialog extends Component {
                 <Text style={styles.prompt}>Choose a monster to attack</Text>
                 <ScrollView horizontal contentContainerStyle={styles.targets}>
                     {targets.map(({ index, card }) => (
-                        <TouchableOpacity key={index} onPress={() => this.choose(index)} style={styles.target}>
+                        <TouchableOpacity key={index} onPress={() => this.choose(index)} onLongPress={card.set ? undefined : () => this.setState({ preview: card })} delayLongPress={350} style={styles.target}>
                             <Image source={card.set ? CARD_BACK : { uri: card.card_images[0].image_url_small }} style={[styles.targetImage, card.defensePosition && styles.sideways]} resizeMode="contain" />
                             <Text style={styles.targetName} numberOfLines={2}>{card.set ? "Face-down monster" : card.name}</Text>
                             {!card.set && <Text style={styles.targetStats}>{card.defensePosition ? `DEF ${defOf(card)}` : `ATK ${atkOf(card)}`}</Text>}
@@ -94,6 +95,7 @@ export default class BattleDialog extends Component {
                         </View>
                     </View>
                 </View>
+                <CardPreview card={this.state.preview} onClose={() => this.setState({ preview: null })} />
             </Modal>
         )
     }

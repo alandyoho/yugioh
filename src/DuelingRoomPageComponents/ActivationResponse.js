@@ -1,5 +1,6 @@
 import React, { Component } from "react"
 import { View, Text, Modal, TouchableOpacity, StyleSheet, Dimensions, ScrollView, Image } from "react-native"
+import CardPreview from "./CardPreview"
 import { describeActivationResponse } from "../../server/shared/activation-responses"
 import { colors, radius } from '../ui/theme';
 
@@ -11,6 +12,7 @@ const imageOf = (card) => (card.card_images && card.card_images[0] && card.card_
 const KIND = { spell: "a Spell Card", trap: "a Trap Card", monster: "a monster's effect" }
 
 export default class ActivationResponse extends Component {
+    state = { preview: null }
     render() {
         const { pending, role, otherName, options = [], onUse, onPass, busy } = this.props
         if (!pending) return null
@@ -31,7 +33,7 @@ export default class ActivationResponse extends Component {
                         <Text style={styles.listTitle}>Cards you could use</Text>
                         <ScrollView style={styles.list}>
                             {options.map(option => (
-                                <TouchableOpacity key={option.key} disabled={busy} onPress={() => onUse(option)} style={[styles.option, busy && styles.off]} accessibilityLabel={`Use ${option.card.name}`}>
+                                <TouchableOpacity key={option.key} disabled={busy} onPress={() => onUse(option)} onLongPress={() => this.setState({ preview: option.card })} delayLongPress={350} style={[styles.option, busy && styles.off]} accessibilityLabel={`Use ${option.card.name}`}>
                                     {imageOf(option.card) ? <Image source={{ uri: imageOf(option.card) }} style={styles.thumb} /> : <View style={styles.thumb} />}
                                     <View style={{ flex: 1 }}>
                                         <Text style={styles.optionName}>{option.card.name}</Text>
@@ -46,6 +48,7 @@ export default class ActivationResponse extends Component {
                         </TouchableOpacity>
                     </View>
                 </View>
+                <CardPreview card={this.state.preview} onClose={() => this.setState({ preview: null })} />
             </Modal>
         )
     }

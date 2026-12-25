@@ -1,5 +1,6 @@
-import React from "react"
+import React, { useState } from "react"
 import { View, Text, Modal, TouchableOpacity, StyleSheet, Dimensions, ScrollView, Image } from "react-native"
+import CardPreview from "./CardPreview"
 import { resolveBattle, atkOf, defOf } from "../utils/battle"
 import { applyModifiers } from "../../server/shared/attack-responses"
 import { colors, radius } from "../ui/theme"
@@ -27,6 +28,7 @@ const changeText = (card) => (card && card.battleChanges && card.battleChanges.l
     ? card.battleChanges.map(c => `${c.atk > 0 ? "+" : "−"}${Math.abs(c.atk)} ATK (${c.name})`).join(", ") : "")
 
 export default function DamageStepDialog({ attacker, target, defenderName, context, modifiers, options = [], busy, onUse, onDamage }) {
+    const [preview, setPreview] = useState(null)
     if (!attacker || !target) return null
     const extra = [changeText(attacker), changeText(target)].filter(Boolean).join(" · ")
     return (
@@ -43,7 +45,7 @@ export default function DamageStepDialog({ attacker, target, defenderName, conte
                     <Text style={styles.listTitle}>Cards you could use</Text>
                     <ScrollView style={styles.list}>
                         {options.map(option => (
-                            <TouchableOpacity key={option.key} disabled={busy} onPress={() => onUse(option)} style={[styles.option, busy && styles.off]}
+                            <TouchableOpacity key={option.key} disabled={busy} onPress={() => onUse(option)} onLongPress={() => setPreview(option.card)} delayLongPress={350} style={[styles.option, busy && styles.off]}
                                 accessibilityLabel={`Use ${option.card.name}`}>
                                 {imageOf(option.card) ? <Image source={{ uri: imageOf(option.card) }} style={styles.thumb} /> : <View style={styles.thumb} />}
                                 <View style={{ flex: 1 }}>
@@ -57,6 +59,7 @@ export default function DamageStepDialog({ attacker, target, defenderName, conte
                     <AppButton title="Go to damage" icon="zap" loading={busy} disabled={busy} onPress={onDamage} style={{ marginTop: 10 }} />
                 </View>
             </View>
+            <CardPreview card={preview} onClose={() => setPreview(null)} />
         </Modal>
     )
 }

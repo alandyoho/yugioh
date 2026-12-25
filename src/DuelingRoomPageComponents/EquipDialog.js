@@ -1,5 +1,6 @@
 import React, { Component } from "react"
 import { View, Text, Modal, TouchableOpacity, StyleSheet, Image, ScrollView } from "react-native"
+import CardPreview from "./CardPreview"
 import { colors, radius } from '../ui/theme';
 
 const CARD_BACK = require("../../assets/default_card.png")
@@ -9,6 +10,7 @@ const CARD_BACK = require("../../assets/default_card.png")
 // (side, index) => boolean adjust it; by default it's the Equip Spell picker, where any monster
 // can be chosen and the card then counts for its ATK and DEF (server/shared/stats.js).
 export default class EquipDialog extends Component {
+    state = { preview: null }
     monsters(board, side) {
         const row = (board && board.m1) || []
         const ok = this.props.canPick || (() => true)
@@ -21,7 +23,7 @@ export default class EquipDialog extends Component {
                 <Text style={styles.prompt}>{title}</Text>
                 <ScrollView horizontal contentContainerStyle={styles.targets}>
                     {list.map(({ index, card, side }) => (
-                        <TouchableOpacity key={side + index} onPress={() => this.props.onEquip(side, index)} style={styles.target}
+                        <TouchableOpacity key={side + index} onPress={() => this.props.onEquip(side, index)} onLongPress={card.set ? undefined : () => this.setState({ preview: card })} delayLongPress={350} style={styles.target}
                             accessibilityLabel={`${this.props.title ? "Choose" : "Equip to"} ${card.set ? "the face-down monster" : card.name}`}>
                             <Image source={card.set ? CARD_BACK : { uri: card.card_images[0].image_url_small }} style={[styles.targetImage, card.defensePosition && styles.sideways]} resizeMode="contain" />
                             <Text style={styles.targetName} numberOfLines={2}>{card.set ? "Face-down monster" : card.name}</Text>
@@ -50,6 +52,7 @@ export default class EquipDialog extends Component {
                         </TouchableOpacity>
                     </View>
                 </View>
+                <CardPreview card={this.state.preview} onClose={() => this.setState({ preview: null })} />
             </Modal>
         )
     }

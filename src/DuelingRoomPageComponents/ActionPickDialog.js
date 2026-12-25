@@ -1,5 +1,6 @@
 import React, { Component } from "react"
 import { View, Text, Modal, TouchableOpacity, StyleSheet, Image, ScrollView } from "react-native"
+import CardPreview from "./CardPreview"
 import { colors, radius } from '../ui/theme';
 
 const CARD_BACK = require("../../assets/default_card.png")
@@ -12,7 +13,7 @@ const CARD_BACK = require("../../assets/default_card.png")
 const ZONES = { deck: "Deck", extraDeck: "Extra Deck", hand: "hand", graveyard: "graveyard", banished: "banished cards", monsters: "monsters", spelltraps: "Spells and Traps", materials: "Xyz Materials" }
 
 export default class ActionPickDialog extends Component {
-    state = { chosen: [] }
+    state = { chosen: [], preview: null }
     toggle = (key) => {
         const { n } = this.props
         const { chosen } = this.state
@@ -50,7 +51,7 @@ export default class ActionPickDialog extends Component {
                                             const hidden = card.set && (zone === "monsters" || zone === "spelltraps") && g.label.indexOf("Your") !== 0
                                             const on = chosen.includes(key)
                                             return (
-                                                <TouchableOpacity key={key} onPress={() => this.toggle(key)} style={[styles.target, on && styles.on]}
+                                                <TouchableOpacity key={key} onPress={() => this.toggle(key)} onLongPress={hidden ? undefined : () => this.setState({ preview: card })} delayLongPress={350} style={[styles.target, on && styles.on]}
                                                     accessibilityRole="button" accessibilityState={{ selected: on }}
                                                     accessibilityLabel={`Choose ${hidden ? "the face-down card" : card.name}`}>
                                                     <Image source={hidden ? CARD_BACK : { uri: card.card_images[0].image_url_small }} style={styles.targetImage} resizeMode="contain" />
@@ -72,6 +73,7 @@ export default class ActionPickDialog extends Component {
                         </View>
                     </View>
                 </View>
+                <CardPreview card={this.state.preview} onClose={() => this.setState({ preview: null })} />
             </Modal>
         )
     }
