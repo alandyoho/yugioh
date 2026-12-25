@@ -180,3 +180,28 @@ test('the Deck in draw order only when asked for, and the look is logged', () =>
   const drew = go(s, { op: 'draw', reason: 'effect', order: 'draw' });
   assert.equal(drew.result.drawOrder[0].id, s.stored.mainDeck[1].id);
 });
+
+test("the Deck endpoint sends picture links with the address the client used", async () => {
+  const local = createServer({ dataDir: ':memory:', log: { error() {}, log() {} } });
+  const { port } = await local.listen(0, '127.0.0.1');
+  const funnel = { 'X-Forwarded-For': '198.51.100.7', 'X-Forwarded-Proto': 'https', 'X-Forwarded-Host': 'pi.example.ts.net' };
+  const call = async (method, p, { token, body, headers = {} } = {}) => {
+    const res = await fetch(`http://127.0.0.1:${port}${p}`, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headers }, body: body && JSON.stringify(body) });
+    return { status: res.status, body: await res.json() };
+  };
+  try {
+    const yugi = (await call('POST', '/auth/signup', { body: { email: 'yugi@example.test', password: 'secret123' } })).body.token;
+    await call('PUT', '/db/users/yugi', { token: yugi, body: { data: { username: 'yugi', email: 'yugi@example.test' } } });
+    const pictured = { ...legal, mainDeck: legal.mainDeck.map((c) => ({ ...c, card_images: [{ id: c.id, image_url_small: `http://127.0.0.1:4000/files/${c.id}_small.jpg` }] })) };
+    await call('PUT', '/db/decks/yugi-Starter', { token: yugi, body: { data: pictured } });
+    await call('PUT', '/db/rooms/yugi', { token: yugi, body: { data: { host: 'yugi', opponent: '', hostBoard: { hand: [] }, guestBoard: { hand: [] } } } });
+    await call('POST', '/duel/deck', { token: yugi, body: { host: 'yugi', username: 'yugi', op: 'start', deck: 'Starter' } });
+    const got = await call('POST', '/duel/deck', { token: yugi, headers: funnel, body: { host: 'yugi', username: 'yugi', op: 'get' } });
+    assert.equal(got.status, 200);
+    const links = got.body.mainDeck.map((c) => c.card_images[0].image_url_small);
+    assert.ok(links.length > 0);
+    assert.ok(links.every((l) => l.startsWith('https://pi.example.ts.net/files/')), links[0]);
+  } finally {
+    await local.close();
+  }
+});

@@ -665,7 +665,9 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
         throw err;
       }
       notify('rooms', host);
-      return send(res, 200, result);
+      // Deck cards' picture links go out with the address this client used, like room updates
+      // (a Deck stored with the Tailscale address showed no pictures over Funnel).
+      return sendDocs(res, req, 200, result);
     }
 
     // ---- accounts ----
