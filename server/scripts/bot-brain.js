@@ -348,7 +348,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       .filter((o) => step.to !== 'field' || !summonProblems(o.card, { how: 'special', from: o.zone === 'deck' ? 'deck' : o.zone, boards: [mine, theirs] }).length);
     if (step.do === 'choose') {
       if (!options.length) return null;
-      lastPicks = pickFor({ ...step, pick: { ...step.pick, n: 1 } }, options);
+      lastPicks = step.pick.battled ? options : pickFor({ ...step, pick: { ...step.pick, n: 1 } }, options);
       done.push(step);
       continue;
     }
@@ -357,7 +357,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       continue;
     }
     if (step.cost && !step.pick.all && !step.pick.upTo && options.length < (step.pick.n || 1)) return null;
-    const picks = pickFor(step, options).map((o) => ({ ...o }));
+    const picks = (step.pick.battled || step.pick.random ? options : pickFor(step, options)).map((o) => ({ ...o }));
     if (!picks.length) continue;
     for (const p of picks.filter((x) => x.zone === 'deck' || x.zone === 'extraDeck')) {
       const pile = p.zone === 'deck' ? 'mainDeck' : 'extraDeck';

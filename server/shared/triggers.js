@@ -45,6 +45,18 @@ function madeBy(after, me) {
   return after.duel && after.duel.turnPlayer && after.duel.turnPlayer !== me ? 'opponent' : 'me';
 }
 
+// Where a card is in the room now, for self.battled: a Monster Zone or a graveyard.
+function locate(room, id, mineBoard, otherBoard) {
+  for (const [side, b] of [['theirs', otherBoard], ['mine', mineBoard]]) {
+    const i = ((room[b] && room[b].m1) || []).findIndex((slot) => { const c = on(slot); return c && c.id === id; });
+    if (i >= 0) return { side, zone: 'monsters', index: i, id };
+  }
+  for (const [side, b] of [['theirs', otherBoard], ['mine', mineBoard]]) {
+    const list = (room[b] && room[b].graveyard) || [];
+    for (let i = list.length - 1; i >= 0; i--) if (list[i] && list[i].id === id) return { side, zone: 'graveyard', index: i, id };
+  }
+  return null;
+}
 export function findTriggers(before, after, { me, board }) {
   if (!before || !after || !before.duel || !after.duel || after.duel.result) return [];
   const was = before[board], now = after[board];
@@ -54,6 +66,13 @@ export function findTriggers(before, after, { me, board }) {
   const mine = (card) => !card.user || card.user === me;
   const add = (card, trigger, self, what, test = () => true) => {
     for (const effect of triggeredEffects(card, trigger)) if (test(effect)) found.push({ card, effect, self: { side: 'mine', ...self, id: card.id, card }, what });
+  };
+  // The attack this update finished, and the monster on the other side of it from a card.
+  const finished = before.duel.pendingAttack && !(after.duel.pendingAttack && after.duel.pendingAttack.attackerId === before.duel.pendingAttack.attackerId) ? before.duel.pendingAttack : null;
+  const battledWith = (id) => {
+    if (!finished) return null;
+    const otherId = finished.attackerId === id ? finished.targetId : finished.targetId === id ? finished.attackerId : null;
+    return otherId == null ? null : locate(after, otherId, board, other);
   };
 
   // Sent to the graveyard: from the field (it left your Monster or Spell & Trap Zones), or from
@@ -70,7 +89,8 @@ export function findTriggers(before, after, { me, board }) {
     const fromHand = (counts(was.hand).get(card.id) || 0) > (counts(now.hand).get(card.id) || 0);
     const fromDeck = !fromField && !fromHand && Number(now.deckCount) < Number(was.deckCount);
     const byOpponent = cause === 'battle' || madeBy(after, me) === 'opponent';
-    add(card, 'graveyard', { zone: 'graveyard', index }, cause === 'battle' && fromField ? 'was destroyed by battle' : 'was sent to the graveyard',
+    const battled = cause === 'battle' ? battledWith(card.id) : null;
+    add(card, 'graveyard', { zone: 'graveyard', index, ...(battled ? { battled } : {}) }, cause === 'battle' && fromField ? 'was destroyed by battle' : 'was sent to the graveyard',
       (e) => (!e.fromField || fromField) && (!e.cause || (fromField && e.cause === cause)) && (!e.byOpponent || byOpponent)
         && (!e.fromHand || fromHand) && (!e.fromDeck || fromDeck));
   }
@@ -113,7 +133,30 @@ export function findTriggers(before, after, { me, board }) {
     const toGraveyard = arrivals(before[other].graveyard, after[other].graveyard).some((a) => a.card.id === attack.targetId);
     const attacker = on((now.m1 || [])[attack.attackerIndex]);
     if (target && !(stillThere && stillThere.id === target.id) && toGraveyard && attacker && attacker.id === attack.attackerId) {
-      add(attacker, 'battleKill', { zone: 'monsters', index: attack.attackerIndex }, `destroyed ${target.name} by battle`);
+      add(attacker, 'battleKill', { zone: 'monsters', index: attack.attackerIndex, battled: locate(after, target.id, board, other) }, `destroyed ${target.name} by battle`);
+    }
+  }
+  // Battled (D.D. Warrior Lady): an attack between this card and an opponent's monster finished.
+  // This card is where it is now: still in its Monster Zone, or in your graveyard.
+  if (finished && finished.targetId != null) {
+    for (const id of [finished.attackerId, finished.targetId]) {
+      const at = locate(after, id, board, other);
+      if (!at || at.side !== 'mine') continue;
+      const card = at.zone === 'monsters' ? on(now.m1[at.index]) : now.graveyard[at.index];
+      if (!card || !mine(card)) continue;
+      const battled = battledWith(id);
+      add(card, 'battled', { zone: at.zone, index: at.index, ...(battled ? { battled } : {}) }, 'battled');
+    }
+  }
+  // Inflicted battle damage: your attack finished and your opponent's LP went down. A direct
+  // attack has no target.
+  if (attack && attack.by === me && !after.duel.pendingAttack) {
+    const attacker = on((now.m1 || [])[attack.attackerIndex]);
+    const lost = Number(before[other].lifePoints) - Number(after[other].lifePoints);
+    if (attacker && attacker.id === attack.attackerId && lost > 0) {
+      const direct = attack.targetId == null;
+      const battled = direct ? null : locate(after, attack.targetId, board, other);
+      add(attacker, 'battleDamage', { zone: 'monsters', index: attack.attackerIndex, ...(battled ? { battled } : {}) }, `inflicted ${lost} battle damage`, (e) => !e.direct || direct);
     }
   }
   return found;

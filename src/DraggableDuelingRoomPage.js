@@ -790,7 +790,7 @@ class DraggableDuelingRoomPage extends Component {
                 if (step.do === "choose") {
                     const options = candidates({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step, self, source: card })
                     if (!options.length) throw stop(`There's nothing for "${describeStep(step)}".`)
-                    const keys = await this.pickCards({ title: card.name, question: describeStep(step), options, n: 1, upTo: false })
+                    const keys = step.pick.battled ? options.map(o => o.key) : await this.pickCards({ title: card.name, question: describeStep(step), options, n: 1, upTo: false })
                     if (!keys) throw stop(null)
                     lastPicks = options.filter(o => keys.includes(o.key))
                     done.push(`${step.reveal ? "Reveal" : "Choose"} ${lastPicks.map(p => p.card.name).join(", ")}`)
@@ -845,7 +845,8 @@ class DraggableDuelingRoomPage extends Component {
                     continue
                 }
                 let picks = options
-                if (!step.pick.all && !step.pick.self) {
+                // The monster it battled, and random cards, aren't chosen.
+                if (!step.pick.all && !step.pick.self && !step.pick.battled && !step.pick.random) {
                     const keys = await this.pickCards({ title: card.name, question: describeStep(step), options, n: Math.min(step.pick.n, options.length), upTo: !!step.pick.upTo })
                     if (!keys) throw stop(null)
                     picks = options.filter(o => keys.includes(o.key)).map(o => ({ ...o }))
