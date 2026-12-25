@@ -795,9 +795,20 @@ export function colonTrigger(sentence) {
 }
 // The fields an effect keeps from triggerOf's answer.
 export const triggerFields = (when) => (when ? Object.fromEntries(Object.entries(when).filter(([k, v]) => v && ['trigger', 'how', 'fromField', 'cause', 'byOpponent', 'fromHand', 'fromDeck', 'direct', 'race'].includes(k))) : {});
+// "When this face-up card on the field is sent to the Graveyard (unless it was attacked while
+// face-down and destroyed by battle), you can draw 1 card" (Poison Draw Frog, Vylon Segment,
+// Castle of Dragon Souls): read as "When this card is sent from the field to the Graveyard: ...".
+// "this face-up card (you control) is destroyed" is "this card is destroyed". Not a card that
+// replaces its own destruction ("..., instead": the Crystal Beasts).
+function faceUpTrigger(s) {
+  if (!/^(?:When|If) this face-up card\b/i.test(s) || /\binstead\b/i.test(s)) return s;
+  return s.replace(/^((?:When|If) )this face-up card on the field is sent to (the|your) (GY|Graveyard)/i, '$1this card is sent from the field to $2 $3')
+    .replace(/^((?:When|If) )this face-up card (?:on the field |you control )?is (destroyed|sent)/i, '$1this card is $2')
+    .replace(/^([^:]*?)\s*\((?:unless|either)\b[^)]*\)(?=[,:])/i, '$1');
+}
 export function triggerOf(sentence) {
   // "When this card is Synchro Summoned, you can ..." reads as "When this card is Synchro Summoned: ...".
-  const s = colonTrigger(unmark(sentence || '').trim().replace(/^Once per turn,\s*/i, '')).replace(/^((?:When|If) this card [^,:;]*?), you can\s+/i, '$1: ');
+  const s = colonTrigger(faceUpTrigger(unmark(sentence || '').trim().replace(/^Once per turn,\s*/i, ''))).replace(/^((?:When|If) this card [^,:;]*?), you can\s+/i, '$1: ');
   let m;
   if (/^(?:When|If) this card is Tributed:/i.test(s)) return { trigger: 'tributed' };
   if (/^(?:When|If) this card is sent from the field to the (?:GY|Graveyard)\b[^:]*:/i.test(s)) return { trigger: 'graveyard', fromField: true };

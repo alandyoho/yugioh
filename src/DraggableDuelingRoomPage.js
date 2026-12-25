@@ -1829,6 +1829,11 @@ class DraggableDuelingRoomPage extends Component {
         const { duel } = this.state
         const { pending, attackerBoard, defenderBoard } = this.pendingAttackCards()
         if (!pending || this.state.answeringAttack) return
+        // A set Spell/Trap or a face-up monster the app has no attack rule for, but whose effect it
+        // can carry out (Enemy Controller): flipped face-up here, then used like any other time
+        // (costs, targets, "until the End Phase", and a Quick-Play Spell to the graveyard after).
+        const zone = option.from === "st" ? "spelltraps" : option.from === "m1" ? "monsters" : null
+        const runsEffect = !option.entry && !option.trick && zone && effectsUsableFrom(option.card, zone).length > 0
         const r = applyResponse({ option, defender: this.state[defenderBoard], attacker: this.state[attackerBoard], pending, defenderName: me, attackerName: pending.by, turn: duel.turn })
         const fields = {}
         for (const [name, board] of [[defenderBoard, r.defender], [attackerBoard, r.attacker]]) {
@@ -1840,7 +1845,7 @@ class DraggableDuelingRoomPage extends Component {
         if (pending.status !== "responding") events.push({ by: me, kind: "responded" })
         // A set card that stays face-up is logged as activated already; one that left at once isn't.
         const leftAtOnce = option.from === "st" && !(r.defender.st[option.index] && r.defender.st[option.index].exists && !r.defender.st[option.index].set)
-        if (option.from !== "st" || leftAtOnce) events.push({ by: me, kind: "usedCard", name: option.card.name, from: option.from })
+        if (!runsEffect && (option.from !== "st" || leftAtOnce)) events.push({ by: me, kind: "usedCard", name: option.card.name, from: option.from })
         if (r.stop || r.attackerGone) {
             fields["duel.pendingAttack"] = null
             events.push({ by: me, kind: r.attackerGone ? "attackerGone" : "stopped" })
@@ -1856,8 +1861,15 @@ class DraggableDuelingRoomPage extends Component {
             for (let i = 0; i < r.draw; i++) await this.drawCard("effect")
         } catch (error) {
             Alert.alert(`Couldn't use ${option.card.name}`, error.message)
+            this.setState({ answeringAttack: false })
+            return
         }
         this.setState({ answeringAttack: false })
+        if (runsEffect) {
+            const where = [option.from, option.index]
+            const card = option.from === "st" ? { ...option.card, set: false } : option.card
+            this.useCardEffect(card, where)
+        }
     }
     // The defender's (or, to call it off, the attacker's) answer to the pending attack.
     answerAttack = async (kind) => {
