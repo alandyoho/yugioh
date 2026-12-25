@@ -37,6 +37,8 @@ export const SPECIAL_CARDS = {
   'Crush Card Virus': { zone: 'st', text: "Tribute 1 DARK monster with 1000 or less ATK; your opponent takes no damage until the end of the next turn, and the monsters with 1500 or more ATK in their hand and on their field are destroyed" },
   'Eradicator Epidemic Virus': { zone: 'st', text: "Tribute 1 DARK monster with 2500 or more ATK and declare Spell or Trap; destroy those in your opponent's hand and on their field, and in what they draw until the end of their 3rd turn" },
   'Deck Devastation Virus': { zone: 'st', text: "Tribute 1 DARK monster with 2000 or more ATK; destroy the monsters with 1500 or less ATK in your opponent's hand and on their field, and in what they draw until the end of their 3rd turn" },
+  // Each player Special Summons the copies of a monster (shared/inferno.js: when it can be used).
+  'Inferno Reckless Summon': { zone: 'st', text: "Special Summon every copy of the Special Summoned monster from your hand, Deck and graveyard in Attack Position; your opponent does the same for 1 of their face-up monsters" },
   // Your own draws and Summons this turn.
   'Double Summon': { zone: 'st', text: 'You can conduct 2 Normal Summons/Sets this turn' },
   'Reckless Greed': { zone: 'st', text: 'Draw 2 cards and skip your next 2 Draw Phases' },

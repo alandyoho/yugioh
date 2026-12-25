@@ -22,6 +22,7 @@ import { findSummonResponses, paySummonResponse, summonLink } from "../server/sh
 import { lockProblems, effectActions, NAME_LOCK } from "../server/shared/turn-locks"
 import { handTrapProblem, handTrapLock, maxxDraws } from "../server/shared/hand-traps"
 import { swapProblem, swappable, choiceFor } from "../server/shared/creature-swap"
+import { INFERNO, isInferno, infernoProblem, faceUpMonsters, momentMonster } from "../server/shared/inferno"
 import { SPECIAL_CARDS, namedMaterials, VIRUS_TRIBUTE, virusTributes, skipsDraw, extraNormalSummon, FUTURE_FUSION } from "../server/shared/special-flips"
 import { fieldRuleProblems } from "../server/shared/field-rules"
 import { findResponses, applyResponse, applyModifiers, aimsAtAttacker, aimOf } from "../server/shared/attack-responses"
@@ -277,7 +278,8 @@ class DraggableDuelingRoomPage extends Component {
                     const sameDuel = !!(seenBefore && seenBefore.duel && room.duel && seenBefore.duel.startedAt === room.duel.startedAt)
                     if (seenBefore && thisBoard && !undone && sameDuel) {
                         const found = findTriggers(seenBefore, room, { me: this.props.user.username, board: thisBoard })
-                        if (found.length) this.queueTriggers(found)
+                        const inferno = this.infernoOffer(seenBefore, room, thisBoard)
+                        if (found.length || inferno) this.queueTriggers([...found, ...(inferno ? [inferno] : [])])
                     }
                     const { opponent, host, linkZones } = room
                     // Each deck's Tokens show the picture its owner picked in the deck builder.
@@ -510,6 +512,11 @@ class DraggableDuelingRoomPage extends Component {
     // app can carry out are offered; otherwise a change to ATK/DEF until the end of the turn.
     summonsWhatItEquips = (card) => parseActions(card).steps.some(step => step.bond)
     useCardEffect = (card, zoneLocation) => {
+        // A Set Inferno Reckless Summon: checked before it's flipped face-up.
+        if (isInferno(card) && card.set) {
+            const tooLate = infernoProblem(this.roomNow(), this.state.thisBoard)
+            if (tooLate) return Alert.alert(card.name, tooLate)
+        }
         if (this.offerActions(card, zoneLocation)) return
         if (zoneLocation && (zoneLocation[0] === "m1" || zoneLocation[0] === "st")) this.beginBoost(card, zoneLocation)
     }
@@ -1071,6 +1078,22 @@ class DraggableDuelingRoomPage extends Component {
     }
     // Effects that happen when something is done to a card, offered one after the other once
     // nothing else is going on (an effect being carried out, a summon being chosen, a battle).
+    // Inferno Reckless Summon (server/shared/inferno.js), in your hand or Set: offered after the
+    // monster's own Summon effects, once exactly 1 monster with 1500 or less ATK was just Special
+    // Summoned to your field in your Main Phase. Using one of those effects first ends the moment.
+    infernoOffer = (before, room, board) => {
+        const m = room.duel && room.duel.summonMoment
+        const was = before.duel && before.duel.summonMoment
+        if (!m || m.board !== board || m.claimed || (was && was.id === m.id && was.index === m.index && was.turn === m.turn)) return null
+        const duel = room.duel
+        if (duel.turnPlayer !== this.props.user.username || !/^main/.test(duel.phase || "") || infernoProblem(room, board)) return null
+        const b = room[board] || {}
+        const setAt = (b.st || []).findIndex(slot => { const c = slot && slot.card ? slot.card : slot; return c && c.exists && c.set && isInferno(c) && c.setTurn !== duel.turn })
+        const inHand = (b.hand || []).find(isInferno)
+        const card = setAt >= 0 ? (b.st[setAt].card || b.st[setAt]) : inHand
+        if (!card) return null
+        return { inferno: true, card, setAt, what: `(${m.name} was Special Summoned)` }
+    }
     queueTriggers = (found) => {
         this.triggerQueue = [...(this.triggerQueue || []), ...found]
         if (!this.offeringTriggers) this.offerQueuedTriggers()
@@ -1104,7 +1127,15 @@ class DraggableDuelingRoomPage extends Component {
                 // Not over another pop-up (your opponent's activation, a pile you're looking at):
                 // asked once it's closed. During an attack it's asked over the attack dialog.
                 await this.waitForRoom(s => !this.dialogShown(s, { exceptAttack: true }), 60000)
-                let { card, effect, self, what } = this.triggerQueue.shift()
+                let { card, effect, self, what } = this.triggerQueue[0]
+                if (this.triggerQueue[0].inferno) {
+                    const { setAt } = this.triggerQueue.shift()
+                    await this.offerInferno(card, setAt)
+                    continue
+                }
+                this.triggerQueue.shift()
+                // Inferno Reckless Summon waits behind this effect for the same Summon: say what carrying it out costs.
+                const infernoNext = this.triggerQueue.some(t => t.inferno)
                 // "Activate 1 of these effects" (Don Zaloog): one question, one of them carried out.
                 const others = effect.choice ? this.triggerQueue.filter(t => t.card.id === card.id && t.effect.choice === effect.choice) : []
                 if (others.length) {
@@ -1115,7 +1146,7 @@ class DraggableDuelingRoomPage extends Component {
                     ;({ effect, self } = options[pick])
                 } else {
                     const steps = effect.steps.map(st => describeStep(st)).join(", then ")
-                    const answer = await this.askChoice(`${card.name} ${what}`, `Its effect: ${steps}.${effect.note ? `\n\nYou do the rest by hand: ${effect.note}.` : ""}`, ["Carry It Out"])
+                    const answer = await this.askChoice(`${card.name} ${what}`, `Its effect: ${steps}.${effect.note ? `\n\nYou do the rest by hand: ${effect.note}.` : ""}${infernoNext ? `\n\nIf you carry it out, you can't use ${INFERNO} for this Summon.` : ""}`, ["Carry It Out"])
                     if (answer !== 0) continue
                 }
                 // Where the card is now (it may have moved while the question was open; the room
@@ -1142,6 +1173,21 @@ class DraggableDuelingRoomPage extends Component {
             clearDeciding()
             this.offeringTriggers = false
         }
+    }
+    // The question, then the activation: from the hand (placed face-up in a free Spell & Trap Zone)
+    // or the Set card (flipped face-up), as if you'd activated it yourself.
+    offerInferno = async (card, setAt) => {
+        const room = this.roomNow()
+        const board = this.state.thisBoard
+        if (infernoProblem(room, board)) return // the moment passed (an effect was carried out)
+        const monster = momentMonster(room, board)
+        const answer = await this.askChoice(INFERNO, `${monster.card.name} was Special Summoned. Activate ${INFERNO}? You Special Summon every other ${monster.card.name} from your hand, Deck and graveyard; your opponent does the same for 1 of their face-up monsters.`, ["Activate"])
+        if (answer !== 0 || infernoProblem(this.roomNow(), board)) return
+        if (setAt >= 0) return this.useCardEffect(card, ["st", setAt])
+        const st = (this.state[board] || {}).st || []
+        const free = [1, 2, 3, 4, 5].find(i => { const c = st[i] && st[i].card ? st[i].card : st[i]; return !(c && c.exists) })
+        if (free == null) return Alert.alert(INFERNO, "You have no free Spell & Trap Zone.")
+        await this.manageCardInHand("Activate", ["st", free], card)
     }
     // A FLIP effect of its own kind (server/shared/special-flips.js): the server carries it out on
     // both players' Decks (server/src/special-effects.js). Choices are asked here first.
@@ -1254,6 +1300,17 @@ class DraggableDuelingRoomPage extends Component {
                 request.mine = await chooseFromHand(hand, n, name === "Hand Destruction" ? "Send 2 cards from your hand to the graveyard" : "Discard 1 card")
                 const answer = await theirs
                 request.theirs = answer ? answer.ids : null
+            }
+            // Inferno Reckless Summon (server/shared/inferno.js): your opponent picks 1 of their
+            // face-up monsters on their screen (with just one, it's that one).
+            if (name === INFERNO) {
+                const room = this.roomNow()
+                const theirs = faceUpMonsters(room, this.state.thatBoard)
+                if (theirs.length === 1) request.theirs = { index: theirs[0].index, id: theirs[0].card.id }
+                else {
+                    const answer = await this.askOpponentChoice({ kind: "infernoPick", name })
+                    if (answer && answer.index != null) request.theirs = { index: answer.index, id: answer.id }
+                }
             }
             if (name === "Magical Mallet") {
                 const options = handOptions(mineNow.hand)
@@ -1404,6 +1461,17 @@ class DraggableDuelingRoomPage extends Component {
             while (!keys) keys = await this.pickCards({ title: p.name, question: `${p.by} activated ${p.name}. Choose ${Math.min(p.n || 1, options.length)} card${(p.n || 1) === 1 ? "" : "s"} to send from your hand to the graveyard.`, options, n: Math.min(p.n || 1, options.length), upTo: false })
             const ids = options.filter(o => keys.includes(o.key)).map(o => o.card.id)
             await this.updateDuel({ "duel.choiceAnswer": { at: p.at, by: me, ids } }).catch(() => { })
+            return
+        }
+        // Your opponent's Inferno Reckless Summon: choose 1 of your face-up monsters; every copy of
+        // it in your hand, Deck and graveyard is Special Summoned.
+        if (p.kind === "infernoPick") {
+            const options = faceUpMonsters(room, thisBoard).map(({ index, card: c }) => ({ key: `mine:monsters:${index}`, card: c, side: "mine", zone: "monsters", index }))
+            if (!options.length) return
+            let keys = null
+            while (!keys) keys = await this.pickCards({ title: p.name, question: `${p.by} activated ${p.name}. Choose 1 of your face-up monsters: you Special Summon every other copy of it from your hand, Deck and graveyard.`, options, n: 1, upTo: false })
+            const pick = options.find(o => o.key === keys[0])
+            await this.updateDuel({ "duel.choiceAnswer": { at: p.at, by: me, index: pick.index, id: pick.card.id } }).catch(() => { })
             return
         }
         // Reasoning: declare a monster Level.
@@ -2749,6 +2817,8 @@ class DraggableDuelingRoomPage extends Component {
         if (type === "Activate") {
             const locked = lockedOut(this.roomNow(), card)
             if (locked) return Alert.alert(card.name, locked)
+            const tooLate = isInferno(card) ? infernoProblem(this.roomNow(), this.state.thisBoard) : null
+            if (tooLate) return Alert.alert(card.name, tooLate)
             if (!(await this.confirmActivation(card, "hand"))) return
         }
 

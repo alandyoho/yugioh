@@ -11,6 +11,7 @@
 // Defense Position, and ends its turn. Its decisions are in scripts/bot-brain.js, and follow
 // the same rules code as the duel screen (card restrictions, card effects). It writes the room the same way the drag-and-drop duel screen
 // does. It stops when the duel is over or the host leaves (room deleted).
+import { faceUpMonsters, summonableCopy } from '../shared/inferno.js';
 import { findResponses, applyResponse, applyModifiers, aimsAtAttacker, aimOf } from '../shared/attack-responses.js';
 import { needsProblem } from '../shared/card-actions.js';
 import { describeStep, leavesAfterUse, usedAlready, useEntry, triggeredEffects, usedWhileUp, markWhileUp, triggerOf, parseActions } from '../shared/card-actions.js';
@@ -396,6 +397,19 @@ async function answerChoice() {
     answeredChoice = p.at;
     await api.update('rooms', HOST, { 'duel.choiceAnswer': { at: p.at, by: BOT, level: 4 } });
     log(`Declared Level 4 for ${p.name}.`);
+    return;
+  }
+  // Your Inferno Reckless Summon: the bot picks the face-up monster it has the most other copies
+  // of in its hand and graveyard (the strongest, on a tie), to Special Summon them.
+  if (p.kind === 'infernoPick') {
+    if (answeredChoice === p.at) return;
+    answeredChoice = p.at;
+    const up = faceUpMonsters(latest, 'guestBoard');
+    if (!up.length) return;
+    const copies = (name) => [...(latest.guestBoard.hand || []), ...(latest.guestBoard.graveyard || [])].filter((c) => summonableCopy(c, name)).length;
+    const pick = [...up].sort((x, y) => copies(y.card.name) - copies(x.card.name) || (Number(y.card.atk) || 0) - (Number(x.card.atk) || 0))[0];
+    await patch({ 'duel.choiceAnswer': { at: p.at, by: BOT, index: pick.index, id: pick.card.id } });
+    log(`${p.name}: chose ${pick.card.name}.`);
     return;
   }
   const options = swappable(latest.guestBoard);

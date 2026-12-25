@@ -10,6 +10,7 @@ import { takesNoDamage } from '../shared/special-flips.js';
 import { applyGraveStamps, applyStandbyRule } from '../shared/revivals.js';
 import { applyBattleSubstitutes } from '../shared/unions.js';
 import { applyFieldRules } from '../shared/field-rules.js';
+import { applySummonMoment } from '../shared/inferno.js';
 import { applyTurnRecord } from '../shared/turn-locks.js';
 import { applyControlEquips } from '../shared/control-equips.js';
 import { applyCreatureSwap } from '../shared/creature-swap.js';
@@ -448,7 +449,7 @@ function dropClientReturning(previous, next) {
 
 // duel.noDamage, duel.viruses and duel.handSwap are the server's (server/src/special-effects.js):
 // a phone's changes to them are dropped.
-const SERVER_DUEL_FIELDS = ['noDamage', 'viruses', 'handSwap', 'extraNormal', 'skipDraws', 'endDiscard', 'reveal'];
+const SERVER_DUEL_FIELDS = ['noDamage', 'viruses', 'handSwap', 'extraNormal', 'skipDraws', 'endDiscard', 'reveal', 'summonMoment'];
 function dropServerFields(previous, next) {
   if (!next || !next.duel) return next;
   const was = (previous && previous.duel) || {};
@@ -569,5 +570,5 @@ export function applyOwnerPiles(previous, next) {
 export function applyRoomRules(previous, next, options) {
   const trusted = !!(options && options.trusted);
   const linked = applyBondRule(previous, trusted ? next : dropServerFields(previous, dropClientReturning(previous, next)));
-  return applyNoDamage(previous, applyTurnRecord(previous, applyGraveStamps(previous, (options && options.writer) || null, applyFieldRules(previous, applyActivationWindow(previous, applySummonWindow(previous, applyNegationRule(applyEndPhaseRule(previous, applyDuelRules(previous, applyUpkeepRule(previous, applyCreatureSwap(previous, applyChainRule(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyCountdowns(previous, applyControlEquips(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, applyBattleSubstitutes(previous, applyStandbyRule(previous, applyDependsRule(previous, applyOwnerPiles(previous, linked)))))))))))))))), options)))))))), (options && options.writer) || null);
+  return applySummonMoment(previous, applyNoDamage(previous, applyTurnRecord(previous, applyGraveStamps(previous, (options && options.writer) || null, applyFieldRules(previous, applyActivationWindow(previous, applySummonWindow(previous, applyNegationRule(applyEndPhaseRule(previous, applyDuelRules(previous, applyUpkeepRule(previous, applyCreatureSwap(previous, applyChainRule(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyCountdowns(previous, applyControlEquips(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, applyBattleSubstitutes(previous, applyStandbyRule(previous, applyDependsRule(previous, applyOwnerPiles(previous, linked)))))))))))))))), options)))))))), (options && options.writer) || null));
 }
