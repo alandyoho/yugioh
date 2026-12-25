@@ -260,7 +260,12 @@ function place(text) {
   return null;
 }
 const fieldZones = (filter) => (filter.kind === 'monster' ? ['monsters'] : filter.kind === 'spell' || filter.kind === 'trap' || filter.kind === 'spelltrap' ? ['spelltraps'] : ['monsters', 'spelltraps']);
+// The monster this card battled ("that monster" in a battle effect: see BATTLE_SENTENCE): the
+// duel screen and the bot give it as self.battled; candidates finds it on the field or in a GY.
+export const BATTLED = '⟦battled⟧';
+const battledPick = () => ({ battled: true, from: ['monsters'], side: 'theirs', filter: {}, n: 1, all: false, upTo: false });
 function pickOf(text, defaults) {
+  if (String(text).trim() === BATTLED) return battledPick();
   const p = place(text) || (defaults ? { ...defaults, rest: text } : null);
   if (!p) return null;
   const which = parseWhich(p.rest);
@@ -312,6 +317,10 @@ function plainClause(c, target) {
     const step = per && plainClause(m[1], target);
     if (!step || Array.isArray(step) || !(step.do === 'draw' || (step.do === 'lp' && typeof step.amount === 'number'))) return null;
     return { ...step, per };
+  }
+  // "inflict damage to your opponent equal to the destroyed monster's ATK" in a battle effect.
+  if ((m = c.match(/^(inflict damage to your opponent|(?:you )?gain (?:LP|Life Points)) equal to ⟦battled⟧'s (original )?(ATK|DEF)$/i))) {
+    return [{ do: 'choose', pick: battledPick() }, { do: 'lp', who: /opponent/i.test(m[1]) ? 'opponent' : 'me', amount: 0, equalTo: m[3].toLowerCase(), original: !!m[2], sign: /gain/i.test(m[1]) ? 1 : -1 }];
   }
   // "inflict damage to your opponent equal to its ATK", "gain LP equal to that target's original ATK"
   if ((m = c.match(/^(inflict damage to your opponent|(?:you )?gain (?:LP|Life Points)|you take damage|(?:you )?lose (?:LP|Life Points)) equal to (?:the |its |that target's |that monster's |the target's |the destroyed monster's )?(original )?(ATK|DEF)(?: of (?:that|the) (?:target|monster|destroyed monster))?$/i))) {
@@ -474,6 +483,12 @@ function plainClause(c, target) {
   // "Discard 1 card", "discard 2 cards", "Discard 1 Level 8 monster"
   if (/^discard this card(?: to the (?:GY|Graveyard))?$/i.test(c)) return { do: 'move', pick: selfPick('this card'), to: 'graveyard', cost: true };
   if (/^Tribute this card$/i.test(c)) return { do: 'move', pick: selfPick('this card'), to: 'graveyard', cost: true };
+  // Spirit Reaper, Toon Gemini Elf: "discard 1 random card from their hand"; "your opponent
+  // discards 1 random card". The duel screen and the bot choose it at random (pick.random).
+  if ((m = c.match(/^(?:discard (\d|an?|one|two) random cards? from (?:their|your opponent's) hand|your opponent discards (\d|an?|one|two) random cards?(?: from their hand)?)$/i))) {
+    const n = NUMBERS[(m[1] || m[2]).toLowerCase()] || Number(m[1] || m[2]) || 1;
+    return { do: 'move', pick: { from: ['hand'], side: 'theirs', filter: {}, n, all: false, upTo: false, random: true }, to: 'graveyard' };
+  }
   if ((m = c.match(/^discard (.+)$/i))) {
     // Fabled Kushano: 'discard 1 "Fabled" monster to the GY, except "Fabled Kushano"'.
     const which = parseWhich(m[1].replace(/ to the (?:GY|Graveyard)(?=,? except\b|$)/i, ''));
@@ -746,8 +761,12 @@ const DESTROYED_TRIGGER = /^(?:When|If) this card is destroyed(?: and sent to th
 // "When this card is destroyed by battle and sent to the Graveyard, inflict 500 damage to your
 // opponent." reads as "...Graveyard: Inflict 500 damage to your opponent."
 export function colonTrigger(sentence) {
-  return String(sentence || '').replace(/^((?:When|If) this card is (?:destroyed|sent to the (?:GY|Graveyard))[^,:;"]*?), (?!you can\b)(?=(?:inflict|destroy|draw|special summon|add|target|select|return|send|banish|gain|place|shuffle|take|both|each|your opponent|change)\b)(.)/i, (all, head, c) => `${head}: ${c.toUpperCase()}`);
+  return String(sentence || '')
+    // "When this card inflicts Battle Damage to your opponent's Life Points, your opponent discards 1 random card."
+    .replace(/^((?:When|If) this card inflicts (?:Battle Damage|battle damage) to (?:your opponent's Life Points|your opponent)(?: (?:by|with) a direct attack| by direct attack)?), (?!you can\b)(.)/i, (all, head, c) => `${head}: ${c.toUpperCase()}`).replace(/^((?:When|If) this card is (?:destroyed|sent to the (?:GY|Graveyard))[^,:;"]*?), (?!you can\b)(?=(?:inflict|destroy|draw|special summon|add|target|select|return|send|banish|gain|place|shuffle|take|both|each|your opponent|change)\b)(.)/i, (all, head, c) => `${head}: ${c.toUpperCase()}`);
 }
+// The fields an effect keeps from triggerOf's answer.
+export const triggerFields = (when) => (when ? Object.fromEntries(Object.entries(when).filter(([k, v]) => v && ['trigger', 'how', 'fromField', 'cause', 'byOpponent', 'fromHand', 'fromDeck', 'direct'].includes(k))) : {});
 export function triggerOf(sentence) {
   // "When this card is Synchro Summoned, you can ..." reads as "When this card is Synchro Summoned: ...".
   const s = colonTrigger(unmark(sentence || '').trim().replace(/^Once per turn,\s*/i, '')).replace(/^((?:When|If) this card [^,:;]*?), you can\s+/i, '$1: ');
@@ -774,6 +793,13 @@ export function triggerOf(sentence) {
   if (/^(?:When|If) this card is sent from (?:the|your) Deck to (?:the|your) (?:GY|Graveyard)(?: by a card effect)?:/i.test(s)) return { trigger: 'graveyard', fromDeck: true };
   if (/^(?:When|If) this card is banished(?: from the field)?:/i.test(s)) return { trigger: 'banished' };
   if (/^(?:When|If) this card destroys (?:an opponent's|a|your opponent's|1) monster by battle(?: and sends it to the (?:GY|Graveyard))?:/i.test(s)) return { trigger: 'battleKill' };
+  // D.D. Warrior Lady: "After damage calculation, when this card battles an opponent's monster:".
+  if (/^After damage calculation, (?:when|if) this card battles (?:an opponent's|a|your opponent's) monster:/i.test(s)) return { trigger: 'battled' };
+  // "When this card inflicts battle damage to your opponent (by a direct attack):" (Spirit Reaper's
+  // discard, Don Zaloog, Kycoo). A comma instead of the colon is the older wording.
+  if ((m = s.match(/^(?:When|If) this card inflicts (?:Battle Damage|battle damage) to (?:your opponent|your opponent's Life Points)( (?:by|with) a direct attack| by direct attack)?(?::|, (?!you can\b))/i))) {
+    return { trigger: 'battleDamage', ...(m[1] ? { direct: true } : {}) };
+  }
   if ((m = s.match(/^(?:When|If) this card is (Normal or Special|Normal or Flip|Normal|Special|Flip|Synchro|Xyz|Fusion|Ritual|Tribute) Summoned(?: successfully)?:/i))) {
     const how = { 'normal or special': 'any', 'normal or flip': 'normalOrFlip' }[m[1].toLowerCase()] || m[1].toLowerCase();
     return { trigger: 'summoned', how };
@@ -843,7 +869,9 @@ export function endPhaseReturn(card) {
 }
 
 // A step in words, with what it does to the monster afterwards.
-export function describeStep(step) {
+// Without the double space an empty "from" leaves (the monster it battled).
+export const describeStep = (...args) => describeStepText(...args).replace(/ {2,}/g, ' ').replace(/ ([,.])/g, '$1').trim();
+function describeStepText(step) {
   let s = describeStepOnly(step);
   if (step && step.optional && s) s = `You can ${/^Special Summon/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1)}`;
   if (step && step.zero) {
@@ -910,6 +938,13 @@ export function parseActions(card) {
   // "If this card is discarded to the GY: Special Summon it." (the Fableds, Wulf, the Dark World
   // monsters, Sinister Serpent): "it" is this card, where it is now.
   text = text.replace(/((?:^|\. |\n)(?:During your Standby Phase, if this card is in your (?:GY|Graveyard)|(?:When|If) this card is (?:discarded|sent from (?:the|your) (?:hand|Deck)|in your (?:GY|Graveyard))[^:]*): (?:You can )?)(Special Summon|add) it\b/gi, (all, head, verb) => `${head}${verb} this card`);
+  // Battle effects: "the monster it battled" (BATTLED) in "When this card destroys a monster by
+  // battle", "When this card inflicts battle damage" and "If this card is destroyed by battle".
+  text = text.replace(/((?:^|\. |\n)(?:When|If) this card (?:destroys (?:an opponent's|a|your opponent's|1) monster by battle|inflicts (?:Battle Damage|battle damage) to (?:your opponent|your opponent's Life Points)|is destroyed by battle(?: and sent to the (?:GY|Graveyard))?)[^.:]*[:,][^.]*|(?:^|\. |\n)After damage calculation, (?:when|if) this card battles (?:an opponent's|a|your opponent's) monster:[^.]*)/gi,
+    (sentence) => (/\btarget\b/i.test(sentence) ? sentence : sentence
+      .replace(/\b(?:the monster that destroyed (?:this card|it)|the monster (?:it|this card) battled|the destroyed monster|the attacking monster|that (?:destroyed )?monster)\b/gi, BATTLED))
+      // Kycoo: "target up to 2 monsters in their Graveyard" (their: your opponent's).
+      .replace(/\btheir (GY|Graveyard|hand|Deck)\b/g, "your opponent's $1"));
   // Power Bond: "..., and it gains ATK equal to its original ATK. During the End Phase of the turn
   // this card is activated, you take damage equal to the amount of ATK gained ..." (step.powerBond).
   text = text.replace(/(using monsters from your hand or field as Fusion Material), and it gains ATK equal to its original ATK\. During the End Phase of the turn this card is activated, you take damage equal to the amount of ATK gained from this effect at the time of the Summon\./i, '$1 ⟦powerbond⟧.');
@@ -1004,7 +1039,8 @@ export function parseActions(card) {
         const noAttack = more.findIndex((x) => SELF_NO_ATTACK.test(x));
         if (noAttack >= 0) { got.steps.push({ do: 'selfNoAttack' }); more.splice(noAttack, 1); }
         const note = [got.note, ...more].filter(Boolean).join(' ') || null;
-        effects.push({ text: unmark(`${chooser} ● ${bullet}`), steps: got.steps, note, from: usedFrom(`${chooser} ${bullet}`, card) });
+        // Don Zaloog: "When this card inflicts battle damage to your opponent: You can activate 1 of these effects."
+        effects.push({ text: unmark(`${chooser} ● ${bullet}`), steps: got.steps, note, from: usedFrom(`${chooser} ${bullet}`, card), ...triggerFields(triggerOf(chooser)) });
         if (note) left.push(note);
       } else left.push(`● ${bullet}`);
     }
@@ -1211,7 +1247,7 @@ export function parseActions(card) {
       // then (the duel screen), not from the Use Effect menu.
       const when = triggerOf(plain);
       const tributed = when && when.trigger === 'tributed';
-      const effect = { text: unmark(sentence), steps: got, note, from: tributed ? [] : usedFrom(sentence, card), ...(when ? { trigger: when.trigger, ...(when.how ? { how: when.how } : {}), ...(when.fromField ? { fromField: true } : {}), ...(when.cause ? { cause: when.cause } : {}), ...(when.byOpponent ? { byOpponent: true } : {}), ...(when.fromHand ? { fromHand: true } : {}), ...(when.fromDeck ? { fromDeck: true } : {}) } : {}) };
+      const effect = { text: unmark(sentence), steps: got, note, from: tributed ? [] : usedFrom(sentence, card), ...triggerFields(when) };
       if (/^Once per turn\b/i.test(plain)) effect.limit = { per: 'turn' };
       if (/^Once,? while this card is face-up on the field\b/i.test(plain)) effect.whileUp = true;
       const timing = timingOf(plain);
@@ -1240,6 +1276,8 @@ export function parseActions(card) {
 // ---- describing a step ----
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 function describeWhich(pick) {
+  if (pick.battled) return 'the monster it battled';
+  if (pick.random) return `${pick.n || 1} random card${(pick.n || 1) > 1 ? 's' : ''}`;
   const f = pick.filter;
   const words = [];
   if (f.other) words.push('other');
@@ -1275,6 +1313,8 @@ function describeWhich(pick) {
 }
 const ZONE_WORDS = { deck: 'Deck', extraDeck: 'Extra Deck', hand: 'hand', graveyard: 'graveyard', banished: 'banished cards', monsters: 'field', spelltraps: 'field' };
 function describeFrom(pick) {
+  if (pick.battled) return '';
+  if (pick.random) return "from your opponent's hand";
   const zones = [...new Set(pick.from.map((z) => ZONE_WORDS[z]))];
   const whose = pick.side === 'mine' ? 'your' : pick.side === 'theirs' ? "your opponent's" : 'either';
   if (zones.length === 1 && zones[0] === 'field') return pick.side === 'mine' ? 'you control' : pick.side === 'theirs' ? 'your opponent controls' : 'on the field';
@@ -1341,6 +1381,7 @@ function describeSimple(step) {
   }
   const which = describeWhich(step.pick);
   const from = describeFrom(step.pick);
+  if (step.pick.random && step.to === 'graveyard') return `Discard ${which} ${from}`;
   if (step.do === 'negate') return `Negate the effects of ${which} ${from}${step.untilEndOfTurn ? ' until the end of this turn' : ''}`;
   if (step.do === 'equipTo') return `Equip ${which} ${from} to this card`;
   if (step.do === 'unionEquip') return `Equip this card to ${which} ${from}`;
@@ -1386,6 +1427,23 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
   const pick = step.pick;
   if (!pick) return [];
   if (pick.self) return self ? [{ key: 'self', card: self.card, side: self.side, zone: self.zone, index: self.index }] : [];
+  // The monster this card battled (self.battled, from findTriggers), wherever it is now.
+  if (pick.battled) {
+    const b = self && self.battled;
+    if (!b) return [];
+    const board = b.side === 'mine' ? mine : theirs;
+    const row = b.zone === 'monsters' ? board && board.m1 : b.zone === 'graveyard' ? board && board.graveyard : null;
+    const here = row && (b.zone === 'monsters' ? cardIn(row[b.index]) : row[b.index]);
+    if (!here || here.id !== b.id || (b.zone === 'monsters' && !exists(here))) return [];
+    if (b.zone === 'monsters' && !step.cost && isUnaffected(here, { by: source, own: board, other: b.side === 'mine' ? theirs : mine })) return [];
+    return [{ key: `battled:${b.zone}:${b.index}`, card: here, side: b.side, zone: b.zone, index: b.index }];
+  }
+  // "1 random card from their hand": chosen at random.
+  if (pick.random) {
+    const hand = [...(((pick.side === 'mine' ? mine : theirs) || {}).hand || [])].map((card, index) => ({ key: `${pick.side}:hand:${card.id}:${index}`, card, side: pick.side, zone: 'hand', index }));
+    for (let i = hand.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [hand[i], hand[j]] = [hand[j], hand[i]]; }
+    return hand.slice(0, pick.n || 1);
+  }
   const out = [];
   const sides = pick.side === 'mine' ? [['mine', mine]] : pick.side === 'theirs' ? [['theirs', theirs]] : [['mine', mine], ['theirs', theirs]];
   const ok = (card) => matchesFilter(card, pick.filter) && !(pick.filter.faceUp && card.set) && !(pick.filter.faceDown && !card.set);
