@@ -9,6 +9,7 @@
 import { SPECIAL_FLIPS, SPECIAL_CARDS, normalSummonable, namedMaterials, virusTributes, virusHits } from '../shared/special-flips.js';
 import { FIELD_ONLY } from '../shared/card-actions.js';
 import { shuffle, DeckError } from './duelDecks.js';
+import { INFERNO, infernoProblem, claimedMoment, faceUpMonsters, summonableCopy } from '../shared/inferno.js';
 
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
 const on = (slot) => { const c = cardIn(slot); return c && c.exists ? c : null; };
@@ -453,6 +454,44 @@ function applySpecialCard({ name, room, mine, sides, meBoard, username, them, re
     if (!placed) toGrave([monster]);
     else { const zone = b.m1.findIndex((slot) => { const c = on(slot); return c && c.id === monster.id; }); if (zone >= 0 && turn) b.m1[zone] = { ...b.m1[zone], summonedTurn: turn }; }
     return { text: `${declared != null ? `${them} declared Level ${declared}; ` : ''}${username} excavated ${before.length + 1} card${before.length ? 's' : ''} and ${placed ? `Special Summoned ${monster.name}` : `had no room for ${monster.name}`}; the rest went to the graveyard` };
+  }
+  if (name === INFERNO) {
+    // When it can be used: shared/inferno.js. request.theirs: { index, id }, the monster your
+    // opponent picked (one at random if they didn't). Its condition was checked when it was
+    // activated; if it was answered and the monsters have moved since, as many as possible.
+    const moment = claimedMoment(room, meBoard, source.id);
+    if (!moment) throw new DeckError(409, infernoProblem(room, meBoard) || 'It can only be activated right after exactly 1 monster is Special Summoned to your field.');
+    const theirFaceUp = faceUpMonsters(room, theirSide.board);
+    const picked = request.theirs && theirFaceUp.find((x) => x.index === request.theirs.index && x.card.id === request.theirs.id);
+    const theirMonster = picked || (theirFaceUp.length ? theirFaceUp[Math.floor(random() * theirFaceUp.length)] : null);
+    room.duel = { ...(room.duel || {}), summonMoment: null };
+    const freeOf = (sb) => (sb.m1 || []).findIndex((slot, i) => i >= 1 && i <= 5 && !on(slot));
+    const callCopies = (side, name) => {
+      const sb = room[side.board];
+      const placed = [];
+      const take = (list) => {
+        const kept = [];
+        for (const c of list || []) {
+          if (summonableCopy(c, name) && freeOf(sb) >= 0) {
+            const zone = freeOf(sb);
+            sb.m1 = [...sb.m1];
+            sb.m1[zone] = { ...fromDeck(c), exists: true, set: false, defensePosition: false, user: side.user, specialSummoned: true, ...(turn ? { summonedTurn: turn } : {}) };
+            placed.push(c);
+          } else kept.push(c);
+        }
+        return kept;
+      };
+      sb.hand = take(sb.hand);
+      const before = placed.length;
+      const deckLeft = take(side.deck.mainDeck);
+      side.deck.mainDeck = placed.length > before ? shuffle(deckLeft, random) : deckLeft;
+      sb.graveyard = take(sb.graveyard);
+      return placed;
+    };
+    const ours = callCopies(sides[0], moment.name);
+    const theirsPlaced = theirMonster ? callCopies(theirSide, theirMonster.card.name) : [];
+    const said = (who, list, n) => (list.length ? `${who} Special Summoned ${list.length} more ${n}` : `${who} had no more ${n} to Special Summon`);
+    return { text: `${said(username, ours, moment.name)}; ${theirMonster ? `${them} chose ${theirMonster.card.name}: ${said(them, theirsPlaced, theirMonster.card.name)}` : `${them} had no face-up monster`}` };
   }
   if (name === 'Elemental HERO Prisma') {
     const fusion = mine.extraDeck.find((c) => c.id === request.fusionId);
