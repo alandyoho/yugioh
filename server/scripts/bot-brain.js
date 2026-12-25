@@ -292,7 +292,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       done.push(step);
       continue;
     }
-    if (step.do === 'counter' || step.do === 'uncounter' || step.do === 'needCounters') {
+    if ((step.do === 'counter' && !step.pick) || step.do === 'uncounter' || step.do === 'needCounters') {
       if (counterProblem({ mine, steps: [step], self })) return null;
       const r = applyStep({ mine, theirs, step, picks: [], me, opponent, turn, self });
       mine = r.mine;

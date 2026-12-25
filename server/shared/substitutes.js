@@ -91,6 +91,8 @@ export function substituteFor(boards, at, card, cause) {
   }
   if (own && works(own) && own.kind === 'detach' && ((card.xyzMaterials || []).length > 0)) return { kind: 'detach' };
   if (own && works(own) && own.kind === 'counter' && Number(card.counters) > 0) return { kind: 'counter' };
+  // A counter another card placed on it to protect it (Card Guard, Magic Reflector), whatever destroys it.
+  if (card.counterShield && Number(card.counters) > 0) return { kind: 'counter' };
   return null;
 }
 

@@ -795,7 +795,8 @@ class DraggableDuelingRoomPage extends Component {
                 }
                 // Tokens (Scapegoat): placed in the free Monster Zones, in the position the card says or one you choose.
                 // Counters (server/shared/counters.js): placed on or taken off this card (or your cards).
-                if (step.do === "counter" || step.do === "uncounter" || step.do === "needCounters") {
+                // A counter placed on a card you choose (Apprentice Magician) is picked like any other step.
+                if ((step.do === "counter" && !step.pick) || step.do === "uncounter" || step.do === "needCounters") {
                     const r = applyStep({ mine, theirs, step, picks: [], me, opponent: them, turn: this.state.duel && this.state.duel.turn, self })
                     if (step.do !== "needCounters") await this.writeBoards(r.mine, r.theirs, { mine, theirs })
                     mine = r.mine
