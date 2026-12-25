@@ -11,7 +11,10 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "updates": {
-      "fallbackToCacheTimeout": 0
+      "enabled": true,
+      "url": "https://pi-homelab.tail1feb67.ts.net/updates/manifest",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 3000
     },
     "assetBundlePatterns": [
       "**/*"
@@ -60,6 +63,7 @@
         }
       ]
     ],
-    "userInterfaceStyle": "light"
+    "userInterfaceStyle": "light",
+    "runtimeVersion": "1"
   }
 }
