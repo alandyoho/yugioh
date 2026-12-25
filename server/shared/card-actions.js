@@ -52,7 +52,7 @@ import { HAND_TRAPS, isHandTrap, handTrapEffect } from './hand-traps.js';
 import { isCreatureSwap, creatureSwapEffect } from './creature-swap.js';
 import { isUnion, unionEffects, UNION_SENTENCE, namedOrListed } from './unions.js';
 import { replaceDestruction, withoutSubstitutes, SUBSTITUTE_SENTENCES } from './substitutes.js';
-import { maxCounters, counterRules } from './counters.js';
+import { maxCounters, counterRules, counterKind } from './counters.js';
 import { canBeTargeted, isUnaffected, tributeBlock, controlCanSwitch } from './restrictions.js';
 
 const RACES = ['Aqua', 'Beast-Warrior', 'Beast', 'Dinosaur', 'Divine-Beast', 'Dragon', 'Fairy', 'Fiend', 'Fish',
@@ -200,6 +200,13 @@ export function parseWhich(text) {
   return out;
 }
 
+// Can this card have this kind of counter: its text puts them on itself or takes them off itself
+// ("place 1 Spell Counter on this card", "remove 3 Spell Counters from this card"), not on others.
+function holdsCounters(card, kind) {
+  if (counterKind(card) !== kind) return false;
+  const k = kind.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`\\b${k} Counters?(?: \\(max\\.? \\d+\\))? (?:on|from) (?:it|this card)\\b|\\b${k} Counters? (?:are )?on (?:it|this card)\\b`, 'i').test(String(card.desc || ''));
+}
 export function matchesFilter(card, filter = {}) {
   if (!card) return false;
   const type = card.type || '';
@@ -210,6 +217,8 @@ export function matchesFilter(card, filter = {}) {
   if (filter.kind === 'spelltrap' && monster) return false;
   if (filter.sub && (filter.kind === 'spell' || filter.kind === 'trap') && card.race !== filter.sub) return false;
   if (filter.except && card.name === filter.except) return false;
+  // "a card that you can place a Spell Counter on": its text uses that kind, and it isn't full.
+  if (filter.holdsCounter && !(holdsCounters(card, filter.holdsCounter) && (Number(card.counters) || 0) < maxCounters(card))) return false;
   if (filter.names && !filter.names.includes(card.name)) return false;
   if (filter.nameOrMaterial && !namedOrListed(card, filter.nameOrMaterial)) return false;
   if (filter.specialSummoned && !card.specialSummoned) return false;
@@ -429,6 +438,18 @@ function plainClause(c, target) {
   // or "from your field" (a cost), "Tribute this card with 3 Spell Counters on it", "send this
   // card with 2 or more Greed Counters to the GY" (it needs that many).
   const KIND = "(?:[A-Z][\\w'-]*(?:[ -][A-Z][\\w'-]*)? )?[Cc]ounters?";
+  // "place 1 Spell Counter on that target" (Apprentice Magician): on the card chosen; "on it"
+  // after a target is that card too.
+  if ((m = c.match(new RegExp(`^place (\\d+|an?|one|two|three|four|five) ${KIND} on (that target|that card|that monster|it)$`, 'i'))) && (target || !/^it$/i.test(m[2]))) {
+    return target && target.from.every((z) => z === 'monsters' || z === 'spelltraps') ? { do: 'counter', n: (NUMBERS[m[1].toLowerCase()] || Number(m[1])), pick: { ...target, target: true } } : null;
+  }
+  // Magical Plant Mandragola: "place 1 Spell Counter on each face-up card on the field that you can
+  // place a Spell Counter on" (every one); "on a face-up card you control that ..." (1 you choose).
+  if ((m = c.match(new RegExp(`^place (\\d+|an?|one|two|three|four|five) ${KIND} on (each|a|1) (face-up card on the field|face-up card you control|face-up card your opponent controls) that you can place an? ([A-Z][\\w'-]*(?:[ -][A-Z][\\w'-]*)?) Counter on$`, 'i')))) {
+    const each = /^each$/i.test(m[2]);
+    const pick = pickOf(`${each ? 'all' : '1'} ${m[3].replace(/^face-up card/, each ? 'face-up cards' : 'face-up card')}`, null);
+    return pick ? { do: 'counter', n: (NUMBERS[m[1].toLowerCase()] || Number(m[1])), pick: { ...pick, filter: { ...pick.filter, holdsCounter: m[4] } } } : null;
+  }
   if ((m = c.match(new RegExp(`^place (\\d+|an?|one|two|three|four|five) ${KIND} on (?:it|this card)$`, 'i')))) return { do: 'counter', n: (NUMBERS[m[1].toLowerCase()] || Number(m[1])) };
   if ((m = c.match(new RegExp(`^remove (\\d+|an?|one|two|three|four|five) ${KIND} from (it|this card|your (?:side of the )?field|a card you control|cards you control)$`, 'i')))) {
     return { do: 'uncounter', n: (NUMBERS[m[1].toLowerCase()] || Number(m[1])), from: /^(it|this card)$/i.test(m[2]) ? 'self' : 'field', cost: true };
@@ -764,6 +785,9 @@ function targetOf(raw) {
     const a = pickOf(two[1], null), b = pickOf(two[2], null);
     return a && b ? { ...a, both: [a, b] } : null;
   }
+  // Apprentice Magician: "Target 1 face-up card on the field that you can place a Spell Counter on".
+  const holds = m[1].match(/\s+that you can place an? ([A-Z][\w'-]*(?:[ -][A-Z][\w'-]*)?) Counter on$/);
+  if (holds) { const p = pickOf(m[1].slice(0, holds.index), null); return p ? { ...p, filter: { ...p.filter, holdsCounter: holds[1] } } : null; }
   // "Target 1 Flip Effect Monster in your Graveyard, except this card" (Night Assailant).
   const notSelf = /,?\s+except this card$/i;
   if (notSelf.test(m[1])) { const p = pickOf(m[1].replace(notSelf, ''), null); return p ? { ...p, notSelf: true } : null; }
@@ -1159,7 +1183,7 @@ export function parseActions(card) {
   const sentences = text.split(/(?<=\.)\s+(?=[A-Z●"])/).map((s) => s.trim()).filter(Boolean)
     .filter((s) => !/^You can only (?:use (?!this effect of)|activate)|^Once per turn\.?$|^You can only control 1|^Cannot be Normal Summoned\/Set\.?$|^You can only Special Summon .* once per turn/i.test(s));
   const effects = union ? [...union.effects] : [];
-  const left = [];
+  let left = [];
   // Counters placed by themselves are the server's (counters.js: applyCounterRule).
   const byServer = new Set(counterRules(card).length ? sentences.filter((x) => /^Each time\b.*\bplace\b.*\bcounters?\b/i.test(x)) : []);
   const CHOOSE = /^(?:you can )?(?:activate|apply|use|choose) (?:1|one|either|1 of the following|1 of these)(?: of (?:these|the following)(?: effects?)?| effect)?[.;:]?$/i;
@@ -1448,6 +1472,14 @@ export function parseActions(card) {
   }
   effects.forEach((e, i) => { if (e.limit) e.limit.index = i; });
   for (const e of effects) e.text = e.text.replace(/⟦may⟧ ?([A-Z])/g, (all, c) => `You can ${c.toLowerCase()}`);
+  // Card Guard, Magic Reflector: the counter placed on the chosen card is removed instead of that
+  // card being destroyed (substitutes.js reads card.counterShield).
+  const SHIELD = /\bif (?:it|that card) would ever be destroyed, remove (?:1 [A-Za-z-]+ Counter|the counter) (?:from it )?instead\b/i;
+  if (SHIELD.test(String(card.desc || ''))) {
+    const placing = effects.flatMap((e) => e.steps).filter((st) => st.do === 'counter' && st.pick);
+    placing.forEach((st) => { st.shield = true; });
+    if (placing.length) left = left.filter((t) => !SHIELD.test(t));
+  }
   const result = { effects, steps: effects.flatMap((e) => e.steps), left };
   cache.set(key, result);
   return result;
@@ -1529,7 +1561,7 @@ function describePlain(step) {
   if (step.do === 'returnControl') return 'Return every monster on the field to its owner';
   if (step.give) return `Give control of ${describeWhich(step.pick)} ${describeFrom(step.pick)} to your opponent`;
   if (step.do === 'lasting') return `${step.text}, while this card is face-up`;
-  if (step.do === 'counter') return `Place ${plural(step.n, 'counter')} on this card`;
+  if (step.do === 'counter') return `Place ${plural(step.n, 'counter')} on ${step.pick ? `${describeWhich(step.pick)} ${describeFrom(step.pick)}${step.pick.filter.holdsCounter ? ` that can have ${step.pick.filter.holdsCounter} Counters` : ''}` : 'this card'}`;
   if (step.do === 'uncounter') return `Remove ${plural(step.n, 'counter')} from ${step.from === 'self' ? 'this card' : 'your cards'}`;
   if (step.do === 'needCounters') return `This card needs ${step.n} or more counters on it`;
   if (step.do === 'token') {
@@ -1813,6 +1845,19 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
         boards.mine[best.row][best.index] = { ...here, counters: best.n - take };
         left -= take;
         result.moved += take;
+      }
+      return { mine: boards.mine, theirs: boards.theirs, ...result };
+    }
+    // On the cards chosen (Apprentice Magician), up to each one's maximum.
+    if (step.do === 'counter' && step.pick) {
+      for (const p of picks || []) {
+        const row = ROW[p.zone];
+        const card = row && cardIn(boards[p.side][row][p.index]);
+        if (!exists(card)) continue;
+        const have = Number(card.counters) || 0;
+        const counters = have + Math.max(0, Math.min(step.n, maxCounters(card) - have));
+        boards[p.side][row][p.index] = { ...card, counters, ...(step.shield ? { counterShield: true } : {}) };
+        result.moved += counters - have;
       }
       return { mine: boards.mine, theirs: boards.theirs, ...result };
     }
