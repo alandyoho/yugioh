@@ -709,7 +709,7 @@ class DraggableDuelingRoomPage extends Component {
             let asked = chained
             for (const [stepIndex, written] of effect.steps.entries()) {
                 // "up to the number of HERO monsters you control": counted now.
-                const step = withCount(written, mine)
+                const step = withCount(written, mine, lastPicks)
                 stepsDone = stepIndex
                 // Costs paid: the other player may now negate it (Solemn Judgment, Magic Jammer...).
                 if (!asked && !step.cost && step.do !== "lasting") {

@@ -233,7 +233,7 @@ export function coverageOf(card) {
     return !!response || parseStatEffects(piece).length > 0 || parseTemporaryBoosts(piece).length > 0 || acts.effects.length > 0;
   };
   if (card.race === 'Ritual' && /Spell/.test(card.type || '') && parts.some((p) => RITUAL_USE.test(p))) handled.push('Ritual Summon: the duel screen asks for the Tributes it names');
-  const rest = handled.length && !response ? parts.filter((s, i) => !covered(s, i) && !(STAT.test(s) && parts.some(covered))) : [];
+  const rest = handled.length && !response ? parts.filter((s, i) => !covered(s, i) && !(STAT.test(s) && !/\bLife Points\b|\bLP\b/.test(s) && parts.some(covered))) : [];
   // Material lines ("2 Level 4 monsters") and summoning conditions aren't effects to carry out.
   const leftover = rest.filter((s) => kindsOf(s).length && !/^\d+ (?:Level|\+|"|[A-Z])/.test(s) && !/^Equip only to/i.test(s));
   // What's left of a sentence the app carries out (", but banish it during the End Phase").

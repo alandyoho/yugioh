@@ -304,8 +304,8 @@ const STAT_WHO = /^(this card|it|that target|that monster|that face-up monster|t
 const STAT_UNTIL = /,?\s*until the (?:end of (?:this|the) turn|End Phase(?: of this turn)?)$/i;
 function statClause(c, target) {
   if (!/\b(?:ATK|DEF)\b/.test(c) || /\bfor (?:each|every)\b|equal to|damage|battle|original ATK and DEF|\bx\b/i.test(c)) return undefined;
-  const thisTurn = STAT_UNTIL.test(c) || /^(?:until the end of (?:this|the) turn|this turn),/i.test(c) ? 'turn' : null;
-  const body = c.replace(STAT_UNTIL, '').replace(/^(?:until the end of (?:this|the) turn|this turn),\s*/i, '').replace(/\b(?:currently|now)\s+(?=control|on the field)/gi, '');
+  const thisTurn = STAT_UNTIL.test(c) || /^(?:until the end of (?:this|the) turn|until the End Phase|this turn),/i.test(c) ? 'turn' : null;
+  const body = c.replace(STAT_UNTIL, '').replace(/^(?:until the end of (?:this|the) turn|until the End Phase|this turn),\s*/i, '').replace(/\b(?:currently|now)\s+(?=control|on the field)/gi, '');
   const stats = (w) => ({ atk: /ATK/i.test(w), def: /DEF/i.test(w) });
   const who = (w) => {
     if (/^this card/i.test(w)) return { self: true };
@@ -337,6 +337,11 @@ function statClause(c, target) {
     const st = stats(which);
     return { do: 'stats', ...w, set: { ...(st.atk ? { atk: value } : {}), ...(st.def ? { def: value } : {}) }, until: thisTurn };
   }
+  // Elemental HERO Gaia: "its ATK is halved and this card gains the same amount of ATK".
+  if ((m = body.match(/^(its|that target's) ATK is halved,? and this card gains (?:the same amount of ATK|ATK equal to the (?:amount|ATK) lost)$/i))) {
+    const w = who('it'); if (!w || !w.pick) return null;
+    return { do: 'stats', ...w, set: { atk: 'half' }, until: thisTurn, selfGainsLost: true };
+  }
   // "halve its ATK", "its ATK is halved"
   if ((m = body.match(/^(?:halve (its|that target's|this card's) (ATK|DEF)|(its|that target's|this card's) (ATK|DEF) is halved)$/i))) {
     const owner = m[1] || m[3];
@@ -356,6 +361,22 @@ function clause(raw, target) {
     const w = parseWhich(`1 ${cm[3].replace(/\bmonsters\b/, 'monster').replace(/\bCards\b/, 'Card')}`);
     const step = w && clause(`${cm[1]} up to 5 ${cm[2].replace(/^Spells\/Traps\b/i, 'Spell/Trap Cards')}${cm[4]}${cm[5]}`, target);
     if (step && !Array.isArray(step) && step.pick && step.pick.upTo) return { ...step, pick: { ...step.pick, countOf: { filter: w.filter, text: cm[3] } } };
+  }
+  // Mask Change: "if it left the field by this effect, Special Summon 1 "Masked HERO" monster from
+  // your Extra Deck with the same Attribute that the sent monster had": only if the card went
+  // (ifDone), and only that Attribute (pick.attributeOfLast, worked out by withCount).
+  const same = c.match(/^if it left the field by this effect, (special summon 1 .+? from your extra deck) with the same attribute (?:that|as) the sent monster(?: had when it was on the field)?$/i);
+  if (same) {
+    const step = clause(same[1], target);
+    return step && !Array.isArray(step) && step.pick ? { ...step, ifDone: true, pick: { ...step.pick, attributeOfLast: true } } : null;
+  }
+  // Hero Blast: "then if your opponent controls any monsters with ATK less than or equal to that
+  // target's ATK, destroy 1 of them": 1 of theirs with ATK up to the card chosen before
+  // (pick.atkOfLast, worked out by withCount); with none, nothing happens.
+  const upTo = c.match(/^if your opponent controls any (face-up )?monsters? with ATK less than or equal to (?:that target's|its|that monster's|that card's) ATK, (destroy|banish|return) 1 of them(?: to the hand)?$/i);
+  if (upTo) {
+    const step = clause(`${upTo[2]} 1 ${upTo[1] || ''}monster your opponent controls${/return/i.test(upTo[2]) ? ' to the hand' : ''}`, target);
+    return step && !Array.isArray(step) && step.pick ? { ...step, pick: { ...step.pick, atkOfLast: true } } : null;
   }
   // ", except this card": the step can't pick the card being used.
   const notSelf = /,?\s+except this card,?(?=\s|$)/i;
@@ -558,6 +579,10 @@ function plainClause(c, target) {
   }
   // "Send 1 monster from your Deck to the GY"
   if ((m = c.match(/^send (.+?) to the (?:GY|Graveyard)$/i))) {
+    // "send that target to the GY" (Mask Change).
+    // Only the pronoun: "send that target to the Graveyard, and send 1 random card ..." (Ruthless
+    // Denial) isn't one clause it can read.
+    if (PRONOUN.test(m[1])) return target && new RegExp(`${PRONOUN.source.replace(/\\b$/, '')}$`, 'i').test(m[1]) && target.from.every((z) => z === 'monsters' || z === 'spelltraps') ? { do: 'move', pick: { ...target, target: true }, to: 'graveyard' } : null;
     const pick = selfPick(m[1]) || pickOf(m[1]);
     return pick ? { do: 'move', pick, to: 'graveyard' } : null;
   }
@@ -1477,6 +1502,9 @@ function describeWhich(pick) {
 const ZONE_WORDS = { deck: 'Deck', extraDeck: 'Extra Deck', hand: 'hand', graveyard: 'graveyard', banished: 'banished cards', monsters: 'field', spelltraps: 'field' };
 function describeFrom(pick) {
   if (pick.battled) return '';
+  if (pick.attributeOfLast) return `${describeFrom({ ...pick, attributeOfLast: false })} with the same Attribute as the sent monster`;
+  // Hero Blast: after where it is.
+  if (pick.atkOfLast) return `${describeFrom({ ...pick, atkOfLast: false })} with ATK up to that card's`;
   if (pick.random) return "from your opponent's hand";
   const zones = [...new Set(pick.from.map((z) => ZONE_WORDS[z]))];
   const whose = pick.side === 'mine' ? 'your' : pick.side === 'theirs' ? "your opponent's" : 'either';
@@ -1516,7 +1544,7 @@ function describePlain(step) {
       : [step.atk && step.def && step.atk === step.def ? `${step.atk > 0 ? 'gains' : 'loses'} ${Math.abs(step.atk)} ATK and DEF`
         : [step.atk ? `${step.atk > 0 ? 'gains' : 'loses'} ${Math.abs(step.atk)} ATK` : '', step.def ? `${step.def > 0 ? 'gains' : 'loses'} ${Math.abs(step.def)} DEF` : ''].filter(Boolean).join(' and ')][0];
     const verb = step.pick && step.pick.all ? change.replace(/\b(gain|lose)s\b/g, '$1') : change;
-    return `${whom.charAt(0).toUpperCase()}${whom.slice(1)}: ${verb}${step.until ? ' until the end of this turn' : ''}`;
+    return `${whom.charAt(0).toUpperCase()}${whom.slice(1)}: ${verb}${step.selfGainsLost ? ', and this card gains the same amount of ATK' : ''}${step.until ? ' until the end of this turn' : ''}`;
   }
   if (step.do === 'gain') return `This card gains ${step.stat.toUpperCase()} equal to the total ${step.totalOf.toUpperCase()} of ${describeWhich(step.pick)} ${describeFrom(step.pick)}`;
   if (step.do === 'level') return `The Levels of all ${step.ofWords} monsters on the field become the Level of ${describeWhich(step.pick)} ${describeFrom(step.pick)}, until the End Phase`;
@@ -1717,10 +1745,12 @@ const zeroed = (step, turn) => (!step.zero ? {} : {
 const ROW = { monsters: 'm1', spelltraps: 'st' };
 // A monster after a 'stats' step: gained (lasting), gainedTurn { turn, atk, def } or setStats
 // { atk, def, turn } ("becomes"; half of its ATK now, or of its original ATK).
+// A monster's ATK or DEF as the stats steps see it (equips and field cards aside).
+const statNow = (card, k, when) => (Number(card[k]) || 0) + (Number(card.gained && card.gained[k]) || 0) + (card.gainedTurn && card.gainedTurn.turn === when ? Number(card.gainedTurn[k]) || 0 : 0);
 function changeStats(card, step, turn) {
   const when = step.until ? (turn || true) : null;
   if (step.set) {
-    const now = (k) => (Number(card[k]) || 0) + (Number(card.gained && card.gained[k]) || 0) + (card.gainedTurn && card.gainedTurn.turn === when ? Number(card.gainedTurn[k]) || 0 : 0);
+    const now = (k) => statNow(card, k, when);
     const value = (k, v) => (v === 'half' ? Math.ceil(now(k) / 2) : v === 'halfOriginal' ? Math.ceil((Number(card[k]) || 0) / 2) : Number(v) || 0);
     const set = { ...(card.setStats || {}), turn: when };
     for (const [k, v] of Object.entries(step.set)) set[k] = value(k, v);
@@ -1858,11 +1888,21 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
   if (step.do === 'stats') {
     const at = step.pick ? picks.filter((p) => p.zone === 'monsters').map((p) => ({ side: p.side, index: p.index }))
       : self && self.zone === 'monsters' ? [{ side: self.side || 'mine', index: self.index }] : [];
+    let lost = 0;
     for (const t of at) {
       const here = cardIn(boards[t.side].m1[t.index]);
       if (!exists(here) || here.set) continue;
+      const when = step.until ? (turn || true) : null;
+      const before = statNow(here, 'atk', when);
       boards[t.side].m1[t.index] = changeStats(here, step, turn);
+      lost += Math.max(0, before - Math.ceil(before / 2));
       result.moved++;
+    }
+    // "and this card gains the same amount of ATK" (Elemental HERO Gaia).
+    if (step.selfGainsLost && lost && self && self.zone === 'monsters') {
+      const side = self.side || 'mine';
+      const me = cardIn(boards[side].m1[self.index]);
+      if (exists(me) && !me.set) boards[side].m1[self.index] = changeStats(me, { atk: lost, def: 0, until: step.until }, turn);
     }
     return { mine: boards.mine, theirs: boards.theirs, ...result };
   }
@@ -2055,7 +2095,17 @@ export function needsProblem(effect, mine) {
 
 // A step whose number is "up to the number of X you control" (pick.countOf): the same step with
 // that number now (face-up cards in your Monster and Spell & Trap Zones).
-export function withCount(step, mine) {
+export function withCount(step, mine, lastPicks = []) {
+  // "the same Attribute that the sent monster had" (Mask Change): the card chosen before.
+  if (step && step.pick && step.pick.attributeOfLast) {
+    const before = lastPicks[0] && lastPicks[0].card;
+    step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, attribute: (before && before.attribute) || 'none' } } };
+  }
+  // "ATK less than or equal to that target's ATK" (Hero Blast): the card chosen before.
+  if (step && step.pick && step.pick.atkOfLast) {
+    const before = lastPicks[0] && lastPicks[0].card;
+    step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, atkMax: before ? Number(before.atk) || 0 : -1 } } };
+  }
   const of = step && step.pick && step.pick.countOf;
   if (!of) return step;
   const yours = ['m1', 'st'].flatMap((row) => ((mine && mine[row]) || []).map(cardIn)).filter((c) => exists(c) && !c.set && matchesFilter(c, of.filter));
