@@ -430,7 +430,7 @@ function dropClientReturning(previous, next) {
 
 // duel.noDamage, duel.viruses and duel.handSwap are the server's (server/src/special-effects.js):
 // a phone's changes to them are dropped.
-const SERVER_DUEL_FIELDS = ['noDamage', 'viruses', 'handSwap', 'extraNormal', 'skipDraws', 'endDiscard'];
+const SERVER_DUEL_FIELDS = ['noDamage', 'viruses', 'handSwap', 'extraNormal', 'skipDraws', 'endDiscard', 'reveal'];
 function dropServerFields(previous, next) {
   if (!next || !next.duel) return next;
   const was = (previous && previous.duel) || {};

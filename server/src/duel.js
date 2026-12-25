@@ -218,6 +218,7 @@ const EVENTS = {
   responded: (by) => `${by} responded to the attack.`,
   continued: () => 'The attack continued.',
   stopped: (by) => `${by} stopped the attack.`,
+  fizzled: (by, e) => `${e.name || 'The card'} had no effect: the attack it answered was over.`,
   manual: (by) => `${by} chose to resolve the attack by hand.`,
   cancelled: (by) => `${by} called off the attack.`,
   damageStep: (by) => `${by} can use a card in the Damage Step.`,

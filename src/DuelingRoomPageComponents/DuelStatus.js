@@ -51,10 +51,22 @@ export default class DuelStatus extends Component {
 
     openMenu = () => {
         const finished = !!(this.props.duel && this.props.duel.result)
-        const options = ["Replay Last Turn", "Duel Log", ...(finished ? [] : ["Surrender"]), "Cancel"]
+        const asking = !!this.props.alwaysAsk
+        const windows = asking ? "Response Windows: Always Ask" : "Response Windows: When I Can Respond"
+        const options = ["Replay Last Turn", "Duel Log", ...(this.props.onAlwaysAsk ? [windows] : []), ...(finished ? [] : ["Surrender"]), "Cancel"]
         showActionSheet({ options, cancelButtonIndex: options.length - 1, destructiveButtonIndex: finished ? undefined : options.indexOf("Surrender"), tintColor: colors.accent }, (index) => {
             if (options[index] === "Replay Last Turn") this.props.onReplay && this.props.onReplay()
             if (options[index] === "Duel Log") this.setState({ logVisible: true })
+            if (options[index] === windows) {
+                // "Always ask": every card your opponent activates, and every monster they Summon,
+                // waits for your answer, even when you have nothing to respond with (as in the
+                // real game, so a window opening doesn't tell them you hold a response).
+                Alert.alert("Response Windows", "When should you get the chance to respond to your opponent's cards and Summons?", [
+                    { text: "When I Can Respond", onPress: () => this.props.onAlwaysAsk(false) },
+                    { text: "Always Ask", onPress: () => this.props.onAlwaysAsk(true) },
+                    { text: "Cancel", style: "cancel" },
+                ])
+            }
             if (options[index] === "Surrender") {
                 Alert.alert("Surrender?", "Your opponent wins the duel.", [
                     { text: "Cancel", style: "cancel" },
