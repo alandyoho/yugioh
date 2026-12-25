@@ -362,6 +362,25 @@ export function currentStats(room, board, index) {
     result.def += num(gained.def);
     result.changes.push({ name: monster.name, atk: num(gained.atk), def: num(gained.def) });
   }
+  // "Its ATK becomes 0" and the like (card.setStats, until the end of its turn if turn is set),
+  // then "gains 500 ATK until the end of this turn" (card.gainedTurn), from card-actions.js.
+  const turnNow = room?.duel?.turn;
+  const live = (t) => t == null || t === true || t === turnNow;
+  const set = monster.setStats;
+  if (set && live(set.turn)) {
+    for (const k of ['atk', 'def']) {
+      if (set[k] == null) continue;
+      const by = num(set[k]) - result[k];
+      result[k] = num(set[k]);
+      result.changes.push({ name: monster.name, atk: k === 'atk' ? by : 0, def: k === 'def' ? by : 0 });
+    }
+  }
+  const forTurn = monster.gainedTurn;
+  if (forTurn && forTurn.turn != null && live(forTurn.turn) && (num(forTurn.atk) || num(forTurn.def))) {
+    result.atk += num(forTurn.atk);
+    result.def += num(forTurn.def);
+    result.changes.push({ name: monster.name, atk: num(forTurn.atk), def: num(forTurn.def), until: 'turn' });
+  }
   // A monster it equipped to itself (Thousand-Eyes Restrict, Relinquished, Destiny HERO - Plasma).
   const equipped = equipMonsterOf(room, board, monster);
   if (equipped) {
