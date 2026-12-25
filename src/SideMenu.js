@@ -6,6 +6,7 @@ import { unregisterPushNotifications } from "./utils/pushNotifications"
 import defaultAvatarImage from "../assets/default-image.jpg"
 import Icon from '@expo/vector-icons/Feather'
 import { colors } from './ui/theme';
+import { codeVersion } from "./utils/appUpdates"
 
 // The slide-out menu. On the home page: the player at the top (tap for Profile), then
 // Friends and Preferences, with Log Out kept apart at the bottom. Elsewhere it holds one way back.
@@ -59,6 +60,8 @@ export default class CustomSideMenu extends Component {
                     <View style={{ flex: 1 }} />
                     <View style={styles.divider} />
                     {this.renderRow({ icon: "log-out", label: "Log Out", onPress: this.logOut, danger: true })}
+                    {/* Which code this phone runs: over-the-air updates (utils/appUpdates.js). */}
+                    <Text style={[styles.subtle, { marginHorizontal: 8, marginTop: 4 }]}>{codeVersion()}</Text>
                 </View>
             )
         }

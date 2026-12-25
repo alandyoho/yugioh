@@ -8,6 +8,7 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PortalHost } from './src/components/Portal';
+import { UpdateBanner } from './src/utils/appUpdates';
 
 import userReducer from './src/reducer';
 import { HomePage } from './src';
@@ -107,6 +108,8 @@ export default function App() {
               <RootStack.Screen name="Auth" component={AuthFlow} />
             </RootStack.Navigator>
           </NavigationContainer>
+          {/* "A new version is ready": over-the-air updates (src/utils/appUpdates.js). */}
+          <UpdateBanner />
           </PortalHost>
         </Provider>
       </SafeAreaProvider>
