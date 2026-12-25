@@ -33,3 +33,12 @@ test('Daigusto Phoenix: detach, and a WIND monster attacks twice this turn', () 
   assert.equal(attacksAllowed(card, { turn: 5 }), 2);
   assert.equal(attacksAllowed(card, { turn: 6 }), 1);
 });
+
+test('detach, then target; and negate "until the End Phase"', () => {
+  const lancer = parseActions({ id: 25853045, name: 'Black Ray Lancer', type: 'XYZ Monster', desc: '2 Level 3 WATER monsters\nOnce per turn: You can detach 1 Xyz Material from this card to target 1 face-up monster on the field; negate that target\'s effects until the End Phase.' });
+  assert.deepEqual(lancer.left, []);
+  assert.deepEqual(lancer.effects[0].steps.map((s) => s.do), ['detach', 'negate']);
+  const then = parseActions({ id: 1, name: 'Then Target Test', type: 'XYZ Monster', desc: '2 Level 4 monsters\nYou can detach 1 Xyz Material from this card, then target 1 face-up monster your opponent controls; negate its effects until the end of this turn.' });
+  assert.deepEqual(then.left, []);
+  assert.deepEqual(then.effects[0].steps.map((s) => s.do), ['detach', 'negate']);
+});
