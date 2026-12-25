@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseActions, applyStep } from '../shared/card-actions.js';
+import { parseActions, applyStep, candidates } from '../shared/card-actions.js';
 import { currentStats } from '../shared/stats.js';
 import { attacksAllowed } from '../shared/restrictions.js';
 
@@ -41,4 +41,17 @@ test('detach, then target; and negate "until the End Phase"', () => {
   const then = parseActions({ id: 1, name: 'Then Target Test', type: 'XYZ Monster', desc: '2 Level 4 monsters\nYou can detach 1 Xyz Material from this card, then target 1 face-up monster your opponent controls; negate its effects until the end of this turn.' });
   assert.deepEqual(then.left, []);
   assert.deepEqual(then.effects[0].steps.map((s) => s.do), ['detach', 'negate']);
+});
+
+test('a monster effect can target the monster itself; a Spell being used cannot', () => {
+  const phoenix = mon('Daigusto Phoenix', 2766877, { attribute: 'WIND', type: 'XYZ Monster', desc: PHOENIX, xyzMaterials: [mon('Ronintoadin', 1)] });
+  const mine = { m1: row({ 3: phoenix }), st: row({}), hand: [], graveyard: [] };
+  const theirs = { m1: row({}), st: row({}), hand: [], graveyard: [] };
+  const twice = parseActions(phoenix).effects[0].steps[1];
+  const self = { side: 'mine', zone: 'monsters', index: 3, card: phoenix };
+  assert.deepEqual(candidates({ mine, theirs, step: twice, self, source: phoenix }).map((o) => o.index), [3]);
+  const mst = { id: 5318639, name: 'Mystical Space Typhoon', type: 'Spell Card', race: 'Quick-Play', desc: 'Target 1 Spell/Trap on the field; destroy that target.', exists: true, user: 'yugi' };
+  const withMst = { ...mine, st: row({ 2: mst }) };
+  const destroy = parseActions(mst).effects[0].steps[0];
+  assert.deepEqual(candidates({ mine: withMst, theirs, step: destroy, self: { side: 'mine', zone: 'spelltraps', index: 2, card: mst }, source: mst }), []);
 });

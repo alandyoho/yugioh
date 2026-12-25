@@ -1572,7 +1572,10 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
           // "Destroy all cards on the field" takes this card too (Black Rose Dragon, Heavy Storm).
           // "all other cards" (filter.other) never takes it.
           const exceptSelf = pick.notSelf || !!(pick.filter && pick.filter.other);
-          if (self && self.zone === zone && self.side === side && self.index === i && (!step.tribute || exceptSelf) && !(pick.all && !exceptSelf)) continue;
+          // A face-up monster's effect can target the monster itself unless it says "other" or
+          // "except this card" (Daigusto Phoenix on itself); a Spell or Trap being activated can't.
+          const targetsItself = pick.target && !exceptSelf && zone === 'monsters' && source && /Monster/.test(source.type || '') && !step.cost;
+          if (self && self.zone === zone && self.side === side && self.index === i && (!step.tribute || exceptSelf) && !(pick.all && !exceptSelf) && !targetsItself) continue;
           out.push({ key: `${side}:${zone}:${i}`, card, side, zone, index: i });
         }
       } else {
