@@ -119,6 +119,11 @@ export function findTriggers(before, after, { me, board }) {
     add(card, 'graveyard', { zone: 'graveyard', index, ...(battled ? { battled } : {}) }, cause === 'battle' && fromField ? 'was destroyed by battle' : 'was sent to the graveyard',
       (e) => (!e.fromField || fromField) && (!e.cause || (fromField && e.cause === cause)) && (!e.byOpponent || byOpponent)
         && (!e.fromHand || fromHand) && (!e.fromDeck || fromDeck) && !(missed && optionalWhen(e)));
+    // Face-down and attacked: the attack flipped it face-up before destroying it, so its FLIP
+    // effect still activates, from the graveyard (Man-Eater Bug). Destroyed while face-down by a
+    // card effect (Trap Hole), it was never flipped.
+    const wasSet = (was.m1 || []).some((s) => on(s) && on(s).id === card.id && on(s).set);
+    if (cause === 'battle' && fromField && wasSet) add(card, 'flip', { zone: 'graveyard', index }, 'was flipped face-up by the attack and destroyed');
   }
   for (const { card, index } of arrivals(was.banishedZone, now.banishedZone)) {
     if (mine(card)) add(card, 'banished', { zone: 'banished', index }, 'was banished');
