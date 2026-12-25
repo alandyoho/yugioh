@@ -3,7 +3,7 @@ import { StyleSheet, View, Dimensions, Image, Text, Animated, TouchableOpacity, 
 import { colors, radius } from './ui/theme';
 import { firestore } from '../backend/client';
 import { openDuelInvites, declineDuelInvite } from '../backend/methods';
-import { registerForPushNotifications } from './utils/pushNotifications';
+import { registerForPushNotifications, onNotificationOpened } from './utils/pushNotifications';
 import Button from './components/PlainButton';
 import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
@@ -64,6 +64,13 @@ class HomePage extends Component {
         }, 1000)
         this.watchDuelInvites()
         registerForPushNotifications(this.props.user && this.props.user.username)
+        // "It's your turn": back into that duel, if it's still the one you're in.
+        this.stopNotificationTaps = onNotificationOpened(async (data) => {
+            if (!data || data.type !== 'yourTurn' || !this.props.user) return
+            const me = await firestore.collection("users").doc(this.props.user.username).get().catch(() => null)
+            const hostedBy = me && me.exists && me.data() ? me.data().hostedBy : ""
+            if (hostedBy && hostedBy === data.room) this.returnToDuel()
+        })
     }
     // ---- duel invites from friends ----
     // The player's own profile is watched live; a new invite whose room is still open pops up
@@ -150,6 +157,7 @@ class HomePage extends Component {
     componentWillUnmount() {
         if (this.unsubscribeUser) this.unsubscribeUser()
         if (this.unsubscribeFocus) this.unsubscribeFocus()
+        if (this.stopNotificationTaps) this.stopNotificationTaps()
         if (this.soundObject) {
             this.soundObject.remove();
             this.soundObject = null;

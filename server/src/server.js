@@ -39,7 +39,7 @@ import { WebSocketServer } from 'ws';
 import { openDatabase } from './db.js';
 import { createAuth, AuthError, RESET_CODE_MS } from './auth.js';
 import { resetCodeEmail } from './mailer.js';
-import { duelInviteNotification, deckGiftNotification } from './push.js';
+import { duelInviteNotification, deckGiftNotification, turnNotification } from './push.js';
 import { checkWrite, AccessError } from './access.js';
 import { applySet, applyUpdate, queryDocuments, BadRequestError, NotFoundError } from './documents.js';
 import { applyRoomRules } from './rules.js';
@@ -235,6 +235,19 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
   // Card search; without a card library the app searches YGOPRODeck instead.
   const cards = createCardSearch(cardLibraryFile || (dataDir === ':memory:' ? '/nonexistent' : path.join(dataDir, 'card-library', 'cards.json')));
   const starterDecks = createStarterDecks(cards);
+
+  // "It's your turn" (push.js): sent after the write that passed the turn, to the player whose
+  // turn it is now. Failures are only logged.
+  const pushTurn = (previous, next) => {
+    if (!push || !push.configured()) return;
+    const turn = turnNotification(previous, next, { botName: practiceBotName() });
+    if (!turn) return;
+    const tokens = db.pushTokensFor(turn.to);
+    if (!tokens.length) return;
+    push.send(tokens, turn.message).then((results) => {
+      for (const r of results || []) if (r && r.gone) db.deletePushToken(r.token);
+    }).catch((err) => log.error("Couldn't send the turn notification:", err.message));
+  };
 
   // The practice bot's username, so it isn't offered as a friend.
   let botNameFound = null;
@@ -788,9 +801,10 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
             if (collection === 'rooms') next = settle(id, next);
             db.putDocument(collection, id, next);
             if (collection === 'rooms') recordReplay(db, id, previous, next);
-            return { data: next };
+            return { data: next, previous };
           });
           if (!outcome.skipped) notify(collection, id);
+          if (!outcome.skipped && collection === 'rooms') pushTurn(outcome.previous, outcome.data);
           if (!outcome.skipped && collection === 'rooms') rejoinBot(id, outcome.data, `http://127.0.0.1:${req.socket.localPort}`);
           return sendDocs(res, req, 200, { id, exists: outcome.data !== null, data: shownTo(user, collection, outcome.data) });
         }

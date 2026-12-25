@@ -1,4 +1,4 @@
-// Push notifications for duel invites (iPhone only). The phone's push address goes to the game
+// Push notifications for duel invites and "It's your turn" (iPhone only). The phone's push address goes to the game
 // server, which pushes an invite straight to Apple when a friend invites this player
 // (server/src/push.js). Opening the app from the notification lands on the home screen, where
 // the invite pops up as usual.
@@ -30,6 +30,24 @@ export async function registerForPushNotifications(username) {
     } catch (err) {
         console.log("Couldn't set up push notifications:", err && err.message)
     }
+}
+
+// Tapping a notification: calls onOpen(data) with what the server sent (data.type: 'yourTurn',
+// 'duelInvite', 'deckGift'), also for the tap that opened the app. Returns a function that stops
+// listening.
+export function onNotificationOpened(onOpen) {
+    if (Platform.OS !== 'ios') return () => {}
+    let seen = null
+    const handle = (response) => {
+        const id = response && response.notification && response.notification.request && response.notification.request.identifier
+        if (!response || id === seen) return
+        seen = id
+        const data = (response.notification.request.content && response.notification.request.content.data) || {}
+        onOpen(data)
+    }
+    Notifications.getLastNotificationResponseAsync().then(handle).catch(() => {})
+    const subscription = Notifications.addNotificationResponseReceivedListener(handle)
+    return () => subscription.remove()
 }
 
 // Before signing out, so the next player on this phone doesn't get this one's invites.
