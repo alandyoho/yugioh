@@ -644,7 +644,7 @@ function plainClause(c, target) {
   // "negate the effects of that face-up monster your opponent controls, until the end of this
   // turn" (Effect Veiler), "negate its effects until the end of this turn" (Breakthrough Skill),
   // "negate that target's effects": card.negated (see isNegated).
-  if ((m = c.match(/^(?:negate (?:the effects of (?:that face-up monster|that monster|that target|it)(?: your opponent controls)?|(?:its|that target's|that monster's|the target's) effects)|(?:that face-up monster|that target|that monster|it)(?: your opponent controls)? has its effects negated)(,? until the end of (?:this|the) turn)?$/i))) {
+  if ((m = c.match(/^(?:negate (?:the effects of (?:that face-up monster|that monster|that target|it)(?: your opponent controls)?|(?:its|that target's|that monster's|the target's) effects)|(?:that face-up monster|that target|that monster|it)(?: your opponent controls)? has its effects negated)(,? until the end of (?:this|the) turn|,? until the End Phase)?$/i))) {
     return target && target.from.every((z) => z === 'monsters') ? { do: 'negate', pick: { ...target, target: true, filter: { ...target.filter, faceUp: true } }, untilEndOfTurn: !!m[1] } : null;
   }
   // "change that target to face-down Defense Position"
@@ -711,8 +711,9 @@ function optionalPart(raw, index) {
 const markOptional = (step) => (Array.isArray(step) ? step.map((x, i) => (i === 0 ? { ...x, optional: true } : x)) : { ...step, optional: true });
 
 const splitClauses = (s) => s.replace(/,\s+to target\s+/i, '; target ')
-  // Daigusto Phoenix: "detach 1 Xyz Material from this card to target 1 face-up WIND monster".
-  .replace(/^((?:⟦may⟧\s*)?(?:you can )?detach \S+ (?:Xyz )?materials? from this card) to target\s+/i, '$1; target ').replace(/,? and if (?:you do|it does|they do),?\s+/gi, `; ${IF_DONE}`)
+  // Daigusto Phoenix: "detach 1 Xyz Material from this card to target 1 face-up WIND monster";
+  // Ice Princess Zereort: "detach 1 Xyz Material from this card, then target 1 face-up monster".
+  .replace(/^((?:⟦may⟧\s*)?(?:you can )?detach \S+ (?:Xyz )?materials? from this card)(?: to|, then) target\s+/i, '$1; target ').replace(/,? and if (?:you do|it does|they do),?\s+/gi, `; ${IF_DONE}`)
   .split(/;\s*|,? then\s+|,? also,?\s+(?:after that,?\s+)?/i).map((x) => x.trim()).filter(Boolean);
 
 // Adds a clause's steps. An amount "equal to its ATK" needs a card chosen earlier in the effect,
