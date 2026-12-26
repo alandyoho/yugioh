@@ -362,6 +362,10 @@ function statClause(c, target) {
 
 function clause(raw, target) {
   let c = raw.replace(/^(?:you can|then|and|also)\s+/i, '').replace(/[.,]$/, '').trim();
+  // Swap Frog: "you can Normal Summon 1 "Frog" monster during your Main Phase this turn, except
+  // "Swap Frog", in addition to your Normal Summon/Set" (duel.bonusNormal, special-flips.js).
+  const bonus = c.match(/^Normal Summon 1 "([^"]+)" monster(?: during your Main Phase)?(?: this turn)?(?:, except "([^"]+)")?,? in addition to your Normal Summon\/Set(?: this turn)?$/i);
+  if (bonus) return { do: 'bonusNormal', name: bonus[1], ...(bonus[2] ? { except: bonus[2] } : {}) };
   // "Destroy Spells/Traps on the field, up to the number of "HERO" monsters you control" (Elemental
   // HERO Stratos): up to as many as you have of those when the effect resolves (pick.countOf,
   // worked out by withCount).
@@ -1548,6 +1552,7 @@ function describeStepOnly(step) {
   if (step.do === 'selfNoAttack') return "This card can't attack this turn";
   if (step.do === 'negateAttack') return 'Negate the attack';
   if (step.do === 'endBattle') return 'End the Battle Phase';
+  if (step.do === 'bonusNormal') return `Get 1 more Normal Summon this turn, for a "${step.name}" monster${step.except ? ` other than "${step.except}"` : ''}`;
   if (step.do === 'millTheirs') return `Send the top ${step.n} card${step.n === 1 ? '' : 's'} of your opponent's Deck to the graveyard`;
   const s = describePlain(step);
   if (step.pick && step.pick.notSelf) return `${s}, except this card`;
@@ -1708,7 +1713,10 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
           // A face-up monster's effect can target the monster itself unless it says "other" or
           // "except this card" (Daigusto Phoenix on itself); a Spell or Trap being activated can't.
           const targetsItself = pick.target && !exceptSelf && zone === 'monsters' && source && /Monster/.test(source.type || '') && !step.cost;
-          if (self && self.zone === zone && self.side === side && self.index === i && (!step.tribute || exceptSelf) && !(pick.all && !exceptSelf) && !targetsItself) continue;
+          // A monster's own cost can be paid with the monster itself, unless it says "other"
+          // (Swap Frog returns itself to the hand).
+          const paysWithItself = step.cost && !exceptSelf && zone === 'monsters' && source && /Monster/.test(source.type || '');
+          if (self && self.zone === zone && self.side === side && self.index === i && (!step.tribute || exceptSelf) && !(pick.all && !exceptSelf) && !targetsItself && !paysWithItself) continue;
           out.push({ key: `${side}:${zone}:${i}`, card, side, zone, index: i });
         }
       } else {

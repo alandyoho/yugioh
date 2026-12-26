@@ -62,8 +62,13 @@ export const virusHits = (kind, c) => !!c && (kind === 'spell' ? /Spell/.test(c.
 // Virus): duel.noDamage = [{ user, until }], kept by the server (src/rules.js).
 // Reckless Greed: the turns whose Draw Phase this player skips (duel.skipDraws).
 export const skipsDraw = (duel, user) => !!(duel && Array.isArray(duel.skipDraws) && duel.skipDraws.some((x) => x && x.user === user && x.turns.includes(duel.turn)));
-// Double Summon: a second Normal Summon or Set this turn (duel.extraNormal).
-export const extraNormalSummon = (duel, user) => !!(duel && duel.extraNormal && duel.extraNormal.user === user && duel.extraNormal.turn === duel.turn);
+// A second Normal Summon or Set this turn: Double Summon (duel.extraNormal, written by the
+// server) or Swap Frog's for one "Frog" monster (duel.bonusNormal: { user, turn, name, except },
+// written by the player's phone). With a card, whether that card may be the second one.
+export const bonusNormalFits = (bonus, card) => !card || (String(card.name || '').includes(bonus.name) && card.name !== bonus.except);
+export const extraNormalSummon = (duel, user, card = null) => !!(duel && (
+  (duel.extraNormal && duel.extraNormal.user === user && duel.extraNormal.turn === duel.turn)
+  || (duel.bonusNormal && duel.bonusNormal.user === user && duel.bonusNormal.turn === duel.turn && bonusNormalFits(duel.bonusNormal, card))));
 // Future Fusion: carried out at your Standby Phases by the duel screen (maybeFutureFusion).
 export const FUTURE_FUSION = /During your 1st Standby Phase after this card's activation: Show 1 Fusion Monster in your Extra Deck and send the Fusion Materials listed on it from your Main Deck to the (?:GY|Graveyard)/i;
 // Exodia: the five pieces in one hand.
