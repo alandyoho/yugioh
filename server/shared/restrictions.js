@@ -394,11 +394,26 @@ export const attacksDirectly = (attacker, ctx) => !!inPlay(attacker, ctx).canAtt
 // Defense Position monster: Destroy that monster." (Drillroid, Junk Berserker). The monster goes
 // without damage calculation. "attacks"/"attacked" only counts this card's own attack; "battles"
 // counts either. A face-down monster is judged as it was when attacked, then flipped face-up.
-export const BEFORE_DAMAGE = /(?:^|\. |\n)(?:At the start of the Damage Step|Before damage calculation), if this card (attacks|attacked|battles) (?:an? |your opponent's )?(face-down Defense Position|face-up Defense Position|Defense Position|face-up non-(?:DARK|LIGHT|EARTH|WATER|FIRE|WIND)|non-(?:DARK|LIGHT|EARTH|WATER|FIRE|WIND)|DARK|LIGHT|EARTH|WATER|FIRE|WIND) monster(?: \([^)]*\))?: Destroy that (?:face-down )?monster\./i;
+export const BEFORE_DAMAGE = /(?:^|\. |\n)(?:At the start of the Damage Step|Before damage calculation), if this card (attacks|attacked|battles) (?:an? |your opponent's )?(opponent's|face-down Defense Position|face-up Defense Position|Defense Position|face-up non-(?:DARK|LIGHT|EARTH|WATER|FIRE|WIND)|non-(?:DARK|LIGHT|EARTH|WATER|FIRE|WIND)|DARK|LIGHT|EARTH|WATER|FIRE|WIND) monster(?: \([^)]*\))?: Destroy that (?:face-down )?monster\./i;
+// "Cannot be destroyed by battle with a monster that has 1900 or more ATK" (Sonic Chick), "... with a
+// Level 4 or higher monster" (Reese the Ice Mistress), "... with a DARK, EARTH, WATER, FIRE, or WIND
+// monster" (Five-Headed Dragon), "... with a monster that has the same ATK" (Kaiser Glider).
+export const SAFE_FROM = /(?:^|\.\s+|\n)(?:This card )?cannot be destroyed by battle with (?:a|an) (?:monster (?:that has|with) (\d+) or (more|less) ATK|monster that has the same ATK|Level (\d+) or (higher|lower) monster|((?:(?:DARK|LIGHT|EARTH|WATER|FIRE|WIND)(?:, | or |, or ))*(?:DARK|LIGHT|EARTH|WATER|FIRE|WIND)) monster)(?=\.|$)/i;
+function safeFrom(card, foe) {
+  const m = String((card && card.desc) || '').match(SAFE_FROM);
+  if (!m || !foe) return false;
+  const atk = Number(foe.atk) || 0;
+  if (m[1]) return /more/i.test(m[2]) ? atk >= Number(m[1]) : atk <= Number(m[1]);
+  if (m[3]) { const lv = Number(foe.level) || 0; return /higher/i.test(m[4]) ? lv >= Number(m[3]) : lv <= Number(m[3]); }
+  if (m[5]) return m[5].toUpperCase().split(/, or |, | or /).includes(String(foe.attribute || '').toUpperCase());
+  return atk === (Number(card.atk) || 0);
+}
 function beforeDamage(card, other, attacking) {
   const m = String((card && card.desc) || '').match(BEFORE_DAMAGE);
   if (!m || !other || (m[1].toLowerCase() !== 'battles' && !attacking)) return false;
   const what = m[2].toLowerCase();
+  // X-Saber Souza: "if this card battles an opponent's monster": any.
+  if (what === "opponent's") return true;
   if (what === 'face-down defense position') return !!other.set;
   if (what === 'face-up defense position') return !other.set && !!other.defensePosition;
   if (what === 'defense position') return !!(other.set || other.defensePosition);
@@ -424,6 +439,8 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
   const saved = [];
   const survive = (card, rules, side) => {
     if (rules.indestructibleByBattle) { r.notes.push(`${card.name} can't be destroyed by battle.`); return true; }
+    const foe = side === 'target' ? attacker : target;
+    if (!card.negated && safeFrom(card, foe)) { r.notes.push(`${card.name} can't be destroyed by battle with ${foe.name}.`); return true; }
     const equip = equipSavesFromBattle(card, [attackerBoard, defenderBoard]);
     if (equip) { r.notes.push(`${card.name} can't be destroyed by battle (${equip.name}).`); return true; }
     if (rules.indestructibleByBattleOnce && turn != null && card.battleSavedTurn !== turn) {
