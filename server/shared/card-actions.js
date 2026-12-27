@@ -1116,7 +1116,7 @@ const unmark = (s) => s.replace(/\s*⟨[a-z]*⟩/g, '');
 // Where a card has to be for this effect to be used: 'hand', 'monsters' (face-up on the field),
 // 'spelltraps', 'graveyard' or 'banished'. Spells and Traps are used on the field (activating
 // one from the hand puts it there first), monsters on the field unless the text says otherwise.
-const IN_GY = /\bthis card from your hand or (?:GY|Graveyard)|\bthis card is in your (?:GY|Graveyard)|\bthis card is in your hand (?:or|and\/or) (?:GY|Graveyard)|\bthis card from your (?:GY|Graveyard)|\bthis (?:face-up )?card(?: you control)? is (?:sent|destroyed|discarded|Tributed)\b|\bthis card in your (?:GY|Graveyard)|\bsent from the field to the (?:GY|Graveyard)/i;
+const IN_GY = /\bthis card from your hand or (?:GY|Graveyard)|\bthis card is in (?:your|the) (?:GY|Graveyard)|\bthis card is in your hand (?:or|and\/or) (?:GY|Graveyard)|\bthis card from your (?:GY|Graveyard)|\bthis (?:face-up )?card(?: you control)? is (?:sent|destroyed|discarded|Tributed)\b|\bthis card in your (?:GY|Graveyard)|\bsent from the field to the (?:GY|Graveyard)/i;
 // "When this card is X, (you can) do Y." (see parseActions).
 const OLD_TRIGGER = /(^|\. )((?:When|If) this card is (?:(?:Normal |Special |Tribute |Flip |Synchro |Fusion |Xyz |Ritual )?Summoned|Normal Summoned or flipped face-up|Normal or Flip Summoned|flipped face-up|removed from play|banished|destroyed(?: by battle)?(?: and sent to (?:the|your) (?:Graveyard|GY)(?: by battle| as a result of battle)?)?|sent (?:directly )?(?:from (?:the field|your hand|the hand|your side of the field) )?to (?:the|your) (?:Graveyard|GY)(?: as a result of battle| by battle)?)), (?!it is changed\b|(?:destroy|banish) (?:that monster|the equipped monster|that target|the target|it)\b)(you can )?([a-z])(?![^.]*:)/g;
 const IN_HAND = /\bthis card is in your hand|\bthis card from your hand|\bdiscard this card|\breveal this card\b|\bsend this card from your hand/i;
@@ -1354,7 +1354,7 @@ export function colonTrigger(sentence) {
     .replace(/^((?:When|If) this card inflicts (?:Battle Damage|battle damage) to (?:your opponent's Life Points|your opponent)(?: (?:by|with) a direct attack| by direct attack)?), (?!you can\b)(.)/i, (all, head, c) => `${head}: ${c.toUpperCase()}`).replace(/^((?:When|If) this card is (?:destroyed|sent to the (?:GY|Graveyard))[^,:;"]*?), (?!you can\b)(?=(?:inflict|destroy|draw|special summon|add|target|select|return|send|banish|gain|place|shuffle|take|both|each|your opponent|change)\b)(.)/i, (all, head, c) => `${head}: ${c.toUpperCase()}`);
 }
 // The fields an effect keeps from triggerOf's answer.
-export const triggerFields = (when) => (when ? Object.fromEntries(Object.entries(when).filter(([k, v]) => v && ['trigger', 'how', 'theirTurn', 'fromField', 'cause', 'byOpponent', 'fromHand', 'fromDeck', 'direct', 'race', 'phase', 'turn', 'killed', 'battledThisTurn', 'selfNormal', 'noNormal', 'attacked', 'races', 'survived', 'onMonster', 'destroyed'].includes(k))) : {});
+export const triggerFields = (when) => (when ? Object.fromEntries(Object.entries(when).filter(([k, v]) => v && ['trigger', 'how', 'tributeRace', 'destroyedThisTurn', 'theirTurn', 'fromField', 'cause', 'byOpponent', 'fromHand', 'fromDeck', 'direct', 'race', 'phase', 'turn', 'killed', 'battledThisTurn', 'selfNormal', 'noNormal', 'attacked', 'races', 'survived', 'onMonster', 'destroyed'].includes(k))) : {});
 // "When this face-up card on the field is sent to the Graveyard (unless it was attacked while
 // face-down and destroyed by battle), you can draw 1 card" (Poison Draw Frog, Vylon Segment,
 // Castle of Dragon Souls): read as "When this card is sent from the field to the Graveyard: ...".
@@ -1422,6 +1422,8 @@ export function triggerOf(sentence) {
   if ((m = s.match(/^(?:When|If) this card inflicts (?:Battle Damage|battle damage) to (?:your opponent|your opponent's Life Points)( (?:by|with) a direct attack| by direct attack)?(?::|, (?!you can\b))/i))) {
     return { trigger: 'battleDamage', ...(m[1] ? { direct: true } : {}) };
   }
+  // Tiger Dragon: "When this card is Tribute Summoned by Tributing a Dragon monster:" (tributeRace).
+  if ((m = s.match(/^(?:When|If) this card is Tribute Summoned by Tributing (?:a|an) ([A-Z][A-Za-z-]*(?: [A-Z][A-Za-z-]*)??)(?:-Type)? monster:/))) return { trigger: 'summoned', how: 'tribute', tributeRace: m[1] };
   // Artifact Scythe: "If this card is Special Summoned during your opponent's turn:" (theirTurn).
   if ((m = s.match(/^(?:When|If) this card is (Normal or Special|Normal or Flip|Normal|Special|Flip|Synchro|Xyz|Fusion|Ritual|Tribute) Summoned(?: successfully)?( during your opponent's turn)?:/i))) {
     const how = { 'normal or special': 'any', 'normal or flip': 'normalOrFlip' }[m[1].toLowerCase()] || m[1].toLowerCase();
@@ -1443,6 +1445,8 @@ export function triggerOf(sentence) {
 const PHASE_IFS = [
   [/^this card destroyed (?:a|an opponent's) monster by battle this turn$/i, { killed: true }],
   [/^this card is in your (?:GY|Graveyard)$/i, {}],
+  // Twin-Headed Behemoth: card.destroyedTurn (battle, effects and the server's rules mark it).
+  [/^this card is in (?:your|the) (?:GY|Graveyard) because it was destroyed (?:on the field )?and sent there this turn$/i, { destroyedThisTurn: true }],
   [/^this card (?:attacked or was attacked|battled)(?: this turn)?$/i, { battledThisTurn: true }],
   [/^this card was Normal Summoned this turn$/i, { selfNormal: true }],
   [/^you (?:did not|have not|didn't) Normal Summon(?:\/Set)?(?: or Set)?(?: a monster)? this turn$/i, { noNormal: true }],
@@ -1548,7 +1552,8 @@ function describeStepText(step) {
   if (step && step.optional && s) s = `You can ${/^Special Summon/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1)}`;
   if (step && step.zero) {
     const which = step.zero.atk && step.zero.def ? 'ATK and DEF' : step.zero.def ? 'DEF' : 'ATK';
-    s += step.do === 'position' ? `, and its ${which} becomes 0${step.zero.thisTurn ? ' until the end of this turn' : ''}` : `, with 0 ${which}`;
+    const n = step.zero.value || 0;
+    s += step.do === 'position' ? `, and its ${which} becomes ${n}${step.zero.thisTurn ? ' until the end of this turn' : ''}` : `, with ${n} ${which}`;
   }
   if (step && step.untilEndPhase && !step.noAttack) s += ' until the End Phase';
   if (step && step.pick && step.pick.countOf) s = `${s.replace(/\bup to \d+ /, '')}, up to the number of ${step.pick.countOf.text} you control`;
@@ -2035,6 +2040,8 @@ export function parseActions(card) {
       if (at > 0) { restriction = body.slice(at).replace(/^,?\s+/, ''); body = body.slice(0, at); }
     }
     if (restriction && (z = restriction.match(/^(?:and|but) make (?:its|their) (ATK and DEF|ATK\/DEF|ATK|DEF) 0$/i))) { zero = { summon: zeroOf(z[1]) }; restriction = null; }
+    // Twin-Headed Behemoth: "Special Summon this card, but its ATK/DEF become 1000".
+    if (restriction && (z = restriction.match(/^(?:and|but) (?:its|their) (ATK and DEF|ATK\/DEF|ATK|DEF) (?:become|becomes) (\d+)$/i))) { zero = { summon: { ...zeroOf(z[1]), ...(Number(z[2]) ? { value: Number(z[2]) } : {}) } }; restriction = null; }
     // Black Rose Dragon: "its ATK becomes 0 until the end of this turn", on the monster it turned.
     if (restriction && (z = restriction.match(/^(?:its|their) (ATK and DEF|ATK\/DEF|ATK|DEF) (?:becomes?) 0 until the end of this turn$/i))) { zero = { last: { ...zeroOf(z[1]), thisTurn: true } }; restriction = null; }
     const clauses = splitClauses(body);
@@ -2553,8 +2560,8 @@ const copy = (board) => ({
 // Returns { mine, theirs, toDeck: [{ side, card }], summoned: [names], moved: n }.
 // "and make its ATK and DEF 0": the stats a step sets on the cards it summons or turns.
 const zeroed = (step, turn) => (!step.zero ? {} : {
-  ...(step.zero.atk ? { originalAtk: 0 } : {}),
-  ...(step.zero.def ? { originalDef: 0 } : {}),
+  ...(step.zero.atk ? { originalAtk: step.zero.value || 0 } : {}),
+  ...(step.zero.def ? { originalDef: step.zero.value || 0 } : {}),
   ...(step.zero.thisTurn && turn ? { statsUntilTurn: turn } : {}),
 });
 const ROW = { monsters: 'm1', spelltraps: 'st' };
