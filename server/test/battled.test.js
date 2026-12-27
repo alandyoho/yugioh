@@ -13,7 +13,7 @@ test('a monster that battled loses its counters at the end of the Battle Phase (
   let prev = room({ phase: 'battle' }, { 1: cerberus });
   let next = room({ phase: 'battle', pendingAttack: { by: 'a', status: 'declared', attackerIndex: 1, attackerId: 11, targetIndex: 1, targetId: 22 }, attacks: [1] }, { 1: cerberus });
   const declared = applyRoomRules(prev, next, { trusted: true });
-  assert.deepEqual(declared.duel.battled, { turn: 3, ids: [11, 22] });
+  assert.deepEqual(declared.duel.battled, { turn: 3, ids: [11, 22], kills: [] });
   const after = { ...declared, duel: { ...declared.duel, pendingAttack: null, phase: 'main2' } };
   const ended = applyRoomRules(declared, after, { trusted: true });
   assert.equal(ended.hostBoard.m1[1].counters, 0);

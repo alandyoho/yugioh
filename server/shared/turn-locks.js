@@ -87,6 +87,12 @@ export function lockProblems(room, user, action) {
   // Rivalry of Warlords, Anti-Spell Fragrance, Summon Limit and the like (shared/field-rules.js).
   const out = fieldRuleProblems(room, user, action);
   const card = action.card || null;
+  // Ancient Gear Golem's attack (pendingAttack.lockSpellTraps, set by the server): its opponent
+  // can't activate Spells or Traps until the end of the Damage Step.
+  const pa = duel.pendingAttack;
+  if (action.kind === 'activate' && pa && pa.lockSpellTraps && pa.by !== user && card && /Spell|Trap/.test(card.type || '') && !/Monster/.test(card.type || '')) {
+    out.push(`${pa.attackerName || 'The attacking monster'} is attacking: you can't activate Spell or Trap Cards until the end of the Damage Step.`);
+  }
   for (const l of locksFor(duel, user)) {
     const because = l.source ? ` (${l.source})` : '';
     // (A plain noSpecialSummon, noSummon or noBattlePhase is restrictions.js summonProblems' and phaseProblem's.)

@@ -314,7 +314,7 @@ function pickOf(text, defaults) {
 }
 
 // "this card", "this card from your hand", "this card from your GY": the card being used.
-const SELF = /^this card(?: from (?:your|the) (hand|GY|Graveyard|hand or GY|hand or Graveyard))?(?: to the (?:GY|Graveyard))?$/i;
+const SELF = /^this (?:face-up )?card(?: from (?:your|the) (hand|GY|Graveyard|hand or GY|hand or Graveyard))?(?: to the (?:GY|Graveyard))?$/i;
 const selfPick = (text) => (SELF.test(text.trim()) ? { self: true, from: ['self'], side: 'mine', filter: {}, n: 1, all: false, upTo: false } : null);
 
 // ---- one clause ----
@@ -604,7 +604,7 @@ function plainClause(c, target) {
   if (/^Fusion Summon 1 Fusion Monster from your Extra Deck that lists that monster on the field as Fusion Material, using it as the Fusion Material$/i.test(c) && target) {
     return { do: 'fusion', filter: { kind: 'monster', frame: 'fusion' }, materials: { from: ['monsters'], side: 'mine', to: 'graveyard', target: { ...target, target: true }, listed: true } };
   }
-  if ((m = c.match(new RegExp(`^draw ${COUNT} cards?$`, 'i')))) return { do: 'draw', n: NUMBERS[m[1].toLowerCase()] };
+  if ((m = c.match(new RegExp(`^draw ${COUNT} cards?(?: from your Deck)?$`, 'i')))) return { do: 'draw', n: NUMBERS[m[1].toLowerCase()] };
   // "Send the top 3 cards of your Deck to the GY" (Lightsworn): straight from the Deck, unseen.
   if ((m = c.match(/^send the top (\d|one|two|three|four|five) cards? (?:of|from) your Deck to the (?:GY|Graveyard)$/i))) return { do: 'mill', n: NUMBERS[m[1].toLowerCase()] };
   // Glow-Up Bulb: "send the top card of your Deck to the GY".
@@ -646,7 +646,7 @@ function plainClause(c, target) {
   if (/^Tribute this card$/i.test(c)) return { do: 'move', pick: selfPick('this card'), to: 'graveyard', cost: true };
   // Spirit Reaper, Toon Gemini Elf: "discard 1 random card from their hand"; "your opponent
   // discards 1 random card". The duel screen and the bot choose it at random (pick.random).
-  if ((m = c.match(/^(?:discard (\d|an?|one|two) random cards? from (?:their|your opponent's) hand|your opponent discards (\d|an?|one|two) random cards?(?: from their hand)?)$/i))) {
+  if ((m = c.match(/^(?:(?:make your opponent )?discard (\d|an?|one|two) random cards?(?: from (?:their|your opponent's) hand)?|your opponent discards (\d|an?|one|two) (?:random cards?|cards? (?:at )?random(?:ly)?)(?: from (?:their|his\/her|his or her) hand)?)$/i))) {
     const n = NUMBERS[(m[1] || m[2]).toLowerCase()] || Number(m[1] || m[2]) || 1;
     return { do: 'move', pick: { from: ['hand'], side: 'theirs', filter: {}, n, all: false, upTo: false, random: true }, to: 'graveyard' };
   }
@@ -711,6 +711,9 @@ function plainClause(c, target) {
     const which = parseWhich(m[1]);
     return which && !which.all && !which.upTo ? { do: 'move', pick: { from: ['hand'], side: 'mine', filter: which.filter, n: which.n, all: false, upTo: false }, to: 'deck' } : null;
   }
+  // The Gladiator Beasts: "shuffle it into the Deck"; "return this card to the hand": this card, from the field.
+  if (/^(?:shuffle|return) (?:this (?:face-up )?card|it) (?:in)?to (?:the|your) Deck$/i.test(c)) return { do: 'move', pick: selfPick('this card'), to: 'deck' };
+  if (/^return (?:this (?:face-up )?card|it) to (?:the|your) hand$/i.test(c)) return { do: 'move', pick: selfPick('this card'), to: 'hand' };
   // "place this card on the top of your Deck" (Axe of Despair, Sword of Deep-Seated): from where it is now.
   if (/^(?:place|put|return) (?:this card|it) (?:on|to) (?:the )?top of (?:your|its owner's|the) Deck$/i.test(c)) {
     return { do: 'move', pick: selfPick('this card'), to: 'deck', top: true };
@@ -790,6 +793,12 @@ function plainClause(c, target) {
   // face-down monster to face-up Attack Position.
   if ((m = c.match(/^change (that target's|its|that monster's|the battle position of that target|the battle position of that monster)(?: battle position)?$/i))) {
     return target && target.from.every((z) => z === 'monsters') ? { do: 'position', pick: { ...target, target: true }, to: 'other' } : null;
+  }
+  // VWXYZ-Dragon Catapult Cannon: the monster it battled (the attack's target).
+  if (/^change the battle position of ⟦battled⟧$/i.test(c)) return { do: 'position', pick: battledPick(), to: 'other' };
+  // Aqua Spirit: "change the battle position of 1 of your opponent's face-up Monster Cards".
+  if ((m = c.match(/^change the battle position of (\d|one) of your opponent's face-up Monster Cards$/i))) {
+    return { do: 'position', pick: { from: ['monsters'], side: 'theirs', filter: { kind: 'monster', faceUp: true }, n: NUMBERS[m[1].toLowerCase()] || 1, all: false, upTo: false }, to: 'other' };
   }
   // Zero Gravity: "Change the battle positions of all face-up monsters on the field".
   if ((m = c.match(/^change the battle positions? of ((?:all|1|\d) .+)$/i)) && !PRONOUN.test(m[1])) {
@@ -963,6 +972,12 @@ const DESTROYED_TRIGGER = /^(?:When|If) this card is destroyed(?: and sent to th
 // opponent." reads as "...Graveyard: Inflict 500 damage to your opponent."
 export function colonTrigger(sentence) {
   return String(sentence || '')
+    // "During each of your opponent's Standby Phases, you can change ..." (Aqua Spirit): the colon form.
+    .replace(/^((?:Once per turn, )?During (?:your|your opponent's|each of your|each of your opponent's|the|each) (?:End|Standby) Phases?), you can (.)/i, (all, head, c) => `${head}: You can ${c.toLowerCase()}`)
+    // VWXYZ-Dragon Catapult Cannon: "target the attack target; change that attack target's battle position".
+    .replace(/\byou can target the attack target; change that attack target's battle position/i, `You can change the battle position of ${BATTLED}`)
+    // Shooting Star Dragon, Red Nova Dragon: the attacker is targeted only to negate its attack.
+    .replace(/^((?:Once per turn, )?when an opponent's monster declares an attack: You can )target the attacking monster; banish this card, and if you do, negate that attack/i, '$1banish this card, and if you do, negate the attack')
     // Older Summon wordings: "Normal Summoned or Flip Summoned" is "Normal or Flip Summoned";
     // "Summoned (including Flip Summon and Special Summon)" is any Summon; "When this card is
     // Flip Summoned, destroy 1 monster ..." reads as "...Flip Summoned: Destroy 1 monster ...".
@@ -981,7 +996,7 @@ export function colonTrigger(sentence) {
     .replace(/^((?:When|If) this card inflicts (?:Battle Damage|battle damage) to (?:your opponent's Life Points|your opponent)(?: (?:by|with) a direct attack| by direct attack)?), (?!you can\b)(.)/i, (all, head, c) => `${head}: ${c.toUpperCase()}`).replace(/^((?:When|If) this card is (?:destroyed|sent to the (?:GY|Graveyard))[^,:;"]*?), (?!you can\b)(?=(?:inflict|destroy|draw|special summon|add|target|select|return|send|banish|gain|place|shuffle|take|both|each|your opponent|change)\b)(.)/i, (all, head, c) => `${head}: ${c.toUpperCase()}`);
 }
 // The fields an effect keeps from triggerOf's answer.
-export const triggerFields = (when) => (when ? Object.fromEntries(Object.entries(when).filter(([k, v]) => v && ['trigger', 'how', 'fromField', 'cause', 'byOpponent', 'fromHand', 'fromDeck', 'direct', 'race'].includes(k))) : {});
+export const triggerFields = (when) => (when ? Object.fromEntries(Object.entries(when).filter(([k, v]) => v && ['trigger', 'how', 'fromField', 'cause', 'byOpponent', 'fromHand', 'fromDeck', 'direct', 'race', 'phase', 'turn', 'killed', 'battledThisTurn', 'attacked', 'races', 'survived', 'onMonster'].includes(k))) : {});
 // "When this face-up card on the field is sent to the Graveyard (unless it was attacked while
 // face-down and destroyed by battle), you can draw 1 card" (Poison Draw Frog, Vylon Segment,
 // Castle of Dragon Souls): read as "When this card is sent from the field to the Graveyard: ...".
@@ -1018,7 +1033,20 @@ export function triggerOf(sentence) {
   // Wulf, Lightsworn Beast: "If this card is sent from your Deck to the GY:".
   if (/^(?:When|If) this card is sent from (?:the|your) Deck to (?:the|your) (?:GY|Graveyard)(?: by a card effect)?:/i.test(s)) return { trigger: 'graveyard', fromDeck: true };
   if (/^(?:When|If) this card is banished(?: from the field)?:/i.test(s)) return { trigger: 'banished' };
-  if (/^(?:When|If) this card destroys (?:an opponent's|a|your opponent's|1) monster by battle(?: and sends it to the (?:GY|Graveyard))?:/i.test(s)) return { trigger: 'battleKill' };
+  if (/^(?:When|If) this card destroys (?:an opponent's|a|your opponent's|1) monster by battle(?: and sends it to the (?:GY|Graveyard))?(?:, after damage calculation)?:/i.test(s)) return { trigger: 'battleKill' };
+  // D.D. Assailant: "After damage calculation, when this card is destroyed by battle with an
+  // opponent's monster:": destroyed by battle, with the monster it battled.
+  if (/^After damage calculation, (?:when|if) this card is destroyed by battle(?: with (?:an opponent's|a) monster)?:/i.test(s)) return { trigger: 'graveyard', fromField: true, destroyed: true, cause: 'battle' };
+  // Wall of Illusion: "If this card is attacked by a monster, after damage calculation:".
+  if (/^(?:When|If) this card is attacked(?: by (?:a|an opponent's) monster)?, after damage calculation:/i.test(s)) return { trigger: 'battled', attacked: true };
+  // Ryu Kokki: "At the end of the Damage Step, if this card battled a Warrior or Spellcaster-Type
+  // monster:"; Hyper Hammerhead: "..., if an opponent's monster that battled this card is not destroyed:".
+  if ((m = s.match(/^At the end of the Damage Step, if this (?:face-up )?(?:Attack Position )?card (?:battled|battles) (?:a|an|an opponent's) (?:([A-Z][\w-]*?)(?: or ([A-Z][\w-]*?))?(?:-Type)? )?monster:/))) {
+    return { trigger: 'battled', ...(m[1] ? { races: [m[1], m[2]].filter(Boolean) } : {}) };
+  }
+  if (/^At the end of the Damage Step, if an opponent's monster that battled this card is not destroyed:/i.test(s)) return { trigger: 'battled', survived: true };
+  // "When this card declares an attack (on an opponent's monster):" (Vylon Soldier, VWXYZ-Dragon Catapult Cannon).
+  if ((m = s.match(/^(?:When|If) this card declares an attack( on an opponent's monster)?:/i))) return { trigger: 'attacks', ...(m[1] ? { onMonster: true } : {}) };
   // An attack being declared: "When this card is targeted for an attack:" (Krebons, Decoy Dragon),
   // "When an opponent's monster declares an (direct) attack:" (from the field).
   if (/^(?:When|If) this (?:card|face-up card) is (?:targeted for an attack|selected as an attack target)(?: by an opponent's monster)?:/i.test(s)) return { trigger: 'attackTargeted' };
@@ -1041,7 +1069,40 @@ export function triggerOf(sentence) {
   // Swap Frog: "When this card is Summoned:" is any Summon, Flip Summons included.
   if (/^(?:When|If) this card is Summoned(?: successfully)?:/i.test(s)) return { trigger: 'summoned', how: 'all' };
   if (/^FLIP:/i.test(s)) return { trigger: 'flip' };
-  return null;
+  return phaseTrigger(s);
+}
+
+// When a phase starts: "During your End Phase:", "During each of your Standby Phases:", "During
+// the End Phase, if this card destroyed a monster by battle this turn:" (Horus the Black Flame
+// Dragon LV6), "At the end of the Battle Phase, if this card attacked or was attacked:" (the
+// Gladiator Beasts). { trigger: 'phase', phase: 'standby' | 'end' | 'battleEnd', turn: 'mine' |
+// 'opponent' | null, killed?, battledThisTurn? }. Only the conditions the duel screen can check;
+// with another one it stays an effect the player uses (timingOf). The server's own End Phase
+// rules (endPhaseReturn: the Dragon Rulers, the Spirits, the Neos Fusions) aren't offered again.
+const PHASE_IFS = [
+  [/^this card destroyed (?:a|an opponent's) monster by battle this turn$/i, { killed: true }],
+  [/^this card is in your (?:GY|Graveyard)$/i, {}],
+  [/^this card (?:attacked or was attacked|battled)(?: this turn)?$/i, { battledThisTurn: true }],
+];
+function phaseTrigger(s) {
+  let m = s.match(/^(?:Once per turn, )?During (your opponent's|your|each of your opponent's|each of your|the|each|each player's|either player's) (End|Standby) Phases?(?:, if ([^:]+))?:\s/i);
+  let phase, turn = null, cond = null;
+  if (m) {
+    phase = m[2].toLowerCase();
+    turn = /opponent/i.test(m[1]) ? 'opponent' : /^(?:your|each of your)$/i.test(m[1]) ? 'mine' : null;
+    cond = m[3] || null;
+  } else if ((m = s.match(/^At the end of the Battle Phase(?:, if ([^:]+))?:\s/i))) {
+    phase = 'battleEnd';
+    cond = m[1] || null;
+  } else return null;
+  if (endPhaseReturn({ desc: s })) return null;
+  let extra = {};
+  if (cond) {
+    const known = PHASE_IFS.find(([re]) => re.test(cond.trim()));
+    if (!known) return null;
+    extra = known[1];
+  }
+  return { trigger: 'phase', phase, ...(turn ? { turn } : {}), ...extra };
 }
 
 const zeroOf = (which) => (/ATK and DEF|ATK\/DEF/i.test(which) ? { atk: true, def: true } : /DEF/i.test(which) ? { def: true } : { atk: true });
@@ -1177,9 +1238,12 @@ export function parseActions(card) {
   text = text.replace(/((?:^|\. |\n)(?:During your Standby Phase, if this card is in your (?:GY|Graveyard)|(?:When|If) this card is (?:discarded|sent from (?:the|your) (?:hand|Deck)|in your (?:GY|Graveyard))[^:]*): (?:You can )?)(Special Summon|add) it\b/gi, (all, head, verb) => `${head}${verb} this card`);
   // Battle effects: "the monster it battled" (BATTLED) in "When this card destroys a monster by
   // battle", "When this card inflicts battle damage" and "If this card is destroyed by battle".
-  text = text.replace(/((?:^|\. |\n)(?:When|If) this card (?:destroys (?:an opponent's|a|your opponent's|1) monster by battle|inflicts (?:Battle Damage|battle damage) to (?:your opponent|your opponent's Life Points)|is destroyed by battle(?: and sent to the (?:GY|Graveyard))?)[^.:]*[:,][^.]*|(?:^|\. |\n)After damage calculation, (?:when|if) this card battles (?:an opponent's|a|your opponent's) monster:[^.]*)/gi,
+  text = text.replace(/((?:^|\. |\n)(?:When|If) this card (?:destroys (?:an opponent's|a|your opponent's|1) monster by battle|inflicts (?:Battle Damage|battle damage) to (?:your opponent|your opponent's Life Points)|is destroyed by battle(?: and sent to the (?:GY|Graveyard))?)[^.:]*[:,][^.]*|(?:^|\. |\n)After damage calculation, (?:when|if) this card (?:battles (?:an opponent's|a|your opponent's) monster|is destroyed by battle[^:]*):[^.]*|(?:^|\. |\n)(?:When|If) this card is attacked[^.:]*, after damage calculation:[^.]*|(?:^|\. |\n)At the end of the Damage Step, if [^.:]*:[^.]*|(?:^|\. |\n)(?:When|If) this card declares an attack[^.:]*:[^.]*)/gi,
     (sentence) => (/\btarget\b/i.test(sentence) ? sentence : sentence
-      .replace(/\b(?:the monster that destroyed (?:this card|it)|the monster (?:it|this card) battled|the destroyed monster|the attacking monster|that (?:destroyed )?monster)\b/gi, BATTLED))
+      .replace(/\b(?:the monster that destroyed (?:this card|it)|the monster (?:it|this card) battled|the destroyed monster(?: in the (?:GY|Graveyard))?|the attacking monster|that opponent's monster|the opponent's monster|that (?:destroyed )?monster)\b/gi, BATTLED)
+      // "the ATK of the destroyed monster" (Flame Wingman), "Inflict damage equal to that monster's ATK to your opponent" (Yubel).
+      .replace(/\bthe (original )?(ATK|DEF) of ⟦battled⟧/g, "⟦battled⟧'s $1$2")
+      .replace(/\bInflict damage equal to (⟦battled⟧'s (?:original )?(?:ATK|DEF)) to your opponent\b/gi, 'Inflict damage to your opponent equal to $1'))
       // Kycoo: "target up to 2 monsters in their Graveyard" (their: your opponent's).
       .replace(/\btheir (GY|Graveyard|hand|Deck)\b/g, "your opponent's $1"));
   // Power Bond: "..., and it gains ATK equal to its original ATK. During the End Phase of the turn

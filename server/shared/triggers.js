@@ -12,6 +12,17 @@
 
 import { triggeredEffects } from './card-actions.js';
 import { RESPONSES } from './attack-responses.js';
+import { counterRules, lpRules } from './counters.js';
+import { upkeepOf } from './upkeep.js';
+import { countdownOf } from './countdowns.js';
+import { revivalOf } from './revivals.js';
+
+// A phase effect the server carries out by itself (Standby Phase payments, LP and counters each
+// turn, countdowns, revivals): not offered as well.
+const byServer = (card, effect) => {
+  const piece = { ...card, id: `${card.id}#phase`, desc: effect.text || '' };
+  return !!(counterRules(piece).length || lpRules(piece).length || upkeepOf(piece) || countdownOf(piece) || revivalOf(piece));
+};
 
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
 const on = (slot) => { const c = cardIn(slot); return c && c.exists ? c : null; };
@@ -197,7 +208,11 @@ export function findTriggers(before, after, { me, board }) {
       const card = at.zone === 'monsters' ? on(now.m1[at.index]) : now.graveyard[at.index];
       if (!card || !mine(card)) continue;
       const battled = battledWith(id);
-      add(card, 'battled', { zone: at.zone, index: at.index, ...(battled ? { battled } : {}) }, 'battled');
+      const foe = battled ? (battled.zone === 'monsters' ? on(((after[battled.side === 'mine' ? board : other] || {}).m1 || [])[battled.index]) : ((after[battled.side === 'mine' ? board : other] || {}).graveyard || [])[battled.index]) : null;
+      const race = String((foe && foe.race) || '').toLowerCase();
+      add(card, 'battled', { zone: at.zone, index: at.index, ...(battled ? { battled } : {}) }, 'battled',
+        (e) => (!e.attacked || id === finished.targetId) && (!e.races || e.races.some((r) => r.toLowerCase() === race))
+          && (!e.survived || (battled && battled.zone === 'monsters')));
     }
   }
   // Inflicted battle damage: your attack finished and your opponent's LP went down. A direct
@@ -220,6 +235,45 @@ export function findTriggers(before, after, { me, board }) {
           add(card, 'anyBattleDamage', { zone, index: i }, `saw ${hitter.name} inflict ${lost} battle damage`, (e) => !e.race || String(hitter.race || '').toLowerCase() === e.race.toLowerCase());
         });
       }
+    }
+  }
+  // A phase starting: "During your End Phase:", "During each of your opponent's Standby Phases:",
+  // "At the end of the Battle Phase, if this card attacked or was attacked:". From your face-up
+  // cards, and from your graveyard for those used there ("if this card is in your GY").
+  const phase = (() => {
+    const a = before.duel, b = after.duel;
+    if (a.phase === 'battle' && b.phase !== 'battle' && a.turn === b.turn) return 'battleEnd';
+    if (b.phase !== a.phase || b.turn !== a.turn) return ['standby', 'end'].includes(b.phase) ? b.phase : null;
+    return null;
+  })();
+  if (phase) {
+    const turnOk = (e) => !e.turn || (e.turn === 'mine') === (after.duel.turnPlayer === me);
+    const record = (phase === 'battleEnd' ? before.duel : after.duel).battled;
+    const thisTurn = record && record.turn === (phase === 'battleEnd' ? before.duel.turn : after.duel.turn) ? record : null;
+    const killed = new Set((thisTurn && thisTurn.kills) || []);
+    const battledIds = new Set((thisTurn && thisTurn.ids) || []);
+    const test = (card, where) => (e) => e.phase === phase && turnOk(e) && (e.from || []).includes(where)
+      && (!e.killed || killed.has(card.id)) && (!e.battledThisTurn || battledIds.has(card.id)) && !byServer(card, e);
+    const said = { standby: 'Standby Phase', end: 'End Phase', battleEnd: 'end of the Battle Phase' }[phase];
+    for (const [row, zone] of [['m1', 'monsters'], ['st', 'spelltraps']]) {
+      (now[row] || []).forEach((slot, i) => {
+        const card = on(slot);
+        if (!card || card.set || !mine(card) || card.negated) return;
+        add(card, 'phase', { zone, index: i }, `can use its effect: it's the ${said}`, test(card, zone));
+      });
+    }
+    (now.graveyard || []).forEach((card, i) => {
+      if (card && mine(card)) add(card, 'phase', { zone: 'graveyard', index: i }, `is in your graveyard: it's the ${said}`, test(card, 'graveyard'));
+    });
+  }
+  // "When this card declares an attack:": your attack, just declared.
+  if (declared && declared.by === me && declared.status === 'declared' && !(wasAttack && wasAttack.attackerId === declared.attackerId && wasAttack.by === declared.by)) {
+    const i = (now.m1 || []).findIndex((slot) => on(slot) && on(slot).id === declared.attackerId);
+    const card = i >= 0 ? on(now.m1[i]) : null;
+    if (card && !card.set && mine(card)) {
+      const direct = declared.targetId == null;
+      const target = direct ? null : locate(after, declared.targetId, board, other);
+      add(card, 'attacks', { zone: 'monsters', index: i, ...(target ? { battled: target } : {}) }, `declared an attack${declared.targetName ? ` on ${declared.targetName}` : ''}`, (e) => !e.onMonster || !direct);
     }
   }
   return found;
