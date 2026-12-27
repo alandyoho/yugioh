@@ -342,6 +342,13 @@ function statClause(c, target) {
     const n = Number(m[3]) * (/^lose/i.test(m[2]) ? -1 : 1); const st = stats(m[4]);
     return { do: 'stats', ...w, atk: st.atk ? n : 0, def: st.def ? n : 0, until: thisTurn };
   }
+  // Elemental HERO Great Tornado: "Halve the ATK and DEF of all face-up monsters your opponent controls".
+  if ((m = body.match(/^halve the (ATK and DEF|ATK|DEF) of all ((?:face-up )?monsters (?:your opponent controls|you control|on the field))$/i))) {
+    const pick = pickOf(`all ${m[2]}`, { from: ['field'] });
+    if (!pick || !pick.all || !pick.from.every((z) => z === 'monsters')) return null;
+    const st = stats(m[1]);
+    return { do: 'stats', pick: { ...pick, filter: { ...pick.filter, faceUp: true } }, set: { ...(st.atk ? { atk: 'half' } : {}), ...(st.def ? { def: 'half' } : {}) } };
+  }
   // "all face-up monsters your opponent controls lose 500 ATK", "monsters you control gain 300 ATK"
   if ((m = body.match(/^(?:all )?((?:face-up )?(?:[A-Z][\w-]* )*monsters (?:your opponent controls|you control|on the field))\s+(gain|lose)\s+(\d+)\s+(ATK and DEF|ATK\/DEF|ATK|DEF)$/i))) {
     const pick = pickOf(`all ${m[1]}`, { from: ['field'] });
@@ -1273,6 +1280,11 @@ export function parseActions(card) {
     (all, s, n, what, verb, it) => `${s === 'S' ? 'T' : 't'}arget ${n} ${what.replace(/ on (your opponent's|their) side of the field\b/i, ' your opponent controls').replace(/ on your side of the field\b/i, ' you control')}; ${verb} ${it === 'them' ? 'those targets' : 'that target'}`);
   // "monster you currently control" (Magical Android): counted when the effect resolves, as always.
   text = text.replace(/\b(you|your opponent) currently (control|controls)\b/gi, '$1 $2');
+  // The Dark World monsters' bonus "if this card was discarded ... by an opponent's card effect":
+  // its own sentence, left to the player, so the rest is carried out.
+  text = text
+    .replace(/,? plus another card if this card was discarded from your hand to your (?:GY|Graveyard) by an opponent's card effect\./gi, ". If it was your opponent's card effect that discarded it, draw 1 more card.")
+    .replace(/,? then,? if this card was discarded from your hand to your (?:GY|Graveyard) by an opponent's card effect, ([^.]+)\./gi, ". If it was your opponent's card effect that discarded it, $1.");
   // Coin tosses (the app tosses and logs it; heads is calling it right): Time Wizard "toss a coin
   // and call it. If you call it right, ..."; Barrel Dragon "toss a coin 3 times and destroy it if
   // at least 2 of the results are heads"; Twin-Barrel Dragon "toss a coin twice, and if the
