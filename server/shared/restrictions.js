@@ -90,7 +90,10 @@ const WORDINGS = [
   ['canAttackDirectly', /^(?:This card )?can attack (?:your opponent )?directly$/i],
   ['othersCannotAttack', /^Other monsters you control cannot (?:declare an )?attack$/i],
   ['cannotBeAttacked', /^(?:Your opponent cannot target this card for attacks|Your opponent cannot select this card as an attack target|Monsters your opponent controls cannot target this card for attacks|This card cannot be (?:targeted for|selected as an) attacks?(?: target)?)$/i],
-  ['indestructibleByBattle', /^(?:This card )?(?:cannot|can't) be destroyed by battle(?: or (?:by )?card effects)?$/i],
+  ['indestructibleByBattle', /^(?:This card )?(?:cannot|can't) be destroyed by battle(?: or (?:by )?(?:card effects|Spell\/Trap effects?))?$/i],
+  // Tiras, Neos Wiseman: "This card cannot be destroyed by card effects"; Red Nova Dragon: "by an
+  // opponent's card effects"; Exodia Necross: "by battle or Spell/Trap effect". Destroy steps skip it.
+  ['indestructibleByEffects', /^(?:This card )?(?:cannot|can't) be destroyed by (?:battle or (?:by )?)?((?:an |your )?opponent's )?(card effects|Spell\/Trap effects?)$/i, (m) => (m[1] ? 'opponent' : /Spell/i.test(m[2]) ? 'spellTrap' : 'any')],
   ['indestructibleByBattleOnce', /^Once per turn, this card cannot be destroyed by battle$/i],
   ['noNormalSummon', /^Cannot be Normal Summoned$/i],
   ['opponentMonstersCannotAttack', /^Your opponent's monsters cannot declare an attack$/i],
@@ -450,6 +453,8 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
   const saved = [];
   const survive = (card, rules, side) => {
     if (rules.indestructibleByBattle) { r.notes.push(`${card.name} can't be destroyed by battle.`); return true; }
+    const p = card.protectedTurn;
+    if (p && p.battle && (p.turn === true || turn == null || p.turn === turn)) { r.notes.push(`${card.name} can't be destroyed by battle this turn.`); return true; }
     const foe = side === 'target' ? attacker : target;
     if (!card.negated && safeFrom(card, foe)) { r.notes.push(`${card.name} can't be destroyed by battle with ${foe.name}.`); return true; }
     const equip = equipSavesFromBattle(card, [attackerBoard, defenderBoard]);
@@ -584,6 +589,7 @@ function ruleText(kind, value, card, turn) {
     case 'othersCannotAttack': return "Your other monsters can't attack";
     case 'cannotBeAttacked': return "Can't be attacked";
     case 'indestructibleByBattle': return "Can't be destroyed by battle";
+    case 'indestructibleByEffects': return `Can't be destroyed by ${value === 'opponent' ? "your opponent's card effects" : value === 'spellTrap' ? 'Spell/Trap effects' : 'card effects'}`;
     case 'indestructibleByBattleOnce': return card.battleSavedTurn === turn ? 'Once per turn, it can\'t be destroyed by battle (used this turn)' : "Once per turn, it can't be destroyed by battle";
     case 'piercing': return 'Inflicts piercing damage';
     case 'noBattleDamage': return 'Its controller takes no battle damage from its battles';
@@ -737,3 +743,11 @@ export function otherMaterialProblems(materials, levelOf) {
 
 // Horus the Black Flame Dragon LV4: may control of this card change now? (Only while face-up.)
 export const controlCanSwitch = (card) => !(card && card.exists && !card.set && restrictionsOf(card).controlCannotSwitch);
+
+// Whether a destroying effect can't destroy this monster ("cannot be destroyed by card effects").
+// by: { opponent: the effect is the monster's controller's opponent's, spellTrap: a Spell/Trap's }.
+export function effectProof(card, by = {}) {
+  if (!card || card.negated) return false;
+  const v = inPlay(card).indestructibleByEffects;
+  return v === 'any' || (v === 'opponent' && !!by.opponent) || (v === 'spellTrap' && !!by.spellTrap);
+}
