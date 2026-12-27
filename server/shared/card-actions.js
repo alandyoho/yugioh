@@ -507,6 +507,13 @@ function plainClause(c, target) {
   if ((m = c.match(/^(?:send|mill) the top (\d+|two|three|four|five|card) (?:cards? )?of (?:their|your opponent's) Deck to the (?:GY|Graveyard)$/i))) {
     return { do: 'millTheirs', n: m[1].toLowerCase() === 'card' ? 1 : NUMBERS[m[1].toLowerCase()] || Number(m[1]) };
   }
+  // "your opponent draws 1 card" (Destiny HERO - Defender, The Bistro Butcher), "each player draws
+  // 1 card" (Morphing Jar's cousins): the server draws from the opponent's stored Deck
+  // (special-effects.js drawTheirs).
+  if ((m = c.match(new RegExp(`^(?:your opponent|they|(each player|both players)) draws? ${COUNT} cards?$`, 'i')))) {
+    const n = NUMBERS[m[2].toLowerCase()];
+    return m[1] ? [{ do: 'draw', n }, { do: 'drawTheirs', n }] : { do: 'drawTheirs', n };
+  }
   // "... for each card in your hand": the amount is counted when the effect is used.
   if ((m = c.match(/^(.+?) for (?:each|every) (.+)$/i))) {
     const per = parseCount(m[2]);
@@ -1192,6 +1199,10 @@ export function ownNeedsProblem(effect, mine, card, duel) {
   if (!n) return null;
   if (n.notSpecialTurn && card && card.specialSummoned && duel && card.summonedTurn === duel.turn) return `${card.name} can't use this effect the turn it's Special Summoned.`;
   if (n.emptyHand && ((mine && mine.hand) || []).some((c) => c && (!card || c.id !== card.id))) return 'You must have no cards in your hand to use this effect.';
+  if (n.faceUpDefense && card) {
+    const now = ((mine && mine.m1) || []).map(cardIn).find((c) => exists(c) && c.id === card.id) || card;
+    if (now.set || !now.defensePosition) return `${card.name} must be in face-up Defense Position to use this effect.`;
+  }
   if (n.noOtherCards) {
     const others = ['m1', 'st'].flatMap((row) => ((mine && mine[row]) || []).map(cardIn)).filter((c) => exists(c) && (!card || c.id !== card.id));
     if (others.length) return 'You must control no other cards to use this effect.';
@@ -1730,6 +1741,10 @@ export function parseActions(card) {
     // its own (⟦wrong⟧; the steps after it are marked coinWrong, the ones before coinRight).
     .replace(/\.\s*If you call it wrong, destroy as many monsters you control as possible, and if you do, take damage equal to half the total ATK (?:those|the) destroyed monsters had(?: while face-up on the field)?(?=\.)/gi,
       '; ⟦wrong⟧; destroy all monsters you control; take damage equal to half the total ATK of the destroyed monsters')
+    // Cup of Ace: "Toss a coin: ● Heads: Draw 2 cards. ● Tails: Your opponent draws 2 cards." (one
+    // sentence each): Heads is the coin's right branch, Tails its wrong one.
+    .replace(/\btoss a coin(?: and (?:gain|apply) the appropriate effect)?\s*[:.]\s*●\s*Heads:\s*([^.●]+)\.\s*●\s*Tails:\s*([^.●]+)\.?(?=\s*(?:$|[A-Z]))/gi,
+      (all, heads, tails) => `toss ⟦coin:1:1⟧; ${heads}; ⟦wrong⟧; ${tails}.`)
     .replace(/\btoss a coin and call (?:it|heads or tails)\.\s*If you call it right,\s*/gi, 'toss ⟦coin:1:1⟧; ')
     .replace(/\btoss a coin (\d|twice|three times)(?: times)?,? and (destroy (?:it|that target|them))(?: if at least (\d) of the results are heads)/gi,
       (all, n, act, k) => `toss ⟦coin:${({ twice: 2, 'three times': 3 })[n] || n}:${k}⟧; ${act}`)
@@ -1992,6 +2007,13 @@ export function parseActions(card) {
     }
     // Bubbleman: "You must control no other cards and have no cards in your hand to activate and to
     // resolve this effect." (effect.ownNeeds, checked by ownNeedsProblem).
+    // Destiny HERO - Defender: "This card must be in face-up Defense Position to activate and to
+    // resolve this effect." (effect.ownNeeds.faceUpDefense).
+    if (/^This card must be in face-up Defense Position to activate and to resolve this effect\.?$/i.test(plain) && madeBefore) {
+      madeBefore.ownNeeds = { ...(madeBefore.ownNeeds || {}), faceUpDefense: true };
+      previous = madeBefore;
+      continue;
+    }
     if (/^You must control no other cards and have no(?: other)? cards in your hand to activate and to resolve this effect\.?$/i.test(plain) && madeBefore) {
       madeBefore.ownNeeds = { emptyHand: true, noOtherCards: true };
       previous = madeBefore;
@@ -2364,6 +2386,7 @@ function describeStepOnly(step) {
   if (step.do === 'trapMonster') { const t = step.stats; return `Special Summon this card${step.defense ? ' in Defense Position' : ''} as a${step.normal ? ' Normal' : 'n Effect'} Monster (${t.race}/${t.tuner ? 'Tuner/' : ''}${t.attribute}/Level ${t.level}/ATK ${t.atk}/DEF ${t.def})`; }
   if (step.do === 'endBattle') return 'End the Battle Phase';
   if (step.do === 'bonusNormal') return `Get 1 more Normal Summon this turn, for a "${step.name}" monster${step.except ? ` other than "${step.except}"` : ''}`;
+  if (step.do === 'drawTheirs') return `Your opponent draws ${plural(step.n, 'card')}`;
   if (step.do === 'millTheirs') return `Send the top ${step.n} card${step.n === 1 ? '' : 's'} of your opponent's Deck to the graveyard`;
   const s = describePlain(step);
   if (step.pick && step.pick.notSelf) return `${s}, except this card`;

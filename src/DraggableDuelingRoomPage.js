@@ -964,6 +964,15 @@ class DraggableDuelingRoomPage extends Component {
                     done.push(describeStep(step))
                     continue
                 }
+                // "Your opponent draws 1 card": the server draws from their Deck (special-effects.js).
+                if (step.do === "drawTheirs") {
+                    const handBefore = (theirs.hand || []).length
+                    await this.deckOp("special", { name: card.name, id: card.id, draw: step.n * times(step) })
+                    await this.waitForRoom(st => (st[st.thatBoard].hand || []).length !== handBefore, 3000)
+                    theirs = this.state[this.state.thatBoard]
+                    done.push(describeStep(step))
+                    continue
+                }
                 // Don Zaloog: the server mills the opponent's Deck (server/src/special-effects.js).
                 if (step.do === "millTheirs") {
                     await this.deckOp("special", { name: card.name, id: card.id, mill: step.n * times(step) })
