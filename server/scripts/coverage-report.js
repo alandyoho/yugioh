@@ -30,8 +30,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { DATA_DIR } from './lib.js';
-import { DEFENSE_AFTER_ATTACK, TO_ATTACK_WHEN_ATTACKED, ATTACK_LOCK, END_SWEEP, POSITION_LOCK_NEXT_TURN, LEVEL_UP_AFTER_ATTACK } from '../src/rules.js';
-import { LEVEL_WHILE_DEFENSE } from '../shared/card-actions.js';
+import { DEFENSE_AFTER_ATTACK, TO_ATTACK_WHEN_ATTACKED, ATTACK_LOCK, END_SWEEP, POSITION_LOCK_NEXT_TURN, LEVEL_UP_AFTER_ATTACK, SENT_END_OF_SUMMON_TURN, DEFENSE_DESTROYS_BOTH } from '../src/rules.js';
+import { LEVEL_WHILE_DEFENSE, FIELD_BARRIER, GIVE_UP_DRAW } from '../shared/card-actions.js';
 // Rules the duel screen and the server carry out from the card's own text (Double Coston, Road
 // Synchron, Shine Knight, Goblin Attack Force).
 const TWO_TRIBUTES = /can be treated as 2 Tributes for the Tribute Summon of an? (?:DARK|LIGHT|WATER|FIRE|EARTH|WIND|[A-Z][a-z-]+?)(?:-Type)? monster/i;
@@ -150,6 +150,10 @@ export function coverageOf(card) {
   // Restrictions the attack, battle and Summon checks enforce (shared/restrictions.js).
   const hasRules = (c) => { const r = rulesOf(c); return Object.keys(r.always || {}).length > 0 || (r.conditional || []).length > 0; };
   if (hasRules(card)) handled.push('Its restrictions are enforced by the duel checks');
+  if (SENT_END_OF_SUMMON_TURN.test(desc)) handled.push('Goes to the graveyard in the End Phase of its Summon turn, by the server');
+  if (DEFENSE_DESTROYS_BOTH.test(desc)) handled.push('Is destroyed with its monster once that monster is in Defense Position, by the server');
+  if (/(?:^|\.\s+)Field Spell Cards on the field cannot be destroyed\./.test(desc)) handled.push("Field Spells can't be destroyed while it's face-up");
+  if (GIVE_UP_DRAW.test(desc)) handled.push('The duel screen offers it instead of the normal draw');
   if (TWO_TRIBUTES.test(desc)) handled.push('Counts as 2 Tributes when the Tribute Summon asks for them');
   if (SYNCHRO_LEVEL_DOWN.test(desc)) handled.push('Its Level as Synchro Material is worked out by the Synchro Summon');
   if (LEVEL_WHILE_DEFENSE.test(desc)) handled.push('Its Level in Defense Position is worked out by the duel');
@@ -252,7 +256,9 @@ export function coverageOf(card) {
     // Position, Big Shield Gardna, Ancient Gear Golem's lock, Red Dragon Archfiend, and the
     // Dragon Rulers' return to the hand (endPhaseReturn).
     if (/Monster/.test(card.type || '') && [DEFENSE_AFTER_ATTACK, TO_ATTACK_WHEN_ATTACKED, ATTACK_LOCK, END_SWEEP].some((re) => re.test(s))) return true;
-    if ([TWO_TRIBUTES, SYNCHRO_LEVEL_DOWN, LEVEL_WHILE_DEFENSE, POSITION_LOCK_NEXT_TURN, LEVEL_UP_AFTER_ATTACK].some((re) => re.test(s))) return true;
+    // Call of the Haunted, Limit Reverse: the tie to the summoned monster (step.bond).
+    if (actions.effects.some((e) => e.steps.some((st) => st.bond)) && /^When (?:this card leaves the field|this card is destroyed|the target is destroyed|that monster is destroyed|the target leaves the field|that monster leaves the field), destroy (?:the target|that monster|this card|it)\.?$/i.test(s)) return true;
+    if ([TWO_TRIBUTES, SYNCHRO_LEVEL_DOWN, LEVEL_WHILE_DEFENSE, POSITION_LOCK_NEXT_TURN, LEVEL_UP_AFTER_ATTACK, SENT_END_OF_SUMMON_TURN, DEFENSE_DESTROYS_BOTH, FIELD_BARRIER, GIVE_UP_DRAW].some((re) => re.test(s))) return true;
     if (endPhaseReturn({ desc: s }) === 'opponent') return true;
     // The server's end-of-Battle-Phase rule (src/rules.js CLEARS_AFTER_BATTLE).
     if (/^At the end of the Battle Phase, if this card battled, remove all [A-Za-z -]*Counters? (?:on|from) (?:it|this card)\.?$/i.test(s)) return true;

@@ -32,7 +32,7 @@ import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boo
 import { findBattleTricks, useBattleTrick } from "../server/shared/battle-tricks"
 import DamageStepDialog from "./DuelingRoomPageComponents/DamageStepDialog"
 import { needsProblem, withCount, tossFor } from "../server/shared/card-actions"
-import { attackStepProblem, parseActions, isGemini, describeStep, candidates, unpaidTribute, tokenRoom, counterProblem, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, handNeedsProblem, materialNeedsProblem, activationTimingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
+import { attackStepProblem, parseActions, isGemini, describeStep, candidates, unpaidTribute, tokenRoom, counterProblem, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, GIVE_UP_DRAW, activationTimingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
 import { findTriggers } from "../server/shared/triggers"
 import { withTokenPictures, boardTokenPicture } from "./utils/tokens"
 import ActionPickDialog from "./DuelingRoomPageComponents/ActionPickDialog"
@@ -1072,7 +1072,8 @@ class DraggableDuelingRoomPage extends Component {
                     if (side === "mine") await this.deckOp("put", { pile: /Fusion|Synchro|XYZ/.test(back.type || "") ? "extraDeck" : "mainDeck", card: back, position: top ? "top" : "shuffle" })
                 }
                 if (!fromTheirHand.length && r.toDeck.some(x => x.side === "theirs")) Alert.alert(card.name, "Your opponent's cards go back into their own Deck: ask them to put them back.")
-                if (searched) await this.deckOp("shuffle")
+                // Field-Commander Rahz: the card goes on top, so the Deck isn't shuffled after it.
+                if (searched && !(step.to === "deck" && step.top)) await this.deckOp("shuffle")
                 if (r.full) Alert.alert("No free Monster Zone", "The card went to the graveyard instead.")
                 done.push(describeStep(step))
             }
@@ -1145,7 +1146,7 @@ class DraggableDuelingRoomPage extends Component {
     }
     // "Once per turn", "You can only use 1 Redox effect per turn": why it can't be used again, or null.
     limitProblem = (card, effect, self) => {
-        const early = timingProblem(effect, this.state.duel, this.props.user.username, card) || handNeedsProblem(effect, this.state[this.state.thatBoard]) || materialNeedsProblem(effect, card)
+        const early = timingProblem(effect, this.state.duel, this.props.user.username, card) || handNeedsProblem(effect, this.state[this.state.thatBoard]) || materialNeedsProblem(effect, card) || ownNeedsProblem(effect, this.state[this.state.thisBoard], card)
         if (early) return early
         const turnLocked = this.turnLockProblems(card, effect)
         if (turnLocked.length) return turnLocked.join(" ")
@@ -1761,6 +1762,21 @@ class DraggableDuelingRoomPage extends Component {
             await this.updateDuel({ "duel.drawnTurn": duel.turn }).catch(() => { this.autoDrawingTurn = null })
             Alert.alert("Draw Phase skipped", "Reckless Greed: you skip this Draw Phase.")
             return
+        }
+        // Magical Blast: "During your Draw Phase, if this card is in your GY, before you draw: You can
+        // give up your normal draw this turn, and if you do, add this card to your hand."
+        const mine = this.state[this.state.thisBoard] || {}
+        const gy = mine.graveyard || []
+        const blastAt = gy.findIndex(c => c && GIVE_UP_DRAW.test(c.desc || ""))
+        if (blastAt >= 0) {
+            const blast = gy[blastAt]
+            const choice = await this.askChoice(blast.name, `Give up your normal draw this turn to add ${blast.name} from your graveyard to your hand?`, ["Add it instead of drawing"])
+            if (choice === 0) {
+                const graveyard = gy.filter((_, i) => i !== blastAt)
+                const back = { ...blast, exists: false, set: false, defensePosition: false, highlighted: false }
+                await this.updateDuel({ [`${this.state.thisBoard}.graveyard`]: graveyard, [`${this.state.thisBoard}.hand`]: [...(mine.hand || []), back], "duel.drawnTurn": duel.turn })
+                return
+            }
         }
         try {
             const drew = this.state.mainDeck.length ? await this.drawCard() : null

@@ -153,6 +153,37 @@ export function applyBondRule(previous, next) {
   return result;
 }
 
+// Limit Reverse: "If the target is changed to Defense Position, destroy it and this card." The card
+// is tied to the monster it summoned (equippedTo.bond); once that monster is in Defense Position,
+// both go to their owners' graveyards.
+export const DEFENSE_DESTROYS_BOTH = /If the target is changed to Defense Position, destroy it and this card/i;
+export function applyDefenseDestroysBoth(next) {
+  if (!next) return next;
+  let result = next;
+  for (const boardName of BOARDS) {
+    const st = result[boardName] && result[boardName].st;
+    if (!Array.isArray(st)) continue;
+    st.forEach((slot, i) => {
+      const card = cardIn(slot);
+      const to = card && card.exists && !card.set && card.equippedTo;
+      if (!to || !to.bond || !DEFENSE_DESTROYS_BOTH.test(card.desc || '')) return;
+      const target = cardIn(result[to.board]?.m1?.[to.index]);
+      if (!target || !target.exists || (to.id !== undefined && target.id !== to.id) || !target.defensePosition) return;
+      const m1 = [...result[to.board].m1];
+      m1[to.index] = { card: { defenseMode: false, exists: false } };
+      result = { ...result, [to.board]: { ...result[to.board], m1 } };
+      const tOwner = ownerOf(result, target, to.board);
+      result = { ...result, [tOwner]: { ...result[tOwner], graveyard: [...(result[tOwner].graveyard || []), gone(target), ...(target.xyzMaterials || []).map(gone)] } };
+      const here = [...result[boardName].st];
+      here[i] = { card: { defenseMode: false, exists: false } };
+      result = { ...result, [boardName]: { ...result[boardName], st: here } };
+      const cOwner = ownerOf(result, card, boardName);
+      result = { ...result, [cOwner]: { ...result[cOwner], graveyard: [...(result[cOwner].graveyard || []), gone(card)] } };
+    });
+  }
+  return result;
+}
+
 // A monster Special Summoned "but banish it when it leaves the field" (card.banishWhenLeaves),
 // or whose text says "If this face-up card would leave the field, banish it instead" (Dark
 // Magician of Chaos): once it has left its Monster Zone, it's banished from wherever it went
@@ -339,6 +370,21 @@ export function applyEndPhaseRule(previous, next) {
         gone.push(card.name);
       });
       if (gone.length) lines.push(`${archfiend.name} destroyed ${gone.join(', ')}: they didn't declare an attack this turn.`);
+    }
+    // Majestic Mech - Senku: "During the End Phase of the turn this card was Summoned: Send it to the
+    // Graveyard." (either player's End Phase; card.summonedTurn is that turn).
+    for (const board of BOARDS) {
+      const row = out[board] && out[board].m1;
+      if (!Array.isArray(row)) continue;
+      row.forEach((slot, i) => {
+        const card = cardIn(slot);
+        if (!card || !card.exists || card.set || card.negated || card.summonedTurn !== ending.turn || !SENT_END_OF_SUMMON_TURN.test(card.desc || '')) return;
+        setZone(board, i, emptyZone());
+        const owner = boardOf(card.user, board);
+        const { xyzMaterials, ...rest } = strip(card);
+        out = { ...out, [owner]: { ...out[owner], graveyard: [...(out[owner].graveyard || []), { ...rest, exists: false, set: false, defensePosition: false }] } };
+        lines.push(`${card.name} went to the graveyard: it was Summoned this turn.`);
+      });
     }
     // "until the End Phase": Level changes (Hieratic Dragon of Eset) end now.
     for (const board of BOARDS) {
@@ -535,6 +581,7 @@ function applyNoDamage(previous, next, writer) {
 export const DEPENDS_ON = /If "([^"]+)" on the field is destroyed, destroy this card/i;
 export const NEEDS_FIELD_SPELL = /If there is no face-up Field Spell Card on the field, destroy this card/i;
 export const CLEARS_AFTER_BATTLE = /At the end of the Battle Phase, if this card battled, remove all [A-Za-z -]*Counters? (?:on|from) (?:it|this card)/i;
+export const SENT_END_OF_SUMMON_TURN = /During the End Phase of the turn this card was (?:Normal |Special )?Summoned: Send it to the (?:GY|Graveyard)/i;
 export const LEVEL_UP_AFTER_ATTACK = /If this card attacks, at the end of the Damage Step: Increase its Level by (\d+) until the end of this turn/i;
 export const POSITION_LOCK_NEXT_TURN = /its battle position cannot be changed until the End Phase of your next turn/i;
 export const DEFENSE_AFTER_ATTACK = /If this card attacks, (?:it is changed|change it) to Defense Position at the end of the (?:Battle Phase|Damage Step)/i;
@@ -702,6 +749,6 @@ export function applyOwnerPiles(previous, next) {
 
 export function applyRoomRules(previous, next, options) {
   const trusted = !!(options && options.trusted);
-  const linked = applyToTheirDeck(previous, applyBondRule(previous, trusted ? next : dropServerFields(previous, dropClientReturning(previous, next))));
+  const linked = applyToTheirDeck(previous, applyDefenseDestroysBoth(applyBondRule(previous, trusted ? next : dropServerFields(previous, dropClientReturning(previous, next)))));
   return applySummonMoment(previous, applyNoDamage(previous, applyTurnRecord(previous, applyGraveStamps(previous, (options && options.writer) || null, applyFieldRules(previous, applyActivationWindow(previous, applySummonWindow(previous, applyNegationRule(applyEndPhaseRule(previous, applyDuelRules(previous, applyUpkeepRule(previous, applyCreatureSwap(previous, applyChainRule(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyCountdowns(previous, applyControlEquips(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, applyBattleSubstitutes(previous, applyComeBackRule(previous, applyStandbyRule(previous, applyDependsRule(previous, applyOwnerPiles(previous, linked))))))))))))))))), options)))))))), (options && options.writer) || null));
 }
