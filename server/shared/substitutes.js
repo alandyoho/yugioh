@@ -17,6 +17,8 @@
 // (applyBanishOnLeaveRule in src/rules.js): "If this face-up card would leave the field, banish
 // it instead" (Dark Magician of Chaos) and "If this face-up card would be sent from the field to
 // the GY, place it on top of the Deck, instead" (Archlord Kristya).
+import { parseWhich, matchesFilter } from './card-actions.js';
+
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot);
 const exists = (c) => !!(c && c.exists);
 const text = (card) => String((card && card.desc) || '').replace(/\s+/g, ' ');
@@ -31,6 +33,12 @@ const SELF = [
   // Sea Lancer: "If this face-up card on the field would be destroyed, you can destroy 1 of those cards, instead"
   { kind: 'equipMonster', test: /If this face-up card on the field would be destroyed, you can destroy 1 of those cards,? instead/i },
   { kind: 'detach', test: new RegExp(`If this (?:face-up )?card(?: on the field)? would be destroyed${CAUSE}, you can detach 1 (?:Xyz )?material from this card,? instead`, 'i') },
+  // Number C102: "you can detach 2 Xyz Materials from this card instead"; Number 102: "detach all of its Xyz Materials".
+  { kind: 'detach', test: new RegExp(`If this (?:face-up )?card(?: on the field)? would be destroyed${CAUSE}, you can detach (2|3|all of its) (?:Xyz )?materials(?: from this card)?,? instead`, 'i'), n: (m) => (/all/i.test(m[1]) ? 'all' : Number(m[1])) },
+  // The Six Samurai: "you can destroy another face-up "Six Samurai" monster you control instead";
+  // Great Shogun Shien, Nettles, Armed Sea Hunter: "... destroy a / 1 face-up ... monster you control instead".
+  { kind: 'destroyOther', test: new RegExp(`If this (?:face-up )?card(?: on the field)? would be destroyed${CAUSE}, you can destroy (?:another|a|1) (face-up [^.]+? monster) you control,? instead`, 'i'),
+    filter: (m) => { const w = parseWhich(`1 ${m[1]}`); return w && w.filter && w.filter.kind === 'monster' ? w.filter : null; } },
   { kind: 'counter', test: new RegExp(`If this (?:face-up )?card(?: on the field)? would be destroyed${CAUSE}, you can remove 1 [A-Za-z-]+ Counters? from this card,? instead`, 'i') },
 ];
 const LEAVE_BANISH = /If this face-up card would leave the field, banish it instead/i;
@@ -52,7 +60,10 @@ export function selfSubstitute(card) {
   const t = text(card);
   for (const s of SELF) {
     const m = s.test.exec(t);
-    if (m) return { kind: s.kind, ...causes(m[0]) };
+    if (!m) continue;
+    const filter = s.filter ? s.filter(m) : null;
+    if (s.filter && !filter) continue;
+    return { kind: s.kind, ...causes(m[0]), ...(s.n ? { n: s.n(m) } : {}), ...(filter ? { filter } : {}) };
   }
   return null;
 }
@@ -89,7 +100,15 @@ export function substituteFor(boards, at, card, cause) {
       }
     }
   }
-  if (own && works(own) && own.kind === 'detach' && ((card.xyzMaterials || []).length > 0)) return { kind: 'detach' };
+  if (own && works(own) && own.kind === 'detach' && ((card.xyzMaterials || []).length >= (typeof own.n === 'number' ? own.n : 1))) return { kind: 'detach', n: own.n === 'all' ? card.xyzMaterials.length : own.n || 1 };
+  if (own && works(own) && own.kind === 'destroyOther' && at.zone === 'monsters') {
+    const m1 = (boards[at.board] && boards[at.board].m1) || [];
+    for (let i = 1; i < m1.length; i++) {
+      const c = cardIn(m1[i]);
+      if (i === at.index || !exists(c) || c.set || c.id === card.id || !matchesFilter(c, own.filter)) continue;
+      return { kind: 'destroyOther', board: at.board, index: i, card: c };
+    }
+  }
   if (own && works(own) && own.kind === 'counter' && Number(card.counters) > 0) return { kind: 'counter' };
   // A counter another card placed on it to protect it (Card Guard, Magic Reflector), whatever destroys it.
   if (card.counterShield && Number(card.counters) > 0) return { kind: 'counter' };
@@ -111,10 +130,16 @@ export function replaceDestruction(boards, at, owners, leaving) {
     return `${sub.card.name} was destroyed instead of ${card.name}.`;
   }
   if (sub.kind === 'detach') {
-    const [mat, ...rest] = card.xyzMaterials;
-    boards[at.board][row][at.index] = { ...card, xyzMaterials: rest };
-    boards[owners(mat, at.board)].graveyard.push(leaving(mat));
-    return `${card.name} detached ${mat.name} instead of being destroyed.`;
+    const gone = card.xyzMaterials.slice(0, sub.n || 1);
+    boards[at.board][row][at.index] = { ...card, xyzMaterials: card.xyzMaterials.slice(sub.n || 1) };
+    for (const mat of gone) boards[owners(mat, at.board)].graveyard.push(leaving(mat));
+    return `${card.name} detached ${gone.map((m) => m.name).join(' and ')} instead of being destroyed.`;
+  }
+  if (sub.kind === 'destroyOther') {
+    boards[sub.board].m1[sub.index] = { card: { defenseMode: false, exists: false } };
+    for (const mat of sub.card.xyzMaterials || []) boards[owners(mat, sub.board)].graveyard.push(leaving(mat));
+    boards[owners(sub.card, sub.board)].graveyard.push(leaving(sub.card));
+    return `${sub.card.name} was destroyed instead of ${card.name}.`;
   }
   boards[at.board][row][at.index] = { ...card, counters: Number(card.counters) - 1 };
   return `${card.name} removed a counter instead of being destroyed.`;

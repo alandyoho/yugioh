@@ -92,10 +92,10 @@ export function applyBattleSubstitutes(previous, next) {
     if (!graveBoard) continue;
     const sub = substituteFor({ hostBoard: previous.hostBoard, guestBoard: previous.guestBoard }, { board, zone: 'monsters', index }, before, 'battle');
     if (!sub) continue;
-    if (sub.kind !== 'equip') {
+    if (sub.kind === 'detach' || sub.kind === 'counter') {
       // Detach 1 material, or remove 1 counter, instead: the monster back, its other materials
       // out of the graveyard.
-      const kept = sub.kind === 'detach' ? before.xyzMaterials.slice(1) : before.xyzMaterials || [];
+      const kept = sub.kind === 'detach' ? before.xyzMaterials.slice(sub.n || 1) : before.xyzMaterials || [];
       const ids = new Set([id, ...kept.map((m) => m && m.id)]);
       for (const b of BOARDS) {
         const list = (out[b] || {}).graveyard || [];
@@ -105,11 +105,12 @@ export function applyBattleSubstitutes(previous, next) {
       const m1 = [...out[board].m1];
       m1[index] = sub.kind === 'detach' ? { ...before, xyzMaterials: kept } : { ...before, counters: Number(before.counters) - 1 };
       out = { ...out, [board]: { ...out[board], m1 } };
-      lines.push(sub.kind === 'detach' ? `${before.name} detached ${before.xyzMaterials[0].name} instead of being destroyed.` : `${before.name} removed a counter instead of being destroyed.`);
+      lines.push(sub.kind === 'detach' ? `${before.name} detached ${before.xyzMaterials.slice(0, sub.n || 1).map((m) => m.name).join(' and ')} instead of being destroyed.` : `${before.name} removed a counter instead of being destroyed.`);
       continue;
     }
-    // The substitute: still in its zone in this room?
-    const subNow = cardIn(((out[sub.board] || {}).st || [])[sub.index]);
+    // The substitute (an equip, or another monster you control): still in its zone in this room?
+    const subRow = sub.kind === 'destroyOther' ? 'm1' : 'st';
+    const subNow = cardIn(((out[sub.board] || {})[subRow] || [])[sub.index]);
     const subGrave = BOARDS.find((b) => ((out[b] || {}).graveyard || []).some((c) => c && c.id === sub.card.id));
     if (!(exists(subNow) && subNow.id === sub.card.id) && !subGrave) continue;
     // The monster back in its zone.
@@ -120,12 +121,13 @@ export function applyBattleSubstitutes(previous, next) {
     out = { ...out, [board]: { ...out[board], m1 } };
     // The substitute to its owner's graveyard (unless it's there already).
     if (exists(subNow) && subNow.id === sub.card.id) {
-      const st = [...out[sub.board].st];
+      const st = [...out[sub.board][subRow]];
       st[sub.index] = emptySlot();
       const owner = sub.card.user && sub.card.user === out.host ? 'hostBoard' : sub.card.user && sub.card.user === out.opponent ? 'guestBoard' : sub.board;
       const { equippedTo, equipMonster, unionEquip, ...rest } = subNow;
-      out = { ...out, [sub.board]: { ...out[sub.board], st } };
-      out = { ...out, [owner]: { ...out[owner], graveyard: [...(out[owner].graveyard || []), { ...rest, exists: false, set: false, defensePosition: false }] } };
+      const { xyzMaterials = [], ...plain } = rest;
+      out = { ...out, [sub.board]: { ...out[sub.board], [subRow]: st } };
+      out = { ...out, [owner]: { ...out[owner], graveyard: [...(out[owner].graveyard || []), { ...plain, exists: false, set: false, defensePosition: false }, ...xyzMaterials] } };
     }
     lines.push(`${sub.card.name} was destroyed instead of ${before.name}.`);
   }

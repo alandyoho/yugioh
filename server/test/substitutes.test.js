@@ -82,3 +82,37 @@ test("an equip saves only the copy it's equipped to", () => {
   assert.equal((out.theirs.m1[1].card || out.theirs.m1[1]).exists, false);
   assert.deepEqual(out.theirs.graveyard.map((c) => c.name).sort(), ['Machina Gearframe', 'Ox']);
 });
+
+const ZANJI = 'If this card would be destroyed, you can destroy another face-up "Six Samurai" monster you control instead.';
+test('The Six Samurai: another face-up "Six Samurai" monster is destroyed instead (effect and battle)', () => {
+  const zanji = mon(41, 'The Six Samurai - Zanji', ZANJI, { user: 'them' });
+  const yaichi = mon(42, 'The Six Samurai - Yaichi', '', { user: 'them' });
+  const theirs = board({ 1: zanji, 3: yaichi });
+  const step = { ...raigeki, pick: { ...raigeki.pick, all: false } };
+  const out = applyStep({ mine: board(), theirs, step, picks: [{ side: 'theirs', zone: 'monsters', index: 1, card: zanji }], me: 'me', opponent: 'them' });
+  assert.equal(out.theirs.m1[1].name, 'The Six Samurai - Zanji');
+  assert.equal(out.theirs.m1[3].exists === false || (out.theirs.m1[3].card && out.theirs.m1[3].card.exists === false), true);
+  assert.deepEqual(out.theirs.graveyard.map((c) => c.name), ['The Six Samurai - Yaichi']);
+  // A face-down one doesn't count.
+  const alone = board({ 1: zanji, 3: { ...yaichi, set: true } });
+  const gone = applyStep({ mine: board(), theirs: alone, step, picks: [{ side: 'theirs', zone: 'monsters', index: 1, card: zanji }], me: 'me', opponent: 'them' });
+  assert.equal(gone.theirs.graveyard[0].name, 'The Six Samurai - Zanji');
+  // In battle.
+  const previous = { host: 'me', opponent: 'them', hostBoard: board({ 1: mon(1, 'Attacker', '') }), guestBoard: board({ 2: zanji, 4: yaichi }), duel: { turn: 3, pendingAttack: { at: 5, by: 'me', attackerIndex: 1, attackerId: 1, targetIndex: 2, targetId: 41 } } };
+  const next = { ...previous, guestBoard: { ...board({ 4: yaichi }), graveyard: [{ ...zanji, exists: false }] }, duel: { turn: 3, log: [] } };
+  const res = applyBattleSubstitutes(previous, next);
+  assert.equal(res.guestBoard.m1[2].name, 'The Six Samurai - Zanji');
+  assert.equal(res.guestBoard.m1[4].card ? res.guestBoard.m1[4].card.exists : res.guestBoard.m1[4].exists, false);
+  assert.deepEqual(res.guestBoard.graveyard.map((c) => c.name), ['The Six Samurai - Yaichi']);
+});
+
+test('Number C102 detaches 2 materials instead; with only 1 it is destroyed', () => {
+  const C102 = 'If this face-up card would be destroyed, you can detach 2 Xyz Materials from this card instead.';
+  const mats = [mon(51, 'A', '', { user: 'them' }), mon(52, 'B', '', { user: 'them' }), mon(53, 'C', '', { user: 'them' })];
+  const theirs = board({ 1: mon(50, 'Number C102: Archfiend Seraph', C102, { user: 'them', xyzMaterials: mats }) });
+  const out = applyStep({ mine: board(), theirs, step: raigeki, picks: picksOf(theirs, 'theirs'), me: 'me', opponent: 'them' });
+  assert.deepEqual(out.theirs.m1[1].xyzMaterials.map((m) => m.name), ['C']);
+  const one = board({ 1: mon(50, 'Number C102: Archfiend Seraph', C102, { user: 'them', xyzMaterials: [mats[0]] }) });
+  const gone = applyStep({ mine: board(), theirs: one, step: raigeki, picks: picksOf(one, 'theirs'), me: 'me', opponent: 'them' });
+  assert.equal(gone.theirs.graveyard.some((c) => c.name === 'Number C102: Archfiend Seraph'), true);
+});
