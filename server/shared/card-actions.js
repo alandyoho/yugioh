@@ -168,6 +168,8 @@ export function parseWhich(text) {
   // "1 Special Summoned monster" (Silent Honor ARK); "that can be Normal Summoned/Set" (Brain Control).
   take(/ Special Summoned (?=monsters?\b)/, () => { f.specialSummoned = true; });
   take(/ that can be Normal Summoned\/Set /i, () => { f.normalSummonable = true; });
+  // Fusion Recovery: "1 monster ... that was used as material for a Fusion Summon" (card.usedAsMaterial).
+  take(/ that (?:was|were) used as (?:a )?(?:Fusion )?Materials? for a (Fusion|Synchro) Summon /i, (m) => { f.usedAsMaterial = m[1].toLowerCase(); });
   take(/ in\s+(?:face-up\s+)?(?=(?:Attack|Defense) Position )/i, () => { });
   // Silent Abyss, Raging Earth: "all face-down and non-WATER monsters": face-down, or not WATER.
   take(new RegExp(` face-down and non-(${ATTRIBUTES.join('|')}) (?=monsters?\\b)`), (m) => { f.anyOf = [{ faceDown: true }, { notAttribute: m[1] }]; });
@@ -244,6 +246,8 @@ function holdsCounters(card, kind) {
 }
 export function matchesFilter(card, filter = {}) {
   if (!card) return false;
+  // Fusion Recovery: "a monster ... that was used as material for a Fusion Summon" (card.usedAsMaterial).
+  if (filter.usedAsMaterial && card.usedAsMaterial !== filter.usedAsMaterial) return false;
   const type = card.type || '';
   const monster = /Monster/.test(type);
   if (filter.kind === 'monster' && !monster) return false;
@@ -850,6 +854,15 @@ function plainClause(c, target) {
   // "return that target to the top of the Deck" (Crystal Beast Cobalt Eagle)
   if ((m = c.match(/^(?:return|place) (?:that target|it|that card|that monster) (?:to|on) the top of (?:the|its owner's|your) Deck$/i))) {
     return target ? { do: 'move', pick: { ...target, target: true }, to: 'deck', top: true } : null;
+  }
+  // De-Fusion, De-Synchro: "return that target to the Extra Deck, then, if all the Fusion Materials
+  // that were used for its Fusion Summon are in your GY, you can Special Summon all of them". The
+  // monster remembers its materials (card.materialsUsed); summonMaterials brings them back.
+  if ((m = c.match(/^return (?:that target|it) to the Extra Deck(?:, then, if all (?:of )?the (?:Fusion Materials|monsters) that were used for (?:its (Fusion|Synchro) Summon|the (Fusion|Synchro) Summon of that monster) are in your (?:GY|Graveyard), you can Special Summon all of them)?$/i))) {
+    if (!target || !target.from.every((z) => z === 'monsters')) return null;
+    const back = { do: 'move', pick: { ...target, target: true }, to: 'deck' };
+    const kind = (m[1] || m[2] || '').toLowerCase();
+    return kind ? [back, { do: 'summonMaterials', kind, optional: true }] : back;
   }
   // "shuffle all 5 into the Deck" (Pot of Avarice) — only for targets
   if ((m = c.match(/^shuffle (?:all \d+|them|those targets|that target|it) into (?:the|your|its owner's) Deck$/i))) {
@@ -2086,6 +2099,7 @@ function describeWhich(pick) {
   const n = pick.all ? 'all' : pick.upTo && pick.n >= 99 ? 'any number of' : pick.upTo ? `up to ${pick.n}` : String(pick.n);
   let s = `${n} ${words.join(' ')}${words.length ? ' ' : ''}${pick.all || pick.n !== 1 ? `${noun}s` : noun}`;
   if (f.normalSummonable) s += ' that can be Normal Summoned/Set';
+  if (f.usedAsMaterial) s += ` that was used as material for a ${f.usedAsMaterial === 'synchro' ? 'Synchro' : 'Fusion'} Summon`;
   if (f.extreme) s += ` with the ${f.extreme.way} ${f.extreme.stat.toUpperCase()}`;
   for (const k of ['atk', 'def']) {
     const max = f[`${k}Max`];
@@ -2118,6 +2132,7 @@ function describeStepOnly(step) {
   if (step.do === 'toEndPhase') return 'It becomes the End Phase';
   if (step.do === 'skipDraw') return 'Skip your next Draw Phase';
   if (step.do === 'atEnd') return step.kind === 'destroyLast' ? 'During the End Phase, destroy those monsters' : 'During the End Phase, your opponent\'s face-down Defense Position monsters are changed face-up, and they draw 1 card for each';
+  if (step.do === 'summonMaterials') return `Special Summon all the monsters used for its ${step.kind === 'synchro' ? 'Synchro' : 'Fusion'} Summon, if they're all in your graveyard`;
   if (step.do === 'lockOpponent') return step.kind === 'lockedNoExtraSpecial' ? 'Your opponent cannot Special Summon from the Extra Deck this turn' : `Your opponent cannot Normal or Special Summon Level ${step.level} or higher monsters during their next turn`;
   if (step.do === 'comeBack') return `This card comes back to the field in ${step.position === 'defense' ? 'Defense' : 'Attack'} Position in your next Standby Phase`;
   if (step.do === 'coin') return `Toss a coin${step.times > 1 ? ` ${step.times} times` : ''} (${step.times === 1 ? 'heads' : `${step.atLeast} or more heads`} goes on)${step.result ? `: ${step.result}` : ''}`;
@@ -2382,7 +2397,7 @@ const UNTIMED_IF = /^If (?:this card is in your (?:hand|GY|Graveyard|Spell & Tra
 // Field Barrier face-up and not negated on either field.
 export const FIELD_BARRIER = /^Field Spell Cards on the field cannot be destroyed\.?$/i;
 const FIELD_BARRIER_UP = (boards) => ['mine', 'theirs'].some((side) => ((boards[side] && boards[side].st) || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && /(?:^|\.\s+)Field Spell Cards on the field cannot be destroyed\./.test(c.desc || '')));
-export const FIELD_ONLY = ['positionLockUntil', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'setStats', 'attackTwiceTurn', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
+export const FIELD_ONLY = ['positionLockUntil', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'setStats', 'attackTwiceTurn', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
 const leaving = (card) => {
   const out = { ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 };
   delete out.equippedTo; delete out.setTurn; delete out.xyzMaterials; delete out.controlTaken;

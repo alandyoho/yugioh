@@ -814,9 +814,13 @@ class DraggableDuelingRoomPage extends Component {
                     mine = { ...mine, hand: taken.hand, graveyard: taken.graveyard }
                     // The hand or graveyard the server sent back doesn't move the chosen hand cards.
                     const sent = applyStep({ mine, theirs, step: materialStep, picks: used, me, opponent: them })
+                    // De-Fusion and Fusion Recovery: the materials are remembered (materialsUsed, usedAsMaterial).
+                    const usedIds = used.map(o => o.card.id)
+                    sent.mine = { ...sent.mine, graveyard: sent.mine.graveyard.map(c => c && usedIds.includes(c.id) ? { ...c, usedAsMaterial: "fusion" } : c) }
                     const position = await this.askPosition(fusion.card.name)
                     // Power Bond: it gains its original ATK, and that much is owed in the End Phase.
-                    const bonded = step.powerBond ? { ...taken.card, gained: { ...(taken.card.gained || {}), atk: (Number(taken.card.gained && taken.card.gained.atk) || 0) + (Number(taken.card.atk) || 0) } } : taken.card
+                    const remembered = { ...taken.card, materialsUsed: used.map(o => ({ id: o.card.id, name: o.card.name })) }
+                    const bonded = step.powerBond ? { ...remembered, gained: { ...(taken.card.gained || {}), atk: (Number(taken.card.gained && taken.card.gained.atk) || 0) + (Number(taken.card.atk) || 0) } } : remembered
                     const summoned = applyStep({ mine: sent.mine, theirs: sent.theirs, step: fusionStep, picks: [{ ...fusion, card: bonded, zone: "taken" }], me, opponent: them, position, turn: this.state.duel && this.state.duel.turn })
                     const duelNow = this.state.duel
                     const owed = step.powerBond && duelNow ? { "duel.powerBond": [...(duelNow.powerBond || []).filter(x => x && x.turn >= duelNow.turn), { user: me, turn: duelNow.turn, damage: Number(taken.card.atk) || 0 }] } : {}
@@ -826,6 +830,25 @@ class DraggableDuelingRoomPage extends Component {
                     // Parallel World Fusion: the banished materials are shuffled into the Deck.
                     for (const { side, card: back } of sent.toDeck || []) if (side === "mine") await this.deckOp("put", { pile: /Fusion|Synchro|XYZ/.test(back.type || "") ? "extraDeck" : "mainDeck", card: back, position: "shuffle" })
                     done.push(`Fusion Summon ${fusion.card.name} using ${used.map(o => o.card.name).join(" and ")}`)
+                    continue
+                }
+                // De-Fusion, De-Synchro: the monster just returned remembered its materials (materialsUsed).
+                // All of them must be in your graveyard, with room on the field for them.
+                if (step.do === "summonMaterials") {
+                    const back = lastPicks[0] && lastPicks[0].card
+                    const used = (back && back.materialsUsed) || []
+                    const where = used.map(u => mine.graveyard.findIndex(c => c && c.id === u.id))
+                    const free = [1, 2, 3, 4, 5].filter(i => { const c = mine.m1[i] && mine.m1[i].card ? mine.m1[i].card : mine.m1[i]; return !(c && c.exists) }).length
+                    if (!used.length || where.some(i => i < 0)) { done.push(`${back ? back.name : "Its"} materials aren't all in your graveyard`); continue }
+                    if (free < used.length) { done.push(`No room on the field for ${back.name}'s materials`); continue }
+                    const picks = where.map(i => ({ key: `mine:graveyard:${mine.graveyard[i].id}:${i}`, card: mine.graveyard[i], side: "mine", zone: "graveyard", index: i }))
+                    const position = await this.askPosition(picks.map(p => p.card.name).join(" and "))
+                    const summon = { do: "move", pick: { from: ["graveyard"], side: "mine", filter: {}, n: picks.length, all: false, upTo: false }, to: "field" }
+                    const r = applyStep({ mine, theirs, step: summon, picks, me, opponent: them, position, turn: this.state.duel && this.state.duel.turn })
+                    await this.writeBoards(r.mine, r.theirs, { mine, theirs })
+                    mine = r.mine
+                    theirs = r.theirs
+                    done.push(`Special Summon ${picks.map(p => p.card.name).join(" and ")}`)
                     continue
                 }
                 // A lasting effect (Tyrant's Temper's shield) applies while the card is face-up: nothing to do now.
@@ -3661,10 +3684,11 @@ class DraggableDuelingRoomPage extends Component {
         this.setState({ synchroSummon: null })
         const graveyard = [...board.graveyard]
         for (const i of chosen) {
-            if (m1[i] && m1[i].exists) graveyard.push(...asTributed(m1[i]))
+            if (m1[i] && m1[i].exists) graveyard.push(...asTributed(m1[i]).map(c => c && c.id === m1[i].id ? { ...c, usedAsMaterial: "synchro" } : c))
             m1[i] = empty()
         }
-        m1[target] = { ...card, exists: true, set: false, defensePosition: false, user: this.props.user.username }
+        // De-Synchro: the monster remembers what it was Synchro Summoned with.
+        m1[target] = { ...card, exists: true, set: false, defensePosition: false, user: this.props.user.username, materialsUsed: materials.map(c => ({ id: c.id, name: c.name })) }
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
         try {
             await this.deckOp("take", { pile: "extraDeck", id: card.id })
