@@ -1012,6 +1012,13 @@ const TURN_NEEDS = [
 const HAND_NEEDS = /^Activate (?:this card )?only (?:while|if|when) your opponent has (\d+) or more cards in their hand\.?$/i;
 export const handNeedsOf = (sentence) => { const m = String(sentence || '').match(HAND_NEEDS); return m ? { theirs: Number(m[1]) } : null; };
 // Why the hand condition isn't met (theirs: the opponent's board), or null.
+// Why an effect this card gains from a material can't be used: it doesn't have that material.
+export function materialNeedsProblem(effect, card) {
+  const n = effect && effect.materialNeeds;
+  if (!n) return null;
+  const mats = (card && card.xyzMaterials) || [];
+  return mats.some((x) => x && matchesFilter(x, n.filter)) ? null : `This effect needs ${n.text} as an Xyz Material of this card.`;
+}
 export function handNeedsProblem(effect, theirs) {
   const n = effect && effect.handNeeds;
   if (!n || !n.theirs) return null;
@@ -1546,8 +1553,17 @@ export function parseActions(card) {
   // "Its ATK and DEF become 0." after a Special Summon (Hieratic Dragon King of Atum).
   const ZERO_AFTER = /^(?:Its|Their) (ATK and DEF|ATK\/DEF|ATK|DEF) (?:become|becomes) 0\.?$/i;
   let previous = null; // the effect the sentence before made, if it made one
+  // Number C107, C104, Utopia Ray V: "If this card has "Number 107: ..." as an Xyz Material, it gains
+  // this effect." The effects after it (its bullet) need that material (effect.materialNeeds).
+  let materialFrom = -1, materialNeeds = null;
   for (const original of sentences) {
     if (byServer.has(original)) continue;
+    const gains = unmark(original).trim().match(/^(?:If|While) this card has (.+?) as (?:an? )?Xyz Material, it gains this effect\.?$/i);
+    if (gains) {
+      const named = gains[1].match(/^"([^"]+)"$/);
+      const which = named ? { filter: { name: named[1] } } : parseWhich(gains[1].replace(/^an? /i, '1 '));
+      if (which && which.filter) { materialFrom = effects.length; materialNeeds = { filter: which.filter, text: gains[1].replace(/"/g, '') }; continue; }
+    }
     // Only a trigger it understands: "while equipped" and the like stay the player's.
     const sentence = triggerOf(original) ? colonTrigger(original) : original;
     const plain = unmark(original).trim(); // as printed: triggerOf reads the comma form itself
@@ -1777,6 +1793,7 @@ export function parseActions(card) {
     if (placing.length) left = left.filter((t) => !SHIELD.test(t));
   }
   if (handNeeds) for (const e of effects) e.handNeeds = handNeeds;
+  if (materialNeeds) for (const e of effects.slice(materialFrom)) e.materialNeeds = materialNeeds;
   // Fiendish Chain: "negate the effects of that monster, also that monster cannot attack" is one
   // step on the one target (asked for once): negate.noAttack.
   for (const e of effects) {
