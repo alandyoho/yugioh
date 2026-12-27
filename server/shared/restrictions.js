@@ -122,7 +122,8 @@ const WORDINGS = [
   // Photon Thrasher.
   ['cannotAttackWithOthers', /^Cannot attack if you control another monster$/i],
   // Marauding Captain: "Your opponent cannot target Warrior monsters for attacks, except this one."
-  ['attractsTypeAttacks', /^Your opponent (?:cannot|can't) target ([A-Za-z]+)(?:-Type)? monsters for attacks, except this one$/i, (m) => m[1]],
+  // Magician's Valkyria: "Monsters your opponent controls cannot target face-up Spellcaster-Type monsters for attacks, except this one."
+  ['attractsTypeAttacks', /^(?:Your opponent|Monsters your opponent controls|Your opponent's monsters) (?:cannot|can't) target (?:face-up )?([A-Za-z]+)(?:-Type)? monsters for attacks, except this one$/i, (m) => m[1]],
   // King Dragun: "Your opponent cannot target Dragon monsters with card effects."
   ['shieldsTypeFromTargets', /^Your opponent (?:cannot|can't) target ([A-Za-z]+)(?:-Type)? monsters with card effects$/i, (m) => m[1]],
   // Synchro Material limits: Ronintoadin; Debris Dragon ("except for the Synchro Summon of a Dragon

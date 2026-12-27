@@ -16,6 +16,14 @@
 //                            duel.did counts them: the Normal Summon and the Special Summons).
 //   banishMonsters / banishAll  Dimensional Fissure; Macro Cosmos, Banisher of the Radiance: a
 //                            monster (any card) sent to the graveyard is banished instead.
+//   summonOnly / noSummonOf  Summon limits, for both players (Barrier Statues, Hidden Temples of
+//                            Necrovalley, Koa'ki Meiru Drago, Testudo erat Numen, Non-Fusion Area,
+//                            Tyrant's Throes, Zombie World, Mask of Restrict) or only the card's
+//                            controller (the Monarch Spells, The Seal of Orichalcos, Archfiend
+//                            Emperor): { how, filter, own }. Summoning against one is a problem.
+//   noActivate               Field Barrier (new Field Spells), Mirage Dragon (the opponent's Traps
+//                            during the Battle Phase), Invader of Darkness (Quick-Play Spells).
+//   noSet                    Dark Simorgh: its controller's opponent can't Set cards.
 
 const BOARDS = ['hostBoard', 'guestBoard'];
 export const KEEP_WAIT_MS = 60000;
@@ -37,10 +45,70 @@ const RULES = [
   { kind: 'banishAll', test: /any card sent to the (?:GY|Graveyard) is (?:banished|removed from play) instead/i },
 ];
 
+// Summon and activation limits: [re, (m) => { kind, ...details }]. who: 'both' | 'own' | 'opponent'.
+const ATTRS = 'LIGHT|DARK|WATER|FIRE|EARTH|WIND|DIVINE';
+const LIMITS = [
+  [new RegExp(`Neither player can Special Summon monsters, except (${ATTRS}) monsters`), (m) => ({ kind: 'summonOnly', how: ['special'], who: 'both', attribute: m[1], words: `${m[1]} monsters` })],
+  [/Neither player can Special Summon monsters, except "([^"]+)" monsters/, (m) => ({ kind: 'summonOnly', how: ['special'], who: 'both', archetype: m[1], words: `"${m[1]}" monsters` })],
+  [new RegExp(`Neither player can Special Summon (${ATTRS}) or (${ATTRS}) monsters`), (m) => ({ kind: 'noSummonOf', how: ['special'], who: 'both', attributes: [m[1], m[2]], words: `${m[1]} or ${m[2]} monsters` })],
+  [/Neither player can Special Summon monsters with (\d+) or more ATK/, (m) => ({ kind: 'noSummonOf', how: ['special'], who: 'both', atkAtLeast: Number(m[1]), words: `monsters with ${m[1]} or more ATK` })],
+  [/Neither player can Fusion Summon/, () => ({ kind: 'noSummonOf', how: ['special'], who: 'both', fusion: true, words: 'Fusion Monsters' })],
+  [/Neither player can Normal or Special Summon Effect Monsters/, () => ({ kind: 'noSummonOf', how: ['normal', 'special'], who: 'both', effect: true, words: 'Effect Monsters' })],
+  [new RegExp(`Neither player can Normal or Special Summon (${ATTRS}) monsters`), (m) => ({ kind: 'noSummonOf', how: ['normal', 'special'], who: 'both', attributes: [m[1]], words: `${m[1]} monsters` })],
+  [/Neither player can Tribute Summon monsters, except ([A-Za-z]+)(?:-Type)? monsters/, (m) => ({ kind: 'summonOnly', how: ['tribute'], who: 'both', race: m[1], words: `${m[1]} monsters` })],
+  [/Neither player can Tribute cards/, () => ({ kind: 'noSummonOf', how: ['tribute'], who: 'both', words: 'monsters by Tributing' })],
+  [/You cannot Special Summon monsters from the Extra Deck/, () => ({ kind: 'noSummonOf', how: ['special'], who: 'own', fromExtra: true, words: 'monsters from the Extra Deck' })],
+  [/You cannot Special Summon (?:any )?monsters, except ([A-Za-z]+)(?:-Type)? monsters/, (m) => ({ kind: 'summonOnly', how: ['special'], who: 'own', race: m[1], words: `${m[1]} monsters` })],
+  [/Neither player can activate a new Field Spell Card/, () => ({ kind: 'noActivate', who: 'both', field: true, words: 'a new Field Spell Card' })],
+  [/Your opponent cannot activate Trap Cards during the Battle Phase/, () => ({ kind: 'noActivate', who: 'opponent', trap: true, battle: true, words: 'Trap Cards during the Battle Phase' })],
+  [/Your opponent cannot activate Quick-Play Spell Cards/, () => ({ kind: 'noActivate', who: 'opponent', quickPlay: true, words: 'Quick-Play Spell Cards' })],
+  [/Your opponent cannot Set any cards on the field/, () => ({ kind: 'noSet', who: 'opponent', words: 'cards' })],
+];
+export const LIMIT_SENTENCES = LIMITS.map(([re]) => re);
+export function limitsOf(card) {
+  const text = String((card && card.desc) || '');
+  return LIMITS.map(([re, make]) => { const m = text.match(re); return m ? make(m) : null; }).filter(Boolean);
+}
+
 // The rule kinds a card's text sets (empty for most cards).
 export function fieldRulesOf(card) {
   const text = String((card && card.desc) || '');
-  return RULES.filter((r) => r.test.test(text)).map((r) => r.kind);
+  return [...RULES.filter((r) => r.test.test(text)).map((r) => r.kind), ...limitsOf(card).map((l) => l.kind)];
+}
+
+// Whether a limit applies to this player's action, and why not, in words (or null).
+const isExtra = (c) => /Fusion|Synchro|Xyz|Link/.test((c && c.type) || '') || ['fusion', 'synchro', 'xyz', 'link'].includes(String((c && c.frameType) || '').toLowerCase());
+function limitProblem(limit, r, user, mineBoard, action, duel) {
+  const card = action.card || null;
+  const ownerIsMe = r.board === mineBoard;
+  if ((limit.who === 'own' && !ownerIsMe) || (limit.who === 'opponent' && ownerIsMe)) return null;
+  const by = `${r.card.name}: ${limit.who === 'both' ? 'neither player' : 'you'} can't`;
+  if (limit.kind === 'noSet') return action.kind === 'set' ? `${r.card.name}: you can't Set cards.` : null;
+  if (limit.kind === 'noActivate') {
+    if (action.kind !== 'activate' || !card) return null;
+    const type = String(card.type || '');
+    if (limit.field && /Spell/.test(type) && card.race === 'Field' && action.from !== 'field') return `${by} activate ${limit.words}.`;
+    if (limit.trap && /Trap/.test(type) && (!limit.battle || (duel && duel.phase === 'battle'))) return `${by} activate ${limit.words}.`;
+    if (limit.quickPlay && /Spell/.test(type) && card.race === 'Quick-Play') return `${by} activate ${limit.words}.`;
+    return null;
+  }
+  if (!card || !isMonster(card)) return null;
+  const tribute = (action.kind === 'normal' || action.kind === 'set') && (Number(card.level) || 0) >= 5 && !isExtra(card);
+  const how = action.kind === 'special' ? 'special' : action.kind === 'normal' ? 'normal' : null;
+  const applies = limit.how.includes(how) || (limit.how.includes('tribute') && tribute);
+  if (!applies) return null;
+  const fits = (c) => (!limit.attribute || c.attribute === limit.attribute)
+    && (!limit.archetype || String(c.name || '').includes(limit.archetype))
+    && (!limit.race || String(c.race || '').toLowerCase() === limit.race.toLowerCase());
+  const hit = (c) => (limit.attributes && limit.attributes.includes(c.attribute))
+    || (limit.atkAtLeast != null && (Number(c.atk) || 0) >= limit.atkAtLeast)
+    || (limit.fusion && /Fusion/.test(c.type || ''))
+    || (limit.effect && /Effect|Flip|Fusion|Synchro|Xyz|Ritual|Tuner/.test(c.type || '') && !/Normal Monster/.test(c.type || ''))
+    || (limit.fromExtra && isExtra(c) && (!action.from || action.from === 'extraDeck'))
+    || (!limit.attributes && limit.atkAtLeast == null && !limit.fusion && !limit.effect && !limit.fromExtra);
+  if (limit.kind === 'summonOnly' && !fits(card)) return `${by} ${limit.how.includes('tribute') ? 'Tribute' : 'Special'} Summon monsters, except ${limit.words}.`;
+  if (limit.kind === 'noSummonOf' && hit(card)) return `${by} ${limit.how.includes('tribute') && !limit.words.includes('Tribut') ? 'Tribute Summon' : limit.how.includes('tribute') ? 'Summon' : limit.how.length > 1 ? 'Normal or Special Summon' : 'Special Summon'} ${limit.words}.`;
+  return null;
 }
 
 // The field rules in force: [{ kind, card, board }] from face-up, not negated cards.
@@ -75,6 +143,13 @@ export function fieldRuleProblems(room, user, action) {
   const card = action.card || null;
   const summoning = action.kind === 'normal' || action.kind === 'special' || action.kind === 'flip';
   for (const r of rules) {
+    if (r.kind === 'summonOnly' || r.kind === 'noSummonOf' || r.kind === 'noActivate' || r.kind === 'noSet') {
+      for (const limit of limitsOf(r.card).filter((l) => l.kind === r.kind)) {
+        const p = limitProblem(limit, r, user, mine, action, duel);
+        if (p && !out.includes(p)) out.push(p);
+      }
+      continue;
+    }
     if ((r.kind === 'oneType' || r.kind === 'oneAttribute') && summoning && card && isMonster(card) && mine) {
       const have = [...new Set(faceUpMonsters(room[mine]).filter((c) => c.id !== card.id).map((c) => groupKey(r.kind, c)).filter(Boolean))];
       const key = groupKey(r.kind, card);

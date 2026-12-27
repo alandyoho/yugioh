@@ -282,7 +282,7 @@ const PLACES = [
   [/\bfrom your hand\b|\bin your hand\b/i, ['hand'], 'mine'],
   [/\bfrom your (?:side of the )?field\b/i, ['field'], 'mine'],
   [/\bfrom your (?:GY|Graveyard)\b/i, ['graveyard'], 'mine'],
-  [/\bfrom (?:either player's|either) (?:GY|Graveyard)\b|\bin (?:either player's|either) (?:GY|Graveyard)\b/i, ['graveyard'], 'either'],
+  [/\b(?:from|in) (?:either player's|either|any) (?:GY|Graveyard)\b/i, ['graveyard'], 'either'],
   [/\bin your opponent's (?:GY|Graveyard)\b|\bfrom your opponent's (?:GY|Graveyard)\b/i, ['graveyard'], 'theirs'],
   [/\bin your (?:GY|Graveyard)\b/i, ['graveyard'], 'mine'],
   [/\bof your banished\b/i, ['banished'], 'mine'],
@@ -318,7 +318,7 @@ const SELF = /^this (?:face-up )?card(?: from (?:your|the) (hand|GY|Graveyard|ha
 const selfPick = (text) => (SELF.test(text.trim()) ? { self: true, from: ['self'], side: 'mine', filter: {}, n: 1, all: false, upTo: false } : null);
 
 // ---- one clause ----
-const PRONOUN = /^(?:it|them|that target|those targets|that monster|that card|the targets?|those monsters|those cards)\b/i;
+const PRONOUN = /^(?:it|them|both|that target|those targets|that monster|that card|the targets?|those monsters|those cards)\b/i;
 const COUNT = '(\\d|an?|one|two|three)';
 // The ATK/DEF change a clause makes, null if it's one but can't be read, undefined if it isn't one.
 const STAT_WHO = /^(this card|it|that target|that monster|that face-up monster|the target|the targeted monster|that opponent's monster)/i;
@@ -538,6 +538,8 @@ function plainClause(c, target) {
     if (kinds.length < 2 || steps.some((p) => !p || p.side !== 'mine' || !p.from.every((z) => z === 'monsters'))) return null;
     return steps.map((pick) => ({ do: 'move', pick, to: 'graveyard', cost: true, tribute: true }));
   }
+  // Magical Dimension: "Target 1 monster you control; Tribute that target".
+  if (/^Tribute (?:that target|it|that monster)$/i.test(c)) return target && target.side === 'mine' && target.from.every((z) => z === 'monsters') ? { do: 'move', pick: { ...target, target: true }, to: 'graveyard', tribute: true } : null;
   if ((m = c.match(/^Tribute (.+)$/)) && !/^this card$/i.test(m[1])) {
     // 'Tribute 2 "Cyber Dragons"': a name with no "monsters" after it.
     const what = m[1].replace(/^(\d+) ("[^"]+")$/, '$1 $2 monsters');
@@ -757,6 +759,12 @@ function plainClause(c, target) {
     if (!which || !target || !target.from.every((z) => z === 'monsters')) return null;
     return { do: 'level', pick: { ...target, target: true }, of: which.filter, ofWords: `${m[1] || ''}${m[2]}`.trim() };
   }
+  // Feedback Warrior: "it becomes Level 3"; Harmonic Waves: "it becomes Level 4 until the End
+  // Phase"; Key Man the Key Warrior: "make this card Level 3 until the End Phase" (card.levelNow).
+  if ((m = c.match(/^(?:it|that target|that monster) becomes Level (\d+)(,? until the End Phase)?$/i))) {
+    return target && target.from.every((z) => z === 'monsters') ? { do: 'level', pick: { ...target, target: true }, set: Number(m[1]), ...(m[2] ? { untilEndPhase: true } : {}) } : null;
+  }
+  if ((m = c.match(/^make this card Level (\d+)(,? until the End Phase)?$/i))) return { do: 'level', pick: selfPick('this card'), set: Number(m[1]), ...(m[2] ? { untilEndPhase: true } : {}) };
   // "until the End Phase" (Enemy Controller, Brain Control): it goes back in the End Phase
   // (server/src/rules.js). "while this card is face-up" is left to the player.
   // Mind Control: "until the End Phase, take control of that target, but it cannot declare an
@@ -807,6 +815,8 @@ function plainClause(c, target) {
   }
   if ((m = c.match(/^change (.+?) to (face-down Defense|face-up Defense|face-up Attack|Defense|Attack) Position$/i))) {
     const to = /face-down/i.test(m[2]) ? 'set' : /Defense/i.test(m[2]) ? 'defense' : 'attack';
+    // Ganbara Knight: "change it to Defense Position" with nothing targeted: this card.
+    if (/^it$/i.test(m[1]) && !target) return { do: 'position', pick: selfPick('this card'), to };
     if (PRONOUN.test(m[1])) return target && target.from.every((z) => z === 'monsters') ? { do: 'position', pick: { ...target, target: true }, to } : null;
     const pick = pickOf(m[1]);
     return pick && pick.from.every((z) => z === 'monsters') ? { do: 'position', pick, to } : null;
@@ -1003,6 +1013,8 @@ export const triggerFields = (when) => (when ? Object.fromEntries(Object.entries
 // "this face-up card (you control) is destroyed" is "this card is destroyed". Not a card that
 // replaces its own destruction ("..., instead": the Crystal Beasts).
 function faceUpTrigger(s) {
+  // Ganbara Knight: "When this face-up Attack Position card is targeted for an attack".
+  s = s.replace(/^((?:When|If) )this face-up (?:Attack|Defense) Position card is targeted for an attack\b/i, '$1this card is targeted for an attack');
   if (!/^(?:When|If) this face-up card\b/i.test(s) || /\binstead\b/i.test(s)) return s;
   return s.replace(/^((?:When|If) )this face-up card on the field is sent to (the|your) (GY|Graveyard)/i, '$1this card is sent from the field to $2 $3')
     .replace(/^((?:When|If) )this face-up card (?:on the field |you control )?is (destroyed|sent)/i, '$1this card is $2')
@@ -1186,7 +1198,15 @@ function describeStepText(step) {
 }
 
 // A monster's Level now: an effect may have changed it until the End Phase (card.levelNow).
-export const levelOf = (card) => Number(card && (card.levelNow != null ? card.levelNow : card.level)) || 0;
+// Shine Knight: "This card is Level 4 while in face-up Defense Position."
+const LEVEL_WHILE_DEFENSE = /This card is Level (\d+) while in face-up Defense Position/i;
+export const levelOf = (card) => {
+  if (!card) return 0;
+  if (card.levelNow != null) return Number(card.levelNow) || 0;
+  const m = card.defensePosition && !card.set && !card.negated && LEVEL_WHILE_DEFENSE.exec(card.desc || '');
+  return Number(m ? m[1] : card.level) || 0;
+};
+export { LEVEL_WHILE_DEFENSE };
 
 const cache = new Map();
 // A Gemini monster in a duel is a Normal Monster until it's Normal Summoned again on the field
@@ -1690,6 +1710,7 @@ function describePlain(step) {
     return `${whom.charAt(0).toUpperCase()}${whom.slice(1)}: ${verb}${step.selfGainsLost ? ', and this card gains the same amount of ATK' : ''}${step.until ? ' until the end of this turn' : ''}`;
   }
   if (step.do === 'gain') return `This card gains ${step.stat.toUpperCase()} equal to the total ${step.totalOf.toUpperCase()} of ${describeWhich(step.pick)} ${describeFrom(step.pick)}`;
+  if (step.do === 'level' && step.set) return `${step.pick && step.pick.self ? 'This card' : `${describeWhich(step.pick)} ${describeFrom(step.pick)}`} becomes Level ${step.set}`;
   if (step.do === 'level') return `The Levels of all ${step.ofWords} monsters on the field become the Level of ${describeWhich(step.pick)} ${describeFrom(step.pick)}, until the End Phase`;
   if (step.do === 'choose') return `${step.reveal ? 'Reveal' : 'Choose'} ${describeWhich(step.pick)} ${describeFrom(step.pick)}`;
   if (step.do === 'lp' && step.equalTo) {
@@ -2086,6 +2107,15 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
     const gained = { atk: 0, def: 0, ...(here.gained || {}) };
     gained[step.stat] += total;
     boards[at.side || 'mine'].m1[at.index] = { ...here, gained };
+    return { mine: boards.mine, theirs: boards.theirs, ...result };
+  }
+  if (step.do === 'level' && step.set) {
+    for (const p of picks) {
+      const here = p && cardIn(boards[p.side].m1[p.index]);
+      if (!exists(here) || here.set) continue;
+      boards[p.side].m1[p.index] = { ...here, levelNow: step.set, ...(step.untilEndPhase ? { levelUntil: turn || true } : {}) };
+      result.moved++;
+    }
     return { mine: boards.mine, theirs: boards.theirs, ...result };
   }
   if (step.do === 'level') {

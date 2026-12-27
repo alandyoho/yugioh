@@ -15,6 +15,16 @@ export function tributesNeeded(card) {
     return level >= 7 ? 2 : level >= 5 ? 1 : 0
 }
 
+// How many Tributes this monster counts as for the Summon of that one: 2 for Double Coston ("This
+// card can be treated as 2 Tributes for the Tribute Summon of a DARK monster"), Kaiser Sea Horse
+// and the like, if the monster summoned fits; otherwise 1.
+export function tributeWorth(tribute, summoned) {
+    const m = /can be treated as 2 Tributes for the Tribute Summon of an? (DARK|LIGHT|WATER|FIRE|EARTH|WIND|[A-Z][a-z-]+?)(?:-Type)? monster/.exec((tribute && tribute.desc) || "")
+    if (!m || !summoned) return 1
+    const want = m[1].toLowerCase()
+    return [summoned.attribute, summoned.race].some((x) => String(x || "").toLowerCase() === want) ? 2 : 1
+}
+
 // True when the card's own text lets it be Normal Summoned with no Tributes (e.g. Beast King
 // Barbaros, Gilford the Legend's relatives).
 export const canSkipTributes = (card) => /Normal Summon(ed)? (this card )?without Tributing/i.test((card && card.desc) || "")

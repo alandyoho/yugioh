@@ -40,13 +40,21 @@ export function synchroProblems(card, materials, requirement = synchroRequiremen
     const wanted = requirement.max == null ? `${requirement.min} or more` : String(requirement.min);
     problems.push(`It needs ${wanted} non-Tuner${requirement.min === 1 && requirement.max === 1 ? '' : 's'}, and ${others} ${others === 1 ? 'is' : 'are'} chosen.`);
   }
-  const total = levelTotal(materials);
+  const total = levelTotal(materials, card);
   const level = Number(card && card.level) || 0;
   if (level && total !== level) problems.push(`The materials' Levels add up to ${total}, not ${level}.`);
   return problems;
 }
 
-export const levelTotal = (materials) => materials.reduce((sum, c) => sum + levelOf(c), 0);
+// Road Synchron: "When using this card as Synchro Material for the Synchro Summon of a monster
+// other than "Road Warrior", reduce this card's Level by 2."
+const SYNCHRO_LEVEL_DOWN = /When using this card as Synchro Material for the Synchro Summon of a monster other than "([^"]+)", reduce this card's Level by (\d+)/i;
+export const materialLevel = (c, summoned) => {
+  const m = SYNCHRO_LEVEL_DOWN.exec((c && c.desc) || '');
+  const level = levelOf(c);
+  return m && !(summoned && summoned.name === m[1]) ? Math.max(1, level - Number(m[2])) : level;
+};
+export const levelTotal = (materials, summoned) => materials.reduce((sum, c) => sum + materialLevel(c, summoned), 0);
 
 // "1 Tuner + 1 or more non-Tuners", for telling the player what to pick.
 export function requirementText(requirement) {
