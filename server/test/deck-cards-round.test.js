@@ -7,7 +7,8 @@ import { summonProblems, phaseProblem, opponentLock } from '../shared/restrictio
 import { turnLocksOf } from '../shared/turn-locks.js';
 import { skipNextDraw, skipsDraw } from '../shared/special-flips.js';
 import { upkeepOf, resolveUpkeep } from '../shared/upkeep.js';
-import { necroshadeIndex } from '../../src/utils/tribute.js';
+// The phone's code (src/utils/tribute.js) is next to the server in the repository, not on the Pi.
+const tribute = await import('../../src/utils/tribute.js').catch(() => null);
 
 const blank = () => ({ card: { exists: false } });
 const mk = (m = {}) => ({ m1: [null, 1, 2, 3, 4, 5].map((i) => (i && m[i]) || blank()), st: [null, 1, 2, 3, 4, 5, 6].map(blank), hand: [], graveyard: [], banishedZone: [], lifePoints: 8000 });
@@ -29,7 +30,8 @@ test('Chaos Necromancer: its ATK is 300 for each monster in your Graveyard', () 
   assert.equal(e.per.filter.kind, 'monster');
 });
 
-test('Elemental HERO Necroshade lets one Level 5+ "Elemental HERO" skip its Tributes, once', () => {
+test('Elemental HERO Necroshade lets one Level 5+ "Elemental HERO" skip its Tributes, once', { skip: !tribute && 'the phone code is not here' }, () => {
+  const { necroshadeIndex } = tribute;
   const hero = { name: 'Elemental HERO Wildedge', type: 'Effect Monster', level: 8 };
   const grave = [{ id: 3, name: 'Elemental HERO Necroshade' }];
   assert.equal(necroshadeIndex(hero, grave, false), 0);
