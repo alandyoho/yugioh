@@ -283,3 +283,30 @@ export function findTriggers(before, after, { me, board }) {
   }
   return found;
 }
+
+// The duel log's note when a card misses the timing: it went from the field to the graveyard in
+// this update as a cost, or as a Tribute or material for a Summon made in the same update, and it
+// has a "When ... : You can" graveyard effect that's therefore not offered.
+//   missedTimingNotes(before, after) -> ['Dupe Frog missed the timing: ...']
+export function missedTimingNotes(before, after) {
+  if (!before || !after || !before.duel || !after.duel || after.duel.result) return [];
+  const summoned = summonedInUpdate(before, after);
+  const costs = paidAsCost(before, after);
+  if (!summoned && !costs.size) return [];
+  const notes = [];
+  for (const board of ['hostBoard', 'guestBoard']) {
+    const other = board === 'hostBoard' ? 'guestBoard' : 'hostBoard';
+    const was = before[board], now = after[board];
+    if (!was || !now) continue;
+    for (const { card } of arrivals(was.graveyard, now.graveyard)) {
+      const fromField = (onField(was, card.id) && !onField(now, card.id)) || (onField(before[other], card.id) && !onField(after[other], card.id));
+      if (!fromField) continue;
+      const cost = costs.has(card.id);
+      if (!cost && !summoned) continue;
+      const effects = triggeredEffects(card, 'graveyard').filter((e) => optionalWhen(e) && !e.fromHand && !e.fromDeck && !e.cause && !e.byOpponent);
+      if (!effects.length) continue;
+      notes.push(`${card.name} missed the timing: it was ${cost ? 'sent as a cost' : 'used for a Summon'}, so its "When" effect can't activate.`);
+    }
+  }
+  return notes;
+}

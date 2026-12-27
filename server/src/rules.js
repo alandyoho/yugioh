@@ -5,6 +5,7 @@
 // player's Field Zone is destroyed and goes to that player's graveyard. (Replacing your own is
 // handled by the duel screens, which already send the old card to the graveyard.)
 
+import { missedTimingNotes } from '../shared/triggers.js';
 import { banishesOnLeave, goesToDeckTop } from '../shared/substitutes.js';
 import { takesNoDamage } from '../shared/special-flips.js';
 import { applyGraveStamps, applyStandbyRule, applyComeBackRule } from '../shared/revivals.js';
@@ -773,8 +774,17 @@ export function applyOwnerPiles(previous, next) {
   return out;
 }
 
+// "Dupe Frog missed the timing: ...": a note in the duel log when a "When ... : You can" graveyard
+// effect isn't offered because the card was a cost or used for a Summon (shared/triggers.js).
+export function applyMissedTimingNotes(previous, next) {
+  if (!previous || !next || !next.duel) return next;
+  const notes = missedTimingNotes(previous, next);
+  if (!notes.length) return next;
+  const at = Date.now();
+  return { ...next, duel: { ...next.duel, log: [...(next.duel.log || []), ...notes.map((text) => ({ at, text }))].slice(-200) } };
+}
 export function applyRoomRules(previous, next, options) {
   const trusted = !!(options && options.trusted);
   const linked = applyToTheirDeck(previous, applyChainRelease(applyDefenseDestroysBoth(applyBondRule(previous, trusted ? next : dropServerFields(previous, dropClientReturning(previous, next))))));
-  return applySummonMoment(previous, applyNoDamage(previous, applyTurnRecord(previous, applyGraveStamps(previous, (options && options.writer) || null, applyFieldRules(previous, applyActivationWindow(previous, applySummonWindow(previous, applyNegationRule(applyEndPhaseRule(previous, applyDuelRules(previous, applyUpkeepRule(previous, applyCreatureSwap(previous, applyChainRule(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyCountdowns(previous, applyControlEquips(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, applyBattleSubstitutes(previous, applyComeBackRule(previous, applyStandbyRule(previous, applyDependsRule(previous, applyOwnerPiles(previous, linked))))))))))))))))), options)))))))), (options && options.writer) || null));
+  return applyMissedTimingNotes(previous, applySummonMoment(previous, applyNoDamage(previous, applyTurnRecord(previous, applyGraveStamps(previous, (options && options.writer) || null, applyFieldRules(previous, applyActivationWindow(previous, applySummonWindow(previous, applyNegationRule(applyEndPhaseRule(previous, applyDuelRules(previous, applyUpkeepRule(previous, applyCreatureSwap(previous, applyChainRule(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyCountdowns(previous, applyControlEquips(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, applyBattleSubstitutes(previous, applyComeBackRule(previous, applyStandbyRule(previous, applyDependsRule(previous, applyOwnerPiles(previous, linked))))))))))))))))), options)))))))), (options && options.writer) || null)));
 }
