@@ -280,6 +280,8 @@ const PLACES = [
   [/\bfrom your Extra Deck\b/i, ['extraDeck'], 'mine'],
   [/\bfrom your Deck\b/i, ['deck'], 'mine'],
   [/\bfrom your hand\b|\bin your hand\b/i, ['hand'], 'mine'],
+  // Confiscation and the like, after "look at your opponent's hand": a card the player chooses.
+  [/\bfrom (?:your opponent's|their) hand\b|\bin (?:your opponent's|their) hand\b/i, ['hand'], 'theirs'],
   [/\bfrom your (?:side of the )?field\b/i, ['field'], 'mine'],
   [/\bfrom your (?:GY|Graveyard)\b/i, ['graveyard'], 'mine'],
   [/\b(?:from|in) (?:either player's|either|any) (?:GY|Graveyard)\b/i, ['graveyard'], 'either'],
@@ -682,6 +684,11 @@ function plainClause(c, target) {
     const n = NUMBERS[(m[1] || m[2]).toLowerCase()] || Number(m[1] || m[2]) || 1;
     return { do: 'move', pick: { from: ['hand'], side: 'theirs', filter: {}, n, all: false, upTo: false, random: true }, to: 'graveyard' };
   }
+  // After "look at your opponent's hand" (Confiscation, Trap Dustshoot): the player chooses.
+  if ((m = c.match(/^(discard|shuffle) (1 (?:card|monster)) from your opponent's hand(?: (?:in)?to the Deck)?$/i))) {
+    const which = parseWhich(m[2]);
+    return which ? { do: 'move', pick: { from: ['hand'], side: 'theirs', filter: which.filter, n: 1, all: false, upTo: false, look: true }, to: /^shuffle/i.test(m[1]) ? 'deck' : 'graveyard' } : null;
+  }
   if ((m = c.match(/^discard (.+)$/i))) {
     // Fabled Kushano: 'discard 1 "Fabled" monster to the GY, except "Fabled Kushano"'.
     const which = parseWhich(m[1].replace(/ to the (?:GY|Graveyard)(?=,? except\b|$)/i, ''));
@@ -994,6 +1001,16 @@ const TURN_NEEDS = [
   [/\bif you (?:did not|have not|didn't) Normal Summon(?:\/Set)?(?: or Set)?(?: a monster)? this turn\b/i, { noNormal: true }],
   [/\bif you (?:did not|have not|didn't) Special Summon(?: a monster)? this turn\b/i, { noSpecial: true }],
 ];
+// Trap Dustshoot: "Activate only while your opponent has 4 or more cards in their hand".
+const HAND_NEEDS = /^Activate (?:this card )?only (?:while|if|when) your opponent has (\d+) or more cards in their hand\.?$/i;
+export const handNeedsOf = (sentence) => { const m = String(sentence || '').match(HAND_NEEDS); return m ? { theirs: Number(m[1]) } : null; };
+// Why the hand condition isn't met (theirs: the opponent's board), or null.
+export function handNeedsProblem(effect, theirs) {
+  const n = effect && effect.handNeeds;
+  if (!n || !n.theirs) return null;
+  const have = ((theirs && theirs.hand) || []).filter(Boolean).length;
+  return have >= n.theirs ? null : `Your opponent needs ${n.theirs} or more cards in their hand (they have ${have}).`;
+}
 export function turnNeedsOf(sentence) {
   const head = String(sentence || '').split(':')[0];
   const found = TURN_NEEDS.filter(([re]) => re.test(head)).map(([, v]) => v);
@@ -1328,6 +1345,15 @@ export function parseActions(card) {
     (all, s, n, what, verb, it) => `${s === 'S' ? 'T' : 't'}arget ${n} ${what.replace(/ on (your opponent's|their) side of the field\b/i, ' your opponent controls').replace(/ on your side of the field\b/i, ' you control')}; ${verb} ${it === 'them' ? 'those targets' : 'that target'}`);
   // "monster you currently control" (Magical Android): counted when the effect resolves, as always.
   text = text.replace(/\b(you|your opponent) currently (control|controls)\b/gi, '$1 $2');
+  // "Look at your opponent's hand" and choose from it (the duel screen shows their hand to pick
+  // from): Confiscation, Trap Dustshoot, Thestalos, Spiritual Water Art - Aoi, Machina Fortress.
+  // Confiscation: "Pay 1000 LP. Look at ..." on a Spell or Trap: the payment is the cost of what follows.
+  if (/Spell|Trap/.test(card.type || '')) text = text.replace(/^Pay (\d+) (LP|Life Points)\.\s+Look at/, (all, n, w) => `Pay ${n} ${w}; look at`);
+  const keepCase = (all, out) => (all[0] === 'L' ? out[0].toUpperCase() + out.slice(1) : out);
+  text = text
+    .replace(/\blook at your opponent's hand,? select 1 card in it,? and discard that card\b/gi, (all) => keepCase(all, "discard 1 card from your opponent's hand"))
+    .replace(/\blook at your opponent's hand,? select 1 Monster Card in it,? and return that card to its owner's Deck\b/gi, (all) => keepCase(all, "shuffle 1 monster from your opponent's hand into the Deck"))
+    .replace(/\blook at your opponent's hand,? (?:and|then) (?:discard 1 card from their hand|send 1 card from their hand to the (?:GY|Graveyard))/gi, (all) => keepCase(all, "discard 1 card from your opponent's hand"));
   // The Dark World monsters' bonus "if this card was discarded ... by an opponent's card effect":
   // its own sentence, left to the player, so the rest is carried out.
   text = text
@@ -1415,6 +1441,8 @@ export function parseActions(card) {
   // A period inside a card name ("Red-Eyes B. Chick") doesn't end the sentence.
   const sentences = text.replace(/"[^"]*"/g, (q) => q.replace(/\. /g, '\u2024 ')).split(/(?<=\.)\s+(?=[A-Z●"])/).map((s) => s.replace(/\u2024/g, '.').trim()).filter(Boolean)
     .filter((s) => !/^You can only (?:use (?!this effect of)|activate)|^Once per turn\.?$|^You can only control 1|^Cannot be Normal Summoned\/Set\.?$|^You can only Special Summon .* once per turn/i.test(s));
+  const handNeeds = sentences.map(handNeedsOf).find(Boolean) || null;
+  if (handNeeds) sentences.splice(0, sentences.length, ...sentences.filter((x) => !handNeedsOf(x)));
   const effects = union ? [...union.effects] : [];
   let left = [];
   // Counters placed by themselves are the server's (counters.js: applyCounterRule).
@@ -1724,6 +1752,7 @@ export function parseActions(card) {
     placing.forEach((st) => { st.shield = true; });
     if (placing.length) left = left.filter((t) => !SHIELD.test(t));
   }
+  if (handNeeds) for (const e of effects) e.handNeeds = handNeeds;
   const result = { effects, steps: effects.flatMap((e) => e.steps), left };
   cache.set(key, result);
   return result;

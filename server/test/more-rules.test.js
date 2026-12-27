@@ -70,3 +70,42 @@ test('Magic Drain: the Spell\'s player can discard a Spell to stop it', async ()
   // Without a Spell in hand there's nothing to answer with.
   assert.equal(A.findActivationResponses({ board: board({ 1: pot }, []), duel, pending: drainLink }).length, 0);
 });
+
+test("Looking at the opponent's hand: Confiscation, Trap Dustshoot", async () => {
+  const { candidates, applyStep, handNeedsProblem } = await import('../shared/card-actions.js');
+  const blank = () => ({ card: { exists: false } });
+  const b = (hand) => ({ m1: [null, 1, 2, 3, 4, 5].map(blank), st: [null, 1, 2, 3, 4, 5, 6].map(blank), hand, graveyard: [], banishedZone: [] });
+  const hand = () => [{ id: 1, name: 'Raigeki', type: 'Spell Card' }, { id: 2, name: 'Kuriboh', type: 'Effect Monster' }];
+  const conf = parseActions({ name: 'Confiscation', type: 'Spell Card', race: 'Normal', desc: "Pay 1000 LP. Look at your opponent's hand, select 1 card in it and discard that card." });
+  assert.deepEqual(conf.left, []);
+  const step = conf.effects[0].steps.find((s) => s.pick && s.pick.side === 'theirs');
+  const theirs = b(hand());
+  const opts = candidates({ mine: b([]), theirs, step });
+  assert.deepEqual(opts.map((o) => o.card.name), ['Raigeki', 'Kuriboh']);
+  const r = applyStep({ mine: b([]), theirs, step, picks: [opts[0]], me: 'a', opponent: 'b', turn: 3 });
+  assert.deepEqual(r.theirs.graveyard.map((c) => c.name), ['Raigeki']);
+  const dust = parseActions({ name: 'Trap Dustshoot', type: 'Trap Card', race: 'Normal', desc: "Activate only while your opponent has 4 or more cards in their hand. Look at your opponent's hand, select 1 Monster Card in it, and return that card to its owner's Deck." });
+  assert.deepEqual(dust.left, []);
+  assert.match(handNeedsProblem(dust.effects[0], b(hand())), /4 or more/);
+  const ds = dust.effects[0].steps[0];
+  assert.deepEqual(candidates({ mine: b([]), theirs: b(hand()), step: ds }).map((o) => o.card.name), ['Kuriboh']);
+  const out = applyStep({ mine: b([]), theirs: b(hand()), step: ds, picks: candidates({ mine: b([]), theirs: b(hand()), step: ds }), me: 'a', opponent: 'b', turn: 3 });
+  assert.deepEqual(out.toDeck.map((x) => [x.side, x.card.name]), [['theirs', 'Kuriboh']]);
+});
+
+test('Trap Dustshoot: the server shuffles the card into its owner\'s Deck, and only cards from that hand', async () => {
+  const { applyRoomRules } = await import('../src/rules.js');
+  const blank = () => ({ card: { exists: false } });
+  const board = (hand) => ({ m1: [null, 1, 2, 3, 4, 5].map(blank), st: [null, 1, 2, 3, 4, 5, 6].map(blank), hand, graveyard: [], banishedZone: [], lifePoints: 8000 });
+  const kuriboh = { id: 2, name: 'Kuriboh', type: 'Effect Monster', user: 'b' };
+  const raigeki = { id: 1, name: 'Raigeki', type: 'Spell Card', user: 'b' };
+  const duel = { turn: 3, turnPlayer: 'a', phase: 'main1' };
+  const previous = { host: 'a', opponent: 'b', hostBoard: board([]), guestBoard: board([raigeki, kuriboh]), duel };
+  const next = { ...previous, guestBoard: board([raigeki]), duel: { ...duel, toTheirDeck: { board: 'guestBoard', ids: [2, 99], at: 5 } } };
+  const out = applyRoomRules(previous, next, { writer: 'a' });
+  assert.deepEqual((out.guestBoard.returning || []).map((x) => [x.pile, x.card.name]), [['mainDeck', 'Kuriboh']]);
+  assert.equal(out.duel.toTheirDeck, undefined);
+  // A card still in the hand isn't taken.
+  const sneaky = { ...previous, duel: { ...duel, toTheirDeck: { board: 'guestBoard', ids: [1], at: 6 } } };
+  assert.equal((applyRoomRules(previous, sneaky, { writer: 'a' }).guestBoard.returning || []).length, 0);
+});
