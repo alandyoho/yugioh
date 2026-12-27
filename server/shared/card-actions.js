@@ -53,7 +53,7 @@ import { isCreatureSwap, creatureSwapEffect } from './creature-swap.js';
 import { isUnion, unionEffects, UNION_SENTENCE, namedOrListed } from './unions.js';
 import { replaceDestruction, withoutSubstitutes, SUBSTITUTE_SENTENCES } from './substitutes.js';
 import { maxCounters, counterRules, counterKind } from './counters.js';
-import { canBeTargeted, isUnaffected, tributeBlock, controlCanSwitch } from './restrictions.js';
+import { canBeTargeted, isUnaffected, tributeBlock, controlCanSwitch, effectProof } from './restrictions.js';
 
 const RACES = ['Aqua', 'Beast-Warrior', 'Beast', 'Dinosaur', 'Divine-Beast', 'Dragon', 'Fairy', 'Fiend', 'Fish',
   'Insect', 'Machine', 'Plant', 'Psychic', 'Pyro', 'Reptile', 'Rock', 'Sea Serpent', 'Spellcaster', 'Thunder',
@@ -497,6 +497,14 @@ function plainClause(c, target) {
   if ((m = c.match(/^Special Summon (?:it|this card) in face-up (Attack|Defense) Position during your next turn's Standby Phase$/i))) {
     return { do: 'comeBack', pick: selfPick('this card'), when: 'standby', position: m[1].toLowerCase() };
   }
+  // Cyber Dragon Drei: "it cannot be destroyed by battle or card effects this turn"
+  // (card.protectedTurn: { turn, battle, effects }, read by the battle rules and destroy steps).
+  if ((m = c.match(/^(this card|it|that target|that monster|they|those monsters) (?:cannot|can't) be destroyed by (battle|card effects)(?: or (?:by )?(battle|card effects))?(?:,? (?:until the end of )?this turn)$/i))) {
+    const kinds = [m[2], m[3]].filter(Boolean).map((k) => k.toLowerCase());
+    const protect = { battle: kinds.includes('battle'), effects: kinds.includes('card effects') };
+    if (/^this card$/i.test(m[1]) || (/^it$/i.test(m[1]) && !target)) return { do: 'protect', pick: selfPick('this card'), ...protect };
+    return target && target.from.every((z) => z === 'monsters') ? { do: 'protect', pick: { ...target, target: true, filter: { ...target.filter, faceUp: true } }, ...protect } : null;
+  }
   // Cardcar D: "then it becomes the End Phase".
   if (/^it becomes the End Phase(?: of this turn)?$/i.test(c)) return { do: 'toEndPhase' };
   if ((m = c.match(/^toss ⟦coin:(\d+):(\d+)⟧$/))) return { do: 'coin', times: Number(m[1]), atLeast: Number(m[2]) };
@@ -905,6 +913,8 @@ const splitClauses = (s) => s
   // Number C102: "change that target's ATK to 0"; Bujintei Tsukuyomi: "send your entire hand to the
   // GY (min. 1)"; "discard your entire hand".
   .replace(/\bchange (its|that target's|that monster's|the target's) (ATK and DEF|ATK|DEF) to (\d+)/gi, '$1 $2 becomes $3')
+  // Cyber Dragon Drei: 'target 1 "Cyber Dragon" you control' (a name with no "monster" after it).
+  .replace(/\b(target (?:1|one) "[^"]+")(?= (?:you control|your opponent controls|on the field)\b)/gi, '$1 monster')
   .replace(/\b(?:send your entire hand to the (?:GY|Graveyard)|discard your entire hand)(?:\s*\(min\. 1\))?/gi, 'Send all cards in your hand to the GY')
   .replace(/,\s+to target\s+|(?<=\bmaterials? you control)\s+to target\s+|\s+to target\s+(?=(?:\d|an?|one|two|three|up to)\s)/i, '; target ')
   // Daigusto Phoenix: "detach 1 Xyz Material from this card to target 1 face-up WIND monster";
@@ -1779,6 +1789,7 @@ function describeFrom(pick) {
   return `from ${whose} ${zones.join(' or ')}`;
 }
 function describeStepOnly(step) {
+  if (step.do === 'protect') return `${step.pick && step.pick.self ? 'This card' : `${describeWhich(step.pick)} ${describeFrom(step.pick)}`} can't be destroyed by ${[step.battle && 'battle', step.effects && 'card effects'].filter(Boolean).join(' or ')} this turn`;
   if (step.do === 'toEndPhase') return 'It becomes the End Phase';
   if (step.do === 'comeBack') return `This card comes back to the field in ${step.position === 'defense' ? 'Defense' : 'Attack'} Position in your next Standby Phase`;
   if (step.do === 'coin') return `Toss a coin${step.times > 1 ? ` ${step.times} times` : ''} (${step.times === 1 ? 'heads' : `${step.atLeast} or more heads`} goes on)${step.result ? `: ${step.result}` : ''}`;
@@ -1984,7 +1995,7 @@ const emptySlot = () => ({ card: { defenseMode: false, exists: false } });
 const PROCEDURE_IN_BRACKETS = /Special Summoned(?: \(from your (?:hand|GY|Graveyard)\))? by (?:banishing|removing from play|Tributing|sending|discarding) [^.(]*\([^)]*\)/i;
 // "This card cannot attack the turn this effect is activated" (Chaos Sorcerer, Black Luster Soldier).
 const SELF_NO_ATTACK = /^This card cannot (?:declare an )?attack (?:the turn (?:this effect is activated|you activate this effect)|(?:for the rest of )?this turn)\.?$/i;
-export const FIELD_ONLY = ['gainedTurn', 'setStats', 'attackTwiceTurn', 'directTurn', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
+export const FIELD_ONLY = ['gainedTurn', 'setStats', 'attackTwiceTurn', 'directTurn', 'protectedTurn', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
 const leaving = (card) => {
   const out = { ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 };
   delete out.equippedTo; delete out.setTurn; delete out.xyzMaterials; delete out.controlTaken;
@@ -2302,6 +2313,12 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
         result.moved++;
         continue;
       }
+      if (step.do === 'protect') {
+        if (here.set || p.zone !== 'monsters') continue;
+        row[p.index] = { ...here, protectedTurn: { turn: turn || true, battle: !!step.battle, effects: !!step.effects } };
+        result.moved++;
+        continue;
+      }
       if (step.do === 'attackDirect') {
         if (here.set || p.zone !== 'monsters') continue;
         row[p.index] = { ...here, directTurn: turn || true };
@@ -2334,6 +2351,14 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       }
       // "If this card would be destroyed, ... instead" (substitutes.js): it stays, and its
       // substitute goes instead.
+      if (step.destroy && p.zone === 'monsters' && effectProof(here, { opponent: p.side === 'theirs', spellTrap: !!(self && self.card && /Spell|Trap/.test(self.card.type || '')) })) {
+        (result.replaced = result.replaced || []).push(`${here.name} can't be destroyed by card effects.`);
+        continue;
+      }
+      if (step.destroy && here.protectedTurn && here.protectedTurn.effects && (here.protectedTurn.turn === true || !turn || here.protectedTurn.turn === turn)) {
+        (result.replaced = result.replaced || []).push(`${here.name} can't be destroyed by card effects this turn.`);
+        continue;
+      }
       if (step.destroy && step.to === 'graveyard') {
         const line = replaceDestruction(boards, { board: p.side, zone: p.zone, index: p.index }, ownerSide, leaving);
         if (line) { (result.replaced = result.replaced || []).push(line); continue; }
