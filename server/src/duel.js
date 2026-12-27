@@ -121,6 +121,8 @@ function describeRow(name, zone, before = [], after = []) {
     if (moved !== -1) { removed.splice(moved, 1); continue; }
     if (zone === 'm1') {
       if (card.set) lines.push(`${name} set a monster.`);
+      // Revival Jam and the like: the server's own line says it came back.
+      else if (card.cameBack) continue;
       // A monster that belongs to the other player (Number 11: Big Eye, Change of Heart).
       else if (card.controlTaken) lines.push(`${name} took control of ${card.name}.`);
       else if (Array.isArray(card.xyzMaterials) && card.xyzMaterials.length) lines.push(`${name} Xyz Summoned ${card.name}.`);

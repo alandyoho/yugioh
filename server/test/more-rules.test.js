@@ -47,3 +47,26 @@ test('Protection: this turn (Cyber Dragon Drei) and lasting (Tiras, Red Nova Dra
   const later = applyStep({ mine: b({}), theirs: b({ 3: { ...r.mine.m1[1], id: 3 } }), step: raigeki, picks: [{ side: 'theirs', zone: 'monsters', index: 3 }], me: 'b', opponent: 'a', turn: 4 });
   assert.equal(later.theirs.m1[3].card ? later.theirs.m1[3].card.exists : later.theirs.m1[3].exists, false);
 });
+
+test('Magic Drain: the Spell\'s player can discard a Spell to stop it', async () => {
+  const A = await import('../shared/activation-responses.js');
+  const blank = () => ({ card: { exists: false } });
+  const board = (st = {}, hand = []) => ({ m1: [null, 1, 2, 3, 4, 5].map(blank), st: [null, 1, 2, 3, 4, 5, 6].map((i) => (i && st[i]) || blank()), hand, graveyard: [], banishedZone: [], lifePoints: 8000 });
+  const pot = { id: 1, name: 'Pot of Greed', type: 'Spell Card', race: 'Normal', exists: true, user: 'a' };
+  const drain = { id: 2, name: 'Magic Drain', type: 'Trap Card', race: 'Normal', exists: true, user: 'b' };
+  const spare = { id: 3, name: 'Monster Reborn', type: 'Spell Card', race: 'Normal', user: 'a' };
+  const duel = { turn: 3, turnPlayer: 'a', phase: 'main1' };
+  const spell = { by: 'a', board: 'hostBoard', kind: 'spell', name: 'Pot of Greed', id: 1, zone: 'spelltraps', index: 1, at: 100, turn: 3 };
+  const drainLink = { by: 'b', board: 'guestBoard', kind: 'trap', name: 'Magic Drain', id: 2, zone: 'spelltraps', index: 2, at: 101, turn: 3, response: 'Magic Drain', chain: [spell] };
+  const options = A.findActivationResponses({ board: board({ 1: pot }, [spare]), duel, pending: drainLink });
+  assert.equal(options.length, 1);
+  assert.equal(options[0].response, A.MAGIC_DRAIN_ANSWER);
+  const answerLink = A.linkFor({ option: options[0], by: 'a', board: 'hostBoard', turn: 3, under: drainLink });
+  assert.equal(answerLink.response, A.MAGIC_DRAIN_ANSWER);
+  const room = { host: 'a', opponent: 'b', hostBoard: board({ 1: pot }), guestBoard: board({ 2: drain }), duel: { ...duel, pendingActivation: { ...answerLink, passed: true } } };
+  const out = A.applyChainRule(room, room);
+  assert.equal(out.duel.activationAnswer.negated, false);
+  assert.equal(out.guestBoard.st[2].exists === false || (out.guestBoard.st[2].card && out.guestBoard.st[2].card.exists === false), true);
+  // Without a Spell in hand there's nothing to answer with.
+  assert.equal(A.findActivationResponses({ board: board({ 1: pot }, []), duel, pending: drainLink }).length, 0);
+});

@@ -157,7 +157,7 @@ export function applyComeBackRule(previous, next) {
         const left = { ...out[b], [pile]: (out[b][pile] || []).filter((x) => !(x && x.id === c.id)) };
         out = { ...out, [b]: left };
         if (!zone) { out = { ...out, [b]: { ...out[b], [pile]: [...out[b][pile], card] } }; lines.push(`${c.name} couldn't come back: no free Monster Zone.`); continue; }
-        row[zone] = { ...card, exists: true, set: false, defensePosition: cb.position === 'defense', specialSummoned: true, summonedTurn: duel.turn };
+        row[zone] = { ...card, exists: true, set: false, defensePosition: cb.position === 'defense', specialSummoned: true, summonedTurn: duel.turn, cameBack: duel.turn };
         out = { ...out, [home]: { ...out[home], m1: row } };
         lines.push(`${c.name} came back to the field${cb.position === 'defense' ? ' in Defense Position' : ''}.`);
       }
