@@ -32,6 +32,9 @@ const ACTION = [
   ['noNormalSummon', /Normal Summon\/Set(?: monsters?)?/i],
   ['noSummon', /Summon other monsters/i],
   ['noBattlePhase', /conduct your Battle Phase/i],
+  // Chaos Emperor Dragon: "You cannot activate other cards or effects during the turn you activate
+  // this card's effect."
+  ['noOtherActivations', /activate other cards or effects/i],
 ];
 const WHEN = [
   ['activate', /(?:during )?the turn (?:you activate this (?:card|effect)|this effect is activated|you use this effect)/i],
@@ -102,6 +105,7 @@ export function lockProblems(room, user, action) {
   }
   for (const l of locksFor(duel, user)) {
     const because = l.source ? ` (${l.source})` : '';
+    if (action.kind === 'activate' && l.kind === 'noOtherActivations' && card && card.name !== l.source) out.push(`You can't activate other cards or effects for the rest of this turn${because}.`);
     // (A plain noSpecialSummon, noSummon or noBattlePhase is restrictions.js summonProblems' and phaseProblem's.)
     if (action.kind === 'special' && l.kind === 'noSpecialSummon' && l.except && !(card && matchesFilter(card, l.except))) out.push(`You activated ${l.source} this turn, so you can only Special Summon some monsters, and not this one.`);
     if ((action.kind === 'normal' || action.kind === 'set') && l.kind === 'noNormalSummon') out.push(`You can't Normal Summon or Set for the rest of this turn${because}.`);
@@ -118,6 +122,7 @@ export function lockProblems(room, user, action) {
       if (l.kind === 'noNormalSummon' && did.normal) out.push(`${card.name} can't be activated the turn you Normal Summon or Set, and you already have.`);
       if (l.kind === 'noSummon' && (did.summoned || specials.length)) out.push(`${card.name} can't be activated the turn you Summon another monster, and you already have.`);
       if (l.kind === 'noBattlePhase' && did.battle) out.push(`${card.name} can't be activated the turn you conduct your Battle Phase, and you already have.`);
+      if (l.kind === 'noOtherActivations' && (did.activated || []).some((id) => id !== card.id)) out.push(`${card.name}'s effect can't be activated the turn you activate other cards or effects, and you already have.`);
     }
   }
   if ((action.kind === 'special' || action.kind === 'normal' || action.kind === 'set') && card) {

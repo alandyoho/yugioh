@@ -3,6 +3,14 @@
 // (restrictions.js, stats.js, turn-locks.js, substitutes.js, server/src/rules.js) and Summon
 // conditions are left out of the handler text.
 export default {
+  'Chaos Emperor Dragon - Envoy of the End': {
+    // Its Special Summon and the "You cannot activate other cards or effects" lock (turn-locks.js)
+    // stay the card's own. The damage is counted before the cards go: every card your opponent
+    // has in hand and on the field goes to their graveyard.
+    keepText: true,
+    covers: [/^Once per turn: You can pay 1000 LP; send as many cards in both players' hands and on the field as possible to the GY/i, /^You cannot activate other cards or effects during the turn you activate this card's effect/i],
+    text: "Once per turn: You can pay 1000 LP; inflict 300 damage to your opponent for each card in your opponent's hand, then inflict 300 damage to your opponent for each card your opponent controls, then send all cards on the field to the GY, then send all cards in your opponent's hand to the GY, then send all cards in your hand to the GY.",
+  },
   'Number 34: Terror-Byte': {
     // "detach 1 Xyz Material from this card to target ...": the detach is the cost, then the target.
     text: 'Once per turn: You can detach 1 Xyz Material from this card, then target 1 Level 4 or lower Attack Position monster your opponent controls; take control of that target until the End Phase.',
