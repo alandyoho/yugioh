@@ -7,7 +7,7 @@
 
 import { banishesOnLeave, goesToDeckTop } from '../shared/substitutes.js';
 import { takesNoDamage } from '../shared/special-flips.js';
-import { applyGraveStamps, applyStandbyRule } from '../shared/revivals.js';
+import { applyGraveStamps, applyStandbyRule, applyComeBackRule } from '../shared/revivals.js';
 import { applyBattleSubstitutes } from '../shared/unions.js';
 import { applyFieldRules } from '../shared/field-rules.js';
 import { applySummonMoment } from '../shared/inferno.js';
@@ -652,5 +652,5 @@ export function applyOwnerPiles(previous, next) {
 export function applyRoomRules(previous, next, options) {
   const trusted = !!(options && options.trusted);
   const linked = applyBondRule(previous, trusted ? next : dropServerFields(previous, dropClientReturning(previous, next)));
-  return applySummonMoment(previous, applyNoDamage(previous, applyTurnRecord(previous, applyGraveStamps(previous, (options && options.writer) || null, applyFieldRules(previous, applyActivationWindow(previous, applySummonWindow(previous, applyNegationRule(applyEndPhaseRule(previous, applyDuelRules(previous, applyUpkeepRule(previous, applyCreatureSwap(previous, applyChainRule(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyCountdowns(previous, applyControlEquips(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, applyBattleSubstitutes(previous, applyStandbyRule(previous, applyDependsRule(previous, applyOwnerPiles(previous, linked)))))))))))))))), options)))))))), (options && options.writer) || null));
+  return applySummonMoment(previous, applyNoDamage(previous, applyTurnRecord(previous, applyGraveStamps(previous, (options && options.writer) || null, applyFieldRules(previous, applyActivationWindow(previous, applySummonWindow(previous, applyNegationRule(applyEndPhaseRule(previous, applyDuelRules(previous, applyUpkeepRule(previous, applyCreatureSwap(previous, applyChainRule(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyCountdowns(previous, applyControlEquips(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, applyBattleSubstitutes(previous, applyComeBackRule(previous, applyStandbyRule(previous, applyDependsRule(previous, applyOwnerPiles(previous, linked))))))))))))))))), options)))))))), (options && options.writer) || null));
 }

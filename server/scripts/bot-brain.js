@@ -241,6 +241,12 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     const prev = effect.steps[stepIndex - 1];
     if (step.ifDone && prev && (prev.do === 'move' || prev.do === 'token') && lastMoved === 0) break;
     if (step.do === 'lasting') { done.push(step); continue; }
+    if (step.do === 'comeBack') {
+      const r = applyStep({ mine, theirs, step, picks: [], me, opponent, turn, self: self && (self.card || self) });
+      mine = r.mine;
+      done.push(step);
+      continue;
+    }
     if (step.do === 'coin' || step.do === 'die') {
       const toss = tossFor(step);
       done.push({ ...step, result: toss.result });
