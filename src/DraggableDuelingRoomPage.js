@@ -60,7 +60,7 @@ import { isExtraDeckCard } from './utils/extraDeck';
 const isTrapCard = (card) => !!(card && /Trap/.test(card.type || "") && !/Monster/.test(card.type || ""))
 const trapActivatesFromHand = (card) => /activate this card from your hand/i.test((card && card.desc) || "")
 import { isXyzMonster, xyzRequirement, countText, materialProblem, asMaterials } from './utils/xyz';
-import { tributesNeeded, canSkipTributes, asTributed, noTributeAtk, noAttackWhenSummonedFromHand } from './utils/tribute';
+import { tributesNeeded, canSkipTributes, asTributed, noTributeAtk, noAttackWhenSummonedFromHand, tributeWorth } from './utils/tribute';
 import { isRitualMonster, isRitualSpell, spellFits, findRitualSpell, ritualRequirement, ritualProblems, levelSum, requirementWords, ritualFromDeck } from './utils/ritual';
 import { positionProblems, nextPosition, changeName } from './utils/position';
 import { isSynchroMonster, isTuner, synchroRequirement, synchroMaterialProblem, synchroProblems, levelTotal, requirementText } from './utils/synchro';
@@ -2132,7 +2132,7 @@ class DraggableDuelingRoomPage extends Component {
     confirmSummon = async (card, how, from) => {
         const { thisBoard, thatBoard, duel } = this.state
         const problems = [...summonProblems(card, { how, from, boards: [this.state[thisBoard], this.state[thatBoard]], duel, username: this.props.user.username }),
-            ...lockProblems(this.roomNow(), this.props.user.username, { kind: how === "set" ? "set" : how === "special" ? "special" : "normal", card })]
+            ...lockProblems(this.roomNow(), this.props.user.username, { kind: how === "set" ? "set" : how === "special" ? "special" : "normal", card, from })]
         if (!problems.length) return true
         const word = how === "set" ? "Set" : how === "special" ? "Special Summon" : "Normal Summon"
         return (await this.askChoice(`${word} anyway?`, problems.join(" "), [`${word} Anyway`])) === 0
@@ -3202,7 +3202,10 @@ class DraggableDuelingRoomPage extends Component {
         if (!tributeSummon) return
         const { card, chosen, needed, set } = tributeSummon
         const what = set ? "Set" : "Summon"
-        if (chosen.length === needed || (chosen.length === 0 && canSkipTributes(card))) return this.finishTributeSummon()
+        // Double Coston counts as 2 Tributes for a DARK monster.
+        const row = (this.state[this.state.thisBoard] || {}).m1 || []
+        const worth = chosen.reduce((n, i) => { const slot = row[i]; return n + tributeWorth(slot && slot.card ? slot.card : slot, card) }, 0)
+        if (worth === needed || chosen.length === needed || (chosen.length === 0 && canSkipTributes(card))) return this.finishTributeSummon()
         Alert.alert(`Tribute ${what}?`, `${card.name} normally needs ${needed} Tribute${needed === 1 ? "" : "s"}, and ${chosen.length} ${chosen.length === 1 ? "is" : "are"} chosen. ${what} it anyway?`, [
             { text: "Cancel", style: "cancel" },
             { text: `${what} Anyway`, onPress: this.finishTributeSummon },
@@ -3520,7 +3523,7 @@ class DraggableDuelingRoomPage extends Component {
         const { width, height } = styles.viewStyles
         const materials = this.synchroMaterials()
         const tuners = materials.filter(isTuner).length
-        const total = levelTotal(materials)
+        const total = levelTotal(materials, card)
         const level = Number(card.level) || 0
         const fits = materials.length > 0 && !synchroProblems(card, materials, requirement).length
         return (

@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { lockProblems } from '../shared/turn-locks.js';
+import { parseActions, applyStep, levelOf } from '../shared/card-actions.js';
+
+const empty = () => ({ card: { defenseMode: false, exists: false } });
+const board = (m1 = {}, st = {}) => ({ m1: [null, 1, 2, 3, 4, 5].map((i) => (i && m1[i]) || empty()), st: [null, 1, 2, 3, 4, 5, 6].map((i) => (i && st[i]) || empty()), hand: [], graveyard: [], banishedZone: [], lifePoints: 8000 });
+const room = (a, b, duel = {}) => ({ host: 'a', opponent: 'b', hostBoard: a, guestBoard: b, duel: { turn: 3, turnPlayer: 'a', phase: 'main1', log: [], ...duel } });
+const mon = (name, extra = {}) => ({ id: Math.floor(Math.random() * 1e9), name, type: 'Effect Monster', race: 'Warrior', attribute: 'EARTH', level: 4, atk: 1500, def: 1000, exists: true, user: 'a', desc: '', ...extra });
+
+test('Summon limits on the field: Barrier Statue, Zombie World, the Monarch Spells', () => {
+  const statue = mon('Barrier Statue of the Torrent', { user: 'b', attribute: 'WATER', desc: 'Neither player can Special Summon monsters, except WATER monsters.' });
+  const r = room(board(), board({ 1: statue }));
+  assert.match(lockProblems(r, 'a', { kind: 'special', card: mon('Fire Guy', { attribute: 'FIRE' }) }).join(' '), /except WATER monsters/);
+  assert.equal(lockProblems(r, 'a', { kind: 'special', card: mon('Water Guy', { attribute: 'WATER' }) }).length, 0);
+  assert.equal(lockProblems(r, 'a', { kind: 'normal', card: mon('Fire Guy', { attribute: 'FIRE' }) }).length, 0);
+  const zw = { id: 5, name: 'Zombie World', type: 'Spell Card', race: 'Field', exists: true, user: 'a', desc: 'All monsters on the field and in the GYs become Zombie monsters. Neither player can Tribute Summon monsters, except Zombie monsters.' };
+  const z = room(board({}, { 6: zw }), board());
+  assert.match(lockProblems(z, 'b', { kind: 'normal', card: mon('Big', { level: 6 }) }).join(' '), /Tribute Summon monsters, except Zombie/);
+  assert.equal(lockProblems(z, 'b', { kind: 'normal', card: mon('Small') }).length, 0);
+  const march = { id: 6, name: 'March of the Monarchs', type: 'Spell Card', race: 'Continuous', exists: true, user: 'a', desc: 'Tribute Summoned monsters you control cannot be destroyed by card effects. You cannot Special Summon monsters from the Extra Deck.' };
+  const m = room(board({}, { 1: march }), board());
+  const synchro = mon('Synchro', { type: 'Synchro Monster', frameType: 'synchro' });
+  assert.match(lockProblems(m, 'a', { kind: 'special', card: synchro, from: 'extraDeck' }).join(' '), /from the Extra Deck/);
+  assert.equal(lockProblems(m, 'a', { kind: 'special', card: synchro, from: 'graveyard' }).length, 0);
+  assert.equal(lockProblems(m, 'b', { kind: 'special', card: synchro, from: 'extraDeck' }).length, 0);
+});
+
+test('Activation limits: Field Barrier, Mirage Dragon', () => {
+  const barrier = { id: 7, name: 'Field Barrier', type: 'Spell Card', race: 'Continuous', exists: true, user: 'a', desc: 'Field Spell Cards on the field cannot be destroyed. Neither player can activate a new Field Spell Card.' };
+  const field = { id: 8, name: 'Yami', type: 'Spell Card', race: 'Field', user: 'b', desc: '' };
+  assert.match(lockProblems(room(board({}, { 1: barrier }), board()), 'b', { kind: 'activate', card: field, from: 'hand' }).join(' '), /new Field Spell/);
+  const mirage = mon('Mirage Dragon', { desc: 'Your opponent cannot activate Trap Cards during the Battle Phase.' });
+  const trap = { id: 9, name: 'Sakuretsu Armor', type: 'Trap Card', race: 'Normal', user: 'b', desc: '' };
+  assert.equal(lockProblems(room(board({ 1: mirage }), board()), 'b', { kind: 'activate', card: trap }).length, 0);
+  assert.match(lockProblems(room(board({ 1: mirage }), board(), { phase: 'battle' }), 'b', { kind: 'activate', card: trap }).join(' '), /Trap Cards during the Battle Phase/);
+  assert.equal(lockProblems(room(board({ 1: mirage }), board(), { phase: 'battle' }), 'a', { kind: 'activate', card: trap }).length, 0);
+});
+
+test('Levels: "it becomes Level 3", Shine Knight', () => {
+  const feedback = parseActions(mon('Feedback Warrior', { desc: 'When this card is Normal or Special Summoned: You can target 1 face-up monster you control; it becomes Level 3.' }));
+  const step = feedback.effects[0].steps.find((s) => s.do === 'level');
+  assert.equal(step.set, 3);
+  const target = mon('Target', { level: 4 });
+  const out = applyStep({ mine: board({ 2: target }), theirs: board(), step, picks: [{ side: 'mine', zone: 'monsters', index: 2 }], me: 'a', opponent: 'b', turn: 3 });
+  assert.equal(levelOf(out.mine.m1[2]), 3);
+  const shine = mon('Shine Knight', { level: 3, desc: 'This card is Level 4 while in face-up Defense Position.' });
+  assert.equal(levelOf(shine), 3);
+  assert.equal(levelOf({ ...shine, defensePosition: true }), 4);
+});
