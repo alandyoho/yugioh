@@ -999,6 +999,15 @@ export function fusionMaterials(card) {
 }
 
 // "Target 1 Spell/Trap on the field" -> the pick the next clause refers to.
+// Two targets named in turn (targetOf's ordered pair): a clause about "the first target" or "the
+// second target" is read with that one as its target. useTarget false: the clause names neither.
+function ofTwoTargets(raw, target) {
+  if (!target || !target.ordered) return { text: raw, useTarget: target };
+  if (/^destroy (?:them|those targets|both)$/i.test(raw)) return { text: raw, useTarget: target };
+  const which = /\bthe first target\b/i.test(raw) ? 0 : /\bthe second target\b/i.test(raw) ? 1 : -1;
+  if (which < 0) return { text: raw, useTarget: false };
+  return { text: raw.replace(/\bthe (?:first|second) target\b/gi, 'that target'), useTarget: target.both[which] };
+}
 function targetOf(raw) {
   const m = raw.replace(/^(?:you can|then)\s+/i, '').match(/^(?:target|activate (?:this card )?by targeting|select) (.+?)$/i);
   if (!m) return null;
@@ -1007,6 +1016,13 @@ function targetOf(raw) {
   if (two) {
     const a = pickOf(two[1], null), b = pickOf(two[2], null);
     return a && b ? { ...a, both: [a, b] } : null;
+  }
+  // Mystic Box: "Target 1 monster your opponent controls and 1 monster you control; destroy the first
+  // target, then give control of the second target to your opponent": two targets, each named after.
+  const pair = m[1].match(/^(1 .+?) and (1 .+)$/i);
+  if (pair) {
+    const a = pickOf(pair[1], null), b = pickOf(pair[2], null);
+    if (a && b) return { ...a, both: [a, b], ordered: true };
   }
   // Apprentice Magician: "Target 1 face-up card on the field that you can place a Spell Counter on".
   const holds = m[1].match(/\s+that you can place an? ([A-Z][\w'-]*(?:[ -][A-Z][\w'-]*)?) Counter on$/);
@@ -1700,12 +1716,14 @@ export function parseActions(card) {
       const { raw, optional } = optionalPart(ifDone ? piece.slice(IF_DONE.trim().length).trim() : piece, pieceIndex);
       const t = targetOf(raw);
       if (t) { target = t; continue; }
-      const made = clause(raw, target);
+      const { text, useTarget } = ofTwoTargets(raw, target);
+      if (useTarget === false) return null;
+      const made = clause(text, useTarget);
       if (!made) return null;
       let step = ifDone ? (Array.isArray(made) ? made.map((x, i) => (i === 0 ? { ...x, ifDone: true } : x)) : { ...made, ifDone: true }) : made;
       if (optional) step = markOptional(step);
       if (ifLastIs) step = Array.isArray(step) ? step.map((x, i) => (i === 0 ? { ...x, ifLastIs } : x)) : { ...step, ifLastIs };
-      if (!addSteps(got, step, target)) return null;
+      if (!addSteps(got, step, useTarget)) return null;
     }
     return { steps: got, note: restriction ? restriction.charAt(0).toUpperCase() + restriction.slice(1) : null };
   };
@@ -1937,12 +1955,14 @@ export function parseActions(card) {
       const { raw, optional } = optionalPart(ifDone ? piece.slice(IF_DONE.trim().length).trim() : piece, n);
       const t = targetOf(raw);
       if (t) { target = t; continue; }
-      const made = clause(raw, target);
+      const { text, useTarget } = ofTwoTargets(raw, target);
+      if (useTarget === false) { ok = false; break; }
+      const made = clause(text, useTarget);
       let step = made && ifDone ? (Array.isArray(made) ? made.map((x, i) => (i === 0 ? { ...x, ifDone: true } : x)) : { ...made, ifDone: true }) : made;
       if (step && optional) step = markOptional(step);
       if (step && ifLastIs) step = Array.isArray(step) ? step.map((x, i) => (i === 0 ? { ...x, ifLastIs } : x)) : { ...step, ifLastIs };
       const before = got.length;
-      if (!step || !addSteps(got, step, target)) { ok = false; break; }
+      if (!step || !addSteps(got, step, useTarget)) { ok = false; break; }
       if (n < costClauses) for (const one of got.slice(before)) if (one.do === 'move' && one.pick && one.pick.side === 'mine' && !one.pick.target) one.cost = true;
     }
     if (ok && got.length && endGo) {
