@@ -484,6 +484,9 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
     if (!card.negated && safeFrom(card, foe)) { r.notes.push(`${card.name} can't be destroyed by battle with ${foe.name}.`); return true; }
     const equip = equipSavesFromBattle(card, [attackerBoard, defenderBoard]);
     if (equip) { r.notes.push(`${card.name} can't be destroyed by battle (${equip.name}).`); return true; }
+    const own = side === 'target' ? defenderBoard : attackerBoard;
+    const lasting = own && lastingProtection(card, [own, side === 'target' ? attackerBoard : defenderBoard]).noBattleDestroy;
+    if (lasting) { r.notes.push(`${card.name} can't be destroyed by battle (${lasting}).`); return true; }
     const guard = typeGuard(card, side === 'target' ? defenderBoard : attackerBoard);
     if (guard) { r.notes.push(`${card.name} can't be destroyed by battle (${guard.name}).`); return true; }
     if (rules.indestructibleByBattleOnce && turn != null && card.battleSavedTurn !== turn) {
