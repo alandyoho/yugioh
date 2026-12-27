@@ -199,6 +199,8 @@ export function usableEffect(card) {
   if (effect.note || !effect.from.includes('spelltraps')) return null;
   if (/^(?:If|When|While|During|Once per turn)\b|:\s/.test(effect.text)) return null;
   if (effect.steps.some((s) => s.do === 'detach')) return null;
+  // "Remove any number of counters" and "Detach ... you control": the bot leaves them to you.
+  if (effect.steps.some((s) => s.do === 'uncounter' && s.n === 'any')) return null;
   return effect;
 }
 
@@ -241,6 +243,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     if (step.do === 'lasting') { done.push(step); continue; }
     if (step.do === 'swap') return null; // Creature Swap is the duel screen's (and the bot only answers it)
     // Detach materials from this card (an Xyz Monster's cost): the oldest ones.
+    if (step.do === 'detach' && step.from === 'field') return null;
     if (step.do === 'detach') {
       if (!self || self.zone !== 'monsters') return null;
       const b = { ...mine, m1: [...mine.m1], graveyard: [...(mine.graveyard || [])] };
@@ -293,7 +296,8 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       continue;
     }
     if ((step.do === 'counter' && !step.pick) || step.do === 'uncounter' || step.do === 'needCounters') {
-      if (counterProblem({ mine, steps: [step], self })) return null;
+      if (step.n === 'any' || step.from === 'any') return null;
+      if (counterProblem({ mine, theirs, steps: [step], self })) return null;
       const r = applyStep({ mine, theirs, step, picks: [], me, opponent, turn, self });
       mine = r.mine;
       theirs = r.theirs;

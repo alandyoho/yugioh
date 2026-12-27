@@ -717,7 +717,7 @@ class DraggableDuelingRoomPage extends Component {
             // Several Tributes (Elemental Burst) are checked together, before any is paid.
             const unpaid = unpaidTribute({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, steps: effect.steps, self, source: card })
             if (unpaid) throw stop(`There's nothing for "${unpaid}".`)
-            const noCounters = counterProblem({ mine, steps: effect.steps, self })
+            const noCounters = counterProblem({ mine, theirs, steps: effect.steps, self })
             if (noCounters) throw stop(noCounters)
             const noRoom = tokenRoom({ mine, theirs, steps: effect.steps })
             if (noRoom) throw stop(`There's no room to ${noRoom.charAt(0).toLowerCase()}${noRoom.slice(1)}.`)
@@ -732,7 +732,7 @@ class DraggableDuelingRoomPage extends Component {
             let asked = chained
             for (const [stepIndex, written] of effect.steps.entries()) {
                 // "up to the number of HERO monsters you control": counted now.
-                const step = withCount(written, mine, lastPicks)
+                let step = withCount(written, mine, lastPicks, lastMoved)
                 stepsDone = stepIndex
                 // Costs paid: the other player may now negate it (Solemn Judgment, Magic Jammer...).
                 if (!asked && !step.cost && step.do !== "lasting") {
@@ -820,10 +820,21 @@ class DraggableDuelingRoomPage extends Component {
                 // Counters (server/shared/counters.js): placed on or taken off this card (or your cards).
                 // A counter placed on a card you choose (Apprentice Magician) is picked like any other step.
                 if ((step.do === "counter" && !step.pick) || step.do === "uncounter" || step.do === "needCounters") {
+                    // Magical Exemplar: "remove any number of Spell Counters from this card": how many.
+                    if (step.do === "uncounter" && step.n === "any") {
+                        const slot = self && self.zone === "monsters" ? mine.m1[self.index] : self && self.zone === "spelltraps" ? mine.st[self.index] : null
+                        const here = slot && slot.card ? slot.card : slot
+                        const have = Number(here && here.counters) || 0
+                        const counts = Array.from({ length: have }, (_, i) => i + 1)
+                        const i = counts.length === 1 ? 0 : await this.askChoice(card.name, `Remove how many counters from ${card.name}? (It has ${have}.)`, counts.map(String))
+                        if (i == null) throw stop(null)
+                        step = { ...step, n: counts[i] }
+                    }
                     const r = applyStep({ mine, theirs, step, picks: [], me, opponent: them, turn: this.state.duel && this.state.duel.turn, self })
                     if (step.do !== "needCounters") await this.writeBoards(r.mine, r.theirs, { mine, theirs })
                     mine = r.mine
                     theirs = r.theirs
+                    if (step.do === "uncounter") lastMoved = r.moved
                     if (step.do !== "needCounters") done.push(describeStep(step))
                     continue
                 }
@@ -840,7 +851,19 @@ class DraggableDuelingRoomPage extends Component {
                     continue
                 }
                 if (step.do === "detach") {
-                    const slot = self && self.zone === "monsters" ? mine.m1[self.index] : null
+                    // Xyz Energy: "Detach 1 Xyz Material you control": from which Xyz Monster of yours.
+                    let at = self && self.zone === "monsters" ? self.index : null
+                    if (step.from === "field") {
+                        const own = (mine.m1 || []).map((z, index) => ({ c: z && z.card ? z.card : z, index })).filter(x => x.c && x.c.exists && (x.c.xyzMaterials || []).length >= step.n)
+                        if (!own.length) throw stop(`You control no Xyz Monster with ${step.n === 1 ? "a material" : `${step.n} materials`} to detach.`)
+                        if (own.length === 1) at = own[0].index
+                        else {
+                            const keys = await this.pickCards({ title: card.name, question: "Detach from which monster?", options: own.map(x => ({ key: `monsters:${x.index}`, card: x.c, side: "mine", zone: "monsters", index: x.index })), n: 1, upTo: false })
+                            if (!keys) throw stop(null)
+                            at = Number(keys[0].split(":")[1])
+                        }
+                    }
+                    const slot = at != null ? mine.m1[at] : null
                     const here = slot && slot.card ? slot.card : slot
                     const materials = (here && here.exists && here.xyzMaterials) || []
                     if (materials.length < step.n) throw stop(`${card.name} doesn't have ${step.n === 1 ? "a material" : `${step.n} materials`} to detach.`)
@@ -852,7 +875,7 @@ class DraggableDuelingRoomPage extends Component {
                         chosen = keys.map(k => Number(k.split(":")[1]))
                     }
                     const m1 = [...mine.m1]
-                    m1[self.index] = { ...here, xyzMaterials: materials.filter((_, i) => !chosen.includes(i)) }
+                    m1[at] = { ...here, xyzMaterials: materials.filter((_, i) => !chosen.includes(i)) }
                     const after = { ...mine, m1, graveyard: [...mine.graveyard, ...chosen.map(i => ({ ...materials[i], exists: false, set: false, defensePosition: false }))] }
                     await this.writeBoards(after, theirs, { mine, theirs })
                     mine = after
@@ -1253,6 +1276,14 @@ class DraggableDuelingRoomPage extends Component {
             }
             const ask = (...a) => this.askChoice(...a)
             const deckCall = (extra) => duelDeck({ host: this.state.hostedBy || this.hostedBy, username: this.props.user.username, op: "special", name, id: card.id, ...extra })
+            if (name === "Crystal Seer") {
+                // The top 2, then the one to add (the other goes to the bottom of the Deck).
+                const { top = [] } = await deckCall({})
+                if (!top.length) return Alert.alert(card.name, "Your Deck is empty.")
+                let i = top.length === 1 ? 0 : null
+                while (i == null) i = await ask(card.name, `You excavated ${top.map(c => c.name).join(" and ")}. Add 1 to your hand (the other goes to the bottom of your Deck).`, top.map(c => c.name))
+                request.choice = top[i].id
+            }
             if (name === "Pot of Duality") {
                 // The top 3, then the one to add.
                 const { top = [] } = await deckCall({})

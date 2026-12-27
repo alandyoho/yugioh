@@ -37,7 +37,7 @@ import { ACTIVATION_RESPONSES, describeActivationResponse } from '../shared/acti
 import { LOCKS } from '../shared/lockdown.js';
 import { upkeepOf } from '../shared/upkeep.js';
 import { parseActions, describeStep, endPhaseReturn } from '../shared/card-actions.js';
-import { counterRules, lpRules, ownCounterRules, counterLimitRule } from '../shared/counters.js';
+import { counterRules, lpRules, ownCounterRules, counterLimitRule, PICKS_UP_COUNTERS } from '../shared/counters.js';
 import { FUTURE_FUSION } from '../shared/special-flips.js';
 import { isRitualMonster } from '../shared/rituals.js';
 
@@ -146,6 +146,7 @@ export function coverageOf(card) {
   if (hasRules(card)) handled.push('Its restrictions are enforced by the duel checks');
   if (card.race === 'Equip' && /(?:^|\.\s+)(?:The equipped monster|A non[ -][A-Za-z]+[ -]Type monster equipped with this card) cannot (?:declare an )?attack\b/i.test(desc)) handled.push("Equip: the equipped monster can't attack");
   if (card.race === 'Equip' && /during your Standby Phase: Inflict \d+ damage to the controller of the equipped monster/i.test(desc)) handled.push("Equip: damages the equipped monster's controller each Standby Phase");
+  if (card.race === 'Equip' && /(?:^|\.\s+)The equipped monster cannot be destroyed by battle\b/i.test(desc)) handled.push("Equip: the equipped monster can't be destroyed by battle");
   if (SUBSTITUTE_SENTENCES.some((re) => re.test(desc))) handled.push('Its "would be destroyed (or leave the field) ... instead" is carried out by the duel');
   const removesCounters = actions.effects.some((e) => e.steps.some((st) => st.do === 'uncounter'));
 
@@ -197,6 +198,7 @@ export function coverageOf(card) {
     const acts = parseActions(piece);
     if (counterRules(piece).length || lpRules(piece).length || upkeepOf(piece)) return true;
     { const own = ownCounterRules(piece); if (own.onActivate || own.destroyWhenEmpty || counterLimitRule(piece)) return true; }
+    if (PICKS_UP_COUNTERS.test(s)) return true;
     // The turn's restrictions the server keeps (shared/turn-locks.js).
     if (turnLocksOf(piece).length) return true;
     // Rules the whole card's reading uses: counter costs for its bullets, the Gemini reminder,
@@ -231,6 +233,9 @@ export function coverageOf(card) {
     if (lasting.some((e) => e.lpSwing) && /^While your LP is (?:lower|higher)\b/i.test(s)) return true;
     if (card.race === 'Equip' && /^(?:The equipped monster|A non[ -][A-Za-z]+[ -]Type monster equipped with this card) cannot (?:declare an )?attack\.?$/i.test(s)) return true;
     if (card.race === 'Equip' && /^Once per turn, during your Standby Phase: Inflict \d+ damage to the controller of the equipped monster\.?$/i.test(s)) return true;
+    if (card.race === 'Equip' && /^The equipped monster cannot be destroyed by battle\.?$/i.test(s)) return true;
+    // The server's end-of-Battle-Phase rule (src/rules.js CLEARS_AFTER_BATTLE).
+    if (/^At the end of the Battle Phase, if this card battled, remove all [A-Za-z -]*Counters? (?:on|from) (?:it|this card)\.?$/i.test(s)) return true;
     if (actions.effects.some((e) => e.steps.some((st) => st.negateSummoned)) && /^(?:Its|Their) effects are negated\s*\.?$/i.test(s)) return true;
     return !!response || parseStatEffects(piece).length > 0 || parseTemporaryBoosts(piece).length > 0 || acts.effects.length > 0;
   };

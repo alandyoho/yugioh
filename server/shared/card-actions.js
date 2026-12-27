@@ -137,6 +137,9 @@ export function parseWhich(text) {
     const b = parseWhich(`1 ${either[3]}`);
     if (a && b && !a.upTo && !b.upTo) return { n: 1, all: false, upTo: false, filter: { kind: 'card', anyOf: [a.filter, b.filter] } };
   }
+  // Miracle Restoring: '1 "Dark Magician" or "Buster Blader"': a card with either name.
+  const twoNames = String(text).replace(/\s+/g, ' ').trim().match(/^(1|an?|one) "([^"]+)" or "([^"]+)"$/i);
+  if (twoNames) return { n: 1, all: false, upTo: false, filter: { kind: 'card', names: [twoNames[2], twoNames[3]] } };
   let t = ` ${text.replace(/\s+/g, ' ').trim()} `;
   const out = { n: 1, all: false, upTo: false, filter: {} };
   const f = out.filter;
@@ -183,6 +186,8 @@ export function parseWhich(text) {
   if (!f.frame && take(/ Tuners? (?=with |$)/, () => { f.frame = 'tuner'; })) t = `${t} monster `;
   // What kind of card.
   const kinds = [
+    // Mei-Kou: "1 face-up Continuous Spell or Continuous Trap Card".
+    [/ (Continuous|Field|Equip) Spell (?:Card )?or (?:Continuous|Field|Equip) Trap Cards? /i, 'spelltrap'],
     [/ (?:Spell (?:and|or|\/) Trap|Spell\/Trap) Cards? | Spells? and Traps? | Spell\/Traps? | Spell or Trap Cards? /i, 'spelltrap'],
     [/ (Field|Equip|Continuous|Quick-Play|Ritual|Normal) Spell(?: Cards?|s)? /i, 'spell'],
     [/ (Continuous|Counter|Normal) Trap(?: Cards?|s)? /i, 'trap'],
@@ -192,7 +197,7 @@ export function parseWhich(text) {
     [/ cards?\(?s?\)? | card\(s\) /i, 'card'],
   ];
   for (const [re, kind] of kinds) {
-    if (take(re, (m) => { if (m[1] && kind !== 'spelltrap') f.sub = m[1]; })) { f.kind = kind; break; }
+    if (take(re, (m) => { if (m[1]) f.sub = m[1]; })) { f.kind = kind; break; }
   }
   if (!f.kind && f.named) f.kind = 'card';
   if (!f.kind) return null;
@@ -215,7 +220,7 @@ export function matchesFilter(card, filter = {}) {
   if (filter.kind === 'spell' && !/Spell/.test(type)) return false;
   if (filter.kind === 'trap' && !/Trap/.test(type)) return false;
   if (filter.kind === 'spelltrap' && monster) return false;
-  if (filter.sub && (filter.kind === 'spell' || filter.kind === 'trap') && card.race !== filter.sub) return false;
+  if (filter.sub && (filter.kind === 'spell' || filter.kind === 'trap' || filter.kind === 'spelltrap') && card.race !== filter.sub) return false;
   if (filter.except && card.name === filter.except) return false;
   // "a card that you can place a Spell Counter on": its text uses that kind, and it isn't full.
   if (filter.holdsCounter && !(holdsCounters(card, filter.holdsCounter) && (Number(card.counters) || 0) < maxCounters(card))) return false;
@@ -455,8 +460,18 @@ function plainClause(c, target) {
     return pick ? { do: 'counter', n: (NUMBERS[m[1].toLowerCase()] || Number(m[1])), pick: { ...pick, filter: { ...pick.filter, holdsCounter: m[4] } } } : null;
   }
   if ((m = c.match(new RegExp(`^place (\\d+|an?|one|two|three|four|five) ${KIND} on (?:it|this card)$`, 'i')))) return { do: 'counter', n: (NUMBERS[m[1].toLowerCase()] || Number(m[1])) };
-  if ((m = c.match(new RegExp(`^remove (\\d+|an?|one|two|three|four|five) ${KIND} from (it|this card|your (?:side of the )?field|a card you control|cards you control)$`, 'i')))) {
-    return { do: 'uncounter', n: (NUMBERS[m[1].toLowerCase()] || Number(m[1])), from: /^(it|this card)$/i.test(m[2]) ? 'self' : 'field', cost: true };
+  // Magical Exemplar: "remove any number of Spell Counters from this card": the player says how
+  // many (the duel screen asks, n: 'any'); the next step can use that number (levelOfRemoved).
+  if ((m = c.match(new RegExp(`^remove any number of ${KIND} from (?:it|this card)$`, 'i')))) return { do: 'uncounter', n: 'any', from: 'self', cost: true };
+  // "Special Summon 1 Spellcaster monster from your hand or GY whose Level is equal to the number
+  // of Spell Counters you removed".
+  if ((m = c.match(new RegExp(`^(special summon 1 .+?) whose Level is equal to the number of ${KIND} (?:you )?removed$`, 'i')))) {
+    const step = plainClause(m[1], target);
+    return step && !Array.isArray(step) && step.pick && step.do === 'move' ? { ...step, pick: { ...step.pick, levelOfRemoved: true } } : null;
+  }
+  if ((m = c.match(new RegExp(`^remove (\\d+|an?|one|two|three|four|five) ${KIND} from (it|this card|your (?:side of the )?field|a card you control|cards you control|anywhere on the field)$`, 'i')))) {
+    // Disenchanter: "from anywhere on the field" can take either player's.
+    return { do: 'uncounter', n: (NUMBERS[m[1].toLowerCase()] || Number(m[1])), from: /^(it|this card)$/i.test(m[2]) ? 'self' : /anywhere/i.test(m[2]) ? 'any' : 'field', cost: true };
   }
   if ((m = c.match(new RegExp(`^(Tribute this card|send this card) with (\\d+|an?|one|two|three|four|five)(?: or more)? ${KIND}(?: on it)?((?: to the (?:GY|Graveyard))?)$`, 'i')))) {
     const rest = plainClause(`${m[1]}${m[3]}`, target);
@@ -465,6 +480,8 @@ function plainClause(c, target) {
   }
   // "detach 1 material from this card" (an Xyz Monster's cost)
   if ((m = c.match(new RegExp(`^detach ${COUNT} (?:Xyz )?materials? from this card$`, 'i')))) return { do: 'detach', n: NUMBERS[m[1].toLowerCase()], cost: true };
+  // Xyz Energy: "Detach 1 Xyz Material you control": from any Xyz Monster of yours.
+  if ((m = c.match(new RegExp(`^detach ${COUNT} (?:Xyz )?materials? (?:you control|from (?:a|an Xyz) monster you control)$`, 'i')))) return { do: 'detach', n: NUMBERS[m[1].toLowerCase()], from: 'field', cost: true };
   if ((m = c.match(/^(?:you )?take (\d+) damage$/i))) return { do: 'lp', who: 'me', amount: -Number(m[1]) };
   if ((m = c.match(/^your opponent takes (\d+) damage$/i))) return { do: 'lp', who: 'opponent', amount: -Number(m[1]) };
   if ((m = c.match(/^inflict (\d+) damage to each player$/i)) || (m = c.match(/^each player takes (\d+) damage$/i))) {
@@ -519,6 +536,12 @@ function plainClause(c, target) {
     const what = m[1].replace(/^(\d+) ("[^"]+")$/, '$1 $2 monsters');
     const pick = pickOf(what, { from: ['field'], side: 'mine' });
     return pick && pick.side === 'mine' && pick.from.every((z) => z === 'monsters' || z === 'hand') ? { do: 'move', pick, to: 'graveyard', cost: true, tribute: true } : null;
+  }
+  // Endymion, the Master Magician: "Special Summon this card by removing 6 Spell Counters from a
+  // "Magical Citadel of Endymion" you control": the counters off that card, then this card.
+  if ((m = c.match(new RegExp(`^Special Summon this card by removing (\\d+|an?|one|two|three|four|five|six) ${KIND} from (?:a|an|1) "([^"]+)" you control$`, 'i')))) {
+    const n = NUMBERS[m[1].toLowerCase()] || Number(m[1]) || (/six/i.test(m[1]) ? 6 : 0);
+    return n ? [{ do: 'uncounter', n, from: 'field', named: m[2], cost: true }, { do: 'move', pick: selfPick('this card'), to: 'field', position: null }] : null;
   }
   // "You can Special Summon this card by banishing 1 face-up Dragon monster you control",
   // "Must first be Special Summoned by Tributing 2 monsters": the cost, then the card itself.
@@ -761,6 +784,11 @@ function plainClause(c, target) {
   if ((m = c.match(/^change (that target's|its|that monster's|the battle position of that target|the battle position of that monster)(?: battle position)?$/i))) {
     return target && target.from.every((z) => z === 'monsters') ? { do: 'position', pick: { ...target, target: true }, to: 'other' } : null;
   }
+  // Zero Gravity: "Change the battle positions of all face-up monsters on the field".
+  if ((m = c.match(/^change the battle positions? of ((?:all|1|\d) .+)$/i)) && !PRONOUN.test(m[1])) {
+    const pick = pickOf(m[1]);
+    return pick && pick.from.every((z) => z === 'monsters') ? { do: 'position', pick, to: 'other' } : null;
+  }
   if ((m = c.match(/^change (.+?) to (face-down Defense|face-up Defense|face-up Attack|Defense|Attack) Position$/i))) {
     const to = /face-down/i.test(m[2]) ? 'set' : /Defense/i.test(m[2]) ? 'defense' : 'attack';
     if (PRONOUN.test(m[1])) return target && target.from.every((z) => z === 'monsters') ? { do: 'position', pick: { ...target, target: true }, to } : null;
@@ -815,7 +843,7 @@ function optionalPart(raw, index) {
 }
 const markOptional = (step) => (Array.isArray(step) ? step.map((x, i) => (i === 0 ? { ...x, optional: true } : x)) : { ...step, optional: true });
 
-const splitClauses = (s) => s.replace(/,\s+to target\s+/i, '; target ')
+const splitClauses = (s) => s.replace(/,\s+to target\s+|(?<=\bmaterials? you control)\s+to target\s+/i, '; target ')
   // Daigusto Phoenix: "detach 1 Xyz Material from this card to target 1 face-up WIND monster";
   // Ice Princess Zereort: "detach 1 Xyz Material from this card, then target 1 face-up monster".
   .replace(/^((?:⟦may⟧\s*)?(?:you can )?detach \S+ (?:Xyz )?materials? from this card)(?: to|, then) target\s+/i, '$1; target ').replace(/,? and if (?:you do|it does|they do),?\s+/gi, `; ${IF_DONE}`)
@@ -1076,6 +1104,7 @@ function describeStepText(step) {
   }
   if (step && step.untilEndPhase && !step.noAttack) s += ' until the End Phase';
   if (step && step.pick && step.pick.countOf) s = `${s.replace(/\bup to \d+ /, '')}, up to the number of ${step.pick.countOf.text} you control`;
+  if (step && step.pick && step.pick.levelOfRemoved) s += ' whose Level equals the number of counters removed';
   const many = step && step.pick && (step.pick.n > 1 || step.pick.upTo || step.pick.all);
   if (step && step.negateSummoned) s += `, with ${many ? 'their' : 'its'} effects negated`;
   if (step && step.noSynchroMaterial) s += ', and it can\'t be a Synchro Material';
@@ -1559,7 +1588,7 @@ function describeStepOnly(step) {
   return step.pick && step.pick.filter && step.pick.filter.except ? `${s}, except "${step.pick.filter.except}"` : s;
 }
 function describePlain(step) {
-  if (step.do === 'detach') return `Detach ${plural(step.n, 'material')} from this card`;
+  if (step.do === 'detach') return `Detach ${plural(step.n, 'material')} from ${step.from === 'field' ? 'an Xyz Monster you control' : 'this card'}`;
   if (step.do === 'attach') return `Attach ${describeWhich(step.pick)} ${describeFrom(step.pick)} to this card as material`;
   if (step.do === 'remind') return step.text;
   if (step.do === 'swap') return 'Each player chooses 1 monster they control, and the two switch control (neither can change position this turn)';
@@ -1567,7 +1596,8 @@ function describePlain(step) {
   if (step.give) return `Give control of ${describeWhich(step.pick)} ${describeFrom(step.pick)} to your opponent`;
   if (step.do === 'lasting') return `${step.text}, while this card is face-up`;
   if (step.do === 'counter') return `Place ${plural(step.n, 'counter')} on ${step.pick ? `${describeWhich(step.pick)} ${describeFrom(step.pick)}${step.pick.filter.holdsCounter ? ` that can have ${step.pick.filter.holdsCounter} Counters` : ''}` : 'this card'}`;
-  if (step.do === 'uncounter') return `Remove ${plural(step.n, 'counter')} from ${step.from === 'self' ? 'this card' : 'your cards'}`;
+  if (step.do === 'uncounter' && step.n === 'any') return 'Remove any number of counters from this card';
+  if (step.do === 'uncounter') return `Remove ${plural(step.n, 'counter')} from ${step.from === 'self' ? 'this card' : step.named ? `a "${step.named}" you control` : step.from === 'any' ? 'any card on the field' : 'your cards'}`;
   if (step.do === 'needCounters') return `This card needs ${step.n} or more counters on it`;
   if (step.do === 'token') {
     const t = step.token;
@@ -1804,26 +1834,31 @@ function changeStats(card, step, turn) {
   return { ...card, gained: { ...gained, atk: (Number(gained.atk) || 0) + step.atk, def: (Number(gained.def) || 0) + step.def } };
 }
 // The face-up card of yours with the most counters: { side, row, index } or null.
-function mostCounters(board) {
-  let best = null;
+function mostCounters(board, side = 'mine', best = null, named = null) {
   for (const row of ['m1', 'st']) (board[row] || []).forEach((slot, index) => {
     const c = cardIn(slot);
-    if (exists(c) && !c.set && (Number(c.counters) || 0) > 0 && (!best || c.counters > best.n)) best = { side: 'mine', row, index, n: Number(c.counters) };
+    if (exists(c) && !c.set && (!named || c.name === named) && (Number(c.counters) || 0) > 0 && (!best || c.counters > best.n)) best = { side, row, index, n: Number(c.counters) };
   });
   return best;
 }
 // Why an effect's counter costs can't be paid ("This card has 1 counter; it needs 3."), or null.
-export function counterProblem({ mine, steps, self }) {
+export function counterProblem({ mine, theirs, steps, self }) {
   const card = self && self.card;
   const has = Number(card && card.counters) || 0;
   for (const step of steps || []) {
-    if ((step.do === 'needCounters' || (step.do === 'uncounter' && step.from === 'self')) && has < step.n) {
+    if ((step.do === 'needCounters' || (step.do === 'uncounter' && step.from === 'self')) && has < (step.n === 'any' ? 1 : step.n)) {
       return `${card ? card.name : 'This card'} has ${has === 0 ? 'no counters' : has === 1 ? '1 counter' : `${has} counters`}; this needs ${step.n}.`;
     }
-    if (step.do === 'uncounter' && step.from === 'field') {
+    if (step.do === 'uncounter' && (step.from === 'field' || step.from === 'any')) {
       let total = 0;
-      for (const row of ['m1', 'st']) for (const slot of (mine && mine[row]) || []) { const c = cardIn(slot); if (exists(c) && !c.set) total += Number(c.counters) || 0; }
-      if (total < step.n) return `Your cards have ${total === 0 ? 'no counters' : total === 1 ? '1 counter' : `${total} counters`}; this needs ${step.n}.`;
+      // A named card ("from a "Magical Citadel of Endymion" you control"): one of them has to have them all.
+      if (step.named) {
+        for (const row of ['m1', 'st']) for (const slot of (mine && mine[row]) || []) { const c = cardIn(slot); if (exists(c) && !c.set && c.name === step.named) total = Math.max(total, Number(c.counters) || 0); }
+        if (total < step.n) return `You need a face-up "${step.named}" with ${step.n} counters (yours ${total === 0 ? 'has none' : `has ${total}`}).`;
+        continue;
+      }
+      for (const b of step.from === 'any' ? [mine, theirs] : [mine]) for (const row of ['m1', 'st']) for (const slot of (b && b[row]) || []) { const c = cardIn(slot); if (exists(c) && !c.set) total += Number(c.counters) || 0; }
+      if (total < step.n) return `${step.from === 'any' ? 'The cards on the field' : 'Your cards'} have ${total === 0 ? 'no counters' : total === 1 ? '1 counter' : `${total} counters`}; this needs ${step.n}.`;
     }
   }
   return null;
@@ -1845,12 +1880,19 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
   }
   if (step.do === 'counter' || step.do === 'uncounter' || step.do === 'needCounters') {
     if (step.do === 'needCounters') return { mine: boards.mine, theirs: boards.theirs, ...result };
-    if (step.do === 'uncounter' && step.from === 'field') {
+    if (step.do === 'uncounter' && (step.from === 'field' || step.from === 'any')) {
+      // Off the card with the most (of either player's, for "anywhere on the field"), unless the
+      // player chose one (picks).
       let left = step.n;
-      for (let best = mostCounters(boards.mine); left > 0 && best; best = mostCounters(boards.mine)) {
-        const here = cardIn(boards.mine[best.row][best.index]);
+      const chosen = (picks || []).map((p) => ({ side: p.side, row: ROW[p.zone], index: p.index })).filter((p) => p.row);
+      const next = () => {
+        while (chosen.length) { const p = chosen.shift(); const c = cardIn(boards[p.side][p.row][p.index]); if (exists(c) && Number(c.counters) > 0) return { ...p, n: Number(c.counters) }; }
+        return step.from === 'any' ? mostCounters(boards.theirs, 'theirs', mostCounters(boards.mine)) : mostCounters(boards.mine, 'mine', null, step.named || null);
+      };
+      for (let best = next(); left > 0 && best; best = next()) {
+        const here = cardIn(boards[best.side][best.row][best.index]);
         const take = Math.min(left, best.n);
-        boards.mine[best.row][best.index] = { ...here, counters: best.n - take };
+        boards[best.side][best.row][best.index] = { ...here, counters: best.n - take };
         left -= take;
         result.moved += take;
       }
@@ -2148,7 +2190,9 @@ export function needsProblem(effect, mine) {
 
 // A step whose number is "up to the number of X you control" (pick.countOf): the same step with
 // that number now (face-up cards in your Monster and Spell & Trap Zones).
-export function withCount(step, mine, lastPicks = []) {
+export function withCount(step, mine, lastPicks = [], lastMoved = 0) {
+  // "whose Level is equal to the number of Spell Counters you removed" (Magical Exemplar).
+  if (step && step.pick && step.pick.levelOfRemoved) step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, level: Number(lastMoved) || -1 } } };
   // "the same Attribute that the sent monster had" (Mask Change): the card chosen before.
   if (step && step.pick && step.pick.attributeOfLast) {
     const before = lastPicks[0] && lastPicks[0].card;
