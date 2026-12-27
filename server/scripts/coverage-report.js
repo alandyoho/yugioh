@@ -102,7 +102,8 @@ const reasonOf = (text) => (REASONS.find(([, re]) => re.test(text)) || ['Wording
 
 const RITUAL_USE = /^This card (?:is|can be) used to Ritual Summon (?:any (?:1 )?(?:(?:"[^"]+"|[A-Z]+) )?Ritual Monster|"[^"]+"(?: or "[^"]+")?)\.?$/i;
 const RITUAL_COST = /^You must also (?:(?:Tribute|offer) (?:a monster|monsters)(?: from (?:your hand or field|the field or your hand))?(?: as a Tribute)?|send Normal Monsters from your Deck to the (?:GY|Graveyard)) whose (?:total )?(?:Levels?|Level Stars) (?:(?:exactly )?equals?|is) (?:exactly )?(?:\d+(?: or more)?|the Level of (?:the Ritual Monster you Ritual Summon|that Ritual Monster))(?: as a Tribute)?(?: from (?:the field or your hand|your hand or field))?\.?$/i;
-const sentences = (desc) => desc.replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').split(/(?<=[.!])\s+(?=[A-Z●"(])/).map((s) => s.trim()).filter(Boolean);
+// The material line on its own line ("3 Level 9 monsters\n...") is a sentence of its own.
+const sentences = (desc) => desc.replace(/^([^\n.]*?(?:monsters?|"))\s*\r?\n/, '$1. ').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').split(/(?<=[.!])\s+(?=[A-Z●"(])/).map((s) => s.trim()).filter(Boolean);
 
 function kindOf(card) {
   const t = card.type || '';
@@ -268,7 +269,7 @@ export function coverageOf(card) {
   if (card.race === 'Ritual' && /Spell/.test(card.type || '') && parts.some((p) => RITUAL_USE.test(p))) handled.push('Ritual Summon: the duel screen asks for the Tributes it names');
   const rest = handled.length && !response ? parts.filter((s, i) => !covered(s, i) && !(STAT.test(s) && !/\bLife Points\b|\bLP\b/.test(s) && parts.some(covered))) : [];
   // Material lines ("2 Level 4 monsters") and summoning conditions aren't effects to carry out.
-  const leftover = rest.filter((s) => kindsOf(s).length && !/^\d+ (?:Level|\+|"|[A-Z])/.test(s) && !/^Equip only to/i.test(s));
+  const leftover = rest.filter((s) => kindsOf(s).length && !/^\d+ (?:Level|\+|"|[A-Z])/.test(s) && !/^Equip only to/i.test(s) && !/^Must (?:first )?be (?:Fusion|Synchro|Xyz|Ritual) Summoned\.?$/i.test(s));
   // What's left of a sentence the app carries out (", but banish it during the End Phase").
   for (const effect of actions.effects) if (effect.note && !NAME_LOCK.test(effect.note)) leftover.push(kindsOf(effect.note).length ? effect.note : 'cannot');
 
