@@ -14,6 +14,7 @@ import { parseActions, candidates, applyStep, countOf, levelOf, parseWhich, matc
 import { isSynchroMonster, isTuner, synchroRequirement, isXyzMonster, xyzRequirement } from '../shared/extra-summon.js';
 import { detach } from '../shared/xyz.js';
 import { summonProblems, attackProblems, applyRestrictions, inPlay, attacksAllowed, materialBlock, tributeBlock } from '../shared/restrictions.js';
+import { lastingPositionProblem } from '../shared/lasting-rules.js';
 import { isRitualMonster, findRitualSpell, ritualRequirement, ritualFromDeck, levelSum } from '../shared/rituals.js';
 
 export const SLOTS = [1, 2, 3, 4, 5];
@@ -481,7 +482,7 @@ export function chooseAttack({ me, them, turn, attacked = [], stats }) {
     .filter(({ c }) => c && !c.set && !c.defensePosition);
   const foes = monsters(them).map((i) => ({ i, c: stats('theirs', i) }));
   const ctx = { attackerBoard: me, defenderBoard: them, turn };
-  const allowed = (a, t) => !attackProblems({ attacker: a.c, attackerIndex: a.i, target: t ? t.c : null, mine: me, theirs: them, turn }).length;
+  const allowed = (a, t) => !attackProblems({ attacker: a.c, attackerIndex: a.i, target: t ? t.c : null, mine: me, theirs: them, turn, duel: { turn, attacks: attacked } }).length;
   const good = [];
   for (const t of foes) {
     for (const a of ready) {
@@ -511,6 +512,7 @@ export function choosePositionChanges({ me, them, turn, attacked = [], changed =
   return monsters(me).filter((i) => {
     const c = stats('mine', i);
     if (!c || c.set || c.defensePosition || c.summonedTurn === turn || attacked.includes(i) || changed.includes(i)) return false;
+    if (lastingPositionProblem(c, [me, them])) return false; // Dragon Capture Jar, Final Attack Orders
     return atk(c) < threat && def(c) > atk(c);
   });
 }

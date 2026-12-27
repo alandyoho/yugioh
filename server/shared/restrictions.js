@@ -1,4 +1,5 @@
 import { countdownLabel } from './countdowns.js';
+import { lastingAttackProblems, lastingPiercing, lastingProtection } from './lasting-rules.js';
 // Restrictions: what a card says can't (or can) happen, read from its text, and checks the duel
 // screen and the server use with them.
 //
@@ -353,7 +354,7 @@ export function othersLocked(monster, boards) {
   return null;
 }
 
-export function attackProblems({ attacker, attackerIndex, target, mine, theirs, turn }) {
+export function attackProblems({ attacker, attackerIndex, target, mine, theirs, turn, duel }) {
   const problems = [];
   if (!attacker) return problems;
   const r = inPlay(attacker, { own: mine, other: theirs });
@@ -396,6 +397,12 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
     const captains = !target.set ? fieldCards(theirs, mine, 'attractsTypeAttacks').filter((c) => target.race === inPlay(c, ctx).attractsTypeAttacks) : [];
     const captain = captains.length > (inPlay(target, ctx).attractsTypeAttacks === target.race ? 1 : 0) ? captains[0] : null;
     if (captain) problems.push(`${captain.name} stops your monsters attacking other ${target.race} monsters.`);
+  }
+  // Insect Barrier, The Dark Door, Vengeful Bog Spirit and the like (shared/lasting-rules.js):
+  // a card already named above (Gravity Bind) isn't said twice.
+  for (const p of lastingAttackProblems(attacker, { mine, theirs, duel: duel || (turn != null ? { turn } : null) })) {
+    const by = p.slice(0, p.indexOf(':'));
+    if (!problems.some((q) => q.includes(by))) problems.push(p);
   }
   return problems;
 }
@@ -456,7 +463,7 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
     }
   }
   const r = { ...result, notes: [...(result.notes || [])] };
-  const a = inPlay(attacker, attackerBoard && { own: attackerBoard, other: defenderBoard });
+  let a = inPlay(attacker, attackerBoard && { own: attackerBoard, other: defenderBoard });
   const t = target ? inPlay(target, defenderBoard && { own: defenderBoard, other: attackerBoard }) : {};
   const saved = [];
   const survive = (card, rules, side) => {
@@ -478,6 +485,8 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
   };
   if (target && r.targetDestroyed && survive(target, t, 'target')) r.targetDestroyed = false;
   if (r.attackerDestroyed && survive(attacker, a, 'attacker')) r.attackerDestroyed = false;
+  // Dragon's Rage: "Dragon-Type monsters you control inflict piercing Battle Damage" (lasting-rules.js).
+  if (!a.piercing && attackerBoard && lastingPiercing(attacker, [attackerBoard, defenderBoard])) a = { ...a, piercing: true };
   if (target && r.defending && a.piercing) {
     const atk = Number(attacker.atk) || 0;
     const def = Number(target.def) || 0;
@@ -577,7 +586,9 @@ export function summonProblems(card, { how, from, boards = [], duel, username, o
 }
 
 // May a card effect of this player target this card? byOwner: the effect is its owner's.
-export function canBeTargeted(card, { byOwner, board }) {
+export function canBeTargeted(card, { byOwner, board, other }) {
+  // Mound of the Bound Creator, March of the Monarchs (lasting-rules.js).
+  if (board && lastingProtection(card, [board, other], { byOpponent: !byOwner }).untargetable) return false;
   // King Dragun: the controller's face-up card shields its Type from the opponent's effects.
   if (!byOwner && board && !card.set && faceUpCardsOf(board).some((c) => restrictionsOf(c).shieldsTypeFromTargets && restrictionsOf(c).shieldsTypeFromTargets === card.race)) return false;
   const u = restrictionsOf(card).untargetable;
@@ -778,7 +789,10 @@ export const controlCanSwitch = (card) => !(card && card.exists && !card.set && 
 // Whether a destroying effect can't destroy this monster ("cannot be destroyed by card effects").
 // by: { opponent: the effect is the monster's controller's opponent's, spellTrap: a Spell/Trap's }.
 export function effectProof(card, by = {}) {
-  if (!card || card.negated) return false;
+  if (!card) return false;
+  // by.boards: [the monster's controller's board, the other] (lasting-rules.js).
+  if (by.boards && lastingProtection(card, by.boards, { byOpponent: !!by.opponent }).noEffectDestroy) return true;
+  if (card.negated) return false;
   const v = inPlay(card).indestructibleByEffects;
   return v === 'any' || (v === 'opponent' && !!by.opponent) || (v === 'spellTrap' && !!by.spellTrap);
 }

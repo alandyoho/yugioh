@@ -1,4 +1,5 @@
 import { othersLocked } from "../../server/shared/restrictions"
+import { lastingPositionProblem } from "../../server/shared/lasting-rules"
 
 // Changing a monster's battle position (Master Rule 2). In your Main Phase, once per turn, each
 // of your monsters can change position:
@@ -37,6 +38,9 @@ export function positionProblems(card, index, duel, me, boards = []) {
     const theirs = boards[1]
     const lock = theirs && [...(theirs.m1 || []), ...(theirs.st || [])].map(s => (s && s.card ? s.card : s)).find(c => c && c.exists && !c.set && !c.negated && /(?:^|\.\s+)Monsters your opponent controls cannot change their battle positions\./.test(c.desc || ""))
     if (lock) problems.push(`${lock.name} stops your monsters changing their battle positions.`)
+    // Level Limit - Area B, Dragon Capture Jar, Final Attack Orders (server/shared/lasting-rules.js).
+    const lasting = lastingPositionProblem(card, boards)
+    if (lasting) problems.push(lasting)
     if (card.noPositionTurn === duel.turn) problems.push("It can't change its battle position this turn (Creature Swap).")
     if (card.positionTurn === duel.turn) problems.push("Its position was already changed this turn.")
     if (card.positionLockUntil && duel.turn <= card.positionLockUntil) problems.push("Its battle position can't be changed until the End Phase of your next turn.")

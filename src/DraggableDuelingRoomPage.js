@@ -17,6 +17,7 @@ import SummonResponse from "./DuelingRoomPageComponents/SummonResponse"
 import ActivationResponse from "./DuelingRoomPageComponents/ActivationResponse"
 import { findActivationResponses, payResponse, linkFor, activationKind, unanswerable, discardFits, chainEffects, tributeOptions, banishOptions } from "../server/shared/activation-responses"
 import { lockedOut } from "../server/shared/lockdown"
+import { attackCosts, attackCostProblem, attackCostWords, attackCostTotal } from "../server/shared/lasting-rules"
 import { resolveUpkeep, upkeepOptions } from "../server/shared/upkeep"
 import { findSummonResponses, paySummonResponse, summonLink, summonTributeOptions, summonDiscardOptions } from "../server/shared/summon-responses"
 import { lockProblems, effectActions, NAME_LOCK } from "../server/shared/turn-locks"
@@ -1207,7 +1208,7 @@ class DraggableDuelingRoomPage extends Component {
     limitProblem = (card, effect, self) => {
         const early = timingProblem(effect, this.state.duel, this.props.user.username, card) || boardNeedsProblem(effect, this.state[this.state.thisBoard], this.state[this.state.thatBoard], card) || handNeedsProblem(effect, this.state[this.state.thatBoard]) || materialNeedsProblem(effect, card) || ownNeedsProblem(effect, this.state[this.state.thisBoard], card, this.state.duel) || banishCostProblem(effect, this.state[this.state.thisBoard], this.state[this.state.thatBoard])
         if (early) return early
-        const turnLocked = this.turnLockProblems(card, effect)
+        const turnLocked = this.turnLockProblems(card, effect, self)
         if (turnLocked.length) return turnLocked.join(" ")
         const locked = lockedOut(this.roomNow(), card)
         if (locked) return locked
@@ -1224,9 +1225,9 @@ class DraggableDuelingRoomPage extends Component {
         return `${why} You've used it already${limit.per === "duel" ? " this Duel" : " this turn"}.`
     }
     // The turn's restrictions on using this effect (server/shared/turn-locks.js, restrictions.js locks).
-    turnLockProblems = (card, effect) => {
+    turnLockProblems = (card, effect, self) => {
         const room = this.roomNow(), me = this.props.user.username
-        const out = lockProblems(room, me, { kind: "activate", card })
+        const out = lockProblems(room, me, { kind: "activate", card, effect, zone: (self && self.zone) || null })
         for (const kind of effectActions(effect)) {
             out.push(...lockProblems(room, me, { kind }))
             if (kind === "special") out.push(...summonProblems({ name: "a monster", type: "Effect Monster" }, { how: "special", boards: [this.state[this.state.thisBoard], this.state[this.state.thisBoard === "hostBoard" ? "guestBoard" : "hostBoard"]], duel: this.state.duel, username: me }).filter(p => /^You activated/.test(p)))
@@ -2195,7 +2196,7 @@ class DraggableDuelingRoomPage extends Component {
         const { battle, thisBoard, thatBoard, duel } = this.state
         if (!battle) return []
         const target = targetIndex == null ? null : this.statCard(thatBoard, targetIndex)
-        return attackProblems({ attacker: this.statCard(thisBoard, battle.attackerIndex), attackerIndex: battle.attackerIndex, target, mine: this.state[thisBoard], theirs: this.state[thatBoard], turn: duel && duel.turn })
+        return attackProblems({ attacker: this.statCard(thisBoard, battle.attackerIndex), attackerIndex: battle.attackerIndex, target, mine: this.state[thisBoard], theirs: this.state[thatBoard], turn: duel && duel.turn, duel })
     }
     // A question with a few answers: resolves to the chosen index, or null for Cancel.
     // Whether one of the duel's own pop-ups is on screen (a Modal). On iOS an alert opened while a
@@ -2345,8 +2346,20 @@ class DraggableDuelingRoomPage extends Component {
         const attacker = this.statCard(thisBoard, battle.attackerIndex)
         const target = targetIndex == null ? null : this.state[thatBoard].m1[targetIndex]
         const targetName = target ? (target.set ? "a face-down monster" : target.name) : null
+        // Toll, Gravekeeper's Servant: what declaring an attack costs (server/shared/lasting-rules.js).
+        const costs = attackCosts({ mine: this.state[thisBoard], theirs: this.state[thatBoard] })
+        const paid = {}
+        if (costs.length) {
+            const problem = attackCostProblem(costs, { lifePoints: this.state[thisBoard].lifePoints, deckCount: (this.state.mainDeck || []).length })
+            if (problem) return Alert.alert("Can't attack", problem)
+            if ((await this.askChoice("Pay to attack?", `To declare this attack, ${attackCostWords(costs)}.`, ["Pay and Attack"])) !== 0) return
+            const total = attackCostTotal(costs)
+            if (total.mill) await this.deckOp("mill", { count: total.mill }).catch(() => { })
+            if (total.lp) paid[`${thisBoard}.lifePoints`] = Math.max(0, (Number(this.state[thisBoard].lifePoints) || 0) - total.lp)
+        }
         try {
             await this.updateDuel({
+                ...paid,
                 "duel.pendingAttack": {
                     by: me, status: "declared",
                     attackerIndex: battle.attackerIndex, attackerId: attacker.id, attackerName: attacker.name, attackerAtk: attacker.atk,

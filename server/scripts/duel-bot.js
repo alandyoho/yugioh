@@ -20,6 +20,7 @@ import { boardNeedsProblem, attackStepProblem, turnNeedsProblem, handNeedsProble
 import { findSummonResponses, paySummonResponse, summonLink, summonTributeOptions, summonDiscardOptions } from '../shared/summon-responses.js';
 import { findActivationResponses, payResponse, linkFor, activationKind, unanswerable, discardFits, tributeOptions } from '../shared/activation-responses.js';
 import { lockedOut } from '../shared/lockdown.js';
+import { attackCosts, attackCostProblem, attackCostWords, attackCostTotal } from '../shared/lasting-rules.js';
 import { resolveUpkeep, upkeepOptions } from '../shared/upkeep.js';
 import { phaseProblem, summonProblems, monsterEffectsBlocked, opponentLock } from '../shared/restrictions.js';
 import { lockProblems, effectActions, NAME_LOCK } from '../shared/turn-locks.js';
@@ -242,7 +243,7 @@ async function useTriggers(before, tributed = []) {
       const options = found.filter((t) => t.card.id === card.id && t.effect.choice === effect.choice);
       let best = null;
       for (const o of options) {
-        if (effectBlocked(o.card, o.effect)) continue;
+        if (effectBlocked(o.card, o.effect, o.self)) continue;
         const plan = await planEffect({ card, effect: o.effect, mine: structuredClone(latest.guestBoard), theirs: structuredClone(latest.hostBoard), self: { ...o.self, card }, me: BOT, opponent: HOST, mainDeck: botDeck, extraDeck: botExtra });
         if (plan && plan.gain > 0 && (!best || plan.gain > best.gain)) best = { gain: plan.gain, o };
       }
@@ -251,7 +252,7 @@ async function useTriggers(before, tributed = []) {
       continue;
     }
     if (over() || usedAlready(latest.duel, BOT, card, effect, self) || usedWhileUp(effect, { ...self, card })) continue;
-    if (effectBlocked(card, effect)) continue;
+    if (effectBlocked(card, effect, self)) continue;
     if (effect.steps.length === 1 && effect.steps[0].do === 'special') { await useSpecial(card, effect.steps[0].name, { ...self, card }); continue; }
     const plan = await planEffect({ card, effect, mine: structuredClone(latest.guestBoard), theirs: structuredClone(latest.hostBoard), self: { ...self, card }, me: BOT, opponent: HOST, mainDeck: botDeck, extraDeck: botExtra });
     if (!plan || plan.gain <= 0) { log(`${card.name}'s effect isn't worth it now.`); continue; }
@@ -478,8 +479,8 @@ async function useHandTrap(card) {
 
 // The turn's restrictions (shared/turn-locks.js, restrictions.js): whether they stop the bot
 // using this effect, or Summoning this monster this way ('normal', 'set' or 'special').
-function effectBlocked(card, effect) {
-  const problems = lockProblems(latest, BOT, { kind: 'activate', card });
+function effectBlocked(card, effect, self) {
+  const problems = lockProblems(latest, BOT, { kind: 'activate', card, effect, zone: (self && self.zone) || null });
   const fiend = monsterEffectsBlocked(card, [latest.guestBoard, latest.hostBoard]);
   if (fiend && fiend.id !== card.id) problems.push(`${fiend.name} stops monster effects`);
   for (const kind of effectActions(effect)) {
@@ -865,7 +866,7 @@ async function useXyzEffects() {
     for (const effect of parseActions(card).effects) {
       if (!effect.from.includes('monsters') || !effect.steps.some((s) => s.do === 'detach') || triggerOf(effect.text)) continue;
       const self = { side: 'mine', zone: 'monsters', index, id: card.id, card };
-      if (lockedOut(latest, card) || usedAlready(latest.duel, BOT, card, effect, self) || usedWhileUp(effect, self) || effectBlocked(card, effect)) continue;
+      if (lockedOut(latest, card) || usedAlready(latest.duel, BOT, card, effect, self) || usedWhileUp(effect, self) || effectBlocked(card, effect, self)) continue;
       const plan = await planEffect({ card, effect, mine: structuredClone(latest.guestBoard), theirs: structuredClone(latest.hostBoard), self, me: BOT, opponent: HOST, mainDeck: botDeck, extraDeck: botExtra });
       if (!plan || plan.gain <= 300) continue;
       log(`${card.name}'s effect looks worth it (+${Math.round(plan.gain)}).`);
@@ -982,9 +983,20 @@ async function playTurn(duel) {
       const attacker = withCurrentStats(latest, 'guestBoard', a);
       const target = t == null ? null : latest.hostBoard.m1[t];
       const targetName = target ? (target.set ? 'a face-down monster' : target.name) : null;
+      // Toll, Gravekeeper's Servant: pay to attack, while it leaves the bot more than 1000 LP.
+      const costs = attackCosts({ mine: latest.guestBoard, theirs: latest.hostBoard });
+      const paid = {};
+      if (costs.length) {
+        const total = attackCostTotal(costs);
+        if (attackCostProblem(costs, { lifePoints: latest.guestBoard.lifePoints, deckCount: botDeck.length }) || (Number(latest.guestBoard.lifePoints) || 0) - total.lp <= 1000 || botDeck.length - total.mill < 5) break;
+        if (total.mill) { const r = await deckRequest('mill', { count: total.mill }); botDeck = r.mainDeck || botDeck; }
+        if (total.lp) paid['guestBoard.lifePoints'] = Math.max(0, (Number(latest.guestBoard.lifePoints) || 0) - total.lp);
+        log(`Paid to attack: ${attackCostWords(costs)}.`);
+      }
       // Your screen gives the bot a Damage Step only when it has a card it could use there.
       const tricks = findBattleTricks({ ...latest, duel: { ...latest.duel, pendingAttack: { by: BOT, attackerIndex: a, attackerId: attacker.id, targetIndex: t, targetId: target ? target.id : null } } }, 'attacker').length > 0;
       await patch({
+        ...paid,
         'duel.pendingAttack': { by: BOT, status: 'declared', noDamageStep: !tricks, attackerIndex: a, attackerId: attacker.id, attackerName: attacker.name, attackerAtk: attacker.atk, targetIndex: t, targetId: target ? target.id : null, targetName },
         'duel.battle': { by: BOT, attacker: attacker.name, target: targetName },
         'duel.attacks': [...(latest.duel.attacks || []), a],
