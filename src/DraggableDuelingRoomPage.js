@@ -689,6 +689,11 @@ class DraggableDuelingRoomPage extends Component {
         const me = this.props.user.username
         const limited = this.limitProblem(card, effect, self)
         if (limited) return Alert.alert(card.name, limited)
+        // A "When ..." moment the app doesn't watch for (effect.whenText): the player says it happened.
+        if (effect.whenText && !chained) {
+            const said = await this.askChoice(card.name, `This effect is used only ${effect.whenText}. Did that just happen?`, ["Yes, use it"])
+            if (said !== 0) return
+        }
         if (effect.steps.length === 1 && effect.steps[0].do === "special") return this.runSpecial(card, effect, self)
         if (effect.steps.length === 1 && effect.steps[0].do === "handTrap") return this.runHandTrap(card, effect, self)
         if (effect.steps.length === 1 && effect.steps[0].do === "swap") return this.runCreatureSwap(card, effect, self)
