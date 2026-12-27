@@ -43,8 +43,40 @@ const REQUIREMENT = /^(\d+)( or more)?(?: \(max\. (\d+)\))?\s+(?:[^\n]*?\s)?Leve
 export function xyzRequirement(card) {
   const text = ((card && card.desc) || '').split(/\r?\n/)[0].trim();
   const m = text.match(REQUIREMENT);
-  if (!m) return { min: 2, max: null, level: null, text };
+  // attribute, race: of the monster being Summoned, for materials that only fit some (restrictions.js materialBlock).
+  const of = { attribute: card && card.attribute, race: card && card.race, desc: card && card.desc };
+  if (!m) return { min: 2, max: null, level: null, text, ...of };
   const min = Number(m[1]);
   const max = m[3] ? Number(m[3]) : m[2] ? null : min;
-  return { min, max, level: Number(m[4]), text };
+  return { min, max, level: Number(m[4]), text, ...of };
+}
+
+// Xyz Summoning on top of another Xyz Monster (Downerd Magician, Constellar Ptolemy M7, the
+// "C" Numbers): "You can also Xyz Summon this card by using a Rank 3 or lower Xyz Monster you
+// control as the Xyz Material." { rankMax, archetype, name, except, main2 } or null. That monster's
+// own materials go under the new one too (src/utils/xyz.js asMaterials).
+const ON_XYZ = /(During your Main Phase 2, )?you can also Xyz Summon this card by using (?:a|an|1) (?:Rank (\d+) (?:or lower|or (\d+)) )?(?:"([^"]+)" )?Xyz Monster you control as (?:the Xyz )?material(?:, other than "([^"]+)")?\.(?: \(Transfer its materials to this card\.\))?/i;
+const ON_NAMED = /(During your Main Phase 2, )?you can also Xyz Summon this card by using (?:a|an|1) "([^"]+)" you control as the Xyz Material\./i;
+export function xyzOnXyz(card) {
+  const text = (card && card.desc) || '';
+  let m = text.match(ON_XYZ);
+  if (m) return { main2: !!m[1], rankMin: m[3] ? Number(m[2]) : null, rankMax: m[3] ? Number(m[3]) : m[2] ? Number(m[2]) : null, archetype: m[4] || null, name: null, except: m[5] || null };
+  m = text.match(ON_NAMED);
+  if (m) return { main2: !!m[1], rankMax: null, archetype: null, name: m[2], except: null };
+  return null;
+}
+export const isXyzOnXyzSentence = (s) => ON_XYZ.test(s) || ON_NAMED.test(s) || /^\(Transfer its materials to this card\.?\)?$/i.test(s);
+
+// Why this face-up monster can't be the one Xyz Material of that kind of Summon, or null.
+export function xyzOnXyzProblem(target, alt, { phase } = {}) {
+  if (!alt) return 'has no such Summon';
+  if (alt.main2 && phase && phase !== 'main2') return 'can only be Summoned this way in your Main Phase 2';
+  if (!target || !target.exists || target.set) return 'is not a face-up monster';
+  if (!isXyzMonster(target)) return 'is not an Xyz Monster';
+  const rank = Number(target.level ?? target.rank);
+  if (alt.rankMax != null && !(rank <= alt.rankMax && (alt.rankMin == null || rank >= alt.rankMin))) return alt.rankMin != null ? `is not Rank ${alt.rankMin} or ${alt.rankMax}` : `is not Rank ${alt.rankMax} or lower`;
+  if (alt.name && target.name !== alt.name) return `is not "${alt.name}"`;
+  if (alt.archetype && !String(target.name || '').includes(alt.archetype)) return `is not a "${alt.archetype}" Xyz Monster`;
+  if (alt.except && target.name === alt.except) return `can't be "${alt.except}"`;
+  return null;
 }

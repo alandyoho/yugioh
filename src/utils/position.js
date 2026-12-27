@@ -1,4 +1,4 @@
-import { othersLocked } from "../../server/shared/restrictions"
+import { othersLocked, restrictionsOf } from "../../server/shared/restrictions"
 import { lastingPositionProblem } from "../../server/shared/lasting-rules"
 
 // Changing a monster's battle position (Master Rule 2). In your Main Phase, once per turn, each
@@ -41,6 +41,8 @@ export function positionProblems(card, index, duel, me, boards = []) {
     // Level Limit - Area B, Dragon Capture Jar, Final Attack Orders (server/shared/lasting-rules.js).
     const lasting = lastingPositionProblem(card, boards)
     if (lasting) problems.push(lasting)
+    // Arcana Force 0 - The Fool: only a card effect changes it to Defense Position.
+    if (!card.set && !card.defensePosition && !card.negated && restrictionsOf(card).noDefenseChange) problems.push("It can't be changed to Defense Position, except by a card effect.")
     if (card.noPositionTurn === duel.turn) problems.push("It can't change its battle position this turn (Creature Swap).")
     if (card.positionTurn === duel.turn) problems.push("Its position was already changed this turn.")
     if (card.positionLockUntil && duel.turn <= card.positionLockUntil) problems.push("Its battle position can't be changed until the End Phase of your next turn.")

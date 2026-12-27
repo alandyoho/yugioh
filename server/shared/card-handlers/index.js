@@ -27,7 +27,8 @@ import BATCH2_TRAPS from './batch2-traps.js';
 import BATCH2_MONSTERS_A from './batch2-monstersA.js';
 import BATCH2_SPELLS from './batch2-spells.js';
 import BATCH2_EXTRA from './batch2-extra.js';
+import BATCH3_RULES from './batch3-rules.js';
 
-export const HANDLERS = { ...BATCH2_DECKS, ...BATCH2_MONSTERS_B, ...BATCH2_TRAPS, ...BATCH2_MONSTERS_A, ...BATCH2_SPELLS, ...BATCH2_EXTRA, ...BATCH1_SPELLS, ...BATCH1_TRAPS, ...BATCH1_MONSTERS, ...BATCH1_EXTRA, ...SPELLS, ...TRAPS, ...MONSTERS };
+export const HANDLERS = { ...BATCH2_DECKS, ...BATCH2_MONSTERS_B, ...BATCH2_TRAPS, ...BATCH2_MONSTERS_A, ...BATCH2_SPELLS, ...BATCH2_EXTRA, ...BATCH3_RULES, ...BATCH1_SPELLS, ...BATCH1_TRAPS, ...BATCH1_MONSTERS, ...BATCH1_EXTRA, ...SPELLS, ...TRAPS, ...MONSTERS };
 
 export const handlerOf = (card) => (card && !card.handled && Object.prototype.hasOwnProperty.call(HANDLERS, card.name) ? HANDLERS[card.name] : null);

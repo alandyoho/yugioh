@@ -48,6 +48,7 @@ import { ACTIVATION_RESPONSES, describeActivationResponse } from '../shared/acti
 import { readActivationResponse, readSummonResponse } from '../shared/negation-reader.js';
 import { LOCKS } from '../shared/lockdown.js';
 import { isLastingSentence, lastingRulesOf } from '../shared/lasting-rules.js';
+import { xyzOnXyz, isXyzOnXyzSentence } from '../shared/extra-summon.js';
 import { upkeepOf } from '../shared/upkeep.js';
 import { parseActions, describeStep, endPhaseReturn } from '../shared/card-actions.js';
 import { counterRules, lpRules, ownCounterRules, counterLimitRule, PICKS_UP_COUNTERS } from '../shared/counters.js';
@@ -267,6 +268,8 @@ export function coverageOf(card) {
     if (fieldRulesOf(piece).length || revivalOf(piece)) return true;
     // Level Limit - Area B, Soul Drain, Necrovalley and other lasting rules (shared/lasting-rules.js).
     if (isLastingSentence(s) && lastingRulesOf(card).length) return true;
+    // Xyz Summoned on top of another Xyz Monster (shared/extra-summon.js xyzOnXyz), and its turn rule.
+    if (xyzOnXyz(card) && (isXyzOnXyzSentence(s) || /^\(?Xyz Materials attached to that monster also become Xyz Materials on this card\.\)? If Summoned this way, the following effect cannot be activated this turn\.?$/i.test(s))) return true;
     // Read into the effect before it: Fiendish Chain's tie (step.tie), the LV monsters' turn rule.
     if (actions.effects.some((e) => e.steps.some((st) => st.tie)) && /^When (?:it|that monster|that target) is destroyed, destroy this card\.?$/i.test(s)) return true;
     if (actions.effects.some((e) => e.turnNeeds && e.turnNeeds.notArrivedTurn) && /^You cannot activate this effect (?:during )?the turn this card (?:is|was) (?:Normal )?Summoned(?: or flipped face-up)?\.?$/i.test(s)) return true;

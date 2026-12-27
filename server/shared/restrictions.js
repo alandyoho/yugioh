@@ -133,7 +133,10 @@ const WORDINGS = [
   // Synchro Material limits: Ronintoadin; Debris Dragon ("except for the Synchro Summon of a Dragon
   // monster"); Quickdraw Synchron ("... of a monster that lists a "Synchron" Tuner as material").
   ['noSynchroMaterial', /^(?:This card )?(?:Cannot|can't) be used as (?:a )?Synchro Material(?: Monster)?(?:, except for the Synchro Summon of (?:a|an) (?:([A-Za-z]+)(?:-Type)? monster|monster that lists (?:a|an) "([^"]+)" Tuner as material))?$/i, (m) => (m[1] ? { race: m[1] } : m[2] ? { listsTuner: m[2] } : true)],
-  ['noXyzMaterial', /^(?:This card )?(?:Cannot|can't) be used as (?:an )?Xyz Material(?: for an Xyz Summon)?$/i],
+  // Vampire Duke, Garbage Lord: "..., except for the Xyz Summon of a DARK monster" ({ attribute }).
+  ['noXyzMaterial', /^(?:This card )?(?:Cannot|can't) be used as (?:an )?Xyz Material(?: for an Xyz Summon)?(?:, except for the Xyz Summon of (?:a|an) (DARK|LIGHT|EARTH|WATER|FIRE|WIND) monster)?$/i, (m) => (m[1] ? { attribute: m[1] } : true)],
+  // Arcana Force 0 - The Fool: only a card effect changes it to Defense Position.
+  ['noDefenseChange', /^This card cannot be changed to Defense Position(?:, except (?:with|by) a card effect)?$/i],
   ['unaffectedBy', /^This card is unaffected by (Spell|Trap|Spell\/Trap|Spell and Trap) effects$/i, (m) => kindsOf(m[1])],
   ['shieldsMonsters', /^All face-up monsters on the field that you own are unaffected by other (Spell|Trap|Spell\/Trap) Cards$/i, (m) => ({ kinds: kindsOf(m[1]), whose: 'own' })],
   ['shieldsMonsters', /^All face-up monsters, except for Effect Monsters, are unaffected by other (Spell|Trap|Spell\/Trap) effects$/i, (m) => ({ kinds: kindsOf(m[1]), whose: 'all', nonEffect: true })],
@@ -237,6 +240,12 @@ export function rulesOf(card) {
         else addTo(always, got[0], got[1]);
         continue;
       }
+      // Evolzar Solda: "This card cannot be destroyed by card effects while it has Xyz Material."
+      const tail = text.match(/^(.+?),? while (?:it|this card) has (?:an )?Xyz Materials?$/i);
+      if (tail) {
+        const got = matchWording(tail[1]);
+        if (got) { conditional.push({ kind: got[0], value: got[1], when: { hasMaterial: true } }); continue; }
+      }
       const got = matchWording(text);
       if (got) addTo(always, got[0], got[1]);
     }
@@ -261,6 +270,7 @@ const isToon = (c) => /Toon/.test(c.type || '') || /^Toon /.test(c.name || '');
 
 // Does this condition hold for this card now? ctx: { own, other } boards.
 function holds(when, card, ctx) {
+  if (when.hasMaterial) return ((card && card.xyzMaterials) || []).length > 0;
   if (!ctx || !ctx.own) return false;
   const { own, other } = ctx;
   if (when.not) return !holds(when.not, card, ctx);
@@ -624,6 +634,7 @@ export function isUnaffected(monster, { by, own, other }) {
 function ruleText(kind, value, card, turn) {
   switch (kind) {
     case 'cannotAttack': return "Can't attack";
+    case 'noDefenseChange': return "Can't be changed to Defense Position, except by a card effect";
     case 'cannotAttackTurnSummoned': return card.summonedTurn === turn ? "Can't attack this turn: it was Summoned this turn" : "Can't attack the turn it's Summoned";
     case 'cannotAttackDirectly': return "Can't attack directly";
     case 'canAttackDirectly': return 'Can attack directly';
@@ -764,7 +775,12 @@ export function materialBlock(card, kind, summoning) {
   if (!card) return null;
   if (kind === 'synchro' && card.noSynchroMaterial) return `${card.name} can't be used as a Synchro Material.`;
   const r = restrictionsOf(card);
-  if (kind === 'xyz') return r.noXyzMaterial ? `${card.name} can't be used as an Xyz Material.` : null;
+  if (kind === 'xyz') {
+    const no = r.noXyzMaterial;
+    if (!no) return null;
+    if (no.attribute) return summoning && summoning.attribute === no.attribute ? null : `${card.name} can only be an Xyz Material for a ${no.attribute} monster.`;
+    return `${card.name} can't be used as an Xyz Material.`;
+  }
   const no = r.noSynchroMaterial;
   if (!no) return null;
   if (no === true) return `${card.name} can't be used as a Synchro Material.`;
