@@ -65,3 +65,31 @@ test('Alchemic Magician Sets a Spell from the Deck', () => {
   const found = candidates({ mine, theirs: mk(), mainDeck: deck, step: set });
   assert.deepEqual(found.map((c) => c.card.name), ['Pot of Greed']);
 });
+
+test('Maiden with Eyes of Blue: negates the attack, changes position, then may Summon Blue-Eyes', () => {
+  const effects = parseActions({ id: 11, name: 'Maiden with Eyes of Blue', type: 'Tuner Monster', race: 'Spellcaster', desc: 'x' }).effects;
+  const e = effects.find((x) => x.trigger === 'attackTargeted');
+  assert.deepEqual(e.steps.map((s) => (s.do === 'move' ? s.to : s.do)), ['negateAttack', 'position', 'field']);
+  assert.equal(e.steps[1].to, 'other');
+  assert.ok(e.steps[1].pick.self);
+});
+
+test('Number 96: Dark Mist halves the monster in the battle, either way round', () => {
+  const effects = parseActions({ id: 12, name: 'Number 96: Dark Mist', type: 'XYZ Monster', race: 'Fiend', desc: 'x' }).effects;
+  assert.deepEqual(effects.map((e) => e.trigger).sort(), ['attackTargeted', 'attacks']);
+  for (const e of effects) {
+    const st = e.steps[1];
+    assert.equal(st.do, 'stats');
+    assert.ok(st.pick.battled);
+    assert.ok(st.selfGainsLost);
+  }
+  const mine = mk({ 1: { id: 'dm', name: 'Number 96: Dark Mist', exists: true, type: 'XYZ Monster', atk: 100, def: 0 } });
+  const theirs = mk({ 2: { id: 'bw', name: 'Blue-Eyes White Dragon', exists: true, type: 'Normal Monster', atk: 3000, def: 2500 } });
+  const step = effects[0].steps[1];
+  const self = { zone: 'monsters', index: 1, battled: { side: 'theirs', zone: 'monsters', index: 2, id: 'bw' } };
+  const picks = candidates({ mine, theirs, step, self });
+  assert.deepEqual(picks.map((p) => p.card.name), ['Blue-Eyes White Dragon']);
+  const r = applyStep({ mine, theirs, step, picks, me: 'a', opponent: 'b', turn: 4, self });
+  assert.ok(JSON.stringify(r.theirs.m1[2]) !== JSON.stringify(theirs.m1[2]), 'Blue-Eyes is halved');
+  assert.ok(JSON.stringify(r.mine.m1[1]) !== JSON.stringify(mine.m1[1]), 'Dark Mist gains ATK');
+});
