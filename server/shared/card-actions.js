@@ -1042,9 +1042,10 @@ export function materialNeedsProblem(effect, card) {
   return mats.some((x) => x && matchesFilter(x, n.filter)) ? null : `This effect needs ${n.text} as an Xyz Material of this card.`;
 }
 // Bubbleman: no other cards on your field and none in your hand (mine: your board; card: this one).
-export function ownNeedsProblem(effect, mine, card) {
+export function ownNeedsProblem(effect, mine, card, duel) {
   const n = effect && effect.ownNeeds;
   if (!n) return null;
+  if (n.notSpecialTurn && card && card.specialSummoned && duel && card.summonedTurn === duel.turn) return `${card.name} can't use this effect the turn it's Special Summoned.`;
   if (n.emptyHand && ((mine && mine.hand) || []).some((c) => c && (!card || c.id !== card.id))) return 'You must have no cards in your hand to use this effect.';
   if (n.noOtherCards) {
     const others = ['m1', 'st'].flatMap((row) => ((mine && mine[row]) || []).map(cardIn)).filter((c) => exists(c) && (!card || c.id !== card.id));
@@ -1409,6 +1410,10 @@ export function parseActions(card) {
   // Field-Commander Rahz: 'Choose 1 Level 4 or lower Warrior-Type monster from your Deck, except
   // "Field-Commander Rahz", and place it on top of your Deck'.
   text = text.replace(/\b(C|c)hoose (1 [^.;]+?) from your Deck(,? except "[^"]+")?,? and place it on top of your Deck\b/g, (all, c, which, ex) => `${c === 'C' ? 'P' : 'p'}lace ${which} from your Deck on top of your Deck${ex ? ex.replace(/^,?/, ',') : ''}`);
+  // Rainbow Dragon: "This card cannot activate the following effects the turn it is Special
+  // Summoned." (its effects: effect.ownNeeds.notSpecialTurn, set after the sentences are read).
+  const notSpecialTurn = /This card cannot activate the following effects the turn it is Special Summoned\.\s*/i.test(text);
+  if (notSpecialTurn) text = text.replace(/This card cannot activate the following effects the turn it is Special Summoned\.\s*(?:\(Quick Effect\):\s*)?/i, '');
   // Yubel: "When this card is destroyed, except by its own effect: Its owner can Special Summon 1
   // "Yubel - Terror Incarnate" from their hand, Deck, or Graveyard." (its owner is you, here).
   text = text.replace(/\bIts owner can (Special Summon 1 "[^"]+") from their hand, Deck, or (?:Graveyard|GY)\b/g, 'You can $1 from your hand, Deck, or Graveyard')
@@ -1860,6 +1865,7 @@ export function parseActions(card) {
   if (handNeeds) for (const e of effects) e.handNeeds = handNeeds;
   if (materialNeeds) for (const e of effects.slice(materialFrom)) e.materialNeeds = materialNeeds;
   if (battledRace) for (const e of effects) if (e.trigger === 'battleKill') e.battledRace = battledRace;
+  if (notSpecialTurn) for (const e of effects) if (!(e.from || []).includes("hand")) e.ownNeeds = { ...(e.ownNeeds || {}), notSpecialTurn: true };
   // "When this card is flipped face-up: ...", "When a Level 4 or lower monster is Special Summoned:
   // ..." with no trigger the app watches for: the player says when (effect.whenText: the duel
   // screen asks "did that just happen?"; the bot doesn't use it).
@@ -2163,6 +2169,41 @@ const PROCEDURE_IN_BRACKETS = /Special Summoned(?: \(from your (?:hand|GY|Gravey
 const SELF_NO_ATTACK = /^This card cannot (?:declare an )?attack (?:the turn (?:this effect is activated|you activate this effect)|(?:for the rest of )?this turn)\.?$/i;
 // Magical Blast: given up instead of the normal draw, from the graveyard (the duel screen asks).
 export const GIVE_UP_DRAW = /During your Draw Phase, if this card is in your (?:GY|Graveyard), before you draw: You can give up your normal draw this turn, and if you do, add this card to your hand/i;
+// Cards that stop banishing while face-up (and not negated): [pattern, who it binds, graveyard only].
+// who: 'opponent' (the opponent of the card's controller) or 'both'.
+export const BANISH_LOCKS = [
+  [/(?:^|\.\s+)Your opponent cannot banish cards from either player's (?:GY|Graveyard)\./, 'opponent', true],
+  [/(?:^|\.\s+)Cards in the (?:GY|Graveyard) cannot be banished\./, 'both', true],
+  [/(?:^|\.\s+)Your opponent cannot banish cards\./, 'opponent', false],
+  [/(?:^|\.\s+)Neither player can banish cards\./, 'both', false],
+];
+// The name of the card that stops "mine" (the player acting) banishing from zone, or null.
+export function banishLockOf(mine, theirs, zone) {
+  for (const [side, board] of [['mine', mine], ['theirs', theirs]]) {
+    const cards = [...((board && board.m1) || []), ...((board && board.st) || [])].map(cardIn);
+    for (const c of cards) {
+      if (!exists(c) || c.set || c.negated) continue;
+      for (const [re, who, gyOnly] of BANISH_LOCKS) {
+        if (!re.test(c.desc || '')) continue;
+        if (who === 'opponent' && side === 'mine') continue;
+        if (gyOnly && zone !== 'graveyard') continue;
+        return c.name;
+      }
+    }
+  }
+  return null;
+}
+// An effect whose cost banishes can't be activated while banishing is locked.
+export function banishCostProblem(effect, mine, theirs) {
+  for (const st of (effect && effect.steps) || []) {
+    if (!st.cost || st.to !== 'banished' || !st.pick) continue;
+    for (const zone of st.pick.from || []) {
+      const lock = banishLockOf(mine, theirs, zone);
+      if (lock) return `${lock}: cards can't be banished, so this cost can't be paid.`;
+    }
+  }
+  return null;
+}
 // "If this card is in your GY: You can ..." and the like are used whenever the player chooses.
 const UNTIMED_IF = /^If (?:this card is in your (?:hand|GY|Graveyard|Spell & Trap Zone|Monster Zone)|this card is face-up|you control|your opponent controls|you have|you do not|you don't|this card has|there (?:is|are)|all |your LP|you are|each player|both players|your opponent has|only )/i;
 // Field Barrier face-up and not negated on either field.
@@ -2440,6 +2481,11 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
   for (const p of sorted) {
     const b = boards[p.side];
     let card = p.card;
+    // Kycoo, Necrovalley, Chaos Hunter, Imperial Iron Wall: banishing is locked.
+    if (step.to === 'banished' && p.zone !== 'taken') {
+      const lock = banishLockOf(boards.mine, boards.theirs, p.zone);
+      if (lock) { (result.replaced = result.replaced || []).push(`${(card && card.name) || 'That card'} can't be banished (${lock}).`); continue; }
+    }
     if (p.zone === 'monsters' || p.zone === 'spelltraps') {
       const row = p.zone === 'monsters' ? b.m1 : b.st;
       const here = cardIn(row[p.index]);

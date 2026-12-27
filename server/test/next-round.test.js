@@ -72,3 +72,27 @@ test('Thor, Felgrand, Red-Eyes Zombie Dragon and Yubel read their effects', () =
   const flip = parseActions({ name: 'X', type: 'Effect Monster', desc: 'When this card is flipped face-up: You can draw 1 card.' });
   assert.equal(flip.effects[0].whenText, 'when this card is flipped face-up');
 });
+
+test('Banishing locks: Kycoo stops the opponent banishing from graveyards, not its controller', async () => {
+  const { applyStep, banishCostProblem } = await import('../shared/card-actions.js');
+  const slot = () => ({ card: { exists: false } });
+  const b = (m = {}, gy = []) => ({ m1: [null, 1, 2, 3, 4, 5].map((i) => (i && m[i]) || slot()), st: [null, 1, 2, 3, 4, 5, 6].map(slot), hand: [], graveyard: gy, banishedZone: [] });
+  const kycoo = { id: 9, name: 'Kycoo the Ghost Destroyer', type: 'Effect Monster', exists: true, desc: "Your opponent cannot banish cards from either player's Graveyard." };
+  const step = { do: 'move', to: 'banished', pick: { from: ['graveyard'], side: 'mine', filter: {}, n: 1 } };
+  let gy = [{ id: 3, name: 'Sangan' }];
+  const blocked = applyStep({ mine: b({}, gy), theirs: b({ 1: kycoo }), step, picks: [{ side: 'mine', zone: 'graveyard', index: 0, card: gy[0] }], me: 'a', opponent: 'b', turn: 2 });
+  assert.equal(blocked.mine.graveyard.length, 1);
+  gy = [{ id: 3, name: 'Sangan' }];
+  const own = applyStep({ mine: b({ 1: kycoo }, gy), theirs: b(), step, picks: [{ side: 'mine', zone: 'graveyard', index: 0, card: gy[0] }], me: 'a', opponent: 'b', turn: 2 });
+  assert.equal(own.mine.banishedZone.length, 1);
+  const cost = parseActions({ name: 'X', type: 'Spell Card', race: 'Normal', desc: 'Banish 1 monster from your Graveyard; draw 1 card.' }).effects[0];
+  assert.match(banishCostProblem(cost, b(), b({ 1: kycoo })), /Kycoo/);
+});
+
+test("Rainbow Dragon can't use its effects the turn it's Special Summoned", () => {
+  const card = { name: 'Rainbow Dragon', type: 'Effect Monster', desc: 'Cannot be Normal Summoned/Set. This card cannot activate the following effects the turn it is Special Summoned. (Quick Effect): You can draw 1 card.' };
+  const p = parseActions(card);
+  assert.equal(p.effects[0].ownNeeds.notSpecialTurn, true);
+  assert.match(ownNeedsProblem(p.effects[0], { hand: [], m1: [], st: [] }, { ...card, specialSummoned: true, summonedTurn: 5 }, { turn: 5 }), /Special Summoned/);
+  assert.equal(ownNeedsProblem(p.effects[0], { hand: [], m1: [], st: [] }, { ...card, specialSummoned: true, summonedTurn: 4 }, { turn: 5 }), null);
+});
