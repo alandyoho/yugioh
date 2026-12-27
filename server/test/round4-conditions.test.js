@@ -102,3 +102,16 @@ test('"and control no monsters", "at least 1", and "Normal or Special Summoned t
   assert.equal(dmoc.summonedThisTurn, true);
   assert.equal(dmoc.note, null);
 });
+
+import { contactFusion, contactMaterials } from '../shared/extra-summon.js';
+test('Contact Fusion: the named materials on your field, banished or shuffled into the Deck', () => {
+  const cannon = { name: 'XYZ-Dragon Cannon', type: 'Fusion Monster', desc: '"X-Head Cannon" + "Y-Dragon Head" + "Z-Metal Tank"\nMust first be Special Summoned (from your Extra Deck) by banishing the above cards you control. (You do not use "Polymerization".)' };
+  const m = (name, extra = {}) => ({ name, type: 'Effect Monster', exists: true, ...extra });
+  assert.equal(contactFusion(cannon).how, 'banish');
+  assert.deepEqual(contactMaterials(cannon, { m1: [null, m('X-Head Cannon'), m('Y-Dragon Head'), null, m('Z-Metal Tank')] }).picks, [1, 2, 4]);
+  assert.match(contactMaterials(cannon, { m1: [null, m('X-Head Cannon'), m('Y-Dragon Head'), m('Z-Metal Tank', { set: true })] }).missing, /Z-Metal Tank/, 'face-down ones do not count');
+  const gyzarus = { name: 'Gladiator Beast Gyzarus', type: 'Fusion Monster', desc: '"Gladiator Beast Bestiari" + 1 "Gladiator Beast" monster\nMust first be Special Summoned (from your Extra Deck) by shuffling the above cards you control into the Deck.' };
+  const found = contactMaterials(gyzarus, { m1: [null, m('Gladiator Beast Darius'), m('Gladiator Beast Bestiari')] });
+  assert.deepEqual(found, { picks: [2, 1], how: 'deck' });
+  assert.equal(contactFusion({ name: 'Polymerization Fusion', type: 'Fusion Monster', desc: '"A" + "B"' }), null);
+});

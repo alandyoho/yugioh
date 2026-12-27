@@ -18,6 +18,7 @@ import ActivationResponse from "./DuelingRoomPageComponents/ActivationResponse"
 import { findActivationResponses, payResponse, linkFor, activationKind, unanswerable, discardFits, chainEffects, tributeOptions, banishOptions } from "../server/shared/activation-responses"
 import { lockedOut } from "../server/shared/lockdown"
 import { attackCosts, attackCostProblem, attackCostWords, attackCostTotal, lastingExtraNormal } from "../server/shared/lasting-rules"
+import { contactFusion, contactMaterials } from "../server/shared/extra-summon"
 import { resolveUpkeep, upkeepOptions } from "../server/shared/upkeep"
 import { findSummonResponses, paySummonResponse, summonLink, summonTributeOptions, summonDiscardOptions } from "../server/shared/summon-responses"
 import { lockProblems, effectActions, NAME_LOCK } from "../server/shared/turn-locks"
@@ -2824,6 +2825,15 @@ class DraggableDuelingRoomPage extends Component {
             this.toggleAppropriateZone(startCardZone)
             return this.beginXyzSummon(card, endCardIndex, { from: xyzSources[startCardZone], board: startBoard })
         }
+        // Contact Fusion (XYZ-Dragon Cannon, the Neos Fusions, the Gladiator Beast Fusions): its
+        // materials on your field are banished or shuffled into the Deck, no Polymerization.
+        if (startCardZone === "ExtraDeckView" && endCardZone === "m1" && endBoard === thisBoard && contactFusion(card)) {
+            const found = contactMaterials(card, this.state[thisBoard])
+            if (found && found.picks) {
+                this.toggleAppropriateZone(startCardZone)
+                return this.contactFusionSummon(card, endCardIndex, found)
+            }
+        }
         // An Xyz or Fusion Monster dropped from the Extra Deck onto an empty zone has no materials:
         // say how it's Summoned, and place it only if the player says a card effect allows it.
         if (startCardZone === "ExtraDeckView" && endCardZone === "m1" && endBoard === thisBoard && (isXyzMonster(card) || /Fusion/.test(card.type || ""))) {
@@ -3723,6 +3733,40 @@ class DraggableDuelingRoomPage extends Component {
             { text: "Cancel", style: "cancel" },
             { text: "Summon Anyway", onPress: this.finishSynchroSummon },
         ])
+    }
+    // Contact Fusion: confirm, move the materials (banished, or shuffled into the Deck) and place it.
+    contactFusionSummon = async (card, index, found) => {
+        const { thisBoard } = this.state
+        const board = this.state[thisBoard]
+        const m1 = [...board.m1]
+        const mats = found.picks.map(i => (m1[i] && m1[i].card ? m1[i].card : m1[i]))
+        const verb = found.how === "banish" ? "Banish" : "Shuffle"
+        const where = found.how === "banish" ? "" : " into the Deck"
+        const ok = await this.askChoice(`Contact Fusion ${card.name}?`, `${verb} ${mats.map(c => c.name).join(" and ")} from your field${where} to Special Summon ${card.name}. (You don't use Polymerization.)`, ["Summon"])
+        if (ok !== 0) return
+        const empty = () => ({ card: { defenseMode: false, exists: false } })
+        const banishedZone = [...(board.banishedZone || [])]
+        const graveyard = [...(board.graveyard || [])]
+        const toDeck = []
+        for (const i of found.picks) {
+            const [plain, ...attached] = asTributed(m1[i] && m1[i].card ? m1[i].card : m1[i])
+            if (found.how === "banish") banishedZone.push(plain)
+            else toDeck.push(plain)
+            graveyard.push(...attached)
+            m1[i] = empty()
+        }
+        const free = (i) => !(m1[i] && m1[i].exists)
+        const target = [index, ...found.picks, 1, 2, 3, 4, 5].find(free)
+        m1[target] = { ...card, exists: true, set: false, defensePosition: false, user: this.props.user.username, specialSummoned: true, materialsUsed: mats.map(c => ({ id: c.id, name: c.name })) }
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+        try {
+            await this.deckOp("take", { pile: "extraDeck", id: card.id })
+            for (const back of toDeck) await this.deckOp("put", { pile: /Fusion|Synchro|XYZ/.test(back.type || "") ? "extraDeck" : "mainDeck", card: back, position: "shuffle" })
+            await this.updateDuel({ [`${thisBoard}.m1`]: m1, [`${thisBoard}.banishedZone`]: banishedZone, [`${thisBoard}.graveyard`]: graveyard,
+                "duel.event": { by: this.props.user.username, kind: "contact", how: found.how, name: card.name, materials: mats.map(c => c.name) } })
+        } catch (error) {
+            Alert.alert("Couldn't Contact Fusion the monster", error.message)
+        }
     }
     finishSynchroSummon = async () => {
         const { synchroSummon, thisBoard } = this.state

@@ -80,3 +80,44 @@ export function xyzOnXyzProblem(target, alt, { phase } = {}) {
   if (alt.except && target.name === alt.except) return `can't be "${alt.except}"`;
   return null;
 }
+
+// Contact Fusion: "Must first be Special Summoned (from your Extra Deck) by banishing the above
+// cards you control." (the Dragon Cannons, VW-Tiger Catapult, Armityle) or "... by shuffling the
+// above cards you control into the Deck." (the Neos Fusions, the Gladiator Beast Fusions). No
+// Polymerization: the materials named on its first line leave your field and it is Special
+// Summoned. { how: 'banish' | 'deck', parts: [{ name } | { archetype, n }] }, or null.
+const CONTACT = /Must (?:first )?be Special Summoned \(from your Extra Deck\) by (banishing|shuffling) the above cards you control(?: into the Deck)?\./i;
+export function contactFusion(card) {
+  if (!card || !/Fusion/.test(card.type || '')) return null;
+  const m = String(card.desc || '').match(CONTACT);
+  if (!m) return null;
+  const parts = [];
+  for (const term of String(card.desc).split(/\r?\n/)[0].split(/\s*\+\s*/)) {
+    let t;
+    if ((t = term.match(/^"([^"]+)"$/))) parts.push({ name: t[1] });
+    else if ((t = term.match(/^(\d+) "([^"]+)" monsters?$/))) parts.push({ archetype: t[2], n: Number(t[1]) });
+    else return null;
+  }
+  return parts.length ? { how: /^banish/i.test(m[1]) ? 'banish' : 'deck', parts } : null;
+}
+// Which of your monsters (Monster Zone indexes) make up its materials: { picks } or { missing } (what
+// isn't there). Exact names first, then the "N "X" monsters" parts from the rest.
+export function contactMaterials(card, board) {
+  const cf = contactFusion(card);
+  if (!cf) return null;
+  const row = (board && board.m1) || [];
+  const mons = row.map((slot, i) => ({ c: slot && slot.card ? slot.card : slot, i })).filter(({ c, i }) => i >= 1 && c && c.exists);
+  const taken = new Set();
+  const picks = [];
+  for (const p of cf.parts.filter((x) => x.name)) {
+    const hit = mons.find(({ c, i }) => !taken.has(i) && !c.set && c.name === p.name);
+    if (!hit) return { missing: `"${p.name}"` };
+    taken.add(hit.i); picks.push(hit.i);
+  }
+  for (const p of cf.parts.filter((x) => x.archetype)) {
+    const hits = mons.filter(({ c, i }) => !taken.has(i) && !c.set && String(c.name || '').includes(p.archetype) && /Monster/.test(c.type || '')).slice(0, p.n);
+    if (hits.length < p.n) return { missing: `${p.n} "${p.archetype}" monster${p.n === 1 ? '' : 's'}` };
+    for (const h of hits) { taken.add(h.i); picks.push(h.i); }
+  }
+  return { picks, how: cf.how };
+}

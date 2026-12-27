@@ -280,6 +280,12 @@ const EVENTS = {
     const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
     return `${by} sent ${list} to the graveyard to Synchro Summon ${e.name.slice(0, 80)}.`;
   },
+  contact: (by, e) => {
+    const names = (Array.isArray(e.materials) ? e.materials : []).filter((n) => typeof n === 'string').slice(0, 6).map((n) => n.slice(0, 80));
+    if (!names.length || typeof e.name !== 'string') return null;
+    const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+    return `${by} ${e.how === 'banish' ? 'banished' : 'shuffled'} ${list}${e.how === 'banish' ? '' : ' into the Deck'} to Contact Fusion ${e.name.slice(0, 80)}.`;
+  },
   tribute: (by, e) => {
     const names = (Array.isArray(e.tributes) ? e.tributes : []).filter((n) => typeof n === 'string').slice(0, 5);
     if (!names.length) return null;
