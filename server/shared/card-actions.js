@@ -1223,6 +1223,24 @@ function controlNeed(side, what) {
   const faceUp = filter.named || filter.names || filter.race || filter.attribute || filter.frame || filter.levelMin != null || filter.levelMax != null || filter.atkMin != null || filter.atkMax != null;
   return { side, min, filter: faceUp ? { ...filter, faceUp: true } : filter };
 }
+function pileNeed(what) {
+  let t = what.trim(); let pile = null;
+  const where = t.match(/ in your (?:GY|Graveyard)$/i);
+  if (where) { pile = 'graveyard'; t = t.slice(0, where.index); }
+  else if (/^(?:no|exactly \S+|\S+(?: or more)?) banished /i.test(t)) { pile = 'banishedZone'; t = t.replace(/ banished /i, ' '); }
+  if (!pile) return false;
+  if (/^no monsters$/i.test(t)) return { pile, none: true, filter: { kind: 'monster' } };
+  const m = t.match(/^(exactly )?(a|an|one|two|three|four|five|\d+)( or more)? (.+)$/i);
+  if (!m || (m[1] && m[3])) return false;
+  // "with different names" (Laval Coatl): counted once per name.
+  let body = m[4];
+  const distinct = / with different names$/i.test(body);
+  if (distinct) body = body.replace(/ with different names$/i, '');
+  if (/\bdifferent\b|\bsame\b/i.test(body)) return false;
+  const which = parseWhich(`1 ${body.replace(/\bmonsters\b/, 'monster').replace(/\bcards\b/, 'card')}`);
+  if (!which || which.all || which.upTo) return false;
+  return { pile, min: COUNT_WORD[m[2].toLowerCase()] || Number(m[2]), exactly: !!m[1], distinct, filter: which.filter };
+}
 export function boardNeedsOf(head) {
   const h = String(head || '').replace(/^Once per turn, /i, '').trim();
   const m = h.match(/^If (.+)$/i);
@@ -1240,6 +1258,11 @@ export function boardNeedsOf(head) {
     }
     if (/^you have no cards in your hand$/i.test(part)) { any = true; out.push({ hand: 'empty' }); continue; }
     if ((x = part.match(/^your (?:LP|Life Points) (?:is|are) (\d+) or less$/i))) { any = true; out.push({ lpMax: Number(x[1]) }); continue; }
+    if ((x = part.match(/^you have (\d+) (?:LP|Life Points) or less$/i))) { any = true; out.push({ lpMax: Number(x[1]) }); continue; }
+    // "If you have 2 or more "X-Saber" monsters in your Graveyard", "exactly 4 Fairy monsters in your
+    // GY" (Archlord Kristya), "no monsters in your Graveyard" (Guardian Eatos), "3 or more banished
+    // Fish ... monsters" (Fish and Kicks): counted in that pile when the effect is used.
+    if ((x = part.match(/^you have /i))) { any = true; const need = pileNeed(part.slice(x[0].length)); if (!need) return false; out.push(need); continue; }
     if (any || /^(?:you control|your opponent controls|you have|your LP)/i.test(part)) return false;
     return null;
   }
@@ -1256,6 +1279,16 @@ export function boardNeedsProblem(effect, mine, theirs, card) {
     if (n.more) {
       const count = (b) => countOn(b, { kind: 'monster' });
       if (!(count(theirs) > count(mine))) return 'Your opponent must control more monsters than you to use this effect.';
+    }
+    if (n.pile) {
+      const fit = ((mine && mine[n.pile]) || []).filter((c) => c && matchesFilter(c, n.filter));
+      const have = n.distinct ? new Set(fit.map((c) => c.name)).size : fit.length;
+      const where = n.pile === 'graveyard' ? 'in your graveyard' : 'banished';
+      const what = `${describeWhich({ filter: n.filter, n: 2 }).replace(/^\d+ /, '')}${n.distinct ? ' with different names' : ''}`;
+      if (n.none && have > 0) return `You must have no monsters ${where} to use this effect.`;
+      if (n.exactly && have !== n.min) return `You must have exactly ${n.min} ${what} ${where} to use this effect (you have ${have}).`;
+      if (!n.none && !n.exactly && have < n.min) return `You must have ${n.min} or more ${what} ${where} to use this effect (you have ${have}).`;
+      continue;
     }
     if (!n.filter) continue;
     const board = n.side === 'mine' ? mine : theirs;

@@ -47,7 +47,7 @@ import { SUMMON_RESPONSES, describeSummonResponse } from '../shared/summon-respo
 import { ACTIVATION_RESPONSES, describeActivationResponse } from '../shared/activation-responses.js';
 import { readActivationResponse, readSummonResponse } from '../shared/negation-reader.js';
 import { LOCKS } from '../shared/lockdown.js';
-import { isLastingSentence, lastingRulesOf } from '../shared/lasting-rules.js';
+import { isLastingSentence, lastingRulesOf, ownAttackCost } from '../shared/lasting-rules.js';
 import { xyzOnXyz, isXyzOnXyzSentence } from '../shared/extra-summon.js';
 import { upkeepOf } from '../shared/upkeep.js';
 import { parseActions, describeStep, endPhaseReturn } from '../shared/card-actions.js';
@@ -187,6 +187,7 @@ export function coverageOf(card) {
   if (SPELL_SHIELD.test(desc)) handled.push("Your opponent's Spells that target it do nothing to it");
   for (const [re] of BANISH_LOCKS) if (re.test(desc)) handled.push("Stops cards being banished while it's face-up");
   if (lastingRulesOf(card).length) handled.push("Its lasting rules are carried out while it's face-up");
+  if (ownAttackCost(card)) handled.push('Its attack cost is paid when it attacks');
   if (/(?:^|\.\s+)Monsters your opponent controls cannot change their battle positions\./.test(desc)) handled.push("Your opponent's monsters can't change position while it's face-up");
   if (TWO_TRIBUTES.test(desc)) handled.push('Counts as 2 Tributes when the Tribute Summon asks for them');
   if (SYNCHRO_LEVEL_DOWN.test(desc)) handled.push('Its Level as Synchro Material is worked out by the Synchro Summon');
@@ -268,6 +269,8 @@ export function coverageOf(card) {
     if (fieldRulesOf(piece).length || revivalOf(piece)) return true;
     // Level Limit - Area B, Soul Drain, Necrovalley and other lasting rules (shared/lasting-rules.js).
     if (isLastingSentence(s) && lastingRulesOf(card).length) return true;
+    // "You must pay 500 LP to declare an attack with this monster." (the Toons): attackCosts.
+    if (/^You must pay \d+ (?:LP|Life Points) to declare an attack with this (?:monster|card)\.?$/i.test(s) && ownAttackCost(card)) return true;
     // Xyz Summoned on top of another Xyz Monster (shared/extra-summon.js xyzOnXyz), and its turn rule.
     if (xyzOnXyz(card) && (isXyzOnXyzSentence(s) || /^\(?Xyz Materials attached to that monster also become Xyz Materials on this card\.\)? If Summoned this way, the following effect cannot be activated this turn\.?$/i.test(s))) return true;
     // Read into the effect before it: Fiendish Chain's tie (step.tie), the LV monsters' turn rule.

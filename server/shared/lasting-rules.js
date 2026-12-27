@@ -47,7 +47,21 @@ function subject(text) {
   return { filter, who, words: `${t.replace(/^all /i, '')}${ctl && who !== 'both' ? ` ${ctl[1]}` : ''}` };
 }
 
+// "During your Main Phase, you can Normal Summon 1 "Constellar" monster in addition to your Normal
+// Summon/Set." (Constellar Leonis, Atlantean Heavy Infantry, Fire Formation - Tensu, Gem-Knight
+// Seraphinite, Ghostrick Mummy, Brain Research Lab): one more Normal Summon a turn, for that kind of
+// monster, while the card is face-up (lastingExtraNormal).
+function extraNormalRule(m) {
+  const set = /\/Set|or Set/i.test(m[1]);
+  const what = m[2].trim();
+  if (/^monster$/i.test(what)) return { kind: 'extraNormal', filter: {}, set, words: 'monster' };
+  const w = parseWhich(`1 ${what}`);
+  if (!w || !w.filter || w.filter.kind !== 'monster') return null;
+  const { kind, ...filter } = w.filter;
+  return { kind: 'extraNormal', filter, set, words: what };
+}
 const READERS = [
+  [/^(?:While this card is face-up on the field, )?(?:(?:once per turn,? )?during your Main Phase,? |Once per turn,? )?you can (Normal Summon(?:\/Set)?) 1 (.+?) in addition to your Normal Summon(?:\/Set| or Set)$/i, extraNormalRule],
   // Level Limit - Area B: "Change all face-up Level 4 or higher monsters to Defense Position."
   // Dragon Capture Jar: "..., also they cannot change their battle positions."
   [/^Change all (.+?) to (Defense|Attack) Position(,? (?:also|and) they cannot change their battle positions)?$/i, (m) => {
@@ -121,6 +135,12 @@ export function lastingRulesOf(card) {
 // Whether this sentence is one the app carries out (the coverage report).
 export const isLastingSentence = (s) => lastingRuleOf(s).length > 0;
 
+// Whether this player may Normal Summon (or Set) this card as a second Normal Summon this turn
+// because of a face-up card they control (see extraNormalRule). board: the player's board key.
+export function lastingExtraNormal(room, board, card, set = false) {
+  return activeLastingRules(room).some((r) => r.kind === 'extraNormal' && r.board === board
+    && (!set || r.set) && (!card || (isMonster(card) && matchesFilter(card, r.filter))));
+}
 // The rules in force: [{ ...rule, source, board }] from face-up, not negated cards on either field.
 // rooms: a room ({ hostBoard, guestBoard }) or [boardA, boardB] (board names are then 0 and 1).
 function boardsOf(room) {
@@ -174,8 +194,14 @@ export function lastingAttackProblems(attacker, { mine, theirs, duel }) {
 
 // What declaring an attack costs this player: [{ lp } | { mill }, source]. mine is the
 // attacking player's board.
-export function attackCosts({ mine, theirs }) {
+// attacker: the attacking monster; its own "You must pay 500 LP to declare an attack with this
+// monster." (the Toons, Manga Ryu-Ran, Machina Force) is added.
+const OWN_ATTACK_COST = /(?:^|\.\s+)You must pay (\d+) (?:LP|Life Points) to declare an attack with this (?:monster|card)\./i;
+export const ownAttackCost = (card) => { const m = String((card && card.desc) || '').match(OWN_ATTACK_COST); return m ? Number(m[1]) : 0; };
+export function attackCosts({ mine, theirs, attacker }) {
   const out = [];
+  const own = ownAttackCost(attacker);
+  if (own) out.push({ lp: own, source: attacker.name });
   for (const r of activeLastingRules([mine, theirs])) {
     if (r.kind !== 'attackCost') continue;
     if (r.who === 'opponent' && r.board === 0) continue;
