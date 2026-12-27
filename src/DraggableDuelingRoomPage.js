@@ -931,6 +931,11 @@ class DraggableDuelingRoomPage extends Component {
                     continue
                 }
                 // Krebons, Battle Fader: the attack being declared stops; the Battle Phase ends.
+                if (step.do === "toEndPhase") {
+                    await this.updateDuel({ "duel.pendingAttack": null, "duel.phase": "end" })
+                    done.push(describeStep(step))
+                    continue
+                }
                 if (step.do === "negateAttack" || step.do === "endBattle") {
                     const duelNow = this.state.duel
                     const fields = {}
@@ -1117,7 +1122,7 @@ class DraggableDuelingRoomPage extends Component {
     }
     // "Once per turn", "You can only use 1 Redox effect per turn": why it can't be used again, or null.
     limitProblem = (card, effect, self) => {
-        const early = timingProblem(effect, this.state.duel, this.props.user.username)
+        const early = timingProblem(effect, this.state.duel, this.props.user.username, card)
         if (early) return early
         const turnLocked = this.turnLockProblems(card, effect)
         if (turnLocked.length) return turnLocked.join(" ")

@@ -234,7 +234,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
   const done = [];
   let drawn = 0;
   let powerBond = 0;
-  let stopAttack = false, endBattle = false, millTheirs = 0;
+  let stopAttack = false, endBattle = false, millTheirs = 0, toEndPhase = false;
   const times = (step) => (step.per ? countOf(step.per, { mine, theirs, self: self && self.card, moved: lastMoved }) : 1);
   for (const [stepIndex, written] of effect.steps.entries()) {
     const step = withCount(written, mine, lastPicks);
@@ -337,6 +337,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     // Don Zaloog: duel-bot.js has the server mill your Deck.
     if (step.do === 'millTheirs') { millTheirs += step.n * times(step); done.push(step); continue; }
     // Krebons, Battle Fader: duel-bot.js stops the attack and ends the Battle Phase.
+    if (step.do === 'toEndPhase') { toEndPhase = true; done.push(step); continue; }
     if (step.do === 'negateAttack' || step.do === 'endBattle') {
       if (step.do === 'negateAttack') stopAttack = true; else endBattle = true;
       done.push(step);
@@ -408,7 +409,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     for (const { side, card: back, top } of r.toDeck) if (side === 'mine') await io.put(/Fusion|Synchro|XYZ/.test(back.type || '') ? 'extraDeck' : 'mainDeck', back, top ? 'top' : 'shuffle');
     done.push(step);
   }
-  return { mine, theirs, done, drawn, powerBond, stopAttack, endBattle, millTheirs };
+  return { mine, theirs, done, drawn, powerBond, stopAttack, endBattle, millTheirs, toEndPhase };
 }
 
 // A dry run of an effect: the board's value for the bot afterwards minus before, with the Deck
