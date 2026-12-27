@@ -267,6 +267,9 @@ export function coverageOf(card) {
     if (fieldRulesOf(piece).length || revivalOf(piece)) return true;
     // Level Limit - Area B, Soul Drain, Necrovalley and other lasting rules (shared/lasting-rules.js).
     if (isLastingSentence(s) && lastingRulesOf(card).length) return true;
+    // Read into the effect before it: Fiendish Chain's tie (step.tie), the LV monsters' turn rule.
+    if (actions.effects.some((e) => e.steps.some((st) => st.tie)) && /^When (?:it|that monster|that target) is destroyed, destroy this card\.?$/i.test(s)) return true;
+    if (actions.effects.some((e) => e.turnNeeds && e.turnNeeds.notArrivedTurn) && /^You cannot activate this effect (?:during )?the turn this card (?:is|was) (?:Normal )?Summoned(?: or flipped face-up)?\.?$/i.test(s)) return true;
     const inRule = (texts) => texts.some((t) => t && t.toLowerCase().includes(s.replace(/\.$/, '').replace(/^Once per turn,\s*/i, '').trim().toLowerCase()));
     if (inRule(fieldRuleText(card)) || inRule([revivalText(card)])) return true;
     // The rest of those cards' text, carried out with them.

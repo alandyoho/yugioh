@@ -7,7 +7,8 @@ const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0)
 export const atkOf = (card) => num(card && card.atk)
 export const defOf = (card) => num(card && card.def)
 const emptySlot = () => ({ card: { defenseMode: false, exists: false } })
-const toGraveyard = (card) => ({ ...card, exists: false, set: false, defensePosition: false, highlighted: false })
+// destroyedTurn: destroyed, not just sent (server/shared/triggers.js; Twin-Headed Behemoth).
+const toGraveyard = (card, turn) => ({ ...card, exists: false, set: false, defensePosition: false, highlighted: false, destroyedTurn: turn || true })
 
 // Can this monster declare an attack? (Face-up Attack Position, in a Monster Zone.)
 export const canAttack = (card) => !!(card && card.exists && !card.set && !card.defensePosition)
@@ -17,7 +18,9 @@ export const canAttack = (card) => !!(card && card.exists && !card.set && !card.
 // battle damage; result.notes says what changed. context: { attackerBoard, defenderBoard, turn },
 // for what depends on the board (Spirit Barrier, "while you control a Token") and once-per-turn ones.
 export function resolveBattle(attacker, target, context) {
-    return applyRestrictions(plainBattle(attacker, target), attacker, target, context)
+    const result = applyRestrictions(plainBattle(attacker, target), attacker, target, context)
+    // The turn, for what battleWrite marks (battleSavedTurn, destroyedTurn).
+    return context && context.turn != null && result.turn == null ? { ...result, turn: context.turn } : result
 }
 
 // The outcome from ATK and DEF alone.
@@ -79,11 +82,11 @@ export function battleWrite({ boards, boardNames, owners, attackerIndex, targetI
         if (index != null && row[index] && row[index].exists) row[index] = { ...row[index], battleSavedTurn: result.turn }
     }
     if (target && result.targetDestroyed) {
-        graveOf(target).graveyard.push(toGraveyard(target))
+        graveOf(target).graveyard.push(toGraveyard(target, result.turn))
         theirs.m1[targetIndex] = emptySlot()
     }
     if (result.attackerDestroyed) {
-        graveOf(attacker).graveyard.push(toGraveyard(attacker))
+        graveOf(attacker).graveyard.push(toGraveyard(attacker, result.turn))
         mine.m1[attackerIndex] = emptySlot()
     }
     const lp = (board) => (typeof board.lifePoints === "number" ? board.lifePoints : 8000)

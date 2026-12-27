@@ -168,9 +168,11 @@ export function findTriggers(before, after, { me, board }) {
     const frame = String(card.frameType || '').toLowerCase();
     const how = { synchro: 'synchro', xyz: 'xyz', fusion: 'fusion', ritual: 'ritual' }[frame];
     const tribute = !special && fromHand && Number(card.level) >= 5;
+    // Tiger Dragon: the monsters that left your field with it (its Tributes), by Type.
+    const tributeRaces = (was.m1 || []).map(on).filter((c) => c && c.exists && !(now.m1 || []).some((x) => on(x) && on(x).id === c.id)).map((c) => c.race);
     add(card, 'summoned', { zone: 'monsters', index: i }, special ? 'was Special Summoned' : 'was Normal Summoned', (e) => e.how === 'any' || e.how === 'all'
       || (e.how === 'special' && special) || (e.how === how && special)
-      || ((e.how === 'normal' || e.how === 'normalOrFlip') && !special) || (e.how === 'tribute' && tribute));
+      || ((e.how === 'normal' || e.how === 'normalOrFlip') && !special) || (e.how === 'tribute' && tribute && (!e.tributeRace || tributeRaces.includes(e.tributeRace))));
   });
 
   // Destroyed a monster by battle: your attack's target went to its owner's graveyard and your
@@ -265,6 +267,7 @@ export function findTriggers(before, after, { me, board }) {
     const ns = nsDuel.normalSummon && nsDuel.normalSummon.turn === nsDuel.turn ? nsDuel.normalSummon : null;
     const test = (card, where) => (e) => e.phase === phase && turnOk(e) && (e.from || []).includes(where)
       && (!e.killed || killed.has(card.id)) && (!e.battledThisTurn || battledIds.has(card.id)) && !byServer(card, e)
+      && (!e.destroyedThisTurn || card.destroyedTurn === true || card.destroyedTurn === after.duel.turn)
       && (!e.selfNormal || (ns && ns.by === me && (ns.id === card.id || ns.name === card.name))) && (!e.noNormal || !(ns && ns.by === me));
     const said = { standby: 'Standby Phase', end: 'End Phase', battleEnd: 'end of the Battle Phase' }[phase];
     for (const [row, zone] of [['m1', 'monsters'], ['st', 'spelltraps']]) {
