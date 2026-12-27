@@ -318,7 +318,7 @@ const SELF = /^this (?:face-up )?card(?: from (?:your|the) (hand|GY|Graveyard|ha
 const selfPick = (text) => (SELF.test(text.trim()) ? { self: true, from: ['self'], side: 'mine', filter: {}, n: 1, all: false, upTo: false } : null);
 
 // ---- one clause ----
-const PRONOUN = /^(?:it|them|both|that target|those targets|that monster|that card|the targets?|those monsters|those cards)\b/i;
+const PRONOUN = /^(?:it|them|both|that opponent's monster|that target|those targets|that monster|that card|the targets?|those monsters|those cards)\b/i;
 const COUNT = '(\\d|an?|one|two|three)';
 // The ATK/DEF change a clause makes, null if it's one but can't be read, undefined if it isn't one.
 const STAT_WHO = /^(this card|it|that target|that monster|that face-up monster|the target|the targeted monster|that opponent's monster)/i;
@@ -445,7 +445,7 @@ function plainClause(c, target) {
     return [{ do: 'choose', pick: battledPick() }, { do: 'lp', who: /opponent/i.test(m[1]) ? 'opponent' : 'me', amount: 0, equalTo: m[3].toLowerCase(), original: !!m[2], sign: /gain/i.test(m[1]) ? 1 : -1 }];
   }
   // "inflict damage to your opponent equal to its ATK", "gain LP equal to that target's original ATK"
-  if ((m = c.match(/^(inflict damage to your opponent|(?:you )?gain (?:LP|Life Points)|you take damage|(?:you )?lose (?:LP|Life Points)) equal to (?:the |its |that target's |that monster's |the target's |the destroyed monster's )?(original )?(ATK|DEF)(?: of (?:that|the) (?:target|monster|destroyed monster))?$/i))) {
+  if ((m = c.match(/^(inflict damage to your opponent|(?:you )?gain (?:LP|Life Points)|you take damage|(?:you )?lose (?:LP|Life Points)) equal to (?:the |its |that target's |that monster's |the target's |the destroyed monster's )?(original )?(ATK|DEF)(?: of (?:that|the) (?:target|monster|destroyed monster))?(?: on the field)?$/i))) {
     const who = /opponent/i.test(m[1]) ? 'opponent' : 'me';
     const sign = /gain/i.test(m[1]) ? 1 : -1;
     return { do: 'lp', who, amount: 0, equalTo: m[3].toLowerCase(), original: !!m[2], sign, needsPick: true };
@@ -779,6 +779,13 @@ function plainClause(c, target) {
     if (!/^(?:it|that monster|that target|the target)$/i.test(what)) return null;
     return target && target.side === 'theirs' && target.from.every((z) => z === 'monsters') ? { do: 'move', pick: { ...target, target: true }, to: 'field', control: true, position: 'keep', ...(until ? { untilEndPhase: true } : {}) } : null;
   }
+  // Number 9: Dyson Sphere: "this card can attack your opponent directly this turn"; Number 82:
+  // "this turn, this card can attack your opponent directly, but other monsters cannot attack"
+  // (card.directTurn, read by attacksDirectly in restrictions.js; the rest is left to the player).
+  if ((m = c.match(/^(?:this turn, )?(this card|that monster|it|that target) can attack (?:your opponent )?directly(?: this turn)?(?:,? but other monsters cannot attack)?$/i))) {
+    if (/^this card$/i.test(m[1])) return { do: 'attackDirect', pick: selfPick('this card') };
+    return target && target.from.every((z) => z === 'monsters') ? { do: 'attackDirect', pick: { ...target, target: true, filter: { ...target.filter, faceUp: true } } } : null;
+  }
   // Daigusto Phoenix: "this turn, it can attack twice during each Battle Phase" (card.attackTwiceTurn,
   // read by attacksAllowed in restrictions.js).
   if (/^(?:this turn, )?(?:it|that target|that monster) can (?:attack twice|make a second attack) during each Battle Phase(?: this turn)?$/i.test(c)) {
@@ -872,7 +879,12 @@ const markOptional = (step) => (Array.isArray(step) ? step.map((x, i) => (i === 
 
 // "You can Tribute this card to target 1 monster on the field" (Exiled Force), "discard 1 card to
 // target ...": the cost, then the target.
-const splitClauses = (s) => s.replace(/,\s+to target\s+|(?<=\bmaterials? you control)\s+to target\s+|\s+to target\s+(?=(?:\d|an?|one|two|three|up to)\s)/i, '; target ')
+const splitClauses = (s) => s
+  // Number C102: "change that target's ATK to 0"; Bujintei Tsukuyomi: "send your entire hand to the
+  // GY (min. 1)"; "discard your entire hand".
+  .replace(/\bchange (its|that target's|that monster's|the target's) (ATK and DEF|ATK|DEF) to (\d+)/gi, '$1 $2 becomes $3')
+  .replace(/\b(?:send your entire hand to the (?:GY|Graveyard)|discard your entire hand)(?:\s*\(min\. 1\))?/gi, 'Send all cards in your hand to the GY')
+  .replace(/,\s+to target\s+|(?<=\bmaterials? you control)\s+to target\s+|\s+to target\s+(?=(?:\d|an?|one|two|three|up to)\s)/i, '; target ')
   // Daigusto Phoenix: "detach 1 Xyz Material from this card to target 1 face-up WIND monster";
   // Ice Princess Zereort: "detach 1 Xyz Material from this card, then target 1 face-up monster".
   .replace(/^((?:⟦may⟧\s*)?(?:you can )?detach \S+ (?:Xyz )?materials? from this card)(?: to|, then) target\s+/i, '$1; target ').replace(/,? and if (?:you do|it does|they do),?\s+/gi, `; ${IF_DONE}`)
@@ -1675,6 +1687,7 @@ function describeFrom(pick) {
 }
 function describeStepOnly(step) {
   if (step.do === 'selfNoAttack') return "This card can't attack this turn";
+  if (step.do === 'attackDirect') return step.pick && step.pick.self ? 'This card can attack directly this turn' : `${describeWhich(step.pick)} ${describeFrom(step.pick)} can attack directly this turn`;
   if (step.do === 'negateAttack') return 'Negate the attack';
   if (step.do === 'endBattle') return 'End the Battle Phase';
   if (step.do === 'bonusNormal') return `Get 1 more Normal Summon this turn, for a "${step.name}" monster${step.except ? ` other than "${step.except}"` : ''}`;
@@ -1874,7 +1887,7 @@ const emptySlot = () => ({ card: { defenseMode: false, exists: false } });
 const PROCEDURE_IN_BRACKETS = /Special Summoned(?: \(from your (?:hand|GY|Graveyard)\))? by (?:banishing|removing from play|Tributing|sending|discarding) [^.(]*\([^)]*\)/i;
 // "This card cannot attack the turn this effect is activated" (Chaos Sorcerer, Black Luster Soldier).
 const SELF_NO_ATTACK = /^This card cannot (?:declare an )?attack (?:the turn (?:this effect is activated|you activate this effect)|(?:for the rest of )?this turn)\.?$/i;
-export const FIELD_ONLY = ['gainedTurn', 'setStats', 'attackTwiceTurn', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
+export const FIELD_ONLY = ['gainedTurn', 'setStats', 'attackTwiceTurn', 'directTurn', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
 const leaving = (card) => {
   const out = { ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 };
   delete out.equippedTo; delete out.setTurn; delete out.xyzMaterials; delete out.controlTaken;
@@ -2181,6 +2194,12 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
         if (!zone) { result.full = true; boards[ownerSide(here, p.side)].graveyard.push(leaving(kept)); continue; }
         boards.mine.st[zone] = { ...kept, exists: true, set: false, defensePosition: false, equipMonster: true, user: here.user || (p.side === 'mine' ? me : opponent),
           equippedTo: { ...(boardNames ? { board: boardNames.mine } : {}), index: holder.index, id: holder.id } };
+        result.moved++;
+        continue;
+      }
+      if (step.do === 'attackDirect') {
+        if (here.set || p.zone !== 'monsters') continue;
+        row[p.index] = { ...here, directTurn: turn || true };
         result.moved++;
         continue;
       }

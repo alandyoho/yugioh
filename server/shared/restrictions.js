@@ -390,7 +390,9 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
 }
 
 // May this monster attack directly although the opponent controls monsters? ctx: { own, other }.
-export const attacksDirectly = (attacker, ctx) => !!inPlay(attacker, ctx).canAttackDirectly;
+export const attacksDirectly = (attacker, ctx) => !!inPlay(attacker, ctx).canAttackDirectly
+  // Dyson Sphere and the like: card.directTurn, the turn an effect let it attack directly.
+  || !!(attacker && attacker.directTurn && (attacker.directTurn === true || !ctx || ctx.turn == null || attacker.directTurn === ctx.turn));
 
 // Adjusts a battle result (src/utils/battle.js resolveBattle) for what the cards' text says.
 // ctx: { attackerBoard, defenderBoard, turn }; without it, only the two monsters' unconditional
