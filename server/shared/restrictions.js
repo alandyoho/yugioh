@@ -292,6 +292,13 @@ export function inPlay(card, ctx) {
 const fieldCards = (board, other, kind) => faceUpCardsOf(board).filter((c) => inPlay(c, { own: board, other })[kind]);
 
 // Restrictions that last for the rest of a turn: duel.locks, [{ by, turn, kind, source }].
+// A lock one player put on the other (Artifact Scythe, Crimson Blader): the duel.locks entry for
+// a lockOpponent step. by is the locked player; turn is the turn it holds.
+export function opponentLock(duel, step, { opponent, source }) {
+  const turn = Number((duel && duel.turn) || 0);
+  const at = step.when === 'theirNext' ? (duel && duel.turnPlayer === opponent ? turn + 2 : turn + 1) : turn;
+  return { by: opponent, turn: at, kind: step.kind, ...(step.level ? { level: step.level } : {}), source };
+}
 export const activeLocks = (duel, username) => ((duel && duel.locks) || []).filter((l) => l && l.turn === duel.turn && (!username || l.by === username));
 
 // The locks using this card's effect puts on its player, as duel.locks entries.
@@ -497,10 +504,15 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
 }
 
 // Why the turn player may not go to this phase, as a sentence, or null.
-export function phaseProblem(phase, duel, username) {
+// Earthbound Immortal Chacu Challhua: "While this card is in Defense Position, your opponent cannot
+// conduct their Battle Phase."
+const NO_BATTLE_IN_DEFENSE = /(?:^|\.\s+)While this card is in (?:face-up )?Defense Position, your opponent cannot conduct their Battle Phase\./i;
+export function phaseProblem(phase, duel, username, boards = []) {
   if (phase !== 'battle') return null;
   const lock = activeLocks(duel, username).find((l) => l.kind === 'noBattlePhase');
-  return lock ? `You activated ${lock.source} this turn, so you can't conduct your Battle Phase.` : null;
+  if (lock) return `You activated ${lock.source} this turn, so you can't conduct your Battle Phase.`;
+  const guard = boards[1] && faceUpCardsOf(boards[1]).find((c) => c.defensePosition && NO_BATTLE_IN_DEFENSE.test(c.desc || ''));
+  return guard ? `${guard.name} is in Defense Position, so you can't conduct your Battle Phase.` : null;
 }
 
 // Why this monster may not be Summoned this way, as sentences.
@@ -543,6 +555,10 @@ export function summonProblems(card, { how, from, boards = [], duel, username, o
     if (ruler) problems.push(`${ruler.name} stops you Special Summoning.`);
     const lock = activeLocks(duel, username).find((l) => l.kind === 'noSpecialSummon' && !l.except);
     if (lock) problems.push(`You activated ${lock.source} this turn, so you can't Special Summon.`);
+  }
+  for (const l of activeLocks(duel, username)) {
+    if (l.kind === 'lockedNoExtraSpecial' && how === 'special' && from === 'extraDeck') problems.push(`${l.source} stops you Special Summoning from the Extra Deck this turn.`);
+    if (l.kind === 'lockedNoHighSummon' && (how === 'normal' || how === 'special') && (Number(card.level) || 0) >= l.level) problems.push(`${l.source} stops you Normal or Special Summoning Level ${l.level} or higher monsters this turn.`);
   }
   return problems;
 }

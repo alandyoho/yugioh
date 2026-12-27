@@ -24,6 +24,9 @@ const UPKEEP = /(?:Once per turn, )?during (?:each of )?(?:your|the) (Standby|En
 // Koa'ki Meiru, Iron Core Specimen Lab: "destroy this card unless you send X from your hand to the
 // Graveyard (or reveal Y in your hand)" / "unless you reveal Y in your hand".
 const UNLESS = /During each of your (Standby|End) Phases?, destroy this card unless you (?:send (.+?) from your hand to the (?:GY|Graveyard)(?: or reveal (.+?) in (?:your|you) hand)?|reveal (.+?) in (?:your|you) hand)\./i;
+// Rocket Arrow Express: "During each of your Standby Phases, destroy this card unless you send your
+// entire hand to the Graveyard (min.1)."
+const WHOLE_HAND = /During each of your (Standby|End) Phases?, destroy this card unless you send your entire hand to the (?:GY|Graveyard)\s*\(min\.\s*1\)\./i;
 // Yubel: "During your End Phase: Tribute 1 other monster or destroy this card."
 const TRIBUTE_OR = /During (?:each of )?your (Standby|End) Phases?:? Tribute 1 other monster or destroy this card\./i;
 const PHASE = { standby: 'standby', end: 'end' };
@@ -44,6 +47,7 @@ export function upkeepOf(card) {
     if (reveal) costs.push({ kind: 'reveal', filter: reveal.filter });
     return { phase: PHASE[m[1].toLowerCase()], mandatory: false, costs };
   }
+  if ((m = text.match(WHOLE_HAND))) return { phase: PHASE[m[1].toLowerCase()], mandatory: false, costs: [{ kind: 'sendHand' }] };
   if ((m = text.match(TRIBUTE_OR))) return { phase: PHASE[m[1].toLowerCase()], mandatory: false, costs: [{ kind: 'tribute' }] };
   return null;
 }
@@ -52,6 +56,8 @@ export function upkeepOf(card) {
 // card picker (send, reveal: from the hand; tribute: another monster you control).
 export function upkeepOptions(board, entry, cost) {
   if (!board || !cost) return [];
+  // The whole hand, as one choice (none when the hand is empty).
+  if (cost.kind === 'sendHand') return (board.hand || []).length ? [{ key: 'mine:hand:all', card: board.hand[0], side: 'mine', zone: 'hand', index: -1, all: true }] : [];
   if (cost.kind === 'tribute') {
     return SLOTS.m1.map((index) => ({ index, card: cardIn((board.m1 || [])[index]) }))
       .filter(({ index, card }) => exists(card) && !(index === entry.index && entry.row === 'm1'))
@@ -89,6 +95,11 @@ export function resolveUpkeep(board, entry, pay, by) {
   if (cost) {
     const option = upkeepOptions(board, entry, cost).find((o) => o.index === pay.index);
     if (option && cost.kind === 'reveal') return { board: b, event: { by, kind: 'upkeepRevealed', name: entry.name, card: option.card.name } };
+    if (option && cost.kind === 'sendHand') {
+      const sent = b.hand.splice(0);
+      b.graveyard.push(...sent);
+      return { board: b, event: { by, kind: 'upkeepSentHand', name: entry.name, n: sent.length } };
+    }
     if (option && cost.kind === 'send') {
       b.hand.splice(option.index, 1);
       b.graveyard.push(option.card);

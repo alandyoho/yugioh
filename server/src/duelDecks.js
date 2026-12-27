@@ -132,7 +132,7 @@ export function applyDeckRequest({ room, stored, username, request, loadDeck, ra
             : "You've already drawn your card for this turn. Only draw more for a card's effect.", 'extra-draw');
         }
         // Reckless Greed: this Draw Phase is skipped.
-        if (reason === 'deck' && skipsDraw(room.duel, username) && room.duel.phase === 'draw') throw new DeckError(409, 'You skip this Draw Phase (Reckless Greed).', 'skip-draw');
+        if (reason === 'deck' && skipsDraw(room.duel, username) && room.duel.phase === 'draw') throw new DeckError(409, 'You skip this Draw Phase.', 'skip-draw');
         if (reason === 'extra') room.duel = { ...room.duel, event: { by: username, kind: 'extraDraw' } };
         const drawn = stored.mainDeck.splice(0, count);
         // Eradicator Epidemic Virus / Deck Devastation Virus: what they draw is checked, and the

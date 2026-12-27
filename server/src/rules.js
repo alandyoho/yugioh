@@ -426,6 +426,51 @@ export function applyEndPhaseRule(previous, next) {
       });
       if (gone.length) lines.push(`${archfiend.name} destroyed ${gone.join(', ')}: they didn't declare an attack this turn.`);
     }
+    // Limiter Removal ("During the End Phase of this turn, destroy those monsters") and Book of
+    // Eclipse (the opponent's face-down Defense Position monsters face-up, then they draw 1 for each):
+    // duel.atEnd, written by the card's effect (do: 'atEnd') with the cards it affected.
+    const due = (Array.isArray(duel.atEnd) ? duel.atEnd : []).filter((x) => x && x.turn === ending.turn);
+    for (const x of due) {
+      if (x.kind === 'destroyLast') {
+        const ids = new Set(x.ids || []);
+        const gone = [];
+        for (const board of BOARDS) {
+          const row = out[board] && out[board].m1;
+          if (!Array.isArray(row)) continue;
+          row.forEach((slot, i) => {
+            const card = cardIn(slot);
+            if (!card || !card.exists || !ids.has(card.id)) return;
+            setZone(board, i, emptyZone());
+            const owner = boardOf(card.user, board);
+            const materials = (card.xyzMaterials || []).map((m) => ({ ...strip(m), exists: false, set: false, defensePosition: false }));
+            const { xyzMaterials, ...rest } = strip(card);
+            out = { ...out, [owner]: { ...out[owner], graveyard: [...(out[owner].graveyard || []), ...materials, ...(card.isToken ? [] : [{ ...rest, exists: false, set: false, defensePosition: false }])] } };
+            gone.push(card.name);
+          });
+        }
+        if (gone.length) lines.push(`${x.source} destroyed ${gone.join(', ')} at the End Phase.`);
+      }
+      if (x.kind === 'eclipse') {
+        const mine = boardOf(x.user, null);
+        const theirs = BOARDS.find((b) => b !== mine);
+        const row = theirs && out[theirs] && out[theirs].m1;
+        let n = 0;
+        if (Array.isArray(row)) {
+          const m1 = row.map((slot) => {
+            const card = cardIn(slot);
+            if (!card || !card.exists || !card.set) return slot;
+            n++;
+            return { ...card, set: false, defensePosition: true };
+          });
+          out = { ...out, [theirs]: { ...out[theirs], m1 } };
+        }
+        if (n) {
+          out = { ...out, [theirs]: { ...out[theirs], returning: [...(out[theirs].returning || []), { draw: n }] } };
+          lines.push(`${x.source}: ${n} face-down monster${n === 1 ? ' was' : 's were'} changed to face-up Defense Position, and their controller draws ${n}.`);
+        }
+      }
+    }
+    if (due.length) out = { ...out, duel: { ...out.duel, atEnd: duel.atEnd.filter((x) => x && x.turn !== ending.turn) } };
     // Majestic Mech - Senku: "During the End Phase of the turn this card was Summoned: Send it to the
     // Graveyard." (either player's End Phase; card.summonedTurn is that turn).
     for (const board of BOARDS) {
@@ -597,13 +642,26 @@ function applyToTheirDeck(previous, next) {
 // duel.noDamage, duel.viruses and duel.handSwap are the server's (server/src/special-effects.js):
 // a phone's changes to them are dropped.
 const SERVER_DUEL_FIELDS = ['noDamage', 'viruses', 'handSwap', 'extraNormal', 'skipDraws', 'endDiscard', 'reveal', 'summonMoment', 'battled'];
-function dropServerFields(previous, next) {
+// Offerings to the Doomed: a player may add a skipped Draw Phase of their own (it only costs them),
+// keeping every entry that was there.
+function ownSkipDrawsOnly(was, now, writer) {
+  if (!writer || !Array.isArray(now)) return false;
+  const before = Array.isArray(was) ? was : [];
+  const key = (x) => JSON.stringify(x);
+  const old = new Set(before.map(key));
+  const added = now.filter((x) => !old.has(key(x)));
+  const kept = new Set(now.map(key));
+  const stillThere = before.every((x) => kept.has(key(x)) || !(x && x.turns && x.turns.length));
+  return stillThere && added.length > 0 && added.every((x) => x && x.user === writer && Array.isArray(x.turns) && x.turns.length === 1);
+}
+function dropServerFields(previous, next, writer) {
   if (!next || !next.duel) return next;
   const was = (previous && previous.duel) || {};
   let duel = next.duel;
   if ((was.startedAt ?? null) !== (duel.startedAt ?? null)) return next; // a new duel starts clean
   for (const key of SERVER_DUEL_FIELDS) {
     if (JSON.stringify(duel[key] ?? null) === JSON.stringify(was[key] ?? null)) continue;
+    if (key === 'skipDraws' && ownSkipDrawsOnly(was.skipDraws, duel.skipDraws, writer)) continue;
     const { [key]: _, ...rest } = duel;
     duel = key in was ? { ...rest, [key]: was[key] } : rest;
   }
@@ -837,6 +895,6 @@ export function applyMissedTimingNotes(previous, next) {
 }
 export function applyRoomRules(previous, next, options) {
   const trusted = !!(options && options.trusted);
-  const linked = applyToTheirDeck(previous, applyChainRelease(applyDefenseSelfDestroy(applyDefenseDestroysBoth(applyBondRule(previous, trusted ? next : dropServerFields(previous, dropClientReturning(previous, next)))))));
+  const linked = applyToTheirDeck(previous, applyChainRelease(applyDefenseSelfDestroy(applyDefenseDestroysBoth(applyBondRule(previous, trusted ? next : dropServerFields(previous, dropClientReturning(previous, next), (options && options.writer) || null))))));
   return applySoftLimitReset(previous, applyMissedTimingNotes(previous, applySummonMoment(previous, applyNoDamage(previous, applyTurnRecord(previous, applyGraveStamps(previous, (options && options.writer) || null, applyFieldRules(previous, applyActivationWindow(previous, applySummonWindow(previous, applyNegationRule(applyEndPhaseRule(previous, applyDuelRules(previous, applyUpkeepRule(previous, applyCreatureSwap(previous, applyChainRule(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyCountdowns(previous, applyControlEquips(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, applyBattleSubstitutes(previous, applyComeBackRule(previous, applyStandbyRule(previous, applyDependsRule(previous, applyOwnerPiles(previous, linked))))))))))))))))), options)))))))), (options && options.writer) || null))));;
 }

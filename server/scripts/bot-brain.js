@@ -234,7 +234,9 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
   const done = [];
   let drawn = 0;
   let powerBond = 0;
-  let stopAttack = false, endBattle = false, millTheirs = 0, toEndPhase = false;
+  let stopAttack = false, endBattle = false, millTheirs = 0, toEndPhase = false, skipDraw = false;
+  const lockOpponent = [];
+  const atEnd = [];
   const times = (step) => (step.per ? countOf(step.per, { mine, theirs, self: self && self.card, moved: lastMoved }) : 1);
   let coinWon = null;
   for (const [stepIndex, written] of effect.steps.entries()) {
@@ -242,6 +244,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     const step = withCount(written, mine, lastPicks);
     const prev = effect.steps[stepIndex - 1];
     if (step.ifDone && prev && (prev.do === 'move' || prev.do === 'token') && lastMoved === 0) break;
+    if (step.ifLastIs && !(lastPicks[0] && lastPicks[0].card && matchesFilter(lastPicks[0].card, step.ifLastIs))) { lastMoved = 0; continue; }
     if (step.do === 'lasting') { done.push(step); continue; }
     if (step.do === 'comeBack') {
       const r = applyStep({ mine, theirs, step, picks: [], me, opponent, turn, self: self && (self.card || self) });
@@ -341,6 +344,9 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     if (step.do === 'millTheirs') { millTheirs += step.n * times(step); done.push(step); continue; }
     // Krebons, Battle Fader: duel-bot.js stops the attack and ends the Battle Phase.
     if (step.do === 'toEndPhase') { toEndPhase = true; done.push(step); continue; }
+    if (step.do === 'skipDraw') { skipDraw = true; done.push(step); continue; }
+    if (step.do === 'lockOpponent') { lockOpponent.push(step); done.push(step); continue; }
+    if (step.do === 'atEnd') { atEnd.push({ kind: step.kind, ids: lastPicks.map((p) => p && p.card && p.card.id).filter((id) => id != null) }); done.push(step); continue; }
     if (step.do === 'negateAttack' || step.do === 'endBattle') {
       if (step.do === 'negateAttack') stopAttack = true; else endBattle = true;
       done.push(step);
@@ -414,7 +420,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     for (const { side, card: back, top } of r.toDeck) if (side === 'mine') await io.put(/Fusion|Synchro|XYZ/.test(back.type || '') ? 'extraDeck' : 'mainDeck', back, top ? 'top' : 'shuffle');
     done.push(step);
   }
-  return { mine, theirs, done, drawn, powerBond, stopAttack, endBattle, millTheirs, toEndPhase };
+  return { mine, theirs, done, drawn, powerBond, stopAttack, endBattle, millTheirs, toEndPhase, skipDraw, lockOpponent, atEnd };
 }
 
 // A dry run of an effect: the board's value for the bot afterwards minus before, with the Deck
