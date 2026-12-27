@@ -45,6 +45,7 @@ import { parseStatEffects, parseTemporaryBoosts } from '../shared/stats.js';
 import { RESPONSES, describeResponse } from '../shared/attack-responses.js';
 import { SUMMON_RESPONSES, describeSummonResponse } from '../shared/summon-responses.js';
 import { ACTIVATION_RESPONSES, describeActivationResponse } from '../shared/activation-responses.js';
+import { readActivationResponse, readSummonResponse } from '../shared/negation-reader.js';
 import { LOCKS } from '../shared/lockdown.js';
 import { upkeepOf } from '../shared/upkeep.js';
 import { parseActions, describeStep, endPhaseReturn } from '../shared/card-actions.js';
@@ -138,6 +139,22 @@ export function coverageOf(card) {
   if (LOCKS[card.name]) return { ...base, status: 'applied', handled: [`Negates ${LOCKS[card.name].negates} on the field by itself`], left: [], reason: '' };
   if (takesControlWhenEquipped(card)) return { ...base, status: 'applied', handled: ['Equip: takes control of the equipped monster while equipped (and the Standby Phase LP)'], left: [], reason: '' };
   if (ACTIVATION_RESPONSES[card.name]) return { ...base, status: 'applied', handled: [`Activation response: ${describeActivationResponse(ACTIVATION_RESPONSES[card.name])}`], left: [], reason: '' };
+  // Read from its text (shared/negation-reader.js): the negate sentence is carried out; the card's
+  // other sentences go through the reader like any card's.
+  {
+    const act = readActivationResponse(card);
+    const sum = readSummonResponse(card);
+    if (act || sum) {
+      const read = [...(sum ? [`Summon response: ${describeSummonResponse(sum)}`] : []), ...(act ? [`Activation response: ${describeActivationResponse(act)}`] : [])];
+      const others = (act || sum).others;
+      if (!others.length) return { ...base, status: 'applied', handled: read, left: [], reason: '' };
+      // A Spell or Trap with more text is carried out by hand (negation-reader.js usable()).
+      if (!/Monster/.test(card.type || '')) return { ...base, status: 'partly', handled: read, left: others, reason: '' };
+      const rest = parseActions({ ...card, id: `neg:${card.id}`, desc: others.join(' ') });
+      const done = rest.effects.map((e) => `Carries out: ${e.steps.map(describeStep).join('; ')}`);
+      return { ...base, status: rest.left.length ? 'partly' : 'applied', handled: [...read, ...done], left: rest.left, reason: '' };
+    }
+  }
   const lasting = parseStatEffects(card);
   if (lasting.length) handled.push(card.race === 'Equip' ? 'Equip: changes the equipped monster\'s ATK/DEF' : 'Changes ATK/DEF while it\'s on the field');
   const temporary = parseTemporaryBoosts(card);

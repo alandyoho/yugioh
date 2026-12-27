@@ -10,6 +10,8 @@
 
 import { materialsOf, detach } from './xyz.js';
 import { lockedOut } from './lockdown.js';
+import { summonEntryOf } from './negation-reader.js';
+import { matchesFilter } from './card-actions.js';
 
 const SLOTS = [1, 2, 3, 4, 5];
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
@@ -43,11 +45,15 @@ const SUMMON_WORDING = /\bwould (?:be )?(?:Normal |Special |Flip )?Summon|\bWhen
 export function describeSummonResponse(entry) {
   const parts = [];
   if (entry.pay) parts.push(entry.pay === 'half' ? 'pay half your LP' : `pay ${entry.pay} LP`);
+  if (entry.discard) parts.push('discard 1 card');
+  if (entry.tribute) parts.push('Tribute 1 monster');
   if (entry.detach) parts.push(`detach ${entry.detach} material${entry.detach === 1 ? '' : 's'}`);
-  else if (entry.monster) parts.push('send this card to the graveyard');
+  else if (entry.monster && !entry.stays) parts.push('send this card to the graveyard');
+  if (entry.judged) parts.push(`(only ${entry.judged})`);
   if (entry.negate) parts.push('negate the Summon');
   if (entry.destroy === 'all') parts.push('destroy all monsters on the field');
-  else parts.push(`${entry.banish ? 'destroy and banish' : 'destroy'} the monster${entry.minAtk ? ` (${entry.minAtk}+ ATK)` : ''}`);
+  else if (entry.toHand) parts.push("return the monster to its owner's hand");
+  else parts.push(`${entry.banish ? 'destroy and banish' : 'destroy'} the monster${entry.minAtk ? ` (${entry.minAtk}+ ATK)` : ''}${entry.minLevel ? ` (Level ${entry.minLevel} or higher)` : ''}${entry.attributes ? ` (${entry.attributes.join(' or ')})` : ''}`);
   return parts.join(', ');
 }
 
@@ -73,11 +79,20 @@ export function summonsIn(previous, next) {
       if (!old) how = c.specialSummoned || c.isToken || /Fusion|Synchro|XYZ|Xyz|Ritual/.test(c.type || '') ? 'special' : 'normal';
       else if (old.set && !c.defensePosition) how = 'flip';
       if (!how) return;
-      out.push({ board, by: next[role], index: i, id: c.id, name: c.name, how, atk: Number(c.atk) || 0 });
+      out.push({ board, by: next[role], index: i, id: c.id, name: c.name, how, atk: Number(c.atk) || 0, level: Number(c.levelNow || c.level) || 0, ...(c.attribute ? { attribute: c.attribute } : {}) });
     });
   }
   return out;
 }
+
+// The summoned monsters an entry answers.
+export const summonFits = (entry, s) => entry.how.includes(s.how) && (!entry.minAtk || s.atk >= entry.minAtk)
+  && (!entry.minLevel || (s.level || 0) >= entry.minLevel) && (!entry.attributes || entry.attributes.includes(s.attribute));
+const monstersOf = (board) => SLOTS.map((i) => ({ i, c: cardIn((board.m1 || [])[i]) })).filter(({ c }) => exists(c));
+export const summonTributeOptions = (board, entry, self) => (entry && entry.tribute ? monstersOf(board).filter(({ c }) => (!self || c.id !== self.id) && matchesFilter(c, entry.tribute.filter)).map(({ i, c }) => ({ index: i, card: c })) : []);
+export const summonDiscardOptions = (board, entry, self) => (entry && entry.discard ? (board.hand || []).map((c, i) => ({ c, i })).filter(({ c }) => c && (!self || c.id !== self.id) && (!entry.discardFilter || matchesFilter(c, entry.discardFilter))).map(({ i, c }) => ({ index: i, card: c })) : []);
+const payable = (board, entry, card) => (!entry.pay || entry.pay === 'half' || (Number(board.lifePoints) || 0) > entry.pay)
+  && (!entry.tribute || summonTributeOptions(board, entry, card).length) && (!entry.discard || summonDiscardOptions(board, entry, card).length);
 
 // The responder's options: [{ key, card, index, entry }] (entry null: worded for a Summon, not
 // carried out). Only set cards set before this turn.
@@ -89,23 +104,26 @@ export function findSummonResponses({ board, duel, pending, room }) {
     if (!exists(card) || !card.set || !/Trap|Spell/.test(card.type || '')) continue;
     if (duel && card.setTurn != null && card.setTurn === duel.turn) continue;
     if (room && lockedOut(room, card)) continue; // Jinzo, Royal Decree...
-    const entry = SUMMON_RESPONSES[card.name] || null;
+    const found = summonEntryOf(card, SUMMON_RESPONSES) || null;
+    const entry = found && !found.monster ? found : null;
     if (entry) {
-      const fits = pending.summons.filter((s) => entry.how.includes(s.how) && (!entry.minAtk || s.atk >= entry.minAtk));
-      if (!fits.length) continue;
-      if (entry.pay && entry.pay !== 'half' && (Number(board.lifePoints) || 0) <= entry.pay) continue;
+      const fits = pending.summons.filter((s) => summonFits(entry, s));
+      if (!fits.length || (entry.exactlyOne && pending.summons.length !== 1)) continue;
+      if (!payable(board, entry, card)) continue;
       out.push({ key: `st:${i}:${card.id}`, card, index: i, entry });
     } else if (SUMMON_WORDING.test(card.desc || '')) out.push({ key: `st:${i}:${card.id}`, card, index: i, entry: null });
   }
   // Face-up monsters that answer a Summon (Thunder King Rai-Oh).
   for (const i of [1, 2, 3, 4, 5]) {
     const card = cardIn((board.m1 || [])[i]);
-    const entry = exists(card) && !card.set && !card.negated ? SUMMON_RESPONSES[card.name] : null;
+    const entry = exists(card) && !card.set && !card.negated ? summonEntryOf(card, SUMMON_RESPONSES) : null;
     if (!entry || !entry.monster) continue;
     if (room && lockedOut(room, card)) continue; // Skill Drain
-    const fits = pending.summons.filter((s) => entry.how.includes(s.how));
+    const fits = pending.summons.filter((s) => summonFits(entry, s));
     if (!fits.length || (entry.exactlyOne && pending.summons.length !== 1)) continue;
     if (entry.detach && materialsOf(card) < entry.detach) continue;
+    if (!payable(board, entry, card)) continue;
+    if (entry.oncePerTurn && duel && (duel.used || []).some((u) => u && u.key === `xyzResponse:${card.id}` && u.turn === duel.turn)) continue;
     out.push({ key: `m1:${i}:${card.id}`, card, index: i, zone: 'm1', entry });
   }
   return out.sort((a, b) => (a.entry ? 0 : 1) - (b.entry ? 0 : 1));
@@ -146,14 +164,29 @@ const strip = (c) => { const r = leaving(c); for (const k of STRIP) delete r[k];
 
 // Using a response: its costs, paid when it's activated (the card goes to the graveyard, and the
 // LP for the Solemns). Without an entry the card is only flipped face-up.
-export function paySummonResponse({ option, responder }) {
+export function paySummonResponse({ option, responder, discard, tribute }) {
   const r = copy(responder);
   const card = option.card;
   const entry = option.entry;
   if (!entry) { r.st[option.index] = { ...card, set: false }; return r; }
-  if (option.zone === 'm1' && entry.detach) { detach({ board: r, index: option.index, n: entry.detach }); return r; }
+  // Horn of Heaven's Tribute, Wattcancel's discard: the one picked, or the first that fits.
+  const payOthers = () => {
+    if (entry.tribute) {
+      const opts = summonTributeOptions(r, entry, card);
+      const pick = opts.find((o) => o.card.id === (tribute && tribute.id ? tribute.id : tribute)) || opts[0];
+      if (pick) { r.m1[pick.index] = emptySlot(); for (const m of pick.card.xyzMaterials || []) r.graveyard.push(strip(m)); if (!pick.card.isToken) r.graveyard.push(strip(pick.card)); }
+    }
+    if (entry.discard) {
+      const opts = summonDiscardOptions(r, entry, card);
+      const pick = opts.find((o) => o.card.id === (discard && discard.id ? discard.id : discard)) || opts[0];
+      if (pick) { r.hand.splice(r.hand.findIndex((c) => c && c.id === pick.card.id), 1); r.graveyard.push(strip(pick.card)); }
+    }
+  };
+  if (option.zone === 'm1' && entry.detach) { detach({ board: r, index: option.index, n: entry.detach }); payOthers(); return r; }
+  if (option.zone === 'm1' && entry.stays) { payOthers(); return r; }
   if (option.zone === 'm1') r.m1[option.index] = emptySlot(); else r.st[option.index] = emptySlot();
   r.graveyard.push(strip(card));
+  payOthers();
   const lp = Number(r.lifePoints) || 0;
   if (entry.pay) r.lifePoints = Math.max(0, lp - (entry.pay === 'half' ? Math.floor(lp / 2) : entry.pay));
   return r;
@@ -179,9 +212,12 @@ export function resolveSummonResponse({ entry, responder, summoner, pending, nam
     for (const b of [s, r]) for (const i of SLOTS) remove(b, i);
   } else {
     for (const sm of pending.summons) {
-      if (!entry.how.includes(sm.how) || (entry.minAtk && sm.atk < entry.minAtk)) continue;
+      if (!summonFits(entry, sm)) continue;
       const c = cardIn(s.m1[sm.index]);
-      if (exists(c) && c.id === sm.id) remove(s, sm.index);
+      if (!(exists(c) && c.id === sm.id)) continue;
+      // Forced Back: "negate the Normal Summon or Flip Summon of a monster and return it to its owner's hand".
+      if (entry.toHand && !c.isToken && !/Fusion|Synchro|XYZ/.test(c.type || '')) { s.m1[sm.index] = emptySlot(); ownerPile(c, s).hand.push(strip(c)); destroyed.push(c.name); continue; }
+      remove(s, sm.index);
     }
   }
   return { responder: r, summoner: s, destroyed };
@@ -193,12 +229,13 @@ export function summonLink({ option, by, board, pending, turn }) {
   return {
     by, board, kind: option.zone === 'm1' ? 'monster' : 'trap', name: option.card.name, id: option.card.id, zone: option.zone === 'm1' ? 'monsters' : 'spelltraps', index: option.index,
     at: Math.max(Date.now(), (pending.at || 0) + 1), turn, response: option.card.name, summon: pending, chain: [],
+    ...(option.entry && !SUMMON_RESPONSES[option.card.name] ? { readEntry: (({ others, ...e }) => e)(option.entry) } : {}),
   };
 }
 
 // Uses one option and resolves it at once: { responder, summoner, destroyed, paid }.
-export function applySummonResponse({ option, responder, summoner, pending, names }) {
-  const paid = paySummonResponse({ option, responder });
+export function applySummonResponse({ option, responder, summoner, pending, names, discard, tribute }) {
+  const paid = paySummonResponse({ option, responder, discard, tribute });
   if (!option.entry) return { responder: paid, summoner: copy(summoner), destroyed: [], paid: 0 };
   const r = resolveSummonResponse({ entry: option.entry, responder: paid, summoner, pending, names });
   return { ...r, paid: (Number(responder.lifePoints) || 0) - (Number(paid.lifePoints) || 0) };

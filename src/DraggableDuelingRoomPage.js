@@ -15,10 +15,10 @@ import BattleDialog from "./DuelingRoomPageComponents/BattleDialog"
 import AttackResponse from "./DuelingRoomPageComponents/AttackResponse"
 import SummonResponse from "./DuelingRoomPageComponents/SummonResponse"
 import ActivationResponse from "./DuelingRoomPageComponents/ActivationResponse"
-import { findActivationResponses, payResponse, linkFor, activationKind, unanswerable, discardFits, chainEffects } from "../server/shared/activation-responses"
+import { findActivationResponses, payResponse, linkFor, activationKind, unanswerable, discardFits, chainEffects, tributeOptions, banishOptions } from "../server/shared/activation-responses"
 import { lockedOut } from "../server/shared/lockdown"
 import { resolveUpkeep, upkeepOptions } from "../server/shared/upkeep"
-import { findSummonResponses, paySummonResponse, summonLink } from "../server/shared/summon-responses"
+import { findSummonResponses, paySummonResponse, summonLink, summonTributeOptions, summonDiscardOptions } from "../server/shared/summon-responses"
 import { lockProblems, effectActions, NAME_LOCK } from "../server/shared/turn-locks"
 import { handTrapProblem, handTrapLock, maxxDraws } from "../server/shared/hand-traps"
 import { swapProblem, swappable, choiceFor } from "../server/shared/creature-swap"
@@ -2069,8 +2069,15 @@ class DraggableDuelingRoomPage extends Component {
             if (i == null || i < 0 || !hand[i]) return
             discard = hand[i]
         }
+        let tribute = null
+        if (entry && entry.tribute) {
+            const opts = tributeOptions(this.state[thisBoard], entry, option.card)
+            const i = opts.length === 1 ? 0 : await this.askChoice(option.card.name, "Tribute which monster?", opts.map(o => o.card.name))
+            if (i == null || i < 0 || !opts[i]) return
+            tribute = opts[i].card
+        }
         if (entry && entry.banishFromGY) {
-            const options = (this.state[thisBoard].graveyard || []).map((c, i) => ({ key: `gy:${i}:${c.id}`, card: c, zone: "graveyard", index: i, side: "mine" }))
+            const options = banishOptions(this.state[thisBoard], entry).map(({ c, i }) => ({ key: `gy:${i}:${c.id}`, card: c, zone: "graveyard", index: i, side: "mine" }))
             const keys = await this.pickCards({ title: option.card.name, question: `Banish ${entry.banishFromGY} cards from your graveyard`, options, n: entry.banishFromGY, upTo: false })
             if (!keys) return
             banish = options.filter(o => keys.includes(o.key)).map(o => o.card.id)
@@ -2101,7 +2108,7 @@ class DraggableDuelingRoomPage extends Component {
         }
         this.setState({ answeringActivation: true })
         try {
-            const paid = payResponse({ option, responder: this.state[thisBoard], discard, banish })
+            const paid = payResponse({ option, responder: this.state[thisBoard], discard, banish, tribute })
             const fields = {}
             for (const key of ["m1", "st", "hand", "graveyard", "banishedZone", "lifePoints"]) fields[`${thisBoard}.${key}`] = paid[key]
             if (option.entry) fields["duel.pendingActivation"] = linkFor({ option, by: me, board: thisBoard, turn: duel.turn, under: p })
@@ -2141,12 +2148,29 @@ class DraggableDuelingRoomPage extends Component {
         const { duel, thisBoard } = this.state
         const pending = duel && duel.pendingSummon
         if (!pending || this.state.answeringSummon) return
+        const entry = option.entry
+        // A condition the app doesn't check ("while you control a Level 7 or higher Normal Monster"): the player does.
+        if (entry && entry.judged && (await this.askChoice(option.card.name, `This can only be used ${entry.judged}. Is that so?`, ["Yes", "No"])) !== 0) return
+        let tribute = null
+        let discard = null
+        if (entry && entry.tribute) {
+            const opts = summonTributeOptions(this.state[thisBoard], entry, option.card)
+            const i = opts.length === 1 ? 0 : await this.askChoice(option.card.name, "Tribute which monster?", opts.map(o => o.card.name))
+            if (i == null || i < 0 || !opts[i]) return
+            tribute = opts[i].card
+        }
+        if (entry && entry.discard) {
+            const opts = summonDiscardOptions(this.state[thisBoard], entry, option.card)
+            const i = opts.length === 1 ? 0 : await this.askChoice(option.card.name, "Discard which card?", opts.map(o => o.card.name))
+            if (i == null || i < 0 || !opts[i]) return
+            discard = opts[i].card
+        }
         this.setState({ answeringSummon: true })
         try {
             const me = this.props.user.username
-            const paid = paySummonResponse({ option, responder: this.state[thisBoard] })
+            const paid = paySummonResponse({ option, responder: this.state[thisBoard], discard, tribute })
             const fields = {}
-            for (const key of ["st", "m1", "graveyard", "lifePoints"]) fields[`${thisBoard}.${key}`] = paid[key]
+            for (const key of ["st", "m1", "graveyard", "lifePoints", "hand"]) fields[`${thisBoard}.${key}`] = paid[key]
             fields["duel.pendingSummon"] = null
             if (option.entry) fields["duel.pendingActivation"] = summonLink({ option, by: me, board: thisBoard, pending, turn: duel.turn })
             else fields["duel.event"] = { by: me, kind: "summonResponse", name: option.card.name, destroyed: [] }
