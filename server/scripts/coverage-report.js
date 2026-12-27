@@ -34,6 +34,7 @@ import { DEFENSE_AFTER_ATTACK, TO_ATTACK_WHEN_ATTACKED, ATTACK_LOCK, END_SWEEP, 
 import { LEVEL_WHILE_DEFENSE, FIELD_BARRIER, GIVE_UP_DRAW, BANISH_LOCKS, SPELL_SHIELD, SIMOCHI } from '../shared/card-actions.js';
 // Rules the duel screen and the server carry out from the card's own text (Double Coston, Road
 // Synchron, Shine Knight, Goblin Attack Force).
+const DEFENSE_SELF_DESTROY = /^If this card is in face-up Defense Position, destroy (?:it|this card)\.?$/i; // src/rules.js applyDefenseSelfDestroy
 const TRIBUTE_COUNT = /^This card cannot be Normal Summoned or Set except by Tributing (?:\d|one|two|three) monsters\.?$/i; // src/utils/tribute.js tributesNeeded
 const TWO_TRIBUTES = /can be treated as 2 Tributes for the Tribute Summon of an? (?:DARK|LIGHT|WATER|FIRE|EARTH|WIND|[A-Z][a-z-]+?)(?:-Type)? monster/i;
 const SYNCHRO_LEVEL_DOWN = /When using this card as Synchro Material for the Synchro Summon of a monster other than "[^"]+", reduce this card's Level by \d+/i;
@@ -268,7 +269,7 @@ export function coverageOf(card) {
     // Call of the Haunted, Limit Reverse: the tie to the summoned monster (step.bond).
     if (actions.effects.some((e) => e.steps.some((st) => st.bond)) && /^When (?:this card leaves the field|this card is destroyed|the target is destroyed|that monster is destroyed|the target leaves the field|that monster leaves the field), destroy (?:the target|that monster|this card|it)\.?$/i.test(s)) return true;
     if (BANISH_LOCKS.some(([re]) => re.test(s)) || SPELL_SHIELD.test(s) || SIMOCHI.test(s) || /^Monsters your opponent controls cannot change their battle positions\.?$/i.test(s) || /^This card cannot activate the following effects the turn it is Special Summoned\.?$/i.test(s)) return true;
-    if ([TWO_TRIBUTES, TRIBUTE_COUNT, SYNCHRO_LEVEL_DOWN, LEVEL_WHILE_DEFENSE, POSITION_LOCK_NEXT_TURN, LEVEL_UP_AFTER_ATTACK, SENT_END_OF_SUMMON_TURN, DEFENSE_DESTROYS_BOTH, FIELD_BARRIER, GIVE_UP_DRAW].some((re) => re.test(s))) return true;
+    if ([TWO_TRIBUTES, TRIBUTE_COUNT, DEFENSE_SELF_DESTROY, SYNCHRO_LEVEL_DOWN, LEVEL_WHILE_DEFENSE, POSITION_LOCK_NEXT_TURN, LEVEL_UP_AFTER_ATTACK, SENT_END_OF_SUMMON_TURN, DEFENSE_DESTROYS_BOTH, FIELD_BARRIER, GIVE_UP_DRAW].some((re) => re.test(s))) return true;
     if (endPhaseReturn({ desc: s }) === 'opponent') return true;
     // The server's end-of-Battle-Phase rule (src/rules.js CLEARS_AFTER_BATTLE).
     if (/^At the end of the Battle Phase, if this card battled, remove all [A-Za-z -]*Counters? (?:on|from) (?:it|this card)\.?$/i.test(s)) return true;
