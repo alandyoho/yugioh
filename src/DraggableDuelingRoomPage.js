@@ -1,5 +1,5 @@
 import React, { Component } from "react"
-import { StyleSheet, View, Dimensions, AppState, Image, Text, Animated, ImageBackground, ActivityIndicator, Alert, Platform, FlatList as RNFlatList, ScrollView as RNScrollView, TouchableOpacity as RNTouchableOpacity } from 'react-native';
+import { StyleSheet, View, Dimensions, AppState, Image, Text, Animated, ImageBackground, ActivityIndicator, Alert, FlatList as RNFlatList, ScrollView as RNScrollView, TouchableOpacity as RNTouchableOpacity } from 'react-native';
 import showActionSheet from './utils/showActionSheet';
 import { FadeScaleImage, FadeScaleText, DraggableCardInHand, DraggableCardInPopup, DraggableCardOnField, RequestAccessToOpponentGraveyardPopup } from "./ComplexComponents"
 import { connect } from 'react-redux';
@@ -38,6 +38,8 @@ import { boardNeedsProblem, attackStepProblem, parseActions, isGemini, describeS
 import { findTriggers } from "../server/shared/triggers"
 import { withTokenPictures, boardTokenPicture } from "./utils/tokens"
 import ActionPickDialog from "./DuelingRoomPageComponents/ActionPickDialog"
+import NamePickDialog from "./DuelingRoomPageComponents/NamePickDialog"
+import searchCards from "./api/searchCards"
 import EquipDialog from "./DuelingRoomPageComponents/EquipDialog"
 import PickCardsDialog from "./DuelingRoomPageComponents/PickCardsDialog"
 import ReplayDialog from "./DuelingRoomPageComponents/ReplayDialog"
@@ -761,8 +763,19 @@ class DraggableDuelingRoomPage extends Component {
                 // Gishki Diviner, Archfiend's Oath, Alsei, Mind Crush: declare a card name; the server
                 // looks at the top of your Deck or your opponent's hand (server/src/special-effects.js).
                 if (step.do === "declareName") {
-                    const where = step.where === "top" ? "the top card of your Deck" : `${this.props.user.username === this.state.host ? this.state.opponent : this.state.host}'s hand`
-                    const declaredName = await this.askText(card.name, `Declare 1 card name (it's checked against ${where}). Type it exactly as it's printed.`)
+                    const them = this.props.user.username === this.state.host ? this.state.opponent : this.state.host
+                    let declaredName
+                    if (step.where === "top") {
+                        // Only a card still in your Deck can be the top card: its names, A to Z.
+                        const got = await this.deckOp("get")
+                        const counts = new Map()
+                        for (const c of (got && got.mainDeck) || []) if (c && c.name) counts.set(c.name, (counts.get(c.name) || 0) + 1)
+                        const names = [...counts].sort((a, b) => a[0].localeCompare(b[0])).map(([name, count]) => ({ name, count }))
+                        if (!names.length) throw stop("Your Deck is empty.")
+                        declaredName = await this.askName({ title: card.name, question: "Declare a card name. If the top card of your Deck has it, you add it to your hand.", names })
+                    } else {
+                        declaredName = await this.askName({ title: card.name, question: `Declare a card name. If ${them} has it in their hand, they discard every copy; if not, you discard 1 card at random.`, search: this.searchNames })
+                    }
                     if (!declaredName) throw stop("No card name was declared.")
                     const seen = (b) => JSON.stringify([(b.hand || []).length, (b.graveyard || []).length, b.deckCount])
                     const before = [seen(mine), seen(theirs)].join("|")
@@ -2245,7 +2258,7 @@ class DraggableDuelingRoomPage extends Component {
         const d = (s.duel && !s.duel.result && s.duel) || {}
         return !!((d.pendingActivation && d.pendingActivation.by !== me) || (d.pendingSummon && d.pendingSummon.by !== me)
             || (!exceptAttack && d.pendingAttack && (d.pendingAttack.by !== me || d.pendingAttack.status === "damageStep"))
-            || s.reveal || s.actionPick || s.equipPick || s.boostPick || s.examinePopupVisible || s.mainDeckPopupVisible || s.graveyardPopupVisible
+            || s.reveal || s.actionPick || s.namePick || s.equipPick || s.boostPick || s.examinePopupVisible || s.mainDeckPopupVisible || s.graveyardPopupVisible
             || s.banishedZonePopupVisible || s.extraDeckPopupVisible)
     }
     componentDidUpdate(prevProps, prevState) {
@@ -2268,7 +2281,7 @@ class DraggableDuelingRoomPage extends Component {
     // closed, like the card reveal.
     otherWindowOpen = () => {
         const s = this.state
-        return !!(s.examinePopupVisible || s.mainDeckPopupVisible || s.graveyardPopupVisible || s.banishedZonePopupVisible || s.extraDeckPopupVisible || s.actionPick || s.equipPick || s.boostPick)
+        return !!(s.examinePopupVisible || s.mainDeckPopupVisible || s.graveyardPopupVisible || s.banishedZonePopupVisible || s.extraDeckPopupVisible || s.actionPick || s.namePick || s.equipPick || s.boostPick)
     }
     // Whether a response window is waiting for this player's answer.
     responseForMe = () => {
@@ -2321,20 +2334,21 @@ class DraggableDuelingRoomPage extends Component {
         await this.dialogsSettled()
         return this.askChoiceNow(title, message, answers)
     }
-    // A line of text from the player (declaring a card name): iOS's text alert, or the browser's prompt.
-    askText = async (title, message) => {
+    // Declaring a card name: picked from a list (NamePickDialog): names given, or found by search.
+    askName = async (props) => {
         await this.dialogsSettled()
-        return this.prompt(() => new Promise(resolve => {
-            if (Platform.OS === "ios") {
-                Alert.prompt(title, message, [
-                    { text: "Cancel", style: "cancel", onPress: () => resolve(null) },
-                    { text: "Declare", onPress: (value) => resolve(value && value.trim() ? value.trim() : null) },
-                ], "plain-text")
-            } else if (typeof window !== "undefined" && window.prompt) {
-                const value = window.prompt(`${title}\n\n${message}`)
-                resolve(value && value.trim() ? value.trim() : null)
-            } else resolve(null)
-        }))
+        return this.prompt(() => new Promise(resolve => this.setState({ namePick: { ...props, resolve } })), () => this.setState({ namePick: null }))
+    }
+    endNamePick = (name) => {
+        const pick = this.state.namePick
+        this.setState({ namePick: null })
+        if (pick) pick.resolve(name)
+    }
+    // Every card name, for Mind Crush (the card library's search), A to Z among the matches.
+    searchNames = async (text) => {
+        const { data } = await searchCards({ name: text, limit: 40 })
+        const names = [...new Set(Object.values(data || {}).map(c => c && c.name).filter(Boolean))]
+        return names.map(name => ({ name }))
     }
     askChoiceNow = (title, message, answers) => this.prompt(() => new Promise(resolve => {
         Alert.alert(title, message, [
@@ -4511,6 +4525,13 @@ class DraggableDuelingRoomPage extends Component {
                         opponentName={(this.state.opponentData && this.state.opponentData.username) || "Your opponent"}
                         onEquip={this.finishEquip}
                         onCancel={() => this.setState({ equipPick: null })} />}
+                    {boardsRetrieved && this.state.namePick && <NamePickDialog
+                        title={this.state.namePick.title}
+                        question={this.state.namePick.question}
+                        names={this.state.namePick.names}
+                        search={this.state.namePick.search}
+                        onDone={name => this.endNamePick(name)}
+                        onCancel={() => this.endNamePick(null)} />}
                     {boardsRetrieved && this.state.actionPick && <ActionPickDialog
                         title={this.state.actionPick.title}
                         question={this.state.actionPick.question}
