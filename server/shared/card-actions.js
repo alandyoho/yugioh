@@ -485,6 +485,8 @@ function plainClause(c, target) {
     if (!rest || Array.isArray(rest)) return null;
     return [{ do: 'needCounters', n: (NUMBERS[m[2].toLowerCase()] || Number(m[2])), cost: true }, { ...rest, cost: true }];
   }
+  if ((m = c.match(/^toss ⟦coin:(\d+):(\d+)⟧$/))) return { do: 'coin', times: Number(m[1]), atLeast: Number(m[2]) };
+  if ((m = c.match(/^toss ⟦die:([\d,]+)⟧$/))) return { do: 'die', unless: m[1].split(',').map(Number) };
   // "detach 1 material from this card" (an Xyz Monster's cost)
   if ((m = c.match(new RegExp(`^detach ${COUNT} (?:Xyz )?materials? from this card$`, 'i')))) return { do: 'detach', n: NUMBERS[m[1].toLowerCase()], cost: true };
   // Xyz Energy: "Detach 1 Xyz Material you control": from any Xyz Monster of yours.
@@ -1189,6 +1191,16 @@ export function endPhaseReturn(card) {
 
 // A step in words, with what it does to the monster afterwards.
 // Without the double space an empty "from" leaves (the monster it battled).
+// A coin toss or die roll: { ok, result } (result in words, for the log).
+export function tossFor(step, random = Math.random) {
+  if (step.do === 'coin') {
+    const heads = Array.from({ length: step.times }, () => random() < 0.5);
+    const n = heads.filter(Boolean).length;
+    return { ok: n >= step.atLeast, result: step.times === 1 ? (n ? 'Heads' : 'Tails') : `${n} of ${step.times} heads` };
+  }
+  const roll = 1 + Math.floor(random() * 6);
+  return { ok: !step.unless.includes(roll), result: `Rolled a ${roll}` };
+}
 export const describeStep = (...args) => describeStepText(...args).replace(/ {2,}/g, ' ').replace(/ ([,.])/g, '$1').trim();
 function describeStepText(step) {
   let s = describeStepOnly(step);
@@ -1255,6 +1267,19 @@ export function parseActions(card) {
     (all, s, n, what, verb, it) => `${s === 'S' ? 'T' : 't'}arget ${n} ${what.replace(/ on (your opponent's|their) side of the field\b/i, ' your opponent controls').replace(/ on your side of the field\b/i, ' you control')}; ${verb} ${it === 'them' ? 'those targets' : 'that target'}`);
   // "monster you currently control" (Magical Android): counted when the effect resolves, as always.
   text = text.replace(/\b(you|your opponent) currently (control|controls)\b/gi, '$1 $2');
+  // Coin tosses (the app tosses and logs it; heads is calling it right): Time Wizard "toss a coin
+  // and call it. If you call it right, ..."; Barrel Dragon "toss a coin 3 times and destroy it if
+  // at least 2 of the results are heads"; Twin-Barrel Dragon "toss a coin twice, and if the
+  // result is 2 Heads, destroy it"; Snipe Hunter "roll a six-sided die, and destroy that target
+  // unless you roll a 1 or 6". The "call it wrong" part is left to the player.
+  text = text
+    .replace(/\btoss a coin and call (?:it|heads or tails)\.\s*If you call it right,\s*/gi, 'toss ⟦coin:1:1⟧; ')
+    .replace(/\btoss a coin (\d|twice|three times)(?: times)?,? and (destroy (?:it|that target|them))(?: if at least (\d) of the results are heads)/gi,
+      (all, n, act, k) => `toss ⟦coin:${({ twice: 2, 'three times': 3 })[n] || n}:${k}⟧; ${act}`)
+    .replace(/\btoss a coin (\d|twice|three times)(?: times)?,? and if the result is (\d) Heads,\s*/gi,
+      (all, n, k) => `toss ⟦coin:${({ twice: 2, 'three times': 3 })[n] || n}:${k}⟧; `)
+    .replace(/\broll a six-sided die,? and (destroy (?:it|that target)) unless you roll a (\d)(?: or (\d))?/gi,
+      (all, act, a, b) => `toss ⟦die:${[a, b].filter(Boolean).join(',')}⟧; ${act}`);
   text = text.replace(/\(from your (hand|GY|Graveyard)(?: or (?:GY|Graveyard|hand))?\)/gi, (m) => ` ⟨${/hand/i.test(m) ? 'hand' : ''}${/GY|Graveyard/i.test(m) ? 'gy' : ''}⟩ `)
     .replace(/\([^)]*\)/g, ' ').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim();
   // A Summon procedure ("Must first be Special Summoned (from your hand) by banishing 1 LIGHT and 1
@@ -1686,6 +1711,8 @@ function describeFrom(pick) {
   return `from ${whose} ${zones.join(' or ')}`;
 }
 function describeStepOnly(step) {
+  if (step.do === 'coin') return `Toss a coin${step.times > 1 ? ` ${step.times} times` : ''} (${step.times === 1 ? 'heads' : `${step.atLeast} or more heads`} goes on)${step.result ? `: ${step.result}` : ''}`;
+  if (step.do === 'die') return `Roll a die (a ${step.unless.join(' or ')} stops it)${step.result ? `: ${step.result}` : ''}`;
   if (step.do === 'selfNoAttack') return "This card can't attack this turn";
   if (step.do === 'attackDirect') return step.pick && step.pick.self ? 'This card can attack directly this turn' : `${describeWhich(step.pick)} ${describeFrom(step.pick)} can attack directly this turn`;
   if (step.do === 'negateAttack') return 'Negate the attack';
