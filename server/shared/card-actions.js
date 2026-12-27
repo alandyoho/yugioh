@@ -1336,7 +1336,7 @@ export function colonTrigger(sentence) {
     .replace(/^((?:When|If) this card inflicts (?:Battle Damage|battle damage) to (?:your opponent's Life Points|your opponent)(?: (?:by|with) a direct attack| by direct attack)?), (?!you can\b)(.)/i, (all, head, c) => `${head}: ${c.toUpperCase()}`).replace(/^((?:When|If) this card is (?:destroyed|sent to the (?:GY|Graveyard))[^,:;"]*?), (?!you can\b)(?=(?:inflict|destroy|draw|special summon|add|target|select|return|send|banish|gain|place|shuffle|take|both|each|your opponent|change)\b)(.)/i, (all, head, c) => `${head}: ${c.toUpperCase()}`);
 }
 // The fields an effect keeps from triggerOf's answer.
-export const triggerFields = (when) => (when ? Object.fromEntries(Object.entries(when).filter(([k, v]) => v && ['trigger', 'how', 'theirTurn', 'fromField', 'cause', 'byOpponent', 'fromHand', 'fromDeck', 'direct', 'race', 'phase', 'turn', 'killed', 'battledThisTurn', 'selfNormal', 'noNormal', 'attacked', 'races', 'survived', 'onMonster'].includes(k))) : {});
+export const triggerFields = (when) => (when ? Object.fromEntries(Object.entries(when).filter(([k, v]) => v && ['trigger', 'how', 'theirTurn', 'fromField', 'cause', 'byOpponent', 'fromHand', 'fromDeck', 'direct', 'race', 'phase', 'turn', 'killed', 'battledThisTurn', 'selfNormal', 'noNormal', 'attacked', 'races', 'survived', 'onMonster', 'destroyed'].includes(k))) : {});
 // "When this face-up card on the field is sent to the Graveyard (unless it was attacked while
 // face-down and destroyed by battle), you can draw 1 card" (Poison Draw Frog, Vylon Segment,
 // Castle of Dragon Souls): read as "When this card is sent from the field to the Graveyard: ...".
@@ -1808,6 +1808,14 @@ export function parseActions(card) {
         // Don Zaloog: "When this card inflicts battle damage to your opponent: You can activate 1 of these effects."
         // choice: the bullets of one "activate 1 of these effects" share it; only 1 of them is used.
         effects.push({ text: unmark(`${chooser} ● ${bullet}`), steps: got.steps, note, from: usedFrom(`${chooser} ${bullet}`, card), choice: unmark(chooser), ...triggerFields(triggerOf(chooser)), ...(eachOnce ? { whileUp: `each:${bullets.indexOf(bullet)}` } : {}) });
+        // The lead sentence's "Once per turn" and timing are the bullets' (one use between them).
+        const made = effects[effects.length - 1];
+        const lead = chooser.replace(/[⟦⟨][^⟧⟩]*[⟧⟩]/g, '').trim();
+        if (/^Once per turn\b/i.test(lead) && !made.limit) made.limit = { per: 'turn', shared: 'choice' };
+        const timing = timingOf(lead);
+        if (timing && !made.timing) made.timing = timing;
+        const turnNeeds = turnNeedsOf(lead);
+        if (turnNeeds && !made.turnNeeds) made.turnNeeds = turnNeeds;
         if (note) left.push(note);
       } else left.push(`● ${bullet}`);
     }
@@ -2497,7 +2505,7 @@ const FIELD_BARRIER_UP = (boards) => ['mine', 'theirs'].some((side) => ((boards[
 export const FIELD_ONLY = ['positionLockUntil', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'setStats', 'attackTwiceTurn', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
 const leaving = (card) => {
   const out = { ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 };
-  delete out.equippedTo; delete out.setTurn; delete out.xyzMaterials; delete out.controlTaken;
+  delete out.equippedTo; delete out.setTurn; delete out.xyzMaterials; delete out.controlTaken; delete out.destroyedTurn;
   for (const key of FIELD_ONLY) delete out[key];
   return out;
 };
@@ -2918,7 +2926,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       continue;
     }
     if (step.to === 'hand') boards[owner].hand.push(leaving(card));
-    else if (step.to === 'graveyard') boards[owner].graveyard.push(leaving(card));
+    else if (step.to === 'graveyard') boards[owner].graveyard.push(step.destroy && card.exists !== false ? { ...leaving(card), destroyedTurn: turn || true } : leaving(card));
     else if (step.to === 'banished') boards[owner].banishedZone.push({ ...leaving(card), ...(step.returnAt === 'secondStandby' && turn ? { returnsToHand: { turn: turn + 4 } } : {}),
       ...(step.comesBack ? { comesBack: { when: step.comesBack.when, afterTurn: turn || 0, owner: card.user || me, position: step.comesBack.keepPosition && card.defensePosition ? 'defense' : 'attack' } } : {}) });
     else if (step.to === 'deck') { if (!card.isToken) toDeck.push({ side: owner, card: leaving(card), ...(step.top ? { top: true } : {}) }); }

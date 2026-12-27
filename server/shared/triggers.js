@@ -131,8 +131,11 @@ export function findTriggers(before, after, { me, board }) {
     const byOpponent = cause === 'battle' || madeBy(after, me) === 'opponent';
     const battled = cause === 'battle' ? battledWith(card.id) : null;
     const missed = costs.has(card.id) || (fromField && summoned);
+    // "If this card is destroyed and sent to the GY": by battle, or marked when a card or rule
+    // destroyed it (card.destroyedTurn); sent any other way (Tributed, as a cost) it isn't.
+    const destroyed = fromField && (cause === 'battle' || (card.destroyedTurn != null && (card.destroyedTurn === true || card.destroyedTurn === (after.duel && after.duel.turn))));
     add(card, 'graveyard', { zone: 'graveyard', index, ...(battled ? { battled } : {}) }, cause === 'battle' && fromField ? 'was destroyed by battle' : 'was sent to the graveyard',
-      (e) => (!e.fromField || fromField) && (!e.cause || (fromField && e.cause === cause)) && (!e.byOpponent || byOpponent)
+      (e) => (!e.fromField || fromField) && (!e.destroyed || destroyed) && (!e.cause || (fromField && e.cause === cause)) && (!e.byOpponent || byOpponent)
         && (!e.fromHand || fromHand) && (!e.fromDeck || fromDeck) && !(missed && optionalWhen(e)));
     // Face-down and attacked: the attack flipped it face-up before destroying it, so its FLIP
     // effect still activates, from the graveyard (Man-Eater Bug). Destroyed while face-down by a

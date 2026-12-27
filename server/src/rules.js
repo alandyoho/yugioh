@@ -136,14 +136,16 @@ export function applyEquipRule(next) {
       result = { ...result, [boardName]: { ...here, st } };
       const { equippedTo, ...rest } = card;
       const owner = result[ownerBoard] || {};
-      result = { ...result, [ownerBoard]: { ...owner, graveyard: [...(owner.graveyard || []), { ...rest, exists: false, set: false, defensePosition: false }] } };
+      result = { ...result, [ownerBoard]: { ...owner, graveyard: [...(owner.graveyard || []), { ...rest, exists: false, set: false, defensePosition: false, destroyedTurn: destroyedIn(result) }] } };
     });
   }
   return result;
 }
 
 const ownerOf = (doc, card, fallback) => (card && card.user && card.user === doc.opponent ? 'guestBoard' : card && card.user && card.user === doc.host ? 'hostBoard' : fallback);
-const gone = (card) => { const { equippedTo, banishWhenLeaves, xyzMaterials, ...rest } = card; return { ...rest, exists: false, set: false, defensePosition: false }; };
+const gone = (card) => { const { equippedTo, banishWhenLeaves, xyzMaterials, destroyedTurn, ...rest } = card; return { ...rest, exists: false, set: false, defensePosition: false }; };
+// Destroyed (not just sent): "If this card is destroyed and sent to the GY" triggers read it (shared/triggers.js).
+const destroyedIn = (room) => (room && room.duel && room.duel.turn) || true;
 
 // A card tied to the monster its effect Special Summoned (card.equippedTo with bond: true, set by
 // the duel screen for Call of the Haunted, Premature Burial, Limit Reverse): when the card leaves
@@ -173,7 +175,7 @@ export function applyBondRule(previous, next) {
       // A monster that's banished when it leaves the field goes there instead.
       const updated = target.banishWhenLeaves
         ? { ...owner, banishedZone: [...(owner.banishedZone || []), gone(target)], graveyard: [...(owner.graveyard || []), ...materials] }
-        : { ...owner, graveyard: [...(owner.graveyard || []), gone(target), ...materials] };
+        : { ...owner, graveyard: [...(owner.graveyard || []), { ...gone(target), destroyedTurn: destroyedIn(result) }, ...materials] };
       result = { ...result, [ownerBoard]: updated };
     });
   }
@@ -200,12 +202,12 @@ export function applyDefenseDestroysBoth(next) {
       m1[to.index] = { card: { defenseMode: false, exists: false } };
       result = { ...result, [to.board]: { ...result[to.board], m1 } };
       const tOwner = ownerOf(result, target, to.board);
-      result = { ...result, [tOwner]: { ...result[tOwner], graveyard: [...(result[tOwner].graveyard || []), gone(target), ...(target.xyzMaterials || []).map(gone)] } };
+      result = { ...result, [tOwner]: { ...result[tOwner], graveyard: [...(result[tOwner].graveyard || []), { ...gone(target), destroyedTurn: destroyedIn(result) }, ...(target.xyzMaterials || []).map(gone)] } };
       const here = [...result[boardName].st];
       here[i] = { card: { defenseMode: false, exists: false } };
       result = { ...result, [boardName]: { ...result[boardName], st: here } };
       const cOwner = ownerOf(result, card, boardName);
-      result = { ...result, [cOwner]: { ...result[cOwner], graveyard: [...(result[cOwner].graveyard || []), gone(card)] } };
+      result = { ...result, [cOwner]: { ...result[cOwner], graveyard: [...(result[cOwner].graveyard || []), { ...gone(card), destroyedTurn: destroyedIn(result) }] } };
     });
   }
   return result;
@@ -227,7 +229,7 @@ export function applyDefenseSelfDestroy(next) {
       row[i] = { card: { defenseMode: false, exists: false } };
       result = { ...result, [boardName]: { ...result[boardName], m1: row } };
       const owner = ownerOf(result, card, boardName);
-      result = { ...result, [owner]: { ...result[owner], graveyard: [...(result[owner].graveyard || []), gone(card), ...(card.xyzMaterials || []).map(gone)] } };
+      result = { ...result, [owner]: { ...result[owner], graveyard: [...(result[owner].graveyard || []), { ...gone(card), destroyedTurn: destroyedIn(result) }, ...(card.xyzMaterials || []).map(gone)] } };
       const by = boardName === 'hostBoard' ? result.host : result.opponent;
       if (result.duel) {
         const ev = result.duel.event;
@@ -722,7 +724,7 @@ export function applyDependsRule(previous, next) {
       out = { ...out, [board]: { ...out[board], m1 } };
       const owner = ownerOf(card, board);
       const { controlTaken, controlUntil, noPositionTurn, ...rest } = card;
-      out = { ...out, [owner]: { ...out[owner], graveyard: [...((out[owner] && out[owner].graveyard) || []), { ...rest, exists: false, set: false, defensePosition: false }] } };
+      out = { ...out, [owner]: { ...out[owner], graveyard: [...((out[owner] && out[owner].graveyard) || []), { ...rest, exists: false, set: false, defensePosition: false, destroyedTurn: destroyedIn(out) }] } };
     });
   }
   // The monsters that battled this turn (duel.battled: { turn, ids }): both monsters of each attack
