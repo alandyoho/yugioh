@@ -244,6 +244,9 @@ const EVENTS = {
     const who = targets.length === 1 ? targets[0] : `${targets.slice(0, -1).join(', ')} and ${targets.at(-1)}`;
     return `${by} used ${e.name.slice(0, 80)}: ${who} ${targets.length === 1 ? change : change.replace(/\bgains\b/g, 'gain').replace(/\bloses\b/g, 'lose')} ${UNTIL_TEXT[e.until]}.`;
   },
+  // Number 96: Dark Mist: { name, target, self, atk }.
+  halved: (by, e) => (typeof e.name === 'string' && typeof e.target === 'string' && typeof e.self === 'string' && Number(e.atk) > 0
+    ? `${by} used ${e.name.slice(0, 80)}: ${e.target.slice(0, 80)}'s ATK was halved (-${Number(e.atk)}), and ${e.self.slice(0, 80)} gained ${Number(e.atk)} ATK.` : null),
   undo: (by) => `${by} took back their last move.`,
   declined: (by, e) => (['hand', 'graveyard'].includes(e.zone) ? `${by} declined to show their ${e.zone}.` : null),
   equipped: (by, e) => typeof e.name === 'string' && typeof e.target === 'string'
