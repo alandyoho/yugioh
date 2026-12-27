@@ -155,3 +155,18 @@ test('A bare quoted name is that card; an archetype is followed by its kind', as
   const synchron = A.parseWhich('1 "Synchron" Tuner').filter;
   assert.equal(!!synchron.exactName, false);
 });
+
+test('The duel log says when a card misses the timing', async () => {
+  const { applyMissedTimingNotes } = await import('../src/rules.js');
+  const frog = { id: 46239604, name: 'Dupe Frog', type: 'Effect Monster', exists: true, user: 'yugi',
+    desc: 'This card\'s name becomes "Des Frog" while it is on the field. Monsters your opponent controls cannot target monsters for attacks, except this one. When this card is sent from the field to the Graveyard: You can add 1 "Frog" monster from your Deck or Graveyard to your hand, except "Dupe Frog".' };
+  const empty = () => ({ card: { exists: false } });
+  const board = (m1, graveyard) => ({ m1, st: [empty(), empty(), empty(), empty(), empty(), empty(), empty()], graveyard, hand: [], banishedZone: [], deckCount: 30 });
+  const before = { duel: { turn: 4, log: [] }, hostBoard: board([empty(), frog, empty(), empty(), empty(), empty()], []), guestBoard: board([empty(), empty(), empty(), empty(), empty(), empty()], []) };
+  const after = { ...before, duel: { ...before.duel, missedTiming: { ids: [frog.id], at: 1 } }, hostBoard: board([empty(), empty(), empty(), empty(), empty(), empty()], [{ ...frog }]) };
+  const out = applyMissedTimingNotes(before, after);
+  assert.deepEqual(out.duel.log.map((l) => l.text), ['Dupe Frog missed the timing: it was sent as a cost, so its "When" effect can\'t activate.']);
+  // Destroyed by a card effect (no cost mark): no note, the effect is offered.
+  const destroyed = { ...after, duel: { ...before.duel } };
+  assert.equal(applyMissedTimingNotes(before, destroyed).duel.log.length, 0);
+});
