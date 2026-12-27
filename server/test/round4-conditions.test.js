@@ -186,3 +186,14 @@ test('Summon responses: Deep Dark Trap Hole (Level 5+ Effect), Eatgaboon (500 or
   assert.equal(summonFits(SUMMON_RESPONSES['House of Adhesive Tape'], { how: 'flip', atk: 3000, def: 400 }), true);
   assert.equal(summonFits(SUMMON_RESPONSES['House of Adhesive Tape'], { how: 'normal', atk: 0, def: 1200 }), false);
 });
+
+test('Declaring a Type: Tribe-Infecting Virus destroys the declared Type; an unused declare is left for the player', async () => {
+  const A = await import('../shared/card-actions.js');
+  const virus = { name: 'Tribe-Infecting Virus', type: 'Effect Monster', race: 'Aqua', desc: 'Discard 1 card from your hand and declare 1 Type of monster. Destroy all face-up monsters of the declared Type on the field.' };
+  const [e] = A.parseActions(virus).effects;
+  assert.deepEqual(e.steps.map((s) => s.do), ['move', 'declare', 'move']);
+  assert.equal(A.withCount(e.steps[2], {}, [], 0, 'Zombie').pick.filter.race, 'Zombie');
+  assert.match(A.describeStep(e.steps[2]), /of the declared Type/);
+  const hunter = { name: 'The Hunter with 7 Weapons', type: 'Effect Monster', race: 'Warrior', desc: 'When this card is Normal Summoned, declare 1 Type of monster. When battling that Type of monster, increase the ATK of this card by 1000 points during Damage Calculation.' };
+  assert.equal(A.parseActions(hunter).effects.some((x) => x.steps.some((s) => s.do === 'declare')), false);
+});

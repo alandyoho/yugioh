@@ -745,17 +745,29 @@ class DraggableDuelingRoomPage extends Component {
             // A Chain link resolving (Book of Moon chained to Sakuretsu Armor) was answered already.
             let asked = chained
             let coinWon = null
+            let declared = null
             for (const [stepIndex, written] of effect.steps.entries()) {
                 // Time Wizard: only the branch the coin picked (coinRight / coinWrong).
                 if ((written.coinRight && coinWon === false) || (written.coinWrong && coinWon !== false)) continue
                 // "up to the number of HERO monsters you control": counted now.
-                let step = withCount(written, mine, lastPicks, lastMoved)
+                let step = withCount(written, mine, lastPicks, lastMoved, declared)
                 stepsDone = stepIndex
                 // Costs paid: the other player may now negate it (Solemn Judgment, Magic Jammer...).
                 if (!asked && !step.cost && step.do !== "lasting") {
                     asked = true
                     const answer = await this.askActivation(card, self)
                     if (answer.negated) throw Object.assign(new Error(""), { quiet: true, negated: answer })
+                }
+                // Tribe-Infecting Virus: "declare 1 Type of monster": one of the face-up monsters' on the field.
+                if (step.do === "declare") {
+                    const key = step.what === "attribute" ? "attribute" : "race"
+                    const seen = [...new Set([mine, theirs].flatMap(b => ((b && b.m1) || []).map(z => (z && z.card ? z.card : z))).filter(c => c && c.exists && !c.set && /Monster/.test(c.type || "") && c[key]).map(c => c[key]))]
+                    if (!seen.length) throw stop(`There are no face-up monsters on the field to declare ${key === "race" ? "a Type" : "an Attribute"} of.`)
+                    const i = seen.length === 1 ? 0 : await this.askChoice(card.name, `Declare 1 ${key === "race" ? "Type of monster" : "Attribute"}:`, seen)
+                    if (i === null) throw stop("No Type was declared.")
+                    declared = seen[i]
+                    done.push(`declare ${declared}`)
+                    continue
                 }
                 // "..., and if you do, ...": only if the step before moved a card.
                 const prev = effect.steps[stepIndex - 1]

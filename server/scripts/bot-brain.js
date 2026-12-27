@@ -241,9 +241,22 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
   const atEnd = [];
   const times = (step) => (step.per ? countOf(step.per, { mine, theirs, self: self && self.card, moved: lastMoved }) : 1);
   let coinWon = null;
+  let declared = null;
   for (const [stepIndex, written] of effect.steps.entries()) {
     if ((written.coinRight && coinWon === false) || (written.coinWrong && coinWon !== false)) continue;
-    const step = withCount(written, mine, lastPicks);
+    const step = withCount(written, mine, lastPicks, 0, declared);
+    // "declare 1 Type of monster": the one that most of the opponent's face-up monsters have, and
+    // fewest of the bot's.
+    if (step.do === 'declare') {
+      const key = step.what === 'attribute' ? 'attribute' : 'race';
+      const tally = new Map();
+      for (const [b, w] of [[theirs, 1], [mine, -1]]) for (const z of (b && b.m1) || []) { const c = z && z.card ? z.card : z; if (c && c.exists && !c.set && c[key]) tally.set(c[key], (tally.get(c[key]) || 0) + w * (Number(c.atk) || 1)); }
+      const best = [...tally].sort((x, y) => y[1] - x[1])[0];
+      if (!best || best[1] <= 0) return null;
+      declared = best[0];
+      done.push({ ...step, value: declared });
+      continue;
+    }
     const prev = effect.steps[stepIndex - 1];
     if (step.ifDone && prev && (prev.do === 'move' || prev.do === 'token') && lastMoved === 0) break;
     if (step.ifLastIs && !(lastPicks[0] && lastPicks[0].card && matchesFilter(lastPicks[0].card, step.ifLastIs))) { lastMoved = 0; continue; }
