@@ -102,7 +102,10 @@ export function findResponses({ board, duel, pending }) {
   if (!board) return [];
   const direct = pending && pending.targetIndex == null;
   const out = [];
+  // Ancient Gear Golem attacking (pendingAttack.lockSpellTraps): no Spell or Trap answers it.
+  const locked = !!(pending && pending.lockSpellTraps);
   const add = (card, from, index, note) => {
+    if (locked && /Spell|Trap/.test(card.type || '') && !/Monster/.test(card.type || '')) return;
     const entry = RESPONSES[card.name] || null;
     if (entry && entry.from !== from) return;
     if (entry && entry.directOnly && !direct) return;

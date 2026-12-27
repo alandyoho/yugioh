@@ -30,6 +30,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { DATA_DIR } from './lib.js';
+import { DEFENSE_AFTER_ATTACK, TO_ATTACK_WHEN_ATTACKED, ATTACK_LOCK, END_SWEEP } from '../src/rules.js';
 import { parseStatEffects, parseTemporaryBoosts } from '../shared/stats.js';
 import { RESPONSES, describeResponse } from '../shared/attack-responses.js';
 import { SUMMON_RESPONSES, describeSummonResponse } from '../shared/summon-responses.js';
@@ -238,6 +239,11 @@ export function coverageOf(card) {
     if (card.race === 'Equip' && /^The equipped monster cannot be destroyed by battle\.?$/i.test(s)) return true;
     // Worked out with the battle (shared/restrictions.js applyRestrictions).
     if (/Monster/.test(card.type || '') && (BEFORE_DAMAGE.test(s) || SAFE_FROM.test(s))) return true;
+    // The server's battle and End Phase rules (src/rules.js): attackers that end in Defense
+    // Position, Big Shield Gardna, Ancient Gear Golem's lock, Red Dragon Archfiend, and the
+    // Dragon Rulers' return to the hand (endPhaseReturn).
+    if (/Monster/.test(card.type || '') && [DEFENSE_AFTER_ATTACK, TO_ATTACK_WHEN_ATTACKED, ATTACK_LOCK, END_SWEEP].some((re) => re.test(s))) return true;
+    if (endPhaseReturn({ desc: s }) === 'opponent') return true;
     // The server's end-of-Battle-Phase rule (src/rules.js CLEARS_AFTER_BATTLE).
     if (/^At the end of the Battle Phase, if this card battled, remove all [A-Za-z -]*Counters? (?:on|from) (?:it|this card)\.?$/i.test(s)) return true;
     if (actions.effects.some((e) => e.steps.some((st) => st.negateSummoned)) && /^(?:Its|Their) effects are negated\s*\.?$/i.test(s)) return true;

@@ -282,6 +282,7 @@ export function applyLeftFieldRule(next) {
 //     or flipped face-up.
 // And at the start of a turn, "until the end of this turn" ATK changes (card.statsUntilTurn) end.
 const emptyZone = () => ({ card: { defenseMode: false, exists: false } });
+export const END_SWEEP = /During your End Phase: Destroy all other monsters you control that did not declare an attack this turn/i;
 export function applyEndPhaseRule(previous, next) {
   const duel = next && next.duel;
   const before = previous && previous.duel;
@@ -319,6 +320,26 @@ export function applyEndPhaseRule(previous, next) {
     out = { ...out, duel: { ...out.duel, endDiscard: duel.endDiscard.filter((e) => e && e.turn !== ending.turn) } };
   }
   if (ending && !duel.result) {
+    // Red Dragon Archfiend: "During your End Phase: Destroy all other monsters you control that did
+    // not declare an attack this turn" (duel.attacks: the Monster Zones that attacked).
+    const own = boardOf(ending.player, null);
+    const row = own && out[own] && out[own].m1;
+    const archfiend = Array.isArray(row) && row.map(cardIn).find((c) => c && c.exists && !c.set && !c.negated && END_SWEEP.test(c.desc || ''));
+    if (archfiend) {
+      const attacked = new Set(Array.isArray(before.attacks) && before.turn === ending.turn ? before.attacks : []);
+      const gone = [];
+      row.forEach((slot, i) => {
+        const card = cardIn(slot);
+        if (!card || !card.exists || card.id === archfiend.id || attacked.has(i)) return;
+        setZone(own, i, emptyZone());
+        const owner = boardOf(card.user, own);
+        const materials = (card.xyzMaterials || []).map((m) => ({ ...strip(m), exists: false, set: false, defensePosition: false }));
+        const { xyzMaterials, ...rest } = strip(card);
+        out = { ...out, [owner]: { ...out[owner], graveyard: [...(out[owner].graveyard || []), ...materials, ...(card.isToken ? [] : [{ ...rest, exists: false, set: false, defensePosition: false }])] } };
+        gone.push(card.name);
+      });
+      if (gone.length) lines.push(`${archfiend.name} destroyed ${gone.join(', ')}: they didn't declare an attack this turn.`);
+    }
     // "until the End Phase": Level changes (Hieratic Dragon of Eset) end now.
     for (const board of BOARDS) {
       const row = out[board] && out[board].m1;
@@ -489,7 +510,9 @@ function applyNoDamage(previous, next, writer) {
 export const DEPENDS_ON = /If "([^"]+)" on the field is destroyed, destroy this card/i;
 export const NEEDS_FIELD_SPELL = /If there is no face-up Field Spell Card on the field, destroy this card/i;
 export const CLEARS_AFTER_BATTLE = /At the end of the Battle Phase, if this card battled, remove all [A-Za-z -]*Counters? (?:on|from) (?:it|this card)/i;
-export const DEFENSE_AFTER_ATTACK = /If this card attacks, it is changed to Defense Position at the end of the (?:Battle Phase|Damage Step)/i;
+export const DEFENSE_AFTER_ATTACK = /If this card attacks, (?:it is changed|change it) to Defense Position at the end of the (?:Battle Phase|Damage Step)/i;
+export const TO_ATTACK_WHEN_ATTACKED = /If this card is attacked, change it to Attack Position at the end of the Damage Step/i;
+export const ATTACK_LOCK = /If this card attacks, your opponent cannot activate (?:any )?Spell\/Trap Cards until the end of the Damage Step/i;
 export function applyDependsRule(previous, next) {
   if (!previous || !next || !next.duel || next.duel.result) return next;
   const faceUpNamed = (doc, name) => BOARDS.some((b) => [...((doc[b] && doc[b].st) || []), ...((doc[b] && doc[b].m1) || [])].some((slot) => { const c = cardIn(slot); return isFaceUp(c) && c.name === name; }));
@@ -520,8 +543,38 @@ export function applyDependsRule(previous, next) {
     const pa = now.pendingAttack, before = was.pendingAttack;
     const fresh = pa && pa.attackerId != null && pa.targetId != null && !(before && before.by === pa.by && before.attackerId === pa.attackerId && before.targetId === pa.targetId);
     const kept = now.battled && now.battled.turn === now.turn ? now.battled : null;
-    if (fresh) out = { ...out, duel: { ...now, battled: { turn: now.turn, ids: [...new Set([...((kept && kept.ids) || []), pa.attackerId, pa.targetId])].slice(-20) } } };
+    if (fresh) out = { ...out, duel: { ...now, battled: { turn: now.turn, ids: [...new Set([...((kept && kept.ids) || []), pa.attackerId, pa.targetId])].slice(-20), kills: (kept && kept.kills) || [] } } };
     else if (now.battled && !kept) { const { battled, ...rest } = now; out = { ...out, duel: rest }; }
+    // An attack on a monster that just finished: the monster that destroyed the other by battle
+    // (duel.battled.kills, for "if this card destroyed a monster by battle this turn": Horus the
+    // Black Flame Dragon LV6). And "If this card is attacked, change it to Attack Position at the
+    // end of the Damage Step" (Big Shield Gardna).
+    const done = before && before.targetId != null && !(out.duel.pendingAttack && out.duel.pendingAttack.attackerId === before.attackerId && out.duel.pendingAttack.by === before.by);
+    if (done && out.duel.battled && out.duel.battled.turn === out.duel.turn) {
+      const arrived = (id) => BOARDS.some((b) => ((out[b] && out[b].graveyard) || []).some((c) => c && c.id === id) && !((previous[b] && previous[b].graveyard) || []).some((c) => c && c.id === id));
+      const kills = [...(out.duel.battled.kills || [])];
+      if (arrived(before.targetId) && !arrived(before.attackerId)) kills.push(before.attackerId);
+      if (arrived(before.attackerId) && !arrived(before.targetId)) kills.push(before.targetId);
+      if (kills.length !== (out.duel.battled.kills || []).length) out = { ...out, duel: { ...out.duel, battled: { ...out.duel.battled, kills: [...new Set(kills)].slice(-20) } } };
+    }
+    if (done) {
+      for (const board of BOARDS) {
+        const row = out[board] && out[board].m1;
+        const i = Array.isArray(row) ? row.findIndex((slot) => cardIn(slot) && cardIn(slot).id === before.targetId) : -1;
+        const card = i >= 0 ? cardIn(row[i]) : null;
+        if (!isFaceUp(card) || card.negated || !card.defensePosition || !TO_ATTACK_WHEN_ATTACKED.test(card.desc || '')) continue;
+        const m1 = [...row];
+        m1[i] = row[i] && row[i].card ? { ...row[i], card: { ...card, defensePosition: false } } : { ...card, defensePosition: false };
+        out = { ...out, [board]: { ...out[board], m1 }, duel: { ...out.duel, log: [...(out.duel.log || []), { at: Date.now(), text: `${card.name} was attacked: it changed to Attack Position at the end of the Damage Step` }].slice(-200) } };
+      }
+    }
+    // "If this card attacks, your opponent cannot activate any Spell/Trap Cards until the end of
+    // the Damage Step" (Ancient Gear Golem): the attack carries the lock (pendingAttack.lockSpellTraps).
+    const pa2 = out.duel.pendingAttack;
+    if (pa2 && pa2.attackerId != null && !pa2.lockSpellTraps) {
+      const attacker = BOARDS.map((b) => ((out[b] && out[b].m1) || []).map(cardIn).find((c) => c && c.id === pa2.attackerId)).find(Boolean);
+      if (isFaceUp(attacker) && !attacker.negated && ATTACK_LOCK.test(attacker.desc || '')) out = { ...out, duel: { ...out.duel, pendingAttack: { ...pa2, lockSpellTraps: true } } };
+    }
   }
   // The end of the Battle Phase: Mythical Beast Cerberus ("At the end of the Battle Phase, if this
   // card battled, remove all Spell Counters on it") loses its counters.
