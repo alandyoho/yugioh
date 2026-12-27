@@ -28,6 +28,8 @@ import BATCH2_MONSTERS_A from './batch2-monstersA.js';
 import BATCH2_SPELLS from './batch2-spells.js';
 import BATCH2_EXTRA from './batch2-extra.js';
 import BATCH3_RULES from './batch3-rules.js';
+import BATCH5_SPELLTRAPS from './batch5-spelltraps.js';
+import BATCH5_MONSTERS_A from './batch5-monstersA.js';
 import BATCH5_MONSTERS_B from './batch5-monstersB.js';
 import BATCH5_EXTRA from './batch5-extra.js';
 import BATCH4_MONSTERS_A from './batch4-monstersA.js';
@@ -35,6 +37,6 @@ import BATCH4_MONSTERS_B from './batch4-monstersB.js';
 import BATCH4_SPELLTRAPS from './batch4-spelltraps.js';
 import BATCH4_EXTRA from './batch4-extra.js';
 
-export const HANDLERS = { ...BATCH5_MONSTERS_B, ...BATCH5_EXTRA, ...BATCH4_MONSTERS_A, ...BATCH4_MONSTERS_B, ...BATCH4_SPELLTRAPS, ...BATCH4_EXTRA, ...BATCH2_DECKS, ...BATCH2_MONSTERS_B, ...BATCH2_TRAPS, ...BATCH2_MONSTERS_A, ...BATCH2_SPELLS, ...BATCH2_EXTRA, ...BATCH3_RULES, ...BATCH1_SPELLS, ...BATCH1_TRAPS, ...BATCH1_MONSTERS, ...BATCH1_EXTRA, ...SPELLS, ...TRAPS, ...MONSTERS };
+export const HANDLERS = { ...BATCH5_SPELLTRAPS, ...BATCH5_MONSTERS_A, ...BATCH5_MONSTERS_B, ...BATCH5_EXTRA, ...BATCH4_MONSTERS_A, ...BATCH4_MONSTERS_B, ...BATCH4_SPELLTRAPS, ...BATCH4_EXTRA, ...BATCH2_DECKS, ...BATCH2_MONSTERS_B, ...BATCH2_TRAPS, ...BATCH2_MONSTERS_A, ...BATCH2_SPELLS, ...BATCH2_EXTRA, ...BATCH3_RULES, ...BATCH1_SPELLS, ...BATCH1_TRAPS, ...BATCH1_MONSTERS, ...BATCH1_EXTRA, ...SPELLS, ...TRAPS, ...MONSTERS };
 
 export const handlerOf = (card) => (card && !card.handled && Object.prototype.hasOwnProperty.call(HANDLERS, card.name) ? HANDLERS[card.name] : null);
