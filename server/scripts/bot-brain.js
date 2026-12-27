@@ -10,7 +10,7 @@
 //     the board is clearly better for it afterwards (valueOf)
 //   - it doesn't look at your face-down cards: a face-down monster is attacked only by a
 //     monster with 1500 or more ATK
-import { parseActions, candidates, applyStep, countOf, levelOf, parseWhich, matchesFilter, counterProblem, withCount, fusionMaterials, tossFor } from '../shared/card-actions.js';
+import { parseActions, candidates, applyStep, countOf, levelOf, parseWhich, matchesFilter, counterProblem, withCount, fusionMaterials, tossFor, lpChange } from '../shared/card-actions.js';
 import { isSynchroMonster, isTuner, synchroRequirement, isXyzMonster, xyzRequirement } from '../shared/extra-summon.js';
 import { detach } from '../shared/xyz.js';
 import { summonProblems, attackProblems, applyRestrictions, inPlay, attacksAllowed, materialBlock, tributeBlock } from '../shared/restrictions.js';
@@ -370,6 +370,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       let amount = step.amount === 'half' ? 0 : step.amount * times(step);
       if (step.ofAll) { const total = lastPicks.reduce((sum, p) => sum + (Number(p.card && p.card.atk) || 0), 0); amount = step.sign * (step.half ? Math.floor(total / 2) : total); }
       else if (step.equalTo) amount = step.sign * (Number(lastPicks[0] && lastPicks[0].card[step.equalTo]) || 0);
+      amount = lpChange(amount, side, { mine, theirs });
       const next = step.amount === 'half' ? Math.ceil(lp / 2) : Math.max(0, lp + amount);
       if (side === 'mine') mine = { ...mine, lifePoints: next }; else theirs = { ...theirs, lifePoints: next };
       done.push(step);

@@ -120,3 +120,27 @@ test('"LIGHT or DARK" filters and damage to a target\'s controller', async () =>
   assert.deepEqual(p.left, []);
   assert.deepEqual(p.effects[0].steps[1], { do: 'lp', who: 'opponent', amount: -500, ifDone: true });
 });
+
+test("Fiendish Chain's monster is free once the Chain leaves the field", () => {
+  const slot = () => ({ card: { exists: false } });
+  const target = { id: 5, name: 'Sangan', type: 'Effect Monster', exists: true, user: 'b', negated: true, chainNegated: true, chainedNoAttack: 'Fiendish Chain' };
+  const chain = { id: 6, name: 'Fiendish Chain', type: 'Trap Card', race: 'Continuous', exists: true, user: 'a', desc: '', equippedTo: { board: 'guestBoard', index: 1, id: 5 } };
+  const host = { m1: [null, 1, 2, 3, 4, 5].map(slot), st: [null, chain, slot(), slot(), slot(), slot(), slot()], hand: [], graveyard: [], banishedZone: [] };
+  const guest = { m1: [null, target, slot(), slot(), slot(), slot()], st: [null, 1, 2, 3, 4, 5, 6].map(slot), hand: [], graveyard: [], banishedZone: [] };
+  const room = { host: 'a', opponent: 'b', hostBoard: host, guestBoard: guest, duel: { turn: 3, turnPlayer: 'a', phase: 'main1' } };
+  const kept = applyRoomRules(room, room, { writer: 'a' });
+  assert.equal(kept.guestBoard.m1[1].chainedNoAttack, 'Fiendish Chain');
+  const gone = { ...room, hostBoard: { ...host, st: [null, slot(), slot(), slot(), slot(), slot(), slot()], graveyard: [{ ...chain, exists: false }] } };
+  const freed = applyRoomRules(room, gone, { writer: 'a' });
+  assert.equal(freed.guestBoard.m1[1].chainedNoAttack, undefined);
+  assert.equal(freed.guestBoard.m1[1].negated, undefined);
+});
+
+test('Bad Reaction to Simochi turns the opponent\'s LP gains into damage', async () => {
+  const { lpChange } = await import('../shared/card-actions.js');
+  const simochi = { id: 8, name: 'Bad Reaction to Simochi', type: 'Trap Card', race: 'Continuous', exists: true, desc: 'While this card is face-up on the field, any effect that would make your opponent gain Life Points inflicts the same amount of damage instead.' };
+  const withIt = { m1: [], st: [null, simochi] };
+  assert.equal(lpChange(1000, 'mine', { mine: { m1: [], st: [] }, theirs: withIt }), -1000);
+  assert.equal(lpChange(1000, 'theirs', { mine: { m1: [], st: [] }, theirs: withIt }), 1000);
+  assert.equal(lpChange(-500, 'mine', { mine: { m1: [], st: [] }, theirs: withIt }), -500);
+});

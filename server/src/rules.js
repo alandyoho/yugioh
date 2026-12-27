@@ -90,6 +90,32 @@ export function applyXyzMaterialRule(next) {
 // Equip Spells: an equipped card (card.equippedTo = { board, index, id }) stays only while that
 // monster is still face-up or face-down in that Monster Zone. Once the monster leaves, the
 // equipped card goes to its owner's graveyard, as the rules say.
+// Fiendish Chain: its monster can't attack and has its effects negated while the Chain is on the
+// field (tied to it: equippedTo). Once the Chain has left the field, the monster is free again
+// (chainedNoAttack, and the negation it gave: chainNegated).
+export function applyChainRelease(next) {
+  if (!next || !next.hostBoard || !next.guestBoard) return next;
+  let out = next;
+  for (const b of BOARDS) {
+    const m1 = (out[b] && out[b].m1) || [];
+    m1.forEach((slot, i) => {
+      const c = cardIn(slot);
+      if (!c || !c.exists || typeof c.chainedNoAttack !== 'string') return;
+      if (c.chainedNoAttack === 'a card effect') return;
+      // The source is still face-up on the field: tied to this monster, or not tied at all (a card
+      // whose text doesn't tie it).
+      const source = BOARDS.flatMap((sb) => [...((out[sb] && out[sb].st) || []), ...((out[sb] && out[sb].m1) || [])].map(cardIn)).filter((s) => s && s.exists && !s.set && s.name === c.chainedNoAttack);
+      if (source.some((s) => !s.equippedTo || s.equippedTo.id === c.id)) return;
+      const { chainedNoAttack, chainNegated, ...rest } = c;
+      const freed = chainNegated && rest.negated === true ? (({ negated, ...r }) => r)(rest) : rest;
+      const row = [...out[b].m1];
+      row[i] = slot && slot.card ? { ...slot, card: freed } : freed;
+      out = { ...out, [b]: { ...out[b], m1: row } };
+    });
+  }
+  return out;
+}
+
 export function applyEquipRule(next) {
   if (!next) return next;
   let result = next;
@@ -749,6 +775,6 @@ export function applyOwnerPiles(previous, next) {
 
 export function applyRoomRules(previous, next, options) {
   const trusted = !!(options && options.trusted);
-  const linked = applyToTheirDeck(previous, applyDefenseDestroysBoth(applyBondRule(previous, trusted ? next : dropServerFields(previous, dropClientReturning(previous, next)))));
+  const linked = applyToTheirDeck(previous, applyChainRelease(applyDefenseDestroysBoth(applyBondRule(previous, trusted ? next : dropServerFields(previous, dropClientReturning(previous, next))))));
   return applySummonMoment(previous, applyNoDamage(previous, applyTurnRecord(previous, applyGraveStamps(previous, (options && options.writer) || null, applyFieldRules(previous, applyActivationWindow(previous, applySummonWindow(previous, applyNegationRule(applyEndPhaseRule(previous, applyDuelRules(previous, applyUpkeepRule(previous, applyCreatureSwap(previous, applyChainRule(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyCountdowns(previous, applyControlEquips(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, applyBattleSubstitutes(previous, applyComeBackRule(previous, applyStandbyRule(previous, applyDependsRule(previous, applyOwnerPiles(previous, linked))))))))))))))))), options)))))))), (options && options.writer) || null));
 }
