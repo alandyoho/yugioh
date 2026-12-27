@@ -188,7 +188,8 @@ export function coverageOf(card) {
   // Only the cards whose sentences the reader joins on purpose: elsewhere a card with nothing
   // left may still have lost a condition (see the trigger check in the tests).
   const joined = actions.effects.some((e) => e.steps.some((st) => st.powerBond || (st.materials && (st.materials.sameLevel || st.materials.listed))));
-  const readWhole = joined && actions.effects.length > 0 && !actions.left.length && !actions.effects.some((e) => e.note);
+  // A per-card handler (shared/card-handlers) stands in for the whole text.
+  const readWhole = (joined || actions.handler) && actions.effects.length > 0 && !actions.left.length && !actions.effects.some((e) => e.note);
   const covered = (s, i) => {
     if (readWhole && !/^You can only control 1\b/i.test(s)) return true;
     // "... would be destroyed, ... instead" and the like (shared/substitutes.js): the rules do it.

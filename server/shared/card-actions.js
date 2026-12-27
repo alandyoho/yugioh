@@ -50,6 +50,7 @@
 import { SPECIAL_FLIPS, isSpecialFlip, specialFlipEffect, isSpecialCard, specialCardEffect, SPECIAL_CARDS } from './special-flips.js';
 import { HAND_TRAPS, isHandTrap, handTrapEffect } from './hand-traps.js';
 import { isCreatureSwap, creatureSwapEffect } from './creature-swap.js';
+import { handlerOf } from './card-handlers/index.js';
 import { isUnion, unionEffects, UNION_SENTENCE, namedOrListed } from './unions.js';
 import { replaceDestruction, withoutSubstitutes, SUBSTITUTE_SENTENCES } from './substitutes.js';
 import { maxCounters, counterRules, counterKind } from './counters.js';
@@ -789,9 +790,10 @@ function plainClause(c, target) {
     return { do: 'move', pick: { from: ['monsters'], side: 'theirs', filter: { kind: 'monster', faceUp: true, extreme: { way: m[1].toLowerCase(), stat: m[2].toLowerCase() } }, n: 1, all: false, upTo: false }, to: 'graveyard', destroy: true };
   }
   // "then you can Set 1 Spell/Trap from your hand" (Dust Tornado).
-  if ((m = c.match(/^Set 1 (Spell\/Trap|Spell|Trap)(?: Card)? from your hand$/i))) {
+  // Alchemic Magician: "Set 1 Spell Card from your Deck" (into your Spell & Trap Zone, face-down).
+  if ((m = c.match(/^Set 1 (Spell\/Trap|Spell|Trap)(?: Card)? from your (hand|Deck)$/i))) {
     const kind = m[1] === 'Spell' ? 'spell' : m[1] === 'Trap' ? 'trap' : 'spelltrap';
-    return { do: 'move', pick: { from: ['hand'], side: 'mine', filter: { kind }, n: 1, all: false, upTo: false }, to: 'spelltraps' };
+    return { do: 'move', pick: { from: [m[2].toLowerCase() === 'deck' ? 'deck' : 'hand'], side: 'mine', filter: { kind }, n: 1, all: false, upTo: false }, to: 'spelltraps' };
   }
   // "Destroy all monsters your opponent controls", "destroy that target"
   if ((m = c.match(/^destroy (.+)$/i))) {
@@ -902,6 +904,8 @@ function plainClause(c, target) {
   }
   // Daigusto Phoenix: "this turn, it can attack twice during each Battle Phase" (card.attackTwiceTurn,
   // read by attacksAllowed in restrictions.js).
+  // Kachi Kochi Dragon: "this card can make a second attack in a row" (the same: one more attack).
+  if (/^(?:this turn, )?this card can (?:attack twice|make a second attack(?: in a row)?)(?: during each Battle Phase)?(?: this turn)?$/i.test(c)) return { do: 'attackTwice', pick: selfPick('this card') };
   if (/^(?:this turn, )?(?:it|that target|that monster) can (?:attack twice|make a second attack) during each Battle Phase(?: this turn)?$/i.test(c)) {
     return target && target.from.every((z) => z === 'monsters') ? { do: 'attackTwice', pick: { ...target, target: true, filter: { ...target.filter, faceUp: true } } } : null;
   }
@@ -1159,6 +1163,7 @@ export function turnNeedsProblem(effect, duel, me, card) {
   if (n.selfNormal && !(ns && ns.by === me && card && (ns.id === card.id || ns.name === card.name))) return "This effect needs this card to have been Normal Summoned this turn.";
   if (n.noNormal && (did.normal || (ns && ns.by === me))) return "You've already Normal Summoned or Set this turn.";
   if (n.noSpecial && (did.specials || []).length) return "You've already Special Summoned this turn.";
+  if (n.notArrivedTurn && card && (card.summonedTurn === duel.turn || card.flipSummoned === duel.turn || card.flippedTurn === duel.turn)) return "This effect can't be used the turn this card was Summoned or flipped face-up.";
   return null;
 }
 
@@ -1462,8 +1467,20 @@ export const isNegated = (card) => !!(card && card.negated && card.exists);
 export function parseActions(card) {
   const empty = { effects: [], steps: [], left: [] };
   if (!card || !card.desc || /Normal Monster/.test(card.type || '') || geminiAsleep(card)) return empty;
-  const key = `${card.id}|${card.name}|${card.desc.length}`;
+  const key = `${card.handled ? 'own|' : ''}${card.id}|${card.name}|${card.desc.length}`;
   if (cache.has(key)) return cache.get(key);
+  // A per-card handler (shared/card-handlers): its text, read as the card's, and its own effects.
+  const handler = handlerOf(card);
+  if (handler) {
+    const read = handler.text ? parseActions({ ...card, handled: true, id: `handler:${card.id}`, desc: handler.text }) : { effects: [], left: [] };
+    const own = handler.keepText ? parseActions({ ...card, handled: true }) : { effects: [], left: [] };
+    const covers = handler.covers || [];
+    const effects = [...own.effects, ...read.effects, ...(handler.effects || [])];
+    const left = [...own.left.filter((t) => !covers.some((re) => re.test(t))), ...read.left];
+    const result = { effects, steps: effects.flatMap((e) => e.steps), left, handler: true };
+    cache.set(key, result);
+    return result;
+  }
   if (isSpecialFlip(card) || isSpecialCard(card) || isHandTrap(card) || isCreatureSwap(card)) {
     const effects = [isCreatureSwap(card) ? creatureSwapEffect(card) : isHandTrap(card) ? handTrapEffect(card) : isSpecialCard(card) ? specialCardEffect(card) : specialFlipEffect(card)];
     const result = { effects, steps: effects.flatMap((e) => e.steps), left: [] };
@@ -1810,6 +1827,13 @@ export function parseActions(card) {
     }
 
     if ((z = plain.match(ZERO_AFTER)) && lastSummon()) { lastSummon().zero = zeroOf(z[1]); continue; }
+    // The LV monsters (Silent Swordsman LV3): "You cannot activate this effect the turn this card is
+    // Summoned or flipped face-up." About the effect before it (turnNeeds.notArrivedTurn).
+    if (/^You cannot activate this effect (?:during )?the turn this card (?:is|was) (?:Normal )?Summoned(?: or flipped face-up)?\.?$/i.test(plain) && effects.length) {
+      const last = effects[effects.length - 1];
+      last.turnNeeds = { ...(last.turnNeeds || {}), notArrivedTurn: true };
+      continue;
+    }
     if ((BOND.test(plain) || BOND_BACK.test(plain)) && lastSummon()) { lastSummon().bond = true; continue; }
     if (NO_ATTACK.test(plain) && effects.length && [...effects[effects.length - 1].steps].reverse().find((st) => st.to === 'field')) {
       [...effects[effects.length - 1].steps].reverse().find((st) => st.to === 'field').noAttackThisTurn = true;
@@ -2153,6 +2177,8 @@ function describeSimple(step) {
   if (step.do === 'unionUnequip') return 'Unequip this card and Special Summon it';
   if (step.pick && step.pick.self && step.do === 'position') return `Change this card to ${{ set: 'face-down Defense', defense: 'Defense', attack: 'Attack' }[step.to]} Position`;
   if (step.pick && step.pick.self) {
+    if (step.do === 'attackTwice') return 'This card can attack once more this turn';
+    if (step.do === 'attackDirect') return 'This card can attack directly this turn';
     if (step.to === 'field') return 'Special Summon this card';
     if (step.to === 'banished') return 'Banish this card';
     if (step.to === 'deck') return step.top ? 'Place this card on top of your Deck' : 'Shuffle this card into the Deck';
@@ -2186,7 +2212,7 @@ function describeSimple(step) {
   if (step.to === 'deck' && step.top) return `Place ${which} ${from} on top of the Deck`;
   if (step.to === 'deck') return `Shuffle ${which} ${from} into the Deck`;
   if (step.destroy) return `Destroy ${which} ${from}`;
-  if (step.to === 'spelltraps') return `Set ${which} from your hand`;
+  if (step.to === 'spelltraps') return `Set ${which} ${describeFrom(step.pick)}`;
   if (step.pick.from.length === 1 && step.pick.from[0] === 'hand' && step.pick.side === 'mine') return `Discard ${which}`;
   return `Send ${which} ${from} to the graveyard`;
 }
