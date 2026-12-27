@@ -498,12 +498,25 @@ function clause(raw, target) {
   }
   return plainClause(c, target);
 }
+// The value a "declare" step chose, filled in when the effect resolves (withCount).
+export const DECLARED = '⟦declared⟧';
 function plainClause(c, target) {
   let m;
   // Red-Eyes Zombie Dragon: "Special Summon that Zombie monster" (the monster it destroyed by battle,
   // from its graveyard to your field).
   if ((m = c.match(/^Special Summon ⟦battled⟧(?: to your (?:side of the )?field)?(?: in (Attack|Defense|face-up Defense) Position)?$/i))) {
     return { do: 'move', pick: battledPick(), to: 'field', position: m[1] ? (/Attack/i.test(m[1]) ? 'attack' : 'defense') : null, control: false };
+  }
+  // Tribe-Infecting Virus: "declare 1 Type of monster"; "declare 1 Attribute". The player picks one
+  // (from the face-up monsters on the field), and later steps' "the declared Type" use it (withCount).
+  if (/^declare (?:1|one|a) (?:Type of monster|Monster Type|Type)$/i.test(c)) return { do: 'declare', what: 'race' };
+  if (/^declare (?:1|one|an) Attribute$/i.test(c)) return { do: 'declare', what: 'attribute' };
+  if ((m = c.match(/^(destroy|banish) all face-up monsters (?:of|with) the declared (Type|Monster Type|Attribute)( on the field| your opponent controls| you control)?$/i))) {
+    const stand = /Attribute/i.test(m[2]) ? 'LIGHT' : 'Zombie';
+    const step = plainClause(`${m[1]} all face-up ${stand} monsters${m[3] || ' on the field'}`, target);
+    if (!step || Array.isArray(step) || !step.pick) return null;
+    const key = /Attribute/i.test(m[2]) ? 'attribute' : 'race';
+    return { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, [key]: DECLARED } } };
   }
   // In answer to an attack (Krebons, Kid Guard): the attack stops; the Battle Phase ends.
   if (/^negate (?:the|that) attack$/i.test(c)) return { do: 'negateAttack' };
@@ -1646,7 +1659,8 @@ export function tossFor(step, random = Math.random) {
   const roll = 1 + Math.floor(random() * 6);
   return { ok: !step.unless.includes(roll), result: `Rolled a ${roll}` };
 }
-export const describeStep = (...args) => describeStepText(...args).replace(/ {2,}/g, ' ').replace(/ ([,.])/g, '$1').trim();
+export const describeStep = (...args) => describeStepText(...args).replace(/ {2,}/g, ' ').replace(/ ([,.])/g, '$1')
+  .replace(/(\S+ )⟦declared⟧ (monsters?)\b/g, (all, before, mons) => `${before}${mons} of the declared ${args[0] && args[0].pick && args[0].pick.filter && args[0].pick.filter.attribute === DECLARED ? 'Attribute' : 'Type'}`).trim();
 function describeStepText(step) {
   let s = describeStepOnly(step);
   if (step && step.optional && s) s = `You can ${/^Special Summon/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1)}`;
@@ -1689,7 +1703,18 @@ export const geminiAsleep = (card) => (isGemini(card) && !!card.user && !card.ge
 // turn", cleared by the server's End Phase rule; true until it leaves the field; or the name of
 // the card doing it, such as "Skill Drain", kept up by the server's negation rule).
 export const isNegated = (card) => !!(card && card.negated && card.exists);
+// A "declare" whose value no later step of that effect uses (The Hunter with 7 Weapons: "When
+// battling that Type of monster, ...", a rule the app doesn't keep) isn't carried out: the effect
+// is left for the player.
+const usesDeclared = (st) => !!(st && st.pick && st.pick.filter && (st.pick.filter.race === DECLARED || st.pick.filter.attribute === DECLARED));
+const lonelyDeclare = (e) => e.steps.some((st) => st.do === 'declare') && !e.steps.some(usesDeclared);
 export function parseActions(card) {
+  const r = parseActionsRead(card);
+  if (!r.effects.some(lonelyDeclare)) return r;
+  const effects = r.effects.filter((e) => !lonelyDeclare(e));
+  return { ...r, effects, steps: effects.flatMap((e) => e.steps), left: [...r.left, ...r.effects.filter(lonelyDeclare).map((e) => e.text || 'Declare ...')] };
+}
+function parseActionsRead(card) {
   const empty = { effects: [], steps: [], left: [] };
   if (!card || !card.desc || /Normal Monster/.test(card.type || '') || geminiAsleep(card)) return empty;
   const key = `${card.handled ? 'own|' : ''}${card.id}|${card.name}|${card.desc.length}`;
@@ -1808,6 +1833,11 @@ export function parseActions(card) {
     .replace(/\bfor each of (?:their|your opponent's) removed from play cards\b/gi, 'for each card your opponent has banished')
     .replace(/\bfor each of your opponent's monsters that (?:have been|are) removed from play\b/gi, 'for each monster your opponent has banished')
     .replace(/\bfor each ([^.;,]*?Counters?) that (?:was|were) on this card\b/gi, 'for each $1 on this card');
+  // Tribe-Infecting Virus: "Discard 1 card from your hand and declare 1 Type of monster. Destroy all
+  // face-up monsters of the declared Type on the field." The discard is the cost.
+  text = text.replace(/^Discard 1 card(?: from your hand)? and (declare 1 (?:Type of monster|Monster Type|Attribute))(?=\.)/i, 'Discard 1 card; $1')
+    .replace(/\b(declare 1 (?:Type of monster|Monster Type|Attribute))\.\s+(Destroy|Banish) all face-up monsters (of|with) the declared/i,
+      (all, decl, verb, of) => `${decl}, then ${verb.toLowerCase()} all face-up monsters ${of} the declared`);
   // Ghostrick Jiangshi: "add from your Deck to your hand, 1 "Ghostrick" monster whose Level ...".
   text = text.replace(/\badd from your (Deck|GY|Graveyard) to your hand, (\d+ [^.;]+?) whose Level\b/gi, 'add $2 from your $1 to your hand whose Level');
   text = text.replace(OLD_TRIGGER, (all, lead, when, can, first) => `${lead}${when}: ${can ? 'You can ' : ''}${can ? first : first.toUpperCase()}`);
@@ -2487,6 +2517,7 @@ function describePlain(step) {
   return describeSimple(step);
 }
 function describeSimple(step) {
+  if (step.do === 'declare') return `Declare 1 ${step.what === 'attribute' ? 'Attribute' : 'Type of monster'}${step.value ? ` (${step.value})` : ''}`;
   if (step.do === 'fusion' && step.powerBond) return `Fusion Summon ${describeWhich({ filter: step.filter, n: 1 })} from your Extra Deck, using monsters from your hand or field; it gains its original ATK, and you take that much damage in the End Phase`;
   if (step.do === 'fusion' && step.materials.sameLevel) return 'Tribute 1 monster, then Special Summon 1 Fusion Monster with its Level from your Extra Deck';
   if (step.do === 'fusion' && step.materials.listed) return `Fusion Summon 1 Fusion Monster that lists the target, using it as the material`;
@@ -3212,7 +3243,13 @@ export function needsProblem(effect, mine) {
 
 // A step whose number is "up to the number of X you control" (pick.countOf): the same step with
 // that number now (face-up cards in your Monster and Spell & Trap Zones).
-export function withCount(step, mine, lastPicks = [], lastMoved = 0) {
+export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = null) {
+  // "the declared Type": what the "declare" step before chose.
+  if (step && step.pick && step.pick.filter && (step.pick.filter.race === DECLARED || step.pick.filter.attribute === DECLARED)) {
+    const f = { ...step.pick.filter };
+    for (const k of ['race', 'attribute']) if (f[k] === DECLARED) f[k] = declared || '(none declared)';
+    step = { ...step, pick: { ...step.pick, filter: f } };
+  }
   // "whose Level is equal to the number of Spell Counters you removed" (Magical Exemplar).
   if (step && step.pick && step.pick.levelOfRemoved) step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, level: Number(lastMoved) || -1 } } };
   if (step && step.pick && step.pick.levelMaxOf) step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, levelMax: countOf(step.pick.levelMaxOf, { mine }) } } };

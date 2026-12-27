@@ -224,6 +224,8 @@ export function coverageOf(card) {
     const after = s.replace(/^\(This is treated as an? [A-Za-z]+ Summon\.\)\s*/i, '')
       .replace(/^\((?:This card is (?:also )?always treated as (?:an? )?"[^"]+"(?: card| monster)?|You do not use "[^"]+"|This card is also still a Trap(?: Card)?)\.\)\s*/i, '');
     if (after !== s) return !after || /^You can only (?:activate|use) 1 "[^"]+" per turn\.?$/i.test(after) || covered(after, i);
+    // Tribe-Infecting Virus: the declare, read with the sentence that uses it.
+    if (/\bdeclare 1 (?:Type of monster|Monster Type|Attribute)\.?$/i.test(s) && actions.effects.some((e) => e.steps.some((st) => st.do === 'declare'))) return true;
     // Read with the card's other sentences: a Summon procedure's once-per-turn limit, the bond
     // between Call of the Haunted and its monster, Creature Swap's position lock.
     if (/^You can only Special Summon "[^"]+" once per turn this way\.?$/i.test(s) && actions.effects.some((e) => e.from.includes('hand') && e.limit && e.limit.hard)) return true;
