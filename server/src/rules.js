@@ -776,6 +776,30 @@ export function applyOwnerPiles(previous, next) {
 
 // "Dupe Frog missed the timing: ...": a note in the duel log when a "When ... : You can" graveyard
 // effect isn't offered because the card was a cost or used for a Summon (shared/triggers.js).
+// "Once per turn" without "You can only use this effect of ... once per turn" is per copy: a
+// card that leaves the field and comes back is a new card, and can use it again that turn (Swap
+// Frog returned to the hand and Special Summoned again). A soft use is recorded with its zone
+// (card-actions.js limitKey: "Swap Frog#2@monsters:3"); once a different card, or none, is in that
+// zone, the use is let go.
+export function applySoftLimitReset(previous, next) {
+  const used = next && next.duel && next.duel.used;
+  if (!previous || !Array.isArray(used) || !used.length) return next;
+  const rows = { monsters: 'm1', spelltraps: 'st' };
+  const boardOf = (by) => (by === next.host ? 'hostBoard' : by === next.opponent ? 'guestBoard' : null);
+  const slotCard = (room, board, row, index) => { const slot = room[board] && room[board][row] && room[board][row][index]; const c = slot && slot.card ? slot.card : slot; return c && c.exists ? c : null; };
+  const kept = used.filter((u) => {
+    const m = u && typeof u.key === 'string' && u.key.match(/^(.*)#[^@]*@(monsters|spelltraps):(\d+)$/);
+    if (!m) return true;
+    const board = boardOf(u.by);
+    if (!board) return true;
+    const row = rows[m[2]], index = Number(m[3]);
+    const was = slotCard(previous, board, row, index), now = slotCard(next, board, row, index);
+    // It left (or was replaced) in this update: the copy that used it is gone.
+    if (was && was.name === m[1] && (!now || now.id !== was.id)) return false;
+    return true;
+  });
+  return kept.length === used.length ? next : { ...next, duel: { ...next.duel, used: kept } };
+}
 export function applyMissedTimingNotes(previous, next) {
   if (!previous || !next || !next.duel) return next;
   const notes = missedTimingNotes(previous, next);
@@ -786,5 +810,5 @@ export function applyMissedTimingNotes(previous, next) {
 export function applyRoomRules(previous, next, options) {
   const trusted = !!(options && options.trusted);
   const linked = applyToTheirDeck(previous, applyChainRelease(applyDefenseDestroysBoth(applyBondRule(previous, trusted ? next : dropServerFields(previous, dropClientReturning(previous, next))))));
-  return applyMissedTimingNotes(previous, applySummonMoment(previous, applyNoDamage(previous, applyTurnRecord(previous, applyGraveStamps(previous, (options && options.writer) || null, applyFieldRules(previous, applyActivationWindow(previous, applySummonWindow(previous, applyNegationRule(applyEndPhaseRule(previous, applyDuelRules(previous, applyUpkeepRule(previous, applyCreatureSwap(previous, applyChainRule(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyCountdowns(previous, applyControlEquips(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, applyBattleSubstitutes(previous, applyComeBackRule(previous, applyStandbyRule(previous, applyDependsRule(previous, applyOwnerPiles(previous, linked))))))))))))))))), options)))))))), (options && options.writer) || null)));
+  return applySoftLimitReset(previous, applyMissedTimingNotes(previous, applySummonMoment(previous, applyNoDamage(previous, applyTurnRecord(previous, applyGraveStamps(previous, (options && options.writer) || null, applyFieldRules(previous, applyActivationWindow(previous, applySummonWindow(previous, applyNegationRule(applyEndPhaseRule(previous, applyDuelRules(previous, applyUpkeepRule(previous, applyCreatureSwap(previous, applyChainRule(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyCountdowns(previous, applyControlEquips(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, applyBattleSubstitutes(previous, applyComeBackRule(previous, applyStandbyRule(previous, applyDependsRule(previous, applyOwnerPiles(previous, linked))))))))))))))))), options)))))))), (options && options.writer) || null))));;
 }

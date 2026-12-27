@@ -170,3 +170,17 @@ test('The duel log says when a card misses the timing', async () => {
   const destroyed = { ...after, duel: { ...before.duel } };
   assert.equal(applyMissedTimingNotes(before, destroyed).duel.log.length, 0);
 });
+
+test('A soft once-per-turn use is let go when that card leaves the field (Swap Frog loop)', async () => {
+  const { applySoftLimitReset } = await import('../src/rules.js');
+  const empty = () => ({ card: { exists: false } });
+  const frog = { id: 9126351, name: 'Swap Frog', exists: true };
+  const m1 = (c) => [empty(), empty(), empty(), c || empty(), empty(), empty()];
+  const used = [{ by: 'yugi', key: 'Swap Frog#2@monsters:3', turn: 5 }, { by: 'yugi', key: 'Pot of Greed#1', turn: 5 }];
+  const before = { host: 'yugi', opponent: 'friend', duel: { turn: 5, used }, hostBoard: { m1: m1(frog) }, guestBoard: { m1: m1() } };
+  // Still on the field: kept.
+  assert.equal(applySoftLimitReset(before, { ...before }).duel.used.length, 2);
+  // Returned to the hand: its use is gone, the hard one stays.
+  const back = applySoftLimitReset(before, { ...before, hostBoard: { m1: m1() } });
+  assert.deepEqual(back.duel.used.map((u) => u.key), ['Pot of Greed#1']);
+});
