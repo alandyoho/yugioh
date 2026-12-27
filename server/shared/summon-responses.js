@@ -34,6 +34,10 @@ export const SUMMON_RESPONSES = {
   'Solemn Judgment': { how: ['normal', 'special', 'flip'], pay: 'half', negate: true, destroy: 'summoned' },
   'Black Horn of Heaven': { how: ['special'], negate: true, destroy: 'summoned' },
   'Void Trap Hole': { how: ['special'], minAtk: 2000, negate: true, destroy: 'summoned' },
+  // maxAtk / maxDef: only monsters with that much or less; effectOnly: only Effect Monsters.
+  'Deep Dark Trap Hole': { how: ['special'], minLevel: 5, effectOnly: true, destroy: 'summoned', banish: true, banishOnly: true },
+  'Eatgaboon': { how: ['normal', 'flip'], maxAtk: 500, destroy: 'summoned' },
+  'House of Adhesive Tape': { how: ['normal', 'flip'], maxDef: 500, destroy: 'summoned' },
   // A face-up monster sent to the graveyard (monster: true), only against exactly 1 monster.
   'Thunder King Rai-Oh': { how: ['special'], negate: true, destroy: 'summoned', monster: true, exactlyOne: true },
   // A face-up Xyz Monster that detaches materials (shared/xyz.js) and stays.
@@ -53,7 +57,7 @@ export function describeSummonResponse(entry) {
   if (entry.negate) parts.push('negate the Summon');
   if (entry.destroy === 'all') parts.push('destroy all monsters on the field');
   else if (entry.toHand) parts.push("return the monster to its owner's hand");
-  else parts.push(`${entry.banish ? 'destroy and banish' : 'destroy'} the monster${entry.minAtk ? ` (${entry.minAtk}+ ATK)` : ''}${entry.minLevel ? ` (Level ${entry.minLevel} or higher)` : ''}${entry.attributes ? ` (${entry.attributes.join(' or ')})` : ''}`);
+  else parts.push(`${entry.banishOnly ? 'banish' : entry.banish ? 'destroy and banish' : 'destroy'} the monster${entry.minAtk ? ` (${entry.minAtk}+ ATK)` : ''}${entry.maxAtk != null ? ` (${entry.maxAtk} or less ATK)` : ''}${entry.maxDef != null ? ` (${entry.maxDef} or less DEF)` : ''}${entry.effectOnly ? ' (Effect Monsters)' : ''}${entry.minLevel ? ` (Level ${entry.minLevel} or higher)` : ''}${entry.attributes ? ` (${entry.attributes.join(' or ')})` : ''}`);
   return parts.join(', ');
 }
 
@@ -79,7 +83,7 @@ export function summonsIn(previous, next) {
       if (!old) how = c.specialSummoned || c.isToken || /Fusion|Synchro|XYZ|Xyz|Ritual/.test(c.type || '') ? 'special' : 'normal';
       else if (old.set && !c.defensePosition) how = 'flip';
       if (!how) return;
-      out.push({ board, by: next[role], index: i, id: c.id, name: c.name, how, atk: Number(c.atk) || 0, level: Number(c.levelNow || c.level) || 0, ...(c.attribute ? { attribute: c.attribute } : {}) });
+      out.push({ board, by: next[role], index: i, id: c.id, name: c.name, how, atk: Number(c.atk) || 0, def: Number(c.def) || 0, level: Number(c.levelNow || c.level) || 0, effect: /Effect|Flip|Tuner|Gemini|Spirit|Union|Toon/.test(c.type || '') && !/^Normal/.test(c.type || ''), ...(c.attribute ? { attribute: c.attribute } : {}) });
     });
   }
   return out;
@@ -87,6 +91,7 @@ export function summonsIn(previous, next) {
 
 // The summoned monsters an entry answers.
 export const summonFits = (entry, s) => entry.how.includes(s.how) && (!entry.minAtk || s.atk >= entry.minAtk)
+  && (entry.maxAtk == null || s.atk <= entry.maxAtk) && (entry.maxDef == null || (s.def != null && s.def <= entry.maxDef)) && (!entry.effectOnly || !!s.effect)
   && (!entry.minLevel || (s.level || 0) >= entry.minLevel) && (!entry.attributes || entry.attributes.includes(s.attribute));
 const monstersOf = (board) => SLOTS.map((i) => ({ i, c: cardIn((board.m1 || [])[i]) })).filter(({ c }) => exists(c));
 export const summonTributeOptions = (board, entry, self) => (entry && entry.tribute ? monstersOf(board).filter(({ c }) => (!self || c.id !== self.id) && matchesFilter(c, entry.tribute.filter)).map(({ i, c }) => ({ index: i, card: c })) : []);

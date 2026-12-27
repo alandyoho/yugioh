@@ -173,3 +173,16 @@ test('Equip Spells: piercing for the equipped monster, and the monster leaves wi
   const a2 = { ...b2, hostBoard: { ...b2.hostBoard, st: [empty, empty], hand: [{ ...refusion, exists: false }] } };
   assert.equal(applyBondRule(b2, a2).hostBoard.m1[1].card.exists, true);
 });
+
+test('Summon responses: Deep Dark Trap Hole (Level 5+ Effect), Eatgaboon (500 or less ATK), House of Adhesive Tape (500 or less DEF)', async () => {
+  const { SUMMON_RESPONSES, summonFits } = await import('../shared/summon-responses.js');
+  const big = { how: 'special', atk: 2500, def: 2000, level: 7, effect: true };
+  assert.equal(summonFits(SUMMON_RESPONSES['Deep Dark Trap Hole'], big), true);
+  assert.equal(summonFits(SUMMON_RESPONSES['Deep Dark Trap Hole'], { ...big, effect: false }), false);
+  assert.equal(summonFits(SUMMON_RESPONSES['Deep Dark Trap Hole'], { ...big, level: 4 }), false);
+  assert.equal(summonFits(SUMMON_RESPONSES['Eatgaboon'], { how: 'normal', atk: 500, def: 2000 }), true);
+  assert.equal(summonFits(SUMMON_RESPONSES['Eatgaboon'], { how: 'normal', atk: 600, def: 0 }), false);
+  assert.equal(summonFits(SUMMON_RESPONSES['Eatgaboon'], { how: 'special', atk: 0, def: 0 }), false);
+  assert.equal(summonFits(SUMMON_RESPONSES['House of Adhesive Tape'], { how: 'flip', atk: 3000, def: 400 }), true);
+  assert.equal(summonFits(SUMMON_RESPONSES['House of Adhesive Tape'], { how: 'normal', atk: 0, def: 1200 }), false);
+});
