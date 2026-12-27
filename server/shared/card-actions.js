@@ -1865,6 +1865,11 @@ export function parseActions(card) {
   if (handNeeds) for (const e of effects) e.handNeeds = handNeeds;
   if (materialNeeds) for (const e of effects.slice(materialFrom)) e.materialNeeds = materialNeeds;
   if (battledRace) for (const e of effects) if (e.trigger === 'battleKill') e.battledRace = battledRace;
+  // Interdimensional Matter Transporter: "banish it, and during the End Phase of this turn, return
+  // it to the field" (it comes back in the End Phase, revivals.js).
+  if (/\bbanish (?:it|that target|that monster), and during the End Phase of this turn, return it to the field\b/i.test(text)) {
+    for (const e of effects) for (const st of e.steps) if (st.to === 'banished' && st.pick && !st.cost) st.comesBack = { when: 'end', keepPosition: true };
+  }
   if (notSpecialTurn) for (const e of effects) if (!(e.from || []).includes("hand")) e.ownNeeds = { ...(e.ownNeeds || {}), notSpecialTurn: true };
   // "When this card is flipped face-up: ...", "When a Level 4 or lower monster is Special Summoned:
   // ..." with no trigger the app watches for: the player says when (effect.whenText: the duel
@@ -2625,7 +2630,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
     if (step.to === 'hand') boards[owner].hand.push(leaving(card));
     else if (step.to === 'graveyard') boards[owner].graveyard.push(leaving(card));
     else if (step.to === 'banished') boards[owner].banishedZone.push({ ...leaving(card), ...(step.returnAt === 'secondStandby' && turn ? { returnsToHand: { turn: turn + 4 } } : {}),
-      ...(step.comesBack ? { comesBack: { when: step.comesBack.when, afterTurn: turn || 0, owner: card.user || me, position: 'attack' } } : {}) });
+      ...(step.comesBack ? { comesBack: { when: step.comesBack.when, afterTurn: turn || 0, owner: card.user || me, position: step.comesBack.keepPosition && card.defensePosition ? 'defense' : 'attack' } } : {}) });
     else if (step.to === 'deck') { if (!card.isToken) toDeck.push({ side: owner, card: leaving(card), ...(step.top ? { top: true } : {}) }); }
     else if (step.to === 'spelltraps') {
       // Set face-down in your Spell & Trap Zone (no room: it stays in your hand).

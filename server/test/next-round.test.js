@@ -96,3 +96,19 @@ test("Rainbow Dragon can't use its effects the turn it's Special Summoned", () =
   assert.match(ownNeedsProblem(p.effects[0], { hand: [], m1: [], st: [] }, { ...card, specialSummoned: true, summonedTurn: 5 }, { turn: 5 }), /Special Summoned/);
   assert.equal(ownNeedsProblem(p.effects[0], { hand: [], m1: [], st: [] }, { ...card, specialSummoned: true, summonedTurn: 4 }, { turn: 5 }), null);
 });
+
+test('Interdimensional Matter Transporter: the banished monster comes back in the End Phase, in its position', async () => {
+  const { applyStep } = await import('../shared/card-actions.js');
+  const { applyComeBackRule } = await import('../shared/revivals.js');
+  const p = parseActions({ name: 'Interdimensional Matter Transporter', type: 'Spell Card', race: 'Quick-Play', desc: 'Target 1 face-up monster you control; banish it, and during the End Phase of this turn, return it to the field.' });
+  const step = p.effects[0].steps[0];
+  const slot = () => ({ card: { exists: false } });
+  const mon = { id: 7, name: 'Sangan', type: 'Effect Monster', exists: true, user: 'a', defensePosition: true };
+  const mine = { m1: [null, mon, slot(), slot(), slot(), slot()], st: [null, 1, 2, 3, 4, 5, 6].map(slot), hand: [], graveyard: [], banishedZone: [] };
+  const theirs = { m1: [null, 1, 2, 3, 4, 5].map(slot), st: [null, 1, 2, 3, 4, 5, 6].map(slot), hand: [], graveyard: [], banishedZone: [] };
+  const r = applyStep({ mine, theirs, step, picks: [{ side: 'mine', zone: 'monsters', index: 1, card: mon }], me: 'a', opponent: 'b', turn: 3 });
+  assert.equal(r.mine.banishedZone[0].comesBack.position, 'defense');
+  const room = { host: 'a', opponent: 'b', hostBoard: r.mine, guestBoard: r.theirs, duel: { turn: 3, turnPlayer: 'a', phase: 'end', log: [] } };
+  const back = applyComeBackRule(room, room);
+  assert.equal(back.hostBoard.m1.find((c) => c && c.id === 7).defensePosition, true);
+});
