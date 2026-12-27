@@ -40,8 +40,8 @@ export default function CardPreview({ card, onClose }) {
 }
 
 const styles = StyleSheet.create({
-    cover: { ...StyleSheet.absoluteFillObject, backgroundColor: colors.overlay, justifyContent: "center", alignItems: "center", zIndex: 50, elevation: 50 },
-    fill: { ...StyleSheet.absoluteFillObject },
+    cover: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: colors.overlay, justifyContent: "center", alignItems: "center", zIndex: 50, elevation: 50 },
+    fill: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0 },
     box: { width: "88%", maxWidth: 380, maxHeight: "90%", backgroundColor: colors.white, borderRadius: radius.card, padding: 14, alignItems: "center" },
     image: { width: 240, height: 350 },
     name: { fontSize: 18, fontWeight: "800", color: colors.text, marginTop: 8, textAlign: "center" },
