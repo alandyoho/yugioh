@@ -77,6 +77,9 @@ export const ACTIVATION_RESPONSES = {
   'Stardust Dragon': { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 0, tributeSelf: true, destroyMonster: true, judged: 'that would destroy a card on the field' },
   'Number 104: Masquerade': { kinds: ['monster'], from: 'm1', detach: 1, opponentsOnly: true, battleOnly: true, damage: 800, damageTo: 'activator' },
   'Totem Bird': { kinds: ['spell', 'trap'], from: 'm1', detach: 2 },
+  // "when a card or effect is activated that targets this face-up card: ... negate the
+  // activation, and if you do, destroy that card" (the player judges the target).
+  'Slacker Magician': { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 1, destroyMonster: true, judged: 'that targets this card' },
   'Number 65: Djinn Buster': { kinds: ['monster'], from: 'm1', detach: 2, opponentsOnly: true, destroyMonster: true },
   // From the hand, with another Fairy, in either turn.
   'Herald of Orange Light': { kinds: ['monster'], from: 'hand', discard: { race: 'Fairy' }, opponentsOnly: true, anyTurn: true, destroyMonster: true },
