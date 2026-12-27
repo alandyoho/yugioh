@@ -219,7 +219,10 @@ export function coverageOf(card) {
     if (actions.effects.some((e) => e.choice && e.choice.replace(/\.$/, '') === s.replace(/\.$/, ''))) return true;
     if (/^Each effect can (?:only be used|be used only) once while this card is face-up on the field\.?$/i.test(s) && actions.effects.some((e) => typeof e.whileUp === 'string')) return true;
     // "(This is treated as a Fusion Summon.)" in front of the next sentence: that sentence counts.
-    const after = s.replace(/^\(This is treated as an? [A-Za-z]+ Summon\.\)\s*/i, '');
+    // "(This card is always treated as an "Ultimate Crystal" card.)" (matchesFilter, treatedAs),
+    // "(You do not use "Polymerization".)" and "(This card is also still a Trap.)": notes, not effects.
+    const after = s.replace(/^\(This is treated as an? [A-Za-z]+ Summon\.\)\s*/i, '')
+      .replace(/^\((?:This card is (?:also )?always treated as (?:an? )?"[^"]+"(?: card| monster)?|You do not use "[^"]+"|This card is also still a Trap(?: Card)?)\.\)\s*/i, '');
     if (after !== s) return !after || /^You can only (?:activate|use) 1 "[^"]+" per turn\.?$/i.test(after) || covered(after, i);
     // Read with the card's other sentences: a Summon procedure's once-per-turn limit, the bond
     // between Call of the Haunted and its monster, Creature Swap's position lock.
