@@ -467,6 +467,8 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
     if (!card.negated && safeFrom(card, foe)) { r.notes.push(`${card.name} can't be destroyed by battle with ${foe.name}.`); return true; }
     const equip = equipSavesFromBattle(card, [attackerBoard, defenderBoard]);
     if (equip) { r.notes.push(`${card.name} can't be destroyed by battle (${equip.name}).`); return true; }
+    const guard = typeGuard(card, side === 'target' ? defenderBoard : attackerBoard);
+    if (guard) { r.notes.push(`${card.name} can't be destroyed by battle (${guard.name}).`); return true; }
     if (rules.indestructibleByBattleOnce && turn != null && card.battleSavedTurn !== turn) {
       saved.push({ side, id: card.id });
       r.notes.push(`${card.name} isn't destroyed: once per turn, it can't be destroyed by battle.`);
@@ -504,6 +506,17 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
 }
 
 // Why the turn player may not go to this phase, as a sentence, or null.
+// Queen Dragun Djinn: "Dragon-Type monsters you control cannot be destroyed by battle, except "Queen
+// Dragun Djinn"." The face-up card on this monster's side that keeps it safe, or null.
+export const TYPE_GUARD = /(?:^|\.\s+|\n)([A-Z][A-Za-z-]+?)(?:-Type)? monsters you control cannot be destroyed by battle(?:, except "([^"]+)")?\./;
+export function typeGuard(card, board) {
+  if (!card || !board) return null;
+  return faceUpCardsOf(board).find((c) => {
+    if (c.negated) return false;
+    const m = (c.desc || '').match(TYPE_GUARD);
+    return m && card.race === m[1] && card.name !== m[2] && /Monster/.test(card.type || '');
+  }) || null;
+}
 // Earthbound Immortal Chacu Challhua: "While this card is in Defense Position, your opponent cannot
 // conduct their Battle Phase."
 const NO_BATTLE_IN_DEFENSE = /(?:^|\.\s+)While this card is in (?:face-up )?Defense Position, your opponent cannot conduct their Battle Phase\./i;
