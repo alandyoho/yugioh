@@ -509,6 +509,8 @@ function plainClause(c, target) {
   }
   // Cardcar D: "then it becomes the End Phase".
   if (/^it becomes the End Phase(?: of this turn)?$/i.test(c)) return { do: 'toEndPhase' };
+  if (/^⟦wrong⟧$/.test(c)) return { do: 'coinWrong' };
+  if (/^take damage equal to half the total ATK of the destroyed monsters$/i.test(c)) return { do: 'lp', who: 'me', amount: 0, equalTo: 'atk', sign: -1, ofAll: true, half: true };
   if ((m = c.match(/^toss ⟦coin:(\d+):(\d+)⟧$/))) return { do: 'coin', times: Number(m[1]), atLeast: Number(m[2]) };
   if ((m = c.match(/^toss ⟦die:([\d,]+)⟧$/))) return { do: 'die', unless: m[1].split(',').map(Number) };
   // "detach 1 material from this card" (an Xyz Monster's cost)
@@ -1365,6 +1367,11 @@ export function parseActions(card) {
   // result is 2 Heads, destroy it"; Snipe Hunter "roll a six-sided die, and destroy that target
   // unless you roll a 1 or 6". The "call it wrong" part is left to the player.
   text = text
+    // Time Wizard: "If you call it wrong, destroy as many monsters you control as possible, and if
+    // you do, take damage equal to half the total ATK those destroyed monsters had": a branch of
+    // its own (⟦wrong⟧; the steps after it are marked coinWrong, the ones before coinRight).
+    .replace(/\.\s*If you call it wrong, destroy as many monsters you control as possible, and if you do, take damage equal to half the total ATK (?:those|the) destroyed monsters had(?: while face-up on the field)?(?=\.)/gi,
+      '; ⟦wrong⟧; destroy all monsters you control; take damage equal to half the total ATK of the destroyed monsters')
     .replace(/\btoss a coin and call (?:it|heads or tails)\.\s*If you call it right,\s*/gi, 'toss ⟦coin:1:1⟧; ')
     .replace(/\btoss a coin (\d|twice|three times)(?: times)?,? and (destroy (?:it|that target|them))(?: if at least (\d) of the results are heads)/gi,
       (all, n, act, k) => `toss ⟦coin:${({ twice: 2, 'three times': 3 })[n] || n}:${k}⟧; ${act}`)
@@ -1753,6 +1760,15 @@ export function parseActions(card) {
     if (placing.length) left = left.filter((t) => !SHIELD.test(t));
   }
   if (handNeeds) for (const e of effects) e.handNeeds = handNeeds;
+  // Time Wizard: the steps after ⟦wrong⟧ run only when the call was wrong; the ones between the
+  // coin and it only when it was right (the coin step has a wrong branch: coin.wrong).
+  for (const e of effects) {
+    const w = e.steps.findIndex((st) => st.do === 'coinWrong');
+    const coin = e.steps.findIndex((st) => st.do === 'coin');
+    if (w < 0) continue;
+    if (coin < 0 || coin > w) { e.steps.splice(w, 1); continue; }
+    e.steps = e.steps.flatMap((st, i) => (i === w ? [] : i === coin ? [{ ...st, wrong: true }] : i > coin && i < w ? [{ ...st, coinRight: true }] : i > w ? [{ ...st, coinWrong: true }] : [st]));
+  }
   const result = { effects, steps: effects.flatMap((e) => e.steps), left };
   cache.set(key, result);
   return result;
@@ -1818,6 +1834,7 @@ function describeFrom(pick) {
   return `from ${whose} ${zones.join(' or ')}`;
 }
 function describeStepOnly(step) {
+  if (step.do === 'lp' && step.ofAll) return `${step.who === 'me' ? 'Take' : 'Your opponent takes'} damage equal to ${step.half ? 'half ' : ''}the total ATK of the destroyed monsters`;
   if (step.do === 'protect') return `${step.pick && step.pick.self ? 'This card' : `${describeWhich(step.pick)} ${describeFrom(step.pick)}`} can't be destroyed by ${[step.battle && 'battle', step.effects && 'card effects'].filter(Boolean).join(' or ')} this turn`;
   if (step.do === 'toEndPhase') return 'It becomes the End Phase';
   if (step.do === 'comeBack') return `This card comes back to the field in ${step.position === 'defense' ? 'Defense' : 'Attack'} Position in your next Standby Phase`;
