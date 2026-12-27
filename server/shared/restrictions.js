@@ -25,6 +25,8 @@ import { countdownLabel } from './countdowns.js';
 //   cannotNormalSummon           Cannot be Normal Summoned/Set. (A Special Summon is the only way.)
 //   cannotNormalSet              Requires 3 Tributes to Normal Summon (cannot be Normal Set).
 //   cannotSpecialSummon          Cannot be Special Summoned.
+//   onlySummonedBy               Must be Fusion Summoned (or Special Summoned by its own effect, with a
+//                                named card) and cannot be Special Summoned by other ways: { method, name }.
 //   cannotSpecialSummonFrom      Cannot be Special Summoned from the Deck / Graveyard: ['deck'] or ['graveyard'].
 //   untargetable                 Neither player (or: your opponent) can target this card with card effects: 'both' or 'opponent'.
 //   neitherPlayerSpecialSummons  Neither player can Special Summon monsters (while it's face-up).
@@ -100,6 +102,12 @@ const WORDINGS = [
   ['cannotNormalSummon', /^(?:This card )?(?:cannot|can't) be Normal Summoned(?:\/| or )Set$/i],
   ['cannotNormalSet', /^Requires \d+ Tributes? to Normal Summon \(cannot be Normal Set\)?$|^(?:This card )?cannot be Normal Set$/i],
   ['cannotSpecialSummon', /^(?:This card )?(?:cannot|can't) be Special Summoned$/i],
+  // Only one way to Special Summon it: "Must be Fusion Summoned and cannot be Special Summoned by
+  // other ways" (Elemental HERO Flame Wingman), "Must be Special Summoned with "Dark Fusion" ...",
+  // "Must be Special Summoned by its own effect ...", "This card cannot be Special Summoned except
+  // with "Cyber Laser Dragon" ..." / "except by the effect of "...""): { method, name }.
+  ['onlySummonedBy', /^(?:This card )?(?:Must be (Fusion|Synchro|Xyz|Ritual) Summoned(?: with the above (?:Fusion )?Materials?(?: Monsters)?)?,? and cannot be Special Summoned by other ways|Must be Special Summoned (?:with|by) ("[^"]+"|its own effect),? and cannot be Special Summoned by other ways|(?:This card )?cannot be Special Summoned,? except (?:with|by the effect of|by) ("[^"]+"|its own effect))$/i,
+    (m) => { const how = m[1] ? m[1].toLowerCase() : null; const by = m[2] || m[3]; return how ? { method: how } : /own effect/i.test(by) ? { method: 'own' } : { method: 'named', name: by.replace(/"/g, '') }; }],
   ['cannotSpecialSummonFrom', /^(?:This card )?cannot be Special Summoned from the (Deck|Graveyard|GY)$/i, (m) => [/deck/i.test(m[1]) ? 'deck' : 'graveyard']],
   ['untargetable', /^(?:Neither player can|Your opponent (?:cannot|can't)) target this card with card effects$|^This card cannot be targeted by (?:your opponent's )?card effects$/i, (m) => (/opponent/i.test(m[0]) ? 'opponent' : 'both')],
   ['neitherPlayerSpecialSummons', /^Neither player can Special Summon(?: monsters)?$/i],
@@ -490,7 +498,7 @@ export function phaseProblem(phase, duel, username) {
 //   how    'normal' (Normal Summon), 'set' (Normal Set) or 'special'
 //   from   for a Special Summon: 'hand', 'deck', 'graveyard', 'banished' or 'extraDeck'
 //   boards the Summoning player's board, then the other's; duel and username for locks
-export function summonProblems(card, { how, from, boards = [], duel, username } = {}) {
+export function summonProblems(card, { how, from, boards = [], duel, username, own = false } = {}) {
   const problems = [];
   if (!card) return problems;
   const r = inPlay(card, boards[0] && { own: boards[0], other: boards[1] });
@@ -510,6 +518,15 @@ export function summonProblems(card, { how, from, boards = [], duel, username } 
   if (noSummon) problems.push(`You activated ${noSummon.source} this turn, so you can't Summon other monsters (you can still Set).`);
   if (how === 'special') {
     if (r.cannotSpecialSummon) problems.push(`${card.name} can't be Special Summoned.`);
+    // "Must be Fusion Summoned ...": never from the graveyard or banished (it was never "properly"
+    // Summoned for a revival), and a Fusion/Synchro/Xyz one only from the Extra Deck.
+    const only = r.onlySummonedBy;
+    if (only && !(only.method === 'own' && own)) {
+      const way = only.method === 'own' ? 'by its own effect' : only.method === 'named' ? `with "${only.name}"` : `by ${only.method === 'xyz' ? 'Xyz' : only.method.charAt(0).toUpperCase() + only.method.slice(1)} Summon`;
+      const revived = from === 'graveyard' || from === 'banished';
+      const offPath = ['fusion', 'synchro', 'xyz'].includes(only.method) && (from === 'hand' || from === 'deck');
+      if (revived || offPath) problems.push(`${card.name} can only be Special Summoned ${way}, not from the ${{ graveyard: 'graveyard', banished: 'banished cards', hand: 'hand', deck: 'Deck' }[from]}.`);
+    }
     if ((r.cannotSpecialSummonFrom || []).includes(from)) problems.push(`${card.name} can't be Special Summoned from the ${from === 'deck' ? 'Deck' : 'Graveyard'}.`);
     const stopper = boards.flatMap(faceUpCardsOf).find((c) => restrictionsOf(c).neitherPlayerSpecialSummons);
     if (stopper) problems.push(`${stopper.name} stops both players Special Summoning.`);
