@@ -31,7 +31,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boostTargets, canBoost, battleStats } from "../server/shared/stats"
 import { findBattleTricks, useBattleTrick } from "../server/shared/battle-tricks"
 import DamageStepDialog from "./DuelingRoomPageComponents/DamageStepDialog"
-import { needsProblem, withCount } from "../server/shared/card-actions"
+import { needsProblem, withCount, tossFor } from "../server/shared/card-actions"
 import { attackStepProblem, parseActions, isGemini, describeStep, candidates, unpaidTribute, tokenRoom, counterProblem, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, activationTimingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
 import { findTriggers } from "../server/shared/triggers"
 import { withTokenPictures, boardTokenPicture } from "./utils/tokens"
@@ -895,6 +895,13 @@ class DraggableDuelingRoomPage extends Component {
                     const r = await this.deckOp("mill", { count: step.n * times(step) })
                     mine = { ...mine, graveyard: r.graveyard }
                     done.push(describeStep(step))
+                    continue
+                }
+                // Coin tosses and dice (Time Wizard, Barrel Dragon): tossed here and logged; a miss ends it.
+                if (step.do === "coin" || step.do === "die") {
+                    const toss = tossFor(step)
+                    done.push(describeStep({ ...step, result: toss.result }))
+                    if (!toss.ok) break
                     continue
                 }
                 if (step.do === "draw") {

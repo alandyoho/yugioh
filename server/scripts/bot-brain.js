@@ -10,7 +10,7 @@
 //     the board is clearly better for it afterwards (valueOf)
 //   - it doesn't look at your face-down cards: a face-down monster is attacked only by a
 //     monster with 1500 or more ATK
-import { parseActions, candidates, applyStep, countOf, levelOf, parseWhich, matchesFilter, counterProblem, withCount, fusionMaterials } from '../shared/card-actions.js';
+import { parseActions, candidates, applyStep, countOf, levelOf, parseWhich, matchesFilter, counterProblem, withCount, fusionMaterials, tossFor } from '../shared/card-actions.js';
 import { isSynchroMonster, isTuner, synchroRequirement, isXyzMonster, xyzRequirement } from '../shared/extra-summon.js';
 import { detach } from '../shared/xyz.js';
 import { summonProblems, attackProblems, applyRestrictions, inPlay, attacksAllowed, materialBlock, tributeBlock } from '../shared/restrictions.js';
@@ -241,6 +241,12 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     const prev = effect.steps[stepIndex - 1];
     if (step.ifDone && prev && (prev.do === 'move' || prev.do === 'token') && lastMoved === 0) break;
     if (step.do === 'lasting') { done.push(step); continue; }
+    if (step.do === 'coin' || step.do === 'die') {
+      const toss = tossFor(step);
+      done.push({ ...step, result: toss.result });
+      if (!toss.ok) break;
+      continue;
+    }
     if (step.do === 'swap') return null; // Creature Swap is the duel screen's (and the bot only answers it)
     // Detach materials from this card (an Xyz Monster's cost): the oldest ones.
     if (step.do === 'detach' && step.from === 'field') return null;

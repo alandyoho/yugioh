@@ -78,3 +78,18 @@ test('Skull Meister answers only a graveyard effect; Magic Drain answers a Spell
   assert.equal(findActivationResponses({ board: d, duel, pending: { ...gy, kind: 'spell', zone: 'spelltraps' } }).length, 1);
   assert.equal(findActivationResponses({ board: d, duel, pending: { ...gy, kind: 'trap', zone: 'spelltraps' } }).length, 0);
 });
+
+test('Coin tosses and dice gate the rest of the effect', async () => {
+  const { tossFor, describeStep } = await import('../shared/card-actions.js');
+  const barrel = parseActions(mon('Barrel Dragon', { desc: 'Once per turn: You can target 1 monster your opponent controls; toss a coin 3 times and destroy it if at least 2 of the results are heads.' }));
+  const coin = barrel.effects[0].steps.find((s) => s.do === 'coin');
+  assert.deepEqual([coin.times, coin.atLeast], [3, 2]);
+  const seq = (xs) => { let i = 0; return () => xs[i++]; };
+  assert.equal(tossFor(coin, seq([0.1, 0.9, 0.2])).ok, true);
+  assert.equal(tossFor(coin, seq([0.1, 0.9, 0.8])).ok, false);
+  assert.match(describeStep({ ...coin, result: '1 of 3 heads' }), /1 of 3 heads/);
+  const snipe = parseActions(mon('Snipe Hunter', { desc: 'You can discard 1 card, then target 1 card on the field; roll a six-sided die, and destroy that target unless you roll a 1 or 6.' }));
+  const die = snipe.effects[0].steps.find((s) => s.do === 'die');
+  assert.equal(tossFor(die, () => 0).ok, false);
+  assert.equal(tossFor(die, () => 0.4).ok, true);
+});
