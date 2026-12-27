@@ -241,3 +241,16 @@ test('"When this face-up card on the field is sent to the Graveyard (unless ...)
   const pegasus = parseActions({ name: 'Crystal Beast Sapphire Pegasus', type: 'Effect Monster', desc: 'If this face-up card is destroyed in a Monster Zone, you can place it face-up in your Spell & Trap Zone as a Continuous Spell, instead of sending it to the GY.' });
   assert.ok(pegasus.effects.every((e) => !e.trigger));
 });
+
+test('The server draws for the opponent for a card that says so, and no more', () => {
+  const defender = mon('Destiny HERO - Defender', 'ann', 'Once per turn, during each of your opponent\'s Standby Phases, while this card is in face-up Defense Position: Your opponent draws 1 card.');
+  const make = () => { const r = room(); r.hostBoard.m1[1] = defender; return r; };
+  const deck = () => ({ mainDeck: [1, 2, 3].map((i) => ({ name: `Card ${i}`, id: 9100 + i })), extraDeck: [] });
+  const r = make(), theirs = deck();
+  applySpecial({ room: r, mine: deck(), theirs, username: 'ann', request: { name: defender.name, id: defender.id, draw: 1 } });
+  assert.deepEqual(r.guestBoard.hand.map((c) => c.name), ['Card 1']);
+  assert.equal(r.guestBoard.deckCount, 2);
+  assert.throws(() => applySpecial({ room: make(), mine: deck(), theirs: deck(), username: 'ann', request: { name: defender.name, id: defender.id, draw: 2 } }), /that many/);
+  const step = parseActions({ name: 'X', type: 'Effect Monster', desc: 'If this card is destroyed by battle: Your opponent draws 1 card.' }).effects[0].steps[0];
+  assert.deepEqual(step, { do: 'drawTheirs', n: 1 });
+});

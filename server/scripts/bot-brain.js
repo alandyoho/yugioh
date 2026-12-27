@@ -235,6 +235,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
   const done = [];
   let drawn = 0;
   let powerBond = 0;
+  let drawTheirs = 0;
   let stopAttack = false, endBattle = false, millTheirs = 0, toEndPhase = false, skipDraw = false;
   const lockOpponent = [];
   const atEnd = [];
@@ -361,6 +362,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     }
     // Don Zaloog: duel-bot.js has the server mill your Deck.
     if (step.do === 'millTheirs') { millTheirs += step.n * times(step); done.push(step); continue; }
+    if (step.do === 'drawTheirs') { drawTheirs += step.n * times(step); done.push(step); continue; }
     // Krebons, Battle Fader: duel-bot.js stops the attack and ends the Battle Phase.
     if (step.do === 'toEndPhase') { toEndPhase = true; done.push(step); continue; }
     if (step.do === 'skipDraw') { skipDraw = true; done.push(step); continue; }
@@ -439,7 +441,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     for (const { side, card: back, top } of r.toDeck) if (side === 'mine') await io.put(/Fusion|Synchro|XYZ/.test(back.type || '') ? 'extraDeck' : 'mainDeck', back, top ? 'top' : 'shuffle');
     done.push(step);
   }
-  return { mine, theirs, done, drawn, powerBond, stopAttack, endBattle, millTheirs, toEndPhase, skipDraw, lockOpponent, atEnd };
+  return { mine, theirs, done, drawn, drawTheirs, powerBond, stopAttack, endBattle, millTheirs, toEndPhase, skipDraw, lockOpponent, atEnd };
 }
 
 // A dry run of an effect: the board's value for the bot afterwards minus before, with the Deck
@@ -455,7 +457,7 @@ export async function planEffect({ card, effect, mine, theirs, self, me, opponen
   const after = await runEffect({ card, effect, mine, theirs, self, me, opponent, io, decks });
   if (!after) return null;
   // A stopped attack, or an ended Battle Phase, saves what the attack would have cost.
-  const saved = (after.stopAttack || after.endBattle ? 1000 : 0) + 100 * (after.millTheirs || 0);
+  const saved = (after.stopAttack || after.endBattle ? 1000 : 0) + 100 * (after.millTheirs || 0) - 300 * (after.drawTheirs || 0);
   return { gain: valueOf(after.mine, after.theirs) - before + saved, after };
 }
 

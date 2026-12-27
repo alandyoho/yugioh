@@ -53,8 +53,32 @@ function millTheirs({ room, theirs, username, request }) {
   room.duel = { ...(room.duel || {}), event: { by: username, kind: 'special', name: request.name, text } };
   return { result: { milled: milled.length } };
 }
+// "Your opponent draws 1 card" (Destiny HERO - Defender, The Bistro Butcher), "each player draws":
+// request { name, id, draw: n }, checked like millTheirs.
+const DRAW_THEIRS = /\b(?:your opponent|each player|both players) draws? (\d+|an?|one|two|three) cards?/gi;
+const DRAW_WORDS = { a: 1, an: 1, one: 1, two: 2, three: 3 };
+function drawTheirs({ room, theirs, username, request }) {
+  const meBoard = room.host === username ? 'hostBoard' : 'guestBoard';
+  const themBoard = meBoard === 'hostBoard' ? 'guestBoard' : 'hostBoard';
+  const them = meBoard === 'hostBoard' ? room.opponent : room.host;
+  const b = room[meBoard] || {};
+  const mineNow = [...(b.m1 || []), ...(b.st || [])].map(on).filter(Boolean).concat(b.graveyard || [], b.banishedZone || [], b.hand || []);
+  const source = mineNow.find((c) => c && c.id === request.id && c.name === request.name && (!c.user || c.user === username));
+  if (!source) throw new DeckError(409, `${request.name} isn't yours on the field, in your hand, in the graveyard or banished.`);
+  const most = Math.max(0, ...[...String(source.desc || '').matchAll(DRAW_THEIRS)].map((m) => DRAW_WORDS[m[1].toLowerCase()] || Number(m[1])));
+  const n = Math.floor(Number(request.draw));
+  if (!most || !(n >= 1) || n > most) throw new DeckError(400, `${request.name} doesn't let your opponent draw that many cards.`);
+  if (!theirs) throw new DeckError(409, "Your opponent's Deck isn't ready yet.");
+  const drawn = theirs.mainDeck.splice(0, n).map(fromDeck);
+  const tb = room[themBoard];
+  room[themBoard] = { ...tb, hand: [...(tb.hand || []), ...drawn], deckCount: theirs.mainDeck.length };
+  const text = drawn.length ? `${request.name}: ${them} drew ${drawn.length === 1 ? 'a card' : `${drawn.length} cards`}` : `${them}'s Deck is empty`;
+  room.duel = { ...(room.duel || {}), event: { by: username, kind: 'special', name: request.name, text } };
+  return { result: { drawn: drawn.length } };
+}
 export function applySpecial({ room, mine, theirs, username, request, random = Math.random }) {
   if (request && request.mill != null) return millTheirs({ room, theirs, username, request });
+  if (request && request.draw != null) return drawTheirs({ room, theirs, username, request });
   const name = request && request.name;
   const special = Object.prototype.hasOwnProperty.call(SPECIAL_CARDS, name) ? SPECIAL_CARDS[name] : null;
   if (!special && !Object.prototype.hasOwnProperty.call(SPECIAL_FLIPS, name)) throw new DeckError(400, `"${name}" has no special effect`);

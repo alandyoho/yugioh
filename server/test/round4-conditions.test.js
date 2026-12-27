@@ -57,3 +57,18 @@ test('Constellar Leonis gives one more Normal Summon, for a "Constellar" monster
   room.hostBoard.m1[1] = { ...leonis, set: true };
   assert.equal(lastingExtraNormal(room, 'hostBoard', pollux), false, 'only while face-up');
 });
+
+import { ownNeedsProblem } from '../shared/card-actions.js';
+test('Cup of Ace tosses a coin: Heads draws for you, Tails for your opponent', () => {
+  const p = parseActions({ name: 'Cup of Ace', type: 'Spell Card', race: 'Normal', desc: 'Toss a coin:\n● Heads: Draw 2 cards.\n● Tails: Your opponent draws 2 cards.' });
+  assert.equal(p.effects.length, 1, 'one effect, not a free pick of either bullet');
+  assert.deepEqual(p.effects[0].steps.map((s) => [s.do, !!s.coinRight, !!s.coinWrong]), [['coin', false, false], ['draw', true, false], ['drawTheirs', false, true]]);
+});
+test('Destiny HERO - Defender only works in face-up Defense Position', () => {
+  const card = { id: 7, name: 'Destiny HERO - Defender', type: 'Effect Monster', desc: "During each of your opponent's Standby Phases: Your opponent draws 1 card. This card must be in face-up Defense Position to activate and to resolve this effect." };
+  const effect = parseActions(card).effects[0];
+  const on = (extra) => ({ m1: [null, { ...card, exists: true, ...extra }] });
+  assert.match(ownNeedsProblem(effect, on({ defensePosition: false }), card), /face-up Defense Position/);
+  assert.match(ownNeedsProblem(effect, on({ defensePosition: true, set: true }), card), /face-up Defense Position/);
+  assert.equal(ownNeedsProblem(effect, on({ defensePosition: true }), card), null);
+});
