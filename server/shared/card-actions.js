@@ -1422,6 +1422,9 @@ const DESTROYED_TRIGGER = /^(?:When|If) this card is destroyed(?: and sent to th
 // opponent." reads as "...Graveyard: Inflict 500 damage to your opponent."
 export function colonTrigger(sentence) {
   return String(sentence || '')
+    // Pursuit Chaser, Domino Effect: "When a Defense Position monster is destroyed by battle and sent
+    // to the Graveyard, inflict 500 damage ...": the colon form (OTHER_DESTROYED).
+    .replace(/^((?:Once per turn, )?(?:When|If|Each time) (?:a|an|1|one or more) [^:,]*? (?:is|are) destroyed[^:,]*?), (?!or |while )(you can )?(.)/, (all, head, can, c) => (OTHER_DESTROYED.test(`${head.replace(/^Once per turn, /i, '')}:`) ? `${head}: ${can ? `You can ${c}` : c.toUpperCase()}` : all))
     // "During each of your opponent's Standby Phases, you can change ..." (Aqua Spirit): the colon form.
     .replace(/^((?:Once per turn, )?During (?:your|your opponent's|each of your|each of your opponent's|the|each) (?:End|Standby) Phases?), you can (.)/i, (all, head, c) => `${head}: You can ${c.toLowerCase()}`)
     // Ebon Magician Curran: "During your Standby Phase, inflict 300 damage ..."; The Monarchs Erupt:
@@ -1450,7 +1453,7 @@ export function colonTrigger(sentence) {
     .replace(/^((?:When|If) this card inflicts (?:Battle Damage|battle damage) to (?:your opponent's Life Points|your opponent)(?: (?:by|with) a direct attack| by direct attack)?), (?!you can\b)(.)/i, (all, head, c) => `${head}: ${c.toUpperCase()}`).replace(/^((?:When|If) this card is (?:destroyed|sent to the (?:GY|Graveyard))[^,:;"]*?), (?!you can\b)(?=(?:inflict|destroy|draw|special summon|add|target|select|return|send|banish|gain|place|shuffle|take|both|each|your opponent|change)\b)(.)/i, (all, head, c) => `${head}: ${c.toUpperCase()}`);
 }
 // The fields an effect keeps from triggerOf's answer.
-export const triggerFields = (when) => (when ? Object.fromEntries(Object.entries(when).filter(([k, v]) => v && ['trigger', 'how', 'tributeRace', 'destroyedThisTurn', 'controlNone', 'theirTurn', 'fromField', 'cause', 'byOpponent', 'fromHand', 'fromDeck', 'direct', 'race', 'phase', 'turn', 'killed', 'battledThisTurn', 'selfNormal', 'summonedThisTurn', 'noNormal', 'attacked', 'races', 'survived', 'onMonster', 'destroyed'].includes(k))) : {});
+export const triggerFields = (when) => (when ? Object.fromEntries(Object.entries(when).filter(([k, v]) => v && ['trigger', 'watched', 'how', 'tributeRace', 'destroyedThisTurn', 'controlNone', 'theirTurn', 'fromField', 'cause', 'byOpponent', 'fromHand', 'fromDeck', 'direct', 'race', 'phase', 'turn', 'killed', 'battledThisTurn', 'selfNormal', 'summonedThisTurn', 'noNormal', 'attacked', 'races', 'survived', 'onMonster', 'destroyed'].includes(k))) : {});
 // "When this face-up card on the field is sent to the Graveyard (unless it was attacked while
 // face-down and destroyed by battle), you can draw 1 card" (Poison Draw Frog, Vylon Segment,
 // Castle of Dragon Souls): read as "When this card is sent from the field to the Graveyard: ...".
@@ -1464,11 +1467,26 @@ function faceUpTrigger(s) {
     .replace(/^((?:When|If) )this face-up card (?:on the field |you control )?is (destroyed|sent)/i, '$1this card is $2')
     .replace(/^([^:]*?)\s*\((?:unless|either)\b[^)]*\)(?=[,:])/i, '$1');
 }
+export const OTHER_DESTROYED = /^(?:When|If|Each time) (?:a|an|1|one or more) (face-up )?((?:[A-Za-z"'!&.,\- ]*? )?)(?:monsters?|Monsters?|monster\(s\)|Monster\(s\))( you control| your opponent controls| on the field)? (?:is|are) destroyed( by battle or (?:by )?(?:a )?card effects?| by (?:a )?card effects?| by battle| by your opponent's card effect| by an opponent's card effect)?(?: and sent to (?:the|your|its owner's) (?:GY|Graveyard))?:/;
+function otherDestroyedOf(m) {
+  const words = (m[2] || '').trim();
+  const which = words ? parseWhich(`1 ${m[1] || ''}${words} monster`) : { filter: { kind: 'monster' } };
+  if (!which || !which.filter) return null;
+  const how = (m[4] || '').toLowerCase();
+  const cause = /battle or/.test(how) ? null : /battle/.test(how) ? 'battle' : /effect/.test(how) ? 'effect' : null;
+  const side = m[3] ? (/opponent/.test(m[3]) ? 'theirs' : /you control/.test(m[3]) ? 'mine' : null) : null;
+  return { trigger: 'otherDestroyed', watched: { filter: { ...which.filter, kind: 'monster' }, ...(side ? { side } : {}), ...(cause ? { cause } : {}), ...(/opponent/.test(how) ? { byOpponent: true } : {}) } };
+}
 export function triggerOf(sentence) {
   // "When this card is Synchro Summoned, you can ..." reads as "When this card is Synchro Summoned: ...".
   const s = colonTrigger(faceUpTrigger(unmark(sentence || '').trim().replace(/^Once per turn,\s*/i, ''))).replace(/^((?:When|If) this card [^,:;]*?), you can\s+/i, '$1: ');
   let m;
   if (/^(?:When|If) this card is Tributed:/i.test(s)) return { trigger: 'tributed' };
+  // Another monster destroyed (Torrential Reborn, Verdant Sanctuary, Domino Effect): "When a [kind
+  // of] monster [you control | your opponent controls | on the field] is destroyed [by battle | by a
+  // card effect] [and sent to the GY]:" (trigger otherDestroyed, offered from a face-up card on
+  // your field; self.battled is the destroyed monster, in its owner's graveyard).
+  if ((m = s.match(OTHER_DESTROYED) || s.replace(/^((?:When|If|Each time) [^:,]*? destroyed[^:,]*?), (?:you can )?/i, '$1: ').match(OTHER_DESTROYED))) return otherDestroyedOf(m);
   if (/^(?:When|If) this card is sent from the field to the (?:GY|Graveyard)\b[^:]*:/i.test(s)) return { trigger: 'graveyard', fromField: true };
   // Destroyed: by battle or by a card effect, or by the opponent's card ("cause", "byOpponent").
   if ((m = s.match(DESTROYED_TRIGGER))) {
@@ -1885,6 +1903,17 @@ function parseActionsRead(card) {
       .replace(/\bInflict damage equal to (⟦battled⟧'s (?:original )?(?:ATK|DEF)) to your opponent\b/gi, 'Inflict damage to your opponent equal to $1'))
       // Kycoo: "target up to 2 monsters in their Graveyard" (their: your opponent's).
       .replace(/\btheir (GY|Graveyard|hand|Deck)\b/g, "your opponent's $1"));
+  // The older cost form: "you can send 1 monster you control to the Graveyard to destroy 1 monster
+  // your opponent controls" (Domino Effect), "you can remove from play 2 Beast-Type monsters in your
+  // Graveyard to Special Summon this card" (Yellow Baboon): "send ... to the GY; destroy ...".
+  text = text.replace(/(\b[Yy]ou can )send (\d+|an?|one|two) ([^.;:]+?) to the (?:GY|Graveyard) to (destroy|Special Summon|inflict|draw) /g, '$1send $2 $3 to the GY; $4 ')
+    .replace(/(\b[Yy]ou can )(?:remove from play|banish) (\d+|an?|one|two) ([^.;:]+? in your (?:GY|Graveyard)) to (destroy|Special Summon|inflict|draw) /g, '$1banish $2 $3; $4 ');
+  // Another monster destroyed (OTHER_DESTROYED): "that monster", "the destroyed monster" is it.
+  text = text.split(/(?<=\.)\s+/).map((sentence) => {
+    const head = sentence.replace(/^Once per turn,\s*/i, '');
+    if (!OTHER_DESTROYED.test(head.replace(/^((?:When|If|Each time) [^:,]*? destroyed[^:,]*?), (?:you can )?/i, '$1: ')) || /\btarget\b/i.test(sentence)) return sentence;
+    return sentence.replace(/\b(?:that destroyed monster|the destroyed monster(?: in the (?:GY|Graveyard))?|that monster)\b/gi, BATTLED);
+  }).join(' ');
   // Power Bond: "..., and it gains ATK equal to its original ATK. During the End Phase of the turn
   // this card is activated, you take damage equal to the amount of ATK gained ..." (step.powerBond).
   text = text.replace(/(using monsters from your hand or field as Fusion Material), and it gains ATK equal to its original ATK\. During the End Phase of the turn this card is activated, you take damage equal to the amount of ATK gained from this effect at the time of the Summon\./i, '$1 ⟦powerbond⟧.');
