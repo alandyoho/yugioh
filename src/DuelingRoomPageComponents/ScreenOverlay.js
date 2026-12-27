@@ -31,5 +31,5 @@ export default class ScreenOverlay extends Component {
 }
 
 const styles = StyleSheet.create({
-    layer: { ...StyleSheet.absoluteFillObject, zIndex: 1000, elevation: 1000 },
+    layer: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, zIndex: 1000, elevation: 1000 },
 })
