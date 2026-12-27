@@ -278,9 +278,10 @@ const retrieveCardsFromDeck = async (obj) => {
 }
 
 // invited: a friend's username makes the room private to them (see sendDuelInvite).
-const hostDuel = (obj, invited = "") => {
+const hostDuel = async (obj, invited = "") => {
     const opened = firestore.collection("rooms").doc(obj).set({ host: obj, opponent: "", invited, inviteDeclined: false, lastSeen: FieldValue.serverTimestamp(), linkZones: [{ card: { exists: false, defensePosition: false, user: "" } }, { card: { exists: false, defensePosition: false, user: "" } }], hostBoard: { lifePoints: 8000, requestingAccessToGraveyard: { popupVisible: false, approved: false }, requestingAccessToHand: { popupVisible: false, approved: false }, hand: [], link: [{ card: { exists: false } }, { card: { exists: false } }], st: [{ card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }], m1: [{ card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }], m2: [{ card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }], graveyard: [], extraDeck: [], banishedZone: [] }, guestBoard: { lifePoints: 8000, requestingAccessToGraveyard: { popupVisible: false, approved: false }, requestingAccessToHand: { popupVisible: false, approved: false }, hand: [], link: [{ card: { exists: false } }, { card: { exists: false } }], st: [{ card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }], m1: [{ card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }], m2: [{ card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }], graveyard: [], extraDeck: [], banishedZone: [] } })
-    firestore.collection("users").doc(obj).set({ hosting: true }, { merge: true })
+    // Waited for: the duel screen reads this flag to know which side of the board is yours.
+    await firestore.collection("users").doc(obj).set({ hosting: true }, { merge: true })
     return opened
 }
 
@@ -291,9 +292,12 @@ const updateLifePoints = (obj) => {
 }
 
 
-const joinDuel = (obj) => {
-    firestore.collection("rooms").doc(obj.hostUsername).update({ opponent: obj.username })
-    firestore.collection("users").doc(obj.username).update({ hostedBy: obj.hostUsername, duelInvites: FieldValue.arrayRemove(obj.hostUsername) })
+// Waited for, like hostDuel: the duel screen reads hostedBy to find the room and your side of it.
+const joinDuel = async (obj) => {
+    await Promise.all([
+        firestore.collection("rooms").doc(obj.hostUsername).update({ opponent: obj.username }),
+        firestore.collection("users").doc(obj.username).update({ hostedBy: obj.hostUsername, duelInvites: FieldValue.arrayRemove(obj.hostUsername) }),
+    ])
 }
 
 // ---- duel invites ----
