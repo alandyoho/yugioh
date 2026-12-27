@@ -32,7 +32,7 @@ import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boo
 import { findBattleTricks, useBattleTrick } from "../server/shared/battle-tricks"
 import DamageStepDialog from "./DuelingRoomPageComponents/DamageStepDialog"
 import { needsProblem, withCount, tossFor } from "../server/shared/card-actions"
-import { attackStepProblem, parseActions, isGemini, describeStep, candidates, unpaidTribute, tokenRoom, counterProblem, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, activationTimingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
+import { attackStepProblem, parseActions, isGemini, describeStep, candidates, unpaidTribute, tokenRoom, counterProblem, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, handNeedsProblem, activationTimingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
 import { findTriggers } from "../server/shared/triggers"
 import { withTokenPictures, boardTokenPicture } from "./utils/tokens"
 import ActionPickDialog from "./DuelingRoomPageComponents/ActionPickDialog"
@@ -1042,13 +1042,17 @@ class DraggableDuelingRoomPage extends Component {
                 // A cost's cards miss the timing of their "When ... : You can" effects (see
                 // server/shared/triggers.js): the mark goes with the cost.
                 const costIds = step.cost ? picks.map(p => p.card && p.card.id).filter(id => id != null) : []
-                await this.writeBoards(r.mine, r.theirs, { mine, theirs }, costIds.length ? { "duel.missedTiming": { ids: costIds, at: Date.now() } } : {})
+                // Trap Dustshoot: cards from their hand go back into their Deck (the server does it,
+                // server/src/rules.js applyToTheirDeck), in the same write that takes them out.
+                const fromTheirHand = r.toDeck.some(x => x.side === "theirs") ? picks.filter(p => p.side === "theirs" && p.zone === "hand").map(p => p.card.id) : []
+                const extra = { ...(costIds.length ? { "duel.missedTiming": { ids: costIds, at: Date.now() } } : {}), ...(fromTheirHand.length ? { "duel.toTheirDeck": { board: this.state.thatBoard, ids: fromTheirHand, at: Date.now() } } : {}) }
+                await this.writeBoards(r.mine, r.theirs, { mine, theirs }, extra)
                 mine = r.mine
                 theirs = r.theirs
                 for (const { side, card: back, top } of r.toDeck) {
                     if (side === "mine") await this.deckOp("put", { pile: /Fusion|Synchro|XYZ/.test(back.type || "") ? "extraDeck" : "mainDeck", card: back, position: top ? "top" : "shuffle" })
                 }
-                if (r.toDeck.some(x => x.side === "theirs")) Alert.alert(card.name, "Your opponent's cards go back into their own Deck: ask them to put them back.")
+                if (!fromTheirHand.length && r.toDeck.some(x => x.side === "theirs")) Alert.alert(card.name, "Your opponent's cards go back into their own Deck: ask them to put them back.")
                 if (searched) await this.deckOp("shuffle")
                 if (r.full) Alert.alert("No free Monster Zone", "The card went to the graveyard instead.")
                 done.push(describeStep(step))
@@ -1122,7 +1126,7 @@ class DraggableDuelingRoomPage extends Component {
     }
     // "Once per turn", "You can only use 1 Redox effect per turn": why it can't be used again, or null.
     limitProblem = (card, effect, self) => {
-        const early = timingProblem(effect, this.state.duel, this.props.user.username, card)
+        const early = timingProblem(effect, this.state.duel, this.props.user.username, card) || handNeedsProblem(effect, this.state[this.state.thatBoard])
         if (early) return early
         const turnLocked = this.turnLockProblems(card, effect)
         if (turnLocked.length) return turnLocked.join(" ")

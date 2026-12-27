@@ -468,6 +468,31 @@ function dropClientReturning(previous, next) {
   return out;
 }
 
+// Trap Dustshoot: a player's effect took cards out of the other player's hand to that player's
+// Deck (duel.toTheirDeck: { board, ids, at }). Only cards that were in that hand before and are gone
+// from it now go back, shuffled in, through board.returning.
+function applyToTheirDeck(previous, next) {
+  const ask = next && next.duel && next.duel.toTheirDeck;
+  const was = previous && previous.duel && previous.duel.toTheirDeck;
+  if (!ask || (was && was.at === ask.at)) return next;
+  const { toTheirDeck: _, ...duel } = next.duel;
+  const board = ask.board === 'hostBoard' || ask.board === 'guestBoard' ? ask.board : null;
+  if (!board || !Array.isArray(ask.ids)) return { ...next, duel };
+  const before = (previous && previous[board] && previous[board].hand) || [];
+  const now = (next[board] && next[board].hand) || [];
+  const back = [];
+  for (const id of ask.ids.slice(0, 5)) {
+    const had = before.filter((c) => c && c.id === id).length;
+    const has = now.filter((c) => c && c.id === id).length;
+    const card = before.find((c) => c && c.id === id);
+    if (card && had > has && back.filter((c) => c.id === id).length < had - has) back.push(card);
+  }
+  if (!back.length) return { ...next, duel };
+  const owner = next[board];
+  const returning = [...(owner.returning || []), ...back.map((card) => ({ pile: /Fusion|Synchro|XYZ/.test(card.type || '') ? 'extraDeck' : 'mainDeck', card }))];
+  return { ...next, duel, [board]: { ...owner, returning } };
+}
+
 // duel.noDamage, duel.viruses and duel.handSwap are the server's (server/src/special-effects.js):
 // a phone's changes to them are dropped.
 const SERVER_DUEL_FIELDS = ['noDamage', 'viruses', 'handSwap', 'extraNormal', 'skipDraws', 'endDiscard', 'reveal', 'summonMoment', 'battled'];
@@ -651,6 +676,6 @@ export function applyOwnerPiles(previous, next) {
 
 export function applyRoomRules(previous, next, options) {
   const trusted = !!(options && options.trusted);
-  const linked = applyBondRule(previous, trusted ? next : dropServerFields(previous, dropClientReturning(previous, next)));
+  const linked = applyToTheirDeck(previous, applyBondRule(previous, trusted ? next : dropServerFields(previous, dropClientReturning(previous, next))));
   return applySummonMoment(previous, applyNoDamage(previous, applyTurnRecord(previous, applyGraveStamps(previous, (options && options.writer) || null, applyFieldRules(previous, applyActivationWindow(previous, applySummonWindow(previous, applyNegationRule(applyEndPhaseRule(previous, applyDuelRules(previous, applyUpkeepRule(previous, applyCreatureSwap(previous, applyChainRule(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyCountdowns(previous, applyControlEquips(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, applyBattleSubstitutes(previous, applyComeBackRule(previous, applyStandbyRule(previous, applyDependsRule(previous, applyOwnerPiles(previous, linked))))))))))))))))), options)))))))), (options && options.writer) || null));
 }
