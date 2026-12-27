@@ -20,6 +20,8 @@ export const LOCKS = {
   'Royal Decree': { zone: 'st', negates: 'traps' },
   'Imperial Order': { zone: 'st', negates: 'spells' },
   'Spell Canceller': { zone: 'm1', negates: 'spells', blocks: true },
+  // "Negate the effects of face-up monsters while your opponent controls them."
+  'Destiny HERO - Plasma': { zone: 'm1', negates: 'monsters', side: 'opponent' },
 };
 const kindOf = (card, row) => (row === 'm1' ? 'monsters' : /Trap/.test(card.type || '') ? 'traps' : /Spell/.test(card.type || '') ? 'spells' : null);
 
@@ -38,21 +40,22 @@ export function activeLocks(room) {
         if (!exists(c) || c.set || !lock || lock.zone !== row) continue;
         // Negated another way (Effect Veiler, or "its effects are negated"): out.
         if (c.negated && !(typeof c.negated === 'string' && LOCKS[c.negated])) continue;
-        found.push({ card: c, row, lock: { name: c.name, id: c.id, ...lock } });
+        found.push({ card: c, row, board, lock: { name: c.name, id: c.id, board, ...lock } });
       }
     }
   }
   found.sort((a, b) => (a.card.negated ? 1 : 0) - (b.card.negated ? 1 : 0));
   const active = [];
-  for (const f of found) if (!lockOn(active, f.card, f.row)) active.push(f.lock);
+  for (const f of found) if (!lockOn(active, f.card, f.row, f.board)) active.push(f.lock);
   return active;
 }
 
-// The lock that negates this face-up card where it is (row 'm1' or 'st'), or null.
-export function lockOn(locks, card, row) {
+// The lock that negates this face-up card where it is (row 'm1' or 'st'; board: whose field), or
+// null. A lock with side 'opponent' (Destiny HERO - Plasma) reaches only the other field.
+export function lockOn(locks, card, row, board) {
   const kind = kindOf(card, row);
   if (!kind) return null;
-  const l = locks.find((x) => x.negates === kind && x.id !== card.id);
+  const l = locks.find((x) => x.negates === kind && x.id !== card.id && !(x.side === 'opponent' && (!board || x.board === board)));
   return l ? l.name : null;
 }
 
@@ -85,7 +88,7 @@ export function applyLocks(next) {
         if (typeof negated === 'number' && negated < turn) negated = undefined;
         if (typeof negated === 'string' && !locks.some((l) => l.name === negated)) negated = undefined;
         if (!c.set) {
-          const by = lockOn(locks, c, row);
+          const by = lockOn(locks, c, row, board);
           if (by && (!negated || typeof negated === 'string')) negated = by;
           else if (!by && typeof negated === 'string') negated = undefined;
         }

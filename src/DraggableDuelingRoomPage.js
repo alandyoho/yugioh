@@ -1037,6 +1037,17 @@ class DraggableDuelingRoomPage extends Component {
                 lastPicks = picks
                 lastMoved = r.moved
                 if (r.replaced) replaced.push(...r.replaced)
+                // Fiendish Chain: tie this card to the monster it targets (it leaves with it).
+                if (step.tie && self && self.zone === "spelltraps" && picks.length && picks[0].zone === "monsters") {
+                    const st = [...r.mine.st]
+                    const slot = st[self.index]
+                    const here = slot && slot.card ? slot.card : slot
+                    const on = picks[0]
+                    if (here && here.exists && here.id === card.id) {
+                        st[self.index] = { ...here, equippedTo: { board: on.side === "mine" ? this.state.thisBoard : this.state.thatBoard, index: on.index, id: on.card.id } }
+                        r.mine = { ...r.mine, st }
+                    }
+                }
                 // Call of the Haunted and the like: tie this card to the monster it summoned.
                 if (step.bond && self && self.zone === "spelltraps" && r.placed.length) {
                     const st = [...r.mine.st]
