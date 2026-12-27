@@ -53,9 +53,10 @@ export default class DeckSelectPopup extends Component {
             return Alert.alert(`"${deck}" can't be used yet`, `Under the ${LIST_NAME}:\n\n${problems.map((p) => `• ${p}`).join("\n")}\n\nFix it in the Deck Builder, or choose another deck.`)
         }
         this.props.resetState()
+        // The room and your hosting flag are saved before the duel screen opens: it reads them to
+        // know which side of the board is yours.
         if (this.props.type == "Host") {
-
-            hostDuel(this.props.user.username)
+            await Promise.resolve(hostDuel(this.props.user.username)).catch(() => null)
         } else if (this.props.type && this.props.type.invite) {
             // A private room for the invited friend, then the invite itself.
             const friend = this.props.type.invite
@@ -64,8 +65,7 @@ export default class DeckSelectPopup extends Component {
                 .then(() => sendDuelInvite({ from: this.props.user.username, to: friend })).catch(() =>
                 Alert.alert("Couldn't send the invite", `Your room is open, but ${friend} wasn't told. Leave the duel and try again.`))
         } else {
-
-            joinDuel(this.props.type)
+            await Promise.resolve(joinDuel(this.props.type)).catch(() => null)
         }
 
         await this.props.disableAudio()

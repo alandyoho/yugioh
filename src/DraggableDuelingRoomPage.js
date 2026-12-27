@@ -258,6 +258,9 @@ class DraggableDuelingRoomPage extends Component {
         if (hostedBy === "") {
             hostedBy = this.props.user.username
         }
+        // Your own room is always yours to host: a hosting flag read before it was saved (a new duel
+        // right after leaving one) would otherwise put you on the guest's side of your own board.
+        if (hostedBy === this.props.user.username) hosting = true
         const thisBoard = hosting ? "hostBoard" : "guestBoard"
         const thatBoard = hosting ? "guestBoard" : "hostBoard"
         // Kept on the instance too: a room update can arrive before React applies this state, and
