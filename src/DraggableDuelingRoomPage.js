@@ -60,7 +60,7 @@ import { zoneStyle, windowSize, boardLayout, HAND_SPACE } from './utils/screenSi
 import { isExtraDeckCard } from './utils/extraDeck';
 const isTrapCard = (card) => !!(card && /Trap/.test(card.type || "") && !/Monster/.test(card.type || ""))
 const trapActivatesFromHand = (card) => /activate this card from your hand/i.test((card && card.desc) || "")
-import { isXyzMonster, xyzRequirement, countText, materialProblem, asMaterials } from './utils/xyz';
+import { isXyzMonster, xyzRequirement, xyzRequirementFor, countText, materialProblem, asMaterials } from './utils/xyz';
 import { tributesNeeded, canSkipTributes, asTributed, noTributeAtk, noAttackWhenSummonedFromHand, tributeWorth, necroshadeIndex } from './utils/tribute';
 import { isRitualMonster, isRitualSpell, spellFits, findRitualSpell, ritualRequirement, ritualProblems, levelSum, requirementWords, ritualFromDeck } from './utils/ritual';
 import { positionProblems, nextPosition, changeName } from './utils/position';
@@ -3264,8 +3264,10 @@ class DraggableDuelingRoomPage extends Component {
     // source says where the Xyz Monster comes from: { from: "extraDeck" }, { from: "graveyard" |
     // "banishedZone", board }, or a field zone { from: "m1" | "st", index }.
     beginXyzSummon = async (card, anchor, source = { from: "extraDeck" }) => {
-        const requirement = xyzRequirement(card)
         const first = this.state[this.state.thisBoard].m1[anchor]
+        // Downerd Magician, Constellar Ptolemy M7: Summoned on top of one Xyz Monster you control.
+        const { requirement, problem } = xyzRequirementFor(card, first, { phase: this.state.duel && this.state.duel.phase })
+        if (problem && (await this.askChoice("Xyz Summon?", `${problem}. Use it as an ordinary Xyz Material instead?`, ["Continue"])) !== 0) return
         if (!(await this.confirmXyzMaterial(first, requirement))) return
         Haptics.impactAsync("medium")
         this.setState({ xyzSummon: { card, anchor, chosen: [anchor], requirement, source } })
@@ -3301,7 +3303,7 @@ class DraggableDuelingRoomPage extends Component {
     finishXyzSummon = async () => {
         const { xyzSummon, thisBoard } = this.state
         if (!xyzSummon) return
-        const { card, anchor, chosen, source = { from: "extraDeck" } } = xyzSummon
+        const { card, anchor, chosen, requirement, source = { from: "extraDeck" } } = xyzSummon
         const empty = () => ({ card: { defenseMode: false, exists: false } })
         const m1 = [...this.state[thisBoard].m1]
         // A monster moved from the field keeps its own materials, under the new ones.
@@ -3311,7 +3313,10 @@ class DraggableDuelingRoomPage extends Component {
             if (index !== anchor) m1[index] = empty()
         }
         if (source.from === "m1") m1[source.index] = empty()
-        m1[anchor] = { ...card, exists: true, set: false, defensePosition: false, user: this.props.user.username, xyzMaterials }
+        // On top of another Xyz Monster: Constellar Ptolemy M7's "the following effect cannot be
+        // activated this turn" reads overlaySummonedTurn.
+        const overlay = requirement && requirement.overlay && this.state.duel ? { overlaySummonedTurn: this.state.duel.turn } : {}
+        m1[anchor] = { ...card, exists: true, set: false, defensePosition: false, user: this.props.user.username, xyzMaterials, ...overlay }
         this.setState({ xyzSummon: null })
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
         if (source.from === "extraDeck") {
@@ -3815,7 +3820,7 @@ class DraggableDuelingRoomPage extends Component {
         const m1 = this.state[thisBoard].m1
         const offset = this.rootOffset || { x: 0, y: 0 }
         const { width, height } = styles.viewStyles
-        const what = requirement.level ? `${countText(requirement)} Level ${requirement.level} monsters` : "its Xyz Materials"
+        const what = requirement.overlay ? requirement.text : requirement.level ? `${countText(requirement)} Level ${requirement.level} monsters` : "its Xyz Materials"
         return (
             <React.Fragment>
                 {coords.filter(z => z.location[0] === "m1").map(({ location: [, index], coords: c }) => {

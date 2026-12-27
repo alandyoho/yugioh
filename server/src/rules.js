@@ -904,8 +904,31 @@ export function applyMissedTimingNotes(previous, next) {
   const at = Date.now();
   return { ...next, duel: { ...next.duel, log: [...(next.duel.log || []), ...notes.map((text) => ({ at, text }))].slice(-200) } };
 }
+// A Trap monster (card.trapMonster, shared/card-actions.js) is a monster only on the field: once
+// it's in a graveyard, a hand or banished, it's the Trap Card it was again.
+const TRAP_PILES = ['graveyard', 'hand', 'banishedZone'];
+export function applyTrapMonsterRule(next) {
+  if (!next) return next;
+  let out = next;
+  for (const b of BOARDS) {
+    const board = out[b];
+    if (!board) continue;
+    for (const pile of TRAP_PILES) {
+      const list = board[pile];
+      if (!Array.isArray(list) || !list.some((c) => c && c.trapMonster)) continue;
+      const fixed = list.map((c) => {
+        if (!c || !c.trapMonster) return c;
+        const { trapMonster, summonedTurn, specialSummoned, ...rest } = c;
+        return { ...rest, ...trapMonster };
+      });
+      out = { ...out, [b]: { ...out[b], [pile]: fixed } };
+    }
+  }
+  return out;
+}
+
 export function applyRoomRules(previous, next, options) {
   const trusted = !!(options && options.trusted);
-  const linked = applyToTheirDeck(previous, applyChainRelease(applyDefenseSelfDestroy(applyDefenseDestroysBoth(applyBondRule(previous, trusted ? next : dropServerFields(previous, dropClientReturning(previous, next), (options && options.writer) || null))))));
+  const linked = applyTrapMonsterRule(applyToTheirDeck(previous, applyChainRelease(applyDefenseSelfDestroy(applyDefenseDestroysBoth(applyBondRule(previous, trusted ? next : dropServerFields(previous, dropClientReturning(previous, next), (options && options.writer) || null)))))));
   return applySoftLimitReset(previous, applyMissedTimingNotes(previous, applySummonMoment(previous, applyNoDamage(previous, applyTurnRecord(previous, applyGraveStamps(previous, (options && options.writer) || null, applyFieldRules(previous, applyActivationWindow(previous, applySummonWindow(previous, applyNegationRule(applyEndPhaseRule(previous, applyDuelRules(previous, applyUpkeepRule(previous, applyCreatureSwap(previous, applyChainRule(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyCountdowns(previous, applyControlEquips(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, applyBattleSubstitutes(previous, applyComeBackRule(previous, applyStandbyRule(previous, applyDependsRule(previous, applyOwnerPiles(previous, linked))))))))))))))))), options)))))))), (options && options.writer) || null))));;
 }
