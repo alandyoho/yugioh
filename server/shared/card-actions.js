@@ -362,12 +362,14 @@ const COUNT = '(\\d|an?|one|two|three)';
 const STAT_WHO = /^(this card|it|that target|that monster|that face-up monster|the target|the targeted monster|that opponent's monster)/i;
 const STAT_UNTIL = /,?\s*until the (?:end of (?:this|the) turn|End Phase(?: of this turn)?)$/i;
 function statClause(c, target) {
-  if (!/\b(?:ATK|DEF)\b/.test(c) || /\bfor (?:each|every)\b|equal to|damage|battle|original ATK and DEF|\bx\b/i.test(c)) return undefined;
+  if (!/\b(?:ATK|DEF)\b/.test(c) || /\bfor (?:each|every)\b|equal to|damage|battle|original ATK and DEF|\bx\b/i.test(c.replace(/⟦battled⟧/g, 'it'))) return undefined;
   const thisTurn = STAT_UNTIL.test(c) || /^(?:until the end of (?:this|the) turn|until the End Phase|this turn),/i.test(c) ? 'turn' : null;
   const body = c.replace(STAT_UNTIL, '').replace(/^(?:until the end of (?:this|the) turn|until the End Phase|this turn),\s*/i, '').replace(/\b(?:currently|now)\s+(?=control|on the field)/gi, '');
   const stats = (w) => ({ atk: /ATK/i.test(w), def: /DEF/i.test(w) });
   const who = (w) => {
     if (/^this card/i.test(w)) return { self: true };
+    // Number 96: Dark Mist: the monster in the battle (⟦battled⟧).
+    if (String(w).trim() === BATTLED) return { pick: { ...battledPick(), filter: { kind: 'monster', faceUp: true } } };
     if (target && target.from.every((z) => z === 'monsters')) return { pick: { ...target, target: true, filter: { ...target.filter, faceUp: true } } };
     // "it" with nothing targeted: the monster using the effect.
     if (/^it$/i.test(w)) return { self: true };
@@ -412,8 +414,8 @@ function statClause(c, target) {
     return { do: 'stats', ...w, set: { ...(st.atk ? { atk: value } : {}), ...(st.def ? { def: value } : {}) }, until: thisTurn };
   }
   // Elemental HERO Gaia: "its ATK is halved and this card gains the same amount of ATK".
-  if ((m = body.match(/^(its|that target's) ATK is halved,? and this card gains (?:the same amount of ATK|ATK equal to the (?:amount|ATK) lost)$/i))) {
-    const w = who('it'); if (!w || !w.pick) return null;
+  if ((m = body.match(/^(its|that target's|⟦battled⟧'s) ATK is halved,? and this card gains (?:the same amount of ATK|ATK equal to the (?:amount|ATK) lost)$/i))) {
+    const w = who(/⟦battled⟧/.test(m[1]) ? BATTLED : 'it'); if (!w || !w.pick) return null;
     return { do: 'stats', ...w, set: { atk: 'half' }, until: thisTurn, selfGainsLost: true };
   }
   // "halve its ATK", "its ATK is halved"
@@ -940,6 +942,8 @@ function plainClause(c, target) {
   // "change that target to face-down Defense Position"
   // "change this card to face-down Defense Position" (Stealth Bird), "flip this card into
   // face-down Defense Position" (Medusa Worm).
+  // Maiden with Eyes of Blue: "change the battle position of this card" (Attack <-> Defense).
+  if (/^change (?:the battle position of this card|this card's battle position)$/i.test(c)) return { do: 'position', pick: selfPick('this card'), to: 'other' };
   if ((m = c.match(/^(?:change|flip) this card (?:to|into) (face-down Defense|face-up Defense|face-up Attack|Defense|Attack) Position$/i))) {
     const to = /face-down/i.test(m[1]) ? 'set' : /Defense/i.test(m[1]) ? 'defense' : 'attack';
     return { do: 'position', pick: selfPick('this card'), to };
@@ -1591,7 +1595,7 @@ export function parseActions(card) {
   if (battledRace) text = text.replace(/\b((?:When|If) this card destroys) an? [A-Z][a-z]+(?:-[A-Z][a-z]+)?(?:-Type)? monster by battle\b/, '$1 a monster by battle').replace(new RegExp(`\\bthat ${battledRace}(?:-Type)? monster\\b`, 'g'), 'that monster');
   // Battle effects: "the monster it battled" (BATTLED) in "When this card destroys a monster by
   // battle", "When this card inflicts battle damage" and "If this card is destroyed by battle".
-  text = text.replace(/((?:^|\. |\n)(?:When|If) this card (?:destroys (?:an opponent's|a|your opponent's|1) monster by battle|inflicts (?:Battle Damage|battle damage) to (?:your opponent|your opponent's Life Points)|is destroyed by battle(?: and sent to the (?:GY|Graveyard))?)[^.:]*[:,][^.]*|(?:^|\. |\n)After damage calculation, (?:when|if) this card (?:battles (?:an opponent's|a|your opponent's) monster|is destroyed by battle[^:]*):[^.]*|(?:^|\. |\n)(?:When|If) this card is attacked[^.:]*, after damage calculation:[^.]*|(?:^|\. |\n)At the end of the Damage Step, if [^.:]*:[^.]*|(?:^|\. |\n)(?:When|If) this card declares an attack[^.:]*:[^.]*)/gi,
+  text = text.replace(/((?:^|\. |\n)(?:When|If) this card (?:destroys (?:an opponent's|a|your opponent's|1) monster by battle|inflicts (?:Battle Damage|battle damage) to (?:your opponent|your opponent's Life Points)|is destroyed by battle(?: and sent to the (?:GY|Graveyard))?)[^.:]*[:,][^.]*|(?:^|\. |\n)After damage calculation, (?:when|if) this card (?:battles (?:an opponent's|a|your opponent's) monster|is destroyed by battle[^:]*):[^.]*|(?:^|\. |\n)(?:When|If) this card is attacked[^.:]*, after damage calculation:[^.]*|(?:^|\. |\n)At the end of the Damage Step, if [^.:]*:[^.]*|(?:^|\. |\n)(?:When|If) this card declares an attack[^.:]*:[^.]*|(?:^|\. |\n)(?:When|If) this card is targeted for an attack[^.:]*:[^.]*)/gi,
     (sentence) => (/\btarget\b/i.test(sentence) ? sentence : sentence
       .replace(/\b(?:the monster that destroyed (?:this card|it)|the monster (?:it|this card) battled|the destroyed monster(?: in the (?:GY|Graveyard))?|the attacking monster|that opponent's monster|the opponent's monster|that (?:destroyed )?monster)\b/gi, BATTLED)
       // "the ATK of the destroyed monster" (Flame Wingman), "Inflict damage equal to that monster's ATK to your opponent" (Yubel).
@@ -2175,9 +2179,10 @@ function describeSimple(step) {
   if (step.do === 'fusion') return `Fusion Summon ${describeWhich({ filter: step.filter, n: 1 })} from your Extra Deck, using monsters ${step.materials.side === 'either' ? 'from either field' : step.materials.from.includes('hand') && step.materials.from.includes('monsters') ? 'from your hand or field' : step.materials.from.includes('hand') ? 'from your hand' : 'you control'}`;
   if (step.tribute) return `Tribute ${describeWhich(step.pick)}`;
   if (step.do === 'unionUnequip') return 'Unequip this card and Special Summon it';
-  if (step.pick && step.pick.self && step.do === 'position') return `Change this card to ${{ set: 'face-down Defense', defense: 'Defense', attack: 'Attack' }[step.to]} Position`;
+  if (step.pick && step.pick.self && step.do === 'position' && step.to !== 'other') return `Change this card to ${{ set: 'face-down Defense', defense: 'Defense', attack: 'Attack' }[step.to]} Position`;
   if (step.pick && step.pick.self) {
     if (step.do === 'attackTwice') return 'This card can attack once more this turn';
+    if (step.do === 'position') return step.to === 'other' ? "Change this card's battle position" : `Change this card to ${{ set: 'face-down Defense', defense: 'Defense', attack: 'Attack' }[step.to] || step.to} Position`;
     if (step.do === 'attackDirect') return 'This card can attack directly this turn';
     if (step.to === 'field') return 'Special Summon this card';
     if (step.to === 'banished') return 'Banish this card';

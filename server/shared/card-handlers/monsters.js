@@ -14,4 +14,12 @@ export default {
   'Kachi Kochi Dragon': {
     text: "Once per turn, when this card destroys an opponent's monster by battle and sends it to the Graveyard: You can detach 1 Xyz Material from this card; this card can make a second attack in a row.",
   },
+  'Maiden with Eyes of Blue': {
+    text: 'When a card or effect is activated that targets this card (Quick Effect): You can Special Summon 1 "Blue-Eyes White Dragon" from your hand, Deck, or GY. When this card is targeted for an attack: You can negate the attack, then change the battle position of this card, then you can Special Summon 1 "Blue-Eyes White Dragon" from your hand, Deck, or GY. You can only use 1 "Maiden with Eyes of Blue" effect per turn, and only once that turn.',
+  },
+  'Number 96: Dark Mist': {
+    // "when an attack is declared involving this card and an opponent's monster": both ways round.
+    // ("Once per battle": the detach cost limits it too.)
+    text: "When this card is targeted for an attack: You can detach 1 Xyz Material from this card; the attacking monster's ATK is halved and this card gains the same amount of ATK. When this card declares an attack on an opponent's monster: You can detach 1 Xyz Material from this card; the monster it battled's ATK is halved and this card gains the same amount of ATK.",
+  },
 };
