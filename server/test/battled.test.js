@@ -58,3 +58,13 @@ test('battle protection against some monsters, and destroying any opponent\'s mo
   const r = applyRestrictions({ damageToDefender: 0, damageToAttacker: 0 }, souza, { ...small, set: false });
   assert.equal(r.beforeDamage, 'target');
 });
+
+test('a monster that must be Fusion Summoned is flagged when revived, not when Fusion Summoned', async () => {
+  const { summonProblems } = await import('../shared/restrictions.js');
+  const wingman = { id: 35809262, name: 'Elemental HERO Flame Wingman', type: 'Fusion Monster', desc: '"Elemental HERO Avian" + "Elemental HERO Burstinatrix"\nMust be Fusion Summoned and cannot be Special Summoned by other ways. When this card destroys a monster by battle and sends it to the Graveyard: Inflict damage to your opponent equal to the ATK of the destroyed monster in the Graveyard.' };
+  assert.deepEqual(summonProblems(wingman, { how: 'special', from: 'extraDeck' }), []);
+  assert.match(summonProblems(wingman, { how: 'special', from: 'graveyard' })[0], /only be Special Summoned by Fusion Summon/);
+  const meklord = { id: 2, name: 'Meklord Emperor Granel', type: 'Effect Monster', desc: 'Cannot be Normal Summoned/Set. Must be Special Summoned by its own effect, and cannot be Special Summoned by other ways.' };
+  assert.deepEqual(summonProblems(meklord, { how: 'special', from: 'hand' }), []);
+  assert.equal(summonProblems(meklord, { how: 'special', from: 'graveyard' }).length, 1);
+});
