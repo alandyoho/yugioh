@@ -49,3 +49,21 @@ test('"activate 1 of these effects": the lead sentence\'s "Once per turn" covers
   assert.ok(keys[0]);
   assert.equal(keys[0], keys[1]);
 });
+
+test('"destroy that target, and ..." is not read as just "destroy that target"', () => {
+  const p = parseActions({ id: 3, name: 'Edge Hammer', type: 'Spell Card', race: 'Normal',
+    desc: 'Tribute 1 "Elemental HERO Bladedge", then target 1 monster your opponent controls; destroy that target and inflict damage to your opponent equal to that target\'s original ATK.' });
+  assert.ok(p.left.length > 0, 'the unread damage is left for the player');
+});
+
+test('"banish it until your next Standby Phase": it comes back', () => {
+  const [e] = parseActions({ id: 4, name: 'Wind-Up Rabbit', type: 'Effect Monster', race: 'Beast',
+    desc: 'Once per turn: You can target 1 "Wind-Up" monster you control; banish it until your next Standby Phase.' }).effects;
+  assert.deepEqual(e.steps[0].comesBack, { when: 'standby', keepPosition: true });
+});
+
+test('two-word Types: "Tribute 1 Winged Beast monster"', () => {
+  const p = parseActions({ id: 5, name: 'Icarus Test', type: 'Spell Card', race: 'Normal', desc: 'Tribute 1 Winged Beast monster; draw 2 cards.' });
+  assert.equal(p.left.length, 0);
+  assert.equal(p.effects[0].steps[0].pick.filter.race, 'Winged Beast');
+});
