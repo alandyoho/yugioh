@@ -112,7 +112,7 @@ test('Mound of the Bound Creator: Level 10 monsters can\'t be targeted or destro
   assert.equal(canBeTargeted(god, { byOwner: false, board: r.guestBoard, other: r.hostBoard }), false);
   assert.equal(effectProof(god, { boards: [r.guestBoard, r.hostBoard], opponent: true }), true);
   assert.equal(canBeTargeted(mon('Small', { level: 4 }), { byOwner: false, board: r.guestBoard, other: r.hostBoard }), true);
-  assert.deepEqual(lastingProtection(mon('Small', { level: 4 }), [r.guestBoard, r.hostBoard]), { untargetable: null, noEffectDestroy: null });
+  assert.deepEqual(lastingProtection(mon('Small', { level: 4 }), [r.guestBoard, r.hostBoard]), { untargetable: null, noEffectDestroy: null, noBattleDestroy: null });
 
   const b = room();
   put(b.hostBoard, 'st', 1, spell("Dragon's Rage", RAGE));

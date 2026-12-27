@@ -131,3 +131,22 @@ test('Counting: "Level less than or equal to the number of X you control" and ol
   assert.equal(pikeru.amount, 400);
   assert.ok(pikeru.per);
 });
+
+test('Lasting battle protection for other monsters: Amazoness Queen, Substitoad', async () => {
+  const L = await import('../shared/lasting-rules.js');
+  const R = await import('../shared/restrictions.js');
+  const queen = { name: 'Amazoness Queen', type: 'Effect Monster', race: 'Warrior', atk: 1200, def: 900, desc: '"Amazoness" monsters you control cannot be destroyed by battle.' };
+  const woman = { name: 'Amazoness Swords Woman', type: 'Effect Monster', race: 'Warrior', atk: 1500, def: 1600, desc: '' };
+  const dragon = { name: 'Blue-Eyes White Dragon', type: 'Normal Monster', race: 'Dragon', atk: 3000, def: 2500, desc: '' };
+  const slot = (c, id) => ({ card: { ...c, id, exists: true, set: false } });
+  const mine = { m1: [null, slot(queen, 'q'), slot(woman, 's')], st: [] };
+  const theirs = { m1: [null, slot(dragon, 'b')], st: [] };
+  const base = { targetDestroyed: true, attackerDestroyed: false, damageToDefender: 0, damageToAttacker: 1500, notes: [] };
+  const res = R.applyRestrictions(base, { ...dragon, id: 'b', exists: true }, { ...woman, id: 's', exists: true }, { attackerBoard: theirs, defenderBoard: mine, turn: 3 });
+  assert.equal(res.targetDestroyed, false);
+  // Not the opponent's Amazoness monsters ("you control").
+  const res2 = R.applyRestrictions(base, { ...dragon, id: 'b', exists: true }, { ...woman, id: 's', exists: true }, { attackerBoard: mine, defenderBoard: { m1: [null, slot(woman, 's')], st: [] }, turn: 3 });
+  assert.equal(res2.targetDestroyed, true);
+  const toad = L.lastingRulesOf({ name: 'Substitoad', type: 'Effect Monster', desc: '"Frog" monsters, except "Frog the Jam", cannot be destroyed by battle.' })[0];
+  assert.deepEqual(toad.filter, { named: 'Frog', except: 'Frog the Jam' });
+});

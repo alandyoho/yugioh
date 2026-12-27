@@ -38,12 +38,18 @@ const sentencesOf = (text) => String(text || '').replace(/\r?\n/g, ' ').replace(
 function subject(text) {
   let t = String(text || '').trim();
   let who = 'both';
+  // Substitoad: ""Frog" monsters, except "Frog the Jam", ..."; The Lady in Wight: "..., except "The Lady in Wight", ...".
+  let except = null;
+  const ex = t.match(/,?\s+except "([^"]+)",?$/);
+  if (ex) { except = ex[1]; t = t.slice(0, ex.index).trim(); }
+  t = t.replace(/^Face-up /, 'face-up ');
   const ctl = t.match(/\s+(you control|your opponent controls|on the field)$/i);
   if (ctl) { t = t.slice(0, ctl.index); who = /opponent/i.test(ctl[1]) ? 'opponent' : /^you/i.test(ctl[1]) ? 'own' : 'both'; }
   if (!/monsters?$/i.test(t)) return null;
   const w = parseWhich(/^all /i.test(t) ? t : `all ${t}`);
   if (!w || !w.filter || w.filter.kind !== 'monster') return null;
-  const { kind, ...filter } = w.filter;
+  const { kind, ...rest } = w.filter;
+  const filter = except ? { ...rest, except } : rest;
   return { filter, who, words: `${t.replace(/^all /i, '')}${ctl && who !== 'both' ? ` ${ctl[1]}` : ''}` };
 }
 
@@ -92,6 +98,13 @@ const READERS = [
   [/^(.+?) cannot be (targeted or destroyed|targeted by, or destroyed|targeted|destroyed) by,? (card effects|your opponent's card effects)$/i, (m) => {
     const s = subject(m[1]);
     return s && { kind: 'protect', ...s, untargetable: /target/i.test(m[2]), noEffectDestroy: /destroy/i.test(m[2]), byOpponent: /opponent/i.test(m[3]) };
+  }],
+  // Amazoness Queen: ""Amazoness" monsters you control cannot be destroyed by battle." Substitoad,
+  // The Lady in Wight ("... cannot be destroyed by battle and are unaffected by Spell/Trap effects"
+  // is read for battle only when that's all of it), Aegis-style "by battle or card effects".
+  [/^(.+?) cannot be destroyed by battle( or (?:by )?card effects?)?$/i, (m) => {
+    const s = subject(m[1]);
+    return s && { kind: 'protect', ...s, noBattleDestroy: true, noEffectDestroy: !!m[2], untargetable: false, byOpponent: false };
   }],
   // Dragon's Rage: "Dragon-Type monsters you control inflict piercing Battle Damage when they attack a Defense Position monster."
   [/^(.+?) inflict piercing (?:battle )?damage(?: to your opponent)?(?: when they attack a Defense Position monster)?$/i, (m) => {
@@ -233,13 +246,14 @@ export function lastingPositionProblem(monster, boards) {
 // May an effect target this monster / destroy it? side: whose effect, relative to the monster's
 // controller ('own' | 'opponent'). boards: [the monster's controller's, the other].
 export function lastingProtection(monster, boards, { byOpponent = false } = {}) {
-  const out = { untargetable: null, noEffectDestroy: null };
+  const out = { untargetable: null, noEffectDestroy: null, noBattleDestroy: null };
   if (!monster || monster.set) return out;
   for (const r of activeLastingRules(boards)) {
     if (r.kind !== 'protect' || !reaches(r, monster, 0)) continue;
     if (r.byOpponent && !byOpponent) continue;
     if (r.untargetable && !out.untargetable) out.untargetable = r.source.name;
     if (r.noEffectDestroy && !out.noEffectDestroy) out.noEffectDestroy = r.source.name;
+    if (r.noBattleDestroy && !out.noBattleDestroy) out.noBattleDestroy = r.source.name;
   }
   return out;
 }
