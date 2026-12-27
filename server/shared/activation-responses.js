@@ -47,6 +47,7 @@ const leaving = (card) => ({ ...card, exists: false, set: false, defensePosition
 //   opponentDraws: the activator draws n (Dark Bribe, also by the server); anyTurn: a hand
 //   response used in either player's turn (the Heralds); judged: the text has a condition the
 //   app doesn't check ("that would destroy a card on the field"): the player judges it
+export const MAGIC_DRAIN_ANSWER = 'Discard a Spell (against Magic Drain)';
 export const ACTIVATION_RESPONSES = {
   'Solemn Judgment': { kinds: ['spell', 'trap'], pay: 'half' },
   'Magic Jammer': { kinds: ['spell'], discard: 'any' },
@@ -83,8 +84,9 @@ export const ACTIVATION_RESPONSES = {
   // Set cards.
   'Dark Bribe': { kinds: ['spell', 'trap'], opponentDraws: 1 },
   'My Body as a Shield': { kinds: ['spell', 'trap', 'monster'], pay: 1500, destroyMonster: true, judged: 'that would destroy a monster on the field' },
-  // Magic Drain: the Spell's player can discard a Spell to stop it, which the app leaves to them.
-  'Magic Drain': { kinds: ['spell'], judged: 'unless your opponent discards 1 Spell Card to stop it' },
+  // Magic Drain: the Spell's player can answer it by discarding a Spell (MAGIC_DRAIN_ANSWER).
+  'Magic Drain': { kinds: ['spell'] },
+  [MAGIC_DRAIN_ANSWER]: { kinds: ['trap'], from: 'hand', anyTurn: true, negateOnly: true, answersOnly: 'Magic Drain' },
   // Skull Meister: from the hand, in either turn, against an effect activated in the graveyard.
   'Skull Meister': { kinds: ['spell', 'trap', 'monster'], from: 'hand', inGraveyard: true, opponentsOnly: true, anyTurn: true, negateOnly: true },
 };
@@ -108,6 +110,7 @@ export function chainEffects(card) {
 }
 
 export function describeActivationResponse(entry) {
+  if (entry && entry.answersOnly === 'Magic Drain') return "discard this Spell Card to negate Magic Drain's effect";
   const parts = [];
   if (entry.pay) parts.push(entry.pay === 'half' ? 'pay half your LP' : `pay ${entry.pay} LP`);
   if (entry.discard) parts.push(entry.discard === 'Spell' ? 'discard 1 Spell' : typeof entry.discard === 'object' ? `send 1 other ${entry.discard.race} monster from your hand to the graveyard` : 'discard 1 card');
@@ -146,9 +149,16 @@ export function findActivationResponses({ board, duel, pending, room }) {
     } else if (NEGATE_WORDING.test(card.desc || '')) out.push({ key: `st:${i}:${card.id}`, card, index: i, entry: null });
     else if (chainEffects(card).length) out.push({ key: `st:${i}:${card.id}`, card, index: i, entry: null, generic: true });
   }
+  // Magic Drain: its target's player can discard 1 Spell Card to negate its effect.
+  if (pending.response === 'Magic Drain') {
+    (board.hand || []).forEach((card, i) => {
+      if (card && /Spell/.test(card.type || '')) out.push({ key: `drain:${i}:${card.id}`, card, index: i, from: 'hand', entry: ACTIVATION_RESPONSES[MAGIC_DRAIN_ANSWER], response: MAGIC_DRAIN_ANSWER });
+    });
+  }
   // From the hand (Effect Veiler): during the other player's turn, against a monster on the field.
   (board.hand || []).forEach((card, i) => {
     const entry = card && ACTIVATION_RESPONSES[card.name];
+    if (entry && entry.answersOnly) return;
     if (!entry || entry.from !== 'hand' || !entry.kinds.includes(pending.kind)) return;
     if (entry.onField && pending.zone !== 'monsters') return;
     if (entry.inGraveyard && pending.zone !== 'graveyard') return;
@@ -266,7 +276,7 @@ export function linkFor({ option, by, board, turn, under }) {
   return {
     by, board, kind: activationKind(option.card), name: option.card.name, id: option.card.id,
     zone: option.from === 'hand' ? 'hand' : option.from === 'm1' ? 'monsters' : 'spelltraps', index: option.index, at: Math.max(Date.now(), (under.at || 0) + 1), turn,
-    response: option.card.name, chain: [...chain, below], ...(option.generic ? { generic: true } : {}),
+    response: option.response || option.card.name, chain: [...chain, below], ...(option.generic ? { generic: true } : {}),
   };
 }
 
