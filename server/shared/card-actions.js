@@ -497,6 +497,8 @@ function plainClause(c, target) {
   if ((m = c.match(/^Special Summon (?:it|this card) in face-up (Attack|Defense) Position during your next turn's Standby Phase$/i))) {
     return { do: 'comeBack', pick: selfPick('this card'), when: 'standby', position: m[1].toLowerCase() };
   }
+  // Cardcar D: "then it becomes the End Phase".
+  if (/^it becomes the End Phase(?: of this turn)?$/i.test(c)) return { do: 'toEndPhase' };
   if ((m = c.match(/^toss ⟦coin:(\d+):(\d+)⟧$/))) return { do: 'coin', times: Number(m[1]), atLeast: Number(m[2]) };
   if ((m = c.match(/^toss ⟦die:([\d,]+)⟧$/))) return { do: 'die', unless: m[1].split(',').map(Number) };
   // "detach 1 material from this card" (an Xyz Monster's cost)
@@ -659,6 +661,12 @@ function plainClause(c, target) {
   }
   // "Discard 1 card", "discard 2 cards", "Discard 1 Level 8 monster"
   if (/^discard this card(?: to the (?:GY|Graveyard))?$/i.test(c)) return { do: 'move', pick: selfPick('this card'), to: 'graveyard', cost: true };
+  // The Dragon Rulers: "discard this card and 1 WIND monster to the GY" (both a cost).
+  if ((m = c.match(/^discard this card and (1 .+? monster)(?: to the (?:GY|Graveyard))?$/i))) {
+    const other = pickOf(`${m[1]} from your hand`);
+    return other && other.side === 'mine' && other.from.every((z) => z === 'hand')
+      ? [{ do: 'move', pick: selfPick('this card'), to: 'graveyard', cost: true }, { do: 'move', pick: { ...other, notSelf: true }, to: 'graveyard', cost: true, discard: true }] : null;
+  }
   if (/^Tribute this card$/i.test(c)) return { do: 'move', pick: selfPick('this card'), to: 'graveyard', cost: true };
   // Spirit Reaper, Toon Gemini Elf: "discard 1 random card from their hand"; "your opponent
   // discards 1 random card". The duel screen and the bot choose it at random (pick.random).
@@ -967,9 +975,37 @@ export function activationTimingProblem(card, { from, duel, me, temple = false }
   return null;
 }
 
-// Why the effect can't be used now (duel: room.duel; me: the player), or null.
-export function timingProblem(effect, duel, me) {
+// What the effect's condition says about this turn (the duel's record, duel.normalSummon and
+// duel.did): "if this card was Normal Summoned this turn" (Cardcar D, Kuribandit), "if you did
+// not Normal Summon/Set a monster this turn" (Red-Eyes Wyvern), "if you have not Special Summoned
+// this turn". Other conditions stay the player's call.
+const TURN_NEEDS = [
+  [/\bif this card was Normal Summoned this turn\b/i, { selfNormal: true }],
+  [/\bif you (?:did not|have not|didn't) Normal Summon(?:\/Set)?(?: or Set)?(?: a monster)? this turn\b/i, { noNormal: true }],
+  [/\bif you (?:did not|have not|didn't) Special Summon(?: a monster)? this turn\b/i, { noSpecial: true }],
+];
+export function turnNeedsOf(sentence) {
+  const head = String(sentence || '').split(':')[0];
+  const found = TURN_NEEDS.filter(([re]) => re.test(head)).map(([, v]) => v);
+  return found.length ? Object.assign({}, ...found) : null;
+}
+export function turnNeedsProblem(effect, duel, me, card) {
+  const n = effect && effect.turnNeeds;
+  if (!n || !duel || !duel.turn) return null;
+  const ns = duel.normalSummon && duel.normalSummon.turn === duel.turn ? duel.normalSummon : null;
+  const did = (duel.did && duel.did.turn === duel.turn && duel.did[me]) || {};
+  if (n.selfNormal && !(ns && ns.by === me && card && (ns.id === card.id || ns.name === card.name))) return "This effect needs this card to have been Normal Summoned this turn.";
+  if (n.noNormal && (did.normal || (ns && ns.by === me))) return "You've already Normal Summoned or Set this turn.";
+  if (n.noSpecial && (did.specials || []).length) return "You've already Special Summoned this turn.";
+  return null;
+}
+
+// Why the effect can't be used now (duel: room.duel; me: the player), or null. card: for the
+// turn's conditions (turnNeedsProblem).
+export function timingProblem(effect, duel, me, card) {
   const t = effect && effect.timing;
+  const needs = turnNeedsProblem(effect, duel, me, card);
+  if (needs) return needs;
   if (!t || !duel || !duel.turnPlayer) return null;
   const mine = duel.turnPlayer === me;
   const when = `${t.turn === 'opponent' ? "your opponent's" : t.turn === 'mine' ? 'your' : "either player's"} ${t.phases ? phaseName(t.phases) : 'turn'}`;
@@ -1032,7 +1068,7 @@ export function colonTrigger(sentence) {
     .replace(/^((?:When|If) this card inflicts (?:Battle Damage|battle damage) to (?:your opponent's Life Points|your opponent)(?: (?:by|with) a direct attack| by direct attack)?), (?!you can\b)(.)/i, (all, head, c) => `${head}: ${c.toUpperCase()}`).replace(/^((?:When|If) this card is (?:destroyed|sent to the (?:GY|Graveyard))[^,:;"]*?), (?!you can\b)(?=(?:inflict|destroy|draw|special summon|add|target|select|return|send|banish|gain|place|shuffle|take|both|each|your opponent|change)\b)(.)/i, (all, head, c) => `${head}: ${c.toUpperCase()}`);
 }
 // The fields an effect keeps from triggerOf's answer.
-export const triggerFields = (when) => (when ? Object.fromEntries(Object.entries(when).filter(([k, v]) => v && ['trigger', 'how', 'fromField', 'cause', 'byOpponent', 'fromHand', 'fromDeck', 'direct', 'race', 'phase', 'turn', 'killed', 'battledThisTurn', 'attacked', 'races', 'survived', 'onMonster'].includes(k))) : {});
+export const triggerFields = (when) => (when ? Object.fromEntries(Object.entries(when).filter(([k, v]) => v && ['trigger', 'how', 'fromField', 'cause', 'byOpponent', 'fromHand', 'fromDeck', 'direct', 'race', 'phase', 'turn', 'killed', 'battledThisTurn', 'selfNormal', 'noNormal', 'attacked', 'races', 'survived', 'onMonster'].includes(k))) : {});
 // "When this face-up card on the field is sent to the Graveyard (unless it was attacked while
 // face-down and destroyed by battle), you can draw 1 card" (Poison Draw Frog, Vylon Segment,
 // Castle of Dragon Souls): read as "When this card is sent from the field to the Graveyard: ...".
@@ -1121,6 +1157,8 @@ const PHASE_IFS = [
   [/^this card destroyed (?:a|an opponent's) monster by battle this turn$/i, { killed: true }],
   [/^this card is in your (?:GY|Graveyard)$/i, {}],
   [/^this card (?:attacked or was attacked|battled)(?: this turn)?$/i, { battledThisTurn: true }],
+  [/^this card was Normal Summoned this turn$/i, { selfNormal: true }],
+  [/^you (?:did not|have not|didn't) Normal Summon(?:\/Set)?(?: or Set)?(?: a monster)? this turn$/i, { noNormal: true }],
 ];
 function phaseTrigger(s) {
   let m = s.match(/^(?:Once per turn, )?During (your opponent's|your|each of your opponent's|each of your|the|each|each player's|either player's) (End|Standby) Phases?(?:, if ([^:]+))?:\s/i);
@@ -1364,7 +1402,8 @@ export function parseActions(card) {
   if (union) text = text.replace(UNION_SENTENCE, ' ').replace(/\s+/g, ' ').trim();
   text = text.replace(/,? also if the equipped monster would be destroyed by battle(?: or card effect)?, destroy this card instead\./i, '.');
   if (SUBSTITUTE_SENTENCES.some((re) => re.test(text))) text = withoutSubstitutes(text);
-  const sentences = text.split(/(?<=\.)\s+(?=[A-Z●"])/).map((s) => s.trim()).filter(Boolean)
+  // A period inside a card name ("Red-Eyes B. Chick") doesn't end the sentence.
+  const sentences = text.replace(/"[^"]*"/g, (q) => q.replace(/\. /g, '\u2024 ')).split(/(?<=\.)\s+(?=[A-Z●"])/).map((s) => s.replace(/\u2024/g, '.').trim()).filter(Boolean)
     .filter((s) => !/^You can only (?:use (?!this effect of)|activate)|^Once per turn\.?$|^You can only control 1|^Cannot be Normal Summoned\/Set\.?$|^You can only Special Summon .* once per turn/i.test(s));
   const effects = union ? [...union.effects] : [];
   let left = [];
@@ -1649,6 +1688,8 @@ export function parseActions(card) {
       if (/^Once,? while this card is face-up on the field\b/i.test(plain)) effect.whileUp = true;
       const timing = timingOf(plain);
       if (timing) effect.timing = timing;
+      const turnNeeds = turnNeedsOf(plain);
+      if (turnNeeds) effect.turnNeeds = turnNeeds;
       effects.push(effect);
       previous = effect;
       if (note) left.push(note);
@@ -1738,6 +1779,7 @@ function describeFrom(pick) {
   return `from ${whose} ${zones.join(' or ')}`;
 }
 function describeStepOnly(step) {
+  if (step.do === 'toEndPhase') return 'It becomes the End Phase';
   if (step.do === 'comeBack') return `This card comes back to the field in ${step.position === 'defense' ? 'Defense' : 'Attack'} Position in your next Standby Phase`;
   if (step.do === 'coin') return `Toss a coin${step.times > 1 ? ` ${step.times} times` : ''} (${step.times === 1 ? 'heads' : `${step.atLeast} or more heads`} goes on)${step.result ? `: ${step.result}` : ''}`;
   if (step.do === 'die') return `Roll a die (a ${step.unless.join(' or ')} stops it)${step.result ? `: ${step.result}` : ''}`;

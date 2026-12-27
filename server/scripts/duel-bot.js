@@ -16,7 +16,7 @@ import { findResponses, applyResponse, applyModifiers, aimsAtAttacker, aimOf } f
 import { needsProblem } from '../shared/card-actions.js';
 import { describeStep, leavesAfterUse, usedAlready, useEntry, triggeredEffects, usedWhileUp, markWhileUp, triggerOf, parseActions } from '../shared/card-actions.js';
 import { findTriggers } from '../shared/triggers.js';
-import { attackStepProblem } from '../shared/card-actions.js';
+import { attackStepProblem, turnNeedsProblem } from '../shared/card-actions.js';
 import { findSummonResponses, paySummonResponse, summonLink } from '../shared/summon-responses.js';
 import { findActivationResponses, payResponse, linkFor, activationKind, unanswerable, discardFits } from '../shared/activation-responses.js';
 import { lockedOut } from '../shared/lockdown.js';
@@ -478,6 +478,8 @@ function effectBlocked(card, effect) {
   }
   const attackStep = attackStepProblem(effect, latest.duel, BOT);
   if (attackStep) problems.push(attackStep);
+  const needs = turnNeedsProblem(effect, latest.duel, BOT, card);
+  if (needs) problems.push(needs);
   if (problems.length) log(`Not using ${card.name}: ${problems[0]}`);
   return problems.length > 0;
 }
@@ -720,6 +722,8 @@ async function carryOut(card, effect, self, me) {
   fields['duel.event'] = { by: BOT, kind: 'effect', name: card.name, steps: r.done.map(describeStep) };
   const duel = latest.duel;
   if (r.powerBond && duel) fields['duel.powerBond'] = [...(duel.powerBond || []).filter((x) => x && x.turn >= duel.turn), { user: BOT, turn: duel.turn, damage: r.powerBond }];
+  // Cardcar D: the turn goes straight to the End Phase.
+  if (duel && r.toEndPhase && duel.turnPlayer === BOT) { fields['duel.phase'] = 'end'; fields['duel.pendingAttack'] = null; }
   // Krebons, Battle Fader: the attack stops; the Battle Phase ends.
   if (duel && (r.stopAttack || r.endBattle) && duel.pendingAttack) { fields['duel.pendingAttack'] = null; fields['duel.event'] = [fields['duel.event'], { by: BOT, kind: 'stopped' }]; }
   if (duel && r.endBattle && duel.phase === 'battle') fields['duel.phase'] = 'main2';

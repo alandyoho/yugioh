@@ -252,8 +252,11 @@ export function findTriggers(before, after, { me, board }) {
     const thisTurn = record && record.turn === (phase === 'battleEnd' ? before.duel.turn : after.duel.turn) ? record : null;
     const killed = new Set((thisTurn && thisTurn.kills) || []);
     const battledIds = new Set((thisTurn && thisTurn.ids) || []);
+    const nsDuel = phase === 'battleEnd' ? before.duel : after.duel;
+    const ns = nsDuel.normalSummon && nsDuel.normalSummon.turn === nsDuel.turn ? nsDuel.normalSummon : null;
     const test = (card, where) => (e) => e.phase === phase && turnOk(e) && (e.from || []).includes(where)
-      && (!e.killed || killed.has(card.id)) && (!e.battledThisTurn || battledIds.has(card.id)) && !byServer(card, e);
+      && (!e.killed || killed.has(card.id)) && (!e.battledThisTurn || battledIds.has(card.id)) && !byServer(card, e)
+      && (!e.selfNormal || (ns && ns.by === me && (ns.id === card.id || ns.name === card.name))) && (!e.noNormal || !(ns && ns.by === me));
     const said = { standby: 'Standby Phase', end: 'End Phase', battleEnd: 'end of the Battle Phase' }[phase];
     for (const [row, zone] of [['m1', 'monsters'], ['st', 'spelltraps']]) {
       (now[row] || []).forEach((slot, i) => {
