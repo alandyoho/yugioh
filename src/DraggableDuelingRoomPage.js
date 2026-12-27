@@ -2129,8 +2129,39 @@ class DraggableDuelingRoomPage extends Component {
         if (!d || this.state.promptsQueued) return false
         return !!(d.pendingAttack || (!d.result && (d.pendingActivation || d.pendingSummon)))
     }
+    // The duel's other windows (a card's details, a pile, a picker): a response window opened over
+    // one of them, or while it closes, can be dropped by iOS without a word. It waits until they've
+    // closed, like the card reveal.
+    otherWindowOpen = () => {
+        const s = this.state
+        return !!(s.examinePopupVisible || s.mainDeckPopupVisible || s.graveyardPopupVisible || s.banishedZonePopupVisible || s.extraDeckPopupVisible || s.actionPick || s.equipPick || s.boostPick)
+    }
+    // Whether a response window is waiting for this player's answer.
+    responseForMe = () => {
+        const d = this.state.duel
+        const me = this.props.user.username
+        if (!d || d.result) return false
+        return !!((d.pendingSummon && d.pendingSummon.by !== me) || (d.pendingActivation && d.pendingActivation.by !== me) || (d.pendingAttack && d.pendingAttack.by !== me))
+    }
+    // "Show the response window" (the turn box): opens it again, in case iOS lost it.
+    reopenResponse = () => {
+        this.windowUp = null
+        this.windowWas = null
+        this.windowFreeAt = 0
+        this.setState(st => ({ responseKey: (st.responseKey || 0) + 1, examinePopupVisible: false }))
+    }
     frontWindow = () => {
         const now = Date.now()
+        if (!this.windowUp && this.otherWindowOpen()) {
+            this.otherWasOpen = true
+            return null
+        }
+        if (this.otherWasOpen) {
+            this.otherWasOpen = false
+            this.windowFreeAt = Math.max(this.windowFreeAt || 0, now + 650)
+            clearTimeout(this.windowTimer)
+            this.windowTimer = setTimeout(() => this.forceUpdate(), 700)
+        }
         if (this.windowUp === "reveal" && !this.state.reveal) this.windowUp = null
         if (this.windowUp === "response" && !this.responseWanted()) this.windowUp = null
         if (this.windowWas && !this.windowUp) {
@@ -4192,7 +4223,7 @@ class DraggableDuelingRoomPage extends Component {
                         const { pending, attacker, target, defenderName } = this.pendingAttackCards()
                         if (!pending) return null
                         const mine = pending.by === this.props.user.username
-                        if (mine && pending.status === "damageStep") return <DamageStepDialog
+                        if (mine && pending.status === "damageStep") return <DamageStepDialog key={`r${this.state.responseKey || 0}`}
                             attacker={attacker || { name: pending.attackerName, atk: pending.attackerAtk }}
                             target={target}
                             defenderName={defenderName}
@@ -4202,7 +4233,7 @@ class DraggableDuelingRoomPage extends Component {
                             busy={this.state.answeringAttack}
                             onUse={this.useTrick}
                             onDamage={() => this.answerAttack("damage")} />
-                        return <AttackResponse
+                        return <AttackResponse key={`r${this.state.responseKey || 0}`}
                             pending={pending}
                             role={pending.by === this.props.user.username ? "attacker" : "defender"}
                             attacker={attacker || { name: pending.attackerName, atk: pending.attackerAtk }}
@@ -4218,7 +4249,7 @@ class DraggableDuelingRoomPage extends Component {
                         const pending = this.state.duel && !this.state.duel.result && this.state.duel.pendingActivation
                         if (!pending) return null
                         const mine = pending.by === this.props.user.username
-                        return <ActivationResponse
+                        return <ActivationResponse key={`r${this.state.responseKey || 0}`}
                             pending={pending}
                             card={this.cardById(pending.id)}
                             role={mine ? "activator" : "responder"}
@@ -4235,7 +4266,7 @@ class DraggableDuelingRoomPage extends Component {
                         const me = this.props.user.username
                         const mine = pending.by === me
                         const other = pending.by === this.state.host ? this.state.opponent : this.state.host
-                        return <SummonResponse
+                        return <SummonResponse key={`r${this.state.responseKey || 0}`}
                             pending={pending}
                             role={mine ? "summoner" : "responder"}
                             summonerName={pending.by}
@@ -4287,7 +4318,7 @@ class DraggableDuelingRoomPage extends Component {
                         players={{ me: { name: this.props.user.username, lifePoints: this.state[thisBoard].lifePoints }, them: { name: (this.state.opponentData && this.state.opponentData.username) || "Opponent", lifePoints: this.state[thatBoard].lifePoints } }}
                         onApply={this.applyLifePoints}
                         onClose={() => this.setState({ lifePointsCalculator: null })} />}
-                    {this.state.opponent ? <DuelStatus duel={this.state.duel} me={this.props.user.username} busy={this.state.advancingPhase || !!(this.state.duel && this.state.duel.pendingAttack)} onNextPhase={this.nextPhase} onShowQuestion={this.promptStuck() ? () => this.reshowPrompt && this.reshowPrompt() : null} onReplay={() => this.setState({ replayVisible: true })} onSurrender={this.surrender} onLeave={this.leaveDuel} rematch={this.state.rematch || []} onRematch={this.requestRematch} alwaysAsk={!!this.state.alwaysAsk} onAlwaysAsk={this.setAlwaysAsk} rival={this.state.host === this.props.user.username ? this.state.opponent : this.state.host} /> : null}
+                    {this.state.opponent ? <DuelStatus duel={this.state.duel} me={this.props.user.username} busy={this.state.advancingPhase || !!(this.state.duel && this.state.duel.pendingAttack)} onNextPhase={this.nextPhase} onShowQuestion={this.promptStuck() ? () => this.reshowPrompt && this.reshowPrompt() : null} onShowResponse={this.responseForMe() && !this.state.promptsQueued ? this.reopenResponse : null} onReplay={() => this.setState({ replayVisible: true })} onSurrender={this.surrender} onLeave={this.leaveDuel} rematch={this.state.rematch || []} onRematch={this.requestRematch} alwaysAsk={!!this.state.alwaysAsk} onAlwaysAsk={this.setAlwaysAsk} rival={this.state.host === this.props.user.username ? this.state.opponent : this.state.host} /> : null}
                     <Animated.View ref={v => this.waitingForOpponentView = v} style={{ backgroundColor: 'black', opacity: this.waitingForOpponentViewOpacity, position: 'absolute', left: 0, top: 0, right: 0, height: Dimensions.get("window").height * 12 / 32, zIndex: 20, justifyContent: "center", alignItems: "center" }}>
                         {!this.state.inviteDeclined && <ActivityIndicator color={"#FFF"} size={"large"} />}
                         {this.state.host === this.props.user.username && this.state.invited && !this.state.opponent ? (

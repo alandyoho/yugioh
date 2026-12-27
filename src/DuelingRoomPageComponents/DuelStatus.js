@@ -117,6 +117,11 @@ export default class DuelStatus extends Component {
                         <Text style={styles.nextText}>{next ? `${LONG[next]} ▸` : "End Turn ▸"}</Text>
                     </TouchableOpacity> :
                     <Text style={styles.waiting} numberOfLines={1}>{LONG[duel.phase]}</Text>)}
+                {this.props.onShowResponse && !this.props.onShowQuestion ? (
+                    <TouchableOpacity onPress={this.props.onShowResponse} style={[styles.next, styles.question]} accessibilityRole="button">
+                        <Text style={styles.nextText}>Show the response window ▸</Text>
+                    </TouchableOpacity>
+                ) : null}
                 {this.props.onShowQuestion ? (
                     <TouchableOpacity onPress={this.props.onShowQuestion} style={[styles.next, styles.question]} accessibilityRole="button">
                         <Text style={styles.nextText}>Show the waiting question ▸</Text>
