@@ -1,5 +1,6 @@
 import React, { Component } from "react"
-import { View, Text, Modal, TouchableOpacity, StyleSheet, Dimensions, ScrollView, Image } from "react-native"
+import { View, Text, TouchableOpacity, StyleSheet, Dimensions, ScrollView, Image } from "react-native"
+import ScreenOverlay from "./ScreenOverlay"
 import CardPreview from "./CardPreview"
 import { describeActivationResponse, chainEffects } from "../../server/shared/activation-responses"
 import { describeStep } from "../../server/shared/card-actions"
@@ -37,7 +38,7 @@ export default class ActivationResponse extends Component {
         }
         const picture = card && imageOf(card)
         return (
-            <Modal visible transparent animationType="fade" onRequestClose={() => { }}>
+            <ScreenOverlay>
                 <View style={styles.dim}>
                     <View style={styles.box}>
                         <Text style={styles.title}>{pending.response ? `Chain Link ${(pending.chain || []).length + 1}` : "Activation"}</Text>
@@ -69,7 +70,7 @@ export default class ActivationResponse extends Component {
                     </View>
                     <CardPreview card={this.state.preview} onClose={() => this.setState({ preview: null })} />
                 </View>
-            </Modal>
+            </ScreenOverlay>
         )
     }
 }

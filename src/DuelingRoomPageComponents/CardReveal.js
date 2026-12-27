@@ -1,5 +1,6 @@
 import React, { Component } from "react"
-import { View, Text, Modal, TouchableOpacity, StyleSheet, Image, ScrollView, Dimensions } from "react-native"
+import { View, Text, TouchableOpacity, StyleSheet, Image, ScrollView, Dimensions } from "react-native"
+import ScreenOverlay from "./ScreenOverlay"
 import { colors, radius } from '../ui/theme';
 
 // A card your opponent activated that resolved at once, because you had nothing that could
@@ -18,7 +19,7 @@ export default class CardReveal extends Component {
         if (!reveal) return null
         const picture = imageOf(card)
         return (
-            <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+            <ScreenOverlay>
                 <View style={styles.dim}>
                     <View style={styles.box}>
                         <Text style={styles.title}>{`${reveal.by} activated`}</Text>
@@ -32,7 +33,7 @@ export default class CardReveal extends Component {
                         </TouchableOpacity>
                     </View>
                 </View>
-            </Modal>
+            </ScreenOverlay>
         )
     }
 }

@@ -129,6 +129,9 @@ const duelMoment = (duel) => JSON.stringify(duel ? [duel.turn, duel.phase, duel.
 const ZONES = ["m1", "st", "hand", "graveyard", "banishedZone", "lifePoints"]
 const zonesOf = (board) => JSON.stringify(ZONES.map(k => board && board[k]))
 
+// How long a question can wait without being answered before the turn box offers to show it again.
+const PROMPT_STUCK_MS = 8000
+
 class DraggableDuelingRoomPage extends Component {
     constructor() {
         super()
@@ -575,6 +578,7 @@ class DraggableDuelingRoomPage extends Component {
     // windows (an attack, a Summon, an activation) are held back, and come back once it's answered:
     // on iPhone a window opening over a question throws the question away, and the effect asking it
     // never finishes. A question left for 3 minutes counts as Cancel (onTimeout closes a picker).
+    promptStuck = () => !!(this.state.promptOpenSince && Date.now() - this.state.promptOpenSince > PROMPT_STUCK_MS && this.reshowPrompt)
     prompt = (show, onTimeout) => {
         this.setState(st => ({ promptsQueued: (st.promptsQueued || 0) + 1 }))
         const run = async () => {
@@ -582,10 +586,29 @@ class DraggableDuelingRoomPage extends Component {
             const since = Date.now() - Math.max(this.promptClosedAt || 0, this.responseHiddenAt || 0)
             if (since < 500) await new Promise(r => setTimeout(r, 500 - since))
             let timer
+            // "Show the waiting question" (the turn box) asks it again: on iOS an alert can be
+            // lost without a word (opened while a window was closing), leaving the queue waiting.
+            const RESHOW = {}
+            const opened = () => {
+                this.setState({ promptOpenSince: Date.now() })
+                clearTimeout(this.stuckTimer)
+                this.stuckTimer = setTimeout(() => this.forceUpdate(), PROMPT_STUCK_MS + 100)
+            }
+            const attempt = async () => {
+                for (;;) {
+                    opened()
+                    const again = new Promise(r => { this.reshowPrompt = () => r(RESHOW) })
+                    const got = await Promise.race([show(), again])
+                    if (got !== RESHOW) return got
+                }
+            }
             try {
-                return await Promise.race([show(), new Promise(r => { timer = setTimeout(() => { if (onTimeout) onTimeout(); r(null) }, 180000) })])
+                return await Promise.race([attempt(), new Promise(r => { timer = setTimeout(() => { if (onTimeout) onTimeout(); r(null) }, 180000) })])
             } finally {
                 clearTimeout(timer)
+                clearTimeout(this.stuckTimer)
+                this.reshowPrompt = null
+                this.setState({ promptOpenSince: null })
                 this.promptClosedAt = Date.now()
             }
         }
@@ -3943,6 +3966,7 @@ class DraggableDuelingRoomPage extends Component {
     componentWillUnmount() {
         clearTimeout(this.botInviteTimer)
         clearTimeout(this.windowTimer)
+        clearTimeout(this.stuckTimer)
         if (this.windowSizeListener) this.windowSizeListener.remove()
         if (this.appStateListener) this.appStateListener.remove()
         this.stopListeningToRoom()
@@ -4161,7 +4185,7 @@ class DraggableDuelingRoomPage extends Component {
                         players={{ me: { name: this.props.user.username, lifePoints: this.state[thisBoard].lifePoints }, them: { name: (this.state.opponentData && this.state.opponentData.username) || "Opponent", lifePoints: this.state[thatBoard].lifePoints } }}
                         onApply={this.applyLifePoints}
                         onClose={() => this.setState({ lifePointsCalculator: null })} />}
-                    {this.state.opponent ? <DuelStatus duel={this.state.duel} me={this.props.user.username} busy={this.state.advancingPhase || !!(this.state.duel && this.state.duel.pendingAttack)} onNextPhase={this.nextPhase} onReplay={() => this.setState({ replayVisible: true })} onSurrender={this.surrender} onLeave={this.leaveDuel} rematch={this.state.rematch || []} onRematch={this.requestRematch} alwaysAsk={!!this.state.alwaysAsk} onAlwaysAsk={this.setAlwaysAsk} rival={this.state.host === this.props.user.username ? this.state.opponent : this.state.host} /> : null}
+                    {this.state.opponent ? <DuelStatus duel={this.state.duel} me={this.props.user.username} busy={this.state.advancingPhase || !!(this.state.duel && this.state.duel.pendingAttack)} onNextPhase={this.nextPhase} onShowQuestion={this.promptStuck() ? () => this.reshowPrompt && this.reshowPrompt() : null} onReplay={() => this.setState({ replayVisible: true })} onSurrender={this.surrender} onLeave={this.leaveDuel} rematch={this.state.rematch || []} onRematch={this.requestRematch} alwaysAsk={!!this.state.alwaysAsk} onAlwaysAsk={this.setAlwaysAsk} rival={this.state.host === this.props.user.username ? this.state.opponent : this.state.host} /> : null}
                     <Animated.View ref={v => this.waitingForOpponentView = v} style={{ backgroundColor: 'black', opacity: this.waitingForOpponentViewOpacity, position: 'absolute', left: 0, top: 0, right: 0, height: Dimensions.get("window").height * 12 / 32, zIndex: 20, justifyContent: "center", alignItems: "center" }}>
                         {!this.state.inviteDeclined && <ActivityIndicator color={"#FFF"} size={"large"} />}
                         {this.state.host === this.props.user.username && this.state.invited && !this.state.opponent ? (

@@ -1,5 +1,6 @@
 import React, { Component } from "react"
-import { View, Text, Modal, TouchableOpacity, StyleSheet, Dimensions, ScrollView, Image } from "react-native"
+import { View, Text, TouchableOpacity, StyleSheet, Dimensions, ScrollView, Image } from "react-native"
+import ScreenOverlay from "./ScreenOverlay"
 import CardPreview from "./CardPreview"
 import { describeSummonResponse } from "../../server/shared/summon-responses"
 import { colors, radius } from '../ui/theme';
@@ -27,7 +28,7 @@ export default class SummonResponse extends Component {
             )
         }
         return (
-            <Modal visible transparent animationType="fade" onRequestClose={() => { }}>
+            <ScreenOverlay>
                 <View style={styles.dim}>
                     <View style={styles.box}>
                         <Text style={styles.title}>Summon</Text>
@@ -51,7 +52,7 @@ export default class SummonResponse extends Component {
                     </View>
                     <CardPreview card={this.state.preview} onClose={() => this.setState({ preview: null })} />
                 </View>
-            </Modal>
+            </ScreenOverlay>
         )
     }
 }
