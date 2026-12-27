@@ -34,6 +34,7 @@ export function positionProblems(card, index, duel, me, boards = []) {
     if (restrict) problems.push(`${restrict.name} stops other monsters changing position.`)
     if (card.noPositionTurn === duel.turn) problems.push("It can't change its battle position this turn (Creature Swap).")
     if (card.positionTurn === duel.turn) problems.push("Its position was already changed this turn.")
+    if (card.positionLockUntil && duel.turn <= card.positionLockUntil) problems.push("Its battle position can't be changed until the End Phase of your next turn.")
     return problems
 }
 

@@ -16,7 +16,7 @@ import { applyControlEquips } from '../shared/control-equips.js';
 import { applyCreatureSwap } from '../shared/creature-swap.js';
 import { applyCountdowns } from '../shared/countdowns.js';
 import { applyDuelRules } from './duel.js';
-import { FIELD_ONLY, endPhaseReturn } from '../shared/card-actions.js';
+import { FIELD_ONLY, endPhaseReturn, levelOf } from '../shared/card-actions.js';
 import { applyCounterRule } from '../shared/counters.js';
 import { applySummonWindow } from '../shared/summon-responses.js';
 import { applyLocks } from '../shared/lockdown.js';
@@ -535,6 +535,8 @@ function applyNoDamage(previous, next, writer) {
 export const DEPENDS_ON = /If "([^"]+)" on the field is destroyed, destroy this card/i;
 export const NEEDS_FIELD_SPELL = /If there is no face-up Field Spell Card on the field, destroy this card/i;
 export const CLEARS_AFTER_BATTLE = /At the end of the Battle Phase, if this card battled, remove all [A-Za-z -]*Counters? (?:on|from) (?:it|this card)/i;
+export const LEVEL_UP_AFTER_ATTACK = /If this card attacks, at the end of the Damage Step: Increase its Level by (\d+) until the end of this turn/i;
+export const POSITION_LOCK_NEXT_TURN = /its battle position cannot be changed until the End Phase of your next turn/i;
 export const DEFENSE_AFTER_ATTACK = /If this card attacks, (?:it is changed|change it) to Defense Position at the end of the (?:Battle Phase|Damage Step)/i;
 export const TO_ATTACK_WHEN_ATTACKED = /If this card is attacked, change it to Attack Position at the end of the Damage Step/i;
 export const ATTACK_LOCK = /If this card attacks, your opponent cannot activate (?:any )?Spell\/Trap Cards until the end of the Damage Step/i;
@@ -619,6 +621,27 @@ export function applyDependsRule(previous, next) {
       if (m1) out = { ...out, [board]: { ...out[board], m1 } };
     }
   }
+  // Road Synchron: "If this card attacks, at the end of the Damage Step: Increase its Level by 1
+  // until the end of this turn." Once its attack is recorded (duel.attacks), its Level goes up.
+  const now1 = out.duel;
+  if (now1 && Array.isArray(now1.attacks) && now1.attacks.length && was && now1.turn === was.turn) {
+    const fresh = now1.attacks.filter((i) => !(Array.isArray(was.attacks) && was.attacks.includes(i)));
+    const board = now1.turnPlayer === out.host ? 'hostBoard' : now1.turnPlayer === out.opponent ? 'guestBoard' : null;
+    if (fresh.length && board && Array.isArray(out[board].m1)) {
+      const m1 = [...out[board].m1];
+      let changed = false;
+      for (const i of fresh) {
+        const slot = m1[i];
+        const card = cardIn(slot);
+        const m = card && isFaceUp(card) && !card.negated && LEVEL_UP_AFTER_ATTACK.exec(card.desc || '');
+        if (!m) continue;
+        const raised = { ...card, levelNow: levelOf(card) + Number(m[1]), levelUntil: now1.turn };
+        m1[i] = slot && slot.card ? { ...slot, card: raised } : raised;
+        changed = true;
+      }
+      if (changed) out = { ...out, [board]: { ...out[board], m1 } };
+    }
+  }
   // The end of the Battle Phase: attackers with DEFENSE_AFTER_ATTACK go to Defense Position.
   const now2 = out.duel;
   if (now2 && was.phase === 'battle' && now2.phase !== 'battle' && was.turn === now2.turn && Array.isArray(was.attacks) && was.attacks.length) {
@@ -630,7 +653,10 @@ export function applyDependsRule(previous, next) {
         const slot = m1[i];
         const card = cardIn(slot);
         if (!isFaceUp(card) || card.defensePosition || !DEFENSE_AFTER_ATTACK.test(card.desc || '')) continue;
-        const turned = { ...card, defensePosition: true };
+        // Goblin Attack Force: "and its battle position cannot be changed until the End Phase of
+        // your next turn" (card.positionLockUntil: the last turn it's locked; src/utils/position.js).
+        const lock = POSITION_LOCK_NEXT_TURN.test(card.desc || '') ? { positionLockUntil: now2.turn + 2 } : {};
+        const turned = { ...card, defensePosition: true, ...lock };
         m1[i] = slot && slot.card ? { ...slot, card: turned } : turned;
         changed = true;
       }

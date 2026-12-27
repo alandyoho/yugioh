@@ -30,7 +30,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { DATA_DIR } from './lib.js';
-import { DEFENSE_AFTER_ATTACK, TO_ATTACK_WHEN_ATTACKED, ATTACK_LOCK, END_SWEEP } from '../src/rules.js';
+import { DEFENSE_AFTER_ATTACK, TO_ATTACK_WHEN_ATTACKED, ATTACK_LOCK, END_SWEEP, POSITION_LOCK_NEXT_TURN, LEVEL_UP_AFTER_ATTACK } from '../src/rules.js';
+import { LEVEL_WHILE_DEFENSE } from '../shared/card-actions.js';
+// Rules the duel screen and the server carry out from the card's own text (Double Coston, Road
+// Synchron, Shine Knight, Goblin Attack Force).
+const TWO_TRIBUTES = /can be treated as 2 Tributes for the Tribute Summon of an? (?:DARK|LIGHT|WATER|FIRE|EARTH|WIND|[A-Z][a-z-]+?)(?:-Type)? monster/i;
+const SYNCHRO_LEVEL_DOWN = /When using this card as Synchro Material for the Synchro Summon of a monster other than "[^"]+", reduce this card's Level by \d+/i;
 import { parseStatEffects, parseTemporaryBoosts } from '../shared/stats.js';
 import { RESPONSES, describeResponse } from '../shared/attack-responses.js';
 import { SUMMON_RESPONSES, describeSummonResponse } from '../shared/summon-responses.js';
@@ -145,6 +150,10 @@ export function coverageOf(card) {
   // Restrictions the attack, battle and Summon checks enforce (shared/restrictions.js).
   const hasRules = (c) => { const r = rulesOf(c); return Object.keys(r.always || {}).length > 0 || (r.conditional || []).length > 0; };
   if (hasRules(card)) handled.push('Its restrictions are enforced by the duel checks');
+  if (TWO_TRIBUTES.test(desc)) handled.push('Counts as 2 Tributes when the Tribute Summon asks for them');
+  if (SYNCHRO_LEVEL_DOWN.test(desc)) handled.push('Its Level as Synchro Material is worked out by the Synchro Summon');
+  if (LEVEL_WHILE_DEFENSE.test(desc)) handled.push('Its Level in Defense Position is worked out by the duel');
+  if (/Monster/.test(card.type || '') && DEFENSE_AFTER_ATTACK.test(desc)) handled.push('Goes to Defense Position after attacking, by the server');
   if (card.race === 'Equip' && /(?:^|\.\s+)(?:The equipped monster|A non[ -][A-Za-z]+[ -]Type monster equipped with this card) cannot (?:declare an )?attack\b/i.test(desc)) handled.push("Equip: the equipped monster can't attack");
   if (card.race === 'Equip' && /during your Standby Phase: Inflict \d+ damage to the controller of the equipped monster/i.test(desc)) handled.push("Equip: damages the equipped monster's controller each Standby Phase");
   if (card.race === 'Equip' && /(?:^|\.\s+)The equipped monster cannot be destroyed by battle\b/i.test(desc)) handled.push("Equip: the equipped monster can't be destroyed by battle");
@@ -243,6 +252,7 @@ export function coverageOf(card) {
     // Position, Big Shield Gardna, Ancient Gear Golem's lock, Red Dragon Archfiend, and the
     // Dragon Rulers' return to the hand (endPhaseReturn).
     if (/Monster/.test(card.type || '') && [DEFENSE_AFTER_ATTACK, TO_ATTACK_WHEN_ATTACKED, ATTACK_LOCK, END_SWEEP].some((re) => re.test(s))) return true;
+    if ([TWO_TRIBUTES, SYNCHRO_LEVEL_DOWN, LEVEL_WHILE_DEFENSE, POSITION_LOCK_NEXT_TURN, LEVEL_UP_AFTER_ATTACK].some((re) => re.test(s))) return true;
     if (endPhaseReturn({ desc: s }) === 'opponent') return true;
     // The server's end-of-Battle-Phase rule (src/rules.js CLEARS_AFTER_BATTLE).
     if (/^At the end of the Battle Phase, if this card battled, remove all [A-Za-z -]*Counters? (?:on|from) (?:it|this card)\.?$/i.test(s)) return true;
