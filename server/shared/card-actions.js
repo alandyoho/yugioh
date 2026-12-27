@@ -159,6 +159,9 @@ export function parseWhich(text) {
   take(/^ a total of (?=\d )/i, () => { });
   if (!out.upTo) take(/^ (all|\d|an?|one|two|three|four|five) /i, (m) => { if (/^all$/i.test(m[1])) out.all = true; else out.n = NUMBERS[m[1].toLowerCase()]; });
   take(/ other /i, () => { f.other = true; });
+  // Number 103: Ragnazero: "1 face-up Attack Position monster your opponent controls, whose current
+  // ATK is different from its original ATK".
+  take(/,? whose current ATK is different from its original ATK /i, () => { f.atkChanged = true; });
   // "1 Special Summoned monster" (Silent Honor ARK); "that can be Normal Summoned/Set" (Brain Control).
   take(/ Special Summoned (?=monsters?\b)/, () => { f.specialSummoned = true; });
   take(/ that can be Normal Summoned\/Set /i, () => { f.normalSummonable = true; });
@@ -199,6 +202,8 @@ export function parseWhich(text) {
     f.anyOf = m[1].split(/,\s*(?:and\/or |and |or )?|\s+(?:and\/or|or|and)\s+/).map((x) => x.replace(/-Type$/, '').trim()).filter(Boolean).map((race) => ({ race }));
   });
   for (const r of RACES) take(new RegExp(` ${r}(?:-Type)? `), () => { f.race = r; });
+  // Daigusto Emeral: "1 non-Effect Monster"; "1 non-Tuner monster".
+  take(/ non-(Effect|Tuner|Fusion|Synchro|Xyz|Token) (?=monsters?\b|Monsters?\b)/, (m) => { f.notFrame = m[1].toLowerCase(); });
   // Night Assailant: "1 Flip Effect Monster" is a Flip monster.
   take(/ Flip Effect (?=monsters?\b|Monsters?\b)/, () => { f.frame = 'flip'; });
   take(/ (Normal|Effect|Ritual|Fusion|Synchro|Xyz|Tuner|Gemini|Spirit|Toon|Union|Flip) (?=monsters?\b|Monsters?\b)/, (m) => { f.frame = m[1].toLowerCase(); });
@@ -276,6 +281,15 @@ export function matchesFilter(card, filter = {}) {
     if (filter.frame === 'tuner' || ['gemini', 'spirit', 'toon', 'union', 'flip'].includes(filter.frame)) {
       if (!new RegExp(filter.frame, 'i').test(type)) return false;
     } else if (!frame.startsWith(filter.frame)) return false;
+  }
+  // Its ATK was changed by an effect (card.gained, an ATK set by an effect).
+  if (filter.atkChanged && !((card.gained && Number(card.gained.atk)) || (card.setStats && card.setStats.atk != null) || (card.originalAtk != null && Number(card.originalAtk) !== Number(card.atk)))) return false;
+  if (filter.notFrame) {
+    const frame = (card.frameType || '').toLowerCase();
+    // An Effect Monster: its type says so (Effect, Flip, Tuner with an effect...) or its frame is "effect".
+    const is = filter.notFrame === 'effect' ? (frame === 'effect' || /Effect/.test(type))
+      : filter.notFrame === 'tuner' ? /Tuner/.test(type) : frame.startsWith(filter.notFrame);
+    if (is) return false;
   }
   return true;
 }
@@ -601,7 +615,7 @@ function plainClause(c, target) {
   }
   // "You can Special Summon this card by banishing 1 face-up Dragon monster you control",
   // "Must first be Special Summoned by Tributing 2 monsters": the cost, then the card itself.
-  if ((m = c.match(/^(?:Special Summon this card|(?:Must (?:first )?be|can only be) Special Summoned) by (banishing|removing from play|Tributing|sending|discarding) (.+?)(?: to the (?:GY|Graveyard))?$/i))) {
+  if ((m = c.match(/^(?:Special Summon this card|(?:Must (?:first )?be|can only be) Special Summoned|This card cannot be Special Summoned,? except) by (banishing|removing from play|Tributing|sending|discarding) (.+?)(?: to the (?:GY|Graveyard))?$/i))) {
     const verb = m[1].toLowerCase();
     const to0 = verb === 'banishing' || verb === 'removing from play' ? 'banished' : 'graveyard';
     // Two kinds: "1 LIGHT and 1 DARK monster from your GY" -> one of each.
@@ -682,6 +696,10 @@ function plainClause(c, target) {
     return pick && pick.side === 'mine' && pick.from.every((z) => ['deck', 'graveyard', 'banished'].includes(z)) ? { do: 'move', pick, to: 'hand' } : null;
   }
   // "Send 1 monster from your Deck to the GY"
+  // Evilswarm Ouroboros: "Send 1 random card from your opponent's hand to the Graveyard": chosen at random.
+  if ((m = c.match(/^send (\d|an?|one|two) random cards? from (?:their|your opponent's) hand to the (?:GY|Graveyard)$/i))) {
+    return { do: 'move', pick: { from: ['hand'], side: 'theirs', filter: {}, n: NUMBERS[m[1].toLowerCase()] || Number(m[1]) || 1, all: false, upTo: false, random: true }, to: 'graveyard' };
+  }
   if ((m = c.match(/^send (.+?) to the (?:GY|Graveyard)$/i))) {
     // "send that target to the GY" (Mask Change).
     // Only the pronoun: "send that target to the Graveyard, and send 1 random card ..." (Ruthless
@@ -1294,7 +1312,10 @@ export function usedAlready(duel, username, card, effect, self) {
   return (duel.used || []).some((u) => u && u.by === username && u.key === key && (perDuel ? u.duel : u.turn === duel.turn));
 }
 // "once while this card is face-up": whether it's been used, and the board with the use recorded.
-export const usedWhileUp = (effect, self) => !!(effect && effect.whileUp && self && self.card && self.card.onceWhileUp);
+// Evilswarm Ouroboros: "Each effect can only be used once while this card is face-up": effect.whileUp
+// is that bullet's own key ('each:N'), recorded in card.onceWhileUpKeys.
+export const usedWhileUp = (effect, self) => !!(effect && effect.whileUp && self && self.card
+  && (typeof effect.whileUp === 'string' ? (self.card.onceWhileUpKeys || []).includes(effect.whileUp) : self.card.onceWhileUp));
 export function markWhileUp(board, effect, self) {
   const row = self && ({ monsters: 'm1', spelltraps: 'st' })[self.zone];
   if (!effect || !effect.whileUp || !row || !board || !board[row]) return null;
@@ -1302,7 +1323,8 @@ export function markWhileUp(board, effect, self) {
   const here = slot && slot.card ? slot.card : slot;
   if (!here || !here.exists || here.id !== self.id) return null;
   const list = [...board[row]];
-  list[self.index] = slot && slot.card ? { ...slot, card: { ...here, onceWhileUp: true } } : { ...here, onceWhileUp: true };
+  const mark = typeof effect.whileUp === 'string' ? { onceWhileUpKeys: [...(here.onceWhileUpKeys || []), effect.whileUp] } : { onceWhileUp: true };
+  list[self.index] = slot && slot.card ? { ...slot, card: { ...here, ...mark } } : { ...here, ...mark };
   return { row, list };
 }
 // The entry to add to duel.used for a use of it.
@@ -1468,6 +1490,9 @@ export function parseActions(card) {
   // A Summon procedure ("Must first be Special Summoned (from your hand) by banishing 1 LIGHT and 1
   // DARK monster from your GY", Chaos Sorcerer): read as the monster's own effect from the hand.
   // "Cannot be Normal Summoned/Set" stays for the Summon checks.
+  // Older wording: "This card cannot be Special Summoned except by Tributing 1 "Ocean's Keeper""
+  // (Thousand-Eyes Jellyfish, Malefic Cyber End Dragon, Megarock Dragon): the same procedure.
+  text = text.replace(/\bThis card cannot be Special Summoned,? except by (?=banishing |removing from play |Tributing |sending |discarding )/g, 'This card must be Special Summoned by ');
   text = text.replace(/\b(?:This card )?(?:Must (?:first )?be|must (?:first )?be|can only be) Special Summoned(?: ⟨(hand|gy|handgy)⟩| from your (hand|GY|Graveyard))? by ((?:banishing|removing from play|Tributing|sending|discarding) [^.]+?)(?:,? and cannot be Special Summoned by other ways)?\./gi,
     // A cost with a condition in brackets ("(1 "Blackwing" Tuner and 1 non-Tuner)") was lost with
     // the brackets: left to the player.
@@ -1544,6 +1569,9 @@ export function parseActions(card) {
   const byServer = new Set(counterRules(card).length ? sentences.filter((x) => /^Each time\b.*\bplace\b.*\bcounters?\b/i.test(x)) : []);
   const CHOOSE = /^(?:you can )?(?:activate|apply|use|choose) (?:1|one|either|1 of the following|1 of these)(?: of (?:these|the following)(?: effects?)?| effect)?[.;:]?$/i;
   let chooser = null;
+  const EACH_ONCE = /^Each effect can (?:only be used|be used only) once while this card is face-up on the field\.?$/i;
+  const eachOnce = bullets.length && sentences.some((x) => EACH_ONCE.test(x));
+  if (eachOnce) sentences.splice(0, sentences.length, ...sentences.filter((x) => !EACH_ONCE.test(x)));
   if (bullets.length && sentences.length && /\b(?:activate|apply|use|choose) (?:1|one|either)\b[^.]*effects?|\bof these effects\b/i.test(sentences[sentences.length - 1])) {
     chooser = sentences.pop();
   } else if (bullets.length && sentences.length && !bullets.some((b) => /^[^.]*:\s/.test(b)) && /\bapply (?:these|the following|both|all of these) effects?\b/i.test(sentences[sentences.length - 1])) {
@@ -1589,7 +1617,7 @@ export function parseActions(card) {
         const note = [got.note, ...more].filter(Boolean).join(' ') || null;
         // Don Zaloog: "When this card inflicts battle damage to your opponent: You can activate 1 of these effects."
         // choice: the bullets of one "activate 1 of these effects" share it; only 1 of them is used.
-        effects.push({ text: unmark(`${chooser} ● ${bullet}`), steps: got.steps, note, from: usedFrom(`${chooser} ${bullet}`, card), choice: unmark(chooser), ...triggerFields(triggerOf(chooser)) });
+        effects.push({ text: unmark(`${chooser} ● ${bullet}`), steps: got.steps, note, from: usedFrom(`${chooser} ${bullet}`, card), choice: unmark(chooser), ...triggerFields(triggerOf(chooser)), ...(eachOnce ? { whileUp: `each:${bullets.indexOf(bullet)}` } : {}) });
         if (note) left.push(note);
       } else left.push(`● ${bullet}`);
     }
@@ -2243,7 +2271,7 @@ const UNTIMED_IF = /^If (?:this card is in your (?:hand|GY|Graveyard|Spell & Tra
 // Field Barrier face-up and not negated on either field.
 export const FIELD_BARRIER = /^Field Spell Cards on the field cannot be destroyed\.?$/i;
 const FIELD_BARRIER_UP = (boards) => ['mine', 'theirs'].some((side) => ((boards[side] && boards[side].st) || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && /(?:^|\.\s+)Field Spell Cards on the field cannot be destroyed\./.test(c.desc || '')));
-export const FIELD_ONLY = ['positionLockUntil', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'setStats', 'attackTwiceTurn', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
+export const FIELD_ONLY = ['positionLockUntil', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'setStats', 'attackTwiceTurn', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
 const leaving = (card) => {
   const out = { ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 };
   delete out.equippedTo; delete out.setTurn; delete out.xyzMaterials; delete out.controlTaken;

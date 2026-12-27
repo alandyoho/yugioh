@@ -20,7 +20,7 @@ import { attackStepProblem, turnNeedsProblem, handNeedsProblem, materialNeedsPro
 import { findSummonResponses, paySummonResponse, summonLink } from '../shared/summon-responses.js';
 import { findActivationResponses, payResponse, linkFor, activationKind, unanswerable, discardFits } from '../shared/activation-responses.js';
 import { lockedOut } from '../shared/lockdown.js';
-import { resolveUpkeep } from '../shared/upkeep.js';
+import { resolveUpkeep, upkeepOptions } from '../shared/upkeep.js';
 import { phaseProblem, summonProblems, monsterEffectsBlocked } from '../shared/restrictions.js';
 import { lockProblems, effectActions, NAME_LOCK } from '../shared/turn-locks.js';
 import { HAND_TRAPS, handTrapEffect, handTrapProblem, handTrapLock, maxxDraws } from '../shared/hand-traps.js';
@@ -908,17 +908,7 @@ async function playTurn(duel) {
     log(`Drew ${drew.hand[drew.hand.length - 1].name} (${botDeck.length} left in deck)`);
   }
   await phase('standby');
-  // "Pay 100 LP or destroy this card": the bot pays while it keeps 3000 LP or more.
-  latest = (await getDoc(api, 'rooms', HOST)) || latest;
-  for (const entry of (latest.duel && latest.duel.upkeep) || []) {
-    const board = latest.guestBoard;
-    const pay = (Number(board.lifePoints) || 0) - entry.pay >= 3000;
-    const r = resolveUpkeep(board, entry, pay, BOT);
-    const rest = (latest.duel.upkeep || []).filter((e) => e.id !== entry.id);
-    await patch({ [`guestBoard.${entry.row}`]: r.board[entry.row], 'guestBoard.graveyard': r.board.graveyard, 'guestBoard.lifePoints': r.board.lifePoints, 'duel.upkeep': rest.length ? rest : null, ...(r.event ? { 'duel.event': r.event } : {}) });
-    log(pay ? `Paid ${entry.pay} LP to keep ${entry.name}.` : `Let ${entry.name} be destroyed.`);
-    latest = (await getDoc(api, 'rooms', HOST)) || latest;
-  }
+  await payUpkeep();
   await phase('main1');
 
   // Main Phase 1: Spells that clear the way (Dark Hole...), the Normal Summon, then Spells
@@ -1017,6 +1007,34 @@ async function playTurn(duel) {
     await patch({ 'guestBoard.m1': m1 });
   }
   await phase('end');
+  await payUpkeep();
+}
+
+// "Pay 100 LP or destroy this card": the bot pays while it keeps 3000 LP or more. Koa'ki Meiru,
+// Yubel: it reveals a card when it can, else sends one (an Iron Core), else Tributes its weakest
+// other monster when the card is stronger.
+async function payUpkeep() {
+  latest = (await getDoc(api, 'rooms', HOST)) || latest;
+  for (const entry of (latest.duel && latest.duel.upkeep) || []) {
+    const board = latest.guestBoard;
+    let pay = false;
+    if (entry.costs) {
+      const self = ((board[entry.row] || [])[entry.index] || {});
+      const strength = (c) => Number(c && c.atk) || 0;
+      for (const kind of ['reveal', 'send', 'tribute']) {
+        const cost = entry.costs.find((c) => c.kind === kind);
+        const options = cost ? upkeepOptions(board, entry, cost) : [];
+        if (kind === 'tribute') options.sort((a, b) => strength(a.card) - strength(b.card));
+        const best = options[0];
+        if (best && (kind !== 'tribute' || strength(best.card) < strength(self.card || self))) { pay = { kind, index: best.index }; break; }
+      }
+    } else pay = (Number(board.lifePoints) || 0) - entry.pay >= 3000;
+    const r = resolveUpkeep(board, entry, pay, BOT);
+    const rest = (latest.duel.upkeep || []).filter((e) => e.id !== entry.id);
+    await patch({ [`guestBoard.${entry.row}`]: r.board[entry.row], 'guestBoard.m1': r.board.m1, 'guestBoard.hand': r.board.hand, 'guestBoard.graveyard': r.board.graveyard, 'guestBoard.lifePoints': r.board.lifePoints, 'duel.upkeep': rest.length ? rest : null, ...(r.event ? { 'duel.event': r.event } : {}) });
+    log(pay ? `Kept ${entry.name}${pay === true ? ` for ${entry.pay} LP` : ''}.` : `Let ${entry.name} be destroyed.`);
+    latest = (await getDoc(api, 'rooms', HOST)) || latest;
+  }
 }
 
 process.on('SIGTERM', async () => {

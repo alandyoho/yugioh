@@ -9,8 +9,10 @@ const isMainDeckMonster = (card) => !!card && /Monster/.test(card.type || "") &&
 // The number of Tributes the card normally needs: 0 for Level 4 or lower.
 export function tributesNeeded(card) {
     if (!isMainDeckMonster(card)) return 0
-    const m = /Requires? (\d|one|two|three) Tributes? to Normal Summon/i.exec(card.desc || "")
-    if (m) return WORDS[m[1].toLowerCase()] || Number(m[1])
+    // "Requires 3 Tributes to Normal Summon"; the Wicked gods: "This card cannot be Normal Summoned or
+    // Set except by Tributing 3 monsters."
+    const m = /Requires? (\d|one|two|three) Tributes? to Normal Summon|cannot be Normal Summoned or Set except by Tributing (\d|one|two|three) monsters/i.exec(card.desc || "")
+    if (m) { const n = m[1] || m[2]; return WORDS[n.toLowerCase()] || Number(n) }
     const level = Number(card.level) || 0
     return level >= 7 ? 2 : level >= 5 ? 1 : 0
 }
