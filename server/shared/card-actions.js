@@ -2182,6 +2182,8 @@ const PROCEDURE_IN_BRACKETS = /Special Summoned(?: \(from your (?:hand|GY|Gravey
 const SELF_NO_ATTACK = /^This card cannot (?:declare an )?attack (?:the turn (?:this effect is activated|you activate this effect)|(?:for the rest of )?this turn)\.?$/i;
 // Magical Blast: given up instead of the normal draw, from the graveyard (the duel screen asks).
 export const GIVE_UP_DRAW = /During your Draw Phase, if this card is in your (?:GY|Graveyard), before you draw: You can give up your normal draw this turn, and if you do, add this card to your hand/i;
+// Silent Swordsman LV3/LV5/LV7.
+export const SPELL_SHIELD = /(?:^|\.\s+)Negate your opponent's Spell effects that target this card\./;
 // Cards that stop banishing while face-up (and not negated): [pattern, who it binds, graveyard only].
 // who: 'opponent' (the opponent of the card's controller) or 'both'.
 export const BANISH_LOCKS = [
@@ -2318,6 +2320,16 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
     if (i < 0) return { mine, theirs, moved: 0 };
     grave[i] = { ...grave[i], comesBack: { when: step.when, afterTurn: turn || 0, owner: grave[i].user || me, position: step.position || 'attack' } };
     return { mine: { ...mine, graveyard: grave }, theirs, moved: 1 };
+  }
+  // Silent Swordsman: "Negate your opponent's Spell effects that target this card." Your Spell's
+  // effect does nothing to it (the other picks go ahead).
+  if (step.pick && step.pick.target && self && self.card && /Spell/.test(self.card.type || '') && (picks || []).length) {
+    const shielded = picks.filter((p) => p.side === 'theirs' && p.zone === 'monsters' && SPELL_SHIELD.test((cardIn((theirs.m1 || [])[p.index]) || {}).desc || '') && !(cardIn((theirs.m1 || [])[p.index]) || {}).negated && !(cardIn((theirs.m1 || [])[p.index]) || {}).set);
+    if (shielded.length) {
+      const names = shielded.map((p) => cardIn(theirs.m1[p.index]).name);
+      const rest = applyStep({ mine, theirs, step, picks: picks.filter((p) => !shielded.includes(p)), me, opponent, position, turn, self, boardNames });
+      return { ...rest, replaced: [...(rest.replaced || []), ...names.map((n) => `${n} negates Spell effects that target it.`)] };
+    }
   }
   const boards = { mine: copy(mine), theirs: copy(theirs) };
   const ownerSide = (card, fallback) => (card.user === me ? 'mine' : card.user === opponent ? 'theirs' : fallback);

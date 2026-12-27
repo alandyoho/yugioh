@@ -134,3 +134,24 @@ test('Snatch Steal takes the equipped monster, gives LP each Standby Phase, and 
   assert.ok(after.guestBoard.m1.some((c) => c && c.name === 'Prize' && !c.controlBy));
   assert.ok(!after.hostBoard.m1.some((c) => c && c.name === 'Prize'));
 });
+
+test('Slacker Magician can answer an activation by detaching 1', () => {
+  const r = room();
+  r.guestBoard.m1[2] = xyz('Slacker Magician', 'x', [mat('A', 'bob')], 'bob');
+  const pending = { by: 'ann', board: 'hostBoard', kind: 'spell', name: 'Book of Moon', id: 1, zone: 'spelltraps', index: 1, at: 5, turn: 4 };
+  const opts = findActivationResponses({ board: r.guestBoard, duel: r.duel, pending, room: r });
+  assert.ok(opts.some((o) => o.card.name === 'Slacker Magician'));
+  const none = room();
+  none.guestBoard.m1[2] = xyz('Slacker Magician', 'x', [], 'bob');
+  assert.ok(!findActivationResponses({ board: none.guestBoard, duel: none.duel, pending, room: none }).some((o) => o.card.name === 'Slacker Magician'));
+});
+
+test("Silent Swordsman: an opponent's Spell that targets it does nothing to it", () => {
+  const sw = mon('Silent Swordsman LV3', { user: 'bob', desc: "Negate your opponent's Spell effects that target this card." });
+  const mine = board(), theirs = board();
+  theirs.m1[1] = sw;
+  const step = { do: 'move', destroy: true, to: 'graveyard', pick: { from: ['monsters'], side: 'theirs', filter: {}, n: 1, target: true } };
+  const r = applyStep({ mine, theirs, step, picks: [{ side: 'theirs', zone: 'monsters', index: 1, card: sw }], me: 'ann', opponent: 'bob', turn: 4, self: { card: { name: 'X', type: 'Spell Card' } } });
+  assert.equal(r.theirs.m1[1].exists, true);
+  assert.match(r.replaced[0], /Silent Swordsman/);
+});
