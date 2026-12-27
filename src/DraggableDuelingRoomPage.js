@@ -4210,7 +4210,7 @@ class DraggableDuelingRoomPage extends Component {
                         opponentName={(this.state.opponentData && this.state.opponentData.username) || "Your opponent"}
                         problemsFor={this.attackProblemsFor}
                         context={{ attackerBoard: this.state[thisBoard], defenderBoard: this.state[thatBoard], turn: this.state.duel && this.state.duel.turn }}
-                        attacksDirectly={!!(this.state.battle && attacksDirectly(this.statCard(thisBoard, this.state.battle.attackerIndex), { own: this.state[thisBoard], other: this.state[thatBoard] }))}
+                        attacksDirectly={!!(this.state.battle && attacksDirectly(this.statCard(thisBoard, this.state.battle.attackerIndex), { own: this.state[thisBoard], other: this.state[thatBoard], turn: this.state.duel && this.state.duel.turn }))}
                         onAttack={this.attack}
                         onCancel={() => this.setState({ battle: null })} />}
                     {boardsRetrieved && <LifePointsCalculator

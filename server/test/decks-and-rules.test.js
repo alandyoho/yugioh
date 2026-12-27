@@ -48,3 +48,19 @@ test('Levels: "it becomes Level 3", Shine Knight', () => {
   assert.equal(levelOf(shine), 3);
   assert.equal(levelOf({ ...shine, defensePosition: true }), 4);
 });
+
+test('Xyz detach bodies: direct attacks, ATK to 0, damage equal to the destroyed ATK', async () => {
+  const { attacksDirectly } = await import('../shared/restrictions.js');
+  const dyson = parseActions(mon('Number 9: Dyson Sphere', { type: 'XYZ Monster', desc: 'During your Main Phase 1: You can detach 1 Xyz Material from this card; this card can attack your opponent directly this turn.' }));
+  const steps = dyson.effects[0].steps;
+  assert.deepEqual(steps.map((s) => s.do), ['detach', 'attackDirect']);
+  const me = mon('Dyson', { type: 'XYZ Monster' });
+  const out = applyStep({ mine: board({ 1: me }), theirs: board(), step: steps[1], picks: [{ side: 'mine', zone: 'monsters', index: 1 }], me: 'a', opponent: 'b', turn: 5 });
+  assert.equal(out.mine.m1[1].directTurn, 5);
+  assert.equal(attacksDirectly(out.mine.m1[1], { own: out.mine, other: board(), turn: 5 }), true);
+  assert.equal(attacksDirectly(out.mine.m1[1], { own: out.mine, other: board(), turn: 6 }), false);
+  const c102 = parseActions(mon('C102', { type: 'XYZ Monster', desc: "Once per turn: You can detach 1 Xyz Material from this card, then target 1 face-up monster your opponent controls; change that target's ATK to 0, and if you do, negate its effects." }));
+  assert.deepEqual(c102.left, []);
+  const ray = parseActions(mon('Utopia Ray', { type: 'XYZ Monster', desc: "Once per turn: You can detach 1 Xyz Material from this card, then target 1 monster your opponent controls; destroy that monster, and if you do, inflict damage to your opponent equal to the destroyed monster's ATK on the field." }));
+  assert.deepEqual(ray.left, []);
+});
