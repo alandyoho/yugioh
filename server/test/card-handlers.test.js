@@ -120,3 +120,20 @@ test('Fusion Recovery only finds monsters used as Fusion Material', () => {
   const mine = mk({}, { graveyard: [{ id: 'm1', name: 'Kuriboh', type: 'Effect Monster' }, { id: 'm2', name: 'Elemental HERO Avian', type: 'Normal Monster', usedAsMaterial: 'fusion' }] });
   assert.deepEqual(candidates({ mine, theirs: mk(), step }).map((c) => c.card.name), ['Elemental HERO Avian']);
 });
+
+test('"If you control ..." conditions are checked when the effect is used', async () => {
+  const { boardNeedsProblem } = await import('../shared/card-actions.js');
+  const [e] = parseActions({ id: 31, name: 'Dark Magic Attack', type: 'Spell Card', race: 'Normal', desc: 'If you control "Dark Magician": Destroy all Spells and Traps your opponent controls.' }).effects;
+  assert.ok(e.boardNeeds);
+  const dm = { id: 'dm', name: 'Dark Magician', exists: true, type: 'Normal Monster', atk: 2500 };
+  assert.equal(boardNeedsProblem(e, mk({ 1: dm }), mk(), { id: 'dma' }), null);
+  assert.ok(boardNeedsProblem(e, mk(), mk(), { id: 'dma' }));
+  assert.ok(boardNeedsProblem(e, mk({ 1: { ...dm, set: true } }), mk(), { id: 'dma' }), 'a face-down Dark Magician does not count');
+  const [g] = parseActions({ id: 32, name: 'Gale', type: 'Effect Monster', race: 'Winged Beast',
+    desc: 'If you control a "Blackwing" monster other than "Blackwing - Gale the Whirlwind", you can Special Summon this card (from your hand).' }).effects;
+  const gale = { id: 'g2', name: 'Blackwing - Gale the Whirlwind', exists: true, type: 'Tuner Monster' };
+  assert.ok(boardNeedsProblem(g, mk({ 1: gale }), mk(), { id: 'g1' }), 'another Gale does not count');
+  assert.equal(boardNeedsProblem(g, mk({ 1: { id: 'b', name: 'Blackwing - Bora the Spear', exists: true, type: 'Effect Monster' } }), mk(), { id: 'g1' }), null);
+  const [x] = parseActions({ id: 33, name: 'X', type: 'Spell Card', race: 'Normal', desc: 'If you control a Level 5 or higher "Photon" or "Galaxy" monster: Draw 1 card.' }).effects;
+  assert.ok(x.note, 'an unread condition is kept for the player');
+});
