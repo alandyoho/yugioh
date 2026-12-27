@@ -17,8 +17,8 @@ import { needsProblem } from '../shared/card-actions.js';
 import { describeStep, leavesAfterUse, usedAlready, useEntry, triggeredEffects, usedWhileUp, markWhileUp, triggerOf, parseActions } from '../shared/card-actions.js';
 import { findTriggers } from '../shared/triggers.js';
 import { boardNeedsProblem, attackStepProblem, turnNeedsProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, banishCostProblem } from '../shared/card-actions.js';
-import { findSummonResponses, paySummonResponse, summonLink } from '../shared/summon-responses.js';
-import { findActivationResponses, payResponse, linkFor, activationKind, unanswerable, discardFits } from '../shared/activation-responses.js';
+import { findSummonResponses, paySummonResponse, summonLink, summonTributeOptions, summonDiscardOptions } from '../shared/summon-responses.js';
+import { findActivationResponses, payResponse, linkFor, activationKind, unanswerable, discardFits, tributeOptions } from '../shared/activation-responses.js';
 import { lockedOut } from '../shared/lockdown.js';
 import { resolveUpkeep, upkeepOptions } from '../shared/upkeep.js';
 import { phaseProblem, summonProblems, monsterEffectsBlocked, opponentLock } from '../shared/restrictions.js';
@@ -159,21 +159,31 @@ async function answerActivation(pending) {
   if (!option) return patch({ 'duel.pendingActivation.passed': true });
   const discard = option.entry.discard ? [...me.hand].filter((c) => c.id !== option.card.id && discardFits(c, option.entry.discard)).sort((a, b) => (Number(a.atk) || 0) - (Number(b.atk) || 0))[0] : null;
   // Naturia Barkion: the bot banishes its graveyard's first cards (payResponse picks them).
-  const paid = payResponse({ option, responder: structuredClone(me), discard, banish: [] });
+  // A Tribute (Tytannial): its weakest monster that fits.
+  const tribute = option.entry.tribute ? lowest(tributeOptions(me, option.entry, option.card)) : null;
+  const paid = payResponse({ option, responder: structuredClone(me), discard, banish: [], tribute });
   const fields = { 'duel.pendingActivation': linkFor({ option, by: BOT, board: 'guestBoard', turn: latest.duel.turn, under: pending }) };
   for (const key of ['m1', 'st', 'hand', 'graveyard', 'banishedZone', 'lifePoints']) fields[`guestBoard.${key}`] = paid[key];
   log(`Responded to ${pending.name} with ${option.card.name}.`);
   return patch(fields);
 }
+// The weakest of the options ({ card }) by ATK: what the bot gives up for a cost.
+const lowest = (opts) => ([...opts].sort((a, b) => (Number(a.card.atk) || 0) - (Number(b.card.atk) || 0))[0] || {}).card || null;
 async function answerSummon(pending) {
-  const options = findSummonResponses({ board: latest.guestBoard, duel: latest.duel, pending, room: latest }).filter((o) => o.entry);
+  // Not one whose condition the app doesn't check (the bot can't judge it).
+  const options = findSummonResponses({ board: latest.guestBoard, duel: latest.duel, pending, room: latest }).filter((o) => o.entry && !o.entry.judged);
   const count = (b) => SLOTS.filter((i) => b.m1[i] && (b.m1[i].card ? b.m1[i].card : b.m1[i]).exists).length;
-  const worth = (o) => (o.entry.destroy === 'all' ? count(latest.hostBoard) > count(latest.guestBoard) : pending.summons.some((x) => x.atk >= 1500));
+  const best = Math.max(0, ...pending.summons.map((x) => x.atk || 0));
+  // A Tribute is worth it only against a monster stronger than the one it gives up.
+  const tributeFor = (o) => (o.entry.tribute ? lowest(summonTributeOptions(latest.guestBoard, o.entry, o.card)) : null);
+  const worth = (o) => (o.entry.destroy === 'all' ? count(latest.hostBoard) > count(latest.guestBoard)
+    : best >= 1500 && (!o.entry.tribute || (Number((tributeFor(o) || {}).atk) || 0) < best));
   const option = options.find(worth);
   if (!option) { log('No response to the Summon.'); return patch({ 'duel.pendingSummon': null, 'duel.event': { by: BOT, kind: 'noSummonResponse' } }); }
-  const paid = paySummonResponse({ option, responder: structuredClone(latest.guestBoard) });
+  const discard = option.entry.discard ? lowest(summonDiscardOptions(latest.guestBoard, option.entry, option.card)) : null;
+  const paid = paySummonResponse({ option, responder: structuredClone(latest.guestBoard), discard, tribute: tributeFor(option) });
   const fields = { 'duel.pendingSummon': null, 'duel.pendingActivation': summonLink({ option, by: BOT, board: 'guestBoard', pending, turn: latest.duel.turn }) };
-  for (const key of ['st', 'm1', 'graveyard', 'lifePoints']) fields[`guestBoard.${key}`] = paid[key];
+  for (const key of ['st', 'm1', 'graveyard', 'lifePoints', 'hand']) fields[`guestBoard.${key}`] = paid[key];
   log(`Responded with ${option.card.name}.`);
   return patch(fields);
 }
