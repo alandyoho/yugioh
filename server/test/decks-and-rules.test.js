@@ -64,3 +64,17 @@ test('Xyz detach bodies: direct attacks, ATK to 0, damage equal to the destroyed
   const ray = parseActions(mon('Utopia Ray', { type: 'XYZ Monster', desc: "Once per turn: You can detach 1 Xyz Material from this card, then target 1 monster your opponent controls; destroy that monster, and if you do, inflict damage to your opponent equal to the destroyed monster's ATK on the field." }));
   assert.deepEqual(ray.left, []);
 });
+
+test('Skull Meister answers only a graveyard effect; Magic Drain answers a Spell', async () => {
+  const { findActivationResponses } = await import('../shared/activation-responses.js');
+  const skull = { id: 41, name: 'Skull Meister', type: 'Effect Monster', race: 'Zombie', user: 'b', desc: '' };
+  const b = { ...board(), hand: [skull] };
+  const duel = { turn: 3, turnPlayer: 'a', phase: 'main1' };
+  const gy = { by: 'a', board: 'hostBoard', kind: 'monster', name: 'Dupe Frog', zone: 'graveyard', index: 0 };
+  assert.equal(findActivationResponses({ board: b, duel, pending: gy }).length, 1);
+  assert.equal(findActivationResponses({ board: b, duel, pending: { ...gy, zone: 'monsters' } }).length, 0);
+  const drain = { id: 42, name: 'Magic Drain', type: 'Trap Card', race: 'Normal', exists: true, set: true, setTurn: 1, user: 'b', desc: '' };
+  const d = board({}, { 2: drain });
+  assert.equal(findActivationResponses({ board: d, duel, pending: { ...gy, kind: 'spell', zone: 'spelltraps' } }).length, 1);
+  assert.equal(findActivationResponses({ board: d, duel, pending: { ...gy, kind: 'trap', zone: 'spelltraps' } }).length, 0);
+});
