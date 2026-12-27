@@ -167,7 +167,15 @@ export function parseWhich(text) {
   take(/ face-down /i, () => { f.faceDown = true; });
   // "1 Set Spell/Trap" (Uria): face-down.
   take(/ Set (?=Spells?\b|Traps?\b|Spell\/Traps?\b|cards?\b)/, () => { f.faceDown = true; });
-  take(/ "([^"]+)" /, (m) => { f.named = m[1]; });
+  // A bare quoted name is that card ('add 1 "Polymerization"': not Super Polymerization). An
+  // archetype is followed by what kind of card ('1 "HERO" monster', '"Frog" monsters').
+  take(/ "([^"]+)" /, (m) => {
+    f.named = m[1];
+    const after = t.slice(t.indexOf(m[0]) + m[0].length);
+    // Up to 3 words in between: a Type or Attribute, a frame ('"Atlantean" Sea Serpent-Type monster',
+    // '"Synchron" Tuner', '"HERO" Fusion Monster').
+    if (!/^(?:[A-Z][\w-]*(?:-Type)? ){0,3}(?:cards?|monsters?|Monsters?|Spells?|Traps?|Spell\/Traps?|Spell Cards?|Trap Cards?|Tuners?)\b/.test(after)) f.exactName = true;
+  });
   take(/ Level (\d+) or (lower|higher) /i, (m) => { if (/lower/i.test(m[2])) f.levelMax = Number(m[1]); else f.levelMin = Number(m[1]); });
   // "Level 3, 4 or 5" (Mermaid Shark), "Level 5 or 6".
   take(/ Level ((?:\d+, )*\d+),? (?:or|and\/or) (\d+) (?!or (?:lower|higher))/i, (m) => { f.levels = [...m[1].split(/,\s*/), m[2]].map(Number); });
@@ -242,6 +250,7 @@ export function matchesFilter(card, filter = {}) {
   if (filter.normalSummonable && (!monster || /Fusion|Synchro|XYZ|Ritual|Link|Token/i.test(type) || /\bCannot be Normal Summoned/i.test(card.desc || ''))) return false;
   // "Cyber Dragons" (Photon Generator Unit) means "Cyber Dragon".
   const plural = filter.named && /s$/.test(filter.named) ? filter.named.slice(0, -1) : null;
+  if (filter.named && filter.exactName && card.name !== filter.named && card.name !== plural) return false;
   if (filter.named && card.name !== filter.named && !(card.name || '').includes(filter.named) && card.archetype !== filter.named && card.name !== plural) return false;
   if (filter.attribute && card.attribute !== filter.attribute) return false;
   if (filter.anyOf && !filter.anyOf.some((one) => matchesFilter(card, one))) return false;

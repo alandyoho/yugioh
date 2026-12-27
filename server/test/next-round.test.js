@@ -144,3 +144,14 @@ test('Bad Reaction to Simochi turns the opponent\'s LP gains into damage', async
   assert.equal(lpChange(1000, 'theirs', { mine: { m1: [], st: [] }, theirs: withIt }), 1000);
   assert.equal(lpChange(-500, 'mine', { mine: { m1: [], st: [] }, theirs: withIt }), -500);
 });
+
+test('A bare quoted name is that card; an archetype is followed by its kind', async () => {
+  const A = await import('../shared/card-actions.js');
+  const poly = A.parseWhich('1 "Polymerization"').filter;
+  assert.equal(A.matchesFilter({ name: 'Polymerization', type: 'Spell Card' }, poly), true);
+  assert.equal(A.matchesFilter({ name: 'Super Polymerization', type: 'Spell Card' }, poly), false);
+  const hero = A.parseWhich('1 "HERO" monster').filter;
+  assert.equal(A.matchesFilter({ name: 'Elemental HERO Neos', type: 'Normal Monster' }, hero), true);
+  const synchron = A.parseWhich('1 "Synchron" Tuner').filter;
+  assert.equal(!!synchron.exactName, false);
+});
