@@ -2148,11 +2148,16 @@ class DraggableDuelingRoomPage extends Component {
         this.windowUp = null
         this.windowWas = null
         this.windowFreeAt = 0
-        this.setState(st => ({ responseKey: (st.responseKey || 0) + 1, examinePopupVisible: false }))
+        this.setState(st => ({ responseKey: (st.responseKey || 0) + 1, examinePopupVisible: false, reveal: null }))
     }
     frontWindow = () => {
         const now = Date.now()
-        if (!this.windowUp && this.otherWindowOpen()) {
+        // A question or picker (the prompt queue), or another of the duel's windows: the reveal and the
+        // response windows step aside until it has closed. (Creature Swap's reveal opened together
+        // with its picker; iOS dropped the reveal, and every response window waited behind it.)
+        if (this.state.promptsQueued || this.otherWindowOpen()) {
+            this.windowUp = null
+            this.windowWas = null
             this.otherWasOpen = true
             return null
         }
