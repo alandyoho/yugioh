@@ -1,5 +1,6 @@
 import React, { Component } from "react"
-import { View, Text, Modal, TouchableOpacity, StyleSheet, Dimensions, ScrollView, Image } from "react-native"
+import { View, Text, TouchableOpacity, StyleSheet, Dimensions, ScrollView, Image } from "react-native"
+import ScreenOverlay from "./ScreenOverlay"
 import CardPreview from "./CardPreview"
 import { resolveBattle, atkOf, defOf } from "../utils/battle"
 import { describeResponse } from "../../server/shared/attack-responses"
@@ -59,7 +60,7 @@ export default class AttackResponse extends Component {
             ? `${by}'s ${pending.attackerName} (ATK ${atkOf(attacker)}) attacks your ${target.name}${target.set ? " (face-down)" : ""} (${target.defensePosition || target.set ? `DEF ${defOf(target)}` : `ATK ${atkOf(target)}`})`
             : `${by}'s ${pending.attackerName} (ATK ${atkOf(attacker)}) attacks you directly`
         return (
-            <Modal visible transparent animationType="fade" onRequestClose={() => { }}>
+            <ScreenOverlay>
                 <View style={styles.dim}>
                     <View style={styles.box}>
                         <Text style={styles.title}>Attack!</Text>
@@ -88,7 +89,7 @@ export default class AttackResponse extends Component {
                     </View>
                     <CardPreview card={this.state.preview} onClose={() => this.setState({ preview: null })} />
                 </View>
-            </Modal>
+            </ScreenOverlay>
         )
     }
 

@@ -117,6 +117,11 @@ export default class DuelStatus extends Component {
                         <Text style={styles.nextText}>{next ? `${LONG[next]} ▸` : "End Turn ▸"}</Text>
                     </TouchableOpacity> :
                     <Text style={styles.waiting} numberOfLines={1}>{LONG[duel.phase]}</Text>)}
+                {this.props.onShowQuestion ? (
+                    <TouchableOpacity onPress={this.props.onShowQuestion} style={[styles.next, styles.question]} accessibilityRole="button">
+                        <Text style={styles.nextText}>Show the waiting question ▸</Text>
+                    </TouchableOpacity>
+                ) : null}
                 <TouchableOpacity onPress={() => this.setState({ logVisible: true })}>
                     <Text style={styles.latest} numberOfLines={2}>{latest}</Text>
                 </TouchableOpacity>
@@ -234,6 +239,7 @@ const styles = {
     chipTextCurrent: { color: colors.white },
     next: { marginTop: 6, backgroundColor: colors.accent, borderRadius: 8, paddingVertical: 6, alignItems: "center" },
     nextText: { color: colors.white, fontSize: 13, fontWeight: "700" },
+    question: { backgroundColor: colors.text },
     waiting: { marginTop: 6, textAlign: "center", fontSize: 13, color: colors.textMuted, fontWeight: "700", paddingVertical: 6 },
     latest: { marginTop: 4, fontSize: 10, color: colors.text },
     dim: { flex: 1, backgroundColor: colors.overlay, justifyContent: "center", alignItems: "center" },

@@ -1,5 +1,6 @@
 import React, { useState } from "react"
-import { View, Text, Modal, TouchableOpacity, StyleSheet, Dimensions, ScrollView, Image } from "react-native"
+import { View, Text, TouchableOpacity, StyleSheet, Dimensions, ScrollView, Image } from "react-native"
+import ScreenOverlay from "./ScreenOverlay"
 import CardPreview from "./CardPreview"
 import { resolveBattle, atkOf, defOf } from "../utils/battle"
 import { applyModifiers } from "../../server/shared/attack-responses"
@@ -32,7 +33,7 @@ export default function DamageStepDialog({ attacker, target, defenderName, conte
     if (!attacker || !target) return null
     const extra = [changeText(attacker), changeText(target)].filter(Boolean).join(" · ")
     return (
-        <Modal visible transparent animationType="fade" onRequestClose={() => { }}>
+        <ScreenOverlay>
             <View style={styles.dim}>
                 <View style={styles.box}>
                     <Text style={styles.title}>Damage Step</Text>
@@ -60,7 +61,7 @@ export default function DamageStepDialog({ attacker, target, defenderName, conte
                 </View>
                 <CardPreview card={preview} onClose={() => setPreview(null)} />
             </View>
-        </Modal>
+        </ScreenOverlay>
     )
 }
 
