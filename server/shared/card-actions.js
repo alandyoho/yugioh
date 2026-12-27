@@ -1269,7 +1269,11 @@ export function boardNeedsOf(head) {
   const h = String(head || '').replace(/^Once per turn, /i, '').trim();
   const m = h.match(/^If (.+)$/i);
   if (!m) return null;
-  const parts = m[1].split(/,? and (?=you |your )/i);
+  // "... in your Graveyard and control no monsters" (XX-Saber Gardestrike), "If you control at least
+  // 1 face-up monster and have no monsters in your Graveyard" (Mirror Ladybug): the second part
+  // is the player's too.
+  const parts = m[1].replace(/\bat least (\d+|one|two|three) /gi, '$1 or more ').split(/,? and (?=you |your |control |have )/i)
+    .map((p) => p.replace(/^(control|have) /i, 'you $1 '));
   const out = [];
   let any = false;
   for (const part of parts) {
@@ -1419,7 +1423,7 @@ export function colonTrigger(sentence) {
     .replace(/^((?:When|If) this card inflicts (?:Battle Damage|battle damage) to (?:your opponent's Life Points|your opponent)(?: (?:by|with) a direct attack| by direct attack)?), (?!you can\b)(.)/i, (all, head, c) => `${head}: ${c.toUpperCase()}`).replace(/^((?:When|If) this card is (?:destroyed|sent to the (?:GY|Graveyard))[^,:;"]*?), (?!you can\b)(?=(?:inflict|destroy|draw|special summon|add|target|select|return|send|banish|gain|place|shuffle|take|both|each|your opponent|change)\b)(.)/i, (all, head, c) => `${head}: ${c.toUpperCase()}`);
 }
 // The fields an effect keeps from triggerOf's answer.
-export const triggerFields = (when) => (when ? Object.fromEntries(Object.entries(when).filter(([k, v]) => v && ['trigger', 'how', 'tributeRace', 'destroyedThisTurn', 'controlNone', 'theirTurn', 'fromField', 'cause', 'byOpponent', 'fromHand', 'fromDeck', 'direct', 'race', 'phase', 'turn', 'killed', 'battledThisTurn', 'selfNormal', 'noNormal', 'attacked', 'races', 'survived', 'onMonster', 'destroyed'].includes(k))) : {});
+export const triggerFields = (when) => (when ? Object.fromEntries(Object.entries(when).filter(([k, v]) => v && ['trigger', 'how', 'tributeRace', 'destroyedThisTurn', 'controlNone', 'theirTurn', 'fromField', 'cause', 'byOpponent', 'fromHand', 'fromDeck', 'direct', 'race', 'phase', 'turn', 'killed', 'battledThisTurn', 'selfNormal', 'summonedThisTurn', 'noNormal', 'attacked', 'races', 'survived', 'onMonster', 'destroyed'].includes(k))) : {});
 // "When this face-up card on the field is sent to the Graveyard (unless it was attacked while
 // face-down and destroyed by battle), you can draw 1 card" (Poison Draw Frog, Vylon Segment,
 // Castle of Dragon Souls): read as "When this card is sent from the field to the Graveyard: ...".
@@ -1516,6 +1520,9 @@ const PHASE_IFS = [
   [/^this card is in (?:your|the) (?:GY|Graveyard) because it was destroyed (?:on the field )?and sent there this turn$/i, { destroyedThisTurn: true }],
   [/^this card (?:attacked or was attacked|battled)(?: this turn)?$/i, { battledThisTurn: true }],
   [/^this card was Normal Summoned this turn$/i, { selfNormal: true }],
+  // Dark Magician of Chaos: "if this card was Normal or Special Summoned this turn" (card.summonedTurn,
+  // recorded by the server's Summon rule; a flip doesn't count).
+  [/^this card was (?:Normal or Special|Special or Normal) Summoned this turn$/i, { summonedThisTurn: true }],
   [/^you (?:did not|have not|didn't) Normal Summon(?:\/Set)?(?: or Set)?(?: a monster)? this turn$/i, { noNormal: true }],
 ];
 function phaseTrigger(s) {

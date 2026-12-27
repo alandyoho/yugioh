@@ -269,7 +269,8 @@ export function findTriggers(before, after, { me, board }) {
       && (!e.killed || killed.has(card.id)) && (!e.battledThisTurn || battledIds.has(card.id)) && !byServer(card, e)
       && (!e.destroyedThisTurn || card.destroyedTurn === true || card.destroyedTurn === after.duel.turn)
       && (!e.controlNone || !(now.m1 || []).map(on).some((c) => c && c.exists && !c.set && matchesFilter(c, e.controlNone)))
-      && (!e.selfNormal || (ns && ns.by === me && (ns.id === card.id || ns.name === card.name))) && (!e.noNormal || !(ns && ns.by === me));
+      && (!e.selfNormal || (ns && ns.by === me && (ns.id === card.id || ns.name === card.name))) && (!e.noNormal || !(ns && ns.by === me))
+      && (!e.summonedThisTurn || card.summonedTurn === nsDuel.turn);
     const said = { standby: 'Standby Phase', end: 'End Phase', battleEnd: 'end of the Battle Phase' }[phase];
     for (const [row, zone] of [['m1', 'monsters'], ['st', 'spelltraps']]) {
       (now[row] || []).forEach((slot, i) => {

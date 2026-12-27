@@ -89,3 +89,16 @@ test('Level up and down, and "up to twice per turn"', () => {
   assert.equal(seed.limit.times, 2);
   assert.equal(seed.steps[0].by, -1);
 });
+
+test('"and control no monsters", "at least 1", and "Normal or Special Summoned this turn"', () => {
+  const gardestrike = boardNeedsOf('If you have 2 or more "X-Saber" monsters in your Graveyard and control no monsters');
+  assert.equal(gardestrike.length, 2);
+  const saber = (n) => ({ id: n, name: `XX-Saber ${n}`, type: 'Effect Monster' });
+  assert.equal(boardNeedsProblem({ boardNeeds: gardestrike }, { graveyard: [saber(1), saber(2)], m1: [] }, {}, null), null);
+  assert.match(boardNeedsProblem({ boardNeeds: gardestrike }, { graveyard: [saber(1), saber(2)], m1: [null, { ...saber(3), exists: true }] }, {}, null), /no monsters/);
+  assert.deepEqual(boardNeedsOf('If you control at least 1 face-up monster and have no monsters in your Graveyard').map((n) => n.min || (n.none && 'none')), [1, 'none']);
+  const dmoc = parseActions({ name: 'Dark Magician of Chaos', type: 'Effect Monster', desc: 'During the End Phase, if this card was Normal or Special Summoned this turn: You can target 1 Spell in your GY; add it to your hand.' }).effects[0];
+  assert.equal(dmoc.trigger, 'phase');
+  assert.equal(dmoc.summonedThisTurn, true);
+  assert.equal(dmoc.note, null);
+});
