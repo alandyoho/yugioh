@@ -32,6 +32,11 @@ export function positionProblems(card, index, duel, me, boards = []) {
     if ((duel.attacks || []).includes(index)) problems.push("It attacked this turn.")
     const restrict = othersLocked(card, boards)
     if (restrict) problems.push(`${restrict.name} stops other monsters changing position.`)
+    // Swords of Concealing Light, Gravity Axe - Grarl: "Monsters your opponent controls cannot
+    // change their battle positions." (face-up on the other player's field).
+    const theirs = boards[1]
+    const lock = theirs && [...(theirs.m1 || []), ...(theirs.st || [])].map(s => (s && s.card ? s.card : s)).find(c => c && c.exists && !c.set && !c.negated && /(?:^|\.\s+)Monsters your opponent controls cannot change their battle positions\./.test(c.desc || ""))
+    if (lock) problems.push(`${lock.name} stops your monsters changing their battle positions.`)
     if (card.noPositionTurn === duel.turn) problems.push("It can't change its battle position this turn (Creature Swap).")
     if (card.positionTurn === duel.turn) problems.push("Its position was already changed this turn.")
     if (card.positionLockUntil && duel.turn <= card.positionLockUntil) problems.push("Its battle position can't be changed until the End Phase of your next turn.")
