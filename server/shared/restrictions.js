@@ -371,6 +371,7 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
   if (r.cannotAttackWithOthers && [1, 2, 3, 4, 5].some((i) => { const c = cardIn(mine && mine.m1 && mine.m1[i]); return i !== attackerIndex && !!(c && c.exists); })) problems.push(`${attacker.name} can't attack while you control another monster.`);
   if (r.cannotAttackTurnSummoned && attacker.summonedTurn === turn) problems.push(`${attacker.name} can't attack the turn it's Summoned.`);
   if (attacker.noAttackTurn === turn) problems.push(`${attacker.name} can't attack this turn.`);
+  if (attacker.chainedNoAttack) problems.push(`${attacker.name} can't attack (${attacker.chainedNoAttack}).`);
   const other = [1, 2, 3, 4, 5].map((i) => i !== attackerIndex && cardIn(mine && mine.m1 && mine.m1[i])).find((c) => faceUp(c) && inPlay(c, { own: mine, other: theirs }).othersCannotAttack);
   if (other) problems.push(`${other.name} stops your other monsters attacking.`);
   const swords = fieldCards(theirs, mine, 'opponentMonstersCannotAttack')[0];
@@ -621,6 +622,7 @@ export function describeRestrictions(card, turn, ctx) {
     if (text) out.push(`${text}.`);
   }
   if (card.noAttackTurn === turn) out.push("Can't attack this turn.");
+  if (card.chainedNoAttack) out.push(`Can't attack (${card.chainedNoAttack}).`);
   for (const rule of conditional) {
     const text = ruleText(rule.kind, rule.value, card, turn);
     if (!text) continue;

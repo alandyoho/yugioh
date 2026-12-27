@@ -836,6 +836,11 @@ function plainClause(c, target) {
   if ((m = c.match(/^(?:negate (?:the effects of (?:that face-up monster|that monster|that target|it)(?: your opponent controls)?|(?:its|that target's|that monster's|the target's) effects)|(?:that face-up monster|that target|that monster|it)(?: your opponent controls)? has its effects negated)(,? until the end of (?:this|the) turn|,? until the End Phase)?$/i))) {
     return target && target.from.every((z) => z === 'monsters') ? { do: 'negate', pick: { ...target, target: true, filter: { ...target.filter, faceUp: true } }, untilEndOfTurn: !!m[1] } : null;
   }
+  // Fiendish Chain: "that face-up monster cannot attack" while it's on the field (card.chainedNoAttack:
+  // the card that stops it; read by the battle rules in restrictions.js).
+  if (/^(?:that face-up monster|that target|that monster|it) (?:cannot|can't) attack$/i.test(c)) {
+    return target && target.from.every((z) => z === 'monsters') ? { do: 'noAttackWhile', pick: { ...target, target: true, filter: { ...target.filter, faceUp: true } } } : null;
+  }
   // "change that target to face-down Defense Position"
   // "change this card to face-down Defense Position" (Stealth Bird), "flip this card into
   // face-down Defense Position" (Medusa Worm).
@@ -1351,6 +1356,9 @@ export function parseActions(card) {
   // from): Confiscation, Trap Dustshoot, Thestalos, Spiritual Water Art - Aoi, Machina Fortress.
   // Confiscation: "Pay 1000 LP. Look at ..." on a Spell or Trap: the payment is the cost of what follows.
   if (/Spell|Trap/.test(card.type || '')) text = text.replace(/^Pay (\d+) (LP|Life Points)\.\s+Look at/, (all, n, w) => `Pay ${n} ${w}; look at`);
+  // Fiendish Chain: "negate the effects of that face-up monster while it is on the field, also that
+  // face-up monster cannot attack" (both last while the monster is on the field).
+  text = text.replace(/\bnegate the effects of that face-up monster while it is on the field, also that face-up monster cannot attack\b/gi, 'negate the effects of that face-up monster, also that face-up monster cannot attack');
   const keepCase = (all, out) => (all[0] === 'L' ? out[0].toUpperCase() + out.slice(1) : out);
   text = text
     .replace(/\blook at your opponent's hand,? select 1 card in it,? and discard that card\b/gi, (all) => keepCase(all, "discard 1 card from your opponent's hand"))
@@ -1564,6 +1572,8 @@ export function parseActions(card) {
     // Skill Drain's "Negate the effects of all face-up monsters while they are face-up on the
     // field.": the server's negation rule (rules.js) keeps it up.
     if (/^Negate the effects of all face-up monsters while they are face-up on the field\s*\.?$/i.test(plain)) continue;
+    // Destiny HERO - Plasma: the same rule, for the other player's monsters (lockdown.js).
+    if (/^Negate the effects of face-up monsters while your opponent controls them\s*\.?$/i.test(plain) && card.name === 'Destiny HERO - Plasma') continue;
     // "Special Summon 1 ... from your GY. Its effects are negated." (Coach Soldier Wolfbark)
     if (/^(?:Its|Their) effects are negated\s*\.?$/i.test(plain) && madeBefore && madeBefore.steps.some((st) => st.to === 'field')) {
       madeBefore.steps.filter((st) => st.to === 'field').forEach((st) => { st.negateSummoned = true; });
@@ -1580,6 +1590,13 @@ export function parseActions(card) {
     if (/^This effect can (?:only be used|be used only) once while this card is face-up on the field\.?$/i.test(plain)) {
       if (madeBefore) madeBefore.whileUp = true;
       continue;
+    }
+    // Fiendish Chain: "When it is destroyed, destroy this card." after a step on a target monster:
+    // this card is tied to that monster (step.tie: equippedTo, as an Equip; the server's Equip rule
+    // sends it to the graveyard when the monster leaves).
+    if (/^When (?:it|that monster|that target) is destroyed, destroy this card\.?$/i.test(plain) && madeBefore && /Trap|Spell/.test(card.type || '')) {
+      const on = madeBefore.steps.find((st) => st.pick && st.pick.target && st.pick.from.every((zz) => zz === 'monsters') && ['negate', 'noAttackWhile'].includes(st.do));
+      if (on) { on.tie = true; previous = madeBefore; continue; }
     }
     if (SELF_NO_ATTACK.test(plain) && madeBefore) {
       madeBefore.steps.push({ do: 'selfNoAttack' });
@@ -1760,6 +1777,16 @@ export function parseActions(card) {
     if (placing.length) left = left.filter((t) => !SHIELD.test(t));
   }
   if (handNeeds) for (const e of effects) e.handNeeds = handNeeds;
+  // Fiendish Chain: "negate the effects of that monster, also that monster cannot attack" is one
+  // step on the one target (asked for once): negate.noAttack.
+  for (const e of effects) {
+    e.steps = e.steps.reduce((out, st) => {
+      const last = out[out.length - 1];
+      if (st.do === 'noAttackWhile' && last && last.do === 'negate' && last.pick && st.pick && JSON.stringify(last.pick) === JSON.stringify(st.pick)) { out[out.length - 1] = { ...last, noAttack: true }; return out; }
+      out.push(st);
+      return out;
+    }, []);
+  }
   // Time Wizard: the steps after ⟦wrong⟧ run only when the call was wrong; the ones between the
   // coin and it only when it was right (the coin step has a wrong branch: coin.wrong).
   for (const e of effects) {
@@ -1834,6 +1861,7 @@ function describeFrom(pick) {
   return `from ${whose} ${zones.join(' or ')}`;
 }
 function describeStepOnly(step) {
+  if (step.do === 'noAttackWhile') return `${describeWhich(step.pick)} ${describeFrom(step.pick)} can't attack while it's on the field`;
   if (step.do === 'lp' && step.ofAll) return `${step.who === 'me' ? 'Take' : 'Your opponent takes'} damage equal to ${step.half ? 'half ' : ''}the total ATK of the destroyed monsters`;
   if (step.do === 'protect') return `${step.pick && step.pick.self ? 'This card' : `${describeWhich(step.pick)} ${describeFrom(step.pick)}`} can't be destroyed by ${[step.battle && 'battle', step.effects && 'card effects'].filter(Boolean).join(' or ')} this turn`;
   if (step.do === 'toEndPhase') return 'It becomes the End Phase';
@@ -1918,7 +1946,7 @@ function describeSimple(step) {
   const from = describeFrom(step.pick);
   if (step.pick.random && step.to === 'graveyard') return `Discard ${which} ${from}`;
   if (step.do === 'attackTwice') return `${which.charAt(0).toUpperCase()}${which.slice(1)} ${from} can attack twice this turn`;
-  if (step.do === 'negate') return `Negate the effects of ${which} ${from}${step.untilEndOfTurn ? ' until the end of this turn' : ''}`;
+  if (step.do === 'negate') return `Negate the effects of ${which} ${from}${step.untilEndOfTurn ? ' until the end of this turn' : ''}${step.noAttack ? ", and it can't attack" : ''}`;
   if (step.do === 'equipTo') return `Equip ${which} ${from} to this card`;
   if (step.do === 'unionEquip') return `Equip this card to ${which} ${from}`;
   if (step.do === 'unionUnequip') return 'Unequip this card and Special Summon it';
@@ -2041,7 +2069,7 @@ const emptySlot = () => ({ card: { defenseMode: false, exists: false } });
 const PROCEDURE_IN_BRACKETS = /Special Summoned(?: \(from your (?:hand|GY|Graveyard)\))? by (?:banishing|removing from play|Tributing|sending|discarding) [^.(]*\([^)]*\)/i;
 // "This card cannot attack the turn this effect is activated" (Chaos Sorcerer, Black Luster Soldier).
 const SELF_NO_ATTACK = /^This card cannot (?:declare an )?attack (?:the turn (?:this effect is activated|you activate this effect)|(?:for the rest of )?this turn)\.?$/i;
-export const FIELD_ONLY = ['gainedTurn', 'setStats', 'attackTwiceTurn', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
+export const FIELD_ONLY = ['chainedNoAttack', 'gainedTurn', 'setStats', 'attackTwiceTurn', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
 const leaving = (card) => {
   const out = { ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 };
   delete out.equippedTo; delete out.setTurn; delete out.xyzMaterials; delete out.controlTaken;
@@ -2374,6 +2402,17 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       if (step.do === 'attackTwice') {
         if (here.set || p.zone !== 'monsters') continue;
         row[p.index] = { ...here, attackTwiceTurn: turn || true };
+        result.moved++;
+        continue;
+      }
+      if (step.do === 'noAttackWhile' || (step.do === 'negate' && step.noAttack && !here.set && p.zone === 'monsters')) {
+        if (here.set || p.zone !== 'monsters') continue;
+        if (step.do === 'negate') {
+          row[p.index] = { ...here, negated: step.untilEndOfTurn ? turn || true : true, chainedNoAttack: (self && self.card && self.card.name) || 'a card effect' };
+          result.moved++;
+          continue;
+        }
+        row[p.index] = { ...here, chainedNoAttack: (self && self.card && self.card.name) || 'a card effect' };
         result.moved++;
         continue;
       }

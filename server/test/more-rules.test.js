@@ -132,3 +132,46 @@ test('Time Wizard: right destroys theirs; wrong destroys yours and you take half
   assert.equal(wrong.mine.lifePoints, 8000 - 1500);
   assert.equal(wrong.theirs.m1[1].name, 'Foe');
 });
+
+test('Destiny HERO - Plasma negates only the opponent\'s face-up monsters', async () => {
+  const { applyLocks } = await import('../shared/lockdown.js');
+  const blank = () => ({ card: { exists: false } });
+  const mk = (cards) => ({ m1: [null, 1, 2, 3, 4, 5].map((i) => (i && cards[i]) || blank()), st: [null, 1, 2, 3, 4, 5, 6].map(blank), hand: [], graveyard: [], banishedZone: [] });
+  const plasma = { id: 1, name: 'Destiny HERO - Plasma', type: 'Effect Monster', exists: true };
+  const mine = { id: 2, name: 'Elemental HERO Stratos', type: 'Effect Monster', exists: true };
+  const theirs = { id: 3, name: 'Cyber Dragon', type: 'Effect Monster', exists: true };
+  const down = { id: 4, name: 'Man-Eater Bug', type: 'Effect Monster', exists: true, set: true };
+  const room = { duel: { turn: 3 }, hostBoard: mk({ 1: plasma, 2: mine }), guestBoard: mk({ 1: theirs, 2: down }) };
+  const out = applyLocks(room);
+  assert.equal(out.guestBoard.m1[1].negated, 'Destiny HERO - Plasma');
+  assert.equal(out.guestBoard.m1[2].negated, undefined);
+  assert.equal(out.hostBoard.m1[1].negated, undefined);
+  assert.equal(out.hostBoard.m1[2].negated, undefined);
+  // Gone: the negation goes with it.
+  const later = applyLocks({ ...out, hostBoard: mk({ 2: mine }) });
+  assert.equal(later.guestBoard.m1[1].negated, undefined);
+});
+
+test('Fiendish Chain: one target, negated and unable to attack; the Chain leaves with it', async () => {
+  const { applyStep, candidates } = await import('../shared/card-actions.js');
+  const { applyEquipRule } = await import('../src/rules.js');
+  const { attackProblems } = await import('../shared/restrictions.js');
+  const p = parseActions({ name: 'Fiendish Chain', type: 'Trap Card', race: 'Continuous', desc: 'Activate this card by targeting 1 Effect Monster on the field; negate the effects of that face-up monster while it is on the field, also that face-up monster cannot attack. When it is destroyed, destroy this card.' });
+  assert.deepEqual(p.left, []);
+  assert.deepEqual(p.effects[0].steps.map((s) => [s.do, !!s.noAttack, !!s.tie]), [['negate', true, true]]);
+  const blank = () => ({ card: { exists: false } });
+  const mk = (m = {}, st = {}) => ({ m1: [null, 1, 2, 3, 4, 5].map((i) => (i && m[i]) || blank()), st: [null, 1, 2, 3, 4, 5, 6].map((i) => (i && st[i]) || blank()), hand: [], graveyard: [], banishedZone: [] });
+  const cyber = { id: 3, name: 'Cyber Dragon', type: 'Effect Monster', frameType: 'effect', exists: true, user: 'b' };
+  const chain = { id: 9, name: 'Fiendish Chain', type: 'Trap Card', exists: true, user: 'a' };
+  const step = p.effects[0].steps[0];
+  const theirs = mk({ 1: cyber });
+  const r = applyStep({ mine: mk({}, { 1: chain }), theirs, step, picks: candidates({ mine: mk(), theirs, step }), me: 'a', opponent: 'b', turn: 3, self: { zone: 'spelltraps', index: 1, card: chain } });
+  assert.equal(r.theirs.m1[1].negated, true);
+  assert.equal(r.theirs.m1[1].chainedNoAttack, 'Fiendish Chain');
+  assert.ok(attackProblems({ attacker: r.theirs.m1[1], attackerIndex: 1, target: null, mine: r.theirs, theirs: r.mine, turn: 4 }).some((x) => /can't attack/.test(x)));
+  // Tied like an Equip: once Cyber Dragon leaves, the Chain goes to the graveyard.
+  const room = { host: 'a', opponent: 'b', hostBoard: mk({}, { 1: { ...chain, equippedTo: { board: 'guestBoard', index: 1, id: 3 } } }), guestBoard: mk() };
+  const out = applyEquipRule(room);
+  assert.equal(out.hostBoard.st[1].card.exists, false);
+  assert.deepEqual(out.hostBoard.graveyard.map((c) => c.name), ['Fiendish Chain']);
+});
