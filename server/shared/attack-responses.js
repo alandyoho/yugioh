@@ -138,7 +138,7 @@ export function findResponses({ board, duel, pending }) {
 
 // ---- carrying out a response ----
 const emptySlot = () => ({ card: { defenseMode: false, exists: false } });
-const leaving = (card) => ({ ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 });
+const leaving = (card) => { const { destroyedTurn, ...rest } = card; return { ...rest, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 }; };
 const atk = (card) => (Number.isFinite(Number(card?.atk)) ? Number(card.atk) : 0);
 const lp = (board) => (typeof board.lifePoints === 'number' ? board.lifePoints : 8000);
 const copy = (board) => ({
@@ -200,7 +200,8 @@ export function applyResponse({ option, defender, attacker, pending, defenderNam
     const c = a.m1[i];
     if (!exists(c) || shielded(c)) return;
     a.m1[i] = emptySlot();
-    owner(c).graveyard.push(leaving(c));
+    // Destroyed, not just sent (shared/triggers.js reads destroyedTurn).
+    owner(c).graveyard.push({ ...leaving(c), destroyedTurn: turn || true });
     if (i === ai) result.attackerGone = true;
   };
   const attackPosition = SLOTS.filter((i) => exists(a.m1[i]) && !a.m1[i].set && !a.m1[i].defensePosition);

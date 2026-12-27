@@ -45,7 +45,7 @@ export const noAttackWhenSummonedFromHand = (card) => /cannot attack (?:during )
 
 // A tributed monster and its Xyz Materials, as they go to the graveyard.
 export function asTributed(card) {
-    const { xyzMaterials = [], ...rest } = card
+    const { xyzMaterials = [], destroyedTurn, ...rest } = card
     return [{ ...rest, exists: false, set: false, defensePosition: false, counters: 0, highlighted: false }, ...xyzMaterials]
 }
 
