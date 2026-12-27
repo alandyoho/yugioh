@@ -1177,6 +1177,74 @@ export function ownNeedsProblem(effect, mine, card, duel) {
   }
   return null;
 }
+// "If you control a "Six Samurai" monster:", "If your opponent controls a monster and you control no
+// monsters:", "If you have no cards in your hand:", "If your LP are 2000 or less:": what an effect
+// needs on the board when it's used (effect.boardNeeds: a list of { side, filter, min, none } or
+// { hand: 'empty' } or { lpMax }). null: a head that isn't one of these; false: one that is but
+// can't be read (the effect then keeps it as a note for the player).
+const COUNT_WORD = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5 };
+function controlNeed(side, what) {
+  const t = what.trim();
+  if (/^no (?:other )?(?:monsters|cards)$/i.test(t)) return { side, none: true, filter: /monsters/i.test(t) ? { kind: 'monster' } : {}, other: /other/i.test(t) };
+  if (/^no (?:face-up )?monsters$/i.test(t)) return { side, none: true, filter: { kind: 'monster', ...(/face-up/i.test(t) ? { faceUp: true } : {}) } };
+  // 'If you control "Dark Magician"' (no count), '... other than "Blackwing - Gale the Whirlwind"'.
+  let rest = /^"/.test(t) ? `a ${t}` : t;
+  let except = null;
+  const ex = rest.match(/,?\s+(?:other than|except)\s+"([^"]+)"$/i);
+  if (ex) { except = ex[1]; rest = rest.slice(0, ex.index).trim(); }
+  const m = rest.match(/^(a|an|one|two|three|four|five|\d+)(?: or more)? (.+)$/i);
+  if (!m) return false;
+  const min = COUNT_WORD[m[1].toLowerCase()] || Number(m[1]);
+  const which = parseWhich(`1 ${m[2].replace(/\bmonsters\b/, 'monster').replace(/\bcards\b/, 'card')}`);
+  if (!which || which.all || which.upTo) return false;
+  const filter = except ? { ...which.filter, except } : which.filter;
+  // A name or other detail can only be seen face-up.
+  const faceUp = filter.named || filter.names || filter.race || filter.attribute || filter.frame || filter.levelMin != null || filter.levelMax != null || filter.atkMin != null || filter.atkMax != null;
+  return { side, min, filter: faceUp ? { ...filter, faceUp: true } : filter };
+}
+export function boardNeedsOf(head) {
+  const h = String(head || '').replace(/^Once per turn, /i, '').trim();
+  const m = h.match(/^If (.+)$/i);
+  if (!m) return null;
+  const parts = m[1].split(/,? and (?=you |your )/i);
+  const out = [];
+  let any = false;
+  for (const part of parts) {
+    let x;
+    if ((x = part.match(/^you control (.+)$/i))) { any = true; const need = controlNeed('mine', x[1]); if (!need) return false; out.push(need); continue; }
+    if ((x = part.match(/^your opponent controls (.+)$/i))) {
+      any = true;
+      if (/^more monsters than you do$/i.test(x[1])) { out.push({ more: 'theirs' }); continue; }
+      const need = controlNeed('theirs', x[1]); if (!need) return false; out.push(need); continue;
+    }
+    if (/^you have no cards in your hand$/i.test(part)) { any = true; out.push({ hand: 'empty' }); continue; }
+    if ((x = part.match(/^your (?:LP|Life Points) (?:is|are) (\d+) or less$/i))) { any = true; out.push({ lpMax: Number(x[1]) }); continue; }
+    if (any || /^(?:you control|your opponent controls|you have|your LP)/i.test(part)) return false;
+    return null;
+  }
+  return any ? out : null;
+}
+const countOn = (board, filter, notId) => ['m1', 'st'].flatMap((row) => ((board && board[row]) || []).map(cardIn))
+  .filter((c) => exists(c) && c.id !== notId && (!filter.faceUp || !c.set) && matchesFilter(c, filter)).length;
+export function boardNeedsProblem(effect, mine, theirs, card) {
+  const needs = effect && effect.boardNeeds;
+  if (!needs) return null;
+  for (const n of needs) {
+    if (n.hand === 'empty' && ((mine && mine.hand) || []).some((c) => c && (!card || c.id !== card.id))) return 'You must have no cards in your hand to use this effect.';
+    if (n.lpMax != null && Number(mine && mine.lifePoints) > n.lpMax) return `Your LP must be ${n.lpMax} or less to use this effect.`;
+    if (n.more) {
+      const count = (b) => countOn(b, { kind: 'monster' });
+      if (!(count(theirs) > count(mine))) return 'Your opponent must control more monsters than you to use this effect.';
+    }
+    if (!n.filter) continue;
+    const board = n.side === 'mine' ? mine : theirs;
+    const have = countOn(board, n.filter, n.other || n.side === 'mine' ? card && card.id : undefined);
+    const who = n.side === 'mine' ? 'You' : 'Your opponent';
+    if (n.none && have > 0) return `${who} must control no ${n.filter.kind === 'monster' ? 'monsters' : 'cards'} to use this effect.`;
+    if (!n.none && have < n.min) return `${who} must control ${n.min > 1 ? `${n.min} or more` : 'a'} ${describeWhich({ filter: n.filter, n: n.min })} to use this effect.`;
+  }
+  return null;
+}
 export function handNeedsProblem(effect, theirs) {
   const n = effect && effect.handNeeds;
   if (!n || !n.theirs) return null;
@@ -2053,6 +2121,15 @@ export function parseActions(card) {
   // "When this card is flipped face-up: ...", "When a Level 4 or lower monster is Special Summoned:
   // ..." with no trigger the app watches for: the player says when (effect.whenText: the duel
   // screen asks "did that just happen?"; the bot doesn't use it).
+  // "If you control a ... monster:" and the like (boardNeedsOf): checked when the effect is used. One
+  // that can't be read is kept as a note for the player.
+  for (const e of effects) {
+    const head = ((e.text || '').match(/^((?:Once per turn, )?If [^:]+?)(?::|, you can\b)/i) || [])[1];
+    if (!head) continue;
+    const needs = boardNeedsOf(head);
+    if (needs) e.boardNeeds = needs;
+    else if (needs === false && !e.note) e.note = head;
+  }
   for (const e of effects) {
     if (e.trigger || e.phase || e.response || e.choice) continue;
     const head = (e.text.match(/^((?:When|If) [^:]+?)(?::|, you can\b)/i) || [])[1];

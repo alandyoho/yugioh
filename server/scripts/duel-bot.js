@@ -16,7 +16,7 @@ import { findResponses, applyResponse, applyModifiers, aimsAtAttacker, aimOf } f
 import { needsProblem } from '../shared/card-actions.js';
 import { describeStep, leavesAfterUse, usedAlready, useEntry, triggeredEffects, usedWhileUp, markWhileUp, triggerOf, parseActions } from '../shared/card-actions.js';
 import { findTriggers } from '../shared/triggers.js';
-import { attackStepProblem, turnNeedsProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, banishCostProblem } from '../shared/card-actions.js';
+import { boardNeedsProblem, attackStepProblem, turnNeedsProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, banishCostProblem } from '../shared/card-actions.js';
 import { findSummonResponses, paySummonResponse, summonLink } from '../shared/summon-responses.js';
 import { findActivationResponses, payResponse, linkFor, activationKind, unanswerable, discardFits } from '../shared/activation-responses.js';
 import { lockedOut } from '../shared/lockdown.js';
@@ -484,6 +484,8 @@ function effectBlocked(card, effect) {
   if (banishCost) problems.push(banishCost);
   const material = materialNeedsProblem(effect, card);
   if (material) problems.push(material);
+  const board = boardNeedsProblem(effect, latest.guestBoard, latest.hostBoard, card);
+  if (board) problems.push(board);
   const handNeeds = handNeedsProblem(effect, latest.hostBoard);
   if (handNeeds) problems.push(handNeeds);
   const needs = turnNeedsProblem(effect, latest.duel, BOT, card);
