@@ -848,6 +848,10 @@ function plainClause(c, target) {
   if (/^(?:that face-up monster|that target|that monster|it) (?:cannot|can't) attack$/i.test(c)) {
     return target && target.from.every((z) => z === 'monsters') ? { do: 'noAttackWhile', pick: { ...target, target: true, filter: { ...target.filter, faceUp: true } } } : null;
   }
+  // Divine Dragon Knight Felgrand: "this turn, its effects are negated" (until the end of this turn).
+  if (/^this turn, (?:its|that target's|that monster's) effects are negated$/i.test(c)) {
+    return target && target.from.every((z) => z === 'monsters') ? { do: 'negate', pick: { ...target, target: true, filter: { ...target.filter, faceUp: true } }, untilEndOfTurn: true } : null;
+  }
   // "change that target to face-down Defense Position"
   // "change this card to face-down Defense Position" (Stealth Bird), "flip this card into
   // face-down Defense Position" (Medusa Worm).
