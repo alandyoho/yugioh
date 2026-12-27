@@ -2182,6 +2182,16 @@ const PROCEDURE_IN_BRACKETS = /Special Summoned(?: \(from your (?:hand|GY|Gravey
 const SELF_NO_ATTACK = /^This card cannot (?:declare an )?attack (?:the turn (?:this effect is activated|you activate this effect)|(?:for the rest of )?this turn)\.?$/i;
 // Magical Blast: given up instead of the normal draw, from the graveyard (the duel screen asks).
 export const GIVE_UP_DRAW = /During your Draw Phase, if this card is in your (?:GY|Graveyard), before you draw: You can give up your normal draw this turn, and if you do, add this card to your hand/i;
+// Bad Reaction to Simochi: "any effect that would make your opponent gain Life Points inflicts the
+// same amount of damage instead." gained is the LP change for the player on side (mine or theirs);
+// the other side's face-up Simochi turns a gain into the same damage.
+export const SIMOCHI = /any effect that would make your opponent gain Life Points inflicts the same amount of damage instead/i;
+export function lpChange(amount, side, boards) {
+  if (!(amount > 0)) return amount;
+  const other = side === 'mine' ? boards.theirs : boards.mine;
+  const flips = [...((other && other.m1) || []), ...((other && other.st) || [])].map(cardIn).some((c) => exists(c) && !c.set && !c.negated && SIMOCHI.test(c.desc || ''));
+  return flips ? -amount : amount;
+}
 // Silent Swordsman LV3/LV5/LV7.
 export const SPELL_SHIELD = /(?:^|\.\s+)Negate your opponent's Spell effects that target this card\./;
 // Cards that stop banishing while face-up (and not negated): [pattern, who it binds, graveyard only].
@@ -2224,7 +2234,7 @@ const UNTIMED_IF = /^If (?:this card is in your (?:hand|GY|Graveyard|Spell & Tra
 // Field Barrier face-up and not negated on either field.
 export const FIELD_BARRIER = /^Field Spell Cards on the field cannot be destroyed\.?$/i;
 const FIELD_BARRIER_UP = (boards) => ['mine', 'theirs'].some((side) => ((boards[side] && boards[side].st) || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && /(?:^|\.\s+)Field Spell Cards on the field cannot be destroyed\./.test(c.desc || '')));
-export const FIELD_ONLY = ['positionLockUntil', 'chainedNoAttack', 'gainedTurn', 'setStats', 'attackTwiceTurn', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
+export const FIELD_ONLY = ['positionLockUntil', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'setStats', 'attackTwiceTurn', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
 const leaving = (card) => {
   const out = { ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 };
   delete out.equippedTo; delete out.setTurn; delete out.xyzMaterials; delete out.controlTaken;
@@ -2578,7 +2588,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       if (step.do === 'noAttackWhile' || (step.do === 'negate' && step.noAttack && !here.set && p.zone === 'monsters')) {
         if (here.set || p.zone !== 'monsters') continue;
         if (step.do === 'negate') {
-          row[p.index] = { ...here, negated: step.untilEndOfTurn ? turn || true : true, chainedNoAttack: (self && self.card && self.card.name) || 'a card effect' };
+          row[p.index] = { ...here, negated: step.untilEndOfTurn ? turn || true : true, chainNegated: true, chainedNoAttack: (self && self.card && self.card.name) || 'a card effect' };
           result.moved++;
           continue;
         }

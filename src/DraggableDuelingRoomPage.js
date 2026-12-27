@@ -32,7 +32,7 @@ import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boo
 import { findBattleTricks, useBattleTrick } from "../server/shared/battle-tricks"
 import DamageStepDialog from "./DuelingRoomPageComponents/DamageStepDialog"
 import { needsProblem, withCount, tossFor } from "../server/shared/card-actions"
-import { attackStepProblem, parseActions, isGemini, describeStep, candidates, unpaidTribute, tokenRoom, counterProblem, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, GIVE_UP_DRAW, banishCostProblem, activationTimingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
+import { attackStepProblem, parseActions, isGemini, describeStep, candidates, unpaidTribute, tokenRoom, counterProblem, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, GIVE_UP_DRAW, banishCostProblem, lpChange, activationTimingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
 import { findTriggers } from "../server/shared/triggers"
 import { withTokenPictures, boardTokenPicture } from "./utils/tokens"
 import ActionPickDialog from "./DuelingRoomPageComponents/ActionPickDialog"
@@ -981,6 +981,7 @@ class DraggableDuelingRoomPage extends Component {
                         if (!from) throw stop("There's no chosen card to take the amount from.")
                         amount = step.sign * (Number(from[step.equalTo]) || 0)
                     }
+                    amount = lpChange(amount, side, { mine, theirs })
                     const next = step.amount === "half" ? Math.ceil(lp / 2) : Math.max(0, lp + amount)
                     const changed = { ...board, lifePoints: next }
                     await this.writeBoards(side === "mine" ? changed : mine, side === "mine" ? theirs : changed, { mine, theirs })
