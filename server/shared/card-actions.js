@@ -609,10 +609,10 @@ function plainClause(c, target) {
   if ((m = c.match(new RegExp(`^detach ${COUNT} (?:Xyz )?materials? (?:you control|from (?:a|an Xyz) monster you control)$`, 'i')))) return { do: 'detach', n: NUMBERS[m[1].toLowerCase()], from: 'field', cost: true };
   if ((m = c.match(/^(?:you )?take (\d+) damage$/i))) return { do: 'lp', who: 'me', amount: -Number(m[1]) };
   if ((m = c.match(/^your opponent takes (\d+) damage$/i))) return { do: 'lp', who: 'opponent', amount: -Number(m[1]) };
-  if ((m = c.match(/^inflict (\d+) damage to each player$/i)) || (m = c.match(/^each player takes (\d+) damage$/i))) {
+  if ((m = c.match(/^inflict (\d+) (?:points of )?damage to (?:each player|both players)(?:' Life Points)?$/i)) || (m = c.match(/^(?:each player takes|both players take) (\d+) damage$/i))) {
     return [{ do: 'lp', who: 'me', amount: -Number(m[1]) }, { do: 'lp', who: 'opponent', amount: -Number(m[1]) }];
   }
-  if ((m = c.match(/^each player gains (\d+) (?:LP|Life Points)$/i))) return [{ do: 'lp', who: 'me', amount: Number(m[1]) }, { do: 'lp', who: 'opponent', amount: Number(m[1]) }];
+  if ((m = c.match(/^(?:each player gains|both players gain) (\d+) (?:LP|Life Points)$/i))) return [{ do: 'lp', who: 'me', amount: Number(m[1]) }, { do: 'lp', who: 'opponent', amount: Number(m[1]) }];
   // "Tribute 1 monster", "Tribute 1 face-up Plant monster" (a cost, from your field)
   // 'Special Summon 4 "Sheep Tokens" ⟪Beast|EARTH|1|0|0⟫ in Defense Position' (Scapegoat), '... 3
   // "Ojama Tokens" ⟪...⟫ to your opponent's field in Defense Position' (Ojama Trio).
@@ -1139,7 +1139,7 @@ const unmark = (s) => s.replace(/\s*⟨[a-z]*⟩/g, '');
 // Where a card has to be for this effect to be used: 'hand', 'monsters' (face-up on the field),
 // 'spelltraps', 'graveyard' or 'banished'. Spells and Traps are used on the field (activating
 // one from the hand puts it there first), monsters on the field unless the text says otherwise.
-const IN_GY = /\bthis card from your hand or (?:GY|Graveyard)|\bthis card is in (?:your|the) (?:GY|Graveyard)|\bthis card is in your hand (?:or|and\/or) (?:GY|Graveyard)|\bthis card from your (?:GY|Graveyard)|\bthis (?:face-up )?card(?: you control)? is (?:sent|destroyed|discarded|Tributed)\b|\bthis card in your (?:GY|Graveyard)|\bsent from the field to the (?:GY|Graveyard)/i;
+const IN_GY = /\bthis card from your hand or (?:GY|Graveyard)|\bthis card is in (?:your|the) (?:GY|Graveyard)|\bthis card is in your hand (?:or|and\/or) (?:GY|Graveyard)|\bthis card from (?:your|the) (?:GY|Graveyard)|\bthis (?:face-up )?card(?: you control)? is (?:sent|destroyed|discarded|Tributed)\b|\bthis card in your (?:GY|Graveyard)|\bsent from the field to the (?:GY|Graveyard)/i;
 // "When this card is X, (you can) do Y." (see parseActions).
 const OLD_TRIGGER = /(^|\. )((?:When|If) this card is (?:(?:Normal |Special |Tribute |Flip |Synchro |Fusion |Xyz |Ritual )?Summoned|Normal Summoned or flipped face-up|Normal or Flip Summoned|flipped face-up|removed from play|banished|destroyed(?: by battle)?(?: and sent to (?:the|your) (?:Graveyard|GY)(?: by battle| as a result of battle)?)?|sent (?:directly )?(?:from (?:the field|your hand|the hand|your side of the field) )?to (?:the|your) (?:Graveyard|GY)(?: as a result of battle| by battle)?)), (?!it is changed\b|(?:destroy|banish) (?:that monster|the equipped monster|that target|the target|it)\b)(you can )?([a-z])(?![^.]*:)/g;
 const IN_HAND = /\bthis card is in your hand|\bthis card from your hand|\bdiscard this card|\breveal this card\b|\bsend this card from your hand/i;
@@ -1718,6 +1718,9 @@ export function parseActions(card) {
   // the Level change, also the ATK gain (both until the End Phase, or both lasting).
   text = text.replace(/\b(increase|raise) (its|this card's|that target's) Level by (\d+) and (?:its )?ATK by (\d+)(,? until the End Phase)?/gi,
     (all, verb, whose, lv, atk, until) => `${verb} ${whose} Level by ${lv}${until ? ' until the End Phase' : ''}, also ${/^this/i.test(whose) ? 'this card' : 'it'} gains ${atk} ATK${until ? ' until the End Phase' : ''}`);
+  // Doctor Cranium, Pandaborg: "you can pay 800 Life Points to add 1 Psychic-Type monster ..." reads
+  // as the payment, then the rest ("pay 800 LP; add ...").
+  text = text.replace(/\b(you can )?pay (\d+) (?:Life Points|LP) to (add|Special Summon|destroy|draw|banish|return|target|send) /gi, (all, can, n, verb) => `${can || ''}pay ${n} LP; ${verb} `);
   // "monster you currently control" (Magical Android): counted when the effect resolves, as always.
   text = text.replace(/\b(you|your opponent) currently (control|controls)\b/gi, '$1 $2');
   // "Look at your opponent's hand" and choose from it (the duel screen shows their hand to pick
