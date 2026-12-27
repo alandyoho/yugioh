@@ -220,3 +220,17 @@ test('Declaring a card name: the top of the Deck (Archfiend\'s Oath) and the opp
   assert.deepEqual(r.hostBoard.graveyard.map((c) => c.name), ['Kuriboh']);
   assert.throws(() => applySpecial({ room: room({ ...oath, desc: 'Draw 1 card.' }), mine: deck(), theirs: deck(), username: 'me', request: { name: oath.name, id: 'o', declared: 'X' } }));
 });
+
+test('Another monster destroyed: Ancient Crimson Ape sees a monster you control destroyed, not one only sent to the GY', async () => {
+  const { findTriggers } = await import('../shared/triggers.js');
+  const ape = { id: 'ape', name: 'Ancient Crimson Ape', type: 'Effect Monster', race: 'Beast', exists: true, user: 'me', desc: 'Each time a monster(s) you control is destroyed and sent to the Graveyard, gain 1000 Life Points.' };
+  const kuri = { id: 'k', name: 'Kuriboh', type: 'Effect Monster', race: 'Fiend', exists: true, user: 'me', desc: 'x' };
+  const room = (m1, graveyard) => ({ host: 'me', opponent: 'you', duel: { turn: 3, turnPlayer: 'you', phase: 'main1', lastBy: 'you' }, hostBoard: { m1, st: [], hand: [], graveyard }, guestBoard: { m1: [], st: [], hand: [], graveyard: [] } });
+  const before = room([{ card: ape }, { card: kuri }], []);
+  const destroyed = room([{ card: ape }, { card: { exists: false } }], [{ ...kuri, destroyedTurn: 3 }]);
+  const found = findTriggers(before, destroyed, { me: 'me', board: 'hostBoard' }).filter((t) => t.card.id === 'ape');
+  assert.equal(found.length, 1);
+  assert.equal(found[0].self.battled.id, 'k');
+  const sent = room([{ card: ape }, { card: { exists: false } }], [kuri]);
+  assert.equal(findTriggers(before, sent, { me: 'me', board: 'hostBoard' }).filter((t) => t.card.id === 'ape').length, 0);
+});

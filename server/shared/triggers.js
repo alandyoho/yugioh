@@ -143,6 +143,47 @@ export function findTriggers(before, after, { me, board }) {
     const wasSet = (was.m1 || []).some((s) => on(s) && on(s).id === card.id && on(s).set);
     if (cause === 'battle' && fromField && wasSet) add(card, 'flip', { zone: 'graveyard', index }, 'was flipped face-up by the attack and destroyed');
   }
+  // Another monster destroyed (trigger otherDestroyed: Torrential Reborn, Verdant Sanctuary): a
+  // monster that left either field for its owner's graveyard, by battle or marked destroyed. Offered
+  // from your face-up cards on the field (not the destroyed monster itself).
+  const destroyedNow = [];
+  for (const [side, key] of [['mine', board], ['theirs', other]]) {
+    for (const { card, index } of arrivals(before[key].graveyard, after[key].graveyard)) {
+      const left = (onField(before[board], card.id) && !onField(after[board], card.id)) || (onField(before[other], card.id) && !onField(after[other], card.id));
+      if (!left || !/Monster/.test(card.type || '')) continue;
+      const cause = inBattle(before, after, card.id) ? 'battle' : 'effect';
+      const marked = card.destroyedTurn != null && (card.destroyedTurn === true || card.destroyedTurn === (after.duel && after.duel.turn));
+      if (cause === 'battle' || marked) destroyedNow.push({ card, side, index, cause });
+    }
+  }
+  if (destroyedNow.length) {
+    const byThem = madeBy(after, me) === 'opponent';
+    for (const [row, zone] of [['m1', 'monsters'], ['st', 'spelltraps']]) {
+      (now[row] || []).forEach((slot, i) => {
+        const card = on(slot);
+        if (!card || card.set || !mine(card)) return;
+        for (const d of destroyedNow) {
+          if (d.card.id === card.id) continue;
+          add(card, 'otherDestroyed', { zone, index: i, battled: { side: d.side, zone: 'graveyard', index: d.index, id: d.card.id } }, `saw ${d.card.name} destroyed`, (e) => {
+            const w = e.watched || {};
+            const { faceUp, ...filter } = w.filter || {};
+            return (!w.side || w.side === d.side) && (!w.cause || w.cause === d.cause) && (!w.byOpponent || (d.cause === 'effect' && byThem)) && matchesFilter(d.card, filter);
+          });
+        }
+      });
+    }
+    // Yellow Baboon: from the hand, for an effect used there.
+    (now.hand || []).forEach((card, i) => {
+      if (!card || !mine(card)) return;
+      for (const d of destroyedNow) {
+        add(card, 'otherDestroyed', { zone: 'hand', index: i, battled: { side: d.side, zone: 'graveyard', index: d.index, id: d.card.id } }, `saw ${d.card.name} destroyed`, (e) => {
+          const w = e.watched || {};
+          const { faceUp, ...filter } = w.filter || {};
+          return (e.from || []).includes('hand') && (!w.side || w.side === d.side) && (!w.cause || w.cause === d.cause) && matchesFilter(d.card, filter);
+        });
+      }
+    });
+  }
   for (const { card, index } of arrivals(was.banishedZone, now.banishedZone)) {
     if (mine(card)) add(card, 'banished', { zone: 'banished', index }, 'was banished');
   }
