@@ -175,3 +175,14 @@ test('Fiendish Chain: one target, negated and unable to attack; the Chain leaves
   assert.equal(out.hostBoard.st[1].card.exists, false);
   assert.deepEqual(out.hostBoard.graveyard.map((c) => c.name), ['Fiendish Chain']);
 });
+
+test('Number C39: Utopia Ray V gains its effect only with a "Utopia" material', async () => {
+  const { materialNeedsProblem } = await import('../shared/card-actions.js');
+  const card = { id: 5, name: 'Number C39: Utopia Ray V', type: 'XYZ Monster', desc: 'If this card has a "Utopia" monster as an Xyz Material, it gains this effect.\n● Once per turn: You can detach 1 Xyz Material from this card, then target 1 monster your opponent controls; destroy that monster.' };
+  const e = parseActions(card).effects.find((x) => x.materialNeeds);
+  assert.ok(e);
+  assert.match(materialNeedsProblem(e, { ...card, xyzMaterials: [{ name: 'Gagaga Magician', type: 'Effect Monster' }] }), /Utopia/);
+  assert.equal(materialNeedsProblem(e, { ...card, xyzMaterials: [{ name: 'Number 39: Utopia', type: 'XYZ Monster' }] }), null);
+  const named = parseActions({ ...card, name: 'Number C9: Chaos Dyson Sphere', desc: 'If this card has "Number 9: Dyson Sphere" as an Xyz Material, it gains this effect.\n● Once per turn: You can detach 1 Xyz Material from this card; inflict 800 damage to your opponent.' }).effects.find((x) => x.materialNeeds);
+  assert.deepEqual(named.materialNeeds.filter, { name: 'Number 9: Dyson Sphere' });
+});
