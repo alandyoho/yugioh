@@ -308,6 +308,20 @@ export function equipStopsAttack(monster, boards) {
   return null;
 }
 
+// An Equip Spell on either field that keeps the monster it's equipped to from being destroyed by
+// battle ("The equipped monster cannot be destroyed by battle", Mist Body), or null.
+const EQUIP_NO_BATTLE_DESTRUCTION = /(?:^|\.\s+)The equipped monster cannot be destroyed by battle\b/i;
+export function equipSavesFromBattle(monster, boards) {
+  if (!monster) return null;
+  for (const board of boards) {
+    for (const slot of (board && board.st) || []) {
+      const c = cardIn(slot);
+      if (faceUp(c) && !c.negated && c.equippedTo && c.equippedTo.id === monster.id && EQUIP_NO_BATTLE_DESTRUCTION.test(String(c.desc || ''))) return c;
+    }
+  }
+  return null;
+}
+
 // A face-up monster on either field whose text stops every other monster attacking or changing
 // position (Thousand-Eyes Restrict), other than this one, or null.
 export function othersLocked(monster, boards) {
@@ -410,6 +424,8 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
   const saved = [];
   const survive = (card, rules, side) => {
     if (rules.indestructibleByBattle) { r.notes.push(`${card.name} can't be destroyed by battle.`); return true; }
+    const equip = equipSavesFromBattle(card, [attackerBoard, defenderBoard]);
+    if (equip) { r.notes.push(`${card.name} can't be destroyed by battle (${equip.name}).`); return true; }
     if (rules.indestructibleByBattleOnce && turn != null && card.battleSavedTurn !== turn) {
       saved.push({ side, id: card.id });
       r.notes.push(`${card.name} isn't destroyed: once per turn, it can't be destroyed by battle.`);

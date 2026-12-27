@@ -252,12 +252,57 @@ function applyOwnCounters(previous, next) {
 
 // The server's rule: places the counters these events earn on the face-up cards that were on the
 // field before them, up to each card's maximum, and logs it.
+// Magical Citadel of Endymion: "If a card with a Spell Counter(s) is destroyed, place its Spell
+// Counters on this card." A face-up card with counters that left the field for a graveyard (the
+// server can't tell destroyed from sent, so both count) gives them to each Citadel that stayed.
+export const PICKS_UP_COUNTERS = /If a card with an? ([A-Z][\w'-]*(?:[ -][A-Z][\w'-]*)?) Counters?(?:\(s\))? is destroyed, place its \1 Counters? on this card/i;
+function applyCounterPickup(previous, next) {
+  if (!previous || !next || !previous.duel || previous.duel.startedAt !== next.duel.startedAt) return next;
+  const inGy = new Map();
+  for (const [board] of BOARDS) for (const c of (next[board] && next[board].graveyard) || []) if (c) inGy.set(c.id, (inGy.get(c.id) || 0) + 1);
+  for (const [board] of BOARDS) for (const c of (previous[board] && previous[board].graveyard) || []) if (c) inGy.set(c.id, (inGy.get(c.id) || 0) - 1);
+  const onField = new Set();
+  for (const [board] of BOARDS) for (const row of ['m1', 'st']) for (const slot of (next[board] && next[board][row]) || []) { const c = on(slot); if (c) onField.add(c.id); }
+  const gone = [];
+  for (const [board] of BOARDS) for (const row of ['m1', 'st']) for (const slot of (previous[board] && previous[board][row]) || []) {
+    const c = on(slot);
+    if (!c || c.set || !(Number(c.counters) > 0) || onField.has(c.id) || !((inGy.get(c.id) || 0) > 0)) continue;
+    inGy.set(c.id, inGy.get(c.id) - 1);
+    gone.push(c);
+  }
+  if (!gone.length) return next;
+  let out = next;
+  const lines = [];
+  for (const [board] of BOARDS) {
+    (out[board].st || []).forEach((slot, i) => {
+      const c = on(slot);
+      const m = c && !c.set && !c.negated && String(c.desc || '').match(PICKS_UP_COUNTERS);
+      if (!m) return;
+      const old = on(((previous[board] || {}).st || [])[i]);
+      if (!old || old.id !== c.id || old.set) return;
+      const kind = m[1];
+      const taken = gone.filter((g) => g.id !== c.id && counterKind(g) === kind);
+      const n = taken.reduce((sum, g) => sum + Number(g.counters), 0);
+      if (!n) return;
+      const have = Number(c.counters) || 0;
+      const st = [...out[board].st];
+      st[i] = slot && slot.card ? { ...slot, card: { ...c, counters: have + n } } : { ...c, counters: have + n };
+      out = { ...out, [board]: { ...out[board], st } };
+      lines.push(`${c.name} took the ${n === 1 ? `${kind} Counter` : `${n} ${kind} Counters`} of ${taken.map((g) => g.name).join(', ')} (${have + n}).`);
+    });
+  }
+  if (!lines.length) return out;
+  const at = Date.now();
+  return { ...out, duel: { ...out.duel, log: [...(out.duel.log || []), ...lines.map((text) => ({ at, text }))].slice(-200) } };
+}
+
 export function applyCounterRule(previous, next) {
   if (!next || !next.duel || next.duel.result) return next;
   // Taking back a move puts cards back: nothing new happened.
   const ev = next.duel.event;
   if ((Array.isArray(ev) ? ev : [ev]).some((e) => e && e.kind === 'undo')) return next;
   next = applyOwnCounters(previous, next);
+  next = applyCounterPickup(previous, next);
   const events = counterEvents(previous, next);
   if (!events.spells.length && !events.summons.length && !events.normalDraw && !events.banished && !events.draws.length && !events.destroyed.length && !events.attacks.length) return next;
   const out = { ...next };

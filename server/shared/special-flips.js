@@ -11,6 +11,7 @@ export const SPECIAL_FLIPS = {
   'A Cat of Ill Omen': 'Put 1 Trap from your Deck on top of it (into your hand instead, with "Necrovalley" on the field)',
   'Big Eye': 'Look at the top 5 cards of your Deck and put them back in any order',
   'Dice Jar': 'Both players roll a die: the lower roll takes 500 damage for each pip of the higher one (6000 against a 6)',
+  'Crystal Seer': 'Excavate the top 2 cards of your Deck, add 1 of them to your hand, and place the other on the bottom of your Deck',
 };
 
 export const isSpecialFlip = (card) => !!(card && Object.prototype.hasOwnProperty.call(SPECIAL_FLIPS, card.name));

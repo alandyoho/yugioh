@@ -329,6 +329,11 @@ async function useSpecial(card, name, self) {
       request.mine = weakest(hand.filter((c) => c.id !== card.id), n);
       request.theirs = answer ? answer.ids : null;
     }
+    if (name === 'Crystal Seer') {
+      const { top = [] } = await deckRequest('special', request);
+      if (!top.length) return;
+      request.choice = ([...top].sort((a, b) => worth(b) - worth(a))[0]).id;
+    }
     if (name === 'Pot of Duality') {
       // Adds the strongest monster it sees, else the first card.
       const { top = [] } = await deckRequest('special', request);

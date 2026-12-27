@@ -192,6 +192,22 @@ export function applySpecial({ room, mine, theirs, username, request, random = M
     result.rolls = { [username]: a, [them]: b };
     text = `${username} rolled ${a}, ${them} rolled ${b}: ${loser.user} took ${damage} damage`;
   }
+  else if (name === 'Crystal Seer') {
+    // The top 2; once the player chose one, it goes to the hand and the other to the bottom.
+    const deck = mine.mainDeck;
+    const top = deck.slice(0, 2);
+    if (!top.length) text = `${username} had no cards in their Deck to excavate`;
+    else {
+      if (request.choice == null) return { result: { top: top.map(fromDeck) } };
+      const i = top.findIndex((c) => c.id === request.choice);
+      if (i < 0) throw new DeckError(400, 'Choose one of the 2 excavated cards.');
+      deck.splice(0, top.length);
+      const [got] = top.splice(i, 1);
+      room[meBoard].hand = [...(room[meBoard].hand || []), fromDeck(got)];
+      deck.push(...top);
+      text = top.length ? `${username} excavated ${got.name} and ${top[0].name}, added ${got.name} to their hand and placed the other on the bottom of their Deck` : `${username} excavated ${got.name} and added it to their hand`;
+    }
+  }
   else if (special) {
     const out = applySpecialCard({ name, room, mine, theirs, sides, meBoard, username, them, request, random, turn, summon, source });
     if (out.ask) return { result: out.ask };

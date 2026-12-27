@@ -449,7 +449,7 @@ function dropClientReturning(previous, next) {
 
 // duel.noDamage, duel.viruses and duel.handSwap are the server's (server/src/special-effects.js):
 // a phone's changes to them are dropped.
-const SERVER_DUEL_FIELDS = ['noDamage', 'viruses', 'handSwap', 'extraNormal', 'skipDraws', 'endDiscard', 'reveal', 'summonMoment'];
+const SERVER_DUEL_FIELDS = ['noDamage', 'viruses', 'handSwap', 'extraNormal', 'skipDraws', 'endDiscard', 'reveal', 'summonMoment', 'battled'];
 function dropServerFields(previous, next) {
   if (!next || !next.duel) return next;
   const was = (previous && previous.duel) || {};
@@ -488,6 +488,7 @@ function applyNoDamage(previous, next, writer) {
 //     player's monsters that attacked (duel.attacks) are put in Defense Position.
 export const DEPENDS_ON = /If "([^"]+)" on the field is destroyed, destroy this card/i;
 export const NEEDS_FIELD_SPELL = /If there is no face-up Field Spell Card on the field, destroy this card/i;
+export const CLEARS_AFTER_BATTLE = /At the end of the Battle Phase, if this card battled, remove all [A-Za-z -]*Counters? (?:on|from) (?:it|this card)/i;
 export const DEFENSE_AFTER_ATTACK = /If this card attacks, it is changed to Defense Position at the end of the (?:Battle Phase|Damage Step)/i;
 export function applyDependsRule(previous, next) {
   if (!previous || !next || !next.duel || next.duel.result) return next;
@@ -512,10 +513,38 @@ export function applyDependsRule(previous, next) {
       out = { ...out, [owner]: { ...out[owner], graveyard: [...((out[owner] && out[owner].graveyard) || []), { ...rest, exists: false, set: false, defensePosition: false }] } };
     });
   }
-  // The end of the Battle Phase: attackers with DEFENSE_AFTER_ATTACK go to Defense Position.
+  // The monsters that battled this turn (duel.battled: { turn, ids }): both monsters of each attack
+  // declared on a monster, for "if this card battled" (Mythical Beast Cerberus).
   const was = previous.duel || {}, now = out.duel;
-  if (was.phase === 'battle' && now.phase !== 'battle' && was.turn === now.turn && Array.isArray(was.attacks) && was.attacks.length) {
-    const board = now.turnPlayer === out.host ? 'hostBoard' : now.turnPlayer === out.opponent ? 'guestBoard' : null;
+  if (now) {
+    const pa = now.pendingAttack, before = was.pendingAttack;
+    const fresh = pa && pa.attackerId != null && pa.targetId != null && !(before && before.by === pa.by && before.attackerId === pa.attackerId && before.targetId === pa.targetId);
+    const kept = now.battled && now.battled.turn === now.turn ? now.battled : null;
+    if (fresh) out = { ...out, duel: { ...now, battled: { turn: now.turn, ids: [...new Set([...((kept && kept.ids) || []), pa.attackerId, pa.targetId])].slice(-20) } } };
+    else if (now.battled && !kept) { const { battled, ...rest } = now; out = { ...out, duel: rest }; }
+  }
+  // The end of the Battle Phase: Mythical Beast Cerberus ("At the end of the Battle Phase, if this
+  // card battled, remove all Spell Counters on it") loses its counters.
+  if (was.phase === 'battle' && out.duel && out.duel.phase !== 'battle' && was.turn === out.duel.turn && was.battled && was.battled.turn === was.turn) {
+    const ids = new Set(was.battled.ids || []);
+    for (const board of BOARDS) {
+      const row = out[board] && out[board].m1;
+      if (!Array.isArray(row)) continue;
+      let m1 = null;
+      row.forEach((slot, i) => {
+        const card = cardIn(slot);
+        if (!isFaceUp(card) || card.negated || !ids.has(card.id) || !(Number(card.counters) > 0) || !CLEARS_AFTER_BATTLE.test(card.desc || '')) return;
+        m1 = m1 || [...row];
+        m1[i] = slot && slot.card ? { ...slot, card: { ...card, counters: 0 } } : { ...card, counters: 0 };
+        out = { ...out, duel: { ...out.duel, log: [...(out.duel.log || []), { at: Date.now(), text: `${card.name} battled this turn: its counters were removed at the end of the Battle Phase` }].slice(-200) } };
+      });
+      if (m1) out = { ...out, [board]: { ...out[board], m1 } };
+    }
+  }
+  // The end of the Battle Phase: attackers with DEFENSE_AFTER_ATTACK go to Defense Position.
+  const now2 = out.duel;
+  if (now2 && was.phase === 'battle' && now2.phase !== 'battle' && was.turn === now2.turn && Array.isArray(was.attacks) && was.attacks.length) {
+    const board = now2.turnPlayer === out.host ? 'hostBoard' : now2.turnPlayer === out.opponent ? 'guestBoard' : null;
     if (board && Array.isArray(out[board].m1)) {
       const m1 = [...out[board].m1];
       let changed = false;
