@@ -76,8 +76,64 @@ function drawTheirs({ room, theirs, username, request }) {
   room.duel = { ...(room.duel || {}), event: { by: username, kind: 'special', name: request.name, text } };
   return { result: { drawn: drawn.length } };
 }
+// Declaring a card name: request { name, id, declared }.
+//   Gishki Diviner, Archfiend's Oath, Alsei: "declare 1 card name; excavate the top card of your
+//   Deck, and if it is the declared card, add it to your hand. Otherwise, send it to the GY"
+//   (or "return it to the top of the Deck").
+//   Mind Crush: "if that card is in your opponent's hand, they must discard all copies of it,
+//   otherwise you discard 1 random card."
+export const DECLARE_TOP = /declare 1 card name; (?:excavate|reveal) the top card of your Deck, and if it is the declared card, add it to your hand\. Otherwise, (send it to the (?:GY|Graveyard)|return it to the top of the Deck)/i;
+export const DECLARE_HAND = /Declare 1 card name; if that card is in your opponent's hand, they must discard all copies of it, otherwise you discard 1 random card/i;
+const sameName = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+function declareName({ room, mine, username, request, random }) {
+  const meBoard = room.host === username ? 'hostBoard' : 'guestBoard';
+  const themBoard = meBoard === 'hostBoard' ? 'guestBoard' : 'hostBoard';
+  const them = meBoard === 'hostBoard' ? room.opponent : room.host;
+  const b = room[meBoard] || {};
+  const onField = [...(b.m1 || []), ...(b.st || [])].map(on).filter((c) => c && !c.set);
+  const source = onField.concat(b.hand || [], b.graveyard || []).find((c) => c && c.id === request.id && c.name === request.name && (!c.user || c.user === username));
+  if (!source) throw new DeckError(409, `${request.name} isn't yours on the field.`);
+  const declared = String(request.declared || '').trim().slice(0, 80);
+  if (!declared) throw new DeckError(400, 'Declare a card name.');
+  const top = DECLARE_TOP.exec(String(source.desc || ''));
+  if (top) {
+    if (!mine || !mine.mainDeck) throw new DeckError(409, 'Your Deck for this duel has not been dealt yet');
+    const card = mine.mainDeck[0];
+    let text;
+    if (!card) text = `${request.name}: ${username} declared "${declared}", but their Deck is empty`;
+    else if (sameName(card.name, declared)) {
+      mine.mainDeck.shift();
+      room[meBoard] = { ...b, hand: [...(b.hand || []), fromDeck(card)], deckCount: mine.mainDeck.length };
+      text = `${request.name}: ${username} declared "${declared}" and excavated ${card.name}, added to their hand`;
+    } else if (/send/i.test(top[1])) {
+      mine.mainDeck.shift();
+      room[meBoard] = { ...b, graveyard: [...(b.graveyard || []), fromDeck(card)], deckCount: mine.mainDeck.length };
+      text = `${request.name}: ${username} declared "${declared}" and excavated ${card.name}, sent to the graveyard`;
+    } else text = `${request.name}: ${username} declared "${declared}" and revealed ${card.name}, returned to the top of the Deck`;
+    room.duel = { ...(room.duel || {}), event: { by: username, kind: 'special', name: request.name, text } };
+    return { result: { hit: !!(card && sameName(card.name, declared)), revealed: card ? card.name : null }, mine };
+  }
+  if (DECLARE_HAND.test(String(source.desc || ''))) {
+    const tb = room[themBoard] || {};
+    const hits = (tb.hand || []).filter((c) => c && sameName(c.name, declared));
+    let text;
+    if (hits.length) {
+      room[themBoard] = { ...tb, hand: (tb.hand || []).filter((c) => !hits.includes(c)), graveyard: [...(tb.graveyard || []), ...hits] };
+      text = `${request.name}: ${username} declared "${declared}"; ${them} discarded ${hits.length === 1 ? 'it' : `${hits.length} copies`}`;
+    } else {
+      const hand = [...(b.hand || [])].filter((c) => c && c.id !== source.id);
+      const lost = hand.length ? hand[Math.floor(random() * hand.length)] : null;
+      room[meBoard] = { ...b, hand: (b.hand || []).filter((c) => c !== lost), graveyard: [...(b.graveyard || []), ...(lost ? [lost] : [])] };
+      text = `${request.name}: ${username} declared "${declared}", which wasn't in ${them}'s hand; ${username} discarded ${lost ? lost.name : 'nothing (no cards in hand)'} at random`;
+    }
+    room.duel = { ...(room.duel || {}), event: { by: username, kind: 'special', name: request.name, text } };
+    return { result: { hit: hits.length > 0 } };
+  }
+  throw new DeckError(400, `${request.name} doesn't declare a card name.`);
+}
 export function applySpecial({ room, mine, theirs, username, request, random = Math.random }) {
   if (request && request.mill != null) return millTheirs({ room, theirs, username, request });
+  if (request && request.declared != null) return declareName({ room, mine, username, request, random });
   if (request && request.draw != null) return drawTheirs({ room, theirs, username, request });
   const name = request && request.name;
   const special = Object.prototype.hasOwnProperty.call(SPECIAL_CARDS, name) ? SPECIAL_CARDS[name] : null;

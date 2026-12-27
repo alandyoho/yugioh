@@ -1,5 +1,5 @@
 import React, { Component } from "react"
-import { StyleSheet, View, Dimensions, AppState, Image, Text, Animated, ImageBackground, ActivityIndicator, Alert, FlatList as RNFlatList, ScrollView as RNScrollView, TouchableOpacity as RNTouchableOpacity } from 'react-native';
+import { StyleSheet, View, Dimensions, AppState, Image, Text, Animated, ImageBackground, ActivityIndicator, Alert, Platform, FlatList as RNFlatList, ScrollView as RNScrollView, TouchableOpacity as RNTouchableOpacity } from 'react-native';
 import showActionSheet from './utils/showActionSheet';
 import { FadeScaleImage, FadeScaleText, DraggableCardInHand, DraggableCardInPopup, DraggableCardOnField, RequestAccessToOpponentGraveyardPopup } from "./ComplexComponents"
 import { connect } from 'react-redux';
@@ -757,6 +757,21 @@ class DraggableDuelingRoomPage extends Component {
                     asked = true
                     const answer = await this.askActivation(card, self)
                     if (answer.negated) throw Object.assign(new Error(""), { quiet: true, negated: answer })
+                }
+                // Gishki Diviner, Archfiend's Oath, Alsei, Mind Crush: declare a card name; the server
+                // looks at the top of your Deck or your opponent's hand (server/src/special-effects.js).
+                if (step.do === "declareName") {
+                    const where = step.where === "top" ? "the top card of your Deck" : `${this.props.user.username === this.state.host ? this.state.opponent : this.state.host}'s hand`
+                    const declaredName = await this.askText(card.name, `Declare 1 card name (it's checked against ${where}). Type it exactly as it's printed.`)
+                    if (!declaredName) throw stop("No card name was declared.")
+                    const seen = (b) => JSON.stringify([(b.hand || []).length, (b.graveyard || []).length, b.deckCount])
+                    const before = [seen(mine), seen(theirs)].join("|")
+                    await this.deckOp("special", { name: card.name, id: card.id, declared: declaredName })
+                    await this.waitForRoom(st => [seen(st[st.thisBoard]), seen(st[st.thatBoard])].join("|") !== before, 2500)
+                    mine = this.state[this.state.thisBoard]
+                    theirs = this.state[this.state.thatBoard]
+                    done.push(`declare "${declaredName}"`)
+                    continue
                 }
                 // Tribe-Infecting Virus: "declare 1 Type of monster": one of the face-up monsters' on the field.
                 if (step.do === "declare") {
@@ -2305,6 +2320,21 @@ class DraggableDuelingRoomPage extends Component {
     askChoice = async (title, message, answers) => {
         await this.dialogsSettled()
         return this.askChoiceNow(title, message, answers)
+    }
+    // A line of text from the player (declaring a card name): iOS's text alert, or the browser's prompt.
+    askText = async (title, message) => {
+        await this.dialogsSettled()
+        return this.prompt(() => new Promise(resolve => {
+            if (Platform.OS === "ios") {
+                Alert.prompt(title, message, [
+                    { text: "Cancel", style: "cancel", onPress: () => resolve(null) },
+                    { text: "Declare", onPress: (value) => resolve(value && value.trim() ? value.trim() : null) },
+                ], "plain-text")
+            } else if (typeof window !== "undefined" && window.prompt) {
+                const value = window.prompt(`${title}\n\n${message}`)
+                resolve(value && value.trim() ? value.trim() : null)
+            } else resolve(null)
+        }))
     }
     askChoiceNow = (title, message, answers) => this.prompt(() => new Promise(resolve => {
         Alert.alert(title, message, [

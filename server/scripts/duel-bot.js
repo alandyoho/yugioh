@@ -771,6 +771,7 @@ async function carryOut(card, effect, self, me) {
   // Don Zaloog: the server mills your Deck (server/src/special-effects.js).
   if (r.millTheirs) await deckRequest('special', { name: card.name, id: card.id, mill: r.millTheirs });
   if (r.drawTheirs) await deckRequest('special', { name: card.name, id: card.id, draw: r.drawTheirs });
+  for (const declared of r.declaredNames || []) await deckRequest('special', { name: card.name, id: card.id, declared });
   if (searched) await deckRequest('shuffle');
   log(`Used ${card.name}: ${r.done.map(describeStep).join('; ')}`);
   return r;

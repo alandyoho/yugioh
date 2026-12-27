@@ -236,6 +236,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
   let drawn = 0;
   let powerBond = 0;
   let drawTheirs = 0;
+  const declaredNames = [];
   let stopAttack = false, endBattle = false, millTheirs = 0, toEndPhase = false, skipDraw = false;
   const lockOpponent = [];
   const atEnd = [];
@@ -376,6 +377,18 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     // Don Zaloog: duel-bot.js has the server mill your Deck.
     if (step.do === 'millTheirs') { millTheirs += step.n * times(step); done.push(step); continue; }
     if (step.do === 'drawTheirs') { drawTheirs += step.n * times(step); done.push(step); continue; }
+    // Gishki Diviner, Archfiend's Oath: the name it has most copies of left in its Deck (the server
+    // excavates). Mind Crush would need the opponent's hand, which the bot doesn't look at.
+    if (step.do === 'declareName') {
+      if (step.where !== 'top') return null;
+      const tally = new Map();
+      for (const c of decks.mainDeck || []) if (c && c.name) tally.set(c.name, (tally.get(c.name) || 0) + 1);
+      const best = [...tally].sort((x, y) => y[1] - x[1])[0];
+      if (!best) return null;
+      declaredNames.push(best[0]);
+      done.push({ ...step, value: best[0] });
+      continue;
+    }
     // Krebons, Battle Fader: duel-bot.js stops the attack and ends the Battle Phase.
     if (step.do === 'toEndPhase') { toEndPhase = true; done.push(step); continue; }
     if (step.do === 'skipDraw') { skipDraw = true; done.push(step); continue; }
@@ -454,7 +467,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     for (const { side, card: back, top } of r.toDeck) if (side === 'mine') await io.put(/Fusion|Synchro|XYZ/.test(back.type || '') ? 'extraDeck' : 'mainDeck', back, top ? 'top' : 'shuffle');
     done.push(step);
   }
-  return { mine, theirs, done, drawn, drawTheirs, powerBond, stopAttack, endBattle, millTheirs, toEndPhase, skipDraw, lockOpponent, atEnd };
+  return { mine, theirs, done, drawn, drawTheirs, declaredNames, powerBond, stopAttack, endBattle, millTheirs, toEndPhase, skipDraw, lockOpponent, atEnd };
 }
 
 // A dry run of an effect: the board's value for the bot afterwards minus before, with the Deck

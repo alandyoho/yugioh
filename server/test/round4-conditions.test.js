@@ -197,3 +197,26 @@ test('Declaring a Type: Tribe-Infecting Virus destroys the declared Type; an unu
   const hunter = { name: 'The Hunter with 7 Weapons', type: 'Effect Monster', race: 'Warrior', desc: 'When this card is Normal Summoned, declare 1 Type of monster. When battling that Type of monster, increase the ATK of this card by 1000 points during Damage Calculation.' };
   assert.equal(A.parseActions(hunter).effects.some((x) => x.steps.some((s) => s.do === 'declare')), false);
 });
+
+test('Declaring a card name: the top of the Deck (Archfiend\'s Oath) and the opponent\'s hand (Mind Crush)', async () => {
+  const { applySpecial } = await import('../src/special-effects.js');
+  const oath = { id: 'o', name: "Archfiend's Oath", type: 'Spell Card', exists: true, user: 'me', desc: 'Once per turn: You can pay 500 Life Points, then declare 1 card name; excavate the top card of your Deck, and if it is the declared card, add it to your hand. Otherwise, send it to the Graveyard.' };
+  const crush = { id: 'm', name: 'Mind Crush', type: 'Trap Card', exists: true, user: 'me', desc: "Declare 1 card name; if that card is in your opponent's hand, they must discard all copies of it, otherwise you discard 1 random card." };
+  const room = (st) => ({ host: 'me', opponent: 'you', hostBoard: { m1: [], st: [null, { card: st }], hand: [{ id: 'h1', name: 'Kuriboh' }], graveyard: [] }, guestBoard: { m1: [], st: [], hand: [{ id: 'x', name: 'Raigeki' }, { id: 'y', name: 'Raigeki' }, { id: 'z', name: 'Pot' }], graveyard: [] }, duel: { turn: 2 } });
+  const deck = () => ({ mainDeck: [{ id: 'd1', name: 'Dark Hole' }, { id: 'd2', name: 'Ox' }], extraDeck: [] });
+  let r = room(oath); let mine = deck();
+  applySpecial({ room: r, mine, theirs: deck(), username: 'me', request: { name: oath.name, id: 'o', declared: 'dark hole' } });
+  assert.deepEqual(r.hostBoard.hand.map((c) => c.name), ['Kuriboh', 'Dark Hole']);
+  assert.equal(mine.mainDeck.length, 1);
+  r = room(oath); mine = deck();
+  applySpecial({ room: r, mine, theirs: deck(), username: 'me', request: { name: oath.name, id: 'o', declared: 'Raigeki' } });
+  assert.deepEqual(r.hostBoard.graveyard.map((c) => c.name), ['Dark Hole']);
+  r = room(crush);
+  applySpecial({ room: r, mine: deck(), theirs: deck(), username: 'me', request: { name: crush.name, id: 'm', declared: 'Raigeki' } });
+  assert.deepEqual(r.guestBoard.hand.map((c) => c.name), ['Pot']);
+  assert.equal(r.guestBoard.graveyard.length, 2);
+  r = room(crush);
+  applySpecial({ room: r, mine: deck(), theirs: deck(), username: 'me', request: { name: crush.name, id: 'm', declared: 'Exodia' }, random: () => 0 });
+  assert.deepEqual(r.hostBoard.graveyard.map((c) => c.name), ['Kuriboh']);
+  assert.throws(() => applySpecial({ room: room({ ...oath, desc: 'Draw 1 card.' }), mine: deck(), theirs: deck(), username: 'me', request: { name: oath.name, id: 'o', declared: 'X' } }));
+});
