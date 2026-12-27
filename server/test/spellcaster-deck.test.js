@@ -61,3 +61,21 @@ test('Magical Exemplar Summons a Spellcaster whose Level is the number of counte
   const options = candidates({ mine, theirs: board(), step: withCount(summon, mine, [], 7) });
   assert.deepEqual(options.map((o) => o.card.name), ['Dark Magician']);
 });
+
+test('Crystal Seer: the top 2 cards, 1 to the hand and the other to the bottom of the Deck', async () => {
+  const { applySpecial } = await import('../src/special-effects.js');
+  const blank = () => ({ card: { defenseMode: false, exists: false } });
+  const b = () => ({ m1: [0, 1, 2, 3, 4, 5].map(blank), st: [0, 1, 2, 3, 4, 5, 6].map(blank), hand: [], graveyard: [], banishedZone: [], lifePoints: 8000 });
+  const r = { host: 'ann', opponent: 'bob', hostBoard: b(), guestBoard: b(), duel: { turn: 3, turnPlayer: 'ann', phase: 'main1', log: [] } };
+  const seer = { id: 77, name: 'Crystal Seer', type: 'Flip Effect Monster', exists: true, user: 'ann', desc: '' };
+  r.hostBoard.m1[1] = seer;
+  const deck = ['a', 'b', 'c', 'd'].map((n, i) => ({ id: 100 + i, name: n, type: 'Effect Monster' }));
+  const mine = { mainDeck: deck, extraDeck: [] };
+  const theirs = { mainDeck: [], extraDeck: [] };
+  const first = applySpecial({ room: r, mine, theirs, username: 'ann', request: { name: 'Crystal Seer', id: 77 } });
+  assert.deepEqual(first.result.top.map((c) => c.name), ['a', 'b']);
+  assert.equal(mine.mainDeck.length, 4);
+  applySpecial({ room: r, mine, theirs, username: 'ann', request: { name: 'Crystal Seer', id: 77, choice: 101 } });
+  assert.deepEqual(r.hostBoard.hand.map((c) => c.name), ['b']);
+  assert.deepEqual(mine.mainDeck.map((c) => c.name), ['c', 'd', 'a']);
+});
