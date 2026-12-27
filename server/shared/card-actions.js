@@ -79,6 +79,8 @@ const COUNT_PLACES = [
   [/ (?:your opponent controls|they control|on your opponent's side of the field|on your opponent's field)$/i, [['field', 'theirs']]],
   [/ (?:you control|on your side of the field|on your field)$/i, [['field', 'mine']]],
   [/ on the field$/i, [['field', 'mine'], ['field', 'theirs']]],
+  [/ (?:your opponent has|they have) banished$/i, [['banished', 'theirs']]],
+  [/ you have banished$/i, [['banished', 'mine']]],
   [/ (?:that is |that are )?banished$/i, [['banished', 'mine'], ['banished', 'theirs']]],
 ];
 export function parseCount(raw) {
@@ -555,6 +557,14 @@ function plainClause(c, target) {
   // Magical Exemplar: "remove any number of Spell Counters from this card": the player says how
   // many (the duel screen asks, n: 'any'); the next step can use that number (levelOfRemoved).
   if ((m = c.match(new RegExp(`^remove any number of ${KIND} from (?:it|this card)$`, 'i')))) return { do: 'uncounter', n: 'any', from: 'self', cost: true };
+  // "add 1 "Ghostrick" monster from your Deck to your hand whose Level is less than or equal to the
+  // number of "Ghostrick" monsters you control" (Ghostrick Jiangshi): the Level limit is counted on
+  // your side when the effect resolves (withCount).
+  if ((m = c.match(/^(.+?),? whose Level is (?:less than or )?equal to(?: or less than)? the number of (.+?)$/i)) && /less than/i.test(c)) {
+    const per = parseCount(m[2]);
+    const step = per && per.places && per.places.every((p) => p.side === 'mine') && plainClause(m[1], target);
+    return step && !Array.isArray(step) && step.pick && step.do === 'move' ? { ...step, pick: { ...step.pick, levelMaxOf: per } } : null;
+  }
   // "Special Summon 1 Spellcaster monster from your hand or GY whose Level is equal to the number
   // of Spell Counters you removed".
   if ((m = c.match(new RegExp(`^(special summon 1 .+?) whose Level is equal to the number of ${KIND} (?:you )?removed$`, 'i')))) {
@@ -1648,6 +1658,7 @@ function describeStepText(step) {
   if (step && step.untilEndPhase && !step.noAttack) s += ' until the End Phase';
   if (step && step.pick && step.pick.countOf) s = `${s.replace(/\bup to \d+ /, '')}, up to the number of ${step.pick.countOf.text} you control`;
   if (step && step.pick && step.pick.levelOfRemoved) s += ' whose Level equals the number of counters removed';
+  if (step && step.pick && step.pick.levelMaxOf) s += `, whose Level is at most the number of ${step.pick.levelMaxOf.text}`;
   const many = step && step.pick && (step.pick.n > 1 || step.pick.upTo || step.pick.all);
   if (step && step.negateSummoned) s += `, with ${many ? 'their' : 'its'} effects negated`;
   if (step && step.noSynchroMaterial) s += ', and it can\'t be a Synchro Material';
@@ -1787,6 +1798,18 @@ export function parseActions(card) {
   // points"): read as the colon wording ("When this card is flipped face-up: Select ...").
   // "all monsters your opponent currently controls", "you currently control": the same.
   text = text.replace(/\b(you|your opponent) currently (controls?)\b/g, '$1 $2').replace(/\bcurrently on the field\b/g, 'on the field');
+  // Older counting wordings, read as the current ones (White Magician Pikeru, D.D. Dynamite,
+  // Graverobber's Retribution, Arcane Barrier): "increase your Life Points by 400 points for each",
+  // "inflict 100 points of damage to your opponent's Life Points for each", "of their removed from
+  // play cards", "for each Spell Counter that was on this card".
+  const capLike = (all, word) => (/^[A-Z]/.test(all) ? word[0].toUpperCase() + word.slice(1) : word);
+  text = text.replace(/\bincrease your Life Points by (\d+)(?: points)? for each\b/gi, (all, n) => `${capLike(all, 'gain')} ${n} LP for each`)
+    .replace(/\binflict (\d+) points of damage to your opponent's Life Points for each\b/gi, (all, n) => `${capLike(all, 'inflict')} ${n} damage to your opponent for each`)
+    .replace(/\bfor each of (?:their|your opponent's) removed from play cards\b/gi, 'for each card your opponent has banished')
+    .replace(/\bfor each of your opponent's monsters that (?:have been|are) removed from play\b/gi, 'for each monster your opponent has banished')
+    .replace(/\bfor each ([^.;,]*?Counters?) that (?:was|were) on this card\b/gi, 'for each $1 on this card');
+  // Ghostrick Jiangshi: "add from your Deck to your hand, 1 "Ghostrick" monster whose Level ...".
+  text = text.replace(/\badd from your (Deck|GY|Graveyard) to your hand, (\d+ [^.;]+?) whose Level\b/gi, 'add $2 from your $1 to your hand whose Level');
   text = text.replace(OLD_TRIGGER, (all, lead, when, can, first) => `${lead}${when}: ${can ? 'You can ' : ''}${can ? first : first.toUpperCase()}`);
   // Limiter Removal: "... until the end of this turn. During the End Phase of this turn, destroy those
   // monsters." Book of Eclipse: "... During the End Phase of this turn, change as many face-down
@@ -3192,6 +3215,7 @@ export function needsProblem(effect, mine) {
 export function withCount(step, mine, lastPicks = [], lastMoved = 0) {
   // "whose Level is equal to the number of Spell Counters you removed" (Magical Exemplar).
   if (step && step.pick && step.pick.levelOfRemoved) step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, level: Number(lastMoved) || -1 } } };
+  if (step && step.pick && step.pick.levelMaxOf) step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, levelMax: countOf(step.pick.levelMaxOf, { mine }) } } };
   // "the same Attribute that the sent monster had" (Mask Change): the card chosen before.
   if (step && step.pick && step.pick.attributeOfLast) {
     const before = lastPicks[0] && lastPicks[0].card;

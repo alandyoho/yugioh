@@ -115,3 +115,19 @@ test('Contact Fusion: the named materials on your field, banished or shuffled in
   assert.deepEqual(found, { picks: [2, 1], how: 'deck' });
   assert.equal(contactFusion({ name: 'Polymerization Fusion', type: 'Fusion Monster', desc: '"A" + "B"' }), null);
 });
+
+test('Counting: "Level less than or equal to the number of X you control" and older "for each" wordings', async () => {
+  const A = await import('../shared/card-actions.js');
+  const jiang = { name: 'Ghostrick Jiangshi', type: 'Flip Effect Monster', race: 'Zombie', desc: 'When this card is flipped face-up: You can add from your Deck to your hand, 1 "Ghostrick" monster whose Level is less than or equal to the number of "Ghostrick" monsters you control.' };
+  const [eff] = A.parseActions(jiang).effects;
+  const step = eff.steps.find((s) => s.pick && s.pick.levelMaxOf);
+  assert.ok(step, 'the Level limit is read');
+  const g = (name) => ({ card: { name, type: 'Flip Effect Monster', exists: true } });
+  const mine = { m1: [null, g('Ghostrick Jiangshi'), g('Ghostrick Lantern'), g('Blue-Eyes White Dragon')], st: [] };
+  assert.equal(A.withCount(step, mine).pick.filter.levelMax, 2);
+  const dd = A.parseActions({ name: 'D.D. Dynamite', type: 'Trap Card', race: 'Normal', desc: 'Inflict 300 damage to your opponent for each of their removed from play cards.' }).effects[0].steps[0];
+  assert.deepEqual(dd.per.places, [{ zone: 'banished', side: 'theirs' }]);
+  const pikeru = A.parseActions({ name: 'White Magician Pikeru', type: 'Effect Monster', race: 'Spellcaster', desc: 'During your Standby Phase, increase your Life Points by 400 points for each monster on your side of the field.' }).effects[0].steps[0];
+  assert.equal(pikeru.amount, 400);
+  assert.ok(pikeru.per);
+});
