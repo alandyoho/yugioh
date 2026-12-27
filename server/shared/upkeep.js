@@ -5,7 +5,12 @@
 // (or destroys the card when the player can't), and lists the others in duel.upkeep for the
 // player (or the bot) to choose: pay, or let the card be destroyed (resolveUpkeep).
 //
-//   duel.upkeep: [{ board, row, index, id, name, pay }]
+// The same for the End Phase (Grapple Blocker, Summoning Curse), and costs paid with cards:
+// Koa'ki Meiru ("destroy this card unless you send 1 "Iron Core of Koa'ki Meiru" from your hand to
+// the Graveyard or reveal 1 Rock monster in your hand"), Iron Core Specimen Lab, Yubel ("Tribute 1
+// other monster or destroy this card").
+//
+//   duel.upkeep: [{ board, row, index, id, name, phase, pay?, costs?: [{ kind: 'send'|'reveal'|'tribute', filter? }] }]
 
 const SLOTS = { m1: [1, 2, 3, 4, 5], st: [1, 2, 3, 4, 5, 6] };
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
@@ -13,12 +18,47 @@ const exists = (c) => !!(c && c.exists);
 const emptySlot = () => ({ card: { defenseMode: false, exists: false } });
 const leaving = (card) => ({ ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 });
 
-const UPKEEP = /(?:Once per turn, )?during (?:each of )?(?:your|the) Standby Phases?, (you must )?pay (\d+) (?:LP|Life Points)( \(this is not optional\))?,? or (?:destroy this (?:card|Token)|this card is destroyed)/i;
-// { pay, mandatory } for a card that costs LP to keep, or null.
+import { parseWhich, matchesFilter } from './card-actions.js';
+
+const UPKEEP = /(?:Once per turn, )?during (?:each of )?(?:your|the) (Standby|End) Phases?, (you must )?pay (\d+) (?:LP|Life Points)( \(this is not optional\))?,? or (?:destroy this (?:card|Token)|this card is destroyed)/i;
+// Koa'ki Meiru, Iron Core Specimen Lab: "destroy this card unless you send X from your hand to the
+// Graveyard (or reveal Y in your hand)" / "unless you reveal Y in your hand".
+const UNLESS = /During each of your (Standby|End) Phases?, destroy this card unless you (?:send (.+?) from your hand to the (?:GY|Graveyard)(?: or reveal (.+?) in (?:your|you) hand)?|reveal (.+?) in (?:your|you) hand)\./i;
+// Yubel: "During your End Phase: Tribute 1 other monster or destroy this card."
+const TRIBUTE_OR = /During (?:each of )?your (Standby|End) Phases?:? Tribute 1 other monster or destroy this card\./i;
+const PHASE = { standby: 'standby', end: 'end' };
+// { phase, pay, mandatory } for a card that costs LP to keep, { phase, costs } for one kept with
+// cards, or null.
 export function upkeepOf(card) {
-  const m = ((card && card.desc) || '').replace(/\n/g, ' ').match(UPKEEP);
-  if (!m) return null;
-  return { pay: Number(m[2]), mandatory: !!(m[1] || m[3]) };
+  const text = ((card && card.desc) || '').replace(/\n/g, ' ');
+  let m = text.match(UPKEEP);
+  if (m) return { phase: PHASE[m[1].toLowerCase()], pay: Number(m[3]), mandatory: !!(m[2] || m[4]) };
+  if ((m = text.match(UNLESS))) {
+    const costs = [];
+    const send = m[2] && parseWhich(m[2]);
+    if (m[2] && !send) return null;
+    if (send) costs.push({ kind: 'send', filter: send.filter });
+    const shown = m[3] || m[4];
+    const reveal = shown && parseWhich(shown);
+    if (shown && !reveal) return null;
+    if (reveal) costs.push({ kind: 'reveal', filter: reveal.filter });
+    return { phase: PHASE[m[1].toLowerCase()], mandatory: false, costs };
+  }
+  if ((m = text.match(TRIBUTE_OR))) return { phase: PHASE[m[1].toLowerCase()], mandatory: false, costs: [{ kind: 'tribute' }] };
+  return null;
+}
+
+// The cards that would pay one of an entry's costs: [{ key, card, side, zone, index }] for the
+// card picker (send, reveal: from the hand; tribute: another monster you control).
+export function upkeepOptions(board, entry, cost) {
+  if (!board || !cost) return [];
+  if (cost.kind === 'tribute') {
+    return SLOTS.m1.map((index) => ({ index, card: cardIn((board.m1 || [])[index]) }))
+      .filter(({ index, card }) => exists(card) && !(index === entry.index && entry.row === 'm1'))
+      .map(({ index, card }) => ({ key: `mine:monsters:${card.id}:${index}`, card, side: 'mine', zone: 'monsters', index }));
+  }
+  return (board.hand || []).map((card, index) => ({ key: `mine:hand:${card.id}:${index}`, card, side: 'mine', zone: 'hand', index }))
+    .filter(({ card }) => card && matchesFilter(card, cost.filter || {}));
 }
 
 // The turn player's face-up cards that cost LP to keep now: [{ board, row, index, id, name, pay, mandatory }].
@@ -33,18 +73,34 @@ export function upkeepDue(room) {
     const c = cardIn((b[row] || [])[i]);
     if (!exists(c) || c.set || c.negated) continue;
     const u = upkeepOf(c);
-    if (u) out.push({ board, row, index: i, id: c.id, name: c.name, ...u });
+    if (u && u.phase === duel.phase) out.push({ board, row, index: i, id: c.id, name: c.name, ...u });
   }
   return out;
 }
 
-// Pays for one card (pay: true) or destroys it: returns the new board and an event for the log.
+// Pays for one card (pay: true, or a cost paid with a card: { kind, index } from upkeepOptions)
+// or destroys it: returns the new board and an event for the log.
 export function resolveUpkeep(board, entry, pay, by) {
-  const b = { ...board, [entry.row]: [...(board[entry.row] || [])], graveyard: [...(board.graveyard || [])] };
+  const b = { ...board, [entry.row]: [...(board[entry.row] || [])], graveyard: [...(board.graveyard || [])], hand: [...(board.hand || [])], m1: [...(board.m1 || [])] };
   const c = cardIn(b[entry.row][entry.index]);
   if (!exists(c) || c.id !== entry.id) return { board: b, event: null };
   const lp = Number(b.lifePoints) || 0;
-  if (pay && lp > entry.pay) {
+  const cost = pay && typeof pay === 'object' && (entry.costs || []).find((x) => x.kind === pay.kind);
+  if (cost) {
+    const option = upkeepOptions(board, entry, cost).find((o) => o.index === pay.index);
+    if (option && cost.kind === 'reveal') return { board: b, event: { by, kind: 'upkeepRevealed', name: entry.name, card: option.card.name } };
+    if (option && cost.kind === 'send') {
+      b.hand.splice(option.index, 1);
+      b.graveyard.push(option.card);
+      return { board: b, event: { by, kind: 'upkeepSent', name: entry.name, card: option.card.name } };
+    }
+    if (option && cost.kind === 'tribute') {
+      b.m1[option.index] = emptySlot();
+      if (!option.card.isToken) b.graveyard.push(leaving(option.card));
+      return { board: b, event: { by, kind: 'upkeepTributed', name: entry.name, card: option.card.name } };
+    }
+  }
+  if (pay === true && entry.pay && lp > entry.pay) {
     b.lifePoints = lp - entry.pay;
     return { board: b, event: { by, kind: 'upkeepPaid', name: entry.name, pay: entry.pay } };
   }
@@ -59,8 +115,8 @@ export function applyUpkeepRule(previous, next) {
   if (!next || !next.duel || next.duel.result) return next;
   const duel = next.duel;
   const was = previous && previous.duel;
-  if (duel.phase !== 'standby') return duel.upkeep ? { ...next, duel: { ...duel, upkeep: null } } : next;
-  if (was && was.phase === 'standby' && was.turn === duel.turn) return next;
+  if (duel.phase !== 'standby' && duel.phase !== 'end') return duel.upkeep ? { ...next, duel: { ...duel, upkeep: null } } : next;
+  if (was && was.phase === duel.phase && was.turn === duel.turn) return next;
   const due = upkeepDue(next);
   if (!due.length) return next;
   const board = due[0].board;

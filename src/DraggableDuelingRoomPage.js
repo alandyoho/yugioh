@@ -17,7 +17,7 @@ import SummonResponse from "./DuelingRoomPageComponents/SummonResponse"
 import ActivationResponse from "./DuelingRoomPageComponents/ActivationResponse"
 import { findActivationResponses, payResponse, linkFor, activationKind, unanswerable, discardFits, chainEffects } from "../server/shared/activation-responses"
 import { lockedOut } from "../server/shared/lockdown"
-import { resolveUpkeep } from "../server/shared/upkeep"
+import { resolveUpkeep, upkeepOptions } from "../server/shared/upkeep"
 import { findSummonResponses, paySummonResponse, summonLink } from "../server/shared/summon-responses"
 import { lockProblems, effectActions, NAME_LOCK } from "../server/shared/turn-locks"
 import { handTrapProblem, handTrapLock, maxxDraws } from "../server/shared/hand-traps"
@@ -1842,7 +1842,8 @@ class DraggableDuelingRoomPage extends Component {
         Animated.timing(this.damageFlash, { toValue: 0, duration: 700, useNativeDriver: false }).start()
     }
     // ---- Standby Phase payments (server/shared/upkeep.js) ----
-    // "Pay 100 LP or destroy this card": asked once per card when your Standby Phase starts.
+    // "Pay 100 LP or destroy this card": asked once per card when your Standby Phase starts; the
+    // End Phase ones (Koa'ki Meiru, Yubel) when your End Phase starts.
     answerUpkeep = async () => {
         if (this.answeringUpkeep) return
         this.answeringUpkeep = true
@@ -1854,12 +1855,31 @@ class DraggableDuelingRoomPage extends Component {
                 const entry = list[0]
                 if (!entry) break
                 const board = this.state[entry.board]
-                const lp = Number(board.lifePoints) || 0
-                const canPay = lp > entry.pay
-                const choice = await this.askChoice(entry.name, canPay ? `Pay ${entry.pay} LP to keep ${entry.name}? Otherwise it's destroyed.` : `You can't pay ${entry.pay} LP, so ${entry.name} is destroyed.`, canPay ? [`Pay ${entry.pay} LP`, "Destroy It"] : ["OK"])
-                if (choice == null && canPay) break
-                const r = resolveUpkeep(board, entry, canPay && choice === 0, me)
-                const fields = { [`${entry.board}.${entry.row}`]: r.board[entry.row], [`${entry.board}.graveyard`]: r.board.graveyard, [`${entry.board}.lifePoints`]: r.board.lifePoints, "duel.upkeep": list.slice(1).length ? list.slice(1) : null }
+                let answer
+                if (entry.costs) {
+                    // Koa'ki Meiru, Yubel: keep it with a card, or let it be destroyed.
+                    const WORDS = { send: "Send a card from your hand", reveal: "Reveal a card in your hand", tribute: "Tribute a monster" }
+                    const usable = entry.costs.filter(c => upkeepOptions(board, entry, c).length)
+                    const choice = await this.askChoice(entry.name, usable.length ? `Keep ${entry.name}? Otherwise it's destroyed.` : `You have nothing to keep ${entry.name} with, so it's destroyed.`, usable.length ? [...usable.map(c => WORDS[c.kind]), "Destroy It"] : ["OK"])
+                    if (choice == null && usable.length) break
+                    const cost = usable[choice]
+                    answer = false
+                    if (cost) {
+                        const options = upkeepOptions(board, entry, cost)
+                        const keys = await this.pickCards({ title: entry.name, question: cost.kind === "tribute" ? "Tribute which monster?" : cost.kind === "send" ? "Send which card to the Graveyard?" : "Reveal which card?", options, n: 1, upTo: false })
+                        if (!keys) continue
+                        const picked = options.find(o => keys.includes(o.key))
+                        answer = picked ? { kind: cost.kind, index: picked.index } : false
+                    }
+                } else {
+                    const lp = Number(board.lifePoints) || 0
+                    const canPay = lp > entry.pay
+                    const choice = await this.askChoice(entry.name, canPay ? `Pay ${entry.pay} LP to keep ${entry.name}? Otherwise it's destroyed.` : `You can't pay ${entry.pay} LP, so ${entry.name} is destroyed.`, canPay ? [`Pay ${entry.pay} LP`, "Destroy It"] : ["OK"])
+                    if (choice == null && canPay) break
+                    answer = canPay && choice === 0
+                }
+                const r = resolveUpkeep(board, entry, answer, me)
+                const fields = { [`${entry.board}.${entry.row}`]: r.board[entry.row], [`${entry.board}.m1`]: r.board.m1, [`${entry.board}.hand`]: r.board.hand, [`${entry.board}.graveyard`]: r.board.graveyard, [`${entry.board}.lifePoints`]: r.board.lifePoints, "duel.upkeep": list.slice(1).length ? list.slice(1) : null }
                 if (r.event) fields["duel.event"] = r.event
                 await this.updateDuel(fields)
                 await this.waitForRoom(s => !(s.duel && Array.isArray(s.duel.upkeep) && s.duel.upkeep[0] && s.duel.upkeep[0].id === entry.id), 4000)

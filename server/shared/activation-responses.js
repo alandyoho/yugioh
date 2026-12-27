@@ -90,6 +90,27 @@ export const ACTIVATION_RESPONSES = {
   // Magic Drain: the Spell's player can answer it by discarding a Spell (MAGIC_DRAIN_ANSWER).
   'Magic Drain': { kinds: ['spell'] },
   [MAGIC_DRAIN_ANSWER]: { kinds: ['trap'], from: 'hand', anyTurn: true, negateOnly: true, answersOnly: 'Magic Drain' },
+  // Face-up monsters that negate in either turn (theirTurn: only in the opponent's turn;
+  // emptyHand: only while you have no cards in your hand).
+  'Majestic Star Dragon': { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 0, tributeSelf: true, destroyAllTheirs: true },
+  'Shooting Star Dragon': { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 0, oncePerTurn: true, destroyMonster: true, judged: 'that would destroy a card on the field' },
+  'Stardust Dragon/Assault Mode': { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 0, tributeSelf: true, destroyMonster: true },
+  'Horus the Black Flame Dragon LV8': { kinds: ['spell'], from: 'm1', detach: 0 },
+  'Sorcerer of Dark Magic': { kinds: ['trap'], from: 'm1', detach: 0 },
+  'Gladiator Beast Heraklinos': { kinds: ['spell', 'trap'], from: 'm1', detach: 0, discard: 'any' },
+  'Herald of Perfection': { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 0, discard: { race: 'Fairy' }, destroyMonster: true },
+  'Maryokutai': { kinds: ['spell'], from: 'm1', detach: 0, tributeSelf: true, theirTurn: true },
+  'Void Ogre Dragon': { kinds: ['spell', 'trap'], from: 'm1', detach: 0, oncePerTurn: true, emptyHand: true },
+  'Loki, Lord of the Aesir': { kinds: ['spell', 'trap'], from: 'm1', detach: 0, oncePerTurn: true, battleOnly: true, myTurn: true },
+  'Prime Material Dragon': { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 0, discard: 'any', destroyMonster: true, judged: 'that would destroy a monster on the field' },
+  // From the hand.
+  'Herald of Purple Light': { kinds: ['trap'], from: 'hand', discard: { race: 'Fairy' }, anyTurn: true },
+  "Gravekeeper's Watcher": { kinds: ['spell', 'trap', 'monster'], from: 'hand', anyTurn: true, destroyMonster: true, judged: 'that could make you discard' },
+  // Set Traps whose condition the player judges.
+  'Gladiator Beast War Chariot': { kinds: ['monster'], destroyMonster: true, judged: 'while you control a face-up "Gladiator Beast" monster' },
+  'Divine Punishment': { kinds: ['spell', 'trap', 'monster'], destroyMonster: true, judged: 'while "The Sanctuary in the Sky" is on the field' },
+  'Dark Illusion': { kinds: ['spell', 'trap', 'monster'], destroyMonster: true, judged: 'that targets a DARK monster on the field' },
+  'Tutan Mask': { kinds: ['spell', 'trap'], judged: 'that targets exactly 1 Zombie monster on the field' },
   // Skull Meister: from the hand, in either turn, against an effect activated in the graveyard.
   'Skull Meister': { kinds: ['spell', 'trap', 'monster'], from: 'hand', inGraveyard: true, opponentsOnly: true, anyTurn: true, negateOnly: true },
 };
@@ -124,7 +145,7 @@ export function describeActivationResponse(entry) {
   if (entry.judged) parts.push(`(only ${entry.judged})`);
   if (entry.from === 'hand') parts.push('send this card to the graveyard');
   if (entry.detach) parts.push(`detach ${entry.detach} material${entry.detach === 1 ? '' : 's'}`);
-  parts.push(entry.negateOnly ? 'negate that effect' : entry.negateMonster ? "negate that monster's effects until the end of the turn" : entry.destroyMonster ? 'negate it and destroy that monster' : entry.damage ? `negate it and inflict ${entry.damage} damage` : 'negate it and destroy that card');
+  parts.push(entry.destroyAllTheirs ? 'negate it and destroy all cards your opponent controls' : entry.negateOnly ? 'negate that effect' : entry.negateMonster ? "negate that monster's effects until the end of the turn" : entry.destroyMonster ? 'negate it and destroy that monster' : entry.damage ? `negate it and inflict ${entry.damage} damage` : 'negate it and destroy that card');
   return parts.join(', ');
 }
 export const activationKind = (card) => (/Monster/.test((card && card.type) || '') ? 'monster' : /Trap/.test((card && card.type) || '') ? 'trap' : 'spell');
@@ -188,6 +209,9 @@ export function findActivationResponses({ board, duel, pending, room }) {
     if (materialsOf(card) < (entry.detach || 0)) continue;
     if (room && lockedOut(room, card)) continue;
     if (entry.battleOnly && !(duel && duel.phase === 'battle')) continue;
+    if (entry.theirTurn && duel && duel.turnPlayer && duel.turnPlayer !== pending.by) continue;
+    if (entry.myTurn && duel && duel.turnPlayer && duel.turnPlayer === pending.by) continue;
+    if (entry.emptyHand && (board.hand || []).length) continue;
     if (entry.discard && !(board.hand || []).some((c) => c && discardFits(c, entry.discard))) continue;
     if (entry.banishFromGY && (board.graveyard || []).length < entry.banishFromGY) continue;
     if (entry.mill && (Number(board.deckCount) || 0) < entry.mill) continue;
@@ -313,6 +337,18 @@ export function resolveResponse({ entry, target, owner, targetBoard, names }) {
       home.graveyard.push(leaving(here));
       for (const m of here.xyzMaterials || []) home.graveyard.push(leaving(m));
     }
+  }
+  // Majestic Star Dragon: "negate the activation, and if you do, destroy all cards your opponent controls".
+  if (entry.destroyAllTheirs) {
+    for (const row of ['m1', 'st']) (a[row] || []).forEach((slot, i) => {
+      const here = cardIn(slot);
+      if (!exists(here)) return;
+      a[row][i] = emptySlot();
+      if (here.isToken) return;
+      const home = here.user === names.owner ? r : a;
+      home.graveyard.push(leaving(here));
+      for (const m of here.xyzMaterials || []) home.graveyard.push(leaving(m));
+    });
   }
   return { owner: r, targetBoard: a };
 }

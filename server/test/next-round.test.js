@@ -203,3 +203,55 @@ test('Number 96: Dark Mist halves the other monster\'s ATK and gains it, once pe
   const after = { ...room, hostBoard: { ...room.hostBoard, m1: r.writes['hostBoard.m1'] }, guestBoard: { ...room.guestBoard, m1: r.writes['guestBoard.m1'] }, duel: { ...room.duel, pendingAttack: { ...room.duel.pendingAttack, ownEffectsUsed: [1] } } };
   assert.equal(findBattleTricks(after, 'attacker').some((o) => o.from === 'field'), false);
 });
+
+test('card effects round: choices, non-Effect, procedures, changed ATK', async () => {
+  const A = await import('../shared/card-actions.js');
+  const emeral = { id: 1, name: 'Daigusto Emeral', type: 'XYZ Monster', frameType: 'xyz', desc: '2 Level 4 monsters\nOnce per turn: You can detach 1 material from this card, then activate 1 of these effects.\n● Target 3 monsters in your GY; shuffle all 3 into the Deck, then draw 1 card.\n● Target 1 non-Effect Monster in your GY; Special Summon that target.' };
+  const p = A.parseActions(emeral);
+  assert.equal(p.effects.length, 2);
+  assert.deepEqual(p.left, []);
+  const pick = p.effects[1].steps.find((s) => s.pick && s.pick.from.includes('graveyard')).pick;
+  assert.equal(A.matchesFilter({ name: 'Blue-Eyes White Dragon', type: 'Normal Monster', frameType: 'normal' }, pick.filter), true);
+  assert.equal(A.matchesFilter({ name: 'Effect Veiler', type: 'Tuner Monster', frameType: 'effect' }, pick.filter), false);
+  const ouro = { id: 2, name: 'Evilswarm Ouroboros', type: 'XYZ Monster', frameType: 'xyz', desc: '3 Level 4 monsters\nOnce per turn: You can detach 1 Xyz Material from this card, then activate 1 of these effects. Each effect can only be used once while this card is face-up on the field.\n● Target 1 card your opponent controls; return that target to the hand.\n● Send 1 random card from your opponent\'s hand to the Graveyard.\n● Target 1 card in your opponent\'s Graveyard; banish that target.' };
+  const o = A.parseActions(ouro);
+  assert.deepEqual(o.effects.map((e) => e.whileUp), ['each:0', 'each:1', 'each:2']);
+  assert.ok(o.effects[1].steps.some((s) => s.pick && s.pick.random));
+  const self = { zone: 'monsters', index: 1, id: 2, card: { ...ouro, exists: true } };
+  const board = { m1: [null, { ...ouro, exists: true }, null, null, null, null] };
+  const marked = A.markWhileUp(board, o.effects[0], self);
+  const used = { ...self, card: marked.list[1] };
+  assert.equal(A.usedWhileUp(o.effects[0], used), true);
+  assert.equal(A.usedWhileUp(o.effects[1], used), false);
+  const jelly = { id: 3, name: 'Thousand-Eyes Jellyfish', type: 'Effect Monster', desc: 'This card cannot be Normal Summoned or Set. This card cannot be Special Summoned except by Tributing 1 "Ocean\'s Keeper". Your opponent must play with their hand revealed.' };
+  const j = A.parseActions(jelly).effects[0];
+  assert.deepEqual(j.from, ['hand']);
+  assert.equal(j.steps.at(-1).to, 'field');
+  const ragna = A.parseActions({ id: 4, name: 'Number 103: Ragnazero', type: 'XYZ Monster', frameType: 'xyz', desc: '2 Level 4 monsters\nOnce per turn, during either player\'s turn: You can detach 1 Xyz Material from this card, then target 1 face-up Attack Position monster your opponent controls, whose current ATK is different from its original ATK; destroy it, and if you do, draw 1 card.' });
+  assert.deepEqual(ragna.left, []);
+  assert.ok(ragna.effects[0].steps.some((s) => s.pick && s.pick.filter.atkChanged));
+  assert.equal(A.matchesFilter({ type: 'Effect Monster', atk: 1000, gained: { atk: 500 } }, { kind: 'monster', atkChanged: true }), true);
+  assert.equal(A.matchesFilter({ type: 'Effect Monster', atk: 1000 }, { kind: 'monster', atkChanged: true }), false);
+});
+
+test('more negating cards: Majestic Star Dragon destroys all their cards; Maryokutai only in their turn', async () => {
+  const R = await import('../shared/activation-responses.js');
+  const e = () => ({ card: { exists: false } });
+  const majestic = { id: 10, name: 'Majestic Star Dragon', type: 'Synchro Monster', exists: true, user: 'yugi' };
+  const theirs = { m1: [e(), { id: 20, name: 'Dark Magician', type: 'Normal Monster', exists: true, user: 'kaiba' }, e(), e(), e(), e()], st: [e(), { id: 21, name: 'Mirror Force', type: 'Trap Card', exists: true, set: true, user: 'kaiba' }, { id: 22, name: 'Dark Hole', type: 'Spell Card', exists: true, user: 'kaiba' }, e(), e(), e(), e()], graveyard: [], hand: [] };
+  const mine = { m1: [e(), majestic, e(), e(), e(), e()], st: [e(), e(), e(), e(), e(), e(), e()], graveyard: [], hand: [] };
+  const pending = { by: 'kaiba', board: 'guestBoard', kind: 'spell', name: 'Dark Hole', id: 22, zone: 'spelltraps', index: 2, at: 1, turn: 3 };
+  const duel = { turn: 3, turnPlayer: 'kaiba', phase: 'main1' };
+  const options = R.findActivationResponses({ board: mine, duel, pending, room: { host: 'yugi', opponent: 'kaiba', hostBoard: mine, guestBoard: theirs, duel } });
+  const option = options.find((o) => o.card.name === 'Majestic Star Dragon');
+  assert.ok(option);
+  const r = R.applyActivationResponse({ option, responder: mine, activator: theirs, pending, names: { responder: 'yugi', activator: 'kaiba' } });
+  assert.equal(r.negated, true);
+  assert.equal(r.activator.m1.filter((s) => (s.card || s).exists).length, 0);
+  assert.equal(r.activator.st.filter((s) => (s.card || s).exists).length, 0);
+  assert.equal(r.responder.m1[1].card ? r.responder.m1[1].card.exists : r.responder.m1[1].exists, false);
+  const maryo = { ...mine, m1: [e(), { id: 11, name: 'Maryokutai', type: 'Effect Monster', exists: true, user: 'yugi' }, e(), e(), e(), e()] };
+  const mine3 = { turn: 3, turnPlayer: 'yugi', phase: 'main1' };
+  assert.equal(R.findActivationResponses({ board: maryo, duel: mine3, pending, room: null }).some((o) => o.card.name === 'Maryokutai'), false);
+  assert.equal(R.findActivationResponses({ board: maryo, duel, pending, room: null }).some((o) => o.card.name === 'Maryokutai'), true);
+});
