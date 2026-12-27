@@ -74,13 +74,20 @@ const COUNT_PLACES = [
   [/ in your (?:GY|Graveyard)$/i, [['graveyard', 'mine']]],
   [/ in your opponent's hand$| in their hand$/i, [['hand', 'theirs']]],
   [/ in your hand$/i, [['hand', 'mine']]],
-  [/ (?:your opponent controls|on your opponent's side of the field|on your opponent's field)$/i, [['field', 'theirs']]],
+  [/ (?:your opponent controls|they control|on your opponent's side of the field|on your opponent's field)$/i, [['field', 'theirs']]],
   [/ (?:you control|on your side of the field|on your field)$/i, [['field', 'mine']]],
   [/ on the field$/i, [['field', 'mine'], ['field', 'theirs']]],
   [/ (?:that is |that are )?banished$/i, [['banished', 'mine'], ['banished', 'theirs']]],
 ];
 export function parseCount(raw) {
   let text = String(raw || '').replace(/[.,]$/, '').trim();
+  // Secret Barrel: "for each card in their hand and for each card they control": both counted.
+  const both = text.match(/^(.+?) and for (?:each|every) (.+)$/i);
+  if (both) {
+    const a = parseCount(both[1]), b = parseCount(both[2]);
+    if (a && b && a.places && b.places && JSON.stringify(a.filter) === JSON.stringify(b.filter)) return { places: [...a.places, ...b.places], filter: a.filter, text };
+    return null;
+  }
   if (/^(?:Xyz )?Materials? attached to (?:it|this card)$/i.test(text)) return { self: 'materials', text };
   if (/^(?:[A-Z][\w'-]*(?:[ -][A-Z][\w'-]*)? )?Counters? on (?:it|this card)$/i.test(text)) return { self: 'counters', text };
   // Soul Charge: "for each monster Special Summoned by this effect": the cards the step before moved.
@@ -1153,6 +1160,8 @@ export function parseActions(card) {
   // reads as the current "Target 1 monster on the field; return that target to its owner's hand".
   text = text.replace(/\b([Ss])elect (\d|one|two|up to \d) ((?:(?!\band\b)[^.;:"]|"[^"]*")+?),? and (destroy|return|banish|send|add|change) (it|them)\b/g,
     (all, s, n, what, verb, it) => `${s === 'S' ? 'T' : 't'}arget ${n} ${what.replace(/ on (your opponent's|their) side of the field\b/i, ' your opponent controls').replace(/ on your side of the field\b/i, ' you control')}; ${verb} ${it === 'them' ? 'those targets' : 'that target'}`);
+  // "monster you currently control" (Magical Android): counted when the effect resolves, as always.
+  text = text.replace(/\b(you|your opponent) currently (control|controls)\b/gi, '$1 $2');
   text = text.replace(/\(from your (hand|GY|Graveyard)(?: or (?:GY|Graveyard|hand))?\)/gi, (m) => ` ⟨${/hand/i.test(m) ? 'hand' : ''}${/GY|Graveyard/i.test(m) ? 'gy' : ''}⟩ `)
     .replace(/\([^)]*\)/g, ' ').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim();
   // A Summon procedure ("Must first be Special Summoned (from your hand) by banishing 1 LIGHT and 1
