@@ -216,6 +216,7 @@ const EVENTS = {
   upkeepPaid: (by, e) => `${by} paid ${e.pay} LP to keep ${e.name}.`,
   upkeepDestroyed: (by, e) => `${e.name} was destroyed: ${by} didn't pay for it.`,
   selfDestroyed: (by, e) => (typeof e.name === 'string' && typeof e.why === 'string' ? `${e.name.slice(0, 80)} was destroyed: ${e.why.slice(0, 80)}.` : null),
+  upkeepSentHand: (by, e) => (typeof e.name === 'string' && Number.isInteger(e.n) ? `${by} sent their whole hand (${e.n} card${e.n === 1 ? '' : 's'}) to the Graveyard to keep ${e.name.slice(0, 80)}.` : null),
   upkeepSent: (by, e) => (typeof e.name === 'string' && typeof e.card === 'string' ? `${by} sent ${e.card.slice(0, 80)} from their hand to the Graveyard to keep ${e.name.slice(0, 80)}.` : null),
   upkeepRevealed: (by, e) => (typeof e.name === 'string' && typeof e.card === 'string' ? `${by} revealed ${e.card.slice(0, 80)} from their hand to keep ${e.name.slice(0, 80)}.` : null),
   upkeepTributed: (by, e) => (typeof e.name === 'string' && typeof e.card === 'string' ? `${by} Tributed ${e.card.slice(0, 80)} to keep ${e.name.slice(0, 80)}.` : null),

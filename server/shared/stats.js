@@ -99,6 +99,10 @@ function parseChange(text) {
 // One sentence of card text → an effect, or null.
 function parseSentence(sentence, card) {
   let s = sentence.trim();
+  // Chaos Necromancer (0 ATK): "The ATK of this card is the number of Monster Cards in your
+  // Graveyard x 300" is "This card gains 300 ATK for each ...".
+  const times = s.match(/^The (ATK|DEF|ATK and DEF) of this card (?:is|are|becomes?) (?:equal to )?the number of (.+?) (?:x|×) (\d+)\.?$/i);
+  if (times && isMonster(card) && Number(card[times[1] === 'DEF' ? 'def' : 'atk']) === 0) s = `This card gains ${times[3]} ${times[1]} for each ${times[2].replace(/s(?= in| on|$)/, '')}.`;
   // "Gains 500 ATK for each Dragon monster on the field and in the GY": the change counts that.
   let per = null;
   const forEach = s.match(/^(.*?\b(?:gains?|loses?)\s+\d+\s+(?:ATK\s*\/\s*DEF|ATK and DEF|ATK|DEF))\s+for (?:each|every) (.+?)\.?$/i);

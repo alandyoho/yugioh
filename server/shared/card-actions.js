@@ -139,6 +139,8 @@ export function countOf(spec, { mine, theirs, self, moved = 0 } = {}) {
 // ---- which cards: "1 Level 4 or lower Warrior monster", "all Spell and Trap Cards" ----
 // Returns { n, all, upTo, filter } or null if any word isn't understood.
 export function parseWhich(text) {
+  // Dragon Shrine: "send 1 more Dragon monster": "1 more" is 1.
+  text = String(text).replace(/^(\d+|an?|one) more\b/i, '$1');
   // "1 Ritual Monster or 1 Ritual Spell" (Manju of the Ten Thousand Hands): 1 card that is either.
   const either = String(text).replace(/\s+/g, ' ').trim().match(/^(1|an?|one) (.+?) or (?:1|an?|one) (.+)$/i);
   if (either) {
@@ -220,7 +222,7 @@ export function parseWhich(text) {
     [/ (Continuous|Counter|Normal) Trap(?: Cards?|s)? /i, 'trap'],
     [/ Spell(?: Cards?|s)? /i, 'spell'],
     [/ Trap(?: Cards?|s)? /i, 'trap'],
-    [/ (?:monsters?|Monsters?|monster\(s\)) /, 'monster'],
+    [/ (?:Monster Cards?|monsters?|Monsters?|monster\(s\)) /, 'monster'],
     [/ cards?\(?s?\)? | card\(s\) /i, 'card'],
   ];
   for (const [re, kind] of kinds) {
@@ -336,6 +338,8 @@ const fieldZones = (filter) => (filter.kind === 'monster' ? ['monsters'] : filte
 // duel screen and the bot give it as self.battled; candidates finds it on the field or in a GY.
 export const BATTLED = '⟦battled⟧';
 const battledPick = () => ({ battled: true, from: ['monsters'], side: 'theirs', filter: {}, n: 1, all: false, upTo: false });
+// "Target the attacking monster" (Sakuretsu Armor and the like): the attack in progress (self.attacker).
+const attackerPick = () => ({ attacker: true, target: true, from: ['monsters'], side: 'theirs', filter: {}, n: 1, all: false, upTo: false });
 function pickOf(text, defaults) {
   if (String(text).trim() === BATTLED) return battledPick();
   const p = place(text) || (defaults ? { ...defaults, rest: text } : null);
@@ -374,6 +378,14 @@ function statClause(c, target) {
     const w = who(m[1]); if (!w) return null;
     const n = Number(m[3]) * (/^lose/i.test(m[2]) ? -1 : 1); const st = stats(m[4]);
     return { do: 'stats', ...w, atk: st.atk ? n : 0, def: st.def ? n : 0, until: thisTurn };
+  }
+  // Limiter Removal: "Double the ATK of all Machine monsters you (currently) control, until the end
+  // of this turn".
+  if ((m = body.match(/^double the (ATK and DEF|ATK|DEF) of all ((?:face-up )?(?:[\w-]+ )?monsters (?:your opponent controls|you (?:currently )?control|on the field))(,? until the end of (?:this|the) turn)?$/i))) {
+    const pick = pickOf(`all ${m[2].replace(/ currently /, ' ')}`, { from: ['field'] });
+    if (!pick || !pick.all || !pick.from.every((z) => z === 'monsters')) return null;
+    const st = stats(m[1]);
+    return { do: 'stats', pick: { ...pick, filter: { ...pick.filter, faceUp: true } }, set: { ...(st.atk ? { atk: 'double' } : {}), ...(st.def ? { def: 'double' } : {}) }, until: !!m[3] };
   }
   // Elemental HERO Great Tornado: "Halve the ATK and DEF of all face-up monsters your opponent controls".
   if ((m = body.match(/^halve the (ATK and DEF|ATK|DEF) of all ((?:face-up )?monsters (?:your opponent controls|you control|on the field))$/i))) {
@@ -421,10 +433,13 @@ function clause(raw, target) {
   // "Destroy Spells/Traps on the field, up to the number of "HERO" monsters you control" (Elemental
   // HERO Stratos): up to as many as you have of those when the effect resolves (pick.countOf,
   // worked out by withCount).
-  let cm = c.match(/^(destroy|banish|return|send) (?:any number of )?(.+?),? up to the number of (.+?) you control((?:,? except this card)?)(.*)$/i);
+  // R - Righteous Justice: "Destroy Spell/Trap Cards equal to the number of "Elemental HERO" cards
+  // you control": as many as that, on the field.
+  let cm = c.match(/^(destroy|banish|return|send) (?:any number of )?(.+?),? (?:up to|equal to) the number of (.+?) you control((?:,? except this card)?)(.*)$/i);
   if (cm && !/^(?:it|them|those)/i.test(cm[2])) {
-    const w = parseWhich(`1 ${cm[3].replace(/\bmonsters\b/, 'monster').replace(/\bCards\b/, 'Card')}`);
-    const step = w && clause(`${cm[1]} up to 5 ${cm[2].replace(/^Spells\/Traps\b/i, 'Spell/Trap Cards')}${cm[4]}${cm[5]}`, target);
+    const w = parseWhich(`1 ${cm[3].replace(/\bmonsters\b/, 'monster').replace(/\bCards\b/, 'Card').replace(/\bcards\b/, 'card')}`);
+    const where = /\b(?:on the field|you control|your opponent controls|in |from )/i.test(cm[2]) ? '' : ' on the field';
+    const step = w && clause(`${cm[1]} up to 5 ${cm[2].replace(/^Spells\/Traps\b/i, 'Spell/Trap Cards')}${where}${cm[4]}${cm[5]}`, target);
     if (step && !Array.isArray(step) && step.pick && step.pick.upTo) return { ...step, pick: { ...step.pick, countOf: { filter: w.filter, text: cm[3] } } };
   }
   // Mask Change: "if it left the field by this effect, Special Summon 1 "Masked HERO" monster from
@@ -545,6 +560,20 @@ function plainClause(c, target) {
   }
   // Cardcar D: "then it becomes the End Phase".
   if (/^it becomes the End Phase(?: of this turn)?$/i.test(c)) return { do: 'toEndPhase' };
+  // Artifact Scythe: "Your opponent cannot Special Summon monsters from the Extra Deck for the rest
+  // of this turn"; Crimson Blader: "Your opponent cannot Normal or Special Summon Level 5 or higher
+  // monsters during their next turn" (duel.locks, checked by restrictions.js summonProblems).
+  if (/^your opponent cannot Special Summon(?: monsters)? from the Extra Deck(?: for the rest of (?:this|the) turn| this turn)$/i.test(c)) return { do: 'lockOpponent', kind: 'lockedNoExtraSpecial', when: 'thisTurn' };
+  if ((m = c.match(/^your opponent cannot Normal or Special Summon Level (\d+) or higher monsters during their next turn$/i))) return { do: 'lockOpponent', kind: 'lockedNoHighSummon', level: Number(m[1]), when: 'theirNext' };
+  if ((m = c.match(/^⟦atend:(destroyLast|eclipse)⟧$/))) return { do: 'atEnd', kind: m[1] };
+  // Caius the Shadow Monarch: "..., and if you do, inflict 1000 damage to your opponent if it is a DARK
+  // monster": only if the card the step before moved is one (step.ifLastIs).
+  if ((m = c.match(/^inflict (\d+) damage to your opponent if (?:it|that card|that monster) (?:is|was) an? (.+?)$/i))) {
+    const w = parseWhich(`1 ${/\b(?:monster|card)s?$/i.test(m[2]) ? m[2] : `${m[2]} card`}`);
+    return w && !w.all && !w.upTo ? { do: 'lp', who: 'opponent', amount: -Number(m[1]), ifLastIs: w.filter } : null;
+  }
+  // Offerings to the Doomed: "skip your next Draw Phase" (duel.skipDraws, shared/special-flips.js).
+  if (/^skip your next Draw Phase$/i.test(c)) return { do: 'skipDraw' };
   if (/^⟦wrong⟧$/.test(c)) return { do: 'coinWrong' };
   if (/^take damage equal to half the total ATK of the destroyed monsters$/i.test(c)) return { do: 'lp', who: 'me', amount: 0, equalTo: 'atk', sign: -1, ofAll: true, half: true };
   if ((m = c.match(/^toss ⟦coin:(\d+):(\d+)⟧$/))) return { do: 'coin', times: Number(m[1]), atLeast: Number(m[2]) };
@@ -889,7 +918,9 @@ function plainClause(c, target) {
   }
   // "inflict 500 damage to its controller" after a target on one side of the field.
   if ((m = c.match(/^inflict (\d+) damage to (?:its|that target's|that card's|that monster's) controller$/i))) {
-    if (!target || !['mine', 'theirs'].includes(target.side)) return null;
+    if (!target) return null;
+    // Stamping Destruction: a target on either side; whoever controlled it (withCount, at the time).
+    if (!['mine', 'theirs'].includes(target.side)) return { do: 'lp', who: 'controllerOfLast', amount: -Number(m[1]) };
     return { do: 'lp', who: target.side === 'mine' ? 'me' : 'opponent', amount: -Number(m[1]) };
   }
   // Thor, Lord of the Aesir: "negate the effects of all face-up monsters your opponent controls,
@@ -950,6 +981,7 @@ export function fusionMaterials(card) {
 function targetOf(raw) {
   const m = raw.replace(/^(?:you can|then)\s+/i, '').match(/^(?:target|activate (?:this card )?by targeting|select) (.+?)$/i);
   if (!m) return null;
+  if (/^(?:the|that) attacking monster$/i.test(m[1])) return attackerPick();
   const two = m[1].match(/^(1 (?:card|monster) you control) and (1 (?:card|monster) your opponent controls)$/i);
   if (two) {
     const a = pickOf(two[1], null), b = pickOf(two[2], null);
@@ -972,6 +1004,16 @@ function targetOf(raw) {
 // A clause after "and if you do" starts with IF_DONE: its steps only happen if the step before
 // did something (step.ifDone; the duel screen and the bot skip it when nothing moved).
 const IF_DONE = '⟦ifdone⟧ ';
+// Dragon Shrine: "..., then, if that monster in your GY is a Dragon Normal Monster, you can ...":
+// the next step only if the card the step before moved matches (step.ifLastIs; the duel screen and
+// the bot skip it otherwise).
+const IF_LAST = /^⟦iflast:([^⟧]+)⟧\s*/;
+function ifLastOf(piece) {
+  const m = piece.match(IF_LAST);
+  if (!m) return { piece, ifLastIs: null };
+  const w = parseWhich(`1 ${m[1]}`);
+  return { piece: piece.slice(m[0].length), ifLastIs: w && !w.all && !w.upTo ? w.filter : false };
+}
 // "You can ..." inside an effect: a ⟦may⟧ bullet, or "..., then you can draw 1 card" after its first
 // part. Returns the clause without it and whether it's optional.
 const MAY = /^(?:then,?\s+|and\s+|also,?\s+)?you can\s+/i;
@@ -994,7 +1036,11 @@ const splitClauses = (s) => s
   .replace(/,\s+to target\s+|(?<=\bmaterials? you control)\s+to target\s+|\s+to target\s+(?=(?:\d|an?|one|two|three|up to)\s)/i, '; target ')
   // Daigusto Phoenix: "detach 1 Xyz Material from this card to target 1 face-up WIND monster";
   // Ice Princess Zereort: "detach 1 Xyz Material from this card, then target 1 face-up monster".
-  .replace(/^((?:⟦may⟧\s*)?(?:you can )?detach \S+ (?:Xyz )?materials? from this card)(?: to|, then) target\s+/i, '$1; target ').replace(/,? and if (?:you do|it does|they do),?\s+/gi, `; ${IF_DONE}`)
+  .replace(/^((?:⟦may⟧\s*)?(?:you can )?detach \S+ (?:Xyz )?materials? from this card)(?: to|, then) target\s+/i, '$1; target ')
+  // Number 22: Zombiestein: "detach 1 Xyz Material from this card and send 1 card from your hand to the
+  // Graveyard": two costs.
+  .replace(/^((?:⟦may⟧\s*)?(?:you can )?detach \S+ (?:Xyz )?materials? from this card) and (?=(?:send|discard|banish|Tribute|pay) )/i, '$1; ').replace(/,? and if (?:you do|it does|they do),?\s+/gi, `; ${IF_DONE}`)
+  .replace(/,? then,? if (?:that monster|that card|the sent monster|it)(?: in your (?:GY|Graveyard))? is an? ([^,]+?),\s+(?=you can\b)/gi, '; ⟦iflast:$1⟧ ')
   .split(/;\s*|,? then\s+|,? also,?\s+(?:after that,?\s+)?/i).map((x) => x.trim()).filter(Boolean);
 
 // Adds a clause's steps. An amount "equal to its ATK" needs a card chosen earlier in the effect,
@@ -1184,7 +1230,7 @@ export function colonTrigger(sentence) {
     .replace(/^((?:When|If) this card inflicts (?:Battle Damage|battle damage) to (?:your opponent's Life Points|your opponent)(?: (?:by|with) a direct attack| by direct attack)?), (?!you can\b)(.)/i, (all, head, c) => `${head}: ${c.toUpperCase()}`).replace(/^((?:When|If) this card is (?:destroyed|sent to the (?:GY|Graveyard))[^,:;"]*?), (?!you can\b)(?=(?:inflict|destroy|draw|special summon|add|target|select|return|send|banish|gain|place|shuffle|take|both|each|your opponent|change)\b)(.)/i, (all, head, c) => `${head}: ${c.toUpperCase()}`);
 }
 // The fields an effect keeps from triggerOf's answer.
-export const triggerFields = (when) => (when ? Object.fromEntries(Object.entries(when).filter(([k, v]) => v && ['trigger', 'how', 'fromField', 'cause', 'byOpponent', 'fromHand', 'fromDeck', 'direct', 'race', 'phase', 'turn', 'killed', 'battledThisTurn', 'selfNormal', 'noNormal', 'attacked', 'races', 'survived', 'onMonster'].includes(k))) : {});
+export const triggerFields = (when) => (when ? Object.fromEntries(Object.entries(when).filter(([k, v]) => v && ['trigger', 'how', 'theirTurn', 'fromField', 'cause', 'byOpponent', 'fromHand', 'fromDeck', 'direct', 'race', 'phase', 'turn', 'killed', 'battledThisTurn', 'selfNormal', 'noNormal', 'attacked', 'races', 'survived', 'onMonster'].includes(k))) : {});
 // "When this face-up card on the field is sent to the Graveyard (unless it was attacked while
 // face-down and destroyed by battle), you can draw 1 card" (Poison Draw Frog, Vylon Segment,
 // Castle of Dragon Souls): read as "When this card is sent from the field to the Graveyard: ...".
@@ -1252,9 +1298,10 @@ export function triggerOf(sentence) {
   if ((m = s.match(/^(?:When|If) this card inflicts (?:Battle Damage|battle damage) to (?:your opponent|your opponent's Life Points)( (?:by|with) a direct attack| by direct attack)?(?::|, (?!you can\b))/i))) {
     return { trigger: 'battleDamage', ...(m[1] ? { direct: true } : {}) };
   }
-  if ((m = s.match(/^(?:When|If) this card is (Normal or Special|Normal or Flip|Normal|Special|Flip|Synchro|Xyz|Fusion|Ritual|Tribute) Summoned(?: successfully)?:/i))) {
+  // Artifact Scythe: "If this card is Special Summoned during your opponent's turn:" (theirTurn).
+  if ((m = s.match(/^(?:When|If) this card is (Normal or Special|Normal or Flip|Normal|Special|Flip|Synchro|Xyz|Fusion|Ritual|Tribute) Summoned(?: successfully)?( during your opponent's turn)?:/i))) {
     const how = { 'normal or special': 'any', 'normal or flip': 'normalOrFlip' }[m[1].toLowerCase()] || m[1].toLowerCase();
-    return { trigger: 'summoned', how };
+    return { trigger: 'summoned', how, ...(m[2] ? { theirTurn: true } : {}) };
   }
   // Swap Frog: "When this card is Summoned:" is any Summon, Flip Summons included.
   if (/^(?:When|If) this card is Summoned(?: successfully)?:/i.test(s)) return { trigger: 'summoned', how: 'all' };
@@ -1496,7 +1543,17 @@ export function parseActions(card) {
   // The older wording of a trigger, with a comma ("When this card is flipped face-up, select 1 card
   // on the field", "When this card is sent to the Graveyard, increase your Life Points by 1000
   // points"): read as the colon wording ("When this card is flipped face-up: Select ...").
+  // "all monsters your opponent currently controls", "you currently control": the same.
+  text = text.replace(/\b(you|your opponent) currently (controls?)\b/g, '$1 $2').replace(/\bcurrently on the field\b/g, 'on the field');
   text = text.replace(OLD_TRIGGER, (all, lead, when, can, first) => `${lead}${when}: ${can ? 'You can ' : ''}${can ? first : first.toUpperCase()}`);
+  // Limiter Removal: "... until the end of this turn. During the End Phase of this turn, destroy those
+  // monsters." Book of Eclipse: "... During the End Phase of this turn, change as many face-down
+  // Defense Position monsters your opponent controls as possible to face-up Defense Position, then
+  // your opponent draws cards equal to the number ...". The same effect's last step: done at the
+  // End Phase (do: 'atEnd', duel.atEnd, server/src/rules.js).
+  text = text
+    .replace(/\.\s+During the End Phase of this turn, destroy (?:those|these|them|that|the) monsters?\./g, '; ⟦atend:destroyLast⟧.')
+    .replace(/\.\s+During the End Phase of this turn, change as many face-down Defense Position monsters your opponent controls as possible to face-up Defense Position, then your opponent draws cards equal to the number of (?:monsters|cards) changed (?:to )?face-up (?:by this effect|this way)\./g, '; ⟦atend:eclipse⟧.');
   // A Summon procedure ("Must first be Special Summoned (from your hand) by banishing 1 LIGHT and 1
   // DARK monster from your GY", Chaos Sorcerer): read as the monster's own effect from the hand.
   // "Cannot be Normal Summoned/Set" stays for the Summon checks.
@@ -1602,7 +1659,9 @@ export function parseActions(card) {
     let target = null;
     const got = [...extraCosts];
     const clauses = splitClauses(body).filter((x) => !CHOOSE.test(x));
-    for (const [pieceIndex, piece] of clauses.entries()) {
+    for (const [pieceIndex, lastPiece] of clauses.entries()) {
+      const { piece, ifLastIs } = ifLastOf(lastPiece);
+      if (ifLastIs === false) return null;
       const ifDone = piece.startsWith(IF_DONE.trim());
       const { raw, optional } = optionalPart(ifDone ? piece.slice(IF_DONE.trim().length).trim() : piece, pieceIndex);
       const t = targetOf(raw);
@@ -1611,6 +1670,7 @@ export function parseActions(card) {
       if (!made) return null;
       let step = ifDone ? (Array.isArray(made) ? made.map((x, i) => (i === 0 ? { ...x, ifDone: true } : x)) : { ...made, ifDone: true }) : made;
       if (optional) step = markOptional(step);
+      if (ifLastIs) step = Array.isArray(step) ? step.map((x, i) => (i === 0 ? { ...x, ifLastIs } : x)) : { ...step, ifLastIs };
       if (!addSteps(got, step, target)) return null;
     }
     return { steps: got, note: restriction ? restriction.charAt(0).toUpperCase() + restriction.slice(1) : null };
@@ -1829,7 +1889,9 @@ export function parseActions(card) {
     let target = null;
     const got = [];
     let ok = clauses.length > 0;
-    for (const [n, piece] of clauses.entries()) {
+    for (const [n, lastPiece] of clauses.entries()) {
+      const { piece, ifLastIs } = ifLastOf(lastPiece);
+      if (ifLastIs === false) { ok = false; break; }
       const ifDone = piece.startsWith(IF_DONE.trim());
       const { raw, optional } = optionalPart(ifDone ? piece.slice(IF_DONE.trim().length).trim() : piece, n);
       const t = targetOf(raw);
@@ -1837,6 +1899,7 @@ export function parseActions(card) {
       const made = clause(raw, target);
       let step = made && ifDone ? (Array.isArray(made) ? made.map((x, i) => (i === 0 ? { ...x, ifDone: true } : x)) : { ...made, ifDone: true }) : made;
       if (step && optional) step = markOptional(step);
+      if (step && ifLastIs) step = Array.isArray(step) ? step.map((x, i) => (i === 0 ? { ...x, ifLastIs } : x)) : { ...step, ifLastIs };
       const before = got.length;
       if (!step || !addSteps(got, step, target)) { ok = false; break; }
       if (n < costClauses) for (const one of got.slice(before)) if (one.do === 'move' && one.pick && one.pick.side === 'mine' && !one.pick.target) one.cost = true;
@@ -1963,6 +2026,7 @@ export function parseActions(card) {
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 function describeWhich(pick) {
   if (pick.battled) return 'the monster it battled';
+  if (pick.attacker) return 'the attacking monster';
   if (pick.random) return `${pick.n || 1} random card${(pick.n || 1) > 1 ? 's' : ''}`;
   const f = pick.filter;
   // "1 Ritual Monster or 1 Ritual Spell": each one in words.
@@ -2008,7 +2072,7 @@ function describeWhich(pick) {
 }
 const ZONE_WORDS = { deck: 'Deck', extraDeck: 'Extra Deck', hand: 'hand', graveyard: 'graveyard', banished: 'banished cards', monsters: 'field', spelltraps: 'field' };
 function describeFrom(pick) {
-  if (pick.battled) return '';
+  if (pick.battled || pick.attacker) return '';
   if (pick.attributeOfLast) return `${describeFrom({ ...pick, attributeOfLast: false })} with the same Attribute as the sent monster`;
   // Hero Blast: after where it is.
   if (pick.atkOfLast) return `${describeFrom({ ...pick, atkOfLast: false })} with ATK up to that card's`;
@@ -2024,6 +2088,9 @@ function describeStepOnly(step) {
   if (step.do === 'lp' && step.ofAll) return `${step.who === 'me' ? 'Take' : 'Your opponent takes'} damage equal to ${step.half ? 'half ' : ''}the total ATK of the destroyed monsters`;
   if (step.do === 'protect') return `${step.pick && step.pick.self ? 'This card' : `${describeWhich(step.pick)} ${describeFrom(step.pick)}`} can't be destroyed by ${[step.battle && 'battle', step.effects && 'card effects'].filter(Boolean).join(' or ')} this turn`;
   if (step.do === 'toEndPhase') return 'It becomes the End Phase';
+  if (step.do === 'skipDraw') return 'Skip your next Draw Phase';
+  if (step.do === 'atEnd') return step.kind === 'destroyLast' ? 'During the End Phase, destroy those monsters' : 'During the End Phase, your opponent\'s face-down Defense Position monsters are changed face-up, and they draw 1 card for each';
+  if (step.do === 'lockOpponent') return step.kind === 'lockedNoExtraSpecial' ? 'Your opponent cannot Special Summon from the Extra Deck this turn' : `Your opponent cannot Normal or Special Summon Level ${step.level} or higher monsters during their next turn`;
   if (step.do === 'comeBack') return `This card comes back to the field in ${step.position === 'defense' ? 'Defense' : 'Attack'} Position in your next Standby Phase`;
   if (step.do === 'coin') return `Toss a coin${step.times > 1 ? ` ${step.times} times` : ''} (${step.times === 1 ? 'heads' : `${step.atLeast} or more heads`} goes on)${step.result ? `: ${step.result}` : ''}`;
   if (step.do === 'die') return `Roll a die (a ${step.unless.join(' or ')} stops it)${step.result ? `: ${step.result}` : ''}`;
@@ -2055,7 +2122,7 @@ function describePlain(step) {
   }
   if (step.do === 'stats') {
     const whom = step.pick ? `${describeWhich(step.pick)} ${describeFrom(step.pick)}` : 'this card';
-    const half = (v) => (v === 'half' ? 'half its current' : v === 'halfOriginal' ? 'half its original' : v);
+    const half = (v) => (v === 'half' ? 'half its current' : v === 'double' ? 'double its current' : v === 'halfOriginal' ? 'half its original' : v);
     const change = step.set
       ? Object.entries(step.set).map(([k, v]) => `${k.toUpperCase()} becomes ${half(v)}${typeof v === 'string' ? ` ${k.toUpperCase()}` : ''}`).join(', ')
       : [step.atk && step.def && step.atk === step.def ? `${step.atk > 0 ? 'gains' : 'loses'} ${Math.abs(step.atk)} ATK and DEF`
@@ -2098,6 +2165,7 @@ function describeSimple(step) {
   if (step.do === 'mill') return `Send the top ${plural(step.n, 'card')} of your Deck to the graveyard`;
   if (step.do === 'lp') {
     if (step.amount === 'half') return 'Pay half your LP';
+    if (step.who === 'controllerOfLast') return `Inflict ${-step.amount} damage to its controller`;
     const who = step.who === 'me' ? 'You' : 'Your opponent';
     return step.amount >= 0 ? `${who} ${step.who === 'me' ? 'gain' : 'gains'} ${step.amount} LP` : step.who === 'opponent' ? `Inflict ${-step.amount} damage to your opponent` : !step.cost ? `You lose ${-step.amount} LP` : `Pay ${-step.amount} LP`;
   }
@@ -2150,16 +2218,17 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
   const pick = step.pick;
   if (!pick) return [];
   if (pick.self) return self ? [{ key: 'self', card: self.card, side: self.side, zone: self.zone, index: self.index }] : [];
-  // The monster this card battled (self.battled, from findTriggers), wherever it is now.
-  if (pick.battled) {
-    const b = self && self.battled;
+  // The monster this card battled (self.battled, from findTriggers), wherever it is now; "the
+  // attacking monster" (self.attacker, the attack in progress).
+  if (pick.battled || pick.attacker) {
+    const b = self && (pick.attacker ? self.attacker : self.battled);
     if (!b) return [];
     const board = b.side === 'mine' ? mine : theirs;
     const row = b.zone === 'monsters' ? board && board.m1 : b.zone === 'graveyard' ? board && board.graveyard : null;
     const here = row && (b.zone === 'monsters' ? cardIn(row[b.index]) : row[b.index]);
     if (!here || here.id !== b.id || (b.zone === 'monsters' && !exists(here))) return [];
     if (b.zone === 'monsters' && !step.cost && isUnaffected(here, { by: source, own: board, other: b.side === 'mine' ? theirs : mine })) return [];
-    return [{ key: `battled:${b.zone}:${b.index}`, card: here, side: b.side, zone: b.zone, index: b.index }];
+    return [{ key: `${pick.attacker ? 'attacker' : 'battled'}:${b.zone}:${b.index}`, card: here, side: b.side, zone: b.zone, index: b.index }];
   }
   // "1 random card from their hand": chosen at random.
   if (pick.random) {
@@ -2233,7 +2302,7 @@ export const GIVE_UP_DRAW = /During your Draw Phase, if this card is in your (?:
 // Bad Reaction to Simochi: "any effect that would make your opponent gain Life Points inflicts the
 // same amount of damage instead." gained is the LP change for the player on side (mine or theirs);
 // the other side's face-up Simochi turns a gain into the same damage.
-export const SIMOCHI = /any effect that would make your opponent gain Life Points inflicts the same amount of damage instead/i;
+export const SIMOCHI = /any effect that would make your opponent gain Life Points inflicts the same amount of damage instead|any effect of increasing your opponent's Life Points is changed to inflict the same amount of points in damage to your opponent's Life Points/i;
 export function lpChange(amount, side, boards) {
   if (!(amount > 0)) return amount;
   const other = side === 'mine' ? boards.theirs : boards.mine;
@@ -2326,7 +2395,7 @@ function changeStats(card, step, turn) {
   const when = step.until ? (turn || true) : null;
   if (step.set) {
     const now = (k) => statNow(card, k, when);
-    const value = (k, v) => (v === 'half' ? Math.ceil(now(k) / 2) : v === 'halfOriginal' ? Math.ceil((Number(card[k]) || 0) / 2) : Number(v) || 0);
+    const value = (k, v) => (v === 'half' ? Math.ceil(now(k) / 2) : v === 'double' ? now(k) * 2 : v === 'halfOriginal' ? Math.ceil((Number(card[k]) || 0) / 2) : Number(v) || 0);
     const set = { ...(card.setStats || {}), turn: when };
     for (const [k, v] of Object.entries(step.set)) set[k] = value(k, v);
     return { ...card, setStats: set };
@@ -2780,6 +2849,11 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0) {
   if (step && step.pick && step.pick.atkOfLast) {
     const before = lastPicks[0] && lastPicks[0].card;
     step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, atkMax: before ? Number(before.atk) || 0 : -1 } } };
+  }
+  // "inflict 500 damage to its controller" (Stamping Destruction): the side of the card picked before.
+  if (step && step.do === 'lp' && step.who === 'controllerOfLast') {
+    const before = lastPicks[0];
+    step = before ? { ...step, who: before.side === 'theirs' ? 'opponent' : 'me' } : { ...step, who: 'opponent', amount: 0 };
   }
   const of = step && step.pick && step.pick.countOf;
   if (!of) return step;

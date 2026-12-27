@@ -21,11 +21,11 @@ import { findSummonResponses, paySummonResponse, summonLink } from '../shared/su
 import { findActivationResponses, payResponse, linkFor, activationKind, unanswerable, discardFits } from '../shared/activation-responses.js';
 import { lockedOut } from '../shared/lockdown.js';
 import { resolveUpkeep, upkeepOptions } from '../shared/upkeep.js';
-import { phaseProblem, summonProblems, monsterEffectsBlocked } from '../shared/restrictions.js';
+import { phaseProblem, summonProblems, monsterEffectsBlocked, opponentLock } from '../shared/restrictions.js';
 import { lockProblems, effectActions, NAME_LOCK } from '../shared/turn-locks.js';
 import { HAND_TRAPS, handTrapEffect, handTrapProblem, handTrapLock, maxxDraws } from '../shared/hand-traps.js';
 import { choiceFor, swappable } from '../shared/creature-swap.js';
-import { namedMaterials, VIRUS_TRIBUTE, virusTributes, skipsDraw, extraNormalSummon } from '../shared/special-flips.js';
+import { namedMaterials, VIRUS_TRIBUTE, virusTributes, skipsDraw, extraNormalSummon, skipNextDraw } from '../shared/special-flips.js';
 import { SLOTS, atk, battle, chooseSummon, chooseExtraSummon, chooseRitual, usableEffect, planEffect, runEffect, chooseAttack, choosePositionChanges } from './bot-brain.js';
 import { withCurrentStats, battleStats } from '../shared/stats.js';
 import { findBattleTricks, useBattleTrick } from '../shared/battle-tricks.js';
@@ -734,6 +734,9 @@ async function carryOut(card, effect, self, me) {
   if (r.powerBond && duel) fields['duel.powerBond'] = [...(duel.powerBond || []).filter((x) => x && x.turn >= duel.turn), { user: BOT, turn: duel.turn, damage: r.powerBond }];
   // Cardcar D: the turn goes straight to the End Phase.
   if (duel && r.toEndPhase && duel.turnPlayer === BOT) { fields['duel.phase'] = 'end'; fields['duel.pendingAttack'] = null; }
+  if (duel && r.skipDraw) fields['duel.skipDraws'] = skipNextDraw(duel, BOT).skipDraws;
+  if (duel && r.atEnd && r.atEnd.length) fields['duel.atEnd'] = [...(duel.atEnd || []).filter((x) => x && x.turn >= duel.turn), ...r.atEnd.map((x) => ({ user: BOT, turn: duel.turn, ...x, source: card.name }))];
+  if (duel && r.lockOpponent && r.lockOpponent.length) fields['duel.locks'] = [...(duel.locks || []).filter((l) => l && l.turn >= duel.turn), ...r.lockOpponent.map((st) => opponentLock(duel, st, { opponent: latest.host, source: card.name }))];
   // Krebons, Battle Fader: the attack stops; the Battle Phase ends.
   if (duel && (r.stopAttack || r.endBattle) && duel.pendingAttack) { fields['duel.pendingAttack'] = null; fields['duel.event'] = [fields['duel.event'], { by: BOT, kind: 'stopped' }]; }
   if (duel && r.endBattle && duel.phase === 'battle') fields['duel.phase'] = 'main2';
@@ -956,7 +959,7 @@ async function playTurn(duel) {
 
   // Battle Phase (none on turn 1): the next attack worth making, until there's none. Each attack
   // waits, with no time limit, for the host to answer it.
-  if (!firstTurn && !phaseProblem('battle', latest.duel, BOT)) {
+  if (!firstTurn && !phaseProblem('battle', latest.duel, BOT, [latest.guestBoard, latest.hostBoard])) {
     await phase('battle');
     for (let n = 0; n < 5 && !over() && !roomGone && latest.duel.phase === 'battle'; n++) {
       if ((latest.hostBoard.lifePoints ?? 8000) <= 0) break;
@@ -1021,7 +1024,7 @@ async function payUpkeep() {
     if (entry.costs) {
       const self = ((board[entry.row] || [])[entry.index] || {});
       const strength = (c) => Number(c && c.atk) || 0;
-      for (const kind of ['reveal', 'send', 'tribute']) {
+      for (const kind of ['reveal', 'send', 'tribute', 'sendHand']) {
         const cost = entry.costs.find((c) => c.kind === kind);
         const options = cost ? upkeepOptions(board, entry, cost) : [];
         if (kind === 'tribute') options.sort((a, b) => strength(a.card) - strength(b.card));

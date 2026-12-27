@@ -47,6 +47,10 @@ export function turnLocksOf(card) {
   for (const s of card.desc.replace(/\s+/g, ' ').split(/(?<=\.)\s+/)) {
     // "This card cannot attack the turn this effect is activated." (Black Luster Soldier)
     if (/^This card cannot attack (?:the turn|during the turn)/i.test(s)) { out.push({ kind: 'selfNoAttack', when: 'activate' }); continue; }
+    // Burst Stream of Destruction: '"Blue-Eyes White Dragon" you control cannot attack the turn you
+    // activate this card.': your monsters with that name, that turn.
+    const named = s.match(/^"([^"]+)" you control cannot (?:declare an )?attack (?:the turn|during the turn) you activate this card\.?$/i);
+    if (named) { out.push({ kind: 'namedNoAttack', when: 'activate', names: [named[1]] }); continue; }
     const m = s.match(/\byou cannot (.+?)(?:\.|$)/i);
     if (!m) continue;
     // The action is what comes before "the turn ..." (Lava Golem: "Normal Summon/Set the turn you Special Summon this card").
@@ -162,7 +166,7 @@ export function applyTurnRecord(previous, next) {
   const lockFrom = (card, user, when) => {
     for (const l of turnLocksOf(card)) {
       if (l.when !== when && !(when === 'activate' && l.when === 'after')) continue;
-      if (l.kind === 'selfNoAttack') continue;
+      if (l.kind === 'selfNoAttack' || l.kind === 'namedNoAttack') continue;
       const lock = { by: user, turn, kind: l.kind, source: card.name, ...(l.except ? { except: l.except } : {}) };
       const same = (x) => x && x.by === lock.by && x.turn === turn && x.kind === lock.kind && x.source === lock.source;
       if (!locks.some(same) && !added.some(same)) added.push(lock);
@@ -176,6 +180,11 @@ export function applyTurnRecord(previous, next) {
     lockFrom(card, user, 'activate');
     if (turnLocksOf(card).some((l) => l.kind === 'selfNoAttack') && board) {
       const m1 = (next[board].m1 || []).map((slot) => { const c = cardIn(slot); return c && c.exists && c.id === card.id ? { ...c, noAttackTurn: turn } : slot; });
+      next = { ...next, [board]: { ...next[board], m1 } };
+    }
+    const names = turnLocksOf(card).filter((l) => l.kind === 'namedNoAttack').flatMap((l) => l.names);
+    if (names.length && board) {
+      const m1 = (next[board].m1 || []).map((slot) => { const c = cardIn(slot); return c && c.exists && names.includes(c.name) ? { ...c, noAttackTurn: turn } : slot; });
       next = { ...next, [board]: { ...next[board], m1 } };
     }
   };

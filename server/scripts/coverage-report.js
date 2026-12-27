@@ -34,6 +34,9 @@ import { DEFENSE_AFTER_ATTACK, TO_ATTACK_WHEN_ATTACKED, ATTACK_LOCK, END_SWEEP, 
 import { LEVEL_WHILE_DEFENSE, FIELD_BARRIER, GIVE_UP_DRAW, BANISH_LOCKS, SPELL_SHIELD, SIMOCHI } from '../shared/card-actions.js';
 // Rules the duel screen and the server carry out from the card's own text (Double Coston, Road
 // Synchron, Shine Knight, Goblin Attack Force).
+const NAMED_NO_ATTACK = /^"[^"]+" you control cannot (?:declare an )?attack (?:the turn|during the turn) you activate this card\.?$/i; // shared/turn-locks.js namedNoAttack
+const NO_BATTLE_IN_DEFENSE = /^While this card is in (?:face-up )?Defense Position, your opponent cannot conduct their Battle Phase\.?$/i; // shared/restrictions.js phaseProblem
+const NECROSHADE = /^Once, while this card is in the Graveyard, 1 Level 5 or higher "Elemental HERO" monster you Normal Summon can be Summoned without Tributing\.?$/i; // src/utils/tribute.js necroshadeIndex
 const DEFENSE_SELF_DESTROY = /^If this card is in face-up Defense Position, destroy (?:it|this card)\.?$/i; // src/rules.js applyDefenseSelfDestroy
 const TRIBUTE_COUNT = /^This card cannot be Normal Summoned or Set except by Tributing (?:\d|one|two|three) monsters\.?$/i; // src/utils/tribute.js tributesNeeded
 const TWO_TRIBUTES = /can be treated as 2 Tributes for the Tribute Summon of an? (?:DARK|LIGHT|WATER|FIRE|EARTH|WIND|[A-Z][a-z-]+?)(?:-Type)? monster/i;
@@ -121,7 +124,8 @@ export function coverageOf(card) {
   const { kind, sub } = kindOf(card);
   const desc = card.desc || '';
   const base = { id: card.id, name: card.name, kind, sub, views: card.misc_info?.[0]?.views || 0, text: desc };
-  if (kind === 'Normal Monster' || (kind === 'Extra Deck monster' && !/Effect/.test(card.type) && !/ ● |:|;/.test(desc.split(/\n/).slice(1).join(' ')))) {
+  // A Normal Monster's frame (Flamvell Guard, a Normal Tuner; Labradorite Dragon): flavor text.
+  if (kind === 'Normal Monster' || card.frameType === 'normal' || (kind === 'Extra Deck monster' && !/Effect/.test(card.type) && !/ ● |:|;/.test(desc.split(/\n/).slice(1).join(' ')))) {
     return { ...base, status: 'none', handled: [], left: [], reason: '' };
   }
   const handled = [];
@@ -153,6 +157,9 @@ export function coverageOf(card) {
   // Restrictions the attack, battle and Summon checks enforce (shared/restrictions.js).
   const hasRules = (c) => { const r = rulesOf(c); return Object.keys(r.always || {}).length > 0 || (r.conditional || []).length > 0; };
   if (hasRules(card)) handled.push('Its restrictions are enforced by the duel checks');
+  // Gemini monsters: the second Normal Summon that makes it an Effect Monster (the duel screen).
+  if (/Monster/.test(card.type || '') && /(?:^|\.\s+|\n)This card is treated as (?:a|an) Normal Monster while face-up on the field or in the (?:GY|Graveyard)\./i.test(desc)) handled.push('Its Gemini Summon is offered by the duel screen');
+  if (NECROSHADE.test(desc.trim())) handled.push('Lets a Level 5+ Elemental HERO be Normal Summoned without Tributing, once');
   if (SENT_END_OF_SUMMON_TURN.test(desc)) handled.push('Goes to the graveyard in the End Phase of its Summon turn, by the server');
   if (DEFENSE_DESTROYS_BOTH.test(desc)) handled.push('Is destroyed with its monster once that monster is in Defense Position, by the server');
   if (/(?:^|\.\s+)Field Spell Cards on the field cannot be destroyed\./.test(desc)) handled.push("Field Spells can't be destroyed while it's face-up");
@@ -230,7 +237,10 @@ export function coverageOf(card) {
     // Rules the whole card's reading uses: counter costs for its bullets, the Gemini reminder,
     // "once while this card is face-up", Tokens that can't be Tributed.
     if (removesCounters && /^You can remove (?:any number of )?.*Counters? from .* to activate/i.test(s)) return true;
-    if (actions.effects.length && /^(?:This card is treated as (?:a|an) Normal Monster while face-up|While this card is (?:a Normal Monster|face-up) on the field, you can Normal Summon it)/i.test(s)) return true;
+    // Limiter Removal, Book of Eclipse: the delayed End Phase part, read into the effect (do: 'atEnd').
+    if (actions.effects.some((e) => e.steps.some((st) => st.do === 'atEnd')) && /^During the End Phase of this turn, /i.test(s)) return true;
+    // The Gemini reminder: the Gemini Summon itself is carried out (isGemini, the duel screen).
+    if (/^(?:This card is treated as (?:a|an) Normal Monster while face-up|While this card is (?:a Normal Monster|face-up) on the field, you can Normal Summon it)/i.test(s)) return true;
     if (actions.effects.some((e) => e.whileUp) && /once while this card is face-up on the field\.?$/i.test(s)) return true;
     if (actions.effects.some((e) => e.steps.some((st) => st.noTributeSummon)) && /cannot be Tributed for a Tribute Summon/i.test(s)) return true;
     if (/^Negate the effects of all face-up monsters while they are face-up on the field/i.test(s)) return true;
@@ -269,7 +279,7 @@ export function coverageOf(card) {
     // Call of the Haunted, Limit Reverse: the tie to the summoned monster (step.bond).
     if (actions.effects.some((e) => e.steps.some((st) => st.bond)) && /^When (?:this card leaves the field|this card is destroyed|the target is destroyed|that monster is destroyed|the target leaves the field|that monster leaves the field), destroy (?:the target|that monster|this card|it)\.?$/i.test(s)) return true;
     if (BANISH_LOCKS.some(([re]) => re.test(s)) || SPELL_SHIELD.test(s) || SIMOCHI.test(s) || /^Monsters your opponent controls cannot change their battle positions\.?$/i.test(s) || /^This card cannot activate the following effects the turn it is Special Summoned\.?$/i.test(s)) return true;
-    if ([TWO_TRIBUTES, TRIBUTE_COUNT, DEFENSE_SELF_DESTROY, SYNCHRO_LEVEL_DOWN, LEVEL_WHILE_DEFENSE, POSITION_LOCK_NEXT_TURN, LEVEL_UP_AFTER_ATTACK, SENT_END_OF_SUMMON_TURN, DEFENSE_DESTROYS_BOTH, FIELD_BARRIER, GIVE_UP_DRAW].some((re) => re.test(s))) return true;
+    if ([TWO_TRIBUTES, TRIBUTE_COUNT, DEFENSE_SELF_DESTROY, NECROSHADE, NAMED_NO_ATTACK, NO_BATTLE_IN_DEFENSE, SYNCHRO_LEVEL_DOWN, LEVEL_WHILE_DEFENSE, POSITION_LOCK_NEXT_TURN, LEVEL_UP_AFTER_ATTACK, SENT_END_OF_SUMMON_TURN, DEFENSE_DESTROYS_BOTH, FIELD_BARRIER, GIVE_UP_DRAW].some((re) => re.test(s))) return true;
     if (endPhaseReturn({ desc: s }) === 'opponent') return true;
     // The server's end-of-Battle-Phase rule (src/rules.js CLEARS_AFTER_BATTLE).
     if (/^At the end of the Battle Phase, if this card battled, remove all [A-Za-z -]*Counters? (?:on|from) (?:it|this card)\.?$/i.test(s)) return true;

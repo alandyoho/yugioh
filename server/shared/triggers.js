@@ -99,7 +99,11 @@ export function findTriggers(before, after, { me, board }) {
   const found = [];
   const mine = (card) => !card.user || card.user === me;
   const add = (card, trigger, self, what, test = () => true) => {
-    for (const effect of triggeredEffects(card, trigger)) if (test(effect)) found.push({ card, effect, self: { side: 'mine', ...self, id: card.id, card }, what });
+    for (const effect of triggeredEffects(card, trigger)) {
+      // Artifact Scythe: "... during your opponent's turn:" only then.
+      if (effect.theirTurn && after.duel.turnPlayer === me) continue;
+      if (test(effect)) found.push({ card, effect, self: { side: 'mine', ...self, id: card.id, card }, what });
+    }
   };
   // The attack this update finished, and the monster on the other side of it from a card.
   const finished = before.duel.pendingAttack && !(after.duel.pendingAttack && after.duel.pendingAttack.attackerId === before.duel.pendingAttack.attackerId) ? before.duel.pendingAttack : null;

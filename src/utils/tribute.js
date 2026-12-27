@@ -48,3 +48,11 @@ export function asTributed(card) {
     const { xyzMaterials = [], ...rest } = card
     return [{ ...rest, exists: false, set: false, defensePosition: false, counters: 0, highlighted: false }, ...xyzMaterials]
 }
+
+// Elemental HERO Necroshade: "Once, while this card is in the Graveyard, 1 Level 5 or higher
+// "Elemental HERO" monster you Normal Summon can be Summoned without Tributing." The index of a
+// Necroshade in the graveyard that hasn't been used this way (card.necroshadeUsed), or -1.
+export function necroshadeIndex(card, graveyard, set) {
+    if (set || !card || !/Monster/.test(card.type || "") || (Number(card.level) || 0) < 5 || !/^Elemental HERO\b/.test(card.name || "")) return -1
+    return (graveyard || []).findIndex(c => c && c.name === "Elemental HERO Necroshade" && !c.necroshadeUsed)
+}
