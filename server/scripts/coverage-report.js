@@ -48,7 +48,7 @@ import { ACTIVATION_RESPONSES, describeActivationResponse } from '../shared/acti
 import { readActivationResponse, readSummonResponse } from '../shared/negation-reader.js';
 import { LOCKS } from '../shared/lockdown.js';
 import { isLastingSentence, lastingRulesOf, ownAttackCost } from '../shared/lasting-rules.js';
-import { xyzOnXyz, isXyzOnXyzSentence } from '../shared/extra-summon.js';
+import { xyzOnXyz, contactFusion, isXyzOnXyzSentence } from '../shared/extra-summon.js';
 import { upkeepOf } from '../shared/upkeep.js';
 import { parseActions, describeStep, endPhaseReturn } from '../shared/card-actions.js';
 import { counterRules, lpRules, ownCounterRules, counterLimitRule, PICKS_UP_COUNTERS } from '../shared/counters.js';
@@ -274,6 +274,8 @@ export function coverageOf(card) {
     if (isLastingSentence(s) && lastingRulesOf(card).length) return true;
     // "You must pay 500 LP to declare an attack with this monster." (the Toons): attackCosts.
     if (/^You must pay \d+ (?:LP|Life Points) to declare an attack with this (?:monster|card)\.?$/i.test(s) && ownAttackCost(card)) return true;
+    // Contact Fusion: the duel screen banishes or shuffles in the materials (extra-summon.js contactFusion).
+    if (contactFusion(card) && /^Must (?:first )?be Special Summoned \(from your Extra Deck\) by (?:banishing|shuffling) the above cards you control/i.test(s)) return true;
     // Xyz Summoned on top of another Xyz Monster (shared/extra-summon.js xyzOnXyz), and its turn rule.
     if (xyzOnXyz(card) && (isXyzOnXyzSentence(s) || /^\(?Xyz Materials attached to that monster also become Xyz Materials on this card\.\)? If Summoned this way, the following effect cannot be activated this turn\.?$/i.test(s))) return true;
     // Read into the effect before it: Fiendish Chain's tie (step.tie), the LV monsters' turn rule.
