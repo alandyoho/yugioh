@@ -151,6 +151,10 @@ const destroyedIn = (room) => (room && room.duel && room.duel.turn) || true;
 // the duel screen for Call of the Haunted, Premature Burial, Limit Reverse): when the card leaves
 // the field, that monster is destroyed. (The other way round, the monster leaving, is the Equip
 // rule below.)
+// Equip Spells that take their monster with them: "When this card leaves the field, destroy the
+// equipped monster" (Amplifier: "is removed from the field"), "When this card is destroyed, banish
+// the equipped monster" (Re-Fusion, Fulfillment of the Contract, Big Bang Shot "leaves the field").
+export const EQUIP_LEAVES = /When this card (is destroyed|leaves the field|is removed from the field), (destroy|banish) the equipped monster/i;
 export function applyBondRule(previous, next) {
   if (!previous || !next) return next;
   let result = next;
@@ -160,9 +164,12 @@ export function applyBondRule(previous, next) {
     before.forEach((slot, i) => {
       const card = cardIn(slot);
       const to = card && card.exists && card.equippedTo;
-      if (!to || !to.bond) return;
+      const leaves = to && !to.bond && !card.set && !card.negated ? EQUIP_LEAVES.exec(String(card.desc || '')) : null;
+      if (!to || (!to.bond && !leaves) || to.board == null) return;
       const now = cardIn(result[boardName]?.st?.[i]);
       if (now && now.exists && now.id === card.id) return; // still there
+      // "When this card is destroyed": only when it went to a graveyard.
+      if (leaves && /destroyed/i.test(leaves[1]) && !BOARDS.some((b) => (result[b]?.graveyard || []).some((c) => c && c.id === card.id))) return;
       const target = cardIn(result[to.board]?.m1?.[to.index]);
       if (!target || !target.exists || (to.id !== undefined && target.id !== to.id)) return;
       const here = result[to.board];
@@ -173,7 +180,7 @@ export function applyBondRule(previous, next) {
       const owner = result[ownerBoard] || {};
       const materials = (target.xyzMaterials || []).map(gone);
       // A monster that's banished when it leaves the field goes there instead.
-      const updated = target.banishWhenLeaves
+      const updated = target.banishWhenLeaves || (leaves && /banish/i.test(leaves[2]))
         ? { ...owner, banishedZone: [...(owner.banishedZone || []), gone(target)], graveyard: [...(owner.graveyard || []), ...materials] }
         : { ...owner, graveyard: [...(owner.graveyard || []), { ...gone(target), destroyedTurn: destroyedIn(result) }, ...materials] };
       result = { ...result, [ownerBoard]: updated };
