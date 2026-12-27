@@ -525,14 +525,16 @@ async function useBestTrick(role) {
   for (const option of findBattleTricks(room, role)) {
     const r = useBattleTrick(room, role, option, BOT);
     if (!r) continue;
-    const after = { ...room, [r.boardName]: r.board, duel: { ...room.duel, boosts: [...(room.duel.boosts || []), ...r.boosts] } };
+    let after = { ...room, [r.boardName]: { ...room[r.boardName], ...r.board }, duel: { ...room.duel, boosts: [...(room.duel.boosts || []), ...r.boosts] } };
+    for (const [path, value] of Object.entries(r.writes || {})) { const [b, k] = path.split('.'); if (b === 'hostBoard' || b === 'guestBoard') after = { ...after, [b]: { ...after[b], [k]: value } }; }
     const gain = battleScore(after) - now;
     if (gain > 400 && (!best || gain > best.gain)) best = { option, r, gain };
   }
   if (!best) return false;
   const { r, option } = best;
   const fields = { 'duel.boosts': [...(room.duel.boosts || []), ...r.boosts], 'duel.event': [r.event] };
-  for (const key of ['hand', 'st', 'graveyard']) fields[`${r.boardName}.${key}`] = r.board[key];
+  for (const key of ['hand', 'st', 'graveyard']) if (r.board[key]) fields[`${r.boardName}.${key}`] = r.board[key];
+  Object.assign(fields, r.writes || {});
   await patch(fields);
   latest = (await getDoc(api, 'rooms', HOST)) || latest;
   log(`Used ${option.card.name} in the Damage Step: ${option.trick.text}`);

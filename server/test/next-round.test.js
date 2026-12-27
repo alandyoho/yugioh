@@ -184,3 +184,22 @@ test('A soft once-per-turn use is let go when that card leaves the field (Swap F
   const back = applySoftLimitReset(before, { ...before, hostBoard: { m1: m1() } });
   assert.deepEqual(back.duel.used.map((u) => u.key), ['Pot of Greed#1']);
 });
+
+test('Number 96: Dark Mist halves the other monster\'s ATK and gains it, once per battle', async () => {
+  const { findBattleTricks, useBattleTrick } = await import('../shared/battle-tricks.js');
+  const empty = () => ({ card: { exists: false } });
+  const mist = { id: 1, name: 'Number 96: Dark Mist', type: 'XYZ Monster', frameType: 'xyz', atk: 100, def: 1000, exists: true, user: 'yugi', xyzMaterials: [{ id: 5, name: 'Ronintoadin', user: 'yugi' }] };
+  const neos = { id: 2, name: 'Elemental HERO Neos Alius', type: 'Effect Monster', atk: 1900, def: 1300, exists: true, user: 'friend' };
+  const board = (m) => ({ m1: [empty(), m, empty(), empty(), empty(), empty()], st: [empty(), empty(), empty(), empty(), empty(), empty(), empty()], hand: [], graveyard: [] });
+  const room = { host: 'yugi', opponent: 'friend', duel: { turn: 3, pendingAttack: { by: 'yugi', status: 'damageStep', attackerIndex: 1, attackerId: 1, targetIndex: 1, targetId: 2 } }, hostBoard: board(mist), guestBoard: board(neos) };
+  const options = findBattleTricks(room, 'attacker');
+  const own = options.find((o) => o.from === 'field');
+  assert.ok(own, 'Dark Mist is offered');
+  const r = useBattleTrick(room, 'attacker', own, 'yugi');
+  assert.equal(r.writes['hostBoard.m1'][1].gained.atk, 950);
+  assert.equal(r.writes['guestBoard.m1'][1].gained.atk, -950);
+  assert.equal(r.writes['hostBoard.m1'][1].xyzMaterials.length, 0);
+  assert.equal(r.board.graveyard.at(-1).name, 'Ronintoadin');
+  const after = { ...room, hostBoard: { ...room.hostBoard, m1: r.writes['hostBoard.m1'] }, guestBoard: { ...room.guestBoard, m1: r.writes['guestBoard.m1'] }, duel: { ...room.duel, pendingAttack: { ...room.duel.pendingAttack, ownEffectsUsed: [1] } } };
+  assert.equal(findBattleTricks(after, 'attacker').some((o) => o.from === 'field'), false);
+});

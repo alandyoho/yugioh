@@ -2447,7 +2447,8 @@ class DraggableDuelingRoomPage extends Component {
         if (!r) return
         const { duel } = this.state
         const fields = { "duel.boosts": [...((duel && duel.boosts) || []), ...r.boosts], "duel.event": [r.event] }
-        for (const key of ["hand", "st", "graveyard"]) fields[`${r.boardName}.${key}`] = r.board[key]
+        for (const key of ["hand", "st", "graveyard"]) if (r.board[key]) fields[`${r.boardName}.${key}`] = r.board[key]
+        Object.assign(fields, r.writes || {})
         if (role === "defender" && pending.status !== "responding") {
             fields["duel.pendingAttack.status"] = "responding"
             fields["duel.event"].unshift({ by: me, kind: "responded" })

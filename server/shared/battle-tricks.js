@@ -10,6 +10,7 @@ import { parseTemporaryBoosts, withCurrentStats } from './stats.js';
 import { RESPONSES } from './attack-responses.js';
 import { leavesAfterUse } from './card-actions.js';
 import { isUnaffected } from './restrictions.js';
+import { detach, materialsOf } from './xyz.js';
 
 // Cards whose gain depends on the other monster, which the text reader can't work out.
 //   from: where it's used from. fits(monster): which battling monster it can be used on.
@@ -17,6 +18,15 @@ import { isUnaffected } from './restrictions.js';
 export const TRICKS = {
   'Honest': { from: ['hand'], fits: (m) => m.attribute === 'LIGHT', gain: 'opponentAtk', until: 'turn', text: "gains ATK equal to the opponent's monster's ATK until the end of the turn" },
   'Battle Fusion': { from: ['hand', 'st'], fits: (m) => /fusion/i.test(m.frameType || m.type || ''), gain: 'opponentAtk', until: 'attack', text: "gains ATK equal to the opponent's monster's ATK until the end of the Damage Step" },
+};
+
+// The battling monster's own effect, used from the field (Number 96: Dark Mist: "Once per battle,
+// ... when an attack is declared involving this card and an opponent's monster: You can detach 1
+// Xyz Material from this card; halve the ATK of the opponent's monster, and if you do, this card
+// gains that same amount of ATK."). The changes last while each stays face-up (card.gained).
+//   detach: materials it costs. halve: what it does. text: in words.
+export const OWN_BATTLE_EFFECTS = {
+  'Number 96: Dark Mist': { detach: 1, halve: true },
 };
 
 const exists = (c) => !!(c && c.exists);
@@ -95,6 +105,16 @@ export function findBattleTricks(room, role) {
   (board.hand || []).forEach((card, i) => {
     if (TRICKS[card.name] || (myTurn && isQuickPlay(card))) add(card, 'hand', i);
   });
+  // The battling monster's own effect: face-up, not negated, with the materials, once per battle.
+  const own = OWN_BATTLE_EFFECTS[battle.monster.name];
+  const usedIds = (duel.pendingAttack && duel.pendingAttack.ownEffectsUsed) || [];
+  if (own && !battle.monster.set && !battle.monster.negated && materialsOf(board.m1[battle.index]) >= (own.detach || 0) && !usedIds.includes(battle.monster.id)) {
+    const half = Math.floor(Math.max(0, Number(battle.other.atk) || 0) / 2);
+    if (half > 0 && !isUnaffected(battle.other, { by: battle.monster, own: room[battle.otherBoard], other: board })) {
+      out.push({ key: `own:${battle.index}:${battle.monster.id}`, card: battle.monster, from: 'field', index: battle.index, note: 'On your field',
+        trick: { own: true, half, atk: half, def: 0, text: `Detach ${own.detach} material: halve ${battle.other.name}'s ATK (-${half}), and ${battle.monster.name} gains ${half} ATK.` } });
+    }
+  }
   for (let i = 1; i <= 5; i++) {
     const card = board.st?.[i];
     if (!exists(card) || !card.set || !(isQuickPlay(card) || isTrap(card))) continue;
@@ -111,6 +131,7 @@ export function useBattleTrick(room, role, option, me) {
   if (!battle) return null;
   const board = { ...room[battle.board], hand: [...(room[battle.board].hand || [])], st: [...(room[battle.board].st || [])], graveyard: [...(room[battle.board].graveyard || [])] };
   const card = option.card;
+  if (option.from === 'field' && option.trick && option.trick.own) return useOwnBattleEffect(room, battle, option, me);
   const toGrave = { ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 };
   if (option.from === 'hand') {
     board.hand.splice(option.index, 1);
@@ -127,5 +148,31 @@ export function useBattleTrick(room, role, option, me) {
   return {
     boardName: battle.board, board, boosts: [boost],
     event: { by: me, kind: 'boost', name: card.name, targets: [on.monster.name], atk: t.atk, def: t.def, until: t.until },
+  };
+}
+
+// Dark Mist and the like: the cost (detaching), then each monster's lasting change (card.gained).
+// Returns the same shape as useBattleTrick, plus writes: the room fields to set as well.
+function useOwnBattleEffect(room, battle, option, me) {
+  const own = OWN_BATTLE_EFFECTS[option.card.name];
+  if (!own) return null;
+  const board = { ...room[battle.board], m1: [...room[battle.board].m1], graveyard: [...(room[battle.board].graveyard || [])] };
+  const other = { ...room[battle.otherBoard], m1: [...room[battle.otherBoard].m1], graveyard: [...(room[battle.otherBoard].graveyard || [])] };
+  const owner = battle.board === 'hostBoard' ? room.host : room.opponent;
+  if (own.detach && !detach({ board, other, index: battle.index, n: own.detach, owner })) return null;
+  const half = Math.floor(Math.max(0, Number(battle.other.atk) || 0) / 2);
+  const gain = (row, index, atk) => {
+    const slot = row[index];
+    const c = slot && slot.card ? slot.card : slot;
+    const gained = { ...(c.gained || {}), atk: (Number((c.gained || {}).atk) || 0) + atk };
+    row[index] = slot && slot.card ? { ...slot, card: { ...c, gained } } : { ...c, gained };
+  };
+  gain(other.m1, battle.otherIndex, -half);
+  gain(board.m1, battle.index, half);
+  const used = [...((room.duel.pendingAttack && room.duel.pendingAttack.ownEffectsUsed) || []), battle.monster.id];
+  return {
+    boardName: battle.board, board, boosts: [],
+    writes: { [`${battle.board}.m1`]: board.m1, [`${battle.otherBoard}.m1`]: other.m1, [`${battle.otherBoard}.graveyard`]: other.graveyard, 'duel.pendingAttack.ownEffectsUsed': used },
+    event: { by: me, kind: 'halved', name: option.card.name, target: battle.other.name, self: battle.monster.name, atk: half },
   };
 }
