@@ -923,6 +923,15 @@ function plainClause(c, target) {
   if ((m = c.match(/^(?:it|that target|that monster) becomes Level (\d+)(,? until the End Phase)?$/i))) {
     return target && target.from.every((z) => z === 'monsters') ? { do: 'level', pick: { ...target, target: true }, set: Number(m[1]), ...(m[2] ? { untilEndPhase: true } : {}) } : null;
   }
+  // Risebell, Mystic Macrocarpa Seed: "increase its Level by 1"; Wind-Up Shark: "Increase this
+  // card's Level by 1, until the End Phase"; Galaxy Wizard: "... until the end of this turn"
+  // (card.levelNow; never below 1).
+  if ((m = c.match(/^(increase|reduce|decrease|lower|raise) (its|that target's|that monster's|this card's) Level by (\d+)(,? until the (?:End Phase|end of this turn))?$/i))) {
+    const by = Number(m[3]) * (/^(?:increase|raise)$/i.test(m[1]) ? 1 : -1);
+    const self = /^this card's$/i.test(m[2]);
+    if (!self && !(target && target.from.every((z) => z === 'monsters'))) return null;
+    return { do: 'level', pick: self ? selfPick('this card') : { ...target, target: true }, by, ...(m[4] ? { untilEndPhase: true } : {}) };
+  }
   if ((m = c.match(/^make this card Level (\d+)(,? until the End Phase)?$/i))) return { do: 'level', pick: selfPick('this card'), set: Number(m[1]), ...(m[2] ? { untilEndPhase: true } : {}) };
   // "until the End Phase" (Enemy Controller, Brain Control): it goes back in the End Phase
   // (server/src/rules.js). "while this card is face-up" is left to the player.
@@ -1559,7 +1568,8 @@ export function usedAlready(duel, username, card, effect, self) {
   const key = limitKey(card, effect, self);
   if (!key || !duel) return false;
   const perDuel = effect.limit.per === 'duel';
-  return (duel.used || []).some((u) => u && u.by === username && u.key === key && (perDuel ? u.duel : u.turn === duel.turn));
+  const uses = (duel.used || []).filter((u) => u && u.by === username && u.key === key && (perDuel ? u.duel : u.turn === duel.turn)).length;
+  return uses >= (effect.limit.times || 1);
 }
 // "once while this card is face-up": whether it's been used, and the board with the use recorded.
 // Evilswarm Ouroboros: "Each effect can only be used once while this card is face-up": effect.whileUp
@@ -1693,6 +1703,10 @@ export function parseActions(card) {
   // reads as the current "Target 1 monster on the field; return that target to its owner's hand".
   text = text.replace(/\b([Ss])elect (\d|one|two|up to \d) ((?:(?!\band\b)[^.;:"]|"[^"]*")+?),? and (destroy|return|banish|send|add|change) (it|them)\b/g,
     (all, s, n, what, verb, it) => `${s === 'S' ? 'T' : 't'}arget ${n} ${what.replace(/ on (your opponent's|their) side of the field\b/i, ' your opponent controls').replace(/ on your side of the field\b/i, ' you control')}; ${verb} ${it === 'them' ? 'those targets' : 'that target'}`);
+  // Wind-Up Soldier: "increase this card's Level by 1 and ATK by 400, until the End Phase" reads as
+  // the Level change, also the ATK gain (both until the End Phase, or both lasting).
+  text = text.replace(/\b(increase|raise) (its|this card's|that target's) Level by (\d+) and (?:its )?ATK by (\d+)(,? until the End Phase)?/gi,
+    (all, verb, whose, lv, atk, until) => `${verb} ${whose} Level by ${lv}${until ? ' until the End Phase' : ''}, also ${/^this/i.test(whose) ? 'this card' : 'it'} gains ${atk} ATK${until ? ' until the End Phase' : ''}`);
   // "monster you currently control" (Magical Android): counted when the effect resolves, as always.
   text = text.replace(/\b(you|your opponent) currently (control|controls)\b/gi, '$1 $2');
   // "Look at your opponent's hand" and choose from it (the duel screen shows their hand to pick
@@ -2223,6 +2237,8 @@ export function parseActions(card) {
       const tributed = when && when.trigger === 'tributed';
       const effect = { text: unmark(sentence), steps: got, note, from: tributed ? [] : usedFrom(sentence, card), ...triggerFields(when) };
       if (/^Once per turn\b/i.test(plain)) effect.limit = { per: 'turn' };
+      // Little Fairy, Constellar Kaus: "Up to twice per turn: ..." (limit.times).
+      if (/^Up to twice per turn\b/i.test(plain)) effect.limit = { per: 'turn', times: 2 };
       if (/^Once,? while this card is face-up on the field\b/i.test(plain)) effect.whileUp = true;
       const timing = timingOf(plain);
       if (timing) effect.timing = timing;
@@ -2237,6 +2253,8 @@ export function parseActions(card) {
   // Limits written for the whole card, last sentence: they override "Once per turn".
   if (/You can only use 1 "[^"]+" effect per turn/i.test(text)) effects.forEach((e) => { e.limit = { hard: true, per: 'turn', shared: 'effect' }; });
   else if (/You can only use each effect of "[^"]+" once per turn/i.test(text)) effects.forEach((e) => { e.limit = { hard: true, per: 'turn' }; });
+  // Mystic Macrocarpa Seed: "You can use the effect of "X" up to twice per turn." (one effect).
+  if (/You can use the effect of "[^"]+" up to twice per turn/i.test(text) && effects.length === 1) effects[0].limit = { hard: true, per: 'turn', times: 2 };
   if (/You can only activate 1 "[^"]+" per turn/i.test(text)) effects.forEach((e) => { e.limit = { hard: true, per: 'turn', shared: 'activate' }; });
   // "You can only Special Summon "X" once per turn this way": the Summon procedure's own limit.
   if (/You can only Special Summon "[^"]+" once per turn this way/i.test(text)) {
@@ -2419,6 +2437,7 @@ function describePlain(step) {
     return `${whom.charAt(0).toUpperCase()}${whom.slice(1)}: ${verb}${step.selfGainsLost ? ', and this card gains the same amount of ATK' : ''}${step.until ? ' until the end of this turn' : ''}`;
   }
   if (step.do === 'gain') return `This card gains ${step.stat.toUpperCase()} equal to the total ${step.totalOf.toUpperCase()} of ${describeWhich(step.pick)} ${describeFrom(step.pick)}`;
+  if (step.do === 'level' && step.by) return `${step.by > 0 ? 'Increase' : 'Reduce'} the Level of ${step.pick && step.pick.self ? 'this card' : `${describeWhich(step.pick)} ${describeFrom(step.pick)}`} by ${Math.abs(step.by)}`;
   if (step.do === 'level' && step.set) return `${step.pick && step.pick.self ? 'This card' : `${describeWhich(step.pick)} ${describeFrom(step.pick)}`} becomes Level ${step.set}`;
   if (step.do === 'level') return `The Levels of all ${step.ofWords} monsters on the field become the Level of ${describeWhich(step.pick)} ${describeFrom(step.pick)}, until the End Phase`;
   if (step.do === 'choose') return `${step.reveal ? 'Reveal' : 'Choose'} ${describeWhich(step.pick)} ${describeFrom(step.pick)}`;
@@ -2912,6 +2931,15 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
     const gained = { atk: 0, def: 0, ...(here.gained || {}) };
     gained[step.stat] += total;
     boards[at.side || 'mine'].m1[at.index] = { ...here, gained };
+    return { mine: boards.mine, theirs: boards.theirs, ...result };
+  }
+  if (step.do === 'level' && step.by) {
+    for (const p of picks) {
+      const here = p && cardIn(boards[p.side].m1[p.index]);
+      if (!exists(here) || here.set || !levelOf(here)) continue;
+      boards[p.side].m1[p.index] = { ...here, levelNow: Math.max(1, levelOf(here) + step.by), ...(step.untilEndPhase ? { levelUntil: turn || true } : {}) };
+      result.moved++;
+    }
     return { mine: boards.mine, theirs: boards.theirs, ...result };
   }
   if (step.do === 'level' && step.set) {
