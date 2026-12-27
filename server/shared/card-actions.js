@@ -166,6 +166,8 @@ export function parseWhich(text) {
   take(/ Special Summoned (?=monsters?\b)/, () => { f.specialSummoned = true; });
   take(/ that can be Normal Summoned\/Set /i, () => { f.normalSummonable = true; });
   take(/ in\s+(?:face-up\s+)?(?=(?:Attack|Defense) Position )/i, () => { });
+  // Silent Abyss, Raging Earth: "all face-down and non-WATER monsters": face-down, or not WATER.
+  take(new RegExp(` face-down and non-(${ATTRIBUTES.join('|')}) (?=monsters?\\b)`), (m) => { f.anyOf = [{ faceDown: true }, { notAttribute: m[1] }]; });
   take(/ face-up /i, () => { f.faceUp = true; });
   take(/ face-down /i, () => { f.faceDown = true; });
   // "1 Set Spell/Trap" (Uria): face-down.
@@ -258,7 +260,8 @@ export function matchesFilter(card, filter = {}) {
   if (filter.named && filter.exactName && card.name !== filter.named && card.name !== plural) return false;
   if (filter.named && card.name !== filter.named && !(card.name || '').includes(filter.named) && card.archetype !== filter.named && card.name !== plural) return false;
   if (filter.attribute && card.attribute !== filter.attribute) return false;
-  if (filter.anyOf && !filter.anyOf.some((one) => matchesFilter(card, one))) return false;
+  if (filter.notAttribute && card.attribute === filter.notAttribute) return false;
+  if (filter.anyOf && !filter.anyOf.some((one) => matchesFilter(card, one) && !(one.faceDown && !card.set))) return false;
   if (filter.defensePosition && !(card.defensePosition || card.set)) return false;
   if (filter.attackPosition && (card.defensePosition || card.set)) return false;
   if (filter.race && card.race !== filter.race) return false;
@@ -764,7 +767,8 @@ function plainClause(c, target) {
   // "Destroy all monsters your opponent controls", "destroy that target"
   if ((m = c.match(/^destroy (.+)$/i))) {
     if (PRONOUN.test(m[1])) return target && target.from.every((z) => z === 'monsters' || z === 'spelltraps') ? { do: 'move', pick: { ...target, target: true }, to: 'graveyard', destroy: true } : null;
-    const pick = pickOf(m[1]);
+    // "destroy all face-down and non-WATER monsters" (Silent Abyss): on the whole field.
+    const pick = pickOf(m[1]) || (/^all face-down and non-[A-Z]+ monsters$/.test(m[1]) ? pickOf(m[1], { from: ['field'], side: 'either' }) : null);
     return pick && pick.from.every((z) => z === 'monsters' || z === 'spelltraps') ? { do: 'move', pick, to: 'graveyard', destroy: true } : null;
   }
   // "banish that target", "banish all cards in your opponent's GY"
@@ -1012,6 +1016,8 @@ const unmark = (s) => s.replace(/\s*⟨[a-z]*⟩/g, '');
 // 'spelltraps', 'graveyard' or 'banished'. Spells and Traps are used on the field (activating
 // one from the hand puts it there first), monsters on the field unless the text says otherwise.
 const IN_GY = /\bthis card from your hand or (?:GY|Graveyard)|\bthis card is in your (?:GY|Graveyard)|\bthis card is in your hand (?:or|and\/or) (?:GY|Graveyard)|\bthis card from your (?:GY|Graveyard)|\bthis (?:face-up )?card(?: you control)? is (?:sent|destroyed|discarded|Tributed)\b|\bthis card in your (?:GY|Graveyard)|\bsent from the field to the (?:GY|Graveyard)/i;
+// "When this card is X, (you can) do Y." (see parseActions).
+const OLD_TRIGGER = /(^|\. )((?:When|If) this card is (?:(?:Normal |Special |Tribute |Flip |Synchro |Fusion |Xyz |Ritual )?Summoned|Normal Summoned or flipped face-up|Normal or Flip Summoned|flipped face-up|removed from play|banished|destroyed(?: by battle)?(?: and sent to (?:the|your) (?:Graveyard|GY)(?: by battle| as a result of battle)?)?|sent (?:directly )?(?:from (?:the field|your hand|the hand|your side of the field) )?to (?:the|your) (?:Graveyard|GY)(?: as a result of battle| by battle)?)), (?!it is changed\b|(?:destroy|banish) (?:that monster|the equipped monster|that target|the target|it)\b)(you can )?([a-z])(?![^.]*:)/g;
 const IN_HAND = /\bthis card is in your hand|\bthis card from your hand|\bdiscard this card|\breveal this card\b|\bsend this card from your hand/i;
 function usedFrom(sentence, card) {
   const from = new Set();
@@ -1487,6 +1493,10 @@ export function parseActions(card) {
       (all, act, a, b) => `toss ⟦die:${[a, b].filter(Boolean).join(',')}⟧; ${act}`);
   text = text.replace(/\(from your (hand|GY|Graveyard)(?: or (?:GY|Graveyard|hand))?\)/gi, (m) => ` ⟨${/hand/i.test(m) ? 'hand' : ''}${/GY|Graveyard/i.test(m) ? 'gy' : ''}⟩ `)
     .replace(/\([^)]*\)/g, ' ').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim();
+  // The older wording of a trigger, with a comma ("When this card is flipped face-up, select 1 card
+  // on the field", "When this card is sent to the Graveyard, increase your Life Points by 1000
+  // points"): read as the colon wording ("When this card is flipped face-up: Select ...").
+  text = text.replace(OLD_TRIGGER, (all, lead, when, can, first) => `${lead}${when}: ${can ? 'You can ' : ''}${can ? first : first.toUpperCase()}`);
   // A Summon procedure ("Must first be Special Summoned (from your hand) by banishing 1 LIGHT and 1
   // DARK monster from your GY", Chaos Sorcerer): read as the monster's own effect from the hand.
   // "Cannot be Normal Summoned/Set" stays for the Summon checks.
@@ -1971,7 +1981,8 @@ function describeWhich(pick) {
   if (f.levelMin !== undefined) words.push(`Level ${f.levelMin} or higher`);
   if (f.defensePosition) words.push('Defense Position');
   if (f.attackPosition) words.push('Attack Position');
-  if (f.anyOf && !f.anyOf.every((one) => one.kind)) words.push(f.anyOf.map((one) => one.attribute || one.race).join(' and/or '));
+  if (f.anyOf && f.anyOf.some((one) => one.notAttribute)) words.push(`face-down and non-${f.anyOf.find((one) => one.notAttribute).notAttribute}`);
+  else if (f.anyOf && !f.anyOf.every((one) => one.kind)) words.push(f.anyOf.map((one) => one.attribute || one.race).join(' and/or '));
   if (f.attribute) words.push(f.attribute);
   if (f.race) words.push(f.race);
   if (f.frame) words.push(f.frame.charAt(0).toUpperCase() + f.frame.slice(1));

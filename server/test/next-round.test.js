@@ -255,3 +255,31 @@ test('more negating cards: Majestic Star Dragon destroys all their cards; Maryok
   assert.equal(R.findActivationResponses({ board: maryo, duel: mine3, pending, room: null }).some((o) => o.card.name === 'Maryokutai'), false);
   assert.equal(R.findActivationResponses({ board: maryo, duel, pending, room: null }).some((o) => o.card.name === 'Maryokutai'), true);
 });
+
+test('older trigger wording, Silent Abyss, and the Cloudians destroyed in Defense Position', async () => {
+  const A = await import('../shared/card-actions.js');
+  const { applyRoomRules } = await import('../src/rules.js');
+  const flip = A.parseActions({ id: 1, name: 'Karakuri Ninja', type: 'Effect Monster', desc: 'When this card is flipped face-up, select 1 face-up monster on the field, and send it to the Graveyard.' });
+  assert.equal(flip.effects[0].whenText, 'when this card is flipped face-up');
+  const lady = A.parseActions({ id: 2, name: 'Skull-Mark Ladybug', type: 'Effect Monster', desc: 'When this card is sent to the Graveyard, increase your Life Points by 1000 points.' });
+  assert.deepEqual(lady.left, []);
+  assert.equal(lady.effects[0].trigger, 'graveyard');
+  const abyss = A.parseActions({ id: 4, name: 'Silent Abyss', type: 'Effect Monster', desc: 'When this card is destroyed by battle and sent to the Graveyard, destroy all face-down and non-WATER monsters.' });
+  const e = () => ({ card: { exists: false } });
+  const mk = (id, attribute, set) => ({ id, name: `M${id}`, type: 'Effect Monster', attribute, exists: true, set, user: 'a' });
+  const mine = { m1: [e(), mk(11, 'WATER', false), mk(12, 'FIRE', false), mk(13, 'WATER', true), e(), e()], st: [], hand: [], graveyard: [] };
+  const theirs = { m1: [e(), mk(14, 'WATER', false), mk(15, 'DARK', false), e(), e(), e()], st: [], hand: [], graveyard: [] };
+  assert.deepEqual(A.candidates({ mine, theirs, step: abyss.effects[0].steps[0] }).map((o) => o.card.id).sort(), [12, 13, 15]);
+  const cloud = { id: 20, name: 'Cloudian - Storm Dragon', type: 'Effect Monster', desc: 'This card cannot be destroyed by battle. If this card is in face-up Defense Position, destroy it.', exists: true, user: 'ann' };
+  const board = () => ({ m1: [e(), e(), e(), e(), e(), e()], st: [e(), e(), e(), e(), e(), e(), e()], hand: [], graveyard: [], banishedZone: [], lifePoints: 8000 });
+  const host = board(); host.m1[1] = { ...cloud };
+  const before = { host: 'ann', opponent: 'bob', hostBoard: host, guestBoard: board(), duel: { startedAt: 1, turn: 3, turnPlayer: 'ann', phase: 'main1', log: [] } };
+  const next = structuredClone(before); next.hostBoard.m1[1] = { ...cloud, defensePosition: true };
+  const r = applyRoomRules(before, next);
+  assert.equal((r.hostBoard.m1[1].card || r.hostBoard.m1[1]).exists, false);
+  assert.equal(r.hostBoard.graveyard.at(-1).name, 'Cloudian - Storm Dragon');
+  assert.ok(r.duel.log.some((l) => /Cloudian - Storm Dragon was destroyed: it was in face-up Defense Position/.test(l.text)));
+  // Set face-down in Defense Position: it stays.
+  const set = structuredClone(before); set.hostBoard.m1[1] = { ...cloud, defensePosition: true, set: true };
+  assert.equal(applyRoomRules(before, set).hostBoard.m1[1].exists, true);
+});

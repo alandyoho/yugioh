@@ -211,6 +211,34 @@ export function applyDefenseDestroysBoth(next) {
   return result;
 }
 
+// The Cloudians, Berserk Gorilla: "If this card is in face-up Defense Position, destroy it." Once
+// it's face-up in Defense Position (changed, or Summoned that way), it's destroyed. Not negated ones.
+export const DESTROYED_IN_DEFENSE = /(?:^|\. )If this card is in face-up Defense Position, destroy (?:it|this card)\./;
+export function applyDefenseSelfDestroy(next) {
+  if (!next) return next;
+  let result = next;
+  for (const boardName of BOARDS) {
+    const m1 = result[boardName] && result[boardName].m1;
+    if (!Array.isArray(m1)) continue;
+    m1.forEach((slot, i) => {
+      const card = cardIn(slot);
+      if (!card || !card.exists || card.set || !card.defensePosition || card.negated || !DESTROYED_IN_DEFENSE.test(String(card.desc || '').replace(/\n/g, ' '))) return;
+      const row = [...result[boardName].m1];
+      row[i] = { card: { defenseMode: false, exists: false } };
+      result = { ...result, [boardName]: { ...result[boardName], m1: row } };
+      const owner = ownerOf(result, card, boardName);
+      result = { ...result, [owner]: { ...result[owner], graveyard: [...(result[owner].graveyard || []), gone(card), ...(card.xyzMaterials || []).map(gone)] } };
+      const by = boardName === 'hostBoard' ? result.host : result.opponent;
+      if (result.duel) {
+        const ev = result.duel.event;
+        const before = ev ? (Array.isArray(ev) ? ev : [ev]) : [];
+        result = { ...result, duel: { ...result.duel, event: [...before, { by, kind: 'selfDestroyed', name: card.name, why: 'it was in face-up Defense Position' }] } };
+      }
+    });
+  }
+  return result;
+}
+
 // A monster Special Summoned "but banish it when it leaves the field" (card.banishWhenLeaves),
 // or whose text says "If this face-up card would leave the field, banish it instead" (Dark
 // Magician of Chaos): once it has left its Monster Zone, it's banished from wherever it went
@@ -809,6 +837,6 @@ export function applyMissedTimingNotes(previous, next) {
 }
 export function applyRoomRules(previous, next, options) {
   const trusted = !!(options && options.trusted);
-  const linked = applyToTheirDeck(previous, applyChainRelease(applyDefenseDestroysBoth(applyBondRule(previous, trusted ? next : dropServerFields(previous, dropClientReturning(previous, next))))));
+  const linked = applyToTheirDeck(previous, applyChainRelease(applyDefenseSelfDestroy(applyDefenseDestroysBoth(applyBondRule(previous, trusted ? next : dropServerFields(previous, dropClientReturning(previous, next)))))));
   return applySoftLimitReset(previous, applyMissedTimingNotes(previous, applySummonMoment(previous, applyNoDamage(previous, applyTurnRecord(previous, applyGraveStamps(previous, (options && options.writer) || null, applyFieldRules(previous, applyActivationWindow(previous, applySummonWindow(previous, applyNegationRule(applyEndPhaseRule(previous, applyDuelRules(previous, applyUpkeepRule(previous, applyCreatureSwap(previous, applyChainRule(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyCountdowns(previous, applyControlEquips(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, applyBattleSubstitutes(previous, applyComeBackRule(previous, applyStandbyRule(previous, applyDependsRule(previous, applyOwnerPiles(previous, linked))))))))))))))))), options)))))))), (options && options.writer) || null))));;
 }
