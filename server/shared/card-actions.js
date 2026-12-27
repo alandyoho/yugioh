@@ -181,6 +181,9 @@ export function parseWhich(text) {
   take(/ (?:face-up )?Attack Position /i, () => { f.attackPosition = true; });
   // "EARTH and/or Dragon-Type monsters": a card that is either.
   for (const a of ATTRIBUTES) for (const r of RACES) take(new RegExp(` ${a} (?:and/or|or) ${r}(?:-Type)? `), () => { f.anyOf = [{ attribute: a }, { race: r }]; });
+  // "LIGHT or DARK monster" (Galaxy Expedition, Accellight): a card of either Attribute.
+  { const A = ATTRIBUTES.join('|');
+    take(new RegExp(` ((?:(?:${A}), )*(?:${A}),? (?:or|and/or) (?:${A})) `), (m) => { f.anyOf = m[1].split(/,\s*(?:or |and\/or )?|\s+(?:or|and\/or)\s+/).filter(Boolean).map((attribute) => ({ attribute })); }); }
   for (const a of ATTRIBUTES) take(new RegExp(` ${a} `), () => { f.attribute = a; });
   // "Fish, Sea Serpent, and Aqua-Type monsters" / "Fish or Aqua monsters" (Sea Lancer): a card of any of them.
   const R = RACES.map((r) => r.replace(/[-]/g, '\\-')).join('|');
@@ -852,6 +855,11 @@ function plainClause(c, target) {
   // the card that stops it; read by the battle rules in restrictions.js).
   if (/^(?:that face-up monster|that target|that monster|it) (?:cannot|can't) attack$/i.test(c)) {
     return target && target.from.every((z) => z === 'monsters') ? { do: 'noAttackWhile', pick: { ...target, target: true, filter: { ...target.filter, faceUp: true } } } : null;
+  }
+  // "inflict 500 damage to its controller" after a target on one side of the field.
+  if ((m = c.match(/^inflict (\d+) damage to (?:its|that target's|that card's|that monster's) controller$/i))) {
+    if (!target || !['mine', 'theirs'].includes(target.side)) return null;
+    return { do: 'lp', who: target.side === 'mine' ? 'me' : 'opponent', amount: -Number(m[1]) };
   }
   // Thor, Lord of the Aesir: "negate the effects of all face-up monsters your opponent controls,
   // until the end of this turn" (each of them, no target).

@@ -112,3 +112,11 @@ test('Interdimensional Matter Transporter: the banished monster comes back in th
   const back = applyComeBackRule(room, room);
   assert.equal(back.hostBoard.m1.find((c) => c && c.id === 7).defensePosition, true);
 });
+
+test('"LIGHT or DARK" filters and damage to a target\'s controller', async () => {
+  const { parseWhich } = await import('../shared/card-actions.js');
+  assert.deepEqual(parseWhich('1 Level 4 or lower LIGHT or DARK monster').filter.anyOf, [{ attribute: 'LIGHT' }, { attribute: 'DARK' }]);
+  const p = parseActions({ name: 'X', type: 'Spell Card', race: 'Normal', desc: 'Target 1 monster your opponent controls; destroy that target, and if you do, inflict 500 damage to its controller.' });
+  assert.deepEqual(p.left, []);
+  assert.deepEqual(p.effects[0].steps[1], { do: 'lp', who: 'opponent', amount: -500, ifDone: true });
+});
