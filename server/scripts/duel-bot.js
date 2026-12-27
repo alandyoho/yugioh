@@ -1206,6 +1206,20 @@ async function reactToYourMoves() {
   try { await useTriggers(before); } catch (err) { log('Using an effect failed:', err.message); }
   watched = latest;
 }
+// You asked to see the bot's hand or graveyard (a long press on them): it always lets you, as
+// your duel screen would ask the other player to (backend/methods.js answerRequest).
+async function answerPileRequests() {
+  const mine = latest.guestBoard || {};
+  const fields = {};
+  for (const flag of ['requestingAccessToHand', 'requestingAccessToGraveyard']) {
+    if (!(mine[flag] && mine[flag].popupVisible)) continue;
+    fields[`guestBoard.${flag}`] = { popupVisible: false, approved: false };
+    fields[`hostBoard.${flag}`] = { popupVisible: false, approved: true };
+  }
+  if (!Object.keys(fields).length) return;
+  await api.update('rooms', HOST, fields);
+  latest = (await getDoc(api, 'rooms', HOST)) || latest;
+}
 for (;;) {
 while (!roomGone && !over() && turns < TURNS) {
   await sleep(1000);
@@ -1213,6 +1227,7 @@ while (!roomGone && !over() && turns < TURNS) {
   if (roomGone || over()) break;
   const duel = latest.duel;
   if (!duel) continue;
+  try { await answerPileRequests(); } catch (err) { log('Answering a request to see a pile failed:', err.message); }
   const activation = duel.pendingActivation;
   if (activation && activation.by === HOST && !activation.passed && activation.at !== answeringActivation) {
     answeringActivation = activation.at;
