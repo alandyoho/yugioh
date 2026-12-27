@@ -1366,6 +1366,13 @@ export function parseActions(card) {
   // Fiendish Chain: "negate the effects of that face-up monster while it is on the field, also that
   // face-up monster cannot attack" (both last while the monster is on the field).
   text = text.replace(/\bnegate the effects of that face-up monster while it is on the field, also that face-up monster cannot attack\b/gi, 'negate the effects of that face-up monster, also that face-up monster cannot attack');
+  // Swords of Concealing Light: "When this card resolves, change ..." is what activating it does;
+  // Burning Land: "When this card is activated: If there are any Field Spell Cards on the field,
+  // destroy them."; Ojamagic: "Add 1 each of "A", "B" and "C" from your Deck to your hand".
+  text = text
+    .replace(/(^|\.\s+)When this card resolves, ([a-z])/g, (all, lead, c) => `${lead}${c.toUpperCase()}`)
+    .replace(/\bWhen this card is activated: If there are any Field Spell Cards on the field, destroy them\./g, 'Destroy all Field Spells on the field.')
+    .replace(/\bAdd 1 each of ("[^"]+"), ("[^"]+") and ("[^"]+") from your Deck to your hand\b/g, 'Add 1 $1 from your Deck to your hand, also add 1 $2 from your Deck to your hand, also add 1 $3 from your Deck to your hand');
   const keepCase = (all, out) => (all[0] === 'L' ? out[0].toUpperCase() + out.slice(1) : out);
   text = text
     .replace(/\blook at your opponent's hand,? select 1 card in it,? and discard that card\b/gi, (all) => keepCase(all, "discard 1 card from your opponent's hand"))
