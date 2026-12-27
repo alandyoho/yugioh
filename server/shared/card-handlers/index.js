@@ -17,7 +17,10 @@
 import SPELLS from './spells.js';
 import TRAPS from './traps.js';
 import MONSTERS from './monsters.js';
+import BATCH1_SPELLS from './batch1-spells.js';
+import BATCH1_TRAPS from './batch1-traps.js';
+import BATCH1_MONSTERS from './batch1-monsters.js';
 
-export const HANDLERS = { ...SPELLS, ...TRAPS, ...MONSTERS };
+export const HANDLERS = { ...BATCH1_SPELLS, ...BATCH1_TRAPS, ...BATCH1_MONSTERS, ...SPELLS, ...TRAPS, ...MONSTERS };
 
 export const handlerOf = (card) => (card && !card.handled && Object.prototype.hasOwnProperty.call(HANDLERS, card.name) ? HANDLERS[card.name] : null);
