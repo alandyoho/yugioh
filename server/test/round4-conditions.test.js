@@ -234,3 +234,30 @@ test('Another monster destroyed: Ancient Crimson Ape sees a monster you control 
   const sent = room([{ card: ape }, { card: { exists: false } }], [kuri]);
   assert.equal(findTriggers(before, sent, { me: 'me', board: 'hostBoard' }).filter((t) => t.card.id === 'ape').length, 0);
 });
+
+test('Wave-Motion Cannon counts its controller\'s Standby Phases since it was activated', async () => {
+  const { applyCountdowns, standbysPassed } = await import('../shared/countdowns.js');
+  const A = await import('../shared/card-actions.js');
+  const cannon = { id: 'w', name: 'Wave-Motion Cannon', type: 'Spell Card', exists: true, user: 'me', desc: 'During your Main Phase: You can send this face-up card to the GY; inflict 1000 damage to your opponent for each of your Standby Phases that have passed since this card was activated.' };
+  const room = (turn, phase, card) => ({ host: 'me', opponent: 'you', duel: { turn, phase, turnPlayer: turn % 2 ? 'me' : 'you' }, hostBoard: { m1: [], st: [card] }, guestBoard: { m1: [], st: [] } });
+  let r = applyCountdowns(room(3, 'main1', { exists: false }), room(3, 'main1', cannon));
+  assert.equal(r.hostBoard.st[0].standbysPassed, 0);
+  r = applyCountdowns(r, { ...r, duel: { turn: 5, phase: 'draw', turnPlayer: 'me' } });
+  assert.equal(r.hostBoard.st[0].standbysPassed, 0);
+  r = applyCountdowns(r, { ...r, duel: { turn: 5, phase: 'standby', turnPlayer: 'me' } });
+  assert.equal(r.hostBoard.st[0].standbysPassed, 1);
+  assert.equal(standbysPassed({ activatedTurn: 3, ownTurn: true, turn: 9, phase: 'main1' }), 3);
+  const lp = A.parseActions(cannon).effects[0].steps.find((s) => s.do === 'lp');
+  assert.equal(Math.abs(lp.amount) * A.countOf(lp.per, { mine: r.hostBoard, theirs: r.guestBoard, self: r.hostBoard.st[0] }), 1000);
+});
+
+test('Chaos Emperor Dragon: no other activations the turn you use its effect', async () => {
+  const { turnLocksOf, lockProblems } = await import('../shared/turn-locks.js');
+  const ced = { id: 'c', name: 'Chaos Emperor Dragon - Envoy of the End', type: 'Effect Monster', desc: "Once per turn: You can pay 1000 LP; send as many cards in both players' hands and on the field as possible to the GY, then inflict 300 damage to your opponent for each card sent to the opponent's GY by this effect. You cannot activate other cards or effects during the turn you activate this card's effect." };
+  assert.deepEqual(turnLocksOf(ced).map((l) => [l.kind, l.when]), [['noOtherActivations', 'activate']]);
+  const room = (duel) => ({ host: 'me', opponent: 'you', duel: { turn: 3, turnPlayer: 'me', phase: 'main1', ...duel }, hostBoard: { m1: [], st: [] }, guestBoard: { m1: [], st: [] } });
+  const pot = { id: 'p', name: 'Pot of Greed', type: 'Spell Card', desc: 'Draw 2 cards.' };
+  assert.equal(lockProblems(room({ did: { turn: 3, me: { activated: ['p'] } } }), 'me', { kind: 'activate', card: ced }).length, 1);
+  assert.equal(lockProblems(room({}), 'me', { kind: 'activate', card: ced }).length, 0);
+  assert.equal(lockProblems(room({ locks: [{ by: 'me', turn: 3, kind: 'noOtherActivations', source: ced.name }] }), 'me', { kind: 'activate', card: pot }).length, 1);
+});

@@ -35,6 +35,14 @@ export function countdownTurn(countdown, { activatedTurn, ownTurn, forController
   return activatedTurn + (ownTurn ? 2 * n - 1 : 2 * n);
 }
 
+export const STANDBYS_SINCE = /Standby Phases that have passed since this card was activated/i;
+// The controller's Standby Phases since turn activatedTurn: their turns after it (T+2, T+4, ... if
+// T was theirs; T+1, T+3, ... if not), counted once that turn is past its Draw Phase.
+export function standbysPassed({ activatedTurn, ownTurn, turn, phase }) {
+  let n = 0;
+  for (let t = activatedTurn + (ownTurn ? 2 : 1); t <= turn; t += 2) if (t < turn || phase !== 'draw') n += 1;
+  return n;
+}
 // How many turns are left, for the card's label, or null.
 export function countdownLabel(card, turn) {
   const c = countdownOf(card);
@@ -49,6 +57,26 @@ export function applyCountdowns(previous, next) {
   const turn = Number(duel.turn);
   const userOf = (board) => (board === 'hostBoard' ? next.host : next.opponent);
   let out = next;
+  // Wave-Motion Cannon: "for each of your Standby Phases that have passed since this card was
+  // activated": stamped when first seen face-up, and the count kept on the card (standbysPassed).
+  for (const board of BOARDS) {
+    const st = (out[board] && out[board].st) || [];
+    const was = (previous && previous[board] && previous[board].st) || [];
+    let row = null;
+    for (const i of SLOTS) {
+      const card = cardIn(st[i]);
+      if (!exists(card) || card.set || !STANDBYS_SINCE.test(String(card.desc || ''))) continue;
+      const old = cardIn(was[i]);
+      const fresh = card.activatedTurn == null || !(old && exists(old) && old.id === card.id && !old.set);
+      const activatedTurn = fresh ? turn : card.activatedTurn;
+      const ownStart = fresh ? duel.turnPlayer === userOf(board) : !!card.activatedOwnTurn;
+      const passed = standbysPassed({ activatedTurn, ownTurn: ownStart, turn, phase: duel.phase });
+      if (!fresh && card.standbysPassed === passed) continue;
+      row = row || [...st];
+      row[i] = { ...card, activatedTurn, activatedOwnTurn: ownStart, standbysPassed: passed };
+    }
+    if (row) out = { ...out, [board]: { ...out[board], st: row } };
+  }
   for (const board of BOARDS) {
     const st = (out[board] && out[board].st) || [];
     const was = (previous && previous[board] && previous[board].st) || [];

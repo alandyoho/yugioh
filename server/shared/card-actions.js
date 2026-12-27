@@ -94,6 +94,8 @@ export function parseCount(raw) {
   }
   if (/^(?:Xyz )?Materials? attached to (?:it|this card)$/i.test(text)) return { self: 'materials', text };
   if (/^(?:[A-Z][\w'-]*(?:[ -][A-Z][\w'-]*)? )?Counters? on (?:it|this card)$/i.test(text)) return { self: 'counters', text };
+  // Wave-Motion Cannon: the server keeps the count on the card (shared/countdowns.js standbysPassed).
+  if (/^(?:of )?your Standby Phases? that (?:have|has) passed since this card was activated$/i.test(text)) return { self: 'standbys', text };
   // Soul Charge: "for each monster Special Summoned by this effect": the cards the step before moved.
   if (/^(?:monster|card)s? (?:Special Summoned|destroyed|banished|returned|sent to the (?:GY|Graveyard)) by this effect$/i.test(text)) return { moved: true, text };
   // Emergency Provisions: "for each card sent to the Graveyard this way"; "for each card discarded".
@@ -123,6 +125,7 @@ export function countOf(spec, { mine, theirs, self, moved = 0 } = {}) {
   if (spec.moved) return moved;
   if (spec.self === 'materials') return ((self && self.xyzMaterials) || []).length;
   if (spec.self === 'counters') return Number((self && self.counters) || 0);
+  if (spec.self === 'standbys') return Number((self && self.standbysPassed) || 0);
   let n = 0;
   for (const { zone, side } of spec.places) {
     const b = side === 'mine' ? mine : theirs;
@@ -131,7 +134,10 @@ export function countOf(spec, { mine, theirs, self, moved = 0 } = {}) {
       const row = (zone === 'monsters' ? b.m1 : b.st) || [];
       for (const i of zone === 'monsters' ? SLOTS : [1, 2, 3, 4, 5, 6]) {
         const c = cardIn(row[i]);
-        if (exists(c) && !c.set && matchesFilter(c, spec.filter)) n++;
+        // A face-down card counts when nothing about it but being a card (or a monster) is asked:
+        // "for each card your opponent controls" (Chaos Emperor Dragon, Card of Safe Return).
+        const plain = c && c.set && Object.keys(spec.filter || {}).every((k) => k === 'kind') && ['card', 'monster'].includes((spec.filter || {}).kind || 'card');
+        if (exists(c) && (!c.set || plain) && matchesFilter(c, spec.filter)) n++;
       }
     } else {
       for (const c of b[zone === 'banished' ? 'banishedZone' : zone] || []) if (c && matchesFilter(c, spec.filter)) n++;
