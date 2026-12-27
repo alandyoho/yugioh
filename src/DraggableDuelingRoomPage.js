@@ -897,6 +897,14 @@ class DraggableDuelingRoomPage extends Component {
                     done.push(describeStep(step))
                     continue
                 }
+                // Revival Jam: marked in the graveyard; the server brings it back in your next Standby Phase.
+                if (step.do === "comeBack") {
+                    const r = applyStep({ mine, theirs, step, picks: [], me, opponent: them, turn: this.state.duel && this.state.duel.turn, self })
+                    if (r.moved) await this.writeBoards(r.mine, r.theirs, { mine, theirs })
+                    mine = r.mine
+                    done.push(describeStep(step))
+                    continue
+                }
                 // Coin tosses and dice (Time Wizard, Barrel Dragon): tossed here and logged; a miss ends it.
                 if (step.do === "coin" || step.do === "die") {
                     const toss = tossFor(step)

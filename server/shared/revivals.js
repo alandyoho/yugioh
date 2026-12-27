@@ -15,6 +15,10 @@
 //     but battle; Vampire Lord's "by an opponent's card effect": the opponent's change sent it.
 //   - Gold Sarcophagus's card (card.returnsToHand = { turn }, set when it's banished): from the
 //     banished cards to its owner's hand in that turn.
+//   - card.comesBack = { when: 'standby' | 'end', afterTurn, owner, position } (Revival Jam in the
+//     graveyard; Drill Warrior and Shooting Star Dragon banished by their own effect): to its
+//     owner's field in their next Standby Phase after that turn, or in the next End Phase (that
+//     turn's own End Phase counts). applyComeBackRule.
 
 const BOARDS = ['hostBoard', 'guestBoard'];
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
@@ -129,3 +133,37 @@ export function applyStandbyRule(previous, next) {
 
 // The text of a card's revival, as printed (the coverage report uses it).
 export const revivalText = (card) => { const r = revivalOf(card); return r ? (String(card.desc || '').replace(/\s+/g, ' ').match(r.test) || [])[0] || null : null; };
+
+// ---- comesBack (Revival Jam, Drill Warrior, Shooting Star Dragon) ----
+export function applyComeBackRule(previous, next) {
+  const duel = next && next.duel;
+  if (!duel || !duel.turn || duel.result || !next.hostBoard || !next.guestBoard) return next;
+  let out = next;
+  const lines = [];
+  for (const b of BOARDS) {
+    for (const pile of ['graveyard', 'banishedZone']) {
+      const list = (out[b] && out[b][pile]) || [];
+      if (!list.some((c) => c && c.comesBack)) continue;
+      for (const c of [...list]) {
+        const cb = c && c.comesBack;
+        if (!cb) continue;
+        const due = cb.when === 'end' ? duel.phase === 'end' && duel.turn >= (cb.afterTurn || 0)
+          : duel.phase !== 'draw' && duel.turn > (cb.afterTurn || 0) && (!cb.owner || duel.turnPlayer === cb.owner);
+        if (!due) continue;
+        const home = ownerBoardOf(out, c, b);
+        const row = [...(out[home].m1 || [])];
+        const zone = SLOTS.find((i) => !exists(cardIn(row[i])));
+        const { comesBack, ...card } = c;
+        const left = { ...out[b], [pile]: (out[b][pile] || []).filter((x) => !(x && x.id === c.id)) };
+        out = { ...out, [b]: left };
+        if (!zone) { out = { ...out, [b]: { ...out[b], [pile]: [...out[b][pile], card] } }; lines.push(`${c.name} couldn't come back: no free Monster Zone.`); continue; }
+        row[zone] = { ...card, exists: true, set: false, defensePosition: cb.position === 'defense', specialSummoned: true, summonedTurn: duel.turn };
+        out = { ...out, [home]: { ...out[home], m1: row } };
+        lines.push(`${c.name} came back to the field${cb.position === 'defense' ? ' in Defense Position' : ''}.`);
+      }
+    }
+  }
+  if (!lines.length) return out;
+  const at = Date.now();
+  return { ...out, duel: { ...out.duel, log: [...(out.duel.log || []), ...lines.map((text) => ({ at, text }))].slice(-200) } };
+}

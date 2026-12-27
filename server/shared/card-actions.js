@@ -485,6 +485,11 @@ function plainClause(c, target) {
     if (!rest || Array.isArray(rest)) return null;
     return [{ do: 'needCounters', n: (NUMBERS[m[2].toLowerCase()] || Number(m[2])), cost: true }, { ...rest, cost: true }];
   }
+  // Revival Jam: "Special Summon it in face-up Defense Position during your next turn's Standby
+  // Phase" (card.comesBack on the card in the graveyard; revivals.js brings it back).
+  if ((m = c.match(/^Special Summon (?:it|this card) in face-up (Attack|Defense) Position during your next turn's Standby Phase$/i))) {
+    return { do: 'comeBack', pick: selfPick('this card'), when: 'standby', position: m[1].toLowerCase() };
+  }
   if ((m = c.match(/^toss ⟦coin:(\d+):(\d+)⟧$/))) return { do: 'coin', times: Number(m[1]), atLeast: Number(m[2]) };
   if ((m = c.match(/^toss ⟦die:([\d,]+)⟧$/))) return { do: 'die', unless: m[1].split(',').map(Number) };
   // "detach 1 material from this card" (an Xyz Monster's cost)
@@ -1218,6 +1223,7 @@ function describeStepText(step) {
   if (step && step.noAttackThisTurn && !/can't attack|cannot attack/.test(s)) s += `, and ${many ? 'they' : 'it'} can't attack this turn`;
   if (step && step.endPhase) s += `, but ${{ destroy: 'destroy', banish: 'banish', deck: 'shuffle', hand: 'return' }[step.endPhase]} ${step.pick && (step.pick.n > 1 || step.pick.upTo) ? 'them' : 'it'} ${step.endPhase === 'deck' ? 'into the Deck ' : step.endPhase === 'hand' ? 'to the hand ' : ''}during the End Phase`;
   if (step && step.returnAt === 'secondStandby') s += ' (it comes to your hand in your second Standby Phase)';
+  if (step && step.comesBack) s += ` (it comes back in the next ${step.comesBack.when === 'end' ? 'End' : 'Standby'} Phase)`;
   return s;
 }
 
@@ -1421,6 +1427,10 @@ export function parseActions(card) {
   const endGoKind = (verb) => ({ destroy: 'destroy', banish: 'banish', shuffle: 'deck', return: 'hand' }[verb.toLowerCase()]);
   // Gold Sarcophagus: "During your second Standby Phase after this card's activation, add that card to the hand."
   const SECOND_STANDBY = /^During your second Standby Phase after this card's activation, add that card to (?:the|your) hand\.?$/i;
+  // Drill Warrior: "During your next Standby Phase: Special Summon this card banished by this
+  // effect, then ..."; Shooting Star Dragon: "During the next End Phase: Special Summon this card
+  // banished by this effect." The banished card comes back then (card.comesBack, revivals.js).
+  const COME_BACK = /^During (?:your|the) next (Standby|End) Phase: Special Summon this card banished by this effect(?:,? then (.+?))?\.?$/i;
   // "It cannot attack this turn." after a Special Summon: the summoned monster can't attack
   // (step.noAttackThisTurn; the duel screen marks it, see shared/restrictions.js).
   const NO_ATTACK = /^(?:It|That monster|They|Those monsters) cannot (?:declare an )?attack this turn\.?$/i;
@@ -1499,6 +1509,11 @@ export function parseActions(card) {
     }
     if ((z = plain.match(END_GO)) && effects.length && [...effects[effects.length - 1].steps].reverse().find((st) => st.to === 'field' || st.do === 'fusion')) {
       [...effects[effects.length - 1].steps].reverse().find((st) => st.to === 'field' || st.do === 'fusion').endPhase = endGoKind(z[1]);
+      continue;
+    }
+    if ((z = plain.match(COME_BACK)) && effects.length && [...effects[effects.length - 1].steps].reverse().find((st) => st.to === 'banished' && st.pick && st.pick.self)) {
+      [...effects[effects.length - 1].steps].reverse().find((st) => st.to === 'banished' && st.pick && st.pick.self).comesBack = { when: z[1].toLowerCase() };
+      if (z[2]) left.push(`When it comes back: ${z[2]}.`);
       continue;
     }
     if (SECOND_STANDBY.test(plain) && effects.length && [...effects[effects.length - 1].steps].reverse().find((st) => st.to === 'banished')) {
@@ -1711,6 +1726,7 @@ function describeFrom(pick) {
   return `from ${whose} ${zones.join(' or ')}`;
 }
 function describeStepOnly(step) {
+  if (step.do === 'comeBack') return `This card comes back to the field in ${step.position === 'defense' ? 'Defense' : 'Attack'} Position in your next Standby Phase`;
   if (step.do === 'coin') return `Toss a coin${step.times > 1 ? ` ${step.times} times` : ''} (${step.times === 1 ? 'heads' : `${step.atLeast} or more heads`} goes on)${step.result ? `: ${step.result}` : ''}`;
   if (step.do === 'die') return `Roll a die (a ${step.unless.join(' or ')} stops it)${step.result ? `: ${step.result}` : ''}`;
   if (step.do === 'selfNoAttack') return "This card can't attack this turn";
@@ -2003,6 +2019,14 @@ export function counterProblem({ mine, theirs, steps, self }) {
 
 // boardNames: { mine, theirs } ('hostBoard' / 'guestBoard'), for what an equip is tied to.
 export function applyStep({ mine, theirs, step, picks, me, opponent, position, turn, self, boardNames }) {
+  if (step.do === 'comeBack') {
+    const id = (self && (self.id || (self.card && self.card.id))) || null;
+    const grave = [...((mine && mine.graveyard) || [])];
+    const i = id != null ? grave.map((c) => c && c.id).lastIndexOf(id) : -1;
+    if (i < 0) return { mine, theirs, moved: 0 };
+    grave[i] = { ...grave[i], comesBack: { when: step.when, afterTurn: turn || 0, owner: grave[i].user || me, position: step.position || 'attack' } };
+    return { mine: { ...mine, graveyard: grave }, theirs, moved: 1 };
+  }
   const boards = { mine: copy(mine), theirs: copy(theirs) };
   const ownerSide = (card, fallback) => (card.user === me ? 'mine' : card.user === opponent ? 'theirs' : fallback);
   const toDeck = [];
@@ -2286,7 +2310,8 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
     }
     if (step.to === 'hand') boards[owner].hand.push(leaving(card));
     else if (step.to === 'graveyard') boards[owner].graveyard.push(leaving(card));
-    else if (step.to === 'banished') boards[owner].banishedZone.push({ ...leaving(card), ...(step.returnAt === 'secondStandby' && turn ? { returnsToHand: { turn: turn + 4 } } : {}) });
+    else if (step.to === 'banished') boards[owner].banishedZone.push({ ...leaving(card), ...(step.returnAt === 'secondStandby' && turn ? { returnsToHand: { turn: turn + 4 } } : {}),
+      ...(step.comesBack ? { comesBack: { when: step.comesBack.when, afterTurn: turn || 0, owner: card.user || me, position: 'attack' } } : {}) });
     else if (step.to === 'deck') { if (!card.isToken) toDeck.push({ side: owner, card: leaving(card), ...(step.top ? { top: true } : {}) }); }
     else if (step.to === 'spelltraps') {
       // Set face-down in your Spell & Trap Zone (no room: it stays in your hand).

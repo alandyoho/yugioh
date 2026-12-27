@@ -93,3 +93,27 @@ test('Coin tosses and dice gate the rest of the effect', async () => {
   assert.equal(tossFor(die, () => 0).ok, false);
   assert.equal(tossFor(die, () => 0.4).ok, true);
 });
+
+test('Cards that come back later: Revival Jam, Drill Warrior, Shooting Star Dragon', async () => {
+  const { applyComeBackRule } = await import('../shared/revivals.js');
+  const jamText = "When this card is destroyed by battle and sent to the Graveyard: You can pay 1000 Life Points; Special Summon it in face-up Defense Position during your next turn's Standby Phase.";
+  const jam = mon('Revival Jam', { exists: false, desc: jamText });
+  const step = parseActions(jam).effects[0].steps.find((s) => s.do === 'comeBack');
+  const mine = { ...board(), graveyard: [jam] };
+  const r = applyStep({ mine, theirs: board(), step, picks: [], me: 'a', opponent: 'b', turn: 4, self: { zone: 'graveyard', id: jam.id } });
+  assert.deepEqual(r.mine.graveyard[0].comesBack, { when: 'standby', afterTurn: 4, owner: 'a', position: 'defense' });
+  // The opponent's turn 4 still: nothing. Turn 5 is b's, turn 6 is a's Standby Phase.
+  const at = (turn, turnPlayer, phase) => applyComeBackRule(null, room(r.mine, board(), { turn, turnPlayer, phase }));
+  assert.equal(at(5, 'b', 'standby').hostBoard.graveyard.length, 1);
+  assert.equal(at(6, 'a', 'draw').hostBoard.graveyard.length, 1);
+  const back = at(6, 'a', 'standby');
+  assert.equal(back.hostBoard.graveyard.length, 0);
+  assert.equal(back.hostBoard.m1[1].name, 'Revival Jam');
+  assert.equal(back.hostBoard.m1[1].defensePosition, true);
+  assert.match(back.duel.log.at(-1).text, /came back/);
+  const star = parseActions(mon('Shooting Star Dragon', { type: 'Synchro Monster', desc: 'Once per turn, when an opponent\'s monster declares an attack: You can target the attacking monster; banish this card, and if you do, negate that attack. During the next End Phase: Special Summon this card banished by this effect.' }));
+  const banish = star.effects.flatMap((e) => e.steps).find((s) => s.to === 'banished');
+  assert.deepEqual(banish.comesBack, { when: 'end' });
+  const drill = parseActions(mon('Drill Warrior', { type: 'Synchro Monster', desc: 'Once per turn: You can discard 1 card, and if you do, banish this card. During your next Standby Phase: Special Summon this card banished by this effect, then add 1 monster from your Graveyard to your hand.' }));
+  assert.deepEqual(drill.effects.flatMap((e) => e.steps).find((s) => s.to === 'banished').comesBack, { when: 'standby' });
+});
