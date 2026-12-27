@@ -208,7 +208,8 @@ export function parseWhich(text) {
   take(new RegExp(` ((?:(?:${R})(?:-Type)?, )+(?:(?:${R})(?:-Type)?,? (?:and|or|and/or) )(?:${R})(?:-Type)?|(?:${R})(?:-Type)? (?:or|and/or) (?:${R})(?:-Type)?) `), (m) => {
     f.anyOf = m[1].split(/,\s*(?:and\/or |and |or )?|\s+(?:and\/or|or|and)\s+/).map((x) => x.replace(/-Type$/, '').trim()).filter(Boolean).map((race) => ({ race }));
   });
-  for (const r of RACES) take(new RegExp(` ${r}(?:-Type)? `), () => { f.race = r; });
+  // Longest first: "Winged Beast" before "Beast".
+  for (const r of [...RACES].sort((x, y) => y.length - x.length)) take(new RegExp(` ${r}(?:-Type)? `), () => { f.race = r; });
   // Daigusto Emeral: "1 non-Effect Monster"; "1 non-Tuner monster".
   take(/ non-(Effect|Tuner|Fusion|Synchro|Xyz|Token) (?=monsters?\b|Monsters?\b)/, (m) => { f.notFrame = m[1].toLowerCase(); });
   // Night Assailant: "1 Flip Effect Monster" is a Flip monster.
@@ -361,6 +362,8 @@ const selfPick = (text) => (SELF.test(text.trim()) ? { self: true, from: ['self'
 
 // ---- one clause ----
 const PRONOUN = /^(?:it|them|both|that opponent's monster|that target|those targets|that monster|that card|the targets?|those monsters|those cards)\b/i;
+// The whole object is the pronoun: "destroy that target, and if it was face-up, ..." is not just "destroy that target".
+const ONLY_PRONOUN = new RegExp(`${PRONOUN.source.replace(/\\b$/, '')}$`, 'i');
 const COUNT = '(\\d|an?|one|two|three)';
 // The ATK/DEF change a clause makes, null if it's one but can't be read, undefined if it isn't one.
 const STAT_WHO = /^(this card|it|that target|that monster|that face-up monster|the target|the targeted monster|that opponent's monster)/i;
@@ -803,20 +806,32 @@ function plainClause(c, target) {
   }
   // "Destroy all monsters your opponent controls", "destroy that target"
   if ((m = c.match(/^destroy (.+)$/i))) {
-    if (PRONOUN.test(m[1])) return target && target.from.every((z) => z === 'monsters' || z === 'spelltraps') ? { do: 'move', pick: { ...target, target: true }, to: 'graveyard', destroy: true } : null;
+    if (PRONOUN.test(m[1])) {
+      if (!ONLY_PRONOUN.test(m[1])) return null;
+      return target && target.from.every((z) => z === 'monsters' || z === 'spelltraps') ? { do: 'move', pick: { ...target, target: true }, to: 'graveyard', destroy: true } : null;
+    }
     // "destroy all face-down and non-WATER monsters" (Silent Abyss): on the whole field.
     const pick = pickOf(m[1]) || (/^all face-down and non-[A-Z]+ monsters$/.test(m[1]) ? pickOf(m[1], { from: ['field'], side: 'either' }) : null);
     return pick && pick.from.every((z) => z === 'monsters' || z === 'spelltraps') ? { do: 'move', pick, to: 'graveyard', destroy: true } : null;
   }
   // "banish that target", "banish all cards in your opponent's GY"
   if ((m = c.match(/^banish (.+?)(?:,? face-up)?$/i))) {
-    if (PRONOUN.test(m[1])) return target ? { do: 'move', pick: { ...target, target: true }, to: 'banished' } : null;
+    // "banish that target until the End Phase" / "banish it until your next Standby Phase": it comes back (revivals.js).
+    const until = m[1].match(/^(.+?)(?: until (?:the End Phase(?: of this turn)?|your next Standby Phase)|,? and during the End Phase of this turn, return it to the field)$/i);
+    if (until && ONLY_PRONOUN.test(until[1])) return target ? { do: 'move', pick: { ...target, target: true }, to: 'banished', comesBack: { when: /End/.test(m[1]) ? 'end' : 'standby', keepPosition: true } } : null;
+    if (PRONOUN.test(m[1])) {
+      if (!ONLY_PRONOUN.test(m[1])) return null;
+      return target ? { do: 'move', pick: { ...target, target: true }, to: 'banished' } : null;
+    }
     const pick = selfPick(m[1]) || pickOf(m[1]);
     return pick ? { do: 'move', pick, to: 'banished' } : null;
   }
   // "return that target to the hand"
   if ((m = c.match(/^return (.+?) to (?:the|its owner's|their owner's|the owner's) hand$/i))) {
-    if (PRONOUN.test(m[1])) return target && target.from.every((z) => ['monsters', 'spelltraps', 'graveyard'].includes(z)) ? { do: 'move', pick: { ...target, target: true }, to: 'hand' } : null;
+    if (PRONOUN.test(m[1])) {
+      if (!ONLY_PRONOUN.test(m[1])) return null;
+      return target && target.from.every((z) => ['monsters', 'spelltraps', 'graveyard'].includes(z)) ? { do: 'move', pick: { ...target, target: true }, to: 'hand' } : null;
+    }
     const pick = pickOf(m[1]);
     return pick && pick.from.every((z) => z === 'monsters' || z === 'spelltraps') ? { do: 'move', pick, to: 'hand' } : null;
   }
@@ -1798,7 +1813,8 @@ export function parseActions(card) {
   if (chooser) {
     const costs = read(chooser);
     for (const bullet of bullets) {
-      const [first, ...more] = bullet.split(/(?<=\.)\s+(?=[A-Z"])/).map((x) => x.trim()).filter(Boolean);
+      // A name's own full stop ("Red-Eyes B. Dragon") doesn't end the sentence.
+      const [first, ...more] = bullet.replace(/"[^"]*"/g, (q) => q.replace(/\. /g, '\u2024 ')).split(/(?<=\.)\s+(?=[A-Z"])/).map((x) => x.replace(/\u2024/g, '.').trim()).filter(Boolean);
       const got = costs && read(first, costs.steps);
       if (got && got.steps.length > costs.steps.length) {
         // "This card cannot attack the turn this effect is activated" after the bullet's effect.
