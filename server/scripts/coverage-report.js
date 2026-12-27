@@ -22,7 +22,7 @@ import { fieldRulesOf, fieldRuleText } from '../shared/field-rules.js';
 import { revivalOf, revivalText } from '../shared/revivals.js';
 import { takesControlWhenEquipped } from '../shared/control-equips.js';
 import { countdownOf } from '../shared/countdowns.js';
-import { rulesOf, tributeBlock } from '../shared/restrictions.js';
+import { rulesOf, tributeBlock, BEFORE_DAMAGE, SAFE_FROM } from '../shared/restrictions.js';
 import { EQUAL_TO_EQUIPPED, HALF_OF_EQUIPPED, GAINS_WHILE_EQUIPPED } from '../shared/stats.js';
 import { turnLocksOf, NAME_LOCK } from '../shared/turn-locks.js';
 import fs from 'node:fs';
@@ -147,6 +147,8 @@ export function coverageOf(card) {
   if (card.race === 'Equip' && /(?:^|\.\s+)(?:The equipped monster|A non[ -][A-Za-z]+[ -]Type monster equipped with this card) cannot (?:declare an )?attack\b/i.test(desc)) handled.push("Equip: the equipped monster can't attack");
   if (card.race === 'Equip' && /during your Standby Phase: Inflict \d+ damage to the controller of the equipped monster/i.test(desc)) handled.push("Equip: damages the equipped monster's controller each Standby Phase");
   if (card.race === 'Equip' && /(?:^|\.\s+)The equipped monster cannot be destroyed by battle\b/i.test(desc)) handled.push("Equip: the equipped monster can't be destroyed by battle");
+  if (/Monster/.test(card.type || '') && BEFORE_DAMAGE.test(desc)) handled.push('Destroys the monster it battles before damage, as the battle works out');
+  if (/Monster/.test(card.type || '') && SAFE_FROM.test(desc)) handled.push("Can't be destroyed by battle with those monsters, as the battle works out");
   if (SUBSTITUTE_SENTENCES.some((re) => re.test(desc))) handled.push('Its "would be destroyed (or leave the field) ... instead" is carried out by the duel');
   const removesCounters = actions.effects.some((e) => e.steps.some((st) => st.do === 'uncounter'));
 
@@ -234,6 +236,8 @@ export function coverageOf(card) {
     if (card.race === 'Equip' && /^(?:The equipped monster|A non[ -][A-Za-z]+[ -]Type monster equipped with this card) cannot (?:declare an )?attack\.?$/i.test(s)) return true;
     if (card.race === 'Equip' && /^Once per turn, during your Standby Phase: Inflict \d+ damage to the controller of the equipped monster\.?$/i.test(s)) return true;
     if (card.race === 'Equip' && /^The equipped monster cannot be destroyed by battle\.?$/i.test(s)) return true;
+    // Worked out with the battle (shared/restrictions.js applyRestrictions).
+    if (/Monster/.test(card.type || '') && (BEFORE_DAMAGE.test(s) || SAFE_FROM.test(s))) return true;
     // The server's end-of-Battle-Phase rule (src/rules.js CLEARS_AFTER_BATTLE).
     if (/^At the end of the Battle Phase, if this card battled, remove all [A-Za-z -]*Counters? (?:on|from) (?:it|this card)\.?$/i.test(s)) return true;
     if (actions.effects.some((e) => e.steps.some((st) => st.negateSummoned)) && /^(?:Its|Their) effects are negated\s*\.?$/i.test(s)) return true;

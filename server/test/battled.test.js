@@ -45,3 +45,16 @@ test("Magical Citadel of Endymion takes the counters of a card destroyed with th
   assert.equal(out.hostBoard.st[6].counters, 4);
   assert.match(out.duel.log.at(-1).text, /took the 3 Spell Counters of Mythical Beast Cerberus/);
 });
+
+test('battle protection against some monsters, and destroying any opponent\'s monster before damage', async () => {
+  const { applyRestrictions } = await import('../shared/restrictions.js');
+  const chick = { id: 1, name: 'Sonic Chick', exists: true, atk: 300, def: 300, desc: 'Cannot be destroyed by battle with a monster that has 1900 or more ATK.' };
+  const big = { id: 2, name: 'Gene-Warped Warwolf', exists: true, atk: 2000, def: 100, desc: '' };
+  const small = { id: 3, name: 'Kuriboh', exists: true, atk: 1800, def: 200, desc: '' };
+  const lost = { damageToDefender: 0, damageToAttacker: 0, targetDestroyed: true, attackerDestroyed: false };
+  assert.equal(applyRestrictions(lost, big, chick).targetDestroyed, false);
+  assert.equal(applyRestrictions(lost, small, chick).targetDestroyed, true);
+  const souza = { id: 4, name: 'X-Saber Souza', exists: true, atk: 2500, desc: "At the start of the Damage Step, if this card battles an opponent's monster: Destroy that monster." };
+  const r = applyRestrictions({ damageToDefender: 0, damageToAttacker: 0 }, souza, { ...small, set: false });
+  assert.equal(r.beforeDamage, 'target');
+});
