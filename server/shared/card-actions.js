@@ -507,6 +507,10 @@ function plainClause(c, target) {
   if ((m = c.match(/^Special Summon ⟦battled⟧(?: to your (?:side of the )?field)?(?: in (Attack|Defense|face-up Defense) Position)?$/i))) {
     return { do: 'move', pick: battledPick(), to: 'field', position: m[1] ? (/Attack/i.test(m[1]) ? 'attack' : 'defense') : null, control: false };
   }
+  // Declaring a card name, carried out by the server (src/special-effects.js declareName): Gishki
+  // Diviner, Archfiend's Oath, Alsei (the top card of your Deck), Mind Crush (your opponent's hand).
+  if ((m = c.match(/^declare 1 card name for the top of your Deck, or else (send it to the GY|leave it on top)$/i))) return { do: 'declareName', where: 'top', otherwise: /send/i.test(m[1]) ? 'graveyard' : 'top' };
+  if (/^declare 1 card name for your opponent's hand$/i.test(c)) return { do: 'declareName', where: 'theirHand' };
   // Tribe-Infecting Virus: "declare 1 Type of monster"; "declare 1 Attribute". The player picks one
   // (from the face-up monsters on the field), and later steps' "the declared Type" use it (withCount).
   if (/^declare (?:1|one|a) (?:Type of monster|Monster Type|Type)$/i.test(c)) return { do: 'declare', what: 'race' };
@@ -1833,6 +1837,10 @@ function parseActionsRead(card) {
     .replace(/\bfor each of (?:their|your opponent's) removed from play cards\b/gi, 'for each card your opponent has banished')
     .replace(/\bfor each of your opponent's monsters that (?:have been|are) removed from play\b/gi, 'for each monster your opponent has banished')
     .replace(/\bfor each ([^.;,]*?Counters?) that (?:was|were) on this card\b/gi, 'for each $1 on this card');
+  // Declaring a card name (the step declareName): the whole of what it does, in one clause.
+  text = text.replace(/\bdeclare 1 card name; (?:excavate|reveal) the top card of your Deck, and if it is the declared card, add it to your hand\. Otherwise, (send it to the (?:GY|Graveyard)|return it to the top of the Deck)\./gi,
+    (all, other) => `declare 1 card name for the top of your Deck, or else ${/send/i.test(other) ? 'send it to the GY' : 'leave it on top'}.`)
+    .replace(/\bDeclare 1 card name; if that card is in your opponent's hand, they must discard all copies of it, otherwise you discard 1 random card\./g, 'Declare 1 card name for your opponent\'s hand.');
   // Tribe-Infecting Virus: "Discard 1 card from your hand and declare 1 Type of monster. Destroy all
   // face-up monsters of the declared Type on the field." The discard is the cost.
   text = text.replace(/^Discard 1 card(?: from your hand)? and (declare 1 (?:Type of monster|Monster Type|Attribute))(?=\.)/i, 'Discard 1 card; $1')
@@ -2517,6 +2525,9 @@ function describePlain(step) {
   return describeSimple(step);
 }
 function describeSimple(step) {
+  if (step.do === 'declareName') return step.where === 'top'
+    ? `Declare 1 card name, then excavate the top card of your Deck: if it's that card, add it to your hand (otherwise ${step.otherwise === 'graveyard' ? 'send it to the graveyard' : 'it goes back on top'})`
+    : "Declare 1 card name: if it's in your opponent's hand, they discard every copy; otherwise you discard 1 random card";
   if (step.do === 'declare') return `Declare 1 ${step.what === 'attribute' ? 'Attribute' : 'Type of monster'}${step.value ? ` (${step.value})` : ''}`;
   if (step.do === 'fusion' && step.powerBond) return `Fusion Summon ${describeWhich({ filter: step.filter, n: 1 })} from your Extra Deck, using monsters from your hand or field; it gains its original ATK, and you take that much damage in the End Phase`;
   if (step.do === 'fusion' && step.materials.sameLevel) return 'Tribute 1 monster, then Special Summon 1 Fusion Monster with its Level from your Extra Deck';

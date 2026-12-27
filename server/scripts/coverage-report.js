@@ -224,6 +224,9 @@ export function coverageOf(card) {
     const after = s.replace(/^\(This is treated as an? [A-Za-z]+ Summon\.\)\s*/i, '')
       .replace(/^\((?:This card is (?:also )?always treated as (?:an? )?"[^"]+"(?: card| monster)?|You do not use "[^"]+"|This card is also still a Trap(?: Card)?)\.\)\s*/i, '');
     if (after !== s) return !after || /^You can only (?:activate|use) 1 "[^"]+" per turn\.?$/i.test(after) || covered(after, i);
+    // Declaring a card name for the top of the Deck (the server's declareName): both sentences.
+    if (actions.effects.some((e) => e.steps.some((st) => st.do === 'declareName' && st.where === 'top'))
+      && (/declare 1 card name; (?:excavate|reveal) the top card of your Deck, and if it is the declared card, add it to your hand\.?$/i.test(s) || /^Otherwise, (?:send it to the (?:GY|Graveyard)|return it to the top of the Deck)\.?$/i.test(s))) return true;
     // Tribe-Infecting Virus: the declare, read with the sentence that uses it.
     if (/\bdeclare 1 (?:Type of monster|Monster Type|Attribute)\.?$/i.test(s) && actions.effects.some((e) => e.steps.some((st) => st.do === 'declare'))) return true;
     // Read with the card's other sentences: a Summon procedure's once-per-turn limit, the bond
