@@ -826,7 +826,8 @@ function targetOf(raw) {
   // 'Target 2 "roid" monsters in your GY, except "Expressroid"': not a card of that name.
   const except = m[1].match(/,?\s+except\s+"([^"]+)"$/);
   if (except) { const p = pickOf(m[1].slice(0, except.index), null); return p ? { ...p, filter: { ...p.filter, except: except[1] } } : null; }
-  return pickOf(m[1], null);
+  // "Target 1 face-up monster" / "target 1 Set Spell/Trap Card", with no place: on the field.
+  return pickOf(m[1], null) || (/\b(?:in|from|on|you control|controls|banished)\b/i.test(m[1]) ? null : pickOf(m[1], { from: ['field'], side: 'either' }));
 }
 
 // Splits an effect into clauses: "A; B, then C, and if you do, D. E".
@@ -843,7 +844,9 @@ function optionalPart(raw, index) {
 }
 const markOptional = (step) => (Array.isArray(step) ? step.map((x, i) => (i === 0 ? { ...x, optional: true } : x)) : { ...step, optional: true });
 
-const splitClauses = (s) => s.replace(/,\s+to target\s+|(?<=\bmaterials? you control)\s+to target\s+/i, '; target ')
+// "You can Tribute this card to target 1 monster on the field" (Exiled Force), "discard 1 card to
+// target ...": the cost, then the target.
+const splitClauses = (s) => s.replace(/,\s+to target\s+|(?<=\bmaterials? you control)\s+to target\s+|\s+to target\s+(?=(?:\d|an?|one|two|three|up to)\s)/i, '; target ')
   // Daigusto Phoenix: "detach 1 Xyz Material from this card to target 1 face-up WIND monster";
   // Ice Princess Zereort: "detach 1 Xyz Material from this card, then target 1 face-up monster".
   .replace(/^((?:⟦may⟧\s*)?(?:you can )?detach \S+ (?:Xyz )?materials? from this card)(?: to|, then) target\s+/i, '$1; target ').replace(/,? and if (?:you do|it does|they do),?\s+/gi, `; ${IF_DONE}`)
