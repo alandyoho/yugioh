@@ -150,3 +150,26 @@ test('Lasting battle protection for other monsters: Amazoness Queen, Substitoad'
   const toad = L.lastingRulesOf({ name: 'Substitoad', type: 'Effect Monster', desc: '"Frog" monsters, except "Frog the Jam", cannot be destroyed by battle.' })[0];
   assert.deepEqual(toad.filter, { named: 'Frog', except: 'Frog the Jam' });
 });
+
+test('Equip Spells: piercing for the equipped monster, and the monster leaves with Re-Fusion', async () => {
+  const R = await import('../shared/restrictions.js');
+  const { applyBondRule } = await import('../src/rules.js');
+  const shot = { id: 'e', name: 'Big Bang Shot', type: 'Spell Card', race: 'Equip', exists: true, desc: 'The equipped monster gains 400 ATK. If the equipped monster attacks a Defense Position monster, inflict piercing battle damage to your opponent. When this card leaves the field, banish the equipped monster.', equippedTo: { board: 'hostBoard', index: 1, id: 'a' } };
+  const attacker = { id: 'a', name: 'Ox', type: 'Normal Monster', atk: 2000, def: 1000, exists: true };
+  const wall = { id: 'w', name: 'Wall', type: 'Normal Monster', atk: 0, def: 1500, exists: true, defensePosition: true };
+  const mine = { m1: [null, { card: attacker }], st: [null, { card: shot }] };
+  const theirs = { m1: [null, { card: wall }], st: [] };
+  const res = R.applyRestrictions({ targetDestroyed: true, defending: true, damageToDefender: 0, damageToAttacker: 0, notes: [] }, attacker, wall, { attackerBoard: mine, defenderBoard: theirs, turn: 2 });
+  assert.equal(res.damageToDefender, 500);
+  const empty = { card: { defenseMode: false, exists: false } };
+  const before = { host: 'me', opponent: 'you', hostBoard: { m1: [empty, { card: { ...attacker, user: 'me' } }], st: [empty, { card: shot }], graveyard: [], banishedZone: [] }, guestBoard: { m1: [], st: [], graveyard: [], banishedZone: [] }, duel: { turn: 2 } };
+  const after = { ...before, hostBoard: { ...before.hostBoard, st: [empty, empty], graveyard: [{ ...shot, exists: false }] } };
+  const out = applyBondRule(before, after);
+  assert.equal(out.hostBoard.m1[1].card.exists, false);
+  assert.deepEqual(out.hostBoard.banishedZone.map((c) => c.name), ['Ox']);
+  // Returned to the hand: "When this card is destroyed" doesn't happen.
+  const refusion = { ...shot, name: 'Re-Fusion', desc: 'When this card is destroyed, banish the equipped monster.' };
+  const b2 = { ...before, hostBoard: { ...before.hostBoard, st: [empty, { card: refusion }] } };
+  const a2 = { ...b2, hostBoard: { ...b2.hostBoard, st: [empty, empty], hand: [{ ...refusion, exists: false }] } };
+  assert.equal(applyBondRule(b2, a2).hostBoard.m1[1].card.exists, true);
+});

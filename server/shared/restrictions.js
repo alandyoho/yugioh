@@ -352,6 +352,20 @@ export function equipSavesFromBattle(monster, boards) {
   return null;
 }
 
+// Big Bang Shot, Fairy Meteor Crush, Thorn of Malice: "If the equipped monster attacks a Defense
+// Position monster, inflict piercing battle damage to your opponent." The face-up equip, or null.
+export const EQUIP_PIERCING = /(?:^|\.\s+)If the equipped monster attacks a Defense Position monster, inflict piercing (?:battle )?damage(?: to your opponent)?\b/i;
+export function equipGivesPiercing(monster, boards) {
+  if (!monster) return null;
+  for (const board of boards) {
+    for (const slot of (board && board.st) || []) {
+      const c = cardIn(slot);
+      if (faceUp(c) && !c.negated && c.equippedTo && c.equippedTo.id === monster.id && EQUIP_PIERCING.test(String(c.desc || ''))) return c;
+    }
+  }
+  return null;
+}
+
 // A face-up monster on either field whose text stops every other monster attacking or changing
 // position (Thousand-Eyes Restrict), other than this one, or null.
 export function othersLocked(monster, boards) {
@@ -500,6 +514,7 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
   if (r.attackerDestroyed && survive(attacker, a, 'attacker')) r.attackerDestroyed = false;
   // Dragon's Rage: "Dragon-Type monsters you control inflict piercing Battle Damage" (lasting-rules.js).
   if (!a.piercing && attackerBoard && lastingPiercing(attacker, [attackerBoard, defenderBoard])) a = { ...a, piercing: true };
+  if (!a.piercing && attackerBoard && equipGivesPiercing(attacker, [attackerBoard, defenderBoard])) a = { ...a, piercing: true };
   if (target && r.defending && a.piercing) {
     const atk = Number(attacker.atk) || 0;
     const def = Number(target.def) || 0;

@@ -306,6 +306,10 @@ export function coverageOf(card) {
     if (card.race === 'Equip' && /^(?:The equipped monster|A non[ -][A-Za-z]+[ -]Type monster equipped with this card) cannot (?:declare an )?attack\.?$/i.test(s)) return true;
     if (card.race === 'Equip' && /^Once per turn, during your Standby Phase: Inflict \d+ damage to the controller of the equipped monster\.?$/i.test(s)) return true;
     if (card.race === 'Equip' && /^The equipped monster cannot be destroyed by battle\.?$/i.test(s)) return true;
+    // Equip piercing (restrictions.js equipGivesPiercing) and the Equip Spells that take their
+    // monster with them when they leave (src/rules.js EQUIP_LEAVES, applyBondRule).
+    if (card.race === 'Equip' && /^If the equipped monster attacks a Defense Position monster, inflict piercing (?:battle )?damage(?: to your opponent)?\.?$/i.test(s)) return true;
+    if (card.race === 'Equip' && /^When this card (?:is destroyed|leaves the field|is removed from the field), (?:destroy|banish) the equipped monster\.?$/i.test(s)) return true;
     // Worked out with the battle (shared/restrictions.js applyRestrictions).
     if (/Monster/.test(card.type || '') && (BEFORE_DAMAGE.test(s) || SAFE_FROM.test(s))) return true;
     // The server's battle and End Phase rules (src/rules.js): attackers that end in Defense
