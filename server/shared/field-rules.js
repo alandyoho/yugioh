@@ -82,7 +82,7 @@ function limitProblem(limit, r, user, mineBoard, action, duel) {
   const card = action.card || null;
   const ownerIsMe = r.board === mineBoard;
   if ((limit.who === 'own' && !ownerIsMe) || (limit.who === 'opponent' && ownerIsMe)) return null;
-  const by = `${r.card.name}: ${limit.who === 'both' ? 'neither player' : 'you'} can't`;
+  const by = `${r.card.name}: ${limit.who === 'both' ? 'neither player can' : "you can't"}`;
   if (limit.kind === 'noSet') return action.kind === 'set' ? `${r.card.name}: you can't Set cards.` : null;
   if (limit.kind === 'noActivate') {
     if (action.kind !== 'activate' || !card) return null;
