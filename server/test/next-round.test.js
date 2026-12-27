@@ -24,3 +24,37 @@ test('Goblin Attack Force: Defense after attacking, and locked until the End Pha
   assert.equal(card.defensePosition, true);
   assert.equal(card.positionLockUntil, 5);
 });
+
+import { parseActions, describeStep, needsProblem, ownNeedsProblem, applyStep } from '../shared/card-actions.js';
+
+test('Bubbleman, Rahz and Emergency Provisions read their effects', () => {
+  const bubble = parseActions({ name: 'Elemental HERO Bubbleman', type: 'Effect Monster', desc: 'If this is the only card in your hand, you can Special Summon it (from your hand). When this card is Summoned: You can draw 2 cards. You must control no other cards and have no cards in your hand to activate and to resolve this effect.' });
+  assert.deepEqual(bubble.left, []);
+  assert.equal(needsProblem(bubble.effects[0], { hand: [{ id: 1 }] }), null);
+  assert.match(needsProblem(bubble.effects[0], { hand: [{ id: 1 }, { id: 2 }] }), /only card/);
+  assert.match(ownNeedsProblem(bubble.effects[1], { hand: [{ id: 2 }], m1: [], st: [] }, { id: 1 }), /no cards in your hand/);
+  const rahz = parseActions({ name: 'Field-Commander Rahz', type: 'Effect Monster', desc: 'When this card is Normal or Special Summoned: Choose 1 Level 4 or lower Warrior-Type monster from your Deck, except "Field-Commander Rahz", and place it on top of your Deck.' });
+  assert.deepEqual(rahz.left, []);
+  assert.deepEqual([rahz.effects[0].steps[0].to, rahz.effects[0].steps[0].top, rahz.effects[0].steps[0].pick.from[0]], ['deck', true, 'deck']);
+  const prov = parseActions({ name: 'Emergency Provisions', type: 'Spell Card', race: 'Quick-Play', desc: 'Send any number of other Spell/Trap Cards you control to the Graveyard; gain 1000 LP for each card sent to the Graveyard this way.' });
+  assert.deepEqual(prov.left, []);
+  assert.equal(prov.effects[0].steps[1].per.moved, true);
+  assert.equal(describeStep(parseActions({ name: 'X', type: 'Spell Card', race: 'Normal', desc: 'Discard any number of cards; draw 1 card for each card discarded.' }).effects[0].steps[0]), 'Discard any number of cards');
+});
+
+test('Senku goes to the graveyard in the End Phase of its Summon turn; Limit Reverse goes with a Defense Position target', () => {
+  const senku = { id: 4, name: 'Majestic Mech - Senku', type: 'Effect Monster', level: 6, exists: true, user: 'a', summonedTurn: 3, desc: 'During the End Phase of the turn this card was Summoned: Send it to the Graveyard.' };
+  const duel = { turn: 3, turnPlayer: 'a', phase: 'main2' };
+  const previous = { host: 'a', opponent: 'b', hostBoard: mk({ 1: senku }), guestBoard: mk(), duel };
+  const out = applyRoomRules(previous, { ...previous, duel: { ...duel, phase: 'end' } }, { writer: 'a' });
+  const after = applyRoomRules(out, { ...out, duel: { ...out.duel, turn: 4, turnPlayer: 'b', phase: 'draw' } }, { writer: 'a' });
+  assert.equal((after.hostBoard.m1[1].card || after.hostBoard.m1[1]).exists, false);
+  assert.ok(after.hostBoard.graveyard.some((c) => c.name === 'Majestic Mech - Senku'));
+  const target = { id: 5, name: 'Kuriboh', type: 'Effect Monster', exists: true, user: 'a', defensePosition: false };
+  const limit = { id: 6, name: 'Limit Reverse', type: 'Trap Card', race: 'Continuous', exists: true, user: 'a', desc: 'If the target is changed to Defense Position, destroy it and this card.', equippedTo: { board: 'hostBoard', index: 1, id: 5, bond: true } };
+  const board = { ...mk({ 1: target }), st: [null, limit, blank(), blank(), blank(), blank(), blank()] };
+  const room = { host: 'a', opponent: 'b', hostBoard: board, guestBoard: mk(), duel: { turn: 3, turnPlayer: 'a', phase: 'main1' } };
+  const turned = { ...room, hostBoard: { ...board, m1: [null, { ...target, defensePosition: true }, ...board.m1.slice(2)] } };
+  const r = applyRoomRules(room, turned, { writer: 'a' });
+  assert.deepEqual(r.hostBoard.graveyard.map((c) => c.name).sort(), ['Kuriboh', 'Limit Reverse']);
+});

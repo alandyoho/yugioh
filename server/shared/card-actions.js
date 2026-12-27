@@ -92,6 +92,8 @@ export function parseCount(raw) {
   if (/^(?:[A-Z][\w'-]*(?:[ -][A-Z][\w'-]*)? )?Counters? on (?:it|this card)$/i.test(text)) return { self: 'counters', text };
   // Soul Charge: "for each monster Special Summoned by this effect": the cards the step before moved.
   if (/^(?:monster|card)s? (?:Special Summoned|destroyed|banished|returned|sent to the (?:GY|Graveyard)) by this effect$/i.test(text)) return { moved: true, text };
+  // Emergency Provisions: "for each card sent to the Graveyard this way"; "for each card discarded".
+  if (/^(?:monster|card)s? (?:sent to the (?:GY|Graveyard)|discarded|destroyed|banished|returned)(?: (?:this way|by this effect))?$/i.test(text)) return { moved: true, text };
   let except = null;
   const ex = text.match(/,?\s+except\s+"([^"]+)"$/);
   if (ex) { except = ex[1]; text = text.slice(0, ex.index).trim(); }
@@ -694,7 +696,7 @@ function plainClause(c, target) {
   if ((m = c.match(/^discard (.+)$/i))) {
     // Fabled Kushano: 'discard 1 "Fabled" monster to the GY, except "Fabled Kushano"'.
     const which = parseWhich(m[1].replace(/ to the (?:GY|Graveyard)(?=,? except\b|$)/i, ''));
-    return which ? { do: 'move', pick: { from: ['hand'], side: 'mine', filter: which.filter, n: which.n, all: which.all }, to: 'graveyard', cost: true } : null;
+    return which ? { do: 'move', pick: { from: ['hand'], side: 'mine', filter: which.filter, n: which.n, all: which.all, ...(which.upTo ? { upTo: true } : {}) }, to: 'graveyard', cost: true } : null;
   }
   // "Special Summon it", "Special Summon 1 Level 1 monster from your hand or Deck", "... in Attack Position"
   // "Special Summon that target in Attack Position and equip it with this card" (Premature Burial)
@@ -746,6 +748,11 @@ function plainClause(c, target) {
   if ((m = c.match(/^(?:place|put) (.+?) from your hand on (?:the )?top of (?:your|the) Deck$/i))) {
     const which = parseWhich(m[1]);
     return which && !which.all ? { do: 'move', pick: { from: ['hand'], side: 'mine', filter: which.filter, n: which.n, all: false, upTo: false }, to: 'deck', top: true } : null;
+  }
+  // Field-Commander Rahz: "place 1 Warrior monster from your Deck on top of your Deck".
+  if ((m = c.match(/^place (.+?) from your Deck on top of (?:your|the) Deck(,? except "[^"]+")?$/i))) {
+    const which = parseWhich(`${m[1]}${m[2] ? m[2].replace(/^,?/, ',') : ''}`);
+    return which && !which.all && !which.upTo ? { do: 'move', pick: { from: ['deck'], side: 'mine', filter: which.filter, n: which.n, all: false, upTo: false }, to: 'deck', top: true } : null;
   }
   // Vortex Trooper: "shuffle 2 cards from your hand into the Deck".
   if ((m = c.match(/^(?:shuffle|return) (.+?) from your hand (?:in)?to (?:the|your) Deck$/i))) {
@@ -1018,6 +1025,17 @@ export function materialNeedsProblem(effect, card) {
   if (!n) return null;
   const mats = (card && card.xyzMaterials) || [];
   return mats.some((x) => x && matchesFilter(x, n.filter)) ? null : `This effect needs ${n.text} as an Xyz Material of this card.`;
+}
+// Bubbleman: no other cards on your field and none in your hand (mine: your board; card: this one).
+export function ownNeedsProblem(effect, mine, card) {
+  const n = effect && effect.ownNeeds;
+  if (!n) return null;
+  if (n.emptyHand && ((mine && mine.hand) || []).some((c) => c && (!card || c.id !== card.id))) return 'You must have no cards in your hand to use this effect.';
+  if (n.noOtherCards) {
+    const others = ['m1', 'st'].flatMap((row) => ((mine && mine[row]) || []).map(cardIn)).filter((c) => exists(c) && (!card || c.id !== card.id));
+    if (others.length) return 'You must control no other cards to use this effect.';
+  }
+  return null;
 }
 export function handNeedsProblem(effect, theirs) {
   const n = effect && effect.handNeeds;
@@ -1373,6 +1391,9 @@ export function parseActions(card) {
     .replace(/(^|\.\s+)When this card resolves, ([a-z])/g, (all, lead, c) => `${lead}${c.toUpperCase()}`)
     .replace(/\bWhen this card is activated: If there are any Field Spell Cards on the field, destroy them\./g, 'Destroy all Field Spells on the field.')
     .replace(/\bAdd 1 each of ("[^"]+"), ("[^"]+") and ("[^"]+") from your Deck to your hand\b/g, 'Add 1 $1 from your Deck to your hand, also add 1 $2 from your Deck to your hand, also add 1 $3 from your Deck to your hand');
+  // Field-Commander Rahz: 'Choose 1 Level 4 or lower Warrior-Type monster from your Deck, except
+  // "Field-Commander Rahz", and place it on top of your Deck'.
+  text = text.replace(/\b(C|c)hoose (1 [^.;]+?) from your Deck(,? except "[^"]+")?,? and place it on top of your Deck\b/g, (all, c, which, ex) => `${c === 'C' ? 'P' : 'p'}lace ${which} from your Deck on top of your Deck${ex ? ex.replace(/^,?/, ',') : ''}`);
   const keepCase = (all, out) => (all[0] === 'L' ? out[0].toUpperCase() + out.slice(1) : out);
   text = text
     .replace(/\blook at your opponent's hand,? select 1 card in it,? and discard that card\b/gi, (all) => keepCase(all, "discard 1 card from your opponent's hand"))
@@ -1580,6 +1601,20 @@ export function parseActions(card) {
     // "Must be Special Summoned (from your hand) by having exactly 3 DARK monsters in your GY"
     // (Dark Armed Dragon): its own Special Summon from the hand, with a condition (effect.needs,
     // checked by needsProblem) instead of a cost.
+    // Elemental HERO Bubbleman: "If this is the only card in your hand, you can Special Summon it
+    // (from your hand)." (needs.onlyInHand, checked by needsProblem).
+    if (/^If this is the only card in your hand, you can Special Summon it(?: \(from your hand\))?\s*\.?$/i.test(plain)) {
+      effects.push({ text: plain, from: ['hand'], note: null, needs: { onlyInHand: true, text: 'this to be the only card in your hand' },
+        steps: [{ do: 'move', pick: selfPick('this card'), to: 'field', position: null }] });
+      continue;
+    }
+    // Bubbleman: "You must control no other cards and have no cards in your hand to activate and to
+    // resolve this effect." (effect.ownNeeds, checked by ownNeedsProblem).
+    if (/^You must control no other cards and have no(?: other)? cards in your hand to activate and to resolve this effect\.?$/i.test(plain) && madeBefore) {
+      madeBefore.ownNeeds = { emptyHand: true, noOtherCards: true };
+      previous = madeBefore;
+      continue;
+    }
     if ((z = plain.match(HAVING))) {
       // '7 "Crystal Beast" cards' (they're monsters, also in the Spell & Trap Zone)
       const w = parseWhich(`${z[2]} ${z[4]}`) || parseWhich(`${z[2]} ${z[4].replace(/\bcards\b/, 'monsters')}`);
@@ -2093,6 +2128,11 @@ const emptySlot = () => ({ card: { defenseMode: false, exists: false } });
 const PROCEDURE_IN_BRACKETS = /Special Summoned(?: \(from your (?:hand|GY|Graveyard)\))? by (?:banishing|removing from play|Tributing|sending|discarding) [^.(]*\([^)]*\)/i;
 // "This card cannot attack the turn this effect is activated" (Chaos Sorcerer, Black Luster Soldier).
 const SELF_NO_ATTACK = /^This card cannot (?:declare an )?attack (?:the turn (?:this effect is activated|you activate this effect)|(?:for the rest of )?this turn)\.?$/i;
+// Magical Blast: given up instead of the normal draw, from the graveyard (the duel screen asks).
+export const GIVE_UP_DRAW = /During your Draw Phase, if this card is in your (?:GY|Graveyard), before you draw: You can give up your normal draw this turn, and if you do, add this card to your hand/i;
+// Field Barrier face-up and not negated on either field.
+export const FIELD_BARRIER = /^Field Spell Cards on the field cannot be destroyed\.?$/i;
+const FIELD_BARRIER_UP = (boards) => ['mine', 'theirs'].some((side) => ((boards[side] && boards[side].st) || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && /(?:^|\.\s+)Field Spell Cards on the field cannot be destroyed\./.test(c.desc || '')));
 export const FIELD_ONLY = ['positionLockUntil', 'chainedNoAttack', 'gainedTurn', 'setStats', 'attackTwiceTurn', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
 const leaving = (card) => {
   const out = { ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 };
@@ -2460,6 +2500,11 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       }
       // "If this card would be destroyed, ... instead" (substitutes.js): it stays, and its
       // substitute goes instead.
+      // Field Barrier: "Field Spell Cards on the field cannot be destroyed."
+      if (step.destroy && /Spell/.test(here.type || '') && here.race === 'Field' && FIELD_BARRIER_UP(boards)) {
+        (result.replaced = result.replaced || []).push(`${here.name} can't be destroyed (Field Barrier).`);
+        continue;
+      }
       if (step.destroy && p.zone === 'monsters' && effectProof(here, { opponent: p.side === 'theirs', spellTrap: !!(self && self.card && /Spell|Trap/.test(self.card.type || '')) })) {
         (result.replaced = result.replaced || []).push(`${here.name} can't be destroyed by card effects.`);
         continue;
@@ -2545,6 +2590,10 @@ export const leavesAfterUse = (card) => !!card && ((/Spell/.test(card.type || ''
 export function needsProblem(effect, mine) {
   const need = effect && effect.needs;
   if (!need) return null;
+  if (need.onlyInHand) {
+    const n = ((mine && mine.hand) || []).filter(Boolean).length;
+    return n === 1 ? null : `It needs ${need.text}; you have ${n} cards in your hand.`;
+  }
   const onField = need.zone === 'fieldAndGraveyard' ? ['m1', 'st'].flatMap((row) => ((mine && mine[row]) || []).map((slot) => (slot && slot.card ? slot.card : slot)).filter((c) => c && c.exists && !c.set)) : [];
   const pile = [...((mine && mine.graveyard) || []), ...onField];
   const fit = pile.filter((c) => c && matchesFilter(c, need.filter));
