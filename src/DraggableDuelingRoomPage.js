@@ -17,7 +17,7 @@ import SummonResponse from "./DuelingRoomPageComponents/SummonResponse"
 import ActivationResponse from "./DuelingRoomPageComponents/ActivationResponse"
 import { findActivationResponses, payResponse, linkFor, activationKind, unanswerable, discardFits, chainEffects, tributeOptions, banishOptions } from "../server/shared/activation-responses"
 import { lockedOut } from "../server/shared/lockdown"
-import { attackCosts, attackCostProblem, attackCostWords, attackCostTotal } from "../server/shared/lasting-rules"
+import { attackCosts, attackCostProblem, attackCostWords, attackCostTotal, lastingExtraNormal } from "../server/shared/lasting-rules"
 import { resolveUpkeep, upkeepOptions } from "../server/shared/upkeep"
 import { findSummonResponses, paySummonResponse, summonLink, summonTributeOptions, summonDiscardOptions } from "../server/shared/summon-responses"
 import { lockProblems, effectActions, NAME_LOCK } from "../server/shared/turn-locks"
@@ -2294,7 +2294,7 @@ class DraggableDuelingRoomPage extends Component {
     // (banish 2 cards from the hand or graveyard). zone: hand, graveyard or banished.
     ownSummonEffect = (card, zone) => effectsUsableFrom(card, zone).find(e => {
         const last = e.steps[e.steps.length - 1]
-        return last && last.do === "move" && last.pick && last.pick.self && last.to === "field" && (e.steps.some(st => st.cost) || e.needs)
+        return last && last.do === "move" && last.pick && last.pick.self && last.to === "field" && (e.steps.some(st => st.cost) || e.needs || e.boardNeeds)
     }) || null
     // Placing a monster on the field from the hand by "Special Summon", or by dragging it out of a
     // pile, is a Special Summon: by its own effect (its cost is paid), or by another card's effect.
@@ -2302,9 +2302,10 @@ class DraggableDuelingRoomPage extends Component {
     chooseSpecialSummon = async (card, from) => {
         const pile = { hand: "hand", graveyard: "graveyard", banished: "banished cards", deck: "Deck" }[from]
         const own = from === "deck" ? null : this.ownSummonEffect(card, from)
-        if (own && own.needs) {
-            // A condition instead of a cost (Dark Armed Dragon): checked, then the monster is placed.
-            const problem = needsProblem(own, this.state[this.state.thisBoard])
+        if (own && (own.needs || (own.boardNeeds && !own.steps.some(st => st.cost)))) {
+            // A condition instead of a cost (Dark Armed Dragon; Archlord Kristya's "exactly 4 Fairy
+            // monsters in your GY"): checked, then the monster is placed.
+            const problem = needsProblem(own, this.state[this.state.thisBoard]) || boardNeedsProblem(own, this.state[this.state.thisBoard], this.state[this.state.thatBoard], card)
             if (problem) {
                 const i = await this.askChoice(`Special Summon ${card.name}?`, `${problem}\n\nChoose Another Card's Effect only if a different card Special Summons it.`, ["Another Card's Effect"])
                 return i === 0 ? "place" : null
@@ -2347,7 +2348,7 @@ class DraggableDuelingRoomPage extends Component {
         const target = targetIndex == null ? null : this.state[thatBoard].m1[targetIndex]
         const targetName = target ? (target.set ? "a face-down monster" : target.name) : null
         // Toll, Gravekeeper's Servant: what declaring an attack costs (server/shared/lasting-rules.js).
-        const costs = attackCosts({ mine: this.state[thisBoard], theirs: this.state[thatBoard] })
+        const costs = attackCosts({ mine: this.state[thisBoard], theirs: this.state[thatBoard], attacker })
         const paid = {}
         if (costs.length) {
             const problem = attackCostProblem(costs, { lifePoints: this.state[thisBoard].lifePoints, deckCount: (this.state.mainDeck || []).length })
@@ -3166,7 +3167,7 @@ class DraggableDuelingRoomPage extends Component {
             return
         } else if (cardZone === "m1" && /Monster/.test(card.type || "") && !(await this.confirmSummon(card, requestType === "Set" ? "set" : requestType === "SpecialSummon" ? "special" : "normal", "hand"))) {
             return
-        } else if (this.isNormalSummon(card, cardZone, requestType) && !(await this.confirmNormalSummon(card))) {
+        } else if (this.isNormalSummon(card, cardZone, requestType) && !(await this.confirmNormalSummon(card, requestType === "Set"))) {
             return
         } else if (cardZone === "m1" && (requestType === "NormalSummon" || requestType === "Set") && tributesNeeded(card) > 0) {
             this.beginTributeSummon(card, cardZoneIndex, requestType === "Set")
@@ -3368,13 +3369,15 @@ class DraggableDuelingRoomPage extends Component {
     // duel.normalSummon records the turn's Normal Summon or Set (a Set's name stays hidden).
     // Light checking: a second one asks first, since cards like Double Summon allow it.
     isNormalSummon = (card, zone, requestType) => zone === "m1" && (requestType === "NormalSummon" || requestType === "Set") && /Monster/.test((card && card.type) || "")
-    confirmNormalSummon = (card = null) => this.prompt(() => new Promise(resolve => {
+    confirmNormalSummon = (card = null, set = false) => this.prompt(() => new Promise(resolve => {
         const { duel } = this.state
         const me = this.props.user.username
         const done = duel && duel.normalSummon
         if (!duel || !done || done.by !== me || done.turn !== duel.turn) return resolve(true)
         // Double Summon, or Swap Frog's for a "Frog" monster: a second one this turn.
         if (extraNormalSummon(duel, me, card) && (done.count || 1) < 2) return resolve(true)
+        // Constellar Leonis and the like: one more for that kind of monster while it's face-up.
+        if (lastingExtraNormal(this.roomNow(), this.state.thisBoard, card, set) && (done.count || 1) < 2) return resolve(true)
         const what = done.name ? `Normal Summoned ${done.name}` : "Normal Set a monster"
         Alert.alert("Normal Summon again?", `You already ${what} this turn, and you normally get one Normal Summon or Set per turn. Do it anyway?`, [
             { text: "Cancel", style: "cancel", onPress: () => resolve(false) },

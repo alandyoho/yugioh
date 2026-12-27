@@ -20,7 +20,7 @@ import { boardNeedsProblem, attackStepProblem, turnNeedsProblem, handNeedsProble
 import { findSummonResponses, paySummonResponse, summonLink, summonTributeOptions, summonDiscardOptions } from '../shared/summon-responses.js';
 import { findActivationResponses, payResponse, linkFor, activationKind, unanswerable, discardFits, tributeOptions } from '../shared/activation-responses.js';
 import { lockedOut } from '../shared/lockdown.js';
-import { attackCosts, attackCostProblem, attackCostWords, attackCostTotal } from '../shared/lasting-rules.js';
+import { attackCosts, attackCostProblem, attackCostWords, attackCostTotal, lastingExtraNormal } from '../shared/lasting-rules.js';
 import { resolveUpkeep, upkeepOptions } from '../shared/upkeep.js';
 import { phaseProblem, summonProblems, monsterEffectsBlocked, opponentLock } from '../shared/restrictions.js';
 import { lockProblems, effectActions, NAME_LOCK } from '../shared/turn-locks.js';
@@ -618,12 +618,17 @@ async function ritualSummon() {
 
 // Double Summon: a second Normal Summon this turn (shared/special-flips.js extraNormalSummon).
 async function secondNormalSummon(duel) {
-  if (over() || roomGone || !extraNormalSummon(latest.duel, BOT)) return;
+  // Constellar Leonis and the like (lasting-rules.js lastingExtraNormal): one more, for that kind of
+  // monster, chosen from the cards in hand it allows.
+  const lasting = !extraNormalSummon(latest.duel, BOT) && lastingExtraNormal(latest, 'guestBoard', null);
+  if (over() || roomGone || !(extraNormalSummon(latest.duel, BOT) || lasting)) return;
   const done = latest.duel && latest.duel.normalSummon;
   if (!done || done.turn !== duel.turn || done.by !== BOT || (done.count || 1) >= 2) return;
   const me = structuredClone(latest.guestBoard);
-  const summon = chooseSummon({ me, them: latest.hostBoard });
+  const pool = lasting ? { ...me, hand: me.hand.filter((c) => lastingExtraNormal(latest, 'guestBoard', c)) } : me;
+  const summon = chooseSummon({ me: pool, them: latest.hostBoard });
   if (!summon || summonBlocked(summon.card, summon.set ? 'set' : 'normal')) return;
+  if (lasting && !lastingExtraNormal(latest, 'guestBoard', summon.card, summon.set)) return;
   const { card, set, tributes } = summon;
   const before = structuredClone(latest);
   const tributed = tributes.map((i) => me.m1[i]).filter((c) => c && c.exists);
@@ -984,7 +989,7 @@ async function playTurn(duel) {
       const target = t == null ? null : latest.hostBoard.m1[t];
       const targetName = target ? (target.set ? 'a face-down monster' : target.name) : null;
       // Toll, Gravekeeper's Servant: pay to attack, while it leaves the bot more than 1000 LP.
-      const costs = attackCosts({ mine: latest.guestBoard, theirs: latest.hostBoard });
+      const costs = attackCosts({ mine: latest.guestBoard, theirs: latest.hostBoard, attacker });
       const paid = {};
       if (costs.length) {
         const total = attackCostTotal(costs);
