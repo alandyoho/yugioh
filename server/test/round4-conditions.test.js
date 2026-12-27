@@ -72,3 +72,20 @@ test('Destiny HERO - Defender only works in face-up Defense Position', () => {
   assert.match(ownNeedsProblem(effect, on({ defensePosition: true, set: true }), card), /face-up Defense Position/);
   assert.equal(ownNeedsProblem(effect, on({ defensePosition: true }), card), null);
 });
+
+import { usedAlready, applyStep } from '../shared/card-actions.js';
+test('Level up and down, and "up to twice per turn"', () => {
+  const fairy = { id: 3, name: 'Little Fairy', type: 'Effect Monster', level: 3, desc: "Up to twice per turn: You can send 1 card from your hand to the Graveyard; increase this card's Level by 1." };
+  const effect = parseActions(fairy).effects[0];
+  assert.deepEqual(effect.steps.at(-1), { do: 'level', pick: effect.steps.at(-1).pick, by: 1 });
+  const used = (n) => ({ turn: 4, used: Array.from({ length: n }, () => ({ by: 'ann', key: `Little Fairy#0@monsters:1`, turn: 4 })) });
+  const self = { zone: 'monsters', index: 1 };
+  assert.equal(usedAlready(used(1), 'ann', fairy, effect, self), false, 'once is fine');
+  assert.equal(usedAlready(used(2), 'ann', fairy, effect, self), true, 'not a third time');
+  const board = { m1: [null, { ...fairy, exists: true }], st: [], hand: [], graveyard: [] };
+  const r = applyStep({ mine: board, theirs: { m1: [], st: [] }, step: effect.steps.at(-1), picks: [{ side: 'mine', zone: 'monsters', index: 1, card: board.m1[1] }], turn: 4 });
+  assert.equal(r.mine.m1[1].levelNow, 4);
+  const seed = parseActions({ name: 'Mystic Macrocarpa Seed', type: 'Effect Monster', desc: 'You can target 1 EARTH monster on the field; reduce its Level by 1. You can use the effect of "Mystic Macrocarpa Seed" up to twice per turn.' }).effects[0];
+  assert.equal(seed.limit.times, 2);
+  assert.equal(seed.steps[0].by, -1);
+});

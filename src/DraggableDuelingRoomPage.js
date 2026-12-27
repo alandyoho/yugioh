@@ -1229,6 +1229,7 @@ class DraggableDuelingRoomPage extends Component {
         const limit = effect.limit
         const why = limit.shared === "effect" ? `You can only use 1 "${card.name}" effect per turn.`
             : limit.shared === "activate" ? `You can only activate 1 "${card.name}" per turn.`
+                : limit.times === 2 ? "You can only use this effect twice per turn."
                 : limit.per === "duel" ? "You can only use this effect once per Duel."
                     : limit.hard ? `You can only use this effect of "${card.name}" once per turn.` : "This effect can only be used once per turn."
         return `${why} You've used it already${limit.per === "duel" ? " this Duel" : " this turn"}.`
