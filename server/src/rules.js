@@ -347,12 +347,14 @@ export function applyLeftFieldRule(next) {
     }
     for (const pile of ['hand', 'graveyard', 'banishedZone']) {
       const list = out && out[board] && out[board][pile];
-      const onlyThere = (c) => c && FIELD_ONLY.some((k) => c[k] != null);
+      // Fusion Recovery's "used as material" mark (usedAsMaterial) only holds in the graveyard.
+      const onlyThere = (c) => c && (FIELD_ONLY.some((k) => c[k] != null) || (pile !== 'graveyard' && c.usedAsMaterial != null));
       if (!Array.isArray(list) || !list.some(onlyThere)) continue;
       out = { ...out, [board]: { ...out[board], [pile]: list.map((c) => {
         if (!onlyThere(c)) return c;
         const rest = { ...c };
         for (const k of FIELD_ONLY) delete rest[k];
+        if (pile !== 'graveyard') delete rest.usedAsMaterial;
         return rest;
       }) } };
     }

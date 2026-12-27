@@ -93,3 +93,30 @@ test('Number 96: Dark Mist halves the monster in the battle, either way round', 
   assert.ok(JSON.stringify(r.theirs.m1[2]) !== JSON.stringify(theirs.m1[2]), 'Blue-Eyes is halved');
   assert.ok(JSON.stringify(r.mine.m1[1]) !== JSON.stringify(mine.m1[1]), 'Dark Mist gains ATK');
 });
+
+test('De-Fusion returns a Fusion Monster and brings back the materials it remembers', async () => {
+  const { runEffect } = await import('../scripts/bot-brain.js');
+  const [effect] = parseActions({ id: 21, name: 'De-Fusion', type: 'Spell Card', race: 'Quick-Play',
+    desc: 'Target 1 Fusion Monster on the field; return that target to the Extra Deck, then, if all the Fusion Materials that were used for its Fusion Summon are in your GY, you can Special Summon all of them.' }).effects;
+  assert.deepEqual(effect.steps.map((s) => s.do), ['move', 'summonMaterials']);
+  const fusion = { id: 'f1', name: 'Elemental HERO Flame Wingman', exists: true, type: 'Fusion Monster', frameType: 'fusion', atk: 2100, def: 1200,
+    materialsUsed: [{ id: 'a1', name: 'Elemental HERO Avian' }, { id: 'b1', name: 'Elemental HERO Burstinatrix' }] };
+  const gy = [{ id: 'a1', name: 'Elemental HERO Avian', type: 'Normal Monster', usedAsMaterial: 'fusion' }, { id: 'b1', name: 'Elemental HERO Burstinatrix', type: 'Normal Monster', usedAsMaterial: 'fusion' }];
+  const mine = mk({ 1: fusion }, { graveyard: gy });
+  const put = [];
+  const io = { take: async () => null, draw: async () => null, put: async (pile, card) => { put.push([pile, card.name]); } };
+  const r = await runEffect({ card: { name: 'De-Fusion' }, effect, mine, theirs: mk(), self: null, me: 'bot', opponent: 'you', io, turn: 3 });
+  assert.ok(r, 'carried out');
+  assert.deepEqual(put, [['extraDeck', 'Elemental HERO Flame Wingman']]);
+  const onField = r.mine.m1.map((z) => (z && z.card ? z.card : z)).filter((c) => c && c.exists).map((c) => c.name).sort();
+  assert.deepEqual(onField, ['Elemental HERO Avian', 'Elemental HERO Burstinatrix']);
+  assert.equal(r.mine.graveyard.length, 0);
+});
+
+test('Fusion Recovery only finds monsters used as Fusion Material', () => {
+  const p = parseActions({ id: 22, name: 'Fusion Recovery', type: 'Spell Card', race: 'Normal', desc: 'x' });
+  const step = p.effects[0].steps[1];
+  assert.equal(step.pick.filter.usedAsMaterial, 'fusion');
+  const mine = mk({}, { graveyard: [{ id: 'm1', name: 'Kuriboh', type: 'Effect Monster' }, { id: 'm2', name: 'Elemental HERO Avian', type: 'Normal Monster', usedAsMaterial: 'fusion' }] });
+  assert.deepEqual(candidates({ mine, theirs: mk(), step }).map((c) => c.card.name), ['Elemental HERO Avian']);
+});

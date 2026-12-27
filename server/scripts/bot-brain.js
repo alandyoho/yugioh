@@ -303,7 +303,11 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       for (const { side, card: back } of sent.toDeck || []) if (side === 'mine') await io.put(/Fusion|Synchro|XYZ/.test(back.type || '') ? 'extraDeck' : 'mainDeck', back, 'shuffle');
       const strongest = Math.max(0, ...monsters(theirs).map((i) => cardIn(theirs.m1[i])).filter((c) => !c.set).map(atk));
       // Power Bond: it gains its original ATK, owed as damage in the End Phase (result.powerBond).
-      const bonded = step.powerBond ? { ...taken, gained: { ...(taken.gained || {}), atk: (Number(taken.gained && taken.gained.atk) || 0) + atk(taken) } } : taken;
+      // De-Fusion and Fusion Recovery: the materials are remembered (materialsUsed, usedAsMaterial).
+      const usedIds = plan.materials.map((o) => o.card.id);
+      sent.mine = { ...sent.mine, graveyard: sent.mine.graveyard.map((c) => (c && usedIds.includes(c.id) ? { ...c, usedAsMaterial: 'fusion' } : c)) };
+      const remembered = { ...taken, materialsUsed: plan.materials.map((o) => ({ id: o.card.id, name: o.card.name })) };
+      const bonded = step.powerBond ? { ...remembered, gained: { ...(taken.gained || {}), atk: (Number(taken.gained && taken.gained.atk) || 0) + atk(taken) } } : remembered;
       if (step.powerBond) powerBond += atk(taken);
       const summoned = applyStep({ mine: sent.mine, theirs: sent.theirs, step: { do: 'move', pick: { from: ['extraDeck'], side: 'mine', filter: step.filter, n: 1 }, to: 'field', ...(step.endPhase ? { endPhase: step.endPhase } : {}) },
         picks: [{ key: 'fusion', card: bonded, side: 'mine', zone: 'taken', index: 0 }], me, opponent, position: atk(taken) >= strongest ? 'attack' : 'defense', turn, self });
@@ -340,6 +344,20 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     }
     // Swap Frog's extra Normal Summon: the bot doesn't use it (its decks have no "Frog" monsters).
     if (step.do === 'bonusNormal') { done.push(step); continue; }
+    // De-Fusion, De-Synchro: the materials of the monster just returned, if all are in the graveyard.
+    if (step.do === 'summonMaterials') {
+      const back = lastPicks[0] && lastPicks[0].card;
+      const used = (back && back.materialsUsed) || [];
+      const where = used.map((u) => (mine.graveyard || []).findIndex((c) => c && c.id === u.id));
+      const free = SLOTS.filter((i) => !here(cardIn(mine.m1[i]))).length;
+      if (!used.length || where.some((i) => i < 0) || free < used.length) continue;
+      const picks = where.map((i) => ({ key: `mine:graveyard:${mine.graveyard[i].id}:${i}`, card: mine.graveyard[i], side: 'mine', zone: 'graveyard', index: i }));
+      const r = applyStep({ mine, theirs, step: { do: 'move', pick: { from: ['graveyard'], side: 'mine', filter: {}, n: picks.length, all: false, upTo: false }, to: 'field' }, picks, me, opponent, position: 'defense', turn, self, boardNames: { mine: 'guestBoard', theirs: 'hostBoard' } });
+      mine = r.mine;
+      theirs = r.theirs;
+      done.push(step);
+      continue;
+    }
     // Don Zaloog: duel-bot.js has the server mill your Deck.
     if (step.do === 'millTheirs') { millTheirs += step.n * times(step); done.push(step); continue; }
     // Krebons, Battle Fader: duel-bot.js stops the attack and ends the Battle Phase.
