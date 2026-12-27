@@ -58,3 +58,17 @@ test('Senku goes to the graveyard in the End Phase of its Summon turn; Limit Rev
   const r = applyRoomRules(room, turned, { writer: 'a' });
   assert.deepEqual(r.hostBoard.graveyard.map((c) => c.name).sort(), ['Kuriboh', 'Limit Reverse']);
 });
+
+test('Thor, Felgrand, Red-Eyes Zombie Dragon and Yubel read their effects', () => {
+  const thor = parseActions({ name: 'Thor', type: 'Synchro Monster', desc: '1 Tuner + 2+ non-Tuner monsters\nOnce per turn: You can negate the effects of all face-up monsters your opponent currently controls, until the end of this turn.' });
+  assert.deepEqual(thor.left, []);
+  assert.deepEqual([thor.effects[0].steps[0].do, thor.effects[0].steps[0].pick.all, thor.effects[0].steps[0].untilEndOfTurn], ['negate', true, true]);
+  const zombie = parseActions({ name: 'Red-Eyes Zombie Dragon', type: 'Effect Monster', desc: 'When this card destroys a Zombie monster by battle and sends it to the GY: You can Special Summon that Zombie monster.' });
+  assert.equal(zombie.effects[0].trigger, 'battleKill');
+  assert.equal(zombie.effects[0].battledRace, 'Zombie');
+  assert.equal(zombie.effects[0].steps[0].pick.battled, true);
+  const yubel = parseActions({ name: 'Yubel', type: 'Effect Monster', desc: 'When this card is destroyed, except by its own effect: Its owner can Special Summon 1 "Yubel - Terror Incarnate" from their hand, Deck, or Graveyard.' });
+  assert.deepEqual(yubel.left, []);
+  const flip = parseActions({ name: 'X', type: 'Effect Monster', desc: 'When this card is flipped face-up: You can draw 1 card.' });
+  assert.equal(flip.effects[0].whenText, 'when this card is flipped face-up');
+});

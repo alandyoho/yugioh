@@ -175,7 +175,9 @@ export function findTriggers(before, after, { me, board }) {
     const toGraveyard = arrivals(before[other].graveyard, after[other].graveyard).some((a) => a.card.id === attack.targetId);
     const attacker = on((now.m1 || [])[attack.attackerIndex]);
     if (target && !(stillThere && stillThere.id === target.id) && toGraveyard && attacker && attacker.id === attack.attackerId) {
-      add(attacker, 'battleKill', { zone: 'monsters', index: attack.attackerIndex, battled: locate(after, target.id, board, other) }, `destroyed ${target.name} by battle`);
+      // Red-Eyes Zombie Dragon: only for a monster of its Type (effect.battledRace).
+      add(attacker, 'battleKill', { zone: 'monsters', index: attack.attackerIndex, battled: locate(after, target.id, board, other) }, `destroyed ${target.name} by battle`,
+        (e) => !e.battledRace || String(target.race || '').toLowerCase() === e.battledRace.toLowerCase());
     }
   }
   // An attack your opponent just declared: on the monster it targets ("When this card is targeted

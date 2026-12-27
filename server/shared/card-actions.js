@@ -436,6 +436,11 @@ function clause(raw, target) {
 }
 function plainClause(c, target) {
   let m;
+  // Red-Eyes Zombie Dragon: "Special Summon that Zombie monster" (the monster it destroyed by battle,
+  // from its graveyard to your field).
+  if ((m = c.match(/^Special Summon ⟦battled⟧(?: to your (?:side of the )?field)?(?: in (Attack|Defense|face-up Defense) Position)?$/i))) {
+    return { do: 'move', pick: battledPick(), to: 'field', position: m[1] ? (/Attack/i.test(m[1]) ? 'attack' : 'defense') : null, control: false };
+  }
   // In answer to an attack (Krebons, Kid Guard): the attack stops; the Battle Phase ends.
   if (/^negate (?:the|that) attack$/i.test(c)) return { do: 'negateAttack' };
   if (/^end the Battle Phase$/i.test(c)) return { do: 'endBattle' };
@@ -847,6 +852,12 @@ function plainClause(c, target) {
   // the card that stops it; read by the battle rules in restrictions.js).
   if (/^(?:that face-up monster|that target|that monster|it) (?:cannot|can't) attack$/i.test(c)) {
     return target && target.from.every((z) => z === 'monsters') ? { do: 'noAttackWhile', pick: { ...target, target: true, filter: { ...target.filter, faceUp: true } } } : null;
+  }
+  // Thor, Lord of the Aesir: "negate the effects of all face-up monsters your opponent controls,
+  // until the end of this turn" (each of them, no target).
+  if ((m = c.match(/^negate the effects of (all (?:other )?face-up (?:Effect )?monsters (?:your opponent controls|you control|on the field))(,? until the end of this turn)?$/i))) {
+    const which = pickOf(m[1]);
+    return which && which.all && which.from.every((z) => z === 'monsters') ? { do: 'negate', pick: { ...which, filter: { ...which.filter, faceUp: true } }, untilEndOfTurn: !!m[2] } : null;
   }
   // Divine Dragon Knight Felgrand: "this turn, its effects are negated" (until the end of this turn).
   if (/^this turn, (?:its|that target's|that monster's) effects are negated$/i.test(c)) {
@@ -1398,6 +1409,10 @@ export function parseActions(card) {
   // Field-Commander Rahz: 'Choose 1 Level 4 or lower Warrior-Type monster from your Deck, except
   // "Field-Commander Rahz", and place it on top of your Deck'.
   text = text.replace(/\b(C|c)hoose (1 [^.;]+?) from your Deck(,? except "[^"]+")?,? and place it on top of your Deck\b/g, (all, c, which, ex) => `${c === 'C' ? 'P' : 'p'}lace ${which} from your Deck on top of your Deck${ex ? ex.replace(/^,?/, ',') : ''}`);
+  // Yubel: "When this card is destroyed, except by its own effect: Its owner can Special Summon 1
+  // "Yubel - Terror Incarnate" from their hand, Deck, or Graveyard." (its owner is you, here).
+  text = text.replace(/\bIts owner can (Special Summon 1 "[^"]+") from their hand, Deck, or (?:Graveyard|GY)\b/g, 'You can $1 from your hand, Deck, or Graveyard')
+    .replace(/\bWhen this card is destroyed, except by its own effect:/g, 'When this card is destroyed:');
   const keepCase = (all, out) => (all[0] === 'L' ? out[0].toUpperCase() + out.slice(1) : out);
   text = text
     .replace(/\blook at your opponent's hand,? select 1 card in it,? and discard that card\b/gi, (all) => keepCase(all, "discard 1 card from your opponent's hand"))
@@ -1439,6 +1454,10 @@ export function parseActions(card) {
   // "If this card is discarded to the GY: Special Summon it." (the Fableds, Wulf, the Dark World
   // monsters, Sinister Serpent): "it" is this card, where it is now.
   text = text.replace(/((?:^|\. |\n)(?:During your Standby Phase, if this card is in your (?:GY|Graveyard)|(?:When|If) this card is (?:discarded|sent from (?:the|your) (?:hand|Deck)|in your (?:GY|Graveyard))[^:]*): (?:You can )?)(Special Summon|add) it\b/gi, (all, head, verb) => `${head}${verb} this card`);
+  // Red-Eyes Zombie Dragon: "When this card destroys a Zombie monster by battle": the trigger is
+  // for a monster of that Type (effect.battledRace, checked by findTriggers).
+  const battledRace = (text.match(/\b(?:When|If) this card destroys an? ([A-Z][a-z]+(?:-[A-Z][a-z]+)?)(?:-Type)? monster by battle\b/) || [])[1] || null;
+  if (battledRace) text = text.replace(/\b((?:When|If) this card destroys) an? [A-Z][a-z]+(?:-[A-Z][a-z]+)?(?:-Type)? monster by battle\b/, '$1 a monster by battle').replace(new RegExp(`\\bthat ${battledRace}(?:-Type)? monster\\b`, 'g'), 'that monster');
   // Battle effects: "the monster it battled" (BATTLED) in "When this card destroys a monster by
   // battle", "When this card inflicts battle damage" and "If this card is destroyed by battle".
   text = text.replace(/((?:^|\. |\n)(?:When|If) this card (?:destroys (?:an opponent's|a|your opponent's|1) monster by battle|inflicts (?:Battle Damage|battle damage) to (?:your opponent|your opponent's Life Points)|is destroyed by battle(?: and sent to the (?:GY|Graveyard))?)[^.:]*[:,][^.]*|(?:^|\. |\n)After damage calculation, (?:when|if) this card (?:battles (?:an opponent's|a|your opponent's) monster|is destroyed by battle[^:]*):[^.]*|(?:^|\. |\n)(?:When|If) this card is attacked[^.:]*, after damage calculation:[^.]*|(?:^|\. |\n)At the end of the Damage Step, if [^.:]*:[^.]*|(?:^|\. |\n)(?:When|If) this card declares an attack[^.:]*:[^.]*)/gi,
@@ -1840,6 +1859,16 @@ export function parseActions(card) {
   }
   if (handNeeds) for (const e of effects) e.handNeeds = handNeeds;
   if (materialNeeds) for (const e of effects.slice(materialFrom)) e.materialNeeds = materialNeeds;
+  if (battledRace) for (const e of effects) if (e.trigger === 'battleKill') e.battledRace = battledRace;
+  // "When this card is flipped face-up: ...", "When a Level 4 or lower monster is Special Summoned:
+  // ..." with no trigger the app watches for: the player says when (effect.whenText: the duel
+  // screen asks "did that just happen?"; the bot doesn't use it).
+  for (const e of effects) {
+    if (e.trigger || e.phase || e.response || e.choice) continue;
+    const head = (e.text.match(/^((?:When|If) [^:]+?)(?::|, you can\b)/i) || [])[1];
+    if (!head || UNTIMED_IF.test(head)) continue;
+    e.whenText = head.replace(/^When/, 'when').replace(/^If/, 'if');
+  }
   // Fiendish Chain: "negate the effects of that monster, also that monster cannot attack" is one
   // step on the one target (asked for once): negate.noAttack.
   for (const e of effects) {
@@ -2134,6 +2163,8 @@ const PROCEDURE_IN_BRACKETS = /Special Summoned(?: \(from your (?:hand|GY|Gravey
 const SELF_NO_ATTACK = /^This card cannot (?:declare an )?attack (?:the turn (?:this effect is activated|you activate this effect)|(?:for the rest of )?this turn)\.?$/i;
 // Magical Blast: given up instead of the normal draw, from the graveyard (the duel screen asks).
 export const GIVE_UP_DRAW = /During your Draw Phase, if this card is in your (?:GY|Graveyard), before you draw: You can give up your normal draw this turn, and if you do, add this card to your hand/i;
+// "If this card is in your GY: You can ..." and the like are used whenever the player chooses.
+const UNTIMED_IF = /^If (?:this card is in your (?:hand|GY|Graveyard|Spell & Trap Zone|Monster Zone)|this card is face-up|you control|your opponent controls|you have|you do not|you don't|this card has|there (?:is|are)|all |your LP|you are|each player|both players|your opponent has|only )/i;
 // Field Barrier face-up and not negated on either field.
 export const FIELD_BARRIER = /^Field Spell Cards on the field cannot be destroyed\.?$/i;
 const FIELD_BARRIER_UP = (boards) => ['mine', 'theirs'].some((side) => ((boards[side] && boards[side].st) || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && /(?:^|\.\s+)Field Spell Cards on the field cannot be destroyed\./.test(c.desc || '')));
