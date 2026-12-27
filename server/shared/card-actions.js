@@ -167,6 +167,8 @@ export function parseWhich(text) {
   take(/,? whose current ATK is different from its original ATK /i, () => { f.atkChanged = true; });
   // "1 Special Summoned monster" (Silent Honor ARK); "that can be Normal Summoned/Set" (Brain Control).
   take(/ Special Summoned (?=monsters?\b)/, () => { f.specialSummoned = true; });
+  // "Tribute Summoned monsters you control" (March of the Monarchs): card.tributeSummoned, set by the server.
+  take(/ Tribute Summoned (?=monsters?\b)/, () => { f.tributeSummoned = true; });
   take(/ that can be Normal Summoned\/Set /i, () => { f.normalSummonable = true; });
   // Fusion Recovery: "1 monster ... that was used as material for a Fusion Summon" (card.usedAsMaterial).
   take(/ that (?:was|were) used as (?:a )?(?:Fusion )?Materials? for a (Fusion|Synchro) Summon /i, (m) => { f.usedAsMaterial = m[1].toLowerCase(); });
@@ -262,6 +264,7 @@ export function matchesFilter(card, filter = {}) {
   if (filter.names && !filter.names.includes(card.name)) return false;
   if (filter.nameOrMaterial && !namedOrListed(card, filter.nameOrMaterial)) return false;
   if (filter.specialSummoned && !card.specialSummoned) return false;
+  if (filter.tributeSummoned && !card.tributeSummoned) return false;
   if (filter.normalSummonable && (!monster || /Fusion|Synchro|XYZ|Ritual|Link|Token/i.test(type) || /\bCannot be Normal Summoned/i.test(card.desc || ''))) return false;
   // "Cyber Dragons" (Photon Generator Unit) means "Cyber Dragon".
   const plural = filter.named && /s$/.test(filter.named) ? filter.named.slice(0, -1) : null;
@@ -2197,6 +2200,7 @@ function describeWhich(pick) {
   if (f.other) words.push('other');
   if (f.faceUp) words.push('face-up');
   if (f.specialSummoned) words.push('Special Summoned');
+  if (f.tributeSummoned) words.push('Tribute Summoned');
   if (f.faceDown) words.push('face-down');
   if (f.level !== undefined) words.push(`Level ${f.level}`);
   if (f.levels) words.push(`Level ${f.levels.slice(0, -1).join(', ')} or ${f.levels[f.levels.length - 1]}`);
@@ -2381,7 +2385,7 @@ export function unpaidTribute({ mine, theirs, mainDeck = [], extraDeck = [], ste
 export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, self, source = self && self.card }) {
   // An effect that targets can't choose a face-up card that "can't be targeted" (Obelisk);
   // "your opponent cannot target" only stops the other player's effects. See restrictions.js.
-  const targetable = (card, side) => !step.pick || !step.pick.target || canBeTargeted(card, { byOwner: side === 'mine', board: side === 'mine' ? mine : theirs });
+  const targetable = (card, side) => !step.pick || !step.pick.target || canBeTargeted(card, { byOwner: side === 'mine', board: side === 'mine' ? mine : theirs, other: side === 'mine' ? theirs : mine });
   const pick = step.pick;
   if (!pick) return [];
   if (pick.self) return self ? [{ key: 'self', card: self.card, side: self.side, zone: self.zone, index: self.index }] : [];
@@ -2518,7 +2522,7 @@ const UNTIMED_IF = /^If (?:this card is in your (?:hand|GY|Graveyard|Spell & Tra
 // Field Barrier face-up and not negated on either field.
 export const FIELD_BARRIER = /^Field Spell Cards on the field cannot be destroyed\.?$/i;
 const FIELD_BARRIER_UP = (boards) => ['mine', 'theirs'].some((side) => ((boards[side] && boards[side].st) || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && /(?:^|\.\s+)Field Spell Cards on the field cannot be destroyed\./.test(c.desc || '')));
-export const FIELD_ONLY = ['positionLockUntil', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'setStats', 'attackTwiceTurn', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
+export const FIELD_ONLY = ['positionLockUntil', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'setStats', 'attackTwiceTurn', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
 const leaving = (card) => {
   const out = { ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 };
   delete out.equippedTo; delete out.setTurn; delete out.xyzMaterials; delete out.controlTaken; delete out.destroyedTurn;
@@ -2905,7 +2909,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
         (result.replaced = result.replaced || []).push(`${here.name} can't be destroyed (Field Barrier).`);
         continue;
       }
-      if (step.destroy && p.zone === 'monsters' && effectProof(here, { opponent: p.side === 'theirs', spellTrap: !!(self && self.card && /Spell|Trap/.test(self.card.type || '')) })) {
+      if (step.destroy && p.zone === 'monsters' && effectProof(here, { boards: p.side === 'theirs' ? [boards.theirs, boards.mine] : [boards.mine, boards.theirs], opponent: p.side === 'theirs', spellTrap: !!(self && self.card && /Spell|Trap/.test(self.card.type || '')) })) {
         (result.replaced = result.replaced || []).push(`${here.name} can't be destroyed by card effects.`);
         continue;
       }

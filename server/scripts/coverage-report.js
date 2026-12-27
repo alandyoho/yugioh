@@ -47,6 +47,7 @@ import { SUMMON_RESPONSES, describeSummonResponse } from '../shared/summon-respo
 import { ACTIVATION_RESPONSES, describeActivationResponse } from '../shared/activation-responses.js';
 import { readActivationResponse, readSummonResponse } from '../shared/negation-reader.js';
 import { LOCKS } from '../shared/lockdown.js';
+import { isLastingSentence, lastingRulesOf } from '../shared/lasting-rules.js';
 import { upkeepOf } from '../shared/upkeep.js';
 import { parseActions, describeStep, endPhaseReturn } from '../shared/card-actions.js';
 import { counterRules, lpRules, ownCounterRules, counterLimitRule, PICKS_UP_COUNTERS } from '../shared/counters.js';
@@ -184,6 +185,7 @@ export function coverageOf(card) {
   if (SIMOCHI.test(desc)) handled.push("Your opponent's LP gains become damage while it's face-up");
   if (SPELL_SHIELD.test(desc)) handled.push("Your opponent's Spells that target it do nothing to it");
   for (const [re] of BANISH_LOCKS) if (re.test(desc)) handled.push("Stops cards being banished while it's face-up");
+  if (lastingRulesOf(card).length) handled.push("Its lasting rules are carried out while it's face-up");
   if (/(?:^|\.\s+)Monsters your opponent controls cannot change their battle positions\./.test(desc)) handled.push("Your opponent's monsters can't change position while it's face-up");
   if (TWO_TRIBUTES.test(desc)) handled.push('Counts as 2 Tributes when the Tribute Summon asks for them');
   if (SYNCHRO_LEVEL_DOWN.test(desc)) handled.push('Its Level as Synchro Material is worked out by the Synchro Summon');
@@ -263,6 +265,8 @@ export function coverageOf(card) {
     if (actions.effects.some((e) => e.steps.some((st) => st.noTributeSummon)) && /cannot be Tributed for a Tribute Summon/i.test(s)) return true;
     if (/^Negate the effects of all face-up monsters while they are face-up on the field/i.test(s)) return true;
     if (fieldRulesOf(piece).length || revivalOf(piece)) return true;
+    // Level Limit - Area B, Soul Drain, Necrovalley and other lasting rules (shared/lasting-rules.js).
+    if (isLastingSentence(s) && lastingRulesOf(card).length) return true;
     const inRule = (texts) => texts.some((t) => t && t.toLowerCase().includes(s.replace(/\.$/, '').replace(/^Once per turn,\s*/i, '').trim().toLowerCase()));
     if (inRule(fieldRuleText(card)) || inRule([revivalText(card)])) return true;
     // The rest of those cards' text, carried out with them.

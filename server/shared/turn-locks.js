@@ -15,6 +15,7 @@
 //   duel.did  { turn, [username]: { specials: [card], normal, summoned, battle, specialEvents, deckAdds, activated: [id] } }
 
 import { fieldRuleProblems } from './field-rules.js';
+import { lastingLockProblems } from './lasting-rules.js';
 import { parseWhich, matchesFilter } from './card-actions.js';
 
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
@@ -90,6 +91,8 @@ export function lockProblems(room, user, action) {
   if (!duel || duel.result) return [];
   // Rivalry of Warlords, Anti-Spell Fragrance, Summon Limit and the like (shared/field-rules.js).
   const out = fieldRuleProblems(room, user, action);
+  // Soul Drain, Necrovalley, Deck Lockdown and other lasting rules (shared/lasting-rules.js).
+  out.push(...lastingLockProblems(room, user, action.kind === 'activate' && !action.zone && action.effect ? { ...action, zone: effectZone(action.effect) } : action));
   const card = action.card || null;
   // Ancient Gear Golem's attack (pendingAttack.lockSpellTraps, set by the server): its opponent
   // can't activate Spells or Traps until the end of the Damage Step.
@@ -129,14 +132,30 @@ export function lockProblems(room, user, action) {
   return [...new Set(out)];
 }
 
+// Where an effect is used from, when its text says only the graveyard or only banished: for
+// Soul Drain. Otherwise null (the card's own zone decides).
+export function effectZone(effect) {
+  const from = (effect && effect.from) || [];
+  if (from.length && from.every((z) => z === 'graveyard')) return 'graveyard';
+  if (from.length && from.every((z) => z === 'banished')) return 'banished';
+  if (from.length && from.every((z) => z === 'monsters')) return 'monsters';
+  return null;
+}
+
 // Whether an effect's steps add from the Deck to the hand ('search'), draw ('draw') or Special
-// Summon ('special'): what lockProblems is asked about before carrying it out.
+// Summon ('special'), move a card out of a graveyard ('fromGrave') or
+// Special Summon from the Deck ('deckSpecial'): what lockProblems is asked about before carrying it out.
 export function effectActions(effect) {
   const kinds = new Set();
   for (const st of (effect && effect.steps) || []) {
     if (st.do === 'draw') kinds.add('draw');
     if (st.do === 'move' && st.to === 'hand' && st.pick && (st.pick.from || []).some((z) => z === 'deck' || z === 'extraDeck')) kinds.add('search');
     if ((st.do === 'move' && st.to === 'field' && !st.control) || st.do === 'token' || st.do === 'fusion') kinds.add('special');
+    // A card moved out of a graveyard by the effect itself, not its cost (Necrovalley), and a
+    // monster Special Summoned from the Main Deck (Deck Lockdown).
+    const from = (st.pick && st.pick.from) || [];
+    if (st.do === 'move' && !st.cost && st.to !== 'graveyard' && (from.includes('graveyard') || (st.pick && st.pick.self && (effect.from || []).length && effect.from.every((z) => z === 'graveyard')))) kinds.add('fromGrave');
+    if (st.do === 'move' && st.to === 'field' && from.includes('deck')) kinds.add('deckSpecial');
     if (st.do === 'special' && ['Morphing Jar', 'Dekoichi the Battlechanted Locomotive', 'Magical Merchant'].includes(st.name)) kinds.add('draw');
   }
   return [...kinds];

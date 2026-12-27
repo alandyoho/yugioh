@@ -25,6 +25,8 @@
 //                            during the Battle Phase), Invader of Darkness (Quick-Play Spells).
 //   noSet                    Dark Simorgh: its controller's opponent can't Set cards.
 
+import { applyLastingRules } from './lasting-rules.js';
+
 const BOARDS = ['hostBoard', 'guestBoard'];
 export const KEEP_WAIT_MS = 60000;
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
@@ -180,6 +182,8 @@ export function fieldRuleProblems(room, user, action) {
 // under Dimensional Fissure or Macro Cosmos are banished instead.
 export function applyFieldRules(previous, next) {
   if (!next || !next.duel || !next.hostBoard || !next.guestBoard) return next;
+  // Level Limit - Area B, Skull Invitation, Soul Absorption (shared/lasting-rules.js).
+  next = applyLastingRules(previous, next);
   const now = activeFieldRules(next);
   const before = activeFieldRules(previous);
   if (!now.length && !before.some((r) => r.kind === 'banishMonsters' || r.kind === 'banishAll')) return next;

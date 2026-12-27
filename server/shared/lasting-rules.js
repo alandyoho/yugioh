@@ -1,0 +1,301 @@
+// Lasting rules: sentences on face-up cards (Continuous and Field Spells and Traps, and monsters'
+// continuous effects) that hold for as long as the card is face-up and not negated.
+//
+//   position     Level Limit - Area B, Dragon Capture Jar, Final Attack Orders: the monsters they
+//                name are changed to that position (by the server, applyLastingRules), and with
+//                `locked` can't change position.
+//   noAttack     Insect Barrier, Grave of the Super Ancient Organ: those monsters can't attack
+//                (summonTurn: Vengeful Bog Spirit, only the turn they're Summoned).
+//   oneAttack    The Dark Door: only 1 monster can attack each Battle Phase.
+//   attackCost   Toll (pay LP), Gravekeeper's Servant (send the top card of the Deck): what a player
+//                pays to declare an attack (attackCosts).
+//   noEffects    Soul Drain (monsters in the GY or banished), Grave of the Super Ancient Organ
+//                (those monsters on the field): their effects can't be activated.
+//   protect      Mound of the Bound Creator, March of the Monarchs: those monsters can't be
+//                targeted and/or destroyed by card effects.
+//   piercing     Dragon's Rage: those monsters inflict piercing damage.
+//   gyLock       Necrovalley: effects that would move a card in the GY don't happen, so the app
+//                doesn't let them be activated.
+//   noSearch / noDeckSpecial  Deck Lockdown.
+//   noMonsterSet Light of Intervention.
+//   gyDamage     Skull Invitation: each card sent to the GY costs its owner 300 LP.
+//   banishGain   Soul Absorption: its controller gains 500 LP for each card banished.
+//
+// Who a rule reaches: 'own' (the card's controller's monsters), 'opponent' or 'both'.
+
+import { parseWhich, matchesFilter } from './card-actions.js';
+
+const BOARDS = ['hostBoard', 'guestBoard'];
+const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
+const faceUp = (c) => !!(c && c.exists && !c.set);
+const isMonster = (c) => /Monster/.test((c && c.type) || '');
+const noLevel = (c) => /xyz|link/i.test(`${(c && c.type) || ''} ${(c && c.frameType) || ''}`);
+
+const sentencesOf = (text) => String(text || '').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim()
+  .split(/(?<=\.)\s+(?=[A-Z("●])/).map((s) => s.replace(/\.$/, '').trim()).filter(Boolean);
+
+// "Insect-Type monsters your opponent controls" -> { filter, who }; null when it isn't monsters.
+function subject(text) {
+  let t = String(text || '').trim();
+  let who = 'both';
+  const ctl = t.match(/\s+(you control|your opponent controls|on the field)$/i);
+  if (ctl) { t = t.slice(0, ctl.index); who = /opponent/i.test(ctl[1]) ? 'opponent' : /^you/i.test(ctl[1]) ? 'own' : 'both'; }
+  if (!/monsters?$/i.test(t)) return null;
+  const w = parseWhich(/^all /i.test(t) ? t : `all ${t}`);
+  if (!w || !w.filter || w.filter.kind !== 'monster') return null;
+  const { kind, ...filter } = w.filter;
+  return { filter, who, words: `${t.replace(/^all /i, '')}${ctl && who !== 'both' ? ` ${ctl[1]}` : ''}` };
+}
+
+const READERS = [
+  // Level Limit - Area B: "Change all face-up Level 4 or higher monsters to Defense Position."
+  // Dragon Capture Jar: "..., also they cannot change their battle positions."
+  [/^Change all (.+?) to (Defense|Attack) Position(,? (?:also|and) they cannot change their battle positions)?$/i, (m) => {
+    const s = subject(m[1]); return s && { kind: 'position', ...s, pos: m[2].toLowerCase(), locked: !!m[3] };
+  }],
+  // Final Attack Orders: "All face-up monsters on the field are changed to Attack Position and their battle positions cannot be changed."
+  [/^(All .+?) are changed to (Attack|Defense) Position,? and their battle positions cannot be changed$/i, (m) => {
+    const s = subject(m[1]); return s && { kind: 'position', ...s, pos: m[2].toLowerCase(), locked: true };
+  }],
+  [/^Monsters cannot attack the turn they are Summoned$/i, () => ({ kind: 'noAttack', filter: {}, who: 'both', words: 'monsters', summonTurn: true })],
+  [/^Only 1 monster can attack during each Battle Phase$/i, () => ({ kind: 'oneAttack', who: 'both' })],
+  // Grave of the Super Ancient Organ: "... cannot declare attacks or activate their effects."
+  [/^(.+?) cannot declare attacks or activate their effects$/i, (m) => {
+    const s = subject(m[1]); return s && [{ kind: 'noAttack', ...s }, { kind: 'noEffects', ...s, zone: 'field' }];
+  }],
+  // Insect Barrier: "Insect-Type monsters your opponent controls cannot declare an attack."
+  [/^(.+?) cannot (?:declare an attack|declare attacks|attack)$/i, (m) => {
+    const s = subject(m[1]); return s && { kind: 'noAttack', ...s };
+  }],
+  [/^(.+?),? cannot activate their effects$/i, (m) => {
+    if (/^Monsters that are banished, as well as monsters in the (?:GY|Graveyard)$/i.test(m[1])) return { kind: 'noEffects', filter: {}, who: 'both', words: 'monsters in the GY or banished', zone: 'grave' };
+    const s = subject(m[1]); return s && { kind: 'noEffects', ...s, zone: 'field' };
+  }],
+  [/^Each player must pay (\d+) (?:Life Points|LP) to declare an attack$/i, (m) => ({ kind: 'attackCost', who: 'both', lp: Number(m[1]) })],
+  [/^Your opponent must send 1 card from the top of their Deck to the (?:GY|Graveyard) to declare an attack$/i, () => ({ kind: 'attackCost', who: 'opponent', mill: 1 })],
+  // Mound of the Bound Creator: "Level 10 or higher monsters on the field cannot be targeted or destroyed by card effects."
+  // March of the Monarchs: "Tribute Summoned monsters you control cannot be targeted by, or destroyed by, card effects."
+  [/^(.+?) cannot be (targeted or destroyed|targeted by, or destroyed|targeted|destroyed) by,? (card effects|your opponent's card effects)$/i, (m) => {
+    const s = subject(m[1]);
+    return s && { kind: 'protect', ...s, untargetable: /target/i.test(m[2]), noEffectDestroy: /destroy/i.test(m[2]), byOpponent: /opponent/i.test(m[3]) };
+  }],
+  // Dragon's Rage: "Dragon-Type monsters you control inflict piercing Battle Damage when they attack a Defense Position monster."
+  [/^(.+?) inflict piercing (?:battle )?damage(?: to your opponent)?(?: when they attack a Defense Position monster)?$/i, (m) => {
+    const s = subject(m[1]); return s && { kind: 'piercing', ...s };
+  }],
+  [/^Negate any card effect that would move a card in the (?:GY|Graveyard) to a different place$/i, () => ({ kind: 'gyLock', who: 'both' })],
+  // Nothing in the app changes a card's Type or Attribute in the graveyard.
+  [/^Negate any card effect that changes Types or Attributes in the (?:GY|Graveyard)$/i, () => ({ kind: 'none' })],
+  [/^Neither player can add cards from the Deck to their hand except by drawing them$/i, () => ({ kind: 'noSearch', who: 'both' })],
+  [/^Monsters cannot be Special Summoned from the Main Deck$/i, () => ({ kind: 'noDeckSpecial', who: 'both' })],
+  [/^(?:While this card is on the field, )?Monster Cards cannot be Set or flipped face-down$/i, () => ({ kind: 'noMonsterSet', who: 'both' })],
+  [/^Each time a card\(s\) is sent to the (?:GY|Graveyard), inflict (\d+) damage to its owner for each card sent$/i, (m) => ({ kind: 'gyDamage', amount: Number(m[1]) })],
+  [/^(?:Each time|If) a card\(s\) is (?:banished|removed from play)(?::|,) (?:Gain|increase your Life Points by) (\d+) (?:LP |Life Points |points )?for each(?: card)?$/i, (m) => ({ kind: 'banishGain', amount: Number(m[1]) })],
+];
+
+// One sentence's rules ([] when it isn't one).
+export function lastingRuleOf(sentence) {
+  const s = String(sentence || '').replace(/\.$/, '').trim();
+  for (const [re, make] of READERS) {
+    const m = s.match(re);
+    if (!m) continue;
+    const r = make(m);
+    if (r) return [].concat(r);
+  }
+  return [];
+}
+
+const memo = new Map();
+// A card's lasting rules, each with the sentence it's from (text).
+export function lastingRulesOf(card) {
+  if (!card || !card.desc) return [];
+  // A Normal, Quick-Play or Counter card's "Change all ..." happens once, as it resolves.
+  if (/Spell|Trap/.test(card.type || '') && !/Monster/.test(card.type || '') && !['Continuous', 'Field'].includes(card.race)) return [];
+  const key = `${card.name}\n${card.desc}`;
+  if (memo.has(key)) return memo.get(key);
+  const out = [];
+  for (const s of sentencesOf(card.desc)) for (const r of lastingRuleOf(s)) if (r.kind !== 'none') out.push({ ...r, text: s });
+  memo.set(key, out);
+  return out;
+}
+// Whether this sentence is one the app carries out (the coverage report).
+export const isLastingSentence = (s) => lastingRuleOf(s).length > 0;
+
+// The rules in force: [{ ...rule, source, board }] from face-up, not negated cards on either field.
+// rooms: a room ({ hostBoard, guestBoard }) or [boardA, boardB] (board names are then 0 and 1).
+function boardsOf(room) {
+  if (Array.isArray(room)) return room.map((b, i) => [i, b]);
+  return BOARDS.map((k) => [k, room && room[k]]);
+}
+export function activeLastingRules(room) {
+  const out = [];
+  for (const [board, b] of boardsOf(room)) {
+    if (!b) continue;
+    for (const row of ['m1', 'st']) {
+      for (const slot of b[row] || []) {
+        const c = cardIn(slot);
+        if (!faceUp(c) || c.negated) continue;
+        for (const r of lastingRulesOf(c)) out.push({ ...r, source: c, board });
+      }
+    }
+  }
+  return out;
+}
+
+// Does this rule reach this monster? mineBoard: the monster's controller's board key; the rule's
+// board is its source's controller's.
+function reaches(rule, monster, monsterBoard) {
+  if (!monster || !isMonster(monster)) return false;
+  // Talaya: "Other Plant monsters on the field".
+  if (rule.filter && rule.filter.other && rule.source && monster.id === rule.source.id) return false;
+  if (rule.who === 'own' && rule.board !== monsterBoard) return false;
+  if (rule.who === 'opponent' && rule.board === monsterBoard) return false;
+  const f = rule.filter || {};
+  if ((f.levelMin !== undefined || f.levelMax !== undefined || f.level !== undefined) && noLevel(monster)) return false;
+  return matchesFilter(monster, f);
+}
+
+// ---- the checks ----
+
+// Why this monster can't attack now, from lasting rules: sentences. boards: [mine, theirs];
+// duel: for this turn's attacks and the turn.
+export function lastingAttackProblems(attacker, { mine, theirs, duel }) {
+  const out = [];
+  if (!attacker) return out;
+  for (const r of activeLastingRules([mine, theirs])) {
+    if (r.kind === 'noAttack' && reaches(r, attacker, 0)) {
+      if (r.summonTurn) { if (duel && attacker.summonedTurn === duel.turn) out.push(`${r.source.name}: monsters can't attack the turn they're Summoned.`); }
+      else out.push(`${r.source.name}: ${r.words} can't attack.`);
+    }
+    if (r.kind === 'oneAttack' && duel && (duel.attacks || []).length >= 1) out.push(`${r.source.name}: only 1 monster can attack each Battle Phase.`);
+  }
+  return [...new Set(out)];
+}
+
+// What declaring an attack costs this player: [{ lp } | { mill }, source]. mine is the
+// attacking player's board.
+export function attackCosts({ mine, theirs }) {
+  const out = [];
+  for (const r of activeLastingRules([mine, theirs])) {
+    if (r.kind !== 'attackCost') continue;
+    if (r.who === 'opponent' && r.board === 0) continue;
+    out.push({ ...(r.lp ? { lp: r.lp } : {}), ...(r.mill ? { mill: r.mill } : {}), source: r.source.name });
+  }
+  return out;
+}
+export const attackCostWords = (costs) => costs.map((c) => (c.lp ? `pay ${c.lp} LP (${c.source})` : `send the top card of your Deck to the graveyard (${c.source})`)).join(' and ');
+// Why this player can't pay them, or null. deckCount: cards left in their Main Deck.
+export function attackCostProblem(costs, { lifePoints, deckCount }) {
+  const need = costs.reduce((s, c) => s + (c.lp || 0), 0);
+  const mills = costs.reduce((s, c) => s + (c.mill || 0), 0);
+  if (need && Number(lifePoints) < need) return `You need at least ${need} LP to attack (${costs.filter((c) => c.lp).map((c) => c.source).join(', ')}).`;
+  if (mills && deckCount != null && Number(deckCount) < mills) return `You need a card in your Deck to attack (${costs.filter((c) => c.mill).map((c) => c.source).join(', ')}).`;
+  return null;
+}
+// What they come to: { lp, mill } (the LP to pay and the cards to send from the top of the Deck).
+export const attackCostTotal = (costs) => ({ lp: costs.reduce((s, c) => s + (c.lp || 0), 0), mill: costs.reduce((s, c) => s + (c.mill || 0), 0) });
+
+// Why this monster can't change its battle position now, or null. boards: [mine, theirs].
+export function lastingPositionProblem(monster, boards) {
+  for (const r of activeLastingRules(boards)) {
+    if (r.kind === 'position' && r.locked && !monster.set && reaches(r, monster, 0)) return `${r.source.name}: ${r.words} can't change their battle positions.`;
+    if (r.kind === 'position' && !r.locked && !monster.set && reaches(r, monster, 0) && (r.pos === 'defense') === !!monster.defensePosition) return `${r.source.name} keeps ${r.words} in ${r.pos === 'defense' ? 'Defense' : 'Attack'} Position.`;
+  }
+  return null;
+}
+
+// May an effect target this monster / destroy it? side: whose effect, relative to the monster's
+// controller ('own' | 'opponent'). boards: [the monster's controller's, the other].
+export function lastingProtection(monster, boards, { byOpponent = false } = {}) {
+  const out = { untargetable: null, noEffectDestroy: null };
+  if (!monster || monster.set) return out;
+  for (const r of activeLastingRules(boards)) {
+    if (r.kind !== 'protect' || !reaches(r, monster, 0)) continue;
+    if (r.byOpponent && !byOpponent) continue;
+    if (r.untargetable && !out.untargetable) out.untargetable = r.source.name;
+    if (r.noEffectDestroy && !out.noEffectDestroy) out.noEffectDestroy = r.source.name;
+  }
+  return out;
+}
+
+// Does a lasting rule give this attacker piercing damage? boards: [attacker's, defender's].
+export function lastingPiercing(attacker, boards) {
+  const r = activeLastingRules(boards).find((x) => x.kind === 'piercing' && reaches(x, attacker, 0));
+  return r ? r.source.name : null;
+}
+
+// What a lasting rule stops this player doing: for shared/turn-locks.js lockProblems.
+//   action.kind 'activate' (with action.card, and action.zone: where it is), 'search',
+//   'fromGrave', 'deckSpecial', 'set' (with action.card)
+export function lastingLockProblems(room, user, action) {
+  const out = [];
+  const rules = activeLastingRules(room);
+  if (!rules.length) return out;
+  const mine = user === (room && room.host) ? 'hostBoard' : 'guestBoard';
+  const card = action.card || null;
+  for (const r of rules) {
+    if (r.kind === 'noEffects' && action.kind === 'activate' && card && isMonster(card)) {
+      const zone = action.zone || (card.exists ? 'monsters' : null);
+      if (r.zone === 'grave' && (zone === 'graveyard' || zone === 'banished')) out.push(`${r.source.name}: monsters in the GY or banished can't activate their effects.`);
+      if (r.zone === 'field' && zone === 'monsters' && reaches(r, card, mine)) out.push(`${r.source.name}: ${r.words} can't activate their effects.`);
+    }
+    if (r.kind === 'gyLock' && action.kind === 'fromGrave') out.push(`${r.source.name} negates effects that would move a card in the graveyard.`);
+    if (r.kind === 'noSearch' && action.kind === 'search') out.push(`${r.source.name}: neither player can add cards from the Deck to the hand except by drawing.`);
+    if (r.kind === 'noDeckSpecial' && action.kind === 'deckSpecial') out.push(`${r.source.name}: monsters can't be Special Summoned from the Main Deck.`);
+    if (r.kind === 'noMonsterSet' && action.kind === 'set' && card && isMonster(card)) out.push(`${r.source.name}: monsters can't be Set.`);
+  }
+  return [...new Set(out)];
+}
+
+// ---- the server rule ----
+// Puts the monsters a position rule names into that position, takes LP for cards sent to the
+// graveyard (Skull Invitation) and gives LP for cards banished (Soul Absorption). Rules in force
+// both before and after the change count for the LP ones, so a card doesn't count itself leaving.
+const countIds = (list) => { const n = new Map(); for (const c of list || []) if (c && !c.token && !/Token/.test(c.type || '')) n.set(c.id, (n.get(c.id) || 0) + 1); return n; };
+const added = (before, after) => { const b = countIds(before); let n = 0; for (const [id, k] of countIds(after)) n += Math.max(0, k - (b.get(id) || 0)); return n; };
+const ownerOf = (room, board) => (board === 'hostBoard' ? room.host : room.opponent);
+export function applyLastingRules(previous, next) {
+  if (!next || !next.duel || !next.hostBoard || !next.guestBoard || next.duel.result) return next;
+  const now = activeLastingRules(next);
+  if (!now.length) return next;
+  let out = next;
+  const lines = [];
+  for (const r of now.filter((x) => x.kind === 'position')) {
+    for (const board of BOARDS) {
+      const m1 = [...(out[board].m1 || [])];
+      let changed = false;
+      m1.forEach((slot, i) => {
+        const c = cardIn(slot);
+        if (!faceUp(c) || !reaches(r, c, board)) return;
+        const want = r.pos === 'defense';
+        if (!!c.defensePosition === want) return;
+        m1[i] = slot && slot.card ? { ...slot, card: { ...c, defensePosition: want } } : { ...c, defensePosition: want };
+        changed = true;
+        lines.push(`${r.source.name} changed ${c.name} to ${want ? 'Defense' : 'Attack'} Position.`);
+      });
+      if (changed) out = { ...out, [board]: { ...out[board], m1 } };
+    }
+  }
+  if (previous && previous.hostBoard && previous.guestBoard) {
+    const before = activeLastingRules(previous);
+    const lasting = (kind) => now.filter((r) => r.kind === kind && before.some((b) => b.kind === kind && b.source.id === r.source.id && b.board === r.board));
+    const gy = lasting('gyDamage');
+    const ban = lasting('banishGain');
+    if (gy.length || ban.length) {
+      const sentTo = {};
+      const banished = { hostBoard: 0, guestBoard: 0 };
+      for (const board of BOARDS) {
+        sentTo[board] = added(previous[board].graveyard, out[board].graveyard);
+        banished[board] = added(previous[board].banishedZone, out[board].banishedZone);
+      }
+      const lp = { hostBoard: 0, guestBoard: 0 };
+      for (const r of gy) for (const board of BOARDS) if (sentTo[board]) { lp[board] -= r.amount * sentTo[board]; lines.push(`${r.source.name}: ${ownerOf(out, board)} takes ${r.amount * sentTo[board]} damage for ${sentTo[board]} card${sentTo[board] > 1 ? 's' : ''} sent to the graveyard.`); }
+      const total = banished.hostBoard + banished.guestBoard;
+      for (const r of ban) if (total) { lp[r.board] += r.amount * total; lines.push(`${r.source.name}: ${ownerOf(out, r.board)} gains ${r.amount * total} LP for ${total} banished card${total > 1 ? 's' : ''}.`); }
+      for (const board of BOARDS) if (lp[board]) out = { ...out, [board]: { ...out[board], lifePoints: Math.max(0, (Number(out[board].lifePoints) || 0) + lp[board]) } };
+    }
+  }
+  if (!lines.length) return out;
+  const at = Date.now();
+  return { ...out, duel: { ...out.duel, log: [...(out.duel.log || []), ...lines.map((text) => ({ at, text }))].slice(-200) } };
+}

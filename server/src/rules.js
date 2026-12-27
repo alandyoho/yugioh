@@ -310,6 +310,10 @@ export function applySummonTurnRule(previous, next) {
     const count = (list) => { const n = new Map(); for (const c of list || []) if (c) n.set(c.id, (n.get(c.id) || 0) + 1); return n; };
     const handBefore = count(previous && previous[board] && previous[board].hand);
     const handNow = count(next[board].hand);
+    // Monsters that left this Monster Zone row in this change (the Tributes of a Tribute Summon).
+    const ids = (list) => (list || []).map((s) => (s && s.card ? s.card : s)).filter((c) => c && c.exists).map((c) => c.id);
+    const nowIds = ids(row);
+    const left = ids(before).filter((id) => !nowIds.includes(id)).length;
     row.forEach((slot, i) => {
       const card = slot && slot.card ? slot.card : slot;
       if (!card || !card.exists) return;
@@ -327,7 +331,10 @@ export function applySummonTurnRule(previous, next) {
       if (movedHere) return;
       const fromHand = (handBefore.get(card.id) || 0) > (handNow.get(card.id) || 0);
       changed = changed || [...row];
-      changed[i] = { ...card, summonedTurn: turn, ...(!fromHand && previous ? { specialSummoned: true } : {}) };
+      // A Level 5 or higher monster Normal Summoned from the hand while monsters left this field
+      // in the same move was Tribute Summoned (March of the Monarchs, The Monarchs Erupt).
+      const tribute = fromHand && !card.specialSummoned && (Number(card.level) || 0) >= 5 && !/Fusion|Synchro|Xyz|Link|Ritual/.test(card.type || '') && left > 0;
+      changed[i] = { ...card, summonedTurn: turn, ...(!fromHand && previous ? { specialSummoned: true } : {}), ...(tribute ? { tributeSummoned: true } : {}) };
       if (fromHand) handBefore.set(card.id, handBefore.get(card.id) - 1);
     });
     if (changed) out = { ...out, [board]: { ...out[board], m1: changed } };
