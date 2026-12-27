@@ -248,6 +248,10 @@ function holdsCounters(card, kind) {
   const k = kind.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return new RegExp(`\\b${k} Counters?(?: \\(max\\.? \\d+\\))? (?:on|from) (?:it|this card)\\b|\\b${k} Counters? (?:are )?on (?:it|this card)\\b`, 'i').test(String(card.desc || ''));
 }
+// "(This card is always treated as an "Ultimate Crystal" card.)" (Rainbow Dragon), "(This card is
+// always treated as a "Harpie Lady".)": the names it also counts as, for "X" monsters.
+const TREATED_AS = /\b(?:is )?(?:also )?always treated as (?:an? )?"([^"]+)"/gi;
+export const treatedAs = (card) => [...String((card && card.desc) || '').matchAll(TREATED_AS)].map((m) => m[1]);
 export function matchesFilter(card, filter = {}) {
   if (!card) return false;
   // Fusion Recovery: "a monster ... that was used as material for a Fusion Summon" (card.usedAsMaterial).
@@ -270,7 +274,7 @@ export function matchesFilter(card, filter = {}) {
   // "Cyber Dragons" (Photon Generator Unit) means "Cyber Dragon".
   const plural = filter.named && /s$/.test(filter.named) ? filter.named.slice(0, -1) : null;
   if (filter.named && filter.exactName && card.name !== filter.named && card.name !== plural) return false;
-  if (filter.named && card.name !== filter.named && !(card.name || '').includes(filter.named) && card.archetype !== filter.named && card.name !== plural) return false;
+  if (filter.named && card.name !== filter.named && !(card.name || '').includes(filter.named) && card.archetype !== filter.named && card.name !== plural && !treatedAs(card).some((n) => n === filter.named || n.includes(filter.named))) return false;
   if (filter.attribute && card.attribute !== filter.attribute) return false;
   if (filter.notAttribute && card.attribute === filter.notAttribute) return false;
   if (filter.anyOf && !filter.anyOf.some((one) => matchesFilter(card, one) && !(one.faceDown && !card.set))) return false;
