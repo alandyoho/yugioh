@@ -83,6 +83,10 @@ export const ACTIVATION_RESPONSES = {
   // Set cards.
   'Dark Bribe': { kinds: ['spell', 'trap'], opponentDraws: 1 },
   'My Body as a Shield': { kinds: ['spell', 'trap', 'monster'], pay: 1500, destroyMonster: true, judged: 'that would destroy a monster on the field' },
+  // Magic Drain: the Spell's player can discard a Spell to stop it, which the app leaves to them.
+  'Magic Drain': { kinds: ['spell'], judged: 'unless your opponent discards 1 Spell Card to stop it' },
+  // Skull Meister: from the hand, in either turn, against an effect activated in the graveyard.
+  'Skull Meister': { kinds: ['spell', 'trap', 'monster'], from: 'hand', inGraveyard: true, opponentsOnly: true, anyTurn: true, negateOnly: true },
 };
 // Whether a hand card can be the discard (or the Fairy a Herald sends with it).
 export const discardFits = (c, discard) => !!c && (discard === 'any' || discard === true
@@ -114,7 +118,7 @@ export function describeActivationResponse(entry) {
   if (entry.judged) parts.push(`(only ${entry.judged})`);
   if (entry.from === 'hand') parts.push('send this card to the graveyard');
   if (entry.detach) parts.push(`detach ${entry.detach} material${entry.detach === 1 ? '' : 's'}`);
-  parts.push(entry.negateMonster ? "negate that monster's effects until the end of the turn" : entry.destroyMonster ? 'negate it and destroy that monster' : entry.damage ? `negate it and inflict ${entry.damage} damage` : 'negate it and destroy that card');
+  parts.push(entry.negateOnly ? 'negate that effect' : entry.negateMonster ? "negate that monster's effects until the end of the turn" : entry.destroyMonster ? 'negate it and destroy that monster' : entry.damage ? `negate it and inflict ${entry.damage} damage` : 'negate it and destroy that card');
   return parts.join(', ');
 }
 export const activationKind = (card) => (/Monster/.test((card && card.type) || '') ? 'monster' : /Trap/.test((card && card.type) || '') ? 'trap' : 'spell');
@@ -134,6 +138,7 @@ export function findActivationResponses({ board, duel, pending, room }) {
     if (entry) {
       if (!entry.kinds.includes(pending.kind)) continue;
       if (entry.onField && pending.zone !== 'monsters') continue;
+      if (entry.inGraveyard && pending.zone !== 'graveyard') continue;
       if (entry.battleOnly && !(duel && duel.phase === 'battle')) continue;
       if (entry.pay && entry.pay !== 'half' && (Number(board.lifePoints) || 0) <= entry.pay) continue;
       if (entry.discard && !(board.hand || []).some((c) => c && c.id !== card.id && discardFits(c, entry.discard))) continue;
@@ -146,6 +151,7 @@ export function findActivationResponses({ board, duel, pending, room }) {
     const entry = card && ACTIVATION_RESPONSES[card.name];
     if (!entry || entry.from !== 'hand' || !entry.kinds.includes(pending.kind)) return;
     if (entry.onField && pending.zone !== 'monsters') return;
+    if (entry.inGraveyard && pending.zone !== 'graveyard') return;
     if (!entry.anyTurn && duel && duel.turnPlayer && duel.turnPlayer !== pending.by) return;
     if (entry.phases && duel && duel.phase && !entry.phases.includes(duel.phase)) return;
     if (entry.discard && !(board.hand || []).some((c) => c && c.id !== card.id && discardFits(c, entry.discard))) return;
