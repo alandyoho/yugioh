@@ -109,3 +109,26 @@ test('Trap Dustshoot: the server shuffles the card into its owner\'s Deck, and o
   const sneaky = { ...previous, duel: { ...duel, toTheirDeck: { board: 'guestBoard', ids: [1], at: 6 } } };
   assert.equal((applyRoomRules(previous, sneaky, { writer: 'a' }).guestBoard.returning || []).length, 0);
 });
+
+test('Time Wizard: right destroys theirs; wrong destroys yours and you take half their ATK', async () => {
+  const { runEffect } = await import('../scripts/bot-brain.js');
+  const blank = () => ({ card: { exists: false } });
+  const mk = (cards) => ({ m1: [null, 1, 2, 3, 4, 5].map((i) => (i && cards[i]) || blank()), st: [null, 1, 2, 3, 4, 5, 6].map(blank), hand: [], graveyard: [], banishedZone: [], lifePoints: 8000 });
+  const wiz = { id: 1, name: 'Time Wizard', type: 'Effect Monster', race: 'Spellcaster', atk: 500, def: 400, exists: true, user: 'a', desc: 'Once per turn: You can toss a coin and call it. If you call it right, destroy all monsters your opponent controls. If you call it wrong, destroy as many monsters you control as possible, and if you do, take damage equal to half the total ATK those destroyed monsters had while face-up on the field.' };
+  const ogre = { id: 2, name: 'Ogre', type: 'Normal Monster', atk: 2500, def: 0, exists: true, user: 'a' };
+  const foe = { id: 3, name: 'Foe', type: 'Normal Monster', atk: 1000, def: 0, exists: true, user: 'b' };
+  const effect = parseActions(wiz).effects[0];
+  const run = async (heads) => {
+    const real = Math.random;
+    Math.random = () => (heads ? 0.1 : 0.9);
+    try {
+      return await runEffect({ card: wiz, effect, mine: mk({ 1: wiz, 2: ogre }), theirs: mk({ 1: foe }), self: { zone: 'monsters', index: 1, card: wiz }, me: 'a', opponent: 'b', io: { pick: async (o) => o, ask: async () => true }, turn: 3 });
+    } finally { Math.random = real; }
+  };
+  const right = await run(true);
+  assert.equal(right.theirs.m1[1].exists === false || right.theirs.m1[1].card?.exists === false, true);
+  assert.equal(right.mine.lifePoints, 8000);
+  const wrong = await run(false);
+  assert.equal(wrong.mine.lifePoints, 8000 - 1500);
+  assert.equal(wrong.theirs.m1[1].name, 'Foe');
+});

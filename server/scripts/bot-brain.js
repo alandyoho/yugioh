@@ -236,7 +236,9 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
   let powerBond = 0;
   let stopAttack = false, endBattle = false, millTheirs = 0, toEndPhase = false;
   const times = (step) => (step.per ? countOf(step.per, { mine, theirs, self: self && self.card, moved: lastMoved }) : 1);
+  let coinWon = null;
   for (const [stepIndex, written] of effect.steps.entries()) {
+    if ((written.coinRight && coinWon === false) || (written.coinWrong && coinWon !== false)) continue;
     const step = withCount(written, mine, lastPicks);
     const prev = effect.steps[stepIndex - 1];
     if (step.ifDone && prev && (prev.do === 'move' || prev.do === 'token') && lastMoved === 0) break;
@@ -250,7 +252,8 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     if (step.do === 'coin' || step.do === 'die') {
       const toss = tossFor(step);
       done.push({ ...step, result: toss.result });
-      if (!toss.ok) break;
+      coinWon = toss.ok;
+      if (!toss.ok && !step.wrong) break;
       continue;
     }
     if (step.do === 'swap') return null; // Creature Swap is the duel screen's (and the bot only answers it)
@@ -365,7 +368,8 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       const board = side === 'mine' ? mine : theirs;
       const lp = typeof board.lifePoints === 'number' ? board.lifePoints : 8000;
       let amount = step.amount === 'half' ? 0 : step.amount * times(step);
-      if (step.equalTo) amount = step.sign * (Number(lastPicks[0] && lastPicks[0].card[step.equalTo]) || 0);
+      if (step.ofAll) { const total = lastPicks.reduce((sum, p) => sum + (Number(p.card && p.card.atk) || 0), 0); amount = step.sign * (step.half ? Math.floor(total / 2) : total); }
+      else if (step.equalTo) amount = step.sign * (Number(lastPicks[0] && lastPicks[0].card[step.equalTo]) || 0);
       const next = step.amount === 'half' ? Math.ceil(lp / 2) : Math.max(0, lp + amount);
       if (side === 'mine') mine = { ...mine, lifePoints: next }; else theirs = { ...theirs, lifePoints: next };
       done.push(step);

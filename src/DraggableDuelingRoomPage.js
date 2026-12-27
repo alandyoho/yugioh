@@ -730,7 +730,10 @@ class DraggableDuelingRoomPage extends Component {
             }
             // A Chain link resolving (Book of Moon chained to Sakuretsu Armor) was answered already.
             let asked = chained
+            let coinWon = null
             for (const [stepIndex, written] of effect.steps.entries()) {
+                // Time Wizard: only the branch the coin picked (coinRight / coinWrong).
+                if ((written.coinRight && coinWon === false) || (written.coinWrong && coinWon !== false)) continue
                 // "up to the number of HERO monsters you control": counted now.
                 let step = withCount(written, mine, lastPicks, lastMoved)
                 stepsDone = stepIndex
@@ -909,7 +912,8 @@ class DraggableDuelingRoomPage extends Component {
                 if (step.do === "coin" || step.do === "die") {
                     const toss = tossFor(step)
                     done.push(describeStep({ ...step, result: toss.result }))
-                    if (!toss.ok) break
+                    coinWon = toss.ok
+                    if (!toss.ok && !step.wrong) break
                     continue
                 }
                 if (step.do === "draw") {
@@ -963,7 +967,11 @@ class DraggableDuelingRoomPage extends Component {
                     const board = side === "mine" ? mine : theirs
                     const lp = Number(board.lifePoints) || 0
                     let amount = step.amount === "half" ? 0 : step.amount * times(step)
-                    if (step.equalTo) {
+                    if (step.ofAll) {
+                        // Time Wizard: the total ATK of the cards the last step destroyed.
+                        const total = lastPicks.reduce((sum, p) => sum + (Number(p.card && p.card.atk) || 0), 0)
+                        amount = step.sign * (step.half ? Math.floor(total / 2) : total)
+                    } else if (step.equalTo) {
                         const from = lastPicks[0] && lastPicks[0].card
                         if (!from) throw stop("There's no chosen card to take the amount from.")
                         amount = step.sign * (Number(from[step.equalTo]) || 0)
