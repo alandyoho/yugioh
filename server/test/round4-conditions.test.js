@@ -393,3 +393,18 @@ test('Injection Fairy Lily pays 2000 LP for 3000 ATK in the damage calculation, 
   assert.equal(r.boosts[0].until, 'attack');
   assert.equal(findBattleTricks(room(2000), 'defender').some((o) => o.from === 'field'), false, 'not with only 2000 LP');
 });
+
+test('Copies of a card share its id: Swap Frog can discard another Swap Frog', async () => {
+  const A = await import('../shared/card-actions.js');
+  const frog = { id: 9126351, name: 'Swap Frog', type: 'Effect Monster', race: 'Aqua', attribute: 'WATER', atk: 1000, def: 500, desc: 'You can Special Summon this card (from your hand) by discarding 1 other WATER monster.' };
+  const hand = [{ id: 1, name: 'Tragoedia', type: 'Effect Monster', attribute: 'DARK' }, frog, { ...frog }, { ...frog }];
+  const step = A.parseActions(frog).effects[0].steps[0];
+  const empty = { m1: [], st: [], hand: [], graveyard: [] };
+  const got = A.candidates({ step, mine: { ...empty, hand }, theirs: empty, self: { side: 'mine', zone: 'hand', index: 1, id: frog.id, card: frog } });
+  assert.deepEqual(got.map((o) => o.index), [2, 3]);
+  // Without the place: still only one copy left out.
+  const noIndex = A.candidates({ step, mine: { ...empty, hand }, theirs: empty, self: { side: 'mine', zone: 'hand', id: frog.id, card: frog } });
+  assert.equal(noIndex.length, 2);
+  assert.equal(A.withoutOne(hand, frog, 3).length, 3);
+  assert.equal(A.withoutOne([frog, { ...frog }], frog).length, 1);
+});

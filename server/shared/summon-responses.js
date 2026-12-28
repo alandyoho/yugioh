@@ -11,7 +11,7 @@
 import { materialsOf, detach } from './xyz.js';
 import { lockedOut } from './lockdown.js';
 import { summonEntryOf } from './negation-reader.js';
-import { matchesFilter } from './card-actions.js';
+import { matchesFilter, withoutOne } from './card-actions.js';
 
 const SLOTS = [1, 2, 3, 4, 5];
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
@@ -94,8 +94,9 @@ export const summonFits = (entry, s) => entry.how.includes(s.how) && (!entry.min
   && (entry.maxAtk == null || s.atk <= entry.maxAtk) && (entry.maxDef == null || (s.def != null && s.def <= entry.maxDef)) && (!entry.effectOnly || !!s.effect)
   && (!entry.minLevel || (s.level || 0) >= entry.minLevel) && (!entry.attributes || entry.attributes.includes(s.attribute));
 const monstersOf = (board) => SLOTS.map((i) => ({ i, c: cardIn((board.m1 || [])[i]) })).filter(({ c }) => exists(c));
-export const summonTributeOptions = (board, entry, self) => (entry && entry.tribute ? monstersOf(board).filter(({ c }) => (!self || c.id !== self.id) && matchesFilter(c, entry.tribute.filter)).map(({ i, c }) => ({ index: i, card: c })) : []);
-export const summonDiscardOptions = (board, entry, self) => (entry && entry.discard ? (board.hand || []).map((c, i) => ({ c, i })).filter(({ c }) => c && (!self || c.id !== self.id) && (!entry.discardFilter || matchesFilter(c, entry.discardFilter))).map(({ i, c }) => ({ index: i, card: c })) : []);
+// The card is in the hand, so a monster on the field with its name is another copy and can be Tributed.
+export const summonTributeOptions = (board, entry, self) => (entry && entry.tribute ? monstersOf(board).filter(({ c }) => matchesFilter(c, entry.tribute.filter)).map(({ i, c }) => ({ index: i, card: c })) : []);
+export const summonDiscardOptions = (board, entry, self) => (entry && entry.discard ? (board.hand || []).map((c, i) => ({ c, i })).filter(({ c, i }) => c && (!self || i !== (board.hand || []).findIndex((x) => x && x.id === self.id)) && (!entry.discardFilter || matchesFilter(c, entry.discardFilter))).map(({ i, c }) => ({ index: i, card: c })) : []);
 const payable = (board, entry, card) => (!entry.pay || entry.pay === 'half' || (Number(board.lifePoints) || 0) > entry.pay)
   && (!entry.tribute || summonTributeOptions(board, entry, card).length) && (!entry.discard || summonDiscardOptions(board, entry, card).length);
 

@@ -29,7 +29,7 @@
 import { lockedOut } from './lockdown.js';
 import { materialsOf, detach } from './xyz.js';
 import { SUMMON_RESPONSES, resolveSummonResponse } from './summon-responses.js';
-import { effectsUsableFrom, matchesFilter } from './card-actions.js';
+import { effectsUsableFrom, matchesFilter, withoutOne } from './card-actions.js';
 import { activationEntryOf } from './negation-reader.js';
 
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
@@ -185,7 +185,7 @@ export function findActivationResponses({ board, duel, pending, room }) {
       if (entry.inGraveyard && pending.zone !== 'graveyard') continue;
       if (entry.battleOnly && !(duel && duel.phase === 'battle')) continue;
       if (entry.pay && entry.pay !== 'half' && (Number(board.lifePoints) || 0) <= entry.pay) continue;
-      if (entry.discard && !(board.hand || []).some((c) => c && c.id !== card.id && discardFits(c, entry.discard))) continue;
+      if (entry.discard && !withoutOne(board.hand, card).some((c) => c && discardFits(c, entry.discard))) continue;
       if (!costsPayable(board, entry, card, pending)) continue;
       out.push({ key: `st:${i}:${card.id}`, card, index: i, entry });
     } else if (NEGATE_WORDING.test(card.desc || '')) out.push({ key: `st:${i}:${card.id}`, card, index: i, entry: null });
@@ -206,7 +206,7 @@ export function findActivationResponses({ board, duel, pending, room }) {
     if (entry.inGraveyard && pending.zone !== 'graveyard') return;
     if (!entry.anyTurn && duel && duel.turnPlayer && duel.turnPlayer !== pending.by) return;
     if (entry.phases && duel && duel.phase && !entry.phases.includes(duel.phase)) return;
-    if (entry.discard && !(board.hand || []).some((c) => c && c.id !== card.id && discardFits(c, entry.discard))) return;
+    if (entry.discard && !withoutOne(board.hand, card).some((c) => c && discardFits(c, entry.discard))) return;
     if (!costsPayable(board, entry, card, pending)) return;
     out.push({ key: `hand:${i}:${card.id}`, card, index: i, from: 'hand', entry });
   });

@@ -284,6 +284,15 @@ function holdsCounters(card, kind) {
 // always treated as a "Harpie Lady".)": the names it also counts as, for "X" monsters.
 const TREATED_AS = /\b(?:is )?(?:also )?always treated as (?:an? )?"([^"]+)"/gi;
 export const treatedAs = (card) => [...String((card && card.desc) || '').matchAll(TREATED_AS)].map((m) => m[1]);
+// A list (hand, graveyard) without this one card. Copies of a card share its id, so only one copy
+// goes: the one at index when that's it, or else the first (Swap Frog discarding another Swap Frog).
+export function withoutOne(list, card, index) {
+  const out = [...(list || [])];
+  if (!card) return out;
+  const i = index != null && out[index] && out[index].id === card.id ? index : out.findIndex((c) => c && c.id === card.id);
+  if (i >= 0) out.splice(i, 1);
+  return out;
+}
 export function matchesFilter(card, filter = {}) {
   if (!card) return false;
   // Fusion Recovery: "a monster ... that was used as material for a Fusion Summon" (card.usedAsMaterial).
@@ -1358,7 +1367,7 @@ export function ownNeedsProblem(effect, mine, card, duel) {
   const n = effect && effect.ownNeeds;
   if (!n) return null;
   if (n.notSpecialTurn && card && card.specialSummoned && duel && card.summonedTurn === duel.turn) return `${card.name} can't use this effect the turn it's Special Summoned.`;
-  if (n.emptyHand && ((mine && mine.hand) || []).some((c) => c && (!card || c.id !== card.id))) return 'You must have no cards in your hand to use this effect.';
+  if (n.emptyHand && withoutOne(mine && mine.hand, card).some(Boolean)) return 'You must have no cards in your hand to use this effect.';
   if (n.faceUpDefense && card) {
     const now = ((mine && mine.m1) || []).map(cardIn).find((c) => exists(c) && c.id === card.id) || card;
     if (now.set || !now.defensePosition) return `${card.name} must be in face-up Defense Position to use this effect.`;
@@ -1464,7 +1473,7 @@ export function boardNeedsProblem(effect, mine, theirs, card) {
   const needs = effect && effect.boardNeeds;
   if (!needs) return null;
   for (const n of needs) {
-    if (n.hand === 'empty' && ((mine && mine.hand) || []).some((c) => c && (!card || c.id !== card.id))) return 'You must have no cards in your hand to use this effect.';
+    if (n.hand === 'empty' && withoutOne(mine && mine.hand, card).some(Boolean)) return 'You must have no cards in your hand to use this effect.';
     if (n.lpMax != null && Number(mine && mine.lifePoints) > n.lpMax) return `Your LP must be ${n.lpMax} or less to use this effect.`;
     if (n.lpMin != null && Number(mine && mine.lifePoints) < n.lpMin) return `Your LP must be ${n.lpMin} or more to use this effect.`;
     if (n.more) {
@@ -2886,9 +2895,12 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
         }
       } else {
         const list = board[zone === 'banished' ? 'banishedZone' : zone] || [];
+        // The card being used, once: copies share its id, so by its place when that's known.
+        const selfAt = self && self.zone === zone && self.side === side
+          ? (self.index != null && list[self.index] && list[self.index].id === self.id ? self.index : list.findIndex((c) => c && c.id === self.id)) : -1;
         list.forEach((card, index) => {
           if (!card || !ok(card)) return;
-          if (self && self.zone === zone && self.side === side && card.id === self.id) return;
+          if (index === selfAt) return;
           out.push({ key: `${side}:${zone}:${card.id}:${index}`, card, side, zone, index });
         });
       }
