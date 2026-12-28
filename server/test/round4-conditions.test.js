@@ -312,3 +312,14 @@ test('Heart-eartH: the battle damage its controller would take goes to the other
   assert.equal(r.damageToDefender, 0);
   assert.equal(r.damageToAttacker, 3000);
 });
+
+test('Enterblathnir banishes the top of the Deck; Gagaga Cowboy needs Defense Position; Ra pays down to 100', async () => {
+  const A = await import('../shared/card-actions.js');
+  const top = A.parseActions({ id: 'e', name: 'E', type: 'Effect Monster', race: 'Machine', desc: "Once per turn: You can discard 1 card; banish the top card of your opponent's Deck, face-up." });
+  assert.deepEqual(top.effects[0].steps[1], { do: 'millTheirs', n: 1, to: 'banished' });
+  const eff = { turnNeeds: { selfDefense: true } };
+  assert.match(A.turnNeedsProblem(eff, { turn: 2 }, 'me', { defensePosition: false }), /Defense Position/);
+  assert.equal(A.turnNeedsProblem(eff, { turn: 2 }, 'me', { defensePosition: true }), null);
+  const ra = A.parseActions({ id: 'r', name: 'The Winged Dragon of Ra', type: 'Effect Monster', race: 'Divine-Beast', desc: 'When this card is Normal Summoned: You can pay LP so that you only have 100 left; this card gains ATK/DEF equal to the amount of LP paid.' });
+  assert.deepEqual(ra.effects[0].steps[0], { do: 'lp', who: 'me', amount: 'toLeave', keep: 100, gainSelf: true });
+});

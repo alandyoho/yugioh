@@ -33,6 +33,8 @@ const VIRUSES = { 'Crush Card Virus': 'strong', 'Eradicator Epidemic Virus': nul
 // { name, id, mill: n }. The card must be yours (on the field, in the graveyard or banished) and
 // its text must say so, for at most that many cards.
 const MILL_THEIRS = /send the top (\d+|two|three|four|five|card) (?:cards? )?of (?:their|your opponent's) Deck to the (?:GY|Graveyard)/gi;
+// Phantom Fortress Enterblathnir: "Banish the top card of your opponent's Deck" (request.banish).
+const BANISH_THEIRS = /banish the top (\d+|two|three|four|five|card) (?:cards? )?of (?:their|your opponent's) Deck/gi;
 const WORDS = { two: 2, three: 3, four: 4, five: 5, card: 1 };
 function millTheirs({ room, theirs, username, request }) {
   const meBoard = room.host === username ? 'hostBoard' : 'guestBoard';
@@ -42,14 +44,18 @@ function millTheirs({ room, theirs, username, request }) {
   const mineNow = [...(b.m1 || []), ...(b.st || [])].map(on).filter(Boolean).concat(b.graveyard || [], b.banishedZone || []);
   const source = mineNow.find((c) => c && c.id === request.id && c.name === request.name && (!c.user || c.user === username));
   if (!source) throw new DeckError(409, `${request.name} isn't yours on the field, in the graveyard or banished.`);
-  const most = Math.max(0, ...[...String(source.desc || '').matchAll(MILL_THEIRS)].map((m) => WORDS[m[1].toLowerCase()] || Number(m[1])));
+  const banish = !!request.banish;
+  const most = Math.max(0, ...[...String(source.desc || '').matchAll(banish ? BANISH_THEIRS : MILL_THEIRS)].map((m) => WORDS[m[1].toLowerCase()] || Number(m[1])));
   const n = Math.floor(Number(request.mill));
   if (!most || !(n >= 1) || n > most) throw new DeckError(400, `${request.name} doesn't send that many cards from your opponent's Deck.`);
   if (!theirs) throw new DeckError(409, "Your opponent's Deck isn't ready yet.");
   const milled = theirs.mainDeck.splice(0, n).map(fromDeck);
   const tb = room[themBoard];
-  room[themBoard] = { ...tb, graveyard: [...(tb.graveyard || []), ...milled], deckCount: theirs.mainDeck.length };
-  const text = milled.length ? `${request.name} sent the top ${milled.length} card${milled.length === 1 ? '' : 's'} of ${them}'s Deck to the graveyard: ${milled.map((c) => c.name).join(', ')}` : `${them}'s Deck is empty`;
+  room[themBoard] = banish
+    ? { ...tb, banishedZone: [...(tb.banishedZone || []), ...milled], deckCount: theirs.mainDeck.length }
+    : { ...tb, graveyard: [...(tb.graveyard || []), ...milled], deckCount: theirs.mainDeck.length };
+  const where = banish ? 'banished' : 'sent to the graveyard';
+  const text = milled.length ? `${request.name} ${banish ? 'banished' : 'sent'} the top ${milled.length} card${milled.length === 1 ? '' : 's'} of ${them}'s Deck${banish ? '' : ' to the graveyard'}: ${milled.map((c) => c.name).join(', ')}` : `${them}'s Deck is empty (nothing ${where})`;
   room.duel = { ...(room.duel || {}), event: { by: username, kind: 'special', name: request.name, text } };
   return { result: { milled: milled.length } };
 }
