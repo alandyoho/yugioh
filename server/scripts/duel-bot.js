@@ -12,7 +12,7 @@
 // the same rules code as the duel screen (card restrictions, card effects). It writes the room the same way the drag-and-drop duel screen
 // does. It stops when the duel is over or the host leaves (room deleted).
 import { faceUpMonsters, summonableCopy } from '../shared/inferno.js';
-import { findResponses, applyResponse, applyModifiers, aimsAtAttacker, aimOf, battleModWrite } from '../shared/attack-responses.js';
+import { findResponses, applyResponse, applyModifiers, aimsAtAttacker, aimOf, battleModWrite, fieldChoices } from '../shared/attack-responses.js';
 import { needsProblem, withoutOne } from '../shared/card-actions.js';
 import { describeStep, leavesAfterUse, usedAlready, useEntry, triggeredEffects, usedWhileUp, markWhileUp, triggerOf, parseActions } from '../shared/card-actions.js';
 import { findTriggers } from '../shared/triggers.js';
@@ -67,6 +67,22 @@ async function askHostDiscard(n, name) {
   await api.update('rooms', HOST, { 'duel.pendingChoice': null });
   return answer ? answer.ids : null;
 }
+// "Your opponent Tributes 1 monster", or a target you moved (Shift): you choose on your screen among
+// cards on the field (kind 'field'); the indexes you chose, or null after a minute.
+async function askHostField(options, n, name, text) {
+  const at = Date.now();
+  await api.update('rooms', HOST, { 'duel.pendingChoice': { kind: 'field', n, by: BOT, board: 'guestBoard', chooser: latest.host, at, turn: latest.duel && latest.duel.turn, name, text, options: fieldChoices(options, 'guestBoard', 'hostBoard') } });
+  let answer = null;
+  for (let i = 0; i < 120 && !answer; i++) {
+    await sleep(500);
+    const room = (await getDoc(api, 'rooms', HOST)) || latest;
+    if (room.duel && room.duel.choiceAnswer && room.duel.choiceAnswer.at === at) answer = room.duel.choiceAnswer;
+  }
+  await api.update('rooms', HOST, { 'duel.pendingChoice': null });
+  return answer ? answer.picks : null;
+}
+// How you answered the bot's last activation, when it wasn't negated ({ reflect, retarget }).
+let lastAnswer = null;
 let botDeck = [];
 let botExtra = [];
 
@@ -142,6 +158,7 @@ async function waitOnSummon() {
 // answers at once when you have nothing that could). True when it was negated.
 async function negatedByYou(card, self, target) {
   const duel = latest.duel;
+  lastAnswer = null;
   if (!duel || duel.result || unanswerable(card)) return false;
   const at = Date.now();
   const zone = self && self.zone;
@@ -158,6 +175,7 @@ async function negatedByYou(card, self, target) {
     const a = latest.duel && latest.duel.activationAnswer;
     if (a && a.at === at) {
       if (a.negated) log(`${card.name} was negated by ${a.name || 'your card'}.`);
+      lastAnswer = a;
       return !!a.negated;
     }
     if (!told && i > 2) { told = true; log(`Waiting for you to respond to ${card.name}.`); }
@@ -420,6 +438,17 @@ async function answerChoice() {
     const ids = [...(latest.guestBoard.hand || [])].sort((a, b) => Math.max(Number(a.atk) || 0, Number(a.def) || 0) - Math.max(Number(b.atk) || 0, Number(b.def) || 0)).slice(0, p.n || 1).map((c) => c.id);
     await api.update('rooms', HOST, { 'duel.choiceAnswer': { at: p.at, by: BOT, ids } });
     log(`${p.name}: sent ${ids.length} card${ids.length === 1 ? '' : 's'}.`);
+    return;
+  }
+  // Your Share the Pain: the bot gives up its weakest card; your target it moved: its weakest too.
+  if (p.kind === 'field') {
+    if (answeredChoice === p.at) return;
+    answeredChoice = p.at;
+    const cardAt = (o) => { const z = ((latest[o.board] || {})[o.zone === 'monsters' ? 'm1' : 'st'] || [])[o.index]; return z && z.card ? z.card : z; };
+    const worth1 = (c) => (!c ? 0 : c.set ? 500 : Math.max(Number(c.atk) || 0, Number(c.def) || 0));
+    const picks = (p.options || []).map((o, i) => ({ i, w: worth1(cardAt(o)) })).sort((a, b) => a.w - b.w).slice(0, p.n || 1).map((x) => x.i);
+    await patch({ 'duel.choiceAnswer': { at: p.at, by: BOT, picks } });
+    log(`${p.name}: chose ${picks.length} card${picks.length === 1 ? '' : 's'}.`);
     return;
   }
   // Your Reasoning: the bot declares Level 4, the most common Level in a Deck.
@@ -733,7 +762,8 @@ async function payThenAsk(card, effect, self, io, decks) {
     await patch(fields);
     paid = r.done;
   }
-  const negated = await negatedByYou(card, self);
+  if (effect.noResponse) lastAnswer = null;
+  const negated = effect.noResponse ? false : await negatedByYou(card, self);
   if (negated) {
     const duel = latest.duel;
     const fields = {};
@@ -768,13 +798,14 @@ async function carryOut(card, effect, self, me) {
     put: async (pile, c, position = 'shuffle') => { await deckRequest('put', { pile, card: c, position }); },
     mill: async (count) => { const r = await deckRequest('mill', { count }); botDeck = r.mainDeck || botDeck; decks.mainDeck = [...botDeck]; return r.graveyard; },
     theirDiscard: (n, name) => askHostDiscard(n, name),
+    theirField: (options, n, name, text) => askHostField(options, n, name, text),
   };
   const asked = await payThenAsk(card, effect, self, io, decks);
   if (!asked) { log(`${card.name} couldn't be carried out.`); return null; }
   if (asked.negated) return null;
   me = structuredClone(latest.guestBoard);
   const handBefore = new Set((me.hand || []).map((c) => c && c.id));
-  const r = await runEffect({ card, effect: asked.rest, mine: me, theirs: structuredClone(latest.hostBoard), self, me: BOT, opponent: HOST, io, decks, turn: latest.duel && latest.duel.turn });
+  const r = await runEffect({ card, answer: lastAnswer, effect: asked.rest, mine: me, theirs: structuredClone(latest.hostBoard), self, me: BOT, opponent: HOST, io, decks, turn: latest.duel && latest.duel.turn });
   if (r) r.done = [...asked.paid, ...r.done];
   if (!r || !r.done.length) { log(`${card.name} couldn't be carried out.`); return null; }
   const fields = {};
@@ -788,7 +819,7 @@ async function carryOut(card, effect, self, me) {
   // Cardcar D: the turn goes straight to the End Phase.
   if (duel && r.toEndPhase && duel.turnPlayer === BOT) { fields['duel.phase'] = 'end'; fields['duel.pendingAttack'] = null; }
   if (duel && r.skipDraw) fields['duel.skipDraws'] = (r.skipDraw === 'theirs' ? skipNextDraw(duel, latest.host, BOT) : skipNextDraw(duel, BOT)).skipDraws;
-  if (duel && r.later && r.later.length) fields['duel.later'] = [...(duel.later || []).filter((x) => x && x.turn >= duel.turn), ...r.later.filter((x) => x.ids.length).map((x) => laterEntry(duel, x.step, { me: BOT, ids: x.ids, source: card.name }))];
+  if (duel && r.later && r.later.length) fields['duel.later'] = [...(duel.later || []).filter((x) => x && x.turn >= duel.turn), ...r.later.filter((x) => x.ids.length).map((x) => laterEntry(duel, { ...x.step, gainId: card.id }, { me: BOT, ids: x.ids, source: card.name }))];
   if (duel && r.atEnd && r.atEnd.length) fields['duel.atEnd'] = [...(duel.atEnd || []).filter((x) => x && x.turn >= duel.turn), ...r.atEnd.map((x) => ({ user: BOT, turn: duel.turn, ...x, source: card.name }))];
   if (duel && ((r.lockOpponent && r.lockOpponent.length) || (r.lockSelf && r.lockSelf.length))) fields['duel.locks'] = [...(duel.locks || []).filter((l) => l && l.turn >= duel.turn), ...(r.lockOpponent || []).map((st) => opponentLock(duel, st, { opponent: latest.host, source: card.name })), ...(r.lockSelf || []).map((st) => selfLock(duel, st, { me: BOT, source: card.name }))];
   // Effects used during damage calculation: this battle's result (shared/attack-responses.js).
@@ -852,11 +883,12 @@ async function useSpell(card, effect) {
     put: async (pile, c, position = 'shuffle') => { await deckRequest('put', { pile, card: c, position }); },
     mill: async (count) => { const r = await deckRequest('mill', { count }); botDeck = r.mainDeck || botDeck; decks.mainDeck = [...botDeck]; return r.graveyard; },
     theirDiscard: (n, name) => askHostDiscard(n, name),
+    theirField: (options, n, name, text) => askHostField(options, n, name, text),
   };
   const self = { card: me.st[slot], side: 'mine', zone: 'spelltraps', index: slot };
   const asked = await payThenAsk(card, effect, self, io, decks);
   if (asked && asked.negated) return true;
-  const r = asked ? await runEffect({ card, effect: asked.rest, mine: structuredClone(latest.guestBoard), theirs: structuredClone(latest.hostBoard), self, me: BOT, opponent: HOST, io, decks }) : null;
+  const r = asked ? await runEffect({ card, answer: lastAnswer, effect: asked.rest, mine: structuredClone(latest.guestBoard), theirs: structuredClone(latest.hostBoard), self, me: BOT, opponent: HOST, io, decks }) : null;
   if (r) r.done = [...asked.paid, ...r.done];
   if (!r) me = structuredClone(latest.guestBoard);
   const mine = r ? r.mine : me;

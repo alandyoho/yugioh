@@ -87,6 +87,6 @@ test('Later steps at the end of the Battle Phase come back when it ends', () => 
   const room = (phase) => ({ host: 'ann', opponent: 'bob', hostBoard: host, guestBoard: b(), duel: { ...duel, phase, later: [entry] } });
   const after = applyLaterRule(room('battle'), room('main2'));
   assert.equal(after.duel.later.length, 0);
-  assert.equal(after.hostBoard.m1[0].name, 'Galaxy');
+  assert.equal(after.hostBoard.m1[1].name, 'Galaxy');
   assert.equal(applyLaterRule(room('main1'), room('battle')).duel.later.length, 1);
 });

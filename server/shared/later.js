@@ -14,12 +14,16 @@
 //   kind  destroy      the cards (on the field) are destroyed
 //         toHand       the cards (banished, in a graveyard or on the field) go to their owner's hand
 //         banish       the cards (on the field or in a graveyard) are banished
-//         toField      the cards (banished) come back to their owner's field, face-up
+//         toField      the cards (banished) come back to their owner's field, face-up; gain: { id, atk }, the
+//                      ATK one of them gains then (Galaxy-Eyes Photon Dragon)
+//         revive       the cards still in their owner's graveyard are Special Summoned (doubleAtk: with twice
+//                      their ATK: Number 62)
+//         banishFromGY the cards still in a graveyard are banished (Sinister Serpent)
 // turn is the absolute turn it happens in (laterTurn); an entry for a turn that has gone is dropped.
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
 
 const BOARDS = ['hostBoard', 'guestBoard'];
-const SLOTS = [0, 1, 2, 3, 4];
+const SLOTS = [1, 2, 3, 4, 5]; // the Monster Zones (row 0 isn't one)
 const ORDINALS = { next: 1, first: 1, '1st': 1, second: 2, '2nd': 2, third: 3, '3rd': 3, fourth: 4, '4th': 4, fifth: 5, '5th': 5 };
 export const ordinalOf = (word) => ORDINALS[String(word || 'next').toLowerCase()] || 1;
 
@@ -35,8 +39,11 @@ export function laterTurn(duel, me, { whose = 'mine', nth = 1 } = {}) {
 // The duel.later entry for a 'later' step, with the cards it affects.
 export function laterEntry(duel, step, { me, ids, source }) {
   const turn = step.thisTurn ? Number((duel && duel.turn) || 0) : laterTurn(duel, me, { whose: step.whose || 'mine', nth: step.nth || 1 });
-  return { user: me, turn, at: ['end', 'battleEnd'].includes(step.at) ? step.at : 'standby', kind: step.kind, ids: (ids || []).slice(0, 10), source };
+  return { user: me, turn, at: ['end', 'battleEnd'].includes(step.at) ? step.at : 'standby', kind: step.kind, ids: (ids || []).slice(0, 10), source, ...(step.doubleAtk ? { doubleAtk: true } : {}), ...(step.gain ? { gain: { id: step.gainId, atk: step.gain } } : {}) };
 }
+
+// The cards a 'later' step is about: this card, the ones just chosen, or both (withSelf).
+export const laterIds = (step, card, picks) => [...(step.self || step.withSelf ? [card.id] : []), ...(step.self ? [] : (picks || []).map((p) => p && p.card && p.card.id))].filter((id) => id != null);
 
 const off = (card) => { const { xyzMaterials, ...rest } = card; return { ...rest, exists: false, set: false, defensePosition: false }; };
 
@@ -99,17 +106,26 @@ export function applyLaterRule(previous, next) {
         take(at);
         if (!at.card.isToken) put(owner, 'hand', off(at.card));
         lines.push(`${x.source}: ${at.card.set && at.pile === 'banishedZone' ? 'the banished card' : at.card.name} went to ${owner === 'hostBoard' ? out.host : out.opponent}'s hand.`);
-      } else if (x.kind === 'banish' && at.pile !== 'banishedZone') {
+      } else if ((x.kind === 'banish' && at.pile !== 'banishedZone') || (x.kind === 'banishFromGY' && at.pile === 'graveyard')) {
         take(at);
         if (!at.card.isToken) put(owner, 'banishedZone', off(at.card));
         lines.push(`${x.source}: ${at.card.name} was banished.`);
+      } else if (x.kind === 'revive' && at.pile === 'graveyard') {
+        const row = (out[owner] && out[owner].m1) || [];
+        const free = SLOTS.find((i) => !(cardIn(row[i]) && cardIn(row[i]).exists));
+        if (free == null) continue;
+        take(at);
+        const m1 = [...out[owner].m1];
+        m1[free] = { ...off(at.card), exists: true, specialSummoned: true, summonedTurn: turn, ...(x.doubleAtk ? { gained: { atk: Number(at.card.atk) || 0, def: 0 } } : {}) };
+        out = { ...out, [owner]: { ...out[owner], m1 } };
+        lines.push(`${x.source}: ${at.card.name} was Special Summoned from the graveyard${x.doubleAtk ? ' with double its ATK' : ''}.`);
       } else if (x.kind === 'toField' && at.pile === 'banishedZone') {
         const row = (out[owner] && out[owner].m1) || [];
         const free = SLOTS.find((i) => !(cardIn(row[i]) && cardIn(row[i]).exists));
         if (free == null) continue;
         take(at);
         const m1 = [...out[owner].m1];
-        m1[free] = { ...at.card, exists: true, set: false, defensePosition: false, specialSummoned: false };
+        m1[free] = { ...at.card, exists: true, set: false, defensePosition: false, specialSummoned: false, ...(x.gain && x.gain.id === id ? { gained: { ...(at.card.gained || {}), atk: (Number((at.card.gained || {}).atk) || 0) + x.gain.atk } } : {}) };
         out = { ...out, [owner]: { ...out[owner], m1 } };
         lines.push(`${x.source}: ${at.card.name} returned to the field.`);
       }

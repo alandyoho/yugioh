@@ -94,11 +94,14 @@ export function applyLocks(next) {
         }
         // Forbidden Lance's "unaffected ... this turn" (card.unaffectedTurn) ends with the turn too.
         const dropShield = !!(c.unaffectedTurn && typeof c.unaffectedTurn.turn === 'number' && c.unaffectedTurn.turn < turn);
-        if (negated === c.negated && !dropShield) return slot;
+        // Dark Fusion's "cannot target it ... this turn" too.
+        const dropTarget = typeof c.untargetableTurn === 'number' && c.untargetableTurn < turn;
+        if (negated === c.negated && !dropShield && !dropTarget) return slot;
         changed = true;
         const { negated: _, ...kept } = c;
         const { unaffectedTurn: __, ...rest } = dropShield ? kept : { ...kept, unaffectedTurn: undefined };
         if (!dropShield && c.unaffectedTurn) rest.unaffectedTurn = c.unaffectedTurn;
+        if (dropTarget) delete rest.untargetableTurn;
         const card = negated ? { ...rest, negated } : rest;
         return slot && slot.card ? { ...slot, card } : card;
       });

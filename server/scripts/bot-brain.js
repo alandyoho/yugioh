@@ -10,6 +10,7 @@
 //     the board is clearly better for it afterwards (valueOf)
 //   - it doesn't look at your face-down cards: a face-down monster is attacked only by a
 //     monster with 1500 or more ATK
+import { laterIds } from '../shared/later.js';
 import { parseActions, candidates, applyStep, movedNone, countOf, levelOf, parseWhich, matchesFilter, counterProblem, withCount, fusionMaterials, tossFor, lpChange } from '../shared/card-actions.js';
 import { isSynchroMonster, isTuner, synchroRequirement, isXyzMonster, xyzRequirement } from '../shared/extra-summon.js';
 import { detach } from '../shared/xyz.js';
@@ -235,7 +236,10 @@ function pickFor(step, options) {
 // card) -> card or null, draw() -> card or null, put(pile, card); it keeps decks (the cards a
 // step can search for: { mainDeck, extraDeck }) up to date. Returns the boards after it,
 // the steps done (for the log) and how many cards it drew, or null when it can't be carried out.
-export async function runEffect({ card, effect, mine, theirs, self, me, opponent, io, decks = {}, turn }) {
+// answer: how the other player answered its activation ({ reflect, retarget }: activation-responses.js).
+export async function runEffect({ card, effect, mine, theirs, self, me, opponent, io, decks = {}, turn, answer = null }) {
+  const reflect = Number(answer && answer.reflect) || 0;
+  let retarget = (answer && answer.retarget) || null;
   let lastPicks = [];
   let lastTargetPick = null;
   let lastMoved = 0;
@@ -290,6 +294,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       if (!toss.ok && !step.wrong) break;
       continue;
     }
+    if (step.do === 'redirectAttack') return null; // the bot doesn't move attacks
     if (step.do === 'swap') return null; // Creature Swap is the duel screen's (and the bot only answers it)
     // Detach materials from this card (an Xyz Monster's cost): the oldest ones.
     if (step.do === 'detach' && step.from === 'field') return null;
@@ -411,7 +416,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     if (step.do === 'lockOpponent') { lockOpponent.push(step); done.push(step); continue; }
     if (step.do === 'lockSelf') { lockSelf.push(step); done.push(step); continue; }
     // Different Dimension Capsule: finished by the server later (shared/later.js).
-    if (step.do === 'later') { later.push({ step, ids: step.self ? [card.id] : lastPicks.map((p) => p && p.card && p.card.id).filter((id) => id != null) }); done.push(step); continue; }
+    if (step.do === 'later') { later.push({ step, ids: laterIds(step, card, lastPicks) }); done.push(step); continue; }
     // "you take no battle damage from that battle" (duel-bot.js writes duel.pendingAttack.modifiers).
     if (step.do === 'battleMod') { battleMods.push(step.mod); done.push(step); continue; }
     if (step.do === 'atEnd') { atEnd.push({ kind: step.kind, ids: lastPicks.map((p) => p && p.card && p.card.id).filter((id) => id != null) }); done.push(step); continue; }
@@ -438,7 +443,10 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       continue;
     }
     if (step.do === 'lp') {
-      const side = step.who === 'me' ? 'mine' : 'theirs';
+      let side = step.who === 'me' ? 'mine' : 'theirs';
+      // Barrel Behind the Door: damage meant for you is the bot's instead.
+      const reflected = reflect > 0 && side === 'theirs' && !step.cost && step.amount !== 'half' && step.amount !== 'toLeave' && (step.equalTo || step.ofAll ? step.sign < 0 : step.amount < 0);
+      if (reflected) side = 'mine';
       const board = side === 'mine' ? mine : theirs;
       const lp = typeof board.lifePoints === 'number' ? board.lifePoints : 8000;
       if (step.amount === 'toLeave') {
@@ -456,10 +464,11 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
         const value = Number(from && from[step.equalTo]) || 0;
         amount = step.sign * (step.half ? Math.floor(value / 2) : value);
       }
+      if (reflected) amount *= reflect;
       amount = lpChange(amount, side, { mine, theirs });
       const next = step.amount === 'half' ? Math.ceil(lp / 2) : Math.max(0, lp + amount);
       if (side === 'mine') mine = { ...mine, lifePoints: next }; else theirs = { ...theirs, lifePoints: next };
-      done.push(step);
+      done.push(reflected ? { do: 'lp', who: 'me', amount } : step);
       continue;
     }
     // A step on this card alone, with nothing to pick ("this card gains 600 ATK"), as the duel screen does.
@@ -500,13 +509,24 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     let theirs1 = null;
     if (step.pick.theirChoice) {
       const n = Math.min(step.pick.n || 1, options.length);
-      const ids = options.length > n && io.theirDiscard ? (await io.theirDiscard(n, card.name)) || [] : [];
-      const chosen = options.length <= n ? options : options.filter((o) => ids.includes(o.card.id)).slice(0, n);
+      const onField = !step.pick.from.includes('hand');
+      const picked = options.length > n && onField && io.theirField ? (await io.theirField(options, n, card.name, step.theirTribute ? 'to Tribute' : 'to send to the graveyard')) || [] : [];
+      const ids = options.length > n && !onField && io.theirDiscard ? (await io.theirDiscard(n, card.name)) || [] : [];
+      const chosen = options.length <= n ? options : options.filter((o, i) => (onField ? picked.includes(i) : ids.includes(o.card.id))).slice(0, n);
       theirs1 = chosen.length < n ? [...chosen, ...options.filter((o) => !chosen.includes(o)).sort(() => Math.random() - 0.5).slice(0, n - chosen.length)] : chosen;
     }
-    const picks = (theirs1 || (again && again.length ? again : step.pick.battled || step.pick.battling || step.pick.random ? options : pickFor(step, named || options))).map((o) => ({ ...o }));
+    let picks = (theirs1 || (again && again.length ? again : step.pick.battled || step.pick.battling || step.pick.random ? options : pickFor(step, named || options))).map((o) => ({ ...o }));
     if (step.pick.target) lastTargetPick = JSON.stringify(step.pick);
     if (!picks.length) continue;
+    // Shift, Fairy's Hand Mirror: you choose the new target of the bot's effect.
+    if (retarget && step.pick.target && picks.length === 1 && ['monsters', 'spelltraps'].includes(picks[0].zone)) {
+      const others = options.filter((o) => o.key !== picks[0].key && ['monsters', 'spelltraps'].includes(o.zone) && (retarget.where !== 'own' || o.side === 'theirs') && (retarget.where !== 'self' || o.card.id === retarget.id));
+      if (others.length) {
+        const chosen = others.length === 1 || !io.theirField ? [0] : (await io.theirField(others, 1, retarget.name, `as the new target of ${card.name}`)) || [];
+        picks = [{ ...(others[chosen[0] ?? Math.floor(Math.random() * others.length)] || others[0]) }];
+      }
+      retarget = null;
+    }
     for (const p of picks.filter((x) => x.zone === 'deck' || x.zone === 'extraDeck')) {
       const pile = p.zone === 'deck' ? 'mainDeck' : 'extraDeck';
       const got = await io.take(pile, p.card);

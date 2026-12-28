@@ -28,6 +28,9 @@ const UNLESS = /During each of your (Standby|End) Phases?, destroy this card unl
 // entire hand to the Graveyard (min.1)."
 const WHOLE_HAND = /During each of your (Standby|End) Phases?, destroy this card unless you send your entire hand to the (?:GY|Graveyard)\s*\(min\.\s*1\)\./i;
 // Yubel: "During your End Phase: Tribute 1 other monster or destroy this card."
+// The Unfriendly Amazon: "Tribute 1 of your monsters on the field (excluding this monster) during each of
+// your Standby Phases. If you do not, this card is destroyed."; The Regulation of Tribe.
+export const TRIBUTE_OR_LOST = /Tribute 1 (?:of your monsters on the field(?: \(excluding this monster\))?|monster from your side of the field) during each of your Standby Phases\. If you do not, this card is destroyed\./i;
 const TRIBUTE_OR = /During (?:each of )?your (Standby|End) Phases?:? Tribute 1 other monster or destroy this card\./i;
 const PHASE = { standby: 'standby', end: 'end' };
 // { phase, pay, mandatory } for a card that costs LP to keep, { phase, costs } for one kept with
@@ -48,6 +51,7 @@ export function upkeepOf(card) {
     return { phase: PHASE[m[1].toLowerCase()], mandatory: false, costs };
   }
   if ((m = text.match(WHOLE_HAND))) return { phase: PHASE[m[1].toLowerCase()], mandatory: false, costs: [{ kind: 'sendHand' }] };
+  if (TRIBUTE_OR_LOST.test(text)) return { phase: PHASE.standby, mandatory: false, costs: [{ kind: 'tribute' }] };
   if ((m = text.match(TRIBUTE_OR))) return { phase: PHASE[m[1].toLowerCase()], mandatory: false, costs: [{ kind: 'tribute' }] };
   return null;
 }

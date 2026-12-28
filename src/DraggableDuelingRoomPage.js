@@ -27,14 +27,14 @@ import { swapProblem, swappable, choiceFor } from "../server/shared/creature-swa
 import { INFERNO, isInferno, infernoProblem, faceUpMonsters, momentMonster } from "../server/shared/inferno"
 import { SPECIAL_CARDS, namedMaterials, VIRUS_TRIBUTE, virusTributes, skipsDraw, extraNormalSummon, FUTURE_FUSION, skipNextDraw } from "../server/shared/special-flips"
 import { fieldRuleProblems } from "../server/shared/field-rules"
-import { findResponses, applyResponse, applyModifiers, aimsAtAttacker, aimOf, battleModWrite } from "../server/shared/attack-responses"
+import { redirectWrite, fieldChoices, findResponses, applyResponse, applyModifiers, aimsAtAttacker, aimOf, battleModWrite } from "../server/shared/attack-responses"
 import CardReveal from "./DuelingRoomPageComponents/CardReveal"
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boostTargets, canBoost, battleStats } from "../server/shared/stats"
 import { findBattleTricks, useBattleTrick, damageStepOptions, battleEffectUsedWrite } from "../server/shared/battle-tricks"
 import DamageStepDialog from "./DuelingRoomPageComponents/DamageStepDialog"
 import { needsProblem, withCount, movedNone, tossFor, matchesFilter, withoutOne } from "../server/shared/card-actions"
-import { boardNeedsProblem, attackStepProblem, parseActions, isGemini, describeStep, candidates, unpaidTribute, tokenRoom, counterProblem, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, GIVE_UP_DRAW, banishCostProblem, lpChange, activationTimingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
+import { ALL_TYPES, ALL_ATTRIBUTES, boardNeedsProblem, attackStepProblem, parseActions, isGemini, describeStep, candidates, unpaidTribute, tokenRoom, counterProblem, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, GIVE_UP_DRAW, banishCostProblem, lpChange, activationTimingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
 import { findTriggers } from "../server/shared/triggers"
 import { withTokenPictures, boardTokenPicture } from "./utils/tokens"
 import ActionPickDialog from "./DuelingRoomPageComponents/ActionPickDialog"
@@ -45,7 +45,7 @@ import PickCardsDialog from "./DuelingRoomPageComponents/PickCardsDialog"
 import ReplayDialog from "./DuelingRoomPageComponents/ReplayDialog"
 import StatBadge from "./DuelingRoomPageComponents/StatBadge"
 import { canAttack, resolveBattle, battleWrite } from "./utils/battle"
-import { laterEntry } from "../server/shared/later"
+import { laterIds, laterEntry } from "../server/shared/later"
 import { materialBlock, attackProblems, attacksDirectly, phaseProblem, summonProblems, locksFromUsing, activeLocks, describeRestrictions, tributeBlock, attacksAllowed, monsterEffectsBlocked, opponentLock, selfLock, lockModifiers } from "../server/shared/restrictions"
 import RestrictionTag from "./DuelingRoomPageComponents/RestrictionTag"
 import SideMenu from "./ComplexComponents/SideMenuWithButton"
@@ -749,7 +749,10 @@ class DraggableDuelingRoomPage extends Component {
                 throw stop(`There's nothing to target for "${describeStep(firstTarget)}".`)
             }
             // A Chain link resolving (Book of Moon chained to Sakuretsu Armor) was answered already.
-            let asked = chained
+            let asked = chained || !!effect.noResponse
+            // Barrel Behind the Door: your effect's damage is yours (times this). Shift: your opponent moves its target.
+            let reflect = 0
+            let retarget = null
             let coinWon = null
             let lastRoll = null
             let declared = null
@@ -768,6 +771,8 @@ class DraggableDuelingRoomPage extends Component {
                     asked = true
                     const answer = await this.askActivation(card, self)
                     if (answer.negated) throw Object.assign(new Error(""), { quiet: true, negated: answer })
+                    reflect = Number(answer.reflect) || 0
+                    retarget = answer.retarget || null
                 }
                 // Gishki Diviner, Archfiend's Oath, Alsei, Mind Crush: declare a card name; the server
                 // looks at the top of your Deck or your opponent's hand (server/src/special-effects.js).
@@ -798,7 +803,7 @@ class DraggableDuelingRoomPage extends Component {
                 // Tribe-Infecting Virus: "declare 1 Type of monster": one of the face-up monsters' on the field.
                 if (step.do === "declare") {
                     const key = step.what === "attribute" ? "attribute" : "race"
-                    const seen = [...new Set([mine, theirs].flatMap(b => ((b && b.m1) || []).map(z => (z && z.card ? z.card : z))).filter(c => c && c.exists && !c.set && /Monster/.test(c.type || "") && c[key]).map(c => c[key]))]
+                    const seen = step.any ? (key === "attribute" ? ALL_ATTRIBUTES : ALL_TYPES) : [...new Set([mine, theirs].flatMap(b => ((b && b.m1) || []).map(z => (z && z.card ? z.card : z))).filter(c => c && c.exists && !c.set && /Monster/.test(c.type || "") && c[key]).map(c => c[key]))]
                     if (!seen.length) throw stop(`There are no face-up monsters on the field to declare ${key === "race" ? "a Type" : "an Attribute"} of.`)
                     const i = seen.length === 1 ? 0 : await this.askChoice(card.name, `Declare 1 ${key === "race" ? "Type of monster" : "Attribute"}:`, seen)
                     if (i === null) throw stop("No Type was declared.")
@@ -1104,8 +1109,8 @@ class DraggableDuelingRoomPage extends Component {
                 // (server/shared/later.js), with the cards just chosen or this card.
                 if (step.do === "later") {
                     const duelNow = this.state.duel
-                    const ids = step.self ? [card.id] : lastPicks.map(p => p && p.card && p.card.id).filter(id => id != null)
-                    if (duelNow && ids.length) await this.updateDuel({ "duel.later": [...(duelNow.later || []).filter(x => x && x.turn >= duelNow.turn), laterEntry(duelNow, step, { me, ids, source: card.name })] })
+                    const ids = laterIds(step, card, lastPicks)
+                    if (duelNow && ids.length) await this.updateDuel({ "duel.later": [...(duelNow.later || []).filter(x => x && x.turn >= duelNow.turn), laterEntry(duelNow, { ...step, gainId: card.id }, { me, ids, source: card.name })] })
                     done.push(describeStep(step))
                     continue
                 }
@@ -1129,7 +1134,10 @@ class DraggableDuelingRoomPage extends Component {
                     continue
                 }
                 if (step.do === "lp") {
-                    const side = step.who === "me" ? "mine" : "theirs"
+                    let side = step.who === "me" ? "mine" : "theirs"
+                    // "Your opponent takes the damage instead": yours, if this step is damage to them.
+                    const reflected = reflect > 0 && side === "theirs" && !step.cost && step.amount !== "half" && step.amount !== "toLeave" && (step.equalTo || step.ofAll ? step.sign < 0 : step.amount < 0)
+                    if (reflected) side = "mine"
                     const board = side === "mine" ? mine : theirs
                     const lp = Number(board.lifePoints) || 0
                     if (step.amount === "toLeave") {
@@ -1154,12 +1162,32 @@ class DraggableDuelingRoomPage extends Component {
                         const value = Number(from[step.equalTo]) || 0
                         amount = step.sign * (step.half ? Math.floor(value / 2) : value)
                     }
+                    if (reflected) amount *= reflect
                     amount = lpChange(amount, side, { mine, theirs })
                     const next = step.amount === "half" ? Math.ceil(lp / 2) : Math.max(0, lp + amount)
                     const changed = { ...board, lifePoints: next }
                     await this.writeBoards(side === "mine" ? changed : mine, side === "mine" ? theirs : changed, { mine, theirs })
                     if (side === "mine") mine = changed; else theirs = changed
-                    done.push(describeStep(step))
+                    done.push(reflected ? `Take ${Math.abs(amount)} damage instead of the opponent` : describeStep(step))
+                    continue
+                }
+                // Jam Defender, Shift, Crystal Beast Amber Mammoth: the attack goes to another monster of
+                // yours; Astral Barrier: to you directly (duel.pendingAttack's target).
+                if (step.do === "redirectAttack") {
+                    const pa = this.roomNow().duel && this.roomNow().duel.pendingAttack
+                    if (!pa || pa.by === me) throw stop("There's no attack to redirect right now.")
+                    let to = null
+                    if (!step.direct) {
+                        const options = step.self
+                            ? (mine.m1 || []).map((z, index) => ({ card: z && z.card ? z.card : z, index })).filter(o => o.card && o.card.exists && o.card.id === card.id)
+                            : candidates({ mine, theirs, step, self, source: card }).filter(o => o.index !== pa.targetIndex)
+                        if (!options.length) throw stop("You have no other monster it could attack.")
+                        const keys = options.length === 1 ? null : await this.pickCards({ title: card.name, question: "Which monster does the attack go to?", options, n: 1, upTo: false })
+                        if (options.length > 1 && !keys) throw stop(null)
+                        to = keys ? options.find(o => keys.includes(o.key)) : options[0]
+                    }
+                    await this.updateDuel(redirectWrite(pa, to))
+                    done.push(to ? `The attack goes to ${to.card.set ? "a face-down monster" : to.card.name}` : "The attack becomes a direct attack")
                     continue
                 }
                 // A step on this card alone, with nothing to pick ("This card can't attack this turn").
@@ -1173,6 +1201,7 @@ class DraggableDuelingRoomPage extends Component {
                 const options = candidates({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step, self, source: card })
                 if (!options.length) {
                     // Nothing to pay a cost with stops the effect; otherwise this step just does nothing.
+                    if (step.onto !== undefined) throw stop("You have no monster of the right Rank in your Extra Deck for that Xyz Monster.")
                     if (step.cost || step.pick.self) throw stop(`There's nothing for "${describeStep(step)}".`)
                     done.push(`${describeStep(step)} (nothing to choose)`)
                     continue
@@ -1189,9 +1218,12 @@ class DraggableDuelingRoomPage extends Component {
                     const n = Math.min(step.pick.n || 1, options.length)
                     let chosen = options.length <= n ? options : null
                     if (!chosen) {
-                        const answer = await this.askOpponentChoice({ kind: "discard", n, name: card.name })
+                        const onField = !step.pick.from.includes("hand")
+                        const answer = onField
+                            ? await this.askOpponentChoice({ kind: "field", n, name: card.name, options: fieldChoices(options, thisBoard, thatBoard), text: step.theirTribute ? "to Tribute" : "to send to the graveyard" })
+                            : await this.askOpponentChoice({ kind: "discard", n, name: card.name })
                         const ids = (answer && answer.ids) || []
-                        chosen = options.filter(o => ids.includes(o.card.id)).slice(0, n)
+                        chosen = onField ? options.filter((o, i) => ((answer && answer.picks) || []).includes(i)).slice(0, n) : options.filter(o => ids.includes(o.card.id)).slice(0, n)
                         if (chosen.length < n) chosen = [...chosen, ...[...options.filter(o => !chosen.includes(o))].sort(() => Math.random() - 0.5).slice(0, n - chosen.length)]
                     }
                     picks = chosen.map(o => ({ ...o }))
@@ -1206,6 +1238,18 @@ class DraggableDuelingRoomPage extends Component {
                     // Obedience Schooled: "with different names".
                     if (step.pick.differentNames && new Set(picks.map(p => p.card.name)).size < picks.length) throw stop("The cards you choose must have different names.")
                 }
+                // Shift, Fairy's Hand Mirror: your opponent chose to move your one target: they pick the new one.
+                if (retarget && step.pick.target && picks.length === 1 && ["monsters", "spelltraps"].includes(picks[0].zone)) {
+                    const others = options.filter(o => o.key !== picks[0].key && ["monsters", "spelltraps"].includes(o.zone)
+                        && (retarget.where !== "own" || o.side === "theirs") && (retarget.where !== "self" || o.card.id === retarget.id))
+                    if (others.length) {
+                        const answer = others.length === 1 ? { picks: [0] } : await this.askOpponentChoice({ kind: "field", n: 1, name: retarget.name, options: fieldChoices(others, thisBoard, thatBoard), text: `as the new target of ${card.name}` })
+                        const to = others[((answer && answer.picks) || [])[0] ?? Math.floor(Math.random() * others.length)] || others[0]
+                        picks = [{ ...to }]
+                        done.push(`${retarget.name}: the target is now ${to.card.set ? "a face-down card" : to.card.name}`)
+                    }
+                    retarget = null
+                }
                 // Cards from your Deck or Extra Deck come out through the server first.
                 const searched = picks.some(p => p.zone === "deck")
                 for (const p of picks.filter(p => p.zone === "deck" || p.zone === "extraDeck")) {
@@ -1215,7 +1259,7 @@ class DraggableDuelingRoomPage extends Component {
                     p.zone = "taken"
                     mine = { ...mine, hand: r.hand, graveyard: r.graveyard }
                 }
-                if (step.to === "field" && step.do === "move" && !step.control) {
+                if (step.to === "field" && step.do === "move" && !step.control && !step.onto) {
                     for (const p of picks) {
                         const from = { hand: "hand", graveyard: "graveyard", banished: "banished", taken: "deck" }[p.zone] || p.zone
                         if (!(await this.confirmSummon(p.card, "special", from))) throw stop(null)
@@ -1744,11 +1788,11 @@ class DraggableDuelingRoomPage extends Component {
     }
     // Your opponent's Creature Swap: choose the monster you give them.
     // Your opponent's Dark World Dealings or Hand Destruction: you choose what you discard.
-    askOpponentChoice = async ({ kind, n, name }) => {
+    askOpponentChoice = async ({ kind, n, name, options, text }) => {
         const { host, opponent, thisBoard } = this.state
         const me = this.props.user.username, them = me === host ? opponent : host
         const at = Date.now()
-        await this.updateDuel({ "duel.pendingChoice": { kind, n, by: me, board: thisBoard, chooser: them, at, turn: this.state.duel && this.state.duel.turn, name } })
+        await this.updateDuel({ "duel.pendingChoice": { kind, n, by: me, board: thisBoard, chooser: them, at, turn: this.state.duel && this.state.duel.turn, name, ...(options ? { options, text } : {}) } })
         let answer = null
         for (let i = 0; i < 120 && !answer; i++) {
             await new Promise(r => setTimeout(r, 500))
@@ -1771,6 +1815,14 @@ class DraggableDuelingRoomPage extends Component {
             while (!keys) keys = await this.pickCards({ title: p.name, question: `${p.by} activated ${p.name}. Choose ${Math.min(p.n || 1, options.length)} card${(p.n || 1) === 1 ? "" : "s"} to send from your hand to the graveyard.`, options, n: Math.min(p.n || 1, options.length), upTo: false })
             const ids = options.filter(o => keys.includes(o.key)).map(o => o.card.id)
             await this.updateDuel({ "duel.choiceAnswer": { at: p.at, by: me, ids } }).catch(() => { })
+            return
+        }
+        // Share the Pain, Shift: choose among cards on the field (p.options: their places).
+        if (p.kind === "field") {
+            const options = (p.options || []).map((o, i) => { const z = ((room[o.board] || {})[o.zone === "monsters" ? "m1" : "st"] || [])[o.index]; return { key: `field:${i}`, i, card: z && z.card ? z.card : z, side: o.board === thisBoard ? "mine" : "theirs", zone: o.zone, index: o.index } }).filter(o => o.card && o.card.exists)
+            let keys = options.length ? null : []
+            while (!keys) keys = await this.pickCards({ title: p.name, question: `${p.by} activated ${p.name}. Choose ${p.n || 1} card${(p.n || 1) === 1 ? "" : "s"} ${p.text || ""}.`, options, n: Math.min(p.n || 1, options.length), upTo: false })
+            await this.updateDuel({ "duel.choiceAnswer": { at: p.at, by: me, picks: options.filter(o => keys.includes(o.key)).map(o => o.i) } }).catch(() => { })
             return
         }
         // Your opponent's Inferno Reckless Summon: choose 1 of your face-up monsters; every copy of
@@ -2209,7 +2261,7 @@ class DraggableDuelingRoomPage extends Component {
         if (entry && entry.judged && (await this.askChoice(option.card.name, `This can only be used against an activation ${entry.judged}. Does ${p.name} do that?`, ["Yes", "No"])) !== 0) return
         if (entry && entry.discard) {
             const hand = withoutOne(this.state[thisBoard].hand, option.card).filter(c => c && discardFits(c, entry.discard))
-            const question = entry.discard === "Spell" ? "Discard which Spell?" : typeof entry.discard === "object" ? `Send which ${entry.discard.race} monster with it?` : "Discard which card?"
+            const question = entry.discard === "Spell" ? "Discard which Spell?" : entry.discard.cardKind ? "Discard which card?" : typeof entry.discard === "object" ? `Send which ${entry.discard.race} monster with it?` : "Discard which card?"
             const i = await this.askChoice(option.card.name, question, hand.map(c => c.name))
             if (i == null || i < 0 || !hand[i]) return
             discard = hand[i]
@@ -2217,7 +2269,7 @@ class DraggableDuelingRoomPage extends Component {
         let tribute = null
         if (entry && entry.tribute) {
             const opts = tributeOptions(this.state[thisBoard], entry, option.card)
-            const i = opts.length === 1 ? 0 : await this.askChoice(option.card.name, "Tribute which monster?", opts.map(o => o.card.name))
+            const i = opts.length === 1 ? 0 : await this.askChoice(option.card.name, entry.tribute.to ? `${entry.tribute.to === "hand" ? "Return" : "Send"} which card?` : "Tribute which monster?", opts.map(o => o.card.name))
             if (i == null || i < 0 || !opts[i]) return
             tribute = opts[i].card
         }

@@ -31,7 +31,7 @@ import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { DATA_DIR } from './lib.js';
 import { DEFENSE_AFTER_ATTACK, TO_ATTACK_WHEN_ATTACKED, ATTACK_LOCK, END_SWEEP, POSITION_LOCK_NEXT_TURN, LEVEL_UP_AFTER_ATTACK, SENT_END_OF_SUMMON_TURN, DEFENSE_DESTROYS_BOTH } from '../src/rules.js';
-import { LEVEL_WHILE_DEFENSE, FIELD_BARRIER, GIVE_UP_DRAW, BANISH_LOCKS, SPELL_SHIELD, SIMOCHI, SHIELD_SENTENCE, DIE_SHIELD, TARGET_FRAGILE } from '../shared/card-actions.js';
+import { NAME_SENTENCE, LEVEL_WHILE_DEFENSE, FIELD_BARRIER, GIVE_UP_DRAW, BANISH_LOCKS, SPELL_SHIELD, SIMOCHI, SHIELD_SENTENCE, DIE_SHIELD, TARGET_FRAGILE } from '../shared/card-actions.js';
 // Rules the duel screen and the server carry out from the card's own text (Double Coston, Road
 // Synchron, Shine Knight, Goblin Attack Force).
 const NAMED_NO_ATTACK = /^"[^"]+"(?: monsters)? you control cannot (?:declare an )?attack (?:the turn|during the turn) you activate this (?:card|effect)\.?$/i; // shared/turn-locks.js namedNoAttack
@@ -103,6 +103,10 @@ const kindsOf = (text) => KINDS.filter(([, re]) => re.test(text)).map(([k]) => k
 // A sentence none of the kinds above names, for a card the app does nothing with, is still an
 // effect to carry out (Shield & Sword, Time Seal): list it so it shows up in the rankings.
 const NOT_AN_EFFECT = /^\(?This card is (?:always )?treated as|^\d+ (?:Level|\+|"|[A-Z])|^"[^"]+" \+ |^Equip only to|^Must (?:first )?be (?:Fusion|Synchro|Xyz|Ritual) Summoned\.?$/i;
+// Limits and conditions the app checks from the text itself (usedAlready, boardNeeds, faceUpDefense), and
+// rulings in brackets: not something left to carry out.
+const BOILERPLATE = /^\(?(?:You can only (?:use|activate|gain|control|apply|Special Summon)\b|This (?:card|monster) must (?:be|remain)\b.*(?:activate|resolve)|You must (?:control|have)\b.*(?:activate|resolve)|This effect can only be (?:used|activated)|You can use (?:this|each) effect|Each effect\b.*once|Negated |.* must be (?:face-up )?(?:on the field|in your (?:GY|Graveyard)) to activate|FLIP: Apply these effects|Activate only if|This card can be used as a substitute|For a Synchro Summon, you can substitute|.* cannot be negated\.?$|Then shuffle|The effect of .* can only be used once per turn|\(?Flip (?:Effects|monsters' effects) are not activated|This card's name is treated as|A player can only)/i;
+const leftOver = (text) => kindsOf(text).length > 0 || (effectLike(text) && !BOILERPLATE.test(text.trim()));
 const effectLike = (text) => kindsOf(text).length > 0 || (text.trim().length > 12 && !NOT_AN_EFFECT.test(text.trim()));
 
 // ---- why an ATK/DEF change was skipped ----
@@ -153,7 +157,7 @@ export function coverageOf(card) {
   if (card.name === 'Exodia the Forbidden One') return { ...base, status: 'applied', handled: ['Wins the duel with all five pieces in the hand (the server checks)'], left: [], reason: '' };
   if (LOCKS[card.name]) return { ...base, status: 'applied', handled: [`Negates ${LOCKS[card.name].negates} on the field by itself`], left: [], reason: '' };
   if (takesControlWhenEquipped(card)) return { ...base, status: 'applied', handled: ['Equip: takes control of the equipped monster while equipped (and the Standby Phase LP)'], left: [], reason: '' };
-  if (ACTIVATION_RESPONSES[card.name]) return { ...base, status: 'applied', handled: [`Activation response: ${describeActivationResponse(ACTIVATION_RESPONSES[card.name])}`], left: [], reason: '' };
+  if (ACTIVATION_RESPONSES[card.name] && !ACTIVATION_RESPONSES[card.name].partial) return { ...base, status: 'applied', handled: [`Activation response: ${describeActivationResponse(ACTIVATION_RESPONSES[card.name])}`], left: [], reason: '' };
   // Read from its text (shared/negation-reader.js): the negate sentence is carried out; the card's
   // other sentences go through the reader like any card's.
   {
@@ -205,6 +209,7 @@ export function coverageOf(card) {
   for (const [re] of BANISH_LOCKS) if (re.test(desc)) handled.push("Stops cards being banished while it's face-up");
   if (lastingRulesOf(card).length) handled.push("Its lasting rules are carried out while it's face-up");
   if (ownAttackCost(card)) handled.push('Its attack cost is paid when it attacks');
+  if (/This card's name becomes "[^"]+" while (?:it is )?(?:(?:face-up )?on the field|in the (?:GY|Graveyard))/i.test(card.desc || '')) handled.push('Its other name counts where it has it');
   if (/^There is no limit to the number of cards in players' hands\.?$/i.test(String(card.desc || '').trim())) handled.push('No hand size limit: the duel screen skips the end-of-turn discard');
   if (/You can substitute this card for any 1 Fusion Material Monster/i.test(card.desc || "")) handled.push('Fusion substitute: the duel screen lets the player pick the materials');
   if (/(?:^|\.\s+)Monsters your opponent controls cannot change their battle positions\./.test(desc)) handled.push("Your opponent's monsters can't change position while it's face-up");
@@ -305,6 +310,10 @@ export function coverageOf(card) {
     if (isLastingSentence(s) && lastingRulesOf(card).length) return true;
     // "You must pay 500 LP to declare an attack with this monster." (the Toons): attackCosts.
     if (/^(?:You must pay \d+ (?:LP|Life Points) to declare an attack with this (?:monster|card)|This (?:card|monster) requires a cost of \d+ of your own Life Points to attack)\.?$/i.test(s) && ownAttackCost(card)) return true;
+    // Proto-Cyber Dragon, Harpie Dancer, The Lady in Wight: treatedAs (card-actions.js).
+    if (NAME_SENTENCE.test(s)) return true;
+    // Tiras, Harpie's Pet Phantasmal Dragon: rulesOf and activeLastingRules check the material.
+    if (/^This card's effects can only be applied\/resolved while it has Xyz Material\.?$/i.test(s)) return true;
     // Infinite Cards: the duel screen skips the hand size discard while it's face-up.
     if (/^There is no limit to the number of cards in players' hands\.?$/i.test(s)) return true;
     // Fusion substitutes (Goddess with the Third Eye, King of the Swamp's old text): the duel screen
@@ -372,13 +381,13 @@ export function coverageOf(card) {
   if (card.race === 'Ritual' && /Spell/.test(card.type || '') && parts.some((p) => RITUAL_USE.test(p))) handled.push('Ritual Summon: the duel screen asks for the Tributes it names');
   const rest = handled.length && !response ? parts.filter((s, i) => !covered(s, i) && !(STAT.test(s) && !/\bLife Points\b|\bLP\b/.test(s) && parts.some(covered))) : [];
   // Material lines ("2 Level 4 monsters") and summoning conditions aren't effects to carry out.
-  const leftover = rest.filter((s) => kindsOf(s).length && !/^\d+ (?:Level|\+|"|[A-Z])/.test(s) && !/^Equip only to/i.test(s) && !/^Must (?:first )?be (?:Fusion|Synchro|Xyz|Ritual) Summoned\.?$/i.test(s));
+  const leftover = rest.filter((s) => leftOver(s) && !/^\d+ (?:Level|\+|"|[A-Z])/.test(s) && !/^Equip only to/i.test(s) && !/^Must (?:first )?be (?:Fusion|Synchro|Xyz|Ritual) Summoned\.?$/i.test(s));
   // What's left of a sentence the app carries out (", but banish it during the End Phase").
   for (const effect of actions.effects) if (effect.note && !NAME_LOCK.test(effect.note)) leftover.push(kindsOf(effect.note).length ? effect.note : `⟨condition⟩ ${effect.note}`);
 
   if (handled.length) {
-    const left = [...new Set(leftover.flatMap(kindsOf))].filter((k) => k !== 'Summon condition');
-    return { ...base, status: left.length ? 'partly' : 'applied', handled, left, leftText: leftover.filter((t) => kindsOf(t).some((k) => k !== 'Summon condition')).map((t) => t.replace(/^⟨condition⟩ /, '')), reason: '' };
+    const left = [...new Set(leftover.flatMap((t) => (kindsOf(t).length ? kindsOf(t) : ['Other'])))].filter((k) => k !== 'Summon condition');
+    return { ...base, status: left.length ? 'partly' : 'applied', handled, left, leftText: leftover.filter((t) => !kindsOf(t).length || kindsOf(t).some((k) => k !== 'Summon condition')).map((t) => t.replace(/^⟨condition⟩ /, '')), reason: '' };
   }
   const statText = parts.filter((s) => STAT.test(s));
   if (statText.length) {

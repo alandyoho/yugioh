@@ -59,6 +59,62 @@ export function applyGraveStamps(previous, writer, next) {
   return out;
 }
 
+// How a card got to a graveyard or was banished this turn, for "During the End Phase, if this card
+// was ... this turn" (triggers.js, effect.left): card.left = { turn, to, from: 'field' | 'hand',
+// faceUp, side, battle, by, tributeFor }.
+//   side        the board it left the field from (or the hand of); by: whose change it was
+//   tributeFor  { name } the monster it was Tributed for, in the same change as its Tribute Summon
+export function applyLeftStamps(previous, writer, next) {
+  if (!previous || !previous.duel || !next || !next.duel || !previous.hostBoard || !next.hostBoard) return next;
+  const was = new Map();
+  for (const b of BOARDS) {
+    for (const c of (previous[b] && previous[b].hand) || []) if (c) was.set(c.id, { from: 'hand', side: b, faceUp: false });
+    for (const row of ['m1', 'st']) for (const slot of (previous[b] && previous[b][row]) || []) { const c = cardIn(slot); if (exists(c)) was.set(c.id, { from: 'field', side: b, faceUp: !c.set, monster: row === 'm1', materials: (c.xyzMaterials || []).map((m) => m && m.name).filter(Boolean) }); }
+  }
+  if (!was.size) return next;
+  const attack = previous.duel.pendingAttack;
+  const cleared = attack && !(next.duel.pendingAttack && next.duel.pendingAttack.at === attack.at);
+  // A monster Tribute Summoned in this change: it came from that player's hand, face-up.
+  const tributeSummon = {};
+  for (const b of BOARDS) for (const slot of (next[b] && next[b].m1) || []) {
+    const c = cardIn(slot);
+    const w = exists(c) && was.get(c.id);
+    if (w && w.from === 'hand' && w.side === b && !c.set && !c.specialSummoned && Number(c.level) >= 5) tributeSummon[b] = c.name;
+  }
+  let out = next;
+  for (const b of BOARDS) for (const pile of ['graveyard', 'banishedZone']) {
+    const before = new Set(((previous[b] && previous[b][pile]) || []).map((c) => c && c.id));
+    const list = (out[b] && out[b][pile]) || [];
+    const isNew = (c) => c && !before.has(c.id) && was.has(c.id);
+    if (!list.some(isNew)) continue;
+    out = { ...out, [b]: { ...out[b], [pile]: list.map((c) => {
+      if (!isNew(c)) return c;
+      const w = was.get(c.id);
+      const battle = !!(cleared && (c.id === attack.attackerId || c.id === attack.targetId));
+      const forName = w.monster && !battle && tributeSummon[w.side];
+      return { ...c, left: { turn: next.duel.turn, to: pile === 'graveyard' ? 'graveyard' : 'banished', from: w.from, side: w.side, faceUp: w.faceUp, battle, ...(writer ? { by: writer } : {}), ...(forName ? { tributeFor: { name: forName } } : {}), ...(w.materials && w.materials.length ? { materials: w.materials } : {}) } };
+    }) } };
+  }
+  return out;
+}
+// Does card.left fit what an effect asks (effect.left)? { from: [...], to, battle, faceUp, ownField,
+// byOpponent, tributeFor: name part or true, destroyed, material: an Xyz Material it had }
+export function leftFits(card, need, { turn, me, board }) {
+  const w = card && card.left;
+  if (!w || w.turn !== turn) return false;
+  if (need.from && !need.from.includes(w.from)) return false;
+  if (need.to && w.to !== need.to) return false;
+  if (need.battle != null && w.battle !== need.battle) return false;
+  if (need.faceUp && !w.faceUp) return false;
+  if (need.ownField && w.side !== board) return false;
+  // "destroyed by your opponent's card": by battle with their monster, or by their change.
+  if (need.byOpponent && !w.battle && !(w.by && w.by !== me)) return false;
+  if (need.destroyed && !w.battle && !(card.destroyedTurn === true || card.destroyedTurn === turn)) return false;
+  if (need.material && !(w.materials || []).includes(need.material)) return false;
+  if (need.tributeFor && !(w.tributeFor && (need.tributeFor === true || String(w.tributeFor.name).includes(need.tributeFor)))) return false;
+  return true;
+}
+
 // ---- the Standby rule ----
 export function applyStandbyRule(previous, next) {
   const duel = next && next.duel;
