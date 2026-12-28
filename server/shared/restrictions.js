@@ -876,7 +876,7 @@ export function attacksAllowed(slot, { always = false, turn = null } = {}) {
   const card = cardIn(slot);
   if (!card) return 1;
   // Daigusto Phoenix's target: twice this turn.
-  if (turn && card.attackTwiceTurn === turn) return 2;
+  if (turn && card.attackTwiceTurn === turn) return 1 + (Number(card.attackExtra) || 1);
   if (card.negated) return 1;
   const text = String(card.desc || '');
   if (/This card can make a second attack during each Battle Phase/i.test(text)) return 2;
