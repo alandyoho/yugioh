@@ -473,6 +473,8 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       // The bot never pays a cost with the monster using the effect (only a player chooses to,
       // as with Swap Frog).
       .filter((o) => !(step.cost && !step.tribute && o.zone === 'monsters' && o.side === 'mine' && card && o.card.id === card.id));
+    // Fengsheng Mirror: "Look at your opponent's hand": nothing to change.
+    if (step.do === 'look') { done.push(step); continue; }
     if (step.do === 'choose') {
       if (!options.length) return null;
       const many = step.reveal ? (step.pick.n || 1) : 1;
@@ -491,7 +493,16 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     const again = step.pick.target && lastTargetPick === JSON.stringify(step.pick) && lastPicks.length ? options.filter((o) => lastPicks.some((l) => l.key === o.key)) : null;
     // Rescue Rabbit: "with the same name": a name it has enough copies of.
     const named = step.pick.sameName ? (() => { const by = new Map(); for (const o of options) by.set(o.card.name, [...(by.get(o.card.name) || []), o]); return [...by.values()].find((g) => g.length >= (step.pick.n || 1)) || []; })() : null;
-    const picks = (again && again.length ? again : step.pick.battled || step.pick.battling || step.pick.random ? options : pickFor(step, named || options)).map((o) => ({ ...o }));
+    // "Your opponent discards 1 card": they choose (io.theirDiscard asks them on their screen);
+    // without an answer, at random.
+    let theirs1 = null;
+    if (step.pick.theirChoice) {
+      const n = Math.min(step.pick.n || 1, options.length);
+      const ids = options.length > n && io.theirDiscard ? (await io.theirDiscard(n, card.name)) || [] : [];
+      const chosen = options.length <= n ? options : options.filter((o) => ids.includes(o.card.id)).slice(0, n);
+      theirs1 = chosen.length < n ? [...chosen, ...options.filter((o) => !chosen.includes(o)).sort(() => Math.random() - 0.5).slice(0, n - chosen.length)] : chosen;
+    }
+    const picks = (theirs1 || (again && again.length ? again : step.pick.battled || step.pick.battling || step.pick.random ? options : pickFor(step, named || options))).map((o) => ({ ...o }));
     if (step.pick.target) lastTargetPick = JSON.stringify(step.pick);
     if (!picks.length) continue;
     for (const p of picks.filter((x) => x.zone === 'deck' || x.zone === 'extraDeck')) {

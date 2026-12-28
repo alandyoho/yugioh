@@ -984,6 +984,13 @@ class DraggableDuelingRoomPage extends Component {
                     done.push(describeStep(step))
                     continue
                 }
+                // Fengsheng Mirror: "Look at your opponent's hand": shown to you only.
+                if (step.do === "look") {
+                    const hand = (theirs && theirs.hand) || []
+                    await this.askChoice(card.name, hand.length ? `Your opponent's hand: ${hand.map(c => c.name).join(", ")}.` : "Your opponent's hand is empty.", ["OK"])
+                    done.push("Look at your opponent's hand")
+                    continue
+                }
                 if (step.do === "choose") {
                     const options = candidates({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step, self, source: card })
                     if (!options.length) throw stop(`There's nothing for "${describeStep(step)}".`)
@@ -1176,6 +1183,19 @@ class DraggableDuelingRoomPage extends Component {
                 const again = step.pick.target && lastTargetPick === JSON.stringify(step.pick) && lastPicks.length ? options.filter(o => lastPicks.some(l => l.key === o.key)) : null
                 if (step.pick.target) lastTargetPick = JSON.stringify(step.pick)
                 if (again && again.length) picks = again.map(o => ({ ...o }))
+                // "Your opponent discards 1 card": they choose on their screen (or the bot does); with
+                // no answer in time, at random.
+                else if (step.pick.theirChoice) {
+                    const n = Math.min(step.pick.n || 1, options.length)
+                    let chosen = options.length <= n ? options : null
+                    if (!chosen) {
+                        const answer = await this.askOpponentChoice({ kind: "discard", n, name: card.name })
+                        const ids = (answer && answer.ids) || []
+                        chosen = options.filter(o => ids.includes(o.card.id)).slice(0, n)
+                        if (chosen.length < n) chosen = [...chosen, ...[...options.filter(o => !chosen.includes(o))].sort(() => Math.random() - 0.5).slice(0, n - chosen.length)]
+                    }
+                    picks = chosen.map(o => ({ ...o }))
+                }
                 // The monster it battled, and random cards, aren't chosen.
                 else if (!step.pick.all && !step.pick.self && !step.pick.battled && !step.pick.battling && !step.pick.random) {
                     const keys = await this.pickCards({ title: card.name, question: describeStep(step), options, n: Math.min(step.pick.n, options.length), upTo: !!step.pick.upTo })

@@ -53,6 +53,20 @@ if (!stored) throw new Error(`The bot has no "${DECK}". Run scripts/import-struc
 
 // The server keeps the bot's Deck, like the players' (server/src/duelDecks.js).
 const deckRequest = (op, extra = {}) => api.request('POST', '/duel/deck', { host: HOST, username: BOT, op, ...extra });
+// "Your opponent discards 1 card" from one of the bot's effects: you choose on your screen
+// (duel.pendingChoice kind 'discard'); the ids you chose, or null after a minute.
+async function askHostDiscard(n, name) {
+  const at = Date.now();
+  await api.update('rooms', HOST, { 'duel.pendingChoice': { kind: 'discard', n, by: BOT, board: 'guestBoard', chooser: latest.host, at, turn: latest.duel && latest.duel.turn, name } });
+  let answer = null;
+  for (let i = 0; i < 120 && !answer; i++) {
+    await sleep(500);
+    const room = (await getDoc(api, 'rooms', HOST)) || latest;
+    if (room.duel && room.duel.choiceAnswer && room.duel.choiceAnswer.at === at) answer = room.duel.choiceAnswer;
+  }
+  await api.update('rooms', HOST, { 'duel.pendingChoice': null });
+  return answer ? answer.ids : null;
+}
 let botDeck = [];
 let botExtra = [];
 
@@ -753,6 +767,7 @@ async function carryOut(card, effect, self, me) {
     },
     put: async (pile, c, position = 'shuffle') => { await deckRequest('put', { pile, card: c, position }); },
     mill: async (count) => { const r = await deckRequest('mill', { count }); botDeck = r.mainDeck || botDeck; decks.mainDeck = [...botDeck]; return r.graveyard; },
+    theirDiscard: (n, name) => askHostDiscard(n, name),
   };
   const asked = await payThenAsk(card, effect, self, io, decks);
   if (!asked) { log(`${card.name} couldn't be carried out.`); return null; }
@@ -836,6 +851,7 @@ async function useSpell(card, effect) {
     },
     put: async (pile, c, position = 'shuffle') => { await deckRequest('put', { pile, card: c, position }); },
     mill: async (count) => { const r = await deckRequest('mill', { count }); botDeck = r.mainDeck || botDeck; decks.mainDeck = [...botDeck]; return r.graveyard; },
+    theirDiscard: (n, name) => askHostDiscard(n, name),
   };
   const self = { card: me.st[slot], side: 'mine', zone: 'spelltraps', index: slot };
   const asked = await payThenAsk(card, effect, self, io, decks);
