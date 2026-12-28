@@ -567,6 +567,10 @@ function plainClause(c, target) {
   if ((m = c.match(/^(?:send|mill) the top (\d+|two|three|four|five|card) (?:cards? )?of (?:their|your opponent's) Deck to the (?:GY|Graveyard)$/i))) {
     return { do: 'millTheirs', n: m[1].toLowerCase() === 'card' ? 1 : NUMBERS[m[1].toLowerCase()] || Number(m[1]) };
   }
+  // Phantom Fortress Enterblathnir: "Banish the top card of your opponent's Deck, face-up".
+  if ((m = c.match(/^banish the top (\d+|two|three|four|five|card) (?:cards? )?of (?:their|your opponent's) Deck(?:, face-up)?$/i))) {
+    return { do: 'millTheirs', n: m[1].toLowerCase() === 'card' ? 1 : NUMBERS[m[1].toLowerCase()] || Number(m[1]), to: 'banished' };
+  }
   // "your opponent draws 1 card" (Destiny HERO - Defender, The Bistro Butcher), "each player draws
   // 1 card" (Morphing Jar's cousins): the server draws from the opponent's stored Deck
   // (special-effects.js drawTheirs).
@@ -824,6 +828,10 @@ function plainClause(c, target) {
   // Evilswarm Ouroboros: "Send 1 random card from your opponent's hand to the Graveyard": chosen at random.
   if ((m = c.match(/^send (\d|an?|one|two) random cards? from (?:their|your opponent's) hand to the (?:GY|Graveyard)$/i))) {
     return { do: 'move', pick: { from: ['hand'], side: 'theirs', filter: {}, n: NUMBERS[m[1].toLowerCase()] || Number(m[1]) || 1, all: false, upTo: false, random: true }, to: 'graveyard' };
+  }
+  // Phantom Fortress Enterblathnir: "Banish 1 random card from your opponent's hand".
+  if ((m = c.match(/^banish (\d|an?|one|two) random cards? from (?:their|your opponent's) hand(?:, face-up)?$/i))) {
+    return { do: 'move', pick: { from: ['hand'], side: 'theirs', filter: {}, n: NUMBERS[m[1].toLowerCase()] || Number(m[1]) || 1, all: false, upTo: false, random: true }, to: 'banished' };
   }
   if ((m = c.match(/^send (.+?) to the (?:GY|Graveyard)$/i))) {
     // "send that target to the GY" (Mask Change).
@@ -1433,6 +1441,8 @@ export function turnNeedsProblem(effect, duel, me, card) {
   if (n.selfNormal && !(ns && ns.by === me && card && (ns.id === card.id || ns.name === card.name))) return "This effect needs this card to have been Normal Summoned this turn.";
   if (n.noNormal && (did.normal || (ns && ns.by === me))) return "You've already Normal Summoned or Set this turn.";
   if (n.noSpecial && (did.specials || []).length) return "You've already Special Summoned this turn.";
+  if (n.selfDefense && card && !card.defensePosition) return 'This effect needs this card to be in Defense Position.';
+  if (n.selfAttack && card && card.defensePosition) return 'This effect needs this card to be in Attack Position.';
   if (n.notOverlayTurn && card && card.overlaySummonedTurn === duel.turn) return "This effect can't be used the turn this card was Xyz Summoned on top of another Xyz Monster.";
   if (n.notArrivedTurn && card && (card.summonedTurn === duel.turn || card.flipSummoned === duel.turn || card.flippedTurn === duel.turn)) return "This effect can't be used the turn this card was Summoned or flipped face-up.";
   return null;
@@ -2602,7 +2612,7 @@ function describeStepOnly(step) {
   if (step.do === 'endBattle') return 'End the Battle Phase';
   if (step.do === 'bonusNormal') return `Get 1 more Normal Summon this turn, for a "${step.name}" monster${step.except ? ` other than "${step.except}"` : ''}`;
   if (step.do === 'drawTheirs') return `Your opponent draws ${plural(step.n, 'card')}`;
-  if (step.do === 'millTheirs') return `Send the top ${step.n} card${step.n === 1 ? '' : 's'} of your opponent's Deck to the graveyard`;
+  if (step.do === 'millTheirs') return `${step.to === 'banished' ? 'Banish' : 'Send'} the top ${step.n} card${step.n === 1 ? '' : 's'} of your opponent's Deck${step.to === 'banished' ? '' : ' to the graveyard'}`;
   const s = describePlain(step);
   if (step.pick && step.pick.notSelf) return `${s}, except this card`;
   return step.pick && step.pick.filter && step.pick.filter.except ? `${s}, except "${step.pick.filter.except}"` : s;

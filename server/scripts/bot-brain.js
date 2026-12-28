@@ -237,7 +237,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
   let powerBond = 0;
   let drawTheirs = 0;
   const declaredNames = [];
-  let stopAttack = false, endBattle = false, millTheirs = 0, toEndPhase = false, skipDraw = false;
+  let stopAttack = false, endBattle = false, millTheirs = 0, banishTheirs = 0, toEndPhase = false, skipDraw = false;
   const lockOpponent = [];
   const atEnd = [];
   const times = (step) => (step.per ? countOf(step.per, { mine, theirs, self: self && self.card, moved: lastMoved }) : 1);
@@ -375,6 +375,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       continue;
     }
     // Don Zaloog: duel-bot.js has the server mill your Deck.
+    if (step.do === 'millTheirs' && step.to === 'banished') { banishTheirs += step.n * times(step); done.push(step); continue; }
     if (step.do === 'millTheirs') { millTheirs += step.n * times(step); done.push(step); continue; }
     if (step.do === 'drawTheirs') { drawTheirs += step.n * times(step); done.push(step); continue; }
     // Gishki Diviner, Archfiend's Oath: the name it has most copies of left in its Deck (the server
@@ -479,7 +480,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     for (const { side, card: back, top } of r.toDeck) if (side === 'mine') await io.put(/Fusion|Synchro|XYZ/.test(back.type || '') ? 'extraDeck' : 'mainDeck', back, top ? 'top' : 'shuffle');
     done.push(step);
   }
-  return { mine, theirs, done, drawn, drawTheirs, declaredNames, powerBond, stopAttack, endBattle, millTheirs, toEndPhase, skipDraw, lockOpponent, atEnd };
+  return { mine, theirs, done, drawn, drawTheirs, declaredNames, powerBond, stopAttack, endBattle, millTheirs, banishTheirs, toEndPhase, skipDraw, lockOpponent, atEnd };
 }
 
 // A dry run of an effect: the board's value for the bot afterwards minus before, with the Deck

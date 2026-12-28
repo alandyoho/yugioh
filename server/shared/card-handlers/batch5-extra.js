@@ -11,6 +11,33 @@ export default {
     covers: [/^Once per turn: You can pay 1000 LP; send as many cards in both players' hands and on the field as possible to the GY/i, /^You cannot activate other cards or effects during the turn you activate this card's effect/i],
     text: "Once per turn: You can pay 1000 LP; inflict 300 damage to your opponent for each card in your opponent's hand, then inflict 300 damage to your opponent for each card your opponent controls, then send all cards on the field to the GY, then send all cards in your opponent's hand to the GY, then send all cards in your hand to the GY.",
   },
+  'Bujinki Amaterasu': {
+    // "apply this effect, depending on whose turn it is": your turn, Special Summon; your opponent's
+    // turn, add to the hand. One effect, once per turn either way (a shared limit).
+    effects: [
+      {
+        text: 'Once per turn, during your turn: You can detach 1 Xyz Material from this card, then target 1 of your banished Level 4 or lower monsters; Special Summon that target.',
+        steps: [{ do: 'detach', n: 1, cost: true }, { do: 'move', pick: { from: ['banished'], side: 'mine', filter: { levelMax: 4, kind: 'monster' }, n: 1, all: false, upTo: false, target: true }, to: 'field', position: null }],
+        note: null, from: ['monsters'], limit: { per: 'turn', shared: 'choice', index: 0 }, timing: { turn: 'mine', phases: null },
+      },
+      {
+        text: "Once per turn, during your opponent's turn: You can detach 1 Xyz Material from this card, then target 1 of your banished Level 4 or lower monsters; add that target to your hand.",
+        steps: [{ do: 'detach', n: 1, cost: true }, { do: 'move', pick: { from: ['banished'], side: 'mine', filter: { levelMax: 4, kind: 'monster' }, n: 1, all: false, upTo: false, target: true }, to: 'hand' }],
+        note: null, from: ['monsters'], limit: { per: 'turn', shared: 'choice', index: 1 }, timing: { turn: 'opponent', phases: null },
+      },
+    ],
+  },
+  'Gagaga Cowboy': {
+    // "apply this effect, depending on this card's current battle position": in Defense Position,
+    // 800 damage (turnNeeds.selfDefense). The Attack Position effect (a Damage Step boost on its next
+    // attack this turn) is left to the player.
+    effects: [{
+      text: 'Once per turn, while this card is in Defense Position: You can detach 1 Xyz Material from this card; inflict 800 damage to your opponent.',
+      steps: [{ do: 'detach', n: 1, cost: true }, { do: 'lp', who: 'opponent', amount: -800 }],
+      note: 'In Attack Position instead: if it attacks an opponent\'s monster this turn, it gains 1000 ATK and that monster loses 500 ATK during the Damage Step only (done by hand)',
+      from: ['monsters'], limit: { per: 'turn', index: 0 }, turnNeeds: { selfDefense: true },
+    }],
+  },
   'Number 34: Terror-Byte': {
     // "detach 1 Xyz Material from this card to target ...": the detach is the cost, then the target.
     text: 'Once per turn: You can detach 1 Xyz Material from this card, then target 1 Level 4 or lower Attack Position monster your opponent controls; take control of that target until the End Phase.',
