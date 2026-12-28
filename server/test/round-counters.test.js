@@ -119,3 +119,21 @@ test('the Archfiends roll a die when your opponent targets them', async () => {
   assert.deepEqual(targetShieldOf(skull).faces, [1, 3, 6]);
   assert.equal(targetShieldOf(skull).monster, true);
 });
+
+test('attach: from the hand to this card, and this card onto a target', async () => {
+  const { applyStep } = await import('../shared/card-actions.js');
+  const shark = { id: 's', name: 'Number 47', type: 'XYZ Monster', frameType: 'xyz', exists: true, user: 'a', xyzMaterials: [] };
+  const fish = { id: 'f', name: 'Fish', type: 'Effect Monster', level: 3, attribute: 'WATER', user: 'a' };
+  const mine = { m1: [null, shark, null, null, null, null], st: [null, null, null, null, null, null], hand: [fish], graveyard: [] };
+  const theirs = { m1: [null, null, null, null, null, null], st: [], hand: [], graveyard: [] };
+  const step = parseActions({ id: 1, name: 'N47', type: 'XYZ Monster', desc: 'When this card is Special Summoned: You can attach 1 Level 3 WATER monster from your hand or your side of the field to this card as an Xyz Material.' }).effects[0].steps[0];
+  const r = applyStep({ mine, theirs, step, picks: [{ side: 'mine', zone: 'hand', index: 0, card: fish }], me: 'a', opponent: 'b', self: { side: 'mine', zone: 'monsters', index: 1, id: 's', card: shark } });
+  assert.equal(r.mine.hand.length, 0);
+  assert.deepEqual(r.mine.m1[1].xyzMaterials.map((c) => c.id), ['f']);
+  const regen = { id: 'o', name: 'Overlay Regen', type: 'Spell Card', exists: true, user: 'a' };
+  const mine2 = { ...mine, hand: [], st: [null, regen, null, null, null, null] };
+  const st2 = parseActions({ id: 2, name: 'Overlay Regen', type: 'Spell Card', race: 'Normal', desc: 'Target 1 face-up Xyz Monster on the field; attach this card to it as an Xyz Material.' }).effects[0].steps.find((x) => x.do === 'attach');
+  const r2 = applyStep({ mine: mine2, theirs, step: st2, picks: [{ side: 'mine', zone: 'monsters', index: 1, card: shark }], me: 'a', opponent: 'b', self: { side: 'mine', zone: 'spelltraps', index: 1, card: regen } });
+  assert.deepEqual(r2.mine.m1[1].xyzMaterials.map((c) => c.id), ['o']);
+  assert.ok(!r2.mine.st[1] || !r2.mine.st[1].exists && !(r2.mine.st[1].card && r2.mine.st[1].card.exists));
+});

@@ -1283,8 +1283,20 @@ function plainClause(c, target) {
   // this card (card.xyzMaterials); its own materials go to the graveyard.
   // Number C9: Chaos Dyson Sphere: "attach ⟦battled⟧ to this card as a face-up Xyz Material".
   if (/^attach ⟦battled⟧ to this card as (?:an? )?(?:face-up )?(?:Xyz )?Materials?$/i.test(c)) return { do: 'attach', pick: battledPick() };
-  if ((m = c.match(/^attach (?:it|that target|that monster) to this card as (?:an )?(?:Xyz )?Materials?$/i))) {
-    return target && target.from.every((z) => z === 'monsters') ? { do: 'attach', pick: { ...target, target: true } } : null;
+  // Number 9: Dyson Sphere: "attach those targets to this card as Xyz Materials" (from the GY too).
+  if ((m = c.match(/^attach (?:it|that target|that monster|those targets|those monsters) to this card as (?:an? )?(?:face-up )?(?:Xyz )?Materials?$/i))) {
+    return target && target.from.every((z) => ['monsters', 'graveyard', 'hand'].includes(z)) ? { do: 'attach', pick: { ...target, target: true } } : null;
+  }
+  // Number 47: Nightmare Shark: "attach 1 Level 3 WATER monster from your hand or your side of the
+  // field to this card as an Xyz Material".
+  if ((m = c.match(/^attach (.+?) to this card as (?:an? )?(?:face-up )?(?:Xyz )?Materials?$/i)) && !/^(?:it|that|those|this card)\b/i.test(m[1])) {
+    const pick = pickOf(m[1]);
+    return pick && pick.side === 'mine' && pick.from.every((z) => ['monsters', 'graveyard', 'hand'].includes(z)) && !pick.all ? { do: 'attach', pick } : null;
+  }
+  // Overlay Regen: "Target 1 face-up Xyz Monster on the field; attach this card to it as an Xyz
+  // Material" (this card goes under that monster: step.attachSelf).
+  if (/^attach this card to (?:it|that target|that monster|the target) as (?:an? )?(?:face-up )?(?:Xyz )?Materials?$/i.test(c)) {
+    return target && target.from.every((z) => z === 'monsters') ? { do: 'attach', pick: { ...target, target: true }, attachSelf: true } : null;
   }
   // "your opponent takes no further damage this turn" (Evilswarm Exciton Knight): a reminder;
   // the player keeps to it.
@@ -3353,6 +3365,7 @@ function describeStepOnly(step) {
 }
 function describePlain(step) {
   if (step.do === 'detach') return `Detach ${plural(step.n, 'material')} from ${step.from === 'field' ? 'an Xyz Monster you control' : 'this card'}`;
+  if (step.do === 'attach' && step.attachSelf) return `Attach this card to ${describeWhich(step.pick)} ${describeFrom(step.pick)} as material`;
   if (step.do === 'attach') return `Attach ${describeWhich(step.pick)} ${describeFrom(step.pick)} to this card as material`;
   if (step.do === 'remind') return step.text;
   if (step.do === 'swap') return 'Each player chooses 1 monster they control, and the two switch control (neither can change position this turn)';
@@ -3891,6 +3904,21 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
     return { mine: boards.mine, theirs: boards.theirs, ...result };
   }
   // Attach the picked monster to this card as material (Number 101: Silent Honor ARK).
+  // Overlay Regen: this card goes under the chosen Xyz Monster (either side).
+  if (step.do === 'attach' && step.attachSelf) {
+    const p = (picks || [])[0];
+    const own = self && self.card;
+    if (!p || !own || p.zone !== 'monsters') return { mine: boards.mine, theirs: boards.theirs, ...result };
+    const b = boards[p.side];
+    const host = cardIn(b.m1[p.index]);
+    if (!exists(host) || host.id !== p.card.id) return { mine: boards.mine, theirs: boards.theirs, ...result };
+    const row = self.zone === 'spelltraps' ? 'st' : self.zone === 'monsters' ? 'm1' : null;
+    if (row) { const i = (boards.mine[row] || []).findIndex((slot) => { const c = cardIn(slot); return exists(c) && c.id === own.id; }); if (i >= 0) boards.mine[row][i] = { card: { exists: false } }; }
+    else for (const pile of ['hand', 'graveyard']) { const i = (boards.mine[pile] || []).findIndex((c) => c && c.id === own.id); if (i >= 0) { boards.mine[pile].splice(i, 1); break; } }
+    b.m1[p.index] = { ...host, xyzMaterials: [...(host.xyzMaterials || []), { ...leaving(own), user: own.user || me }] };
+    result.moved += 1;
+    return { mine: boards.mine, theirs: boards.theirs, ...result };
+  }
   if (step.do === 'attach') {
     const zone = self && self.zone === 'monsters' ? self.index : null;
     const slot0 = zone != null ? boards.mine.m1[zone] : null;
@@ -3898,6 +3926,16 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
     if (!host || !host.exists || (self.id != null && host.id !== self.id)) return { mine: boards.mine, theirs: boards.theirs, ...result };
     const mats = [...(host.xyzMaterials || [])];
     for (const p of picks) {
+      // From your hand or graveyard (Number 47, Dyson Sphere).
+      if ((p.zone === 'hand' || p.zone === 'graveyard') && p.side === 'mine') {
+        const pile = boards.mine[p.zone] || [];
+        const i = pile.findIndex((c) => c && c.id === p.card.id);
+        if (i < 0) continue;
+        const [card] = pile.splice(i, 1);
+        mats.push({ ...leaving(card), user: card.user || me });
+        result.moved += 1;
+        continue;
+      }
       if (p.zone !== 'monsters') continue;
       const b = boards[p.side];
       const slot = b.m1[p.index];
