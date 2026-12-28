@@ -84,7 +84,14 @@ const COUNT_PLACES = [
   [/ (?:that is |that are )?banished$/i, [['banished', 'mine'], ['banished', 'theirs']]],
 ];
 export function parseCount(raw) {
-  let text = String(raw || '').replace(/[.,]$/, '').trim();
+  let text = String(raw || '').replace(/[.,]$/, '').trim()
+    // "your banished cards", "removed from play monsters", "of your opponent's banished cards",
+    // "your opponents side": the forms COUNT_PLACES reads.
+    .replace(/^of /i, '')
+    .replace(/\bremoved from play ([\w-]+(?: [\w-]+)?)$/i, 'banished $1')
+    .replace(/^(?:your opponent's|their) banished (.+)$/i, '$1 your opponent has banished')
+    .replace(/^banished (.+)$/i, '$1 that is banished')
+    .replace(/\byour opponents\b/g, "your opponent's");
   // Secret Barrel: "for each card in their hand and for each card they control": both counted.
   const both = text.match(/^(.+?) and for (?:each|every) (.+)$/i);
   if (both) {
@@ -93,6 +100,13 @@ export function parseCount(raw) {
     return null;
   }
   if (/^(?:Xyz )?Materials? attached to (?:it|this card)$/i.test(text)) return { self: 'materials', text };
+  if (/^(?:its|this card's) Level$/i.test(text)) return { self: 'level', text };
+  if (/^Equip Cards? equipped to (?:it|this card)$/i.test(text)) return { self: 'equips', text };
+  // Goblin King: "Fiend-Type monster on the field (excluding this card)".
+  { const ex = text.match(/^(.+?),? \(?(?:excluding|except|other than) this card\)?$/i); if (ex) { const inner = parseCount(ex[1]); return inner && inner.places ? { ...inner, excludeSelf: true, text } : null; } }
+  // Buster Blader: "Dragon monster your opponent controls or is in their GY".
+  { const both = text.match(/^(.+?) (your opponent controls|you control) or (?:is |are )?in (their|your opponent's|your) (?:GY|Graveyard)$/i);
+    if (both) { const a = parseCount(`${both[1]} ${both[2]}`); const b = parseCount(`${both[1]} in ${/your$/i.test(both[3]) ? 'your' : "your opponent's"} GY`); if (a && b && a.places && b.places) return { ...a, places: [...a.places, ...b.places], text }; } }
   if (/^(?:[A-Z][\w'-]*(?:[ -][A-Z][\w'-]*)? )?Counters? on (?:it|this card)$/i.test(text)) return { self: 'counters', text };
   // Wave-Motion Cannon: the server keeps the count on the card (shared/countdowns.js standbysPassed).
   if (/^(?:of )?your Standby Phases? that (?:have|has) passed since this card was activated$/i.test(text)) return { self: 'standbys', text };
@@ -126,7 +140,17 @@ export function countOf(spec, { mine, theirs, self, moved = 0 } = {}) {
   if (spec.self === 'materials') return ((self && self.xyzMaterials) || []).length;
   if (spec.self === 'counters') return Number((self && self.counters) || 0);
   if (spec.self === 'standbys') return Number((self && self.standbysPassed) || 0);
+  // Fortune Lady Dark: "its Level x 400".
+  if (spec.self === 'level') return Number((self && (self.levelNow || self.level)) || 0);
+  // Maha Vailo: "for each Equip Card equipped to this card".
+  if (spec.self === 'equips') {
+    let k = 0;
+    for (const b of [mine, theirs]) for (const slot of (b && b.st) || []) { const c = cardIn(slot); if (exists(c) && c.equippedTo && self && c.equippedTo.id === self.id) k++; }
+    return k;
+  }
   let n = 0;
+  // Goblin King: "(excluding this card)": itself isn't counted.
+  if (spec.excludeSelf && self && exists(self) && !self.set && matchesFilter(self, spec.filter)) n -= 1;
   for (const { zone, side } of spec.places) {
     const b = side === 'mine' ? mine : theirs;
     if (!b) continue;
@@ -551,14 +575,18 @@ function plainClause(c, target) {
     return { ...step, per };
   }
   // "inflict damage to your opponent equal to the destroyed monster's ATK" in a battle effect.
-  if ((m = c.match(/^(inflict damage to your opponent|(?:you )?gain (?:LP|Life Points)) equal to ⟦battled⟧'s (original )?(ATK|DEF)$/i))) {
+  if ((m = c.match(/^(inflict damage to your opponent|(?:you )?gain (?:LP|Life Points)) equal to ⟦battled⟧'s (original )?(ATK|DEF)(?: in the (?:GY|Graveyard)| on the field)?$/i))) {
     return [{ do: 'choose', pick: battledPick() }, { do: 'lp', who: /opponent/i.test(m[1]) ? 'opponent' : 'me', amount: 0, equalTo: m[3].toLowerCase(), original: !!m[2], sign: /gain/i.test(m[1]) ? 1 : -1 }];
   }
   // "inflict damage to your opponent equal to its ATK", "gain LP equal to that target's original ATK"
-  if ((m = c.match(/^(inflict damage to your opponent|(?:you )?gain (?:LP|Life Points)|you take damage|(?:you )?lose (?:LP|Life Points)) equal to (?:the |its |that target's |that monster's |the target's |the destroyed monster's )?(original )?(ATK|DEF)(?: of (?:that|the) (?:target|monster|destroyed monster))?(?: on the field)?$/i))) {
-    const who = /opponent/i.test(m[1]) ? 'opponent' : 'me';
+  // "inflict damage to your opponent equal to its ATK", "gain LP equal to that target's original
+  // ATK", "take damage equal to half the Tributed monster's ATK on the field" (Catapult Turtle),
+  // "equal to the ATK it had on the field" (Destiny End Dragoon), "of this card" (the card itself).
+  if ((m = c.match(/^(inflict damage to your opponent|inflict damage|(?:you )?gain (?:LP|Life Points)|(?:you )?take damage|(?:you )?lose (?:LP|Life Points)) equal to (half (?:of )?)?(?:the |its |that target's |that monster's |that face-up monster's |the target's |the destroyed monster's |that destroyed monster's |the Tributed monster's |the sent monster's |this card's )?(original )?(ATK|DEF)(?: of (?:that|the) (?:target|monster|destroyed monster|Tributed monster)| of (this card))?(?: (?:it|that monster|the destroyed monster) had)?(?: on the field| in the (?:GY|Graveyard))?$/i))) {
+    const who = /opponent|^inflict/i.test(m[1]) ? 'opponent' : 'me';
     const sign = /gain/i.test(m[1]) ? 1 : -1;
-    return { do: 'lp', who, amount: 0, equalTo: m[3].toLowerCase(), original: !!m[2], sign, needsPick: true };
+    const self = !!m[5] || /this card's/i.test(c);
+    return { do: 'lp', who, amount: 0, equalTo: m[4].toLowerCase(), original: !!m[3], sign, ...(m[2] ? { half: true } : {}), ...(self ? { ofSelf: true } : { needsPick: true }) };
   }
   // Counters (counters.js): "place 1 Spell Counter on it", "remove 2 Spell Counters from this card"
   // or "from your field" (a cost), "Tribute this card with 3 Spell Counters on it", "send this
@@ -1914,6 +1942,8 @@ function parseActionsRead(card) {
   // Graveyard to Special Summon this card" (Yellow Baboon): "send ... to the GY; destroy ...".
   text = text.replace(/(\b[Yy]ou can )send (\d+|an?|one|two) ([^.;:]+?) to the (?:GY|Graveyard) to (destroy|Special Summon|inflict|draw) /g, '$1send $2 $3 to the GY; $4 ')
     .replace(/(\b[Yy]ou can )(?:remove from play|banish) (\d+|an?|one|two) ([^.;:]+? in your (?:GY|Graveyard)) to (destroy|Special Summon|inflict|draw) /g, '$1banish $2 $3; $4 ');
+  // Inferno Fire Blast: "Target 1 "Red-Eyes B. Dragon" in your Monster Zone" is one you control.
+  text = text.replace(/\b([Tt]arget (?:1|a|an|one) (?:face-up )?(?:"[^"]+"|[A-Z][\w-]* monster|monster)) in your Monster Zone\b/g, '$1 you control');
   // Another monster destroyed (OTHER_DESTROYED): "that monster", "the destroyed monster" is it.
   text = text.split(/(?<=\.)\s+/).map((sentence) => {
     const head = sentence.replace(/^Once per turn,\s*/i, '');
@@ -2552,7 +2582,7 @@ function describePlain(step) {
   if (step.do === 'level') return `The Levels of all ${step.ofWords} monsters on the field become the Level of ${describeWhich(step.pick)} ${describeFrom(step.pick)}, until the End Phase`;
   if (step.do === 'choose') return `${step.reveal ? 'Reveal' : 'Choose'} ${describeWhich(step.pick)} ${describeFrom(step.pick)}`;
   if (step.do === 'lp' && step.equalTo) {
-    const what = `${step.original ? 'the original ' : ''}${step.equalTo.toUpperCase()} of the chosen card`;
+    const what = `${step.half ? 'half ' : ''}${step.original ? 'the original ' : step.half ? 'the ' : ''}${step.equalTo.toUpperCase()} of ${step.ofSelf ? 'this card' : 'the chosen card'}`;
     if (step.who === 'opponent') return `Inflict damage to your opponent equal to ${what}`;
     return step.sign > 0 ? `Gain LP equal to ${what}` : `Lose LP equal to ${what}`;
   }

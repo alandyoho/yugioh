@@ -261,3 +261,16 @@ test('Chaos Emperor Dragon: no other activations the turn you use its effect', a
   assert.equal(lockProblems(room({}), 'me', { kind: 'activate', card: ced }).length, 0);
   assert.equal(lockProblems(room({ locks: [{ by: 'me', turn: 3, kind: 'noOtherActivations', source: ced.name }] }), 'me', { kind: 'activate', card: pot }).length, 1);
 });
+
+test('ATK/DEF that count: Buster Blader, Goblin King (not itself), Gren Maju Da Eiza ("?" is 0)', async () => {
+  const { currentStats } = await import('../shared/stats.js');
+  const blader = { id: 'b', name: 'Buster Blader', type: 'Effect Monster', race: 'Warrior', atk: 2600, def: 2300, exists: true, desc: 'Gains 500 ATK for each Dragon monster your opponent controls or is in their GY.' };
+  const king = { id: 'k', name: 'Goblin King', type: 'Effect Monster', race: 'Fiend', atk: -1, def: -1, exists: true, desc: 'The ATK and DEF of this card are each equal to the number of Fiend-Type monsters on the field (excluding this card) x 1000.' };
+  const maju = { id: 'g', name: 'Gren Maju Da Eiza', type: 'Effect Monster', race: 'Fiend', atk: -1, def: -1, exists: true, desc: "This card's ATK/DEF are each equal to the number of your banished cards x 400." };
+  const dragon = (id) => ({ id, name: 'Dragon', type: 'Normal Monster', race: 'Dragon', atk: 1000, def: 1000, exists: true });
+  const fiend = { id: 'f', name: 'Fiend', type: 'Normal Monster', race: 'Fiend', atk: 500, def: 500, exists: true };
+  const room = { duel: { turn: 1 }, hostBoard: { m1: [null, blader, king, maju, fiend], st: [], graveyard: [], banishedZone: [{ id: 'x1', name: 'A' }, { id: 'x2', name: 'B' }] }, guestBoard: { m1: [null, dragon('d1')], st: [], graveyard: [dragon('d2')], banishedZone: [] } };
+  assert.equal(currentStats(room, 'hostBoard', 1).atk, 3600);
+  assert.equal(currentStats(room, 'hostBoard', 2).atk, 2000);
+  assert.equal(currentStats(room, 'hostBoard', 3).def, 800);
+});

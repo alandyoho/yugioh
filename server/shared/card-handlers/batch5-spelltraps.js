@@ -3,6 +3,11 @@
 // (lasting rules, triggers on other cards the duel doesn't watch, "declare", excavating, counts
 // the reader has no wording for, ties between cards the reader has no wording for).
 export default {
+  'Ring of Destruction': {
+    // The damage you take is the same as what your opponent takes: its original ATK, to each.
+    // "whose ATK is less than or equal to their LP" is checked by the player.
+    text: "During your opponent's turn: Target 1 face-up monster your opponent controls; destroy that target, and if you do, take damage equal to its original ATK, then inflict damage to your opponent equal to its original ATK.",
+  },
   'Rain of Mercy': {
     text: 'Each player gains 1000 LP.',
   },
