@@ -29,3 +29,18 @@ test('remove counters to destroy: the cost, then the effect', () => {
   assert.equal(steps[0].do, 'uncounter');
   assert.equal(steps[0].n, 3);
 });
+
+test('Token rules: no attacks, no Synchro Material, no Tribute the turn they arrive', async () => {
+  const { applyStep } = await import('../shared/card-actions.js');
+  const { tributeBlock, materialBlock } = await import('../shared/restrictions.js');
+  const board = () => ({ m1: [null, null, null, null, null], st: [], hand: [], graveyard: [], banishedZone: [] });
+  const photon = parseActions({ id: 4, name: 'Photon Sanctuary', type: 'Spell Card', race: 'Normal', desc: 'Special Summon 2 "Photon Tokens" (Thunder-Type/LIGHT/Level 4/ATK 2000/DEF 0) in Defense Position. These Tokens cannot attack or be used as Synchro Material Monsters.' }).effects[0].steps[0];
+  const made = applyStep({ mine: board(), theirs: board(), step: photon, picks: [], me: 'a', opponent: 'b', turn: 3 }).mine.m1.filter(Boolean);
+  assert.equal(made.length, 2);
+  assert.equal(made[0].chainedNoAttack, 'Photon Sanctuary');
+  assert.ok(materialBlock(made[0], 'synchro', {}));
+  const dandy = parseActions({ id: 5, name: 'Dandylion', type: 'Effect Monster', desc: 'Special Summon 2 "Fluff Tokens" (Plant-Type/WIND/Level 1/ATK 0/DEF 0) in Defense Position. These Tokens cannot be Tributed for a Tribute Summon during the turn they are Special Summoned.' }).effects[0].steps[0];
+  const fluff = applyStep({ mine: board(), theirs: board(), step: dandy, picks: [], me: 'a', opponent: 'b', turn: 3 }).mine.m1.find(Boolean);
+  assert.ok(tributeBlock(fluff, 'summon', { name: 'X', turn: 3 }));
+  assert.equal(tributeBlock(fluff, 'summon', { name: 'X', turn: 4 }), null);
+});

@@ -3599,7 +3599,7 @@ class DraggableDuelingRoomPage extends Component {
     // Tribute. A monster in the zone it was dropped on is chosen to start with.
     beginTributeSummon = (card, index, set) => {
         const m1 = this.state[this.state.thisBoard].m1
-        const own = (i) => m1[i] && m1[i].exists && m1[i].user === this.props.user.username && !tributeBlock(m1[i], "summon", card)
+        const own = (i) => m1[i] && m1[i].exists && m1[i].user === this.props.user.username && !tributeBlock(m1[i], "summon", { ...card, turn: this.state.duel && this.state.duel.turn })
         Haptics.impactAsync("medium")
         this.setState({ tributeSummon: { card, index, set, needed: tributesNeeded(card), chosen: own(index) ? [index] : [] } })
     }
@@ -3611,7 +3611,7 @@ class DraggableDuelingRoomPage extends Component {
         }
         const card = this.state[thisBoard].m1[index]
         if (!card || !card.exists) return
-        const blocked = tributeBlock(card, "summon", tributeSummon.card)
+        const blocked = tributeBlock(card, "summon", { ...tributeSummon.card, turn: this.state.duel && this.state.duel.turn })
         if (blocked) return Alert.alert("Can't Tribute it", blocked)
         Haptics.selectionAsync()
         this.setState({ tributeSummon: { ...tributeSummon, chosen: [...tributeSummon.chosen, index] } })

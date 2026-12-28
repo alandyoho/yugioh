@@ -385,7 +385,7 @@ test("effects leave out monsters that are unaffected by them, but costs don't", 
 test('Scapegoat and Ojama Trio Special Summon Tokens, only when there is room for all of them', () => {
   const goat = { id: 73915051, name: 'Scapegoat', type: 'Spell Card', race: 'Quick-Play', desc: 'Special Summon 4 "Sheep Tokens" (Beast/EARTH/Level 1/ATK 0/DEF 0) in Defense Position. They cannot be Tributed for a Tribute Summon. You cannot Summon other monsters the turn you activate this card (but you can Normal Set).' };
   const step = parseActions(goat).effects[0].steps[0];
-  assert.equal(describeStep(step), 'Special Summon 4 "Sheep Tokens" (Beast/EARTH/Level 1/ATK 0/DEF 0) in Defense Position');
+  assert.equal(describeStep(step), 'Special Summon 4 "Sheep Tokens" (Beast/EARTH/Level 1/ATK 0/DEF 0) in Defense Position; they can\'t be Tributed for a Tribute Summon');
   const ox = { id: 5053103, name: 'Battle Ox', type: 'Normal Monster', level: 4, atk: 1700, exists: true };
   const out = applyStep({ mine: board([ox]), theirs: board(), step, picks: [], me: 'kaiba', opponent: 'yugi', turn: 3 });
   const sheep = [2, 3, 4, 5].map((i) => out.mine.m1[i]);
