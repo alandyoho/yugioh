@@ -412,3 +412,19 @@ test('Cloudian: "When you Normal Summon this card, place 1 Fog Counter on it for
   const out = applyStep({ mine: r.hostBoard, theirs: r.guestBoard, step, picks: [], me: 'ann', opponent: 'bob', self: { zone: 'monsters', index: 1 } });
   assert.equal(out.mine.m1[1].counters, 3);
 });
+
+test('Blackwing - Silverwind: targets with DEF lower than this card\'s ATK', async () => {
+  const { withCount } = await import('../shared/card-actions.js');
+  const wind = mon('Blackwing - Silverwind the Ascendant', 'ann', "When this card is Synchro Summoned: You can target up to 2 face-up monsters on the field with DEF lower than this card's ATK; destroy those targets.", { atk: 2800, def: 3000, type: 'Synchro Effect Monster' });
+  const p = parseActions(wind);
+  const step0 = p.effects[0].steps.find((st) => st.pick && st.pick.belowSelf);
+  assert.ok(step0, 'reads the limit');
+  const r = room();
+  r.hostBoard.m1[1] = wind;
+  r.guestBoard.m1[1] = mon('Low', 'bob', '', { def: 1000 });
+  r.guestBoard.m1[2] = mon('High', 'bob', '', { def: 2800 });
+  const self = { side: 'mine', zone: 'monsters', index: 1, card: wind };
+  const step = withCount(step0, r.hostBoard, [], 0, null, { theirs: r.guestBoard, self });
+  const names = candidates({ mine: r.hostBoard, theirs: r.guestBoard, step, self }).map((c) => c.card.name);
+  assert.deepEqual(names, ['Low']);
+});

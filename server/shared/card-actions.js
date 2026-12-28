@@ -55,6 +55,7 @@ import { isXyzOnXyzSentence } from './extra-summon.js';
 import { isUnion, unionEffects, UNION_SENTENCE, namedOrListed } from './unions.js';
 import { replaceDestruction, withoutSubstitutes, SUBSTITUTE_SENTENCES } from './substitutes.js';
 import { maxCounters, counterRules, counterKind } from './counters.js';
+import { currentStats } from './stats.js';
 import { canBeTargeted, isUnaffected, tributeBlock, controlCanSwitch, effectProof } from './restrictions.js';
 
 const RACES = ['Aqua', 'Beast-Warrior', 'Beast', 'Dinosaur', 'Divine-Beast', 'Dragon', 'Fairy', 'Fiend', 'Fish',
@@ -1327,6 +1328,10 @@ function targetOf(raw) {
   // Apprentice Magician: "Target 1 face-up card on the field that you can place a Spell Counter on".
   const holds = m[1].match(/\s+that you can place an? ([A-Z][\w'-]*(?:[ -][A-Z][\w'-]*)?) Counter on$/);
   if (holds) { const p = pickOf(m[1].slice(0, holds.index), null); return p ? { ...p, filter: { ...p.filter, holdsCounter: holds[1] } } : null; }
+  // Blackwing - Silverwind: "Target up to 2 face-up monsters on the field with DEF lower than this
+  // card's ATK" (pick.belowSelf, worked out by withCount).
+  const below = m[1].match(/^(.+?) with (ATK|DEF) (?:lower|less) than this card's (ATK|DEF)$/i) || m[1].match(/^(.+?) with less (ATK|DEF) than (?:this card)()$/i);
+  if (below) { const p = pickOf(below[1], null); return p ? { ...p, belowSelf: { stat: below[2].toLowerCase(), of: (below[3] || below[2]).toLowerCase() } } : null; }
   // "Target 1 Flip Effect Monster in your Graveyard, except this card" (Night Assailant).
   const notSelf = /,?\s+except this card$/i;
   if (notSelf.test(m[1])) { const p = pickOf(m[1].replace(notSelf, ''), null); return p ? { ...p, notSelf: true } : null; }
@@ -3005,6 +3010,7 @@ function describeFrom(pick) {
   if (pick.attributeOfLast) return `${describeFrom({ ...pick, attributeOfLast: false })} with the same Attribute as the sent monster`;
   // Hero Blast: after where it is.
   if (pick.atkOfLast) return `${describeFrom({ ...pick, atkOfLast: false })} with ATK up to that card's`;
+  if (pick.belowSelf) return `${describeFrom({ ...pick, belowSelf: null })} with ${pick.belowSelf.stat.toUpperCase()} lower than this card's ${pick.belowSelf.of.toUpperCase()}`;
   if (pick.random) return "from your opponent's hand";
   const zones = [...new Set(pick.from.map((z) => ZONE_WORDS[z]))];
   const whose = pick.side === 'mine' ? 'your' : pick.side === 'theirs' ? "your opponent's" : 'either';
@@ -3869,6 +3875,12 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   if (step && step.pick && step.pick.attributeOfLast) {
     const before = lastPicks[0] && lastPicks[0].card;
     step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, attribute: (before && before.attribute) || 'none' } } };
+  }
+  // Blackwing - Silverwind: "with DEF lower than this card's ATK": this card's ATK now.
+  if (step && step.pick && step.pick.belowSelf && self && self.zone === 'monsters') {
+    const own = currentStats({ hostBoard: mine, guestBoard: theirs }, 'hostBoard', self.index);
+    const key = step.pick.belowSelf.stat === 'def' ? 'defMax' : 'atkMax';
+    step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, [key]: (own[step.pick.belowSelf.of] || 0) - 1 } } };
   }
   // "ATK less than or equal to that target's ATK" (Hero Blast): the card chosen before.
   if (step && step.pick && step.pick.atkOfLast) {
