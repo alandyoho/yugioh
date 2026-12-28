@@ -452,11 +452,11 @@ function statClause(c, target) {
     return { do: 'stats', pick: { ...pick, filter: { ...pick.filter, faceUp: true } }, atk: st.atk ? n : 0, def: st.def ? n : 0, until: thisTurn };
   }
   // "its ATK becomes 0", "that target's ATK and DEF become 0", "its ATK becomes half its original ATK"
-  if ((m = body.match(/^(?:(its|that target's|that monster's|this card's|the target's)|the (?:ATK|DEF)(?: and DEF)? of (that target|that monster|it|this card)) (ATK and DEF|ATK|DEF)?\s*(?:becomes?|become) (\d+|half (?:its|their) (?:original|current) (?:ATK|DEF))$/i))) {
+  if ((m = body.match(/^(?:(its|that target's|that monster's|this card's|the target's)|the (?:ATK|DEF)(?: and DEF)? of (that target|that monster|it|this card)) (ATK and DEF|ATK|DEF)?\s*(?:becomes?|become) (\d+|(?:half|double) (?:its|their) (?:original|current) (?:ATK|DEF))$/i))) {
     const owner = m[1] || m[2];
     const w = who(/^this card/i.test(owner) ? 'this card' : 'it'); if (!w) return null;
     const which = m[3] || (/the (ATK|DEF)(?: and DEF)? of/i.exec(body) || [])[0] || 'ATK';
-    const value = /^half/i.test(m[4]) ? (/original/i.test(m[4]) ? 'halfOriginal' : 'half') : Number(m[4]);
+    const value = /^half/i.test(m[4]) ? (/original/i.test(m[4]) ? 'halfOriginal' : 'half') : /^double/i.test(m[4]) ? (/original/i.test(m[4]) ? 'doubleOriginal' : 'double') : Number(m[4]);
     const st = stats(which);
     return { do: 'stats', ...w, set: { ...(st.atk ? { atk: value } : {}), ...(st.def ? { def: value } : {}) }, until: thisTurn };
   }
@@ -464,6 +464,13 @@ function statClause(c, target) {
   if ((m = body.match(/^(its|that target's|⟦battled⟧'s) ATK is halved,? and this card gains (?:the same amount of ATK|ATK equal to the (?:amount|ATK) lost)$/i))) {
     const w = who(/⟦battled⟧/.test(m[1]) ? BATTLED : 'it'); if (!w || !w.pick) return null;
     return { do: 'stats', ...w, set: { atk: 'half' }, until: thisTurn, selfGainsLost: true };
+  }
+  // Karate Man: "double the original ATK of this card"; "double its ATK".
+  if ((m = body.match(/^double (?:(its|that target's|this card's) (original )?(ATK|DEF)|the (original )?(ATK|DEF) of (this card|it|that target))$/i))) {
+    const owner = m[1] || m[6];
+    const w = who(/^this card/i.test(owner) ? 'this card' : 'it'); if (!w) return null;
+    const original = !!(m[2] || m[4]);
+    return { do: 'stats', ...w, set: { [(m[3] || m[5]).toLowerCase()]: original ? 'doubleOriginal' : 'double' }, until: thisTurn };
   }
   // "halve its ATK", "its ATK is halved"
   if ((m = body.match(/^(?:halve (its|that target's|this card's) (ATK|DEF)|(its|that target's|this card's) (ATK|DEF) is halved)$/i))) {
@@ -1942,6 +1949,12 @@ function parseActionsRead(card) {
   // Graveyard to Special Summon this card" (Yellow Baboon): "send ... to the GY; destroy ...".
   text = text.replace(/(\b[Yy]ou can )send (\d+|an?|one|two) ([^.;:]+?) to the (?:GY|Graveyard) to (destroy|Special Summon|inflict|draw) /g, '$1send $2 $3 to the GY; $4 ')
     .replace(/(\b[Yy]ou can )(?:remove from play|banish) (\d+|an?|one|two) ([^.;:]+? in your (?:GY|Graveyard)) to (destroy|Special Summon|inflict|draw) /g, '$1banish $2 $3; $4 ');
+  // Shrink: "its original ATK becomes halved" is "its ATK becomes half its original ATK";
+  // Adhesion Trap Hole: "Halve that monster(s)'s original ATK" (it lasts).
+  text = text.replace(/\b(its|that target's|that monster's|this card's) original (ATK|DEF) becomes halved\b/g, '$1 $2 becomes half its original $2')
+    .replace(/\b([Hh])alve (that monster(?:\(s\))? ?'s|its|their|that target's) original (ATK|DEF)\b/g, (all, h, who, st) => `${h === 'H' ? 'Its' : 'its'} ${st} becomes half its original ${st}`)
+    // Karate Man: "You can double the original ATK of this card once per turn."
+    .replace(/^You can double the original ATK of this card once per turn\./m, 'Once per turn: You can double the original ATK of this card.');
   // Inferno Fire Blast: "Target 1 "Red-Eyes B. Dragon" in your Monster Zone" is one you control.
   text = text.replace(/\b([Tt]arget (?:1|a|an|one) (?:face-up )?(?:"[^"]+"|[A-Z][\w-]* monster|monster)) in your Monster Zone\b/g, '$1 you control');
   // Another monster destroyed (OTHER_DESTROYED): "that monster", "the destroyed monster" is it.
@@ -2568,7 +2581,7 @@ function describePlain(step) {
   }
   if (step.do === 'stats') {
     const whom = step.pick ? `${describeWhich(step.pick)} ${describeFrom(step.pick)}` : 'this card';
-    const half = (v) => (v === 'half' ? 'half its current' : v === 'double' ? 'double its current' : v === 'halfOriginal' ? 'half its original' : v);
+    const half = (v) => (v === 'half' ? 'half its current' : v === 'double' ? 'double its current' : v === 'halfOriginal' ? 'half its original' : v === 'doubleOriginal' ? 'double its original' : v);
     const change = step.set
       ? Object.entries(step.set).map(([k, v]) => `${k.toUpperCase()} becomes ${half(v)}${typeof v === 'string' ? ` ${k.toUpperCase()}` : ''}`).join(', ')
       : [step.atk && step.def && step.atk === step.def ? `${step.atk > 0 ? 'gains' : 'loses'} ${Math.abs(step.atk)} ATK and DEF`
@@ -2849,7 +2862,7 @@ function changeStats(card, step, turn) {
   const when = step.until ? (turn || true) : null;
   if (step.set) {
     const now = (k) => statNow(card, k, when);
-    const value = (k, v) => (v === 'half' ? Math.ceil(now(k) / 2) : v === 'double' ? now(k) * 2 : v === 'halfOriginal' ? Math.ceil((Number(card[k]) || 0) / 2) : Number(v) || 0);
+    const value = (k, v) => (v === 'half' ? Math.ceil(now(k) / 2) : v === 'double' ? now(k) * 2 : v === 'halfOriginal' ? Math.ceil((Number(card[k]) || 0) / 2) : v === 'doubleOriginal' ? Math.max(0, Number(card[k]) || 0) * 2 : Number(v) || 0);
     const set = { ...(card.setStats || {}), turn: when };
     for (const [k, v] of Object.entries(step.set)) set[k] = value(k, v);
     return { ...card, setStats: set };
