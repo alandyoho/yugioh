@@ -54,7 +54,7 @@ import { upkeepOf } from '../shared/upkeep.js';
 import { parseActions, describeStep, endPhaseReturn } from '../shared/card-actions.js';
 import { counterRules, lpRules, ownCounterRules, counterLimitRule, PICKS_UP_COUNTERS, counterWinAt } from '../shared/counters.js';
 import { FUTURE_FUSION } from '../shared/special-flips.js';
-import { isRitualMonster } from '../shared/rituals.js';
+import { isRitualMonster, WHOLE_TRIBUTE } from '../shared/rituals.js';
 // An Equip Spell, or a Spell/Trap/monster that equips itself to a monster (D - Shield, Morphtronic
 // Repair Unit): its "the equipped monster" rules apply while it's equipped (card.equippedTo).
 const equipper = (card) => card.race === 'Equip' || /\bequip (?:it|this card|that (?:target|monster)) (?:to|with)\b|\band equip it with this card\b|\bequip it with this card\b/i.test(String(card.desc || ''));
@@ -195,6 +195,7 @@ export function coverageOf(card) {
   if (GIVE_UP_DRAW.test(desc)) handled.push('The duel screen offers it instead of the normal draw');
   if (SIMOCHI.test(desc)) handled.push("Your opponent's LP gains become damage while it's face-up");
   if (SPELL_SHIELD.test(desc)) handled.push("Your opponent's Spells that target it do nothing to it");
+  if (WHOLE_TRIBUTE.test(desc)) handled.push('Can be the whole Tribute for a Ritual Summon');
   if (SHIELD_SENTENCE.test(desc)) handled.push('Spells or Traps that target it do nothing to it (and are destroyed)');
   if (DIE_SHIELD.test(desc)) handled.push("Rolls a die when your opponent's effect targets it");
   for (const [re] of BANISH_LOCKS) if (re.test(desc)) handled.push("Stops cards being banished while it's face-up");
@@ -275,6 +276,8 @@ export function coverageOf(card) {
     if (counterRules(piece).length || lpRules(piece).length || upkeepOf(piece)) return true;
     { const own = ownCounterRules(piece); if (own.onActivate || own.destroyWhenEmpty || counterLimitRule(piece)) return true; }
     if (PICKS_UP_COUNTERS.test(s)) return true;
+    // shared/rituals.js ritualProblems: Ritual Raven as the entire Tribute.
+    if (/^If you Ritual Summon (?:an? )?[A-Z]+ Ritual Monster, this 1 card can be used as the entire Tribute\.?$/.test(s)) return true;
     // triggers.js battleNegator: the graveyard effects of a monster destroyed by battle with it don't go off.
     if (/^Negate the effects of (?:an opponent's monster|(?:your )?opponent's monsters|monsters|Effect Monsters) destroyed by battle with (?:this card|[A-Z][\w-]*(?:-Type)? monsters you control|the equipped monster)(?: \(including in the (?:GY|Graveyard)\))?\.?$/i.test(s)) return true;
     // Vennominaga, Number 88: the server ends the duel (src/duel.js counterWinners).
