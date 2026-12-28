@@ -134,6 +134,10 @@ test('"If you control ..." conditions are checked when the effect is used', asyn
   const gale = { id: 'g2', name: 'Blackwing - Gale the Whirlwind', exists: true, type: 'Tuner Monster' };
   assert.ok(boardNeedsProblem(g, mk({ 1: gale }), mk(), { id: 'g1' }), 'another Gale does not count');
   assert.equal(boardNeedsProblem(g, mk({ 1: { id: 'b', name: 'Blackwing - Bora the Spear', exists: true, type: 'Effect Monster' } }), mk(), { id: 'g1' }), null);
+  // Two archetypes ("Photon" or "Galaxy") are read, and checked.
   const [x] = parseActions({ id: 33, name: 'X', type: 'Spell Card', race: 'Normal', desc: 'If you control a Level 5 or higher "Photon" or "Galaxy" monster: Draw 1 card.' }).effects;
-  assert.ok(x.note, 'an unread condition is kept for the player');
+  assert.ok(boardNeedsProblem(x, mk({ 1: { id: 'p', name: 'Photon Thrasher', exists: true, type: 'Effect Monster', level: 4 } }), mk(), { id: 'z' }), 'Level 4 does not count');
+  assert.equal(boardNeedsProblem(x, mk({ 1: { id: 'p', name: 'Galaxy Knight', exists: true, type: 'Effect Monster', level: 8 } }), mk(), { id: 'z' }), null);
+  const [y] = parseActions({ id: 34, name: 'Y', type: 'Spell Card', race: 'Normal', desc: 'If you control a monster that was Summoned by the effect of a Trap Card: Draw 1 card.' }).effects;
+  assert.ok(!y || y.note, 'an unread condition is kept for the player');
 });

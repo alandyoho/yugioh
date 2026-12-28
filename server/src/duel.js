@@ -33,6 +33,7 @@
 // adds the coin toss, the log and the result.
 
 import { hasExodia } from '../shared/special-flips.js';
+import { counterWinners } from '../shared/counters.js';
 
 export const PHASES = ['draw', 'standby', 'main1', 'battle', 'main2', 'end'];
 export const PHASE_NAMES = { draw: 'Draw Phase', standby: 'Standby Phase', main1: 'Main Phase 1', battle: 'Battle Phase', main2: 'Main Phase 2', end: 'End Phase' };
@@ -339,6 +340,10 @@ function decideResult(room, duel) {
   const exodia = [['hostBoard', room.host], ['guestBoard', room.opponent]].filter(([board]) => hasExodia(room[board] && room[board].hand)).map(([, user]) => user);
   if (exodia.length === 2) return { winner: null, loser: null, reason: 'Both players have all five pieces of Exodia' };
   if (exodia.length === 1) return { winner: exodia[0], loser: other(exodia[0]), reason: `${exodia[0]} has all five pieces of Exodia the Forbidden One` };
+  // Vennominaga, Number 88: "When 3 ... Counters are on this card, you win the Duel."
+  const byCounters = counterWinners(room);
+  if (byCounters.length === 2) return { winner: null, loser: null, reason: 'Both players won by counters at once' };
+  if (byCounters.length === 1) return { winner: byCounters[0], loser: other(byCounters[0]), reason: `${byCounters[0]}'s card has enough counters to win the Duel` };
   const lp = (board) => (room[board] && typeof room[board].lifePoints === 'number' ? room[board].lifePoints : 1);
   const hostOut = lp('hostBoard') <= 0;
   const guestOut = lp('guestBoard') <= 0;

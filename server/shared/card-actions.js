@@ -111,7 +111,8 @@ export function parseCount(raw) {
   // Buster Blader: "Dragon monster your opponent controls or is in their GY".
   { const both = text.match(/^(.+?) (your opponent controls|you control) or (?:is |are )?in (their|your opponent's|your) (?:GY|Graveyard)$/i);
     if (both) { const a = parseCount(`${both[1]} ${both[2]}`); const b = parseCount(`${both[1]} in ${/your$/i.test(both[3]) ? 'your' : "your opponent's"} GY`); if (a && b && a.places && b.places) return { ...a, places: [...a.places, ...b.places], text }; } }
-  if (/^(?:[A-Z][\w'-]*(?:[ -][A-Z][\w'-]*)? )?Counters? on (?:it|this card)$/i.test(text)) return { self: 'counters', text };
+  // Shien's Dojo: "Bushido Counters on this card"; Arcane Barrier: "Spell Counter that was on this card".
+  if (/^(?:[A-Z][\w'-]*(?:[ -][A-Z][\w'-]*)? )?Counters? (?:on|(?:that (?:was|were) )on) (?:it|this card)$/i.test(text)) return { self: 'counters', text };
   // Wave-Motion Cannon: the server keeps the count on the card (shared/countdowns.js standbysPassed).
   if (/^(?:of )?your Standby Phases? that (?:have|has) passed since this card was activated$/i.test(text)) return { self: 'standbys', text };
   // Soul Charge: "for each monster Special Summoned by this effect": the cards the step before moved.
@@ -145,11 +146,14 @@ const fieldZonesOf = (filter) => (filter.kind === 'monster' ? ['monsters'] : fil
 export function countOf(spec, { mine, theirs, self, moved = 0 } = {}) {
   if (!spec) return 0;
   if (spec.moved) return moved;
-  if (spec.self === 'materials') return ((self && self.xyzMaterials) || []).length;
-  if (spec.self === 'counters') return Number((self && self.counters) || 0);
-  if (spec.self === 'standbys') return Number((self && self.standbysPassed) || 0);
+  // self is the card itself, or where it is ({ zone, index, card }) as the duel screen and bot pass it,
+  // taken when the effect started: "the counters that were on this card" after it's sent as a cost.
+  const own = self && self.card && !self.desc ? self.card : self;
+  if (spec.self === 'materials') return ((own && own.xyzMaterials) || []).length;
+  if (spec.self === 'counters') return Number((own && own.counters) || 0);
+  if (spec.self === 'standbys') return Number((own && own.standbysPassed) || 0);
   // Fortune Lady Dark: "its Level x 400".
-  if (spec.self === 'level') return Number((self && (self.levelNow || self.level)) || 0);
+  if (spec.self === 'level') return Number((own && (own.levelNow || own.level)) || 0);
   // Maha Vailo: "for each Equip Card equipped to this card".
   if (spec.self === 'equips') {
     let k = 0;
@@ -233,6 +237,8 @@ export function parseWhich(text) {
   take(/ Set (?=Spells?\b|Traps?\b|Spell\/Traps?\b|cards?\b)/, () => { f.faceDown = true; });
   // A bare quoted name is that card ('add 1 "Polymerization"': not Super Polymerization). An
   // archetype is followed by what kind of card ('1 "HERO" monster', '"Frog" monsters').
+  // Shien's Dojo: '1 "Six Samurai" or "Shien" Effect Monster': either archetype.
+  take(/ "([^"]+)" or "([^"]+)" (?=(?:[A-Z][\w-]*(?:-Type)? ){0,3}(?:cards?|monsters?|Monsters?|Spells?|Traps?|Spell\/Traps?|Tuners?)\b)/, (m) => { f.anyOf = [{ named: m[1] }, { named: m[2] }]; });
   take(/ "([^"]+)" /, (m) => {
     f.named = m[1];
     const after = t.slice(t.indexOf(m[0]) + m[0].length);
@@ -391,6 +397,8 @@ const PLACES = [
   [/\bon the field or in (?:either player's|either) (?:GY|Graveyard)\b/i, ['field', 'graveyard'], 'either'],
   [/\bfrom your Extra Deck\b/i, ['extraDeck'], 'mine'],
   [/\bfrom your Deck\b/i, ['deck'], 'mine'],
+  // Shien's Dojo: "from your Main Deck" is the Deck.
+  [/\bfrom your Main Deck\b/i, ['deck'], 'mine'],
   [/\bfrom your hand\b|\bin your hand\b/i, ['hand'], 'mine'],
   // Confiscation and the like, after "look at your opponent's hand": a card the player chooses.
   [/\bfrom (?:your opponent's|their) hand\b|\bin (?:your opponent's|their) hand\b/i, ['hand'], 'theirs'],
@@ -794,7 +802,7 @@ function plainClause(c, target) {
   // your side when the effect resolves (withCount).
   if ((m = c.match(/^(.+?),? whose Level is (?:less than or )?equal to(?: or less than)? the (?:total )?number of (.+?)$/i)) && /less than/i.test(c)) {
     const per = parseCount(m[2]);
-    const step = per && per.places && per.places.every((p) => p.side === 'mine') && plainClause(m[1], target);
+    const step = per && ((per.places && per.places.every((p) => p.side === 'mine')) || per.self === 'counters') && plainClause(m[1], target);
     return step && !Array.isArray(step) && step.pick && step.do === 'move' ? { ...step, pick: { ...step.pick, levelMaxOf: per } } : null;
   }
   // "Special Summon 1 Spellcaster monster from your hand or GY whose Level is equal to the number
@@ -1464,6 +1472,10 @@ const splitClauses = (s) => s
   // Cyber Dragon Drei: 'target 1 "Cyber Dragon" you control' (a name with no "monster" after it).
   .replace(/\b(target (?:1|one) "[^"]+")(?= (?:you control|your opponent controls|on the field)\b)/gi, '$1 monster')
   .replace(/\b(?:send your entire hand to the (?:GY|Graveyard)|discard your entire hand)(?:\s*\(min\. 1\))?/gi, 'Send all cards in your hand to the GY')
+  // Legendary Flame Lord: "Remove 3 Spell Counters from this card to destroy all monsters on the
+  // field"; Anti-Spell: "Remove 2 Spell Counters on your side of the field to negate ...": the cost first.
+  .replace(/^((?:⟦may⟧\s*)?(?:you can )?remove (?:\d+|an?|one|two|three|four|five) (?:[\w'-]+ )?Counters?) on your side of the field\b/i, '$1 from your side of the field')
+  .replace(/^((?:⟦may⟧\s*)?(?:you can )?remove (?:\d+|an?|one|two|three|four|five) (?:[\w'-]+ )?Counters? from (?:this card|it|your side of the field|your field|anywhere on the field|a card you control)) to (?=(?:destroy|draw|special summon|negate|add|inflict|target|banish|send|return|gain|change|make|increase|decrease|have)\b)/i, '$1; ')
   .replace(/,\s+to target\s+|(?<=\bmaterials? you control)\s+to target\s+|\s+to target\s+(?=(?:\d|an?|one|two|three|up to)\s)/i, '; target ')
   // Daigusto Phoenix: "detach 1 Xyz Material from this card to target 1 face-up WIND monster";
   // Ice Princess Zereort: "detach 1 Xyz Material from this card, then target 1 face-up monster".
@@ -3189,6 +3201,7 @@ function describeWhich(pick) {
   if (f.defensePosition) words.push('Defense Position');
   if (f.attackPosition) words.push('Attack Position');
   if (f.anyOf && f.anyOf.some((one) => one.notAttribute)) words.push(`face-down and non-${f.anyOf.find((one) => one.notAttribute).notAttribute}`);
+  else if (f.anyOf && f.anyOf.every((one) => one.named)) words.push(f.anyOf.map((one) => `"${one.named}"`).join(' or '));
   else if (f.anyOf && !f.anyOf.every((one) => one.kind)) words.push(f.anyOf.map((one) => one.attribute || one.race).join(' and/or '));
   if (f.attribute) words.push(f.attribute);
   if (f.race) words.push(f.race);
@@ -4096,7 +4109,7 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   }
   // "whose Level is equal to the number of Spell Counters you removed" (Magical Exemplar).
   if (step && step.pick && step.pick.levelOfRemoved) step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, level: Number(lastMoved) || -1 } } };
-  if (step && step.pick && step.pick.levelMaxOf) step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, levelMax: countOf(step.pick.levelMaxOf, { mine }) } } };
+  if (step && step.pick && step.pick.levelMaxOf) step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, levelMax: countOf(step.pick.levelMaxOf, { mine, self }) } } };
   // "the same Attribute that the sent monster had" (Mask Change): the card chosen before.
   if (step && step.pick && step.pick.attributeOfLast) {
     const before = lastPicks[0] && lastPicks[0].card;

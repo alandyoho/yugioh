@@ -28,19 +28,41 @@ export function counterKind(card) {
 //   by: 'any' | 'opponent' | 'me' (whose card, move or draw it is, from the counter card's side)
 //   named: an archetype or name the card's name must contain; race: its Type
 const cache = new Map();
+// Vennominaga, Number 88: "When 3 Hyper-Venom Counters are on this card, you win the Duel." The
+// number of counters that wins, or null.
+export function counterWinAt(card) {
+  const m = String((card && card.desc) || '').match(/When (\d+) [\w'-]+(?: [\w'-]+)? Counters are on this card, you win the Duel/i);
+  return m ? Number(m[1]) : null;
+}
+
+// Who wins by counters on this board pair: [usernames].
+export function counterWinners(room) {
+  const out = [];
+  for (const [board, user] of [['hostBoard', room.host], ['guestBoard', room.opponent]]) {
+    const b = room[board] || {};
+    for (const row of ['m1', 'st']) for (const slot of b[row] || []) {
+      const c = on(slot);
+      const need = c && !c.set && counterWinAt(c);
+      if (need && Number(c.counters || 0) >= need && !out.includes(user)) out.push(user);
+    }
+  }
+  return out;
+}
+
 export function counterRules(card) {
   const desc = String((card && card.desc) || '');
   if (!/counter/i.test(desc)) return [];
   const key = `${card.id}|${desc.length}`;
   if (cache.has(key)) return cache.get(key);
   const rules = [];
-  const place = `place (\\d|an?|one|two) (?:${KIND}|(counters?)) on (?:this card|it)`;
+  const place = `(?:place|put) (\\d|an?|one|two) (?:${KIND}|(counters?)) on (?:this card|it)`;
   const kindOf = (m, i) => m[i] || '';
   const count = (x) => NUMBERS[String(x).toLowerCase()];
   for (const sentence of desc.split(/(?<=\.)\s+|\n+/)) {
     let m;
     const t = sentence.replace(/\(s\)/g, '').replace(/-Type\b/g, '');
-    if ((m = t.match(new RegExp(`^Each time (?:a|an|your opponent activates a|you activate a) (?:"([^"]+)" )?Spell Card(?: is activated)?(?: by your opponent)?, (?:immediately after it resolves, )?${place}`, 'i')))) {
+    // Legendary Flame Lord: "Each time you or your opponent activates 1 Spell Card, put 1 Spell Counter on this card."
+    if ((m = t.match(new RegExp(`^Each time (?:a|an|your opponent activates (?:a|1)|you activate (?:a|1)|you or your opponent activates (?:a|1)) (?:"([^"]+)" )?Spell Card(?: is activated)?(?: by your opponent)?, (?:immediately after it resolves, )?${place}`, 'i')))) {
       const by = /your opponent activates|by your opponent/i.test(t) ? 'opponent' : /you activate/i.test(t) ? 'me' : 'any';
       rules.push({ on: 'spell', by, named: m[1] || null, n: count(m[2]), kind: kindOf(m, 3) });
     } else if ((m = t.match(new RegExp(`^Each time (?:a|an) (?:face-up )?(?:"([^"]+)" )?([A-Z][a-z]+(?: [A-Z][a-z]+)? )?monsters? (?:is|are) (Normal or Special|Normal|Special)? ?Summoned(?: or Set|\\/Set)?, ${place}`, 'i')))) {
