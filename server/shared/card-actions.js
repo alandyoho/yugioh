@@ -72,7 +72,7 @@ const SLOTS = [1, 2, 3, 4, 5];
 const COUNT_PLACES = [
   [/ on the field and in (?:the|either player's|both) (?:GYs?|Graveyards?)$/i, [['monsters', 'mine'], ['monsters', 'theirs'], ['graveyard', 'mine'], ['graveyard', 'theirs']]],
   [/ in (?:either player's|the|both players'|each player's|any) (?:GYs?|Graveyards?)$| in either (?:GY|Graveyard)$/i, [['graveyard', 'mine'], ['graveyard', 'theirs']]],
-  [/ in your opponent's (?:GY|Graveyard)$/i, [['graveyard', 'theirs']]],
+  [/ in (?:your opponent's|their) (?:GY|Graveyard)$/i, [['graveyard', 'theirs']]],
   [/ in your (?:GY|Graveyard)$/i, [['graveyard', 'mine']]],
   [/ in your opponent's hand$| in their hand$/i, [['hand', 'theirs']]],
   [/ in your hand$/i, [['hand', 'mine']]],
@@ -114,6 +114,10 @@ export function parseCount(raw) {
   if (/^(?:monster|card)s? (?:Special Summoned|destroyed|banished|returned|sent to the (?:GY|Graveyard)) by this effect$/i.test(text)) return { moved: true, text };
   // Emergency Provisions: "for each card sent to the Graveyard this way"; "for each card discarded".
   if (/^(?:monster|card)s? (?:sent to the (?:GY|Graveyard)|discarded|destroyed|banished|returned)(?: (?:this way|by this effect))?$/i.test(text)) return { moved: true, text };
+  // Full Salvo: "for each card you sent to the Graveyard by this effect"; Token Feastevil: "for each
+  // Token destroyed"; Metaion: "for each card returned to the hand"; Magical Thorn-like "for each
+  // card that was discarded".
+  if (/^(?:monster|card|Token)s? (?:(?:you|that (?:was|were)) )?(?:sent to the (?:GY|Graveyard)|discarded(?: to the (?:GY|Graveyard))?|destroyed|banished|returned(?: to the (?:hand|Deck))?)(?: (?:this way|by this effect))?$/i.test(text)) return { moved: true, text };
   let except = null;
   const ex = text.match(/,?\s+except\s+"([^"]+)"$/);
   if (ex) { except = ex[1]; text = text.slice(0, ex.index).trim(); }
@@ -671,7 +675,9 @@ function plainClause(c, target) {
   if (/^end the Battle Phase$/i.test(c)) return { do: 'endBattle' };
   // Don Zaloog, Dark Scorpion - Cliff: "send the top 2 cards of their Deck to the GY". The server
   // mills the opponent's stored Deck (board.returning: [{ mill: n }], duelDecks.js settleReturns).
-  if ((m = c.match(/^(?:send|mill) the top (\d+|two|three|four|five|card) (?:cards? )?of (?:their|your opponent's) Deck to the (?:GY|Graveyard)$/i))) {
+  if ((m = c.match(/^(?:send|mill) the top (\d+|two|three|four|five|card) (?:cards? )?of (?:their|your opponent's) Deck to the (?:GY|Graveyard)$/i))
+    || (m = c.match(/^send (\d+|one|two|three) cards? from the top of (?:their|your opponent's) Deck to the (?:GY|Graveyard)$/i))) {
+    if (/^one$/i.test(m[1])) m[1] = 'card';
     return { do: 'millTheirs', n: m[1].toLowerCase() === 'card' ? 1 : NUMBERS[m[1].toLowerCase()] || Number(m[1]) };
   }
   // Phantom Fortress Enterblathnir: "Banish the top card of your opponent's Deck, face-up".
@@ -689,7 +695,8 @@ function plainClause(c, target) {
   if (!/^(?:this card|it) gains \d+ (?:ATK|DEF)/i.test(c) && (m = c.match(/^(.+?) for (?:each|every) (.+)$/i))) {
     const per = parseCount(m[2]);
     const step = per && plainClause(m[1], target);
-    if (!step || Array.isArray(step) || !(step.do === 'draw' || (step.do === 'lp' && typeof step.amount === 'number'))) return null;
+    // Shield Worm, Malice Ascendant: a mill of the opponent's Deck, counted too.
+    if (!step || Array.isArray(step) || !(step.do === 'draw' || step.do === 'millTheirs' || (step.do === 'lp' && typeof step.amount === 'number'))) return null;
     return { ...step, per };
   }
   // "inflict damage to your opponent equal to the destroyed monster's ATK" in a battle effect.
@@ -2601,6 +2608,13 @@ function parseActionsRead(card) {
     // resolve this effect." (effect.ownNeeds, checked by ownNeedsProblem).
     // Destiny HERO - Defender: "This card must be in face-up Defense Position to activate and to
     // resolve this effect." (effect.ownNeeds.faceUpDefense).
+    // Shield Worm: "... Change this card to Defense Position. Then, send 1 card from the top of your
+    // opponent's Deck to the Graveyard for each ..."; Numinous Healer: "... Also, gain 500 LP for
+    // each ...": more steps of the effect before.
+    if ((z = plain.match(/^(?:Then|Also), (.+?)\.?$/)) && madeBefore && madeBefore.steps && !/[:;]/.test(z[1])) {
+      const step = clause(z[1], null);
+      if (step && addSteps(madeBefore.steps, step, null)) { previous = madeBefore; continue; }
+    }
     if (/^This card must be in face-up Defense Position to activate and to resolve this effect\.?$/i.test(plain) && madeBefore) {
       madeBefore.ownNeeds = { ...(madeBefore.ownNeeds || {}), faceUpDefense: true };
       previous = madeBefore;
@@ -2995,7 +3009,7 @@ function describeStepOnly(step) {
   if (step.do === 'endBattle') return 'End the Battle Phase';
   if (step.do === 'bonusNormal') return `Get 1 more Normal Summon this turn, for a "${step.name}" monster${step.except ? ` other than "${step.except}"` : ''}`;
   if (step.do === 'drawTheirs') return `Your opponent draws ${plural(step.n, 'card')}`;
-  if (step.do === 'millTheirs') return `${step.to === 'banished' ? 'Banish' : 'Send'} the top ${step.n} card${step.n === 1 ? '' : 's'} of your opponent's Deck${step.to === 'banished' ? '' : ' to the graveyard'}`;
+  if (step.do === 'millTheirs') return `${step.to === 'banished' ? 'Banish' : 'Send'} the top ${step.n} card${step.n === 1 ? '' : 's'} of your opponent's Deck${step.to === 'banished' ? '' : ' to the graveyard'}${step.per ? ` for each ${step.per.text}` : ''}`;
   const s = describePlain(step);
   if (step.pick && step.pick.notSelf) return `${s}, except this card`;
   return step.pick && step.pick.filter && step.pick.filter.except ? `${s}, except "${step.pick.filter.except}"` : s;
