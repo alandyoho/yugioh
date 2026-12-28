@@ -84,3 +84,15 @@ test('the Charmers: control lasts while this card is face-up', async () => {
   assert.ok(!back.hostBoard.m1.some((s) => s && s.id === 'f'));
   assert.ok(back.guestBoard.m1.some((s) => s && s.id === 'f' && s.controlWhile === undefined), 'back to its owner');
 });
+
+test("your opponent's hand: their choice of discard, random destroy, return all, look", () => {
+  const steps = (desc) => parseActions({ id: 8, name: 'X', type: 'Spell Card', race: 'Normal', desc }).effects[0].steps;
+  const [d] = steps('Your opponent discards 1 card.');
+  assert.equal(d.pick.side, 'theirs');
+  assert.equal(d.pick.theirChoice, true);
+  assert.equal(d.to, 'graveyard');
+  const [r] = steps("You can discard 1 card; destroy 1 random card in your opponent's hand.").slice(1);
+  assert.equal(r.pick.random, true);
+  assert.equal(steps("Return all cards in your opponent's hand to the Deck.")[0].to, 'deck');
+  assert.equal(steps("Look at your opponent's hand.")[0].do, 'look');
+});

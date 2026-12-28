@@ -1074,6 +1074,22 @@ function plainClause(c, target) {
     return pick && pick.side === 'mine' && pick.from.every((z) => ['deck', 'graveyard', 'banished'].includes(z)) ? { do: 'move', pick, to: 'hand' } : null;
   }
   // "Send 1 monster from your Deck to the GY"
+  // Ceruli, Dangerous Machine Type-6, Number 85: "Your opponent (must) discard(s) 1 card": they choose
+  // which, on their screen or by the bot (pick.theirChoice: duel.pendingChoice kind 'discard'); with
+  // no answer in time, at random.
+  if ((m = c.match(/^(?:your opponent|they) (?:must )?discards? (\d|an?|one|two|three) cards?(?: of their choice)?(?: from their hand)?$/i))) {
+    return { do: 'move', pick: { from: ['hand'], side: 'theirs', filter: {}, n: NUMBERS[m[1].toLowerCase()] || Number(m[1]) || 1, all: false, upTo: false, theirChoice: true }, to: 'graveyard' };
+  }
+  // Elemental HERO Aqua Neos, Marine Neos: "destroy 1 random card in your opponent's hand".
+  if ((m = c.match(/^destroy (\d|an?|one|two) random cards? in (?:their|your opponent's) hand$/i))) {
+    return { do: 'move', pick: { from: ['hand'], side: 'theirs', filter: {}, n: NUMBERS[m[1].toLowerCase()] || Number(m[1]) || 1, all: false, upTo: false, random: true }, to: 'graveyard', destroy: true };
+  }
+  // Psi-Impulse: "Return all cards in your opponent's hand to the Deck" (shuffled in).
+  if (/^return all cards in (?:their|your opponent's) hand to the Deck$/i.test(c)) {
+    return { do: 'move', pick: { from: ['hand'], side: 'theirs', filter: { kind: 'card' }, n: 1, all: true, upTo: false }, to: 'deck' };
+  }
+  // Fengsheng Mirror, Mind Haxorz: "Look at your opponent's hand": it's shown to you (pick.reveal).
+  if (/^look at (?:their|your opponent's) hand$/i.test(c)) return { do: 'look', pick: { from: ['hand'], side: 'theirs', filter: {}, n: 1, all: true, upTo: false } };
   // Evilswarm Ouroboros: "Send 1 random card from your opponent's hand to the Graveyard": chosen at random.
   if ((m = c.match(/^send (\d|an?|one|two) random cards? from (?:their|your opponent's) hand to the (?:GY|Graveyard)$/i))) {
     return { do: 'move', pick: { from: ['hand'], side: 'theirs', filter: {}, n: NUMBERS[m[1].toLowerCase()] || Number(m[1]) || 1, all: false, upTo: false, random: true }, to: 'graveyard' };
@@ -1504,6 +1520,10 @@ const splitClauses = (s) => s
   // field"; Anti-Spell: "Remove 2 Spell Counters on your side of the field to negate ...": the cost first.
   .replace(/^((?:⟦may⟧\s*)?(?:you can )?remove (?:\d+|an?|one|two|three|four|five) (?:[\w'-]+ )?Counters?) on your side of the field\b/i, '$1 from your side of the field')
   .replace(/^((?:⟦may⟧\s*)?(?:you can )?remove (?:\d+|an?|one|two|three|four|five) (?:[\w'-]+ )?Counters? from (?:this card|it|your side of the field|your field|anywhere on the field|a card you control)) to (?=(?:destroy|draw|special summon|negate|add|inflict|target|banish|send|return|gain|change|make|increase|decrease|have)\b)/i, '$1; ')
+  // Ally of Justice Decisive Armor: "look at your opponent's hand and send all LIGHT monsters in their
+  // hand to the Graveyard": the look, then the rest (their hand is shown with what's chosen from it).
+  .replace(/^((?:⟦may⟧\s*)?(?:you can )?)look at (?:their|your opponent's) hand,? (?:and|then) (?=(?:send|discard|banish|destroy|shuffle|return)\b)/i, "$1look at your opponent's hand; ")
+  .replace(/\b(all|\d) ([^;]*?) in their hand\b/gi, "$1 $2 in your opponent's hand")
   // Multiply: 'Tribute 1 face-up "Kuriboh"' (a monster you control is face-up).
   .replace(/\b(Tribute (?:1|one|2|two)) face-up ("[^"]+")(?! (?:monsters?|cards?|Monsters?)\b)/gi, '$1 $2')
   .replace(/,\s+to target\s+|(?<=\bmaterials? you control)\s+to target\s+|\s+to target\s+(?=(?:\d|an?|one|two|three|up to)\s)/i, '; target ')
@@ -3297,6 +3317,8 @@ function describeFrom(pick) {
   return `from ${whose} ${zones.join(' or ')}`;
 }
 function describeStepOnly(step) {
+  if (step.do === 'look') return "Look at your opponent's hand";
+  if (step.pick && step.pick.theirChoice) return `Your opponent discards ${plural(step.pick.n || 1, 'card')} of their choice`;
   if (step.do === 'noAttackWhile') return `${describeWhich(step.pick)} ${describeFrom(step.pick)} can't attack while it's on the field`;
   if (step.do === 'lp' && step.ofAll) return `${step.who === 'me' ? 'Take' : 'Your opponent takes'} damage equal to ${step.half ? 'half ' : ''}the total ATK of the destroyed monsters`;
   if (step.do === 'protect') return `${step.pick && step.pick.self ? 'This card' : `${describeWhich(step.pick)} ${describeFrom(step.pick)}`} can't be destroyed by ${[step.battle && 'battle', step.effects && 'card effects'].filter(Boolean).join(' or ')} this turn`;
