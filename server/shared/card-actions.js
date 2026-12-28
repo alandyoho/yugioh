@@ -1074,6 +1074,8 @@ function plainClause(c, target) {
   if ((m = c.match(/^(?:you )?lose (\d+) (?:LP|Life Points)$/i))) return { do: 'lp', who: 'me', amount: -Number(m[1]) };
   if ((m = c.match(/^(?:pay|activate (?:this card )?by paying) (\d+) (?:LP|Life Points)$/i))) return { do: 'lp', who: 'me', amount: -Number(m[1]), cost: true };
   if (/^pay half your (?:LP|Life Points)$/i.test(c)) return { do: 'lp', who: 'me', amount: 'half', cost: true };
+  // Number 85: Crazy Box: "Halve your Life Points" (a result, not a cost).
+  if (/^halve your (?:LP|Life Points)$/i.test(c)) return { do: 'lp', who: 'me', amount: 'half' };
   // "Add 1 X from your Deck to your hand"
   if ((m = c.match(/^add (.+?) to your hand$/i))) {
     // Gem-Knight Fusion, Kuriphoton: "add this card (from your GY) to your hand" from where it is.
@@ -1417,6 +1419,12 @@ function plainClause(c, target) {
   if ((m = c.match(/^negate the effects of (all (?:other )?face-up (?:Effect |Xyz |Synchro |Fusion |Ritual )?Monsters (?:your opponent controls|you control|on the field))(,? until the end of this turn)?$/i))) {
     const which = pickOf(m[1]);
     return which && which.all && which.from.every((z) => z === 'monsters') ? { do: 'negate', pick: { ...which, filter: { ...which.filter, faceUp: true } }, untilEndOfTurn: !!m[2] } : null;
+  }
+  // Number 85: Crazy Box: "Negate the effects of 1 face-up card on the field until the end of this
+  // turn" (no target: chosen as it resolves).
+  if ((m = c.match(/^negate the effects of (1 face-up (?:card|monster|Spell\/Trap|Spell|Trap)(?: Card)? (?:on the field|your opponent controls|you control))(,? until the end of this turn)?$/i))) {
+    const which = pickOf(m[1]);
+    return which && !which.all && which.n === 1 && which.from.every((z) => z === 'monsters' || z === 'spelltraps') ? { do: 'negate', pick: { ...which, filter: { ...which.filter, faceUp: true } }, untilEndOfTurn: !!m[2] } : null;
   }
   // Divine Dragon Knight Felgrand: "this turn, its effects are negated" (until the end of this turn).
   if (/^this turn, (?:its|that target's|that monster's) effects are negated$/i.test(c)) {
@@ -3464,7 +3472,7 @@ function describeSimple(step) {
   if (step.do === 'mill') return `Send the top ${plural(step.n, 'card')} of your Deck to the graveyard`;
   if (step.do === 'lp') {
     if (step.amount === 'toLeave') return `Pay LP until you have ${step.keep} left${step.gainSelf ? '; this card gains that much ATK/DEF' : ''}`;
-    if (step.amount === 'half') return 'Pay half your LP';
+    if (step.amount === 'half') return step.cost ? 'Pay half your LP' : 'Halve your LP';
     if (step.who === 'controllerOfLast') return `Inflict ${-step.amount} damage to its controller`;
     const who = step.who === 'me' ? 'You' : 'Your opponent';
     return step.amount >= 0 ? `${who} ${step.who === 'me' ? 'gain' : 'gains'} ${step.amount} LP` : step.who === 'opponent' ? `Inflict ${-step.amount} damage to your opponent` : !step.cost ? `You lose ${-step.amount} LP` : `Pay ${-step.amount} LP`;

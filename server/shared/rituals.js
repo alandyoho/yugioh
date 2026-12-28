@@ -36,12 +36,13 @@ export function findRitualSpell(monster, hand = [], st = []) {
 export function ritualRequirement(spell, monster) {
     const level = Number(monster && monster.level) || 0
     const desc = (spell && spell.desc) || ""
-    if (/Levels? (?:exactly )?equal (?:exactly )?the Level of/i.test(desc)) return { level, exact: true }
+    const of = monster ? { attribute: monster.attribute || null, race: monster.race || null } : {}
+    if (/Levels? (?:exactly )?equal (?:exactly )?the Level of/i.test(desc)) return { level, exact: true, ...of }
     const exact = desc.match(/Levels? (?:exactly equal|equal exactly) (\d+)/i)
-    if (exact) return { level: Number(exact[1]), exact: true }
+    if (exact) return { level: Number(exact[1]), exact: true, ...of }
     const atLeast = desc.match(/(?:Levels?|Level Stars) (?:equal|is) (\d+) or more/i)
-    if (atLeast) return { level: Number(atLeast[1]), exact: false }
-    return { level, exact: false }
+    if (atLeast) return { level: Number(atLeast[1]), exact: false, ...of }
+    return { level, exact: false, ...of }
 }
 
 // Advanced Ritual Art: "send Normal Monsters from your Deck to the GY" instead of Tributing.
@@ -50,9 +51,16 @@ export const ritualFromDeck = (spell) => /send Normal Monsters from your Deck to
 export const levelSum = (cards) => cards.reduce((sum, c) => sum + levelOf(c), 0)
 
 // What's wrong with the chosen Tributes, as sentences (empty when they fit).
+// Ritual Raven: "If you Ritual Summon a DARK Ritual Monster, this 1 card can be used as the entire
+// Tribute." The Attribute it stands in for, or null.
+export const WHOLE_TRIBUTE = /If you Ritual Summon (?:an? )?([A-Z]+) Ritual Monster, this 1 card can be used as the entire Tribute/
 export function ritualProblems(tributes, requirement) {
     const total = levelSum(tributes)
     if (!tributes.length) return ["No monsters are chosen to Tribute."]
+    if (tributes.length === 1 && requirement && requirement.attribute) {
+        const m = String(tributes[0].desc || "").match(WHOLE_TRIBUTE)
+        if (m && !tributes[0].negated && m[1] === String(requirement.attribute).toUpperCase()) return []
+    }
     if (requirement.exact && total !== requirement.level) return [`Their Levels add up to ${total}, and the Spell asks for exactly ${requirement.level}.`]
     if (!requirement.exact && total < requirement.level) return [`Their Levels add up to ${total}, and the Spell asks for ${requirement.level} or more.`]
     return []

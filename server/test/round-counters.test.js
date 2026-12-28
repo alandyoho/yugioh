@@ -196,3 +196,19 @@ test('Traptrix Dionaea: the Set Trap is banished in the End Phase of your next t
   assert.ok(!(later.hostBoard.st[zone] && (later.hostBoard.st[zone].exists || (later.hostBoard.st[zone].card && later.hostBoard.st[zone].card.exists))), 'gone in the End Phase of your next turn');
   assert.ok(later.hostBoard.banishedZone.some((c) => c.id === 'h'));
 });
+
+test('Ritual Raven can be the whole Tribute for a DARK Ritual Monster', async () => {
+  const { ritualProblems, ritualRequirement } = await import('../shared/rituals.js');
+  const raven = { name: 'Ritual Raven', level: 1, attribute: 'DARK', desc: 'If you Ritual Summon a DARK Ritual Monster, this 1 card can be used as the entire Tribute.' };
+  const dark = ritualRequirement({ desc: 'This card is used to Ritual Summon any DARK Ritual Monster.' }, { level: 8, attribute: 'DARK' });
+  const light = ritualRequirement({ desc: '' }, { level: 8, attribute: 'LIGHT' });
+  assert.deepEqual(ritualProblems([raven], dark), []);
+  assert.equal(ritualProblems([raven], light).length, 1);
+});
+
+test('Number 85: Crazy Box reads every die result', async () => {
+  const p = parseActions({ id: 85, name: 'Number 85: Crazy Box', type: 'XYZ Monster', race: 'Fiend', desc: 'This card cannot attack. Once per turn: You can detach 1 Xyz Material from this card; roll a six-sided die and apply the result.\n1: Halve your Life Points. 2: Draw 1 card.\n3: Your opponent discards 1 card.\n4: Negate the effects of 1 face-up card on the field until the end of this turn.\n5: Destroy 1 card on the field. 6: Destroy this card.' });
+  const steps = p.effects.flatMap((e) => e.steps);
+  assert.ok(steps.some((s) => s.do === 'lp' && s.amount === 'half' && !s.cost));
+  assert.ok(steps.some((s) => s.do === 'negate' && s.untilEndOfTurn && s.pick.from.includes('spelltraps')));
+});
