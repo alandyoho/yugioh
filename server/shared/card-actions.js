@@ -795,7 +795,7 @@ function plainClause(c, target) {
   if (/^skip your next Draw Phase$/i.test(c)) return { do: 'skipDraw' };
   if (/^⟦wrong⟧$/.test(c)) return { do: 'coinWrong' };
   if (/^take damage equal to half the total ATK of the destroyed monsters$/i.test(c)) return { do: 'lp', who: 'me', amount: 0, equalTo: 'atk', sign: -1, ofAll: true, half: true };
-  if ((m = c.match(/^toss ⟦coin:(\d+):(\d+)⟧$/))) return { do: 'coin', times: Number(m[1]), atLeast: Number(m[2]) };
+  if ((m = c.match(/^toss ⟦coin:(\d+):(\d+)⟧$/i))) return { do: 'coin', times: Number(m[1]), atLeast: Number(m[2]) };
   if ((m = c.match(/^toss ⟦die:([\d,]+)⟧$/))) return { do: 'die', unless: m[1].split(',').map(Number) };
   // "detach 1 material from this card" (an Xyz Monster's cost)
   if ((m = c.match(new RegExp(`^detach ${COUNT} (?:Xyz )?materials? from this card$`, 'i')))) return { do: 'detach', n: NUMBERS[m[1].toLowerCase()], cost: true };
@@ -1132,6 +1132,8 @@ function plainClause(c, target) {
   }
   // "attach it to this card as material" (Number 101: Silent Honor ARK): the target goes under
   // this card (card.xyzMaterials); its own materials go to the graveyard.
+  // Number C9: Chaos Dyson Sphere: "attach ⟦battled⟧ to this card as a face-up Xyz Material".
+  if (/^attach ⟦battled⟧ to this card as (?:an? )?(?:face-up )?(?:Xyz )?Materials?$/i.test(c)) return { do: 'attach', pick: battledPick() };
   if ((m = c.match(/^attach (?:it|that target|that monster) to this card as (?:an )?(?:Xyz )?Materials?$/i))) {
     return target && target.from.every((z) => z === 'monsters') ? { do: 'attach', pick: { ...target, target: true } } : null;
   }
@@ -1708,6 +1710,7 @@ function otherDestroyedOf(m) {
 // by [an opponent's] [face-down] [Defense Position] monster [your opponent controls]:".
 const DS_HEAD = /^(At the start of the Damage Step|Before damage calculation), if this (face-up |face-down )?(Attack Position |Defense Position )?card (attacks|battles|is attacked by) ([^:]+?):/i;
 function damageStepTrigger(m) {
+  let m2;
   const dsSelf = {};
   if (/face-up/i.test(m[2] || '')) dsSelf.faceUp = true;
   if (/face-down/i.test(m[2] || '')) dsSelf.faceDown = true;
@@ -1721,6 +1724,7 @@ function damageStepTrigger(m) {
   if (/^face-up /i.test(foe)) { dsFoe.faceUp = true; foe = foe.slice(8); }
   if (/^Defense Position /i.test(foe)) { dsFoe.defense = true; foe = foe.slice(17); }
   if (/^Attack Position /i.test(foe)) { dsFoe.attack = true; foe = foe.slice(16); }
+  if ((m2 = foe.match(/^non-(LIGHT|DARK|EARTH|WATER|FIRE|WIND) /))) { dsFoe.notAttribute = m2[1]; foe = foe.slice(m2[0].length); }
   if (!/^monster$/i.test(foe)) return null;
   return { trigger: 'damageStep', dsWhen: /^At the start/i.test(m[1]) ? 'start' : 'before', dsRole: /^attacks$/i.test(m[4]) ? 'attacker' : /attacked/i.test(m[4]) ? 'target' : 'any', dsFoe, dsSelf };
 }
@@ -1728,6 +1732,13 @@ function damageStepTrigger(m) {
 // the monster it battles, BATTLED).
 function damageStepHeads(text) {
   return text
+    // Reverse Buster: "If this card attacked a face-down Defense Position monster, at the start of the Damage Step:".
+    .replace(/\bIf this card attacked (a face-down Defense Position monster), at the start of the Damage Step: You can destroy that face-down monster\./g, `At the start of the Damage Step, if this card attacks $1: You can destroy ${BATTLED}.`)
+    // Ally of Justice Thousand Arms: "If this card battles a non-LIGHT monster, destroy this card before damage calculation.".
+    .replace(/\bIf this card battles a non-(LIGHT|DARK|EARTH|WATER|FIRE|WIND) monster, destroy this card before damage calculation\./g, 'Before damage calculation, if this card battles a non-$1 monster: Destroy this card.')
+    // Fox Fire, Umbral Horror Will o' the Wisp: a monster destroyed by battle was face-up at the
+    // start of the Damage Step (a face-down one is flipped face-up then).
+    .replace(/(destroyed by battle[^:.]*?),? and was (?:face-up|in face-up Attack Position) at the start of the Damage Step(?=:)/g, '$1')
     // "If this card attacks a Defense Position monster, before damage calculation:" (Ehren, Night Watchman), Cameraclops.
     .replace(/\bIf this (face-up |face-down )?(Attack Position |Defense Position )?card (attacks|battles|is attacked by) ([^,:.]+?), (before damage calculation|at the start of the Damage Step):/g,
       (all, up, pos, role, foe, when) => `${/start/i.test(when) ? 'At the start of the Damage Step' : 'Before damage calculation'}, if this ${up || ''}${pos || ''}card ${role} ${foe}:`)
@@ -2209,6 +2220,10 @@ function parseActionsRead(card) {
   // at least 2 of the results are heads"; Twin-Barrel Dragon "toss a coin twice, and if the
   // result is 2 Heads, destroy it"; Snipe Hunter "roll a six-sided die, and destroy that target
   // unless you roll a 1 or 6". The "call it wrong" part is left to the player.
+  // Sasuke Samurai #4: "If this card battles a monster, toss a coin and call heads or tails before
+  // damage calculation. If you call it right, destroy the opponent's monster with this effect.".
+  text = text.replace(/\bIf this card battles a monster, toss a coin and call heads or tails before damage calculation\. If you call it right, destroy the opponent's monster with this effect\./g,
+    `Before damage calculation, if this card battles a monster: Toss ⟦coin:1:1⟧; destroy ${BATTLED}.`);
   text = text
     // Time Wizard: "If you call it wrong, destroy as many monsters you control as possible, and if
     // you do, take damage equal to half the total ATK those destroyed monsters had": a branch of
