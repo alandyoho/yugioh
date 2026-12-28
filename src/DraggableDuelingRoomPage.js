@@ -1203,6 +1203,8 @@ class DraggableDuelingRoomPage extends Component {
                     picks = options.filter(o => keys.includes(o.key)).map(o => ({ ...o }))
                     // Rescue Rabbit: "2 ... with the same name".
                     if (step.pick.sameName && new Set(picks.map(p => p.card.name)).size > 1) throw stop("The cards you choose must have the same name.")
+                    // Obedience Schooled: "with different names".
+                    if (step.pick.differentNames && new Set(picks.map(p => p.card.name)).size < picks.length) throw stop("The cards you choose must have different names.")
                 }
                 // Cards from your Deck or Extra Deck come out through the server first.
                 const searched = picks.some(p => p.zone === "deck")
@@ -3849,7 +3851,8 @@ class DraggableDuelingRoomPage extends Component {
             graveyard.push({ ...spell.card, exists: false, set: false, defensePosition: false })
             if (spell.from === "st") st[spell.index] = empty()
         }
-        m1[target] = { ...monster, exists: true, set: false, defensePosition: false, user: this.props.user.username }
+        // Dawn of the Herald: the Spell that made it and its Tributes (shared/triggers.js).
+        m1[target] = { ...monster, exists: true, set: false, defensePosition: false, user: this.props.user.username, ...(spell ? { ritualBy: spell.card.id, ritualTributes: tributes.filter(t => !t.key.startsWith("deck:")).map(t => t.card.id) } : {}) }
         const hand = (board.hand || []).filter((_, i) => !handTaken.has(i))
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
         const fields = { [`${thisBoard}.m1`]: m1, [`${thisBoard}.st`]: st, [`${thisBoard}.hand`]: hand, [`${thisBoard}.graveyard`]: graveyard }

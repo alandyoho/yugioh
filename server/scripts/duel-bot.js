@@ -641,7 +641,7 @@ async function ritualSummon() {
   for (const c of me.hand.filter((x) => handTributes.has(x.id))) sent.push(asGraveCard(c));
   me.hand = me.hand.filter((c) => !handTributes.has(c.id) && c.id !== monster.id && c.id !== spell.id);
   me.graveyard = [...me.graveyard, ...sent, asGraveCard(spell)];
-  me.m1[zone] = { ...monster, exists: true, set: false, defensePosition: false, user: BOT, specialSummoned: true };
+  me.m1[zone] = { ...monster, exists: true, set: false, defensePosition: false, user: BOT, specialSummoned: true, ritualBy: spell.id, ritualTributes: tributes.map((t) => t.card.id) };
   await patch({
     'guestBoard.hand': me.hand, 'guestBoard.m1': me.m1, 'guestBoard.graveyard': me.graveyard,
     'duel.event': { by: BOT, kind: 'ritual', name: monster.name, spell: spell.name, tributes: (fromDeck.length ? fromDeck : tributes.map((t) => t.card)).map((c) => c.name), ...(fromDeck.length ? { fromDeck: true } : {}) },

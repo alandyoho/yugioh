@@ -427,7 +427,9 @@ export function currentStats(room, board, index) {
   const set = monster.setStats;
   // "during that damage calculation only" (set.battle, card.gainedBattle): while the attack is on.
   const attackOn = !!(room && room.duel && room.duel.pendingAttack);
-  if (set && live(set.turn) && (!set.battle || attackOn)) {
+  // "until the end of the Battle Phase" (set.battlePhase, card.gainedPhase): while the Battle Phase is on.
+  const battlePhaseOn = !!(room && room.duel && room.duel.phase === 'battle');
+  if (set && live(set.turn) && (!set.battle || attackOn) && (!set.battlePhase || battlePhaseOn)) {
     for (const k of ['atk', 'def']) {
       if (set[k] == null) continue;
       const by = num(set[k]) - result[k];
@@ -440,6 +442,12 @@ export function currentStats(room, board, index) {
     result.atk += num(forTurn.atk);
     result.def += num(forTurn.def);
     result.changes.push({ name: monster.name, atk: num(forTurn.atk), def: num(forTurn.def), until: 'turn' });
+  }
+  const forPhase = monster.gainedPhase;
+  if (forPhase && battlePhaseOn && live(forPhase.turn) && (num(forPhase.atk) || num(forPhase.def))) {
+    result.atk += num(forPhase.atk);
+    result.def += num(forPhase.def);
+    result.changes.push({ name: monster.name, atk: num(forPhase.atk), def: num(forPhase.def), until: 'battlePhase' });
   }
   const forBattle = monster.gainedBattle;
   if (forBattle && attackOn && live(forBattle.turn) && (num(forBattle.atk) || num(forBattle.def))) {
