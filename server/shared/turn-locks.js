@@ -100,6 +100,7 @@ export function locksFor(duel, user) {
 }
 // Whether an activation is "on the field": a Spell or Trap Card, or an effect of a card in a
 // Monster or Spell & Trap Zone (not one used from the hand or graveyard).
+const inGraveNow = (room, card, action) => (action.zone ? action.zone === 'graveyard' : ['hostBoard', 'guestBoard'].some((b) => ((room[b] && room[b].graveyard) || []).some((c) => c && c.id === card.id)) && !onFieldNow(room, card, action));
 function onFieldNow(room, card, action) {
   if (/Spell|Trap/.test(card.type || '') && !/Monster/.test(card.type || '') && !(action.effect && effectZone(action.effect))) return true;
   if (action.effect && effectZone(action.effect)) return false;
@@ -129,6 +130,8 @@ export function lockProblems(room, user, action) {
     const because = l.source ? ` (${l.source})` : '';
     if (action.kind === 'activate' && l.kind === 'noOtherActivations' && card && card.name !== l.source) out.push(`You can't activate other cards or effects for the rest of this turn${because}.`);
     // Number C107: Spells and Traps (activated on the field), and effects of cards on the field.
+    // Abyss Dweller: "your opponent cannot activate any card effects in their GY this turn".
+    if (action.kind === 'activate' && l.kind === 'noGraveyardActivations' && card && inGraveNow(room, card, action)) out.push(`You can't activate card effects in your graveyard for the rest of this turn${because}.`);
     if (action.kind === 'activate' && l.kind === 'noFieldActivations' && card && onFieldNow(room, card, action)) out.push(`You can't activate cards or effects on the field for the rest of this turn${because}.`);
     // (A plain noSpecialSummon, noSummon or noBattlePhase is restrictions.js summonProblems' and phaseProblem's.)
     if (action.kind === 'special' && l.kind === 'noSpecialSummon' && l.except && !(card && matchesFilter(card, l.except))) out.push(`You activated ${l.source} this turn, so you can only Special Summon some monsters, and not this one.`);

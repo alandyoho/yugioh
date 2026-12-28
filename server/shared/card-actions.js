@@ -351,6 +351,12 @@ export function matchesFilter(card, filter = {}) {
   if (filter.kind === 'spelltrap' && monster) return false;
   if (filter.sub && (filter.kind === 'spell' || filter.kind === 'trap' || filter.kind === 'spelltrap') && card.race !== filter.sub) return false;
   if (filter.except && card.name === filter.except) return false;
+  // Worm Opera: "except Reptile-Type "Worm" monsters".
+  if (filter.notAnyOf && filter.notAnyOf.some((one) => matchesFilter(card, one))) return false;
+  // Necroface: "shuffled into the Main Deck".
+  if (filter.mainDeck && /Fusion|Synchro|XYZ|Link/i.test(type)) return false;
+  // Guardian Eatos: an Equip Card equipped to this card (withCount: filter.equippedToSelf).
+  if (filter.equippedToId !== undefined && !(card.equippedTo && card.equippedTo.id === filter.equippedToId)) return false;
   if (filter.noMaterial && (card.xyzMaterials || []).length) return false;
   if (filter.hasMaterial && !(card.xyzMaterials || []).length) return false;
   // "a card that you can place a Spell Counter on": its text uses that kind, and it isn't full.
@@ -489,25 +495,34 @@ const PRONOUN = /^(?:it|them|both|that opponent's monster|that target|those targ
 const ONLY_PRONOUN = new RegExp(`${PRONOUN.source.replace(/\\b$/, '')}$`, 'i');
 const COUNT = '(\\d|an?|one|two|three)';
 // The ATK/DEF change a clause makes, null if it's one but can't be read, undefined if it isn't one.
-const STAT_WHO = /^(this card|it|that target|that monster|that face-up monster|the target|the targeted monster|that opponent's monster)/i;
-const STAT_UNTIL = /,?\s*until the (?:end of (?:this|the) turn|End Phase(?: of this turn)?|end of your opponent's (?:next )?turn|end of (?:the|this) Battle Phase)$/i;
+const STAT_WHO = /^(this card|⟦battled⟧|the equipped monster|it|that target|that monster|that face-up monster|the target|the targeted monster|that opponent's monster)/i;
+const STAT_UNTIL = /,?\s*(?:until the (?:end of (?:this|the) turn|End Phase(?: of (?:this|the|that) turn(?: this card is activated)?)?|end of your opponent's (?:next )?turn|end of (?:the|this) Battle Phase)|until your opponent's (?:next )?End Phase|until your next (?:Standby|End) Phase|during (?:this|the) turn(?: this card is activated)?|for the rest of this turn)$/i;
 // "until the end of your opponent's (next) turn": through the next turn too (card.gainedNext).
 // "until the end of the Battle Phase" (Fairy Box): 'battlePhase', counted only while the Battle
 // Phase is on (stats.js).
-const untilOfStat = (c) => { const m = c.match(STAT_UNTIL); return m ? (/opponent's/i.test(m[0]) ? 'next' : /Battle Phase/i.test(m[0]) ? 'battlePhase' : 'turn') : null; };
+// "until your next Standby Phase" (Blustering Winds, Gagagatag): 'myStandby', "until your next End
+// Phase" (Lumenize): 'myEnd' (card.gainedUntil, stats.js untilLive).
+const untilOfStat = (c) => { const m = c.match(STAT_UNTIL); return m ? (/next Standby/i.test(m[0]) ? 'myStandby' : /your next End/i.test(m[0]) ? 'myEnd' : /opponent's/i.test(m[0]) ? 'next' : /Battle Phase/i.test(m[0]) ? 'battlePhase' : 'turn') : null; };
 // "it gains ATK equal to its current DEF" (Wild Nature's Release), "this card gains ATK equal to
 // that monster's ATK" (Majestic Red Dragon), "this card's ATK/DEF become equal to that monster's
 // original ATK/DEF" (Copycat), "it loses ATK equal to half its original ATK": step.equal says where
 // the amount comes from. of 'same': the card being changed (applyStep); of 'last': the card chosen
 // by the step before (withCount turns it into a number).
 //   { do: 'stats', self | pick, atk: 0, def: 0, equal: { of, stat, original, half, sign, set } }
-const untilWords = (u) => (u === 'next' ? " until the end of your opponent's turn" : u === 'attack' ? ' during this damage calculation' : u === 'battlePhase' ? ' until the end of the Battle Phase' : u ? ' until the end of this turn' : '');
+const untilWords = (u) => (u === 'myStandby' ? ' until your next Standby Phase' : u === 'myEnd' ? ' until your next End Phase' : u === 'next' ? " until the end of your opponent's turn" : u === 'attack' ? ' during this damage calculation' : u === 'battlePhase' ? ' until the end of the Battle Phase' : u ? ' until the end of this turn' : '');
 function equalStatClause(c, target) {
   // Bazoo the Soul-Eater: "banish up to 3 monsters from your Graveyard; this card gains 300 ATK for
   // each": as many as the step before moved (withCount, lastMoved).
   { const pm = c.replace(STAT_UNTIL, '').trim().match(/^(?:this card|it) gains (\d+) (ATK and DEF|ATK\/DEF|ATK|DEF) for each(?: (?:discarded card|card (?:removed|banished|discarded|sent)|monster (?:banished|removed|discarded)))?$/i);
     if (pm) { const n = Number(pm[1]); return { do: 'stats', self: true, atk: /ATK/.test(pm[2]) ? n : 0, def: /DEF/.test(pm[2]) ? n : 0, until: untilOfStat(c), perMoved: true }; } }
   if (!/equal to/i.test(c) || !/\b(?:ATK|DEF)\b/.test(c)) return undefined;
+  // "the original ATK of the sent monster", "the Tributed monster's ATK": the card moved or chosen
+  // by the step before, even with nothing targeted.
+  const MOVED_MONSTER = '(?:sent|Tributed|banished|discarded|destroyed|revealed|returned) (?:monster|card)';
+  c = c.replace(new RegExp(`the (original |current )?(ATK\\/DEF|ATK and DEF|ATK|DEF) of (?:the|that) (${MOVED_MONSTER}|target|monster|selected monster)$`, 'i'), (_, how, st, who) => `the ${who}'s ${how || ''}${st}`)
+    .replace(/(half )?the (selected monster)'s/i, "$1that monster's");
+  let movedOne = false;
+  c = c.replace(new RegExp(`(?:the|that) ${MOVED_MONSTER}'s`, 'i'), () => { movedOne = true; return "that monster's"; }).replace(/ the monster's/i, " that monster's");
   const thisTurn = untilOfStat(c) || (/^(?:until the end of (?:this|the) turn|until the End Phase|this turn),/i.test(c) ? 'turn' : null);
   const body = c.replace(STAT_UNTIL, '').replace(/^(?:until the end of (?:this|the) turn|until the End Phase|this turn),\s*/i, '').trim();
   const m = body.match(/^(this card|it|that target|that monster|that face-up monster)(?:'s)? ?(?:(gains?|loses?) (ATK and DEF|ATK\/DEF|ATK|DEF)|(ATK and DEF|ATK\/DEF|ATK|DEF) (?:becomes?|become)) equal to (half )?(its|that target's|that monster's|that face-up monster's|that opponent's monster's|the target's) (current |original )?(ATK\/DEF|ATK and DEF|ATK|DEF)$/i);
@@ -517,15 +532,16 @@ function equalStatClause(c, target) {
   if (!subject) return null;
   // "its" is the card being changed; another monster's is the one chosen before.
   const of = /^its$/i.test(m[6]) ? 'same' : subjectIsTarget ? 'same' : 'last';
-  if (of === 'last' && !target) return null;
+  if (of === 'last' && !target && !movedOne) return null;
+  const from0 = movedOne ? 'last' : of;
   const which = (m[3] || m[4]).toUpperCase();
   const src = m[8].toUpperCase();
   const both = /\//.test(which) || /AND/.test(which);
   if (both && !(/\//.test(src) || /AND/.test(src))) return null;
   const set = !!m[4];
   const sign = /^lose/i.test(m[2] || '') ? -1 : 1;
-  return { do: 'stats', ...subject, atk: 0, def: 0, until: thisTurn,
-    equal: { of, stats: both ? ['atk', 'def'] : [which.toLowerCase()], from: both ? ['atk', 'def'] : [src.toLowerCase()], original: /original/i.test(m[7] || ''), half: !!m[5], sign, set } };
+  return { do: 'stats', ...subject, atk: 0, def: 0, until: thisTurn, ...(movedOne ? { paid: true } : {}),
+    equal: { of: from0, stats: both ? ['atk', 'def'] : [which.toLowerCase()], from: both ? ['atk', 'def'] : [src.toLowerCase()], original: /original/i.test(m[7] || ''), half: !!m[5], sign, set } };
 }
 // The amounts of a stats step with step.equal, from card (the card the amount comes from).
 export function equalAmounts(step, card) {
@@ -577,7 +593,36 @@ function oursStatClause(c) {
   }
   return null;
 }
+// Amounts that are worked out when the effect resolves:
+//   step.per       "gains 200 ATK for each card in your hand" (a count: withCount multiplies)
+//   step.perOwn    "for each Xyz Material attached to it", "x its Level" of each monster changed (applyStep)
+//   step.levelOfLast  "equal to that monster's Level x 200" (the card chosen before; withCount)
 function statClause(c, target) {
+  { const until = (c.match(STAT_UNTIL) || [''])[0];
+    const lead = (c.match(/^(?:until the end of (?:this|the) turn|until the End Phase|this turn),\s*/i) || [''])[0];
+    const body = c.slice(lead.length, c.length - until.length);
+    const fe = body.match(/^(.+? (?:gains?|loses?) \d+ (?:ATK and DEF|ATK\/DEF|ATK|DEF)) for (?:each|every) (.+)$/i);
+    if (fe && !/^this card\b.*\bfor each$/i.test(body)) {
+      const inner = statClause(`${lead}${fe[1]}${until}`, target);
+      if (!inner || inner.set || inner.perMoved) return inner === undefined ? undefined : null;
+      if (inner.pick && /^(?:Xyz )?Materials? attached to it$/i.test(fe[2])) return { ...inner, perOwn: 'materials' };
+      const per = parseCount(fe[2].replace(/\b(you|your opponent) currently (controls?)\b/i, '$1 $2').replace(/ currently (on|in) /i, ' $1 ').replace(/ currently$/i, ''));
+      if (!per || per.moved) return per ? { ...inner, perMoved: true } : null;
+      return { ...inner, per };
+    }
+    const lv = body.match(/^(.+?) (gains?|loses?) (ATK and DEF|ATK\/DEF|ATK|DEF) equal to (its|that target's|that monster's|that card's|the target's|the (?:sent|Tributed|banished|discarded) monster's) (?:Level|Rank) (?:x|×) (\d+)$/i)
+      || (() => { const x = body.match(/^(.+?) (gains?|loses?) (\d+) (ATK and DEF|ATK\/DEF|ATK|DEF) (?:x|×) (its|the Level of that monster|that monster's)(?: own)?(?: Level| Rank)?$/i); return x ? [x[0], x[1], x[2], x[4], /that monster/i.test(x[5]) ? "that monster's" : x[5], x[3]] : null; })();
+    if (lv) {
+      const inner = statClause(`${lead}${lv[1]} ${lv[2]} ${lv[5]} ${lv[3]}${until}`, target);
+      if (!inner || inner.set) return null;
+      return /^its$/i.test(lv[4]) && inner.pick ? { ...inner, perOwn: 'level' } : /^its$/i.test(lv[4]) && !target ? { ...inner, per: { self: 'level', text: 'its Levels' } } : { ...inner, levelOfLast: true, ...(/sent|Tributed|banished|discarded/i.test(lv[4]) ? { paid: true } : {}) };
+    } }
+  // "make its ATK become double its original ATK" (Speed Warrior).
+  c = c.replace(/^make (its|that target's|this card's) (ATK|DEF) become /i, '$1 $2 becomes ');
+  // "increase its ATK by 500", "reduce the DEF of that target by 300": gains and loses.
+  c = c.replace(/^(increase|decrease|reduce) (its|that target's|that monster's|this card's) (ATK and DEF|ATK\/DEF|ATK|DEF) by (\d+)(?: points)?/i, (_, v, w, st, n) => `${/^its$/i.test(w) ? 'it' : w.replace(/'s$/, '')} ${/^inc/i.test(v) ? 'gains' : 'loses'} ${n} ${st}`)
+    .replace(/^(increase|decrease|reduce) the (ATK and DEF|ATK\/DEF|ATK|DEF) of (it|that target|that monster|this card|the target) by (\d+)(?: points)?/i, (_, v, st, w, n) => `${w} ${/^inc/i.test(v) ? 'gains' : 'loses'} ${n} ${st}`)
+    .replace(/^(increase|decrease|reduce) the (ATK and DEF|ATK\/DEF|ATK|DEF) of (all (?:face-up )?.*?monsters?.*?) by (\d+)(?: points)?/i, (_, v, st, w, n) => `${w} ${/^inc/i.test(v) ? 'gain' : 'lose'} ${n} ${st}`);
   if (!/\b(?:ATK|DEF)\b/.test(c) || /\bfor (?:each|every)\b|equal to|damage|battle|original ATK and DEF|\bx\b/i.test(c.replace(/⟦battled⟧/g, 'it').replace(STAT_UNTIL, ''))) return undefined;
   const thisTurn = untilOfStat(c) || (/^(?:until the end of (?:this|the) turn|until the End Phase|this turn),/i.test(c) ? 'turn' : null);
   const body = c.replace(STAT_UNTIL, '').replace(/^(?:until the end of (?:this|the) turn|until the End Phase|this turn),\s*/i, '').replace(/\b(?:currently|now)\s+(?=control|on the field)/gi, '');
@@ -586,6 +631,7 @@ function statClause(c, target) {
     if (/^this card/i.test(w)) return { self: true };
     // Number 96: Dark Mist: the monster in the battle (⟦battled⟧).
     if (String(w).trim() === BATTLED) return { pick: { ...battledPick(), filter: { kind: 'monster', faceUp: true } } };
+    if (/^the equipped monster/i.test(w)) return { pick: { ...equippedPick(), filter: { kind: 'monster', faceUp: true } } };
     if (target && target.from.every((z) => z === 'monsters')) return { pick: { ...target, target: true, filter: { ...target.filter, faceUp: true } } };
     // "it" with nothing targeted: the monster using the effect.
     if (/^it$/i.test(w)) return { self: true };
@@ -611,17 +657,30 @@ function statClause(c, target) {
     const pick = pickOf(`all ${m[2]}`, { from: ['field'] });
     if (!pick || !pick.all || !pick.from.every((z) => z === 'monsters')) return null;
     const st = stats(m[1]);
-    return { do: 'stats', pick: { ...pick, filter: { ...pick.filter, faceUp: true } }, set: { ...(st.atk ? { atk: 'half' } : {}), ...(st.def ? { def: 'half' } : {}) } };
+    return { do: 'stats', pick: { ...pick, filter: { ...pick.filter, faceUp: true } }, set: { ...(st.atk ? { atk: 'half' } : {}), ...(st.def ? { def: 'half' } : {}) }, ...(thisTurn ? { until: thisTurn } : {}) };
   }
   // "all face-up monsters your opponent controls lose 500 ATK", "monsters you control gain 300 ATK"
-  if ((m = body.match(/^(?:all )?((?:face-up )?(?:[A-Z][\w-]* )*monsters (?:your opponent controls|you control|on the field))\s+(gain|lose)\s+(\d+)\s+(ATK and DEF|ATK\/DEF|ATK|DEF)$/i))) {
-    const pick = pickOf(`all ${m[1]}`, { from: ['field'] });
+  if ((m = body.match(/^(?:all )?((?:(?:other )?(?:face-up )?[^,;.]*?)monsters?(?: your opponent controls| you control| on the field| on your side of the field)?(?:, except (?:"[^"]+"|this card))?)\s+(gain|lose)\s+(\d+)\s+(ATK and DEF|ATK\/DEF|ATK|DEF)$/i)) && !/^(?:that|this|the|each|those|a|an|1)\b/i.test(m[1])) {
+    const notSelf = /^other /i.test(m[1]) || /, except this card$/i.test(m[1]);
+    const ex = m[1].match(/, except "([^"]+)"$/i);
+    let who = m[1].replace(/^other /i, '').replace(/, except .+$/i, '').replace(/ on your side of the field$/i, ' you control');
+    if (!/(?:controls?|on the field)$/i.test(who)) who += ' on the field';
+    let pick = pickOf(`all ${who}`, { from: ['field'] });
+    if (pick && notSelf) pick = { ...pick, notSelf: true };
+    if (pick && ex) pick = { ...pick, filter: { ...pick.filter, except: ex[1] } };
     if (!pick || !pick.all || !pick.from.every((z) => z === 'monsters')) return null;
     const n = Number(m[3]) * (/^lose/i.test(m[2]) ? -1 : 1); const st = stats(m[4]);
     return { do: 'stats', pick: { ...pick, filter: { ...pick.filter, faceUp: true } }, atk: st.atk ? n : 0, def: st.def ? n : 0, until: thisTurn };
   }
+  // "The ATK of all monsters your opponent controls become(s) 0" (Ghost of a Grudge, Zero Force).
+  if ((m = body.match(/^the (original )?(ATK and DEF|ATK|DEF) of all ((?:face-up )?[^,;.]*?monsters (?:your opponent controls|you control|on the field)) (?:becomes?|become) (\d+)$/i))) {
+    const pick = pickOf(`all ${m[3]}`, { from: ['field'] });
+    if (!pick || !pick.all || !pick.from.every((z) => z === 'monsters')) return null;
+    const st = stats(m[2]);
+    return { do: 'stats', pick: { ...pick, filter: { ...pick.filter, faceUp: true } }, set: { ...(st.atk ? { atk: Number(m[4]) } : {}), ...(st.def ? { def: Number(m[4]) } : {}) }, until: thisTurn };
+  }
   // "its ATK becomes 0", "that target's ATK and DEF become 0", "its ATK becomes half its original ATK"
-  if ((m = body.match(/^(?:(its|that target's|that monster's|this card's|the target's)|the (?:ATK|DEF)(?: and DEF)? of (that target|that monster|it|this card)) (ATK and DEF|ATK|DEF)?\s*(?:becomes?|become) (\d+|(?:half|double) (?:its|their) (?:original|current) (?:ATK|DEF))$/i))) {
+  if ((m = body.match(/^(?:(its|that target's|that monster's|this card's|the target's)|the (?:ATK|DEF)(?: and DEF)? of (that target|that monster|it|this card)) (ATK and DEF|ATK\/DEF|ATK|DEF)?\s*(?:each )?(?:becomes?|become) (\d+|(?:half|double) (?:its|their) (?:original|current) (?:ATK and DEF|ATK\/DEF|ATK|DEF))$/i))) {
     const owner = m[1] || m[2];
     const w = who(/^this card/i.test(owner) ? 'this card' : 'it'); if (!w) return null;
     const which = m[3] || (/the (ATK|DEF)(?: and DEF)? of/i.exec(body) || [])[0] || 'ATK';
@@ -635,7 +694,7 @@ function statClause(c, target) {
     return { do: 'stats', ...w, set: { atk: 'half' }, until: thisTurn, selfGainsLost: true };
   }
   // Karate Man: "double the original ATK of this card"; "double its ATK".
-  if ((m = body.match(/^double (?:(its|that target's|this card's) (original )?(ATK|DEF)|the (original )?(ATK|DEF) of (this card|it|that target))$/i))) {
+  if ((m = body.match(/^double (?:(its|that target's|that monster's|this card's) (original )?(ATK|DEF)|the (original )?(ATK|DEF) of (this card|it|that target))$/i))) {
     const owner = m[1] || m[6];
     const w = who(/^this card/i.test(owner) ? 'this card' : 'it'); if (!w) return null;
     const original = !!(m[2] || m[4]);
@@ -652,6 +711,17 @@ function statClause(c, target) {
 
 function clause(raw, target) {
   let c = raw.replace(/^(?:you can|then|and|also)\s+/i, '').replace(/[.,]$/, '').trim();
+  // Armed Dragon LV5 and LV7, Throwstone Unit: "destroy all monsters your opponent controls with ATK less
+  // than or equal to that sent monster's ATK" (pick.capLast: { stat, of }, the card paid before; withCount),
+  // "... the ATK of this card" (pick.capSelf).
+  { const cap = c.match(/^(.+?),? (?:with (?:an? )?|whose )(ATK|DEF)(?: is)? (?:less than or equal to|equal to or less than|lower than or equal to) (?:(?:that|the) (?:sent|Tributed|discarded|banished) (?:monster|card)'s (ATK|DEF)|the (ATK|DEF) (?:of|that) the (?:sent|Tributed|discarded|banished) (?:monster|card)(?: had on the field)?|(this card's (?:ATK|DEF)|the (?:ATK|DEF) of this card))(| to the .+)$/i);
+    if (cap) {
+      const st = clause(`${cap[1]}${cap[6]}`, target);
+      if (!st || Array.isArray(st) || !st.pick || st.pick.self) return null;
+      const stat = cap[2].toLowerCase();
+      st.pick = { ...st.pick, filter: { ...st.pick.filter, faceUp: true } };
+      return cap[5] ? { ...st, pick: { ...st.pick, capSelf: { stat, of: /DEF/.test(cap[5]) ? 'def' : 'atk' } } } : { ...st, pick: { ...st.pick, paid: true, capLast: { stat, of: (cap[3] || cap[4]).toLowerCase() } } };
+    } }
   // Black Whirlwind: "add 1 "Blackwing" monster from your Deck to your hand with less ATK than that
   // monster" (the one just Summoned; pick.atkBelowBattled, worked out by withCount).
   { const lt = c.match(/^(add .+? from your Deck to your hand) with less ATK than ⟦battled⟧$/i);
@@ -790,7 +860,7 @@ function plainClause(c, target) {
     return m[1] ? [{ do: 'draw', n }, { do: 'drawTheirs', n }] : { do: 'drawTheirs', n };
   }
   // "... for each card in your hand": the amount is counted when the effect is used.
-  if (!/^(?:this card|it) gains \d+ (?:ATK|DEF)/i.test(c) && (m = c.match(/^(.+?) for (?:each|every) (.+)$/i))) {
+  if (!/\b(?:gains?|loses?) \d+ (?:ATK|DEF)/i.test(c) && (m = c.match(/^(.+?) for (?:each|every) (.+)$/i))) {
     const per = parseCount(m[2]);
     const step = per && plainClause(m[1], target);
     // Shield Worm, Malice Ascendant: a mill of the opponent's Deck, counted too.
@@ -897,6 +967,7 @@ function plainClause(c, target) {
   // a battle resolves (restrictions.js lockModifiers).
   if (/^(?:for the rest of this turn, you take no battle damage|you take no battle damage(?: from (?:your opponent's|battles with your opponent's) monsters)? (?:this turn|for the rest of this turn))$/i.test(c)) return { do: 'lockSelf', kind: 'noBattleDamage' };
   if (/^(?:your monsters|monsters you control) cannot be destroyed by battle (?:this turn|for the rest of this turn)$/i.test(c)) return { do: 'lockSelf', kind: 'battleSafe' };
+  if (/^your opponent cannot activate any card effects in their (?:GY|Graveyard) this turn$/i.test(c)) return { do: 'lockOpponent', kind: 'noGraveyardActivations', when: 'now' };
   if (/^your opponent cannot Special Summon(?: monsters)? from the Extra Deck(?: for the rest of (?:this|the) turn| this turn)$/i.test(c)) return { do: 'lockOpponent', kind: 'lockedNoExtraSpecial', when: 'thisTurn' };
   if ((m = c.match(/^your opponent cannot Normal or Special Summon Level (\d+) or higher monsters during their next turn$/i))) return { do: 'lockOpponent', kind: 'lockedNoHighSummon', level: Number(m[1]), when: 'theirNext' };
   if ((m = c.match(/^⟦atend:(destroyLast|eclipse)⟧$/))) return { do: 'atEnd', kind: m[1] };
@@ -967,6 +1038,27 @@ function plainClause(c, target) {
   // over (until 'attack': card.gainedBattle, stats.js).
   { const dc = c.match(DC_ONLY);
     if (dc) { const step = battleStatClause(c.replace(DC_ONLY, '').trim(), target); if (step) return { ...step, until: 'attack' }; if (step === null) return null; } }
+  // "equip this card to that target" (Kunai with Chain, Metalmorph), "equip this monster from your hand
+  // or your side of the field to that target" (the ZWs), "equip that target with this card" (Archfiend
+  // of Gilfer), "equip this card to 1 Gemini monster you control" (Gemini Booster): do 'equipSelf', the
+  // card goes to (or stays in) your Spell & Trap Zone with equippedTo. What it gives the monster is
+  // lasting text (stats.js, restrictions.js). fromZones: where it can be used from, when the text says.
+  { const eq = c.match(/^equip this (?:face-up )?(?:card|monster)(?: you control)?( from your hand or (?:your side of the |the )?field| from your hand or (?:GY|Graveyard)| from (?:your|the) hand| from (?:your|the) (?:GY|Graveyard)| on the field)? to (?:(that target|it|that monster|that opponent's monster|the attacking monster)|((?:1|an?|the) .+?))(?: as an Equip (?:Card|Spell Card|Spell))?$/i)
+      || c.match(/^equip (that target|that monster|it) with this card$/i);
+    if (eq) {
+      const w = eq[1] && /^ /.test(eq[1]) ? eq[1] : '';
+      const zones = /hand or (?:your side|the field|field)/i.test(w) ? ['hand', 'monsters'] : /hand or/i.test(w) ? ['hand', 'graveyard'] : /hand/i.test(w) ? ['hand'] : /GY|Graveyard/i.test(w) ? ['graveyard'] : /on the field/i.test(w) ? ['monsters'] : null;
+      let pick = null;
+      if (eq[3]) { const p = pickOf(eq[3].replace(/^(?:an?|the) /i, '1 '), { from: ['field'] }); pick = p && p.from.every((z) => z === 'monsters') && !p.all && !p.upTo && p.n === 1 ? { ...p, filter: { ...p.filter, faceUp: true } } : null; }
+      else if (target && target.from.every((z) => z === 'monsters')) pick = { ...target, target: true, filter: { ...target.filter, faceUp: true } };
+      if (!pick) return null;
+      return { do: 'equipSelf', pick: { ...pick, notSelf: true }, ...(zones ? { fromZones: zones } : {}) };
+    } }
+  // Magicians Unite: "other Spellcaster monsters you control cannot attack this turn" (do:
+  // 'noAttackTurn': card.noAttackTurn, read by attackProblems); "other": not the ones just chosen.
+  { const na = c.match(/^(other )?((?:face-up )?[^,;.]*?monsters you control) cannot (?:declare an )?attack(?: this turn| for the rest of this turn)$/i);
+    const pick = na && pickOf(`all ${na[2]}`, { from: ['field'] });
+    if (pick && pick.all && pick.from.every((z) => z === 'monsters')) return { do: 'noAttackTurn', pick: { ...pick, ...(na[1] ? { notLast: true } : {}) } }; }
   { const own = oursStatClause(c); if (own !== undefined) return own; }
   const equalStep = equalStatClause(c, target);
   if (equalStep !== undefined) return equalStep;
@@ -1544,6 +1636,15 @@ function targetOf(raw) {
     const a = pickOf(pair[1], null), b = pickOf(pair[2], null);
     if (a && b) return { ...a, both: [a, b], ordered: true };
   }
+  // Armed Dragon LV5: "target 1 monster your opponent controls with ATK less than or equal to the sent
+  // monster's ATK" (pick.capLast), Fabled Gallabas: "... this card's ATK" (pick.capSelf).
+  { const cap = m[1].match(/^(.+?),? with (?:an )?(ATK|DEF) (?:less than or equal to|equal to or less than|lower than or equal to) (?:(?:that|the) (?:sent|Tributed|discarded|banished) (?:monster|card)'s (ATK|DEF)|this card's(?: (ATK|DEF))?)$/i);
+    if (cap) {
+      const p = pickOf(cap[1], null) || pickOf(cap[1], { from: ['field'], side: 'either' });
+      if (!p) return null;
+      const f = { ...p, filter: { ...p.filter, faceUp: true } }; const stat = cap[2].toLowerCase();
+      return cap[3] ? { ...f, paid: true, capLast: { stat, of: cap[3].toLowerCase() } } : { ...f, capSelf: { stat, of: (cap[4] || cap[2]).toLowerCase() } };
+    } }
   // Apprentice Magician: "Target 1 face-up card on the field that you can place a Spell Counter on".
   const holds = m[1].match(/\s+that you can place an? ([A-Z][\w'-]*(?:[ -][A-Z][\w'-]*)?) Counter on$/);
   if (holds) { const p = pickOf(m[1].slice(0, holds.index), null); return p ? { ...p, filter: { ...p.filter, holdsCounter: holds[1] } } : null; }
@@ -1618,7 +1719,7 @@ const splitClauses = (s) => s
 // or the target, which is then chosen first. False if there's no such card.
 function addSteps(got, step, target) {
   for (const one of Array.isArray(step) ? step : [step]) {
-    if ((one.needsPick || (one.equal && one.equal.of === 'last')) && !got.some((g) => g.pick && !g.pick.self)) {
+    if ((one.needsPick || one.levelOfLast || (one.equal && one.equal.of === 'last')) && !got.some((g) => g.pick && !g.pick.self)) {
       if (!target) return false;
       got.push({ do: 'choose', pick: { ...target, target: true } });
     }
@@ -1945,7 +2046,7 @@ export function colonTrigger(sentence) {
     .replace(/^((?:When|If) this card inflicts (?:Battle Damage|battle damage) to (?:your opponent's Life Points|your opponent)(?: (?:by|with) a direct attack| by direct attack)?), (?!you can\b)(.)/i, (all, head, c) => `${head}: ${c.toUpperCase()}`).replace(/^((?:When|If) this card is (?:destroyed|sent to the (?:GY|Graveyard))[^,:;"]*?), (?!you can\b)(?=(?:inflict|destroy|draw|special summon|add|target|select|return|send|banish|gain|place|shuffle|take|both|each|your opponent|change)\b)(.)/i, (all, head, c) => `${head}: ${c.toUpperCase()}`);
 }
 // The fields an effect keeps from triggerOf's answer.
-export const triggerFields = (when) => (when ? Object.fromEntries(Object.entries(when).filter(([k, v]) => v && ['trigger', 'left', 'lastTurnSummoned', 'watched', 'how', 'foeLevelMax', 'foeAttribute', 'defAbove', 'foeHigherAtk', 'dcWho', 'dcRole', 'dcFilter', 'dcWouldTakeDamage', 'tributeRace', 'destroyedThisTurn', 'selfActivatedThisTurn', 'controlNone', 'theirTurn', 'fromField', 'cause', 'byOpponent', 'fromHand', 'fromDeck', 'direct', 'race', 'phase', 'turn', 'killed', 'battledThisTurn', 'selfNormal', 'summonedThisTurn', 'noNormal', 'attacked', 'races', 'survived', 'onMonster', 'destroyed', 'attacker', 'defense', 'foeEffect', 'dsWhen', 'dsRole', 'dsFoe', 'dsSelf'].includes(k))) : {});
+export const triggerFields = (when) => (when ? Object.fromEntries(Object.entries(when).filter(([k, v]) => v && ['trigger', 'damage', 'selfSavedThisTurn', 'left', 'lastTurnSummoned', 'watched', 'how', 'foeLevelMax', 'foeAttribute', 'defAbove', 'foeHigherAtk', 'dcWho', 'dcRole', 'dcFilter', 'dcWouldTakeDamage', 'tributeRace', 'destroyedThisTurn', 'selfActivatedThisTurn', 'controlNone', 'theirTurn', 'fromField', 'cause', 'byOpponent', 'fromHand', 'fromDeck', 'direct', 'race', 'phase', 'turn', 'killed', 'battledThisTurn', 'selfNormal', 'summonedThisTurn', 'noNormal', 'attacked', 'races', 'survived', 'onMonster', 'destroyed', 'attacker', 'defense', 'foeEffect', 'dsWhen', 'dsRole', 'dsFoe', 'dsSelf'].includes(k))) : {});
 // "When this face-up card on the field is sent to the Graveyard (unless it was attacked while
 // face-down and destroyed by battle), you can draw 1 card" (Poison Draw Frog, Vylon Segment,
 // Castle of Dragon Souls): read as "When this card is sent from the field to the Graveyard: ...".
@@ -2131,6 +2232,10 @@ export function triggerOf(sentence) {
   const s = colonTrigger(faceUpTrigger(unmark(sentence || '').trim().replace(/^Once per turn,\s*/i, ''))).replace(/^((?:When|If) this card [^,:;]*?), you can\s+/i, '$1: ');
   let m;
   if (/^(?:When|If) this card is Tributed:/i.test(s)) return { trigger: 'tributed' };
+  // Tragoedia, Gorz: damage you take (from the hand or a face-up card; triggers.js damageTaken).
+  // A Trap's stays with the player, who activates it (its amount is the last damage they took).
+  if (/^(?:When|If|Each time) you take battle damage(?: from an opponent's attacking monster| from a direct attack)?:/i.test(s)) return { trigger: 'tookDamage', damage: 'battle' };
+  if (/^(?:When|If|Each time) you take damage(?: from a card in your opponent's possession)?:/i.test(s)) return { trigger: 'tookDamage' };
   // Before damage is worked out (battle-tricks.js offers these in the Damage Step): "At the start of
   // the Damage Step, if this card attacks a face-down Defense Position monster:" (Paladin of White
   // Dragon), "Before damage calculation, if this face-up Attack Position card is attacked by an
@@ -2258,6 +2363,7 @@ const PHASE_IFS = [
   [/^this card was Normal Summoned this turn$/i, { selfNormal: true }],
   // Stardust Dragon: "if this effect was activated this turn" (its Tribute-self negate marks it).
   [/^this effect was activated this turn$/i, { selfActivatedThisTurn: true }],
+  [/^this effect was used this turn$/i, { selfSavedThisTurn: true }],
   // Dark Magician of Chaos: "if this card was Normal or Special Summoned this turn" (card.summonedTurn,
   // recorded by the server's Summon rule; a flip doesn't count).
   [/^this card was (?:Normal or Special|Special or Normal) Summoned this turn$/i, { summonedThisTurn: true }],
@@ -2384,8 +2490,13 @@ export function tossFor(step, random = Math.random) {
   const roll = 1 + Math.floor(random() * 6);
   return { ok: !step.unless.includes(roll), count: roll, roll, result: `Rolled a ${roll}` };
 }
-export const describeStep = (...args) => describeStepText(...args).replace(/ {2,}/g, ' ').replace(/ ([,.])/g, '$1')
+export const describeStep = (...args) => describeStepText(...args).replace(/ {2,}/g, ' ').replace(/\bup to 60 /g, 'any number of ').replace(/^Tribute 1 undefined\b/, 'Tribute this card').replace(/ :/g, ':').replace(/ ([,.])/g, '$1')
   .replace(/(\S+ )⟦declared⟧ (monsters?)\b/g, (all, before, mons) => `${before}${mons} of the declared ${args[0] && args[0].pick && args[0].pick.filter && args[0].pick.filter.attribute === DECLARED ? 'Attribute' : 'Type'}`).trim();
+// The same, for an effect about a monster that was Summoned or is attacking, not one it battled
+// (Slifer: "that monster loses 2000 ATK").
+const NOT_BATTLED = ['otherSummoned', 'otherDestroyed', 'attackDeclared', 'attackTargeted', 'attacks'];
+export const sayWords = (effect, text) => (effect && NOT_BATTLED.includes(effect.trigger) ? String(text).replace(/\bThe monster it battled\b/g, 'That monster').replace(/\bthe monster it battled\b/g, 'that monster') : text);
+export const sayStep = (effect, step) => sayWords(effect, describeStep(step));
 function describeStepText(step) {
   let s = describeStepOnly(step);
   if (step && step.optional && s) s = `You can ${/^Special Summon/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1)}`;
@@ -2406,7 +2517,7 @@ function describeStepText(step) {
   const many = step && step.pick && (step.pick.n > 1 || step.pick.upTo || step.pick.all);
   if (step && step.negateSummoned) s += `, with ${many ? 'their' : 'its'} effects negated`;
   if (step && step.noSynchroMaterial) s += ', and it can\'t be a Synchro Material';
-  if (step && step.noAttackThisTurn && !/can't attack|cannot attack/.test(s)) s += `, and ${many ? 'they' : 'it'} can't attack this turn`;
+  if (step && step.noAttackThisTurn && !/can't attack|cannot attack/.test(s)) s += `, and ${many ? 'they' : 'it'} can't attack ${step.direct ? 'directly ' : ''}this turn`;
   if (step && step.endPhase) s += `, but ${{ destroy: 'destroy', banish: 'banish', deck: 'shuffle', hand: 'return', send: 'send' }[step.endPhase]} ${step.pick && (step.pick.n > 1 || step.pick.upTo) ? 'them' : 'it'} ${step.endPhase === 'deck' ? 'into the Deck ' : step.endPhase === 'hand' ? 'to the hand ' : step.endPhase === 'send' ? 'to the GY ' : ''}during the End Phase${step.endPhaseTurn === 'yourNext' ? ' of your next turn' : ''}`;
   if (step && step.returnAt === 'secondStandby') s += ' (it comes to your hand in your second Standby Phase)';
   if (step && step.comesBack) s += ` (it comes back in the next ${step.comesBack.when === 'end' ? 'End' : 'Standby'} Phase)`;
@@ -3233,12 +3344,15 @@ function parseActionsRead(card) {
       const note = restriction ? restriction.charAt(0).toUpperCase() + restriction.slice(1) : null;
       // "When this card is Tributed:" happens on its own when the card is Tributed: it's offered
       // then (the duel screen), not from the Use Effect menu.
-      const when = triggerOf(plain);
+      // A Trap you activate yourself when you take damage (Damage Condenser): no trigger, the player says when.
+      const seen = triggerOf(plain);
+      const when = seen && seen.trigger === 'tookDamage' && leavesAfterUse(card) ? null : seen;
       const tributed = when && when.trigger === 'tributed';
       // "This card cannot be destroyed by that battle" (Construction Train Signal Red) changes a
       // battle's result: only in an effect used during one, never one used any time.
       if (!when && got.some((st) => st && st.do === 'battleMod')) { left.push(plain); continue; }
       const effect = { text: unmark(sentence), steps: got, note, from: tributed ? [] : usedFrom(sentence, card), ...triggerFields(when) };
+      { const eq = got.find((st) => st.do === 'equipSelf' && st.fromZones); if (eq && !when) effect.from = eq.fromZones; }
       if (/^Once per turn\b/i.test(plain)) effect.limit = { per: 'turn' };
       // Little Fairy, Constellar Kaus: "Up to twice per turn: ..." (limit.times).
       if (/^Up to twice per turn\b/i.test(plain)) effect.limit = { per: 'turn', times: 2 };
@@ -3359,6 +3473,7 @@ function describeWhich(pick) {
   if (f.kind === 'card' && f.anyOf && f.anyOf.every((one) => one.kind)) return f.anyOf.map((one) => describeWhich({ filter: one, n: 1 })).join(' or ');
   const words = [];
   if (f.other) words.push('other');
+  if (f.notAttribute) words.push(`non-${f.notAttribute}`);
   if (f.faceUp) words.push('face-up');
   if (f.specialSummoned) words.push('Special Summoned');
   if (f.tributeSummoned) words.push('Tribute Summoned');
@@ -3409,6 +3524,7 @@ function describeFrom(pick) {
   if (pick.nameOfLast) return `${describeFrom({ ...pick, nameOfLast: false })} with the same name as the target`;
   if (pick.attributeOfLast) return `${describeFrom({ ...pick, attributeOfLast: false })} with the same Attribute as the sent monster`;
   // Hero Blast: after where it is.
+  if (pick.capLast || pick.capSelf) { const { capLast, capSelf, ...rest } = pick; const cap = capLast || capSelf; return `${describeFrom(rest)} with ${cap.stat.toUpperCase()} up to ${capLast ? "that card's" : "this card's"} ${cap.of.toUpperCase()}`; }
   if (pick.atkOfLast) return `${describeFrom({ ...pick, atkOfLast: false })} with ATK up to that card's`;
   if (pick.atkBelowBattled) return `${describeFrom({ ...pick, atkBelowBattled: false })} with less ATK than that monster`;
   if (pick.sameName) return `${describeFrom({ ...pick, sameName: false })}, with the same name`;
@@ -3425,6 +3541,8 @@ function describeStepOnly(step) {
   if (step.pick && step.pick.theirChoice && !step.pick.from.includes('hand')) return `Your opponent ${step.theirTribute ? 'Tributes' : 'sends'} ${step.pick.n || 1} ${step.pick.filter.faceUp ? 'face-up ' : ''}${step.pick.filter.kind === 'monster' ? 'monster' : 'card'} they control${step.theirTribute ? '' : ' to the graveyard'} (their choice)`;
   if (step.pick && step.pick.theirChoice) return `Your opponent discards ${plural(step.pick.n || 1, 'card')} of their choice`;
   if (step.do === 'noAttackWhile') return `${describeWhich(step.pick)} ${describeFrom(step.pick)} can't attack while it's on the field`;
+  if (step.do === 'lp' && step.ofDamage) return step.who === 'me' ? `${step.ofDamage > 0 ? 'Gain' : 'Lose'} LP equal to the damage you took` : `Inflict damage to your opponent equal to ${step.ofDamage === -1 ? '' : `${Math.abs(step.ofDamage)} times `}the damage you took`;
+  if (step.do === 'token' && step.statsOfDamage) return `Special Summon 1 "${step.token.name}" (${step.token.race}/${step.token.attribute}/Level ${step.token.level}) with ATK and DEF equal to the damage you took`;
   if (step.do === 'lp' && step.ofAll) return `${step.who === 'me' ? 'Take' : 'Your opponent takes'} damage equal to ${step.half ? 'half ' : ''}the total ATK of the destroyed monsters`;
   if (step.do === 'protect') return `${step.pick && step.pick.self ? 'This card' : `${describeWhich(step.pick)} ${describeFrom(step.pick)}`} can't be destroyed by ${[step.battle && 'battle', step.effects && 'card effects'].filter(Boolean).join(' or ')} this turn`;
   if (step.do === 'toEndPhase') return 'It becomes the End Phase';
@@ -3486,6 +3604,7 @@ function describePlain(step) {
   }
   if (step.do === 'stats') {
     const whom = step.pick ? `${describeWhich(step.pick)} ${describeFrom(step.pick)}` : 'this card';
+    if (step.ofDamage) return `${whom.charAt(0).toUpperCase()}${whom.slice(1)}: ${(step.ofDamage.atk || step.ofDamage.def) > 0 ? 'gains' : 'loses'} ${step.ofDamage.atk ? 'ATK' : 'DEF'} equal to the damage`;
     if (step.rankSum) return `This card: gains ${step.rankSum} ATK for each Rank of the Xyz Monsters on the field${untilWords(step.until)}`;
     if (step.equal) {
       const e = step.equal;
@@ -3499,9 +3618,13 @@ function describePlain(step) {
       ? Object.entries(step.set).map(([k, v]) => `${k.toUpperCase()} becomes ${half(v)}${typeof v === 'string' ? ` ${k.toUpperCase()}` : ''}`).join(', ')
       : [step.atk && step.def && step.atk === step.def ? `${step.atk > 0 ? 'gains' : 'loses'} ${Math.abs(step.atk)} ATK and DEF`
         : [step.atk ? `${step.atk > 0 ? 'gains' : 'loses'} ${Math.abs(step.atk)} ATK` : '', step.def ? `${step.def > 0 ? 'gains' : 'loses'} ${Math.abs(step.def)} DEF` : ''].filter(Boolean).join(' and ')][0];
+    if (!step.set && !step.atk && !step.def) return `${whom.charAt(0).toUpperCase()}${whom.slice(1)}: no ATK or DEF change`;
     const verb = step.pick && step.pick.all ? change.replace(/\b(gain|lose)s\b/g, '$1') : change;
-    return `${whom.charAt(0).toUpperCase()}${whom.slice(1)}: ${verb}${step.perMoved ? ' for each card the step before moved' : ''}${step.selfGainsLost ? ', and this card gains the same amount of ATK' : ''}${untilWords(step.until)}`;
+    return `${whom.charAt(0).toUpperCase()}${whom.slice(1)}: ${verb}${step.perMoved ? (step.rolled ? ' x the roll' : ' for each card the step before moved') : ''}${step.perOwn === 'synchroMaterials' ? ' for each material used to Summon it' : step.perOwn === 'materials' ? ' for each material attached to it' : step.perOwn === 'level' ? ' for each of its Levels' : ''}${step.levelOfLast ? " for each of that monster's Levels" : ''}${step.per ? ` for each ${step.per.text}` : ''}${step.perLast ? `${step.perLast.any ? ' if any of those cards is' : ' for each of those cards that is'} ${step.perLast.filter.mainDeck ? 'a Main Deck card' : describeWhich({ filter: step.perLast.filter, n: 1 })}` : ''}${step.selfGainsLost ? ', and this card gains the same amount of ATK' : ''}${untilWords(step.until)}`;
   }
+  if (step.do === 'noAttackTurn') return `${describeWhich(step.pick).replace(/^./, (x) => x.toUpperCase())} ${describeFrom(step.pick)} can't attack this turn`;
+  if (step.do === 'lockOpponent' && step.kind === 'noGraveyardActivations') return "Your opponent can't activate card effects in their graveyard this turn";
+  if (step.do === 'theirStep') return `Your opponent does the same: ${describeStep(step.step)}`;
   if (step.do === 'gain') return `This card gains ${step.stat.toUpperCase()} equal to the total ${step.totalOf.toUpperCase()} of ${describeWhich(step.pick)} ${describeFrom(step.pick)}`;
   if (step.do === 'level' && step.by) return `${step.by > 0 ? 'Increase' : 'Reduce'} the Level of ${step.pick && step.pick.self ? 'this card' : `${describeWhich(step.pick)} ${describeFrom(step.pick)}`} by ${Math.abs(step.by)}`;
   if (step.do === 'level' && step.levelOfLast) return "This card's Level becomes that monster's Level";
@@ -3513,7 +3636,7 @@ function describePlain(step) {
     if (step.who === 'opponent') return step.sign > 0 ? `Your opponent gains LP equal to ${what}` : `Inflict damage to your opponent equal to ${what}`;
     return step.sign > 0 ? `Gain LP equal to ${what}` : `Lose LP equal to ${what}`;
   }
-  if (step.per) return `${describeSimple(step)} for each ${step.per.text}`;
+  if (step.per && step.do !== 'stats') return `${describeSimple(step)} for each ${step.per.text}`;
   return describeSimple(step);
 }
 function describeSimple(step) {
@@ -3544,7 +3667,7 @@ function describeSimple(step) {
   if (step.do === 'draw') return step.n === MOVED_N ? 'Draw that many cards' : `Draw ${plural(step.n, 'card')}`;
   if (step.do === 'special') return SPECIAL_FLIPS[step.name] || (SPECIAL_CARDS[step.name] && SPECIAL_CARDS[step.name].text) || step.name;
   if (step.do === 'handTrap') return HAND_TRAPS[step.name] || step.name;
-  if (step.do === 'mill') return `Send the top ${plural(step.n, 'card')} of your Deck to the graveyard`;
+  if (step.do === 'mill') return `Send the top ${step.choose ? `1 to ${step.n} cards` : plural(step.n, 'card')} of your Deck to the graveyard`;
   if (step.do === 'lp') {
     if (step.amount === 'toLeave') return `Pay LP until you have ${step.keep} left${step.gainSelf ? '; this card gains that much ATK/DEF' : ''}`;
     if (step.amount === 'half') return step.cost ? 'Pay half your LP' : 'Halve your LP';
@@ -3559,13 +3682,14 @@ function describeSimple(step) {
   if (step.do === 'unaffected') return `${which} ${from}: unaffected by other ${step.kinds.length === 3 ? 'card' : step.kinds.map((k) => (k === 'spell' ? 'Spell' : k === 'trap' ? 'Trap' : 'monster')).join('/')} effects this turn`;
   if (step.do === 'negate') return `Negate the effects of ${which} ${from}${step.untilEndOfTurn ? ' until the end of this turn' : ''}${step.noAttack ? ", and it can't attack" : ''}`;
   if (step.do === 'equipTo') return `Equip ${which} ${from} to this card`;
+  if (step.do === 'equipSelf') return `Equip this card to ${which} ${from}`;
   if (step.do === 'unionEquip') return `Equip this card to ${which} ${from}`;
   if (step.do === 'unionUnequip') return 'Unequip this card and Special Summon it';
   if (step.do === 'position' && step.to === 'other') return `Change the battle position of ${which} ${from}`;
   if (step.do === 'position') return `Change ${which} ${from} to ${{ set: 'face-down Defense', defense: 'Defense', attack: 'Attack', flip: 'face-up' }[step.to]} Position`;
   if (step.control) return `Take control of ${which} ${from}${step.whileFaceUp ? ' while this card is face-up on the field' : ''}${step.noAttack ? `${step.untilEndPhase ? ' until the End Phase' : ''}, but it can't attack or be Tributed` : ''}`;
   if (step.to === 'hand') return step.pick.from.some((z) => z === 'monsters' || z === 'spelltraps') ? `Return ${which} ${from} to the hand` : `Add ${which} ${from} to your hand`;
-  if (step.to === 'field') return `Special Summon ${which} ${from}${step.position ? ` in ${step.position === 'attack' ? 'Attack' : step.position === 'set' ? 'face-down Defense' : 'Defense'} Position` : ''}`;
+  if (step.to === 'field') return `Special Summon ${which} ${from}${step.toTheirs ? " to your opponent's field" : ''}${step.gainOnSummon && step.gainOnSummon.atk ? ` (it ${step.gainOnSummon.atk > 0 ? 'gains' : 'loses'} ${Math.abs(step.gainOnSummon.atk)} ATK)` : step.halveOnSummon ? ' (its ATK is halved)' : ''}${step.position ? ` in ${step.position === 'attack' ? 'Attack' : step.position === 'set' ? 'face-down Defense' : 'Defense'} Position` : ''}`;
   if (step.to === 'banished') return `Banish ${which} ${from}`;
   if (step.to === 'deck' && step.top) return `Place ${which} ${from} on top of the Deck`;
   if (step.to === 'deck' && step.bottom) return `Place ${which} ${from} on the bottom of the Deck`;
@@ -3612,6 +3736,8 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
     const row = b.zone === 'monsters' ? board && board.m1 : b.zone === 'graveyard' ? board && board.graveyard : null;
     const here = row && (b.zone === 'monsters' ? cardIn(row[b.index]) : row[b.index]);
     if (!here || here.id !== b.id || (b.zone === 'monsters' && !exists(here))) return [];
+    // Slifer: "if its ATK has been reduced to 0 as a result".
+    if (pick.onlyZeroAtk && !(b.zone === 'monsters' && !here.set && currentStats({ hostBoard: mine, guestBoard: theirs }, b.side === 'mine' ? 'hostBoard' : 'guestBoard', b.index).atk === 0)) return [];
     if (b.zone === 'monsters' && !step.cost && isUnaffected(here, { by: source, own: board, other: b.side === 'mine' ? theirs : mine })) return [];
     return [{ key: `${pick.attacker ? 'attacker' : pick.battling ? 'battling' : 'battled'}:${b.zone}:${b.index}`, card: here, side: b.side, zone: b.zone, index: b.index }];
   }
@@ -3771,7 +3897,7 @@ const UNTIMED_IF = /^If (?:this card is in your (?:hand|GY|Graveyard|Spell & Tra
 // Field Barrier face-up and not negated on either field.
 export const FIELD_BARRIER = /^Field Spell Cards on the field cannot be destroyed\.?$/i;
 const FIELD_BARRIER_UP = (boards) => ['mine', 'theirs'].some((side) => ((boards[side] && boards[side].st) || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && /(?:^|\.\s+)Field Spell Cards on the field cannot be destroyed\./.test(c.desc || '')));
-export const FIELD_ONLY = ['battleProof', 'untargetableTurn', 'declared', 'left', 'noDirectTurn', 'gainedBattle', 'gainedPhase', 'ritualBy', 'ritualTributes', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
+export const FIELD_ONLY = ['gainedUntil', 'savedTurn', 'guardTurn', 'counterLoanTurn', 'battleProof', 'untargetableTurn', 'declared', 'left', 'noDirectTurn', 'gainedBattle', 'gainedPhase', 'ritualBy', 'ritualTributes', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
 // A monster whose Type or Attribute an effect changed (DNA Surgery): its printed one again.
 export const printedKind = (card) => {
   if (!card || !card.kindWas) return card;
@@ -3817,6 +3943,7 @@ const ROW = { monsters: 'm1', spelltraps: 'st' };
 // { atk, def, turn } ("becomes"; half of its ATK now, or of its original ATK).
 // A monster's ATK or DEF as the stats steps see it (equips and field cards aside).
 const statNow = (card, k, when) => (Number(card[k]) || 0) + (Number(card.gained && card.gained[k]) || 0) + (card.gainedBattle && card.gainedBattle.turn === when ? Number(card.gainedBattle[k]) || 0 : 0) + (card.gainedTurn && card.gainedTurn.turn === when ? Number(card.gainedTurn[k]) || 0 : 0) + (card.gainedNext && when != null && (card.gainedNext.turn === when || card.gainedNext.turn === when - 1) ? Number(card.gainedNext[k]) || 0 : 0);
+const UNTIL_MINE = { myStandby: 'standby', myEnd: 'end' };
 function changeStats(card, step, turn) {
   const when = step.until ? (turn || true) : null;
   // "during that damage calculation only": card.gainedBattle (setStats.battle), counted while the
@@ -3829,7 +3956,7 @@ function changeStats(card, step, turn) {
     const now = (k) => statNow(card, k, when);
     // 'swapOriginal': Shield & Sword, "switch the original ATK and DEF": each takes the other's printed value.
     const value = (k, v) => (v === 'swapOriginal' ? Math.max(0, Number(card[k === 'atk' ? 'def' : 'atk']) || 0) : v === 'half' ? Math.ceil(now(k) / 2) : v === 'double' ? now(k) * 2 : v === 'halfOriginal' ? Math.ceil((Number(card[k]) || 0) / 2) : v === 'doubleOriginal' ? Math.max(0, Number(card[k]) || 0) * 2 : Number(v) || 0);
-    const set = { ...(card.setStats || {}), turn: when, ...(step.until === 'attack' ? { battle: true } : {}), ...(step.until === 'battlePhase' ? { battlePhase: true } : {}) };
+    const set = { ...(card.setStats || {}), turn: when, ...(step.until === 'attack' ? { battle: true } : {}), ...(step.until === 'battlePhase' ? { battlePhase: true } : {}), ...(step.until === 'next' ? { next: true } : {}), ...(UNTIL_MINE[step.until] ? { untilMine: { turn: when, who: step.who, phase: UNTIL_MINE[step.until] } } : {}) };
     for (const [k, v] of Object.entries(step.set)) set[k] = value(k, v);
     return { ...card, setStats: set };
   }
@@ -3838,6 +3965,8 @@ function changeStats(card, step, turn) {
     const prev = card.gainedPhase && card.gainedPhase.turn === when ? card.gainedPhase : { turn: when, atk: 0, def: 0 };
     return { ...card, gainedPhase: { turn: when, atk: (Number(prev.atk) || 0) + step.atk, def: (Number(prev.def) || 0) + step.def } };
   }
+  // "until your next Standby Phase": card.gainedUntil, one entry per effect (stats.js untilLive).
+  if (when && UNTIL_MINE[step.until]) return { ...card, gainedUntil: [...(card.gainedUntil || []), { turn: when, who: step.who, phase: UNTIL_MINE[step.until], atk: step.atk, def: step.def }] };
   if (when && step.until === 'next') {
     const prev = card.gainedNext && card.gainedNext.turn === when ? card.gainedNext : { turn: when, atk: 0, def: 0 };
     return { ...card, gainedNext: { turn: when, atk: (Number(prev.atk) || 0) + step.atk, def: (Number(prev.def) || 0) + step.def } };
@@ -3858,11 +3987,18 @@ function mostCounters(board, side = 'mine', best = null, named = null) {
   return best;
 }
 // Why an effect's counter costs can't be paid ("This card has 1 counter; it needs 3."), or null.
-export function counterProblem({ mine, theirs, steps, self }) {
+// Magical Citadel of Endymion: once per turn, your card's counter cost can be paid with its counters
+// (card.counterLoanTurn: the turn it did). Its zone, or null.
+export function counterLoan(mine, n, turn, selfId) {
+  const i = ((mine && mine.st) || []).findIndex((slot) => { const c = cardIn(slot); return exists(c) && !c.set && !c.negated && c.id !== selfId && c.name === 'Magical Citadel of Endymion' && (turn == null || c.counterLoanTurn !== turn) && (Number(c.counters) || 0) >= n; });
+  return i >= 0 ? i : null;
+}
+export function counterProblem({ mine, theirs, steps, self, turn }) {
   const card = self && self.card;
   const has = Number(card && card.counters) || 0;
   for (const step of steps || []) {
-    if ((step.do === 'needCounters' || (step.do === 'uncounter' && step.from === 'self')) && has < (step.n === 'any' ? 1 : step.n)) {
+    if ((step.do === 'needCounters' || (step.do === 'uncounter' && step.from === 'self')) && has < (step.n === 'any' ? 1 : step.n)
+      && !(step.do === 'uncounter' && step.n !== 'any' && counterLoan(mine, step.n, turn, card && card.id) != null)) {
       return `${card ? card.name : 'This card'} has ${has === 0 ? 'no counters' : has === 1 ? '1 counter' : `${has} counters`}; this needs ${step.n}.`;
     }
     if (step.do === 'uncounter' && (step.from === 'field' || step.from === 'any')) {
@@ -4032,6 +4168,13 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
     const here = at && cardIn(boards[at.side][at.row][at.index]);
     if (!exists(here)) return { mine: boards.mine, theirs: boards.theirs, ...result };
     const have = Number(here.counters) || 0;
+    const loan = step.do === 'uncounter' && step.n !== 'any' && at.side === 'mine' && (step.loan || have < step.n) ? counterLoan(boards.mine, step.n, turn, here.id) : null;
+    if (loan != null) {
+      const c = cardIn(boards.mine.st[loan]);
+      boards.mine.st[loan] = { ...c, counters: Number(c.counters) - step.n, ...(turn ? { counterLoanTurn: turn } : {}) };
+      result.moved = step.n;
+      return { mine: boards.mine, theirs: boards.theirs, ...result };
+    }
     const n = step.do === 'counter' && step.per ? step.n * countOf(step.per, { mine: boards.mine, theirs: boards.theirs, self: here }) : step.n;
     const counters = step.do === 'counter' ? have + Math.max(0, Math.min(n, maxCounters(here) - have)) : Math.max(0, have - n);
     boards[at.side][at.row][at.index] = { ...here, counters };
@@ -4124,6 +4267,13 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
     result.moved = Math.min(most, free.length);
     return { mine: boards.mine, theirs: boards.theirs, ...result };
   }
+  if (step.do === 'noAttackTurn') {
+    for (const p of picks.filter((x) => x.zone === 'monsters')) {
+      const here = cardIn(boards[p.side].m1[p.index]);
+      if (exists(here) && turn) { boards[p.side].m1[p.index] = { ...here, [step.direct ? 'noDirectTurn' : 'noAttackTurn']: turn }; result.moved++; }
+    }
+    return { mine: boards.mine, theirs: boards.theirs, ...result };
+  }
   // ATK/DEF changes on the chosen monsters, or on this card.
   if (step.do === 'stats') {
     const at = step.pick ? picks.filter((p) => p.zone === 'monsters').map((p) => ({ side: p.side, index: p.index }))
@@ -4135,8 +4285,10 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       const when = step.until ? (turn || true) : null;
       const before = statNow(here, 'atk', when);
       // "it gains ATK equal to its current DEF": the amount from the card itself (with its current stats).
+      const k = step.perOwn === 'materials' ? (here.xyzMaterials || []).length : step.perOwn === 'synchroMaterials' ? (here.materialsUsed || []).length : step.perOwn === 'level' ? Number(here.levelNow || here.level) || 0 : 1;
+      if (step.perOwn) { boards[t.side].m1[t.index] = changeStats(here, { ...step, perOwn: undefined, atk: (step.atk || 0) * k, def: (step.def || 0) * k, who: me }, turn); result.moved++; continue; }
       const own = step.equal && step.equal.of === 'same' ? resolveEqual(step, step.equal.original ? here : { ...here, atk: statNow(here, 'atk', when), def: statNow(here, 'def', when) }) : step;
-      boards[t.side].m1[t.index] = changeStats(here, own, turn);
+      boards[t.side].m1[t.index] = changeStats(here, { ...own, who: me }, turn);
       lost += Math.max(0, before - Math.ceil(before / 2));
       result.moved++;
     }
@@ -4201,6 +4353,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
     under = [...(here.xyzMaterials || []), { ...leaving(here), user: here.user || me }];
   }
   // Take every picked card out first (indexes in lists shift, so by id, last first).
+  const guards = new Set();
   const taken = [];
   const sorted = [...picks].sort((a, b) => b.index - a.index);
   for (const p of sorted) {
@@ -4216,6 +4369,28 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       const here = cardIn(row[p.index]);
       if (!exists(here)) continue;
       card = here;
+      if (step.do === 'equipSelf') {
+        // This card, wherever it is, to your Spell & Trap Zone, equipped to the monster chosen.
+        if (p.zone !== 'monsters' || here.set || !self) continue;
+        const to = { ...(boardNames ? { board: boardNames[p.side] } : {}), index: p.index, id: here.id };
+        if (self.zone === 'spelltraps') {
+          const own = cardIn(boards.mine.st[self.index]);
+          if (!exists(own) || own.id !== self.id) { result.blocked = "This card isn't in your Spell & Trap Zone any more."; continue; }
+          boards.mine.st[self.index] = { ...own, set: false, equippedTo: to };
+          result.moved++;
+          continue;
+        }
+        const zone = [1, 2, 3, 4, 5].find((i) => !exists(cardIn(boards.mine.st[i])));
+        if (!zone) { result.blocked = 'Your Spell & Trap Zones are full.'; continue; }
+        let own = null;
+        if (self.zone === 'monsters') { own = cardIn(boards.mine.m1[self.index]); if (exists(own) && own.id === self.id && !(p.side === 'mine' && p.index === self.index)) boards.mine.m1[self.index] = emptySlot(); else own = null; }
+        else if (self.zone === 'hand' || self.zone === 'graveyard') { const i = boards.mine[self.zone].findIndex((c, k) => c && c.id === self.id && (k === self.index || (boards.mine[self.zone][self.index] || {}).id !== self.id)); if (i >= 0) own = boards.mine[self.zone].splice(i, 1)[0]; }
+        if (!own) { result.blocked = "This card isn't there any more."; continue; }
+        for (const mat of own.xyzMaterials || []) boards[ownerSide(mat, 'mine')].graveyard.push(leaving(mat));
+        boards.mine.st[zone] = { ...leaving(own), exists: true, set: false, defensePosition: false, user: own.user || me, ...(step.union ? { unionEquip: true } : {}), equippedTo: to };
+        result.moved++;
+        continue;
+      }
       if (step.do === 'unionEquip') {
         // A Union: this card (in your Monster Zone) goes to your Spell & Trap Zone, equipped to the pick.
         const holder = self && self.zone === 'monsters' ? cardIn(boards.mine.m1[self.index]) : null;
@@ -4328,7 +4503,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
         continue;
       }
       if (step.destroy && step.to === 'graveyard') {
-        const line = replaceDestruction(boards, { board: p.side, zone: p.zone, index: p.index }, ownerSide, leaving);
+        const line = replaceDestruction(boards, { board: p.side, zone: p.zone, index: p.index }, ownerSide, leaving, { turn, guards });
         if (line) { (result.replaced = result.replaced || []).push(line); continue; }
       }
       row[p.index] = emptySlot();
@@ -4375,6 +4550,15 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       boards.theirs.m1[zone] = { ...kept, exists: true, user: card.user || me, controlTaken: true, ...(step.untilEndPhase ? { controlUntil: turn || true } : {}) };
       result.moved++;
     }
+    // Number 32: Shark Drake: a monster from a graveyard to your opponent's field.
+    else if (step.to === 'field' && step.toTheirs) {
+      const zone = SLOTS.find((i) => !exists(cardIn(boards.theirs.m1[i])));
+      if (!zone) { result.full = true; boards[owner].graveyard.push(leaving(card)); continue; }
+      boards.theirs.m1[zone] = { ...leaving(card), exists: true, set: false, defensePosition: step.position === 'defense', user: card.user || opponent, specialSummoned: true, ...(turn ? { summonedTurn: turn } : {}), ...(step.gainOnSummon ? { gained: { ...step.gainOnSummon } } : {}) };
+      result.summoned.push(card.name);
+      result.moved++;
+      continue;
+    }
     else if (step.to === 'field') {
       const zone = SLOTS.find((i) => !exists(cardIn(boards.mine.m1[i])));
       if (!zone) { result.full = true; boards[owner].graveyard.push(leaving(card)); continue; }
@@ -4391,6 +4575,9 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       boards.mine.m1[zone] = { ...leaving(card), exists: true, set: pos === 'set', defensePosition: pos === 'defense' || pos === 'set', ...(pos === 'set' && turn ? { setTurn: turn } : {}), user: card.user || me, specialSummoned: true, ...(step.banishOnLeave ? { banishWhenLeaves: true } : {}), ...(step.negateSummoned ? { negated: true } : {}), ...(step.noSynchroMaterial ? { noSynchroMaterial: true } : {}), ...(step.levelPlus ? { levelNow: Math.max(1, levelOf(card) + step.levelPlus) } : {}), ...zeroed(step, turn) };
       // "..., but destroy it during the End Phase" (Emergency Teleport, Flash Fusion): marked for the server's End Phase rule.
       if (step.endPhase && turn) boards.mine.m1[zone] = { ...boards.mine.m1[zone], endPhaseGo: { kind: step.endPhase, turn: step.endPhaseTurn === 'yourNext' ? turn + 2 : turn } };
+      // Rope of Life: "and if you do, it gains 800 ATK"; Celestial Transformation: "That monster's ATK is halved".
+      if (step.gainOnSummon) boards.mine.m1[zone] = { ...boards.mine.m1[zone], gained: { ...step.gainOnSummon } };
+      if (step.halveOnSummon) boards.mine.m1[zone] = { ...boards.mine.m1[zone], setStats: { turn: null, atk: Math.ceil(Math.max(0, Number(card.atk) || 0) / 2) } };
       if (under) { boards.mine.m1[zone] = { ...boards.mine.m1[zone], xyzMaterials: under }; under = null; }
       // Dark Fusion: "Your opponent cannot target it with card effects this turn."
       if (step.battleProof) boards.mine.m1[zone] = { ...boards.mine.m1[zone], battleProof: (self && self.card && self.card.name) || 'a card effect' };
@@ -4404,7 +4591,8 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
 }
 
 // After a Normal or Quick-Play Spell, or a Normal Trap, resolves, it goes to the graveyard.
-export const leavesAfterUse = (card) => !!card && ((/Spell/.test(card.type || '') && ['Normal', 'Quick-Play', 'Ritual'].includes(card.race)) || (/Trap/.test(card.type || '') && card.race === 'Normal'));
+// Swords of Revealing Light: "After this card's activation, it remains on the field" (countdowns.js takes it off).
+export const leavesAfterUse = (card) => !!card && !/\bit remains on the field\b|\bremains face-up on the field after activation\b/i.test(card.desc || '') && ((/Spell/.test(card.type || '') && ['Normal', 'Quick-Play', 'Ritual'].includes(card.race)) || (/Trap/.test(card.type || '') && card.race === 'Normal'));
 
 // Why a Summon procedure's condition (effect.needs) isn't met now, or null.
 export function needsProblem(effect, mine) {
@@ -4431,6 +4619,36 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
       .reduce((n, c) => n + (Number(c.rank != null ? c.rank : c.level) || 0), 0);
     step = { ...step, rankSum: undefined, atk: ranks * step.rankSum };
   }
+  // Utopia Roots, Naturia Strawberry: only if the card before is (or isn't) that kind.
+  if (step && step.do === 'stats' && (step.lastIs || step.lastIsNot)) {
+    const before = lastPicks[0] && lastPicks[0].card;
+    const ok = before && (!step.lastIs || matchesFilter(before, step.lastIs)) && (!step.lastIsNot || !matchesFilter(before, step.lastIsNot));
+    step = ok ? { ...step, lastIs: undefined, lastIsNot: undefined } : { ...step, lastIs: undefined, lastIsNot: undefined, levelOfLast: undefined, equal: undefined, atk: 0, def: 0 };
+  }
+  if (step && step.pick && step.pick.filter && step.pick.filter.equippedToSelf) {
+    const { equippedToSelf, ...f } = step.pick.filter;
+    step = { ...step, pick: { ...step.pick, filter: { ...f, equippedToId: self ? self.id != null ? self.id : self.card && self.card.id : null } } };
+  }
+  // "gains 200 ATK for each card in your opponent's hand" (step.per), "equal to that monster's Level
+  // x 200" (step.levelOfLast: a Rank is kept as the Level).
+  if (step && step.do === 'stats' && (step.per || step.levelOfLast)) {
+    const own = self && self.card && !self.desc ? self.card : self;
+    const before = lastPicks[0] && lastPicks[0].card;
+    const k = step.per ? countOf(step.per, { mine, theirs, self: own, moved: lastMoved }) : Number(before && (before.level || before.rank)) || 0;
+    step = { ...step, per: undefined, levelOfLast: undefined, atk: (step.atk || 0) * k, def: (step.def || 0) * k };
+  }
+  // Amounts of the damage you just took (self.damage, triggers.js damageTaken): "ATK less than or equal
+  // to the battle damage you took" (Damage Condenser), "Its ATK/DEF are each equal to ..." (Gorz's
+  // Token), "gain LP equal to ..." (The Golden Apples).
+  if (step && step.pick && step.pick.atkMaxDamage) step = { ...step, pick: { ...step.pick, atkMaxDamage: undefined, filter: { ...step.pick.filter, atkMax: Number(self && self.damage) || -1 } } };
+  if (step && step.do === 'lp' && step.ofDamage) step = { ...step, ofDamage: undefined, amount: step.ofDamage * (Number(self && self.damage) || 0) };
+  if (step && step.do === 'token' && step.statsOfDamage) step = { ...step, statsOfDamage: undefined, token: { ...step.token, atk: Number(self && self.damage) || 0, def: Number(self && self.damage) || 0 } };
+  // Beelze: "This card gains ATK equal to the damage you took" (stats step.ofDamage: { atk, def } times it).
+  if (step && step.do === 'stats' && step.ofDamage) { const n = Number(self && self.damage) || 0; step = { ...step, ofDamage: undefined, atk: (step.ofDamage.atk || 0) * n, def: (step.ofDamage.def || 0) * n }; }
+  // Blast Magician: "with ATK less than or equal to the number of counters you removed x 700".
+  if (step && step.pick && step.pick.atkPerMoved) step = { ...step, pick: { ...step.pick, atkPerMoved: undefined, filter: { ...step.pick.filter, atkMax: step.pick.atkPerMoved * (Number(lastMoved) || 0) } } };
+  // Tragoedia: "with the same Level the sent monster had"; Fabled Raven-like costs: the card before.
+  if (step && step.pick && step.pick.levelOfLast) { const before = lastPicks[0] && lastPicks[0].card; step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, level: Number(before && before.level) || -1 } } }; }
   // Number C73: "equal to the ATK of the opponent's monster it is battling" (self.battled).
   if (step && step.do === 'stats' && step.equal && step.equal.of === 'battled') {
     const b = self && self.battled;
@@ -4511,10 +4729,26 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
     const key = step.pick.belowSelf.stat === 'def' ? 'defMax' : 'atkMax';
     step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, [key]: (own[step.pick.belowSelf.of] || 0) - 1 } } };
   }
+  // The cards an amount is capped by: the one paid or chosen before (its ATK as it was there), or this card.
+  if (step && step.pick && (step.pick.capLast || step.pick.capSelf)) {
+    const { capLast, capSelf, paid, ...pick } = step.pick;
+    const cap = capLast || capSelf;
+    const before = lastPicks[0];
+    const own = self && self.zone === 'monsters' ? currentStats({ hostBoard: mine, guestBoard: theirs }, 'hostBoard', self.index) : self && (self.card || self);
+    const from = capLast ? before && before.card : own;
+    step = { ...step, pick: { ...pick, filter: { ...pick.filter, [cap.stat === 'def' ? 'defMax' : 'atkMax']: from ? Math.max(0, Number(from[cap.of]) || 0) : -1 } } };
+  }
   // "ATK less than or equal to that target's ATK" (Hero Blast): the card chosen before.
   if (step && step.pick && step.pick.atkOfLast) {
     const before = lastPicks[0] && lastPicks[0].card;
     step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, atkMax: before ? Number(before.atk) || 0 : -1 } } };
+  }
+  // "for each "Bujin" card sent by this effect" (step.perLast: { filter }), "if any "Lightsworn" monsters
+  // were sent" (step.perLast.any): among the cards the step before moved.
+  if (step && step.do === 'stats' && step.perLast) {
+    const hits = lastPicks.filter((p) => p && p.card && matchesFilter(p.card, step.perLast.filter)).length;
+    const k = step.perLast.any ? Math.min(1, hits) : hits;
+    step = { ...step, perLast: undefined, atk: (step.atk || 0) * k, def: (step.def || 0) * k };
   }
   if (step && step.do === 'stats' && step.perMoved) {
     const k = Number(lastMoved) || 0;

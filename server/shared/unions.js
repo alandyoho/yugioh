@@ -8,7 +8,7 @@
 // be destroyed by battle, destroy that equipped monster instead"): applyBattleSubstitutes puts
 // back a monster destroyed by battle and sends the equip to the graveyard instead.
 
-import { equipSubstitute, selfSubstitute, substituteFor } from './substitutes.js';
+import { equipSubstitute, selfSubstitute, substituteFor, payGuard } from './substitutes.js';
 
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
 const exists = (c) => !!(c && c.exists);
@@ -90,9 +90,9 @@ export function applyBattleSubstitutes(previous, next) {
     // It went to a graveyard (not banished, not returned to the hand).
     const graveBoard = BOARDS.find((b) => ((out[b] || {}).graveyard || []).some((c) => c && c.id === id) && !((previous[b] || {}).graveyard || []).some((c) => c && c.id === id));
     if (!graveBoard) continue;
-    const sub = substituteFor({ hostBoard: previous.hostBoard, guestBoard: previous.guestBoard }, { board, zone: 'monsters', index }, before, 'battle');
+    const sub = substituteFor({ hostBoard: previous.hostBoard, guestBoard: previous.guestBoard }, { board, zone: 'monsters', index }, before, 'battle', { turn: previous.duel.turn });
     if (!sub) continue;
-    if (sub.kind === 'detach' || sub.kind === 'counter') {
+    if (sub.kind === 'detach' || sub.kind === 'counter' || sub.kind === 'guard') {
       // Detach 1 material, or remove 1 counter, instead: the monster back, its other materials
       // out of the graveyard.
       const kept = sub.kind === 'detach' ? before.xyzMaterials.slice(sub.n || 1) : before.xyzMaterials || [];
@@ -103,8 +103,10 @@ export function applyBattleSubstitutes(previous, next) {
         if (list.some((c) => c && ids.has(c.id) && !was.has(c.id))) out = { ...out, [b]: { ...out[b], graveyard: list.filter((c) => !(c && ids.has(c.id) && !was.has(c.id))) } };
       }
       const m1 = [...out[board].m1];
-      m1[index] = sub.kind === 'detach' ? { ...before, xyzMaterials: kept } : { ...before, counters: Number(before.counters) - 1 };
+      m1[index] = sub.kind === 'guard' ? { ...before } : sub.kind === 'detach' ? { ...before, xyzMaterials: kept, savedTurn: previous.duel.turn } : { ...before, counters: Number(before.counters) - 1 };
       out = { ...out, [board]: { ...out[board], m1 } };
+      // Defender, the Magical Knight: the counter comes off its controller's field.
+      if (sub.kind === 'guard') { out = { ...out, [sub.board]: payGuard(out[sub.board], sub, previous.duel.turn) }; lines.push(`${sub.name} removed a Spell Counter instead of ${before.name} being destroyed.`); continue; }
       lines.push(sub.kind === 'detach' ? `${before.name} detached ${before.xyzMaterials.slice(0, sub.n || 1).map((m) => m.name).join(' and ')} instead of being destroyed.` : `${before.name} removed a counter instead of being destroyed.`);
       continue;
     }

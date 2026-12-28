@@ -241,7 +241,9 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
   const reflect = Number(answer && answer.reflect) || 0;
   let retarget = (answer && answer.retarget) || null;
   let lastPicks = [];
+  let paidPicks = [], summonedSelf = null; // as in the duel screen: cards paid as a cost; this card once it Summons itself
   let lastTargetPick = null;
+  let lastTargets = [] // the cards targeted, for a later step on "that target"
   let lastMoved = 0;
   const done = [];
   let drawn = 0;
@@ -258,10 +260,11 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
   let coinWon = null;
   let lastRoll = null;
   let declared = null;
+  if (effect.needsDamage && !(self && self.damage > 0)) return null;
   for (const [stepIndex, written] of effect.steps.entries()) {
     if ((written.coinRight && coinWon === false) || (written.coinWrong && coinWon !== false)) continue;
     if (written.ifRoll && !written.ifRoll.includes(lastRoll)) continue;
-    const step = withCount(written, mine, lastPicks, lastMoved, declared, { theirs, self });
+    const step = withCount(written, mine, (written.paid || (written.pick && written.pick.paid)) && paidPicks.length ? paidPicks : lastPicks, lastMoved, declared, { theirs, self: summonedSelf || self });
     if (movedNone(step)) { lastMoved = 0; continue; }
     // "declare 1 Type of monster": the one that most of the opponent's face-up monsters have, and
     // fewest of the bot's.
@@ -294,6 +297,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       if (!toss.ok && !step.wrong) break;
       continue;
     }
+    if (step.do === 'theirStep') return null; // Magician's Circle: the bot only answers it
     if (step.do === 'redirectAttack') return null; // the bot doesn't move attacks
     if (step.do === 'swap') return null; // Creature Swap is the duel screen's (and the bot only answers it)
     // Detach materials from this card (an Xyz Monster's cost): the oldest ones.
@@ -342,7 +346,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       // De-Fusion and Fusion Recovery: the materials are remembered (materialsUsed, usedAsMaterial).
       const usedIds = plan.materials.map((o) => o.card.id);
       sent.mine = { ...sent.mine, graveyard: sent.mine.graveyard.map((c) => (c && usedIds.includes(c.id) ? { ...c, usedAsMaterial: 'fusion' } : c)) };
-      const remembered = { ...taken, materialsUsed: plan.materials.map((o) => ({ id: o.card.id, name: o.card.name })) };
+      const remembered = { ...taken, materialsUsed: plan.materials.map((o) => ({ id: o.card.id, name: o.card.name, atk: Number(o.card.atk) || 0 })) };
       const bonded = step.powerBond ? { ...remembered, gained: { ...(taken.gained || {}), atk: (Number(taken.gained && taken.gained.atk) || 0) + atk(taken) } } : remembered;
       if (step.powerBond) powerBond += atk(taken);
       const summoned = applyStep({ mine: sent.mine, theirs: sent.theirs, step: { do: 'move', pick: { from: ['extraDeck'], side: 'mine', filter: step.filter, n: 1 }, to: 'field', ...(step.endPhase ? { endPhase: step.endPhase } : {}) },
@@ -428,7 +432,10 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     if (step.do === 'mill') {
       const graveyard = io.mill ? await io.mill(step.n * times(step)) : null;
       if (!graveyard) return null;
+      const had = (mine.graveyard || []).length;
       mine = { ...mine, graveyard };
+      lastPicks = graveyard.slice(had).map((c, k) => ({ key: `mine:graveyard:${c && c.id}:${had + k}`, card: c, side: 'mine', zone: 'graveyard', index: had + k }));
+      lastMoved = lastPicks.length;
       done.push(step);
       continue;
     }
@@ -473,7 +480,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     }
     // A step on this card alone, with nothing to pick ("this card gains 600 ATK"), as the duel screen does.
     if (!step.pick) {
-      const r = applyStep({ mine, theirs, step, picks: [], me, opponent, turn, self });
+      const r = applyStep({ mine, theirs, step, picks: [], me, opponent, turn, self: summonedSelf || self });
       mine = r.mine; theirs = r.theirs;
       done.push(step);
       continue;
@@ -501,7 +508,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     if (step.cost && !step.pick.all && !step.pick.upTo && options.length < (step.pick.n || 1)) return null;
     // "that target" again (Forbidden Lance: "it loses 800 ATK, but is unaffected ..."): the same target pick
     // as the step before means the card already chosen.
-    const again = step.pick.target && lastTargetPick === JSON.stringify(step.pick) && lastPicks.length ? options.filter((o) => lastPicks.some((l) => l.key === o.key)) : null;
+    const again = step.pick.target && lastTargetPick === JSON.stringify(step.pick) && lastTargets.length ? options.filter((o) => lastTargets.some((l) => l.key === o.key)) : null;
     // Rescue Rabbit: "with the same name": a name it has enough copies of.
     const named = step.pick.sameName ? (() => { const by = new Map(); for (const o of options) by.set(o.card.name, [...(by.get(o.card.name) || []), o]); return [...by.values()].find((g) => g.length >= (step.pick.n || 1)) || []; })() : null;
     // "Your opponent discards 1 card": they choose (io.theirDiscard asks them on their screen);
@@ -538,7 +545,10 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     const position = step.to === 'field' && !step.position && step.do === 'move'
       ? (atk(picks[0].card) >= strongest ? 'attack' : 'defense') : null;
     // The bot is the guest.
-    const r = applyStep({ mine, theirs, step, picks, me, opponent, position, turn, self, boardNames: { mine: 'guestBoard', theirs: 'hostBoard' } });
+    const r = applyStep({ mine, theirs, step, picks, me, opponent, position, turn, self: summonedSelf || self, boardNames: { mine: 'guestBoard', theirs: 'hostBoard' } });
+    if (step.cost && picks.length) paidPicks = picks;
+    if (self && step.pick.self && step.do === 'move' && step.to === 'field' && r.placed.length) summonedSelf = { ...self, zone: 'monsters', side: 'mine', index: r.placed[0].index, id: r.placed[0].id };
+    if (step.pick.target && picks.length) lastTargets = picks;
     lastPicks = picks;
     lastMoved = r.moved;
     mine = r.mine;

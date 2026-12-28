@@ -17,13 +17,15 @@
 //
 //   node scripts/coverage-report.js [--cards=path/to/cards.json] [--out=dir] [--no-decks]
 
+import { handlerOf } from '../shared/card-handlers/index.js';
+import { isStatRuleSentence, statRuleOf, battleRuleOf, isBattleRuleSentence } from '../shared/stat-rules.js';
 import { SUBSTITUTE_SENTENCES } from '../shared/substitutes.js';
 import { fieldRulesOf, fieldRuleText } from '../shared/field-rules.js';
 import { revivalOf, revivalText } from '../shared/revivals.js';
 import { takesControlWhenEquipped } from '../shared/control-equips.js';
 import { countdownOf } from '../shared/countdowns.js';
 import { rulesOf, tributeBlock, BEFORE_DAMAGE, SAFE_FROM } from '../shared/restrictions.js';
-import { EQUAL_TO_EQUIPPED, HALF_OF_EQUIPPED, GAINS_WHILE_EQUIPPED } from '../shared/stats.js';
+import { SELF_EQUIP, EQUAL_TO_EQUIPPED, HALF_OF_EQUIPPED, GAINS_WHILE_EQUIPPED } from '../shared/stats.js';
 import { turnLocksOf, NAME_LOCK } from '../shared/turn-locks.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -174,8 +176,9 @@ export function coverageOf(card) {
       return { ...base, status: rest.left.length ? 'partly' : 'applied', handled: [...read, ...done], left: rest.left, reason: '' };
     }
   }
+  if (battleRuleOf(card)) handled.push('Changes ATK/DEF in its battles');
   const lasting = parseStatEffects(card);
-  if (lasting.length) handled.push(card.race === 'Equip' ? 'Equip: changes the equipped monster\'s ATK/DEF' : 'Changes ATK/DEF while it\'s on the field');
+  if (lasting.length || statRuleOf(card)) handled.push(card.race === 'Equip' ? 'Equip: changes the equipped monster\'s ATK/DEF' : 'Changes ATK/DEF while it\'s on the field');
   const temporary = parseTemporaryBoosts(card);
   if (temporary.length) handled.push('Changes ATK/DEF until the end of the turn');
   if (parseBattleEffects(card).length) handled.push('Changes ATK/DEF during damage calculation');
@@ -282,7 +285,7 @@ export function coverageOf(card) {
     const unlisted = s.replace(/^(?:"[^"]+"\s*\+\s*)+"[^"]+"\s+(?=[A-Z])/, '');
     if (unlisted !== s) return covered(unlisted, i);
     if (card.name === 'Creature Swap' && /^Those monsters cannot change their battle positions for the rest of this turn\.?$/i.test(s)) return true;
-    const piece = { ...card, id: `${card.id}#${i}`, desc: s };
+    const piece = { ...card, id: `${card.id}#${i}`, desc: s, ...(SELF_EQUIP.test(card.desc || '') ? { selfEquip: true } : {}) };
     const acts = parseActions(piece);
     if (counterRules(piece).length || lpRules(piece).length || upkeepOf(piece)) return true;
     { const own = ownCounterRules(piece); if (own.onActivate || own.destroyWhenEmpty || counterLimitRule(piece)) return true; }
@@ -305,6 +308,16 @@ export function coverageOf(card) {
     if (actions.effects.some((e) => e.whileUp) && /once while this card is face-up on the field\.?$/i.test(s)) return true;
     if (actions.effects.some((e) => e.steps.some((st) => st.noTributeSummon)) && /cannot be Tributed for a Tribute Summon/i.test(s)) return true;
     if (/^Negate the effects of all face-up monsters while they are face-up on the field/i.test(s)) return true;
+    // The A-Counter reminder (stats.js battleStats), and the original ATK of a monster Normal Summoned
+    // without its Tributes (src/utils/tribute.js noTributeAtk, noTributeDef).
+    if (/^\(?If a monster with an A-Counter battles an "Alien" monster, it loses 300 ATK and DEF for each A-Counter during damage calculation only\.?\)?$/i.test(s)) return true;
+    if (/^You can Normal Summon(?:\/Set)? this card without Tributing, but its original ATK (?:becomes \d+|and DEF become halved)\.?$/i.test(s)) return true;
+    // Magical Citadel of Endymion paying another card's counters (card-actions.js counterLoan), and Blade
+    // Knight against Flip monsters (triggers.js battleNegator).
+    if (/^Once per turn, if you would activate a card effect by removing a Spell Counter(?:\(s\))? from a card you control, you can remove that many Spell Counters from this card instead\.?$/i.test(s)) return true;
+    if (/^If you control no other monsters, the effects of Flip monsters destroyed by battle with this card are negated\.?$/i.test(s)) return true;
+    // Lasting ATK/DEF changes of the card's own kind (shared/stat-rules.js).
+    if (isStatRuleSentence(card, s) || isBattleRuleSentence(card, s)) return true;
     if (fieldRulesOf(piece).length || revivalOf(piece)) return true;
     // Level Limit - Area B, Soul Drain, Necrovalley and other lasting rules (shared/lasting-rules.js).
     if (isLastingSentence(s) && lastingRulesOf(card).length) return true;
@@ -376,10 +389,10 @@ export function coverageOf(card) {
     // trick's own sentence (battle-tricks.js TRICKS).
     if (parseBattleEffects(piece).length > 0) return true;
     if ((TRICKS[card.name] || OWN_BATTLE_EFFECTS[card.name] || ownBattleEffectOf(card)) && /\b(?:ATK|DEF)\b/.test(s) && /Damage Step|damage calculation|battles|attack/i.test(s)) return true;
-    return !!response || parseStatEffects(piece).length > 0 || parseTemporaryBoosts(piece).length > 0 || acts.effects.length > 0;
+    return !!response || parseStatEffects(piece).length > 0 || parseTemporaryBoosts(piece).length > 0 || (handlerOf(card) && handlerOf(card).keepText ? acts.left.length === 0 : acts.effects.length > 0);
   };
   if (card.race === 'Ritual' && /Spell/.test(card.type || '') && parts.some((p) => RITUAL_USE.test(p))) handled.push('Ritual Summon: the duel screen asks for the Tributes it names');
-  const rest = handled.length && !response ? parts.filter((s, i) => !covered(s, i) && !(STAT.test(s) && !/\bLife Points\b|\bLP\b/.test(s) && parts.some(covered))) : [];
+  const rest = handled.length && !response ? parts.filter((s, i) => !covered(s, i)) : [];
   // Material lines ("2 Level 4 monsters") and summoning conditions aren't effects to carry out.
   const leftover = rest.filter((s) => leftOver(s) && !/^\d+ (?:Level|\+|"|[A-Z])/.test(s) && !/^Equip only to/i.test(s) && !/^Must (?:first )?be (?:Fusion|Synchro|Xyz|Ritual) Summoned\.?$/i.test(s));
   // What's left of a sentence the app carries out (", but banish it during the End Phase").
