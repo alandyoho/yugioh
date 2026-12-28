@@ -691,8 +691,9 @@ function plainClause(c, target) {
   if ((m = c.match(/^your opponent gains (?:LP|Life Points) equal to ⟦battled⟧'s (original )?(ATK|DEF)$/i))) {
     return [{ do: 'choose', pick: battledPick() }, { do: 'lp', who: 'opponent', amount: 0, equalTo: m[2].toLowerCase(), original: !!m[1], sign: 1 }];
   }
-  if ((m = c.match(/^(inflict damage to your opponent|(?:you )?gain (?:LP|Life Points)) equal to ⟦battled⟧'s (original )?(ATK|DEF)(?: in the (?:GY|Graveyard)| on the field)?$/i))) {
-    return [{ do: 'choose', pick: battledPick() }, { do: 'lp', who: /opponent/i.test(m[1]) ? 'opponent' : 'me', amount: 0, equalTo: m[3].toLowerCase(), original: !!m[2], sign: /gain/i.test(m[1]) ? 1 : -1 }];
+  // Turbo Rocket: "equal to half of ⟦battled⟧'s ATK".
+  if ((m = c.match(/^(inflict damage to your opponent|(?:you )?gain (?:LP|Life Points)) equal to (half (?:of )?)?⟦battled⟧'s (original )?(ATK|DEF)(?: in the (?:GY|Graveyard)| on the field)?$/i))) {
+    return [{ do: 'choose', pick: battledPick() }, { do: 'lp', who: /opponent/i.test(m[1]) ? 'opponent' : 'me', amount: 0, equalTo: m[4].toLowerCase(), original: !!m[3], sign: /gain/i.test(m[1]) ? 1 : -1, ...(m[2] ? { half: true } : {}) }];
   }
   // "inflict damage to your opponent equal to its ATK", "gain LP equal to that target's original ATK"
   // "inflict damage to your opponent equal to its ATK", "gain LP equal to that target's original
@@ -1663,7 +1664,7 @@ export function colonTrigger(sentence) {
     .replace(/^((?:When|If) this card inflicts (?:Battle Damage|battle damage) to (?:your opponent's Life Points|your opponent)(?: (?:by|with) a direct attack| by direct attack)?), (?!you can\b)(.)/i, (all, head, c) => `${head}: ${c.toUpperCase()}`).replace(/^((?:When|If) this card is (?:destroyed|sent to the (?:GY|Graveyard))[^,:;"]*?), (?!you can\b)(?=(?:inflict|destroy|draw|special summon|add|target|select|return|send|banish|gain|place|shuffle|take|both|each|your opponent|change)\b)(.)/i, (all, head, c) => `${head}: ${c.toUpperCase()}`);
 }
 // The fields an effect keeps from triggerOf's answer.
-export const triggerFields = (when) => (when ? Object.fromEntries(Object.entries(when).filter(([k, v]) => v && ['trigger', 'watched', 'how', 'dcWho', 'dcRole', 'dcFilter', 'dcWouldTakeDamage', 'tributeRace', 'destroyedThisTurn', 'selfActivatedThisTurn', 'controlNone', 'theirTurn', 'fromField', 'cause', 'byOpponent', 'fromHand', 'fromDeck', 'direct', 'race', 'phase', 'turn', 'killed', 'battledThisTurn', 'selfNormal', 'summonedThisTurn', 'noNormal', 'attacked', 'races', 'survived', 'onMonster', 'destroyed', 'attacker', 'defense', 'foeEffect', 'dsWhen', 'dsRole', 'dsFoe', 'dsSelf'].includes(k))) : {});
+export const triggerFields = (when) => (when ? Object.fromEntries(Object.entries(when).filter(([k, v]) => v && ['trigger', 'watched', 'how', 'foeLevelMax', 'foeAttribute', 'defAbove', 'foeHigherAtk', 'dcWho', 'dcRole', 'dcFilter', 'dcWouldTakeDamage', 'tributeRace', 'destroyedThisTurn', 'selfActivatedThisTurn', 'controlNone', 'theirTurn', 'fromField', 'cause', 'byOpponent', 'fromHand', 'fromDeck', 'direct', 'race', 'phase', 'turn', 'killed', 'battledThisTurn', 'selfNormal', 'summonedThisTurn', 'noNormal', 'attacked', 'races', 'survived', 'onMonster', 'destroyed', 'attacker', 'defense', 'foeEffect', 'dsWhen', 'dsRole', 'dsFoe', 'dsSelf'].includes(k))) : {});
 // "When this face-up card on the field is sent to the Graveyard (unless it was attacked while
 // face-down and destroyed by battle), you can draw 1 card" (Poison Draw Frog, Vylon Segment,
 // Castle of Dragon Souls): read as "When this card is sent from the field to the Graveyard: ...".
@@ -1777,6 +1778,43 @@ function damageCalcHeads(text) {
     return head + b;
   });
 }
+// After the battle (triggerOf 'battled'): the older and shorter wordings, as one standard head
+// "At the end of the Damage Step, if this card battled|attacked|was attacked by a monster ⟨marks⟩:"
+// with the other monster as BATTLED.
+const BATTLE_END = 'At the end of the Damage Step, if this card';
+function battleEndForms(text) {
+  const foe = (race, level, attr) => `${race ? ` ⟨race=${race.split(/ or /).map((r) => r.replace(/-Type$/, '')).join('|')}⟩` : ''}${level ? ` ⟨levelMax=${level}⟩` : ''}${attr ? ` ⟨attr=${attr}⟩` : ''}`;
+  const after = '(?:after damage calculation|at the end of the Damage Step)';
+  return text
+    // Thousand Needles, Two Thousand Needles.
+    .replace(/\bWhen this Defense Position card is attacked and (?:if )?(?:the DEF of this card is higher than the ATK of the attacking monster|the ATK of the attacking monster is lower than the DEF of this card), destroy the attacking monster at the end of the Damage Step\./g,
+      `${BATTLE_END} was attacked by a monster ⟨defPos⟩ ⟨defAbove⟩: Destroy ${BATTLED}.`)
+    // Driven Daredevil.
+    .replace(/\bAfter damage calculation, if this card was attacked by a monster with higher ATK:/g, `${BATTLE_END} was attacked by a monster ⟨foeHigherAtk⟩:`)
+    // Getsu Fuhma, Karakuri Spider, Turbo Rocket, Red Dragon Archfiend/Assault Mode, Wattsquirrel:
+    // "If this card attacks|battles [a Fiend or Zombie-Type | a DARK | a Level 4 or lower] monster, <step> after damage calculation|at the end of the Damage Step."
+    .replace(new RegExp(`\\bIf this card (attacks|battles)(?: (?:a|an) (?:(?!(?:LIGHT|DARK|WATER|FIRE|EARTH|WIND|DIVINE) )([A-Z][\\w-]*(?: or [A-Z][\\w-]*)?(?:-Type)?) |(LIGHT|DARK|WATER|FIRE|EARTH|WIND|DIVINE) |Level (\\d+) or lower )?monster)?, ([^,.:]+?),? ${after}( \\(including in the (?:GY|Graveyard)\\))?\\.`, 'g'),
+      (all, how, race, attr, level, step, incl) => `${BATTLE_END} ${how === 'attacks' ? 'attacked' : 'battled'} a monster${foe(race, level, attr)}: ${step.charAt(0).toUpperCase()}${step.slice(1)}${incl || ''}.`)
+    .replace(new RegExp(`\\bIf this card (attacks|battles)(?: (?:a|an) (?:(?!(?:LIGHT|DARK|WATER|FIRE|EARTH|WIND|DIVINE) )([A-Z][\\w-]*(?: or [A-Z][\\w-]*)?(?:-Type)?) |(LIGHT|DARK|WATER|FIRE|EARTH|WIND|DIVINE) |Level (\\d+) or lower )?monster)?, ${after}[:,] (you can )?(\\w)`, 'g'),
+      (all, how, race, attr, level, can, first) => `${BATTLE_END} ${how === 'attacks' ? 'attacked' : 'battled'} a monster${foe(race, level, attr)}: ${can ? 'You can ' + first : first.toUpperCase()}`)
+    .replace(/\bIf this card battles, (negate the effects of the monster it battled), after damage calculation( \(including in the (?:GY|Graveyard)\))?\s*\./g, (all, step, incl) => `${BATTLE_END} battled a monster: N${step.slice(1)}${incl || ''}.`)
+    // Elemental HERO Neo Bubbleman, Heraldic Beast Basilisk, Kangaroo Champ.
+    .replace(/\bDestroy an opponent's monster that battles this card at the end of the Damage Step\./g, `${BATTLE_END} battled a monster: Destroy ${BATTLED}.`)
+    .replace(/\bAfter damage calculation: Destroy any opponent's monster that battles this card\./g, `${BATTLE_END} battled a monster: Destroy ${BATTLED}.`)
+    .replace(/\bA monster that battles with this card is changed to Defense Position after damage calculation\./g, `${BATTLE_END} battled a monster: Change ${BATTLED} to Defense Position.`)
+    // Divine Knight Ishzark: "After damage calculation, when this card destroys a monster by battle:".
+    .replace(/\bAfter damage calculation, (?:when|if) this card destroys (an opponent's|a) monster by battle: ([^.]*)\./g, (all, who, body) => `When this card destroys ${who} monster by battle: ${body.replace(/\b(?:that|the destroyed) monster\b/g, BATTLED)}.`);
+}
+function battleEndHeads(text) {
+  return battleEndForms(text).replace(/(At the end of the Damage Step, if this card (?:battled|attacked|was attacked by) (?:a|an opponent's) monster(?: ⟨[^⟩]+⟩)*:)([^.]*\.?)/g, (all, head, body) => head + body
+    .replace(/\b(?:the monster (?:it|this card) battled|the opponent's monster it battled|the attacking monster|the attack target|that attack target|that opponent's monster|the opponent's monster|that monster)('s)?/gi, (x, p) => `${BATTLED}${p || ''}`)
+    .replace(/\bthe (original )?(ATK|DEF) of ⟦battled⟧/g, "⟦battled⟧'s $1$2")
+    .replace(/\b(its) (ATK|DEF)\b/g, (x, its, st) => `${BATTLED}'s ${st}`)
+    .replace(/\b([Ii])nflict damage equal to (half )?(⟦battled⟧'s (?:ATK|DEF)) to your opponent\b/g, (x, i, half, what) => `${i}nflict damage to your opponent equal to ${half || ''}${what}`)
+    .replace(/\bequal to half ⟦battled⟧'s/g, "equal to half of ⟦battled⟧'s")
+    .replace(/^ Destroy all other monsters\./, ' Destroy all other monsters on the field.')
+    .replace(/, and you gain Life Points\b|, and gain Life Points\b| and gain Life Points\b/g, ', also you gain Life Points'));
+}
 export function triggerOf(sentence) {
   // "When this card is Synchro Summoned, you can ..." reads as "When this card is Synchro Summoned: ...".
   const s = colonTrigger(faceUpTrigger(unmark(sentence || '').trim().replace(/^Once per turn,\s*/i, ''))).replace(/^((?:When|If) this card [^,:;]*?), you can\s+/i, '$1: ');
@@ -1825,6 +1863,14 @@ export function triggerOf(sentence) {
     return { trigger: 'battled', ...(m[1] ? { races: [m[1], m[2]].filter(Boolean) } : {}) };
   }
   if (/^At the end of the Damage Step, if an opponent's monster that battled this card is not destroyed:/i.test(s)) return { trigger: 'battled', survived: true };
+  // The forms battleEndHeads writes: "At the end of the Damage Step, if this card battled|attacked|was
+  // attacked by a monster ⟨race=Fiend|Zombie⟩ ⟨levelMax=4⟩ ⟨attr=DARK⟩ ⟨defPos⟩ ⟨defAbove⟩ ⟨foeHigherAtk⟩:".
+  if ((m = s.match(/^At the end of the Damage Step, if this card (battled|attacked|was attacked by) (?:a|an opponent's) monster((?: ⟨[^⟩]+⟩)*):/))) {
+    const marks = Object.fromEntries([...m[2].matchAll(/⟨([^=⟩]+)(?:=([^⟩]+))?⟩/g)].map((x) => [x[1], x[2] == null ? true : x[2]]));
+    return { trigger: 'battled', ...(m[1] === 'attacked' ? { attacker: true } : m[1] === 'was attacked by' ? { attacked: true } : {}),
+      ...(marks.race ? { races: marks.race.split('|') } : {}), ...(marks.levelMax ? { foeLevelMax: Number(marks.levelMax) } : {}), ...(marks.attr ? { foeAttribute: marks.attr } : {}),
+      ...(marks.defPos ? { defense: true } : {}), ...(marks.defAbove ? { defAbove: true } : {}), ...(marks.foeHigherAtk ? { foeHigherAtk: true } : {}) };
+  }
   // Blackwing Armor Master, Zanji: "At the end of the Damage Step, if this card attacked (a monster):";
   // Barbaroid: "After damage calculation, if this card attacked an opponent's monster:"; Rocket
   // Warrior: "If this card attacks a monster, after damage calculation:".
@@ -2229,6 +2275,7 @@ function parseActionsRead(card) {
       .replace(/\bInflict damage equal to (⟦battled⟧'s (?:original )?(?:ATK|DEF)) to your opponent\b/gi, 'Inflict damage to your opponent equal to $1'))
       // Kycoo: "target up to 2 monsters in their Graveyard" (their: your opponent's).
       .replace(/\btheir (GY|Graveyard|hand|Deck)\b/g, "your opponent's $1"));
+  text = battleEndHeads(text);
   // The newer battle-end forms (triggerOf 'battled' with attacker/defense/foeEffect): Zanji's "the
   // monster this card attacked", Rocket Warrior's "That attack target", Prickle Fairy's "that monster".
   text = text.replace(/((?:^|\. |\n)(?:(?:At the end of the Damage Step|After damage calculation), if this card (?:attacked|battled|battles)|(?:If|When) this card attacks (?:a|an|an opponent's) monster, (?:after damage calculation|at the end of the Damage Step)|If this (?:Defense Position )?card battled (?:a|an|an opponent's) monster, at the end of the Damage Step)[^.:]*:[^.]*)/g,
