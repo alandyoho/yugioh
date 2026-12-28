@@ -963,6 +963,13 @@ function plainClause(c, target) {
   // The Winged Dragon of Ra: "pay LP so that you only have 100 left; this card gains ATK/DEF equal
   // to the amount of LP paid" (rewritten into one clause): card.gained, while it's face-up.
   if ((m = c.match(/^pay LP down to (\d+) and this card gains that much ATK and DEF$/i))) return { do: 'lp', who: 'me', amount: 'toLeave', keep: Number(m[1]), gainSelf: true };
+  // "(but) it is unaffected by the effects of other Spells/Traps" (Forbidden Lance), "it is
+  // unaffected by other card effects this turn" (Divine Dragon Knight Felgrand).
+  if ((m = c.match(/^(?:but )?(?:it|that target|that monster)? ?is unaffected by (?:the effects of )?other (Spells?\/Traps?|Spell\/Trap Cards?|card|Spell|Trap)(?: effects| Cards)?(?: this turn)?$/i))) {
+    if (!target || !target.from.every((z) => z === 'monsters')) return null;
+    const kinds = /^card/i.test(m[1]) ? ['spell', 'trap', 'monster'] : /Spell\/Trap|Spells\/Traps/i.test(m[1]) ? ['spell', 'trap'] : [/Trap/i.test(m[1]) ? 'trap' : 'spell'];
+    return { do: 'unaffected', pick: { ...target, target: true, filter: { ...target.filter, faceUp: true } }, kinds };
+  }
   // "return that target to the top of the Deck" (Crystal Beast Cobalt Eagle)
   if ((m = c.match(/^(?:return|place) (?:that target|it|that card|that monster) (?:to|on) the top of (?:the|its owner's|your) Deck$/i))) {
     return target ? { do: 'move', pick: { ...target, target: true }, to: 'deck', top: true } : null;
@@ -2319,6 +2326,10 @@ function parseActionsRead(card) {
       const atkNote = body.search(/,?\s+and(?: if you do,)? (?:its|their) (?:ATK|DEF|ATK\/DEF|ATK and DEF) becomes? [^;]*$/i);
       if (atkNote > 0) { restriction = body.slice(atkNote).replace(/^,?\s+and(?: if you do,)?\s+/i, ''); body = body.slice(0, atkNote); }
     }
+    // Forbidden Lance: ", but is unaffected by the effects of other Spells/Traps": one more step.
+    if (restriction && /^but (?:it )?is unaffected by (?:the effects of )?other (?:Spells?\/Traps?|Spell\/Trap Cards?|card|Spell|Trap)(?: effects| Cards)?(?: this turn)?$/i.test(restriction)) {
+      body = `${body}, also ${restriction.replace(/^but (?:it )?/i, 'it ')}`; restriction = null;
+    }
     let banishOnLeave = false;
     if (restriction && /^but banish it when it leaves the field$/i.test(restriction)) { banishOnLeave = true; restriction = null; }
     let endGo = null;
@@ -2674,6 +2685,7 @@ function describeSimple(step) {
   const from = describeFrom(step.pick);
   if (step.pick.random && step.to === 'graveyard') return `Discard ${which} ${from}`;
   if (step.do === 'attackTwice') return `${which.charAt(0).toUpperCase()}${which.slice(1)} ${from} can attack twice this turn`;
+  if (step.do === 'unaffected') return `${which} ${from}: unaffected by other ${step.kinds.length === 3 ? 'card' : step.kinds.map((k) => (k === 'spell' ? 'Spell' : k === 'trap' ? 'Trap' : 'monster')).join('/')} effects this turn`;
   if (step.do === 'negate') return `Negate the effects of ${which} ${from}${step.untilEndOfTurn ? ' until the end of this turn' : ''}${step.noAttack ? ", and it can't attack" : ''}`;
   if (step.do === 'equipTo') return `Equip ${which} ${from} to this card`;
   if (step.do === 'unionEquip') return `Equip this card to ${which} ${from}`;
@@ -3239,6 +3251,14 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
           continue;
         }
         row[p.index] = { ...here, chainedNoAttack: (self && self.card && self.card.name) || 'a card effect' };
+        result.moved++;
+        continue;
+      }
+      // Forbidden Lance: "it is unaffected by the effects of other Spells/Traps" this turn
+      // (card.unaffectedTurn, read by isUnaffected in restrictions.js).
+      if (step.do === 'unaffected') {
+        if (here.set) continue;
+        row[p.index] = { ...here, unaffectedTurn: { turn: turn || true, kinds: step.kinds, except: self && self.card ? self.card.id : null } };
         result.moved++;
         continue;
       }

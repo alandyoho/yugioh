@@ -23,6 +23,7 @@ import { lastingAttackProblems, lastingPiercing, lastingProtection } from './las
 //   indestructibleByBattle       This card cannot be destroyed by battle.
 //   piercing                     If this card attacks a Defense Position monster, inflict piercing battle damage.
 //   noBattleDamage               You take no battle damage from battles involving this card.
+//   reflectBattleDamage          Your opponent takes the battle damage you would have taken from its battles.
 //   cannotNormalSummon           Cannot be Normal Summoned/Set. (A Special Summon is the only way.)
 //   cannotNormalSet              Requires 3 Tributes to Normal Summon (cannot be Normal Set).
 //   cannotSpecialSummon          Cannot be Special Summoned.
@@ -102,8 +103,11 @@ const WORDINGS = [
   ['noDamageFromAttackers', /^You take no battle damage from attacking monsters$/i],
   ['attractsAttacks', /^Monsters your opponent controls cannot target monsters for attacks, except this one$/i],
   ['piercing', /^(?:If this card attacks a Defense Position monster, inflict (?:piercing )?battle damage(?: to your opponent)?|During battle between this attacking card and a Defense Position monster whose DEF is lower than the ATK of this card, inflict the difference as Battle Damage to your opponent|This card inflicts piercing battle damage(?: to your opponent)?)$/i],
-  ['noBattleDamage', /^(?:You take no battle damage from battles involving this card|Battle damage to you from battles involving this card is 0|Any battle damage you take from battles involving this card becomes 0)$/i],
-  ['cannotNormalSummon', /^(?:This card )?(?:cannot|can't) be Normal Summoned(?:\/| or )Set$/i],
+  // Number 92: Heart-eartH Dragon: "your opponent takes any battle damage you would have taken from
+  // battles involving this card".
+  ['reflectBattleDamage', /^(?:Y|y)our opponent takes any battle damage you would have taken from battles involving this card$/],
+  ['noBattleDamage', /^(?:You take no battle damage from (?:battles|attacks) involving this card|Battle damage to you from battles involving this card is 0|Any battle damage you take from battles involving this card becomes 0)$/i],
+  ['cannotNormalSummon', /^(?:This (?:card|monster) )?(?:cannot|can't) be Normal Summoned(?:\/| or )Set$/i],
   ['cannotNormalSet', /^Requires \d+ Tributes? to Normal Summon \(cannot be Normal Set\)?$|^(?:This card )?cannot be Normal Set$/i],
   ['cannotSpecialSummon', /^(?:This card )?(?:cannot|can't) be Special Summoned$/i],
   // Only one way to Special Summon it: "Must be Fusion Summoned and cannot be Special Summoned by
@@ -214,7 +218,8 @@ export function rulesOf(card) {
   const conditional = [];
   for (const sentence of sentencesOf(card)) {
     // "Cannot be Normal Summoned/Set. Must be Special Summoned ..." and the like.
-    for (const piece of sentence.split(/(?<=Set)\.\s+/)) {
+    // "This card cannot be destroyed by battle, also (and) you take no battle damage ...": two rules.
+    for (const piece of sentence.split(/(?<=Set)\.\s+/).flatMap((p) => p.split(/,\s+(?:also|and)\s+(?=you take no battle damage|your opponent takes any battle damage)/i))) {
       const text = clean(piece);
       const specials = SPECIAL.map(([re, kind, when, value]) => [text.match(re), kind, when, value]).filter(([m]) => m);
       if (specials.length) {
@@ -523,6 +528,15 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
       r.notes.push(`${attacker.name} inflicts piercing damage.`);
     }
   }
+  // Heart-eartH: the battle damage its controller would take goes to the other player.
+  if (target && r.damageToDefender && t.reflectBattleDamage) {
+    r.damageToAttacker = (r.damageToAttacker || 0) + r.damageToDefender; r.damageToDefender = 0;
+    r.notes.push(`${target.name}: the battle damage goes to the other player.`);
+  }
+  if (r.damageToAttacker && a.reflectBattleDamage) {
+    r.damageToDefender = (r.damageToDefender || 0) + r.damageToAttacker; r.damageToAttacker = 0;
+    r.notes.push(`${attacker.name}: the battle damage goes to the other player.`);
+  }
   if (r.damageToDefender) {
     const shield = target && t.noBattleDamage ? target
       : defenderBoard && (fieldCards(defenderBoard, attackerBoard, 'controllerNoBattleDamage')[0] || fieldCards(defenderBoard, attackerBoard, 'noDamageFromAttackers')[0]);
@@ -631,8 +645,13 @@ export function canBeTargeted(card, { byOwner, board, other }) {
 // and the other one.
 export function isUnaffected(monster, { by, own, other }) {
   if (!faceUp(monster) || !by) return false;
-  const kind = /Trap/.test(by.type || '') ? 'trap' : /Spell/.test(by.type || '') ? 'spell' : null;
+  const kind = /Trap/.test(by.type || '') ? 'trap' : /Spell/.test(by.type || '') ? 'spell' : /Monster/.test(by.type || '') ? 'monster' : null;
   if (!kind) return false;
+  // Forbidden Lance, Divine Dragon Knight Felgrand: unaffected by other cards this turn
+  // (card.unaffectedTurn; the card that gave it still affects it). Dropped at the end of the turn.
+  const shield = monster.unaffectedTurn;
+  if (shield && shield.kinds && shield.kinds.includes(kind) && by.id !== shield.except) return true;
+  if (kind === 'monster') return false;
   const self = inPlay(monster, { own, other }).unaffectedBy;
   if (Array.isArray(self) && self.includes(kind)) return true;
   for (const [board, mine] of [[own, true], [other, false]]) {
@@ -663,6 +682,7 @@ function ruleText(kind, value, card, turn) {
     case 'indestructibleByBattleOnce': return card.battleSavedTurn === turn ? 'Once per turn, it can\'t be destroyed by battle (used this turn)' : "Once per turn, it can't be destroyed by battle";
     case 'piercing': return 'Inflicts piercing damage';
     case 'noBattleDamage': return 'Its controller takes no battle damage from its battles';
+    case 'reflectBattleDamage': return 'The battle damage its controller would take from its battles goes to the other player';
     case 'untargetable': return value === 'both' ? "Card effects can't target it" : "Your opponent's card effects can't target it";
     case 'neitherPlayerSpecialSummons': return "Neither player can Special Summon while it's face-up";
     case 'cannotNormalSummon': return "Can't be Normal Summoned or Set";

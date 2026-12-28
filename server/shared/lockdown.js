@@ -92,9 +92,13 @@ export function applyLocks(next) {
           if (by && (!negated || typeof negated === 'string')) negated = by;
           else if (!by && typeof negated === 'string') negated = undefined;
         }
-        if (negated === c.negated) return slot;
+        // Forbidden Lance's "unaffected ... this turn" (card.unaffectedTurn) ends with the turn too.
+        const dropShield = !!(c.unaffectedTurn && typeof c.unaffectedTurn.turn === 'number' && c.unaffectedTurn.turn < turn);
+        if (negated === c.negated && !dropShield) return slot;
         changed = true;
-        const { negated: _, ...rest } = c;
+        const { negated: _, ...kept } = c;
+        const { unaffectedTurn: __, ...rest } = dropShield ? kept : { ...kept, unaffectedTurn: undefined };
+        if (!dropShield && c.unaffectedTurn) rest.unaffectedTurn = c.unaffectedTurn;
         const card = negated ? { ...rest, negated } : rest;
         return slot && slot.card ? { ...slot, card } : card;
       });
