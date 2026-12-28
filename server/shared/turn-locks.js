@@ -51,7 +51,10 @@ export function turnLocksOf(card) {
   const key = `${card.name}|${card.desc.length}`;
   if (cache.has(key)) return cache.get(key);
   const out = [];
-  for (const s of card.desc.replace(/\s+/g, ' ').split(/(?<=\.)\s+/)) {
+  for (const s0 of card.desc.replace(/\s+/g, ' ').split(/(?<=\.)\s+/)) {
+    // Volcanic Queen, Grinder Golem: "If you Special Summon this card, you cannot Normal Summon or
+    // Set (a monster) this turn / during the same turn." is "the turn you Special Summon this card".
+    const s = s0.replace(/^If you Special Summon this (?:card|monster), you cannot Normal Summon or Set(?: a monster)? (?:this turn|during the same turn)\.?$/i, 'You cannot Normal Summon/Set the turn you Special Summon this card.');
     // "This card cannot attack the turn this effect is activated." (Black Luster Soldier)
     if (/^This card cannot attack (?:the turn|during the turn)/i.test(s)) { out.push({ kind: 'selfNoAttack', when: 'activate' }); continue; }
     // Burst Stream of Destruction: '"Blue-Eyes White Dragon" you control cannot attack the turn you
