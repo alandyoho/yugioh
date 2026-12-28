@@ -55,6 +55,9 @@ import { parseActions, describeStep, endPhaseReturn } from '../shared/card-actio
 import { counterRules, lpRules, ownCounterRules, counterLimitRule, PICKS_UP_COUNTERS, counterWinAt } from '../shared/counters.js';
 import { FUTURE_FUSION } from '../shared/special-flips.js';
 import { isRitualMonster } from '../shared/rituals.js';
+// An Equip Spell, or a Spell/Trap/monster that equips itself to a monster (D - Shield, Morphtronic
+// Repair Unit): its "the equipped monster" rules apply while it's equipped (card.equippedTo).
+const equipper = (card) => card.race === 'Equip' || /\bequip (?:it|this card|that (?:target|monster)) (?:to|with)\b|\band equip it with this card\b|\bequip it with this card\b/i.test(String(card.desc || ''));
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const arg = (name, fallback) => {
@@ -200,9 +203,9 @@ export function coverageOf(card) {
   if (SYNCHRO_LEVEL_DOWN.test(desc)) handled.push('Its Level as Synchro Material is worked out by the Synchro Summon');
   if (LEVEL_WHILE_DEFENSE.test(desc)) handled.push('Its Level in Defense Position is worked out by the duel');
   if (/Monster/.test(card.type || '') && DEFENSE_AFTER_ATTACK.test(desc)) handled.push('Goes to Defense Position after attacking, by the server');
-  if (card.race === 'Equip' && /(?:^|\.\s+)(?:The equipped monster|A non[ -][A-Za-z]+[ -]Type monster equipped with this card) cannot (?:declare an )?attack\b/i.test(desc)) handled.push("Equip: the equipped monster can't attack");
-  if (card.race === 'Equip' && /during your Standby Phase: Inflict \d+ damage to the controller of the equipped monster/i.test(desc)) handled.push("Equip: damages the equipped monster's controller each Standby Phase");
-  if (card.race === 'Equip' && /(?:^|\.\s+)The equipped monster cannot be destroyed by battle\b/i.test(desc)) handled.push("Equip: the equipped monster can't be destroyed by battle");
+  if (equipper(card) && /(?:^|\.\s+)(?:The equipped monster|A non[ -][A-Za-z]+[ -]Type monster equipped with this card) cannot (?:declare an )?attack\b/i.test(desc)) handled.push("Equip: the equipped monster can't attack");
+  if (equipper(card) && /during your Standby Phase: Inflict \d+ damage to the controller of the equipped monster/i.test(desc)) handled.push("Equip: damages the equipped monster's controller each Standby Phase");
+  if (equipper(card) && /(?:^|\.\s+)The equipped monster cannot be destroyed by battle\b/i.test(desc)) handled.push("Equip: the equipped monster can't be destroyed by battle");
   if (/Monster/.test(card.type || '') && BEFORE_DAMAGE.test(desc)) handled.push('Destroys the monster it battles before damage, as the battle works out');
   if (/Monster/.test(card.type || '') && SAFE_FROM.test(desc)) handled.push("Can't be destroyed by battle with those monsters, as the battle works out");
   if (SUBSTITUTE_SENTENCES.some((re) => re.test(desc))) handled.push('Its "would be destroyed (or leave the field) ... instead" is carried out by the duel');
@@ -317,13 +320,16 @@ export function coverageOf(card) {
     if (/Spell|Trap/.test(card.type || '') && /^(?:Level \d+ or (?:higher|lower) monsters|Monsters with \d+ or (?:more|less) ATK) cannot (?:declare an )?attack\.?$/i.test(s)) return true;
     if (countdownOf(card) && /^At that time, this card is returned to the owner's hand\.?$/i.test(s)) return true;
     if (lasting.some((e) => e.lpSwing) && /^While your LP is (?:lower|higher)\b/i.test(s)) return true;
-    if (card.race === 'Equip' && /^(?:The equipped monster|A non[ -][A-Za-z]+[ -]Type monster equipped with this card) cannot (?:declare an )?attack\.?$/i.test(s)) return true;
-    if (card.race === 'Equip' && /^Once per turn, during your Standby Phase: Inflict \d+ damage to the controller of the equipped monster\.?$/i.test(s)) return true;
-    if (card.race === 'Equip' && /^The equipped monster cannot be destroyed by battle\.?$/i.test(s)) return true;
+    if (equipper(card) && /^(?:The equipped monster|A non[ -][A-Za-z]+[ -]Type monster equipped with this card) cannot (?:declare an )?attack\.?$/i.test(s)) return true;
+    if (equipper(card) && /^Once per turn, during your Standby Phase: Inflict \d+ damage to the controller of the equipped monster\.?$/i.test(s)) return true;
+    if (equipper(card) && /^The equipped monster cannot be destroyed by battle\.?$/i.test(s)) return true;
+    // restrictions.js equipRuleOn: effect destruction and battle position (Morphtronic Repair Unit).
+    if (equipper(card) && /^The equipped monster cannot be destroyed by (?:battle or (?:by )?)?card effects\.?$/i.test(s)) return true;
+    if (equipper(card) && /^The equipped monster cannot change its battle position\.?$/i.test(s)) return true;
     // Equip piercing (restrictions.js equipGivesPiercing) and the Equip Spells that take their
     // monster with them when they leave (src/rules.js EQUIP_LEAVES, applyBondRule).
-    if (card.race === 'Equip' && /^If the equipped monster attacks a Defense Position monster, inflict piercing (?:battle )?damage(?: to your opponent)?\.?$/i.test(s)) return true;
-    if (card.race === 'Equip' && /^When this card (?:is destroyed|leaves the field|is removed from the field), (?:destroy|banish) the equipped monster\.?$/i.test(s)) return true;
+    if (equipper(card) && /^If the equipped monster attacks a Defense Position monster, inflict piercing (?:battle )?damage(?: to your opponent)?\.?$/i.test(s)) return true;
+    if (equipper(card) && /^When this card (?:is destroyed|leaves the field|is removed from the field), (?:destroy|banish) the equipped monster\.?$/i.test(s)) return true;
     // Worked out with the battle (shared/restrictions.js applyRestrictions).
     if (/Monster/.test(card.type || '') && (BEFORE_DAMAGE.test(s) || SAFE_FROM.test(s))) return true;
     // The server's battle and End Phase rules (src/rules.js): attackers that end in Defense

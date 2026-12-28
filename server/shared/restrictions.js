@@ -400,6 +400,21 @@ export function equipStopsAttack(monster, boards) {
 // An Equip Spell on either field that keeps the monster it's equipped to from being destroyed by
 // battle ("The equipped monster cannot be destroyed by battle", Mist Body), or null.
 const EQUIP_NO_BATTLE_DESTRUCTION = /(?:^|\.\s+)The equipped monster cannot be destroyed by battle\b/i;
+// "The equipped monster cannot be destroyed by card effects" / "by battle or card effects", and
+// "The equipped monster cannot change its battle position" (Morphtronic Repair Unit): the Equip
+// on either field, face-up and not negated, that says so, or null.
+const EQUIP_NO_EFFECT_DESTRUCTION = /(?:^|\.\s+)The equipped monster cannot be destroyed by (?:battle or (?:by )?)?card effects\b/i;
+export const EQUIP_NO_POSITION_CHANGE = /(?:^|\.\s+)The equipped monster cannot change its (?:battle position|Battle Position)\b/i;
+export function equipRuleOn(monster, boards, re) {
+  if (!monster) return null;
+  for (const board of boards || []) {
+    for (const slot of (board && board.st) || []) {
+      const c = cardIn(slot);
+      if (faceUp(c) && !c.negated && c.equippedTo && c.equippedTo.id === monster.id && re.test(String(c.desc || ''))) return c;
+    }
+  }
+  return null;
+}
 export function equipSavesFromBattle(monster, boards) {
   if (!monster) return null;
   for (const board of boards) {
@@ -924,6 +939,7 @@ export function effectProof(card, by = {}) {
   if (!card) return false;
   // by.boards: [the monster's controller's board, the other] (lasting-rules.js).
   if (by.boards && lastingProtection(card, by.boards, { byOpponent: !!by.opponent }).noEffectDestroy) return true;
+  if (by.boards && equipRuleOn(card, by.boards, EQUIP_NO_EFFECT_DESTRUCTION)) return true;
   if (card.negated) return false;
   const v = inPlay(card).indestructibleByEffects;
   return v === 'any' || (v === 'opponent' && !!by.opponent) || (v === 'spellTrap' && !!by.spellTrap);

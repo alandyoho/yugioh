@@ -44,3 +44,18 @@ test('Token rules: no attacks, no Synchro Material, no Tribute the turn they arr
   assert.ok(tributeBlock(fluff, 'summon', { name: 'X', turn: 3 }));
   assert.equal(tributeBlock(fluff, 'summon', { name: 'X', turn: 4 }), null);
 });
+
+test('equips: the equipped monster as a pick, and its position and effect rules', async () => {
+  const { candidates } = await import('../shared/card-actions.js');
+  const { equipRuleOn, EQUIP_NO_POSITION_CHANGE, effectProof } = await import('../shared/restrictions.js');
+  const mon = { id: 'm', name: 'M', exists: true, type: 'Effect Monster', user: 'a' };
+  const unit = { id: 'u', name: 'Morphtronic Repair Unit', exists: true, type: 'Spell Card', desc: 'Special Summon the selected monster and equip it with this card. The equipped monster cannot change its Battle Position. The equipped monster cannot be destroyed by card effects.', equippedTo: { index: 2, id: 'm' } };
+  const mine = { m1: [null, null, mon, null, null], st: [unit, null, null, null, null], hand: [], graveyard: [] };
+  const theirs = { m1: [null, null, null, null, null], st: [], hand: [], graveyard: [] };
+  const lab = parseActions({ id: 7, name: 'Magical Labyrinth', type: 'Spell Card', race: 'Equip', desc: 'You can Tribute the equipped monster; Special Summon 1 "Wall Shadow" from your Deck.' }).effects[0];
+  const got = candidates({ mine, theirs, step: lab.steps[0], self: { side: 'mine', zone: 'spelltraps', index: 0, card: unit } });
+  assert.deepEqual(got.map((o) => o.index), [2]);
+  assert.ok(equipRuleOn(mon, [mine, theirs], EQUIP_NO_POSITION_CHANGE));
+  assert.ok(effectProof(mon, { boards: [mine, theirs] }));
+  assert.ok(!effectProof(mon, {}));
+});
