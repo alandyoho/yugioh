@@ -93,6 +93,8 @@ const KINDS = [
   ['Look or reveal', /\blook at|\breveal|\bexcavate/i],
   ['Summon condition', /\bMust (?:first )?be (?:Special Summoned|Ritual Summoned)|\bcannot be Normal Summoned|\bRitual Summon/i],
   ['Coin or dice', /\btoss a coin|\broll a (?:six-sided )?die|\bcoin\b/i],
+  // An effect's condition the app can't check yet (effect.note), e.g. "Only if this card was Tributed this turn".
+  ['Condition', /^⟨condition⟩/],
 ];
 const kindsOf = (text) => KINDS.filter(([, re]) => re.test(text)).map(([k]) => k);
 
@@ -345,11 +347,11 @@ export function coverageOf(card) {
   // Material lines ("2 Level 4 monsters") and summoning conditions aren't effects to carry out.
   const leftover = rest.filter((s) => kindsOf(s).length && !/^\d+ (?:Level|\+|"|[A-Z])/.test(s) && !/^Equip only to/i.test(s) && !/^Must (?:first )?be (?:Fusion|Synchro|Xyz|Ritual) Summoned\.?$/i.test(s));
   // What's left of a sentence the app carries out (", but banish it during the End Phase").
-  for (const effect of actions.effects) if (effect.note && !NAME_LOCK.test(effect.note)) leftover.push(kindsOf(effect.note).length ? effect.note : 'cannot');
+  for (const effect of actions.effects) if (effect.note && !NAME_LOCK.test(effect.note)) leftover.push(kindsOf(effect.note).length ? effect.note : `⟨condition⟩ ${effect.note}`);
 
   if (handled.length) {
     const left = [...new Set(leftover.flatMap(kindsOf))].filter((k) => k !== 'Summon condition');
-    return { ...base, status: left.length ? 'partly' : 'applied', handled, left, leftText: leftover.filter((t) => kindsOf(t).some((k) => k !== 'Summon condition')), reason: '' };
+    return { ...base, status: left.length ? 'partly' : 'applied', handled, left, leftText: leftover.filter((t) => kindsOf(t).some((k) => k !== 'Summon condition')).map((t) => t.replace(/^⟨condition⟩ /, '')), reason: '' };
   }
   const statText = parts.filter((s) => STAT.test(s));
   if (statText.length) {

@@ -270,7 +270,7 @@ const copyBoard = (b) => ({ ...b, m1: [...(b.m1 || [])], st: [...(b.st || [])], 
 
 // Using a response: its costs, paid when it's added to the Chain. The card goes to the graveyard
 // (or, without an entry, is only flipped face-up), the LP and the discard are paid.
-export function payResponse({ option, responder, discard, banish, tribute }) {
+export function payResponse({ option, responder, discard, banish, tribute, turn }) {
   const r = copyBoard(responder);
   const card = option.card;
   const entry = option.entry;
@@ -308,7 +308,8 @@ export function payResponse({ option, responder, discard, banish, tribute }) {
       if (exists(here)) {
         r.m1[option.index] = emptySlot();
         for (const m of here.xyzMaterials || []) r.graveyard.push(leaving(m));
-        r.graveyard.push(leaving(here));
+        // Stardust Dragon: "During the End Phase, if this effect was activated this turn" (card.selfActivatedTurn).
+        r.graveyard.push(turn != null ? { ...leaving(here), selfActivatedTurn: turn } : leaving(here));
       }
     }
     payDiscard();
@@ -407,7 +408,7 @@ export function resolveResponse({ entry, target, owner, targetBoard, names }) {
 
 // Uses one option and resolves it at once (a Chain of two): { responder, activator, negated }.
 export function applyActivationResponse({ option, responder, activator, pending, discard, names }) {
-  const paid = payResponse({ option, responder, discard });
+  const paid = payResponse({ option, responder, discard, turn: pending && pending.turn });
   if (!option.entry) return { responder: paid, activator: copyBoard(activator), negated: false };
   const r = resolveResponse({ entry: option.entry, target: pending, owner: paid, targetBoard: activator, names: { owner: names.responder, target: names.activator } });
   return { responder: r.owner, activator: r.targetBoard, negated: true };
