@@ -460,3 +460,26 @@ test('Volcasaurus: no direct attack the turn its effect is used; Jowgen discards
   assert.equal(jowgen.effects[0].steps[0].pick.side, 'mine');
   assert.equal(jowgen.effects[0].steps[0].pick.random, true);
 });
+
+test('Threatening Roar, Teva and Waboku: attack and battle locks for the turn', async () => {
+  const { opponentLock, selfLock, lockModifiers, attackProblems } = await import('../shared/restrictions.js');
+  const roar = parseActions({ name: 'Threatening Roar', type: 'Trap Card', race: 'Normal', desc: 'Your opponent cannot declare an attack this turn.' });
+  assert.deepEqual(roar.effects[0].steps, [{ do: 'lockOpponent', kind: 'noAttack', when: 'thisTurn' }]);
+  const duel = { turn: 5, turnPlayer: 'bob', locks: [opponentLock({ turn: 5, turnPlayer: 'bob' }, roar.effects[0].steps[0], { opponent: 'bob', source: 'Threatening Roar' })] };
+  const r = room();
+  const atk = mon('Attacker', 'bob', '');
+  const problems = attackProblems({ attacker: atk, attackerIndex: 0, target: null, mine: r.guestBoard, theirs: r.hostBoard, turn: 5, duel });
+  assert.deepEqual(problems, ['Threatening Roar stops you declaring an attack this turn.']);
+  assert.equal(attackProblems({ attacker: atk, attackerIndex: 0, target: null, mine: r.guestBoard, theirs: r.hostBoard, turn: 6, duel: { ...duel, turn: 6 } }).length, 0);
+  // Teva: on the opponent's next turn.
+  const teva = parseActions({ name: 'Teva', type: 'Effect Monster', desc: 'When this card is Tribute Summoned successfully: Your opponent cannot declare an attack during his/her next turn.' });
+  assert.equal(opponentLock({ turn: 5, turnPlayer: 'ann' }, teva.effects[0].steps[0], { opponent: 'bob', source: 'Teva' }).turn, 6);
+  // Waboku: one effect, both locks; read as battle modifiers for the defending player.
+  const wab = parseActions({ id: 77, name: 'Waboku', type: 'Trap Card', race: 'Normal', desc: "You take no battle damage from your opponent's monsters this turn. Your monsters cannot be destroyed by battle this turn." });
+  assert.equal(wab.effects.length, 1);
+  const locks = wab.effects[0].steps.map((st) => selfLock({ turn: 5 }, st, { me: 'ann', source: 'Waboku' }));
+  assert.deepEqual(lockModifiers({ turn: 5, locks }, { attacker: 'bob', defender: 'ann' }), { noDamageDefender: true, safeDefender: true });
+  assert.deepEqual(lockModifiers({ turn: 6, locks }, { attacker: 'bob', defender: 'ann' }), {});
+  const kuriboh = parseActions({ name: 'Winged Kuriboh', type: 'Effect Monster', desc: 'If this card on the field is destroyed and sent to the GY: For the rest of this turn, you take no battle damage.' });
+  assert.equal(kuriboh.effects[0].trigger, 'graveyard');
+});

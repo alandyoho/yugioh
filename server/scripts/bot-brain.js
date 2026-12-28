@@ -240,6 +240,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
   const declaredNames = [];
   let stopAttack = false, endBattle = false, millTheirs = 0, banishTheirs = 0, toEndPhase = false, skipDraw = false;
   const lockOpponent = [];
+  const lockSelf = [];
   const atEnd = [];
   const battleMods = [];
   const times = (step) => (step.per ? countOf(step.per, { mine, theirs, self: self && self.card, moved: lastMoved }) : 1);
@@ -396,6 +397,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     if (step.do === 'toEndPhase') { toEndPhase = true; done.push(step); continue; }
     if (step.do === 'skipDraw') { skipDraw = true; done.push(step); continue; }
     if (step.do === 'lockOpponent') { lockOpponent.push(step); done.push(step); continue; }
+    if (step.do === 'lockSelf') { lockSelf.push(step); done.push(step); continue; }
     // "you take no battle damage from that battle" (duel-bot.js writes duel.pendingAttack.modifiers).
     if (step.do === 'battleMod') { battleMods.push(step.mod); done.push(step); continue; }
     if (step.do === 'atEnd') { atEnd.push({ kind: step.kind, ids: lastPicks.map((p) => p && p.card && p.card.id).filter((id) => id != null) }); done.push(step); continue; }
@@ -495,7 +497,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     for (const { side, card: back, top } of r.toDeck) if (side === 'mine') await io.put(/Fusion|Synchro|XYZ/.test(back.type || '') ? 'extraDeck' : 'mainDeck', back, top ? 'top' : 'shuffle');
     done.push(step);
   }
-  return { mine, theirs, done, drawn, drawTheirs, declaredNames, powerBond, stopAttack, endBattle, millTheirs, banishTheirs, toEndPhase, skipDraw, lockOpponent, atEnd, battleMods };
+  return { mine, theirs, done, drawn, drawTheirs, declaredNames, powerBond, stopAttack, endBattle, millTheirs, banishTheirs, toEndPhase, skipDraw, lockOpponent, lockSelf, atEnd, battleMods };
 }
 
 // A dry run of an effect: the board's value for the bot afterwards minus before, with the Deck
@@ -532,13 +534,13 @@ export const battle = (attacker, target, ctx) => applyRestrictions(plainBattle(a
 // ATK/DEF. Attacks the opponent's strongest monster that some attacker beats, with the weakest
 // attacker that still wins it; with nothing to beat, attacks directly where it can.
 //   attacked: zone indexes that already attacked this turn
-export function chooseAttack({ me, them, turn, attacked = [], stats }) {
+export function chooseAttack({ me, them, turn, attacked = [], stats, duel = null }) {
   // Cyber Twin Dragon and the like attack twice.
   const ready = monsters(me).filter((i) => attacked.filter((x) => x === i).length < attacksAllowed(cardIn(me.m1[i]), { always: true, turn })).map((i) => ({ i, c: stats('mine', i) }))
     .filter(({ c }) => c && !c.set && !c.defensePosition);
   const foes = monsters(them).map((i) => ({ i, c: stats('theirs', i) }));
   const ctx = { attackerBoard: me, defenderBoard: them, turn };
-  const allowed = (a, t) => !attackProblems({ attacker: a.c, attackerIndex: a.i, target: t ? t.c : null, mine: me, theirs: them, turn, duel: { turn, attacks: attacked } }).length;
+  const allowed = (a, t) => !attackProblems({ attacker: a.c, attackerIndex: a.i, target: t ? t.c : null, mine: me, theirs: them, turn, duel: { ...(duel || {}), turn, attacks: attacked } }).length;
   const good = [];
   for (const t of foes) {
     for (const a of ready) {

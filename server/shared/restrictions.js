@@ -344,7 +344,23 @@ const fieldCards = (board, other, kind) => faceUpCardsOf(board).filter((c) => in
 export function opponentLock(duel, step, { opponent, source }) {
   const turn = Number((duel && duel.turn) || 0);
   const at = step.when === 'theirNext' ? (duel && duel.turnPlayer === opponent ? turn + 2 : turn + 1) : turn;
-  return { by: opponent, turn: at, kind: step.kind, ...(step.level ? { level: step.level } : {}), source };
+  return { by: opponent, turn: at, kind: step.kind, ...(step.level ? { level: step.level } : {}), source, imposed: true };
+}
+// A lock a card's effect puts on its own player this turn (lockSelf: Waboku).
+export function selfLock(duel, step, { me, source }) {
+  return { by: me, turn: Number((duel && duel.turn) || 0), kind: step.kind, source };
+}
+// This turn's battle locks as battle modifiers (attack-responses.js applyModifiers), for the
+// players attacking and defending: Waboku's no battle damage, "cannot be destroyed by battle".
+export function lockModifiers(duel, { attacker, defender }) {
+  const m = {};
+  for (const l of activeLocks(duel)) {
+    const side = l.by === defender ? 'Defender' : l.by === attacker ? 'Attacker' : null;
+    if (!side) continue;
+    if (l.kind === 'noBattleDamage') m[`noDamage${side}`] = true;
+    if (l.kind === 'battleSafe') m[`safe${side}`] = true;
+  }
+  return m;
 }
 export const activeLocks = (duel, username) => ((duel && duel.locks) || []).filter((l) => l && l.turn === duel.turn && (!username || l.by === username));
 
@@ -421,7 +437,7 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
   if (r.cannotAttack) problems.push(`${attacker.name} can't attack.`);
   // "You cannot declare an attack the turn you activate this effect" (turn-locks.js 'noAttack').
   const noAttack = duel && duel.turnPlayer ? (duel.locks || []).find((l) => l && l.kind === 'noAttack' && l.turn === (duel.turn ?? turn) && l.by === duel.turnPlayer) : null;
-  if (noAttack) problems.push(`You activated ${noAttack.source || 'a card'} this turn, so you can't declare an attack.`);
+  if (noAttack) problems.push(noAttack.imposed ? `${noAttack.source || 'Your opponent\'s card'} stops you declaring an attack this turn.` : `You activated ${noAttack.source || 'a card'} this turn, so you can't declare an attack.`);
   // Attacking each opponent's monster once: after its first attack, only at a monster it hasn't
   // battled this turn (duel.battled), never directly.
   if (r.attacksAllOnce && duel && (duel.attacks || []).includes(attackerIndex)) {
