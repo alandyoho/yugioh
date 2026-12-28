@@ -265,7 +265,14 @@ export function findTriggers(before, after, { me, board }) {
       add(card, 'battled', { zone: at.zone, index: at.index, ...(battled ? { battled } : {}) }, 'battled',
         (e) => (!e.attacked || id === finished.targetId) && (!e.attacker || id === finished.attackerId) && (!e.races || e.races.some((r) => r.toLowerCase() === race))
           && (!e.defense || (at.zone === 'monsters' && !!card.defensePosition)) && (!e.foeEffect || (foe && /Effect/.test(foe.type || '')))
-          && (!e.survived || (battled && battled.zone === 'monsters')));
+          && (!e.survived || (battled && battled.zone === 'monsters'))
+          // Garmr: "a Level 4 or lower monster"; Karakuri Spider: "a DARK monster".
+          && (!e.foeLevelMax || (foe && Number(foe.level) > 0 && Number(foe.level) <= e.foeLevelMax))
+          && (!e.foeAttribute || (foe && String(foe.attribute || '').toUpperCase() === e.foeAttribute))
+          // Thousand Needles: this card's DEF is higher than the attacker's ATK; Driven Daredevil: the
+          // attacker had higher ATK than this card.
+          && (!e.defAbove || (foe && Number(card.def) > Number(foe.atk)))
+          && (!e.foeHigherAtk || (foe && Number(foe.atk) > Number(card.atk))));
     }
   }
   // Inflicted battle damage: your attack finished and your opponent's LP went down. A direct

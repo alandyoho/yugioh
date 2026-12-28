@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseActions, applyStep, candidates } from '../shared/card-actions.js';
+import { parseActions, applyStep, candidates, describeStep } from '../shared/card-actions.js';
 import { findTriggers } from '../shared/triggers.js';
 
 const blank = () => ({ card: { defenseMode: false, exists: false } });
@@ -253,4 +253,44 @@ test('The server draws for the opponent for a card that says so, and no more', (
   assert.throws(() => applySpecial({ room: make(), mine: deck(), theirs: deck(), username: 'ann', request: { name: defender.name, id: defender.id, draw: 2 } }), /that many/);
   const step = parseActions({ name: 'X', type: 'Effect Monster', desc: 'If this card is destroyed by battle: Your opponent draws 1 card.' }).effects[0].steps[0];
   assert.deepEqual(step, { do: 'drawTheirs', n: 1 });
+});
+
+// After the battle: the older and shorter wordings, with conditions on the other monster.
+const finishedFight = (mine, foe, { mineAttacks = true } = {}) => {
+  const before = room();
+  before.hostBoard.m1[1] = mine;
+  before.guestBoard.m1[2] = foe;
+  if (mineAttacks) attack(before, mine, foe);
+  else before.duel.pendingAttack = { by: 'bob', status: 'declared', attackerIndex: 2, attackerId: foe.id, attackerName: foe.name, targetIndex: 1, targetId: mine.id };
+  if (!mineAttacks) before.duel.turnPlayer = 'bob';
+  const after = structuredClone(before);
+  after.duel.pendingAttack = null;
+  return findTriggers(before, after, { me: 'ann', board: 'hostBoard' }).filter((t) => t.effect.trigger === 'battled');
+};
+const parsedOf = (name, desc, extra) => mon(name, 'ann', desc, extra);
+test('Garmr returns only a Level 4 or lower monster it battled', () => {
+  const garmr = parsedOf('Garmr of the Nordic Beasts', 'If this card battles a Level 4 or lower monster, after damage calculation: You can return that monster to the hand.');
+  assert.equal(finishedFight(garmr, mon('Small', 'bob', '', { level: 4 })).length, 1);
+  assert.equal(finishedFight({ ...garmr, id: nextId++ }, mon('Big', 'bob', '', { level: 7 })).length, 0);
+});
+test('Karakuri Spider destroys a DARK monster it attacked', () => {
+  const spider = parsedOf('Karakuri Spider', 'If this card attacks a DARK monster, destroy the attack target after damage calculation.');
+  assert.equal(finishedFight(spider, mon('Dark', 'bob', '', { attribute: 'DARK' })).length, 1);
+  assert.equal(finishedFight({ ...spider, id: nextId++ }, mon('Light', 'bob', '', { attribute: 'LIGHT' })).length, 0);
+  assert.equal(finishedFight({ ...spider, id: nextId++ }, mon('Dark2', 'bob', '', { attribute: 'DARK' }), { mineAttacks: false }).length, 0, 'not when attacked');
+});
+test('Thousand Needles destroys the attacker when its DEF is higher', () => {
+  const desc = 'When this Defense Position card is attacked and if the DEF of this card is higher than the ATK of the attacking monster, destroy the attacking monster at the end of the Damage Step.';
+  const needles = () => parsedOf('Thousand Needles', desc, { def: 1700, defensePosition: true });
+  const found = finishedFight(needles(), mon('Weak', 'bob', '', { atk: 1200 }), { mineAttacks: false });
+  assert.equal(found.length, 1);
+  assert.match(describeStep(found[0].effect.steps.at(-1)), /^Destroy the monster it battled/);
+  assert.equal(finishedFight(needles(), mon('Strong', 'bob', '', { atk: 1800 }), { mineAttacks: false }).length, 0);
+  assert.equal(finishedFight({ ...needles(), defensePosition: false }, mon('Weak2', 'bob', '', { atk: 1200 }), { mineAttacks: false }).length, 0, 'only in Defense Position');
+});
+test('Turbo Rocket: half the ATK of the attack target as damage', () => {
+  const rocket = parsedOf('Turbo Rocket', 'If this card attacks, after damage calculation, inflict damage equal to half the ATK of the attack target to your opponent.');
+  const found = finishedFight(rocket, mon('Target', 'bob', '', { atk: 1500 }));
+  assert.equal(found.length, 1);
+  assert.deepEqual(found[0].effect.steps.map((s) => [s.do, s.half || false]), [['choose', false], ['lp', true]]);
 });
