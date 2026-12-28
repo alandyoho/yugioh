@@ -1015,6 +1015,10 @@ function plainClause(c, target) {
   if (/^Tribute this card$/i.test(c)) return { do: 'move', pick: selfPick('this card'), to: 'graveyard', cost: true };
   // Gaia Soul: "During the End Phase: Destroy this card."
   if (/^destroy this card$/i.test(c)) return { do: 'move', pick: selfPick('this card'), to: 'graveyard', destroy: true };
+  // Jowgen the Spiritualist: "discard 1 random card from your hand (to the Graveyard)": your own.
+  if ((m = c.match(/^discard (\d|an?|one|two) random cards? from your hand(?: to the (?:GY|Graveyard))?$/i))) {
+    return { do: 'move', pick: { from: ['hand'], side: 'mine', filter: {}, n: NUMBERS[m[1].toLowerCase()] || Number(m[1]) || 1, all: false, upTo: false, random: true }, to: 'graveyard', discard: true };
+  }
   // Spirit Reaper, Toon Gemini Elf: "discard 1 random card from their hand"; "your opponent
   // discards 1 random card". The duel screen and the bot choose it at random (pick.random).
   if ((m = c.match(/^(?:(?:make your opponent )?discard (\d|an?|one|two) random cards?(?: from (?:their|your opponent's) hand)?|your opponent discards (\d|an?|one|two) (?:random cards?|cards? (?:at )?random(?:ly)?)(?: from (?:their|his\/her|his or her) hand)?)$/i))) {
@@ -3020,7 +3024,7 @@ function describeFrom(pick) {
   if (pick.atkOfLast) return `${describeFrom({ ...pick, atkOfLast: false })} with ATK up to that card's`;
   if (pick.atkBelowBattled) return `${describeFrom({ ...pick, atkBelowBattled: false })} with less ATK than that monster`;
   if (pick.belowSelf) return `${describeFrom({ ...pick, belowSelf: null })} with ${pick.belowSelf.stat.toUpperCase()} lower than this card's ${pick.belowSelf.of.toUpperCase()}`;
-  if (pick.random) return "from your opponent's hand";
+  if (pick.random) return pick.side === 'mine' ? 'from your hand' : "from your opponent's hand";
   const zones = [...new Set(pick.from.map((z) => ZONE_WORDS[z]))];
   const whose = pick.side === 'mine' ? 'your' : pick.side === 'theirs' ? "your opponent's" : 'either';
   if (zones.length === 1 && zones[0] === 'field') return pick.side === 'mine' ? 'you control' : pick.side === 'theirs' ? 'your opponent controls' : 'on the field';
@@ -3321,7 +3325,7 @@ const UNTIMED_IF = /^If (?:this card is in your (?:hand|GY|Graveyard|Spell & Tra
 // Field Barrier face-up and not negated on either field.
 export const FIELD_BARRIER = /^Field Spell Cards on the field cannot be destroyed\.?$/i;
 const FIELD_BARRIER_UP = (boards) => ['mine', 'theirs'].some((side) => ((boards[side] && boards[side].st) || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && /(?:^|\.\s+)Field Spell Cards on the field cannot be destroyed\./.test(c.desc || '')));
-export const FIELD_ONLY = ['gainedBattle', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
+export const FIELD_ONLY = ['noDirectTurn', 'gainedBattle', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
 const leaving = (card) => {
   const out = { ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 };
   delete out.equippedTo; delete out.setTurn; delete out.xyzMaterials; delete out.controlTaken; delete out.destroyedTurn;
