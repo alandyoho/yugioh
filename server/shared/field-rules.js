@@ -63,6 +63,8 @@ const LIMITS = [
   [/Neither player can (?:Synchro Summon|Special Summon (?:a |any )?Synchro Monsters?)/, () => ({ kind: 'noSummonOf', how: ['special'], who: 'both', synchro: true, words: 'Synchro Monsters' })],
   [/Neither player can Normal Summon (?:a monster|monsters)/, () => ({ kind: 'noSummonOf', how: ['normal'], who: 'both', words: 'monsters' })],
   [/Monsters cannot be Special Summoned from the (?:GY|Graveyard)/, () => ({ kind: 'noSummonOf', how: ['special'], who: 'both', fromGrave: true, words: 'monsters from the graveyard' })],
+  // Evilswarm Ophion: "While this card has Xyz Material, Level 5 or higher monsters cannot be Special Summoned."
+  [/While this card has (?:Xyz )?Material, Level (\d+) or higher monsters cannot be Special Summoned/, (m) => ({ kind: 'noSummonOf', how: ['special'], who: 'both', levelAtLeast: Number(m[1]), words: `Level ${m[1]} or higher monsters` })],
   [/Neither player can Fusion Summon/, () => ({ kind: 'noSummonOf', how: ['special'], who: 'both', fusion: true, words: 'Fusion Monsters' })],
   [/Neither player can Normal or Special Summon Effect Monsters/, () => ({ kind: 'noSummonOf', how: ['normal', 'special'], who: 'both', effect: true, words: 'Effect Monsters' })],
   [new RegExp(`Neither player can Normal or Special Summon (${ATTRS}) monsters`), (m) => ({ kind: 'noSummonOf', how: ['normal', 'special'], who: 'both', attributes: [m[1]], words: `${m[1]} monsters` })],
@@ -78,6 +80,8 @@ const LIMITS = [
   [/Your opponent cannot Set any cards on the field/, () => ({ kind: 'noSet', who: 'opponent', words: 'cards' })],
 ];
 export const LIMIT_SENTENCES = LIMITS.map(([re]) => re);
+// A card whose only field rules are under "While this card has Xyz Material" (Ophion).
+const whileMaterialOnly = (card) => LIMITS.every(([re]) => !re.test(String(card.desc || '')) || /While this card has/.test(re.source)) && !RULES.some((r) => r.test.test(String(card.desc || '')));
 export function limitsOf(card) {
   const text = String((card && card.desc) || '');
   return LIMITS.map(([re, make]) => { const m = text.match(re); return m ? make(m) : null; }).filter(Boolean);
@@ -139,6 +143,8 @@ export function activeFieldRules(room) {
       for (const slot of b[row] || []) {
         const c = cardIn(slot);
         if (!faceUp(c) || c.negated) continue;
+        // Evilswarm Ophion: "While this card has Xyz Material, ...".
+        if (/^While this (?:face-up )?card has (?:Xyz )?Materials?, /im.test(String(c.desc || '').replace(/\. /g, '.\n')) && !(c.xyzMaterials || []).length && whileMaterialOnly(c)) continue;
         for (const kind of fieldRulesOf(c)) out.push({ kind, card: c, board });
       }
     }

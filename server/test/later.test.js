@@ -112,3 +112,18 @@ test('Special Summon procedures: pairs, returning to the hand with an exception,
   const lord = parseActions({ name: 'Garbage Lord', type: 'Effect Monster', desc: 'You can Special Summon this card (from your hand) by paying 2000 Life Points.' });
   assert.deepEqual(lord.effects[0].steps[0], { do: 'lp', who: 'me', amount: -2000, cost: true });
 });
+
+test('Xyz Material conditions: filters, Tiras, Abyssgaios', async () => {
+  const { matchesFilter, materialNeedsProblem } = await import('../shared/card-actions.js');
+  const { lastingRuleOf } = await import('../shared/lasting-rules.js');
+  const storm = parseActions({ name: 'Galaxy Storm', type: 'Spell Card', race: 'Quick-Play', desc: 'Target 1 face-up Xyz Monster on the field that has no Xyz Material; destroy that target.' });
+  const f = storm.effects[0].steps[0].pick.filter;
+  assert.equal(f.noMaterial, true);
+  assert.equal(matchesFilter({ name: 'U', type: 'XYZ Monster', frameType: 'xyz', xyzMaterials: [] }, f), true);
+  assert.equal(matchesFilter({ name: 'U', type: 'XYZ Monster', frameType: 'xyz', xyzMaterials: [{ name: 'm' }] }, f), false);
+  const tiras = parseActions({ name: 'Tiras, Keeper of Genesis', type: 'XYZ Monster', desc: '2 Level 5 monsters\nThis card cannot be destroyed by card effects. This card\'s effects can only be applied/resolved while it has Xyz Material. During each of your opponent\'s End Phases: Detach 1 Xyz Material from this card.' });
+  assert.ok(tiras.effects.every((e) => e.materialNeeds));
+  assert.match(materialNeedsProblem(tiras.effects[0], { name: 'Tiras', xyzMaterials: [] }), /Xyz Material/);
+  assert.equal(materialNeedsProblem(tiras.effects[0], { name: 'Tiras', xyzMaterials: [{ name: 'm' }] }), null);
+  assert.equal(lastingRuleOf('While this face-up card has Xyz Material, Level 5 or higher monsters cannot attack.')[0].whileMaterial, true);
+});
