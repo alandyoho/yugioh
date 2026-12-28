@@ -101,8 +101,18 @@ function parseSentence(sentence, card) {
   let s = sentence.trim();
   // Chaos Necromancer (0 ATK): "The ATK of this card is the number of Monster Cards in your
   // Graveyard x 300" is "This card gains 300 ATK for each ...".
-  const times = s.match(/^The (ATK|DEF|ATK and DEF) of this card (?:is|are|becomes?) (?:equal to )?the number of (.+?) (?:x|×) (\d+)\.?$/i);
-  if (times && isMonster(card) && Number(card[times[1] === 'DEF' ? 'def' : 'atk']) === 0) s = `This card gains ${times[3]} ${times[1]} for each ${times[2].replace(/s(?= in| on|$)/, '')}.`;
+  // Also "This card's ATK/DEF are each equal to the number of your banished cards x 400" (Gren Maju
+  // Da Eiza), "The original ATK of this card is ..." (Tyranno Infinity), "... its Level x 400"
+  // (Fortune Lady Dark), "... (excluding this card) x 1000" (Goblin King).
+  s = s.replace(/^If your opponent controls (?:any|a) monsters?, /i, '');
+  s = s.replace(/^(?:Increase|Decrease) the (ATK|DEF|ATK and DEF) of this card by (\d+)(?: points)? for (each|every) /i, (all, what, n, each) => `This card ${/^Decrease/i.test(all) ? 'loses' : 'gains'} ${n} ${what} for ${each} `);
+  const times = s.match(/^(?:The (?:original )?(ATK|DEF|ATK and DEF) of this card|This card's (?:original )?(ATK\/DEF|ATK and DEF|ATK|DEF)) (?:is|are|becomes?)(?: each)? (?:equal to )?(?:the number of (.+?)|(its Level)) (?:x|×) (\d+)\.?$/i);
+  if (times && isMonster(card)) {
+    const what = (times[1] || times[2]).replace('/', ' and ');
+    const base = what === 'DEF' ? card.def : card.atk;
+    const counted = times[4] ? 'its Level' : times[3].replace(/\bcards\b/, 'card').replace(/\bmonsters\b/, 'monster').replace(/\bs(?= in| on|$)/, '');
+    if (Number(base) <= 0 || base == null || base === '?') s = `This card gains ${times[5]} ${what} for each ${counted}.`;
+  }
   // "Gains 500 ATK for each Dragon monster on the field and in the GY": the change counts that.
   let per = null;
   const forEach = s.match(/^(.*?\b(?:gains?|loses?)\s+\d+\s+(?:ATK\s*\/\s*DEF|ATK and DEF|ATK|DEF))\s+for (?:each|every) (.+?)\.?$/i);
@@ -170,7 +180,7 @@ export function parseStatEffects(card) {
   if (parsed.has(key)) return parsed.get(key);
   // Monster text before the first ":" or ";" is often a condition or cost; keep whole sentences
   // and let NOT_LASTING throw out the conditional ones.
-  let text = card.desc.replace(/\([^)]*\)/g, ' ');
+  let text = card.desc.replace(/\((excluding|except|other than) this card\)/gi, '$1 this card').replace(/\([^)]*\)/g, ' ');
   // Megamorph: "While your LP is lower than your opponent's, the equipped monster's ATK becomes
   // double its original ATK. While your LP is higher, the equipped monster's ATK becomes half its
   // original ATK." Worked out from both players' LP (currentStats).
@@ -356,7 +366,8 @@ export function currentStats(room, board, index) {
   const monster = cardIn(room?.[board]?.m1?.[index]);
   // originalAtk: the original ATK a card set for itself (Hieratic Dragon of Eset Summoned without Tributes).
   // originalDef: "make its ATK and DEF 0" (the Hieratic Dragons' Tributed effects).
-  const baseAtk = num(monster?.originalAtk ?? monster?.atk), baseDef = num(monster?.originalDef ?? monster?.def);
+  // A printed "?" (stored as -1) counts as 0.
+  const baseAtk = Math.max(0, num(monster?.originalAtk ?? monster?.atk)), baseDef = Math.max(0, num(monster?.originalDef ?? monster?.def));
   const result = { atk: baseAtk, def: baseDef, baseAtk, baseDef, changes: [] };
   if (!faceUp(monster)) return result;
   // "It gains ATK equal to ..." while it stays on the field (Junk Warrior): card.gained.

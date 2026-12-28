@@ -1081,9 +1081,11 @@ class DraggableDuelingRoomPage extends Component {
                         const total = lastPicks.reduce((sum, p) => sum + (Number(p.card && p.card.atk) || 0), 0)
                         amount = step.sign * (step.half ? Math.floor(total / 2) : total)
                     } else if (step.equalTo) {
-                        const from = lastPicks[0] && lastPicks[0].card
+                        // "equal to this card's original ATK" (Number C101): the card itself.
+                        const from = step.ofSelf ? self && self.card : lastPicks[0] && lastPicks[0].card
                         if (!from) throw stop("There's no chosen card to take the amount from.")
-                        amount = step.sign * (Number(from[step.equalTo]) || 0)
+                        const value = Number(from[step.equalTo]) || 0
+                        amount = step.sign * (step.half ? Math.floor(value / 2) : value)
                     }
                     amount = lpChange(amount, side, { mine, theirs })
                     const next = step.amount === "half" ? Math.ceil(lp / 2) : Math.max(0, lp + amount)

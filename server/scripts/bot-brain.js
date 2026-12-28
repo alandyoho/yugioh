@@ -422,7 +422,11 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       const lp = typeof board.lifePoints === 'number' ? board.lifePoints : 8000;
       let amount = step.amount === 'half' ? 0 : step.amount * times(step);
       if (step.ofAll) { const total = lastPicks.reduce((sum, p) => sum + (Number(p.card && p.card.atk) || 0), 0); amount = step.sign * (step.half ? Math.floor(total / 2) : total); }
-      else if (step.equalTo) amount = step.sign * (Number(lastPicks[0] && lastPicks[0].card[step.equalTo]) || 0);
+      else if (step.equalTo) {
+        const from = step.ofSelf ? self && self.card : lastPicks[0] && lastPicks[0].card;
+        const value = Number(from && from[step.equalTo]) || 0;
+        amount = step.sign * (step.half ? Math.floor(value / 2) : value);
+      }
       amount = lpChange(amount, side, { mine, theirs });
       const next = step.amount === 'half' ? Math.ceil(lp / 2) : Math.max(0, lp + amount);
       if (side === 'mine') mine = { ...mine, lifePoints: next }; else theirs = { ...theirs, lifePoints: next };
