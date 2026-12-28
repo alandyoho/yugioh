@@ -93,6 +93,8 @@ export function parseCount(raw) {
     .replace(/^(?:your opponent's|their) banished (.+)$/i, '$1 your opponent has banished')
     .replace(/^banished (.+)$/i, '$1 that is banished')
     .replace(/\byour opponents\b/g, "your opponent's");
+  // Minerva: '"Lightsworn" monsters with different names in your Graveyard': each name counted once.
+  { const dn = text.match(/^(.+?) with different names( .+)$/i); if (dn) { const inner = parseCount(`${dn[1]}${dn[2]}`); return inner && inner.places ? { ...inner, distinct: true, text } : null; } }
   // Secret Barrel: "for each card in their hand and for each card they control": both counted.
   const both = text.match(/^(.+?) and for (?:each|every) (.+)$/i);
   if (both) {
@@ -154,6 +156,8 @@ export function countOf(spec, { mine, theirs, self, moved = 0 } = {}) {
     return k;
   }
   let n = 0;
+  const names = spec.distinct ? new Set() : null;
+  const hit = (c) => { if (!names) { n++; return; } if (!names.has(c.name)) { names.add(c.name); n++; } };
   // Goblin King: "(excluding this card)": itself isn't counted.
   if (spec.excludeSelf && self && exists(self) && !self.set && matchesFilter(self, spec.filter)) n -= 1;
   for (const { zone, side } of spec.places) {
@@ -166,10 +170,10 @@ export function countOf(spec, { mine, theirs, self, moved = 0 } = {}) {
         // A face-down card counts when nothing about it but being a card (or a monster) is asked:
         // "for each card your opponent controls" (Chaos Emperor Dragon, Card of Safe Return).
         const plain = c && c.set && Object.keys(spec.filter || {}).every((k) => k === 'kind') && ['card', 'monster'].includes((spec.filter || {}).kind || 'card');
-        if (exists(c) && (!c.set || plain) && matchesFilter(c, spec.filter)) n++;
+        if (exists(c) && (!c.set || plain) && matchesFilter(c, spec.filter)) hit(c);
       }
     } else {
-      for (const c of b[zone === 'banished' ? 'banishedZone' : zone] || []) if (c && matchesFilter(c, spec.filter)) n++;
+      for (const c of b[zone === 'banished' ? 'banishedZone' : zone] || []) if (c && matchesFilter(c, spec.filter)) hit(c);
     }
   }
   return n;
@@ -756,7 +760,7 @@ function plainClause(c, target) {
   // "add 1 "Ghostrick" monster from your Deck to your hand whose Level is less than or equal to the
   // number of "Ghostrick" monsters you control" (Ghostrick Jiangshi): the Level limit is counted on
   // your side when the effect resolves (withCount).
-  if ((m = c.match(/^(.+?),? whose Level is (?:less than or )?equal to(?: or less than)? the number of (.+?)$/i)) && /less than/i.test(c)) {
+  if ((m = c.match(/^(.+?),? whose Level is (?:less than or )?equal to(?: or less than)? the (?:total )?number of (.+?)$/i)) && /less than/i.test(c)) {
     const per = parseCount(m[2]);
     const step = per && per.places && per.places.every((p) => p.side === 'mine') && plainClause(m[1], target);
     return step && !Array.isArray(step) && step.pick && step.do === 'move' ? { ...step, pick: { ...step.pick, levelMaxOf: per } } : null;
