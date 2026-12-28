@@ -698,7 +698,8 @@ function plainClause(c, target) {
     const per = parseCount(m[2]);
     const step = per && plainClause(m[1], target);
     // Shield Worm, Malice Ascendant: a mill of the opponent's Deck, counted too.
-    if (!step || Array.isArray(step) || !(step.do === 'draw' || step.do === 'millTheirs' || (step.do === 'lp' && typeof step.amount === 'number'))) return null;
+    // Cloudian: "place 1 Fog Counter on it for each "Cloudian" monster on the field" (on itself only).
+    if (!step || Array.isArray(step) || !(step.do === 'draw' || step.do === 'millTheirs' || (step.do === 'counter' && !step.pick) || (step.do === 'lp' && typeof step.amount === 'number'))) return null;
     return { ...step, per };
   }
   // "inflict damage to your opponent equal to the destroyed monster's ATK" in a battle effect.
@@ -2384,6 +2385,8 @@ function parseActionsRead(card) {
     .replace(/^You can double the original ATK of this card once per turn\./m, 'Once per turn: You can double the original ATK of this card.');
   // Inferno Fire Blast: "Target 1 "Red-Eyes B. Dragon" in your Monster Zone" is one you control.
   text = text.replace(/\b([Tt]arget (?:1|a|an|one) (?:face-up )?(?:"[^"]+"|[A-Z][\w-]* monster|monster)) in your Monster Zone\b/g, '$1 you control');
+  // Cloudian: "When you Normal Summon this card, place ...": the old "When this card is Normal Summoned, ..." form.
+  text = text.replace(/(^|\. )When you (Normal|Special|Tribute|Flip) Summon this card, /g, '$1When this card is $2 Summoned, ');
   // Nobleman of Extermination: "Select, destroy, and remove from play 1 face-down Spell or Trap Card."
   text = text.replace(/^Select, destroy, and (?:remove from play|banish) 1 face-down Spell or Trap Card\./m, 'Target 1 face-down Spell/Trap Card on the field; destroy that target, and if you do, banish it.');
   // Newer printings say "detach 1 material from this card" for "detach 1 Xyz Material".
@@ -3034,7 +3037,7 @@ function describePlain(step) {
   if (step.do === 'returnControl') return 'Return every monster on the field to its owner';
   if (step.give) return `Give control of ${describeWhich(step.pick)} ${describeFrom(step.pick)} to your opponent`;
   if (step.do === 'lasting') return `${step.text}, while this card is face-up`;
-  if (step.do === 'counter') return `Place ${plural(step.n, step.kind === 'A' ? 'A-Counter' : 'counter')} on ${step.pick ? `${describeWhich(step.pick)} ${describeFrom(step.pick)}${step.pick.filter.holdsCounter ? ` that can have ${step.pick.filter.holdsCounter} Counters` : ''}` : 'this card'}`;
+  if (step.do === 'counter') return `Place ${plural(step.n, step.kind === 'A' ? 'A-Counter' : 'counter')} on ${step.pick ? `${describeWhich(step.pick)} ${describeFrom(step.pick)}${step.pick.filter.holdsCounter ? ` that can have ${step.pick.filter.holdsCounter} Counters` : ''}` : 'this card'}${step.per ? ` for each ${step.per.text}` : ''}`;
   if (step.do === 'uncounter' && step.n === 'any') return 'Remove any number of counters from this card';
   if (step.do === 'uncounter') return `Remove ${plural(step.n, 'counter')} from ${step.from === 'self' ? 'this card' : step.named ? `a "${step.named}" you control` : step.from === 'any' ? 'any card on the field' : 'your cards'}`;
   if (step.do === 'needCounters') return `This card needs ${step.n} or more counters on it`;
@@ -3479,7 +3482,8 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
     const here = at && cardIn(boards[at.side][at.row][at.index]);
     if (!exists(here)) return { mine: boards.mine, theirs: boards.theirs, ...result };
     const have = Number(here.counters) || 0;
-    const counters = step.do === 'counter' ? have + Math.max(0, Math.min(step.n, maxCounters(here) - have)) : Math.max(0, have - step.n);
+    const n = step.do === 'counter' && step.per ? step.n * countOf(step.per, { mine: boards.mine, theirs: boards.theirs, self: here }) : step.n;
+    const counters = step.do === 'counter' ? have + Math.max(0, Math.min(n, maxCounters(here) - have)) : Math.max(0, have - n);
     boards[at.side][at.row][at.index] = { ...here, counters };
     result.moved = Math.abs(counters - have);
     return { mine: boards.mine, theirs: boards.theirs, ...result };
