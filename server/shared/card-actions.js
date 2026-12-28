@@ -960,6 +960,9 @@ function plainClause(c, target) {
     const n = Number(m[2]) * (/loses/i.test(m[1]) ? -1 : 1);
     return { do: 'stats', pick: { ...battledPick(), filter: { kind: 'monster', faceUp: true } }, atk: /ATK/.test(m[3]) ? n : 0, def: /DEF/.test(m[3]) ? n : 0, until: 'turn' };
   }
+  // The Winged Dragon of Ra: "pay LP so that you only have 100 left; this card gains ATK/DEF equal
+  // to the amount of LP paid" (rewritten into one clause): card.gained, while it's face-up.
+  if ((m = c.match(/^pay LP down to (\d+) and this card gains that much ATK and DEF$/i))) return { do: 'lp', who: 'me', amount: 'toLeave', keep: Number(m[1]), gainSelf: true };
   // "return that target to the top of the Deck" (Crystal Beast Cobalt Eagle)
   if ((m = c.match(/^(?:return|place) (?:that target|it|that card|that monster) (?:to|on) the top of (?:the|its owner's|your) Deck$/i))) {
     return target ? { do: 'move', pick: { ...target, target: true }, to: 'deck', top: true } : null;
@@ -1062,7 +1065,7 @@ function plainClause(c, target) {
   }
   // Thor, Lord of the Aesir: "negate the effects of all face-up monsters your opponent controls,
   // until the end of this turn" (each of them, no target).
-  if ((m = c.match(/^negate the effects of (all (?:other )?face-up (?:Effect )?monsters (?:your opponent controls|you control|on the field))(,? until the end of this turn)?$/i))) {
+  if ((m = c.match(/^negate the effects of (all (?:other )?face-up (?:Effect |Xyz |Synchro |Fusion |Ritual )?Monsters (?:your opponent controls|you control|on the field))(,? until the end of this turn)?$/i))) {
     const which = pickOf(m[1]);
     return which && which.all && which.from.every((z) => z === 'monsters') ? { do: 'negate', pick: { ...which, filter: { ...which.filter, faceUp: true } }, untilEndOfTurn: !!m[2] } : null;
   }
@@ -1968,6 +1971,12 @@ function parseActionsRead(card) {
   text = text.replace(/((?:^|\. |\n)(?:(?:At the end of the Damage Step|After damage calculation), if this card (?:attacked|battled|battles)|(?:If|When) this card attacks (?:a|an|an opponent's) monster, (?:after damage calculation|at the end of the Damage Step)|If this (?:Defense Position )?card battled (?:a|an|an opponent's) monster, at the end of the Damage Step)[^.:]*:[^.]*)/g,
     (sentence) => (/\btarget\b(?! loses| gains)/i.test(sentence.replace(/\b(?:that|the) attack target\b/gi, '')) ? sentence : sentence
       .replace(/\b(?:the monster (?:it|this card) (?:battled|attacked)|that attack target|the attack target|that monster|that opponent's monster)\b/gi, BATTLED)));
+  text = text.replace(/\bYou can pay LP so that you only have (\d+) left; this card gains ATK\/DEF equal to the amount of LP paid\./g, 'You can pay LP down to $1 and this card gains that much ATK and DEF.');
+  // "remove from play" is the older word for banish: "You can remove from play 1 card from your
+  // opponent's Graveyard" (Gladiator Beast Retiari); "your removed from play monsters".
+  text = text.replace(/\bremove from play\b/g, 'banish').replace(/\bRemove from play\b/g, 'Banish')
+    .replace(/\b(your|their|your opponent's) removed from play (cards?|monsters?)\b/g, '$1 banished $2')
+    .replace(/\bShuffle all banished cards into the Deck(?:\(s\)|s)?\./g, "Shuffle all banished cards into their owners' Decks.");
   // The older cost form: "you can send 1 monster you control to the Graveyard to destroy 1 monster
   // your opponent controls" (Domino Effect), "you can remove from play 2 Beast-Type monsters in your
   // Graveyard to Special Summon this card" (Yellow Baboon): "send ... to the GY; destroy ...".
@@ -2655,6 +2664,7 @@ function describeSimple(step) {
   if (step.do === 'handTrap') return HAND_TRAPS[step.name] || step.name;
   if (step.do === 'mill') return `Send the top ${plural(step.n, 'card')} of your Deck to the graveyard`;
   if (step.do === 'lp') {
+    if (step.amount === 'toLeave') return `Pay LP until you have ${step.keep} left${step.gainSelf ? '; this card gains that much ATK/DEF' : ''}`;
     if (step.amount === 'half') return 'Pay half your LP';
     if (step.who === 'controllerOfLast') return `Inflict ${-step.amount} damage to its controller`;
     const who = step.who === 'me' ? 'You' : 'Your opponent';
