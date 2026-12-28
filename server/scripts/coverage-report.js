@@ -34,7 +34,7 @@ import { DEFENSE_AFTER_ATTACK, TO_ATTACK_WHEN_ATTACKED, ATTACK_LOCK, END_SWEEP, 
 import { LEVEL_WHILE_DEFENSE, FIELD_BARRIER, GIVE_UP_DRAW, BANISH_LOCKS, SPELL_SHIELD, SIMOCHI } from '../shared/card-actions.js';
 // Rules the duel screen and the server carry out from the card's own text (Double Coston, Road
 // Synchron, Shine Knight, Goblin Attack Force).
-const NAMED_NO_ATTACK = /^"[^"]+" you control cannot (?:declare an )?attack (?:the turn|during the turn) you activate this card\.?$/i; // shared/turn-locks.js namedNoAttack
+const NAMED_NO_ATTACK = /^"[^"]+"(?: monsters)? you control cannot (?:declare an )?attack (?:the turn|during the turn) you activate this (?:card|effect)\.?$/i; // shared/turn-locks.js namedNoAttack
 const NO_BATTLE_IN_DEFENSE = /^While this card is in (?:face-up )?Defense Position, your opponent cannot conduct their Battle Phase\.?$/i; // shared/restrictions.js phaseProblem
 const NECROSHADE = /^Once, while this card is in the Graveyard, 1 Level 5 or higher "Elemental HERO" monster you Normal Summon can be Summoned without Tributing\.?$/i; // src/utils/tribute.js necroshadeIndex
 const DEFENSE_SELF_DESTROY = /^If this card is in face-up Defense Position, destroy (?:it|this card)\.?$/i; // src/rules.js applyDefenseSelfDestroy

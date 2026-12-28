@@ -924,6 +924,16 @@ class DraggableDuelingRoomPage extends Component {
                     continue
                 }
                 if (step.do === "token") {
+                    // Phantom Skyblaster: "any number of ... Tokens, up to the number of monsters you control".
+                    if (step.upToCount) {
+                        const free = [1, 2, 3, 4, 5].filter(i => { const c = mine.m1[i] && mine.m1[i].card ? mine.m1[i].card : mine.m1[i]; return !(c && c.exists) }).length
+                        const most = Math.min(free, countOf(step.upToCount, { mine, theirs, self: self && self.card }))
+                        if (most < 1) throw stop(`There's no room or nothing to count for ${card.name}.`)
+                        const counts = Array.from({ length: most }, (_, i) => String(i + 1))
+                        const i = counts.length === 1 ? 0 : await this.askChoice(card.name, `Special Summon how many ${step.token.name}s?`, counts)
+                        if (i == null) throw stop(null)
+                        step = { ...step, n: i + 1, upToCount: null }
+                    }
                     let position = step.position
                     if (!position) position = await this.askPosition(step.token.name)
                     if (!position) throw stop(null)
