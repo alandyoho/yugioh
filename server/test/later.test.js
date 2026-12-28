@@ -1,0 +1,51 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { laterTurn, laterEntry, applyLaterRule } from '../shared/later.js';
+import { parseActions } from '../shared/card-actions.js';
+
+const empty = () => ({ card: { defenseMode: false, exists: false } });
+const board = () => ({ m1: [empty(), empty(), empty(), empty(), empty()], st: [empty(), empty(), empty(), empty(), empty()], graveyard: [], banishedZone: [], hand: [] });
+
+test('laterTurn counts your and your opponent\'s turns from now', () => {
+  assert.equal(laterTurn({ turn: 3, turnPlayer: 'ann' }, 'ann', { whose: 'mine', nth: 2 }), 7);
+  assert.equal(laterTurn({ turn: 3, turnPlayer: 'ann' }, 'ann', { whose: 'theirs', nth: 4 }), 10);
+  assert.equal(laterTurn({ turn: 4, turnPlayer: 'bob' }, 'ann', { whose: 'mine', nth: 1 }), 5);
+});
+
+test('Different Dimension Capsule: the banished card comes to the hand in the 2nd Standby Phase', () => {
+  const p = parseActions({ id: 5, name: 'Different Dimension Capsule', type: 'Spell Card', race: 'Continuous', desc: 'Select 1 card from your Deck and remove it from play face-down. During your 2nd Standby Phase after activation, destroy this card and add the removed card to your hand.' });
+  const steps = p.effects[0].steps;
+  assert.deepEqual(steps.map((s) => s.do), ['move', 'later', 'later']);
+  assert.equal(steps[0].faceDown, true);
+  const duel = { turn: 3, turnPlayer: 'ann', phase: 'main1' };
+  const later = [laterEntry(duel, steps[1], { me: 'ann', ids: [5], source: 'Capsule' }), laterEntry(duel, steps[2], { me: 'ann', ids: [9], source: 'Capsule' })];
+  assert.equal(later[0].turn, 7);
+  const host = board();
+  host.st[0] = { id: 5, name: 'Different Dimension Capsule', exists: true, user: 'ann' };
+  host.banishedZone = [{ id: 9, name: 'Exodia', set: true, user: 'ann' }];
+  const room = (turn, phase) => ({ host: 'ann', opponent: 'bob', hostBoard: host, guestBoard: board(), duel: { turn, turnPlayer: 'ann', phase, later } });
+  // Turn 5 (the 1st Standby): nothing yet.
+  assert.equal(applyLaterRule(room(5, 'draw'), room(5, 'standby')).duel.later.length, 2);
+  const after = applyLaterRule(room(7, 'draw'), room(7, 'standby'));
+  assert.equal(after.duel.later.length, 0);
+  assert.equal(after.hostBoard.st[0].card.exists, false);
+  assert.deepEqual(after.hostBoard.graveyard.map((c) => c.name), ['Different Dimension Capsule']);
+  assert.deepEqual(after.hostBoard.hand.map((c) => c.name), ['Exodia']);
+});
+
+test('End Phase delays on a Summon: Iron Call, Fire Ant Ascator, Madolche Anjelly, Rescue Rabbit', () => {
+  const iron = parseActions({ name: 'Iron Call', type: 'Spell Card', race: 'Normal', desc: 'If you control a Machine monster: Target 1 Level 4 or lower Machine monster in your GY; Special Summon that target, but its effects are negated, also destroy it during the End Phase.' });
+  assert.equal(iron.effects[0].steps.find((s) => s.to === 'field').endPhase, 'destroy');
+  assert.deepEqual(iron.left, []);
+  const ant = parseActions({ name: 'Fire Ant Ascator', type: 'Effect Monster', desc: 'When this card is destroyed by battle and sent to the GY: You can target 1 Level 5 monster in your GY; Special Summon that target, but its effects are negated, also send it to the GY during the End Phase of this turn.' });
+  assert.equal(ant.effects[0].steps.find((s) => s.to === 'field').endPhase, 'send');
+  const anj = parseActions({ name: 'Madolche Anjelly', type: 'Effect Monster', desc: 'You can Tribute this card; Special Summon 1 "Madolche" monster from your Deck, but shuffle it into the Deck during the End Phase of your next turn.' });
+  const s = anj.effects[0].steps.find((st) => st.to === 'field');
+  assert.equal(s.endPhase, 'deck');
+  assert.equal(s.endPhaseTurn, 'yourNext');
+  const rabbit = parseActions({ name: 'Rescue Rabbit', type: 'Effect Monster', desc: 'You can banish this face-up card you control; Special Summon 2 Level 4 or lower Normal Monsters with the same name from your Deck, but destroy them during the End Phase.' });
+  const sum = rabbit.effects[0].steps.find((st) => st.to === 'field');
+  assert.equal(sum.pick.sameName, true);
+  assert.equal(sum.endPhase, 'destroy');
+  assert.equal(rabbit.effects[0].steps[0].cost, true);
+});

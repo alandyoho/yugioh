@@ -241,6 +241,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
   let stopAttack = false, endBattle = false, millTheirs = 0, banishTheirs = 0, toEndPhase = false, skipDraw = false;
   const lockOpponent = [];
   const lockSelf = [];
+  const later = [];
   const atEnd = [];
   const battleMods = [];
   const times = (step) => (step.per ? countOf(step.per, { mine, theirs, self: self && self.card, moved: lastMoved }) : 1);
@@ -398,6 +399,8 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     if (step.do === 'skipDraw') { skipDraw = true; done.push(step); continue; }
     if (step.do === 'lockOpponent') { lockOpponent.push(step); done.push(step); continue; }
     if (step.do === 'lockSelf') { lockSelf.push(step); done.push(step); continue; }
+    // Different Dimension Capsule: finished by the server later (shared/later.js).
+    if (step.do === 'later') { later.push({ step, ids: step.self ? [card.id] : lastPicks.map((p) => p && p.card && p.card.id).filter((id) => id != null) }); done.push(step); continue; }
     // "you take no battle damage from that battle" (duel-bot.js writes duel.pendingAttack.modifiers).
     if (step.do === 'battleMod') { battleMods.push(step.mod); done.push(step); continue; }
     if (step.do === 'atEnd') { atEnd.push({ kind: step.kind, ids: lastPicks.map((p) => p && p.card && p.card.id).filter((id) => id != null) }); done.push(step); continue; }
@@ -475,7 +478,9 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     // "that target" again (Forbidden Lance: "it loses 800 ATK, but is unaffected ..."): the same target pick
     // as the step before means the card already chosen.
     const again = step.pick.target && lastTargetPick === JSON.stringify(step.pick) && lastPicks.length ? options.filter((o) => lastPicks.some((l) => l.key === o.key)) : null;
-    const picks = (again && again.length ? again : step.pick.battled || step.pick.battling || step.pick.random ? options : pickFor(step, options)).map((o) => ({ ...o }));
+    // Rescue Rabbit: "with the same name": a name it has enough copies of.
+    const named = step.pick.sameName ? (() => { const by = new Map(); for (const o of options) by.set(o.card.name, [...(by.get(o.card.name) || []), o]); return [...by.values()].find((g) => g.length >= (step.pick.n || 1)) || []; })() : null;
+    const picks = (again && again.length ? again : step.pick.battled || step.pick.battling || step.pick.random ? options : pickFor(step, named || options)).map((o) => ({ ...o }));
     if (step.pick.target) lastTargetPick = JSON.stringify(step.pick);
     if (!picks.length) continue;
     for (const p of picks.filter((x) => x.zone === 'deck' || x.zone === 'extraDeck')) {
@@ -497,7 +502,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     for (const { side, card: back, top, bottom } of r.toDeck) if (side === 'mine') await io.put(/Fusion|Synchro|XYZ/.test(back.type || '') ? 'extraDeck' : 'mainDeck', back, top ? 'top' : bottom ? 'bottom' : 'shuffle');
     done.push(step);
   }
-  return { mine, theirs, done, drawn, drawTheirs, declaredNames, powerBond, stopAttack, endBattle, millTheirs, banishTheirs, toEndPhase, skipDraw, lockOpponent, lockSelf, atEnd, battleMods };
+  return { mine, theirs, done, drawn, drawTheirs, declaredNames, powerBond, stopAttack, endBattle, millTheirs, banishTheirs, toEndPhase, skipDraw, lockOpponent, lockSelf, later, atEnd, battleMods };
 }
 
 // A dry run of an effect: the board's value for the bot afterwards minus before, with the Deck

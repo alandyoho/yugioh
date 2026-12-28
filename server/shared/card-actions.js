@@ -601,6 +601,21 @@ function clause(raw, target) {
   // monster" (the one just Summoned; pick.atkBelowBattled, worked out by withCount).
   { const lt = c.match(/^(add .+? from your Deck to your hand) with less ATK than ⟦battled⟧$/i);
     if (lt) { const st = clause(lt[1], target); return st && !Array.isArray(st) && st.pick ? { ...st, pick: { ...st.pick, atkBelowBattled: true } } : null; } }
+  // Rescue Rabbit: "Special Summon 2 Level 4 or lower Normal Monsters with the same name from your
+  // Deck" (pick.sameName: the cards chosen all share a name).
+  { const sn = c.match(/^((?:special summon|add|send) \d+ .+?) with the same name( from .+)$/i);
+    if (sn) { const st = clause(sn[1] + sn[2], target); return st && !Array.isArray(st) && st.pick && st.pick.n > 1 ? { ...st, pick: { ...st.pick, sameName: true } } : null; } }
+  // Viser Des: "...; during your third Standby Phase after this effect's activation, destroy that monster".
+  { const lz = c.match(new RegExp(`^${LATER_WHEN}, (.+)$`, 'i'));
+    if (lz) {
+      const more = laterSteps([lz[0], lz[1], lz[2], lz[3]]);
+      // "Target 1 monster ...; during your third Standby Phase ..., destroy that monster": the target is chosen now.
+      if (more && target && !more.some((st) => st.self)) return [{ do: 'choose', pick: { ...target, target: true } }, ...more];
+      if (more) return more.length === 1 ? more[0] : more;
+    } }
+  // Different Dimension Capsule: "banish 1 card from your Deck face-down" (step.faceDown).
+  { const fd = c.match(/^banish (\d|an?|one) cards? from your Deck,? face-down$/i);
+    if (fd) return { do: 'move', pick: { from: ['deck'], side: 'mine', filter: { kind: 'card' }, n: NUMBERS[fd[1].toLowerCase()] || Number(fd[1]) || 1, all: false, upTo: false }, to: 'banished', faceDown: true }; }
   // Swap Frog: "you can Normal Summon 1 "Frog" monster during your Main Phase this turn, except
   // "Swap Frog", in addition to your Normal Summon/Set" (duel.bonusNormal, special-flips.js).
   const bonus = c.match(/^Normal Summon 1 "([^"]+)" monster(?: during your Main Phase)?(?: this turn)?(?:, except "([^"]+)")?,? in addition to your Normal Summon\/Set(?: this turn)?$/i);
@@ -1001,8 +1016,8 @@ function plainClause(c, target) {
     return { do: 'move', pick: { from: ['hand'], side: 'theirs', filter: {}, n: NUMBERS[m[1].toLowerCase()] || Number(m[1]) || 1, all: false, upTo: false, random: true }, to: 'graveyard' };
   }
   // Phantom Fortress Enterblathnir: "Banish 1 random card from your opponent's hand".
-  if ((m = c.match(/^banish (\d|an?|one|two) random cards? from (?:their|your opponent's) hand(?:, face-up)?$/i))) {
-    return { do: 'move', pick: { from: ['hand'], side: 'theirs', filter: {}, n: NUMBERS[m[1].toLowerCase()] || Number(m[1]) || 1, all: false, upTo: false, random: true }, to: 'banished' };
+  if ((m = c.match(/^banish (\d|an?|one|two) random cards? from (?:their|your opponent's) hand(?:,? face-(up|down))?$/i))) {
+    return { do: 'move', pick: { from: ['hand'], side: 'theirs', filter: {}, n: NUMBERS[m[1].toLowerCase()] || Number(m[1]) || 1, all: false, upTo: false, random: true }, to: 'banished', ...(m[2] && m[2].toLowerCase() === 'down' ? { faceDown: true } : {}) };
   }
   if ((m = c.match(/^send (.+?) to the (?:GY|Graveyard)$/i))) {
     // "send that target to the GY" (Mask Change).
@@ -2179,7 +2194,7 @@ function describeStepText(step) {
   if (step && step.negateSummoned) s += `, with ${many ? 'their' : 'its'} effects negated`;
   if (step && step.noSynchroMaterial) s += ', and it can\'t be a Synchro Material';
   if (step && step.noAttackThisTurn && !/can't attack|cannot attack/.test(s)) s += `, and ${many ? 'they' : 'it'} can't attack this turn`;
-  if (step && step.endPhase) s += `, but ${{ destroy: 'destroy', banish: 'banish', deck: 'shuffle', hand: 'return' }[step.endPhase]} ${step.pick && (step.pick.n > 1 || step.pick.upTo) ? 'them' : 'it'} ${step.endPhase === 'deck' ? 'into the Deck ' : step.endPhase === 'hand' ? 'to the hand ' : ''}during the End Phase`;
+  if (step && step.endPhase) s += `, but ${{ destroy: 'destroy', banish: 'banish', deck: 'shuffle', hand: 'return', send: 'send' }[step.endPhase]} ${step.pick && (step.pick.n > 1 || step.pick.upTo) ? 'them' : 'it'} ${step.endPhase === 'deck' ? 'into the Deck ' : step.endPhase === 'hand' ? 'to the hand ' : step.endPhase === 'send' ? 'to the GY ' : ''}during the End Phase${step.endPhaseTurn === 'yourNext' ? ' of your next turn' : ''}`;
   if (step && step.returnAt === 'secondStandby') s += ' (it comes to your hand in your second Standby Phase)';
   if (step && step.comesBack) s += ` (it comes back in the next ${step.comesBack.when === 'end' ? 'End' : 'Standby'} Phase)`;
   return s;
@@ -2208,10 +2223,49 @@ export const isNegated = (card) => !!(card && card.negated && card.exists);
 // A "declare" whose value no later step of that effect uses (The Hunter with 7 Weapons: "When
 // battling that Type of monster, ...", a rule the app doesn't keep) isn't carried out: the effect
 // is left for the player.
+// "(but|also) destroy it during the End Phase (of this turn | of your next turn)", "send it to the
+// GY during the End Phase", "Destroy it during your End Phase": the summoned monster leaves then
+// (card.endPhaseGo, server/src/rules.js). [1] the verb, [2] "next turn".
+export const END_DELAY = /^(?:but |also |and )?(destroy|banish|shuffle|return|send) (?:it|them|that monster|those monsters|that target|those targets)(?: to (?:the|its owner's|your) hand| into the (?:Main )?Deck| to the (?:GY|Graveyard))? during (?:the|your) End Phase(?: of this turn| this turn|( of your next turn))?\.?$/i;
+// "During your (opponent's) 2nd Standby Phase after (this card's) activation, <what>" and Doom Lord's
+// "The banished monster returns to the opponent's side of the field, in the same battle position,
+// during your 2nd Standby Phase after activation."
+const LATER_WHEN = "(?:during|in) (your|your opponent's) (next|first|1st|second|2nd|third|3rd|fourth|4th|fifth|5th) Standby Phase(?: after (?:this card's |this effect's |its )?activation)?";
+const LATER_SENTENCE = new RegExp(`^(?:${LATER_WHEN}, (.+?)|The (?:banished|removed) (?:monster|card) returns to (?:the opponent's|its owner's|your opponent's) side of the field(?:, in the same battle position)?, ${LATER_WHEN.replace(/\((your|your opponent's)\)/, '(your|your opponent\'s)')})\.?$`, 'i');
+const LATER_DOES = [
+  [/^destroy this card and add the (?:removed|banished) card to your hand$/i, [{ kind: 'destroy', self: true }, { kind: 'toHand' }]],
+  [/^return (?:that|the (?:removed|banished)) card to (?:their|its owner's|your|your opponent's) hand$/i, [{ kind: 'toHand' }]],
+  [/^add (?:that|the (?:removed|banished)) card to your hand$/i, [{ kind: 'toHand' }]],
+  [/^destroy (?:that monster|that target|that card|it)$/i, [{ kind: 'destroy' }]],
+  [/^destroy this card$/i, [{ kind: 'destroy', self: true }]],
+];
+function laterSteps(z) {
+  const whose = z[1] || z[4], nth = z[2] || z[5];
+  if (!whose) return null;
+  const base = { do: 'later', at: 'standby', whose: /opponent/i.test(whose) ? 'theirs' : 'mine', nth: { next: 1, first: 1, '1st': 1, second: 2, '2nd': 2, third: 3, '3rd': 3, fourth: 4, '4th': 4, fifth: 5, '5th': 5 }[nth.toLowerCase()] || 1 };
+  if (!z[3]) return [{ ...base, kind: 'toField' }];
+  const known = LATER_DOES.find(([re]) => re.test(z[3].trim()));
+  return known ? known[1].map((k) => ({ ...base, ...k })) : null;
+}
+// An End Phase part left as the effect's note ("Special Summon that target, but its effects are
+// negated, also destroy it during the End Phase": Iron Call) goes onto the effect's Summon.
+function endDelayFromNote(e) {
+  const z = e && typeof e.note === 'string' && e.note.trim().match(END_DELAY);
+  const summon = z && [...e.steps].reverse().find((st) => st.to === 'field' || st.do === 'fusion');
+  if (!summon || summon.endPhase) return e;
+  const kind = { destroy: 'destroy', banish: 'banish', shuffle: 'deck', return: 'hand', send: 'send' }[z[1].toLowerCase()];
+  return { ...e, note: null, steps: e.steps.map((st) => (st === summon ? { ...st, endPhase: kind, ...(z[2] ? { endPhaseTurn: 'yourNext' } : {}) } : st)) };
+}
 const usesDeclared = (st) => !!(st && st.pick && st.pick.filter && (st.pick.filter.race === DECLARED || st.pick.filter.attribute === DECLARED));
 const lonelyDeclare = (e) => e.steps.some((st) => st.do === 'declare') && !e.steps.some(usesDeclared);
 export function parseActions(card) {
-  const r = parseActionsRead(card);
+  const read = parseActionsRead(card);
+  const r = read.effects.some((e) => e.note && END_DELAY.test(String(e.note).trim())) ? { ...read, effects: read.effects.map(endDelayFromNote) } : read;
+  if (r !== read) {
+    const moved = new Set(read.effects.filter((e, i) => e.note && r.effects[i].note === null).map((e) => String(e.note).trim().replace(/\.$/, '')));
+    r.steps = r.effects.flatMap((e) => e.steps);
+    r.left = (r.left || []).filter((t) => !moved.has(String(t).trim().replace(/\.$/, '')));
+  }
   if (!r.effects.some(lonelyDeclare)) return r;
   const effects = r.effects.filter((e) => !lonelyDeclare(e));
   return { ...r, effects, steps: effects.flatMap((e) => e.steps), left: [...r.left, ...r.effects.filter(lonelyDeclare).map((e) => e.text || 'Declare ...')] };
@@ -2254,6 +2308,10 @@ function parseActionsRead(card) {
     (all, s, n, what, verb, it) => `${s === 'S' ? 'T' : 't'}arget ${n} ${what.replace(/ on (your opponent's|their) side of the field\b/i, ' your opponent controls').replace(/ on your side of the field\b/i, ' you control')}; ${verb} ${it === 'them' ? 'those targets' : 'that target'}`);
   // Wind-Up Soldier: "increase this card's Level by 1 and ATK by 400, until the End Phase" reads as
   // the Level change, also the ATK gain (both until the End Phase, or both lasting).
+  // Different Dimension Capsule (older wording): "Select 1 card from your Deck and remove it from play face-down."
+  text = text.replace(/\bSelect (\d) card from your Deck and (?:remove it from play|banish it) face-down\./g, 'Banish $1 card from your Deck face-down.');
+  // Rescue Rabbit: "You can banish this face-up card you control;" is the usual self-banish cost.
+  text = text.replace(/\b(You can )?banish this face-up card (?:you control|on the field)(?=;)/g, '$1banish this card');
   text = text.replace(/\b(increase|raise) (its|this card's|that target's) Level by (\d+) and (?:its )?ATK by (\d+)(,? until the End Phase)?/gi,
     (all, verb, whose, lv, atk, until) => `${verb} ${whose} Level by ${lv}${until ? ' until the End Phase' : ''}, also ${/^this/i.test(whose) ? 'this card' : 'it'} gains ${atk} ATK${until ? ' until the End Phase' : ''}`);
   // Doctor Cranium, Pandaborg: "you can pay 800 Life Points to add 1 Psychic-Type monster ..." reads
@@ -2579,13 +2637,13 @@ function parseActionsRead(card) {
   const BANISH = /^(?:If Summoned this way, )?banish it when it leaves the field\.?$/i;
   // "Destroy it during the End Phase." / ", but banish it during the End Phase of this turn":
   // the summoned monster is marked (card.endPhaseGo) for the server's End Phase rule.
-  const END_GO = /^(?:but )?(destroy|banish|shuffle|return) (?:it|them|that monster|those monsters)(?: to (?:the|its owner's) hand| into the (?:Main )?Deck)? during the End Phase(?: of this turn)?\.?$/i;
+  const END_GO = END_DELAY;
   const END_PASSIVE = /,?\s+(?:also|and)\s+(?:it|they|that monster|those monsters) (?:is|are) (destroyed|banished|returned to the hand|shuffled into the Deck) during the End Phase(?: of this turn| this turn)?$/i;
   // The same as a sentence after the Summon: "Their effects are negated, and they are destroyed
   // during the End Phase." (Obedience Schooled, Onslaught of the Fire Kings)
   const END_SENTENCE = /^(?:(?:Its|Their|Those monsters') effects are negated,? (?:and|also) )?(?:it|they) (?:is|are) (destroyed|banished|returned to the hand|shuffled into the Deck) during the End Phase(?: of this turn| this turn)?\.?$/i;
   const passiveKind = (verb) => (/^destroyed/i.test(verb) ? 'destroy' : /^banished/i.test(verb) ? 'banish' : /hand/i.test(verb) ? 'hand' : 'deck');
-  const endGoKind = (verb) => ({ destroy: 'destroy', banish: 'banish', shuffle: 'deck', return: 'hand' }[verb.toLowerCase()]);
+  const endGoKind = (verb) => ({ destroy: 'destroy', banish: 'banish', shuffle: 'deck', return: 'hand', send: 'send' }[verb.toLowerCase()]);
   // Gold Sarcophagus: "During your second Standby Phase after this card's activation, add that card to the hand."
   const SECOND_STANDBY = /^During your second Standby Phase after this card's activation, add that card to (?:the|your) hand\.?$/i;
   // Drill Warrior: "During your next Standby Phase: Special Summon this card banished by this
@@ -2744,6 +2802,12 @@ function parseActionsRead(card) {
       [...effects[effects.length - 1].steps].reverse().find((st) => st.to === 'field').noAttackThisTurn = true;
       continue;
     }
+    // Different Dimension Capsule, Lightforce Sword, Destiny HERO - Doom Lord: the effect finishes in a
+    // later Standby Phase (do: 'later', shared/later.js), with the cards it chose.
+    if ((z = plain.match(LATER_SENTENCE)) && effects.length) {
+      const more = laterSteps(z);
+      if (more) { effects[effects.length - 1].steps.push(...more); continue; }
+    }
     if ((z = plain.match(END_SENTENCE)) && effects.length && [...effects[effects.length - 1].steps].reverse().find((st) => st.to === 'field' || st.do === 'fusion')) {
       const summon = [...effects[effects.length - 1].steps].reverse().find((st) => st.to === 'field' || st.do === 'fusion');
       summon.endPhase = passiveKind(z[1]);
@@ -2751,7 +2815,9 @@ function parseActionsRead(card) {
       continue;
     }
     if ((z = plain.match(END_GO)) && effects.length && [...effects[effects.length - 1].steps].reverse().find((st) => st.to === 'field' || st.do === 'fusion')) {
-      [...effects[effects.length - 1].steps].reverse().find((st) => st.to === 'field' || st.do === 'fusion').endPhase = endGoKind(z[1]);
+      const summon = [...effects[effects.length - 1].steps].reverse().find((st) => st.to === 'field' || st.do === 'fusion');
+      summon.endPhase = endGoKind(z[1]);
+      if (z[2]) summon.endPhaseTurn = 'yourNext';
       continue;
     }
     if ((z = plain.match(COME_BACK)) && effects.length && [...effects[effects.length - 1].steps].reverse().find((st) => st.to === 'banished' && st.pick && st.pick.self)) {
@@ -2787,7 +2853,8 @@ function parseActionsRead(card) {
     let banishOnLeave = false;
     if (restriction && /^but banish it when it leaves the field$/i.test(restriction)) { banishOnLeave = true; restriction = null; }
     let endGo = null;
-    if (restriction && (z = restriction.match(END_GO))) { endGo = endGoKind(z[1]); restriction = null; }
+    let endNext = false;
+    if (restriction && (z = restriction.match(END_GO))) { endGo = endGoKind(z[1]); endNext = !!z[2]; restriction = null; }
     // "..., but it cannot attack, also it is destroyed during the End Phase" (Instant Fusion): the
     // End Phase part is the server's; the rest is read as before.
     if (restriction && (z = restriction.match(END_PASSIVE))) { endGo = passiveKind(z[1]); restriction = restriction.slice(0, z.index).trim(); }
@@ -2843,7 +2910,7 @@ function parseActionsRead(card) {
     }
     if (ok && got.length && endGo) {
       const summon = [...got].reverse().find((st) => st.to === 'field');
-      if (summon) summon.endPhase = endGo; else ok = false;
+      if (summon) { summon.endPhase = endGo; if (endNext) summon.endPhaseTurn = 'yourNext'; } else ok = false;
     }
     if (ok && got.length && banishOnLeave) {
       const summon = [...got].reverse().find((st) => st.to === 'field');
@@ -3038,6 +3105,7 @@ function describeFrom(pick) {
   // Hero Blast: after where it is.
   if (pick.atkOfLast) return `${describeFrom({ ...pick, atkOfLast: false })} with ATK up to that card's`;
   if (pick.atkBelowBattled) return `${describeFrom({ ...pick, atkBelowBattled: false })} with less ATK than that monster`;
+  if (pick.sameName) return `${describeFrom({ ...pick, sameName: false })}, with the same name`;
   if (pick.belowSelf) return `${describeFrom({ ...pick, belowSelf: null })} with ${pick.belowSelf.stat.toUpperCase()} lower than this card's ${pick.belowSelf.of.toUpperCase()}`;
   if (pick.random) return pick.side === 'mine' ? 'from your hand' : "from your opponent's hand";
   const zones = [...new Set(pick.from.map((z) => ZONE_WORDS[z]))];
@@ -3055,6 +3123,11 @@ function describeStepOnly(step) {
   if (step.do === 'battleMod') return step.mod === 'noDamage' ? 'You take no battle damage from this battle' : step.mod === 'safe' ? 'Your monsters cannot be destroyed by this battle' : 'Your opponent takes the battle damage you would have taken from this battle';
   if (step.do === 'atEnd') return step.kind === 'destroyLast' ? 'During the End Phase, destroy those monsters' : 'During the End Phase, your opponent\'s face-down Defense Position monsters are changed face-up, and they draw 1 card for each';
   if (step.do === 'summonMaterials') return `Special Summon all the monsters used for its ${step.kind === 'synchro' ? 'Synchro' : 'Fusion'} Summon, if they're all in your graveyard`;
+  if (step.do === 'later') {
+    const when = `${step.whose === 'theirs' ? "your opponent's" : 'your'} ${['next', '2nd', '3rd', '4th', '5th'][(step.nth || 1) - 1] || `${step.nth}th`} ${step.at === 'end' ? 'End' : 'Standby'} Phase`;
+    const what = step.kind === 'toField' ? 'the banished card comes back to the field' : step.kind === 'toHand' ? 'that card goes to its owner\'s hand' : step.kind === 'banish' ? (step.self ? 'banish this card' : 'banish that card') : (step.self ? 'destroy this card' : 'destroy that card');
+    return `During ${when}: ${what}`;
+  }
   if (step.do === 'lockSelf') return step.kind === 'battleSafe' ? 'Your monsters cannot be destroyed by battle this turn' : 'You take no battle damage this turn';
   if (step.do === 'lockOpponent' && step.kind === 'noAttack') return `Your opponent cannot declare an attack ${step.when === 'theirNext' ? 'during their next turn' : 'this turn'}`;
   if (step.do === 'lockOpponent') return step.kind === 'lockedNoExtraSpecial' ? 'Your opponent cannot Special Summon from the Extra Deck this turn' : `Your opponent cannot Normal or Special Summon Level ${step.level} or higher monsters during their next turn`;
@@ -3818,7 +3891,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
     }
     if (step.to === 'hand') boards[owner].hand.push(leaving(card));
     else if (step.to === 'graveyard') boards[owner].graveyard.push(step.destroy && card.exists !== false ? { ...leaving(card), destroyedTurn: turn || true } : leaving(card));
-    else if (step.to === 'banished') boards[owner].banishedZone.push({ ...leaving(card), ...(step.returnAt === 'secondStandby' && turn ? { returnsToHand: { turn: turn + 4 } } : {}),
+    else if (step.to === 'banished') boards[owner].banishedZone.push({ ...leaving(card), ...(step.faceDown ? { set: true } : {}), ...(step.returnAt === 'secondStandby' && turn ? { returnsToHand: { turn: turn + 4 } } : {}),
       ...(step.comesBack ? { comesBack: { when: step.comesBack.when, afterTurn: turn || 0, owner: card.user || me, position: step.comesBack.keepPosition && card.defensePosition ? 'defense' : 'attack' } } : {}) });
     else if (step.to === 'deck') { if (!card.isToken) toDeck.push({ side: owner, card: leaving(card), ...(step.top ? { top: true } : {}), ...(step.bottom ? { bottom: true } : {}) }); }
     else if (step.to === 'spelltraps') {
@@ -3849,7 +3922,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       // Put on the field by an effect: a Special Summon (the Dragon Rulers go back in the End Phase).
       boards.mine.m1[zone] = { ...leaving(card), exists: true, set: pos === 'set', defensePosition: pos === 'defense' || pos === 'set', ...(pos === 'set' && turn ? { setTurn: turn } : {}), user: card.user || me, specialSummoned: true, ...(step.banishOnLeave ? { banishWhenLeaves: true } : {}), ...(step.negateSummoned ? { negated: true } : {}), ...(step.noSynchroMaterial ? { noSynchroMaterial: true } : {}), ...zeroed(step, turn) };
       // "..., but destroy it during the End Phase" (Emergency Teleport, Flash Fusion): marked for the server's End Phase rule.
-      if (step.endPhase && turn) boards.mine.m1[zone] = { ...boards.mine.m1[zone], endPhaseGo: { kind: step.endPhase, turn } };
+      if (step.endPhase && turn) boards.mine.m1[zone] = { ...boards.mine.m1[zone], endPhaseGo: { kind: step.endPhase, turn: step.endPhaseTurn === 'yourNext' ? turn + 2 : turn } };
       result.summoned.push(card.name);
       result.placed.push({ index: zone, id: card.id });
     }

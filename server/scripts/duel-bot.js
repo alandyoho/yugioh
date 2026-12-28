@@ -22,6 +22,7 @@ import { findActivationResponses, payResponse, linkFor, activationKind, unanswer
 import { lockedOut } from '../shared/lockdown.js';
 import { attackCosts, attackCostProblem, attackCostWords, attackCostTotal, lastingExtraNormal } from '../shared/lasting-rules.js';
 import { resolveUpkeep, upkeepOptions } from '../shared/upkeep.js';
+import { laterEntry } from '../shared/later.js';
 import { phaseProblem, summonProblems, monsterEffectsBlocked, opponentLock, selfLock, lockModifiers } from '../shared/restrictions.js';
 import { lockProblems, effectActions, NAME_LOCK } from '../shared/turn-locks.js';
 import { HAND_TRAPS, handTrapEffect, handTrapProblem, handTrapLock, maxxDraws } from '../shared/hand-traps.js';
@@ -772,6 +773,7 @@ async function carryOut(card, effect, self, me) {
   // Cardcar D: the turn goes straight to the End Phase.
   if (duel && r.toEndPhase && duel.turnPlayer === BOT) { fields['duel.phase'] = 'end'; fields['duel.pendingAttack'] = null; }
   if (duel && r.skipDraw) fields['duel.skipDraws'] = skipNextDraw(duel, BOT).skipDraws;
+  if (duel && r.later && r.later.length) fields['duel.later'] = [...(duel.later || []).filter((x) => x && x.turn >= duel.turn), ...r.later.filter((x) => x.ids.length).map((x) => laterEntry(duel, x.step, { me: BOT, ids: x.ids, source: card.name }))];
   if (duel && r.atEnd && r.atEnd.length) fields['duel.atEnd'] = [...(duel.atEnd || []).filter((x) => x && x.turn >= duel.turn), ...r.atEnd.map((x) => ({ user: BOT, turn: duel.turn, ...x, source: card.name }))];
   if (duel && ((r.lockOpponent && r.lockOpponent.length) || (r.lockSelf && r.lockSelf.length))) fields['duel.locks'] = [...(duel.locks || []).filter((l) => l && l.turn >= duel.turn), ...(r.lockOpponent || []).map((st) => opponentLock(duel, st, { opponent: latest.host, source: card.name })), ...(r.lockSelf || []).map((st) => selfLock(duel, st, { me: BOT, source: card.name }))];
   // Effects used during damage calculation: this battle's result (shared/attack-responses.js).

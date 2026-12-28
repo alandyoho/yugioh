@@ -1,0 +1,117 @@
+// Effects that finish in a later turn, carried out by the server (applyLaterRule, run with the room
+// rules in server/src/rules.js):
+//   Different Dimension Capsule  "During your 2nd Standby Phase after activation, destroy this card
+//                                 and add the removed card to your hand."
+//   Lightforce Sword             "During your opponent's 4th Standby Phase after this card's
+//                                 activation, return that card to their hand."
+//   Viser Des                    "during your third Standby Phase after this effect's activation,
+//                                 destroy that monster"
+//   Destiny HERO - Doom Lord     "The banished monster returns to the opponent's side of the field
+//                                 ... during your 2nd Standby Phase after activation."
+// The effect writes duel.later entries: { user, turn, at: 'standby' | 'end', kind, ids, source }.
+//   kind  destroy      the cards (on the field) are destroyed
+//         toHand       the cards (banished, in a graveyard or on the field) go to their owner's hand
+//         banish       the cards (on the field or in a graveyard) are banished
+//         toField      the cards (banished) come back to their owner's field, face-up
+// turn is the absolute turn it happens in (laterTurn); an entry for a turn that has gone is dropped.
+const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
+
+const BOARDS = ['hostBoard', 'guestBoard'];
+const SLOTS = [0, 1, 2, 3, 4];
+const ORDINALS = { next: 1, first: 1, '1st': 1, second: 2, '2nd': 2, third: 3, '3rd': 3, fourth: 4, '4th': 4, fifth: 5, '5th': 5 };
+export const ordinalOf = (word) => ORDINALS[String(word || 'next').toLowerCase()] || 1;
+
+// The turn of the nth turn of `whose` ('mine' | 'theirs') after this one. Turns alternate: if it's
+// my turn now (turn T), mine are T+2, T+4, ... and theirs T+1, T+3, ...
+export function laterTurn(duel, me, { whose = 'mine', nth = 1 } = {}) {
+  const turn = Number((duel && duel.turn) || 0);
+  const myTurn = !!(duel && duel.turnPlayer === me);
+  const first = (whose === 'mine') === myTurn ? turn + 2 : turn + 1;
+  return first + 2 * (Math.max(1, nth) - 1);
+}
+
+// The duel.later entry for a 'later' step, with the cards it affects.
+export function laterEntry(duel, step, { me, ids, source }) {
+  return { user: me, turn: laterTurn(duel, me, { whose: step.whose || 'mine', nth: step.nth || 1 }), at: step.at === 'end' ? 'end' : 'standby', kind: step.kind, ids: (ids || []).slice(0, 10), source };
+}
+
+const off = (card) => { const { xyzMaterials, ...rest } = card; return { ...rest, exists: false, set: false, defensePosition: false }; };
+
+export function applyLaterRule(previous, next) {
+  const duel = next && next.duel;
+  const list = duel && Array.isArray(duel.later) ? duel.later.filter(Boolean) : [];
+  if (!list.length || duel.result) return next;
+  const before = (previous && previous.duel) || {};
+  const turn = Number(duel.turn) || 0;
+  // Standby: once the turn is past its Draw Phase. End: when the End Phase starts, or the turn ends.
+  const standbyNow = duel.phase && duel.phase !== 'draw';
+  const endNow = (duel.phase === 'end' && before.phase !== 'end') || (before.turn && before.turn !== duel.turn && before.phase !== 'end');
+  const endTurn = duel.phase === 'end' ? turn : before.turn;
+  const due = list.filter((x) => (x.at === 'end' ? endNow && x.turn === endTurn : standbyNow && x.turn === turn));
+  const keep = list.filter((x) => !due.includes(x) && (x.at === 'end' ? x.turn >= turn : x.turn >= turn));
+  if (!due.length && keep.length === list.length) return next;
+  let out = next;
+  const lines = [];
+  const ownerOf = (card, fallback) => (card && card.user === out.host ? 'hostBoard' : card && card.user === out.opponent ? 'guestBoard' : fallback);
+  // Where a card is now: { board, pile, index } (pile: m1 | st | graveyard | banishedZone | hand).
+  const find = (id) => {
+    for (const board of BOARDS) {
+      const b = out[board] || {};
+      for (const pile of ['m1', 'st']) {
+        const i = (b[pile] || []).findIndex((slot) => { const c = cardIn(slot); return c && c.exists && c.id === id; });
+        if (i >= 0) return { board, pile, index: i, card: cardIn(b[pile][i]) };
+      }
+      for (const pile of ['banishedZone', 'graveyard', 'hand']) {
+        const i = (b[pile] || []).findIndex((c) => c && c.id === id);
+        if (i >= 0) return { board, pile, index: i, card: b[pile][i] };
+      }
+    }
+    return null;
+  };
+  const take = (at) => {
+    const b = out[at.board];
+    if (at.pile === 'm1' || at.pile === 'st') {
+      const row = [...b[at.pile]];
+      row[at.index] = { card: { defenseMode: false, exists: false } };
+      const materials = (at.card.xyzMaterials || []).map(off);
+      out = { ...out, [at.board]: { ...b, [at.pile]: row } };
+      if (materials.length) { const o = ownerOf(at.card, at.board); out = { ...out, [o]: { ...out[o], graveyard: [...(out[o].graveyard || []), ...materials] } }; }
+    } else {
+      out = { ...out, [at.board]: { ...b, [at.pile]: b[at.pile].filter((_, i) => i !== at.index) } };
+    }
+  };
+  const put = (board, pile, card) => { out = { ...out, [board]: { ...out[board], [pile]: [...(out[board][pile] || []), card] } }; };
+  for (const x of due) {
+    for (const id of x.ids || []) {
+      const at = find(id);
+      if (!at) continue;
+      const owner = ownerOf(at.card, at.board);
+      if (x.kind === 'destroy' && (at.pile === 'm1' || at.pile === 'st')) {
+        take(at);
+        if (!at.card.isToken) put(owner, 'graveyard', { ...off(at.card), destroyedTurn: turn });
+        lines.push(`${x.source}: ${at.card.name} was destroyed.`);
+      } else if (x.kind === 'toHand' && at.pile !== 'hand') {
+        take(at);
+        if (!at.card.isToken) put(owner, 'hand', off(at.card));
+        lines.push(`${x.source}: ${at.card.set && at.pile === 'banishedZone' ? 'the banished card' : at.card.name} went to ${owner === 'hostBoard' ? out.host : out.opponent}'s hand.`);
+      } else if (x.kind === 'banish' && at.pile !== 'banishedZone') {
+        take(at);
+        if (!at.card.isToken) put(owner, 'banishedZone', off(at.card));
+        lines.push(`${x.source}: ${at.card.name} was banished.`);
+      } else if (x.kind === 'toField' && at.pile === 'banishedZone') {
+        const row = (out[owner] && out[owner].m1) || [];
+        const free = SLOTS.find((i) => !(cardIn(row[i]) && cardIn(row[i]).exists));
+        if (free == null) continue;
+        take(at);
+        const m1 = [...out[owner].m1];
+        m1[free] = { ...at.card, exists: true, set: false, defensePosition: false, specialSummoned: false };
+        out = { ...out, [owner]: { ...out[owner], m1 } };
+        lines.push(`${x.source}: ${at.card.name} returned to the field.`);
+      }
+    }
+  }
+  out = { ...out, duel: { ...out.duel, later: keep } };
+  if (!lines.length) return out;
+  const at = Date.now();
+  return { ...out, duel: { ...out.duel, log: [...((out.duel && out.duel.log) || []), ...lines.map((text) => ({ at, text }))].slice(-200) } };
+}
