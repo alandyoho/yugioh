@@ -198,6 +198,9 @@ export function parseWhich(text) {
   // Number 103: Ragnazero: "1 face-up Attack Position monster your opponent controls, whose current
   // ATK is different from its original ATK".
   take(/,? whose current ATK is different from its original ATK /i, () => { f.atkChanged = true; });
+  // The Alien cards: "1 monster with an A-Counter(s)", "monsters without A-Counters".
+  take(/ (?:with (?:an|at least 1) A-Counter(?:\(s\)|s)?(?: on (?:it|them))?|that (?:each )?ha(?:s|ve) an A-Counter(?:\(s\))?(?: on (?:it|them))?) /i, () => { f.aCounter = true; });
+  take(/ without A-Counters /i, () => { f.aCounter = false; });
   // "1 Special Summoned monster" (Silent Honor ARK); "that can be Normal Summoned/Set" (Brain Control).
   take(/ Special Summoned (?=monsters?\b)/, () => { f.specialSummoned = true; });
   // "Tribute Summoned monsters you control" (March of the Monarchs): card.tributeSummoned, set by the server.
@@ -306,6 +309,8 @@ export function matchesFilter(card, filter = {}) {
   if (filter.sub && (filter.kind === 'spell' || filter.kind === 'trap' || filter.kind === 'spelltrap') && card.race !== filter.sub) return false;
   if (filter.except && card.name === filter.except) return false;
   // "a card that you can place a Spell Counter on": its text uses that kind, and it isn't full.
+  if (filter.aCounter === true && !(card.aCounter && Number(card.counters) > 0)) return false;
+  if (filter.aCounter === false && card.aCounter && Number(card.counters) > 0) return false;
   if (filter.holdsCounter && !(holdsCounters(card, filter.holdsCounter) && (Number(card.counters) || 0) < maxCounters(card))) return false;
   if (filter.names && !filter.names.includes(card.name)) return false;
   if (filter.nameOrMaterial && !namedOrListed(card, filter.nameOrMaterial)) return false;
@@ -708,11 +713,22 @@ function plainClause(c, target) {
   // Counters (counters.js): "place 1 Spell Counter on it", "remove 2 Spell Counters from this card"
   // or "from your field" (a cost), "Tribute this card with 3 Spell Counters on it", "send this
   // card with 2 or more Greed Counters to the GY" (it needs that many).
-  const KIND = "(?:[A-Z][\\w'-]*(?:[ -][A-Z][\\w'-]*)? )?[Cc]ounters?";
+  const KIND = "(?:[A-Z][\\w'-]*(?:[ -][A-Z][\\w'-]*)? |A-)?[Cc]ounters?";
+  // An A-Counter (the Alien cards): the monster holds A-Counters (step.kind 'A', card.aCounter),
+  // which the battle rule reads (stats.js battleStats).
+  const aKind = /\bA-Counters?\b/.test(c) ? { kind: 'A' } : {};
+  // "place 1 A-Counter on 1 face-up monster your opponent controls" ("A" Cell Breeding Device,
+  // Corruption Cell "A"), "on ⟦battled⟧" (Alien Warrior: the monster that destroyed it).
+  if ((m = c.match(new RegExp(`^place (\\d+|an?|one|two|three) ${KIND} on (1|a|each) (face-up monster (?:your opponent controls|on your opponent's side of the field)|face-up monsters your opponent controls)$`, 'i')))) {
+    const each = /^each$/i.test(m[2]);
+    const pick = pickOf(`${each ? 'all face-up monsters' : '1 face-up monster'} your opponent controls`, null);
+    if (pick) return { do: 'counter', n: (NUMBERS[m[1].toLowerCase()] || Number(m[1])), pick, ...aKind };
+  }
+  if ((m = c.match(new RegExp(`^place (\\d+|an?|one|two|three) ${KIND} on ⟦battled⟧$`, 'i')))) return { do: 'counter', n: (NUMBERS[m[1].toLowerCase()] || Number(m[1])), pick: battledPick(), ...aKind };
   // "place 1 Spell Counter on that target" (Apprentice Magician): on the card chosen; "on it"
   // after a target is that card too.
   if ((m = c.match(new RegExp(`^place (\\d+|an?|one|two|three|four|five) ${KIND} on (that target|that card|that monster|it)$`, 'i'))) && (target || !/^it$/i.test(m[2]))) {
-    return target && target.from.every((z) => z === 'monsters' || z === 'spelltraps') ? { do: 'counter', n: (NUMBERS[m[1].toLowerCase()] || Number(m[1])), pick: { ...target, target: true } } : null;
+    return target && target.from.every((z) => z === 'monsters' || z === 'spelltraps') ? { do: 'counter', n: (NUMBERS[m[1].toLowerCase()] || Number(m[1])), pick: { ...target, target: true }, ...aKind } : null;
   }
   // Magical Plant Mandragola: "place 1 Spell Counter on each face-up card on the field that you can
   // place a Spell Counter on" (every one); "on a face-up card you control that ..." (1 you choose).
@@ -2276,6 +2292,12 @@ function parseActionsRead(card) {
       // Kycoo: "target up to 2 monsters in their Graveyard" (their: your opponent's).
       .replace(/\btheir (GY|Graveyard|hand|Deck)\b/g, "your opponent's $1"));
   text = battleEndHeads(text);
+  // "A" Cell Breeding Device: "put 1 A-Counter on ..." is place; "During each of your Standby Phases, put".
+  text = text.replace(/(A-Counters?(?:\(s\))?) ,/g, '$1,')
+    // Detonator Circle "A": "Destroy 1 face-up monster with an A-Counter(s), and then inflict".
+    .replace(/\b(Destroy 1 face-up monster with an A-Counter(?:\(s\))?), and then\b/g, '$1 on the field, then');
+  text = text.replace(/\b([Pp])ut (\d+|an?) (A-Counters?) on\b/g, (all, p, n, k) => `${p === 'P' ? 'P' : 'p'}lace ${n} ${k} on`)
+    .replace(/\b(During each of your Standby Phases), (place \d+ A-Counters?)/g, (all, head, body) => `${head}: P${body.slice(1)}`);
   // The newer battle-end forms (triggerOf 'battled' with attacker/defense/foeEffect): Zanji's "the
   // monster this card attacked", Rocket Warrior's "That attack target", Prickle Fairy's "that monster".
   text = text.replace(/((?:^|\. |\n)(?:(?:At the end of the Damage Step|After damage calculation), if this card (?:attacked|battled|battles)|(?:If|When) this card attacks (?:a|an|an opponent's) monster, (?:after damage calculation|at the end of the Damage Step)|If this (?:Defense Position )?card battled (?:a|an|an opponent's) monster, at the end of the Damage Step)[^.:]*:[^.]*)/g,
@@ -2872,6 +2894,8 @@ function describeWhich(pick) {
   const n = pick.all ? 'all' : pick.upTo && pick.n >= 99 ? 'any number of' : pick.upTo ? `up to ${pick.n}` : String(pick.n);
   let s = `${n} ${words.join(' ')}${words.length ? ' ' : ''}${pick.all || pick.n !== 1 ? `${noun}s` : noun}`;
   if (f.normalSummonable) s += ' that can be Normal Summoned/Set';
+  if (f.aCounter === true) s += ' with an A-Counter';
+  if (f.aCounter === false) s += ' without A-Counters';
   if (f.usedAsMaterial) s += ` that was used as material for a ${f.usedAsMaterial === 'synchro' ? 'Synchro' : 'Fusion'} Summon`;
   if (f.extreme) s += ` with the ${f.extreme.way} ${f.extreme.stat.toUpperCase()}`;
   for (const k of ['atk', 'def']) {
@@ -2931,7 +2955,7 @@ function describePlain(step) {
   if (step.do === 'returnControl') return 'Return every monster on the field to its owner';
   if (step.give) return `Give control of ${describeWhich(step.pick)} ${describeFrom(step.pick)} to your opponent`;
   if (step.do === 'lasting') return `${step.text}, while this card is face-up`;
-  if (step.do === 'counter') return `Place ${plural(step.n, 'counter')} on ${step.pick ? `${describeWhich(step.pick)} ${describeFrom(step.pick)}${step.pick.filter.holdsCounter ? ` that can have ${step.pick.filter.holdsCounter} Counters` : ''}` : 'this card'}`;
+  if (step.do === 'counter') return `Place ${plural(step.n, step.kind === 'A' ? 'A-Counter' : 'counter')} on ${step.pick ? `${describeWhich(step.pick)} ${describeFrom(step.pick)}${step.pick.filter.holdsCounter ? ` that can have ${step.pick.filter.holdsCounter} Counters` : ''}` : 'this card'}`;
   if (step.do === 'uncounter' && step.n === 'any') return 'Remove any number of counters from this card';
   if (step.do === 'uncounter') return `Remove ${plural(step.n, 'counter')} from ${step.from === 'self' ? 'this card' : step.named ? `a "${step.named}" you control` : step.from === 'any' ? 'any card on the field' : 'your cards'}`;
   if (step.do === 'needCounters') return `This card needs ${step.n} or more counters on it`;
@@ -3190,7 +3214,7 @@ const UNTIMED_IF = /^If (?:this card is in your (?:hand|GY|Graveyard|Spell & Tra
 // Field Barrier face-up and not negated on either field.
 export const FIELD_BARRIER = /^Field Spell Cards on the field cannot be destroyed\.?$/i;
 const FIELD_BARRIER_UP = (boards) => ['mine', 'theirs'].some((side) => ((boards[side] && boards[side].st) || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && /(?:^|\.\s+)Field Spell Cards on the field cannot be destroyed\./.test(c.desc || '')));
-export const FIELD_ONLY = ['gainedBattle', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
+export const FIELD_ONLY = ['gainedBattle', 'aCounter', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
 const leaving = (card) => {
   const out = { ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 };
   delete out.equippedTo; delete out.setTurn; delete out.xyzMaterials; delete out.controlTaken; delete out.destroyedTurn;
@@ -3366,7 +3390,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
         if (!exists(card)) continue;
         const have = Number(card.counters) || 0;
         const counters = have + Math.max(0, Math.min(step.n, maxCounters(card) - have));
-        boards[p.side][row][p.index] = { ...card, counters, ...(step.shield ? { counterShield: true } : {}) };
+        boards[p.side][row][p.index] = { ...card, counters, ...(step.shield ? { counterShield: true } : {}), ...(step.kind === 'A' ? { aCounter: true } : {}) };
         result.moved += counters - have;
       }
       return { mine: boards.mine, theirs: boards.theirs, ...result };

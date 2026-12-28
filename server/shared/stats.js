@@ -654,5 +654,16 @@ export function battleStats(room, { attackerBoard, attackerIndex, defenderBoard,
       }
     }
   }
+  // The A-Counter rule: "If a monster with an A-Counter battles an "Alien" monster, it loses 300
+  // ATK and DEF for each A-Counter during damage calculation only."
+  for (const role of ['attacker', 'target']) {
+    const me = before[role], other = before[role === 'attacker' ? 'target' : 'attacker'];
+    const n = me && me.aCounter ? num(me.counters) : 0;
+    if (!n || !/\bAlien\b/.test(String((other && other.name) || ''))) continue;
+    const card = out[role];
+    card.atk = Math.max(0, num(card.atk) - 300 * n);
+    card.def = Math.max(0, num(card.def) - 300 * n);
+    card.battleChanges.push({ name: 'A-Counters', atk: -300 * n, def: -300 * n });
+  }
   return out;
 }
