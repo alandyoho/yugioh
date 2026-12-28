@@ -13,7 +13,7 @@
 // does. It stops when the duel is over or the host leaves (room deleted).
 import { faceUpMonsters, summonableCopy } from '../shared/inferno.js';
 import { findResponses, applyResponse, applyModifiers, aimsAtAttacker, aimOf } from '../shared/attack-responses.js';
-import { needsProblem } from '../shared/card-actions.js';
+import { needsProblem, withoutOne } from '../shared/card-actions.js';
 import { describeStep, leavesAfterUse, usedAlready, useEntry, triggeredEffects, usedWhileUp, markWhileUp, triggerOf, parseActions } from '../shared/card-actions.js';
 import { findTriggers } from '../shared/triggers.js';
 import { boardNeedsProblem, attackStepProblem, turnNeedsProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, banishCostProblem } from '../shared/card-actions.js';
@@ -158,7 +158,7 @@ async function answerActivation(pending) {
   const me = latest.guestBoard;
   const option = findActivationResponses({ board: me, duel: latest.duel, pending, room: latest }).find((o) => o.entry && !o.entry.judged && (o.entry.pay !== 'half' || (Number(me.lifePoints) || 0) >= 4000));
   if (!option) return patch({ 'duel.pendingActivation.passed': true });
-  const discard = option.entry.discard ? [...me.hand].filter((c) => c.id !== option.card.id && discardFits(c, option.entry.discard)).sort((a, b) => (Number(a.atk) || 0) - (Number(b.atk) || 0))[0] : null;
+  const discard = option.entry.discard ? withoutOne(me.hand, option.card).filter((c) => c && discardFits(c, option.entry.discard)).sort((a, b) => (Number(a.atk) || 0) - (Number(b.atk) || 0))[0] : null;
   // Naturia Barkion: the bot banishes its graveyard's first cards (payResponse picks them).
   // A Tribute (Tytannial): its weakest monster that fits.
   const tribute = option.entry.tribute ? lowest(tributeOptions(me, option.entry, option.card)) : null;
@@ -337,7 +337,7 @@ async function useSpecial(card, name, self) {
         if (room.duel && room.duel.choiceAnswer && room.duel.choiceAnswer.at === at) answer = room.duel.choiceAnswer;
       }
       await api.update('rooms', HOST, { 'duel.pendingChoice': null });
-      request.mine = weakest(hand.filter((c) => c.id !== card.id), n);
+      request.mine = weakest(withoutOne(hand, card).filter(Boolean), n);
       request.theirs = answer ? answer.ids : null;
     }
     if (name === 'Crystal Seer') {

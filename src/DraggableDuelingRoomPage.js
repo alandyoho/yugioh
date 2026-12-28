@@ -33,7 +33,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boostTargets, canBoost, battleStats } from "../server/shared/stats"
 import { findBattleTricks, useBattleTrick } from "../server/shared/battle-tricks"
 import DamageStepDialog from "./DuelingRoomPageComponents/DamageStepDialog"
-import { needsProblem, withCount, tossFor, matchesFilter } from "../server/shared/card-actions"
+import { needsProblem, withCount, tossFor, matchesFilter, withoutOne } from "../server/shared/card-actions"
 import { boardNeedsProblem, attackStepProblem, parseActions, isGemini, describeStep, candidates, unpaidTribute, tokenRoom, counterProblem, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, GIVE_UP_DRAW, banishCostProblem, lpChange, activationTimingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
 import { findTriggers } from "../server/shared/triggers"
 import { withTokenPictures, boardTokenPicture } from "./utils/tokens"
@@ -2133,7 +2133,7 @@ class DraggableDuelingRoomPage extends Component {
         // "that would destroy a card on the field": the app doesn't check it, so the player does.
         if (entry && entry.judged && (await this.askChoice(option.card.name, `This can only be used against an activation ${entry.judged}. Does ${p.name} do that?`, ["Yes", "No"])) !== 0) return
         if (entry && entry.discard) {
-            const hand = this.state[thisBoard].hand.filter(c => c.id !== option.card.id && discardFits(c, entry.discard))
+            const hand = withoutOne(this.state[thisBoard].hand, option.card).filter(c => c && discardFits(c, entry.discard))
             const question = entry.discard === "Spell" ? "Discard which Spell?" : typeof entry.discard === "object" ? `Send which ${entry.discard.race} monster with it?` : "Discard which card?"
             const i = await this.askChoice(option.card.name, question, hand.map(c => c.name))
             if (i == null || i < 0 || !hand[i]) return
