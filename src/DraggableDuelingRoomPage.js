@@ -31,7 +31,7 @@ import { findResponses, applyResponse, applyModifiers, aimsAtAttacker, aimOf } f
 import CardReveal from "./DuelingRoomPageComponents/CardReveal"
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boostTargets, canBoost, battleStats } from "../server/shared/stats"
-import { findBattleTricks, useBattleTrick } from "../server/shared/battle-tricks"
+import { findBattleTricks, useBattleTrick, damageStepOptions, battleEffectUsedWrite } from "../server/shared/battle-tricks"
 import DamageStepDialog from "./DuelingRoomPageComponents/DamageStepDialog"
 import { needsProblem, withCount, tossFor, matchesFilter, withoutOne } from "../server/shared/card-actions"
 import { boardNeedsProblem, attackStepProblem, parseActions, isGemini, describeStep, candidates, unpaidTribute, tokenRoom, counterProblem, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, GIVE_UP_DRAW, banishCostProblem, lpChange, activationTimingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
@@ -309,6 +309,7 @@ class DraggableDuelingRoomPage extends Component {
                     if (seenBefore && sameDuel && !undone) this.watchForHandTraps(seenBefore, room)
                     if (thisBoard && room.duel && room.duel.pendingChoice) this.answerChoice(room)
                     if (thisBoard && sameDuel) this.watchChain(room)
+                    if (thisBoard && sameDuel) this.runMandatoryBattleEffects(room)
                     if (thisBoard) this.syncAlwaysAsk(room)
                     if (thisBoard && room.duel && room.duel.keepGroup && room.duel.keepGroup[thisBoard]) this.answerKeepGroup(room)
                     if (rematchStarted) this.setState({ showDrawOrder: false, deckDrawOrder: null, mainDeckPopupVisible: false, extraDeckPopupVisible: false, graveyardPopupVisible: false, banishedZonePopupVisible: false }, () => this.initialDraw())
@@ -550,7 +551,8 @@ class DraggableDuelingRoomPage extends Component {
         const self = this.selfOf(card, zoneLocation)
         // Only the effects used from where the card is (Cyber Dragon's from the hand, Sangan's
         // from the graveyard, most monsters' on the field).
-        const effects = self ? effectsUsableFrom(card, self.zone) : []
+        // Damage Step effects are offered in the battle's own list (damageStepOptions).
+        const effects = self ? effectsUsableFrom(card, self.zone).filter(e => e.trigger !== "damageStep") : []
         if (!effects.length) return false
         const go = (effect) => {
             const limited = this.limitProblem(card, effect, self)
@@ -2590,11 +2592,22 @@ class DraggableDuelingRoomPage extends Component {
         }
     }
     // The defender's (or, to call it off, the attacker's) answer to the pending attack.
-    answerAttack = async (kind) => {
+    answerAttack = async (kind, triedMust = false) => {
         const me = this.props.user.username
         const { pending, attackerBoard, defenderBoard, attacker, target } = this.pendingAttackCards()
         if (!pending || this.state.answeringAttack) return
         const done = (eventKind) => ({ "duel.pendingAttack": null, "duel.event": { by: me, kind: eventKind } })
+        // The defender's monster's effects that must be used before damage (Yubel, Reflect Bounder):
+        // carried out first, then the answer goes on with the board they leave.
+        if (pending.by !== me && !triedMust && !["respond", "cancel", "stopped", "manual"].includes(kind)) {
+            const must = damageStepOptions(this.roomNow(), "defender").find(o => o.trick.mandatory)
+            if (must) {
+                await this.useBattleEffect(must, "defender")
+                for (let i = 0; i < 20 && damageStepOptions(this.roomNow(), "defender").some(o => o.key === must.key); i++) await new Promise(r => setTimeout(r, 150))
+                await new Promise(r => setTimeout(r, 600))
+                return this.answerAttack(kind, true)
+            }
+        }
         let fields
         if (kind === "respond") fields = { "duel.pendingAttack.status": "responding", "duel.event": { by: me, kind: "responded" } }
         else if (kind === "cancel") fields = done("cancelled")
@@ -2632,11 +2645,52 @@ class DraggableDuelingRoomPage extends Component {
         this.setState({ answeringAttack: false })
     }
     // A Damage Step card (Honest, Battle Fusion, Rush Recklessness...): see server/shared/battle-tricks.js.
+    // The battling monster's own effect for before damage (Yubel, Paladin of White Dragon, Neo-Spacian
+    // Grand Mole: server/shared/battle-tricks.js damageStepOptions): recorded as used for this battle,
+    // then carried out like any effect, with the other monster as "the monster it battled".
+    useBattleEffect = async (option, role) => {
+        if (this.usingBattleEffect) return
+        // Still there (not used already, the battle still on).
+        if (!damageStepOptions(this.roomNow(), role).some(o => o.key === option.key)) return
+        this.usingBattleEffect = true
+        try {
+            const fields = { ...battleEffectUsedWrite(this.roomNow(), option) }
+            const { pending } = this.pendingAttackCards()
+            if (role === "defender" && pending && pending.status !== "responding") fields["duel.pendingAttack.status"] = "responding"
+            await this.updateDuel(fields)
+            await this.runEffect(option.card, option.trick.effect, option.self)
+        } catch (error) {
+            Alert.alert(`Couldn't use ${option.card.name}`, error.message)
+        } finally { this.usingBattleEffect = false }
+    }
+    // One that must be used (no "You can": Yubel, Reflect Bounder, Cameraclops): as soon as the
+    // battle reaches it, on its owner's screen.
+    runMandatoryBattleEffects = (room) => {
+        const pending = room.duel && room.duel.pendingAttack
+        if (!pending || this.usingBattleEffect) return
+        const me = this.props.user.username
+        const role = pending.by === me ? "attacker" : "defender"
+        // The attacker's come in the Damage Step, after the defender has answered (the defender's when
+        // they answer the attack: answerAttack).
+        if (role !== "attacker" || pending.status !== "damageStep") return
+        // An effect took either monster away (Paladin of White Dragon destroyed the target): the
+        // attack ends (answerAttack says which is gone).
+        const row = (b, i) => { const slot = room[b] && room[b].m1 && room[b].m1[i]; return slot && slot.card ? slot.card : slot }
+        const mineB = room.host === me ? "hostBoard" : "guestBoard", theirB = mineB === "hostBoard" ? "guestBoard" : "hostBoard"
+        const atk = row(mineB, pending.attackerIndex), tgt = pending.targetIndex == null ? null : row(theirB, pending.targetIndex)
+        if (!(atk && atk.exists && atk.id === pending.attackerId) || (pending.targetIndex != null && !(tgt && tgt.exists && tgt.id === pending.targetId))) {
+            setTimeout(() => this.answerAttack("damage"), 400)
+            return
+        }
+        const option = damageStepOptions(room, role).find(o => o.trick.mandatory)
+        if (option) setTimeout(() => this.useBattleEffect(option, role), 300)
+    }
     useTrick = async (option) => {
         const me = this.props.user.username
         const { pending } = this.pendingAttackCards()
         if (!pending || this.state.answeringAttack) return
         const role = pending.by === me ? "attacker" : "defender"
+        if (option.trick && option.trick.battleEffect) return this.useBattleEffect(option, role)
         const r = useBattleTrick(this.roomNow(), role, option, me)
         if (!r) return
         const { duel } = this.state

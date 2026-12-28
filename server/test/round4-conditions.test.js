@@ -408,3 +408,53 @@ test('Copies of a card share its id: Swap Frog can discard another Swap Frog', a
   assert.equal(A.withoutOne(hand, frog, 3).length, 3);
   assert.equal(A.withoutOne([frog, { ...frog }], frog).length, 1);
 });
+
+test('Damage Step effects: offered to the right player, then carried out on the monster it battles', async () => {
+  const { damageStepOptions, findBattleTricks, battleEffectUsedWrite } = await import('../shared/battle-tricks.js');
+  const { runEffect } = await import('../scripts/bot-brain.js');
+  const empty = () => ({ card: { exists: false } });
+  const board = (m, lifePoints = 8000) => ({ m1: [empty(), m, empty(), empty(), empty(), empty()], st: [empty(), empty(), empty(), empty(), empty(), empty(), empty()], hand: [], graveyard: [], lifePoints });
+  const ogre = { id: 1, name: 'Ogre', type: 'Normal Monster', atk: 2400, def: 1000, exists: true, user: 'yugi' };
+  const yubel = { id: 2, name: 'Yubel', type: 'Effect Monster', atk: 0, def: 0, exists: true, user: 'bot', desc: "Before damage calculation, when this face-up Attack Position card is attacked by an opponent's monster: Inflict damage to your opponent equal to that monster's ATK." };
+  const room = (attacker, target) => ({ host: 'yugi', opponent: 'bot', duel: { turn: 3, pendingAttack: { by: 'yugi', status: 'declared', attackerIndex: 1, attackerId: attacker.id, targetIndex: 1, targetId: target.id } }, hostBoard: board(attacker), guestBoard: board(target) });
+  // Yubel, attacked: the defender's, and it must be used.
+  const r1 = room(ogre, yubel);
+  assert.equal(damageStepOptions(r1, 'attacker').length, 0);
+  const [y] = damageStepOptions(r1, 'defender');
+  assert.ok(y && y.trick.mandatory, 'Yubel is offered to the defender');
+  assert.ok(findBattleTricks(r1, 'defender').some((o) => o.key === y.key));
+  const io = { take: async () => null, draw: async () => null, put: async () => {} };
+  const done = await runEffect({ card: yubel, effect: y.trick.effect, mine: r1.guestBoard, theirs: r1.hostBoard, self: y.self, me: 'bot', opponent: 'yugi', io, turn: 3 });
+  assert.equal(done.theirs.lifePoints, 8000 - 2400);
+  // Used once per battle.
+  const after = { ...r1, duel: { ...r1.duel, pendingAttack: { ...r1.duel.pendingAttack, ...{ ownEffectsUsed: battleEffectUsedWrite(r1, y)['duel.pendingAttack.ownEffectsUsed'] } } } };
+  assert.equal(damageStepOptions(after, 'defender').length, 0);
+  // Face-down Yubel: not offered.
+  assert.equal(damageStepOptions(room(ogre, { ...yubel, set: true, defensePosition: true }), 'defender').length, 0);
+  // Paladin of White Dragon attacking a face-down monster: destroys it.
+  const paladin = { id: 3, name: 'Paladin of White Dragon', type: 'Ritual Effect Monster', atk: 1900, def: 1200, exists: true, user: 'yugi', desc: 'At the start of the Damage Step, if this card attacks a face-down Defense Position monster: Destroy that face-down monster.' };
+  const setMon = { id: 4, name: 'Big Shield Gardna', type: 'Effect Monster', atk: 100, def: 2600, exists: true, set: true, defensePosition: true, user: 'bot' };
+  const r2 = room(paladin, setMon);
+  const [p] = damageStepOptions(r2, 'attacker');
+  assert.ok(p && p.trick.mandatory, 'Paladin is offered to the attacker');
+  const hit = await runEffect({ card: paladin, effect: p.trick.effect, mine: r2.hostBoard, theirs: r2.guestBoard, self: p.self, me: 'yugi', opponent: 'bot', io, turn: 3 });
+  assert.equal(hit.theirs.m1[1].card ? hit.theirs.m1[1].card.exists : hit.theirs.m1[1].exists, false);
+  assert.equal(hit.theirs.graveyard.at(-1).name, 'Big Shield Gardna');
+  assert.equal(damageStepOptions(room(paladin, { ...setMon, set: false }), 'attacker').length, 0, 'not on a face-up monster');
+});
+
+test('Suijin makes the attacking monster\'s ATK 0 for the damage calculation, only when attacked', async () => {
+  const { findBattleTricks, useBattleTrick } = await import('../shared/battle-tricks.js');
+  const empty = () => ({ card: { exists: false } });
+  const board = (m) => ({ m1: [empty(), m, empty(), empty(), empty(), empty()], st: [empty(), empty(), empty(), empty(), empty(), empty(), empty()], hand: [], graveyard: [], lifePoints: 8000 });
+  const suijin = { id: 2, name: 'Suijin', type: 'Effect Monster', atk: 2500, def: 2400, exists: true, user: 'bot', desc: "During damage calculation in your opponent's turn, if this card is being attacked: You can target the attacking monster; make that target's ATK 0 during damage calculation only (this is a Quick Effect). This effect can only be used once while this card is face-up on the field." };
+  const bluey = { id: 1, name: 'Blue-Eyes White Dragon', type: 'Normal Monster', atk: 3000, def: 2500, exists: true, user: 'yugi' };
+  const room = { host: 'yugi', opponent: 'bot', duel: { turn: 3, pendingAttack: { by: 'yugi', status: 'declared', attackerIndex: 1, attackerId: 1, targetIndex: 1, targetId: 2 } }, hostBoard: board(bluey), guestBoard: board(suijin) };
+  const own = findBattleTricks(room, 'defender').find((o) => o.trick && o.trick.zeroFoe);
+  assert.ok(own, 'Suijin is offered when attacked');
+  const r = useBattleTrick(room, 'defender', own, 'bot');
+  assert.equal(r.boosts[0].atk, -3000);
+  assert.equal(r.boosts[0].board, 'hostBoard');
+  const attacking = { ...room, duel: { ...room.duel, pendingAttack: { by: 'bot', status: 'declared', attackerIndex: 1, attackerId: 2, targetIndex: 1, targetId: 1 } } };
+  assert.equal(findBattleTricks(attacking, 'attacker').some((o) => o.trick && o.trick.zeroFoe), false, 'not when it attacks');
+});
