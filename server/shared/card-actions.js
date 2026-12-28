@@ -1698,6 +1698,22 @@ function faceUpTrigger(s) {
     .replace(/^([^:]*?)\s*\((?:unless|either)\b[^)]*\)(?=[,:])/i, '$1');
 }
 export const OTHER_DESTROYED = /^(?:When|If|Each time) (?:a|an|1|one or more) (face-up )?((?:[A-Za-z"'!&.,\- ]*? )?)(?:monsters?|Monsters?|monster\(s\)|Monster\(s\))( you control| your opponent controls| on the field)? (?:is|are) destroyed( by battle or (?:by )?(?:a )?card effects?| by (?:a )?card effects?| by battle| by your opponent's card effect| by an opponent's card effect)?(?: and sent to (?:the|your|its owner's) (?:GY|Graveyard))?:/;
+// Another monster Summoned (trigger otherSummoned): "When a [kind of] monster(s) is [Normal|Special|
+// Flip] Summoned [to your opponent's field]:", "When your opponent [Normal|Special] Summons a [kind
+// of] monster(s):" (King Tiger Wanghu, Black Whirlwind, Future Visions). self.battled is the
+// Summoned monster.
+export const OTHER_SUMMONED = /^(?:When|If|Each time) (?:(?:a|an|1|one or more) (face-up )?((?:[A-Za-z"'!&.,\- ]*? )?)(?:monsters?|monster\(s\))( with \d+ or (?:less|more) ATK)? (?:is|are) (Normal |Special |Flip |Normal or Special |Normal Summoned or Special |Normal or Flip )?Summoned(?: to (your|your opponent's|the) (?:side of the )?field)?|your opponent (Normal |Special |Flip |Normal or Special )?Summons (?:a|an|1) ((?:[A-Za-z"'!&.,\- ]*? )?)(?:monsters?|monster\(s\))( with \d+ or (?:less|more) ATK)?)(?: \(except during the Damage Step\))?\s*:/i;
+function otherSummonedOf(m) {
+  const opp = m[6] !== undefined || m[7] !== undefined || m[8] !== undefined || /^your opponent/i.test(m[0].replace(/^(?:When|If|Each time) /i, ''));
+  const words = ((opp ? m[7] : m[2]) || '').trim();
+  const atk = (opp ? m[8] : m[3]) || '';
+  const which = words || atk ? parseWhich(`1 ${words ? `${words} ` : ''}monster${atk}`) : { filter: { kind: 'monster' } };
+  if (!which || !which.filter) return null;
+  const how = ((opp ? m[6] : m[4]) || '').replace(/Summoned /i, '').trim().toLowerCase();
+  const kinds = !how ? null : how.split(/ or /).map((k) => k.trim());
+  const side = opp || /opponent/i.test(m[5] || '') ? 'theirs' : /^your$/i.test(m[5] || '') ? 'mine' : null;
+  return { trigger: 'otherSummoned', watched: { filter: { ...which.filter, kind: 'monster' }, ...(side ? { side } : {}), ...(kinds ? { how: kinds } : {}) } };
+}
 function otherDestroyedOf(m) {
   const words = (m[2] || '').trim();
   const which = words ? parseWhich(`1 ${m[1] || ''}${words} monster`) : { filter: { kind: 'monster' } };
@@ -1863,6 +1879,7 @@ export function triggerOf(sentence) {
   // of] monster [you control | your opponent controls | on the field] is destroyed [by battle | by a
   // card effect] [and sent to the GY]:" (trigger otherDestroyed, offered from a face-up card on
   // your field; self.battled is the destroyed monster, in its owner's graveyard).
+  if ((m = s.match(OTHER_SUMMONED))) { const t = otherSummonedOf(m); if (t) return t; }
   if ((m = s.match(OTHER_DESTROYED) || s.replace(/^((?:When|If|Each time) [^:,]*? destroyed[^:,]*?), (?:you can )?/i, '$1: ').match(OTHER_DESTROYED))) return otherDestroyedOf(m);
   if (/^(?:When|If) this card is sent from the field to the (?:GY|Graveyard)\b[^:]*:/i.test(s)) return { trigger: 'graveyard', fromField: true };
   // Destroyed: by battle or by a card effect, or by the opponent's card ("cause", "byOpponent").
@@ -2350,7 +2367,22 @@ function parseActionsRead(card) {
     .replace(/^You can double the original ATK of this card once per turn\./m, 'Once per turn: You can double the original ATK of this card.');
   // Inferno Fire Blast: "Target 1 "Red-Eyes B. Dragon" in your Monster Zone" is one you control.
   text = text.replace(/\b([Tt]arget (?:1|a|an|one) (?:face-up )?(?:"[^"]+"|[A-Z][\w-]* monster|monster)) in your Monster Zone\b/g, '$1 you control');
+  // Newer printings say "detach 1 material from this card" for "detach 1 Xyz Material".
+  text = text.replace(/\b([Dd]etach (?:1|one|2|two|3|three|all)) (materials?)( from this card)(?=;)/g, (x, d, mat, rest) => `${d} Xyz ${mat[0].toUpperCase()}${mat.slice(1)}${rest}`);
   // Another monster destroyed (OTHER_DESTROYED): "that monster", "the destroyed monster" is it.
+  // Another monster Summoned (OTHER_SUMMONED): "that monster", "that Special Summoned monster", "it".
+  text = text.split(/(?<=\.)\s+/).map((whole) => {
+    // An Xyz Monster's materials line can come first, with no full stop after it.
+    const at = Math.max(0, whole.search(/\b(?:Once per turn, )?(?:When|If|Each time) /));
+    const lead = whole.slice(0, at), sentence = whole.slice(at);
+    const head = sentence.replace(/^Once per turn,\s*/i, '');
+    if (!OTHER_SUMMONED.test(head)) return whole;
+    const [h, ...rest] = sentence.split(':');
+    // Future Visions: "Target that monster; banish it." is that monster.
+    const body = rest.join(':').replace(/^\s*Target that monster; (\w+) it\b/i, (x, verb) => ` ${verb[0].toUpperCase()}${verb.slice(1)} that monster`);
+    if (/\btarget\b/i.test(body)) return whole;
+    return `${lead}${h.replace(/\s+$/, '')}:${body.replace(/\b(?:that (?:Special |Normal )?Summoned monster(?:\(s\))?|that monster(?:\(s\))?|those monsters(?: with \d+ or (?:less|more) ATK)?)(?=\W|$)/gi, BATTLED)}`;
+  }).join(' ');
   text = text.split(/(?<=\.)\s+/).map((sentence) => {
     const head = sentence.replace(/^Once per turn,\s*/i, '');
     if (!OTHER_DESTROYED.test(head.replace(/^((?:When|If|Each time) [^:,]*? destroyed[^:,]*?), (?:you can )?/i, '$1: ')) || /\btarget\b/i.test(sentence)) return sentence;
