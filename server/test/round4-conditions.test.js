@@ -288,3 +288,27 @@ test('Battle forms: Steamroid in damage calculation, Zanji at the end of the Dam
   assert.equal(zanji.effects[0].attacker, true);
   assert.equal(zanji.effects[0].steps[0].pick.battled, true);
 });
+
+test('Forbidden Lance: unaffected by other Spells/Traps this turn, then it ends', async () => {
+  const A = await import('../shared/card-actions.js');
+  const { isUnaffected } = await import('../shared/restrictions.js');
+  const { applyLocks } = await import('../shared/lockdown.js');
+  const lance = A.parseActions({ id: 'l', name: 'Forbidden Lance', type: 'Spell Card', race: 'Quick-Play', desc: 'Target 1 face-up monster on the field; until the end of this turn, it loses 800 ATK, but is unaffected by the effects of other Spells/Traps.' });
+  assert.deepEqual(lance.effects[0].steps.map((s) => s.do), ['stats', 'unaffected']);
+  const mon = { id: 'm', name: 'M', type: 'Normal Monster', atk: 1000, exists: true, unaffectedTurn: { turn: 3, kinds: ['spell', 'trap'], except: 'l' } };
+  const trap = { id: 't', name: 'Mirror Force', type: 'Trap Card' };
+  assert.equal(isUnaffected(mon, { by: trap, own: {}, other: {} }), true);
+  assert.equal(isUnaffected(mon, { by: { id: 'l', type: 'Spell Card' }, own: {}, other: {} }), false);
+  const room = { duel: { turn: 4 }, hostBoard: { m1: [null, mon], st: [] }, guestBoard: { m1: [], st: [] } };
+  assert.equal(applyLocks(room).hostBoard.m1[1].unaffectedTurn, undefined);
+});
+
+test('Heart-eartH: the battle damage its controller would take goes to the other player', async () => {
+  const { applyRestrictions } = await import('../shared/restrictions.js');
+  const heart = { id: 'h', name: 'Number 92: Heart-eartH Dragon', type: 'XYZ Monster', atk: 0, def: 0, exists: true, desc: '3 Level 9 monsters\nThis card cannot be destroyed by battle, also your opponent takes any battle damage you would have taken from battles involving this card.' };
+  const foe = { id: 'f', name: 'Foe', type: 'Normal Monster', atk: 3000, def: 0, exists: true };
+  const r = applyRestrictions({ damageToDefender: 3000, damageToAttacker: 0, targetDestroyed: true, attackerDestroyed: false, notes: [] }, foe, heart, {});
+  assert.equal(r.targetDestroyed, false);
+  assert.equal(r.damageToDefender, 0);
+  assert.equal(r.damageToAttacker, 3000);
+});
