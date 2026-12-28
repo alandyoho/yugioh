@@ -82,3 +82,18 @@ test('die results: only the part for the face rolled runs (Zorc, Blind Destructi
   let i = 0;
   assert.equal(tossFor(coin, () => [0.1, 0.9, 0.2][i++]).count, 2);
 });
+
+test('both-player summon and Trap limits (Power Filter, Tyrant\'s Tummyache, Discord, Royal Prison, Jinzo - Lord)', async () => {
+  const { fieldRuleProblems } = await import('../shared/field-rules.js');
+  const empty = () => ({ card: { exists: false } });
+  const b = () => ({ m1: [empty(), empty(), empty(), empty(), empty()], st: [empty(), empty(), empty(), empty(), empty()] });
+  const with_ = (desc) => { const h = b(); h.st[0] = { card: { id: 1, name: 'R', type: 'Trap Card', race: 'Continuous', desc, exists: true, user: 'ann' } }; return { host: 'ann', opponent: 'bob', hostBoard: h, guestBoard: b(), duel: { turn: 2, phase: 'main1' } }; };
+  const mon = (x) => ({ name: 'x', type: 'Effect Monster', level: 4, atk: 1500, ...x });
+  assert.equal(fieldRuleProblems(with_('Neither player can Special Summon monsters with 1000 or less ATK.'), 'bob', { kind: 'special', card: mon({ atk: 1000 }) }).length, 1);
+  assert.equal(fieldRuleProblems(with_('Neither player can Special Summon monsters with 1000 or less ATK.'), 'bob', { kind: 'special', card: mon({ atk: 1100 }) }).length, 0);
+  assert.equal(fieldRuleProblems(with_('Neither player can Special Summon a Level 6 or higher monster.'), 'ann', { kind: 'special', card: mon({ level: 6 }) }).length, 1);
+  assert.equal(fieldRuleProblems(with_('Neither player can Synchro Summon.'), 'bob', { kind: 'special', card: mon({ type: 'Synchro Monster' }) }).length, 1);
+  assert.equal(fieldRuleProblems(with_('Monsters cannot be Special Summoned from the Graveyard.'), 'bob', { kind: 'special', card: mon(), from: 'graveyard' }).length, 1);
+  assert.equal(fieldRuleProblems(with_('Monsters cannot be Special Summoned from the Graveyard.'), 'bob', { kind: 'special', card: mon(), from: 'hand' }).length, 0);
+  assert.equal(fieldRuleProblems(with_('Trap Cards cannot be activated and the effects of all Trap Cards on the field are negated.'), 'bob', { kind: 'activate', card: { name: 'x', type: 'Trap Card', race: 'Normal' } }).length, 1);
+});
