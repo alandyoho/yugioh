@@ -51,6 +51,8 @@ const RULES = [
 const ATTRS = 'LIGHT|DARK|WATER|FIRE|EARTH|WIND|DIVINE';
 const LIMITS = [
   [new RegExp(`Neither player can Special Summon monsters, except (${ATTRS}) monsters`), (m) => ({ kind: 'summonOnly', how: ['special'], who: 'both', attribute: m[1], words: `${m[1]} monsters` })],
+  // The Barrier Statues' old wording: "No monsters can be Special Summoned, except for WIND monsters."
+  [new RegExp(`No monsters can be Special Summoned, except for (${ATTRS}) monsters`), (m) => ({ kind: 'summonOnly', how: ['special'], who: 'both', attribute: m[1], words: `${m[1]} monsters` })],
   [/Neither player can Special Summon monsters, except "([^"]+)" monsters/, (m) => ({ kind: 'summonOnly', how: ['special'], who: 'both', archetype: m[1], words: `"${m[1]}" monsters` })],
   [new RegExp(`Neither player can Special Summon (${ATTRS}) or (${ATTRS}) monsters`), (m) => ({ kind: 'noSummonOf', how: ['special'], who: 'both', attributes: [m[1], m[2]], words: `${m[1]} or ${m[2]} monsters` })],
   [/Neither player can Special Summon monsters with (\d+) or more ATK/, (m) => ({ kind: 'noSummonOf', how: ['special'], who: 'both', atkAtLeast: Number(m[1]), words: `monsters with ${m[1]} or more ATK` })],

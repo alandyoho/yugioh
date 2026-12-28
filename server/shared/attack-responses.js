@@ -41,6 +41,8 @@ export const RESPONSES = {
   'Waboku': { from: 'st', modifiers: { noBattleDamage: true, noDestroy: true } },
   'Defense Draw': { from: 'st', modifiers: { noBattleDamage: true }, draw: 1 },
   'Nutrient Z': { from: 'st', modifiers: { nutrientZ: true } },
+  // "Instead of you, your opponent takes the Battle Damage you would have taken from this battle."
+  'Dimension Wall': { from: 'st', modifiers: { reflectDefender: true } },
   'Enchanted Javelin': { from: 'st', gainByAtk: true },
   'Spellbinding Circle': { from: 'st', stop: true, after: 'stay' },
   'Shadow Spell': { from: 'st', stop: true, attackerLoses: 700, after: 'stay' },
@@ -74,6 +76,7 @@ export function describeResponse(entry) {
   if (entry.gainByAtk) parts.push("you gain LP equal to the attacker's ATK");
   if (entry.endBattle) parts.push('ends the Battle Phase');
   if (entry.modifiers?.noBattleDamage) parts.push('you take no battle damage');
+  if (entry.modifiers?.reflectDefender) parts.push('your opponent takes the battle damage you would have taken');
   if (entry.modifiers?.noDestroy) parts.push("your monsters aren't destroyed by battle");
   if (entry.modifiers?.nutrientZ) parts.push('you gain 4000 LP first if you would take 2000 or more');
   if (entry.draw) parts.push(`you draw ${entry.draw} card${entry.draw === 1 ? '' : 's'}`);

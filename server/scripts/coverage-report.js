@@ -94,12 +94,16 @@ const KINDS = [
   ['Attack rules', /\battack directly|\battack twice|\bcannot attack|\bcan attack\b|\bpiercing|\bmore than once/i],
   ['Restriction', /\bcannot\b|\bcan't\b|\bneither player can/i],
   ['Look or reveal', /\blook at|\breveal|\bexcavate/i],
-  ['Summon condition', /\bMust (?:first )?be (?:Special Summoned|Ritual Summoned)|\bcannot be Normal Summoned|\bRitual Summon/i],
+  ['Summon condition', /\bMust (?:first )?be (?:Special Summoned|Ritual Summoned)|\bcannot be Normal Summoned|\bRitual Summon|^You must also (?:Tribute|offer) monsters whose total Level Stars equal \d+ or more|^This monster can only be Ritual Summoned with the Ritual Spell Card/i],
   ['Coin or dice', /\btoss a coin|\broll a (?:six-sided )?die|\bcoin\b/i],
   // An effect's condition the app can't check yet (effect.note), e.g. "Only if this card was Tributed this turn".
   ['Condition', /^⟨condition⟩/],
 ];
 const kindsOf = (text) => KINDS.filter(([, re]) => re.test(text)).map(([k]) => k);
+// A sentence none of the kinds above names, for a card the app does nothing with, is still an
+// effect to carry out (Shield & Sword, Time Seal): list it so it shows up in the rankings.
+const NOT_AN_EFFECT = /^\(?This card is (?:always )?treated as|^\d+ (?:Level|\+|"|[A-Z])|^"[^"]+" \+ |^Equip only to|^Must (?:first )?be (?:Fusion|Synchro|Xyz|Ritual) Summoned\.?$/i;
+const effectLike = (text) => kindsOf(text).length > 0 || (text.trim().length > 12 && !NOT_AN_EFFECT.test(text.trim()));
 
 // ---- why an ATK/DEF change was skipped ----
 const STAT = /\b(?:gains?|loses?|increase|decrease|becomes?|halve|double)\b[^.]*\b(?:ATK|DEF)\b|\b(?:ATK|DEF)\b[^.]*\b(?:increase|decrease|becomes?|is halved|is doubled|equal to)\b/i;
@@ -201,6 +205,8 @@ export function coverageOf(card) {
   for (const [re] of BANISH_LOCKS) if (re.test(desc)) handled.push("Stops cards being banished while it's face-up");
   if (lastingRulesOf(card).length) handled.push("Its lasting rules are carried out while it's face-up");
   if (ownAttackCost(card)) handled.push('Its attack cost is paid when it attacks');
+  if (/^There is no limit to the number of cards in players' hands\.?$/i.test(String(card.desc || '').trim())) handled.push('No hand size limit: the duel screen skips the end-of-turn discard');
+  if (/You can substitute this card for any 1 Fusion Material Monster/i.test(card.desc || "")) handled.push('Fusion substitute: the duel screen lets the player pick the materials');
   if (/(?:^|\.\s+)Monsters your opponent controls cannot change their battle positions\./.test(desc)) handled.push("Your opponent's monsters can't change position while it's face-up");
   if (TWO_TRIBUTES.test(desc)) handled.push('Counts as 2 Tributes when the Tribute Summon asks for them');
   if (SYNCHRO_LEVEL_DOWN.test(desc)) handled.push('Its Level as Synchro Material is worked out by the Synchro Summon');
@@ -298,7 +304,12 @@ export function coverageOf(card) {
     // Level Limit - Area B, Soul Drain, Necrovalley and other lasting rules (shared/lasting-rules.js).
     if (isLastingSentence(s) && lastingRulesOf(card).length) return true;
     // "You must pay 500 LP to declare an attack with this monster." (the Toons): attackCosts.
-    if (/^You must pay \d+ (?:LP|Life Points) to declare an attack with this (?:monster|card)\.?$/i.test(s) && ownAttackCost(card)) return true;
+    if (/^(?:You must pay \d+ (?:LP|Life Points) to declare an attack with this (?:monster|card)|This (?:card|monster) requires a cost of \d+ of your own Life Points to attack)\.?$/i.test(s) && ownAttackCost(card)) return true;
+    // Infinite Cards: the duel screen skips the hand size discard while it's face-up.
+    if (/^There is no limit to the number of cards in players' hands\.?$/i.test(s)) return true;
+    // Fusion substitutes (Goddess with the Third Eye, King of the Swamp's old text): the duel screen
+    // lets the player pick the materials, so a substitute is used like any other.
+    if (/^(?:You can substitute this card for any 1 Fusion Material Monster|When you do this, the other Fusion Material Monster\(s\) must be the correct one\(s\))\.?$/i.test(s)) return true;
     // Contact Fusion: the duel screen banishes or shuffles in the materials (extra-summon.js contactFusion).
     if (contactFusion(card) && /^Must (?:first )?be Special Summoned \(from your Extra Deck\) by (?:banishing|shuffling) the above cards you control/i.test(s)) return true;
     // Xyz Summoned on top of another Xyz Monster (shared/extra-summon.js xyzOnXyz), and its turn rule.
@@ -373,7 +384,7 @@ export function coverageOf(card) {
   if (statText.length) {
     return { ...base, status: 'skipped', handled, left: [...new Set(parts.filter((s) => !STAT.test(s)).flatMap(kindsOf))], reason: reasonOf(statText.join(' ')) };
   }
-  return { ...base, status: 'manual', handled, left: [...new Set(kindsOf(desc))], leftText: parts.filter((p, i) => kindsOf(p).length && !covered(p, i)), reason: '' };
+  return { ...base, status: 'manual', handled, left: [...new Set(kindsOf(desc))], leftText: parts.filter((p, i) => effectLike(p) && !covered(p, i)), reason: '' };
 }
 
 // Card name -> the saved decks it's in ("yugi: Alans deck").

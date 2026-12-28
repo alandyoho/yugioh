@@ -1118,7 +1118,7 @@ class DraggableDuelingRoomPage extends Component {
                 }
                 if (step.do === "skipDraw") {
                     const duelNow = this.state.duel
-                    if (duelNow) await this.updateDuel({ "duel.skipDraws": skipNextDraw(duelNow, me).skipDraws })
+                    if (duelNow) await this.updateDuel({ "duel.skipDraws": (step.theirs ? skipNextDraw(duelNow, this.state.opponentData && this.state.opponentData.username, me) : skipNextDraw(duelNow, me)).skipDraws })
                     done.push(describeStep(step))
                     continue
                 }
@@ -3705,7 +3705,9 @@ class DraggableDuelingRoomPage extends Component {
     handLimitDiscard = () => {
         const { thisBoard } = this.state
         const hand = this.state[thisBoard].hand || []
-        const excess = hand.length - HAND_LIMIT
+        // Infinite Cards: "There is no limit to the number of cards in players' hands."
+        const noLimit = ["hostBoard", "guestBoard"].some(b => ((this.state[b] || {}).st || []).some(slot => { const c = slot && slot.card ? slot.card : slot; return c && c.exists && !c.set && !c.negated && /^There is no limit to the number of cards in players' hands\.?$/i.test(String(c.desc || "").trim()) }))
+        const excess = noLimit ? 0 : hand.length - HAND_LIMIT
         if (excess <= 0) return Promise.resolve({})
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning)
         return new Promise(resolve => this.setState({ handDiscard: { excess, chosen: [], resolve } }))

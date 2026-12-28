@@ -881,6 +881,8 @@ function plainClause(c, target) {
   }
   // Offerings to the Doomed: "skip your next Draw Phase" (duel.skipDraws, shared/special-flips.js).
   if (/^skip your next Draw Phase$/i.test(c)) return { do: 'skipDraw' };
+  // Time Seal: "Skip the Draw Phase of your opponent's next turn" (duel.skipDraws, entry by the player).
+  if (/^skip the Draw Phase of your opponent's next turn$|^your opponent skips (?:the Draw Phase of their next turn|their next Draw Phase)$/i.test(c)) return { do: 'skipDraw', theirs: true };
   if (/^⟦wrong⟧$/.test(c)) return { do: 'coinWrong' };
   if (/^take damage equal to half the total ATK of the destroyed monsters$/i.test(c)) return { do: 'lp', who: 'me', amount: 0, equalTo: 'atk', sign: -1, ofAll: true, half: true };
   if ((m = c.match(/^toss ⟦coin:(\d+):(\d+)⟧$/i))) return { do: 'coin', times: Number(m[1]), atLeast: Number(m[2]) };
@@ -3378,14 +3380,15 @@ function describeStepOnly(step) {
   if (step.do === 'lp' && step.ofAll) return `${step.who === 'me' ? 'Take' : 'Your opponent takes'} damage equal to ${step.half ? 'half ' : ''}the total ATK of the destroyed monsters`;
   if (step.do === 'protect') return `${step.pick && step.pick.self ? 'This card' : `${describeWhich(step.pick)} ${describeFrom(step.pick)}`} can't be destroyed by ${[step.battle && 'battle', step.effects && 'card effects'].filter(Boolean).join(' or ')} this turn`;
   if (step.do === 'toEndPhase') return 'It becomes the End Phase';
-  if (step.do === 'skipDraw') return 'Skip your next Draw Phase';
+  if (step.do === 'skipDraw') return step.theirs ? "Your opponent skips their next Draw Phase" : 'Skip your next Draw Phase';
   if (step.do === 'battleMod') return step.mod === 'noDamage' ? 'You take no battle damage from this battle' : step.mod === 'safe' ? 'Your monsters cannot be destroyed by this battle' : 'Your opponent takes the battle damage you would have taken from this battle';
   if (step.do === 'atEnd') return step.kind === 'destroyLast' ? 'During the End Phase, destroy those monsters' : 'During the End Phase, your opponent\'s face-down Defense Position monsters are changed face-up, and they draw 1 card for each';
   if (step.do === 'summonMaterials') return `Special Summon all the monsters used for its ${step.kind === 'synchro' ? 'Synchro' : 'Fusion'} Summon, if they're all in your graveyard`;
   if (step.do === 'die' && step.rolls === 2) return `Roll a die twice${step.result ? ` (${step.result})` : ''}`;
   if (step.do === 'die' && !(step.unless || []).length) return `Roll a die${step.result ? ` (${step.result})` : ''}`;
   if (step.do === 'later') {
-    const when = `${step.whose === 'theirs' ? "your opponent's" : 'your'} ${['next', '2nd', '3rd', '4th', '5th'][(step.nth || 1) - 1] || `${step.nth}th`} ${step.at === 'end' ? 'End' : 'Standby'} Phase`;
+    const when = step.at === 'battleEnd' ? 'the end of the Battle Phase' : step.thisTurn ? 'the End Phase of this turn' : `${step.whose === 'theirs' ? "your opponent's" : 'your'} ${['next', '2nd', '3rd', '4th', '5th'][(step.nth || 1) - 1] || `${step.nth}th`} ${step.at === 'end' ? 'End' : 'Standby'} Phase`;
+    if (step.at === 'battleEnd') return `At the end of the Battle Phase: ${step.kind === 'toField' ? 'the banished cards come back to the field' : step.kind === 'toHand' ? 'those cards go to their owner\'s hand' : 'those cards are destroyed'}`;
     const what = step.kind === 'toField' ? 'the banished card comes back to the field' : step.kind === 'toHand' ? 'that card goes to its owner\'s hand' : step.kind === 'banish' ? (step.self ? 'banish this card' : 'banish that card') : (step.self ? 'destroy this card' : 'destroy that card');
     return `During ${when}: ${what}`;
   }
@@ -3438,7 +3441,8 @@ function describePlain(step) {
       return `${whom.charAt(0).toUpperCase()}${whom.slice(1)}: ${e.set ? `${what} becomes equal to ${src}` : `${e.sign < 0 ? 'loses' : 'gains'} ${what} equal to ${src}`}${untilWords(step.until)}`;
     }
     const half = (v) => (v === 'half' ? 'half its current' : v === 'double' ? 'double its current' : v === 'halfOriginal' ? 'half its original' : v === 'doubleOriginal' ? 'double its original' : v);
-    const change = step.set
+    const change = step.set && step.set.atk === 'swapOriginal' ? 'its original ATK and DEF are switched'
+      : step.set
       ? Object.entries(step.set).map(([k, v]) => `${k.toUpperCase()} becomes ${half(v)}${typeof v === 'string' ? ` ${k.toUpperCase()}` : ''}`).join(', ')
       : [step.atk && step.def && step.atk === step.def ? `${step.atk > 0 ? 'gains' : 'loses'} ${Math.abs(step.atk)} ATK and DEF`
         : [step.atk ? `${step.atk > 0 ? 'gains' : 'loses'} ${Math.abs(step.atk)} ATK` : '', step.def ? `${step.def > 0 ? 'gains' : 'loses'} ${Math.abs(step.def)} DEF` : ''].filter(Boolean).join(' and ')][0];
@@ -3764,7 +3768,8 @@ function changeStats(card, step, turn) {
   }
   if (step.set) {
     const now = (k) => statNow(card, k, when);
-    const value = (k, v) => (v === 'half' ? Math.ceil(now(k) / 2) : v === 'double' ? now(k) * 2 : v === 'halfOriginal' ? Math.ceil((Number(card[k]) || 0) / 2) : v === 'doubleOriginal' ? Math.max(0, Number(card[k]) || 0) * 2 : Number(v) || 0);
+    // 'swapOriginal': Shield & Sword, "switch the original ATK and DEF": each takes the other's printed value.
+    const value = (k, v) => (v === 'swapOriginal' ? Math.max(0, Number(card[k === 'atk' ? 'def' : 'atk']) || 0) : v === 'half' ? Math.ceil(now(k) / 2) : v === 'double' ? now(k) * 2 : v === 'halfOriginal' ? Math.ceil((Number(card[k]) || 0) / 2) : v === 'doubleOriginal' ? Math.max(0, Number(card[k]) || 0) * 2 : Number(v) || 0);
     const set = { ...(card.setStats || {}), turn: when, ...(step.until === 'attack' ? { battle: true } : {}), ...(step.until === 'battlePhase' ? { battlePhase: true } : {}) };
     for (const [k, v] of Object.entries(step.set)) set[k] = value(k, v);
     return { ...card, setStats: set };

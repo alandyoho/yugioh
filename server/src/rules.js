@@ -692,7 +692,7 @@ function ownSkipDrawsOnly(was, now, writer) {
   const added = now.filter((x) => !old.has(key(x)));
   const kept = new Set(now.map(key));
   const stillThere = before.every((x) => kept.has(key(x)) || !(x && x.turns && x.turns.length));
-  return stillThere && added.length > 0 && added.every((x) => x && x.user === writer && Array.isArray(x.turns) && x.turns.length === 1);
+  return stillThere && added.length > 0 && added.every((x) => x && (x.user === writer || x.by === writer) && Array.isArray(x.turns) && x.turns.length === 1);
 }
 function dropServerFields(previous, next, writer) {
   if (!next || !next.duel) return next;
