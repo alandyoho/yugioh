@@ -63,12 +63,13 @@ export const virusHits = (kind, c) => !!c && (kind === 'spell' ? /Spell/.test(c.
 // Virus): duel.noDamage = [{ user, until }], kept by the server (src/rules.js).
 // Offerings to the Doomed: "skip your next Draw Phase". The fields to write: the player's next turn
 // joins duel.skipDraws.
-export function skipNextDraw(duel, user) {
+// by: who wrote it, when it's the other player's draw (Time Seal).
+export function skipNextDraw(duel, user, by = null) {
   if (!duel) return {};
   const turn = Number(duel.turn) || 0;
   const next = duel.turnPlayer === user ? turn + 2 : turn + 1;
   const kept = (Array.isArray(duel.skipDraws) ? duel.skipDraws : []).filter((x) => x && x.turns.some((t) => t >= turn));
-  return { skipDraws: [...kept, { user, turns: [next] }] };
+  return { skipDraws: [...kept, by && by !== user ? { user, turns: [next], by } : { user, turns: [next] }] };
 }
 // Reckless Greed: the turns whose Draw Phase this player skips (duel.skipDraws).
 export const skipsDraw = (duel, user) => !!(duel && Array.isArray(duel.skipDraws) && duel.skipDraws.some((x) => x && x.user === user && x.turns.includes(duel.turn)));

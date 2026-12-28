@@ -787,7 +787,7 @@ async function carryOut(card, effect, self, me) {
   if (r.powerBond && duel) fields['duel.powerBond'] = [...(duel.powerBond || []).filter((x) => x && x.turn >= duel.turn), { user: BOT, turn: duel.turn, damage: r.powerBond }];
   // Cardcar D: the turn goes straight to the End Phase.
   if (duel && r.toEndPhase && duel.turnPlayer === BOT) { fields['duel.phase'] = 'end'; fields['duel.pendingAttack'] = null; }
-  if (duel && r.skipDraw) fields['duel.skipDraws'] = skipNextDraw(duel, BOT).skipDraws;
+  if (duel && r.skipDraw) fields['duel.skipDraws'] = (r.skipDraw === 'theirs' ? skipNextDraw(duel, latest.host, BOT) : skipNextDraw(duel, BOT)).skipDraws;
   if (duel && r.later && r.later.length) fields['duel.later'] = [...(duel.later || []).filter((x) => x && x.turn >= duel.turn), ...r.later.filter((x) => x.ids.length).map((x) => laterEntry(duel, x.step, { me: BOT, ids: x.ids, source: card.name }))];
   if (duel && r.atEnd && r.atEnd.length) fields['duel.atEnd'] = [...(duel.atEnd || []).filter((x) => x && x.turn >= duel.turn), ...r.atEnd.map((x) => ({ user: BOT, turn: duel.turn, ...x, source: card.name }))];
   if (duel && ((r.lockOpponent && r.lockOpponent.length) || (r.lockSelf && r.lockSelf.length))) fields['duel.locks'] = [...(duel.locks || []).filter((l) => l && l.turn >= duel.turn), ...(r.lockOpponent || []).map((st) => opponentLock(duel, st, { opponent: latest.host, source: card.name })), ...(r.lockSelf || []).map((st) => selfLock(duel, st, { me: BOT, source: card.name }))];

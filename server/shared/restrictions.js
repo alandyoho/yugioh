@@ -96,11 +96,14 @@ const WORDINGS = [
   ['cannotAttackAfterEffect', /^(?:This card cannot (?:declare an )?attack (?:during )?the turn (?:you activate this effect|this effect is activated|you activate this card's effect)|If you activate this effect, this card cannot (?:declare an )?attack (?:during )?this turn)$/i],
   ['cannotAttackDirectly', /^This card cannot attack (?:your opponent )?directly$/i],
   ['canAttackDirectly', /^(?:This card )?can attack (?:your opponent )?directly$/i],
+  // Old wording (Leghul, Ooguchi, Queen's Double, Rainbow Flower): "This monster may attack your
+  // opponent's Life Points directly."
+  ['canAttackDirectly', /^This (?:monster|card) (?:may|can) attack (?:your opponent's Life Points|your opponent) directly$/i],
   // Asura Priest, Berserk Dragon, Ultimate Tyranno: "This card can attack all monsters your opponent
   // controls once each." (attacksAllowed, attackProblems).
   ['attacksAllOnce', /^This card can attack all monsters your opponent controls,? once each$/i],
   ['othersCannotAttack', /^Other monsters you control cannot (?:declare an )?attack$/i],
-  ['cannotBeAttacked', /^(?:Your opponent cannot target this card for attacks|Your opponent cannot select this card as an attack target|Monsters your opponent controls cannot target this card for attacks|This card cannot be (?:targeted for|selected as an) attacks?(?: target)?)$/i],
+  ['cannotBeAttacked', /^(?:Your opponent's monsters cannot target this card for attacks|this card cannot be attacked|Your opponent cannot target this card for attacks|Your opponent cannot select this card as an attack target|Monsters your opponent controls cannot target this card for attacks|This card cannot be (?:targeted for|selected as an) attacks?(?: target)?)$/i],
   ['indestructibleByBattle', /^(?:This card )?(?:cannot|can't) be destroyed by battle(?: or (?:by )?(?:card effects|Spell\/Trap effects?))?$/i],
   // Tiras, Neos Wiseman: "This card cannot be destroyed by card effects"; Red Nova Dragon: "by an
   // opponent's card effects"; Exodia Necross: "by battle or Spell/Trap effect". Destroy steps skip it.
@@ -111,12 +114,16 @@ const WORDINGS = [
   ['noNormalSummon', /^Cannot be Normal Summoned \(but can be Normal Set\)?$/i],
   ['opponentMonstersCannotAttack', /^Your opponent's monsters cannot declare an attack$/i],
   ['controllerNoBattleDamage', /^You take no battle damage$/i],
+  // Stone Statue of the Aztecs: "Double any Battle Damage your opponent takes when they attack this monster."
+  ['doublesDamageWhenAttacked', /^Double any Battle Damage your opponent takes when they attack this monster$/i],
+  // The Sanctuary in the Sky: "Battle damage to the controller of a Fairy monster from a battle involving that monster becomes 0."
+  ['fairyNoBattleDamage', /^Battle damage to the controller of a Fairy(?:-Type)? monster from a battle involving that monster becomes 0$/i],
   ['noDamageFromAttackers', /^You take no battle damage from attacking monsters$/i],
-  ['attractsAttacks', /^Monsters your opponent controls cannot target monsters for attacks, except this one$/i],
+  ['attractsAttacks', /^(?:Monsters your opponent controls|Your opponent) cannot target monsters for attacks, except this one$/i],
   ['piercing', /^(?:If this card attacks a Defense Position monster, inflict (?:piercing )?battle damage(?: to your opponent)?|During battle between this attacking card and a Defense Position monster whose DEF is lower than the ATK of this card, inflict the difference as Battle Damage to your opponent|This card inflicts piercing battle damage(?: to your opponent)?)$/i],
   // Number 92: Heart-eartH Dragon: "your opponent takes any battle damage you would have taken from
   // battles involving this card".
-  ['reflectBattleDamage', /^(?:Y|y)our opponent takes any battle damage you would have taken from battles involving this card$/],
+  ['reflectBattleDamage', /^(?:Y|y)our opponent takes any battle damage you would have taken from battles involving this card(?: instead)?$/],
   ['noBattleDamage', /^(?:You take no battle damage from (?:battles|attacks) involving this card|Battle damage to you from battles involving this card is 0|Any battle damage you take from battles involving this card becomes 0)$/i],
   ['cannotNormalSummon', /^(?:This (?:card|monster) )?(?:cannot|can't) be Normal Summoned(?:\/| or )Set$/i],
   ['cannotNormalSet', /^Requires \d+ Tributes? to Normal Summon \(cannot be Normal Set\)?$|^(?:This card )?cannot be Normal Set$/i],
@@ -180,6 +187,8 @@ const CONDITIONS = [
   [/^While you control a Token, /i, () => ({ token: true })],
   [/^(?:If|While) you control another "([^"]+)" monster, /i, (m) => ({ another: true, named: m[1] })],
   [/^(?:If|While) you control another monster, /i, () => ({ another: true })],
+  // Soul-Absorbing Bone Tower, Solar Flare Dragon: "If you control another Zombie-Type monster, ".
+  [/^(?:If|While) you control another ([A-Z][a-z]+(?:-[A-Z][a-z]+)?)(?:-Type)? monster, /, (m) => ({ another: true, race: m[1].replace(/-Type$/, '') })],
   [/^(?:If|While) you control a face-up Tuner monster, /i, () => ({ tuner: true })],
   [/^(?:If|While) this card has no Xyz Materials?, /i, () => ({ noMaterial: true })],
   [/^While this card is in face-up Defense Position, /i, () => ({ defense: true })],
@@ -207,7 +216,7 @@ function conditionText(when) {
   if (when.not) return `unless ${conditionText(when.not).replace(/^while /, '')}`;
   if (when.all) return when.all.map(conditionText).join(' and ').replace(/ and while /g, ' and ');
   if (when.token) return 'while you control a Token';
-  if (when.another) return `while you control another ${when.named ? `"${when.named}" ` : ''}monster`;
+  if (when.another) return `while you control another ${when.named ? `"${when.named}" ` : when.race ? `${when.race} ` : ''}monster`;
   if (when.named) return `while you control a "${when.named}" monster`;
   if (when.tuner) return 'while you control a face-up Tuner';
   if (when.noMaterial) return 'while it has no Xyz Material';
@@ -298,6 +307,15 @@ export function rulesOf(card) {
   // How it has to be Summoned instead, for the message: "Must be Special Summoned by ..."
   const how = sentencesOf(card).find((s) => /^Must (?:first )?be Special Summoned\b/i.test(s));
   if (always.cannotNormalSummon && how) always.summonedBy = how;
+  // Tiras, Keeper of Genesis: "This card's effects can only be applied/resolved while it has Xyz
+  // Material.": its rules hold only then (its Summon rules still always do).
+  if (/This card's effects can only be applied\/resolved while it has Xyz Material/i.test(String(card.desc))) {
+    for (const kind of Object.keys(always)) {
+      if (/Summon|summonedBy/.test(kind)) continue;
+      conditional.push({ kind, value: always[kind], when: { hasMaterial: true } });
+      delete always[kind];
+    }
+  }
   const result = { always, conditional };
   cache.set(key, result);
   return result;
@@ -321,7 +339,7 @@ function holds(when, card, ctx) {
   if (when.not) return !holds(when.not, card, ctx);
   if (when.all) return when.all.every((w) => holds(w, card, ctx));
   if (when.token) return monstersOf(own).some((c) => faceUp(c) && isToken(c));
-  if (when.another) return monstersOf(own).some((c) => c.id !== card.id && (!when.named || (faceUp(c) && (c.name || '').includes(when.named))));
+  if (when.another) return monstersOf(own).some((c) => c.id !== card.id && (!when.named || (faceUp(c) && (c.name || '').includes(when.named))) && (!when.race || (faceUp(c) && String(c.race || '').toLowerCase() === when.race.toLowerCase())));
   if (when.named) return monstersOf(own).some((c) => (c.name || '').includes(when.named));
   if (when.tuner) return monstersOf(own).some((c) => faceUp(c) && /Tuner/.test(c.type || ''));
   if (when.noMaterial) return !((card.xyzMaterials || []).length);
@@ -513,7 +531,7 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
   }
   // Insect Barrier, The Dark Door, Vengeful Bog Spirit and the like (shared/lasting-rules.js):
   // a card already named above (Gravity Bind) isn't said twice.
-  for (const p of lastingAttackProblems(attacker, { mine, theirs, duel: duel || (turn != null ? { turn } : null) })) {
+  for (const p of lastingAttackProblems(attacker, { mine, theirs, target, duel: duel || (turn != null ? { turn } : null) })) {
     const by = p.slice(0, p.indexOf(':'));
     if (!problems.some((q) => q.includes(by))) problems.push(p);
   }
@@ -612,6 +630,15 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
       r.notes.push(`${attacker.name} inflicts piercing damage.`);
     }
   }
+  if (target && r.damageToAttacker && t.doublesDamageWhenAttacked) {
+    r.damageToAttacker *= 2;
+    r.notes.push(`${target.name}: the battle damage is doubled.`);
+  }
+  // The Sanctuary in the Sky (on either side): no battle damage to a Fairy monster's controller.
+  const sanctuary = [defenderBoard, attackerBoard].filter(Boolean).map((b) => fieldCards(b, b === defenderBoard ? attackerBoard : defenderBoard, 'fairyNoBattleDamage')[0]).find(Boolean);
+  const fairy = (c) => !!c && /^Fairy$/i.test(String(c.race || ''));
+  if (sanctuary && target && fairy(target) && r.damageToDefender) { r.damageToDefender = 0; r.notes.push(`${sanctuary.name}: no battle damage to the Fairy monster's controller.`); }
+  if (sanctuary && fairy(attacker) && r.damageToAttacker) { r.damageToAttacker = 0; r.notes.push(`${sanctuary.name}: no battle damage to the Fairy monster's controller.`); }
   // Heart-eartH: the battle damage its controller would take goes to the other player.
   if (target && r.damageToDefender && t.reflectBattleDamage) {
     r.damageToAttacker = (r.damageToAttacker || 0) + r.damageToDefender; r.damageToDefender = 0;
@@ -776,6 +803,8 @@ function ruleText(kind, value, card, turn) {
     case 'cannotSpecialSummon': return "Can't be Special Summoned";
     case 'opponentMonstersCannotAttack': return "Your opponent's monsters can't attack";
     case 'controllerNoBattleDamage': return 'Its controller takes no battle damage';
+    case 'doublesDamageWhenAttacked': return 'The battle damage its attacker\'s controller takes is doubled';
+    case 'fairyNoBattleDamage': return 'No battle damage to the controller of a Fairy monster from its battles';
     case 'noDamageFromAttackers': return 'Its controller takes no battle damage from attacking monsters';
     case 'attractsAttacks': return "Your opponent's monsters can only attack this one";
     case 'unaffectedBy': return `Unaffected by ${value.map((k) => (k === 'spell' ? 'Spell' : 'Trap')).join(' and ')} effects`;

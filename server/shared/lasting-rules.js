@@ -91,6 +91,13 @@ const READERS = [
     if (/^Monsters that are banished, as well as monsters in the (?:GY|Graveyard)$/i.test(m[1])) return { kind: 'noEffects', filter: {}, who: 'both', words: 'monsters in the GY or banished', zone: 'grave' };
     const s = subject(m[1]); return s && { kind: 'noEffects', ...s, zone: 'field' };
   }],
+  // Twilight Rose Knight: "Monsters your opponent controls cannot target Plant monsters for attacks";
+  // Prickle Fairy: "Your opponent cannot attack Insect monsters"; Amazoness Tiger: "Your opponent
+  // cannot attack any face-up "Amazoness" monsters, except this one": the controller's monsters of
+  // that kind can't be attacked (noAttackTarget).
+  [/^(?:Monsters your opponent controls cannot target|Your opponent cannot attack|Your opponent cannot target) (?:any )?(.+? monsters)(?:,? except (this one|this card))?(?: for attacks)?$/i, (m) => {
+    const s = subject(m[1]); return s && { kind: 'noAttackTarget', ...s, who: 'own', ...(m[2] ? { filter: { ...s.filter, other: true } } : {}) };
+  }],
   [/^Each player must pay (\d+) (?:Life Points|LP) to declare an attack$/i, (m) => ({ kind: 'attackCost', who: 'both', lp: Number(m[1]) })],
   [/^Your opponent must send 1 card from the top of their Deck to the (?:GY|Graveyard) to declare an attack$/i, () => ({ kind: 'attackCost', who: 'opponent', mill: 1 })],
   // Mound of the Bound Creator: "Level 10 or higher monsters on the field cannot be targeted or destroyed by card effects."
@@ -199,10 +206,12 @@ function reaches(rule, monster, monsterBoard) {
 
 // Why this monster can't attack now, from lasting rules: sentences. boards: [mine, theirs];
 // duel: for this turn's attacks and the turn.
-export function lastingAttackProblems(attacker, { mine, theirs, duel }) {
+export function lastingAttackProblems(attacker, { mine, theirs, duel, target = null }) {
   const out = [];
   if (!attacker) return out;
   for (const r of activeLastingRules([mine, theirs])) {
+    // board 1: the target is on the attacked player's side (theirs).
+    if (r.kind === 'noAttackTarget' && target && reaches(r, target, 1)) out.push(`${r.source.name}: ${r.words} can't be attacked.`);
     if (r.kind === 'noAttack' && reaches(r, attacker, 0)) {
       if (r.summonTurn) { if (duel && attacker.summonedTurn === duel.turn) out.push(`${r.source.name}: monsters can't attack the turn they're Summoned.`); }
       else out.push(`${r.source.name}: ${r.words} can't attack.`);
@@ -216,8 +225,9 @@ export function lastingAttackProblems(attacker, { mine, theirs, duel }) {
 // attacking player's board.
 // attacker: the attacking monster; its own "You must pay 500 LP to declare an attack with this
 // monster." (the Toons, Manga Ryu-Ran, Machina Force) is added.
-const OWN_ATTACK_COST = /(?:^|\.\s+)You must pay (\d+) (?:LP|Life Points) to declare an attack with this (?:monster|card)\./i;
-export const ownAttackCost = (card) => { const m = String((card && card.desc) || '').match(OWN_ATTACK_COST); return m ? Number(m[1]) : 0; };
+// Dark Elf's old wording: "This card requires a cost of 1000 of your own Life Points to attack."
+const OWN_ATTACK_COST = /(?:^|\.\s+)(?:You must pay (\d+) (?:LP|Life Points) to declare an attack with this (?:monster|card)|This (?:card|monster) requires a cost of (\d+) of your own Life Points to attack)\./i;
+export const ownAttackCost = (card) => { const m = String((card && card.desc) || '').match(OWN_ATTACK_COST); return m ? Number(m[1] || m[2]) : 0; };
 export function attackCosts({ mine, theirs, attacker }) {
   const out = [];
   const own = ownAttackCost(attacker);

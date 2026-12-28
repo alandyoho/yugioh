@@ -407,7 +407,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     }
     // Krebons, Battle Fader: duel-bot.js stops the attack and ends the Battle Phase.
     if (step.do === 'toEndPhase') { toEndPhase = true; done.push(step); continue; }
-    if (step.do === 'skipDraw') { skipDraw = true; done.push(step); continue; }
+    if (step.do === 'skipDraw') { skipDraw = step.theirs ? 'theirs' : true; done.push(step); continue; }
     if (step.do === 'lockOpponent') { lockOpponent.push(step); done.push(step); continue; }
     if (step.do === 'lockSelf') { lockSelf.push(step); done.push(step); continue; }
     // Different Dimension Capsule: finished by the server later (shared/later.js).

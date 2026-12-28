@@ -8,7 +8,9 @@
 //                                 destroy that monster"
 //   Destiny HERO - Doom Lord     "The banished monster returns to the opponent's side of the field
 //                                 ... during your 2nd Standby Phase after activation."
-// The effect writes duel.later entries: { user, turn, at: 'standby' | 'end', kind, ids, source }.
+// The effect writes duel.later entries: { user, turn, at: 'standby' | 'end' | 'battleEnd', kind, ids, source }.
+// at 'battleEnd': when the Battle Phase of that turn ends (Galaxy-Eyes Photon Dragon). A step with
+// thisTurn ("during the End Phase of this turn", "at the end of the Battle Phase") is for this turn.
 //   kind  destroy      the cards (on the field) are destroyed
 //         toHand       the cards (banished, in a graveyard or on the field) go to their owner's hand
 //         banish       the cards (on the field or in a graveyard) are banished
@@ -32,7 +34,8 @@ export function laterTurn(duel, me, { whose = 'mine', nth = 1 } = {}) {
 
 // The duel.later entry for a 'later' step, with the cards it affects.
 export function laterEntry(duel, step, { me, ids, source }) {
-  return { user: me, turn: laterTurn(duel, me, { whose: step.whose || 'mine', nth: step.nth || 1 }), at: step.at === 'end' ? 'end' : 'standby', kind: step.kind, ids: (ids || []).slice(0, 10), source };
+  const turn = step.thisTurn ? Number((duel && duel.turn) || 0) : laterTurn(duel, me, { whose: step.whose || 'mine', nth: step.nth || 1 });
+  return { user: me, turn, at: ['end', 'battleEnd'].includes(step.at) ? step.at : 'standby', kind: step.kind, ids: (ids || []).slice(0, 10), source };
 }
 
 const off = (card) => { const { xyzMaterials, ...rest } = card; return { ...rest, exists: false, set: false, defensePosition: false }; };
@@ -47,8 +50,10 @@ export function applyLaterRule(previous, next) {
   const standbyNow = duel.phase && duel.phase !== 'draw';
   const endNow = (duel.phase === 'end' && before.phase !== 'end') || (before.turn && before.turn !== duel.turn && before.phase !== 'end');
   const endTurn = duel.phase === 'end' ? turn : before.turn;
-  const due = list.filter((x) => (x.at === 'end' ? endNow && x.turn === endTurn : standbyNow && x.turn === turn));
-  const keep = list.filter((x) => !due.includes(x) && (x.at === 'end' ? x.turn >= turn : x.turn >= turn));
+  // Battle end: the phase moves on from the Battle Phase (or the turn ends during it).
+  const battleEndNow = before.phase === 'battle' && (duel.phase !== 'battle' || before.turn !== duel.turn);
+  const due = list.filter((x) => (x.at === 'end' ? endNow && x.turn === endTurn : x.at === 'battleEnd' ? battleEndNow && x.turn === before.turn : standbyNow && x.turn === turn));
+  const keep = list.filter((x) => !due.includes(x) && x.turn >= turn);
   if (!due.length && keep.length === list.length) return next;
   let out = next;
   const lines = [];
