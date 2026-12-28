@@ -425,7 +425,9 @@ export function currentStats(room, board, index) {
   const turnNow = room?.duel?.turn;
   const live = (t) => t == null || t === true || t === turnNow;
   const set = monster.setStats;
-  if (set && live(set.turn)) {
+  // "during that damage calculation only" (set.battle, card.gainedBattle): while the attack is on.
+  const attackOn = !!(room && room.duel && room.duel.pendingAttack);
+  if (set && live(set.turn) && (!set.battle || attackOn)) {
     for (const k of ['atk', 'def']) {
       if (set[k] == null) continue;
       const by = num(set[k]) - result[k];
@@ -438,6 +440,12 @@ export function currentStats(room, board, index) {
     result.atk += num(forTurn.atk);
     result.def += num(forTurn.def);
     result.changes.push({ name: monster.name, atk: num(forTurn.atk), def: num(forTurn.def), until: 'turn' });
+  }
+  const forBattle = monster.gainedBattle;
+  if (forBattle && attackOn && live(forBattle.turn) && (num(forBattle.atk) || num(forBattle.def))) {
+    result.atk += num(forBattle.atk);
+    result.def += num(forBattle.def);
+    result.changes.push({ name: monster.name, atk: num(forBattle.atk), def: num(forBattle.def), until: 'attack' });
   }
   // "until the end of your opponent's turn" (card.gainedNext): this turn and the next.
   const forNext = monster.gainedNext;

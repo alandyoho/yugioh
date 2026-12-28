@@ -87,10 +87,10 @@ export function damageStepOptions(room, role) {
   // Seen as they are before the attack flips the target: battlingFor shows both face-up.
   const realSelf = room[battle.board].m1[battle.index], realFoe = room[battle.otherBoard].m1[battle.otherIndex];
   const selfCard = realSelf && realSelf.card ? realSelf.card : realSelf, foeCard = realFoe && realFoe.card ? realFoe.card : realFoe;
-  if (!selfCard || selfCard.negated) return [];
+  if (!selfCard || !foeCard) return [];
   const used = (room.duel.pendingAttack && room.duel.pendingAttack.ownEffectsUsed) || [];
   const out = [];
-  parseActions(selfCard).effects.forEach((e, i) => {
+  if (!selfCard.negated) parseActions(selfCard).effects.forEach((e, i) => {
     if (e.trigger !== 'damageStep') return;
     if (e.dsRole === 'attacker' && role !== 'attacker') return;
     if (e.dsRole === 'target' && role === 'attacker') return;
@@ -115,6 +115,59 @@ export function damageStepOptions(room, role) {
       self: { side: 'mine', zone: 'monsters', index: battle.index, id: selfCard.id, card: selfCard, battled: { side: 'theirs', zone: 'monsters', index: battle.otherIndex, id: foeCard.id } },
     });
   });
+  return [...out, ...damageCalcOptions(room, role, battle, selfCard, foeCard, used)];
+}
+// Used during damage calculation (card-actions.js triggerOf 'damageCalc'): Number 62 and Fabled
+// Ashenveil (the battling monster), Hedge Guard and Shien's Squire (in your hand), Shield Warrior (in
+// your graveyard), Advanced Dark (a face-up card on your field). The card has to be where its cost
+// takes it from; self.battling is your monster in the battle, self.battled the other one.
+const ZONE_NOTE = { monsters: 'On your field', spelltraps: 'On your field', hand: 'In your hand', graveyard: 'In your graveyard' };
+function damageCalcZone(card, e) {
+  const t = String(e.text || '');
+  if (/\bfrom your hand\b|\bdiscard this card\b/i.test(t)) return 'hand';
+  if (/\bthis card from your (?:GY|Graveyard)\b/i.test(t)) return 'graveyard';
+  return /monster/i.test(`${card.type || ''}`) && !/Spell|Trap/.test(card.type || '') ? 'monsters' : 'spelltraps';
+}
+function damageCalcOptions(room, role, battle, mineCard, foeCard, used) {
+  const board = room[battle.board];
+  const m = battle.monster, o = battle.other;
+  const atk = (c) => Math.max(0, Number(c.atk) || 0), def = (c) => Math.max(0, Number(c.def) || 0);
+  // "and you would take damage": from the ATK and DEF the battle uses now.
+  const iTakeDamage = role === 'attacker' ? (foeCard.defensePosition ? def(o) > atk(m) : atk(o) > atk(m)) : !mineCard.defensePosition && atk(o) > atk(m);
+  const places = [
+    ...((board.m1 || []).map((slot, index) => ({ zone: 'monsters', index, card: slot && slot.card ? slot.card : slot }))),
+    ...((board.st || []).map((slot, index) => ({ zone: 'spelltraps', index, card: slot && slot.card ? slot.card : slot }))),
+    ...((board.hand || []).map((card, index) => ({ zone: 'hand', index, card }))),
+    ...((board.graveyard || []).map((card, index) => ({ zone: 'graveyard', index, card }))),
+  ].filter((p) => p.card && (p.zone === 'hand' || p.zone === 'graveyard' || (p.card.exists && !p.card.negated && (!p.card.set || (p.zone === 'monsters' && p.index === battle.index)))));
+  const out = [];
+  for (const place of places) {
+    const card = place.card;
+    if (!/damage calculation/i.test(card.desc || '')) continue;
+    parseActions(card).effects.forEach((e, i) => {
+      if (e.trigger !== 'damageCalc') return;
+      if (damageCalcZone(card, e) !== place.zone) return;
+      if (e.dcWho === 'self' && !(place.zone === 'monsters' && place.index === battle.index)) return;
+      if (e.dcRole === 'attacker' && role !== 'attacker') return;
+      if (e.dcRole === 'target' && role === 'attacker') return;
+      const f = e.dcFilter;
+      if (f && f.race && String(mineCard.race || '').toLowerCase() !== f.race.toLowerCase()) return;
+      if (f && f.named && !String(mineCard.name || '').includes(f.named)) return;
+      if (e.dcWouldTakeDamage && !iTakeDamage) return;
+      const usedKey = `${battle.board}:dc:${place.zone}:${place.index}:${card.id}:${i}`;
+      if (used.includes(usedKey)) return;
+      // Gem-Elephant: "this card gains 1000 DEF": for this damage calculation.
+      const effect = { ...e, steps: e.steps.map((st) => (st.do === 'stats' && st.self && !st.until ? { ...st, until: 'attack' } : st)) };
+      out.push({
+        key: `dc:${place.zone}:${place.index}:${card.id}:${i}`, card, from: place.zone === 'monsters' ? 'field' : place.zone === 'spelltraps' ? 'st' : place.zone, index: place.index,
+        note: ZONE_NOTE[place.zone],
+        trick: { battleEffect: true, effect, mandatory: false, usedKey, text: effect.steps.map(describeStep).filter(Boolean).join(' ; ') },
+        self: { side: 'mine', zone: place.zone, index: place.index, id: card.id, card,
+          battled: { side: 'theirs', zone: 'monsters', index: battle.otherIndex, id: foeCard.id },
+          battling: { side: 'mine', zone: 'monsters', index: battle.index, id: mineCard.id } },
+      });
+    });
+  }
   return out;
 }
 // The room field that records a Damage Step effect as used for this battle.

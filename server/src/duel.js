@@ -431,5 +431,18 @@ export function applyDuelRules(previous, next, { now = Date.now(), random = Math
   }
 
   if (lines.length) duel.log = [...(Array.isArray(duel.log) ? duel.log : []), ...lines.map((text) => ({ at: now, text }))].slice(-LOG_LIMIT);
-  return { ...next, duel };
+  // "during that damage calculation only" (card.gainedBattle, setStats.battle: stats.js): over
+  // with the attack.
+  const out = { ...next, duel };
+  if (!duel.pendingAttack) {
+    for (const b of ['hostBoard', 'guestBoard']) {
+      const row = next[b] && Array.isArray(next[b].m1) ? next[b].m1 : null;
+      if (!row) continue;
+      const battleOnly = (c) => c && (c.gainedBattle || (c.setStats && c.setStats.battle));
+      const clean = (c) => { const { gainedBattle, ...rest } = c; return rest.setStats && rest.setStats.battle ? { ...rest, setStats: undefined } : rest; };
+      if (!row.some((slot) => battleOnly(slot && slot.card ? slot.card : slot))) continue;
+      out[b] = { ...next[b], m1: row.map((slot) => (slot && slot.card ? (battleOnly(slot.card) ? { ...slot, card: clean(slot.card) } : slot) : battleOnly(slot) ? clean(slot) : slot)) };
+    }
+  }
+  return out;
 }

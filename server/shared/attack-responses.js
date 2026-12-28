@@ -226,10 +226,26 @@ export function applyResponse({ option, defender, attacker, pending, defenderNam
 }
 
 // Adjusts a battle result (src/utils/battle.js resolveBattle) for the modifiers in play.
+// Effects used during damage calculation (battleModWrite) add, for the attacker's or the
+// defender's side: reflect<Side> (the other player takes the battle damage that side would take:
+// Number 54), noDamage<Side> (Arcana Force XIV - Temperance), safe<Side> (that side's monster isn't
+// destroyed by this battle: Shield Warrior, Hedge Guard).
 export function applyModifiers(battle, modifiers = {}) {
   const r = { ...battle, gainToDefender: 0 };
-  if (modifiers.noDestroy) r.targetDestroyed = false;
+  if (modifiers.noDestroy || modifiers.safeDefender) r.targetDestroyed = false;
+  if (modifiers.safeAttacker) r.attackerDestroyed = false;
   if (modifiers.nutrientZ && r.damageToDefender >= 2000) r.gainToDefender = 4000;
-  if (modifiers.noBattleDamage) r.damageToDefender = 0;
+  if (modifiers.reflectDefender && r.damageToDefender) { r.damageToAttacker = (r.damageToAttacker || 0) + r.damageToDefender; r.damageToDefender = 0; }
+  if (modifiers.reflectAttacker && r.damageToAttacker) { r.damageToDefender = (r.damageToDefender || 0) + r.damageToAttacker; r.damageToAttacker = 0; }
+  if (modifiers.noBattleDamage || modifiers.noDamageDefender) r.damageToDefender = 0;
+  if (modifiers.noDamageAttacker) r.damageToAttacker = 0;
   return r;
+}
+// The write for a battleMod step ("you take no battle damage from that battle"), for the player
+// whose effect it is.
+export function battleModWrite(duel, mod, me) {
+  const pending = duel && duel.pendingAttack;
+  if (!pending) return null;
+  const side = pending.by === me ? 'Attacker' : 'Defender';
+  return { 'duel.pendingAttack.modifiers': { ...(pending.modifiers || {}), [`${mod}${side}`]: true } };
 }

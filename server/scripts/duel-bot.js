@@ -12,7 +12,7 @@
 // the same rules code as the duel screen (card restrictions, card effects). It writes the room the same way the drag-and-drop duel screen
 // does. It stops when the duel is over or the host leaves (room deleted).
 import { faceUpMonsters, summonableCopy } from '../shared/inferno.js';
-import { findResponses, applyResponse, applyModifiers, aimsAtAttacker, aimOf } from '../shared/attack-responses.js';
+import { findResponses, applyResponse, applyModifiers, aimsAtAttacker, aimOf, battleModWrite } from '../shared/attack-responses.js';
 import { needsProblem, withoutOne } from '../shared/card-actions.js';
 import { describeStep, leavesAfterUse, usedAlready, useEntry, triggeredEffects, usedWhileUp, markWhileUp, triggerOf, parseActions } from '../shared/card-actions.js';
 import { findTriggers } from '../shared/triggers.js';
@@ -774,6 +774,12 @@ async function carryOut(card, effect, self, me) {
   if (duel && r.skipDraw) fields['duel.skipDraws'] = skipNextDraw(duel, BOT).skipDraws;
   if (duel && r.atEnd && r.atEnd.length) fields['duel.atEnd'] = [...(duel.atEnd || []).filter((x) => x && x.turn >= duel.turn), ...r.atEnd.map((x) => ({ user: BOT, turn: duel.turn, ...x, source: card.name }))];
   if (duel && r.lockOpponent && r.lockOpponent.length) fields['duel.locks'] = [...(duel.locks || []).filter((l) => l && l.turn >= duel.turn), ...r.lockOpponent.map((st) => opponentLock(duel, st, { opponent: latest.host, source: card.name }))];
+  // Effects used during damage calculation: this battle's result (shared/attack-responses.js).
+  if (duel && duel.pendingAttack && r.battleMods && r.battleMods.length) {
+    let d = duel;
+    for (const mod of r.battleMods) { const w = battleModWrite(d, mod, BOT); if (w) d = { ...d, pendingAttack: { ...d.pendingAttack, modifiers: w['duel.pendingAttack.modifiers'] } }; }
+    fields['duel.pendingAttack.modifiers'] = d.pendingAttack.modifiers;
+  }
   // Krebons, Battle Fader: the attack stops; the Battle Phase ends.
   if (duel && (r.stopAttack || r.endBattle) && duel.pendingAttack) { fields['duel.pendingAttack'] = null; fields['duel.event'] = [fields['duel.event'], { by: BOT, kind: 'stopped' }]; }
   if (duel && r.endBattle && duel.phase === 'battle') fields['duel.phase'] = 'main2';
