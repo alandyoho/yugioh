@@ -333,3 +333,20 @@ test('Damage Step wordings: Sasuke Samurai #4, Ally of Justice Thousand Arms, Re
   assert.equal(dyson.steps.at(-1).do, 'attach');
   assert.ok(dyson.steps.at(-1).pick.battled);
 });
+
+test('Attack rules: attack all once each, no attacks the turn you activate, Armor Exe', async () => {
+  const { rulesOf, attackProblems, attacksAllowed } = await import('../shared/restrictions.js');
+  const { turnLocksOf } = await import('../shared/turn-locks.js');
+  const asura = mon('Asura Priest', 'ann', 'This card can attack all monsters your opponent controls once each.');
+  const foe = mon('Foe', 'bob');
+  const r = room();
+  r.hostBoard.m1[1] = asura; r.guestBoard.m1[2] = foe;
+  assert.equal(attacksAllowed(asura), 5);
+  assert.deepEqual(attackProblems({ attacker: asura, attackerIndex: 1, target: foe, mine: r.hostBoard, theirs: r.guestBoard, turn: 3, duel: { turn: 3, attacks: [] } }), []);
+  assert.equal(attackProblems({ attacker: asura, attackerIndex: 1, target: null, mine: r.hostBoard, theirs: r.guestBoard, turn: 3, duel: { turn: 3, attacks: [1] } }).length, 1, 'not directly after its first attack');
+  assert.equal(attackProblems({ attacker: asura, attackerIndex: 1, target: foe, mine: r.hostBoard, theirs: r.guestBoard, turn: 3, duel: { turn: 3, attacks: [1], battled: { turn: 3, ids: [asura.id, foe.id] } } }).length, 1, 'not the same monster twice');
+  assert.deepEqual(turnLocksOf({ name: 'Destiny HERO - Doom Lord', desc: 'You cannot declare an attack the turn you activate this effect.' }), [{ kind: 'noAttack', when: 'activate' }]);
+  const locked = attackProblems({ attacker: asura, attackerIndex: 1, target: foe, mine: r.hostBoard, theirs: r.guestBoard, turn: 3, duel: { turn: 3, turnPlayer: 'ann', attacks: [], locks: [{ by: 'ann', turn: 3, kind: 'noAttack', source: 'Destiny HERO - Doom Lord' }] } });
+  assert.equal(locked.length, 1);
+  assert.equal(rulesOf({ id: 'exe', desc: 'This card cannot attack in the same turn it is Normal Summoned, Flip Summoned, or Special Summoned.' }).always.cannotAttackTurnSummoned, true);
+});

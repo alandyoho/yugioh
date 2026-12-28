@@ -87,9 +87,14 @@ const kindsOf = (words) => ['spell', 'trap'].filter((k) => new RegExp(k, 'i').te
 const WORDINGS = [
   ['cannotAttack', /^(?:This (?:face-up )?card|This monster) cannot (?:declare an )?attack$/i],
   ['cannotAttackTurnSummoned', /^(?:This card )?(?:cannot|can't) attack (?:during )?the turn (?:it is|it was|this card is|this card was) (?:Normal |Special |Flip )?Summoned$/i],
+  // Armor Exe: "This card cannot attack in the same turn it is Normal Summoned, Flip Summoned, or Special Summoned."
+  ['cannotAttackTurnSummoned', /^This card cannot attack in the same turn it is Normal Summoned, Flip Summoned,? or Special Summoned$/i],
   ['cannotAttackAfterEffect', /^(?:This card cannot (?:declare an )?attack (?:during )?the turn (?:you activate this effect|this effect is activated|you activate this card's effect)|If you activate this effect, this card cannot (?:declare an )?attack (?:during )?this turn)$/i],
   ['cannotAttackDirectly', /^This card cannot attack (?:your opponent )?directly$/i],
   ['canAttackDirectly', /^(?:This card )?can attack (?:your opponent )?directly$/i],
+  // Asura Priest, Berserk Dragon, Ultimate Tyranno: "This card can attack all monsters your opponent
+  // controls once each." (attacksAllowed, attackProblems).
+  ['attacksAllOnce', /^This card can attack all monsters your opponent controls,? once each$/i],
   ['othersCannotAttack', /^Other monsters you control cannot (?:declare an )?attack$/i],
   ['cannotBeAttacked', /^(?:Your opponent cannot target this card for attacks|Your opponent cannot select this card as an attack target|Monsters your opponent controls cannot target this card for attacks|This card cannot be (?:targeted for|selected as an) attacks?(?: target)?)$/i],
   ['indestructibleByBattle', /^(?:This card )?(?:cannot|can't) be destroyed by battle(?: or (?:by )?(?:card effects|Spell\/Trap effects?))?$/i],
@@ -161,7 +166,7 @@ const CONDITIONS = [
   [/^(?:If|While) you control another "([^"]+)" monster, /i, (m) => ({ another: true, named: m[1] })],
   [/^(?:If|While) you control another monster, /i, () => ({ another: true })],
   [/^(?:If|While) you control a face-up Tuner monster, /i, () => ({ tuner: true })],
-  [/^(?:If|While) this card has no Xyz Material, /i, () => ({ noMaterial: true })],
+  [/^(?:If|While) this card has no Xyz Materials?, /i, () => ({ noMaterial: true })],
   [/^While this card is in face-up Defense Position, /i, () => ({ defense: true })],
   [/^While this card is in face-up Attack Position, /i, () => ({ attack: true })],
   [/^While you control a monster, /i, () => ({ anyMonster: true })],
@@ -401,6 +406,15 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
   if (!attacker) return problems;
   const r = inPlay(attacker, { own: mine, other: theirs });
   if (r.cannotAttack) problems.push(`${attacker.name} can't attack.`);
+  // "You cannot declare an attack the turn you activate this effect" (turn-locks.js 'noAttack').
+  const noAttack = duel && duel.turnPlayer ? (duel.locks || []).find((l) => l && l.kind === 'noAttack' && l.turn === (duel.turn ?? turn) && l.by === duel.turnPlayer) : null;
+  if (noAttack) problems.push(`You activated ${noAttack.source || 'a card'} this turn, so you can't declare an attack.`);
+  // Attacking each opponent's monster once: after its first attack, only at a monster it hasn't
+  // battled this turn (duel.battled), never directly.
+  if (r.attacksAllOnce && duel && (duel.attacks || []).includes(attackerIndex)) {
+    if (!target) problems.push(`${attacker.name} can only attack your opponent's monsters after its first attack.`);
+    else if (duel.battled && duel.battled.turn === turn && (duel.battled.ids || []).includes(attacker.id) && (duel.battled.ids || []).includes(target.id)) problems.push(`${attacker.name} has already attacked ${target.name} this turn.`);
+  }
   const equip = equipStopsAttack(attacker, [mine, theirs]);
   if (equip) problems.push(`${equip.name} stops ${attacker.name} attacking.`);
   // Thousand-Eyes Restrict: "Other monsters on the field cannot change their battle positions or attack."
@@ -688,6 +702,7 @@ function ruleText(kind, value, card, turn) {
     case 'cannotAttackTurnSummoned': return card.summonedTurn === turn ? "Can't attack this turn: it was Summoned this turn" : "Can't attack the turn it's Summoned";
     case 'cannotAttackDirectly': return "Can't attack directly";
     case 'canAttackDirectly': return 'Can attack directly';
+    case 'attacksAllOnce': return 'Can attack each of your opponent\'s monsters once';
     case 'othersCannotAttack': return "Your other monsters can't attack";
     case 'cannotBeAttacked': return "Can't be attacked";
     case 'indestructibleByBattle': return "Can't be destroyed by battle";
@@ -810,6 +825,9 @@ export function attacksAllowed(slot, { always = false, turn = null } = {}) {
   if (card.negated) return 1;
   const text = String(card.desc || '');
   if (/This card can make a second attack during each Battle Phase/i.test(text)) return 2;
+  // "can attack all monsters your opponent controls once each": up to one attack on each of them
+  // (attackProblems keeps the rest to monsters it hasn't battled this turn).
+  if (/This card can attack all monsters your opponent controls,? once each/i.test(text)) return 5;
   if (!always && /If this attacking card destroys an opponent's monster by battle: It can make a second attack in a row/i.test(text)) return 2;
   return 1;
 }
