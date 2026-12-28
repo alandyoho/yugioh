@@ -3593,6 +3593,27 @@ export function lpChange(amount, side, boards) {
 }
 // Silent Swordsman LV3/LV5/LV7.
 export const SPELL_SHIELD = /(?:^|\.\s+)Negate your opponent's Spell effects that target this card\./;
+// Freed the Matchless General: "Negate any Spell effects that target this card, and if you do,
+// destroy that Spell Card." Tyrant Dragon, Ancient Gear Engineer: "Negate any Trap effects that
+// target this card (on the field), and if you do, destroy that Trap (Card)." Fushioh Richie: "...
+// negate the activation and effects of all Spell and Trap Cards that target this card and destroy
+// them." What a face-up monster shields itself from: { spell, trap, opponentOnly, destroy }, or null.
+export const SHIELD_SENTENCE = /(?:^|\.\s+)(?:As long as this monster remains face-up on the field, )?(?:Negate (your opponent's|any) (Spell|Trap) effects that target this card(?: on the field)?(?:, and if you do, destroy (?:that|the) (?:Spell|Trap)(?: Card)?)?|negate the activation and effects of all Spell and Trap Cards that target this card and destroy them)\./i;
+// The Archfiends: "When this card is targeted by the effect of a card controlled by your opponent,
+// when resolving the effect, roll a six-sided die. If the result is 3, negate the effect and destroy
+// the opponent's card." Skull Archfiend of Lightning: "Before resolving an opponent's card effect that
+// targets this card, roll a six-sided die, negate the effect if you roll 1, 3, or 6, and if you do,
+// destroy that card." { faces }: the die is rolled as the effect resolves.
+export const DIE_SHIELD = /(?:^|\.\s+)(?:When this card is targeted by the effect of a card controlled by your opponent, when resolving the effect, roll a six-sided die\. If the result is ([\d, or]+), negate the effect and destroy the opponent's card|Before resolving an opponent's card effect that targets this card, roll a six-sided die, negate the effect if you roll ([\d, or]+), and if you do, destroy that card)\./i;
+export function targetShieldOf(card) {
+  if (!card || card.negated || card.set) return null;
+  const die = String(card.desc || '').match(DIE_SHIELD);
+  if (die) return { spell: true, trap: true, monster: true, opponentOnly: true, destroy: true, faces: (die[1] || die[2]).match(/\d/g).map(Number) };
+  const m = String(card.desc || '').match(SHIELD_SENTENCE);
+  if (!m) return null;
+  if (!m[2]) return { spell: true, trap: true, opponentOnly: false, destroy: true };
+  return { spell: /Spell/i.test(m[2]), trap: /Trap/i.test(m[2]), opponentOnly: /opponent/i.test(m[1]), destroy: /destroy/i.test(m[0]) };
+}
 // Cards that stop banishing while face-up (and not negated): [pattern, who it binds, graveyard only].
 // who: 'opponent' (the opponent of the card's controller) or 'both'.
 export const BANISH_LOCKS = [
@@ -3742,12 +3763,39 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
   }
   // Silent Swordsman: "Negate your opponent's Spell effects that target this card." Your Spell's
   // effect does nothing to it (the other picks go ahead).
-  if (step.pick && step.pick.target && self && self.card && /Spell/.test(self.card.type || '') && (picks || []).length) {
-    const shielded = picks.filter((p) => p.side === 'theirs' && p.zone === 'monsters' && SPELL_SHIELD.test((cardIn((theirs.m1 || [])[p.index]) || {}).desc || '') && !(cardIn((theirs.m1 || [])[p.index]) || {}).negated && !(cardIn((theirs.m1 || [])[p.index]) || {}).set);
-    if (shielded.length) {
-      const names = shielded.map((p) => cardIn(theirs.m1[p.index]).name);
-      const rest = applyStep({ mine, theirs, step, picks: picks.filter((p) => !shielded.includes(p)), me, opponent, position, turn, self, boardNames });
-      return { ...rest, replaced: [...(rest.replaced || []), ...names.map((n) => `${n} negates Spell effects that target it.`)] };
+  if (step.pick && step.pick.target && self && self.card && (picks || []).length && !step.cost && !step.shieldsChecked) {
+    const isSpell = /Spell/.test(self.card.type || '');
+    const kind = isSpell ? 'spell' : /Trap/.test(self.card.type || '') ? 'trap' : 'monster';
+    const at = (p) => cardIn(((p.side === 'theirs' ? theirs : mine).m1 || [])[p.index]) || {};
+    const shieldFor = (p) => {
+      if (p.zone !== 'monsters') return null;
+      const c = at(p);
+      if (p.side === 'theirs' && isSpell && SPELL_SHIELD.test(c.desc || '') && !c.negated && !c.set) return { destroy: false, words: 'Spell' };
+      const sh = targetShieldOf(c);
+      if (!sh || !sh[kind] || (sh.opponentOnly && p.side !== 'theirs')) return null;
+      if (sh.faces) {
+        const roll = 1 + Math.floor(Math.random() * 6);
+        return sh.faces.includes(roll) ? { destroy: true, words: '', roll } : { pass: true, roll, name: c.name };
+      }
+      return { destroy: sh.destroy, words: isSpell ? 'Spell' : 'Trap' };
+    };
+    const checked = picks.map((p) => [p, shieldFor(p)]).filter(([, sh]) => sh);
+    const rolledOnly = checked.filter(([, sh]) => sh.pass);
+    const shielded = checked.filter(([, sh]) => !sh.pass);
+    if (checked.length) {
+      const rest = applyStep({ mine, theirs, step: { ...step, shieldsChecked: true }, picks: picks.filter((p) => !shielded.some(([s]) => s === p)), me, opponent, position, turn, self, boardNames });
+      const lines = [...rolledOnly.map(([, sh]) => `${sh.name} rolled a ${sh.roll}: the effect goes ahead.`),
+        ...shielded.map(([p, sh]) => (sh.roll ? `${at(p).name} rolled a ${sh.roll}: it negates the effect and destroys ${self.card.name}.` : `${at(p).name} negates ${sh.words} effects that target it${sh.destroy ? `, and destroys ${self.card.name}` : ''}.`))];
+      // "and if you do, destroy that Spell Card": a Continuous or Equip one left on the field goes.
+      let out = rest;
+      // The Archfiends destroy the opponent's monster too.
+      if (shielded.some(([, sh]) => sh.destroy) && (self.zone === 'spelltraps' || self.zone === 'monsters')) {
+        const row = self.zone === 'spelltraps' ? 'st' : 'm1';
+        const list = [...((out.mine && out.mine[row]) || [])];
+        const i = list.findIndex((slot) => { const c = cardIn(slot); return exists(c) && c.id === self.card.id; });
+        if (i >= 0) { const c = cardIn(list[i]); list[i] = { card: { exists: false } }; out = { ...out, mine: { ...out.mine, [row]: list, graveyard: [...(out.mine.graveyard || []), { ...leaving(c), exists: false, set: false }] } }; }
+      }
+      return { ...out, replaced: [...(out.replaced || []), ...lines] };
     }
   }
   const boards = { mine: copy(mine), theirs: copy(theirs) };
