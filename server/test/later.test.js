@@ -49,3 +49,15 @@ test('End Phase delays on a Summon: Iron Call, Fire Ant Ascator, Madolche Anjell
   assert.equal(sum.endPhase, 'destroy');
   assert.equal(rabbit.effects[0].steps[0].cost, true);
 });
+
+test('"the same number of" uses what the step before moved (Brionac, Delg, Big Wave Small Wave)', async () => {
+  const { withCount, movedNone, MOVED_N } = await import('../shared/card-actions.js');
+  const b = parseActions({ name: 'Brionac, Dragon of the Ice Barrier', type: 'Synchro Monster', desc: 'You can discard any number of cards to the GY, then target the same number of cards your opponent controls; return those cards to the hand. You can only use this effect of "Brionac, Dragon of the Ice Barrier" once per turn.' });
+  const ret = b.effects[0].steps.find((s) => s.pick && s.pick.n === MOVED_N);
+  assert.ok(ret, 'the return step counts the discards');
+  assert.equal(withCount(ret, {}, [], 2).pick.n, 2);
+  assert.equal(movedNone(withCount(ret, {}, [], 0)), true);
+  const delg = parseActions({ name: 'Delg the Dark Monarch', type: 'Effect Monster', desc: 'When this card is Normal or Special Summoned: You can target up to 2 cards in your opponent\'s Graveyard; banish that target(s), then send the same number of cards from the top of their Deck to the Graveyard.' });
+  const mill = delg.effects[0].steps.find((s) => s.do === 'millTheirs');
+  assert.equal(withCount(mill, {}, [], 1).n, 1);
+});

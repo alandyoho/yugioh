@@ -10,7 +10,7 @@
 //     the board is clearly better for it afterwards (valueOf)
 //   - it doesn't look at your face-down cards: a face-down monster is attacked only by a
 //     monster with 1500 or more ATK
-import { parseActions, candidates, applyStep, countOf, levelOf, parseWhich, matchesFilter, counterProblem, withCount, fusionMaterials, tossFor, lpChange } from '../shared/card-actions.js';
+import { parseActions, candidates, applyStep, movedNone, countOf, levelOf, parseWhich, matchesFilter, counterProblem, withCount, fusionMaterials, tossFor, lpChange } from '../shared/card-actions.js';
 import { isSynchroMonster, isTuner, synchroRequirement, isXyzMonster, xyzRequirement } from '../shared/extra-summon.js';
 import { detach } from '../shared/xyz.js';
 import { summonProblems, attackProblems, applyRestrictions, inPlay, attacksAllowed, materialBlock, tributeBlock } from '../shared/restrictions.js';
@@ -249,7 +249,8 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
   let declared = null;
   for (const [stepIndex, written] of effect.steps.entries()) {
     if ((written.coinRight && coinWon === false) || (written.coinWrong && coinWon !== false)) continue;
-    const step = withCount(written, mine, lastPicks, 0, declared, { theirs, self });
+    const step = withCount(written, mine, lastPicks, lastMoved, declared, { theirs, self });
+    if (movedNone(step)) { lastMoved = 0; continue; }
     // "declare 1 Type of monster": the one that most of the opponent's face-up monsters have, and
     // fewest of the bot's.
     if (step.do === 'declare') {

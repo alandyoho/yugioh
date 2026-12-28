@@ -62,7 +62,8 @@ const RACES = ['Aqua', 'Beast-Warrior', 'Beast', 'Dinosaur', 'Divine-Beast', 'Dr
   'Insect', 'Machine', 'Plant', 'Psychic', 'Pyro', 'Reptile', 'Rock', 'Sea Serpent', 'Spellcaster', 'Thunder',
   'Warrior', 'Winged Beast', 'Zombie'];
 const ATTRIBUTES = ['DARK', 'LIGHT', 'EARTH', 'WATER', 'FIRE', 'WIND', 'DIVINE'];
-const NUMBERS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5 };
+// 9 is also the count the reader writes for "the same number of" (MOVED_N).
+const NUMBERS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 9: 9 };
 const SLOTS = [1, 2, 3, 4, 5];
 
 // ---- "for each ...": what to count ----
@@ -1131,6 +1132,9 @@ function plainClause(c, target) {
     return which && !which.all && !which.upTo ? { do: 'move', pick: { from: ['deck'], side: 'mine', filter: which.filter, n: which.n, all: false, upTo: false }, to: 'deck', top: true } : null;
   }
   // Vortex Trooper: "shuffle 2 cards from your hand into the Deck".
+  // Card Destruction-style refreshes (Magical Mallet, Reload, Durendal): "shuffle your entire hand into
+  // the Deck"; the draw after it is "that many" (MOVED_N).
+  if (/^(?:shuffle|return) (?:your entire hand|all cards in your hand) (?:in)?to (?:the|your) Deck$/i.test(c)) return { do: 'move', pick: { from: ['hand'], side: 'mine', filter: { kind: 'card' }, n: 1, all: true, upTo: false }, to: 'deck' };
   if ((m = c.match(/^(?:shuffle|return) (.+?) from your hand (?:in)?to (?:the|your) Deck$/i))) {
     const which = parseWhich(m[1]);
     return which && !which.all && !which.upTo ? { do: 'move', pick: { from: ['hand'], side: 'mine', filter: which.filter, n: which.n, all: false, upTo: false }, to: 'deck' } : null;
@@ -2247,6 +2251,13 @@ function laterSteps(z) {
   const known = LATER_DOES.find(([re]) => re.test(z[3].trim()));
   return known ? known[1].map((k) => ({ ...base, ...k })) : null;
 }
+// "the same number of", "up to the number of cards destroyed by this effect", "equal to the number of
+// monsters removed from play for this effect": written as this count, which withCount replaces with
+// what the step before moved. (No card prints it.)
+export const MOVED_N = 9;
+// A "that many" step (after withCount) whose count came out as 0.
+export const movedNone = (step) => !!step && ((step.pick && step.pick.sameAsMoved && !step.pick.n) || (step.movedCount && !step.n));
+const MOVED_THINGS = "(?:cards?|monsters?|Monster Cards?|Spell\\/Trap Cards?)(?: you)? (?:destroyed|banished|removed from play|sent to the (?:GY|Graveyard)|returned(?: to the hand)?|discarded(?: to the (?:GY|Graveyard))?|Tributed|shuffled into the Deck)(?: (?:by|for) this effect| this way)?";
 // An End Phase part left as the effect's note ("Special Summon that target, but its effects are
 // negated, also destroy it during the End Phase": Iron Call) goes onto the effect's Summon.
 function endDelayFromNote(e) {
@@ -2310,6 +2321,20 @@ function parseActionsRead(card) {
   // the Level change, also the ATK gain (both until the End Phase, or both lasting).
   // Different Dimension Capsule (older wording): "Select 1 card from your Deck and remove it from play face-down."
   text = text.replace(/\bSelect (\d) card from your Deck and (?:remove it from play|banish it) face-down\./g, 'Banish $1 card from your Deck face-down.');
+  // Detonate, Aslla piscu: "Destroy as many X you control as possible" is all of them. Detonate's
+  // ""Kuriboh" and "Kuriboh Tokens"" are the monsters named "Kuriboh".
+  text = text.replace(/\b(Destroy|Banish|Return) as many ("[^"]+") and "[^"]+ Tokens?" (you control|your opponent controls) as possible/g, '$1 all $2 monsters $3')
+    .replace(/\b(Destroy|Banish|Return) as many ([^.,;]+?) (you control|your opponent controls|on the field) as possible/g, '$1 all $2 $3');
+  // Counts from the step before (MOVED_N): "destroy cards your opponent controls, up to the number of
+  // cards destroyed by this effect" (Detonate), "target the same number of cards" (Brionac), "send the
+  // same number of cards from the top of their Deck" (Delg), "Destroy a number of Spell/Trap Cards on
+  // the field equal to the number of monsters removed from play for this effect".
+  text = text
+    .replace(new RegExp(`\\b(destroy|banish|return|send|Special Summon|add|target) ((?:any number of )?[^.,;]+?),? up to the number of ${MOVED_THINGS}`, 'gi'), (all, verb, what) => `${verb} up to ${MOVED_N} ${what.replace(/^any number of /i, '')}`)
+    .replace(new RegExp(`\\b(destroy|banish|return|send|target) a number of ([^.,;]+?) equal to the number of ${MOVED_THINGS}`, 'gi'), (all, verb, what) => `${verb} ${MOVED_N} ${what}`)
+    .replace(/\b(target|send|draw|banish|destroy|return|discard) the same number of (cards?|monsters?)\b(?! (?:you|they) (?:drew|shuffled))/gi, (all, verb, what) => `${verb} ${MOVED_N} ${what}`)
+    .replace(/\bthen draws? the same number of cards(?: (?:they|you) shuffled into the Deck)?/gi, `then draw ${MOVED_N} cards`)
+    .replace(/\bthen draw (?:cards )?equal to the number of cards (?:you )?shuffled(?: into the Deck)?\b/gi, `then draw ${MOVED_N} cards`);
   // Rescue Rabbit: "You can banish this face-up card you control;" is the usual self-banish cost.
   text = text.replace(/\b(You can )?banish this face-up card (?:you control|on the field)(?=;)/g, '$1banish this card');
   text = text.replace(/\b(increase|raise) (its|this card's|that target's) Level by (\d+) and (?:its )?ATK by (\d+)(,? until the End Phase)?/gi,
@@ -3080,7 +3105,7 @@ function describeWhich(pick) {
   if (f.nameOrMaterial) words.push(`"${f.nameOrMaterial}" (or a Fusion Monster that lists it)`);
   if (f.sub) words.push(f.sub);
   const noun = { monster: 'monster', spell: 'Spell', trap: 'Trap', spelltrap: 'Spell/Trap', card: 'card' }[f.kind];
-  const n = pick.all ? 'all' : pick.upTo && pick.n >= 99 ? 'any number of' : pick.upTo ? `up to ${pick.n}` : String(pick.n);
+  const n = pick.all ? 'all' : pick.n === MOVED_N ? (pick.upTo ? 'up to that many' : 'that many') : pick.upTo && pick.n >= 99 ? 'any number of' : pick.upTo ? `up to ${pick.n}` : String(pick.n);
   let s = `${n} ${words.join(' ')}${words.length ? ' ' : ''}${pick.all || pick.n !== 1 ? `${noun}s` : noun}`;
   if (f.normalSummonable) s += ' that can be Normal Summoned/Set';
   if (f.aCounter === true) s += ' with an A-Counter';
@@ -3141,7 +3166,7 @@ function describeStepOnly(step) {
   if (step.do === 'endBattle') return 'End the Battle Phase';
   if (step.do === 'bonusNormal') return `Get 1 more Normal Summon this turn, for a "${step.name}" monster${step.except ? ` other than "${step.except}"` : ''}`;
   if (step.do === 'drawTheirs') return `Your opponent draws ${plural(step.n, 'card')}`;
-  if (step.do === 'millTheirs') return `${step.to === 'banished' ? 'Banish' : 'Send'} the top ${step.n} card${step.n === 1 ? '' : 's'} of your opponent's Deck${step.to === 'banished' ? '' : ' to the graveyard'}${step.per ? ` for each ${step.per.text}` : ''}`;
+  if (step.do === 'millTheirs') return `${step.to === 'banished' ? 'Banish' : 'Send'} the top ${step.n === MOVED_N ? 'that many' : step.n} card${step.n === 1 ? '' : 's'} of your opponent's Deck${step.to === 'banished' ? '' : ' to the graveyard'}${step.per ? ` for each ${step.per.text}` : ''}`;
   const s = describePlain(step);
   if (step.pick && step.pick.notSelf) return `${s}, except this card`;
   return step.pick && step.pick.filter && step.pick.filter.except ? `${s}, except "${step.pick.filter.except}"` : s;
@@ -3218,7 +3243,7 @@ function describeSimple(step) {
     if (step.to === 'hand') return 'Add this card to your hand';
     return 'Send this card to the graveyard';
   }
-  if (step.do === 'draw') return `Draw ${plural(step.n, 'card')}`;
+  if (step.do === 'draw') return step.n === MOVED_N ? 'Draw that many cards' : `Draw ${plural(step.n, 'card')}`;
   if (step.do === 'special') return SPECIAL_FLIPS[step.name] || (SPECIAL_CARDS[step.name] && SPECIAL_CARDS[step.name].text) || step.name;
   if (step.do === 'handTrap') return HAND_TRAPS[step.name] || step.name;
   if (step.do === 'mill') return `Send the top ${plural(step.n, 'card')} of your Deck to the graveyard`;
@@ -4011,6 +4036,10 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
     const before = lastPicks[0];
     step = before ? { ...step, who: before.side === 'theirs' ? 'opponent' : 'me' } : { ...step, who: 'opponent', amount: 0 };
   }
+  // Brionac, Detonate, Delg: "the same number of", "up to the number of cards destroyed by this
+  // effect": as many as the step before moved (the reader wrote MOVED_N for it).
+  if (step && step.pick && step.pick.n === MOVED_N) step = { ...step, pick: { ...step.pick, n: Math.max(0, Number(lastMoved) || 0), sameAsMoved: true } };
+  if (step && ['draw', 'millTheirs', 'drawTheirs', 'mill'].includes(step.do) && step.n === MOVED_N) step = { ...step, n: Math.max(0, Number(lastMoved) || 0), movedCount: true };
   const of = step && step.pick && step.pick.countOf;
   if (!of) return step;
   const yours = ['m1', 'st'].flatMap((row) => ((mine && mine[row]) || []).map(cardIn)).filter((c) => exists(c) && !c.set && matchesFilter(c, of.filter));
