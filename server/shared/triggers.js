@@ -263,7 +263,8 @@ export function findTriggers(before, after, { me, board }) {
       const foe = battled ? (battled.zone === 'monsters' ? on(((after[battled.side === 'mine' ? board : other] || {}).m1 || [])[battled.index]) : ((after[battled.side === 'mine' ? board : other] || {}).graveyard || [])[battled.index]) : null;
       const race = String((foe && foe.race) || '').toLowerCase();
       add(card, 'battled', { zone: at.zone, index: at.index, ...(battled ? { battled } : {}) }, 'battled',
-        (e) => (!e.attacked || id === finished.targetId) && (!e.races || e.races.some((r) => r.toLowerCase() === race))
+        (e) => (!e.attacked || id === finished.targetId) && (!e.attacker || id === finished.attackerId) && (!e.races || e.races.some((r) => r.toLowerCase() === race))
+          && (!e.defense || (at.zone === 'monsters' && !!card.defensePosition)) && (!e.foeEffect || (foe && /Effect/.test(foe.type || '')))
           && (!e.survived || (battled && battled.zone === 'monsters')));
     }
   }
