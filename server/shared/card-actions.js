@@ -951,6 +951,15 @@ function plainClause(c, target) {
     return target && target.from.every((z) => zones.includes(z)) && (target.filter.kind === 'monster' || target.from.every((z) => z === 'monsters'))
       ? { do: 'equipTo', pick: { ...target, target: true }, max1: !!m[1] || (target.n === 1 && !target.upTo && target.from.every((z) => z === 'monsters')) } : null;
   }
+  // The monster this card battled (BATTLED): "Place that monster on the top of the Deck" (Legendary
+  // Jujitsu Master), "Negate the effects of that monster" (Armed Sea Hunter), "That attack target
+  // loses 500 ATK until the end of this turn" (Rocket Warrior).
+  if (/^(?:return|place) ⟦battled⟧ (?:to|on) the top of (?:the|its owner's) Deck$/i.test(c)) return { do: 'move', pick: battledPick(), to: 'deck', top: true };
+  if (/^negate the effects of ⟦battled⟧\s*(?:\(including in the (?:GY|Graveyard)\))?$/i.test(c)) return { do: 'negate', pick: { ...battledPick(), filter: { kind: 'monster', faceUp: true } } };
+  if ((m = c.match(/^⟦battled⟧ (loses|gains) (\d+) (ATK and DEF|ATK|DEF) until the end of (?:this|the) turn$/i))) {
+    const n = Number(m[2]) * (/loses/i.test(m[1]) ? -1 : 1);
+    return { do: 'stats', pick: { ...battledPick(), filter: { kind: 'monster', faceUp: true } }, atk: /ATK/.test(m[3]) ? n : 0, def: /DEF/.test(m[3]) ? n : 0, until: 'turn' };
+  }
   // "return that target to the top of the Deck" (Crystal Beast Cobalt Eagle)
   if ((m = c.match(/^(?:return|place) (?:that target|it|that card|that monster) (?:to|on) the top of (?:the|its owner's|your) Deck$/i))) {
     return target ? { do: 'move', pick: { ...target, target: true }, to: 'deck', top: true } : null;
@@ -1494,7 +1503,7 @@ export function colonTrigger(sentence) {
     .replace(/^((?:When|If) this card inflicts (?:Battle Damage|battle damage) to (?:your opponent's Life Points|your opponent)(?: (?:by|with) a direct attack| by direct attack)?), (?!you can\b)(.)/i, (all, head, c) => `${head}: ${c.toUpperCase()}`).replace(/^((?:When|If) this card is (?:destroyed|sent to the (?:GY|Graveyard))[^,:;"]*?), (?!you can\b)(?=(?:inflict|destroy|draw|special summon|add|target|select|return|send|banish|gain|place|shuffle|take|both|each|your opponent|change)\b)(.)/i, (all, head, c) => `${head}: ${c.toUpperCase()}`);
 }
 // The fields an effect keeps from triggerOf's answer.
-export const triggerFields = (when) => (when ? Object.fromEntries(Object.entries(when).filter(([k, v]) => v && ['trigger', 'watched', 'how', 'tributeRace', 'destroyedThisTurn', 'controlNone', 'theirTurn', 'fromField', 'cause', 'byOpponent', 'fromHand', 'fromDeck', 'direct', 'race', 'phase', 'turn', 'killed', 'battledThisTurn', 'selfNormal', 'summonedThisTurn', 'noNormal', 'attacked', 'races', 'survived', 'onMonster', 'destroyed'].includes(k))) : {});
+export const triggerFields = (when) => (when ? Object.fromEntries(Object.entries(when).filter(([k, v]) => v && ['trigger', 'watched', 'how', 'tributeRace', 'destroyedThisTurn', 'controlNone', 'theirTurn', 'fromField', 'cause', 'byOpponent', 'fromHand', 'fromDeck', 'direct', 'race', 'phase', 'turn', 'killed', 'battledThisTurn', 'selfNormal', 'summonedThisTurn', 'noNormal', 'attacked', 'races', 'survived', 'onMonster', 'destroyed', 'attacker', 'defense', 'foeEffect'].includes(k))) : {});
 // "When this face-up card on the field is sent to the Graveyard (unless it was attacked while
 // face-down and destroyed by battle), you can draw 1 card" (Poison Draw Frog, Vylon Segment,
 // Castle of Dragon Souls): read as "When this card is sent from the field to the Graveyard: ...".
@@ -1560,6 +1569,16 @@ export function triggerOf(sentence) {
     return { trigger: 'battled', ...(m[1] ? { races: [m[1], m[2]].filter(Boolean) } : {}) };
   }
   if (/^At the end of the Damage Step, if an opponent's monster that battled this card is not destroyed:/i.test(s)) return { trigger: 'battled', survived: true };
+  // Blackwing Armor Master, Zanji: "At the end of the Damage Step, if this card attacked (a monster):";
+  // Barbaroid: "After damage calculation, if this card attacked an opponent's monster:"; Rocket
+  // Warrior: "If this card attacks a monster, after damage calculation:".
+  if (/^(?:At the end of the Damage Step|After damage calculation), if this card attacked(?: (?:a|an|an opponent's) monster)?:/i.test(s)
+    || /^(?:If|When) this card attacks (?:a|an|an opponent's) monster, (?:after damage calculation|at the end of the Damage Step):/i.test(s)) return { trigger: 'battled', attacker: true };
+  // Prickle Fairy, Legendary Jujitsu Master: "If this (Defense Position) card battled a monster, at
+  // the end of the Damage Step:"; Neos Wiseman: "At the end of the Damage Step, if this card battled
+  // an opponent's monster:" (above); "After damage calculation, if this card battles an Effect Monster:".
+  if ((m = s.match(/^If this (Defense Position )?card battled (?:a|an|an opponent's) monster, at the end of the Damage Step:/i))) return { trigger: 'battled', ...(m[1] ? { defense: true } : {}) };
+  if (/^After damage calculation, if this card battles an Effect Monster:/i.test(s)) return { trigger: 'battled', foeEffect: true };
   // "When this card declares an attack (on an opponent's monster):" (Vylon Soldier, VWXYZ-Dragon Catapult Cannon).
   if ((m = s.match(/^(?:When|If) this card declares an attack( on an opponent's monster)?:/i))) return { trigger: 'attacks', ...(m[1] ? { onMonster: true } : {}) };
   // An attack being declared: "When this card is targeted for an attack:" (Krebons, Decoy Dragon),
@@ -1944,6 +1963,11 @@ function parseActionsRead(card) {
       .replace(/\bInflict damage equal to (⟦battled⟧'s (?:original )?(?:ATK|DEF)) to your opponent\b/gi, 'Inflict damage to your opponent equal to $1'))
       // Kycoo: "target up to 2 monsters in their Graveyard" (their: your opponent's).
       .replace(/\btheir (GY|Graveyard|hand|Deck)\b/g, "your opponent's $1"));
+  // The newer battle-end forms (triggerOf 'battled' with attacker/defense/foeEffect): Zanji's "the
+  // monster this card attacked", Rocket Warrior's "That attack target", Prickle Fairy's "that monster".
+  text = text.replace(/((?:^|\. |\n)(?:(?:At the end of the Damage Step|After damage calculation), if this card (?:attacked|battled|battles)|(?:If|When) this card attacks (?:a|an|an opponent's) monster, (?:after damage calculation|at the end of the Damage Step)|If this (?:Defense Position )?card battled (?:a|an|an opponent's) monster, at the end of the Damage Step)[^.:]*:[^.]*)/g,
+    (sentence) => (/\btarget\b(?! loses| gains)/i.test(sentence.replace(/\b(?:that|the) attack target\b/gi, '')) ? sentence : sentence
+      .replace(/\b(?:the monster (?:it|this card) (?:battled|attacked)|that attack target|the attack target|that monster|that opponent's monster)\b/gi, BATTLED)));
   // The older cost form: "you can send 1 monster you control to the Graveyard to destroy 1 monster
   // your opponent controls" (Domino Effect), "you can remove from play 2 Beast-Type monsters in your
   // Graveyard to Special Summon this card" (Yellow Baboon): "send ... to the GY; destroy ...".

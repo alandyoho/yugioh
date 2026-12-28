@@ -274,3 +274,17 @@ test('ATK/DEF that count: Buster Blader, Goblin King (not itself), Gren Maju Da 
   assert.equal(currentStats(room, 'hostBoard', 2).atk, 2000);
   assert.equal(currentStats(room, 'hostBoard', 3).def, 800);
 });
+
+test('Battle forms: Steamroid in damage calculation, Zanji at the end of the Damage Step', async () => {
+  const { battleStats } = await import('../shared/stats.js');
+  const A = await import('../shared/card-actions.js');
+  const steam = { id: 's', name: 'Steamroid', type: 'Effect Monster', race: 'Machine', atk: 1800, def: 1800, exists: true, desc: "If this card attacks an opponent's monster, this card gains 500 ATK during the Damage Step only. If this card is attacked by an opponent's monster, this card loses 500 ATK during the Damage Step only." };
+  const foe = { id: 'f', name: 'Foe', type: 'Normal Monster', race: 'Warrior', atk: 1900, def: 0, exists: true };
+  const room = { duel: { turn: 1 }, hostBoard: { m1: [null, steam], st: [] }, guestBoard: { m1: [null, foe], st: [] } };
+  assert.equal(battleStats(room, { attackerBoard: 'hostBoard', attackerIndex: 1, defenderBoard: 'guestBoard', targetIndex: 1 }).attacker.atk, 2300);
+  assert.equal(battleStats(room, { attackerBoard: 'guestBoard', attackerIndex: 1, defenderBoard: 'hostBoard', targetIndex: 1 }).target.atk, 1300);
+  const zanji = A.parseActions({ id: 'z', name: 'Zanji', type: 'Effect Monster', race: 'Warrior', desc: 'At the end of the Damage Step, if this card attacked: Destroy the monster this card attacked.' });
+  assert.equal(zanji.effects[0].trigger, 'battled');
+  assert.equal(zanji.effects[0].attacker, true);
+  assert.equal(zanji.effects[0].steps[0].pick.battled, true);
+});

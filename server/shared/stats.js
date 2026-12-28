@@ -525,6 +525,12 @@ export function parseBattleEffects(card) {
       out.push({ who: 'self', filter: {}, cond: {}, atk: 0, def: 0, mode: 'opponentOriginal' });
     } else if ((m = s.match(/^If this card battles an? (DARK|LIGHT|EARTH|WATER|FIRE|WIND) monster, during damage calculation: This card gains (\d+) ATK during damage calculation only/i))) {
       out.push({ who: 'self', filter: {}, cond: { opponentAttribute: m[1].toUpperCase() }, atk: Number(m[2]), def: 0, mode: 'add' });
+    } else if ((m = s.match(/^If this card (attacks|is attacked by|battles(?: with)?) (?:an opponent's |an? )?(.*?)monster(?:, during damage calculation)?[:,] (?:it|this card) (gains|loses) (\d+) (ATK and DEF|ATK\/DEF|ATK|DEF) during (?:the Damage Step|(?:that )?damage calculation) only/i))) {
+      // Insect Soldiers of the Sky, Cyber Dragon Zwei, Steamroid, Cipher Soldier.
+      const kind = m[2].trim(); const n = Number(m[4]) * (/loses/i.test(m[3]) ? -1 : 1);
+      const atk = /ATK/.test(m[5]) ? n : 0, def = /DEF/.test(m[5]) ? n : 0;
+      const cond = !kind ? {} : /^(DARK|LIGHT|EARTH|WATER|FIRE|WIND|DIVINE)$/i.test(kind) ? { opponentAttribute: kind.toUpperCase() } : { opponentFilter: filterOf(kind) };
+      out.push({ who: 'self', ...(/^attacks/i.test(m[1]) ? { role: 'attacker' } : /^is attacked/i.test(m[1]) ? { role: 'target' } : {}), filter: {}, cond, atk, def, mode: 'add' });
     } else if ((m = s.match(/^When an Xyz Monster battles another monster, that Xyz Monster gains (\d+) ATK & DEF x its Rank, during damage calculation only/i))) {
       out.push({ who: 'battling', filter: { frame: 'xyz' }, cond: {}, atk: Number(m[1]), def: Number(m[1]), mode: 'add', perRank: true });
     } else if ((m = s.match(/^(.+?) monsters gain (\d+) ATK during damage calculation only/i)) && !/\bif\b|\bwhen\b/i.test(m[1])) {
@@ -558,6 +564,8 @@ export function battleStats(room, { attackerBoard, attackerIndex, defenderBoard,
     if (c.targetFilter && !matches(before.target, c.targetFilter)) return;
     if (c.opponentAttribute && other.attribute !== c.opponentAttribute) return;
     if (effect.role === 'attacker' && role !== 'attacker') return;
+    if (effect.role === 'target' && role !== 'target') return;
+    if (c.opponentFilter && !matches(other, c.opponentFilter)) return;
     const card = out[role];
     let atk = 0, def = 0;
     if (effect.mode === 'add') { const k = effect.perRank ? num(me.level) : 1; atk = effect.atk * k; def = effect.def * k; }
