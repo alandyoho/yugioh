@@ -163,6 +163,7 @@ const CONDITIONS = [
   [/^(?:If|While) you control a face-up Tuner monster, /i, () => ({ tuner: true })],
   [/^(?:If|While) this card has no Xyz Material, /i, () => ({ noMaterial: true })],
   [/^While this card is in face-up Defense Position, /i, () => ({ defense: true })],
+  [/^While this card is in face-up Attack Position, /i, () => ({ attack: true })],
   [/^While you control a monster, /i, () => ({ anyMonster: true })],
   [/^While you control "([^"]+)" and your opponent controls no Toon monsters, /i, (m) => ({ all: [{ youControl: m[1] }, { opponentNoToons: true }] })],
   [/^While "([^"]+)" is (?:face-up )?on the field, /i, (m) => ({ fieldHas: m[1] })],
@@ -191,6 +192,7 @@ function conditionText(when) {
   if (when.tuner) return 'while you control a face-up Tuner';
   if (when.noMaterial) return 'while it has no Xyz Material';
   if (when.defense) return 'while it is in face-up Defense Position';
+  if (when.attack) return 'while it is in face-up Attack Position';
   if (when.anyMonster) return 'while you control a monster';
   if (when.fieldHas) return `while "${when.fieldHas}" is on the field`;
   if (when.youControl) return `while you control "${when.youControl}"`;
@@ -219,7 +221,17 @@ export function rulesOf(card) {
   for (const sentence of sentencesOf(card)) {
     // "Cannot be Normal Summoned/Set. Must be Special Summoned ..." and the like.
     // "This card cannot be destroyed by battle, also (and) you take no battle damage ...": two rules.
-    for (const piece of sentence.split(/(?<=Set)\.\s+/).flatMap((p) => p.split(/,\s+(?:also|and)\s+(?=you take no battle damage|your opponent takes any battle damage)/i))) {
+    // Number 13: "● This card cannot be destroyed by battle or by card effects while it has Xyz
+    // Material.": both rules; Number 54: "This face-up Attack Position card cannot be destroyed by
+    // battle." is the Attack Position condition.
+    const pieces = sentence.replace(/^●\s*/, '')
+      .replace(/^This (?:face-up )?(Attack|Defense) Position card (cannot|can't) /i, (x, pos, no) => `While this card is in face-up ${pos} Position, this card ${no} `)
+      .split(/(?<=Set)\.\s+/).flatMap((p) => p.split(/,\s+(?:also|and)\s+(?=you take no battle damage|your opponent takes any battle damage)/i))
+      .flatMap((p) => {
+        const both = p.match(/^(.*?\b(?:cannot|can't) be destroyed by )battle or (?:by )?((?:an |your )?(?:opponent's )?(?:card effects|Spell\/Trap effects?))(.*)$/i);
+        return both ? [`${both[1]}battle${both[3]}`, `${both[1]}${both[2]}${both[3]}`] : [p];
+      });
+    for (const piece of pieces) {
       const text = clean(piece);
       const specials = SPECIAL.map(([re, kind, when, value]) => [text.match(re), kind, when, value]).filter(([m]) => m);
       if (specials.length) {
@@ -286,6 +298,7 @@ function holds(when, card, ctx) {
   if (when.tuner) return monstersOf(own).some((c) => faceUp(c) && /Tuner/.test(c.type || ''));
   if (when.noMaterial) return !((card.xyzMaterials || []).length);
   if (when.defense) return faceUp(card) && !!card.defensePosition;
+  if (when.attack) return faceUp(card) && !card.defensePosition;
   if (when.anyMonster) return monstersOf(own).length > 0;
   if (when.fieldHas) return [own, other].some((b) => faceUpCardsOf(b).some((c) => c.name === when.fieldHas));
   if (when.youControl) return faceUpCardsOf(own).some((c) => c.name === when.youControl);
