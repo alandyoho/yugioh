@@ -49,14 +49,17 @@ export function applyControlEquips(previous, next) {
   for (const board of BOARDS) {
     (out[board].m1 || []).forEach((slot, i) => {
       const monster = cardIn(slot);
-      if (!exists(monster) || monster.controlBy == null) return;
-      const held = (out[board].st || []).some((s) => { const c = cardIn(s); return exists(c) && c.id === monster.controlBy && c.equippedTo && c.equippedTo.id === monster.id; });
+      if (!exists(monster) || (monster.controlBy == null && monster.controlWhile == null)) return;
+      // The Charmers: "while this card is face-up on the field" (card.controlWhile: that card's id).
+      const held = monster.controlWhile != null
+        ? [...(out[board].m1 || []), ...(out[board].st || [])].some((s) => { const c = cardIn(s); return exists(c) && !c.set && c.id === monster.controlWhile; })
+        : (out[board].st || []).some((s) => { const c = cardIn(s); return exists(c) && c.id === monster.controlBy && c.equippedTo && c.equippedTo.id === monster.id; });
       if (held) return;
       const home = otherBoard(board);
       const m1 = [...out[board].m1];
       m1[i] = emptySlot();
       set(board, 'm1', m1);
-      const { controlTaken, controlBy, controlUntil, ...back } = monster;
+      const { controlTaken, controlBy, controlUntil, controlWhile, ...back } = monster;
       const free = SLOTS.find((k) => !exists(cardIn(out[home].m1[k])));
       if (free) { const h = [...out[home].m1]; h[free] = { ...back, exists: true }; set(home, 'm1', h); }
       else set(home, 'graveyard', [...(out[home].graveyard || []), { ...back, exists: false, set: false, defensePosition: false }]);
