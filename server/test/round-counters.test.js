@@ -152,3 +152,47 @@ test('Guardian Baou: a monster it destroys by battle has its graveyard effects n
   const baou = 'Negate the effects of monsters destroyed by battle with this card.';
   assert.equal(findTriggers(before(baou), after(baou), { me: 'a', board: 'hostBoard' }).length, 0, 'not after Guardian Baou');
 });
+
+test('Machine Duplication: Summons only copies with the target\'s name', async () => {
+  const { withCount } = await import('../shared/card-actions.js');
+  const p = parseActions({ id: 9, name: 'Machine Duplication', type: 'Spell Card', race: 'Normal', desc: 'Target 1 Machine monster you control with 500 or less ATK; Special Summon up to 2 monsters from your Deck with the same name as that face-up monster.' });
+  const [choose, summon] = p.effects[0].steps;
+  assert.equal(choose.do, 'choose');
+  assert.equal(choose.pick.filter.atkMax, 500);
+  const step = withCount(summon, { m1: [] }, [{ card: { name: 'Cyber Dragon' } }]);
+  assert.equal(step.pick.filter.named, 'Cyber Dragon');
+  assert.equal(step.pick.filter.exactName, true);
+});
+
+test('Spirit Reaper is destroyed after an effect that targets it resolves', async () => {
+  const { applyStep } = await import('../shared/card-actions.js');
+  const reaper = { id: 'r', name: 'Spirit Reaper', type: 'Effect Monster', exists: true, user: 'b', atk: 300, desc: 'Cannot be destroyed by battle. After resolving a card effect that targets this face-up card, destroy this card.' };
+  const spell = { id: 'x', name: 'Boost', type: 'Spell Card', race: 'Normal', exists: true, user: 'a', desc: '' };
+  const mine = { m1: [null, null, null, null, null, null], st: [null, spell, null, null, null, null], hand: [], graveyard: [] };
+  const theirs = { m1: [null, reaper, null, null, null, null], st: [], hand: [], graveyard: [] };
+  const step = { do: 'position', pick: { from: ['monsters'], side: 'theirs', filter: { kind: 'monster' }, n: 1, target: true }, position: 'defense' };
+  const r = applyStep({ mine, theirs, step, picks: [{ side: 'theirs', zone: 'monsters', index: 1, card: reaper }], me: 'a', opponent: 'b', turn: 3, self: { side: 'mine', zone: 'spelltraps', index: 1, card: spell } });
+  assert.ok(!(r.theirs.m1[1] && (r.theirs.m1[1].exists || (r.theirs.m1[1].card && r.theirs.m1[1].card.exists))), 'Spirit Reaper left the field');
+  assert.ok(r.theirs.graveyard.some((c) => c.id === 'r'));
+});
+
+test('Traptrix Dionaea: the Set Trap is banished in the End Phase of your next turn', async () => {
+  const { applyStep } = await import('../shared/card-actions.js');
+  const { applyEndPhaseRule } = await import('../src/rules.js');
+  const p = parseActions({ id: 7, name: 'Traptrix Dionaea', type: 'Effect Monster', race: 'Plant', desc: 'When this card is Special Summoned: You can target 1 "Hole" Normal Trap Card in your Graveyard; Set that target, but banish it during the End Phase of your next turn if it is still on the field.' });
+  const step = p.effects[0].steps[0];
+  assert.equal(step.to, 'spelltraps');
+  assert.equal(step.endPhase, 'banish');
+  const hole = { id: 'h', name: 'Trap Hole', type: 'Trap Card', race: 'Normal', user: 'a' };
+  const mine = { m1: [null, null, null, null, null, null], st: [null, null, null, null, null, null], hand: [], graveyard: [hole], banishedZone: [] };
+  const r = applyStep({ mine, theirs: { m1: [], st: [], hand: [], graveyard: [] }, step, picks: [{ side: 'mine', zone: 'graveyard', index: 0, card: hole }], me: 'a', opponent: 'b', turn: 3 });
+  const zone = r.mine.st.findIndex((s) => s && s.exists);
+  assert.ok(zone > 0 && r.mine.st[zone].set);
+  assert.equal(r.mine.st[zone].endPhaseGo.turn, 5);
+  const room = (phase, turn) => ({ host: 'a', opponent: 'b', hostBoard: { ...r.mine, m1: [null, null, null, null, null, null] }, guestBoard: { m1: [], st: [], hand: [], graveyard: [], banishedZone: [] }, duel: { turn, turnPlayer: 'a', phase } });
+  const early = applyEndPhaseRule(room('main1', 3), room('end', 3));
+  assert.ok(early.hostBoard.st[zone].exists, 'still there at the end of this turn');
+  const later = applyEndPhaseRule(room('main1', 5), room('end', 5));
+  assert.ok(!(later.hostBoard.st[zone] && (later.hostBoard.st[zone].exists || (later.hostBoard.st[zone].card && later.hostBoard.st[zone].card.exists))), 'gone in the End Phase of your next turn');
+  assert.ok(later.hostBoard.banishedZone.some((c) => c.id === 'h'));
+});

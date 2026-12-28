@@ -663,6 +663,15 @@ function clause(raw, target) {
     const step = clause(same[1], target);
     return step && !Array.isArray(step) && step.pick ? { ...step, ifDone: true, pick: { ...step.pick, attributeOfLast: true } } : null;
   }
+  // Machine Duplication: "Special Summon up to 2 monsters from your Deck with the same name as that
+  // face-up monster": only that name (pick.nameOfLast, the card targeted before).
+  const sameNm = c.match(/^(special summon (?:up to )?\d monsters? from your (?:deck|hand|graveyard|gy)(?:(?:,| or) (?:deck|hand|graveyard|gy))*) with the same name as (?:that face-up monster|that target|that monster|the target)$/i);
+  if (sameNm) {
+    const step = clause(sameNm[1], target);
+    if (!step || Array.isArray(step) || !step.pick) return null;
+    const summon = { ...step, pick: { ...step.pick, nameOfLast: true } };
+    return target ? [{ do: 'choose', pick: { ...target, target: true } }, summon] : summon;
+  }
   // Hero Blast: "then if your opponent controls any monsters with ATK less than or equal to that
   // target's ATK, destroy 1 of them": 1 of theirs with ATK up to the card chosen before
   // (pick.atkOfLast, worked out by withCount); with none, nothing happens.
@@ -1161,6 +1170,10 @@ function plainClause(c, target) {
     return { do: 'move', pick: { from: ['monsters'], side: 'theirs', filter: { kind: 'monster', faceUp: true, extreme: { way: m[1].toLowerCase(), stat: m[2].toLowerCase() } }, n: 1, all: false, upTo: false }, to: 'graveyard', destroy: true };
   }
   // "then you can Set 1 Spell/Trap from your hand" (Dust Tornado).
+  // Traptrix Dionaea: "target 1 "Hole" Normal Trap Card in your Graveyard; Set that target".
+  if (/^Set (?:that target|it|that card)$/i.test(c)) {
+    return target && target.side === 'mine' && target.from.every((z) => z === 'graveyard' || z === 'banished') && target.filter && ['spell', 'trap', 'spelltrap'].includes(target.filter.kind) ? { do: 'move', pick: { ...target, target: true }, to: 'spelltraps' } : null;
+  }
   // Alchemic Magician: "Set 1 Spell Card from your Deck" (into your Spell & Trap Zone, face-down).
   if ((m = c.match(/^Set 1 (Spell\/Trap|Spell|Trap)(?: Card)? from your (hand|Deck)$/i))) {
     const kind = m[1] === 'Spell' ? 'spell' : m[1] === 'Trap' ? 'trap' : 'spelltrap';
@@ -1374,6 +1387,9 @@ function plainClause(c, target) {
   // Daigusto Phoenix: "this turn, it can attack twice during each Battle Phase" (card.attackTwiceTurn,
   // read by attacksAllowed in restrictions.js).
   // Kachi Kochi Dragon: "this card can make a second attack in a row" (the same: one more attack).
+  // Trident Dragion: "for each destroyed card, this card gains 1 additional attack during each
+  // Battle Phase this turn" (step.extraOfLast: as many more attacks as cards the step before moved).
+  if (/^for each (?:destroyed card|card destroyed), this card gains 1 additional attack during each Battle Phase this turn$/i.test(c)) return { do: 'attackTwice', pick: selfPick('this card'), extraOfLast: true };
   if (/^(?:this turn, )?this card can (?:attack twice|make a second attack(?: in a row)?)(?: during each Battle Phase)?(?: this turn)?$/i.test(c)) return { do: 'attackTwice', pick: selfPick('this card') };
   if (/^(?:this turn, )?(?:it|that target|that monster) can (?:attack twice|make a second attack) during each Battle Phase(?: this turn)?$/i.test(c)) {
     return target && target.from.every((z) => z === 'monsters') ? { do: 'attackTwice', pick: { ...target, target: true, filter: { ...target.filter, faceUp: true } } } : null;
@@ -2351,7 +2367,7 @@ export const isNegated = (card) => !!(card && card.negated && card.exists);
 // "(but|also) destroy it during the End Phase (of this turn | of your next turn)", "send it to the
 // GY during the End Phase", "Destroy it during your End Phase": the summoned monster leaves then
 // (card.endPhaseGo, server/src/rules.js). [1] the verb, [2] "next turn".
-export const END_DELAY = /^(?:but |also |and )?(destroy|banish|shuffle|return|send) (?:it|them|that monster|those monsters|that target|those targets)(?: to (?:the|its owner's|your) hand| into the (?:Main )?Deck| to the (?:GY|Graveyard))? during (?:the|your) End Phase(?: of this turn| this turn|( of your next turn))?\.?$/i;
+export const END_DELAY = /^(?:but |also |and )?(destroy|banish|shuffle|return|send) (?:it|them|that monster|those monsters|that target|those targets)(?: to (?:the|its owner's|your) hand| into the (?:Main )?Deck| to the (?:GY|Graveyard))? during (?:the|your) End Phase(?: of this turn| this turn|( of your next turn))?(?: if it is still on the field)?\.?$/i;
 // "During your (opponent's) 2nd Standby Phase after (this card's) activation, <what>" and Doom Lord's
 // "The banished monster returns to the opponent's side of the field, in the same battle position,
 // during your 2nd Standby Phase after activation."
@@ -3102,7 +3118,8 @@ function parseActionsRead(card) {
       if (n < costClauses) for (const one of got.slice(before)) if (one.do === 'move' && one.pick && one.pick.side === 'mine' && !one.pick.target) one.cost = true;
     }
     if (ok && got.length && endGo) {
-      const summon = [...got].reverse().find((st) => st.to === 'field');
+      // Traptrix Dionaea: a card Set by the effect goes too (st.to 'spelltraps').
+      const summon = [...got].reverse().find((st) => st.to === 'field' || st.to === 'spelltraps');
       if (summon) { summon.endPhase = endGo; if (endNext) summon.endPhaseTurn = 'yourNext'; } else ok = false;
     }
     if (ok && got.length && banishOnLeave) {
@@ -3315,6 +3332,7 @@ function describeWhich(pick) {
 const ZONE_WORDS = { deck: 'Deck', extraDeck: 'Extra Deck', hand: 'hand', graveyard: 'graveyard', banished: 'banished cards', monsters: 'field', spelltraps: 'field' };
 function describeFrom(pick) {
   if (pick.battled || pick.attacker || pick.battling || pick.equipped) return '';
+  if (pick.nameOfLast) return `${describeFrom({ ...pick, nameOfLast: false })} with the same name as the target`;
   if (pick.attributeOfLast) return `${describeFrom({ ...pick, attributeOfLast: false })} with the same Attribute as the sent monster`;
   // Hero Blast: after where it is.
   if (pick.atkOfLast) return `${describeFrom({ ...pick, atkOfLast: false })} with ATK up to that card's`;
@@ -3430,6 +3448,7 @@ function describeSimple(step) {
   if (step.do === 'unionUnequip') return 'Unequip this card and Special Summon it';
   if (step.pick && step.pick.self && step.do === 'position' && step.to !== 'other') return `Change this card to ${{ set: 'face-down Defense', defense: 'Defense', attack: 'Attack' }[step.to]} Position`;
   if (step.pick && step.pick.self) {
+    if (step.do === 'attackTwice' && step.extraOfLast) return 'This card can attack once more this turn for each card destroyed';
     if (step.do === 'attackTwice') return 'This card can attack once more this turn';
     if (step.do === 'position') return step.to === 'other' ? "Change this card's battle position" : `Change this card to ${{ set: 'face-down Defense', defense: 'Defense', attack: 'Attack' }[step.to] || step.to} Position`;
     if (step.do === 'attackDirect') return 'This card can attack directly this turn';
@@ -3618,6 +3637,8 @@ export const SHIELD_SENTENCE = /(?:^|\.\s+)(?:As long as this monster remains fa
 // targets this card, roll a six-sided die, negate the effect if you roll 1, 3, or 6, and if you do,
 // destroy that card." { faces }: the die is rolled as the effect resolves.
 export const DIE_SHIELD = /(?:^|\.\s+)(?:When this card is targeted by the effect of a card controlled by your opponent, when resolving the effect, roll a six-sided die\. If the result is ([\d, or]+), negate the effect and destroy the opponent's card|Before resolving an opponent's card effect that targets this card, roll a six-sided die, negate the effect if you roll ([\d, or]+), and if you do, destroy that card)\./i;
+// Spirit Reaper: "After resolving a card effect that targets this face-up card, destroy this card."
+export const TARGET_FRAGILE = /(?:^|\.\s+)After resolving a card effect that targets this (?:face-up )?card, destroy this card\./i;
 export function targetShieldOf(card) {
   if (!card || card.negated || card.set) return null;
   const die = String(card.desc || '').match(DIE_SHIELD);
@@ -3667,7 +3688,7 @@ const UNTIMED_IF = /^If (?:this card is in your (?:hand|GY|Graveyard|Spell & Tra
 // Field Barrier face-up and not negated on either field.
 export const FIELD_BARRIER = /^Field Spell Cards on the field cannot be destroyed\.?$/i;
 const FIELD_BARRIER_UP = (boards) => ['mine', 'theirs'].some((side) => ((boards[side] && boards[side].st) || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && /(?:^|\.\s+)Field Spell Cards on the field cannot be destroyed\./.test(c.desc || '')));
-export const FIELD_ONLY = ['noDirectTurn', 'gainedBattle', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
+export const FIELD_ONLY = ['noDirectTurn', 'gainedBattle', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
 const leaving = (card) => {
   const out = { ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 };
   delete out.equippedTo; delete out.setTurn; delete out.xyzMaterials; delete out.controlTaken; delete out.destroyedTurn;
@@ -3795,7 +3816,8 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
     const checked = picks.map((p) => [p, shieldFor(p)]).filter(([, sh]) => sh);
     const rolledOnly = checked.filter(([, sh]) => sh.pass);
     const shielded = checked.filter(([, sh]) => !sh.pass);
-    if (checked.length) {
+    const fragile = picks.filter((p) => p.zone === 'monsters' && !shielded.some(([s]) => s === p) && (() => { const c = at(p); return exists(c) && !c.negated && !c.set && TARGET_FRAGILE.test(c.desc || ''); })());
+    if (checked.length || fragile.length) {
       const rest = applyStep({ mine, theirs, step: { ...step, shieldsChecked: true }, picks: picks.filter((p) => !shielded.some(([s]) => s === p)), me, opponent, position, turn, self, boardNames });
       const lines = [...rolledOnly.map(([, sh]) => `${sh.name} rolled a ${sh.roll}: the effect goes ahead.`),
         ...shielded.map(([p, sh]) => (sh.roll ? `${at(p).name} rolled a ${sh.roll}: it negates the effect and destroys ${self.card.name}.` : `${at(p).name} negates ${sh.words} effects that target it${sh.destroy ? `, and destroys ${self.card.name}` : ''}.`))];
@@ -3807,6 +3829,17 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
         const list = [...((out.mine && out.mine[row]) || [])];
         const i = list.findIndex((slot) => { const c = cardIn(slot); return exists(c) && c.id === self.card.id; });
         if (i >= 0) { const c = cardIn(list[i]); list[i] = { card: { exists: false } }; out = { ...out, mine: { ...out.mine, [row]: list, graveyard: [...(out.mine.graveyard || []), { ...leaving(c), exists: false, set: false }] } }; }
+      }
+      // Spirit Reaper: destroyed once the effect has resolved, if it is still on the field.
+      for (const p of fragile) {
+        const side = p.side === 'theirs' ? 'theirs' : 'mine';
+        const b = out[side];
+        const i = ((b && b.m1) || []).findIndex((slot) => { const c = cardIn(slot); return exists(c) && c.id === p.card.id; });
+        if (i < 0) continue;
+        const c = cardIn(b.m1[i]);
+        const m1 = [...b.m1]; m1[i] = { card: { defenseMode: false, exists: false } };
+        out = { ...out, [side]: { ...b, m1, graveyard: [...(b.graveyard || []), { ...leaving(c), exists: false, set: false, destroyedTurn: turn != null ? turn : true }] } };
+        lines.push(`${c.name} is destroyed: it was targeted.`);
       }
       return { ...out, replaced: [...(out.replaced || []), ...lines] };
     }
@@ -4109,7 +4142,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       }
       if (step.do === 'attackTwice') {
         if (here.set || p.zone !== 'monsters') continue;
-        row[p.index] = { ...here, attackTwiceTurn: turn || true };
+        row[p.index] = { ...here, attackTwiceTurn: turn || true, ...(step.extraOfLast ? { attackExtra: Math.max(1, Number(step.extra) || 1) } : {}) };
         result.moved++;
         continue;
       }
@@ -4202,7 +4235,8 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       // Set face-down in your Spell & Trap Zone (no room: it stays in your hand).
       const zone = [1, 2, 3, 4, 5].find((i) => !exists(cardIn(boards.mine.st[i])));
       if (!zone) { boards[owner].hand.push(leaving(card)); continue; }
-      boards.mine.st[zone] = { ...leaving(card), exists: true, set: true, ...(turn ? { setTurn: turn } : {}), user: card.user || me };
+      boards.mine.st[zone] = { ...leaving(card), exists: true, set: true, ...(turn ? { setTurn: turn } : {}), user: card.user || me,
+        ...(step.endPhase && turn ? { endPhaseGo: { kind: step.endPhase, turn: step.endPhaseTurn === 'yourNext' ? turn + 2 : turn } } : {}) };
     }
     else if (step.to === 'field' && step.give) {
       // Shien's Spy: your monster goes to your opponent's field until the End Phase.
@@ -4284,6 +4318,11 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   if (step && step.pick && step.pick.attributeOfLast) {
     const before = lastPicks[0] && lastPicks[0].card;
     step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, attribute: (before && before.attribute) || 'none' } } };
+  }
+  if (step && step.extraOfLast) step = { ...step, extra: Number(lastMoved) || 0 };
+  if (step && step.pick && step.pick.nameOfLast) {
+    const before = lastPicks[0] && lastPicks[0].card;
+    step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, named: (before && before.name) || '(none)', exactName: true } } };
   }
   if (step && step.pick && step.pick.atkBelowBattled) {
     const b = self && self.battled;

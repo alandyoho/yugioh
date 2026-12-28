@@ -505,6 +505,25 @@ export function applyEndPhaseRule(previous, next) {
         lines.push(`${card.name} went to the graveyard: it was Summoned this turn.`);
       });
     }
+    // Set by an effect "but banish it during the End Phase of your next turn" (Traptrix Dionaea):
+    // a card in the Spell & Trap Zone marked card.endPhaseGo goes now, face-down or not.
+    for (const board of BOARDS) {
+      const row = out[board] && out[board].st;
+      if (!Array.isArray(row)) continue;
+      row.forEach((slot, i) => {
+        const card = cardIn(slot);
+        if (!card || !card.exists || !card.endPhaseGo || card.endPhaseGo.turn !== ending.turn) return;
+        const owner = boardOf(card.user, board);
+        const go = card.endPhaseGo;
+        const { endPhaseGo, ...rest } = strip(card);
+        const off = { ...rest, exists: false, set: false, defensePosition: false };
+        const st = [...out[board].st]; st[i] = { card: { exists: false } };
+        out = { ...out, [board]: { ...out[board], st } };
+        const pile = go.kind === 'banish' ? 'banishedZone' : go.kind === 'hand' ? 'hand' : 'graveyard';
+        out = { ...out, [owner]: { ...out[owner], [pile]: [...(out[owner][pile] || []), off] } };
+        lines.push(`${card.name} was ${{ destroy: 'destroyed', banish: 'banished', hand: 'returned to the hand', send: 'sent to the graveyard' }[go.kind] || 'sent to the graveyard'} (End Phase).`);
+      });
+    }
     // "until the End Phase": Level changes (Hieratic Dragon of Eset) end now.
     for (const board of BOARDS) {
       const row = out[board] && out[board].m1;
