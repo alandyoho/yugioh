@@ -841,6 +841,12 @@ function plainClause(c, target) {
   if (/^take damage equal to half the total ATK of the destroyed monsters$/i.test(c)) return { do: 'lp', who: 'me', amount: 0, equalTo: 'atk', sign: -1, ofAll: true, half: true };
   if ((m = c.match(/^toss ⟦coin:(\d+):(\d+)⟧$/i))) return { do: 'coin', times: Number(m[1]), atLeast: Number(m[2]) };
   if ((m = c.match(/^toss ⟦die:([\d,]+)⟧$/))) return { do: 'die', unless: m[1].split(',').map(Number) };
+  if (/^roll ⟦die⟧$/i.test(c)) return { do: 'die', unless: [] };
+  if ((m = c.match(/^⟦on ([\d,]+)⟧$/))) return { do: 'rollIs', faces: m[1].split(',').map(Number) };
+  // Blind Destruction: "destroy all monsters on the field with the same Level as the number rolled"
+  // (pick.levelOfRemoved: the count the step before reported, here the die).
+  { const lv = c.match(/^(destroy|banish|special summon|add) (.+?),? (?:with the same Level as the number rolled|whose Level is equal to the (?:number rolled|result))( from .+)?$/i);
+    if (lv) { const st = clause(`${lv[1]} ${lv[2]}${lv[3] || ''}`, target); return st && !Array.isArray(st) && st.pick ? { ...st, pick: { ...st.pick, levelOfRemoved: true } } : null; } }
   // "detach 1 material from this card" (an Xyz Monster's cost)
   if ((m = c.match(new RegExp(`^detach ${COUNT} (?:Xyz )?materials? from this card$`, 'i')))) return { do: 'detach', n: NUMBERS[m[1].toLowerCase()], cost: true };
   // Xyz Energy: "Detach 1 Xyz Material you control": from any Xyz Monster of yours.
@@ -2175,10 +2181,10 @@ export function tossFor(step, random = Math.random) {
   if (step.do === 'coin') {
     const heads = Array.from({ length: step.times }, () => random() < 0.5);
     const n = heads.filter(Boolean).length;
-    return { ok: n >= step.atLeast, result: step.times === 1 ? (n ? 'Heads' : 'Tails') : `${n} of ${step.times} heads` };
+    return { ok: n >= step.atLeast, count: n, result: step.times === 1 ? (n ? 'Heads' : 'Tails') : `${n} of ${step.times} heads` };
   }
   const roll = 1 + Math.floor(random() * 6);
-  return { ok: !step.unless.includes(roll), result: `Rolled a ${roll}` };
+  return { ok: !step.unless.includes(roll), count: roll, roll, result: `Rolled a ${roll}` };
 }
 export const describeStep = (...args) => describeStepText(...args).replace(/ {2,}/g, ' ').replace(/ ([,.])/g, '$1')
   .replace(/(\S+ )⟦declared⟧ (monsters?)\b/g, (all, before, mons) => `${before}${mons} of the declared ${args[0] && args[0].pick && args[0].pick.filter && args[0].pick.filter.attribute === DECLARED ? 'Attribute' : 'Type'}`).trim();
@@ -2191,8 +2197,9 @@ function describeStepText(step) {
     s += step.do === 'position' ? `, and its ${which} becomes ${n}${step.zero.thisTurn ? ' until the end of this turn' : ''}` : `, with ${n} ${which}`;
   }
   if (step && step.untilEndPhase && !step.noAttack) s += ' until the End Phase';
+  if (step && step.ifRoll && s) s = `On a ${step.ifRoll.length > 1 ? `${step.ifRoll.slice(0, -1).join(', ')} or ${step.ifRoll[step.ifRoll.length - 1]}` : step.ifRoll[0]}: ${s}`;
   if (step && step.pick && step.pick.countOf) s = `${s.replace(/\bup to \d+ /, '')}, up to the number of ${step.pick.countOf.text} you control`;
-  if (step && step.pick && step.pick.levelOfRemoved) s += ' whose Level equals the number of counters removed';
+  if (step && step.pick && step.pick.levelOfRemoved) s += step.ifRoll ? ' whose Level equals the number rolled' : ' whose Level equals the number of counters removed';
   if (step && step.pick && step.pick.levelMaxOf) s += `, whose Level is at most the number of ${step.pick.levelMaxOf.text}`;
   const many = step && step.pick && (step.pick.n > 1 || step.pick.upTo || step.pick.all);
   if (step && step.negateSummoned) s += `, with ${many ? 'their' : 'its'} effects negated`;
@@ -2250,6 +2257,21 @@ function laterSteps(z) {
   if (!z[3]) return [{ ...base, kind: 'toField' }];
   const known = LATER_DOES.find(([re]) => re.test(z[3].trim()));
   return known ? known[1].map((k) => ({ ...base, ...k })) : null;
+}
+// The faces a die result names: "1-5", "1 or 2", "3, 4 or 5", "1, 3, or 6", "6".
+const facesOf = (t) => { const r = String(t).match(/^(\d)-(\d)$/); if (r) return Array.from({ length: Number(r[2]) - Number(r[1]) + 1 }, (_, i) => Number(r[1]) + i); const all = String(t).match(/\d/g); return all ? all.map(Number) : []; };
+const FACES = '(\\d-\\d|\\d(?:,? (?:or )?\\d)*(?:,? or \\d)?)';
+function rollResults(text) {
+  return text
+    // "Roll a six-sided die. If the result is 1-5, A. If it is 6, B."
+    .replace(new RegExp(`\\b(roll|Roll) a six-sided die\\.((?:\\s*If (?:the result is|it is|you roll(?: a)?) ${FACES}, [^.]+\\.)+)`, 'g'), (all, verb, parts) =>
+      `${verb} ⟦die⟧; ${[...parts.matchAll(new RegExp(`If (?:the result is|it is|you roll(?: a)?) ${FACES}, ([^.]+)\\.`, 'g'))].map((p) => `⟦on ${facesOf(p[1]).join(',')}⟧; ${p[2]}`).join('; ')}.`)
+    // Dark Master - Zorc: "roll a six-sided die, then A if you roll 1 or 2, B if you roll 3, 4 or 5, or C if you roll 6."
+    .replace(new RegExp(`\\broll a six-sided die, then ((?:(?:or )?[^.,]+? if you roll ${FACES},? )*(?:or )?[^.,]+? if you roll ${FACES})\\.`, 'gi'), (all, parts) =>
+      `roll ⟦die⟧; ${[...parts.matchAll(new RegExp(`(?:^|,? )(?:or )?([^.,]+?) if you roll ${FACES}`, 'g'))].map((p) => `⟦on ${facesOf(p[2]).join(',')}⟧; ${p[1].replace(/^or /, '')}`).join('; ')}.`)
+    // Number 85: Crazy Box: "roll a six-sided die and apply the result. 1: A. 2: B. ... 6: F."
+    .replace(/\broll a six-sided die and apply the result\.((?:\s*\d: [^.]+\.)+)/gi, (all, parts) =>
+      `roll ⟦die⟧; ${[...parts.matchAll(/(\d): ([^.]+)\./g)].map((p) => `⟦on ${p[1]}⟧; ${p[2]}`).join('; ')}.`);
 }
 // "the same number of", "up to the number of cards destroyed by this effect", "equal to the number of
 // monsters removed from play for this effect": written as this count, which withCount replaces with
@@ -2398,13 +2420,20 @@ function parseActionsRead(card) {
     // sentence each): Heads is the coin's right branch, Tails its wrong one.
     .replace(/\btoss a coin(?: and (?:gain|apply) the appropriate effect)?\s*[:.]\s*●\s*Heads:\s*([^.●]+)\.\s*●\s*Tails:\s*([^.●]+)\.?(?=\s*(?:$|[A-Z]))/gi,
       (all, heads, tails) => `toss ⟦coin:1:1⟧; ${heads}; ⟦wrong⟧; ${tails}.`)
-    .replace(/\btoss a coin and call (?:it|heads or tails)\.\s*If you call it right,\s*/gi, 'toss ⟦coin:1:1⟧; ')
+    .replace(/\b(t)oss a coin and call (?:it|heads or tails)\.\s*If you call it right,\s*/gi, (all, t) => `${t}oss ⟦coin:1:1⟧; `)
     .replace(/\btoss a coin (\d|twice|three times)(?: times)?,? and (destroy (?:it|that target|them))(?: if at least (\d) of the results are heads)/gi,
       (all, n, act, k) => `toss ⟦coin:${({ twice: 2, 'three times': 3 })[n] || n}:${k}⟧; ${act}`)
     .replace(/\btoss a coin (\d|twice|three times)(?: times)?,? and if the result is (\d) Heads,\s*/gi,
       (all, n, k) => `toss ⟦coin:${({ twice: 2, 'three times': 3 })[n] || n}:${k}⟧; `)
     .replace(/\broll a six-sided die,? and (destroy (?:it|that target)) unless you roll a (\d)(?: or (\d))?/gi,
       (all, act, a, b) => `toss ⟦die:${[a, b].filter(Boolean).join(',')}⟧; ${act}`);
+  // Die results (Blind Destruction, Dark Master - Zorc, Number 85: Crazy Box): the roll, then each
+  // result's part marked with its faces (⟦roll⟧ / ⟦on N,M⟧; the steps after a mark run only on those).
+  text = rollResults(text).replace(/\bLevel (\d+) and (higher|lower)\b/g, 'Level $1 or $2');
+  // Gatling Dragon: "toss a coin 3 times and destroy as many monsters on the field as possible, but not
+  // more than the number of heads": up to as many as the heads (the toss reports them, MOVED_N).
+  text = text.replace(/\btoss a coin (\d|twice|three times)(?: times)? and destroy as many (monsters|cards) on the field as possible, but not more than the number of heads/gi,
+    (all, n, what) => `toss ⟦coin:${({ twice: 2, 'three times': 3 })[n] || n}:0⟧; destroy up to ${MOVED_N} ${what} on the field`);
   text = text.replace(/\(from your (hand|GY|Graveyard)(?: or (?:GY|Graveyard|hand))?\)/gi, (m) => ` ⟨${/hand/i.test(m) ? 'hand' : ''}${/GY|Graveyard/i.test(m) ? 'gy' : ''}⟩ `)
     .replace(/\([^)]*\)/g, ' ').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim();
   // The older wording of a trigger, with a comma ("When this card is flipped face-up, select 1 card
@@ -3065,6 +3094,12 @@ function parseActionsRead(card) {
     if (coin < 0 || coin > w) { e.steps.splice(w, 1); continue; }
     e.steps = e.steps.flatMap((st, i) => (i === w ? [] : i === coin ? [{ ...st, wrong: true }] : i > coin && i < w ? [{ ...st, coinRight: true }] : i > w ? [{ ...st, coinWrong: true }] : [st]));
   }
+  // Die results: the steps after ⟦on 1,2⟧ (to the next mark) run only on those faces (step.ifRoll).
+  for (const e of effects) {
+    if (!e.steps.some((st) => st.do === 'rollIs')) continue;
+    let faces = null;
+    e.steps = e.steps.flatMap((st) => { if (st.do === 'rollIs') { faces = st.faces; return []; } return faces ? [{ ...st, ifRoll: faces }] : [st]; });
+  }
   const result = { effects, steps: effects.flatMap((e) => e.steps), left };
   cache.set(key, result);
   return result;
@@ -3148,6 +3183,7 @@ function describeStepOnly(step) {
   if (step.do === 'battleMod') return step.mod === 'noDamage' ? 'You take no battle damage from this battle' : step.mod === 'safe' ? 'Your monsters cannot be destroyed by this battle' : 'Your opponent takes the battle damage you would have taken from this battle';
   if (step.do === 'atEnd') return step.kind === 'destroyLast' ? 'During the End Phase, destroy those monsters' : 'During the End Phase, your opponent\'s face-down Defense Position monsters are changed face-up, and they draw 1 card for each';
   if (step.do === 'summonMaterials') return `Special Summon all the monsters used for its ${step.kind === 'synchro' ? 'Synchro' : 'Fusion'} Summon, if they're all in your graveyard`;
+  if (step.do === 'die' && !(step.unless || []).length) return `Roll a die${step.result ? ` (${step.result})` : ''}`;
   if (step.do === 'later') {
     const when = `${step.whose === 'theirs' ? "your opponent's" : 'your'} ${['next', '2nd', '3rd', '4th', '5th'][(step.nth || 1) - 1] || `${step.nth}th`} ${step.at === 'end' ? 'End' : 'Standby'} Phase`;
     const what = step.kind === 'toField' ? 'the banished card comes back to the field' : step.kind === 'toHand' ? 'that card goes to its owner\'s hand' : step.kind === 'banish' ? (step.self ? 'banish this card' : 'banish that card') : (step.self ? 'destroy this card' : 'destroy that card');

@@ -246,9 +246,11 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
   const battleMods = [];
   const times = (step) => (step.per ? countOf(step.per, { mine, theirs, self: self && self.card, moved: lastMoved }) : 1);
   let coinWon = null;
+  let lastRoll = null;
   let declared = null;
   for (const [stepIndex, written] of effect.steps.entries()) {
     if ((written.coinRight && coinWon === false) || (written.coinWrong && coinWon !== false)) continue;
+    if (written.ifRoll && !written.ifRoll.includes(lastRoll)) continue;
     const step = withCount(written, mine, lastPicks, lastMoved, declared, { theirs, self });
     if (movedNone(step)) { lastMoved = 0; continue; }
     // "declare 1 Type of monster": the one that most of the opponent's face-up monsters have, and
@@ -277,6 +279,8 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       const toss = tossFor(step);
       done.push({ ...step, result: toss.result });
       coinWon = toss.ok;
+      lastMoved = toss.count;
+      if (toss.roll) lastRoll = toss.roll;
       if (!toss.ok && !step.wrong) break;
       continue;
     }

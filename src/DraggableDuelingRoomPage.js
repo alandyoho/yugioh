@@ -751,10 +751,13 @@ class DraggableDuelingRoomPage extends Component {
             // A Chain link resolving (Book of Moon chained to Sakuretsu Armor) was answered already.
             let asked = chained
             let coinWon = null
+            let lastRoll = null
             let declared = null
             for (const [stepIndex, written] of effect.steps.entries()) {
                 // Time Wizard: only the branch the coin picked (coinRight / coinWrong).
                 if ((written.coinRight && coinWon === false) || (written.coinWrong && coinWon !== false)) continue
+                // Die results (Dark Master - Zorc): only the part for the face rolled.
+                if (written.ifRoll && !written.ifRoll.includes(lastRoll)) continue
                 // "up to the number of HERO monsters you control": counted now.
                 let step = withCount(written, mine, lastPicks, lastMoved, declared, { theirs, self })
                 stepsDone = stepIndex
@@ -1008,6 +1011,9 @@ class DraggableDuelingRoomPage extends Component {
                     const toss = tossFor(step)
                     done.push(describeStep({ ...step, result: toss.result }))
                     coinWon = toss.ok
+                    // Gatling Dragon, Blind Destruction: the heads or the face are the next step's count.
+                    lastMoved = toss.count
+                    if (toss.roll) lastRoll = toss.roll
                     if (!toss.ok && !step.wrong) break
                     continue
                 }

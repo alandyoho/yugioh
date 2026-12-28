@@ -61,3 +61,24 @@ test('"the same number of" uses what the step before moved (Brionac, Delg, Big W
   const mill = delg.effects[0].steps.find((s) => s.do === 'millTheirs');
   assert.equal(withCount(mill, {}, [], 1).n, 1);
 });
+
+test('die results: only the part for the face rolled runs (Zorc, Blind Destruction), and Gatling Dragon counts heads', async () => {
+  const { tossFor, MOVED_N } = await import('../shared/card-actions.js');
+  const zorc = parseActions({ name: 'Dark Master - Zorc', type: 'Ritual Effect Monster', desc: 'Once per turn: You can roll a six-sided die, then destroy all monsters your opponent controls if you roll 1 or 2, destroy 1 monster your opponent controls if you roll 3, 4 or 5, or destroy all monsters you control if you roll 6.' });
+  const steps = zorc.effects[0].steps;
+  assert.equal(steps[0].do, 'die');
+  assert.deepEqual(steps.slice(1).map((s) => s.ifRoll), [[1, 2], [3, 4, 5], [6]]);
+  const blind = parseActions({ name: 'Blind Destruction', type: 'Spell Card', race: 'Continuous', desc: 'Once per turn, during your Standby Phase: Roll a six-sided die. If the result is 1-5, destroy all monsters on the field with the same Level as the number rolled. If it is 6, destroy all Level 6 and higher monsters on the field.' });
+  assert.deepEqual(blind.left, []);
+  const lv = blind.effects[0].steps.find((s) => s.pick && s.pick.levelOfRemoved);
+  assert.deepEqual(lv.ifRoll, [1, 2, 3, 4, 5]);
+  const roll = tossFor({ do: 'die', unless: [] }, () => 0.5);
+  assert.equal(roll.roll, 4);
+  assert.equal(roll.ok, true);
+  const gat = parseActions({ name: 'Gatling Dragon', type: 'Fusion Monster', desc: '"Barrel Dragon" + "Blowback Dragon" Once per turn: You can toss a coin 3 times and destroy as many monsters on the field as possible, but not more than the number of heads.' });
+  const [coin, destroy] = gat.effects[0].steps;
+  assert.equal(coin.atLeast, 0);
+  assert.equal(destroy.pick.n, MOVED_N);
+  let i = 0;
+  assert.equal(tossFor(coin, () => [0.1, 0.9, 0.2][i++]).count, 2);
+});
