@@ -396,6 +396,13 @@ export function currentStats(room, board, index) {
     result.def += num(forTurn.def);
     result.changes.push({ name: monster.name, atk: num(forTurn.atk), def: num(forTurn.def), until: 'turn' });
   }
+  // "until the end of your opponent's turn" (card.gainedNext): this turn and the next.
+  const forNext = monster.gainedNext;
+  if (forNext && forNext.turn != null && (forNext.turn === true || turnNow == null || (turnNow >= forNext.turn && turnNow <= forNext.turn + 1)) && (num(forNext.atk) || num(forNext.def))) {
+    result.atk += num(forNext.atk);
+    result.def += num(forNext.def);
+    result.changes.push({ name: monster.name, atk: num(forNext.atk), def: num(forNext.def), until: 'nextTurn' });
+  }
   // A monster it equipped to itself (Thousand-Eyes Restrict, Relinquished, Destiny HERO - Plasma).
   const equipped = equipMonsterOf(room, board, monster);
   if (equipped) {

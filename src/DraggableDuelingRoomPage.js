@@ -727,6 +727,7 @@ class DraggableDuelingRoomPage extends Component {
         // The cards the last step chose, for "equal to its ATK" and "for each monster Special
         // Summoned by this effect".
         let lastPicks = []
+        let lastTargetPick = null
         let lastMoved = 0
         const times = (step) => step.per ? countOf(step.per, { mine, theirs, self: self && self.card, moved: lastMoved }) : 1
         try {
@@ -1121,8 +1122,13 @@ class DraggableDuelingRoomPage extends Component {
                     continue
                 }
                 let picks = options
+                // "that target" again (Forbidden Lance: "it loses 800 ATK, but is unaffected ..."): the
+                // same target pick as the step before means the card already chosen.
+                const again = step.pick.target && lastTargetPick === JSON.stringify(step.pick) && lastPicks.length ? options.filter(o => lastPicks.some(l => l.key === o.key)) : null
+                if (step.pick.target) lastTargetPick = JSON.stringify(step.pick)
+                if (again && again.length) picks = again.map(o => ({ ...o }))
                 // The monster it battled, and random cards, aren't chosen.
-                if (!step.pick.all && !step.pick.self && !step.pick.battled && !step.pick.random) {
+                else if (!step.pick.all && !step.pick.self && !step.pick.battled && !step.pick.random) {
                     const keys = await this.pickCards({ title: card.name, question: describeStep(step), options, n: Math.min(step.pick.n, options.length), upTo: !!step.pick.upTo })
                     if (!keys) throw stop(null)
                     picks = options.filter(o => keys.includes(o.key)).map(o => ({ ...o }))
