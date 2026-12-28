@@ -42,7 +42,7 @@ const TRIBUTE_COUNT = /^This card cannot be Normal Summoned or Set except by Tri
 const TWO_TRIBUTES = /can be treated as 2 Tributes for the Tribute Summon of an? (?:DARK|LIGHT|WATER|FIRE|EARTH|WIND|[A-Z][a-z-]+?)(?:-Type)? monster/i;
 const SYNCHRO_LEVEL_DOWN = /When using this card as Synchro Material for the Synchro Summon of a monster other than "[^"]+", reduce this card's Level by \d+/i;
 import { parseStatEffects, parseTemporaryBoosts, parseBattleEffects } from '../shared/stats.js';
-import { TRICKS, OWN_BATTLE_EFFECTS } from '../shared/battle-tricks.js';
+import { TRICKS, OWN_BATTLE_EFFECTS, ownBattleEffectOf } from '../shared/battle-tricks.js';
 import { RESPONSES, describeResponse } from '../shared/attack-responses.js';
 import { SUMMON_RESPONSES, describeSummonResponse } from '../shared/summon-responses.js';
 import { ACTIVATION_RESPONSES, describeActivationResponse } from '../shared/activation-responses.js';
@@ -139,7 +139,7 @@ export function coverageOf(card) {
   if (response) handled.push(`Attack response: ${describeResponse(response)}`);
   // Damage Step cards (shared/battle-tricks.js): Honest, Battle Fusion, Number 96's own effect.
   if (TRICKS[card.name]) handled.push(`Damage Step: ${TRICKS[card.name].text}`);
-  if (OWN_BATTLE_EFFECTS[card.name]) handled.push('Damage Step: its own battle effect');
+  if (OWN_BATTLE_EFFECTS[card.name] || ownBattleEffectOf(card)) handled.push('Damage Step: its own battle effect');
   // Answers to a Summon or an activation, carried out as a whole: nothing of their text is left.
   if (SUMMON_RESPONSES[card.name]) return { ...base, status: 'applied', handled: [`Summon response: ${describeSummonResponse(SUMMON_RESPONSES[card.name])}`], left: [], reason: '' };
   if (FUTURE_FUSION.test(card.desc || '')) return { ...base, status: 'applied', handled: ['Future Fusion: shows a Fusion Monster and sends its materials at the 1st Standby Phase, Summons it at the 2nd, tied to this card'], left: [], reason: '' };
@@ -339,7 +339,7 @@ export function coverageOf(card) {
     // Damage calculation changes (stats.js parseBattleEffects, used by battleStats); a Damage Step
     // trick's own sentence (battle-tricks.js TRICKS).
     if (parseBattleEffects(piece).length > 0) return true;
-    if ((TRICKS[card.name] || OWN_BATTLE_EFFECTS[card.name]) && /\b(?:ATK|DEF)\b/.test(s) && /Damage Step|damage calculation|battles|attack/i.test(s)) return true;
+    if ((TRICKS[card.name] || OWN_BATTLE_EFFECTS[card.name] || ownBattleEffectOf(card)) && /\b(?:ATK|DEF)\b/.test(s) && /Damage Step|damage calculation|battles|attack/i.test(s)) return true;
     return !!response || parseStatEffects(piece).length > 0 || parseTemporaryBoosts(piece).length > 0 || acts.effects.length > 0;
   };
   if (card.race === 'Ritual' && /Spell/.test(card.type || '') && parts.some((p) => RITUAL_USE.test(p))) handled.push('Ritual Summon: the duel screen asks for the Tributes it names');

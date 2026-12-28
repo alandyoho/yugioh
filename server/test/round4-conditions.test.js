@@ -377,3 +377,19 @@ test('Effect conditions are checked: Treacherous Trap Hole, Fiend Megacyber, Anc
   assert.equal(frog.phase, 'standby');
   assert.deepEqual(frog.controlNone.map((f) => f.kind), ['card', 'spelltrap']);
 });
+
+test('Injection Fairy Lily pays 2000 LP for 3000 ATK in the damage calculation, defending too', async () => {
+  const { findBattleTricks, useBattleTrick } = await import('../shared/battle-tricks.js');
+  const empty = () => ({ card: { exists: false } });
+  const lily = { id: 2, name: 'Injection Fairy Lily', type: 'Effect Monster', atk: 400, def: 1500, exists: true, user: 'friend', desc: "If this card attacks or is attacked, during damage calculation (in either player's turn): You can pay 2000 LP once per battle; this card gains 3000 ATK during that damage calculation only." };
+  const ogre = { id: 1, name: 'Ogre', type: 'Normal Monster', atk: 2400, def: 1000, exists: true, user: 'yugi' };
+  const board = (m, lifePoints = 8000) => ({ m1: [empty(), m, empty(), empty(), empty(), empty()], st: [empty(), empty(), empty(), empty(), empty(), empty(), empty()], hand: [], graveyard: [], lifePoints });
+  const room = (lp) => ({ host: 'yugi', opponent: 'friend', duel: { turn: 3, pendingAttack: { by: 'yugi', status: 'damageStep', attackerIndex: 1, attackerId: 1, targetIndex: 1, targetId: 2 } }, hostBoard: board(ogre), guestBoard: board(lily, lp) });
+  const own = findBattleTricks(room(8000), 'defender').find((o) => o.from === 'field');
+  assert.ok(own, 'Lily is offered');
+  const r = useBattleTrick(room(8000), 'defender', own, 'friend');
+  assert.equal(r.writes['guestBoard.lifePoints'], 6000);
+  assert.equal(r.boosts[0].atk, 3000);
+  assert.equal(r.boosts[0].until, 'attack');
+  assert.equal(findBattleTricks(room(2000), 'defender').some((o) => o.from === 'field'), false, 'not with only 2000 LP');
+});

@@ -28,6 +28,15 @@ export const TRICKS = {
 export const OWN_BATTLE_EFFECTS = {
   'Number 96: Dark Mist': { detach: 1, halve: true },
 };
+// Injection Fairy Lily: "...during damage calculation (in either player's turn): You can pay 2000 LP
+// once per battle; this card gains 3000 ATK during that damage calculation only.": { pay, gain }.
+const PAY_FOR_ATK = /\bduring damage calculation[^:]*: You can pay (\d+) (?:LP|Life Points)(?: once per battle)?; this card gains (\d+) ATK during (?:that|the) damage calculation only\b/i;
+export function ownBattleEffectOf(card) {
+  if (!card) return null;
+  if (OWN_BATTLE_EFFECTS[card.name]) return OWN_BATTLE_EFFECTS[card.name];
+  const m = String(card.desc || '').match(PAY_FOR_ATK);
+  return m ? { pay: Number(m[1]), gain: Number(m[2]) } : null;
+}
 
 const exists = (c) => !!(c && c.exists);
 const isMonster = (c) => !!c && /Monster/.test(c.type || '');
@@ -106,9 +115,12 @@ export function findBattleTricks(room, role) {
     if (TRICKS[card.name] || (myTurn && isQuickPlay(card))) add(card, 'hand', i);
   });
   // The battling monster's own effect: face-up, not negated, with the materials, once per battle.
-  const own = OWN_BATTLE_EFFECTS[battle.monster.name];
+  const own = ownBattleEffectOf(battle.monster);
   const usedIds = (duel.pendingAttack && duel.pendingAttack.ownEffectsUsed) || [];
-  if (own && !battle.monster.set && !battle.monster.negated && materialsOf(board.m1[battle.index]) >= (own.detach || 0) && !usedIds.includes(battle.monster.id)) {
+  if (own && own.pay && !battle.monster.set && !battle.monster.negated && !usedIds.includes(battle.monster.id) && (Number(board.lifePoints) || 0) > own.pay) {
+    out.push({ key: `own:${battle.index}:${battle.monster.id}`, card: battle.monster, from: 'field', index: battle.index, note: 'On your field',
+      trick: { own: true, pay: own.pay, atk: own.gain, def: 0, until: 'attack', text: `Pay ${own.pay} LP: ${battle.monster.name} gains ${own.gain} ATK during this damage calculation.` } });
+  } else if (own && !own.pay && !battle.monster.set && !battle.monster.negated && materialsOf(board.m1[battle.index]) >= (own.detach || 0) && !usedIds.includes(battle.monster.id)) {
     const half = Math.floor(Math.max(0, Number(battle.other.atk) || 0) / 2);
     if (half > 0 && !isUnaffected(battle.other, { by: battle.monster, own: room[battle.otherBoard], other: board })) {
       out.push({ key: `own:${battle.index}:${battle.monster.id}`, card: battle.monster, from: 'field', index: battle.index, note: 'On your field',
@@ -154,8 +166,20 @@ export function useBattleTrick(room, role, option, me) {
 // Dark Mist and the like: the cost (detaching), then each monster's lasting change (card.gained).
 // Returns the same shape as useBattleTrick, plus writes: the room fields to set as well.
 function useOwnBattleEffect(room, battle, option, me) {
-  const own = OWN_BATTLE_EFFECTS[option.card.name];
+  const own = ownBattleEffectOf(option.card);
   if (!own) return null;
+  if (own.pay) {
+    const lp = Number(room[battle.board].lifePoints) || 0;
+    if (lp <= own.pay) return null;
+    const board = { ...room[battle.board], lifePoints: lp - own.pay };
+    const used = [...((room.duel.pendingAttack && room.duel.pendingAttack.ownEffectsUsed) || []), battle.monster.id];
+    const boost = { name: option.card.name, board: battle.board, index: battle.index, id: battle.monster.id, atk: own.gain, def: 0, until: 'attack', turn: room.duel?.turn, by: me };
+    return {
+      boardName: battle.board, board, boosts: [boost],
+      writes: { [`${battle.board}.lifePoints`]: board.lifePoints, 'duel.pendingAttack.ownEffectsUsed': used },
+      event: { by: me, kind: 'boost', name: option.card.name, targets: [battle.monster.name], atk: own.gain, def: 0, until: 'attack', paid: own.pay },
+    };
+  }
   const board = { ...room[battle.board], m1: [...room[battle.board].m1], graveyard: [...(room[battle.board].graveyard || [])] };
   const other = { ...room[battle.otherBoard], m1: [...room[battle.otherBoard].m1], graveyard: [...(room[battle.otherBoard].graveyard || [])] };
   const owner = battle.board === 'hostBoard' ? room.host : room.opponent;
