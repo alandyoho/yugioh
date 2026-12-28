@@ -48,11 +48,13 @@ export function valueOf(mine, theirs) {
 // face-up Attack Position monster and its DEF is the better stat, or for a FLIP monster.
 export function chooseSummon({ me, them }) {
   const mine = monsters(me);
-  const weakest = (n) => [...mine].sort((a, b) => atk(me.m1[a]) - atk(me.m1[b])).slice(0, n);
+  // Scapegoat's and Dandylion's Tokens and the like can't be Tributed for a Tribute Summon.
+  const tributable = mine.filter((i) => !tributeBlock(me.m1[i], 'summon', null));
+  const weakest = (n) => [...tributable].sort((a, b) => atk(me.m1[a]) - atk(me.m1[b])).slice(0, n);
   const worthIt = (c) => tributesFor(c) === 0 || atk(c) >= Math.max(...weakest(tributesFor(c)).map((i) => atk(me.m1[i]))) + 500;
   const strongest = Math.max(0, ...monsters(them).map((i) => cardIn(them.m1[i])).filter((c) => !c.set && !c.defensePosition).map(atk));
   const options = (me.hand || []).filter(isMonster)
-    .filter((c) => tributesFor(c) <= mine.length && (tributesFor(c) > 0 || mine.length < SLOTS.length))
+    .filter((c) => tributesFor(c) <= tributable.length && (tributesFor(c) > 0 || mine.length < SLOTS.length))
     .filter(worthIt)
     .map((c) => {
       const set = /Flip/.test(c.type || '') || (atk(c) < strongest && def(c) > atk(c));

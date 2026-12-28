@@ -823,6 +823,8 @@ export function tributeBlock(card, use, summoning) {
   if (!card) return null;
   // Mind Control: "it cannot ... be Tributed" while it's borrowed (card.noTributeTurn).
   if (card.noTributeTurn != null && card.controlTaken) return `${card.name} can't be Tributed this turn.`;
+  // Dandylion's Tokens: not for a Tribute Summon the turn they were Summoned (summoning.turn, when known).
+  if (card.noTributeSummonTurn != null && use === 'summon' && (!summoning || summoning.turn == null || summoning.turn === card.noTributeSummonTurn)) return `${card.name} can't be Tributed for a Tribute Summon this turn.`;
   if (card.noTributeSummon && use === 'summon') {
     const only = card.noTributeSummon !== true ? card.noTributeSummon : null;
     if (!only || !summoning || !String(summoning.name || '').includes(only)) return `${card.name} can't be Tributed for a Tribute Summon.`;

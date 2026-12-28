@@ -292,6 +292,8 @@ export function parseWhich(text) {
   for (const [re, kind] of kinds) {
     if (take(re, (m) => { if (m[1]) f.sub = m[1]; })) { f.kind = kind; break; }
   }
+  // Token Thanksgiving: "Destroy all tokens on the field"; "Tribute 2 Tokens".
+  if (!f.kind && !f.named && take(/ (?:Tokens?|tokens?) /, () => {})) { f.kind = 'monster'; f.frame = 'token'; }
   if (!f.kind && f.named) f.kind = 'card';
   if (!f.kind) return null;
   if (t.trim()) return null; // a word we don't understand
@@ -894,7 +896,7 @@ function plainClause(c, target) {
     const step = clause(`Special Summon 5 "${m[1]} Tokens" ${m[2]}${m[3] || ''}${m[5] ? ` in ${m[4] || ''}${m[5]} Position` : ''}`, target);
     return step && !Array.isArray(step) && step.do === 'token' ? { ...step, asMany: true } : null;
   }
-  if ((m = c.match(/^Special Summon (\d|an?|one|two|three|four|five) "([^"]+?) Tokens?" ⟪([^|]+)\|([^|]+)\|(\d+)\|(\d+)\|(\d+)⟫(?: to your opponent's (?:field|side of the field))?(?: in (face-up )?(Attack|Defense) Position)?$/i))) {
+  if ((m = c.match(/^Special Summon (\d|an?|one|two|three|four|five) "([^"]+?) Tokens?" ⟪([^|]+)\|([^|]+)\|(\d+)\|(\d+)\|(\d+)⟫(?: (?:to|on) your opponent's (?:field|side of the field)| (?:to|on) your (?:side of the )?field)?(?:,? in (face-up )?(Attack|Defense) Position)?$/i))) {
     const name = `${m[2]} Token`;
     return {
       do: 'token', n: NUMBERS[m[1].toLowerCase()], side: /opponent's/i.test(c) ? 'theirs' : 'mine',
@@ -1047,6 +1049,8 @@ function plainClause(c, target) {
   // The older wordings: "Increase your Life Points by 1000 points", "Inflict 200 points of damage
   // to your opponent's Life Points" (Tremendous Fire: "... and 500 points of damage to your Life Points").
   if ((m = c.match(/^increase your Life Points by (\d+)(?: points)?$/i))) return { do: 'lp', who: 'me', amount: Number(m[1]) };
+  // Token Thanksgiving: "Increase your Life Points by the number of tokens destroyed x 800 points."
+  if ((m = c.match(/^increase your Life Points by the number of (.+?) x (\d+)(?: points)?$/i))) return clause(`gain ${m[2]} LP for each ${m[1].replace(/s$/, '')}`, target);
   if ((m = c.match(/^inflict (\d+) points of damage to your opponent's Life Points$/i))) return { do: 'lp', who: 'opponent', amount: -Number(m[1]) };
   if ((m = c.match(/^inflict (\d+) points of damage to your opponent's Life Points and (\d+) points of damage to your (?:own )?Life Points$/i))) {
     return [{ do: 'lp', who: 'opponent', amount: -Number(m[1]) }, { do: 'lp', who: 'me', amount: -Number(m[2]) }];
@@ -1476,6 +1480,8 @@ const splitClauses = (s) => s
   // field"; Anti-Spell: "Remove 2 Spell Counters on your side of the field to negate ...": the cost first.
   .replace(/^((?:⟦may⟧\s*)?(?:you can )?remove (?:\d+|an?|one|two|three|four|five) (?:[\w'-]+ )?Counters?) on your side of the field\b/i, '$1 from your side of the field')
   .replace(/^((?:⟦may⟧\s*)?(?:you can )?remove (?:\d+|an?|one|two|three|four|five) (?:[\w'-]+ )?Counters? from (?:this card|it|your side of the field|your field|anywhere on the field|a card you control)) to (?=(?:destroy|draw|special summon|negate|add|inflict|target|banish|send|return|gain|change|make|increase|decrease|have)\b)/i, '$1; ')
+  // Multiply: 'Tribute 1 face-up "Kuriboh"' (a monster you control is face-up).
+  .replace(/\b(Tribute (?:1|one|2|two)) face-up ("[^"]+")(?! (?:monsters?|cards?|Monsters?)\b)/gi, '$1 $2')
   .replace(/,\s+to target\s+|(?<=\bmaterials? you control)\s+to target\s+|\s+to target\s+(?=(?:\d|an?|one|two|three|up to)\s)/i, '; target ')
   // Daigusto Phoenix: "detach 1 Xyz Material from this card to target 1 face-up WIND monster";
   // Ice Princess Zereort: "detach 1 Xyz Material from this card, then target 1 face-up monster".
@@ -2384,8 +2390,9 @@ function parseActionsRead(card) {
   // A Token's stats ('"Sheep Tokens" (Beast/EARTH/Level 1/ATK 0/DEF 0)') are kept as a marker,
   // ⟪race|attribute|level|atk|def⟫, before the notes in brackets go.
   let text = card.desc.replace(/("[^"]+ Tokens?")\s*\(([^)]+)\)/g, (all, name, stats) => {
-    const m = stats.match(/^\s*([A-Za-z -]+?)(?:-Type)?\s*\/\s*(DARK|LIGHT|EARTH|WATER|FIRE|WIND|DIVINE)\s*\/\s*(?:Level|LEVEL) (\d+)\s*\/\s*ATK (\d+)\s*\/\s*DEF (\d+)\s*$/);
-    return m ? `${name} ⟪${m[1]}|${m[2]}|${m[3]}|${m[4]}|${m[5]}⟫` : all;
+    // Cobra Jar: "(Reptile-Type/EARTH/3 Stars/ATK 1200/DEF 1200)".
+    const m = stats.match(/^\s*([A-Za-z -]+?)(?:-Type)?\s*\/\s*(DARK|LIGHT|EARTH|WATER|FIRE|WIND|DIVINE)\s*\/\s*(?:(?:Level|LEVEL) (\d+)|(\d+) Stars?)\s*\/\s*ATK (\d+)\s*\/\s*DEF (\d+)\s*$/);
+    return m ? `${name} ⟪${m[1]}|${m[2]}|${m[3] || m[4]}|${m[5]}|${m[6]}⟫` : all;
   });
   // Older wording, "Select 1 monster on the field and return it to its owner's hand" (Hane-Hane),
   // reads as the current "Target 1 monster on the field; return that target to its owner's hand".
@@ -2876,9 +2883,22 @@ function parseActionsRead(card) {
       continue;
     }
     // 'They cannot be Tributed for a Tribute Summon.' (Scapegoat): the Tokens it made can't be.
-    if ((z = plain.match(/^(?:They|These Tokens|This Token) cannot be Tributed for a Tribute Summon(?:, unless it is for a "([^"]+)" monster)?\.?$/i))) {
+    if ((z = plain.match(/^(?:They|These Tokens|This Token|The tokens) cannot be (?:Tributed for a Tribute Summon|used as a Tribute for a Tribute Summon)(?:, unless it is for a "([^"]+)" monster)?\.?$/i))) {
       const made = madeBefore && madeBefore.steps.find((st) => st.do === 'token');
       if (made) { made.noTributeSummon = z[1] || true; previous = madeBefore; continue; }
+    }
+    // Dandylion: "These Tokens cannot be Tributed for a Tribute Summon during the turn they are
+    // Special Summoned." Photon Sanctuary: "These Tokens cannot attack or be used as Synchro
+    // Material Monsters." Kept on the Tokens (card.noTributeSummonTurn, chainedNoAttack, noSynchroMaterial).
+    if ((z = plain.match(/^(?:They|These Tokens|This Token|The tokens) cannot (?:(be Tributed for a Tribute Summon during the turn (?:they are|it is) Special Summoned)|(attack|declare an attack)(?: or (be used as (?:a )?Synchro Materials?(?: Monsters?)?))?|(be used as (?:a )?Synchro Materials?(?: Monsters?)?))\.?$/i))) {
+      const made = madeBefore && madeBefore.steps.find((st) => st.do === 'token');
+      if (made) {
+        if (z[1]) made.noTributeSummonTurn = true;
+        if (z[2]) made.noAttack = card.name;
+        if (z[3] || z[4]) made.noSynchroMaterial = true;
+        previous = madeBefore;
+        continue;
+      }
     }
     // "This effect can only be used once while this card is face-up on the field." (Wind-Up
     // monsters): card.onceWhileUp records the use until the card leaves the field.
@@ -3161,7 +3181,8 @@ function parseActionsRead(card) {
   for (let i = effects.length - 1; i > 0; i--) {
     const e = effects[i];
     const first = e.steps[0];
-    const counted = first && ((first.pick && first.pick.n === MOVED_N) || first.n === MOVED_N);
+    // ... or "for each token destroyed" (Token Thanksgiving: per.moved).
+    const counted = first && ((first.pick && first.pick.n === MOVED_N) || first.n === MOVED_N || (first.per && first.per.moved));
     if (counted && !/:/.test(e.text || '') && !e.trigger && !e.limit) { effects[i - 1].steps.push(...e.steps); effects.splice(i, 1); }
   }
   // Die results: the steps after ⟦on 1,2⟧ (to the next mark) run only on those faces (step.ifRoll).
@@ -3293,6 +3314,8 @@ function describePlain(step) {
   if (step.do === 'uncounter') return `Remove ${plural(step.n, 'counter')} from ${step.from === 'self' ? 'this card' : step.named ? `a "${step.named}" you control` : step.from === 'any' ? 'any card on the field' : 'your cards'}`;
   if (step.do === 'needCounters') return `This card needs ${step.n} or more counters on it`;
   if (step.do === 'token') {
+    const rules = [step.noAttack && "they can't attack", step.noTributeSummon && "they can't be Tributed for a Tribute Summon", step.noTributeSummonTurn && "they can't be Tributed for a Tribute Summon this turn"].filter(Boolean);
+    if (rules.length) return `${describeStep({ ...step, noAttack: null, noTributeSummon: null, noTributeSummonTurn: null, noSynchroMaterial: null })}; ${rules.join(', and ')}`;
     const t = step.token;
     if (step.upToCount) return `Special Summon up to as many "${t.name}s" (${t.race}/${t.attribute}/Level ${t.level}/ATK ${t.atk}/DEF ${t.def}) as ${step.upToCount.text}`;
     if (step.asMany) return `Special Summon as many "${t.name}s" (${t.race}/${t.attribute}/Level ${t.level}/ATK ${t.atk}/DEF ${t.def}) as possible${step.position ? ` in ${step.position === 'defense' ? 'Defense' : 'Attack'} Position` : ''}`;
@@ -3795,6 +3818,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
         card_images: [{ image_url: '', image_url_small: '' }],
         exists: true, set: false, defensePosition: step.position === 'defense' || (!step.position && position === 'defense'),
         specialSummoned: true, summonedTurn: turn, ...(owner ? { user: owner } : {}), ...(step.noTributeSummon ? { noTributeSummon: step.noTributeSummon } : {}),
+        ...(step.noTributeSummonTurn && turn ? { noTributeSummonTurn: turn } : {}), ...(step.noAttack ? { chainedNoAttack: step.noAttack } : {}), ...(step.noSynchroMaterial ? { noSynchroMaterial: true } : {}),
       };
       result.summoned.push(t.name);
       result.placed.push({ index: i, id: boards[side].m1[i].id });
