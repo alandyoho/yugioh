@@ -821,6 +821,14 @@ function plainClause(c, target) {
   // "Tribute 1 monster", "Tribute 1 face-up Plant monster" (a cost, from your field)
   // 'Special Summon 4 "Sheep Tokens" ⟪Beast|EARTH|1|0|0⟫ in Defense Position' (Scapegoat), '... 3
   // "Ojama Tokens" ⟪...⟫ to your opponent's field in Defense Position' (Ojama Trio).
+  // Phantom Skyblaster, Cosmic Compass: "Special Summon any number of "X Tokens" ⟪...⟫, up to the
+  // number of monsters you control": the player picks how many (step.upToCount, at most the count
+  // when it resolves; applyStep makes the most without a choice).
+  if ((m = c.match(/^Special Summon (?:any number of|a number of) "([^"]+?) Tokens?" (⟪[^⟫]+⟫),? up to the number of (.+?)(?:,? in (face-up )?(Attack|Defense) Position)?$/i))) {
+    const per = parseCount(m[3]);
+    const step = per && clause(`Special Summon 5 "${m[1]} Tokens" ${m[2]}${m[5] ? ` in ${m[4] || ''}${m[5]} Position` : ''}`, target);
+    return step && !Array.isArray(step) && step.do === 'token' ? { ...step, asMany: true, upToCount: per } : null;
+  }
   // Multiply, Number 42: "Special Summon as many "Kuriboh Tokens" ⟪...⟫ as possible, in Defense
   // Position": one for each free Monster Zone (step.asMany).
   if ((m = c.match(/^Special Summon as many "([^"]+?) Tokens?" (⟪[^⟫]+⟫) as possible,?( to your opponent's (?:field|side of the field))?(?:,? in (face-up )?(Attack|Defense) Position)?$/i))) {
@@ -3043,6 +3051,7 @@ function describePlain(step) {
   if (step.do === 'needCounters') return `This card needs ${step.n} or more counters on it`;
   if (step.do === 'token') {
     const t = step.token;
+    if (step.upToCount) return `Special Summon up to as many "${t.name}s" (${t.race}/${t.attribute}/Level ${t.level}/ATK ${t.atk}/DEF ${t.def}) as ${step.upToCount.text}`;
     if (step.asMany) return `Special Summon as many "${t.name}s" (${t.race}/${t.attribute}/Level ${t.level}/ATK ${t.atk}/DEF ${t.def}) as possible${step.position ? ` in ${step.position === 'defense' ? 'Defense' : 'Attack'} Position` : ''}`;
     return `Special Summon ${step.n === 1 ? `1 "${t.name}"` : `${step.n} "${t.name}s"`} (${t.race}/${t.attribute}/Level ${t.level}/ATK ${t.atk}/DEF ${t.def})${step.side === 'theirs' ? " to your opponent's field" : ''}${step.position ? ` in ${step.position === 'defense' ? 'Defense' : 'Attack'} Position` : ''}`;
   }
@@ -3532,7 +3541,8 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
     const side = step.side === 'theirs' ? 'theirs' : 'mine';
     const owner = side === 'mine' ? me : opponent;
     const free = SLOTS.filter((i) => !exists(cardIn(boards[side].m1[i])));
-    free.slice(0, step.n).forEach((i) => {
+    const most = step.upToCount ? Math.min(step.n, countOf(step.upToCount, { mine: boards.mine, theirs: boards.theirs, self: self && self.card })) : step.n;
+    free.slice(0, most).forEach((i) => {
       const t = step.token;
       boards[side].m1[i] = {
         id: tokenId(turn, side, i), name: t.name, type: 'Token', frameType: 'token', isToken: true,
@@ -3544,7 +3554,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       result.summoned.push(t.name);
       result.placed.push({ index: i, id: boards[side].m1[i].id });
     });
-    result.moved = Math.min(step.n, free.length);
+    result.moved = Math.min(most, free.length);
     return { mine: boards.mine, theirs: boards.theirs, ...result };
   }
   // ATK/DEF changes on the chosen monsters, or on this card.

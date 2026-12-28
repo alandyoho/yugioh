@@ -59,7 +59,9 @@ export function turnLocksOf(card) {
     if (/^This card cannot attack (?:the turn|during the turn)/i.test(s)) { out.push({ kind: 'selfNoAttack', when: 'activate' }); continue; }
     // Burst Stream of Destruction: '"Blue-Eyes White Dragon" you control cannot attack the turn you
     // activate this card.': your monsters with that name, that turn.
-    const named = s.match(/^"([^"]+)" you control cannot (?:declare an )?attack (?:the turn|during the turn) you activate this card\.?$/i);
+    // Phantom Skyblaster: '"Skyblaster" monsters you control cannot declare an attack during the turn
+    // you activate this effect.'
+    const named = s.match(/^"([^"]+)"(?: monsters)? you control cannot (?:declare an )?attack (?:the turn|during the turn) you activate this (?:card|effect)\.?$/i);
     if (named) { out.push({ kind: 'namedNoAttack', when: 'activate', names: [named[1]] }); continue; }
     const m = s.match(/\byou cannot (.+?)(?:\.|$)/i);
     if (!m) continue;
