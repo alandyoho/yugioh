@@ -124,6 +124,8 @@ function split(sentence) {
   let result = {};
   for (const [re, fields] of RESULTS) if (re.test(s)) { result = fields; s = s.replace(re, ''); break; }
   // "negate the Summon or activation", "negate the activation", "negate its activation and effect"
+  // Ryu Senshi, Blue-Eyes Shining Dragon: "negate that effect" (the activated effect: the same here).
+  s = s.replace(/\b([Nn])egate (?:that|the) effect$/, '$1egate the activation');
   const NEG = /\b[Nn]egate (?:the|its) ((?:Normal |Special |Flip )?Summon(?: or (?:Normal |Special |Flip )?Summon)?(?: or activation)?|activation)(?: and (?:the )?effects?)?(?: of (.+))?$/;
   const m = s.match(NEG);
   if (!m) return null;
@@ -153,7 +155,7 @@ const memo = (key, card, fn) => {
 // The negate sentence of the card, and its other sentences.
 function negateSentence(card) {
   const all = sentencesOf(card.desc, card);
-  const i = all.findIndex((s) => /\bnegate (?:the|its) (?:activation|(?:Normal |Special |Flip )?Summon)/i.test(s) && !/^If you negate/i.test(s));
+  const i = all.findIndex((s) => (/\bnegate (?:the|its) (?:activation|(?:Normal |Special |Flip )?Summon)/i.test(s) || /\bnegate (?:that|the) effect\.?$/i.test(s)) && !/^If you negate/i.test(s));
   if (i < 0) return null;
   // Monsters' material lines are not sentences of their own here.
   const others = all.filter((s, k) => k !== i && !HARMLESS.test(s) && !(k === 0 && /Monster/.test(card.type || '') && !/\.$/.test(s)));
@@ -185,7 +187,10 @@ export function readActivationResponse(card) {
     let headKinds = null;
     if (p.head) {
       // "When a monster would be Summoned OR a Spell/Trap Card is activated": the activation part.
-      const h = p.head.replace(/^(?:[Aa] |[Aa]n )?monsters?(?:\(s\))? would be [^:]*?,? OR (?:a |an )?/, '');
+      // Superancient Deepsea King Coelacanth: "when this face-up card on the field is targeted by a
+      // card effect": an activation that targets this card (the player judges that).
+      const h = p.head.replace(/^(?:[Aa] |[Aa]n )?monsters?(?:\(s\))? would be [^:]*?,? OR (?:a |an )?/, '')
+        .replace(/^this (?:face-up )?card(?: on the field)? is targeted by (?:a|an) (card effect|Spell Card|Trap Card|Spell\/Trap Card|monster effect)$/i, (x, k) => `${/^card/i.test(k) ? 'card or effect' : k} that targets this card`);
       const hm = h.match(/^(?:(your opponent|an opponent|a player) activates? (?:a |an )?|(?:a |an )?)(.+)$/i);
       if (!hm) return null;
       headKinds = kindsOf(`${hm[1] && /opponent/i.test(hm[1]) ? "opponent's " : ''}${hm[2]}`);
