@@ -54,6 +54,15 @@ const LIMITS = [
   [/Neither player can Special Summon monsters, except "([^"]+)" monsters/, (m) => ({ kind: 'summonOnly', how: ['special'], who: 'both', archetype: m[1], words: `"${m[1]}" monsters` })],
   [new RegExp(`Neither player can Special Summon (${ATTRS}) or (${ATTRS}) monsters`), (m) => ({ kind: 'noSummonOf', how: ['special'], who: 'both', attributes: [m[1], m[2]], words: `${m[1]} or ${m[2]} monsters` })],
   [/Neither player can Special Summon monsters with (\d+) or more ATK/, (m) => ({ kind: 'noSummonOf', how: ['special'], who: 'both', atkAtLeast: Number(m[1]), words: `monsters with ${m[1]} or more ATK` })],
+  // Power Filter, Numen erat Testudo: "with 1000 or less ATK"; Tyrant's Tummyache: "a Level 6 or higher
+  // monster"; Ally of Justice Quarantine: "LIGHT monsters"; Discord: "Neither player can Synchro Summon";
+  // Soundproofed: "a Synchro Monster"; Royal Prison: "Monsters cannot be Special Summoned from the GY".
+  [/Neither player can Special Summon monsters with (\d+) or less ATK/, (m) => ({ kind: 'noSummonOf', how: ['special'], who: 'both', atkAtMost: Number(m[1]), words: `monsters with ${m[1]} or less ATK` })],
+  [/Neither player can Special Summon (?:a |any )?Level (\d+) or higher monsters?/, (m) => ({ kind: 'noSummonOf', how: ['special'], who: 'both', levelAtLeast: Number(m[1]), words: `Level ${m[1]} or higher monsters` })],
+  [new RegExp(`Neither player can Special Summon (${ATTRS}) monsters`), (m) => ({ kind: 'noSummonOf', how: ['special'], who: 'both', attributes: [m[1]], words: `${m[1]} monsters` })],
+  [/Neither player can (?:Synchro Summon|Special Summon (?:a |any )?Synchro Monsters?)/, () => ({ kind: 'noSummonOf', how: ['special'], who: 'both', synchro: true, words: 'Synchro Monsters' })],
+  [/Neither player can Normal Summon (?:a monster|monsters)/, () => ({ kind: 'noSummonOf', how: ['normal'], who: 'both', words: 'monsters' })],
+  [/Monsters cannot be Special Summoned from the (?:GY|Graveyard)/, () => ({ kind: 'noSummonOf', how: ['special'], who: 'both', fromGrave: true, words: 'monsters from the graveyard' })],
   [/Neither player can Fusion Summon/, () => ({ kind: 'noSummonOf', how: ['special'], who: 'both', fusion: true, words: 'Fusion Monsters' })],
   [/Neither player can Normal or Special Summon Effect Monsters/, () => ({ kind: 'noSummonOf', how: ['normal', 'special'], who: 'both', effect: true, words: 'Effect Monsters' })],
   [new RegExp(`Neither player can Normal or Special Summon (${ATTRS}) monsters`), (m) => ({ kind: 'noSummonOf', how: ['normal', 'special'], who: 'both', attributes: [m[1]], words: `${m[1]} monsters` })],
@@ -64,6 +73,8 @@ const LIMITS = [
   [/Neither player can activate a new Field Spell Card/, () => ({ kind: 'noActivate', who: 'both', field: true, words: 'a new Field Spell Card' })],
   [/Your opponent cannot activate Trap Cards during the Battle Phase/, () => ({ kind: 'noActivate', who: 'opponent', trap: true, battle: true, words: 'Trap Cards during the Battle Phase' })],
   [/Your opponent cannot activate Quick-Play Spell Cards/, () => ({ kind: 'noActivate', who: 'opponent', quickPlay: true, words: 'Quick-Play Spell Cards' })],
+  // Jinzo - Lord, Royal Decree-style: "Trap Cards cannot be activated".
+  [/(?:^|\. )Trap Cards cannot be activated/, () => ({ kind: 'noActivate', who: 'both', anyTrap: true, words: 'Trap Cards' })],
   [/Your opponent cannot Set any cards on the field/, () => ({ kind: 'noSet', who: 'opponent', words: 'cards' })],
 ];
 export const LIMIT_SENTENCES = LIMITS.map(([re]) => re);
@@ -92,6 +103,7 @@ function limitProblem(limit, r, user, mineBoard, action, duel) {
     if (limit.field && /Spell/.test(type) && card.race === 'Field' && action.from !== 'field') return `${by} activate ${limit.words}.`;
     if (limit.trap && /Trap/.test(type) && (!limit.battle || (duel && duel.phase === 'battle'))) return `${by} activate ${limit.words}.`;
     if (limit.quickPlay && /Spell/.test(type) && card.race === 'Quick-Play') return `${by} activate ${limit.words}.`;
+    if (limit.anyTrap && /Trap/.test(type)) return `${r.card.name}: Trap Cards can't be activated.`;
     return null;
   }
   if (!card || !isMonster(card)) return null;
@@ -107,9 +119,13 @@ function limitProblem(limit, r, user, mineBoard, action, duel) {
     || (limit.fusion && /Fusion/.test(c.type || ''))
     || (limit.effect && /Effect|Flip|Fusion|Synchro|Xyz|Ritual|Tuner/.test(c.type || '') && !/Normal Monster/.test(c.type || ''))
     || (limit.fromExtra && isExtra(c) && (!action.from || action.from === 'extraDeck'))
-    || (!limit.attributes && limit.atkAtLeast == null && !limit.fusion && !limit.effect && !limit.fromExtra);
+    || (limit.atkAtMost != null && (Number(c.atk) || 0) <= limit.atkAtMost)
+    || (limit.levelAtLeast != null && (Number(c.level) || 0) >= limit.levelAtLeast && !/Xyz|Link/.test(c.type || ''))
+    || (limit.synchro && /Synchro/.test(c.type || ''))
+    || (limit.fromGrave && action.from === 'graveyard')
+    || (!limit.attributes && limit.atkAtLeast == null && limit.atkAtMost == null && limit.levelAtLeast == null && !limit.fusion && !limit.effect && !limit.fromExtra && !limit.synchro && !limit.fromGrave);
   if (limit.kind === 'summonOnly' && !fits(card)) return `${by} ${limit.how.includes('tribute') ? 'Tribute' : 'Special'} Summon monsters, except ${limit.words}.`;
-  if (limit.kind === 'noSummonOf' && hit(card)) return `${by} ${limit.how.includes('tribute') && !limit.words.includes('Tribut') ? 'Tribute Summon' : limit.how.includes('tribute') ? 'Summon' : limit.how.length > 1 ? 'Normal or Special Summon' : 'Special Summon'} ${limit.words}.`;
+  if (limit.kind === 'noSummonOf' && hit(card)) return `${by} ${limit.how.includes('tribute') && !limit.words.includes('Tribut') ? 'Tribute Summon' : limit.how.includes('tribute') ? 'Summon' : limit.how.length > 1 ? 'Normal or Special Summon' : limit.how[0] === 'normal' ? 'Normal Summon' : 'Special Summon'} ${limit.words}.`;
   return null;
 }
 
