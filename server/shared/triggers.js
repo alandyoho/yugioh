@@ -216,6 +216,39 @@ export function findTriggers(before, after, { me, board }) {
       || ((e.how === 'normal' || e.how === 'normalOrFlip') && !special) || (e.how === 'tribute' && tribute && (!e.tributeRace || tributeRaces.includes(e.tributeRace))));
   });
 
+  // Another monster Summoned (trigger otherSummoned: King Tiger Wanghu, Future Visions): a monster
+  // newly face-up in either player's Monster Zone, offered to your face-up cards on the field.
+  const summonedNow = [];
+  for (const [side, key] of [['mine', board], ['theirs', other]]) {
+    const b0 = before[key] || {}, b1 = after[key] || {};
+    const hand0 = counts(b0.hand), hand1 = counts(b1.hand);
+    (b1.m1 || []).forEach((slot, i) => {
+      const card = on(slot);
+      if (!card || card.set || card.controlTaken) return;
+      const old = on((b0.m1 || [])[i]);
+      if (old && old.id === card.id) { if (old.set) summonedNow.push({ card, side, index: i, how: 'flip' }); return; }
+      if ((b0.m1 || []).some((s) => on(s) && on(s).id === card.id)) return; // moved between zones
+      const fromHand = (hand0.get(card.id) || 0) > (hand1.get(card.id) || 0);
+      summonedNow.push({ card, side, index: i, how: card.specialSummoned || !fromHand ? 'special' : 'normal' });
+    });
+  }
+  if (summonedNow.length) {
+    for (const [row, zone] of [['m1', 'monsters'], ['st', 'spelltraps']]) {
+      (now[row] || []).forEach((slot, i) => {
+        const card = on(slot);
+        if (!card || card.set || !mine(card)) return;
+        for (const d of summonedNow) {
+          if (d.card.id === card.id) continue;
+          add(card, 'otherSummoned', { zone, index: i, battled: { side: d.side, zone: 'monsters', index: d.index, id: d.card.id } }, `saw ${d.card.name} Summoned`, (e) => {
+            const w = e.watched || {};
+            const { faceUp, ...filter } = w.filter || {};
+            return (!w.side || w.side === d.side) && (!w.how || w.how.includes(d.how)) && matchesFilter(d.card, filter);
+          });
+        }
+      });
+    }
+  }
+
   // Destroyed a monster by battle: your attack's target went to its owner's graveyard and your
   // attacker is still on the field.
   const attack = before.duel.pendingAttack;

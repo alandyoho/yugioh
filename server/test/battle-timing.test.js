@@ -350,3 +350,26 @@ test('Attack rules: attack all once each, no attacks the turn you activate, Armo
   assert.equal(locked.length, 1);
   assert.equal(rulesOf({ id: 'exe', desc: 'This card cannot attack in the same turn it is Normal Summoned, Flip Summoned, or Special Summoned.' }).always.cannotAttackTurnSummoned, true);
 });
+
+test('Another monster Summoned: King Tiger Wanghu destroys a weak monster Summoned on either side', () => {
+  const tiger = mon('King Tiger Wanghu', 'ann', 'When a monster(s) with 1400 or less ATK is Normal Summoned or Special Summoned: Destroy those monsters with 1400 or less ATK. This card must be face-up on the field to activate and to resolve this effect.', { atk: 1700 });
+  const before = room();
+  before.hostBoard.m1[1] = tiger;
+  const weak = mon('Weak', 'bob', '', { atk: 1000 });
+  before.guestBoard.hand = [weak];
+  const after = structuredClone(before);
+  after.guestBoard.hand = [];
+  after.guestBoard.m1[3] = structuredClone(weak);
+  const found = findTriggers(before, after, { me: 'ann', board: 'hostBoard' }).filter((t) => t.effect.trigger === 'otherSummoned');
+  assert.equal(found.length, 1);
+  assert.equal(found[0].self.battled.index, 3);
+  const step = found[0].effect.steps[0];
+  const options = candidates({ mine: after.hostBoard, theirs: after.guestBoard, step, self: found[0].self });
+  const r = applyStep({ mine: after.hostBoard, theirs: after.guestBoard, step, picks: options, me: 'ann', opponent: 'bob', self: found[0].self });
+  assert.equal(r.theirs.graveyard.length, 1);
+  // A strong monster isn't watched.
+  const strong = structuredClone(before);
+  strong.guestBoard.hand = [];
+  strong.guestBoard.m1[3] = { ...structuredClone(weak), atk: 2000 };
+  assert.equal(findTriggers(before, strong, { me: 'ann', board: 'hostBoard' }).filter((t) => t.effect.trigger === 'otherSummoned').length, 0);
+});
