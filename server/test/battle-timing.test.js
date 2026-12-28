@@ -483,3 +483,18 @@ test('Threatening Roar, Teva and Waboku: attack and battle locks for the turn', 
   const kuriboh = parseActions({ name: 'Winged Kuriboh', type: 'Effect Monster', desc: 'If this card on the field is destroyed and sent to the GY: For the rest of this turn, you take no battle damage.' });
   assert.equal(kuriboh.effects[0].trigger, 'graveyard');
 });
+
+test("Gravekeeper's Ambusher: bottom of their Deck; flipped face-up and Scrap triggers", async () => {
+  const amb = parseActions({ name: "Gravekeeper's Ambusher", type: 'Effect Monster', desc: "When this card is flipped face-up: You can target 1 card in your opponent's GY; place that target on the bottom of their Deck." });
+  assert.equal(amb.effects[0].trigger, 'flip');
+  assert.equal(amb.effects[0].steps[0].bottom, true);
+  assert.equal(amb.effects[0].steps[0].pick.side, 'theirs');
+  const scrap = parseActions({ name: 'Scrap Shark', type: 'Effect Monster', desc: 'If this card is destroyed by the effect of a "Scrap" card and sent to the Graveyard, you can send 1 "Scrap" monster from your Deck to the Graveyard.' });
+  assert.equal(scrap.effects[0].trigger, 'graveyard');
+  assert.equal(scrap.effects[0].cause, 'effect');
+  const { settleReturns } = await import('../src/duelDecks.js');
+  let stored = { mainDeck: [{ id: 1, name: 'A' }, { id: 2, name: 'B' }], extraDeck: [] };
+  const roomIn = { host: 'ann', opponent: 'bob', hostBoard: { returning: [{ pile: 'mainDeck', card: { id: 9, name: 'Z' }, bottom: true }] }, guestBoard: {} };
+  settleReturns(roomIn, () => stored, (u, s) => { stored = s; });
+  assert.deepEqual(stored.mainDeck.map((c) => c.id), [1, 2, 9]);
+});

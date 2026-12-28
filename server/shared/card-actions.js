@@ -1165,6 +1165,10 @@ function plainClause(c, target) {
   if ((m = c.match(/^(?:return|place) (?:that target|it|that card|that monster) (?:to|on) the top of (?:the|its owner's|your) Deck$/i))) {
     return target ? { do: 'move', pick: { ...target, target: true }, to: 'deck', top: true } : null;
   }
+  // Gravekeeper's Ambusher, Red Dragon Ninja: "place that target on the bottom of their Deck".
+  if ((m = c.match(/^(?:return|place) (?:that target|it|that card|those targets|them) (?:to|on) the bottom of (?:the|its owner's|their|your|the owner's) Deck$/i))) {
+    return target ? { do: 'move', pick: { ...target, target: true }, to: 'deck', bottom: true } : null;
+  }
   // De-Fusion, De-Synchro: "return that target to the Extra Deck, then, if all the Fusion Materials
   // that were used for its Fusion Summon are in your GY, you can Special Summon all of them". The
   // monster remembers its materials (card.materialsUsed); summonMaterials brings them back.
@@ -1698,7 +1702,7 @@ export function effectsUsableFrom(card, zone) {
 //                tribute or any ("Normal or Special Summoned")
 //   flip         FLIP: it was turned face-up
 //   battleKill   it destroyed a monster by battle
-const DESTROYED_TRIGGER = /^(?:When|If) this (?:face-up )?card(?: on the field| in (?:a|the|your) Monster Zone)? is destroyed(?: and sent to the (?:GY|Graveyard))?(?:,? (by battle|by (?:a |an opponent's |your opponent's )?card effect|by battle or card effect|by your opponent's card(?: \(either by battle or by card effect\))?|as a result of battle))?(?: and sent to the (?:GY|Graveyard))?:/i;
+const DESTROYED_TRIGGER = /^(?:When|If) this (?:face-up )?card(?: on the field| in (?:a|the|your) Monster Zone)? is destroyed(?: and sent to the (?:GY|Graveyard))?(?:,? (by battle|by (?:a |an opponent's |your opponent's )?card effect|by battle or card effect|by your opponent's card(?: \(either by battle or by card effect\))?|as a result of battle|by the effect of an? "[^"]+" card))?(?: and sent to the (?:GY|Graveyard))?:/i;
 // "When this card is destroyed by battle and sent to the Graveyard, inflict 500 damage to your
 // opponent." reads as "...Graveyard: Inflict 500 damage to your opponent."
 export function colonTrigger(sentence) {
@@ -1728,6 +1732,8 @@ export function colonTrigger(sentence) {
     .replace(/^((?:When|If) this card is [A-Za-z ]*?Summoned), it is changed to (Defense|Attack) Position/i, '$1: Change this card to $2 Position')
     .replace(/^((?:When|If) this card is Summoned) \(including Flip Summon(?:s)? and Special Summon(?:s)?\)/i, '$1')
     .replace(/^((?:When|If) this card is (?:(?:Normal|Special|Flip|Tribute|Synchro|Xyz|Fusion|Ritual)(?: or (?:Normal|Special|Flip))? )?Summoned(?: successfully)?)\s*, (?!you can\b|and\b|if\b|while\b|it is\b|this card\b|during\b|look\b|you control\b)(.)/i, (all, head, c) => `${head}: ${c.toUpperCase()}`)
+    // "When this card is flipped face-up, select 1 card ..." (Mecha Bunny): the FLIP trigger.
+    .replace(/^((?:When|If) this card is flipped face-up)\s*, (?!you can\b|and\b|if\b|while\b|it is\b|this card\b|during\b)(.)/i, (all, head, c) => `${head}: ${c.toUpperCase()}`)
     // "When this card inflicts Battle Damage to your opponent's Life Points, your opponent discards 1 random card."
     // Robbin' Goblin: "Each time a monster you control inflicts Battle Damage to your opponent, ..."
     .replace(/^(Each time (?:a|an) (?:[A-Z][\w-]*(?:-Type)? )?monster(?: you control)? inflicts (?:Battle Damage|battle damage) to (?:your opponent's Life Points|your opponent)), (.)/, (all, head, c) => `${head}: ${c.toUpperCase()}`)
@@ -1936,7 +1942,8 @@ export function triggerOf(sentence) {
   // Destroyed: by battle or by a card effect, or by the opponent's card ("cause", "byOpponent").
   if ((m = s.match(DESTROYED_TRIGGER))) {
     const how = (m[1] || '').toLowerCase();
-    const cause = /result of battle|^by battle$/.test(how) ? 'battle' : /card effect/.test(how) && !/battle/.test(how) ? 'effect' : null;
+    // Scrap Beast: "destroyed by the effect of a "Scrap" card": any card effect (the player sees which).
+    const cause = /result of battle|^by battle$/.test(how) ? 'battle' : (/card effect/.test(how) && !/battle/.test(how)) || /^by the effect of/.test(how) ? 'effect' : null;
     return { trigger: 'graveyard', fromField: true, destroyed: true, ...(cause ? { cause } : {}), ...(/opponent/.test(how) ? { byOpponent: true } : {}) };
   }
   if ((m = s.match(/^(?:When|If) this card is sent to (?:the|your) (?:GY|Graveyard)(?: by (a card effect|your opponent's card effect|a card effect your opponent controls))?:/i))) {
@@ -2008,7 +2015,7 @@ export function triggerOf(sentence) {
   }
   // Swap Frog: "When this card is Summoned:" is any Summon, Flip Summons included.
   if (/^(?:When|If) this card is Summoned(?: successfully)?:/i.test(s)) return { trigger: 'summoned', how: 'all' };
-  if (/^FLIP:/i.test(s)) return { trigger: 'flip' };
+  if (/^(?:FLIP|(?:When|If) this card is flipped face-up):/i.test(s)) return { trigger: 'flip' };
   return phaseTrigger(s);
 }
 
@@ -3165,6 +3172,7 @@ function describeSimple(step) {
   if (step.to === 'field') return `Special Summon ${which} ${from}${step.position ? ` in ${step.position === 'attack' ? 'Attack' : step.position === 'set' ? 'face-down Defense' : 'Defense'} Position` : ''}`;
   if (step.to === 'banished') return `Banish ${which} ${from}`;
   if (step.to === 'deck' && step.top) return `Place ${which} ${from} on top of the Deck`;
+  if (step.to === 'deck' && step.bottom) return `Place ${which} ${from} on the bottom of the Deck`;
   if (step.to === 'deck') return `Shuffle ${which} ${from} into the Deck`;
   if (step.destroy) return `Destroy ${which} ${from}`;
   if (step.to === 'spelltraps') return `Set ${which} ${describeFrom(step.pick)}`;
@@ -3812,7 +3820,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
     else if (step.to === 'graveyard') boards[owner].graveyard.push(step.destroy && card.exists !== false ? { ...leaving(card), destroyedTurn: turn || true } : leaving(card));
     else if (step.to === 'banished') boards[owner].banishedZone.push({ ...leaving(card), ...(step.returnAt === 'secondStandby' && turn ? { returnsToHand: { turn: turn + 4 } } : {}),
       ...(step.comesBack ? { comesBack: { when: step.comesBack.when, afterTurn: turn || 0, owner: card.user || me, position: step.comesBack.keepPosition && card.defensePosition ? 'defense' : 'attack' } } : {}) });
-    else if (step.to === 'deck') { if (!card.isToken) toDeck.push({ side: owner, card: leaving(card), ...(step.top ? { top: true } : {}) }); }
+    else if (step.to === 'deck') { if (!card.isToken) toDeck.push({ side: owner, card: leaving(card), ...(step.top ? { top: true } : {}), ...(step.bottom ? { bottom: true } : {}) }); }
     else if (step.to === 'spelltraps') {
       // Set face-down in your Spell & Trap Zone (no room: it stays in your hand).
       const zone = [1, 2, 3, 4, 5].find((i) => !exists(cardIn(boards.mine.st[i])));

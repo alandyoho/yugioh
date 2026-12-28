@@ -633,8 +633,9 @@ function dropClientReturning(previous, next) {
 }
 
 // Trap Dustshoot: a player's effect took cards out of the other player's hand to that player's
-// Deck (duel.toTheirDeck: { board, ids, at }). Only cards that were in that hand before and are gone
-// from it now go back, shuffled in, through board.returning.
+// Deck (duel.toTheirDeck: { board, ids, at, from?, bottom? }). Only cards that were in that pile
+// (hand, graveyard or banished; hand if not given) before and are gone from it now go back,
+// shuffled in or on the bottom (Gravekeeper's Ambusher), through board.returning.
 function applyToTheirDeck(previous, next) {
   const ask = next && next.duel && next.duel.toTheirDeck;
   const was = previous && previous.duel && previous.duel.toTheirDeck;
@@ -642,8 +643,9 @@ function applyToTheirDeck(previous, next) {
   const { toTheirDeck: _, ...duel } = next.duel;
   const board = ask.board === 'hostBoard' || ask.board === 'guestBoard' ? ask.board : null;
   if (!board || !Array.isArray(ask.ids)) return { ...next, duel };
-  const before = (previous && previous[board] && previous[board].hand) || [];
-  const now = (next[board] && next[board].hand) || [];
+  const pile = ask.from === 'graveyard' ? 'graveyard' : ask.from === 'banished' ? 'banishedZone' : 'hand';
+  const before = (previous && previous[board] && previous[board][pile]) || [];
+  const now = (next[board] && next[board][pile]) || [];
   const back = [];
   for (const id of ask.ids.slice(0, 5)) {
     const had = before.filter((c) => c && c.id === id).length;
@@ -653,7 +655,7 @@ function applyToTheirDeck(previous, next) {
   }
   if (!back.length) return { ...next, duel };
   const owner = next[board];
-  const returning = [...(owner.returning || []), ...back.map((card) => ({ pile: /Fusion|Synchro|XYZ/.test(card.type || '') ? 'extraDeck' : 'mainDeck', card }))];
+  const returning = [...(owner.returning || []), ...back.map((card) => ({ pile: /Fusion|Synchro|XYZ/.test(card.type || '') ? 'extraDeck' : 'mainDeck', card, ...(ask.bottom === true ? { bottom: true } : {}) }))];
   return { ...next, duel, [board]: { ...owner, returning } };
 }
 
