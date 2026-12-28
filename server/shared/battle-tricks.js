@@ -220,7 +220,8 @@ export function findBattleTricks(room, role) {
   // The battling monster's own effect: face-up, not negated, with the materials, once per battle.
   const own = ownBattleEffectOf(battle.monster);
   const usedIds = (duel.pendingAttack && duel.pendingAttack.ownEffectsUsed) || [];
-  if (own && own.zeroFoe && !myTurn && !battle.monster.set && !battle.monster.negated && !usedIds.includes(battle.monster.id) && (Number(battle.other.atk) || 0) > 0
+  // "This effect can only be used once while this card is face-up on the field" (card.usedFaceUp).
+  if (own && own.zeroFoe && !myTurn && !battle.monster.set && !battle.monster.negated && !usedIds.includes(battle.monster.id) && !battle.monster.usedFaceUp && (Number(battle.other.atk) || 0) > 0
     && !isUnaffected(battle.other, { by: battle.monster, own: room[battle.otherBoard], other: board })) {
     out.push({ key: `own:${battle.index}:${battle.monster.id}`, card: battle.monster, from: 'field', index: battle.index, note: 'On your field',
       trick: { own: true, zeroFoe: true, onOther: true, atk: -Number(battle.other.atk), def: 0, until: 'attack', text: `${battle.other.name}'s ATK becomes 0 during this damage calculation.` } });
@@ -281,9 +282,15 @@ function useOwnBattleEffect(room, battle, option, me) {
     const down = Math.max(0, Number(battle.other.atk) || 0);
     const used = [...((room.duel.pendingAttack && room.duel.pendingAttack.ownEffectsUsed) || []), battle.monster.id];
     const boost = { name: option.card.name, board: battle.otherBoard, index: battle.otherIndex, id: battle.other.id, atk: -down, def: 0, until: 'attack', turn: room.duel?.turn, by: me };
+    // Once while face-up: marked on the monster (cleared when it leaves the field, FIELD_ONLY).
+    // (The whole row: a dotted path with an index would turn the array into an object.)
+    const m1 = [...(room[battle.board].m1 || [])];
+    const slot = m1[battle.index];
+    if (slot) m1[battle.index] = slot.card ? { ...slot, card: { ...slot.card, usedFaceUp: true } } : { ...slot, usedFaceUp: true };
+    const once = /once while this card is face-up/i.test(String(option.card.desc || '')) && slot ? { [`${battle.board}.m1`]: m1 } : {};
     return {
       boardName: battle.board, board: { ...room[battle.board] }, boosts: [boost],
-      writes: { 'duel.pendingAttack.ownEffectsUsed': used },
+      writes: { 'duel.pendingAttack.ownEffectsUsed': used, ...once },
       event: { by: me, kind: 'boost', name: option.card.name, targets: [battle.other.name], atk: -down, def: 0, until: 'attack' },
     };
   }
