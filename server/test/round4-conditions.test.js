@@ -521,3 +521,20 @@ test('The server takes battle-only ATK off when the attack is over', async () =>
   assert.equal(after.hostBoard.m1[1].card.gainedBattle, undefined);
   assert.equal(after.hostBoard.m1[1].card.setStats, undefined);
 });
+
+test('Treeborn Frog stays in the graveyard while a monster is equipped as a Spell (Sea Lancer)', async () => {
+  const { findTriggers } = await import('../shared/triggers.js');
+  const empty = () => ({ card: { exists: false } });
+  const treeborn = { id: 12538374, name: 'Treeborn Frog', type: 'Effect Monster', race: 'Aqua', atk: 100, def: 100, user: 'yugi',
+    desc: 'Once per turn, during your Standby Phase, if this card is in your Graveyard and you do not control "Treeborn Frog": You can Special Summon this card. You must control no Spell/Trap Cards to activate and to resolve this effect.' };
+  const dupe = { id: 46239604, name: 'Dupe Frog', type: 'Effect Monster', race: 'Aqua', atk: 100, def: 2000, exists: true, user: 'yugi', equippedTo: { index: 1, id: 7 } };
+  const room = (st) => ({ host: 'yugi', opponent: 'bot', duel: { turn: 5, turnPlayer: 'yugi', phase: 'standby' },
+    hostBoard: { m1: [empty(), empty(), empty(), empty(), empty(), empty()], st, hand: [], graveyard: [treeborn], lifePoints: 8000 },
+    guestBoard: { m1: [empty(), empty(), empty(), empty(), empty(), empty()], st: [empty(), empty(), empty(), empty(), empty(), empty(), empty()], hand: [], graveyard: [], lifePoints: 8000 } });
+  const before = (r) => ({ ...r, duel: { ...r.duel, phase: 'draw' } });
+  const offered = (st) => findTriggers(before(room(st)), room(st), { me: 'yugi', board: 'hostBoard' }).some((t) => t.card && t.card.name === 'Treeborn Frog');
+  const none = [empty(), empty(), empty(), empty(), empty(), empty(), empty()];
+  assert.equal(offered(none), true, 'no Spell/Trap Cards: offered');
+  const equipped = [empty(), { card: dupe }, empty(), empty(), empty(), empty(), empty()];
+  assert.equal(offered(equipped), false, 'an equipped monster counts as a Spell Card');
+});
