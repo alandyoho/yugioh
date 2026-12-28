@@ -1,4 +1,4 @@
-import { othersLocked, restrictionsOf } from "../../server/shared/restrictions"
+import { othersLocked, restrictionsOf, equipRuleOn, EQUIP_NO_POSITION_CHANGE } from "../../server/shared/restrictions"
 import { lastingPositionProblem } from "../../server/shared/lasting-rules"
 
 // Changing a monster's battle position (Master Rule 2). In your Main Phase, once per turn, each
@@ -39,6 +39,9 @@ export function positionProblems(card, index, duel, me, boards = []) {
     const lock = theirs && [...(theirs.m1 || []), ...(theirs.st || [])].map(s => (s && s.card ? s.card : s)).find(c => c && c.exists && !c.set && !c.negated && /(?:^|\.\s+)Monsters your opponent controls cannot change their battle positions\./.test(c.desc || ""))
     if (lock) problems.push(`${lock.name} stops your monsters changing their battle positions.`)
     // Level Limit - Area B, Dragon Capture Jar, Final Attack Orders (server/shared/lasting-rules.js).
+    // Morphtronic Repair Unit: "The equipped monster cannot change its Battle Position."
+    const pinned = equipRuleOn(card, boards, EQUIP_NO_POSITION_CHANGE)
+    if (pinned) problems.push(`${pinned.name} stops it changing its battle position.`)
     const lasting = lastingPositionProblem(card, boards)
     if (lasting) problems.push(lasting)
     // Arcana Force 0 - The Fool: only a card effect changes it to Defense Position.

@@ -433,7 +433,12 @@ export const OURS = '⟦ours⟧';
 const oursPick = () => ({ battling: true, from: ['monsters'], side: 'mine', filter: {}, n: 1, all: false, upTo: false });
 // "Target the attacking monster" (Sakuretsu Armor and the like): the attack in progress (self.attacker).
 const attackerPick = () => ({ attacker: true, target: true, from: ['monsters'], side: 'theirs', filter: {}, n: 1, all: false, upTo: false });
+// "the equipped monster" (Magical Labyrinth, Wonder Wand): the monster this card is equipped to
+// (self.card.equippedTo), wherever it is on the field.
+const EQUIPPED = /^the (?:equipped monster|monster equipped with this card)$/i;
+const equippedPick = () => ({ equipped: true, from: ['monsters'], side: 'either', filter: { kind: 'monster' }, n: 1, all: false, upTo: false });
 function pickOf(text, defaults) {
+  if (EQUIPPED.test(String(text).trim())) return equippedPick();
   if (String(text).trim() === BATTLED) return battledPick();
   if (String(text).trim() === OURS) return oursPick();
   const p = place(text) || (defaults ? { ...defaults, rest: text } : null);
@@ -954,6 +959,8 @@ function plainClause(c, target) {
   }
   // Magical Dimension: "Target 1 monster you control; Tribute that target".
   if (/^Tribute (?:that target|it|that monster)$/i.test(c)) return target && target.side === 'mine' && target.from.every((z) => z === 'monsters') ? { do: 'move', pick: { ...target, target: true }, to: 'graveyard', tribute: true } : null;
+  // Magical Labyrinth: "Tribute the equipped monster" (you control it).
+  if (/^Tribute the equipped monster$/i.test(c)) return { do: 'move', pick: { ...equippedPick(), side: 'mine' }, to: 'graveyard', cost: true, tribute: true };
   if ((m = c.match(/^Tribute (.+)$/)) && !/^this card$/i.test(m[1])) {
     // 'Tribute 2 "Cyber Dragons"': a name with no "monsters" after it.
     const what = m[1].replace(/^(\d+) ("[^"]+")$/, '$1 $2 monsters');
@@ -2394,6 +2401,9 @@ function parseActionsRead(card) {
     const m = stats.match(/^\s*([A-Za-z -]+?)(?:-Type)?\s*\/\s*(DARK|LIGHT|EARTH|WATER|FIRE|WIND|DIVINE)\s*\/\s*(?:(?:Level|LEVEL) (\d+)|(\d+) Stars?)\s*\/\s*ATK (\d+)\s*\/\s*DEF (\d+)\s*$/);
     return m ? `${name} ⟪${m[1]}|${m[2]}|${m[3] || m[4]}|${m[5]}|${m[6]}⟫` : all;
   });
+  // Wonder Wand: "If you control the equipped monster and this card: You can send both to the GY;
+  // draw 2 cards." Both are sent as the cost.
+  text = text.replace(/\bIf you control the equipped monster and this card: You can send both to the (GY|Graveyard);/g, 'You can send the equipped monster to the $1; send this card to the $1;');
   // Older wording, "Select 1 monster on the field and return it to its owner's hand" (Hane-Hane),
   // reads as the current "Target 1 monster on the field; return that target to its owner's hand".
   text = text.replace(/\b([Ss])elect (\d|one|two|up to \d) ((?:(?!\band\b)[^.;:"]|"[^"]*")+?),? and (destroy|return|banish|send|add|change) (it|them)\b/g,
@@ -3199,6 +3209,7 @@ function parseActionsRead(card) {
 // ---- describing a step ----
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 function describeWhich(pick) {
+  if (pick.equipped) return 'the equipped monster';
   if (pick.battled) return 'the monster it battled';
   if (pick.battling) return 'your monster in the battle';
   if (pick.attacker) return 'the attacking monster';
@@ -3254,7 +3265,7 @@ function describeWhich(pick) {
 }
 const ZONE_WORDS = { deck: 'Deck', extraDeck: 'Extra Deck', hand: 'hand', graveyard: 'graveyard', banished: 'banished cards', monsters: 'field', spelltraps: 'field' };
 function describeFrom(pick) {
-  if (pick.battled || pick.attacker || pick.battling) return '';
+  if (pick.battled || pick.attacker || pick.battling || pick.equipped) return '';
   if (pick.attributeOfLast) return `${describeFrom({ ...pick, attributeOfLast: false })} with the same Attribute as the sent monster`;
   // Hero Blast: after where it is.
   if (pick.atkOfLast) return `${describeFrom({ ...pick, atkOfLast: false })} with ATK up to that card's`;
@@ -3449,6 +3460,15 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
     if (!here || here.id !== b.id || (b.zone === 'monsters' && !exists(here))) return [];
     if (b.zone === 'monsters' && !step.cost && isUnaffected(here, { by: source, own: board, other: b.side === 'mine' ? theirs : mine })) return [];
     return [{ key: `${pick.attacker ? 'attacker' : pick.battling ? 'battling' : 'battled'}:${b.zone}:${b.index}`, card: here, side: b.side, zone: b.zone, index: b.index }];
+  }
+  if (pick.equipped) {
+    const to = self && self.card && self.card.equippedTo;
+    if (!to) return [];
+    for (const [side, board] of [['mine', mine], ['theirs', theirs]].filter(([side]) => pick.side === 'either' || pick.side === side)) {
+      const index = ((board && board.m1) || []).findIndex((slot) => { const c = cardIn(slot); return exists(c) && c.id === to.id; });
+      if (index >= 0) return [{ key: `${side}:monsters:${index}`, card: cardIn(board.m1[index]), side, zone: 'monsters', index }];
+    }
+    return [];
   }
   // "1 random card from their hand": chosen at random.
   if (pick.random) {
