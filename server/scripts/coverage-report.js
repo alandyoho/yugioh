@@ -274,6 +274,8 @@ export function coverageOf(card) {
     if (counterRules(piece).length || lpRules(piece).length || upkeepOf(piece)) return true;
     { const own = ownCounterRules(piece); if (own.onActivate || own.destroyWhenEmpty || counterLimitRule(piece)) return true; }
     if (PICKS_UP_COUNTERS.test(s)) return true;
+    // triggers.js battleNegator: the graveyard effects of a monster destroyed by battle with it don't go off.
+    if (/^Negate the effects of (?:an opponent's monster|(?:your )?opponent's monsters|monsters|Effect Monsters) destroyed by battle with (?:this card|[A-Z][\w-]*(?:-Type)? monsters you control|the equipped monster)(?: \(including in the (?:GY|Graveyard)\))?\.?$/i.test(s)) return true;
     // Vennominaga, Number 88: the server ends the duel (src/duel.js counterWinners).
     if (counterWinAt(piece) && /you win the Duel\.?$/i.test(s)) return true;
     // The turn's restrictions the server keeps (shared/turn-locks.js).
