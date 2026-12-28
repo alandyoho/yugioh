@@ -2178,7 +2178,7 @@ class DraggableDuelingRoomPage extends Component {
         }
         this.setState({ answeringActivation: true })
         try {
-            const paid = payResponse({ option, responder: this.state[thisBoard], discard, banish, tribute })
+            const paid = payResponse({ option, responder: this.state[thisBoard], discard, banish, tribute, turn: duel.turn })
             const fields = {}
             for (const key of ["m1", "st", "hand", "graveyard", "banishedZone", "lifePoints"]) fields[`${thisBoard}.${key}`] = paid[key]
             if (option.entry) fields["duel.pendingActivation"] = linkFor({ option, by: me, board: thisBoard, turn: duel.turn, under: p })

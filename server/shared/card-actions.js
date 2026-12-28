@@ -1340,6 +1340,7 @@ const TURN_NEEDS = [
   [/\bif this card was Normal Summoned this turn\b/i, { selfNormal: true }],
   [/\bif you (?:did not|have not|didn't) Normal Summon(?:\/Set)?(?: or Set)?(?: a monster)? this turn\b/i, { noNormal: true }],
   [/\bif you (?:did not|have not|didn't) Special Summon(?: a monster)? this turn\b/i, { noSpecial: true }],
+  [/\bif you have Normal Summoned(?:\/Set)?(?: a monster)? this turn\b/i, { didNormal: true }],
 ];
 // Trap Dustshoot: "Activate only while your opponent has 4 or more cards in their hand".
 const HAND_NEEDS = /^Activate (?:this card )?only (?:while|if|when) your opponent has (\d+) or more cards in their hand\.?$/i;
@@ -1378,6 +1379,11 @@ function controlNeed(side, what) {
   const t = what.trim();
   if (/^no (?:other )?(?:monsters|cards)$/i.test(t)) return { side, none: true, filter: /monsters/i.test(t) ? { kind: 'monster' } : {}, other: /other/i.test(t) };
   if (/^no (?:face-up )?monsters$/i.test(t)) return { side, none: true, filter: { kind: 'monster', ...(/face-up/i.test(t) ? { faceUp: true } : {}) } };
+  // "If you control no Spell/Trap Cards" (Treeborn Frog's sort), "no other "Kuriboh" monsters".
+  { const no = t.match(/^no (other )?(.+)$/i);
+    if (no) { const w = parseWhich(`1 ${no[2].replace(/\bmonsters\b/, 'monster').replace(/\bCards\b/i, 'Card')}`); if (!w || w.all || w.upTo) return false; return { side, none: true, filter: w.filter, other: !!no[1] }; } }
+  // "If you control another "Six Samurai" monster": not counting this card.
+  if (/^another /i.test(t)) { const need = controlNeed(side, `a ${t.slice(8)}`); return need ? { ...need, other: true } : need; }
   // 'If you control "Dark Magician"' (no count), '... other than "Blackwing - Gale the Whirlwind"'.
   let rest = /^"/.test(t) ? `a ${t}` : t;
   let except = null;
@@ -1400,6 +1406,9 @@ function pileNeed(what) {
   else if (/^(?:no|exactly \S+|\S+(?: or more)?) banished /i.test(t)) { pile = 'banishedZone'; t = t.replace(/ banished /i, ' '); }
   if (!pile) return false;
   if (/^no monsters$/i.test(t)) return { pile, none: true, filter: { kind: 'monster' } };
+  // "If you have no Trap Cards in your Graveyard" (Treacherous Trap Hole).
+  { const no = t.match(/^no (.+)$/i);
+    if (no) { const w = parseWhich(`1 ${no[1].replace(/\bmonsters\b/, 'monster').replace(/\bCards\b/i, 'Card')}`); if (!w || w.all || w.upTo) return false; return { pile, none: true, filter: w.filter }; } }
   const m = t.match(/^(exactly )?(a|an|one|two|three|four|five|\d+)( or more)? (.+)$/i);
   if (!m || (m[1] && m[3])) return false;
   // "with different names" (Laval Coatl): counted once per name.
@@ -1428,11 +1437,18 @@ export function boardNeedsOf(head) {
     if ((x = part.match(/^your opponent controls (.+)$/i))) {
       any = true;
       if (/^more monsters than you do$/i.test(x[1])) { out.push({ more: 'theirs' }); continue; }
+      { const by = x[1].match(/^(\d+|one|two|three) or more (?:more )?cards than you(?: do)?$/i);
+        if (by) { out.push({ more: 'theirs', by: COUNT_WORD[by[1].toLowerCase()] || Number(by[1]), cards: true }); continue; } }
+      // "at least 2 more monsters than you do" (The Fiend Megacyber), after the rewrite above.
+      { const by = x[1].match(/^(\d+|one|two|three) or more more monsters than you(?: do)?$/i);
+        if (by) { out.push({ more: 'theirs', by: COUNT_WORD[by[1].toLowerCase()] || Number(by[1]) }); continue; } }
       const need = controlNeed('theirs', x[1]); if (!need) return false; out.push(need); continue;
     }
     if (/^you have no cards in your hand$/i.test(part)) { any = true; out.push({ hand: 'empty' }); continue; }
     if ((x = part.match(/^your (?:LP|Life Points) (?:is|are) (\d+) or less$/i))) { any = true; out.push({ lpMax: Number(x[1]) }); continue; }
     if ((x = part.match(/^you have (\d+) (?:LP|Life Points) or less$/i))) { any = true; out.push({ lpMax: Number(x[1]) }); continue; }
+    if ((x = part.match(/^you have (\d+) or more (?:LP|Life Points)$/i)) || (x = part.match(/^your (?:LP|Life Points) (?:is|are) (\d+) or more$/i))) { any = true; out.push({ lpMin: Number(x[1]) }); continue; }
+    if (/^you have no cards in your Spell (?:&|and) Trap (?:Card )?Zones?$/i.test(part)) { any = true; out.push({ side: 'mine', none: true, filter: { kind: 'spelltrap' }, anyFace: true }); continue; }
     // "If you have 2 or more "X-Saber" monsters in your Graveyard", "exactly 4 Fairy monsters in your
     // GY" (Archlord Kristya), "no monsters in your Graveyard" (Guardian Eatos), "3 or more banished
     // Fish ... monsters" (Fish and Kicks): counted in that pile when the effect is used.
@@ -1450,16 +1466,17 @@ export function boardNeedsProblem(effect, mine, theirs, card) {
   for (const n of needs) {
     if (n.hand === 'empty' && ((mine && mine.hand) || []).some((c) => c && (!card || c.id !== card.id))) return 'You must have no cards in your hand to use this effect.';
     if (n.lpMax != null && Number(mine && mine.lifePoints) > n.lpMax) return `Your LP must be ${n.lpMax} or less to use this effect.`;
+    if (n.lpMin != null && Number(mine && mine.lifePoints) < n.lpMin) return `Your LP must be ${n.lpMin} or more to use this effect.`;
     if (n.more) {
-      const count = (b) => countOn(b, { kind: 'monster' });
-      if (!(count(theirs) > count(mine))) return 'Your opponent must control more monsters than you to use this effect.';
+      const count = (b) => (n.cards ? ['m1', 'st'].flatMap((row) => ((b && b[row]) || []).map(cardIn)).filter(exists).length : countOn(b, { kind: 'monster' }));
+      if (n.by ? count(theirs) - count(mine) < n.by : !(count(theirs) > count(mine))) return `Your opponent must control ${n.by ? `at least ${n.by} more ${n.cards ? 'cards' : 'monsters'}` : 'more monsters'} than you to use this effect.`;
     }
     if (n.pile) {
       const fit = ((mine && mine[n.pile]) || []).filter((c) => c && matchesFilter(c, n.filter));
       const have = n.distinct ? new Set(fit.map((c) => c.name)).size : fit.length;
       const where = n.pile === 'graveyard' ? 'in your graveyard' : 'banished';
       const what = `${describeWhich({ filter: n.filter, n: 2 }).replace(/^\d+ /, '')}${n.distinct ? ' with different names' : ''}`;
-      if (n.none && have > 0) return `You must have no monsters ${where} to use this effect.`;
+      if (n.none && have > 0) return `You must have no ${describeWhich({ filter: n.filter, n: 2 }).replace(/^\d+ /, '')} ${where} to use this effect.`;
       if (n.exactly && have !== n.min) return `You must have exactly ${n.min} ${what} ${where} to use this effect (you have ${have}).`;
       if (!n.none && !n.exactly && have < n.min) return `You must have ${n.min} or more ${what} ${where} to use this effect (you have ${have}).`;
       continue;
@@ -1468,7 +1485,7 @@ export function boardNeedsProblem(effect, mine, theirs, card) {
     const board = n.side === 'mine' ? mine : theirs;
     const have = countOn(board, n.filter, n.other || n.side === 'mine' ? card && card.id : undefined);
     const who = n.side === 'mine' ? 'You' : 'Your opponent';
-    if (n.none && have > 0) return `${who} must control no ${n.filter.kind === 'monster' ? 'monsters' : 'cards'} to use this effect.`;
+    if (n.none && have > 0) return `${who} must control no ${n.filter.kind === 'monster' && Object.keys(n.filter).length <= 2 ? 'monsters' : n.filter.kind === 'card' && Object.keys(n.filter).length === 1 ? 'cards' : describeWhich({ filter: n.filter, n: 2 }).replace(/^\d+ /, '')} to use this effect.`;
     if (!n.none && have < n.min) return `${who} must control ${n.min > 1 ? `${n.min} or more` : 'a'} ${describeWhich({ filter: n.filter, n: n.min })} to use this effect.`;
   }
   return null;
@@ -1492,6 +1509,7 @@ export function turnNeedsProblem(effect, duel, me, card) {
   if (n.selfNormal && !(ns && ns.by === me && card && (ns.id === card.id || ns.name === card.name))) return "This effect needs this card to have been Normal Summoned this turn.";
   if (n.noNormal && (did.normal || (ns && ns.by === me))) return "You've already Normal Summoned or Set this turn.";
   if (n.noSpecial && (did.specials || []).length) return "You've already Special Summoned this turn.";
+  if (n.didNormal && !(ns && ns.by === me && ns.name)) return 'You must have Normal Summoned a monster this turn to use this effect.';
   if (n.selfDefense && card && !card.defensePosition) return 'This effect needs this card to be in Defense Position.';
   if (n.selfAttack && card && card.defensePosition) return 'This effect needs this card to be in Attack Position.';
   if (n.notOverlayTurn && card && card.overlaySummonedTurn === duel.turn) return "This effect can't be used the turn this card was Xyz Summoned on top of another Xyz Monster.";
@@ -1574,7 +1592,7 @@ export function colonTrigger(sentence) {
     .replace(/^((?:When|If) this card inflicts (?:Battle Damage|battle damage) to (?:your opponent's Life Points|your opponent)(?: (?:by|with) a direct attack| by direct attack)?), (?!you can\b)(.)/i, (all, head, c) => `${head}: ${c.toUpperCase()}`).replace(/^((?:When|If) this card is (?:destroyed|sent to the (?:GY|Graveyard))[^,:;"]*?), (?!you can\b)(?=(?:inflict|destroy|draw|special summon|add|target|select|return|send|banish|gain|place|shuffle|take|both|each|your opponent|change)\b)(.)/i, (all, head, c) => `${head}: ${c.toUpperCase()}`);
 }
 // The fields an effect keeps from triggerOf's answer.
-export const triggerFields = (when) => (when ? Object.fromEntries(Object.entries(when).filter(([k, v]) => v && ['trigger', 'watched', 'how', 'tributeRace', 'destroyedThisTurn', 'controlNone', 'theirTurn', 'fromField', 'cause', 'byOpponent', 'fromHand', 'fromDeck', 'direct', 'race', 'phase', 'turn', 'killed', 'battledThisTurn', 'selfNormal', 'summonedThisTurn', 'noNormal', 'attacked', 'races', 'survived', 'onMonster', 'destroyed', 'attacker', 'defense', 'foeEffect'].includes(k))) : {});
+export const triggerFields = (when) => (when ? Object.fromEntries(Object.entries(when).filter(([k, v]) => v && ['trigger', 'watched', 'how', 'tributeRace', 'destroyedThisTurn', 'selfActivatedThisTurn', 'controlNone', 'theirTurn', 'fromField', 'cause', 'byOpponent', 'fromHand', 'fromDeck', 'direct', 'race', 'phase', 'turn', 'killed', 'battledThisTurn', 'selfNormal', 'summonedThisTurn', 'noNormal', 'attacked', 'races', 'survived', 'onMonster', 'destroyed', 'attacker', 'defense', 'foeEffect'].includes(k))) : {});
 // "When this face-up card on the field is sent to the Graveyard (unless it was attacked while
 // face-down and destroyed by battle), you can draw 1 card" (Poison Draw Frog, Vylon Segment,
 // Castle of Dragon Souls): read as "When this card is sent from the field to the Graveyard: ...".
@@ -1692,10 +1710,15 @@ const PHASE_IFS = [
   [/^this card is in your (?:GY|Graveyard)$/i, {}],
   // The Monarchs Erupt: "if you control no Tribute Summoned monsters" (controlNone: a filter).
   [/^you control no (.+?) monsters?$/i, (m) => { const w = parseWhich(`1 ${m[1]} monster`); return w && w.filter ? { controlNone: w.filter } : null; }],
+  // Treeborn Frog: "you do not control "Treeborn Frog"", "you control no Spell/Trap Cards" (a list of filters).
+  [/^you do not control "([^"]+)"$/i, (m) => ({ controlNone: [{ named: m[1], exactName: true, kind: 'card' }] })],
+  [/^you control no Spell\/Trap Cards$/i, { controlNone: [{ kind: 'spelltrap', anyFace: true }] }],
   // Twin-Headed Behemoth: card.destroyedTurn (battle, effects and the server's rules mark it).
   [/^this card is in (?:your|the) (?:GY|Graveyard) because it was destroyed (?:on the field )?and sent there this turn$/i, { destroyedThisTurn: true }],
   [/^this card (?:attacked or was attacked|battled)(?: this turn)?$/i, { battledThisTurn: true }],
   [/^this card was Normal Summoned this turn$/i, { selfNormal: true }],
+  // Stardust Dragon: "if this effect was activated this turn" (its Tribute-self negate marks it).
+  [/^this effect was activated this turn$/i, { selfActivatedThisTurn: true }],
   // Dark Magician of Chaos: "if this card was Normal or Special Summoned this turn" (card.summonedTurn,
   // recorded by the server's Summon rule; a flip doesn't count).
   [/^this card was (?:Normal or Special|Special or Normal) Summoned this turn$/i, { summonedThisTurn: true }],
@@ -1715,10 +1738,15 @@ function phaseTrigger(s) {
   if (endPhaseReturn({ desc: s })) return null;
   let extra = {};
   if (cond) {
-    const known = PHASE_IFS.find(([re]) => re.test(cond.trim()));
-    if (!known) return null;
-    extra = typeof known[1] === 'function' ? known[1](cond.trim().match(known[0])) : known[1];
-    if (!extra) return null;
+    // "if this card is in your Graveyard and you do not control "Treeborn Frog"": each part.
+    for (const part of cond.trim().split(/ and (?=you |this card )/i)) {
+      const known = PHASE_IFS.find(([re]) => re.test(part.trim()));
+      if (!known) return null;
+      const more = typeof known[1] === 'function' ? known[1](part.trim().match(known[0])) : known[1];
+      if (!more) return null;
+      const none = [extra.controlNone, more.controlNone].flat().filter(Boolean);
+      extra = { ...extra, ...more, ...(none.length ? { controlNone: none.length === 1 && !Array.isArray(more.controlNone) && !Array.isArray(extra.controlNone) ? none[0] : none } : {}) };
+    }
   }
   return { trigger: 'phase', phase, ...(turn ? { turn } : {}), ...extra };
 }
@@ -2040,6 +2068,9 @@ function parseActionsRead(card) {
     (sentence) => (/\btarget\b(?! loses| gains)/i.test(sentence.replace(/\b(?:that|the) attack target\b/gi, '')) ? sentence : sentence
       .replace(/\b(?:the monster (?:it|this card) (?:battled|attacked)|that attack target|the attack target|that monster|that opponent's monster)\b/gi, BATTLED)));
   text = text.replace(/\bYou can pay LP so that you only have (\d+) left; this card gains ATK\/DEF equal to the amount of LP paid\./g, 'You can pay LP down to $1 and this card gains that much ATK and DEF.');
+  // Treeborn Frog: "...: You can Special Summon this card. You must control no Spell/Trap Cards to
+  // activate and to resolve this effect.": part of the condition.
+  text = text.replace(/(, if [^:]+): (You can [^.]+)\. You must control no Spell\/Trap Cards to activate and to resolve this effect\./g, '$1 and you control no Spell/Trap Cards: $2.');
   // Chaosrider Gustaph: "Once per turn, you can remove from play up to 2 Spell Cards from your
   // Graveyard. This card gains 300 ATK for each card removed, ...": one effect.
   text = text.replace(/\bOnce per turn, you can (?:remove from play|banish) (up to \d+ [^.]+? from your (?:GY|Graveyard))\. This card gains (\d+ ATK) for each card removed,/g, (all, what, gain) => `Once per turn: You can banish ${what.replace(/\bSpell Cards\b/, 'Spells')}; this card gains ${gain} for each card removed,`);
@@ -2550,9 +2581,10 @@ function parseActionsRead(card) {
   for (const e of effects) {
     const head = ((e.text || '').match(/^((?:Once per turn, )?If [^:]+?)(?::|, you can\b)/i) || [])[1];
     if (!head) continue;
+    if (e.turnNeeds && e.note === head) e.note = null;
     const needs = boardNeedsOf(head);
     if (needs) e.boardNeeds = needs;
-    else if (needs === false && !e.note) e.note = head;
+    else if (needs === false && !e.note && !e.turnNeeds) e.note = head;
   }
   for (const e of effects) {
     if (e.trigger || e.phase || e.response || e.choice) continue;

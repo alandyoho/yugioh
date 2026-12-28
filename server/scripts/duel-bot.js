@@ -162,7 +162,7 @@ async function answerActivation(pending) {
   // Naturia Barkion: the bot banishes its graveyard's first cards (payResponse picks them).
   // A Tribute (Tytannial): its weakest monster that fits.
   const tribute = option.entry.tribute ? lowest(tributeOptions(me, option.entry, option.card)) : null;
-  const paid = payResponse({ option, responder: structuredClone(me), discard, banish: [], tribute });
+  const paid = payResponse({ option, responder: structuredClone(me), discard, banish: [], tribute, turn: latest.duel.turn });
   const fields = { 'duel.pendingActivation': linkFor({ option, by: BOT, board: 'guestBoard', turn: latest.duel.turn, under: pending }) };
   for (const key of ['m1', 'st', 'hand', 'graveyard', 'banishedZone', 'lifePoints']) fields[`guestBoard.${key}`] = paid[key];
   log(`Responded to ${pending.name} with ${option.card.name}.`);

@@ -353,3 +353,27 @@ test('Lasting stats with a "While" condition: Cybernetic Cyclopean, Kizan (not c
   r2.hostBoard.m1.push(sam('b'));
   assert.equal(currentStats(r2, 'hostBoard', 1).atk, 2100);
 });
+
+test('Effect conditions are checked: Treacherous Trap Hole, Fiend Megacyber, Ancient Leaf, Turbo Booster, Treeborn Frog', async () => {
+  const A = await import('../shared/card-actions.js');
+  const eff = (name, desc, type = 'Trap Card') => A.parseActions({ id: name, name, type, race: 'Normal', desc }).effects[0];
+  const mon = (id) => ({ id, name: 'M' + id, type: 'Normal Monster', atk: 1000, def: 1000, exists: true });
+  const board = (m1 = [], st = [], graveyard = [], lifePoints = 8000) => ({ m1, st, graveyard, hand: [], lifePoints });
+  const tth = eff('Treacherous Trap Hole', 'If you have no Trap Cards in your Graveyard: Target 2 monsters on the field; destroy those targets.');
+  assert.equal(A.boardNeedsProblem(tth, board(), board()), null);
+  assert.match(A.boardNeedsProblem(tth, board([], [], [{ id: 't', name: 'T', type: 'Trap Card' }]), board()), /no Trap/);
+  const meg = eff('The Fiend Megacyber', 'If your opponent controls at least 2 more monsters than you do, you can Special Summon this card (from your hand).', 'Effect Monster');
+  assert.match(A.boardNeedsProblem(meg, board(), board([mon(1)])), /at least 2 more monsters/);
+  assert.equal(A.boardNeedsProblem(meg, board(), board([mon(1), mon(2)])), null);
+  const leaf = eff('Ancient Leaf', 'If you have 9000 or more Life Points: Pay 2000 Life Points; draw 2 cards.', 'Spell Card');
+  assert.match(A.boardNeedsProblem(leaf, board(), board()), /9000 or more/);
+  assert.equal(A.boardNeedsProblem(leaf, board([], [], [], 9500), board()), null);
+  const turbo = eff('Turbo Booster', 'If you have Normal Summoned a monster this turn: You can Special Summon this card from your hand.', 'Effect Monster');
+  const duel = (normalSummon) => ({ turn: 3, normalSummon });
+  assert.match(A.turnNeedsProblem(turbo, duel(null), 'me'), /Normal Summoned/);
+  assert.match(A.turnNeedsProblem(turbo, duel({ turn: 3, by: 'me', name: null }), 'me'), /Normal Summoned/);
+  assert.equal(A.turnNeedsProblem(turbo, duel({ turn: 3, by: 'me', name: 'X' }), 'me'), null);
+  const frog = eff('Treeborn Frog', 'Once per turn, during your Standby Phase, if this card is in your Graveyard and you do not control "Treeborn Frog": You can Special Summon this card. You must control no Spell/Trap Cards to activate and to resolve this effect.', 'Effect Monster');
+  assert.equal(frog.phase, 'standby');
+  assert.deepEqual(frog.controlNone.map((f) => f.kind), ['card', 'spelltrap']);
+});
