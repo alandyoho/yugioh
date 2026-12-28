@@ -87,8 +87,12 @@ function costsOf(text, entry, card) {
     else if (/^(?:discard 1 Spell(?: Card)?|send 1 Spell Card from your hand to the (?:GY|Graveyard))$/i.test(p)) entry.discard = 'Spell';
     else if ((m = p.match(/^discard (1 .+)$/i)) && parseWhich(m[1])) { entry.discard = 'any'; entry.discardFilter = parseWhich(m[1]).filter; }
     else if (/^Tribute this (?:face-up )?card$/i.test(p)) entry.tributeSelf = true;
+    // Naturia Sunflower, Naturia Vein: "Tribute this card and 1 "Naturia" monster".
+    else if ((m = p.match(/^Tribute this (?:face-up )?card and (1 (?:face-up )?.+?)(?: you control)?$/i)) && parseWhich(m[1]) && !parseWhich(m[1]).all) { entry.tributeSelf = true; entry.tribute = { filter: { ...parseWhich(m[1]).filter, kind: 'monster' } }; }
     else if (/^(?:send this card from your hand to the (?:GY|Graveyard)|discard this card)$/i.test(p)) entry.from = 'hand';
     else if ((m = p.match(/^detach (\d+|1) (?:Xyz )?Materials? from this card$/i))) entry.detach = Number(m[1]);
+    // Xyz Block: "Detach 1 Xyz Material from a monster you control".
+    else if (/^detach 1 (?:Xyz )?Materials? from a monster you control$/i.test(p)) entry.detachAny = 1;
     else if ((m = p.match(/^Tribute (1 (?:face-up )?.+?)(?: you control)?$/i)) && parseWhich(m[1]) && !parseWhich(m[1]).all) entry.tribute = { filter: { ...parseWhich(m[1]).filter, kind: 'monster' } };
     else if ((m = p.match(/^banish (\d+|1) (.+?) from your (?:GY|Graveyard)$/i))) {
       const which = parseWhich(`1 ${m[2].replace(/\bmonsters\b/, 'monster').replace(/\bcards\b/, 'card')}`);

@@ -143,6 +143,7 @@ export function describeActivationResponse(entry) {
   if (entry.discard) parts.push(entry.discard === 'Spell' ? 'discard 1 Spell' : typeof entry.discard === 'object' ? `send 1 other ${entry.discard.race} monster from your hand to the graveyard` : 'discard 1 card');
   if (entry.tributeSelf) parts.push('Tribute this card');
   if (entry.tribute) parts.push(`Tribute 1 ${filterWords(entry.tribute.filter)} you control`);
+  if (entry.detachAny) parts.push('detach 1 Xyz Material from a monster you control');
   if (entry.banishFromGY) parts.push(`banish ${entry.banishFromGY} ${entry.banishFilter ? filterWords(entry.banishFilter) : 'cards'} from your graveyard`);
   if (entry.mill) parts.push(`send the top ${entry.mill} cards of your Deck to the graveyard`);
   if (entry.opponentDraws) parts.push('your opponent draws 1 card');
@@ -163,6 +164,7 @@ export const banishOptions = (board, entry) => (board.graveyard || []).map((c, i
 function costsPayable(board, entry, card, pending) {
   if (entry.zones && !entry.zones.includes(pending.zone)) return false;
   if (entry.tribute && !tributeOptions(board, entry, card).length) return false;
+  if (entry.detachAny && !monstersOf(board).some(({ c }) => !c.set && (c.xyzMaterials || []).length)) return false;
   if (entry.banishFilter && banishOptions(board, entry).length < (entry.banishFromGY || 1)) return false;
   return true;
 }
@@ -281,6 +283,11 @@ export function payResponse({ option, responder, discard, banish, tribute, turn 
     if (i >= 0) r.graveyard.push(leaving(r.hand.splice(i, 1)[0]));
   };
   const payExtras = () => {
+    // Xyz Block: a material off the Xyz Monster of yours with the most.
+    if (entry.detachAny) {
+      const most = monstersOf(r).filter(({ c }) => !c.set && (c.xyzMaterials || []).length).sort((a, b) => b.c.xyzMaterials.length - a.c.xyzMaterials.length)[0];
+      if (most) { r.m1 = [...r.m1]; detach({ board: r, index: most.i, n: entry.detachAny }); }
+    }
     if (entry.tribute) {
       const pick = tributeOptions(r, entry, card).find((o) => o.card.id === (tribute && tribute.id ? tribute.id : tribute)) || tributeOptions(r, entry, card)[0];
       if (pick) {
