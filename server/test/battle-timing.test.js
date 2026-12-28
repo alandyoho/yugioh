@@ -373,3 +373,17 @@ test('Another monster Summoned: King Tiger Wanghu destroys a weak monster Summon
   strong.guestBoard.m1[3] = { ...structuredClone(weak), atk: 2000 };
   assert.equal(findTriggers(before, strong, { me: 'ann', board: 'hostBoard' }).filter((t) => t.effect.trigger === 'otherSummoned').length, 0);
 });
+
+test('For each: Shield Worm mills one card of the opponent\'s Deck for each face-up Insect you control', () => {
+  const desc = "When this card is Normal or Special Summoned: Change this card to Defense Position. Then, send 1 card from the top of your opponent's Deck to the Graveyard for each face-up Insect-Type monster you control.";
+  const worm = mon('Shield Worm', 'ann', desc, { race: 'Insect' });
+  const p = parseActions(worm);
+  const mill = p.effects[0].steps.find((st) => st.do === 'millTheirs');
+  assert.ok(mill && mill.per, 'a counted mill');
+  const make = () => { const r = room(); r.hostBoard.m1[1] = worm; r.hostBoard.m1[2] = mon('Bug', 'ann', '', { race: 'Insect' }); return r; };
+  const deck = () => ({ mainDeck: [1, 2, 3, 4].map((i) => ({ name: `Card ${i}`, id: 9100 + i })), extraDeck: [] });
+  const r = make();
+  applySpecial({ room: r, mine: deck(), theirs: deck(), username: 'ann', request: { name: 'Shield Worm', id: worm.id, mill: 2 } });
+  assert.equal(r.guestBoard.graveyard.length, 2);
+  assert.throws(() => applySpecial({ room: make(), mine: deck(), theirs: deck(), username: 'ann', request: { name: 'Shield Worm', id: worm.id, mill: 3 } }), /that many/);
+});

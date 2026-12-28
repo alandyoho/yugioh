@@ -7,7 +7,7 @@
 //     request         { name, id, choice, toHand, order }
 //   Returns { result } (Big Eye without an order returns { result: { top } } and changes nothing).
 import { SPECIAL_FLIPS, SPECIAL_CARDS, normalSummonable, namedMaterials, virusTributes, virusHits } from '../shared/special-flips.js';
-import { FIELD_ONLY } from '../shared/card-actions.js';
+import { FIELD_ONLY, parseCount, countOf } from '../shared/card-actions.js';
 import { shuffle, DeckError } from './duelDecks.js';
 import { INFERNO, infernoProblem, claimedMoment, faceUpMonsters, summonableCopy } from '../shared/inferno.js';
 
@@ -32,7 +32,9 @@ const VIRUSES = { 'Crush Card Virus': 'strong', 'Eradicator Epidemic Virus': nul
 // "Send the top 2 cards of your opponent's Deck to the GY" (Don Zaloog, Needle Worm): request
 // { name, id, mill: n }. The card must be yours (on the field, in the graveyard or banished) and
 // its text must say so, for at most that many cards.
-const MILL_THEIRS = /send the top (\d+|two|three|four|five|card) (?:cards? )?of (?:their|your opponent's) Deck to the (?:GY|Graveyard)/gi;
+// Shield Worm: "send 1 card from the top of your opponent's Deck to the Graveyard for each face-up
+// Insect-Type monster you control": that many times the count, counted here on the boards.
+const MILL_THEIRS = /(?:send|mill) (?:the top (\d+|two|three|four|five|card) (?:cards? )?of|(\d+) cards? from the top of) (?:their|your opponent's) Deck to the (?:GY|Graveyard)(?: for (?:each|every) ([^.;]+))?/gi;
 // Phantom Fortress Enterblathnir: "Banish the top card of your opponent's Deck" (request.banish).
 const BANISH_THEIRS = /banish the top (\d+|two|three|four|five|card) (?:cards? )?of (?:their|your opponent's) Deck/gi;
 const WORDS = { two: 2, three: 3, four: 4, five: 5, card: 1 };
@@ -45,7 +47,12 @@ function millTheirs({ room, theirs, username, request }) {
   const source = mineNow.find((c) => c && c.id === request.id && c.name === request.name && (!c.user || c.user === username));
   if (!source) throw new DeckError(409, `${request.name} isn't yours on the field, in the graveyard or banished.`);
   const banish = !!request.banish;
-  const most = Math.max(0, ...[...String(source.desc || '').matchAll(banish ? BANISH_THEIRS : MILL_THEIRS)].map((m) => WORDS[m[1].toLowerCase()] || Number(m[1])));
+  const most = Math.max(0, ...[...String(source.desc || '').matchAll(banish ? BANISH_THEIRS : MILL_THEIRS)].map((m) => {
+    const n = WORDS[String(m[1] || m[2]).toLowerCase()] || Number(m[1] || m[2]);
+    if (!m[3]) return n;
+    const per = parseCount(m[3]);
+    return per ? n * countOf(per, { mine: room[meBoard], theirs: room[themBoard], self: source }) : 0;
+  }));
   const n = Math.floor(Number(request.mill));
   if (!most || !(n >= 1) || n > most) throw new DeckError(400, `${request.name} doesn't send that many cards from your opponent's Deck.`);
   if (!theirs) throw new DeckError(409, "Your opponent's Deck isn't ready yet.");
