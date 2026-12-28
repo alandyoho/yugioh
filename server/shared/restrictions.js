@@ -126,6 +126,11 @@ const WORDINGS = [
   // Number 92: Heart-eartH Dragon: "your opponent takes any battle damage you would have taken from
   // battles involving this card".
   ['reflectBattleDamage', /^(?:Y|y)our opponent takes any battle damage you would have taken from battles involving this card(?: instead)?$/],
+  // Relinquished (while it has a monster equipped), Number C96: the damage you take, your opponent takes too.
+  ['echoBattleDamage', /^While equipped with that monster, any battle damage you take from battles involving this card inflicts equal effect damage to your opponent$/i, () => 'equipped'],
+  ['echoBattleDamage', /^all battle damage you take from battles involving this card is also inflicted to your opponent$/i, () => 'always'],
+  // Silent Swordsman LV5: only the opponent's.
+  ['unaffectedByOpponent', /^(?:This card is )?unaffected by your opponent's (Spell|Trap|Spell\/Trap|card) effects$/i, (m) => (/card/i.test(m[1]) ? ['spell', 'trap', 'monster'] : kindsOf(m[1]))],
   ['noBattleDamage', /^(?:You take no battle damage from (?:battles|attacks) involving this card|Battle damage to you from battles involving this card is 0|Any battle damage you take from battles involving this card becomes 0)$/i],
   ['cannotNormalSummon', /^(?:This (?:card|monster) )?(?:cannot|can't) be Normal Summoned(?:\/| or )Set$/i],
   ['cannotNormalSet', /^Requires \d+ Tributes? to Normal Summon \(cannot be Normal Set\)?$|^(?:This card )?cannot be Normal Set$/i],
@@ -292,7 +297,7 @@ export function rulesOf(card) {
     // battle." is the Attack Position condition.
     const pieces = sentence.replace(/^●\s*/, '')
       .replace(/^This (?:face-up )?(Attack|Defense) Position card (cannot|can't) /i, (x, pos, no) => `While this card is in face-up ${pos} Position, this card ${no} `)
-      .split(/(?<=Set)\.\s+/).flatMap((p) => p.split(/,\s+(?:also|and)\s+(?=you take no battle damage|your opponent takes any battle damage)/i))
+      .split(/(?<=Set)\.\s+/).flatMap((p) => p.split(/,\s+(?:also|and)\s+(?=you take no battle damage|your opponent takes any battle damage|all battle damage you take)/i))
       .flatMap((p) => {
         const both = p.match(/^(.*?\b(?:cannot|can't) be destroyed by )battle or (?:by )?((?:an |your )?(?:opponent's )?(?:card effects|Spell\/Trap effects?))(.*)$/i);
         return both ? [`${both[1]}battle${both[3]}`, `${both[1]}${both[2]}${both[3]}`] : [p];
@@ -709,6 +714,11 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
       r.notes.push(shield === attacker ? `${attacker.name}: its controller takes no battle damage.` : `${shield.name}: no battle damage is taken.`);
     }
   }
+  const holds = (board, card) => ((board && board.st) || []).map(cardIn).some((c) => c && c.exists && c.equipMonster && c.equippedTo && c.equippedTo.id === card.id);
+  const echo = (card, rules, board, n) => (card && n > 0 && rules.echoBattleDamage && (rules.echoBattleDamage === 'always' || holds(board, card)) ? n : 0);
+  const toAttacker = echo(target, t, defenderBoard, r.damageToDefender), toDefender = echo(attacker, a, attackerBoard, r.damageToAttacker);
+  if (toAttacker) { r.damageToAttacker = (r.damageToAttacker || 0) + toAttacker; r.notes.push(`${target.name}: the other player takes the same damage.`); }
+  if (toDefender) { r.damageToDefender = (r.damageToDefender || 0) + toDefender; r.notes.push(`${attacker.name}: the other player takes the same damage.`); }
   if (saved.length) { r.saved = saved; r.turn = turn; }
   return r;
 }
@@ -813,6 +823,12 @@ export function isUnaffected(monster, { by, own, other }) {
   // "by other card effects": not its own.
   const self = by.id === monster.id ? null : inPlay(monster, { own, other }).unaffectedBy;
   if (Array.isArray(self) && self.includes(kind)) return true;
+  const theirs = by.id === monster.id ? null : inPlay(monster, { own, other }).unaffectedByOpponent;
+  if (Array.isArray(theirs) && theirs.includes(kind)) {
+    // The opponent's card: on their side of the field, or (used from anywhere) theirs by its owner.
+    const on = (b) => ['m1', 'st'].some((row) => ((b && b[row]) || []).map(cardIn).some((c) => c && c.exists && c.id === by.id));
+    if (on(other) || (!on(own) && by.user && monster.user && by.user !== monster.user)) return true;
+  }
   if (kind === 'monster') return false;
   if (own && lastingProtection(monster, [own, other]).unaffectedSpellTrap) return true;
   for (const [board, mine] of [[own, true], [other, false]]) {
@@ -845,6 +861,8 @@ function ruleText(kind, value, card, turn) {
     case 'indestructibleByBattleOnce': return card.battleSavedTurn === turn ? 'Once per turn, it can\'t be destroyed by battle (used this turn)' : "Once per turn, it can't be destroyed by battle";
     case 'piercing': return 'Inflicts piercing damage';
     case 'noBattleDamage': return 'Its controller takes no battle damage from its battles';
+    case 'echoBattleDamage': return 'The other player takes the same battle damage its controller takes from its battles';
+    case 'unaffectedByOpponent': return `Unaffected by the opponent's ${value.length > 2 ? 'card' : value.map((k) => (k === 'spell' ? 'Spell' : 'Trap')).join('/')} effects`;
     case 'reflectBattleDamage': return 'The battle damage its controller would take from its battles goes to the other player';
     case 'untargetable': return value === 'both' ? "Card effects can't target it" : "Your opponent's card effects can't target it";
     case 'neitherPlayerSpecialSummons': return "Neither player can Special Summon while it's face-up";

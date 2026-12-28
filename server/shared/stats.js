@@ -1,3 +1,4 @@
+import { statRuleOf, statRuleChange, battleRuleOf } from './stat-rules.js';
 import { parseCount, countOf, geminiAsleep } from './card-actions.js';
 import { isUnaffected } from './restrictions.js';
 // Current ATK and DEF: a monster's printed stats plus every lasting effect now on the field.
@@ -217,10 +218,16 @@ function parseFixed(s, card, change) {
 const parsed = new Map();
 // The lasting stat effects a card's text describes ([] if none we can read).
 const LP_SWING = /While your LP is lower than your opponent's, the equipped monster's ATK becomes double its original ATK\.\s*While your LP is higher, the equipped monster's ATK becomes half its original ATK\./i;
+// A card that equips itself to a monster by its effect (Kunai with Chain, the ZWs, Archfiend of Gilfer):
+// its "It gains 500 ATK" is about the equipped monster. card.selfEquip: the report's one-sentence pieces.
+export const SELF_EQUIP = /\bequip this (?:face-up )?(?:card|monster)\b|\bequip (?:that target|that monster|it) with this card\b/i;
+const EQUIPPED_LEAD = /^(?:While (?:this card is )?equipped(?: to a monster)?(?: by this (?:card's )?effect)?|When equipped to a monster by this card's effect), /i;
+const EQUIPPED_WHO = /^(?:it|that (?:target|monster)|the equipped monster|the monster equipped with this card) (?=gains?\b|loses?\b)/i;
 export function parseStatEffects(card) {
   if (!card || !card.desc || geminiAsleep(card)) return [];
   const key = `${card.id}|${card.name}`;
   if (parsed.has(key)) return parsed.get(key);
+  const selfEquip = !(card.race === 'Equip') && (card.selfEquip || SELF_EQUIP.test(card.desc));
   // Monster text before the first ":" or ";" is often a condition or cost; keep whole sentences
   // and let NOT_LASTING throw out the conditional ones.
   let text = card.desc.replace(/\((excluding|except|other than) this card\)/gi, '$1 this card').replace(/\([^)]*\)/g, ' ');
@@ -231,6 +238,10 @@ export function parseStatEffects(card) {
   if (lpSwing) text = text.replace(LP_SWING, ' ');
   // "..., also all Fairy monsters on the field lose 200 ATK/DEF." is a second effect. A line
   // break ends a sentence too (a Fusion Monster's materials line has no full stop).
+  // "As long as this card remains face-up on the field, increase the ATK of all WIND monsters by 500
+  // points and decrease the ATK of all EARTH monsters by 400 points." (Bladefly): two changes.
+  text = text.replace(/As long as this card remains face-up on (?:the|your side of the) field, (increase|decrease) /gi, (_, v) => `${v.charAt(0).toUpperCase()}${v.slice(1)} `)
+    .replace(/((?:Increase|Decrease) the (?:ATK|DEF) of all [\w-]+ monsters by \d+ points),? and (increase|decrease)(?: the (ATK|DEF) of)? (all [\w-]+ monsters)/g, (_, a, v, k, w) => `${a}. ${v.charAt(0).toUpperCase()}${v.slice(1)} the ${k || 'ATK'} of ${w}`);
   const effects = text.split(/(?<=\.)\s+|\s*\r?\n+\s*/).filter(Boolean)
     // "gains 1000 ATK, also its effects are negated": two parts.
     .flatMap((s) => s.split(/,\s+also\s+/i).map((part) => part.replace(/^all\b/, 'All')))
@@ -241,7 +252,13 @@ export function parseStatEffects(card) {
       const isEquip = card.type === 'Spell Card' && card.race === 'Equip';
       return rest.length ? (isEquip && /^equip only/i.test(first) ? rest : []) : [first];
     })
-    .map((s) => parseSentence(s, card)).filter(Boolean);
+    .map((s) => {
+      if (!selfEquip) return parseSentence(s, card);
+      const body = s.replace(EQUIPPED_LEAD, '').replace(/ while (?:it is )?equipped with this card(?=\.?$)/i, '');
+      if (!EQUIPPED_WHO.test(body)) return parseSentence(s, card);
+      const got = parseSentence(body.replace(EQUIPPED_WHO, 'The equipped monster '), card);
+      return got && got.scope === 'equipped' ? got : null;
+    }).filter(Boolean);
   if (lpSwing) effects.push({ scope: 'equipped', filter: {}, atk: 0, def: 0, when: null, exceptSelf: false, lpSwing: true });
   // Equip text whose "It gains" follows the "Equip only to ..." sentence, which also says who.
   parsed.set(key, effects);
@@ -277,6 +294,8 @@ function sources(room) {
       if (faceUp(c) && !/normal|token/i.test(c.frameType || c.type || '') && !/Normal Monster/.test(c.type || '')) out.push({ card: c, board, zone: 'm1', index: i });
     }
   }
+  // Phantom Beast Cross-Wing: from the graveyard.
+  for (const board of BOARDS) for (const c of (room && room[board] && room[board].graveyard) || []) { const r = statRuleOf(c); if (r && r.fromGrave) out.push({ card: c, board, zone: 'graveyard', index: -1 }); }
   return out;
 }
 
@@ -405,6 +424,17 @@ function equipMonsterOf(room, board, monster) {
   }
   return null;
 }
+// "until your next Standby Phase" (card.gainedUntil, setStats.untilMine: { turn, who, phase }): until
+// that phase of who's next turn starts. phase 'end' on who's own turn is this turn's End Phase.
+export function untilLive(u, duel) {
+  if (!u || !duel || duel.turn == null || u.turn === true) return true;
+  const passed = duel.turn - u.turn;
+  const their = duel.turnPlayer === u.who;
+  const before = u.phase === 'end' ? duel.phase !== 'end' : duel.phase === 'draw';
+  if (passed <= 0) return !(u.phase === 'end' && their && duel.phase === 'end');
+  if (passed === 1) return !their || before;
+  return passed === 2 && their && before && u.phase !== 'end';
+}
 export function currentStats(room, board, index) {
   const monster = cardIn(room?.[board]?.m1?.[index]);
   // originalAtk: the original ATK a card set for itself (Hieratic Dragon of Eset Summoned without Tributes).
@@ -429,7 +459,9 @@ export function currentStats(room, board, index) {
   const attackOn = !!(room && room.duel && room.duel.pendingAttack);
   // "until the end of the Battle Phase" (set.battlePhase, card.gainedPhase): while the Battle Phase is on.
   const battlePhaseOn = !!(room && room.duel && room.duel.phase === 'battle');
-  if (set && live(set.turn) && (!set.battle || attackOn) && (!set.battlePhase || battlePhaseOn)) {
+  // set.next: "until the end of your opponent's next turn" (Excalibur); set.untilMine: see untilLive.
+  const setLive = set && (set.untilMine ? untilLive(set.untilMine, room && room.duel) : live(set.turn) || (set.next && turnNow === set.turn + 1));
+  if (setLive && (!set.battle || attackOn) && (!set.battlePhase || battlePhaseOn)) {
     for (const k of ['atk', 'def']) {
       if (set[k] == null) continue;
       const by = num(set[k]) - result[k];
@@ -462,6 +494,12 @@ export function currentStats(room, board, index) {
     result.def += num(forNext.def);
     result.changes.push({ name: monster.name, atk: num(forNext.atk), def: num(forNext.def), until: 'nextTurn' });
   }
+  for (const u of Array.isArray(monster.gainedUntil) ? monster.gainedUntil : []) {
+    if (!untilLive(u, room && room.duel) || !(num(u.atk) || num(u.def))) continue;
+    result.atk += num(u.atk);
+    result.def += num(u.def);
+    result.changes.push({ name: monster.name, atk: num(u.atk), def: num(u.def), until: 'nextTurn' });
+  }
   // A monster it equipped to itself (Thousand-Eyes Restrict, Relinquished, Destiny HERO - Plasma).
   const equipped = equipMonsterOf(room, board, monster);
   if (equipped) {
@@ -477,6 +515,15 @@ export function currentStats(room, board, index) {
   for (const src of sources(room)) {
     // A monster unaffected by Spells (Horus the Black Flame Dragon LV6) doesn't get an Equip or Field Spell's change.
     if (src.card !== monster && unaffected(room, board, monster, src.card)) continue;
+    // Changes of the card's own kind (stat-rules.js).
+    if (statRuleOf(src.card) && !src.card.negated) {
+      const to = src.card.equippedTo;
+      const got = statRuleChange(src.card, { room, m: monster, c: src.card, own: room[src.board], foe: room[otherBoard(src.board)], side: src.board === board ? 'yours' : 'theirs',
+        isSelf: src.zone === 'm1' && src.board === board && src.index === index, base: { atk: baseAtk, def: baseDef },
+        equipped: !!to && to.board === board && to.index === index && (to.id === undefined || to.id === monster.id) });
+      if (got) { result.atk += got.atk; result.def += got.def; result.changes.push({ name: src.card.name, atk: got.atk, def: got.def }); }
+      continue;
+    }
     for (const effect of parseStatEffects(src.card)) {
       if (effect.when === 'controllerBattlePhase' && !(duel.turnPlayer === ownerOf(src.board) && duel.phase === 'battle')) continue;
       if (effect.when === 'opponentBattlePhase' && !(duel.turnPlayer === ownerOf(otherBoard(src.board)) && duel.phase === 'battle')) continue;
@@ -620,6 +667,26 @@ export function battleStats(room, { attackerBoard, attackerIndex, defenderBoard,
   const t = targetIndex == null ? null : withCurrentStats(live, defenderBoard, targetIndex);
   if (!a || !faceUp(a)) return { attacker: a, target: t };
   const out = { attacker: { ...a, battleChanges: [] }, target: t ? { ...t, set: targetSet || t.set, battleChanges: [] } : null };
+  // The card's own battle changes (stat-rules.js BATTLE_RULES), a direct attack included.
+  const at = { attacker: [attackerBoard, attackerIndex], target: [defenderBoard, targetIndex] };
+  const isAt = (role, src) => src.zone === 'm1' && src.board === at[role][0] && src.index === at[role][1];
+  const equips = (role, src) => { const to = src.card.equippedTo; return !!to && to.board === at[role][0] && to.index === at[role][1]; };
+  const ownRules = () => {
+    for (const src of sources(live)) {
+      const rule = battleRuleOf(src.card);
+      if (!rule) continue;
+      for (const [role, foeRole, me, foe] of [['attacker', 'target', a, t], ['target', 'attacker', t, a]]) {
+        if (!me) continue;
+        const got = rule.change({ me, foe, attacking: role === 'attacker', c: src.card, isSelf: isAt(role, src), foeIsC: !!foe && isAt(foeRole, src), equipped: equips(role, src), foeEquipped: !!foe && equips(foeRole, src), yours: at[role][0] === src.board,
+          theirField: MONSTER_SLOTS.map((i) => withCurrentStats(live, otherBoard(src.board), i)).filter((x) => x && x.exists && !x.set) });
+        if (!got || (!got.atk && !got.def)) continue;
+        out[role].atk = Math.max(0, num(out[role].atk) + got.atk);
+        out[role].def = Math.max(0, num(out[role].def) + got.def);
+        out[role].battleChanges.push({ name: src.card.name, atk: got.atk, def: got.def });
+      }
+    }
+  };
+  ownRules();
   if (!t) return out;
   const before = { attacker: a, target: t };
   const roleOf = (board, index) => (board === attackerBoard && index === attackerIndex ? 'attacker' : board === defenderBoard && index === targetIndex ? 'target' : null);

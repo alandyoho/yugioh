@@ -41,6 +41,9 @@ const SELF = [
     filter: (m) => { const w = parseWhich(`1 ${m[1]}`); return w && w.filter && w.filter.kind === 'monster' ? w.filter : null; } },
   { kind: 'counter', test: new RegExp(`If this (?:face-up )?card(?: on the field)? would be destroyed${CAUSE}, you can remove 1 [A-Za-z-]+ Counters? from this card,? instead`, 'i') },
 ];
+// Defender, the Magical Knight: "Once per turn, if a Spellcaster monster(s) on the field would be
+// destroyed, you can remove 1 Spell Counter from your field for each of those monsters instead."
+const GUARD = /Once per turn, if (?:a|an) ([A-Z][\w-]*?)(?:-Type)? monster(?:\(s\))? on the field would be destroyed, you can remove 1 Spell Counter from your field for each of those monsters instead/i;
 const LEAVE_BANISH = /If this face-up card would leave the field, banish it instead/i;
 const TO_DECK_TOP = /If this face-up card would be sent from the field to the (?:GY|Graveyard), place it on top of the Deck,? instead/i;
 
@@ -72,7 +75,7 @@ export const goesToDeckTop = (card) => TO_DECK_TOP.test(text(card));
 
 // The sentences above, taken out of a card's text before its effects are read: the rules carry
 // them out, so they aren't left for the player.
-export const SUBSTITUTE_SENTENCES = [EQUIP, ...SELF.map((s) => s.test), LEAVE_BANISH, TO_DECK_TOP];
+export const SUBSTITUTE_SENTENCES = [GUARD, EQUIP, ...SELF.map((s) => s.test), LEAVE_BANISH, TO_DECK_TOP];
 export function withoutSubstitutes(desc) {
   let out = String(desc || '');
   for (const re of SUBSTITUTE_SENTENCES) {
@@ -84,7 +87,32 @@ export function withoutSubstitutes(desc) {
 // What saves a monster (or a card in the Spell & Trap Zone, for counters) about to be destroyed:
 // { kind, board, index, card } for an equip, or { kind } for the card itself; null if nothing.
 // boards: { [name]: board } (both players); at: { board, zone: 'monsters'|'spelltraps', index }.
-export function substituteFor(boards, at, card, cause) {
+// Defender's guard: { board, index (its zone), from: { row, index } (the card losing the counter) }.
+// ctx: { turn, guards: a Set of the guards already used for this same destruction }.
+function guardFor(boards, card, { turn, guards } = {}) {
+  for (const [name, b] of Object.entries(boards)) {
+    for (let i = 1; i < ((b && b.m1) || []).length; i++) {
+      const g = cardIn(b.m1[i]);
+      const m = exists(g) && !g.set && !g.negated ? GUARD.exec(text(g)) : null;
+      if (!m || String(card.race || '').toLowerCase() !== m[1].toLowerCase()) continue;
+      if (turn != null && g.guardTurn === turn && !(guards && guards.has(g.id))) continue;
+      let from = null;
+      for (const row of ['st', 'm1']) (b[row] || []).forEach((slot, k) => { const c = cardIn(slot); if (exists(c) && !c.set && !c.aCounter && (Number(c.counters) || 0) > (from ? from.n : 0)) from = { row, index: k, n: Number(c.counters) }; });
+      if (from) return { kind: 'guard', board: name, index: i, id: g.id, name: g.name, from };
+    }
+  }
+  return null;
+}
+// The guard's board after it saved a monster: the counter gone, and the use recorded.
+export function payGuard(b, sub, turn) {
+  const row = [...b[sub.from.row]];
+  row[sub.from.index] = { ...cardIn(row[sub.from.index]), counters: sub.from.n - 1 };
+  const next = { ...b, [sub.from.row]: row };
+  const m1 = [...next.m1];
+  if (exists(cardIn(m1[sub.index]))) m1[sub.index] = { ...cardIn(m1[sub.index]), ...(turn != null ? { guardTurn: turn } : {}) };
+  return { ...next, m1 };
+}
+export function substituteFor(boards, at, card, cause, ctx = {}) {
   if (!exists(card) || card.set || card.negated) return null;
   const own = selfSubstitute(card);
   const works = (c) => c && c[cause];
@@ -112,17 +140,23 @@ export function substituteFor(boards, at, card, cause) {
   if (own && works(own) && own.kind === 'counter' && Number(card.counters) > 0) return { kind: 'counter' };
   // A counter another card placed on it to protect it (Card Guard, Magic Reflector), whatever destroys it.
   if (card.counterShield && Number(card.counters) > 0) return { kind: 'counter' };
+  if (at.zone === 'monsters') return guardFor(boards, card, ctx);
   return null;
 }
 
 // Destruction by a card effect: carries out the substitute in boards (changed in place) and
 // returns the log line, or null when the card is destroyed as usual. owners(card, boardName) is
 // the board of the graveyard a card goes to.
-export function replaceDestruction(boards, at, owners, leaving) {
+export function replaceDestruction(boards, at, owners, leaving, ctx = {}) {
   const row = at.zone === 'monsters' ? 'm1' : 'st';
   const card = cardIn(boards[at.board][row][at.index]);
-  const sub = substituteFor(boards, at, card, 'effect');
+  const sub = substituteFor(boards, at, card, 'effect', ctx);
   if (!sub) return null;
+  if (sub.kind === 'guard') {
+    boards[sub.board] = payGuard(boards[sub.board], sub, ctx.turn);
+    if (ctx.guards) ctx.guards.add(sub.id);
+    return `${sub.name} removed a Spell Counter instead of ${card.name} being destroyed.`;
+  }
   if (sub.kind === 'equip') {
     boards[sub.board].st[sub.index] = { card: { defenseMode: false, exists: false } };
     for (const mat of sub.card.xyzMaterials || []) boards[owners(mat, sub.board)].graveyard.push(leaving(mat));
@@ -131,7 +165,7 @@ export function replaceDestruction(boards, at, owners, leaving) {
   }
   if (sub.kind === 'detach') {
     const gone = card.xyzMaterials.slice(0, sub.n || 1);
-    boards[at.board][row][at.index] = { ...card, xyzMaterials: card.xyzMaterials.slice(sub.n || 1) };
+    boards[at.board][row][at.index] = { ...card, xyzMaterials: card.xyzMaterials.slice(sub.n || 1), ...(ctx.turn ? { savedTurn: ctx.turn } : {}) };
     for (const mat of gone) boards[owners(mat, at.board)].graveyard.push(leaving(mat));
     return `${card.name} detached ${gone.map((m) => m.name).join(' and ')} instead of being destroyed.`;
   }

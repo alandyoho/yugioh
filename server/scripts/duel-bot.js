@@ -451,6 +451,16 @@ async function answerChoice() {
     log(`${p.name}: chose ${picks.length} card${picks.length === 1 ? '' : 's'}.`);
     return;
   }
+  // Your Magician's Circle: the bot carries out its half with its own Deck.
+  if (p.kind === 'ownStep') {
+    if (answeredChoice === p.at) return;
+    answeredChoice = p.at;
+    await refreshDeck();
+    const step = (p.options || [])[0];
+    if (step) await carryOut({ id: `choice-${p.at}`, name: p.name, type: 'Spell Card' }, { text: p.text, steps: [step], note: null, from: [], noResponse: true }, { side: 'mine', zone: 'none', index: -1, id: null }, structuredClone(latest.guestBoard));
+    await patch({ 'duel.choiceAnswer': { at: p.at, by: BOT, done: true } });
+    return;
+  }
   // Your Reasoning: the bot declares Level 4, the most common Level in a Deck.
   if (p.kind === 'declareLevel') {
     if (answeredChoice === p.at) return;
@@ -894,7 +904,7 @@ async function useSpell(card, effect) {
   const mine = r ? r.mine : me;
   const theirs = r ? r.theirs : latest.hostBoard;
   // A Normal Spell goes to the graveyard once it resolves.
-  if (leavesAfterUse(card) && mine.st[slot]?.exists && mine.st[slot].id === card.id) {
+  if (leavesAfterUse(card) && !mine.st[slot]?.equippedTo && mine.st[slot]?.exists && mine.st[slot].id === card.id) {
     mine.graveyard = [...mine.graveyard, asGraveCard(mine.st[slot])];
     mine.st = [...mine.st];
     mine.st[slot] = emptySlot();

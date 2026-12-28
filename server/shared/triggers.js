@@ -10,7 +10,7 @@
 //   self is where the card is now ({ side: 'mine', zone, index, id, card }), and what says what
 //   happened ("was sent to the graveyard").
 
-import { triggeredEffects, matchesFilter, asSpellTrap } from './card-actions.js';
+import { triggeredEffects, matchesFilter, asSpellTrap, boardNeedsProblem } from './card-actions.js';
 import { RESPONSES } from './attack-responses.js';
 import { followUpEffect } from './activation-responses.js';
 import { counterRules, lpRules } from './counters.js';
@@ -87,8 +87,11 @@ function madeBy(after, me) {
 export const NEGATE_BATTLED = /Negate the effects of (?:an opponent's monster|(?:your )?opponent's monsters|monsters|Effect Monsters) destroyed by battle with this card/i;
 const NEGATE_BATTLED_TYPE = /Negate the effects of monsters destroyed by battle with ([A-Z][\w-]*?)(?:-Type)? monsters you control/i;
 const NEGATE_BATTLED_EQUIP = /Negate the effects of (?:your )?opponent's monsters destroyed by battle with the equipped monster/i;
-export function battleNegator(foe, foeBoard) {
+const NEGATE_FLIPS_ALONE = /If you control no other monsters, the effects of Flip monsters destroyed by battle with this card are negated/i;
+export function battleNegator(foe, foeBoard, destroyed = null) {
   if (!foe) return null;
+  // Blade Knight, alone on its side: only a Flip monster's effects.
+  if (!foe.negated && destroyed && /Flip/i.test(destroyed.type || '') && NEGATE_FLIPS_ALONE.test(String(foe.desc || '')) && ((foeBoard && foeBoard.m1) || []).filter(on).length === 1) return foe;
   if (!foe.negated && NEGATE_BATTLED.test(String(foe.desc || ''))) return foe;
   for (const slot of [...((foeBoard && foeBoard.m1) || []), ...((foeBoard && foeBoard.st) || [])]) {
     const c = on(slot);
@@ -110,6 +113,16 @@ function locate(room, id, mineBoard, otherBoard) {
     for (let i = list.length - 1; i >= 0; i--) if (list[i] && list[i].id === id) return { side, zone: 'graveyard', index: i, id };
   }
   return null;
+}
+// The damage this update did to the player on `board`: { amount, battle } or null. Battle damage: an
+// attack finished and their LP went down; effect damage: their LP went down by the opponent's doing
+// (LP they paid themselves isn't damage).
+export function damageTaken(before, after, { me, board }) {
+  if (!before || !after || !before.duel || !after.duel || !before[board] || !after[board]) return null;
+  const amount = Number(before[board].lifePoints) - Number(after[board].lifePoints);
+  if (!(amount > 0)) return null;
+  if (before.duel.pendingAttack && !after.duel.pendingAttack) return { amount, battle: true };
+  return madeBy(after, me) === 'opponent' ? { amount, battle: false } : null;
 }
 export function findTriggers(before, after, { me, board }) {
   if (!before || !after || !before.duel || !after.duel || after.duel.result) return [];
@@ -144,6 +157,29 @@ export function findTriggers(before, after, { me, board }) {
     if (effect) found.push({ card, effect, self: { side: 'mine', zone: at.zone, index: at.index, id: card.id, card }, what: `negated ${x.target}` });
   }
 
+  // You took damage: from your hand (Tragoedia, Gorz) and your face-up cards. self.damage is how much
+  // (withCount: "equal to the battle damage you took").
+  const hurt = damageTaken(before, after, { me, board });
+  if (hurt) {
+    const fought = before.duel.pendingAttack;
+    const byId = (id) => { for (const r of [before, after]) for (const b of [board, other]) for (const slot of (r[b] && r[b].m1) || []) { const c = on(slot); if (c && c.id === id) return c; } return null; };
+    const involved = (id) => !!fought && (fought.attackerId === id || fought.targetId === id);
+    // Only when it can be used: Gorz with no other cards on your side of the field.
+    const ok = (zone, card) => (e) => (e.from || []).includes(zone) && !boardNeedsProblem(e, now, after[other], card)
+      // Beelze: an attack involving this card, or an effect; Turbo Synchron: this card was attacking;
+      // Damage = Reptile: a battle involving a Reptile monster.
+      && (!e.selfBattled || !hurt.battle || involved(card.id)) && (!e.selfAttacked || (fought && fought.attackerId === card.id))
+      && (!e.battleRace || (fought && [fought.attackerId, fought.targetId].some((id) => id != null && (byId(id) || {}).race === e.battleRace))) && (e.damage !== 'battle' || hurt.battle) && (e.damage !== 'effect' || !hurt.battle);
+    const what = `can be used: you took ${hurt.amount} ${hurt.battle ? 'battle ' : ''}damage`;
+    (now.hand || []).forEach((card, i) => { if (card && mine(card)) add(card, 'tookDamage', { zone: 'hand', index: i, damage: hurt.amount, battleDamage: hurt.battle }, what, ok('hand', card)); });
+    for (const [row, zone] of [['m1', 'monsters'], ['st', 'spelltraps']]) (now[row] || []).forEach((slot, i) => {
+      const card = on(slot);
+      if (card && !card.set && !card.negated && mine(card)) add(card, 'tookDamage', { zone, index: i, damage: hurt.amount, battleDamage: hurt.battle }, what, ok(zone, card));
+    });
+    // Turbo Synchron, destroyed by the battle it lost: from the graveyard.
+    (now.graveyard || []).forEach((card, i) => { if (card && mine(card)) add(card, 'tookDamage', { zone: 'graveyard', index: i, damage: hurt.amount, battleDamage: hurt.battle }, what, ok('graveyard', card)); });
+  }
+
   // Sent to the graveyard: from the field (it left your Monster or Spell & Trap Zones), or from
   // anywhere for "If this card is sent to the GY".
   const summoned = summonedInUpdate(before, after);
@@ -167,7 +203,7 @@ export function findTriggers(before, after, { me, board }) {
       const foeId = finished.attackerId === card.id ? finished.targetId : finished.attackerId;
       const foeIn = (room) => { for (const b of [other, board]) for (const slot of (room[b] && room[b].m1) || []) { const c = on(slot); if (c && c.id === foeId) return [c, room[b]]; } return null; };
       const found2 = foeIn(after) || foeIn(before);
-      if (found2 && battleNegator(found2[0], found2[1])) continue;
+      if (found2 && battleNegator(found2[0], found2[1], card)) continue;
     }
     // "If this card is destroyed and sent to the GY": by battle, or marked when a card or rule
     // destroyed it (card.destroyedTurn); sent any other way (Tributed, as a cost) it isn't.
@@ -398,7 +434,7 @@ export function findTriggers(before, after, { me, board }) {
         (now[row] || []).forEach((slot, i) => {
           const card = on(slot);
           if (!card || card.set || !mine(card)) return;
-          add(card, 'anyBattleDamage', { zone, index: i }, `saw ${hitter.name} inflict ${lost} battle damage`, (e) => !e.race || String(hitter.race || '').toLowerCase() === e.race.toLowerCase());
+          add(card, 'anyBattleDamage', { zone, index: i, damage: lost }, `saw ${hitter.name} inflict ${lost} battle damage`, (e) => (!e.race || String(hitter.race || '').toLowerCase() === e.race.toLowerCase()) && (!e.notSelfHitter || hitter.id !== card.id));
         });
       }
     }
@@ -429,6 +465,8 @@ export function findTriggers(before, after, { me, board }) {
       && (!e.controlNone || ![].concat(e.controlNone).some((f) => [...(now.m1 || []).map(on), ...(f.anyFace ? (now.st || []).map(on).map(asSpellTrap) : [])].some((c) => c && c.exists && (f.anyFace || !c.set) && matchesFilter(c, f))))
       && (!e.selfNormal || (ns && ns.by === me && (ns.id === card.id || ns.name === card.name))) && (!e.noNormal || !(ns && ns.by === me))
       && (!e.summonedThisTurn || card.summonedTurn === nsDuel.turn)
+      // Wind-Up Zenmaines: its "detach 1 material instead" was used this turn (card.savedTurn).
+      && (!e.selfSavedThisTurn || card.savedTurn === after.duel.turn)
       && (!e.selfActivatedThisTurn || card.selfActivatedTurn === after.duel.turn);
     const said = { standby: 'Standby Phase', end: 'End Phase', battleEnd: 'end of the Battle Phase' }[phase];
     for (const [row, zone] of [['m1', 'monsters'], ['st', 'spelltraps']]) {
@@ -453,7 +491,7 @@ export function findTriggers(before, after, { me, board }) {
     if (card && !card.set && mine(card)) {
       const direct = declared.targetId == null;
       const target = direct ? null : locate(after, declared.targetId, board, other);
-      add(card, 'attacks', { zone: 'monsters', index: i, ...(target ? { battled: target } : {}) }, `declared an attack${declared.targetName ? ` on ${declared.targetName}` : ''}`, (e) => !e.onMonster || !direct);
+      add(card, 'attacks', { zone: 'monsters', index: i, ...(target ? { battled: target } : {}) }, `declared an attack${declared.targetName ? ` on ${declared.targetName}` : ''}`, (e) => (!e.onMonster || !direct) && (!e.foeIs || (target && matchesFilter(on(after[other].m1[declared.targetIndex]), e.foeIs))));
     }
   }
   return found;

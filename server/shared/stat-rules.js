@@ -1,0 +1,161 @@
+// Lasting ATK/DEF changes whose size or condition is the card's own: "loses 100 ATK x its own Level"
+// (Burden of the Mighty), "gains 800 ATK for each monster in your GY with its name" (Phalanx Pike),
+// "While in Attack Position: ..." (the Morphtronics). stats.js currentStats asks statRuleChange for
+// each face-up card on the field (and, for Phantom Beast Cross-Wing, in a graveyard).
+//
+// STAT_RULES[name] = { covers: [regexes of the sentences it stands for], change(ctx) -> { atk, def } | null }
+//   ctx: { room, m, c, own, foe, side, isSelf, equipped, base }
+//     m      the monster whose stats are being worked out (side: 'yours' if the card's controller
+//            controls it, 'theirs' otherwise; base: { atk, def }, its original values)
+//     c      the card whose effect it is; isSelf: they're the same card; equipped: c is equipped to m
+//     own    the board of c's controller; foe: the other player's
+import { matchesFilter } from './card-actions.js';
+
+const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
+const up = (c) => !!(c && c.exists && !c.set);
+const monstersOf = (b) => ((b && b.m1) || []).map(cardIn).filter((c) => c && c.exists);
+const faceUps = (...boards) => boards.flatMap(monstersOf).filter(up);
+const backrow = (b) => ((b && b.st) || []).map(cardIn).filter((c) => c && c.exists);
+const lp = (b) => Number(b && b.lifePoints) || 0;
+const isXyz = (m) => /xyz/i.test(`${m.frameType || ''} ${m.type || ''}`);
+const levelOf = (m) => (isXyz(m) ? 0 : Number(m.levelNow || m.level) || 0);
+const rankOf = (m) => (isXyz(m) ? Number(m.rank != null ? m.rank : m.level) || 0 : 0);
+const race = (...names) => (m) => names.includes(m.race);
+const both = (n) => ({ atk: n, def: n });
+const atk = (n) => ({ atk: n, def: 0 });
+const def = (n) => ({ atk: 0, def: n });
+const named = (m, name) => matchesFilter(m, { named: name });
+// "Batteryman AA"(s) you control: all in Attack Position, all in Defense Position, or mixed.
+const stance = (own, name) => {
+  const all = monstersOf(own).filter((c) => up(c) && c.name === name);
+  return { n: all.length, attack: all.every((c) => !c.defensePosition), defense: all.every((c) => c.defensePosition) };
+};
+const fireOnField = { covers: [/^(?:● )?FIRE: This card gains 500 ATK\.?$/i, /^This monster gets the following effect\(s\) while there is a monster\(s\) with the following Attribute\(s\) on the field:?$/i, /^Gains the following effect\(s\) while there is a monster\(s\) with the following Attribute\(s\) on the field\.?$/i],
+  change: ({ isSelf, own, foe }) => (isSelf && faceUps(own, foe).some((x) => x.attribute === 'FIRE') ? atk(500) : null) };
+const insect = { covers: [/it gains ATK and DEF equal to this card's ATK and DEF\.?$/i, /^While this card is equipped to a monster, that monster gains ATK and DEF equal to this card's ATK and DEF\.?$/i],
+  change: ({ equipped, c }) => (equipped ? { atk: Math.max(0, Number(c.atk) || 0), def: Math.max(0, Number(c.def) || 0) } : null) };
+
+export const STAT_RULES = {
+  'Burden of the Mighty': { covers: [/loses 100 ATK x its own Level/i], change: ({ side, m }) => (side === 'theirs' ? atk(-100 * levelOf(m)) : null) },
+  'Saber Vault': { covers: [/gains 100 ATK x its Level, and loses 100 DEF x its Level/i], change: ({ m }) => (named(m, 'X-Saber') ? { atk: 100 * levelOf(m), def: -100 * levelOf(m) } : null) },
+  'Bound Wand': { covers: [/^It gains ATK equal to its Level x 100/i], change: ({ equipped, m }) => (equipped ? atk(100 * levelOf(m)) : null) },
+  'Xyz Unit': { covers: [/^It gains ATK equal to its Rank x 200/i], change: ({ equipped, m }) => (equipped ? atk(200 * rankOf(m)) : null) },
+  'Solidarity': { covers: [/^If you have only 1 original Type of monster in your Graveyard/i], change: ({ side, m, own }) => {
+    const races = new Set((own.graveyard || []).filter((x) => x && /Monster/.test(x.type || '')).map((x) => x.race));
+    return side === 'yours' && races.size === 1 && races.has(m.race) ? atk(800) : null;
+  } },
+  'Magnum Shield': { covers: [/^Apply this effect, depending on its battle position/i, /Attack Position: It gains ATK equal to its original DEF/i, /Defense Position: It gains DEF equal to its original ATK/i],
+    change: ({ equipped, m, base }) => (!equipped ? null : m.defensePosition ? def(base.atk) : atk(base.def)) },
+  'Chthonian Alliance': { covers: [/gains 800 ATK for each other face-up monster on the field that has the same name/i], change: ({ equipped, m, own, foe }) => (equipped ? atk(800 * Math.max(0, faceUps(own, foe).filter((x) => x.name === m.name).length - 1)) : null) },
+  'Phalanx Pike': { covers: [/gains 900 ATK for each card in either Graveyard that has the same name/i], change: ({ equipped, m, own, foe }) => (equipped ? atk(900 * [own, foe].flatMap((b) => b.graveyard || []).filter((x) => x && x.name === m.name).length) : null) },
+  'Psychic Sword': { covers: [/^While your LP is lower than your opponent's, the equipped monster gains ATK equal to the difference/i], change: ({ equipped, own, foe }) => (equipped && lp(own) < lp(foe) ? atk(Math.min(2000, lp(foe) - lp(own))) : null) },
+  'Unstable Evolution': { covers: [/^While your LP is (?:lower than your opponent's|higher), the equipped monster's original ATK becomes \d+/i],
+    change: ({ equipped, own, foe, base }) => (!equipped || lp(own) === lp(foe) ? null : atk((lp(own) < lp(foe) ? 2400 : 1000) - base.atk)) },
+  'Aqua Chorus': { covers: [/^If there are monsters with the same name on the field, increase the ATK and DEF of all of those monsters/i], change: ({ m, own, foe }) => (faceUps(own, foe).filter((x) => x.name === m.name).length > 1 ? both(500) : null) },
+  'Genex Ally Powercell': { covers: [/^Other face-up monsters you control with the same Attribute as this card gain 500 ATK/i], change: ({ side, isSelf, m, c }) => (side === 'yours' && !isSelf && m.attribute === c.attribute ? atk(500) : null) },
+  'Phantom Beast Cross-Wing': { fromGrave: true, covers: [/^While this card is in the Graveyard, "Gazelle the King of Mythical Beasts" and all "Phantom Beast" monsters on the field gain 300 ATK/i],
+    change: ({ m }) => (m.name === 'Gazelle the King of Mythical Beasts' || named(m, 'Phantom Beast') ? atk(300) : null) },
+  'The Calibrator': { covers: [/gains ATK equal to the combined Ranks of all face-up Xyz Monsters your opponent controls x 300/i], change: ({ isSelf, foe }) => (isSelf ? atk(300 * faceUps(foe).reduce((n, x) => n + rankOf(x), 0)) : null) },
+  'Empress of Prophecy': { covers: [/^This card gains 300 ATK for each Xyz Material attached to a monster you control/i], change: ({ isSelf, own }) => (isSelf ? atk(300 * faceUps(own).reduce((n, x) => n + (x.xyzMaterials || []).length, 0)) : null) },
+  'Jester Lord': { covers: [/^While this card is the only monster on the field, it gains 1000 ATK for each card in the Spell & Trap Card Zones/i], change: ({ isSelf, own, foe }) => (isSelf && [own, foe].flatMap(monstersOf).length === 1 ? atk(1000 * [own, foe].flatMap((b) => [1, 2, 3, 4, 5].map((i) => cardIn((b.st || [])[i]))).filter((x) => x && x.exists).length) : null) },
+  'Theban Nightmare': { covers: [/^Gains 1500 ATK while you have no cards in your hand nor in your Spell & Trap Zones/i], change: ({ isSelf, own }) => (isSelf && !(own.hand || []).length && ![1, 2, 3, 4, 5].some((i) => { const x = cardIn((own.st || [])[i]); return x && x.exists; }) ? atk(1500) : null) },
+  'Blade Knight': { covers: [/^Gains 400 ATK while you have 1 or less cards? in your hand/i], change: ({ isSelf, own }) => (isSelf && (own.hand || []).length <= 1 ? atk(400) : null) },
+  'Atlantean Attack Squad': { covers: [/^This card gains 800 ATK while you control a face-up Fish, Sea Serpent, or Aqua-Type monster other than this card/i],
+    change: ({ isSelf, own, m }) => { const fit = faceUps(own).filter(race('Fish', 'Sea Serpent', 'Aqua')).length - (['Fish', 'Sea Serpent', 'Aqua'].includes(m.race) ? 1 : 0); return isSelf && fit > 0 ? atk(800) : null; } },
+  'Token Stampede': { covers: [/^All Tokens in Attack Position gain 1000 ATK/i], change: ({ m }) => ((m.isToken || /token/i.test(m.type || '')) && !m.defensePosition ? atk(1000) : null) },
+  'Wetlands': { covers: [/^All Aqua-Type\/WATER\/Level 2 or lower monsters gain 1200 ATK/i], change: ({ m }) => (m.race === 'Aqua' && m.attribute === 'WATER' && levelOf(m) > 0 && levelOf(m) <= 2 ? atk(1200) : null) },
+  'Wave-Motion Inferno': { covers: [/^While you have no cards in your hand, face-up "Infernity" monsters you control gain 400 ATK and DEF/i], change: ({ side, m, own }) => (side === 'yours' && !(own.hand || []).length && named(m, 'Infernity') ? both(400) : null) },
+  'Morphtronic Radion': { covers: [/^(?:● )?While in (?:Attack|Defense) Position: "Morphtronic" monsters you control gain \d+ (?:ATK|DEF)/i], change: ({ side, m, c }) => (side === 'yours' && named(m, 'Morphtronic') ? (c.defensePosition ? def(1000) : atk(800)) : null) },
+  'Morphtronic Videon': { covers: [/^(?:● )?While in (?:Attack|Defense) Position: This card gains 800 (?:ATK|DEF) for each Equip Card equipped to it/i],
+    change: ({ isSelf, m, own, foe }) => { const n = [own, foe].flatMap(backrow).filter((x) => !x.set && x.equippedTo && x.equippedTo.id === m.id).length; return isSelf && n ? (m.defensePosition ? def(800 * n) : atk(800 * n)) : null; } },
+  'Morphtronic Clocken': { covers: [/^(?:● )?While in Attack Position: This card gains 500 ATK for each Morph Counter on it/i], change: ({ isSelf, m }) => (isSelf && !m.defensePosition ? atk(500 * (Number(m.counters) || 0)) : null) },
+  'Element Dragon': fireOnField,
+  'Element Saurus': fireOnField,
+  'Element Valkyrie': fireOnField,
+  'Batteryman AA': { covers: [/^If all "Batteryman AA"\(?s?\)? you control are in (?:Attack|Defense) Position, this card gains 1000 (?:ATK|DEF) for each/i], change: ({ isSelf, own }) => { const s = stance(own, 'Batteryman AA'); return !isSelf ? null : s.attack ? atk(1000 * s.n) : s.defense ? def(1000 * s.n) : null; } },
+  'Batteryman C': { covers: [/^If all "Batteryman C"\(?s?\)? you control are in (?:Attack|Defense) Position, all Machine-Type monsters you control gain 500 (?:ATK|DEF) for each/i], change: ({ side, m, own }) => { const s = stance(own, 'Batteryman C'); return side !== 'yours' || m.race !== 'Machine' ? null : s.attack ? atk(500 * s.n) : s.defense ? def(500 * s.n) : null; } },
+  'Abyss Dweller': { covers: [/^While this card has a material attached that was originally WATER, all WATER monsters you control gain 500 ATK/i], change: ({ side, m, c }) => (side === 'yours' && m.attribute === 'WATER' && (c.xyzMaterials || []).some((x) => x && x.attribute === 'WATER') ? atk(500) : null) },
+  // The Neos Fusions name Neos in their materials line, the first line of their text.
+  'Neo Space': { covers: [/^"Elemental HERO Neos" and all Fusion Monsters that specifically list "Elemental HERO Neos" as a Fusion Material gain 500 ATK/i], change: ({ m }) => (m.name === 'Elemental HERO Neos' || (/fusion/i.test(m.frameType || '') && /"Elemental HERO Neos"/.test(String(m.desc || '').split(/\r?\n/)[0])) ? atk(500) : null) },
+  'Dragon Mastery': { covers: [/^Each monster you control that is equipped with a "Dragunity" monster\(?s?\)? gains 500 ATK/i], change: ({ side, m, own, foe }) => (side === 'yours' && [own, foe].flatMap(backrow).some((x) => !x.set && x.equippedTo && x.equippedTo.id === m.id && named(x, 'Dragunity') && /Monster/.test(x.type || '')) ? atk(500) : null) },
+  'Inzektor Earwig': insect,
+  'Inzektor Hornet': insect,
+  'Inzektor Ladybug': insect,
+  'Inzektor Ant': insect,
+  'Inzektor Firefly': insect,
+  'Arsenal Bug': { covers: [/^If you control no other Insect-Type monsters, this card's ATK and DEF become 1000/i], change: ({ isSelf, own, m, base }) => (isSelf && !faceUps(own).some((x) => x.race === 'Insect' && x.id !== m.id) && faceUps(own).filter((x) => x.name === m.name).length < 2 ? { atk: 1000 - base.atk, def: 1000 - base.def } : null) },
+  'Harpie\'s Pet Baby Dragon': { covers: [/^(?:● )?2 or more: Double the original ATK and DEF of this card/i], change: ({ isSelf, own, m, base }) => (isSelf && faceUps(own).filter((x) => x.name !== m.name && named(x, 'Harpie')).length >= 2 ? { ...base } : null) },
+  'Dark Hunter': { covers: [/^(?:● )?1 or fewer: This card loses 400 ATK/i, /^(?:● )?2 to 4: This card gains 400 ATK/i], change: ({ isSelf, own }) => { const n = (own.graveyard || []).filter((x) => x && x.attribute === 'DARK' && /Monster/.test(x.type || '')).length; return !isSelf || n > 4 ? null : atk(n <= 1 ? -400 : 400); } },
+  'Cyclon Laser': { covers: [/^Increase the ATK of "Gradius" by 300 points/i], change: ({ equipped }) => (equipped ? atk(300) : null) },
+  'Pestilence': { covers: [/^Its ATK becomes 0\.?$/i], change: ({ equipped, base }) => (equipped ? atk(-base.atk) : null) },
+  'Morphtronic Engine': { covers: [/^Its ATK becomes double its original ATK\.?$/i], change: ({ equipped, base }) => (equipped ? atk(base.atk) : null) },
+};
+
+const lightsworn = { covers: [/^This card gains 300 ATK(?: and DEF)? for each "Lightsworn" monster with a different name in your Graveyard/i],
+  change: ({ isSelf, own, c }) => { const n = new Set((own.graveyard || []).filter((x) => x && /Monster/.test(x.type || '') && named(x, 'Lightsworn')).map((x) => x.name)).size; return isSelf ? (/ATK and DEF/.test(c.desc || '') ? both(300 * n) : atk(300 * n)) : null; } };
+const hasUp = (name, ...boards) => boards.some((b) => [...monstersOf(b), ...backrow(b)].some((x) => up(x) && x.name === name));
+const sanctuary = (re) => ({ covers: [re], change: ({ isSelf, own, foe }) => (isSelf && lp(own) > lp(foe) && hasUp('The Sanctuary in the Sky', own, foe) ? both(lp(own) - lp(foe)) : null) });
+Object.assign(STAT_RULES, {
+  'Legendary Six Samurai - Kageki': { covers: [/^While you control a "Six Samurai" monster with a different name, this card gains 1500 ATK/i], change: ({ isSelf, own, m }) => (isSelf && faceUps(own).some((x) => x.name !== m.name && named(x, 'Six Samurai')) ? atk(1500) : null) },
+  'Legendary Six Samurai - Enishi': { covers: [/^While you control 2 or more face-up "Six Samurai" monsters except "Legendary Six Samurai - Enishi", this card gains 500 ATK and DEF/i], change: ({ isSelf, own, m }) => (isSelf && faceUps(own).filter((x) => x.name !== m.name && named(x, 'Six Samurai')).length >= 2 ? both(500) : null) },
+  'Ancient Sacred Wyvern': { covers: [/^While your LP is (?:higher|lower) than your opponent's, this card (?:gains|loses) ATK equal to the difference/i], change: ({ isSelf, own, foe }) => (isSelf ? atk(lp(own) - lp(foe)) : null) },
+  'Boar Soldier': { covers: [/^If your opponent controls 1 or more monsters, decrease the ATK of this card by 1000 points/i], change: ({ isSelf, foe }) => (isSelf && monstersOf(foe).length ? atk(-1000) : null) },
+  'The Rock Spirit': { covers: [/^Increase the ATK of this monster by 300 points during your opponent's Battle Phase/i], change: ({ isSelf, room, c }) => (isSelf && room.duel && room.duel.phase === 'battle' && c.user && room.duel.turnPlayer !== c.user ? atk(300) : null) },
+  'Madolche Puddingcess': { covers: [/^While you have no monsters in your Graveyard, this card gains 800 ATK and DEF/i], change: ({ isSelf, own }) => (isSelf && !(own.graveyard || []).some((x) => x && /Monster/.test(x.type || '')) ? both(800) : null) },
+  'Gragonith, Lightsworn Dragon': lightsworn,
+  'Shire, Lightsworn Spirit': lightsworn,
+  'The Agent of Force - Mars': sanctuary(/^While you control a face-up "The Sanctuary in the Sky" and your Life Points are higher/i),
+  'Neo-Parshath, the Sky Paladin': sanctuary(/^While "The Sanctuary in the Sky" is on the field and your LP is higher than your opponent's/i),
+  'Stronghold the Moving Fortress': { covers: [/^While you control "Green Gadget", "Red Gadget", and "Yellow Gadget", this card gains 3000 ATK/i, /^\(This card is also still a Trap\.\) While you control "Green Gadget"/i], change: ({ isSelf, own }) => (isSelf && ['Green Gadget', 'Red Gadget', 'Yellow Gadget'].every((n) => hasUp(n, own)) ? atk(3000) : null) },
+  'Photon Sabre Tiger': { covers: [/^If you do not control another "Photon Sabre Tiger", this card loses 800 ATK/i], change: ({ isSelf, own, m }) => (isSelf && faceUps(own).filter((x) => x.name === m.name).length < 2 ? atk(-800) : null) },
+  'Stoic Challenge': { covers: [/^It gains 600 ATK for each Xyz Material attached to a monster you control/i], change: ({ equipped, own }) => (equipped ? atk(600 * faceUps(own).reduce((n, x) => n + (x.xyzMaterials || []).length, 0)) : null) },
+  'Bujin Regalia - The Jewel': { covers: [/^It gains 300 ATK for each Xyz Material attached to it/i], change: ({ equipped, m }) => (equipped ? atk(300 * (m.xyzMaterials || []).length) : null) },
+  'Cocoon of Evolution': { covers: [/^While equipped by this effect, the original ATK\/DEF of that "Petit Moth" becomes the ATK\/DEF of "Cocoon of Evolution"/i], change: ({ equipped, c, base }) => (equipped ? { atk: (Number(c.atk) || 0) - base.atk, def: (Number(c.def) || 0) - base.def } : null) },
+  'Inzektor Giga-Mantis': { covers: [/^While this card is equipped to a monster, that monster's original ATK becomes 2400/i], change: ({ equipped, base }) => (equipped ? atk(2400 - base.atk) : null) },
+  'Inzektor Giga-Weevil': { covers: [/^While this card is equipped to a monster, that monster's original DEF becomes 2600/i], change: ({ equipped, base }) => (equipped ? def(2600 - base.def) : null) },
+  'Inzektor Giga-Cricket': { covers: [/^While this card is equipped to a monster, that monster's original ATK becomes/i], change: ({ equipped, base, c }) => { const n = String(c.desc || '').match(/original ATK becomes (\d+)/); return equipped && n ? atk(Number(n[1]) - base.atk) : null; } },
+  // Its materials' ATK, remembered when it was Fusion Summoned (card.materialsUsed).
+  'Miniaturize': { covers: [/also it loses 1000 ATK\.?$/i], change: ({ equipped }) => (equipped ? atk(-1000) : null) },
+  'Evil HERO Dark Gaia': { covers: [/^The original ATK of this card is equal to the combined original ATK of the Fusion Material Monsters used to Fusion Summon it/i], change: ({ isSelf, c, base }) => (isSelf && Array.isArray(c.materialsUsed) ? atk(c.materialsUsed.reduce((n, x) => n + Math.max(0, Number(x && x.atk) || 0), 0) - base.atk) : null) },
+  'Destiny HERO - Dreadmaster': { covers: [/^The ATK\/DEF of this card are equal to the combined original ATK of all other "Destiny HERO" monsters you control/i], change: ({ isSelf, own, m }) => (isSelf ? both(faceUps(own).filter((x) => x !== m && named(x, 'Destiny HERO')).reduce((n, x) => n + Math.max(0, Number(x.originalAtk ?? x.atk) || 0), 0)) : null) },
+});
+
+export const statRuleOf = (card) => (card && Object.prototype.hasOwnProperty.call(STAT_RULES, card.name) ? STAT_RULES[card.name] : null);
+// Whether one sentence of this card's text is a change the table carries out.
+export const isStatRuleSentence = (card, sentence) => { const r = statRuleOf(card); return !!r && r.covers.some((re) => re.test(String(sentence).trim())); };
+export function statRuleChange(card, ctx) {
+  const rule = statRuleOf(card);
+  const got = rule && rule.change(ctx);
+  return got && (got.atk || got.def) ? got : null;
+}
+
+// Changes that count only while two monsters battle, the card's own way (stats.js battleStats):
+//   change(ctx) -> { atk, def } | null for one of the battling monsters
+//   ctx: { me, foe (null for a direct attack), attacking, c, isSelf, foeIsC, equipped, yours }
+//     me: the monster changed; foe: the one it battles; attacking: me is the attacker; c: the card
+//     whose effect it is; isSelf: me is c; foeIsC: foe is c; yours: me is on c's controller's field
+const zero = (m) => atk(-(Number(m.atk) || 0));
+export const BATTLE_RULES = {
+  'Dash Warrior': { covers: [/^If this card attacks, it gains 1200 ATK during the Damage Step only/i], change: ({ isSelf, attacking }) => (isSelf && attacking ? atk(1200) : null) },
+  'Etoile Cyber': { covers: [/^If this card attacks your opponent directly, it gains 500 ATK during the Damage Step only/i], change: ({ isSelf, attacking, foe }) => (isSelf && attacking && !foe ? atk(500) : null) },
+  'Luminous Soldier': { covers: [/^If this card battles a DARK monster, increase the ATK of this card by 500 points during the Damage Step only/i], change: ({ isSelf, foe }) => (isSelf && foe && foe.attribute === 'DARK' ? atk(500) : null) },
+  'Fusion Devourer': { covers: [/^When this card battles a Fusion Monster, the ATK of the Fusion Monster becomes 0 during the Damage Step only/i], change: ({ foeIsC, me }) => (foeIsC && /fusion/i.test(me.frameType || '') ? zero(me) : null) },
+  'Rallis the Star Bird': { covers: [/^This card gains ATK equal to the Level of the monster that it battles x 200 during the Damage Step only/i], change: ({ isSelf, foe }) => (isSelf && foe ? atk(200 * levelOf(foe)) : null) },
+  'Cat\'s Ear Tribe': { covers: [/^The original ATK of your opponent's monster\(?s?\)? that battles with this card during his\/her turn becomes 200 points during the Damage Step/i],
+    change: ({ foeIsC, attacking, yours, me }) => (foeIsC && attacking && !yours ? atk(200 - (Number(me.baseAtk != null ? me.baseAtk : me.atk) || 0)) : null) },
+  'Otherworld - The "A" Zone': { covers: [/^If your opponent's monster battles an "Alien" monster you control, the opponent's monster loses 300 ATK and DEF during damage calculation only/i], change: ({ foe, yours }) => (foe && !yours && named(foe, 'Alien') ? both(-300) : null) },
+  'Dark Artist': { covers: [/^If this card is being attacked by a LIGHT monster, its DEF is halved during damage calculation only/i], change: ({ isSelf, attacking, foe, me }) => (isSelf && !attacking && foe && foe.attribute === 'LIGHT' ? def(-Math.floor((Number(me.def) || 0) / 2)) : null) },
+  'Iron Core Armor': { covers: [/^During damage calculation only, monsters that battle with the equipped monster lose ATK equal to the equipped monster's Level x 100/i], change: ({ foe, foeEquipped }) => (foe && foeEquipped ? atk(-100 * levelOf(foe)) : null) },
+  'Buster Rancher': { covers: [/^During damage calculation, increase the ATK of the monster equipped with this card by 2500 points if/i], change: ({ equipped, foe }) => (equipped && foe && (Number(foe.defensePosition ? foe.def : foe.atk) || 0) >= 2500 ? atk(2500) : null) },
+  'Vylon Prism': { covers: [/^If the equipped monster attacks or is attacked: It gains 1000 ATK during the Damage Step only/i], change: ({ equipped }) => (equipped ? atk(1000) : null) },
+};
+Object.assign(BATTLE_RULES, {
+  'Blackwing - Gust the Backblast': { covers: [/^If your opponent's monster attacks a "Blackwing" monster you control, the attacking monster loses 300 ATK during the Damage Step only/i], change: ({ attacking, yours, foe }) => (attacking && !yours && foe && named(foe, 'Blackwing') ? atk(-300) : null) },
+  'Shark Caesar': { covers: [/^If this card attacks or is attacked, it gains 1000 ATK for each Shark Counter on it, during the Damage Step only/i], change: ({ isSelf, me }) => (isSelf ? atk(1000 * (Number(me.counters) || 0)) : null) },
+  'Noble Knight Joan': { covers: [/^If this card attacks, it loses 300 ATK during the Damage Step only/i], change: ({ isSelf, attacking }) => (isSelf && attacking ? atk(-300) : null) },
+  'Spikeshield with Chain': { covers: [/^If the equipped monster attacks or is attacked while in Defense Position, it gains DEF equal to its ATK during damage calculation only/i], change: ({ equipped, me }) => (equipped && me.defensePosition ? def(Number(me.atk) || 0) : null) },
+  'Fiery Fervor': { covers: [/^If your opponent controls a monster with ATK higher than that same monster's original ATK/i], change: ({ equipped, me, theirField }) => (equipped && theirField.some((x) => x.atk > x.baseAtk) ? atk(2 * (Number(me.baseAtk) || 0) - (Number(me.atk) || 0)) : null) },
+  'Amulet of Ambition': { covers: [/^If it battles a monster with a higher Level, the equipped monster gains 500 ATK x the difference in Levels/i], change: ({ equipped, me, foe }) => (equipped && foe && levelOf(me) && levelOf(foe) > levelOf(me) ? atk(500 * (levelOf(foe) - levelOf(me))) : null) },
+});
+export const battleRuleOf = (card) => (card && !card.negated && Object.prototype.hasOwnProperty.call(BATTLE_RULES, card.name) ? BATTLE_RULES[card.name] : null);
+export const isBattleRuleSentence = (card, sentence) => { const r = battleRuleOf(card); return !!r && r.covers.some((re) => re.test(String(sentence).trim())); };
