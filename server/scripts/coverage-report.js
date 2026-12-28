@@ -52,7 +52,7 @@ import { isLastingSentence, lastingRulesOf, ownAttackCost } from '../shared/last
 import { xyzOnXyz, contactFusion, isXyzOnXyzSentence } from '../shared/extra-summon.js';
 import { upkeepOf } from '../shared/upkeep.js';
 import { parseActions, describeStep, endPhaseReturn } from '../shared/card-actions.js';
-import { counterRules, lpRules, ownCounterRules, counterLimitRule, PICKS_UP_COUNTERS } from '../shared/counters.js';
+import { counterRules, lpRules, ownCounterRules, counterLimitRule, PICKS_UP_COUNTERS, counterWinAt } from '../shared/counters.js';
 import { FUTURE_FUSION } from '../shared/special-flips.js';
 import { isRitualMonster } from '../shared/rituals.js';
 
@@ -269,6 +269,8 @@ export function coverageOf(card) {
     if (counterRules(piece).length || lpRules(piece).length || upkeepOf(piece)) return true;
     { const own = ownCounterRules(piece); if (own.onActivate || own.destroyWhenEmpty || counterLimitRule(piece)) return true; }
     if (PICKS_UP_COUNTERS.test(s)) return true;
+    // Vennominaga, Number 88: the server ends the duel (src/duel.js counterWinners).
+    if (counterWinAt(piece) && /you win the Duel\.?$/i.test(s)) return true;
     // The turn's restrictions the server keeps (shared/turn-locks.js).
     if (turnLocksOf(piece).length) return true;
     // Rules the whole card's reading uses: counter costs for its bullets, the Gemini reminder,
