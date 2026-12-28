@@ -178,7 +178,9 @@ export function countOf(spec, { mine, theirs, self, moved = 0 } = {}) {
 // Returns { n, all, upTo, filter } or null if any word isn't understood.
 export function parseWhich(text) {
   // Dragon Shrine: "send 1 more Dragon monster": "1 more" is 1.
-  text = String(text).replace(/^(\d+|an?|one) more\b/i, '$1');
+  text = String(text).replace(/^(\d+|an?|one) more\b/i, '$1')
+    // Cyber Raider: "1 Equip Card": an Equip Spell (a monster equipped as one isn't counted).
+    .replace(/\bEquip Cards?\b/g, (w) => (/s$/.test(w) ? 'Equip Spell Cards' : 'Equip Spell Card'));
   // "1 Ritual Monster or 1 Ritual Spell" (Manju of the Ten Thousand Hands): 1 card that is either.
   const either = String(text).replace(/\s+/g, ' ').trim().match(/^(1|an?|one) (.+?) or (?:1|an?|one) (.+)$/i);
   if (either) {
@@ -818,6 +820,12 @@ function plainClause(c, target) {
   // "Tribute 1 monster", "Tribute 1 face-up Plant monster" (a cost, from your field)
   // 'Special Summon 4 "Sheep Tokens" ⟪Beast|EARTH|1|0|0⟫ in Defense Position' (Scapegoat), '... 3
   // "Ojama Tokens" ⟪...⟫ to your opponent's field in Defense Position' (Ojama Trio).
+  // Multiply, Number 42: "Special Summon as many "Kuriboh Tokens" ⟪...⟫ as possible, in Defense
+  // Position": one for each free Monster Zone (step.asMany).
+  if ((m = c.match(/^Special Summon as many "([^"]+?) Tokens?" (⟪[^⟫]+⟫) as possible,?( to your opponent's (?:field|side of the field))?(?:,? in (face-up )?(Attack|Defense) Position)?$/i))) {
+    const step = clause(`Special Summon 5 "${m[1]} Tokens" ${m[2]}${m[3] || ''}${m[5] ? ` in ${m[4] || ''}${m[5]} Position` : ''}`, target);
+    return step && !Array.isArray(step) && step.do === 'token' ? { ...step, asMany: true } : null;
+  }
   if ((m = c.match(/^Special Summon (\d|an?|one|two|three|four|five) "([^"]+?) Tokens?" ⟪([^|]+)\|([^|]+)\|(\d+)\|(\d+)\|(\d+)⟫(?: to your opponent's (?:field|side of the field))?(?: in (face-up )?(Attack|Defense) Position)?$/i))) {
     const name = `${m[2]} Token`;
     return {
@@ -3028,6 +3036,7 @@ function describePlain(step) {
   if (step.do === 'needCounters') return `This card needs ${step.n} or more counters on it`;
   if (step.do === 'token') {
     const t = step.token;
+    if (step.asMany) return `Special Summon as many "${t.name}s" (${t.race}/${t.attribute}/Level ${t.level}/ATK ${t.atk}/DEF ${t.def}) as possible${step.position ? ` in ${step.position === 'defense' ? 'Defense' : 'Attack'} Position` : ''}`;
     return `Special Summon ${step.n === 1 ? `1 "${t.name}"` : `${step.n} "${t.name}s"`} (${t.race}/${t.attribute}/Level ${t.level}/ATK ${t.atk}/DEF ${t.def})${step.side === 'theirs' ? " to your opponent's field" : ''}${step.position ? ` in ${step.position === 'defense' ? 'Defense' : 'Attack'} Position` : ''}`;
   }
   if (step.do === 'stats') {
@@ -3297,7 +3306,7 @@ export function tokenRoom({ mine, theirs, steps }) {
     if (step.do !== 'token') continue;
     const board = step.side === 'theirs' ? theirs : mine;
     const free = SLOTS.filter((i) => !exists(cardIn(board && board.m1 && board.m1[i]))).length;
-    if (free < step.n) return `${describeStep(step)} (it needs ${step.n} free Monster Zones)`;
+    if (free < (step.asMany ? 1 : step.n)) return `${describeStep(step)} (it needs ${step.asMany ? 'a free Monster Zone' : `${step.n} free Monster Zones`})`;
   }
   return null;
 }
