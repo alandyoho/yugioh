@@ -149,3 +149,15 @@ test('negating activations: Naturia\'s two Tributes, Xyz Block\'s detach from an
   assert.equal(block.detachAny, 1);
   assert.equal(block.destroyMonster, true);
 });
+
+test('revealing from the hand: a cost that shows the cards (High Priestess of Prophecy, Infernity Archfiend)', () => {
+  const hp = parseActions({ name: 'High Priestess of Prophecy', type: 'Effect Monster', desc: 'You can reveal 3 "Spellbook" Spells in your hand; Special Summon this card from your hand.' });
+  const [rev, sum] = hp.effects[0].steps;
+  assert.equal(rev.do, 'choose');
+  assert.equal(rev.reveal, true);
+  assert.equal(rev.pick.n, 3);
+  assert.deepEqual(rev.pick.from, ['hand']);
+  assert.equal(sum.to, 'field');
+  const inf = parseActions({ name: 'Infernity Archfiend', type: 'Effect Monster', desc: 'When you draw this card, if you have no other cards in your hand: You can reveal this card; Special Summon this card from your hand.' });
+  assert.deepEqual(inf.effects[0].steps.map((s) => s.do), ['move']);
+});

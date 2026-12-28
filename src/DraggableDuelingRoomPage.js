@@ -986,7 +986,10 @@ class DraggableDuelingRoomPage extends Component {
                 if (step.do === "choose") {
                     const options = candidates({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step, self, source: card })
                     if (!options.length) throw stop(`There's nothing for "${describeStep(step)}".`)
-                    const keys = step.pick.battled || step.pick.battling ? options.map(o => o.key) : await this.pickCards({ title: card.name, question: describeStep(step), options, n: 1, upTo: false })
+                    // High Priestess of Prophecy: "reveal 3 "Spellbook" Spells in your hand".
+                    const many = step.reveal ? (step.pick.n || 1) : 1
+                    if (options.length < many) throw stop(`You need ${many} cards for "${describeStep(step)}"; you have ${options.length}.`)
+                    const keys = step.pick.battled || step.pick.battling ? options.map(o => o.key) : await this.pickCards({ title: card.name, question: describeStep(step), options, n: many, upTo: false })
                     if (!keys) throw stop(null)
                     lastPicks = options.filter(o => keys.includes(o.key))
                     done.push(`${step.reveal ? "Reveal" : "Choose"} ${lastPicks.map(p => p.card.name).join(", ")}`)
