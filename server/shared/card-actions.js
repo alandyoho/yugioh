@@ -218,6 +218,10 @@ export function parseWhich(text) {
   // "Tribute Summoned monsters you control" (March of the Monarchs): card.tributeSummoned, set by the server.
   take(/ Tribute Summoned (?=monsters?\b)/, () => { f.tributeSummoned = true; });
   take(/ that can be Normal Summoned\/Set /i, () => { f.normalSummonable = true; });
+  // Galaxy Storm, Numbers Overlay Boost: "Xyz Monster ... that has no Xyz Material(s)"; Kurivolt, Xyz
+  // Encore: "that has (Xyz) material" (card.xyzMaterials).
+  take(/ (?:that has|with) no (?:Xyz )?Materials? /i, () => { f.noMaterial = true; });
+  take(/ (?:that has|with) (?:Xyz )?Materials? /i, () => { f.hasMaterial = true; });
   // Fusion Recovery: "1 monster ... that was used as material for a Fusion Summon" (card.usedAsMaterial).
   take(/ that (?:was|were) used as (?:a )?(?:Fusion )?Materials? for a (Fusion|Synchro) Summon /i, (m) => { f.usedAsMaterial = m[1].toLowerCase(); });
   take(/ in\s+(?:face-up\s+)?(?=(?:Attack|Defense) Position )/i, () => { });
@@ -320,6 +324,8 @@ export function matchesFilter(card, filter = {}) {
   if (filter.kind === 'spelltrap' && monster) return false;
   if (filter.sub && (filter.kind === 'spell' || filter.kind === 'trap' || filter.kind === 'spelltrap') && card.race !== filter.sub) return false;
   if (filter.except && card.name === filter.except) return false;
+  if (filter.noMaterial && (card.xyzMaterials || []).length) return false;
+  if (filter.hasMaterial && !(card.xyzMaterials || []).length) return false;
   // "a card that you can place a Spell Counter on": its text uses that kind, and it isn't full.
   if (filter.aCounter === true && !(card.aCounter && Number(card.counters) > 0)) return false;
   if (filter.aCounter === false && card.aCounter && Number(card.counters) > 0) return false;
@@ -2740,7 +2746,7 @@ function parseActionsRead(card) {
   let previous = null; // the effect the sentence before made, if it made one
   // Number C107, C104, Utopia Ray V: "If this card has "Number 107: ..." as an Xyz Material, it gains
   // this effect." The effects after it (its bullet) need that material (effect.materialNeeds).
-  let materialFrom = -1, materialNeeds = null;
+  let materialFrom = -1, materialNeeds = null, anyMaterial = false;
   // Constellar Ptolemy M7: "If Summoned this way, the following effect cannot be activated this
   // turn." The next effect (turnNeeds.notOverlayTurn: card.overlaySummonedTurn, set when it's Xyz
   // Summoned on top of another Xyz Monster).
@@ -2773,6 +2779,8 @@ function parseActionsRead(card) {
     // "You can also Xyz Summon this card by using ..." is a Summon procedure (extra-summon.js xyzOnXyz).
     if (isXyzOnXyzSentence(unmark(original).trim())) continue;
     if (/^\(?Xyz Materials attached to that monster also become Xyz Materials on this card\.\)? If Summoned this way, the following effect cannot be activated this turn\.?$|^If Summoned this way, the following effect cannot be activated this turn\.?$/i.test(unmark(original).trim())) { overlayAt = effects.length; continue; }
+    // Tiras, Keeper of Genesis: "This card's effects can only be applied/resolved while it has Xyz Material."
+    if (/^This card's effects can only be applied\/resolved while it has (?:Xyz )?Materials?\.?$/i.test(unmark(original).trim())) { anyMaterial = true; continue; }
     if (gains) {
       const named = gains[1].match(/^"([^"]+)"$/);
       const which = named ? { filter: { name: named[1] } } : parseWhich(gains[1].replace(/^an? /i, '1 '));
@@ -3071,6 +3079,7 @@ function parseActionsRead(card) {
   }
   if (handNeeds) for (const e of effects) e.handNeeds = handNeeds;
   if (materialNeeds) for (const e of effects.slice(materialFrom)) e.materialNeeds = materialNeeds;
+  if (anyMaterial) for (const e of effects) if (!e.materialNeeds) e.materialNeeds = { filter: {}, text: 'at least 1 Xyz Material' };
   if (overlayAt >= 0 && effects[overlayAt]) effects[overlayAt].turnNeeds = { ...(effects[overlayAt].turnNeeds || {}), notOverlayTurn: true };
   if (battledRace) for (const e of effects) if (e.trigger === 'battleKill') e.battledRace = battledRace;
   // Interdimensional Matter Transporter: "banish it, and during the End Phase of this turn, return
@@ -3179,6 +3188,8 @@ function describeWhich(pick) {
       if (min !== undefined) s += ` with ${min} or more ${k.toUpperCase()}`;
     }
   }
+  if (f.noMaterial) s += ' with no Xyz Material';
+  if (f.hasMaterial) s += ' with Xyz Material';
   return s;
 }
 const ZONE_WORDS = { deck: 'Deck', extraDeck: 'Extra Deck', hand: 'hand', graveyard: 'graveyard', banished: 'banished cards', monsters: 'field', spelltraps: 'field' };

@@ -122,7 +122,14 @@ const READERS = [
 
 // One sentence's rules ([] when it isn't one).
 export function lastingRuleOf(sentence) {
-  const s = String(sentence || '').replace(/\.$/, '').trim();
+  let s = String(sentence || '').replace(/\.$/, '').trim();
+  // Mermail Abyssgaios: "While this face-up card has Xyz Material, ...": only while it has some.
+  const whileMaterial = /^While this (?:face-up )?card has (?:Xyz )?Materials?, /i.test(s);
+  if (whileMaterial) {
+    s = s.replace(/^While this (?:face-up )?card has (?:Xyz )?Materials?, /i, '');
+    s = s.charAt(0).toUpperCase() + s.slice(1);
+    return lastingRuleOf(s).map((r) => ({ ...r, whileMaterial: true }));
+  }
   for (const [re, make] of READERS) {
     const m = s.match(re);
     if (!m) continue;
@@ -168,7 +175,7 @@ export function activeLastingRules(room) {
       for (const slot of b[row] || []) {
         const c = cardIn(slot);
         if (!faceUp(c) || c.negated) continue;
-        for (const r of lastingRulesOf(c)) out.push({ ...r, source: c, board });
+        for (const r of lastingRulesOf(c)) if (!r.whileMaterial || (c.xyzMaterials || []).length) out.push({ ...r, source: c, board });
       }
     }
   }
