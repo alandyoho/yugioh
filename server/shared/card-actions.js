@@ -1056,6 +1056,8 @@ function plainClause(c, target) {
   if ((m = c.match(/^banish (.+?)(?:,? face-up)?$/i))) {
     // "banish that target until the End Phase" / "banish it until your next Standby Phase": it comes back (revivals.js).
     const until = m[1].match(/^(.+?)(?: until (?:the End Phase(?: of this turn)?|your next Standby Phase)|,? and during the End Phase of this turn, return it to the field)$/i);
+    // Strike Ninja: "banish this face-up card until the End Phase": it comes back then.
+    if (until && /^this (?:face-up )?card$/i.test(until[1])) return { do: 'move', pick: selfPick('this card'), to: 'banished', comesBack: { when: /End/.test(m[1]) ? 'end' : 'standby', keepPosition: true } };
     if (until && ONLY_PRONOUN.test(until[1])) return target ? { do: 'move', pick: { ...target, target: true }, to: 'banished', comesBack: { when: /End/.test(m[1]) ? 'end' : 'standby', keepPosition: true } } : null;
     if (PRONOUN.test(m[1])) {
       if (!ONLY_PRONOUN.test(m[1])) return null;
@@ -2382,6 +2384,8 @@ function parseActionsRead(card) {
     .replace(/^You can double the original ATK of this card once per turn\./m, 'Once per turn: You can double the original ATK of this card.');
   // Inferno Fire Blast: "Target 1 "Red-Eyes B. Dragon" in your Monster Zone" is one you control.
   text = text.replace(/\b([Tt]arget (?:1|a|an|one) (?:face-up )?(?:"[^"]+"|[A-Z][\w-]* monster|monster)) in your Monster Zone\b/g, '$1 you control');
+  // Nobleman of Extermination: "Select, destroy, and remove from play 1 face-down Spell or Trap Card."
+  text = text.replace(/^Select, destroy, and (?:remove from play|banish) 1 face-down Spell or Trap Card\./m, 'Target 1 face-down Spell/Trap Card on the field; destroy that target, and if you do, banish it.');
   // Newer printings say "detach 1 material from this card" for "detach 1 Xyz Material".
   text = text.replace(/\b([Dd]etach (?:1|one|2|two|3|three|all)) (materials?)( from this card)(?=;)/g, (x, d, mat, rest) => `${d} Xyz ${mat[0].toUpperCase()}${mat.slice(1)}${rest}`);
   // Another monster destroyed (OTHER_DESTROYED): "that monster", "the destroyed monster" is it.
