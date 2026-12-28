@@ -1022,6 +1022,10 @@ function plainClause(c, target) {
   // The monster this card battled (BATTLED): "Place that monster on the top of the Deck" (Legendary
   // Jujitsu Master), "Negate the effects of that monster" (Armed Sea Hunter), "That attack target
   // loses 500 ATK until the end of this turn" (Rocket Warrior).
+  // Ehren, Lightsworn Monk: "Shuffle that monster into the Deck"; Neo-Spacian Grand Mole: "return both
+  // the opponent's monster and this card to the hand".
+  if (/^(?:shuffle|return) ⟦battled⟧ (?:in)?to (?:the|its owner's) Deck$/i.test(c)) return { do: 'move', pick: battledPick(), to: 'deck' };
+  if (/^return ⟦battled⟧ to the hand along with this card$/i.test(c)) return [{ do: 'move', pick: battledPick(), to: 'hand' }, { do: 'move', pick: selfPick('this card'), to: 'hand' }];
   if (/^(?:return|place) ⟦battled⟧ (?:to|on) the top of (?:the|its owner's) Deck$/i.test(c)) return { do: 'move', pick: battledPick(), to: 'deck', top: true };
   if (/^negate the effects of ⟦battled⟧\s*(?:\(including in the (?:GY|Graveyard)\))?$/i.test(c)) return { do: 'negate', pick: { ...battledPick(), filter: { kind: 'monster', faceUp: true } } };
   if ((m = c.match(/^⟦battled⟧ (loses|gains) (\d+) (ATK and DEF|ATK|DEF) until the end of (?:this|the) turn$/i))) {
@@ -1601,7 +1605,7 @@ export function colonTrigger(sentence) {
     .replace(/^((?:When|If) this card inflicts (?:Battle Damage|battle damage) to (?:your opponent's Life Points|your opponent)(?: (?:by|with) a direct attack| by direct attack)?), (?!you can\b)(.)/i, (all, head, c) => `${head}: ${c.toUpperCase()}`).replace(/^((?:When|If) this card is (?:destroyed|sent to the (?:GY|Graveyard))[^,:;"]*?), (?!you can\b)(?=(?:inflict|destroy|draw|special summon|add|target|select|return|send|banish|gain|place|shuffle|take|both|each|your opponent|change)\b)(.)/i, (all, head, c) => `${head}: ${c.toUpperCase()}`);
 }
 // The fields an effect keeps from triggerOf's answer.
-export const triggerFields = (when) => (when ? Object.fromEntries(Object.entries(when).filter(([k, v]) => v && ['trigger', 'watched', 'how', 'tributeRace', 'destroyedThisTurn', 'selfActivatedThisTurn', 'controlNone', 'theirTurn', 'fromField', 'cause', 'byOpponent', 'fromHand', 'fromDeck', 'direct', 'race', 'phase', 'turn', 'killed', 'battledThisTurn', 'selfNormal', 'summonedThisTurn', 'noNormal', 'attacked', 'races', 'survived', 'onMonster', 'destroyed', 'attacker', 'defense', 'foeEffect'].includes(k))) : {});
+export const triggerFields = (when) => (when ? Object.fromEntries(Object.entries(when).filter(([k, v]) => v && ['trigger', 'watched', 'how', 'tributeRace', 'destroyedThisTurn', 'selfActivatedThisTurn', 'controlNone', 'theirTurn', 'fromField', 'cause', 'byOpponent', 'fromHand', 'fromDeck', 'direct', 'race', 'phase', 'turn', 'killed', 'battledThisTurn', 'selfNormal', 'summonedThisTurn', 'noNormal', 'attacked', 'races', 'survived', 'onMonster', 'destroyed', 'attacker', 'defense', 'foeEffect', 'dsWhen', 'dsRole', 'dsFoe', 'dsSelf'].includes(k))) : {});
 // "When this face-up card on the field is sent to the Graveyard (unless it was attacked while
 // face-down and destroyed by battle), you can draw 1 card" (Poison Draw Frog, Vylon Segment,
 // Castle of Dragon Souls): read as "When this card is sent from the field to the Graveyard: ...".
@@ -1625,11 +1629,62 @@ function otherDestroyedOf(m) {
   const side = m[3] ? (/opponent/.test(m[3]) ? 'theirs' : /you control/.test(m[3]) ? 'mine' : null) : null;
   return { trigger: 'otherDestroyed', watched: { filter: { ...which.filter, kind: 'monster' }, ...(side ? { side } : {}), ...(cause ? { cause } : {}), ...(/opponent/.test(how) ? { byOpponent: true } : {}) } };
 }
+// "At the start of the Damage Step, if this [face-up Attack Position] card attacks|battles|is attacked
+// by [an opponent's] [face-down] [Defense Position] monster [your opponent controls]:".
+const DS_HEAD = /^(At the start of the Damage Step|Before damage calculation), if this (face-up |face-down )?(Attack Position |Defense Position )?card (attacks|battles|is attacked by) ([^:]+?):/i;
+function damageStepTrigger(m) {
+  const dsSelf = {};
+  if (/face-up/i.test(m[2] || '')) dsSelf.faceUp = true;
+  if (/face-down/i.test(m[2] || '')) dsSelf.faceDown = true;
+  if (/Attack/i.test(m[3] || '')) dsSelf.attack = true;
+  if (/Defense/i.test(m[3] || '')) dsSelf.defense = true;
+  if (/⟨atLeastFoeAtk⟩/.test(m[5])) dsSelf.atLeastFoeAtk = true;
+  if (/⟨foeDefAbove⟩/.test(m[5])) dsSelf.foeDefAbove = true;
+  let foe = m[5].replace(/\s*⟨\w+⟩/g, '').trim().replace(/\s+(?:your opponent controls|on the field)$/i, '').replace(/^(?:an opponent's|your opponent's|a|an) /i, '');
+  const dsFoe = {};
+  if (/^face-down /i.test(foe)) { dsFoe.faceDown = true; foe = foe.slice(10); }
+  if (/^face-up /i.test(foe)) { dsFoe.faceUp = true; foe = foe.slice(8); }
+  if (/^Defense Position /i.test(foe)) { dsFoe.defense = true; foe = foe.slice(17); }
+  if (/^Attack Position /i.test(foe)) { dsFoe.attack = true; foe = foe.slice(16); }
+  if (!/^monster$/i.test(foe)) return null;
+  return { trigger: 'damageStep', dsWhen: /^At the start/i.test(m[1]) ? 'start' : 'before', dsRole: /^attacks$/i.test(m[4]) ? 'attacker' : /attacked/i.test(m[4]) ? 'target' : 'any', dsFoe, dsSelf };
+}
+// The other wordings of those heads, made into that form (and "that monster" in what follows is
+// the monster it battles, BATTLED).
+function damageStepHeads(text) {
+  return text
+    // "If this card attacks a Defense Position monster, before damage calculation:" (Ehren, Night Watchman), Cameraclops.
+    .replace(/\bIf this (face-up |face-down )?(Attack Position |Defense Position )?card (attacks|battles|is attacked by) ([^,:.]+?), (before damage calculation|at the start of the Damage Step):/g,
+      (all, up, pos, role, foe, when) => `${/start/i.test(when) ? 'At the start of the Damage Step' : 'Before damage calculation'}, if this ${up || ''}${pos || ''}card ${role} ${foe}:`)
+    // Yubel: "Before damage calculation, when this face-up Attack Position card is attacked by an opponent's monster:".
+    .replace(/\bBefore damage calculation, when this (face-up )?(Attack Position )?card is attacked by/g, 'Before damage calculation, if this $1$2card is attacked by')
+    // Reflect Bounder: "..., if this card is being attacked by an opponent's monster, and was in face-up Attack Position at the start of the Damage Step:".
+    .replace(/\bBefore damage calculation, if this card is being attacked by (an opponent's monster|a monster), and was in face-up Attack Position at the start of the Damage Step:/g, 'Before damage calculation, if this face-up Attack Position card is attacked by $1:')
+    // Mystic Swordsman LV4: "At the start of the Damage Step, if this card attacked a face-down Defense Position monster:".
+    .replace(/\bAt the start of the Damage Step, if this card attacked /g, 'At the start of the Damage Step, if this card attacks ')
+    // Exploder Dragonwing: "This card's ATK must be greater than or equal to the ATK of that monster to
+    // activate and to resolve this effect."; Cameraclops: "Its DEF must be higher than this card's ATK
+    // ...": a mark on the head (damageStepTrigger reads it).
+    .replace(/((?:At the start of the Damage Step|Before damage calculation), if this[^:]*)(:[^.]*\.)\s*This card's ATK must be greater than or equal to the ATK of that monster to activate and to resolve this effect\./g, '$1 ⟨atLeastFoeAtk⟩$2')
+    .replace(/((?:At the start of the Damage Step|Before damage calculation), if this[^:]*)(:[^.]*\.)\s*Its DEF must be higher than this card's ATK to activate and to resolve this effect\./g, '$1 ⟨foeDefAbove⟩$2')
+    .replace(/((?:^|\. |\n|(?<!●) (?=At the start of the Damage Step|Before damage calculation))(?:At the start of the Damage Step|Before damage calculation), if this (?:face-up |face-down )?(?:Attack Position |Defense Position )?card (?:attacks|battles|is attacked by) [^:.]+:[^.]*)/g, (sentence) => (!(() => { const h = sentence.replace(/^[.\s]+/, '').match(DS_HEAD); return h && damageStepTrigger(h); })() ? sentence : sentence
+      // Neo-Spacian Grand Mole: "return both the opponent's monster and this card to the hand".
+      .replace(/\breturn both (?:the opponent's monster|that monster|the attacking monster) and this card to (?:the|their owners'|its owner's) hands?\b/gi, `return ${BATTLED} to the hand along with this card`)
+      // Exploder Dragonwing: "equal to the ATK the destroyed monster had on the field".
+      .replace(/\bequal to the ATK the destroyed monster had on the field\b/gi, `equal to ${BATTLED}'s ATK`)
+      .replace(/\b(?:that (?:face-down |face-up |attacking |Defense Position )?monster|the attacking monster|the opponent's monster|that opponent's monster|the monster it battles)('s)?/gi, (x, poss) => `${BATTLED}${poss || ''}`)
+      .replace(/\bInflict damage to your opponent equal to (⟦battled⟧)'s ATK\b/g, "Inflict damage to your opponent equal to $1's ATK")));
+}
 export function triggerOf(sentence) {
   // "When this card is Synchro Summoned, you can ..." reads as "When this card is Synchro Summoned: ...".
   const s = colonTrigger(faceUpTrigger(unmark(sentence || '').trim().replace(/^Once per turn,\s*/i, ''))).replace(/^((?:When|If) this card [^,:;]*?), you can\s+/i, '$1: ');
   let m;
   if (/^(?:When|If) this card is Tributed:/i.test(s)) return { trigger: 'tributed' };
+  // Before damage is worked out (battle-tricks.js offers these in the Damage Step): "At the start of
+  // the Damage Step, if this card attacks a face-down Defense Position monster:" (Paladin of White
+  // Dragon), "Before damage calculation, if this face-up Attack Position card is attacked by an
+  // opponent's monster:" (Yubel, Reflect Bounder), the standard forms damageStepHeads makes.
+  { const ds = s.match(DS_HEAD); if (ds) { const t = damageStepTrigger(ds); if (t) return t; } }
   // Another monster destroyed (Torrential Reborn, Verdant Sanctuary, Domino Effect): "When a [kind
   // of] monster [you control | your opponent controls | on the field] is destroyed [by battle | by a
   // card effect] [and sent to the GY]:" (trigger otherDestroyed, offered from a face-up card on
@@ -2077,6 +2132,7 @@ function parseActionsRead(card) {
     (sentence) => (/\btarget\b(?! loses| gains)/i.test(sentence.replace(/\b(?:that|the) attack target\b/gi, '')) ? sentence : sentence
       .replace(/\b(?:the monster (?:it|this card) (?:battled|attacked)|that attack target|the attack target|that monster|that opponent's monster)\b/gi, BATTLED)));
   text = text.replace(/\bYou can pay LP so that you only have (\d+) left; this card gains ATK\/DEF equal to the amount of LP paid\./g, 'You can pay LP down to $1 and this card gains that much ATK and DEF.');
+  text = damageStepHeads(text);
   // Treeborn Frog: "...: You can Special Summon this card. You must control no Spell/Trap Cards to
   // activate and to resolve this effect.": part of the condition.
   text = text.replace(/(, if [^:]+): (You can [^.]+)\. You must control no Spell\/Trap Cards to activate and to resolve this effect\./g, '$1 and you control no Spell/Trap Cards: $2.');

@@ -29,7 +29,7 @@ import { choiceFor, swappable } from '../shared/creature-swap.js';
 import { namedMaterials, VIRUS_TRIBUTE, virusTributes, skipsDraw, extraNormalSummon, skipNextDraw } from '../shared/special-flips.js';
 import { SLOTS, atk, battle, chooseSummon, chooseExtraSummon, chooseRitual, usableEffect, planEffect, runEffect, chooseAttack, choosePositionChanges } from './bot-brain.js';
 import { withCurrentStats, battleStats } from '../shared/stats.js';
-import { findBattleTricks, useBattleTrick } from '../shared/battle-tricks.js';
+import { findBattleTricks, useBattleTrick, damageStepOptions, battleEffectUsedWrite } from '../shared/battle-tricks.js';
 import { API, botLogin, getDoc, sleep } from './lib.js';
 
 const args = process.argv.slice(2);
@@ -556,7 +556,26 @@ async function useBestTrick(role) {
 
 // The bot's own attack, after you answered: it may use a trick, then works the battle out, as
 // your screen's Damage Step does.
+// The battling monster's own effects for before damage (Yubel, Paladin of White Dragon, Neo-Spacian
+// Grand Mole): the bot uses every one it has, each once per battle. Returns true when one was used.
+async function useBattleEffects(role) {
+  let usedAny = false;
+  for (let guard = 0; guard < 4; guard++) {
+    const option = damageStepOptions(latest, role)[0];
+    if (!option) break;
+    await patch(battleEffectUsedWrite(latest, option));
+    latest = (await getDoc(api, 'rooms', HOST)) || latest;
+    await carryOut(option.card, option.trick.effect, option.self);
+    latest = (await getDoc(api, 'rooms', HOST)) || latest;
+    usedAny = true;
+    if (!latest.duel || !latest.duel.pendingAttack) break;
+  }
+  return usedAny;
+}
+
 async function finishOwnAttack() {
+  await useBattleEffects('attacker');
+  if (!latest.duel || !latest.duel.pendingAttack) return;
   await useBestTrick('attacker');
   const pending = latest.duel && latest.duel.pendingAttack;
   if (!pending || pending.by !== BOT) return;
@@ -1093,6 +1112,12 @@ const resolveAgainstBot = (attacker, target, modifiers, ctx) => applyModifiers(b
 
 async function answerAttack(pending) {
   const done = (...kinds) => ({ 'duel.pendingAttack': null, 'duel.event': kinds.map((kind) => ({ by: BOT, kind })) });
+  // Its monster's own effects for before damage (Yubel, Reflect Bounder) first.
+  if (damageStepOptions(latest, 'defender').length) {
+    await useBattleEffects('defender');
+    if (!latest.duel || !latest.duel.pendingAttack) return;
+    pending = latest.duel.pendingAttack;
+  }
   let host = latest.hostBoard;
   const attacker = host.m1[pending.attackerIndex];
   if (!attacker?.exists || attacker.id !== pending.attackerId) return patch(done('attackerGone'));

@@ -8,7 +8,7 @@
 
 import { parseTemporaryBoosts, withCurrentStats } from './stats.js';
 import { RESPONSES } from './attack-responses.js';
-import { leavesAfterUse } from './card-actions.js';
+import { leavesAfterUse, parseActions, describeStep } from './card-actions.js';
 import { isUnaffected } from './restrictions.js';
 import { detach, materialsOf } from './xyz.js';
 
@@ -31,9 +31,14 @@ export const OWN_BATTLE_EFFECTS = {
 // Injection Fairy Lily: "...during damage calculation (in either player's turn): You can pay 2000 LP
 // once per battle; this card gains 3000 ATK during that damage calculation only.": { pay, gain }.
 const PAY_FOR_ATK = /\bduring damage calculation[^:]*: You can pay (\d+) (?:LP|Life Points)(?: once per battle)?; this card gains (\d+) ATK during (?:that|the) damage calculation only\b/i;
+// Suijin, Sanga of the Thunder, Kazejin: "During damage calculation in your opponent's turn, if this
+// card is being attacked: You can target the attacking monster; make that target's ATK 0 during
+// damage calculation only": { zeroFoe }.
+const ZERO_ATTACKER = /\bDuring damage calculation in your opponent's turn, if this card is being attacked: You can target the attacking monster; make that target's ATK 0 during damage calculation only\b/i;
 export function ownBattleEffectOf(card) {
   if (!card) return null;
   if (OWN_BATTLE_EFFECTS[card.name]) return OWN_BATTLE_EFFECTS[card.name];
+  if (ZERO_ATTACKER.test(String(card.desc || ''))) return { zeroFoe: true };
   const m = String(card.desc || '').match(PAY_FOR_ATK);
   return m ? { pay: Number(m[1]), gain: Number(m[2]) } : null;
 }
@@ -70,6 +75,50 @@ export function battlingFor(room, role) {
   return { board, index, monster: withCurrentStats(live, board, index), other: withCurrentStats(live, oBoard, oIndex), otherBoard: oBoard, otherIndex: oIndex };
 }
 
+// The battling monster's own effects for before damage is worked out (card-actions.js triggerOf
+// 'damageStep': Yubel, Reflect Bounder, Paladin of White Dragon, Neo-Spacian Grand Mole): options the
+// player's duel screen (or the bot) carries out with the normal effect runner, with self.battled the
+// other monster. trick.battleEffect: { effect, mandatory, usedKey }. Each is used once per battle
+// (pendingAttack.ownEffectsUsed).
+export function damageStepOptions(room, role) {
+  const battle = battlingFor(room, role === 'attacker' ? 'attacker' : 'target');
+  if (!battle) return [];
+  const m = battle.monster, o = battle.other;
+  // Seen as they are before the attack flips the target: battlingFor shows both face-up.
+  const realSelf = room[battle.board].m1[battle.index], realFoe = room[battle.otherBoard].m1[battle.otherIndex];
+  const selfCard = realSelf && realSelf.card ? realSelf.card : realSelf, foeCard = realFoe && realFoe.card ? realFoe.card : realFoe;
+  if (!selfCard || selfCard.negated) return [];
+  const used = (room.duel.pendingAttack && room.duel.pendingAttack.ownEffectsUsed) || [];
+  const out = [];
+  parseActions(selfCard).effects.forEach((e, i) => {
+    if (e.trigger !== 'damageStep') return;
+    if (e.dsRole === 'attacker' && role !== 'attacker') return;
+    if (e.dsRole === 'target' && role === 'attacker') return;
+    const f = e.dsFoe || {}, me = e.dsSelf || {};
+    if (f.faceDown && !foeCard.set) return;
+    if (f.faceUp && foeCard.set) return;
+    if (f.defense && !foeCard.defensePosition) return;
+    if (f.attack && foeCard.defensePosition) return;
+    if (me.faceDown ? !selfCard.set : selfCard.set) return;
+    if (me.attack && selfCard.defensePosition) return;
+    if (me.defense && !selfCard.defensePosition) return;
+    const atk = (c) => Math.max(0, Number(c.atk) || 0), def = (c) => Math.max(0, Number(c.def) || 0);
+    if (me.atLeastFoeAtk && atk(m) < atk(o)) return;
+    if (me.foeDefAbove && !(def(o) > atk(m))) return;
+    const usedKey = `${battle.board}:${battle.index}:ds${i}`;
+    if (used.includes(usedKey)) return;
+    const mandatory = !/\bYou can\b/.test(e.text);
+    out.push({
+      key: `ds:${battle.index}:${selfCard.id}:${i}`, card: selfCard, from: 'field', index: battle.index,
+      note: mandatory ? 'On your field · it must be used' : 'On your field',
+      trick: { battleEffect: true, effect: e, mandatory, usedKey, text: e.steps.map(describeStep).filter(Boolean).join(' ; ') },
+      self: { side: 'mine', zone: 'monsters', index: battle.index, id: selfCard.id, card: selfCard, battled: { side: 'theirs', zone: 'monsters', index: battle.otherIndex, id: foeCard.id } },
+    });
+  });
+  return out;
+}
+// The room field that records a Damage Step effect as used for this battle.
+export const battleEffectUsedWrite = (room, option) => ({ 'duel.pendingAttack.ownEffectsUsed': [...((room.duel.pendingAttack && room.duel.pendingAttack.ownEffectsUsed) || []), option.trick.usedKey] });
 // What one card would do for this battle: { atk, def, until, text, all } or null.
 function trickOf(card, battle) {
   const known = TRICKS[card.name];
@@ -117,7 +166,11 @@ export function findBattleTricks(room, role) {
   // The battling monster's own effect: face-up, not negated, with the materials, once per battle.
   const own = ownBattleEffectOf(battle.monster);
   const usedIds = (duel.pendingAttack && duel.pendingAttack.ownEffectsUsed) || [];
-  if (own && own.pay && !battle.monster.set && !battle.monster.negated && !usedIds.includes(battle.monster.id) && (Number(board.lifePoints) || 0) > own.pay) {
+  if (own && own.zeroFoe && !myTurn && !battle.monster.set && !battle.monster.negated && !usedIds.includes(battle.monster.id) && (Number(battle.other.atk) || 0) > 0
+    && !isUnaffected(battle.other, { by: battle.monster, own: room[battle.otherBoard], other: board })) {
+    out.push({ key: `own:${battle.index}:${battle.monster.id}`, card: battle.monster, from: 'field', index: battle.index, note: 'On your field',
+      trick: { own: true, zeroFoe: true, onOther: true, atk: -Number(battle.other.atk), def: 0, until: 'attack', text: `${battle.other.name}'s ATK becomes 0 during this damage calculation.` } });
+  } else if (own && own.pay && !battle.monster.set && !battle.monster.negated && !usedIds.includes(battle.monster.id) && (Number(board.lifePoints) || 0) > own.pay) {
     out.push({ key: `own:${battle.index}:${battle.monster.id}`, card: battle.monster, from: 'field', index: battle.index, note: 'On your field',
       trick: { own: true, pay: own.pay, atk: own.gain, def: 0, until: 'attack', text: `Pay ${own.pay} LP: ${battle.monster.name} gains ${own.gain} ATK during this damage calculation.` } });
   } else if (own && !own.pay && !battle.monster.set && !battle.monster.negated && materialsOf(board.m1[battle.index]) >= (own.detach || 0) && !usedIds.includes(battle.monster.id)) {
@@ -133,7 +186,7 @@ export function findBattleTricks(room, role) {
     if (card.setTurn != null && card.setTurn === duel.turn) continue;
     add(card, 'st', i);
   }
-  return out;
+  return [...damageStepOptions(room, role), ...out];
 }
 
 // Uses one: the card goes where it goes after use, and the change is recorded as a boost.
@@ -143,6 +196,8 @@ export function useBattleTrick(room, role, option, me) {
   if (!battle) return null;
   const board = { ...room[battle.board], hand: [...(room[battle.board].hand || [])], st: [...(room[battle.board].st || [])], graveyard: [...(room[battle.board].graveyard || [])] };
   const card = option.card;
+  // A Damage Step effect is carried out by the effect runner (damageStepOptions), not here.
+  if (option.trick && option.trick.battleEffect) return null;
   if (option.from === 'field' && option.trick && option.trick.own) return useOwnBattleEffect(room, battle, option, me);
   const toGrave = { ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 };
   if (option.from === 'hand') {
@@ -168,6 +223,16 @@ export function useBattleTrick(room, role, option, me) {
 function useOwnBattleEffect(room, battle, option, me) {
   const own = ownBattleEffectOf(option.card);
   if (!own) return null;
+  if (own.zeroFoe) {
+    const down = Math.max(0, Number(battle.other.atk) || 0);
+    const used = [...((room.duel.pendingAttack && room.duel.pendingAttack.ownEffectsUsed) || []), battle.monster.id];
+    const boost = { name: option.card.name, board: battle.otherBoard, index: battle.otherIndex, id: battle.other.id, atk: -down, def: 0, until: 'attack', turn: room.duel?.turn, by: me };
+    return {
+      boardName: battle.board, board: { ...room[battle.board] }, boosts: [boost],
+      writes: { 'duel.pendingAttack.ownEffectsUsed': used },
+      event: { by: me, kind: 'boost', name: option.card.name, targets: [battle.other.name], atk: -down, def: 0, until: 'attack' },
+    };
+  }
   if (own.pay) {
     const lp = Number(room[battle.board].lifePoints) || 0;
     if (lp <= own.pay) return null;
