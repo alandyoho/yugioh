@@ -10,7 +10,7 @@
 //   self is where the card is now ({ side: 'mine', zone, index, id, card }), and what says what
 //   happened ("was sent to the graveyard").
 
-import { triggeredEffects, matchesFilter } from './card-actions.js';
+import { triggeredEffects, matchesFilter, asSpellTrap } from './card-actions.js';
 import { RESPONSES } from './attack-responses.js';
 import { counterRules, lpRules } from './counters.js';
 import { upkeepOf } from './upkeep.js';
@@ -310,7 +310,7 @@ export function findTriggers(before, after, { me, board }) {
     const test = (card, where) => (e) => e.phase === phase && turnOk(e) && (e.from || []).includes(where)
       && (!e.killed || killed.has(card.id)) && (!e.battledThisTurn || battledIds.has(card.id)) && !byServer(card, e)
       && (!e.destroyedThisTurn || card.destroyedTurn === true || card.destroyedTurn === after.duel.turn)
-      && (!e.controlNone || ![].concat(e.controlNone).some((f) => [...(now.m1 || []), ...(f.anyFace ? now.st || [] : [])].map(on).some((c) => c && c.exists && (f.anyFace || !c.set) && matchesFilter(c, f))))
+      && (!e.controlNone || ![].concat(e.controlNone).some((f) => [...(now.m1 || []).map(on), ...(f.anyFace ? (now.st || []).map(on).map(asSpellTrap) : [])].some((c) => c && c.exists && (f.anyFace || !c.set) && matchesFilter(c, f))))
       && (!e.selfNormal || (ns && ns.by === me && (ns.id === card.id || ns.name === card.name))) && (!e.noNormal || !(ns && ns.by === me))
       && (!e.summonedThisTurn || card.summonedTurn === nsDuel.turn)
       && (!e.selfActivatedThisTurn || card.selfActivatedTurn === after.duel.turn);

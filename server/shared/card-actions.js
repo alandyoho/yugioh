@@ -1525,7 +1525,11 @@ export function boardNeedsOf(head) {
   }
   return any ? out : null;
 }
-const countOn = (board, filter, notId) => ['m1', 'st'].flatMap((row) => ((board && board[row]) || []).map(cardIn))
+// A monster card in the Spell & Trap Zone is a Spell Card while it's there: equipped by Sea Lancer
+// or Relinquished, or placed there by an effect. Treeborn Frog's "you control no Spell/Trap Cards"
+// counts it.
+export const asSpellTrap = (c) => (c && /monster/i.test(c.type || '') ? { ...c, type: 'Spell Card', race: 'Equip', frameType: 'spell' } : c);
+const countOn = (board, filter, notId) => ['m1', 'st'].flatMap((row) => ((board && board[row]) || []).map(cardIn).map((c) => (row === 'st' ? asSpellTrap(c) : c)))
   .filter((c) => exists(c) && c.id !== notId && (!filter.faceUp || !c.set) && matchesFilter(c, filter)).length;
 export function boardNeedsProblem(effect, mine, theirs, card) {
   const needs = effect && effect.boardNeeds;
