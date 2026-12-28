@@ -387,3 +387,15 @@ test('For each: Shield Worm mills one card of the opponent\'s Deck for each face
   assert.equal(r.guestBoard.graveyard.length, 2);
   assert.throws(() => applySpecial({ room: make(), mine: deck(), theirs: deck(), username: 'ann', request: { name: 'Shield Worm', id: worm.id, mill: 3 } }), /that many/);
 });
+
+test('Summon rules: Normal Set only, not from the Deck or Graveyard, and Normal Summons with a condition', async () => {
+  const { rulesOf, summonProblems } = await import('../shared/restrictions.js');
+  assert.equal(rulesOf({ id: 'ms4', desc: 'Cannot be Normal Summoned (but can be Normal Set).' }).always.noNormalSummon, true);
+  assert.deepEqual(rulesOf({ id: 'asm', desc: 'Cannot be Special Summoned from the Deck or Graveyard.' }).always.cannotSpecialSummonFrom, ['deck', 'graveyard']);
+  const chameleon = mon('Masked Chameleon', 'ann', 'Cannot be Normal Summoned if you control a Level 5 or higher monster.');
+  const r = room();
+  assert.equal(summonProblems(chameleon, { how: 'normal', boards: [r.hostBoard, r.guestBoard] }).length, 0);
+  r.hostBoard.m1[1] = mon('Big', 'ann', '', { level: 6 });
+  assert.equal(summonProblems(chameleon, { how: 'normal', boards: [r.hostBoard, r.guestBoard] }).length, 1);
+  assert.equal(summonProblems(chameleon, { how: 'set', boards: [r.hostBoard, r.guestBoard] }).length, 0, 'a Set is fine');
+});

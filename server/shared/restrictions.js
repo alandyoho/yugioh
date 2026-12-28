@@ -103,6 +103,8 @@ const WORDINGS = [
   ['indestructibleByEffects', /^(?:This card )?(?:cannot|can't) be destroyed by (?:battle or (?:by )?)?((?:an |your )?opponent's )?(card effects|Spell\/Trap effects?)$/i, (m) => (m[1] ? 'opponent' : /Spell/i.test(m[2]) ? 'spellTrap' : 'any')],
   ['indestructibleByBattleOnce', /^Once per turn, this card cannot be destroyed by battle$/i],
   ['noNormalSummon', /^Cannot be Normal Summoned$/i],
+  // Mystic Swordsman LV4: "Cannot be Normal Summoned (but can be Normal Set)."
+  ['noNormalSummon', /^Cannot be Normal Summoned \(but can be Normal Set\)?$/i],
   ['opponentMonstersCannotAttack', /^Your opponent's monsters cannot declare an attack$/i],
   ['controllerNoBattleDamage', /^You take no battle damage$/i],
   ['noDamageFromAttackers', /^You take no battle damage from attacking monsters$/i],
@@ -122,6 +124,8 @@ const WORDINGS = [
   ['onlySummonedBy', /^(?:This card )?(?:Must be (Fusion|Synchro|Xyz|Ritual) Summoned(?: with the above (?:Fusion )?Materials?(?: Monsters)?)?,? and cannot be Special Summoned by other ways|Must be Special Summoned (?:with|by) ("[^"]+"|its own effect),? and cannot be Special Summoned by other ways|(?:This card )?cannot be Special Summoned,? except (?:with|by the effect of|by) ("[^"]+"|its own effect))$/i,
     (m) => { const how = m[1] ? m[1].toLowerCase() : null; const by = m[2] || m[3]; return how ? { method: how } : /own effect/i.test(by) ? { method: 'own' } : { method: 'named', name: by.replace(/"/g, '') }; }],
   ['cannotSpecialSummonFrom', /^(?:This card )?cannot be Special Summoned from the (Deck|Graveyard|GY)$/i, (m) => [/deck/i.test(m[1]) ? 'deck' : 'graveyard']],
+  // Darklord Asmodeus: "Cannot be Special Summoned from the Deck or Graveyard."
+  ['cannotSpecialSummonFrom', /^(?:This card )?cannot be Special Summoned from the Deck or (?:the )?(?:Graveyard|GY)$/i, () => ['deck', 'graveyard']],
   ['untargetable', /^(?:Neither player can|Your opponent (?:cannot|can't)) target this card with card effects$|^This card cannot be targeted by (?:your opponent's )?card effects$/i, (m) => (/opponent/i.test(m[0]) ? 'opponent' : 'both')],
   ['neitherPlayerSpecialSummons', /^Neither player can Special Summon(?: monsters)?$/i],
   // Horus the Black Flame Dragon LV4/LV6/LV8 and the like: "Control of this face-up card cannot switch."
@@ -199,6 +203,7 @@ function conditionText(when) {
   if (when.defense) return 'while it is in face-up Defense Position';
   if (when.attack) return 'while it is in face-up Attack Position';
   if (when.anyMonster) return 'while you control a monster';
+  if (when.levelAtLeast) return `while you control a Level ${when.levelAtLeast} or higher monster`;
   if (when.fieldHas) return `while "${when.fieldHas}" is on the field`;
   if (when.youControl) return `while you control "${when.youControl}"`;
   if (when.opponentNoToons) return 'while your opponent controls no Toon monster';
@@ -262,6 +267,13 @@ export function rulesOf(card) {
         else addTo(always, got[0], got[1]);
         continue;
       }
+      // Cave Dragon: "Cannot be Normal Summoned while you control a monster."; Masked Chameleon:
+      // "Cannot be Normal Summoned if you control a Level 5 or higher monster."
+      const after = text.match(/^(.+?),? (?:while|if) you control (?:a|any) (?:Level (\d+) or higher )?monsters?$/i);
+      if (after) {
+        const got = matchWording(after[1]);
+        if (got) { conditional.push({ kind: got[0], value: got[1], when: after[2] ? { levelAtLeast: Number(after[2]) } : { anyMonster: true } }); continue; }
+      }
       // Evolzar Solda: "This card cannot be destroyed by card effects while it has Xyz Material."
       const tail = text.match(/^(.+?),? while (?:it|this card) has (?:an )?Xyz Materials?$/i);
       if (tail) {
@@ -305,6 +317,7 @@ function holds(when, card, ctx) {
   if (when.defense) return faceUp(card) && !!card.defensePosition;
   if (when.attack) return faceUp(card) && !card.defensePosition;
   if (when.anyMonster) return monstersOf(own).length > 0;
+  if (when.levelAtLeast) return monstersOf(own).some((c) => faceUp(c) && Number(c.levelNow ?? c.level) >= when.levelAtLeast);
   if (when.fieldHas) return [own, other].some((b) => faceUpCardsOf(b).some((c) => c.name === when.fieldHas));
   if (when.youControl) return faceUpCardsOf(own).some((c) => c.name === when.youControl);
   if (when.opponentNoToons) return !monstersOf(other).some((c) => faceUp(c) && isToon(c));
