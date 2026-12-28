@@ -229,7 +229,7 @@ export function coverageOf(card) {
     // "(This card is always treated as an "Ultimate Crystal" card.)" (matchesFilter, treatedAs),
     // "(You do not use "Polymerization".)" and "(This card is also still a Trap.)": notes, not effects.
     const after = s.replace(/^\(This is treated as an? [A-Za-z]+ Summon\.\)\s*/i, '')
-      .replace(/^\((?:This card is (?:also )?always treated as (?:an? )?"[^"]+"(?: card| monster)?|You do not use "[^"]+"|This card is also still a Trap(?: Card)?)\.\)\s*/i, '');
+      .replace(/^\((?:This card(?:'s name)? is (?:also )?always treated as (?:an? )?"[^"]+"(?: card| monster)?|You do not use "[^"]+"|This card is also still a Trap(?: Card)?)\.\)\s*/i, '');
     if (after !== s) return !after || /^You can only (?:activate|use) 1 "[^"]+" per turn\.?$/i.test(after) || covered(after, i);
     // Declaring a card name for the top of the Deck (the server's declareName): both sentences.
     if (actions.effects.some((e) => e.steps.some((st) => st.do === 'declareName' && st.where === 'top'))
