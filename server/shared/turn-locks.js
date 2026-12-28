@@ -32,6 +32,9 @@ const ACTION = [
   ['noNormalSummon', /Normal Summon\/Set(?: monsters?)?/i],
   ['noSummon', /Summon other monsters/i],
   ['noBattlePhase', /conduct your Battle Phase/i],
+  // Destiny HERO - Doom Lord, Blaze Accelerator: "You cannot declare an attack the turn you activate
+  // this effect" (attackProblems checks it; activating it after attacking is refused here).
+  ['noAttack', /declare an attack/i],
   // Chaos Emperor Dragon: "You cannot activate other cards or effects during the turn you activate
   // this card's effect."
   ['noOtherActivations', /activate other cards or effects/i],
@@ -121,6 +124,7 @@ export function lockProblems(room, user, action) {
       if (l.kind === 'noSpecialSummon' && specials.length) out.push(`${card.name} can't be activated the turn you Special Summon${l.except ? ' other monsters' : ''}, and you already have.`);
       if (l.kind === 'noNormalSummon' && did.normal) out.push(`${card.name} can't be activated the turn you Normal Summon or Set, and you already have.`);
       if (l.kind === 'noSummon' && (did.summoned || specials.length)) out.push(`${card.name} can't be activated the turn you Summon another monster, and you already have.`);
+      if (l.kind === 'noAttack' && (duel.attacks || []).length && duel.turnPlayer === user) out.push(`${card.name} can't be activated the turn you declare an attack, and you already have.`);
       if (l.kind === 'noBattlePhase' && did.battle) out.push(`${card.name} can't be activated the turn you conduct your Battle Phase, and you already have.`);
       if (l.kind === 'noOtherActivations' && (did.activated || []).some((id) => id !== card.id)) out.push(`${card.name}'s effect can't be activated the turn you activate other cards or effects, and you already have.`);
     }
