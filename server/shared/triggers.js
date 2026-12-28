@@ -12,10 +12,11 @@
 
 import { triggeredEffects, matchesFilter, asSpellTrap } from './card-actions.js';
 import { RESPONSES } from './attack-responses.js';
+import { followUpEffect } from './activation-responses.js';
 import { counterRules, lpRules } from './counters.js';
 import { upkeepOf } from './upkeep.js';
 import { countdownOf } from './countdowns.js';
-import { revivalOf } from './revivals.js';
+import { revivalOf, leftFits } from './revivals.js';
 
 // A phase effect the server carries out by itself (Standby Phase payments, LP and counters each
 // turn, countdowns, revivals): not offered as well.
@@ -132,6 +133,17 @@ export function findTriggers(before, after, { me, board }) {
     return otherId == null ? null : locate(after, otherId, board, other);
   };
 
+  // "Negate the activation, ... then you can ..." (Judgment of Anubis, Number 74): the rest of a
+  // response of yours that just resolved (duel.followUps), from wherever the card is now.
+  const seenUps = new Set(((before.duel && before.duel.followUps) || []).map((x) => x && x.at));
+  for (const x of after.duel.followUps || []) {
+    if (!x || x.user !== me || seenUps.has(x.at)) continue;
+    const at = locate(after, x.id, board, other);
+    const card = at ? (at.zone === 'monsters' ? on(((after[at.side === 'mine' ? board : other]) || {}).m1[at.index]) : after[at.side === 'mine' ? board : other].graveyard[at.index]) : null;
+    const effect = card && followUpEffect(x, card);
+    if (effect) found.push({ card, effect, self: { side: 'mine', zone: at.zone, index: at.index, id: card.id, card }, what: `negated ${x.target}` });
+  }
+
   // Sent to the graveyard: from the field (it left your Monster or Spell & Trap Zones), or from
   // anywhere for "If this card is sent to the GY".
   const summoned = summonedInUpdate(before, after);
@@ -161,7 +173,7 @@ export function findTriggers(before, after, { me, board }) {
     // destroyed it (card.destroyedTurn); sent any other way (Tributed, as a cost) it isn't.
     const destroyed = fromField && (cause === 'battle' || (card.destroyedTurn != null && (card.destroyedTurn === true || card.destroyedTurn === (after.duel && after.duel.turn))));
     add(card, 'graveyard', { zone: 'graveyard', index, ...(battled ? { battled } : {}) }, cause === 'battle' && fromField ? 'was destroyed by battle' : 'was sent to the graveyard',
-      (e) => (!e.fromField || fromField) && (!e.destroyed || destroyed) && (!e.cause || (fromField && e.cause === cause)) && (!e.byOpponent || byOpponent)
+      (e) => (!e.left || leftFits(card, e.left, { turn: after.duel.turn, me, board })) && (!e.fromField || fromField) && (!e.destroyed || destroyed) && (!e.cause || (fromField && e.cause === cause)) && (!e.byOpponent || byOpponent)
         && (!e.fromHand || fromHand) && (!e.fromDeck || fromDeck) && !(missed && optionalWhen(e)));
     // Face-down and attacked: the attack flipped it face-up before destroying it, so its FLIP
     // effect still activates, from the graveyard (Man-Eater Bug). Destroyed while face-down by a
@@ -290,6 +302,18 @@ export function findTriggers(before, after, { me, board }) {
     });
   }
 
+  // From your graveyard, for an effect used there (Rank-Up-Magic Argent Chaos Force).
+  for (const d of summonedNow) {
+    (now.graveyard || []).forEach((card, i) => {
+      if (!card || !mine(card) || card.id === d.card.id) return;
+      add(card, 'otherSummoned', { zone: 'graveyard', index: i, battled: { side: d.side, zone: 'monsters', index: d.index, id: d.card.id } }, `saw ${d.card.name} Summoned`, (e) => {
+        const w = e.watched || {};
+        const { faceUp, ...filter } = w.filter || {};
+        return !w.ritualBySelf && (e.from || []).every((z) => z === 'graveyard') && (!w.side || w.side === d.side) && (!w.how || w.how.includes(d.how)) && matchesFilter(d.card, filter);
+      });
+    });
+  }
+
   // Destroyed a monster by battle: your attack's target went to its owner's graveyard and your
   // attacker is still on the field.
   const attack = before.duel.pendingAttack;
@@ -316,7 +340,15 @@ export function findTriggers(before, after, { me, board }) {
       if (!card || card.set || !mine(card)) return;
       const self = { zone: 'monsters', index: i, ...(attacker ? { battled: attacker } : {}) };
       if (!direct && card.id === declared.targetId) add(card, 'attackTargeted', self, 'was targeted for an attack');
-      add(card, 'attackDeclared', self, `saw ${declared.attackerName || 'a monster'} declare an attack`, (e) => !e.direct || direct);
+      add(card, 'attackDeclared', self, `saw ${declared.attackerName || 'a monster'} declare an attack`, (e) => (!e.direct || direct)
+        // Crystal Beast Amber Mammoth: "When another face-up "Crystal Beast" monster you control is targeted for an attack".
+        && (!e.otherTargeted || (!direct && card.id !== declared.targetId && (now.m1 || []).some((s) => { const t = on(s); return t && !t.set && t.id === declared.targetId && matchesFilter(t, e.otherTargeted); }))));
+    });
+    // Your face-up Spells and Traps (Jam Defender, Astral Barrier).
+    (now.st || []).forEach((slot, i) => {
+      const card = on(slot);
+      if (!card || card.set || card.negated || !mine(card) || RESPONSES[card.name]) return;
+      add(card, 'attackDeclared', { zone: 'spelltraps', index: i, ...(attacker ? { battled: attacker } : {}) }, `saw ${declared.attackerName || 'a monster'} declare an attack`, (e) => (e.from || []).includes('spelltraps') && !!e.onYourMonster && (!e.direct || direct) && !direct);
     });
     // From the hand (Gentlemander, Junk Defender). Battle Fader and the like are answered from the
     // attack response list (RESPONSES), so they aren't offered here as well.
@@ -388,8 +420,11 @@ export function findTriggers(before, after, { me, board }) {
     const battledIds = new Set((thisTurn && thisTurn.ids) || []);
     const nsDuel = phase === 'battleEnd' ? before.duel : after.duel;
     const ns = nsDuel.normalSummon && nsDuel.normalSummon.turn === nsDuel.turn ? nsDuel.normalSummon : null;
-    const test = (card, where) => (e) => e.phase === phase && turnOk(e) && (e.from || []).includes(where)
+    const test = (card, where) => (e) => e.phase === phase && turnOk(e) && (e.left ? e.left.to === where : (e.from || []).includes(where))
       && (!e.killed || killed.has(card.id)) && (!e.battledThisTurn || battledIds.has(card.id)) && !byServer(card, e)
+      && (!e.left || leftFits(card, e.left, { turn: after.duel.turn, me, board }))
+      && (!e.selfSpecial || card.specialSummoned)
+      && (!e.lastTurnSummoned || (card.summonedTurn != null && card.summonedTurn === nsDuel.turn - 1))
       && (!e.destroyedThisTurn || card.destroyedTurn === true || card.destroyedTurn === after.duel.turn)
       && (!e.controlNone || ![].concat(e.controlNone).some((f) => [...(now.m1 || []).map(on), ...(f.anyFace ? (now.st || []).map(on).map(asSpellTrap) : [])].some((c) => c && c.exists && (f.anyFace || !c.set) && matchesFilter(c, f))))
       && (!e.selfNormal || (ns && ns.by === me && (ns.id === card.id || ns.name === card.name))) && (!e.noNormal || !(ns && ns.by === me))
@@ -405,6 +440,10 @@ export function findTriggers(before, after, { me, board }) {
     }
     (now.graveyard || []).forEach((card, i) => {
       if (card && mine(card)) add(card, 'phase', { zone: 'graveyard', index: i }, `is in your graveyard: it's the ${said}`, test(card, 'graveyard'));
+    });
+    // D.D. Survivor, D.D. Scout Plane: from your banished cards, face-up.
+    (now.banishedZone || []).forEach((card, i) => {
+      if (card && !card.set && mine(card)) add(card, 'phase', { zone: 'banished', index: i }, `is banished: it's the ${said}`, test(card, 'banished'));
     });
   }
   // "When this card declares an attack:": your attack, just declared.

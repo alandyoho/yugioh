@@ -23,7 +23,7 @@
 //
 // Who a rule reaches: 'own' (the card's controller's monsters), 'opponent' or 'both'.
 
-import { parseWhich, matchesFilter } from './card-actions.js';
+import { parseWhich, matchesFilter, printedKind } from './card-actions.js';
 
 const BOARDS = ['hostBoard', 'guestBoard'];
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
@@ -106,6 +106,32 @@ const READERS = [
     const s = subject(m[1]);
     return s && { kind: 'protect', ...s, untargetable: /target/i.test(m[2]), noEffectDestroy: /destroy/i.test(m[2]), byOpponent: /opponent/i.test(m[3]) };
   }],
+  // The Lady in Wight: "... cannot be destroyed by battle and are unaffected by Spell/Trap effects."
+  [/^(.+?),? cannot be destroyed by battle and are unaffected by Spell\/Trap effects$/i, (m) => {
+    const s = subject(m[1]); return s && { kind: 'protect', ...s, noBattleDestroy: true, unaffectedSpellTrap: true, noEffectDestroy: false, untargetable: false, byOpponent: false };
+  }],
+  // Horus' Servant, Gate Blocker: "Your opponent cannot target face-up "X" monsters with Spells, Traps, or card effects".
+  [/^Your opponent cannot target (?:any )?(other )?(.+? monsters)( you control)? with (?:card effects|effects|Spells, Traps, or card effects)( or for attacks)?$/i, (m) => {
+    const s = subject(`${m[2]}${m[3] || ''}`);
+    if (!s) return null;
+    const own = { ...s, who: 'own', filter: { ...s.filter, ...(m[1] ? { other: true } : {}) } };
+    return [{ kind: 'protect', ...own, untargetable: true, byOpponent: true }, ...(m[4] ? [{ kind: 'noAttackTarget', ...own }] : [])];
+  }],
+  // Ghostrick Alucard: "Monsters your opponent controls cannot target face-up "Ghostrick" monsters, or any
+  // face-down Defense Position monsters, for attacks, except this one."
+  [/^Monsters your opponent controls cannot target (face-up .+? monsters), or any face-down Defense Position monsters, for attacks, except this one$/i, (m) => {
+    const s = subject(m[1]);
+    return s && [{ kind: 'noAttackTarget', ...s, who: 'own', filter: { ...s.filter, other: true } }, { kind: 'noAttackTarget', filter: {}, faceDown: true, who: 'own', words: 'face-down monsters' }];
+  }],
+  // Decoyroid: "... your opponent cannot select a face-up monster as an attack target except "Decoyroid"".
+  [/^While this card is face-up on your side of the field, your opponent cannot select a face-up monster as an attack target except "([^"]+)"$/i, (m) => ({ kind: 'noAttackTarget', filter: { faceUp: true, except: m[1] }, who: 'own', words: `face-up monsters other than "${m[1]}"` })],
+  // The Regulation of Tribe: "Monsters of the declared Type cannot attack" (card.declared.race).
+  [/^Monsters of the declared Type cannot attack$/i, () => ({ kind: 'noAttack', declared: 'race', filter: {}, who: 'both', words: 'monsters of the declared Type' })],
+  // Consecrated Light: "Neither player can ... declare an attack with a DARK monster."
+  [/^Neither player can Normal or Special Summon (LIGHT|DARK|EARTH|WATER|FIRE|WIND) monsters or declare an attack with an? \1 monster$/i, (m) => ({ kind: 'noAttack', filter: { attribute: m[1] }, who: 'both', words: `${m[1]} monsters` })],
+  [/^All monsters on the field and in the (?:GYs|GY|Graveyards|Graveyard) become [A-Z][a-z]+(?:-Type)?(?: monsters)?$/, () => ({ kind: 'declaredKind', who: 'both' })],
+  // DNA Surgery, DNA Transplant: applyDeclaredRule.
+  [/^All face-up monsters(?: on the field)? become that (?:Type|Attribute)$/i, () => ({ kind: 'declaredKind', who: 'both' })],
   // Amazoness Queen: ""Amazoness" monsters you control cannot be destroyed by battle." Substitoad,
   // The Lady in Wight ("... cannot be destroyed by battle and are unaffected by Spell/Trap effects"
   // is read for battle only when that's all of it), Aegis-style "by battle or card effects".
@@ -182,7 +208,13 @@ export function activeLastingRules(room) {
       for (const slot of b[row] || []) {
         const c = cardIn(slot);
         if (!faceUp(c) || c.negated) continue;
-        for (const r of lastingRulesOf(c)) if (!r.whileMaterial || (c.xyzMaterials || []).length) out.push({ ...r, source: c, board });
+        // Harpie's Pet Phantasmal Dragon: "This card's effects can only be applied/resolved while it has Xyz Material."
+        const needs = /This card's effects can only be applied\/resolved while it has Xyz Material/i.test(c.desc || '');
+        for (const r of lastingRulesOf(c)) {
+          if ((r.whileMaterial || needs) && !(c.xyzMaterials || []).length) continue;
+          if (r.declared) { const value = c.declared && c.declared[r.declared]; if (!value) continue; out.push({ ...r, filter: { ...r.filter, [r.declared]: value }, words: `${value} monsters`, source: c, board }); continue; }
+          out.push({ ...r, source: c, board });
+        }
       }
     }
   }
@@ -211,7 +243,7 @@ export function lastingAttackProblems(attacker, { mine, theirs, duel, target = n
   if (!attacker) return out;
   for (const r of activeLastingRules([mine, theirs])) {
     // board 1: the target is on the attacked player's side (theirs).
-    if (r.kind === 'noAttackTarget' && target && reaches(r, target, 1)) out.push(`${r.source.name}: ${r.words} can't be attacked.`);
+    if (r.kind === 'noAttackTarget' && target && !!r.faceDown === !!target.set && reaches(r, target, 1)) out.push(`${r.source.name}: ${r.words} can't be attacked.`);
     if (r.kind === 'noAttack' && reaches(r, attacker, 0)) {
       if (r.summonTurn) { if (duel && attacker.summonedTurn === duel.turn) out.push(`${r.source.name}: monsters can't attack the turn they're Summoned.`); }
       else out.push(`${r.source.name}: ${r.words} can't attack.`);
@@ -271,6 +303,7 @@ export function lastingProtection(monster, boards, { byOpponent = false } = {}) 
     if (r.untargetable && !out.untargetable) out.untargetable = r.source.name;
     if (r.noEffectDestroy && !out.noEffectDestroy) out.noEffectDestroy = r.source.name;
     if (r.noBattleDestroy && !out.noBattleDestroy) out.noBattleDestroy = r.source.name;
+    if (r.unaffectedSpellTrap && !out.unaffectedSpellTrap) out.unaffectedSpellTrap = r.source.name;
   }
   return out;
 }
@@ -311,6 +344,52 @@ export function lastingLockProblems(room, user, action) {
 const countIds = (list) => { const n = new Map(); for (const c of list || []) if (c && !c.token && !/Token/.test(c.type || '')) n.set(c.id, (n.get(c.id) || 0) + 1); return n; };
 const added = (before, after) => { const b = countIds(before); let n = 0; for (const [id, k] of countIds(after)) n += Math.max(0, k - (b.get(id) || 0)); return n; };
 const ownerOf = (room, board) => (board === 'hostBoard' ? room.host : room.opponent);
+// DNA Surgery, DNA Transplant (card.declared: { race } or { attribute }): face-up monsters have the
+// declared Type or Attribute. The printed one is kept in card.kindWas, and comes back once the
+// Trap is gone, or the monster is face-down or off the field.
+export const DECLARES_KIND = /^All face-up monsters(?: on the field)? become that (Type|Attribute)$/i;
+// Zombie World: "All monsters on the field and in the GYs become Zombie monsters": in the graveyards too.
+export const ALL_BECOME = /^All monsters on the field and in the (?:GYs|GY|Graveyards|Graveyard) become ([A-Z][a-z]+)(?:-Type)?(?: monsters)?$/;
+export function applyDeclaredRule(next) {
+  if (!next || !next.duel || !next.hostBoard || !next.guestBoard) return next;
+  const want = {};
+  let graves = null;
+  for (const board of BOARDS) for (const slot of next[board].st || []) {
+    const c = cardIn(slot);
+    const all = faceUp(c) && !c.negated ? sentencesOf(c.desc).map((s) => s.match(ALL_BECOME)).find(Boolean) : null;
+    if (all) { want.race = all[1]; graves = { race: all[1] }; continue; }
+    if (!faceUp(c) || c.negated || !c.declared || !sentencesOf(c.desc).some((s) => DECLARES_KIND.test(s))) continue;
+    Object.assign(want, c.declared);
+  }
+  const keys = Object.keys(want);
+  let out = next;
+  const fix = (c, active, want, keys) => {
+    if (!c) return c;
+    if (!active || !keys.length) return c.kindWas ? printedKind(c) : c;
+    const plain = printedKind(c);
+    const kindWas = Object.fromEntries(keys.map((k) => [k, plain[k]]));
+    if (c.kindWas && keys.every((k) => c[k] === want[k]) && Object.keys(c.kindWas).length === keys.length) return c;
+    return { ...plain, ...want, kindWas };
+  };
+  for (const board of BOARDS) {
+    for (const pile of ['m1', 'st', 'hand', 'graveyard', 'banishedZone']) {
+      const list = out[board][pile];
+      if (!Array.isArray(list)) continue;
+      let changed = false;
+      const fixed = list.map((slot) => {
+        const c = cardIn(slot);
+        const inGrave = pile === 'graveyard' && !!graves;
+        const n = inGrave ? fix(c, isMonster(c), graves, Object.keys(graves)) : fix(c, pile === 'm1' && faceUp(c) && isMonster(c), want, keys);
+        if (n === c) return slot;
+        changed = true;
+        return slot && slot.card ? { ...slot, card: n } : n;
+      });
+      if (changed) out = { ...out, [board]: { ...out[board], [pile]: fixed } };
+    }
+  }
+  return out;
+}
+
 export function applyLastingRules(previous, next) {
   if (!next || !next.duel || !next.hostBoard || !next.guestBoard || next.duel.result) return next;
   const now = activeLastingRules(next);

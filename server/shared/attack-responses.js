@@ -244,6 +244,12 @@ export function applyModifiers(battle, modifiers = {}) {
   if (modifiers.noDamageAttacker) r.damageToAttacker = 0;
   return r;
 }
+// The attack in progress with another target (to: { card, index } on the attacked player's field), or a
+// direct attack (null).
+export const redirectWrite = (pending, to) => ({ 'duel.pendingAttack': { ...pending, targetIndex: to ? to.index : null, targetId: to ? to.card.id : null, targetName: to ? (to.card.set ? 'a face-down monster' : to.card.name) : null } });
+// Cards on the field as places the other player's screen can find (duel.pendingChoice kind 'field').
+export const fieldChoices = (options, mineBoard, theirBoard) => options.map((o) => ({ board: o.side === 'mine' ? mineBoard : theirBoard, zone: o.zone, index: o.index, id: o.card.id }));
+
 // The write for a battleMod step ("you take no battle damage from that battle"), for the player
 // whose effect it is.
 export function battleModWrite(duel, mod, me) {

@@ -108,7 +108,7 @@ const WORDINGS = [
   // Tiras, Neos Wiseman: "This card cannot be destroyed by card effects"; Red Nova Dragon: "by an
   // opponent's card effects"; Exodia Necross: "by battle or Spell/Trap effect". Destroy steps skip it.
   ['indestructibleByEffects', /^(?:This card )?(?:cannot|can't) be destroyed by (?:battle or (?:by )?)?((?:an |your )?opponent's )?(card effects|Spell\/Trap effects?)$/i, (m) => (m[1] ? 'opponent' : /Spell/i.test(m[2]) ? 'spellTrap' : 'any')],
-  ['indestructibleByBattleOnce', /^Once per turn, this card cannot be destroyed by battle$/i],
+  ['indestructibleByBattleOnce', /^(?:Once per turn, this card cannot be destroyed by battle|The first time this card would be destroyed by battle each turn, it is not destroyed)$/i],
   ['noNormalSummon', /^Cannot be Normal Summoned$/i],
   // Mystic Swordsman LV4: "Cannot be Normal Summoned (but can be Normal Set)."
   ['noNormalSummon', /^Cannot be Normal Summoned \(but can be Normal Set\)?$/i],
@@ -116,6 +116,8 @@ const WORDINGS = [
   ['controllerNoBattleDamage', /^You take no battle damage$/i],
   // Stone Statue of the Aztecs: "Double any Battle Damage your opponent takes when they attack this monster."
   ['doublesDamageWhenAttacked', /^Double any Battle Damage your opponent takes when they attack this monster$/i],
+  // Number 62: "Any battle damage this card inflicts to your opponent is halved unless it has "X" as Xyz Material."
+  ['halvesDamage', /^Any battle damage this card inflicts to your opponent is halved unless it has "([^"]+)" as Xyz Material$/i, (m) => m[1]],
   // The Sanctuary in the Sky: "Battle damage to the controller of a Fairy monster from a battle involving that monster becomes 0."
   ['fairyNoBattleDamage', /^Battle damage to the controller of a Fairy(?:-Type)? monster from a battle involving that monster becomes 0$/i],
   ['noDamageFromAttackers', /^You take no battle damage from attacking monsters$/i],
@@ -169,6 +171,14 @@ const WORDINGS = [
   // Arcana Force 0 - The Fool: only a card effect changes it to Defense Position.
   ['noDefenseChange', /^This card cannot be changed to Defense Position(?:, except (?:with|by) a card effect)?$/i],
   ['unaffectedBy', /^This card is unaffected by (Spell|Trap|Spell\/Trap|Spell and Trap) effects$/i, (m) => kindsOf(m[1])],
+  // Deepsea Warrior: "unaffected by any Spell Cards"; Ultimate Insect LV1: "by the effects of Spell Cards";
+  // Gravekeeper's Heretic: "by all other card effects".
+  ['unaffectedBy', /^This card(?: on the field)? is unaffected by (?:any|the effects of) (Spell|Trap) Cards$/i, (m) => kindsOf(m[1])],
+  ['unaffectedBy', /^This card(?: on the field)? is unaffected by all other card effects$/i, () => ['spell', 'trap', 'monster']],
+  // Shadow Vampire, Gimmick Puppet Dreary Doll: "Cannot be used as material for an Xyz Summon, except ...".
+  ['noXyzMaterial', /^Cannot be used as material for an Xyz Summon(?:, except for the Xyz Summon of (?:a|an) (?:(DARK|LIGHT|EARTH|WATER|FIRE|WIND)|"([^"]+)") monster)?$/i, (m) => (m[1] ? { attribute: m[1] } : m[2] ? { archetype: m[2] } : true)],
+  // Scrap Chimera (its other half is otherMaterialProblems).
+  ['noSynchroMaterial', /^This card cannot be used as a Synchro Material Monster, except for the Synchro Summon of a "([^"]+)" monster, and all other Synchro Material Monsters must also be "[^"]+" monsters$/i, (m) => ({ archetype: m[1] })],
   ['shieldsMonsters', /^All face-up monsters on the field that you own are unaffected by other (Spell|Trap|Spell\/Trap) Cards$/i, (m) => ({ kinds: kindsOf(m[1]), whose: 'own' })],
   ['shieldsMonsters', /^All face-up monsters, except for Effect Monsters, are unaffected by other (Spell|Trap|Spell\/Trap) effects$/i, (m) => ({ kinds: kindsOf(m[1]), whose: 'all', nonEffect: true })],
   ['locksWhenUsed', /^You cannot conduct your Battle Phase (?:during )?the turn you activate this (?:card|effect)$/i, () => ['noBattlePhase']],
@@ -185,6 +195,14 @@ const WORDINGS = [
 // face-up · { opponentNoToons } your opponent controls no face-up Toon monster · { not: condition }.
 const CONDITIONS = [
   [/^While you control a Token, /i, () => ({ token: true })],
+  // Number 82: Heartlandraco: "While you control a face-up Spell, your opponent cannot target this card for attacks".
+  [/^While you control a face-up (Spell|Trap)(?: Card)?, /i, (m) => ({ faceUpKind: m[1] })],
+  // Ultimate Insect LV1: "While this card is on the field, it is unaffected by ...".
+  [/^While this card is on the field, (?=it )/i, () => null],
+  // The Unhappy Girl: "While this card is in face-up Attack Position on the field, ...".
+  [/^While this card is in face-up Attack Position on the field, /i, () => ({ attack: true })],
+  // Rocket Warrior: "During your Battle Phase, this card cannot be destroyed by battle": when it attacks.
+  [/^During your Battle Phase, /i, () => ({ attacking: true })],
   [/^(?:If|While) you control another "([^"]+)" monster, /i, (m) => ({ another: true, named: m[1] })],
   [/^(?:If|While) you control another monster, /i, () => ({ another: true })],
   // Soul-Absorbing Bone Tower, Solar Flare Dragon: "If you control another Zombie-Type monster, ".
@@ -205,6 +223,22 @@ const SPECIAL = [
   [/^While "([^"]+)" is on the field, this card is unaffected by Spell effects and cannot be targeted for attacks, but does not prevent your opponent from attacking you directly$/i, 'unaffectedBy', (m) => ({ fieldHas: m[1] }), ['spell']],
   [/^This card is unaffected by Spell effects and cannot be targeted for attacks, but does not prevent your opponent from attacking you directly$/i, 'unaffectedBy', () => null, ['spell']],
   [/^This card is unaffected by Spell effects and cannot be targeted for attacks, but does not prevent your opponent from attacking you directly$/i, 'cannotBeAttacked', () => null],
+  // Deepsea Warrior: "As long as "Umi" is face-up on the field, this card is unaffected by any Spell Cards."
+  [/^As long as "([^"]+)" is face-up on the field, this card is unaffected by any Spell Cards$/i, 'unaffectedBy', (m) => ({ fieldHas: m[1] }), ['spell']],
+  // Gravekeeper's Heretic: "... unaffected by all other card effects, as long as "Necrovalley" is also on the field."
+  [/^This card on the field is unaffected by all other card effects, as long as "([^"]+)" is also on the field$/i, 'unaffectedBy', (m) => ({ fieldHas: m[1] }), ['spell', 'trap', 'monster']],
+  // Vennominaga: "This card cannot be targeted by, and is unaffected by, Spell/Trap effects and other Effect Monsters' effects."
+  [/^This card cannot be targeted by, and is unaffected by, Spell\/Trap effects and other Effect Monsters' effects$/i, 'unaffectedBy', () => null, ['spell', 'trap', 'monster']],
+  [/^This card cannot be targeted by, and is unaffected by, Spell\/Trap effects and other Effect Monsters' effects$/i, 'untargetable', () => null, 'both'],
+  // The Unhappy Girl: "... this card is not destroyed as a result of battle".
+  [/^While this card is in face-up Attack Position on the field, this card is not destroyed as a result of battle$/i, 'indestructibleByBattle', () => ({ attack: true })],
+  // Catnipped Kitty: "This card cannot be attacked if there is another Beast-Type monster on your side of the field."
+  [/^This card cannot be attacked if there is another ([A-Za-z -]+?)(?:-Type)? monster on your side of the field$/i, 'cannotBeAttacked', (m) => ({ another: true, race: m[1] })],
+  // Rocket Warrior: two rules for its attacks.
+  [/^During your Battle Phase, this card cannot be destroyed by battle and you take no battle damage from attacks involving this card$/i, 'indestructibleByBattle', () => ({ attacking: true })],
+  [/^During your Battle Phase, this card cannot be destroyed by battle and you take no battle damage from attacks involving this card$/i, 'noBattleDamage', () => ({ attacking: true })],
+  // Gogogo Golem: "Once per turn, this Defense Position card cannot be destroyed by battle."
+  [/^Once per turn, this Defense Position card cannot be destroyed by battle$/i, 'indestructibleByBattleOnce', () => ({ defense: true })],
 ];
 // "Cannot be Normal Summoned, unless you control a "Ghostrick" monster": the restriction holds
 // unless the condition does.
@@ -216,6 +250,8 @@ function conditionText(when) {
   if (when.not) return `unless ${conditionText(when.not).replace(/^while /, '')}`;
   if (when.all) return when.all.map(conditionText).join(' and ').replace(/ and while /g, ' and ');
   if (when.token) return 'while you control a Token';
+  if (when.attacking) return 'when it attacks';
+  if (when.faceUpKind) return `while you control a face-up ${when.faceUpKind}`;
   if (when.another) return `while you control another ${when.named ? `"${when.named}" ` : when.race ? `${when.race} ` : ''}monster`;
   if (when.named) return `while you control a "${when.named}" monster`;
   if (when.tuner) return 'while you control a face-up Tuner';
@@ -339,6 +375,8 @@ function holds(when, card, ctx) {
   if (when.not) return !holds(when.not, card, ctx);
   if (when.all) return when.all.every((w) => holds(w, card, ctx));
   if (when.token) return monstersOf(own).some((c) => faceUp(c) && isToken(c));
+  if (when.attacking) return !!ctx.attacking;
+  if (when.faceUpKind) return faceUpCardsOf(own).some((c) => new RegExp(when.faceUpKind).test(c.type || '') && !/Monster/.test(c.type || ''));
   if (when.another) return monstersOf(own).some((c) => c.id !== card.id && (!when.named || (faceUp(c) && (c.name || '').includes(when.named))) && (!when.race || (faceUp(c) && String(c.race || '').toLowerCase() === when.race.toLowerCase())));
   if (when.named) return monstersOf(own).some((c) => (c.name || '').includes(when.named));
   if (when.tuner) return monstersOf(own).some((c) => faceUp(c) && /Tuner/.test(c.type || ''));
@@ -558,7 +596,9 @@ export const BEFORE_DAMAGE = /(?:^|\. |\n)(?:At the start of the Damage Step|Bef
 // "Cannot be destroyed by battle with a monster that has 1900 or more ATK" (Sonic Chick), "... with a
 // Level 4 or higher monster" (Reese the Ice Mistress), "... with a DARK, EARTH, WATER, FIRE, or WIND
 // monster" (Five-Headed Dragon), "... with a monster that has the same ATK" (Kaiser Glider).
-export const SAFE_FROM = /(?:^|\.\s+|\n)(?:This card )?cannot be destroyed by battle with (?:a|an) (?:monster (?:that has|with) (\d+) or (more|less) ATK|monster that has the same ATK|Level (\d+) or (higher|lower) monster|((?:(?:DARK|LIGHT|EARTH|WATER|FIRE|WIND)(?:, | or |, or ))*(?:DARK|LIGHT|EARTH|WATER|FIRE|WIND)) monster)(?=\.|$)/i;
+export const SAFE_FROM = /(?:^|\.\s+|\n)(?:This card )?cannot be destroyed by battle with (?:a|an) (?:monster (?:that has|with) (\d+) or (more|less) ATK|monster that has the same ATK|Level (\d+) or (higher|lower) monster|((?:(?:DARK|LIGHT|EARTH|WATER|FIRE|WIND)(?:, | or |, or ))*(?:DARK|LIGHT|EARTH|WATER|FIRE|WIND)) monster)(?=\.|$|, also you take no battle damage from that battle)/i;
+// Consecrated Light: "..., also you take no battle damage from that battle."
+const noDamageFrom = (card, foe) => !!card && !card.negated && /, also you take no battle damage from that battle/i.test(String(card.desc || '')) && safeFrom(card, foe);
 function safeFrom(card, foe) {
   const m = String((card && card.desc) || '').match(SAFE_FROM);
   if (!m || !foe) return false;
@@ -594,11 +634,12 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
     }
   }
   const r = { ...result, notes: [...(result.notes || [])] };
-  let a = inPlay(attacker, attackerBoard && { own: attackerBoard, other: defenderBoard });
+  let a = inPlay(attacker, attackerBoard && { own: attackerBoard, other: defenderBoard, attacking: true });
   const t = target ? inPlay(target, defenderBoard && { own: defenderBoard, other: attackerBoard }) : {};
   const saved = [];
   const survive = (card, rules, side) => {
     if (rules.indestructibleByBattle) { r.notes.push(`${card.name} can't be destroyed by battle.`); return true; }
+    if (card.battleProof && !card.negated) { r.notes.push(`${card.name} can't be destroyed by battle (${card.battleProof}).`); return true; }
     const p = card.protectedTurn;
     if (p && p.battle && (p.turn === true || turn == null || p.turn === turn)) { r.notes.push(`${card.name} can't be destroyed by battle this turn.`); return true; }
     const foe = side === 'target' ? attacker : target;
@@ -630,6 +671,11 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
       r.notes.push(`${attacker.name} inflicts piercing damage.`);
     }
   }
+  for (const [card, rules, key] of [[attacker, a, 'damageToDefender'], [target, t, 'damageToAttacker']]) {
+    if (!card || !r[key] || !rules.halvesDamage || (card.xyzMaterials || []).some((m) => m && m.name === rules.halvesDamage)) continue;
+    r[key] = Math.floor(r[key] / 2);
+    r.notes.push(`${card.name}: the battle damage is halved.`);
+  }
   if (target && r.damageToAttacker && t.doublesDamageWhenAttacked) {
     r.damageToAttacker *= 2;
     r.notes.push(`${target.name}: the battle damage is doubled.`);
@@ -649,7 +695,7 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
     r.notes.push(`${attacker.name}: the battle damage goes to the other player.`);
   }
   if (r.damageToDefender) {
-    const shield = target && t.noBattleDamage ? target
+    const shield = target && (t.noBattleDamage || noDamageFrom(target, attacker)) ? target
       : defenderBoard && (fieldCards(defenderBoard, attackerBoard, 'controllerNoBattleDamage')[0] || fieldCards(defenderBoard, attackerBoard, 'noDamageFromAttackers')[0]);
     if (shield) {
       r.damageToDefender = 0;
@@ -657,7 +703,7 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
     }
   }
   if (r.damageToAttacker) {
-    const shield = a.noBattleDamage ? attacker : attackerBoard && fieldCards(attackerBoard, defenderBoard, 'controllerNoBattleDamage')[0];
+    const shield = a.noBattleDamage || noDamageFrom(attacker, target) ? attacker : attackerBoard && fieldCards(attackerBoard, defenderBoard, 'controllerNoBattleDamage')[0];
     if (shield) {
       r.damageToAttacker = 0;
       r.notes.push(shield === attacker ? `${attacker.name}: its controller takes no battle damage.` : `${shield.name}: no battle damage is taken.`);
@@ -744,6 +790,8 @@ export function canBeTargeted(card, { byOwner, board, other }) {
   if (board && lastingProtection(card, [board, other], { byOpponent: !byOwner }).untargetable) return false;
   // King Dragun: the controller's face-up card shields its Type from the opponent's effects.
   if (!byOwner && board && !card.set && faceUpCardsOf(board).some((c) => restrictionsOf(c).shieldsTypeFromTargets && restrictionsOf(c).shieldsTypeFromTargets === card.race)) return false;
+  // Dark Fusion: "Your opponent cannot target it with card effects this turn" (dropped at the turn's end: lockdown.js).
+  if (!byOwner && card.untargetableTurn && !card.set) return false;
   const u = restrictionsOf(card).untargetable;
   if (!u || card.set) return true;
   return u === 'opponent' ? !!byOwner : false;
@@ -762,9 +810,11 @@ export function isUnaffected(monster, { by, own, other }) {
   // (card.unaffectedTurn; the card that gave it still affects it). Dropped at the end of the turn.
   const shield = monster.unaffectedTurn;
   if (shield && shield.kinds && shield.kinds.includes(kind) && by.id !== shield.except) return true;
-  if (kind === 'monster') return false;
-  const self = inPlay(monster, { own, other }).unaffectedBy;
+  // "by other card effects": not its own.
+  const self = by.id === monster.id ? null : inPlay(monster, { own, other }).unaffectedBy;
   if (Array.isArray(self) && self.includes(kind)) return true;
+  if (kind === 'monster') return false;
+  if (own && lastingProtection(monster, [own, other]).unaffectedSpellTrap) return true;
   for (const [board, mine] of [[own, true], [other, false]]) {
     for (const shield of faceUpCardsOf(board)) {
       if (shield === by || (shield.id === by.id && shield.name === by.name)) continue; // "other" Trap Cards
@@ -803,11 +853,12 @@ function ruleText(kind, value, card, turn) {
     case 'cannotSpecialSummon': return "Can't be Special Summoned";
     case 'opponentMonstersCannotAttack': return "Your opponent's monsters can't attack";
     case 'controllerNoBattleDamage': return 'Its controller takes no battle damage';
+    case 'halvesDamage': return `The battle damage it inflicts is halved unless it has "${value}" as material`;
     case 'doublesDamageWhenAttacked': return 'The battle damage its attacker\'s controller takes is doubled';
     case 'fairyNoBattleDamage': return 'No battle damage to the controller of a Fairy monster from its battles';
     case 'noDamageFromAttackers': return 'Its controller takes no battle damage from attacking monsters';
     case 'attractsAttacks': return "Your opponent's monsters can only attack this one";
-    case 'unaffectedBy': return `Unaffected by ${value.map((k) => (k === 'spell' ? 'Spell' : 'Trap')).join(' and ')} effects`;
+    case 'unaffectedBy': return `Unaffected by ${value.map((k) => (k === 'spell' ? 'Spell' : k === 'monster' ? 'other monster' : 'Trap')).join(' and ')} effects`;
     case 'shieldsMonsters': return `${value.whose === 'own' ? 'Your face-up monsters are' : value.nonEffect ? 'Face-up monsters, except Effect Monsters, are' : 'Face-up monsters are'} unaffected by other ${value.kinds.map((k) => (k === 'spell' ? 'Spell' : 'Trap')).join(' and ')} Cards`;
     default: return null;
   }
@@ -877,7 +928,7 @@ export function tributeBlock(card, use, summoning) {
   if (card.noTributeSummonTurn != null && use === 'summon' && (!summoning || summoning.turn == null || summoning.turn === card.noTributeSummonTurn)) return `${card.name} can't be Tributed for a Tribute Summon this turn.`;
   if (card.noTributeSummon && use === 'summon') {
     const only = card.noTributeSummon !== true ? card.noTributeSummon : null;
-    if (!only || !summoning || !String(summoning.name || '').includes(only)) return `${card.name} can't be Tributed for a Tribute Summon.`;
+    if (only && only.attribute ? !(summoning && summoning.attribute === only.attribute) : !only || !summoning || !String(summoning.name || '').includes(only)) return `${card.name} can't be Tributed for a Tribute Summon.`;
   }
   const d = String(card.desc || '').replace(/\([^)]*\)/g, ' ');
   const m = d.match(/(?:^|\.\s+|\n)(?:While this card is face-up on the field, it|This (?:face-up )?card(?: on the field)?|Cannot) (?:cannot )?be Tributed([^.]*)\./i);
@@ -959,6 +1010,9 @@ export function materialBlock(card, kind, summoning) {
 export function otherMaterialProblems(materials, levelOf) {
   const out = [];
   for (const m of materials) {
+    // Scrap Chimera: "all other Synchro Material Monsters must also be "Scrap" monsters".
+    const all = String((m && m.desc) || '').match(/and all other Synchro Material Monsters must also be "([^"]+)" monsters/i);
+    if (all && materials.some((o) => o !== m && !String((o && o.name) || '').includes(all[1]))) out.push(`With ${m.name}, all the materials must be "${all[1]}" monsters.`);
     const no = String((m && m.desc) || '').match(/The other Synchro Materials?(?:\(s\))? cannot be Level (\d+)/i);
     if (no && materials.some((o) => o !== m && levelOf(o) === Number(no[1]))) out.push(`With ${m.name}, the other materials can't be Level ${no[1]}.`);
   }

@@ -29,7 +29,7 @@
 import { lockedOut } from './lockdown.js';
 import { materialsOf, detach } from './xyz.js';
 import { SUMMON_RESPONSES, resolveSummonResponse } from './summon-responses.js';
-import { effectsUsableFrom, matchesFilter, withoutOne } from './card-actions.js';
+import { effectsUsableFrom, matchesFilter, withoutOne, geminiAsleep, parseActions } from './card-actions.js';
 import { activationEntryOf } from './negation-reader.js';
 
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
@@ -48,6 +48,13 @@ const leaving = (card) => ({ ...card, exists: false, set: false, defensePosition
 //   opponentDraws: the activator draws n (Dark Bribe, also by the server); anyTurn: a hand
 //   response used in either player's turn (the Heralds); judged: the text has a condition the
 //   app doesn't check ("that would destroy a card on the field"): the player judges it
+//   discard 'sameKind': a card of the activated card's kind; faceDown + flipUp: used while Set, turned to
+//   face-up Defense Position; tribute with to ('hand') and rows: a card of yours that goes there;
+//   material: only with that Xyz Material; summonedThisTurn: only a monster Special Summoned this
+//   turn; oncePerChain; then: what the card does after it negated, in words the reader knows, offered to its
+//   player (duel.followUps, triggers.js); reflect: the effect isn't negated, but its player takes its
+//   damage instead (times that: Crimson Fire is 2)
+//   partial: the card has another effect the app doesn't carry out (for the coverage report)
 export const MAGIC_DRAIN_ANSWER = 'Discard a Spell (against Magic Drain)';
 export const ACTIVATION_RESPONSES = {
   'Solemn Judgment': { kinds: ['spell', 'trap'], pay: 'half' },
@@ -112,13 +119,36 @@ export const ACTIVATION_RESPONSES = {
   'Divine Punishment': { kinds: ['spell', 'trap', 'monster'], destroyMonster: true, judged: 'while "The Sanctuary in the Sky" is on the field' },
   'Dark Illusion': { kinds: ['spell', 'trap', 'monster'], destroyMonster: true, judged: 'that targets a DARK monster on the field' },
   'Tutan Mask': { kinds: ['spell', 'trap'], judged: 'that targets exactly 1 Zombie monster on the field' },
+  'Mist Valley Apex Avian': { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 0, oncePerChain: true, destroyMonster: true, tribute: { filter: { named: 'Mist Valley' }, to: 'hand', rows: ['m1', 'st'], self: true } },
+  'Big Shield Gardna': { kinds: ['spell'], from: 'm1', detach: 0, faceDown: true, flipUp: true, judged: 'that targets this face-down card and nothing else' },
+  'Judgment of Anubis': { kinds: ['spell'], opponentsOnly: true, discard: 'any', judged: 'that would destroy a Spell or Trap on the field', then: "You can destroy 1 face-up monster your opponent controls, and if you do, inflict damage to your opponent equal to that monster's ATK." },
+  'Number 74: Master of Blades': { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 1, destroyMonster: true, judged: 'that targets this card', then: 'You can destroy 1 card on the field.' },
+  'Number C104: Umbral Horror Masquerade': { kinds: ['monster'], from: 'm1', detach: 1, onField: true, opponentsOnly: true, oncePerTurn: true, negateOnly: true, material: 'Number 104: Masquerade', then: "You can send 1 random card from your opponent's hand to the Graveyard, and if you do, halve your opponent's Life Points.",
+    thenSteps: [{ do: 'move', pick: { from: ['hand'], side: 'theirs', filter: {}, n: 1, all: false, upTo: false, random: true }, to: 'graveyard' }, { do: 'lp', who: 'opponent', amount: 'half', ifDone: true }] },
+  'Phoenix Gearfried': { kinds: ['spell', 'trap'], from: 'm1', detach: 0, judged: 'that targets a monster on the field', partial: true, tribute: { filter: { kind: 'spell', sub: 'Equip', faceUp: true }, to: 'graveyard', rows: ['st'] } },
+  'Arcana Knight Joker': { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 0, oncePerTurn: true, discard: 'sameKind', negateOnly: true, judged: 'that targets this card' },
+  'Starlight Road': { kinds: ['spell', 'trap', 'monster'], destroyMonster: true, judged: 'that would destroy 2 or more cards you control', then: 'You can Special Summon 1 "Stardust Dragon" from your Extra Deck.' },
+  'Traptrix Trap Hole Nightmare': { kinds: ['monster'], onField: true, opponentsOnly: true, summonedThisTurn: true, destroyMonster: true },
+  'Pulling the Rug': { kinds: ['monster'], destroyMonster: true, judged: 'that activated when a monster was Normal Summoned' },
+  'Chaos Command Magician': { kinds: ['monster'], from: 'm1', detach: 0, negateOnly: true, judged: 'that targets this card' },
+  // "Your opponent takes the damage instead": the effect goes ahead, on its own player.
+  'Barrel Behind the Door': { kinds: ['spell', 'trap', 'monster'], reflect: 1, judged: 'that would inflict damage to you' },
+  'Spell of Pain': { kinds: ['spell', 'trap', 'monster'], reflect: 1, opponentsOnly: true, judged: 'that would inflict effect damage to you' },
+  'Crimson Fire': { kinds: ['spell', 'trap'], reflect: 2, opponentsOnly: true, judged: 'that would inflict damage to you, while you control "Red Dragon Archfiend"' },
+  // "that Spell now targets the new target": the effect goes ahead on a target this player picks
+  // (retarget: 'own' a monster of theirs, 'any' a card on the field, 'self' this card).
+  'Shift': { kinds: ['spell', 'trap'], opponentsOnly: true, retarget: 'own', judged: 'that targets exactly 1 monster you control and nothing else' },
+  "Fairy's Hand Mirror": { kinds: ['spell'], opponentsOnly: true, retarget: 'any', judged: 'that targets exactly 1 monster on the field and nothing else' },
+  'Cairngorgon, Antiluminescent Knight': { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 1, retarget: 'any', judged: 'that targets exactly 1 card on the field and nothing else' },
+  'Kagemusha of the Six Samurai': { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 0, retarget: 'self', judged: 'that targets exactly 1 face-up "Six Samurai" monster you control, and could target this card' },
   // Skull Meister: from the hand, in either turn, against an effect activated in the graveyard.
   'Skull Meister': { kinds: ['spell', 'trap', 'monster'], from: 'hand', inGraveyard: true, opponentsOnly: true, anyTurn: true, negateOnly: true },
 };
 // Whether a hand card can be the discard (or the Fairy a Herald sends with it).
 export const discardFits = (c, discard) => !!c && (discard === 'any' || discard === true
   || (discard === 'Spell' && /Spell/.test(c.type || ''))
-  || (discard && typeof discard === 'object' && /Monster/.test(c.type || '') && (!discard.race || c.race === discard.race)));
+  || (discard && discard.cardKind && activationKind(c) === discard.cardKind)
+  || (discard && typeof discard === 'object' && !discard.cardKind && /Monster/.test(c.type || '') && (!discard.race || c.race === discard.race)));
 const NEGATE_WORDING = /negate (?:the|its|that card's|their) activation/i;
 
 // The effects a Quick-Play Spell or a Trap can be chained with: ones the app carries out, with no
@@ -140,9 +170,11 @@ export function describeActivationResponse(entry) {
   if (entry && entry.answersOnly === 'Magic Drain') return "discard this Spell Card to negate Magic Drain's effect";
   const parts = [];
   if (entry.pay) parts.push(entry.pay === 'half' ? 'pay half your LP' : `pay ${entry.pay} LP`);
-  if (entry.discard) parts.push(entry.discard === 'Spell' ? 'discard 1 Spell' : typeof entry.discard === 'object' ? `send 1 other ${entry.discard.race} monster from your hand to the graveyard` : 'discard 1 card');
+  if (entry.discard) parts.push(entry.discard === 'Spell' ? 'discard 1 Spell' : entry.discard === 'sameKind' || entry.discard.cardKind ? 'discard 1 card of the same kind (Monster, Spell or Trap)' : typeof entry.discard === 'object' ? `send 1 other ${entry.discard.race} monster from your hand to the graveyard` : 'discard 1 card');
   if (entry.tributeSelf) parts.push('Tribute this card');
-  if (entry.tribute) parts.push(`Tribute 1 ${filterWords(entry.tribute.filter)} you control`);
+  if (entry.flipUp) parts.push('change this card to face-up Defense Position');
+  if (entry.tribute && entry.tribute.to) parts.push(`${entry.tribute.to === 'hand' ? 'return' : 'send'} 1 ${entry.tribute.filter.named ? `"${entry.tribute.filter.named}" card` : 'face-up Equip Card'} you control to the ${entry.tribute.to}`);
+  else if (entry.tribute) parts.push(`Tribute 1 ${filterWords(entry.tribute.filter)} you control`);
   if (entry.detachAny) parts.push('detach 1 Xyz Material from a monster you control');
   if (entry.banishFromGY) parts.push(`banish ${entry.banishFromGY} ${entry.banishFilter ? filterWords(entry.banishFilter) : 'cards'} from your graveyard`);
   if (entry.mill) parts.push(`send the top ${entry.mill} cards of your Deck to the graveyard`);
@@ -150,8 +182,11 @@ export function describeActivationResponse(entry) {
   if (entry.judged) parts.push(`(only ${entry.judged})`);
   if (entry.from === 'hand') parts.push('send this card to the graveyard');
   if (entry.detach) parts.push(`detach ${entry.detach} material${entry.detach === 1 ? '' : 's'}`);
+  if (entry.retarget) { parts.push(entry.retarget === 'self' ? 'this card becomes its target' : 'you choose its new target'); return parts.join(', '); }
+  if (entry.reflect) { parts.push(`your opponent takes ${entry.reflect === 2 ? 'twice ' : ''}the damage instead`); return parts.join(', '); }
   if (entry.banishIt || entry.toDeck || entry.toHand) { parts.push(`negate it and ${entry.banishIt ? 'banish' : entry.toDeck ? 'shuffle it into the Deck' : 'return it to the hand'}${entry.banishIt ? ' it' : ''}`); return parts.join(', '); }
   parts.push(entry.destroyAllTheirs ? 'negate it and destroy all cards your opponent controls' : entry.negateOnly ? 'negate that effect' : entry.negateMonster ? "negate that monster's effects until the end of the turn" : entry.destroyMonster ? 'negate it and destroy that monster' : entry.damage ? `negate it and inflict ${entry.damage} damage` : 'negate it and destroy that card');
+  if (entry.then) parts.push(`then ${entry.then.charAt(0).toLowerCase()}${entry.then.slice(1).replace(/\.$/, '')}`);
   return parts.join(', ');
 }
 export const activationKind = (card) => (/Monster/.test((card && card.type) || '') ? 'monster' : /Trap/.test((card && card.type) || '') ? 'trap' : 'spell');
@@ -159,9 +194,16 @@ export const activationKind = (card) => (/Monster/.test((card && card.type) || '
 // Costs and conditions of entries read from card text (negation-reader.js): another monster to
 // Tribute, the right cards to banish from the graveyard, where the effect was activated.
 const monstersOf = (board) => [1, 2, 3, 4, 5].map((i) => ({ i, c: cardIn((board.m1 || [])[i]) })).filter(({ c }) => exists(c));
-export const tributeOptions = (board, entry, self) => (entry && entry.tribute ? monstersOf(board).filter(({ c }) => (!self || c.id !== self.id) && matchesFilter(c, entry.tribute.filter)).map(({ i, c }) => ({ index: i, card: c })) : []);
+const ownRows = (board, rows) => rows.flatMap((row) => (board[row] || []).map((slot, i) => ({ row, i, c: cardIn(slot) }))).filter(({ c }) => exists(c));
+export const tributeOptions = (board, entry, self) => (entry && entry.tribute && entry.tribute.rows
+  ? ownRows(board, entry.tribute.rows).filter(({ c }) => (entry.tribute.self || !self || c.id !== self.id) && !(entry.tribute.filter.faceUp && c.set) && matchesFilter(c, entry.tribute.filter)).map(({ row, i, c }) => ({ row, index: i, card: c }))
+  : entry && entry.tribute ? monstersOf(board).filter(({ c }) => (!self || c.id !== self.id) && matchesFilter(c, entry.tribute.filter)).map(({ i, c }) => ({ index: i, card: c })) : []);
 export const banishOptions = (board, entry) => (board.graveyard || []).map((c, i) => ({ c, i })).filter(({ c }) => c && (!entry.banishFilter || matchesFilter(c, entry.banishFilter)));
+// The entry against this activation: Arcana Knight Joker's discard is of the activated card's kind.
+const entryAgainst = (entry, pending) => (entry && entry.discard === 'sameKind' ? { ...entry, discard: { cardKind: pending.kind } } : entry);
 function costsPayable(board, entry, card, pending) {
+  if (entry.oncePerChain && [pending, ...(pending.chain || [])].some((l) => l && l.response && l.id === card.id)) return false;
+  if (entry.material && !(card.xyzMaterials || []).some((m) => m && m.name === entry.material)) return false;
   if (entry.zones && !entry.zones.includes(pending.zone)) return false;
   if (entry.tribute && !tributeOptions(board, entry, card).length) return false;
   if (entry.detachAny && !monstersOf(board).some(({ c }) => !c.set && (c.xyzMaterials || []).length)) return false;
@@ -179,7 +221,7 @@ export function findActivationResponses({ board, duel, pending, room }) {
     if (!exists(card) || !card.set || !/Trap|Spell/.test(card.type || '')) continue;
     if (duel && card.setTurn != null && card.setTurn === duel.turn) continue;
     if (room && lockedOut(room, card)) continue;
-    const entry = activationEntryOf(card, ACTIVATION_RESPONSES) || null;
+    const entry = entryAgainst(activationEntryOf(card, ACTIVATION_RESPONSES), pending) || null;
     if (entry && entry.from) continue;
     if (entry) {
       if (!entry.kinds.includes(pending.kind)) continue;
@@ -189,6 +231,10 @@ export function findActivationResponses({ board, duel, pending, room }) {
       if (entry.pay && entry.pay !== 'half' && (Number(board.lifePoints) || 0) <= entry.pay) continue;
       if (entry.discard && !withoutOne(board.hand, card).some((c) => c && discardFits(c, entry.discard))) continue;
       if (!costsPayable(board, entry, card, pending)) continue;
+      if (entry.summonedThisTurn) {
+        const activator = room && cardIn(((room[pending.board] || {}).m1 || [])[pending.index]);
+        if (!activator || !activator.specialSummoned || !duel || activator.summonedTurn !== duel.turn) continue;
+      }
       out.push({ key: `st:${i}:${card.id}`, card, index: i, entry });
     } else if (NEGATE_WORDING.test(card.desc || '')) out.push({ key: `st:${i}:${card.id}`, card, index: i, entry: null });
     else if (chainEffects(card).length) out.push({ key: `st:${i}:${card.id}`, card, index: i, entry: null, generic: true });
@@ -225,7 +271,9 @@ export function findActivationResponses({ board, duel, pending, room }) {
   // Face-up Xyz Monsters (Evolzar Dolkka): enough materials, face-up, not negated, either turn.
   for (const i of [1, 2, 3, 4, 5]) {
     const card = cardIn((board.m1 || [])[i]);
-    const entry = exists(card) && !card.set && !card.negated ? activationEntryOf(card, ACTIVATION_RESPONSES) : null;
+    const entry = exists(card) && !card.negated && !geminiAsleep(card) ? entryAgainst(activationEntryOf(card, ACTIVATION_RESPONSES), pending) : null;
+    if (entry && !!entry.faceDown !== !!card.set) continue;
+    if (entry && entry.onField && pending.zone !== 'monsters') continue;
     if (!entry || entry.from !== 'm1' || !entry.kinds.includes(pending.kind)) continue;
     if (materialsOf(card) < (entry.detach || 0)) continue;
     if (room && lockedOut(room, card)) continue;
@@ -290,7 +338,16 @@ export function payResponse({ option, responder, discard, banish, tribute, turn 
     }
     if (entry.tribute) {
       const pick = tributeOptions(r, entry, card).find((o) => o.card.id === (tribute && tribute.id ? tribute.id : tribute)) || tributeOptions(r, entry, card)[0];
-      if (pick) {
+      if (pick && entry.tribute.to) {
+        // Mist Valley Apex Avian: a card of yours back to its owner's hand; Phoenix Gearfried: an Equip Card sent away.
+        r[pick.row] = [...r[pick.row]];
+        r[pick.row][pick.index] = emptySlot();
+        for (const m of pick.card.xyzMaterials || []) r.graveyard.push(leaving(m));
+        const { xyzMaterials, equippedTo, ...back } = leaving(pick.card);
+        if (pick.card.isToken) { /* gone */ } else if (entry.tribute.to === 'hand' && !/Fusion|Synchro|XYZ/.test(back.type || '')) r.hand.push(back);
+        else if (entry.tribute.to === 'hand') r.returning = [...(r.returning || []), { pile: 'extraDeck', card: back }];
+        else r.graveyard.push(back);
+      } else if (pick) {
         r.m1 = [...r.m1];
         r.m1[pick.index] = emptySlot();
         for (const m of pick.card.xyzMaterials || []) r.graveyard.push(leaving(m));
@@ -310,6 +367,7 @@ export function payResponse({ option, responder, discard, banish, tribute, turn 
   if (option.from === 'm1') {
     r.m1 = [...r.m1];
     if (entry.detach) detach({ board: r, index: option.index, n: entry.detach });
+    if (entry.flipUp) { const here = cardIn(r.m1[option.index]); if (exists(here)) r.m1[option.index] = { ...here, set: false, defensePosition: true }; }
     if (entry.tributeSelf) {
       const here = cardIn(r.m1[option.index]);
       if (exists(here)) {
@@ -442,6 +500,9 @@ export function applyChainRule(previous, next) {
   const links = [...chain, p];
   const boards = { hostBoard: next.hostBoard, guestBoard: next.guestBoard };
   const negatedAt = new Set(p.negatedLinks || []);
+  const followUps = [];
+  let reflect = 0;
+  let retarget = null;
   const resolved = new Set(p.resolved || []);
   const events = [];
   const used = [];
@@ -462,10 +523,23 @@ export function applyChainRule(previous, next) {
     const target = links[i - 1];
     const entry = entryOfLink(link);
     if (!entry || link.board === target.board) continue;
-    const r = resolveResponse({ entry, target, owner: boards[link.board], targetBoard: boards[target.board], names: { owner: link.by } });
+    // Barrel Behind the Door: the activated effect goes ahead, but its player takes the damage.
+    if (entry.reflect) {
+      if (i === 1) reflect = entry.reflect;
+      events.push({ by: link.by, kind: 'reflectedDamage', name: link.response, target: target.name });
+      continue;
+    }
+    const r = entry.retarget ? { owner: boards[link.board], targetBoard: boards[target.board] } : resolveResponse({ entry, target, owner: boards[link.board], targetBoard: boards[target.board], names: { owner: link.by } });
     boards[link.board] = r.owner;
     boards[target.board] = r.targetBoard;
+    if (entry.retarget) {
+      if (i === 1) retarget = { by: link.by, name: link.response, id: link.id, where: entry.retarget };
+      events.push({ by: link.by, kind: 'retargeted', name: link.response, target: target.name });
+      continue;
+    }
     negatedAt.add(target.at);
+    // "..., then you can ...": offered to its player once the Chain is done (triggers.js).
+    if (entry.then) followUps.push({ user: link.by, id: link.id, name: link.response, target: target.name, at: link.at, turn: next.duel.turn });
     events.push({ by: link.by, kind: 'negatedActivation', name: link.response, target: target.name });
     if (entry.oncePerTurn) used.push({ by: link.by, key: `xyzResponse:${link.id}`, turn: next.duel.turn });
   }
@@ -486,9 +560,20 @@ export function applyChainRule(previous, next) {
   }
   if (!events.length && links.length === 1) events.push({ by: next[BOARD_OF[other(p.board)]] || null, kind: 'noActivationResponse' });
   // Which link negated the bottom one: the one right above it.
-  const answer = { at: links[0].at, by: links[1] ? links[1].by : null, negated: negated[0], ...(negated[0] ? { name: links[1].response } : {}) };
+  const answer = { at: links[0].at, by: links[1] ? links[1].by : null, negated: negated[0], ...(negated[0] ? { name: links[1].response } : {}), ...(reflect && !negated[0] ? { reflect } : {}), ...(retarget && !negated[0] ? { retarget } : {}) };
+  const later = followUps.length ? { followUps: [...(next.duel.followUps || []).filter((x) => x && x.turn === next.duel.turn), ...followUps] } : {};
   const usedNow = used.length ? { used: [...(next.duel.used || []).filter((u) => u && (u.duel || u.turn === next.duel.turn)), ...used] } : {};
-  return { ...next, ...boards, duel: { ...next.duel, ...usedNow, ...reveal, pendingActivation: null, activationAnswer: answer, event: [...before, ...events] } };
+  return { ...next, ...boards, duel: { ...next.duel, ...usedNow, ...later, ...reveal, pendingActivation: null, activationAnswer: answer, event: [...before, ...events] } };
+}
+
+// The effect a duel.followUps entry offers its player: the card's `then` words, read as an effect.
+export function followUpEffect(x, card) {
+  const entry = x && ACTIVATION_RESPONSES[x.name];
+  if (!entry || !entry.then) return null;
+  const read = parseActions({ id: `then:${x.name}`, name: x.name, type: (card && card.type) || 'Trap Card', race: 'Normal', desc: entry.then });
+  if (entry.thenSteps) return { text: entry.then, steps: entry.thenSteps, note: null, from: ['monsters', 'graveyard', 'spelltraps'], trigger: 'followUp', noResponse: true };
+  const effect = read.effects[0];
+  return effect && !read.left.length ? { ...effect, trigger: 'followUp', limit: undefined, noResponse: true, text: entry.then } : null;
 }
 
 // "Neither player can activate cards or effects in response to this card's activation" (Super

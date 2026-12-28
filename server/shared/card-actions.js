@@ -310,7 +310,24 @@ function holdsCounters(card, kind) {
 // "(This card is always treated as an "Ultimate Crystal" card.)" (Rainbow Dragon), "(This card is
 // always treated as a "Harpie Lady".)": the names it also counts as, for "X" monsters.
 const TREATED_AS = /\b(?:is )?(?:also )?always treated as (?:an? )?"([^"]+)"/gi;
-export const treatedAs = (card) => [...String((card && card.desc) || '').matchAll(TREATED_AS)].map((m) => m[1]);
+// Proto-Cyber Dragon: "This card's name becomes "Cyber Dragon" while on the field"; Harpie Dancer: "...
+// while on the field or in the GY"; The Lady in Wight: "... while it is in the Graveyard". A card on the
+// field has exists set; candidates and countOf mark one in a graveyard (inGrave). card.nameAs: a name an effect
+// gave it for now (Elemental HERO Prisma, Cyber Dragon Zwei).
+export const NAME_SENTENCE = /^This card's name becomes "[^"]+" while (?:it is )?(?:(?:face-up )?on the field(?: or in the (?:GY|Graveyard))?|in the (?:GY|Graveyard))\.?$/i;
+const NAME_BECOMES = /This card's name becomes "([^"]+)" while (?:it is )?((?:face-up )?on the field(?: or in the (?:GY|Graveyard))?|in the (?:GY|Graveyard))/gi;
+export function treatedAs(card) {
+  const text = String((card && card.desc) || '');
+  const out = [...text.matchAll(TREATED_AS)].map((m) => m[1]);
+  if (card && card.nameAs && card.exists) out.push(card.nameAs);
+  // Elemental HERO Neos Alius: only once it's an Effect Monster (Gemini).
+  if (text.includes("name becomes") && !(/Gemini/.test(card.type || '') && !card.geminiActive)) {
+    for (const m of text.matchAll(NAME_BECOMES)) {
+      if ((/on the field/i.test(m[2]) && card.exists && !card.negated) || (/in the/i.test(m[2]) && card.inGrave)) out.push(m[1]);
+    }
+  }
+  return out;
+}
 // A list (hand, graveyard) without this one card. Copies of a card share its id, so only one copy
 // goes: the one at index when that's it, or else the first (Swap Frog discarding another Swap Frog).
 export function withoutOne(list, card, index) {
@@ -320,6 +337,8 @@ export function withoutOne(list, card, index) {
   if (i >= 0) out.splice(i, 1);
   return out;
 }
+// "Number 101: Silent Honor ARK", "Number C101: ...": 101.
+export const numberOf = (card) => { const m = String((card && card.name) || '').match(/^Number C?(\d+)\b/); return m ? Number(m[1]) : null; };
 export function matchesFilter(card, filter = {}) {
   if (!card) return false;
   // Fusion Recovery: "a monster ... that was used as material for a Fusion Summon" (card.usedAsMaterial).
@@ -343,8 +362,13 @@ export function matchesFilter(card, filter = {}) {
   if (filter.notNames && (filter.notNames.includes(card.name) || treatedAs(card).some((n) => filter.notNames.includes(n)))) return false;
   // Dawn of the Herald: "1 of the monsters ... that was Tributed for that Ritual Summon" (withCount: pick.tributedFor).
   if (filter.ids && !filter.ids.includes(card.id)) return false;
+  if (filter.notIds && filter.notIds.includes(card.id)) return false;
   // Monster Recovery: "a monster you control that is owned by you" (not one you took control of).
   if (filter.notTaken && card.controlTaken) return false;
+  // Rank-Up-Magic Quick Chaos: 'a "Number C" monster with the same number in its name as that target'.
+  if (filter.number !== undefined && numberOf(card) !== filter.number) return false;
+  // '"Number" Xyz Monster, except a "Number C" monster'.
+  if (filter.exceptNamed && String(card.name || '').includes(filter.exceptNamed)) return false;
   if (filter.nameOrMaterial && !namedOrListed(card, filter.nameOrMaterial)) return false;
   if (filter.specialSummoned && !card.specialSummoned) return false;
   if (filter.tributeSummoned && !card.tributeSummoned) return false;
@@ -714,6 +738,9 @@ function clause(raw, target) {
   return plainClause(c, target);
 }
 // The value a "declare" step chose, filled in when the effect resolves (withCount).
+// The Types and Attributes a player can declare (DNA Surgery: any of them, step.any).
+export const ALL_TYPES = ['Aqua', 'Beast', 'Beast-Warrior', 'Dinosaur', 'Dragon', 'Fairy', 'Fiend', 'Fish', 'Insect', 'Machine', 'Plant', 'Psychic', 'Pyro', 'Reptile', 'Rock', 'Sea Serpent', 'Spellcaster', 'Thunder', 'Warrior', 'Winged Beast', 'Zombie'];
+export const ALL_ATTRIBUTES = ['DARK', 'EARTH', 'FIRE', 'LIGHT', 'WATER', 'WIND'];
 export const DECLARED = '⟦declared⟧';
 function plainClause(c, target) {
   if (/^you take no battle damage from (?:that|this) battle$/i.test(c)) return { do: 'battleMod', mod: 'noDamage' };
@@ -1100,6 +1127,11 @@ function plainClause(c, target) {
   // no answer in time, at random.
   if ((m = c.match(/^(?:your opponent|they) (?:must )?discards? (\d|an?|one|two|three) cards?(?: of their choice)?(?: from their hand)?$/i))) {
     return { do: 'move', pick: { from: ['hand'], side: 'theirs', filter: {}, n: NUMBERS[m[1].toLowerCase()] || Number(m[1]) || 1, all: false, upTo: false, theirChoice: true }, to: 'graveyard' };
+  }
+  // Share the Pain: "make your opponent Tribute 1 monster"; "your opponent sends 1 monster they control
+  // to the GY": they choose which (duel.pendingChoice kind 'field').
+  if ((m = c.match(/^(?:make your opponent|your opponent(?: must)?) (Tributes?|sends?) 1 (face-up )?(monster|card)(?: (?:they control|from (?:their|his\/her) (?:side of the )?field))?( to the (?:GY|Graveyard))?(?: \(for no effect\)| for no effect)?$/i)) && (/^Tribute/i.test(m[1]) || m[4])) {
+    return { do: 'move', pick: { from: /card/i.test(m[3]) ? ['monsters', 'spelltraps'] : ['monsters'], side: 'theirs', filter: { ...(/monster/i.test(m[3]) ? { kind: 'monster' } : {}), ...(m[2] ? { faceUp: true } : {}) }, n: 1, all: false, upTo: false, theirChoice: true }, to: 'graveyard', ...(/^Tribute/i.test(m[1]) ? { theirTribute: true } : {}) };
   }
   // Elemental HERO Aqua Neos, Marine Neos: "destroy 1 random card in your opponent's hand".
   if ((m = c.match(/^destroy (\d|an?|one|two) random cards? in (?:their|your opponent's) hand$/i))) {
@@ -1913,7 +1945,7 @@ export function colonTrigger(sentence) {
     .replace(/^((?:When|If) this card inflicts (?:Battle Damage|battle damage) to (?:your opponent's Life Points|your opponent)(?: (?:by|with) a direct attack| by direct attack)?), (?!you can\b)(.)/i, (all, head, c) => `${head}: ${c.toUpperCase()}`).replace(/^((?:When|If) this card is (?:destroyed|sent to the (?:GY|Graveyard))[^,:;"]*?), (?!you can\b)(?=(?:inflict|destroy|draw|special summon|add|target|select|return|send|banish|gain|place|shuffle|take|both|each|your opponent|change)\b)(.)/i, (all, head, c) => `${head}: ${c.toUpperCase()}`);
 }
 // The fields an effect keeps from triggerOf's answer.
-export const triggerFields = (when) => (when ? Object.fromEntries(Object.entries(when).filter(([k, v]) => v && ['trigger', 'watched', 'how', 'foeLevelMax', 'foeAttribute', 'defAbove', 'foeHigherAtk', 'dcWho', 'dcRole', 'dcFilter', 'dcWouldTakeDamage', 'tributeRace', 'destroyedThisTurn', 'selfActivatedThisTurn', 'controlNone', 'theirTurn', 'fromField', 'cause', 'byOpponent', 'fromHand', 'fromDeck', 'direct', 'race', 'phase', 'turn', 'killed', 'battledThisTurn', 'selfNormal', 'summonedThisTurn', 'noNormal', 'attacked', 'races', 'survived', 'onMonster', 'destroyed', 'attacker', 'defense', 'foeEffect', 'dsWhen', 'dsRole', 'dsFoe', 'dsSelf'].includes(k))) : {});
+export const triggerFields = (when) => (when ? Object.fromEntries(Object.entries(when).filter(([k, v]) => v && ['trigger', 'left', 'lastTurnSummoned', 'watched', 'how', 'foeLevelMax', 'foeAttribute', 'defAbove', 'foeHigherAtk', 'dcWho', 'dcRole', 'dcFilter', 'dcWouldTakeDamage', 'tributeRace', 'destroyedThisTurn', 'selfActivatedThisTurn', 'controlNone', 'theirTurn', 'fromField', 'cause', 'byOpponent', 'fromHand', 'fromDeck', 'direct', 'race', 'phase', 'turn', 'killed', 'battledThisTurn', 'selfNormal', 'summonedThisTurn', 'noNormal', 'attacked', 'races', 'survived', 'onMonster', 'destroyed', 'attacker', 'defense', 'foeEffect', 'dsWhen', 'dsRole', 'dsFoe', 'dsSelf'].includes(k))) : {});
 // "When this face-up card on the field is sent to the Graveyard (unless it was attacked while
 // face-down and destroyed by battle), you can draw 1 card" (Poison Draw Frog, Vylon Segment,
 // Castle of Dragon Souls): read as "When this card is sent from the field to the Graveyard: ...".
@@ -2209,6 +2241,19 @@ const PHASE_IFS = [
   [/^you control no Spell\/Trap Cards$/i, { controlNone: [{ kind: 'spelltrap', anyFace: true }] }],
   // Twin-Headed Behemoth: card.destroyedTurn (battle, effects and the server's rules mark it).
   [/^this card is in (?:your|the) (?:GY|Graveyard) because it was destroyed (?:on the field )?and sent there this turn$/i, { destroyedThisTurn: true }],
+  // How this card left the field or hand this turn (card.left, stamped by the server: revivals.js
+  // applyLeftStamps, leftFits). Fox Fire, XX-Saber Darksoul, Hysteric Sign, Evil HERO Infernal
+  // Prodigy, Triple Star Trion, Caribou, the Aesir, D.D. Survivor, D.D. Scout Plane.
+  [/^this card was destroyed by battle(?: and sent to (?:the|your) (?:GY|Graveyard))? this turn$/i, { left: { to: 'graveyard', from: ['field'], battle: true } }],
+  [/^this card was destroyed by battle and sent to the (?:GY|Graveyard) this turn and was face-up at the start of the Damage Step$/i, { left: { to: 'graveyard', from: ['field'], battle: true, faceUp: true } }],
+  [/^this card was sent from (?:your side of the field|the field|your field) to (?:your|the) (?:GY|Graveyard) this turn$/i, { left: { to: 'graveyard', from: ['field'], ownField: true } }],
+  [/^this card is in (?:the|your) (?:GY|Graveyard) because it was sent there from the hand or field this turn$/i, { left: { to: 'graveyard', from: ['hand', 'field'] } }],
+  [/^this card was Tributed this turn to Tribute Summon a "([^"]+)" monster$/i, (m) => ({ left: { to: 'graveyard', from: ['field'], tributeFor: m[1] } })],
+  [/^this card is in (?:the|your) (?:GY|Graveyard) because it was sent there this turn as a Tribute for a (?:successful )?Tribute Summon$/i, { left: { to: 'graveyard', from: ['field'], tributeFor: true } }],
+  [/^this card is in (?:the|your) (?:GY|Graveyard) because it was destroyed by a card effect and sent there this turn$/i, { left: { to: 'graveyard', from: ['field'], battle: false, destroyed: true } }],
+  [/^this face-up card you controlled was destroyed by your opponent's card and sent to your (?:GY|Graveyard) this turn$/i, { left: { to: 'graveyard', from: ['field'], faceUp: true, ownField: true, destroyed: true, byOpponent: true } }],
+  [/^this card was banished while face-up,? on your side of the field,? this turn$/i, { left: { to: 'banished', from: ['field'], faceUp: true, ownField: true } }],
+  [/^this card is currently banished, and was banished this turn$/i, { left: { to: 'banished' } }],
   [/^this card (?:attacked or was attacked|battled)(?: this turn)?$/i, { battledThisTurn: true }],
   [/^this card was Normal Summoned this turn$/i, { selfNormal: true }],
   // Stardust Dragon: "if this effect was activated this turn" (its Tribute-self negate marks it).
@@ -2446,7 +2491,7 @@ function endDelayFromNote(e) {
   const kind = { destroy: 'destroy', banish: 'banish', shuffle: 'deck', return: 'hand', send: 'send' }[z[1].toLowerCase()];
   return { ...e, note: null, steps: e.steps.map((st) => (st === summon ? { ...st, endPhase: kind, ...(z[2] ? { endPhaseTurn: 'yourNext' } : {}) } : st)) };
 }
-const usesDeclared = (st) => !!(st && st.pick && st.pick.filter && (st.pick.filter.race === DECLARED || st.pick.filter.attribute === DECLARED));
+const usesDeclared = (st) => !!(st && st.do === 'keepDeclared') || !!(st && st.pick && st.pick.filter && (st.pick.filter.race === DECLARED || st.pick.filter.attribute === DECLARED));
 const lonelyDeclare = (e) => e.steps.some((st) => st.do === 'declare') && !e.steps.some(usesDeclared);
 export function parseActions(card) {
   const read = parseActionsRead(card);
@@ -2985,9 +3030,9 @@ function parseActionsRead(card) {
       continue;
     }
     // 'They cannot be Tributed for a Tribute Summon.' (Scapegoat): the Tokens it made can't be.
-    if ((z = plain.match(/^(?:They|These Tokens|This Token|The tokens) cannot be (?:Tributed for a Tribute Summon|used as a Tribute for a Tribute Summon)(?:, unless it is for a "([^"]+)" monster)?\.?$/i))) {
+    if ((z = plain.match(/^(?:They|These Tokens|This Token|The tokens) cannot be (?:Tributed for a Tribute Summon|used as a Tribute for a Tribute Summon)(?:, unless it is for a (?:"([^"]+)"|(DARK|LIGHT|EARTH|WATER|FIRE|WIND)) monster)?\.?$/i))) {
       const made = madeBefore && madeBefore.steps.find((st) => st.do === 'token');
-      if (made) { made.noTributeSummon = z[1] || true; previous = madeBefore; continue; }
+      if (made) { made.noTributeSummon = z[1] || (z[2] ? { attribute: z[2].toUpperCase() } : true); previous = madeBefore; continue; }
     }
     // Dandylion: "These Tokens cannot be Tributed for a Tribute Summon during the turn they are
     // Special Summoned." Photon Sanctuary: "These Tokens cannot attack or be used as Synchro
@@ -3239,6 +3284,8 @@ function parseActionsRead(card) {
   if (/\bbanish (?:it|that target|that monster), and during the End Phase of this turn, return it to the field\b/i.test(text)) {
     for (const e of effects) for (const st of e.steps) if (st.to === 'banished' && st.pick && !st.cost) st.comesBack = { when: 'end', keepPosition: true };
   }
+  // "if this card was sent to the GY this turn": used from where it went.
+  for (const e of effects) if (e.left && e.left.to) e.from = [e.left.to];
   if (notSpecialTurn) for (const e of effects) if (!(e.from || []).includes("hand")) e.ownNeeds = { ...(e.ownNeeds || {}), notSpecialTurn: true };
   // "When this card is flipped face-up: ...", "When a Level 4 or lower monster is Special Summoned:
   // ..." with no trigger the app watches for: the player says when (effect.whenText: the duel
@@ -3375,11 +3422,17 @@ function describeFrom(pick) {
 }
 function describeStepOnly(step) {
   if (step.do === 'look') return "Look at your opponent's hand";
+  if (step.pick && step.pick.theirChoice && !step.pick.from.includes('hand')) return `Your opponent ${step.theirTribute ? 'Tributes' : 'sends'} ${step.pick.n || 1} ${step.pick.filter.faceUp ? 'face-up ' : ''}${step.pick.filter.kind === 'monster' ? 'monster' : 'card'} they control${step.theirTribute ? '' : ' to the graveyard'} (their choice)`;
   if (step.pick && step.pick.theirChoice) return `Your opponent discards ${plural(step.pick.n || 1, 'card')} of their choice`;
   if (step.do === 'noAttackWhile') return `${describeWhich(step.pick)} ${describeFrom(step.pick)} can't attack while it's on the field`;
   if (step.do === 'lp' && step.ofAll) return `${step.who === 'me' ? 'Take' : 'Your opponent takes'} damage equal to ${step.half ? 'half ' : ''}the total ATK of the destroyed monsters`;
   if (step.do === 'protect') return `${step.pick && step.pick.self ? 'This card' : `${describeWhich(step.pick)} ${describeFrom(step.pick)}`} can't be destroyed by ${[step.battle && 'battle', step.effects && 'card effects'].filter(Boolean).join(' or ')} this turn`;
   if (step.do === 'toEndPhase') return 'It becomes the End Phase';
+  if (step.do === 'stealMaterial') return "Detach 1 Xyz Material from a monster your opponent controls and attach it to that monster";
+  if (step.rankUp) return `Special Summon 1 ${step.pick.filter.named ? `"${step.pick.filter.named}" ` : step.pick.filter.anyOf ? '"Number C" or "CXyz" ' : ''}monster ${step.rankUp.by} Rank${step.rankUp.by === 1 ? '' : 's'} higher from your Extra Deck, using that Xyz Monster as the material`;
+  if (step.do === 'nameAs') return `This card's name becomes "${step.name}" until the End Phase`;
+  if (step.do === 'keepDeclared') return `This card keeps the declared ${step.what === 'attribute' ? 'Attribute' : 'Type'}`;
+  if (step.do === 'redirectAttack') return step.direct ? 'The attack becomes a direct attack' : `The attack goes to ${step.self ? 'this card' : `${describeWhich(step.pick)} ${describeFrom(step.pick)}`} instead`;
   if (step.do === 'skipDraw') return step.theirs ? "Your opponent skips their next Draw Phase" : 'Skip your next Draw Phase';
   if (step.do === 'battleMod') return step.mod === 'noDamage' ? 'You take no battle damage from this battle' : step.mod === 'safe' ? 'Your monsters cannot be destroyed by this battle' : 'Your opponent takes the battle damage you would have taken from this battle';
   if (step.do === 'atEnd') return step.kind === 'destroyLast' ? 'During the End Phase, destroy those monsters' : 'During the End Phase, your opponent\'s face-down Defense Position monsters are changed face-up, and they draw 1 card for each';
@@ -3616,7 +3669,7 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
         const selfAt = self && self.zone === zone && self.side === side
           ? (self.index != null && list[self.index] && list[self.index].id === self.id ? self.index : list.findIndex((c) => c && c.id === self.id)) : -1;
         list.forEach((card, index) => {
-          if (!card || !ok(card)) return;
+          if (!card || !ok(zone === 'graveyard' ? { ...card, inGrave: true } : card)) return;
           if (index === selfAt) return;
           out.push({ key: `${side}:${zone}:${card.id}:${index}`, card, side, zone, index });
         });
@@ -3718,12 +3771,18 @@ const UNTIMED_IF = /^If (?:this card is in your (?:hand|GY|Graveyard|Spell & Tra
 // Field Barrier face-up and not negated on either field.
 export const FIELD_BARRIER = /^Field Spell Cards on the field cannot be destroyed\.?$/i;
 const FIELD_BARRIER_UP = (boards) => ['mine', 'theirs'].some((side) => ((boards[side] && boards[side].st) || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && /(?:^|\.\s+)Field Spell Cards on the field cannot be destroyed\./.test(c.desc || '')));
-export const FIELD_ONLY = ['noDirectTurn', 'gainedBattle', 'gainedPhase', 'ritualBy', 'ritualTributes', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
+export const FIELD_ONLY = ['battleProof', 'untargetableTurn', 'declared', 'left', 'noDirectTurn', 'gainedBattle', 'gainedPhase', 'ritualBy', 'ritualTributes', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
+// A monster whose Type or Attribute an effect changed (DNA Surgery): its printed one again.
+export const printedKind = (card) => {
+  if (!card || !card.kindWas) return card;
+  const { kindWas, ...rest } = card;
+  return { ...rest, ...kindWas };
+};
 const leaving = (card) => {
   const out = { ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 };
   delete out.equippedTo; delete out.setTurn; delete out.xyzMaterials; delete out.controlTaken; delete out.destroyedTurn;
   for (const key of FIELD_ONLY) delete out[key];
-  return out;
+  return printedKind(out);
 };
 // A Token's id: a number no card has (card ids are 8 digits), unique on the field.
 // The turn and zone keep it apart from the other Tokens on the field.
@@ -3903,6 +3962,31 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
     boards.mine.m1[free] = monster;
     result.summoned.push({ index: free, card: monster });
     result.moved++;
+    return { mine: boards.mine, theirs: boards.theirs, ...result };
+  }
+  // Barian's Force: a material off the chosen monster goes under the monster just Summoned.
+  if (step.do === 'stealMaterial') {
+    const p = (picks || [])[0];
+    const from = p && p.zone === 'monsters' ? cardIn(boards[p.side].m1[p.index]) : null;
+    const at = boards.mine.m1.findIndex((slot) => { const c = cardIn(slot); return exists(c) && c.id === step.toId; });
+    if (!exists(from) || !(from.xyzMaterials || []).length || at < 0) return { mine: boards.mine, theirs: boards.theirs, ...result };
+    const mats = [...from.xyzMaterials];
+    const got = mats.shift();
+    boards[p.side].m1[p.index] = { ...from, xyzMaterials: mats };
+    const to = cardIn(boards.mine.m1[at]);
+    boards.mine.m1[at] = { ...to, xyzMaterials: [...(to.xyzMaterials || []), got] };
+    result.moved = 1;
+    return { mine: boards.mine, theirs: boards.theirs, ...result };
+  }
+  // This card itself: another name until the End Phase (Cyber Dragon Zwei), or the Type or
+  // Attribute declared for it (DNA Surgery: applyDeclaredRule in lasting-rules.js uses it).
+  if (step.do === 'nameAs' || step.do === 'keepDeclared') {
+    const row = self && ROW[self.zone];
+    const here = row ? cardIn(boards.mine[row][self.index]) : null;
+    if (here && exists(here) && here.id === (self.id != null ? self.id : self.card && self.card.id)) {
+      boards.mine[row][self.index] = step.do === 'nameAs' ? { ...here, nameAs: step.name, ...(turn ? { nameAsTurn: turn } : {}) } : { ...here, declared: { [step.what]: step.value } };
+      result.moved = 1;
+    }
     return { mine: boards.mine, theirs: boards.theirs, ...result };
   }
   // "This card cannot attack the turn this effect is activated" (Black Luster Soldier - Envoy of the Beginning).
@@ -4107,6 +4191,15 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
     }
     return { mine: boards.mine, theirs: boards.theirs, ...result };
   }
+  // Rank-Up-Magic: the target leaves its zone for under the monster coming out (step.onto).
+  let under = null;
+  if (step.onto && picks.length) {
+    const b = boards[step.onto.side];
+    const here = b && cardIn(b.m1[step.onto.index]);
+    if (!exists(here) || here.id !== step.onto.id) return { mine: boards.mine, theirs: boards.theirs, ...result, blocked: "The targeted Xyz Monster isn't there any more." };
+    b.m1[step.onto.index] = emptySlot();
+    under = [...(here.xyzMaterials || []), { ...leaving(here), user: here.user || me }];
+  }
   // Take every picked card out first (indexes in lists shift, so by id, last first).
   const taken = [];
   const sorted = [...picks].sort((a, b) => b.index - a.index);
@@ -4298,6 +4391,10 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       boards.mine.m1[zone] = { ...leaving(card), exists: true, set: pos === 'set', defensePosition: pos === 'defense' || pos === 'set', ...(pos === 'set' && turn ? { setTurn: turn } : {}), user: card.user || me, specialSummoned: true, ...(step.banishOnLeave ? { banishWhenLeaves: true } : {}), ...(step.negateSummoned ? { negated: true } : {}), ...(step.noSynchroMaterial ? { noSynchroMaterial: true } : {}), ...(step.levelPlus ? { levelNow: Math.max(1, levelOf(card) + step.levelPlus) } : {}), ...zeroed(step, turn) };
       // "..., but destroy it during the End Phase" (Emergency Teleport, Flash Fusion): marked for the server's End Phase rule.
       if (step.endPhase && turn) boards.mine.m1[zone] = { ...boards.mine.m1[zone], endPhaseGo: { kind: step.endPhase, turn: step.endPhaseTurn === 'yourNext' ? turn + 2 : turn } };
+      if (under) { boards.mine.m1[zone] = { ...boards.mine.m1[zone], xyzMaterials: under }; under = null; }
+      // Dark Fusion: "Your opponent cannot target it with card effects this turn."
+      if (step.battleProof) boards.mine.m1[zone] = { ...boards.mine.m1[zone], battleProof: (self && self.card && self.card.name) || 'a card effect' };
+      if (step.untargetable) boards.mine.m1[zone] = { ...boards.mine.m1[zone], untargetableTurn: turn || true };
       result.summoned.push(card.name);
       result.placed.push({ index: zone, id: card.id });
     }
@@ -4356,6 +4453,32 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
     step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, attribute: (before && before.attribute) || 'none' } } };
   }
   if (step && step.extraOfLast) step = { ...step, extra: Number(lastMoved) || 0 };
+  // Rank-Up-Magic: the monster to bring out, from the target chosen before it: Ranks higher, and the
+  // same Type, Attribute or number. onto: the target goes under it, with its materials.
+  if (step && step.rankUp) {
+    const at = lastPicks[0];
+    const was = at && at.card;
+    const u = step.rankUp;
+    const filter = { ...step.pick.filter, rank: was ? (Number(was.level) || Number(was.rank) || 0) + u.by : -1,
+      ...(u.sameRace && was ? { race: was.race } : {}), ...(u.sameAttribute && was ? { attribute: was.attribute } : {}), ...(u.sameNumber ? { number: was ? numberOf(was) : -1 } : {}) };
+    step = { ...step, rankUp: undefined, onto: was ? { side: at.side, index: at.index, id: was.id } : null, pick: { ...step.pick, filter } };
+  }
+  // Rank-Up-Magic Astral Force: "the 1 Xyz Monster you control with the highest Rank".
+  if (step && step.pick && step.pick.highestRank) {
+    const ranks = ((mine && mine.m1) || []).map(cardIn).filter((c) => exists(c) && !c.set && /xyz/i.test(`${c.frameType || ''} ${c.type || ''}`)).map((c) => Number(c.level) || Number(c.rank) || 0);
+    step = { ...step, pick: { ...step.pick, highestRank: undefined, filter: { ...step.pick.filter, rank: ranks.length ? Math.max(...ranks) : -1 } } };
+  }
+  // Numeron Force: "cards other than this card and the monster Summoned by it".
+  if (step && step.pick && step.pick.notLast) step = { ...step, pick: { ...step.pick, notLast: undefined, filter: { ...step.pick.filter, notIds: lastPicks.map((p) => p && p.card && p.card.id) } } };
+  // Barian's Force: the material goes to the monster the step before Summoned.
+  if (step && step.do === 'stealMaterial') step = { ...step, toId: lastPicks[0] && lastPicks[0].card && lastPicks[0].card.id };
+  // DNA Surgery: the declared Type stays on this card.
+  if (step && step.do === 'keepDeclared') step = { ...step, value: declared };
+  // Galaxy-Eyes Photon Dragon: "gains 500 ATK for each material it had when it was banished".
+  if (step && step.do === 'later' && step.gainPerMaterial) {
+    const had = lastPicks[0] && lastPicks[0].card;
+    step = { ...step, gainPerMaterial: undefined, gain: step.gainPerMaterial * (((had && had.xyzMaterials) || []).length) };
+  }
   // Ancient Fairy Dragon: not the names the step before took.
   if (step && step.pick && step.pick.notNamesOfLast) step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, notNames: lastPicks.map((p) => p && p.card && p.card.name).filter(Boolean) } } };
   // Roulette Barrel: "roll a six-sided die twice, choose 1 result": either face (lastMoved, the rolls).

@@ -39,7 +39,7 @@ test('End Phase delays on a Summon: Iron Call, Fire Ant Ascator, Madolche Anjell
   assert.deepEqual(iron.left, []);
   const ant = parseActions({ name: 'Fire Ant Ascator', type: 'Effect Monster', desc: 'When this card is destroyed by battle and sent to the GY: You can target 1 Level 5 monster in your GY; Special Summon that target, but its effects are negated, also send it to the GY during the End Phase of this turn.' });
   assert.equal(ant.effects[0].steps.find((s) => s.to === 'field').endPhase, 'send');
-  const anj = parseActions({ name: 'Madolche Anjelly', type: 'Effect Monster', desc: 'You can Tribute this card; Special Summon 1 "Madolche" monster from your Deck, but shuffle it into the Deck during the End Phase of your next turn.' });
+  const anj = parseActions({ name: 'Anjelly (its wording)', type: 'Effect Monster', desc: 'You can Tribute this card; Special Summon 1 "Madolche" monster from your Deck, but shuffle it into the Deck during the End Phase of your next turn.' });
   const s = anj.effects[0].steps.find((st) => st.to === 'field');
   assert.equal(s.endPhase, 'deck');
   assert.equal(s.endPhaseTurn, 'yourNext');

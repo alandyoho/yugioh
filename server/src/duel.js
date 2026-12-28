@@ -224,6 +224,8 @@ const EVENTS = {
   upkeepRevealed: (by, e) => (typeof e.name === 'string' && typeof e.card === 'string' ? `${by} revealed ${e.card.slice(0, 80)} from their hand to keep ${e.name.slice(0, 80)}.` : null),
   upkeepTributed: (by, e) => (typeof e.name === 'string' && typeof e.card === 'string' ? `${by} Tributed ${e.card.slice(0, 80)} to keep ${e.name.slice(0, 80)}.` : null),
   negatedActivation: (by, e) => `${by} negated ${e.target || 'the activation'} with ${e.name || 'a card'}.`,
+  reflectedDamage: (by, e) => `${by} used ${e.name || 'a card'}: the damage from ${e.target || 'the effect'} goes to its own player.`,
+  retargeted: (by, e) => `${by} used ${e.name || 'a card'} to change the target of ${e.target || 'the effect'}.`,
   summonResponse: (by, e) => `${by} responded to the Summon with ${e.name || 'a card'}${e.destroyed && e.destroyed.length ? `: ${e.destroyed.join(', ')} ${e.banish ? 'banished' : 'destroyed'}` : ''}.`,
   responded: (by) => `${by} responded to the attack.`,
   continued: () => 'The attack continued.',
