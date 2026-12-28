@@ -137,3 +137,18 @@ test('attach: from the hand to this card, and this card onto a target', async ()
   assert.deepEqual(r2.mine.m1[1].xyzMaterials.map((c) => c.id), ['o']);
   assert.ok(!r2.mine.st[1] || !r2.mine.st[1].exists && !(r2.mine.st[1].card && r2.mine.st[1].card.exists));
 });
+
+test('Guardian Baou: a monster it destroys by battle has its graveyard effects negated', async () => {
+  const { findTriggers } = await import('../shared/triggers.js');
+  const sangan = { id: 'sg', name: 'Sangan', type: 'Effect Monster', race: 'Fiend', exists: true, user: 'a', desc: 'If this card is sent from the field to the GY: Add 1 monster with 1500 or less ATK from your Deck to your hand.' };
+  const room = (foeDesc, alive) => ({
+    host: 'a', opponent: 'b',
+    hostBoard: { m1: [null, alive ? sangan : null, null, null, null, null], st: [], hand: [], graveyard: alive ? [] : [{ ...sangan, exists: false }] },
+    guestBoard: { m1: [null, { id: 'gb', name: 'Foe', type: 'Effect Monster', exists: true, user: 'b', desc: foeDesc }, null, null, null, null], st: [], hand: [], graveyard: [] },
+    duel: { turn: 2, turnPlayer: 'b', phase: 'battle', ...(alive ? { pendingAttack: { attackerId: 'gb', targetId: 'sg', by: 'b' } } : {}) },
+  });
+  const before = (d) => room(d, true), after = (d) => room(d, false);
+  assert.equal(findTriggers(before(''), after(''), { me: 'a', board: 'hostBoard' }).length, 1, 'Sangan triggers normally');
+  const baou = 'Negate the effects of monsters destroyed by battle with this card.';
+  assert.equal(findTriggers(before(baou), after(baou), { me: 'a', board: 'hostBoard' }).length, 0, 'not after Guardian Baou');
+});

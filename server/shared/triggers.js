@@ -79,6 +79,25 @@ function madeBy(after, me) {
   return after.duel && after.duel.turnPlayer && after.duel.turnPlayer !== me ? 'opponent' : 'me';
 }
 
+// Guardian Baou, Dark Lucius LV4, Ancient Gear Beast: "Negate the effects of (your opponent's)
+// monsters destroyed by battle with this card"; Dark Ruler Ha Des: "... with Fiend monsters you
+// control"; Wicked-Breaking Flamberge: "... with the equipped monster". The card that negates the
+// effects of a monster destroyed by battle with `foe` (on `foeBoard`), or null.
+export const NEGATE_BATTLED = /Negate the effects of (?:an opponent's monster|(?:your )?opponent's monsters|monsters|Effect Monsters) destroyed by battle with this card/i;
+const NEGATE_BATTLED_TYPE = /Negate the effects of monsters destroyed by battle with ([A-Z][\w-]*?)(?:-Type)? monsters you control/i;
+const NEGATE_BATTLED_EQUIP = /Negate the effects of (?:your )?opponent's monsters destroyed by battle with the equipped monster/i;
+export function battleNegator(foe, foeBoard) {
+  if (!foe) return null;
+  if (!foe.negated && NEGATE_BATTLED.test(String(foe.desc || ''))) return foe;
+  for (const slot of [...((foeBoard && foeBoard.m1) || []), ...((foeBoard && foeBoard.st) || [])]) {
+    const c = on(slot);
+    if (!c || c.set || c.negated) continue;
+    const t = String(c.desc || '').match(NEGATE_BATTLED_TYPE);
+    if (t && String(foe.race || '').toLowerCase() === t[1].toLowerCase()) return c;
+    if (c.equippedTo && c.equippedTo.id === foe.id && NEGATE_BATTLED_EQUIP.test(String(c.desc || ''))) return c;
+  }
+  return null;
+}
 // Where a card is in the room now, for self.battled: a Monster Zone or a graveyard.
 function locate(room, id, mineBoard, otherBoard) {
   for (const [side, b] of [['theirs', otherBoard], ['mine', mineBoard]]) {
@@ -131,6 +150,13 @@ export function findTriggers(before, after, { me, board }) {
     const byOpponent = cause === 'battle' || madeBy(after, me) === 'opponent';
     const battled = cause === 'battle' ? battledWith(card.id) : null;
     const missed = costs.has(card.id) || (fromField && summoned);
+    // Destroyed by battle with Guardian Baou and the like: its effects are negated.
+    if (cause === 'battle' && fromField && finished) {
+      const foeId = finished.attackerId === card.id ? finished.targetId : finished.attackerId;
+      const foeIn = (room) => { for (const b of [other, board]) for (const slot of (room[b] && room[b].m1) || []) { const c = on(slot); if (c && c.id === foeId) return [c, room[b]]; } return null; };
+      const found2 = foeIn(after) || foeIn(before);
+      if (found2 && battleNegator(found2[0], found2[1])) continue;
+    }
     // "If this card is destroyed and sent to the GY": by battle, or marked when a card or rule
     // destroyed it (card.destroyedTurn); sent any other way (Tributed, as a cost) it isn't.
     const destroyed = fromField && (cause === 'battle' || (card.destroyedTurn != null && (card.destroyedTurn === true || card.destroyedTurn === (after.duel && after.duel.turn))));
