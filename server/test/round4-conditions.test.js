@@ -339,3 +339,17 @@ test('Stats from the step before: Copycat copies, Bazoo counts what it banished,
   const at = (turn) => currentStats({ duel: { turn }, hostBoard: { m1: [null, me], st: [] }, guestBoard: { m1: [], st: [] } }, 'hostBoard', 1).atk;
   assert.equal(at(4), 2200); assert.equal(at(5), 2200); assert.equal(at(6), 1600);
 });
+
+test('Lasting stats with a "While" condition: Cybernetic Cyclopean, Kizan (not counting itself)', async () => {
+  const { currentStats } = await import('../shared/stats.js');
+  const cyc = { id: 'cy', name: 'Cybernetic Cyclopean', type: 'Effect Monster', race: 'Machine', atk: 1400, def: 200, exists: true, desc: 'While you have no cards in your hand, this card gains 1000 ATK.' };
+  const room = (hand) => ({ duel: { turn: 1 }, hostBoard: { m1: [null, cyc], st: [], hand }, guestBoard: { m1: [], st: [] } });
+  assert.equal(currentStats(room([]), 'hostBoard', 1).atk, 2400);
+  assert.equal(currentStats(room([{ id: 'h', name: 'X' }]), 'hostBoard', 1).atk, 1400);
+  const kizan = { id: 'kz', name: 'Legendary Six Samurai - Kizan', type: 'Effect Monster', race: 'Warrior', atk: 1800, def: 500, exists: true, desc: 'While you control 2 or more other "Six Samurai" monsters, this card gains 300 ATK and DEF.' };
+  const sam = (id) => ({ id, name: 'The Six Samurai - Yaichi', type: 'Effect Monster', race: 'Warrior', atk: 1300, def: 800, exists: true });
+  const r2 = { duel: { turn: 1 }, hostBoard: { m1: [null, kizan, sam('a')], st: [] }, guestBoard: { m1: [], st: [] } };
+  assert.equal(currentStats(r2, 'hostBoard', 1).atk, 1800);
+  r2.hostBoard.m1.push(sam('b'));
+  assert.equal(currentStats(r2, 'hostBoard', 1).atk, 2100);
+});

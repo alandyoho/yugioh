@@ -97,7 +97,50 @@ function parseChange(text) {
 }
 
 // One sentence of card text → an effect, or null.
+// "While you control 2 or more other "Six Samurai" monsters, ..." (Legendary Six Samurai - Kizan),
+// "While you have no cards in your hand, ..." (Cybernetic Cyclopean): a lasting change that counts
+// only while it holds. { count, min, max } | { fieldSpell } | { selfDefense }, checked by currentStats.
+const NUM_WORDS = { no: 0, a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5 };
+function whileOf(text) {
+  let m;
+  if (/^While a Field Spell(?: Card)? is face-up on the field$/i.test(text)) return { fieldSpell: true };
+  if (/^While this card is in (?:face-up )?Defense Position$/i.test(text)) return { selfDefense: true };
+  if ((m = text.match(/^While you control (a|an|\d+|two|three) (or more )?(other )?(.+?)(?:\(s\))?$/i))) {
+    const n = NUM_WORDS[m[1].toLowerCase()] ?? Number(m[1]);
+    const what = m[4].replace(/\bmonsters\b/i, 'monster').replace(/\bCards\b/, 'Card');
+    const count = parseCount(`${what} you control`);
+    if (!count || !count.places) return null;
+    if (!m[2] && n !== 1) return null;
+    return { count: m[3] ? { ...count, excludeSelf: true } : count, min: n };
+  }
+  if ((m = text.match(/^While you have (no|\d+|one|two|three) (or (?:less|fewer|more) )?cards? in your hand$/i))) {
+    const n = NUM_WORDS[m[1].toLowerCase()] ?? Number(m[1]);
+    const count = parseCount('card in your hand');
+    return /more/i.test(m[2] || '') ? { count, min: n } : m[2] || n === 0 ? { count, max: n } : { count, min: n, max: n };
+  }
+  if ((m = text.match(/^While your opponent has (\d+) or (less|fewer|more) cards in their (?:GY|Graveyard)$/i))) {
+    const count = parseCount("card in your opponent's GY");
+    return /more/i.test(m[2]) ? { count, min: Number(m[1]) } : { count, max: Number(m[1]) };
+  }
+  return null;
+}
+export function whileHolds(cond, { mine, theirs, self }) {
+  if (!cond) return true;
+  if (cond.selfDefense) return !!(self && self.defensePosition && !self.set);
+  if (cond.fieldSpell) return [mine, theirs].some((b) => ((b && b.st) || []).map(cardIn).some((c) => c && c.exists && !c.set && c.race === 'Field'));
+  const n = countOf(cond.count, { mine, theirs, self });
+  return (cond.min == null || n >= cond.min) && (cond.max == null || n <= cond.max);
+}
+
 function parseSentence(sentence, card) {
+  let s = sentence.trim();
+  let cond = null;
+  { const w = s.match(/^(While [^,]+), (?=(?:this card|all|face-up|it)\b)/i);
+    if (w) { cond = whileOf(w[1]); if (!cond) return null; s = s.slice(w[0].length); s = s.charAt(0).toUpperCase() + s.slice(1); } }
+  const out = parseSentenceBody(s, card);
+  return out && cond ? { ...out, cond } : out;
+}
+function parseSentenceBody(sentence, card) {
   let s = sentence.trim();
   // Chaos Necromancer (0 ATK): "The ATK of this card is the number of Monster Cards in your
   // Graveyard x 300" is "This card gains 300 ATK for each ...".
@@ -421,6 +464,7 @@ export function currentStats(room, board, index) {
     for (const effect of parseStatEffects(src.card)) {
       if (effect.when === 'controllerBattlePhase' && !(duel.turnPlayer === ownerOf(src.board) && duel.phase === 'battle')) continue;
       if (effect.when === 'opponentBattlePhase' && !(duel.turnPlayer === ownerOf(otherBoard(src.board)) && duel.phase === 'battle')) continue;
+      if (effect.cond && !whileHolds(effect.cond, { mine: room[src.board], theirs: room[otherBoard(src.board)], self: src.card })) continue;
       let applies = false;
       if (effect.scope === 'equipped') {
         const to = src.card.equippedTo;
