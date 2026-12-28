@@ -294,3 +294,27 @@ test('Turbo Rocket: half the ATK of the attack target as damage', () => {
   assert.equal(found.length, 1);
   assert.deepEqual(found[0].effect.steps.map((s) => [s.do, s.half || false]), [['choose', false], ['lp', true]]);
 });
+
+test('A-Counters: placed by "A" Cell Breeding Device, and -300 ATK/DEF each against an "Alien" monster', async () => {
+  const { battleStats } = await import('../shared/stats.js');
+  const device = parseActions({ name: '"A" Cell Breeding Device', type: 'Spell Card', race: 'Continuous', desc: 'During each of your Standby Phases, put 1 A-Counter on 1 face-up monster your opponent controls.' });
+  assert.equal(device.effects.length, 1);
+  const step = device.effects[0].steps[0];
+  assert.equal(step.kind, 'A');
+  assert.equal(describeStep(step), 'Place 1 A-Counter on 1 face-up monster your opponent controls');
+  const r = room();
+  const foe = mon('Big Foe', 'bob', '', { atk: 2000, def: 1500 });
+  r.guestBoard.m1[2] = foe;
+  let { theirs } = applyStep({ mine: r.hostBoard, theirs: r.guestBoard, step, picks: [{ side: 'theirs', zone: 'monsters', index: 2 }], me: 'ann', opponent: 'bob' });
+  ({ theirs } = applyStep({ mine: r.hostBoard, theirs, step, picks: [{ side: 'theirs', zone: 'monsters', index: 2 }], me: 'ann', opponent: 'bob' }));
+  assert.equal(theirs.m1[2].counters, 2);
+  assert.equal(theirs.m1[2].aCounter, true);
+  r.guestBoard = theirs;
+  r.hostBoard.m1[1] = mon('Alien Warrior', 'ann', '', { atk: 1800 });
+  const fight = battleStats(r, { attackerBoard: 'hostBoard', attackerIndex: 1, defenderBoard: 'guestBoard', targetIndex: 2 });
+  assert.equal(fight.target.atk, 1400);
+  assert.equal(fight.target.def, 900);
+  // Not against a monster that isn't an "Alien".
+  r.hostBoard.m1[1] = mon('Plain Warrior', 'ann', '', { atk: 1800 });
+  assert.equal(battleStats(r, { attackerBoard: 'hostBoard', attackerIndex: 1, defenderBoard: 'guestBoard', targetIndex: 2 }).target.atk, 2000);
+});
