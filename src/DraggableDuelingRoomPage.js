@@ -45,6 +45,7 @@ import PickCardsDialog from "./DuelingRoomPageComponents/PickCardsDialog"
 import ReplayDialog from "./DuelingRoomPageComponents/ReplayDialog"
 import StatBadge from "./DuelingRoomPageComponents/StatBadge"
 import { canAttack, resolveBattle, battleWrite } from "./utils/battle"
+import { laterEntry } from "../server/shared/later"
 import { attackProblems, attacksDirectly, phaseProblem, summonProblems, locksFromUsing, activeLocks, describeRestrictions, tributeBlock, attacksAllowed, monsterEffectsBlocked, opponentLock, selfLock, lockModifiers } from "../server/shared/restrictions"
 import RestrictionTag from "./DuelingRoomPageComponents/RestrictionTag"
 import SideMenu from "./ComplexComponents/SideMenuWithButton"
@@ -1080,6 +1081,15 @@ class DraggableDuelingRoomPage extends Component {
                     done.push(describeStep(step))
                     continue
                 }
+                // Different Dimension Capsule, Viser Des: finished by the server in a later Standby Phase
+                // (server/shared/later.js), with the cards just chosen or this card.
+                if (step.do === "later") {
+                    const duelNow = this.state.duel
+                    const ids = step.self ? [card.id] : lastPicks.map(p => p && p.card && p.card.id).filter(id => id != null)
+                    if (duelNow && ids.length) await this.updateDuel({ "duel.later": [...(duelNow.later || []).filter(x => x && x.turn >= duelNow.turn), laterEntry(duelNow, step, { me, ids, source: card.name })] })
+                    done.push(describeStep(step))
+                    continue
+                }
                 // Waboku: a lock on yourself this turn (no battle damage, or not destroyed by battle).
                 if (step.do === "lockSelf") {
                     const duelNow = this.state.duel
@@ -1159,6 +1169,8 @@ class DraggableDuelingRoomPage extends Component {
                     const keys = await this.pickCards({ title: card.name, question: describeStep(step), options, n: Math.min(step.pick.n, options.length), upTo: !!step.pick.upTo })
                     if (!keys) throw stop(null)
                     picks = options.filter(o => keys.includes(o.key)).map(o => ({ ...o }))
+                    // Rescue Rabbit: "2 ... with the same name".
+                    if (step.pick.sameName && new Set(picks.map(p => p.card.name)).size > 1) throw stop("The cards you choose must have the same name.")
                 }
                 // Cards from your Deck or Extra Deck come out through the server first.
                 const searched = picks.some(p => p.zone === "deck")

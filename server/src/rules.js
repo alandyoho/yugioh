@@ -16,6 +16,7 @@ import { applyTurnRecord } from '../shared/turn-locks.js';
 import { applyControlEquips } from '../shared/control-equips.js';
 import { applyCreatureSwap } from '../shared/creature-swap.js';
 import { applyCountdowns } from '../shared/countdowns.js';
+import { applyLaterRule } from '../shared/later.js';
 import { applyDuelRules } from './duel.js';
 import { FIELD_ONLY, endPhaseReturn, levelOf } from '../shared/card-actions.js';
 import { applyCounterRule } from '../shared/counters.js';
@@ -552,7 +553,7 @@ export function applyEndPhaseRule(previous, next) {
           out = { ...out, [owner]: { ...out[owner], graveyard: [...(out[owner].graveyard || []), ...materials] } };
           if (pile) out = { ...out, [owner]: { ...out[owner], [pile]: [...(out[owner][pile] || []), off] } };
           else out = { ...out, [owner]: { ...out[owner], returning: [...(out[owner].returning || []), { pile: extra ? 'extraDeck' : 'mainDeck', card: off }] } };
-          lines.push(`${card.name} was ${{ destroy: 'destroyed', banish: 'banished', deck: 'shuffled into the Deck', hand: 'returned to the hand' }[go.kind] || 'destroyed'} (End Phase).`);
+          lines.push(`${card.name} was ${{ destroy: 'destroyed', banish: 'banished', deck: 'shuffled into the Deck', hand: 'returned to the hand', send: 'sent to the graveyard' }[go.kind] || 'destroyed'} (End Phase).`);
           return;
         }
         const kind = endPhaseReturn(card);
@@ -939,5 +940,5 @@ export function applyTrapMonsterRule(next) {
 export function applyRoomRules(previous, next, options) {
   const trusted = !!(options && options.trusted);
   const linked = applyTrapMonsterRule(applyToTheirDeck(previous, applyChainRelease(applyDefenseSelfDestroy(applyDefenseDestroysBoth(applyBondRule(previous, trusted ? next : dropServerFields(previous, dropClientReturning(previous, next), (options && options.writer) || null)))))));
-  return applySoftLimitReset(previous, applyMissedTimingNotes(previous, applySummonMoment(previous, applyNoDamage(previous, applyTurnRecord(previous, applyGraveStamps(previous, (options && options.writer) || null, applyFieldRules(previous, applyActivationWindow(previous, applySummonWindow(previous, applyNegationRule(applyEndPhaseRule(previous, applyDuelRules(previous, applyUpkeepRule(previous, applyCreatureSwap(previous, applyChainRule(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyCountdowns(previous, applyControlEquips(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, applyBattleSubstitutes(previous, applyComeBackRule(previous, applyStandbyRule(previous, applyDependsRule(previous, applyOwnerPiles(previous, linked))))))))))))))))), options)))))))), (options && options.writer) || null))));;
+  return applySoftLimitReset(previous, applyMissedTimingNotes(previous, applySummonMoment(previous, applyNoDamage(previous, applyTurnRecord(previous, applyGraveStamps(previous, (options && options.writer) || null, applyFieldRules(previous, applyActivationWindow(previous, applySummonWindow(previous, applyNegationRule(applyEndPhaseRule(previous, applyDuelRules(previous, applyUpkeepRule(previous, applyCreatureSwap(previous, applyChainRule(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyCountdowns(previous, applyControlEquips(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, applyBattleSubstitutes(previous, applyComeBackRule(previous, applyStandbyRule(previous, applyDependsRule(previous, applyOwnerPiles(previous, applyLaterRule(previous, linked)))))))))))))))))), options)))))))), (options && options.writer) || null))));
 }
