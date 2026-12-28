@@ -330,14 +330,15 @@ export function matchesFilter(card, filter = {}) {
   if (filter.aCounter === true && !(card.aCounter && Number(card.counters) > 0)) return false;
   if (filter.aCounter === false && card.aCounter && Number(card.counters) > 0) return false;
   if (filter.holdsCounter && !(holdsCounters(card, filter.holdsCounter) && (Number(card.counters) || 0) < maxCounters(card))) return false;
-  if (filter.names && !filter.names.includes(card.name)) return false;
+  if (filter.names && !filter.names.includes(card.name) && !treatedAs(card).some((n) => filter.names.includes(n))) return false;
   if (filter.nameOrMaterial && !namedOrListed(card, filter.nameOrMaterial)) return false;
   if (filter.specialSummoned && !card.specialSummoned) return false;
   if (filter.tributeSummoned && !card.tributeSummoned) return false;
   if (filter.normalSummonable && (!monster || /Fusion|Synchro|XYZ|Ritual|Link|Token/i.test(type) || /\bCannot be Normal Summoned/i.test(card.desc || ''))) return false;
   // "Cyber Dragons" (Photon Generator Unit) means "Cyber Dragon".
   const plural = filter.named && /s$/.test(filter.named) ? filter.named.slice(0, -1) : null;
-  if (filter.named && filter.exactName && card.name !== filter.named && card.name !== plural) return false;
+  // Harpie Lady 1-3: "(This card's name is always treated as "Harpie Lady".)" (treatedAs).
+  if (filter.named && filter.exactName && card.name !== filter.named && card.name !== plural && !treatedAs(card).includes(filter.named)) return false;
   if (filter.named && card.name !== filter.named && !(card.name || '').includes(filter.named) && card.archetype !== filter.named && card.name !== plural && !treatedAs(card).some((n) => n === filter.named || n.includes(filter.named))) return false;
   if (filter.attribute && card.attribute !== filter.attribute) return false;
   if (filter.notAttribute && card.attribute === filter.notAttribute) return false;
@@ -1272,6 +1273,9 @@ function plainClause(c, target) {
     if (!self && !(target && target.from.every((z) => z === 'monsters'))) return null;
     return { do: 'level', pick: self ? selfPick('this card') : { ...target, target: true }, by, ...(m[4] ? { untilEndPhase: true } : {}) };
   }
+  // Vanadis of the Nordic Ascendant, The Agent of Entropy: "this card's Level becomes the Level of that
+  // monster(, until the end of this turn)": the card chosen just before (withCount: step.levelOfLast).
+  if ((m = c.match(/^this card's Level becomes the Level of (?:that monster|the monster sent to the (?:GY|Graveyard)(?: by this effect)?|that card)(,? until the (?:End Phase|end of this turn))?$/i))) return { do: 'level', pick: selfPick('this card'), set: 1, levelOfLast: true, ...(m[1] ? { untilEndPhase: true } : {}) };
   if ((m = c.match(/^make this card Level (\d+)(,? until the End Phase)?$/i))) return { do: 'level', pick: selfPick('this card'), set: Number(m[1]), ...(m[2] ? { untilEndPhase: true } : {}) };
   // "until the End Phase" (Enemy Controller, Brain Control): it goes back in the End Phase
   // (server/src/rules.js). "while this card is face-up" is left to the player.
@@ -2456,6 +2460,7 @@ function parseActionsRead(card) {
       (all, act, a, b) => `toss ⟦die:${[a, b].filter(Boolean).join(',')}⟧; ${act}`);
   // Die results (Blind Destruction, Dark Master - Zorc, Number 85: Crazy Box): the roll, then each
   // result's part marked with its faces (⟦roll⟧ / ⟦on N,M⟧; the steps after a mark run only on those).
+  text = text.replace(/\b(reduce|increase) the Level of this card by (\d+)/gi, "$1 this card's Level by $2");
   text = rollResults(text).replace(/\bLevel (\d+) and (higher|lower)\b/g, 'Level $1 or $2');
   // Gatling Dragon: "toss a coin 3 times and destroy as many monsters on the field as possible, but not
   // more than the number of heads": up to as many as the heads (the toss reports them, MOVED_N).
@@ -3278,6 +3283,7 @@ function describePlain(step) {
   }
   if (step.do === 'gain') return `This card gains ${step.stat.toUpperCase()} equal to the total ${step.totalOf.toUpperCase()} of ${describeWhich(step.pick)} ${describeFrom(step.pick)}`;
   if (step.do === 'level' && step.by) return `${step.by > 0 ? 'Increase' : 'Reduce'} the Level of ${step.pick && step.pick.self ? 'this card' : `${describeWhich(step.pick)} ${describeFrom(step.pick)}`} by ${Math.abs(step.by)}`;
+  if (step.do === 'level' && step.levelOfLast) return "This card's Level becomes that monster's Level";
   if (step.do === 'level' && step.set) return `${step.pick && step.pick.self ? 'This card' : `${describeWhich(step.pick)} ${describeFrom(step.pick)}`} becomes Level ${step.set}`;
   if (step.do === 'level') return `The Levels of all ${step.ofWords} monsters on the field become the Level of ${describeWhich(step.pick)} ${describeFrom(step.pick)}, until the End Phase`;
   if (step.do === 'choose') return `${step.reveal ? 'Reveal' : 'Choose'} ${describeWhich(step.pick)} ${describeFrom(step.pick)}`;
@@ -4095,6 +4101,11 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   if (step && step.do === 'stats' && step.perMoved) {
     const k = Number(lastMoved) || 0;
     step = { ...step, perMoved: undefined, atk: (step.atk || 0) * k, def: (step.def || 0) * k };
+  }
+  if (step && step.do === 'level' && step.levelOfLast) {
+    const before = lastPicks[0] && lastPicks[0].card;
+    const own = self && (self.card || self);
+    step = { ...step, levelOfLast: undefined, set: Math.max(1, Number(before ? before.level : own && own.level) || 1) };
   }
   // "this card gains ATK equal to that monster's ATK" (step.equal.of 'last'): the card chosen before.
   if (step && step.do === 'stats' && step.equal && step.equal.of === 'last') {

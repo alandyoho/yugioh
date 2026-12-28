@@ -127,3 +127,14 @@ test('Xyz Material conditions: filters, Tiras, Abyssgaios', async () => {
   assert.equal(materialNeedsProblem(tiras.effects[0], { name: 'Tiras', xyzMaterials: [{ name: 'm' }] }), null);
   assert.equal(lastingRuleOf('While this face-up card has Xyz Material, Level 5 or higher monsters cannot attack.')[0].whileMaterial, true);
 });
+
+test('names, Types and Levels: name aliases, the Level of the card chosen before', async () => {
+  const { matchesFilter, withCount } = await import('../shared/card-actions.js');
+  const h2 = { name: 'Harpie Lady 2', type: 'Effect Monster', desc: '(This card\'s name is always treated as "Harpie Lady".) Negate the effects of Flip monsters this card destroys by battle.' };
+  assert.equal(matchesFilter(h2, { named: 'Harpie Lady', exactName: true }), true);
+  assert.equal(matchesFilter(h2, { names: ['Harpie Lady'] }), true);
+  const v = parseActions({ name: 'Vanadis of the Nordic Ascendant', type: 'Tuner Monster', desc: 'Once per turn: You can send 1 "Nordic" monster from your Deck to the GY; this card\'s Level becomes the Level of that monster, until the end of this turn.' });
+  const lv = v.effects[0].steps.find((s) => s.do === 'level');
+  assert.equal(lv.levelOfLast, true);
+  assert.equal(withCount(lv, {}, [{ card: { name: 'Nordic', level: 3 } }], 1).set, 3);
+});
