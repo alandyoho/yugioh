@@ -59,9 +59,11 @@ const statText = (atk, def) => {
   return [part(atk, 'ATK'), part(def, 'DEF')].filter(Boolean).join(' and ');
 };
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
+// The generic Token card ("This card can be used as any Token.") has no name: the log calls it "a Token".
+const named = (card) => (card.name ? card : { ...card, name: card.id === 'token' || /\bToken\b/.test(card.desc || '') ? 'a Token' : 'a card' });
 const present = (slot) => {
   const card = cardIn(slot);
-  return card && card.exists ? card : null;
+  return card && card.exists ? named(card) : null;
 };
 const sameCard = (a, b) => a && b && a.id === b.id;
 const position = (c) => (c.defensePosition ? 'Defense Position' : 'Attack Position');
