@@ -96,3 +96,26 @@ test("your opponent's hand: their choice of discard, random destroy, return all,
   assert.equal(steps("Return all cards in your opponent's hand to the Deck.")[0].to, 'deck');
   assert.equal(steps("Look at your opponent's hand.")[0].do, 'look');
 });
+
+test('Tyrant Dragon: a Trap that targets it does nothing to it and is destroyed', async () => {
+  const { applyStep, targetShieldOf } = await import('../shared/card-actions.js');
+  const tyrant = { id: 't', name: 'Tyrant Dragon', type: 'Effect Monster', exists: true, user: 'b', desc: 'Negate any Trap effects that target this card on the field, and if you do, destroy that Trap.' };
+  assert.deepEqual(targetShieldOf(tyrant), { spell: false, trap: true, opponentOnly: false, destroy: true });
+  const trap = { id: 'x', name: 'Continuous Trap', type: 'Trap Card', race: 'Continuous', exists: true, user: 'a', desc: '' };
+  const mine = { m1: [null, null, null, null, null, null], st: [null, trap, null, null, null, null], hand: [], graveyard: [] };
+  const theirs = { m1: [null, tyrant, null, null, null, null], st: [], hand: [], graveyard: [] };
+  const step = { do: 'move', pick: { from: ['monsters'], side: 'theirs', filter: { kind: 'monster' }, n: 1, target: true }, to: 'graveyard', destroy: true };
+  const r = applyStep({ mine, theirs, step, picks: [{ side: 'theirs', zone: 'monsters', index: 1, card: tyrant }], me: 'a', opponent: 'b', self: { side: 'mine', zone: 'spelltraps', index: 1, card: trap } });
+  assert.ok(r.theirs.m1[1] && r.theirs.m1[1].exists, 'Tyrant Dragon stays');
+  assert.ok(r.mine.graveyard.some((c) => c.id === 'x'), 'the Trap is destroyed');
+  assert.match(r.replaced.join(' '), /negates Trap effects/);
+});
+
+test('the Archfiends roll a die when your opponent targets them', async () => {
+  const { targetShieldOf } = await import('../shared/card-actions.js');
+  const sk = { name: 'Shadowknight Archfiend', exists: true, desc: "When this card is targeted by the effect of a card controlled by your opponent, when resolving the effect, roll a six-sided die. If the result is 3, negate the effect and destroy the opponent's card." };
+  assert.deepEqual(targetShieldOf(sk).faces, [3]);
+  const skull = { name: 'Skull Archfiend of Lightning', exists: true, desc: "Before resolving an opponent's card effect that targets this card, roll a six-sided die, negate the effect if you roll 1, 3, or 6, and if you do, destroy that card." };
+  assert.deepEqual(targetShieldOf(skull).faces, [1, 3, 6]);
+  assert.equal(targetShieldOf(skull).monster, true);
+});

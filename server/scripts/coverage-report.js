@@ -31,7 +31,7 @@ import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { DATA_DIR } from './lib.js';
 import { DEFENSE_AFTER_ATTACK, TO_ATTACK_WHEN_ATTACKED, ATTACK_LOCK, END_SWEEP, POSITION_LOCK_NEXT_TURN, LEVEL_UP_AFTER_ATTACK, SENT_END_OF_SUMMON_TURN, DEFENSE_DESTROYS_BOTH } from '../src/rules.js';
-import { LEVEL_WHILE_DEFENSE, FIELD_BARRIER, GIVE_UP_DRAW, BANISH_LOCKS, SPELL_SHIELD, SIMOCHI } from '../shared/card-actions.js';
+import { LEVEL_WHILE_DEFENSE, FIELD_BARRIER, GIVE_UP_DRAW, BANISH_LOCKS, SPELL_SHIELD, SIMOCHI, SHIELD_SENTENCE, DIE_SHIELD } from '../shared/card-actions.js';
 // Rules the duel screen and the server carry out from the card's own text (Double Coston, Road
 // Synchron, Shine Knight, Goblin Attack Force).
 const NAMED_NO_ATTACK = /^"[^"]+"(?: monsters)? you control cannot (?:declare an )?attack (?:the turn|during the turn) you activate this (?:card|effect)\.?$/i; // shared/turn-locks.js namedNoAttack
@@ -195,6 +195,8 @@ export function coverageOf(card) {
   if (GIVE_UP_DRAW.test(desc)) handled.push('The duel screen offers it instead of the normal draw');
   if (SIMOCHI.test(desc)) handled.push("Your opponent's LP gains become damage while it's face-up");
   if (SPELL_SHIELD.test(desc)) handled.push("Your opponent's Spells that target it do nothing to it");
+  if (SHIELD_SENTENCE.test(desc)) handled.push('Spells or Traps that target it do nothing to it (and are destroyed)');
+  if (DIE_SHIELD.test(desc)) handled.push("Rolls a die when your opponent's effect targets it");
   for (const [re] of BANISH_LOCKS) if (re.test(desc)) handled.push("Stops cards being banished while it's face-up");
   if (lastingRulesOf(card).length) handled.push("Its lasting rules are carried out while it's face-up");
   if (ownAttackCost(card)) handled.push('Its attack cost is paid when it attacks');
@@ -338,7 +340,7 @@ export function coverageOf(card) {
     if (/Monster/.test(card.type || '') && [DEFENSE_AFTER_ATTACK, TO_ATTACK_WHEN_ATTACKED, ATTACK_LOCK, END_SWEEP].some((re) => re.test(s))) return true;
     // Call of the Haunted, Limit Reverse: the tie to the summoned monster (step.bond).
     if (actions.effects.some((e) => e.steps.some((st) => st.bond)) && /^When (?:this card leaves the field|this card is destroyed|the target is destroyed|that monster is destroyed|the target leaves the field|that monster leaves the field), destroy (?:the target|that monster|this card|it)\.?$/i.test(s)) return true;
-    if (BANISH_LOCKS.some(([re]) => re.test(s)) || SPELL_SHIELD.test(s) || SIMOCHI.test(s) || /^Monsters your opponent controls cannot change their battle positions\.?$/i.test(s) || /^This card cannot activate the following effects the turn it is Special Summoned\.?$/i.test(s)) return true;
+    if (BANISH_LOCKS.some(([re]) => re.test(s)) || SPELL_SHIELD.test(s) || SHIELD_SENTENCE.test(s) || /^When this card is targeted by the effect of a card controlled by your opponent, when resolving the effect, roll a six-sided die\.?$|^If the result is [\d, or]+, negate the effect and destroy the opponent's card\.?$/i.test(s) || DIE_SHIELD.test(s) || SIMOCHI.test(s) || /^Monsters your opponent controls cannot change their battle positions\.?$/i.test(s) || /^This card cannot activate the following effects the turn it is Special Summoned\.?$/i.test(s)) return true;
     if ([TWO_TRIBUTES, TRIBUTE_COUNT, DEFENSE_SELF_DESTROY, NECROSHADE, NAMED_NO_ATTACK, NO_BATTLE_IN_DEFENSE, SYNCHRO_LEVEL_DOWN, LEVEL_WHILE_DEFENSE, POSITION_LOCK_NEXT_TURN, LEVEL_UP_AFTER_ATTACK, SENT_END_OF_SUMMON_TURN, DEFENSE_DESTROYS_BOTH, FIELD_BARRIER, GIVE_UP_DRAW].some((re) => re.test(s))) return true;
     if (endPhaseReturn({ desc: s }) === 'opponent') return true;
     // The server's end-of-Battle-Phase rule (src/rules.js CLEARS_AFTER_BATTLE).
