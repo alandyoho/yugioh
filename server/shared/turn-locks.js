@@ -57,6 +57,9 @@ export function turnLocksOf(card) {
     const s = s0.replace(/^If you Special Summon this (?:card|monster), you cannot Normal Summon or Set(?: a monster)? (?:this turn|during the same turn)\.?$/i, 'You cannot Normal Summon/Set the turn you Special Summon this card.');
     // "This card cannot attack the turn this effect is activated." (Black Luster Soldier)
     if (/^This card cannot attack (?:the turn|during the turn)/i.test(s)) { out.push({ kind: 'selfNoAttack', when: 'activate' }); continue; }
+    // Number 61: Volcasaurus: "This card cannot attack your opponent directly during the turn you
+    // activate this effect." (card.noDirectTurn, read by attackProblems).
+    if (/^This card cannot attack (?:your opponent )?directly (?:the turn|during the turn) you activate this (?:card|effect)\.?$/i.test(s)) { out.push({ kind: 'selfNoDirect', when: 'activate' }); continue; }
     // Burst Stream of Destruction: '"Blue-Eyes White Dragon" you control cannot attack the turn you
     // activate this card.': your monsters with that name, that turn.
     // Phantom Skyblaster: '"Skyblaster" monsters you control cannot declare an attack during the turn
@@ -199,7 +202,7 @@ export function applyTurnRecord(previous, next) {
   const lockFrom = (card, user, when) => {
     for (const l of turnLocksOf(card)) {
       if (l.when !== when && !(when === 'activate' && l.when === 'after')) continue;
-      if (l.kind === 'selfNoAttack' || l.kind === 'namedNoAttack') continue;
+      if (l.kind === 'selfNoAttack' || l.kind === 'namedNoAttack' || l.kind === 'selfNoDirect') continue;
       const lock = { by: user, turn, kind: l.kind, source: card.name, ...(l.except ? { except: l.except } : {}) };
       const same = (x) => x && x.by === lock.by && x.turn === turn && x.kind === lock.kind && x.source === lock.source;
       if (!locks.some(same) && !added.some(same)) added.push(lock);
@@ -211,8 +214,9 @@ export function applyTurnRecord(previous, next) {
     if (!card || d.activated.includes(card.id)) return;
     d.activated.push(card.id);
     lockFrom(card, user, 'activate');
-    if (turnLocksOf(card).some((l) => l.kind === 'selfNoAttack') && board) {
-      const m1 = (next[board].m1 || []).map((slot) => { const c = cardIn(slot); return c && c.exists && c.id === card.id ? { ...c, noAttackTurn: turn } : slot; });
+    for (const [kind, key] of [['selfNoAttack', 'noAttackTurn'], ['selfNoDirect', 'noDirectTurn']]) {
+      if (!turnLocksOf(card).some((l) => l.kind === kind) || !board) continue;
+      const m1 = (next[board].m1 || []).map((slot) => { const c = cardIn(slot); return c && c.exists && c.id === card.id ? { ...c, [key]: turn } : slot; });
       next = { ...next, [board]: { ...next[board], m1 } };
     }
     const names = turnLocksOf(card).filter((l) => l.kind === 'namedNoAttack').flatMap((l) => l.names);

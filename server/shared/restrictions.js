@@ -455,6 +455,7 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
   if (swords) problems.push(`${swords.name} stops your monsters attacking.`);
   if (!target) {
     if (r.cannotAttackDirectly) problems.push(`${attacker.name} can't attack directly.`);
+    if (attacker.noDirectTurn === turn) problems.push(`${attacker.name} can't attack directly this turn.`);
   } else {
     if (!target.set && inPlay(target, { own: theirs, other: mine }).cannotBeAttacked) problems.push(`${target.name} can't be attacked.`);
     // Counted, not matched by id: copies of a card share its id, and with two Dupe Frogs neither
@@ -752,6 +753,7 @@ export function describeRestrictions(card, turn, ctx) {
     if (text) out.push(`${text}.`);
   }
   if (card.noAttackTurn === turn) out.push("Can't attack this turn.");
+  if (card.noDirectTurn === turn) out.push("Can't attack directly this turn.");
   if (card.chainedNoAttack) out.push(`Can't attack (${card.chainedNoAttack}).`);
   for (const rule of conditional) {
     const text = ruleText(rule.kind, rule.value, card, turn);

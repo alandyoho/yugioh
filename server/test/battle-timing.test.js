@@ -444,3 +444,19 @@ test('Black Whirlwind: a search with less ATK than the monster just Summoned', a
   const names = candidates({ mine: r.hostBoard, theirs: r.guestBoard, mainDeck: deck, step, self }).map((c) => c.card.name).sort();
   assert.deepEqual(names, ['Blackwing - Gale the Whirlwind', 'Blackwing - Kalut the Moon Shadow']);
 });
+
+test('Volcasaurus: no direct attack the turn its effect is used; Jowgen discards from its own hand', async () => {
+  const { applyTurnRecord, turnLocksOf } = await import('../shared/turn-locks.js');
+  const { attackProblems } = await import('../shared/restrictions.js');
+  const desc = "Once per turn: You can detach 1 Xyz Material from this card to target 1 face-up monster your opponent controls; destroy it, and if you do, inflict damage to your opponent equal to that monster's original ATK. This card cannot attack your opponent directly during the turn you activate this effect.";
+  assert.deepEqual(turnLocksOf({ name: 'Number 61: Volcasaurus', desc }), [{ kind: 'selfNoDirect', when: 'activate' }]);
+  const volc = mon('Number 61: Volcasaurus', 'ann', desc, { type: 'XYZ Monster' });
+  const r = room();
+  r.hostBoard.m1[1] = volc;
+  assert.equal(attackProblems({ attacker: { ...volc, noDirectTurn: 3 }, attackerIndex: 1, target: null, mine: r.hostBoard, theirs: r.guestBoard, turn: 3, duel: { turn: 3, attacks: [] } }).length, 1);
+  assert.equal(attackProblems({ attacker: { ...volc, noDirectTurn: 3 }, attackerIndex: 1, target: null, mine: r.hostBoard, theirs: r.guestBoard, turn: 4, duel: { turn: 4, attacks: [] } }).length, 0);
+  assert.equal(typeof applyTurnRecord, 'function');
+  const jowgen = parseActions({ name: 'Jowgen the Spiritualist', type: 'Effect Monster', desc: 'You can discard 1 random card from your hand to the Graveyard; destroy all Special Summoned monsters on the field. Neither player can Special Summon monsters.' });
+  assert.equal(jowgen.effects[0].steps[0].pick.side, 'mine');
+  assert.equal(jowgen.effects[0].steps[0].pick.random, true);
+});
