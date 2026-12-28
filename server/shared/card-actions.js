@@ -339,6 +339,12 @@ export function matchesFilter(card, filter = {}) {
   if (filter.aCounter === false && card.aCounter && Number(card.counters) > 0) return false;
   if (filter.holdsCounter && !(holdsCounters(card, filter.holdsCounter) && (Number(card.counters) || 0) < maxCounters(card))) return false;
   if (filter.names && !filter.names.includes(card.name) && !treatedAs(card).some((n) => filter.names.includes(n))) return false;
+  // Ancient Fairy Dragon: "with a different name than the destroyed card(s)" (withCount: pick.notNamesOfLast).
+  if (filter.notNames && (filter.notNames.includes(card.name) || treatedAs(card).some((n) => filter.notNames.includes(n)))) return false;
+  // Dawn of the Herald: "1 of the monsters ... that was Tributed for that Ritual Summon" (withCount: pick.tributedFor).
+  if (filter.ids && !filter.ids.includes(card.id)) return false;
+  // Monster Recovery: "a monster you control that is owned by you" (not one you took control of).
+  if (filter.notTaken && card.controlTaken) return false;
   if (filter.nameOrMaterial && !namedOrListed(card, filter.nameOrMaterial)) return false;
   if (filter.specialSummoned && !card.specialSummoned) return false;
   if (filter.tributeSummoned && !card.tributeSummoned) return false;
@@ -460,16 +466,18 @@ const ONLY_PRONOUN = new RegExp(`${PRONOUN.source.replace(/\\b$/, '')}$`, 'i');
 const COUNT = '(\\d|an?|one|two|three)';
 // The ATK/DEF change a clause makes, null if it's one but can't be read, undefined if it isn't one.
 const STAT_WHO = /^(this card|it|that target|that monster|that face-up monster|the target|the targeted monster|that opponent's monster)/i;
-const STAT_UNTIL = /,?\s*until the (?:end of (?:this|the) turn|End Phase(?: of this turn)?|end of your opponent's (?:next )?turn)$/i;
+const STAT_UNTIL = /,?\s*until the (?:end of (?:this|the) turn|End Phase(?: of this turn)?|end of your opponent's (?:next )?turn|end of (?:the|this) Battle Phase)$/i;
 // "until the end of your opponent's (next) turn": through the next turn too (card.gainedNext).
-const untilOfStat = (c) => { const m = c.match(STAT_UNTIL); return m ? (/opponent's/i.test(m[0]) ? 'next' : 'turn') : null; };
+// "until the end of the Battle Phase" (Fairy Box): 'battlePhase', counted only while the Battle
+// Phase is on (stats.js).
+const untilOfStat = (c) => { const m = c.match(STAT_UNTIL); return m ? (/opponent's/i.test(m[0]) ? 'next' : /Battle Phase/i.test(m[0]) ? 'battlePhase' : 'turn') : null; };
 // "it gains ATK equal to its current DEF" (Wild Nature's Release), "this card gains ATK equal to
 // that monster's ATK" (Majestic Red Dragon), "this card's ATK/DEF become equal to that monster's
 // original ATK/DEF" (Copycat), "it loses ATK equal to half its original ATK": step.equal says where
 // the amount comes from. of 'same': the card being changed (applyStep); of 'last': the card chosen
 // by the step before (withCount turns it into a number).
 //   { do: 'stats', self | pick, atk: 0, def: 0, equal: { of, stat, original, half, sign, set } }
-const untilWords = (u) => (u === 'next' ? " until the end of your opponent's turn" : u === 'attack' ? ' during this damage calculation' : u ? ' until the end of this turn' : '');
+const untilWords = (u) => (u === 'next' ? " until the end of your opponent's turn" : u === 'attack' ? ' during this damage calculation' : u === 'battlePhase' ? ' until the end of the Battle Phase' : u ? ' until the end of this turn' : '');
 function equalStatClause(c, target) {
   // Bazoo the Soul-Eater: "banish up to 3 monsters from your Graveyard; this card gains 300 ATK for
   // each": as many as the step before moved (withCount, lastMoved).
@@ -546,7 +554,7 @@ function oursStatClause(c) {
   return null;
 }
 function statClause(c, target) {
-  if (!/\b(?:ATK|DEF)\b/.test(c) || /\bfor (?:each|every)\b|equal to|damage|battle|original ATK and DEF|\bx\b/i.test(c.replace(/⟦battled⟧/g, 'it'))) return undefined;
+  if (!/\b(?:ATK|DEF)\b/.test(c) || /\bfor (?:each|every)\b|equal to|damage|battle|original ATK and DEF|\bx\b/i.test(c.replace(/⟦battled⟧/g, 'it').replace(STAT_UNTIL, ''))) return undefined;
   const thisTurn = untilOfStat(c) || (/^(?:until the end of (?:this|the) turn|until the End Phase|this turn),/i.test(c) ? 'turn' : null);
   const body = c.replace(STAT_UNTIL, '').replace(/^(?:until the end of (?:this|the) turn|until the End Phase|this turn),\s*/i, '').replace(/\b(?:currently|now)\s+(?=control|on the field)/gi, '');
   const stats = (w) => ({ atk: /ATK/i.test(w), def: /DEF/i.test(w) });
@@ -2321,6 +2329,11 @@ export function tossFor(step, random = Math.random) {
     const n = heads.filter(Boolean).length;
     return { ok: n >= step.atLeast, count: n, result: step.times === 1 ? (n ? 'Heads' : 'Tails') : `${n} of ${step.times} heads` };
   }
+  // Roulette Barrel: "roll a six-sided die twice": both faces (count, for pick.levelsOfRoll).
+  if (step.rolls === 2) {
+    const a = 1 + Math.floor(random() * 6), b = 1 + Math.floor(random() * 6);
+    return { ok: true, count: [a, b], roll: a, result: `Rolled a ${a} and a ${b}` };
+  }
   const roll = 1 + Math.floor(random() * 6);
   return { ok: !step.unless.includes(roll), count: roll, roll, result: `Rolled a ${roll}` };
 }
@@ -2337,6 +2350,10 @@ function describeStepText(step) {
   if (step && step.untilEndPhase && !step.noAttack) s += ' until the End Phase';
   if (step && step.ifRoll && s) s = `On a ${step.ifRoll.length > 1 ? `${step.ifRoll.slice(0, -1).join(', ')} or ${step.ifRoll[step.ifRoll.length - 1]}` : step.ifRoll[0]}: ${s}`;
   if (step && step.pick && step.pick.countOf) s = `${s.replace(/\bup to \d+ /, '')}, up to the number of ${step.pick.countOf.text} you control`;
+  if (step && step.pick && step.pick.levelsOfRoll) s += ' whose Level equals one of the numbers rolled';
+  if (step && step.pick && step.pick.notNamesOfLast) s += ' with a different name than the destroyed cards';
+  if (step && step.pick && step.pick.tributedFor) s += ' that was Tributed for that Ritual Summon';
+  if (step && (step.levelPlusOfLast || step.levelPlus)) s += step.levelPlus ? `, and increase its Level by ${step.levelPlus}` : ', and increase its Level by the Level of that monster';
   if (step && step.pick && step.pick.levelOfRemoved) s += step.ifRoll ? ' whose Level equals the number rolled' : ' whose Level equals the number of counters removed';
   if (step && step.pick && step.pick.levelMaxOf) s += `, whose Level is at most the number of ${step.pick.levelMaxOf.text}`;
   const many = step && step.pick && (step.pick.n > 1 || step.pick.upTo || step.pick.all);
@@ -3365,6 +3382,7 @@ function describeStepOnly(step) {
   if (step.do === 'battleMod') return step.mod === 'noDamage' ? 'You take no battle damage from this battle' : step.mod === 'safe' ? 'Your monsters cannot be destroyed by this battle' : 'Your opponent takes the battle damage you would have taken from this battle';
   if (step.do === 'atEnd') return step.kind === 'destroyLast' ? 'During the End Phase, destroy those monsters' : 'During the End Phase, your opponent\'s face-down Defense Position monsters are changed face-up, and they draw 1 card for each';
   if (step.do === 'summonMaterials') return `Special Summon all the monsters used for its ${step.kind === 'synchro' ? 'Synchro' : 'Fusion'} Summon, if they're all in your graveyard`;
+  if (step.do === 'die' && step.rolls === 2) return `Roll a die twice${step.result ? ` (${step.result})` : ''}`;
   if (step.do === 'die' && !(step.unless || []).length) return `Roll a die${step.result ? ` (${step.result})` : ''}`;
   if (step.do === 'later') {
     const when = `${step.whose === 'theirs' ? "your opponent's" : 'your'} ${['next', '2nd', '3rd', '4th', '5th'][(step.nth || 1) - 1] || `${step.nth}th`} ${step.at === 'end' ? 'End' : 'Standby'} Phase`;
@@ -3696,7 +3714,7 @@ const UNTIMED_IF = /^If (?:this card is in your (?:hand|GY|Graveyard|Spell & Tra
 // Field Barrier face-up and not negated on either field.
 export const FIELD_BARRIER = /^Field Spell Cards on the field cannot be destroyed\.?$/i;
 const FIELD_BARRIER_UP = (boards) => ['mine', 'theirs'].some((side) => ((boards[side] && boards[side].st) || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && /(?:^|\.\s+)Field Spell Cards on the field cannot be destroyed\./.test(c.desc || '')));
-export const FIELD_ONLY = ['noDirectTurn', 'gainedBattle', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
+export const FIELD_ONLY = ['noDirectTurn', 'gainedBattle', 'gainedPhase', 'ritualBy', 'ritualTributes', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
 const leaving = (card) => {
   const out = { ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 };
   delete out.equippedTo; delete out.setTurn; delete out.xyzMaterials; delete out.controlTaken; delete out.destroyedTurn;
@@ -3747,9 +3765,14 @@ function changeStats(card, step, turn) {
   if (step.set) {
     const now = (k) => statNow(card, k, when);
     const value = (k, v) => (v === 'half' ? Math.ceil(now(k) / 2) : v === 'double' ? now(k) * 2 : v === 'halfOriginal' ? Math.ceil((Number(card[k]) || 0) / 2) : v === 'doubleOriginal' ? Math.max(0, Number(card[k]) || 0) * 2 : Number(v) || 0);
-    const set = { ...(card.setStats || {}), turn: when, ...(step.until === 'attack' ? { battle: true } : {}) };
+    const set = { ...(card.setStats || {}), turn: when, ...(step.until === 'attack' ? { battle: true } : {}), ...(step.until === 'battlePhase' ? { battlePhase: true } : {}) };
     for (const [k, v] of Object.entries(step.set)) set[k] = value(k, v);
     return { ...card, setStats: set };
+  }
+  // "until the end of the Battle Phase": card.gainedPhase, counted while the Battle Phase is on (stats.js).
+  if (when && step.until === 'battlePhase') {
+    const prev = card.gainedPhase && card.gainedPhase.turn === when ? card.gainedPhase : { turn: when, atk: 0, def: 0 };
+    return { ...card, gainedPhase: { turn: when, atk: (Number(prev.atk) || 0) + step.atk, def: (Number(prev.def) || 0) + step.def } };
   }
   if (when && step.until === 'next') {
     const prev = card.gainedNext && card.gainedNext.turn === when ? card.gainedNext : { turn: when, atk: 0, def: 0 };
@@ -4267,7 +4290,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       }
       const pos = step.position || position || 'attack';
       // Put on the field by an effect: a Special Summon (the Dragon Rulers go back in the End Phase).
-      boards.mine.m1[zone] = { ...leaving(card), exists: true, set: pos === 'set', defensePosition: pos === 'defense' || pos === 'set', ...(pos === 'set' && turn ? { setTurn: turn } : {}), user: card.user || me, specialSummoned: true, ...(step.banishOnLeave ? { banishWhenLeaves: true } : {}), ...(step.negateSummoned ? { negated: true } : {}), ...(step.noSynchroMaterial ? { noSynchroMaterial: true } : {}), ...zeroed(step, turn) };
+      boards.mine.m1[zone] = { ...leaving(card), exists: true, set: pos === 'set', defensePosition: pos === 'defense' || pos === 'set', ...(pos === 'set' && turn ? { setTurn: turn } : {}), user: card.user || me, specialSummoned: true, ...(step.banishOnLeave ? { banishWhenLeaves: true } : {}), ...(step.negateSummoned ? { negated: true } : {}), ...(step.noSynchroMaterial ? { noSynchroMaterial: true } : {}), ...(step.levelPlus ? { levelNow: Math.max(1, levelOf(card) + step.levelPlus) } : {}), ...zeroed(step, turn) };
       // "..., but destroy it during the End Phase" (Emergency Teleport, Flash Fusion): marked for the server's End Phase rule.
       if (step.endPhase && turn) boards.mine.m1[zone] = { ...boards.mine.m1[zone], endPhaseGo: { kind: step.endPhase, turn: step.endPhaseTurn === 'yourNext' ? turn + 2 : turn } };
       result.summoned.push(card.name);
@@ -4328,6 +4351,22 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
     step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, attribute: (before && before.attribute) || 'none' } } };
   }
   if (step && step.extraOfLast) step = { ...step, extra: Number(lastMoved) || 0 };
+  // Ancient Fairy Dragon: not the names the step before took.
+  if (step && step.pick && step.pick.notNamesOfLast) step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, notNames: lastPicks.map((p) => p && p.card && p.card.name).filter(Boolean) } } };
+  // Roulette Barrel: "roll a six-sided die twice, choose 1 result": either face (lastMoved, the rolls).
+  if (step && step.pick && step.pick.levelsOfRoll) step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, levels: (Array.isArray(lastMoved) ? lastMoved : [lastMoved]).map(Number) } } };
+  // Spore: "increase its Level by the Level of that banished monster" (the cost before).
+  if (step && step.levelPlusOfLast) { const before = lastPicks[0] && lastPicks[0].card; step = { ...step, levelPlusOfLast: undefined, levelPlus: Number(before && before.level) || 0 }; }
+  // Kuraz the Light Monarch: "each player can draw 1 card for each of the cards they controlled that
+  // was destroyed": the cards the step before took from that player's side.
+  if (step && step.drawOfSide) step = { ...step, n: lastPicks.filter((p) => p && p.side === step.drawOfSide).length, drawOfSide: undefined, movedCount: true };
+  // Dawn of the Herald: the monsters Tributed for the Ritual Summon it saw (self.battled).
+  if (step && step.pick && step.pick.tributedFor) {
+    const b = self && self.battled;
+    const board = b && (b.side === 'theirs' ? theirs : mine);
+    const here = b && board && board.m1 && cardIn(board.m1[b.index]);
+    step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, ids: (here && here.id === b.id && here.ritualTributes) || [] } } };
+  }
   if (step && step.pick && step.pick.nameOfLast) {
     const before = lastPicks[0] && lastPicks[0].card;
     step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, named: (before && before.name) || '(none)', exactName: true } } };

@@ -56,7 +56,11 @@ export function turnLocksOf(card) {
     // Set (a monster) this turn / during the same turn." is "the turn you Special Summon this card".
     const s = s0.replace(/^If you Special Summon this (?:card|monster), you cannot Normal Summon or Set(?: a monster)? (?:this turn|during the same turn)\.?$/i, 'You cannot Normal Summon/Set the turn you Special Summon this card.');
     // "This card cannot attack the turn this effect is activated." (Black Luster Soldier)
-    if (/^This card cannot attack (?:the turn|during the turn)/i.test(s)) { out.push({ kind: 'selfNoAttack', when: 'activate' }); continue; }
+    // ("... the turn it is Normal or Special Summoned" is restrictions.js's.)
+    if (/^This card cannot attack (?:the turn|during the turn)(?! it is)/i.test(s)) { out.push({ kind: 'selfNoAttack', when: 'activate' }); continue; }
+    // Number C107: "also your opponent cannot activate cards or effects on the field" (until the end
+    // of this turn): a lock on the other player ('noFieldActivations', theirs).
+    if (/\balso your opponent cannot activate cards or effects on the field\b/i.test(s)) out.push({ kind: 'noFieldActivations', when: 'after', theirs: true });
     // Number 61: Volcasaurus: "This card cannot attack your opponent directly during the turn you
     // activate this effect." (card.noDirectTurn, read by attackProblems).
     if (/^This card cannot attack (?:your opponent )?directly (?:the turn|during the turn) you activate this (?:card|effect)\.?$/i.test(s)) { out.push({ kind: 'selfNoDirect', when: 'activate' }); continue; }
@@ -94,6 +98,13 @@ export function locksFor(duel, user) {
   if (!duel) return [];
   return (duel.locks || []).filter((l) => l && l.turn === duel.turn && (l.by === user || l.both));
 }
+// Whether an activation is "on the field": a Spell or Trap Card, or an effect of a card in a
+// Monster or Spell & Trap Zone (not one used from the hand or graveyard).
+function onFieldNow(room, card, action) {
+  if (/Spell|Trap/.test(card.type || '') && !/Monster/.test(card.type || '') && !(action.effect && effectZone(action.effect))) return true;
+  if (action.effect && effectZone(action.effect)) return false;
+  return BOARDS.some((b) => ['m1', 'st'].some((row) => ((room[b] || {})[row] || []).map(on).some((c) => c && c.id === card.id)));
+}
 const raiOh = (room) => BOARDS.some((b) => ((room[b] || {}).m1 || []).map(on).some((c) => c && !c.set && !c.negated && c.name === 'Thunder King Rai-Oh'));
 const didOf = (duel, user) => (duel && duel.did && duel.did.turn === duel.turn && duel.did[user]) || {};
 
@@ -117,6 +128,8 @@ export function lockProblems(room, user, action) {
   for (const l of locksFor(duel, user)) {
     const because = l.source ? ` (${l.source})` : '';
     if (action.kind === 'activate' && l.kind === 'noOtherActivations' && card && card.name !== l.source) out.push(`You can't activate other cards or effects for the rest of this turn${because}.`);
+    // Number C107: Spells and Traps (activated on the field), and effects of cards on the field.
+    if (action.kind === 'activate' && l.kind === 'noFieldActivations' && card && onFieldNow(room, card, action)) out.push(`You can't activate cards or effects on the field for the rest of this turn${because}.`);
     // (A plain noSpecialSummon, noSummon or noBattlePhase is restrictions.js summonProblems' and phaseProblem's.)
     if (action.kind === 'special' && l.kind === 'noSpecialSummon' && l.except && !(card && matchesFilter(card, l.except))) out.push(`You activated ${l.source} this turn, so you can only Special Summon some monsters, and not this one.`);
     if ((action.kind === 'normal' || action.kind === 'set') && l.kind === 'noNormalSummon') out.push(`You can't Normal Summon or Set for the rest of this turn${because}.`);
@@ -203,7 +216,9 @@ export function applyTurnRecord(previous, next) {
     for (const l of turnLocksOf(card)) {
       if (l.when !== when && !(when === 'activate' && l.when === 'after')) continue;
       if (l.kind === 'selfNoAttack' || l.kind === 'namedNoAttack' || l.kind === 'selfNoDirect') continue;
-      const lock = { by: user, turn, kind: l.kind, source: card.name, ...(l.except ? { except: l.except } : {}) };
+      const foe = l.theirs ? BOARDS.map((b) => who[b]).find((u) => u && u !== user) : null;
+      if (l.theirs && !foe) continue;
+      const lock = { by: foe || user, turn, kind: l.kind, source: card.name, ...(l.except ? { except: l.except } : {}) };
       const same = (x) => x && x.by === lock.by && x.turn === turn && x.kind === lock.kind && x.source === lock.source;
       if (!locks.some(same) && !added.some(same)) added.push(lock);
     }

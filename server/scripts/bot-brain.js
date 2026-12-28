@@ -226,6 +226,8 @@ function pickFor(step, options) {
   });
   // "up to": only what helps (the opponent's field cards, or the bot's own gains).
   if ((step.pick.upTo || step.optional) && removing) return ranked.filter((o) => o.side === 'theirs' || !['monsters', 'spelltraps'].includes(o.zone)).slice(0, n);
+  // Obedience Schooled: "with different names": one of each name.
+  if (step.pick.differentNames) return ranked.filter((o, i) => ranked.findIndex((x) => x.card && o.card && x.card.name === o.card.name) === i).slice(0, n);
   return ranked.slice(0, n);
 }
 

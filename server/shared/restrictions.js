@@ -15,6 +15,8 @@ import { lastingAttackProblems, lastingPiercing, lastingProtection } from './las
 // Kinds of restriction a card can have (restrictionsOf):
 //   cannotAttack                 This card cannot attack.
 //   cannotAttackTurnSummoned     Cannot attack the turn it is (Normal/Special) Summoned.
+//   cannotAttackTurnSpecial      Cannot attack the turn it is Special Summoned (this way): Hieratic
+//                                Dragon of Tefnuit (any Special Summon, card.specialSummoned).
 //   cannotAttackAfterEffect      This card cannot attack the turn you activate this effect.
 //   cannotAttackDirectly         This card cannot attack your opponent directly.
 //   canAttackDirectly            This card can attack your opponent directly.
@@ -88,7 +90,9 @@ const WORDINGS = [
   ['cannotAttack', /^(?:This (?:face-up )?card|This monster) cannot (?:declare an )?attack$/i],
   ['cannotAttackTurnSummoned', /^(?:This card )?(?:cannot|can't) attack (?:during )?the turn (?:it is|it was|this card is|this card was) (?:Normal |Special |Flip )?Summoned$/i],
   // Armor Exe: "This card cannot attack in the same turn it is Normal Summoned, Flip Summoned, or Special Summoned."
-  ['cannotAttackTurnSummoned', /^This card cannot attack in the same turn it is Normal Summoned, Flip Summoned,? or Special Summoned$/i],
+  // Kuraz the Light Monarch: "This card cannot attack during the turn it is Normal or Special Summoned."
+  ['cannotAttackTurnSummoned', /^This card cannot attack (?:in the same turn|during the turn|the turn) it is (?:Normal Summoned, Flip Summoned,? or Special Summoned|Normal or Special Summoned)$/i],
+  ['cannotAttackTurnSpecial', /^This card cannot attack (?:in the same turn|during the turn|the turn) it is Special Summoned(?: this way| by this effect)?$/i],
   ['cannotAttackAfterEffect', /^(?:This card cannot (?:declare an )?attack (?:during )?the turn (?:you activate this effect|this effect is activated|you activate this card's effect)|If you activate this effect, this card cannot (?:declare an )?attack (?:during )?this turn)$/i],
   ['cannotAttackDirectly', /^This card cannot attack (?:your opponent )?directly$/i],
   ['canAttackDirectly', /^(?:This card )?can attack (?:your opponent )?directly$/i],
@@ -485,6 +489,7 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
   }
   if (r.cannotAttackWithOthers && [1, 2, 3, 4, 5].some((i) => { const c = cardIn(mine && mine.m1 && mine.m1[i]); return i !== attackerIndex && !!(c && c.exists); })) problems.push(`${attacker.name} can't attack while you control another monster.`);
   if (r.cannotAttackTurnSummoned && attacker.summonedTurn === turn) problems.push(`${attacker.name} can't attack the turn it's Summoned.`);
+  if (r.cannotAttackTurnSpecial && attacker.summonedTurn === turn && attacker.specialSummoned) problems.push(`${attacker.name} can't attack the turn it's Special Summoned.`);
   if (attacker.noAttackTurn === turn) problems.push(`${attacker.name} can't attack this turn.`);
   if (attacker.chainedNoAttack) problems.push(`${attacker.name} can't attack (${attacker.chainedNoAttack}).`);
   const other = [1, 2, 3, 4, 5].map((i) => i !== attackerIndex && cardIn(mine && mine.m1 && mine.m1[i])).find((c) => faceUp(c) && inPlay(c, { own: mine, other: theirs }).othersCannotAttack);
@@ -752,6 +757,7 @@ function ruleText(kind, value, card, turn) {
     case 'cannotAttack': return "Can't attack";
     case 'noDefenseChange': return "Can't be changed to Defense Position, except by a card effect";
     case 'cannotAttackTurnSummoned': return card.summonedTurn === turn ? "Can't attack this turn: it was Summoned this turn" : "Can't attack the turn it's Summoned";
+    case 'cannotAttackTurnSpecial': return card.summonedTurn === turn && card.specialSummoned ? "Can't attack this turn: it was Special Summoned this turn" : "Can't attack the turn it's Special Summoned";
     case 'cannotAttackDirectly': return "Can't attack directly";
     case 'canAttackDirectly': return 'Can attack directly';
     case 'attacksAllOnce': return 'Can attack each of your opponent\'s monsters once';
@@ -811,7 +817,7 @@ export function restrictionLabels(card, turn, ctx) {
   if (card.negated && card.exists) out.push('Negated');
   const leaves = countdownLabel(card, turn);
   if (leaves) out.push(leaves);
-  if (r.cannotAttack || card.noAttackTurn === turn || (r.cannotAttackTurnSummoned && card.summonedTurn === turn) || (ctx && equipStopsAttack(card, [ctx.own, ctx.other]))) out.push("Can't attack");
+  if (r.cannotAttack || card.noAttackTurn === turn || (r.cannotAttackTurnSummoned && card.summonedTurn === turn) || (r.cannotAttackTurnSpecial && card.summonedTurn === turn && card.specialSummoned) || (ctx && equipStopsAttack(card, [ctx.own, ctx.other]))) out.push("Can't attack");
   if (r.indestructibleByBattle || (r.indestructibleByBattleOnce && card.battleSavedTurn !== turn)) out.push('Battle-proof');
   if (r.piercing) out.push('Piercing');
   if (r.canAttackDirectly) out.push('Direct attack');

@@ -267,12 +267,27 @@ export function findTriggers(before, after, { me, board }) {
           if (d.card.id === card.id) continue;
           add(card, 'otherSummoned', { zone, index: i, battled: { side: d.side, zone: 'monsters', index: d.index, id: d.card.id } }, `saw ${d.card.name} Summoned`, (e) => {
             const w = e.watched || {};
+            if (w.ritualBySelf) return false;
             const { faceUp, ...filter } = w.filter || {};
             return (!w.side || w.side === d.side) && (!w.how || w.how.includes(d.how)) && matchesFilter(d.card, filter);
           });
         }
       });
     }
+  }
+
+  // Dawn of the Herald: "When "Herald of Perfection" is Ritual Summoned by this card's effect": from
+  // your graveyard, on a monster Ritual Summoned with this card (card.ritualBy, the Spell's id).
+  for (const d of summonedNow) {
+    if (!d.card.ritualBy || d.side !== 'mine') continue;
+    (now.graveyard || []).forEach((card, i) => {
+      if (!card || !mine(card) || card.id !== d.card.ritualBy) return;
+      add(card, 'otherSummoned', { zone: 'graveyard', index: i, battled: { side: d.side, zone: 'monsters', index: d.index, id: d.card.id } }, `Ritual Summoned ${d.card.name}`, (e) => {
+        const w = e.watched || {};
+        const { faceUp, ...filter } = w.filter || {};
+        return !!w.ritualBySelf && (e.from || []).includes('graveyard') && matchesFilter(d.card, filter);
+      });
+    });
   }
 
   // Destroyed a monster by battle: your attack's target went to its owner's graveyard and your
