@@ -597,6 +597,10 @@ function statClause(c, target) {
 
 function clause(raw, target) {
   let c = raw.replace(/^(?:you can|then|and|also)\s+/i, '').replace(/[.,]$/, '').trim();
+  // Black Whirlwind: "add 1 "Blackwing" monster from your Deck to your hand with less ATK than that
+  // monster" (the one just Summoned; pick.atkBelowBattled, worked out by withCount).
+  { const lt = c.match(/^(add .+? from your Deck to your hand) with less ATK than ⟦battled⟧$/i);
+    if (lt) { const st = clause(lt[1], target); return st && !Array.isArray(st) && st.pick ? { ...st, pick: { ...st.pick, atkBelowBattled: true } } : null; } }
   // Swap Frog: "you can Normal Summon 1 "Frog" monster during your Main Phase this turn, except
   // "Swap Frog", in addition to your Normal Summon/Set" (duel.bonusNormal, special-flips.js).
   const bonus = c.match(/^Normal Summon 1 "([^"]+)" monster(?: during your Main Phase)?(?: this turn)?(?:, except "([^"]+)")?,? in addition to your Normal Summon\/Set(?: this turn)?$/i);
@@ -3014,6 +3018,7 @@ function describeFrom(pick) {
   if (pick.attributeOfLast) return `${describeFrom({ ...pick, attributeOfLast: false })} with the same Attribute as the sent monster`;
   // Hero Blast: after where it is.
   if (pick.atkOfLast) return `${describeFrom({ ...pick, atkOfLast: false })} with ATK up to that card's`;
+  if (pick.atkBelowBattled) return `${describeFrom({ ...pick, atkBelowBattled: false })} with less ATK than that monster`;
   if (pick.belowSelf) return `${describeFrom({ ...pick, belowSelf: null })} with ${pick.belowSelf.stat.toUpperCase()} lower than this card's ${pick.belowSelf.of.toUpperCase()}`;
   if (pick.random) return "from your opponent's hand";
   const zones = [...new Set(pick.from.map((z) => ZONE_WORDS[z]))];
@@ -3879,6 +3884,12 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   if (step && step.pick && step.pick.attributeOfLast) {
     const before = lastPicks[0] && lastPicks[0].card;
     step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, attribute: (before && before.attribute) || 'none' } } };
+  }
+  if (step && step.pick && step.pick.atkBelowBattled) {
+    const b = self && self.battled;
+    const room = { hostBoard: mine, guestBoard: theirs };
+    const atk = b && b.zone === 'monsters' ? currentStats(room, b.side === 'theirs' ? 'guestBoard' : 'hostBoard', b.index).atk : null;
+    step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, atkMax: atk == null ? -1 : atk - 1 } } };
   }
   // Blackwing - Silverwind: "with DEF lower than this card's ATK": this card's ATK now.
   if (step && step.pick && step.pick.belowSelf && self && self.zone === 'monsters') {

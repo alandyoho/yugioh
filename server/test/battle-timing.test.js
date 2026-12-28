@@ -428,3 +428,19 @@ test('Blackwing - Silverwind: targets with DEF lower than this card\'s ATK', asy
   const names = candidates({ mine: r.hostBoard, theirs: r.guestBoard, step, self }).map((c) => c.card.name);
   assert.deepEqual(names, ['Low']);
 });
+
+test('Black Whirlwind: a search with less ATK than the monster just Summoned', async () => {
+  const { withCount } = await import('../shared/card-actions.js');
+  const whirl = { name: 'Black Whirlwind', type: 'Continuous Spell', race: 'Continuous', id: 8801, exists: true, user: 'ann', desc: 'When a "Blackwing" monster is Normal Summoned to your field: You can add 1 "Blackwing" monster from your Deck to your hand with less ATK than that monster.' };
+  const step0 = parseActions(whirl).effects[0].steps.find((st) => st.pick && st.pick.atkBelowBattled);
+  assert.ok(step0);
+  const r = room();
+  r.hostBoard.st[1] = whirl;
+  r.hostBoard.m1[2] = mon('Blackwing - Shura the Blue Flame', 'ann', '', { atk: 1800 });
+  const deck = [mon('Blackwing - Bora the Spear', 'ann', '', { atk: 1700 }), mon('Blackwing - Gale the Whirlwind', 'ann', '', { atk: 1300 }), mon('Blackwing - Kalut the Moon Shadow', 'ann', '', { atk: 1400 })];
+  deck[0].atk = 1800;
+  const self = { side: 'mine', zone: 'spelltraps', index: 1, card: whirl, battled: { side: 'mine', zone: 'monsters', index: 2 } };
+  const step = withCount(step0, r.hostBoard, [], 0, null, { theirs: r.guestBoard, self });
+  const names = candidates({ mine: r.hostBoard, theirs: r.guestBoard, mainDeck: deck, step, self }).map((c) => c.card.name).sort();
+  assert.deepEqual(names, ['Blackwing - Gale the Whirlwind', 'Blackwing - Kalut the Moon Shadow']);
+});
