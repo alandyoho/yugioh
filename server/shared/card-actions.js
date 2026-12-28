@@ -3143,6 +3143,15 @@ function parseActionsRead(card) {
     if (coin < 0 || coin > w) { e.steps.splice(w, 1); continue; }
     e.steps = e.steps.flatMap((st, i) => (i === w ? [] : i === coin ? [{ ...st, wrong: true }] : i > coin && i < w ? [{ ...st, coinRight: true }] : i > w ? [{ ...st, coinWrong: true }] : [st]));
   }
+  // Infernal Flame Emperor: "You can banish up to 5 FIRE monsters ... Destroy a number of Spell/Trap
+  // Cards equal to the number of monsters removed for this effect." The second sentence counts what
+  // the first moved, so it's the same effect.
+  for (let i = effects.length - 1; i > 0; i--) {
+    const e = effects[i];
+    const first = e.steps[0];
+    const counted = first && ((first.pick && first.pick.n === MOVED_N) || first.n === MOVED_N);
+    if (counted && !/:/.test(e.text || '') && !e.trigger && !e.limit) { effects[i - 1].steps.push(...e.steps); effects.splice(i, 1); }
+  }
   // Die results: the steps after ⟦on 1,2⟧ (to the next mark) run only on those faces (step.ifRoll).
   for (const e of effects) {
     if (!e.steps.some((st) => st.do === 'rollIs')) continue;
