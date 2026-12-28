@@ -1075,6 +1075,16 @@ class DraggableDuelingRoomPage extends Component {
                     const side = step.who === "me" ? "mine" : "theirs"
                     const board = side === "mine" ? mine : theirs
                     const lp = Number(board.lifePoints) || 0
+                    if (step.amount === "toLeave") {
+                        // The Winged Dragon of Ra: pay down to step.keep; the card gains what was paid.
+                        const paid = Math.max(0, lp - step.keep)
+                        let changed = { ...mine, lifePoints: Math.min(lp, step.keep) }
+                        if (step.gainSelf && self && self.card) changed = { ...changed, m1: (changed.m1 || []).map((c) => (c && c.id === self.card.id ? { ...c, gained: { atk: Number((c.gained || {}).atk || 0) + paid, def: Number((c.gained || {}).def || 0) + paid } } : c)) }
+                        await this.writeBoards(changed, theirs, { mine, theirs })
+                        mine = changed
+                        done.push(`Paid ${paid} LP`)
+                        continue
+                    }
                     let amount = step.amount === "half" ? 0 : step.amount * times(step)
                     if (step.ofAll) {
                         // Time Wizard: the total ATK of the cards the last step destroyed.

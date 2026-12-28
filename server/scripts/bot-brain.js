@@ -420,6 +420,14 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       const side = step.who === 'me' ? 'mine' : 'theirs';
       const board = side === 'mine' ? mine : theirs;
       const lp = typeof board.lifePoints === 'number' ? board.lifePoints : 8000;
+      if (step.amount === 'toLeave') {
+        // Ra: pay down to step.keep; the card gains what was paid.
+        const paid = Math.max(0, lp - step.keep);
+        mine = { ...mine, lifePoints: Math.min(lp, step.keep) };
+        if (step.gainSelf && self && self.card) mine = { ...mine, m1: (mine.m1 || []).map((c) => (c && c.id === self.card.id ? { ...c, gained: { atk: Number((c.gained || {}).atk || 0) + paid, def: Number((c.gained || {}).def || 0) + paid } } : c)) };
+        done.push(step);
+        continue;
+      }
       let amount = step.amount === 'half' ? 0 : step.amount * times(step);
       if (step.ofAll) { const total = lastPicks.reduce((sum, p) => sum + (Number(p.card && p.card.atk) || 0), 0); amount = step.sign * (step.half ? Math.floor(total / 2) : total); }
       else if (step.equalTo) {
