@@ -59,3 +59,28 @@ test('equips: the equipped monster as a pick, and its position and effect rules'
   assert.ok(effectProof(mon, { boards: [mine, theirs] }));
   assert.ok(!effectProof(mon, {}));
 });
+
+test('the Charmers: control lasts while this card is face-up', async () => {
+  const { applyStep, candidates } = await import('../shared/card-actions.js');
+  const { applyControlEquips } = await import('../shared/control-equips.js');
+  const dharc = { id: 'd', name: 'Dharc the Dark Charmer', type: 'Flip Effect Monster', exists: true, user: 'a', desc: 'FLIP: Take control of 1 DARK monster your opponent controls, while this card remains face-up on the field.' };
+  const foe = { id: 'f', name: 'Foe', type: 'Effect Monster', attribute: 'DARK', exists: true, user: 'b' };
+  const empty = () => [null, null, null, null, null, null].map(() => ({ card: { exists: false } }));
+  const mine = { m1: empty(), st: empty(), hand: [], graveyard: [] };
+  const theirs = { m1: empty(), st: empty(), hand: [], graveyard: [] };
+  mine.m1[1] = dharc; theirs.m1[2] = foe;
+  const step = parseActions(dharc).effects[0].steps[0];
+  assert.equal(step.whileFaceUp, true);
+  const self = { side: 'mine', zone: 'monsters', index: 1, id: 'd', card: dharc };
+  const picks = candidates({ mine, theirs, step, self });
+  assert.equal(picks.length, 1);
+  const done = applyStep({ mine, theirs, step, picks, me: 'a', opponent: 'b', turn: 2, self });
+  const taken = done.mine.m1.find((s) => s && s.id === 'f');
+  assert.equal(taken.controlWhile, 'd');
+  const room = { host: 'a', opponent: 'b', hostBoard: done.mine, guestBoard: done.theirs };
+  assert.ok(applyControlEquips(room, room).hostBoard.m1.some((s) => s && s.id === 'f'), 'kept while Dharc is face-up');
+  const gone = { ...room, hostBoard: { ...done.mine, m1: done.mine.m1.map((s) => (s && s.id === 'd' ? { card: { exists: false } } : s)) } };
+  const back = applyControlEquips(room, gone);
+  assert.ok(!back.hostBoard.m1.some((s) => s && s.id === 'f'));
+  assert.ok(back.guestBoard.m1.some((s) => s && s.id === 'f' && s.controlWhile === undefined), 'back to its owner');
+});

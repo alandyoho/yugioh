@@ -1313,11 +1313,28 @@ function plainClause(c, target) {
     const step = clause(`take control of ${m[1]} until the End Phase`, target);
     return step && !Array.isArray(step) ? { ...step, ...(m[2] ? { noAttack: true, noTribute: true } : {}) } : null;
   }
+  // The Charmers: "take control of that target while this card is face-up on the field", "Take
+  // control of 1 DARK monster your opponent controls, while this card remains face-up on the field"
+  // (card.controlWhile: back to its owner once this card isn't face-up on that field, server rule);
+  // Dragon Manipulator: "Take control of 1 face-up Dragon-Type monster on your opponent's side of the
+  // field until the end of the End Phase" (no target).
+  if ((m = c.match(/^while this card is face-up on the field, take control of (.+)$/i))) {
+    const step = clause(`take control of ${m[1]}`, target);
+    return step && !Array.isArray(step) && step.control ? { ...step, whileFaceUp: true } : null;
+  }
   if ((m = c.match(/^take control of (.+)$/i))) {
-    const until = m[1].match(/^(.+?),? until the End Phase(?: of this turn| of your turn)?$/i);
-    const what = until ? until[1] : m[1];
-    if (!/^(?:it|that monster|that target|the target)$/i.test(what)) return null;
-    return target && target.side === 'theirs' && target.from.every((z) => z === 'monsters') ? { do: 'move', pick: { ...target, target: true }, to: 'field', control: true, position: 'keep', ...(until ? { untilEndPhase: true } : {}) } : null;
+    let what = m[1];
+    const whileUp = what.match(/^(.+?),? while this card (?:is|remains) face-up on the field$/i);
+    if (whileUp) what = whileUp[1];
+    const until = what.match(/^(.+?),? until the (?:End Phase(?: of this turn| of your turn)?|end of (?:this turn|the End Phase|the turn(?: that this card's effect is activated)?))$/i);
+    if (until) what = until[1];
+    const extra = { ...(until ? { untilEndPhase: true } : {}), ...(whileUp ? { whileFaceUp: true } : {}) };
+    if (/^(?:it|that monster|that target|the target)$/i.test(what)) {
+      return target && target.side === 'theirs' && target.from.every((z) => z === 'monsters') ? { do: 'move', pick: { ...target, target: true }, to: 'field', control: true, position: 'keep', ...extra } : null;
+    }
+    // Possessed Dark Soul: "all face-up Level 3 or lower monsters your opponent currently controls".
+    const pick = pickOf(what.replace(/\bon your opponent's side of the field$/i, 'your opponent controls').replace(/\byour opponent currently controls$/i, 'your opponent controls'));
+    return pick && pick.side === 'theirs' && pick.from.every((z) => z === 'monsters') && !pick.upTo ? { do: 'move', pick, to: 'field', control: true, position: 'keep', ...extra } : null;
   }
   // Number 9: Dyson Sphere: "this card can attack your opponent directly this turn"; Number 82:
   // "this turn, this card can attack your opponent directly, but other monsters cannot attack"
@@ -3409,7 +3426,7 @@ function describeSimple(step) {
   if (step.do === 'unionUnequip') return 'Unequip this card and Special Summon it';
   if (step.do === 'position' && step.to === 'other') return `Change the battle position of ${which} ${from}`;
   if (step.do === 'position') return `Change ${which} ${from} to ${{ set: 'face-down Defense', defense: 'Defense', attack: 'Attack', flip: 'face-up' }[step.to]} Position`;
-  if (step.control) return `Take control of ${which} ${from}${step.noAttack ? `${step.untilEndPhase ? ' until the End Phase' : ''}, but it can't attack or be Tributed` : ''}`;
+  if (step.control) return `Take control of ${which} ${from}${step.whileFaceUp ? ' while this card is face-up on the field' : ''}${step.noAttack ? `${step.untilEndPhase ? ' until the End Phase' : ''}, but it can't attack or be Tributed` : ''}`;
   if (step.to === 'hand') return step.pick.from.some((z) => z === 'monsters' || z === 'spelltraps') ? `Return ${which} ${from} to the hand` : `Add ${which} ${from} to your hand`;
   if (step.to === 'field') return `Special Summon ${which} ${from}${step.position ? ` in ${step.position === 'attack' ? 'Attack' : step.position === 'set' ? 'face-down Defense' : 'Defense'} Position` : ''}`;
   if (step.to === 'banished') return `Banish ${which} ${from}`;
@@ -4092,7 +4109,8 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       if (!zone) { result.full = true; boards[owner].graveyard.push(leaving(card)); continue; }
       if (step.control) {
         const { equippedTo, ...kept } = card;
-        boards.mine.m1[zone] = { ...kept, exists: true, user: card.user || opponent, controlTaken: true, ...(step.untilEndPhase ? { controlUntil: turn || true } : {}), ...(step.noAttack && turn ? { noAttackTurn: turn } : {}), ...(step.noTribute && turn ? { noTributeTurn: turn } : {}) };
+        const whileId = step.whileFaceUp && self && (self.id || (self.card && self.card.id));
+        boards.mine.m1[zone] = { ...kept, exists: true, user: card.user || opponent, controlTaken: true, ...(step.untilEndPhase ? { controlUntil: turn || true } : {}), ...(whileId != null ? { controlWhile: whileId } : {}), ...(step.noAttack && turn ? { noAttackTurn: turn } : {}), ...(step.noTribute && turn ? { noTributeTurn: turn } : {}) };
         result.placed.push({ index: zone, id: card.id });
         result.moved++;
         continue;
