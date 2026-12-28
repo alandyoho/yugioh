@@ -664,6 +664,11 @@ function clause(raw, target) {
   if (except) {
     c = c.slice(0, except.index).trim();
     const step = clause(c, target);
+    // A cost and a Summon (Grapha, Fallen Angel of Roses): the exception is the cost's.
+    if (Array.isArray(step)) {
+      const i = step.findIndex((st) => st && st.pick && !st.pick.self);
+      return i >= 0 ? step.map((st, j) => (j === i ? { ...st, pick: { ...st.pick, filter: { ...st.pick.filter, except: except[1] } } } : st)) : null;
+    }
     if (step && step.pick && !step.pick.self) step.pick = { ...step.pick, filter: { ...step.pick.filter, except: except[1] } };
     return step && step.pick && !step.pick.self ? step : null;
   }
@@ -935,6 +940,22 @@ function plainClause(c, target) {
     const n = NUMBERS[m[1].toLowerCase()] || Number(m[1]) || (/six/i.test(m[1]) ? 6 : 0);
     return n ? [{ do: 'uncounter', n, from: 'field', named: m[2], cost: true }, { do: 'move', pick: selfPick('this card'), to: 'field', position: null }] : null;
   }
+  // Garbage Lord: "Special Summon this card by paying 2000 Life Points".
+  if ((m = c.match(/^(?:Special Summon this card|(?:Must (?:first )?be|can only be) Special Summoned) by paying (\d+) (?:Life Points|LP)$/i))) return [{ do: 'lp', who: 'me', amount: -Number(m[1]), cost: true }, { do: 'move', pick: selfPick('this card'), to: 'field', position: null }];
+  // Fallen Angel of Roses, Grapha: "by returning 1 Plant monster you control to the hand, except X".
+  if ((m = c.match(/^(?:Special Summon this card|(?:Must (?:first )?be|can only be) Special Summoned) by returning (.+?) to the hand$/i))) {
+    const pick = pickOf(m[1], { from: ['field'], side: 'mine' });
+    return pick && pick.side === 'mine' ? [{ do: 'move', pick, to: 'hand', cost: true }, { do: 'move', pick: selfPick('this card'), to: 'field', position: null }] : null;
+  }
+  // The Familiar-Possessed monsters, Ma'at, Neos Wiseman, Beast Machine King Barbaros Ür: "by sending
+  // 1 face-up "Aussa the Earth Charmer" and 1 face-up EARTH monster you control to the GY": one of each.
+  { const pair = c.match(/^(?:Special Summon this card|(?:Must (?:first )?be|can only be) Special Summoned) by (banishing|removing from play|Tributing|sending) (1 .+?)(?: you control)? and (1 .+?)( you control| from your .+?)?(?: to the (?:GY|Graveyard))?$/i);
+    if (pair && !/^1 (?:"[^"]+",? )+$/.test(`${pair[2]} `)) {
+      const tail = pair[4] || ' you control';
+      const picks = [pair[2], pair[3]].map((p) => pickOf(`${p.replace(/ you control$/, '')}${tail}`, { from: ['field'], side: 'mine' }));
+      const verb = pair[1].toLowerCase();
+      if (picks.every((p) => p && p.side === 'mine')) return [...picks.map((pick) => ({ do: 'move', pick, to: /banish|removing/.test(verb) ? 'banished' : 'graveyard', cost: true, tribute: verb === 'tributing' })), { do: 'move', pick: selfPick('this card'), to: 'field', position: null }];
+    } }
   // "You can Special Summon this card by banishing 1 face-up Dragon monster you control",
   // "Must first be Special Summoned by Tributing 2 monsters": the cost, then the card itself.
   if ((m = c.match(/^(?:Special Summon this card|(?:Must (?:first )?be|can only be) Special Summoned|This card cannot be Special Summoned,? except) by (banishing|removing from play|Tributing|sending|discarding) (.+?)(?: to the (?:GY|Graveyard))?$/i))) {
@@ -2434,6 +2455,8 @@ function parseActionsRead(card) {
   // more than the number of heads": up to as many as the heads (the toss reports them, MOVED_N).
   text = text.replace(/\btoss a coin (\d|twice|three times)(?: times)? and destroy as many (monsters|cards) on the field as possible, but not more than the number of heads/gi,
     (all, n, what) => `toss ⟦coin:${({ twice: 2, 'three times': 3 })[n] || n}:0⟧; destroy up to ${MOVED_N} ${what} on the field`);
+  // "(from your hand or Deck)": the duel screen Summons it from the hand.
+  text = text.replace(/\(from your hand or Deck\)/gi, '(from your hand)');
   text = text.replace(/\(from your (hand|GY|Graveyard)(?: or (?:GY|Graveyard|hand))?\)/gi, (m) => ` ⟨${/hand/i.test(m) ? 'hand' : ''}${/GY|Graveyard/i.test(m) ? 'gy' : ''}⟩ `)
     .replace(/\([^)]*\)/g, ' ').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim();
   // The older wording of a trigger, with a comma ("When this card is flipped face-up, select 1 card

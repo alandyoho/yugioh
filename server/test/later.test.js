@@ -97,3 +97,18 @@ test('both-player summon and Trap limits (Power Filter, Tyrant\'s Tummyache, Dis
   assert.equal(fieldRuleProblems(with_('Monsters cannot be Special Summoned from the Graveyard.'), 'bob', { kind: 'special', card: mon(), from: 'hand' }).length, 0);
   assert.equal(fieldRuleProblems(with_('Trap Cards cannot be activated and the effects of all Trap Cards on the field are negated.'), 'bob', { kind: 'activate', card: { name: 'x', type: 'Trap Card', race: 'Normal' } }).length, 1);
 });
+
+test('Special Summon procedures: pairs, returning to the hand with an exception, paying LP', () => {
+  const aussa = parseActions({ name: 'Familiar-Possessed - Aussa', type: 'Effect Monster', desc: 'You can Special Summon this card (from your hand or Deck) by sending 1 face-up "Aussa the Earth Charmer" and 1 face-up EARTH monster you control to the GY.' });
+  const s = aussa.effects[0].steps;
+  assert.deepEqual(aussa.effects[0].from, ['hand']);
+  assert.deepEqual(s.map((x) => x.to), ['graveyard', 'graveyard', 'field']);
+  assert.equal(s[0].pick.filter.named, 'Aussa the Earth Charmer');
+  assert.equal(s[1].pick.filter.attribute, 'EARTH');
+  const grapha = parseActions({ name: 'Grapha, Dragon Lord of Dark World', type: 'Effect Monster', desc: 'You can Special Summon this card (from your Graveyard) by returning 1 "Dark World" monster you control to the hand, except "Grapha, Dragon Lord of Dark World".' });
+  const g = grapha.effects[0].steps;
+  assert.equal(g[0].to, 'hand');
+  assert.equal(g[0].pick.filter.except, 'Grapha, Dragon Lord of Dark World');
+  const lord = parseActions({ name: 'Garbage Lord', type: 'Effect Monster', desc: 'You can Special Summon this card (from your hand) by paying 2000 Life Points.' });
+  assert.deepEqual(lord.effects[0].steps[0], { do: 'lp', who: 'me', amount: -2000, cost: true });
+});
