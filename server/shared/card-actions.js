@@ -393,10 +393,15 @@ const fieldZones = (filter) => (filter.kind === 'monster' ? ['monsters'] : filte
 // duel screen and the bot give it as self.battled; candidates finds it on the field or in a GY.
 export const BATTLED = '⟦battled⟧';
 const battledPick = () => ({ battled: true, from: ['monsters'], side: 'theirs', filter: {}, n: 1, all: false, upTo: false });
+// "that monster you control", "your battling monster" in an effect used during damage calculation
+// (Hedge Guard, Shien's Squire, Number C73): your monster in the battle (self.battling).
+export const OURS = '⟦ours⟧';
+const oursPick = () => ({ battling: true, from: ['monsters'], side: 'mine', filter: {}, n: 1, all: false, upTo: false });
 // "Target the attacking monster" (Sakuretsu Armor and the like): the attack in progress (self.attacker).
 const attackerPick = () => ({ attacker: true, target: true, from: ['monsters'], side: 'theirs', filter: {}, n: 1, all: false, upTo: false });
 function pickOf(text, defaults) {
   if (String(text).trim() === BATTLED) return battledPick();
+  if (String(text).trim() === OURS) return oursPick();
   const p = place(text) || (defaults ? { ...defaults, rest: text } : null);
   if (!p) return null;
   const which = parseWhich(p.rest);
@@ -425,7 +430,7 @@ const untilOfStat = (c) => { const m = c.match(STAT_UNTIL); return m ? (/opponen
 // the amount comes from. of 'same': the card being changed (applyStep); of 'last': the card chosen
 // by the step before (withCount turns it into a number).
 //   { do: 'stats', self | pick, atk: 0, def: 0, equal: { of, stat, original, half, sign, set } }
-const untilWords = (u) => (u === 'next' ? " until the end of your opponent's turn" : u ? ' until the end of this turn' : '');
+const untilWords = (u) => (u === 'next' ? " until the end of your opponent's turn" : u === 'attack' ? ' during this damage calculation' : u ? ' until the end of this turn' : '');
 function equalStatClause(c, target) {
   // Bazoo the Soul-Eater: "banish up to 3 monsters from your Graveyard; this card gains 300 ATK for
   // each": as many as the step before moved (withCount, lastMoved).
@@ -465,6 +470,40 @@ function resolveEqual(step, card, here) {
   const { equal: _, ...rest } = step;
   if (step.equal.set) return { ...rest, set: amounts, atk: undefined, def: undefined };
   return { ...rest, atk: amounts.atk || 0, def: amounts.def || 0 };
+}
+const DC_ONLY = /,?\s*during (?:that |this )?damage calculation(?: only)?$/i;
+// A stats clause that lasts one damage calculation (the duration already taken off).
+function battleStatClause(c, target) {
+  // Number 62: Galaxy-Eyes Prime Photon Dragon: "this card gains ATK equal to the combined Ranks of
+  // all Xyz Monsters currently on the field x 200" (withCount counts them).
+  const rk = c.match(/^this card gains ATK equal to the combined Ranks of all Xyz Monsters (?:currently )?on the field x (\d+)$/i);
+  if (rk) return { do: 'stats', self: true, atk: 0, def: 0, rankSum: Number(rk[1]) };
+  const own = oursStatClause(c);
+  if (own !== undefined) return own;
+  const eq = equalStatClause(c, target);
+  if (eq !== undefined) return eq;
+  return statClause(c, target);
+}
+// Your monster in the battle (OURS): "⟦ours⟧ gains 500 ATK", "the ATK of ⟦ours⟧ becomes double its
+// original ATK" (Bujingi Crane), "halve the ATK of ⟦ours⟧" (Hedge Guard), "⟦ours⟧ gains ATK equal to
+// ⟦battled⟧'s ATK" (Number C73: equal.of 'battled', withCount).
+function oursStatClause(c) {
+  if (!c.includes(OURS)) return undefined;
+  const thisTurn = untilOfStat(c);
+  const body = c.replace(STAT_UNTIL, '').trim();
+  const pick = { ...oursPick(), filter: { kind: 'monster', faceUp: true } };
+  let m;
+  if ((m = body.match(/^⟦ours⟧ (gains?|loses?) (\d+) (ATK and DEF|ATK|DEF)$/i))) {
+    const n = Number(m[2]) * (/^lose/i.test(m[1]) ? -1 : 1);
+    return { do: 'stats', pick, atk: /ATK/.test(m[3]) ? n : 0, def: /DEF/.test(m[3]) ? n : 0, until: thisTurn };
+  }
+  if ((m = body.match(/^the (ATK|DEF) of ⟦ours⟧ becomes (double|half) its original \1$/i))) return { do: 'stats', pick, set: { [m[1].toLowerCase()]: `${m[2].toLowerCase()}Original` }, until: thisTurn };
+  if ((m = body.match(/^halve the (ATK|DEF) of ⟦ours⟧$/i))) return { do: 'stats', pick, set: { [m[1].toLowerCase()]: 'half' }, until: thisTurn };
+  if ((m = body.match(/^⟦ours⟧ gains (ATK|DEF) equal to (?:the (ATK|DEF) of ⟦battled⟧|⟦battled⟧'s (ATK|DEF))$/i))) {
+    const k = m[1].toLowerCase(), from = (m[2] || m[3]).toLowerCase();
+    return { do: 'stats', pick, atk: 0, def: 0, until: thisTurn, equal: { of: 'battled', stats: [k], from: [from], original: false, half: false, sign: 1, set: false } };
+  }
+  return null;
 }
 function statClause(c, target) {
   if (!/\b(?:ATK|DEF)\b/.test(c) || /\bfor (?:each|every)\b|equal to|damage|battle|original ATK and DEF|\bx\b/i.test(c.replace(/⟦battled⟧/g, 'it'))) return undefined;
@@ -596,6 +635,10 @@ function clause(raw, target) {
 // The value a "declare" step chose, filled in when the effect resolves (withCount).
 export const DECLARED = '⟦declared⟧';
 function plainClause(c, target) {
+  if (/^you take no battle damage from (?:that|this) battle$/i.test(c)) return { do: 'battleMod', mod: 'noDamage' };
+  if (/^you return this card to your hand$/i.test(c)) return { do: 'move', pick: selfPick('this card'), to: 'hand' };
+  if (/^(?:monsters you control|⟦ours⟧|this card) cannot be destroyed by (?:this|that) battle$/i.test(c)) return { do: 'battleMod', mod: 'safe' };
+  if (/^your opponent takes any battle damage you would have taken from (?:that|this) battle$/i.test(c)) return { do: 'battleMod', mod: 'reflect' };
   let m;
   // Red-Eyes Zombie Dragon: "Special Summon that Zombie monster" (the monster it destroyed by battle,
   // from its graveyard to your field).
@@ -644,6 +687,10 @@ function plainClause(c, target) {
     return { ...step, per };
   }
   // "inflict damage to your opponent equal to the destroyed monster's ATK" in a battle effect.
+  // Kuribon: "your opponent gains LP equal to the attacking monster's ATK".
+  if ((m = c.match(/^your opponent gains (?:LP|Life Points) equal to ⟦battled⟧'s (original )?(ATK|DEF)$/i))) {
+    return [{ do: 'choose', pick: battledPick() }, { do: 'lp', who: 'opponent', amount: 0, equalTo: m[2].toLowerCase(), original: !!m[1], sign: 1 }];
+  }
   if ((m = c.match(/^(inflict damage to your opponent|(?:you )?gain (?:LP|Life Points)) equal to ⟦battled⟧'s (original )?(ATK|DEF)(?: in the (?:GY|Graveyard)| on the field)?$/i))) {
     return [{ do: 'choose', pick: battledPick() }, { do: 'lp', who: /opponent/i.test(m[1]) ? 'opponent' : 'me', amount: 0, equalTo: m[3].toLowerCase(), original: !!m[2], sign: /gain/i.test(m[1]) ? 1 : -1 }];
   }
@@ -762,6 +809,11 @@ function plainClause(c, target) {
   // ATK/DEF changes (do: 'stats'): "this card gains 500 ATK", "it loses 1000 ATK until the end
   // of this turn", "its ATK becomes 0", "its ATK is halved", "all monsters your opponent controls
   // lose 300 ATK". Kept on the card: gained (lasting), gainedTurn and setStats (see stats.js).
+  // "..., during that damage calculation only" (Fabled Ashenveil, Number 62): until the attack is
+  // over (until 'attack': card.gainedBattle, stats.js).
+  { const dc = c.match(DC_ONLY);
+    if (dc) { const step = battleStatClause(c.replace(DC_ONLY, '').trim(), target); if (step) return { ...step, until: 'attack' }; if (step === null) return null; } }
+  { const own = oursStatClause(c); if (own !== undefined) return own; }
   const equalStep = equalStatClause(c, target);
   if (equalStep !== undefined) return equalStep;
   const statStep = statClause(c, target);
@@ -1024,6 +1076,8 @@ function plainClause(c, target) {
   // loses 500 ATK until the end of this turn" (Rocket Warrior).
   // Ehren, Lightsworn Monk: "Shuffle that monster into the Deck"; Neo-Spacian Grand Mole: "return both
   // the opponent's monster and this card to the hand".
+  // During damage calculation (Arcana Force XIV - Temperance, Shield Warrior, Number 54: Lion
+  // Heart): changes to this battle's result (do: 'battleMod', duel.pendingAttack.modifiers).
   if (/^(?:shuffle|return) ⟦battled⟧ (?:in)?to (?:the|its owner's) Deck$/i.test(c)) return { do: 'move', pick: battledPick(), to: 'deck' };
   if (/^return ⟦battled⟧ to the hand along with this card$/i.test(c)) return [{ do: 'move', pick: battledPick(), to: 'hand' }, { do: 'move', pick: selfPick('this card'), to: 'hand' }];
   if (/^(?:return|place) ⟦battled⟧ (?:to|on) the top of (?:the|its owner's) Deck$/i.test(c)) return { do: 'move', pick: battledPick(), to: 'deck', top: true };
@@ -1605,7 +1659,7 @@ export function colonTrigger(sentence) {
     .replace(/^((?:When|If) this card inflicts (?:Battle Damage|battle damage) to (?:your opponent's Life Points|your opponent)(?: (?:by|with) a direct attack| by direct attack)?), (?!you can\b)(.)/i, (all, head, c) => `${head}: ${c.toUpperCase()}`).replace(/^((?:When|If) this card is (?:destroyed|sent to the (?:GY|Graveyard))[^,:;"]*?), (?!you can\b)(?=(?:inflict|destroy|draw|special summon|add|target|select|return|send|banish|gain|place|shuffle|take|both|each|your opponent|change)\b)(.)/i, (all, head, c) => `${head}: ${c.toUpperCase()}`);
 }
 // The fields an effect keeps from triggerOf's answer.
-export const triggerFields = (when) => (when ? Object.fromEntries(Object.entries(when).filter(([k, v]) => v && ['trigger', 'watched', 'how', 'tributeRace', 'destroyedThisTurn', 'selfActivatedThisTurn', 'controlNone', 'theirTurn', 'fromField', 'cause', 'byOpponent', 'fromHand', 'fromDeck', 'direct', 'race', 'phase', 'turn', 'killed', 'battledThisTurn', 'selfNormal', 'summonedThisTurn', 'noNormal', 'attacked', 'races', 'survived', 'onMonster', 'destroyed', 'attacker', 'defense', 'foeEffect', 'dsWhen', 'dsRole', 'dsFoe', 'dsSelf'].includes(k))) : {});
+export const triggerFields = (when) => (when ? Object.fromEntries(Object.entries(when).filter(([k, v]) => v && ['trigger', 'watched', 'how', 'dcWho', 'dcRole', 'dcFilter', 'dcWouldTakeDamage', 'tributeRace', 'destroyedThisTurn', 'selfActivatedThisTurn', 'controlNone', 'theirTurn', 'fromField', 'cause', 'byOpponent', 'fromHand', 'fromDeck', 'direct', 'race', 'phase', 'turn', 'killed', 'battledThisTurn', 'selfNormal', 'summonedThisTurn', 'noNormal', 'attacked', 'races', 'survived', 'onMonster', 'destroyed', 'attacker', 'defense', 'foeEffect', 'dsWhen', 'dsRole', 'dsFoe', 'dsSelf'].includes(k))) : {});
 // "When this face-up card on the field is sent to the Graveyard (unless it was attacked while
 // face-down and destroyed by battle), you can draw 1 card" (Poison Draw Frog, Vylon Segment,
 // Castle of Dragon Souls): read as "When this card is sent from the field to the Graveyard: ...".
@@ -1675,6 +1729,50 @@ function damageStepHeads(text) {
       .replace(/\b(?:that (?:face-down |face-up |attacking |Defense Position )?monster|the attacking monster|the opponent's monster|that opponent's monster|the monster it battles)('s)?/gi, (x, poss) => `${BATTLED}${poss || ''}`)
       .replace(/\bInflict damage to your opponent equal to (⟦battled⟧)'s ATK\b/g, "Inflict damage to your opponent equal to $1's ATK")));
 }
+// During damage calculation (battle-tricks.js offers these then), as damageCalcHeads writes them:
+// "During damage calculation, if this card battles:", "..., if this card attacks:", "..., if this
+// card is attacked:", "..., if a [Beast-Warrior-Type] ["Bujin"] monster you control battles:", with
+// ⟨wouldTakeDamage⟩ for "and you would take damage" (Advanced Dark).
+const DC_HEAD = /^During damage calculation, if (this card|a (?:([\w-]+)-Type )?(?:"([^"]+)" )?monster you control) (battles|attacks|is attacked)( ⟨wouldTakeDamage⟩)?:/i;
+function damageCalcTrigger(m) {
+  const filter = m[2] || m[3] ? { ...(m[2] ? { race: m[2] } : {}), ...(m[3] ? { named: m[3] } : {}) } : null;
+  return { trigger: 'damageCalc', dcWho: /^this card/i.test(m[1]) ? 'self' : 'mine', dcRole: /^attacks$/i.test(m[4]) ? 'attacker' : /^is attacked$/i.test(m[4]) ? 'target' : 'any', dcFilter: filter, dcWouldTakeDamage: !!m[5] };
+}
+const DC_WHEN = "\\s*(?:\\((?:Quick Effect|in either player's turn)\\))?\\s*";
+function damageCalcHeads(text) {
+  const out = text
+    // Number 62, Fabled Ashenveil, Number 54: "[Once per battle, ]If this card battles [an opponent's monster], during damage calculation (Quick Effect):".
+    .replace(new RegExp(`\\b(?:Once per battle, )?[Ii]f this card battles(?: an opponent's monster)?, during damage calculation${DC_WHEN}:`, 'g'), 'During damage calculation, if this card battles:')
+    // Number C73, Brotherhood of the Fire Fist - Rhino: "If a ["Fire Fist"] monster you control battles an opponent's monster | attacks or is attacked, during damage calculation (in either player's turn):".
+    .replace(new RegExp(`\\bIf an? (?:"([^"]+)" )?monster you control (?:battles(?: an opponent's monster)?|attacks or is attacked), during damage calculation${DC_WHEN}:`, 'g'), (x, n) => `During damage calculation, if a ${n ? `"${n}" ` : ''}monster you control battles:`)
+    // Hedge Guard, Shien's Squire, Advanced Dark, Bujingi Crane.
+    .replace(/\bDuring damage calculation\s*(?:, in either player's turn|\(in either player's turn\))?\s*, (?:if|when) (an? (?:[\w-]+-Type )?(?:"[^"]+" )?monster you control) (?:battles(?: an opponent's monster)?|attacks or is attacked)( and you would take damage)?:/g,
+      (x, who, dmg) => `During damage calculation, if ${who.replace(/^an /, 'a ')} battles${dmg ? ' ⟨wouldTakeDamage⟩' : ''}:`)
+    // Shield Warrior, Arcana Force XIV - Temperance: any battle of yours.
+    .replace(/\bDuring damage calculation\s*(?:, in either player's turn|\(in either player's turn\))?\s*:/g, 'During damage calculation, if a monster you control battles:')
+    // Gem-Elephant, Kuribon.
+    .replace(/\bDuring damage calculation, if this card attacked or was attacked:/g, 'During damage calculation, if this card battles:')
+    .replace(/\bDuring damage calculation, if this card is attacked by (?:your opponent's|an opponent's) monster:/g, 'During damage calculation, if this card is attacked:')
+    // Blackwing - Jetstream the Blue Sky.
+    .replace(/\bDuring damage calculation, you can send this card from your hand to the Graveyard to prevent an? "([^"]+)" monster you control from being destroyed by this battle\./g,
+      `During damage calculation, if a "$1" monster you control battles: You can send this card from your hand to the Graveyard; ${OURS} cannot be destroyed by this battle.`);
+  // In those effects: your monster in the battle (OURS), the other one (BATTLED).
+  return out.replace(/(During damage calculation, if (this card|a [^:]*?monster you control) [^:]*:)([^.]*)/g, (all, head, who, body) => {
+    if (!DC_HEAD.test(head)) return all;
+    const mine = !/^this card/i.test(who);
+    // Kuribon: "You can activate this effect;" (no cost).
+    let b = body.replace(/^\s*You can activate this effect; (\w)/, (x, c) => ` You can ${c.toLowerCase()}`).replace(/,? once per battle(?=;)/gi, '')
+      .replace(/\bthe (ATK|DEF) of the opponent's monster it is battling\b/gi, `${BATTLED}'s $1`)
+      .replace(/\b(?:the attacking monster|the opponent's monster it is battling|the opponent's monster)('s)?/gi, (x, p) => `${BATTLED}${p || ''}`)
+      .replace(/\b(?:that monster you control|your battling monster|your attacking\/attacked monster|your monster)\b/gi, OURS)
+      // Shien's Squire: "cannot be destroyed by battle this turn" (this battle is the one that counts).
+      .replace(/\bcannot be destroyed by battle this turn\b/gi, 'cannot be destroyed by this battle')
+      .replace(/, but (⟦ours⟧|that monster)/g, ', also $1')
+      .replace(/, your opponent gains LP\b/g, ', also your opponent gains LP');
+    if (mine) b = b.replace(/\bthat monster\b/g, OURS);
+    return head + b;
+  });
+}
 export function triggerOf(sentence) {
   // "When this card is Synchro Summoned, you can ..." reads as "When this card is Synchro Summoned: ...".
   const s = colonTrigger(faceUpTrigger(unmark(sentence || '').trim().replace(/^Once per turn,\s*/i, ''))).replace(/^((?:When|If) this card [^,:;]*?), you can\s+/i, '$1: ');
@@ -1685,6 +1783,7 @@ export function triggerOf(sentence) {
   // Dragon), "Before damage calculation, if this face-up Attack Position card is attacked by an
   // opponent's monster:" (Yubel, Reflect Bounder), the standard forms damageStepHeads makes.
   { const ds = s.match(DS_HEAD); if (ds) { const t = damageStepTrigger(ds); if (t) return t; } }
+  { const dc = s.match(DC_HEAD); if (dc) return damageCalcTrigger(dc); }
   // Another monster destroyed (Torrential Reborn, Verdant Sanctuary, Domino Effect): "When a [kind
   // of] monster [you control | your opponent controls | on the field] is destroyed [by battle | by a
   // card effect] [and sent to the GY]:" (trigger otherDestroyed, offered from a face-up card on
@@ -2132,7 +2231,7 @@ function parseActionsRead(card) {
     (sentence) => (/\btarget\b(?! loses| gains)/i.test(sentence.replace(/\b(?:that|the) attack target\b/gi, '')) ? sentence : sentence
       .replace(/\b(?:the monster (?:it|this card) (?:battled|attacked)|that attack target|the attack target|that monster|that opponent's monster)\b/gi, BATTLED)));
   text = text.replace(/\bYou can pay LP so that you only have (\d+) left; this card gains ATK\/DEF equal to the amount of LP paid\./g, 'You can pay LP down to $1 and this card gains that much ATK and DEF.');
-  text = damageStepHeads(text);
+  text = damageCalcHeads(damageStepHeads(text));
   // Treeborn Frog: "...: You can Special Summon this card. You must control no Spell/Trap Cards to
   // activate and to resolve this effect.": part of the condition.
   text = text.replace(/(, if [^:]+): (You can [^.]+)\. You must control no Spell\/Trap Cards to activate and to resolve this effect\./g, '$1 and you control no Spell/Trap Cards: $2.');
@@ -2592,6 +2691,9 @@ function parseActionsRead(card) {
       // then (the duel screen), not from the Use Effect menu.
       const when = triggerOf(plain);
       const tributed = when && when.trigger === 'tributed';
+      // "This card cannot be destroyed by that battle" (Construction Train Signal Red) changes a
+      // battle's result: only in an effect used during one, never one used any time.
+      if (!when && got.some((st) => st && st.do === 'battleMod')) { left.push(plain); continue; }
       const effect = { text: unmark(sentence), steps: got, note, from: tributed ? [] : usedFrom(sentence, card), ...triggerFields(when) };
       if (/^Once per turn\b/i.test(plain)) effect.limit = { per: 'turn' };
       // Little Fairy, Constellar Kaus: "Up to twice per turn: ..." (limit.times).
@@ -2685,6 +2787,7 @@ function parseActionsRead(card) {
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 function describeWhich(pick) {
   if (pick.battled) return 'the monster it battled';
+  if (pick.battling) return 'your monster in the battle';
   if (pick.attacker) return 'the attacking monster';
   if (pick.random) return `${pick.n || 1} random card${(pick.n || 1) > 1 ? 's' : ''}`;
   const f = pick.filter;
@@ -2733,7 +2836,7 @@ function describeWhich(pick) {
 }
 const ZONE_WORDS = { deck: 'Deck', extraDeck: 'Extra Deck', hand: 'hand', graveyard: 'graveyard', banished: 'banished cards', monsters: 'field', spelltraps: 'field' };
 function describeFrom(pick) {
-  if (pick.battled || pick.attacker) return '';
+  if (pick.battled || pick.attacker || pick.battling) return '';
   if (pick.attributeOfLast) return `${describeFrom({ ...pick, attributeOfLast: false })} with the same Attribute as the sent monster`;
   // Hero Blast: after where it is.
   if (pick.atkOfLast) return `${describeFrom({ ...pick, atkOfLast: false })} with ATK up to that card's`;
@@ -2750,6 +2853,7 @@ function describeStepOnly(step) {
   if (step.do === 'protect') return `${step.pick && step.pick.self ? 'This card' : `${describeWhich(step.pick)} ${describeFrom(step.pick)}`} can't be destroyed by ${[step.battle && 'battle', step.effects && 'card effects'].filter(Boolean).join(' or ')} this turn`;
   if (step.do === 'toEndPhase') return 'It becomes the End Phase';
   if (step.do === 'skipDraw') return 'Skip your next Draw Phase';
+  if (step.do === 'battleMod') return step.mod === 'noDamage' ? 'You take no battle damage from this battle' : step.mod === 'safe' ? 'Your monsters cannot be destroyed by this battle' : 'Your opponent takes the battle damage you would have taken from this battle';
   if (step.do === 'atEnd') return step.kind === 'destroyLast' ? 'During the End Phase, destroy those monsters' : 'During the End Phase, your opponent\'s face-down Defense Position monsters are changed face-up, and they draw 1 card for each';
   if (step.do === 'summonMaterials') return `Special Summon all the monsters used for its ${step.kind === 'synchro' ? 'Synchro' : 'Fusion'} Summon, if they're all in your graveyard`;
   if (step.do === 'lockOpponent') return step.kind === 'lockedNoExtraSpecial' ? 'Your opponent cannot Special Summon from the Extra Deck this turn' : `Your opponent cannot Normal or Special Summon Level ${step.level} or higher monsters during their next turn`;
@@ -2786,9 +2890,10 @@ function describePlain(step) {
   }
   if (step.do === 'stats') {
     const whom = step.pick ? `${describeWhich(step.pick)} ${describeFrom(step.pick)}` : 'this card';
+    if (step.rankSum) return `This card: gains ${step.rankSum} ATK for each Rank of the Xyz Monsters on the field${untilWords(step.until)}`;
     if (step.equal) {
       const e = step.equal;
-      const src = `${e.half ? 'half ' : ''}${e.of === 'same' ? 'its' : "the chosen card's"} ${e.original ? 'original ' : ''}${e.from.map((k) => k.toUpperCase()).join('/')}`;
+      const src = `${e.half ? 'half ' : ''}${e.of === 'same' ? 'its' : e.of === 'battled' ? "the opponent's monster's" : "the chosen card's"} ${e.original ? 'original ' : ''}${e.from.map((k) => k.toUpperCase()).join('/')}`;
       const what = e.stats.map((k) => k.toUpperCase()).join('/');
       return `${whom.charAt(0).toUpperCase()}${whom.slice(1)}: ${e.set ? `${what} becomes equal to ${src}` : `${e.sign < 0 ? 'loses' : 'gains'} ${what} equal to ${src}`}${untilWords(step.until)}`;
     }
@@ -2807,7 +2912,7 @@ function describePlain(step) {
   if (step.do === 'choose') return `${step.reveal ? 'Reveal' : 'Choose'} ${describeWhich(step.pick)} ${describeFrom(step.pick)}`;
   if (step.do === 'lp' && step.equalTo) {
     const what = `${step.half ? 'half ' : ''}${step.original ? 'the original ' : step.half ? 'the ' : ''}${step.equalTo.toUpperCase()} of ${step.ofSelf ? 'this card' : 'the chosen card'}`;
-    if (step.who === 'opponent') return `Inflict damage to your opponent equal to ${what}`;
+    if (step.who === 'opponent') return step.sign > 0 ? `Your opponent gains LP equal to ${what}` : `Inflict damage to your opponent equal to ${what}`;
     return step.sign > 0 ? `Gain LP equal to ${what}` : `Lose LP equal to ${what}`;
   }
   if (step.per) return `${describeSimple(step)} for each ${step.per.text}`;
@@ -2900,15 +3005,15 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
   if (pick.self) return self ? [{ key: 'self', card: self.card, side: self.side, zone: self.zone, index: self.index }] : [];
   // The monster this card battled (self.battled, from findTriggers), wherever it is now; "the
   // attacking monster" (self.attacker, the attack in progress).
-  if (pick.battled || pick.attacker) {
-    const b = self && (pick.attacker ? self.attacker : self.battled);
+  if (pick.battled || pick.attacker || pick.battling) {
+    const b = self && (pick.attacker ? self.attacker : pick.battling ? self.battling : self.battled);
     if (!b) return [];
     const board = b.side === 'mine' ? mine : theirs;
     const row = b.zone === 'monsters' ? board && board.m1 : b.zone === 'graveyard' ? board && board.graveyard : null;
     const here = row && (b.zone === 'monsters' ? cardIn(row[b.index]) : row[b.index]);
     if (!here || here.id !== b.id || (b.zone === 'monsters' && !exists(here))) return [];
     if (b.zone === 'monsters' && !step.cost && isUnaffected(here, { by: source, own: board, other: b.side === 'mine' ? theirs : mine })) return [];
-    return [{ key: `${pick.attacker ? 'attacker' : 'battled'}:${b.zone}:${b.index}`, card: here, side: b.side, zone: b.zone, index: b.index }];
+    return [{ key: `${pick.attacker ? 'attacker' : pick.battling ? 'battling' : 'battled'}:${b.zone}:${b.index}`, card: here, side: b.side, zone: b.zone, index: b.index }];
   }
   // "1 random card from their hand": chosen at random.
   if (pick.random) {
@@ -3034,7 +3139,7 @@ const UNTIMED_IF = /^If (?:this card is in your (?:hand|GY|Graveyard|Spell & Tra
 // Field Barrier face-up and not negated on either field.
 export const FIELD_BARRIER = /^Field Spell Cards on the field cannot be destroyed\.?$/i;
 const FIELD_BARRIER_UP = (boards) => ['mine', 'theirs'].some((side) => ((boards[side] && boards[side].st) || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && /(?:^|\.\s+)Field Spell Cards on the field cannot be destroyed\./.test(c.desc || '')));
-export const FIELD_ONLY = ['positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
+export const FIELD_ONLY = ['gainedBattle', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
 const leaving = (card) => {
   const out = { ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 };
   delete out.equippedTo; delete out.setTurn; delete out.xyzMaterials; delete out.controlTaken; delete out.destroyedTurn;
@@ -3073,13 +3178,19 @@ const ROW = { monsters: 'm1', spelltraps: 'st' };
 // A monster after a 'stats' step: gained (lasting), gainedTurn { turn, atk, def } or setStats
 // { atk, def, turn } ("becomes"; half of its ATK now, or of its original ATK).
 // A monster's ATK or DEF as the stats steps see it (equips and field cards aside).
-const statNow = (card, k, when) => (Number(card[k]) || 0) + (Number(card.gained && card.gained[k]) || 0) + (card.gainedTurn && card.gainedTurn.turn === when ? Number(card.gainedTurn[k]) || 0 : 0) + (card.gainedNext && when != null && (card.gainedNext.turn === when || card.gainedNext.turn === when - 1) ? Number(card.gainedNext[k]) || 0 : 0);
+const statNow = (card, k, when) => (Number(card[k]) || 0) + (Number(card.gained && card.gained[k]) || 0) + (card.gainedBattle && card.gainedBattle.turn === when ? Number(card.gainedBattle[k]) || 0 : 0) + (card.gainedTurn && card.gainedTurn.turn === when ? Number(card.gainedTurn[k]) || 0 : 0) + (card.gainedNext && when != null && (card.gainedNext.turn === when || card.gainedNext.turn === when - 1) ? Number(card.gainedNext[k]) || 0 : 0);
 function changeStats(card, step, turn) {
   const when = step.until ? (turn || true) : null;
+  // "during that damage calculation only": card.gainedBattle (setStats.battle), counted while the
+  // attack is on (stats.js) and taken off when it ends (server/src/duel.js).
+  if (step.until === 'attack' && !step.set) {
+    const prev = card.gainedBattle && card.gainedBattle.turn === when ? card.gainedBattle : { turn: when, atk: 0, def: 0 };
+    return { ...card, gainedBattle: { turn: when, atk: (Number(prev.atk) || 0) + step.atk, def: (Number(prev.def) || 0) + step.def } };
+  }
   if (step.set) {
     const now = (k) => statNow(card, k, when);
     const value = (k, v) => (v === 'half' ? Math.ceil(now(k) / 2) : v === 'double' ? now(k) * 2 : v === 'halfOriginal' ? Math.ceil((Number(card[k]) || 0) / 2) : v === 'doubleOriginal' ? Math.max(0, Number(card[k]) || 0) * 2 : Number(v) || 0);
-    const set = { ...(card.setStats || {}), turn: when };
+    const set = { ...(card.setStats || {}), turn: when, ...(step.until === 'attack' ? { battle: true } : {}) };
     for (const [k, v] of Object.entries(step.set)) set[k] = value(k, v);
     return { ...card, setStats: set };
   }
@@ -3562,7 +3673,20 @@ export function needsProblem(effect, mine) {
 
 // A step whose number is "up to the number of X you control" (pick.countOf): the same step with
 // that number now (face-up cards in your Monster and Spell & Trap Zones).
-export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = null) {
+export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = null, { theirs = null, self = null } = {}) {
+  // Number 62: "ATK equal to the combined Ranks of all Xyz Monsters on the field x 200".
+  if (step && step.do === 'stats' && step.rankSum) {
+    const ranks = [mine, theirs].flatMap((b) => ((b && b.m1) || []).map(cardIn)).filter((c) => exists(c) && !c.set && /xyz/i.test(`${c.frameType || ''} ${c.type || ''}`))
+      .reduce((n, c) => n + (Number(c.rank != null ? c.rank : c.level) || 0), 0);
+    step = { ...step, rankSum: undefined, atk: ranks * step.rankSum };
+  }
+  // Number C73: "equal to the ATK of the opponent's monster it is battling" (self.battled).
+  if (step && step.do === 'stats' && step.equal && step.equal.of === 'battled') {
+    const b = self && self.battled;
+    const board = b && (b.side === 'mine' ? mine : theirs);
+    const here = b && board && board.m1 && cardIn(board.m1[b.index]);
+    step = here && here.id === b.id ? resolveEqual(step, here) : { ...step, equal: undefined, atk: 0, def: 0 };
+  }
   // "the declared Type": what the "declare" step before chose.
   if (step && step.pick && step.pick.filter && (step.pick.filter.race === DECLARED || step.pick.filter.attribute === DECLARED)) {
     const f = { ...step.pick.filter };

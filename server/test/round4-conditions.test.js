@@ -458,3 +458,66 @@ test('Suijin makes the attacking monster\'s ATK 0 for the damage calculation, on
   const attacking = { ...room, duel: { ...room.duel, pendingAttack: { by: 'bot', status: 'declared', attackerIndex: 1, attackerId: 2, targetIndex: 1, targetId: 1 } } };
   assert.equal(findBattleTricks(attacking, 'attacker').some((o) => o.trick && o.trick.zeroFoe), false, 'not when it attacks');
 });
+
+test('During damage calculation: costs from the field, hand and graveyard, and the battle results', async () => {
+  const { damageStepOptions } = await import('../shared/battle-tricks.js');
+  const { applyModifiers, battleModWrite } = await import('../shared/attack-responses.js');
+  const { currentStats } = await import('../shared/stats.js');
+  const { runEffect } = await import('../scripts/bot-brain.js');
+  const empty = () => ({ card: { exists: false } });
+  const board = (m, extra = {}) => ({ m1: [empty(), m, empty(), empty(), empty(), empty()], st: [empty(), empty(), empty(), empty(), empty(), empty(), empty()], hand: [], graveyard: [], lifePoints: 8000, ...extra });
+  const io = { take: async () => null, draw: async () => null, put: async () => {} };
+  const room = (attacker, target, hostExtra, guestExtra) => ({ host: 'yugi', opponent: 'bot', duel: { turn: 3, pendingAttack: { by: 'yugi', status: 'damageStep', attackerIndex: 1, attackerId: attacker.id, targetIndex: 1, targetId: target.id } },
+    hostBoard: board(attacker, hostExtra), guestBoard: board(target, guestExtra) });
+  const run = (r, o, mineB, theirsB, me) => runEffect({ card: o.card, effect: o.trick.effect, mine: r[mineB], theirs: r[theirsB], self: o.self, me, opponent: me === 'yugi' ? 'bot' : 'yugi', io, turn: 3 });
+  const ogre = { id: 1, name: 'Ogre', type: 'Normal Monster', race: 'Warrior', atk: 2400, def: 1000, exists: true, user: 'bot' };
+  // Number 62 attacking: detach 1, +200 ATK per Rank on the field, for this damage calculation.
+  const n62 = { id: 62, name: 'Number 62: Galaxy-Eyes Prime Photon Dragon', type: 'XYZ Monster', frameType: 'xyz', race: 'Dragon', level: 8, atk: 4000, def: 3000, exists: true, user: 'yugi', xyzMaterials: [{ id: 9, name: 'Mat', user: 'yugi' }],
+    desc: '2 Level 8 monsters\nIf this card battles, during damage calculation (Quick Effect): You can detach 1 material from this card once per battle; this card gains ATK equal to the combined Ranks of all Xyz Monsters currently on the field x 200, during that damage calculation only.' };
+  const r1 = room(n62, ogre);
+  const [o62] = damageStepOptions(r1, 'attacker');
+  assert.ok(o62, 'Number 62 is offered to the attacker');
+  const d1 = await run(r1, o62, 'hostBoard', 'guestBoard', 'yugi');
+  const after = { ...r1, hostBoard: d1.mine };
+  assert.equal(currentStats(after, 'hostBoard', 1).atk, 4000 + 8 * 200);
+  assert.equal(currentStats({ ...after, duel: { ...after.duel, pendingAttack: null } }, 'hostBoard', 1).atk, 4000, 'only during the attack');
+  // Hedge Guard in the defender's hand: halve its monster's ATK, and it isn't destroyed by this battle.
+  const hedge = { id: 70, name: 'Hedge Guard', type: 'Effect Monster', race: 'Plant', atk: 0, def: 0, user: 'bot',
+    desc: 'During damage calculation, in either player\'s turn, when a monster you control attacks or is attacked: You can send this card from your hand to the Graveyard; halve the ATK of that monster you control until the end of this turn, but that monster cannot be destroyed by this battle.' };
+  const bluey = { id: 2, name: 'Blue-Eyes White Dragon', type: 'Normal Monster', race: 'Dragon', atk: 3000, def: 2500, exists: true, user: 'yugi' };
+  const r2 = room(bluey, ogre, {}, { hand: [hedge] });
+  const oh = damageStepOptions(r2, 'defender').find((o) => o.card.name === 'Hedge Guard');
+  assert.ok(oh && oh.from === 'hand');
+  const d2 = await run(r2, oh, 'guestBoard', 'hostBoard', 'bot');
+  assert.equal(d2.mine.hand.length, 0);
+  assert.equal(d2.mine.graveyard.at(-1).name, 'Hedge Guard');
+  assert.deepEqual(d2.battleMods, ['safe']);
+  assert.equal(currentStats({ ...r2, guestBoard: d2.mine }, 'guestBoard', 1).atk, 1200);
+  const mods = battleModWrite(r2.duel, 'safe', 'bot')['duel.pendingAttack.modifiers'];
+  const res = applyModifiers({ targetDestroyed: true, attackerDestroyed: false, damageToDefender: 1800, damageToAttacker: 0 }, mods);
+  assert.equal(res.targetDestroyed, false);
+  // Shield Warrior from the graveyard; Shien's Squire only for a "Six Samurai" monster.
+  const shield = { id: 71, name: 'Shield Warrior', type: 'Effect Monster', race: 'Warrior', atk: 800, def: 1600, user: 'bot', desc: "During damage calculation, in either player's turn: You can banish this card from your Graveyard; monsters you control cannot be destroyed by this battle." };
+  const squire = { id: 72, name: "Shien's Squire", type: 'Effect Monster', race: 'Warrior', atk: 500, def: 500, user: 'bot', desc: 'During damage calculation, in either player\'s turn, if a "Six Samurai" monster you control battles: You can send this card from your hand to the Graveyard; that monster cannot be destroyed by battle this turn.' };
+  const r3 = room(bluey, ogre, {}, { hand: [squire], graveyard: [shield] });
+  const names = damageStepOptions(r3, 'defender').map((o) => `${o.card.name}@${o.from}`);
+  assert.ok(names.includes('Shield Warrior@graveyard'));
+  assert.ok(!names.some((n) => n.startsWith("Shien's Squire")), 'Ogre is not a Six Samurai monster');
+  // Number 54 (the attacker's damage goes to the defender) and the defender taking none.
+  assert.deepEqual(applyModifiers({ damageToDefender: 0, damageToAttacker: 500 }, { reflectAttacker: true }), { damageToDefender: 500, damageToAttacker: 0, gainToDefender: 0 });
+  assert.equal(applyModifiers({ damageToDefender: 600, damageToAttacker: 0 }, { noDamageDefender: true }).damageToDefender, 0);
+});
+
+test('The server takes battle-only ATK off when the attack is over', async () => {
+  const { applyDuelRules } = await import('../src/duel.js');
+  const mon = { id: 62, name: 'Number 62', atk: 4000, def: 3000, exists: true, gainedBattle: { turn: 3, atk: 1600, def: 0 }, setStats: { atk: 100, turn: 3, battle: true } };
+  const empty = () => ({ card: { exists: false } });
+  const room = (pendingAttack) => ({ host: 'yugi', opponent: 'bot', duel: { turn: 3, turnPlayer: 'yugi', phase: 'battle', pendingAttack },
+    hostBoard: { m1: [empty(), { card: mon }, empty(), empty(), empty(), empty()] }, guestBoard: { m1: [empty(), empty(), empty(), empty(), empty(), empty()] } });
+  const before = room({ by: 'yugi', attackerIndex: 1, attackerId: 62, targetIndex: null });
+  const during = applyDuelRules(before, room({ by: 'yugi', attackerIndex: 1, attackerId: 62, targetIndex: null }));
+  assert.ok(during.hostBoard.m1[1].card.gainedBattle, 'kept during the attack');
+  const after = applyDuelRules(before, room(null));
+  assert.equal(after.hostBoard.m1[1].card.gainedBattle, undefined);
+  assert.equal(after.hostBoard.m1[1].card.setStats, undefined);
+});

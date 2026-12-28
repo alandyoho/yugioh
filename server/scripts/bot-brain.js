@@ -241,12 +241,13 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
   let stopAttack = false, endBattle = false, millTheirs = 0, banishTheirs = 0, toEndPhase = false, skipDraw = false;
   const lockOpponent = [];
   const atEnd = [];
+  const battleMods = [];
   const times = (step) => (step.per ? countOf(step.per, { mine, theirs, self: self && self.card, moved: lastMoved }) : 1);
   let coinWon = null;
   let declared = null;
   for (const [stepIndex, written] of effect.steps.entries()) {
     if ((written.coinRight && coinWon === false) || (written.coinWrong && coinWon !== false)) continue;
-    const step = withCount(written, mine, lastPicks, 0, declared);
+    const step = withCount(written, mine, lastPicks, 0, declared, { theirs, self });
     // "declare 1 Type of monster": the one that most of the opponent's face-up monsters have, and
     // fewest of the bot's.
     if (step.do === 'declare') {
@@ -395,6 +396,8 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     if (step.do === 'toEndPhase') { toEndPhase = true; done.push(step); continue; }
     if (step.do === 'skipDraw') { skipDraw = true; done.push(step); continue; }
     if (step.do === 'lockOpponent') { lockOpponent.push(step); done.push(step); continue; }
+    // "you take no battle damage from that battle" (duel-bot.js writes duel.pendingAttack.modifiers).
+    if (step.do === 'battleMod') { battleMods.push(step.mod); done.push(step); continue; }
     if (step.do === 'atEnd') { atEnd.push({ kind: step.kind, ids: lastPicks.map((p) => p && p.card && p.card.id).filter((id) => id != null) }); done.push(step); continue; }
     if (step.do === 'negateAttack' || step.do === 'endBattle') {
       if (step.do === 'negateAttack') stopAttack = true; else endBattle = true;
@@ -443,6 +446,13 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       done.push(step);
       continue;
     }
+    // A step on this card alone, with nothing to pick ("this card gains 600 ATK"), as the duel screen does.
+    if (!step.pick) {
+      const r = applyStep({ mine, theirs, step, picks: [], me, opponent, turn, self });
+      mine = r.mine; theirs = r.theirs;
+      done.push(step);
+      continue;
+    }
     const options = candidates({ mine, theirs, mainDeck: decks.mainDeck || [], extraDeck: decks.extraDeck || [], step, self, source: card })
       // A monster its own text says can't be Special Summoned this way isn't brought out.
       .filter((o) => step.to !== 'field' || !summonProblems(o.card, { how: 'special', from: o.zone === 'deck' ? 'deck' : o.zone, boards: [mine, theirs] }).length)
@@ -451,7 +461,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       .filter((o) => !(step.cost && !step.tribute && o.zone === 'monsters' && o.side === 'mine' && card && o.card.id === card.id));
     if (step.do === 'choose') {
       if (!options.length) return null;
-      lastPicks = step.pick.battled ? options : pickFor({ ...step, pick: { ...step.pick, n: 1 } }, options);
+      lastPicks = step.pick.battled || step.pick.battling ? options : pickFor({ ...step, pick: { ...step.pick, n: 1 } }, options);
       done.push(step);
       continue;
     }
@@ -463,7 +473,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     // "that target" again (Forbidden Lance: "it loses 800 ATK, but is unaffected ..."): the same target pick
     // as the step before means the card already chosen.
     const again = step.pick.target && lastTargetPick === JSON.stringify(step.pick) && lastPicks.length ? options.filter((o) => lastPicks.some((l) => l.key === o.key)) : null;
-    const picks = (again && again.length ? again : step.pick.battled || step.pick.random ? options : pickFor(step, options)).map((o) => ({ ...o }));
+    const picks = (again && again.length ? again : step.pick.battled || step.pick.battling || step.pick.random ? options : pickFor(step, options)).map((o) => ({ ...o }));
     if (step.pick.target) lastTargetPick = JSON.stringify(step.pick);
     if (!picks.length) continue;
     for (const p of picks.filter((x) => x.zone === 'deck' || x.zone === 'extraDeck')) {
@@ -485,7 +495,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     for (const { side, card: back, top } of r.toDeck) if (side === 'mine') await io.put(/Fusion|Synchro|XYZ/.test(back.type || '') ? 'extraDeck' : 'mainDeck', back, top ? 'top' : 'shuffle');
     done.push(step);
   }
-  return { mine, theirs, done, drawn, drawTheirs, declaredNames, powerBond, stopAttack, endBattle, millTheirs, banishTheirs, toEndPhase, skipDraw, lockOpponent, atEnd };
+  return { mine, theirs, done, drawn, drawTheirs, declaredNames, powerBond, stopAttack, endBattle, millTheirs, banishTheirs, toEndPhase, skipDraw, lockOpponent, atEnd, battleMods };
 }
 
 // A dry run of an effect: the board's value for the bot afterwards minus before, with the Deck

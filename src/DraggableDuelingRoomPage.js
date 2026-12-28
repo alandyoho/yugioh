@@ -27,7 +27,7 @@ import { swapProblem, swappable, choiceFor } from "../server/shared/creature-swa
 import { INFERNO, isInferno, infernoProblem, faceUpMonsters, momentMonster } from "../server/shared/inferno"
 import { SPECIAL_CARDS, namedMaterials, VIRUS_TRIBUTE, virusTributes, skipsDraw, extraNormalSummon, FUTURE_FUSION, skipNextDraw } from "../server/shared/special-flips"
 import { fieldRuleProblems } from "../server/shared/field-rules"
-import { findResponses, applyResponse, applyModifiers, aimsAtAttacker, aimOf } from "../server/shared/attack-responses"
+import { findResponses, applyResponse, applyModifiers, aimsAtAttacker, aimOf, battleModWrite } from "../server/shared/attack-responses"
 import CardReveal from "./DuelingRoomPageComponents/CardReveal"
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boostTargets, canBoost, battleStats } from "../server/shared/stats"
@@ -755,7 +755,7 @@ class DraggableDuelingRoomPage extends Component {
                 // Time Wizard: only the branch the coin picked (coinRight / coinWrong).
                 if ((written.coinRight && coinWon === false) || (written.coinWrong && coinWon !== false)) continue
                 // "up to the number of HERO monsters you control": counted now.
-                let step = withCount(written, mine, lastPicks, lastMoved, declared)
+                let step = withCount(written, mine, lastPicks, lastMoved, declared, { theirs, self })
                 stepsDone = stepIndex
                 // Costs paid: the other player may now negate it (Solemn Judgment, Magic Jammer...).
                 if (!asked && !step.cost && step.do !== "lasting") {
@@ -970,7 +970,7 @@ class DraggableDuelingRoomPage extends Component {
                 if (step.do === "choose") {
                     const options = candidates({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step, self, source: card })
                     if (!options.length) throw stop(`There's nothing for "${describeStep(step)}".`)
-                    const keys = step.pick.battled ? options.map(o => o.key) : await this.pickCards({ title: card.name, question: describeStep(step), options, n: 1, upTo: false })
+                    const keys = step.pick.battled || step.pick.battling ? options.map(o => o.key) : await this.pickCards({ title: card.name, question: describeStep(step), options, n: 1, upTo: false })
                     if (!keys) throw stop(null)
                     lastPicks = options.filter(o => keys.includes(o.key))
                     done.push(`${step.reveal ? "Reveal" : "Choose"} ${lastPicks.map(p => p.card.name).join(", ")}`)
@@ -1043,6 +1043,14 @@ class DraggableDuelingRoomPage extends Component {
                         fields["duel.phase"] = "main2"
                     }
                     if (Object.keys(fields).length) await this.updateDuel(fields)
+                    done.push(describeStep(step))
+                    continue
+                }
+                // Used during damage calculation: this battle's result ("you take no battle damage
+                // from that battle": duel.pendingAttack.modifiers).
+                if (step.do === "battleMod") {
+                    const w = battleModWrite(this.roomNow().duel, step.mod, me)
+                    if (w) await this.updateDuel(w)
                     done.push(describeStep(step))
                     continue
                 }
@@ -1130,7 +1138,7 @@ class DraggableDuelingRoomPage extends Component {
                 if (step.pick.target) lastTargetPick = JSON.stringify(step.pick)
                 if (again && again.length) picks = again.map(o => ({ ...o }))
                 // The monster it battled, and random cards, aren't chosen.
-                else if (!step.pick.all && !step.pick.self && !step.pick.battled && !step.pick.random) {
+                else if (!step.pick.all && !step.pick.self && !step.pick.battled && !step.pick.battling && !step.pick.random) {
                     const keys = await this.pickCards({ title: card.name, question: describeStep(step), options, n: Math.min(step.pick.n, options.length), upTo: !!step.pick.upTo })
                     if (!keys) throw stop(null)
                     picks = options.filter(o => keys.includes(o.key)).map(o => ({ ...o }))
