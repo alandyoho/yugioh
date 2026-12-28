@@ -538,3 +538,13 @@ test('Treeborn Frog stays in the graveyard while a monster is equipped as a Spel
   const equipped = [empty(), { card: dupe }, empty(), empty(), empty(), empty(), empty()];
   assert.equal(offered(equipped), false, 'an equipped monster counts as a Spell Card');
 });
+
+test('The log names the generic Token card "a Token"', async () => {
+  const { applyDuelRules } = await import('../src/duel.js');
+  const empty = () => ({ card: { exists: false } });
+  const token = { user: 'yugi', id: 'token', desc: 'This card can be used as any Token.', exists: true };
+  const room = (m) => ({ host: 'yugi', opponent: 'bot', duel: { turn: 15, turnPlayer: 'yugi', phase: 'main1', log: [] },
+    hostBoard: { m1: [empty(), empty(), empty(), m, empty(), empty()] }, guestBoard: { m1: [empty(), empty(), empty(), empty(), empty(), empty()] } });
+  const after = applyDuelRules(room(empty()), room({ card: token }));
+  assert.ok(after.duel.log.some((l) => l.text === 'yugi summoned a Token.'), JSON.stringify(after.duel.log));
+});
