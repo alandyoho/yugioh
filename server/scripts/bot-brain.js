@@ -168,6 +168,8 @@ export function chooseFusion({ mine, extra = [], filter = {}, from = ['hand', 'm
     (mine[zone === 'banished' ? 'banishedZone' : zone] || []).forEach((c, index) => { if (c && /Monster/.test(c.type || '')) pool.push({ key: `mine:${zone}:${c.id}:${index}`, card: c, side: 'mine', zone, index, rank: 0 }); });
   }
   pool.sort((a, b) => a.rank - b.rank || atk(a.card) - atk(b.card));
+  // Gladiator Beast Tygerius, the Dustons: "cannot be used as a Fusion Material".
+  for (let i = pool.length - 1; i >= 0; i--) if (materialBlock(pool[i].card, 'fusion', null)) pool.splice(i, 1);
   const options = [];
   for (const card of extra) {
     if (!/Fusion/.test(card.type || '') || !matchesFilter(card, filter)) continue;
