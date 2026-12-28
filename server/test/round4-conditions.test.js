@@ -323,3 +323,19 @@ test('Enterblathnir banishes the top of the Deck; Gagaga Cowboy needs Defense Po
   const ra = A.parseActions({ id: 'r', name: 'The Winged Dragon of Ra', type: 'Effect Monster', race: 'Divine-Beast', desc: 'When this card is Normal Summoned: You can pay LP so that you only have 100 left; this card gains ATK/DEF equal to the amount of LP paid.' });
   assert.deepEqual(ra.effects[0].steps[0], { do: 'lp', who: 'me', amount: 'toLeave', keep: 100, gainSelf: true });
 });
+
+test('Stats from the step before: Copycat copies, Bazoo counts what it banished, through the next turn', async () => {
+  const A = await import('../shared/card-actions.js');
+  const { currentStats } = await import('../shared/stats.js');
+  const copy = A.parseActions({ id: 'c', name: 'Copycat', type: 'Effect Monster', race: 'Spellcaster', desc: "If this card is Summoned: Target 1 face-up monster your opponent controls; this card's ATK/DEF become equal to that monster's original ATK/DEF." });
+  const step = copy.effects[0].steps[1];
+  const done = A.withCount(step, {}, [{ card: { atk: 2500, def: 2100 } }]);
+  assert.deepEqual(done.set, { atk: 2500, def: 2100 });
+  const bazoo = A.parseActions({ id: 'b', name: 'Bazoo the Soul-Eater', type: 'Effect Monster', race: 'Beast', desc: "Once per turn: You can banish up to 3 monsters from your Graveyard; this card gains 300 ATK for each, until the end of your opponent's turn." });
+  const gain = A.withCount(bazoo.effects[0].steps[1], {}, [], 2);
+  assert.equal(gain.atk, 600);
+  assert.equal(gain.until, 'next');
+  const me = { id: 'b', name: 'Bazoo', type: 'Normal Monster', atk: 1600, def: 900, exists: true, gainedNext: { turn: 4, atk: 600, def: 0 } };
+  const at = (turn) => currentStats({ duel: { turn }, hostBoard: { m1: [null, me], st: [] }, guestBoard: { m1: [], st: [] } }, 'hostBoard', 1).atk;
+  assert.equal(at(4), 2200); assert.equal(at(5), 2200); assert.equal(at(6), 1600);
+});

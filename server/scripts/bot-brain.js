@@ -231,6 +231,7 @@ function pickFor(step, options) {
 // the steps done (for the log) and how many cards it drew, or null when it can't be carried out.
 export async function runEffect({ card, effect, mine, theirs, self, me, opponent, io, decks = {}, turn }) {
   let lastPicks = [];
+  let lastTargetPick = null;
   let lastMoved = 0;
   const done = [];
   let drawn = 0;
@@ -459,7 +460,11 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       continue;
     }
     if (step.cost && !step.pick.all && !step.pick.upTo && options.length < (step.pick.n || 1)) return null;
-    const picks = (step.pick.battled || step.pick.random ? options : pickFor(step, options)).map((o) => ({ ...o }));
+    // "that target" again (Forbidden Lance: "it loses 800 ATK, but is unaffected ..."): the same target pick
+    // as the step before means the card already chosen.
+    const again = step.pick.target && lastTargetPick === JSON.stringify(step.pick) && lastPicks.length ? options.filter((o) => lastPicks.some((l) => l.key === o.key)) : null;
+    const picks = (again && again.length ? again : step.pick.battled || step.pick.random ? options : pickFor(step, options)).map((o) => ({ ...o }));
+    if (step.pick.target) lastTargetPick = JSON.stringify(step.pick);
     if (!picks.length) continue;
     for (const p of picks.filter((x) => x.zone === 'deck' || x.zone === 'extraDeck')) {
       const pile = p.zone === 'deck' ? 'mainDeck' : 'extraDeck';
