@@ -802,6 +802,14 @@ function plainClause(c, target) {
   // Artifact Scythe: "Your opponent cannot Special Summon monsters from the Extra Deck for the rest
   // of this turn"; Crimson Blader: "Your opponent cannot Normal or Special Summon Level 5 or higher
   // monsters during their next turn" (duel.locks, checked by restrictions.js summonProblems).
+  // Threatening Roar, Teva: "Your opponent cannot declare an attack (this turn | during their next
+  // turn)": the 'noAttack' lock (restrictions.js attackProblems) on them.
+  if ((m = c.match(/^your opponent cannot declare an attack (this turn|for the rest of this turn|during (?:their|his\/her|his or her|your opponent's) next turn)$/i))) return { do: 'lockOpponent', kind: 'noAttack', when: /next/i.test(m[1]) ? 'theirNext' : 'thisTurn' };
+  // Waboku, Winged Kuriboh: "you take no battle damage (from your opponent's monsters) this turn" and
+  // "your monsters cannot be destroyed by battle this turn": locks on yourself (duel.locks), read when
+  // a battle resolves (restrictions.js lockModifiers).
+  if (/^(?:for the rest of this turn, you take no battle damage|you take no battle damage(?: from (?:your opponent's|battles with your opponent's) monsters)? (?:this turn|for the rest of this turn))$/i.test(c)) return { do: 'lockSelf', kind: 'noBattleDamage' };
+  if (/^(?:your monsters|monsters you control) cannot be destroyed by battle (?:this turn|for the rest of this turn)$/i.test(c)) return { do: 'lockSelf', kind: 'battleSafe' };
   if (/^your opponent cannot Special Summon(?: monsters)? from the Extra Deck(?: for the rest of (?:this|the) turn| this turn)$/i.test(c)) return { do: 'lockOpponent', kind: 'lockedNoExtraSpecial', when: 'thisTurn' };
   if ((m = c.match(/^your opponent cannot Normal or Special Summon Level (\d+) or higher monsters during their next turn$/i))) return { do: 'lockOpponent', kind: 'lockedNoHighSummon', level: Number(m[1]), when: 'theirNext' };
   if ((m = c.match(/^⟦atend:(destroyLast|eclipse)⟧$/))) return { do: 'atEnd', kind: m[1] };
@@ -1690,7 +1698,7 @@ export function effectsUsableFrom(card, zone) {
 //                tribute or any ("Normal or Special Summoned")
 //   flip         FLIP: it was turned face-up
 //   battleKill   it destroyed a monster by battle
-const DESTROYED_TRIGGER = /^(?:When|If) this card is destroyed(?: and sent to the (?:GY|Graveyard))?(?:,? (by battle|by (?:a |an opponent's |your opponent's )?card effect|by battle or card effect|by your opponent's card(?: \(either by battle or by card effect\))?|as a result of battle))?(?: and sent to the (?:GY|Graveyard))?:/i;
+const DESTROYED_TRIGGER = /^(?:When|If) this (?:face-up )?card(?: on the field| in (?:a|the|your) Monster Zone)? is destroyed(?: and sent to the (?:GY|Graveyard))?(?:,? (by battle|by (?:a |an opponent's |your opponent's )?card effect|by battle or card effect|by your opponent's card(?: \(either by battle or by card effect\))?|as a result of battle))?(?: and sent to the (?:GY|Graveyard))?:/i;
 // "When this card is destroyed by battle and sent to the Graveyard, inflict 500 damage to your
 // opponent." reads as "...Graveyard: Inflict 500 damage to your opponent."
 export function colonTrigger(sentence) {
@@ -3040,6 +3048,8 @@ function describeStepOnly(step) {
   if (step.do === 'battleMod') return step.mod === 'noDamage' ? 'You take no battle damage from this battle' : step.mod === 'safe' ? 'Your monsters cannot be destroyed by this battle' : 'Your opponent takes the battle damage you would have taken from this battle';
   if (step.do === 'atEnd') return step.kind === 'destroyLast' ? 'During the End Phase, destroy those monsters' : 'During the End Phase, your opponent\'s face-down Defense Position monsters are changed face-up, and they draw 1 card for each';
   if (step.do === 'summonMaterials') return `Special Summon all the monsters used for its ${step.kind === 'synchro' ? 'Synchro' : 'Fusion'} Summon, if they're all in your graveyard`;
+  if (step.do === 'lockSelf') return step.kind === 'battleSafe' ? 'Your monsters cannot be destroyed by battle this turn' : 'You take no battle damage this turn';
+  if (step.do === 'lockOpponent' && step.kind === 'noAttack') return `Your opponent cannot declare an attack ${step.when === 'theirNext' ? 'during their next turn' : 'this turn'}`;
   if (step.do === 'lockOpponent') return step.kind === 'lockedNoExtraSpecial' ? 'Your opponent cannot Special Summon from the Extra Deck this turn' : `Your opponent cannot Normal or Special Summon Level ${step.level} or higher monsters during their next turn`;
   if (step.do === 'comeBack') return `This card comes back to the field in ${step.position === 'defense' ? 'Defense' : 'Attack'} Position in your next Standby Phase`;
   if (step.do === 'coin') return `Toss a coin${step.times > 1 ? ` ${step.times} times` : ''} (${step.times === 1 ? 'heads' : `${step.atLeast} or more heads`} goes on)${step.result ? `: ${step.result}` : ''}`;

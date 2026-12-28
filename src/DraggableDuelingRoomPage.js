@@ -45,7 +45,7 @@ import PickCardsDialog from "./DuelingRoomPageComponents/PickCardsDialog"
 import ReplayDialog from "./DuelingRoomPageComponents/ReplayDialog"
 import StatBadge from "./DuelingRoomPageComponents/StatBadge"
 import { canAttack, resolveBattle, battleWrite } from "./utils/battle"
-import { attackProblems, attacksDirectly, phaseProblem, summonProblems, locksFromUsing, activeLocks, describeRestrictions, tributeBlock, attacksAllowed, monsterEffectsBlocked, opponentLock } from "../server/shared/restrictions"
+import { attackProblems, attacksDirectly, phaseProblem, summonProblems, locksFromUsing, activeLocks, describeRestrictions, tributeBlock, attacksAllowed, monsterEffectsBlocked, opponentLock, selfLock, lockModifiers } from "../server/shared/restrictions"
 import RestrictionTag from "./DuelingRoomPageComponents/RestrictionTag"
 import SideMenu from "./ComplexComponents/SideMenuWithButton"
 import CustomSideMenu from "./SideMenu"
@@ -1077,6 +1077,13 @@ class DraggableDuelingRoomPage extends Component {
                     const duelNow = this.state.duel
                     const opponent = this.state.opponentData && this.state.opponentData.username
                     if (duelNow && opponent) await this.updateDuel({ "duel.locks": [...(duelNow.locks || []).filter(l => l && l.turn >= duelNow.turn), opponentLock(duelNow, step, { opponent, source: card.name })] })
+                    done.push(describeStep(step))
+                    continue
+                }
+                // Waboku: a lock on yourself this turn (no battle damage, or not destroyed by battle).
+                if (step.do === "lockSelf") {
+                    const duelNow = this.state.duel
+                    if (duelNow) await this.updateDuel({ "duel.locks": [...(duelNow.locks || []).filter(l => l && l.turn >= duelNow.turn), selfLock(duelNow, step, { me, source: card.name })] })
                     done.push(describeStep(step))
                     continue
                 }
@@ -2648,7 +2655,7 @@ class DraggableDuelingRoomPage extends Component {
                     owners: { mine: pending.by, theirs: this.pendingAttackCards().defenderName },
                     attackerIndex: pending.attackerIndex,
                     targetIndex: pending.targetIndex,
-                    result: applyModifiers(resolveBattle(attacker, target, { attackerBoard: this.state[attackerBoard], defenderBoard: this.state[defenderBoard], turn: this.state.duel && this.state.duel.turn }), pending.modifiers),
+                    result: applyModifiers(resolveBattle(attacker, target, { attackerBoard: this.state[attackerBoard], defenderBoard: this.state[defenderBoard], turn: this.state.duel && this.state.duel.turn }), { ...lockModifiers(this.state.duel, { attacker: pending.by, defender: this.pendingAttackCards().defenderName }), ...(pending.modifiers || {}) }),
                 }),
                 "duel.pendingAttack": null,
                 ...(eventKind ? { "duel.event": { by: me, kind: eventKind } } : {}),

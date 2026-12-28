@@ -22,7 +22,7 @@ import { findActivationResponses, payResponse, linkFor, activationKind, unanswer
 import { lockedOut } from '../shared/lockdown.js';
 import { attackCosts, attackCostProblem, attackCostWords, attackCostTotal, lastingExtraNormal } from '../shared/lasting-rules.js';
 import { resolveUpkeep, upkeepOptions } from '../shared/upkeep.js';
-import { phaseProblem, summonProblems, monsterEffectsBlocked, opponentLock } from '../shared/restrictions.js';
+import { phaseProblem, summonProblems, monsterEffectsBlocked, opponentLock, selfLock, lockModifiers } from '../shared/restrictions.js';
 import { lockProblems, effectActions, NAME_LOCK } from '../shared/turn-locks.js';
 import { HAND_TRAPS, handTrapEffect, handTrapProblem, handTrapLock, maxxDraws } from '../shared/hand-traps.js';
 import { choiceFor, swappable } from '../shared/creature-swap.js';
@@ -773,7 +773,7 @@ async function carryOut(card, effect, self, me) {
   if (duel && r.toEndPhase && duel.turnPlayer === BOT) { fields['duel.phase'] = 'end'; fields['duel.pendingAttack'] = null; }
   if (duel && r.skipDraw) fields['duel.skipDraws'] = skipNextDraw(duel, BOT).skipDraws;
   if (duel && r.atEnd && r.atEnd.length) fields['duel.atEnd'] = [...(duel.atEnd || []).filter((x) => x && x.turn >= duel.turn), ...r.atEnd.map((x) => ({ user: BOT, turn: duel.turn, ...x, source: card.name }))];
-  if (duel && r.lockOpponent && r.lockOpponent.length) fields['duel.locks'] = [...(duel.locks || []).filter((l) => l && l.turn >= duel.turn), ...r.lockOpponent.map((st) => opponentLock(duel, st, { opponent: latest.host, source: card.name }))];
+  if (duel && ((r.lockOpponent && r.lockOpponent.length) || (r.lockSelf && r.lockSelf.length))) fields['duel.locks'] = [...(duel.locks || []).filter((l) => l && l.turn >= duel.turn), ...(r.lockOpponent || []).map((st) => opponentLock(duel, st, { opponent: latest.host, source: card.name })), ...(r.lockSelf || []).map((st) => selfLock(duel, st, { me: BOT, source: card.name }))];
   // Effects used during damage calculation: this battle's result (shared/attack-responses.js).
   if (duel && duel.pendingAttack && r.battleMods && r.battleMods.length) {
     let d = duel;
@@ -1010,7 +1010,7 @@ async function playTurn(duel) {
     for (let n = 0; n < 5 && !over() && !roomGone && latest.duel.phase === 'battle'; n++) {
       if ((latest.hostBoard.lifePoints ?? 8000) <= 0) break;
       if (await waitForTheirEffect() && latest.duel.phase !== 'battle') break;
-      const choice = chooseAttack({ me: latest.guestBoard, them: latest.hostBoard, turn: latest.duel.turn, attacked: latest.duel.attacks || [], stats: statsFn(latest) });
+      const choice = chooseAttack({ me: latest.guestBoard, them: latest.hostBoard, turn: latest.duel.turn, attacked: latest.duel.attacks || [], stats: statsFn(latest), duel: latest.duel });
       if (!choice) break;
       const a = choice.attackerIndex, t = choice.targetIndex;
       const attacker = withCurrentStats(latest, 'guestBoard', a);
@@ -1114,7 +1114,8 @@ const STOPS = (o) => o.entry.stop || o.entry.destroy || o.entry.banishAttacker |
 
 // The battle as the duel screen works it out (bot-brain.js battle: restrictions included), then
 // the modifiers from the bot's response card.
-const resolveAgainstBot = (attacker, target, modifiers, ctx) => applyModifiers(battle(attacker, target, ctx), modifiers);
+// This turn's battle locks (Waboku) join the modifiers: the host attacks, the bot defends.
+const resolveAgainstBot = (attacker, target, modifiers, ctx) => applyModifiers(battle(attacker, target, ctx), { ...lockModifiers(latest && latest.duel, { attacker: latest && latest.host, defender: BOT }), ...modifiers });
 
 async function answerAttack(pending) {
   const done = (...kinds) => ({ 'duel.pendingAttack': null, 'duel.event': kinds.map((kind) => ({ by: BOT, kind })) });
