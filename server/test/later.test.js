@@ -138,3 +138,14 @@ test('names, Types and Levels: name aliases, the Level of the card chosen before
   assert.equal(lv.levelOfLast, true);
   assert.equal(withCount(lv, {}, [{ card: { name: 'Nordic', level: 3 } }], 1).set, 3);
 });
+
+test('negating activations: Naturia\'s two Tributes, Xyz Block\'s detach from any Xyz Monster', async () => {
+  const { readActivationResponse } = await import('../shared/negation-reader.js');
+  const sun = readActivationResponse({ name: 'Naturia Sunflower', type: 'Effect Monster', desc: 'You can Tribute this card and 1 "Naturia" monster to negate the activation of an effect of an Effect Monster your opponent controls, and destroy it.' });
+  assert.equal(sun.tributeSelf, true);
+  assert.equal(sun.tribute.filter.named, 'Naturia');
+  assert.deepEqual(sun.kinds, ['monster']);
+  const block = readActivationResponse({ name: 'Xyz Block', type: 'Trap Card', race: 'Counter', desc: 'When your opponent activates a monster effect: Detach 1 Xyz Material from a monster you control; negate the activation, and if you do, destroy that monster.' });
+  assert.equal(block.detachAny, 1);
+  assert.equal(block.destroyMonster, true);
+});
