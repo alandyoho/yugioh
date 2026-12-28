@@ -399,3 +399,16 @@ test('Summon rules: Normal Set only, not from the Deck or Graveyard, and Normal 
   assert.equal(summonProblems(chameleon, { how: 'normal', boards: [r.hostBoard, r.guestBoard] }).length, 1);
   assert.equal(summonProblems(chameleon, { how: 'set', boards: [r.hostBoard, r.guestBoard] }).length, 0, 'a Set is fine');
 });
+
+test('Cloudian: "When you Normal Summon this card, place 1 Fog Counter on it for each Cloudian monster"', () => {
+  const desc = 'When you Normal Summon this card, place 1 Fog Counter on it for each "Cloudian" monster on the field.';
+  const cloud = mon('Cloudian - Altus', 'ann', desc);
+  const p = parseActions(cloud);
+  assert.equal(p.effects[0].trigger, 'summoned');
+  const step = p.effects[0].steps[0];
+  assert.equal(step.do, 'counter');
+  const r = room();
+  r.hostBoard.m1[1] = cloud; r.hostBoard.m1[2] = mon('Cloudian - Smoke Ball', 'ann'); r.guestBoard.m1[1] = mon('Cloudian - Poison Cloud', 'bob');
+  const out = applyStep({ mine: r.hostBoard, theirs: r.guestBoard, step, picks: [], me: 'ann', opponent: 'bob', self: { zone: 'monsters', index: 1 } });
+  assert.equal(out.mine.m1[1].counters, 3);
+});
