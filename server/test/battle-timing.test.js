@@ -318,3 +318,18 @@ test('A-Counters: placed by "A" Cell Breeding Device, and -300 ATK/DEF each agai
   r.hostBoard.m1[1] = mon('Plain Warrior', 'ann', '', { atk: 1800 });
   assert.equal(battleStats(r, { attackerBoard: 'hostBoard', attackerIndex: 1, defenderBoard: 'guestBoard', targetIndex: 2 }).target.atk, 2000);
 });
+
+test('Damage Step wordings: Sasuke Samurai #4, Ally of Justice Thousand Arms, Reverse Buster, Chaos Dyson Sphere', () => {
+  const read = (name, desc, type = 'Effect Monster') => parseActions({ name, type, desc }).effects.find((e) => e.trigger === 'damageStep');
+  const sasuke = read('Sasuke Samurai #4', "If this card battles a monster, toss a coin and call heads or tails before damage calculation. If you call it right, destroy the opponent's monster with this effect.");
+  assert.equal(sasuke.dsWhen, 'before');
+  assert.deepEqual(sasuke.steps.map((s) => s.do), ['coin', 'move']);
+  const ally = read('Ally of Justice Thousand Arms', 'If this card battles a non-LIGHT monster, destroy this card before damage calculation.');
+  assert.deepEqual(ally.dsFoe, { notAttribute: 'LIGHT' });
+  const buster = read('Reverse Buster', 'If this card attacked a face-down Defense Position monster, at the start of the Damage Step: You can destroy that face-down monster.');
+  assert.equal(buster.dsRole, 'attacker');
+  assert.deepEqual(buster.dsFoe, { faceDown: true, defense: true });
+  const dyson = read('Number C9: Chaos Dyson Sphere', "At the start of the Damage Step, if this card battles an opponent's monster: You can attach that monster to this card as a face-up Xyz Material.", 'XYZ Monster');
+  assert.equal(dyson.steps.at(-1).do, 'attach');
+  assert.ok(dyson.steps.at(-1).pick.battled);
+});
