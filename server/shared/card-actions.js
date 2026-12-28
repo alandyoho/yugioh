@@ -918,6 +918,15 @@ function plainClause(c, target) {
     if (!pick || !pick.all || !pick.from.every((z) => z === 'monsters')) return null;
     return { do: 'gain', stat: m[1].toLowerCase(), totalOf: m[2].toLowerCase(), pick };
   }
+  // Cyber Dragon Zwei, High Priestess of Prophecy, Spellbook of the Master: "reveal 1 Spell in your
+  // hand", "reveal 3 "Spellbook" Spells in your hand" (a cost: the cards are shown, and stay). Gallis
+  // the Star Beast, Infernity Archfiend: "reveal this card (in your hand)".
+  if ((m = c.match(/^reveal (\d|an?|one|two|three) (?:other )?(.+?) (?:in|from) your hand$/i))) {
+    const n = NUMBERS[m[1].toLowerCase()] || Number(m[1]) || 1;
+    const which = parseWhich(`1 ${m[2].replace(/s$/, '').replace(/\bSpells?$/, 'Spell').replace(/\bmonsters$/, 'monster')}`);
+    if (!which || which.all) return null;
+    return { do: 'choose', pick: { from: ['hand'], side: 'mine', filter: which.filter, n, all: false, upTo: false }, cost: true, reveal: true };
+  }
   // 'Reveal 1 "Iron Core of Koa'ki Meiru" in your hand and discard 1 "Koa'ki Meiru" monster'
   // (Core Compression): the card to reveal has to be there; then the discard.
   if ((m = c.match(/^reveal (.+?) and (discard .+)$/i))) {
@@ -2372,6 +2381,9 @@ function parseActionsRead(card) {
     (all, s, n, what, verb, it) => `${s === 'S' ? 'T' : 't'}arget ${n} ${what.replace(/ on (your opponent's|their) side of the field\b/i, ' your opponent controls').replace(/ on your side of the field\b/i, ' you control')}; ${verb} ${it === 'them' ? 'those targets' : 'that target'}`);
   // Wind-Up Soldier: "increase this card's Level by 1 and ATK by 400, until the End Phase" reads as
   // the Level change, also the ATK gain (both until the End Phase, or both lasting).
+  // Gallis the Star Beast, Infernity Archfiend: "You can reveal this card (in your hand); ...": it is
+  // shown as it's activated from the hand, so the cost changes nothing here.
+  text = text.replace(/\b(You can |you can )?reveal this card(?: in your hand)?; ([A-Za-z])/g, (all, can, ch) => `${can || ''}${ch}`);
   // Different Dimension Capsule (older wording): "Select 1 card from your Deck and remove it from play face-down."
   text = text.replace(/\bSelect (\d) card from your Deck and (?:remove it from play|banish it) face-down\./g, 'Banish $1 card from your Deck face-down.');
   // Detonate, Aslla piscu: "Destroy as many X you control as possible" is all of them. Detonate's

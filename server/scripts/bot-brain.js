@@ -471,7 +471,9 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       .filter((o) => !(step.cost && !step.tribute && o.zone === 'monsters' && o.side === 'mine' && card && o.card.id === card.id));
     if (step.do === 'choose') {
       if (!options.length) return null;
-      lastPicks = step.pick.battled || step.pick.battling ? options : pickFor({ ...step, pick: { ...step.pick, n: 1 } }, options);
+      const many = step.reveal ? (step.pick.n || 1) : 1;
+      if (options.length < many) return null;
+      lastPicks = step.pick.battled || step.pick.battling ? options : pickFor({ ...step, pick: { ...step.pick, n: many } }, options);
       done.push(step);
       continue;
     }
