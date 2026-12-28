@@ -33,7 +33,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boostTargets, canBoost, battleStats } from "../server/shared/stats"
 import { findBattleTricks, useBattleTrick, damageStepOptions, battleEffectUsedWrite } from "../server/shared/battle-tricks"
 import DamageStepDialog from "./DuelingRoomPageComponents/DamageStepDialog"
-import { needsProblem, withCount, tossFor, matchesFilter, withoutOne } from "../server/shared/card-actions"
+import { needsProblem, withCount, movedNone, tossFor, matchesFilter, withoutOne } from "../server/shared/card-actions"
 import { boardNeedsProblem, attackStepProblem, parseActions, isGemini, describeStep, candidates, unpaidTribute, tokenRoom, counterProblem, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, GIVE_UP_DRAW, banishCostProblem, lpChange, activationTimingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
 import { findTriggers } from "../server/shared/triggers"
 import { withTokenPictures, boardTokenPicture } from "./utils/tokens"
@@ -758,6 +758,8 @@ class DraggableDuelingRoomPage extends Component {
                 // "up to the number of HERO monsters you control": counted now.
                 let step = withCount(written, mine, lastPicks, lastMoved, declared, { theirs, self })
                 stepsDone = stepIndex
+                // "that many" when nothing was moved before (Brionac with no discards): nothing to do.
+                if (movedNone(step)) { lastMoved = 0; continue }
                 // Costs paid: the other player may now negate it (Solemn Judgment, Magic Jammer...).
                 if (!asked && !step.cost && step.do !== "lasting") {
                     asked = true
