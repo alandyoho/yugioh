@@ -145,9 +145,16 @@ const WORDINGS = [
   ['shieldsTypeFromTargets', /^Your opponent (?:cannot|can't) target ([A-Za-z]+)(?:-Type)? monsters with card effects$/i, (m) => m[1]],
   // Synchro Material limits: Ronintoadin; Debris Dragon ("except for the Synchro Summon of a Dragon
   // monster"); Quickdraw Synchron ("... of a monster that lists a "Synchron" Tuner as material").
-  ['noSynchroMaterial', /^(?:This card )?(?:Cannot|can't) be used as (?:a )?Synchro Material(?: Monster)?(?:, except for the Synchro Summon of (?:a|an) (?:([A-Za-z]+)(?:-Type)? monster|monster that lists (?:a|an) "([^"]+)" Tuner as material))?$/i, (m) => (m[1] ? { race: m[1] } : m[2] ? { listsTuner: m[2] } : true)],
+  // Majestic Dragon, Blackwing - Breeze: "... of a "Majestic" monster" ({ archetype }); Torapart: "...
+  // of a Warrior-Type Synchro Monster"; Blackwing - Vayu: "This face-up card on the field cannot ...".
+  ['noSynchroMaterial', /^(?:This (?:face-up )?card(?: on the field)? )?(?:Cannot|cannot|can't) be used as (?:a )?Synchro Material(?: Monster)?(?:, except for the Synchro Summon of (?:a|an) (?:([A-Za-z]+)(?:-Type)? (?:Synchro )?(?:monster|Monster)|"([^"]+)" (?:Synchro )?(?:monster|Monster)|monster that lists (?:a|an) "([^"]+)" Tuner as material))?$/i, (m) => (m[1] ? { race: m[1] } : m[2] ? { archetype: m[2] } : m[3] ? { listsTuner: m[3] } : true)],
+  // Gladiator Beast Tygerius: "This card cannot be used as a Fusion Material Monster."
+  ['noFusionMaterial', /^(?:This card )?(?:Cannot|cannot|can't) be used as (?:a )?Fusion Material(?: Monster)?$/i, () => true],
+  // The Dustons: "Cannot be used as a Fusion, Synchro, or Xyz Material for a Summon."
+  ['noAnyMaterial', /^(?:This card )?(?:Cannot|cannot|can't) be used as (?:a )?Fusion, Synchro, or Xyz Material(?: for a Summon)?$/i, () => true],
   // Vampire Duke, Garbage Lord: "..., except for the Xyz Summon of a DARK monster" ({ attribute }).
-  ['noXyzMaterial', /^(?:This card )?(?:Cannot|can't) be used as (?:an )?Xyz Material(?: for an Xyz Summon)?(?:, except for the Xyz Summon of (?:a|an) (DARK|LIGHT|EARTH|WATER|FIRE|WIND) monster)?$/i, (m) => (m[1] ? { attribute: m[1] } : true)],
+  // Heroic Challenger - Double Lance: "... of a Warrior-Type monster"; Constellar Siat: "... of a "Constellar" monster".
+  ['noXyzMaterial', /^(?:This card )?(?:Cannot|cannot|can't) be used as (?:an )?Xyz Material(?: for an Xyz Summon)?(?:, except for the Xyz Summon of (?:a|an) (?:(DARK|LIGHT|EARTH|WATER|FIRE|WIND) monster|([A-Za-z]+)(?:-Type)? monster|"([^"]+)" monster))?$/i, (m) => (m[1] ? { attribute: m[1] } : m[2] ? { race: m[2] } : m[3] ? { archetype: m[3] } : true)],
   // Arcana Force 0 - The Fool: only a card effect changes it to Defense Position.
   ['noDefenseChange', /^This card cannot be changed to Defense Position(?:, except (?:with|by) a card effect)?$/i],
   ['unaffectedBy', /^This card is unaffected by (Spell|Trap|Spell\/Trap|Spell and Trap) effects$/i, (m) => kindsOf(m[1])],
@@ -875,16 +882,23 @@ export function materialBlock(card, kind, summoning) {
   if (!card) return null;
   if (kind === 'synchro' && card.noSynchroMaterial) return `${card.name} can't be used as a Synchro Material.`;
   const r = restrictionsOf(card);
+  const word = { synchro: 'a Synchro', xyz: 'an Xyz', fusion: 'a Fusion' }[kind];
+  if (r.noAnyMaterial) return `${card.name} can't be used as ${word} Material.`;
+  if (kind === 'fusion') return r.noFusionMaterial ? `${card.name} can't be used as a Fusion Material.` : null;
+  // "except for the ... of a Warrior-Type / "Constellar" monster".
+  const only = (no) => (no.race ? (summoning && String(summoning.race || '').toLowerCase() === no.race.toLowerCase() ? null : `${card.name} can only be ${word} Material for a ${no.race} monster.`)
+    : no.archetype ? (summoning && String(summoning.name || '').includes(no.archetype) ? null : `${card.name} can only be ${word} Material for a "${no.archetype}" monster.`) : undefined);
   if (kind === 'xyz') {
     const no = r.noXyzMaterial;
     if (!no) return null;
     if (no.attribute) return summoning && summoning.attribute === no.attribute ? null : `${card.name} can only be an Xyz Material for a ${no.attribute} monster.`;
+    if (no !== true) return only(no);
     return `${card.name} can't be used as an Xyz Material.`;
   }
   const no = r.noSynchroMaterial;
   if (!no) return null;
   if (no === true) return `${card.name} can't be used as a Synchro Material.`;
-  if (no.race) return summoning && summoning.race === no.race ? null : `${card.name} can only be a Synchro Material for a ${no.race} monster.`;
+  if (no.race || no.archetype) return only(no);
   const line = String((summoning && summoning.desc) || '').split(/\r?\n/)[0];
   return new RegExp(`"[^"]*${no.listsTuner}[^"]*"`, 'i').test(line) ? null : `${card.name} can only be a Synchro Material for a monster that lists a "${no.listsTuner}" Tuner.`;
 }

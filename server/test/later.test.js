@@ -161,3 +161,14 @@ test('revealing from the hand: a cost that shows the cards (High Priestess of Pr
   const inf = parseActions({ name: 'Infernity Archfiend', type: 'Effect Monster', desc: 'When you draw this card, if you have no other cards in your hand: You can reveal this card; Special Summon this card from your hand.' });
   assert.deepEqual(inf.effects[0].steps.map((s) => s.do), ['move']);
 });
+
+test('material limits: archetypes, Types, Fusion, and the Dustons', async () => {
+  const { materialBlock } = await import('../shared/restrictions.js');
+  const t = (desc, kind, summoning) => materialBlock({ name: 'M', type: 'Effect Monster', desc }, kind, summoning);
+  assert.equal(t('Cannot be used as a Synchro Material, except for the Synchro Summon of a "Majestic" monster.', 'synchro', { name: 'Majestic Star Dragon' }), null);
+  assert.match(t('Cannot be used as a Synchro Material, except for the Synchro Summon of a "Majestic" monster.', 'synchro', { name: 'Stardust Dragon' }), /Majestic/);
+  assert.match(t('This card cannot be used as an Xyz Material, except for the Xyz Summon of a Warrior-Type monster.', 'xyz', { race: 'Dragon' }), /Warrior/);
+  assert.match(t('This card cannot be used as a Fusion Material Monster.', 'fusion', {}), /Fusion Material/);
+  assert.match(t('Cannot be used as a Fusion, Synchro, or Xyz Material for a Summon.', 'synchro', {}), /Synchro Material/);
+  assert.equal(t('Ordinary text.', 'fusion', {}), null);
+});

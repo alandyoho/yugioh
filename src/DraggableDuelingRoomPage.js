@@ -46,7 +46,7 @@ import ReplayDialog from "./DuelingRoomPageComponents/ReplayDialog"
 import StatBadge from "./DuelingRoomPageComponents/StatBadge"
 import { canAttack, resolveBattle, battleWrite } from "./utils/battle"
 import { laterEntry } from "../server/shared/later"
-import { attackProblems, attacksDirectly, phaseProblem, summonProblems, locksFromUsing, activeLocks, describeRestrictions, tributeBlock, attacksAllowed, monsterEffectsBlocked, opponentLock, selfLock, lockModifiers } from "../server/shared/restrictions"
+import { materialBlock, attackProblems, attacksDirectly, phaseProblem, summonProblems, locksFromUsing, activeLocks, describeRestrictions, tributeBlock, attacksAllowed, monsterEffectsBlocked, opponentLock, selfLock, lockModifiers } from "../server/shared/restrictions"
 import RestrictionTag from "./DuelingRoomPageComponents/RestrictionTag"
 import SideMenu from "./ComplexComponents/SideMenuWithButton"
 import CustomSideMenu from "./SideMenu"
@@ -855,7 +855,8 @@ class DraggableDuelingRoomPage extends Component {
                         done.push(`${step.materials.sameLevel ? "Tribute" : "Fusion Summon using"} ${firstPick.card.name}${step.materials.sameLevel ? " and Special Summon" : ":"} ${fusion.card.name}`)
                         continue
                     }
-                    const materials = candidates({ ...look, step: materialStep }).filter(o => !(self && o.card.id === card.id && o.zone === self.zone && o.index === self.index))
+                    // Gladiator Beast Tygerius, the Dustons: "cannot be used as a Fusion Material".
+                    const materials = candidates({ ...look, step: materialStep }).filter(o => !(self && o.card.id === card.id && o.zone === self.zone && o.index === self.index) && !materialBlock(o.card, "fusion", fusion.card))
                     if (materials.length < Math.min(2, need.count)) throw stop(`You don't have enough monsters for ${fusion.card.name}'s Fusion Materials.`)
                     const materialKeys = await this.pickCards({ title: fusion.card.name, question: `Fusion Materials: ${need.text}`, options: materials, n: need.upTo ? materials.length : Math.min(need.count, materials.length), upTo: need.upTo })
                     if (!materialKeys || !materialKeys.length) throw stop(null)
