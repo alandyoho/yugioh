@@ -494,7 +494,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     lastMoved = r.moved;
     mine = r.mine;
     theirs = r.theirs;
-    for (const { side, card: back, top } of r.toDeck) if (side === 'mine') await io.put(/Fusion|Synchro|XYZ/.test(back.type || '') ? 'extraDeck' : 'mainDeck', back, top ? 'top' : 'shuffle');
+    for (const { side, card: back, top, bottom } of r.toDeck) if (side === 'mine') await io.put(/Fusion|Synchro|XYZ/.test(back.type || '') ? 'extraDeck' : 'mainDeck', back, top ? 'top' : bottom ? 'bottom' : 'shuffle');
     done.push(step);
   }
   return { mine, theirs, done, drawn, drawTheirs, declaredNames, powerBond, stopAttack, endBattle, millTheirs, banishTheirs, toEndPhase, skipDraw, lockOpponent, lockSelf, atEnd, battleMods };

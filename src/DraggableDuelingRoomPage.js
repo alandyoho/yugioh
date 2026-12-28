@@ -1218,17 +1218,19 @@ class DraggableDuelingRoomPage extends Component {
                 const costIds = step.cost ? picks.map(p => p.card && p.card.id).filter(id => id != null) : []
                 // Trap Dustshoot: cards from their hand go back into their Deck (the server does it,
                 // server/src/rules.js applyToTheirDeck), in the same write that takes them out.
-                const fromTheirHand = r.toDeck.some(x => x.side === "theirs") ? picks.filter(p => p.side === "theirs" && p.zone === "hand").map(p => p.card.id) : []
-                const extra = { ...(costIds.length ? { "duel.missedTiming": { ids: costIds, at: Date.now() } } : {}), ...(fromTheirHand.length ? { "duel.toTheirDeck": { board: this.state.thatBoard, ids: fromTheirHand, at: Date.now() } } : {}) }
+                // Gravekeeper's Ambusher: from their graveyard (or banished cards), and to the bottom.
+                const theirPile = ["hand", "graveyard", "banished"].find(z => picks.some(p => p.side === "theirs" && p.zone === z))
+                const fromTheirHand = r.toDeck.some(x => x.side === "theirs") && theirPile ? picks.filter(p => p.side === "theirs" && p.zone === theirPile).map(p => p.card.id) : []
+                const extra = { ...(costIds.length ? { "duel.missedTiming": { ids: costIds, at: Date.now() } } : {}), ...(fromTheirHand.length ? { "duel.toTheirDeck": { board: this.state.thatBoard, ids: fromTheirHand, from: theirPile, ...(step.bottom ? { bottom: true } : {}), at: Date.now() } } : {}) }
                 await this.writeBoards(r.mine, r.theirs, { mine, theirs }, extra)
                 mine = r.mine
                 theirs = r.theirs
-                for (const { side, card: back, top } of r.toDeck) {
-                    if (side === "mine") await this.deckOp("put", { pile: /Fusion|Synchro|XYZ/.test(back.type || "") ? "extraDeck" : "mainDeck", card: back, position: top ? "top" : "shuffle" })
+                for (const { side, card: back, top, bottom } of r.toDeck) {
+                    if (side === "mine") await this.deckOp("put", { pile: /Fusion|Synchro|XYZ/.test(back.type || "") ? "extraDeck" : "mainDeck", card: back, position: top ? "top" : bottom ? "bottom" : "shuffle" })
                 }
                 if (!fromTheirHand.length && r.toDeck.some(x => x.side === "theirs")) Alert.alert(card.name, "Your opponent's cards go back into their own Deck: ask them to put them back.")
                 // Field-Commander Rahz: the card goes on top, so the Deck isn't shuffled after it.
-                if (searched && !(step.to === "deck" && step.top)) await this.deckOp("shuffle")
+                if (searched && !(step.to === "deck" && (step.top || step.bottom))) await this.deckOp("shuffle")
                 if (r.full) Alert.alert("No free Monster Zone", "The card went to the graveyard instead.")
                 done.push(describeStep(step))
             }

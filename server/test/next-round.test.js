@@ -70,7 +70,7 @@ test('Thor, Felgrand, Red-Eyes Zombie Dragon and Yubel read their effects', () =
   const yubel = parseActions({ name: 'Yubel', type: 'Effect Monster', desc: 'When this card is destroyed, except by its own effect: Its owner can Special Summon 1 "Yubel - Terror Incarnate" from their hand, Deck, or Graveyard.' });
   assert.deepEqual(yubel.left, []);
   const flip = parseActions({ name: 'X', type: 'Effect Monster', desc: 'When this card is flipped face-up: You can draw 1 card.' });
-  assert.equal(flip.effects[0].whenText, 'when this card is flipped face-up');
+  assert.equal(flip.effects[0].trigger, 'flip');
 });
 
 test('Banishing locks: Kycoo stops the opponent banishing from graveyards, not its controller', async () => {
@@ -260,7 +260,7 @@ test('older trigger wording, Silent Abyss, and the Cloudians destroyed in Defens
   const A = await import('../shared/card-actions.js');
   const { applyRoomRules } = await import('../src/rules.js');
   const flip = A.parseActions({ id: 1, name: 'Karakuri Ninja', type: 'Effect Monster', desc: 'When this card is flipped face-up, select 1 face-up monster on the field, and send it to the Graveyard.' });
-  assert.equal(flip.effects[0].whenText, 'when this card is flipped face-up');
+  assert.equal(flip.effects[0].trigger, 'flip');
   const lady = A.parseActions({ id: 2, name: 'Skull-Mark Ladybug', type: 'Effect Monster', desc: 'When this card is sent to the Graveyard, increase your Life Points by 1000 points.' });
   assert.deepEqual(lady.left, []);
   assert.equal(lady.effects[0].trigger, 'graveyard');
