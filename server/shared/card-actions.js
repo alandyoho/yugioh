@@ -504,9 +504,10 @@ function oursStatClause(c) {
   }
   if ((m = body.match(/^the (ATK|DEF) of ⟦ours⟧ becomes (double|half) its original \1$/i))) return { do: 'stats', pick, set: { [m[1].toLowerCase()]: `${m[2].toLowerCase()}Original` }, until: thisTurn };
   if ((m = body.match(/^halve the (ATK|DEF) of ⟦ours⟧$/i))) return { do: 'stats', pick, set: { [m[1].toLowerCase()]: 'half' }, until: thisTurn };
-  if ((m = body.match(/^⟦ours⟧ gains (ATK|DEF) equal to (?:the (ATK|DEF) of ⟦battled⟧|⟦battled⟧'s (ATK|DEF))$/i))) {
-    const k = m[1].toLowerCase(), from = (m[2] || m[3]).toLowerCase();
-    return { do: 'stats', pick, atk: 0, def: 0, until: thisTurn, equal: { of: 'battled', stats: [k], from: [from], original: false, half: false, sign: 1, set: false } };
+  // Half Counter: "⟦ours⟧ gains ATK equal to half the original ATK of ⟦battled⟧".
+  if ((m = body.match(/^⟦ours⟧ gains (ATK|DEF) equal to (half (?:of )?)?(?:the (original )?(ATK|DEF) of ⟦battled⟧|⟦battled⟧'s (original )?(ATK|DEF))$/i))) {
+    const k = m[1].toLowerCase(), from = (m[4] || m[6]).toLowerCase();
+    return { do: 'stats', pick, atk: 0, def: 0, until: thisTurn, equal: { of: 'battled', stats: [k], from: [from], original: !!(m[3] || m[5]), half: !!m[2], sign: 1, set: false } };
   }
   return null;
 }
@@ -1772,6 +1773,11 @@ function damageCalcTrigger(m) {
 }
 const DC_WHEN = "\\s*(?:\\((?:Quick Effect|in either player's turn)\\))?\\s*";
 function damageCalcHeads(text) {
+  // Half Counter: "During damage calculation, if a monster you control is being attacked: Target that
+  // monster you control; that target gains ATK equal to half the original ATK of the attacking
+  // monster, until the End Phase.".
+  text = text.replace(/\bDuring damage calculation, if a monster you control is being attacked: Target that monster you control; that target gains (ATK|DEF) equal to half the original ATK of the attacking monster, until the End Phase\./g,
+    `During damage calculation, if a monster you control is attacked: ${OURS} gains $1 equal to half the original ATK of ${BATTLED} until the end of this turn.`);
   const out = text
     // Number 62, Fabled Ashenveil, Number 54: "[Once per battle, ]If this card battles [an opponent's monster], during damage calculation (Quick Effect):".
     .replace(new RegExp(`\\b(?:Once per battle, )?[Ii]f this card battles(?: an opponent's monster)?, during damage calculation${DC_WHEN}:`, 'g'), 'During damage calculation, if this card battles:')
@@ -3229,7 +3235,7 @@ const UNTIMED_IF = /^If (?:this card is in your (?:hand|GY|Graveyard|Spell & Tra
 // Field Barrier face-up and not negated on either field.
 export const FIELD_BARRIER = /^Field Spell Cards on the field cannot be destroyed\.?$/i;
 const FIELD_BARRIER_UP = (boards) => ['mine', 'theirs'].some((side) => ((boards[side] && boards[side].st) || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && /(?:^|\.\s+)Field Spell Cards on the field cannot be destroyed\./.test(c.desc || '')));
-export const FIELD_ONLY = ['gainedBattle', 'aCounter', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
+export const FIELD_ONLY = ['gainedBattle', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
 const leaving = (card) => {
   const out = { ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 };
   delete out.equippedTo; delete out.setTurn; delete out.xyzMaterials; delete out.controlTaken; delete out.destroyedTurn;

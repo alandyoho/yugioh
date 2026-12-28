@@ -457,6 +457,11 @@ test('Suijin makes the attacking monster\'s ATK 0 for the damage calculation, on
   assert.equal(r.boosts[0].board, 'hostBoard');
   const attacking = { ...room, duel: { ...room.duel, pendingAttack: { by: 'bot', status: 'declared', attackerIndex: 1, attackerId: 2, targetIndex: 1, targetId: 1 } } };
   assert.equal(findBattleTricks(attacking, 'attacker').some((o) => o.trick && o.trick.zeroFoe), false, 'not when it attacks');
+  // Once while face-up: the use marks Suijin, and a later battle doesn't offer it again.
+  const row = r.writes['guestBoard.m1'];
+  assert.ok(Array.isArray(row) && row[1].usedFaceUp, 'the Monster Zone row is written with the mark');
+  const later = { ...room, guestBoard: { ...room.guestBoard, m1: row } };
+  assert.equal(findBattleTricks(later, 'defender').some((o) => o.trick && o.trick.zeroFoe), false, 'not again while face-up');
 });
 
 test('During damage calculation: costs from the field, hand and graveyard, and the battle results', async () => {
