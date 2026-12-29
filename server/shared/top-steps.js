@@ -10,6 +10,7 @@
 //                Beasts: crystal: true, a Continuous Spell while it's there)
 //   takeCard     the picked cards to your own hand, whoever owns them (Exchange)
 //   magicHats    2 Spells/Traps from your Deck and 1 monster of yours, face-down and shuffled
+import { sameCopy } from './copies.js';
 import { vacant } from './blocked-zones.js';
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
 const exists = (c) => !!(c && c.exists);
@@ -24,12 +25,12 @@ function takeOut(boards, p) {
   const b = boards[p.side];
   if (ROW[p.zone]) {
     const here = cardIn(b[ROW[p.zone]][p.index]);
-    if (!exists(here) || here.id !== p.card.id) return null;
+    if (!exists(here) || !sameCopy(here, p.card)) return null;
     b[ROW[p.zone]][p.index] = empty();
     return here;
   }
   const list = b[p.zone === 'banished' ? 'banishedZone' : p.zone] || [];
-  const i = list[p.index] && list[p.index].id === p.card.id ? p.index : list.findIndex((c) => c && c.id === p.card.id);
+  const i = list[p.index] && sameCopy(list[p.index], p.card) ? p.index : list.findIndex((c) => c && sameCopy(c, p.card));
   return i < 0 ? null : list.splice(i, 1)[0];
 }
 
@@ -44,7 +45,7 @@ export function applyTopStep({ boards, step, picks = [], me, opponent, turn, sel
     for (const p of at) {
       const row = ROW[p.zone];
       const here = row && cardIn(boards[p.side][row][p.index]);
-      if (!exists(here) || (p.card && p.card.id != null && here.id !== p.card.id)) continue;
+      if (!exists(here) || (p.card && p.card.id != null && !sameCopy(here, p.card))) continue;
       const set = {};
       for (const [k, v] of Object.entries(step.set)) set[k] = v === 'turn' ? turn || true : v === 'self' ? (self ? (self.id != null ? self.id : self.card && self.card.id) : null) : v === 'moved' ? step.movedBefore || 0 : v && typeof v === 'object' && v.plus != null ? (turn || 0) + v.plus : v;
       boards[p.side][row][p.index] = { ...here, ...set };
@@ -67,7 +68,7 @@ export function applyTopStep({ boards, step, picks = [], me, opponent, turn, sel
   if (step.do === 'copyCard') {
     const from = picks[0] && picks[0].card, row = self && ROW[self.zone];
     const here = row && cardIn(boards.mine[row][self.index]);
-    if (!from || !exists(here) || here.id !== self.id) return done();
+    if (!from || !exists(here) || !sameCopy(here, self)) return done();
     const was = here.copied || { name: here.name, desc: here.desc, turn };
     boards.mine[row][self.index] = { ...here, copied: { ...was, turn }, name: from.name, desc: from.desc || '', ...(step.atk ? { originalAtk: Math.max(0, Number(from.atk) || 0) } : {}) };
     result.moved = 1;
@@ -78,7 +79,7 @@ export function applyTopStep({ boards, step, picks = [], me, opponent, turn, sel
     // Psychic Jumper: the monster chosen before (step.with) goes instead of this card.
     const p = picks[0], ownAt = step.withLast ? (step.with && step.with.side === 'mine' ? step.with.index : -1) : self && self.index, ownId = step.withLast ? step.with && step.with.id : self && self.id, own = step.withLast || (self && self.zone === 'monsters') ? cardIn(boards.mine.m1[ownAt]) : null;
     const foe = p && p.side === 'theirs' ? cardIn(boards.theirs.m1[p.index]) : null;
-    if (!exists(own) || own.id !== ownId || !exists(foe) || foe.id !== p.card.id) return done();
+    if (!exists(own) || own.id !== ownId || !exists(foe) || !sameCopy(foe, p.card)) return done();
     const over = (c, owner) => ({ ...c, user: c.user || owner, controlTaken: true, ...(step.noPosition ? { noPositionTurn: turn || true } : {}) });
     boards.mine.m1[ownAt] = over(foe, opponent);
     boards.theirs.m1[p.index] = over(own, me);
@@ -89,7 +90,7 @@ export function applyTopStep({ boards, step, picks = [], me, opponent, turn, sel
   if (step.do === 'swapAtk') {
     const p = picks[0], w = step.with;
     const a = p && cardIn(boards[p.side].m1[p.index]), b = w && cardIn(boards[w.side].m1[w.index]);
-    if (!exists(a) || !exists(b) || a.id !== p.card.id || b.id !== w.id) return done();
+    if (!exists(a) || !exists(b) || !sameCopy(a, p.card) || !sameCopy(b, w)) return done();
     const orig = (c) => Math.max(0, Number(c.originalAtk != null ? c.originalAtk : c.atk) || 0);
     // As a difference for this turn, so anything else the monsters gained still counts.
     const gap = orig(b) - orig(a);
@@ -116,7 +117,7 @@ export function applyTopStep({ boards, step, picks = [], me, opponent, turn, sel
     boards.mine.m1[p.index] = empty();
     for (const side of ['mine', 'theirs']) boards[side].st.forEach((slot, i) => {
       const e = cardIn(slot);
-      if (exists(e) && e.equippedTo && e.equippedTo.id === here.id && e.equippedTo.index === p.index && (!boardNames || e.equippedTo.board === boardNames.mine)) boards[side].st[i] = { ...e, equippedTo: { ...e.equippedTo, index: step.zone } };
+      if (exists(e) && e.equippedTo && sameCopy(e.equippedTo, here) && e.equippedTo.index === p.index && (!boardNames || e.equippedTo.board === boardNames.mine)) boards[side].st[i] = { ...e, equippedTo: { ...e.equippedTo, index: step.zone } };
     });
     result.moved = 1;
     return done();

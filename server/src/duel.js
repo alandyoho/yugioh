@@ -32,6 +32,7 @@
 // Players write turn, turnPlayer and phase themselves (the "Next phase" button); the server
 // adds the coin toss, the log and the result.
 
+import { sameCopy } from '../shared/copies.js';
 import { hasExodia } from '../shared/special-flips.js';
 import { counterWinners } from '../shared/counters.js';
 import { topWinners } from '../shared/top-rules.js';
@@ -67,7 +68,7 @@ const present = (slot) => {
   const card = cardIn(slot);
   return card && card.exists ? named(card) : null;
 };
-const sameCard = (a, b) => a && b && a.id === b.id;
+const sameCard = (a, b) => a && b && sameCopy(a, b);
 const position = (c) => (c.defensePosition ? 'Defense Position' : 'Attack Position');
 
 function ownerOf(room, board) {

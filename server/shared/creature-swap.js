@@ -11,6 +11,7 @@
 // A swapped monster keeps its owner (card.user) and has controlTaken; card.noPositionTurn stops
 // it changing position this turn.
 
+import { sameCopy } from './copies.js';
 import { controlCanSwitch } from './restrictions.js';
 
 const SLOTS = [1, 2, 3, 4, 5];
@@ -54,7 +55,7 @@ export function applyCreatureSwap(previous, next) {
     const stuck = !controlCanSwitch(mine) ? mine : theirs;
     return { ...next, duel: { ...duel, pendingChoice: null, event: [...before, { by: p.by, kind: 'effect', name: p.name, steps: [`Control of ${stuck.name} can't switch, so nothing was switched`] }] } };
   }
-  if (!exists(mine) || mine.id !== p.mine.id || !exists(theirs) || theirs.id !== a.id) {
+  if (!exists(mine) || !sameCopy(mine, p.mine) || !exists(theirs) || !sameCopy(theirs, a)) {
     return { ...next, duel: { ...duel, pendingChoice: null, event: [...before, { by: p.by, kind: 'effect', name: p.name, steps: ["The monsters weren't there any more, so nothing was switched"] }] } };
   }
   const moved = (card, toOwner) => {

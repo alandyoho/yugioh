@@ -6,6 +6,7 @@
 //     (their graveyard, with no room);
 //   - "During each of your opponent's Standby Phases: They gain 1000 Life Points" while it's face-up.
 
+import { sameCopy, uidOf } from './copies.js';
 import { vacant } from './blocked-zones.js';
 const BOARDS = ['hostBoard', 'guestBoard'];
 const SLOTS = [1, 2, 3, 4, 5];
@@ -34,7 +35,7 @@ export function applyControlEquips(previous, next) {
       const to = exists(spell) && !spell.set && spell.equippedTo;
       if (!to || !(takesControlWhenEquipped(spell) || TAKES_BY_EFFECT.test(spell.desc || '')) || to.board === board) return;
       const monster = cardIn(out[to.board].m1 && out[to.board].m1[to.index]);
-      if (!exists(monster) || (to.id != null && monster.id !== to.id)) return;
+      if (!exists(monster) || (to.id != null && !sameCopy(monster, to))) return;
       const free = SLOTS.find((k) => vacant(out[board].m1[k]));
       if (!free) return;
       const theirs = [...out[to.board].m1];
@@ -44,7 +45,7 @@ export function applyControlEquips(previous, next) {
       mine[free] = { ...monster, controlTaken: true, controlBy: spell.id };
       set(board, 'm1', mine);
       const st = [...out[board].st];
-      st[i] = { ...spell, equippedTo: { board, index: free, id: monster.id } };
+      st[i] = { ...spell, equippedTo: { board, index: free, id: monster.id, ...uidOf(monster) } };
       set(board, 'st', st);
     });
   }
@@ -56,7 +57,7 @@ export function applyControlEquips(previous, next) {
       // The Charmers: "while this card is face-up on the field" (card.controlWhile: that card's id).
       const held = monster.controlWhile != null
         ? [...(out[board].m1 || []), ...(out[board].st || [])].some((s) => { const c = cardIn(s); return exists(c) && !c.set && c.id === monster.controlWhile; })
-        : (out[board].st || []).some((s) => { const c = cardIn(s); return exists(c) && c.id === monster.controlBy && c.equippedTo && c.equippedTo.id === monster.id; });
+        : (out[board].st || []).some((s) => { const c = cardIn(s); return exists(c) && c.id === monster.controlBy && c.equippedTo && sameCopy(c.equippedTo, monster); });
       if (held) return;
       const home = otherBoard(board);
       const m1 = [...out[board].m1];
@@ -88,7 +89,7 @@ export function applyControlEquips(previous, next) {
         if (!m) continue;
         const to = c.equippedTo;
         const target = out[to.board] && cardIn((out[to.board].m1 || [])[to.index]);
-        if (!exists(target) || (to.id !== undefined && target.id !== to.id)) continue;
+        if (!exists(target) || (to.id !== undefined && !sameCopy(target, to))) continue;
         out = { ...out, [to.board]: { ...out[to.board], lifePoints: Math.max(0, (Number(out[to.board].lifePoints) || 0) - Number(m[1])) } };
       }
     }

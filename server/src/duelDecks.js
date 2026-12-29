@@ -9,6 +9,7 @@
 // once per duel (room.duel.startedAt), not each time the duel screen opens.
 
 import { noteDrew } from '../shared/drew.js';
+import { stampCards, copyIndex } from '../shared/copies.js';
 import { deckProblems, LIST_NAME } from '../shared/banlist.js';
 import { virusHits, skipsDraw } from '../shared/special-flips.js';
 
@@ -18,7 +19,8 @@ const MAX_TAKE = 60;
 
 const deckId = (host, username) => `${host}~${username}`;
 const boardOf = (room, username) => (room.host === username ? 'hostBoard' : room.opponent === username ? 'guestBoard' : null);
-const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+// By name, then uid: copies of a card must not show which of them is nearer the top.
+export const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : (a.uid || '') < (b.uid || '') ? -1 : (a.uid || '') > (b.uid || '') ? 1 : 0);
 const offField = ({ originalAtk, levelWas, exchanged, sentBy, addedFrom, materialFor, ...card }) => ({ ...card, ...(levelWas != null ? { level: levelWas } : {}), exists: false, set: false, defensePosition: false, highlighted: false });
 
 export function shuffle(cards, random = Math.random) {
@@ -93,8 +95,8 @@ export function applyDeckRequest({ room, stored, username, request, loadDeck, ra
     // Only a deck that follows the rules is dealt (a duel already under way keeps its Deck, above).
     const problems = rules(saved);
     if (problems.length) throw new DeckError(422, `"${request.deck}" can't be used under the ${LIST_NAME}. ${problems.join(' ')}`);
-    let mainDeck = shuffle(expand(saved.mainDeck, username), random);
-    let extraDeck = expand(saved.extraDeck, username).sort(byName);
+    let mainDeck = shuffle(stampCards(expand(saved.mainDeck, username)), random);
+    let extraDeck = stampCards(expand(saved.extraDeck, username)).sort(byName);
     const inPlay = cardsInPlay(room, board, username);
     if (inPlay.length) {
       // A duel that began before the server kept Decks: this player already has cards out, so
@@ -174,7 +176,7 @@ export function applyDeckRequest({ room, stored, username, request, loadDeck, ra
       case 'take': {
         // A card leaves the Deck or Extra Deck by the player's own move (to the field, say).
         const pile = request.pile === 'extraDeck' ? 'extraDeck' : 'mainDeck';
-        const i = stored[pile].findIndex((c) => c.id === request.id);
+        const i = copyIndex(stored[pile], request);
         result.card = i >= 0 ? stored[pile].splice(i, 1)[0] : null;
         break;
       }
@@ -195,6 +197,8 @@ export function applyDeckRequest({ room, stored, username, request, loadDeck, ra
         throw new DeckError(400, `Unknown Deck request "${op}"`);
     }
   }
+  // A Deck dealt before cards had a uid, or a card put back without one.
+  stored = { ...stored, mainDeck: stampCards(stored.mainDeck), extraDeck: stampCards(stored.extraDeck) };
   room[board] = { ...room[board], deckCount: stored.mainDeck.length, extraDeckCount: stored.extraDeck.length };
   result.mainDeck = [...stored.mainDeck].sort(byName);
   // The Deck as it will be drawn (the first card is the next draw), only when asked for.

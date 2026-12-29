@@ -20,6 +20,7 @@
 // pick (request.theirs: { index, id }), which they make on their screen (duel.pendingChoice, kind
 // 'infernoPick'), or the bot does.
 
+import { sameCopy } from './copies.js';
 import { currentStats } from './stats.js';
 
 export const INFERNO = 'Inferno Reckless Summon';
@@ -46,7 +47,7 @@ function fingerprint(room) {
 function arrived(before, after, board) {
   const was = ((before && before[board] && before[board].m1) || []).map(on);
   return ((after && after[board] && after[board].m1) || []).map((slot, index) => ({ index, card: on(slot) }))
-    .filter(({ card, index }) => card && !(was[index] && was[index].id === card.id));
+    .filter(({ card, index }) => card && !(was[index] && sameCopy(was[index], card)));
 }
 
 // The server rule.
@@ -64,7 +65,7 @@ export function applySummonMoment(previous, next) {
   }
   if (moment === was && was && !was.claimed) {
     const claim = ((next[was.board] && next[was.board].st) || []).map(on).find((c) => isInferno(c) && !c.set
-      && !((previous[was.board] && previous[was.board].st) || []).map(on).some((p) => p && p.id === c.id && !p.set));
+      && !((previous[was.board] && previous[was.board].st) || []).map(on).some((p) => p && sameCopy(p, c) && !p.set));
     if (claim && was.turn === duel.turn) moment = { ...was, claimed: claim.id };
     else if (fingerprint(next) !== was.print) moment = null;
   } else if (moment === was && was && was.claimed) {
@@ -80,7 +81,7 @@ export function momentMonster(room, board) {
   const m = room && room.duel && room.duel.summonMoment;
   if (!m || m.board !== board || m.turn !== room.duel.turn) return null;
   const card = on(((room[board] || {}).m1 || [])[m.index]);
-  return card && card.id === m.id ? { index: m.index, card } : null;
+  return card && sameCopy(card, m) ? { index: m.index, card } : null;
 }
 
 // Your opponent's face-up monsters: [{ index, card }].

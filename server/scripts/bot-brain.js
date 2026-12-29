@@ -10,6 +10,7 @@
 //     the board is clearly better for it afterwards (valueOf)
 //   - it doesn't look at your face-down cards: a face-down monster is attacked only by a
 //     monster with 1500 or more ATK
+import { sameCopy } from '../shared/copies.js';
 import { mustAttack } from '../shared/forced-attacks.js';
 import { vacant } from '../shared/blocked-zones.js';
 import { BECAME } from '../shared/activation-responses.js';
@@ -432,7 +433,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       const summoned = applyStep({ mine: sent.mine, theirs: sent.theirs, step: { do: 'move', pick: { from: ['extraDeck'], side: 'mine', filter: step.filter, n: 1 }, to: 'field' }, picks: [{ key: 'fusion', card: taken, side: 'mine', zone: 'taken', index: 0 }], me, opponent, position: 'attack', turn, self });
       mine = summoned.mine;
       theirs = summoned.theirs;
-      if (decks.extraDeck) decks.extraDeck = decks.extraDeck.filter((c, i) => i !== decks.extraDeck.findIndex((x) => x.id === taken.id));
+      if (decks.extraDeck) decks.extraDeck = decks.extraDeck.filter((c, i) => i !== decks.extraDeck.findIndex((x) => sameCopy(x, taken)));
       done.push(step);
       continue;
     }
@@ -455,7 +456,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
         picks: [{ key: 'fusion', card: bonded, side: 'mine', zone: 'taken', index: 0 }], me, opponent, position: atk(taken) >= strongest ? 'attack' : 'defense', turn, self });
       mine = summoned.mine;
       theirs = summoned.theirs;
-      if (decks.extraDeck) decks.extraDeck = decks.extraDeck.filter((c, i) => i !== decks.extraDeck.findIndex((x) => x.id === taken.id));
+      if (decks.extraDeck) decks.extraDeck = decks.extraDeck.filter((c, i) => i !== decks.extraDeck.findIndex((x) => sameCopy(x, taken)));
       done.push(step);
       continue;
     }
@@ -490,7 +491,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     if (step.do === 'summonMaterials') {
       const back = lastPicks[0] && lastPicks[0].card;
       const used = (back && back.materialsUsed) || [];
-      const where = used.map((u) => (mine.graveyard || []).findIndex((c) => c && c.id === u.id));
+      const where = used.map((u) => (mine.graveyard || []).findIndex((c) => c && sameCopy(c, u)));
       const free = SLOTS.filter((i) => vacant(mine.m1[i])).length;
       if (!used.length || where.some((i) => i < 0) || free < used.length) continue;
       const picks = where.map((i) => ({ key: `mine:graveyard:${mine.graveyard[i].id}:${i}`, card: mine.graveyard[i], side: 'mine', zone: 'graveyard', index: i }));
@@ -562,7 +563,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
         // Ra: pay down to step.keep; the card gains what was paid.
         const paid = Math.max(0, lp - step.keep);
         mine = { ...mine, lifePoints: Math.min(lp, step.keep) };
-        if (step.gainSelf && self && self.card) mine = { ...mine, m1: (mine.m1 || []).map((c) => (c && c.id === self.card.id ? { ...c, gained: { atk: Number((c.gained || {}).atk || 0) + paid, def: Number((c.gained || {}).def || 0) + paid } } : c)) };
+        if (step.gainSelf && self && self.card) mine = { ...mine, m1: (mine.m1 || []).map((c) => (c && sameCopy(c, self.card) ? { ...c, gained: { atk: Number((c.gained || {}).atk || 0) + paid, def: Number((c.gained || {}).def || 0) + paid } } : c)) };
         done.push(step);
         continue;
       }
@@ -592,7 +593,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       .filter((o) => step.to !== 'field' || !summonProblems(o.card, { how: 'special', from: o.zone === 'deck' ? 'deck' : o.zone, boards: [mine, theirs] }).length)
       // The bot never pays a cost with the monster using the effect (only a player chooses to,
       // as with Swap Frog).
-      .filter((o) => !(step.cost && !step.tribute && o.zone === 'monsters' && o.side === 'mine' && card && o.card.id === card.id));
+      .filter((o) => !(step.cost && !step.tribute && o.zone === 'monsters' && o.side === 'mine' && card && sameCopy(o.card, card)));
     // Fengsheng Mirror: "Look at your opponent's hand": nothing to change.
     if (step.do === 'look') { done.push(step); continue; }
     if (step.do === 'choose') {
@@ -629,7 +630,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     if (!picks.length) continue;
     // Shift, Fairy's Hand Mirror: you choose the new target of the bot's effect.
     if (retarget && step.pick.target && picks.length === 1 && ['monsters', 'spelltraps'].includes(picks[0].zone)) {
-      const others = options.filter((o) => o.key !== picks[0].key && ['monsters', 'spelltraps'].includes(o.zone) && (retarget.where !== 'own' || o.side === 'theirs') && (retarget.where !== 'self' || o.card.id === retarget.id));
+      const others = options.filter((o) => o.key !== picks[0].key && ['monsters', 'spelltraps'].includes(o.zone) && (retarget.where !== 'own' || o.side === 'theirs') && (retarget.where !== 'self' || sameCopy(o.card, retarget)));
       if (others.length) {
         const chosen = others.length === 1 || !io.theirField ? [0] : (await io.theirField(others, 1, retarget.name, `as the new target of ${card.name}`)) || [];
         picks = [{ ...(others[chosen[0] ?? Math.floor(Math.random() * others.length)] || others[0]) }];
@@ -666,7 +667,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
 export async function planEffect({ card, effect, mine, theirs, self, me, opponent, mainDeck = [], extraDeck = [] }) {
   const decks = { mainDeck: [...mainDeck], extraDeck: [...extraDeck] };
   const io = {
-    take: async (pile, c) => { const i = decks[pile].findIndex((x) => x.id === c.id); if (i < 0) return null; const [got] = decks[pile].splice(i, 1); return got; },
+    take: async (pile, c) => { const i = decks[pile].findIndex((x) => sameCopy(x, c)); if (i < 0) return null; const [got] = decks[pile].splice(i, 1); return got; },
     draw: async () => (decks.mainDeck.length ? { ...decks.mainDeck.shift(), unknown: true } : null),
     put: async () => {},
   };
@@ -783,7 +784,7 @@ export function chooseRitual({ me, deck = [] }) {
     }
     if (!fromDeck.length) {
       const pool = [
-        ...hand.map((card, index) => ({ from: 'hand', index, card })).filter((o) => o.card.id !== monster.id && o.card.id !== spell.card.id && /Monster/.test(o.card.type || '') && levelOf(o.card) > 0),
+        ...hand.map((card, index) => ({ from: 'hand', index, card })).filter((o) => !sameCopy(o.card, monster) && !sameCopy(o.card, spell.card) && /Monster/.test(o.card.type || '') && levelOf(o.card) > 0),
         ...SLOTS.map((index) => ({ from: 'monsters', index, card: me.m1[index] })).filter((o) => o.card && o.card.exists && !o.card.isToken && levelOf(o.card) > 0),
       ].filter((o) => !tributeBlock(o.card, 'ritual'));
       tributes = pick(pool);

@@ -14,6 +14,7 @@
 //
 //   duel.did  { turn, [username]: { specials: [card], normal, summoned, battle, specialEvents, deckAdds, activated: [id] } }
 
+import { sameCopy, copyKey } from './copies.js';
 import { simpleLockProblems } from './simple-rules.js';
 import { fieldRuleProblems } from './field-rules.js';
 import { lastingLockProblems } from './lasting-rules.js';
@@ -102,11 +103,11 @@ export function locksFor(duel, user) {
 }
 // Whether an activation is "on the field": a Spell or Trap Card, or an effect of a card in a
 // Monster or Spell & Trap Zone (not one used from the hand or graveyard).
-const inGraveNow = (room, card, action) => (action.zone ? action.zone === 'graveyard' : ['hostBoard', 'guestBoard'].some((b) => ((room[b] && room[b].graveyard) || []).some((c) => c && c.id === card.id)) && !onFieldNow(room, card, action));
+const inGraveNow = (room, card, action) => (action.zone ? action.zone === 'graveyard' : ['hostBoard', 'guestBoard'].some((b) => ((room[b] && room[b].graveyard) || []).some((c) => c && sameCopy(c, card))) && !onFieldNow(room, card, action));
 function onFieldNow(room, card, action) {
   if (/Spell|Trap/.test(card.type || '') && !/Monster/.test(card.type || '') && !(action.effect && effectZone(action.effect))) return true;
   if (action.effect && effectZone(action.effect)) return false;
-  return BOARDS.some((b) => ['m1', 'st'].some((row) => ((room[b] || {})[row] || []).map(on).some((c) => c && c.id === card.id)));
+  return BOARDS.some((b) => ['m1', 'st'].some((row) => ((room[b] || {})[row] || []).map(on).some((c) => c && sameCopy(c, card))));
 }
 const raiOh = (room) => BOARDS.some((b) => ((room[b] || {}).m1 || []).map(on).some((c) => c && !c.set && !c.negated && c.name === 'Thunder King Rai-Oh'));
 const didOf = (duel, user) => (duel && duel.did && duel.did.turn === duel.turn && duel.did[user]) || {};
@@ -242,7 +243,7 @@ export function applyTurnRecord(previous, next) {
     lockFrom(card, user, 'activate');
     for (const [kind, key] of [['selfNoAttack', 'noAttackTurn'], ['selfNoDirect', 'noDirectTurn']]) {
       if (!turnLocksOf(card).some((l) => l.kind === kind) || !board) continue;
-      const m1 = (next[board].m1 || []).map((slot) => { const c = cardIn(slot); return c && c.exists && c.id === card.id ? { ...c, [key]: turn } : slot; });
+      const m1 = (next[board].m1 || []).map((slot) => { const c = cardIn(slot); return c && c.exists && sameCopy(c, card) ? { ...c, [key]: turn } : slot; });
       next = { ...next, [board]: { ...next[board], m1 } };
     }
     const names = turnLocksOf(card).filter((l) => l.kind === 'namedNoAttack').flatMap((l) => l.names);
@@ -256,8 +257,8 @@ export function applyTurnRecord(previous, next) {
     if (!user) continue;
     const before = previous[b] || {}, after = next[b] || {};
     // Special Summons: monsters new to this Monster Zone, Special Summoned.
-    const was = new Set((before.m1 || []).map(on).filter(Boolean).map((c) => c.id));
-    const specials = (after.m1 || []).map(on).filter((c) => c && c.specialSummoned && !was.has(c.id));
+    const was = new Set((before.m1 || []).map(on).filter(Boolean).map(copyKey));
+    const specials = (after.m1 || []).map(on).filter((c) => c && c.specialSummoned && !was.has(copyKey(c)));
     if (specials.length) {
       const d = mine(user);
       d.specials.push(...specials.map(snap));
@@ -265,15 +266,15 @@ export function applyTurnRecord(previous, next) {
       for (const c of specials) lockFrom(c, user, 'specialSummoned');
     }
     // Flip Summons (the duel screen marks the monster card.flipSummoned = the turn): Summon Limit counts them.
-    const flippedBefore = new Set((before.m1 || []).map(on).filter((c) => c && c.flipSummoned === turn).map((c) => c.id));
-    const flips = (after.m1 || []).map(on).filter((c) => c && c.exists && c.flipSummoned === turn && !flippedBefore.has(c.id));
+    const flippedBefore = new Set((before.m1 || []).map(on).filter((c) => c && c.flipSummoned === turn).map(copyKey));
+    const flips = (after.m1 || []).map(on).filter((c) => c && c.exists && c.flipSummoned === turn && !flippedBefore.has(copyKey(c)));
     if (flips.length) mine(user).flips = (Number(mine(user).flips) || 0) + flips.length;
     // Cards added from the Deck to the hand outside the Draw Phase (what Droll & Lock Bird answers).
     const drew = (Number(before.deckCount) || 0) - (Number(after.deckCount) || 0);
     if (duel.phase !== 'draw' && drew > 0 && (after.hand || []).length > (before.hand || []).length && previous.duel.turn === turn) mine(user).deckAdds += 1;
     // Spells and Traps turned face-up.
-    const up = new Set((before.st || []).map(on).filter((c) => c && !c.set).map((c) => c.id));
-    for (const c of (after.st || []).map(on)) if (c && !c.set && !up.has(c.id) && /Spell|Trap/.test(c.type || '')) activated(c, user, null);
+    const up = new Set((before.st || []).map(on).filter((c) => c && !c.set).map(copyKey));
+    for (const c of (after.st || []).map(on)) if (c && !c.set && !up.has(copyKey(c)) && /Spell|Trap/.test(c.type || '')) activated(c, user, null);
   }
   // The turn's Normal Summon or Set.
   const ns = duel.normalSummon;

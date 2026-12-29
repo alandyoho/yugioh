@@ -5,8 +5,10 @@
 // player's Field Zone is destroyed and goes to that player's graveyard. (Replacing your own is
 // handled by the duel screens, which already send the old card to the graveyard.)
 
+import { sameCopy, copyKey } from '../shared/copies.js';
 import { applyBlockedZones } from '../shared/blocked-zones.js';
 import { vacant } from '../shared/blocked-zones.js';
+import { stampRoom, carryUids } from '../shared/copies.js';
 import { missedTimingNotes } from '../shared/triggers.js';
 import { banishesOnLeave, goesToDeckTop } from '../shared/substitutes.js';
 import { takesNoDamage } from '../shared/special-flips.js';
@@ -41,7 +43,7 @@ const fieldSpell = (doc, board) => {
   return Array.isArray(row) ? cardIn(row[FIELD_ZONE]) : null;
 };
 // The same card still face-up there, as far as the stored copy can tell.
-const sameCard = (a, b) => isFaceUp(a) && isFaceUp(b) && a.id === b.id && a.user === b.user;
+const sameCard = (a, b) => isFaceUp(a) && isFaceUp(b) && sameCopy(a, b) && a.user === b.user;
 
 export function applyFieldSpellRule(previous, next) {
   if (!next) return next;
@@ -112,7 +114,7 @@ export function applyChainRelease(next) {
       // The source is still face-up on the field: tied to this monster, or not tied at all (a card
       // whose text doesn't tie it).
       const source = BOARDS.flatMap((sb) => [...((out[sb] && out[sb].st) || []), ...((out[sb] && out[sb].m1) || [])].map(cardIn)).filter((s) => s && s.exists && !s.set && s.name === c.chainedNoAttack);
-      if (source.some((s) => !s.equippedTo || s.equippedTo.id === c.id)) return;
+      if (source.some((s) => !s.equippedTo || sameCopy(s.equippedTo, c))) return;
       const { chainedNoAttack, chainNegated, ...rest } = c;
       const freed = chainNegated && rest.negated === true ? (({ negated, ...r }) => r)(rest) : rest;
       const row = [...out[b].m1];
@@ -134,7 +136,7 @@ export function applyEquipRule(next) {
       const to = card && card.exists && card.equippedTo;
       if (!to || typeof to !== 'object') return;
       const target = cardIn(result[to.board]?.m1?.[to.index]);
-      if (target && target.exists && (to.id === undefined || target.id === to.id)) return;
+      if (target && target.exists && (to.id === undefined || sameCopy(target, to))) return;
       const ownerBoard = card.user && card.user === result.opponent ? 'guestBoard' : card.user && card.user === result.host ? 'hostBoard' : boardName;
       const here = result[boardName];
       const st = [...here.st];
@@ -173,11 +175,11 @@ export function applyBondRule(previous, next) {
       const leaves = to && !to.bond && !card.set && !card.negated ? EQUIP_LEAVES.exec(card.name === 'Safe Zone' ? 'When this card leaves the field, destroy the equipped monster' : String(card.desc || '')) : null;
       if (!to || (!to.bond && !leaves) || to.board == null) return;
       const now = cardIn(result[boardName]?.st?.[i]);
-      if (now && now.exists && now.id === card.id) return; // still there
+      if (now && now.exists && sameCopy(now, card)) return; // still there
       // "When this card is destroyed": only when it went to a graveyard.
-      if (leaves && /destroyed/i.test(leaves[1]) && !BOARDS.some((b) => (result[b]?.graveyard || []).some((c) => c && c.id === card.id))) return;
+      if (leaves && /destroyed/i.test(leaves[1]) && !BOARDS.some((b) => (result[b]?.graveyard || []).some((c) => c && sameCopy(c, card)))) return;
       const target = cardIn(result[to.board]?.m1?.[to.index]);
-      if (!target || !target.exists || (to.id !== undefined && target.id !== to.id)) return;
+      if (!target || !target.exists || (to.id !== undefined && !sameCopy(target, to))) return;
       const here = result[to.board];
       const m1 = [...here.m1];
       m1[to.index] = { card: { defenseMode: false, exists: false } };
@@ -210,7 +212,7 @@ export function applyDefenseDestroysBoth(next) {
       const to = card && card.exists && !card.set && card.equippedTo;
       if (!to || !to.bond || !DEFENSE_DESTROYS_BOTH.test(card.desc || '')) return;
       const target = cardIn(result[to.board]?.m1?.[to.index]);
-      if (!target || !target.exists || (to.id !== undefined && target.id !== to.id) || !target.defensePosition) return;
+      if (!target || !target.exists || (to.id !== undefined && !sameCopy(target, to)) || !target.defensePosition) return;
       const m1 = [...result[to.board].m1];
       m1[to.index] = { card: { defenseMode: false, exists: false } };
       result = { ...result, [to.board]: { ...result[to.board], m1 } };
@@ -274,15 +276,15 @@ export function applyBanishOnLeaveRule(previous, next) {
       const toTop = !banish && own && goesToDeckTop(card);
       if (!banish && !toTop) return;
       const now = cardIn(result[boardName]?.m1?.[i]);
-      if (now && now.exists && now.id === card.id) return;
-      if (BOARDS.some((b) => (result[b]?.m1 || []).some((z) => { const c = cardIn(z); return c && c.exists && c.id === card.id; }))) return; // only moved zones
+      if (now && now.exists && sameCopy(now, card)) return;
+      if (BOARDS.some((b) => (result[b]?.m1 || []).some((z) => { const c = cardIn(z); return c && c.exists && sameCopy(c, card); }))) return; // only moved zones
       for (const b of BOARDS) {
         for (const pile of toTop ? ['graveyard'] : ['graveyard', 'hand']) {
           const list = result[b]?.[pile];
           if (!Array.isArray(list)) continue;
-          const was = (previous[b]?.[pile] || []).filter((c) => c && c.id === card.id).length;
-          if (list.filter((c) => c && c.id === card.id).length <= was) continue;
-          const k = list.map((c) => c && c.id === card.id).lastIndexOf(true);
+          const was = (previous[b]?.[pile] || []).filter((c) => c && sameCopy(c, card)).length;
+          if (list.filter((c) => c && sameCopy(c, card)).length <= was) continue;
+          const k = list.map((c) => c && sameCopy(c, card)).lastIndexOf(true);
           if (k < 0) continue;
           const moved = gone(list[k]);
           const ownerBoard = ownerOf(result, moved, b);
@@ -324,14 +326,14 @@ export function applySummonTurnRule(previous, next) {
     const handBefore = count(previous && previous[board] && previous[board].hand);
     const handNow = count(next[board].hand);
     // Monsters that left this Monster Zone row in this change (the Tributes of a Tribute Summon).
-    const ids = (list) => (list || []).map((s) => (s && s.card ? s.card : s)).filter((c) => c && c.exists).map((c) => c.id);
+    const ids = (list) => (list || []).map((s) => (s && s.card ? s.card : s)).filter((c) => c && c.exists).map(copyKey);
     const nowIds = ids(row);
     const left = ids(before).filter((id) => !nowIds.includes(id)).length;
     row.forEach((slot, i) => {
       const card = slot && slot.card ? slot.card : slot;
       if (!card || !card.exists) return;
       const old = before[i] && before[i].card ? before[i].card : before[i];
-      const same = old && old.exists && old.id === card.id;
+      const same = old && old.exists && sameCopy(old, card);
       // Flipped face-up this turn (Spirit monsters go back to the hand in the End Phase).
       if (same && old.set && !card.set && card.flippedTurn !== turn) {
         changed = changed || [...row];
@@ -340,7 +342,7 @@ export function applySummonTurnRule(previous, next) {
       }
       if (card.set || card.summonedTurn === turn || same || card.controlTaken) return;
       // Only moved from another of this row's zones: not Summoned.
-      const movedHere = before.some((o, k) => { const was = o && o.card ? o.card : o; const now = row[k] && row[k].card ? row[k].card : row[k]; return k !== i && was && was.exists && was.id === card.id && !(now && now.exists && now.id === card.id); });
+      const movedHere = before.some((o, k) => { const was = o && o.card ? o.card : o; const now = row[k] && row[k].card ? row[k].card : row[k]; return k !== i && was && was.exists && sameCopy(was, card) && !(now && now.exists && sameCopy(now, card)); });
       if (movedHere) return;
       const fromHand = (handBefore.get(card.id) || 0) > (handNow.get(card.id) || 0);
       changed = changed || [...row];
@@ -440,7 +442,7 @@ export function applyEndPhaseRule(previous, next) {
       const gone = [];
       row.forEach((slot, i) => {
         const card = cardIn(slot);
-        if (!card || !card.exists || card.id === archfiend.id || attacked.has(i)) return;
+        if (!card || !card.exists || sameCopy(card, archfiend) || attacked.has(i)) return;
         setZone(own, i, emptyZone());
         const owner = boardOf(card.user, own);
         const materials = (card.xyzMaterials || []).map((m) => ({ ...strip(m), exists: false, set: false, defensePosition: false }));
@@ -932,7 +934,7 @@ export function applySoftLimitReset(previous, next) {
     const row = rows[m[2]], index = Number(m[3]);
     const was = slotCard(previous, board, row, index), now = slotCard(next, board, row, index);
     // It left (or was replaced) in this update: the copy that used it is gone.
-    if (was && was.name === m[1] && (!now || now.id !== was.id)) return false;
+    if (was && was.name === m[1] && (!now || !sameCopy(now, was))) return false;
     return true;
   });
   return kept.length === used.length ? next : { ...next, duel: { ...next.duel, used: kept } };
@@ -967,10 +969,13 @@ export function applyTrapMonsterRule(next) {
   return out;
 }
 
-export function applyRoomRules(previous, next, options) {
+export function applyRoomRules(before, written, options) {
+  // Every card has its uid before any rule looks: a rule compares the two rooms copy by copy.
+  const previous = stampRoom(before);
+  const next = stampRoom(carryUids(previous, written));
   const trusted = !!(options && options.trusted);
   const writer = (options && options.writer) || null;
   const linked = applyTopEvents(previous, applyTrapMonsterRule(applyToTheirDeck(previous, applyChainRelease(applyClearWater(applyDefenseSelfDestroy(applyDefenseDestroysBoth(applyBondRule(previous, trusted ? next : dropServerFields(previous, dropClientReturning(previous, next), (options && options.writer) || null)))))))), writer);
   const settled = applySoftLimitReset(previous, applyMissedTimingNotes(previous, applySummonMoment(previous, applyNoDamage(previous, applyTurnRecord(previous, applyGraveStamps(previous, (options && options.writer) || null, applyFieldRules(previous, applyActivationWindow(previous, applySummonWindow(previous, applyNegationRule(applyEndPhaseRule(previous, applyDuelRules(previous, applyUpkeepRule(previous, applyCreatureSwap(previous, applyChainRule(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyCountdowns(previous, applyControlEquips(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, applyBattleSubstitutes(previous, applyComeBackRule(previous, applyStandbyRule(previous, applyDependsRule(previous, applyOwnerPiles(previous, applyLaterRule(previous, linked)))))))))))))))))), options)))))))), (options && options.writer) || null))));
-  return applyBlockedZones(previous, applyDeclaredRule(applyLeftStamps(previous, writer, applyTopRules(previous, settled, writer))));
+  return stampRoom(applyBlockedZones(previous, applyDeclaredRule(applyLeftStamps(previous, writer, applyTopRules(previous, settled, writer)))));
 }

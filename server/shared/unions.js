@@ -8,6 +8,7 @@
 // be destroyed by battle, destroy that equipped monster instead"): applyBattleSubstitutes puts
 // back a monster destroyed by battle and sends the equip to the graveyard instead.
 
+import { sameCopy } from './copies.js';
 import { equipSubstitute, selfSubstitute, substituteFor, payGuard } from './substitutes.js';
 import { applySwap } from './shields.js';
 
@@ -129,8 +130,8 @@ export function applyBattleSubstitutes(previous, next) {
     // The substitute (an equip, or another monster you control): still in its zone in this room?
     const subRow = sub.kind === 'destroyOther' ? 'm1' : 'st';
     const subNow = cardIn(((out[sub.board] || {})[subRow] || [])[sub.index]);
-    const subGrave = BOARDS.find((b) => ((out[b] || {}).graveyard || []).some((c) => c && c.id === sub.card.id));
-    if (!(exists(subNow) && subNow.id === sub.card.id) && !subGrave) continue;
+    const subGrave = BOARDS.find((b) => ((out[b] || {}).graveyard || []).some((c) => c && sameCopy(c, sub.card)));
+    if (!(exists(subNow) && sameCopy(subNow, sub.card)) && !subGrave) continue;
     // The monster back in its zone.
     const grave = out[graveBoard].graveyard.filter((c) => !(c && c.id === id));
     out = { ...out, [graveBoard]: { ...out[graveBoard], graveyard: grave } };
@@ -138,7 +139,7 @@ export function applyBattleSubstitutes(previous, next) {
     m1[index] = { ...before };
     out = { ...out, [board]: { ...out[board], m1 } };
     // The substitute to its owner's graveyard (unless it's there already).
-    if (exists(subNow) && subNow.id === sub.card.id) {
+    if (exists(subNow) && sameCopy(subNow, sub.card)) {
       const st = [...out[sub.board][subRow]];
       st[sub.index] = emptySlot();
       const owner = sub.card.user && sub.card.user === out.host ? 'hostBoard' : sub.card.user && sub.card.user === out.opponent ? 'guestBoard' : sub.board;

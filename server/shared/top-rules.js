@@ -8,6 +8,7 @@
 //   topLockProblems(room, user, action)     what they stop a player doing (turn-locks.js lockProblems)
 //   topWinners(room)                        who has won by one of them (src/duel.js)
 //   isTopRuleSentence(card, sentence)       for the coverage report
+import { sameCopy, uidOf } from './copies.js';
 import { simpleTwice } from './simple-rules.js';
 import { vacant } from './blocked-zones.js';
 import { applyStep, matchesFilter, levelOf } from './card-actions.js';
@@ -164,7 +165,7 @@ export function topLockProblems(room, user, action) {
   if (!onField && ['activate', 'normal', 'special', 'set'].includes(action.kind)) {
     for (const { c } of upNamed(room, 'Prohibition')) if (c.declared && c.declared.name === card.name) out.push(`Prohibition: "${card.name}" can't be used.`);
     // Chain Energy: 500 LP for each card played from the hand (the server takes them).
-    const fromHand = ((room[board] && room[board].hand) || []).some((c) => c && c.id === card.id);
+    const fromHand = ((room[board] && room[board].hand) || []).some((c) => c && sameCopy(c, card));
     const cost = 500 * upNamed(room, 'Chain Energy').length;
     if (cost && fromHand && lp(room[board]) < cost) out.push(`Chain Energy: you need ${cost} LP to play a card from your hand.`);
   }
@@ -192,7 +193,7 @@ export function topLockProblems(room, user, action) {
   // The Mirrors: DARK or LIGHT monsters' effects, on the field or in the graveyard.
   if (action.kind === 'activate' && isMonster(card)) {
     const mirror = upNamed(room, /Negate all (?:DARK|LIGHT) monster effects activated on the field or in the (?:GY|Graveyard)/i).find((x) => new RegExp(`Negate all ${card.attribute} monster`).test(x.c.desc));
-    const inHandNow = ((room[board] || {}).hand || []).some((c) => c && c.id === card.id) && !onField;
+    const inHandNow = ((room[board] || {}).hand || []).some((c) => c && sameCopy(c, card)) && !onField;
     if (mirror && !inHandNow) out.push(`${mirror.c.name} negates the effects of ${card.attribute} monsters.`);
   }
   // Kaiser Colosseum: no more monsters than its controller has.
@@ -245,7 +246,7 @@ export function applyTopEvents(previous, next, writer) {
       if (!n) continue;
       for (const { c, row, index } of fieldOf(out, board)) {
         if (row !== 'm1' || c.tachyonTurn !== duel.turn || !up(c)) continue;
-        const r = applyStep({ mine: out[board], theirs: out[other(board)], step: { do: 'stats', self: true, atk: 1000 * n, def: 0, until: 'battlePhase' }, picks: [], me: userOf(out, board), opponent: userOf(out, other(board)), turn: duel.turn, self: { side: 'mine', zone: 'monsters', index, id: c.id, card: c } });
+        const r = applyStep({ mine: out[board], theirs: out[other(board)], step: { do: 'stats', self: true, atk: 1000 * n, def: 0, until: 'battlePhase' }, picks: [], me: userOf(out, board), opponent: userOf(out, other(board)), turn: duel.turn, self: { side: 'mine', zone: 'monsters', index, id: c.id, ...uidOf(c), card: c } });
         out = { ...out, [board]: r.mine };
       }
     }
@@ -262,7 +263,7 @@ export function applyTopEvents(previous, next, writer) {
       seen.set(c.id, (seen.get(c.id) || 0) + 1);
       if (seen.get(c.id) <= (was.get(c.id) || 0) || c.race !== 'Dragon' || !isMonster(c)) continue;
       const fromHand = (ids(previous[board].hand).get(c.id) || 0) > (ids(next[board].hand).get(c.id) || 0);
-      const fromField = fieldOf(previous, board).some((x) => x.row === 'm1' && x.c.id === c.id);
+      const fromField = fieldOf(previous, board).some((x) => x.row === 'm1' && sameCopy(x.c, c));
       if (fromHand || (fromField && (costs.has(c.id) || tributed.includes(c.name)))) n++;
     }
     if (!n) continue;
@@ -307,7 +308,7 @@ function levelFrom(room, board, c, row, oceans) {
   if (!printed) return null;
   let level = printed;
   if (row === 'm1' && c.name === 'Harpie Channeler' && up(c) && fieldOf(room, board).some((x) => x.row === 'm1' && !x.c.set && x.c.race === 'Dragon')) level = 7;
-  if (row === 'm1' && up(c)) for (const b of BOARDS) for (const x of fieldOf(room, b)) { const m = x.row === 'st' && up(x.c) && !x.c.negated && x.c.equippedTo && x.c.equippedTo.id === c.id && String(x.c.desc || '').match(LEVEL_WHILE_EQUIPPED); if (m) level += Number(m[1]); const d = x.row === 'st' && up(x.c) && x.c.equippedTo && x.c.equippedTo.id === c.id && !isXyz(c) && String(x.c.desc || '').match(LEVEL_DOWN_EQUIPPED); if (d) level = Math.max(1, level - Number(d[1])); }
+  if (row === 'm1' && up(c)) for (const b of BOARDS) for (const x of fieldOf(room, b)) { const m = x.row === 'st' && up(x.c) && !x.c.negated && x.c.equippedTo && sameCopy(x.c.equippedTo, c) && String(x.c.desc || '').match(LEVEL_WHILE_EQUIPPED); if (m) level += Number(m[1]); const d = x.row === 'st' && up(x.c) && x.c.equippedTo && sameCopy(x.c.equippedTo, c) && !isXyz(c) && String(x.c.desc || '').match(LEVEL_DOWN_EQUIPPED); if (d) level = Math.max(1, level - Number(d[1])); }
   // Mecha Phantom Beasts: plus the Levels of their Tokens; Cost Down: 2 less in the hand this turn (kept once Summoned).
   const tokens = row === 'm1' && up(c) && String(c.desc || '').match(LEVEL_OF_TOKENS);
   if (tokens) level += fieldOf(room, board).filter((x) => x.row === 'm1' && x.c.isToken && x.c.name === tokens[1]).reduce((n, x) => n + (Number(x.c.level) || 0), 0);
@@ -369,7 +370,7 @@ function simpleAfterBattle(previous, next, battle, say) {
   const mine = boardOf(next, battle.by);
   if (!mine) return out;
   const turn = next.duel.turn;
-  const at = (room, p) => p.id != null && fieldOf(room, p.board).find((x) => x.row === 'm1' && x.index === p.index && x.c.id === p.id);
+  const at = (room, p) => p.id != null && fieldOf(room, p.board).find((x) => x.row === 'm1' && x.index === p.index && sameCopy(x.c, p));
   const a = { id: battle.attackerId, board: mine, index: battle.attackerIndex }, t = { id: battle.targetId, board: other(mine), index: battle.targetIndex };
   if (t.id != null) for (const [one, two] of [[a, t], [t, a]]) {
     const was = at(previous, one), foe = at(previous, two), still = at(out, two);
@@ -420,7 +421,7 @@ export function applyTopRules(previous, next, writer) {
   const say = (text) => lines.push(text);
   const writerBoard = boardOf(next, writer);
   // A rule already in force before this change (a card doesn't see its own arrival).
-  const lasting = (name) => upNamed(out, name).filter((x) => upNamed(previous, name).some((y) => y.c.id === x.c.id && y.board === x.board));
+  const lasting = (name) => upNamed(out, name).filter((x) => upNamed(previous, name).some((y) => sameCopy(y.c, x.c) && y.board === x.board));
   const battle = was.pendingAttack && !(duel.pendingAttack && duel.pendingAttack.attackerId === was.pendingAttack.attackerId && duel.pendingAttack.by === was.pendingAttack.by) ? was.pendingAttack : null;
 
   // The names of the monsters Normal Summoned this turn, in order (Where Arf Thou?).
@@ -433,7 +434,7 @@ export function applyTopRules(previous, next, writer) {
   // Nitro Warrior: once in each of your turns, a Spell you activate gives it 1000 ATK in its next attack.
   if (duel.turnPlayer) {
     const board = boardOf(next, duel.turnPlayer);
-    const wasUp = (x) => { const c = on(((previous[board] || {}).st || [])[x.index]); return c && c.id === x.c.id && !c.set; };
+    const wasUp = (x) => { const c = on(((previous[board] || {}).st || [])[x.index]); return c && sameCopy(c, x.c) && !c.set; };
     if (fieldOf(next, board).some((x) => x.row === 'st' && !x.c.set && !wasUp(x) && /Spell/.test(x.c.type || '') && !isMonster(x.c))) {
       for (const x of fieldOf(out, board)) if (x.row === 'm1' && up(x.c) && x.c.name === 'Nitro Warrior' && x.c.nitroUsed !== turn) { out = setSlot(out, board, 'm1', x.index, { ...x.c, nitroTurn: turn, nitroUsed: turn }); say('Nitro Warrior gains 1000 ATK in its next attack this turn.'); }
     }
@@ -457,7 +458,7 @@ export function applyTopRules(previous, next, writer) {
   if (battle && battle.targetId != null) {
     const mine = boardOf(next, battle.by);
     const places = mine ? [{ id: battle.attackerId, board: mine, index: battle.attackerIndex }, { id: battle.targetId, board: other(mine), index: battle.targetIndex }] : [];
-    const find = (room, p) => fieldOf(room, p.board).find((x) => x.row === 'm1' && x.index === p.index && x.c.id === p.id);
+    const find = (room, p) => fieldOf(room, p.board).find((x) => x.row === 'm1' && x.index === p.index && sameCopy(x.c, p));
     for (const [killer, deadAt] of places.length ? [[places[0], places[1]], [places[1], places[0]]] : []) {
       const dead = deadAt.id;
       const gone = find(previous, deadAt);
@@ -468,7 +469,7 @@ export function applyTopRules(previous, next, writer) {
       if (gone.c.isToken && gone.c.destroyDamageFoe) { const foe = BOARDS.find((b) => b !== gone.board); out = damage(out, foe, gone.c.destroyDamageFoe); say(`${gone.c.name} was destroyed: ${userOf(out, foe)} takes ${gone.c.destroyDamageFoe} damage.`); }
       const inGrave = BOARDS.some((b) => (ids(out[b].graveyard).get(dead) || 0) > (ids(previous[b].graveyard).get(dead) || 0));
       const by = find(out, killer);
-      if (inGrave && by) for (const b of BOARDS) { const g = out[b].graveyard || [], k = g.map((c) => c && c.id).lastIndexOf(dead); if (k >= (previous[b].graveyard || []).length || (k >= 0 && (ids(g).get(dead) || 0) > (ids(previous[b].graveyard).get(dead) || 0))) out = { ...out, [b]: { ...out[b], graveyard: g.map((c, i) => (i === k ? { ...c, killedBy: { id: killer.id, turn } } : c)) } }; }
+      if (inGrave && by) for (const b of BOARDS) { const g = out[b].graveyard || [], k = g.map((c) => c && c.id).lastIndexOf(dead); if (k >= (previous[b].graveyard || []).length || (k >= 0 && (ids(g).get(dead) || 0) > (ids(previous[b].graveyard).get(dead) || 0))) out = { ...out, [b]: { ...out[b], graveyard: g.map((c, i) => (i === k ? { ...c, killedBy: { id: killer.id, ...uidOf(killer), turn } } : c)) } }; }
       if (!inGrave || !by || by.c.set || isXyz(by.c) || levelOf(by.c) < 10) continue;
       for (const { c } of lasting('Mound of the Bound Creator')) { out = damage(out, gone.board, 1000); say(`${c.name}: ${userOf(out, gone.board)} takes 1000 damage.`); }
     }
@@ -476,7 +477,7 @@ export function applyTopRules(previous, next, writer) {
   // Gearfried the Iron Knight: an Equip Card on it is destroyed.
   for (const g of upNamed(out, EQUIPS_DESTROYED)) {
     for (const x of BOARDS.flatMap((b) => fieldOf(out, b))) {
-      if (x.row !== 'st' || x.c.set || !x.c.equippedTo || x.c.equippedTo.id !== g.c.id || x.c.equippedTo.board !== g.board || x.c.equippedTo.index !== g.index || !(x.c.race === 'Equip' || x.c.equipMonster || x.c.unionEquip || isMonster(x.c))) continue;
+      if (x.row !== 'st' || x.c.set || !x.c.equippedTo || !sameCopy(x.c.equippedTo, g.c) || x.c.equippedTo.board !== g.board || x.c.equippedTo.index !== g.index || !(x.c.race === 'Equip' || x.c.equipMonster || x.c.unionEquip || isMonster(x.c))) continue;
       out = toGrave(out, x, { destroyed: true });
       say(`${g.c.name} destroyed ${x.c.name}.`);
     }
@@ -624,18 +625,18 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
   let out = room;
   const { duel } = out, was = previous.duel, turn = duel.turn;
   const all = (r) => BOARDS.flatMap((b) => fieldOf(r, b));
-  const equipsOn = (x) => all(out).filter((e) => e.row === 'st' && !e.c.set && e.c.equippedTo && e.c.equippedTo.id === x.c.id && (e.c.equippedTo.board == null || e.c.equippedTo.board === x.board) && (e.c.equippedTo.index == null || e.c.equippedTo.index === x.index));
+  const equipsOn = (x) => all(out).filter((e) => e.row === 'st' && !e.c.set && e.c.equippedTo && sameCopy(e.c.equippedTo, x.c) && (e.c.equippedTo.board == null || e.c.equippedTo.board === x.board) && (e.c.equippedTo.index == null || e.c.equippedTo.index === x.index));
   const wearer = (e) => e.c.equippedTo && all(out).find((x) => x.row === 'm1' && equipsOn(x).some((y) => y.board === e.board && y.index === e.index));
   // Spells and Traps each player activated this turn (Great Shogun Shien).
   for (const board of BOARDS) {
-    const n = fieldOf(out, board).filter((x) => x.row === 'st' && !x.c.set && !isMonster(x.c) && !x.c.equipMonster && !x.c.unionEquip && !x.c.crystal).filter((x) => { const c = on(((previous[board] || {}).st || [])[x.index]); return !(c && c.id === x.c.id && !c.set) && countId(fieldOf(previous, board).filter((y) => !y.c.set), x.c.id) < countId(fieldOf(out, board).filter((y) => !y.c.set), x.c.id); }).length;
+    const n = fieldOf(out, board).filter((x) => x.row === 'st' && !x.c.set && !isMonster(x.c) && !x.c.equipMonster && !x.c.unionEquip && !x.c.crystal).filter((x) => { const c = on(((previous[board] || {}).st || [])[x.index]); return !(c && sameCopy(c, x.c) && !c.set) && countId(fieldOf(previous, board).filter((y) => !y.c.set), x.c.id) < countId(fieldOf(out, board).filter((y) => !y.c.set), x.c.id); }).length;
     if (!n) continue;
     const kept = out.duel.stPlayed && out.duel.stPlayed.turn === turn ? out.duel.stPlayed : { turn };
     out = { ...out, duel: { ...out.duel, stPlayed: { ...kept, [userOf(out, board)]: (kept[userOf(out, board)] || 0) + n } } };
   }
   // Monsters that just arrived face-up, or were turned face-up.
-  const fresh = all(out).filter((x) => x.row === 'm1' && !x.c.set && countId(all(previous).filter((y) => y.row === 'm1' && !y.c.set), x.c.id) < countId(all(out).filter((y) => y.row === 'm1' && !y.c.set), x.c.id) && !((c) => c && c.id === x.c.id && !c.set)(on(((previous[x.board] || {}).m1 || [])[x.index])));
-  const standing = (name) => upNamed(out, name).filter((x) => upNamed(previous, name).some((y) => y.c.id === x.c.id));
+  const fresh = all(out).filter((x) => x.row === 'm1' && !x.c.set && countId(all(previous).filter((y) => y.row === 'm1' && !y.c.set), x.c.id) < countId(all(out).filter((y) => y.row === 'm1' && !y.c.set), x.c.id) && !((c) => c && sameCopy(c, x.c) && !c.set)(on(((previous[x.board] || {}).m1 || [])[x.index])));
+  const standing = (name) => upNamed(out, name).filter((x) => upNamed(previous, name).some((y) => sameCopy(y.c, x.c)));
   // (One flipped by an attack isn't Summoned: it stays as the battle left it.)
   if (standing('Stumbling').length) for (const x of fresh) if (!x.c.defensePosition && !x.c.isTokenSet) { out = setSlot(out, x.board, 'm1', x.index, { ...on(out[x.board].m1[x.index]), defensePosition: true }); say(`Stumbling changed ${x.c.name} to Defense Position.`); }
   if (upNamed(out, 'Kotodama').length) {
@@ -690,7 +691,7 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
   }
   // "A" Cell Incubator: an A-Counter each time one is removed from a monster that stays.
   for (const inc of standing('"A" Cell Incubator')) {
-    const fell = all(out).some((x) => { const c = x.row === 'm1' && on(((previous[x.board] || {}).m1 || [])[x.index]); return c && c.id === x.c.id && c.aCounter && (Number(c.counters) || 0) > (Number(x.c.counters) || 0); });
+    const fell = all(out).some((x) => { const c = x.row === 'm1' && on(((previous[x.board] || {}).m1 || [])[x.index]); return c && sameCopy(c, x.c) && c.aCounter && (Number(c.counters) || 0) > (Number(x.c.counters) || 0); });
     if (fell) { const c = on(out[inc.board].st[inc.index]); if (c) { out = setSlot(out, inc.board, 'st', inc.index, { ...c, counters: (Number(c.counters) || 0) + 1 }); say('"A" Cell Incubator got an A-Counter.'); } }
   }
   // Ameba, Griggle: their control just shifted away from their owner.
@@ -708,7 +709,7 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
     for (const x of fieldOf(out, board).filter((y) => y.row === 'm1' && up(y.c) && y.c.name === 'Gellenduo')) { out = toGrave(out, x, { destroyed: true }); say(`Gellenduo was destroyed: ${userOf(out, board)} took damage.`); }
     if (!battle) continue;
     const by = boardOf(out, battle.by) === other(board) ? { id: battle.attackerId, index: battle.attackerIndex } : { id: battle.targetId, index: battle.targetIndex };
-    const hitter = fieldOf(out, other(board)).find((x) => x.row === 'm1' && x.c.id === by.id && x.index === by.index);
+    const hitter = fieldOf(out, other(board)).find((x) => x.row === 'm1' && sameCopy(x.c, by) && x.index === by.index);
     for (const e of hitter ? equipsOn(hitter).filter((y) => y.c.name === 'Cestus of Dagla' && !y.c.negated) : []) { out = heal(out, e.board, lost); say(`Cestus of Dagla: ${userOf(out, e.board)} gains ${lost} LP.`); }
   }
   // The End Phase just began, or the turn passed without one.
@@ -780,7 +781,7 @@ function applyShared(previous, room, { starts, say }) {
   }
   // Brought back by a card that has left the field since (Gladiator Beast Darius: into the Deck; Kinka-byo: banished).
   for (const x of BOARDS.flatMap((b) => fieldOf(out, b))) {
-    if (!x.c.tiedTo || BOARDS.some((b) => fieldOf(out, b).some((y) => y.c.id === x.c.tiedTo.id && !y.c.set))) continue;
+    if (!x.c.tiedTo || BOARDS.some((b) => fieldOf(out, b).some((y) => sameCopy(y.c, x.c.tiedTo) && !y.c.set))) continue;
     const home = ownerBoard(out, x.c, x.board);
     const { tiedTo, xyzMaterials, equippedTo, ...rest } = x.c;
     out = setSlot(out, x.board, x.row, x.index, empty());
@@ -791,7 +792,7 @@ function applyShared(previous, room, { starts, say }) {
   }
   // Number 106: once it's gone, the monster it held is free.
   for (const x of BOARDS.flatMap((b) => fieldOf(out, b))) {
-    if (!x.c.heldBy || BOARDS.some((b) => fieldOf(out, b).some((y) => y.c.id === x.c.heldBy.id && up(y.c)))) continue;
+    if (!x.c.heldBy || BOARDS.some((b) => fieldOf(out, b).some((y) => sameCopy(y.c, x.c.heldBy) && up(y.c)))) continue;
     const { heldBy, negated, ...rest } = x.c;
     out = setSlot(out, x.board, x.row, x.index, negated === true ? rest : { ...rest, negated });
   }

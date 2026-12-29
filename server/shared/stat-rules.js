@@ -9,6 +9,7 @@
 //            controls it, 'theirs' otherwise; base: { atk, def }, its original values)
 //     c      the card whose effect it is; isSelf: they're the same card; equipped: c is equipped to m
 //     own    the board of c's controller; foe: the other player's
+import { sameCopy } from './copies.js';
 import { matchesFilter } from './card-actions.js';
 
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
@@ -69,7 +70,7 @@ export const STAT_RULES = {
   'Wave-Motion Inferno': { covers: [/^While you have no cards in your hand, face-up "Infernity" monsters you control gain 400 ATK and DEF/i], change: ({ side, m, own }) => (side === 'yours' && !(own.hand || []).length && named(m, 'Infernity') ? both(400) : null) },
   'Morphtronic Radion': { covers: [/^(?:● )?While in (?:Attack|Defense) Position: "Morphtronic" monsters you control gain \d+ (?:ATK|DEF)/i], change: ({ side, m, c }) => (side === 'yours' && named(m, 'Morphtronic') ? (c.defensePosition ? def(1000) : atk(800)) : null) },
   'Morphtronic Videon': { covers: [/^(?:● )?While in (?:Attack|Defense) Position: This card gains 800 (?:ATK|DEF) for each Equip Card equipped to it/i],
-    change: ({ isSelf, m, own, foe }) => { const n = [own, foe].flatMap(backrow).filter((x) => !x.set && x.equippedTo && x.equippedTo.id === m.id).length; return isSelf && n ? (m.defensePosition ? def(800 * n) : atk(800 * n)) : null; } },
+    change: ({ isSelf, m, own, foe }) => { const n = [own, foe].flatMap(backrow).filter((x) => !x.set && x.equippedTo && sameCopy(x.equippedTo, m)).length; return isSelf && n ? (m.defensePosition ? def(800 * n) : atk(800 * n)) : null; } },
   'Morphtronic Clocken': { covers: [/^(?:● )?While in Attack Position: This card gains 500 ATK for each Morph Counter on it/i], change: ({ isSelf, m }) => (isSelf && !m.defensePosition ? atk(500 * (Number(m.counters) || 0)) : null) },
   'Element Dragon': fireOnField,
   'Element Saurus': fireOnField,
@@ -79,13 +80,13 @@ export const STAT_RULES = {
   'Abyss Dweller': { covers: [/^While this card has a material attached that was originally WATER, all WATER monsters you control gain 500 ATK/i], change: ({ side, m, c }) => (side === 'yours' && m.attribute === 'WATER' && (c.xyzMaterials || []).some((x) => x && x.attribute === 'WATER') ? atk(500) : null) },
   // The Neos Fusions name Neos in their materials line, the first line of their text.
   'Neo Space': { covers: [/^"Elemental HERO Neos" and all Fusion Monsters that specifically list "Elemental HERO Neos" as a Fusion Material gain 500 ATK/i], change: ({ m }) => (m.name === 'Elemental HERO Neos' || (/fusion/i.test(m.frameType || '') && /"Elemental HERO Neos"/.test(String(m.desc || '').split(/\r?\n/)[0])) ? atk(500) : null) },
-  'Dragon Mastery': { covers: [/^Each monster you control that is equipped with a "Dragunity" monster\(?s?\)? gains 500 ATK/i], change: ({ side, m, own, foe }) => (side === 'yours' && [own, foe].flatMap(backrow).some((x) => !x.set && x.equippedTo && x.equippedTo.id === m.id && named(x, 'Dragunity') && /Monster/.test(x.type || '')) ? atk(500) : null) },
+  'Dragon Mastery': { covers: [/^Each monster you control that is equipped with a "Dragunity" monster\(?s?\)? gains 500 ATK/i], change: ({ side, m, own, foe }) => (side === 'yours' && [own, foe].flatMap(backrow).some((x) => !x.set && x.equippedTo && sameCopy(x.equippedTo, m) && named(x, 'Dragunity') && /Monster/.test(x.type || '')) ? atk(500) : null) },
   'Inzektor Earwig': insect,
   'Inzektor Hornet': insect,
   'Inzektor Ladybug': insect,
   'Inzektor Ant': insect,
   'Inzektor Firefly': insect,
-  'Arsenal Bug': { covers: [/^If you control no other Insect-Type monsters, this card's ATK and DEF become 1000/i], change: ({ isSelf, own, m, base }) => (isSelf && !faceUps(own).some((x) => x.race === 'Insect' && x.id !== m.id) && faceUps(own).filter((x) => x.name === m.name).length < 2 ? { atk: 1000 - base.atk, def: 1000 - base.def } : null) },
+  'Arsenal Bug': { covers: [/^If you control no other Insect-Type monsters, this card's ATK and DEF become 1000/i], change: ({ isSelf, own, m, base }) => (isSelf && !faceUps(own).some((x) => x.race === 'Insect' && !sameCopy(x, m)) && faceUps(own).filter((x) => x.name === m.name).length < 2 ? { atk: 1000 - base.atk, def: 1000 - base.def } : null) },
   'Harpie\'s Pet Baby Dragon': { covers: [/^(?:● )?2 or more: Double the original ATK and DEF of this card/i], change: ({ isSelf, own, m, base }) => (isSelf && faceUps(own).filter((x) => x.name !== m.name && named(x, 'Harpie')).length >= 2 ? { ...base } : null) },
   'Dark Hunter': { covers: [/^(?:● )?1 or fewer: This card loses 400 ATK/i, /^(?:● )?2 to 4: This card gains 400 ATK/i], change: ({ isSelf, own }) => { const n = (own.graveyard || []).filter((x) => x && x.attribute === 'DARK' && /Monster/.test(x.type || '')).length; return !isSelf || n > 4 ? null : atk(n <= 1 ? -400 : 400); } },
   'Cyclon Laser': { covers: [/^Increase the ATK of "Gradius" by 300 points/i], change: ({ equipped }) => (equipped ? atk(300) : null) },
@@ -145,9 +146,9 @@ Object.assign(STAT_RULES, {
   'Kiryu': { covers: [/^While equipped to a monster by this card's effect, increase the ATK/i], change: ({ equipped }) => (equipped ? both(900) : null) },
   'Dragonic Attack': { covers: [/^The equipped monster is treated as Dragon-Type and increases/i], change: ({ equipped }) => (equipped ? both(500) : null) },
   'Winged Kuriboh LV9': { covers: [/^The ATK\/DEF of this card are each equal to the number of Spells in your opponent's/i], change: ({ isSelf, foe }) => (isSelf ? both(500 * (foe.graveyard || []).filter((x) => x && /Spell/.test(x.type || '')).length) : null) },
-  'Sword Hunter': { covers: [/^(?:● )?The equipped monster gains 200 ATK/i], change: ({ isSelf, own, m }) => (isSelf ? atk(200 * backrow(own).filter((x) => x.equipMonster && x.equippedTo && x.equippedTo.id === m.id).length) : null) },
+  'Sword Hunter': { covers: [/^(?:● )?The equipped monster gains 200 ATK/i], change: ({ isSelf, own, m }) => (isSelf ? atk(200 * backrow(own).filter((x) => x.equipMonster && x.equippedTo && sameCopy(x.equippedTo, m)).length) : null) },
   'Vampire Vamp': { covers: [/^This card gains ATK equal to the combined original ATK of the monsters equipped to it by this effect/i],
-    change: ({ isSelf, own, m }) => (isSelf ? atk(backrow(own).filter((x) => x.equipMonster && x.equippedTo && x.equippedTo.id === m.id).reduce((n, x) => n + Math.max(0, Number(x.atk) || 0), 0)) : null) },
+    change: ({ isSelf, own, m }) => (isSelf ? atk(backrow(own).filter((x) => x.equipMonster && x.equippedTo && sameCopy(x.equippedTo, m)).reduce((n, x) => n + Math.max(0, Number(x.atk) || 0), 0)) : null) },
 });
 
 export const statRuleOf = (card) => (card && Object.prototype.hasOwnProperty.call(STAT_RULES, card.name) ? STAT_RULES[card.name] : null);

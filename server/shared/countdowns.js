@@ -9,6 +9,7 @@
 // A card is stamped with the turn it was activated (card.activatedTurn) when it's first seen
 // face-up in a Spell & Trap Zone; the turn it goes is worked out from that.
 
+import { sameCopy } from './copies.js';
 const SLOTS = [0, 1, 2, 3, 4, 5, 6];
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
 const exists = (c) => !!(c && c.exists);
@@ -67,7 +68,7 @@ export function applyCountdowns(previous, next) {
       const card = cardIn(st[i]);
       if (!exists(card) || card.set || !STANDBYS_SINCE.test(String(card.desc || ''))) continue;
       const old = cardIn(was[i]);
-      const fresh = card.activatedTurn == null || !(old && exists(old) && old.id === card.id && !old.set);
+      const fresh = card.activatedTurn == null || !(old && exists(old) && sameCopy(old, card) && !old.set);
       const activatedTurn = fresh ? turn : card.activatedTurn;
       const ownStart = fresh ? duel.turnPlayer === userOf(board) : !!card.activatedOwnTurn;
       const passed = standbysPassed({ activatedTurn, ownTurn: ownStart, turn, phase: duel.phase });
@@ -89,7 +90,7 @@ export function applyCountdowns(previous, next) {
       const old = cardIn(was[i]);
       let here = card;
       // Stamp it the first time it's seen face-up here (a new card, or one just flipped face-up).
-      if (here.goesTurn == null || !(old && exists(old) && old.id === here.id && !old.set)) {
+      if (here.goesTurn == null || !(old && exists(old) && sameCopy(old, here) && !old.set)) {
         const forController = countdown.kind !== 'end';
         const ownTurn = duel.turnPlayer === userOf(board);
         here = { ...here, activatedTurn: turn, goesTurn: countdownTurn(countdown, { activatedTurn: turn, ownTurn, forController }) };
@@ -110,7 +111,7 @@ export function applyCountdowns(previous, next) {
         if (equippedTo && out[equippedTo.board]) {
           const m1 = [...(out[equippedTo.board].m1 || [])];
           const mon = cardIn(m1[equippedTo.index]);
-          if (exists(mon) && (equippedTo.id === undefined || mon.id === equippedTo.id)) {
+          if (exists(mon) && (equippedTo.id === undefined || sameCopy(mon, equippedTo))) {
             m1[equippedTo.index] = empty();
             const monOwner = mon.user && mon.user === next.opponent ? 'guestBoard' : mon.user && mon.user === next.host ? 'hostBoard' : equippedTo.board;
             out = { ...out, [equippedTo.board]: { ...out[equippedTo.board], m1 } };

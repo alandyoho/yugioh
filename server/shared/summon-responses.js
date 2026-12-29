@@ -8,6 +8,7 @@
 //     by: the player who Summoned; board: their board ('hostBoard' | 'guestBoard')
 //     how: 'normal' | 'special' | 'flip'
 
+import { sameCopy } from './copies.js';
 import { materialsOf, detach } from './xyz.js';
 import { lockedOut } from './lockdown.js';
 import { summonEntryOf } from './negation-reader.js';
@@ -98,7 +99,7 @@ export const summonFits = (entry, s) => entry.how.includes(s.how) && (!entry.min
 const monstersOf = (board) => SLOTS.map((i) => ({ i, c: cardIn((board.m1 || [])[i]) })).filter(({ c }) => exists(c));
 // The card is in the hand, so a monster on the field with its name is another copy and can be Tributed.
 export const summonTributeOptions = (board, entry, self) => (entry && entry.tribute ? monstersOf(board).filter(({ c }) => matchesFilter(c, entry.tribute.filter)).map(({ i, c }) => ({ index: i, card: c })) : []);
-export const summonDiscardOptions = (board, entry, self) => (entry && entry.discard ? (board.hand || []).map((c, i) => ({ c, i })).filter(({ c, i }) => c && (!self || i !== (board.hand || []).findIndex((x) => x && x.id === self.id)) && (!entry.discardFilter || matchesFilter(c, entry.discardFilter))).map(({ i, c }) => ({ index: i, card: c })) : []);
+export const summonDiscardOptions = (board, entry, self) => (entry && entry.discard ? (board.hand || []).map((c, i) => ({ c, i })).filter(({ c, i }) => c && (!self || i !== (board.hand || []).findIndex((x) => x && sameCopy(x, self))) && (!entry.discardFilter || matchesFilter(c, entry.discardFilter))).map(({ i, c }) => ({ index: i, card: c })) : []);
 const payable = (board, entry, card) => (!entry.pay || entry.pay === 'half' || (Number(board.lifePoints) || 0) > entry.pay)
   && (!entry.tribute || summonTributeOptions(board, entry, card).length) && (!entry.discard || summonDiscardOptions(board, entry, card).length);
 
@@ -151,7 +152,7 @@ export function applySummonWindow(previous, next) {
   if (duel.result) return duel.pendingSummon ? { ...next, duel: { ...duel, pendingSummon: null } } : next;
   if (duel.pendingSummon) {
     const p = duel.pendingSummon;
-    const still = p.turn === duel.turn && p.summons.some((s) => { const c = cardIn(((next[p.board] || {}).m1 || [])[s.index]); return exists(c) && c.id === s.id; });
+    const still = p.turn === duel.turn && p.summons.some((s) => { const c = cardIn(((next[p.board] || {}).m1 || [])[s.index]); return exists(c) && sameCopy(c, s); });
     return still ? next : { ...next, duel: { ...duel, pendingSummon: null } };
   }
   const ev = duel.event;
@@ -193,7 +194,7 @@ export function paySummonResponse({ option, responder, discard, tribute }) {
     if (entry.discard) {
       const opts = summonDiscardOptions(r, entry, card);
       const pick = opts.find((o) => o.card.id === (discard && discard.id ? discard.id : discard)) || opts[0];
-      if (pick) { r.hand.splice(r.hand.findIndex((c) => c && c.id === pick.card.id), 1); r.graveyard.push(strip(pick.card)); }
+      if (pick) { r.hand.splice(r.hand.findIndex((c) => c && sameCopy(c, pick.card)), 1); r.graveyard.push(strip(pick.card)); }
     }
   };
   if (option.zone === 'm1' && entry.detach) { detach({ board: r, index: option.index, n: entry.detach }); payOthers(); return r; }
@@ -230,7 +231,7 @@ export function resolveSummonResponse({ entry, responder, summoner, pending, nam
     for (const sm of pending.summons) {
       if (!summonFits(entry, sm)) continue;
       const c = cardIn(s.m1[sm.index]);
-      if (!(exists(c) && c.id === sm.id)) continue;
+      if (!(exists(c) && sameCopy(c, sm))) continue;
       // Forced Back: "negate the Normal Summon or Flip Summon of a monster and return it to its owner's hand".
       if (entry.toHand && !c.isToken && !/Fusion|Synchro|XYZ/.test(c.type || '')) { s.m1[sm.index] = emptySlot(); ownerPile(c, s).hand.push(strip(c)); destroyed.push(c.name); continue; }
       remove(s, sm.index);

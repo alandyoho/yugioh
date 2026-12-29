@@ -11,6 +11,7 @@
 // Defense Position, and ends its turn. Its decisions are in scripts/bot-brain.js, and follow
 // the same rules code as the duel screen (card restrictions, card effects). It writes the room the same way the drag-and-drop duel screen
 // does. It stops when the duel is over or the host leaves (room deleted).
+import { sameCopy, uidOf } from '../shared/copies.js';
 import { vacant } from '../shared/blocked-zones.js';
 import { faceUpMonsters, summonableCopy } from '../shared/inferno.js';
 import { findResponses, applyResponse, applyModifiers, aimsAtAttacker, aimOf, battleModWrite, fieldChoices } from '../shared/attack-responses.js';
@@ -283,15 +284,15 @@ async function useTriggers(before, tributed = []) {
   for (const card of tributed) {
     const index = (latest.guestBoard.graveyard || []).map((c) => c && c.id).lastIndexOf(card.id);
     if (index < 0) continue;
-    for (const effect of triggeredEffects(card, 'tributed')) found.push({ card, effect, self: { side: 'mine', zone: 'graveyard', index, id: card.id } });
+    for (const effect of triggeredEffects(card, 'tributed')) found.push({ card, effect, self: { side: 'mine', zone: 'graveyard', index, id: card.id, ...uidOf(card) } });
   }
   if (before) found.push(...findTriggers(before, latest, { me: BOT, board: 'guestBoard' }));
   // "Activate 1 of these effects" (Don Zaloog): the best one only.
   const chosen = new Set();
   for (const { card, effect, self, flip } of found.filter((x) => x.self)) {
     if (effect.choice && chosen.has(`${card.id}:${effect.choice}`)) continue;
-    if (effect.choice && found.filter((t) => t.card.id === card.id && t.effect.choice === effect.choice).length > 1) {
-      const options = found.filter((t) => t.card.id === card.id && t.effect.choice === effect.choice);
+    if (effect.choice && found.filter((t) => sameCopy(t.card, card) && t.effect.choice === effect.choice).length > 1) {
+      const options = found.filter((t) => sameCopy(t.card, card) && t.effect.choice === effect.choice);
       let best = null;
       for (const o of options) {
         if (effectBlocked(o.card, o.effect, o.self)) continue;
@@ -314,7 +315,7 @@ async function useTriggers(before, tributed = []) {
       if (lockedOut(latest, card)) continue;
       const st = structuredClone(latest.guestBoard.st);
       const slot = st[self.index] && st[self.index].card ? st[self.index].card : st[self.index];
-      if (!slot || !slot.set || slot.id !== card.id) continue;
+      if (!slot || !slot.set || !sameCopy(slot, card)) continue;
       used = { ...slot, set: false };
       st[self.index] = used;
       await patch({ 'guestBoard.st': st });
@@ -339,7 +340,7 @@ async function useSpecial(card, name, self) {
   const worth = (c) => Math.max(Number(c.atk) || 0, Number(c.def) || 0);
   if (name === 'Monster Gate') {
     // Tribute its weakest monster; without one it doesn't use the card.
-    const own = (latest.guestBoard.m1 || []).map((slot) => (slot && slot.card ? slot.card : slot)).filter((c) => c && c.exists && c.id !== card.id);
+    const own = (latest.guestBoard.m1 || []).map((slot) => (slot && slot.card ? slot.card : slot)).filter((c) => c && c.exists && !sameCopy(c, card));
     if (!own.length) return;
     request.choice = own.sort((a, b) => worth(a) - worth(b))[0].id;
   }
@@ -559,7 +560,7 @@ async function handTraps(before) {
 async function useHandTrap(card) {
   const effect = handTrapEffect(card);
   if (handTrapProblem(card, { duel: latest.duel, me: BOT, them: HOST })) return;
-  const index = latest.guestBoard.hand.findIndex((c) => c.id === card.id);
+  const index = latest.guestBoard.hand.findIndex((c) => sameCopy(c, card));
   if (index < 0 || usedAlready(latest.duel, BOT, card, effect, { zone: 'hand', index })) return;
   const me = structuredClone(latest.guestBoard);
   me.hand.splice(index, 1);
@@ -581,7 +582,7 @@ async function useHandTrap(card) {
 function effectBlocked(card, effect, self, quiet = false) {
   const problems = lockProblems(latest, BOT, { kind: 'activate', card, effect, zone: (self && self.zone) || null });
   const fiend = monsterEffectsBlocked(card, [latest.guestBoard, latest.hostBoard]);
-  if (fiend && fiend.id !== card.id) problems.push(`${fiend.name} stops monster effects`);
+  if (fiend && !sameCopy(fiend, card)) problems.push(`${fiend.name} stops monster effects`);
   for (const kind of effectActions(effect)) {
     problems.push(...lockProblems(latest, BOT, { kind, using: card }));
     if (kind === 'special') problems.push(...summonProblems({ name: 'a monster', type: 'Effect Monster' }, { how: 'special', using: card, boards: [latest.guestBoard, latest.hostBoard], duel: latest.duel, username: BOT }).filter((p) => /^You activated/.test(p)));
@@ -712,18 +713,18 @@ async function ritualSummon() {
   const before = structuredClone(latest);
   const sent = [];
   for (const card of fromDeck) {
-    const r = await deckRequest('take', { pile: 'mainDeck', id: card.id }).catch(() => ({}));
+    const r = await deckRequest('take', { pile: 'mainDeck', id: card.id, uid: card.uid }).catch(() => ({}));
     if (r.card) sent.push(asGraveCard(r.card));
   }
   if (fromDeck.length) {
     if (!sent.length) return;
     await deckRequest('shuffle').catch(() => {});
-    botDeck = (botDeck || []).filter((c) => !fromDeck.some((x) => x.id === c.id));
+    botDeck = (botDeck || []).filter((c) => !fromDeck.some((x) => sameCopy(x, c)));
   }
   for (const t of tributes.filter((x) => x.from === 'monsters')) { sent.push(asGraveCard(me.m1[t.index])); me.m1[t.index] = emptySlot(); }
   const handTributes = new Set(tributes.filter((x) => x.from === 'hand').map((x) => x.card.id));
   for (const c of me.hand.filter((x) => handTributes.has(x.id))) sent.push(asGraveCard(c));
-  me.hand = me.hand.filter((c) => !handTributes.has(c.id) && c.id !== monster.id && c.id !== spell.id);
+  me.hand = me.hand.filter((c) => !handTributes.has(c.id) && !sameCopy(c, monster) && !sameCopy(c, spell));
   me.graveyard = [...me.graveyard, ...sent, asGraveCard(spell)];
   me.m1[zone] = { ...monster, exists: true, set: false, defensePosition: false, user: BOT, specialSummoned: true, ritualBy: spell.id, ritualTributes: tributes.map((t) => t.card.id) };
   await patch({
@@ -753,7 +754,7 @@ async function secondNormalSummon(duel) {
   for (const i of tributes) { me.graveyard.push(asGraveCard(me.m1[i])); me.m1[i] = emptySlot(); }
   const slot = SLOTS.find((i) => vacant(me.m1[i]));
   if (!slot) return;
-  me.hand.splice(me.hand.findIndex((c) => c.id === card.id), 1);
+  me.hand.splice(me.hand.findIndex((c) => sameCopy(c, card)), 1);
   me.m1[slot] = { ...card, exists: true, set, defensePosition: set };
   await patch({ 'guestBoard.hand': me.hand, 'guestBoard.m1': me.m1, 'guestBoard.graveyard': me.graveyard, 'duel.normalSummon': { ...done, count: 2, name: set ? done.name : card.name } });
   log(set ? 'Set a second monster (Double Summon)' : `Summoned ${card.name} with Double Summon (ATK ${atk(card)})`);
@@ -767,9 +768,9 @@ async function extraSummons() {
     if (!choice) return;
     if (summonBlocked(choice.card, 'special')) return;
     const { card, kind, materials } = choice;
-    const taken = await deckRequest('take', { pile: 'extraDeck', id: card.id }).catch(() => ({}));
+    const taken = await deckRequest('take', { pile: 'extraDeck', id: card.id, uid: card.uid }).catch(() => ({}));
     if (!taken.card) { log(`Couldn't take ${card.name} from the Extra Deck.`); return; }
-    botExtra = botExtra.filter((c, i) => i !== botExtra.findIndex((x) => x.id === card.id));
+    botExtra = botExtra.filter((c, i) => i !== botExtra.findIndex((x) => sameCopy(x, card)));
     const before = structuredClone(latest);
     const used = materials.map((i) => me.m1[i]);
     const xyzMaterials = [];
@@ -837,9 +838,9 @@ async function carryOut(card, effect, self, me) {
   let searched = false;
   const io = {
     take: async (pile, c) => {
-      const r = await deckRequest('take', { pile, id: c.id });
+      const r = await deckRequest('take', { pile, id: c.id, uid: c.uid });
       if (!r.card) return null;
-      decks[pile] = decks[pile].filter((x, i) => i !== decks[pile].findIndex((y) => y.id === c.id));
+      decks[pile] = decks[pile].filter((x, i) => i !== decks[pile].findIndex((y) => sameCopy(y, c)));
       if (pile === 'mainDeck') { searched = true; botDeck = decks.mainDeck; } else botExtra = decks.extraDeck;
       return r.card;
     },
@@ -924,14 +925,14 @@ async function useSpell(card, effect) {
   const me = structuredClone(latest.guestBoard);
   const slot = SPELL_SLOTS.find((i) => vacant(me.st[i]));
   if (!slot) return false;
-  me.hand.splice(me.hand.findIndex((c) => c.id === card.id), 1);
+  me.hand.splice(me.hand.findIndex((c) => sameCopy(c, card)), 1);
   me.st[slot] = { ...card, exists: true, set: false, defensePosition: false };
   await patch({ 'guestBoard.hand': me.hand, 'guestBoard.st': me.st });
   await carryOut(card, effect, { card: me.st[slot], side: 'mine', zone: 'spelltraps', index: slot, id: card.id }, structuredClone(latest.guestBoard));
   // A Normal or Quick-Play Spell goes to the graveyard once it resolves (a negated one is there already).
   const mine = structuredClone(latest.guestBoard);
   const here = mine.st[slot];
-  if (leavesAfterUse(card) && here?.exists && here.id === card.id && !here.equippedTo) {
+  if (leavesAfterUse(card) && here?.exists && sameCopy(here, card) && !here.equippedTo) {
     mine.st[slot] = emptySlot();
     await patch({ 'guestBoard.st': mine.st, 'guestBoard.graveyard': [...mine.graveyard, asGraveCard(here)] });
   }
@@ -949,7 +950,7 @@ async function useGoodSpells() {
       if (!/Spell/.test(card.type || '') || /Field|Equip|Continuous|Ritual/.test(card.race || '') || lockedOut(latest, card)) continue;
       if (effectBlocked(card, { text: '', steps: [], from: ['spelltraps'] }, null, true)) continue;
       const placed = structuredClone(me);
-      placed.hand.splice(placed.hand.findIndex((c) => c.id === card.id), 1);
+      placed.hand.splice(placed.hand.findIndex((c) => sameCopy(c, card)), 1);
       placed.st[slot] = { ...card, exists: true, set: false, spent: true };
       const self = { card: placed.st[slot], side: 'mine', zone: 'spelltraps', index: slot, id: card.id };
       for (const effect of effectsNow(card, 'spelltraps', { mine: placed, theirs: latest.hostBoard, turn: latest.duel.turn })) {
@@ -1010,15 +1011,15 @@ async function usePassiveSpells() {
     if (!choice) return;
     const { card, slot, equip } = choice;
     const me = structuredClone(latest.guestBoard);
-    me.hand.splice(me.hand.findIndex((c) => c.id === card.id), 1);
+    me.hand.splice(me.hand.findIndex((c) => sameCopy(c, card)), 1);
     me.st[slot] = { ...card, exists: true, set: false, defensePosition: false };
     await patch({ 'guestBoard.hand': me.hand, 'guestBoard.st': me.st });
     if (await negatedByYou(card, { zone: 'spelltraps', index: slot })) continue;
     if (equip) {
       const st = structuredClone(latest.guestBoard.st);
       const target = latest.guestBoard.m1[equip.index];
-      if (!st[slot]?.exists || st[slot].id !== card.id || !target?.exists || target.id !== equip.card.id) continue;
-      st[slot] = { ...st[slot], equippedTo: { board: 'guestBoard', index: equip.index, id: equip.card.id } };
+      if (!st[slot]?.exists || !sameCopy(st[slot], card) || !target?.exists || !sameCopy(target, equip.card)) continue;
+      st[slot] = { ...st[slot], equippedTo: { board: 'guestBoard', index: equip.index, id: equip.card.id, ...uidOf(equip.card) } };
       await patch({ 'guestBoard.st': st, 'duel.event': { by: BOT, kind: 'equipped', name: card.name, target: target.name } });
     }
     log(`Played ${card.name}${equip ? ` on ${equip.card.name}` : ''} (+${Math.round(choice.gain)}).`);
@@ -1092,7 +1093,7 @@ async function playTurn(duel) {
       me.m1[i] = emptySlot();
     }
     const slot = SLOTS.find((i) => vacant(me.m1[i]));
-    me.hand.splice(me.hand.findIndex((c) => c.id === card.id), 1);
+    me.hand.splice(me.hand.findIndex((c) => sameCopy(c, card)), 1);
     me.m1[slot] = { ...card, exists: true, set, defensePosition: set };
     await patch({
       'guestBoard.hand': me.hand, 'guestBoard.m1': me.m1, 'guestBoard.graveyard': me.graveyard,
@@ -1208,7 +1209,7 @@ async function payUpkeep() {
       }
     } else pay = (Number(board.lifePoints) || 0) - entry.pay >= 3000;
     const r = resolveUpkeep(board, entry, pay, BOT);
-    const rest = (latest.duel.upkeep || []).filter((e) => e.id !== entry.id);
+    const rest = (latest.duel.upkeep || []).filter((e) => !sameCopy(e, entry));
     await patch({ [`guestBoard.${entry.row}`]: r.board[entry.row], 'guestBoard.m1': r.board.m1, 'guestBoard.hand': r.board.hand, 'guestBoard.graveyard': r.board.graveyard, 'guestBoard.lifePoints': r.board.lifePoints, 'duel.upkeep': rest.length ? rest : null, ...(r.event ? { 'duel.event': r.event } : {}) });
     log(pay ? `Kept ${entry.name}${pay === true ? ` for ${entry.pay} LP` : ''}.` : `Let ${entry.name} be destroyed.`);
     latest = (await getDoc(api, 'rooms', HOST)) || latest;
@@ -1281,11 +1282,11 @@ async function answerAttack(pending) {
     const leave = (fields = {}) => {
       // A card that was negated, or has nothing left to do, goes to the graveyard (one in the hand too).
       const gone = (c) => ({ ...c, exists: false, set: false, defensePosition: false });
-      if (option.from === 'st' && me.st[option.index]?.exists && me.st[option.index].id === card.id) {
+      if (option.from === 'st' && me.st[option.index]?.exists && sameCopy(me.st[option.index], card)) {
         const st = [...me.st]; st[option.index] = { card: { defenseMode: false, exists: false } };
         Object.assign(fields, { 'guestBoard.st': st, 'guestBoard.graveyard': [...me.graveyard, gone(card)] });
-      } else if (option.from === 'hand' && me.hand.some((c) => c && c.id === card.id)) {
-        Object.assign(fields, { 'guestBoard.hand': me.hand.filter((c) => !(c && c.id === card.id)), 'guestBoard.graveyard': [...me.graveyard, gone(card)] });
+      } else if (option.from === 'hand' && me.hand.some((c) => c && sameCopy(c, card))) {
+        Object.assign(fields, { 'guestBoard.hand': me.hand.filter((c) => !(c && sameCopy(c, card))), 'guestBoard.graveyard': [...me.graveyard, gone(card)] });
       }
       return fields;
     };

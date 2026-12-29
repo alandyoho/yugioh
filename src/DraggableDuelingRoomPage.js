@@ -1,3 +1,4 @@
+import { sameCopy, uidOf } from "../server/shared/copies.js"
 import React, { Component } from "react"
 import { StyleSheet, View, Dimensions, AppState, Image, Text, Animated, ImageBackground, ActivityIndicator, Alert, FlatList as RNFlatList, ScrollView as RNScrollView, TouchableOpacity as RNTouchableOpacity } from 'react-native';
 import showActionSheet from './utils/showActionSheet';
@@ -558,7 +559,7 @@ class DraggableDuelingRoomPage extends Component {
         const withAttacker = (s) => (attacker ? { ...s, attacker } : s)
         if (zoneLocation && (zoneLocation[0] === "m1" || zoneLocation[0] === "st")) return withAttacker({ side: "mine", zone: zoneLocation[0] === "m1" ? "monsters" : "spelltraps", index: zoneLocation[1], id: card.id, card })
         for (const [zone, key] of [["hand", "hand"], ["graveyard", "graveyard"], ["banished", "banishedZone"]]) {
-            const i = (b[key] || []).findIndex(c => c && c.id === card.id)
+            const i = (b[key] || []).findIndex(c => c && sameCopy(c, card))
             if (i >= 0) return withAttacker({ side: "mine", zone, index: i, id: card.id, card })
         }
         return null
@@ -662,7 +663,7 @@ class DraggableDuelingRoomPage extends Component {
         const { thisBoard, thatBoard } = this.state
         if (where.zone === "mainDeck") {
             try {
-                const taken = await this.deckOp("take", { pile: "mainDeck", id: card.id })
+                const taken = await this.deckOp("take", { pile: "mainDeck", id: card.id, uid: card.uid })
                 if (!taken || !taken.card) return
                 const before = { mine: this.state[thisBoard], theirs: this.state[thatBoard] }
                 const plain = { ...taken.card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 }
@@ -676,7 +677,7 @@ class DraggableDuelingRoomPage extends Component {
         const before = { mine: this.state[thisBoard], theirs: this.state[thatBoard] }
         const key = where.zone === "graveyard" ? "graveyard" : "banishedZone"
         const pile = [...(before.mine[key] || [])]
-        const i = pile.findIndex(c => c && c.id === card.id)
+        const i = pile.findIndex(c => c && sameCopy(c, card))
         if (i < 0) return
         const [moving] = pile.splice(i, 1)
         const mine = { ...before.mine, [key]: pile }
@@ -977,7 +978,7 @@ class DraggableDuelingRoomPage extends Component {
                     }
                     order.push(left[0])
                     for (const c of [...order].reverse()) {
-                        const r = await this.deckOp("take", { pile: "mainDeck", id: c.id })
+                        const r = await this.deckOp("take", { pile: "mainDeck", id: c.id, uid: c.uid })
                         if (r.card) await this.deckOp("put", { pile: "mainDeck", card: r.card, position: "top" })
                     }
                     done.push(describeStep(step))
@@ -1026,7 +1027,7 @@ class DraggableDuelingRoomPage extends Component {
                     const keep = options.find(o => (keys || []).includes(o.key))
                     let now = mine
                     for (const [i, c] of top.entries()) {
-                        const r = await this.deckOp("take", { pile: "mainDeck", id: c.id })
+                        const r = await this.deckOp("take", { pile: "mainDeck", id: c.id, uid: c.uid })
                         if (!r.card) continue
                         const to = keep && keep.index === i ? "hand" : step.rest
                         now = applyStep({ mine: { ...now, hand: now.hand }, theirs, step: { do: "move", pick: { from: ["deck"], side: "mine", filter: {}, n: 1 }, to }, picks: [{ key: `top:${i}`, card: r.card, side: "mine", zone: "taken", index: i }], me, opponent: them, turn: this.state.duel && this.state.duel.turn, self }).mine
@@ -1056,7 +1057,7 @@ class DraggableDuelingRoomPage extends Component {
                     const first = all.length === 1 ? [all[0].key] : await this.pickCards({ title: card.name, question: "Switch which Equip Card?", options: all, n: 1, upTo: false })
                     if (!first) throw stop(null)
                     const equip = all.find(o => first.includes(o.key))
-                    const to = candidates({ mine, theirs, step: { do: "position", pick: { from: ["monsters"], side: "either", filter: { kind: "monster", faceUp: true }, n: 1 } }, self, source: card }).filter(o => o.card.id !== equip.card.equippedTo.id)
+                    const to = candidates({ mine, theirs, step: { do: "position", pick: { from: ["monsters"], side: "either", filter: { kind: "monster", faceUp: true }, n: 1 } }, self, source: card }).filter(o => !sameCopy(o.card, equip.card.equippedTo))
                     if (!to.length) throw stop("There's no other monster it could go on.")
                     const second = await this.pickCards({ title: card.name, question: `Equip ${equip.card.name} to which monster? (Its text says which are correct.)`, options: to, n: 1, upTo: false })
                     if (!second) throw stop(null)
@@ -1093,7 +1094,7 @@ class DraggableDuelingRoomPage extends Component {
                     }
                     const taken = []
                     for (const o of shown.filter((o, i) => step.rest === "graveyard" || i === at)) {
-                        const r = await this.deckOp("take", { pile: "mainDeck", id: o.card.id })
+                        const r = await this.deckOp("take", { pile: "mainDeck", id: o.card.id, uid: o.card.uid })
                         if (!r.card) throw stop(`${o.card.name} isn't in your Deck any more.`)
                         mine = { ...mine, hand: r.hand, graveyard: r.graveyard }
                         taken.push({ ...o, card: r.card, zone: "taken", kept: o === shown[at] })
@@ -1155,7 +1156,7 @@ class DraggableDuelingRoomPage extends Component {
                     if (!keys) throw stop(null)
                     const hats = []
                     for (const o of deck.filter(o => keys.includes(o.key))) {
-                        const r = await this.deckOp("take", { pile: "mainDeck", id: o.card.id })
+                        const r = await this.deckOp("take", { pile: "mainDeck", id: o.card.id, uid: o.card.uid })
                         if (!r.card) throw stop(`${o.card.name} isn't in your Deck any more.`)
                         mine = { ...mine, hand: r.hand, graveyard: r.graveyard }
                         hats.push({ ...o, card: r.card, zone: "taken" })
@@ -1215,7 +1216,7 @@ class DraggableDuelingRoomPage extends Component {
                     const need = fusionMaterials(fusion.card)
                     const materialStep = { do: "move", pick: { from: step.materials.from, side: step.materials.side, filter: { kind: "monster" }, n: need.count, upTo: false }, to: step.materials.to || "graveyard", ...(step.materials.tribute ? { tribute: true, cost: true } : {}) }
                     if (firstPick) {
-                        const taken = await this.deckOp("take", { pile: "extraDeck", id: fusion.card.id })
+                        const taken = await this.deckOp("take", { pile: "extraDeck", id: fusion.card.id, uid: fusion.card.uid })
                         if (!taken.card) throw stop(`${fusion.card.name} isn't in your Extra Deck any more.`)
                         mine = { ...mine, hand: taken.hand, graveyard: taken.graveyard }
                         const sent = applyStep({ mine, theirs, step: { ...materialStep, pick: { ...materialStep.pick, n: 1 } }, picks: [firstPick], me, opponent: them })
@@ -1229,13 +1230,13 @@ class DraggableDuelingRoomPage extends Component {
                     }
                     // Gladiator Beast Tygerius, the Dustons: "cannot be used as a Fusion Material".
                     const withSelf = step.materials.withSelf && self && self.zone === "monsters" ? [{ key: `mine:monsters:${self.index}`, card, side: "mine", zone: "monsters", index: self.index }] : []
-                    const materials = [...withSelf, ...candidates({ ...look, step: materialStep })].filter(o => (withSelf.includes(o) || !(self && o.card.id === card.id && o.zone === self.zone && o.index === self.index)) && !materialBlock(o.card, "fusion", fusion.card))
+                    const materials = [...withSelf, ...candidates({ ...look, step: materialStep })].filter(o => (withSelf.includes(o) || !(self && sameCopy(o.card, card) && o.zone === self.zone && o.index === self.index)) && !materialBlock(o.card, "fusion", fusion.card))
                     if (materials.length < Math.min(2, need.count)) throw stop(`You don't have enough monsters for ${fusion.card.name}'s Fusion Materials.`)
                     const materialKeys = await this.pickCards({ title: fusion.card.name, question: `Fusion Materials: ${need.text}`, options: materials, n: need.upTo ? materials.length : Math.min(need.count, materials.length), upTo: need.upTo })
                     if (!materialKeys || !materialKeys.length) throw stop(null)
                     const used = materials.filter(o => materialKeys.includes(o.key)).map(o => ({ ...o }))
                     if (withSelf.length && !used.some(o => o.key === withSelf[0].key)) throw stop(`${card.name} must be one of the materials.`)
-                    const taken = await this.deckOp("take", { pile: "extraDeck", id: fusion.card.id })
+                    const taken = await this.deckOp("take", { pile: "extraDeck", id: fusion.card.id, uid: fusion.card.uid })
                     if (!taken.card) throw stop(`${fusion.card.name} isn't in your Extra Deck any more.`)
                     mine = { ...mine, hand: taken.hand, graveyard: taken.graveyard }
                     // The hand or graveyard the server sent back doesn't move the chosen hand cards.
@@ -1263,7 +1264,7 @@ class DraggableDuelingRoomPage extends Component {
                 if (step.do === "summonMaterials") {
                     const back = lastPicks[0] && lastPicks[0].card
                     const used = (back && back.materialsUsed) || []
-                    const where = used.map(u => mine.graveyard.findIndex(c => c && c.id === u.id))
+                    const where = used.map(u => mine.graveyard.findIndex(c => c && sameCopy(c, u)))
                     const free = [1, 2, 3, 4, 5].filter(i => vacant(mine.m1[i])).length
                     if (!used.length || where.some(i => i < 0)) { done.push(`${back ? back.name : "Its"} materials aren't all in your graveyard`); continue }
                     if (free < used.length) { done.push(`No room on the field for ${back.name}'s materials`); continue }
@@ -1592,7 +1593,7 @@ class DraggableDuelingRoomPage extends Component {
                         // The Winged Dragon of Ra: pay down to step.keep; the card gains what was paid.
                         const paid = Math.max(0, lp - step.keep)
                         let changed = { ...mine, lifePoints: Math.min(lp, step.keep) }
-                        if (step.gainSelf && self && self.card) changed = { ...changed, m1: (changed.m1 || []).map((c) => (c && c.id === self.card.id ? { ...c, gained: { atk: Number((c.gained || {}).atk || 0) + paid, def: Number((c.gained || {}).def || 0) + paid } } : c)) }
+                        if (step.gainSelf && self && self.card) changed = { ...changed, m1: (changed.m1 || []).map((c) => (c && sameCopy(c, self.card) ? { ...c, gained: { atk: Number((c.gained || {}).atk || 0) + paid, def: Number((c.gained || {}).def || 0) + paid } } : c)) }
                         await this.writeBoards(changed, theirs, { mine, theirs })
                         mine = changed
                         done.push(`Paid ${paid} LP`)
@@ -1627,7 +1628,7 @@ class DraggableDuelingRoomPage extends Component {
                     let to = null
                     if (!step.direct) {
                         const options = step.self
-                            ? (mine.m1 || []).map((z, index) => ({ card: z && z.card ? z.card : z, index })).filter(o => o.card && o.card.exists && o.card.id === card.id)
+                            ? (mine.m1 || []).map((z, index) => ({ card: z && z.card ? z.card : z, index })).filter(o => o.card && o.card.exists && sameCopy(o.card, card))
                             : candidates({ mine, theirs, step, self, source: card }).filter(o => o.index !== pa.targetIndex)
                         if (!options.length) throw stop("You have no other monster it could attack.")
                         const keys = options.length === 1 ? null : await this.pickCards({ title: card.name, question: "Which monster does the attack go to?", options, n: 1, upTo: false })
@@ -1658,7 +1659,7 @@ class DraggableDuelingRoomPage extends Component {
                 let picks = options
                 // "that target" again (Forbidden Lance: "it loses 800 ATK, but is unaffected ..."): the
                 // same target pick as the step before means the card already chosen.
-                const again = step.sameTarget && lastPicks.length ? options.filter(o => (lastTargets.length ? lastTargets : lastPicks).some(l => l.card.id === o.card.id)) : step.pick.target && lastTargetPick === JSON.stringify(step.pick) && lastTargets.length ? options.filter(o => lastTargets.some(l => l.key === o.key)) : null
+                const again = step.sameTarget && lastPicks.length ? options.filter(o => (lastTargets.length ? lastTargets : lastPicks).some(l => sameCopy(l.card, o.card))) : step.pick.target && lastTargetPick === JSON.stringify(step.pick) && lastTargets.length ? options.filter(o => lastTargets.some(l => l.key === o.key)) : null
                 if (step.pick.target) lastTargetPick = JSON.stringify(step.pick)
                 if (again && again.length) picks = again.map(o => ({ ...o }))
                 // "Your opponent discards 1 card": they choose on their screen (or the bot does); with
@@ -1699,7 +1700,7 @@ class DraggableDuelingRoomPage extends Component {
                 // Shift, Fairy's Hand Mirror: your opponent chose to move your one target: they pick the new one.
                 if (retarget && step.pick.target && picks.length === 1 && ["monsters", "spelltraps"].includes(picks[0].zone)) {
                     const others = options.filter(o => o.key !== picks[0].key && ["monsters", "spelltraps"].includes(o.zone)
-                        && (retarget.where !== "own" || o.side === "theirs") && (retarget.where !== "self" || o.card.id === retarget.id))
+                        && (retarget.where !== "own" || o.side === "theirs") && (retarget.where !== "self" || sameCopy(o.card, retarget)))
                     if (others.length) {
                         const answer = others.length === 1 ? { picks: [0] } : await this.askOpponentChoice({ kind: "field", n: 1, name: retarget.name, options: fieldChoices(others, thisBoard, thatBoard), text: `as the new target of ${card.name}` })
                         const to = others[((answer && answer.picks) || [])[0] ?? Math.floor(Math.random() * others.length)] || others[0]
@@ -1711,7 +1712,7 @@ class DraggableDuelingRoomPage extends Component {
                 // Cards from your Deck or Extra Deck come out through the server first.
                 const searched = picks.some(p => p.zone === "deck")
                 for (const p of picks.filter(p => p.zone === "deck" || p.zone === "extraDeck")) {
-                    const r = await this.deckOp("take", { pile: p.zone === "deck" ? "mainDeck" : "extraDeck", id: p.card.id })
+                    const r = await this.deckOp("take", { pile: p.zone === "deck" ? "mainDeck" : "extraDeck", id: p.card.id, uid: p.card.uid })
                     if (!r.card) throw stop(`${p.card.name} isn't in your Deck any more.`)
                     p.card = r.card
                     p.zone = "taken"
@@ -1749,8 +1750,8 @@ class DraggableDuelingRoomPage extends Component {
                     const slot = st[self.index]
                     const here = slot && slot.card ? slot.card : slot
                     const on = picks[0]
-                    if (here && here.exists && here.id === card.id) {
-                        st[self.index] = { ...here, equippedTo: { board: on.side === "mine" ? this.state.thisBoard : this.state.thatBoard, index: on.index, id: on.card.id } }
+                    if (here && here.exists && sameCopy(here, card)) {
+                        st[self.index] = { ...here, equippedTo: { board: on.side === "mine" ? this.state.thisBoard : this.state.thatBoard, index: on.index, id: on.card.id, ...uidOf(on.card) } }
                         r.mine = { ...r.mine, st }
                     }
                 }
@@ -1759,7 +1760,7 @@ class DraggableDuelingRoomPage extends Component {
                     const st = [...r.mine.st]
                     const slot = st[self.index]
                     const here = slot && slot.card ? slot.card : slot
-                    if (here && here.exists && here.id === card.id) {
+                    if (here && here.exists && sameCopy(here, card)) {
                         st[self.index] = { ...here, equippedTo: { board: this.state.thisBoard, index: r.placed[0].index, id: r.placed[0].id, bond: true } }
                         r.mine = { ...r.mine, st }
                     }
@@ -1791,7 +1792,7 @@ class DraggableDuelingRoomPage extends Component {
                 const side = o.side === "mine" ? mine : theirs
                 const slot = side.m1[o.index]
                 const here = slot && slot.card ? slot.card : slot
-                if (!here || !here.exists || here.set || here.id !== o.card.id) continue
+                if (!here || !here.exists || here.set || !sameCopy(here, o.card)) continue
                 const r = applyStep({ mine, theirs, step: { do: "move", pick: { from: ["monsters"], side: o.side, filter: {}, n: 1 }, to: "graveyard", destroy: true }, picks: [o], me, opponent: them })
                 await this.writeBoards(r.mine, r.theirs, { mine, theirs })
                 mine = r.mine
@@ -1804,7 +1805,7 @@ class DraggableDuelingRoomPage extends Component {
             if (self && self.zone === "spelltraps" && leavesAfterUse(card) && !stays) {
                 const st = [...mine.st]
                 const here = st[self.index]
-                if (here && here.exists && here.id === card.id) {
+                if (here && here.exists && sameCopy(here, card)) {
                     st[self.index] = { card: { defenseMode: false, exists: false } }
                     const after = { ...mine, st, graveyard: [...mine.graveyard, { ...here, exists: false, set: false, defensePosition: false }] }
                     await this.writeBoards(after, theirs, { mine, theirs })
@@ -1864,7 +1865,7 @@ class DraggableDuelingRoomPage extends Component {
         if (locked) return locked
         // Majesty's Fiend: "Neither player can activate monster effects."
         const fiend = monsterEffectsBlocked(card, [this.state.hostBoard, this.state.guestBoard])
-        if (fiend && fiend.id !== card.id) return `${fiend.name} stops both players activating monster effects.`
+        if (fiend && !sameCopy(fiend, card)) return `${fiend.name} stops both players activating monster effects.`
         if (usedWhileUp(effect, self)) return "This effect can only be used once while this card is face-up on the field. You've used it already."
         if (!this.state.duel || !usedAlready(this.state.duel, this.props.user.username, card, effect, self)) return null
         const limit = effect.limit
@@ -1893,7 +1894,7 @@ class DraggableDuelingRoomPage extends Component {
     infernoOffer = (before, room, board) => {
         const m = room.duel && room.duel.summonMoment
         const was = before.duel && before.duel.summonMoment
-        if (!m || m.board !== board || m.claimed || (was && was.id === m.id && was.index === m.index && was.turn === m.turn)) return null
+        if (!m || m.board !== board || m.claimed || (was && sameCopy(was, m) && was.index === m.index && was.turn === m.turn)) return null
         const duel = room.duel
         if (duel.turnPlayer !== this.props.user.username || !/^main/.test(duel.phase || "") || infernoProblem(room, board)) return null
         const b = room[board] || {}
@@ -1952,7 +1953,7 @@ class DraggableDuelingRoomPage extends Component {
                 // Inferno Reckless Summon waits behind this effect for the same Summon: say what carrying it out costs.
                 const infernoNext = this.triggerQueue.some(t => t.inferno)
                 // "Activate 1 of these effects" (Don Zaloog): one question, one of them carried out.
-                const others = effect.choice ? this.triggerQueue.filter(t => t.card.id === card.id && t.effect.choice === effect.choice) : []
+                const others = effect.choice ? this.triggerQueue.filter(t => sameCopy(t.card, card) && t.effect.choice === effect.choice) : []
                 if (others.length) {
                     this.triggerQueue = this.triggerQueue.filter(t => !others.includes(t))
                     const options = [{ effect, self }, ...others]
@@ -1972,7 +1973,7 @@ class DraggableDuelingRoomPage extends Component {
                     if (self.zone === "monsters" || self.zone === "spelltraps") {
                         const slot = (self.zone === "monsters" ? b.m1 : b.st)[self.index]
                         const c = slot && slot.card ? slot.card : slot
-                        return c && c.exists && c.id === card.id ? self : null
+                        return c && c.exists && sameCopy(c, card) ? self : null
                     }
                     const list = self.zone === "banished" ? b.banishedZone : b[self.zone]
                     const i = (list || []).map(c => c && c.id).lastIndexOf(card.id)
@@ -1984,7 +1985,7 @@ class DraggableDuelingRoomPage extends Component {
                     if (!b || b.zone !== "monsters") return true
                     const slot = ((state[b.side === "mine" ? state.thisBoard : state.thatBoard] || {}).m1 || [])[b.index]
                     const c = slot && slot.card ? slot.card : slot
-                    return !!(c && c.exists && c.id === b.id)
+                    return !!(c && c.exists && sameCopy(c, b))
                 }
                 if (self) await this.waitForRoom(s => !!where(s) && about(s), 3000)
                 // An answer to an attack (Kiseitai): the attack has to be on this screen too.
@@ -2182,7 +2183,7 @@ class DraggableDuelingRoomPage extends Component {
                 request.choice = { board: downs[i].board, index: downs[i].index }
             }
             if (name === "Nobleman of Extermination") {
-                const downs = [...slotsOf(mineNow, "st").filter(x => x.c.set && x.c.id !== card.id).map(x => ({ ...x, board: "mine", label: `Your Set ${x.c.name} (zone ${x.index})` })),
+                const downs = [...slotsOf(mineNow, "st").filter(x => x.c.set && !sameCopy(x.c, card)).map(x => ({ ...x, board: "mine", label: `Your Set ${x.c.name} (zone ${x.index})` })),
                     ...slotsOf(theirsNow, "st").filter(x => x.c.set).map(x => ({ ...x, board: "theirs", label: `Their Set card (zone ${x.index})` }))]
                 if (!downs.length) return Alert.alert(card.name, "There's no face-down Spell or Trap Card on the field.")
                 const i = await ask(card.name, "Destroy and banish which face-down card?", downs.map(x => x.label))
@@ -2234,7 +2235,7 @@ class DraggableDuelingRoomPage extends Component {
         this.runningEffect = true
         try {
             const b = this.state[thisBoard]
-            const i = (b.hand || []).findIndex(c => c && c.id === card.id)
+            const i = (b.hand || []).findIndex(c => c && sameCopy(c, card))
             if (i < 0) return
             const graveyard = [...(b.graveyard || []), { ...card, exists: false, set: false, defensePosition: false }]
             await this.updateDuel({ [`${thisBoard}.hand`]: b.hand.filter((c, k) => k !== i), [`${thisBoard}.graveyard`]: graveyard })
@@ -2271,7 +2272,7 @@ class DraggableDuelingRoomPage extends Component {
             // A Normal Spell goes to the graveyard once it resolves.
             const mine = this.state[thisBoard]
             const here = self && self.zone === "spelltraps" ? mine.st[self.index] : null
-            if (here && here.exists && here.id === card.id) {
+            if (here && here.exists && sameCopy(here, card)) {
                 const st = [...mine.st]
                 st[self.index] = { card: { defenseMode: false, exists: false } }
                 await this.updateDuel({ [`${thisBoard}.st`]: st, [`${thisBoard}.graveyard`]: [...mine.graveyard, { ...here, exists: false, set: false, defensePosition: false }] })
@@ -2440,7 +2441,7 @@ class DraggableDuelingRoomPage extends Component {
         const me = this.props.user.username
         for (const card of cards) {
             for (const effect of triggeredEffects(card, "tributed")) {
-                const inGraveyard = (state) => ((state[state.thisBoard] || {}).graveyard || []).some(c => c && c.id === card.id)
+                const inGraveyard = (state) => ((state[state.thisBoard] || {}).graveyard || []).some(c => c && sameCopy(c, card))
                 if (!(await this.waitForRoom(inGraveyard))) continue
                 const steps = effect.steps.map(st => describeStep(st)).join(", then ")
                 const answer = await this.askChoice(`${card.name} was Tributed`, `Its effect: ${steps}.`, ["Carry It Out"])
@@ -2459,8 +2460,8 @@ class DraggableDuelingRoomPage extends Component {
         const target = this.state[board].m1[index]
         const st = [...this.state[thisBoard].st]
         const card = st[equipPick.stIndex]
-        if (!card || !card.exists || card.id !== equipPick.card.id || !target || !target.exists) return
-        st[equipPick.stIndex] = { ...card, equippedTo: { board, index, id: target.id }, ...(equipPick.statChoice ? { statChoice: equipPick.statChoice } : {}) }
+        if (!card || !card.exists || !sameCopy(card, equipPick.card) || !target || !target.exists) return
+        st[equipPick.stIndex] = { ...card, equippedTo: { board, index, id: target.id, ...uidOf(target) }, ...(equipPick.statChoice ? { statChoice: equipPick.statChoice } : {}) }
         try {
             await this.updateDuel({
                 [`${thisBoard}.st`]: st,
@@ -2509,7 +2510,7 @@ class DraggableDuelingRoomPage extends Component {
                 if (!picked) return
                 const graveyard = [...(board.graveyard || [])]
                 for (const o of options.filter(o => picked.includes(o.key))) {
-                    const taken = await this.deckOp("take", { pile: "mainDeck", id: o.card.id })
+                    const taken = await this.deckOp("take", { pile: "mainDeck", id: o.card.id, uid: o.card.uid })
                     if (taken && taken.card) graveyard.push({ ...taken.card, exists: false, set: false, defensePosition: false })
                 }
                 await this.deckOp("shuffle")
@@ -2519,17 +2520,17 @@ class DraggableDuelingRoomPage extends Component {
                 return
             }
             const shown = card.futureFusion.shown
-            const fusion = (this.state.extraDeck || []).find(c => c.id === shown.id) || (this.state.extraDeck || []).find(c => c.name === shown.name)
+            const fusion = (this.state.extraDeck || []).find(c => sameCopy(c, shown)) || (this.state.extraDeck || []).find(c => c.name === shown.name)
             if (!fusion) return Alert.alert(card.name, `${shown.name} isn't in your Extra Deck any more.`)
             const m1 = [...board.m1]
             const zone = [1, 2, 3, 4, 5].find(i => vacant(m1[i]))
             if (!zone) return Alert.alert(card.name, "You have no free Monster Zone.")
-            const taken = await this.deckOp("take", { pile: "extraDeck", id: fusion.id })
+            const taken = await this.deckOp("take", { pile: "extraDeck", id: fusion.id, uid: fusion.uid })
             if (!taken.card) return Alert.alert(card.name, `${shown.name} isn't in your Extra Deck any more.`)
             const position = await this.askPosition(shown.name)
             m1[zone] = { ...taken.card, exists: true, set: false, defensePosition: position === "defense", user: me, specialSummoned: true, summonedTurn: duel.turn }
             const st = [...this.state[thisBoard].st]
-            st[at] = { ...card, futureFusion: { ...card.futureFusion, done: true }, equippedTo: { board: thisBoard, index: zone, id: taken.card.id, bond: true } }
+            st[at] = { ...card, futureFusion: { ...card.futureFusion, done: true }, equippedTo: { board: thisBoard, index: zone, id: taken.card.id, ...uidOf(taken.card), bond: true } }
             await this.updateDuel({ [`${thisBoard}.m1`]: m1, [`${thisBoard}.st`]: st, [`${thisBoard}.hand`]: taken.hand || this.state[thisBoard].hand, "duel.event": { by: me, kind: "effect", name: card.name, steps: [`Fusion Summon ${shown.name}, tied to ${card.name}`] } })
         } catch (error) {
             Alert.alert(`Couldn't finish ${card.name}`, error.message)
@@ -2667,7 +2668,7 @@ class DraggableDuelingRoomPage extends Component {
                 const fields = { [`${entry.board}.${entry.row}`]: r.board[entry.row], [`${entry.board}.m1`]: r.board.m1, [`${entry.board}.hand`]: r.board.hand, [`${entry.board}.graveyard`]: r.board.graveyard, [`${entry.board}.lifePoints`]: r.board.lifePoints, "duel.upkeep": list.slice(1).length ? list.slice(1) : null }
                 if (r.event) fields["duel.event"] = r.event
                 await this.updateDuel(fields)
-                await this.waitForRoom(s => !(s.duel && Array.isArray(s.duel.upkeep) && s.duel.upkeep[0] && s.duel.upkeep[0].id === entry.id), 4000)
+                await this.waitForRoom(s => !(s.duel && Array.isArray(s.duel.upkeep) && s.duel.upkeep[0] && sameCopy(s.duel.upkeep[0], entry)), 4000)
             }
         } finally { this.answeringUpkeep = false }
     }
@@ -2706,7 +2707,7 @@ class DraggableDuelingRoomPage extends Component {
             const b = this.state[this.state.thisBoard]
             const slot = b && b.st[link.index]
             const card = slot && slot.card ? slot.card : slot
-            if (!card || !card.exists || card.id !== link.id) {
+            if (!card || !card.exists || !sameCopy(card, link)) {
                 Alert.alert(link.name, "It isn't on the field any more, so it does nothing.")
                 return
             }
@@ -2828,7 +2829,7 @@ class DraggableDuelingRoomPage extends Component {
             if (option.from === "hand") {
                 index = [1, 2, 3, 4, 5].find(z => vacant(st[z]))
                 if (index == null) return Alert.alert(option.card.name, "You have no free Spell & Trap Zone.")
-                hand = board.hand.filter(c => !(c && c.id === option.card.id))
+                hand = board.hand.filter(c => !(c && sameCopy(c, option.card)))
             }
             st[index] = { ...option.card, exists: true, set: false, user: me }
             this.setState({ answeringActivation: true })
@@ -3193,12 +3194,12 @@ class DraggableDuelingRoomPage extends Component {
                 const gone = { ...card, exists: false, set: false, defensePosition: false }
                 const slot = option.from === "st" ? b.st[option.index] : null
                 const here = slot && slot.card ? slot.card : slot
-                if (here && here.exists && here.id === card.id) {
+                if (here && here.exists && sameCopy(here, card)) {
                     const st = [...b.st]
                     st[option.index] = { card: { defenseMode: false, exists: false } }
                     Object.assign(fields, { [`${defenderBoard}.st`]: st, [`${defenderBoard}.graveyard`]: [...b.graveyard, gone] })
-                } else if (option.from === "hand" && b.hand.some(c => c && c.id === card.id)) {
-                    Object.assign(fields, { [`${defenderBoard}.hand`]: b.hand.filter(c => !(c && c.id === card.id)), [`${defenderBoard}.graveyard`]: [...b.graveyard, gone] })
+                } else if (option.from === "hand" && b.hand.some(c => c && sameCopy(c, card))) {
+                    Object.assign(fields, { [`${defenderBoard}.hand`]: b.hand.filter(c => !(c && sameCopy(c, card))), [`${defenderBoard}.graveyard`]: [...b.graveyard, gone] })
                 }
                 if (Object.keys(fields).length) await this.updateDuel(fields).catch(() => { })
             }
@@ -3659,17 +3660,17 @@ class DraggableDuelingRoomPage extends Component {
             return this.toggleAppropriateZone(startCardZone)
         }
         if (startCardZone === "MainDeckView") {
-            await this.deckOp("take", { pile: "mainDeck", id: card.id })
+            await this.deckOp("take", { pile: "mainDeck", id: card.id, uid: card.uid })
         } else if (startCardZone === "SendToGraveyard") {
             let graveyard = startBoardCopy["graveyard"]
-            removeFirst(graveyard, e => e.id === card.id);
+            removeFirst(graveyard, e => sameCopy(e, card));
             await alterBoard({ location: [startBoard, "graveyard"], zone: graveyard, hostUsername: this.state.hostedBy })
         } else if (startCardZone === "SendToBanishedZone") {
             let banishedZone = startBoardCopy["banishedZone"]
-            removeFirst(banishedZone, e => e.id === card.id);
+            removeFirst(banishedZone, e => sameCopy(e, card));
             await alterBoard({ location: [startBoard, "banishedZone"], zone: banishedZone, hostUsername: this.state.hostedBy })
         } else if (startCardZone === "ExtraDeckView") {
-            await this.deckOp("take", { pile: "extraDeck", id: card.id })
+            await this.deckOp("take", { pile: "extraDeck", id: card.id, uid: card.uid })
         }
         if (endCardZone === "SendToBanishedZone" || endCardZone === "SendToGraveyard") {
             startBoardCopy[types[endCardZone]] = [...startBoardCopy[types[endCardZone]], card] //update Locally
@@ -3977,12 +3978,12 @@ class DraggableDuelingRoomPage extends Component {
         if (requestType === "SendToGraveyard" || requestType === "SendToBanishedZone" || requestType === "SendToMainDeck") {
             if (requestType === "SendToMainDeck") {
                 await this.putInDeck("mainDeck", card)
-                removeFirst(filteredHand, e => e.id === card.id);
+                removeFirst(filteredHand, e => sameCopy(e, card));
                 boardCopy.hand = filteredHand
                 await alterBoard({ location: [thisBoard, "hand"], hostUsername: this.state.hostedBy, zone: filteredHand })
             } else {
                 boardCopy[cardZone].push(card)
-                removeFirst(filteredHand, e => e.id === card.id);
+                removeFirst(filteredHand, e => sameCopy(e, card));
                 boardCopy.hand = filteredHand
                 // One update, so it's seen leaving the hand ("If this card is discarded").
                 this.noteWrite([thisBoard])
@@ -4030,7 +4031,7 @@ class DraggableDuelingRoomPage extends Component {
             // A Special Summon from the hand (the Dragon Rulers go back in the End Phase).
             if (cardZone === "m1" && requestType === "SpecialSummon") card.specialSummoned = true
             boardCopy[cardZone][cardZoneIndex] = card
-            removeFirst(filteredHand, e => e.id === card.id);
+            removeFirst(filteredHand, e => sameCopy(e, card));
             boardCopy.hand = filteredHand
             // The zone and the hand in one update: in two, the card would be on the field before it
             // left the hand, and "When this card is Normal Summoned" effects (server/shared/triggers.js)
@@ -4154,10 +4155,10 @@ class DraggableDuelingRoomPage extends Component {
         this.setState({ xyzSummon: null })
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
         if (source.from === "extraDeck") {
-            await this.deckOp("take", { pile: "extraDeck", id: card.id }).catch(error => console.log("extra deck take failed", error))
+            await this.deckOp("take", { pile: "extraDeck", id: card.id, uid: card.uid }).catch(error => console.log("extra deck take failed", error))
         } else if (source.from === "graveyard" || source.from === "banishedZone") {
             const pile = [...this.state[source.board][source.from]]
-            removeFirst(pile, e => e.id === card.id)
+            removeFirst(pile, e => sameCopy(e, card))
             await alterBoard({ location: [source.board, source.from], zone: pile, hostUsername: this.state.hostedBy })
         } else if (source.from === "st") {
             const st = [...this.state[thisBoard].st]
@@ -4193,7 +4194,7 @@ class DraggableDuelingRoomPage extends Component {
         const m1 = [...this.state[board].m1]
         const slot = m1[index]
         const here = slot && slot.card ? slot.card : slot
-        if (!here || !here.exists || here.id !== card.id) return
+        if (!here || !here.exists || !sameCopy(here, card)) return
         const updated = { ...here, geminiActive: true }
         m1[index] = slot && slot.card ? { ...slot, card: updated } : updated
         await this.updateDuel({ [`${board}.m1`]: m1, ...this.normalSummonField(card, false) })
@@ -4325,7 +4326,7 @@ class DraggableDuelingRoomPage extends Component {
         // Archfiend Emperor: "If Summoned this way, this card is destroyed during the End Phase."
         if (lowered != null && this.state.duel && /If Summoned this way, this card is destroyed during the End Phase/i.test(card.desc || "")) m1[target].endPhaseGo = { kind: "destroy", turn: this.state.duel.turn }
         const hand = [...board.hand]
-        removeFirst(hand, e => e.id === card.id)
+        removeFirst(hand, e => sameCopy(e, card))
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
         const fields = { [`${thisBoard}.m1`]: m1, [`${thisBoard}.graveyard`]: graveyard, [`${thisBoard}.hand`]: hand, ...this.normalSummonField(card, set) }
         if (taken && taken.exists) {
@@ -4446,7 +4447,7 @@ class DraggableDuelingRoomPage extends Component {
         const { ritualSummon, thisBoard } = this.state
         const board = this.state[thisBoard]
         const hand = board.hand || []
-        const own = hand.findIndex(c => c.id === ritualSummon.monster.id)
+        const own = hand.findIndex(c => sameCopy(c, ritualSummon.monster))
         const spellInHand = ritualSummon.spell && ritualSummon.spell.from === "hand" ? ritualSummon.spell.index : -1
         const fromHand = hand.map((card, i) => ({ key: `hand:${i}`, card })).filter(({ card }, i) => i !== own && i !== spellInHand && /Monster/.test(card.type || ""))
         const fromField = (board.m1 || []).map((card, i) => ({ key: `m1:${i}`, card })).filter(({ card }) => card && card.exists && card.user === this.props.user.username)
@@ -4492,7 +4493,7 @@ class DraggableDuelingRoomPage extends Component {
         // Advanced Ritual Art: the Normal Monsters leave the Deck for the graveyard (sent, not Tributed).
         const fromDeck = tributes.filter(t => t.key.startsWith("deck:"))
         for (const t of fromDeck) {
-            const taken = await this.deckOp("take", { pile: "mainDeck", id: t.card.id }).catch(() => null)
+            const taken = await this.deckOp("take", { pile: "mainDeck", id: t.card.id, uid: t.card.uid }).catch(() => null)
             if (taken && taken.card) graveyard.push({ ...taken.card, exists: false, set: false, defensePosition: false })
         }
         if (fromDeck.length) await this.deckOp("shuffle").catch(() => {})
@@ -4614,7 +4615,7 @@ class DraggableDuelingRoomPage extends Component {
         m1[target] = { ...card, exists: true, set: false, defensePosition: false, user: this.props.user.username, specialSummoned: true, materialsUsed: mats.map(c => ({ id: c.id, name: c.name })) }
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
         try {
-            await this.deckOp("take", { pile: "extraDeck", id: card.id })
+            await this.deckOp("take", { pile: "extraDeck", id: card.id, uid: card.uid })
             for (const back of toDeck) await this.deckOp("put", { pile: /Fusion|Synchro|XYZ/.test(back.type || "") ? "extraDeck" : "mainDeck", card: back, position: "shuffle" })
             await this.updateDuel({ [`${thisBoard}.m1`]: m1, [`${thisBoard}.banishedZone`]: banishedZone, [`${thisBoard}.graveyard`]: graveyard,
                 "duel.event": { by: this.props.user.username, kind: "contact", how: found.how, name: card.name, materials: mats.map(c => c.name) } })
@@ -4637,14 +4638,14 @@ class DraggableDuelingRoomPage extends Component {
         this.setState({ synchroSummon: null })
         const graveyard = [...board.graveyard]
         for (const i of chosen) {
-            if (m1[i] && m1[i].exists) graveyard.push(...asTributed(m1[i]).map(c => c && c.id === m1[i].id ? { ...c, usedAsMaterial: "synchro", materialFor: { name: card.name, attribute: card.attribute, race: card.race } } : c))
+            if (m1[i] && m1[i].exists) graveyard.push(...asTributed(m1[i]).map(c => c && sameCopy(c, m1[i]) ? { ...c, usedAsMaterial: "synchro", materialFor: { name: card.name, attribute: card.attribute, race: card.race } } : c))
             m1[i] = empty()
         }
         // De-Synchro: the monster remembers what it was Synchro Summoned with.
         m1[target] = { ...card, exists: true, set: false, defensePosition: false, user: this.props.user.username, materialsUsed: materials.map(c => ({ id: c.id, name: c.name })) }
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
         try {
-            await this.deckOp("take", { pile: "extraDeck", id: card.id })
+            await this.deckOp("take", { pile: "extraDeck", id: card.id, uid: card.uid })
             const fields = { [`${thisBoard}.m1`]: m1, [`${thisBoard}.graveyard`]: graveyard }
             if (materials.length) fields["duel.event"] = { by: this.props.user.username, kind: "synchro", name: card.name, materials: materials.map(c => c.name) }
             await this.updateDuel(fields)
@@ -4973,7 +4974,7 @@ class DraggableDuelingRoomPage extends Component {
             if (!choice) return
         }
         const latest = this.state[thisBoard].m1[index]
-        if (!latest || !latest.exists || latest.id !== current.id) return
+        if (!latest || !latest.exists || !sameCopy(latest, current)) return
         const turn = duel ? { positionTurn: duel.turn } : {}
         let changed, flipSummon = false
         if (choice === "faceDown") changed = { ...latest, set: true, defensePosition: true, ...(duel ? { setTurn: duel.turn } : {}) }
@@ -5295,7 +5296,7 @@ class DraggableDuelingRoomPage extends Component {
                             defenderName={defenderName}
                             context={pending ? { attackerBoard: this.state[pending.by === this.state.host ? "hostBoard" : "guestBoard"], defenderBoard: this.state[pending.by === this.state.host ? "guestBoard" : "hostBoard"], turn: this.state.duel && this.state.duel.turn } : null}
                             busy={this.state.answeringAttack}
-                            options={mine ? [] : [...findResponses({ board: this.state[this.state.thisBoard], duel: this.state.duel, pending }).filter(o => !lockedOut(this.roomNow(), o.card)).filter(o => !findBattleTricks(this.roomNow(), "defender").some(t => t.card.id === o.card.id && t.from === o.from)), ...findBattleTricks(this.roomNow(), "defender")]}
+                            options={mine ? [] : [...findResponses({ board: this.state[this.state.thisBoard], duel: this.state.duel, pending }).filter(o => !lockedOut(this.roomNow(), o.card)).filter(o => !findBattleTricks(this.roomNow(), "defender").some(t => sameCopy(t.card, o.card) && t.from === o.from)), ...findBattleTricks(this.roomNow(), "defender")]}
                             onUse={option => (option.trick ? this.useTrick(option) : this.useResponse(option))}
                             onAnswer={this.answerAttack} />
                     })()}

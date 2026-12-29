@@ -8,6 +8,7 @@
 //   simpleBattle(result, attacker, target, ctx)  the battle's result with these rules applied
 //   simpleLockProblems(room, user, action)       what can't be activated, drawn or Flip Summoned
 //   isSimpleRuleSentence(card, sentence)         for the coverage report
+import { sameCopy } from './copies.js';
 import { matchesFilter } from './card-actions.js';
 
 const BOARDS = ['hostBoard', 'guestBoard'];
@@ -23,7 +24,7 @@ const atkOf = (c) => Number(c && c.atk) || 0;
 const defOf = (c) => Number(c && c.def) || 0;
 const levelOf = (c) => (/xyz|link/i.test(`${(c && c.frameType) || ''} ${(c && c.type) || ''}`) ? 0 : Number(c && (c.levelNow ?? c.level)) || 0);
 // Another face-up monster of this group on that board, with a different name when asked for.
-const another = (board, card, part, differs = false) => monstersOf(board).some((c) => !c.set && c.id !== card.id && has(c, part) && !(differs && c.name === card.name));
+const another = (board, card, part, differs = false) => monstersOf(board).some((c) => !c.set && !sameCopy(c, card) && has(c, part) && !(differs && c.name === card.name));
 
 // The sentences each rule stands for.
 const COVERS = {
@@ -112,8 +113,8 @@ export function simpleAttackProblems(attacker, { mine, theirs, target, attackerI
     guard("Harpie's Pet Baby Dragon", 'Harpie');
     if (up(target) && target.name === 'Number 48: Shadow Lich' && monstersOf(theirs).some((c) => c.name === 'Phantom Token')) out.push("Number 48: Shadow Lich can't be attacked while there is a Phantom Token.");
   }
-  const armor = ups.find((c) => c.name === 'Raregold Armor' && c.equippedTo && monstersOf(theirs).some((m) => m.id === c.equippedTo.id));
-  if (armor && target.id !== armor.equippedTo.id) out.push('Raregold Armor: only the monster equipped with it can be attacked.');
+  const armor = ups.find((c) => c.name === 'Raregold Armor' && c.equippedTo && monstersOf(theirs).some((m) => sameCopy(m, c.equippedTo)));
+  if (armor && !sameCopy(target, armor.equippedTo)) out.push('Raregold Armor: only the monster equipped with it can be attacked.');
   return out;
 }
 
@@ -122,7 +123,7 @@ export function simpleDirect(attacker, { own, other } = {}) {
   const foes = monstersOf(other);
   if (up(attacker) && attacker.name === 'Black Tyranno') return foes.length > 0 && foes.every((c) => c.set || c.defensePosition) && !rowOf(other, 'st').some(here);
   if (up(attacker) && attacker.name === 'The Six Samurai - Yariza' && another(own, attacker, 'Six Samurai', true)) return true;
-  if ([own, other].some((b) => upOf(b).some((c) => c.name === 'Opti-Camouflage Armor' && c.equippedTo && c.equippedTo.id === attacker.id))) return true;
+  if ([own, other].some((b) => upOf(b).some((c) => c.name === 'Opti-Camouflage Armor' && c.equippedTo && sameCopy(c.equippedTo, attacker)))) return true;
   if (up(attacker) && has(attacker, 'Morphtronic') && upOf(own).some((c) => c.name === 'Morphtronic Boarden' && !c.defensePosition)) return true;
   return foes.length > 0 && foes.every((c) => c.set) && [own, other].some((b) => upOf(b).some((c) => c.name === 'Ghostrick Parade'));
 }
@@ -161,7 +162,7 @@ export function simpleLockProblems(room, user, action) {
   if (action.kind === 'draw' && duel.phase !== 'draw' && upOf(foe).some((c) => c.name === 'Protector of the Sanctuary')) out.push("Protector of the Sanctuary: you can't draw cards except during the Draw Phase.");
   if (action.kind === 'flip' && upOf(foe).some((c) => c.name === 'Ghostrick Night') && BOARDS.some((b) => monstersOf(room[b]).some((c) => !c.set && has(c, 'Ghostrick')))) out.push("Ghostrick Night: you can't Flip Summon.");
   if (action.kind === 'flip' && (duel.locks || []).some((l) => l && l.kind === 'noNormalSummon' && l.source === 'Tour of Doom' && l.turn === duel.turn && l.by === user)) out.push("Tour of Doom: you can't Flip Summon this turn.");
-  if (['normal', 'flip'].includes(action.kind) && card && /cannot be Normal Summoned or Flip Summoned unless you have an Archfiend Monster Card/i.test(card.desc || '') && !monstersOf(room[board]).some((c) => !c.set && c.id !== card.id && has(c, 'Archfiend'))) out.push(`${card.name} can't be Normal or Flip Summoned unless you control an Archfiend monster.`);
+  if (['normal', 'flip'].includes(action.kind) && card && /cannot be Normal Summoned or Flip Summoned unless you have an Archfiend Monster Card/i.test(card.desc || '') && !monstersOf(room[board]).some((c) => !c.set && !sameCopy(c, card) && has(c, 'Archfiend'))) out.push(`${card.name} can't be Normal or Flip Summoned unless you control an Archfiend monster.`);
   if (action.kind !== 'activate' || !card) return out;
   const everyone = [...upOf(room[board]), ...upOf(foe)];
   const effect = action.effect;

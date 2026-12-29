@@ -6,6 +6,7 @@
 //     mine, theirs    the two players' stored Decks ({ mainDeck, extraDeck, ... }), changed in place
 //     request         { name, id, choice, toHand, order }
 //   Returns { result } (Big Eye without an order returns { result: { top } } and changes nothing).
+import { sameCopy } from '../shared/copies.js';
 import { noteDrew } from '../shared/drew.js';
 import { SPECIAL_FLIPS, SPECIAL_CARDS, normalSummonable, namedMaterials, virusTributes, virusHits } from '../shared/special-flips.js';
 import { FIELD_ONLY, parseCount, countOf } from '../shared/card-actions.js';
@@ -45,7 +46,7 @@ function millTheirs({ room, theirs, username, request }) {
   const them = meBoard === 'hostBoard' ? room.opponent : room.host;
   const b = room[meBoard] || {};
   const mineNow = [...(b.m1 || []), ...(b.st || [])].map(on).filter(Boolean).concat(b.graveyard || [], b.banishedZone || []);
-  const source = mineNow.find((c) => c && c.id === request.id && c.name === request.name && (!c.user || c.user === username));
+  const source = mineNow.find((c) => c && sameCopy(c, request) && c.name === request.name && (!c.user || c.user === username));
   if (!source) throw new DeckError(409, `${request.name} isn't yours on the field, in the graveyard or banished.`);
   const banish = !!request.banish;
   const most = Math.max(0, ...[...String(source.desc || '').matchAll(banish ? BANISH_THEIRS : MILL_THEIRS)].map((m) => {
@@ -81,7 +82,7 @@ function drawTheirs({ room, theirs, username, request }) {
   const them = meBoard === 'hostBoard' ? room.opponent : room.host;
   const b = room[meBoard] || {};
   const mineNow = [...(b.m1 || []), ...(b.st || [])].map(on).filter(Boolean).concat(b.graveyard || [], b.banishedZone || [], b.hand || []);
-  const source = mineNow.find((c) => c && c.id === request.id && c.name === request.name && (!c.user || c.user === username));
+  const source = mineNow.find((c) => c && sameCopy(c, request) && c.name === request.name && (!c.user || c.user === username));
   if (!source) throw new DeckError(409, `${request.name} isn't yours on the field, in your hand, in the graveyard or banished.`);
   const most = drawsAllowed(source.desc);
   const n = Math.floor(Number(request.draw));
@@ -109,7 +110,7 @@ function declareName({ room, mine, username, request, random }) {
   const them = meBoard === 'hostBoard' ? room.opponent : room.host;
   const b = room[meBoard] || {};
   const onField = [...(b.m1 || []), ...(b.st || [])].map(on).filter((c) => c && !c.set);
-  const source = onField.concat(b.hand || [], b.graveyard || []).find((c) => c && c.id === request.id && c.name === request.name && (!c.user || c.user === username));
+  const source = onField.concat(b.hand || [], b.graveyard || []).find((c) => c && sameCopy(c, request) && c.name === request.name && (!c.user || c.user === username));
   if (!source) throw new DeckError(409, `${request.name} isn't yours on the field.`);
   const declared = String(request.declared || '').trim().slice(0, 80);
   if (!declared) throw new DeckError(400, 'Declare a card name.');
@@ -139,7 +140,7 @@ function declareName({ room, mine, username, request, random }) {
       room[themBoard] = { ...tb, hand: (tb.hand || []).filter((c) => !hits.includes(c)), graveyard: [...(tb.graveyard || []), ...hits] };
       text = `${request.name}: ${username} declared "${declared}"; ${them} discarded ${hits.length === 1 ? 'it' : `${hits.length} copies`}`;
     } else {
-      const hand = [...(b.hand || [])].filter((c) => c && c.id !== source.id);
+      const hand = [...(b.hand || [])].filter((c) => c && !sameCopy(c, source));
       const lost = hand.length ? hand[Math.floor(random() * hand.length)] : null;
       room[meBoard] = { ...b, hand: (b.hand || []).filter((c) => c !== lost), graveyard: [...(b.graveyard || []), ...(lost ? [lost] : [])] };
       text = `${request.name}: ${username} declared "${declared}", which wasn't in ${them}'s hand; ${username} discarded ${lost ? lost.name : 'nothing (no cards in hand)'} at random`;
@@ -161,7 +162,7 @@ export function applySpecial({ room, mine, theirs, username, request, random = M
   const them = meBoard === 'hostBoard' ? room.opponent : room.host;
   // The card must be face-up in your Monster Zone (a Spell: in your Spell & Trap Zone, activated).
   const sourceRow = special && special.zone === 'st' ? 'st' : 'm1';
-  const sourceIndex = (room[meBoard][sourceRow] || []).findIndex((slot) => { const c = on(slot); return c && !c.set && c.name === name && (request.id == null || c.id === request.id); });
+  const sourceIndex = (room[meBoard][sourceRow] || []).findIndex((slot) => { const c = on(slot); return c && !c.set && c.name === name && (request.id == null || sameCopy(c, request)); });
   const source = sourceIndex >= 0 ? on(room[meBoard][sourceRow][sourceIndex]) : null;
   if (!source) throw new DeckError(409, `${name} isn't face-up on your field.`);
   if (!theirs) throw new DeckError(409, "Your opponent's Deck isn't ready yet.");
@@ -314,7 +315,7 @@ export function applySpecial({ room, mine, theirs, username, request, random = M
     if (sourceRow === 'st' && (source.race === 'Normal' || source.race === 'Quick-Play')) {
       const b = room[meBoard];
       b.st = [...b.st];
-      const i = b.st.findIndex((slot) => { const c = on(slot); return c && c.id === source.id; });
+      const i = b.st.findIndex((slot) => { const c = on(slot); return c && sameCopy(c, source); });
       if (i >= 0) { b.st[i] = emptySlot(); b.graveyard = [...(b.graveyard || []), offField(source)]; }
     }
   }
@@ -377,7 +378,7 @@ function applySpecialCard({ name, room, mine, sides, meBoard, username, them, re
     }
     if (drawFirst) {
       const pending = room.duel && room.duel.handSwap;
-      if (!pending || pending.by !== username || pending.id !== source.id || pending.turn !== turn) throw new DeckError(409, 'Draw first.');
+      if (!pending || pending.by !== username || !sameCopy(pending, source) || pending.turn !== turn) throw new DeckError(409, 'Draw first.');
       room.duel = { ...room.duel, handSwap: null };
     }
     const said = [];
@@ -433,7 +434,7 @@ function applySpecialCard({ name, room, mine, sides, meBoard, username, them, re
     const pick = request.choice || {};
     const side = pick.board === 'mine' ? sides[0] : theirSide;
     const target = on(((room[side.board] || {}).st || [])[pick.index]);
-    if (!target || !target.set || target.id === source.id) throw new DeckError(400, 'Choose a face-down Spell or Trap Card.');
+    if (!target || !target.set || sameCopy(target, source)) throw new DeckError(400, 'Choose a face-down Spell or Trap Card.');
     takeFrom(side, 'st', pick.index);
     banishTo(ownerOf(target, side), [target]);
     if (!/Trap/.test(target.type || '')) return { text: `${target.name} was destroyed and banished` };
@@ -447,7 +448,7 @@ function applySpecialCard({ name, room, mine, sides, meBoard, username, them, re
     return { text: `${target.name} was destroyed and banished; it's a Trap, so ${said.join(' and ')}` };
   }
   if (name === 'Artifact Durendal') {
-    const at = (b.m1 || []).findIndex((slot) => { const c = on(slot); return c && c.id === source.id; });
+    const at = (b.m1 || []).findIndex((slot) => { const c = on(slot); return c && sameCopy(c, source); });
     const mats = [...(source.xyzMaterials || [])];
     if (!mats.length) throw new DeckError(409, `${name} has no material to detach.`);
     const [gone] = mats.splice(0, 1);
@@ -602,7 +603,7 @@ function applySpecialCard({ name, room, mine, sides, meBoard, username, them, re
     const mine0 = sides[0];
     const placed = summon(mine0, monster, false);
     if (!placed) toGrave([monster]);
-    else { const zone = b.m1.findIndex((slot) => { const c = on(slot); return c && c.id === monster.id; }); if (zone >= 0 && turn) b.m1[zone] = { ...b.m1[zone], summonedTurn: turn }; }
+    else { const zone = b.m1.findIndex((slot) => { const c = on(slot); return c && sameCopy(c, monster); }); if (zone >= 0 && turn) b.m1[zone] = { ...b.m1[zone], summonedTurn: turn }; }
     return { text: `${declared != null ? `${them} declared Level ${declared}; ` : ''}${username} excavated ${before.length + 1} card${before.length ? 's' : ''} and ${placed ? `Special Summoned ${monster.name}` : `had no room for ${monster.name}`}; the rest went to the graveyard` };
   }
   if (name === INFERNO) {
@@ -612,7 +613,7 @@ function applySpecialCard({ name, room, mine, sides, meBoard, username, them, re
     const moment = claimedMoment(room, meBoard, source.id);
     if (!moment) throw new DeckError(409, infernoProblem(room, meBoard) || 'It can only be activated right after exactly 1 monster is Special Summoned to your field.');
     const theirFaceUp = faceUpMonsters(room, theirSide.board);
-    const picked = request.theirs && theirFaceUp.find((x) => x.index === request.theirs.index && x.card.id === request.theirs.id);
+    const picked = request.theirs && theirFaceUp.find((x) => x.index === request.theirs.index && sameCopy(x.card, request.theirs));
     const theirMonster = picked || (theirFaceUp.length ? theirFaceUp[Math.floor(random() * theirFaceUp.length)] : null);
     room.duel = { ...(room.duel || {}), summonMoment: null };
     const freeOf = (sb) => (sb.m1 || []).findIndex((slot, i) => i >= 1 && i <= 5 && !on(slot));
@@ -652,7 +653,7 @@ function applySpecialCard({ name, room, mine, sides, meBoard, username, them, re
     if (i < 0) throw new DeckError(400, `There's no ${request.choice} in your Deck.`);
     const [sent] = deck.splice(i, 1);
     toGrave([sent]);
-    const at = b.m1.findIndex((slot) => { const c = on(slot); return c && c.id === source.id; });
+    const at = b.m1.findIndex((slot) => { const c = on(slot); return c && sameCopy(c, source); });
     if (at >= 0) { b.m1 = [...b.m1]; b.m1[at] = { ...on(b.m1[at]), nameAs: sent.name, nameAsTurn: turn }; }
     return { text: `${username} revealed ${fusion.name} and sent ${sent.name} from their Deck to the graveyard: Elemental HERO Prisma is treated as ${sent.name} until the End Phase` };
   }
