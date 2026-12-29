@@ -63,3 +63,15 @@ test('Gaia Drake: monster effects neither target nor destroy it, Spells do', () 
   const safe = (type) => !!shieldFor(c, { cause: 'effect', turn: 3, own: b, other: board(), by: mon('Y', { type }) });
   assert.deepEqual([target('Effect Monster'), target('Spell Card'), safe('Effect Monster'), safe('Spell Card')], [false, true, true, false]);
 });
+
+test('Soul of Fire: the opponent draws first, then half the banished ATK as damage', () => {
+  const steps = stepsOf('Soul of Fire');
+  assert.deepEqual(steps.map((s) => s.do), ['drawTheirs', 'move', 'lp', 'turnLock']);
+  // The duel screen and the bot work the amount out from the card just banished (as for Ectoplasmer).
+  assert.deepEqual([steps[2].who, steps[2].equalTo, steps[2].half, steps[2].sign], ['opponent', 'atk', true, -1]);
+});
+
+test("Every handler's limit is one the app knows", () => {
+  const odd = Object.entries(HANDLERS).flatMap(([name, h]) => (h.effects || []).filter((e) => e.limit && !['turn', 'duel', 'card', 'battle', 'chain'].includes(e.limit.per)).map((e) => `${name}: ${e.limit.per}`));
+  assert.deepEqual(odd, []);
+});
