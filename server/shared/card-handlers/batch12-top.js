@@ -42,6 +42,8 @@ export default {
     { do: 'attackTwice', pick: target('either') }, { do: 'mark', pick: target('either'), set: { doubleAttackTurn: 'turn' }, say: 'Its ATK is doubled during the Damage Step only' }],
     { whenText: "when a monster's attack is negated (choose that monster)", timing: { turn: null, phases: ['battle'] } })] },
   ...Object.fromEntries(['Artifact Scythe', 'Artifact Moralltach', 'Artifact Beagalltach', 'Artifact Failnaught', 'Artifact Aegis', 'Artifact Achilleshield', 'Artifact Labrys', 'Artifact Caduceus'].map((n) => [n, artifact])),
+  'Artifact Achilleshield': { ...artifact, effects: [...artifact.effects, effect('If this card is Special Summoned during your opponent\'s turn: Your opponent cannot target "Artifact" monsters you control for attacks for the rest of this turn.', [
+    { do: 'turnLock', kind: 'noAttackOn', theirs: true, extra: { named: 'Artifact' }, say: 'Your opponent can\'t attack "Artifact" monsters this turn' }], { trigger: 'summoned', how: 'special', timing: { turn: 'theirs', phases: null } })] },
   'Cyber Repair Plant': (() => {
     const inGrave = (n) => ({ filter: { names: ['Cyber Dragon'] }, n, zone: 'graveyard', text: `${n === 1 ? '"Cyber Dragon"' : `${n} or more "Cyber Dragon"`} in your graveyard` });
     const add = move(pick('deck', 'mine', { kind: 'monster', race: 'Machine', attribute: 'LIGHT' }), 'hand');

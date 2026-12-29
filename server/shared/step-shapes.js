@@ -141,6 +141,8 @@ export const STEPS = {
   takeCard: { set: 'object' },
   theirChoiceOf: {},
   theirGuess: {},
+  theyChoose: { options: 'array', steps: 'array' },
+  theyMayStop: { act: 'string', filter: 'object', amount: 'number' },
   theirStep: { step: 'object', theyMay: 'boolean' },
   toEndPhase: {},
   token: {

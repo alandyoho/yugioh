@@ -3666,6 +3666,7 @@ function describeStepOnly(step) {
   if (step.do === 'skipDraw') return step.theirs ? "Your opponent skips their next Draw Phase" : 'Skip your next Draw Phase';
   if (step.do === 'battleMod') return step.mod === 'noDamage' ? 'You take no battle damage from this battle' : step.mod === 'safe' ? 'Your monsters cannot be destroyed by this battle' : 'Your opponent takes the battle damage you would have taken from this battle';
   if (step.do === 'atEnd') return step.kind === 'destroyLast' ? 'During the End Phase, destroy those monsters' : 'During the End Phase, your opponent\'s face-down Defense Position monsters are changed face-up, and they draw 1 card for each';
+  if (step.do === 'theyMayStop' || step.do === 'theyChoose') return step.say;
   if (step.do === 'summonMaterials') return `Special Summon all the monsters used for its ${step.kind === 'synchro' ? 'Synchro' : 'Fusion'} Summon, if they're all in your graveyard`;
   if (step.do === 'die' && step.rolls === 2) return `Roll a die twice${step.result ? ` (${step.result})` : ''}`;
   if (step.do === 'die' && !(step.unless || []).length) return `Roll a die${step.result ? ` (${step.result})` : ''}`;
@@ -5037,9 +5038,9 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
     step = here && sameCopy(here, b) ? resolveEqual(step, here) : { ...step, equal: undefined, atk: 0, def: 0 };
   }
   // "the declared Type": what the "declare" step before chose.
-  if (step && step.pick && step.pick.filter && (step.pick.filter.race === DECLARED || step.pick.filter.attribute === DECLARED)) {
+  if (step && step.pick && step.pick.filter && (step.pick.filter.race === DECLARED || step.pick.filter.attribute === DECLARED || step.pick.filter.kind === DECLARED)) {
     const f = { ...step.pick.filter };
-    for (const k of ['race', 'attribute']) if (f[k] === DECLARED) f[k] = declared || '(none declared)';
+    for (const k of ['race', 'attribute', 'kind']) if (f[k] === DECLARED) f[k] = declared || '(none declared)';
     step = { ...step, pick: { ...step.pick, filter: f } };
   }
   // "whose Level is equal to the number of Spell Counters you removed" (Magical Exemplar).
