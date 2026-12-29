@@ -10,12 +10,13 @@
 //                Beasts: crystal: true, a Continuous Spell while it's there)
 //   takeCard     the picked cards to your own hand, whoever owns them (Exchange)
 //   magicHats    2 Spells/Traps from your Deck and 1 monster of yours, face-down and shuffled
+import { vacant } from './blocked-zones.js';
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
 const exists = (c) => !!(c && c.exists);
 const ROW = { monsters: 'm1', spelltraps: 'st' };
 const SLOTS = [1, 2, 3, 4, 5];
 const empty = () => ({ card: { defenseMode: false, exists: false } });
-export const TOP_STEPS = ['equipHere', 'hold', 'copyCard', 'reequip', 'mark', 'soulExchange', 'clearCounters', 'stripMaterials', 'fieldSpell', 'placeSpell', 'takeCard', 'magicHats'];
+export const TOP_STEPS = ['shiftZone', 'equipHere', 'hold', 'copyCard', 'reequip', 'mark', 'soulExchange', 'clearCounters', 'stripMaterials', 'fieldSpell', 'placeSpell', 'takeCard', 'magicHats'];
 
 // Takes a picked card out of where it is; 'taken' ones (from the Deck) are already out.
 function takeOut(boards, p) {
@@ -45,7 +46,7 @@ export function applyTopStep({ boards, step, picks = [], me, opponent, turn, sel
       const here = row && cardIn(boards[p.side][row][p.index]);
       if (!exists(here) || (p.card && p.card.id != null && here.id !== p.card.id)) continue;
       const set = {};
-      for (const [k, v] of Object.entries(step.set)) set[k] = v === 'turn' ? turn || true : v === 'moved' ? step.movedBefore || 0 : v && typeof v === 'object' && v.plus != null ? (turn || 0) + v.plus : v;
+      for (const [k, v] of Object.entries(step.set)) set[k] = v === 'turn' ? turn || true : v === 'self' ? (self ? (self.id != null ? self.id : self.card && self.card.id) : null) : v === 'moved' ? step.movedBefore || 0 : v && typeof v === 'object' && v.plus != null ? (turn || 0) + v.plus : v;
       boards[p.side][row][p.index] = { ...here, ...set };
       result.moved++;
     }
@@ -81,6 +82,19 @@ export function applyTopStep({ boards, step, picks = [], me, opponent, turn, sel
     result.moved = 1;
     return done();
   }
+  // Senet Switch, Alien Infiltrator: a monster of yours to the zone beside it (step.zone), its Equip Cards with it.
+  if (step.do === 'shiftZone') {
+    const p = picks[0], here = p && cardIn(boards.mine.m1[p.index]);
+    if (!exists(here) || !vacant(boards.mine.m1[step.zone])) return done();
+    boards.mine.m1[step.zone] = here;
+    boards.mine.m1[p.index] = empty();
+    for (const side of ['mine', 'theirs']) boards[side].st.forEach((slot, i) => {
+      const e = cardIn(slot);
+      if (exists(e) && e.equippedTo && e.equippedTo.id === here.id && e.equippedTo.index === p.index && (!boardNames || e.equippedTo.board === boardNames.mine)) boards[side].st[i] = { ...e, equippedTo: { ...e.equippedTo, index: step.zone } };
+    });
+    result.moved = 1;
+    return done();
+  }
   // Cyber Raider: an Equip Card on the field moves to this card.
   if (step.do === 'equipHere') {
     const p = picks[0], here = p && cardIn(boards[p.side].st[p.index]);
@@ -112,7 +126,7 @@ export function applyTopStep({ boards, step, picks = [], me, opponent, turn, sel
   }
   if (step.do === 'placeSpell') {
     for (const p of picks) {
-      const zone = SLOTS.find((i) => !exists(cardIn(boards.mine.st[i])));
+      const zone = SLOTS.find((i) => vacant(boards.mine.st[i]));
       if (!zone) { result.blocked = 'Your Spell & Trap Zones are full.'; break; }
       const card = takeOut(boards, p);
       if (!card) continue;

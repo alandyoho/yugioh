@@ -11,6 +11,7 @@
 // Defense Position, and ends its turn. Its decisions are in scripts/bot-brain.js, and follow
 // the same rules code as the duel screen (card restrictions, card effects). It writes the room the same way the drag-and-drop duel screen
 // does. It stops when the duel is over or the host leaves (room deleted).
+import { vacant } from '../shared/blocked-zones.js';
 import { faceUpMonsters, summonableCopy } from '../shared/inferno.js';
 import { findResponses, applyResponse, applyModifiers, aimsAtAttacker, aimOf, battleModWrite, fieldChoices } from '../shared/attack-responses.js';
 import { needsProblem, withoutOne } from '../shared/card-actions.js';
@@ -705,7 +706,7 @@ async function ritualSummon() {
   const choice = chooseRitual({ me, deck: botDeck || [] });
   if (!choice || summonBlocked(choice.monster, 'special')) return;
   const { monster, spell, tributes, fromDeck } = choice;
-  const zone = SLOTS.find((i) => !me.m1[i]?.exists || tributes.some((t) => t.from === 'monsters' && t.index === i));
+  const zone = SLOTS.find((i) => vacant(me.m1[i]) || tributes.some((t) => t.from === 'monsters' && t.index === i));
   if (!zone) return;
   const before = structuredClone(latest);
   const sent = [];
@@ -749,7 +750,7 @@ async function secondNormalSummon(duel) {
   const before = structuredClone(latest);
   const tributed = tributes.map((i) => me.m1[i]).filter((c) => c && c.exists);
   for (const i of tributes) { me.graveyard.push(asGraveCard(me.m1[i])); me.m1[i] = emptySlot(); }
-  const slot = SLOTS.find((i) => !me.m1[i]?.exists);
+  const slot = SLOTS.find((i) => vacant(me.m1[i]));
   if (!slot) return;
   me.hand.splice(me.hand.findIndex((c) => c.id === card.id), 1);
   me.m1[slot] = { ...card, exists: true, set, defensePosition: set };
@@ -920,7 +921,7 @@ const statsFn = (room) => (side, i) => withCurrentStats(room, side === 'mine' ? 
 // with the bot's choices, the way the duel screen does.
 async function useSpell(card, effect) {
   const me = structuredClone(latest.guestBoard);
-  const slot = SPELL_SLOTS.find((i) => !me.st[i]?.exists);
+  const slot = SPELL_SLOTS.find((i) => vacant(me.st[i]));
   if (!slot) return false;
   me.hand.splice(me.hand.findIndex((c) => c.id === card.id), 1);
   me.st[slot] = { ...card, exists: true, set: false, defensePosition: false };
@@ -940,7 +941,7 @@ async function useSpell(card, effect) {
 async function useGoodSpells() {
   for (let n = 0; n < 3 && !over(); n++) {
     const me = latest.guestBoard;
-    const slot = SPELL_SLOTS.find((i) => !me.st[i]?.exists);
+    const slot = SPELL_SLOTS.find((i) => vacant(me.st[i]));
     if (!slot) return;
     let best = null;
     for (const card of me.hand) {
@@ -1089,7 +1090,7 @@ async function playTurn(duel) {
       log(`Tributed ${me.m1[i].name}`);
       me.m1[i] = emptySlot();
     }
-    const slot = SLOTS.find((i) => !me.m1[i]?.exists);
+    const slot = SLOTS.find((i) => vacant(me.m1[i]));
     me.hand.splice(me.hand.findIndex((c) => c.id === card.id), 1);
     me.m1[slot] = { ...card, exists: true, set, defensePosition: set };
     await patch({
@@ -1109,7 +1110,7 @@ async function playTurn(duel) {
   me = structuredClone(latest.guestBoard);
   let setAny = false;
   for (const card of me.hand.filter((c) => /Trap/.test(c.type))) {
-    const slot = SPELL_SLOTS.find((i) => !me.st[i]?.exists);
+    const slot = SPELL_SLOTS.find((i) => vacant(me.st[i]));
     if (!slot) break;
     me.hand.splice(me.hand.indexOf(card), 1);
     me.st[slot] = { ...card, exists: true, set: true, defensePosition: false, setTurn: duel.turn };

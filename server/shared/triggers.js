@@ -396,7 +396,8 @@ export function findTriggers(before, after, { me, board }) {
   }
   // An attack your opponent just declared: on the monster it targets ("When this card is targeted
   // for an attack") and your face-up monsters ("When an opponent's monster declares an attack").
-  const declared = after.duel.pendingAttack;
+  // (One that attacks instead of another isn't declared again: Dark Spirit of the Silent.)
+  const declared = after.duel.pendingAttack && !after.duel.pendingAttack.instead ? after.duel.pendingAttack : null;
   const wasAttack = before.duel.pendingAttack;
   if (declared && declared.by !== me && declared.status === 'declared' && !(wasAttack && wasAttack.attackerId === declared.attackerId && wasAttack.by === declared.by)) {
     const direct = declared.targetId == null;

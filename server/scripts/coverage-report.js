@@ -17,6 +17,7 @@
 //
 //   node scripts/coverage-report.js [--cards=path/to/cards.json] [--out=dir] [--no-decks]
 
+import { ALL_MUST, THEIRS_MUST, MUST_ATTACK_THIS } from '../shared/forced-attacks.js';
 import { hasTopRule, isTopRuleSentence } from '../shared/top-rules.js';
 import { handlerOf } from '../shared/card-handlers/index.js';
 import { isStatRuleSentence, statRuleOf, battleRuleOf, isBattleRuleSentence } from '../shared/stat-rules.js';
@@ -347,6 +348,10 @@ export function coverageOf(card) {
     if (/^If you have \d+ or more [A-Z]+ monsters with different names in your (?:GY|Graveyard), you can Tribute Summon this card by Tributing 1 [A-Z]+ monster\.?$/i.test(s)) return true;
     // Sasuke Samurai #4: the toss and what it does, read as one Damage Step effect.
     if (/^If this card battles a monster, toss a coin and call heads or tails before damage calculation\.?$|^If you call it right, destroy the opponent's monster with this effect\.?$/i.test(s) && actions.effects.some((e) => e.trigger === 'damageStep' && e.steps[0] && e.steps[0].do === 'coin')) return true;
+    // Chain Link numbers (chain-links.js), forced attacks (forced-attacks.js), and a direct attack through an empty column.
+    if (/^(?:Activate (?:only )?as Chain Link \d+ or higher|You cannot activate this card if multiple cards)/i.test(s) && actions.effects.length) return true;
+    if (/^While you control "[^"]+", this card gains these effects\.?$|^● Your opponent takes any battle damage you would have taken from attacks on this card\.?$/i.test(s) && /gains these effects\.\s*● This card cannot be destroyed by battle or by card effects while it has Xyz Material/.test(card.desc || '')) return true;
+    if (ALL_MUST.test(s) || THEIRS_MUST.test(s) || MUST_ATTACK_THIS.test(s)) return true;
     // Read in src/utils/tribute.js.
     if (/^If (?:your opponent controls \d+ or more|you control no) monsters, you can Normal Summon this card without Tributing\.?$/i.test(s) || /^You can Tribute Summon this card(?: in Attack Position)? by Tributing 1 (?:"[^"]+"|Tribute Summoned) monster\.?$/i.test(s)
       || /^(?:When Tribute Summoning|If you Tribute Summon) an? [A-Z]+ (?:Normal )?[Mm]onster, you can treat this 1 monster as 2 Tributes\.?$/i.test(s)) return true;

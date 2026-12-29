@@ -10,6 +10,8 @@
 //     the board is clearly better for it afterwards (valueOf)
 //   - it doesn't look at your face-down cards: a face-down monster is attacked only by a
 //     monster with 1500 or more ATK
+import { mustAttack } from '../shared/forced-attacks.js';
+import { vacant } from '../shared/blocked-zones.js';
 import { BECOMES } from '../shared/activation-responses.js';
 import { laterIds } from '../shared/later.js';
 import { momentHolds } from '../shared/moments.js';
@@ -238,7 +240,7 @@ export function equipTargets(card, { mine, theirs }) {
 // the board is worth 300 more with it there. -> { card, slot, equip? } or null.
 //   allowed(card): not locked, not one that costs LP to keep
 export function choosePassive({ mine, theirs, allowed = () => true }) {
-  const free = [1, 2, 3, 4, 5].find((i) => !here(cardIn(mine.st && mine.st[i])));
+  const free = [1, 2, 3, 4, 5].find((i) => vacant(mine.st && mine.st[i]));
   const base = valueOf(mine, theirs);
   let best = null;
   (mine.hand || []).forEach((card, at) => {
@@ -299,7 +301,7 @@ function pickFor(step, options) {
 // step can search for: { mainDeck, extraDeck }) up to date. Returns the boards after it,
 // the steps done (for the log) and how many cards it drew, or null when it can't be carried out.
 // answer: how the other player answered its activation ({ reflect, retarget }: activation-responses.js).
-const PHONE_STEPS = ['peekHand', 'zoneDie', 'shuffleDeck', 'declareAny', 'payMultiple', 'lockBoth', 'synchroNow', 'theirGuess', 'magicHats', 'turnLock', 'excavateTop', 'heroEmerges', 'reequip', 'soulExchange', 'copyCard'];
+const PHONE_STEPS = ['peekHand', 'zoneDie', 'shuffleDeck', 'blockZones', 'shiftZone', 'distribute', 'swapAttacker', 'declareAny', 'payMultiple', 'lockBoth', 'synchroNow', 'theirGuess', 'magicHats', 'turnLock', 'excavateTop', 'heroEmerges', 'reequip', 'soulExchange', 'copyCard'];
 export async function runEffect({ card, effect, mine, theirs, self, me, opponent, io, decks = {}, turn, answer = null }) {
   const reflect = Number(answer && answer.reflect) || 0;
   let retarget = (answer && answer.retarget) || null;
@@ -488,7 +490,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       const back = lastPicks[0] && lastPicks[0].card;
       const used = (back && back.materialsUsed) || [];
       const where = used.map((u) => (mine.graveyard || []).findIndex((c) => c && c.id === u.id));
-      const free = SLOTS.filter((i) => !here(cardIn(mine.m1[i]))).length;
+      const free = SLOTS.filter((i) => vacant(mine.m1[i])).length;
       if (!used.length || where.some((i) => i < 0) || free < used.length) continue;
       const picks = where.map((i) => ({ key: `mine:graveyard:${mine.graveyard[i].id}:${i}`, card: mine.graveyard[i], side: 'mine', zone: 'graveyard', index: i }));
       const r = applyStep({ mine, theirs, step: { do: 'move', pick: { from: ['graveyard'], side: 'mine', filter: {}, n: picks.length, all: false, upTo: false }, to: 'field' }, picks, me, opponent, position: 'defense', turn, self, boardNames: { mine: 'guestBoard', theirs: 'hostBoard' } });
@@ -715,7 +717,14 @@ export function chooseAttack({ me, them, turn, attacked = [], stats, duel = null
   // Directly: with no monsters in the way, or a monster that can attack directly anyway.
   const direct = ready.filter((a) => (!foes.length || inPlay(a.c, { own: me, other: them }).canAttackDirectly) && allowed(a, null))
     .sort((x, y) => atk(y.c) - atk(x.c));
-  return direct.length ? { attackerIndex: direct[0].i, targetIndex: null } : null;
+  if (direct.length) return { attackerIndex: direct[0].i, targetIndex: null };
+  // One that must attack does, on the monster that costs it least.
+  for (const a of ready) {
+    if (attacked.includes(a.i) || !mustAttack(cardIn(me.m1[a.i]), { mine: me, theirs: them, turn })) continue;
+    const t = foes.filter((x) => allowed(a, x)).sort((x, y) => (x.c.defensePosition ? def(x.c) : atk(x.c)) - (y.c.defensePosition ? def(y.c) : atk(y.c)))[0];
+    if (t) return { attackerIndex: a.i, targetIndex: t.i };
+  }
+  return null;
 }
 
 // ---- Battle positions (Main Phase 2) ----

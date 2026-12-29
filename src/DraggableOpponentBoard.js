@@ -1,6 +1,7 @@
 import { View, TouchableOpacity, Text } from 'react-native';
 import { zoneStyle } from './utils/screenSize';
 import StatBadge from './DuelingRoomPageComponents/StatBadge'
+import BlockedZone from './DuelingRoomPageComponents/BlockedZone'
 import RestrictionTag from './DuelingRoomPageComponents/RestrictionTag'
 import React, { PureComponent } from "react"
 import { FadeScaleImage } from "./ComplexComponents"
@@ -37,6 +38,7 @@ class DraggableOpponentBoard extends PureComponent {
                 </TouchableOpacity>
                 {[1, 2, 3, 4, 5].map(cardIndex => (
                     <TouchableOpacity key={cardIndex} style={{ ...styles.viewStyles, borderColor: boardsRetrieved === true && thatBoard.m1[cardIndex].highlighted ? colors.accent : "black" }} onLongPress={() => this.examineCard(thatBoard.m1[cardIndex])} onPress={() => this.highlightCard(["thatBoard", "m1", cardIndex])}>
+                        {boardsRetrieved === true && <BlockedZone slot={thatBoard.m1[cardIndex]} upsideDown />}
                         {boardsRetrieved === true && thatBoard.m1[cardIndex].exists && <FadeScaleImage item={thatBoard.m1[cardIndex]} source={{ uri: thatBoard.m1[cardIndex].card_images[0].image_url_small }} resizeMode={"contain"} style={{ flex: 1, width: null, height: null }} />}
                         {/* An Xyz Monster's material count. The board is drawn upside down, so the number is turned back. */}
                         {boardsRetrieved === true && thatBoard.m1[cardIndex].exists && (thatBoard.m1[cardIndex].xyzMaterials || []).length > 0 &&
@@ -57,6 +59,7 @@ class DraggableOpponentBoard extends PureComponent {
                     </View>
                 </TouchableOpacity>
                 {[1, 2, 3, 4, 5].map(cardIndex => (<TouchableOpacity key={cardIndex} style={{ ...styles.viewStyles, borderColor: boardsRetrieved === true && thatBoard.st[cardIndex].highlighted ? colors.accent : "black" }} onLongPress={() => this.examineCard(thatBoard.st[cardIndex])} onPress={() => this.highlightCard(["thatBoard", "st", cardIndex])}>
+                    {boardsRetrieved && <BlockedZone slot={thatBoard.st[cardIndex]} upsideDown />}
                     {boardsRetrieved && thatBoard.st[cardIndex].exists && <FadeScaleImage item={thatBoard.st[cardIndex]} source={{ uri: thatBoard.st[cardIndex].card_images[0].image_url_small }} resizeMode={"contain"} style={{ flex: 1, width: null, height: null }} />}
                     {boardsRetrieved === true && <RestrictionTag card={thatBoard.st[cardIndex]} turn={this.props.turn} context={this.props.restrictionContext} upsideDown />}
                 </TouchableOpacity>))}

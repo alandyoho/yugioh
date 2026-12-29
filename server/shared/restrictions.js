@@ -1,3 +1,5 @@
+import { forcedTargetProblem, mustAttack } from './forced-attacks.js';
+export { mustAttack };
 import { countdownLabel } from './countdowns.js';
 import { lastingAttackProblems, lastingPiercing, lastingDirect, lastingProtection } from './lasting-rules.js';
 // Restrictions: what a card says can't (or can) happen, read from its text, and checks the duel
@@ -59,7 +61,10 @@ const clean = (s) => s.trim().replace(/\s+/g, ' ').replace(/\.\)?$/, '').replace
 
 // Sentences of a card's text (an Xyz, Fusion or Synchro Monster's material line is left out).
 function sentencesOf(card) {
-  const text = String((card && card.desc) || '');
+  const text = String((card && card.desc) || '')
+    // Numbers 13 and 31: "While you control "X", this card gains these effects. ● ... ● ...": each with its condition.
+    .replace(/While you control ("[^"]+"), this card gains these effects\.\s*● This card cannot be destroyed by battle or by card effects while it has Xyz Material\.\s*● Your opponent takes any battle damage you would have taken from attacks on this card\./,
+      (all, name) => `While you control ${name} and this card has Xyz Material, this card cannot be destroyed by battle or card effects. While you control ${name}, your opponent takes any battle damage you would have taken from battles involving this card.`);
   const lines = text.split(/\r?\n+/).map((l) => l.trim()).filter(Boolean);
   const isExtra = /Fusion|Synchro|XYZ|Xyz/.test((card && card.type) || '');
   const body = isExtra && lines.length > 1 ? lines.slice(1) : lines;
@@ -95,7 +100,7 @@ const WORDINGS = [
   ['cannotAttackTurnSpecial', /^This card cannot attack (?:in the same turn|during the turn|the turn) it is Special Summoned(?: this way| by this effect)?$/i],
   ['cannotAttackAfterEffect', /^(?:This card cannot (?:declare an )?attack (?:during )?the turn (?:you activate this effect|this effect is activated|you activate this card's effect)|If you activate this effect, this card cannot (?:declare an )?attack (?:during )?this turn)$/i],
   ['cannotAttackDirectly', /^This card cannot attack (?:your opponent )?directly$/i],
-  ['canAttackDirectly', /^(?:This card )?can attack (?:your opponent )?directly$/i],
+  ['canAttackDirectly', /^(?:This card |it )?can attack (?:your opponent )?directly$/i],
   // Old wording (Leghul, Ooguchi, Queen's Double, Rainbow Flower): "This monster may attack your
   // opponent's Life Points directly."
   ['canAttackDirectly', /^This (?:monster|card) (?:may|can) attack (?:your opponent's Life Points|your opponent) directly$/i],
@@ -126,6 +131,8 @@ const WORDINGS = [
   // Phantom of Chaos: "Your opponent takes no battle damage from attacks involving this card."
   // Gyaku-Gire Panda, Koitsu.
   ['piercing', /^When (?:this card|it) attacks with an ATK that is higher than the DEF of (?:your opponent's|a) Defense Position monster, inflict the difference as Battle Damage to your opponent's Life Points$/i],
+  // Cloudian - Ghost Fog.
+  ['noBattleDamageAny', /^All Battle Damage to either player from a battle involving this monster becomes 0$/i],
   ['foeNoBattleDamage', /^Your opponent takes no battle damage from (?:attacks|battles) involving this card$/i],
   // Exploder Dragon, Barbaros Ür.
   ['noBattleDamageEither', /^Neither player takes any battle damage from attacks involving this attacking card$/i],
@@ -236,6 +243,10 @@ const CONDITIONS = [
   [/^While this card is in face-up Defense Position, /i, () => ({ defense: true })],
   [/^While this card is in face-up Attack Position, /i, () => ({ attack: true })],
   [/^While you control a monster, /i, () => ({ anyMonster: true })],
+  [/^While you control "([^"]+)" and this card has Xyz Material, /i, (m) => ({ all: [{ youControl: m[1] }, { not: { noMaterial: true } }] })],
+  [/^While you control "([^"]+)", (?=your opponent takes any battle damage)/i, (m) => ({ youControl: m[1] })],
+  // Alien Infiltrator: nothing of the opponent's in its column (their zone 6 - index faces it).
+  [/^If no Spell, Trap or Monster Card on your opponent's side of the field is in the same column as this card, /i, () => ({ emptyColumn: true })],
   [/^While you control "([^"]+)" and your opponent controls no Toon monsters, /i, (m) => ({ all: [{ youControl: m[1] }, { opponentNoToons: true }] })],
   [/^While "([^"]+)" is (?:face-up )?on the field, /i, (m) => ({ fieldHas: m[1] })],
   [/^While this card is face-up on the field, /i, () => null],
@@ -409,6 +420,7 @@ function holds(when, card, ctx) {
   if (when.noMaterial) return !((card.xyzMaterials || []).length);
   if (when.defense) return faceUp(card) && !!card.defensePosition;
   if (when.attack) return faceUp(card) && !card.defensePosition;
+  if (when.emptyColumn) { const i = ((own && own.m1) || []).findIndex((z) => { const c = cardIn(z); return c && c.exists && c.id === card.id; }); return i > 0 && !['m1', 'st'].some((row) => { const c = cardIn(((other && other[row]) || [])[6 - i]); return c && c.exists; }); }
   if (when.anyMonster) return monstersOf(own).length > 0;
   if (when.levelAtLeast) return monstersOf(own).some((c) => faceUp(c) && Number(c.levelNow ?? c.level) >= when.levelAtLeast);
   if (when.fieldHas) return [own, other].some((b) => faceUpCardsOf(b).some((c) => c.name === when.fieldHas));
@@ -581,6 +593,8 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
   }
   // Crimson Knight Vampire Bram, Sirocco: "only that monster can attack for the rest of this turn".
   const sole = duel && (duel.locks || []).find((l) => l && l.kind === 'onlyAttacker' && l.turn === duel.turn && l.by === duel.turnPlayer);
+  const forced = duel && forcedTargetProblem(attacker, target, { mine, theirs, turn: duel.turn });
+  if (forced) problems.push(forced);
   const barred = duel && (duel.locks || []).find((l) => l && l.kind === 'nameNoAttack' && l.turn === duel.turn && l.by === duel.turnPlayer && l.name === attacker.name);
   if (barred) problems.push(`${barred.source}: ${attacker.name} can't attack this turn.`);
   if (sole && attacker.id !== sole.id) problems.push(`${sole.source}: only the monster it chose can attack this turn.`);
@@ -743,6 +757,7 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
   if (sanctuary && target && fairy(target) && r.damageToDefender) { r.damageToDefender = 0; r.notes.push(`${sanctuary.name}: no battle damage to the Fairy monster's controller.`); }
   if (sanctuary && fairy(attacker) && r.damageToAttacker) { r.damageToAttacker = 0; r.notes.push(`${sanctuary.name}: no battle damage to the Fairy monster's controller.`); }
   if (!target && a.directHalf && r.damageToDefender && ((defenderBoard && defenderBoard.m1) || []).some((z) => { const c = cardIn(z); return c && c.exists; })) { r.damageToDefender = Math.floor(r.damageToDefender / 2); r.notes.push(`${attacker.name}: battle damage from its direct attack is halved.`); }
+  if ((a.noBattleDamageAny || (target && t.noBattleDamageAny)) && (r.damageToDefender || r.damageToAttacker)) { r.damageToDefender = 0; r.damageToAttacker = 0; r.notes.push('No battle damage from this battle.'); }
   if (target && a.noBattleDamageEither && (r.damageToDefender || r.damageToAttacker)) { r.damageToDefender = 0; r.damageToAttacker = 0; r.notes.push(`${attacker.name}: neither player takes battle damage from its attack.`); }
   if (r.damageToDefender && a.foeNoBattleDamage) { r.damageToDefender = 0; r.notes.push(`${attacker.name}: the opponent takes no battle damage from its battles.`); }
   if (r.damageToAttacker && target && t.foeNoBattleDamage) { r.damageToAttacker = 0; r.notes.push(`${target.name}: the opponent takes no battle damage from its battles.`); }

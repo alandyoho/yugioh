@@ -5,6 +5,8 @@
 // player's Field Zone is destroyed and goes to that player's graveyard. (Replacing your own is
 // handled by the duel screens, which already send the old card to the graveyard.)
 
+import { applyBlockedZones } from '../shared/blocked-zones.js';
+import { vacant } from '../shared/blocked-zones.js';
 import { missedTimingNotes } from '../shared/triggers.js';
 import { banishesOnLeave, goesToDeckTop } from '../shared/substitutes.js';
 import { takesNoDamage } from '../shared/special-flips.js';
@@ -550,7 +552,7 @@ export function applyEndPhaseRule(previous, next) {
         if (card.controlTaken && card.controlUntil != null && (card.controlUntil === true || card.controlUntil <= ending.turn)) {
           setZone(board, i, emptyZone());
           const home = out[owner].m1 || [];
-          const free = [1, 2, 3, 4, 5].find((k) => !(cardIn(home[k]) && cardIn(home[k]).exists));
+          const free = [1, 2, 3, 4, 5].find((k) => vacant(home[k]));
           const { controlTaken, controlUntil, ...back } = card;
           if (owner !== board && free) setZone(owner, free, { ...back, exists: true });
           else out = { ...out, [owner]: { ...out[owner], graveyard: [...(out[owner].graveyard || []), { ...strip(card), exists: false, set: false, defensePosition: false }] } };
@@ -967,5 +969,5 @@ export function applyRoomRules(previous, next, options) {
   const writer = (options && options.writer) || null;
   const linked = applyTopEvents(previous, applyTrapMonsterRule(applyToTheirDeck(previous, applyChainRelease(applyDefenseSelfDestroy(applyDefenseDestroysBoth(applyBondRule(previous, trusted ? next : dropServerFields(previous, dropClientReturning(previous, next), (options && options.writer) || null))))))), writer);
   const settled = applySoftLimitReset(previous, applyMissedTimingNotes(previous, applySummonMoment(previous, applyNoDamage(previous, applyTurnRecord(previous, applyGraveStamps(previous, (options && options.writer) || null, applyFieldRules(previous, applyActivationWindow(previous, applySummonWindow(previous, applyNegationRule(applyEndPhaseRule(previous, applyDuelRules(previous, applyUpkeepRule(previous, applyCreatureSwap(previous, applyChainRule(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyCountdowns(previous, applyControlEquips(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, applyBattleSubstitutes(previous, applyComeBackRule(previous, applyStandbyRule(previous, applyDependsRule(previous, applyOwnerPiles(previous, applyLaterRule(previous, linked)))))))))))))))))), options)))))))), (options && options.writer) || null))));
-  return applyDeclaredRule(applyLeftStamps(previous, writer, applyTopRules(previous, settled, writer)));
+  return applyBlockedZones(previous, applyDeclaredRule(applyLeftStamps(previous, writer, applyTopRules(previous, settled, writer))));
 }

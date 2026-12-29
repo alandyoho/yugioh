@@ -16,6 +16,10 @@ import AttackResponse from "./DuelingRoomPageComponents/AttackResponse"
 import SummonResponse from "./DuelingRoomPageComponents/SummonResponse"
 import ActivationResponse from "./DuelingRoomPageComponents/ActivationResponse"
 import { findActivationResponses, payResponse, linkFor, activationKind, unanswerable, monstersOnlyAnswer, BECOMES, discardFits, chainEffects, tributeOptions, banishOptions } from "../server/shared/activation-responses"
+import BlockedZone from "./DuelingRoomPageComponents/BlockedZone"
+import { vacant, blockable, zoneWords, neighbours } from "../server/shared/blocked-zones.js"
+import { mustAttack } from "../server/shared/forced-attacks.js"
+import { chainMin, chainProblem, atLink } from "../server/shared/chain-links.js"
 import { HAND_SHOWN } from "../server/shared/top-rules.js"
 import { lockedOut } from "../server/shared/lockdown"
 import { attackCosts, attackCostProblem, attackCostWords, attackCostTotal, lastingExtraNormal, fewerTributes, setsFaceUp } from "../server/shared/lasting-rules"
@@ -67,7 +71,6 @@ import { isExtraDeckCard } from './utils/extraDeck';
 const isTrapCard = (card) => !!(card && /Trap/.test(card.type || "") && !/Monster/.test(card.type || ""))
 // Beast King Barbaros: "You can Tribute 3 monsters to Tribute Summon (but not Set) this card."
 const MAY_USE_THREE = /You can Tribute 3 monsters to Tribute Summon/i
-const MUST_ATTACK = /This card must attack if able/i
 const trapActivatesFromHand = (card) => /activate this card from your hand/i.test((card && card.desc) || "")
 import { isXyzMonster, xyzRequirement, xyzRequirementFor, countText, materialProblem, asMaterials } from './utils/xyz';
 import { tributesNeeded, canSkipTributes, asTributed, noTributeAtk, noTributeDef, noAttackWhenSummonedFromHand, tributeWorth, necroshadeIndex } from './utils/tribute';
@@ -710,7 +713,10 @@ class DraggableDuelingRoomPage extends Component {
         }
     }
 
-    runEffectSteps = async (card, effect, self, { chained = false } = {}) => {
+    runEffectSteps = async (card, written, self, { chained = false, link = 1 } = {}) => {
+        // Chain Strike and the like: what this Chain Link number makes of the effect.
+        const effect = atLink(written, link)
+        if (!chained && (self || {}).zone === "spelltraps" && chainMin(card) > 1) return Alert.alert(card.name, chainProblem(card, null))
         if (this.runningEffect) return
         const me = this.props.user.username
         const limited = this.limitProblem(card, effect, self)
@@ -872,6 +878,76 @@ class DraggableDuelingRoomPage extends Component {
                     done.push(describeStep(step))
                     continue
                 }
+                // Ground Collapse, Ghostrick Socuteboss: zones that can't be used (server/shared/blocked-zones.js).
+                if (step.do === "blockZones") {
+                    const boardNames = { mine: this.state.thisBoard, theirs: this.state.thatBoard }
+                    let zones = []
+                    if (step.of === "last") zones = lastPicks.slice(0, 1).map(p => ({ side: p.side, board: boardNames[p.side], row: p.zone === "spelltraps" ? "st" : "m1", index: p.index }))
+                    else for (let k = 0; k < step.n; k++) {
+                        const open = blockable(step, { mine, theirs, boardNames }).filter(z => !zones.some(o => o.board === z.board && o.row === z.row && o.index === z.index))
+                        if (!open.length) break
+                        const i = await this.askChoice(card.name, `Choose a zone that can't be used${step.n > 1 ? ` (${k + 1} of ${step.n})` : ""}:`, open.map(zoneWords))
+                        if (i === null || i < 0) throw stop(null)
+                        zones.push(open[i])
+                    }
+                    if (!zones.length) throw stop("There is no free zone to choose.")
+                    const until = step.until === "banished" ? { kind: "banished", id: lastPicks[0] && lastPicks[0].card.id } : step.until === "named" ? { kind: "named", name: step.named, user: me } : { kind: "source" }
+                    const duelNow = this.state.duel || {}
+                    await this.updateDuel({ "duel.blocked": [...(duelNow.blocked || []), ...zones.map(({ board, row, index }) => ({ board, row, index, source: { id: card.id, name: card.name }, until }))] })
+                    done.push(`${zones.map(zoneWords).join(" and ")} can't be used`)
+                    continue
+                }
+                // Senet Switch, Alien Infiltrator: to the zone on its left or right.
+                if (step.do === "shiftZone") {
+                    const options = candidates({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step, self, source: card }).filter(o => neighbours(mine, o.index).length)
+                    if (!options.length) throw stop("There is no free zone beside it.")
+                    const keys = options.length === 1 ? [options[0].key] : await this.pickCards({ title: card.name, question: "Move which monster?", options, n: 1, upTo: false })
+                    const chosen = keys && options.find(o => keys.includes(o.key))
+                    if (!chosen) throw stop(null)
+                    const to = neighbours(mine, chosen.index)
+                    const i = to.length === 1 ? 0 : await this.askChoice(card.name, `Move ${chosen.card.set ? "it" : chosen.card.name} to:`, to.map(z => `Monster Zone ${z}`))
+                    if (i === null || i < 0) throw stop(null)
+                    const r = applyStep({ mine, theirs, step: { ...step, zone: to[i] }, picks: [chosen], me, opponent: them, self, boardNames: { mine: this.state.thisBoard, theirs: this.state.thatBoard } })
+                    await this.writeBoards(r.mine, r.theirs, { mine, theirs })
+                    mine = r.mine; theirs = r.theirs
+                    done.push(`Move ${chosen.card.set ? "a monster" : chosen.card.name} to Monster Zone ${to[i]}`)
+                    continue
+                }
+                // The "A" Cells, Ghost Fog: counters placed one at a time where you choose.
+                if (step.do === "distribute") {
+                    const from = lastPicks[0] && lastPicks[0].card, left = ((self && self.card) || card).left
+                    const count = step.n === "levelOfLast" ? levelOf(from || {}) : step.n === "onSelf" ? Number(left && left.counters) || 0 : step.n
+                    const placed = []
+                    for (let k = 0; k < count; k++) {
+                        const options = candidates({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step, self, source: card })
+                        if (!options.length) break
+                        const keys = options.length === 1 ? [options[0].key] : await this.pickCards({ title: card.name, question: `Place counter ${k + 1} of ${count} on:`, options, n: 1, upTo: false })
+                        const at = keys && options.find(o => keys.includes(o.key))
+                        if (!at) break
+                        const r = applyStep({ mine, theirs, step: { do: "counter", n: 1, ...(step.kind ? { kind: step.kind } : {}), pick: step.pick }, picks: [at], me, opponent: them, turn: this.state.duel && this.state.duel.turn, self })
+                        await this.writeBoards(r.mine, r.theirs, { mine, theirs })
+                        mine = r.mine; theirs = r.theirs
+                        placed.push(at.card.name)
+                    }
+                    done.push(placed.length ? `Place counters: ${[...new Set(placed)].map(n => `${placed.filter(x => x === n).length} on ${n}`).join(", ")}` : "No monster to place counters on")
+                    continue
+                }
+                // Dark Spirit of the Silent: another of your opponent's monsters attacks instead.
+                if (step.do === "swapAttacker") {
+                    const pa = this.roomNow().duel && this.roomNow().duel.pendingAttack
+                    if (!pa || pa.by === me) throw stop("There's no attack to change right now.")
+                    const options = candidates({ mine, theirs, step, self, source: card }).filter(o => o.index !== pa.attackerIndex)
+                    if (!options.length) throw stop("Your opponent has no other face-up monster.")
+                    const keys = options.length === 1 ? [options[0].key] : await this.pickCards({ title: card.name, question: "Which monster attacks instead?", options, n: 1, upTo: false })
+                    const by = keys && options.find(o => keys.includes(o.key))
+                    if (!by) throw stop(null)
+                    const m1 = [...theirs.m1]
+                    m1[by.index] = { ...by.card, defensePosition: false }
+                    await this.updateDuel({ [`${this.state.thatBoard}.m1`]: m1, "duel.pendingAttack": { ...pa, attackerIndex: by.index, attackerId: by.card.id, attackerName: by.card.name, attackerAtk: by.card.atk, instead: true } })
+                    theirs = { ...theirs, m1 }
+                    done.push(`${by.card.name} attacks instead`)
+                    continue
+                }
                 // Inspection: 1 random card in your opponent's hand, shown to you only.
                 if (step.do === "peekHand") {
                     const cards = (theirs.hand || []).filter(Boolean)
@@ -938,7 +1014,7 @@ class DraggableDuelingRoomPage extends Component {
                     const hand = (mine.hand || []).map((c, index) => ({ key: `mine:hand:${index}`, card: c, side: "mine", zone: "hand", index })).filter(o => o.card)
                     if (!hand.length) throw stop("You have no cards in your hand.")
                     const drawn = hand[Math.floor(Math.random() * hand.length)]
-                    const can = /Monster/.test(drawn.card.type || "") && !summonProblems(drawn.card, { how: "special", from: "hand", boards: [mine, theirs], duel: this.state.duel, username: me }).length && [1, 2, 3, 4, 5].some(i => { const c = mine.m1[i] && mine.m1[i].card ? mine.m1[i].card : mine.m1[i]; return !(c && c.exists) })
+                    const can = /Monster/.test(drawn.card.type || "") && !summonProblems(drawn.card, { how: "special", from: "hand", boards: [mine, theirs], duel: this.state.duel, username: me }).length && [1, 2, 3, 4, 5].some(i => vacant(mine.m1[i]))
                     const position = can ? await this.askPosition(drawn.card.name) : null
                     const r = applyStep({ mine, theirs, step: { do: "move", pick: { from: ["hand"], side: "mine", filter: {}, n: 1 }, to: can ? "field" : "graveyard" }, picks: [drawn], me, opponent: them, position, turn: this.state.duel && this.state.duel.turn, self })
                     await this.writeBoards(r.mine, r.theirs, { mine, theirs })
@@ -1023,7 +1099,7 @@ class DraggableDuelingRoomPage extends Component {
                     const own = candidates({ ...look, step: { do: "position", pick: { from: ["monsters"], side: "mine", filter: { kind: "monster" }, n: 1 } } })
                     const deck = candidates({ ...look, step: { do: "move", pick: { from: ["deck"], side: "mine", filter: { kind: "spelltrap" }, n: 2 } } })
                     if (!own.length || deck.length < 2) throw stop("You need a monster on your field and 2 Spell or Trap Cards in your Deck.")
-                    if (own[0] && [1, 2, 3, 4, 5].filter(i => { const c = mine.m1[i] && mine.m1[i].card ? mine.m1[i].card : mine.m1[i]; return !(c && c.exists) }).length < 2) throw stop("You need 2 free Monster Zones.")
+                    if (own[0] && [1, 2, 3, 4, 5].filter(i => vacant(mine.m1[i])).length < 2) throw stop("You need 2 free Monster Zones.")
                     const which = own.length === 1 ? [own[0].key] : await this.pickCards({ title: card.name, question: "Hide which monster?", options: own, n: 1, upTo: false })
                     if (!which) throw stop(null)
                     const keys = await this.pickCards({ title: card.name, question: "Choose 2 Spell/Trap Cards from your Deck", options: deck, n: 2, upTo: false })
@@ -1139,7 +1215,7 @@ class DraggableDuelingRoomPage extends Component {
                     const back = lastPicks[0] && lastPicks[0].card
                     const used = (back && back.materialsUsed) || []
                     const where = used.map(u => mine.graveyard.findIndex(c => c && c.id === u.id))
-                    const free = [1, 2, 3, 4, 5].filter(i => { const c = mine.m1[i] && mine.m1[i].card ? mine.m1[i].card : mine.m1[i]; return !(c && c.exists) }).length
+                    const free = [1, 2, 3, 4, 5].filter(i => vacant(mine.m1[i])).length
                     if (!used.length || where.some(i => i < 0)) { done.push(`${back ? back.name : "Its"} materials aren't all in your graveyard`); continue }
                     if (free < used.length) { done.push(`No room on the field for ${back.name}'s materials`); continue }
                     const picks = where.map(i => ({ key: `mine:graveyard:${mine.graveyard[i].id}:${i}`, card: mine.graveyard[i], side: "mine", zone: "graveyard", index: i }))
@@ -1200,7 +1276,7 @@ class DraggableDuelingRoomPage extends Component {
                 if (step.do === "token") {
                     // Phantom Skyblaster: "any number of ... Tokens, up to the number of monsters you control".
                     if (step.upToCount) {
-                        const free = [1, 2, 3, 4, 5].filter(i => { const c = mine.m1[i] && mine.m1[i].card ? mine.m1[i].card : mine.m1[i]; return !(c && c.exists) }).length
+                        const free = [1, 2, 3, 4, 5].filter(i => vacant(mine.m1[i])).length
                         const most = Math.min(free, countOf(step.upToCount, { mine, theirs, self: self && self.card }))
                         if (most < 1) throw stop(`There's no room or nothing to count for ${card.name}.`)
                         const counts = Array.from({ length: most }, (_, i) => String(i + 1))
@@ -1435,7 +1511,7 @@ class DraggableDuelingRoomPage extends Component {
                 }
                 if (step.do === "bonusNormal") {
                     const duelNow = this.state.duel
-                    if (duelNow) await this.updateDuel({ "duel.bonusNormal": { user: me, turn: duelNow.turn, name: step.name, ...(step.except ? { except: step.except } : {}), times: 1 + (step.many && duelNow.bonusNormal && duelNow.bonusNormal.turn === duelNow.turn && duelNow.bonusNormal.user === me ? duelNow.bonusNormal.times || 1 : 0) } })
+                    if (duelNow) await this.updateDuel({ "duel.bonusNormal": { user: me, turn: duelNow.turn, name: step.name, ...(step.except ? { except: step.except } : {}), times: (step.times || 1) + (step.many && duelNow.bonusNormal && duelNow.bonusNormal.turn === duelNow.turn && duelNow.bonusNormal.user === me ? duelNow.bonusNormal.times || 1 : 0) } })
                     done.push(describeStep(step))
                     continue
                 }
@@ -1884,7 +1960,7 @@ class DraggableDuelingRoomPage extends Component {
         if (answer !== 0 || infernoProblem(this.roomNow(), board)) return
         if (setAt >= 0) return this.useCardEffect(card, ["st", setAt])
         const st = (this.state[board] || {}).st || []
-        const free = [1, 2, 3, 4, 5].find(i => { const c = st[i] && st[i].card ? st[i].card : st[i]; return !(c && c.exists) })
+        const free = [1, 2, 3, 4, 5].find(i => vacant(st[i]))
         if (free == null) return Alert.alert(INFERNO, "You have no free Spell & Trap Zone.")
         await this.manageCardInHand("Activate", ["st", free], card)
     }
@@ -2375,7 +2451,7 @@ class DraggableDuelingRoomPage extends Component {
             const fusion = (this.state.extraDeck || []).find(c => c.id === shown.id) || (this.state.extraDeck || []).find(c => c.name === shown.name)
             if (!fusion) return Alert.alert(card.name, `${shown.name} isn't in your Extra Deck any more.`)
             const m1 = [...board.m1]
-            const zone = [1, 2, 3, 4, 5].find(i => { const c = m1[i] && m1[i].card ? m1[i].card : m1[i]; return !(c && c.exists) })
+            const zone = [1, 2, 3, 4, 5].find(i => vacant(m1[i]))
             if (!zone) return Alert.alert(card.name, "You have no free Monster Zone.")
             const taken = await this.deckOp("take", { pile: "extraDeck", id: fusion.id })
             if (!taken.card) return Alert.alert(card.name, `${shown.name} isn't in your Extra Deck any more.`)
@@ -2439,7 +2515,7 @@ class DraggableDuelingRoomPage extends Component {
         try {
             let next = nextPhaseOf(duel)
             const row = (this.state[this.state.thisBoard] || {}).m1 || []
-            const eager = duel.phase === "battle" && next !== "battle" ? row.find((c, i) => c && c.exists && !c.negated && MUST_ATTACK.test(c.desc || "") && canAttack(c) && !(duel.attacks || []).includes(i)
+            const eager = duel.phase === "battle" && next !== "battle" ? row.find((c, i) => c && c.exists && mustAttack(c, { mine: this.state[this.state.thisBoard], theirs: this.state[this.state.thatBoard], turn: duel.turn }) && canAttack(c) && !(duel.attacks || []).includes(i)
                 && !attackProblems({ attacker: this.statCard(this.state.thisBoard, i), attackerIndex: i, target: null, mine: this.state[this.state.thisBoard], theirs: this.state[this.state.thatBoard], turn: duel.turn, duel }).length) : null
             if (eager && (await this.askChoice(`${eager.name} must attack`, `${eager.name} hasn't attacked this turn, and it must attack if it can.`, ["Leave the Battle Phase Anyway"])) !== 0) return this.setState({ advancingPhase: false })
             const problem = next && phaseProblem(next, duel, me, [this.state[this.state.thisBoard], this.state[this.state.thisBoard === "hostBoard" ? "guestBoard" : "hostBoard"]])
@@ -2570,7 +2646,7 @@ class DraggableDuelingRoomPage extends Component {
                 effect = effects[i == null ? 0 : i]
             }
             if (!effect) return
-            await this.runEffect(card, effect, { side: "mine", zone: "spelltraps", index: link.index, id: card.id, card }, { chained: true })
+            await this.runEffect(card, effect, { side: "mine", zone: "spelltraps", index: link.index, id: card.id, card }, { chained: true, link: (link.chain || []).length + 1 })
         } catch (e) {
             Alert.alert(link.name, (e && e.message) || "Couldn't carry it out.")
         } finally {
@@ -2679,7 +2755,7 @@ class DraggableDuelingRoomPage extends Component {
             let index = option.index
             let hand = board.hand
             if (option.from === "hand") {
-                index = [1, 2, 3, 4, 5].find(z => { const c = st[z] && st[z].card ? st[z].card : st[z]; return !(c && c.exists) })
+                index = [1, 2, 3, 4, 5].find(z => vacant(st[z]))
                 if (index == null) return Alert.alert(option.card.name, "You have no free Spell & Trap Zone.")
                 hand = board.hand.filter(c => !(c && c.id === option.card.id))
             }
@@ -5302,6 +5378,7 @@ class DraggableDuelingRoomPage extends Component {
                         </View>
                         {[1, 2, 3, 4, 5].map(cardIndex => (
                             <View key={cardIndex} style={{ ...styles.viewStyles, borderColor: boardsRetrieved === true && this.state[thisBoard].m1[cardIndex].highlighted ? colors.accent : "black" }} onLayout={this.storeZoneLocations} collapsable={false} ref={view => { this[`_m1${cardIndex}`] = view }}>
+                                {boardsRetrieved === true && <BlockedZone slot={this.state[thisBoard].m1[cardIndex]} />}
                                 {boardsRetrieved === true && this.state[thisBoard].m1[cardIndex].exists && <DraggableCardOnField  {...draggableCardOnFieldProps} zoneLocation={["m1", cardIndex]} item={this.state[thisBoard].m1[cardIndex]} />}
                             {boardsRetrieved === true && <StatBadge stats={this.statsAt(thisBoard, cardIndex)} />}
                             {boardsRetrieved === true && <RestrictionTag card={this.state[thisBoard].m1[cardIndex]} turn={this.state.duel && this.state.duel.turn} context={{ own: this.state[thisBoard], other: this.state[thatBoard] }} />}
@@ -5318,6 +5395,7 @@ class DraggableDuelingRoomPage extends Component {
                             </View>
                         </TouchableOpacity>
                         {[1, 2, 3, 4, 5].map(cardIndex => (<View key={cardIndex} style={{ ...styles.viewStyles, borderColor: boardsRetrieved === true && this.state[thisBoard].st[cardIndex].highlighted ? colors.accent : "black" }} onLayout={this.storeZoneLocations} collapsable={false} ref={view => { this[`_st${cardIndex}`] = view; }}>
+                            {boardsRetrieved && <BlockedZone slot={this.state[thisBoard].st[cardIndex]} />}
                             {boardsRetrieved && this.state[thisBoard].st[cardIndex].exists && <DraggableCardOnField {...draggableCardOnFieldProps} storedCards={this.props.storedCards} zoneLocation={["st", cardIndex]} item={this.state[thisBoard].st[cardIndex]} />}
                             {boardsRetrieved === true && <RestrictionTag card={this.state[thisBoard].st[cardIndex]} turn={this.state.duel && this.state.duel.turn} context={{ own: this.state[thisBoard], other: this.state[thatBoard] }} />}
                         </View>))}

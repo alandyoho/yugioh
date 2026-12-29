@@ -1,11 +1,14 @@
 // Older or rarer ways to write something the reader already knows, put into the words it reads.
 // card-actions.js parseActions calls this on the card's text before it is split into sentences.
+import { CHAIN_SENTENCES } from './chain-links.js';
+
 const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1);
 
 export function modernWords(input, card) {
   let text = input;
   const isSpellTrap = /Spell|Trap/.test((card && card.type) || '') && !/Monster/.test((card && card.type) || '');
   if (isSpellTrap) {
+    for (const [re, to] of CHAIN_SENTENCES) text = text.replace(re, to);
     // "Activate only when your opponent's monster declares an attack. Destroy ..." is "When your opponent's
     // monster declares an attack: Destroy ...": the moment is offered, a condition is checked.
     text = text.replace(/^(?:You can only activate this card|Activate (?:this card )?only|This card can only be activated) (when|if|while) ((?:[^."]|"[^"]*")+)\. (?=[A-Z(])/i,
