@@ -30,6 +30,8 @@ const CAUSE = '(?: by battle)?(?: or (?:by )?(?:a )?card effects?)?';
 const EQUIP = new RegExp(`(?:If|if) (?:the (?:equipped monster|monster that this card is equipped to)|a monster equipped with this card|it) (would be destroyed${CAUSE}|is destroyed as a result of battle), (?:you can )?destroy this card,? instead`);
 const SELF = [
   { kind: 'equipMonster', test: new RegExp(`If this card would be destroyed${CAUSE}, destroy (?:that|the) (?:equipped monster|monster equipped to it(?: by its effect)?),? instead`, 'i') },
+  // The Allure Queens.
+  { kind: 'equipMonster', test: /If this card would be destroyed by battle, the equipped monster is destroyed instead/i },
   // Sea Lancer: "If this face-up card on the field would be destroyed, you can destroy 1 of those cards, instead"
   { kind: 'equipMonster', test: /If this face-up card on the field would be destroyed, you can destroy 1 of those cards,? instead/i },
   // Power Tool Dragon: "... while equipped with an Equip Spell Card(s), you can send 1 of those cards to the Graveyard instead".

@@ -22,6 +22,8 @@ import { revivalOf, leftFits } from './revivals.js';
 // A phase effect the server carries out by itself (Standby Phase payments, LP and counters each
 // turn, countdowns, revivals): not offered as well.
 const byServer = (card, effect) => {
+  // (The server's rules are for cards on the field.)
+  if ((effect.from || []).every((z) => z === 'hand')) return false;
   const piece = { ...card, id: `${card.id}#phase`, desc: effect.text || '' };
   return !!(counterRules(piece).length || lpRules(piece).length || upkeepOf(piece) || countdownOf(piece) || revivalOf(piece));
 };
@@ -527,6 +529,10 @@ export function findTriggers(before, after, { me, board }) {
     }
     (now.graveyard || []).forEach((card, i) => {
       if (card && mine(card)) add(card, 'phase', { zone: 'graveyard', index: i }, `is in your graveyard: it's the ${said}`, test(card, 'graveyard'));
+    });
+    // Golden Ladybug: from your hand.
+    (now.hand || []).forEach((card, i) => {
+      if (card && mine(card)) add(card, 'phase', { zone: 'hand', index: i }, `is in your hand: it's the ${said}`, test(card, 'hand'));
     });
     // D.D. Survivor, D.D. Scout Plane: from your banished cards, face-up.
     (now.banishedZone || []).forEach((card, i) => {

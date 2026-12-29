@@ -1846,6 +1846,13 @@ export function ownNeedsProblem(effect, mine, card, duel, theirs = null) {
   // Splendid Rose: only once it has attacked this turn; the Fortune Ladies: up to Level 12.
   if (n.attackedNow && !(card && duel && card.attackedTurn === duel.turn)) return `${card ? card.name : 'This card'} must have attacked this turn to use this effect.`;
   if (n.levelBelow && card && levelOf(card) >= n.levelBelow) return `${card.name} is already Level ${levelOf(card)}.`;
+  // The Allure Queens: with (or without) a monster equipped to them by their effect; Summoned by the level before.
+  if ((n.equipHeld || n.noEquipHeld) && card) {
+    const held = [mine, theirs].some((b) => ((b && b.st) || []).map(cardIn).some((c) => exists(c) && c.equipMonster && c.equippedTo && c.equippedTo.id === card.id));
+    if (n.equipHeld && !held) return `${card.name} must have a monster equipped by its effect.`;
+    if (n.noEquipHeld && held) return `${card.name} already has a monster equipped by its effect.`;
+  }
+  if (n.summonedBy && !(card && card.summonedBy && card.summonedBy.name === n.summonedBy)) return `${card ? card.name : 'This card'} must have been Special Summoned by "${n.summonedBy}".`;
   if (n.equipped && !(card && card.equippedTo)) return `${card ? card.name : 'This card'} must be equipped to a monster to use this effect.`;
   if (n.faceUpDefense && card) {
     const now = ((mine && mine.m1) || []).map(cardIn).find((c) => exists(c) && c.id === card.id) || card;
@@ -2580,7 +2587,7 @@ function describeStepText(step) {
 
 // A monster's Level now: an effect may have changed it until the End Phase (card.levelNow).
 // Shine Knight: "This card is Level 4 while in face-up Defense Position."
-const LEVEL_WHILE_DEFENSE = /This card is Level (\d+) while in face-up Defense Position/i;
+const LEVEL_WHILE_DEFENSE = /(?:This card is|While this card is in face-up Defense Position, it is) Level (\d+)(?: while in face-up Defense Position|\.|$)/i;
 export const levelOf = (card) => {
   if (!card) return 0;
   if (card.levelNow != null) return Number(card.levelNow) || 0;
@@ -3958,7 +3965,7 @@ const UNTIMED_IF = /^If (?:this card is in your (?:hand|GY|Graveyard|Spell & Tra
 // Field Barrier face-up and not negated on either field.
 export const FIELD_BARRIER = /^Field Spell Cards on the field cannot be destroyed\.?$/i;
 const FIELD_BARRIER_UP = (boards) => ['mine', 'theirs'].some((side) => ((boards[side] && boards[side].st) || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && /(?:^|\.\s+)Field Spell Cards on the field cannot be destroyed\./.test(c.desc || '')));
-export const FIELD_ONLY = ['untargetableByAll', 'snakeTurns', 'huntedRace', 'dispelledBy', 'kindNow', 'shieldedBy', 'battledTurn', 'mustAttackTurn', 'mustAttackId', 'mustAttackBy', 'cocoonTurns', 'germTurns', 'drakTurns', 'equipCount', 'fifthCounter', 'shifted', 'xingBy', 'twiceEachBattle', 'flipSilenced', 'tiedTo', 'heldBy', 'attackedTurn', 'mirageDrew', 'orichalcosTurn', 'byOwnEffect', 'summonedBy', 'summonedFrom', 'tributes', 'nitroUsed', 'steamCloak', 'attackMonstersOnly', 'destroyDamage', 'tachyonTurn', 'mirrorWalls', 'castleStandbys', 'byBlackGarden', 'paidLp', 'magicHat', 'statChoice', 'doubleAttackTurn', 'cowboyTurn', 'nitroTurn', 'protectedOnce', 'soulExchange', 'crystal', 'armoryArm', 'gainedUntil', 'savedTurn', 'guardTurn', 'counterLoanTurn', 'battleProof', 'untargetableTurn', 'declared', 'left', 'noDirectTurn', 'gainedBattle', 'gainedPhase', 'ritualBy', 'ritualTributes', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
+export const FIELD_ONLY = ['harpieUntil', 'nagaTurn', 'twiceNow', 'untargetableByAll', 'snakeTurns', 'huntedRace', 'dispelledBy', 'kindNow', 'shieldedBy', 'battledTurn', 'mustAttackTurn', 'mustAttackId', 'mustAttackBy', 'cocoonTurns', 'germTurns', 'drakTurns', 'equipCount', 'fifthCounter', 'shifted', 'xingBy', 'twiceEachBattle', 'flipSilenced', 'tiedTo', 'heldBy', 'attackedTurn', 'mirageDrew', 'orichalcosTurn', 'byOwnEffect', 'summonedBy', 'summonedFrom', 'tributes', 'nitroUsed', 'steamCloak', 'attackMonstersOnly', 'destroyDamage', 'tachyonTurn', 'mirrorWalls', 'castleStandbys', 'byBlackGarden', 'paidLp', 'magicHat', 'statChoice', 'doubleAttackTurn', 'cowboyTurn', 'nitroTurn', 'protectedOnce', 'soulExchange', 'crystal', 'armoryArm', 'gainedUntil', 'savedTurn', 'guardTurn', 'counterLoanTurn', 'battleProof', 'untargetableTurn', 'declared', 'left', 'noDirectTurn', 'gainedBattle', 'gainedPhase', 'ritualBy', 'ritualTributes', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
 // A monster whose Type or Attribute an effect changed (DNA Surgery): its printed one again.
 export const printedKind = (card) => {
   if (!card || !card.kindWas) return card;
@@ -4021,7 +4028,8 @@ function changeStats(card, step, turn) {
   if (step.set) {
     const now = (k) => statNow(card, k, when);
     // 'swapOriginal': Shield & Sword, "switch the original ATK and DEF": each takes the other's printed value.
-    const value = (k, v) => (v === 'swapOriginal' ? Math.max(0, Number(card[k === 'atk' ? 'def' : 'atk']) || 0) : v === 'half' ? Math.ceil(now(k) / 2) : v === 'double' ? now(k) * 2 : v === 'halfOriginal' ? Math.ceil((Number(card[k]) || 0) / 2) : v === 'doubleOriginal' ? Math.max(0, Number(card[k]) || 0) * 2 : Number(v) || 0);
+    // 'swapNow': Chaos King Archfiend, the current ATK and DEF.
+    const value = (k, v) => (v === 'swapNow' ? Math.max(0, now(k === 'atk' ? 'def' : 'atk')) : v === 'swapOriginal' ? Math.max(0, Number(card[k === 'atk' ? 'def' : 'atk']) || 0) : v === 'half' ? Math.ceil(now(k) / 2) : v === 'double' ? now(k) * 2 : v === 'halfOriginal' ? Math.ceil((Number(card[k]) || 0) / 2) : v === 'doubleOriginal' ? Math.max(0, Number(card[k]) || 0) * 2 : Number(v) || 0);
     const set = { ...(card.setStats || {}), turn: when, ...(step.until === 'attack' ? { battle: true } : {}), ...(step.until === 'battlePhase' ? { battlePhase: true } : {}), ...(step.until === 'next' ? { next: true } : {}), ...(UNTIL_MINE[step.until] ? { untilMine: { turn: when, who: step.who, phase: UNTIL_MINE[step.until] } } : {}) };
     for (const [k, v] of Object.entries(step.set)) set[k] = value(k, v);
     return { ...card, setStats: set };
@@ -4387,6 +4395,8 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       boards[p.side].m1[p.index] = { ...here, levelNow: Math.max(1, levelOf(here) + step.by), ...(step.untilEndPhase ? { levelUntil: turn || true } : {}) };
       result.moved++;
     }
+    // The step after counts the same cards (its ATK for each discard).
+    if (step.movedBefore != null) result.moved = step.movedBefore;
     return { mine: boards.mine, theirs: boards.theirs, ...result };
   }
   if (step.do === 'level' && step.set) {
@@ -5023,6 +5033,8 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
     const k = Number(lastMoved) || 0;
     step = { ...step, perMoved: undefined, atk: (step.atk || 0) * k, def: (step.def || 0) * k };
   }
+  // Fabled Raven: a Level for each card the step before moved.
+  if (step && step.do === 'level' && step.perMoved) step = { ...step, perMoved: undefined, movedBefore: Number(lastMoved) || 0, by: (step.by || 0) * (Number(lastMoved) || 0) };
   if (step && step.do === 'level' && step.levelOfLast) {
     const before = lastPicks[0] && lastPicks[0].card;
     const own = self && (self.card || self);
