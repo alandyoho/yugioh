@@ -29,7 +29,7 @@ import { resolveUpkeep, upkeepOptions } from "../server/shared/upkeep"
 import { findSummonResponses, paySummonResponse, summonLink, summonTributeOptions, summonDiscardOptions } from "../server/shared/summon-responses"
 import { lockProblems, effectActions, NAME_LOCK } from "../server/shared/turn-locks"
 import { simpleLockProblems } from "../server/shared/simple-rules"
-import { handTrapProblem, handTrapLock, maxxDraws } from "../server/shared/hand-traps"
+import { handTrapProblem, handTrapLock, handTrapOffer, maxxDraws } from "../server/shared/hand-traps"
 import { swapProblem, swappable, choiceFor } from "../server/shared/creature-swap"
 import { INFERNO, isInferno, infernoProblem, faceUpMonsters, momentMonster } from "../server/shared/inferno"
 import { SPECIAL_CARDS, namedMaterials, VIRUS_TRIBUTE, virusTributes, skipsDraw, extraNormalSummon, extraTimes, FUTURE_FUSION, skipNextDraw } from "../server/shared/special-flips"
@@ -2383,21 +2383,22 @@ class DraggableDuelingRoomPage extends Component {
         await this.updateDuel({ "duel.choiceAnswer": { at: p.at, by: me, index: pick.index, id: pick.card.id } }).catch(() => { })
     }
     // What your opponent just did, for your hand traps: Droll & Lock Bird is offered once they add a
-    // card from their Deck to their hand outside the Draw Phase; Maxx "C" draws for their Special Summons.
+    // card from their Deck to their hand outside the Draw Phase, Maxx "C" once they Special Summon. Then Maxx "C"'s draws.
     watchForHandTraps = (before, room) => {
         const { thisBoard, host, opponent } = this.state
         if (!thisBoard || !room.duel || room.duel.result) return
         const me = this.props.user.username, them = me === host ? opponent : host
-        const didOf = (r, u) => (r && r.duel && r.duel.did && r.duel.did.turn === r.duel.turn && r.duel.did[u]) || {}
-        const droll = ((room[thisBoard] || {}).hand || []).find(c => c && c.name === "Droll & Lock Bird")
-        if (droll && !this.offeringDroll && (didOf(room, them).deckAdds || 0) > (didOf(before, them).deckAdds || 0) && !handTrapProblem(droll, { duel: room.duel, me, them })) {
-            this.offeringDroll = true
-            this.askChoice("Droll & Lock Bird", `${them} added a card from their Deck to their hand. Send Droll & Lock Bird to the graveyard so neither player can add cards from their Deck to their hand for the rest of this turn?`, ["Use It"])
+        const trap = handTrapOffer({ before, room, board: thisBoard, me, them })
+        if (trap && !this.offeringHandTrap) {
+            this.offeringHandTrap = true
+            this.askChoice(trap.name, trap.name === "Droll & Lock Bird"
+                ? `${them} added a card from their Deck to their hand. Send Droll & Lock Bird to the graveyard so neither player can add cards from their Deck to their hand for the rest of this turn?`
+                : `${them} Special Summoned a monster. Send Maxx "C" to the graveyard to draw 1 card each time they Special Summon again this turn?`, ["Use It"])
                 .then(i => {
-                    const self = this.selfOf(droll, null)
-                    if (i === 0 && self) return this.runHandTrap(droll, parseActions(droll).effects[0], self)
+                    const self = this.selfOf(trap, null)
+                    if (i === 0 && self) return this.runHandTrap(trap, parseActions(trap).effects[0], self)
                 })
-                .finally(() => { this.offeringDroll = false })
+                .finally(() => { this.offeringHandTrap = false })
         }
         const draws = maxxDraws({ duel: room.duel, me, them })
         if (draws && !this.maxxDrawing) {

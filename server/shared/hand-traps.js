@@ -34,6 +34,20 @@ export function handTrapLock(card, { duel, me, them }) {
   if (card.name === 'Droll & Lock Bird') return { by: me, turn: duel.turn, kind: 'deckToHand', both: true, source: card.name };
   return { by: me, turn: duel.turn, kind: 'maxx', source: card.name, seen: didOf(duel, them).specialEvents || 0 };
 }
+// The hand trap to offer its player for what the opponent just did, or null: Droll & Lock Bird once they
+// add a card from their Deck to their hand, Maxx "C" once they Special Summon (it draws for the ones after).
+const ANSWERS = { 'Droll & Lock Bird': 'deckAdds', 'Maxx "C"': 'specialEvents' };
+export function handTrapOffer({ before, room, board, me, them }) {
+  const duel = room && room.duel, was = before && before.duel;
+  if (!duel || !was || was.startedAt !== duel.startedAt) return null;
+  return (((room[board] || {}).hand) || []).find((c) => {
+    const what = c && Object.prototype.hasOwnProperty.call(ANSWERS, c.name) && ANSWERS[c.name];
+    // One "Maxx "C"" a turn, also when its effect was negated.
+    if (!what || (duel.used || []).some((u) => u && u.by === me && u.turn === duel.turn && u.key === `${c.name}#activate`)) return false;
+    const earlier = was.turn === duel.turn ? didOf(was, them)[what] || 0 : 0;
+    return (didOf(duel, them)[what] || 0) > earlier && !handTrapProblem(c, { duel, me, them });
+  }) || null;
+}
 // Maxx "C": how many cards to draw now for the opponent's Special Summons since the last look,
 // and the locks with that counted. null when there's nothing to draw.
 export function maxxDraws({ duel, me, them }) {
