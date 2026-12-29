@@ -1390,9 +1390,10 @@ class DraggableDuelingRoomPage extends Component {
                     if (materials.length < step.n) throw stop(`${card.name} doesn't have ${step.n === 1 ? "a material" : `${step.n} materials`} to detach.`)
                     let chosen = materials.map((_, i) => i).slice(0, step.n)
                     if (materials.length > step.n) {
+                        // Number C9: "detach any number of Xyz Materials" (at least 1).
                         const options = materials.map((c, i) => ({ key: `material:${i}`, card: c, side: "mine", zone: "materials", index: i }))
-                        const keys = await this.pickCards({ title: card.name, question: describeStep(step), options, n: step.n, upTo: false })
-                        if (!keys) throw stop(null)
+                        const keys = await this.pickCards({ title: card.name, question: describeStep(step), options, n: step.anyNumber ? materials.length : step.n, upTo: !!step.anyNumber })
+                        if (!keys || !keys.length) throw stop(null)
                         chosen = keys.map(k => Number(k.split(":")[1]))
                     }
                     const m1 = [...mine.m1]
@@ -1400,6 +1401,7 @@ class DraggableDuelingRoomPage extends Component {
                     const after = { ...mine, m1, graveyard: [...mine.graveyard, ...chosen.map(i => ({ ...materials[i], exists: false, set: false, defensePosition: false }))] }
                     await this.writeBoards(after, theirs, { mine, theirs })
                     mine = after
+                    if (step.anyNumber) lastMoved = chosen.length
                     done.push(describeStep(step))
                     continue
                 }

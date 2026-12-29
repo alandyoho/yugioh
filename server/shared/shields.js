@@ -49,6 +49,7 @@ const SELF = {
   'Reborn Zombie': (c, x) => battle(x) && !c.defensePosition && !((x.own && x.own.hand) || []).filter(Boolean).length,
   'Worm Xex': (c, x) => battle(x) && upOf(x.own).some((y) => y.name === 'Worm Yagan'),
   'Gaia Drake, the Universal Force': (c, x) => effect(x) && isMonster(x.by),
+  'Number C73: Abyss Supra Splash': (c, x) => effect(x) && !c.negated && (c.xyzMaterials || []).some((m) => m && m.name === 'Number 73: Abyss Splash'),
   'Asmo Token': (c, x) => effect(x),
   'Deus Token': (c, x) => battle(x),
 };

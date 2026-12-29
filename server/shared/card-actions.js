@@ -351,6 +351,8 @@ export function matchesFilter(card, filter = {}) {
   if (!card) return false;
   // Fusion Recovery: "a monster ... that was used as material for a Fusion Summon" (card.usedAsMaterial).
   if (filter.usedAsMaterial && card.usedAsMaterial !== filter.usedAsMaterial) return false;
+  // Hyper Synchron: the Synchro Monster just Summoned using this card (card.materialsUsed).
+  if (filter.madeWith && !((card.materialsUsed || []).some((m) => m && m.name === filter.madeWith))) return false;
   const type = card.type || '';
   // A Token is a monster too (those made before 2026-12-29 only have "Token" as their type).
   const monster = /Monster/.test(type) || !!card.isToken || /^Token/.test(type);
@@ -3191,7 +3193,7 @@ function parseActionsRead(card) {
     if (/^This card's effects can only be applied\/resolved while it has (?:Xyz )?Materials?\.?$/i.test(unmark(original).trim())) { anyMaterial = true; continue; }
     if (gains) {
       const named = gains[1].match(/^"([^"]+)"$/);
-      const which = named ? { filter: { name: named[1] } } : parseWhich(gains[1].replace(/^an? /i, '1 '));
+      const which = named ? { filter: { names: [named[1]] } } : parseWhich(gains[1].replace(/^an? /i, '1 '));
       if (which && which.filter) { materialFrom = effects.length; materialNeeds = { filter: which.filter, text: gains[1].replace(/"/g, '') }; continue; }
     }
     // Only a trigger it understands: "while equipped" and the like stay the player's.
@@ -3618,6 +3620,7 @@ function describeWhich(pick) {
   if (f.normalSummonable) s += ' that can be Normal Summoned/Set';
   if (f.aCounter === true) s += ' with an A-Counter';
   if (f.aCounter === false) s += ' without A-Counters';
+  if (f.madeWith) s += ` Summoned using "${f.madeWith}"`;
   if (f.usedAsMaterial) s += ` that was used as material for a ${f.usedAsMaterial === 'synchro' ? 'Synchro' : 'Fusion'} Summon`;
   if (f.extreme) s += ` with the ${f.extreme.way} ${f.extreme.stat.toUpperCase()}`;
   for (const k of ['atk', 'def']) {
@@ -3698,6 +3701,7 @@ function describeStepOnly(step) {
   return step.pick && step.pick.filter && step.pick.filter.except ? `${s}, except "${step.pick.filter.except}"` : s;
 }
 function describePlain(step) {
+  if (step.do === 'detach' && step.anyNumber) return 'Detach any number of materials from this card';
   if (step.do === 'detach') return `Detach ${plural(step.n, 'material')} from ${step.from === 'field' ? 'an Xyz Monster you control' : 'this card'}`;
   if (step.do === 'attach' && step.attachSelf) return `Attach this card to ${describeWhich(step.pick)} ${describeFrom(step.pick)} as material`;
   if (step.do === 'attach') return `Attach ${describeWhich(step.pick)} ${describeFrom(step.pick)} to this card as material`;

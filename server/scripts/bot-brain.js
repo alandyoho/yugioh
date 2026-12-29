@@ -437,7 +437,10 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       if (!self || self.zone !== 'monsters') return null;
       const b = { ...mine, m1: [...mine.m1], graveyard: [...(mine.graveyard || [])] };
       const o = { ...theirs, graveyard: [...(theirs.graveyard || [])] };
-      if (!detach({ board: b, other: o, index: self.index, n: step.n, owner: me })) return null;
+      const holder = b.m1[self.index] && (b.m1[self.index].card || b.m1[self.index]);
+      const n = step.anyNumber ? Math.max(step.n, ((holder && holder.xyzMaterials) || []).length) : step.n;
+      if (!detach({ board: b, other: o, index: self.index, n, owner: me })) return null;
+      if (step.anyNumber) lastMoved = n;
       mine = b;
       theirs = o;
       done.push(step);
