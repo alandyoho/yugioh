@@ -43,6 +43,7 @@ export function positionProblems(card, index, duel, me, boards = []) {
     const pinned = equipRuleOn(card, boards, EQUIP_NO_POSITION_CHANGE)
     // Nightmare Wheel: "it cannot attack or change its battle position" (tied to it: equippedTo).
     const wheel = equipRuleOn(card, boards, /it cannot attack or change its battle position/i)
+    if (card.heldBy) problems.push(`${card.heldBy.name} stops it changing its battle position.`)
     if (wheel) problems.push(`${wheel.name} stops it changing its battle position.`)
     if (pinned) problems.push(`${pinned.name} stops it changing its battle position.`)
     const lasting = lastingPositionProblem(card, boards)

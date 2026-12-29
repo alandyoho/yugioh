@@ -213,7 +213,7 @@ export function effectsNow(card, zone, ctx) {
   if (spell && zone === 'spelltraps' && parsed.left.length) return [];
   return parsed.effects.filter((e) => !e.note && !e.trigger && (e.from || []).includes(zone)
     && (!e.whenText || momentHolds(e.whenText, { ...ctx, card }) === true)
-    && !e.steps.some((st) => PHONE_STEPS.includes(st.do) || (st.do === 'uncounter' && st.n === 'any'))
+    && !e.steps.some((st) => PHONE_STEPS.includes(st.do) || (st.do === 'uncounter' && ['any', 'all'].includes(st.n)))
     // Coming out by its own procedure is planned apart (useSummonProcedures).
     && !(zone === 'hand' && e.steps.some((st) => st.to === 'field' && st.pick && st.pick.self))
     // Nothing the planner can weigh: a lasting rule, a change until the end of the turn.
@@ -299,7 +299,7 @@ function pickFor(step, options) {
 // step can search for: { mainDeck, extraDeck }) up to date. Returns the boards after it,
 // the steps done (for the log) and how many cards it drew, or null when it can't be carried out.
 // answer: how the other player answered its activation ({ reflect, retarget }: activation-responses.js).
-const PHONE_STEPS = ['declareAny', 'payMultiple', 'lockBoth', 'synchroNow', 'theirGuess', 'magicHats'];
+const PHONE_STEPS = ['declareAny', 'payMultiple', 'lockBoth', 'synchroNow', 'theirGuess', 'magicHats', 'turnLock', 'excavateTop', 'heroEmerges', 'reequip', 'soulExchange', 'copyCard'];
 export async function runEffect({ card, effect, mine, theirs, self, me, opponent, io, decks = {}, turn, answer = null }) {
   const reflect = Number(answer && answer.reflect) || 0;
   let retarget = (answer && answer.retarget) || null;
@@ -364,7 +364,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       continue;
     }
     // Steps the bot doesn't plan for: it leaves those effects alone (and answers yours).
-    if (PHONE_STEPS.includes(step.do) || step.sameTarget || step.keepMoved || (step.do === 'fusion' && step.materials.withSelf) || (step.do === 'atEnd' && !['destroyLast', 'eclipse'].includes(step.kind)) || (step.pick && (step.pick.minTotalLevel || step.pick.sameAtk || step.pick.nextMessage))) return null;
+    if (PHONE_STEPS.includes(step.do) || step.sameTarget || step.keepMoved || (step.do === 'fusion' && step.materials.withSelf) || (step.do === 'atEnd' && !['destroyLast', 'eclipse'].includes(step.kind)) || (step.pick && (step.pick.including || step.pick.minTotalLevel || step.pick.sameAtk || step.pick.nextMessage))) return null;
     if (step.do === 'mill' && step.to === 'banished') return null;
     // Your half (The Shallow Grave, Exchange): you do it on your screen (io.theirStep), after what the bot
     // has done so far is on the board. In a plan, the best you could do from what's in sight.
@@ -641,7 +641,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       p.zone = 'taken';
     }
     const strongest = Math.max(0, ...monsters(theirs).map((i) => cardIn(theirs.m1[i])).filter((c) => !c.set).map(atk));
-    const position = step.to === 'field' && !step.position && step.do === 'move'
+    const position = step.attackOrSet ? (atk(picks[0].card) >= strongest ? 'attack' : 'set') : step.to === 'field' && !step.position && step.do === 'move'
       ? (atk(picks[0].card) >= strongest ? 'attack' : 'defense') : null;
     // The bot is the guest.
     const r = applyStep({ mine, theirs, step, picks, me, opponent, position, turn, self: summonedSelf || self, boardNames: { mine: 'guestBoard', theirs: 'hostBoard' } });

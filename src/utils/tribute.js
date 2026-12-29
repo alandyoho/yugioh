@@ -21,6 +21,9 @@ export function tributesNeeded(card) {
 // card can be treated as 2 Tributes for the Tribute Summon of a DARK monster"), Kaiser Sea Horse
 // and the like, if the monster summoned fits; otherwise 1.
 export function tributeWorth(tribute, summoned) {
+    // Red-Eyes Zombie Dragon: "You can Tribute Summon this card in Attack Position by Tributing 1 Zombie monster."
+    const one = /You can Tribute Summon this card(?: in Attack Position)? by Tributing 1 ([A-Z][A-Za-z-]+?)(?:-Type)? monster\./.exec((summoned && summoned.desc) || "")
+    if (one && [tribute && tribute.race, tribute && tribute.attribute].includes(one[1])) return 2
     const m = /can be treated as 2 Tributes for the Tribute Summon of an? (DARK|LIGHT|WATER|FIRE|EARTH|WIND|[A-Z][a-z-]+?)(?:-Type)? monster/.exec((tribute && tribute.desc) || "")
     if (!m || !summoned) return 1
     const want = m[1].toLowerCase()
@@ -30,8 +33,12 @@ export function tributeWorth(tribute, summoned) {
 // True when the card's own text lets it be Normal Summoned with no Tributes (e.g. Beast King
 // Barbaros, Gilford the Legend's relatives).
 // board: the player's, for "If you control a "Photon" or "Galaxy" monster, you can ..." (Galaxy Knight).
+// Blackwing - Sirocco the Dawn: "If your opponent controls a monster and you control no monsters" (boards: [yours, theirs]).
+const SKIPS_ALONE = /If your opponent controls a monster and you control no monsters, you can Normal Summon(?:\/Set)? this card without Tributing/i
 const SKIPS_IF = /If you control an? "([^"]+)"(?: or "([^"]+)")? monster, you can Normal Summon this card without Tributing/i
-export const canSkipTributes = (card, board = null) => {
+export const canSkipTributes = (card, board = null, other = null) => {
+    const has = (b) => ((b || {}).m1 || []).map(s => (s && s.card ? s.card : s)).some(c => c && c.exists)
+    if (board && other && SKIPS_ALONE.test((card && card.desc) || "")) return has(other) && !has(board)
     const m = SKIPS_IF.exec((card && card.desc) || "")
     if (m && board) return (board.m1 || []).map(s => (s && s.card ? s.card : s)).some(c => c && c.exists && !c.set && [m[1], m[2]].some(n => n && String(c.name || "").includes(n)))
     return SKIPS_ALWAYS(card)

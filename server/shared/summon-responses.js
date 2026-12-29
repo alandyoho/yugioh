@@ -38,6 +38,8 @@ export const SUMMON_RESPONSES = {
   'Deep Dark Trap Hole': { how: ['special'], minLevel: 5, effectOnly: true, destroy: 'summoned', banish: true, banishOnly: true },
   'Eatgaboon': { how: ['normal', 'flip'], maxAtk: 500, destroy: 'summoned' },
   'House of Adhesive Tape': { how: ['normal', 'flip'], maxDef: 500, destroy: 'summoned' },
+  // Face-up, it stays, and either player can use it (eitherPlayer: the other player's too).
+  'Royal Oppression': { how: ['special'], pay: 800, negate: true, destroy: 'summoned', faceUp: true, eitherPlayer: true },
   // A face-up monster sent to the graveyard (monster: true), only against exactly 1 monster.
   'Thunder King Rai-Oh': { how: ['special'], negate: true, destroy: 'summoned', monster: true, exactlyOne: true },
   // A face-up Xyz Monster that detaches materials (shared/xyz.js) and stays.
@@ -107,8 +109,8 @@ export function findSummonResponses({ board, duel, pending, room }) {
   if (!board || !pending) return out;
   for (const i of [1, 2, 3, 4, 5, 6]) {
     const card = cardIn((board.st || [])[i]);
-    if (!exists(card) || !card.set || !/Trap|Spell/.test(card.type || '')) continue;
-    if (duel && card.setTurn != null && card.setTurn === duel.turn) continue;
+    if (!exists(card) || !/Trap|Spell/.test(card.type || '') || (!card.set && !(SUMMON_RESPONSES[card.name] || {}).faceUp) || (card.negated && !card.set)) continue;
+    if (card.set && duel && card.setTurn != null && card.setTurn === duel.turn) continue;
     if (room && lockedOut(room, card)) continue; // Jinzo, Royal Decree...
     const found = summonEntryOf(card, SUMMON_RESPONSES) || null;
     const entry = found && !found.monster ? found : null;
@@ -118,6 +120,12 @@ export function findSummonResponses({ board, duel, pending, room }) {
       if (!payable(board, entry, card)) continue;
       out.push({ key: `st:${i}:${card.id}`, card, index: i, entry });
     } else if (SUMMON_WORDING.test(card.desc || '')) out.push({ key: `st:${i}:${card.id}`, card, index: i, entry: null });
+  }
+  // The other player's face-up Royal Oppression.
+  for (const slot of (room && pending.board && room[pending.board] && room[pending.board].st) || []) {
+    const card = cardIn(slot), entry = card && SUMMON_RESPONSES[card.name];
+    if (!exists(card) || card.set || card.negated || !entry || !entry.eitherPlayer || !payable(board, entry, card) || lockedOut(room, card)) continue;
+    if (pending.summons.some((s) => summonFits(entry, s)) && !out.some((o) => o.card.name === card.name)) out.push({ key: `other:${card.id}`, card, index: -1, entry, theirs: true });
   }
   // Face-up monsters that answer a Summon (Thunder King Rai-Oh).
   for (const i of [1, 2, 3, 4, 5]) {
@@ -190,8 +198,10 @@ export function paySummonResponse({ option, responder, discard, tribute }) {
   };
   if (option.zone === 'm1' && entry.detach) { detach({ board: r, index: option.index, n: entry.detach }); payOthers(); return r; }
   if (option.zone === 'm1' && entry.stays) { payOthers(); return r; }
-  if (option.zone === 'm1') r.m1[option.index] = emptySlot(); else r.st[option.index] = emptySlot();
-  r.graveyard.push(strip(card));
+  if (entry.faceUp) { if (!option.theirs) r.st[option.index] = { ...card, set: false }; } else {
+    if (option.zone === 'm1') r.m1[option.index] = emptySlot(); else r.st[option.index] = emptySlot();
+    r.graveyard.push(strip(card));
+  }
   payOthers();
   const lp = Number(r.lifePoints) || 0;
   if (entry.pay) r.lifePoints = Math.max(0, lp - (entry.pay === 'half' ? Math.floor(lp / 2) : entry.pay));

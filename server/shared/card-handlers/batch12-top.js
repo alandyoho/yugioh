@@ -1,28 +1,6 @@
 // The most-viewed cards that were still unfinished (December 2026). What the server does by itself
 // for them is in ../top-rules.js, and their rare steps in ../top-steps.js.
-const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-// One or more sentences of the card (by how they start), carried out by these effects; the rest is
-// read from its own text.
-const start = (s) => { const at = s.indexOf('('); return (at >= 20 ? s.slice(0, Math.min(at, 60)) : s.replace(/\s*\([^)]*\)/g, '').slice(0, 60)).replace(/\.$/, '').trim(); };
-const some = (samples, effects, text) => ({ keepText: true, replaces: true, sample: [].concat(samples)[0], covers: [].concat(samples).map((s) => new RegExp(`^(?:● )?${esc(start(s))}`, 'i')), ...(text ? { text } : {}), ...(effects ? { effects } : {}) });
-const SELF = { self: true, from: ['monsters'], side: 'mine', filter: {}, n: 1, all: false };
-const pick = (from, side, filter = {}, more = {}) => ({ from: [].concat(from), side, filter, n: 1, all: false, upTo: false, ...more });
-const target = (side, filter = {}, more = {}) => pick('monsters', side, { faceUp: true, kind: 'monster', ...filter }, { target: true, ...more });
-const all = (from, side, filter = {}) => pick(from, side, filter, { all: true });
-const battled = (filter = { kind: 'monster' }) => ({ battled: true, from: ['monsters'], side: 'theirs', filter, n: 1, all: false, upTo: false });
-const move = (p, to, more = {}) => ({ do: 'move', pick: p, to, ...more });
-const summon = (p, position = null, more = {}) => move(p, 'field', { position, ...more });
-const destroy = (p, more = {}) => move(p, 'graveyard', { destroy: true, ...more });
-const stats = (p, atk, def, until = null, more = {}) => ({ do: 'stats', ...(p === 'self' ? { self: true } : { pick: p }), atk, def, until, ...more });
-const lp = (who, amount, more = {}) => ({ do: 'lp', who, amount, ...more });
-const detach = (n = 1) => ({ do: 'detach', n, cost: true });
-const effect = (text, steps, more = {}) => ({ text, steps, note: null, from: ['monsters'], ...more });
-const spell = (text, steps, more = {}) => effect(text, steps, { from: ['spelltraps'], ...more });
-const once = (index = 0, more = {}) => ({ limit: { per: 'turn', index, ...more } });
-const hard = (index = 0) => once(index, { hard: true });
-const DECLARED = '⟦declared⟧';
-const MANY = 60; // "any number of"
-const MOVED_N = 9; // as many as the step before moved (card-actions.js)
+import { some, SELF, pick, target, all, battled, move, summon, destroy, stats, lp, detach, effect, spell, once, hard, DECLARED, MANY, MOVED_N } from './kit.js';
 
 const SET_ARTIFACT = 'You can Set this card from your hand to your Spell & Trap Zone as a Spell.';
 const ARTIFACT_BACK = "During your opponent's turn, if this Set card in the Spell & Trap Zone is destroyed and sent to your GY: Special Summon it.";
@@ -154,7 +132,9 @@ export default {
   'Crystal Beast Sapphire Pegasus': crystal([{ samples: ['When this card is Summoned: You can place 1 "Crystal Beast" monster from your hand, Deck, or GY'], effects: [
     effect('When this card is Summoned: You can place 1 "Crystal Beast" monster from your hand, Deck, or GY, face-up in your Spell & Trap Zone as a Continuous Spell.',
       [{ do: 'placeSpell', pick: pick(['hand', 'deck', 'graveyard'], 'mine', { kind: 'monster', named: 'Crystal Beast' }), crystal: true, say: 'Place 1 "Crystal Beast" monster from your hand, Deck or graveyard face-up in your Spell & Trap Zone' }], { trigger: 'summoned', how: 'all' })] }]),
-  ...Object.fromEntries(['Crystal Beast Ruby Carbuncle', 'Crystal Beast Amethyst Cat', 'Crystal Beast Emerald Tortoise', 'Crystal Beast Topaz Tiger', 'Crystal Beast Amber Mammoth', 'Crystal Beast Cobalt Eagle'].map((n) => [n, crystal()])),
+  ...Object.fromEntries(['Crystal Beast Amethyst Cat', 'Crystal Beast Topaz Tiger', 'Crystal Beast Cobalt Eagle'].map((n) => [n, crystal()])),
+  'Crystal Beast Amber Mammoth': crystal([{ samples: ['When another face-up "Crystal Beast" monster you control is targeted for an attack', 'If this face-up card is destroyed while it is in a Monster Card Zone'], effects: [
+    effect('When another face-up "Crystal Beast" monster you control is targeted for an attack: You can make this card the attack target.', [{ do: 'redirectAttack', self: true }], { trigger: 'attackDeclared', otherTargeted: { named: 'Crystal Beast', kind: 'monster' } })] }]),
   'Stardust Spark Dragon': { effects: [effect('Once per turn (Quick Effect): You can target 1 face-up card you control; once during this turn, it cannot be destroyed by battle or card effects.', [
     { do: 'mark', pick: pick(['monsters', 'spelltraps'], 'mine', { kind: 'card', faceUp: true }, { target: true }), set: { protectedOnce: 'turn' }, say: "Target 1 face-up card you control: once this turn, it can't be destroyed by battle or card effects" }], once())] },
   'Black Garden': some('You can target 1 monster in your GY with ATK equal to the total ATK of all Plant monsters on the field; destroy this card and as many Plant monsters', [

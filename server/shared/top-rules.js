@@ -30,6 +30,8 @@ const countId = (list, id) => list.reduce((n, x) => n + (x.c.id === id ? 1 : 0),
 const slotId = (room, board, row, index) => { const c = on(((room[board] || {})[row] || [])[index]); return c ? c.id : null; };
 // The face-up, not negated cards with this name (or whose text this fits): [{ c, row, index, board }].
 const upNamed = (room, name) => BOARDS.flatMap((b) => fieldOf(room, b)).filter(({ c }) => up(c) && (name instanceof RegExp ? name.test(c.desc || '') : c.name === name));
+// A face-up card with this name, or treated as it ("Umi").
+const anyUp = (room, name) => BOARDS.some((b) => fieldOf(room, b).some(({ c }) => !c.set && matchesFilter(c, { names: [name] })));
 const damage = (room, board, n) => ({ ...room, [board]: { ...room[board], lifePoints: Math.max(0, lp(room[board]) - n) } });
 const heal = (room, board, n) => ({ ...room, [board]: { ...room[board], lifePoints: lp(room[board]) + n } });
 const setSlot = (room, board, row, index, value) => { const list = [...room[board][row]]; list[index] = value; return { ...room, [board]: { ...room[board], [row]: list } }; };
@@ -51,6 +53,15 @@ export const nextSpiritMessage = (board) => SPIRIT_MESSAGES.find((n) => !((board
 
 // The sentences each of these cards' rules stand for.
 const COVERS = {
+  'Burning Land': [/^During each player's Standby Phase: The turn player takes 500 damage/i],
+  'Dark Zebra': [/^If this is the only Monster Card in your control during your Standby Phase, it is changed to Defense Position/i, /^You cannot change the position of this card during the same turn/i],
+  'Destiny HERO - Dogma': [/^Once per turn, if you still control this face-up card during your opponent's next Standby Phase after you Special Summoned it this way: Halve/i],
+  'Black-Winged Dragon': [/^If you would take damage from a card effect, place 1 Black Feather Counter on this card instead/i],
+  'Final Countdown': [/^After 20 turns have passed/i],
+  'Kaiser Colosseum': [/^If there is 1 or more monster\(s\) on the field of the controller of this card/i, /^The cards that are already on the field before this card's activation/i],
+  'Mausoleum of the Emperor': [/^During any Main Phase: The turn player can pay 1000 LP x/i, /^\(This is their one Normal Summon/i, /^This is not a Tribute Summon/i],
+  'Second Coin Toss': [/^When a coin toss is performed, you can choose to redo/i, /^\(If the toss involved multiple/i],
+  'Cost Down': [/^Discard 1 card; for the rest of this turn, reduce the Levels/i],
   'Mound of the Bound Creator': [/^If a Level 10 or higher monster on the field destroys a monster by battle and sends it to the (?:GY|Graveyard)/i],
   'Dark Room of Nightmare': [/^Each time your opponent takes damage from a card effect, except "Dark Room of Nightmare"/i],
   'Solemn Wishes': [/^Increase your Life Points by 500 points each time you draw a card/i],
@@ -68,8 +79,15 @@ const COVERS = {
   'Appropriate': [/^Activate only when your opponent draws a card/i, /^After that, each time your opponent draws a card/i],
   'The Eye of Truth': [/^Your opponent must keep their hand revealed/i, /^Once per turn, during your opponent's Standby Phase, if they have a Spell/i],
 };
-export const hasTopRule = (card) => !!card && (Object.prototype.hasOwnProperty.call(COVERS, card.name) || SKIPS_BATTLE.test(card.desc || '') || EQUIPS_DESTROYED.test(card.desc || ''));
-export const isTopRuleSentence = (card, s) => ((card && COVERS[card.name]) || []).some((re) => re.test(s)) || SKIPS_BATTLE.test(s) || EQUIPS_DESTROYED.test(s);
+// Wordings several cards share.
+export const ONE_ON_FIELD = /There can only be 1 (?:face-up )?"([^"]+)"(?: monster)? on the field/i;
+export const GOES_WITH = /Destroy this card when "([^"]+)" leaves the field/i;
+export const ONLY_WHILE = /Activate only while "([^"]+)" is (?:face-up )?on the field/i;
+export const NON_ATTRIBUTE = /If there is a non-(LIGHT|DARK|EARTH|WATER|FIRE|WIND) monster on your side of the field, destroy this face-up card/i;
+export const LEVEL_OF_TOKENS = /This card's Level is increased by the total Levels of all "([^"]+?)s?" you control/i;
+const SHARED = [ONE_ON_FIELD, GOES_WITH, ONLY_WHILE, NON_ATTRIBUTE, LEVEL_OF_TOKENS];
+export const hasTopRule = (card) => !!card && (SHARED.some((re) => re.test(card.desc || '')) || Object.prototype.hasOwnProperty.call(COVERS, card.name) || SKIPS_BATTLE.test(card.desc || '') || EQUIPS_DESTROYED.test(card.desc || ''));
+export const isTopRuleSentence = (card, s) => SHARED.some((re) => re.test(s)) || ((card && COVERS[card.name]) || []).some((re) => re.test(s)) || SKIPS_BATTLE.test(s) || EQUIPS_DESTROYED.test(s);
 
 // ---- what they stop ----
 export function topLockProblems(room, user, action) {
@@ -85,6 +103,24 @@ export function topLockProblems(room, user, action) {
     const cost = 500 * upNamed(room, 'Chain Energy').length;
     if (cost && fromHand && lp(room[board]) < cost) out.push(`Chain Energy: you need ${cost} LP to play a card from your hand.`);
   }
+  // The Malefics: only 1 on the whole field.
+  if (!onField && ['normal', 'special'].includes(action.kind)) {
+    const one = String(card.desc || '').match(ONE_ON_FIELD);
+    if (one && BOARDS.some((b) => fieldOf(room, b).some((x) => x.row === 'm1' && !x.c.set && String(x.c.name || '').includes(one[1])))) out.push(`There can only be 1 face-up "${one[1]}" monster on the field.`);
+  }
+  // Kaiser Colosseum: no more monsters than its controller has.
+  if (['normal', 'special', 'set'].includes(action.kind) && isMonster(card) && !onField) {
+    for (const x of upNamed(room, 'Kaiser Colosseum').filter((y) => y.board !== board)) {
+      const count = (b) => fieldOf(room, b).filter((y) => y.row === 'm1').length;
+      if (count(x.board) >= 1 && count(board) + 1 > count(x.board)) out.push(`Kaiser Colosseum: you can't have more monsters than ${userOf(room, x.board)} (${count(x.board)}).`);
+    }
+  }
+  // Tornado Wall: "Activate only while "Umi" is on the field."
+  const need = action.kind === 'activate' && !isMonster(card) && String(card.desc || '').match(ONLY_WHILE);
+  if (need && !anyUp(room, need[1])) out.push(`${card.name} can only be activated while "${need[1]}" is on the field.`);
+  // Dragluon: "Dragon-Type monsters your opponent controls cannot activate their effects".
+  const race = action.kind === 'activate' && onField && isMonster(card) && (((room.duel || {}).locks) || []).find((l) => l && l.kind === 'noRaceEffects' && l.turn === room.duel.turn && l.by === user && l.race === card.race);
+  if (race) out.push(`${race.source}: your ${race.race} monsters can't activate their effects.`);
   // The Monarchs Erupt: "only if you have no cards in your Extra Deck and control a Tribute Summoned monster".
   if (action.kind === 'activate' && card.name === 'The Monarchs Erupt' && (Number((room[board] || {}).extraDeckCount) > 0 || !fieldOf(room, board).some((x) => x.row === 'm1' && !x.c.set && x.c.tributeSummoned))) {
     out.push('The Monarchs Erupt: you need no cards in your Extra Deck and a Tribute Summoned monster.');
@@ -101,6 +137,8 @@ export function topLockProblems(room, user, action) {
 export function topWinners(room) {
   return BOARDS.filter((b) => {
     const st = ((room && room[b] && room[b].st) || []).map(on).filter((c) => c && !c.set && !c.negated).map((c) => c.name);
+    // Final Countdown: the 20th turn has ended.
+    if (room.duel && room.duel.phase === 'end' && (room.duel.locks || []).some((l) => l && l.kind === 'finalCountdown' && l.by === userOf(room, b) && l.turn === room.duel.turn)) return true;
     if (st.includes('Destiny Board') && SPIRIT_MESSAGES.every((n) => st.includes(n))) return true;
     return new Set(((room && room[b] && room[b].graveyard) || []).filter((c) => c && c.sentByExodius).map((c) => c.name)).size >= 5;
   }).map((b) => userOf(room, b));
@@ -151,7 +189,8 @@ export function applyTopEvents(previous, next, writer) {
     const board = boardOf(next, pa.by);
     const at = board && fieldOf(out, board).find((x) => x.row === 'm1' && x.c.id === pa.attackerId && (pa.attackerIndex == null || x.index === pa.attackerIndex));
     const walls = at ? upNamed(out, 'Mirror Wall').filter((x) => x.board !== board && !(at.c.mirrorWalls || []).includes(x.c.id)).map((x) => x.c.id) : [];
-    if (walls.length) out = setSlot(out, board, 'm1', at.index, { ...at.c, mirrorWalls: [...(at.c.mirrorWalls || []), ...walls] });
+    if (at) out = setSlot(out, board, 'm1', at.index, { ...at.c, attackedTurn: duel.turn });
+    if (walls.length) out = setSlot(out, board, 'm1', at.index, { ...at.c, attackedTurn: duel.turn, mirrorWalls: [...(at.c.mirrorWalls || []), ...walls] });
   }
   return out;
 }
@@ -164,6 +203,11 @@ function levelFrom(room, board, c, row, oceans) {
   if (!printed) return null;
   let level = printed;
   if (row === 'm1' && c.name === 'Harpie Channeler' && up(c) && fieldOf(room, board).some((x) => x.row === 'm1' && !x.c.set && x.c.race === 'Dragon')) level = 7;
+  // Mecha Phantom Beasts: plus the Levels of their Tokens; Cost Down: 2 less in the hand this turn (kept once Summoned).
+  const tokens = row === 'm1' && up(c) && String(c.desc || '').match(LEVEL_OF_TOKENS);
+  if (tokens) level += fieldOf(room, board).filter((x) => x.row === 'm1' && x.c.isToken && x.c.name === tokens[1]).reduce((n, x) => n + (Number(x.c.level) || 0), 0);
+  const turn = room.duel && room.duel.turn;
+  if (((room.duel && room.duel.locks) || []).some((l) => l && l.kind === 'costDown' && l.turn === turn && l.by === userOf(room, board)) && (row === 'hand' || (row === 'm1' && c.summonedTurn === turn && c.levelWas != null))) level = Math.max(1, level - 2);
   if (oceans && c.attribute === 'WATER' && !(row === 'm1' && c.set)) level = Math.max(1, level - oceans);
   return level === printed ? null : level;
 }
@@ -255,6 +299,7 @@ export function applyTopRules(previous, next, writer) {
       if (gone.c.isToken && gone.c.destroyDamage) { out = damage(out, gone.board, gone.c.destroyDamage); say(`${gone.c.name} was destroyed: ${userOf(out, gone.board)} takes ${gone.c.destroyDamage} damage.`); }
       const inGrave = BOARDS.some((b) => (ids(out[b].graveyard).get(dead) || 0) > (ids(previous[b].graveyard).get(dead) || 0));
       const by = find(out, killer);
+      if (inGrave && by) for (const b of BOARDS) { const g = out[b].graveyard || [], k = g.map((c) => c && c.id).lastIndexOf(dead); if (k >= (previous[b].graveyard || []).length || (k >= 0 && (ids(g).get(dead) || 0) > (ids(previous[b].graveyard).get(dead) || 0))) out = { ...out, [b]: { ...out[b], graveyard: g.map((c, i) => (i === k ? { ...c, killedBy: { id: killer.id, turn } } : c)) } }; }
       if (!inGrave || !by || by.c.set || isXyz(by.c) || levelOf(by.c) < 10) continue;
       for (const { c } of lasting('Mound of the Bound Creator')) { out = damage(out, gone.board, 1000); say(`${c.name}: ${userOf(out, gone.board)} takes 1000 damage.`); }
     }
@@ -267,10 +312,19 @@ export function applyTopRules(previous, next, writer) {
       say(`${g.c.name} destroyed ${x.c.name}.`);
     }
   }
+  // Black-Winged Dragon: a counter instead of the damage a card effect would do to its controller.
+  if (writerBoard && !battle && lp(next[other(writerBoard)]) < lp(previous[other(writerBoard)])) {
+    const hurt = other(writerBoard), wing = fieldOf(out, hurt).find((x) => x.row === 'm1' && up(x.c) && x.c.name === 'Black-Winged Dragon');
+    if (wing) {
+      out = { ...out, [hurt]: { ...out[hurt], lifePoints: lp(previous[hurt]) } };
+      out = setSlot(out, hurt, 'm1', wing.index, { ...wing.c, counters: (Number(wing.c.counters) || 0) + 1 });
+      say(`Black-Winged Dragon got a Black Feather Counter instead of ${userOf(out, hurt)} taking the damage.`);
+    }
+  }
   // Damage by a card effect: Life Points the other player's write took, with no battle just done.
   if (writerBoard && !battle) {
     const hurt = other(writerBoard);
-    if (lp(next[hurt]) < lp(previous[hurt])) for (const { c } of lasting('Dark Room of Nightmare').filter((x) => x.board !== hurt)) { out = damage(out, hurt, 300); say(`${c.name}: ${userOf(out, hurt)} takes 300 damage.`); }
+    if (lp(out[hurt]) < lp(previous[hurt])) for (const { c } of lasting('Dark Room of Nightmare').filter((x) => x.board !== hurt)) { out = damage(out, hurt, 300); say(`${c.name}: ${userOf(out, hurt)} takes 300 damage.`); }
   }
   for (const board of BOARDS) {
     const deckDrop = (Number(previous[board].deckCount) || 0) - (Number(next[board].deckCount) || 0);
@@ -342,9 +396,74 @@ export function applyTopRules(previous, next, writer) {
       say(`${x.c.name}: ${userOf(out, them)} has a Spell in their hand and gains 1000 LP.`);
     }
   }
+  out = applyShared(previous, out, { starts, say, damage });
   if (!lines.length) return out;
   const at = Date.now();
   return { ...out, duel: { ...out.duel, log: [...(out.duel.log || []), ...lines.map((text) => ({ at, text }))].slice(-200) } };
+}
+
+// Cards that go with another one, and what a Standby Phase does by itself.
+function applyShared(previous, room, { starts, say }) {
+  let out = room;
+  const { turn, turnPlayer } = out.duel;
+  for (const x of BOARDS.flatMap((b) => fieldOf(out, b))) {
+    if (!up(x.c)) continue;
+    const text = String(x.c.desc || '');
+    // Tornado Wall: gone when "Umi" is.
+    const goes = text.match(GOES_WITH);
+    if (goes && anyUp(previous, goes[1]) && !anyUp(out, goes[1])) { out = toGrave(out, x, { destroyed: true }); say(`${x.c.name} was destroyed: "${goes[1]}" left the field.`); continue; }
+    // Thunder Nyan Nyan: destroyed beside a monster of another Attribute.
+    const non = x.row === 'm1' && text.match(NON_ATTRIBUTE);
+    if (non && fieldOf(out, x.board).some((y) => y.row === 'm1' && !y.c.set && y.c.attribute !== non[1])) { out = toGrave(out, x, { destroyed: true }); say(`${x.c.name} was destroyed: there is a non-${non[1]} monster on its side.`); continue; }
+  }
+  // Brought back by a card that has left the field since (Gladiator Beast Darius: into the Deck; Kinka-byo: banished).
+  for (const x of BOARDS.flatMap((b) => fieldOf(out, b))) {
+    if (!x.c.tiedTo || BOARDS.some((b) => fieldOf(out, b).some((y) => y.c.id === x.c.tiedTo.id && !y.c.set))) continue;
+    const home = ownerBoard(out, x.c, x.board);
+    const { tiedTo, xyzMaterials, equippedTo, ...rest } = x.c;
+    out = setSlot(out, x.board, x.row, x.index, empty());
+    if (tiedTo.to === 'deck') out = { ...out, [home]: { ...out[home], returning: [...(out[home].returning || []), { pile: 'mainDeck', card: off(rest) }] } };
+    else out = { ...out, [home]: { ...out[home], banishedZone: [...(out[home].banishedZone || []), off(rest)] } };
+    say(`${x.c.name} was ${tiedTo.to === 'deck' ? 'shuffled into the Deck' : 'banished'}: the card that brought it back left the field.`);
+  }
+  // Number 106: once it's gone, the monster it held is free.
+  for (const x of BOARDS.flatMap((b) => fieldOf(out, b))) {
+    if (!x.c.heldBy || BOARDS.some((b) => fieldOf(out, b).some((y) => y.c.id === x.c.heldBy.id && up(y.c)))) continue;
+    const { heldBy, negated, ...rest } = x.c;
+    out = setSlot(out, x.board, x.row, x.index, negated === true ? rest : { ...rest, negated });
+  }
+  // A monster that took another's name and effects has its own again in the End Phase, or once it's off the field.
+  const ending = out.duel.phase === 'end' || previous.duel.turn !== turn;
+  for (const b of BOARDS) for (const pile of ['m1', 'hand', 'graveyard', 'banishedZone']) {
+    const list = out[b][pile];
+    if (!Array.isArray(list) || !list.some((z) => { const c = cardIn(z); return c && c.copied && (pile !== 'm1' || ending || !c.exists); })) continue;
+    out = { ...out, [b]: { ...out[b], [pile]: list.map((z) => { const c = cardIn(z); if (!c || !c.copied || (pile === 'm1' && !ending && c.exists)) return z; const { copied, originalAtk, ...rest } = c; return { ...rest, name: copied.name, desc: copied.desc }; }) } };
+  }
+  // Appointer of the Red Lotus: back to the hand in that End Phase.
+  if (out.duel.phase === 'end' && !(previous.duel.phase === 'end' && previous.duel.turn === turn)) {
+    for (const b of BOARDS) {
+      const back = (out[b].banishedZone || []).filter((c) => c && c.backTurn === turn);
+      if (!back.length) continue;
+      out = { ...out, [b]: { ...out[b], banishedZone: out[b].banishedZone.filter((c) => !back.includes(c)), hand: [...(out[b].hand || []), ...back.map(({ backTurn, ...c }) => c)] } };
+      say(`${back.map((c) => c.name).join(', ')} returned to ${userOf(out, b)}'s hand.`);
+    }
+  }
+  if (!starts) return out;
+  const own = boardOf(out, turnPlayer);
+  if (!own) return out;
+  for (const { c } of upNamed(out, 'Burning Land')) { out = damage(out, own, 500); say(`${c.name}: ${turnPlayer} takes 500 damage.`); }
+  const alone = fieldOf(out, own).filter((x) => x.row === 'm1');
+  if (alone.length === 1 && up(alone[0].c) && alone[0].c.name === 'Dark Zebra' && !alone[0].c.defensePosition) {
+    out = setSlot(out, own, 'm1', alone[0].index, { ...alone[0].c, defensePosition: true, noPositionTurn: turn });
+    say('Dark Zebra, the only monster there, changed to Defense Position.');
+  }
+  // Dogma: Special Summoned by its own effect last turn.
+  for (const x of fieldOf(out, other(own))) {
+    if (x.row !== 'm1' || !up(x.c) || x.c.name !== 'Destiny HERO - Dogma' || x.c.byOwnEffect !== turn - 1) continue;
+    out = { ...out, [own]: { ...out[own], lifePoints: Math.ceil(lp(out[own]) / 2) } };
+    say(`Destiny HERO - Dogma halved ${turnPlayer}'s Life Points.`);
+  }
+  return out;
 }
 
 // At the End Phase (src/rules.js duel.atEnd): { room, line } for an entry of these kinds, or null.

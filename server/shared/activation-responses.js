@@ -28,6 +28,7 @@
 
 import { lockedOut } from './lockdown.js';
 import { materialsOf, detach } from './xyz.js';
+import { currentStats } from './stats.js';
 import { SUMMON_RESPONSES, resolveSummonResponse } from './summon-responses.js';
 import { effectsUsableFrom, matchesFilter, withoutOne, geminiAsleep, parseActions } from './card-actions.js';
 import { activationEntryOf } from './negation-reader.js';
@@ -137,6 +138,8 @@ export const ACTIVATION_RESPONSES = {
   'Crimson Fire': { kinds: ['spell', 'trap'], reflect: 2, opponentsOnly: true, judged: 'that would inflict damage to you, while you control "Red Dragon Archfiend"' },
   // "that Spell now targets the new target": the effect goes ahead on a target this player picks
   // (retarget: 'own' a monster of theirs, 'any' a card on the field, 'self' this card).
+  // "This card loses exactly 500 ATK and DEF and that activation is negated" (loses: needs that much of both).
+  'Light and Darkness Dragon': { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 0, oncePerChain: true, negateOnly: true, loses: 500 },
   // (retarget 'becomes': the activated effect is now "Destroy 1 Spell/Trap Card your opponent controls").
   'Artifact Durendal': { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 1, oncePerTurn: true, retarget: 'becomes', judged: 'that is a monster effect on the field, or a Normal Spell or Trap Card' },
   'Shift': { kinds: ['spell', 'trap'], opponentsOnly: true, retarget: 'own', judged: 'that targets exactly 1 monster you control and nothing else' },
@@ -174,6 +177,7 @@ export function describeActivationResponse(entry) {
   if (entry.pay) parts.push(entry.pay === 'half' ? 'pay half your LP' : `pay ${entry.pay} LP`);
   if (entry.discard) parts.push(entry.discard === 'Spell' ? 'discard 1 Spell' : entry.discard === 'sameKind' || entry.discard.cardKind ? 'discard 1 card of the same kind (Monster, Spell or Trap)' : typeof entry.discard === 'object' ? `send 1 other ${entry.discard.race} monster from your hand to the graveyard` : 'discard 1 card');
   if (entry.tributeSelf) parts.push('Tribute this card');
+  if (entry.loses) parts.push(`this card loses ${entry.loses} ATK and DEF`);
   if (entry.flipUp) parts.push('change this card to face-up Defense Position');
   if (entry.tribute && entry.tribute.to) parts.push(`${entry.tribute.to === 'hand' ? 'return' : 'send'} 1 ${entry.tribute.filter.named ? `"${entry.tribute.filter.named}" card` : 'face-up Equip Card'} you control to the ${entry.tribute.to}`);
   else if (entry.tribute) parts.push(`Tribute 1 ${filterWords(entry.tribute.filter)} you control`);
@@ -290,6 +294,7 @@ export function findActivationResponses({ board, duel, pending, room }) {
     if (entry.banishFromGY && (board.graveyard || []).length < entry.banishFromGY) continue;
     if (entry.mill && (Number(board.deckCount) || 0) < entry.mill) continue;
     if (!costsPayable(board, entry, card, pending)) continue;
+    if (entry.loses) { const st = currentStats({ hostBoard: board, guestBoard: {} }, 'hostBoard', i); if (st.atk < entry.loses || st.def < entry.loses) continue; }
     if (entry.specialSummonedOnly) {
       const activator = room && cardIn(((room[pending.board] || {}).m1 || [])[pending.index]);
       if (pending.zone !== 'monsters' || !activator || !activator.specialSummoned) continue;
@@ -373,6 +378,7 @@ export function payResponse({ option, responder, discard, banish, tribute, turn 
     r.m1 = [...r.m1];
     if (entry.detach) detach({ board: r, index: option.index, n: entry.detach });
     if (entry.flipUp) { const here = cardIn(r.m1[option.index]); if (exists(here)) r.m1[option.index] = { ...here, set: false, defensePosition: true }; }
+    if (entry.loses) { const c = cardIn(r.m1[option.index]); const g = { atk: 0, def: 0, ...(c.gained || {}) }; r.m1[option.index] = { ...c, gained: { ...g, atk: (Number(g.atk) || 0) - entry.loses, def: (Number(g.def) || 0) - entry.loses } }; }
     if (entry.tributeSelf) {
       const here = cardIn(r.m1[option.index]);
       if (exists(here)) {
@@ -586,4 +592,6 @@ export function followUpEffect(x, card) {
 export const BECOMES = { do: 'move', pick: { from: ['spelltraps'], side: 'theirs', filter: { kind: 'spelltrap' }, n: 1, all: false, upTo: false }, to: 'graveyard', destroy: true };
 // "Neither player can activate cards or effects in response to this card's activation" (Super
 // Polymerization): nobody is asked to respond.
-export const unanswerable = (card) => /Neither player can activate cards or effects in response to this card's (?:activation|effect's activation)/i.test(String((card && card.desc) || ''));
+// Spiritualism: "This card's activation and effect cannot be negated."
+export const monstersOnlyAnswer = (card) => /(?:Your opponent|Neither player) cannot activate (?:any )?(?:Spell\/Trap|Spells?(?: and |\/| or )Traps?)(?: Cards?)? in response to this (?:card|effect)'s activation|Neither player can activate Spell\/Trap Cards in response to this (?:card|effect)'s activation/i.test(String((card && card.desc) || ''));
+export const unanswerable = (card) => /This card's activation and effect cannot be negated|(?:Your opponent cannot|Neither player can) activate (?:cards or effects|cards, or effects of cards,) in response to this (?:card|effect)'s activation|Neither player can activate cards or effects in response to this card's (?:activation|effect's activation)/i.test(String((card && card.desc) || ''));

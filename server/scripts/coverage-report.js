@@ -48,7 +48,7 @@ import { parseStatEffects, parseTemporaryBoosts, parseBattleEffects } from '../s
 import { TRICKS, OWN_BATTLE_EFFECTS, ownBattleEffectOf } from '../shared/battle-tricks.js';
 import { RESPONSES, describeResponse } from '../shared/attack-responses.js';
 import { SUMMON_RESPONSES, describeSummonResponse } from '../shared/summon-responses.js';
-import { ACTIVATION_RESPONSES, describeActivationResponse } from '../shared/activation-responses.js';
+import { monstersOnlyAnswer, unanswerable, ACTIVATION_RESPONSES, describeActivationResponse } from '../shared/activation-responses.js';
 import { readActivationResponse, readSummonResponse } from '../shared/negation-reader.js';
 import { LOCKS } from '../shared/lockdown.js';
 import { isLastingSentence, lastingRulesOf, ownAttackCost } from '../shared/lasting-rules.js';
@@ -326,6 +326,18 @@ export function coverageOf(card) {
     // checks do for a sentence: Berserk Gorilla leaving the Battle Phase, 7 Completed's choice as it is
     // equipped, the Traptrix and "Hole" Traps, Steam the Cloak's Synchro materials (its handler).
     if (isTopRuleSentence(card, s)) return true;
+    // Read elsewhere by what they say: responses (activation-responses.js monstersOnlyAnswer, unanswerable), the
+    // Tribute Summon (src/utils/tribute.js, lasting-rules.js fewerTributes), attacks (restrictions.js), targeting
+    // (card-actions.js candidates), upkeep (upkeep.js), position locks (rules.js), the Spirits' return.
+    if (monstersOnlyAnswer({ desc: s }) || unanswerable({ desc: s })) return true;
+    if (/^You can Tribute Summon this card(?: in Attack Position)? by Tributing 1 [A-Z][A-Za-z-]+ monster\.?$/i.test(s) || /^If your opponent controls a monster, you can Tribute Summon this card(?: face-up)? with 1 Tribute\.?$/i.test(s) || /^You can Tribute 3 monsters to Tribute Summon(?: \(but not Set\))? this card\.?$/i.test(s)) return true;
+    if (/^If your opponent controls a monster and you control no monsters, you can Normal Summon(?:\/Set)? this card without Tributing\.?$/i.test(s)) return true;
+    if (/^This card cannot be targeted by the effects of Level \d+ or lower monsters\.?$/i.test(s) || /^While face-up on the field, this card is also [A-Z]+-Attribute\.?$/i.test(s) || /^You can only equip this card to a monster on your side of the field\.?$/i.test(s)) return true;
+    if (/can only attack the monster equipped with this card, if they attack\.?$/i.test(s) || /^Once per turn, this card cannot be destroyed by card effects\.?$/i.test(s) || /^While you control 2 or more face-up Attack Position monsters, your opponent cannot target your monster\(s\) with the lowest ATK/i.test(s)) return true;
+    if (/^If the only cards your opponent controls are face-up monsters with 1600 or more ATK, this card can attack your opponent directly\.?$/i.test(s) || /^While this card is in Attack Position, negate any Spell\/Trap effects that target 1 Machine monster/i.test(s)) return true;
+    if (upkeepOf(card) && (/^Tribute 1 of your monsters on the field \(excluding this monster\) during each of your Standby Phases\.?$/i.test(s) || /^If you do not, this card is destroyed\.?$/i.test(s))) return true;
+    if (endPhaseReturn({ desc: s }) === 'spirit' || SIMOCHI.test(s) || POSITION_LOCK_NEXT_TURN.test(s)) return true;
+    if (actions.effects.some((e) => e.steps.some((st) => st.do === 'equipTo')) && /^Gains ATK equal to the original ATK of the monster equipped to it by this effect\.?$/i.test(s)) return true;
     // Dandylion's Tokens (card.noTributeSummonTurn), Dragonecro, Ryu Senshi, Galaxy Knight (src/utils/tribute.js canSkipTributes).
     if (/^These Tokens cannot be Tributed for a Tribute Summon during the turn they are Special Summoned\.?$/i.test(s) && actions.effects.some((e) => e.steps.some((st) => st.noTributeSummonTurn))) return true;
     if (/^Monsters cannot be destroyed by battle with this card\.?$/i.test(s)) return true;

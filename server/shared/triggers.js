@@ -211,6 +211,8 @@ export function findTriggers(before, after, { me, board }) {
     const destroyed = fromField && (cause === 'battle' || (card.destroyedTurn != null && (card.destroyedTurn === true || card.destroyedTurn === (after.duel && after.duel.turn))));
     add(card, 'graveyard', { zone: 'graveyard', index, ...(battled ? { battled } : {}) }, cause === 'battle' && fromField ? 'was destroyed by battle' : 'was sent to the graveyard',
       (e) => (!e.left || leftFits(card, e.left, { turn: after.duel.turn, me, board })) && (!e.fromField || fromField) && (!e.destroyed || destroyed) && (!e.cause || (fromField && e.cause === cause)) && (!e.byOpponent || byOpponent)
+        // Vampire Vamp: it had a monster equipped by its effect.
+        && (!e.hadEquips || (was.st || []).some((s) => { const c = on(s); return c && c.equipMonster && c.equippedTo && c.equippedTo.id === card.id; }))
         && (!e.fromSet || (was.st || []).some((s) => on(s) && on(s).id === card.id && on(s).set))
         && (!e.fromHand || fromHand) && (!e.fromDeck || fromDeck) && !(missed && optionalWhen(e)));
     // Face-down and attacked: the attack flipped it face-up before destroying it, so its FLIP
@@ -288,7 +290,7 @@ export function findTriggers(before, after, { me, board }) {
     const tribute = !special && fromHand && Number(card.level) >= 5;
     // Tiger Dragon: the monsters that left your field with it (its Tributes), by Type.
     const tributeRaces = (was.m1 || []).map(on).filter((c) => c && c.exists && !(now.m1 || []).some((x) => on(x) && on(x).id === c.id)).map((c) => c.race);
-    add(card, 'summoned', { zone: 'monsters', index: i }, special ? 'was Special Summoned' : 'was Normal Summoned', (e) => (e.noTributes && (card.tributeSummoned || tribute && tributeRaces.length)) || (e.withMaterial && !(card.xyzMaterials || []).some((x) => x && x.name === e.withMaterial)) ? false : e.how === 'any' || e.how === 'all'
+    add(card, 'summoned', { zone: 'monsters', index: i }, special ? 'was Special Summoned' : 'was Normal Summoned', (e) => (e.cameBack && !card.cameBack) || (e.noTributes && (card.tributeSummoned || tribute && tributeRaces.length)) || (e.withMaterial && !(card.xyzMaterials || []).some((x) => x && x.name === e.withMaterial)) ? false : e.how === 'any' || e.how === 'all'
       || (e.how === 'special' && special) || (e.how === how && special)
       || ((e.how === 'normal' || e.how === 'normalOrFlip') && !special) || (e.how === 'tribute' && tribute && (!e.tributeRace || tributeRaces.includes(e.tributeRace))));
   });
@@ -310,6 +312,17 @@ export function findTriggers(before, after, { me, board }) {
     });
   }
   if (summonedNow.length) {
+    // Harpies' Hunting Ground on the other player's field: "The player who conducted the Summon ..." (eitherField).
+    for (const slot of (after[other] && after[other].st) || []) {
+      const card = on(slot);
+      if (!card || card.set || card.negated) continue;
+      for (const effect of triggeredEffects(card, 'otherSummoned').filter((e) => e.eitherField)) for (const d of summonedNow) {
+        const w = effect.watched || {};
+        if (w.side && w.side !== d.side) continue;
+        if ((w.how && !w.how.includes(d.how)) || !matchesFilter(d.card, w.filter || {})) continue;
+        found.push({ card, effect, self: null, what: `saw ${d.card.name} Summoned` });
+      }
+    }
     for (const [row, zone] of [['m1', 'monsters'], ['st', 'spelltraps']]) {
       (now[row] || []).forEach((slot, i) => {
         const card = on(slot);
@@ -388,6 +401,8 @@ export function findTriggers(before, after, { me, board }) {
     const attacker = locate(after, declared.attackerId, board, other);
     (now.m1 || []).forEach((slot, i) => {
       const card = on(slot);
+      // Kiseitai, Blast Sphere: attacked while face-down.
+      if (card && card.set && mine(card) && !direct && card.id === declared.targetId && i === declared.targetIndex) add(card, 'attackedFaceDown', { zone: 'monsters', index: i, ...(attacker ? { battled: attacker } : {}) }, 'was attacked face-down');
       if (!card || card.set || !mine(card)) return;
       const self = { zone: 'monsters', index: i, ...(attacker ? { battled: attacker } : {}) };
       if (!direct && card.id === declared.targetId) add(card, 'attackTargeted', self, 'was targeted for an attack');
@@ -478,6 +493,7 @@ export function findTriggers(before, after, { me, board }) {
       && (!e.killed || killed.has(card.id)) && (!e.battledThisTurn || battledIds.has(card.id)) && !byServer(card, e)
       && (!e.left || leftFits(card, e.left, { turn: after.duel.turn, me, board }))
       && (!e.selfSpecial || card.specialSummoned)
+      && (!e.marked || !!card[e.marked])
       && (!e.lastTurnSummoned || (card.summonedTurn != null && card.summonedTurn === nsDuel.turn - 1))
       && (!e.destroyedThisTurn || card.destroyedTurn === true || card.destroyedTurn === after.duel.turn)
       && (!e.controlNone || ![].concat(e.controlNone).some((f) => [...(now.m1 || []).map(on), ...(f.anyFace ? (now.st || []).map(on).map(asSpellTrap) : [])].some((c) => c && c.exists && (f.anyFace || !c.set) && matchesFilter(c, f))))

@@ -506,6 +506,7 @@ export function currentStats(room, board, index) {
     const text = String(monster.desc || '');
     let atk = 0, def = 0;
     if (EQUAL_TO_EQUIPPED.test(text)) { atk = num(equipped.atk) - baseAtk; def = num(equipped.def) - baseDef; }
+    else if (/Gains ATK equal to the original ATK of the monster equipped to it by this effect/i.test(text)) atk = Math.max(0, num(equipped.atk));
     else if (HALF_OF_EQUIPPED.test(text)) atk = Math.floor(num(equipped.atk) / 2);
     else if (GAINS_WHILE_EQUIPPED.test(text)) { const g = text.match(GAINS_WHILE_EQUIPPED); atk = Number(g[1]); if (/ATK and DEF/i.test(g[0])) def = atk; }
     if (atk || def) { result.atk += atk; result.def += def; result.changes.push({ name: equipped.name, atk, def }); }

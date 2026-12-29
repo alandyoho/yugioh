@@ -153,11 +153,4 @@ export default {
     effects: [{ text: "When attacked by your opponent's monster: The attack goes to another monster you control.",
       steps: [{ do: 'redirectAttack', pick: { from: ['monsters'], side: 'mine', filter: { kind: 'monster' }, n: 1, all: false, upTo: false, notSelf: true } }], note: null, from: ['monsters'], trigger: 'attackTargeted' }],
   },
-  'Crystal Beast Amber Mammoth': {
-    // Going to the Spell & Trap Zone instead of the graveyard stays with the player.
-    keepText: true,
-    sample: 'When another face-up "Crystal Beast" monster you control is targeted for an attack: You can make this card the attack target instead.',
-    covers: [/^When another face-up "Crystal Beast" monster you control is targeted for an attack/i],
-    effects: [{ text: 'When another face-up "Crystal Beast" monster you control is targeted for an attack: You can make this card the attack target.', steps: [{ do: 'redirectAttack', self: true }], note: null, from: ['monsters'], trigger: 'attackDeclared', otherTargeted: { named: 'Crystal Beast', kind: 'monster' } }],
-  },
 };

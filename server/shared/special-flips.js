@@ -79,6 +79,8 @@ export const skipsDraw = (duel, user) => !!(duel && Array.isArray(duel.skipDraws
 // server) or Swap Frog's for one "Frog" monster (duel.bonusNormal: { user, turn, name, except },
 // written by the player's phone). With a card, whether that card may be the second one.
 export const bonusNormalFits = (bonus, card) => !card || (String(card.name || '').includes(bonus.name) && card.name !== bonus.except);
+// How many more Normal Summons it gives (Ultimate Offering: one for each time it was used).
+export const extraTimes = (duel, user) => (duel && duel.bonusNormal && duel.bonusNormal.user === user && duel.bonusNormal.turn === duel.turn ? Number(duel.bonusNormal.times) || 1 : 1);
 export const extraNormalSummon = (duel, user, card = null) => !!(duel && (
   (duel.extraNormal && duel.extraNormal.user === user && duel.extraNormal.turn === duel.turn)
   || (duel.bonusNormal && duel.bonusNormal.user === user && duel.bonusNormal.turn === duel.turn && bonusNormalFits(duel.bonusNormal, card))));

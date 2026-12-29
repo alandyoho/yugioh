@@ -37,6 +37,7 @@ const PHASE = { standby: 'standby', end: 'end' };
 // cards, or null.
 export function upkeepOf(card) {
   const text = ((card && card.desc) || '').replace(/\n/g, ' ');
+  { const own = text.match(/The controller of this card pays (\d+) Life Points during each of (?:his\/her|their) Standby Phases \(this is not optional\)/i); if (own) return { phase: PHASE.standby, pay: Number(own[1]), mandatory: true }; }
   let m = text.match(UPKEEP);
   if (m) return { phase: PHASE[m[1].toLowerCase()], pay: Number(m[3]), mandatory: !!(m[2] || m[4]) };
   if ((m = text.match(UNLESS))) {
