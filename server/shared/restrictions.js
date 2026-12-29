@@ -884,6 +884,12 @@ export function summonProblems(card, { how, from, boards = [], duel, username, o
   const others = (l) => !(using && l.source === using.name);
   if (!card) return problems;
   const r = inPlay(card, boards[0] && { own: boards[0], other: boards[1] });
+  // Normal Summons and Sets are for your own Main Phases.
+  if ((how === 'normal' || how === 'set') && duel && duel.phase && username && !duel.result) {
+    const act = how === 'set' ? 'Set a monster' : 'Normal Summon';
+    if (duel.turnPlayer && duel.turnPlayer !== username) problems.push(`It isn't your turn. You can only ${act} in your own Main Phase, unless a card effect lets you.`);
+    else if (!['main1', 'main2'].includes(duel.phase)) problems.push(`It's the ${PHASE_NAMES[duel.phase] || duel.phase}. You can only ${act} in Main Phase 1 or 2, unless a card effect lets you.`);
+  }
   if ((how === 'normal' || how === 'set') && r.cannotNormalSummon) {
     problems.push(`${card.name} can't be Normal Summoned or Set${r.summonedBy ? `: ${r.summonedBy.replace(/\.$/, '')}` : ''}.`);
   }
@@ -946,6 +952,7 @@ export function canBeTargeted(card, { byOwner, board, other }) {
 // LV6) and face-up cards that shield monsters (Tyrant's Temper: "All face-up monsters on the field
 // that you own are unaffected by other Trap Cards"). own / other: the monster's controller's board
 // and the other one.
+const PHASE_NAMES = { draw: 'Draw Phase', standby: 'Standby Phase', battle: 'Battle Phase', end: 'End Phase' };
 export const HOLE_PROOF = /This card is unaffected by the effects of "Hole" Normal Trap Cards/i;
 export function isUnaffected(monster, { by, own, other }) {
   if (!faceUp(monster) || !by) return false;

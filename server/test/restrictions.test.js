@@ -200,3 +200,14 @@ test("a card's own rule for the turn doesn't stop its own effect (Scapegoat's To
   assert.equal(summonProblems(token, { how: 'special', duel, username: 'kaiba', using: { name: 'Monster Reborn' } }).length, 1);
   assert.equal(lockProblems(room, 'kaiba', { kind: 'special', using: { name: 'Monster Reborn' } }).length, 1);
 });
+
+test('Normal Summons and Sets are for your own Main Phases', () => {
+  const ox = card('Battle Ox', '');
+  const why = (phase, how = 'normal', turnPlayer = 'yugi') => summonProblems(ox, { how, duel: { turn: 3, phase, turnPlayer }, username: 'yugi' });
+  assert.deepEqual([why('main1'), why('main2'), why('main1', 'set')], [[], [], []]);
+  for (const phase of ['draw', 'standby', 'battle', 'end']) for (const how of ['normal', 'set']) assert.equal(why(phase, how).length, 1, `${phase} ${how}`);
+  assert.match(why('draw')[0], /It's the Draw Phase/);
+  assert.match(why('main1', 'normal', 'kaiba')[0], /isn't your turn/);
+  assert.equal(why('draw', 'special').length, 0);
+  assert.equal(summonProblems(ox, { how: 'normal' }).length, 0);
+});
