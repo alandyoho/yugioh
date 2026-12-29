@@ -23,6 +23,7 @@
 //
 // Who a rule reaches: 'own' (the card's controller's monsters), 'opponent' or 'both'.
 
+import { grantedPiercing } from './xyz-grants.js';
 import { sameCopy, copyKey, hasIt } from './copies.js';
 import { parseWhich, matchesFilter, printedKind } from './card-actions.js';
 
@@ -358,7 +359,7 @@ export const setsFaceUp = (room) => activeLastingRules(room).some((r) => r.kind 
 // Does a lasting rule give this attacker piercing damage? boards: [attacker's, defender's].
 export function lastingPiercing(attacker, boards) {
   const r = activeLastingRules(boards).find((x) => x.kind === 'piercing' && reaches(x, attacker, 0) && (!x.needsOther || ((boards[0] && boards[0].m1) || []).map((z) => (z && z.card ? z.card : z)).filter((c) => c && c.exists && !c.set && c.race === x.needsOther).length > 1));
-  return r ? r.source.name : null;
+  return r ? r.source.name : grantedPiercing(attacker);
 }
 
 // What a lasting rule stops this player doing: for shared/turn-locks.js lockProblems.

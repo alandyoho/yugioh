@@ -11,6 +11,7 @@
 import { sameCopy, isIt } from './copies.js';
 import { matchesFilter } from './card-actions.js';
 import { currentStats } from './stats.js';
+import { countersOf } from './counters.js';
 
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
 const here = (c) => !!(c && c.exists);
@@ -61,6 +62,8 @@ const HOST = {
   "Gladiator Beast's Battle Manica": (c, x) => battle(x),
   'Ninjitsu Art of Decoy': (c, x) => battle(x),
   'Safe Zone': (c, x) => battle(x) || !!x.byOpponent,
+  // Equipped to the monster its effect took.
+  'Metallizing Parasite - Soltite': (c, x, s) => effect(x) && !!x.byOpponent && isMonster(x.by) && !!s.equipMonster,
 };
 // Each turn, only the first monster of a kind.
 const first = (x, test) => (monstersOf(x.own).some((c) => test(c) && saves(c, x.turn)) ? false : 'once');
@@ -99,7 +102,7 @@ export function shieldFor(card, x) {
       const host = !card.set && s.equippedTo && sameCopy(s.equippedTo, card) && ruleOf(HOST, s.name);
       const aura = mine && (!card.set || s.name === 'White Dragon Ninja') && ruleOf(AURA, s.name);
       const wide = !card.set && ruleOf(EVERYWHERE, s.name);
-      const got = (host && said(host(card, x), s.name)) || (aura && said(aura(card, x, s), s.name)) || (wide && said(wide(card, x), s.name));
+      const got = (host && said(host(card, x, s), s.name)) || (aura && said(aura(card, x, s), s.name)) || (wide && said(wide(card, x), s.name));
       if (got) return got;
     }
   }
@@ -124,6 +127,7 @@ const OWN = {
   "Gravekeeper's Visionary": { cost: ({ b, name }) => { const c = inPile(b, 'hand', (y) => isMonster(y) && has(y, "Gravekeeper's")); return c && { ops: [{ op: 'pile', board: name, pile: 'hand', id: c.id, to: 'graveyard' }], what: `${c.name} was discarded` }; } },
   'Lady of D.': { cost: ({ b, name }) => { const c = inPile(b, 'hand', (y) => isMonster(y) && y.race === 'Dragon'); return c && { ops: [{ op: 'pile', board: name, pile: 'hand', id: c.id, to: 'graveyard' }], what: `${c.name} was sent from the hand to the graveyard` }; } },
   'Life Stream Dragon': { cost: ({ b, name }) => { const c = inPile(b, 'graveyard', (y) => /Spell/.test(y.type || '') && y.race === 'Equip'); return c && { ops: [{ op: 'pile', board: name, pile: 'graveyard', id: c.id, to: 'banishedZone' }], what: `${c.name} was banished from the graveyard` }; } },
+  'Realm of Light': { cause: 'effect', cost: ({ name, card, at }) => (countersOf(card, 'Shine') >= 2 ? { ops: [{ op: 'mark', board: name, row: 'st', index: at.index, id: card.id, set: { counters: Number(card.counters) - 2 } }], what: '2 Shine Counters were removed from it' } : null) },
   'Archfiend Giant': { cause: 'effect', cost: ({ b, name, card, at }) => ((Number(b.lifePoints) || 0) > 500 && !card.giantUsed ? { ops: [{ op: 'lp', board: name, amount: -500 }, { op: 'mark', board: name, index: at.index, id: card.id, set: { giantUsed: true } }], what: '500 LP was paid' } : null) },
   'Hieratic Dragon of Asar': { cost: ({ b, name, at }) => { const o = others(b, at, (y) => !y.set && has(y, 'Hieratic')); return o && { ops: [{ op: 'field', board: name, row: 'm1', index: o.index, id: o.c.id }], what: `${o.c.name} was Tributed` }; } },
   'Morphtronic Slingen': { cost: ({ b, name, card, at }) => { const o = card.defensePosition && others(b, at, (y) => !y.set && has(y, 'Morphtronic')); return o ? { ops: [{ op: 'field', board: name, row: 'm1', index: o.index, id: o.c.id, destroyed: true }], what: `${o.c.name} was destroyed` } : null; } },
@@ -134,8 +138,13 @@ const OWN = {
   } },
   'Xyz Territory': { cause: 'effect', cost: ({ b, name }) => { const index = rowOf(b, 'm1').findIndex((c) => here(c) && !c.set && (c.xyzMaterials || []).length); if (index < 0) return null; const c = rowOf(b, 'm1')[index]; return { ops: [{ op: 'detach', board: name, index, id: c.id }], what: `${c.name} detached ${c.xyzMaterials[0].name}` }; } },
 };
+// The equipped monster stays, and its Equip Card is destroyed.
+const hostGuard = () => ({ fits: (c, s) => !!s.equippedTo && sameCopy(s.equippedTo, c),
+  cost: ({ s, name, row, index }) => ({ ops: [{ op: 'field', board: name, row, index, id: s.id, destroyed: true }], what: `${s.name} was destroyed` }) });
 const only = (count) => count == null || count === 1;
 const GUARDS = {
+  'Vylon Tetra': hostGuard(),
+  'Lightsworn Sanctuary': { own: true, cause: 'effect', anyZone: true, fits: (c, s) => has(c, 'Lightsworn') && countersOf(s, 'Shine') >= 2, cost: ({ s, name, row, index }) => ({ ops: [{ op: 'mark', board: name, row, index, id: s.id, set: { counters: Number(s.counters) - 2 } }], what: `2 Shine Counters were removed from ${s.name}` }) },
   'Maestroke the Symphony Djinn': { own: true, fits: (c) => isXyz(c) && has(c, 'Djinn') && (c.xyzMaterials || []).length > 0, cost: ({ card, at }) => ({ ops: [{ op: 'detach', board: at.board, index: at.index, id: card.id }], what: `${card.name} detached ${card.xyzMaterials[0].name}` }) },
   "Battlin' Boxer Lead Yoke": { own: true, fits: (c) => has(c, "Battlin' Boxer"), cost: ({ s, name, index }) => ((s.xyzMaterials || []).length ? { ops: [{ op: 'detach', board: name, index, id: s.id }], what: `${s.name} detached ${s.xyzMaterials[0].name}` } : null) },
   'Archfiend Empress': { fits: (c, s, x) => only(x.count) && !sameCopy(c, s) && c.attribute === 'DARK' && c.race === 'Fiend', cost: ({ b, name }) => { const c = inPile(b, 'graveyard', (y) => isMonster(y) && y.attribute === 'DARK' && y.race === 'Fiend'); return c && { ops: [{ op: 'pile', board: name, pile: 'graveyard', id: c.id, to: 'banishedZone' }], what: `${c.name} was banished from the graveyard` }; } },
@@ -151,12 +160,11 @@ export function swapFor(boards, at, card, cause, x = {}) {
     const got = done(own.cost({ boards, b: boards[at.board], name: at.board, foe: names.find((n) => n !== at.board), card, at }));
     if (got) return got;
   }
-  if (at.zone !== 'monsters') return null;
   for (const name of names) {
     for (const row of ['m1', 'st']) {
       for (const [index, s] of rowOf(boards[name], row).entries()) {
         const g = up(s) && ruleOf(GUARDS, s.name);
-        if (!g || (g.own && name !== at.board) || !g.fits(card, s, x)) continue;
+        if (!g || (at.zone !== 'monsters' && !g.anyZone) || (g.cause && g.cause !== cause) || (g.own && name !== at.board) || !g.fits(card, s, x)) continue;
         const got = done(g.cost({ b: boards[name], name, s, row, index, card, at }));
         if (got) return got;
       }
@@ -216,6 +224,9 @@ export function applyClearWater(next) {
 
 // ---- the coverage report ----
 const COVERS = {
+  'Realm of Light': [/^If this card would be destroyed by a card effect, remove 2 Shine Counters from this card instead/i],
+  'Lightsworn Sanctuary': [/^If a "Lightsworn" card(?:\(s\))? you control would be destroyed by a card effect, you can remove 2 Shine Counters/i],
+  'Vylon Tetra': [/^If the equipped monster would be destroyed, you can destroy this Equip Card instead/i],
   'Infernity Guardian': [/^While you have no cards in your hand, this face-up card cannot be destroyed/i],
   'Morphtronic Slingen': [/^(?:● )?While in Defense Position: If this card would be destroyed, you can destroy another/i],
   'Clock Resonator': [/^Once per turn, this face-up Defense Position card/i],

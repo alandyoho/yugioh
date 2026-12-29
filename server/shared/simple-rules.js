@@ -10,6 +10,7 @@
 //   isSimpleRuleSentence(card, sentence)         for the coverage report
 import { sameCopy } from './copies.js';
 import { matchesFilter } from './card-actions.js';
+import { countersOf } from './counters.js';
 
 const BOARDS = ['hostBoard', 'guestBoard'];
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
@@ -19,6 +20,8 @@ const rowOf = (b, row) => ((b && b[row]) || []).map(cardIn);
 const monstersOf = (b) => rowOf(b, 'm1').filter(here);
 const upOf = (b) => [...rowOf(b, 'm1'), ...rowOf(b, 'st')].filter(up);
 const isMonster = (c) => /Monster/.test((c && c.type) || '');
+const isXyz = (c) => /xyz/i.test(`${(c && c.frameType) || ''} ${(c && c.type) || ''}`);
+const isSpellTrap = (c) => /Spell|Trap/.test((c && c.type) || '') && !isMonster(c);
 const has = (c, part) => matchesFilter(c, { named: part });
 const atkOf = (c) => Number(c && c.atk) || 0;
 const defOf = (c) => Number(c && c.def) || 0;
@@ -30,6 +33,24 @@ const GHOSTRICK_FIELDS = ['Ghostrick Parade', 'Ghostrick Museum'];
 export const NO_TRAPS = /When this card is Normal Summoned successfully[,:] no Trap Cards can be activated/i;
 // The sentences each rule stands for.
 const COVERS = {
+  'Jurrac Titano': [/^Cannot be targeted by Trap or monster effects/i],
+  'Vylon Segment': [/^It cannot be targeted by the opponent's monster effects or Trap effects/i],
+  'Morphtronic Cameran': [/^(?:● )?While in Defense Position: "Morphtronic" monsters on the field cannot be targeted by effects/i],
+  'Xyz Veil': [/^Face-up Xyz Monsters with Xyz Material cannot be targeted by card effects/i],
+  'Secret Guards of the Ice Barrier': [/^Face-up "Ice Barrier" monsters you control cannot be targeted by effects of your opponent's Effect Monsters/i],
+  'Meklord Fortress': [/^"Meklord Emperor" monsters you control cannot be targeted by the effects of Synchro Monsters/i],
+  'Vylon Epsilon': [/^Equip Cards equipped to this card cannot be targeted by cards or effects/i],
+  'Belial - Marquis of Darkness': [/^Your opponent cannot target any face-up monster you control, except "Belial/i],
+  'Metallizing Parasite - Soltite': [/^While equipped by this effect, the equipped monster cannot be targeted or destroyed by your opponent's monster effects/i],
+  'ZW - Tornado Bringer': [/^While this card is equipped to a monster, your opponent cannot target that monster with card effects/i],
+  'Metalsilver Armor': [/^As long as you control the monster equipped with this card, your opponent cannot use the effect/i],
+  'Infernity Beast': [/^If this card attacks while you have no cards in your hand, your opponent cannot activate any Spell or Trap/i],
+  'Vylon Filament': [/^If the equipped monster attacks, your opponent cannot activate any Spell\/Trap Cards until the end/i],
+  'Hunter Owl': [/^While you control another face-up WIND monster, your opponent cannot select this card/i],
+  Majioshaleon: [/^Your opponent cannot select this card as an attack target while they control any Spell\/Trap/i],
+  'Twinheaded Beast': [/^This card can attack twice during the same Battle Phase/i],
+  'Snowdust Dragon': [/^Other monsters with Ice Counters cannot attack or change their battle positions/i],
+  'Photon Cerberus': [/^During the turn this card was Normal Summoned, neither player can activate Trap Cards/i],
   'Ultimate Tyranno': [/^During your Battle Phase, if you control an "Ultimate Tyranno" that can attack/i],
   'Morphtronic Boarden': [/^(?:● )?While in Attack Position: "Morphtronic" monsters you control can attack/i],
   'Black Tyranno': [/^If the only cards your opponent controls are Defense Position monsters, this card can attack directly/i],
@@ -133,6 +154,41 @@ export function notTargeted(card, own) {
   return knight ? knight.name : null;
 }
 
+// Who can't target it depends on the card whose effect it is (by; restrictions.js canBeTargeted).
+//   own: the board of the card's controller; foe: the other one; byOwner: the effect is its controller's
+export function notTargetedBy(card, { by = null, own, foe, byOwner = false } = {}) {
+  if (!here(card) || card.set) return null;
+  const monster = isMonster(card), byMonster = !!by && isMonster(by), byTrap = !!by && !byMonster && /Trap/.test(by.type || '');
+  const bySpellTrap = !!by && !byMonster && /Spell|Trap/.test(by.type || '');
+  const mineUp = upOf(own), all = [...mineUp, ...upOf(foe)];
+  if (up(card) && card.name === 'Jurrac Titano' && (byMonster || byTrap)) return card.name;
+  if (up(card) && card.name === 'Vylon Segment' && !byOwner && (byMonster || byTrap)) return card.name;
+  if (monster && has(card, 'Morphtronic') && all.some((c) => c.name === 'Morphtronic Cameran' && c.defensePosition)) return 'Morphtronic Cameran';
+  if (monster && isXyz(card) && (card.xyzMaterials || []).length && all.some((c) => c.name === 'Xyz Veil')) return 'Xyz Veil';
+  if (monster && !byOwner && byMonster && has(card, 'Ice Barrier') && mineUp.some((c) => c.name === 'Secret Guards of the Ice Barrier')) return 'Secret Guards of the Ice Barrier';
+  if (monster && byMonster && /synchro/i.test(by.frameType || by.type || '') && has(card, 'Meklord Emperor') && mineUp.some((c) => c.name === 'Meklord Fortress')) return 'Meklord Fortress';
+  if (card.equippedTo && all.some((c) => c.name === 'Vylon Epsilon' && sameCopy(c, card.equippedTo))) return 'Vylon Epsilon';
+  if (monster && !byOwner) {
+    if (bySpellTrap && card.name !== 'Belial - Marquis of Darkness' && mineUp.some((c) => c.name === 'Belial - Marquis of Darkness')) return 'Belial - Marquis of Darkness';
+    if (byMonster && all.some((c) => c.name === 'Metallizing Parasite - Soltite' && c.equipMonster && c.equippedTo && sameCopy(c.equippedTo, card))) return 'Metallizing Parasite - Soltite';
+    if (mineUp.some((c) => c.name === 'ZW - Tornado Bringer' && c.equippedTo && sameCopy(c.equippedTo, card))) return 'ZW - Tornado Bringer';
+  }
+  // Metalsilver Armor: its controller's opponent can only target the monster equipped with it.
+  const armor = monster && upOf(byOwner ? foe : own).find((c) => c.name === 'Metalsilver Armor' && c.equippedTo && monstersOf(byOwner ? foe : own).some((m) => sameCopy(m, c.equippedTo)));
+  return armor && !sameCopy(armor.equippedTo, card) ? armor.name : null;
+}
+
+// What the other player can't activate while this monster attacks, until the end of the Damage Step
+// (src/rules.js): 'spelltrap' or null.
+export function attackLockOf(attacker, own, foe) {
+  if (!here(attacker) || attacker.set) return null;
+  if (up(attacker) && attacker.name === 'Infernity Beast' && !((own && own.hand) || []).filter(Boolean).length) return 'spelltrap';
+  return [own, foe].some((b) => upOf(b).some((c) => c.name === 'Vylon Filament' && c.equippedTo && sameCopy(c.equippedTo, attacker))) ? 'spelltrap' : null;
+}
+
+// Snowdust Dragon: other monsters with Ice Counters can't attack or change position (src/utils/position.js).
+export const snowbound = (card, boards) => countersOf(card, 'Ice') > 0 && boards.flatMap(upOf).some((c) => c.name === 'Snowdust Dragon' && !sameCopy(c, card));
+
 // ---- attacks ----
 //   ctx: { mine, theirs, target, attackerIndex, turn, duel }, the attacking player's board first
 export function simpleAttackProblems(attacker, { mine, theirs, target, attackerIndex, turn, duel } = {}) {
@@ -140,6 +196,7 @@ export function simpleAttackProblems(attacker, { mine, theirs, target, attackerI
   if (!attacker) return out;
   const now = (duel && duel.turn) ?? turn;
   if (attacker.harpieUntil && now != null && now <= attacker.harpieUntil) out.push(`Harpie Lady 3 stops ${attacker.name} attacking until turn ${attacker.harpieUntil} ends.`);
+  if (snowbound(attacker, [mine, theirs])) out.push("Snowdust Dragon: monsters with Ice Counters can't attack.");
   if (up(attacker) && attacker.name === 'Noble Knight Brothers') {
     const all = monstersOf(mine);
     if (all.length !== 3 || !all.every((c) => !c.set && has(c, 'Noble Knight'))) out.push('Noble Knight Brothers can only attack while you control exactly 3 "Noble Knight" monsters and no others.');
@@ -192,6 +249,9 @@ export function simpleAttackProblems(attacker, { mine, theirs, target, attackerI
     guard('Vilepawn Archfiend', 'Archfiend');
     if (target.race === 'Thunder' && target.name !== 'Batteryman D' && ups.some((c) => c.name === 'Batteryman D')) out.push("Batteryman D: your opponent's other Thunder monsters can't be attacked.");
     if (up(target) && target.name === 'Catnipped Kitty' && monstersOf(theirs).some((c) => !c.set && c.race === 'Beast' && !sameCopy(c, target))) out.push("Catnipped Kitty can't be attacked while there is another Beast monster with it.");
+    if (!target.set && target.name !== 'Belial - Marquis of Darkness' && ups.some((c) => c.name === 'Belial - Marquis of Darkness')) out.push("Belial - Marquis of Darkness: your opponent's other face-up monsters can't be attacked.");
+    if (up(target) && target.name === 'Hunter Owl' && besides((c) => c.attribute === 'WIND')) out.push("Hunter Owl can't be attacked while there is another face-up WIND monster with it.");
+    if (up(target) && target.name === 'Majioshaleon' && rowOf(mine, 'st').some((c) => here(c) && isSpellTrap(c))) out.push("Majioshaleon can't be attacked while you control a Spell or Trap Card.");
     const aside = notTargeted(target, theirs);
     if (aside) out.push(`${aside}: ${target.name} can't be attacked.`);
     guard('Tyr of the Nordic Champions', 'Nordic');
@@ -222,7 +282,7 @@ export function simpleDirect(attacker, { own, other } = {}) {
 export function simpleTwice(card, own, other) {
   if (!up(card)) return false;
   if ([own, other].some((b) => upOf(b).some((c) => c.name === 'Dragunity Brandistock' && c.equippedTo && sameCopy(c.equippedTo, card)))) return true;
-  if (card.name === 'Master Monk') return true;
+  if (card.name === 'Master Monk' || card.name === 'Twinheaded Beast') return true;
   if (card.name === 'Morphtronic Boomboxen') return !card.defensePosition;
   if (card.name === 'Gladiator Beast Dimacari') return !!card.specialSummoned && has(card.summonedBy || {}, 'Gladiator Beast');
   if (card.name === 'Mermaid Knight') return [own, other].some((b) => upOf(b).some((c) => matchesFilter(c, { names: ['Umi'] })));
@@ -281,8 +341,9 @@ export function simpleLockProblems(room, user, action) {
   const spellTrap = !isMonster(card) && /Spell|Trap/.test(card.type || '');
   if (spellTrap && /Spell/.test(card.type) && !((foe && foe.hand) || []).filter(Boolean).length && upOf(foe).some((c) => c.name === 'Mechanical Hound')) out.push("Mechanical Hound: your opponent has no cards in their hand, so you can't activate Spell Cards.");
   if (spellTrap && upOf(foe).some((c) => c.name === 'Naturia Bamboo Shoot' && c.tributeSummoned && (c.tributes || []).some((t) => String(t.name || '').includes('Naturia')))) out.push("Naturia Bamboo Shoot: you can't activate Spell or Trap Cards.");
-  const traps = /Trap/.test(card.type || '') && !isMonster(card) && (duel.locks || []).find((l) => l && l.kind === 'noTraps' && l.turn === duel.turn && (l.both || l.by === user) && (!l.phase || l.phase === duel.phase));
-  if (traps) out.push(`${traps.source || 'A card'}: you can't activate Trap Cards${traps.phase ? ' during this Battle Phase' : ' this turn'}.`);
+  const traps = /Trap/.test(card.type || '') && !isMonster(card) && (duel.locks || []).find((l) => l && l.kind === 'noTraps' && l.turn === duel.turn && (l.both || l.by === user) && (!l.phase || l.phase === duel.phase) && (!l.race || l.race === card.race));
+  if (traps) out.push(`${traps.source || 'A card'}: you can't activate ${traps.race ? `${traps.race} ` : ''}Trap Cards${traps.phase ? ' during this Battle Phase' : ' this turn'}.`);
+  if (/Trap/.test(card.type || '') && !isMonster(card) && everyone.some((c) => c.name === 'Photon Cerberus' && c.summonedTurn === duel.turn && !c.specialSummoned)) out.push('Photon Cerberus was Normal Summoned this turn: neither player can activate Trap Cards.');
   if (isMonster(card) && action.effect && action.effect.trigger === 'flip' && BOARDS.some((b) => upOf(room[b]).some((c) => c.name === 'Royal Command'))) out.push("Royal Command: Flip monsters' effects can't be activated.");
   return out;
 }

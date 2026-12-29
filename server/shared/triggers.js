@@ -10,6 +10,7 @@
 //   self is where the card is now ({ side: 'mine', zone, index, id, card }), and what says what
 //   happened ("was sent to the graveyard").
 
+import { grantedOnSummon } from './xyz-grants.js';
 import { sameCopy, uidOf, copyKey, isIt, hasIt, byCopy } from './copies.js';
 import { triggeredEffects, matchesFilter, asSpellTrap, boardNeedsProblem } from './card-actions.js';
 import { RESPONSES } from './attack-responses.js';
@@ -315,6 +316,22 @@ export function findTriggers(before, after, { me, board }) {
     add(card, 'summoned', { zone: 'monsters', index: i }, special ? 'was Special Summoned' : 'was Normal Summoned', (e) => (e.cameBack && !card.cameBack) || (e.noTributes && (card.tributeSummoned || tribute && tributeRaces.length)) || (e.withMaterial && !(card.xyzMaterials || []).some((x) => x && x.name === e.withMaterial)) ? false : e.how === 'any' || e.how === 'all'
       || (e.how === 'special' && special) || (e.how === how && special)
       || ((e.how === 'normal' || e.how === 'normalOrFlip') && !special) || (e.how === 'tribute' && tribute && (!e.tributeRace || tributeRaces.includes(e.tributeRace))));
+  });
+
+  // Effects an Xyz Monster just Xyz Summoned gained from its materials (xyz-grants.js).
+  (now.m1 || []).forEach((slot, i) => {
+    const card = on(slot);
+    if (!card || card.set || card.negated || !mine(card) || !/xyz/i.test(card.frameType || '') || !(card.xyzMaterials || []).length || onField(was, card) || onField(before[other], card)) return;
+    for (const { by, effect } of grantedOnSummon(card)) found.push({ card, effect, self: { side: 'mine', zone: 'monsters', index: i, id: card.id, card }, what: `was Xyz Summoned with ${by}` });
+  });
+
+  // A Counter Trap that has just resolved (trigger counterTrap: Meltiel, Layard, Synthetic Seraphim): it went
+  // from a Spell & Trap Zone to its owner's graveyard, and wasn't destroyed there.
+  const countered = [board, other].flatMap((b) => arrivals((before[b] || {}).graveyard, (after[b] || {}).graveyard)).map((x) => x.card)
+    .filter((c) => /Trap/.test(c.type || '') && c.race === 'Counter' && c.destroyedTurn == null && [before[board], before[other]].some((b) => ((b && b.st) || []).some((z) => { const o = on(z); return o && sameCopy(o, c); })));
+  for (const c of countered) for (const [row, zone] of [['m1', 'monsters'], ['st', 'spelltraps']]) (now[row] || []).forEach((slot, i) => {
+    const card = on(slot);
+    if (card && !card.set && !card.negated && mine(card) && onField(was, card)) add(card, 'counterTrap', { zone, index: i }, `saw ${c.name} resolve`, (e) => !boardNeedsProblem(e, now, after[other], card));
   });
 
   // Another monster Summoned (trigger otherSummoned: King Tiger Wanghu, Future Visions): a monster

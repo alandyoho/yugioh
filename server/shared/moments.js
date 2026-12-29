@@ -258,6 +258,8 @@ const EXTRA = { synchro: 'synchro', xyz: 'xyz', fusion: 'fusion', ritual: 'ritua
 const summonFits = (s, how) => (EXTRA[how] ? s.how === 'special' && frame(s.card) === EXTRA[how] && s.from !== 'graveyard' && s.from !== 'banished' : how === 'tribute' ? s.how === 'normal' && !!(s.card.tributeSummoned || (s.card.tributes || []).length) : (HOW[how] || []).includes(s.how));
 const about = (s) => ({ side: s.side, zone: 'monsters', index: s.index, card: s.card });
 const lostMonster = (l) => l.field && l.field.row === 'm1' && isMonster(l.field.c);
+// The monster this Equip Card was on, when it has just left the field (applyEquipRule clears the mark).
+const equippedWas = (x) => { const l = x.f.left.find((y) => y.field && sameCopy(y.card, x.card)); return (l && l.field.c.equippedTo) || null; };
 const goneAbout = (l) => ({ side: l.side, zone: l.zone, index: l.index, card: l.card });
 // The cards just drawn that fit: { cards: their ids }, for a step that's about them (pick.filter.gained).
 const drawnBy = (x, side, test = () => true, filter = null) => {
@@ -327,7 +329,23 @@ const OTHERS = [
     const gone = x.f.left.filter((y) => lostMonster(y) && y.destroyed && y.side === 'mine' && y.zone === 'graveyard' && !y.card.isToken);
     return f && gone.some((y) => y.field.s === 'mine' && !y.field.c.set && fits(y.field.c, f) && (!m[2] || (y.byOpponent && !y.battle))) ? { cards: gone.map((y) => copyKey(y.card)) } : null;
   }],
-  [/^the equipped monster is destroyed by battle and sent to the (?:GY|Graveyard)$/i, (m, x) => { const to = x.card.left && x.card.left.equippedTo ? x.card.left.equippedTo : x.card.equippedTo; const l = to && x.f.left.find((y) => lostMonster(y) && y.battle && y.zone === 'graveyard' && sameCopy(y.card, to)); return l ? goneAbout(l) : null; }],
+  [/^the equipped monster is destroyed by battle and sent to the (?:GY|Graveyard)$/i, (m, x) => { const to = equippedWas(x) || x.card.equippedTo; const l = to && x.f.left.find((y) => lostMonster(y) && y.battle && y.zone === 'graveyard' && sameCopy(y.card, to)); return l ? goneAbout(l) : null; }],
+  // An Equip Card in the graveyard, about the monster it was equipped to: by battle or not, by whose card, and
+  // back to the Deck (Cyclone Boomerang, Cursed Bill, Bound Wand, Gladiator Beast's Battle Gladius).
+  [/^the monster this card was equipped to (is destroyed(?: by (a card effect|your opponent's card))?(?: and sent to the Graveyard)?|returns to the Deck)$/i, (m, x) => {
+    const to = equippedWas(x);
+    if (!to) return null;
+    // Back to the Deck: it was yours on the field, and now it's nowhere that can be seen.
+    if (/Deck/i.test(m[1])) {
+      const seen = ['mine', 'theirs'].some((s) => { const b = x.f.now[s] || {}; return [...fieldCards(b).map((y) => y.c), ...['graveyard', 'banishedZone', 'hand'].flatMap((p) => b[p] || [])].some((c) => c && (sameCopy(c, to) || (c.xyzMaterials || []).some((k) => sameCopy(k, to)))); });
+      const host = fieldCards((x.f.was || {}).mine).find((y) => y.row === 'm1' && sameCopy(y.c, to));
+      return host && !host.c.isToken && !seen ? true : null;
+    }
+    const l = x.f.left.find((y) => lostMonster(y) && sameCopy(y.field.c, to));
+    if (!l) return null;
+    if (!l.destroyed || l.zone !== 'graveyard' || (/card effect/i.test(m[2] || '') && l.battle) || (/opponent/i.test(m[2] || '') && !l.byOpponent)) return null;
+    return goneAbout(l);
+  }],
   [/^a "([^"]+)" is destroyed by battle or card effect and sent to your (?:GY|Graveyard)$/i, (m, x) => { const l = x.f.left.find((y) => lostMonster(y) && y.destroyed && y.side === 'mine' && y.zone === 'graveyard' && y.card.name === m[1]); return l ? goneAbout(l) : null; }],
   [/^an "Artifact" card is destroyed and sent to your (?:GY|Graveyard)$/i, (m, x) => { const l = x.f.left.find((y) => y.field && y.destroyed && y.side === 'mine' && y.zone === 'graveyard' && /Artifact/.test(y.card.name) && !sameCopy(y.card, x.card)); return l ? goneAbout(l) : null; }],
   [/^a monster is sent from the field to your (?:GY|Graveyard)(?:, even during the Damage Step)?$|^a monster was destroyed by battle and sent to your (?:GY|graveyard)(?: \(choose that monster\))?$/i, (m, x) => { const l = x.f.left.find((y) => lostMonster(y) && y.side === 'mine' && y.zone === 'graveyard' && !y.card.isToken && (!/by battle/i.test(m[0]) || y.battle)); return l ? goneAbout(l) : null; }],
