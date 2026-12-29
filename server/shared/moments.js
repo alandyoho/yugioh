@@ -293,6 +293,9 @@ const OTHERS = [
   [/^a face-up Spell Card in your opponent's Spell & Trap Card Zones is sent to the (?:GY|Graveyard)$/i, (m, x) => { const l = x.f.left.find((y) => y.field && y.field.row === 'st' && y.field.s === 'theirs' && !y.field.c.set && y.zone === 'graveyard' && /Spell/.test(y.card.type || '')); return l ? goneAbout(l) : null; }],
   // Tributed for that Summon: from the graveyard it went to.
   [/^an? (.*?)monster is Tribute Summoned (?:face-up )?by Tributing this card$/i, (m, x) => { const f = filterOf(m[1]); const s = f && x.f.summons.find((y) => y.how === 'normal' && fits(y.card, f) && (y.card.tributes || []).some((t) => t.name === x.card.name)); return s && x.f.left.some((l) => l.side === 'mine' && l.zone === x.zone && l.index === x.index && l.field) ? about(s) : null; }],
+  // Mystic Probe, Metal Detector, World Suppression, Armored Glass: one kind of Spell or Trap was just activated.
+  [/^an? (Continuous|Field|Equip|Quick-Play|Counter|Ritual) (Spell|Trap) Card is activated$/i, (m, x) => (x.f.ups.some((u) => new RegExp(m[2]).test(u.card.type || '') && u.card.race === m[1] && u.card.id !== x.card.id) ? true : null)],
+  [/^a monster is equipped with an Equip Card$/i, (m, x) => (x.f.ups.some((u) => /Spell/.test(u.card.type || '') && u.card.race === 'Equip' && u.card.id !== x.card.id) ? true : null)],
   // A Spell or Trap just activated: turned face-up on that player's side.
   [/^(?:a|your opponent activates a) (Spell|Trap) Card(?: is activated)?$/i, (m, x) => (x.f.ups.some((u) => new RegExp(m[1]).test(u.card.type || '') && (!/opponent/i.test(m[0]) || u.side === 'theirs') && u.card.id !== x.card.id) ? true : null)],
   [/^a monster's attack is negated$/i, (m, x) => { const a = x.f.finished; return a && a.attacker && a.attacker.id === a.attackerId && !x.f.lp.mine && !x.f.lp.theirs && !x.f.left.length && x.f.stopped ? { side: a.mine ? 'mine' : 'theirs', zone: 'monsters', index: a.attackerIndex, card: a.attacker } : null; }],

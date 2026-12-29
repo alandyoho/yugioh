@@ -36,6 +36,8 @@ const insect = { covers: [/it gains ATK and DEF equal to this card's ATK and DEF
   change: ({ equipped, c }) => (equipped ? { atk: Math.max(0, Number(c.atk) || 0), def: Math.max(0, Number(c.def) || 0) } : null) };
 
 export const STAT_RULES = {
+  'The Calculator': { covers: [/^The ATK of this card is the combined Levels of all face-up monsters you control x 300/i], change: ({ isSelf, own }) => (isSelf ? atk(300 * faceUps(own).reduce((n, x) => n + levelOf(x), 0)) : null) },
+  'Lost Guardian': { covers: [/^The original DEF of this card equals the number of your banished Rock-Type monsters/i], change: ({ isSelf, own }) => (isSelf ? def(700 * (own.banishedZone || []).filter((x) => x && x.race === 'Rock').length) : null) },
   'Burden of the Mighty': { covers: [/loses 100 ATK x its own Level/i], change: ({ side, m }) => (side === 'theirs' ? atk(-100 * levelOf(m)) : null) },
   'Saber Vault': { covers: [/gains 100 ATK x its Level, and loses 100 DEF x its Level/i], change: ({ m }) => (named(m, 'X-Saber') ? { atk: 100 * levelOf(m), def: -100 * levelOf(m) } : null) },
   'Bound Wand': { covers: [/^It gains ATK equal to its Level x 100/i], change: ({ equipped, m }) => (equipped ? atk(100 * levelOf(m)) : null) },

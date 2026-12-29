@@ -104,6 +104,7 @@ const WORDINGS = [
   // Old wording (Leghul, Ooguchi, Queen's Double, Rainbow Flower): "This monster may attack your
   // opponent's Life Points directly."
   ['canAttackDirectly', /^This (?:monster|card) (?:may|can) attack (?:your opponent's Life Points|your opponent) directly$/i],
+  ['canAttackDirectly', /^This card can attack your opponent's Life Points directly even if there is a monster on your opponent's side of the field$/i],
   ['canAttackDirectly', /^This monster attacks your opponent's Life Points directly$/i],
   // Asura Priest, Berserk Dragon, Ultimate Tyranno: "This card can attack all monsters your opponent
   // controls once each." (attacksAllowed, attackProblems).
@@ -881,7 +882,7 @@ export function canBeTargeted(card, { byOwner, board, other }) {
   // King Dragun: the controller's face-up card shields its Type from the opponent's effects.
   if (!byOwner && board && !card.set && faceUpCardsOf(board).some((c) => restrictionsOf(c).shieldsTypeFromTargets && restrictionsOf(c).shieldsTypeFromTargets === card.race)) return false;
   // Dark Fusion: "Your opponent cannot target it with card effects this turn" (dropped at the turn's end: lockdown.js).
-  if (!byOwner && card.untargetableTurn && !card.set) return false;
+  if ((!byOwner || card.untargetableByAll) && card.untargetableTurn && !card.set) return false;
   const u = restrictionsOf(card).untargetable;
   if (!u || card.set) return true;
   return u === 'opponent' ? !!byOwner : false;

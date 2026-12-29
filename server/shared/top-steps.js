@@ -75,11 +75,12 @@ export function applyTopStep({ boards, step, picks = [], me, opponent, turn, sel
   }
   // Invader of the Throne, Dummy Golem: this card and the chosen monster change sides, for good.
   if (step.do === 'swapControl') {
-    const p = picks[0], own = self && self.zone === 'monsters' ? cardIn(boards.mine.m1[self.index]) : null;
+    // Psychic Jumper: the monster chosen before (step.with) goes instead of this card.
+    const p = picks[0], ownAt = step.withLast ? (step.with && step.with.side === 'mine' ? step.with.index : -1) : self && self.index, ownId = step.withLast ? step.with && step.with.id : self && self.id, own = step.withLast || (self && self.zone === 'monsters') ? cardIn(boards.mine.m1[ownAt]) : null;
     const foe = p && p.side === 'theirs' ? cardIn(boards.theirs.m1[p.index]) : null;
-    if (!exists(own) || own.id !== self.id || !exists(foe) || foe.id !== p.card.id) return done();
-    const over = (c, owner) => ({ ...c, user: c.user || owner, controlTaken: true });
-    boards.mine.m1[self.index] = over(foe, opponent);
+    if (!exists(own) || own.id !== ownId || !exists(foe) || foe.id !== p.card.id) return done();
+    const over = (c, owner) => ({ ...c, user: c.user || owner, controlTaken: true, ...(step.noPosition ? { noPositionTurn: turn || true } : {}) });
+    boards.mine.m1[ownAt] = over(foe, opponent);
     boards.theirs.m1[p.index] = over(own, me);
     result.moved = 1;
     return done();
@@ -125,8 +126,8 @@ export function applyTopStep({ boards, step, picks = [], me, opponent, turn, sel
     if (!self || self.zone !== 'monsters') return done();
     const to = { ...(boardNames ? { board: boardNames.mine } : {}), index: self.index, id: self.id };
     for (const p of picks) {
-      if (p.zone === 'graveyard') {
-        // King Artorigus: "Noble Arms" from the graveyard, each to a free zone.
+      if (!ROW[p.zone]) {
+        // King Artorigus: "Noble Arms" from the graveyard (Ignoble Knight: from the Deck), each to a free zone.
         const zone = SLOTS.find((i) => vacant(boards.mine.st[i]));
         if (!zone) { result.blocked = 'Your Spell & Trap Zones are full.'; break; }
         const card = takeOut(boards, p);
@@ -181,7 +182,7 @@ export function applyTopStep({ boards, step, picks = [], me, opponent, turn, sel
       if (!card) continue;
       for (const mat of card.xyzMaterials || []) graveOf(mat, p.side).push(leaving(mat));
       const { xyzMaterials, ...rest } = leaving(card);
-      boards.mine.st[zone] = { ...rest, exists: true, set: false, defensePosition: false, user: card.user || me, ...(step.crystal ? { crystal: true } : {}) };
+      boards.mine.st[zone] = { ...rest, exists: true, set: !!step.set, defensePosition: false, user: card.user || me, ...(step.set && turn ? { setTurn: turn } : {}), ...(step.crystal ? { crystal: true } : {}) };
       result.moved++;
     }
     return done();
