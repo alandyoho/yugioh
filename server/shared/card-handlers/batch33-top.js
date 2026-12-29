@@ -1,6 +1,6 @@
 // Counters by kind, Counter Traps, Equip Cards that outlive their monster, and effects that wait
 // for a card to leave the field.
-import { SELF, pick, target, all, battled, move, summon, destroy, lp, effect, spell, some, once } from './kit.js';
+import { SELF, pick, target, all, battled, move, summon, destroy, stats, lp, effect, spell, some, once } from './kit.js';
 
 const M = { kind: 'monster' };
 const UP = { ...M, faceUp: true };
@@ -74,6 +74,8 @@ export default {
     move(inGY, 'hand')], 'when the monster this card was equipped to returns to the Deck')])])),
 
   // Others within reach.
+  'Masked HERO Acid': some('When this card is Special Summoned: Destroy all', [effect('When this card is Special Summoned: Destroy as many Spells and Traps your opponent controls as possible, and if you do, all monsters they control lose 300 ATK.', [
+    destroy(all('spelltraps', 'theirs', { kind: 'spelltrap' })), stats(all('monsters', 'theirs', UP), -300, 0, null, { ifDone: true })], { trigger: 'summoned', how: 'special' })]),
   'Photon Alexandra Queen': some('You can detach 1 Xyz Material from this card; return all monsters', [effect('You can detach 1 Xyz Material from this card; return all monsters on the field to the hand, then inflict 300 damage to each player for each card returned to their hand.', [
     { do: 'detach', n: 1, cost: true }, move(all('monsters', 'theirs', M), 'hand'), lp('opponent', -300, { per: { moved: true, text: 'card returned to their hand' } }),
     move(all('monsters', 'mine', M), 'hand'), lp('me', -300, { per: { moved: true, text: 'card returned to your hand' } })], MAIN)]),

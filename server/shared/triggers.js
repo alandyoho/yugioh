@@ -12,7 +12,7 @@
 
 import { grantedOnSummon } from './xyz-grants.js';
 import { sameCopy, uidOf, copyKey, isIt, hasIt, byCopy } from './copies.js';
-import { triggeredEffects, matchesFilter, asSpellTrap, boardNeedsProblem } from './card-actions.js';
+import { triggeredEffects, matchesFilter, asSpellTrap, boardNeedsProblem, ownNeedsProblem } from './card-actions.js';
 import { RESPONSES } from './attack-responses.js';
 import { findMoments } from './moments.js';
 import { followUpEffect } from './activation-responses.js';
@@ -157,6 +157,8 @@ export function findTriggers(before, after, { me, board }) {
       // Moisture Creature: at least so many monsters Tributed for it.
       if (effect.tributesMin && (card.tributes || []).length < effect.tributesMin) continue;
       if (effect.summonedFromHand && !((before[board] || {}).hand || []).some((c) => c && sameCopy(c, card))) continue;
+      // Elemental HERO Bubbleman: not offered while you have other cards. The same checks stop it when it's used.
+      if (ownNeedsProblem(effect, after[board], card, after.duel, after[other]) || boardNeedsProblem(effect, after[board], after[other], card)) continue;
       if (test(effect)) found.push({ card, effect, self: { side: 'mine', ...self, id: card.id, card }, what });
     }
   };

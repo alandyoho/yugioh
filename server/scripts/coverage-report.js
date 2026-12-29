@@ -150,13 +150,20 @@ function kindOf(card) {
   return { kind: 'Effect monster', sub: t.replace(/ Monster$/, '') };
 }
 
+// An Extra Deck monster with nothing but its materials ('"A" + "B"', "1 Tuner + 1 or more non-Tuner
+// monsters") has no effect. Its type doesn't say, and some have no materials line at all (Masked HERO Acid).
+export function onlyMaterials(desc) {
+  const lines = String(desc || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  return lines.length <= 1 && !/[.:;]\s*$|[.:;] [A-Z]|\b(?:cannot|Must be|you can|this card)\b/i.test((lines[0] || '').replace(/"[^"]*"/g, ''));
+}
+
 // What the app does with one card.
 export function coverageOf(card) {
   const { kind, sub } = kindOf(card);
   const desc = card.desc || '';
   const base = { id: card.id, name: card.name, kind, sub, views: card.misc_info?.[0]?.views || 0, text: desc };
   // A Normal Monster's frame (Flamvell Guard, a Normal Tuner; Labradorite Dragon): flavor text.
-  if (kind === 'Normal Monster' || card.frameType === 'normal' || (kind === 'Extra Deck monster' && !/Effect/.test(card.type) && !/ ● |:|;/.test(desc.split(/\n/).slice(1).join(' ')))) {
+  if (kind === 'Normal Monster' || card.frameType === 'normal' || (kind === 'Extra Deck monster' && !/Effect/.test(card.type) && onlyMaterials(desc))) {
     return { ...base, status: 'none', handled: [], left: [], reason: '' };
   }
   const handled = [];
