@@ -864,8 +864,11 @@ export function phaseProblem(phase, duel, username, boards = []) {
 //   how    'normal' (Normal Summon), 'set' (Normal Set) or 'special'
 //   from   for a Special Summon: 'hand', 'deck', 'graveyard', 'banished' or 'extraDeck'
 //   boards the Summoning player's board, then the other's; duel and username for locks
-export function summonProblems(card, { how, from, boards = [], duel, username, own = false } = {}) {
+//   using  the card whose effect Summons it: what it stops you doing this turn is about other Summons
+//          (Scapegoat's own Tokens)
+export function summonProblems(card, { how, from, boards = [], duel, username, own = false, using = null } = {}) {
   const problems = [];
+  const others = (l) => !(using && l.source === using.name);
   if (!card) return problems;
   const r = inPlay(card, boards[0] && { own: boards[0], other: boards[1] });
   if ((how === 'normal' || how === 'set') && r.cannotNormalSummon) {
@@ -880,7 +883,7 @@ export function summonProblems(card, { how, from, boards = [], duel, username, o
     const warrior = boards.flatMap(faceUpCardsOf).find((c) => c.id !== card.id && restrictionsOf(c).neitherPlayerSummons);
     if (warrior) problems.push(`${warrior.name} stops both players Summoning monsters.`);
   }
-  const noSummon = how !== 'set' && activeLocks(duel, username).find((l) => l.kind === 'noSummon');
+  const noSummon = how !== 'set' && activeLocks(duel, username).find((l) => others(l) && l.kind === 'noSummon');
   if (noSummon) problems.push(`You activated ${noSummon.source} this turn, so you can't Summon other monsters (you can still Set).`);
   if (how === 'special') {
     if (r.cannotSpecialSummon) problems.push(`${card.name} can't be Special Summoned.`);
@@ -898,7 +901,7 @@ export function summonProblems(card, { how, from, boards = [], duel, username, o
     if (stopper) problems.push(`${stopper.name} stops both players Special Summoning.`);
     const ruler = faceUpCardsOf(boards[1]).find((c) => restrictionsOf(c).opponentNoSpecialSummon);
     if (ruler) problems.push(`${ruler.name} stops you Special Summoning.`);
-    const lock = activeLocks(duel, username).find((l) => l.kind === 'noSpecialSummon' && !l.except);
+    const lock = activeLocks(duel, username).find((l) => others(l) && l.kind === 'noSpecialSummon' && !l.except);
     if (lock) problems.push(`You activated ${lock.source} this turn, so you can't Special Summon.`);
   }
   for (const l of activeLocks(duel, username)) {

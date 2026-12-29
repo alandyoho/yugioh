@@ -133,6 +133,8 @@ export function lockProblems(room, user, action) {
     out.push(`${pa.attackerName || 'The attacking monster'} is attacking: you can't activate Spell or Trap Cards until the end of the Damage Step.`);
   }
   for (const l of locksFor(duel, user)) {
+    // What a card stops for the rest of the turn isn't about its own effect (Scapegoat): action.using.
+    if (action.using && l.source === action.using.name) continue;
     const because = l.source ? ` (${l.source})` : '';
     if (action.kind === 'activate' && l.kind === 'noOtherActivations' && card && card.name !== l.source) out.push(`You can't activate other cards or effects for the rest of this turn${because}.`);
     // Number C107: Spells and Traps (activated on the field), and effects of cards on the field.

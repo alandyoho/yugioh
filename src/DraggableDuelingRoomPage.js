@@ -1880,8 +1880,8 @@ class DraggableDuelingRoomPage extends Component {
         const room = this.roomNow(), me = this.props.user.username
         const out = lockProblems(room, me, { kind: "activate", card, effect, zone: (self && self.zone) || null })
         for (const kind of effectActions(effect)) {
-            out.push(...lockProblems(room, me, { kind }))
-            if (kind === "special") out.push(...summonProblems({ name: "a monster", type: "Effect Monster" }, { how: "special", boards: [this.state[this.state.thisBoard], this.state[this.state.thisBoard === "hostBoard" ? "guestBoard" : "hostBoard"]], duel: this.state.duel, username: me }).filter(p => /^You activated/.test(p)))
+            out.push(...lockProblems(room, me, { kind, using: card }))
+            if (kind === "special") out.push(...summonProblems({ name: "a monster", type: "Effect Monster" }, { how: "special", using: card, boards: [this.state[this.state.thisBoard], this.state[this.state.thisBoard === "hostBoard" ? "guestBoard" : "hostBoard"]], duel: this.state.duel, username: me }).filter(p => /^You activated/.test(p)))
         }
         return [...new Set(out)]
     }

@@ -583,8 +583,8 @@ function effectBlocked(card, effect, self, quiet = false) {
   const fiend = monsterEffectsBlocked(card, [latest.guestBoard, latest.hostBoard]);
   if (fiend && fiend.id !== card.id) problems.push(`${fiend.name} stops monster effects`);
   for (const kind of effectActions(effect)) {
-    problems.push(...lockProblems(latest, BOT, { kind }));
-    if (kind === 'special') problems.push(...summonProblems({ name: 'a monster', type: 'Effect Monster' }, { how: 'special', boards: [latest.guestBoard, latest.hostBoard], duel: latest.duel, username: BOT }).filter((p) => /^You activated/.test(p)));
+    problems.push(...lockProblems(latest, BOT, { kind, using: card }));
+    if (kind === 'special') problems.push(...summonProblems({ name: 'a monster', type: 'Effect Monster' }, { how: 'special', using: card, boards: [latest.guestBoard, latest.hostBoard], duel: latest.duel, username: BOT }).filter((p) => /^You activated/.test(p)));
   }
   const attackStep = attackStepProblem(effect, latest.duel, BOT);
   if (attackStep) problems.push(attackStep);
