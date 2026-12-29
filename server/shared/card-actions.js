@@ -379,6 +379,13 @@ export function matchesFilter(card, filter = {}) {
   if (filter.notExchanged && card.exchanged) return false;
   if (filter.effectMonster && !(monster && /Effect|Flip|Tuner|Toon|Union|Gemini|Spirit|Fusion|Synchro|XYZ|Ritual/i.test(type) && !/Normal/.test(type) && (/Effect/.test(type) || !/^(?:Fusion|Synchro|XYZ|Ritual) Monster$/i.test(type) || /[:;]/.test(String(card.desc || ''))))) return false;
   if (filter.numbers && !(numberOf(card) >= filter.numbers[0] && numberOf(card) <= filter.numbers[1])) return false;
+  if (filter.notTuner && /Tuner/.test(type)) return false;
+  // Miracle Contact, Miracle Synchro Fusion: a Fusion Monster whose materials line names that card or kind.
+  if (filter.lists && !String(card.desc || '').split(/\r?\n/)[0].includes(filter.lists)) return false;
+  if (filter.cocoonMin && !(Number(card.cocoonTurns) >= filter.cocoonMin)) return false;
+  if (filter.markedAs && !card[filter.markedAs]) return false;
+  // The Forgiving Maiden: destroyed by battle this turn (card.killedBy, top-rules.js).
+  if (filter.killedNow && !(card.killedBy && (filter.killedNow === true || card.killedBy.turn === filter.killedNow))) return false;
   if (filter.killedBySelf && !(card.killedBy && card.killedBy.id === filter.killedBySelf.id && (filter.killedBySelf.turn == null || card.killedBy.turn === filter.killedBySelf.turn))) return false;
   if (filter.nameHas && !(card.name !== filter.nameHas && String(card.name || '').includes(filter.nameHas))) return false;
   if (filter.attackedTurn && !card.attackedTurn) return false;
@@ -1821,11 +1828,13 @@ export function materialNeedsProblem(effect, card) {
   return mats.some((x) => x && matchesFilter(x, n.filter)) ? null : `This effect needs ${n.text} as an Xyz Material of this card.`;
 }
 // Bubbleman: no other cards on your field and none in your hand (mine: your board; card: this one).
-export function ownNeedsProblem(effect, mine, card, duel) {
+export function ownNeedsProblem(effect, mine, card, duel, theirs = null) {
   const n = effect && effect.ownNeeds;
   if (!n) return null;
   if (n.notSpecialTurn && card && card.specialSummoned && duel && card.summonedTurn === duel.turn) return `${card.name} can't use this effect the turn it's Special Summoned.`;
   if (n.emptyHand && withoutOne(mine && mine.hand, card).some(Boolean)) return 'You must have no cards in your hand to use this effect.';
+  // Elemental HERO Dark Neos: "If this card is not already targeting a monster with its effect".
+  if (n.notHolding && card && [mine, theirs].some((b) => ((b && b.m1) || []).map(cardIn).some((c) => exists(c) && c.heldBy && c.heldBy.id === card.id))) return `${card.name} is already targeting a monster with its effect.`;
   if (n.equipped && !(card && card.equippedTo)) return `${card ? card.name : 'This card'} must be equipped to a monster to use this effect.`;
   if (n.faceUpDefense && card) {
     const now = ((mine && mine.m1) || []).map(cardIn).find((c) => exists(c) && c.id === card.id) || card;
@@ -1938,6 +1947,7 @@ export function boardNeedsProblem(effect, mine, theirs, card) {
   const needs = effect && effect.boardNeeds;
   if (!needs) return null;
   for (const n of needs) {
+    if (n.onField && ![mine, theirs].some((b) => ['m1', 'st'].some((row) => ((b && b[row]) || []).map(cardIn).some((c) => exists(c) && !c.set && matchesFilter(c, { names: [n.onField] }))))) return `"${n.onField}" must be face-up on the field to use this effect.`;
     if (n.hand === 'empty' && withoutOne(mine && mine.hand, card).some(Boolean)) return 'You must have no cards in your hand to use this effect.';
     if (n.lpMax != null && Number(mine && mine.lifePoints) > n.lpMax) return `Your LP must be ${n.lpMax} or less to use this effect.`;
     if (n.lpMin != null && Number(mine && mine.lifePoints) < n.lpMin) return `Your LP must be ${n.lpMin} or more to use this effect.`;
@@ -3929,7 +3939,7 @@ const UNTIMED_IF = /^If (?:this card is in your (?:hand|GY|Graveyard|Spell & Tra
 // Field Barrier face-up and not negated on either field.
 export const FIELD_BARRIER = /^Field Spell Cards on the field cannot be destroyed\.?$/i;
 const FIELD_BARRIER_UP = (boards) => ['mine', 'theirs'].some((side) => ((boards[side] && boards[side].st) || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && /(?:^|\.\s+)Field Spell Cards on the field cannot be destroyed\./.test(c.desc || '')));
-export const FIELD_ONLY = ['tiedTo', 'heldBy', 'attackedTurn', 'mirageDrew', 'orichalcosTurn', 'byOwnEffect', 'summonedBy', 'summonedFrom', 'tributes', 'nitroUsed', 'steamCloak', 'attackMonstersOnly', 'destroyDamage', 'tachyonTurn', 'mirrorWalls', 'castleStandbys', 'byBlackGarden', 'paidLp', 'magicHat', 'statChoice', 'doubleAttackTurn', 'cowboyTurn', 'nitroTurn', 'protectedOnce', 'soulExchange', 'crystal', 'armoryArm', 'gainedUntil', 'savedTurn', 'guardTurn', 'counterLoanTurn', 'battleProof', 'untargetableTurn', 'declared', 'left', 'noDirectTurn', 'gainedBattle', 'gainedPhase', 'ritualBy', 'ritualTributes', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
+export const FIELD_ONLY = ['cocoonTurns', 'germTurns', 'drakTurns', 'equipCount', 'fifthCounter', 'shifted', 'xingBy', 'twiceEachBattle', 'flipSilenced', 'tiedTo', 'heldBy', 'attackedTurn', 'mirageDrew', 'orichalcosTurn', 'byOwnEffect', 'summonedBy', 'summonedFrom', 'tributes', 'nitroUsed', 'steamCloak', 'attackMonstersOnly', 'destroyDamage', 'tachyonTurn', 'mirrorWalls', 'castleStandbys', 'byBlackGarden', 'paidLp', 'magicHat', 'statChoice', 'doubleAttackTurn', 'cowboyTurn', 'nitroTurn', 'protectedOnce', 'soulExchange', 'crystal', 'armoryArm', 'gainedUntil', 'savedTurn', 'guardTurn', 'counterLoanTurn', 'battleProof', 'untargetableTurn', 'declared', 'left', 'noDirectTurn', 'gainedBattle', 'gainedPhase', 'ritualBy', 'ritualTributes', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
 // A monster whose Type or Attribute an effect changed (DNA Surgery): its printed one again.
 export const printedKind = (card) => {
   if (!card || !card.kindWas) return card;
@@ -4299,7 +4309,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
         card_images: [{ image_url: '', image_url_small: '' }],
         exists: true, set: false, defensePosition: step.position === 'defense' || (!step.position && position === 'defense'),
         specialSummoned: true, summonedTurn: turn, ...(owner ? { user: owner } : {}), ...(step.noTributeSummon ? { noTributeSummon: step.noTributeSummon } : {}),
-        ...(step.noTributeSummonTurn && turn ? { noTributeSummonTurn: turn } : {}), ...(step.noAttack ? { chainedNoAttack: step.noAttack } : {}), ...(step.noSynchroMaterial ? { noSynchroMaterial: true } : {}), ...(step.destroyDamage ? { destroyDamage: step.destroyDamage } : {}),
+        ...(step.noTributeSummonTurn && turn ? { noTributeSummonTurn: turn } : {}), ...(step.noAttack ? { chainedNoAttack: step.noAttack } : {}), ...(step.noSynchroMaterial ? { noSynchroMaterial: true } : {}), ...(step.destroyDamage ? { destroyDamage: step.destroyDamage } : {}), ...(step.endPhase && turn ? { endPhaseGo: { kind: step.endPhase, turn } } : {}),
       };
       result.summoned.push(t.name);
       result.placed.push({ index: i, id: boards[side].m1[i].id });
@@ -4520,7 +4530,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
         const turned = { ...here };
         if (step.to === 'set') Object.assign(turned, { set: true, defensePosition: true });
         if (step.to === 'defense') Object.assign(turned, { set: false, defensePosition: true });
-        if (step.to === 'attack') Object.assign(turned, { set: false, defensePosition: false });
+        if (step.to === 'attack') Object.assign(turned, { set: false, defensePosition: false, ...(step.noFlip && here.set ? { flipSilenced: turn || true } : {}) });
         if (step.to === 'other') Object.assign(turned, here.set ? { set: false, defensePosition: false } : { defensePosition: !here.defensePosition });
         if (step.to === 'set' && turn) turned.setTurn = turn;
         Object.assign(turned, zeroed(step, turn));
@@ -4598,7 +4608,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       boards[owner].hand.push({ ...leaving(card), ...(turn && (zone === 'deck' || zone === 'graveyard') ? { addedFrom: { zone, turn } } : {}) });
     }
     else if (step.to === 'graveyard') boards[owner].graveyard.push({ ...(step.destroy && card.exists !== false ? { ...leaving(card), destroyedTurn: turn || true } : leaving(card)), ...(step.sentMark ? { [step.sentMark]: true } : {}), ...(turn && self && self.card && self.card.name ? { sentBy: { name: self.card.name, type: self.card.type, race: self.card.race, turn } } : {}) });
-    else if (step.to === 'banished') boards[owner].banishedZone.push({ ...leaving(card), ...(step.faceDown ? { set: true } : {}), ...(step.backAtTheirEnd && turn ? { backTurn: turn + 1 } : {}), ...(step.returnAt === 'secondStandby' && turn ? { returnsToHand: { turn: turn + 4 } } : {}),
+    else if (step.to === 'banished') boards[owner].banishedZone.push({ ...leaving(card), ...(step.sentMark ? { [step.sentMark]: true } : {}), ...(step.faceDown ? { set: true } : {}), ...(step.backAtTheirEnd && turn ? { backTurn: turn + 1 } : {}), ...(step.returnAt === 'secondStandby' && turn ? { returnsToHand: { turn: turn + 4 } } : {}),
       ...(step.comesBack ? { comesBack: { when: step.comesBack.when, afterTurn: turn || 0, owner: card.user || me, position: step.comesBack.keepPosition && card.defensePosition ? 'defense' : 'attack' } } : {}) });
     else if (step.to === 'deck') { if (!card.isToken) toDeck.push({ side: owner, card: leaving(card), ...(step.top ? { top: true } : {}), ...(step.bottom ? { bottom: true } : {}) }); }
     else if (step.to === 'spelltraps') {
@@ -4699,8 +4709,12 @@ function liveMonsters(mine, theirs) {
 //   levelOverLast: n          its Level is that card's plus n (Insect Imitation)
 //   notNameOfBattled          not the name of the monster this is about (Return of the Monarchs)
 //   equippedMonsters          monsters with an Equip Card (Eternal Rest)
+//   kindOfLast                the Type and Attribute of the card before (Transmodify)
+//   levelLastPlusSelf         its Level is that card's plus this card's (Blackwing - Vayu)
+//   defMaxOfSelf              DEF up to this card's current ATK (Throwstone Unit)
+//   nonTunersUsed             as many as the non-Tuners used for this card's Synchro Summon (Junk Destroyer)
 //   countMark: key            as many as this card's mark says (Mirage of Nightmare)
-const PICK_NOW = ['aboveSelf', 'belowSelfNow', 'fillZones', 'listedByLast', 'nameHasLast', 'levelOverLast', 'notNameOfBattled', 'equippedMonsters', 'countMark'];
+const PICK_NOW = ['aboveSelf', 'belowSelfNow', 'fillZones', 'listedByLast', 'nameHasLast', 'levelOverLast', 'notNameOfBattled', 'equippedMonsters', 'countMark', 'kindOfLast', 'levelLastPlusSelf', 'defMaxOfSelf', 'nonTunersUsed'];
 function pickNow(step, { mine, theirs, self, lastPicks }) {
   const p = { ...step.pick };
   const extra = {};
@@ -4715,6 +4729,13 @@ function pickNow(step, { mine, theirs, self, lastPicks }) {
   if (p.levelOverLast) extra.level = before ? levelOf(before) + p.levelOverLast : -1;
   if (p.notNameOfBattled) { const b = self && self.battled, row = b && (b.side === 'theirs' ? theirs : mine); const c = row && b.zone === 'monsters' && cardIn((row.m1 || [])[b.index]); if (c) extra.notNames = [c.name]; }
   if (p.equippedMonsters) extra.places = [['mine', mine], ['theirs', theirs]].flatMap(([side, b]) => SLOTS.filter((i) => { const c = cardIn(((b && b.m1) || [])[i]); return exists(c) && [mine, theirs].some((o) => ((o && o.st) || []).some((s) => { const e = cardIn(s); return exists(e) && !e.set && e.equippedTo && e.equippedTo.id === c.id && (e.race === 'Equip' || /Monster/.test(e.type || '')); })); }).map((i) => `${side}:${i}`));
+  if (p.kindOfLast) { extra.race = before ? before.race : '(none)'; extra.attribute = before ? before.attribute : '(none)'; }
+  if (p.levelLastPlusSelf) extra.level = before && self ? levelOf(before) + levelOf(self.card || self) : -1;
+  if (p.defMaxOfSelf) {
+    const all = liveMonsters(mine, theirs), own = all.find((m) => m.side === 'mine' && self && self.zone === 'monsters' && m.index === self.index);
+    extra.places = own ? all.filter((m) => m.def <= own.atk).map((m) => `${m.side}:${m.index}`) : [];
+  }
+  if (p.nonTunersUsed) { const c = self && cardIn(((mine && mine.m1) || [])[self.index]); p.n = Math.max(1, ((c && c.materialsUsed) || []).length - 1); }
   if (p.countMark) p.n = Number(self && (self.card || self)[p.countMark]) || 0;
   for (const k of PICK_NOW) delete p[k];
   return { ...step, pick: { ...p, filter: { ...p.filter, ...extra } } };
@@ -4754,6 +4775,9 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   // Counter you removed", as far as its ATK went.
   if (step && step.do === 'lp' && step.levelTimes) { const c = lastPicks[0] && lastPicks[0].card; step = { ...step, levelTimes: undefined, amount: step.levelTimes * (Number(c && (c.levelWas ?? c.level)) || 0) }; }
   if (step && step.do === 'lp' && step.lostAtk) { const to = lastPicks[0], m = to && liveMonsters(mine, theirs).find((x) => x.side === to.side && x.index === to.index); step = { ...step, lostAtk: undefined, amount: -Math.min(m ? m.atk : 0, step.lostAtk * (Number(lastMoved) || 0)) }; }
+  if (step && step.pick && step.pick.filter && step.pick.filter.killedNow === true && turn != null) step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, killedNow: turn } } };
+  // Number C40: the highest original ATK among the cards the step before destroyed.
+  if (step && step.do === 'lp' && step.highestOfLast) step = { ...step, highestOfLast: undefined, amount: step.highestOfLast * Math.max(0, ...lastPicks.map((p) => Number(p && p.card && p.card.atk) || 0)) };
   // Sword Hunter: the monsters this card destroyed by battle this turn (card.killedBy, top-rules.js).
   if (step && step.pick && step.pick.filter && step.pick.filter.killedBySelf === true) { const own = self && (self.card || self); step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, killedBySelf: { id: own && own.id, turn } } } }; }
   if (step && step.do === 'mark' && step.set && Object.values(step.set).includes('moved')) step = { ...step, movedBefore: Number(lastMoved) || 0 };

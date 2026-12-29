@@ -20,7 +20,10 @@ export function tributesNeeded(card) {
 // How many Tributes this monster counts as for the Summon of that one: 2 for Double Coston ("This
 // card can be treated as 2 Tributes for the Tribute Summon of a DARK monster"), Kaiser Sea Horse
 // and the like, if the monster summoned fits; otherwise 1.
-export function tributeWorth(tribute, summoned) {
+export function tributeWorth(tribute, summoned, board = null) {
+    // Darklord Zerato: "If you have 4 or more DARK monsters with different names in your Graveyard, you can Tribute Summon this card by Tributing 1 DARK monster."
+    const deep = /If you have (\d+) or more ([A-Z]+) monsters with different names in your (?:GY|Graveyard), you can Tribute Summon this card by Tributing 1 ([A-Z]+) monster/.exec((summoned && summoned.desc) || "")
+    if (deep && board && tribute && tribute.attribute === deep[3] && new Set((board.graveyard || []).filter(c => c && c.attribute === deep[2] && /Monster/.test(c.type || "")).map(c => c.name)).size >= Number(deep[1])) return 2
     // Red-Eyes Zombie Dragon: "You can Tribute Summon this card in Attack Position by Tributing 1 Zombie monster."
     const one = /You can Tribute Summon this card(?: in Attack Position)? by Tributing 1 ([A-Z][A-Za-z-]+?)(?:-Type)? monster\./.exec((summoned && summoned.desc) || "")
     if (one && [tribute && tribute.race, tribute && tribute.attribute].includes(one[1])) return 2
@@ -30,6 +33,9 @@ export function tributeWorth(tribute, summoned) {
     // Unshaven Angler, Dark Effigy: "When Tribute Summoning a WATER monster, you can treat this 1 monster as 2 Tributes".
     const treat = /(?:When Tribute Summoning|If you Tribute Summon) an? (DARK|LIGHT|WATER|FIRE|EARTH|WIND) (Normal )?[Mm]onster, you can treat this 1 monster as 2 Tributes/.exec((tribute && tribute.desc) || "")
     if (treat && summoned && summoned.attribute === treat[1] && (!treat[2] || /Normal/.test(summoned.type || ""))) return 2
+    // Gellenduo: "for the Tribute Summon of a LIGHT Fairy monster".
+    const both = /can be treated as 2 Tributes for the Tribute Summon of an? (DARK|LIGHT|WATER|FIRE|EARTH|WIND) ([A-Z][a-z-]+)(?:-Type)? monster/.exec((tribute && tribute.desc) || "")
+    if (both) return summoned && summoned.attribute === both[1] && summoned.race === both[2] ? 2 : 1
     const m = /can be treated as 2 Tributes for the Tribute Summon of an? (DARK|LIGHT|WATER|FIRE|EARTH|WIND|[A-Z][a-z-]+?)(?:-Type)? monster/.exec((tribute && tribute.desc) || "")
     if (!m || !summoned) return 1
     const want = m[1].toLowerCase()

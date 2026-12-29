@@ -46,6 +46,9 @@ export function activeLocks(room) {
       }
     }
   }
+  // Trap Stun: "Negate all other Trap effects on the field this turn" (duel.locks).
+  const stun = ((room && room.duel && room.duel.locks) || []).find((l) => l && l.kind === 'trapStun' && l.turn === room.duel.turn);
+  if (stun) found.push({ card: { name: 'Trap Stun' }, row: null, board: null, lock: { name: 'Trap Stun', id: null, board: null, zone: 'st', negates: 'traps' } });
   found.sort((a, b) => (a.card.negated ? 1 : 0) - (b.card.negated ? 1 : 0));
   const active = [];
   for (const f of found) if (!lockOn(active, f.card, f.row, f.board)) active.push(f.lock);
@@ -64,6 +67,8 @@ export function lockOn(locks, card, row, board) {
 // Why this Spell or Trap can't be activated now (room: the whole room), or null.
 export function lockedOut(room, card) {
   if (!card || /Monster/.test(card.type || '')) return null;
+  // Xing Zhen Hu: the 2 Set cards it chose.
+  if (card.xingBy && card.set && BOARDS.some((b) => ((room && room[b] && room[b].st) || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && c.name === 'Xing Zhen Hu'))) return "Xing Zhen Hu: this Set card can't be activated.";
   const kind = /Trap/.test(card.type || '') ? 'traps' : 'spells';
   const l = activeLocks(room).find((x) => x.negates === kind && x.id !== card.id);
   if (!l) return null;

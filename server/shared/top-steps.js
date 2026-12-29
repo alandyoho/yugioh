@@ -15,7 +15,7 @@ const exists = (c) => !!(c && c.exists);
 const ROW = { monsters: 'm1', spelltraps: 'st' };
 const SLOTS = [1, 2, 3, 4, 5];
 const empty = () => ({ card: { defenseMode: false, exists: false } });
-export const TOP_STEPS = ['hold', 'copyCard', 'reequip', 'mark', 'soulExchange', 'clearCounters', 'stripMaterials', 'fieldSpell', 'placeSpell', 'takeCard', 'magicHats'];
+export const TOP_STEPS = ['equipHere', 'hold', 'copyCard', 'reequip', 'mark', 'soulExchange', 'clearCounters', 'stripMaterials', 'fieldSpell', 'placeSpell', 'takeCard', 'magicHats'];
 
 // Takes a picked card out of where it is; 'taken' ones (from the Deck) are already out.
 function takeOut(boards, p) {
@@ -81,6 +81,14 @@ export function applyTopStep({ boards, step, picks = [], me, opponent, turn, sel
     result.moved = 1;
     return done();
   }
+  // Cyber Raider: an Equip Card on the field moves to this card.
+  if (step.do === 'equipHere') {
+    const p = picks[0], here = p && cardIn(boards[p.side].st[p.index]);
+    if (!exists(here) || !self || self.zone !== 'monsters') return done();
+    boards[p.side].st[p.index] = { ...here, equippedTo: { ...(boardNames ? { board: boardNames.mine } : {}), index: self.index, id: self.id } };
+    result.moved = 1;
+    return done();
+  }
   if (step.do === 'clearCounters' || step.do === 'stripMaterials') {
     for (const p of picks) {
       const row = ROW[p.zone];
@@ -120,7 +128,7 @@ export function applyTopStep({ boards, step, picks = [], me, opponent, turn, sel
       const card = takeOut(boards, p);
       if (!card) continue;
       // Its owner is still the other player: it goes to their graveyard later (rules.js applyOwnerPiles).
-      boards.mine.hand.push({ ...leaving(card), user: card.user || (p.side === 'theirs' ? opponent : me), exchanged: true });
+      boards.mine.hand.push({ ...leaving(card), ...(step.set || {}), user: card.user || (p.side === 'theirs' ? opponent : me), exchanged: true });
       result.moved++;
     }
     return done();

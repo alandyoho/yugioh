@@ -1136,6 +1136,7 @@ async function playTurn(duel) {
       const paid = {};
       if (costs.length) {
         const total = attackCostTotal(costs);
+        if (total.tribute) break; // it keeps its monsters
         if (attackCostProblem(costs, { lifePoints: latest.guestBoard.lifePoints, deckCount: botDeck.length }) || (Number(latest.guestBoard.lifePoints) || 0) - total.lp <= 1000 || botDeck.length - total.mill < 5) break;
         if (total.mill) { const r = await deckRequest('mill', { count: total.mill }); botDeck = r.mainDeck || botDeck; }
         if (total.lp) paid['guestBoard.lifePoints'] = Math.max(0, (Number(latest.guestBoard.lifePoints) || 0) - total.lp);
