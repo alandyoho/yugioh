@@ -33,7 +33,7 @@ import { lockedOut } from './lockdown.js';
 import { materialsOf, detach } from './xyz.js';
 import { currentStats } from './stats.js';
 import { SUMMON_RESPONSES, resolveSummonResponse, responseUsed, responseUse } from './summon-responses.js';
-import { effectsUsableFrom, matchesFilter, withoutOne, geminiAsleep, parseActions, candidates, unpaidTribute } from './card-actions.js';
+import { effectsUsableFrom, matchesFilter, withoutOne, geminiAsleep, parseActions, candidates, unpaidTribute, boardNeedsProblem } from './card-actions.js';
 import { activationEntryOf } from './negation-reader.js';
 import { handTrapProblem, handTrapLock } from './hand-traps.js';
 
@@ -165,6 +165,22 @@ export const ACTIVATION_RESPONSES = {
   'Skull Meister': { kinds: ['spell', 'trap', 'monster'], from: 'hand', inGraveyard: true, opponentsOnly: true, anyTurn: true, negateOnly: true },
   // Maxx "C": chained to an effect that Special Summons, it's working before that monster arrives, so it draws for it
   // too. It negates nothing (handTrap: the lock of shared/hand-traps.js).
+  // boardNeeds, handHas: what its player must have (card-actions.js boardNeedsProblem; a card in their hand).
+  'Bending Destiny': { kinds: ['spell', 'trap'], banishIt: true, partial: true, boardNeeds: [{ faceUpMine: { named: 'Fortune Lady' } }] },
+  "Snake Deity's Command": { kinds: ['spell'], opponentsOnly: true, handHas: { kind: 'monster', named: 'Venom' } },
+  'Goblin Out of the Frying Pan': { kinds: ['spell'], pay: 500, toHand: true },
+  'Destruction Jammer': { kinds: ['spell', 'trap', 'monster'], discard: 'any', destroyMonster: true, judged: 'that would destroy a monster on the field' },
+  'Madolche Nights': { kinds: ['monster'], boardNeeds: [{ pile: 'graveyard', none: true, filter: { kind: 'monster' } }], partial: true },
+  'Anti Raigeki': { kinds: ['spell'], names: ['Raigeki'], opponentsOnly: true, negateOnly: true, then: 'Destroy all monsters your opponent controls.',
+    thenSteps: [{ do: 'move', pick: { from: ['monsters'], side: 'theirs', filter: { kind: 'monster' }, n: 60, all: true, upTo: false }, to: 'graveyard', destroy: true }] },
+  'Call of the Grave': { kinds: ['spell'], names: ['Monster Reborn'], opponentsOnly: true, negateOnly: true },
+  'Spell-Stopping Statute': { kinds: ['spell'], opponentsOnly: true, judged: 'that is a Continuous Spell Card' },
+  'Royal Surrender': { kinds: ['trap'], opponentsOnly: true, judged: 'that is a Continuous Trap Card' },
+  'Damage Polarizer': { kinds: ['spell', 'trap', 'monster'], negateOnly: true, judged: 'that would inflict damage', then: 'Each player draws 1 card.', thenSteps: [{ do: 'draw', n: 1 }, { do: 'drawTheirs', n: 1 }] },
+  'Xyz Reflect': { kinds: ['spell', 'trap', 'monster'], destroyMonster: true, damage: 800, judged: 'that targets a face-up Xyz Monster on the field' },
+  // Disarm, Parry: a "Gladiator Beast" card from the hand goes back to the Deck.
+  Disarm: { kinds: ['spell'], tribute: { filter: { named: 'Gladiator Beast' }, to: 'deck', rows: ['hand'] } },
+  Parry: { kinds: ['trap'], tribute: { filter: { named: 'Gladiator Beast' }, to: 'deck', rows: ['hand'] } },
   'Maxx "C"': { kinds: ['spell', 'trap', 'monster'], from: 'hand', anyTurn: true, opponentsOnly: true, handTrap: true },
 };
 // Whether an effect Special Summons as it resolves. A monster's own Summon procedure ("You can Special Summon this
@@ -254,7 +270,8 @@ export function describeActivationResponse(entry) {
   if (entry.tributeSelf) parts.push('Tribute this card');
   if (entry.loses) parts.push(`this card loses ${entry.loses} ATK and DEF`);
   if (entry.flipUp) parts.push('change this card to face-up Defense Position');
-  if (entry.tribute && entry.tribute.to) parts.push(`${entry.tribute.to === 'hand' ? 'return' : 'send'} 1 ${entry.tribute.filter.named ? `"${entry.tribute.filter.named}" card` : 'face-up Equip Card'} you control to the ${entry.tribute.to}`);
+  if (entry.tribute && entry.tribute.to === 'deck') parts.push(`shuffle 1 "${entry.tribute.filter.named}" card from your hand into the Deck`);
+  else if (entry.tribute && entry.tribute.to) parts.push(`${entry.tribute.to === 'hand' ? 'return' : 'send'} 1 ${entry.tribute.filter.named ? `"${entry.tribute.filter.named}" card` : 'face-up Equip Card'} you control to the ${entry.tribute.to}`);
   else if (entry.tribute) parts.push(`Tribute 1 ${filterWords(entry.tribute.filter)} you control`);
   if (entry.detachAny) parts.push('detach 1 Xyz Material from a monster you control');
   if (entry.banishFromGY) parts.push(`banish ${entry.banishFromGY} ${entry.banishFilter ? filterWords(entry.banishFilter) : 'cards'} from your graveyard`);
@@ -278,7 +295,7 @@ export const activationKind = (card) => (/Monster/.test((card && card.type) || '
 // Costs and conditions of entries read from card text (negation-reader.js): another monster to
 // Tribute, the right cards to banish from the graveyard, where the effect was activated.
 const monstersOf = (board) => [1, 2, 3, 4, 5].map((i) => ({ i, c: cardIn((board.m1 || [])[i]) })).filter(({ c }) => exists(c));
-const ownRows = (board, rows) => rows.flatMap((row) => (board[row] || []).map((slot, i) => ({ row, i, c: cardIn(slot) }))).filter(({ c }) => exists(c));
+const ownRows = (board, rows) => rows.flatMap((row) => (board[row] || []).map((slot, i) => ({ row, i, c: cardIn(slot) }))).filter(({ row, c }) => (row === 'hand' ? !!c : exists(c)));
 export const tributeOptions = (board, entry, self) => (entry && entry.tribute && entry.tribute.rows
   ? ownRows(board, entry.tribute.rows).filter(({ c }) => (entry.tribute.self || !self || !sameCopy(c, self)) && !(entry.tribute.filter.faceUp && c.set) && matchesFilter(c, entry.tribute.filter)).map(({ row, i, c }) => ({ row, index: i, card: c }))
   : entry && entry.tribute ? monstersOf(board).filter(({ c }) => (!self || !sameCopy(c, self)) && matchesFilter(c, entry.tribute.filter)).map(({ i, c }) => ({ index: i, card: c })) : []);
@@ -293,6 +310,8 @@ function costsPayable(board, entry, card, pending) {
   if (entry.material && !(card.xyzMaterials || []).some((m) => m && m.name === entry.material)) return false;
   if (entry.zones && !entry.zones.includes(pending.zone)) return false;
   if (entry.tribute && !tributeOptions(board, entry, card).length) return false;
+  if (entry.boardNeeds && boardNeedsProblem(entry, board, null, card)) return false;
+  if (entry.handHas && !(board.hand || []).some((c) => c && matchesFilter(c, entry.handHas))) return false;
   if (entry.detachAny && !monstersOf(board).some(({ c }) => !c.set && (c.xyzMaterials || []).length)) return false;
   if (entry.banishFilter && banishOptions(board, entry).length < (entry.banishFromGY || 1)) return false;
   return true;
@@ -444,7 +463,11 @@ export function payResponse({ option, responder, discard, banish, tribute, turn 
     }
     if (entry.tribute) {
       const pick = tributeOptions(r, entry, card).find((o) => isIt(o.card, copyKey(tribute) ?? tribute)) || tributeOptions(r, entry, card)[0];
-      if (pick && entry.tribute.to) {
+      if (pick && pick.row === 'hand') {
+        // Disarm, Parry: shuffled into the Deck by the server.
+        const [back] = r.hand.splice(pick.index, 1);
+        r.returning = [...(r.returning || []), { pile: 'mainDeck', card: leaving(back) }];
+      } else if (pick && entry.tribute.to) {
         // Mist Valley Apex Avian: a card of yours back to its owner's hand; Phoenix Gearfried: an Equip Card sent away.
         r[pick.row] = [...r[pick.row]];
         r[pick.row][pick.index] = emptySlot();

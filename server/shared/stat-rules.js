@@ -208,3 +208,9 @@ BATTLE_RULES['Cyberdark Edge'] = { covers: [/^If it does using this effect, its 
   change: ({ isSelf, attacking, foe, me, theirField }) => (isSelf && attacking && !foe && (theirField || []).length ? atk(-Math.floor((Number(me.atk) || 0) / 2)) : null) };
 export const battleRuleOf = (card) => (card && !card.negated && Object.prototype.hasOwnProperty.call(BATTLE_RULES, card.name) ? BATTLE_RULES[card.name] : null);
 export const isBattleRuleSentence = (card, sentence) => { const r = battleRuleOf(card); return !!r && r.covers.some((re) => re.test(String(sentence).trim())); };
+
+const isPlant = (x) => x.race === 'Plant';
+Object.assign(STAT_RULES, {
+  'Dweller in the Depths': { covers: [/^Gains 300 ATK for each Continuous Spell in your Spell & Trap Zone/i], change: ({ isSelf, own }) => (isSelf ? atk(300 * backrow(own).filter((x) => !x.set && /Spell/.test(x.type || '') && x.race === 'Continuous').length) : null) },
+  'Wodan the Resident of the Forest': { covers: [/^Increase this card's ATK by 100 points for every Plant-Type monster/i], change: ({ isSelf, own, foe }) => (isSelf ? atk(100 * faceUps(own, foe).filter(isPlant).length) : null) },
+});

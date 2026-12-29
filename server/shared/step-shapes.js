@@ -25,7 +25,7 @@ export const STEPS = {
   blockZones: { side: 'string', rows: 'array', until: 'string', of: 'string', named: 'string' },
   bonusNormal: {
     name: 'string', except: 'string', optional: 'boolean', times: 'number', attribute: 'string',
-    many: 'boolean',
+    many: 'boolean', race: 'string', level: 'number',
   },
   choose: { reveal: 'boolean', tie: 'boolean' },
   clearCounters: {},
@@ -49,7 +49,7 @@ export const STEPS = {
   equipHere: {},
   equipSelf: { fromZones: 'array', union: 'boolean', optional: 'boolean' },
   equipTo: { max1: 'boolean' },
-  excavateTop: { filter: 'object', rest: 'string' },
+  excavateTop: { filter: 'object', rest: 'string', to: 'string', takeAll: 'boolean', chooseN: 'boolean' },
   fieldSpell: {},
   fusion: {
     filter: 'object', materials: 'object', endPhase: 'string', powerBond: 'boolean', untargetable: 'boolean',
@@ -72,6 +72,7 @@ export const STEPS = {
   lockOpponent: { when: 'string', level: 'number' },
   lockSelf: {},
   look: { setCards: 'boolean' },
+  lookTop: {},
   lp: {
     who: 'string', amount: 'number|string', equalTo: 'string', original: 'boolean', sign: 'number',
     half: 'boolean', needsPick: 'boolean', lostAtk: 'number', ifLastIs: 'object', keep: 'number',

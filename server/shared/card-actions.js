@@ -1878,6 +1878,11 @@ export function ownNeedsProblem(effect, mine, card, duel, theirs = null) {
   if (n.arcana && !(card && card.arcana === n.arcana)) return `${card ? card.name : 'This card'}'s coin toss must have been ${n.arcana} to use this effect.`;
   if (n.summonedBy && !(card && card.summonedBy && card.summonedBy.name === n.summonedBy)) return `${card ? card.name : 'This card'} must have been Special Summoned by "${n.summonedBy}".`;
   if (n.equipped && !(card && card.equippedTo)) return `${card ? card.name : 'This card'} must be equipped to a monster to use this effect.`;
+  // The Morphtronics: "While in Attack Position:".
+  if (n.faceUpAttack && card) {
+    const now = ((mine && mine.m1) || []).map(cardIn).find((c) => exists(c) && sameCopy(c, card)) || card;
+    if (now.set || now.defensePosition) return `${card.name} must be in Attack Position to use this effect.`;
+  }
   if (n.faceUpDefense && card) {
     const now = ((mine && mine.m1) || []).map(cardIn).find((c) => exists(c) && sameCopy(c, card)) || card;
     if (now.set || !now.defensePosition) return `${card.name} must be in face-up Defense Position to use this effect.`;
@@ -1997,7 +2002,7 @@ export function boardNeedsProblem(effect, mine, theirs, card) {
     if (n.allMine) { const own = ((mine && mine.m1) || []).map(cardIn).filter(exists); if (!own.length || own.some((c) => c.set || !matchesFilter(c, n.allMine))) return `All monsters you control must be ${describeWhich({ filter: n.allMine, n: 2 }).replace(/^\d+ /, '')}.`; continue; }
     // Vampire Takeover: your Field Zone is empty, and every face-up monster you control is one, with at least one.
     if (n.noFieldZone && exists(cardIn(((mine && mine.st) || [])[6]))) return 'You must have no card in your Field Zone to use this effect.';
-    if (n.faceUpMine) { const ups = ((mine && mine.m1) || []).map(cardIn).filter((c) => exists(c) && !c.set); if (!ups.length || ups.some((c) => !matchesFilter(c, n.faceUpMine))) return `All face-up monsters you control must be ${n.faceUpMine.race}, and you must control one.`; }
+    if (n.faceUpMine) { const ups = ((mine && mine.m1) || []).map(cardIn).filter((c) => exists(c) && !c.set); if (!ups.length || ups.some((c) => !matchesFilter(c, n.faceUpMine))) return `All face-up monsters you control must be ${n.faceUpMine.race || `"${n.faceUpMine.named}" monsters`}, and you must control one.`; }
     // Number 9: Dyson Sphere.
     if (n.foeAboveSelf) { const ms = liveMonsters(mine, theirs), own = card && ms.find((m) => m.side === 'mine' && sameCopy(m.card, card)); if (!own || !ms.some((m) => m.side === 'theirs' && !m.card.set && m.atk > own.atk)) return 'Your opponent must control a monster with higher ATK than this card to use this effect.'; }
     if (n.onField && ![mine, theirs].some((b) => ['m1', 'st'].some((row) => ((b && b[row]) || []).map(cardIn).some((c) => exists(c) && !c.set && matchesFilter(c, { names: [n.onField] }))))) return `"${n.onField}" must be face-up on the field to use this effect.`;

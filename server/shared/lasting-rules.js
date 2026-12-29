@@ -108,6 +108,9 @@ const READERS = [
     const races = m[1].split(/, or |, | or /).map((r) => r.replace(/-Type$/, '').trim()).filter(Boolean);
     return races.length ? { kind: 'piercing', filter: { anyOf: races.map((race) => ({ race })) }, who: 'own', words: `${m[1]} monsters` } : null;
   }],
+  // Cross-Sword Beetle, Lion Alligator: "While you control an Insect monster (other than this card), if an Insect monster you control attacks ..."
+  // (itself included, as long as there is another one).
+  [/^While you control an? ([A-Z][a-z]+)-Type monster ?(?:\(other than this card\))? ?, if an? \1-Type monster you control attacks a Defense Position monster, inflict piercing battle damage to your opponent$/, (m) => ({ kind: 'piercing', filter: { race: m[1] }, who: 'own', words: `${m[1]} monsters`, needsOther: m[1] })],
   // Spiral Spear Strike.
   [/^If ((?:"[^"]+"(?:, or |, | or )?)+) you control attacks a Defense Position monster, inflict piercing battle damage to your opponent$/i, (m) => ({ kind: 'piercing', filter: { names: [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]) }, who: 'own', words: m[1] })],
   // Geartown: "Both players can Normal Summon "Ancient Gear" monsters for 1 less Tribute."
@@ -352,7 +355,7 @@ export const setsFaceUp = (room) => activeLastingRules(room).some((r) => r.kind 
 
 // Does a lasting rule give this attacker piercing damage? boards: [attacker's, defender's].
 export function lastingPiercing(attacker, boards) {
-  const r = activeLastingRules(boards).find((x) => x.kind === 'piercing' && reaches(x, attacker, 0));
+  const r = activeLastingRules(boards).find((x) => x.kind === 'piercing' && reaches(x, attacker, 0) && (!x.needsOther || ((boards[0] && boards[0].m1) || []).map((z) => (z && z.card ? z.card : z)).filter((c) => c && c.exists && !c.set && c.race === x.needsOther).length > 1));
   return r ? r.source.name : null;
 }
 

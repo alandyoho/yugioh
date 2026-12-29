@@ -104,6 +104,18 @@ const COVERS = {
   'Master Monk': [/^This card can attack twice during the same turn/i],
   'Eagle Eye': [NO_TRAPS],
   'Invasion of Flames': [NO_TRAPS], 'Tactical Espionage Expert': [NO_TRAPS], 'Creeping Doom Manta': [NO_TRAPS],
+  'Arcane Archer of the Forest': [/^While there is a Plant-Type monster on your side of the field, this card cannot be attacked/i],
+  'Heliosphere Dragon': [/^While your opponent has 4 or less cards in their hand and this card is the only monster you control/i],
+  'Swords of Burning Light': [/^While you control no monsters, monsters your opponent controls cannot declare attacks/i],
+  'Attraffic Control': [/^If your opponent controls 3 or more monsters, they cannot declare an attack/i],
+  Zerozerock: [/^Your opponent cannot target face-up Attack Position monsters with 0 ATK for attacks/i],
+  'Valkyrian Knight': [/^Monsters your opponent controls cannot target face-up Warrior-Type monsters for attacks, except/i],
+  'Emissary of the Oasis': [/^While a face-up Level 3 or lower Normal Monster is on your side of the field, your opponent cannot select this card/i],
+  'Elemental HERO Poison Rose': [/^Your opponent can only target "Elemental HERO Poison Rose" for attacks/i],
+  'Naturia Mosquito': [/^While you control another face-up "Naturia" monster\(?s?\)?, your opponent cannot select this card/i],
+  'Alien Psychic': [/^Monsters with A-Counters cannot declare an attack/i],
+  'Morphtronic Magnen': [/^(?:● )?While in Defense Position: Your opponent cannot select another monster/i, /^(?:● )?While in Attack Position: If your opponent controls a face-up monster, this card can only select/i],
+  'Dragunity Brandistock': [/^While this card is equipped to a monster, that monster can attack twice/i],
   'Reptilianne Naga': [/^The ATK of any monster that battles this card becomes 0 at the end of that Battle Phase/i],
 };
 export const isSimpleRuleSentence = (card, s) => ((card && Object.prototype.hasOwnProperty.call(COVERS, card.name) && COVERS[card.name]) || []).some((re) => re.test(String(s).trim()));
@@ -147,6 +159,12 @@ export function simpleAttackProblems(attacker, { mine, theirs, target, attackerI
   }
   if (!has(attacker, 'Ghostrick') && upOf(mine).some((c) => c.name === 'Ghostrick Museum')) out.push('Ghostrick Museum: your monsters other than "Ghostrick" monsters can\'t attack.');
   const parade = [mine, theirs].flatMap(upOf).find((c) => GHOSTRICK_FIELDS.includes(c.name));
+  // Who may not attack at all.
+  const foes = monstersOf(theirs), theirUps = upOf(theirs), handOf = (b) => ((b && b.hand) || []).filter(Boolean).length;
+  if (foes.length === 1 && up(foes[0]) && foes[0].name === 'Heliosphere Dragon' && handOf(mine) <= 4) out.push("Heliosphere Dragon: you can't attack while you have 4 or less cards in your hand and it's their only monster.");
+  if (!foes.length && theirUps.some((c) => c.name === 'Swords of Burning Light')) out.push("Swords of Burning Light: you can't attack while your opponent controls no monsters.");
+  if (monstersOf(mine).length >= 3 && theirUps.some((c) => c.name === 'Attraffic Control')) out.push("Attraffic Control: you can't attack while you control 3 or more monsters.");
+  if (attacker.aCounter && Number(attacker.counters) > 0 && [mine, theirs].flatMap(upOf).some((c) => c.name === 'Alien Psychic')) out.push("Alien Psychic: monsters with A-Counters can't attack.");
   if (!target) return out;
   if (target.set && parade) out.push(`${parade.name}: face-down monsters can't be attacked.`);
   if (target.set && upOf(theirs).some((c) => c.name === 'Hieracosphinx')) out.push("Hieracosphinx: your opponent's face-down monsters can't be attacked.");
@@ -156,7 +174,20 @@ export function simpleAttackProblems(attacker, { mine, theirs, target, attackerI
   if (target.name !== 'Oshaleon' && monstersOf(theirs).some((c) => up(c) && c.name === 'Oshaleon' && !c.defensePosition)) out.push('Oshaleon: no other monster can be attacked.');
   if (target.name !== 'Gentlemander' && ups.some((c) => c.name === 'Gentlemander')) out.push('Gentlemander: no other monster can be attacked.');
   if (target.name !== 'Marshmallon' && ups.some((c) => c.name === 'Marshmallon Glasses') && monstersOf(theirs).some((c) => c.name === 'Marshmallon')) out.push('Marshmallon Glasses: only "Marshmallon" can be attacked.');
+  // The only monster that may be attacked while it's there.
+  const lure = monstersOf(theirs).find((c) => up(c) && (c.name === 'Elemental HERO Poison Rose' || (c.name === 'Morphtronic Magnen' && c.defensePosition)));
+  if (lure && target.name !== lure.name) out.push(`${lure.name}: no other monster can be attacked.`);
+  if (up(attacker) && attacker.name === 'Morphtronic Magnen' && !attacker.defensePosition) {
+    const seen = monstersOf(theirs).filter((c) => !c.set);
+    if (seen.length && (target.set || atkOf(target) < Math.max(...seen.map(atkOf)))) out.push("Morphtronic Magnen can only attack your opponent's face-up monster with the highest ATK.");
+  }
   if (!target.set) {
+    const besides = (test) => monstersOf(theirs).some((c) => !c.set && !sameCopy(c, target) && test(c));
+    if (!target.defensePosition && atkOf(target) === 0 && ups.some((c) => c.name === 'Zerozerock')) out.push("Zerozerock: Attack Position monsters with 0 ATK can't be attacked.");
+    if (target.race === 'Warrior' && target.name !== 'Valkyrian Knight' && ups.some((c) => c.name === 'Valkyrian Knight')) out.push("Valkyrian Knight: your opponent's other Warrior monsters can't be attacked.");
+    if (up(target) && target.name === 'Arcane Archer of the Forest' && besides((c) => c.race === 'Plant')) out.push("Arcane Archer of the Forest can't be attacked while there is a Plant monster with it.");
+    if (up(target) && target.name === 'Naturia Mosquito' && another(theirs, target, 'Naturia')) out.push("Naturia Mosquito can't be attacked while there is another \"Naturia\" monster with it.");
+    if (up(target) && target.name === 'Emissary of the Oasis' && besides((c) => /normal/i.test(c.frameType || '') && levelOf(c) > 0 && levelOf(c) <= 3)) out.push("Emissary of the Oasis can't be attacked while there is a Level 3 or lower Normal Monster with it.");
     const guard = (name, part) => { if (target.name !== name && has(target, part) && ups.some((c) => c.name === name)) out.push(`${name}: your opponent's other "${part}" monsters can't be attacked.`); };
     guard('Vilepawn Archfiend', 'Archfiend');
     if (target.race === 'Thunder' && target.name !== 'Batteryman D' && ups.some((c) => c.name === 'Batteryman D')) out.push("Batteryman D: your opponent's other Thunder monsters can't be attacked.");
@@ -190,6 +221,7 @@ export function simpleDirect(attacker, { own, other } = {}) {
 
 export function simpleTwice(card, own, other) {
   if (!up(card)) return false;
+  if ([own, other].some((b) => upOf(b).some((c) => c.name === 'Dragunity Brandistock' && c.equippedTo && sameCopy(c.equippedTo, card)))) return true;
   if (card.name === 'Master Monk') return true;
   if (card.name === 'Morphtronic Boomboxen') return !card.defensePosition;
   if (card.name === 'Gladiator Beast Dimacari') return !!card.specialSummoned && has(card.summonedBy || {}, 'Gladiator Beast');

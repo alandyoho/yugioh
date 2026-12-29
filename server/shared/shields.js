@@ -38,6 +38,7 @@ const effect = (x) => x.cause === 'effect';
 const both = () => true;
 // On the card itself.
 const SELF = {
+  'Infernity Guardian': (c, x) => !((x.own && x.own.hand) || []).filter(Boolean).length,
   'Clock Resonator': (c, x) => c.defensePosition && times(1)(c, x),
   "Battlin' Boxer Headgeared": (c, x) => battle(x) && !c.defensePosition && times(1)(c, x),
   'Shield Wing': (c, x) => battle(x) && times(2)(c, x),
@@ -125,6 +126,7 @@ const OWN = {
   'Life Stream Dragon': { cost: ({ b, name }) => { const c = inPile(b, 'graveyard', (y) => /Spell/.test(y.type || '') && y.race === 'Equip'); return c && { ops: [{ op: 'pile', board: name, pile: 'graveyard', id: c.id, to: 'banishedZone' }], what: `${c.name} was banished from the graveyard` }; } },
   'Archfiend Giant': { cause: 'effect', cost: ({ b, name, card, at }) => ((Number(b.lifePoints) || 0) > 500 && !card.giantUsed ? { ops: [{ op: 'lp', board: name, amount: -500 }, { op: 'mark', board: name, index: at.index, id: card.id, set: { giantUsed: true } }], what: '500 LP was paid' } : null) },
   'Hieratic Dragon of Asar': { cost: ({ b, name, at }) => { const o = others(b, at, (y) => !y.set && has(y, 'Hieratic')); return o && { ops: [{ op: 'field', board: name, row: 'm1', index: o.index, id: o.c.id }], what: `${o.c.name} was Tributed` }; } },
+  'Morphtronic Slingen': { cost: ({ b, name, card, at }) => { const o = card.defensePosition && others(b, at, (y) => !y.set && has(y, 'Morphtronic')); return o ? { ops: [{ op: 'field', board: name, row: 'm1', index: o.index, id: o.c.id, destroyed: true }], what: `${o.c.name} was destroyed` } : null; } },
   'Earthbound Immortal Cusillu': { cause: 'battle', cost: ({ b, name, foe, at }) => { const o = others(b, at, () => true); return o && { ops: [{ op: 'field', board: name, row: 'm1', index: o.index, id: o.c.id }, { op: 'lp', board: foe, half: true }], what: `${o.c.name} was Tributed and the opponent's LP was halved` }; } },
   'Number 66: Master Key Beetle': { cost: ({ boards, card }) => {
     for (const [name, b] of Object.entries(boards)) for (const row of ['m1', 'st']) { const index = rowOf(b, row).findIndex((c) => here(c) && isIt(card, c.keyedBy)); if (index >= 0) { const c = rowOf(b, row)[index]; return { ops: [{ op: 'field', board: name, row, index, id: c.id }], what: `${c.name} was sent to the graveyard` }; } }
@@ -214,6 +216,8 @@ export function applyClearWater(next) {
 
 // ---- the coverage report ----
 const COVERS = {
+  'Infernity Guardian': [/^While you have no cards in your hand, this face-up card cannot be destroyed/i],
+  'Morphtronic Slingen': [/^(?:● )?While in Defense Position: If this card would be destroyed, you can destroy another/i],
   'Clock Resonator': [/^Once per turn, this face-up Defense Position card/i],
   "Battlin' Boxer Headgeared": [/^Once per turn, this face-up Attack Position card/i],
   'Shield Wing': [/^Twice per turn, this card cannot be destroyed by battle/i],
