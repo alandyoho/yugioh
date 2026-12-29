@@ -219,3 +219,28 @@ Object.assign(STAT_RULES, {
   'Dweller in the Depths': { covers: [/^Gains 300 ATK for each Continuous Spell in your Spell & Trap Zone/i], change: ({ isSelf, own }) => (isSelf ? atk(300 * backrow(own).filter((x) => !x.set && /Spell/.test(x.type || '') && x.race === 'Continuous').length) : null) },
   'Wodan the Resident of the Forest': { covers: [/^Increase this card's ATK by 100 points for every Plant-Type monster/i], change: ({ isSelf, own, foe }) => (isSelf ? atk(100 * faceUps(own, foe).filter(isPlant).length) : null) },
 });
+
+// Extra Deck monsters. materialsUsed: what it was Summoned with, each with its original ATK.
+const usedAtk = (c, test = () => true) => c.materialsUsed.filter((x) => x && test(x)).reduce((n, x) => n + Math.max(0, Number(x.atk) || 0), 0);
+const knowsAtk = (c) => Array.isArray(c.materialsUsed) && c.materialsUsed.every((x) => x && x.atk != null);
+const sumOfMaterials = ({ isSelf, c, base }) => (isSelf && knowsAtk(c) ? { atk: usedAtk(c) - base.atk, def: usedAtk(c) - base.def } : null);
+Object.assign(STAT_RULES, {
+  'Chimeratech Fortress Dragon': { covers: [/^The original ATK of this card becomes 1000 x the number of Fusion Materials/i], change: ({ isSelf, c, base }) => (isSelf && Array.isArray(c.materialsUsed) ? atk(1000 * c.materialsUsed.length - base.atk) : null) },
+  'Armityle the Chaos Phantasm': { covers: [/^Gains 10,000 ATK during your turn only/i], change: ({ isSelf, room, own }) => (isSelf && room.duel && room.duel.turnPlayer && room.duel.turnPlayer === (own === room.hostBoard ? room.host : room.opponent) ? atk(10000) : null) },
+  'Cyberdark Dragon': { covers: [/^This card gains ATK equal to the equipped card's ATK/i], change: ({ isSelf, own, foe, m }) => (isSelf ? atk(heldAtk(own, foe, m)) : null) },
+  'Elemental HERO Air Neos': { covers: [/^While your Life Points are lower than your opponent's, this card gains ATK equal to the difference/i], change: ({ isSelf, own, foe }) => (isSelf && lp(own) < lp(foe) ? atk(lp(foe) - lp(own)) : null) },
+  'Elemental HERO Neos Knight': { covers: [/^Gains ATK equal to half the original ATK of the Warrior Fusion Material used/i], change: ({ isSelf, c }) => {
+    if (!isSelf || !knowsAtk(c)) return null;
+    const other = c.materialsUsed.find((x) => x.name !== 'Elemental HERO Neos');
+    return other ? atk(Math.floor(Math.max(0, Number(other.atk) || 0) / 2)) : null;
+  } },
+  'Jurrac Velphito': { covers: [/^This card's ATK and DEF are equal to the total original ATK of the Synchro Material Monsters/i], change: sumOfMaterials },
+  'UFOroid Fighter': { covers: [/^The original ATK and DEF of this card become equal to the combined original ATK of the 2 Fusion Material/i], change: sumOfMaterials },
+  Giganticastle: { covers: [/^This card gains 200 ATK and DEF for each non-Tuner Synchro Material Monster/i], change: ({ isSelf, c }) => (isSelf && Array.isArray(c.materialsUsed) ? both(200 * Math.max(0, c.materialsUsed.length - 1)) : null) },
+  'Dragunity Knight - Barcha': { covers: [/^This card gains 300 ATK for each "Dragunity" card equipped to this card/i], change: ({ isSelf, own, foe, m }) => (isSelf ? atk(300 * [...backrow(own), ...backrow(foe)].filter((x) => !x.set && x.equippedTo && sameCopy(x.equippedTo, m) && named(x, 'Dragunity')).length) : null) },
+});
+Object.assign(BATTLE_RULES, {
+  'Blackwing Armed Wing': { covers: [/^If this card attacks a Defense Position monster, it gains 500 ATK during the Damage Step only/i], change: ({ isSelf, attacking, foe }) => (isSelf && attacking && foe && (foe.defensePosition || foe.set) ? atk(500) : null) },
+  'Super Roboyarou': { covers: [/^In addition, increase the ATK of this monster by 1000 points during the Damage Step/i], change: ({ isSelf, foe }) => (isSelf && foe ? atk(1000) : null) },
+  'Super Robolady': { covers: [/^In addition, increase the ATK of this monster by 1000 points during the Damage Step/i], change: ({ isSelf, attacking, foe }) => (isSelf && attacking && !foe ? atk(1000) : null) },
+});

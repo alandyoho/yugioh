@@ -237,7 +237,7 @@ async function answerSummon(pending) {
   const discard = option.entry.discard ? lowest(summonDiscardOptions(latest.guestBoard, option.entry, option.card)) : null;
   const paid = paySummonResponse({ option, responder: structuredClone(latest.guestBoard), discard, tribute: tributeFor(option) });
   const fields = { 'duel.pendingSummon': null, 'duel.pendingActivation': summonLink({ option, by: BOT, board: 'guestBoard', pending, turn: latest.duel.turn }) };
-  for (const key of ['st', 'm1', 'graveyard', 'lifePoints', 'hand']) fields[`guestBoard.${key}`] = paid[key];
+  for (const key of ['st', 'm1', 'graveyard', 'banishedZone', 'lifePoints', 'hand']) fields[`guestBoard.${key}`] = paid[key];
   log(`Responded with ${option.card.name}.`);
   return patch(fields);
 }

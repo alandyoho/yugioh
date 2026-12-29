@@ -86,7 +86,8 @@ export function xyzOnXyzProblem(target, alt, { phase } = {}) {
 // above cards you control into the Deck." (the Neos Fusions, the Gladiator Beast Fusions). No
 // Polymerization: the materials named on its first line leave your field and it is Special
 // Summoned. { how: 'banish' | 'deck', parts: [{ name } | { archetype, n }] }, or null.
-const CONTACT = /Must (?:first )?be Special Summoned \(from your Extra Deck\) by (banishing|shuffling) the above cards you control(?: into the Deck)?\./i;
+// The old wording: "This card can only be Special Summoned from your Extra Deck(,) by returning the above cards you control to the Deck."
+export const CONTACT = /(?:Must (?:first )?be Special Summoned \(from your Extra Deck\)|This card can only be Special Summoned from your Extra Deck,?) by (banishing|shuffling|returning) the above cards you control(?: (?:in)?to the Deck)?\./i;
 export function contactFusion(card) {
   if (!card || !/Fusion/.test(card.type || '')) return null;
   const m = String(card.desc || '').match(CONTACT);
@@ -110,7 +111,7 @@ export function contactMaterials(card, board) {
   const taken = new Set();
   const picks = [];
   for (const p of cf.parts.filter((x) => x.name)) {
-    const hit = mons.find(({ c, i }) => !taken.has(i) && !c.set && c.name === p.name);
+    const hit = mons.find(({ c, i }) => !taken.has(i) && !c.set && String(c.name).toLowerCase() === p.name.toLowerCase()); // "Elemental Hero Neos" on Air Neos
     if (!hit) return { missing: `"${p.name}"` };
     taken.add(hit.i); picks.push(hit.i);
   }

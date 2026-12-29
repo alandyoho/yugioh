@@ -33,6 +33,11 @@ const GHOSTRICK_FIELDS = ['Ghostrick Parade', 'Ghostrick Museum'];
 export const NO_TRAPS = /When this card is Normal Summoned successfully[,:] no Trap Cards can be activated/i;
 // The sentences each rule stands for.
 const COVERS = {
+  "Alligator's Sword Dragon": [/^This card can attack your opponent directly if the only face-up monsters they control are EARTH, WATER, or FIRE/i],
+  'Elemental HERO Mariner': [/^While you have any face-down card\(s\) in your Spell & Trap Card Zones, this card can attack your opponent directly/i],
+  'Elemental HERO Neos Knight': [/^Can make a second attack during each Battle Phase/i],
+  'Fiend Skull Dragon': [/^Negate the effects of Flip Effect Monsters/i],
+  'Superalloy Beast Raptinus': [/^All Gemini Monsters on the field are treated as Effect Monsters, and gain their effects/i],
   'Jurrac Titano': [/^Cannot be targeted by Trap or monster effects/i],
   'Vylon Segment': [/^It cannot be targeted by the opponent's monster effects or Trap effects/i],
   'Morphtronic Cameran': [/^(?:● )?While in Defense Position: "Morphtronic" monsters on the field cannot be targeted by effects/i],
@@ -269,6 +274,8 @@ export function simpleAttackProblems(attacker, { mine, theirs, target, attackerI
 export function simpleDirect(attacker, { own, other } = {}) {
   if (!attacker || !other) return false;
   const foes = monstersOf(other);
+  if (up(attacker) && attacker.name === "Alligator's Sword Dragon") { const seen = foes.filter((c) => !c.set); return seen.length > 0 && seen.every((c) => ['EARTH', 'WATER', 'FIRE'].includes(c.attribute)); }
+  if (up(attacker) && attacker.name === 'Elemental HERO Mariner' && rowOf(own, 'st').some((c, i) => i >= 1 && i <= 5 && here(c) && c.set)) return true;
   if (up(attacker) && ['Black Tyranno', 'Rocket Jumper'].includes(attacker.name)) return foes.length > 0 && foes.every((c) => c.set || c.defensePosition) && !rowOf(other, 'st').some(here);
   if (up(attacker) && attacker.name === 'Dewdark of the Ice Barrier' && monstersOf(own).filter((c) => !c.set).every((c) => levelOf(c) > 0 && levelOf(c) <= 2)) return true;
   if (up(attacker) && attacker.name === 'Cyber Tutu' && foes.length > 0 && foes.every((c) => !c.set && atkOf(c) > atkOf(attacker))) return true;
@@ -345,5 +352,6 @@ export function simpleLockProblems(room, user, action) {
   if (traps) out.push(`${traps.source || 'A card'}: you can't activate ${traps.race ? `${traps.race} ` : ''}Trap Cards${traps.phase ? ' during this Battle Phase' : ' this turn'}.`);
   if (/Trap/.test(card.type || '') && !isMonster(card) && everyone.some((c) => c.name === 'Photon Cerberus' && c.summonedTurn === duel.turn && !c.specialSummoned)) out.push('Photon Cerberus was Normal Summoned this turn: neither player can activate Trap Cards.');
   if (isMonster(card) && action.effect && action.effect.trigger === 'flip' && BOARDS.some((b) => upOf(room[b]).some((c) => c.name === 'Royal Command'))) out.push("Royal Command: Flip monsters' effects can't be activated.");
+  if (isMonster(card) && action.effect && action.effect.trigger === 'flip' && BOARDS.some((b) => upOf(room[b]).some((c) => c.name === 'Fiend Skull Dragon'))) out.push("Fiend Skull Dragon negates Flip monsters' effects.");
   return out;
 }

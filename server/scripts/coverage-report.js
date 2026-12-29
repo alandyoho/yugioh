@@ -60,6 +60,7 @@ import { monstersOnlyAnswer, unanswerable, isResponseSentence, ACTIVATION_RESPON
 import { readActivationResponse, readSummonResponse } from '../shared/negation-reader.js';
 import { LOCKS } from '../shared/lockdown.js';
 import { isLastingSentence, lastingRulesOf, ownAttackCost } from '../shared/lasting-rules.js';
+import { NEGATE_BATTLED, NEGATE_BATTLED_TYPE } from '../shared/triggers.js';
 import { xyzOnXyz, contactFusion, isXyzOnXyzSentence } from '../shared/extra-summon.js';
 import { upkeepOf } from '../shared/upkeep.js';
 import { parseActions, describeStep, endPhaseReturn } from '../shared/card-actions.js';
@@ -394,7 +395,10 @@ export function coverageOf(card) {
     // Dandylion's Tokens (card.noTributeSummonTurn), Dragonecro, Ryu Senshi, Galaxy Knight (src/utils/tribute.js canSkipTributes).
     if (/^These Tokens cannot be Tributed for a Tribute Summon during the turn they are Special Summoned\.?$/i.test(s) && actions.effects.some((e) => e.steps.some((st) => st.noTributeSummonTurn))) return true;
     if (/^Monsters cannot be destroyed by battle with this card\.?$/i.test(s)) return true;
-    if (/^A Fusion Summon of this card can only be done with the above Fusion Materials\.?$/i.test(s)) return true;
+    if (/^A Fusion Summon of this (?:card|monster) can only be (?:done|conducted) with the above Fusion Material(?:s| Monsters)\.?$/i.test(s)) return true;
+    if (/^This card can only be Special Summoned from your Extra Deck/i.test(s) && contactFusion(card)) return true;
+    if (/^Must first be Fusion Summoned with the above Fusion Materials\.?$/i.test(s)) return true;
+    if (NEGATE_BATTLED.test(s) || NEGATE_BATTLED_TYPE.test(s) || BATTLE_LOCK.test(s) || ATTACK_LOCK.test(s) || TARGET_FRAGILE.test(s)) return true;
     if (/^If you control an? [A-Z]+ monster, you can Normal Summon this card without Tributing\.?$/.test(s)) return true; // Cyber Shark
     // Rider of the Storm Winds: a monster that equips itself (restrictions.js equipGivesPiercing).
     if (/^If a monster equipped with this card attacks a Defense Position monster, inflict piercing battle damage to your opponent\.?$/i.test(s)) return true;

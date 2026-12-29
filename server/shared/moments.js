@@ -158,7 +158,7 @@ const killedBy = (f, card, index) => { const a = f.finished; if (!a || a.direct)
 const LEAVE = new Map();
 function leaveSpec(t) {
   if (LEAVE.has(t)) return LEAVE.get(t);
-  let s = ` ${t.replace(/^it is destroyed and this card is sent/i, 'this card is destroyed and sent')} `;
+  let s = ` ${t.replace(/ \(either by battle or by card effect\)/i, '').replace(/^it is destroyed and this card is sent/i, 'this card is destroyed and sent')} `;
   // Core Blaster, Telekinetic Charging Cell: the monster goes, and this card with it.
   const withIt = s.match(/^ the equipped monster is (?:destroyed|removed from the field) and this card is sent to (?:the|your) (?:GY|Graveyard) $/i);
   if (withIt) { const out = { withHost: /destroyed/i.test(s) ? 'destroyed' : 'gone', fromField: true, zone: 'graveyard' }; LEAVE.set(t, out); return out; }

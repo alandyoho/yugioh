@@ -754,7 +754,7 @@ export const DEFENSE_AFTER_ATTACK = /If this card attacks, (?:it is changed|chan
 export const TO_ATTACK_WHEN_ATTACKED = /If this card is attacked, change it to Attack Position at the end of the Damage Step/i;
 // Gladiator Beast Nerokius: attacking or attacked, and monster effects as well.
 export const BATTLE_LOCK = /If this card attacks or is attacked, your opponent cannot activate cards or effects until the end of the Damage Step/i;
-export const ATTACK_LOCK = /If this card attacks, your opponent cannot activate (?:any )?Spell\/Trap Cards until the end of the Damage Step/i;
+export const ATTACK_LOCK = /If this card attacks, your opponent cannot activate (?:any )?Spell(?:\/| or )Trap Cards until the end of the Damage Step/i;
 export function applyDependsRule(previous, next) {
   if (!previous || !next || !next.duel || next.duel.result) return next;
   const faceUpNamed = (doc, name) => BOARDS.some((b) => [...((doc[b] && doc[b].st) || []), ...((doc[b] && doc[b].m1) || [])].some((slot) => { const c = cardIn(slot); return isFaceUp(c) && c.name === name; }));

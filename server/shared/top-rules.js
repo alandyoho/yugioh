@@ -12,6 +12,7 @@ import { untilLive } from './stats.js';
 import { sameCopy, uidOf, copyKey, isIt, hasIt, sameAttack } from './copies.js';
 import { simpleTwice } from './simple-rules.js';
 import { vacant } from './blocked-zones.js';
+import { laterTurn } from './later.js';
 import { applyStep, matchesFilter, levelOf } from './card-actions.js';
 
 const BOARDS = ['hostBoard', 'guestBoard'];
@@ -469,6 +470,21 @@ export function applyTopRules(previous, next, writer) {
     if (x.row !== 'm1') continue;
     const twice = simpleTwice(x.c, out[x.board], out[other(x.board)]);
     if (twice !== !!x.c.twiceNow) out = setSlot(out, x.board, 'm1', x.index, { ...x.c, twiceNow: twice || null });
+  }
+  // Paradox Fusion: the monster banished for it returns during its player's 2nd End Phase (later.js).
+  for (const board of BOARDS) {
+    const back = (out[board].banishedZone || []).filter((c) => c && c.comesBackBy);
+    if (!back.length) continue;
+    const user = userOf(out, board), nth = duel.turnPlayer === user && duel.phase !== 'end' ? 1 : 2;
+    const entries = back.map((c) => ({ user, turn: laterTurn(duel, user, { whose: 'mine', nth }), at: 'end', kind: 'toField', ids: [copyKey(c)], source: c.comesBackBy }));
+    out = { ...out, [board]: { ...out[board], banishedZone: out[board].banishedZone.map((c) => { if (!c || !c.comesBackBy) return c; const { comesBackBy, ...rest } = c; return rest; }) }, duel: { ...out.duel, later: [...(out.duel.later || []), ...entries] } };
+  }
+  // Superalloy Beast Raptinus: every face-up Gemini monster has its effects while it's there.
+  const raptinus = BOARDS.flatMap((b) => fieldOf(out, b)).some((x) => x.row === 'm1' && up(x.c) && !x.c.negated && x.c.name === 'Superalloy Beast Raptinus');
+  for (const x of BOARDS.flatMap((b) => fieldOf(out, b))) {
+    if (x.row !== 'm1' || !/Gemini/.test(x.c.type || '')) continue;
+    const by = raptinus && !x.c.set;
+    if (by !== !!x.c.geminiBy) out = setSlot(out, x.board, 'm1', x.index, { ...x.c, geminiBy: by || null });
   }
   if (battle) out = simpleAfterBattle(previous, out, battle, say);
   for (const x of BOARDS.flatMap((b) => fieldOf(out, b))) {

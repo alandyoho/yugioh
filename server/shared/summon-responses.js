@@ -40,6 +40,8 @@ export const SUMMON_RESPONSES = {
   'Deep Dark Trap Hole': { how: ['special'], minLevel: 5, effectOnly: true, destroy: 'summoned', banish: true, banishOnly: true },
   'Eatgaboon': { how: ['normal', 'flip'], maxAtk: 500, destroy: 'summoned' },
   'House of Adhesive Tape': { how: ['normal', 'flip'], maxDef: 500, destroy: 'summoned' },
+  // Banishes a face-up Fusion Monster, which comes back later (card.comesBackBy, top-rules.js).
+  'Paradox Fusion': { how: ['special'], negate: true, destroy: 'summoned', tribute: { filter: { kind: 'monster', frame: 'fusion' }, to: 'banished' } },
   // Face-up, it stays, and either player can use it (eitherPlayer: the other player's too).
   'Royal Oppression': { how: ['special'], pay: 800, negate: true, destroy: 'summoned', faceUp: true, eitherPlayer: true },
   // A face-up monster sent to the graveyard (monster: true), only against exactly 1 monster.
@@ -54,7 +56,7 @@ export function describeSummonResponse(entry) {
   const parts = [];
   if (entry.pay) parts.push(entry.pay === 'half' ? 'pay half your LP' : `pay ${entry.pay} LP`);
   if (entry.discard) parts.push('discard 1 card');
-  if (entry.tribute) parts.push('Tribute 1 monster');
+  if (entry.tribute) parts.push(entry.tribute.to === 'banished' ? 'banish 1 face-up Fusion Monster you control' : 'Tribute 1 monster');
   if (entry.detach) parts.push(`detach ${entry.detach} material${entry.detach === 1 ? '' : 's'}`);
   else if (entry.monster && !entry.stays) parts.push('send this card to the graveyard');
   if (entry.judged) parts.push(`(only ${entry.judged})`);
@@ -99,7 +101,7 @@ export const summonFits = (entry, s) => entry.how.includes(s.how) && (!entry.min
   && (!entry.minLevel || (s.level || 0) >= entry.minLevel) && (!entry.attributes || entry.attributes.includes(s.attribute));
 const monstersOf = (board) => SLOTS.map((i) => ({ i, c: cardIn((board.m1 || [])[i]) })).filter(({ c }) => exists(c));
 // The card is in the hand, so a monster on the field with its name is another copy and can be Tributed.
-export const summonTributeOptions = (board, entry, self) => (entry && entry.tribute ? monstersOf(board).filter(({ c }) => matchesFilter(c, entry.tribute.filter)).map(({ i, c }) => ({ index: i, card: c })) : []);
+export const summonTributeOptions = (board, entry, self) => (entry && entry.tribute ? monstersOf(board).filter(({ c }) => !(entry.tribute.to === 'banished' && c.set) && matchesFilter(c, entry.tribute.filter)).map(({ i, c }) => ({ index: i, card: c })) : []);
 export const summonDiscardOptions = (board, entry, self) => (entry && entry.discard ? (board.hand || []).map((c, i) => ({ c, i })).filter(({ c, i }) => c && (!self || i !== (board.hand || []).findIndex((x) => x && sameCopy(x, self))) && (!entry.discardFilter || matchesFilter(c, entry.discardFilter))).map(({ i, c }) => ({ index: i, card: c })) : []);
 const payable = (board, entry, card) => (!entry.pay || entry.pay === 'half' || (Number(board.lifePoints) || 0) > entry.pay)
   && (!entry.tribute || summonTributeOptions(board, entry, card).length) && (!entry.discard || summonDiscardOptions(board, entry, card).length);
@@ -193,7 +195,7 @@ export function paySummonResponse({ option, responder, discard, tribute }) {
     if (entry.tribute) {
       const opts = summonTributeOptions(r, entry, card);
       const pick = opts.find((o) => isIt(o.card, copyKey(tribute) ?? tribute)) || opts[0];
-      if (pick) { r.m1[pick.index] = emptySlot(); for (const m of pick.card.xyzMaterials || []) r.graveyard.push(strip(m)); if (!pick.card.isToken) r.graveyard.push(strip(pick.card)); }
+      if (pick) { r.m1[pick.index] = emptySlot(); for (const m of pick.card.xyzMaterials || []) r.graveyard.push(strip(m)); if (!pick.card.isToken) { if (entry.tribute.to === 'banished') r.banishedZone.push({ ...strip(pick.card), comesBackBy: card.name }); else r.graveyard.push(strip(pick.card)); } }
     }
     if (entry.discard) {
       const opts = summonDiscardOptions(r, entry, card);
