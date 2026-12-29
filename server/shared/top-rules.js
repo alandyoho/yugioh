@@ -51,8 +51,10 @@ export const SPIRIT_MESSAGES = ['Spirit Message "I"', 'Spirit Message "N"', 'Spi
 // The next Spirit Message for a side: the first one it doesn't have face-up, once those before it are.
 export const nextSpiritMessage = (board) => SPIRIT_MESSAGES.find((n) => !((board && board.st) || []).some((s) => { const c = on(s); return c && !c.set && c.name === n; })) || null;
 
+const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'Left Arm of the Forbidden One', 'Right Leg of the Forbidden One', 'Left Leg of the Forbidden One'];
 // The sentences each of these cards' rules stand for.
 const COVERS = {
+  'Exodia Necross': [/^Destroy this card unless all 5 of these cards are in your (?:GY|Graveyard)/i],
   'Burning Land': [/^During each player's Standby Phase: The turn player takes 500 damage/i],
   'Dark Zebra': [/^If this is the only Monster Card in your control during your Standby Phase, it is changed to Defense Position/i, /^You cannot change the position of this card during the same turn/i],
   'Destiny HERO - Dogma': [/^Once per turn, if you still control this face-up card during your opponent's next Standby Phase after you Special Summoned it this way: Halve/i],
@@ -85,7 +87,24 @@ export const GOES_WITH = /Destroy this card when "([^"]+)" leaves the field/i;
 export const ONLY_WHILE = /Activate only while "([^"]+)" is (?:face-up )?on the field/i;
 export const NON_ATTRIBUTE = /If there is a non-(LIGHT|DARK|EARTH|WATER|FIRE|WIND) monster on your side of the field, destroy this face-up card/i;
 export const LEVEL_OF_TOKENS = /This card's Level is increased by the total Levels of all "([^"]+?)s?" you control/i;
-const SHARED = [ONE_ON_FIELD, GOES_WITH, ONLY_WHILE, NON_ATTRIBUTE, LEVEL_OF_TOKENS];
+// The Guardians: "Cannot be Summoned unless you control a "Gravity Axe - Grarl"."
+export const SUMMON_NEEDS = /^(?:This card )?(?:C|c)annot be Summoned unless you control an? (?:face-up )?"([^"]+)"/im;
+// The Spirit Messages: only Destiny Board puts them on the field.
+export const PLACED_ONLY = /This card can only be placed on the field by the effect of "(Destiny Board)"/i;
+// The Karakuri: "When this (Attack Position) card is selected as an attack target, change it to Defense
+// Position / change its battle position"; Scrap Goblin: "If this Defense Position card is selected as an attack
+// target, destroy this card at the end of the Battle Phase."
+export const TURNS_WHEN_ATTACKED = /When this (?:face-up )?Attack Position card is selected as an attack target, change it to Defense Position/i;
+export const CHANGES_WHEN_ATTACKED = /When this (?:face-up )?card is selected as an attack target, change its battle position/i;
+export const LOST_WHEN_ATTACKED = /If this Defense Position card is selected as an attack target, destroy this card at the end of the Battle Phase/i;
+// "If there is no (face-up) Field Spell on the field, destroy this card", "If "The Sanctuary in the Sky" is not on the field, destroy this card".
+export const NEEDS_FIELD_SPELL = /If there is no (?:face-up )?Field Spell(?: Card)? on the field, destroy this card/i;
+export const NEEDS_ON_FIELD = /If ("[^"]+") is not (?:face-up )?on the field, destroy this card/i;
+// Hidden Temples of Necrovalley.
+export const NEEDS_EITHER = /If either a "([^"]+)" monster or "([^"]+)" is not on the field, destroy this card/i;
+// Mind on Air, Ceremonial Bell: the duel screen shows that hand without asking.
+export const HAND_SHOWN = /Your opponent must (?:keep|play with) their hand revealed|Both players must keep their hands revealed/i;
+const SHARED = [HAND_SHOWN, SUMMON_NEEDS, PLACED_ONLY, TURNS_WHEN_ATTACKED, CHANGES_WHEN_ATTACKED, LOST_WHEN_ATTACKED, NEEDS_FIELD_SPELL, NEEDS_ON_FIELD, NEEDS_EITHER, ONE_ON_FIELD, GOES_WITH, ONLY_WHILE, NON_ATTRIBUTE, LEVEL_OF_TOKENS];
 export const hasTopRule = (card) => !!card && (SHARED.some((re) => re.test(card.desc || '')) || Object.prototype.hasOwnProperty.call(COVERS, card.name) || SKIPS_BATTLE.test(card.desc || '') || EQUIPS_DESTROYED.test(card.desc || ''));
 export const isTopRuleSentence = (card, s) => SHARED.some((re) => re.test(s)) || ((card && COVERS[card.name]) || []).some((re) => re.test(s)) || SKIPS_BATTLE.test(s) || EQUIPS_DESTROYED.test(s);
 
@@ -108,6 +127,10 @@ export function topLockProblems(room, user, action) {
     const one = String(card.desc || '').match(ONE_ON_FIELD);
     if (one && BOARDS.some((b) => fieldOf(room, b).some((x) => x.row === 'm1' && !x.c.set && String(x.c.name || '').includes(one[1])))) out.push(`There can only be 1 face-up "${one[1]}" monster on the field.`);
   }
+  const placed = !isMonster(card) && !onField && ['activate', 'set'].includes(action.kind) && String(card.desc || '').match(PLACED_ONLY);
+  if (placed) out.push(`${card.name} can only be placed on the field by "${placed[1]}".`);
+  const guardian = ['normal', 'special'].includes(action.kind) && !onField && String(card.desc || '').match(SUMMON_NEEDS);
+  if (guardian && !fieldOf(room, board).some((x) => !x.c.set && matchesFilter(x.c, { names: [guardian[1]] }))) out.push(`${card.name} can't be Summoned unless you control "${guardian[1]}".`);
   // Kaiser Colosseum: no more monsters than its controller has.
   if (['normal', 'special', 'set'].includes(action.kind) && isMonster(card) && !onField) {
     for (const x of upNamed(room, 'Kaiser Colosseum').filter((y) => y.board !== board)) {
@@ -190,6 +213,14 @@ export function applyTopEvents(previous, next, writer) {
     const at = board && fieldOf(out, board).find((x) => x.row === 'm1' && x.c.id === pa.attackerId && (pa.attackerIndex == null || x.index === pa.attackerIndex));
     const walls = at ? upNamed(out, 'Mirror Wall').filter((x) => x.board !== board && !(at.c.mirrorWalls || []).includes(x.c.id)).map((x) => x.c.id) : [];
     if (at) out = setSlot(out, board, 'm1', at.index, { ...at.c, attackedTurn: duel.turn });
+    // The Karakuri and Scrap Goblin, chosen as the attack's target.
+    const foe = board && other(board);
+    const hit = foe && pa.targetId != null ? fieldOf(out, foe).find((x) => x.row === 'm1' && x.c.id === pa.targetId && (pa.targetIndex == null || x.index === pa.targetIndex)) : null;
+    if (hit && up(hit.c)) {
+      const d = String(hit.c.desc || '');
+      if ((TURNS_WHEN_ATTACKED.test(d) && !hit.c.defensePosition) || CHANGES_WHEN_ATTACKED.test(d)) out = setSlot(out, foe, 'm1', hit.index, { ...hit.c, defensePosition: !hit.c.defensePosition });
+      else if (LOST_WHEN_ATTACKED.test(d) && hit.c.defensePosition) out = setSlot(out, foe, 'm1', hit.index, { ...hit.c, lostAfterBattle: duel.turn });
+    }
     if (walls.length) out = setSlot(out, board, 'm1', at.index, { ...at.c, attackedTurn: duel.turn, mirrorWalls: [...(at.c.mirrorWalls || []), ...walls] });
   }
   return out;
@@ -370,6 +401,10 @@ export function applyTopRules(previous, next, writer) {
     }
   }
   out = applyGarden(previous, out, say);
+  // Scrap Goblin: attacked in Defense Position this Battle Phase.
+  if (was.phase === 'battle' && (duel.phase !== 'battle' || duel.turn !== was.turn)) {
+    for (const x of BOARDS.flatMap((b) => fieldOf(out, b)).filter((y) => y.c.lostAfterBattle)) { out = toGrave(out, x, { destroyed: true }); say(`${x.c.name} was destroyed at the end of the Battle Phase.`); }
+  }
   // Magical Hats: the cards from the Deck go at the end of the Battle Phase.
   if (was.phase === 'battle' && (duel.phase !== 'battle' || duel.turn !== was.turn)) {
     const hats = BOARDS.flatMap((b) => fieldOf(out, b)).filter((x) => x.c.magicHat);
@@ -412,6 +447,11 @@ function applyShared(previous, room, { starts, say }) {
     // Tornado Wall: gone when "Umi" is.
     const goes = text.match(GOES_WITH);
     if (goes && anyUp(previous, goes[1]) && !anyUp(out, goes[1])) { out = toGrave(out, x, { destroyed: true }); say(`${x.c.name} was destroyed: "${goes[1]}" left the field.`); continue; }
+    // The Earthbound Immortals and Malefics without a Field Spell, Zeradias without its card, Hidden Temples.
+    const why = NEEDS_FIELD_SPELL.test(text) && !BOARDS.some((b) => fieldOf(out, b).some((y) => !y.c.set && /Spell/.test(y.c.type || '') && y.c.race === 'Field')) ? 'there is no Field Spell on the field'
+      : text.match(NEEDS_ON_FIELD) && !anyUp(out, text.match(NEEDS_ON_FIELD)[1].slice(1, -1)) ? `${text.match(NEEDS_ON_FIELD)[1]} is not on the field`
+        : text.match(NEEDS_EITHER) && !(anyUp(out, text.match(NEEDS_EITHER)[2]) && BOARDS.some((b) => fieldOf(out, b).some((y) => y.row === 'm1' && !y.c.set && String(y.c.name).includes(text.match(NEEDS_EITHER)[1])))) ? 'it needs both cards on the field' : null;
+    if ((why || (x.c.name === 'Exodia Necross' && PIECES.some((n) => !(out[x.board].graveyard || []).some((c) => c && c.name === n))))) { out = toGrave(out, x, { destroyed: true }); say(`${x.c.name} was destroyed: ${why || 'the 5 Exodia cards are not all in the graveyard'}.`); continue; }
     // Thunder Nyan Nyan: destroyed beside a monster of another Attribute.
     const non = x.row === 'm1' && text.match(NON_ATTRIBUTE);
     if (non && fieldOf(out, x.board).some((y) => y.row === 'm1' && !y.c.set && y.c.attribute !== non[1])) { out = toGrave(out, x, { destroyed: true }); say(`${x.c.name} was destroyed: there is a non-${non[1]} monster on its side.`); continue; }

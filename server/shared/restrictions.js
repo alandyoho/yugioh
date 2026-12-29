@@ -123,6 +123,11 @@ const WORDINGS = [
   ['halvesDamage', /^The Battle Damage this card inflicts to your opponent is halved$/i, () => '(none)'],
   // Phantom of Chaos: "Your opponent takes no battle damage from attacks involving this card."
   ['foeNoBattleDamage', /^Your opponent takes no battle damage from (?:attacks|battles) involving this card$/i],
+  // Exploder Dragon, Barbaros Ür.
+  ['noBattleDamageEither', /^Neither player takes any battle damage from attacks involving this attacking card$/i],
+  ['foeNoBattleDamage', /^If this card attacks or is attacked, your opponent takes no battle damage$/i],
+  // The Familiar-Possessed: piercing once Summoned by their own effect.
+  ['piercingIfOwn', /^If this card Special Summoned by its own effect attacks a Defense Position monster, inflict piercing battle damage$/i],
   ['fairyNoBattleDamage', /^Battle damage to the controller of a Fairy(?:-Type)? monster from a battle involving that monster becomes 0$/i],
   ['noDamageFromAttackers', /^You take no battle damage from attacking monsters$/i],
   ['attractsAttacks', /^(?:Monsters your opponent controls|Your opponent) cannot target monsters for attacks, except this one$/i],
@@ -152,6 +157,8 @@ const WORDINGS = [
   ['neitherPlayerSpecialSummons', /^Neither player can Special Summon(?: monsters)?$/i],
   // Horus the Black Flame Dragon LV4/LV6/LV8 and the like: "Control of this face-up card cannot switch."
   ['controlCannotSwitch', /^Control of this (?:face-up )?card cannot (?:switch|change|be switched|be changed)$/i],
+  // Mataza the Zapper, Botanical Lion, Blindly Loyal Goblin.
+  ['controlCannotSwitch', /^(?:Control of this face-up card on the field cannot switch|As long as this card remains face-up on the field, control of this card cannot switch)$/i],
   // The Last Warrior from Another Planet: no Normal, Flip or Special Summons (Sets are fine).
   ['neitherPlayerSummons', /^Neither player can Summon monsters$/i],
   // Vanity's Ruler.
@@ -159,6 +166,8 @@ const WORDINGS = [
   // Majesty's Fiend.
   ['noMonsterEffects', /^Neither player can activate monster effects$/i],
   // Photon Thrasher.
+  // Cave Dragon: "This card cannot declare an attack unless you control another Dragon-Type monster."
+  ['attackNeedsRace', /^This card cannot declare an attack unless you control another ([A-Z][A-Za-z -]+?)(?:-Type)? monster$/i, (m) => m[1]],
   ['cannotAttackWithOthers', /^Cannot attack if you control another monster$/i],
   // Marauding Captain: "Your opponent cannot target Warrior monsters for attacks, except this one."
   // Magician's Valkyria: "Monsters your opponent controls cannot target face-up Spellcaster-Type monsters for attacks, except this one."
@@ -565,6 +574,7 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
   // Crimson Knight Vampire Bram, Sirocco: "only that monster can attack for the rest of this turn".
   const sole = duel && (duel.locks || []).find((l) => l && l.kind === 'onlyAttacker' && l.turn === duel.turn && l.by === duel.turnPlayer);
   if (sole && attacker.id !== sole.id) problems.push(`${sole.source}: only the monster it chose can attack this turn.`);
+  if (r.attackNeedsRace && ![1, 2, 3, 4, 5].some((i) => { const c = cardIn(mine && mine.m1 && mine.m1[i]); return i !== attackerIndex && !!(c && c.exists && !c.set && c.race === r.attackNeedsRace); })) problems.push(`${attacker.name} can't attack unless you control another ${r.attackNeedsRace} monster.`);
   if (r.cannotAttackWithOthers && [1, 2, 3, 4, 5].some((i) => { const c = cardIn(mine && mine.m1 && mine.m1[i]); return i !== attackerIndex && !!(c && c.exists); })) problems.push(`${attacker.name} can't attack while you control another monster.`);
   if (r.cannotAttackTurnSummoned && attacker.summonedTurn === turn) problems.push(`${attacker.name} can't attack the turn it's Summoned.`);
   if (r.cannotAttackTurnSpecial && attacker.summonedTurn === turn && attacker.specialSummoned) problems.push(`${attacker.name} can't attack the turn it's Special Summoned.`);
@@ -697,6 +707,7 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
   if (target && r.targetDestroyed && survive(target, t, 'target')) r.targetDestroyed = false;
   if (r.attackerDestroyed && survive(attacker, a, 'attacker')) r.attackerDestroyed = false;
   // Dragon's Rage: "Dragon-Type monsters you control inflict piercing Battle Damage" (lasting-rules.js).
+  if (a.piercingIfOwn && attacker.byOwnEffect) a = { ...a, piercing: true };
   if (!a.piercing && attackerBoard && lastingPiercing(attacker, [attackerBoard, defenderBoard])) a = { ...a, piercing: true };
   if (!a.piercing && attackerBoard && equipGivesPiercing(attacker, [attackerBoard, defenderBoard])) a = { ...a, piercing: true };
   if (target && r.defending && a.piercing) {
@@ -721,6 +732,7 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
   const fairy = (c) => !!c && /^Fairy$/i.test(String(c.race || ''));
   if (sanctuary && target && fairy(target) && r.damageToDefender) { r.damageToDefender = 0; r.notes.push(`${sanctuary.name}: no battle damage to the Fairy monster's controller.`); }
   if (sanctuary && fairy(attacker) && r.damageToAttacker) { r.damageToAttacker = 0; r.notes.push(`${sanctuary.name}: no battle damage to the Fairy monster's controller.`); }
+  if (target && a.noBattleDamageEither && (r.damageToDefender || r.damageToAttacker)) { r.damageToDefender = 0; r.damageToAttacker = 0; r.notes.push(`${attacker.name}: neither player takes battle damage from its attack.`); }
   if (r.damageToDefender && a.foeNoBattleDamage) { r.damageToDefender = 0; r.notes.push(`${attacker.name}: the opponent takes no battle damage from its battles.`); }
   if (r.damageToAttacker && target && t.foeNoBattleDamage) { r.damageToAttacker = 0; r.notes.push(`${target.name}: the opponent takes no battle damage from its battles.`); }
   // Heart-eartH: the battle damage its controller would take goes to the other player.

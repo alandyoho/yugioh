@@ -47,6 +47,7 @@
 //     Haunted): the server destroys the monster when the card leaves the field, and the other way
 //   banishOnLeave: the Special Summoned monster is banished when it leaves the field
 
+import { modernWords } from './old-wordings.js';
 import { applyTopStep, TOP_STEPS } from './top-steps.js';
 import { nextSpiritMessage } from './top-rules.js';
 import { SPECIAL_FLIPS, isSpecialFlip, specialFlipEffect, isSpecialCard, specialCardEffect, SPECIAL_CARDS } from './special-flips.js';
@@ -2490,7 +2491,7 @@ export function endPhaseReturn(card) {
   if (/during the End Phase, if this card was Special Summoned: Send it to the (?:GY|Graveyard)/i.test(d)) return 'graveyardIfSpecial';
   // The Neos Fusions: "Once per turn, during the End Phase: Shuffle this card into the Extra Deck."
   if (/during (?:the|each) End Phase: (?:Shuffle|Return) this card (?:in)?to the Extra Deck|This card returns to the Extra Deck during the End Phase/i.test(d)) return 'extraDeck';
-  if (/This card returns to its owner's hand during the End Phase of the turn it is Normal Summoned or flipped face-up/i.test(d)) return 'spirit';
+  if (/This card returns to (?:its|the) owner's hand during the End Phase of the turn (?:it|that this card) is Normal Summoned or flipped face-up/i.test(d)) return 'spirit';
   if (/During the End Phase of the turn this card (?:is|was) Normal Summoned or flipped face-up: Return it to the hand|during the End Phase, if this card was Normal Summoned or flipped face-up this turn: Return it to the hand/i.test(d)) return 'spirit';
   return null;
 }
@@ -2675,6 +2676,7 @@ function parseActionsRead(card) {
     const m = stats.match(/^\s*([A-Za-z -]+?)(?:-Type)?\s*\/\s*(DARK|LIGHT|EARTH|WATER|FIRE|WIND|DIVINE)\s*\/\s*(?:(?:Level|LEVEL) (\d+)|(\d+) Stars?)\s*\/\s*ATK (\d+)\s*\/\s*DEF (\d+)\s*$/);
     return m ? `${name} ⟪${m[1]}|${m[2]}|${m[3] || m[4]}|${m[5]}|${m[6]}⟫` : all;
   });
+  text = modernWords(text, card);
   // Wonder Wand: "If you control the equipped monster and this card: You can send both to the GY;
   // draw 2 cards." Both are sent as the cost.
   text = text.replace(/\bIf you control the equipped monster and this card: You can send both to the (GY|Graveyard);/g, 'You can send the equipped monster to the $1; send this card to the $1;');
@@ -4648,7 +4650,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       if (step.markOnSummon) boards.mine.m1[zone] = { ...boards.mine.m1[zone], ...(typeof step.markOnSummon === 'string' ? { [step.markOnSummon]: true } : step.markOnSummon) };
       // Gladiator Beast Darius, Kinka-byo: it goes to the Deck, or is banished, once this card leaves the field.
       if (step.tiedTo && self) boards.mine.m1[zone] = { ...boards.mine.m1[zone], tiedTo: { id: self.id != null ? self.id : self.card && self.card.id, to: step.tiedTo } };
-      if (step.halveOnSummon) boards.mine.m1[zone] = { ...boards.mine.m1[zone], setStats: { turn: null, atk: Math.ceil(Math.max(0, Number(card.atk) || 0) / 2) } };
+      if (step.halveOnSummon) boards.mine.m1[zone] = { ...boards.mine.m1[zone], setStats: { turn: null, atk: Math.ceil(Math.max(0, Number(card.atk) || 0) / 2), ...(step.halveOnSummon === 'both' ? { def: Math.ceil(Math.max(0, Number(card.def) || 0) / 2) } : {}) } };
       if (under) { boards.mine.m1[zone] = { ...boards.mine.m1[zone], xyzMaterials: under }; under = null; }
       // Dark Fusion: "Your opponent cannot target it with card effects this turn."
       if (step.battleProof) boards.mine.m1[zone] = { ...boards.mine.m1[zone], battleProof: (self && self.card && self.card.name) || 'a card effect' };
