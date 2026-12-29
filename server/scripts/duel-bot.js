@@ -507,7 +507,7 @@ async function answerChoice() {
     answeredChoice = p.at;
     await refreshDeck();
     const step = (p.options || [])[0];
-    if (step) await carryOut({ id: `choice-${p.at}`, name: p.name, type: 'Spell Card' }, { text: p.text, steps: [step], note: null, from: [], noResponse: true }, { side: 'mine', zone: 'none', index: -1, id: null }, structuredClone(latest.guestBoard));
+    if (step) await carryOut({ id: `choice-${p.at}`, name: p.name, type: 'Spell Card' }, { text: p.text, steps: p.options, note: null, from: [], noResponse: true }, { side: 'mine', zone: 'none', index: -1, id: null }, structuredClone(latest.guestBoard));
     await patch({ 'duel.choiceAnswer': { at: p.at, by: BOT, done: true } });
     return;
   }
@@ -860,12 +860,13 @@ async function carryOut(card, effect, self, me) {
     theirDiscard: (n, name) => askHostDiscard(n, name),
     theirField: (options, n, name, text) => askHostField(options, n, name, text),
     theirOption: async (options, name, text) => { const a = await askHost('option', { options, text }, name); return a ? a.index : null; },
+    turnPlayer: latest.duel && latest.duel.turnPlayer,
     theirStep: async (step, { mine, theirs, name }) => {
       // What the bot has done so far goes on the board first, so your screen shows it.
       const fields = {};
       for (const key of ['m1', 'st', 'hand', 'graveyard', 'banishedZone', 'lifePoints']) { if (mine[key] !== undefined) fields[`guestBoard.${key}`] = mine[key]; if (theirs[key] !== undefined) fields[`hostBoard.${key}`] = theirs[key]; }
       await patch(fields);
-      await askHost('ownStep', { options: [step], text: describeStep(step) }, name);
+      await askHost('ownStep', { options: [].concat(step), text: [].concat(step).map((s) => describeStep(s)).join('; ') }, name);
       return { mine: structuredClone(latest.guestBoard), theirs: structuredClone(latest.hostBoard) };
     },
   };

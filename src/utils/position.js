@@ -32,6 +32,8 @@ export function positionProblems(card, index, duel, me, boards = []) {
     if (card.set && card.setTurn === duel.turn) problems.push("It was Set this turn.")
     else if (!card.set && card.summonedTurn === duel.turn) problems.push("It was Summoned this turn.")
     if ((duel.attacks || []).includes(index)) problems.push("It attacked this turn.")
+    const held = (duel.locks || []).find(l => l && l.kind === "noPositionChange" && l.turn === duel.turn && l.by === me)
+    if (held) problems.push(`${held.source} stops you changing battle positions this turn.`)
     const restrict = othersLocked(card, boards)
     if (restrict) problems.push(`${restrict.name} stops other monsters changing position.`)
     // Swords of Concealing Light, Gravity Axe - Grarl: "Monsters your opponent controls cannot

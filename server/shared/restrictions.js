@@ -949,6 +949,8 @@ export function canBeTargeted(card, { byOwner, board, other, by = null }) {
   // King Dragun: the controller's face-up card shields its Type from the opponent's effects.
   if (!byOwner && board && !card.set && faceUpCardsOf(board).some((c) => restrictionsOf(c).shieldsTypeFromTargets && restrictionsOf(c).shieldsTypeFromTargets === card.race)) return false;
   if (!byOwner && notTargeted(card, board)) return false;
+  // Amazoness Scouts: not by monster effects this turn (dropped at the turn's end: lockdown.js).
+  if (card.scoutedTurn && !card.set && by && /Monster/.test(by.type || '')) return false;
   // Dark Fusion: "Your opponent cannot target it with card effects this turn" (dropped at the turn's end: lockdown.js).
   if ((!byOwner || card.untargetableByAll) && card.untargetableTurn && !card.set) return false;
   // Safe Zone: "your opponent cannot target it with card effects" (the player who controls Safe Zone).

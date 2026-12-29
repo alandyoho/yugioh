@@ -91,6 +91,7 @@ export function shieldFor(card, x) {
   if (!here(card)) return null;
   const said = (v, by) => (v ? { by, once: v === 'once' } : null);
   if (!card.set) {
+    if (effect(x) && card.scoutedTurn && (x.turn == null || card.scoutedTurn === x.turn)) return { by: 'Amazoness Scouts', once: false };
     const own = !card.negated && ruleOf(SELF, card.name);
     const got = own && said(own(card, x), null);
     if (got) return got;
