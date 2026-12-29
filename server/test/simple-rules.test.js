@@ -241,6 +241,10 @@ test('how many cards the other player may be made to draw, from the text', () =>
   assert.ok(drawsAllowed('each player can draw 1 card for each of the cards they controlled that was destroyed by this effect.') >= 2);
   assert.equal(drawsAllowed('Your opponent draws 1 card.'), 1);
   assert.equal(drawsAllowed('Draw 2 cards.'), 0);
+  assert.ok(drawsAllowed('Your opponent shuffles their entire hand into the Deck, then draws the same number of cards.') >= 6);
+  assert.ok(drawsAllowed('Your opponent adds their hand to the Deck and shuffles it, then draws the same number of cards they added to the Deck.') >= 3);
+  assert.equal(drawsAllowed('FLIP: Each player shuffles all cards from their hand, field, and Graveyard into the Deck, then draws 5 cards.'), 5);
+  assert.equal(drawsAllowed('Discard your hand, then draw the same number of cards.'), 0);
 });
 
 test('Golden Ladybug is offered from the hand in your own Standby Phase', () => {

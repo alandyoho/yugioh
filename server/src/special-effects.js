@@ -74,15 +74,21 @@ function millTheirs({ room, theirs, username, request }) {
 // (Psi-Impulse: "Then, they draw 3 cards"; Kuraz: "each player can draw 1 card for each of the cards they controlled".)
 export const DRAW_THEIRS = /\b(?:your opponent|each player|both players|they|they shuffle their entire hand into the Deck, then)(?: can)? draws? (\d+|an?|one|two|three) cards?( for each)?/gi;
 // The most cards this text lets the other player draw ("for each": as many as 5 times that).
-export const drawsAllowed = (desc) => Math.max(0, ...[...String(desc || '').matchAll(DRAW_THEIRS)].map((m) => (DRAW_WORDS[m[1].toLowerCase()] || Number(m[1])) * (m[2] ? 5 : 1)));
+// (Photon Leo, Disturbance Strategy, Mind Wipe: "shuffle their entire hand into the Deck, then they draw the same number of cards".)
+const RELOADS = /\b(?:opponent (?:shuffles?|adds?) their (?:entire )?hand (?:in)?to the Deck\b[^.]*?draws? the same number of cards)/i;
+// (Fiber Jar: "Each player shuffles all cards from their hand, field, and Graveyard into the Deck, then draws 5 cards.")
+const ALL_BACK = /\bEach player shuffles all cards from their hand, field, and (?:Graveyard|GY) into the Deck, then draws (\d+) cards/i;
+export const drawsAllowed = (desc) => Math.max(RELOADS.test(desc || '') ? 30 : 0, Number((String(desc || '').match(ALL_BACK) || [])[1]) || 0, ...[...String(desc || '').matchAll(DRAW_THEIRS)].map((m) => (DRAW_WORDS[m[1].toLowerCase()] || Number(m[1])) * (m[2] ? 5 : 1)));
 const DRAW_WORDS = { a: 1, an: 1, one: 1, two: 2, three: 3 };
-function drawTheirs({ room, theirs, username, request }) {
+function drawTheirs({ room, mine, theirs, username, request }) {
   const meBoard = room.host === username ? 'hostBoard' : 'guestBoard';
   const themBoard = meBoard === 'hostBoard' ? 'guestBoard' : 'hostBoard';
   const them = meBoard === 'hostBoard' ? room.opponent : room.host;
   const b = room[meBoard] || {};
   const mineNow = [...(b.m1 || []), ...(b.st || [])].map(on).filter(Boolean).concat(b.graveyard || [], b.banishedZone || [], b.hand || []);
-  const source = mineNow.find((c) => c && sameCopy(c, request) && c.name === request.name && (!c.user || c.user === username));
+  const source = mineNow.find((c) => c && sameCopy(c, request) && c.name === request.name && (!c.user || c.user === username))
+    // Fiber Jar went into the Deck with everything else.
+    || ((mine && mine.mainDeck) || []).find((c) => c && c.name === request.name && sameCopy(c, request) && ALL_BACK.test(c.desc || ''));
   if (!source) throw new DeckError(409, `${request.name} isn't yours on the field, in your hand, in the graveyard or banished.`);
   const most = drawsAllowed(source.desc);
   const n = Math.floor(Number(request.draw));
@@ -157,7 +163,7 @@ function declareName({ room, mine, username, request, random }) {
 export function applySpecial({ room, mine, theirs, username, request, random = Math.random }) {
   if (request && request.mill != null) return millTheirs({ room, theirs, username, request });
   if (request && request.declared != null) return declareName({ room, mine, username, request, random });
-  if (request && request.draw != null) return drawTheirs({ room, theirs, username, request });
+  if (request && request.draw != null) return drawTheirs({ room, mine, theirs, username, request });
   const name = request && request.name;
   const special = Object.prototype.hasOwnProperty.call(SPECIAL_CARDS, name) ? SPECIAL_CARDS[name] : null;
   if (!special && !Object.prototype.hasOwnProperty.call(SPECIAL_FLIPS, name)) throw new DeckError(400, `"${name}" has no special effect`);
