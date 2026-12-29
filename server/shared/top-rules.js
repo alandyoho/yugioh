@@ -122,6 +122,8 @@ export const ONE_ON_FIELD = /There can only be 1 (?:face-up )?"([^"]+)"(?: monst
 export const GOES_WITH = /Destroy this card when "([^"]+)" leaves the field/i;
 export const ONLY_WHILE = /Activate only while "([^"]+)" is (?:face-up )?on the field/i;
 export const NON_ATTRIBUTE = /If there is a non-(LIGHT|DARK|EARTH|WATER|FIRE|WIND) monster on your side of the field, destroy this face-up card/i;
+// The Inzektors: "While this card is equipped to a monster, that monster's Level is increased by 3".
+export const LEVEL_WHILE_EQUIPPED = /While this card is equipped to a monster, that monster's Level is increased by (\d+)/i;
 export const LEVEL_OF_TOKENS = /This card's Level is increased by the total Levels of all "([^"]+?)s?" you control/i;
 // The Guardians: "Cannot be Summoned unless you control a "Gravity Axe - Grarl"."
 export const SUMMON_NEEDS = /^(?:This card )?(?:C|c)annot be Summoned unless you control an? (?:face-up )?"([^"]+)"/im;
@@ -141,7 +143,7 @@ export const NEEDS_EITHER = /If either a "([^"]+)" monster or "([^"]+)" is not o
 // Mind on Air, Ceremonial Bell: the duel screen shows that hand without asking.
 export const RESPECT_PLAY = /During their respective turns, each player must show their opponent their hand/i;
 export const HAND_SHOWN = /Your opponent must (?:keep|play with) their hand revealed|Both players must keep their hands revealed/i;
-const SHARED = [RESPECT_PLAY, HAND_SHOWN, SUMMON_NEEDS, PLACED_ONLY, TURNS_WHEN_ATTACKED, CHANGES_WHEN_ATTACKED, LOST_WHEN_ATTACKED, NEEDS_FIELD_SPELL, NEEDS_ON_FIELD, NEEDS_EITHER, ONE_ON_FIELD, GOES_WITH, ONLY_WHILE, NON_ATTRIBUTE, LEVEL_OF_TOKENS];
+const SHARED = [RESPECT_PLAY, HAND_SHOWN, SUMMON_NEEDS, PLACED_ONLY, TURNS_WHEN_ATTACKED, CHANGES_WHEN_ATTACKED, LOST_WHEN_ATTACKED, NEEDS_FIELD_SPELL, NEEDS_ON_FIELD, NEEDS_EITHER, ONE_ON_FIELD, GOES_WITH, ONLY_WHILE, NON_ATTRIBUTE, LEVEL_OF_TOKENS, LEVEL_WHILE_EQUIPPED];
 export const hasTopRule = (card) => !!card && (SHARED.some((re) => re.test(card.desc || '')) || Object.prototype.hasOwnProperty.call(COVERS, card.name) || SKIPS_BATTLE.test(card.desc || '') || EQUIPS_DESTROYED.test(card.desc || ''));
 export const isTopRuleSentence = (card, s) => SHARED.some((re) => re.test(s)) || ((card && COVERS[card.name]) || []).some((re) => re.test(s)) || SKIPS_BATTLE.test(s) || EQUIPS_DESTROYED.test(s);
 
@@ -206,8 +208,8 @@ export function topLockProblems(room, user, action) {
   // Cold Wave: "you and your opponent cannot play or Set any Spell or Trap Cards".
   const duel = room.duel || {};
   if (['activate', 'set'].includes(action.kind) && /Spell|Trap/.test(card.type || '') && !isMonster(card)) {
-    const l = (duel.locks || []).find((x) => x && x.kind === 'noSpellTrap' && x.turn === duel.turn);
-    if (l) out.push(`${l.source || 'Cold Wave'}: neither player can play or Set Spell or Trap Cards this turn.`);
+    const l = (duel.locks || []).find((x) => x && x.kind === 'noSpellTrap' && x.turn === duel.turn && !(x.activateOnly && action.kind === 'set'));
+    if (l) out.push(`${l.source || 'Cold Wave'}: neither player can ${l.activateOnly ? 'activate' : 'play or Set'} Spell or Trap Cards this turn.`);
   }
   return out;
 }
@@ -298,6 +300,7 @@ function levelFrom(room, board, c, row, oceans) {
   if (!printed) return null;
   let level = printed;
   if (row === 'm1' && c.name === 'Harpie Channeler' && up(c) && fieldOf(room, board).some((x) => x.row === 'm1' && !x.c.set && x.c.race === 'Dragon')) level = 7;
+  if (row === 'm1' && up(c)) for (const b of BOARDS) for (const x of fieldOf(room, b)) { const m = x.row === 'st' && up(x.c) && !x.c.negated && x.c.equippedTo && x.c.equippedTo.id === c.id && String(x.c.desc || '').match(LEVEL_WHILE_EQUIPPED); if (m) level += Number(m[1]); }
   // Mecha Phantom Beasts: plus the Levels of their Tokens; Cost Down: 2 less in the hand this turn (kept once Summoned).
   const tokens = row === 'm1' && up(c) && String(c.desc || '').match(LEVEL_OF_TOKENS);
   if (tokens) level += fieldOf(room, board).filter((x) => x.row === 'm1' && x.c.isToken && x.c.name === tokens[1]).reduce((n, x) => n + (Number(x.c.level) || 0), 0);
@@ -418,9 +421,9 @@ export function applyTopRules(previous, next, writer) {
   // Kuriphoton: "you take no damage this turn".
   for (const board of BOARDS) {
     const n = Number(previous[board].lifePoints) - Number(out[board].lifePoints);
-    if (n <= 0 || !(battle || writerBoard === other(board)) || !(duel.locks || []).some((l) => l && l.kind === 'noDamage' && l.turn === turn && l.by === userOf(next, board))) continue;
+    if (n <= 0 || !(battle || writerBoard === other(board)) || !(duel.locks || []).some((l) => l && (l.kind === 'noDamage' || (l.kind === 'noEffectDamage' && !battle)) && l.turn === turn && l.by === userOf(next, board))) continue;
     out = { ...out, [board]: { ...out[board], lifePoints: Number(previous[board].lifePoints) } };
-    say(`Kuriphoton: ${userOf(out, board)} takes no damage this turn.`);
+    say(`${userOf(out, board)} takes no damage from it this turn.`);
   }
   // Rainbow Life: the damage is gained instead.
   for (const board of BOARDS) {

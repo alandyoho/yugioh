@@ -84,6 +84,8 @@ const READERS = [
   [/^(.+?) cannot declare attacks or activate their effects$/i, (m) => {
     const s = subject(m[1]); return s && [{ kind: 'noAttack', ...s }, { kind: 'noEffects', ...s, zone: 'field' }];
   }],
+  // Gora Turtle: "monsters with an ATK equal to 1900 or more cannot declare an attack".
+  [/^(?:As long as this card remains face-up on the field, )?monsters with an ATK equal to (\d+) or more cannot declare an attack$/i, (m) => ({ kind: 'noAttack', filter: { atkMin: Number(m[1]) }, who: 'both', words: `monsters with ${m[1]} or more ATK` })],
   // Insect Barrier: "Insect-Type monsters your opponent controls cannot declare an attack."
   [/^(.+?) cannot (?:declare an attack|declare attacks|attack)$/i, (m) => {
     const s = subject(m[1]); return s && { kind: 'noAttack', ...s };

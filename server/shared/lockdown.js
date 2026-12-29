@@ -19,6 +19,7 @@ export const LOCKS = {
   Jinzo: { zone: 'm1', negates: 'traps', blocks: true },
   'Silent Swordsman LV7': { zone: 'm1', negates: 'spells' },
   'Royal Decree': { zone: 'st', negates: 'traps' },
+  "The Emperor's Holiday": { zone: 'st', negates: 'spells', subs: ['Equip'] },
   'Imperial Order': { zone: 'st', negates: 'spells' },
   // "Negate the effects of all face-up monsters on the field, ... except Tribute Summoned monsters'."
   'The Monarchs Erupt': { zone: 'st', negates: 'monsters', exceptTribute: true },
@@ -114,7 +115,7 @@ export function applyLocks(next) {
         const { negated: _, ...kept } = c;
         const { unaffectedTurn: __, ...rest } = dropShield ? kept : { ...kept, unaffectedTurn: undefined };
         if (!dropShield && c.unaffectedTurn) rest.unaffectedTurn = c.unaffectedTurn;
-        if (dropTarget) delete rest.untargetableTurn;
+        if (dropTarget) { delete rest.untargetableTurn; delete rest.untargetableByAll; }
         const card = negated ? { ...rest, negated } : rest;
         return slot && slot.card ? { ...slot, card } : card;
       });

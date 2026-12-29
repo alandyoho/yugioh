@@ -85,7 +85,8 @@ function madeBy(after, me) {
 // monsters destroyed by battle with this card"; Dark Ruler Ha Des: "... with Fiend monsters you
 // control"; Wicked-Breaking Flamberge: "... with the equipped monster". The card that negates the
 // effects of a monster destroyed by battle with `foe` (on `foeBoard`), or null.
-export const NEGATE_BATTLED = /Negate the effects of (?:an opponent's monster|(?:your )?opponent's monsters|monsters|Effect Monsters) destroyed by battle with this card/i;
+export const NEGATE_BATTLED_FLIPS = /Negate the effects of Flip monsters this card destroys by battle/i;
+export const NEGATE_BATTLED = /Negate the effects of (?:an opponent's monster|(?:your )?opponent's monsters|monsters|Effect Monsters) destroyed by battle with this card|The effects of an Effect Monster that this card destroyed as a result of battle are negated/i;
 const NEGATE_BATTLED_TYPE = /Negate the effects of monsters destroyed by battle with ([A-Z][\w-]*?)(?:-Type)? monsters you control/i;
 const NEGATE_BATTLED_EQUIP = /Negate the effects of (?:your )?opponent's monsters destroyed by battle with the equipped monster/i;
 const NEGATE_FLIPS_ALONE = /If you control no other monsters, the effects of Flip monsters destroyed by battle with this card are negated/i;
@@ -93,6 +94,8 @@ export function battleNegator(foe, foeBoard, destroyed = null) {
   if (!foe) return null;
   // Blade Knight, alone on its side: only a Flip monster's effects.
   if (!foe.negated && destroyed && /Flip/i.test(destroyed.type || '') && NEGATE_FLIPS_ALONE.test(String(foe.desc || '')) && ((foeBoard && foeBoard.m1) || []).filter(on).length === 1) return foe;
+  // Harpie Lady 2: only a Flip monster's.
+  if (!foe.negated && destroyed && /Flip/i.test(destroyed.type || '') && NEGATE_BATTLED_FLIPS.test(String(foe.desc || ''))) return foe;
   if (!foe.negated && NEGATE_BATTLED.test(String(foe.desc || ''))) return foe;
   for (const slot of [...((foeBoard && foeBoard.m1) || []), ...((foeBoard && foeBoard.st) || [])]) {
     const c = on(slot);
