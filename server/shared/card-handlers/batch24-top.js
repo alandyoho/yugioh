@@ -148,7 +148,7 @@ export default {
 
   // ---- Traps ----
   'D. Tribe': { effects: [spell('All monsters on your side of the field are treated as Dragon-Type until the End Phase of this turn.', [
-    { do: 'mark', pick: all('monsters', 'mine', UP), set: { kindNow: { race: 'Dragon' }, kindTurn: 'turn' }, say: 'Your monsters are Dragons until the End Phase' }])] },
+    { do: 'mark', pick: all('monsters', 'mine', UP), set: { dragonTurn: 'turn' }, say: 'Your monsters are Dragons until the End Phase' }])] },
   'Alien Brain': { effects: [spell("When a Reptile-Type monster you control is destroyed by battle with an opponent's attacking monster and sent to the Graveyard: Take control of the opponent's monster, and if you do, it becomes Reptile-Type.", [
     { do: 'mark', pick: battled(M), set: { kindNow: { race: 'Reptile' } }, say: 'It becomes a Reptile' }, move(battled(M), 'field', { control: true, position: 'keep' })],
   { whenText: 'when a Reptile monster you control is destroyed by battle and sent to the Graveyard', timing: { turn: 'opponent', phases: ['battle'] } })] },

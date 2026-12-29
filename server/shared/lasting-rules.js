@@ -405,7 +405,9 @@ export function applyDeclaredRule(next) {
   // One monster's own: Homunculus (card.kindNow), and the one Scroll of Bewitchment is equipped to.
   const scrolls = BOARDS.flatMap((b) => (next[b].st || []).map(cardIn)).filter((c) => faceUp(c) && !c.negated && c.name === 'Scroll of Bewitchment' && c.declared && c.equippedTo);
   const dragons = BOARDS.flatMap((b) => (next[b].st || []).map(cardIn)).filter((c) => faceUp(c) && !c.negated && c.name === 'Dragonic Attack' && c.equippedTo).map((c) => copyKey(c.equippedTo));
-  const ownKind = (c) => hasIt(dragons, c) ? { race: 'Dragon', ...(chosenKind(c) || {}) } : chosenKind(c);
+  // D. Tribe (card.dragonTurn): a Dragon until that turn's End Phase, over any other Type of its own.
+  const tribe = (c) => c.dragonTurn != null && c.dragonTurn === next.duel.turn && next.duel.phase !== 'end';
+  const ownKind = (c) => tribe(c) ? { ...(chosenKind(c) || {}), race: 'Dragon' } : hasIt(dragons, c) ? { race: 'Dragon', ...(chosenKind(c) || {}) } : chosenKind(c);
   const chosenKind = (c) => { const s = scrolls.find((x) => sameCopy(x.equippedTo, c)); return s ? { attribute: s.declared.attribute } : c.kindNow || null; };
   let out = next;
   const fix = (c, active, want, keys) => {
