@@ -50,6 +50,7 @@ shared/triggers.js	const isCost = (costs, card) => costs.has(card.uid) || costs.
 shared/turn-locks.js	for (const slot of list || []) { const c = cardIn(slot); if (c && c.id === id) return c; }
 shared/turn-locks.js	if (!card || d.activated.includes(card.id)) return;
 shared/turn-locks.js	if (l.kind === 'noOtherActivations' && (did.activated || []).some((id) => id !== card.id)) out.push(`${card.name}'s effect can't be activated the turn you activate other cards or effects, and you already have.`);
+src/DraggableDuelingRoomPage.js	await this.writeBoards({ ...board, st, hand }, this.state[this.state.thatBoard], { mine: this.state[thisBoard], theirs: this.state[this.state.thatBoard] }, { "duel.pendingActivation": link, ...(chosen.paid.length ? { "duel.missedTiming": { ids: chosen.paid.map(c => c.id), uids: chosen.paid.map(copyKey), at: Date.now(), source: { name: option.card.name, type: option.card.type, attribute: option.card.attribute, race: option.card.race } } } : {}) })
 src/DraggableDuelingRoomPage.js	const c = (b[key] || []).find(x => x && x.id === id)
 src/DraggableDuelingRoomPage.js	const names = [...new Set((mine.hand || []).filter(c => c && !handBefore.has(c.id)).map(c => c.name))]
 src/DraggableDuelingRoomPage.js	if (c && c.exists && c.id === id) return c

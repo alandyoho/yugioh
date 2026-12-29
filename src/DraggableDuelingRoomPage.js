@@ -16,7 +16,7 @@ import BattleDialog from "./DuelingRoomPageComponents/BattleDialog"
 import AttackResponse from "./DuelingRoomPageComponents/AttackResponse"
 import SummonResponse from "./DuelingRoomPageComponents/SummonResponse"
 import ActivationResponse from "./DuelingRoomPageComponents/ActivationResponse"
-import { findActivationResponses, payResponse, linkFor, activationKind, summonsByEffect, unanswerable, monstersOnlyAnswer, BECAME, discardFits, chainEffects, tributeOptions, banishOptions } from "../server/shared/activation-responses"
+import { findActivationResponses, payResponse, linkFor, activationKind, summonsByEffect, unanswerable, monstersOnlyAnswer, BECAME, discardFits, chainEffects, chainCosts, chainPayable, withoutCosts, paidCard, tributeOptions, banishOptions } from "../server/shared/activation-responses"
 import BlockedZone from "./DuelingRoomPageComponents/BlockedZone"
 import { vacant, blockable, zoneWords, neighbours } from "../server/shared/blocked-zones.js"
 import { mustAttack } from "../server/shared/forced-attacks.js"
@@ -715,13 +715,14 @@ class DraggableDuelingRoomPage extends Component {
         }
     }
 
-    runEffectSteps = async (card, written, self, { chained = false, link = 1 } = {}) => {
+    runEffectSteps = async (card, written, self, { chained = false, link = 1, paid = null } = {}) => {
         // Chain Strike and the like: what this Chain Link number makes of the effect.
         const effect = atLink(written, link)
         if (!chained && (self || {}).zone === "spelltraps" && chainMin(card) > 1) return Alert.alert(card.name, chainProblem(card, null))
         if (this.runningEffect) return
         const me = this.props.user.username
-        const limited = this.limitProblem(card, effect, self)
+        // Costs paid when it was chained: its conditions were checked then.
+        const limited = paid ? null : this.limitProblem(card, effect, self)
         if (limited) return Alert.alert(card.name, limited)
         const hurt = this.tookDamage
         if (self && self.damage == null && hurt && this.state.duel && hurt.turn === this.state.duel.turn) self = { ...self, damage: hurt.amount, battleDamage: hurt.battle }
@@ -758,10 +759,10 @@ class DraggableDuelingRoomPage extends Component {
         const stop = (message) => Object.assign(new Error(message || ""), { quiet: !message })
         // The cards the last step chose, for "equal to its ATK" and "for each monster Special
         // Summoned by this effect".
-        let lastPicks = []
+        let lastPicks = (paid || []).map(c => ({ card: c, side: "mine", zone: "graveyard" }))
         // The cards paid as a cost ("the Tributed monster's ATK"), and where this card is once it Special
         // Summons itself (Turret Warrior: "and if you do, it gains ATK").
-        let paidPicks = []
+        let paidPicks = lastPicks
         let summonedSelf = null
         let lastTargetPick = null
         let lastTargets = [] // the cards targeted, for a later step on "that target"
@@ -2723,13 +2724,18 @@ class DraggableDuelingRoomPage extends Component {
                 return
             }
             const effects = chainEffects(card)
-            let effect = effects[0]
-            if (effects.length > 1) {
+            // Chosen (and its cost paid) when it was chained; links from older apps ask now.
+            let effect = effects[link.choice != null ? link.choice : 0]
+            if (effects.length > 1 && link.choice == null) {
                 const i = await this.askChoice(card.name, "Which effect?", effects.map(e => e.steps.map(st => describeStep(st)).join(", then ")))
                 effect = effects[i == null ? 0 : i]
             }
             if (!effect) return
-            await this.runEffect(card, effect, { side: "mine", zone: "spelltraps", index: link.index, id: card.id, card }, { chained: true, link: (link.chain || []).length + 1 })
+            const costs = link.choice != null && chainCosts(effect).length > 0
+            await this.runEffect(card, costs ? withoutCosts(effect) : effect, { side: "mine", zone: "spelltraps", index: link.index, id: card.id, card }, { chained: true, link: (link.chain || []).length + 1, ...(costs ? { paid: link.paid || [] } : {}) })
+            const tributed = this.chainTributes && this.chainTributes.at === link.at ? this.chainTributes.cards : []
+            this.chainTributes = null
+            if (tributed.length) await this.offerTributeTriggers(tributed)
         } catch (e) {
             Alert.alert(link.name, (e && e.message) || "Couldn't carry it out.")
         } finally {
@@ -2800,6 +2806,44 @@ class DraggableDuelingRoomPage extends Component {
     }
     // Responding: its costs are paid now and it becomes the top link, which the other player can
     // respond to in turn. A card the app doesn't carry out is only flipped face-up (a pass).
+    // Chaining a Quick-Play Spell or a Trap: which effect, and its cost, both settled before it joins
+    // the Chain. Nothing is written here. Returns { mine, choice, paid, tributed } or null (cancelled).
+    payChainCosts = async (option, pending) => {
+        const { thisBoard, thatBoard } = this.state
+        const theirs = this.state[thatBoard], card = option.card, me = this.props.user.username
+        const before = this.state[thisBoard]
+        let mine = before
+        const self = { side: "mine", zone: "spelltraps", index: option.from === "hand" ? null : option.index, id: card.id, card }
+        const effects = chainEffects(card).map((effect, choice) => ({ effect, choice })).filter(e => chainPayable(e.effect, { mine, theirs, self }))
+        if (!effects.length) { Alert.alert(card.name, "You can't pay for it, or there's nothing for it to target."); return null }
+        const i = effects.length === 1 ? 0 : await this.askChoice(card.name, "Which effect?", effects.map(e => e.effect.steps.map(st => describeStep(st)).join(", then ")))
+        if (i == null || !effects[i]) return null
+        const { effect, choice } = effects[i]
+        const costs = chainCosts(effect), paid = [], tributed = []
+        if (costs.length) {
+            const limited = this.limitProblem(card, effect, self)
+            if (limited) { Alert.alert(card.name, limited); return null }
+        }
+        for (const step of costs) {
+            if (step.do === "lp") {
+                const lp = Number(mine.lifePoints) || 0
+                mine = { ...mine, lifePoints: step.amount === "half" ? Math.ceil(lp / 2) : lp + step.amount }
+                continue
+            }
+            const options = candidates({ mine, theirs, step, self, source: card }).filter(o => !sameCopy(o.card, card))
+            const keys = options.length < step.pick.n ? null : await this.pickCards({ title: card.name, question: describeStep(step), options, n: step.pick.n, upTo: false })
+            if (!keys) return null
+            const picks = options.filter(o => keys.includes(o.key)).map(o => ({ ...o }))
+            mine = applyStep({ mine, theirs, step, picks, me, opponent: pending.by, turn: this.state.duel.turn, self, boardNames: { mine: thisBoard, theirs: thatBoard } }).mine
+            paid.push(...picks.map(o => o.card))
+            if (step.tribute) tributed.push(...picks.map(o => o.card).filter(c => c.user === me || !c.user))
+        }
+        // The Chain went on while you chose (or your field changed): what was picked may be gone.
+        const now = this.state.duel && this.state.duel.pendingActivation
+        if (!now || now.at !== pending.at || now.passed) { Alert.alert(card.name, "It's too late to chain it."); return null }
+        if (costs.length && [thisBoard, thatBoard].some((b, k) => JSON.stringify(this.state[b]) !== JSON.stringify(k ? theirs : before))) { Alert.alert(card.name, "The field changed while you were choosing. Try again."); return null }
+        return { mine: costs.length ? mine : this.state[thisBoard], choice, paid, tributed }
+    }
     useActivationResponse = async (option) => {
         const { duel, thisBoard } = this.state
         const p = duel && duel.pendingActivation
@@ -2835,7 +2879,9 @@ class DraggableDuelingRoomPage extends Component {
         // yours is being carried out on this screen (it would have to wait for itself).
         if (option.generic) {
             if (this.runningEffect) return Alert.alert(option.card.name, "Finish the effect you're carrying out first.")
-            const board = this.state[thisBoard]
+            const chosen = await this.payChainCosts(option, p)
+            if (!chosen) return
+            const board = chosen.mine
             const st = [...board.st]
             let index = option.index
             let hand = board.hand
@@ -2847,8 +2893,9 @@ class DraggableDuelingRoomPage extends Component {
             st[index] = { ...option.card, exists: true, set: false, user: me }
             this.setState({ answeringActivation: true })
             try {
-                const link = linkFor({ option: { ...option, from: "st", index }, by: me, board: thisBoard, turn: duel.turn, under: p })
-                await this.updateDuel({ [`${thisBoard}.st`]: st, [`${thisBoard}.hand`]: hand, "duel.pendingActivation": link })
+                const link = linkFor({ option: { ...option, from: "st", index, choice: chosen.choice, paid: chosen.paid.map(paidCard) }, by: me, board: thisBoard, turn: duel.turn, under: p })
+                this.chainTributes = chosen.tributed.length ? { at: link.at, cards: chosen.tributed } : null
+                await this.writeBoards({ ...board, st, hand }, this.state[this.state.thatBoard], { mine: this.state[thisBoard], theirs: this.state[this.state.thatBoard] }, { "duel.pendingActivation": link, ...(chosen.paid.length ? { "duel.missedTiming": { ids: chosen.paid.map(c => c.id), uids: chosen.paid.map(copyKey), at: Date.now(), source: { name: option.card.name, type: option.card.type, attribute: option.card.attribute, race: option.card.race } } } : {}) })
             } catch (e) {
                 Alert.alert(`Couldn't use ${option.card.name}`, e.message)
             } finally { this.setState({ answeringActivation: false }) }

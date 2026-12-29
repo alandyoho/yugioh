@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applyRoomRules } from '../src/rules.js';
-import { findActivationResponses, payResponse, linkFor, applyChainRule, applyActivationWindow, chainEffects } from '../shared/activation-responses.js';
+import { findActivationResponses, payResponse, linkFor, applyChainRule, applyActivationWindow, chainEffects, chainCosts, chainPayable, withoutCosts } from '../shared/activation-responses.js';
 import { applySummonWindow } from '../shared/summon-responses.js';
 import { aimsAtAttacker, aimOf, RESPONSES } from '../shared/attack-responses.js';
 
@@ -105,4 +105,23 @@ test('which attack responses do nothing once the attack is over', () => {
   assert.equal(aimsAtAttacker(RESPONSES['Mirror Force']), false, 'it destroys every Attack Position monster');
   assert.equal(aimOf(RESPONSES['Sakuretsu Armor'], 'Blue-Eyes White Dragon'), 'targeting Blue-Eyes White Dragon');
   assert.equal(aimOf(RESPONSES['Mirror Force'], 'Blue-Eyes White Dragon'), 'against the attack of Blue-Eyes White Dragon');
+});
+
+const CONTROLLER = ['Enemy Controller', 'Spell Card', 'Quick-Play', 'Activate 1 of these effects.\n● Target 1 face-up monster your opponent controls; change that target\'s battle position.\n● Tribute 1 monster, then target 1 face-up monster your opponent controls; take control of that target until the End Phase.'];
+test('an effect with a cost can be chained: Enemy Controller Tributes a face-down monster', () => {
+  const monster = (name, user, more = {}) => ({ ...card(name, 'Effect Monster', 'Warrior', '', user), atk: 1000, def: 1000, level: 4, exists: true, ...more });
+  const ec = card(...CONTROLLER, 'ann', { set: true, setTurn: 1 });
+  const effects = chainEffects(ec);
+  assert.equal(effects.length, 2);
+  const take = effects[1];
+  assert.equal(chainCosts(take).length, 1);
+  assert.deepEqual(withoutCosts(take).steps.map((s) => !!s.cost), [false]);
+  const r = room();
+  r.hostBoard.st[1] = ec;
+  const self = { side: 'mine', zone: 'spelltraps', index: 1, id: ec.id, card: ec };
+  const can = (mine, theirs) => chainPayable(take, { mine: { ...r.hostBoard, m1: [{ exists: false }, mine] }, theirs: { ...r.guestBoard, m1: [{ exists: false }, theirs] }, self });
+  const down = monster('Kuriboh', 'ann', { set: true }), up = monster('Prisma', 'bob');
+  assert.equal(can(down, up), true, 'face-down is fine for the Tribute');
+  assert.equal(can({ exists: false }, up), false, 'nothing to Tribute');
+  assert.equal(can(down, { ...up, set: true }), false, 'the target must be face-up');
 });
