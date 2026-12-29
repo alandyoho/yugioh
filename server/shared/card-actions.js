@@ -2243,7 +2243,7 @@ export function triggerOf(sentence) {
   // "When this card is Synchro Summoned, you can ..." reads as "When this card is Synchro Summoned: ...".
   const s = colonTrigger(faceUpTrigger(unmark(sentence || '').trim().replace(/^Once per turn,\s*/i, ''))).replace(/^((?:When|If) this card [^,:;]*?), you can\s+/i, '$1: ');
   let m;
-  if (/^(?:When|If) this card is Tributed:/i.test(s)) return { trigger: 'tributed' };
+  if (/^(?:When|If) this card(?: on the field)? is Tributed(?: by a card effect)?(?: and sent to the (?:GY|Graveyard))?:/i.test(s)) return { trigger: 'tributed' };
   // Tragoedia, Gorz: damage you take (from the hand or a face-up card; triggers.js damageTaken).
   // A Trap's stays with the player, who activates it (its amount is the last damage they took).
   if (/^(?:When|If|Each time) you take battle damage(?: from an opponent's attacking monster| from a direct attack)?:/i.test(s)) return { trigger: 'tookDamage', damage: 'battle' };
@@ -3914,7 +3914,7 @@ const UNTIMED_IF = /^If (?:this card is in your (?:hand|GY|Graveyard|Spell & Tra
 // Field Barrier face-up and not negated on either field.
 export const FIELD_BARRIER = /^Field Spell Cards on the field cannot be destroyed\.?$/i;
 const FIELD_BARRIER_UP = (boards) => ['mine', 'theirs'].some((side) => ((boards[side] && boards[side].st) || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && /(?:^|\.\s+)Field Spell Cards on the field cannot be destroyed\./.test(c.desc || '')));
-export const FIELD_ONLY = ['nitroUsed', 'steamCloak', 'attackMonstersOnly', 'destroyDamage', 'tachyonTurn', 'mirrorWalls', 'castleStandbys', 'byBlackGarden', 'paidLp', 'magicHat', 'statChoice', 'doubleAttackTurn', 'cowboyTurn', 'nitroTurn', 'protectedOnce', 'soulExchange', 'crystal', 'armoryArm', 'gainedUntil', 'savedTurn', 'guardTurn', 'counterLoanTurn', 'battleProof', 'untargetableTurn', 'declared', 'left', 'noDirectTurn', 'gainedBattle', 'gainedPhase', 'ritualBy', 'ritualTributes', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
+export const FIELD_ONLY = ['byOwnEffect', 'summonedBy', 'summonedFrom', 'tributes', 'nitroUsed', 'steamCloak', 'attackMonstersOnly', 'destroyDamage', 'tachyonTurn', 'mirrorWalls', 'castleStandbys', 'byBlackGarden', 'paidLp', 'magicHat', 'statChoice', 'doubleAttackTurn', 'cowboyTurn', 'nitroTurn', 'protectedOnce', 'soulExchange', 'crystal', 'armoryArm', 'gainedUntil', 'savedTurn', 'guardTurn', 'counterLoanTurn', 'battleProof', 'untargetableTurn', 'declared', 'left', 'noDirectTurn', 'gainedBattle', 'gainedPhase', 'ritualBy', 'ritualTributes', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
 // A monster whose Type or Attribute an effect changed (DNA Surgery): its printed one again.
 export const printedKind = (card) => {
   if (!card || !card.kindWas) return card;
@@ -4570,8 +4570,12 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       result.moved++;
       continue;
     }
-    if (step.to === 'hand') boards[owner].hand.push(leaving(card));
-    else if (step.to === 'graveyard') boards[owner].graveyard.push({ ...(step.destroy && card.exists !== false ? { ...leaving(card), destroyedTurn: turn || true } : leaving(card)), ...(step.sentMark ? { [step.sentMark]: true } : {}) });
+    if (step.to === 'hand') {
+      const was = picks.find((p) => p.card && p.card.id === card.id);
+      const zone = was && (was.zone === 'taken' ? 'deck' : was.zone);
+      boards[owner].hand.push({ ...leaving(card), ...(turn && (zone === 'deck' || zone === 'graveyard') ? { addedFrom: { zone, turn } } : {}) });
+    }
+    else if (step.to === 'graveyard') boards[owner].graveyard.push({ ...(step.destroy && card.exists !== false ? { ...leaving(card), destroyedTurn: turn || true } : leaving(card)), ...(step.sentMark ? { [step.sentMark]: true } : {}), ...(turn && self && self.card && self.card.name ? { sentBy: { name: self.card.name, type: self.card.type, race: self.card.race, turn } } : {}) });
     else if (step.to === 'banished') boards[owner].banishedZone.push({ ...leaving(card), ...(step.faceDown ? { set: true } : {}), ...(step.returnAt === 'secondStandby' && turn ? { returnsToHand: { turn: turn + 4 } } : {}),
       ...(step.comesBack ? { comesBack: { when: step.comesBack.when, afterTurn: turn || 0, owner: card.user || me, position: step.comesBack.keepPosition && card.defensePosition ? 'defense' : 'attack' } } : {}) });
     else if (step.to === 'deck') { if (!card.isToken) toDeck.push({ side: owner, card: leaving(card), ...(step.top ? { top: true } : {}), ...(step.bottom ? { bottom: true } : {}) }); }
@@ -4617,6 +4621,10 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       if (step.endPhase && turn) boards.mine.m1[zone] = { ...boards.mine.m1[zone], endPhaseGo: { kind: step.endPhase, turn: step.endPhaseTurn === 'yourNext' ? turn + 2 : turn } };
       // Rope of Life: "and if you do, it gains 800 ATK"; Celestial Transformation: "That monster's ATK is halved".
       if (step.gainOnSummon) boards.mine.m1[zone] = { ...boards.mine.m1[zone], gained: { ...step.gainOnSummon } };
+      // How it was Summoned, for effects that ask (shared/moments.js): by its own effect, or by which card's.
+      { const src = self && (self.card || (self.name ? self : null)); const own = step.pick && step.pick.self;
+        const was = picks.find((p) => p.card && p.card.id === card.id);
+        boards.mine.m1[zone] = { ...boards.mine.m1[zone], ...(own ? { byOwnEffect: turn || true } : src && src.name ? { summonedBy: { name: src.name, type: src.type, race: src.race } } : {}), ...(was ? { summonedFrom: was.from || (was.zone === 'taken' ? (step.pick && step.pick.from.includes('extraDeck') && /Fusion|Synchro|XYZ/i.test(card.type || '') ? 'extraDeck' : 'deck') : own && self && self.zone !== 'monsters' ? self.zone : was.zone) } : {}) }; }
       if (step.markOnSummon) boards.mine.m1[zone] = { ...boards.mine.m1[zone], [step.markOnSummon]: true };
       if (step.halveOnSummon) boards.mine.m1[zone] = { ...boards.mine.m1[zone], setStats: { turn: null, atk: Math.ceil(Math.max(0, Number(card.atk) || 0) / 2) } };
       if (under) { boards.mine.m1[zone] = { ...boards.mine.m1[zone], xyzMaterials: under }; under = null; }
