@@ -127,3 +127,22 @@ test('a monster that left and came back in one update is a new one', () => {
   assert.equal(back.hostBoard.m1[1].stay, 2);
   assert.equal((back.duel.used || []).length, 0);
 });
+
+test('a card that left the graveyard and properly goes back there is not a conflict', () => {
+  const { w } = setup();
+  let r = w.save('yugi', null, room({ hostBoard: board({ graveyard: [mon('frog'), mon('b')] }) }), {});
+  const send = (fields) => { r = w.save('yugi', r, change(r, fields), { by: 'yugi', fields, seen: r.rev, app: 2 }); };
+  // The server's own change (by nobody) is what the notes were about: it Summons the Frog.
+  const summon = { 'hostBoard.graveyard': [mon('b')], 'hostBoard.m1': row({ 1: mon('frog') }) };
+  r = w.save('yugi', r, change(r, summon), {});
+  send({ 'hostBoard.m1': row(), 'hostBoard.graveyard': [mon('b'), mon('frog')] }); // Tributed
+  assert.equal(w.conflicts.length, 0);
+  // An Xyz material detached.
+  r = w.save('yugi', r, change(r, { 'hostBoard.graveyard': [mon('b')], 'hostBoard.m1': row({ 1: mon('xyz', { xyzMaterials: [mon('frog')] }) }) }), {});
+  send({ 'hostBoard.m1': row({ 1: mon('xyz', { xyzMaterials: [] }) }), 'hostBoard.graveyard': [mon('b'), mon('frog')] });
+  assert.equal(w.conflicts.length, 0);
+  // From an older room, the Frog would be on the field and in the graveyard at once.
+  r = w.save('yugi', r, change(r, summon), {});
+  send({ 'hostBoard.graveyard': [mon('b'), mon('frog')] });
+  assert.deepEqual(w.conflicts.map((c) => c.reverts), [['hostBoard.graveyard']]);
+});

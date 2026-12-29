@@ -17,11 +17,13 @@
 // Sent in the body of a change as _write: { id, seen, app }. Apps from before this send none.
 import fs from 'node:fs';
 import path from 'node:path';
+import { copiesIn } from '../shared/copies.js';
 
 export const KEEP_ACTIONS_MS = 10 * 60_000;
 const RECENT_MS = 3 * 60_000;
 const MAX_LOG = 2 * 1024 * 1024;
-const QUIET = new Set(['rev', 'lastSeen', 'duel.log', 'duel.event']);
+// (duel.resolving only says that someone is carrying an effect out: either screen may write it last.)
+const QUIET = new Set(['rev', 'lastSeen', 'duel.log', 'duel.event', 'duel.resolving']);
 const ROWS = new Set(['m1', 'st']), PILES = new Set(['hand', 'graveyard', 'banishedZone']);
 
 const plain = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -67,6 +69,19 @@ export function reverts(part, was, now, written) {
   const uids = (list) => new Set(list.map((c) => c && c.uid).filter(Boolean));
   const b = uids(now), w = uids(written);
   return [...uids(was)].some((u) => !b.has(u) && w.has(u));
+}
+
+// Whether the cards put back really came back: each was somewhere else on the boards just before (Treeborn
+// Frog, Summoned from the graveyard and then Tributed; an Xyz material detached) and this change
+// moves it from there. A change made from an older room leaves it in both places instead.
+export function cameBack(part, was, previous, next, written) {
+  const [board, kind] = part.split('.');
+  const uids = (list) => (Array.isArray(list) ? list : []).map((s) => (cardOf(s) || {}).uid).filter(Boolean);
+  const here = new Set(uids(previous && previous[board] && previous[board][kind])), sent = new Set(uids(written));
+  const back = uids(was).filter((u) => !here.has(u) && sent.has(u));
+  const count = (room) => copiesIn(room).reduce((m, c) => m.set(c.uid, (m.get(c.uid) || 0) + 1), new Map());
+  const before = count(previous), after = count(next);
+  return back.length > 0 && back.every((u) => before.get(u) >= 1 && after.get(u) === 1);
 }
 
 export function createWrites({ db, dataDir, now = Date.now, log = console }) {
@@ -131,7 +146,7 @@ export function createWrites({ db, dataDir, now = Date.now, log = console }) {
           if (text(sent[part]) === text(before[part])) continue; // nothing would change
           const others = (parts[part] || []).filter((c) => c.knows !== by && c.at > at - RECENT_MS);
           const late = seen === null ? [] : others.filter((c) => c.rev > seen);
-          const back = others.filter((c) => reverts(part, c.was, before[part], sent[part]));
+          const back = others.filter((c) => reverts(part, c.was, before[part], sent[part]) && !cameBack(part, c.was, previous, next, sent[part]));
           if (late.length) outdated.push(part);
           if (back.length) putBack.push(part);
           for (const c of [...late, ...back]) changedBy.add(roleOf(previous, c.by));
