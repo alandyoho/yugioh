@@ -60,7 +60,7 @@ import { isXyzOnXyzSentence } from './extra-summon.js';
 import { isUnion, unionEffects, UNION_SENTENCE, namedOrListed } from './unions.js';
 import { replaceDestruction, withoutSubstitutes, SUBSTITUTE_SENTENCES } from './substitutes.js';
 import { shieldFor, markSaved } from './shields.js';
-import { maxCounters, counterRules, counterKind } from './counters.js';
+import { maxCounters, counterRules, counterKind, countersOf, withCounters } from './counters.js';
 import { currentStats } from './stats.js';
 import { canBeTargeted, isUnaffected, tributeBlock, controlCanSwitch, effectProof, spellTrapProof } from './restrictions.js';
 
@@ -156,6 +156,8 @@ export function countOf(spec, { mine, theirs, self, moved = 0 } = {}) {
   // taken when the effect started: "the counters that were on this card" after it's sent as a cost.
   const own = self && self.card && !self.desc ? self.card : self;
   if (spec.self === 'materials') return ((own && own.xyzMaterials) || []).length;
+  // "for each Ice Counter on the field".
+  if (spec.countersOn) return [mine, theirs].flatMap((b) => ['m1', 'st'].flatMap((row) => ((b && b[row]) || []).map(cardIn))).filter((c) => exists(c)).reduce((n, c) => n + countersOf(c, spec.countersOn), 0);
   if (spec.self === 'counters') return Number((own && own.counters) || 0);
   if (spec.self === 'standbys') return Number((own && own.standbysPassed) || 0);
   // Fortune Lady Dark: "its Level x 400".
@@ -404,6 +406,7 @@ export function matchesFilter(card, filter = {}) {
   if (filter.attackedTurn && !card.attackedTurn) return false;
   if (filter.spellCounters && !(Number(card.counters) > 0 && /Spell Counter/i.test(card.desc || ''))) return false;
   if (filter.hasCounters && !(Number(card.counters) > 0)) return false;
+  if (filter.counterOf && countersOf(card, filter.counterOf) < (filter.countersMin || 1)) return false;
   if (filter.notRace && card.race === filter.notRace) return false;
   if (filter.notIds && hasIt(filter.notIds, card)) return false;
   // Monster Recovery: "a monster you control that is owned by you" (not one you took control of).
@@ -932,7 +935,8 @@ function plainClause(c, target) {
   const KIND = "(?:[A-Z][\\w'-]*(?:[ -][A-Z][\\w'-]*)? |A-)?[Cc]ounters?";
   // An A-Counter (the Alien cards): the monster holds A-Counters (step.kind 'A', card.aCounter),
   // which the battle rule reads (stats.js battleStats).
-  const aKind = /\bA-Counters?\b/.test(c) ? { kind: 'A' } : {};
+  const kindWord = (c.match(/\b(A-|[A-Z][\w'-]*(?:[ -][A-Z][\w'-]*)? )Counters?\b/) || [])[1];
+  const aKind = kindWord ? { kind: kindWord === 'A-' ? 'A' : kindWord.trim() } : {};
   // "place 1 A-Counter on 1 face-up monster your opponent controls" ("A" Cell Breeding Device,
   // Corruption Cell "A"), "on ⟦battled⟧" (Alien Warrior: the monster that destroyed it).
   if ((m = c.match(new RegExp(`^place (\\d+|an?|one|two|three) ${KIND} on (1|a|each) (face-up monster (?:your opponent controls|on your opponent's side of the field)|face-up monsters your opponent controls)$`, 'i')))) {
@@ -973,7 +977,7 @@ function plainClause(c, target) {
   }
   if ((m = c.match(new RegExp(`^remove (\\d+|an?|one|two|three|four|five) ${KIND} from (it|this card|your (?:side of the )?field|a card you control|cards you control|anywhere on the field)$`, 'i')))) {
     // Disenchanter: "from anywhere on the field" can take either player's.
-    return { do: 'uncounter', n: (NUMBERS[m[1].toLowerCase()] || Number(m[1])), from: /^(it|this card)$/i.test(m[2]) ? 'self' : /anywhere/i.test(m[2]) ? 'any' : 'field', cost: true };
+    return { do: 'uncounter', n: (NUMBERS[m[1].toLowerCase()] || Number(m[1])), from: /^(it|this card)$/i.test(m[2]) ? 'self' : /anywhere/i.test(m[2]) ? 'any' : 'field', ...(/^(it|this card)$/i.test(m[2]) ? {} : aKind), cost: true };
   }
   if ((m = c.match(new RegExp(`^(Tribute this card|send this card) with (\\d+|an?|one|two|three|four|five)(?: or more)? ${KIND}(?: on it)?((?: to the (?:GY|Graveyard))?)$`, 'i')))) {
     const rest = plainClause(`${m[1]}${m[3]}`, target);
@@ -3694,7 +3698,7 @@ function describePlain(step) {
   if (step.do === 'returnControl') return 'Return every monster on the field to its owner';
   if (step.give) return `Give control of ${describeWhich(step.pick)} ${describeFrom(step.pick)} to your opponent`;
   if (step.do === 'lasting') return `${step.text}, while this card is face-up`;
-  if (step.do === 'counter') return `Place ${plural(step.n, step.kind === 'A' ? 'A-Counter' : 'counter')} on ${step.pick ? `${describeWhich(step.pick)} ${describeFrom(step.pick)}${step.pick.filter.holdsCounter ? ` that can have ${step.pick.filter.holdsCounter} Counters` : ''}` : 'this card'}${step.per ? ` for each ${step.per.text}` : ''}`;
+  if (step.do === 'counter') return `Place ${plural(step.n, step.kind ? `${step.kind === 'A' ? 'A-' : `${step.kind} `}Counter` : 'counter')} on ${step.pick ? `${describeWhich(step.pick)} ${describeFrom(step.pick)}${step.pick.filter.holdsCounter ? ` that can have ${step.pick.filter.holdsCounter} Counters` : ''}` : 'this card'}${step.per ? ` for each ${step.per.text}` : ''}`;
   if (step.do === 'uncounter' && step.n === 'any') return 'Remove any number of counters from this card';
   if (step.do === 'uncounter') return `Remove ${plural(step.n, 'counter')} from ${step.from === 'self' ? 'this card' : step.named ? `a "${step.named}" you control` : step.from === 'any' ? 'any card on the field' : 'your cards'}`;
   if (step.do === 'needCounters') return `This card needs ${step.n} or more counters on it`;
@@ -3827,7 +3831,7 @@ export function unpaidTribute({ mine, theirs, mainDeck = [], extraDeck = [], ste
 export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, self, source = self && self.card }) {
   // An effect that targets can't choose a face-up card that "can't be targeted" (Obelisk);
   // "your opponent cannot target" only stops the other player's effects. See restrictions.js.
-  const targetable = (card, side) => !step.pick || !step.pick.target || canBeTargeted(card, { byOwner: side === 'mine', board: side === 'mine' ? mine : theirs, other: side === 'mine' ? theirs : mine });
+  const targetable = (card, side) => !step.pick || !step.pick.target || canBeTargeted(card, { by: source, byOwner: side === 'mine', board: side === 'mine' ? mine : theirs, other: side === 'mine' ? theirs : mine });
   const pick = step.pick;
   if (!pick) return [];
   if (pick.self) return self ? [{ key: 'self', card: self.card, side: self.side, zone: self.zone, index: self.index }] : [];
@@ -4005,7 +4009,7 @@ const UNTIMED_IF = /^If (?:this card is in your (?:hand|GY|Graveyard|Spell & Tra
 // Field Barrier face-up and not negated on either field.
 export const FIELD_BARRIER = /^Field Spell Cards on the field cannot be destroyed\.?$/i;
 const FIELD_BARRIER_UP = (boards) => ['mine', 'theirs'].some((side) => ((boards[side] && boards[side].st) || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && /(?:^|\.\s+)Field Spell Cards on the field cannot be destroyed\./.test(c.desc || '')));
-export const FIELD_ONLY = ['timesUsed', 'levelMine', 'tunerNow', 'dragonTurn', 'sweeps', 'arcana', 'queenBy', 'stay', 'arrived', 'harpieUntil', 'handUsed', 'answered', 'keyedBy', 'giantUsed', 'saves', 'nagaTurn', 'twiceNow', 'untargetableByAll', 'snakeTurns', 'huntedRace', 'dispelledBy', 'kindNow', 'shieldedBy', 'battledTurn', 'mustAttackTurn', 'mustAttackId', 'mustAttackBy', 'cocoonTurns', 'germTurns', 'drakTurns', 'equipCount', 'fifthCounter', 'shifted', 'xingBy', 'twiceEachBattle', 'flipSilenced', 'tiedTo', 'heldBy', 'attackedTurn', 'mirageDrew', 'orichalcosTurn', 'byOwnEffect', 'summonedBy', 'summonedFrom', 'tributes', 'nitroUsed', 'steamCloak', 'attackMonstersOnly', 'destroyDamage', 'tachyonTurn', 'mirrorWalls', 'castleStandbys', 'byBlackGarden', 'paidLp', 'magicHat', 'statChoice', 'doubleAttackTurn', 'cowboyTurn', 'nitroTurn', 'protectedOnce', 'soulExchange', 'crystal', 'armoryArm', 'gainedUntil', 'savedTurn', 'guardTurn', 'counterLoanTurn', 'battleProof', 'untargetableTurn', 'declared', 'left', 'noDirectTurn', 'gainedBattle', 'gainedPhase', 'ritualBy', 'ritualTributes', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
+export const FIELD_ONLY = ['counterOf', 'timesUsed', 'levelMine', 'tunerNow', 'dragonTurn', 'sweeps', 'arcana', 'queenBy', 'stay', 'arrived', 'harpieUntil', 'handUsed', 'answered', 'keyedBy', 'giantUsed', 'saves', 'nagaTurn', 'twiceNow', 'untargetableByAll', 'snakeTurns', 'huntedRace', 'dispelledBy', 'kindNow', 'shieldedBy', 'battledTurn', 'mustAttackTurn', 'mustAttackId', 'mustAttackBy', 'cocoonTurns', 'germTurns', 'drakTurns', 'equipCount', 'fifthCounter', 'shifted', 'xingBy', 'twiceEachBattle', 'flipSilenced', 'tiedTo', 'heldBy', 'attackedTurn', 'mirageDrew', 'orichalcosTurn', 'byOwnEffect', 'summonedBy', 'summonedFrom', 'tributes', 'nitroUsed', 'steamCloak', 'attackMonstersOnly', 'destroyDamage', 'tachyonTurn', 'mirrorWalls', 'castleStandbys', 'byBlackGarden', 'paidLp', 'magicHat', 'statChoice', 'doubleAttackTurn', 'cowboyTurn', 'nitroTurn', 'protectedOnce', 'soulExchange', 'crystal', 'armoryArm', 'gainedUntil', 'savedTurn', 'guardTurn', 'counterLoanTurn', 'battleProof', 'untargetableTurn', 'declared', 'left', 'noDirectTurn', 'gainedBattle', 'gainedPhase', 'ritualBy', 'ritualTributes', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
 // A monster whose Type or Attribute an effect changed (DNA Surgery): its printed one again.
 export const printedKind = (card) => {
   if (!card || !card.kindWas) return card;
@@ -4093,10 +4097,10 @@ function changeStats(card, step, turn) {
   return { ...card, gained: { ...gained, atk: (Number(gained.atk) || 0) + step.atk, def: (Number(gained.def) || 0) + step.def } };
 }
 // The face-up card of yours with the most counters: { side, row, index } or null.
-function mostCounters(board, side = 'mine', best = null, named = null) {
+function mostCounters(board, side = 'mine', best = null, named = null, kind = null) {
   for (const row of ['m1', 'st']) (board[row] || []).forEach((slot, index) => {
     const c = cardIn(slot);
-    if (exists(c) && !c.set && (!named || c.name === named) && (Number(c.counters) || 0) > 0 && (!best || c.counters > best.n)) best = { side, row, index, n: Number(c.counters) };
+    if (exists(c) && !c.set && (!named || c.name === named) && countersOf(c, kind) > 0 && (!best || c.counters > best.n)) best = { side, row, index, n: Number(c.counters) };
   });
   return best;
 }
@@ -4123,8 +4127,9 @@ export function counterProblem({ mine, theirs, steps, self, turn }) {
         if (total < step.n) return `You need a face-up "${step.named}" with ${step.n} counters (yours ${total === 0 ? 'has none' : `has ${total}`}).`;
         continue;
       }
-      for (const b of step.from === 'any' ? [mine, theirs] : [mine]) for (const row of ['m1', 'st']) for (const slot of (b && b[row]) || []) { const c = cardIn(slot); if (exists(c) && !c.set) total += Number(c.counters) || 0; }
-      if (total < step.n) return `${step.from === 'any' ? 'The cards on the field' : 'Your cards'} have ${total === 0 ? 'no counters' : total === 1 ? '1 counter' : `${total} counters`}; this needs ${step.n}.`;
+      for (const b of step.from === 'any' ? [mine, theirs] : [mine]) for (const row of ['m1', 'st']) for (const slot of (b && b[row]) || []) { const c = cardIn(slot); if (exists(c) && !c.set) total += countersOf(c, step.kind); }
+      const kind = step.kind ? `${step.kind === 'A' ? 'A-' : `${step.kind} `}Counter` : 'counter';
+      if (total < step.n) return `${step.from === 'any' ? 'The cards on the field' : 'Your cards'} have ${total === 0 ? `no ${kind}s` : total === 1 ? `1 ${kind}` : `${total} ${kind}s`}; this needs ${step.n}.`;
     }
   }
   return null;
@@ -4253,11 +4258,11 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
     if (step.do === 'uncounter' && (step.from === 'field' || step.from === 'any')) {
       // Off the card with the most (of either player's, for "anywhere on the field"), unless the
       // player chose one (picks).
-      let left = step.n;
+      let left = step.every ? Infinity : step.n;
       const chosen = (picks || []).map((p) => ({ side: p.side, row: ROW[p.zone], index: p.index })).filter((p) => p.row);
       const next = () => {
-        while (chosen.length) { const p = chosen.shift(); const c = cardIn(boards[p.side][p.row][p.index]); if (exists(c) && Number(c.counters) > 0) return { ...p, n: Number(c.counters) }; }
-        return step.from === 'any' ? mostCounters(boards.theirs, 'theirs', mostCounters(boards.mine)) : mostCounters(boards.mine, 'mine', null, step.named || null);
+        while (chosen.length) { const p = chosen.shift(); const c = cardIn(boards[p.side][p.row][p.index]); if (exists(c) && countersOf(c, step.kind) > 0) return { ...p, n: Number(c.counters) }; }
+        return step.from === 'any' ? mostCounters(boards.theirs, 'theirs', mostCounters(boards.mine, 'mine', null, null, step.kind), null, step.kind) : mostCounters(boards.mine, 'mine', null, step.named || null, step.kind);
       };
       for (let best = next(); left > 0 && best; best = next()) {
         const here = cardIn(boards[best.side][best.row][best.index]);
@@ -4276,7 +4281,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
         if (!exists(card)) continue;
         const have = Number(card.counters) || 0;
         const counters = have + Math.max(0, Math.min(step.n, maxCounters(card) - have));
-        boards[p.side][row][p.index] = { ...card, counters, ...(step.shield ? { counterShield: true } : {}), ...(step.kind === 'A' ? { aCounter: true } : {}) };
+        boards[p.side][row][p.index] = { ...withCounters(card, counters, step.kind), ...(step.shield ? { counterShield: true } : {}) };
         result.moved += counters - have;
       }
       return { mine: boards.mine, theirs: boards.theirs, ...result };
@@ -4932,7 +4937,9 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
     step = { ...step, atkDiffOfLast: undefined, ...(step.do === 'lp' ? { amount: step.atkDiffOfLast * gap } : { atk: step.atkDiffOfLast * gap }) };
   }
   // Arcane Barrier: the counters that were on the card just sent; Sasuke Samurai #3: up to so many in their hand.
-  if (step && step.do === 'draw' && step.countersOfLast) step = { ...step, countersOfLast: undefined, movedCount: true, n: step.n * (Number(lastPicks[0] && lastPicks[0].card && lastPicks[0].card.counters) || 0) };
+  if (step && step.do === 'draw' && step.countersOfLast) step = { ...step, countersOfLast: undefined, countersPer: undefined, movedCount: true, n: step.n * Math.floor((Number(lastPicks[0] && lastPicks[0].card && lastPicks[0].card.counters) || 0) / (step.countersPer || 1)) };
+  // Crystal Tree: as many as the counters that were on the card the step before moved.
+  if (step && step.pick && step.pick.countersOfLast) step = { ...step, pick: { ...step.pick, countersOfLast: undefined, sameAsMoved: true, n: Math.min(5, Number(lastPicks[0] && lastPicks[0].card && lastPicks[0].card.counters) || 0) } };
   if (step && step.do === 'drawTheirs' && step.upToHand) step = { ...step, upToHand: undefined, n: Math.max(0, step.upToHand - ((theirs && theirs.hand) || []).filter(Boolean).length) };
   // Hope for Escape: 1 card for every so many points between the two players' LP.
   if (step && step.do === 'draw' && step.lpDiff) step = { ...step, lpDiff: undefined, movedCount: true, n: Math.floor(Math.max(0, Number(theirs && theirs.lifePoints) - Number(mine && mine.lifePoints)) / step.lpDiff) };
@@ -5139,7 +5146,7 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   // Brionac, Detonate, Delg: "the same number of", "up to the number of cards destroyed by this
   // effect": as many as the step before moved (the reader wrote MOVED_N for it).
   if (step && step.pick && step.pick.n === MOVED_N) step = { ...step, pick: { ...step.pick, n: Math.max(0, Number(lastMoved) || 0), sameAsMoved: true } };
-  if (step && ['draw', 'millTheirs', 'drawTheirs', 'mill'].includes(step.do) && step.n === MOVED_N) step = { ...step, n: Math.max(0, Number(lastMoved) || 0), movedCount: true };
+  if (step && ['draw', 'millTheirs', 'drawTheirs', 'mill'].includes(step.do) && step.n === MOVED_N && !step.movedCount) step = { ...step, n: Math.max(0, Number(lastMoved) || 0), movedCount: true };
   const of = step && step.pick && step.pick.countOf;
   if (!of) return step;
   const yours = ['m1', 'st'].flatMap((row) => ((mine && mine[row]) || []).map(cardIn)).filter((c) => exists(c) && !c.set && matchesFilter(c, of.filter));

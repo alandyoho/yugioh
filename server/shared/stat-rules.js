@@ -11,6 +11,7 @@
 //     own    the board of c's controller; foe: the other player's
 import { sameCopy, hasIt } from './copies.js';
 import { matchesFilter } from './card-actions.js';
+import { countersOf } from './counters.js';
 
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
 const up = (c) => !!(c && c.exists && !c.set);
@@ -22,6 +23,7 @@ const isXyz = (m) => /xyz/i.test(`${m.frameType || ''} ${m.type || ''}`);
 const levelOf = (m) => (isXyz(m) ? 0 : Number(m.levelNow || m.level) || 0);
 const rankOf = (m) => (isXyz(m) ? Number(m.rank != null ? m.rank : m.level) || 0 : 0);
 const race = (...names) => (m) => names.includes(m.race);
+const onFieldCounters = (kind, ...boards) => boards.flatMap((b) => [...monstersOf(b), ...backrow(b)]).reduce((n, c) => n + countersOf(c, kind), 0);
 const both = (n) => ({ atk: n, def: n });
 const atk = (n) => ({ atk: n, def: 0 });
 const def = (n) => ({ atk: 0, def: n });
@@ -39,6 +41,9 @@ const insect = { covers: [/it gains ATK and DEF equal to this card's ATK and DEF
 // The ATK of the monsters an effect equipped to this one, whoever's Spell & Trap Zone they're in.
 const heldAtk = (own, foe, m) => [own, foe].flatMap((b) => backrow(b)).filter((x) => x.equipMonster && x.equippedTo && sameCopy(x.equippedTo, m)).reduce((n, x) => n + Math.max(0, Number(x.atk) || 0), 0);
 export const STAT_RULES = {
+  'Cold Enchanter': { covers: [/^This card gains 300 ATK for each Ice Counter on the field/i], change: ({ isSelf, own, foe }) => (isSelf ? atk(300 * onFieldCounters('Ice', own, foe)) : null) },
+  'Genex Ally Bellflame': { covers: [/^This card gains 100 ATK for each Genex Counter on the field/i], change: ({ isSelf, own, foe }) => (isSelf ? atk(100 * onFieldCounters('Genex', own, foe)) : null) },
+  "Shien's Daredevil": { covers: [/^This card gains 300 ATK while it has a Bushido Counter on it/i], change: ({ isSelf, c }) => (isSelf && countersOf(c, 'Bushido') > 0 ? atk(300) : null) },
   'The Calculator': { covers: [/^The ATK of this card is the combined Levels of all face-up monsters you control x 300/i], change: ({ isSelf, own }) => (isSelf ? atk(300 * faceUps(own).reduce((n, x) => n + levelOf(x), 0)) : null) },
   'Lost Guardian': { covers: [/^The original DEF of this card equals the number of your banished Rock-Type monsters/i], change: ({ isSelf, own }) => (isSelf ? def(700 * (own.banishedZone || []).filter((x) => x && x.race === 'Rock').length) : null) },
   'Burden of the Mighty': { covers: [/loses 100 ATK x its own Level/i], change: ({ side, m }) => (side === 'theirs' ? atk(-100 * levelOf(m)) : null) },

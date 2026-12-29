@@ -1,5 +1,5 @@
 import { sameCopy, isIt, hasIt } from './copies.js';
-import { simpleAttackProblems, simpleDirect, notTargeted, simpleBattle, kishidoSaves, prisonShields, noBattlePhaseBy, doublesDirect } from './simple-rules.js';
+import { simpleAttackProblems, simpleDirect, notTargeted, notTargetedBy, simpleBattle, kishidoSaves, prisonShields, noBattlePhaseBy, doublesDirect } from './simple-rules.js';
 import { matchesFilter } from './card-actions.js';
 import { shieldFor, noDamageBattle, safeZoneOn } from './shields.js';
 import { forcedTargetProblem, mustAttack } from './forced-attacks.js';
@@ -932,7 +932,9 @@ export function summonProblems(card, { how, from, boards = [], duel, username, o
 }
 
 // May a card effect of this player target this card? byOwner: the effect is its owner's.
-export function canBeTargeted(card, { byOwner, board, other }) {
+// by: the card whose effect it is, for the monsters only some cards can't target.
+export function canBeTargeted(card, { byOwner, board, other, by = null }) {
+  if (board && notTargetedBy(card, { by, own: board, foe: other, byOwner })) return false;
   // Mound of the Bound Creator, March of the Monarchs (lasting-rules.js).
   if (board && lastingProtection(card, [board, other], { byOpponent: !byOwner }).untargetable) return false;
   // King Dragun: the controller's face-up card shields its Type from the opponent's effects.

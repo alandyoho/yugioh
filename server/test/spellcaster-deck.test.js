@@ -26,7 +26,7 @@ test('Disenchanter can take a counter from either player\'s card', () => {
   theirs.st[1] = { id: 9, name: 'Magical Citadel of Endymion', type: 'Spell Card', race: 'Field', exists: true, counters: 2 };
   assert.equal(counterProblem({ mine, theirs, steps: [uncounter] }), null);
   assert.equal(applyStep({ mine, theirs, step: uncounter, picks: [], me: 'a', opponent: 'b' }).theirs.st[1].counters, 1);
-  assert.match(counterProblem({ mine, theirs: board(), steps: [uncounter] }), /no counters/);
+  assert.match(counterProblem({ mine, theirs: board(), steps: [uncounter] }), /no Spell Counters/);
 });
 
 test('Xyz Energy detaches from any Xyz Monster you control; Zero Gravity turns every face-up monster', () => {

@@ -21,6 +21,20 @@ export function counterKind(card) {
   const m = String((card && card.desc) || '').match(new RegExp(`\\b${KIND}`));
   return m && !/^Counter$/.test(m[1]) ? m[1] : null;
 }
+// The kind of the counters on this card now: one another card gave it (Ice Counters: card.counterOf,
+// A-Counters: card.aCounter), or its own.
+export const kindOn = (card) => (!card ? null : card.aCounter ? 'A' : card.counterOf || counterKind(card));
+// Counters whose kind was never noted (placed before kinds were kept) count as any kind.
+export const countersOf = (card, kind = null) => (card && (!kind || (kindOn(card) || kind) === kind) ? Number(card.counters) || 0 : 0);
+// The card with these counters placed on it. Its kind is noted when it isn't the card's own.
+export function withCounters(card, counters, kind = null) {
+  const out = { ...card, counters };
+  if (!kind || (Number(card.counters) || 0) > 0) return out;
+  delete out.counterOf; delete out.aCounter;
+  if (kind === 'A') out.aCounter = true;
+  else if (counterKind(card) !== kind) out.counterOf = kind;
+  return out;
+}
 
 // What puts counters on this card by itself: [{ on, by, named, n, kind }]
 //   on: 'spell' (a Spell Card is activated), 'summon' (a monster is Summoned, or Set: rule.set),
@@ -50,6 +64,18 @@ export function counterWinners(room) {
   return out;
 }
 
+// [event, by, its words, with the name a card must have (or nothing) in the first group].
+//   milled: Realm of Light; turned: Karakuri Anatomy; flipped: Worm Gulse; set: Worm Illidan;
+//   graveBanished: Genex Ally Bellflame; crystal: Crystal Tree; battled: Spacegate
+const ONCE_EACH = [
+  ['milled', 'me', '(?:a|an) cards? (?:is|are) sent from your Deck to the (?:Graveyard|GY)()'],
+  ['turned', 'any', '(?:a|an) (?:"([^"]+)" )?monster\'s battle position is changed'],
+  ['flipped', 'any', 'a face-down Defense Position monster is flipped face-up()'],
+  ['set', 'me', 'a card is Set on your side of the field()'],
+  ['graveBanished', 'opponent', "(?:a|an) cards? in your opponent's (?:Graveyard|GY) is banished()"],
+  ['crystal', 'any', "(?:a|an) \"([^\"]+)\" monsters? is placed in either player's Spell & Trap Zone"],
+  ['battled', 'any', 'a monster your opponent controls attacks or is attacked()'],
+];
 export function counterRules(card) {
   const desc = String((card && card.desc) || '');
   if (!/counter/i.test(desc)) return [];
@@ -83,6 +109,11 @@ export function counterRules(card) {
       rules.push({ on: 'destroyed', by: 'me', anyWay: true, n: count(m[1]), kind: kindOf(m, 2) });
     } else if ((m = t.match(new RegExp(`^Each time (?:a|an) monster you control declares an attack, ${place}`, 'i')))) {
       rules.push({ on: 'attack', by: 'me', n: count(m[1]), kind: kindOf(m, 2) });
+    } else {
+      // Things that happen once however many cards are involved.
+      for (const [on, by, words] of ONCE_EACH) {
+        if ((m = t.match(new RegExp(`^Each time ${words}, ${place}`, 'i')))) { rules.push({ on, by, named: m[1] || null, n: count(m[2]), kind: kindOf(m, 3) }); break; }
+      }
     }
   }
   cache.set(key, rules);
@@ -130,7 +161,7 @@ const kindFits = (card, rule) => {
 const BOARDS = [['hostBoard', 'host'], ['guestBoard', 'opponent']];
 const isSpell = (c) => /Spell/.test((c && c.type) || '');
 export function counterEvents(before, after) {
-  const events = { spells: [], traps: [], summons: [], normalDraw: null, banished: 0, draws: [], destroyed: [], attacks: [] };
+  const events = { spells: [], traps: [], summons: [], normalDraw: null, banished: 0, draws: [], destroyed: [], attacks: [], each: [] };
   if (!before || !after || !before.duel || !after.duel || before.duel.startedAt !== after.duel.startedAt) return events;
   for (const [board, who] of BOARDS) {
     const was = before[board] || {}, now = after[board] || {};
@@ -186,6 +217,27 @@ export function counterEvents(before, after) {
       arrivedGy.set(c.id, arrivedGy.get(c.id) - 1);
       events.destroyed.push({ by, card: c });
     });
+    // Once for each of these, however many cards: { on, by, card }.
+    const each = (type, card = null) => events.each.push({ on: type, by, card });
+    const inPile = (list, c) => (list || []).filter((x) => x && copyKey(x) === copyKey(c)).length;
+    const came = (pile) => (now[pile] || []).filter((c) => c && inPile(now[pile], c) > inPile(was[pile], c));
+    const wasSeen = (c) => ['hand', 'graveyard', 'banishedZone'].some((p) => inPile(was[p], c) > inPile(now[p], c))
+      || [before.hostBoard, before.guestBoard].some((b) => ['m1', 'st'].some((row) => ((b && b[row]) || []).map(on).some((x) => x && (sameCopy(x, c) || (x.xyzMaterials || []).some((k) => k && sameCopy(k, c))))));
+    if (Number(now.deckCount) < Number(was.deckCount) && came('graveyard').some((c) => !wasSeen(c))) each('milled');
+    const arrivedBanished = [[before.hostBoard, after.hostBoard], [before.guestBoard, after.guestBoard]].flatMap(([a, b]) => ((b && b.banishedZone) || []).filter((c) => c && inPile(b.banishedZone, c) > inPile(a && a.banishedZone, c)));
+    if ((was.graveyard || []).some((c) => c && inPile(was.graveyard, c) > inPile(now.graveyard, c) && arrivedBanished.some((x) => sameCopy(x, c)))) each('graveBanished');
+    (now.m1 || []).forEach((slot, i) => {
+      const c = on(slot), old = on((was.m1 || [])[i]);
+      if (!c || !old || !sameCopy(old, c)) { if (c && c.set && !before1.has(copyKey(c))) each('set', c); return; }
+      if (!!c.defensePosition !== !!old.defensePosition) each('turned', c);
+      if (old.set && !c.set) each('flipped', c);
+    });
+    (now.st || []).forEach((slot) => {
+      const c = on(slot);
+      if (!c || (was.st || []).map(on).some((x) => x && sameCopy(x, c))) return;
+      if (c.set) each('set', c);
+      else if (/Monster/.test(c.type || '') && !c.equippedTo) each('crystal', c);
+    });
     const banishedBefore = (was.banishedZone || []).filter((c) => /Monster/.test((c && c.type) || '')).length;
     const banishedNow = (now.banishedZone || []).filter((c) => /Monster/.test((c && c.type) || '')).length;
     events.banished += Math.max(0, banishedNow - banishedBefore);
@@ -193,9 +245,20 @@ export function counterEvents(before, after) {
   if (after.duel.drawnTurn === after.duel.turn && before.duel.drawnTurn !== after.duel.drawnTurn) events.normalDraw = after.duel.turnPlayer;
   const pa = after.duel.pendingAttack, pb = before.duel.pendingAttack;
   if (pa && pa.status === 'declared' && (!sameAttack(pb, pa) || pb.status !== 'declared' || pb.at !== pa.at)) events.attacks.push({ by: pa.by });
+  // An attack that was carried out (not negated): both players' monsters in it.
+  if (pb && pb.attackerId != null && pb.status !== 'negated' && !(pa && sameAttack(pb, pa)) && before.duel.turn === after.duel.turn && fought(before, after)) {
+    events.each.push({ on: 'battled', by: pb.by });
+    if (pb.targetId != null) events.each.push({ on: 'battled', by: pb.by === after.host ? after.opponent : after.host });
+  }
   return events;
 }
 
+// The attack went through: it wasn't stopped, negated or ended by an effect (which leave an event).
+const ENDED_EARLY = /stop|cancel|gone|negat|effect|special|undo/i;
+const fought = (before, after) => {
+  const now = JSON.stringify(after.duel.event || null);
+  return now === JSON.stringify(before.duel.event || null) || ![].concat(after.duel.event || []).some((e) => e && ENDED_EARLY.test(e.kind || ''));
+};
 // How many counters these events put on one card, by its rules.
 const fits = (card, rule) => (!rule.named || String(card.name).includes(rule.named)) && (!rule.race || card.race === rule.race);
 function earned(card, rules, events) {
@@ -213,6 +276,9 @@ function earned(card, rules, events) {
     if (rule.on === 'banish') n += rule.n * events.banished;
     if (rule.on === 'destroyed') n += rule.n * events.destroyed.filter((e) => mineOrNot(e.by, rule) && fits(e.card, rule)).length;
     if (rule.on === 'attack') n += rule.n * events.attacks.filter((e) => mineOrNot(e.by, rule)).length;
+    // Spacegate: a battle counts when one of its monsters is the opponent's.
+    if (rule.on === 'battled') n += rule.n * (events.each.some((e) => e.on === 'battled' && e.by !== owner) ? 1 : 0);
+    else if (ONCE_EACH.some(([type]) => type === rule.on)) n += rule.n * (events.each.some((e) => e.on === rule.on && mineOrNot(e.by, rule) && (!e.card || !sameCopy(e.card, card)) && (!rule.named || (e.card && String(e.card.name).includes(rule.named)))) ? 1 : 0);
   }
   return n;
 }
@@ -309,7 +375,7 @@ function applyCounterPickup(previous, next) {
       const old = on(((previous[board] || {}).st || [])[i]);
       if (!old || !sameCopy(old, c) || old.set) return;
       const kind = m[1];
-      const taken = gone.filter((g) => !sameCopy(g, c) && counterKind(g) === kind);
+      const taken = gone.filter((g) => !sameCopy(g, c) && kindOn(g) === kind);
       const n = taken.reduce((sum, g) => sum + Number(g.counters), 0);
       if (!n) return;
       const have = Number(c.counters) || 0;
@@ -332,7 +398,7 @@ export function applyCounterRule(previous, next) {
   next = applyOwnCounters(previous, next);
   next = applyCounterPickup(previous, next);
   const events = counterEvents(previous, next);
-  if (!events.spells.length && !events.traps.length && !events.summons.length && !events.normalDraw && !events.banished && !events.draws.length && !events.destroyed.length && !events.attacks.length) return next;
+  if (!events.spells.length && !events.traps.length && !events.summons.length && !events.normalDraw && !events.banished && !events.draws.length && !events.destroyed.length && !events.attacks.length && !events.each.length) return next;
   const out = { ...next };
   const lines = [];
   // Life Points first: who gains or loses what, from the face-up cards already on the field.

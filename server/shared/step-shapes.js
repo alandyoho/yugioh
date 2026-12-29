@@ -42,7 +42,7 @@ export const STEPS = {
   distribute: {},
   draw: {
     show: 'boolean', ifLastIs: 'object', countersOfLast: 'boolean', upToHand: 'number', coinRight: 'boolean',
-    drawOfSide: 'string', perLast: 'object', lpDiff: 'number',
+    drawOfSide: 'string', perLast: 'object', lpDiff: 'number', countersPer: 'number',
   },
   drawTheirs: { drawOfSide: 'string', upToHand: 'number' },
   endBattle: {},
@@ -155,7 +155,7 @@ export const STEPS = {
     coinRight: 'boolean', level: 'number',
   },
   unaffected: { kinds: 'array' },
-  uncounter: { from: 'string', named: 'string' },
+  uncounter: { from: 'string', named: 'string', every: 'boolean' },
   unionEquip: {},
   unionUnequip: {},
   zoneDie: {},
@@ -180,7 +180,7 @@ const PICK = {
   countLast: 'object', belowSelfNow: 'boolean', nonTunersUsed: 'boolean', defMaxOfSelf: 'boolean',
   nameHasLast: 'boolean', levelOfBattled: 'boolean', countAt: 'object', atkBelowBattled: 'boolean',
   nextMessage: 'boolean', equippedMonsters: 'boolean', sameAtk: 'boolean', differentRaces: 'boolean',
-  levelOfLast: 'boolean', belowLast: 'boolean', defUpToLastAtk: 'boolean',
+  levelOfLast: 'boolean', belowLast: 'boolean', defUpToLastAtk: 'boolean', countersOfLast: 'boolean',
 };
 const FILTER = {
   atkMax: 'number', kind: 'string', named: 'string', race: 'string', attribute: 'string', faceUp: 'boolean',
@@ -196,7 +196,7 @@ const FILTER = {
   killedBySelf: 'boolean', numbers: 'array', arrived: 'boolean', battledNow: 'boolean', rank: 'number',
   nameOrMaterial: 'string', attackedTurn: 'boolean', hasCounters: 'boolean', spellCounters: 'boolean', notTuner: 'boolean',
   noMaterial: 'boolean', normalSummonable: 'boolean', lists: 'string', notTaken: 'boolean',
-  rankMin: 'number', atkChanged: 'boolean', notRace: 'string',
+  rankMin: 'number', atkChanged: 'boolean', notRace: 'string', counterOf: 'string', countersMin: 'number',
 };
 
 const ZONES = ['monsters', 'spelltraps', 'hand', 'graveyard', 'banished', 'deck', 'extraDeck', 'self'];
@@ -236,7 +236,7 @@ function pickProblems(pick, path) {
 }
 
 // What an effect may wait for: the moments triggers.js finds. A name that isn't one would never happen.
-export const TRIGGERS = ['anyBattleDamage', 'attackDeclared', 'attackTargeted', 'attackedFaceDown', 'attacks', 'banished', 'battleDamage', 'battleKill', 'battled',
+export const TRIGGERS = ['anyBattleDamage', 'attackDeclared', 'attackTargeted', 'attackedFaceDown', 'attacks', 'banished', 'battleDamage', 'battleKill', 'battled', 'counterTrap',
   'damageCalc', 'damageStep', 'equippedBattled', 'equippedKill', 'flip', 'graveyard', 'otherDestroyed', 'otherSummoned', 'phase', 'summoned', 'tookDamage', 'tributed'];
 export const triggerProblems = (effect) => (effect && effect.trigger ? oneOf(effect.trigger, TRIGGERS, 'trigger') : []);
 

@@ -25,6 +25,7 @@ import { applyClearWater } from '../shared/shields.js';
 import { applyDuelRules } from './duel.js';
 import { FIELD_ONLY, endPhaseReturn, levelOf } from '../shared/card-actions.js';
 import { applyCounterRule } from '../shared/counters.js';
+import { attackLockOf } from '../shared/simple-rules.js';
 import { applySummonWindow } from '../shared/summon-responses.js';
 import { applyLocks } from '../shared/lockdown.js';
 import { applyUpkeepRule } from '../shared/upkeep.js';
@@ -816,7 +817,7 @@ export function applyDependsRule(previous, next) {
     const pa2 = out.duel.pendingAttack;
     if (pa2 && pa2.attackerId != null && !pa2.lockSpellTraps) {
       const attacker = BOARDS.map((b) => ((out[b] && out[b].m1) || []).map(cardIn).find((c) => isIt(c, pa2.attackerUid || pa2.attackerId))).find(Boolean);
-      if (isFaceUp(attacker) && !attacker.negated && ATTACK_LOCK.test(attacker.desc || '')) out = { ...out, duel: { ...out.duel, pendingAttack: { ...pa2, lockSpellTraps: true } } };
+      if (isFaceUp(attacker) && ((!attacker.negated && ATTACK_LOCK.test(attacker.desc || '')) || attackLockOf(attacker, ...(pa2.by === out.host ? [out.hostBoard, out.guestBoard] : [out.guestBoard, out.hostBoard])))) out = { ...out, duel: { ...out.duel, pendingAttack: { ...pa2, lockSpellTraps: true } } };
     }
     const pa3 = out.duel.pendingAttack;
     if (pa3 && pa3.attackerId != null && !pa3.lockAllFor) {
