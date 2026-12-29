@@ -103,7 +103,8 @@ const QUICK = /(When (an|your) opponent's monster declares an attack|When this c
 // The defender's options. Each: { key, card, from, index, entry (automated) or null, note }.
 // from is st | hand | graveyard | banishedZone | m1; index is the slot or list position.
 export function findResponses({ board, duel, pending }) {
-  if (!board) return [];
+  // Gladiator Beast Nerokius attacking: nothing answers it.
+  if (!board || (pending && pending.lockAllFor && pending.lockAllFor !== pending.by)) return [];
   const direct = pending && pending.targetIndex == null;
   const out = [];
   // Ancient Gear Golem attacking (pendingAttack.lockSpellTraps): no Spell or Trap answers it.

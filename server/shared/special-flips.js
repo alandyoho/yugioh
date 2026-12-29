@@ -28,6 +28,7 @@ export const SPECIAL_CARDS = {
   'Pot of Duality': { zone: 'st', text: 'Excavate the top 3 cards of your Deck, add 1 of them to your hand, and shuffle the rest back' },
   'Card Destruction': { zone: 'st', text: 'Both players discard their hands, then each draws the same number of cards' },
   'Allure of Darkness': { zone: 'st', text: 'Draw 2 cards, then banish 1 DARK monster from your hand, or send your whole hand to the graveyard if you have none' },
+  'Common Charity': { zone: 'st', text: 'Draw 2 cards, then banish 1 Normal Monster from your hand, or send your whole hand to the graveyard if you have none' },
   'Monster Gate': { zone: 'st', text: 'Tribute 1 monster; excavate until a monster that can be Normal Summoned: Special Summon it, and send the rest to the graveyard' },
   'Reasoning': { zone: 'st', text: 'Your opponent declares a Level; excavate until a monster that can be Normal Summoned: the same Level sends them all to the graveyard, otherwise Special Summon it and send the rest' },
   // Each player, and your opponent's hand and Deck (the server sees them; the phones don't).

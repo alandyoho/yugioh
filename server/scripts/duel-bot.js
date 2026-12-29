@@ -422,7 +422,7 @@ async function useSpecial(card, name, self) {
       if (!top.length) return;
       request.choice = ([...top].filter((c) => /Monster/.test(c.type || '')).sort((a, b) => worth(b) - worth(a))[0] || top[0]).id;
     }
-    if (name === 'Allure of Darkness') {
+    if (name === 'Allure of Darkness' || name === 'Common Charity') {
       const first = await deckRequest('special', request);
       if (!first.options) { botDeck = first.mainDeck || botDeck; log(`Carried out ${name}: ${first.text}`); latest = (await getDoc(api, 'rooms', HOST)) || latest; return; }
       request.step = 'banish';

@@ -36,6 +36,8 @@ const fireOnField = { covers: [/^(?:● )?FIRE: This card gains 500 ATK\.?$/i, /
 const insect = { covers: [/it gains ATK and DEF equal to this card's ATK and DEF\.?$/i, /^While this card is equipped to a monster, that monster gains ATK and DEF equal to this card's ATK and DEF\.?$/i],
   change: ({ equipped, c }) => (equipped ? { atk: Math.max(0, Number(c.atk) || 0), def: Math.max(0, Number(c.def) || 0) } : null) };
 
+// The ATK of the monsters an effect equipped to this one, whoever's Spell & Trap Zone they're in.
+const heldAtk = (own, foe, m) => [own, foe].flatMap((b) => backrow(b)).filter((x) => x.equipMonster && x.equippedTo && sameCopy(x.equippedTo, m)).reduce((n, x) => n + Math.max(0, Number(x.atk) || 0), 0);
 export const STAT_RULES = {
   'The Calculator': { covers: [/^The ATK of this card is the combined Levels of all face-up monsters you control x 300/i], change: ({ isSelf, own }) => (isSelf ? atk(300 * faceUps(own).reduce((n, x) => n + levelOf(x), 0)) : null) },
   'Lost Guardian': { covers: [/^The original DEF of this card equals the number of your banished Rock-Type monsters/i], change: ({ isSelf, own }) => (isSelf ? def(700 * (own.banishedZone || []).filter((x) => x && x.race === 'Rock').length) : null) },
@@ -147,6 +149,10 @@ Object.assign(STAT_RULES, {
   'Dragonic Attack': { covers: [/^The equipped monster is treated as Dragon-Type and increases/i], change: ({ equipped }) => (equipped ? both(500) : null) },
   'Winged Kuriboh LV9': { covers: [/^The ATK\/DEF of this card are each equal to the number of Spells in your opponent's/i], change: ({ isSelf, foe }) => (isSelf ? both(500 * (foe.graveyard || []).filter((x) => x && /Spell/.test(x.type || '')).length) : null) },
   'Sword Hunter': { covers: [/^(?:● )?The equipped monster gains 200 ATK/i], change: ({ isSelf, own, m }) => (isSelf ? atk(200 * backrow(own).filter((x) => x.equipMonster && x.equippedTo && sameCopy(x.equippedTo, m)).length) : null) },
+  'Number 6: Chronomaly Atlandis': { covers: [/^This card gains ATK equal to half the ATK of that equipped monster/i],
+    change: ({ isSelf, own, foe, m }) => (isSelf ? atk(Math.floor(heldAtk(own, foe, m) / 2)) : null) },
+  'Zubaba General': { covers: [/^This card gains ATK equal to the combined ATK of the monsters equipped to it by this effect/i], change: ({ isSelf, own, foe, m }) => (isSelf ? atk(heldAtk(own, foe, m)) : null) },
+  'Meklord Emperor Wisel': { covers: [/^This card gains ATK equal to the combined ATK of the monsters equipped to it by this effect/i], change: ({ isSelf, own, foe, m }) => (isSelf ? atk(heldAtk(own, foe, m)) : null) },
   'Vampire Vamp': { covers: [/^This card gains ATK equal to the combined original ATK of the monsters equipped to it by this effect/i],
     change: ({ isSelf, own, m }) => (isSelf ? atk(backrow(own).filter((x) => x.equipMonster && x.equippedTo && sameCopy(x.equippedTo, m)).reduce((n, x) => n + Math.max(0, Number(x.atk) || 0), 0)) : null) },
 });

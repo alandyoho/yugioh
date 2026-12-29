@@ -81,7 +81,7 @@ export const STEPS = {
     chainTimes: 'number',
   },
   magicHats: {},
-  mark: { self: 'boolean', set: 'object' },
+  mark: { self: 'boolean', set: 'object', coinRight: 'boolean' },
   mill: { choose: 'boolean', to: 'string' },
   millTheirs: { to: 'string' },
   move: {
@@ -179,7 +179,7 @@ const PICK = {
   countLast: 'object', belowSelfNow: 'boolean', nonTunersUsed: 'boolean', defMaxOfSelf: 'boolean',
   nameHasLast: 'boolean', levelOfBattled: 'boolean', countAt: 'object', atkBelowBattled: 'boolean',
   nextMessage: 'boolean', equippedMonsters: 'boolean', sameAtk: 'boolean', differentRaces: 'boolean',
-  levelOfLast: 'boolean',
+  levelOfLast: 'boolean', belowLast: 'boolean', defUpToLastAtk: 'boolean',
 };
 const FILTER = {
   atkMax: 'number', kind: 'string', named: 'string', race: 'string', attribute: 'string', faceUp: 'boolean',

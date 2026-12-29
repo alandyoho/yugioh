@@ -58,6 +58,8 @@ const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'L
 // The sentences each of these cards' rules stand for.
 const COVERS = {
   'Dark Snake Syndrome': [/^During each of your Standby Phases: Inflict damage to both players/i, /^This damage begins at 200/i],
+  'ZW - Asura Strike': [/^While this card is equipped to a monster, that monster can attack all monsters your opponent controls once each/i],
+  'Tri-Edge Levia': [/^Banish any monster destroyed by battle with this card/i, /^These changes last until the end of this turn/i],
   'Des Wombat': [/^Any damage to you from a card effect becomes 0/i],
   'Spring of Rebirth': [/^Increase your Life Points by 500 points every time monsters return/i],
   'Rainbow Life': [/^Until the end of this turn, whenever you would take damage you gain/i],
@@ -139,7 +141,7 @@ export const CHANGES_WHEN_ATTACKED = /When this (?:face-up )?card is selected as
 export const LOST_WHEN_ATTACKED = /If this Defense Position card is selected as an attack target, destroy this card at the end of the Battle Phase/i;
 // "If there is no (face-up) Field Spell on the field, destroy this card", "If "The Sanctuary in the Sky" is not on the field, destroy this card".
 export const NEEDS_FIELD_SPELL = /If there is no (?:face-up )?Field Spell(?: Card)? on the field, destroy this card/i;
-export const NEEDS_ON_FIELD = /If ("[^"]+") is not (?:face-up )?on the field, destroy this card/i;
+export const NEEDS_ON_FIELD = /If (?:this card is on the field but )?("[^"]+") is not (?:face-up )?on the field, destroy this card/i;
 // Giant Kozaky; Mystical Beast of Serket; Tyr of the Nordic Champions.
 export const NEEDS_FACE_UP = /If there is no face-up "([^"]+)" on the field, destroy this card/i;
 export const NEEDS_CONTROL = /If you do not control "([^"]+)", destroy this card/i;
@@ -381,7 +383,7 @@ function simpleAfterBattle(previous, next, battle, say) {
     if (still || foe.c.isToken) continue;
     const home = BOARDS.find((b) => (ids(out[b].graveyard).get(two.id) || 0) > (ids(previous[b].graveyard).get(two.id) || 0));
     if (!home) continue;
-    if (['D.D. Crazy Beast', 'Mystical Beast of Serket'].includes(name)) {
+    if (['D.D. Crazy Beast', 'Mystical Beast of Serket', 'Tri-Edge Levia'].includes(name)) {
       const k = out[home].graveyard.map((c) => c && c.id).lastIndexOf(two.id), gone = out[home].graveyard[k];
       out = { ...out, [home]: { ...out[home], graveyard: out[home].graveyard.filter((_, i) => i !== k), banishedZone: [...(out[home].banishedZone || []), gone] } };
       say(`${name} banished ${gone.name}.`);
@@ -736,6 +738,8 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
   for (const x of all(out)) {
     if (x.row !== 'm1') continue;
     if (x.c.cocoonTurns && !equipsOn(x).some((e) => e.c.name === 'Cocoon of Evolution')) { const { cocoonTurns, ...rest } = x.c; out = setSlot(out, x.board, 'm1', x.index, rest); }
+    // ZW - Asura Strike: the monster it's equipped to can attack each of the opponent's monsters once.
+    if (x.row === 'm1') { const sweeps = equipsOn(x).some((e) => !(e.c || e).negated && (e.c || e).name === 'ZW - Asura Strike'); if (sweeps !== !!x.c.sweeps) { const { sweeps: _, ...rest } = x.c; out = setSlot(out, x.board, 'm1', x.index, sweeps ? { ...rest, sweeps: true } : rest); continue; } }
     if (x.c.name === 'Armed Samurai - Ben Kei' && equipsOn(x).length !== (Number(x.c.equipCount) || 0)) out = setSlot(out, x.board, 'm1', x.index, { ...x.c, equipCount: equipsOn(x).length });
     if (x.c.name === 'Silent Magician LV4' && Number(x.c.counters) >= 5 && !x.c.fifthCounter) out = setSlot(out, x.board, 'm1', x.index, { ...x.c, fifthCounter: turn });
   }

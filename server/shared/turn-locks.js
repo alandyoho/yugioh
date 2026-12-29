@@ -133,6 +133,7 @@ export function lockProblems(room, user, action) {
   if (action.kind === 'activate' && pa && pa.lockSpellTraps && pa.by !== user && card && /Spell|Trap/.test(card.type || '') && !/Monster/.test(card.type || '')) {
     out.push(`${pa.attackerName || 'The attacking monster'} is attacking: you can't activate Spell or Trap Cards until the end of the Damage Step.`);
   }
+  if (action.kind === 'activate' && pa && pa.lockAllFor && pa.lockAllFor === user) out.push(`${pa.lockAllBy} is battling: you can't activate cards or effects until the end of the Damage Step.`);
   for (const l of locksFor(duel, user)) {
     // What a card stops for the rest of the turn isn't about its own effect (Scapegoat): action.using.
     if (action.using && l.source === action.using.name) continue;

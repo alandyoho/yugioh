@@ -76,7 +76,7 @@ src/rules.js	if (target && target.exists && (to.id === undefined || sameCopy(tar
 src/special-effects.js	b.hand = (b.hand || []).filter((c) => !(c && ids.has(c.id)));
 src/special-effects.js	const back = (b.hand || []).filter((c) => c && ids.has(c.id));
 src/special-effects.js	const fusion = mine.extraDeck.find((c) => c.id === request.fusionId);
-src/special-effects.js	const i = (b.hand || []).findIndex((c) => c.id === request.choice && /Monster/.test(c.type || '') && c.attribute === 'DARK');
+src/special-effects.js	const i = (b.hand || []).findIndex((c) => c.id === request.choice && fits(c));
 src/special-effects.js	const i = (b.m1 || []).findIndex((slot) => { const c = on(slot); return c && c.id === request.choice; });
 src/special-effects.js	const i = (tb.graveyard || []).findIndex((c) => c && c.id === request.gy);
 src/special-effects.js	const i = hand.findIndex((c) => c && c.id === id);

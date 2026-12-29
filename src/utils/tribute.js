@@ -46,7 +46,7 @@ export function tributeWorth(tribute, summoned, board = null) {
 // Barbaros, Gilford the Legend's relatives).
 // board: the player's, for "If you control a "Photon" or "Galaxy" monster, you can ..." (Galaxy Knight).
 // Blackwing - Sirocco the Dawn: "If your opponent controls a monster and you control no monsters" (boards: [yours, theirs]).
-const SKIPS_ALONE = /If your opponent controls a monster and you control no monsters, you can Normal Summon(?:\/Set)? this card without Tributing/i
+const SKIPS_ALONE = /If your opponent controls a monster and you control no monsters, you can Normal Summon(?:\/Set)? this card without Tribut(?:ing|es)/i
 // Panther Shark: "If your opponent controls 2 or more monsters"; B.E.S. Big Core MK-2: "If you control no monsters".
 const SKIPS_FOES = /If your opponent controls (\d+) or more monsters, you can Normal Summon this card without Tributing/i
 const SKIPS_EMPTY = /If you control no monsters, you can Normal Summon this card without Tributing/i

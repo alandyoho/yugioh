@@ -751,6 +751,8 @@ export const LEVEL_UP_AFTER_ATTACK = /If this card attacks, at the end of the Da
 export const POSITION_LOCK_NEXT_TURN = /You cannot change this battle position until the end of your next turn|its battle position cannot be changed until the End Phase of your next turn|This card's battle position cannot be changed until the end of your next turn, except with a card effect/i;
 export const DEFENSE_AFTER_ATTACK = /If this card attacks, (?:it is changed|change it) to Defense Position at the end of the (?:Battle Phase|Damage Step)/i;
 export const TO_ATTACK_WHEN_ATTACKED = /If this card is attacked, change it to Attack Position at the end of the Damage Step/i;
+// Gladiator Beast Nerokius: attacking or attacked, and monster effects as well.
+export const BATTLE_LOCK = /If this card attacks or is attacked, your opponent cannot activate cards or effects until the end of the Damage Step/i;
 export const ATTACK_LOCK = /If this card attacks, your opponent cannot activate (?:any )?Spell\/Trap Cards until the end of the Damage Step/i;
 export function applyDependsRule(previous, next) {
   if (!previous || !next || !next.duel || next.duel.result) return next;
@@ -815,6 +817,13 @@ export function applyDependsRule(previous, next) {
     if (pa2 && pa2.attackerId != null && !pa2.lockSpellTraps) {
       const attacker = BOARDS.map((b) => ((out[b] && out[b].m1) || []).map(cardIn).find((c) => isIt(c, pa2.attackerUid || pa2.attackerId))).find(Boolean);
       if (isFaceUp(attacker) && !attacker.negated && ATTACK_LOCK.test(attacker.desc || '')) out = { ...out, duel: { ...out.duel, pendingAttack: { ...pa2, lockSpellTraps: true } } };
+    }
+    const pa3 = out.duel.pendingAttack;
+    if (pa3 && pa3.attackerId != null && !pa3.lockAllFor) {
+      for (const [id, board] of BOARDS.flatMap((b) => [[pa3.attackerUid || pa3.attackerId, b], [pa3.targetUid || pa3.targetId, b]])) {
+        const c = id == null ? null : ((out[board] && out[board].m1) || []).map(cardIn).find((x) => isIt(x, id));
+        if (isFaceUp(c) && !c.negated && BATTLE_LOCK.test(c.desc || '')) out = { ...out, duel: { ...out.duel, pendingAttack: { ...out.duel.pendingAttack, lockAllFor: board === 'hostBoard' ? out.opponent : out.host, lockAllBy: c.name } } };
+      }
     }
   }
   // The end of the Battle Phase: Mythical Beast Cerberus ("At the end of the Battle Phase, if this
