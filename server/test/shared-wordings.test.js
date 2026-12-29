@@ -28,11 +28,12 @@ const effectsOf = (name, extra = {}) => parseActions(mon(name, 0, 0, { desc: 'x'
 const attack = (a, ai, t, ti, by = 'yugi') => ({ by, attackerId: a.id, attackerIndex: ai, attackerName: a.name, targetId: t ? t.id : null, targetIndex: ti, status: 'declared' });
 
 
-import { tributeWorth, canSkipTributes } from '../../src/utils/tribute.js';
 import { momentHolds } from '../shared/moments.js';
 import { modernWords } from '../shared/old-wordings.js';
 import { lastingRulesOf } from '../shared/lasting-rules.js';
 
+// The app's own file: it isn't beside the server where only the server is deployed.
+const tribute = await import('../../src/utils/tribute.js').catch(() => null);
 const phase = (host, guest, duel) => room(board(host), board(guest), duel);
 const names = (b, row = 'm1') => b[row].map((s) => s.card || s).filter((c) => c.exists).map((c) => c.name);
 
@@ -92,7 +93,8 @@ test('the Guardians need their Equip Card, and Spirit Messages need Destiny Boar
   assert.ok(lockProblems(room(board({ hand: [msg] }), board()), 'yugi', { kind: 'activate', card: msg }).length);
 });
 
-test('Tributes: two for one, and none at all when the board allows it', () => {
+test('Tributes: two for one, and none at all when the board allows it', { skip: !tribute && 'needs the app source' }, () => {
+  const { tributeWorth, canSkipTributes } = tribute;
   const visionary = { desc: 'You can Tribute Summon this card by Tributing 1 "Gravekeeper\'s" monster.' };
   assert.equal(tributeWorth({ name: "Gravekeeper's Spy" }, visionary), 2);
   assert.equal(tributeWorth({ name: 'Sangan' }, visionary), 1);
