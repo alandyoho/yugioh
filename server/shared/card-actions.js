@@ -186,7 +186,7 @@ export function countOf(spec, { mine, theirs, self, moved = 0 } = {}) {
         if (exists(c) && (!c.set || plain) && matchesFilter(c, spec.filter)) hit(c);
       }
     } else {
-      for (const c of b[zone === 'banished' ? 'banishedZone' : zone] || []) if (c && matchesFilter(c, spec.filter)) hit(c);
+      for (const c of b[zone === 'banished' ? 'banishedZone' : zone] || []) if (c && matchesFilter(zone === 'graveyard' ? { ...c, inGrave: true } : c, spec.filter)) hit(c);
     }
   }
   return n;
@@ -446,8 +446,9 @@ export function matchesFilter(card, filter = {}) {
   if (filter.atkMin !== undefined && !(Number(card.atk) >= filter.atkMin)) return false;
   if (filter.defMax !== undefined && !(Number(card.def) <= filter.defMax)) return false;
   if (filter.defMin !== undefined && !(Number(card.def) >= filter.defMin)) return false;
+  const normalNow = geminiIsNormal(card);
   if (filter.frame) {
-    const frame = (card.frameType || '').toLowerCase();
+    const frame = normalNow ? 'normal' : (card.frameType || '').toLowerCase();
     if (filter.frame === 'tuner' || ['gemini', 'spirit', 'toon', 'union', 'flip'].includes(filter.frame)) {
       if (!new RegExp(filter.frame, 'i').test(type)) return false;
     } else if (!frame.startsWith(filter.frame)) return false;
@@ -455,9 +456,9 @@ export function matchesFilter(card, filter = {}) {
   // Its ATK was changed by an effect (card.gained, an ATK set by an effect).
   if (filter.atkChanged && !((card.gained && Number(card.gained.atk)) || (card.setStats && card.setStats.atk != null) || (card.originalAtk != null && Number(card.originalAtk) !== Number(card.atk)))) return false;
   if (filter.notFrame) {
-    const frame = (card.frameType || '').toLowerCase();
+    const frame = normalNow ? 'normal' : (card.frameType || '').toLowerCase();
     // An Effect Monster: its type says so (Effect, Flip, Tuner with an effect...) or its frame is "effect".
-    const is = filter.notFrame === 'effect' ? (frame === 'effect' || /Effect/.test(type))
+    const is = filter.notFrame === 'effect' ? !normalNow && (frame === 'effect' || /Effect/.test(type))
       : filter.notFrame === 'tuner' ? /Tuner/.test(type) : frame.startsWith(filter.notFrame);
     if (is) return false;
   }
@@ -1878,7 +1879,7 @@ export function ownNeedsProblem(effect, mine, card, duel, theirs = null) {
   // Swift Birdman Joe: such a monster was Tributed for its Tribute Summon.
   if (n.tributedWith && !((card && card.tributes) || []).some((t) => matchesFilter(t, n.tributedWith))) return `${card ? card.name : 'This card'} must have been Tribute Summoned by Tributing ${describeWhich({ filter: { kind: 'monster', ...n.tributedWith }, n: 1 })}.`;
   // Boss Rush: such a card was destroyed this turn and is in a graveyard.
-  if (n.destroyedNow && ![mine, theirs].some((b) => ((b && b.graveyard) || []).some((c) => c && matchesFilter(c, n.destroyedNow) && duel && (c.destroyedTurn === true || c.destroyedTurn === duel.turn || (c.killedBy && c.killedBy.turn === duel.turn))))) return 'No such monster was destroyed and sent to the graveyard this turn.';
+  if (n.destroyedNow && ![mine, theirs].some((b) => ((b && b.graveyard) || []).some((c) => c && matchesFilter({ ...c, inGrave: true }, n.destroyedNow) && duel && (c.destroyedTurn === true || c.destroyedTurn === duel.turn || (c.killedBy && c.killedBy.turn === duel.turn))))) return 'No such monster was destroyed and sent to the graveyard this turn.';
   // The Arcana Force monsters: the side their coin came up.
   if (n.arcana && !(card && card.arcana === n.arcana)) return `${card ? card.name : 'This card'}'s coin toss must have been ${n.arcana} to use this effect.`;
   if (n.summonedBy && !(card && card.summonedBy && card.summonedBy.name === n.summonedBy)) return `${card ? card.name : 'This card'} must have been Special Summoned by "${n.summonedBy}".`;
@@ -2019,7 +2020,7 @@ export function boardNeedsProblem(effect, mine, theirs, card) {
       if (n.by ? count(theirs) - count(mine) < n.by : !(count(theirs) > count(mine))) return `Your opponent must control ${n.by ? `at least ${n.by} more ${n.cards ? 'cards' : 'monsters'}` : 'more monsters'} than you to use this effect.`;
     }
     if (n.pile) {
-      const fit = ((mine && mine[n.pile]) || []).filter((c) => c && matchesFilter(c, n.filter) && !(n.other && card && sameCopy(c, card)));
+      const fit = ((mine && mine[n.pile]) || []).filter((c) => c && matchesFilter(n.pile === 'graveyard' ? { ...c, inGrave: true } : c, n.filter) && !(n.other && card && sameCopy(c, card)));
       const have = n.distinct ? new Set(fit.map((c) => c.name)).size : fit.length;
       const where = n.pile === 'graveyard' ? 'in your graveyard' : 'banished';
       const what = `${describeWhich({ filter: n.filter, n: 2 }).replace(/^\d+ /, '')}${n.distinct ? ' with different names' : ''}`;
@@ -2642,6 +2643,9 @@ const cache = new Map();
 // A Gemini monster in a duel is a Normal Monster until it's Normal Summoned again on the field
 // (card.geminiActive, set by "Gemini Summon"); until then it has no effects.
 export const isGemini = (card) => /Gemini/.test((card && card.type) || '');
+// "Treated as a Normal Monster while face-up on the field or in the GY": anywhere else, face-down, or
+// once Gemini Summoned, it's an Effect Monster. inGrave: the card is being looked at in a graveyard.
+export const geminiIsNormal = (card) => isGemini(card) && !!card.user && (!!card.inGrave || (!!card.exists && !card.set && !card.geminiActive));
 export const geminiAsleep = (card) => (isGemini(card) && !!card.user && !card.geminiActive) || isNegated(card);
 // A face-up card whose effects are negated (card.negated: a turn number, "until the end of that
 // turn", cleared by the server's End Phase rule; true until it leaves the field; or the name of
@@ -4775,7 +4779,7 @@ export function needsProblem(effect, mine) {
     return n === 1 ? null : `It needs ${need.text}; you have ${n} cards in your hand.`;
   }
   const onField = need.zone === 'fieldAndGraveyard' ? ['m1', 'st'].flatMap((row) => ((mine && mine[row]) || []).map((slot) => (slot && slot.card ? slot.card : slot)).filter((c) => c && c.exists && !c.set)) : [];
-  const pile = [...((mine && mine.graveyard) || []), ...onField];
+  const pile = [...((mine && mine.graveyard) || []).map((c) => c && { ...c, inGrave: true }), ...onField];
   const fit = pile.filter((c) => c && matchesFilter(c, need.filter));
   const n = need.distinct ? new Set(fit.map((c) => c.name)).size : fit.length;
   if (need.exactly ? n === need.n : n >= need.n) return null;
@@ -4832,7 +4836,7 @@ function pickNow(step, { mine, theirs, self, lastPicks }) {
   if (p.sameAtkAsLast) { const n = before ? Number(before.atk) || 0 : -1; extra.atkMin = n; extra.atkMax = n; }
   if (p.notNameOfLast && before) extra.notNames = [before.name];
   // As many as the cards that fit there now (Flip Flop Frog, Des Frog).
-  if (p.countAt) { const b = p.countAt.side === 'theirs' ? theirs : mine; p.n = ((b && b[p.countAt.zone]) || []).map(cardIn).filter((c) => c && (!/^(?:m1|st)$/.test(p.countAt.zone) || exists(c)) && !(p.countAt.filter.faceUp && c.set) && matchesFilter(c, p.countAt.filter)).length; }
+  if (p.countAt) { const b = p.countAt.side === 'theirs' ? theirs : mine; p.n = ((b && b[p.countAt.zone]) || []).map(cardIn).filter((c) => c && (!/^(?:m1|st)$/.test(p.countAt.zone) || exists(c)) && !(p.countAt.filter.faceUp && c.set) && matchesFilter(p.countAt.zone === 'graveyard' ? { ...c, inGrave: true } : c, p.countAt.filter)).length; }
   if (p.levelUpToLast) { extra.levelMin = 1; extra.levelMax = before ? levelOf(before) + p.levelUpToLast : -1; }
   if (p.sameLevelAsLast) extra.level = before ? levelOf(before) : -1;
   // As many as the cards of the step before that were theirs, or that fit (Crystal Abundance, Ghostrick Scare).

@@ -1,6 +1,6 @@
 import { sameCopy } from './copies.js';
 import { statRuleOf, statRuleChange, battleRuleOf } from './stat-rules.js';
-import { parseCount, countOf, geminiAsleep } from './card-actions.js';
+import { parseCount, countOf, geminiAsleep, geminiIsNormal } from './card-actions.js';
 import { isUnaffected } from './restrictions.js';
 // Current ATK and DEF: a monster's printed stats plus every lasting effect now on the field.
 //
@@ -269,12 +269,12 @@ export function parseStatEffects(card) {
 function matches(monster, filter) {
   if (filter.races && !filter.races.includes(monster.race)) return false;
   if (filter.notRaces && filter.notRaces.includes(monster.race)) return false;
-  if (filter.frame === 'tuner' ? !/tuner/i.test(monster.type || '') : filter.frame && !(monster.frameType || '').startsWith(filter.frame)) return false;
+  if (filter.frame === 'tuner' ? !/tuner/i.test(monster.type || '') : filter.frame && !(geminiIsNormal(monster) ? 'normal' : monster.frameType || '').startsWith(filter.frame)) return false;
   if (filter.attribute && monster.attribute !== filter.attribute) return false;
   if (filter.archetype && !(monster.name || '').includes(filter.archetype) && monster.archetype !== filter.archetype) return false;
   if (filter.position === 'defense' && !monster.defensePosition) return false;
   if (filter.position === 'attack' && monster.defensePosition) return false;
-  if (filter.normal && !/normal/i.test(monster.frameType || '')) return false;
+  if (filter.normal && !/normal/i.test(monster.frameType || '') && !geminiIsNormal(monster)) return false;
   return true;
 }
 

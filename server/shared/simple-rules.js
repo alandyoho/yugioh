@@ -244,7 +244,7 @@ export function simpleAttackProblems(attacker, { mine, theirs, target, attackerI
     if (target.race === 'Warrior' && target.name !== 'Valkyrian Knight' && ups.some((c) => c.name === 'Valkyrian Knight')) out.push("Valkyrian Knight: your opponent's other Warrior monsters can't be attacked.");
     if (up(target) && target.name === 'Arcane Archer of the Forest' && besides((c) => c.race === 'Plant')) out.push("Arcane Archer of the Forest can't be attacked while there is a Plant monster with it.");
     if (up(target) && target.name === 'Naturia Mosquito' && another(theirs, target, 'Naturia')) out.push("Naturia Mosquito can't be attacked while there is another \"Naturia\" monster with it.");
-    if (up(target) && target.name === 'Emissary of the Oasis' && besides((c) => /normal/i.test(c.frameType || '') && levelOf(c) > 0 && levelOf(c) <= 3)) out.push("Emissary of the Oasis can't be attacked while there is a Level 3 or lower Normal Monster with it.");
+    if (up(target) && target.name === 'Emissary of the Oasis' && besides((c) => matchesFilter(c, { frame: 'normal' }) && levelOf(c) > 0 && levelOf(c) <= 3)) out.push("Emissary of the Oasis can't be attacked while there is a Level 3 or lower Normal Monster with it.");
     const guard = (name, part) => { if (target.name !== name && has(target, part) && ups.some((c) => c.name === name)) out.push(`${name}: your opponent's other "${part}" monsters can't be attacked.`); };
     guard('Vilepawn Archfiend', 'Archfiend');
     if (target.race === 'Thunder' && target.name !== 'Batteryman D' && ups.some((c) => c.name === 'Batteryman D')) out.push("Batteryman D: your opponent's other Thunder monsters can't be attacked.");
