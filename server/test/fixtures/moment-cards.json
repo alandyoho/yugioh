@@ -1,0 +1,318 @@
+{
+ "Elemental HERO Absolute Zero": {
+  "type": "Fusion Monster",
+  "race": "Warrior",
+  "attribute": "WATER",
+  "level": 8,
+  "atk": 2500,
+  "def": 2000,
+  "frameType": "fusion",
+  "desc": "1 \"HERO\" monster + 1 WATER monster\r\nMust be Fusion Summoned. Gains 500 ATK for each WATER monster on the field, except \"Elemental HERO Absolute Zero\". If this card leaves the field: Destroy all monsters your opponent controls."
+ },
+ "Card Trooper": {
+  "type": "Effect Monster",
+  "race": "Machine",
+  "attribute": "EARTH",
+  "level": 3,
+  "atk": 400,
+  "def": 400,
+  "frameType": "effect",
+  "desc": "Once per turn: You can choose a number from 1 to 3, then send that many cards from the top of your Deck to the GY; this card gains 500 ATK for each card sent to the GY this way, until the end of this turn. If this card you control is destroyed and sent to your GY: Draw 1 card."
+ },
+ "Doppelwarrior": {
+  "type": "Effect Monster",
+  "race": "Warrior",
+  "attribute": "DARK",
+  "level": 2,
+  "atk": 800,
+  "def": 800,
+  "frameType": "effect",
+  "desc": "When a monster(s) is Special Summoned from your GY (except during the Damage Step): You can Special Summon this card from your hand. If this card is sent to the GY as a Synchro Material: You can Special Summon 2 \"Doppel Tokens\" (Warrior/DARK/Level 1/ATK 400/DEF 400) in Attack Position."
+ },
+ "T.G. Hyper Librarian": {
+  "type": "Synchro Monster",
+  "race": "Spellcaster",
+  "attribute": "DARK",
+  "level": 5,
+  "atk": 2400,
+  "def": 1800,
+  "frameType": "synchro",
+  "desc": "1 Tuner + 1+ non-Tuner monsters\r\nIf a monster is Synchro Summoned: Draw 1 card. This card must be face-up on the field to activate and to resolve this effect."
+ },
+ "Demise of the Land": {
+  "type": "Spell Card",
+  "race": "Quick-Play",
+  "frameType": "spell",
+  "desc": "Activate only when your opponent Special Summons a monster. Select 1 Field Spell Card from your Deck and activate it."
+ },
+ "Michizure": {
+  "type": "Trap Card",
+  "race": "Normal",
+  "frameType": "trap",
+  "desc": "When a monster is sent from the field to your GY, even during the Damage Step: Target 1 monster on the field; destroy it."
+ },
+ "Tsukuyomi": {
+  "type": "Spirit Monster",
+  "race": "Spellcaster",
+  "attribute": "DARK",
+  "level": 4,
+  "atk": 1100,
+  "def": 1400,
+  "frameType": "effect",
+  "desc": "Cannot be Special Summoned. If this card is Normal Summoned or flipped face-up: Target 1 face-up monster on the field; change that target to face-down Defense Position. Once per turn, during the End Phase, if this card was Normal Summoned or flipped face-up this turn: Return it to the hand."
+ },
+ "King's Knight": {
+  "type": "Effect Monster",
+  "race": "Warrior",
+  "attribute": "LIGHT",
+  "level": 4,
+  "atk": 1600,
+  "def": 1400,
+  "frameType": "effect",
+  "desc": "When this card is Normal Summoned while you control \"Queen's Knight\": You can Special Summon 1 \"Jack's Knight\" from your Deck."
+ },
+ "Elegant Egotist": {
+  "type": "Spell Card",
+  "race": "Normal",
+  "frameType": "spell",
+  "desc": "If \"Harpie Lady\" is on the field: Special Summon 1 \"Harpie Lady\" or \"Harpie Lady Sisters\" from your hand or Deck."
+ },
+ "Needle Ceiling": {
+  "type": "Trap Card",
+  "race": "Normal",
+  "frameType": "trap",
+  "desc": "When there are 4 or more monsters on the field: Destroy all face-up monsters."
+ },
+ "Meteor of Destruction": {
+  "type": "Spell Card",
+  "race": "Normal",
+  "frameType": "spell",
+  "desc": "If your opponent's Life Points are higher than 3000: Inflict 1000 damage to your opponent."
+ },
+ "Kagetokage": {
+  "type": "Effect Monster",
+  "race": "Reptile",
+  "attribute": "DARK",
+  "level": 4,
+  "atk": 1100,
+  "def": 1500,
+  "frameType": "effect",
+  "desc": "Cannot be Normal Summoned/Set. Must first be Special Summoned by its own effect. When you Normal Summon a Level 4 monster: You can Special Summon this card from your hand. Cannot be used as Synchro Material."
+ },
+ "Gladiator Beast Darius": {
+  "type": "Effect Monster",
+  "race": "Beast-Warrior",
+  "attribute": "EARTH",
+  "level": 4,
+  "atk": 1700,
+  "def": 300,
+  "frameType": "effect",
+  "desc": "When this card is Special Summoned by the effect of a \"Gladiator Beast\" monster: You can target 1 \"Gladiator Beast\" monster in your Graveyard; Special Summon that target, but its effect(s) is negated by this card, and it is shuffled into the Deck when this card leaves the field. At the end of the Battle Phase, if this card attacked or was attacked: You can shuffle it into the Deck; Special Summon 1 \"Gladiator Beast\" monster from your Deck, except \"Gladiator Beast Darius\"."
+ },
+ "Madolche Hootcake": {
+  "type": "Effect Monster",
+  "race": "Beast",
+  "attribute": "EARTH",
+  "level": 3,
+  "atk": 1500,
+  "def": 1100,
+  "frameType": "effect",
+  "desc": "When this card in your possession is destroyed by your opponent's card (either by battle or by card effect) and sent to your Graveyard: Shuffle this card into the Deck. You can target 1 monster in your Graveyard; banish it, and if you do, Special Summon 1 \"Madolche\" monster from your Deck, except \"Madolche Hootcake\". You can only use this effect of \"Madolche Hootcake\" once per turn."
+ },
+ "Crass Clown": {
+  "type": "Effect Monster",
+  "race": "Fiend",
+  "attribute": "DARK",
+  "level": 4,
+  "atk": 1350,
+  "def": 1400,
+  "frameType": "effect",
+  "desc": "When this card is changed from Defense Position to Attack Position, return 1 monster on your opponent's side of the field to the owner's hand."
+ },
+ "Downerd Magician": {
+  "type": "XYZ Monster",
+  "race": "Spellcaster",
+  "attribute": "DARK",
+  "level": 4,
+  "atk": 2100,
+  "def": 200,
+  "frameType": "xyz",
+  "desc": "2 Level 4 Spellcaster-Type monsters\nDuring your Main Phase 2, you can also Xyz Summon this card by using a Rank 3 or lower Xyz Monster you control as the Xyz Material. (Xyz Materials attached to that monster also become Xyz Materials on this card.) This card gains 200 ATK for each Xyz Material attached to it. If this card attacks a Defense Position monster, inflict piercing battle damage to your opponent. If this card attacked or was attacked, after damage calculation: Detach 1 Xyz Material from this card."
+ },
+ "Number 39: Utopia": {
+  "type": "XYZ Monster",
+  "race": "Warrior",
+  "attribute": "LIGHT",
+  "level": 4,
+  "atk": 2500,
+  "def": 2000,
+  "frameType": "xyz",
+  "desc": "2 Level 4 monsters\r\nWhen a monster declares an attack: You can detach 1 material from this card; negate the attack. If this card is targeted for an attack, while it has no material: Destroy this card."
+ },
+ "Celestia, Lightsworn Angel": {
+  "type": "Effect Monster",
+  "race": "Fairy",
+  "attribute": "LIGHT",
+  "level": 5,
+  "atk": 2300,
+  "def": 200,
+  "frameType": "effect",
+  "desc": "When you Tribute Summon this card by Tributing a \"Lightsworn\" monster: You can send the top 4 cards of your Deck to the GY, then target up to 2 cards your opponent controls; destroy those targets."
+ },
+ "Atlantean Marksman": {
+  "type": "Effect Monster",
+  "race": "Sea Serpent",
+  "attribute": "WATER",
+  "level": 3,
+  "atk": 1400,
+  "def": 0,
+  "frameType": "effect",
+  "desc": "When this card inflicts battle damage to your opponent: You can Special Summon 1 Level 4 or lower \"Atlantean\" Sea Serpent-Type monster from your Deck, except \"Atlantean Marksman\". When this card is sent to the Graveyard to activate a WATER monster's effect: Target 1 Set card your opponent controls; destroy that target."
+ },
+ "Fleur Synchron": {
+  "type": "Tuner Monster",
+  "race": "Machine",
+  "attribute": "LIGHT",
+  "level": 2,
+  "atk": 400,
+  "def": 200,
+  "frameType": "effect",
+  "desc": "If this card is sent to the Graveyard as a Synchro Material: You can Special Summon 1 Level 2 or lower monster from your hand."
+ },
+ "Nitro Synchron": {
+  "type": "Tuner Monster",
+  "race": "Machine",
+  "attribute": "FIRE",
+  "level": 2,
+  "atk": 300,
+  "def": 100,
+  "frameType": "effect",
+  "desc": "If this card is sent to the Graveyard for the Synchro Summon of a \"Nitro\" Synchro Monster: Draw 1 card."
+ },
+ "Garoth, Lightsworn Warrior": {
+  "type": "Effect Monster",
+  "race": "Warrior",
+  "attribute": "LIGHT",
+  "level": 4,
+  "atk": 1850,
+  "def": 1300,
+  "frameType": "effect",
+  "desc": "Each time a card(s) is sent from your Deck to the GY by the effect of a \"Lightsworn\" monster you control, except \"Garoth, Lightsworn Warrior\": Send the top 2 cards of your Deck to the GY, then draw 1 card for each \"Lightsworn\" monster sent to the GY by this effect."
+ },
+ "Fire King Avatar Barong": {
+  "type": "Effect Monster",
+  "race": "Beast-Warrior",
+  "attribute": "FIRE",
+  "level": 4,
+  "atk": 1800,
+  "def": 200,
+  "frameType": "effect",
+  "desc": "If a face-up \"Fire King\" monster you control is destroyed by a card effect (except during the Damage Step): You can Special Summon this card from your hand. During the next Standby Phase after this card was destroyed by a card effect and sent to the Graveyard: Add 1 \"Fire King\" card from your Deck to your hand, except \"Fire King Avatar Barong\"."
+ },
+ "Precious Cards from Beyond": {
+  "type": "Spell Card",
+  "race": "Continuous",
+  "frameType": "spell",
+  "desc": "When you Tribute Summon a monster using 2 or more Tributes: Draw 2 cards."
+ },
+ "Magician's Circle": {
+  "type": "Trap Card",
+  "race": "Normal",
+  "frameType": "trap",
+  "desc": "When a Spellcaster monster declares an attack: Each player Special Summons 1 Spellcaster monster with 2000 or less ATK from their Deck in Attack Position."
+ },
+ "Radiant Mirror Force": {
+  "type": "Trap Card",
+  "race": "Normal",
+  "frameType": "trap",
+  "desc": "When an opponent's monster declares an attack while they control 3 or more Attack Position monsters: Destroy all Attack Position monsters your opponent controls."
+ },
+ "Minerva, Lightsworn Maiden": {
+  "type": "Tuner Monster",
+  "race": "Spellcaster",
+  "attribute": "LIGHT",
+  "level": 3,
+  "atk": 800,
+  "def": 200,
+  "frameType": "effect",
+  "desc": "When this card is Normal Summoned: You can add 1 LIGHT Dragon-Type monster from your Deck to your hand, whose Level is less than or equal to the total number of \"Lightsworn\" monsters with different names in your Graveyard. If this card is sent from the hand or Deck to the Graveyard: Send the top card of your Deck to the Graveyard. During each of your End Phases: Send the top 2 cards of your Deck to the Graveyard."
+ },
+ "Card of Safe Return": {
+  "type": "Spell Card",
+  "race": "Continuous",
+  "frameType": "spell",
+  "desc": "When a monster is Special Summoned from your Graveyard, you can draw 1 card."
+ },
+ "Nimble Angler": {
+  "type": "Effect Monster",
+  "race": "Fish",
+  "attribute": "WATER",
+  "level": 2,
+  "atk": 600,
+  "def": 100,
+  "frameType": "effect",
+  "desc": "If this card is sent from the hand or Deck to the Graveyard: You can Special Summon up to 2 Level 3 or lower \"Nimble\" monsters from your Deck, except \"Nimble Angler\"."
+ },
+ "Rainbow Kuriboh": {
+  "type": "Effect Monster",
+  "race": "Fiend",
+  "attribute": "LIGHT",
+  "level": 1,
+  "atk": 100,
+  "def": 100,
+  "frameType": "effect",
+  "desc": "You can only use each effect of \"Rainbow Kuriboh\" once per turn.\n● When an opponent's monster declares an attack: You can target that attacking monster; equip this card from your hand to that monster. It cannot attack.\n● When an opponent's monster declares a direct attack while this card is in your GY: You can Special Summon this card, but banish it when it leaves the field."
+ },
+ "Blast with Chain": {
+  "type": "Trap Card",
+  "race": "Normal",
+  "frameType": "trap",
+  "desc": "Target 1 face-up monster you control; equip this card to that target. It gains 500 ATK. If this card is destroyed by a card effect while equipped: Target 1 card on the field; destroy that target."
+ },
+ "Inzektor Dragonfly": {
+  "type": "Effect Monster",
+  "race": "Insect",
+  "attribute": "DARK",
+  "level": 3,
+  "atk": 1000,
+  "def": 1800,
+  "frameType": "effect",
+  "desc": "Once per turn: You can equip 1 \"Inzektor\" monster from your hand or Graveyard to this card. If an Equip Card(s) is sent to your Graveyard while equipped to this card (except during the Damage Step): You can Special Summon 1 \"Inzektor\" monster from your Deck, except \"Inzektor Dragonfly\". While this card is equipped to a monster, that monster's Level is increased by 3."
+ },
+ "Adhesion Trap Hole": {
+  "type": "Trap Card",
+  "race": "Normal",
+  "frameType": "trap",
+  "desc": "When your opponent Summons a monster(s): Halve that monster(s)'s original ATK."
+ },
+ "Zolga": {
+  "type": "Effect Monster",
+  "race": "Fairy",
+  "attribute": "EARTH",
+  "level": 4,
+  "atk": 1700,
+  "def": 1200,
+  "frameType": "effect",
+  "desc": "When a monster is Tribute Summoned by Tributing this card: The owner of this card gains 2000 Life Points."
+ },
+ "Winged Rhynos": {
+  "type": "Effect Monster",
+  "race": "Beast-Warrior",
+  "attribute": "WIND",
+  "level": 4,
+  "atk": 1800,
+  "def": 500,
+  "frameType": "effect",
+  "desc": "During either player's turn, when a Trap Card is activated (except during the Damage Step): You can return this face-up card from the field to the hand."
+ },
+ "Machina Soldier": {
+  "type": "Effect Monster",
+  "race": "Machine",
+  "attribute": "EARTH",
+  "level": 4,
+  "atk": 1600,
+  "def": 1500,
+  "frameType": "effect",
+  "desc": "When this card is Normal Summoned while you control no other monsters: You can Special Summon 1 \"Machina\" monster from your hand, except \"Machina Soldier\"."
+ }
+}

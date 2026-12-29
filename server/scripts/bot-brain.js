@@ -12,6 +12,8 @@
 //     monster with 1500 or more ATK
 import { BECOMES } from '../shared/activation-responses.js';
 import { laterIds } from '../shared/later.js';
+import { momentHolds } from '../shared/moments.js';
+import { currentStats } from '../shared/stats.js';
 import { parseActions, candidates, applyStep, movedNone, countOf, levelOf, parseWhich, matchesFilter, counterProblem, withCount, fusionMaterials, tossFor, lpChange } from '../shared/card-actions.js';
 import { isSynchroMonster, isTuner, synchroRequirement, isXyzMonster, xyzRequirement } from '../shared/extra-summon.js';
 import { detach } from '../shared/xyz.js';
@@ -33,9 +35,12 @@ export const monsters = (board) => SLOTS.filter((i) => here(cardIn(board.m1 && b
 // and in the hand, and LP. Used to compare a board before and after a Spell.
 const monsterValue = (c) => Math.max(atk(c), def(c) * 0.8) + 200;
 export function valueOf(mine, theirs) {
+  // ATK and DEF with what's changing them on this board (an Equip Card, a Field Spell, a lasting gain).
+  const room = { hostBoard: theirs || {}, guestBoard: mine || {} };
+  const now = (b, i, c) => { if (c.set) return c; const key = b === mine ? 'guestBoard' : 'hostBoard'; const st = currentStats(room, key, i); return { atk: st.atk, def: st.def }; };
   const side = (b) => {
     let v = 0;
-    for (const i of SLOTS) { const c = cardIn(b.m1 && b.m1[i]); if (here(c)) v += monsterValue(c); }
+    for (const i of SLOTS) { const c = cardIn(b.m1 && b.m1[i]); if (here(c)) v += monsterValue(now(b, i, c)) - (c.negated && !c.set ? 100 : 0); }
     for (const i of [1, 2, 3, 4, 5, 6]) { const c = cardIn(b.st && b.st[i]); if (here(c) && !c.spent) v += 400; }
     v += 350 * ((b.hand || []).length);
     v += 0.25 * (typeof b.lifePoints === 'number' ? b.lifePoints : 8000);
@@ -198,6 +203,62 @@ export function chooseFusion({ mine, extra = [], filter = {}, from = ['hand', 'm
 // ---- Spells ----
 // Effects the bot will use: a Spell's, from the Spell & Trap Zone, that the shared code carries
 // out in full, with no timing or condition the bot can't judge ("When...", "If you control...").
+// Effects of a card the bot may use from this zone now: carried out in full, not set off by something
+// else, and with any condition in words true on the board. The caller checks limits, timing and locks.
+//   ctx: { mine, theirs, turn }
+export function effectsNow(card, zone, ctx) {
+  const spell = /Spell/.test((card && card.type) || '') && !/Monster/.test(card.type || '');
+  const parsed = parseActions(card);
+  // A Spell is used up, or stays: only when all of it is read.
+  if (spell && zone === 'spelltraps' && parsed.left.length) return [];
+  return parsed.effects.filter((e) => !e.note && !e.trigger && (e.from || []).includes(zone)
+    && (!e.whenText || momentHolds(e.whenText, { ...ctx, card }) === true)
+    && !e.steps.some((st) => PHONE_STEPS.includes(st.do) || (st.do === 'uncounter' && st.n === 'any'))
+    // Coming out by its own procedure is planned apart (useSummonProcedures).
+    && !(zone === 'hand' && e.steps.some((st) => st.to === 'field' && st.pick && st.pick.self))
+    // Nothing the planner can weigh: a lasting rule, a change until the end of the turn.
+    && e.steps.some((st) => !['lasting', 'remind'].includes(st.do)))
+    .map((e) => (e.whenText ? { ...e, whenText: null } : e));
+}
+// Which monsters an Equip Spell can go on ("Equip only to a Machine monster"); null when the app
+// can't read it.
+export function equipTargets(card, { mine, theirs }) {
+  const only = String(card.desc || '').match(/Equip only to (?:an? |1 )?(.+?)\./i);
+  let side = 'mine', filter = { kind: 'monster' };
+  if (only) {
+    const words = only[1].replace(/ (you control|your opponent controls)$/i, (all, who) => { side = /opponent/i.test(who) ? 'theirs' : 'mine'; return ''; });
+    const which = parseWhich(`1 ${/monster$/i.test(words) || /^"/.test(words) ? words : `${words} monster`}`);
+    if (!which || !which.filter) return null;
+    filter = which.filter;
+  }
+  const board = side === 'mine' ? mine : theirs;
+  return monsters(board).filter((i) => { const c = cardIn(board.m1[i]); return !c.set && matchesFilter(c, filter); }).map((index) => ({ side, index, card: cardIn(board.m1[index]) }));
+}
+// A Field, Continuous or Equip Spell in the hand worth playing for what it does while it's face-up:
+// the board is worth 300 more with it there. -> { card, slot, equip? } or null.
+//   allowed(card): not locked, not one that costs LP to keep
+export function choosePassive({ mine, theirs, allowed = () => true }) {
+  const free = [1, 2, 3, 4, 5].find((i) => !here(cardIn(mine.st && mine.st[i])));
+  const base = valueOf(mine, theirs);
+  let best = null;
+  (mine.hand || []).forEach((card, at) => {
+    if (!card || !/Spell/.test(card.type || '') || !['Field', 'Continuous', 'Equip'].includes(card.race) || !allowed(card)) return;
+    const slot = card.race === 'Field' ? 6 : free;
+    if (!slot || (slot === 6 && here(cardIn(mine.st[6])))) return;
+    const hand = mine.hand.filter((_, i) => i !== at);
+    const places = card.race === 'Equip' ? equipTargets(card, { mine, theirs }) : [null];
+    for (const to of places || []) {
+      if (to && to.side !== 'mine') continue;
+      const st = [...mine.st];
+      st[slot] = { ...card, exists: true, set: false, spent: true, ...(to ? { equippedTo: { board: 'guestBoard', index: to.index, id: to.card.id } } : {}) };
+      // The hand card it was counts for nothing here: only what it changes on the field does.
+      const gain = valueOf({ ...mine, hand: [...hand, {}], st }, theirs) - base;
+      if (gain >= 300 && (!best || gain > best.gain)) best = { card, slot, gain, ...(to ? { equip: to } : {}) };
+    }
+  });
+  return best;
+}
+
 export function usableEffect(card) {
   if (!/Spell/.test((card && card.type) || '') || /Field|Equip|Continuous|Ritual/.test(card.race || '')) return null;
   const parsed = parseActions(card);
@@ -238,7 +299,7 @@ function pickFor(step, options) {
 // step can search for: { mainDeck, extraDeck }) up to date. Returns the boards after it,
 // the steps done (for the log) and how many cards it drew, or null when it can't be carried out.
 // answer: how the other player answered its activation ({ reflect, retarget }: activation-responses.js).
-const PHONE_STEPS = ['declareAny', 'payMultiple', 'lockBoth', 'synchroNow', 'revealPick', 'theirGuess', 'magicHats', 'takeCard'];
+const PHONE_STEPS = ['declareAny', 'payMultiple', 'lockBoth', 'synchroNow', 'theirGuess', 'magicHats'];
 export async function runEffect({ card, effect, mine, theirs, self, me, opponent, io, decks = {}, turn, answer = null }) {
   const reflect = Number(answer && answer.reflect) || 0;
   let retarget = (answer && answer.retarget) || null;
@@ -305,7 +366,37 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     // Steps the bot doesn't plan for: it leaves those effects alone (and answers yours).
     if (PHONE_STEPS.includes(step.do) || step.sameTarget || step.keepMoved || (step.do === 'fusion' && step.materials.withSelf) || (step.do === 'atEnd' && !['destroyLast', 'eclipse'].includes(step.kind)) || (step.pick && (step.pick.minTotalLevel || step.pick.sameAtk || step.pick.nextMessage))) return null;
     if (step.do === 'mill' && step.to === 'banished') return null;
-    if (step.do === 'theirStep') return null; // Magician's Circle: the bot only answers it
+    // Your half (The Shallow Grave, Exchange): you do it on your screen (io.theirStep), after what the bot
+    // has done so far is on the board. In a plan, the best you could do from what's in sight.
+    if (step.do === 'theirStep') {
+      const sees = !(step.step.pick && step.step.pick.from.some((z) => z === 'deck' || z === 'extraDeck'));
+      if (io.theirStep) {
+        const live = await io.theirStep(step.step, { mine, theirs, name: card.name });
+        if (live) { mine = live.mine; theirs = live.theirs; }
+      } else if (sees) {
+        const r = await runEffect({ card: { id: 'theirs', name: card.name, type: 'Spell Card' }, effect: { text: '', steps: [step.step], from: [] }, mine: theirs, theirs: mine, self: null, me: opponent, opponent: me, io, decks: {}, turn });
+        if (r) { mine = r.theirs; theirs = r.mine; }
+      } else return null;
+      done.push(step);
+      continue;
+    }
+    // Painful Choice, Power Tool Dragon: the bot shows its best cards; you (or chance) choose which it keeps.
+    if (step.do === 'revealPick') {
+      const options = candidates({ mine, theirs, mainDeck: decks.mainDeck || [], extraDeck: [], step, self });
+      if (options.length < step.pick.n) return null;
+      const worth = (o) => (isMonster(o.card) ? atk(o.card) : 1200);
+      const shown = [...options].sort((a, b) => worth(b) - worth(a)).slice(0, step.pick.n);
+      const answer = step.chooser === 'opponent' && io.theirOption ? await io.theirOption(shown.map((o) => o.card.name), card.name, step.question) : null;
+      const keep = answer != null && shown[answer] ? answer : Math.floor(Math.random() * shown.length);
+      for (const [i, o] of shown.entries()) {
+        if (i !== keep && step.rest !== 'graveyard') continue;
+        const got = await io.take('mainDeck', o.card);
+        if (!got) return null;
+        mine = applyStep({ mine, theirs, step: { do: 'move', pick: step.pick, to: i === keep ? 'hand' : 'graveyard' }, picks: [{ ...o, card: got, zone: 'taken' }], me, opponent, turn, self }).mine;
+      }
+      done.push(step);
+      continue;
+    }
     if (step.do === 'redirectAttack') return null; // the bot doesn't move attacks
     if (step.do === 'swap') return null; // Creature Swap is the duel screen's (and the bot only answers it)
     // Detach materials from this card (an Xyz Monster's cost): the oldest ones.

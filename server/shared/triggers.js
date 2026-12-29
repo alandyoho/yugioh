@@ -12,6 +12,7 @@
 
 import { triggeredEffects, matchesFilter, asSpellTrap, boardNeedsProblem } from './card-actions.js';
 import { RESPONSES } from './attack-responses.js';
+import { findMoments } from './moments.js';
 import { followUpEffect } from './activation-responses.js';
 import { counterRules, lpRules } from './counters.js';
 import { upkeepOf } from './upkeep.js';
@@ -510,6 +511,13 @@ export function findTriggers(before, after, { me, board }) {
       const target = direct ? null : locate(after, declared.targetId, board, other);
       add(card, 'attacks', { zone: 'monsters', index: i, ...(target ? { battled: target } : {}) }, `declared an attack${declared.targetName ? ` on ${declared.targetName}` : ''}`, (e) => (!e.onMonster || !direct) && (!e.foeIs || (target && matchesFilter(on(after[other].m1[declared.targetIndex]), e.foeIs))));
     }
+  }
+  // The moments the reader keeps as words (effect.whenText): moments.js. One the timing was missed for
+  // (Tributed or paid as a cost, "When ... : You can") isn't offered.
+  for (const t of findMoments(before, after, { me, board })) {
+    const gone = t.self.zone === 'graveyard' && onField(was, t.card.id) && !onField(now, t.card.id);
+    if (gone && optionalWhen(t.effect) && (costs.has(t.card.id) || summoned) && !/Synchro Material|Synchro Summon|to activate/i.test(t.effect.momentText || '')) continue;
+    if (!found.some((o) => o.card.id === t.card.id && o.effect.text === t.effect.text && o.self.zone === t.self.zone && o.self.index === t.self.index)) found.push(t);
   }
   return found;
 }
