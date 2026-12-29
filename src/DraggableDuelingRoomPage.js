@@ -984,8 +984,8 @@ class DraggableDuelingRoomPage extends Component {
                 // your opponent's Dragons can't use effects; Final Countdown: you win 20 turns from now.
                 if (step.do === "turnLock") {
                     const duelNow = this.state.duel
-                    const about = step.about === "self" ? { id: card.id } : step.about === "last" && lastPicks[0] ? { id: lastPicks[0].card.id } : {}
-                    if (duelNow) await this.updateDuel({ "duel.locks": [...(duelNow.locks || []).filter(l => l && l.turn >= duelNow.turn), ...(step.turns || [0]).map(n => ({ by: step.theirs ? them : me, turn: n === "myNext" ? duelNow.turn + (duelNow.turnPlayer === me ? 2 : 1) : n === "theirNext" ? duelNow.turn + (duelNow.turnPlayer === me ? 1 : 2) : duelNow.turn + n, kind: step.kind, source: card.name, ...(step.level ? { level: step.level } : {}), ...(step.race ? { race: step.race } : {}), ...(step.name ? { name: step.name } : {}), ...about }))] })
+                    const about = step.about === "self" ? { id: card.id } : step.about === "last" && lastPicks[0] ? { id: lastPicks[0].card.id } : step.about === "lastName" && lastPicks[0] ? { names: [lastPicks[0].card.name] } : {}
+                    if (duelNow) await this.updateDuel({ "duel.locks": [...(duelNow.locks || []).filter(l => l && l.turn >= duelNow.turn), ...(step.turns || [0]).map(n => ({ by: step.theirs ? them : me, turn: n === "myNext" ? duelNow.turn + (duelNow.turnPlayer === me ? 2 : 1) : n === "theirNext" ? duelNow.turn + (duelNow.turnPlayer === me ? 1 : 2) : duelNow.turn + n, kind: step.kind, source: card.name, ...(step.level ? { level: step.level } : {}), ...(step.race ? { race: step.race } : {}), ...(step.name ? { name: step.name } : {}), ...(step.extra || {}), ...about }))] })
                     done.push(describeStep(step))
                     continue
                 }
@@ -1675,7 +1675,7 @@ class DraggableDuelingRoomPage extends Component {
                         if (!(await this.confirmSummon(p.card, "special", from))) throw stop(null)
                     }
                 }
-                const position = step.attackOrSet ? ((await this.askChoice(picks.map(p => p.card.name).join(", "), "Special Summon it in:", ["Face-Up Attack Position", "Face-Down Defense Position"])) === 1 ? "set" : "attack") : step.to === "field" && !step.position && step.do === "move" ? await this.askPosition(picks.map(p => p.card.name).join(", ")) : null
+                const position = step.defenseOrSet ? ((await this.askChoice(picks.map(p => p.card.name).join(", "), "Special Summon it in:", ["Face-Up Defense Position", "Face-Down Defense Position"])) === 1 ? "set" : "defense") : step.attackOrSet ? ((await this.askChoice(picks.map(p => p.card.name).join(", "), "Special Summon it in:", ["Face-Up Attack Position", "Face-Down Defense Position"])) === 1 ? "set" : "attack") : step.to === "field" && !step.position && step.do === "move" ? await this.askPosition(picks.map(p => p.card.name).join(", ")) : null
                 const r = applyStep({ mine, theirs, step, picks, me, opponent: them, position, turn: this.state.duel && this.state.duel.turn, self: summonedSelf || self, boardNames: { mine: this.state.thisBoard, theirs: this.state.thatBoard } })
                 if (r.blocked) Alert.alert(card.name, r.blocked)
                 if (step.tribute) tributed.push(...picks.map(p => p.card).filter(c => c.user === me || !c.user))

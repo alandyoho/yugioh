@@ -392,6 +392,8 @@ export function applyTopRules(previous, next, writer) {
       if (!gone || find(out, deadAt)) continue;
       // Ojama Trio: "each time 1 is destroyed, its controller takes 300 damage".
       if (gone.c.isToken && gone.c.destroyDamage) { out = damage(out, gone.board, gone.c.destroyDamage); say(`${gone.c.name} was destroyed: ${userOf(out, gone.board)} takes ${gone.c.destroyDamage} damage.`); }
+      // Cobra Jar's Token: destroyed by battle, its controller's opponent takes the damage.
+      if (gone.c.isToken && gone.c.destroyDamageFoe) { const foe = BOARDS.find((b) => b !== gone.board); out = damage(out, foe, gone.c.destroyDamageFoe); say(`${gone.c.name} was destroyed: ${userOf(out, foe)} takes ${gone.c.destroyDamageFoe} damage.`); }
       const inGrave = BOARDS.some((b) => (ids(out[b].graveyard).get(dead) || 0) > (ids(previous[b].graveyard).get(dead) || 0));
       const by = find(out, killer);
       if (inGrave && by) for (const b of BOARDS) { const g = out[b].graveyard || [], k = g.map((c) => c && c.id).lastIndexOf(dead); if (k >= (previous[b].graveyard || []).length || (k >= 0 && (ids(g).get(dead) || 0) > (ids(previous[b].graveyard).get(dead) || 0))) out = { ...out, [b]: { ...out[b], graveyard: g.map((c, i) => (i === k ? { ...c, killedBy: { id: killer.id, turn } } : c)) } }; }
@@ -412,6 +414,13 @@ export function applyTopRules(previous, next, writer) {
     const safe = other(writerBoard);
     out = { ...out, [safe]: { ...out[safe], lifePoints: lp(previous[safe]) } };
     say(`Des Wombat: ${userOf(out, safe)} takes no damage from the effect.`);
+  }
+  // Kuriphoton: "you take no damage this turn".
+  for (const board of BOARDS) {
+    const n = Number(previous[board].lifePoints) - Number(out[board].lifePoints);
+    if (n <= 0 || !(battle || writerBoard === other(board)) || !(duel.locks || []).some((l) => l && l.kind === 'noDamage' && l.turn === turn && l.by === userOf(next, board))) continue;
+    out = { ...out, [board]: { ...out[board], lifePoints: Number(previous[board].lifePoints) } };
+    say(`Kuriphoton: ${userOf(out, board)} takes no damage this turn.`);
   }
   // Rainbow Life: the damage is gained instead.
   for (const board of BOARDS) {

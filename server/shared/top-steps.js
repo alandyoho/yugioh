@@ -16,7 +16,7 @@ const exists = (c) => !!(c && c.exists);
 const ROW = { monsters: 'm1', spelltraps: 'st' };
 const SLOTS = [1, 2, 3, 4, 5];
 const empty = () => ({ card: { defenseMode: false, exists: false } });
-export const TOP_STEPS = ['attachThis', 'shiftZone', 'equipHere', 'hold', 'copyCard', 'reequip', 'mark', 'soulExchange', 'clearCounters', 'stripMaterials', 'fieldSpell', 'placeSpell', 'takeCard', 'magicHats'];
+export const TOP_STEPS = ['attachThis', 'shiftZone', 'equipHere', 'hold', 'copyCard', 'reequip', 'mark', 'soulExchange', 'clearCounters', 'stripMaterials', 'fieldSpell', 'placeSpell', 'takeCard', 'magicHats', 'swapControl', 'swapAtk'];
 
 // Takes a picked card out of where it is; 'taken' ones (from the Deck) are already out.
 function takeOut(boards, p) {
@@ -71,6 +71,31 @@ export function applyTopStep({ boards, step, picks = [], me, opponent, turn, sel
     const was = here.copied || { name: here.name, desc: here.desc, turn };
     boards.mine[row][self.index] = { ...here, copied: { ...was, turn }, name: from.name, desc: from.desc || '', ...(step.atk ? { originalAtk: Math.max(0, Number(from.atk) || 0) } : {}) };
     result.moved = 1;
+    return done();
+  }
+  // Invader of the Throne, Dummy Golem: this card and the chosen monster change sides, for good.
+  if (step.do === 'swapControl') {
+    const p = picks[0], own = self && self.zone === 'monsters' ? cardIn(boards.mine.m1[self.index]) : null;
+    const foe = p && p.side === 'theirs' ? cardIn(boards.theirs.m1[p.index]) : null;
+    if (!exists(own) || own.id !== self.id || !exists(foe) || foe.id !== p.card.id) return done();
+    const over = (c, owner) => ({ ...c, user: c.user || owner, controlTaken: true });
+    boards.mine.m1[self.index] = over(foe, opponent);
+    boards.theirs.m1[p.index] = over(own, me);
+    result.moved = 1;
+    return done();
+  }
+  // Amazoness Spellcaster: the two original ATKs change places until the end of this turn.
+  if (step.do === 'swapAtk') {
+    const p = picks[0], w = step.with;
+    const a = p && cardIn(boards[p.side].m1[p.index]), b = w && cardIn(boards[w.side].m1[w.index]);
+    if (!exists(a) || !exists(b) || a.id !== p.card.id || b.id !== w.id) return done();
+    const orig = (c) => Math.max(0, Number(c.originalAtk != null ? c.originalAtk : c.atk) || 0);
+    // As a difference for this turn, so anything else the monsters gained still counts.
+    const gap = orig(b) - orig(a);
+    const shifted = (c, by) => { const had = c.gainedTurn && c.gainedTurn.turn === turn ? c.gainedTurn : {}; return { ...c, gainedTurn: { turn, atk: (Number(had.atk) || 0) + by, def: Number(had.def) || 0 } }; };
+    boards[p.side].m1[p.index] = shifted(a, gap);
+    boards[w.side].m1[w.index] = shifted(b, -gap);
+    result.moved = 2;
     return done();
   }
   // Tailor of the Fickle: an Equip Card moves to another monster.

@@ -573,6 +573,9 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
   // Nightmare's Steelcage: "While this card is face-up on the field, no monsters can attack."
   const cage = [mine, theirs].flatMap((b) => ((b && b.st) || []).map(cardIn)).find((c) => faceUp(c) && !c.negated && /While this card is face-up on the field, no monsters can attack/i.test(c.desc || ''));
   if (cage) problems.push(`${cage.name} stops all monsters attacking.`);
+  // Array of Revealing Light: monsters of the declared Type can't attack the turn they're Summoned.
+  const array = [mine, theirs].flatMap((b) => ((b && b.st) || []).map(cardIn)).find((c) => faceUp(c) && !c.negated && c.name === 'Array of Revealing Light' && c.declared && c.declared.race && c.declared.race === attacker.race);
+  if (array && attacker.summonedTurn != null && attacker.summonedTurn === ((duel && duel.turn) ?? turn)) problems.push(`${array.name} stops ${attacker.race} monsters attacking the turn they are Summoned.`);
   // Gravity Bind ("Level 4 or higher monsters cannot attack"), Messenger of Peace ("Monsters with
   // 1500 or more ATK cannot declare an attack"): either player's face-up Spell or Trap.
   for (const c of [mine, theirs].flatMap((b) => ((b && b.st) || []).map(cardIn))) {

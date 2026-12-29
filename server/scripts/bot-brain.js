@@ -643,7 +643,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       p.zone = 'taken';
     }
     const strongest = Math.max(0, ...monsters(theirs).map((i) => cardIn(theirs.m1[i])).filter((c) => !c.set).map(atk));
-    const position = step.attackOrSet ? (atk(picks[0].card) >= strongest ? 'attack' : 'set') : step.to === 'field' && !step.position && step.do === 'move'
+    const position = step.defenseOrSet ? 'defense' : step.attackOrSet ? (atk(picks[0].card) >= strongest ? 'attack' : 'set') : step.to === 'field' && !step.position && step.do === 'move'
       ? (atk(picks[0].card) >= strongest ? 'attack' : 'defense') : null;
     // The bot is the guest.
     const r = applyStep({ mine, theirs, step, picks, me, opponent, position, turn, self: summonedSelf || self, boardNames: { mine: 'guestBoard', theirs: 'hostBoard' } });
