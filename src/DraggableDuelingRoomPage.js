@@ -1756,22 +1756,33 @@ class DraggableDuelingRoomPage extends Component {
                 }
                 // The monster it battled, and random cards, aren't chosen.
                 else if (!step.pick.all && !step.pick.self && !step.pick.battled && !step.pick.battling && !step.pick.random) {
-                    const keys = await this.pickCards({ title: card.name, question: describeStep(step), options, n: Math.min(step.pick.n, options.length), upTo: !!step.pick.upTo })
-                    if (!keys) throw stop(null)
-                    picks = options.filter(o => keys.includes(o.key)).map(o => ({ ...o }))
-                    // Rescue Rabbit: "2 ... with the same name".
-                    if (step.pick.sameName && new Set(picks.map(p => p.card.name)).size > 1) throw stop("The cards you choose must have the same name.")
-                    // Machina Fortress: "whose total Levels equal 8 or more"; Tiger King: "with the same ATK".
-                    if (step.pick.minTotalLevel && picks.reduce((n, p) => n + levelOf(p.card), 0) < step.pick.minTotalLevel) throw stop(`Their Levels must add up to ${step.pick.minTotalLevel} or more.`)
-                    // The Puppet Magic of Dark Ruler: "whose total Levels exactly equal the Level of the selected" monster.
-                    const levels = totalLevelProblem(step.pick.totalLevel, picks.map(p => p.card))
-                    if (levels) throw stop(levels)
-                    if (step.pick.sameAtk && new Set(picks.map(p => Number(p.card.atk) || 0)).size > 1) throw stop("The monsters you choose must have the same ATK.")
-                    // Destiny HERO - Dogma: "including at least 1 "Destiny HERO" monster".
-                    if (step.pick.including && !picks.some(p => matchesFilter(p.card, step.pick.including))) throw stop(`At least 1 of them must be ${step.pick.includingWords}.`)
-                    // Obedience Schooled: "with different names".
-                    if (step.pick.differentNames && new Set(picks.map(p => p.card.name)).size < picks.length) throw stop("The cards you choose must have different names.")
-                    if (step.pick.differentRaces && new Set(picks.map(p => p.card.race)).size < picks.length) throw stop("The monsters you choose must have different Types.")
+                    // Cards that don't go together are asked for again, saying why: ending the effect here would lose
+                    // what it already moved (Photon Veil's 3 cards). Closing the picker still stops it.
+                    const p = step.pick
+                    const mismatch = (chosen) => {
+                        const cards = chosen.map(c => c.card), different = (of) => new Set(cards.map(of)).size
+                        // Rescue Rabbit: "2 ... with the same name".
+                        if (p.sameName && different(c => c.name) > 1) return "The cards you choose must have the same name."
+                        // Machina Fortress: "whose total Levels equal 8 or more"; Tiger King: "with the same ATK".
+                        if (p.minTotalLevel && cards.reduce((n, c) => n + levelOf(c), 0) < p.minTotalLevel) return `Their Levels must add up to ${p.minTotalLevel} or more.`
+                        // The Puppet Magic of Dark Ruler: "whose total Levels exactly equal the Level of the selected" monster.
+                        const levels = totalLevelProblem(p.totalLevel, cards)
+                        if (levels) return levels
+                        if (p.sameAtk && different(c => Number(c.atk) || 0) > 1) return "The monsters you choose must have the same ATK."
+                        // Destiny HERO - Dogma: "including at least 1 "Destiny HERO" monster".
+                        if (p.including && !cards.some(c => matchesFilter(c, p.including))) return `At least 1 of them must be ${p.includingWords}.`
+                        // Obedience Schooled: "with different names".
+                        if (p.differentNames && different(c => c.name) < cards.length) return "The cards you choose must have different names."
+                        if (p.differentRaces && different(c => c.race) < cards.length) return "The monsters you choose must have different Types."
+                        return null
+                    }
+                    for (let wrong = null; ;) {
+                        const keys = await this.pickCards({ title: card.name, question: `${wrong ? `${wrong} ` : ""}${describeStep(step)}`, options, n: Math.min(p.n, options.length), upTo: !!p.upTo })
+                        if (!keys) throw stop(null)
+                        picks = options.filter(o => keys.includes(o.key)).map(o => ({ ...o }))
+                        wrong = mismatch(picks)
+                        if (!wrong) break
+                    }
                 }
                 // Shift, Fairy's Hand Mirror: your opponent chose to move your one target: they pick the new one.
                 if (retarget && step.pick.target && picks.length === 1 && ["monsters", "spelltraps"].includes(picks[0].zone)) {
