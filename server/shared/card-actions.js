@@ -5151,7 +5151,9 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   if (step && step.do === 'level' && step.levelOfLast) {
     const before = lastPicks[0] && lastPicks[0].card;
     const own = self && (self.card || self);
-    step = { ...step, levelOfLast: undefined, set: Math.max(1, Number(before ? before.level : own && own.level) || 1) };
+    // Give and Take: "increase the Level of 1 monster you control by the Level of the Special Summoned monster".
+    if (step.by) step = { ...step, levelOfLast: undefined, by: step.by * (Number(before && before.level) || 0) };
+    else step = { ...step, levelOfLast: undefined, set: Math.max(1, Number(before ? before.level : own && own.level) || 1) };
   }
   // "this card gains ATK equal to that monster's ATK" (step.equal.of 'last'): the card chosen before.
   if (step && step.do === 'stats' && step.equal && step.equal.of === 'last') {

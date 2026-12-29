@@ -48,6 +48,7 @@ const SELF = {
   'Abyssal Kingshark': (c, x) => effect(x) && !x.targeted && times(1)(c, x),
   'Reborn Zombie': (c, x) => battle(x) && !c.defensePosition && !((x.own && x.own.hand) || []).filter(Boolean).length,
   'Worm Xex': (c, x) => battle(x) && upOf(x.own).some((y) => y.name === 'Worm Yagan'),
+  'Gaia Drake, the Universal Force': (c, x) => effect(x) && isMonster(x.by),
   'Asmo Token': (c, x) => effect(x),
   'Deus Token': (c, x) => battle(x),
 };

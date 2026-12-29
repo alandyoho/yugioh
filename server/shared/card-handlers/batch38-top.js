@@ -39,4 +39,16 @@ export default {
     stats(battled(UP), 0, 0, null, ZERO), stuck(battled(M))], { trigger: 'battled', attacker: true })]),
   Wattwoodpecker: some('Any monster that battles with this card', [effect('Any monster that battles with this card cannot change its battle position.', [
     { do: 'mark', pick: battled(M), set: { noPosition: true }, say: "The monster it battled can't change its battle position" }], { trigger: 'battled', noResponse: true })]),
+  'The League of Uniform Nomenclature': { effects: [spell('Select 1 face-up Level 2 or lower Normal Monster you control to activate this card. Special Summon as many cards as possible from your Deck with the same name as the selected monster.', [
+    { do: 'choose', pick: pick('monsters', 'mine', { ...UP, frame: 'normal', levelMax: 2 }) }, summon(pick('deck', 'mine', M, { n: 5, fillZones: true, nameOfLast: true }))])] },
+  'Descending Lost Star': { effects: [spell('Target 1 Synchro Monster in your Graveyard; Special Summon that target in Defense Position, but its effects are negated, its Level is reduced by 1, its DEF becomes 0, also its battle position cannot be changed.', [
+    summon(pick(GY, 'mine', { ...M, frame: 'synchro' }, { target: true }), 'defense', { negateSummoned: true, levelOnSummon: -1, markOnSummon: { noPosition: true, setStats: { turn: null, def: 0 } } })])] },
+  'Tricky Spell 4': { effects: [spell('Send 1 face-up "The Tricky" you control to the Graveyard; Special Summon "Tricky Tokens" in Defense Position, equal to the number of monsters your opponent controls. They cannot declare an attack.', [
+    move(pick('monsters', 'mine', { ...UP, names: ['The Tricky'] }), GY),
+    { do: 'token', n: 5, side: 'mine', token: { name: 'Tricky Token', race: 'Spellcaster', attribute: 'WIND', level: 5, atk: 2000, def: 1200 }, position: 'defense', asMany: true, ifDone: true, noAttack: 'Tricky Spell 4',
+      upToCount: { places: [{ zone: 'monsters', side: 'theirs' }], filter: M, text: 'monsters your opponent controls', exact: true } }])] },
+  'Thorn of Malice': some('If the equipped monster attacks a monster', [spell('If the equipped monster attacks a monster, after damage calculation: The attacked monster loses 600 ATK and DEF.', [
+    stats(battled(UP), -600, -600)], { trigger: 'equippedBattled' })]),
+  'Give and Take': { effects: [spell("Special Summon 1 monster from your Graveyard to your opponent's side of the field in Defense Position, and increase the Level of 1 monster you control by the Level of the Special Summoned monster, until the End Phase.", [
+    summon(pick(GY, 'mine', M), 'defense', { toTheirs: true }), { do: 'level', pick: pick('monsters', 'mine', { ...UP, notFrame: 'xyz' }), by: 1, levelOfLast: true, untilEndPhase: true, say: "Increase the Level of 1 monster you control by that monster's Level" }])] },
 };
