@@ -8,6 +8,7 @@
 //   topLockProblems(room, user, action)     what they stop a player doing (turn-locks.js lockProblems)
 //   topWinners(room)                        who has won by one of them (src/duel.js)
 //   isTopRuleSentence(card, sentence)       for the coverage report
+import { untilLive } from './stats.js';
 import { sameCopy, uidOf, copyKey, isIt, hasIt, sameAttack } from './copies.js';
 import { simpleTwice } from './simple-rules.js';
 import { vacant } from './blocked-zones.js';
@@ -374,6 +375,15 @@ function simpleAfterBattle(previous, next, battle, say) {
   const turn = next.duel.turn;
   const at = (room, p) => p.id != null && fieldOf(room, p.board).find((x) => x.row === 'm1' && x.index === p.index && sameCopy(x.c, p));
   const a = { id: battle.attackerId, board: mine, index: battle.attackerIndex }, t = { id: battle.targetId, board: other(mine), index: battle.targetIndex };
+  // Ghostrick Museum: a monster that inflicted battle damage is turned face-down.
+  if (upNamed(previous, 'Ghostrick Museum').length) for (const [one, hurt] of [[a, other(mine)], [t, mine]]) {
+    if (one.id == null || !(Number(out[hurt].lifePoints) < Number(previous[hurt].lifePoints))) continue;
+    const x = at(out, one);
+    if (!x || !at(previous, one) || x.c.set || x.c.isToken || /link/i.test(x.c.type || '')) continue;
+    const r = applyStep({ mine: out[x.board], theirs: out[other(x.board)], me: userOf(out, x.board), opponent: userOf(out, other(x.board)), turn, self: { card: x.c, id: x.c.id, side: 'mine', zone: 'monsters', index: x.index }, picks: [{ side: 'mine', zone: 'monsters', index: x.index, id: x.c.id, card: x.c }], step: { do: 'position', pick: { self: true, from: ['self'], side: 'mine', filter: {}, n: 1, all: false }, to: 'set' } });
+    out = { ...out, [x.board]: r.mine, [other(x.board)]: r.theirs };
+    say(`Ghostrick Museum: ${x.c.name} was turned face-down.`);
+  }
   if (t.id != null) for (const [one, two] of [[a, t], [t, a]]) {
     const was = at(previous, one), foe = at(previous, two), still = at(out, two);
     if (!was || !foe || was.c.negated) continue;
@@ -390,6 +400,17 @@ function simpleAfterBattle(previous, next, battle, say) {
     }
     const n = Number(foe.c.baseAtk ?? foe.c.atk) || 0;
     if (name === 'Shinato, King of a Higher Plane' && (foe.c.set || foe.c.defensePosition) && n > 0) { out = damage(out, two.board, n); say(`${name}: ${userOf(out, two.board)} takes ${n} damage.`); }
+  }
+  // Grave Protector: what the battle destroyed goes into the Deck (the server moves board.returning).
+  if (t.id != null && upNamed(previous, 'Grave Protector').length) for (const one of [a, t]) {
+    const was = at(previous, one);
+    if (!was || was.c.isToken || at(out, one)) continue;
+    const inGrave = (b) => (b.graveyard || []).findLastIndex((c) => sameCopy(c, was.c));
+    const home = BOARDS.find((b) => inGrave(out[b]) >= 0 && (was.c.uid || inGrave(previous[b]) < 0));
+    if (!home) continue;
+    const k = inGrave(out[home]), gone = out[home].graveyard[k];
+    out = { ...out, [home]: { ...out[home], graveyard: out[home].graveyard.filter((_, i) => i !== k), returning: [...(out[home].returning || []), { pile: /Fusion|Synchro|XYZ/i.test(gone.type || '') ? 'extraDeck' : 'mainDeck', card: gone }] } };
+    say(`Grave Protector: ${gone.name} was shuffled into the Deck.`);
   }
   for (const [one, hurt] of [[a, t.board], [t, a.board]]) {
     const n = lp(previous[hurt]) - lp(next[hurt]);
@@ -450,6 +471,12 @@ export function applyTopRules(previous, next, writer) {
     if (twice !== !!x.c.twiceNow) out = setSlot(out, x.board, 'm1', x.index, { ...x.c, twiceNow: twice || null });
   }
   if (battle) out = simpleAfterBattle(previous, out, battle, say);
+  for (const x of BOARDS.flatMap((b) => fieldOf(out, b))) {
+    // Spark Blaster: destroyed after its third use.
+    if (x.c.name === 'Spark Blaster' && x.c.timesUsed >= 3) { out = toGrave(out, x, { destroyed: true }); say('Spark Blaster was destroyed: its effect was used 3 times.'); continue; }
+    // Max Warrior: its Level until its controller's next Standby Phase.
+    if (x.c.levelMine && !untilLive(x.c.levelMine, duel)) { const { levelMine, levelNow, ...rest } = x.c; out = setSlot(out, x.board, x.row, x.index, rest); }
+  }
   // Reptilianne Naga: at the end of the Battle Phase, the ATK of each monster that battled it.
   if (was.phase === 'battle' && (duel.phase !== 'battle' || turn !== was.turn)) for (const x of BOARDS.flatMap((b) => fieldOf(out, b)).filter((y) => y.row === 'm1' && y.c.nagaTurn)) {
     const r = applyStep({ mine: out[x.board], theirs: out[other(x.board)], me: userOf(out, x.board), opponent: userOf(out, other(x.board)), turn, self: null, step: { do: 'stats', pick: { from: ['monsters'], side: 'mine', filter: {}, n: 1 }, atk: 0, def: 0, set: { atk: 0 }, until: null }, picks: [{ side: 'mine', zone: 'monsters', index: x.index, card: x.c }] });

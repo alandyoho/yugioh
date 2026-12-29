@@ -28,7 +28,7 @@ import { fieldRulesOf, fieldRuleText } from '../shared/field-rules.js';
 import { revivalOf, revivalText } from '../shared/revivals.js';
 import { takesControlWhenEquipped } from '../shared/control-equips.js';
 import { countdownOf } from '../shared/countdowns.js';
-import { rulesOf, tributeBlock, BEFORE_DAMAGE, SAFE_FROM } from '../shared/restrictions.js';
+import { ELEMENT_KEEPS, rulesOf, tributeBlock, BEFORE_DAMAGE, SAFE_FROM } from '../shared/restrictions.js';
 import { SELF_EQUIP, EQUAL_TO_EQUIPPED, HALF_OF_EQUIPPED, GAINS_WHILE_EQUIPPED } from '../shared/stats.js';
 import { turnLocksOf, NAME_LOCK } from '../shared/turn-locks.js';
 import fs from 'node:fs';
@@ -36,12 +36,17 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { DATA_DIR } from './lib.js';
-import { DEFENSE_AFTER_ATTACK, TO_ATTACK_WHEN_ATTACKED, ATTACK_LOCK, END_SWEEP, POSITION_LOCK_NEXT_TURN, LEVEL_UP_AFTER_ATTACK, SENT_END_OF_SUMMON_TURN, DEFENSE_DESTROYS_BOTH } from '../src/rules.js';
+import { BATTLE_LOCK, DEFENSE_AFTER_ATTACK, TO_ATTACK_WHEN_ATTACKED, ATTACK_LOCK, END_SWEEP, POSITION_LOCK_NEXT_TURN, LEVEL_UP_AFTER_ATTACK, SENT_END_OF_SUMMON_TURN, DEFENSE_DESTROYS_BOTH } from '../src/rules.js';
 import { NAME_SENTENCE, LEVEL_WHILE_DEFENSE, FIELD_BARRIER, GIVE_UP_DRAW, BANISH_LOCKS, SPELL_SHIELD, SIMOCHI, SHIELD_SENTENCE, DIE_SHIELD, TARGET_FRAGILE } from '../shared/card-actions.js';
 // Rules the duel screen and the server carry out from the card's own text (Double Coston, Road
 // Synchron, Shine Knight, Goblin Attack Force).
 const NAMED_NO_ATTACK = /^"[^"]+"(?: monsters)? you control cannot (?:declare an )?attack (?:the turn|during the turn) you activate this (?:card|effect)\.?$/i; // shared/turn-locks.js namedNoAttack
 const NO_BATTLE_IN_DEFENSE = /^While this card is in (?:face-up )?Defense Position, your opponent cannot conduct their Battle Phase\.?$/i; // shared/restrictions.js phaseProblem
+const isOwnRestriction = (card, t) => {
+  const always = rulesOf(card).always || {};
+  return (/^Must be Special Summoned by its own effect,? and cannot be Special Summoned by other ways\.?$/i.test(t) && (always.onlySummonedBy || {}).method === 'own')
+    || (/^Other monsters you control cannot declare an attack\.?$/i.test(t) && !!always.othersCannotAttack);
+};
 const NECROSHADE = /^Once, while this card is in the Graveyard, 1 Level 5 or higher "Elemental HERO" monster you Normal Summon can be Summoned without Tributing\.?$/i; // src/utils/tribute.js necroshadeIndex
 const DEFENSE_SELF_DESTROY = /^If this card is in face-up Defense Position, destroy (?:it|this card)\.?$/i; // src/rules.js applyDefenseSelfDestroy
 const TRIBUTE_COUNT = /^This card cannot be Normal Summoned or Set except by Tributing (?:\d|one|two|three) monsters\.?$/i; // src/utils/tribute.js tributesNeeded
@@ -180,7 +185,7 @@ export function coverageOf(card) {
       const rest = parseActions({ ...card, id: `neg:${card.id}`, desc: others.join(' ') });
       const done = rest.effects.map((e) => `Carries out: ${e.steps.map(describeStep).join('; ')}`);
       // Ryu Senshi: its shield from Spells, and how it's Fusion Summoned, are checked elsewhere.
-      const over = rest.left.filter((t) => !(isStatRuleSentence(card, t) || SHIELD_SENTENCE.test(t) || BOILERPLATE.test(t.trim()) || /^A Fusion Summon of this card can only be done with the above Fusion Materials/i.test(t) || /^This card must be face-up on the field to activate/i.test(t)));
+      const over = rest.left.filter((t) => !(isOwnRestriction(card, t) || isStatRuleSentence(card, t) || SHIELD_SENTENCE.test(t) || BOILERPLATE.test(t.trim()) || /^A Fusion Summon of this card can only be done with the above Fusion Materials/i.test(t) || /^This card must be face-up on the field to activate/i.test(t)));
       return { ...base, status: over.length ? 'partly' : 'applied', handled: [...read, ...done], left: over, leftText: over, reason: '' };
     }
   }
@@ -196,7 +201,7 @@ export function coverageOf(card) {
   if (counterRules(card).length) handled.push('Places its counters by itself');
   { const own = ownCounterRules(card); if (own.onActivate) handled.push('Gets its counters when activated'); if (own.destroyWhenEmpty) handled.push('Is destroyed when its last counter is removed'); if (counterLimitRule(card)) handled.push('Is destroyed, with damage, when its counters reach the limit'); }
   if (lpRules(card).length) handled.push('Changes Life Points by itself');
-  if (hasTopRule(card) || hasSimpleRule(card) || hasShield(card)) handled.push('Its own rule is carried out by the duel');
+  if (ELEMENT_KEEPS.includes(card.name) || ['Grave Protector', 'Elemental Mistress Doriado'].includes(card.name) || hasTopRule(card) || hasSimpleRule(card) || hasShield(card)) handled.push('Its own rule is carried out by the duel');
   // A Ritual Monster with nothing but its Ritual Summon (Black Luster Soldier, Hungry Burger).
   if (isRitualMonster(card)) handled.push('Its Ritual Summon is carried out by the duel screen');
   if (upkeepOf(card)) handled.push('Asks for its Standby Phase payment by itself');
@@ -323,6 +328,13 @@ export function coverageOf(card) {
     // without its Tributes (src/utils/tribute.js noTributeAtk, noTributeDef).
     if (/^\(?If a monster with an A-Counter battles an "Alien" monster, it loses 300 ATK and DEF for each A-Counter during damage calculation only\.?\)?$/i.test(s)) return true;
     if (/^You can Normal Summon(?:\/Set)? this card without Tributing, but its original ATK (?:becomes \d+|and DEF become halved)\.?$/i.test(s)) return true;
+    // The Element monsters (restrictions.js controlCanSwitch, triggers.js battleNegator), Doriado (card-actions.js
+    // matchesFilter), Nerokius (rules.js BATTLE_LOCK), Grave Protector (top-rules.js simpleAfterBattle).
+    if (ELEMENT_KEEPS.includes(card.name) && /^\(This card is not treated as a "Valkyrie" card\.\).* ● FIRE: This card gains 500 ATK\.?$/i.test(s)) return true;
+    // Restrictions read by restrictions.js: only by its own effect, and no attacks by your other monsters.
+    if (isOwnRestriction(card, s)) return true;
+    if (ELEMENT_KEEPS.includes(card.name) && /● (?:WATER: Control of this card cannot switch|EARTH: Negate the effect of an Effect Monster that this card destroyed by battle)\.?$/i.test(s)) return true;
+    if (/^The Attribute of this card is also treated as WIND, WATER, FIRE, and EARTH while it is face-up on the field\.?$/i.test(s) || BATTLE_LOCK.test(s) || /^Any monster destroyed by battle is shuffled into the Deck instead of going to the Graveyard\.?$/i.test(s)) return true;
     // Magical Citadel of Endymion paying another card's counters (card-actions.js counterLoan), and Blade
     // Knight against Flip monsters (triggers.js battleNegator).
     if (/^Once per turn, if you would activate a card effect by removing a Spell Counter(?:\(s\))? from a card you control, you can remove that many Spell Counters from this card instead\.?$/i.test(s)) return true;

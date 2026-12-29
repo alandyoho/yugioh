@@ -71,7 +71,7 @@ export const STEPS = {
   lockBoth: { turns: 'array' },
   lockOpponent: { when: 'string', level: 'number' },
   lockSelf: {},
-  look: {},
+  look: { setCards: 'boolean' },
   lp: {
     who: 'string', amount: 'number|string', equalTo: 'string', original: 'boolean', sign: 'number',
     half: 'boolean', needsPick: 'boolean', lostAtk: 'number', ifLastIs: 'object', keep: 'number',

@@ -69,6 +69,8 @@ function extraNormalRule(m) {
   return { kind: 'extraNormal', filter, set, words: what };
 }
 const READERS = [
+  // Nikitama: only the turn it was Normal Summoned or flipped face-up (lastingExtraNormal).
+  [/^During the turn this card was Normal Summoned or flipped face-up, you can (Normal Summon(?:\/Set)?) 1 (.+?) in addition to your Normal Summon(?:\/Set| or Set)$/i, (m) => { const r = extraNormalRule(m); return r && { ...r, arrivedNow: true }; }],
   [/^(?:While this card is face-up on the field, )?(?:(?:once per turn,? )?during your Main Phase,? |Once per turn,? )?you can (Normal Summon(?:\/Set)?) 1 (.+?) in addition to your Normal Summon(?:\/Set| or Set)$/i, extraNormalRule],
   // Level Limit - Area B: "Change all face-up Level 4 or higher monsters to Defense Position."
   // Dragon Capture Jar: "..., also they cannot change their battle positions."
@@ -217,8 +219,10 @@ export const isLastingSentence = (s) => lastingRuleOf(s).length > 0;
 // because of a face-up card they control (see extraNormalRule). board: the player's board key.
 export function lastingExtraNormal(room, board, card, set = false) {
   return activeLastingRules(room).some((r) => r.kind === 'extraNormal' && r.board === board
+    && (!r.arrivedNow || arrivedThisTurn(r.source, room.duel))
     && (!set || r.set) && (!card || (isMonster(card) && matchesFilter(card, r.filter))));
 }
+const arrivedThisTurn = (c, duel) => !!duel && ((c.summonedTurn === duel.turn && !c.specialSummoned) || c.flippedTurn === duel.turn || c.flipSummoned === duel.turn);
 // The rules in force: [{ ...rule, source, board }] from face-up, not negated cards on either field.
 // rooms: a room ({ hostBoard, guestBoard }) or [boardA, boardB] (board names are then 0 and 1).
 function boardsOf(room) {

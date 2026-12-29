@@ -420,7 +420,8 @@ export function matchesFilter(card, filter = {}) {
   if (filter.named && filter.exactName && card.name !== filter.named && card.name !== plural && !treatedAs(card).includes(filter.named)) return false;
   if (filter.named && card.name !== filter.named && !(card.name || '').includes(filter.named) && card.archetype !== filter.named && card.name !== plural && !treatedAs(card).some((n) => n === filter.named || n.includes(filter.named))) return false;
   // Light and Darkness Dragon: "While face-up on the field, this card is also DARK-Attribute."
-  if (filter.attribute && card.attribute !== filter.attribute && !(card.exists && !card.set && !card.negated && new RegExp(`While face-up on the field, this card is also (?:[A-Z]+, )*(?:and )?${filter.attribute}(?:, [A-Z]+)*(?:,? and [A-Z]+)?-Attribute`, 'i').test(card.desc || ''))) return false;
+  // Elemental Mistress Doriado: the other four as well.
+  if (filter.attribute && card.attribute !== filter.attribute && !(card.exists && !card.set && !card.negated && card.name === 'Elemental Mistress Doriado' && ['WIND', 'WATER', 'FIRE', 'EARTH'].includes(filter.attribute)) && !(card.exists && !card.set && !card.negated && new RegExp(`While face-up on the field, this card is also (?:[A-Z]+, )*(?:and )?${filter.attribute}(?:, [A-Z]+)*(?:,? and [A-Z]+)?-Attribute`, 'i').test(card.desc || ''))) return false;
   if (filter.notAttribute && card.attribute === filter.notAttribute) return false;
   if (filter.anyOf && !filter.anyOf.some((one) => matchesFilter(card, one) && !(one.faceDown && !card.set))) return false;
   if (filter.defensePosition && !(card.defensePosition || card.set)) return false;
@@ -1861,6 +1862,15 @@ export function ownNeedsProblem(effect, mine, card, duel, theirs = null) {
   }
   // Majestic Mech - Ohka: only the turn it was Normal Summoned without Tributes.
   if (n.noTributesNow && !(card && duel && card.summonedTurn === duel.turn && !card.specialSummoned && !(card.tributes || []).length)) return `${card ? card.name : 'This card'} wasn't Normal Summoned without Tributes this turn.`;
+  // Jenis: a card sent from your Deck by such a card's effect this turn (card.sentBy, duelDecks.js mill).
+  if (n.milledBy && !((mine && mine.graveyard) || []).some((c) => c && c.sentBy && duel && c.sentBy.turn === duel.turn && String(c.sentBy.name || '').includes(n.milledBy))) return `No card was sent from your Deck to the graveyard by a "${n.milledBy}" card this turn.`;
+  // Double Dude: destroyed since your last Standby Phase (two turns ago), and still in the graveyard.
+  if (n.destroyedSinceStandby) {
+    const at = ((mine && mine.graveyard) || []).find((c) => sameCopy(c, card)), since = ((duel && duel.turn) || 0) - 2;
+    if (!at || !((at.destroyedTurn && (at.destroyedTurn === true || at.destroyedTurn >= since)) || (at.killedBy && at.killedBy.turn >= since))) return `${card ? card.name : 'This card'} must be in your graveyard, destroyed since your last Standby Phase.`;
+  }
+  // Boss Rush: such a card was destroyed this turn and is in a graveyard.
+  if (n.destroyedNow && ![mine, theirs].some((b) => ((b && b.graveyard) || []).some((c) => c && matchesFilter(c, n.destroyedNow) && duel && (c.destroyedTurn === true || c.destroyedTurn === duel.turn || (c.killedBy && c.killedBy.turn === duel.turn))))) return 'No such monster was destroyed and sent to the graveyard this turn.';
   // The Arcana Force monsters: the side their coin came up.
   if (n.arcana && !(card && card.arcana === n.arcana)) return `${card ? card.name : 'This card'}'s coin toss must have been ${n.arcana} to use this effect.`;
   if (n.summonedBy && !(card && card.summonedBy && card.summonedBy.name === n.summonedBy)) return `${card ? card.name : 'This card'} must have been Special Summoned by "${n.summonedBy}".`;
@@ -1982,6 +1992,9 @@ export function boardNeedsProblem(effect, mine, theirs, card) {
     if (n.handMin && withoutOne(mine && mine.hand, card).filter(Boolean).length < n.handMin) return `You must have ${n.handMin} or more cards in your hand to use this effect.`;
     // Gimmick Puppet Magnet Doll: every monster you control is such a monster, and you have one.
     if (n.allMine) { const own = ((mine && mine.m1) || []).map(cardIn).filter(exists); if (!own.length || own.some((c) => c.set || !matchesFilter(c, n.allMine))) return `All monsters you control must be ${describeWhich({ filter: n.allMine, n: 2 }).replace(/^\d+ /, '')}.`; continue; }
+    // Vampire Takeover: your Field Zone is empty, and every face-up monster you control is one, with at least one.
+    if (n.noFieldZone && exists(cardIn(((mine && mine.st) || [])[6]))) return 'You must have no card in your Field Zone to use this effect.';
+    if (n.faceUpMine) { const ups = ((mine && mine.m1) || []).map(cardIn).filter((c) => exists(c) && !c.set); if (!ups.length || ups.some((c) => !matchesFilter(c, n.faceUpMine))) return `All face-up monsters you control must be ${n.faceUpMine.race}, and you must control one.`; }
     // Number 9: Dyson Sphere.
     if (n.foeAboveSelf) { const ms = liveMonsters(mine, theirs), own = card && ms.find((m) => m.side === 'mine' && sameCopy(m.card, card)); if (!own || !ms.some((m) => m.side === 'theirs' && !m.card.set && m.atk > own.atk)) return 'Your opponent must control a monster with higher ATK than this card to use this effect.'; }
     if (n.onField && ![mine, theirs].some((b) => ['m1', 'st'].some((row) => ((b && b[row]) || []).map(cardIn).some((c) => exists(c) && !c.set && matchesFilter(c, { names: [n.onField] }))))) return `"${n.onField}" must be face-up on the field to use this effect.`;
@@ -3618,7 +3631,7 @@ function describeFrom(pick) {
   return `from ${whose} ${zones.join(' or ')}`;
 }
 function describeStepOnly(step) {
-  if (step.do === 'look') return "Look at your opponent's hand";
+  if (step.do === 'look') return step.setCards ? "Look at your opponent's Set Spells and Traps" : "Look at your opponent's hand";
   if (step.pick && step.pick.theirChoice && !step.pick.from.includes('hand')) return `Your opponent ${step.theirTribute ? 'Tributes' : 'sends'} ${step.pick.n || 1} ${step.pick.filter.faceUp ? 'face-up ' : ''}${step.pick.filter.kind === 'monster' ? 'monster' : 'card'} they control${step.theirTribute ? '' : ' to the graveyard'} (their choice)`;
   if (step.pick && step.pick.theirChoice) return `Your opponent discards ${plural(step.pick.n || 1, 'card')} of their choice`;
   if (step.do === 'noAttackWhile') return `${describeWhich(step.pick)} ${describeFrom(step.pick)} can't attack while it's on the field`;
@@ -3859,7 +3872,7 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
           if (zone === 'monsters' && !step.cost && isUnaffected(card, { by: source, own: board, other: side === 'mine' ? theirs : mine })) continue;
           if (zone === 'monsters' && step.tribute && tributeBlock(card, 'effect')) continue;
           // Change of Heart, Shien's Spy: not a monster whose control can't switch (Horus the Black Flame Dragon LV4).
-          if (zone === 'monsters' && (step.control || step.give) && !controlCanSwitch(card)) continue;
+          if (zone === 'monsters' && (step.control || step.give) && !controlCanSwitch(card, [mine, theirs])) continue;
           // Not the card being used, except as a Tribute (Lonefire Blossom can Tribute itself).
           // "Destroy all cards on the field" takes this card too (Black Rose Dragon, Heavy Storm).
           // "all other cards" (filter.other) never takes it.
@@ -3982,7 +3995,7 @@ const UNTIMED_IF = /^If (?:this card is in your (?:hand|GY|Graveyard|Spell & Tra
 // Field Barrier face-up and not negated on either field.
 export const FIELD_BARRIER = /^Field Spell Cards on the field cannot be destroyed\.?$/i;
 const FIELD_BARRIER_UP = (boards) => ['mine', 'theirs'].some((side) => ((boards[side] && boards[side].st) || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && /(?:^|\.\s+)Field Spell Cards on the field cannot be destroyed\./.test(c.desc || '')));
-export const FIELD_ONLY = ['dragonTurn', 'sweeps', 'arcana', 'queenBy', 'stay', 'arrived', 'harpieUntil', 'handUsed', 'answered', 'keyedBy', 'giantUsed', 'saves', 'nagaTurn', 'twiceNow', 'untargetableByAll', 'snakeTurns', 'huntedRace', 'dispelledBy', 'kindNow', 'shieldedBy', 'battledTurn', 'mustAttackTurn', 'mustAttackId', 'mustAttackBy', 'cocoonTurns', 'germTurns', 'drakTurns', 'equipCount', 'fifthCounter', 'shifted', 'xingBy', 'twiceEachBattle', 'flipSilenced', 'tiedTo', 'heldBy', 'attackedTurn', 'mirageDrew', 'orichalcosTurn', 'byOwnEffect', 'summonedBy', 'summonedFrom', 'tributes', 'nitroUsed', 'steamCloak', 'attackMonstersOnly', 'destroyDamage', 'tachyonTurn', 'mirrorWalls', 'castleStandbys', 'byBlackGarden', 'paidLp', 'magicHat', 'statChoice', 'doubleAttackTurn', 'cowboyTurn', 'nitroTurn', 'protectedOnce', 'soulExchange', 'crystal', 'armoryArm', 'gainedUntil', 'savedTurn', 'guardTurn', 'counterLoanTurn', 'battleProof', 'untargetableTurn', 'declared', 'left', 'noDirectTurn', 'gainedBattle', 'gainedPhase', 'ritualBy', 'ritualTributes', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
+export const FIELD_ONLY = ['timesUsed', 'levelMine', 'tunerNow', 'dragonTurn', 'sweeps', 'arcana', 'queenBy', 'stay', 'arrived', 'harpieUntil', 'handUsed', 'answered', 'keyedBy', 'giantUsed', 'saves', 'nagaTurn', 'twiceNow', 'untargetableByAll', 'snakeTurns', 'huntedRace', 'dispelledBy', 'kindNow', 'shieldedBy', 'battledTurn', 'mustAttackTurn', 'mustAttackId', 'mustAttackBy', 'cocoonTurns', 'germTurns', 'drakTurns', 'equipCount', 'fifthCounter', 'shifted', 'xingBy', 'twiceEachBattle', 'flipSilenced', 'tiedTo', 'heldBy', 'attackedTurn', 'mirageDrew', 'orichalcosTurn', 'byOwnEffect', 'summonedBy', 'summonedFrom', 'tributes', 'nitroUsed', 'steamCloak', 'attackMonstersOnly', 'destroyDamage', 'tachyonTurn', 'mirrorWalls', 'castleStandbys', 'byBlackGarden', 'paidLp', 'magicHat', 'statChoice', 'doubleAttackTurn', 'cowboyTurn', 'nitroTurn', 'protectedOnce', 'soulExchange', 'crystal', 'armoryArm', 'gainedUntil', 'savedTurn', 'guardTurn', 'counterLoanTurn', 'battleProof', 'untargetableTurn', 'declared', 'left', 'noDirectTurn', 'gainedBattle', 'gainedPhase', 'ritualBy', 'ritualTributes', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
 // A monster whose Type or Attribute an effect changed (DNA Surgery): its printed one again.
 export const printedKind = (card) => {
   if (!card || !card.kindWas) return card;

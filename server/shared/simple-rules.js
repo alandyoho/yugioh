@@ -26,6 +26,7 @@ const levelOf = (c) => (/xyz|link/i.test(`${(c && c.frameType) || ''} ${(c && c.
 // Another face-up monster of this group on that board, with a different name when asked for.
 const another = (board, card, part, differs = false) => monstersOf(board).some((c) => !c.set && !sameCopy(c, card) && has(c, part) && !(differs && c.name === card.name));
 
+const GHOSTRICK_FIELDS = ['Ghostrick Parade', 'Ghostrick Museum'];
 // The sentences each rule stands for.
 const COVERS = {
   'Ultimate Tyranno': [/^During your Battle Phase, if you control an "Ultimate Tyranno" that can attack/i],
@@ -36,6 +37,7 @@ const COVERS = {
   'Harpie Lady 3': [/^An opponent's monster that battles this card cannot declare an attack during your opponent's next 2 turns/i],
   "Harpie's Pet Baby Dragon": [/^This card gains effects based on the number of "Harpie" monsters/i, /^● 1 or more: Your opponent cannot target "Harpie" monsters/i],
   'Ghostrick Parade': [/^Monsters cannot attack face-down Defense Position monsters, but can attack directly/i, /^Your opponent takes no damage/i],
+  'Ghostrick Museum': [/^Monsters you control, except "Ghostrick" monsters, cannot attack/i, /^Monsters cannot attack face-down Defense Position monsters, but can attack directly/i, /^At the end of the Damage Step, change any monster that inflicted battle damage/i],
   'Defender of the Ice Barrier': [/^While you control another face-up "Ice Barrier" monster, monsters your opponent controls cannot declare an attack/i],
   'Cryomancer of the Ice Barrier': [/^While you control another "Ice Barrier" monster, Level 4 or higher monsters cannot declare an attack/i],
   'Noble Knight Brothers': [/^This card can only attack if you control exactly 3 "Noble Knight" monsters/i],
@@ -100,9 +102,10 @@ export function simpleAttackProblems(attacker, { mine, theirs, target, attackerI
       if (c.name === 'Cryomancer of the Ice Barrier' && another(board, c, 'Ice Barrier') && levelOf(attacker) >= 4) out.push('Cryomancer of the Ice Barrier stops Level 4 or higher monsters attacking.');
     }
   }
-  const parade = [mine, theirs].some((b) => upOf(b).some((c) => c.name === 'Ghostrick Parade'));
+  if (!has(attacker, 'Ghostrick') && upOf(mine).some((c) => c.name === 'Ghostrick Museum')) out.push('Ghostrick Museum: your monsters other than "Ghostrick" monsters can\'t attack.');
+  const parade = [mine, theirs].flatMap(upOf).find((c) => GHOSTRICK_FIELDS.includes(c.name));
   if (!target) return out;
-  if (target.set && parade) out.push("Ghostrick Parade: face-down monsters can't be attacked.");
+  if (target.set && parade) out.push(`${parade.name}: face-down monsters can't be attacked.`);
   if (target.set && upOf(theirs).some((c) => c.name === 'Hieracosphinx')) out.push("Hieracosphinx: your opponent's face-down monsters can't be attacked.");
   if (duel && (duel.locks || []).some((l) => l && l.kind === 'directOnly' && l.turn === duel.turn && l.by === duel.turnPlayer)) out.push('Absolute End: attacks can only be direct this turn.');
   const ups = upOf(theirs);
@@ -125,7 +128,7 @@ export function simpleDirect(attacker, { own, other } = {}) {
   if (up(attacker) && attacker.name === 'The Six Samurai - Yariza' && another(own, attacker, 'Six Samurai', true)) return true;
   if ([own, other].some((b) => upOf(b).some((c) => c.name === 'Opti-Camouflage Armor' && c.equippedTo && sameCopy(c.equippedTo, attacker)))) return true;
   if (up(attacker) && has(attacker, 'Morphtronic') && upOf(own).some((c) => c.name === 'Morphtronic Boarden' && !c.defensePosition)) return true;
-  return foes.length > 0 && foes.every((c) => c.set) && [own, other].some((b) => upOf(b).some((c) => c.name === 'Ghostrick Parade'));
+  return foes.length > 0 && foes.every((c) => c.set) && [own, other].some((b) => upOf(b).some((c) => GHOSTRICK_FIELDS.includes(c.name)));
 }
 
 export function simpleTwice(card, own, other) {
@@ -159,6 +162,7 @@ export function simpleLockProblems(room, user, action) {
   const foe = room[board === 'hostBoard' ? 'guestBoard' : 'hostBoard'];
   const card = action.card || null;
   const duel = room.duel || {};
+  if (['normal', 'set'].includes(action.kind) && (!card || isMonster(card)) && upOf(room[board]).some((c) => c.name === 'Boss Rush')) out.push("Boss Rush: you can't Normal Summon or Set.");
   if (action.kind === 'draw' && duel.phase !== 'draw' && upOf(foe).some((c) => c.name === 'Protector of the Sanctuary')) out.push("Protector of the Sanctuary: you can't draw cards except during the Draw Phase.");
   if (action.kind === 'flip' && upOf(foe).some((c) => c.name === 'Ghostrick Night') && BOARDS.some((b) => monstersOf(room[b]).some((c) => !c.set && has(c, 'Ghostrick')))) out.push("Ghostrick Night: you can't Flip Summon.");
   if (action.kind === 'flip' && (duel.locks || []).some((l) => l && l.kind === 'noNormalSummon' && l.source === 'Tour of Doom' && l.turn === duel.turn && l.by === user)) out.push("Tour of Doom: you can't Flip Summon this turn.");

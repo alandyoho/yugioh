@@ -94,8 +94,10 @@ export const NEGATE_BATTLED = /Negate the effects of (?:an opponent's monster|(?
 const NEGATE_BATTLED_TYPE = /Negate the effects of monsters destroyed by battle with ([A-Z][\w-]*?)(?:-Type)? monsters you control/i;
 const NEGATE_BATTLED_EQUIP = /Negate the effects of (?:your )?opponent's monsters destroyed by battle with the equipped monster/i;
 const NEGATE_FLIPS_ALONE = /If you control no other monsters, the effects of Flip monsters destroyed by battle with this card are negated/i;
-export function battleNegator(foe, foeBoard, destroyed = null) {
+export function battleNegator(foe, foeBoard, destroyed = null, otherBoard = null) {
   if (!foe) return null;
+  // Element Soldier: an Effect Monster's, while an EARTH monster is on the field.
+  if (!foe.negated && foe.name === 'Element Soldier' && destroyed && [foeBoard, otherBoard].some((b) => ((b && b.m1) || []).map(on).some((c) => c && !c.set && c.attribute === 'EARTH'))) return foe;
   // Blade Knight, alone on its side: only a Flip monster's effects.
   if (!foe.negated && destroyed && /Flip/i.test(destroyed.type || '') && NEGATE_FLIPS_ALONE.test(String(foe.desc || '')) && ((foeBoard && foeBoard.m1) || []).filter(on).length === 1) return foe;
   // Harpie Lady 2: only a Flip monster's.
@@ -215,9 +217,9 @@ export function findTriggers(before, after, { me, board }) {
     // Destroyed by battle with Guardian Baou and the like: its effects are negated.
     if (cause === 'battle' && fromField && finished) {
       const foeId = isIt(card, finished.attackerId) ? finished.targetId : finished.attackerId;
-      const foeIn = (room) => { for (const b of [other, board]) for (const slot of (room[b] && room[b].m1) || []) { const c = on(slot); if (isIt(c, foeId)) return [c, room[b]]; } return null; };
+      const foeIn = (room) => { for (const b of [other, board]) for (const slot of (room[b] && room[b].m1) || []) { const c = on(slot); if (isIt(c, foeId)) return [c, room[b], room[b === other ? board : other]]; } return null; };
       const found2 = foeIn(after) || foeIn(before);
-      if (found2 && battleNegator(found2[0], found2[1], card)) continue;
+      if (found2 && battleNegator(found2[0], found2[1], card, found2[2])) continue;
     }
     // "If this card is destroyed and sent to the GY": by battle, or marked when a card or rule
     // destroyed it (card.destroyedTurn); sent any other way (Tributed, as a cost) it isn't.

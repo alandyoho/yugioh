@@ -1,5 +1,6 @@
 import { sameCopy, isIt, hasIt } from './copies.js';
 import { simpleAttackProblems, simpleDirect, simpleBattle, kishidoSaves, prisonShields, noBattlePhaseBy } from './simple-rules.js';
+import { matchesFilter } from './card-actions.js';
 import { shieldFor, noDamageBattle, safeZoneOn } from './shields.js';
 import { forcedTargetProblem, mustAttack } from './forced-attacks.js';
 export { mustAttack };
@@ -1181,7 +1182,10 @@ export function otherMaterialProblems(materials, levelOf) {
 }
 
 // Horus the Black Flame Dragon LV4: may control of this card change now? (Only while face-up.)
-export const controlCanSwitch = (card) => !(card && card.exists && !card.set && restrictionsOf(card).controlCannotSwitch);
+// boards: both players', for the Element monsters ("● WATER": while a WATER monster is on the field).
+export const ELEMENT_KEEPS = ['Element Magician', 'Element Soldier', 'Element Valkyrie'];
+export const attributeOnField = (boards, attribute) => (boards || []).some((b) => ((b && b.m1) || []).map((s) => (s && s.card ? s.card : s)).some((c) => c && c.exists && !c.set && matchesFilter(c, { attribute })));
+export const controlCanSwitch = (card, boards = []) => !(card && card.exists && !card.set && (restrictionsOf(card).controlCannotSwitch || (!card.negated && ELEMENT_KEEPS.includes(card.name) && attributeOnField(boards, 'WATER'))));
 
 // Whether a destroying effect can't destroy this monster ("cannot be destroyed by card effects").
 // by: { opponent: the effect is the monster's controller's opponent's, spellTrap: a Spell/Trap's }.

@@ -529,7 +529,7 @@ async function answerChoice() {
     log(`${p.name}: chose ${pick.card.name}.`);
     return;
   }
-  const options = swappable(latest.guestBoard);
+  const options = swappable(latest.guestBoard, latest.hostBoard);
   if (!options.length) return;
   const worth = (c) => (c.set ? 500 : Math.max(Number(c.atk) || 0, Number(c.def) || 0));
   const pick = options.sort((x, y) => worth(x.card) - worth(y.card))[0];

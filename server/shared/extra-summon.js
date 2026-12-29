@@ -3,7 +3,7 @@
 
 export const isSynchroMonster = (card) => !!card && (String(card.frameType || '').startsWith('synchro') || /\bSynchro\b/.test(card.type || ''));
 
-export const isTuner = (card) => !!card && ((Array.isArray(card.typeline) && card.typeline.includes('Tuner')) || /\bTuner\b/.test(card.type || ''));
+export const isTuner = (card) => !!card && ((card.tunerNow && card.exists && !card.set) || (Array.isArray(card.typeline) && card.typeline.includes('Tuner')) || /\bTuner\b/.test(card.type || ''));
 
 // What the card's text asks for: { tuners, tunerNames, min, max, text }. tunerNames lists Tuners
 // the text names in quotes ("Junk Synchron"); min and max count the non-Tuners (max null for
