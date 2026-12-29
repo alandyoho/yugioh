@@ -156,3 +156,26 @@ test("the effect of a copy sent to the graveyard is offered for that copy, with 
   const found = findTriggers(start, next, { me: 'yugi', board: 'hostBoard' });
   assert.deepEqual(found.map((t) => t.card.uid), ['two']);
 });
+
+test('Swap Frog that returned itself can use its effect again once it is back on the field', () => {
+  const frog = tomato({ id: 9126351, name: 'Swap Frog', desc: 'Once per turn: You can return 1 monster you control to the hand.', uid: 'frog' });
+  const effect = parseActions(frog).effects[0], self = { zone: 'monsters', index: 3 };
+  const go = (a, b) => applyRoomRules(a, { ...a, ...b, duel: { ...a.duel, ...(b.duel || {}) } }, { writer: 'yugi' });
+  const cardAt = (r, i) => r.hostBoard.m1[i].card || r.hostBoard.m1[i];
+  const empty0 = room({ hostBoard: board({ hand: [{ ...frog, exists: false }] }) });
+  const up = go(empty0, { hostBoard: board({ m1: at(6, { 3: frog }) }) }), first = cardAt(up, 3);
+  const use = useEntry(up.duel, 'yugi', first, effect, self);
+  // The order the app writes in: it leaves, then the use is recorded, then it is Summoned again.
+  const left = go(up, { hostBoard: board({ hand: [{ ...frog, exists: false }] }) });
+  const noted = go(left, { duel: { used: [use] } });
+  assert.equal((noted.duel.used || []).length, 0);
+  const back = go(noted, { hostBoard: board({ m1: at(6, { 3: frog }) }) });
+  assert.equal(usedAlready(back.duel, 'yugi', cardAt(back, 3), effect, self), false);
+  // Recorded only after it is back: that use was in its earlier stay.
+  const late = go(go(left, { hostBoard: board({ m1: at(6, { 3: frog }) }) }), { duel: { used: [use] } });
+  assert.equal(usedAlready(late.duel, 'yugi', cardAt(late, 3), effect, self), false);
+  // Returning another monster: Swap Frog stayed, so no second use.
+  const stayed = go(up, { duel: { used: [use] } });
+  assert.equal(usedAlready(stayed.duel, 'yugi', cardAt(stayed, 3), effect, self), true);
+  assert.equal(usedAlready(stayed.duel, 'yugi', cardAt(stayed, 3), effect, { zone: 'monsters', index: 4 }), true);
+});
