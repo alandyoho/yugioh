@@ -3901,7 +3901,9 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
           // A monster's own cost can be paid with the monster itself, unless it says "other"
           // (Swap Frog returns itself to the hand).
           const paysWithItself = step.cost && !exceptSelf && zone === 'monsters' && source && /Monster/.test(source.type || '');
-          if (self && self.zone === zone && self.side === side && self.index === i && (!step.tribute || exceptSelf) && !(pick.all && !exceptSelf) && !targetsItself && !paysWithItself) continue;
+          // Counters spread over your monsters can go on the monster itself (Tempest Magician).
+          const countersItself = step.do === 'distribute' && !exceptSelf && zone === 'monsters' && source && /Monster/.test(source.type || '');
+          if (self && self.zone === zone && self.side === side && self.index === i && (!step.tribute || exceptSelf) && !(pick.all && !exceptSelf) && !targetsItself && !paysWithItself && !countersItself) continue;
           out.push({ key: `${side}:${zone}:${i}`, card, side, zone, index: i });
         }
       } else {
@@ -4741,6 +4743,8 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       if (step.endPhase && turn) boards.mine.m1[zone] = { ...boards.mine.m1[zone], endPhaseGo: { kind: step.endPhase, turn: step.endPhaseTurn === 'yourNext' ? turn + 2 : turn } };
       // Rope of Life: "and if you do, it gains 800 ATK"; Celestial Transformation: "That monster's ATK is halved".
       if (step.gainOnSummon) boards.mine.m1[zone] = { ...boards.mine.m1[zone], gained: { ...step.gainOnSummon } };
+      // Genex Ally Axel: "The ATK of that monster is doubled".
+      if (step.doubleOnSummon) boards.mine.m1[zone] = { ...boards.mine.m1[zone], gained: { atk: Math.max(0, Number(card.atk) || 0), def: 0 } };
       // Geargiagear: "and increase their Levels by 1".
       if (step.levelOnSummon) boards.mine.m1[zone] = { ...boards.mine.m1[zone], levelNow: levelOf(card) + step.levelOnSummon };
       // How it was Summoned, for effects that ask (shared/moments.js): by its own effect, or by which card's.

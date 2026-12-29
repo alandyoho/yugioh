@@ -97,6 +97,8 @@ export const ACTIVATION_RESPONSES = {
   'Dark Balter the Terrible': { kinds: ['spell'], from: 'm1', detach: 0, pay: 1000, normalOnly: true, negateOnly: true },
   // The Fusion Monster comes back in its player's 2nd End Phase (card.comesBackBy, top-rules.js).
   'Paradox Fusion': { kinds: ['spell', 'trap'], tribute: { filter: { kind: 'monster', frame: 'fusion', faceUp: true }, to: 'banished', rows: ['m1'] } },
+  // Only while both players hold the same number of cards.
+  'The Fabled Unicore': { kinds: ['monster', 'spell', 'trap'], from: 'm1', detach: 0, opponentsOnly: true, sameHands: true, destroyMonster: true },
   'Totem Bird': { kinds: ['spell', 'trap'], from: 'm1', detach: 2 },
   // "when a card or effect is activated that targets this face-up card: ... negate the
   // activation, and if you do, destroy that card" (the player judges the target).
@@ -412,6 +414,7 @@ export function findActivationResponses({ board, duel, pending, room }) {
     if (entry.theirTurn && duel && duel.turnPlayer && duel.turnPlayer !== pending.by) continue;
     if (entry.myTurn && duel && duel.turnPlayer && duel.turnPlayer === pending.by) continue;
     if (entry.emptyHand && (board.hand || []).length) continue;
+    if (entry.sameHands && !(room && pending.board && room[pending.board] && (room[pending.board].hand || []).length === (board.hand || []).length)) continue;
     if (entry.discard && !(board.hand || []).some((c) => c && discardFits(c, entry.discard))) continue;
     if (entry.banishFromGY && (board.graveyard || []).length < entry.banishFromGY) continue;
     if (entry.mill && (Number(board.deckCount) || 0) < entry.mill) continue;
