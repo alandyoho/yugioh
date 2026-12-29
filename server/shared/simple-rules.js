@@ -42,6 +42,7 @@ const COVERS = {
   'Fiend Skull Dragon': [/^Negate the effects of Flip Effect Monsters/i],
   'Superalloy Beast Raptinus': [/^All Gemini Monsters on the field are treated as Effect Monsters, and gain their effects/i],
   'Jurrac Titano': [/^Cannot be targeted by Trap or monster effects/i],
+  'Gaia Drake, the Universal Force': [/This card cannot be targeted by, or destroyed by, the effects of Effect Monsters/i],
   'Vylon Segment': [/^It cannot be targeted by the opponent's monster effects or Trap effects/i],
   'Morphtronic Cameran': [/^(?:● )?While in Defense Position: "Morphtronic" monsters on the field cannot be targeted by effects/i],
   'Xyz Veil': [/^Face-up Xyz Monsters with Xyz Material cannot be targeted by card effects/i],
@@ -170,6 +171,7 @@ export function notTargetedBy(card, { by = null, own, foe, byOwner = false } = {
   const bySpellTrap = !!by && !byMonster && /Spell|Trap/.test(by.type || '');
   const mineUp = upOf(own), all = [...mineUp, ...upOf(foe)];
   if (up(card) && card.name === 'Jurrac Titano' && (byMonster || byTrap)) return card.name;
+  if (up(card) && card.name === 'Gaia Drake, the Universal Force' && byMonster) return card.name;
   if (up(card) && card.name === 'Vylon Segment' && !byOwner && (byMonster || byTrap)) return card.name;
   if (monster && has(card, 'Morphtronic') && all.some((c) => c.name === 'Morphtronic Cameran' && c.defensePosition)) return 'Morphtronic Cameran';
   if (monster && isXyz(card) && (card.xyzMaterials || []).length && all.some((c) => c.name === 'Xyz Veil')) return 'Xyz Veil';

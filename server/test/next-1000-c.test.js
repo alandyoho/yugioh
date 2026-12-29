@@ -3,6 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { withCount, candidates, applyStep, handNeedsProblem } from '../shared/card-actions.js';
 import { HANDLERS } from '../shared/card-handlers/index.js';
+import { shieldFor } from '../shared/shields.js';
+import { canBeTargeted } from '../shared/restrictions.js';
 const position = await import('../../src/utils/position.js').catch(() => null);
 
 let n = 1;
@@ -46,4 +48,18 @@ test('Archfiend Palabyrinth matches the targeted monster, and Penalty Game! need
   assert.deepEqual(candidates({ step: withCount(summon, mine, [{ card: mon('Archfiend T', { level: 7 }) }], 1, null, { theirs: board() }), mine, theirs: board() }).map((o) => o.card.name), ['Archfiend B']);
   const e = HANDLERS['Penalty Game!'].effects[0];
   assert.deepEqual([3, 4, 5].map((k) => !handNeedsProblem(e, board({ hand: Array.from({ length: k }, () => mon('H')) }))), [false, true, false]);
+});
+
+test('The League of Uniform Nomenclature finds the same name; Give and Take adds the Level', () => {
+  const summon = stepsOf('The League of Uniform Nomenclature')[1], mine = board();
+  const step = withCount(summon, mine, [{ card: mon('Twin') }], 0, null, { theirs: board() });
+  assert.deepEqual(candidates({ step, mine, theirs: board(), mainDeck: [mon('Twin'), mon('Other'), mon('Twin')] }).map((o) => o.card.name), ['Twin', 'Twin']);
+  assert.equal(withCount(stepsOf('Give and Take')[1], mine, [{ card: mon('Up', { level: 3 }) }], 1, null, { theirs: board() }).by, 3);
+});
+
+test('Gaia Drake: monster effects neither target nor destroy it, Spells do', () => {
+  const c = mon('Gaia Drake, the Universal Force'), b = board({ m: [c] });
+  const target = (type) => canBeTargeted(c, { byOwner: false, board: b, other: board(), by: mon('Y', { type }) });
+  const safe = (type) => !!shieldFor(c, { cause: 'effect', turn: 3, own: b, other: board(), by: mon('Y', { type }) });
+  assert.deepEqual([target('Effect Monster'), target('Spell Card'), safe('Effect Monster'), safe('Spell Card')], [false, true, true, false]);
 });

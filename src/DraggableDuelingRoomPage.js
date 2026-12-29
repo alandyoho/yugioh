@@ -1355,7 +1355,8 @@ class DraggableDuelingRoomPage extends Component {
                         const most = Math.min(free, countOf(step.upToCount, { mine, theirs, self: self && self.card }))
                         if (most < 1) throw stop(`There's no room or nothing to count for ${card.name}.`)
                         const counts = Array.from({ length: most }, (_, i) => String(i + 1))
-                        const i = counts.length === 1 ? 0 : await this.askChoice(card.name, `Special Summon how many ${step.token.name}s?`, counts)
+                        // Tricky Spell 4: "equal to the number of monsters your opponent controls", with nothing to choose.
+                        const i = step.upToCount.exact ? most - 1 : counts.length === 1 ? 0 : await this.askChoice(card.name, `Special Summon how many ${step.token.name}s?`, counts)
                         if (i == null) throw stop(null)
                         step = { ...step, n: i + 1, upToCount: null }
                     }
