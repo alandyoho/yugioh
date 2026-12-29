@@ -148,6 +148,8 @@ const READERS = [
   // Consecrated Light: "Neither player can ... declare an attack with a DARK monster."
   [/^Neither player can Normal or Special Summon (LIGHT|DARK|EARTH|WATER|FIRE|WIND) monsters or declare an attack with an? \1 monster$/i, (m) => ({ kind: 'noAttack', filter: { attribute: m[1] }, who: 'both', words: `${m[1]} monsters` })],
   [/^All monsters on the field and in the (?:GYs|GY|Graveyards|Graveyard) become [A-Z][a-z]+(?:-Type)?(?: monsters)?$/, () => ({ kind: 'declaredKind', who: 'both' })],
+  // Aurkus, Lightsworn Druid: "Neither player can target "Lightsworn" monsters (anywhere) with card effects."
+  [/^Neither player can target ("[^"]+" monsters) \(anywhere\) with card effects$/i, (m) => { const s = subject(m[1]); return s && { kind: 'protect', ...s, untargetable: true, noEffectDestroy: false, byOpponent: false }; }],
   // DNA Surgery, DNA Transplant: applyDeclaredRule.
   [/^All face-up monsters(?: on the field)? become that (?:Type|Attribute)$/i, () => ({ kind: 'declaredKind', who: 'both' })],
   // Amazoness Queen: ""Amazoness" monsters you control cannot be destroyed by battle." Substitoad,
@@ -395,6 +397,9 @@ export function applyDeclaredRule(next) {
     Object.assign(want, c.declared);
   }
   const keys = Object.keys(want);
+  // One monster's own: Homunculus (card.kindNow), and the one Scroll of Bewitchment is equipped to.
+  const scrolls = BOARDS.flatMap((b) => (next[b].st || []).map(cardIn)).filter((c) => faceUp(c) && !c.negated && c.name === 'Scroll of Bewitchment' && c.declared && c.equippedTo);
+  const ownKind = (c) => { const s = scrolls.find((x) => x.equippedTo.id === c.id); return s ? { attribute: s.declared.attribute } : c.kindNow || null; };
   let out = next;
   const fix = (c, active, want, keys) => {
     if (!c) return c;
@@ -412,7 +417,7 @@ export function applyDeclaredRule(next) {
       const fixed = list.map((slot) => {
         const c = cardIn(slot);
         const inGrave = pile === 'graveyard' && !!graves;
-        const n = inGrave ? fix(c, isMonster(c), graves, Object.keys(graves)) : fix(c, pile === 'm1' && faceUp(c) && isMonster(c), want, keys);
+        const n = inGrave ? fix(c, isMonster(c), graves, Object.keys(graves)) : pile === 'm1' && faceUp(c) && isMonster(c) && ownKind(c) ? fix(c, true, { ...ownKind(c), ...want }, Object.keys({ ...ownKind(c), ...want })) : fix(c, pile === 'm1' && faceUp(c) && isMonster(c), want, keys);
         if (n === c) return slot;
         changed = true;
         return slot && slot.card ? { ...slot, card: n } : n;

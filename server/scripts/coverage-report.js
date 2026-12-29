@@ -178,7 +178,7 @@ export function coverageOf(card) {
       const rest = parseActions({ ...card, id: `neg:${card.id}`, desc: others.join(' ') });
       const done = rest.effects.map((e) => `Carries out: ${e.steps.map(describeStep).join('; ')}`);
       // Ryu Senshi: its shield from Spells, and how it's Fusion Summoned, are checked elsewhere.
-      const over = rest.left.filter((t) => !(SHIELD_SENTENCE.test(t) || BOILERPLATE.test(t.trim()) || /^A Fusion Summon of this card can only be done with the above Fusion Materials/i.test(t) || /^This card must be face-up on the field to activate/i.test(t)));
+      const over = rest.left.filter((t) => !(isStatRuleSentence(card, t) || SHIELD_SENTENCE.test(t) || BOILERPLATE.test(t.trim()) || /^A Fusion Summon of this card can only be done with the above Fusion Materials/i.test(t) || /^This card must be face-up on the field to activate/i.test(t)));
       return { ...base, status: over.length ? 'partly' : 'applied', handled: [...read, ...done], left: over, leftText: over, reason: '' };
     }
   }
@@ -335,7 +335,7 @@ export function coverageOf(card) {
     if (monstersOnlyAnswer({ desc: s }) || unanswerable({ desc: s })) return true;
     if (/^You can Tribute Summon this card(?: in Attack Position)? by Tributing 1 [A-Z][A-Za-z-]+ monster\.?$/i.test(s) || /^If your opponent controls a monster, you can Tribute Summon this card(?: face-up)? with 1 Tribute\.?$/i.test(s) || /^You can Tribute 3 monsters to Tribute Summon(?: \(but not Set\))? this card\.?$/i.test(s)) return true;
     if (/^If your opponent controls a monster and you control no monsters, you can Normal Summon(?:\/Set)? this card without Tributing\.?$/i.test(s)) return true;
-    if (/^This card cannot be targeted by the effects of Level \d+ or lower monsters\.?$/i.test(s) || /^While face-up on the field, this card is also [A-Z]+-Attribute\.?$/i.test(s) || /^You can only equip this card to a monster on your side of the field\.?$/i.test(s)) return true;
+    if (/^This card cannot be targeted by the effects of Level \d+ or lower monsters\.?$/i.test(s) || /^While face-up on the field, this card is also (?:[A-Z]+, )*(?:and )?[A-Z]+-Attribute\.?$/i.test(s) || /^You can only equip this card to a monster on your side of the field\.?$/i.test(s)) return true;
     if (/can only attack the monster equipped with this card, if they attack\.?$/i.test(s) || /^Once per turn, this card cannot be destroyed by card effects\.?$/i.test(s) || /^While you control 2 or more face-up Attack Position monsters, your opponent cannot target your monster\(s\) with the lowest ATK/i.test(s)) return true;
     if (/^If the only cards your opponent controls are face-up monsters with 1600 or more ATK, this card can attack your opponent directly\.?$/i.test(s) || /^While this card is in Attack Position, negate any Spell\/Trap effects that target 1 Machine monster/i.test(s)) return true;
     if (upkeepOf(card) && (/^Tribute 1 of your monsters on the field \(excluding this monster\) during each of your Standby Phases\.?$/i.test(s) || /^If you do not, this card is destroyed\.?$/i.test(s))) return true;
@@ -352,6 +352,12 @@ export function coverageOf(card) {
     if (/^(?:Activate (?:only )?as Chain Link \d+ or higher|You cannot activate this card if multiple cards)/i.test(s) && actions.effects.length) return true;
     if (/^While you control "[^"]+", this card gains these effects\.?$|^● Your opponent takes any battle damage you would have taken from attacks on this card\.?$/i.test(s) && /gains these effects\.\s*● This card cannot be destroyed by battle or by card effects while it has Xyz Material/.test(card.desc || '')) return true;
     if (ALL_MUST.test(s) || THEIRS_MUST.test(s) || MUST_ATTACK_THIS.test(s)) return true;
+    // The counter Magic Reflector places is what saves the card (step.shield, substitutes.js).
+    if (/^If it would ever be destroyed, remove the counter instead\.?$/i.test(s) && actions.effects.some((e) => e.steps.some((st) => st.shield))) return true;
+    if (/● Green Gadget: If this card attacks a Defense Position monster/i.test(s)) return true;
+    if (/^If Summoned this way, this card is destroyed during the End Phase\.?$/i.test(s) || /^You can Normal Summon this card without Tributing, but its original ATK\/DEF become halved\.?$/i.test(s)) return true;
+    // Blind Destruction: the roll and what each face does, read as one effect (step.ifRoll).
+    if (/^(?:Once per turn, during your Standby Phase: Roll a six-sided die|If the result is 1-5, destroy all monsters|If it is 6, destroy all Level 6 and higher)/i.test(s) && actions.effects.some((e) => e.steps.some((st) => st.ifRoll))) return true;
     // Read in src/utils/tribute.js.
     if (/^If (?:your opponent controls \d+ or more|you control no) monsters, you can Normal Summon this card without Tributing\.?$/i.test(s) || /^You can Tribute Summon this card(?: in Attack Position)? by Tributing 1 (?:"[^"]+"|Tribute Summoned) monster\.?$/i.test(s)
       || /^(?:When Tribute Summoning|If you Tribute Summon) an? [A-Z]+ (?:Normal )?[Mm]onster, you can treat this 1 monster as 2 Tributes\.?$/i.test(s)) return true;

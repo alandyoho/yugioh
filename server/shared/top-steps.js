@@ -16,7 +16,7 @@ const exists = (c) => !!(c && c.exists);
 const ROW = { monsters: 'm1', spelltraps: 'st' };
 const SLOTS = [1, 2, 3, 4, 5];
 const empty = () => ({ card: { defenseMode: false, exists: false } });
-export const TOP_STEPS = ['shiftZone', 'equipHere', 'hold', 'copyCard', 'reequip', 'mark', 'soulExchange', 'clearCounters', 'stripMaterials', 'fieldSpell', 'placeSpell', 'takeCard', 'magicHats'];
+export const TOP_STEPS = ['attachThis', 'shiftZone', 'equipHere', 'hold', 'copyCard', 'reequip', 'mark', 'soulExchange', 'clearCounters', 'stripMaterials', 'fieldSpell', 'placeSpell', 'takeCard', 'magicHats'];
 
 // Takes a picked card out of where it is; 'taken' ones (from the Deck) are already out.
 function takeOut(boards, p) {
@@ -97,9 +97,33 @@ export function applyTopStep({ boards, step, picks = [], me, opponent, turn, sel
   }
   // Cyber Raider: an Equip Card on the field moves to this card.
   if (step.do === 'equipHere') {
-    const p = picks[0], here = p && cardIn(boards[p.side].st[p.index]);
-    if (!exists(here) || !self || self.zone !== 'monsters') return done();
-    boards[p.side].st[p.index] = { ...here, equippedTo: { ...(boardNames ? { board: boardNames.mine } : {}), index: self.index, id: self.id } };
+    if (!self || self.zone !== 'monsters') return done();
+    const to = { ...(boardNames ? { board: boardNames.mine } : {}), index: self.index, id: self.id };
+    for (const p of picks) {
+      if (p.zone === 'graveyard') {
+        // King Artorigus: "Noble Arms" from the graveyard, each to a free zone.
+        const zone = SLOTS.find((i) => vacant(boards.mine.st[i]));
+        if (!zone) { result.blocked = 'Your Spell & Trap Zones are full.'; break; }
+        const card = takeOut(boards, p);
+        if (!card) continue;
+        boards.mine.st[zone] = { ...leaving(card), exists: true, set: false, user: card.user || me, equippedTo: to };
+      } else {
+        const here = cardIn(boards[p.side].st[p.index]);
+        if (!exists(here)) continue;
+        boards[p.side].st[p.index] = { ...here, equippedTo: to };
+      }
+      result.moved++;
+    }
+    return done();
+  }
+  // Xyz Reborn: this card becomes a material of the monster it Summoned (step.to: its id).
+  if (step.do === 'attachThis') {
+    const index = boards.mine.m1.findIndex((z) => { const c = cardIn(z); return exists(c) && c.id === step.to; });
+    const at = self && self.zone === 'spelltraps' ? cardIn(boards.mine.st[self.index]) : null;
+    if (index < 0 || !exists(at)) return done();
+    boards.mine.st[self.index] = empty();
+    const x = cardIn(boards.mine.m1[index]);
+    boards.mine.m1[index] = { ...x, xyzMaterials: [...(x.xyzMaterials || []), leaving(at)] };
     result.moved = 1;
     return done();
   }

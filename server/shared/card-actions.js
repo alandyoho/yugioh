@@ -60,7 +60,7 @@ import { isUnion, unionEffects, UNION_SENTENCE, namedOrListed } from './unions.j
 import { replaceDestruction, withoutSubstitutes, SUBSTITUTE_SENTENCES } from './substitutes.js';
 import { maxCounters, counterRules, counterKind } from './counters.js';
 import { currentStats } from './stats.js';
-import { canBeTargeted, isUnaffected, tributeBlock, controlCanSwitch, effectProof } from './restrictions.js';
+import { canBeTargeted, isUnaffected, tributeBlock, controlCanSwitch, effectProof, spellTrapProof } from './restrictions.js';
 
 const RACES = ['Aqua', 'Beast-Warrior', 'Beast', 'Dinosaur', 'Divine-Beast', 'Dragon', 'Fairy', 'Fiend', 'Fish',
   'Insect', 'Machine', 'Plant', 'Psychic', 'Pyro', 'Reptile', 'Rock', 'Sea Serpent', 'Spellcaster', 'Thunder',
@@ -380,6 +380,7 @@ export function matchesFilter(card, filter = {}) {
   if (filter.notExchanged && card.exchanged) return false;
   if (filter.effectMonster && !(monster && /Effect|Flip|Tuner|Toon|Union|Gemini|Spirit|Fusion|Synchro|XYZ|Ritual/i.test(type) && !/Normal/.test(type) && (/Effect/.test(type) || !/^(?:Fusion|Synchro|XYZ|Ritual) Monster$/i.test(type) || /[:;]/.test(String(card.desc || ''))))) return false;
   if (filter.numbers && !(numberOf(card) >= filter.numbers[0] && numberOf(card) <= filter.numbers[1])) return false;
+  if (filter.battledNow && !(card.battledTurn && (filter.battledNow === true || card.battledTurn === filter.battledNow))) return false;
   if (filter.defense && !card.defensePosition) return false;
   if (filter.notTuner && /Tuner/.test(type)) return false;
   // Miracle Contact, Miracle Synchro Fusion: a Fusion Monster whose materials line names that card or kind.
@@ -410,7 +411,7 @@ export function matchesFilter(card, filter = {}) {
   if (filter.named && filter.exactName && card.name !== filter.named && card.name !== plural && !treatedAs(card).includes(filter.named)) return false;
   if (filter.named && card.name !== filter.named && !(card.name || '').includes(filter.named) && card.archetype !== filter.named && card.name !== plural && !treatedAs(card).some((n) => n === filter.named || n.includes(filter.named))) return false;
   // Light and Darkness Dragon: "While face-up on the field, this card is also DARK-Attribute."
-  if (filter.attribute && card.attribute !== filter.attribute && !(card.exists && !card.set && !card.negated && new RegExp(`While face-up on the field, this card is also ${filter.attribute}-Attribute`, 'i').test(card.desc || ''))) return false;
+  if (filter.attribute && card.attribute !== filter.attribute && !(card.exists && !card.set && !card.negated && new RegExp(`While face-up on the field, this card is also (?:[A-Z]+, )*(?:and )?${filter.attribute}(?:, [A-Z]+)*(?:,? and [A-Z]+)?-Attribute`, 'i').test(card.desc || ''))) return false;
   if (filter.notAttribute && card.attribute === filter.notAttribute) return false;
   if (filter.anyOf && !filter.anyOf.some((one) => matchesFilter(card, one) && !(one.faceDown && !card.set))) return false;
   if (filter.defensePosition && !(card.defensePosition || card.set)) return false;
@@ -2640,7 +2641,7 @@ function endDelayFromNote(e) {
   return { ...e, note: null, steps: e.steps.map((st) => (st === summon ? { ...st, endPhase: kind, ...(z[2] ? { endPhaseTurn: 'yourNext' } : {}) } : st)) };
 }
 const usesDeclared = (st) => !!(st && (st.do === 'keepDeclared' || st.do === 'theirStep')) || !!(st && st.pick && st.pick.filter && (st.pick.filter.race === DECLARED || st.pick.filter.attribute === DECLARED));
-const lonelyDeclare = (e) => e.steps.some((st) => st.do === 'declare') && !e.steps.some(usesDeclared);
+const lonelyDeclare = (e) => e.steps.some((st) => st.do === 'declare') && !e.steps.some((st) => st.set && st.set.kindNow) && !e.steps.some(usesDeclared);
 export function parseActions(card) {
   const read = parseActionsRead(card);
   const r = read.effects.some((e) => e.note && END_DELAY.test(String(e.note).trim())) ? { ...read, effects: read.effects.map(endDelayFromNote) } : read;
@@ -3941,7 +3942,7 @@ const UNTIMED_IF = /^If (?:this card is in your (?:hand|GY|Graveyard|Spell & Tra
 // Field Barrier face-up and not negated on either field.
 export const FIELD_BARRIER = /^Field Spell Cards on the field cannot be destroyed\.?$/i;
 const FIELD_BARRIER_UP = (boards) => ['mine', 'theirs'].some((side) => ((boards[side] && boards[side].st) || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && /(?:^|\.\s+)Field Spell Cards on the field cannot be destroyed\./.test(c.desc || '')));
-export const FIELD_ONLY = ['mustAttackTurn', 'mustAttackId', 'mustAttackBy', 'cocoonTurns', 'germTurns', 'drakTurns', 'equipCount', 'fifthCounter', 'shifted', 'xingBy', 'twiceEachBattle', 'flipSilenced', 'tiedTo', 'heldBy', 'attackedTurn', 'mirageDrew', 'orichalcosTurn', 'byOwnEffect', 'summonedBy', 'summonedFrom', 'tributes', 'nitroUsed', 'steamCloak', 'attackMonstersOnly', 'destroyDamage', 'tachyonTurn', 'mirrorWalls', 'castleStandbys', 'byBlackGarden', 'paidLp', 'magicHat', 'statChoice', 'doubleAttackTurn', 'cowboyTurn', 'nitroTurn', 'protectedOnce', 'soulExchange', 'crystal', 'armoryArm', 'gainedUntil', 'savedTurn', 'guardTurn', 'counterLoanTurn', 'battleProof', 'untargetableTurn', 'declared', 'left', 'noDirectTurn', 'gainedBattle', 'gainedPhase', 'ritualBy', 'ritualTributes', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
+export const FIELD_ONLY = ['dispelledBy', 'kindNow', 'shieldedBy', 'battledTurn', 'mustAttackTurn', 'mustAttackId', 'mustAttackBy', 'cocoonTurns', 'germTurns', 'drakTurns', 'equipCount', 'fifthCounter', 'shifted', 'xingBy', 'twiceEachBattle', 'flipSilenced', 'tiedTo', 'heldBy', 'attackedTurn', 'mirageDrew', 'orichalcosTurn', 'byOwnEffect', 'summonedBy', 'summonedFrom', 'tributes', 'nitroUsed', 'steamCloak', 'attackMonstersOnly', 'destroyDamage', 'tachyonTurn', 'mirrorWalls', 'castleStandbys', 'byBlackGarden', 'paidLp', 'magicHat', 'statChoice', 'doubleAttackTurn', 'cowboyTurn', 'nitroTurn', 'protectedOnce', 'soulExchange', 'crystal', 'armoryArm', 'gainedUntil', 'savedTurn', 'guardTurn', 'counterLoanTurn', 'battleProof', 'untargetableTurn', 'declared', 'left', 'noDirectTurn', 'gainedBattle', 'gainedPhase', 'ritualBy', 'ritualTributes', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
 // A monster whose Type or Attribute an effect changed (DNA Surgery): its printed one again.
 export const printedKind = (card) => {
   if (!card || !card.kindWas) return card;
@@ -4307,7 +4308,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       const t = step.token;
       boards[side].m1[i] = {
         id: tokenId(turn, side, i), name: t.name, type: 'Token', frameType: 'token', isToken: true,
-        race: t.race, attribute: t.attribute, level: t.level, atk: t.atk, def: t.def, desc: '',
+        race: t.race, attribute: t.attribute, level: t.level, atk: t.atk, def: t.def, desc: t.desc || '',
         card_images: [{ image_url: '', image_url_small: '' }],
         exists: true, set: false, defensePosition: step.position === 'defense' || (!step.position && position === 'defense'),
         specialSummoned: true, summonedTurn: turn, ...(owner ? { user: owner } : {}), ...(step.noTributeSummon ? { noTributeSummon: step.noTributeSummon } : {}),
@@ -4563,6 +4564,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
         (result.replaced = result.replaced || []).push(`${here.name} can't be destroyed (Field Barrier).`);
         continue;
       }
+      if (step.destroy && p.zone === 'spelltraps' && !here.set && spellTrapProof(here, [boards.mine, boards.theirs])) { (result.replaced = result.replaced || []).push(`${here.name} can't be destroyed by card effects.`); continue; }
       if (step.destroy && p.zone === 'monsters' && effectProof(here, { boards: p.side === 'theirs' ? [boards.theirs, boards.mine] : [boards.mine, boards.theirs], opponent: p.side === 'theirs', spellTrap: !!(self && self.card && /Spell|Trap/.test(self.card.type || '')) })) {
         (result.replaced = result.replaced || []).push(`${here.name} can't be destroyed by card effects.`);
         continue;
@@ -4718,7 +4720,7 @@ function liveMonsters(mine, theirs) {
 //   atkSumOf: name            ATK up to the combined ATK of the monsters with that name
 //   inColumn                  your opponent's cards in this card's column
 //   countMark: key            as many as this card's mark says (Mirage of Nightmare)
-const PICK_NOW = ['aboveSelf', 'belowSelfNow', 'fillZones', 'listedByLast', 'nameHasLast', 'levelOverLast', 'notNameOfBattled', 'equippedMonsters', 'countMark', 'kindOfLast', 'levelLastPlusSelf', 'defMaxOfSelf', 'nonTunersUsed', 'atkSumOf', 'inColumn'];
+const PICK_NOW = ['aboveSelf', 'belowSelfNow', 'fillZones', 'listedByLast', 'nameHasLast', 'levelOverLast', 'notNameOfBattled', 'equippedMonsters', 'countMark', 'kindOfLast', 'levelLastPlusSelf', 'defMaxOfSelf', 'nonTunersUsed', 'atkSumOf', 'inColumn', 'sameAtkAsLast', 'notNameOfLast', 'countAt', 'weakerThanBattled'];
 function pickNow(step, { mine, theirs, self, lastPicks }) {
   const p = { ...step.pick };
   const extra = {};
@@ -4741,6 +4743,13 @@ function pickNow(step, { mine, theirs, self, lastPicks }) {
   }
   // Ghostrick Socuteboss: ATK up to the combined ATK of the monsters with that name.
   if (p.atkSumOf) { const all = liveMonsters(mine, theirs).filter((m) => !m.card.set), sum = all.filter((m) => matchesFilter(m.card, { named: p.atkSumOf })).reduce((n, m) => n + m.atk, 0); extra.places = all.filter((m) => m.atk <= sum).map((m) => `${m.side}:${m.index}`); }
+  // Asceticism of the Six Samurai: the same ATK as the card before, another name.
+  if (p.sameAtkAsLast) { const n = before ? Number(before.atk) || 0 : -1; extra.atkMin = n; extra.atkMax = n; }
+  if (p.notNameOfLast && before) extra.notNames = [before.name];
+  // As many as the cards that fit there now (Flip Flop Frog, Des Frog).
+  if (p.countAt) { const b = p.countAt.side === 'theirs' ? theirs : mine; p.n = ((b && b[p.countAt.zone]) || []).map(cardIn).filter((c) => c && (!/^(?:m1|st)$/.test(p.countAt.zone) || exists(c)) && !(p.countAt.filter.faceUp && c.set) && matchesFilter(c, p.countAt.filter)).length; }
+  // Machina Armored Unit: the Attribute of the monster this is about, and less ATK.
+  if (p.weakerThanBattled) { const b = self && self.battled, row = b && (b.side === 'theirs' ? theirs : mine); const c = row && (b.zone === 'graveyard' ? row.graveyard[b.index] : cardIn((row.m1 || [])[b.index])); extra.attribute = c ? c.attribute : '(none)'; extra.atkMax = c ? (Number(c.atk) || 0) - 1 : -1; }
   // Storm Shooter: the zones facing this card.
   if (p.inColumn) extra.places = self && self.zone === 'monsters' ? [`theirs:${6 - self.index}`] : [];
   if (p.nonTunersUsed) { const c = self && cardIn(((mine && mine.m1) || [])[self.index]); p.n = Math.max(1, ((c && c.materialsUsed) || []).length - 1); }
@@ -4783,7 +4792,18 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   // Counter you removed", as far as its ATK went.
   if (step && step.do === 'lp' && step.levelTimes) { const c = lastPicks[0] && lastPicks[0].card; step = { ...step, levelTimes: undefined, amount: step.levelTimes * (Number(c && (c.levelWas ?? c.level)) || 0) }; }
   if (step && step.do === 'lp' && step.lostAtk) { const to = lastPicks[0], m = to && liveMonsters(mine, theirs).find((x) => x.side === to.side && x.index === to.index); step = { ...step, lostAtk: undefined, amount: -Math.min(m ? m.atk : 0, step.lostAtk * (Number(lastMoved) || 0)) }; }
+  if (step && step.pick && step.pick.filter && step.pick.filter.battledNow === true && turn != null) step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, battledNow: turn } } };
   if (step && step.pick && step.pick.filter && step.pick.filter.killedNow === true && turn != null) step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, killedNow: turn } } };
+  // Homunculus: the Attribute just declared.
+  if (step && step.do === 'mark' && step.set && step.set.kindNow) step = { ...step, set: { ...step.set, kindNow: Object.fromEntries(Object.entries(step.set.kindNow).map(([k, v]) => [k, v === 'declared' ? declared : v])) } };
+  // Balloon Lizard: the counters it had as it left the field (card.left.counters).
+  if (step && step.do === 'lp' && step.countersLeft) { const c = self && (self.card || self); step = { ...step, countersLeft: undefined, amount: step.countersLeft * (Number(c && c.left && c.left.counters) || 0) }; }
+  // Thestalos the Mega Monarch: only if such a monster was Tributed for this card.
+  if (step && step.ifTributed) { const c = self && (cardIn(((mine && mine.m1) || [])[self.index]) || self.card); step = { ...step, ifTributed: undefined, ...(((c && c.tributes) || []).some((t) => Object.entries(step.ifTributed).every(([k, v]) => t[k] === v)) ? {} : { amount: 0 }) }; }
+  // Great Maju Garzett.
+  if (step && step.do === 'stats' && step.twiceTributed) { const c = self && cardIn(((mine && mine.m1) || [])[self.index]); step = { ...step, twiceTributed: undefined, set: { atk: 2 * Math.max(0, ...((c && c.tributes) || []).map((t) => Number(t.atk) || 0)) } }; }
+  // Xyz Reborn: the monster just Summoned.
+  if (step && step.do === 'attachThis') step = { ...step, to: lastPicks[0] && lastPicks[0].card ? lastPicks[0].card.id : null };
   // Staunch Defender: the monster chosen before, in a mark.
   if (step && step.do === 'mark' && step.set && Object.values(step.set).includes('last')) { const c = lastPicks[0] && lastPicks[0].card; step = { ...step, set: Object.fromEntries(Object.entries(step.set).map(([k, v]) => [k, v === 'last' ? (c ? c.id : null) : v])) }; }
   // Number C40: the highest original ATK among the cards the step before destroyed.

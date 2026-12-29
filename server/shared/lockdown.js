@@ -17,6 +17,7 @@ const exists = (c) => !!(c && c.exists);
 export const LOCKS = {
   'Skill Drain': { zone: 'st', negates: 'monsters' },
   Jinzo: { zone: 'm1', negates: 'traps', blocks: true },
+  'Silent Swordsman LV7': { zone: 'm1', negates: 'spells' },
   'Royal Decree': { zone: 'st', negates: 'traps' },
   'Imperial Order': { zone: 'st', negates: 'spells' },
   // "Negate the effects of all face-up monsters on the field, ... except Tribute Summoned monsters'."

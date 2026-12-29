@@ -985,7 +985,7 @@ class DraggableDuelingRoomPage extends Component {
                 if (step.do === "turnLock") {
                     const duelNow = this.state.duel
                     const about = step.about === "self" ? { id: card.id } : step.about === "last" && lastPicks[0] ? { id: lastPicks[0].card.id } : {}
-                    if (duelNow) await this.updateDuel({ "duel.locks": [...(duelNow.locks || []).filter(l => l && l.turn >= duelNow.turn), ...(step.turns || [0]).map(n => ({ by: step.theirs ? them : me, turn: n === "myNext" ? duelNow.turn + (duelNow.turnPlayer === me ? 2 : 1) : duelNow.turn + n, kind: step.kind, source: card.name, ...(step.race ? { race: step.race } : {}), ...(step.name ? { name: step.name } : {}), ...about }))] })
+                    if (duelNow) await this.updateDuel({ "duel.locks": [...(duelNow.locks || []).filter(l => l && l.turn >= duelNow.turn), ...(step.turns || [0]).map(n => ({ by: step.theirs ? them : me, turn: n === "myNext" ? duelNow.turn + (duelNow.turnPlayer === me ? 2 : 1) : n === "theirNext" ? duelNow.turn + (duelNow.turnPlayer === me ? 1 : 2) : duelNow.turn + n, kind: step.kind, source: card.name, ...(step.level ? { level: step.level } : {}), ...(step.race ? { race: step.race } : {}), ...(step.name ? { name: step.name } : {}), ...about }))] })
                     done.push(describeStep(step))
                     continue
                 }
@@ -1511,7 +1511,7 @@ class DraggableDuelingRoomPage extends Component {
                 }
                 if (step.do === "bonusNormal") {
                     const duelNow = this.state.duel
-                    if (duelNow) await this.updateDuel({ "duel.bonusNormal": { user: me, turn: duelNow.turn, name: step.name, ...(step.except ? { except: step.except } : {}), times: (step.times || 1) + (step.many && duelNow.bonusNormal && duelNow.bonusNormal.turn === duelNow.turn && duelNow.bonusNormal.user === me ? duelNow.bonusNormal.times || 1 : 0) } })
+                    if (duelNow) await this.updateDuel({ "duel.bonusNormal": { user: me, turn: duelNow.turn, name: step.name, ...(step.except ? { except: step.except } : {}), ...(step.attribute ? { attribute: step.attribute } : {}), times: (step.times || 1) + (step.many && duelNow.bonusNormal && duelNow.bonusNormal.turn === duelNow.turn && duelNow.bonusNormal.user === me ? duelNow.bonusNormal.times || 1 : 0) } })
                     done.push(describeStep(step))
                     continue
                 }
@@ -1624,6 +1624,7 @@ class DraggableDuelingRoomPage extends Component {
                     if (step.pick.including && !picks.some(p => matchesFilter(p.card, step.pick.including))) throw stop(`At least 1 of them must be ${step.pick.includingWords}.`)
                     // Obedience Schooled: "with different names".
                     if (step.pick.differentNames && new Set(picks.map(p => p.card.name)).size < picks.length) throw stop("The cards you choose must have different names.")
+                    if (step.pick.differentRaces && new Set(picks.map(p => p.card.race)).size < picks.length) throw stop("The monsters you choose must have different Types.")
                 }
                 // Shift, Fairy's Hand Mirror: your opponent chose to move your one target: they pick the new one.
                 if (retarget && step.pick.target && picks.length === 1 && ["monsters", "spelltraps"].includes(picks[0].zone)) {
@@ -4197,7 +4198,7 @@ class DraggableDuelingRoomPage extends Component {
         const borrowed = tributeSummon.theirs != null ? this.state[this.state.thatBoard].m1[tributeSummon.theirs] : null
         const count = chosen.length + (borrowed ? 1 : 0)
         const worth = (borrowed ? tributeWorth(borrowed, card) : 0) + chosen.reduce((n, i) => { const slot = row[i]; return n + tributeWorth(slot && slot.card ? slot.card : slot, card, this.state[this.state.thisBoard]) }, 0)
-        if (worth === needed || count === needed || (count === 3 && MAY_USE_THREE.test(card.desc || "")) || (count === 0 && canSkipTributes(card, this.state[this.state.thisBoard], this.state[this.state.thatBoard]))) return this.finishTributeSummon()
+        if (worth === needed || count === needed || (count === 3 && MAY_USE_THREE.test(card.desc || "")) || (count === 0 && (canSkipTributes(card, this.state[this.state.thisBoard], this.state[this.state.thatBoard]) || this.freeVampire(card)))) return this.finishTributeSummon()
         // Mausoleum of the Emperor (either player's): 1000 LP for each Tribute it would need, at most 2000.
         const tomb = [this.state[this.state.thisBoard], this.state[this.state.thatBoard]].some(b => ((b || {}).st || []).some(z => { const c = z && z.card ? z.card : z; return c && c.exists && !c.set && !c.negated && c.name === "Mausoleum of the Emperor" }))
         const price = Math.min(2000, 1000 * needed)
@@ -4245,12 +4246,14 @@ class DraggableDuelingRoomPage extends Component {
         }
         // What it was Tribute Summoned with, for effects that ask (server/shared/moments.js).
         const offered = [...tributed, ...(theirs != null && this.state[this.state.thatBoard].m1[theirs] ? [this.state[this.state.thatBoard].m1[theirs]] : [])]
-        m1[target] = { ...card, exists: true, set, defensePosition: set || faceUpDefense, ...(offered.length ? { tributes: offered.map(c => ({ name: c.name, race: c.race, attribute: c.attribute, type: c.type })) } : {}), user: this.props.user.username, ...(set && duel ? { setTurn: duel.turn } : {}) }
+        m1[target] = { ...card, exists: true, set, defensePosition: set || faceUpDefense, ...(offered.length ? { tributes: offered.map(c => ({ name: c.name, race: c.race, attribute: c.attribute, type: c.type, atk: Number(c.atk) || 0 })) } : {}), user: this.props.user.username, ...(set && duel ? { setTurn: duel.turn } : {}) }
         // Summoned without its Tributes: some cards' original ATK changes (Hieratic Dragon of Eset).
         const taken = theirs != null ? this.state[this.state.thatBoard].m1[theirs] : null
         const lowered = !tributed.length && !taken && tributesNeeded(card) > 0 && shade < 0 && !(how && how.pay) ? noTributeAtk(card) : null
         if (lowered != null) m1[target].originalAtk = lowered
         if (lowered != null && noTributeDef(card) != null) m1[target].originalDef = noTributeDef(card)
+        // Archfiend Emperor: "If Summoned this way, this card is destroyed during the End Phase."
+        if (lowered != null && this.state.duel && /If Summoned this way, this card is destroyed during the End Phase/i.test(card.desc || "")) m1[target].endPhaseGo = { kind: "destroy", turn: this.state.duel.turn }
         const hand = [...board.hand]
         removeFirst(hand, e => e.id === card.id)
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
@@ -4275,6 +4278,8 @@ class DraggableDuelingRoomPage extends Component {
     // fields to write with the turn change ({} when nothing is discarded), or null to stay in
     // the End Phase. Effects that lift the limit are why ending the turn without discarding is
     // still offered.
+    // Vampire Sorcerer: "1 DARK "Vampire" monster you Normal Summon this turn can be Summoned without Tributing".
+    freeVampire = (card) => { const d = this.state.duel; return !!(d && card && card.attribute === "DARK" && /Vampire/.test(card.name || "") && (d.locks || []).some(l => l && l.kind === "freeVampire" && l.turn === d.turn && l.by === this.props.user.username)) }
     handLimitDiscard = () => {
         const { thisBoard } = this.state
         const hand = this.state[thisBoard].hand || []
@@ -4623,7 +4628,7 @@ class DraggableDuelingRoomPage extends Component {
         const offset = this.rootOffset || { x: 0, y: 0 }
         const { width, height } = styles.viewStyles
         const what = set ? "Set" : "Summon"
-        const skip = canSkipTributes(card, this.state[thisBoard], this.state[this.state.thatBoard]) ? " Its text also lets you summon it with none." : necroshadeIndex(card, (this.state[thisBoard] || {}).graveyard, set) >= 0 ? " Elemental HERO Necroshade in your graveyard lets you summon it with none." : ""
+        const skip = canSkipTributes(card, this.state[thisBoard], this.state[this.state.thatBoard]) || this.freeVampire(card) ? " Its text also lets you summon it with none." : necroshadeIndex(card, (this.state[thisBoard] || {}).graveyard, set) >= 0 ? " Elemental HERO Necroshade in your graveyard lets you summon it with none." : ""
         return (
             <React.Fragment>
                 {coords.filter(z => z.location[0] === "m1").map(({ location: [, index], coords: c }) => {
@@ -5162,7 +5167,9 @@ class DraggableDuelingRoomPage extends Component {
         }
         // The Eye of Truth: "Your opponent must keep their hand revealed": nothing to ask.
         const shows = (board, re) => ["m1", "st"].some(row => ((this.state[board] || {})[row] || []).some(s => { const c = s && s.card ? s.card : s; return c && c.exists && !c.set && !c.negated && re.test(c.desc || "") }))
-        if (shows(this.state.thisBoard, HAND_SHOWN) || shows(this.state.thatBoard, /Both players must keep their hands revealed/i)) return this.flipOpponentHand()
+        if (shows(this.state.thisBoard, HAND_SHOWN) || shows(this.state.thatBoard, /Both players must keep their hands revealed/i)
+            // Respect Play: whoever's turn it is.
+            || (this.state.duel && this.state.duel.turnPlayer !== this.props.user.username && ["thisBoard", "thatBoard"].some(k => shows(this.state[k], /During their respective turns, each player must show their opponent their hand/i)))) return this.flipOpponentHand()
         requestAccessToHand({ hostUsername: this.state.hostedBy, board: this.state.thatBoard })
         // this[card].flip()
     }

@@ -63,7 +63,7 @@ export const canSkipTributes = (card, board = null, other = null) => {
 }
 const SKIPS_ALWAYS = (card) => /Normal Summon(ed)? (this card )?without Tributing/i.test((card && card.desc) || "")
 
-const HALVED_WITHOUT = /Normal Summon(?:ed)?(?:\/Set)? (?:this card )?without Tributing, but its original ATK and DEF become halved/i
+const HALVED_WITHOUT = /Normal Summon(?:ed)?(?:\/Set)? (?:this card )?without Tributing, but its original ATK(?: and |\/)DEF become halved/i
 export const noTributeDef = (card) => (HALVED_WITHOUT.test((card && card.desc) || "") ? Math.floor((Number(card.def) || 0) / 2) : null)
 // The original ATK a monster gets when it's Normal Summoned without its Tributes (Hieratic
 // Dragon of Eset: "You can Normal Summon this card without Tributing, but its original ATK
