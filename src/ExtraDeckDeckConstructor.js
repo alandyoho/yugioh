@@ -14,6 +14,8 @@ import Dialog, { DialogContent, DialogTitle, DialogFooter, DialogButton, ScaleAn
 import ExaminePopupContent from "./ExaminePopupContents"
 import { DeckRulesNote, explainAddResult } from "./DeckRulesNote"
 import { colors } from './ui/theme';
+import DeckTitle from './components/DeckTitle';
+import { updateSelectedDeck } from './actions';
 
 class ExtraDeckDeckConstructor extends Component {
     constructor(props) {
@@ -28,7 +30,6 @@ class ExtraDeckDeckConstructor extends Component {
             extraDeck: [],
             refreshing: false,
             extraDeckCardsVisible: false,
-            selectedDeck: "",
             visible: false,
             cardType: "Open",
             popUpVisible: false,
@@ -66,7 +67,7 @@ class ExtraDeckDeckConstructor extends Component {
         for (let card of extraDeck) {
             monstersQuant += Number(card.quantity) || 1
         }
-        this.setState({ selectedDeck: this.props.selectedDeck, monsters, refreshing: false, quantities: { monstersQuant }, deck })
+        this.setState({ monsters, refreshing: false, quantities: { monstersQuant }, deck })
     }
 
     search = async (cardName) => {
@@ -94,7 +95,7 @@ class ExtraDeckDeckConstructor extends Component {
         }
     }
     deleteCard = async (card) => {
-        await deleteCard({ username: this.props.user.username, deck: this.state.selectedDeck, card })
+        await deleteCard({ username: this.props.user.username, deck: this.props.selectedDeck, card })
         await this.refreshCards()
     }
     updateCardQuantity = async (obj) => {
@@ -161,7 +162,7 @@ class ExtraDeckDeckConstructor extends Component {
         const key = "monsters"
         this.setState({ [key]: cards })
         try {
-            await reorderDeckCards({ username: this.props.user.username, deck: this.state.selectedDeck, list: "extraDeck", ids: cards.map(c => c.id) })
+            await reorderDeckCards({ username: this.props.user.username, deck: this.props.selectedDeck, list: "extraDeck", ids: cards.map(c => c.id) })
         } catch (err) {
             Alert.alert("Couldn't save the new order", "Check your connection and try again.")
             this.refreshCards()
@@ -179,15 +180,7 @@ class ExtraDeckDeckConstructor extends Component {
             <SafeAreaView style={styles.container} edges={["top"]}>
                 <FadeScaleImage resizeMode={"contain"} source={require("../assets/yugiohGif.gif")} style={{ width: Dimensions.get("window").width * 1.1, zIndex: 0, position: "absolute", left: 0, right: 0, bottom: 0 }} />
                 <View style={{ flexDirection: "row", alignItems: "center", paddingRight: 16 }}>
-                    <View style={{ flex: 1 }}>
-                    <Text style={{
-                        fontWeight: "800",
-                        fontSize: 25,
-                        paddingHorizontal: 20,
-                        paddingVertical: 20,
-                        backgroundColor: "transparent"
-                    }} numberOfLines={1}>{this.props.selectedDeck}</Text>
-                    </View>
+                    <DeckTitle username={this.props.user.username} deck={this.props.selectedDeck} onRenamed={this.props.updateSelectedDeck} />
                 </View>
                 {this.state.shaking &&
                     <View style={styles.editBar}>
@@ -255,6 +248,7 @@ const mapStateToProps = (state) => {
 };
 const mapDispatchToProps = dispatch => (
     bindActionCreators({
+        updateSelectedDeck
     }, dispatch)
 );
 

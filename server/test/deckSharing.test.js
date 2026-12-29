@@ -71,3 +71,40 @@ test('friends can send each other decks, and copy each other\'s', async () => {
     await local.close();
   }
 });
+
+test('renaming a deck moves it, keeps its place, and never overwrites another', async () => {
+  const local = createServer({ dataDir: ':memory:', log: { error() {}, log() {} } });
+  const { port } = await local.listen(0, '127.0.0.1');
+  const go = async (method, p, token, body) => {
+    const res = await fetch(`http://127.0.0.1:${port}${p}`, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body && JSON.stringify(body) });
+    return { status: res.status, body: await res.json() };
+  };
+  try {
+    const signup = async (name) => {
+      const { token } = (await go('POST', '/auth/signup', null, { email: `${name}@example.test`, password: 'secret123' })).body;
+      await go('PUT', `/db/users/${name}`, token, { data: { username: name, email: `${name}@example.test`, decks: ['A', 'B', 'C'], friends: [] } });
+      for (const d of ['A', 'B', 'C']) await go('PUT', `/db/decks/${name}-${d}`, token, { data: { mainDeck: [{ id: 1, name: `card ${d}`, quantity: 1 }], extraDeck: [], token: { id: 7 } } });
+      return token;
+    };
+    const yugi = await signup('yugi'), joey = await signup('joey');
+    const rename = (deck, name, token = yugi, username = 'yugi') => go('POST', '/decks/rename', token, { username, deck, name });
+    const get = async (id) => (await go('GET', `/db/${id}`, yugi)).body.data;
+    assert.deepEqual((await rename('B', '  Dark/Magic ')).body, { deck: 'Dark-Magic' });
+    assert.deepEqual((await get('users/yugi')).decks, ['A', 'Dark-Magic', 'C']);
+    const moved = await get('decks/yugi-Dark-Magic');
+    assert.equal(moved.mainDeck[0].name, 'card B');
+    assert.deepEqual(moved.token, { id: 7 });
+    assert.ok(!(await get('decks/yugi-B')));
+    // Taken, empty, missing, unchanged, and someone else's.
+    assert.equal((await rename('A', 'C')).status, 409);
+    assert.equal((await get('decks/yugi-C')).mainDeck[0].name, 'card C');
+    assert.equal((await rename('A', '   ')).status, 400);
+    assert.equal((await rename('Nope', 'X')).status, 404);
+    assert.equal((await rename('A', 'A')).status, 200);
+    assert.equal((await get('decks/yugi-A')).mainDeck[0].name, 'card A');
+    assert.equal((await rename('A', 'Stolen', joey)).status, 403);
+    // Only the capitals changed.
+    assert.equal((await rename('A', 'a')).body.deck, 'a');
+    assert.deepEqual((await get('users/yugi')).decks, ['a', 'Dark-Magic', 'C']);
+  } finally { await local.close(); }
+});

@@ -465,6 +465,11 @@ export async function duelReplay(host, username) {
 export async function sendDeck(from, deck, to) {
   return request('POST', '/decks/send', { body: { from, deck, to } });
 }
+// Gives one of your decks another name; answers the name it has now.
+export async function renameDeck(username, deck, name) {
+  const saved = await request('POST', '/decks/rename', { body: { username, deck, name } });
+  return saved.deck;
+}
 export async function deckGifts(username) {
   const { gifts } = await request('GET', `/decks/gifts?username=${encodeURIComponent(username)}`);
   return gifts;
