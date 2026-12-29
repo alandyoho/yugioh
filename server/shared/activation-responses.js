@@ -35,6 +35,7 @@ import { currentStats } from './stats.js';
 import { SUMMON_RESPONSES, resolveSummonResponse, responseUsed, responseUse } from './summon-responses.js';
 import { effectsUsableFrom, matchesFilter, withoutOne, geminiAsleep, parseActions } from './card-actions.js';
 import { activationEntryOf } from './negation-reader.js';
+import { handTrapProblem, handTrapLock } from './hand-traps.js';
 
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
 const exists = (c) => !!(c && c.exists);
@@ -160,7 +161,25 @@ export const ACTIVATION_RESPONSES = {
   'Dark Deal': { kinds: ['spell'], opponentsOnly: true, normalOnly: true, pay: 1000, retarget: 'discards' },
   // Skull Meister: from the hand, in either turn, against an effect activated in the graveyard.
   'Skull Meister': { kinds: ['spell', 'trap', 'monster'], from: 'hand', inGraveyard: true, opponentsOnly: true, anyTurn: true, negateOnly: true },
+  // Maxx "C": chained to an effect that Special Summons, it's working before that monster arrives, so it draws for it
+  // too. It negates nothing (handTrap: the lock of shared/hand-traps.js).
+  'Maxx "C"': { kinds: ['spell', 'trap', 'monster'], from: 'hand', anyTurn: true, opponentsOnly: true, handTrap: true },
 };
+// Whether an effect Special Summons as it resolves. A monster's own Summon procedure ("You can Special Summon this
+// card (from your hand) by ...", with no colon or semicolon) starts no Chain, so nothing can be chained to it.
+export function summonsByEffect(effect) {
+  const brings = ((effect && effect.steps) || []).filter((st) => st.do === 'token' || (st.do === 'move' && st.to === 'field' && !st.control));
+  if (!brings.length) return false;
+  return !(!effect.trigger && !/[:;]/.test(effect.text || '') && brings.every((st) => st.pick && st.pick.self));
+}
+// The activation says so (pending.summons, from the screen that made it), or the card's text does.
+function pendingSummons(pending, room) {
+  if (typeof pending.summons === 'boolean') return pending.summons;
+  const b = room && room[pending.board];
+  if (!b) return false;
+  const card = [...(b.st || []), ...(b.m1 || []), ...(b.hand || []), ...(b.graveyard || []), ...(b.banishedZone || [])].map(cardIn).find((c) => c && sameCopy(c, pending));
+  return !!card && parseActions(card).effects.some((e) => (!pending.zone || !(e.from || []).length || e.from.includes(pending.zone)) && summonsByEffect(e));
+}
 // Whether a hand card can be the discard (or the Fairy a Herald sends with it).
 export const discardFits = (c, discard) => !!c && (discard === 'any' || discard === true
   || (discard === 'Spell' && /Spell/.test(c.type || ''))
@@ -185,6 +204,7 @@ export function chainEffects(card) {
 export const filterWords = (f = {}) => [f.faceUp ? 'face-up' : '', f.attribute || '', f.named ? `"${f.named}"` : '', f.race || '', f.kind === 'card' ? 'card' : 'monster'].filter(Boolean).join(' ');
 export function describeActivationResponse(entry) {
   if (entry && entry.answersOnly === 'Magic Drain') return "discard this Spell Card to negate Magic Drain's effect";
+  if (entry.handTrap) return 'send this card to the graveyard, then draw 1 card each time your opponent Special Summons this turn, this one included';
   const parts = [];
   if (entry.pay) parts.push(entry.pay === 'half' ? 'pay half your LP' : `pay ${entry.pay} LP`);
   if (entry.discard) parts.push(entry.discard === 'Spell' ? 'discard 1 Spell' : entry.discard === 'sameKind' || entry.discard.cardKind ? 'discard 1 card of the same kind (Monster, Spell or Trap)' : typeof entry.discard === 'object' ? `send 1 other ${entry.discard.race} monster from your hand to the graveyard` : 'discard 1 card');
@@ -277,6 +297,11 @@ export function findActivationResponses({ board, duel, pending, room }) {
     const entry = card && activationEntryOf(card, ACTIVATION_RESPONSES);
     if (entry && entry.answersOnly) return;
     if (!entry || entry.from !== 'hand' || !entry.kinds.includes(pending.kind)) return;
+    if (entry.handTrap) {
+      const user = room && (pending.board === 'hostBoard' ? room.opponent : room.host);
+      if (!user || !pendingSummons(pending, room) || handTrapProblem(card, { duel, me: user, them: pending.by })) return;
+      if ([pending, ...(pending.chain || [])].some((l) => l.response === card.name) || ((duel && duel.used) || []).some((u) => u && u.by === user && u.turn === duel.turn && u.key === `${card.name}#activate`)) return;
+    }
     if (entry.onField && pending.zone !== 'monsters') return;
     if (entry.inGraveyard && pending.zone !== 'graveyard') return;
     if (!entry.anyTurn && duel && duel.turnPlayer && duel.turnPlayer !== pending.by) return;
@@ -553,6 +578,7 @@ export function applyChainRule(previous, next) {
   const resolved = new Set(p.resolved || []);
   const events = [];
   const used = [];
+  const locks = [];
   const ev = next.duel.event;
   const before = ev ? (Array.isArray(ev) ? ev : [ev]) : [];
   // The other player never saw this link (they couldn't respond to it): their screen shows it.
@@ -561,6 +587,8 @@ export function applyChainRule(previous, next) {
     const link = links[i];
     if (resolved.has(link.at)) continue;
     resolved.add(link.at);
+    // Maxx "C" counts as used also when it was negated.
+    if (link.response && (ACTIVATION_RESPONSES[link.response] || {}).handTrap) used.push({ by: link.by, key: `${link.response}#activate`, turn: next.duel.turn });
     if (negatedAt.has(link.at)) continue;
     if (link.generic) {
       // Its player's screen carries it out, then the Chain goes on (pendingActivation.resolved).
@@ -570,6 +598,11 @@ export function applyChainRule(previous, next) {
     const target = links[i - 1];
     const entry = entryOfLink(link);
     if (!entry || link.board === target.board) continue;
+    if (entry.handTrap) {
+      locks.push(handTrapLock({ name: link.response }, { duel: next.duel, me: link.by, them: target.by }));
+      events.push({ by: link.by, kind: 'effect', name: link.response, steps: ['Draw 1 card each time their opponent Special Summons this turn'] });
+      continue;
+    }
     // Barrel Behind the Door: the activated effect goes ahead, but its player takes the damage.
     if (entry.reflect) {
       if (i === 1) reflect = entry.reflect;
@@ -611,7 +644,8 @@ export function applyChainRule(previous, next) {
   const answer = { at: links[0].at, by: links[1] ? links[1].by : null, negated: negated[0], ...(negated[0] ? { name: links[1].response } : {}), ...(reflect && !negated[0] ? { reflect } : {}), ...(retarget && !negated[0] ? { retarget } : {}) };
   const later = followUps.length ? { followUps: [...(next.duel.followUps || []).filter((x) => x && x.turn === next.duel.turn), ...followUps] } : {};
   const usedNow = used.length ? { used: [...(next.duel.used || []).filter((u) => u && (u.duel || u.turn === next.duel.turn)), ...used] } : {};
-  return { ...next, ...boards, duel: { ...next.duel, ...usedNow, ...later, ...reveal, pendingActivation: null, activationAnswer: answer, event: [...before, ...events] } };
+  const locked = locks.length ? { locks: [...(next.duel.locks || []).filter((l) => l && l.turn >= next.duel.turn), ...locks] } : {};
+  return { ...next, ...boards, duel: { ...next.duel, ...usedNow, ...locked, ...later, ...reveal, pendingActivation: null, activationAnswer: answer, event: [...before, ...events] } };
 }
 
 // The effect a duel.followUps entry offers its player: the card's `then` words, read as an effect.
