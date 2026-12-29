@@ -138,7 +138,8 @@ const SELF = [
   }],
   [new RegExp(`^this card declares an attack while ${NAME} is on the field$`, 'i'), (m, x) => { const a = x.f.declared; return x.zone === 'monsters' && a && a.mine && a.attackerIndex === x.index && upNamed(x.f, m[1]) ? x : null; }],
   [/^this card attacked or was attacked, after damage calculation$/i, (m, x) => { const a = x.f.finished; return x.zone === 'monsters' && a && (a.mine ? a.attackerIndex === x.index && a.attackerId === x.card.id : a.targetIndex === x.index && a.targetId === x.card.id) ? x : null; }],
-  [/^this card destroys an opponent's Defense Position monster by battle$/i, (m, x) => { const l = x.zone === 'monsters' && killedBy(x.f, x.card.id, x.index); return l && l.field.c.defensePosition ? x : null; }],
+  [/^this card destroys an opponent's face-up Attack Position monster by battle$/i, (m, x) => { const l = x.zone === 'monsters' && killedBy(x.f, x.card.id, x.index); return l && !l.field.c.defensePosition && !l.field.c.set ? { killed: goneAbout(l) } : null; }],
+  [/^this card destroys an opponent's Defense Position monster by battle$/i, (m, x) => { const l = x.zone === 'monsters' && killedBy(x.f, x.card.id, x.index); return l && l.field.c.defensePosition ? { killed: goneAbout(l) } : null; }],
   [/^this card was Special Summoned by the effect of an? (.+?)(?:,? and it|, each time this card) destroys an opponent's monster by battle(?: and sends it to the (?:GY|Graveyard))?$/i, (m, x) => (x.zone === 'monsters' && sourceFits(x.card.summonedBy, m[1]) && killedBy(x.f, x.card.id, x.index) ? x : null)],
   [/^you draw this card, if you have no other cards in your hand$/i, (m, x) => (x.zone === 'hand' && (x.f.now.mine.hand || []).filter(Boolean).length === 1 && drew(x.f).some((a) => a.index === x.index) ? x : null)],
   [/^this card destroys an opponent's monster by battle(?: while it has (?:Xyz )?Material| and remains on the field)$/i, (m, x) => (x.zone === 'monsters' && killedBy(x.f, x.card.id, x.index) && !(/material/i.test(m[0]) && !(x.card.xyzMaterials || []).length) ? x : null)],
@@ -177,6 +178,8 @@ function leaveSpec(t) {
       take(/ by your opponent's attack or card effect /i, () => { spec.byOpponent = true; });
       take(/ by battle with an opponent's attacking monster /i, () => { spec.cause = 'battle'; spec.attacked = true; });
       take(/ by battle with an? ([A-Z][\w-]*?)(?:-Type)? monster /, (m) => { spec.cause = 'battle'; spec.foeRace = m[1]; });
+      // Black Ptera, Sand Moth: "..., except by battle".
+      take(/,? except by (?:being destroyed by )?battle /i, () => { spec.cause = 'notBattle'; });
       take(/ by battle /i, () => { spec.cause = 'battle'; });
       take(/ by (?:an|your) opponent's (?:Spell\/Trap |card )effect /i, () => { spec.byOpponent = true; spec.cause = 'effect'; });
       take(/ by (?:an|your) opponent's card /i, () => { spec.byOpponent = true; });
@@ -224,7 +227,7 @@ function leftBy(spec, x) {
   if (spec.destroyed && !l.destroyed && !spec.withHost) return null;
   if (spec.byOpponent && !l.byOpponent) return null;
   if (spec.cause === 'battle' && !l.battle) return null;
-  if (spec.cause === 'effect' && l.battle) return null;
+  if ((spec.cause === 'effect' || spec.cause === 'notBattle') && l.battle) return null;
   if (spec.cause === 'destroyedOrEffect' && !(l.battle || l.destroyed || l.sentBy)) return null;
   if (spec.notOwn && l.sentBy && l.sentBy.name === x.card.name) return null;
   if (spec.source && !sourceFits(l.sentBy, spec.source)) return null;
@@ -307,6 +310,13 @@ const OTHERS = [
       && (/battle or/i.test(cause) || !cause || (/except by battle|card effect/i.test(cause) ? !l.battle : l.battle)) && (!m[6] || (l.byOpponent && !l.battle)));
     return (/^exactly/i.test(m[0]) ? hits.length === 1 : hits.length) ? goneAbout(hits[0]) : null;
   }],
+  // Torrential Reborn, Destiny Mirage: every monster that went then.
+  [/^a face-up (.*?)monster you control is destroyed( by an opponent's card effect)? and sent to your (?:GY|Graveyard), with the others$/i, (m, x) => {
+    const f = filterOf(m[1]);
+    const gone = x.f.left.filter((y) => lostMonster(y) && y.destroyed && y.side === 'mine' && y.zone === 'graveyard' && !y.card.isToken);
+    return f && gone.some((y) => y.field.s === 'mine' && !y.field.c.set && fits(y.field.c, f) && (!m[2] || (y.byOpponent && !y.battle))) ? { cards: gone.map((y) => y.card.id) } : null;
+  }],
+  [/^the equipped monster is destroyed by battle and sent to the (?:GY|Graveyard)$/i, (m, x) => { const to = x.card.left && x.card.left.equippedTo ? x.card.left.equippedTo : x.card.equippedTo; const l = to && x.f.left.find((y) => lostMonster(y) && y.battle && y.zone === 'graveyard' && y.card.id === to.id); return l ? goneAbout(l) : null; }],
   [/^a "([^"]+)" is destroyed by battle or card effect and sent to your (?:GY|Graveyard)$/i, (m, x) => { const l = x.f.left.find((y) => lostMonster(y) && y.destroyed && y.side === 'mine' && y.zone === 'graveyard' && y.card.name === m[1]); return l ? goneAbout(l) : null; }],
   [/^an "Artifact" card is destroyed and sent to your (?:GY|Graveyard)$/i, (m, x) => { const l = x.f.left.find((y) => y.field && y.destroyed && y.side === 'mine' && y.zone === 'graveyard' && /Artifact/.test(y.card.name) && y.card.id !== x.card.id); return l ? goneAbout(l) : null; }],
   [/^a monster is sent from the field to your (?:GY|Graveyard)(?:, even during the Damage Step)?$|^a monster was destroyed by battle and sent to your (?:GY|graveyard)(?: \(choose that monster\))?$/i, (m, x) => { const l = x.f.left.find((y) => lostMonster(y) && y.side === 'mine' && y.zone === 'graveyard' && !y.card.isToken && (!/by battle/i.test(m[0]) || y.battle)); return l ? goneAbout(l) : null; }],
@@ -463,6 +473,10 @@ export function findMoments(before, after, { me, board }) {
       // Swift Scarecrow and the like are answered from the attack's own list.
       if (f.declared && !f.declared.mine && RESPONSES[p.card.name] && w.about === 'other') continue;
       const where = hit !== true && w.about === 'other' && hit.cards ? { gained: hit.cards } : hit !== true && w.about === 'other' && ['monsters', 'graveyard'].includes(hit.zone) ? { battled: { side: hit.side, zone: hit.zone, index: hit.index, id: hit.card.id } } : {};
+      // The monster it just destroyed (Winged Sage Falcos).
+      if (hit.killed) where.battled = { side: hit.killed.side, zone: hit.killed.zone, index: hit.killed.index, id: hit.killed.card.id };
+      // "the monster that destroyed it": still on the field.
+      if (w.about === 'left' && hit.battle && hit.foe) { const side = hit.field && hit.field.s === 'mine' ? 'theirs' : 'mine'; const k = ((f.now[side] || {}).m1 || []).findIndex((z) => { const c = on(z); return c && c.id === hit.foe.id; }); if (k >= 0) where.battled = { side, zone: 'monsters', index: k, id: hit.foe.id }; }
       const a = f.declared && !f.declared.mine && f.declared.attacker ? { attacker: { side: 'theirs', zone: 'monsters', index: f.declared.attackerIndex, id: f.declared.attackerId } } : {};
       found.push({ card: p.card, effect: { ...w.effect, whenText: null, momentText: w.effect.whenText }, self: { side: 'mine', zone: p.zone, index: p.index, id: p.card.id, card: p.card, ...a, ...where }, what: `can be used (${bare(w.effect.whenText)})`, ...(p.set ? { flip: true } : {}) });
     }

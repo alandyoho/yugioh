@@ -20,6 +20,7 @@ import { applyControlEquips } from '../shared/control-equips.js';
 import { applyCreatureSwap } from '../shared/creature-swap.js';
 import { applyCountdowns } from '../shared/countdowns.js';
 import { applyLaterRule } from '../shared/later.js';
+import { applyClearWater } from '../shared/shields.js';
 import { applyDuelRules } from './duel.js';
 import { FIELD_ONLY, endPhaseReturn, levelOf } from '../shared/card-actions.js';
 import { applyCounterRule } from '../shared/counters.js';
@@ -169,7 +170,7 @@ export function applyBondRule(previous, next) {
     before.forEach((slot, i) => {
       const card = cardIn(slot);
       const to = card && card.exists && card.equippedTo;
-      const leaves = to && !to.bond && !card.set && !card.negated ? EQUIP_LEAVES.exec(String(card.desc || '')) : null;
+      const leaves = to && !to.bond && !card.set && !card.negated ? EQUIP_LEAVES.exec(card.name === 'Safe Zone' ? 'When this card leaves the field, destroy the equipped monster' : String(card.desc || '')) : null;
       if (!to || (!to.bond && !leaves) || to.board == null) return;
       const now = cardIn(result[boardName]?.st?.[i]);
       if (now && now.exists && now.id === card.id) return; // still there
@@ -185,7 +186,7 @@ export function applyBondRule(previous, next) {
       const owner = result[ownerBoard] || {};
       const materials = (target.xyzMaterials || []).map(gone);
       // A monster that's banished when it leaves the field goes there instead.
-      const updated = target.banishWhenLeaves || (leaves && /banish/i.test(leaves[2]))
+      const updated = target.banishWhenLeaves || (leaves && /banish/i.test(leaves[2])) || /destroy that target, and if you do, banish it/i.test(String(card.desc || ''))
         ? { ...owner, banishedZone: [...(owner.banishedZone || []), gone(target)], graveyard: [...(owner.graveyard || []), ...materials] }
         : { ...owner, graveyard: [...(owner.graveyard || []), { ...gone(target), destroyedTurn: destroyedIn(result) }, ...materials] };
       result = { ...result, [ownerBoard]: updated };
@@ -969,7 +970,7 @@ export function applyTrapMonsterRule(next) {
 export function applyRoomRules(previous, next, options) {
   const trusted = !!(options && options.trusted);
   const writer = (options && options.writer) || null;
-  const linked = applyTopEvents(previous, applyTrapMonsterRule(applyToTheirDeck(previous, applyChainRelease(applyDefenseSelfDestroy(applyDefenseDestroysBoth(applyBondRule(previous, trusted ? next : dropServerFields(previous, dropClientReturning(previous, next), (options && options.writer) || null))))))), writer);
+  const linked = applyTopEvents(previous, applyTrapMonsterRule(applyToTheirDeck(previous, applyChainRelease(applyClearWater(applyDefenseSelfDestroy(applyDefenseDestroysBoth(applyBondRule(previous, trusted ? next : dropServerFields(previous, dropClientReturning(previous, next), (options && options.writer) || null)))))))), writer);
   const settled = applySoftLimitReset(previous, applyMissedTimingNotes(previous, applySummonMoment(previous, applyNoDamage(previous, applyTurnRecord(previous, applyGraveStamps(previous, (options && options.writer) || null, applyFieldRules(previous, applyActivationWindow(previous, applySummonWindow(previous, applyNegationRule(applyEndPhaseRule(previous, applyDuelRules(previous, applyUpkeepRule(previous, applyCreatureSwap(previous, applyChainRule(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyCountdowns(previous, applyControlEquips(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, applyBattleSubstitutes(previous, applyComeBackRule(previous, applyStandbyRule(previous, applyDependsRule(previous, applyOwnerPiles(previous, applyLaterRule(previous, linked)))))))))))))))))), options)))))))), (options && options.writer) || null))));
   return applyBlockedZones(previous, applyDeclaredRule(applyLeftStamps(previous, writer, applyTopRules(previous, settled, writer))));
 }

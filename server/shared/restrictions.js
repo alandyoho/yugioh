@@ -1,4 +1,5 @@
 import { simpleAttackProblems, simpleDirect, simpleBattle, kishidoSaves, prisonShields, noBattlePhaseBy } from './simple-rules.js';
+import { shieldFor, noDamageBattle, safeZoneOn } from './shields.js';
 import { forcedTargetProblem, mustAttack } from './forced-attacks.js';
 export { mustAttack };
 import { countdownLabel } from './countdowns.js';
@@ -632,6 +633,7 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
     // Number C107, Chimeratech Overdragon: their extra attacks are on monsters only.
     if (((attacker.attackMonstersOnly && attacker.attackMonstersOnly === turn) || (!attacker.negated && MATERIAL_ATTACKS.test(String(attacker.desc || '')))) && duel && (duel.attacks || []).includes(attackerIndex)) problems.push(`${attacker.name} can only attack monsters after its first attack.`);
     if (r.cannotAttackDirectly) problems.push(`${attacker.name} can't attack directly.`);
+    if (safeZoneOn(attacker, [mine])) problems.push(`Safe Zone: ${attacker.name} can't attack directly.`);
     if (attacker.noDirectTurn === turn) problems.push(`${attacker.name} can't attack directly this turn.`);
   } else {
     if (!target.set && inPlay(target, { own: theirs, other: mine }).cannotBeAttacked) problems.push(`${target.name} can't be attacked.`);
@@ -747,6 +749,13 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
     if (kishidoSaves(attacker, target, own)) { r.notes.push(`${card.name} isn't destroyed: the ATKs are equal (Kishido Spirit).`); return true; }
     const guard = typeGuard(card, side === 'target' ? defenderBoard : attackerBoard);
     if (guard) { r.notes.push(`${card.name} can't be destroyed by battle (${guard.name}).`); return true; }
+    // Protections written on a card or two (shields.js).
+    const shield = shieldFor(card, { cause: 'battle', zone: 'monsters', own, other: side === 'target' ? attackerBoard : defenderBoard, turn, by: foe, foe, attacking: side === 'attacker' });
+    if (shield) {
+      if (shield.once) saved.push({ side, id: card.id });
+      r.notes.push(`${card.name} isn't destroyed by battle${shield.by ? ` (${shield.by})` : ''}.`);
+      return true;
+    }
     if (rules.indestructibleByBattleOnce && turn != null && card.battleSavedTurn !== turn) {
       saved.push({ side, id: card.id });
       r.notes.push(`${card.name} isn't destroyed: once per turn, it can't be destroyed by battle.`);
@@ -812,6 +821,9 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
       r.notes.push(shield === attacker ? `${attacker.name}: its controller takes no battle damage.` : `${shield.name}: no battle damage is taken.`);
     }
   }
+  // Dragon Shield: "Neither player takes any battle damage from attacks involving it."
+  const calm = target && noDamageBattle(attacker, target, [attackerBoard, defenderBoard]) || (!target && noDamageBattle(attacker, null, [attackerBoard, defenderBoard]));
+  if (calm && (r.damageToDefender || r.damageToAttacker)) { r.damageToDefender = 0; r.damageToAttacker = 0; r.notes.push(`${calm.name}: neither player takes battle damage.`); }
   if (r.damageToDefender && prisonShields(defenderBoard)) { r.damageToDefender = 0; r.notes.push('Clock Tower Prison: no battle damage is taken.'); }
   if (r.damageToAttacker && prisonShields(attackerBoard)) { r.damageToAttacker = 0; r.notes.push('Clock Tower Prison: no battle damage is taken.'); }
   const holds = (board, card) => ((board && board.st) || []).map(cardIn).some((c) => c && c.exists && c.equipMonster && c.equippedTo && c.equippedTo.id === card.id);
@@ -905,6 +917,8 @@ export function canBeTargeted(card, { byOwner, board, other }) {
   if (!byOwner && board && !card.set && faceUpCardsOf(board).some((c) => restrictionsOf(c).shieldsTypeFromTargets && restrictionsOf(c).shieldsTypeFromTargets === card.race)) return false;
   // Dark Fusion: "Your opponent cannot target it with card effects this turn" (dropped at the turn's end: lockdown.js).
   if ((!byOwner || card.untargetableByAll) && card.untargetableTurn && !card.set) return false;
+  // Safe Zone: "your opponent cannot target it with card effects" (the player who controls Safe Zone).
+  if (!card.set && (byOwner ? safeZoneOn(card, [other]) : safeZoneOn(card, [board]))) return false;
   const u = restrictionsOf(card).untargetable;
   if (!u || card.set) return true;
   return u === 'opponent' ? !!byOwner : false;

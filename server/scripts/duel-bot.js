@@ -26,6 +26,7 @@ import { attackCosts, attackCostProblem, attackCostWords, attackCostTotal, lasti
 import { upkeepOf, resolveUpkeep, upkeepOptions } from '../shared/upkeep.js';
 import { laterEntry } from '../shared/later.js';
 import { phaseProblem, summonProblems, monsterEffectsBlocked, opponentLock, selfLock, lockModifiers } from '../shared/restrictions.js';
+import { markSaved } from '../shared/shields.js';
 import { lockProblems, effectActions, NAME_LOCK } from '../shared/turn-locks.js';
 import { HAND_TRAPS, handTrapEffect, handTrapProblem, handTrapLock, maxxDraws } from '../shared/hand-traps.js';
 import { choiceFor, swappable } from '../shared/creature-swap.js';
@@ -687,7 +688,7 @@ async function finishOwnAttack() {
   if (target && target.set) them.m1[pending.targetIndex] = { ...target, set: false };
   for (const { side } of r.saved || []) {
     const [row, i] = side === 'target' ? [them.m1, pending.targetIndex] : [me.m1, pending.attackerIndex];
-    if (row[i]?.exists) row[i] = { ...row[i], battleSavedTurn: r.turn };
+    if (row[i]?.exists) row[i] = markSaved(row[i], r.turn);
   }
   if (target && r.targetDestroyed) { them.graveyard.push(toGrave(them.m1[pending.targetIndex])); them.m1[pending.targetIndex] = emptySlot(); }
   if (r.attackerDestroyed) { me.graveyard.push(toGrave(me.m1[pending.attackerIndex])); me.m1[pending.attackerIndex] = emptySlot(); }
@@ -1367,7 +1368,7 @@ async function answerAttack(pending) {
   // "Once per turn, this card cannot be destroyed by battle": remember it was used this turn.
   for (const { side } of r.saved || []) {
     const [row, i] = side === 'target' ? [meNow.m1, pending.targetIndex] : [them.m1, pending.attackerIndex];
-    if (row[i]?.exists) row[i] = { ...row[i], battleSavedTurn: r.turn };
+    if (row[i]?.exists) row[i] = markSaved(row[i], r.turn);
   }
   if (target && r.targetDestroyed) { meNow.graveyard.push(toGrave(target)); meNow.m1[pending.targetIndex] = emptySlot(); }
   if (r.attackerDestroyed) { them.graveyard.push(toGrave(attacker)); them.m1[pending.attackerIndex] = emptySlot(); }

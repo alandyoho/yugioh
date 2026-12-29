@@ -58,6 +58,7 @@ import { handlerOf } from './card-handlers/index.js';
 import { isXyzOnXyzSentence } from './extra-summon.js';
 import { isUnion, unionEffects, UNION_SENTENCE, namedOrListed } from './unions.js';
 import { replaceDestruction, withoutSubstitutes, SUBSTITUTE_SENTENCES } from './substitutes.js';
+import { shieldFor, markSaved } from './shields.js';
 import { maxCounters, counterRules, counterKind } from './counters.js';
 import { currentStats } from './stats.js';
 import { canBeTargeted, isUnaffected, tributeBlock, controlCanSwitch, effectProof, spellTrapProof } from './restrictions.js';
@@ -393,6 +394,8 @@ export function matchesFilter(card, filter = {}) {
   if (filter.notIds && filter.notIds.includes(card.id)) return false;
   // Skyscraper 2: destroyed by battle at any time; Captain Tenacious: since a turn (battleLost: { since }).
   if (filter.battleLost && !(card.killedBy && (!filter.battleLost.since || card.killedBy.turn >= filter.battleLost.since))) return false;
+  // Destiny Mirage: "destroyed ... this turn", however it was.
+  if (filter.destroyedNow && !(card.destroyedTurn && (filter.destroyedNow === true || card.destroyedTurn === true || card.destroyedTurn === filter.destroyedNow))) return false;
   if (filter.killedNow && !(card.killedBy && (filter.killedNow === true || card.killedBy.turn === filter.killedNow))) return false;
   if (filter.killedBySelf && !(card.killedBy && card.killedBy.id === filter.killedBySelf.id && (filter.killedBySelf.turn == null || card.killedBy.turn === filter.killedBySelf.turn))) return false;
   if (filter.nameHas && !(card.name !== filter.nameHas && String(card.name || '').includes(filter.nameHas))) return false;
@@ -1767,6 +1770,7 @@ const unmark = (s) => s.replace(/\s*⟨[a-z]*⟩/g, '');
 // one from the hand puts it there first), monsters on the field unless the text says otherwise.
 const IN_GY = /\bthis card from your hand or (?:GY|Graveyard)|\bthis card is in (?:your|the) (?:GY|Graveyard)|\bthis card is in your hand (?:or|and\/or) (?:GY|Graveyard)|\bthis card from (?:your|the) (?:GY|Graveyard)|\bthis (?:face-up )?card(?: you control)? is (?:sent|destroyed|discarded|Tributed)\b|\bthis card in your (?:GY|Graveyard)|\bsent from the field to the (?:GY|Graveyard)/i;
 // "When this card is X, (you can) do Y." (see parseActions).
+const OLD_LEFT = /(^|\. )((?:When|If) this (?:face-down )?card(?: you control| on the field)? is destroyed(?: and sent to (?:the|your) (?:Graveyard|GY))?(?: by a card effect)?|(?:When|If) this card destroys (?:a|an opponent's) monster by battle(?: and sends it to the (?:Graveyard|GY))?|When this card is destroyed by battle with a [A-Z]+ monster and sent to the Graveyard), (inflict|add|Special Summon|select|draw)\b(?![^.]*:)/g;
 const OLD_TRIGGER = /(^|\. )((?:When|If) this card is (?:(?:Normal |Special |Tribute |Flip |Synchro |Fusion |Xyz |Ritual )?Summoned|Normal Summoned or flipped face-up|Normal or Flip Summoned|flipped face-up|removed from play|banished|destroyed(?: by battle)?(?: and sent to (?:the|your) (?:Graveyard|GY)(?: by battle| as a result of battle)?)?|sent (?:directly )?(?:from (?:the field|your hand|the hand|your side of the field) )?to (?:the|your) (?:Graveyard|GY)(?: as a result of battle| by battle)?)), (?!it is changed\b|(?:destroy|banish) (?:that monster|the equipped monster|that target|the target|it)\b)(you can )?([a-z])(?![^.]*:)/g;
 const IN_HAND = /\bthis card is in your hand|\bthis card from your hand|\bdiscard this card|\breveal this card\b|\bsend this card from your hand/i;
 function usedFrom(sentence, card) {
@@ -2851,6 +2855,7 @@ function parseActionsRead(card) {
       (all, decl, verb, of) => `${decl}, then ${verb.toLowerCase()} all face-up monsters ${of} the declared`);
   // Ghostrick Jiangshi: "add from your Deck to your hand, 1 "Ghostrick" monster whose Level ...".
   text = text.replace(/\badd from your (Deck|GY|Graveyard) to your hand, (\d+ [^.;]+?) whose Level\b/gi, 'add $2 from your $1 to your hand whose Level');
+  text = text.replace(OLD_LEFT, (all, lead, when, verb) => `${lead}${when}: ${verb[0].toUpperCase()}${verb.slice(1)}`);
   text = text.replace(OLD_TRIGGER, (all, lead, when, can, first) => `${lead}${when}: ${can ? 'You can ' : ''}${can ? first : first.toUpperCase()}`);
   // Limiter Removal: "... until the end of this turn. During the End Phase of this turn, destroy those
   // monsters." Book of Eclipse: "... During the End Phase of this turn, change as many face-down
@@ -3726,7 +3731,7 @@ function describeSimple(step) {
     if (step.do === 'attackDirect') return 'This card can attack directly this turn';
     if (step.to === 'field') return 'Special Summon this card';
     if (step.to === 'banished') return 'Banish this card';
-    if (step.to === 'deck') return step.top ? 'Place this card on top of your Deck' : 'Shuffle this card into the Deck';
+    if (step.to === 'deck') return step.top ? 'Place this card on top of your Deck' : step.bottom ? 'Place this card on the bottom of your Deck' : 'Shuffle this card into the Deck';
     if (step.to === 'hand') return 'Add this card to your hand';
     return 'Send this card to the graveyard';
   }
@@ -3967,7 +3972,7 @@ const UNTIMED_IF = /^If (?:this card is in your (?:hand|GY|Graveyard|Spell & Tra
 // Field Barrier face-up and not negated on either field.
 export const FIELD_BARRIER = /^Field Spell Cards on the field cannot be destroyed\.?$/i;
 const FIELD_BARRIER_UP = (boards) => ['mine', 'theirs'].some((side) => ((boards[side] && boards[side].st) || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && /(?:^|\.\s+)Field Spell Cards on the field cannot be destroyed\./.test(c.desc || '')));
-export const FIELD_ONLY = ['harpieUntil', 'handUsed', 'answered', 'nagaTurn', 'twiceNow', 'untargetableByAll', 'snakeTurns', 'huntedRace', 'dispelledBy', 'kindNow', 'shieldedBy', 'battledTurn', 'mustAttackTurn', 'mustAttackId', 'mustAttackBy', 'cocoonTurns', 'germTurns', 'drakTurns', 'equipCount', 'fifthCounter', 'shifted', 'xingBy', 'twiceEachBattle', 'flipSilenced', 'tiedTo', 'heldBy', 'attackedTurn', 'mirageDrew', 'orichalcosTurn', 'byOwnEffect', 'summonedBy', 'summonedFrom', 'tributes', 'nitroUsed', 'steamCloak', 'attackMonstersOnly', 'destroyDamage', 'tachyonTurn', 'mirrorWalls', 'castleStandbys', 'byBlackGarden', 'paidLp', 'magicHat', 'statChoice', 'doubleAttackTurn', 'cowboyTurn', 'nitroTurn', 'protectedOnce', 'soulExchange', 'crystal', 'armoryArm', 'gainedUntil', 'savedTurn', 'guardTurn', 'counterLoanTurn', 'battleProof', 'untargetableTurn', 'declared', 'left', 'noDirectTurn', 'gainedBattle', 'gainedPhase', 'ritualBy', 'ritualTributes', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
+export const FIELD_ONLY = ['harpieUntil', 'handUsed', 'answered', 'keyedBy', 'giantUsed', 'saves', 'nagaTurn', 'twiceNow', 'untargetableByAll', 'snakeTurns', 'huntedRace', 'dispelledBy', 'kindNow', 'shieldedBy', 'battledTurn', 'mustAttackTurn', 'mustAttackId', 'mustAttackBy', 'cocoonTurns', 'germTurns', 'drakTurns', 'equipCount', 'fifthCounter', 'shifted', 'xingBy', 'twiceEachBattle', 'flipSilenced', 'tiedTo', 'heldBy', 'attackedTurn', 'mirageDrew', 'orichalcosTurn', 'byOwnEffect', 'summonedBy', 'summonedFrom', 'tributes', 'nitroUsed', 'steamCloak', 'attackMonstersOnly', 'destroyDamage', 'tachyonTurn', 'mirrorWalls', 'castleStandbys', 'byBlackGarden', 'paidLp', 'magicHat', 'statChoice', 'doubleAttackTurn', 'cowboyTurn', 'nitroTurn', 'protectedOnce', 'soulExchange', 'crystal', 'armoryArm', 'gainedUntil', 'savedTurn', 'guardTurn', 'counterLoanTurn', 'battleProof', 'untargetableTurn', 'declared', 'left', 'noDirectTurn', 'gainedBattle', 'gainedPhase', 'ritualBy', 'ritualTributes', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
 // A monster whose Type or Attribute an effect changed (DNA Surgery): its printed one again.
 export const printedKind = (card) => {
   if (!card || !card.kindWas) return card;
@@ -4597,12 +4602,21 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
         (result.replaced = result.replaced || []).push(`${here.name} can't be destroyed by card effects.`);
         continue;
       }
+      // Protections written on a card or two (shields.js).
+      if (step.destroy) {
+        const shield = shieldFor(here, { cause: 'effect', zone: p.zone, own: boards[p.side], other: boards[p.side === 'mine' ? 'theirs' : 'mine'], turn, by: self && self.card, byOpponent: p.side === 'theirs', targeted: !!(step.pick && step.pick.target) });
+        if (shield) {
+          if (shield.once) row[p.index] = markSaved(here, turn);
+          (result.replaced = result.replaced || []).push(`${here.name} isn't destroyed${shield.by ? ` (${shield.by})` : ''}.`);
+          continue;
+        }
+      }
       if (step.destroy && here.protectedTurn && here.protectedTurn.effects && (here.protectedTurn.turn === true || !turn || here.protectedTurn.turn === turn)) {
         (result.replaced = result.replaced || []).push(`${here.name} can't be destroyed by card effects this turn.`);
         continue;
       }
       if (step.destroy && step.to === 'graveyard') {
-        const line = replaceDestruction(boards, { board: p.side, zone: p.zone, index: p.index }, ownerSide, leaving, { turn, guards });
+        const line = replaceDestruction(boards, { board: p.side, zone: p.zone, index: p.index }, ownerSide, leaving, { turn, guards, count: picks.length });
         if (line) { (result.replaced = result.replaced || []).push(line); continue; }
       }
       row[p.index] = emptySlot();
@@ -4804,6 +4818,8 @@ function pickNow(step, { mine, theirs, self, lastPicks }) {
 }
 export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = null, { theirs = null, self = null, turn = null } = {}) {
   // The cards this effect is about, just drawn or added to a hand (moments.js: self.gained).
+  // Life Stream Dragon: "make your LP become 4000".
+  if (step && step.do === 'lp' && step.become != null) { const b = step.who === 'opponent' ? theirs : mine; step = { ...step, become: undefined, amount: step.become - (Number(b && b.lifePoints) || 0) }; }
   if (step && step.pick && step.pick.filter && step.pick.filter.gained) {
     const { gained, ...f } = step.pick.filter;
     const ids = (self && self.gained) || [];
@@ -4849,6 +4865,7 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   if (step && step.do === 'lp' && step.levelTimes) { const c = lastPicks[0] && lastPicks[0].card; step = { ...step, levelTimes: undefined, amount: step.levelTimes * (Number(c && (c.levelWas ?? c.level)) || 0) }; }
   if (step && step.do === 'lp' && step.lostAtk) { const to = lastPicks[0], m = to && liveMonsters(mine, theirs).find((x) => x.side === to.side && x.index === to.index); step = { ...step, lostAtk: undefined, amount: -Math.min(m ? m.atk : 0, step.lostAtk * (Number(lastMoved) || 0)) }; }
   if (step && step.pick && step.pick.filter && step.pick.filter.battledNow === true && turn != null) step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, battledNow: turn } } };
+  if (step && step.pick && step.pick.filter && step.pick.filter.destroyedNow === true && turn != null) step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, destroyedNow: turn } } };
   if (step && step.pick && step.pick.filter && step.pick.filter.killedNow === true && turn != null) step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, killedNow: turn } } };
   if (step && step.pick && step.pick.filter && typeof step.pick.filter.battleLost === 'number') step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, battleLost: { since: (Number(turn) || 0) - step.pick.filter.battleLost } } } };
   // Maju Garzett: the original ATK of every monster Tributed for it.

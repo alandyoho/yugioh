@@ -9,6 +9,7 @@
 // back a monster destroyed by battle and sends the equip to the graveyard instead.
 
 import { equipSubstitute, selfSubstitute, substituteFor, payGuard } from './substitutes.js';
+import { applySwap } from './shields.js';
 
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
 const exists = (c) => !!(c && c.exists);
@@ -92,6 +93,21 @@ export function applyBattleSubstitutes(previous, next) {
     if (!graveBoard) continue;
     const sub = substituteFor({ hostBoard: previous.hostBoard, guestBoard: previous.guestBoard }, { board, zone: 'monsters', index }, before, 'battle', { turn: previous.duel.turn });
     if (!sub) continue;
+    // Something else paid instead (shields.js): the monster and its materials back in place first.
+    if (sub.kind === 'swap') {
+      const ids = new Set([id, ...(before.xyzMaterials || []).map((m) => m && m.id)]);
+      const boards = {};
+      for (const b of BOARDS) {
+        const old = new Set(((previous[b] || {}).graveyard || []).map((c) => c && c.id));
+        boards[b] = { ...out[b], graveyard: ((out[b] || {}).graveyard || []).filter((c) => !(c && ids.has(c.id) && !old.has(c.id))) };
+      }
+      boards[board] = { ...boards[board], m1: boards[board].m1.map((z, i) => (i === index ? { ...before } : z)) };
+      applySwap(boards, sub.ops, { turn: previous.duel.turn, leaving: ({ equippedTo, equipMonster, unionEquip, ...c }) => ({ ...c, exists: false, set: false, defensePosition: false }),
+        owners: (c, b) => (c.user && c.user === out.host ? 'hostBoard' : c.user && c.user === out.opponent ? 'guestBoard' : b) });
+      out = { ...out, ...boards };
+      lines.push(sub.line);
+      continue;
+    }
     if (sub.kind === 'detach' || sub.kind === 'counter' || sub.kind === 'guard') {
       // Detach 1 material, or remove 1 counter, instead: the monster back, its other materials
       // out of the graveyard.

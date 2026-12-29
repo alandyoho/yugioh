@@ -20,6 +20,7 @@
 import { ALL_MUST, THEIRS_MUST, MUST_ATTACK_THIS } from '../shared/forced-attacks.js';
 import { hasTopRule, isTopRuleSentence } from '../shared/top-rules.js';
 import { hasSimpleRule, isSimpleRuleSentence } from '../shared/simple-rules.js';
+import { hasShield, isShieldSentence } from '../shared/shields.js';
 import { handlerOf } from '../shared/card-handlers/index.js';
 import { isStatRuleSentence, statRuleOf, battleRuleOf, isBattleRuleSentence } from '../shared/stat-rules.js';
 import { SUBSTITUTE_SENTENCES } from '../shared/substitutes.js';
@@ -195,7 +196,7 @@ export function coverageOf(card) {
   if (counterRules(card).length) handled.push('Places its counters by itself');
   { const own = ownCounterRules(card); if (own.onActivate) handled.push('Gets its counters when activated'); if (own.destroyWhenEmpty) handled.push('Is destroyed when its last counter is removed'); if (counterLimitRule(card)) handled.push('Is destroyed, with damage, when its counters reach the limit'); }
   if (lpRules(card).length) handled.push('Changes Life Points by itself');
-  if (hasTopRule(card) || hasSimpleRule(card)) handled.push('Its own rule is carried out by the duel');
+  if (hasTopRule(card) || hasSimpleRule(card) || hasShield(card)) handled.push('Its own rule is carried out by the duel');
   // A Ritual Monster with nothing but its Ritual Summon (Black Luster Soldier, Hungry Burger).
   if (isRitualMonster(card)) handled.push('Its Ritual Summon is carried out by the duel screen');
   if (upkeepOf(card)) handled.push('Asks for its Standby Phase payment by itself');
@@ -329,7 +330,7 @@ export function coverageOf(card) {
     // Rules of single cards the server carries out (shared/top-rules.js), and what the duel screen and the
     // checks do for a sentence: Berserk Gorilla leaving the Battle Phase, 7 Completed's choice as it is
     // equipped, the Traptrix and "Hole" Traps, Steam the Cloak's Synchro materials (its handler).
-    if (isTopRuleSentence(card, s) || isSimpleRuleSentence(card, s) || isResponseSentence(card, s)) return true;
+    if (isTopRuleSentence(card, s) || isSimpleRuleSentence(card, s) || isShieldSentence(card, s) || isResponseSentence(card, s)) return true;
     // Read elsewhere by what they say: responses (activation-responses.js monstersOnlyAnswer, unanswerable), the
     // Tribute Summon (src/utils/tribute.js, lasting-rules.js fewerTributes), attacks (restrictions.js), targeting
     // (card-actions.js candidates), upkeep (upkeep.js), position locks (rules.js), the Spirits' return.
