@@ -25,12 +25,15 @@ export function tributeWorth(tribute, summoned, board = null) {
     const deep = /If you have (\d+) or more ([A-Z]+) monsters with different names in your (?:GY|Graveyard), you can Tribute Summon this card by Tributing 1 ([A-Z]+) monster/.exec((summoned && summoned.desc) || "")
     if (deep && board && tribute && tribute.attribute === deep[3] && new Set((board.graveyard || []).filter(c => c && c.attribute === deep[2] && /Monster/.test(c.type || "")).map(c => c.name)).size >= Number(deep[1])) return 2
     // Red-Eyes Zombie Dragon: "You can Tribute Summon this card in Attack Position by Tributing 1 Zombie monster."
-    const one = /You can Tribute Summon this card(?: in Attack Position)? by Tributing 1 ([A-Z][A-Za-z-]+?)(?:-Type)? monster\./.exec((summoned && summoned.desc) || "")
+    const one = /You can Tribute Summon this card(?: in (?:face-up )?Attack Position| face-up)? by Tributing 1 ([A-Z][A-Za-z-]+?)(?:-Type)? monster\./.exec((summoned && summoned.desc) || "")
     if (one && [tribute && tribute.race, tribute && tribute.attribute].includes(one[1])) return 2
     // Gravekeeper's Visionary: "by Tributing 1 "Gravekeeper's" monster"; the Mega Monarchs: "1 Tribute Summoned monster".
     const named = /You can Tribute Summon this card(?: in Attack Position)? by Tributing 1 (?:"([^"]+)"|(Tribute Summoned)) monster/.exec((summoned && summoned.desc) || "")
     if (named && tribute && !tribute.set && (named[1] ? String(tribute.name || "").includes(named[1]) : tribute.tributeSummoned)) return 2
     // Unshaven Angler, Dark Effigy: "When Tribute Summoning a WATER monster, you can treat this 1 monster as 2 Tributes".
+    // Worm King: "This card can be Tribute Summoned in face-up Attack Position by Tributing 1 Reptile-Type "Worm" monster."
+    const kin = /This card can be Tribute Summoned in face-up Attack Position by Tributing 1 ([A-Z][a-z]+)-Type "([^"]+)" monster/.exec((summoned && summoned.desc) || "")
+    if (kin && tribute && tribute.race === kin[1] && String(tribute.name || "").includes(kin[2])) return 2
     const treat = /(?:When Tribute Summoning|If you Tribute Summon) an? (DARK|LIGHT|WATER|FIRE|EARTH|WIND) (Normal )?[Mm]onster, you can treat this 1 monster as 2 Tributes/.exec((tribute && tribute.desc) || "")
     if (treat && summoned && summoned.attribute === treat[1] && (!treat[2] || /Normal/.test(summoned.type || ""))) return 2
     // Gellenduo: "for the Tribute Summon of a LIGHT Fairy monster".
@@ -56,6 +59,9 @@ export const canSkipTributes = (card, board = null, other = null) => {
     if (board && other && SKIPS_ALONE.test((card && card.desc) || "")) return has(other) && !has(board)
     // Swift Gaia: "If this is the only card in your hand, you can Normal Summon it without Tributing."
     if (board && /If this is the only card in your hand, you can Normal Summon it without Tributing/i.test((card && card.desc) || "")) return (board.hand || []).filter(Boolean).length === 1
+    // Parsec, the Interstellar Dragon: "If you control a Level 8 monster".
+    const leveled = /If you control a Level (\d+) monster, you can Normal Summon this card without Tributing/i.exec((card && card.desc) || "")
+    if (leveled) return ((board && board.m1) || []).map(s => (s && s.card ? s.card : s)).some(c => c && c.exists && !c.set && !/XYZ/i.test(c.type || "") && Number(c.levelNow || c.level) === Number(leveled[1]))
     const foes = SKIPS_FOES.exec((card && card.desc) || "")
     if (foes && board && other) return ((other || {}).m1 || []).map(s => (s && s.card ? s.card : s)).filter(c => c && c.exists).length >= Number(foes[1])
     if (board && SKIPS_EMPTY.test((card && card.desc) || "")) return !has(board)

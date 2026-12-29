@@ -1044,7 +1044,7 @@ class DraggableDuelingRoomPage extends Component {
                     }
                     await this.writeBoards(now, theirs, { mine, theirs })
                     mine = now
-                    done.push(`Excavate ${top.map(c => c.name).join(", ")}${keep ? `; add ${keep.card.name} to your hand` : ""}${sent && sent.length ? `; ${sent.map(i => top[i].name).join(", ")} to the graveyard` : ""}`)
+                    done.push(`Excavate ${top.map(c => c.name).join(", ")}${keep ? `; add ${keep.card.name} to your hand` : ""}${sent && sent.length ? `; ${sent.map(i => top[i].name).join(", ")} to ${step.to === "hand" ? "your hand" : "the graveyard"}` : ""}`)
                     continue
                 }
                 // Dark Tinker: "look at the top card of your Deck, then return it to the top or the bottom".
