@@ -33,7 +33,7 @@ import { lockedOut } from './lockdown.js';
 import { materialsOf, detach } from './xyz.js';
 import { currentStats } from './stats.js';
 import { SUMMON_RESPONSES, resolveSummonResponse, responseUsed, responseUse } from './summon-responses.js';
-import { effectsUsableFrom, matchesFilter, withoutOne, geminiAsleep, parseActions } from './card-actions.js';
+import { effectsUsableFrom, matchesFilter, withoutOne, geminiAsleep, parseActions, candidates, unpaidTribute } from './card-actions.js';
 import { activationEntryOf } from './negation-reader.js';
 import { handTrapProblem, handTrapLock } from './hand-traps.js';
 
@@ -189,9 +189,50 @@ export const discardFits = (c, discard) => !!c && (discard === 'any' || discard 
   || (discard && typeof discard === 'object' && !discard.cardKind && /Monster/.test(c.type || '') && (!discard.race || c.race === discard.race)));
 const NEGATE_WORDING = /negate (?:the|its|that card's|their) activation/i;
 
-// The effects a Quick-Play Spell or a Trap can be chained with: ones the app carries out, with no
-// cost (a cost is paid on activation, and the app pays them as it carries an effect out) and no
-// condition of their own ("When a monster is Summoned:", which the app wouldn't check).
+// The costs an effect asks for when it's activated, for chaining it: LP, or cards you choose from
+// your field, hand or graveyard. They come before anything else it does, and nothing later counts on
+// what was paid (Karma Cut). [] for no cost; null when the app can't take them on activation.
+const COUNTS_ON_COST = /paid|last|moved|ifDone|declared/i;
+export function chainCosts(effect) {
+  const costs = effect.steps.filter((st) => st.cost);
+  if (!costs.length) return costs;
+  if (effect.whenText || effect.needsDamage || effect.timing || costs.length === effect.steps.length) return null;
+  if (effect.steps.slice(0, costs.length).some((st) => !st.cost)) return null;
+  const simple = (st) => (st.do === 'lp'
+    ? st.who === 'me' && !st.equalTo && !st.ofAll && !st.per && (st.amount === 'half' || (typeof st.amount === 'number' && st.amount < 0))
+    : st.do === 'move' && ['graveyard', 'banished'].includes(st.to) && st.pick && st.pick.side === 'mine' && Number.isInteger(st.pick.n) && !st.pick.self && !st.pick.all && !st.pick.upTo
+      && !st.pick.random && !st.pick.theirChoice && !st.pick.totalLevel && !st.pick.minTotalLevel && !st.pick.sameName && !st.pick.differentNames
+      && st.pick.from.every((z) => ['monsters', 'spelltraps', 'hand', 'graveyard'].includes(z)));
+  if (!costs.every(simple) || COUNTS_ON_COST.test(JSON.stringify(effect.steps.slice(costs.length)))) return null;
+  return costs;
+}
+// What a link keeps of the cards paid, for "damage equal to the Tributed monster's ATK".
+export const paidCard = (c) => ({ name: c.name, id: c.id, ...uidOf(c), type: c.type, level: c.level ?? null, atk: c.atk ?? null, def: c.def ?? null });
+// What's left of it once they're paid: carried out when the Chain resolves.
+export const withoutCosts = (effect) => ({ ...effect, steps: effect.steps.filter((st) => !st.cost) });
+// Whether an effect's costs can be paid now, and there's something for it to target. self: where the
+// card is ({ side: 'mine', zone: 'spelltraps', index, id, card }).
+export function chainPayable(effect, { mine, theirs, self }) {
+  const costs = chainCosts(effect);
+  if (!costs) return false;
+  if (!costs.length) return true;
+  if (unpaidTribute({ mine, theirs, steps: effect.steps, self, source: self.card })) return false;
+  for (const step of costs) {
+    if (step.do === 'lp') { if (step.amount !== 'half' && (Number(mine.lifePoints) || 0) + step.amount <= 0) return false; continue; }
+    if (candidates({ mine, theirs, step, self, source: self.card }).filter((o) => !sameCopy(o.card, self.card)).length < step.pick.n) return false;
+  }
+  const target = effect.steps.find((st) => st.pick && st.pick.target);
+  return !target || candidates({ mine, theirs, step: target, self, source: self.card }).some((o) => !sameCopy(o.card, self.card));
+}
+const chainSelf = (card, index) => ({ side: 'mine', zone: 'spelltraps', index, id: card.id, card });
+const canChain = (card, index, board, room, pending) => {
+  const effects = chainEffects(card), theirs = room && room[pending.board];
+  return theirs ? effects.some((e) => chainPayable(e, { mine: board, theirs, self: chainSelf(card, index) })) : effects.length > 0;
+};
+
+// The effects a Quick-Play Spell or a Trap can be chained with: ones the app carries out, whose cost
+// (if any) it can take on activation (chainCosts), and with no condition of their own ("When a
+// monster is Summoned:", which the app wouldn't check).
 const CONDITION = /^(?:When|If|During|At the|Activate (?:only|this card only)|Each time|While|After)\b/i;
 export function chainEffects(card) {
   if (!card || !/Quick-Play|^Normal$|^Continuous$/.test(String(card.race || '')) || !/Spell|Trap/.test(String(card.type || ''))) return [];
@@ -199,7 +240,7 @@ export function chainEffects(card) {
   if (CONDITION.test(String(card.desc || '').trim().replace(...CHAIN_SENTENCES[0]))) return [];
   // Not the cards with handlers of their own (the Virus cards, Creature Swap): they ask for
   // responses themselves.
-  return effectsUsableFrom(card, 'spelltraps').filter((e) => !e.trigger && e.steps.length && !e.steps.some((st) => st.cost || ['special', 'handTrap', 'swap'].includes(st.do)));
+  return effectsUsableFrom(card, 'spelltraps').filter((e) => !e.trigger && e.steps.length && chainCosts(e) && !(chainCosts(e).length && unanswerable(card)) && !e.steps.some((st) => ['special', 'handTrap', 'swap'].includes(st.do)));
 }
 
 // "Plant monster", "\"Lightsworn\" monster" (for descriptions).
@@ -286,7 +327,7 @@ export function findActivationResponses({ board, duel, pending, room }) {
       if (responseUsed(duel, entry, card, pending)) continue;
       out.push({ key: `st:${i}:${card.id}`, card, index: i, entry });
     } else if (NEGATE_WORDING.test(card.desc || '')) out.push({ key: `st:${i}:${card.id}`, card, index: i, entry: null });
-    else if (chainEffects(card).length && !chainProblem(card, pending)) out.push({ key: `st:${i}:${card.id}`, card, index: i, entry: null, generic: true });
+    else if (canChain(card, i, board, room, pending) && !chainProblem(card, pending)) out.push({ key: `st:${i}:${card.id}`, card, index: i, entry: null, generic: true });
   }
   // Magic Drain: its target's player can discard 1 Spell Card to negate its effect.
   if (pending.response === 'Magic Drain') {
@@ -317,7 +358,7 @@ export function findActivationResponses({ board, duel, pending, room }) {
   const freeZone = [1, 2, 3, 4, 5].some((z) => vacant((board.st || [])[z]));
   if (me && duel && duel.turnPlayer === me && freeZone) {
     (board.hand || []).forEach((card, i) => {
-      if (!card || card.race !== 'Quick-Play' || activationEntryOf(card, ACTIVATION_RESPONSES) || !chainEffects(card).length || chainProblem(card, pending)) return;
+      if (!card || card.race !== 'Quick-Play' || activationEntryOf(card, ACTIVATION_RESPONSES) || !canChain(card, null, board, room, pending) || chainProblem(card, pending)) return;
       if (room && lockedOut(room, card)) return;
       out.push({ key: `hand:${i}:${card.id}`, card, index: i, from: 'hand', entry: null, generic: true });
     });
@@ -479,7 +520,7 @@ export function linkFor({ option, by, board, turn, under }) {
   return {
     by, board, kind: activationKind(option.card), name: option.card.name, id: option.card.id, ...uidOf(option.card),
     zone: option.from === 'hand' ? 'hand' : option.from === 'm1' ? 'monsters' : 'spelltraps', index: option.index, at: Math.max(Date.now(), (under.at || 0) + 1), turn,
-    response: option.response || option.card.name, chain: [...chain, below], ...(option.generic ? { generic: true } : {}),
+    response: option.response || option.card.name, chain: [...chain, below], ...(option.generic ? { generic: true, ...(option.choice != null ? { choice: option.choice } : {}), ...(option.paid && option.paid.length ? { paid: option.paid } : {}) } : {}),
     ...(readEntryOf(option) ? { readEntry: readEntryOf(option) } : {}),
   };
 }
