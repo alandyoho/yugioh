@@ -108,6 +108,8 @@ const WORDINGS = [
   // Tiras, Neos Wiseman: "This card cannot be destroyed by card effects"; Red Nova Dragon: "by an
   // opponent's card effects"; Exodia Necross: "by battle or Spell/Trap effect". Destroy steps skip it.
   ['indestructibleByEffects', /^(?:This card )?(?:cannot|can't) be destroyed by (?:battle or (?:by )?)?((?:an |your )?opponent's )?(card effects|Spell\/Trap effects?)$/i, (m) => (m[1] ? 'opponent' : /Spell/i.test(m[2]) ? 'spellTrap' : 'any')],
+  // Fusion Sword Murasame Blade.
+  ['indestructibleByEffects', /^While equipped to a monster, this card cannot be destroyed by card effects$/i, () => 'any'],
   ['indestructibleByBattleOnce', /^(?:Once per turn, this card cannot be destroyed by battle|The first time this card would be destroyed by battle each turn, it is not destroyed)$/i],
   ['noNormalSummon', /^Cannot be Normal Summoned$/i],
   // Mystic Swordsman LV4: "Cannot be Normal Summoned (but can be Normal Set)."
@@ -122,12 +124,16 @@ const WORDINGS = [
   // Shadowknight Archfiend: "The Battle Damage this card inflicts to your opponent is halved."
   ['halvesDamage', /^The Battle Damage this card inflicts to your opponent is halved$/i, () => '(none)'],
   // Phantom of Chaos: "Your opponent takes no battle damage from attacks involving this card."
+  // Gyaku-Gire Panda, Koitsu.
+  ['piercing', /^When (?:this card|it) attacks with an ATK that is higher than the DEF of (?:your opponent's|a) Defense Position monster, inflict the difference as Battle Damage to your opponent's Life Points$/i],
   ['foeNoBattleDamage', /^Your opponent takes no battle damage from (?:attacks|battles) involving this card$/i],
   // Exploder Dragon, Barbaros Ür.
   ['noBattleDamageEither', /^Neither player takes any battle damage from attacks involving this attacking card$/i],
   ['foeNoBattleDamage', /^If this card attacks or is attacked, your opponent takes no battle damage$/i],
   // The Familiar-Possessed: piercing once Summoned by their own effect.
   ['piercingIfOwn', /^If this card Special Summoned by its own effect attacks a Defense Position monster, inflict piercing battle damage$/i],
+  // Crystal Beast Amethyst Cat (its direct attack is its effect).
+  ['directHalf', /^This card can attack your opponent directly, but when it uses this effect, any Battle Damage it inflicts to your opponent is halved$/i],
   ['fairyNoBattleDamage', /^Battle damage to the controller of a Fairy(?:-Type)? monster from a battle involving that monster becomes 0$/i],
   ['noDamageFromAttackers', /^You take no battle damage from attacking monsters$/i],
   ['attractsAttacks', /^(?:Monsters your opponent controls|Your opponent) cannot target monsters for attacks, except this one$/i],
@@ -254,6 +260,8 @@ const SPECIAL = [
   [/^This card cannot be attacked if there is another ([A-Za-z -]+?)(?:-Type)? monster on your side of the field$/i, 'cannotBeAttacked', (m) => ({ another: true, race: m[1] })],
   // Rocket Warrior: two rules for its attacks.
   [/^During your Battle Phase, this card cannot be destroyed by battle and you take no battle damage from attacks involving this card$/i, 'indestructibleByBattle', () => ({ attacking: true })],
+  // Metaion, the Timelord.
+  [/^You take no battle damage from attacks involving this Attack Position card$/i, 'noBattleDamage', () => ({ attack: true })],
   [/^During your Battle Phase, this card cannot be destroyed by battle and you take no battle damage from attacks involving this card$/i, 'noBattleDamage', () => ({ attacking: true })],
   // Gogogo Golem: "Once per turn, this Defense Position card cannot be destroyed by battle."
   [/^Once per turn, this Defense Position card cannot be destroyed by battle$/i, 'indestructibleByBattleOnce', () => ({ defense: true })],
@@ -461,7 +469,7 @@ export function locksFromUsing(card, { by, turn }) {
 // An Equip Spell on either field that stops the monster it's equipped to attacking ("The equipped
 // monster cannot attack", Mask of the Accursed; "A non Machine-Type monster equipped with this card
 // cannot attack", Paralyzing Potion), or null.
-const EQUIP_NO_ATTACK = /(?:^|\.\s+)(?:The equipped monster|A non[ -]([A-Za-z]+)[ -]Type monster equipped with this card) cannot (?:declare an )?attack\b/i;
+const EQUIP_NO_ATTACK = /(?:^|\.\s+)(?:The equipped monster|A non[ -]([A-Za-z]+)[ -]Type monster equipped with this card) cannot (?:declare an )?attack\b|equip this card from your hand to that monster\. It cannot attack\b/i;
 export function equipStopsAttack(monster, boards) {
   if (!monster) return null;
   for (const board of boards) {
@@ -573,6 +581,8 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
   }
   // Crimson Knight Vampire Bram, Sirocco: "only that monster can attack for the rest of this turn".
   const sole = duel && (duel.locks || []).find((l) => l && l.kind === 'onlyAttacker' && l.turn === duel.turn && l.by === duel.turnPlayer);
+  const barred = duel && (duel.locks || []).find((l) => l && l.kind === 'nameNoAttack' && l.turn === duel.turn && l.by === duel.turnPlayer && l.name === attacker.name);
+  if (barred) problems.push(`${barred.source}: ${attacker.name} can't attack this turn.`);
   if (sole && attacker.id !== sole.id) problems.push(`${sole.source}: only the monster it chose can attack this turn.`);
   if (r.attackNeedsRace && ![1, 2, 3, 4, 5].some((i) => { const c = cardIn(mine && mine.m1 && mine.m1[i]); return i !== attackerIndex && !!(c && c.exists && !c.set && c.race === r.attackNeedsRace); })) problems.push(`${attacker.name} can't attack unless you control another ${r.attackNeedsRace} monster.`);
   if (r.cannotAttackWithOthers && [1, 2, 3, 4, 5].some((i) => { const c = cardIn(mine && mine.m1 && mine.m1[i]); return i !== attackerIndex && !!(c && c.exists); })) problems.push(`${attacker.name} can't attack while you control another monster.`);
@@ -732,6 +742,7 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
   const fairy = (c) => !!c && /^Fairy$/i.test(String(c.race || ''));
   if (sanctuary && target && fairy(target) && r.damageToDefender) { r.damageToDefender = 0; r.notes.push(`${sanctuary.name}: no battle damage to the Fairy monster's controller.`); }
   if (sanctuary && fairy(attacker) && r.damageToAttacker) { r.damageToAttacker = 0; r.notes.push(`${sanctuary.name}: no battle damage to the Fairy monster's controller.`); }
+  if (!target && a.directHalf && r.damageToDefender && ((defenderBoard && defenderBoard.m1) || []).some((z) => { const c = cardIn(z); return c && c.exists; })) { r.damageToDefender = Math.floor(r.damageToDefender / 2); r.notes.push(`${attacker.name}: battle damage from its direct attack is halved.`); }
   if (target && a.noBattleDamageEither && (r.damageToDefender || r.damageToAttacker)) { r.damageToDefender = 0; r.damageToAttacker = 0; r.notes.push(`${attacker.name}: neither player takes battle damage from its attack.`); }
   if (r.damageToDefender && a.foeNoBattleDamage) { r.damageToDefender = 0; r.notes.push(`${attacker.name}: the opponent takes no battle damage from its battles.`); }
   if (r.damageToAttacker && target && t.foeNoBattleDamage) { r.damageToAttacker = 0; r.notes.push(`${target.name}: the opponent takes no battle damage from its battles.`); }
@@ -1029,6 +1040,9 @@ export function attacksAllowed(slot, { always = false, turn = null } = {}) {
   const card = cardIn(slot);
   if (!card) return 1;
   // Daigusto Phoenix's target: twice this turn.
+  // Evil HERO Infernal Gainer's target; Armed Samurai - Ben Kei (card.equipCount, top-rules.js).
+  if (card.twiceEachBattle) return 2;
+  if (!card.negated && /For each Equip Card equipped to this card, it gains 1 additional attack/i.test(String(card.desc || ''))) return 1 + (Number(card.equipCount) || 0);
   if (turn && card.attackTwiceTurn === turn) return 1 + (card.attackExtra != null ? Number(card.attackExtra) || 0 : 1);
   // Chimeratech Overdragon: as many times as it had Fusion Materials.
   if (!card.negated && MATERIAL_ATTACKS.test(String(card.desc || '')) && (card.materialsUsed || []).length) return card.materialsUsed.length;

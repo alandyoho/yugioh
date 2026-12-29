@@ -54,6 +54,24 @@ export const nextSpiritMessage = (board) => SPIRIT_MESSAGES.find((n) => !((board
 const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'Left Arm of the Forbidden One', 'Right Leg of the Forbidden One', 'Left Leg of the Forbidden One'];
 // The sentences each of these cards' rules stand for.
 const COVERS = {
+  'Dragon Knight Draco-Equiste': [/^While this card is in Attack Position, your opponent takes any effect damage you would have taken/i],
+  'Great Shogun Shien': [/^Your opponent can only activate 1 Spell\/Trap Card each turn/i],
+  'Medium of the Ice Barrier': [/^Your opponent can only activate 1 Spell\/Trap Card each turn/i],
+  'Germ Infection': [/^The ATK of a non Machine-Type monster equipped with this card is decreased by 300/i],
+  'Ekibyo Drakmord': [/^Destroy the equipped monster at the end of its controller's 2nd turn/i, /^At that time, this card is returned/i],
+  'Kotodama': [/^If there are face-up monsters with the same name on the field, destroy/i, /^\(If a monster is Summoned or flipped face-up that has the same name/i, /^If they are Summoned or flipped face-up at the same time/i],
+  'Stumbling': [/^Any monster that is Normal Summoned, Flip Summoned or Special Summoned is changed to Defense/i],
+  'Infinite Dismissal': [/^Level 3 or lower monsters are destroyed during the End Phase of the turn/i],
+  'Ameba': [/^When the control of this face-up card on the field shifts to your opponent/i, /^This effect can only be used once as long as/i],
+  'Griggle': [/^When the control of this face-up card on the field shifts to your opponent/i, /^This effect can only be used once as long as/i],
+  'Gellenduo': [/^If you take any damage: Destroy this face-up card/i],
+  'Cestus of Dagla': [/^If it inflicts battle damage to your opponent: Gain LP equal/i],
+  'Steel Scorpion': [/^A non Machine-Type Monster attacking "Steel Scorpion"/i],
+  'Electric Lizard': [/^A non Zombie-Type monster attacking "Electric Lizard"/i],
+  'Armed Samurai - Ben Kei': [/^For each Equip Card equipped to this card, it gains 1 additional attack/i],
+  'Silent Wobby': [/^The hand size limit of this card's controller becomes 3/i],
+  'Rite of Spirit': [/unaffected by "Necrovalley"/i], "Gravekeeper's Chief": [/^Your (?:GY|Graveyard) is unaffected by "Necrovalley"/i],
+  'Graverobber': [/^You can use it as your hand until the end of the turn/i, /^If you use it, you take 2000/i],
   'Exodia Necross': [/^Destroy this card unless all 5 of these cards are in your (?:GY|Graveyard)/i],
   'Burning Land': [/^During each player's Standby Phase: The turn player takes 500 damage/i],
   'Dark Zebra': [/^If this is the only Monster Card in your control during your Standby Phase, it is changed to Defense Position/i, /^You cannot change the position of this card during the same turn/i],
@@ -126,6 +144,15 @@ export function topLockProblems(room, user, action) {
   if (!onField && ['normal', 'special'].includes(action.kind)) {
     const one = String(card.desc || '').match(ONE_ON_FIELD);
     if (one && BOARDS.some((b) => fieldOf(room, b).some((x) => x.row === 'm1' && !x.c.set && String(x.c.name || '').includes(one[1])))) out.push(`There can only be 1 face-up "${one[1]}" monster on the field.`);
+  }
+  // Great Shogun Shien, Medium of the Ice Barrier.
+  if (action.kind === 'activate' && /Spell|Trap/.test(card.type || '') && !isMonster(card) && !(onField && !card.set)) {
+    const shien = upNamed(room, /Your opponent can only activate 1 Spell\/Trap Card each turn/i).find((x) => x.board !== board);
+    const n = ((room.duel || {}).stPlayed || {});
+    if (shien && n.turn === (room.duel || {}).turn && (n[user] || 0) >= 1) out.push(`${shien.c.name}: you can only activate 1 Spell/Trap Card each turn.`);
+    // Minor Goblin Official.
+    const low = String(card.desc || '').match(/You can only activate this card when your opponent's Life Points are (\d+) or less/i);
+    if (low && lp(room[other(board)]) > Number(low[1])) out.push(`${card.name} can only be activated when your opponent's LP are ${low[1]} or less.`);
   }
   const placed = !isMonster(card) && !onField && ['activate', 'set'].includes(action.kind) && String(card.desc || '').match(PLACED_ONLY);
   if (placed) out.push(`${card.name} can only be placed on the field by "${placed[1]}".`);
@@ -213,6 +240,12 @@ export function applyTopEvents(previous, next, writer) {
     const at = board && fieldOf(out, board).find((x) => x.row === 'm1' && x.c.id === pa.attackerId && (pa.attackerIndex == null || x.index === pa.attackerIndex));
     const walls = at ? upNamed(out, 'Mirror Wall').filter((x) => x.board !== board && !(at.c.mirrorWalls || []).includes(x.c.id)).map((x) => x.c.id) : [];
     if (at) out = setSlot(out, board, 'm1', at.index, { ...at.c, attackedTurn: duel.turn });
+    // Steel Scorpion, Electric Lizard: what happens to the monster that attacked them.
+    const bitten = board && pa.targetId != null && fieldOf(out, other(board)).find((x) => x.row === 'm1' && x.c.id === pa.targetId && (pa.targetIndex == null || x.index === pa.targetIndex));
+    if (at && bitten && !bitten.c.negated) {
+      if (bitten.c.name === 'Steel Scorpion' && at.c.race !== 'Machine') out = { ...out, duel: { ...out.duel, later: [...(out.duel.later || []), { user: userOf(out, other(board)), turn: duel.turn + 4, at: 'end', kind: 'destroy', ids: [at.c.id], source: 'Steel Scorpion' }] } };
+      if (bitten.c.name === 'Electric Lizard' && at.c.race !== 'Zombie') out = setSlot(out, board, 'm1', at.index, { ...on(out[board].m1[at.index]), noAttackTurn: duel.turn + 2 });
+    }
     // The Karakuri and Scrap Goblin, chosen as the attack's target.
     const foe = board && other(board);
     const hit = foe && pa.targetId != null ? fieldOf(out, foe).find((x) => x.row === 'm1' && x.c.id === pa.targetId && (pa.targetIndex == null || x.index === pa.targetIndex)) : null;
@@ -343,6 +376,14 @@ export function applyTopRules(previous, next, writer) {
       say(`${g.c.name} destroyed ${x.c.name}.`);
     }
   }
+  // Dragon Knight Draco-Equiste: the other player takes the damage their effect would do.
+  if (writerBoard && !battle && lp(next[other(writerBoard)]) < lp(previous[other(writerBoard)])) {
+    const safe = other(writerBoard), n = lp(previous[safe]) - lp(next[safe]);
+    if (fieldOf(out, safe).some((x) => x.row === 'm1' && up(x.c) && !x.c.defensePosition && (x.c.name === 'Dragon Knight Draco-Equiste' || (x.c.copied && x.c.copied.name === 'Dragon Knight Draco-Equiste')))) {
+      out = damage(heal(out, safe, n), writerBoard, n);
+      say(`Dragon Knight Draco-Equiste: ${userOf(out, writerBoard)} takes the ${n} damage instead.`);
+    }
+  }
   // Black-Winged Dragon: a counter instead of the damage a card effect would do to its controller.
   if (writerBoard && !battle && lp(next[other(writerBoard)]) < lp(previous[other(writerBoard)])) {
     const hurt = other(writerBoard), wing = fieldOf(out, hurt).find((x) => x.row === 'm1' && up(x.c) && x.c.name === 'Black-Winged Dragon');
@@ -431,10 +472,100 @@ export function applyTopRules(previous, next, writer) {
       say(`${x.c.name}: ${userOf(out, them)} has a Spell in their hand and gains 1000 LP.`);
     }
   }
+  out = applyWatched(previous, out, { starts, say, battle, writerBoard });
   out = applyShared(previous, out, { starts, say, damage });
   if (!lines.length) return out;
   const at = Date.now();
   return { ...out, duel: { ...out.duel, log: [...(out.duel.log || []), ...lines.map((text) => ({ at, text }))].slice(-200) } };
+}
+
+// Rules of single cards about what just arrived, was equipped, changed sides, or took damage.
+function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
+  let out = room;
+  const { duel } = out, was = previous.duel, turn = duel.turn;
+  const all = (r) => BOARDS.flatMap((b) => fieldOf(r, b));
+  const equipsOn = (x) => all(out).filter((e) => e.row === 'st' && !e.c.set && e.c.equippedTo && e.c.equippedTo.id === x.c.id && (e.c.equippedTo.board == null || e.c.equippedTo.board === x.board) && (e.c.equippedTo.index == null || e.c.equippedTo.index === x.index));
+  const wearer = (e) => e.c.equippedTo && all(out).find((x) => x.row === 'm1' && equipsOn(x).some((y) => y.board === e.board && y.index === e.index));
+  // Spells and Traps each player activated this turn (Great Shogun Shien).
+  for (const board of BOARDS) {
+    const n = fieldOf(out, board).filter((x) => x.row === 'st' && !x.c.set && !isMonster(x.c) && !x.c.equipMonster && !x.c.unionEquip && !x.c.crystal).filter((x) => { const c = on(((previous[board] || {}).st || [])[x.index]); return !(c && c.id === x.c.id && !c.set) && countId(fieldOf(previous, board).filter((y) => !y.c.set), x.c.id) < countId(fieldOf(out, board).filter((y) => !y.c.set), x.c.id); }).length;
+    if (!n) continue;
+    const kept = out.duel.stPlayed && out.duel.stPlayed.turn === turn ? out.duel.stPlayed : { turn };
+    out = { ...out, duel: { ...out.duel, stPlayed: { ...kept, [userOf(out, board)]: (kept[userOf(out, board)] || 0) + n } } };
+  }
+  // Monsters that just arrived face-up, or were turned face-up.
+  const fresh = all(out).filter((x) => x.row === 'm1' && !x.c.set && countId(all(previous).filter((y) => y.row === 'm1' && !y.c.set), x.c.id) < countId(all(out).filter((y) => y.row === 'm1' && !y.c.set), x.c.id) && !((c) => c && c.id === x.c.id && !c.set)(on(((previous[x.board] || {}).m1 || [])[x.index])));
+  const standing = (name) => upNamed(out, name).filter((x) => upNamed(previous, name).some((y) => y.c.id === x.c.id));
+  // (One flipped by an attack isn't Summoned: it stays as the battle left it.)
+  if (standing('Stumbling').length) for (const x of fresh) if (!x.c.defensePosition && !x.c.isTokenSet) { out = setSlot(out, x.board, 'm1', x.index, { ...on(out[x.board].m1[x.index]), defensePosition: true }); say(`Stumbling changed ${x.c.name} to Defense Position.`); }
+  if (upNamed(out, 'Kotodama').length) {
+    const arrived = !upNamed(previous, 'Kotodama').length;
+    const ups = all(out).filter((x) => x.row === 'm1' && !x.c.set);
+    const gone = ups.filter((x) => ups.some((y) => y !== x && y.c.name === x.c.name) && (arrived || fresh.some((f) => f.board === x.board && f.index === x.index)));
+    for (const x of gone) out = toGrave(out, x, { destroyed: true });
+    if (gone.length) say(`Kotodama destroyed ${gone.map((x) => x.c.name).join(' and ')}.`);
+  }
+  // Ameba, Griggle: their control just shifted away from their owner.
+  for (const x of all(out)) {
+    if (x.row !== 'm1' || !up(x.c) || x.c.shifted || !['Ameba', 'Griggle'].includes(x.c.name) || ownerBoard(out, x.c, x.board) === x.board) continue;
+    if (!(countId(fieldOf(previous, x.board), x.c.id) < countId(fieldOf(out, x.board), x.c.id) && countId(fieldOf(previous, other(x.board)), x.c.id) > countId(fieldOf(out, other(x.board)), x.c.id))) continue;
+    out = setSlot(out, x.board, 'm1', x.index, { ...x.c, shifted: true });
+    out = x.c.name === 'Ameba' ? damage(out, x.board, 2000) : heal(out, other(x.board), 3000);
+    say(x.c.name === 'Ameba' ? `Ameba: ${userOf(out, x.board)} takes 2000 damage.` : `Griggle: ${userOf(out, other(x.board))} gains 3000 LP.`);
+  }
+  // Life Points lost to battle, or to the other player's effect (not a cost of one's own).
+  for (const board of BOARDS) {
+    const lost = lp(previous[board]) - lp(room[board]);
+    if (lost <= 0 || !(battle || writerBoard === other(board))) continue;
+    for (const x of fieldOf(out, board).filter((y) => y.row === 'm1' && up(y.c) && y.c.name === 'Gellenduo')) { out = toGrave(out, x, { destroyed: true }); say(`Gellenduo was destroyed: ${userOf(out, board)} took damage.`); }
+    if (!battle) continue;
+    const by = boardOf(out, battle.by) === other(board) ? { id: battle.attackerId, index: battle.attackerIndex } : { id: battle.targetId, index: battle.targetIndex };
+    const hitter = fieldOf(out, other(board)).find((x) => x.row === 'm1' && x.c.id === by.id && x.index === by.index);
+    for (const e of hitter ? equipsOn(hitter).filter((y) => y.c.name === 'Cestus of Dagla' && !y.c.negated) : []) { out = heal(out, e.board, lost); say(`Cestus of Dagla: ${userOf(out, e.board)} gains ${lost} LP.`); }
+  }
+  // The End Phase just began, or the turn passed without one.
+  const ending = duel.turn === was.turn ? duel.phase === 'end' && was.phase !== 'end' : was.phase !== 'end';
+  if (ending && upNamed(out, 'Infinite Dismissal').length) {
+    for (const x of all(out).filter((y) => y.row === 'm1' && !y.c.set && !isXyz(y.c) && levelOf(y.c) <= 3 && ((y.c.summonedTurn === was.turn && !y.c.specialSummoned) || y.c.flipSummoned === was.turn))) { out = toGrave(out, x, { destroyed: true }); say(`Infinite Dismissal destroyed ${x.c.name}.`); }
+  }
+  for (const e of all(out).filter((x) => x.row === 'st' && up(x.c) && ['Germ Infection', 'Ekibyo Drakmord', 'Cocoon of Evolution'].includes(x.c.name))) {
+    const m = wearer(e);
+    if (!m) continue;
+    const theirTurn = (player) => player === userOf(out, m.board);
+    if (e.c.name === 'Germ Infection' && starts && theirTurn(duel.turnPlayer)) out = setSlot(out, e.board, 'st', e.index, { ...e.c, germTurns: (Number(e.c.germTurns) || 0) + 1 });
+    if (e.c.name === 'Cocoon of Evolution' && duel.turn !== was.turn && theirTurn(duel.turnPlayer)) out = setSlot(out, m.board, 'm1', m.index, { ...m.c, cocoonTurns: (Number(m.c.cocoonTurns) || 0) + 1 });
+    if (e.c.name === 'Ekibyo Drakmord' && ending && theirTurn(was.turnPlayer)) {
+      const n = (Number(e.c.drakTurns) || 0) + 1;
+      if (n < 2) { out = setSlot(out, e.board, 'st', e.index, { ...e.c, drakTurns: n }); continue; }
+      const home = ownerBoard(out, e.c, e.board);
+      const { equippedTo, drakTurns, ...rest } = e.c;
+      out = setSlot(toGrave(out, m, { destroyed: true }), e.board, 'st', e.index, empty());
+      out = { ...out, [home]: { ...out[home], hand: [...(out[home].hand || []), off(rest)] } };
+      say(`Ekibyo Drakmord destroyed ${m.c.name}, and went back to the hand.`);
+    }
+  }
+  for (const x of all(out)) {
+    if (x.row !== 'm1') continue;
+    if (x.c.cocoonTurns && !equipsOn(x).some((e) => e.c.name === 'Cocoon of Evolution')) { const { cocoonTurns, ...rest } = x.c; out = setSlot(out, x.board, 'm1', x.index, rest); }
+    if (x.c.name === 'Armed Samurai - Ben Kei' && equipsOn(x).length !== (Number(x.c.equipCount) || 0)) out = setSlot(out, x.board, 'm1', x.index, { ...x.c, equipCount: equipsOn(x).length });
+    if (x.c.name === 'Silent Magician LV4' && Number(x.c.counters) >= 5 && !x.c.fifthCounter) out = setSlot(out, x.board, 'm1', x.index, { ...x.c, fifthCounter: turn });
+  }
+  // Graverobber: the Spell taken is used (2000 damage), or goes back at the end of the turn.
+  for (const board of BOARDS) {
+    for (const c of (previous[board].hand || []).filter((x) => x && x.graverobbed)) {
+      if ((ids(out[board].hand).get(c.id) || 0) >= (ids(previous[board].hand).get(c.id) || 0)) continue;
+      if (countId(fieldOf(out, board), c.id) > countId(fieldOf(previous, board), c.id)) { out = damage(out, board, 2000); say(`Graverobber: ${userOf(out, board)} used ${c.name} and takes 2000 damage.`); }
+    }
+    if (duel.turn === was.turn || !(out[board].hand || []).some((c) => c && c.graverobbed)) continue;
+    for (const c of out[board].hand.filter((x) => x && x.graverobbed)) {
+      const home = ownerBoard(out, c, other(board));
+      const { graverobbed, exchanged, ...rest } = c;
+      out = { ...out, [board]: { ...out[board], hand: out[board].hand.filter((x) => x !== c) } };
+      out = { ...out, [home]: { ...out[home], graveyard: [...(out[home].graveyard || []), off(rest)] } };
+      say(`Graverobber: ${c.name} went back to ${userOf(out, home)}'s graveyard.`);
+    }
+  }
+  return out;
 }
 
 // Cards that go with another one, and what a Standby Phase does by itself.

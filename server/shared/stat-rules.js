@@ -135,6 +135,7 @@ Object.assign(STAT_RULES, {
 Object.assign(STAT_RULES, {
   'Ojama Country': { covers: [/^While you control a face-up "Ojama" monster, switch the original ATK and DEF of all monsters on the field/i, /^\("Ojama" can include/i],
     change: ({ own, base }) => (faceUps(own).some((x) => /Ojama/.test(x.name || '')) ? { atk: base.def - base.atk, def: base.atk - base.def } : null) },
+  'Germ Infection': { covers: [], change: ({ equipped, m, c }) => (equipped && m.race !== 'Machine' ? atk(-300 * (Number(c.germTurns) || 0)) : null) },
   'Sword Hunter': { covers: [/^(?:● )?The equipped monster gains 200 ATK/i], change: ({ isSelf, own, m }) => (isSelf ? atk(200 * backrow(own).filter((x) => x.equipMonster && x.equippedTo && x.equippedTo.id === m.id).length) : null) },
   'Vampire Vamp': { covers: [/^This card gains ATK equal to the combined original ATK of the monsters equipped to it by this effect/i],
     change: ({ isSelf, own, m }) => (isSelf ? atk(backrow(own).filter((x) => x.equipMonster && x.equippedTo && x.equippedTo.id === m.id).reduce((n, x) => n + Math.max(0, Number(x.atk) || 0), 0)) : null) },

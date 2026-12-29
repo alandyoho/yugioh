@@ -340,10 +340,18 @@ export function coverageOf(card) {
     if (upkeepOf(card) && (/^Tribute 1 of your monsters on the field \(excluding this monster\) during each of your Standby Phases\.?$/i.test(s) || /^If you do not, this card is destroyed\.?$/i.test(s))) return true;
     if (endPhaseReturn({ desc: s }) === 'spirit' || SIMOCHI.test(s) || POSITION_LOCK_NEXT_TURN.test(s)) return true;
     if (actions.effects.some((e) => e.steps.some((st) => st.do === 'equipTo')) && /^Gains ATK equal to the original ATK of the monster equipped to it by this effect\.?$/i.test(s)) return true;
+    // The Neos Fusions' return, and notes in brackets that ask nothing of the player.
+    if (endPhaseReturn({ desc: s }) === 'extraDeck' || /^\(Damage calculation is applied normally\.?\)?$/i.test(s) || /^\(This (?:is|Special Summon is) treated as an? [A-Za-z]+ Summon\.?\)?$/i.test(s)) return true;
+    if (/^But when it uses this effect, any Battle Damage it inflicts to your opponent is halved\.?$/i.test(s) && hasRules({ ...card, id: `${card.id}#half`, desc: String(card.desc || '').split('. ')[0] + '.' })) return true;
+    if (/^(?:This card )?cannot declare an attack unless you Tribute 1 monster\.?$/i.test(s)) return true;
+    if (/^If you have \d+ or more [A-Z]+ monsters with different names in your (?:GY|Graveyard), you can Tribute Summon this card by Tributing 1 [A-Z]+ monster\.?$/i.test(s)) return true;
+    // Sasuke Samurai #4: the toss and what it does, read as one Damage Step effect.
+    if (/^If this card battles a monster, toss a coin and call heads or tails before damage calculation\.?$|^If you call it right, destroy the opponent's monster with this effect\.?$/i.test(s) && actions.effects.some((e) => e.trigger === 'damageStep' && e.steps[0] && e.steps[0].do === 'coin')) return true;
     // Read in src/utils/tribute.js.
     if (/^If (?:your opponent controls \d+ or more|you control no) monsters, you can Normal Summon this card without Tributing\.?$/i.test(s) || /^You can Tribute Summon this card(?: in Attack Position)? by Tributing 1 (?:"[^"]+"|Tribute Summoned) monster\.?$/i.test(s)
       || /^(?:When Tribute Summoning|If you Tribute Summon) an? [A-Z]+ (?:Normal )?[Mm]onster, you can treat this 1 monster as 2 Tributes\.?$/i.test(s)) return true;
     // One Union Monster per monster: the equip step only offers monsters without one.
+    if (/^This card can be treated as 2 Tributes for the Tribute Summon of an? [A-Z]+ [A-Z][a-z-]+ monster\.?$/i.test(s)) return true;
     if (/^\(?(?:A|1) monster can only be equipped with 1 Union [Mm]onster at a time/i.test(s)) return true;
     // Dandylion's Tokens (card.noTributeSummonTurn), Dragonecro, Ryu Senshi, Galaxy Knight (src/utils/tribute.js canSkipTributes).
     if (/^These Tokens cannot be Tributed for a Tribute Summon during the turn they are Special Summoned\.?$/i.test(s) && actions.effects.some((e) => e.steps.some((st) => st.noTributeSummonTurn))) return true;

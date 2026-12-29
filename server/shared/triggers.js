@@ -211,6 +211,8 @@ export function findTriggers(before, after, { me, board }) {
     const destroyed = fromField && (cause === 'battle' || (card.destroyedTurn != null && (card.destroyedTurn === true || card.destroyedTurn === (after.duel && after.duel.turn))));
     add(card, 'graveyard', { zone: 'graveyard', index, ...(battled ? { battled } : {}) }, cause === 'battle' && fromField ? 'was destroyed by battle' : 'was sent to the graveyard',
       (e) => (!e.left || leftFits(card, e.left, { turn: after.duel.turn, me, board })) && (!e.fromField || fromField) && (!e.destroyed || destroyed) && (!e.cause || (fromField && e.cause === cause)) && (!e.byOpponent || byOpponent)
+        // Dark Mimic LV3: Summoned by the effect of "Dark Mimic LV1", or not.
+        && (!(e.onlySummonedBy || e.notSummonedBy) || [was, before[other]].some((b) => ((b && b.m1) || []).map(on).some((c) => c && c.id === card.id && (e.onlySummonedBy ? c.summonedBy && c.summonedBy.name === e.onlySummonedBy : !(c.summonedBy && c.summonedBy.name === e.notSummonedBy)))))
         // Vampire Vamp: it had a monster equipped by its effect.
         && (!e.hadEquips || (was.st || []).some((s) => { const c = on(s); return c && c.equipMonster && c.equippedTo && c.equippedTo.id === card.id; }))
         && (!e.fromSet || (was.st || []).some((s) => on(s) && on(s).id === card.id && on(s).set))
@@ -264,7 +266,7 @@ export function findTriggers(before, after, { me, board }) {
     });
   }
   for (const { card, index } of arrivals(was.banishedZone, now.banishedZone)) {
-    if (mine(card)) add(card, 'banished', { zone: 'banished', index }, 'was banished');
+    if (mine(card)) add(card, 'banished', { zone: 'banished', index }, 'was banished', (e) => !e.fromGraveyard || (was.graveyard || []).some((c) => c && c.id === card.id));
   }
 
   // Summoned or flipped face-up in a Monster Zone.
@@ -276,7 +278,7 @@ export function findTriggers(before, after, { me, board }) {
     const old = on((was.m1 || [])[i]);
     if (old && old.id === card.id) {
       if (old.set) {
-        add(card, 'flip', { zone: 'monsters', index: i }, 'was flipped face-up');
+        if (!card.flipSilenced) add(card, 'flip', { zone: 'monsters', index: i }, 'was flipped face-up');
         add(card, 'summoned', { zone: 'monsters', index: i }, 'was Flip Summoned', (e) => ['flip', 'normalOrFlip', 'all'].includes(e.how));
       }
       return;

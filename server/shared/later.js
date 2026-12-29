@@ -39,7 +39,7 @@ export function laterTurn(duel, me, { whose = 'mine', nth = 1 } = {}) {
 // The duel.later entry for a 'later' step, with the cards it affects.
 export function laterEntry(duel, step, { me, ids, source }) {
   const turn = step.thisTurn ? Number((duel && duel.turn) || 0) : laterTurn(duel, me, { whose: step.whose || 'mine', nth: step.nth || 1 });
-  return { user: me, turn, at: ['end', 'battleEnd'].includes(step.at) ? step.at : 'standby', kind: step.kind, ids: (ids || []).slice(0, 10), source, ...(step.doubleAtk ? { doubleAtk: true } : {}), ...(step.gain ? { gain: { id: step.gainId, atk: step.gain } } : {}) };
+  return { user: me, turn, at: ['end', 'battleEnd'].includes(step.at) ? step.at : 'standby', kind: step.kind, ids: (ids || []).slice(0, 12), source, ...(step.doubleAtk ? { doubleAtk: true } : {}), ...(step.damage ? { damage: step.damage } : {}), ...(step.gain ? { gain: { id: step.gainId, atk: step.gain } } : {}) };
 }
 
 // The cards a 'later' step is about: this card, the ones just chosen, or both (withSelf).
@@ -102,6 +102,8 @@ export function applyLaterRule(previous, next) {
         take(at);
         if (!at.card.isToken) put(owner, 'graveyard', { ...off(at.card), destroyedTurn: turn });
         lines.push(`${x.source}: ${at.card.name} was destroyed.`);
+        // Gimmick Puppet of Strings: "inflict 500 damage to your opponent for each monster destroyed".
+        if (x.damage) { const hurt = x.user === out.host ? 'guestBoard' : 'hostBoard'; out = { ...out, [hurt]: { ...out[hurt], lifePoints: Math.max(0, (Number(out[hurt].lifePoints) || 0) - x.damage) } }; }
       } else if (x.kind === 'toHand' && at.pile !== 'hand') {
         take(at);
         if (!at.card.isToken) put(owner, 'hand', off(at.card));

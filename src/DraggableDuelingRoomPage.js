@@ -872,12 +872,44 @@ class DraggableDuelingRoomPage extends Component {
                     done.push(describeStep(step))
                     continue
                 }
+                // Inspection: 1 random card in your opponent's hand, shown to you only.
+                if (step.do === "peekHand") {
+                    const cards = (theirs.hand || []).filter(Boolean)
+                    if (!cards.length) throw stop("Your opponent has no cards in their hand.")
+                    await this.askChoice(card.name, `The card is ${cards[Math.floor(Math.random() * cards.length)].name}.`, ["OK"])
+                    done.push(describeStep(step))
+                    continue
+                }
+                if (step.do === "shuffleDeck") {
+                    await this.deckOp("shuffle")
+                    done.push(describeStep(step))
+                    continue
+                }
+                // Needle Wall: the die picks one of your opponent's Main Monster Zones.
+                if (step.do === "zoneDie") {
+                    const zone = 1 + Math.floor(Math.random() * 5)
+                    const slot = theirs.m1[zone], there = slot && slot.card ? slot.card : slot
+                    if (there && there.exists) {
+                        const r = applyStep({ mine, theirs, step: { do: "move", pick: { from: ["monsters"], side: "theirs", filter: {}, n: 1 }, to: "graveyard", destroy: true }, picks: [{ key: `theirs:monsters:${zone}`, card: there, side: "theirs", zone: "monsters", index: zone }], me, opponent: them, turn: this.state.duel && this.state.duel.turn, self })
+                        await this.writeBoards(r.mine, r.theirs, { mine, theirs })
+                        mine = r.mine
+                        theirs = r.theirs
+                    }
+                    done.push(`Roll a die: ${zone}${there && there.exists ? `; destroy ${there.set ? "the face-down monster" : there.name} in that zone` : "; no monster in that zone"}`)
+                    continue
+                }
+                // Gagaga Magician: "declare a Level from 1 to 8".
+                if (step.do === "level" && step.choose) {
+                    const i = await this.askChoice(card.name, "Declare a Level:", Array.from({ length: step.choose }, (_, k) => `Level ${k + 1}`))
+                    if (i === null) throw stop(null)
+                    step = { ...step, choose: undefined, set: i + 1 }
+                }
                 // Crimson Knight Vampire Bram, Sirocco: only the monster just chosen can attack this turn; Dragluon:
                 // your opponent's Dragons can't use effects; Final Countdown: you win 20 turns from now.
                 if (step.do === "turnLock") {
                     const duelNow = this.state.duel
-                    const about = step.about === "last" && lastPicks[0] ? { id: lastPicks[0].card.id } : {}
-                    if (duelNow) await this.updateDuel({ "duel.locks": [...(duelNow.locks || []).filter(l => l && l.turn >= duelNow.turn), ...(step.turns || [0]).map(n => ({ by: step.theirs ? them : me, turn: n === "myNext" ? duelNow.turn + (duelNow.turnPlayer === me ? 2 : 1) : duelNow.turn + n, kind: step.kind, source: card.name, ...(step.race ? { race: step.race } : {}), ...about }))] })
+                    const about = step.about === "self" ? { id: card.id } : step.about === "last" && lastPicks[0] ? { id: lastPicks[0].card.id } : {}
+                    if (duelNow) await this.updateDuel({ "duel.locks": [...(duelNow.locks || []).filter(l => l && l.turn >= duelNow.turn), ...(step.turns || [0]).map(n => ({ by: step.theirs ? them : me, turn: n === "myNext" ? duelNow.turn + (duelNow.turnPlayer === me ? 2 : 1) : duelNow.turn + n, kind: step.kind, source: card.name, ...(step.race ? { race: step.race } : {}), ...(step.name ? { name: step.name } : {}), ...about }))] })
                     done.push(describeStep(step))
                     continue
                 }
@@ -1677,7 +1709,7 @@ class DraggableDuelingRoomPage extends Component {
     }
     // "Once per turn", "You can only use 1 Redox effect per turn": why it can't be used again, or null.
     limitProblem = (card, effect, self) => {
-        const early = timingProblem(effect, this.state.duel, this.props.user.username, card) || boardNeedsProblem(effect, this.state[this.state.thisBoard], this.state[this.state.thatBoard], card) || handNeedsProblem(effect, this.state[this.state.thatBoard]) || materialNeedsProblem(effect, card) || ownNeedsProblem(effect, this.state[this.state.thisBoard], card, this.state.duel) || banishCostProblem(effect, this.state[this.state.thisBoard], this.state[this.state.thatBoard])
+        const early = timingProblem(effect, this.state.duel, this.props.user.username, card) || boardNeedsProblem(effect, this.state[this.state.thisBoard], this.state[this.state.thatBoard], card) || handNeedsProblem(effect, this.state[this.state.thatBoard]) || materialNeedsProblem(effect, card) || ownNeedsProblem(effect, this.state[this.state.thisBoard], card, this.state.duel, this.state[this.state.thatBoard]) || banishCostProblem(effect, this.state[this.state.thisBoard], this.state[this.state.thatBoard])
         if (early) return early
         const turnLocked = this.turnLockProblems(card, effect, self)
         if (turnLocked.length) return turnLocked.join(" ")
@@ -1765,7 +1797,11 @@ class DraggableDuelingRoomPage extends Component {
                 }
                 this.triggerQueue.shift()
                 // A moment seen on the board (moments.js): only offered if it can be used now.
-                if (effect.momentText && !this.momentUsable(card, effect, self)) continue
+                // (This can run before the update that set it off is on screen: checked again a moment later.)
+                if (effect.momentText && !this.momentUsable(card, effect, self)) {
+                    await new Promise(r => setTimeout(r, 500))
+                    if (!this.momentUsable(card, effect, self)) continue
+                }
                 // Inferno Reckless Summon waits behind this effect for the same Summon: say what carrying it out costs.
                 const infernoNext = this.triggerQueue.some(t => t.inferno)
                 // "Activate 1 of these effects" (Don Zaloog): one question, one of them carried out.
@@ -1835,7 +1871,7 @@ class DraggableDuelingRoomPage extends Component {
         const look = { mine: this.state[this.state.thisBoard], theirs: this.state[this.state.thatBoard], mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, self, source: card }
         const first = effect.steps.find(st => st.pick && !st.optional && (st.cost || st.pick.target || effect.steps.length === 1))
         if (!first || first.pick.self || first.pick.battled || first.pick.attacker) return true
-        return candidates({ ...look, step: withCount(first, look.mine, [], 0, null, { theirs: look.theirs, self }) }).length > 0
+        return candidates({ ...look, step: withCount(first, look.mine, [], 0, null, { theirs: look.theirs, self, turn: this.state.duel && this.state.duel.turn }) }).length > 0
     }
     // The question, then the activation: from the hand (placed face-up in a free Spell & Trap Zone)
     // or the Set card (flipped face-up), as if you'd activated it yourself.
@@ -2918,10 +2954,19 @@ class DraggableDuelingRoomPage extends Component {
         const costs = attackCosts({ mine: this.state[thisBoard], theirs: this.state[thatBoard], attacker })
         const paid = {}
         if (costs.length) {
-            const problem = attackCostProblem(costs, { lifePoints: this.state[thisBoard].lifePoints, deckCount: (this.state.mainDeck || []).length })
+            const others = [1, 2, 3, 4, 5].map(i => ({ index: i, card: (z => (z && z.card ? z.card : z))(this.state[thisBoard].m1[i]) })).filter(x => x.card && x.card.exists && x.index !== battle.attackerIndex)
+            const problem = attackCostProblem(costs, { lifePoints: this.state[thisBoard].lifePoints, deckCount: (this.state.mainDeck || []).length, others: others.length })
             if (problem) return Alert.alert("Can't attack", problem)
             if ((await this.askChoice("Pay to attack?", `To declare this attack, ${attackCostWords(costs)}.`, ["Pay and Attack"])) !== 0) return
             const total = attackCostTotal(costs)
+            if (total.tribute) {
+                const options = others.map(x => ({ key: `mine:monsters:${x.index}`, card: x.card, side: "mine", zone: "monsters", index: x.index }))
+                const keys = await this.pickCards({ title: attacker.name, question: "Tribute 1 monster to attack:", options, n: 1, upTo: false })
+                if (!keys || !keys.length) return
+                const mine = this.state[thisBoard], theirs = this.state[thatBoard]
+                const r = applyStep({ mine, theirs, step: { do: "move", pick: { from: ["monsters"], side: "mine", filter: {}, n: 1 }, to: "graveyard", cost: true, tribute: true }, picks: options.filter(o => keys.includes(o.key)), me, opponent: this.props.user.username === this.state.host ? this.state.opponent : this.state.host, turn: duel && duel.turn })
+                await this.writeBoards(r.mine, r.theirs, { mine, theirs })
+            }
             if (total.mill) await this.deckOp("mill", { count: total.mill }).catch(() => { })
             if (total.lp) paid[`${thisBoard}.lifePoints`] = Math.max(0, (Number(this.state[thisBoard].lifePoints) || 0) - total.lp)
         }
@@ -4075,7 +4120,7 @@ class DraggableDuelingRoomPage extends Component {
         const row = (this.state[this.state.thisBoard] || {}).m1 || []
         const borrowed = tributeSummon.theirs != null ? this.state[this.state.thatBoard].m1[tributeSummon.theirs] : null
         const count = chosen.length + (borrowed ? 1 : 0)
-        const worth = (borrowed ? tributeWorth(borrowed, card) : 0) + chosen.reduce((n, i) => { const slot = row[i]; return n + tributeWorth(slot && slot.card ? slot.card : slot, card) }, 0)
+        const worth = (borrowed ? tributeWorth(borrowed, card) : 0) + chosen.reduce((n, i) => { const slot = row[i]; return n + tributeWorth(slot && slot.card ? slot.card : slot, card, this.state[this.state.thisBoard]) }, 0)
         if (worth === needed || count === needed || (count === 3 && MAY_USE_THREE.test(card.desc || "")) || (count === 0 && canSkipTributes(card, this.state[this.state.thisBoard], this.state[this.state.thatBoard]))) return this.finishTributeSummon()
         // Mausoleum of the Emperor (either player's): 1000 LP for each Tribute it would need, at most 2000.
         const tomb = [this.state[this.state.thisBoard], this.state[this.state.thatBoard]].some(b => ((b || {}).st || []).some(z => { const c = z && z.card ? z.card : z; return c && c.exists && !c.set && !c.negated && c.name === "Mausoleum of the Emperor" }))
@@ -4159,7 +4204,9 @@ class DraggableDuelingRoomPage extends Component {
         const hand = this.state[thisBoard].hand || []
         // Infinite Cards: "There is no limit to the number of cards in players' hands."
         const noLimit = ["hostBoard", "guestBoard"].some(b => ((this.state[b] || {}).st || []).some(slot => { const c = slot && slot.card ? slot.card : slot; return c && c.exists && !c.set && !c.negated && /^There is no limit to the number of cards in players' hands\.?$/i.test(String(c.desc || "").trim()) }))
-        const excess = noLimit ? 0 : hand.length - HAND_LIMIT
+        // Silent Wobby: "The hand size limit of this card's controller becomes 3."
+        const three = (this.state[thisBoard].m1 || []).some(slot => { const c = slot && slot.card ? slot.card : slot; return c && c.exists && !c.set && !c.negated && /The hand size limit of this card's controller becomes 3/i.test(c.desc || "") })
+        const excess = noLimit ? 0 : hand.length - (three ? 3 : HAND_LIMIT)
         if (excess <= 0) return Promise.resolve({})
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning)
         return new Promise(resolve => this.setState({ handDiscard: { excess, chosen: [], resolve } }))

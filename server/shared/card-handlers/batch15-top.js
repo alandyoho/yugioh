@@ -1,0 +1,126 @@
+// The next 100 most-viewed unfinished cards (late December 2026). What the server does by itself for some of
+// them is in top-rules.js (COVERS).
+import { some, SELF, pick, target, all, battled, move, summon, destroy, stats, lp, detach, effect, spell, once, hard, MANY } from './kit.js';
+
+const M = { kind: 'monster' };
+const UP = { kind: 'monster', faceUp: true };
+const FIELD = ['monsters', 'spelltraps'];
+const inGrave = { ...SELF, from: ['graveyard'] };
+const inHand = { ...SELF, from: ['hand'] };
+const banishOne = (from, attribute) => move(pick(from, 'mine', { kind: 'monster', attribute }), 'banished', { cost: true });
+const SANCTUARY = [{ onField: 'The Sanctuary in the Sky' }];
+const hyperion = 'You can banish 1 LIGHT Fairy-Type monster from your Graveyard, then target 1 card on the field; destroy that target.';
+const hyperionSteps = [move(pick('graveyard', 'mine', { kind: 'monster', attribute: 'LIGHT', race: 'Fairy' }), 'banished', { cost: true }), destroy(pick(FIELD, 'either', { kind: 'card' }, { target: true }))];
+const moth = (name, turns) => some(`This card can only be Special Summoned by Tributing "Petit Moth" during your ${turns}`, [
+  effect(`Special Summon this card from your hand by Tributing 1 "Petit Moth" during your ${turns} turn or later after it was equipped with "Cocoon of Evolution".`, [
+    move(pick('monsters', 'mine', { kind: 'monster', names: ['Petit Moth'], cocoonMin: Number(turns[0]) }), 'graveyard', { cost: true, tribute: true }), summon(inHand)], { from: ['hand'] })]);
+const mimic = (n, more) => effect(`If this card is destroyed by battle and sent to the GY: Draw ${n} card${n > 1 ? 's' : ''}.`, [{ do: 'draw', n }], { from: ['graveyard'], trigger: 'graveyard', fromField: true, destroyed: true, cause: 'battle', ...more });
+
+export default {
+  'Graverobber': { effects: [spell("Select 1 Spell Card from your opponent's Graveyard. You can use it as your hand until the end of the turn. If you use it, you take 2000 damage.", [
+    { do: 'takeCard', pick: pick('graveyard', 'theirs', { kind: 'spell' }), set: { graverobbed: true }, say: "Take 1 Spell from your opponent's graveyard to use this turn (2000 damage if you use it)" }])] },
+  'Larvae Moth': moth('Larvae Moth', '2nd'),
+  'Great Moth': moth('Great Moth', '4th'),
+  'Perfectly Ultimate Great Moth': some(['Must first be Special Summoned (from your hand) by Tributing 1 "Petit Moth" on your 6th turn'], [
+    effect('Special Summon this card from your hand by Tributing 1 "Petit Moth" on your 6th turn or later after it was equipped with "Cocoon of Evolution".', [
+      move(pick('monsters', 'mine', { kind: 'monster', names: ['Petit Moth'], cocoonMin: 6 }), 'graveyard', { cost: true, tribute: true }), summon(inHand)], { from: ['hand'] })]),
+  'Transmodify': { effects: [spell('Send 1 face-up monster you control to the GY; Special Summon from your Deck 1 monster with the same Type and Attribute, but 1 Level higher.', [
+    move(pick('monsters', 'mine', UP), 'graveyard', { cost: true }), summon(pick('deck', 'mine', M, { levelOverLast: 1, kindOfLast: true }))], { limit: { hard: true, per: 'turn', shared: 'activate', index: 0 } })] },
+  'Last Will': { effects: [spell('If a monster on your side of the field was sent to your Graveyard this turn: Special Summon 1 monster with 1500 or less ATK from your Deck.', [summon(pick('deck', 'mine', { kind: 'monster', atkMax: 1500 }))],
+    { whenText: 'if a monster on your side of the field was sent to your Graveyard this turn' })] },
+  'Miracle Contact': { effects: [spell('Shuffle into the Deck, from your hand, field, or GY, the Fusion Materials listed on an "Elemental HERO" Fusion Monster that lists "Elemental HERO Neos"; Special Summon that Fusion Monster from your Extra Deck.', [
+    { do: 'fusion', filter: { kind: 'monster', frame: 'fusion', named: 'Elemental HERO', lists: 'Elemental HERO Neos' }, materials: { from: ['hand', 'monsters', 'graveyard'], side: 'mine', to: 'deck' } }])] },
+  'Miracle Synchro Fusion': { effects: [
+    spell('Banish, from your field or Graveyard, the Fusion Materials listed on a Fusion Monster that lists a Synchro Monster; Fusion Summon that Fusion Monster from your Extra Deck.', [
+      { do: 'fusion', filter: { kind: 'monster', frame: 'fusion', lists: 'Synchro' }, materials: { from: ['monsters', 'graveyard'], side: 'mine', to: 'banished' } }]),
+    effect("If this Set card is destroyed by your opponent's card effect and sent to the Graveyard: Draw 1 card.", [{ do: 'draw', n: 1 }], { from: ['graveyard'], trigger: 'graveyard', fromField: true, destroyed: true, fromSet: true, byOpponent: true, noResponse: true })] },
+  'Rainbow Kuriboh': some(["When an opponent's monster declares an attack: You can target that attacking monster; equip", 'It cannot attack'], [
+    effect("When an opponent's monster declares an attack: You can target that attacking monster; equip this card from your hand to that monster. It cannot attack.", [{ do: 'equipSelf', pick: battled() }, { do: 'negateAttack' }], { from: ['hand'], trigger: 'attackDeclared', ...hard(6) })]),
+  'Trap Stun': { effects: [spell('Negate all other Trap effects on the field this turn.', [{ do: 'turnLock', kind: 'trapStun', say: 'Negate all other Trap effects on the field this turn' }])] },
+  'Blackwing - Vayu the Emblem of Honor': some('If this card is in the Graveyard: You can target 1 non-Tuner "Blackwing" monster', [
+    effect('If this card is in the Graveyard: You can target 1 non-Tuner "Blackwing" monster in your Graveyard; banish both, and if you do, Special Summon 1 "Blackwing" Synchro Monster from your Extra Deck whose Level equals their total Levels, but its effects are negated.', [
+      move(inGrave, 'banished'), move(pick('graveyard', 'mine', { kind: 'monster', named: 'Blackwing', notTuner: true }, { target: true }), 'banished'),
+      summon(pick('extraDeck', 'mine', { kind: 'monster', frame: 'synchro', named: 'Blackwing' }, { levelLastPlusSelf: true }), null, { ifDone: true, negateSummoned: true })],
+    { from: ['graveyard'], needs: { filter: { kind: 'monster', named: 'Blackwing', notTuner: true }, n: 1, zone: 'graveyard' } })]),
+  "Shien's Spy": { effects: [spell('Select 1 face-up monster you control; give control of it to your opponent until the End Phase of this turn.', [move(target('mine'), 'field', { give: true, untilEndPhase: true, position: 'keep' })])] },
+  'Dark Mimic LV3': { effects: [mimic(1, { notSummonedBy: 'Dark Mimic LV1' }), mimic(2, { onlySummonedBy: 'Dark Mimic LV1' })] },
+  'The Paths of Destiny': { effects: [spell('Both players toss a coin once. Heads: that player gains 2000 LP. Tails: that player takes 2000 damage.', [
+    { do: 'coin', times: 1, atLeast: 1, wrong: true }, lp('me', 2000, { coinRight: true }), lp('me', -2000, { coinWrong: true }), { do: 'coin', times: 1, atLeast: 1, wrong: true }, lp('opponent', 2000, { coinRight: true }), lp('opponent', -2000, { coinWrong: true })])] },
+  'Silent Magician LV4': some('During the Standby Phase of your next turn after the 5th Spell Counter is placed on this card', [
+    effect('During the Standby Phase of your next turn after the 5th Spell Counter is placed on this card: You can send this card to the Graveyard; Special Summon 1 "Silent Magician LV8" from your hand or Deck.', [
+      move(SELF, 'graveyard', { cost: true }), summon(pick(['hand', 'deck'], 'mine', { kind: 'monster', names: ['Silent Magician LV8'] }))], { trigger: 'phase', phase: 'standby', turn: 'mine', marked: 'fifthCounter' })]),
+  'Minor Goblin Official': some(["You can only activate this card when your opponent's Life Points are 3000 or less", "When your opponent's Life Points are 3000 or less", 'Inflict 500 points of damage to your opponent'], [
+    effect("During each of your opponent's Standby Phases: Inflict 500 damage to your opponent.", [lp('opponent', -500)], { from: ['spelltraps'], trigger: 'phase', phase: 'standby', turn: 'theirs' })]),
+  'Dark Simorgh': some(['You can banish 1 DARK monster and 1 WIND monster from your Graveyard', 'You can banish 1 DARK monster and 1 WIND monster from your hand'], [
+    effect('You can banish 1 DARK monster and 1 WIND monster from your Graveyard; Special Summon this card from your hand.', [banishOne('graveyard', 'DARK'), banishOne('graveyard', 'WIND'), summon(inHand)], { from: ['hand'] }),
+    effect('You can banish 1 DARK monster and 1 WIND monster from your hand; Special Summon this card from your Graveyard.', [banishOne('hand', 'DARK'), banishOne('hand', 'WIND'), summon(inGrave)], { from: ['graveyard'] })]),
+  'Gagaga Magician': some('Once per turn: You can declare a Level from 1 to 8', [effect('Once per turn: You can declare a Level from 1 to 8; this card becomes that Level until the End Phase.', [{ do: 'level', pick: SELF, choose: 8, set: 4, untilEndPhase: true }], once())]),
+  'Dimension Fusion': { effects: [spell('Pay 2000 Life Points. Both players Special Summon as many of their banished monsters as possible.', [
+    lp('me', -2000, { cost: true }), summon(pick('banished', 'mine', M, { fillZones: true })), { do: 'theirStep', step: summon(pick('banished', 'mine', M, { fillZones: true })), say: 'Your opponent Special Summons as many of their banished monsters as possible' }])] },
+  'The Forgiving Maiden': { effects: [effect('Tribute this face-up card: Return to your hand 1 of your monsters destroyed by battle this turn.', [move(SELF, 'graveyard', { cost: true, tribute: true }), move(pick('graveyard', 'mine', { kind: 'monster', killedNow: true }), 'hand')])] },
+  'Return of the Doomed': { effects: [spell('Discard 1 Monster Card. At the end of this turn, return to your hand 1 of your monsters destroyed by battle this turn.', [
+    move(pick('hand', 'mine', M), 'graveyard', { cost: true, discard: true }), { do: 'choose', pick: pick('graveyard', 'mine', { kind: 'monster', killedNow: true }) }, { do: 'later', at: 'end', thisTurn: true, kind: 'toHand' }])] },
+  'Elemental HERO Dark Neos': some('If this card is not already targeting a monster with its effect', [
+    effect("If this card is not already targeting a monster with its effect: You can target 1 face-up Effect Monster on the field; while you control this face-up card, that target's effect is negated.", [
+      { do: 'hold', pick: target('either', { effectMonster: true }, { notSelf: true }), say: 'Target 1 face-up Effect Monster: its effects are negated while this card is face-up' }], { ownNeeds: { notHolding: true } })]),
+  'Number 40: Gimmick Puppet of Strings': some(['Once per turn: You can detach 1', 'Once per turn, during the next End Phase of the opponent'], [
+    effect("Once per turn: You can detach 1 material from this card; place 1 String Counter on each other face-up monster on the field. During your opponent's next End Phase, destroy them, and inflict 500 damage to your opponent for each.", [
+      detach(), { do: 'counter', n: 1, pick: all('monsters', 'either', { ...UP, other: true }) }, { do: 'later', at: 'end', whose: 'theirs', nth: 1, kind: 'destroy', damage: 500 }], once())]),
+  'Number C40: Gimmick Puppet of Dark Strings': some('When this card is Special Summoned: Destroy the monsters with String Counters', [
+    effect('When this card is Special Summoned: Destroy the monsters with String Counters, and if you do, draw 1 card, then inflict damage to your opponent equal to the highest original ATK among them.', [
+      destroy(all('monsters', 'either', { ...UP, hasCounters: true })), { do: 'draw', n: 1, ifDone: true }, lp('opponent', 0, { highestOfLast: -1, ifDone: true, say: 'Inflict damage equal to the highest original ATK among them' })], { trigger: 'summoned', how: 'special' })]),
+  'Dimensional Alchemist': { effects: [
+    effect('Once per turn: You can banish the top card of your Deck; this card gains 500 ATK until the End Phase.', [{ do: 'mill', n: 1, to: 'banished' }, stats('self', 500, 0, 'turn')], once()),
+    effect('When this card is destroyed and sent to your Graveyard: You can return 1 of your banished monsters to your hand.', [move(pick('banished', 'mine', M), 'hand')], { from: ['graveyard'], trigger: 'graveyard', fromField: true, destroyed: true })] },
+  'Silent Wobby': some(["During your Main Phase: You can Special Summon this card from your hand to your opponent's side of the field", 'When Summoned this way: Draw 1 card'], [
+    effect("During your Main Phase: You can Special Summon this card from your hand to your opponent's side of the field; draw 1 card, and if you do, your opponent gains 2000 Life Points.", [summon(inHand, null, { toTheirs: true }), { do: 'draw', n: 1, ifDone: true }, lp('opponent', 2000)], { from: ['hand'], timing: { turn: 'mine', phases: ['main1', 'main2'] }, ...hard() })]),
+  'Throwstone Unit': { effects: [effect('Tribute 1 Warrior-Type monster: Destroy 1 face-up monster on the field whose DEF is equal to or less than the ATK of this card.', [
+    move(pick('monsters', 'mine', { kind: 'monster', race: 'Warrior' }, { notSelf: true }), 'graveyard', { cost: true, tribute: true }), destroy(pick('monsters', 'either', UP, { defMaxOfSelf: true }))])] },
+  'Eclipse Wyvern': some(['If this card is sent to the Graveyard: Banish 1 Level 7 or higher', "If this card is banished from your Graveyard: You can add the monster banished by this card's effect"], [
+    effect('If this card is sent to the Graveyard: Banish 1 Level 7 or higher LIGHT or DARK Dragon-Type monster from your Deck.', [move(pick('deck', 'mine', { kind: 'monster', race: 'Dragon', levelMin: 7, anyOf: [{ attribute: 'LIGHT' }, { attribute: 'DARK' }] }), 'banished', { sentMark: 'byEclipse' })], { from: ['graveyard'], trigger: 'graveyard' }),
+    effect("If this card is banished from your Graveyard: You can add the monster banished by this card's effect to your hand.", [move(pick('banished', 'mine', { kind: 'monster', markedAs: 'byEclipse' }), 'hand')], { from: ['banished'], trigger: 'banished', fromGraveyard: true })]),
+  'The Agent of Mystery - Earth': some('While "The Sanctuary in the Sky" is face-up on the field, you can add 1 "Master Hyperion"', [
+    effect('When this card is Normal Summoned, if "The Sanctuary in the Sky" is face-up on the field: You can add 1 "Master Hyperion" from your Deck to your hand instead.', [move(pick('deck', 'mine', { kind: 'monster', names: ['Master Hyperion'] }), 'hand')], { trigger: 'summoned', how: 'normal', boardNeeds: SANCTUARY })]),
+  'Curse of Anubis': { effects: [spell('Change all Effect Monsters on the field to Defense Position. Until the end of this turn, their original DEF becomes 0 and their battle positions cannot be changed.', [
+    { do: 'position', pick: all('monsters', 'either', { ...UP, effectMonster: true }), to: 'defense' }, stats(all('monsters', 'either', { ...UP, effectMonster: true }), 0, 0, 'turn', { set: { def: 0 } }),
+    { do: 'mark', pick: all('monsters', 'either', { ...UP, effectMonster: true }), set: { noPositionTurn: 'turn' }, say: "Their battle positions can't be changed this turn" }])] },
+  'Xing Zhen Hu': { effects: [spell('Select 2 Set Spell or Trap Cards on the field: they cannot be activated.', [{ do: 'mark', pick: pick('spelltraps', 'either', { kind: 'card', faceDown: true }, { n: 2, notSelf: true }), set: { xingBy: true }, say: "Select 2 Set Spell/Trap Cards: they can't be activated while this card is face-up" }])] },
+  'Number C39: Utopia Ray Victory': some(['When this card declares an attack on a face-up monster your opponent controls: You can detach 1', 'These changes last until the end of this turn'], [
+    effect("When this card declares an attack on a face-up monster your opponent controls: You can detach 1 Xyz Material from this card; negate that monster's effects, also this card gains ATK equal to its ATK, until the end of this turn.", [
+      detach(), { do: 'negate', pick: battled(UP), untilEndOfTurn: true }, { do: 'stats', self: true, atk: 0, def: 0, until: 'turn', equal: { of: 'battled', stats: ['atk'], from: ['atk'], original: false, half: false, sign: 1, set: false } }],
+    { trigger: 'attacks', onMonster: true, materialNeeds: { filter: { named: 'Utopia' }, text: 'a "Utopia" monster as Xyz Material' } })]),
+  'Paladin of White Dragon': some(['You can Tribute this card; Special Summon 1 "Blue-Eyes White Dragon"', 'But "Blue-Eyes White Dragons" cannot attack'], [
+    effect('You can Tribute this card; Special Summon 1 "Blue-Eyes White Dragon" from your hand or Deck, but "Blue-Eyes White Dragons" cannot attack for the rest of this turn.', [
+      move(SELF, 'graveyard', { cost: true, tribute: true }), summon(pick(['hand', 'deck'], 'mine', { kind: 'monster', names: ['Blue-Eyes White Dragon'] })), { do: 'turnLock', kind: 'nameNoAttack', name: 'Blue-Eyes White Dragon', say: '"Blue-Eyes White Dragons" can\'t attack this turn' }])]),
+  'Alsei, the Sylvan High Protector': some('If a card is sent from your Deck to the Graveyard by a card effect', ['top', 'bottom'].map((end) =>
+    effect(`If a card is sent from your Deck to the Graveyard by a card effect: You can detach 1 Xyz Material from this card, then target 1 card on the field; place it on the ${end} of the Deck.`, [detach(), move(pick(FIELD, 'either', { kind: 'card' }, { target: true }), 'deck', { [end]: true })], { whenText: 'if a card is sent from your Deck to the Graveyard by a card effect', choice: 'alsei', ...hard(7) }))),
+  'Master Hyperion': some(['You can Special Summon this card (from your hand) by banishing 1 "The Agent" monster', 'Once per turn: You can banish 1 LIGHT Fairy-Type', 'While "The Sanctuary in the Sky" is on the field, you can activate this effect up to twice'], [
+    effect('You can Special Summon this card (from your hand) by banishing 1 "The Agent" monster from your hand, field, or Graveyard.', [move(pick(['hand', 'monsters', 'graveyard'], 'mine', { kind: 'monster', named: 'The Agent' }), 'banished', { cost: true }), summon(inHand)], { from: ['hand'] }),
+    effect(`Once per turn: ${hyperion}`, hyperionSteps, once(1)), effect(`Once more per turn, while "The Sanctuary in the Sky" is on the field: ${hyperion}`, hyperionSteps, { ...once(2), boardNeeds: SANCTUARY })]),
+  'Shadow of Eyes': { effects: [spell("When a monster is Set on your opponent's field: Target 1 monster Set this turn; change it to face-up Attack Position (Flip Effects are not activated).", [{ do: 'position', pick: pick('monsters', 'theirs', { kind: 'monster', faceDown: true, arrived: true }, { target: true }), to: 'attack', noFlip: true }], { whenText: "when a monster(s) is Set on your opponent's field" })] },
+  'Shadow Vampire': some(['When this card is Normal Summoned: You can Special Summon 1 DARK "Vampire" monster', 'But monsters you control cannot attack for the rest of this turn'], [
+    effect('When this card is Normal Summoned: You can Special Summon 1 DARK "Vampire" monster from your hand or Deck, except "Shadow Vampire", but only that monster can attack for the rest of this turn.', [
+      summon(pick(['hand', 'deck'], 'mine', { kind: 'monster', named: 'Vampire', attribute: 'DARK', except: 'Shadow Vampire' })), { do: 'turnLock', kind: 'onlyAttacker', about: 'last', ifDone: true, say: 'Only that monster can attack this turn' }], { trigger: 'summoned', how: 'normal' })]),
+  'Cyber Raider': { effects: [
+    effect('If this card is Summoned: Target 1 Equip Card on the field; destroy that target.', [destroy(pick('spelltraps', 'either', { kind: 'spell', sub: 'Equip', faceUp: true }, { target: true }))], { trigger: 'summoned', choice: 'raider' }),
+    effect('If this card is Summoned: Target 1 Equip Card on the field; equip that target to this card.', [{ do: 'equipHere', pick: pick('spelltraps', 'either', { kind: 'spell', sub: 'Equip', faceUp: true }, { target: true }), say: 'Equip 1 Equip Card on the field to this card' }], { trigger: 'summoned', choice: 'raider' })] },
+  'Genex Ally Birdman': some(['You can return 1 face-up monster you control to the hand; Special Summon this card', 'But banish it when it leaves the field'], [
+    effect('You can return 1 face-up WIND monster you control to the hand; Special Summon this card from your hand with 500 more ATK, but banish it when it leaves the field.', [move(pick('monsters', 'mine', { ...UP, attribute: 'WIND' }), 'hand', { cost: true }), summon(inHand, null, { banishOnLeave: true, gainOnSummon: { atk: 500, def: 0 } })], { from: ['hand'] }),
+    effect('You can return 1 other face-up monster you control to the hand; Special Summon this card from your hand, but banish it when it leaves the field.', [move(pick('monsters', 'mine', { ...UP, notAttribute: 'WIND' }), 'hand', { cost: true }), summon(inHand, null, { banishOnLeave: true })], { from: ['hand'] })]),
+  'Junk Destroyer': { effects: [effect('When this card is Synchro Summoned: You can target cards on the field, up to the number of non-Tuner monsters used for its Synchro Summon; destroy them.', [destroy(pick(FIELD, 'either', { kind: 'card' }, { nonTunersUsed: true, upTo: true, target: true }))], { trigger: 'summoned', how: 'synchro' })] },
+  'Acid Trap Hole': { effects: [spell('Target 1 face-down Defense Position monster on the field: destroy it if its DEF is 2000 or less, or leave it face-down if its DEF is more than 2000.', [
+    { do: 'choose', pick: pick('monsters', 'either', { kind: 'monster', faceDown: true }, { target: true }), reveal: true }, destroy(pick('monsters', 'either', { kind: 'monster', faceDown: true }), { sameTarget: true, ifLastIs: { kind: 'monster', defMax: 2000 } })])] },
+  'Yado Karu': { effects: [effect('When this card is changed from Attack Position to Defense Position: You can place any number of cards from your hand on the bottom of your Deck.', [move(pick('hand', 'mine', { kind: 'card' }, { n: MANY, upTo: true }), 'deck', { bottom: true })], { whenText: 'when this card is changed from Attack Position to Defense Position' })] },
+  'Inspection': { effects: [effect("During your opponent's Standby Phase: You can pay 500 Life Points; look at 1 random card in your opponent's hand.", [lp('me', -500, { cost: true }), { do: 'peekHand', say: "Look at 1 random card in your opponent's hand" }], { from: ['spelltraps'], trigger: 'phase', phase: 'standby', turn: 'theirs' })] },
+  'Needle Wall': { effects: [effect("Once per turn, during your Standby Phase: Roll a die (6 rolls again); destroy the monster in your opponent's Main Monster Zone with that number, counting from your right.", [{ do: 'zoneDie', say: "Roll a die, and destroy the monster in that Main Monster Zone of your opponent's" }], { from: ['spelltraps'], trigger: 'phase', phase: 'standby', turn: 'mine' })] },
+  'Evil HERO Infernal Gainer': { effects: [effect('During your Main Phase 1: You can banish this card from the field, then target 1 Fiend monster you control; it can make a second attack during each Battle Phase. This card returns in your second Standby Phase.', [
+    { do: 'mark', pick: target('mine', { race: 'Fiend' }, { notSelf: true }), set: { twiceEachBattle: true }, say: 'Target 1 other Fiend monster: it can attack twice each Battle Phase' }, move(SELF, 'banished', { ifDone: true }), { do: 'later', at: 'standby', whose: 'mine', nth: 2, kind: 'toField', self: true }], { timing: { turn: 'mine', phases: ['main1'] } })] },
+  'Number 42: Galaxy Tomahawk': { effects: [effect('Once per turn: You can detach 2 Xyz Materials from this card; Special Summon as many "Battle Eagle Tokens" (Machine/WIND/Level 6/ATK 2000/DEF 0) as possible, destroy them during the End Phase, also your opponent takes no further battle damage this turn.', [
+    detach(2), { do: 'token', n: 5, asMany: true, side: 'mine', token: { name: 'Battle Eagle Token', race: 'Machine', attribute: 'WIND', level: 6, atk: 2000, def: 0 }, position: null, endPhase: 'destroy' }, { do: 'turnLock', kind: 'noBattleDamage', theirs: true, say: 'Your opponent takes no battle damage this turn' }], once())] },
+  'Number 82: Heartlandraco': some(['Once per turn: You can detach 1', 'But other monsters cannot attack'], [
+    effect('Once per turn: You can detach 1 material from this card; this turn, this card can attack your opponent directly, but other monsters cannot attack.', [detach(), { do: 'attackDirect', pick: SELF }, { do: 'turnLock', kind: 'onlyAttacker', about: 'self', say: 'Only this card can attack this turn' }], once())]),
+  'Tainted Wisdom': { effects: [effect('If this Attack Position card is changed to face-up Defense Position: Shuffle your Deck.', [{ do: 'shuffleDeck', say: 'Shuffle your Deck' }], { whenText: 'if this card is changed from Attack Position to Defense Position' })] },
+  'Dragon Knight Draco-Equiste': some('Once per turn: You can target 1 Dragon-Type Synchro Monster in the Graveyard', [
+    effect("Once per turn: You can target 1 Dragon-Type Synchro Monster in either Graveyard; banish it, and if you do, until the End Phase, this card has that monster's name and original effects.", [
+      { do: 'copyCard', pick: pick('graveyard', 'either', { kind: 'monster', race: 'Dragon', frame: 'synchro' }, { target: true }), say: "This card has a Dragon Synchro Monster's name and effects until the End Phase" }, move(pick('graveyard', 'either', { kind: 'monster', race: 'Dragon', frame: 'synchro' }), 'banished', { sameTarget: true })], once())]),
+};

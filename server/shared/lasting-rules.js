@@ -164,7 +164,7 @@ const READERS = [
   [/^Negate any card effect that would move a card in the (?:GY|Graveyard) to a different place$/i, () => ({ kind: 'gyLock', who: 'both' })],
   // Nothing in the app changes a card's Type or Attribute in the graveyard.
   [/^Negate any card effect that changes Types or Attributes in the (?:GY|Graveyard)$/i, () => ({ kind: 'none' })],
-  [/^Neither player can add cards from the Deck to their hand except by drawing them$/i, () => ({ kind: 'noSearch', who: 'both' })],
+  [/^Neither player can add cards from (?:the|their) Deck to their hand except by drawing them$/i, () => ({ kind: 'noSearch', who: 'both' })],
   [/^Monsters cannot be Special Summoned from the Main Deck$/i, () => ({ kind: 'noDeckSpecial', who: 'both' })],
   [/^(?:While this card is on the field, )?Monster Cards cannot be Set or flipped face-down$/i, () => ({ kind: 'noMonsterSet', who: 'both' })],
   [/^Each time a card\(s\) is sent to the (?:GY|Graveyard), inflict (\d+) damage to its owner for each card sent$/i, (m) => ({ kind: 'gyDamage', amount: Number(m[1]) })],
@@ -283,6 +283,8 @@ export function attackCosts({ mine, theirs, attacker }) {
   const out = [];
   const own = ownAttackCost(attacker);
   if (own) out.push({ lp: own, source: attacker.name });
+  // Panther Warrior, Insect Queen: "cannot declare an attack unless you Tribute 1 monster".
+  if (/cannot declare an attack unless you Tribute 1 monster/i.test(String((attacker && attacker.desc) || '')) && !attacker.negated) out.push({ tribute: 1, source: attacker.name });
   for (const r of activeLastingRules([mine, theirs])) {
     if (r.kind !== 'attackCost') continue;
     if (r.who === 'opponent' && r.board === 0) continue;
@@ -290,9 +292,10 @@ export function attackCosts({ mine, theirs, attacker }) {
   }
   return out;
 }
-export const attackCostWords = (costs) => costs.map((c) => (c.lp ? `pay ${c.lp} LP (${c.source})` : `send the top card of your Deck to the graveyard (${c.source})`)).join(' and ');
+export const attackCostWords = (costs) => costs.map((c) => (c.tribute ? `Tribute 1 monster (${c.source})` : c.lp ? `pay ${c.lp} LP (${c.source})` : `send the top card of your Deck to the graveyard (${c.source})`)).join(' and ');
 // Why this player can't pay them, or null. deckCount: cards left in their Main Deck.
-export function attackCostProblem(costs, { lifePoints, deckCount }) {
+export function attackCostProblem(costs, { lifePoints, deckCount, others = null }) {
+  if (others != null && costs.some((c) => c.tribute) && others < 1) return 'You need another monster to Tribute to attack.';
   const need = costs.reduce((s, c) => s + (c.lp || 0), 0);
   const mills = costs.reduce((s, c) => s + (c.mill || 0), 0);
   if (need && Number(lifePoints) < need) return `You need at least ${need} LP to attack (${costs.filter((c) => c.lp).map((c) => c.source).join(', ')}).`;
@@ -300,7 +303,7 @@ export function attackCostProblem(costs, { lifePoints, deckCount }) {
   return null;
 }
 // What they come to: { lp, mill } (the LP to pay and the cards to send from the top of the Deck).
-export const attackCostTotal = (costs) => ({ lp: costs.reduce((s, c) => s + (c.lp || 0), 0), mill: costs.reduce((s, c) => s + (c.mill || 0), 0) });
+export const attackCostTotal = (costs) => ({ lp: costs.reduce((s, c) => s + (c.lp || 0), 0), mill: costs.reduce((s, c) => s + (c.mill || 0), 0), tribute: costs.reduce((s, c) => s + (c.tribute || 0), 0) });
 
 // Why this monster can't change its battle position now, or null. boards: [mine, theirs].
 export function lastingPositionProblem(monster, boards) {
@@ -357,6 +360,8 @@ export function lastingLockProblems(room, user, action) {
       if (r.zone === 'grave' && (zone === 'graveyard' || zone === 'banished')) out.push(`${r.source.name}: monsters in the GY or banished can't activate their effects.`);
       if (r.zone === 'field' && zone === 'monsters' && reaches(r, card, mine)) out.push(`${r.source.name}: ${r.words} can't activate their effects.`);
     }
+    // Rite of Spirit, Gravekeeper's Chief: "unaffected by "Necrovalley"".
+    if (r.kind === 'gyLock' && action.kind === 'fromGrave' && (/unaffected by "Necrovalley"/i.test((action.card && action.card.desc) || '') || ['hostBoard', 'guestBoard'].some((b) => (b === 'hostBoard' ? room.host : room.opponent) === user && (((room[b] || {}).m1) || []).some((z) => { const c = z && z.card ? z.card : z; return c && c.exists && !c.set && !c.negated && /Your (?:GY|Graveyard) is unaffected by "Necrovalley"/i.test(c.desc || ''); })))) continue;
     if (r.kind === 'gyLock' && action.kind === 'fromGrave') out.push(`${r.source.name} negates effects that would move a card in the graveyard.`);
     if (r.kind === 'noSearch' && action.kind === 'search') out.push(`${r.source.name}: neither player can add cards from the Deck to the hand except by drawing.`);
     if (r.kind === 'noDeckSpecial' && action.kind === 'deckSpecial') out.push(`${r.source.name}: monsters can't be Special Summoned from the Main Deck.`);

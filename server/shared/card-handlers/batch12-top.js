@@ -132,7 +132,8 @@ export default {
   'Crystal Beast Sapphire Pegasus': crystal([{ samples: ['When this card is Summoned: You can place 1 "Crystal Beast" monster from your hand, Deck, or GY'], effects: [
     effect('When this card is Summoned: You can place 1 "Crystal Beast" monster from your hand, Deck, or GY, face-up in your Spell & Trap Zone as a Continuous Spell.',
       [{ do: 'placeSpell', pick: pick(['hand', 'deck', 'graveyard'], 'mine', { kind: 'monster', named: 'Crystal Beast' }), crystal: true, say: 'Place 1 "Crystal Beast" monster from your hand, Deck or graveyard face-up in your Spell & Trap Zone' }], { trigger: 'summoned', how: 'all' })] }]),
-  ...Object.fromEntries(['Crystal Beast Amethyst Cat', 'Crystal Beast Topaz Tiger', 'Crystal Beast Cobalt Eagle'].map((n) => [n, crystal()])),
+  'Crystal Beast Amethyst Cat': crystal([{ samples: ['This card can attack your opponent directly, but when it uses this effect'], effects: [effect('This card can attack your opponent directly, but the Battle Damage it inflicts this way is halved.', [{ do: 'attackDirect', pick: SELF }])] }]),
+  ...Object.fromEntries(['Crystal Beast Topaz Tiger', 'Crystal Beast Cobalt Eagle'].map((n) => [n, crystal()])),
   'Crystal Beast Amber Mammoth': crystal([{ samples: ['When another face-up "Crystal Beast" monster you control is targeted for an attack', 'If this face-up card is destroyed while it is in a Monster Card Zone'], effects: [
     effect('When another face-up "Crystal Beast" monster you control is targeted for an attack: You can make this card the attack target.', [{ do: 'redirectAttack', self: true }], { trigger: 'attackDeclared', otherTargeted: { named: 'Crystal Beast', kind: 'monster' } })] }]),
   'Stardust Spark Dragon': { effects: [effect('Once per turn (Quick Effect): You can target 1 face-up card you control; once during this turn, it cannot be destroyed by battle or card effects.', [
