@@ -24,6 +24,7 @@ import { applyCounterRule } from '../shared/counters.js';
 import { applySummonWindow } from '../shared/summon-responses.js';
 import { applyLocks } from '../shared/lockdown.js';
 import { applyUpkeepRule } from '../shared/upkeep.js';
+import { applyTopEvents, applyTopRules, topAtEnd } from '../shared/top-rules.js';
 import { applyActivationWindow, applyChainRule } from '../shared/activation-responses.js';
 
 const BOARDS = ['hostBoard', 'guestBoard'];
@@ -451,6 +452,8 @@ export function applyEndPhaseRule(previous, next) {
     // duel.atEnd, written by the card's effect (do: 'atEnd') with the cards it affected.
     const due = (Array.isArray(duel.atEnd) ? duel.atEnd : []).filter((x) => x && x.turn === ending.turn);
     for (const x of due) {
+      const top = topAtEnd(out, x);
+      if (top) { out = top.room; if (top.line) lines.push(top.line); }
       if (x.kind === 'destroyLast') {
         const ids = new Set(x.ids || []);
         const gone = [];
@@ -682,7 +685,7 @@ function applyToTheirDeck(previous, next) {
 
 // duel.noDamage, duel.viruses and duel.handSwap are the server's (server/src/special-effects.js):
 // a phone's changes to them are dropped.
-const SERVER_DUEL_FIELDS = ['noDamage', 'viruses', 'handSwap', 'extraNormal', 'skipDraws', 'endDiscard', 'reveal', 'summonMoment', 'battled'];
+const SERVER_DUEL_FIELDS = ['noDamage', 'viruses', 'handSwap', 'extraNormal', 'skipDraws', 'endDiscard', 'reveal', 'summonMoment', 'battled', 'dragonsGone', 'normalNames'];
 // Offerings to the Doomed: a player may add a skipped Draw Phase of their own (it only costs them),
 // keeping every entry that was there.
 function ownSkipDrawsOnly(was, now, writer) {
@@ -888,7 +891,7 @@ export function applyOwnerPiles(previous, next) {
         const k = c ? (seen.get(c.id) || 0) + 1 : 0;
         if (c) seen.set(c.id, k);
         const owner = c && !c.isToken && boardOf(c.user);
-        if (c && k > (was.get(c.id) || 0) && owner && owner !== board) {
+        if (c && k > (was.get(c.id) || 0) && owner && owner !== board && !(pile === 'hand' && c.exchanged)) {
           const { controlTaken, controlUntil, controlBy, noPositionTurn, ...rest } = c;
           away.push([owner, rest]);
         } else stay.push(c);
@@ -959,7 +962,8 @@ export function applyTrapMonsterRule(next) {
 
 export function applyRoomRules(previous, next, options) {
   const trusted = !!(options && options.trusted);
-  const linked = applyTrapMonsterRule(applyToTheirDeck(previous, applyChainRelease(applyDefenseSelfDestroy(applyDefenseDestroysBoth(applyBondRule(previous, trusted ? next : dropServerFields(previous, dropClientReturning(previous, next), (options && options.writer) || null)))))));
+  const writer = (options && options.writer) || null;
+  const linked = applyTopEvents(previous, applyTrapMonsterRule(applyToTheirDeck(previous, applyChainRelease(applyDefenseSelfDestroy(applyDefenseDestroysBoth(applyBondRule(previous, trusted ? next : dropServerFields(previous, dropClientReturning(previous, next), (options && options.writer) || null))))))), writer);
   const settled = applySoftLimitReset(previous, applyMissedTimingNotes(previous, applySummonMoment(previous, applyNoDamage(previous, applyTurnRecord(previous, applyGraveStamps(previous, (options && options.writer) || null, applyFieldRules(previous, applyActivationWindow(previous, applySummonWindow(previous, applyNegationRule(applyEndPhaseRule(previous, applyDuelRules(previous, applyUpkeepRule(previous, applyCreatureSwap(previous, applyChainRule(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyCountdowns(previous, applyControlEquips(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, applyBattleSubstitutes(previous, applyComeBackRule(previous, applyStandbyRule(previous, applyDependsRule(previous, applyOwnerPiles(previous, applyLaterRule(previous, linked)))))))))))))))))), options)))))))), (options && options.writer) || null))));
-  return applyDeclaredRule(applyLeftStamps(previous, (options && options.writer) || null, settled));
+  return applyDeclaredRule(applyLeftStamps(previous, writer, applyTopRules(previous, settled, writer)));
 }

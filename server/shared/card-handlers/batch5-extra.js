@@ -27,17 +27,6 @@ export default {
       },
     ],
   },
-  'Gagaga Cowboy': {
-    // "apply this effect, depending on this card's current battle position": in Defense Position,
-    // 800 damage (turnNeeds.selfDefense). The Attack Position effect (a Damage Step boost on its next
-    // attack this turn) is left to the player.
-    effects: [{
-      text: 'Once per turn, while this card is in Defense Position: You can detach 1 Xyz Material from this card; inflict 800 damage to your opponent.',
-      steps: [{ do: 'detach', n: 1, cost: true }, { do: 'lp', who: 'opponent', amount: -800 }],
-      note: 'In Attack Position instead: if it attacks an opponent\'s monster this turn, it gains 1000 ATK and that monster loses 500 ATK during the Damage Step only (done by hand)',
-      from: ['monsters'], limit: { per: 'turn', index: 0 }, turnNeeds: { selfDefense: true },
-    }],
-  },
   'Number 34: Terror-Byte': {
     // "detach 1 Xyz Material from this card to target ...": the detach is the cost, then the target.
     text: 'Once per turn: You can detach 1 Xyz Material from this card, then target 1 Level 4 or lower Attack Position monster your opponent controls; take control of that target until the End Phase.',

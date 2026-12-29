@@ -238,7 +238,7 @@ test('"When this face-up card on the field is sent to the Graveyard (unless ...)
   assert.equal(frog.effects[0].fromField, true);
   assert.equal(frog.effects[0].steps[0].do, 'draw');
   // A card that replaces its own destruction isn't read as a trigger.
-  const pegasus = parseActions({ name: 'Crystal Beast Sapphire Pegasus', type: 'Effect Monster', desc: 'If this face-up card is destroyed in a Monster Zone, you can place it face-up in your Spell & Trap Zone as a Continuous Spell, instead of sending it to the GY.' });
+  const pegasus = parseActions({ name: 'A Beast Without A Handler', type: 'Effect Monster', desc: 'If this face-up card is destroyed in a Monster Zone, you can place it face-up in your Spell & Trap Zone as a Continuous Spell, instead of sending it to the GY.' });
   assert.ok(pegasus.effects.every((e) => !e.trigger));
 });
 

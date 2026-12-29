@@ -120,6 +120,18 @@ Object.assign(STAT_RULES, {
   'Destiny HERO - Dreadmaster': { covers: [/^The ATK\/DEF of this card are equal to the combined original ATK of all other "Destiny HERO" monsters you control/i], change: ({ isSelf, own, m }) => (isSelf ? both(faceUps(own).filter((x) => x !== m && named(x, 'Destiny HERO')).reduce((n, x) => n + Math.max(0, Number(x.originalAtk ?? x.atk) || 0), 0)) : null) },
 });
 
+const others = (n) => (m) => (m.castleStandbys ? Number(m.castleStandbys) : 0) * n;
+Object.assign(STAT_RULES, {
+  'King of the Skull Servants': { covers: [/^The original ATK of this card is the combined number of "King of the Skull Servants" and "Skull Servant" in your (?:GY|Graveyard) x 1000/i],
+    change: ({ isSelf, own, base }) => (isSelf ? atk(1000 * (own.graveyard || []).filter((x) => x && matchesFilter({ ...x, inGrave: true }, { names: ['King of the Skull Servants', 'Skull Servant'] })).length - base.atk) : null) },
+  'Chimeratech Overdragon': { covers: [/^The original ATK\/DEF of this card each become equal to the number of Fusion Materials used for its Fusion Summon x 800/i],
+    change: ({ isSelf, c, base }) => (isSelf && Array.isArray(c.materialsUsed) ? { atk: 800 * c.materialsUsed.length - base.atk, def: 800 * c.materialsUsed.length - base.def } : null) },
+  'Mirror Wall': { covers: [/^Each of your opponent's monsters that conducted an attack while this card was face-up/i], change: ({ side, m, c, now }) => (side === 'theirs' && (m.mirrorWalls || []).includes(c.id) ? atk(-Math.floor(now.atk / 2)) : null) },
+  'Castle of Dark Illusions': { covers: [/^FLIP: All Zombie-Type monsters gain 200 ATK and DEF/i], change: ({ m, c }) => (c.flippedTurn != null && m.race === 'Zombie' ? both(200 + others(200)(c)) : null) },
+  'Pumpking the King of Ghosts': { covers: [/^Gains 100 ATK\/DEF while "Castle of Dark Illusions" is on the field/i], change: ({ isSelf, c, own, foe }) => (isSelf && hasUp('Castle of Dark Illusions', own, foe) ? both(100 + others(100)(c)) : null) },
+  '7 Completed': { covers: [/^It gains 700 ATK or DEF, depending on the choice/i], change: ({ equipped, c }) => (equipped ? (c.statChoice === 'def' ? def(700) : atk(700)) : null) },
+});
+
 export const statRuleOf = (card) => (card && Object.prototype.hasOwnProperty.call(STAT_RULES, card.name) ? STAT_RULES[card.name] : null);
 // Whether one sentence of this card's text is a change the table carries out.
 export const isStatRuleSentence = (card, sentence) => { const r = statRuleOf(card); return !!r && r.covers.some((re) => re.test(String(sentence).trim())); };
@@ -156,6 +168,13 @@ Object.assign(BATTLE_RULES, {
   'Spikeshield with Chain': { covers: [/^If the equipped monster attacks or is attacked while in Defense Position, it gains DEF equal to its ATK during damage calculation only/i], change: ({ equipped, me }) => (equipped && me.defensePosition ? def(Number(me.atk) || 0) : null) },
   'Fiery Fervor': { covers: [/^If your opponent controls a monster with ATK higher than that same monster's original ATK/i], change: ({ equipped, me, theirField }) => (equipped && theirField.some((x) => x.atk > x.baseAtk) ? atk(2 * (Number(me.baseAtk) || 0) - (Number(me.atk) || 0)) : null) },
   'Amulet of Ambition': { covers: [/^If it battles a monster with a higher Level, the equipped monster gains 500 ATK x the difference in Levels/i], change: ({ equipped, me, foe }) => (equipped && foe && levelOf(me) && levelOf(foe) > levelOf(me) ? atk(500 * (levelOf(foe) - levelOf(me))) : null) },
+});
+Object.assign(BATTLE_RULES, {
+  // Marked by its effect (cowboyTurn, nitroTurn: top-steps.js mark, triggers of the card).
+  'Gagaga Cowboy': { covers: [/^(?:● )?Attack Position: If this card attacks an opponent's monster this turn, it gains 1000 ATK/i],
+    change: ({ isSelf, foeIsC, attacking, foe, c, turn }) => (!foe || c.cowboyTurn !== turn ? null : isSelf && attacking ? atk(1000) : foeIsC && !attacking ? atk(-500) : null) },
+  'Nitro Warrior': { covers: [/^Once during each of your turns, if you activate a Spell Card, this card gains 1000 ATK during the next attack this turn involving this card/i],
+    change: ({ isSelf, c, turn }) => (isSelf && c.nitroTurn === turn ? atk(1000) : null) },
 });
 export const battleRuleOf = (card) => (card && !card.negated && Object.prototype.hasOwnProperty.call(BATTLE_RULES, card.name) ? BATTLE_RULES[card.name] : null);
 export const isBattleRuleSentence = (card, sentence) => { const r = battleRuleOf(card); return !!r && r.covers.some((re) => re.test(String(sentence).trim())); };

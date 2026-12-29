@@ -18,7 +18,7 @@ const MAX_TAKE = 60;
 const deckId = (host, username) => `${host}~${username}`;
 const boardOf = (room, username) => (room.host === username ? 'hostBoard' : room.opponent === username ? 'guestBoard' : null);
 const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
-const offField = ({ originalAtk, ...card }) => ({ ...card, exists: false, set: false, defensePosition: false, highlighted: false });
+const offField = ({ originalAtk, levelWas, exchanged, ...card }) => ({ ...card, ...(levelWas != null ? { level: levelWas } : {}), exists: false, set: false, defensePosition: false, highlighted: false });
 
 export function shuffle(cards, random = Math.random) {
   const out = [...cards];
@@ -150,7 +150,8 @@ export function applyDeckRequest({ room, stored, username, request, loadDeck, ra
       }
       case 'mill': {
         const milled = stored.mainDeck.splice(0, count).map(offField);
-        b.graveyard = [...(b.graveyard || []), ...milled];
+        if (request.banish) { b.banishedZone = [...(b.banishedZone || []), ...milled]; result.banishedZone = b.banishedZone; }
+        else b.graveyard = [...(b.graveyard || []), ...milled];
         result.milled = milled.length;
         break;
       }

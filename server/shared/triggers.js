@@ -210,10 +210,12 @@ export function findTriggers(before, after, { me, board }) {
     const destroyed = fromField && (cause === 'battle' || (card.destroyedTurn != null && (card.destroyedTurn === true || card.destroyedTurn === (after.duel && after.duel.turn))));
     add(card, 'graveyard', { zone: 'graveyard', index, ...(battled ? { battled } : {}) }, cause === 'battle' && fromField ? 'was destroyed by battle' : 'was sent to the graveyard',
       (e) => (!e.left || leftFits(card, e.left, { turn: after.duel.turn, me, board })) && (!e.fromField || fromField) && (!e.destroyed || destroyed) && (!e.cause || (fromField && e.cause === cause)) && (!e.byOpponent || byOpponent)
+        && (!e.fromSet || (was.st || []).some((s) => on(s) && on(s).id === card.id && on(s).set))
         && (!e.fromHand || fromHand) && (!e.fromDeck || fromDeck) && !(missed && optionalWhen(e)));
     // Face-down and attacked: the attack flipped it face-up before destroying it, so its FLIP
     // effect still activates, from the graveyard (Man-Eater Bug). Destroyed while face-down by a
     // card effect (Trap Hole), it was never flipped.
+    // (Artifacts: a card Set in your Spell & Trap Zone, destroyed there: effect.fromSet.)
     const wasSet = (was.m1 || []).some((s) => on(s) && on(s).id === card.id && on(s).set);
     if (cause === 'battle' && fromField && wasSet) add(card, 'flip', { zone: 'graveyard', index }, 'was flipped face-up by the attack and destroyed');
   }
@@ -285,7 +287,7 @@ export function findTriggers(before, after, { me, board }) {
     const tribute = !special && fromHand && Number(card.level) >= 5;
     // Tiger Dragon: the monsters that left your field with it (its Tributes), by Type.
     const tributeRaces = (was.m1 || []).map(on).filter((c) => c && c.exists && !(now.m1 || []).some((x) => on(x) && on(x).id === c.id)).map((c) => c.race);
-    add(card, 'summoned', { zone: 'monsters', index: i }, special ? 'was Special Summoned' : 'was Normal Summoned', (e) => e.how === 'any' || e.how === 'all'
+    add(card, 'summoned', { zone: 'monsters', index: i }, special ? 'was Special Summoned' : 'was Normal Summoned', (e) => (e.noTributes && (card.tributeSummoned || tribute && tributeRaces.length)) || (e.withMaterial && !(card.xyzMaterials || []).some((x) => x && x.name === e.withMaterial)) ? false : e.how === 'any' || e.how === 'all'
       || (e.how === 'special' && special) || (e.how === how && special)
       || ((e.how === 'normal' || e.how === 'normalOrFlip') && !special) || (e.how === 'tribute' && tribute && (!e.tributeRace || tributeRaces.includes(e.tributeRace))));
   });
@@ -364,6 +366,18 @@ export function findTriggers(before, after, { me, board }) {
         (e) => !e.battledRace || String(target.race || '').toLowerCase() === e.battledRace.toLowerCase());
     }
   }
+  // Armory Arm: "If that target destroys a monster by battle and sends it to the Graveyard": your card
+  // equipped to a monster that just did, in either player's attack.
+  if (finished && finished.targetId != null) {
+    for (const [killer, dead] of [[finished.attackerId, finished.targetId], [finished.targetId, finished.attackerId]]) {
+      const at = locate(after, dead, board, other), by = locate(after, killer, board, other);
+      if (!at || at.zone !== 'graveyard' || !by || by.zone !== 'monsters') continue;
+      (now.st || []).forEach((slot, i) => {
+        const card = on(slot);
+        if (card && !card.set && !card.negated && mine(card) && card.equippedTo && card.equippedTo.id === killer) add(card, 'equippedKill', { zone: 'spelltraps', index: i, battled: at }, 'saw the monster it is equipped to destroy a monster by battle');
+      });
+    }
+  }
   // An attack your opponent just declared: on the monster it targets ("When this card is targeted
   // for an attack") and your face-up monsters ("When an opponent's monster declares an attack").
   const declared = after.duel.pendingAttack;
@@ -384,7 +398,7 @@ export function findTriggers(before, after, { me, board }) {
     (now.st || []).forEach((slot, i) => {
       const card = on(slot);
       if (!card || card.set || card.negated || !mine(card) || RESPONSES[card.name]) return;
-      add(card, 'attackDeclared', { zone: 'spelltraps', index: i, ...(attacker ? { battled: attacker } : {}) }, `saw ${declared.attackerName || 'a monster'} declare an attack`, (e) => (e.from || []).includes('spelltraps') && !!e.onYourMonster && (!e.direct || direct) && !direct);
+      add(card, 'attackDeclared', { zone: 'spelltraps', index: i, ...(attacker ? { battled: attacker } : {}) }, `saw ${declared.attackerName || 'a monster'} declare an attack`, (e) => (e.from || []).includes('spelltraps') && !!e.onYourMonster && (!e.direct || direct) && (!direct || e.orDirect));
     });
     // From the hand (Gentlemander, Junk Defender). Battle Fader and the like are answered from the
     // attack response list (RESPONSES), so they aren't offered here as well.
@@ -408,6 +422,9 @@ export function findTriggers(before, after, { me, board }) {
         (e) => (!e.attacked || id === finished.targetId) && (!e.attacker || id === finished.attackerId) && (!e.races || e.races.some((r) => r.toLowerCase() === race))
           && (!e.defense || (at.zone === 'monsters' && !!card.defensePosition)) && (!e.foeEffect || (foe && /Effect/.test(foe.type || '')))
           && (!e.survived || (battled && battled.zone === 'monsters'))
+          // Marshmallon: it was face-down when it was attacked.
+          && (!e.wasFaceDown || (was.m1 || []).some((s) => on(s) && on(s).id === card.id && on(s).set))
+          && (!e.foeHasLevel || (foe && Number(foe.level) > 0 && !/xyz|link/i.test(foe.frameType || foe.type || '')))
           // Garmr: "a Level 4 or lower monster"; Karakuri Spider: "a DARK monster".
           && (!e.foeLevelMax || (foe && Number(foe.level) > 0 && Number(foe.level) <= e.foeLevelMax))
           && (!e.foeAttribute || (foe && String(foe.attribute || '').toUpperCase() === e.foeAttribute))

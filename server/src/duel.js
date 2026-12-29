@@ -34,6 +34,7 @@
 
 import { hasExodia } from '../shared/special-flips.js';
 import { counterWinners } from '../shared/counters.js';
+import { topWinners } from '../shared/top-rules.js';
 
 export const PHASES = ['draw', 'standby', 'main1', 'battle', 'main2', 'end'];
 export const PHASE_NAMES = { draw: 'Draw Phase', standby: 'Standby Phase', main1: 'Main Phase 1', battle: 'Battle Phase', main2: 'Main Phase 2', end: 'End Phase' };
@@ -225,6 +226,7 @@ const EVENTS = {
   upkeepTributed: (by, e) => (typeof e.name === 'string' && typeof e.card === 'string' ? `${by} Tributed ${e.card.slice(0, 80)} to keep ${e.name.slice(0, 80)}.` : null),
   negatedActivation: (by, e) => `${by} negated ${e.target || 'the activation'} with ${e.name || 'a card'}.`,
   reflectedDamage: (by, e) => `${by} used ${e.name || 'a card'}: the damage from ${e.target || 'the effect'} goes to its own player.`,
+  effectBecame: (by, e) => `${by} used ${e.name || 'a card'}: the effect of ${e.target || 'the card'} becomes "Destroy 1 Spell/Trap Card your opponent controls".`,
   retargeted: (by, e) => `${by} used ${e.name || 'a card'} to change the target of ${e.target || 'the effect'}.`,
   summonResponse: (by, e) => `${by} responded to the Summon with ${e.name || 'a card'}${e.destroyed && e.destroyed.length ? `: ${e.destroyed.join(', ')} ${e.banish ? 'banished' : 'destroyed'}` : ''}.`,
   responded: (by) => `${by} responded to the attack.`,
@@ -346,6 +348,10 @@ function decideResult(room, duel) {
   const byCounters = counterWinners(room);
   if (byCounters.length === 2) return { winner: null, loser: null, reason: 'Both players won by counters at once' };
   if (byCounters.length === 1) return { winner: byCounters[0], loser: other(byCounters[0]), reason: `${byCounters[0]}'s card has enough counters to win the Duel` };
+  // Destiny Board with all four Spirit Messages; Exodius with five "Forbidden One" cards in the graveyard.
+  const byTop = topWinners(room);
+  if (byTop.length === 2) return { winner: null, loser: null, reason: 'Both players won by a card effect at once' };
+  if (byTop.length === 1) return { winner: byTop[0], loser: other(byTop[0]), reason: `${byTop[0]} won by a card effect` };
   const lp = (board) => (room[board] && typeof room[board].lifePoints === 'number' ? room[board].lifePoints : 1);
   const hostOut = lp('hostBoard') <= 0;
   const guestOut = lp('guestBoard') <= 0;
@@ -390,7 +396,7 @@ export function applyDuelRules(previous, next, { now = Date.now(), random = Math
   }
   if (duel.locks !== undefined) {
     duel.locks = (Array.isArray(duel.locks) ? duel.locks : []).slice(-20)
-      .filter((l) => l && typeof l.by === 'string' && typeof l.kind === 'string' && l.turn === duel.turn);
+      .filter((l) => l && typeof l.by === 'string' && typeof l.kind === 'string' && l.turn >= duel.turn);
     if (!duel.locks.length) delete duel.locks;
   }
   if (newTurn) {

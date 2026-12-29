@@ -17,6 +17,7 @@
 //
 //   node scripts/coverage-report.js [--cards=path/to/cards.json] [--out=dir] [--no-decks]
 
+import { hasTopRule, isTopRuleSentence } from '../shared/top-rules.js';
 import { handlerOf } from '../shared/card-handlers/index.js';
 import { isStatRuleSentence, statRuleOf, battleRuleOf, isBattleRuleSentence } from '../shared/stat-rules.js';
 import { SUBSTITUTE_SENTENCES } from '../shared/substitutes.js';
@@ -173,7 +174,9 @@ export function coverageOf(card) {
       if (!/Monster/.test(card.type || '')) return { ...base, status: 'partly', handled: read, left: others, reason: '' };
       const rest = parseActions({ ...card, id: `neg:${card.id}`, desc: others.join(' ') });
       const done = rest.effects.map((e) => `Carries out: ${e.steps.map(describeStep).join('; ')}`);
-      return { ...base, status: rest.left.length ? 'partly' : 'applied', handled: [...read, ...done], left: rest.left, reason: '' };
+      // Ryu Senshi: its shield from Spells, and how it's Fusion Summoned, are checked elsewhere.
+      const over = rest.left.filter((t) => !(SHIELD_SENTENCE.test(t) || BOILERPLATE.test(t.trim()) || /^A Fusion Summon of this card can only be done with the above Fusion Materials/i.test(t) || /^This card must be face-up on the field to activate/i.test(t)));
+      return { ...base, status: over.length ? 'partly' : 'applied', handled: [...read, ...done], left: over, leftText: over, reason: '' };
     }
   }
   if (battleRuleOf(card)) handled.push('Changes ATK/DEF in its battles');
@@ -188,6 +191,9 @@ export function coverageOf(card) {
   if (counterRules(card).length) handled.push('Places its counters by itself');
   { const own = ownCounterRules(card); if (own.onActivate) handled.push('Gets its counters when activated'); if (own.destroyWhenEmpty) handled.push('Is destroyed when its last counter is removed'); if (counterLimitRule(card)) handled.push('Is destroyed, with damage, when its counters reach the limit'); }
   if (lpRules(card).length) handled.push('Changes Life Points by itself');
+  if (hasTopRule(card)) handled.push('Its own rule is carried out by the duel');
+  // A Ritual Monster with nothing but its Ritual Summon (Black Luster Soldier, Hungry Burger).
+  if (isRitualMonster(card)) handled.push('Its Ritual Summon is carried out by the duel screen');
   if (upkeepOf(card)) handled.push('Asks for its Standby Phase payment by itself');
   if (countdownOf(card)) handled.push('Leaves the field by itself when its turns are up');
   // Field rules and Standby Phase revivals the server keeps (shared/field-rules.js, shared/revivals.js).
@@ -316,6 +322,23 @@ export function coverageOf(card) {
     // Knight against Flip monsters (triggers.js battleNegator).
     if (/^Once per turn, if you would activate a card effect by removing a Spell Counter(?:\(s\))? from a card you control, you can remove that many Spell Counters from this card instead\.?$/i.test(s)) return true;
     if (/^If you control no other monsters, the effects of Flip monsters destroyed by battle with this card are negated\.?$/i.test(s)) return true;
+    // Rules of single cards the server carries out (shared/top-rules.js), and what the duel screen and the
+    // checks do for a sentence: Berserk Gorilla leaving the Battle Phase, 7 Completed's choice as it is
+    // equipped, the Traptrix and "Hole" Traps, Steam the Cloak's Synchro materials (its handler).
+    if (isTopRuleSentence(card, s)) return true;
+    // Dandylion's Tokens (card.noTributeSummonTurn), Dragonecro, Ryu Senshi, Galaxy Knight (src/utils/tribute.js canSkipTributes).
+    if (/^These Tokens cannot be Tributed for a Tribute Summon during the turn they are Special Summoned\.?$/i.test(s) && actions.effects.some((e) => e.steps.some((st) => st.noTributeSummonTurn))) return true;
+    if (/^Monsters cannot be destroyed by battle with this card\.?$/i.test(s)) return true;
+    if (/^A Fusion Summon of this card can only be done with the above Fusion Materials\.?$/i.test(s)) return true;
+    if (/^If you control an? "[^"]+"(?: or "[^"]+")? monster, you can Normal Summon this card without Tributing\.?$/i.test(s)) return true;
+    if (/^This card must attack if able\.?$/i.test(s)) return true;
+    if (/^Activate this card by choosing ATK or DEF; equip only to an? [A-Za-z-]+ monster\.?$/i.test(s)) return true;
+    if (/^This card is unaffected by the effects of "Hole" Normal Trap Cards\.?$/i.test(s)) return true;
+    if (/^\(This card is not treated as a "[^"]+" card\.\) Equip only to an? [A-Za-z-]+ monster\.?$/i.test(s)) return true;
+    if (/this card can attack your opponent's monsters a number of times equal to the number of Fusion Materials used for its Fusion Summon\.?$/i.test(s)) return true;
+    // How it is Summoned from the Extra Deck, with the card that can do it named (Amulet Dragon).
+    if (/^Must be Fusion Summoned with the above Fusion Materials or with "[^"]+"\.?$/i.test(s)) return true;
+    if (isRitualMonster(card) && /^(?:You must also|This monster can only be) /i.test(s) && (RITUAL_COST.test(s) || /^You must also Tribute monsters whose total Level Stars equal \d+ or more from the field or your hand\.?$/i.test(s) || /^This monster can only be Ritual Summoned with the Ritual Spell Card, "[^"]+"\.?$/i.test(s))) return true;
     // Lasting ATK/DEF changes of the card's own kind (shared/stat-rules.js).
     if (isStatRuleSentence(card, s) || isBattleRuleSentence(card, s)) return true;
     if (fieldRulesOf(piece).length || revivalOf(piece)) return true;
@@ -324,7 +347,7 @@ export function coverageOf(card) {
     // "You must pay 500 LP to declare an attack with this monster." (the Toons): attackCosts.
     if (/^(?:You must pay \d+ (?:LP|Life Points) to declare an attack with this (?:monster|card)|This (?:card|monster) requires a cost of \d+ of your own Life Points to attack)\.?$/i.test(s) && ownAttackCost(card)) return true;
     // Proto-Cyber Dragon, Harpie Dancer, The Lady in Wight: treatedAs (card-actions.js).
-    if (NAME_SENTENCE.test(s)) return true;
+    if (NAME_SENTENCE.test(s.replace(/^●\s*/, ''))) return true;
     // Tiras, Harpie's Pet Phantasmal Dragon: rulesOf and activeLastingRules check the material.
     if (/^This card's effects can only be applied\/resolved while it has Xyz Material\.?$/i.test(s)) return true;
     // Infinite Cards: the duel screen skips the hand size discard while it's face-up.
@@ -402,6 +425,8 @@ export function coverageOf(card) {
     const left = [...new Set(leftover.flatMap((t) => (kindsOf(t).length ? kindsOf(t) : ['Other'])))].filter((k) => k !== 'Summon condition');
     return { ...base, status: left.length ? 'partly' : 'applied', handled, left, leftText: leftover.filter((t) => !kindsOf(t).length || kindsOf(t).some((k) => k !== 'Summon condition')).map((t) => t.replace(/^⟨condition⟩ /, '')), reason: '' };
   }
+  // Every sentence is carried out by a check or a rule (Fusilier Dragon, Berserk Gorilla).
+  if (parts.length && !actions.effects.length && parts.every((s, i) => covered(s, i))) return { ...base, status: 'applied', handled: [...handled, 'Its rules are carried out by the duel'], left: [], reason: '' };
   const statText = parts.filter((s) => STAT.test(s));
   if (statText.length) {
     return { ...base, status: 'skipped', handled, left: [...new Set(parts.filter((s) => !STAT.test(s)).flatMap(kindsOf))], reason: reasonOf(statText.join(' ')) };

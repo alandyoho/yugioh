@@ -63,34 +63,6 @@ export default {
       note: null, from: ['graveyard'], limit: { hard: true, per: 'duel', index: 0 },
     }],
   },
-  'Number C107: Neo Galaxy-Eyes Tachyon Dragon': {
-    // "negate the effects of all other face-up cards currently on the field": the monsters and the
-    // Spells and Traps, until the end of this turn. "also your opponent cannot activate cards or
-    // effects on the field" is turn-locks.js's (read from the card's text). The gained effect: 3
-    // attacks (attackExtra 2), while it has "Number 107" as material (materialNeeds).
-    covers: [/^Once per turn: You can detach 1 Xyz Material from this card; until the end of this turn, negate the effects of all other face-up cards currently on the field, also your opponent cannot activate cards or effects on the field\.?$/i,
-      /^If this card has "Number 107: Galaxy-Eyes Tachyon Dragon" as an Xyz Material, it gains this effect\.?$/i, /^(?:● )?You can Tribute 2 monsters; this card can make up to 3 attacks on monsters during each Battle Phase this turn\.?$/i],
-    effects: [
-      {
-        text: 'Once per turn: You can detach 1 Xyz Material from this card; until the end of this turn, negate the effects of all other face-up cards on the field, also your opponent cannot activate cards or effects on the field.',
-        steps: [
-          { do: 'detach', n: 1, cost: true },
-          { do: 'negate', pick: { from: ['monsters'], side: 'either', filter: { other: true, faceUp: true, kind: 'monster' }, n: 1, all: true, upTo: false }, untilEndOfTurn: true },
-          { do: 'negate', pick: { from: ['spelltraps'], side: 'either', filter: { other: true, faceUp: true, kind: 'card' }, n: 1, all: true, upTo: false }, untilEndOfTurn: true },
-        ],
-        note: null, from: ['monsters'], limit: { per: 'turn', index: 0 },
-      },
-      {
-        text: 'If this card has "Number 107: Galaxy-Eyes Tachyon Dragon" as material: You can Tribute 2 monsters; this card can attack up to 3 times during each Battle Phase this turn.',
-        steps: [
-          { do: 'move', pick: { from: ['monsters'], side: 'mine', filter: { kind: 'monster' }, n: 2, all: false, upTo: false }, to: 'graveyard', cost: true, tribute: true },
-          { do: 'attackTwice', pick: { self: true, from: ['self'], side: 'mine', filter: {}, n: 1, all: false, upTo: false }, extraOfLast: true, extra: 2 },
-        ],
-        note: 'Only attacks on monsters: its third attack on your opponent directly is yours to skip',
-        from: ['monsters'], materialNeeds: { filter: { name: 'Number 107: Galaxy-Eyes Tachyon Dragon' }, text: 'Number 107: Galaxy-Eyes Tachyon Dragon' },
-      },
-    ],
-  },
   'Dawn of the Herald': {
     sample: "When \"Herald of Perfection\" is Ritual Summoned by this card's effect: You can banish this card from your Graveyard, then target 1 of the monsters in your Graveyard that was Tributed for that Ritual Summon; return that target to your hand.",
     // "When "Herald of Perfection" is Ritual Summoned by this card's effect": from the graveyard, on

@@ -32,6 +32,8 @@ const SELF = [
   { kind: 'equipMonster', test: new RegExp(`If this card would be destroyed${CAUSE}, destroy (?:that|the) (?:equipped monster|monster equipped to it(?: by its effect)?),? instead`, 'i') },
   // Sea Lancer: "If this face-up card on the field would be destroyed, you can destroy 1 of those cards, instead"
   { kind: 'equipMonster', test: /If this face-up card on the field would be destroyed, you can destroy 1 of those cards,? instead/i },
+  // Power Tool Dragon: "... while equipped with an Equip Spell Card(s), you can send 1 of those cards to the Graveyard instead".
+  { kind: 'equipSpell', test: /If this card would be destroyed while equipped with an Equip Spell Card(?:\(s\))?, you can send 1 of those cards to the (?:GY|Graveyard) instead/i },
   { kind: 'detach', test: new RegExp(`If this (?:face-up )?card(?: on the field)? would be destroyed${CAUSE}, you can detach 1 (?:Xyz )?material from this card,? instead`, 'i') },
   // Number C102: "you can detach 2 Xyz Materials from this card instead"; Number 102: "detach all of its Xyz Materials".
   { kind: 'detach', test: new RegExp(`If this (?:face-up )?card(?: on the field)? would be destroyed${CAUSE}, you can detach (2|3|all of its) (?:Xyz )?materials(?: from this card)?,? instead`, 'i'), n: (m) => (/all/i.test(m[1]) ? 'all' : Number(m[1])) },
@@ -124,7 +126,7 @@ export function substituteFor(boards, at, card, cause, ctx = {}) {
         // By zone too: copies of a card share its id.
         if (!exists(c) || !c.equippedTo || c.equippedTo.id !== card.id || (c.equippedTo.index != null && c.equippedTo.index !== at.index)) continue;
         // The monster equipped to Relinquished; an equip that saves its monster.
-        if ((own && own.kind === 'equipMonster' && works(own) && c.equipMonster) || (!c.set && works(equipSubstitute(c)))) return { kind: 'equip', board: name, index: i, card: c };
+        if ((own && own.kind === 'equipSpell' && works(own) && !c.set && c.race === 'Equip' && /Spell/.test(c.type || '')) || (own && own.kind === 'equipMonster' && works(own) && c.equipMonster) || (!c.set && works(equipSubstitute(c)))) return { kind: 'equip', board: name, index: i, card: c };
       }
     }
   }

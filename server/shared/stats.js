@@ -519,7 +519,7 @@ export function currentStats(room, board, index) {
     if (statRuleOf(src.card) && !src.card.negated) {
       const to = src.card.equippedTo;
       const got = statRuleChange(src.card, { room, m: monster, c: src.card, own: room[src.board], foe: room[otherBoard(src.board)], side: src.board === board ? 'yours' : 'theirs',
-        isSelf: src.zone === 'm1' && src.board === board && src.index === index, base: { atk: baseAtk, def: baseDef },
+        isSelf: src.zone === 'm1' && src.board === board && src.index === index, base: { atk: baseAtk, def: baseDef }, now: { atk: result.atk, def: result.def },
         equipped: !!to && to.board === board && to.index === index && (to.id === undefined || to.id === monster.id) });
       if (got) { result.atk += got.atk; result.def += got.def; result.changes.push({ name: src.card.name, atk: got.atk, def: got.def }); }
       continue;
@@ -677,7 +677,7 @@ export function battleStats(room, { attackerBoard, attackerIndex, defenderBoard,
       if (!rule) continue;
       for (const [role, foeRole, me, foe] of [['attacker', 'target', a, t], ['target', 'attacker', t, a]]) {
         if (!me) continue;
-        const got = rule.change({ me, foe, attacking: role === 'attacker', c: src.card, isSelf: isAt(role, src), foeIsC: !!foe && isAt(foeRole, src), equipped: equips(role, src), foeEquipped: !!foe && equips(foeRole, src), yours: at[role][0] === src.board,
+        const got = rule.change({ turn: live.duel && live.duel.turn, me, foe, attacking: role === 'attacker', c: src.card, isSelf: isAt(role, src), foeIsC: !!foe && isAt(foeRole, src), equipped: equips(role, src), foeEquipped: !!foe && equips(foeRole, src), yours: at[role][0] === src.board,
           theirField: MONSTER_SLOTS.map((i) => withCurrentStats(live, otherBoard(src.board), i)).filter((x) => x && x.exists && !x.set) });
         if (!got || (!got.atk && !got.def)) continue;
         out[role].atk = Math.max(0, num(out[role].atk) + got.atk);
@@ -687,6 +687,12 @@ export function battleStats(room, { attackerBoard, attackerIndex, defenderBoard,
     }
   };
   ownRules();
+  // Double or Nothing!: the target's ATK is doubled during the Damage Step of its second attack.
+  if (a.doubleAttackTurn && a.doubleAttackTurn === (live.duel && live.duel.turn)) {
+    const n = num(out.attacker.atk);
+    out.attacker.atk = n * 2;
+    out.attacker.battleChanges.push({ name: 'Double or Nothing!', atk: n, def: 0 });
+  }
   if (!t) return out;
   const before = { attacker: a, target: t };
   const roleOf = (board, index) => (board === attackerBoard && index === attackerIndex ? 'attacker' : board === defenderBoard && index === targetIndex ? 'target' : null);

@@ -74,6 +74,8 @@ const LIMITS = [
   [/Neither player can Tribute cards/, () => ({ kind: 'noSummonOf', how: ['tribute'], who: 'both', words: 'monsters by Tributing' })],
   [/You cannot Special Summon monsters from the Extra Deck/, () => ({ kind: 'noSummonOf', how: ['special'], who: 'own', fromExtra: true, words: 'monsters from the Extra Deck' })],
   [/You cannot Special Summon (?:any )?monsters, except ([A-Za-z]+)(?:-Type)? monsters/, (m) => ({ kind: 'summonOnly', how: ['special'], who: 'own', race: m[1], words: `${m[1]} monsters` })],
+  // Ra's Disciple: "You cannot Special Summon monsters, except by the effect of "Ra's Disciple"" (which only brings itself).
+  [/You cannot Special Summon monsters, except by the effect of "([^"]+)"/, (m) => ({ kind: 'noSummonOf', how: ['special'], who: 'own', exceptName: m[1], words: 'monsters' })],
   [/Neither player can activate a new Field Spell Card/, () => ({ kind: 'noActivate', who: 'both', field: true, words: 'a new Field Spell Card' })],
   [/Your opponent cannot activate Trap Cards during the Battle Phase/, () => ({ kind: 'noActivate', who: 'opponent', trap: true, battle: true, words: 'Trap Cards during the Battle Phase' })],
   [/Your opponent cannot activate Quick-Play Spell Cards/, () => ({ kind: 'noActivate', who: 'opponent', quickPlay: true, words: 'Quick-Play Spell Cards' })],
@@ -120,7 +122,7 @@ function limitProblem(limit, r, user, mineBoard, action, duel) {
   const fits = (c) => (!limit.attribute || c.attribute === limit.attribute)
     && (!limit.archetype || String(c.name || '').includes(limit.archetype))
     && (!limit.race || String(c.race || '').toLowerCase() === limit.race.toLowerCase());
-  const hit = (c) => (limit.attributes && limit.attributes.includes(c.attribute))
+  const hit = (c) => (limit.exceptName ? c.name !== limit.exceptName : false) || (limit.attributes && limit.attributes.includes(c.attribute))
     || (limit.atkAtLeast != null && (Number(c.atk) || 0) >= limit.atkAtLeast)
     || (limit.fusion && /Fusion/.test(c.type || ''))
     || (limit.effect && /Effect|Flip|Fusion|Synchro|Xyz|Ritual|Tuner/.test(c.type || '') && !/Normal Monster/.test(c.type || ''))

@@ -1,5 +1,5 @@
 import { countdownLabel } from './countdowns.js';
-import { lastingAttackProblems, lastingPiercing, lastingProtection } from './lasting-rules.js';
+import { lastingAttackProblems, lastingPiercing, lastingDirect, lastingProtection } from './lasting-rules.js';
 // Restrictions: what a card says can't (or can) happen, read from its text, and checks the duel
 // screen and the server use with them.
 //
@@ -558,6 +558,8 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
   const swords = fieldCards(theirs, mine, 'opponentMonstersCannotAttack')[0];
   if (swords) problems.push(`${swords.name} stops your monsters attacking.`);
   if (!target) {
+    // Number C107, Chimeratech Overdragon: their extra attacks are on monsters only.
+    if (((attacker.attackMonstersOnly && attacker.attackMonstersOnly === turn) || (!attacker.negated && MATERIAL_ATTACKS.test(String(attacker.desc || '')))) && duel && (duel.attacks || []).includes(attackerIndex)) problems.push(`${attacker.name} can only attack monsters after its first attack.`);
     if (r.cannotAttackDirectly) problems.push(`${attacker.name} can't attack directly.`);
     if (attacker.noDirectTurn === turn) problems.push(`${attacker.name} can't attack directly this turn.`);
   } else {
@@ -583,6 +585,7 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
 
 // May this monster attack directly although the opponent controls monsters? ctx: { own, other }.
 export const attacksDirectly = (attacker, ctx) => !!inPlay(attacker, ctx).canAttackDirectly
+  || !!(ctx && ctx.own && lastingDirect(attacker, [ctx.own, ctx.other]))
   // Dyson Sphere and the like: card.directTurn, the turn an effect let it attack directly.
   || !!(attacker && attacker.directTurn && (attacker.directTurn === true || !ctx || ctx.turn == null || attacker.directTurn === ctx.turn));
 
@@ -602,6 +605,7 @@ export const BEFORE_DAMAGE = /(?:^|\. |\n)(?:At the start of the Damage Step|Bef
 // Level 4 or higher monster" (Reese the Ice Mistress), "... with a DARK, EARTH, WATER, FIRE, or WIND
 // monster" (Five-Headed Dragon), "... with a monster that has the same ATK" (Kaiser Glider).
 export const SAFE_FROM = /(?:^|\.\s+|\n)(?:This card )?cannot be destroyed by battle with (?:a|an) (?:monster (?:that has|with) (\d+) or (more|less) ATK|monster that has the same ATK|Level (\d+) or (higher|lower) monster|((?:(?:DARK|LIGHT|EARTH|WATER|FIRE|WIND)(?:, | or |, or ))*(?:DARK|LIGHT|EARTH|WATER|FIRE|WIND)) monster)(?=\.|$|, also you take no battle damage from that battle)/i;
+export const SPARES_FOES = /(?:^|\.\s+|\n)Monsters cannot be destroyed by battle with this card\./i;
 // Consecrated Light: "..., also you take no battle damage from that battle."
 const noDamageFrom = (card, foe) => !!card && !card.negated && /, also you take no battle damage from that battle/i.test(String(card.desc || '')) && safeFrom(card, foe);
 function safeFrom(card, foe) {
@@ -646,9 +650,16 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
     if (rules.indestructibleByBattle) { r.notes.push(`${card.name} can't be destroyed by battle.`); return true; }
     if (card.battleProof && !card.negated) { r.notes.push(`${card.name} can't be destroyed by battle (${card.battleProof}).`); return true; }
     const p = card.protectedTurn;
+    if (card.protectedOnce && card.protectedOnce === turn && card.battleSavedTurn !== turn) {
+      saved.push({ side, id: card.id });
+      r.notes.push(`${card.name} isn't destroyed this once.`);
+      return true;
+    }
     if (p && p.battle && (p.turn === true || turn == null || p.turn === turn)) { r.notes.push(`${card.name} can't be destroyed by battle this turn.`); return true; }
     const foe = side === 'target' ? attacker : target;
     if (!card.negated && safeFrom(card, foe)) { r.notes.push(`${card.name} can't be destroyed by battle with ${foe.name}.`); return true; }
+    // Dragonecro Nethersoul Dragon: "Monsters cannot be destroyed by battle with this card."
+    if (foe && !foe.negated && !foe.set && SPARES_FOES.test(String(foe.desc || ''))) { r.notes.push(`${card.name} can't be destroyed by battle with ${foe.name}.`); return true; }
     const equip = equipSavesFromBattle(card, [attackerBoard, defenderBoard]);
     if (equip) { r.notes.push(`${card.name} can't be destroyed by battle (${equip.name}).`); return true; }
     const own = side === 'target' ? defenderBoard : attackerBoard;
@@ -812,12 +823,15 @@ export function canBeTargeted(card, { byOwner, board, other }) {
 // LV6) and face-up cards that shield monsters (Tyrant's Temper: "All face-up monsters on the field
 // that you own are unaffected by other Trap Cards"). own / other: the monster's controller's board
 // and the other one.
+export const HOLE_PROOF = /This card is unaffected by the effects of "Hole" Normal Trap Cards/i;
 export function isUnaffected(monster, { by, own, other }) {
   if (!faceUp(monster) || !by) return false;
   const kind = /Trap/.test(by.type || '') ? 'trap' : /Spell/.test(by.type || '') ? 'spell' : /Monster/.test(by.type || '') ? 'monster' : null;
   if (!kind) return false;
   // Forbidden Lance, Divine Dragon Knight Felgrand: unaffected by other cards this turn
   // (card.unaffectedTurn; the card that gave it still affects it). Dropped at the end of the turn.
+  // The Traptrix: "unaffected by the effects of "Hole" Normal Trap Cards".
+  if (kind === 'trap' && !monster.negated && by.race === 'Normal' && /\bHole\b/.test(by.name || '') && HOLE_PROOF.test(monster.desc || '')) return true;
   const shield = monster.unaffectedTurn;
   if (shield && shield.kinds && shield.kinds.includes(kind) && by.id !== shield.except) return true;
   // "by other card effects": not its own.
@@ -976,11 +990,14 @@ export function tributeBlock(card, use, summoning) {
 // attack during each Battle Phase" (Cyber Twin Dragon), and, with always: false left out, for
 // "If this attacking card destroys an opponent's monster by battle: It can make a second attack in
 // a row" (Black Luster Soldier - Envoy of the Beginning), which only the player can judge.
+export const MATERIAL_ATTACKS = /this card can attack your opponent's monsters a number of times equal to the number of Fusion Materials used for its Fusion Summon/i;
 export function attacksAllowed(slot, { always = false, turn = null } = {}) {
   const card = cardIn(slot);
   if (!card) return 1;
   // Daigusto Phoenix's target: twice this turn.
-  if (turn && card.attackTwiceTurn === turn) return 1 + (Number(card.attackExtra) || 1);
+  if (turn && card.attackTwiceTurn === turn) return 1 + (card.attackExtra != null ? Number(card.attackExtra) || 0 : 1);
+  // Chimeratech Overdragon: as many times as it had Fusion Materials.
+  if (!card.negated && MATERIAL_ATTACKS.test(String(card.desc || '')) && (card.materialsUsed || []).length) return card.materialsUsed.length;
   if (card.negated) return 1;
   const text = String(card.desc || '');
   if (/This card can make a second attack during each Battle Phase/i.test(text)) return 2;
@@ -1031,6 +1048,8 @@ export function otherMaterialProblems(materials, levelOf) {
     // Scrap Chimera: "all other Synchro Material Monsters must also be "Scrap" monsters".
     const all = String((m && m.desc) || '').match(/and all other Synchro Material Monsters must also be "([^"]+)" monsters/i);
     if (all && materials.some((o) => o !== m && !String((o && o.name) || '').includes(all[1]))) out.push(`With ${m.name}, all the materials must be "${all[1]}" monsters.`);
+    // Blackwing - Steam the Cloak, once its own effect brought it back (card.steamCloak).
+    if (m && m.steamCloak && materials.some((o) => o !== m && !String((o && o.name) || '').includes('Blackwing'))) out.push(`With ${m.name}, all the materials must be "Blackwing" monsters.`);
     const no = String((m && m.desc) || '').match(/The other Synchro Materials?(?:\(s\))? cannot be Level (\d+)/i);
     if (no && materials.some((o) => o !== m && levelOf(o) === Number(no[1]))) out.push(`With ${m.name}, the other materials can't be Level ${no[1]}.`);
   }

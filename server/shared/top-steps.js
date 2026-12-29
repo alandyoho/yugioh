@@ -1,0 +1,113 @@
+// Steps only a few cards use, carried out on the two boards (card-actions.js applyStep asks here
+// first). Each gets copies of the boards it may change, and returns what applyStep returns.
+//
+//   mark         { pick | self, set: { key: 'turn' | { plus: n } | value } }  a mark on a card, for
+//                a rule to read (Number 107's tachyonTurn, Gagaga Cowboy's cowboyTurn)
+//   clearCounters  every counter off the picked monsters (Blackwing Armor Master)
+//   stripMaterials every Xyz Material off the picked monsters (Neo Galaxy-Eyes Photon Dragon)
+//   fieldSpell   the picked Field Spell face-up in your Field Zone (Demise of the Land)
+//   placeSpell   the picked cards face-up in your Spell & Trap Zone (Destiny Board, the Crystal
+//                Beasts: crystal: true, a Continuous Spell while it's there)
+//   takeCard     the picked cards to your own hand, whoever owns them (Exchange)
+//   magicHats    2 Spells/Traps from your Deck and 1 monster of yours, face-down and shuffled
+const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
+const exists = (c) => !!(c && c.exists);
+const ROW = { monsters: 'm1', spelltraps: 'st' };
+const SLOTS = [1, 2, 3, 4, 5];
+const empty = () => ({ card: { defenseMode: false, exists: false } });
+export const TOP_STEPS = ['mark', 'soulExchange', 'clearCounters', 'stripMaterials', 'fieldSpell', 'placeSpell', 'takeCard', 'magicHats'];
+
+// Takes a picked card out of where it is; 'taken' ones (from the Deck) are already out.
+function takeOut(boards, p) {
+  if (p.zone === 'taken') return p.card;
+  const b = boards[p.side];
+  if (ROW[p.zone]) {
+    const here = cardIn(b[ROW[p.zone]][p.index]);
+    if (!exists(here) || here.id !== p.card.id) return null;
+    b[ROW[p.zone]][p.index] = empty();
+    return here;
+  }
+  const list = b[p.zone === 'banished' ? 'banishedZone' : p.zone] || [];
+  const i = list[p.index] && list[p.index].id === p.card.id ? p.index : list.findIndex((c) => c && c.id === p.card.id);
+  return i < 0 ? null : list.splice(i, 1)[0];
+}
+
+export function applyTopStep({ boards, step, picks = [], me, opponent, turn, self, leaving, random = Math.random }) {
+  const result = { toDeck: [], summoned: [], placed: [], moved: 0, full: false };
+  const done = () => ({ mine: boards.mine, theirs: boards.theirs, ...result });
+  const graveOf = (card, side) => boards[card.user === me ? 'mine' : card.user === opponent ? 'theirs' : side].graveyard;
+  // Soul Exchange: read by the duel screen's Tribute Summon (card.soulExchange: "player:turn").
+  if (step.do === 'soulExchange') step = { ...step, do: 'mark', set: { soulExchange: `${me}:${turn}` } };
+  if (step.do === 'mark') {
+    const at = step.pick ? picks : self && ROW[self.zone] ? [{ side: self.side || 'mine', zone: self.zone, index: self.index, card: { id: self.id } }] : [];
+    for (const p of at) {
+      const row = ROW[p.zone];
+      const here = row && cardIn(boards[p.side][row][p.index]);
+      if (!exists(here) || (p.card && p.card.id != null && here.id !== p.card.id)) continue;
+      const set = {};
+      for (const [k, v] of Object.entries(step.set)) set[k] = v === 'turn' ? turn || true : v && typeof v === 'object' && v.plus != null ? (turn || 0) + v.plus : v;
+      boards[p.side][row][p.index] = { ...here, ...set };
+      result.moved++;
+    }
+    return done();
+  }
+  if (step.do === 'clearCounters' || step.do === 'stripMaterials') {
+    for (const p of picks) {
+      const row = ROW[p.zone];
+      const here = row && cardIn(boards[p.side][row][p.index]);
+      if (!exists(here)) continue;
+      if (step.do === 'clearCounters') { result.moved += Number(here.counters) || 0; boards[p.side][row][p.index] = { ...here, counters: 0 }; continue; }
+      for (const mat of here.xyzMaterials || []) { graveOf(mat, p.side).push(leaving(mat)); result.moved++; }
+      boards[p.side][row][p.index] = { ...here, xyzMaterials: [] };
+    }
+    return done();
+  }
+  if (step.do === 'fieldSpell') {
+    const p = picks[0];
+    const card = p && takeOut(boards, p);
+    if (!card) return done();
+    const old = cardIn(boards.mine.st[6]);
+    if (exists(old)) graveOf(old, 'mine').push(leaving(old));
+    boards.mine.st[6] = { ...leaving(card), exists: true, set: false, user: card.user || me };
+    result.moved = 1;
+    return done();
+  }
+  if (step.do === 'placeSpell') {
+    for (const p of picks) {
+      const zone = SLOTS.find((i) => !exists(cardIn(boards.mine.st[i])));
+      if (!zone) { result.blocked = 'Your Spell & Trap Zones are full.'; break; }
+      const card = takeOut(boards, p);
+      if (!card) continue;
+      for (const mat of card.xyzMaterials || []) graveOf(mat, p.side).push(leaving(mat));
+      const { xyzMaterials, ...rest } = leaving(card);
+      boards.mine.st[zone] = { ...rest, exists: true, set: false, defensePosition: false, user: card.user || me, ...(step.crystal ? { crystal: true } : {}) };
+      result.moved++;
+    }
+    return done();
+  }
+  if (step.do === 'takeCard') {
+    for (const p of picks) {
+      const card = takeOut(boards, p);
+      if (!card) continue;
+      // Its owner is still the other player: it goes to their graveyard later (rules.js applyOwnerPiles).
+      boards.mine.hand.push({ ...leaving(card), user: card.user || (p.side === 'theirs' ? opponent : me), exchanged: true });
+      result.moved++;
+    }
+    return done();
+  }
+  if (step.do === 'magicHats') {
+    const own = picks.find((p) => p.zone === 'monsters');
+    const hats = picks.filter((p) => p !== own);
+    const monster = own && cardIn(boards.mine.m1[own.index]);
+    const free = SLOTS.filter((i) => i === (own && own.index) || !exists(cardIn(boards.mine.m1[i])));
+    if (!exists(monster) || free.length < hats.length + 1) { result.blocked = 'You need 2 more free Monster Zones.'; return done(); }
+    boards.mine.m1[own.index] = empty();
+    const cards = [{ ...monster, set: true, defensePosition: true, ...(monster.set ? {} : { setTurn: turn }) },
+      ...hats.map((p) => { const c = takeOut(boards, p); const was = { type: c.type, frameType: c.frameType, race: c.race, attribute: c.attribute, level: c.level, atk: c.atk, def: c.def };
+        return { ...leaving(c), trapMonster: was, type: 'Normal Monster', frameType: 'normal', atk: 0, def: 0, exists: true, set: true, defensePosition: true, user: c.user || me, specialSummoned: true, setTurn: turn, magicHat: true }; })];
+    const zones = [...free];
+    for (const c of cards) { const [z] = zones.splice(Math.floor(random() * zones.length), 1); boards.mine.m1[z] = c; result.moved++; }
+    return done();
+  }
+  return null;
+}

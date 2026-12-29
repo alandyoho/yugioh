@@ -62,3 +62,16 @@ export function requirementText(requirement) {
   const count = requirement.max == null ? `${requirement.min} or more` : String(requirement.min);
   return `${tuner} + ${count} non-Tuner${requirement.min === 1 && requirement.max === 1 ? '' : 's'}`;
 }
+
+// The sets of these monsters ([{ card, index }]) that Synchro Summon `card`, each with the monster
+// in zone `must` (Formula Synchron: "Synchro Summon using this card you control"): arrays of zones.
+export function synchroSets(card, monsters, must) {
+  const usable = monsters.filter((m) => m.card && !synchroMaterialProblem(m.card));
+  const out = [];
+  for (let bits = 1; bits < 1 << usable.length; bits++) {
+    const set = usable.filter((_, i) => bits & (1 << i));
+    if (must != null && !set.some((m) => m.index === must)) continue;
+    if (!synchroProblems(card, set.map((m) => m.card)).length) out.push(set.map((m) => m.index));
+  }
+  return out;
+}

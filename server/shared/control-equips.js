@@ -13,6 +13,8 @@ const exists = (c) => !!(c && c.exists);
 const emptySlot = () => ({ card: { defenseMode: false, exists: false } });
 const otherBoard = (b) => (b === 'hostBoard' ? 'guestBoard' : 'hostBoard');
 const TAKES = /\bTake control of the equipped monster\b/i;
+// Dark Necrofear: "While this card is equipped to a monster by this effect, take control of that monster."
+export const TAKES_BY_EFFECT = /While this card is equipped to a monster by this effect, take control of that monster/i;
 const GAIN = /During each of your opponent's Standby Phases: They gain (\d+) (?:LP|Life Points)/i;
 // Mask of the Accursed: "Once per turn, during your Standby Phase: Inflict 500 damage to the
 // controller of the equipped monster."
@@ -29,7 +31,7 @@ export function applyControlEquips(previous, next) {
     (out[board].st || []).forEach((slot, i) => {
       const spell = cardIn(slot);
       const to = exists(spell) && !spell.set && spell.equippedTo;
-      if (!to || !takesControlWhenEquipped(spell) || to.board === board) return;
+      if (!to || !(takesControlWhenEquipped(spell) || TAKES_BY_EFFECT.test(spell.desc || '')) || to.board === board) return;
       const monster = cardIn(out[to.board].m1 && out[to.board].m1[to.index]);
       if (!exists(monster) || (to.id != null && monster.id !== to.id)) return;
       const free = SLOTS.find((k) => !exists(cardIn(out[board].m1[k])));

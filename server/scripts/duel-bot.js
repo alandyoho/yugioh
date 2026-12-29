@@ -328,6 +328,12 @@ async function useSpecial(card, name, self) {
     if (!down) return;
     request.choice = { board: 'theirs', index: down.index };
   }
+  if (name === 'Nobleman of Extermination') {
+    const down = slotsOf(latest.hostBoard, 'st').find((x) => x.c.set);
+    if (!down) return;
+    request.choice = { board: 'theirs', index: down.index };
+  }
+  if (name === 'Artifact Durendal') return; // the bot keeps its materials
   if (name === 'Trishula, Dragon of the Ice Barrier') {
     request.hand = (latest.hostBoard.hand || []).length > 0;
     // Its strongest face-up monster, else a set Spell/Trap, else any monster.
@@ -449,6 +455,15 @@ async function answerChoice() {
     const picks = (p.options || []).map((o, i) => ({ i, w: worth1(cardAt(o)) })).sort((a, b) => a.w - b.w).slice(0, p.n || 1).map((x) => x.i);
     await patch({ 'duel.choiceAnswer': { at: p.at, by: BOT, picks } });
     log(`${p.name}: chose ${picks.length} card${picks.length === 1 ? '' : 's'}.`);
+    return;
+  }
+  // Your Painful Choice, Ordeal of a Traveler: any of the answers.
+  if (p.kind === 'option') {
+    if (answeredChoice === p.at) return;
+    answeredChoice = p.at;
+    const index = Math.floor(Math.random() * Math.max(1, (p.options || []).length));
+    await patch({ 'duel.choiceAnswer': { at: p.at, by: BOT, index } });
+    log(`${p.name}: chose ${(p.options || [])[index]}.`);
     return;
   }
   // Your Magician's Circle: the bot carries out its half with its own Deck.

@@ -137,6 +137,8 @@ export const ACTIVATION_RESPONSES = {
   'Crimson Fire': { kinds: ['spell', 'trap'], reflect: 2, opponentsOnly: true, judged: 'that would inflict damage to you, while you control "Red Dragon Archfiend"' },
   // "that Spell now targets the new target": the effect goes ahead on a target this player picks
   // (retarget: 'own' a monster of theirs, 'any' a card on the field, 'self' this card).
+  // (retarget 'becomes': the activated effect is now "Destroy 1 Spell/Trap Card your opponent controls").
+  'Artifact Durendal': { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 1, oncePerTurn: true, retarget: 'becomes', judged: 'that is a monster effect on the field, or a Normal Spell or Trap Card' },
   'Shift': { kinds: ['spell', 'trap'], opponentsOnly: true, retarget: 'own', judged: 'that targets exactly 1 monster you control and nothing else' },
   "Fairy's Hand Mirror": { kinds: ['spell'], opponentsOnly: true, retarget: 'any', judged: 'that targets exactly 1 monster on the field and nothing else' },
   'Cairngorgon, Antiluminescent Knight': { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 1, retarget: 'any', judged: 'that targets exactly 1 card on the field and nothing else' },
@@ -182,6 +184,7 @@ export function describeActivationResponse(entry) {
   if (entry.judged) parts.push(`(only ${entry.judged})`);
   if (entry.from === 'hand') parts.push('send this card to the graveyard');
   if (entry.detach) parts.push(`detach ${entry.detach} material${entry.detach === 1 ? '' : 's'}`);
+  if (entry.retarget === 'becomes') { parts.push('its effect becomes "Destroy 1 Spell/Trap Card your opponent controls"'); return parts.join(', '); }
   if (entry.retarget) { parts.push(entry.retarget === 'self' ? 'this card becomes its target' : 'you choose its new target'); return parts.join(', '); }
   if (entry.reflect) { parts.push(`your opponent takes ${entry.reflect === 2 ? 'twice ' : ''}the damage instead`); return parts.join(', '); }
   if (entry.banishIt || entry.toDeck || entry.toHand) { parts.push(`negate it and ${entry.banishIt ? 'banish' : entry.toDeck ? 'shuffle it into the Deck' : 'return it to the hand'}${entry.banishIt ? ' it' : ''}`); return parts.join(', '); }
@@ -216,6 +219,8 @@ function costsPayable(board, entry, card, pending) {
 export function findActivationResponses({ board, duel, pending, room }) {
   const out = [];
   if (!board || !pending) return out;
+  // Uria: "Neither player can activate Spell/Trap Cards in response": only monsters answer (pending.monstersOnly).
+  if (pending.monstersOnly) return findActivationResponses({ board: { ...board, st: [], hand: (board.hand || []).map((c) => (c && /Monster/.test(c.type || '') ? c : null)) }, duel, pending: { ...pending, monstersOnly: false }, room });
   for (const i of [1, 2, 3, 4, 5, 6]) {
     const card = cardIn((board.st || [])[i]);
     if (!exists(card) || !card.set || !/Trap|Spell/.test(card.type || '')) continue;
@@ -534,7 +539,8 @@ export function applyChainRule(previous, next) {
     boards[target.board] = r.targetBoard;
     if (entry.retarget) {
       if (i === 1) retarget = { by: link.by, name: link.response, id: link.id, where: entry.retarget };
-      events.push({ by: link.by, kind: 'retargeted', name: link.response, target: target.name });
+      events.push({ by: link.by, kind: entry.retarget === 'becomes' ? 'effectBecame' : 'retargeted', name: link.response, target: target.name });
+      if (entry.oncePerTurn) used.push({ by: link.by, key: `xyzResponse:${link.id}`, turn: next.duel.turn });
       continue;
     }
     negatedAt.add(target.at);
@@ -576,6 +582,8 @@ export function followUpEffect(x, card) {
   return effect && !read.left.length ? { ...effect, trigger: 'followUp', limit: undefined, noResponse: true, text: entry.then } : null;
 }
 
+// Artifact Durendal: what the answered effect does instead, for the player who activated it.
+export const BECOMES = { do: 'move', pick: { from: ['spelltraps'], side: 'theirs', filter: { kind: 'spelltrap' }, n: 1, all: false, upTo: false }, to: 'graveyard', destroy: true };
 // "Neither player can activate cards or effects in response to this card's activation" (Super
 // Polymerization): nobody is asked to respond.
 export const unanswerable = (card) => /Neither player can activate cards or effects in response to this card's (?:activation|effect's activation)/i.test(String((card && card.desc) || ''));

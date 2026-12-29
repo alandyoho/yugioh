@@ -87,6 +87,18 @@ const READERS = [
   [/^(.+?) cannot (?:declare an attack|declare attacks|attack)$/i, (m) => {
     const s = subject(m[1]); return s && { kind: 'noAttack', ...s };
   }],
+  // Lord of D.: "Neither player can target Dragon monsters on the field with card effects."
+  [/^Neither player can target (.+? monsters)( on the field)? with card effects$/i, (m) => {
+    const s = subject(`${m[1]}${m[2] || ''}`); return s && { kind: 'protect', ...s, untargetable: true, noEffectDestroy: false, byOpponent: false };
+  }],
+  // Atlantean Dragoons: "All Level 3 or lower Sea Serpent-Type monsters you control can attack your opponent directly."
+  [/^(All .+?) can attack your opponent directly$/i, (m) => { const s = subject(m[1]); return s && { kind: 'direct', ...s }; }],
+  // Wall of Revealing Light: the amount paid is kept on the card (card.paidLp).
+  [/^Monsters your opponent controls cannot attack if their ATK is less than or equal to the amount you paid$/i, () => ({ kind: 'noAttack', filter: {}, who: 'opponent', atkMaxOfPaid: true, words: 'monsters' })],
+  // Light of Intervention: the duel screen offers face-up Defense Position instead (noMonsterSet).
+  [/^If a Monster Card would be Set, it must be Normal Summoned in face-up Defense Position$/i, () => ({ kind: 'setsFaceUp', who: 'both' })],
+  // Geartown: "Both players can Normal Summon "Ancient Gear" monsters for 1 less Tribute."
+  [/^Both players can Normal Summon "([^"]+)" monsters for (\d) less Tribute$/i, (m) => ({ kind: 'fewerTributes', filter: { named: m[1] }, n: Number(m[2]), who: 'both' })],
   [/^(.+?),? cannot activate their effects$/i, (m) => {
     if (/^Monsters that are banished, as well as monsters in the (?:GY|Graveyard)$/i.test(m[1])) return { kind: 'noEffects', filter: {}, who: 'both', words: 'monsters in the GY or banished', zone: 'grave' };
     const s = subject(m[1]); return s && { kind: 'noEffects', ...s, zone: 'field' };
@@ -212,6 +224,7 @@ export function activeLastingRules(room) {
         const needs = /This card's effects can only be applied\/resolved while it has Xyz Material/i.test(c.desc || '');
         for (const r of lastingRulesOf(c)) {
           if ((r.whileMaterial || needs) && !(c.xyzMaterials || []).length) continue;
+          if (r.atkMaxOfPaid) { if (c.paidLp) out.push({ ...r, filter: { atkMax: Number(c.paidLp) }, words: `monsters with ${c.paidLp} or less ATK`, source: c, board }); continue; }
           if (r.declared) { const value = c.declared && c.declared[r.declared]; if (!value) continue; out.push({ ...r, filter: { ...r.filter, [r.declared]: value }, words: `${value} monsters`, source: c, board }); continue; }
           out.push({ ...r, source: c, board });
         }
@@ -307,6 +320,13 @@ export function lastingProtection(monster, boards, { byOpponent = false } = {}) 
   }
   return out;
 }
+
+// Atlantean Dragoons: may this monster attack directly because of a face-up card? boards: [its controller's, the other].
+export const lastingDirect = (monster, boards) => activeLastingRules(boards).some((r) => r.kind === 'direct' && reaches(r, monster, 0));
+// Geartown: how many fewer Tributes this monster needs. room: the room.
+export const fewerTributes = (room, card) => activeLastingRules(room).filter((r) => r.kind === 'fewerTributes' && matchesFilter(card, r.filter)).reduce((n, r) => n + r.n, 0);
+// Light of Intervention: monsters are Normal Summoned in face-up Defense Position instead of Set.
+export const setsFaceUp = (room) => activeLastingRules(room).some((r) => r.kind === 'setsFaceUp');
 
 // Does a lasting rule give this attacker piercing damage? boards: [attacker's, defender's].
 export function lastingPiercing(attacker, boards) {
