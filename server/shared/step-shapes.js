@@ -1,0 +1,246 @@
+// The shape of every effect step: which kinds there are, and what each may say. The readers
+// (card-actions.js), the per-card handlers and the steps themselves are plain objects, so a
+// misspelt setting or a Type written the wrong way ("Machine-Type") would otherwise just never
+// match anything. test/step-shapes.test.js checks every card and handler against this.
+//
+//   stepProblems(step) -> ['move.pick.filter: unknown "facUp"', ...] ([] when it's fine)
+//
+// Adding a step or a setting: add it here too, with its type ('string', 'number', 'boolean',
+// 'array', 'object', 'null', or several with | between them).
+import { ALL_TYPES, ALL_ATTRIBUTES, DECLARED } from './card-actions.js';
+
+// What any step may carry.
+const COMMON = {
+  pick: 'object', cost: 'boolean', ifRoll: 'array', say: 'string', ifDone: 'boolean', sameTarget: 'boolean',
+  coinWrong: 'boolean', per: 'object', n: 'number|string', kind: 'string',
+};
+
+export const STEPS = {
+  atEnd: { amount: 'number' },
+  attach: { attachSelf: 'boolean' },
+  attachThis: {},
+  attackDirect: {},
+  attackTwice: { monstersOnly: 'boolean', attacksOfMoved: 'boolean', extraOfLast: 'boolean' },
+  battleMod: { mod: 'string' },
+  blockZones: { side: 'string', rows: 'array', until: 'string', of: 'string', named: 'string' },
+  bonusNormal: {
+    name: 'string', except: 'string', optional: 'boolean', times: 'number', attribute: 'string',
+    many: 'boolean',
+  },
+  choose: { reveal: 'boolean', tie: 'boolean' },
+  clearCounters: {},
+  coin: { times: 'number', atLeast: 'number', wrong: 'boolean' },
+  comeBack: { when: 'string', position: 'string' },
+  copyCard: { atk: 'boolean' },
+  copyChosen: {},
+  counter: { shield: 'boolean' },
+  declare: { what: 'string', any: 'boolean' },
+  declareAny: {},
+  declareName: { where: 'string', otherwise: 'string' },
+  detach: { from: 'string' },
+  die: { unless: 'array', rolls: 'number' },
+  distribute: {},
+  draw: {
+    show: 'boolean', ifLastIs: 'object', countersOfLast: 'boolean', upToHand: 'number', coinRight: 'boolean',
+    drawOfSide: 'string', perLast: 'object', lpDiff: 'number',
+  },
+  drawTheirs: { drawOfSide: 'string', upToHand: 'number' },
+  endBattle: {},
+  equipHere: {},
+  equipSelf: { fromZones: 'array', union: 'boolean', optional: 'boolean' },
+  equipTo: { max1: 'boolean' },
+  excavateTop: { filter: 'object', rest: 'string' },
+  fieldSpell: {},
+  fusion: {
+    filter: 'object', materials: 'object', endPhase: 'string', powerBond: 'boolean', untargetable: 'boolean',
+  },
+  gain: { stat: 'string', totalOf: 'string' },
+  handTrap: { name: 'string' },
+  heroEmerges: {},
+  hold: {},
+  keepDeclared: { what: 'string' },
+  lasting: { text: 'string' },
+  later: {
+    at: 'string', whose: 'string', nth: 'number', self: 'boolean', thisTurn: 'boolean', doubleAtk: 'boolean',
+    damage: 'number', withSelf: 'boolean', gainPerMaterial: 'number',
+  },
+  level: {
+    set: 'number', levelOfLast: 'boolean', of: 'object', ofWords: 'string', by: 'number',
+    untilEndPhase: 'boolean', choose: 'number', perMoved: 'boolean', until: 'string',
+  },
+  lockBoth: { turns: 'array' },
+  lockOpponent: { when: 'string', level: 'number' },
+  lockSelf: {},
+  look: {},
+  lp: {
+    who: 'string', amount: 'number|string', equalTo: 'string', original: 'boolean', sign: 'number',
+    half: 'boolean', needsPick: 'boolean', lostAtk: 'number', ifLastIs: 'object', keep: 'number',
+    gainSelf: 'boolean', ofSelf: 'boolean', levelTimes: 'number', atkDiffOfLast: 'number',
+    highestOfLast: 'number', higherOfLast: 'number', become: 'number', ofDamage: 'number',
+    countersLeft: 'number', coinRight: 'boolean', ifTributed: 'object', ofAll: 'boolean', times: 'number',
+    chainTimes: 'number',
+  },
+  magicHats: {},
+  mark: { self: 'boolean', set: 'object' },
+  mill: { choose: 'boolean', to: 'string' },
+  millTheirs: { to: 'string' },
+  move: {
+    to: 'string', position: 'null|string', bond: 'boolean', tribute: 'boolean', noAttackThisTurn: 'boolean',
+    destroy: 'boolean', endPhase: 'string', control: 'boolean', whileFaceUp: 'boolean', top: 'boolean',
+    discard: 'boolean', banishOnLeave: 'boolean', zero: 'object', comesBack: 'object',
+    negateSummoned: 'boolean', untilEndPhase: 'boolean', directWhenTaken: 'boolean', toTheirs: 'boolean',
+    give: 'boolean', markOnSummon: 'object|string', onlyKind: 'string', bottom: 'boolean',
+    noSynchroMaterial: 'boolean', optional: 'boolean', levelPlusOfLast: 'boolean', faceDown: 'boolean',
+    sentMark: 'string', negated: 'boolean', ifLastIs: 'object', setFromLast: 'object', ifLink: 'array',
+    tiedTo: 'string', halveOnSummon: 'boolean|string', keepMoved: 'boolean', rankUp: 'object',
+    noDirectAttack: 'boolean', battleProof: 'boolean', endPhaseTurn: 'string', noAttack: 'boolean',
+    noTribute: 'boolean', backAtTheirEnd: 'boolean', attackOrSet: 'boolean', theirTribute: 'boolean',
+    onto: 'null|object', defenseOrSet: 'boolean', gainOnSummon: 'object', coinRight: 'boolean', returnAt: 'string',
+  },
+  myGuess: {},
+  nameAs: { name: 'string' },
+  needCounters: {},
+  negate: { untilEndOfTurn: 'boolean', tie: 'boolean', noAttack: 'boolean', turns: 'number' },
+  negateAttack: {},
+  noAttackTurn: { direct: 'boolean' },
+  noAttackWhile: { tie: 'boolean' },
+  orderTop: {},
+  payMultiple: { unit: 'number' },
+  peekHand: {},
+  placeSpell: { set: 'boolean', crystal: 'boolean' },
+  position: { to: 'string', noFlip: 'boolean', zero: 'object' },
+  protect: { battle: 'boolean', effects: 'boolean' },
+  redirectAttack: { direct: 'boolean', self: 'boolean' },
+  reequip: {},
+  remind: { text: 'string' },
+  returnControl: {},
+  revealPick: { chooser: 'string', rest: 'string', question: 'string' },
+  selfNoAttack: {},
+  shiftZone: {},
+  shuffleDeck: {},
+  skipDraw: { theirs: 'boolean' },
+  soulExchange: {},
+  special: { name: 'string' },
+  stats: {
+    atk: 'number', def: 'number', until: 'boolean|null|string', perMoved: 'boolean', rolled: 'boolean',
+    set: 'object', self: 'boolean', levelOfLast: 'boolean', equal: 'object', sumTributed: 'boolean',
+    perOwn: 'string', perLast: 'object', tie: 'boolean', paid: 'boolean', selfGainsLost: 'boolean',
+    rankSum: 'number', atkOfLastNow: 'boolean', ofDamage: 'object', atkDiffOfLast: 'number',
+    keepMoved: 'boolean', minMoved: 'number', twiceTributed: 'boolean', lastIsNot: 'object',
+    coinRight: 'boolean', sumAtk: 'object', lastIs: 'object',
+  },
+  stealMaterial: {},
+  stripMaterials: {},
+  summonMaterials: { optional: 'boolean' },
+  swap: {},
+  swapAtk: {},
+  swapAttacker: {},
+  swapControl: { withLast: 'boolean', noPosition: 'boolean' },
+  synchroNow: {},
+  takeCard: { set: 'object' },
+  theirChoiceOf: {},
+  theirGuess: {},
+  theirStep: { step: 'object', theyMay: 'boolean' },
+  toEndPhase: {},
+  token: {
+    side: 'string', token: 'object', position: 'null|string', statsOfLast: 'boolean', asMany: 'boolean',
+    endPhase: 'string', upToCount: 'object', noTributeSummon: 'boolean|object|string',
+    noTributeSummonTurn: 'boolean', noAttack: 'string', noSynchroMaterial: 'boolean', destroyDamage: 'number',
+    highestAtk: 'boolean', statsOfDamage: 'boolean', destroyDamageFoe: 'number',
+  },
+  trapMonster: { normal: 'boolean', defense: 'boolean', stats: 'object' },
+  turnLock: {
+    theirs: 'boolean', turns: 'array', race: 'string', extra: 'object', about: 'string', name: 'string',
+    coinRight: 'boolean', level: 'number',
+  },
+  unaffected: { kinds: 'array' },
+  uncounter: { from: 'string', named: 'string' },
+  unionEquip: {},
+  unionUnequip: {},
+  zoneDie: {},
+};
+
+// Which cards a step can be used on.
+const PICK = {
+  from: 'array', side: 'string', filter: 'object', n: 'number', all: 'boolean', upTo: 'boolean',
+  target: 'boolean', self: 'boolean', notSelf: 'boolean', battled: 'boolean', levelUpToBattled: 'boolean',
+  random: 'boolean', atLeastSelf: 'boolean', equipped: 'boolean', theirChoice: 'boolean',
+  attacker: 'boolean', levelOverLast: 'number', kindOfLast: 'boolean', minTotalLevel: 'number',
+  sameLevelAsLast: 'boolean', levelOfRemoved: 'boolean', look: 'boolean', battling: 'boolean',
+  key: 'string', onlyZeroAtk: 'boolean', differentNames: 'boolean', countOf: 'object', aboveSelf: 'boolean',
+  zeroAtkNow: 'boolean', atkMaxOfMine: 'boolean', atkPerMoved: 'number', attributeOfLast: 'boolean',
+  fillZones: 'boolean', listedByLast: 'boolean', levelUpToCounters: 'boolean', notNamesOfLast: 'boolean',
+  tributedFor: 'boolean', sameAtkAsLast: 'boolean', notNameOfLast: 'boolean', atkMaxDamage: 'boolean',
+  levelUpToLast: 'number', capSelf: 'object', weakerThanBattled: 'boolean', atkSumOf: 'string',
+  belowSelf: 'object', levelMaxOf: 'object', notLast: 'boolean', atkOfLast: 'boolean', inColumn: 'boolean',
+  levelMaxOfLast: 'boolean', totalLevel: 'object', countMark: 'string', highestRank: 'boolean',
+  levelsOfRoll: 'boolean', paid: 'boolean', capLast: 'object', sameName: 'boolean',
+  notNameOfBattled: 'boolean', nameOfLast: 'boolean', atkOfPlants: 'boolean', levelLastPlusSelf: 'boolean',
+  countLast: 'object', belowSelfNow: 'boolean', nonTunersUsed: 'boolean', defMaxOfSelf: 'boolean',
+  nameHasLast: 'boolean', levelOfBattled: 'boolean', countAt: 'object', atkBelowBattled: 'boolean',
+  nextMessage: 'boolean', equippedMonsters: 'boolean', sameAtk: 'boolean', differentRaces: 'boolean',
+  levelOfLast: 'boolean',
+};
+const FILTER = {
+  atkMax: 'number', kind: 'string', named: 'string', race: 'string', attribute: 'string', faceUp: 'boolean',
+  levelMax: 'number', names: 'array', frame: 'string', except: 'string', levelMin: 'number',
+  level: 'number', rankMax: 'number', notFrame: 'string', exactName: 'boolean', other: 'boolean',
+  faceDown: 'boolean', sub: 'string', defensePosition: 'boolean', anyOf: 'array', attackPosition: 'boolean',
+  specialSummoned: 'boolean', gained: 'boolean', notExchanged: 'boolean', equippedToSelf: 'boolean',
+  holdsCounter: 'string', trapOrSet: 'string', defMax: 'number', notAttribute: 'string',
+  cocoonMin: 'number', destroyedNow: 'boolean', usedAsMaterial: 'string', killedNow: 'boolean',
+  aCounter: 'boolean', levels: 'array', nameHas: 'string', extreme: 'object', defMin: 'number',
+  notAnyOf: 'array', effectMonster: 'boolean', notNames: 'array', exceptNamed: 'string', atkMin: 'number',
+  hasMaterial: 'boolean', defense: 'boolean', markedAs: 'string', battleLost: 'boolean|number',
+  killedBySelf: 'boolean', numbers: 'array', arrived: 'boolean', battledNow: 'boolean', rank: 'number',
+  nameOrMaterial: 'string', attackedTurn: 'boolean', hasCounters: 'boolean', notTuner: 'boolean',
+  noMaterial: 'boolean', normalSummonable: 'boolean', lists: 'string', notTaken: 'boolean',
+  rankMin: 'number', atkChanged: 'boolean', notRace: 'string',
+};
+
+const ZONES = ['monsters', 'spelltraps', 'hand', 'graveyard', 'banished', 'deck', 'extraDeck', 'self'];
+const VALUES = {
+  from: ZONES, side: ['mine', 'theirs', 'either'],
+  kind: ['monster', 'spell', 'trap', 'spelltrap', 'card', DECLARED],
+  race: [...ALL_TYPES, 'Divine-Beast', 'Equip', 'Field', 'Continuous', 'Quick-Play', 'Ritual', 'Counter', 'Normal', DECLARED],
+  attribute: [...ALL_ATTRIBUTES, 'DIVINE', DECLARED],
+};
+const MOVE_TO = ['field', 'spelltraps', 'hand', 'graveyard', 'banished', 'deck'];
+
+const typeOf = (v) => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v);
+
+function check(value, shape, path) {
+  return Object.entries(value).filter(([, v]) => v !== undefined).flatMap(([key, v]) => {
+    if (!Object.prototype.hasOwnProperty.call(shape, key)) return [`${path}: unknown "${key}"`];
+    return shape[key].split('|').includes(typeOf(v)) ? [] : [`${path}.${key}: ${typeOf(v)}, not ${shape[key]}`];
+  });
+}
+const oneOf = (value, allowed, path) => [value].flat()
+  .filter((v) => v !== undefined && !allowed.includes(v)).map((v) => `${path}: unknown value "${v}"`);
+
+function filterProblems(filter, path) {
+  return [
+    ...check(filter, FILTER, path),
+    ...['kind', 'race', 'attribute'].flatMap((k) => oneOf(filter[k], VALUES[k], `${path}.${k}`)),
+    ...['anyOf', 'notAnyOf'].flatMap((k) => (filter[k] || []).flatMap((f, i) => filterProblems(f, `${path}.${k}[${i}]`))),
+  ];
+}
+function pickProblems(pick, path) {
+  return [
+    ...check(pick, PICK, path),
+    ...['from', 'side'].flatMap((k) => oneOf(pick[k], VALUES[k], `${path}.${k}`)),
+    ...(pick.filter ? filterProblems(pick.filter, `${path}.filter`) : []),
+  ];
+}
+
+export function stepProblems(step, path = (step && step.do) || 'step') {
+  if (!step || typeof step !== 'object') return [`${path}: not a step`];
+  if (!Object.prototype.hasOwnProperty.call(STEPS, step.do)) return [`unknown step "${step.do}"`];
+  const { do: kind, ...rest } = step;
+  return [
+    ...check(rest, { ...COMMON, ...STEPS[kind] }, path),
+    ...(kind === 'move' ? oneOf(step.to, MOVE_TO, `${path}.to`) : []),
+    ...(step.pick ? pickProblems(step.pick, `${path}.pick`) : []),
+    ...(step.step ? stepProblems(step.step, `${path}.${step.step.do}`) : []),
+  ];
+}
