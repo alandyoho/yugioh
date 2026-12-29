@@ -6,6 +6,7 @@
 //     mine, theirs    the two players' stored Decks ({ mainDeck, extraDeck, ... }), changed in place
 //     request         { name, id, choice, toHand, order }
 //   Returns { result } (Big Eye without an order returns { result: { top } } and changes nothing).
+import { noteDrew } from '../shared/drew.js';
 import { SPECIAL_FLIPS, SPECIAL_CARDS, normalSummonable, namedMaterials, virusTributes, virusHits } from '../shared/special-flips.js';
 import { FIELD_ONLY, parseCount, countOf } from '../shared/card-actions.js';
 import { shuffle, DeckError } from './duelDecks.js';
@@ -90,7 +91,7 @@ function drawTheirs({ room, theirs, username, request }) {
   const tb = room[themBoard];
   room[themBoard] = { ...tb, hand: [...(tb.hand || []), ...drawn], deckCount: theirs.mainDeck.length };
   const text = drawn.length ? `${request.name}: ${them} drew ${drawn.length === 1 ? 'a card' : `${drawn.length} cards`}` : `${them}'s Deck is empty`;
-  room.duel = { ...(room.duel || {}), event: { by: username, kind: 'special', name: request.name, text } };
+  room.duel = noteDrew({ ...(room.duel || {}), event: { by: username, kind: 'special', name: request.name, text } }, them, drawn, 'effect');
   return { result: { drawn: drawn.length } };
 }
 // Declaring a card name: request { name, id, declared }.

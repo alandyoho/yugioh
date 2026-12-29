@@ -268,5 +268,5 @@ test('Number 62 halves its battle damage without Galaxy-Eyes Photon Dragon', () 
 });
 
 test('Every follow-up and retarget entry can be described and read', () => {
-  for (const [name, e] of Object.entries(ACTIVATION_RESPONSES)) if (e.then || e.retarget || e.reflect) assert.ok(name && (e.judged || e.material), name);
+  for (const [name, e] of Object.entries(ACTIVATION_RESPONSES)) if (e.then || e.retarget || e.reflect) assert.ok(name && (e.judged || e.material || e.normalOnly), name);
 });

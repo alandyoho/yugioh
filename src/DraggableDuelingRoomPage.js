@@ -15,7 +15,7 @@ import BattleDialog from "./DuelingRoomPageComponents/BattleDialog"
 import AttackResponse from "./DuelingRoomPageComponents/AttackResponse"
 import SummonResponse from "./DuelingRoomPageComponents/SummonResponse"
 import ActivationResponse from "./DuelingRoomPageComponents/ActivationResponse"
-import { findActivationResponses, payResponse, linkFor, activationKind, unanswerable, monstersOnlyAnswer, BECOMES, discardFits, chainEffects, tributeOptions, banishOptions } from "../server/shared/activation-responses"
+import { findActivationResponses, payResponse, linkFor, activationKind, unanswerable, monstersOnlyAnswer, BECAME, discardFits, chainEffects, tributeOptions, banishOptions } from "../server/shared/activation-responses"
 import BlockedZone from "./DuelingRoomPageComponents/BlockedZone"
 import { vacant, blockable, zoneWords, neighbours } from "../server/shared/blocked-zones.js"
 import { mustAttack } from "../server/shared/forced-attacks.js"
@@ -39,7 +39,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boostTargets, canBoost, battleStats } from "../server/shared/stats"
 import { findBattleTricks, useBattleTrick, damageStepOptions, battleEffectUsedWrite } from "../server/shared/battle-tricks"
 import DamageStepDialog from "./DuelingRoomPageComponents/DamageStepDialog"
-import { needsProblem, withCount, movedNone, tossFor, matchesFilter, withoutOne } from "../server/shared/card-actions"
+import { needsProblem, totalLevelProblem, totalLevelPossible, withCount, movedNone, tossFor, matchesFilter, withoutOne } from "../server/shared/card-actions"
 import { levelOf, ALL_TYPES, ALL_ATTRIBUTES, boardNeedsProblem, attackStepProblem, parseActions, isGemini, describeStep, sayStep, sayWords, candidates, unpaidTribute, tokenRoom, counterProblem, counterLoan, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, GIVE_UP_DRAW, banishCostProblem, lpChange, activationTimingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
 import { momentHolds } from "../server/shared/moments"
 import { findTriggers, damageTaken } from "../server/shared/triggers"
@@ -807,11 +807,19 @@ class DraggableDuelingRoomPage extends Component {
                     if (answer.negated) throw Object.assign(new Error(""), { quiet: true, negated: answer })
                     reflect = Number(answer.reflect) || 0
                     retarget = answer.retarget || null
+                    // They answered: go on from the boards as their answer left them (its card in the
+                    // graveyard, what it cost), not as they were before. The costs stay paid from here.
+                    if (answer.by) {
+                        mine = this.state[thisBoard]
+                        theirs = this.state[thatBoard]
+                        start.mine = mine
+                        start.theirs = theirs
+                    }
                     // Artifact Durendal: this effect becomes another one.
-                    if (retarget && retarget.where === "becomes") {
+                    if (retarget && BECAME[retarget.where]) {
+                        step = BECAME[retarget.where]
                         retarget = null
-                        steps.splice(stepIndex, steps.length, BECOMES)
-                        step = BECOMES
+                        steps.splice(stepIndex, steps.length, step)
                     }
                 }
                 // Gishki Diviner, Archfiend's Oath, Alsei, Mind Crush: declare a card name; the server
@@ -954,6 +962,24 @@ class DraggableDuelingRoomPage extends Component {
                     const cards = (theirs.hand || []).filter(Boolean)
                     if (!cards.length) throw stop("Your opponent has no cards in their hand.")
                     await this.askChoice(card.name, `The card is ${cards[Math.floor(Math.random() * cards.length)].name}.`, ["OK"])
+                    done.push(describeStep(step))
+                    continue
+                }
+                // Spellbook Organization: "Look at the top 3 cards of your Deck, then return them ... in any order".
+                if (step.do === "orderTop") {
+                    const seen = await this.deckOp("get", { order: "draw" })
+                    const left = [...((seen && seen.drawOrder) || [])].slice(0, step.n)
+                    if (!left.length) throw stop("Your Deck is empty.")
+                    const order = []
+                    while (left.length > 1) {
+                        const i = await this.askChoice(card.name, `The top of your Deck, in order: ${left.map(c => c.name).join(", ")}. Which one do you draw ${order.length ? "next" : "first"}?`, left.map(c => c.name))
+                        order.push(left.splice(left[i] ? i : 0, 1)[0])
+                    }
+                    order.push(left[0])
+                    for (const c of [...order].reverse()) {
+                        const r = await this.deckOp("take", { pile: "mainDeck", id: c.id })
+                        if (r.card) await this.deckOp("put", { pile: "mainDeck", card: r.card, position: "top" })
+                    }
                     done.push(describeStep(step))
                     continue
                 }
@@ -1153,7 +1179,7 @@ class DraggableDuelingRoomPage extends Component {
                     continue
                 }
                 // "..., and if you do, ...": only if the step before moved a card.
-                const prev = effect.steps[stepIndex - 1]
+                const prev = steps[stepIndex - 1]
                 if (step.ifDone && prev && (prev.do === "move" || prev.do === "token") && lastMoved === 0) break
                 // Dragon Shrine: "then, if that monster is a Dragon Normal Monster, you can ...".
                 if (step.ifLastIs && !(lastPicks[0] && lastPicks[0].card && matchesFilter(lastPicks[0].card, step.ifLastIs))) { lastMoved = 0; continue }
@@ -1365,6 +1391,22 @@ class DraggableDuelingRoomPage extends Component {
                     done.push(describeStep(step))
                     continue
                 }
+                // Spellbook of the Master: the effect of the Spell just chosen, as this card's.
+                if (step.do === "copyChosen") {
+                    const from = lastPicks[0] && lastPicks[0].card
+                    const copied = from ? parseActions({ ...from, negated: undefined }).effects.filter(e => (e.from || []).includes("spelltraps") && !e.trigger && !e.note) : []
+                    if (!copied.length) throw stop(`${from ? from.name : "That card"} has no effect the app can carry out for this card.`)
+                    let which = 0
+                    if (copied.length > 1) {
+                        which = await this.askChoice(card.name, `Use which effect of ${from.name}?`, copied.map(e => e.steps.map(st => describeStep(st)).join(", then ")))
+                        if (which == null || !copied[which]) throw stop(null)
+                    }
+                    const need = needsProblem(copied[which], this.state[this.state.thisBoard]) || boardNeedsProblem(copied[which], mine, theirs, card)
+                    if (need) throw stop(need)
+                    steps.splice(stepIndex + 1, 0, ...copied[which].steps)
+                    done.push(`Its effect becomes ${from.name}'s`)
+                    continue
+                }
                 if (step.do === "choose") {
                     const options = candidates({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step, self, source: card })
                     if (!options.length) throw stop(`There's nothing for "${describeStep(step)}".`)
@@ -1374,6 +1416,7 @@ class DraggableDuelingRoomPage extends Component {
                     const keys = step.pick.battled || step.pick.battling ? options.map(o => o.key) : await this.pickCards({ title: card.name, question: describeStep(step), options, n: many, upTo: false })
                     if (!keys) throw stop(null)
                     lastPicks = options.filter(o => keys.includes(o.key))
+                    if (step.pick.target) lastTargets = lastPicks
                     done.push(`${step.reveal ? "Reveal" : "Choose"} ${lastPicks.map(p => p.card.name).join(", ")}`)
                     continue
                 }
@@ -1611,6 +1654,7 @@ class DraggableDuelingRoomPage extends Component {
                     done.push(`${describeStep(step)} (nothing to choose)`)
                     continue
                 }
+                if (step.pick.totalLevel && !totalLevelPossible(step.pick.totalLevel, options.map(o => o.card))) throw stop(`No choice of cards has the total Level for "${describeStep(step)}".`)
                 let picks = options
                 // "that target" again (Forbidden Lance: "it loses 800 ATK, but is unaffected ..."): the
                 // same target pick as the step before means the card already chosen.
@@ -1642,6 +1686,9 @@ class DraggableDuelingRoomPage extends Component {
                     if (step.pick.sameName && new Set(picks.map(p => p.card.name)).size > 1) throw stop("The cards you choose must have the same name.")
                     // Machina Fortress: "whose total Levels equal 8 or more"; Tiger King: "with the same ATK".
                     if (step.pick.minTotalLevel && picks.reduce((n, p) => n + levelOf(p.card), 0) < step.pick.minTotalLevel) throw stop(`Their Levels must add up to ${step.pick.minTotalLevel} or more.`)
+                    // The Puppet Magic of Dark Ruler: "whose total Levels exactly equal the Level of the selected" monster.
+                    const levels = totalLevelProblem(step.pick.totalLevel, picks.map(p => p.card))
+                    if (levels) throw stop(levels)
                     if (step.pick.sameAtk && new Set(picks.map(p => Number(p.card.atk) || 0)).size > 1) throw stop("The monsters you choose must have the same ATK.")
                     // Destiny HERO - Dogma: "including at least 1 "Destiny HERO" monster".
                     if (step.pick.including && !picks.some(p => matchesFilter(p.card, step.pick.including))) throw stop(`At least 1 of them must be ${step.pick.includingWords}.`)
@@ -2721,7 +2768,7 @@ class DraggableDuelingRoomPage extends Component {
         const { duel, thisBoard, opponent } = this.state
         if (!duel || duel.result || !opponent || unanswerable(card)) return { negated: false }
         const at = Date.now()
-        const pending = { by: this.props.user.username, board: thisBoard, kind: activationKind(card), name: card.name, id: card.id, zone: self ? self.zone : null, index: self ? self.index : null, at, turn: duel.turn, ...(target ? { target } : {}), ...(monstersOnly ? { monstersOnly: true } : {}) }
+        const pending = { by: this.props.user.username, board: thisBoard, kind: activationKind(card), ...(/Spell/.test(card.type || "") && card.race === "Normal" ? { normal: true } : {}), name: card.name, id: card.id, zone: self ? self.zone : null, index: self ? self.index : null, at, turn: duel.turn, ...(target ? { target } : {}), ...(monstersOnly ? { monstersOnly: true } : {}) }
         try { await this.updateDuel({ "duel.pendingActivation": pending, "duel.activationAnswer": null }) } catch (e) { return { negated: false } }
         const answered = s => !!(s.duel && s.duel.activationAnswer && s.duel.activationAnswer.at === at)
         for (;;) {

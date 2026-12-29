@@ -179,7 +179,7 @@ async function negatedByYou(card, self, target) {
   if (!duel || duel.result || unanswerable(card)) return false;
   const at = Date.now();
   const zone = self && self.zone;
-  await api.update('rooms', HOST, { 'duel.pendingActivation': { by: BOT, board: 'guestBoard', kind: activationKind(card), name: card.name, id: card.id, zone, index: self ? self.index : null, at, turn: duel.turn, ...(target ? { target } : {}) }, 'duel.activationAnswer': null });
+  await api.update('rooms', HOST, { 'duel.pendingActivation': { by: BOT, board: 'guestBoard', kind: activationKind(card), ...(/Spell/.test(card.type || '') && card.race === 'Normal' ? { normal: true } : {}), name: card.name, id: card.id, zone, index: self ? self.index : null, at, turn: duel.turn, ...(target ? { target } : {}) }, 'duel.activationAnswer': null });
   let told = false;
   for (let i = 0; !roomGone && !over(); i++) {
     const top = latest.duel && latest.duel.pendingActivation;

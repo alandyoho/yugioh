@@ -50,7 +50,7 @@ import { parseStatEffects, parseTemporaryBoosts, parseBattleEffects } from '../s
 import { TRICKS, OWN_BATTLE_EFFECTS, ownBattleEffectOf } from '../shared/battle-tricks.js';
 import { RESPONSES, describeResponse } from '../shared/attack-responses.js';
 import { SUMMON_RESPONSES, describeSummonResponse } from '../shared/summon-responses.js';
-import { monstersOnlyAnswer, unanswerable, ACTIVATION_RESPONSES, describeActivationResponse } from '../shared/activation-responses.js';
+import { monstersOnlyAnswer, unanswerable, isResponseSentence, ACTIVATION_RESPONSES, describeActivationResponse } from '../shared/activation-responses.js';
 import { readActivationResponse, readSummonResponse } from '../shared/negation-reader.js';
 import { LOCKS } from '../shared/lockdown.js';
 import { isLastingSentence, lastingRulesOf, ownAttackCost } from '../shared/lasting-rules.js';
@@ -329,7 +329,7 @@ export function coverageOf(card) {
     // Rules of single cards the server carries out (shared/top-rules.js), and what the duel screen and the
     // checks do for a sentence: Berserk Gorilla leaving the Battle Phase, 7 Completed's choice as it is
     // equipped, the Traptrix and "Hole" Traps, Steam the Cloak's Synchro materials (its handler).
-    if (isTopRuleSentence(card, s) || isSimpleRuleSentence(card, s)) return true;
+    if (isTopRuleSentence(card, s) || isSimpleRuleSentence(card, s) || isResponseSentence(card, s)) return true;
     // Read elsewhere by what they say: responses (activation-responses.js monstersOnlyAnswer, unanswerable), the
     // Tribute Summon (src/utils/tribute.js, lasting-rules.js fewerTributes), attacks (restrictions.js), targeting
     // (card-actions.js candidates), upkeep (upkeep.js), position locks (rules.js), the Spirits' return.

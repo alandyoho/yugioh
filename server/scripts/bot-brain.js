@@ -12,7 +12,7 @@
 //     monster with 1500 or more ATK
 import { mustAttack } from '../shared/forced-attacks.js';
 import { vacant } from '../shared/blocked-zones.js';
-import { BECOMES } from '../shared/activation-responses.js';
+import { BECAME } from '../shared/activation-responses.js';
 import { laterIds } from '../shared/later.js';
 import { momentHolds } from '../shared/moments.js';
 import { currentStats } from '../shared/stats.js';
@@ -302,12 +302,12 @@ function pickFor(step, options) {
 // step can search for: { mainDeck, extraDeck }) up to date. Returns the boards after it,
 // the steps done (for the log) and how many cards it drew, or null when it can't be carried out.
 // answer: how the other player answered its activation ({ reflect, retarget }: activation-responses.js).
-const PHONE_STEPS = ['peekHand', 'myGuess', 'theirChoiceOf', 'zoneDie', 'shuffleDeck', 'blockZones', 'shiftZone', 'distribute', 'swapAttacker', 'declareAny', 'payMultiple', 'lockBoth', 'synchroNow', 'theirGuess', 'magicHats', 'turnLock', 'excavateTop', 'heroEmerges', 'reequip', 'soulExchange', 'copyCard'];
+const PHONE_STEPS = ['copyChosen', 'orderTop', 'peekHand', 'myGuess', 'theirChoiceOf', 'zoneDie', 'shuffleDeck', 'blockZones', 'shiftZone', 'distribute', 'swapAttacker', 'declareAny', 'payMultiple', 'lockBoth', 'synchroNow', 'theirGuess', 'magicHats', 'turnLock', 'excavateTop', 'heroEmerges', 'reequip', 'soulExchange', 'copyCard'];
 export async function runEffect({ card, effect, mine, theirs, self, me, opponent, io, decks = {}, turn, answer = null }) {
   const reflect = Number(answer && answer.reflect) || 0;
   let retarget = (answer && answer.retarget) || null;
   // Artifact Durendal: the effect becomes "Destroy 1 Spell/Trap Card your opponent controls" (its costs were paid).
-  if (retarget && retarget.where === 'becomes') { retarget = null; effect = { ...effect, steps: [...effect.steps.filter((st) => st.cost), BECOMES] }; }
+  if (retarget && BECAME[retarget.where]) { const became = BECAME[retarget.where]; retarget = null; effect = { ...effect, steps: [...effect.steps.filter((st) => st.cost), became] }; }
   let lastPicks = [];
   let paidPicks = [], summonedSelf = null; // as in the duel screen: cards paid as a cost; this card once it Summons itself
   let lastTargetPick = null;
@@ -367,7 +367,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       continue;
     }
     // Steps the bot doesn't plan for: it leaves those effects alone (and answers yours).
-    if (PHONE_STEPS.includes(step.do) || step.sameTarget || step.keepMoved || (step.do === 'fusion' && step.materials.withSelf) || (step.do === 'atEnd' && !['destroyLast', 'eclipse'].includes(step.kind)) || (step.pick && (step.pick.including || step.pick.minTotalLevel || step.pick.sameAtk || step.pick.nextMessage))) return null;
+    if (PHONE_STEPS.includes(step.do) || step.sameTarget || step.keepMoved || (step.do === 'fusion' && step.materials.withSelf) || (step.do === 'atEnd' && !['destroyLast', 'eclipse'].includes(step.kind)) || (step.pick && (step.pick.including || step.pick.minTotalLevel || step.pick.totalLevel || step.pick.sameAtk || step.pick.nextMessage))) return null;
     if (step.do === 'mill' && step.to === 'banished') return null;
     // Your half (The Shallow Grave, Exchange): you do it on your screen (io.theirStep), after what the bot
     // has done so far is on the board. In a plan, the best you could do from what's in sight.
