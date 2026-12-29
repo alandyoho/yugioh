@@ -837,7 +837,7 @@ class DraggableDuelingRoomPage extends Component {
                         if (!names.length) throw stop("Your Deck is empty.")
                         declaredName = await this.askName({ title: card.name, question: "Declare a card name. If the top card of your Deck has it, you add it to your hand.", names })
                     } else {
-                        declaredName = await this.askName({ title: card.name, question: `Declare a card name. If ${them} has it in their hand, they discard every copy; if not, you discard 1 card at random.`, search: this.searchNames })
+                        declaredName = await this.askName({ title: card.name, question: `Declare a card name. If ${them} has it in their hand, they discard every copy${step.otherwise === "nothing" ? "" : "; if not, you discard 1 card at random"}.`, search: this.searchNames })
                     }
                     if (!declaredName) throw stop("No card name was declared.")
                     const seen = (b) => JSON.stringify([(b.hand || []).length, (b.graveyard || []).length, b.deckCount])
@@ -1761,7 +1761,7 @@ class DraggableDuelingRoomPage extends Component {
                     const slot = st[self.index]
                     const here = slot && slot.card ? slot.card : slot
                     if (here && here.exists && sameCopy(here, card)) {
-                        st[self.index] = { ...here, equippedTo: { board: this.state.thisBoard, index: r.placed[0].index, id: r.placed[0].id, bond: true } }
+                        st[self.index] = { ...here, equippedTo: { board: this.state.thisBoard, index: r.placed[0].index, id: r.placed[0].id, ...uidOf(r.placed[0]), bond: true } }
                         r.mine = { ...r.mine, st }
                     }
                 }
@@ -2085,11 +2085,11 @@ class DraggableDuelingRoomPage extends Component {
                 while (i == null) i = await ask(card.name, `You excavated ${top.map(c => c.name).join(", ")}. Add 1 to your hand (the rest are shuffled back).`, top.map(c => c.name))
                 request.choice = top[i].id
             }
-            if (name === "Allure of Darkness") {
+            if (name === "Allure of Darkness" || name === "Common Charity") {
                 const first = await this.deckOp("special", request)
                 if (!first || !first.options) { if (first && first.text) Alert.alert(card.name, first.text); return }
                 let i = null
-                while (i == null) i = await ask(card.name, `You drew ${(first.drawn || []).map(c => c.name).join(" and ")}. Banish 1 DARK monster from your hand.`, first.options.map(c => c.name))
+                while (i == null) i = await ask(card.name, `You drew ${(first.drawn || []).map(c => c.name).join(" and ")}. Banish 1 ${name === "Common Charity" ? "Normal Monster" : "DARK monster"} from your hand.`, first.options.map(c => c.name))
                 request.step = "banish"
                 request.choice = first.options[i].id
             }

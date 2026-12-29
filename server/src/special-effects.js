@@ -103,6 +103,8 @@ function drawTheirs({ room, theirs, username, request }) {
 //   otherwise you discard 1 random card."
 export const DECLARE_TOP = /declare 1 card name; (?:excavate|reveal) the top card of your Deck, and if it is the declared card, add it to your hand\. Otherwise, (send it to the (?:GY|Graveyard)|return it to the top of the Deck)/i;
 export const DECLARE_HAND = /Declare 1 card name; if that card is in your opponent's hand, they must discard all copies of it, otherwise you discard 1 random card/i;
+// Great Phantom Thief: every copy of the declared card, and nothing if there is none.
+export const DECLARE_LOOK = /Declare 1 card name; look at your opponent's hand, and if you do, discard all cards with that name in their hand/i;
 const sameName = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 function declareName({ room, mine, username, request, random }) {
   const meBoard = room.host === username ? 'hostBoard' : 'guestBoard';
@@ -132,14 +134,16 @@ function declareName({ room, mine, username, request, random }) {
     room.duel = { ...(room.duel || {}), event: { by: username, kind: 'special', name: request.name, text } };
     return { result: { hit: !!(card && sameName(card.name, declared)), revealed: card ? card.name : null }, mine };
   }
-  if (DECLARE_HAND.test(String(source.desc || ''))) {
+  const looks = DECLARE_LOOK.test(String(source.desc || ''));
+  if (looks || DECLARE_HAND.test(String(source.desc || ''))) {
     const tb = room[themBoard] || {};
     const hits = (tb.hand || []).filter((c) => c && sameName(c.name, declared));
     let text;
     if (hits.length) {
       room[themBoard] = { ...tb, hand: (tb.hand || []).filter((c) => !hits.includes(c)), graveyard: [...(tb.graveyard || []), ...hits] };
       text = `${request.name}: ${username} declared "${declared}"; ${them} discarded ${hits.length === 1 ? 'it' : `${hits.length} copies`}`;
-    } else {
+    } else if (looks) text = `${request.name}: ${username} declared "${declared}", which wasn't in ${them}'s hand`;
+    else {
       const hand = [...(b.hand || [])].filter((c) => c && !sameCopy(c, source));
       const lost = hand.length ? hand[Math.floor(random() * hand.length)] : null;
       room[meBoard] = { ...b, hand: (b.hand || []).filter((c) => c !== lost), graveyard: [...(b.graveyard || []), ...(lost ? [lost] : [])] };
@@ -555,25 +559,27 @@ function applySpecialCard({ name, room, mine, sides, meBoard, username, them, re
     }
     return { text: said.join('; ') };
   }
-  if (name === 'Allure of Darkness') {
+  if (name === 'Allure of Darkness' || name === 'Common Charity') {
+    const fits = (c) => (name === 'Common Charity' ? /Normal/.test(c.type || '') && /Monster/.test(c.type || '') : /Monster/.test(c.type || '') && c.attribute === 'DARK');
+    const what = name === 'Common Charity' ? 'Normal Monster' : 'DARK monster';
     // Two requests: the draw (request.step absent), then the DARK monster to banish (request.choice).
     const pending = room.duel && room.duel.allure;
     if (request.step !== 'banish') {
       const drawn = deck.splice(0, 2);
       b.hand = [...(b.hand || []), ...drawn.map(fromDeck)];
-      const dark = b.hand.filter((c) => /Monster/.test(c.type || '') && c.attribute === 'DARK');
+      const dark = b.hand.filter(fits);
       if (!dark.length) {
         const sent = b.hand;
         b.graveyard = [...(b.graveyard || []), ...sent.map(offField)];
         b.hand = [];
-        return { text: `${username} drew ${drawn.length} cards, had no DARK monster, and sent their hand (${names(sent)}) to the graveyard` };
+        return { text: `${username} drew ${drawn.length} cards, had no ${what}, and sent their hand (${names(sent)}) to the graveyard` };
       }
       room.duel = { ...(room.duel || {}), allure: { by: username, id: source.id, turn } };
       return { ask: { drawn: drawn.map(fromDeck), options: dark } };
     }
     if (!pending || pending.by !== username) throw new DeckError(409, 'Draw first.');
-    const i = (b.hand || []).findIndex((c) => c.id === request.choice && /Monster/.test(c.type || '') && c.attribute === 'DARK');
-    if (i < 0) throw new DeckError(400, 'Choose a DARK monster in your hand.');
+    const i = (b.hand || []).findIndex((c) => c.id === request.choice && fits(c));
+    if (i < 0) throw new DeckError(400, `Choose a ${what} in your hand.`);
     const [gone] = b.hand.splice(i, 1);
     b.hand = [...b.hand];
     b.banishedZone = [...(b.banishedZone || []), offField(gone)];

@@ -7,7 +7,7 @@ export const some = (samples, effects, text) => ({ keepText: true, replaces: tru
 export const SELF = { self: true, from: ['monsters'], side: 'mine', filter: {}, n: 1, all: false };
 export const pick = (from, side, filter = {}, more = {}) => ({ from: [].concat(from), side, filter, n: 1, all: false, upTo: false, ...more });
 export const target = (side, filter = {}, more = {}) => pick('monsters', side, { faceUp: true, kind: 'monster', ...filter }, { target: true, ...more });
-export const all = (from, side, filter = {}) => pick(from, side, filter, { all: true });
+export const all = (from, side, filter = {}, more = {}) => pick(from, side, filter, { all: true, ...more });
 export const battled = (filter = { kind: 'monster' }) => ({ battled: true, from: ['monsters'], side: 'theirs', filter, n: 1, all: false, upTo: false });
 export const move = (p, to, more = {}) => ({ do: 'move', pick: p, to, ...more });
 export const summon = (p, position = null, more = {}) => move(p, 'field', { position, ...more });

@@ -10,7 +10,7 @@
 //                Beasts: crystal: true, a Continuous Spell while it's there)
 //   takeCard     the picked cards to your own hand, whoever owns them (Exchange)
 //   magicHats    2 Spells/Traps from your Deck and 1 monster of yours, face-down and shuffled
-import { sameCopy, copyKey, isIt } from './copies.js';
+import { sameCopy, copyKey, isIt, uidOf } from './copies.js';
 import { vacant } from './blocked-zones.js';
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
 const exists = (c) => !!(c && c.exists);
@@ -105,7 +105,7 @@ export function applyTopStep({ boards, step, picks = [], me, opponent, turn, sel
     const [equip, to] = [picks.find((p) => p.zone === 'spelltraps'), picks.find((p) => p.zone === 'monsters')];
     const here = equip && cardIn(boards[equip.side].st[equip.index]);
     if (!exists(here) || !to) return done();
-    boards[equip.side].st[equip.index] = { ...here, equippedTo: { ...(boardNames ? { board: boardNames[to.side] } : { board: here.equippedTo && here.equippedTo.board }), index: to.index, id: to.card.id } };
+    boards[equip.side].st[equip.index] = { ...here, equippedTo: { ...(boardNames ? { board: boardNames[to.side] } : { board: here.equippedTo && here.equippedTo.board }), index: to.index, id: to.card.id, ...uidOf(to.card) } };
     result.moved = 1;
     return done();
   }

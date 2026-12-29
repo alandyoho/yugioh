@@ -279,6 +279,8 @@ const OTHERS = [
   [/^your opponent draws for their normal draw in their Draw Phase, and any is a Spell\/Trap Card$/i, (m, x) => (drawnBy(x, 'theirs', (d) => d.how === 'normal', { kind: 'spelltrap' }) ? drawnBy(x, 'theirs') : null)],
   // Returned from the field to a hand.
   [/^a monster is returned from the field to (your|your opponent's) hand$/i, (m, x) => (x.f.added.some((a) => a.side === (/opponent/i.test(m[1]) ? 'theirs' : 'mine') && a.field && a.field.row === 'm1') ? true : null)],
+  // Ambulanceroid.
+  [/^a "([^"]+)" monster is added from your (?:GY|Graveyard) to your hand$/i, (m, x) => { const s = x.f.added.filter((a) => a.side === 'mine' && a.fromGrave && matchesFilter(a.card, { kind: 'monster', named: m[1] })); return s.length ? { cards: s.map((a) => copyKey(a.card)) } : null; }],
   [/^your Spirit monster returns to your hand$/i, (m, x) => (x.f.added.some((a) => a.side === 'mine' && a.field && a.field.row === 'm1' && /Spirit/.test(a.card.type || '')) ? true : null)],
   [/^your opponent draws a card\(s\), except during the Draw Phase$/i, (m, x) => drawnBy(x, 'theirs', (d) => d.phase !== 'draw')],
   [/^your opponent adds a card\(s\) from their Deck to their hand, including drawing$/i, (m, x) => drawnBy(x, 'theirs') || searchedBy(x, 'theirs')],
@@ -292,6 +294,13 @@ const OTHERS = [
     const from = /hand/.test(m[5] || '') ? 'hand' : /Extra/.test(m[5] || '') ? 'extraDeck' : null;
     const s = f && x.f.summons.find((y) => y.side === side && summonFits(y, how) && fits(y.card, f) && (!from || y.from === from) && !(y.side === 'mine' && y.index === x.index && x.zone === 'monsters'));
     return s ? about(s) : null;
+  }],
+  // Alien Kid: every monster of that Summon; D.D. Trap Hole: the one just Set, with no Spell or Trap Set beside it.
+  [/^monsters are Special Summoned to your opponent's side of the field$/i, (m, x) => { const s = x.f.summons.filter((y) => y.side === 'theirs' && y.how === 'special' && !y.card.set); return s.length ? { cards: s.map((y) => copyKey(y.card)) } : null; }],
+  [/^your opponent Sets exactly 1 monster and no other cards$/i, (m, x) => {
+    const s = x.f.summons.filter((y) => y.side === 'theirs' && y.how === 'set');
+    const sets = (b) => ((b && b.st) || []).map(on).filter((c) => c && c.set).length;
+    return s.length === 1 && sets(x.f.now.theirs) <= sets(x.f.was.theirs) ? { cards: [copyKey(s[0].card)] } : null;
   }],
   [/^your opponent Normal Summons or Sets a monster$/i, (m, x) => { const s = x.f.summons.find((y) => y.side === 'theirs' && ['normal', 'set'].includes(y.how)); return s ? about(s) : null; }],
   [/^you Tribute Summon a monster using 2 or more Tributes$/i, (m, x) => { const s = x.f.summons.find((y) => y.side === 'mine' && (y.card.tributes || []).length >= 2); return s ? about(s) : null; }],
@@ -363,6 +372,11 @@ const OTHERS = [
   // "when a Level 2 or lower monster you control destroys an opponent's monster by battle ..."
   [/^an? (.*?)monster you control destroys an opponent's monster by battle(?: and sends it to the (?:GY|graveyard))?$/i, (m, x) => { const f = filterOf(m[1]); const mon = f && monstersOf(x.f.now.mine).find((y) => !y.c.set && fits(y.c, f) && killedBy(x.f, y.c, y.index)); return mon ? { side: 'mine', zone: 'monsters', index: mon.index, card: mon.c } : null; }],
   [/^(?:you|your monster) (?:inflicts?|inflict) battle damage to your opponent$/i, (m, x) => (x.f.finished && x.f.finished.mine && x.f.lp.theirs < 0 ? true : null)],
+  // Freezing Beast, Burning Beast: the monster this card is equipped to did the damage.
+  [/^the equipped monster inflicts battle damage to your opponent$/i, (m, x) => {
+    const to = x.card.equippedTo, a = x.f.finished;
+    return to && a && x.f.lp.theirs < 0 && hasIt([a.attackerId, a.targetId], to) ? true : null;
+  }],
   [/^your opponent gains Life Points$/i, (m, x) => (x.f.lp.theirs > 0 ? true : null)],
   [/^you take damage$/i, (m, x) => (x.f.lp.mine < 0 && (x.f.finished || x.f.duel.turnPlayer !== x.f.me) ? true : null)],
   // Tragedy, and Raigeki-like changes.

@@ -10,7 +10,7 @@
 //     the board is clearly better for it afterwards (valueOf)
 //   - it doesn't look at your face-down cards: a face-down monster is attacked only by a
 //     monster with 1500 or more ATK
-import { sameCopy, copyKey, hasIt } from '../shared/copies.js';
+import { sameCopy, copyKey, hasIt, uidOf } from '../shared/copies.js';
 import { mustAttack } from '../shared/forced-attacks.js';
 import { vacant } from '../shared/blocked-zones.js';
 import { BECAME } from '../shared/activation-responses.js';
@@ -254,7 +254,7 @@ export function choosePassive({ mine, theirs, allowed = () => true }) {
     for (const to of places || []) {
       if (to && to.side !== 'mine') continue;
       const st = [...mine.st];
-      st[slot] = { ...card, exists: true, set: false, spent: true, ...(to ? { equippedTo: { board: 'guestBoard', index: to.index, id: to.card.id } } : {}) };
+      st[slot] = { ...card, exists: true, set: false, spent: true, ...(to ? { equippedTo: { board: 'guestBoard', index: to.index, id: to.card.id, ...uidOf(to.card) } } : {}) };
       // The hand card it was counts for nothing here: only what it changes on the field does.
       const gain = valueOf({ ...mine, hand: [...hand, {}], st }, theirs) - base;
       if (gain >= 300 && (!best || gain > best.gain)) best = { card, slot, gain, ...(to ? { equip: to } : {}) };

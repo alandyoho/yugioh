@@ -80,7 +80,9 @@ function sentencesOf(card) {
       const ch = line[i];
       cur += ch;
       if (ch === '"') quoted = !quoted;
-      if (!quoted && ch === '.' && (line[i + 1] === ' ' || i === line.length - 1)) {
+      // A bracketed note ends a sentence too: '(You do not use "Polymerization".) Cannot be destroyed by battle.'
+      const noteEnds = ch === ')' && line[i - 1] === '.' && /^(?: [A-Z●"(]|$)/.test(line.slice(i + 1, i + 3));
+      if (!quoted && ((ch === '.' && (line[i + 1] === ' ' || i === line.length - 1)) || noteEnds)) {
         out.push(cur);
         cur = '';
       }
@@ -162,10 +164,12 @@ const WORDINGS = [
   ['reflectBattleDamage', /^(?:Y|y)our opponent takes any battle damage you would have taken from battles involving this card(?: instead)?$/],
   // Relinquished (while it has a monster equipped), Number C96: the damage you take, your opponent takes too.
   ['echoBattleDamage', /^While equipped with that monster, any battle damage you take from battles involving this card inflicts equal effect damage to your opponent$/i, () => 'equipped'],
+  // Chthonian Soldier.
+  ['echoBattleDamage', /^When this card is destroyed by an opponent's attacking monster and sent to the Graveyard, the Battle Damage you took from this battle is also inflicted to your opponent$/i, () => 'destroyed'],
   ['echoBattleDamage', /^all battle damage you take from battles involving this card is also inflicted to your opponent$/i, () => 'always'],
   // Silent Swordsman LV5: only the opponent's.
   ['unaffectedByOpponent', /^(?:This card is )?unaffected by your opponent's (Spell|Trap|Spell\/Trap|card) effects$/i, (m) => (/card/i.test(m[1]) ? ['spell', 'trap', 'monster'] : kindsOf(m[1]))],
-  ['noBattleDamage', /^(?:You take no battle damage from (?:battles|attacks) involving this card|Battle damage to you from battles involving this card is 0|Any battle damage you take from battles involving this card becomes 0)$/i],
+  ['noBattleDamage', /^(?:You take no battle damage from (?:battles|attacks) involving this card|Battle damage to you from battles involving this card is 0|Any battle damage you take from battles involving this card becomes 0|Battle Damage to this card's controller from a battle involving this card becomes 0)$/i],
   ['cannotNormalSummon', /^(?:This (?:card|monster) )?(?:cannot|can't) be Normal Summoned(?:\/| or )Set$/i],
   ['cannotNormalSet', /^Requires \d+ Tributes? to Normal Summon \(cannot be Normal Set\)?$|^(?:This card )?cannot be Normal Set$/i],
   ['cannotSpecialSummon', /^(?:This card )?(?:cannot|can't) be Special Summoned$/i],
@@ -203,7 +207,7 @@ const WORDINGS = [
   // monster"); Quickdraw Synchron ("... of a monster that lists a "Synchron" Tuner as material").
   // Majestic Dragon, Blackwing - Breeze: "... of a "Majestic" monster" ({ archetype }); Torapart: "...
   // of a Warrior-Type Synchro Monster"; Blackwing - Vayu: "This face-up card on the field cannot ...".
-  ['noSynchroMaterial', /^(?:This (?:face-up )?card(?: on the field)? )?(?:Cannot|cannot|can't) be used as (?:a )?Synchro Material(?: Monster)?(?:, except for the Synchro Summon of (?:a|an) (?:([A-Za-z]+)(?:-Type)? (?:Synchro )?(?:monster|Monster)|"([^"]+)" (?:Synchro )?(?:monster|Monster)|monster that lists (?:a|an) "([^"]+)" Tuner as material))?$/i, (m) => (m[1] ? { race: m[1] } : m[2] ? { archetype: m[2] } : m[3] ? { listsTuner: m[3] } : true)],
+  ['noSynchroMaterial', /^(?:This (?:face-up )?card(?: on the field)? )?(?:Cannot|cannot|can't) be used as (?:a )?Synchro Material(?: Monster)?(?:, except for the Synchro Summon of (?:a|an) (?:([A-Za-z]+(?:-Warrior|-Beast)?)(?:-Type)? (?:Synchro )?(?:monster|Monster)|"([^"]+)" (?:Synchro )?(?:monster|Monster)|monster that lists (?:a|an) "([^"]+)" Tuner as material))?$/i, (m) => (m[1] ? { race: m[1] } : m[2] ? { archetype: m[2] } : m[3] ? { listsTuner: m[3] } : true)],
   // Gladiator Beast Tygerius: "This card cannot be used as a Fusion Material Monster."
   ['noFusionMaterial', /^(?:This card )?(?:Cannot|cannot|can't) be used as (?:a )?Fusion Material(?: Monster)?$/i, () => true],
   // The Dustons: "Cannot be used as a Fusion, Synchro, or Xyz Material for a Summon."
@@ -283,6 +287,10 @@ const SPECIAL = [
   [/^This card cannot be targeted by, and is unaffected by, Spell\/Trap effects and other Effect Monsters' effects$/i, 'untargetable', () => null, 'both'],
   // The Unhappy Girl: "... this card is not destroyed as a result of battle".
   [/^While this card is in face-up Attack Position on the field, this card is not destroyed as a result of battle$/i, 'indestructibleByBattle', () => ({ attack: true })],
+  // Giant Soldier of Steel.
+  [/^This card is unaffected by other monsters' effects$/i, 'unaffectedBy', () => null, ['monster']],
+  // Grave Ohja: "While there is a face-down Defense Position monster(s) on your side of the field, no player can select this card as an attack target."
+  [/^While there is a face-down Defense Position monster(?:\(s\))? on your side of the field, no player can select this card as an attack target$/i, 'cannotBeAttacked', () => ({ setMonster: true })],
   // Catnipped Kitty: "This card cannot be attacked if there is another Beast-Type monster on your side of the field."
   [/^This card cannot be attacked if there is another ([A-Za-z -]+?)(?:-Type)? monster on your side of the field$/i, 'cannotBeAttacked', (m) => ({ another: true, race: m[1] })],
   // Rocket Warrior: two rules for its attacks.
@@ -312,6 +320,7 @@ function conditionText(when) {
   if (when.defense) return 'while it is in face-up Defense Position';
   if (when.attack) return 'while it is in face-up Attack Position';
   if (when.anyMonster) return 'while you control a monster';
+  if (when.setMonster) return 'while you control a face-down monster';
   if (when.levelAtLeast) return `while you control a Level ${when.levelAtLeast} or higher monster`;
   if (when.raceElsewhere) return `while another ${when.raceElsewhere} monster is on the field`;
   if (when.fieldHas) return `while "${when.fieldHas}" is on the field`;
@@ -439,6 +448,7 @@ function holds(when, card, ctx) {
   if (when.attack) return faceUp(card) && !card.defensePosition;
   if (when.emptyColumn) { const i = ((own && own.m1) || []).findIndex((z) => { const c = cardIn(z); return c && c.exists && sameCopy(c, card); }); return i > 0 && !['m1', 'st'].some((row) => { const c = cardIn(((other && other[row]) || [])[6 - i]); return c && c.exists; }); }
   if (when.anyMonster) return monstersOf(own).length > 0;
+  if (when.setMonster) return monstersOf(own).some((c) => c.set);
   if (when.levelAtLeast) return monstersOf(own).some((c) => faceUp(c) && Number(c.levelNow ?? c.level) >= when.levelAtLeast);
   if (when.raceElsewhere) return [own, other].some((b) => monstersOf(b).some((c) => faceUp(c) && !sameCopy(c, card) && c.race === when.raceElsewhere));
   if (when.fieldHas) return [own, other].some((b) => faceUpCardsOf(b).some((c) => c.name === when.fieldHas));
@@ -578,7 +588,7 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
   if (noAttack) problems.push(noAttack.imposed ? `${noAttack.source || 'Your opponent\'s card'} stops you declaring an attack this turn.` : `You activated ${noAttack.source || 'a card'} this turn, so you can't declare an attack.`);
   // Attacking each opponent's monster once: after its first attack, only at a monster it hasn't
   // battled this turn (duel.battled), never directly.
-  if (r.attacksAllOnce && duel && (duel.attacks || []).includes(attackerIndex)) {
+  if ((r.attacksAllOnce || (cardIn(attacker) || {}).sweeps) && duel && (duel.attacks || []).includes(attackerIndex)) {
     if (!target) problems.push(`${attacker.name} can only attack your opponent's monsters after its first attack.`);
     else if (duel.battled && duel.battled.turn === turn && hasIt(duel.battled.uids || duel.battled.ids, attacker) && hasIt(duel.battled.uids || duel.battled.ids, target)) problems.push(`${attacker.name} has already attacked ${target.name} this turn.`);
   }
@@ -828,7 +838,7 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
   if (r.damageToDefender && prisonShields(defenderBoard)) { r.damageToDefender = 0; r.notes.push('Clock Tower Prison: no battle damage is taken.'); }
   if (r.damageToAttacker && prisonShields(attackerBoard)) { r.damageToAttacker = 0; r.notes.push('Clock Tower Prison: no battle damage is taken.'); }
   const holds = (board, card) => ((board && board.st) || []).map(cardIn).some((c) => c && c.exists && c.equipMonster && c.equippedTo && sameCopy(c.equippedTo, card));
-  const echo = (card, rules, board, n) => (card && n > 0 && rules.echoBattleDamage && (rules.echoBattleDamage === 'always' || holds(board, card)) ? n : 0);
+  const echo = (card, rules, board, n) => (card && n > 0 && rules.echoBattleDamage && (rules.echoBattleDamage === 'always' || (rules.echoBattleDamage === 'destroyed' ? card === target && r.targetDestroyed : holds(board, card))) ? n : 0);
   const toAttacker = echo(target, t, defenderBoard, r.damageToDefender), toDefender = echo(attacker, a, attackerBoard, r.damageToAttacker);
   if (toAttacker) { r.damageToAttacker = (r.damageToAttacker || 0) + toAttacker; r.notes.push(`${target.name}: the other player takes the same damage.`); }
   if (toDefender) { r.damageToDefender = (r.damageToDefender || 0) + toDefender; r.notes.push(`${attacker.name}: the other player takes the same damage.`); }
@@ -1116,7 +1126,7 @@ export function attacksAllowed(slot, { always = false, turn = null } = {}) {
   if (/This card can make a second attack during each Battle Phase/i.test(text)) return 2;
   // "can attack all monsters your opponent controls once each": up to one attack on each of them
   // (attackProblems keeps the rest to monsters it hasn't battled this turn).
-  if (/This card can attack all monsters your opponent controls,? once each/i.test(text)) return 5;
+  if (/This card can attack all monsters your opponent controls,? once each/i.test(text) || card.sweeps) return 5;
   if (!always && /If this attacking card destroys an opponent's monster by battle: It can make a second attack in a row/i.test(text)) return 2;
   return 1;
 }
