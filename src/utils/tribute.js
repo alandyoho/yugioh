@@ -54,6 +54,8 @@ const SKIPS_IF = /If you control an? "([^"]+)"(?: or "([^"]+)")? monster, you ca
 export const canSkipTributes = (card, board = null, other = null) => {
     const has = (b) => ((b || {}).m1 || []).map(s => (s && s.card ? s.card : s)).some(c => c && c.exists)
     if (board && other && SKIPS_ALONE.test((card && card.desc) || "")) return has(other) && !has(board)
+    // Swift Gaia: "If this is the only card in your hand, you can Normal Summon it without Tributing."
+    if (board && /If this is the only card in your hand, you can Normal Summon it without Tributing/i.test((card && card.desc) || "")) return (board.hand || []).filter(Boolean).length === 1
     const foes = SKIPS_FOES.exec((card && card.desc) || "")
     if (foes && board && other) return ((other || {}).m1 || []).map(s => (s && s.card ? s.card : s)).filter(c => c && c.exists).length >= Number(foes[1])
     if (board && SKIPS_EMPTY.test((card && card.desc) || "")) return !has(board)

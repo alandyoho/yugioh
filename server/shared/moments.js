@@ -116,6 +116,7 @@ const monstersOf = (b) => fieldCards(b).filter((y) => y.row === 'm1');
 const thisWay = (x) => { const a = arrived(x, ['special', 'normal']); return a && (x.card.byOwnEffect === x.f.turn || (a.how === 'normal' && (x.card.tributes || []).length >= 3)) ? a : null; };
 const SELF = [
   [/^(?:this card|it) is Normal Summoned or flipped face-up$/i, (m, x) => arrived(x, ['normal', 'flip'])],
+  [/^this face-up card on the field returns to the hand$/i, (m, x) => (x.zone === 'hand' && x.f.added.some((a) => a.side === 'mine' && a.index === x.index && a.card.id === x.card.id && a.field && !(a.field.c || {}).set) ? x : null)],
   [/^this card is Flip or Special Summoned$/i, (m, x) => arrived(x, ['flip', 'special'])],
   [/^(?:this card is )?(?:Special )?Summoned this way$|^you do(?:, after damage calculation)?$/i, (m, x) => (revivalOf(x.card) ? null : thisWay(x))],
   [/^this card is Special Summoned from the hand$/i, (m, x) => { const a = arrived(x, ['special']); return a && a.from === 'hand' ? a : null; }],

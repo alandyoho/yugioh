@@ -55,6 +55,12 @@ export const nextSpiritMessage = (board) => SPIRIT_MESSAGES.find((n) => !((board
 const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'Left Arm of the Forbidden One', 'Right Leg of the Forbidden One', 'Left Leg of the Forbidden One'];
 // The sentences each of these cards' rules stand for.
 const COVERS = {
+  'Dark Snake Syndrome': [/^During each of your Standby Phases: Inflict damage to both players/i, /^This damage begins at 200/i],
+  'Des Wombat': [/^Any damage to you from a card effect becomes 0/i],
+  'Spring of Rebirth': [/^Increase your Life Points by 500 points every time monsters return/i],
+  'Rainbow Life': [/^Until the end of this turn, whenever you would take damage you gain/i],
+  "Gravekeeper's Stele": [/^This effect cannot be negated by the effect of "Necrovalley"/i],
+  'Shadow-Imprisoning Mirror': [/^Negate all DARK monster effects activated/i], 'Light-Imprisoning Mirror': [/^Negate all LIGHT monster effects activated/i],
   'Savage Colosseum': [/^If a monster attacks, at the end of the Damage Step: Its controller gains/i, /^During each End Phase: Destroy all face-up Attack Position monsters/i],
   'All-Out Attacks': [/^If a monster\(s\) is Special Summoned while this card is face-up/i],
   '"A" Cell Incubator': [/^Each time an A-Counter\(s\) is removed/i],
@@ -174,6 +180,12 @@ export function topLockProblems(room, user, action) {
   if (card.name === 'Imperial Custom' && !onField && ['activate', 'set'].includes(action.kind) && fieldOf(room, board).some((x) => !x.c.set && x.c.name === card.name)) out.push('You can only control 1 "Imperial Custom".');
   // Destiny HERO - Disk Commander: not the turn it went to the graveyard.
   if (action.kind === 'special' && /Cannot be Special Summoned from the GY the turn this card was sent to the GY/i.test(card.desc || '') && card.left && card.left.to === 'graveyard' && card.left.turn === (room.duel || {}).turn) out.push(`${card.name} can't be Special Summoned from the graveyard the turn it was sent there.`);
+  // The Mirrors: DARK or LIGHT monsters' effects, on the field or in the graveyard.
+  if (action.kind === 'activate' && isMonster(card)) {
+    const mirror = upNamed(room, /Negate all (?:DARK|LIGHT) monster effects activated on the field or in the (?:GY|Graveyard)/i).find((x) => new RegExp(`Negate all ${card.attribute} monster`).test(x.c.desc));
+    const inHandNow = ((room[board] || {}).hand || []).some((c) => c && c.id === card.id) && !onField;
+    if (mirror && !inHandNow) out.push(`${mirror.c.name} negates the effects of ${card.attribute} monsters.`);
+  }
   // Kaiser Colosseum: no more monsters than its controller has.
   if (['normal', 'special', 'set'].includes(action.kind) && isMonster(card) && !onField) {
     for (const x of upNamed(room, 'Kaiser Colosseum').filter((y) => y.board !== board)) {
@@ -395,6 +407,19 @@ export function applyTopRules(previous, next, writer) {
       say(`${g.c.name} destroyed ${x.c.name}.`);
     }
   }
+  // Des Wombat: "Any damage to you from a card effect becomes 0."
+  if (writerBoard && !battle && lp(out[other(writerBoard)]) < lp(previous[other(writerBoard)]) && fieldOf(out, other(writerBoard)).some((x) => x.row === 'm1' && up(x.c) && x.c.name === 'Des Wombat')) {
+    const safe = other(writerBoard);
+    out = { ...out, [safe]: { ...out[safe], lifePoints: lp(previous[safe]) } };
+    say(`Des Wombat: ${userOf(out, safe)} takes no damage from the effect.`);
+  }
+  // Rainbow Life: the damage is gained instead.
+  for (const board of BOARDS) {
+    const n = lp(previous[board]) - lp(out[board]);
+    if (n <= 0 || !(battle || writerBoard === other(board)) || !(duel.locks || []).some((l) => l && l.kind === 'rainbowLife' && l.turn === turn && l.by === userOf(next, board))) continue;
+    out = { ...out, [board]: { ...out[board], lifePoints: lp(previous[board]) + n } };
+    say(`Rainbow Life: ${userOf(out, board)} gains ${n} LP instead of taking the damage.`);
+  }
   // Dragon Knight Draco-Equiste: the other player takes the damage their effect would do.
   if (writerBoard && !battle && lp(next[other(writerBoard)]) < lp(previous[other(writerBoard)])) {
     const safe = other(writerBoard), n = lp(previous[safe]) - lp(next[safe]);
@@ -539,6 +564,26 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
     if (!chosen && all(previous).some((x) => x.c.dispelledBy === m.c.id)) { out = toGrave(out, m, { destroyed: true }); say('Mask of Dispel was destroyed: the card it chose left the field.'); continue; }
     if (chosen && starts && duel.turnPlayer === userOf(out, m.board)) { out = damage(out, chosen.board, 500); say(`Mask of Dispel: ${userOf(out, chosen.board)} takes 500 damage.`); }
   }
+  // Dark Snake Syndrome: 200 to both players, doubled in each of its controller's Standby Phases after.
+  if (starts) for (const x of upNamed(out, 'Dark Snake Syndrome')) {
+    if (duel.turnPlayer !== userOf(out, x.board)) continue;
+    const n = 200 * 2 ** (Number(x.c.snakeTurns) || 0);
+    out = damage(damage(setSlot(out, x.board, 'st', x.index, { ...x.c, snakeTurns: (Number(x.c.snakeTurns) || 0) + 1 }), 'hostBoard', n), 'guestBoard', n);
+    say(`Dark Snake Syndrome: both players take ${n} damage.`);
+  }
+  // Hino-Kagu-Tsuchi: the hand goes as that player's turn begins, before they draw.
+  if (duel.turn !== was.turn) for (const l of (duel.locks || []).filter((x) => x && x.kind === 'discardHand' && x.turn === duel.turn && x.by === duel.turnPlayer)) {
+    const b = boardOf(out, l.by), hand = ((b && out[b].hand) || []).filter(Boolean);
+    if (!hand.length) continue;
+    for (const c of hand) { const home = ownerBoard(out, c, b); out = { ...out, [home]: { ...out[home], graveyard: [...(out[home].graveyard || []), off(c)] } }; }
+    out = { ...out, [b]: { ...out[b], hand: [] } };
+    say(`Hino-Kagu-Tsuchi: ${l.by} discarded their hand.`);
+  }
+  // Spring of Rebirth: 500 LP each time monsters return from the field to the hand.
+  for (const x of standing('Spring of Rebirth')) {
+    const back = BOARDS.some((b) => fieldOf(previous, b).some((y) => y.row === 'm1' && countId(fieldOf(out, 'hostBoard').concat(fieldOf(out, 'guestBoard')), y.c.id) < countId(all(previous), y.c.id) && BOARDS.some((h) => (ids(out[h].hand).get(y.c.id) || 0) > (ids(previous[h].hand).get(y.c.id) || 0))));
+    if (back) { out = heal(out, x.board, 500); say(`Spring of Rebirth: ${userOf(out, x.board)} gains 500 LP.`); }
+  }
   // All-Out Attacks: a monster just Special Summoned goes to Attack Position and must attack.
   if (standing('All-Out Attacks').length) for (const x of fresh) if (x.c.specialSummoned) { out = setSlot(out, x.board, 'm1', x.index, { ...on(out[x.board].m1[x.index]), defensePosition: false, mustAttackTurn: turn, mustAttackBy: 'All-Out Attacks' }); }
   // Savage Colosseum: 300 LP for an attack; those that didn't attack are destroyed in the End Phase.
@@ -640,6 +685,7 @@ function applyShared(previous, room, { starts, say }) {
     const home = ownerBoard(out, x.c, x.board);
     const { tiedTo, xyzMaterials, equippedTo, ...rest } = x.c;
     out = setSlot(out, x.board, x.row, x.index, empty());
+    if (tiedTo.to === 'destroy') { out = x.c.isToken ? out : { ...out, [home]: { ...out[home], graveyard: [...(out[home].graveyard || []), ...(xyzMaterials || []).map(off), { ...off(rest), destroyedTurn: turn }] } }; say(`${x.c.name} was destroyed: the card that Summoned it left the field.`); continue; }
     if (tiedTo.to === 'deck') out = { ...out, [home]: { ...out[home], returning: [...(out[home].returning || []), { pile: 'mainDeck', card: off(rest) }] } };
     else out = { ...out, [home]: { ...out[home], banishedZone: [...(out[home].banishedZone || []), off(rest)] } };
     say(`${x.c.name} was ${tiedTo.to === 'deck' ? 'shuffled into the Deck' : 'banished'}: the card that brought it back left the field.`);

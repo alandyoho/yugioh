@@ -358,6 +358,11 @@ export function coverageOf(card) {
     if (/^If Summoned this way, this card is destroyed during the End Phase\.?$/i.test(s) || /^You can Normal Summon this card without Tributing, but its original ATK\/DEF become halved\.?$/i.test(s)) return true;
     // Blind Destruction: the roll and what each face does, read as one effect (step.ifRoll).
     if (/^(?:Once per turn, during your Standby Phase: Roll a six-sided die|If the result is 1-5, destroy all monsters|If it is 6, destroy all Level 6 and higher)/i.test(s) && actions.effects.some((e) => e.steps.some((st) => st.ifRoll))) return true;
+    // The effect behind "If this card has "X" as an Xyz Material" asks for it (effect.materialNeeds).
+    if (/^If this card has "[^"]+" as an Xyz Material, it gains this effect\.?$/i.test(s) && actions.effects.some((e) => e.materialNeeds)) return true;
+    if (/^\(If attacked, this effect resolves after damage calculation\.?\)$/i.test(s) || /^If this card is used as Synchro Material, all other Synchro Materials must be "[^"]+" monsters\.?$/i.test(s) || /^This card can only be used to equip [A-Z][a-z-]+ monsters\.?$/i.test(s) || /^If this is the only card in your hand, you can Normal Summon it without Tributing\.?$/i.test(s)) return true;
+    // Destiny HERO - Doom Lord: the banished monster's return (a 'later' step).
+    if (/^The banished monster returns to the opponent's side of the field, in the same battle position, during your 2nd Standby Phase/i.test(s) && actions.effects.some((e) => e.steps.some((st) => st.do === 'later'))) return true;
     // Read in src/utils/tribute.js.
     if (/^If (?:your opponent controls \d+ or more|you control no) monsters, you can Normal Summon this card without Tributing\.?$/i.test(s) || /^You can Tribute Summon this card(?: in Attack Position)? by Tributing 1 (?:"[^"]+"|Tribute Summoned) monster\.?$/i.test(s)
       || /^(?:When Tribute Summoning|If you Tribute Summon) an? [A-Z]+ (?:Normal )?[Mm]onster, you can treat this 1 monster as 2 Tributes\.?$/i.test(s)) return true;

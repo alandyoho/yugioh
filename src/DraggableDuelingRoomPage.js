@@ -1093,6 +1093,28 @@ class DraggableDuelingRoomPage extends Component {
                     if (right) break
                     continue
                 }
+                // Ominous Fortunetelling: you call it; wrong stops here.
+                if (step.do === "myGuess") {
+                    const hand = (theirs.hand || []).filter(Boolean)
+                    if (!hand.length) throw stop("Your opponent has no cards in their hand.")
+                    const shown = hand[Math.floor(Math.random() * hand.length)], kinds = ["Monster", "Spell", "Trap"]
+                    const i = await this.askChoice(card.name, "Call the type of 1 random card in your opponent's hand:", kinds)
+                    if (i === null || i < 0) throw stop(null)
+                    const right = new RegExp(kinds[i]).test(shown.type || "")
+                    done.push(`${me} called ${kinds[i]}; the card was ${shown.name}, so they were ${right ? "right" : "wrong"}`)
+                    if (!right) break
+                    continue
+                }
+                // Rare Value: your opponent picks 1 of your cards; the next step is about it.
+                if (step.do === "theirChoiceOf") {
+                    const options = candidates({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step, self, source: card })
+                    if (!options.length) throw stop("There is nothing for them to choose.")
+                    const answer = options.length === 1 ? { index: 0 } : await this.askOpponentChoice({ kind: "option", n: 1, name: card.name, options: options.map(o => o.card.name), text: "Choose 1 of these cards" })
+                    lastPicks = [options[answer ? answer.index : 0] || options[0]]
+                    lastMoved = 1
+                    done.push(`${them} chose ${lastPicks[0].card.name}`)
+                    continue
+                }
                 // Magical Hats: 2 Spells/Traps from your Deck and a monster of yours.
                 if (step.do === "magicHats") {
                     const look = { mine, theirs, mainDeck: this.state.mainDeck, extraDeck: [], self, source: card }

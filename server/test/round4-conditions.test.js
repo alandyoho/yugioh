@@ -194,7 +194,7 @@ test('Declaring a Type: Tribe-Infecting Virus destroys the declared Type; an unu
   assert.deepEqual(e.steps.map((s) => s.do), ['move', 'declare', 'move']);
   assert.equal(A.withCount(e.steps[2], {}, [], 0, 'Zombie').pick.filter.race, 'Zombie');
   assert.match(A.describeStep(e.steps[2]), /of the declared Type/);
-  const hunter = { name: 'The Hunter with 7 Weapons', type: 'Effect Monster', race: 'Warrior', desc: 'When this card is Normal Summoned, declare 1 Type of monster. When battling that Type of monster, increase the ATK of this card by 1000 points during Damage Calculation.' };
+  const hunter = { name: 'Some Other Hunter', type: 'Effect Monster', race: 'Warrior', desc: 'When this card is Normal Summoned, declare 1 Type of monster. When battling that Type of monster, increase the ATK of this card by 1000 points during Damage Calculation.' };
   assert.equal(A.parseActions(hunter).effects.some((x) => x.steps.some((s) => s.do === 'declare')), false);
 });
 

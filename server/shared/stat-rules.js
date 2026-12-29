@@ -138,6 +138,11 @@ Object.assign(STAT_RULES, {
   'Germ Infection': { covers: [], change: ({ equipped, m, c }) => (equipped && m.race !== 'Machine' ? atk(-300 * (Number(c.germTurns) || 0)) : null) },
   'Blue-Eyes Shining Dragon': { covers: [/^Gains 300 ATK for each Dragon monster in your (?:GY|Graveyard)/i], change: ({ isSelf, own }) => (isSelf ? atk(300 * (own.graveyard || []).filter((x) => x && x.race === 'Dragon' && /Monster/.test(x.type || '')).length) : null) },
   'Elemental HERO Electrum': { covers: [/^This card gains 300 ATK for each monster your opponent controls that shares an Attribute/i], change: ({ isSelf, foe }) => (isSelf ? atk(300 * faceUps(foe).filter((x) => ['LIGHT', 'WIND', 'WATER', 'FIRE', 'EARTH'].includes(x.attribute)).length) : null) },
+  'Koitsu': { covers: [/^While equipped to a monster by this card's effect, increase the ATK/i], change: ({ equipped }) => (equipped ? atk(3000) : null) },
+  'Pitch-Dark Dragon': { covers: [/^While equipped to a monster by this card's effect, increase the ATK/i], change: ({ equipped }) => (equipped ? both(400) : null) },
+  'Kiryu': { covers: [/^While equipped to a monster by this card's effect, increase the ATK/i], change: ({ equipped }) => (equipped ? both(900) : null) },
+  'Dragonic Attack': { covers: [/^The equipped monster is treated as Dragon-Type and increases/i], change: ({ equipped }) => (equipped ? both(500) : null) },
+  'Winged Kuriboh LV9': { covers: [/^The ATK\/DEF of this card are each equal to the number of Spells in your opponent's/i], change: ({ isSelf, foe }) => (isSelf ? both(500 * (foe.graveyard || []).filter((x) => x && /Spell/.test(x.type || '')).length) : null) },
   'Sword Hunter': { covers: [/^(?:● )?The equipped monster gains 200 ATK/i], change: ({ isSelf, own, m }) => (isSelf ? atk(200 * backrow(own).filter((x) => x.equipMonster && x.equippedTo && x.equippedTo.id === m.id).length) : null) },
   'Vampire Vamp': { covers: [/^This card gains ATK equal to the combined original ATK of the monsters equipped to it by this effect/i],
     change: ({ isSelf, own, m }) => (isSelf ? atk(backrow(own).filter((x) => x.equipMonster && x.equippedTo && x.equippedTo.id === m.id).reduce((n, x) => n + Math.max(0, Number(x.atk) || 0), 0)) : null) },
@@ -159,6 +164,7 @@ export function statRuleChange(card, ctx) {
 //     whose effect it is; isSelf: me is c; foeIsC: foe is c; yours: me is on c's controller's field
 const zero = (m) => atk(-(Number(m.atk) || 0));
 export const BATTLE_RULES = {
+  'The Hunter with 7 Weapons': { covers: [], change: ({ isSelf, foe, c }) => (isSelf && foe && c.huntedRace && foe.race === c.huntedRace ? atk(1000) : null) },
   'Rampaging Rhynos': { covers: [/^If this card attacks the monster in its same column, this card gains 500 ATK/i], change: ({ isSelf, attacking, sameColumn }) => (isSelf && attacking && sameColumn ? atk(500) : null) },
   'Dash Warrior': { covers: [/^If this card attacks, it gains 1200 ATK during the Damage Step only/i], change: ({ isSelf, attacking }) => (isSelf && attacking ? atk(1200) : null) },
   'Etoile Cyber': { covers: [/^If this card attacks your opponent directly, it gains 500 ATK during the Damage Step only/i], change: ({ isSelf, attacking, foe }) => (isSelf && attacking && !foe ? atk(500) : null) },
