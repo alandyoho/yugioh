@@ -348,8 +348,10 @@ export function lastingProtection(monster, boards, { byOpponent = false } = {}) 
 export const lastingDirect = (monster, boards) => activeLastingRules(boards).some((r) => r.kind === 'direct' && reaches(r, monster, 0));
 // Geartown: how many fewer Tributes this monster needs. room: the room.
 // Evil HERO Malicious Edge: "If your opponent controls a monster, you can Tribute Summon this card face-up with 1 Tribute."
+// Majestic Mech - Goryu: always.
+const ALWAYS_ONE = /You can Tribute Summon this card with 1 Tribute\./i;
 const WITH_ONE = /If your opponent controls a monster, you can Tribute Summon this card(?: face-up)? with 1 Tribute/i;
-export const fewerTributes = (room, card, board = null) => (board && WITH_ONE.test((card && card.desc) || '') && ((room && room[board === 'hostBoard' ? 'guestBoard' : 'hostBoard'] && room[board === 'hostBoard' ? 'guestBoard' : 'hostBoard'].m1) || []).some((z) => { const c = cardIn(z); return c && c.exists; }) ? 1 : 0) + activeLastingRules(room).filter((r) => r.kind === 'fewerTributes' && matchesFilter(card, r.filter)).reduce((n, r) => n + r.n, 0);
+export const fewerTributes = (room, card, board = null) => (ALWAYS_ONE.test((card && card.desc) || '') ? 1 : 0) + (board && WITH_ONE.test((card && card.desc) || '') && ((room && room[board === 'hostBoard' ? 'guestBoard' : 'hostBoard'] && room[board === 'hostBoard' ? 'guestBoard' : 'hostBoard'].m1) || []).some((z) => { const c = cardIn(z); return c && c.exists; }) ? 1 : 0) + activeLastingRules(room).filter((r) => r.kind === 'fewerTributes' && matchesFilter(card, r.filter)).reduce((n, r) => n + r.n, 0);
 // Light of Intervention: monsters are Normal Summoned in face-up Defense Position instead of Set.
 export const setsFaceUp = (room) => activeLastingRules(room).some((r) => r.kind === 'setsFaceUp');
 

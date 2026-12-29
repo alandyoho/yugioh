@@ -350,7 +350,8 @@ export function matchesFilter(card, filter = {}) {
   // Fusion Recovery: "a monster ... that was used as material for a Fusion Summon" (card.usedAsMaterial).
   if (filter.usedAsMaterial && card.usedAsMaterial !== filter.usedAsMaterial) return false;
   const type = card.type || '';
-  const monster = /Monster/.test(type);
+  // A Token is a monster too (those made before 2026-12-29 only have "Token" as their type).
+  const monster = /Monster/.test(type) || !!card.isToken || /^Token/.test(type);
   if (filter.kind === 'monster' && !monster) return false;
   if (filter.kind === 'spell' && !/Spell/.test(type)) return false;
   if (filter.kind === 'trap' && !/Trap/.test(type)) return false;
@@ -3792,7 +3793,7 @@ function describeSimple(step) {
   if (step.do === 'position') return `Change ${which} ${from} to ${{ set: 'face-down Defense', defense: 'Defense', attack: 'Attack', flip: 'face-up' }[step.to]} Position`;
   if (step.control) return `Take control of ${which} ${from}${step.whileFaceUp ? ' while this card is face-up on the field' : ''}${step.noAttack ? `${step.untilEndPhase ? ' until the End Phase' : ''}, but it can't attack or be Tributed` : ''}`;
   if (step.to === 'hand') return step.pick.from.some((z) => z === 'monsters' || z === 'spelltraps') ? `Return ${which} ${from} to the hand` : `Add ${which} ${from} to your hand`;
-  if (step.to === 'field') return `Special Summon ${which} ${from}${step.toTheirs ? " to your opponent's field" : ''}${step.gainOnSummon && step.gainOnSummon.atk ? ` (it ${step.gainOnSummon.atk > 0 ? 'gains' : 'loses'} ${Math.abs(step.gainOnSummon.atk)} ATK)` : step.halveOnSummon ? ' (its ATK is halved)' : ''}${step.position ? ` in ${step.position === 'attack' ? 'Attack' : step.position === 'set' ? 'face-down Defense' : 'Defense'} Position` : ''}`;
+  if (step.to === 'field') return `Special Summon ${which} ${from}${step.toTheirs ? " to your opponent's field" : ''}${step.levelOnSummon ? ` (its Level goes up by ${step.levelOnSummon})` : ''}${step.gainOnSummon && step.gainOnSummon.atk ? ` (it ${step.gainOnSummon.atk > 0 ? 'gains' : 'loses'} ${Math.abs(step.gainOnSummon.atk)} ATK)` : step.halveOnSummon ? ' (its ATK is halved)' : ''}${step.position ? ` in ${step.position === 'attack' ? 'Attack' : step.position === 'set' ? 'face-down Defense' : 'Defense'} Position` : ''}`;
   if (step.to === 'banished') return `Banish ${which} ${from}`;
   if (step.to === 'deck' && step.top) return `Place ${which} ${from} on top of the Deck`;
   if (step.to === 'deck' && step.bottom) return `Place ${which} ${from} on the bottom of the Deck`;
@@ -4370,7 +4371,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
     free.slice(0, most).forEach((i) => {
       const t = step.token;
       boards[side].m1[i] = {
-        id: tokenId(turn, side, i), name: t.name, type: 'Token', frameType: 'token', isToken: true,
+        id: tokenId(turn, side, i), name: t.name, type: 'Token Monster', frameType: 'token', isToken: true,
         race: t.race, attribute: t.attribute, level: t.level, atk: t.atk, def: t.def, desc: t.desc || '',
         card_images: [{ image_url: '', image_url_small: '' }],
         exists: true, set: false, defensePosition: step.position === 'defense' || (!step.position && position === 'defense'),
@@ -4731,6 +4732,8 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       if (step.endPhase && turn) boards.mine.m1[zone] = { ...boards.mine.m1[zone], endPhaseGo: { kind: step.endPhase, turn: step.endPhaseTurn === 'yourNext' ? turn + 2 : turn } };
       // Rope of Life: "and if you do, it gains 800 ATK"; Celestial Transformation: "That monster's ATK is halved".
       if (step.gainOnSummon) boards.mine.m1[zone] = { ...boards.mine.m1[zone], gained: { ...step.gainOnSummon } };
+      // Geargiagear: "and increase their Levels by 1".
+      if (step.levelOnSummon) boards.mine.m1[zone] = { ...boards.mine.m1[zone], levelNow: levelOf(card) + step.levelOnSummon };
       // How it was Summoned, for effects that ask (shared/moments.js): by its own effect, or by which card's.
       { const src = self && (self.card || (self.name ? self : null)); const own = step.pick && step.pick.self;
         const was = picks.find((p) => p.card && sameCopy(p.card, card));
@@ -4839,7 +4842,9 @@ function pickNow(step, { mine, theirs, self, lastPicks }) {
   // Makiu: DEF up to the current ATK of the monster chosen before.
   if (p.defUpToLastAtk) {
     const all = liveMonsters(mine, theirs), one = before && all.find((m) => sameCopy(m.card, before));
-    extra.places = one ? all.filter((m) => !m.card.set && m.def <= one.atk).map((m) => `${m.side}:${m.index}`) : [];
+    // Burst Breath: the monster was Tributed, so its ATK as it was picked.
+    const most = one ? one.atk : before ? (Number(before.atk) || 0) + (Number(before.gained && before.gained.atk) || 0) : -1;
+    extra.places = before ? all.filter((m) => !m.card.set && m.def <= most).map((m) => `${m.side}:${m.index}`) : [];
   }
   // Over Destiny, Mind Trust: "less than or equal to half of that target's Level".
   if (p.levelHalfOfLast) { extra.levelMin = 1; extra.levelMax = before ? Math.floor(levelOf(before) / 2) || -1 : -1; }

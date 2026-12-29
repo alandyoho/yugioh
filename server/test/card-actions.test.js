@@ -389,7 +389,7 @@ test('Scapegoat and Ojama Trio Special Summon Tokens, only when there is room fo
   const ox = { id: 5053103, name: 'Battle Ox', type: 'Normal Monster', level: 4, atk: 1700, exists: true };
   const out = applyStep({ mine: board([ox]), theirs: board(), step, picks: [], me: 'kaiba', opponent: 'yugi', turn: 3 });
   const sheep = [2, 3, 4, 5].map((i) => out.mine.m1[i]);
-  assert.ok(sheep.every((c) => c.isToken && c.name === 'Sheep Token' && c.type === 'Token' && c.defensePosition && c.user === 'kaiba' && c.atk === 0 && c.level === 1));
+  assert.ok(sheep.every((c) => c.isToken && c.name === 'Sheep Token' && c.type === 'Token Monster' && c.defensePosition && c.user === 'kaiba' && c.atk === 0 && c.level === 1));
   assert.equal(new Set(sheep.map((c) => c.id)).size, 4, 'each Token has its own id');
   assert.equal(out.mine.m1[1].name, 'Battle Ox');
   assert.equal(tokenRoom({ mine: board([ox]), theirs: board(), steps: [step] }), null);
