@@ -493,7 +493,10 @@ async function answerChoice() {
   if (p.kind === 'option') {
     if (answeredChoice === p.at) return;
     answeredChoice = p.at;
-    const index = Math.floor(Math.random() * Math.max(1, (p.options || []).length));
+    // Stopping your effect ("Let it happen" is the last answer): with a reveal, or a payment it can spare.
+    const stops = (p.options || []).includes('Let it happen');
+    const spare = !/^Pay/.test((p.options || [])[0] || '') || (Number(latest.guestBoard.lifePoints) || 0) > 3000;
+    const index = stops ? (spare ? 0 : p.options.length - 1) : Math.floor(Math.random() * Math.max(1, (p.options || []).length));
     await patch({ 'duel.choiceAnswer': { at: p.at, by: BOT, index } });
     log(`${p.name}: chose ${(p.options || [])[index]}.`);
     return;

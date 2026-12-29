@@ -1421,6 +1421,36 @@ class DraggableDuelingRoomPage extends Component {
                     done.push(describeStep(step))
                     continue
                 }
+                // Number 44, Dark Scheme, Battle Break: your opponent can pay, discard or reveal a card to stop the rest.
+                if (step.do === "theyMayStop") {
+                    const fits = (theirs.hand || []).filter(c => c && matchesFilter(c, step.filter || { kind: "card" }))
+                    const able = step.act === "pay" ? (Number(theirs.lifePoints) || 0) > step.amount : fits.length > 0
+                    const ways = step.act === "pay" ? [`Pay ${step.amount} LP`] : step.act === "discard" ? ["Discard 1 card"] : fits.map(c => `Reveal ${c.name}`)
+                    const answer = able ? await this.askOpponentChoice({ kind: "option", n: 1, name: card.name, options: [...ways, "Let it happen"], text: "You can stop its effect" }) : null
+                    const way = answer && ways[answer.index]
+                    mine = this.roomNow()[this.state.thisBoard]
+                    theirs = this.roomNow()[this.state.thatBoard]
+                    if (!way) { done.push("Your opponent didn't stop it"); continue }
+                    if (step.act === "pay") {
+                        const r = applyStep({ mine, theirs, step: { do: "lp", who: "opponent", amount: -step.amount }, picks: [], me, opponent: them, turn: this.state.duel && this.state.duel.turn, self })
+                        await this.writeBoards(r.mine, r.theirs, { mine, theirs })
+                        mine = r.mine; theirs = r.theirs
+                    }
+                    // The discard goes next, and nothing after it.
+                    steps.splice(stepIndex + 1, steps.length, ...(step.act === "discard" ? [{ do: "move", pick: { from: ["hand"], side: "theirs", filter: { kind: "card" }, n: 1, all: false, upTo: false, theirChoice: true }, to: "graveyard", discard: true }] : []))
+                    done.push(`Your opponent stopped it (${way})`)
+                    continue
+                }
+                // Dark Coffin: your opponent chooses which of these happens.
+                if (step.do === "theyChoose") {
+                    const can = step.steps.map((s, i) => i).filter(i => candidates({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step: step.steps[i], self, source: card }).length)
+                    if (!can.length) { done.push("Nothing your opponent can do"); continue }
+                    const answer = can.length === 1 ? { index: 0 } : await this.askOpponentChoice({ kind: "option", n: 1, name: card.name, options: can.map(i => step.options[i]), text: "Choose which happens" })
+                    mine = this.roomNow()[this.state.thisBoard]
+                    theirs = this.roomNow()[this.state.thatBoard]
+                    steps.splice(stepIndex + 1, 0, step.steps[can[(answer && answer.index) || 0]])
+                    continue
+                }
                 // Spellbook of the Master: the effect of the Spell just chosen, as this card's.
                 if (step.do === "copyChosen") {
                     const from = lastPicks[0] && lastPicks[0].card
@@ -1443,7 +1473,7 @@ class DraggableDuelingRoomPage extends Component {
                     // High Priestess of Prophecy: "reveal 3 "Spellbook" Spells in your hand".
                     const many = step.reveal ? (step.pick.n || 1) : 1
                     if (options.length < many) throw stop(`You need ${many} cards for "${describeStep(step)}"; you have ${options.length}.`)
-                    const keys = step.pick.battled || step.pick.battling ? options.map(o => o.key) : await this.pickCards({ title: card.name, question: describeStep(step), options, n: many, upTo: false })
+                    const keys = step.pick.battled || step.pick.battling ? options.map(o => o.key) : await this.pickCards({ title: card.name, question: describeStep(step), options, n: step.pick.upTo ? step.pick.n : many, upTo: !!step.pick.upTo })
                     if (!keys) throw stop(null)
                     lastPicks = options.filter(o => keys.includes(o.key))
                     if (step.pick.target) lastTargets = lastPicks

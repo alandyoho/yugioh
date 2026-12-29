@@ -201,6 +201,9 @@ export function simpleAttackProblems(attacker, { mine, theirs, target, attackerI
   if (!attacker) return out;
   const now = (duel && duel.turn) ?? turn;
   if (attacker.harpieUntil && now != null && now <= attacker.harpieUntil) out.push(`Harpie Lady 3 stops ${attacker.name} attacking until turn ${attacker.harpieUntil} ends.`);
+  // Artifact Achilleshield: its opponent's attacks this turn.
+  const spared = target && !target.set && duel && (duel.locks || []).find((l) => l && l.kind === 'noAttackOn' && l.turn === duel.turn && l.by === duel.turnPlayer && has(target, l.named));
+  if (spared) out.push(`${spared.source || 'A card'}: "${spared.named}" monsters can't be attacked this turn.`);
   if (snowbound(attacker, [mine, theirs])) out.push("Snowdust Dragon: monsters with Ice Counters can't attack.");
   if (up(attacker) && attacker.name === 'Noble Knight Brothers') {
     const all = monstersOf(mine);
@@ -350,6 +353,8 @@ export function simpleLockProblems(room, user, action) {
   if (spellTrap && upOf(foe).some((c) => c.name === 'Naturia Bamboo Shoot' && c.tributeSummoned && (c.tributes || []).some((t) => String(t.name || '').includes('Naturia')))) out.push("Naturia Bamboo Shoot: you can't activate Spell or Trap Cards.");
   const traps = /Trap/.test(card.type || '') && !isMonster(card) && (duel.locks || []).find((l) => l && l.kind === 'noTraps' && l.turn === duel.turn && (l.both || l.by === user) && (!l.phase || l.phase === duel.phase) && (!l.race || l.race === card.race));
   if (traps) out.push(`${traps.source || 'A card'}: you can't activate ${traps.race ? `${traps.race} ` : ''}Trap Cards${traps.phase ? ' during this Battle Phase' : ' this turn'}.`);
+  const spells = spellTrap && /Spell/.test(card.type) && (duel.locks || []).find((l) => l && l.kind === 'noSpells' && l.turn === duel.turn && l.by === user);
+  if (spells) out.push(`${spells.source || 'A card'}: you can't activate Spell Cards this turn.`);
   if (/Trap/.test(card.type || '') && !isMonster(card) && everyone.some((c) => c.name === 'Photon Cerberus' && c.summonedTurn === duel.turn && !c.specialSummoned)) out.push('Photon Cerberus was Normal Summoned this turn: neither player can activate Trap Cards.');
   if (isMonster(card) && action.effect && action.effect.trigger === 'flip' && BOARDS.some((b) => upOf(room[b]).some((c) => c.name === 'Royal Command'))) out.push("Royal Command: Flip monsters' effects can't be activated.");
   if (isMonster(card) && action.effect && action.effect.trigger === 'flip' && BOARDS.some((b) => upOf(room[b]).some((c) => c.name === 'Fiend Skull Dragon'))) out.push("Fiend Skull Dragon negates Flip monsters' effects.");

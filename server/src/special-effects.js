@@ -72,7 +72,7 @@ function millTheirs({ room, theirs, username, request }) {
 // request { name, id, draw: n }, checked like millTheirs.
 // (Heavy Slump: "They shuffle their entire hand into the Deck, then draw 2 cards".)
 // (Psi-Impulse: "Then, they draw 3 cards"; Kuraz: "each player can draw 1 card for each of the cards they controlled".)
-export const DRAW_THEIRS = /\b(?:your opponent|each player|both players|they|they shuffle their entire hand into the Deck, then)(?: can)? draws? (\d+|an?|one|two|three) cards?( for each)?/gi;
+export const DRAW_THEIRS = /\b(?:your opponent|each player|both players(?: discard \d+ cards?, then)?|they|they shuffle their entire hand into the Deck, then)(?: can)? draws? (\d+|an?|one|two|three) cards?( for each)?/gi;
 // The most cards this text lets the other player draw ("for each": as many as 5 times that).
 // (Photon Leo, Disturbance Strategy, Mind Wipe: "shuffle their entire hand into the Deck, then they draw the same number of cards".)
 const RELOADS = /\b(?:opponent (?:shuffles?|adds?) their (?:entire )?hand (?:in)?to the Deck\b[^.]*?draws? the same number of cards)/i;

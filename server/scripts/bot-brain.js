@@ -303,7 +303,7 @@ function pickFor(step, options) {
 // step can search for: { mainDeck, extraDeck }) up to date. Returns the boards after it,
 // the steps done (for the log) and how many cards it drew, or null when it can't be carried out.
 // answer: how the other player answered its activation ({ reflect, retarget }: activation-responses.js).
-const PHONE_STEPS = ['copyChosen', 'orderTop', 'lookTop', 'peekHand', 'myGuess', 'theirChoiceOf', 'zoneDie', 'shuffleDeck', 'blockZones', 'shiftZone', 'distribute', 'swapAttacker', 'declareAny', 'payMultiple', 'lockBoth', 'synchroNow', 'theirGuess', 'magicHats', 'turnLock', 'excavateTop', 'heroEmerges', 'reequip', 'soulExchange', 'copyCard'];
+const PHONE_STEPS = ['theyChoose', 'copyChosen', 'orderTop', 'lookTop', 'peekHand', 'myGuess', 'theirChoiceOf', 'zoneDie', 'shuffleDeck', 'blockZones', 'shiftZone', 'distribute', 'swapAttacker', 'declareAny', 'payMultiple', 'lockBoth', 'synchroNow', 'theirGuess', 'magicHats', 'turnLock', 'excavateTop', 'heroEmerges', 'reequip', 'soulExchange', 'copyCard'];
 export async function runEffect({ card, effect, mine, theirs, self, me, opponent, io, decks = {}, turn, answer = null }) {
   const reflect = Number(answer && answer.reflect) || 0;
   let retarget = (answer && answer.retarget) || null;
@@ -372,6 +372,21 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     if (step.do === 'mill' && step.to === 'banished') return null;
     // Your half (The Shallow Grave, Exchange): you do it on your screen (io.theirStep), after what the bot
     // has done so far is on the board. In a plan, the best you could do from what's in sight.
+    // Your opponent can pay, discard or reveal a card to stop the rest (Dark Scheme, Battle Break).
+    if (step.do === 'theyMayStop') {
+      const fits = (theirs.hand || []).filter((c) => c && matchesFilter(c, step.filter || { kind: 'card' }));
+      const able = step.act === 'pay' ? (Number(theirs.lifePoints) || 0) > step.amount : fits.length > 0;
+      const ways = step.act === 'pay' ? [`Pay ${step.amount} LP`] : step.act === 'discard' ? ['Discard 1 card'] : fits.map((c) => `Reveal ${c.name}`);
+      const index = able && io.theirOption ? await io.theirOption([...ways, 'Let it happen'], card.name, 'You can stop its effect') : null;
+      done.push(step);
+      if (index == null || !ways[index]) continue;
+      const rest = step.act === 'pay' ? { do: 'lp', who: 'opponent', amount: -step.amount }
+        : step.act === 'discard' ? { do: 'move', pick: { from: ['hand'], side: 'theirs', filter: { kind: 'card' }, n: 1, all: false, upTo: false, theirChoice: true }, to: 'graveyard', discard: true } : null;
+      if (!rest) break;
+      const r = await runEffect({ card, effect: { text: '', steps: [rest], from: [] }, mine, theirs, self, me, opponent, io, decks, turn });
+      if (r) { mine = r.mine; theirs = r.theirs; }
+      break;
+    }
     if (step.do === 'theirStep') {
       const sees = !(step.step.pick && step.step.pick.from.some((z) => z === 'deck' || z === 'extraDeck'));
       if (io.theirStep) {

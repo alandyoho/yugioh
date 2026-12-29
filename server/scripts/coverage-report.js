@@ -397,6 +397,7 @@ export function coverageOf(card) {
     if (/^Monsters cannot be destroyed by battle with this card\.?$/i.test(s)) return true;
     if (/^A Fusion Summon of this (?:card|monster) can only be (?:done|conducted) with the above Fusion Material(?:s| Monsters)\.?$/i.test(s)) return true;
     if (/^This card can only be Special Summoned from your Extra Deck/i.test(s) && contactFusion(card)) return true;
+    if (card.name === 'Artifact Achilleshield' && /^If this card is Special Summoned during your opponent's turn/i.test(s)) return true;
     if (/^Must first be Fusion Summoned with the above Fusion Materials\.?$/i.test(s)) return true;
     if (NEGATE_BATTLED.test(s) || NEGATE_BATTLED_TYPE.test(s) || BATTLE_LOCK.test(s) || ATTACK_LOCK.test(s) || TARGET_FRAGILE.test(s)) return true;
     if (/^If you control an? [A-Z]+ monster, you can Normal Summon this card without Tributing\.?$/.test(s)) return true; // Cyber Shark
