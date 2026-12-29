@@ -1,15 +1,18 @@
 // Extra Deck monsters the coverage report used to miss, and Paradox Fusion.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matchesFilter, geminiAsleep } from '../shared/card-actions.js';
+import { matchesFilter, geminiAsleep, applyStep, candidates } from '../shared/card-actions.js';
 import { currentStats, battleStats } from '../shared/stats.js';
 import { simpleDirect } from '../shared/simple-rules.js';
 import { attacksAllowed } from '../shared/restrictions.js';
 import { contactMaterials } from '../shared/extra-summon.js';
 import { applyTopRules } from '../shared/top-rules.js';
-import { applyLaterRule } from '../shared/later.js';
+import { applyLaterRule, laterEntry } from '../shared/later.js';
 import { findActivationResponses, payResponse } from '../shared/activation-responses.js';
 import { findSummonResponses, paySummonResponse } from '../shared/summon-responses.js';
+import { selfSubstitute } from '../shared/substitutes.js';
+import { ATTACK_LOCK } from '../src/rules.js';
+import { HANDLERS } from '../shared/card-handlers/index.js';
 
 let n = 1;
 const empty = () => ({ card: { exists: false } });
@@ -97,4 +100,35 @@ test('ATK gained in the Damage Step only', () => {
   const wing = mon('Blackwing Armed Wing', { atk: 2300 });
   assert.deepEqual([at(wing, mon('D', { defensePosition: true })), at(wing, mon('A'))], [2800, 2300]);
   assert.deepEqual([at(fusion('Super Roboyarou', { atk: 1200 }), mon('A')), at(fusion('Super Robolady', { atk: 1200 }), null)], [2200, 2200]);
+});
+
+test('The Fabled Unicore answers only while both hands are the same size', () => {
+  const pending = { by: 'joey', board: 'guestBoard', kind: 'spell', name: 'Dark Hole', id: 1, index: 1, turn: 4, zone: 'spelltraps' };
+  const offered = (mine, theirs) => { const b = board({ m: [mon('The Fabled Unicore')], hand: Array.from({ length: mine }, () => mon('H')) }); const r = room(b, board({ hand: Array.from({ length: theirs }, () => mon('H')) })); return findActivationResponses({ board: b, duel: r.duel, pending, room: r }).filter((o) => o.card.name === 'The Fabled Unicore').length; };
+  assert.deepEqual([offered(2, 2), offered(0, 0), offered(3, 2), offered(1, 2)], [1, 1, 0, 0]);
+});
+
+test('Underground Arachnid loses the monster equipped to it instead of being destroyed by battle', () => {
+  const desc = 'If this card would be destroyed by battle, you can destroy the monster equipped to this card by its effect instead.';
+  assert.equal(selfSubstitute(mon('Underground Arachnid', { desc })).kind, 'equipMonster');
+  assert.ok(ATTACK_LOCK.test('If this card attacks, your opponent cannot activate any Spell or Trap Cards until the end of the Damage Step.'));
+});
+
+test('Genex Ally Axel: the monster it Summons has double its ATK', () => {
+  const step = HANDLERS['Genex Ally Axel'].effects[0].steps[1];
+  const machine = mon('M', { race: 'Machine', atk: 1400, exists: false });
+  const r = applyStep({ mine: board({ graveyard: [machine] }), theirs: board(), step, picks: [{ side: 'mine', zone: 'graveyard', index: 0, card: machine }], me: 'yugi', opponent: 'joey', position: 'attack', turn: 3 });
+  const at = r.mine.m1.findIndex((s) => (s.card || s).exists);
+  assert.equal(currentStats(room(r.mine), 'hostBoard', at).atk, 2800);
+});
+
+test("Axel's monster is banished in this turn's End Phase", () => {
+  const step = HANDLERS['Genex Ally Axel'].effects[0].steps[2];
+  assert.equal(laterEntry({ turn: 5, turnPlayer: 'yugi', phase: 'main1' }, step, { me: 'yugi', ids: ['x'], source: 'Genex Ally Axel' }).turn, 5);
+});
+
+test('Tempest Magician can put the counters on herself', () => {
+  const magician = mon('Tempest Magician', { type: 'Synchro Monster', frameType: 'synchro' });
+  const step = HANDLERS['Tempest Magician'].effects[0].steps[1], self = { card: magician, side: 'mine', zone: 'monsters', index: 1, id: magician.id, uid: magician.uid };
+  assert.equal(candidates({ step, mine: board({ m: [magician] }), theirs: board(), self, source: magician }).length, 1);
 });

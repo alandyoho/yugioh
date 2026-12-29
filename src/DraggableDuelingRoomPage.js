@@ -927,7 +927,7 @@ class DraggableDuelingRoomPage extends Component {
                 // The "A" Cells, Ghost Fog: counters placed one at a time where you choose.
                 if (step.do === "distribute") {
                     const from = lastPicks[0] && lastPicks[0].card, left = ((self && self.card) || card).left
-                    const count = step.n === "levelOfLast" ? levelOf(from || {}) : step.n === "onSelf" ? Number(left && left.counters) || 0 : step.n
+                    const count = step.n === "levelOfLast" ? levelOf(from || {}) : step.n === "onSelf" ? Number(left && left.counters) || 0 : step.n === "lastPicked" ? lastPicks.length : step.n
                     const placed = []
                     for (let k = 0; k < count; k++) {
                         const options = candidates({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step, self, source: card })

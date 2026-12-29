@@ -96,7 +96,7 @@ export const STEPS = {
     tiedTo: 'string', halveOnSummon: 'boolean|string', keepMoved: 'boolean', rankUp: 'object',
     noDirectAttack: 'boolean', battleProof: 'boolean', endPhaseTurn: 'string', noAttack: 'boolean',
     noTribute: 'boolean', backAtTheirEnd: 'boolean', attackOrSet: 'boolean', theirTribute: 'boolean',
-    onto: 'null|object', defenseOrSet: 'boolean', gainOnSummon: 'object', levelOnSummon: 'number', coinRight: 'boolean', returnAt: 'string',
+    onto: 'null|object', defenseOrSet: 'boolean', gainOnSummon: 'object', doubleOnSummon: 'boolean', levelOnSummon: 'number', coinRight: 'boolean', returnAt: 'string',
   },
   myGuess: {},
   nameAs: { name: 'string' },

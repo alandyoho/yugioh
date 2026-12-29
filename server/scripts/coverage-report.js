@@ -155,7 +155,7 @@ function kindOf(card) {
 // monsters") has no effect. Its type doesn't say, and some have no materials line at all (Masked HERO Acid).
 export function onlyMaterials(desc) {
   const lines = String(desc || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  return lines.length <= 1 && !/[.:;]\s*$|[.:;] [A-Z]|\b(?:cannot|Must be|you can|this card)\b/i.test((lines[0] || '').replace(/"[^"]*"/g, ''));
+  return lines.length <= 1 + (/^\(This card is always treated as an? "[^"]+" card\.\)$/.test(lines[1] || '') ? 1 : 0) && !/[.:;]\s*$|[.:;] [A-Z]|\b(?:cannot|Must be|you can|this card)\b/i.test((lines[0] || '').replace(/"[^"]*"/g, ''));
 }
 
 // What the app does with one card.
@@ -428,7 +428,7 @@ export function coverageOf(card) {
     // lets the player pick the materials, so a substitute is used like any other.
     if (/^(?:You can substitute this card for any 1 Fusion Material Monster|When you do this, the other Fusion Material Monster\(s\) must be the correct one\(s\))\.?$/i.test(s)) return true;
     // Contact Fusion: the duel screen banishes or shuffles in the materials (extra-summon.js contactFusion).
-    if (contactFusion(card) && /^Must (?:first )?be Special Summoned \(from your Extra Deck\) by (?:banishing|shuffling) the above cards you control/i.test(s)) return true;
+    if (contactFusion(card) && /^Must (?:first )?be Special Summoned \(from your Extra Deck\) by (?:banishing|shuffling) the above cards you control/i.test(s.replace(/be Special Summoned by/i, 'be Special Summoned (from your Extra Deck) by'))) return true;
     // Xyz Summoned on top of another Xyz Monster (shared/extra-summon.js xyzOnXyz), and its turn rule.
     if (xyzOnXyz(card) && (isXyzOnXyzSentence(s) || /^\(?Xyz Materials attached to that monster also become Xyz Materials on this card\.\)? If Summoned this way, the following effect cannot be activated this turn\.?$/i.test(s))) return true;
     // Read into the effect before it: Fiendish Chain's tie (step.tie), the LV monsters' turn rule.
@@ -499,6 +499,9 @@ export function coverageOf(card) {
   }
   // Every sentence is carried out by a check or a rule (Fusilier Dragon, Berserk Gorilla).
   if (parts.length && !actions.effects.length && parts.every((s, i) => covered(s, i))) return { ...base, status: 'applied', handled: [...handled, 'Its rules are carried out by the duel'], left: [], reason: '' };
+  // The same for a card whose other sentences only say how it's Summoned (Armades, Gem-Knight Citrine).
+  const rules = parts.filter((s) => leftOver(s) && !/^(?:\d+|"[^"]+") (?:Level|\+|"|[A-Z])/.test(s) && !/^Must (?:first )?be (?:Fusion|Synchro|Xyz|Ritual) Summoned\.?$/i.test(s));
+  if (kind === 'Extra Deck monster' && parts.length && !actions.effects.length && rules.length && rules.every((s) => covered(s, parts.indexOf(s)))) return { ...base, status: 'applied', handled: [...handled, 'Its rules are carried out by the duel'], left: [], reason: '' };
   const statText = parts.filter((s) => STAT.test(s));
   if (statText.length) {
     return { ...base, status: 'skipped', handled, left: [...new Set(parts.filter((s) => !STAT.test(s)).flatMap(kindsOf))], reason: reasonOf(statText.join(' ')) };
