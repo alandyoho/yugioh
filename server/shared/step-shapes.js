@@ -173,7 +173,7 @@ const PICK = {
   tributedFor: 'boolean', sameAtkAsLast: 'boolean', notNameOfLast: 'boolean', atkMaxDamage: 'boolean',
   levelUpToLast: 'number', capSelf: 'object', weakerThanBattled: 'boolean', atkSumOf: 'string',
   belowSelf: 'object', levelMaxOf: 'object', notLast: 'boolean', atkOfLast: 'boolean', inColumn: 'boolean',
-  levelMaxOfLast: 'boolean', totalLevel: 'object', countMark: 'string', highestRank: 'boolean',
+  levelMaxOfLast: 'boolean', levelHalfOfLast: 'boolean', totalLevel: 'object', countMark: 'string', highestRank: 'boolean',
   levelsOfRoll: 'boolean', paid: 'boolean', capLast: 'object', sameName: 'boolean',
   notNameOfBattled: 'boolean', nameOfLast: 'boolean', atkOfPlants: 'boolean', levelLastPlusSelf: 'boolean',
   countLast: 'object', belowSelfNow: 'boolean', nonTunersUsed: 'boolean', defMaxOfSelf: 'boolean',
@@ -193,7 +193,7 @@ const FILTER = {
   notAnyOf: 'array', effectMonster: 'boolean', notNames: 'array', exceptNamed: 'string', atkMin: 'number',
   hasMaterial: 'boolean', defense: 'boolean', markedAs: 'string', battleLost: 'boolean|number',
   killedBySelf: 'boolean', numbers: 'array', arrived: 'boolean', battledNow: 'boolean', rank: 'number',
-  nameOrMaterial: 'string', attackedTurn: 'boolean', hasCounters: 'boolean', notTuner: 'boolean',
+  nameOrMaterial: 'string', attackedTurn: 'boolean', hasCounters: 'boolean', spellCounters: 'boolean', notTuner: 'boolean',
   noMaterial: 'boolean', normalSummonable: 'boolean', lists: 'string', notTaken: 'boolean',
   rankMin: 'number', atkChanged: 'boolean', notRace: 'string',
 };

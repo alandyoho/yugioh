@@ -93,6 +93,8 @@ const COVERS = {
   'Twin-Headed Wolf': [/^While you control another Fiend monster, negate the effects of Flip monsters destroyed by battle/i],
   'Element Saurus': [/^(?:● )?EARTH: Negate the effects of Effect Monsters destroyed by battle with this card/i],
   // The Summon window skips Trap Cards (shared/summon-responses.js).
+  'Piranha Army': [/^The Battle Damage this card inflicts by attacking your opponent's Life Points directly is doubled/i],
+  'Enervating Mist': [/^Your opponent's hand size limit becomes 5/i],
   Gentlemander: [/^Your opponent's monsters cannot attack any monsters, except this one/i],
   "Queen's Bodyguard": [/^"Allure Queen" monsters on your side of the field cannot be selected as an attack target/i],
   'Madolche Chouxvalier': [/^Your opponent cannot target face-up "Madolche" monsters for attacks, except/i],
@@ -196,6 +198,13 @@ export function simpleTwice(card, own, other) {
 }
 
 // ---- the battle ----
+// Piranha Army: its direct attacks do twice the battle damage.
+export const doublesDirect = (attacker) => up(attacker) && attacker.name === 'Piranha Army';
+// How many cards this player may keep at the end of their turn (Silent Wobby, Enervating Mist).
+export function handLimit(own, other, usual = 6) {
+  if (upOf(own).some((c) => /The hand size limit of this card's controller becomes 3/i.test(c.desc || ''))) return 3;
+  return upOf(other).some((c) => c.name === 'Enervating Mist') ? Math.min(usual, 5) : usual;
+}
 // Before the protections: an attacker weaker than the monster it ran into is destroyed too.
 export function simpleBattle(result, attacker, target) {
   if (!target || result.attackerDestroyed || target.negated || !(target.set || target.defensePosition)) return result;

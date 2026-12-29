@@ -28,7 +28,7 @@ import { contactFusion, contactMaterials } from "../server/shared/extra-summon"
 import { resolveUpkeep, upkeepOptions } from "../server/shared/upkeep"
 import { findSummonResponses, paySummonResponse, summonLink, summonTributeOptions, summonDiscardOptions } from "../server/shared/summon-responses"
 import { lockProblems, effectActions, NAME_LOCK } from "../server/shared/turn-locks"
-import { simpleLockProblems } from "../server/shared/simple-rules"
+import { simpleLockProblems, handLimit } from "../server/shared/simple-rules"
 import { handTrapProblem, handTrapLock, handTrapOffer, maxxDraws } from "../server/shared/hand-traps"
 import { swapProblem, swappable, choiceFor } from "../server/shared/creature-swap"
 import { INFERNO, isInferno, infernoProblem, faceUpMonsters, momentMonster } from "../server/shared/inferno"
@@ -4369,9 +4369,8 @@ class DraggableDuelingRoomPage extends Component {
         const hand = this.state[thisBoard].hand || []
         // Infinite Cards: "There is no limit to the number of cards in players' hands."
         const noLimit = ["hostBoard", "guestBoard"].some(b => ((this.state[b] || {}).st || []).some(slot => { const c = slot && slot.card ? slot.card : slot; return c && c.exists && !c.set && !c.negated && /^There is no limit to the number of cards in players' hands\.?$/i.test(String(c.desc || "").trim()) }))
-        // Silent Wobby: "The hand size limit of this card's controller becomes 3."
-        const three = (this.state[thisBoard].m1 || []).some(slot => { const c = slot && slot.card ? slot.card : slot; return c && c.exists && !c.set && !c.negated && /The hand size limit of this card's controller becomes 3/i.test(c.desc || "") })
-        const excess = noLimit ? 0 : hand.length - (three ? 3 : HAND_LIMIT)
+        // Silent Wobby, Enervating Mist (simple-rules.js handLimit).
+        const excess = noLimit ? 0 : hand.length - handLimit(this.state[thisBoard], this.state[thisBoard === "hostBoard" ? "guestBoard" : "hostBoard"], HAND_LIMIT)
         if (excess <= 0) return Promise.resolve({})
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning)
         return new Promise(resolve => this.setState({ handDiscard: { excess, chosen: [], resolve } }))
@@ -4409,7 +4408,7 @@ class DraggableDuelingRoomPage extends Component {
         return (
             <PickCardsDialog
                 title="Hand size limit"
-                subtitle={`You have ${hand.length} cards. Discard ${excess} to end your turn with ${HAND_LIMIT}.`}
+                subtitle={`You have ${hand.length} cards. Discard ${excess} to end your turn with ${hand.length - excess}.`}
                 sections={[{ title: "Your hand", items: hand.map((card, i) => ({ key: `hand:${i}`, card })) }]}
                 chosen={chosen}
                 onToggle={toggle}
