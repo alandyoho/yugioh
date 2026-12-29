@@ -10,7 +10,7 @@
 //                Beasts: crystal: true, a Continuous Spell while it's there)
 //   takeCard     the picked cards to your own hand, whoever owns them (Exchange)
 //   magicHats    2 Spells/Traps from your Deck and 1 monster of yours, face-down and shuffled
-import { sameCopy } from './copies.js';
+import { sameCopy, copyKey, isIt } from './copies.js';
 import { vacant } from './blocked-zones.js';
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
 const exists = (c) => !!(c && c.exists);
@@ -47,7 +47,7 @@ export function applyTopStep({ boards, step, picks = [], me, opponent, turn, sel
       const here = row && cardIn(boards[p.side][row][p.index]);
       if (!exists(here) || (p.card && p.card.id != null && !sameCopy(here, p.card))) continue;
       const set = {};
-      for (const [k, v] of Object.entries(step.set)) set[k] = v === 'turn' ? turn || true : v === 'self' ? (self ? (self.id != null ? self.id : self.card && self.card.id) : null) : v === 'moved' ? step.movedBefore || 0 : v && typeof v === 'object' && v.plus != null ? (turn || 0) + v.plus : v;
+      for (const [k, v] of Object.entries(step.set)) set[k] = v === 'turn' ? turn || true : v === 'self' ? (self ? copyKey(self.card || self) : null) : v === 'moved' ? step.movedBefore || 0 : v && typeof v === 'object' && v.plus != null ? (turn || 0) + v.plus : v;
       boards[p.side][row][p.index] = { ...here, ...set };
       result.moved++;
     }
@@ -77,9 +77,9 @@ export function applyTopStep({ boards, step, picks = [], me, opponent, turn, sel
   // Invader of the Throne, Dummy Golem: this card and the chosen monster change sides, for good.
   if (step.do === 'swapControl') {
     // Psychic Jumper: the monster chosen before (step.with) goes instead of this card.
-    const p = picks[0], ownAt = step.withLast ? (step.with && step.with.side === 'mine' ? step.with.index : -1) : self && self.index, ownId = step.withLast ? step.with && step.with.id : self && self.id, own = step.withLast || (self && self.zone === 'monsters') ? cardIn(boards.mine.m1[ownAt]) : null;
+    const p = picks[0], ownAt = step.withLast ? (step.with && step.with.side === 'mine' ? step.with.index : -1) : self && self.index, ownId = step.withLast ? step.with && step.with.card ? copyKey(step.with.card) : step.with && copyKey(step.with) : self && copyKey(self.card || self), own = step.withLast || (self && self.zone === 'monsters') ? cardIn(boards.mine.m1[ownAt]) : null;
     const foe = p && p.side === 'theirs' ? cardIn(boards.theirs.m1[p.index]) : null;
-    if (!exists(own) || own.id !== ownId || !exists(foe) || !sameCopy(foe, p.card)) return done();
+    if (!exists(own) || !isIt(own, ownId) || !exists(foe) || !sameCopy(foe, p.card)) return done();
     const over = (c, owner) => ({ ...c, user: c.user || owner, controlTaken: true, ...(step.noPosition ? { noPositionTurn: turn || true } : {}) });
     boards.mine.m1[ownAt] = over(foe, opponent);
     boards.theirs.m1[p.index] = over(own, me);
@@ -145,7 +145,7 @@ export function applyTopStep({ boards, step, picks = [], me, opponent, turn, sel
   }
   // Xyz Reborn: this card becomes a material of the monster it Summoned (step.to: its id).
   if (step.do === 'attachThis') {
-    const index = boards.mine.m1.findIndex((z) => { const c = cardIn(z); return exists(c) && c.id === step.to; });
+    const index = boards.mine.m1.findIndex((z) => { const c = cardIn(z); return exists(c) && isIt(c, step.to); });
     const at = self && self.zone === 'spelltraps' ? cardIn(boards.mine.st[self.index]) : null;
     if (index < 0 || !exists(at)) return done();
     boards.mine.st[self.index] = empty();

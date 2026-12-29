@@ -20,7 +20,7 @@
 //     owner's field in their next Standby Phase after that turn, or in the next End Phase (that
 //     turn's own End Phase counts). applyComeBackRule.
 
-import { sameCopy, copyKey } from './copies.js';
+import { sameCopy, copyKey, hasIt } from './copies.js';
 import { vacant } from './blocked-zones.js';
 const BOARDS = ['hostBoard', 'guestBoard'];
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
@@ -53,7 +53,7 @@ export function applyGraveStamps(previous, writer, next) {
     if (!grave.some((c) => c && !before.has(copyKey(c)) && onField.has(copyKey(c)))) continue;
     out = { ...out, [b]: { ...out[b], graveyard: grave.map((c) => {
       if (!c || before.has(copyKey(c)) || !onField.has(copyKey(c))) return c;
-      const battle = !!(cleared && (c.id === was.attackerId || c.id === was.targetId));
+      const battle = !!(cleared && hasIt([was.attackerUid || was.attackerId, was.targetUid || was.targetId], c));
       const { revivalDone, ...rest } = c;
       return { ...rest, wentToGrave: { turn: next.duel.turn, battle, turnPlayer: next.duel.turnPlayer, ...(writer ? { by: writer } : {}) } };
     }) } };
@@ -92,7 +92,7 @@ export function applyLeftStamps(previous, writer, next) {
     out = { ...out, [b]: { ...out[b], [pile]: list.map((c) => {
       if (!isNew(c)) return c;
       const w = was.get(copyKey(c));
-      const battle = !!(cleared && (c.id === attack.attackerId || c.id === attack.targetId));
+      const battle = !!(cleared && hasIt([attack.attackerUid || attack.attackerId, attack.targetUid || attack.targetId], c));
       const forName = w.monster && !battle && tributeSummon[w.side];
       return { ...c, left: { turn: next.duel.turn, to: pile === 'graveyard' ? 'graveyard' : 'banished', from: w.from, side: w.side, faceUp: w.faceUp, battle, ...(w.counters ? { counters: w.counters } : {}), ...(writer ? { by: writer } : {}), ...(forName ? { tributeFor: { name: forName } } : {}), ...(w.materials && w.materials.length ? { materials: w.materials } : {}) } };
     }) } };

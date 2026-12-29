@@ -8,7 +8,7 @@
 //   applySwap(boards, ...)   carries that out
 //   markSaved(card, turn)    the card, with one more save counted this turn
 //   isShieldSentence(card, sentence)  for the coverage report
-import { sameCopy } from './copies.js';
+import { sameCopy, isIt } from './copies.js';
 import { matchesFilter } from './card-actions.js';
 import { currentStats } from './stats.js';
 
@@ -91,7 +91,7 @@ export function shieldFor(card, x) {
     const got = own && said(own(card, x), null);
     if (got) return got;
     // Number 66: while that card is face-up on the field.
-    if (effect(x) && card.keyedBy != null && [x.own, x.other].some((b) => upOf(b).some((c) => c.id === card.keyedBy))) return { by: 'Number 66: Master Key Beetle', once: false };
+    if (effect(x) && card.keyedBy != null && [x.own, x.other].some((b) => upOf(b).some((c) => isIt(c, card.keyedBy)))) return { by: 'Number 66: Master Key Beetle', once: false };
   }
   for (const [b, mine] of [[x.own, true], [x.other, false]]) {
     for (const s of upOf(b)) {
@@ -127,7 +127,7 @@ const OWN = {
   'Hieratic Dragon of Asar': { cost: ({ b, name, at }) => { const o = others(b, at, (y) => !y.set && has(y, 'Hieratic')); return o && { ops: [{ op: 'field', board: name, row: 'm1', index: o.index, id: o.c.id }], what: `${o.c.name} was Tributed` }; } },
   'Earthbound Immortal Cusillu': { cause: 'battle', cost: ({ b, name, foe, at }) => { const o = others(b, at, () => true); return o && { ops: [{ op: 'field', board: name, row: 'm1', index: o.index, id: o.c.id }, { op: 'lp', board: foe, half: true }], what: `${o.c.name} was Tributed and the opponent's LP was halved` }; } },
   'Number 66: Master Key Beetle': { cost: ({ boards, card }) => {
-    for (const [name, b] of Object.entries(boards)) for (const row of ['m1', 'st']) { const index = rowOf(b, row).findIndex((c) => here(c) && c.keyedBy === card.id); if (index >= 0) { const c = rowOf(b, row)[index]; return { ops: [{ op: 'field', board: name, row, index, id: c.id }], what: `${c.name} was sent to the graveyard` }; } }
+    for (const [name, b] of Object.entries(boards)) for (const row of ['m1', 'st']) { const index = rowOf(b, row).findIndex((c) => here(c) && isIt(card, c.keyedBy)); if (index >= 0) { const c = rowOf(b, row)[index]; return { ops: [{ op: 'field', board: name, row, index, id: c.id }], what: `${c.name} was sent to the graveyard` }; } }
     return null;
   } },
   'Xyz Territory': { cause: 'effect', cost: ({ b, name }) => { const index = rowOf(b, 'm1').findIndex((c) => here(c) && !c.set && (c.xyzMaterials || []).length); if (index < 0) return null; const c = rowOf(b, 'm1')[index]; return { ops: [{ op: 'detach', board: name, index, id: c.id }], what: `${c.name} detached ${c.xyzMaterials[0].name}` }; } },

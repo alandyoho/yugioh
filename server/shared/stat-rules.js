@@ -9,7 +9,7 @@
 //            controls it, 'theirs' otherwise; base: { atk, def }, its original values)
 //     c      the card whose effect it is; isSelf: they're the same card; equipped: c is equipped to m
 //     own    the board of c's controller; foe: the other player's
-import { sameCopy } from './copies.js';
+import { sameCopy, hasIt } from './copies.js';
 import { matchesFilter } from './card-actions.js';
 
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
@@ -129,7 +129,7 @@ Object.assign(STAT_RULES, {
     change: ({ isSelf, own, base }) => (isSelf ? atk(1000 * (own.graveyard || []).filter((x) => x && matchesFilter({ ...x, inGrave: true }, { names: ['King of the Skull Servants', 'Skull Servant'] })).length - base.atk) : null) },
   'Chimeratech Overdragon': { covers: [/^The original ATK\/DEF of this card each become equal to the number of Fusion Materials used for its Fusion Summon x 800/i],
     change: ({ isSelf, c, base }) => (isSelf && Array.isArray(c.materialsUsed) ? { atk: 800 * c.materialsUsed.length - base.atk, def: 800 * c.materialsUsed.length - base.def } : null) },
-  'Mirror Wall': { covers: [/^Each of your opponent's monsters that conducted an attack while this card was face-up/i], change: ({ side, m, c, now }) => (side === 'theirs' && (m.mirrorWalls || []).includes(c.id) ? atk(-Math.floor(now.atk / 2)) : null) },
+  'Mirror Wall': { covers: [/^Each of your opponent's monsters that conducted an attack while this card was face-up/i], change: ({ side, m, c, now }) => (side === 'theirs' && hasIt(m.mirrorWalls, c) ? atk(-Math.floor(now.atk / 2)) : null) },
   'Castle of Dark Illusions': { covers: [/^FLIP: All Zombie-Type monsters gain 200 ATK and DEF/i], change: ({ m, c }) => (c.flippedTurn != null && m.race === 'Zombie' ? both(200 + others(200)(c)) : null) },
   'Pumpking the King of Ghosts': { covers: [/^Gains 100 ATK\/DEF while "Castle of Dark Illusions" is on the field/i], change: ({ isSelf, c, own, foe }) => (isSelf && hasUp('Castle of Dark Illusions', own, foe) ? both(100 + others(100)(c)) : null) },
   '7 Completed': { covers: [/^It gains 700 ATK or DEF, depending on the choice/i], change: ({ equipped, c }) => (equipped ? (c.statChoice === 'def' ? def(700) : atk(700)) : null) },

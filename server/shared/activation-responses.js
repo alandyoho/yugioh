@@ -26,13 +26,13 @@
 // passes, or can't respond, the server resolves the links from the top down (applyChainRule):
 // a link that wasn't negated itself negates the one under it.
 
-import { sameCopy, copyKey } from './copies.js';
+import { sameCopy, uidOf, copyKey, isIt } from './copies.js';
 import { chainProblem, CHAIN_SENTENCES } from './chain-links.js';
 import { vacant } from './blocked-zones.js';
 import { lockedOut } from './lockdown.js';
 import { materialsOf, detach } from './xyz.js';
 import { currentStats } from './stats.js';
-import { SUMMON_RESPONSES, resolveSummonResponse } from './summon-responses.js';
+import { SUMMON_RESPONSES, resolveSummonResponse, responseUsed, responseUse } from './summon-responses.js';
 import { effectsUsableFrom, matchesFilter, withoutOne, geminiAsleep, parseActions } from './card-actions.js';
 import { activationEntryOf } from './negation-reader.js';
 
@@ -261,6 +261,7 @@ export function findActivationResponses({ board, duel, pending, room }) {
         const activator = room && cardIn(((room[pending.board] || {}).m1 || [])[pending.index]);
         if (!activator || !activator.specialSummoned || !duel || activator.summonedTurn !== duel.turn) continue;
       }
+      if (responseUsed(duel, entry, card, pending)) continue;
       out.push({ key: `st:${i}:${card.id}`, card, index: i, entry });
     } else if (NEGATE_WORDING.test(card.desc || '')) out.push({ key: `st:${i}:${card.id}`, card, index: i, entry: null });
     else if (chainEffects(card).length && !chainProblem(card, pending)) out.push({ key: `st:${i}:${card.id}`, card, index: i, entry: null, generic: true });
@@ -281,7 +282,7 @@ export function findActivationResponses({ board, duel, pending, room }) {
     if (!entry.anyTurn && duel && duel.turnPlayer && duel.turnPlayer !== pending.by) return;
     if (entry.phases && duel && duel.phase && !entry.phases.includes(duel.phase)) return;
     if (entry.discard && !withoutOne(board.hand, card).some((c) => c && discardFits(c, entry.discard))) return;
-    if (!costsPayable(board, entry, card, pending)) return;
+    if (!costsPayable(board, entry, card, pending) || responseUsed(duel, entry, card, pending)) return;
     out.push({ key: `hand:${i}:${card.id}`, card, index: i, from: 'hand', entry });
   });
   // Quick-Play Spells from the hand, in your own turn, with a free Spell & Trap Zone.
@@ -326,7 +327,7 @@ export function findActivationResponses({ board, duel, pending, room }) {
       const activator = room && cardIn(((room[pending.board] || {}).m1 || [])[pending.index]);
       if (pending.zone !== 'monsters' || !activator || !activator.specialSummoned) continue;
     }
-    if (entry.oncePerTurn && duel && (duel.used || []).some((u) => u && u.key === `xyzResponse:${card.id}` && u.turn === duel.turn)) continue;
+    if (responseUsed(duel, entry, card, pending)) continue;
     out.push({ key: `m1:${i}:${card.id}`, card, index: i, from: 'm1', entry });
   }
   return out.sort((a, b) => (a.entry ? 0 : 1) - (b.entry ? 0 : 1));
@@ -374,7 +375,7 @@ export function payResponse({ option, responder, discard, banish, tribute, turn 
       if (most) { r.m1 = [...r.m1]; detach({ board: r, index: most.i, n: entry.detachAny }); }
     }
     if (entry.tribute) {
-      const pick = tributeOptions(r, entry, card).find((o) => o.card.id === (tribute && tribute.id ? tribute.id : tribute)) || tributeOptions(r, entry, card)[0];
+      const pick = tributeOptions(r, entry, card).find((o) => isIt(o.card, copyKey(tribute) ?? tribute)) || tributeOptions(r, entry, card)[0];
       if (pick && entry.tribute.to) {
         // Mist Valley Apex Avian: a card of yours back to its owner's hand; Phoenix Gearfried: an Equip Card sent away.
         r[pick.row] = [...r[pick.row]];
@@ -449,7 +450,7 @@ export const entryOfLink = (link) => (link && (ACTIVATION_RESPONSES[link.respons
 export function linkFor({ option, by, board, turn, under }) {
   const { chain = [], passed: _, ...below } = under;
   return {
-    by, board, kind: activationKind(option.card), name: option.card.name, id: option.card.id,
+    by, board, kind: activationKind(option.card), name: option.card.name, id: option.card.id, ...uidOf(option.card),
     zone: option.from === 'hand' ? 'hand' : option.from === 'm1' ? 'monsters' : 'spelltraps', index: option.index, at: Math.max(Date.now(), (under.at || 0) + 1), turn,
     response: option.response || option.card.name, chain: [...chain, below], ...(option.generic ? { generic: true } : {}),
     ...(readEntryOf(option) ? { readEntry: readEntryOf(option) } : {}),
@@ -581,14 +582,14 @@ export function applyChainRule(previous, next) {
     if (entry.retarget) {
       if (i === 1) retarget = { by: link.by, name: link.response, id: link.id, where: entry.retarget };
       events.push({ by: link.by, kind: BECAME[entry.retarget] ? 'effectBecame' : 'retargeted', name: link.response, target: target.name });
-      if (entry.oncePerTurn) used.push({ by: link.by, key: `xyzResponse:${link.id}`, turn: next.duel.turn });
+      if (entry.oncePerTurn) used.push(responseUse(link, next.duel.turn));
       continue;
     }
     negatedAt.add(target.at);
     // "..., then you can ...": offered to its player once the Chain is done (triggers.js).
     if (entry.then) followUps.push({ user: link.by, id: link.id, name: link.response, target: target.name, at: link.at, turn: next.duel.turn });
     events.push({ by: link.by, kind: 'negatedActivation', name: link.response, target: target.name });
-    if (entry.oncePerTurn) used.push({ by: link.by, key: `xyzResponse:${link.id}`, turn: next.duel.turn });
+    if (entry.oncePerTurn) used.push(responseUse(link, next.duel.turn));
   }
   const negated = links.map((l) => negatedAt.has(l.at));
   // A Summon response at the bottom that wasn't negated: it resolves (the server does it, as
@@ -602,7 +603,7 @@ export function applyChainRule(previous, next) {
       boards[base.board] = r.responder;
       boards[summonBoard] = r.summoner;
       events.push({ by: base.by, kind: 'summonResponse', name: base.response, destroyed: r.destroyed, banish: !!entry.banish, ...(entry.toHand ? { toHand: true } : {}) });
-      if (entry.oncePerTurn && base.zone === 'monsters') used.push({ by: base.by, key: `xyzResponse:${base.id}`, turn: next.duel.turn });
+      if (entry.oncePerTurn && base.zone === 'monsters') used.push(responseUse(base, next.duel.turn));
     }
   }
   if (!events.length && links.length === 1) events.push({ by: next[BOARD_OF[other(p.board)]] || null, kind: 'noActivationResponse' });

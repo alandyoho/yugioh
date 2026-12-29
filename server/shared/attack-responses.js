@@ -12,7 +12,7 @@
 // Boards are the room's hostBoard/guestBoard: m1 and st hold card objects, or an empty slot
 // ({ card: { exists: false } }); graveyard, banishedZone and hand are lists of cards.
 
-import { sameCopy } from './copies.js';
+import { sameCopy, isIt } from './copies.js';
 import { isUnaffected } from './restrictions.js';
 import { materialsOf, detach } from './xyz.js';
 
@@ -189,7 +189,7 @@ export function applyResponse({ option, defender, attacker, pending, defenderNam
 
   // 2. The effect.
   const ai = pending.attackerIndex;
-  const attackerCard = exists(a.m1[ai]) && a.m1[ai].id === pending.attackerId ? a.m1[ai] : null;
+  const attackerCard = exists(a.m1[ai]) && isIt(a.m1[ai], pending.attackerUid ?? pending.attackerId) ? a.m1[ai] : null;
   // A monster unaffected by this card (Tyrant's Temper and Traps, Horus the Black Flame Dragon LV6 and Spells) stays.
   const shielded = (c) => isUnaffected(c, { by: card, own: attacker, other: defender });
   const removeAttackerTo = (pile) => {

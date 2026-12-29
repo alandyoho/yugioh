@@ -14,7 +14,7 @@
 //   [{ name, race, attribute, type }], card.materialFor { name, attribute, race }, card.sentBy
 //   { name, type, race, turn }, card.addedFrom { zone, turn } (card-actions.js, the duel screen), and
 //   card.left (revivals.js).
-import { sameCopy, uidOf } from './copies.js';
+import { sameCopy, uidOf, copyKey, isIt, hasIt, byCopy } from './copies.js';
 import { parseActions, parseWhich, matchesFilter } from './card-actions.js';
 import { revivalOf } from './revivals.js';
 import { newDraw } from './drew.js';
@@ -26,12 +26,13 @@ const on = (slot) => { const c = cardIn(slot); return c && c.exists ? c : null; 
 const other = (b) => (b === 'hostBoard' ? 'guestBoard' : 'hostBoard');
 const isMonster = (c) => /Monster/.test((c && c.type) || '') || !!(c && c.isToken);
 const frame = (c) => String((c && c.frameType) || '').toLowerCase();
-const counts = (list) => { const n = new Map(); for (const c of list || []) if (c) n.set(c.id, (n.get(c.id) || 0) + 1); return n; };
+const counts = (list) => { const n = new Map(); for (const c of list || []) if (c) n.set(copyKey(c), (n.get(copyKey(c)) || 0) + 1); return n; };
 const fieldCards = (b) => ['m1', 'st'].flatMap((row) => ((b && b[row]) || []).map((slot, index) => ({ c: on(slot), row, index })).filter((x) => x.c));
-const arrivals = (was, now) => { const n = counts(was), seen = new Map(), out = []; (now || []).forEach((card, index) => { if (!card) return; const k = (seen.get(card.id) || 0) + 1; seen.set(card.id, k); if (k > (n.get(card.id) || 0)) out.push({ card, index }); }); return out; };
+const arrivals = (was, now) => { const n = counts(was), seen = new Map(), out = []; (now || []).forEach((card, index) => { if (!card) return; const k = (seen.get(copyKey(card)) || 0) + 1; seen.set(copyKey(card), k); if (k > (n.get(copyKey(card)) || 0)) out.push({ card, index }); }); return out; };
 
 // ---- what happened ----
 export function factsOf(before, after, { me, board }) {
+  [before, after] = byCopy(before, after);
   const them = other(board), turn = after.duel.turn;
   const was = { mine: before[board] || {}, theirs: before[them] || {} }, now = { mine: after[board] || {}, theirs: after[them] || {} };
   const pa = after.duel.pendingAttack, pb = before.duel.pendingAttack;
@@ -50,8 +51,8 @@ export function factsOf(before, after, { me, board }) {
         else if (!c.set && !old.set && !!old.defensePosition !== !!c.defensePosition) turned.push({ card: c, side, index, to: c.defensePosition ? 'defense' : 'attack' });
         return;
       }
-      if (c.controlTaken || (zoned1.get(c.id) || 0) <= (zoned0.get(c.id) || 0)) return; // moved, or its control changed
-      const fromHand = (h0.get(c.id) || 0) > (h1.get(c.id) || 0), fromGrave = (g0.get(c.id) || 0) > (g1.get(c.id) || 0);
+      if (c.controlTaken || (zoned1.get(copyKey(c)) || 0) <= (zoned0.get(copyKey(c)) || 0)) return; // moved, or its control changed
+      const fromHand = (h0.get(copyKey(c)) || 0) > (h1.get(copyKey(c)) || 0), fromGrave = (g0.get(copyKey(c)) || 0) > (g1.get(copyKey(c)) || 0);
       const how = c.set ? 'set' : c.specialSummoned || !fromHand ? 'special' : 'normal';
       summons.push({ card: c, side, index, how, from: c.summonedFrom || (fromHand ? 'hand' : fromGrave ? 'graveyard' : /Fusion|Synchro|XYZ|Link/i.test(c.type || '') ? 'extraDeck' : 'deck'), token: !!c.isToken });
     });
@@ -59,15 +60,15 @@ export function factsOf(before, after, { me, board }) {
     for (const [pile, zone] of [['graveyard', 'graveyard'], ['banishedZone', 'banished'], ['hand', 'hand']]) {
       for (const { card, index } of arrivals(was[side][pile], now[side][pile])) {
         const field = ['mine', 'theirs'].flatMap((s) => fieldCards(was[s]).filter((x) => sameCopy(x.c, card) && !fieldCards(now[s]).some((y) => y.row === x.row && y.index === x.index && sameCopy(y.c, card))).map((x) => ({ ...x, s })))[0] || null;
-        const fromHand = !field && zone !== 'hand' && (h0.get(card.id) || 0) > (h1.get(card.id) || 0);
-        const fromGrave = !field && zone !== 'graveyard' && (g0.get(card.id) || 0) > (g1.get(card.id) || 0);
+        const fromHand = !field && zone !== 'hand' && (h0.get(copyKey(card)) || 0) > (h1.get(copyKey(card)) || 0);
+        const fromGrave = !field && zone !== 'graveyard' && (g0.get(copyKey(card)) || 0) > (g1.get(copyKey(card)) || 0);
         const fromDeck = !field && !fromHand && !fromGrave;
-        const battle = !!(field && finished && [finished.attackerId, finished.targetId].includes(card.id));
+        const battle = !!(field && finished && hasIt([finished.attackerId, finished.targetId], card));
         const by = (card.left && card.left.turn === turn && card.left.by) || (card.wentToGrave && card.wentToGrave.turn === turn && card.wentToGrave.by) || null;
         const row = { card, side, zone, index, field, fromHand, fromDeck, fromGrave, battle, by,
           byOpponent: battle || (by ? by !== me : after.duel.turnPlayer !== me), destroyed: battle || (card.destroyedTurn != null && (card.destroyedTurn === true || card.destroyedTurn === turn)),
           sentBy: card.sentBy && card.sentBy.turn === turn ? card.sentBy : null, foe: null };
-        if (battle) { const id = finished.attackerId === card.id ? finished.targetId : finished.attackerId; row.foe = ['mine', 'theirs'].flatMap((s) => fieldCards(was[s])).map((x) => x.c).find((c) => c.id === id) || null; row.attacked = finished.targetId === card.id; row.attacking = finished.attackerId === card.id; }
+        if (battle) { const id = isIt(card, finished.attackerId) ? finished.targetId : finished.attackerId; row.foe = ['mine', 'theirs'].flatMap((s) => fieldCards(was[s])).map((x) => x.c).find((c) => isIt(c, id)) || null; row.attacked = isIt(card, finished.targetId); row.attacking = isIt(card, finished.attackerId); }
         if (zone === 'hand') added.push(row);
         if (field || zone !== 'hand') left.push(row);
       }
@@ -82,7 +83,7 @@ export function factsOf(before, after, { me, board }) {
   const fresh = (after.duel.log || []).slice(-6).filter((l) => l && !(before.duel.log || []).some((o) => o && o.at === l.at && o.text === l.text));
   const stopped = !!finished && fresh.some((l) => /attack (?:was|is) (?:stopped|negated)|(?:stopped|negated) the attack/i.test(l.text || ''));
   const d = newDraw(before.duel, after.duel);
-  const drew = d ? { ...d, side: d.by === me ? 'mine' : 'theirs' } : null;
+  const drew = d ? { ...d, ids: d.uids || d.ids, side: d.by === me ? 'mine' : 'theirs' } : null;
   return { drew, ups, stopped, me, turn, was, now, summons, turned, left, added, declared: attackOf(declared), finished: attackOf(finished), lp: { mine: lp('mine'), theirs: lp('theirs') }, duel: after.duel };
 }
 
@@ -135,22 +136,22 @@ const SELF = [
     (m, x) => (x.zone === 'monsters' && x.f.turned.some((t) => t.side === 'mine' && t.index === x.index && t.to !== (m[1] || m[2]).toLowerCase()) ? x : null)],
   [/^this (Attack Position |Defense Position |face-up )?card is targeted for an attack(?:,? while it has no (?:Xyz )?materials?)?$/i, (m, x) => {
     const a = x.f.declared;
-    return x.zone === 'monsters' && a && !a.mine && a.targetIndex === x.index && a.targetId === x.card.id && !x.card.set && !(/no/i.test(m[0]) && (x.card.xyzMaterials || []).length) && !(/Attack/i.test(m[1] || '') && x.card.defensePosition) && !(/Defense/i.test(m[1] || '') && !x.card.defensePosition) ? x : null;
+    return x.zone === 'monsters' && a && !a.mine && a.targetIndex === x.index && isIt(x.card, a.targetId) && !x.card.set && !(/no/i.test(m[0]) && (x.card.xyzMaterials || []).length) && !(/Attack/i.test(m[1] || '') && x.card.defensePosition) && !(/Defense/i.test(m[1] || '') && !x.card.defensePosition) ? x : null;
   }],
   [new RegExp(`^this card declares an attack while ${NAME} is on the field$`, 'i'), (m, x) => { const a = x.f.declared; return x.zone === 'monsters' && a && a.mine && a.attackerIndex === x.index && upNamed(x.f, m[1]) ? x : null; }],
-  [/^this card attacked or was attacked, after damage calculation$/i, (m, x) => { const a = x.f.finished; return x.zone === 'monsters' && a && (a.mine ? a.attackerIndex === x.index && a.attackerId === x.card.id : a.targetIndex === x.index && a.targetId === x.card.id) ? x : null; }],
-  [/^this card destroys an opponent's face-up Attack Position monster by battle$/i, (m, x) => { const l = x.zone === 'monsters' && killedBy(x.f, x.card.id, x.index); return l && !l.field.c.defensePosition && !l.field.c.set ? { killed: goneAbout(l) } : null; }],
-  [/^this card destroys an opponent's Defense Position monster by battle$/i, (m, x) => { const l = x.zone === 'monsters' && killedBy(x.f, x.card.id, x.index); return l && l.field.c.defensePosition ? { killed: goneAbout(l) } : null; }],
-  [/^this card was Special Summoned by the effect of an? (.+?)(?:,? and it|, each time this card) destroys an opponent's monster by battle(?: and sends it to the (?:GY|Graveyard))?$/i, (m, x) => (x.zone === 'monsters' && sourceFits(x.card.summonedBy, m[1]) && killedBy(x.f, x.card.id, x.index) ? x : null)],
+  [/^this card attacked or was attacked, after damage calculation$/i, (m, x) => { const a = x.f.finished; return x.zone === 'monsters' && a && (a.mine ? a.attackerIndex === x.index && isIt(x.card, a.attackerId) : a.targetIndex === x.index && isIt(x.card, a.targetId)) ? x : null; }],
+  [/^this card destroys an opponent's face-up Attack Position monster by battle$/i, (m, x) => { const l = x.zone === 'monsters' && killedBy(x.f, x.card, x.index); return l && !l.field.c.defensePosition && !l.field.c.set ? { killed: goneAbout(l) } : null; }],
+  [/^this card destroys an opponent's Defense Position monster by battle$/i, (m, x) => { const l = x.zone === 'monsters' && killedBy(x.f, x.card, x.index); return l && l.field.c.defensePosition ? { killed: goneAbout(l) } : null; }],
+  [/^this card was Special Summoned by the effect of an? (.+?)(?:,? and it|, each time this card) destroys an opponent's monster by battle(?: and sends it to the (?:GY|Graveyard))?$/i, (m, x) => (x.zone === 'monsters' && sourceFits(x.card.summonedBy, m[1]) && killedBy(x.f, x.card, x.index) ? x : null)],
   [/^you draw this card, if you have no other cards in your hand$/i, (m, x) => (x.zone === 'hand' && (x.f.now.mine.hand || []).filter(Boolean).length === 1 && drew(x.f).some((a) => a.index === x.index) ? x : null)],
-  [/^this card destroys an opponent's monster by battle(?: while it has (?:Xyz )?Material| and remains on the field)$/i, (m, x) => (x.zone === 'monsters' && killedBy(x.f, x.card.id, x.index) && !(/material/i.test(m[0]) && !(x.card.xyzMaterials || []).length) ? x : null)],
+  [/^this card destroys an opponent's monster by battle(?: while it has (?:Xyz )?Material| and remains on the field)$/i, (m, x) => (x.zone === 'monsters' && killedBy(x.f, x.card, x.index) && !(/material/i.test(m[0]) && !(x.card.xyzMaterials || []).length) ? x : null)],
   [/^(?:this card is added from (?:the|your) Deck( or (?:Graveyard|GY))? to your hand)(?:, except by drawing it| by a card effect)?$/i, (m, x) => (x.zone === 'hand' && x.f.added.some((a) => a.side === 'mine' && a.index === x.index && sameCopy(a.card, x.card) && !a.field && x.card.addedFrom && x.card.addedFrom.turn === x.f.turn && (x.card.addedFrom.zone === 'deck' || (m[1] && x.card.addedFrom.zone === 'graveyard'))) ? x : null)],
 ];
 // Cards drawn: they went from the Deck to the hand in one update, and no effect added them.
 const drew = (f) => f.added.filter((a) => a.side === 'mine' && a.fromDeck && Number(f.now.mine.deckCount) < Number(f.was.mine.deckCount) && !(a.card.addedFrom && a.card.addedFrom.turn === f.turn));
 const upNamed = (f, name) => ['mine', 'theirs'].some((s) => fieldCards(f.now[s]).some((y) => !y.c.set && matchesFilter(y.c, { names: [name] })));
 // My monster in this zone destroyed the other by battle: the other reached a graveyard and it's still there.
-const killedBy = (f, id, index) => { const a = f.finished; if (!a || a.direct) return null; const attacking = a.mine; if ((attacking ? a.attackerId : a.targetId) !== id || (attacking ? a.attackerIndex : a.targetIndex) !== index) return null; return f.left.find((l) => l.battle && l.card.id === (attacking ? a.targetId : a.attackerId)) || null; };
+const killedBy = (f, card, index) => { const a = f.finished; if (!a || a.direct) return null; const attacking = a.mine; if (!isIt(card, attacking ? a.attackerId : a.targetId) || (attacking ? a.attackerIndex : a.targetIndex) !== index) return null; return f.left.find((l) => l.battle && isIt(l.card, attacking ? a.targetId : a.attackerId)) || null; };
 
 // "this card [in your possession | you control] is destroyed [by ...] [and sent to your GY] ...": the
 // ways of leaving, phrase by phrase; null when a phrase isn't one of these.
@@ -245,7 +246,7 @@ function leftBy(spec, x) {
   if (spec.hadMaterial && !(old && (old.xyzMaterials || []).length)) return null;
   if (spec.material && x.card.usedAsMaterial !== spec.material) return null;
   if (spec.materialFor && ((spec.materialFor.name && !String((x.card.materialFor || {}).name || '').includes(spec.materialFor.name)) || (spec.materialFor.attribute && (x.card.materialFor || {}).attribute !== spec.materialFor.attribute))) return null;
-  if (spec.costOf) { const mt = x.f.duel.missedTiming; if (!(mt && (mt.ids || []).includes(x.card.id) && mt.source && mt.source.attribute === spec.costOf && /Monster/.test(mt.source.type || ''))) return null; }
+  if (spec.costOf) { const mt = x.f.duel.missedTiming; if (!(mt && hasIt(mt.uids || mt.ids, x.card) && mt.source && mt.source.attribute === spec.costOf && /Monster/.test(mt.source.type || ''))) return null; }
   if (spec.tributed) return null; // being Tributed is offered by the Tribute itself
   return l;
 }
@@ -263,12 +264,12 @@ const drawnBy = (x, side, test = () => true, filter = null) => {
   const d = x.f.drew;
   if (!d || d.side !== side || !test(d)) return null;
   const hand = (x.f.now[side].hand || []).filter(Boolean);
-  const ids = d.ids.filter((id) => hand.some((c) => c.id === id && (!filter || fits(c, filter))));
+  const ids = d.ids.filter((id) => hand.some((c) => isIt(c, id) && (!filter || fits(c, filter))));
   return ids.length ? { cards: ids } : null;
 };
 const searchedBy = (x, side) => {
   const drawn = new Set((x.f.drew && x.f.drew.side === side && x.f.drew.ids) || []);
-  const ids = x.f.added.filter((a) => a.side === side && a.card.addedFrom && a.card.addedFrom.zone === 'deck' && a.card.addedFrom.turn === x.f.turn && !drawn.has(a.card.id)).map((a) => a.card.id);
+  const ids = x.f.added.filter((a) => a.side === side && a.card.addedFrom && a.card.addedFrom.zone === 'deck' && a.card.addedFrom.turn === x.f.turn && !hasIt([...drawn], a.card)).map((a) => copyKey(a.card));
   return ids.length ? { cards: ids } : null;
 };
 const outsideDamage = (x) => !(x.f.duel.pendingAttack && x.f.duel.pendingAttack.damageStep);
@@ -315,7 +316,7 @@ const OTHERS = [
   [/^a face-up (.*?)monster you control is destroyed( by an opponent's card effect)? and sent to your (?:GY|Graveyard), with the others$/i, (m, x) => {
     const f = filterOf(m[1]);
     const gone = x.f.left.filter((y) => lostMonster(y) && y.destroyed && y.side === 'mine' && y.zone === 'graveyard' && !y.card.isToken);
-    return f && gone.some((y) => y.field.s === 'mine' && !y.field.c.set && fits(y.field.c, f) && (!m[2] || (y.byOpponent && !y.battle))) ? { cards: gone.map((y) => y.card.id) } : null;
+    return f && gone.some((y) => y.field.s === 'mine' && !y.field.c.set && fits(y.field.c, f) && (!m[2] || (y.byOpponent && !y.battle))) ? { cards: gone.map((y) => copyKey(y.card)) } : null;
   }],
   [/^the equipped monster is destroyed by battle and sent to the (?:GY|Graveyard)$/i, (m, x) => { const to = x.card.left && x.card.left.equippedTo ? x.card.left.equippedTo : x.card.equippedTo; const l = to && x.f.left.find((y) => lostMonster(y) && y.battle && y.zone === 'graveyard' && sameCopy(y.card, to)); return l ? goneAbout(l) : null; }],
   [/^a "([^"]+)" is destroyed by battle or card effect and sent to your (?:GY|Graveyard)$/i, (m, x) => { const l = x.f.left.find((y) => lostMonster(y) && y.destroyed && y.side === 'mine' && y.zone === 'graveyard' && y.card.name === m[1]); return l ? goneAbout(l) : null; }],
@@ -337,8 +338,8 @@ const OTHERS = [
   [/^a monster is equipped with an Equip Card$/i, (m, x) => (x.f.ups.some((u) => /Spell/.test(u.card.type || '') && u.card.race === 'Equip' && !sameCopy(u.card, x.card)) ? true : null)],
   // A Spell or Trap just activated: turned face-up on that player's side.
   [/^(?:a|your opponent activates a) (Spell|Trap) Card(?: is activated)?$/i, (m, x) => (x.f.ups.some((u) => new RegExp(m[1]).test(u.card.type || '') && (!/opponent/i.test(m[0]) || u.side === 'theirs') && !sameCopy(u.card, x.card)) ? true : null)],
-  [/^a monster's attack is negated$/i, (m, x) => { const a = x.f.finished; return a && a.attacker && a.attacker.id === a.attackerId && !x.f.lp.mine && !x.f.lp.theirs && !x.f.left.length && x.f.stopped ? { side: a.mine ? 'mine' : 'theirs', zone: 'monsters', index: a.attackerIndex, card: a.attacker } : null; }],
-  [/^a face-(?:up|down) (?:Defense Position )?"([^"]+)" monster(?: you control)?(?:, except "([^"]+)",)? is selected as an attack target$/i, (m, x) => { const d = x.f.declared, t = d && d.targetId != null && monstersOf(x.f.now.mine).find((y) => y.c.id === d.targetId); return t && String(t.c.name).includes(m[1]) && t.c.name !== m[2] ? true : null; }],
+  [/^a monster's attack is negated$/i, (m, x) => { const a = x.f.finished; return a && a.attacker && isIt(a.attacker, a.attackerId) && !x.f.lp.mine && !x.f.lp.theirs && !x.f.left.length && x.f.stopped ? { side: a.mine ? 'mine' : 'theirs', zone: 'monsters', index: a.attackerIndex, card: a.attacker } : null; }],
+  [/^a face-(?:up|down) (?:Defense Position )?"([^"]+)" monster(?: you control)?(?:, except "([^"]+)",)? is selected as an attack target$/i, (m, x) => { const d = x.f.declared, t = d && d.targetId != null && monstersOf(x.f.now.mine).find((y) => isIt(y.c, d.targetId)); return t && String(t.c.name).includes(m[1]) && t.c.name !== m[2] ? true : null; }],
   [/^you draw a Normal Monster in your Draw Phase$/i, (m, x) => (x.f.duel.phase === 'draw' && x.f.duel.turnPlayer === x.f.me && drew(x.f).some((a) => /Normal/.test(a.card.type || '')) ? true : null)],
   [/^you draw a monster in your Draw Phase$/i, (m, x) => (x.f.duel.phase === 'draw' && x.f.duel.turnPlayer === x.f.me && drew(x.f).some((a) => isMonster(a.card)) ? true : null)],
   // Attacks.
@@ -353,14 +354,14 @@ const OTHERS = [
   }],
   [/^an? (.*?)monster you control is (?:targeted for an attack|selected as an attack target)(?: \(choose that monster\))?$/i, (m, x) => { const a = x.f.declared, f = filterOf(m[1]); return a && !a.mine && a.target && f && fits(a.target, f) ? { side: 'mine', zone: 'monsters', index: a.targetIndex, card: a.target } : null; }],
   // The monster this card is equipped to.
-  [/^(?:the equipped monster|it) destroys (?:an opponent's|your opponent's|a) monster(?: your opponent controls)? by battle(?: and sends it to the (?:GY|Graveyard))?$/i, (m, x) => { const to = x.card.equippedTo, i = to && to.index; const l = to && killedBy(x.f, to.id, i); return l ? goneAbout(l) : null; }],
-  [/^the equipped monster (?:attacks or is attacked, after damage calculation)$/i, (m, x) => { const to = x.card.equippedTo, a = x.f.finished; return to && a && [a.attackerId, a.targetId].includes(to.id) ? true : null; }],
-  [/^a face-up (Level 4 or lower Toon|Attack Position) monster you control is targeted for an attack$/i, (m, x) => { const d = x.f.declared, t = d && !d.mine && d.targetId != null && monstersOf(x.f.now.mine).find((y) => y.c.id === d.targetId && !y.c.set); return t && (/Toon/.test(m[1]) ? /Toon/.test(t.c.type || '') && Number(t.c.level) <= 4 : !t.c.defensePosition) ? { side: 'mine', zone: 'monsters', index: d.targetIndex, card: t.c } : null; }],
+  [/^(?:the equipped monster|it) destroys (?:an opponent's|your opponent's|a) monster(?: your opponent controls)? by battle(?: and sends it to the (?:GY|Graveyard))?$/i, (m, x) => { const to = x.card.equippedTo, i = to && to.index; const l = to && killedBy(x.f, to, i); return l ? goneAbout(l) : null; }],
+  [/^the equipped monster (?:attacks or is attacked, after damage calculation)$/i, (m, x) => { const to = x.card.equippedTo, a = x.f.finished; return to && a && hasIt([a.attackerId, a.targetId], to) ? true : null; }],
+  [/^a face-up (Level 4 or lower Toon|Attack Position) monster you control is targeted for an attack$/i, (m, x) => { const d = x.f.declared, t = d && !d.mine && d.targetId != null && monstersOf(x.f.now.mine).find((y) => isIt(y.c, d.targetId) && !y.c.set); return t && (/Toon/.test(m[1]) ? /Toon/.test(t.c.type || '') && Number(t.c.level) <= 4 : !t.c.defensePosition) ? { side: 'mine', zone: 'monsters', index: d.targetIndex, card: t.c } : null; }],
   [/^1 or more of your (Spell|Trap) Cards are destroyed and sent from the field to the (?:GY|Graveyard) by a card effect your opponent controls$/i, (m, x) => { const l = x.f.left.find((y) => y.side === 'mine' && y.zone === 'graveyard' && y.field && y.field.row === 'st' && y.byOpponent && new RegExp(m[1]).test(y.card.type || '')); return l ? true : null; }],
   [/^a Machine monster you control is destroyed by battle and sent to your (?:GY|Graveyard)$/i, (m, x) => { const l = x.f.left.find((y) => lostMonster(y) && y.battle && y.side === 'mine' && y.zone === 'graveyard' && y.card.race === 'Machine'); return l ? goneAbout(l) : null; }],
-  [/^the equipped monster declares an attack$/i, (m, x) => { const to = x.card.equippedTo, a = x.f.declared; return to && a && a.attackerId === to.id ? true : null; }],
+  [/^the equipped monster declares an attack$/i, (m, x) => { const to = x.card.equippedTo, a = x.f.declared; return to && a && isIt(to, a.attackerId) ? true : null; }],
   // "when a Level 2 or lower monster you control destroys an opponent's monster by battle ..."
-  [/^an? (.*?)monster you control destroys an opponent's monster by battle(?: and sends it to the (?:GY|graveyard))?$/i, (m, x) => { const f = filterOf(m[1]); const mon = f && monstersOf(x.f.now.mine).find((y) => !y.c.set && fits(y.c, f) && killedBy(x.f, y.c.id, y.index)); return mon ? { side: 'mine', zone: 'monsters', index: mon.index, card: mon.c } : null; }],
+  [/^an? (.*?)monster you control destroys an opponent's monster by battle(?: and sends it to the (?:GY|graveyard))?$/i, (m, x) => { const f = filterOf(m[1]); const mon = f && monstersOf(x.f.now.mine).find((y) => !y.c.set && fits(y.c, f) && killedBy(x.f, y.c, y.index)); return mon ? { side: 'mine', zone: 'monsters', index: mon.index, card: mon.c } : null; }],
   [/^(?:you|your monster) (?:inflicts?|inflict) battle damage to your opponent$/i, (m, x) => (x.f.finished && x.f.finished.mine && x.f.lp.theirs < 0 ? true : null)],
   [/^your opponent gains Life Points$/i, (m, x) => (x.f.lp.theirs > 0 ? true : null)],
   [/^you take damage$/i, (m, x) => (x.f.lp.mine < 0 && (x.f.finished || x.f.duel.turnPlayer !== x.f.me) ? true : null)],
@@ -404,7 +405,7 @@ const HOLDS = [
   [/^a "([^"]+)" Equip Spell Card is equipped to this card$/i, (m, b) => [b.mine, b.theirs].flatMap(fieldCards).some((y) => y.row === 'st' && !y.c.set && String(y.c.name).includes(m[1]) && y.c.equippedTo && b.card && sameCopy(y.c.equippedTo, b.card))],
   [/^this card is in the (?:GY|Graveyard) and your opponent has 5 or more cards in their Extra Deck than you do$/i, (m, b) => (Number(b.theirs.extraDeckCount) || 0) - (Number(b.mine.extraDeckCount) || 0) >= 5],
   [/^a Level (\d+) or higher monster under your control was sent to the (?:GY|Graveyard) this turn$/i, (m, b) => (b.mine.graveyard || []).some((c) => c && isMonster(c) && Number(c.level) >= Number(m[1]) && c.left && c.left.turn === b.turn && c.left.from === 'field')],
-  [/^this card's current ATK is higher than its original ATK$/i, (m, b) => { const i = ((b.mine && b.mine.m1) || []).findIndex((z) => on(z) && b.card && on(z).id === b.card.id); if (i < 0) return false; const st = currentStats({ hostBoard: b.mine, guestBoard: b.theirs, duel: { turn: b.turn } }, 'hostBoard', i); return st.atk > st.baseAtk; }],
+  [/^this card's current ATK is higher than its original ATK$/i, (m, b) => { const i = ((b.mine && b.mine.m1) || []).findIndex((z) => on(z) && b.card && sameCopy(on(z), b.card)); if (i < 0) return false; const st = currentStats({ hostBoard: b.mine, guestBoard: b.theirs, duel: { turn: b.turn } }, 'hostBoard', i); return st.atk > st.baseAtk; }],
   [/^this card is in the (?:GY|Graveyard)$/i, (m, b) => !!b.card && (b.mine.graveyard || []).some((c) => c && sameCopy(c, b.card))],
   [/^3 or more of your LIGHT monsters are banished$/i, (m, b) => (b.mine.banishedZone || []).filter((c) => c && c.attribute === 'LIGHT' && isMonster(c)).length >= 3],
   // "When this card is activated": it's being used because it just was.
@@ -447,6 +448,7 @@ export function watcherOf(whenText) {
 export const knowsMoment = (effect) => !!(effect && effect.whenText && (watcherOf(effect.whenText) || HOLDS.some(([re]) => re.test(bare(effect.whenText)))));
 
 export function findMoments(before, after, { me, board }) {
+  [before, after] = byCopy(before, after);
   if (!before || !after || !before.duel || !after.duel || after.duel.result || !before[board] || !after[board]) return [];
   if ((before.duel.startedAt ?? null) !== (after.duel.startedAt ?? null)) return [];
   const f = factsOf(before, after, { me, board });
@@ -475,10 +477,10 @@ export function findMoments(before, after, { me, board }) {
       if (f.declared && !f.declared.mine && RESPONSES[p.card.name] && w.about === 'other') continue;
       const where = hit !== true && w.about === 'other' && hit.cards ? { gained: hit.cards } : hit !== true && w.about === 'other' && ['monsters', 'graveyard'].includes(hit.zone) ? { battled: { side: hit.side, zone: hit.zone, index: hit.index, id: hit.card.id, ...uidOf(hit.card) } } : {};
       // The monster it just destroyed (Winged Sage Falcos).
-      if (hit.killed) where.battled = { side: hit.killed.side, zone: hit.killed.zone, index: hit.killed.index, id: hit.killed.card.id };
+      if (hit.killed) where.battled = { side: hit.killed.side, zone: hit.killed.zone, index: hit.killed.index, id: hit.killed.card.id, ...uidOf(hit.killed.card) };
       // "the monster that destroyed it": still on the field.
-      if (w.about === 'left' && hit.battle && hit.foe) { const side = hit.field && hit.field.s === 'mine' ? 'theirs' : 'mine'; const k = ((f.now[side] || {}).m1 || []).findIndex((z) => { const c = on(z); return c && sameCopy(c, hit.foe); }); if (k >= 0) where.battled = { side, zone: 'monsters', index: k, id: hit.foe.id }; }
-      const a = f.declared && !f.declared.mine && f.declared.attacker ? { attacker: { side: 'theirs', zone: 'monsters', index: f.declared.attackerIndex, id: f.declared.attackerId } } : {};
+      if (w.about === 'left' && hit.battle && hit.foe) { const side = hit.field && hit.field.s === 'mine' ? 'theirs' : 'mine'; const k = ((f.now[side] || {}).m1 || []).findIndex((z) => { const c = on(z); return c && sameCopy(c, hit.foe); }); if (k >= 0) where.battled = { side, zone: 'monsters', index: k, id: hit.foe.id, ...uidOf(hit.foe) }; }
+      const a = f.declared && !f.declared.mine && f.declared.attacker ? { attacker: { side: 'theirs', zone: 'monsters', index: f.declared.attackerIndex, id: f.declared.attacker.id, ...uidOf(f.declared.attacker) } } : {};
       found.push({ card: p.card, effect: { ...w.effect, whenText: null, momentText: w.effect.whenText }, self: { side: 'mine', zone: p.zone, index: p.index, id: p.card.id, ...uidOf(p.card), card: p.card, ...a, ...where }, what: `can be used (${bare(w.effect.whenText)})`, ...(p.set ? { flip: true } : {}) });
     }
   }

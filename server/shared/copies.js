@@ -26,6 +26,82 @@ const isCard = (c) => !!c && typeof c === 'object' && typeof c.name === 'string'
 export const sameCopy = (a, b) => !!a && !!b && (a.uid && b.uid ? a.uid === b.uid : a.id === b.id);
 export const copyKey = (c) => (c && (c.uid || c.id));
 export const uidOf = (c) => (c && c.uid ? { uid: c.uid } : {});
+// A mark that names a card by one value: its uid, or its id from an app that didn't know uids.
+//   isIt(card, mark)   whether the card is the one marked; hasIt(marks, card)  the same for a list
+export const isIt = (c, mark) => !!c && mark != null && (c.uid === mark || c.id === mark);
+export const hasIt = (marks, c) => !!c && (marks || []).some((m) => isIt(c, m));
+
+// ---- attacks ----
+// duel.pendingAttack names its monsters by zone and id; the server adds attackerUid and targetUid.
+const slotCard = (slot) => { const c = slot && slot.card && typeof slot.card === 'object' ? slot.card : slot; return c && c.exists ? c : null; };
+export function stampAttack(previous, room) {
+  const pa = room && room.duel && room.duel.pendingAttack;
+  if (!pa) return room;
+  const mine = pa.by === room.host ? 'hostBoard' : 'guestBoard', theirs = mine === 'hostBoard' ? 'guestBoard' : 'hostBoard';
+  const was = (previous && previous.duel && previous.duel.pendingAttack) || {};
+  const out = { ...pa };
+  for (const [who, board] of [['attacker', mine], ['target', theirs]]) {
+    const index = pa[`${who}Index`], id = pa[`${who}Id`], key = `${who}Uid`;
+    const c = index == null || id == null ? null : slotCard(((room[board] || {}).m1 || [])[index]);
+    // The same attack, not moved: the copy it was, even once that left and another is in its zone.
+    if (id != null && was[key] && was.at === pa.at && was.by === pa.by && was[`${who}Id`] === id && was[`${who}Index`] === index) out[key] = was[key];
+    else if (c && c.id === id && c.uid) out[key] = c.uid;
+    else delete out[key];
+  }
+  return out.attackerUid === pa.attackerUid && out.targetUid === pa.targetUid ? room : { ...room, duel: { ...room.duel, pendingAttack: out } };
+}
+// Whether two pendingAttacks are one attack: the same copy attacking.
+export const sameAttack = (a, b) => !!a && !!b && a.by === b.by && (a.attackerUid && b.attackerUid ? a.attackerUid === b.attackerUid : a.attackerId === b.attackerId);
+
+// ---- stays on the field ----
+// card.stay: a number a card gets each time it arrives on the field (duel.stays counts them), so an
+// effect for later ("destroy it during the End Phase") can tell that the card left and came back.
+// Those entries (duel.later, duel.atEnd) remember it as stays: { mark: stay }. The server writes both.
+const FIELD_ROWS = ['m1', 'st'], FIELD_SIDES = ['hostBoard', 'guestBoard'];
+const onField = (room) => FIELD_SIDES.flatMap((b) => FIELD_ROWS.flatMap((row) => (((room && room[b]) || {})[row] || []).map(slotCard).filter(Boolean)));
+export function stampStays(previous, room) {
+  if (!room || !room.duel) return room;
+  const was = new Map(onField(previous).filter((c) => c.uid).map((c) => [c.uid, c]));
+  const start = (previous && previous.duel && previous.duel.startedAt === room.duel.startedAt && previous.duel.stays) || 0;
+  let n = start, out = room;
+  for (const b of FIELD_SIDES) for (const row of FIELD_ROWS) {
+    const list = (room[b] || {})[row];
+    if (!Array.isArray(list)) continue;
+    let changed = false;
+    const next = list.map((slot) => {
+      const c = slotCard(slot);
+      if (!c || !c.uid) return slot;
+      const stay = was.has(c.uid) ? was.get(c.uid).stay : ++n;
+      if (c.stay === stay) return slot;
+      changed = true;
+      const { stay: _, ...rest } = c, card = stay === undefined ? rest : { ...rest, stay };
+      return slot.card && typeof slot.card === 'object' ? { ...slot, card } : card;
+    });
+    if (changed) out = { ...out, [b]: { ...out[b], [row]: next } };
+  }
+  const duel = { ...out.duel };
+  if (n) duel.stays = n; else delete duel.stays;
+  const field = onField(out);
+  for (const key of ['later', 'atEnd']) {
+    if (!Array.isArray(duel[key]) || !duel[key].some((x) => x && Array.isArray(x.ids) && !x.stays)) continue;
+    duel[key] = duel[key].map((x) => (!x || !Array.isArray(x.ids) || x.stays ? x
+      : { ...x, stays: Object.fromEntries(x.ids.map((id) => [id, (field.find((c) => isIt(c, id)) || {}).stay]).filter(([, stay]) => stay !== undefined)) }));
+  }
+  return { ...out, duel };
+}
+// Whether the card on the field is still in the stay the entry was about.
+export const sameStay = (entry, card) => { const s = (entry && entry.stays) || {}, was = s[card.uid] ?? s[card.id]; return was == null || card.stay === was; };
+
+// Two rooms to compare copy by copy: every card in `before` with the uid it has in `after`, and the
+// attack's attackerId and targetId as marks (isIt), when both rooms' attacks have them.
+export function byCopy(before, after) {
+  if (!before || !after) return [before, after];
+  const knows = (room) => { const pa = room.duel && room.duel.pendingAttack; return !pa || pa.attackerId == null || !!pa.attackerUid; };
+  const old = carryUids(after, before);
+  if (!knows(before) || !knows(after)) return [old, after];
+  const marked = (room) => { const pa = room.duel && room.duel.pendingAttack; return !pa ? room : { ...room, duel: { ...room.duel, pendingAttack: { ...pa, attackerId: pa.attackerUid ?? pa.attackerId, targetId: pa.targetUid ?? pa.targetId } } }; };
+  return [marked(old), marked(after)];
+}
 export function copyIndex(list, ref) {
   if (!ref) return -1;
   const exact = ref.uid ? list.findIndex((c) => c && c.uid === ref.uid) : -1;

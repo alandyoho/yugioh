@@ -8,7 +8,7 @@
 //   topLockProblems(room, user, action)     what they stop a player doing (turn-locks.js lockProblems)
 //   topWinners(room)                        who has won by one of them (src/duel.js)
 //   isTopRuleSentence(card, sentence)       for the coverage report
-import { sameCopy, uidOf } from './copies.js';
+import { sameCopy, uidOf, copyKey, isIt, hasIt, sameAttack } from './copies.js';
 import { simpleTwice } from './simple-rules.js';
 import { vacant } from './blocked-zones.js';
 import { applyStep, matchesFilter, levelOf } from './card-actions.js';
@@ -273,23 +273,23 @@ export function applyTopEvents(previous, next, writer) {
   }
   // An attack declared while the other player's Mirror Wall is face-up: that monster is marked with it.
   const pa = duel.pendingAttack, before = previous.duel.pendingAttack;
-  if (pa && pa.attackerId != null && !(before && before.attackerId === pa.attackerId && before.by === pa.by)) {
+  if (pa && pa.attackerId != null && !sameAttack(before, pa)) {
     const board = boardOf(next, pa.by);
-    const at = board && fieldOf(out, board).find((x) => x.row === 'm1' && x.c.id === pa.attackerId && (pa.attackerIndex == null || x.index === pa.attackerIndex));
-    const walls = at ? upNamed(out, 'Mirror Wall').filter((x) => x.board !== board && !(at.c.mirrorWalls || []).includes(x.c.id)).map((x) => x.c.id) : [];
+    const at = board && fieldOf(out, board).find((x) => x.row === 'm1' && isIt(x.c, pa.attackerUid ?? pa.attackerId) && (pa.attackerIndex == null || x.index === pa.attackerIndex));
+    const walls = at ? upNamed(out, 'Mirror Wall').filter((x) => x.board !== board && !hasIt(at.c.mirrorWalls, x.c)).map((x) => copyKey(x.c)) : [];
     if (at) out = setSlot(out, board, 'm1', at.index, { ...at.c, attackedTurn: duel.turn });
     // Turbo Booster: which monsters battled this turn.
     if (at) out = setSlot(out, board, 'm1', at.index, { ...on(out[board].m1[at.index]), battledTurn: duel.turn });
-    { const h = board && pa.targetId != null && fieldOf(out, other(board)).find((x) => x.row === 'm1' && x.c.id === pa.targetId && (pa.targetIndex == null || x.index === pa.targetIndex)); if (h) out = setSlot(out, other(board), 'm1', h.index, { ...h.c, battledTurn: duel.turn }); }
+    { const h = board && pa.targetId != null && fieldOf(out, other(board)).find((x) => x.row === 'm1' && isIt(x.c, pa.targetUid ?? pa.targetId) && (pa.targetIndex == null || x.index === pa.targetIndex)); if (h) out = setSlot(out, other(board), 'm1', h.index, { ...h.c, battledTurn: duel.turn }); }
     // Steel Scorpion, Electric Lizard: what happens to the monster that attacked them.
-    const bitten = board && pa.targetId != null && fieldOf(out, other(board)).find((x) => x.row === 'm1' && x.c.id === pa.targetId && (pa.targetIndex == null || x.index === pa.targetIndex));
+    const bitten = board && pa.targetId != null && fieldOf(out, other(board)).find((x) => x.row === 'm1' && isIt(x.c, pa.targetUid ?? pa.targetId) && (pa.targetIndex == null || x.index === pa.targetIndex));
     if (at && bitten && !bitten.c.negated) {
       if (bitten.c.name === 'Steel Scorpion' && at.c.race !== 'Machine') out = { ...out, duel: { ...out.duel, later: [...(out.duel.later || []), { user: userOf(out, other(board)), turn: duel.turn + 4, at: 'end', kind: 'destroy', ids: [at.c.id], source: 'Steel Scorpion' }] } };
       if (bitten.c.name === 'Electric Lizard' && at.c.race !== 'Zombie') out = setSlot(out, board, 'm1', at.index, { ...on(out[board].m1[at.index]), noAttackTurn: duel.turn + 2 });
     }
     // The Karakuri and Scrap Goblin, chosen as the attack's target.
     const foe = board && other(board);
-    const hit = foe && pa.targetId != null ? fieldOf(out, foe).find((x) => x.row === 'm1' && x.c.id === pa.targetId && (pa.targetIndex == null || x.index === pa.targetIndex)) : null;
+    const hit = foe && pa.targetId != null ? fieldOf(out, foe).find((x) => x.row === 'm1' && isIt(x.c, pa.targetUid ?? pa.targetId) && (pa.targetIndex == null || x.index === pa.targetIndex)) : null;
     if (hit && up(hit.c)) {
       const d = String(hit.c.desc || '');
       if ((TURNS_WHEN_ATTACKED.test(d) && !hit.c.defensePosition) || CHANGES_WHEN_ATTACKED.test(d)) out = setSlot(out, foe, 'm1', hit.index, { ...hit.c, defensePosition: !hit.c.defensePosition });
@@ -422,7 +422,7 @@ export function applyTopRules(previous, next, writer) {
   const writerBoard = boardOf(next, writer);
   // A rule already in force before this change (a card doesn't see its own arrival).
   const lasting = (name) => upNamed(out, name).filter((x) => upNamed(previous, name).some((y) => sameCopy(y.c, x.c) && y.board === x.board));
-  const battle = was.pendingAttack && !(duel.pendingAttack && duel.pendingAttack.attackerId === was.pendingAttack.attackerId && duel.pendingAttack.by === was.pendingAttack.by) ? was.pendingAttack : null;
+  const battle = was.pendingAttack && !sameAttack(duel.pendingAttack, was.pendingAttack) ? was.pendingAttack : null;
 
   // The names of the monsters Normal Summoned this turn, in order (Where Arf Thou?).
   const ns = duel.normalSummon;
@@ -439,7 +439,7 @@ export function applyTopRules(previous, next, writer) {
       for (const x of fieldOf(out, board)) if (x.row === 'm1' && up(x.c) && x.c.name === 'Nitro Warrior' && x.c.nitroUsed !== turn) { out = setSlot(out, board, 'm1', x.index, { ...x.c, nitroTurn: turn, nitroUsed: turn }); say('Nitro Warrior gains 1000 ATK in its next attack this turn.'); }
     }
   }
-  if (battle) for (const x of BOARDS.flatMap((b) => fieldOf(out, b))) if (x.c.nitroTurn && [battle.attackerId, battle.targetId].includes(x.c.id)) out = setSlot(out, x.board, x.row, x.index, { ...x.c, nitroTurn: null });
+  if (battle) for (const x of BOARDS.flatMap((b) => fieldOf(out, b))) if (x.c.nitroTurn && hasIt([battle.attackerUid ?? battle.attackerId, battle.targetUid ?? battle.targetId], x.c)) out = setSlot(out, x.board, x.row, x.index, { ...x.c, nitroTurn: null });
 
   // Mermaid Knight, The Six Samurai - Nisashi (attacksAllowed): twice while their condition holds.
   for (const x of BOARDS.flatMap((b) => fieldOf(out, b))) {
@@ -657,8 +657,8 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
   }
   // Mask of Dispel: 500 damage in its controller's Standby Phase, and gone with the card it chose.
   for (const m of upNamed(out, 'Mask of Dispel')) {
-    const chosen = all(out).find((x) => x.c.dispelledBy === m.c.id && !x.c.set);
-    if (!chosen && all(previous).some((x) => x.c.dispelledBy === m.c.id)) { out = toGrave(out, m, { destroyed: true }); say('Mask of Dispel was destroyed: the card it chose left the field.'); continue; }
+    const chosen = all(out).find((x) => isIt(m.c, x.c.dispelledBy) && !x.c.set);
+    if (!chosen && all(previous).some((x) => isIt(m.c, x.c.dispelledBy))) { out = toGrave(out, m, { destroyed: true }); say('Mask of Dispel was destroyed: the card it chose left the field.'); continue; }
     if (chosen && starts && duel.turnPlayer === userOf(out, m.board)) { out = damage(out, chosen.board, 500); say(`Mask of Dispel: ${userOf(out, chosen.board)} takes 500 damage.`); }
   }
   // Dark Snake Syndrome: 200 to both players, doubled in each of its controller's Standby Phases after.

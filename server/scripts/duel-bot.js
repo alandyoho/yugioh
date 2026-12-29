@@ -11,7 +11,7 @@
 // Defense Position, and ends its turn. Its decisions are in scripts/bot-brain.js, and follow
 // the same rules code as the duel screen (card restrictions, card effects). It writes the room the same way the drag-and-drop duel screen
 // does. It stops when the duel is over or the host leaves (room deleted).
-import { sameCopy, uidOf } from '../shared/copies.js';
+import { sameCopy, uidOf, copyKey, isIt } from '../shared/copies.js';
 import { vacant } from '../shared/blocked-zones.js';
 import { faceUpMonsters, summonableCopy } from '../shared/inferno.js';
 import { findResponses, applyResponse, applyModifiers, aimsAtAttacker, aimOf, battleModWrite, fieldChoices } from '../shared/attack-responses.js';
@@ -682,8 +682,8 @@ async function finishOwnAttack() {
   const me = structuredClone(latest.guestBoard), them = structuredClone(latest.hostBoard);
   const attacker = me.m1[pending.attackerIndex];
   const target = pending.targetIndex == null ? null : them.m1[pending.targetIndex];
-  if (!attacker || !attacker.exists || attacker.id !== pending.attackerId) return patch({ 'duel.pendingAttack': null, 'duel.event': { by: BOT, kind: 'attackerGone' } });
-  if (pending.targetIndex != null && (!target || !target.exists || target.id !== pending.targetId)) return patch({ 'duel.pendingAttack': null, 'duel.event': { by: BOT, kind: 'targetGone' } });
+  if (!attacker || !attacker.exists || !isIt(attacker, pending.attackerUid ?? pending.attackerId)) return patch({ 'duel.pendingAttack': null, 'duel.event': { by: BOT, kind: 'attackerGone' } });
+  if (pending.targetIndex != null && (!target || !target.exists || !isIt(target, pending.targetUid ?? pending.targetId))) return patch({ 'duel.pendingAttack': null, 'duel.event': { by: BOT, kind: 'targetGone' } });
   const b = battleStats(latest, { attackerBoard: 'guestBoard', attackerIndex: pending.attackerIndex, defenderBoard: 'hostBoard', targetIndex: pending.targetIndex, targetSet: !!(target && target.set) });
   const r = applyModifiers(battle(b.attacker, b.target, { attackerBoard: me, defenderBoard: them, turn: latest.duel.turn }), pending.modifiers || {});
   if (target && target.set) them.m1[pending.targetIndex] = { ...target, set: false };
@@ -811,10 +811,10 @@ async function payThenAsk(card, effect, self, io, decks) {
     const arrived = [];
     for (const [after, before] of [[r.mine, latest.guestBoard], [r.theirs, latest.hostBoard]]) {
       const had = new Map();
-      for (const c of (before && before.graveyard) || []) if (c) had.set(c.id, (had.get(c.id) || 0) + 1);
-      for (const c of (after && after.graveyard) || []) { if (!c) continue; const n = had.get(c.id) || 0; if (n > 0) had.set(c.id, n - 1); else arrived.push(c.id); }
+      for (const c of (before && before.graveyard) || []) if (c) had.set(copyKey(c), (had.get(copyKey(c)) || 0) + 1);
+      for (const c of (after && after.graveyard) || []) { if (!c) continue; const n = had.get(copyKey(c)) || 0; if (n > 0) had.set(copyKey(c), n - 1); else arrived.push(c); }
     }
-    if (arrived.length) fields['duel.missedTiming'] = { ids: arrived, at: Date.now(), source: { name: card.name, type: card.type, attribute: card.attribute, race: card.race } };
+    if (arrived.length) fields['duel.missedTiming'] = { ids: arrived.map((c) => c.id), uids: arrived.map(copyKey), at: Date.now(), source: { name: card.name, type: card.type, attribute: card.attribute, race: card.race } };
     await patch(fields);
     paid = r.done;
   }
@@ -1246,12 +1246,12 @@ async function answerAttack(pending) {
   }
   let host = latest.hostBoard;
   const attacker = host.m1[pending.attackerIndex];
-  if (!attacker?.exists || attacker.id !== pending.attackerId) return patch(done('attackerGone'));
+  if (!attacker?.exists || !isIt(attacker, pending.attackerUid ?? pending.attackerId)) return patch(done('attackerGone'));
   await sleep(2000); // a moment to "think"
 
   let me = latest.guestBoard;
   const target = pending.targetIndex == null ? null : me.m1[pending.targetIndex];
-  if (pending.targetIndex != null && (!target?.exists || target.id !== pending.targetId)) return patch(done('targetGone'));
+  if (pending.targetIndex != null && (!target?.exists || !isIt(target, pending.targetUid ?? pending.targetId))) return patch(done('targetGone'));
   // The monsters with their current ATK/DEF, as a face-up monster (a face-down target is flipped).
   const statsOf = (room) => {
     const flipped = target && target.set ? { ...room, guestBoard: { ...room.guestBoard, m1: room.guestBoard.m1.map((c, i) => (i === pending.targetIndex ? { ...c, set: false } : c)) } } : room;
@@ -1292,7 +1292,7 @@ async function answerAttack(pending) {
     };
     const still = latest.duel && latest.duel.pendingAttack;
     const attackerNow = host.m1[pending.attackerIndex];
-    attackOver = !still || !attackerNow?.exists || attackerNow.id !== pending.attackerId || !!attackerNow.set || !!attackerNow.defensePosition;
+    attackOver = !still || !attackerNow?.exists || !isIt(attackerNow, pending.attackerUid ?? pending.attackerId) || !!attackerNow.set || !!attackerNow.defensePosition;
     if (negated) {
       log(`${option.card.name} was negated.`);
       const fields = leave();
@@ -1305,7 +1305,7 @@ async function answerAttack(pending) {
       log(`${option.card.name} had nothing left to do.`);
       const fields = leave({ 'duel.event': { by: BOT, kind: 'fizzled', name: option.card.name } });
       if (still) Object.assign(fields, { 'duel.pendingAttack': null });
-      if (still) fields['duel.event'] = [fields['duel.event'], { by: BOT, kind: attackerNow?.exists && attackerNow.id === pending.attackerId ? 'stopped' : 'attackerGone' }];
+      if (still) fields['duel.event'] = [fields['duel.event'], { by: BOT, kind: attackerNow?.exists && isIt(attackerNow, pending.attackerUid ?? pending.attackerId) ? 'stopped' : 'attackerGone' }];
       return patch(fields);
     } else {
       option = { ...option, card };

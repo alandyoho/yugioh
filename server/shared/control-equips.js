@@ -6,7 +6,7 @@
 //     (their graveyard, with no room);
 //   - "During each of your opponent's Standby Phases: They gain 1000 Life Points" while it's face-up.
 
-import { sameCopy, uidOf } from './copies.js';
+import { sameCopy, uidOf, copyKey, isIt } from './copies.js';
 import { vacant } from './blocked-zones.js';
 const BOARDS = ['hostBoard', 'guestBoard'];
 const SLOTS = [1, 2, 3, 4, 5];
@@ -42,7 +42,7 @@ export function applyControlEquips(previous, next) {
       theirs[to.index] = emptySlot();
       set(to.board, 'm1', theirs);
       const mine = [...out[board].m1];
-      mine[free] = { ...monster, controlTaken: true, controlBy: spell.id };
+      mine[free] = { ...monster, controlTaken: true, controlBy: copyKey(spell) };
       set(board, 'm1', mine);
       const st = [...out[board].st];
       st[i] = { ...spell, equippedTo: { board, index: free, id: monster.id, ...uidOf(monster) } };
@@ -56,8 +56,8 @@ export function applyControlEquips(previous, next) {
       if (!exists(monster) || (monster.controlBy == null && monster.controlWhile == null)) return;
       // The Charmers: "while this card is face-up on the field" (card.controlWhile: that card's id).
       const held = monster.controlWhile != null
-        ? [...(out[board].m1 || []), ...(out[board].st || [])].some((s) => { const c = cardIn(s); return exists(c) && !c.set && c.id === monster.controlWhile; })
-        : (out[board].st || []).some((s) => { const c = cardIn(s); return exists(c) && c.id === monster.controlBy && c.equippedTo && sameCopy(c.equippedTo, monster); });
+        ? [...(out[board].m1 || []), ...(out[board].st || [])].some((s) => { const c = cardIn(s); return exists(c) && !c.set && isIt(c, monster.controlWhile); })
+        : (out[board].st || []).some((s) => { const c = cardIn(s); return exists(c) && isIt(c, monster.controlBy) && c.equippedTo && sameCopy(c.equippedTo, monster); });
       if (held) return;
       const home = otherBoard(board);
       const m1 = [...out[board].m1];

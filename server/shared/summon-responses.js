@@ -8,7 +8,7 @@
 //     by: the player who Summoned; board: their board ('hostBoard' | 'guestBoard')
 //     how: 'normal' | 'special' | 'flip'
 
-import { sameCopy } from './copies.js';
+import { sameCopy, uidOf, copyKey, isIt } from './copies.js';
 import { materialsOf, detach } from './xyz.js';
 import { lockedOut } from './lockdown.js';
 import { summonEntryOf } from './negation-reader.js';
@@ -77,11 +77,11 @@ export function summonsIn(previous, next) {
   for (const [board, role] of Object.entries(BOARDS)) {
     const was = previous[board] || {}, now = next[board] || {};
     const before = new Map();
-    for (const slot of was.m1 || []) { const c = cardIn(slot); if (exists(c)) before.set(c.id, c); }
+    for (const slot of was.m1 || []) { const c = cardIn(slot); if (exists(c)) before.set(copyKey(c), c); }
     SLOTS.forEach((i) => {
       const c = cardIn((now.m1 || [])[i]);
       if (!exists(c) || c.set || c.controlTaken) return;
-      const old = before.get(c.id);
+      const old = before.get(copyKey(c));
       let how = null;
       if (!old) how = c.specialSummoned || c.isToken || /Fusion|Synchro|XYZ|Xyz|Ritual/.test(c.type || '') ? 'special' : 'normal';
       else if (old.set && !c.defensePosition) how = 'flip';
@@ -138,7 +138,7 @@ export function findSummonResponses({ board, duel, pending, room }) {
     if (!fits.length || (entry.exactlyOne && pending.summons.length !== 1)) continue;
     if (entry.detach && materialsOf(card) < entry.detach) continue;
     if (!payable(board, entry, card)) continue;
-    if (entry.oncePerTurn && duel && (duel.used || []).some((u) => u && u.key === `xyzResponse:${card.id}` && u.turn === duel.turn)) continue;
+    if (responseUsed(duel, entry, card, pending)) continue;
     out.push({ key: `m1:${i}:${card.id}`, card, index: i, zone: 'm1', entry });
   }
   return out.sort((a, b) => (a.entry ? 0 : 1) - (b.entry ? 0 : 1));
@@ -188,12 +188,12 @@ export function paySummonResponse({ option, responder, discard, tribute }) {
   const payOthers = () => {
     if (entry.tribute) {
       const opts = summonTributeOptions(r, entry, card);
-      const pick = opts.find((o) => o.card.id === (tribute && tribute.id ? tribute.id : tribute)) || opts[0];
+      const pick = opts.find((o) => isIt(o.card, copyKey(tribute) ?? tribute)) || opts[0];
       if (pick) { r.m1[pick.index] = emptySlot(); for (const m of pick.card.xyzMaterials || []) r.graveyard.push(strip(m)); if (!pick.card.isToken) r.graveyard.push(strip(pick.card)); }
     }
     if (entry.discard) {
       const opts = summonDiscardOptions(r, entry, card);
-      const pick = opts.find((o) => o.card.id === (discard && discard.id ? discard.id : discard)) || opts[0];
+      const pick = opts.find((o) => isIt(o.card, copyKey(discard) ?? discard)) || opts[0];
       if (pick) { r.hand.splice(r.hand.findIndex((c) => c && sameCopy(c, pick.card)), 1); r.graveyard.push(strip(pick.card)); }
     }
   };
@@ -240,11 +240,17 @@ export function resolveSummonResponse({ entry, responder, summoner, pending, nam
   return { responder: r, summoner: s, destroyed };
 }
 
+// "Once per turn" for a response: this copy's own use, or with entry.oncePerTurnByName ("You can only
+// activate 1 "X" per turn") any of that player's. pending.by is the other player.
+export const responseUsed = (duel, entry, card, pending) => !!entry.oncePerTurn && ((duel && duel.used) || []).some((u) => u && u.key === `xyzResponse:${card.id}` && u.turn === duel.turn
+  && u.by !== pending.by && (entry.oncePerTurnByName || !u.uid || !card.uid || u.uid === card.uid));
+export const responseUse = (link, turn) => ({ by: link.by, key: `xyzResponse:${link.id}`, turn, ...uidOf(link) });
+
 // The Chain link a response starts (server/shared/activation-responses.js): the summoner may
 // answer it (Seven Tools of the Bandit, Solemn Judgment) before it resolves.
 export function summonLink({ option, by, board, pending, turn }) {
   return {
-    by, board, kind: option.zone === 'm1' ? 'monster' : 'trap', name: option.card.name, id: option.card.id, zone: option.zone === 'm1' ? 'monsters' : 'spelltraps', index: option.index,
+    by, board, kind: option.zone === 'm1' ? 'monster' : 'trap', name: option.card.name, id: option.card.id, ...uidOf(option.card), zone: option.zone === 'm1' ? 'monsters' : 'spelltraps', index: option.index,
     at: Math.max(Date.now(), (pending.at || 0) + 1), turn, response: option.card.name, summon: pending, chain: [],
     ...(option.entry && !SUMMON_RESPONSES[option.card.name] ? { readEntry: (({ others, ...e }) => e)(option.entry) } : {}),
   };

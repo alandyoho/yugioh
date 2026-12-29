@@ -17,7 +17,7 @@
 // (applyBanishOnLeaveRule in src/rules.js): "If this face-up card would leave the field, banish
 // it instead" (Dark Magician of Chaos) and "If this face-up card would be sent from the field to
 // the GY, place it on top of the Deck, instead" (Archlord Kristya).
-import { sameCopy } from './copies.js';
+import { sameCopy, uidOf, copyKey } from './copies.js';
 import { parseWhich, matchesFilter } from './card-actions.js';
 import { swapFor, applySwap } from './shields.js';
 
@@ -101,10 +101,10 @@ function guardFor(boards, card, { turn, guards } = {}) {
       const g = cardIn(b.m1[i]);
       const m = exists(g) && !g.set && !g.negated ? GUARD.exec(text(g)) : null;
       if (!m || String(card.race || '').toLowerCase() !== m[1].toLowerCase()) continue;
-      if (turn != null && g.guardTurn === turn && !(guards && guards.has(g.id))) continue;
+      if (turn != null && g.guardTurn === turn && !(guards && guards.has(copyKey(g)))) continue;
       let from = null;
       for (const row of ['st', 'm1']) (b[row] || []).forEach((slot, k) => { const c = cardIn(slot); if (exists(c) && !c.set && !c.aCounter && (Number(c.counters) || 0) > (from ? from.n : 0)) from = { row, index: k, n: Number(c.counters) }; });
-      if (from) return { kind: 'guard', board: name, index: i, id: g.id, name: g.name, from };
+      if (from) return { kind: 'guard', board: name, index: i, id: g.id, ...uidOf(g), name: g.name, from };
     }
   }
   return null;
@@ -164,7 +164,7 @@ export function replaceDestruction(boards, at, owners, leaving, ctx = {}) {
   if (sub.kind === 'swap') { applySwap(boards, sub.ops, { owners, leaving, turn: ctx.turn }); return sub.line; }
   if (sub.kind === 'guard') {
     boards[sub.board] = payGuard(boards[sub.board], sub, ctx.turn);
-    if (ctx.guards) ctx.guards.add(sub.id);
+    if (ctx.guards) ctx.guards.add(copyKey(sub));
     return `${sub.name} removed a Spell Counter instead of ${card.name} being destroyed.`;
   }
   if (sub.kind === 'equip') {

@@ -10,7 +10,7 @@
 //   self is where the card is now ({ side: 'mine', zone, index, id, card }), and what says what
 //   happened ("was sent to the graveyard").
 
-import { sameCopy, uidOf } from './copies.js';
+import { sameCopy, uidOf, copyKey, isIt, hasIt, byCopy } from './copies.js';
 import { triggeredEffects, matchesFilter, asSpellTrap, boardNeedsProblem } from './card-actions.js';
 import { RESPONSES } from './attack-responses.js';
 import { findMoments } from './moments.js';
@@ -31,7 +31,7 @@ const byServer = (card, effect) => {
 
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
 const on = (slot) => { const c = cardIn(slot); return c && c.exists ? c : null; };
-const counts = (list) => { const n = new Map(); for (const c of list || []) if (c) n.set(c.id, (n.get(c.id) || 0) + 1); return n; };
+const counts = (list) => { const n = new Map(); for (const c of list || []) if (c) n.set(copyKey(c), (n.get(copyKey(c)) || 0) + 1); return n; };
 // The cards that arrived in a pile: the last copies of each card id that it has more of now.
 function arrivals(beforeList, afterList) {
   const was = counts(beforeList);
@@ -39,9 +39,9 @@ function arrivals(beforeList, afterList) {
   const seen = new Map();
   (afterList || []).forEach((c, index) => {
     if (!c) return;
-    const k = (seen.get(c.id) || 0) + 1;
-    seen.set(c.id, k);
-    if (k > (was.get(c.id) || 0)) out.push({ card: c, index });
+    const k = (seen.get(copyKey(c)) || 0) + 1;
+    seen.set(copyKey(c), k);
+    if (k > (was.get(copyKey(c)) || 0)) out.push({ card: c, index });
   });
   return out;
 }
@@ -54,7 +54,7 @@ export const optionalWhen = (effect) => /^(?:Once per turn[,:]?\s*)?When\b/i.tes
   && /:\s*You can\b/i.test(String(effect && effect.text || ''));
 // Did this update put a monster on the field (a Summon) that wasn't there before?
 function summonedInUpdate(before, after) {
-  const ids = (room) => { const n = new Map(); for (const b of ['hostBoard', 'guestBoard']) for (const slot of (room[b] && room[b].m1) || []) { const c = on(slot); if (c) n.set(c.id, (n.get(c.id) || 0) + 1); } return n; };
+  const ids = (room) => { const n = new Map(); for (const b of ['hostBoard', 'guestBoard']) for (const slot of (room[b] && room[b].m1) || []) { const c = on(slot); if (c) n.set(copyKey(c), (n.get(copyKey(c)) || 0) + 1); } return n; };
   const was = ids(before), now = ids(after);
   for (const [id, n] of now) if (n > (was.get(id) || 0)) return true;
   return false;
@@ -64,16 +64,17 @@ function paidAsCost(before, after) {
   const mark = after.duel && after.duel.missedTiming;
   const old = before.duel && before.duel.missedTiming;
   if (!mark || !Array.isArray(mark.ids) || (old && old.at === mark.at)) return new Set();
-  return new Set(mark.ids);
+  return new Set(Array.isArray(mark.uids) ? mark.uids : mark.ids);
 }
+const isCost = (costs, card) => costs.has(card.uid) || costs.has(card.id);
 
-const onField = (board, id) => ['m1', 'st'].some((row) => (board && board[row] || []).some((slot) => { const c = on(slot); return c && c.id === id; }));
+const onField = (board, card) => ['m1', 'st'].some((row) => (board && board[row] || []).some((slot) => { const c = on(slot); return c && sameCopy(c, card); }));
 
 // Whether the card was the attacker or the attack target of an attack this update finished.
-function inBattle(before, after, id) {
+function inBattle(before, after, card) {
   const a = before.duel && before.duel.pendingAttack;
   if (!a || (after.duel && after.duel.pendingAttack && after.duel.pendingAttack.attackerId === a.attackerId)) return false;
-  return a.attackerId === id || (a.targetId != null && a.targetId === id);
+  return isIt(card, a.attackerId) || isIt(card, a.targetId);
 }
 // Who made this update: the events it records (duel.event) or, failing those, whose turn it is.
 function madeBy(after, me) {
@@ -112,12 +113,12 @@ export function battleNegator(foe, foeBoard, destroyed = null) {
 // Where a card is in the room now, for self.battled: a Monster Zone or a graveyard.
 function locate(room, id, mineBoard, otherBoard) {
   for (const [side, b] of [['theirs', otherBoard], ['mine', mineBoard]]) {
-    const i = ((room[b] && room[b].m1) || []).findIndex((slot) => { const c = on(slot); return c && c.id === id; });
-    if (i >= 0) return { side, zone: 'monsters', index: i, id };
+    const i = ((room[b] && room[b].m1) || []).findIndex((slot) => { const c = on(slot); return isIt(c, id); });
+    if (i >= 0) { const c = on(room[b].m1[i]); return { side, zone: 'monsters', index: i, id: c.id, ...uidOf(c) }; }
   }
   for (const [side, b] of [['theirs', otherBoard], ['mine', mineBoard]]) {
     const list = (room[b] && room[b].graveyard) || [];
-    for (let i = list.length - 1; i >= 0; i--) if (list[i] && list[i].id === id) return { side, zone: 'graveyard', index: i, id };
+    for (let i = list.length - 1; i >= 0; i--) if (isIt(list[i], id)) return { side, zone: 'graveyard', index: i, id: list[i].id, ...uidOf(list[i]) };
   }
   return null;
 }
@@ -132,6 +133,7 @@ export function damageTaken(before, after, { me, board }) {
   return madeBy(after, me) === 'opponent' ? { amount, battle: false } : null;
 }
 export function findTriggers(before, after, { me, board }) {
+  [before, after] = byCopy(before, after);
   if (!before || !after || !before.duel || !after.duel || after.duel.result) return [];
   const was = before[board], now = after[board];
   if (!was || !now) return [];
@@ -152,9 +154,9 @@ export function findTriggers(before, after, { me, board }) {
   };
   // The attack this update finished, and the monster on the other side of it from a card.
   const finished = before.duel.pendingAttack && !(after.duel.pendingAttack && after.duel.pendingAttack.attackerId === before.duel.pendingAttack.attackerId) ? before.duel.pendingAttack : null;
-  const battledWith = (id) => {
+  const battledWith = (card) => {
     if (!finished) return null;
-    const otherId = finished.attackerId === id ? finished.targetId : finished.targetId === id ? finished.attackerId : null;
+    const otherId = isIt(card, finished.attackerId) ? finished.targetId : isIt(card, finished.targetId) ? finished.attackerId : null;
     return otherId == null ? null : locate(after, otherId, board, other);
   };
 
@@ -174,13 +176,13 @@ export function findTriggers(before, after, { me, board }) {
   const hurt = damageTaken(before, after, { me, board });
   if (hurt) {
     const fought = before.duel.pendingAttack;
-    const byId = (id) => { for (const r of [before, after]) for (const b of [board, other]) for (const slot of (r[b] && r[b].m1) || []) { const c = on(slot); if (c && c.id === id) return c; } return null; };
-    const involved = (id) => !!fought && (fought.attackerId === id || fought.targetId === id);
+    const byId = (id) => { for (const r of [before, after]) for (const b of [board, other]) for (const slot of (r[b] && r[b].m1) || []) { const c = on(slot); if (isIt(c, id)) return c; } return null; };
+    const involved = (card) => !!fought && (isIt(card, fought.attackerId) || isIt(card, fought.targetId));
     // Only when it can be used: Gorz with no other cards on your side of the field.
     const ok = (zone, card) => (e) => (e.from || []).includes(zone) && !boardNeedsProblem(e, now, after[other], card)
       // Beelze: an attack involving this card, or an effect; Turbo Synchron: this card was attacking;
       // Damage = Reptile: a battle involving a Reptile monster.
-      && (!e.selfBattled || !hurt.battle || involved(card.id)) && (!e.selfAttacked || (fought && fought.attackerId === card.id))
+      && (!e.selfBattled || !hurt.battle || involved(card)) && (!e.selfAttacked || (fought && isIt(card, fought.attackerId)))
       && (!e.battleRace || (fought && [fought.attackerId, fought.targetId].some((id) => id != null && (byId(id) || {}).race === e.battleRace))) && (e.damage !== 'battle' || hurt.battle) && (e.damage !== 'effect' || !hurt.battle);
     const what = `can be used: you took ${hurt.amount} ${hurt.battle ? 'battle ' : ''}damage`;
     (now.hand || []).forEach((card, i) => { if (card && mine(card)) add(card, 'tookDamage', { zone: 'hand', index: i, damage: hurt.amount, battleDamage: hurt.battle }, what, ok('hand', card)); });
@@ -199,21 +201,21 @@ export function findTriggers(before, after, { me, board }) {
   for (const { card, index } of arrivals(was.graveyard, now.graveyard)) {
     if (!mine(card)) continue;
     // It left the field: your zones, or your opponent's (a monster of yours they had taken).
-    const fromField = (onField(was, card.id) && !onField(now, card.id)) || (onField(before[other], card.id) && !onField(after[other], card.id));
+    const fromField = (onField(was, card) && !onField(now, card)) || (onField(before[other], card) && !onField(after[other], card));
     // How: by battle (it was in the attack this update finished), or else by a card effect; and
     // whether it was the opponent's doing (a battle, or a move they made).
-    const cause = inBattle(before, after, card.id) ? 'battle' : 'effect';
+    const cause = inBattle(before, after, card) ? 'battle' : 'effect';
     // Discarded (it left your hand), or sent from the Deck (your Deck got smaller, and it came
     // from nowhere else you can see).
-    const fromHand = (counts(was.hand).get(card.id) || 0) > (counts(now.hand).get(card.id) || 0);
+    const fromHand = (counts(was.hand).get(copyKey(card)) || 0) > (counts(now.hand).get(copyKey(card)) || 0);
     const fromDeck = !fromField && !fromHand && Number(now.deckCount) < Number(was.deckCount);
     const byOpponent = cause === 'battle' || madeBy(after, me) === 'opponent';
-    const battled = cause === 'battle' ? battledWith(card.id) : null;
-    const missed = costs.has(card.id) || (fromField && summoned);
+    const battled = cause === 'battle' ? battledWith(card) : null;
+    const missed = isCost(costs, card) || (fromField && summoned);
     // Destroyed by battle with Guardian Baou and the like: its effects are negated.
     if (cause === 'battle' && fromField && finished) {
-      const foeId = finished.attackerId === card.id ? finished.targetId : finished.attackerId;
-      const foeIn = (room) => { for (const b of [other, board]) for (const slot of (room[b] && room[b].m1) || []) { const c = on(slot); if (c && c.id === foeId) return [c, room[b]]; } return null; };
+      const foeId = isIt(card, finished.attackerId) ? finished.targetId : finished.attackerId;
+      const foeIn = (room) => { for (const b of [other, board]) for (const slot of (room[b] && room[b].m1) || []) { const c = on(slot); if (isIt(c, foeId)) return [c, room[b]]; } return null; };
       const found2 = foeIn(after) || foeIn(before);
       if (found2 && battleNegator(found2[0], found2[1], card)) continue;
     }
@@ -226,13 +228,13 @@ export function findTriggers(before, after, { me, board }) {
         && (!(e.onlySummonedBy || e.notSummonedBy) || [was, before[other]].some((b) => ((b && b.m1) || []).map(on).some((c) => c && sameCopy(c, card) && (e.onlySummonedBy ? c.summonedBy && c.summonedBy.name === e.onlySummonedBy : !(c.summonedBy && c.summonedBy.name === e.notSummonedBy)))))
         // Vampire Vamp: it had a monster equipped by its effect.
         && (!e.hadEquips || (was.st || []).some((s) => { const c = on(s); return c && c.equipMonster && c.equippedTo && sameCopy(c.equippedTo, card); }))
-        && (!e.fromSet || (was.st || []).some((s) => on(s) && on(s).id === card.id && on(s).set))
+        && (!e.fromSet || (was.st || []).some((s) => on(s) && sameCopy(on(s), card) && on(s).set))
         && (!e.fromHand || fromHand) && (!e.fromDeck || fromDeck) && !(missed && optionalWhen(e)));
     // Face-down and attacked: the attack flipped it face-up before destroying it, so its FLIP
     // effect still activates, from the graveyard (Man-Eater Bug). Destroyed while face-down by a
     // card effect (Trap Hole), it was never flipped.
     // (Artifacts: a card Set in your Spell & Trap Zone, destroyed there: effect.fromSet.)
-    const wasSet = (was.m1 || []).some((s) => on(s) && on(s).id === card.id && on(s).set);
+    const wasSet = (was.m1 || []).some((s) => on(s) && sameCopy(on(s), card) && on(s).set);
     if (cause === 'battle' && fromField && wasSet) add(card, 'flip', { zone: 'graveyard', index }, 'was flipped face-up by the attack and destroyed');
   }
   // Another monster destroyed (trigger otherDestroyed: Torrential Reborn, Verdant Sanctuary): a
@@ -241,9 +243,9 @@ export function findTriggers(before, after, { me, board }) {
   const destroyedNow = [];
   for (const [side, key] of [['mine', board], ['theirs', other]]) {
     for (const { card, index } of arrivals(before[key].graveyard, after[key].graveyard)) {
-      const left = (onField(before[board], card.id) && !onField(after[board], card.id)) || (onField(before[other], card.id) && !onField(after[other], card.id));
+      const left = (onField(before[board], card) && !onField(after[board], card)) || (onField(before[other], card) && !onField(after[other], card));
       if (!left || !/Monster/.test(card.type || '')) continue;
-      const cause = inBattle(before, after, card.id) ? 'battle' : 'effect';
+      const cause = inBattle(before, after, card) ? 'battle' : 'effect';
       const marked = card.destroyedTurn != null && (card.destroyedTurn === true || card.destroyedTurn === (after.duel && after.duel.turn));
       if (cause === 'battle' || marked) destroyedNow.push({ card, side, index, cause });
     }
@@ -295,14 +297,14 @@ export function findTriggers(before, after, { me, board }) {
       return;
     }
     // Only moved from another of your zones: nothing happened to it.
-    if ((was.m1 || []).some((s, k) => k !== i && on(s) && on(s).id === card.id && !(on((now.m1 || [])[k]) && on((now.m1 || [])[k]).id === card.id))) return;
-    const fromHand = (handBefore.get(card.id) || 0) > (handNow.get(card.id) || 0);
+    if ((was.m1 || []).some((s, k) => k !== i && on(s) && sameCopy(on(s), card) && !(sameCopy(on((now.m1 || [])[k]), card)))) return;
+    const fromHand = (handBefore.get(copyKey(card)) || 0) > (handNow.get(copyKey(card)) || 0);
     const special = !!card.specialSummoned || !fromHand;
     const frame = String(card.frameType || '').toLowerCase();
     const how = { synchro: 'synchro', xyz: 'xyz', fusion: 'fusion', ritual: 'ritual' }[frame];
     const tribute = !special && fromHand && Number(card.level) >= 5;
     // Tiger Dragon: the monsters that left your field with it (its Tributes), by Type.
-    const tributeRaces = (was.m1 || []).map(on).filter((c) => c && c.exists && !(now.m1 || []).some((x) => on(x) && on(x).id === c.id)).map((c) => c.race);
+    const tributeRaces = (was.m1 || []).map(on).filter((c) => c && c.exists && !(now.m1 || []).some((x) => sameCopy(on(x), c))).map((c) => c.race);
     add(card, 'summoned', { zone: 'monsters', index: i }, special ? 'was Special Summoned' : 'was Normal Summoned', (e) => (e.cameBack && !card.cameBack) || (e.noTributes && (card.tributeSummoned || tribute && tributeRaces.length)) || (e.withMaterial && !(card.xyzMaterials || []).some((x) => x && x.name === e.withMaterial)) ? false : e.how === 'any' || e.how === 'all'
       || (e.how === 'special' && special) || (e.how === how && special)
       || ((e.how === 'normal' || e.how === 'normalOrFlip') && !special) || (e.how === 'tribute' && tribute && (!e.tributeRace || tributeRaces.includes(e.tributeRace))));
@@ -319,8 +321,8 @@ export function findTriggers(before, after, { me, board }) {
       if (!card || card.set || card.controlTaken) return;
       const old = on((b0.m1 || [])[i]);
       if (old && sameCopy(old, card)) { if (old.set) summonedNow.push({ card, side, index: i, how: 'flip' }); return; }
-      if ((b0.m1 || []).some((s) => on(s) && on(s).id === card.id)) return; // moved between zones
-      const fromHand = (hand0.get(card.id) || 0) > (hand1.get(card.id) || 0);
+      if ((b0.m1 || []).some((s) => on(s) && sameCopy(on(s), card))) return; // moved between zones
+      const fromHand = (hand0.get(copyKey(card)) || 0) > (hand1.get(copyKey(card)) || 0);
       summonedNow.push({ card, side, index: i, how: card.specialSummoned || !fromHand ? 'special' : 'normal' });
     });
   }
@@ -358,7 +360,7 @@ export function findTriggers(before, after, { me, board }) {
   for (const d of summonedNow) {
     if (!d.card.ritualBy || d.side !== 'mine') continue;
     (now.graveyard || []).forEach((card, i) => {
-      if (!card || !mine(card) || card.id !== d.card.ritualBy) return;
+      if (!card || !mine(card) || !isIt(card, d.card.ritualBy)) return;
       add(card, 'otherSummoned', { zone: 'graveyard', index: i, battled: { side: d.side, zone: 'monsters', index: d.index, id: d.card.id, ...uidOf(d.card) } }, `Ritual Summoned ${d.card.name}`, (e) => {
         const w = e.watched || {};
         const { faceUp, ...filter } = w.filter || {};
@@ -385,11 +387,11 @@ export function findTriggers(before, after, { me, board }) {
   if (attack && attack.by === me && attack.targetId != null && !after.duel.pendingAttack) {
     const target = on((before[other].m1 || [])[attack.targetIndex]);
     const stillThere = on((after[other].m1 || [])[attack.targetIndex]);
-    const toGraveyard = arrivals(before[other].graveyard, after[other].graveyard).some((a) => a.card.id === attack.targetId);
+    const toGraveyard = arrivals(before[other].graveyard, after[other].graveyard).some((a) => isIt(a.card, attack.targetId));
     const attacker = on((now.m1 || [])[attack.attackerIndex]);
-    if (target && !(stillThere && sameCopy(stillThere, target)) && toGraveyard && attacker && attacker.id === attack.attackerId) {
+    if (target && !(stillThere && sameCopy(stillThere, target)) && toGraveyard && isIt(attacker, attack.attackerId)) {
       // Red-Eyes Zombie Dragon: only for a monster of its Type (effect.battledRace).
-      add(attacker, 'battleKill', { zone: 'monsters', index: attack.attackerIndex, battled: locate(after, target.id, board, other) }, `destroyed ${target.name} by battle`,
+      add(attacker, 'battleKill', { zone: 'monsters', index: attack.attackerIndex, battled: locate(after, attack.targetId, board, other) }, `destroyed ${target.name} by battle`,
         (e) => !e.battledRace || String(target.race || '').toLowerCase() === e.battledRace.toLowerCase());
     }
   }
@@ -401,7 +403,7 @@ export function findTriggers(before, after, { me, board }) {
       if (!at || at.zone !== 'graveyard' || !by || by.zone !== 'monsters') continue;
       (now.st || []).forEach((slot, i) => {
         const card = on(slot);
-        if (card && !card.set && !card.negated && mine(card) && card.equippedTo && card.equippedTo.id === killer) add(card, 'equippedKill', { zone: 'spelltraps', index: i, battled: at }, 'saw the monster it is equipped to destroy a monster by battle');
+        if (card && !card.set && !card.negated && mine(card) && card.equippedTo && isIt(card.equippedTo, killer)) add(card, 'equippedKill', { zone: 'spelltraps', index: i, battled: at }, 'saw the monster it is equipped to destroy a monster by battle');
       });
     }
   }
@@ -416,13 +418,13 @@ export function findTriggers(before, after, { me, board }) {
     (now.m1 || []).forEach((slot, i) => {
       const card = on(slot);
       // Kiseitai, Blast Sphere: attacked while face-down.
-      if (card && card.set && mine(card) && !direct && card.id === declared.targetId && i === declared.targetIndex) add(card, 'attackedFaceDown', { zone: 'monsters', index: i, ...(attacker ? { battled: attacker } : {}) }, 'was attacked face-down');
+      if (card && card.set && mine(card) && !direct && isIt(card, declared.targetId) && i === declared.targetIndex) add(card, 'attackedFaceDown', { zone: 'monsters', index: i, ...(attacker ? { battled: attacker } : {}) }, 'was attacked face-down');
       if (!card || card.set || !mine(card)) return;
       const self = { zone: 'monsters', index: i, ...(attacker ? { battled: attacker } : {}) };
-      if (!direct && card.id === declared.targetId) add(card, 'attackTargeted', self, 'was targeted for an attack');
+      if (!direct && isIt(card, declared.targetId)) add(card, 'attackTargeted', self, 'was targeted for an attack');
       add(card, 'attackDeclared', self, `saw ${declared.attackerName || 'a monster'} declare an attack`, (e) => (!e.direct || direct)
         // Crystal Beast Amber Mammoth: "When another face-up "Crystal Beast" monster you control is targeted for an attack".
-        && (!e.otherTargeted || (!direct && card.id !== declared.targetId && (now.m1 || []).some((s) => { const t = on(s); return t && !t.set && t.id === declared.targetId && matchesFilter(t, e.otherTargeted); }))));
+        && (!e.otherTargeted || (!direct && !isIt(card, declared.targetId) && (now.m1 || []).some((s) => { const t = on(s); return t && !t.set && isIt(t, declared.targetId) && matchesFilter(t, e.otherTargeted); }))));
     });
     // Your face-up Spells and Traps (Jam Defender, Astral Barrier).
     (now.st || []).forEach((slot, i) => {
@@ -445,7 +447,7 @@ export function findTriggers(before, after, { me, board }) {
       if (!at || at.side !== 'mine') continue;
       const card = at.zone === 'monsters' ? on(now.m1[at.index]) : now.graveyard[at.index];
       if (!card || !mine(card)) continue;
-      const battled = battledWith(id);
+      const battled = battledWith(card);
       const foe = battled ? (battled.zone === 'monsters' ? on(((after[battled.side === 'mine' ? board : other] || {}).m1 || [])[battled.index]) : ((after[battled.side === 'mine' ? board : other] || {}).graveyard || [])[battled.index]) : null;
       const race = String((foe && foe.race) || '').toLowerCase();
       add(card, 'battled', { zone: at.zone, index: at.index, ...(battled ? { battled } : {}) }, 'battled',
@@ -453,7 +455,7 @@ export function findTriggers(before, after, { me, board }) {
           && (!e.defense || (at.zone === 'monsters' && !!card.defensePosition)) && (!e.foeEffect || (foe && /Effect/.test(foe.type || '')))
           && (!e.survived || (battled && battled.zone === 'monsters'))
           // Marshmallon: it was face-down when it was attacked.
-          && (!e.wasFaceDown || (was.m1 || []).some((s) => on(s) && on(s).id === card.id && on(s).set))
+          && (!e.wasFaceDown || (was.m1 || []).some((s) => on(s) && sameCopy(on(s), card) && on(s).set))
           && (!e.foeHasLevel || (foe && Number(foe.level) > 0 && !/xyz|link/i.test(foe.frameType || foe.type || '')))
           // Garmr: "a Level 4 or lower monster"; Karakuri Spider: "a DARK monster".
           && (!e.foeLevelMax || (foe && Number(foe.level) > 0 && Number(foe.level) <= e.foeLevelMax))
@@ -469,14 +471,14 @@ export function findTriggers(before, after, { me, board }) {
   if (attack && attack.by === me && !after.duel.pendingAttack) {
     const attacker = on((now.m1 || [])[attack.attackerIndex]);
     const lost = Number(before[other].lifePoints) - Number(after[other].lifePoints);
-    if (attacker && attacker.id === attack.attackerId && lost > 0) {
+    if (isIt(attacker, attack.attackerId) && lost > 0) {
       const direct = attack.targetId == null;
       const battled = direct ? null : locate(after, attack.targetId, board, other);
       add(attacker, 'battleDamage', { zone: 'monsters', index: attack.attackerIndex, ...(battled ? { battled } : {}) }, `inflicted ${lost} battle damage`, (e) => !e.direct || direct);
     }
     // Robbin' Goblin: your face-up cards that happen each time one of your monsters does it.
     const hitter = on((was.m1 || [])[attack.attackerIndex]);
-    if (hitter && hitter.id === attack.attackerId && lost > 0) {
+    if (isIt(hitter, attack.attackerId) && lost > 0) {
       for (const [row, zone] of [['st', 'spelltraps'], ['m1', 'monsters']]) {
         (now[row] || []).forEach((slot, i) => {
           const card = on(slot);
@@ -499,12 +501,12 @@ export function findTriggers(before, after, { me, board }) {
     const turnOk = (e) => !e.turn || (e.turn === 'mine') === (after.duel.turnPlayer === me);
     const record = (phase === 'battleEnd' ? before.duel : after.duel).battled;
     const thisTurn = record && record.turn === (phase === 'battleEnd' ? before.duel.turn : after.duel.turn) ? record : null;
-    const killed = new Set((thisTurn && thisTurn.kills) || []);
-    const battledIds = new Set((thisTurn && thisTurn.ids) || []);
+    const killed = (thisTurn && (thisTurn.killUids || thisTurn.kills)) || [];
+    const battledIds = (thisTurn && (thisTurn.uids || thisTurn.ids)) || [];
     const nsDuel = phase === 'battleEnd' ? before.duel : after.duel;
     const ns = nsDuel.normalSummon && nsDuel.normalSummon.turn === nsDuel.turn ? nsDuel.normalSummon : null;
     const test = (card, where) => (e) => e.phase === phase && turnOk(e) && (e.left ? e.left.to === where : (e.from || []).includes(where))
-      && (!e.killed || killed.has(card.id)) && (!e.battledThisTurn || battledIds.has(card.id)) && !byServer(card, e)
+      && (!e.killed || hasIt(killed, card)) && (!e.battledThisTurn || hasIt(battledIds, card)) && !byServer(card, e)
       && (!e.left || leftFits(card, e.left, { turn: after.duel.turn, me, board }))
       && (!e.selfSpecial || card.specialSummoned)
       // Manticore of Darkness: sent to the graveyard this turn; Fear Monger: destroyed by battle since your last Standby Phase.
@@ -542,7 +544,7 @@ export function findTriggers(before, after, { me, board }) {
   }
   // "When this card declares an attack:": your attack, just declared.
   if (declared && declared.by === me && declared.status === 'declared' && !(wasAttack && wasAttack.attackerId === declared.attackerId && wasAttack.by === declared.by)) {
-    const i = (now.m1 || []).findIndex((slot) => on(slot) && on(slot).id === declared.attackerId);
+    const i = (now.m1 || []).findIndex((slot) => isIt(on(slot), declared.attackerId));
     const card = i >= 0 ? on(now.m1[i]) : null;
     if (card && !card.set && mine(card)) {
       const direct = declared.targetId == null;
@@ -553,8 +555,8 @@ export function findTriggers(before, after, { me, board }) {
   // The moments the reader keeps as words (effect.whenText): moments.js. One the timing was missed for
   // (Tributed or paid as a cost, "When ... : You can") isn't offered.
   for (const t of findMoments(before, after, { me, board })) {
-    const gone = t.self.zone === 'graveyard' && onField(was, t.card.id) && !onField(now, t.card.id);
-    if (gone && optionalWhen(t.effect) && (costs.has(t.card.id) || summoned) && !/Synchro Material|Synchro Summon|to activate/i.test(t.effect.momentText || '')) continue;
+    const gone = t.self.zone === 'graveyard' && onField(was, t.card) && !onField(now, t.card);
+    if (gone && optionalWhen(t.effect) && (isCost(costs, t.card) || summoned) && !/Synchro Material|Synchro Summon|to activate/i.test(t.effect.momentText || '')) continue;
     if (!found.some((o) => sameCopy(o.card, t.card) && o.effect.text === t.effect.text && o.self.zone === t.self.zone && o.self.index === t.self.index)) found.push(t);
   }
   return found;
@@ -565,6 +567,7 @@ export function findTriggers(before, after, { me, board }) {
 // has a "When ... : You can" graveyard effect that's therefore not offered.
 //   missedTimingNotes(before, after) -> ['Dupe Frog missed the timing: ...']
 export function missedTimingNotes(before, after) {
+  [before, after] = byCopy(before, after);
   if (!before || !after || !before.duel || !after.duel || after.duel.result) return [];
   const summoned = summonedInUpdate(before, after);
   const costs = paidAsCost(before, after);
@@ -575,9 +578,9 @@ export function missedTimingNotes(before, after) {
     const was = before[board], now = after[board];
     if (!was || !now) continue;
     for (const { card } of arrivals(was.graveyard, now.graveyard)) {
-      const fromField = (onField(was, card.id) && !onField(now, card.id)) || (onField(before[other], card.id) && !onField(after[other], card.id));
+      const fromField = (onField(was, card) && !onField(now, card)) || (onField(before[other], card) && !onField(after[other], card));
       if (!fromField) continue;
-      const cost = costs.has(card.id);
+      const cost = isCost(costs, card);
       if (!cost && !summoned) continue;
       const effects = triggeredEffects(card, 'graveyard').filter((e) => optionalWhen(e) && !e.fromHand && !e.fromDeck && !e.cause && !e.byOpponent);
       if (!effects.length) continue;
