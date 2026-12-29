@@ -12,6 +12,7 @@
 // Boards are the room's hostBoard/guestBoard: m1 and st hold card objects, or an empty slot
 // ({ card: { exists: false } }); graveyard, banishedZone and hand are lists of cards.
 
+import { parseActions } from './card-actions.js';
 import { sameCopy, isIt } from './copies.js';
 import { isUnaffected } from './restrictions.js';
 import { materialsOf, detach } from './xyz.js';
@@ -100,6 +101,16 @@ const FROM_GRAVE = /(banish this card from your (Graveyard|GY)|this card is in y
 const WHILE_BANISHED = /(this card is banished|while this card is banished|this banished card)/i;
 const QUICK = /(When (an|your) opponent's monster declares an attack|When this card is (targeted for an attack|attacked)|Quick Effect|during either player's turn|During damage calculation)/i;
 
+// Archfiend Interceptor, Gentlemander: a face-up monster whose answers to an attack are all effects
+// the app asks about by itself when the attack is declared (triggers.js). Offering them here as well
+// would let them be used twice.
+const ASKED = ['attackDeclared', 'attackTargeted'];
+export function promptedAlready(card) {
+  const effects = parseActions(card).effects || [];
+  return effects.some((e) => ASKED.includes(e.trigger))
+    && !effects.some((e) => !e.trigger && (e.from || []).includes('monsters') && (e.whenText || QUICK.test(e.text || '')));
+}
+
 // The defender's options. Each: { key, card, from, index, entry (automated) or null, note }.
 // from is st | hand | graveyard | banishedZone | m1; index is the slot or list position.
 export function findResponses({ board, duel, pending }) {
@@ -134,6 +145,7 @@ export function findResponses({ board, duel, pending }) {
   });
   for (const i of SLOTS) {
     const card = board.m1 && board.m1[i];
+    if (exists(card) && !RESPONSES[card.name] && promptedAlready(card)) continue;
     if (exists(card) && !card.set && (RESPONSES[card.name]?.from === 'm1' || (QUICK.test(card.desc || '') && BATTLE.test(card.desc || '')))) add(card, 'm1', i, 'On your field');
   }
   // Automated cards first, then attack-related set cards, then the rest.
