@@ -943,7 +943,9 @@ export function applySoftLimitReset(previous, next) {
     // Which copy is known: let go once it leaves where it was used (the field, for one on the field).
     if (u && u.uid && typeof u.key === 'string') {
       const zone = u.key.startsWith('xyzResponse:') ? 'monsters' : (u.key.match(/@(\w+)(?::\d+)?$/) || [])[1];
-      if (!PILES[zone] || !holds(previous, u.uid, zone)) return true;
+      if (!PILES[zone]) return true;
+      // A card that returned itself (Swap Frog) had left before the phone recorded the use.
+      if (!holds(previous, u.uid, zone)) return PILES[zone][0] !== 'm1' || holds(next, u.uid, zone);
       return holds(next, u.uid, zone) && !(PILES[zone][0] === 'm1' && newArrival(onFieldAs(previous, u.uid), onFieldAs(next, u.uid)));
     }
     const m = u && typeof u.key === 'string' && u.key.match(/^(.*)#[^@]*@(monsters|spelltraps):(\d+)$/);

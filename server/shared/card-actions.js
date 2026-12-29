@@ -2499,7 +2499,9 @@ export function usedAlready(duel, username, card, effect, self) {
   if (!key || !duel) return false;
   const perDuel = effect.limit.per === 'duel';
   const soft = !effect.limit.hard, name = key.replace(/@[^@]*$/, '');
-  const same = (u) => (soft && u.uid && card.uid ? u.uid === card.uid && u.key.replace(/@[^@]*$/, '') === name : u.key === key);
+  // u.stay: the stay on the field it was used in (copies.js); one that left and came back starts again.
+  const again = (u) => u.stay != null && card.stay != null && u.stay !== card.stay;
+  const same = (u) => (soft && !perDuel && again(u) ? false : soft && u.uid && card.uid ? u.uid === card.uid && u.key.replace(/@[^@]*$/, '') === name : u.key === key);
   const uses = (duel.used || []).filter((u) => u && u.by === username && same(u) && (perDuel ? u.duel : u.turn === duel.turn)).length;
   return uses >= (effect.limit.times || 1);
 }
@@ -2523,7 +2525,7 @@ export function markWhileUp(board, effect, self) {
 export function useEntry(duel, username, card, effect, self) {
   const key = limitKey(card, effect, self);
   if (!key || !duel) return null;
-  return { by: username, key, turn: duel.turn, ...(effect.limit.hard ? {} : uidOf(card)), ...(effect.limit.per === 'duel' ? { duel: true } : {}) };
+  return { by: username, key, turn: duel.turn, ...(effect.limit.hard ? {} : { ...uidOf(card), ...(card.exists && card.stay != null ? { stay: card.stay } : {}) }), ...(effect.limit.per === 'duel' ? { duel: true } : {}) };
 }
 // Effects that happen when something is done to the card ("When this card is Tributed:").
 export function triggeredEffects(card, trigger) {
