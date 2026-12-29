@@ -136,6 +136,9 @@ export function findTriggers(before, after, { me, board }) {
     for (const effect of triggeredEffects(card, trigger)) {
       // Artifact Scythe: "... during your opponent's turn:" only then.
       if (effect.theirTurn && after.duel.turnPlayer === me) continue;
+      // Gadjiltron Dragon: only if that monster was Tributed for it; Mystletainn: only from the hand.
+      if (effect.tributedName && !(card.tributes || []).some((t) => t.name === effect.tributedName)) continue;
+      if (effect.summonedFromHand && !((before[board] || {}).hand || []).some((c) => c && c.id === card.id)) continue;
       if (test(effect)) found.push({ card, effect, self: { side: 'mine', ...self, id: card.id, card }, what });
     }
   };

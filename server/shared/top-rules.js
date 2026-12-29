@@ -8,6 +8,7 @@
 //   topLockProblems(room, user, action)     what they stop a player doing (turn-locks.js lockProblems)
 //   topWinners(room)                        who has won by one of them (src/duel.js)
 //   isTopRuleSentence(card, sentence)       for the coverage report
+import { vacant } from './blocked-zones.js';
 import { applyStep, matchesFilter, levelOf } from './card-actions.js';
 
 const BOARDS = ['hostBoard', 'guestBoard'];
@@ -58,6 +59,14 @@ const COVERS = {
   'All-Out Attacks': [/^If a monster\(s\) is Special Summoned while this card is face-up/i],
   '"A" Cell Incubator': [/^Each time an A-Counter\(s\) is removed/i],
   'Dragon Knight Draco-Equiste': [/^While this card is in Attack Position, your opponent takes any effect damage you would have taken/i],
+  'Destiny HERO - Disk Commander': [/^Cannot be Special Summoned from the GY the turn/i],
+  'Remove Brainwashing': [/^The control of all monsters on the field returns/i],
+  'Mask of Dispel': [/^The controller of the Spell Card takes 500/i, /^When the selected card is removed from the field, destroy this card/i],
+  'Naturia Rosewhip': [/^Your opponent can only activate 1 Spell\/Trap Card per turn/i],
+  'Neo Space': [/do not have to activate their effects during the End Phase that shuffle them/i],
+  'Malefic Stardust Dragon': [/^Face-up Field Spell Cards cannot be destroyed/i],
+  'Imperial Custom': [/^Face-up Continuous Traps cannot be destroyed/i, /^You can only control 1 "Imperial Custom"/i],
+  'Scroll of Bewitchment': [/^Change the Attribute of the equipped monster/i],
   'Great Shogun Shien': [/^Your opponent can only activate 1 Spell\/Trap Card each turn/i],
   'Medium of the Ice Barrier': [/^Your opponent can only activate 1 Spell\/Trap Card each turn/i],
   'Germ Infection': [/^The ATK of a non Machine-Type monster equipped with this card is decreased by 300/i],
@@ -124,8 +133,9 @@ export const NEEDS_ON_FIELD = /If ("[^"]+") is not (?:face-up )?on the field, de
 // Hidden Temples of Necrovalley.
 export const NEEDS_EITHER = /If either a "([^"]+)" monster or "([^"]+)" is not on the field, destroy this card/i;
 // Mind on Air, Ceremonial Bell: the duel screen shows that hand without asking.
+export const RESPECT_PLAY = /During their respective turns, each player must show their opponent their hand/i;
 export const HAND_SHOWN = /Your opponent must (?:keep|play with) their hand revealed|Both players must keep their hands revealed/i;
-const SHARED = [HAND_SHOWN, SUMMON_NEEDS, PLACED_ONLY, TURNS_WHEN_ATTACKED, CHANGES_WHEN_ATTACKED, LOST_WHEN_ATTACKED, NEEDS_FIELD_SPELL, NEEDS_ON_FIELD, NEEDS_EITHER, ONE_ON_FIELD, GOES_WITH, ONLY_WHILE, NON_ATTRIBUTE, LEVEL_OF_TOKENS];
+const SHARED = [RESPECT_PLAY, HAND_SHOWN, SUMMON_NEEDS, PLACED_ONLY, TURNS_WHEN_ATTACKED, CHANGES_WHEN_ATTACKED, LOST_WHEN_ATTACKED, NEEDS_FIELD_SPELL, NEEDS_ON_FIELD, NEEDS_EITHER, ONE_ON_FIELD, GOES_WITH, ONLY_WHILE, NON_ATTRIBUTE, LEVEL_OF_TOKENS];
 export const hasTopRule = (card) => !!card && (SHARED.some((re) => re.test(card.desc || '')) || Object.prototype.hasOwnProperty.call(COVERS, card.name) || SKIPS_BATTLE.test(card.desc || '') || EQUIPS_DESTROYED.test(card.desc || ''));
 export const isTopRuleSentence = (card, s) => SHARED.some((re) => re.test(s)) || ((card && COVERS[card.name]) || []).some((re) => re.test(s)) || SKIPS_BATTLE.test(s) || EQUIPS_DESTROYED.test(s);
 
@@ -150,7 +160,7 @@ export function topLockProblems(room, user, action) {
   }
   // Great Shogun Shien, Medium of the Ice Barrier.
   if (action.kind === 'activate' && /Spell|Trap/.test(card.type || '') && !isMonster(card) && !(onField && !card.set)) {
-    const shien = upNamed(room, /Your opponent can only activate 1 Spell\/Trap Card each turn/i).find((x) => x.board !== board);
+    const shien = upNamed(room, /Your opponent can only activate 1 Spell\/Trap Card (?:each|per) turn/i).find((x) => x.board !== board);
     const n = ((room.duel || {}).stPlayed || {});
     if (shien && n.turn === (room.duel || {}).turn && (n[user] || 0) >= 1) out.push(`${shien.c.name}: you can only activate 1 Spell/Trap Card each turn.`);
     // Minor Goblin Official.
@@ -161,6 +171,9 @@ export function topLockProblems(room, user, action) {
   if (placed) out.push(`${card.name} can only be placed on the field by "${placed[1]}".`);
   const guardian = ['normal', 'special'].includes(action.kind) && !onField && String(card.desc || '').match(SUMMON_NEEDS);
   if (guardian && !fieldOf(room, board).some((x) => !x.c.set && matchesFilter(x.c, { names: [guardian[1]] }))) out.push(`${card.name} can't be Summoned unless you control "${guardian[1]}".`);
+  if (card.name === 'Imperial Custom' && !onField && ['activate', 'set'].includes(action.kind) && fieldOf(room, board).some((x) => !x.c.set && x.c.name === card.name)) out.push('You can only control 1 "Imperial Custom".');
+  // Destiny HERO - Disk Commander: not the turn it went to the graveyard.
+  if (action.kind === 'special' && /Cannot be Special Summoned from the GY the turn this card was sent to the GY/i.test(card.desc || '') && card.left && card.left.to === 'graveyard' && card.left.turn === (room.duel || {}).turn) out.push(`${card.name} can't be Special Summoned from the graveyard the turn it was sent there.`);
   // Kaiser Colosseum: no more monsters than its controller has.
   if (['normal', 'special', 'set'].includes(action.kind) && isMonster(card) && !onField) {
     for (const x of upNamed(room, 'Kaiser Colosseum').filter((y) => y.board !== board)) {
@@ -243,6 +256,9 @@ export function applyTopEvents(previous, next, writer) {
     const at = board && fieldOf(out, board).find((x) => x.row === 'm1' && x.c.id === pa.attackerId && (pa.attackerIndex == null || x.index === pa.attackerIndex));
     const walls = at ? upNamed(out, 'Mirror Wall').filter((x) => x.board !== board && !(at.c.mirrorWalls || []).includes(x.c.id)).map((x) => x.c.id) : [];
     if (at) out = setSlot(out, board, 'm1', at.index, { ...at.c, attackedTurn: duel.turn });
+    // Turbo Booster: which monsters battled this turn.
+    if (at) out = setSlot(out, board, 'm1', at.index, { ...on(out[board].m1[at.index]), battledTurn: duel.turn });
+    { const h = board && pa.targetId != null && fieldOf(out, other(board)).find((x) => x.row === 'm1' && x.c.id === pa.targetId && (pa.targetIndex == null || x.index === pa.targetIndex)); if (h) out = setSlot(out, other(board), 'm1', h.index, { ...h.c, battledTurn: duel.turn }); }
     // Steel Scorpion, Electric Lizard: what happens to the monster that attacked them.
     const bitten = board && pa.targetId != null && fieldOf(out, other(board)).find((x) => x.row === 'm1' && x.c.id === pa.targetId && (pa.targetIndex == null || x.index === pa.targetIndex));
     if (at && bitten && !bitten.c.negated) {
@@ -507,6 +523,21 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
     const gone = ups.filter((x) => ups.some((y) => y !== x && y.c.name === x.c.name) && (arrived || fresh.some((f) => f.board === x.board && f.index === x.index)));
     for (const x of gone) out = toGrave(out, x, { destroyed: true });
     if (gone.length) say(`Kotodama destroyed ${gone.map((x) => x.c.name).join(' and ')}.`);
+  }
+  // Remove Brainwashing: every monster goes back to its owner.
+  if (upNamed(out, 'Remove Brainwashing').length) for (const x of all(out)) {
+    const home = x.row === 'm1' && !x.c.isToken ? ownerBoard(out, x.c, x.board) : x.board;
+    const free = home === x.board ? null : [1, 2, 3, 4, 5].find((i) => vacant(out[home].m1[i]));
+    if (free == null) continue;
+    const { controlTaken, controlUntil, controlBy, controlWhile, ...rest } = x.c;
+    out = setSlot(setSlot(out, x.board, 'm1', x.index, empty()), home, 'm1', free, rest);
+    say(`Remove Brainwashing: ${x.c.set ? 'a monster' : x.c.name} went back to ${userOf(out, home)}.`);
+  }
+  // Mask of Dispel: 500 damage in its controller's Standby Phase, and gone with the card it chose.
+  for (const m of upNamed(out, 'Mask of Dispel')) {
+    const chosen = all(out).find((x) => x.c.dispelledBy === m.c.id && !x.c.set);
+    if (!chosen && all(previous).some((x) => x.c.dispelledBy === m.c.id)) { out = toGrave(out, m, { destroyed: true }); say('Mask of Dispel was destroyed: the card it chose left the field.'); continue; }
+    if (chosen && starts && duel.turnPlayer === userOf(out, m.board)) { out = damage(out, chosen.board, 500); say(`Mask of Dispel: ${userOf(out, chosen.board)} takes 500 damage.`); }
   }
   // All-Out Attacks: a monster just Special Summoned goes to Attack Position and must attack.
   if (standing('All-Out Attacks').length) for (const x of fresh) if (x.c.specialSummoned) { out = setSlot(out, x.board, 'm1', x.index, { ...on(out[x.board].m1[x.index]), defensePosition: false, mustAttackTurn: turn, mustAttackBy: 'All-Out Attacks' }); }

@@ -136,6 +136,8 @@ Object.assign(STAT_RULES, {
   'Ojama Country': { covers: [/^While you control a face-up "Ojama" monster, switch the original ATK and DEF of all monsters on the field/i, /^\("Ojama" can include/i],
     change: ({ own, base }) => (faceUps(own).some((x) => /Ojama/.test(x.name || '')) ? { atk: base.def - base.atk, def: base.atk - base.def } : null) },
   'Germ Infection': { covers: [], change: ({ equipped, m, c }) => (equipped && m.race !== 'Machine' ? atk(-300 * (Number(c.germTurns) || 0)) : null) },
+  'Blue-Eyes Shining Dragon': { covers: [/^Gains 300 ATK for each Dragon monster in your (?:GY|Graveyard)/i], change: ({ isSelf, own }) => (isSelf ? atk(300 * (own.graveyard || []).filter((x) => x && x.race === 'Dragon' && /Monster/.test(x.type || '')).length) : null) },
+  'Elemental HERO Electrum': { covers: [/^This card gains 300 ATK for each monster your opponent controls that shares an Attribute/i], change: ({ isSelf, foe }) => (isSelf ? atk(300 * faceUps(foe).filter((x) => ['LIGHT', 'WIND', 'WATER', 'FIRE', 'EARTH'].includes(x.attribute)).length) : null) },
   'Sword Hunter': { covers: [/^(?:● )?The equipped monster gains 200 ATK/i], change: ({ isSelf, own, m }) => (isSelf ? atk(200 * backrow(own).filter((x) => x.equipMonster && x.equippedTo && x.equippedTo.id === m.id).length) : null) },
   'Vampire Vamp': { covers: [/^This card gains ATK equal to the combined original ATK of the monsters equipped to it by this effect/i],
     change: ({ isSelf, own, m }) => (isSelf ? atk(backrow(own).filter((x) => x.equipMonster && x.equippedTo && x.equippedTo.id === m.id).reduce((n, x) => n + Math.max(0, Number(x.atk) || 0), 0)) : null) },

@@ -593,6 +593,7 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
   }
   // Crimson Knight Vampire Bram, Sirocco: "only that monster can attack for the rest of this turn".
   const sole = duel && (duel.locks || []).find((l) => l && l.kind === 'onlyAttacker' && l.turn === duel.turn && l.by === duel.turnPlayer);
+  if (target && target.set && duel && (duel.locks || []).some((l) => l && l.kind === 'noFaceDownTargets' && l.turn === duel.turn)) problems.push("A Feint Plan: face-down monsters can't be attacked this turn.");
   const forced = duel && forcedTargetProblem(attacker, target, { mine, theirs, turn: duel.turn });
   if (forced) problems.push(forced);
   const barred = duel && (duel.locks || []).find((l) => l && l.kind === 'nameNoAttack' && l.turn === duel.turn && l.by === duel.turnPlayer && l.name === attacker.name);
@@ -701,6 +702,8 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
   const t = target ? inPlay(target, defenderBoard && { own: defenderBoard, other: attackerBoard }) : {};
   const saved = [];
   const survive = (card, rules, side) => {
+    // Elemental HERO Tempest: while that card is face-up on the field.
+    if (card.shieldedBy != null && [attackerBoard, defenderBoard].some((b) => ((b && b.m1) || []).some((z) => { const c = cardIn(z); return c && c.exists && !c.set && !c.negated && c.id === card.shieldedBy; }))) { r.notes.push(`${card.name} can't be destroyed by battle.`); return true; }
     if (rules.indestructibleByBattle) { r.notes.push(`${card.name} can't be destroyed by battle.`); return true; }
     if (card.battleProof && !card.negated) { r.notes.push(`${card.name} can't be destroyed by battle (${card.battleProof}).`); return true; }
     const p = card.protectedTurn;
@@ -732,6 +735,7 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
   if (r.attackerDestroyed && survive(attacker, a, 'attacker')) r.attackerDestroyed = false;
   // Dragon's Rage: "Dragon-Type monsters you control inflict piercing Battle Damage" (lasting-rules.js).
   if (a.piercingIfOwn && attacker.byOwnEffect) a = { ...a, piercing: true };
+  if (/● Green Gadget: If this card attacks a Defense Position monster, inflict piercing/i.test(String(attacker.desc || '')) && (attacker.tributes || []).some((x) => x.name === 'Green Gadget')) a = { ...a, piercing: true };
   if (!a.piercing && attackerBoard && lastingPiercing(attacker, [attackerBoard, defenderBoard])) a = { ...a, piercing: true };
   if (!a.piercing && attackerBoard && equipGivesPiercing(attacker, [attackerBoard, defenderBoard])) a = { ...a, piercing: true };
   if (target && r.defending && a.piercing) {
@@ -860,6 +864,7 @@ export function summonProblems(card, { how, from, boards = [], duel, username, o
   }
   for (const l of activeLocks(duel, username)) {
     if (l.kind === 'lockedNoExtraSpecial' && how === 'special' && from === 'extraDeck') problems.push(`${l.source} stops you Special Summoning from the Extra Deck this turn.`);
+    if (l.kind === 'noHighSpecial' && how === 'special' && (Number(card.level) || 0) >= (l.level || 5)) problems.push(`${l.source}: you can't Special Summon Level ${l.level || 5} or higher monsters this turn.`);
     if (l.kind === 'lockedNoHighSummon' && (how === 'normal' || how === 'special') && (Number(card.level) || 0) >= l.level) problems.push(`${l.source} stops you Normal or Special Summoning Level ${l.level} or higher monsters this turn.`);
   }
   return problems;
@@ -1124,6 +1129,17 @@ export const controlCanSwitch = (card) => !(card && card.exists && !card.set && 
 
 // Whether a destroying effect can't destroy this monster ("cannot be destroyed by card effects").
 // by: { opponent: the effect is the monster's controller's opponent's, spellTrap: a Spell/Trap's }.
+// Malefic Stardust Dragon: "Face-up Field Spell Cards cannot be destroyed by effects"; Imperial Custom: "Face-up
+// Continuous Traps cannot be destroyed ..., except "Imperial Custom""; Fusion Sword Murasame Blade for itself.
+export const FIELDS_SAFE = /Face-up Field Spell Cards cannot be destroyed by (?:card )?effects/i;
+export const TRAPS_SAFE = /Face-up Continuous Traps cannot be destroyed by battle or card effect/i;
+export function spellTrapProof(card, boards) {
+  if (!card || card.set) return false;
+  if (!card.negated && inPlay(card).indestructibleByEffects === 'any') return true;
+  const ups = boards.flatMap((b) => ['m1', 'st'].flatMap((row) => ((b && b[row]) || []).map(cardIn))).filter((c) => c && c.exists && !c.set && !c.negated);
+  if (/Spell/.test(card.type || '') && card.race === 'Field' && ups.some((c) => FIELDS_SAFE.test(c.desc || ''))) return true;
+  return /Trap/.test(card.type || '') && card.race === 'Continuous' && card.name !== 'Imperial Custom' && ups.some((c) => TRAPS_SAFE.test(c.desc || ''));
+}
 export function effectProof(card, by = {}) {
   if (!card) return false;
   // by.boards: [the monster's controller's board, the other] (lasting-rules.js).

@@ -503,7 +503,7 @@ export function applyEndPhaseRule(previous, next) {
       if (!Array.isArray(row)) continue;
       row.forEach((slot, i) => {
         const card = cardIn(slot);
-        if (!card || !card.exists || card.set || card.negated || card.summonedTurn !== ending.turn || !SENT_END_OF_SUMMON_TURN.test(card.desc || '')) return;
+        if (!card || !card.exists || card.set || card.negated || (card.summonedTurn !== ending.turn && card.flipSummoned !== ending.turn) || !SENT_END_OF_SUMMON_TURN.test(card.desc || '')) return;
         setZone(board, i, emptyZone());
         const owner = boardOf(card.user, board);
         const { xyzMaterials, ...rest } = strip(card);
@@ -583,6 +583,8 @@ export function applyEndPhaseRule(previous, next) {
         }
         const kind = endPhaseReturn(card);
         if (card.negated) return;
+        // Neo Space: the Neos Fusions stay.
+        if (kind === 'extraDeck' && ['hostBoard', 'guestBoard'].some((b) => { const f = cardIn(((out[b] || {}).st || [])[6]); return f && f.exists && !f.set && !f.negated && f.name === 'Neo Space'; })) return;
         if (kind === 'graveyardIfSpecial' && card.specialSummoned) {
           setZone(board, i, emptyZone());
           const materials = (card.xyzMaterials || []).map((m) => ({ ...strip(m), exists: false, set: false, defensePosition: false }));
@@ -742,7 +744,7 @@ function applyNoDamage(previous, next, writer) {
 export const DEPENDS_ON = /If "([^"]+)" on the field is destroyed, destroy this card/i;
 export const NEEDS_FIELD_SPELL = /If there is no face-up Field Spell Card on the field, destroy this card/i;
 export const CLEARS_AFTER_BATTLE = /At the end of the Battle Phase, if this card battled, remove all [A-Za-z -]*Counters? (?:on|from) (?:it|this card)/i;
-export const SENT_END_OF_SUMMON_TURN = /During the End Phase of the turn this card was (?:Normal |Special )?Summoned: Send it to the (?:GY|Graveyard)/i;
+export const SENT_END_OF_SUMMON_TURN = /During the End Phase of the turn this card was (?:Normal |Special )?Summoned: Send it to the (?:GY|Graveyard)|During the End Phase, if this card was Normal or Flip Summoned this turn: Send it to the (?:GY|Graveyard)/i;
 export const LEVEL_UP_AFTER_ATTACK = /If this card attacks, at the end of the Damage Step: Increase its Level by (\d+) until the end of this turn/i;
 export const POSITION_LOCK_NEXT_TURN = /You cannot change this battle position until the end of your next turn|its battle position cannot be changed until the End Phase of your next turn|This card's battle position cannot be changed until the end of your next turn, except with a card effect/i;
 export const DEFENSE_AFTER_ATTACK = /If this card attacks, (?:it is changed|change it) to Defense Position at the end of the (?:Battle Phase|Damage Step)/i;
