@@ -8,6 +8,7 @@
 // Keeping them here means a duel survives the app being closed or reloaded: the Deck is dealt
 // once per duel (room.duel.startedAt), not each time the duel screen opens.
 
+import { noteDrew } from '../shared/drew.js';
 import { deckProblems, LIST_NAME } from '../shared/banlist.js';
 import { virusHits, skipsDraw } from '../shared/special-flips.js';
 
@@ -144,6 +145,7 @@ export function applyDeckRequest({ room, stored, username, request, loadDeck, ra
           room.duel = { ...room.duel, event: { by: username, kind: 'special', name: viruses[0].name, text: `${username} drew ${destroyed.map((c) => c.name).join(', ')}, destroyed by ${viruses[0].name}` } };
         }
         b.hand = [...(b.hand || []), ...drawn.filter((c) => !destroyed.includes(c))];
+        room.duel = noteDrew(room.duel, username, drawn.filter((c) => !destroyed.includes(c)), !['effect', 'extra'].includes(reason) && isNormalDraw(room.duel, username) ? 'normal' : 'effect');
         result.drawn = drawn.length;
         result.empty = drawn.length < count;
         break;

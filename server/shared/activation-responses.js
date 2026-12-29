@@ -148,6 +148,15 @@ export const ACTIVATION_RESPONSES = {
   "Fairy's Hand Mirror": { kinds: ['spell'], opponentsOnly: true, retarget: 'any', judged: 'that targets exactly 1 monster on the field and nothing else' },
   'Cairngorgon, Antiluminescent Knight': { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 1, retarget: 'any', judged: 'that targets exactly 1 card on the field and nothing else' },
   'Kagemusha of the Six Samurai': { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 0, retarget: 'self', judged: 'that targets exactly 1 face-up "Six Samurai" monster you control, and could target this card' },
+  // Face-up Spells and Traps that answer from the field (from: 'stUp'). onceEver: only once while it's
+  // there (card.answered); sendSelf: it goes to the graveyard after; draws: its player draws.
+  "The Dragon's Bead": { kinds: ['trap'], from: 'stUp', discard: 'any', judged: 'that targets 1 face-up Dragon monster' },
+  'Rare Metalmorph': { kinds: ['spell'], from: 'stUp', negateOnly: true, onceEver: true, judged: 'that targets the monster this card was activated on', partial: true, covers: /^Once, negate a Spell effect that targets that monster/i },
+  "Rod of Silence - Kay'est": { kinds: ['spell'], from: 'stUp', judged: 'that targets the equipped monster', partial: true, covers: /^Negate other Spell effects that target the equipped monster/i },
+  'Abyss-scale of the Mizuchi': { kinds: ['spell'], from: 'stUp', opponentsOnly: true, negateOnly: true, sendSelf: true, partial: true, covers: /^When a Spell effect that was activated on your opponent's side of the field resolves/i },
+  'Jar Robber': { kinds: ['spell'], names: ['Pot of Greed'], negateOnly: true, draws: 1 },
+  // "the effect of that Normal Spell Card becomes "Your opponent discards 1 random card"".
+  'Dark Deal': { kinds: ['spell'], opponentsOnly: true, normalOnly: true, pay: 1000, retarget: 'discards' },
   // Skull Meister: from the hand, in either turn, against an effect activated in the graveyard.
   'Skull Meister': { kinds: ['spell', 'trap', 'monster'], from: 'hand', inGraveyard: true, opponentsOnly: true, anyTurn: true, negateOnly: true },
 };
@@ -190,6 +199,8 @@ export function describeActivationResponse(entry) {
   if (entry.judged) parts.push(`(only ${entry.judged})`);
   if (entry.from === 'hand') parts.push('send this card to the graveyard');
   if (entry.detach) parts.push(`detach ${entry.detach} material${entry.detach === 1 ? '' : 's'}`);
+  if (entry.sendSelf) parts.push('send this card to the graveyard');
+  if (entry.retarget === 'discards') { parts.push('its effect becomes "Your opponent discards 1 random card" (you do)'); return parts.join(', '); }
   if (entry.retarget === 'becomes') { parts.push('its effect becomes "Destroy 1 Spell/Trap Card your opponent controls"'); return parts.join(', '); }
   if (entry.retarget) { parts.push(entry.retarget === 'self' ? 'this card becomes its target' : 'you choose its new target'); return parts.join(', '); }
   if (entry.reflect) { parts.push(`your opponent takes ${entry.reflect === 2 ? 'twice ' : ''}the damage instead`); return parts.join(', '); }
@@ -211,6 +222,9 @@ export const banishOptions = (board, entry) => (board.graveyard || []).map((c, i
 // The entry against this activation: Arcana Knight Joker's discard is of the activated card's kind.
 const entryAgainst = (entry, pending) => (entry && entry.discard === 'sameKind' ? { ...entry, discard: { cardKind: pending.kind } } : entry);
 function costsPayable(board, entry, card, pending) {
+  if (entry.names && !entry.names.includes(pending.name)) return false;
+  if (entry.normalOnly && !pending.normal) return false;
+  if (entry.onceEver && card.answered) return false;
   if (entry.oncePerChain && [pending, ...(pending.chain || [])].some((l) => l && l.response && l.id === card.id)) return false;
   if (entry.material && !(card.xyzMaterials || []).some((m) => m && m.name === entry.material)) return false;
   if (entry.zones && !entry.zones.includes(pending.zone)) return false;
@@ -278,6 +292,16 @@ export function findActivationResponses({ board, duel, pending, room }) {
       if (room && lockedOut(room, card)) return;
       out.push({ key: `hand:${i}:${card.id}`, card, index: i, from: 'hand', entry: null, generic: true });
     });
+  }
+  // Face-up Spells and Traps (The Dragon's Bead).
+  for (const i of [1, 2, 3, 4, 5, 6]) {
+    const card = cardIn((board.st || [])[i]);
+    const entry = exists(card) && !card.set && !card.negated ? ACTIVATION_RESPONSES[card.name] : null;
+    if (!entry || entry.from !== 'stUp' || !entry.kinds.includes(pending.kind) || (room && lockedOut(room, card))) continue;
+    if ([pending, ...(pending.chain || [])].some((l) => l && l.id === card.id)) continue;
+    if (entry.discard && !(board.hand || []).some((c) => c && discardFits(c, entry.discard))) continue;
+    if (!costsPayable(board, entry, card, pending)) continue;
+    out.push({ key: `up:${i}:${card.id}`, card, index: i, from: 'stUp', entry });
   }
   // Face-up Xyz Monsters (Evolzar Dolkka): enough materials, face-up, not negated, either turn.
   for (const i of [1, 2, 3, 4, 5]) {
@@ -394,6 +418,12 @@ export function payResponse({ option, responder, discard, banish, tribute, turn 
     payExtras();
     return r;
   }
+  if (option.from === 'stUp') {
+    r.st = [...r.st];
+    if (entry.sendSelf) { r.st[option.index] = emptySlot(); r.graveyard.push(leaving(card)); } else if (entry.onceEver) r.st[option.index] = { ...cardIn(r.st[option.index]), answered: true };
+    payDiscard();
+    return r;
+  }
   if (option.from === 'hand') {
     const i = r.hand.findIndex((c) => c && c.id === card.id);
     if (i >= 0) r.hand.splice(i, 1);
@@ -438,6 +468,8 @@ export function resolveResponse({ entry, target, owner, targetBoard, names }) {
   }
   // Dark Bribe: the activator draws (the server does it, from their stored Deck).
   if (entry.opponentDraws) a.returning = [...(a.returning || []), { draw: entry.opponentDraws }];
+  // Jar Robber: its own player draws.
+  if (entry.draws) r.returning = [...(r.returning || []), { draw: entry.draws }];
   if (entry.negateMonster) {
     const here = target.zone === 'monsters' ? cardIn(a.m1[target.index]) : null;
     if (exists(here) && here.id === target.id) {
@@ -547,7 +579,7 @@ export function applyChainRule(previous, next) {
     boards[target.board] = r.targetBoard;
     if (entry.retarget) {
       if (i === 1) retarget = { by: link.by, name: link.response, id: link.id, where: entry.retarget };
-      events.push({ by: link.by, kind: entry.retarget === 'becomes' ? 'effectBecame' : 'retargeted', name: link.response, target: target.name });
+      events.push({ by: link.by, kind: BECAME[entry.retarget] ? 'effectBecame' : 'retargeted', name: link.response, target: target.name });
       if (entry.oncePerTurn) used.push({ by: link.by, key: `xyzResponse:${link.id}`, turn: next.duel.turn });
       continue;
     }
@@ -592,6 +624,10 @@ export function followUpEffect(x, card) {
 
 // Artifact Durendal: what the answered effect does instead, for the player who activated it.
 export const BECOMES = { do: 'move', pick: { from: ['spelltraps'], side: 'theirs', filter: { kind: 'spelltrap' }, n: 1, all: false, upTo: false }, to: 'graveyard', destroy: true };
+// What an activated effect turns into, by the answer's retarget (Artifact Durendal, Dark Deal).
+export const BECAME = { becomes: BECOMES, discards: { do: 'move', pick: { from: ['hand'], side: 'theirs', filter: { kind: 'card' }, n: 1, all: false, upTo: false, random: true }, to: 'graveyard', discard: true } };
+// Whether a sentence of this card is its answer to an activation (the report).
+export const isResponseSentence = (card, sentence) => { const e = ACTIVATION_RESPONSES[card && card.name]; return !!(e && e.covers && e.covers.test(sentence)); };
 // "Neither player can activate cards or effects in response to this card's activation" (Super
 // Polymerization): nobody is asked to respond.
 // Spiritualism: "This card's activation and effect cannot be negated."

@@ -1839,6 +1839,8 @@ export function materialNeedsProblem(effect, card) {
 export function ownNeedsProblem(effect, mine, card, duel, theirs = null) {
   const n = effect && effect.ownNeeds;
   if (!n) return null;
+  // Magic Hand: "can only be used once while this card is face-up on the field" (a mark on the card).
+  if (n.notMarked && card && card[n.notMarked]) return `${card.name} has already used this effect while face-up on the field.`;
   if (n.notSpecialTurn && card && card.specialSummoned && duel && card.summonedTurn === duel.turn) return `${card.name} can't use this effect the turn it's Special Summoned.`;
   if (n.emptyHand && withoutOne(mine && mine.hand, card).some(Boolean)) return 'You must have no cards in your hand to use this effect.';
   // Elemental HERO Dark Neos: "If this card is not already targeting a monster with its effect".
@@ -3965,7 +3967,7 @@ const UNTIMED_IF = /^If (?:this card is in your (?:hand|GY|Graveyard|Spell & Tra
 // Field Barrier face-up and not negated on either field.
 export const FIELD_BARRIER = /^Field Spell Cards on the field cannot be destroyed\.?$/i;
 const FIELD_BARRIER_UP = (boards) => ['mine', 'theirs'].some((side) => ((boards[side] && boards[side].st) || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && /(?:^|\.\s+)Field Spell Cards on the field cannot be destroyed\./.test(c.desc || '')));
-export const FIELD_ONLY = ['harpieUntil', 'nagaTurn', 'twiceNow', 'untargetableByAll', 'snakeTurns', 'huntedRace', 'dispelledBy', 'kindNow', 'shieldedBy', 'battledTurn', 'mustAttackTurn', 'mustAttackId', 'mustAttackBy', 'cocoonTurns', 'germTurns', 'drakTurns', 'equipCount', 'fifthCounter', 'shifted', 'xingBy', 'twiceEachBattle', 'flipSilenced', 'tiedTo', 'heldBy', 'attackedTurn', 'mirageDrew', 'orichalcosTurn', 'byOwnEffect', 'summonedBy', 'summonedFrom', 'tributes', 'nitroUsed', 'steamCloak', 'attackMonstersOnly', 'destroyDamage', 'tachyonTurn', 'mirrorWalls', 'castleStandbys', 'byBlackGarden', 'paidLp', 'magicHat', 'statChoice', 'doubleAttackTurn', 'cowboyTurn', 'nitroTurn', 'protectedOnce', 'soulExchange', 'crystal', 'armoryArm', 'gainedUntil', 'savedTurn', 'guardTurn', 'counterLoanTurn', 'battleProof', 'untargetableTurn', 'declared', 'left', 'noDirectTurn', 'gainedBattle', 'gainedPhase', 'ritualBy', 'ritualTributes', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
+export const FIELD_ONLY = ['harpieUntil', 'handUsed', 'answered', 'nagaTurn', 'twiceNow', 'untargetableByAll', 'snakeTurns', 'huntedRace', 'dispelledBy', 'kindNow', 'shieldedBy', 'battledTurn', 'mustAttackTurn', 'mustAttackId', 'mustAttackBy', 'cocoonTurns', 'germTurns', 'drakTurns', 'equipCount', 'fifthCounter', 'shifted', 'xingBy', 'twiceEachBattle', 'flipSilenced', 'tiedTo', 'heldBy', 'attackedTurn', 'mirageDrew', 'orichalcosTurn', 'byOwnEffect', 'summonedBy', 'summonedFrom', 'tributes', 'nitroUsed', 'steamCloak', 'attackMonstersOnly', 'destroyDamage', 'tachyonTurn', 'mirrorWalls', 'castleStandbys', 'byBlackGarden', 'paidLp', 'magicHat', 'statChoice', 'doubleAttackTurn', 'cowboyTurn', 'nitroTurn', 'protectedOnce', 'soulExchange', 'crystal', 'armoryArm', 'gainedUntil', 'savedTurn', 'guardTurn', 'counterLoanTurn', 'battleProof', 'untargetableTurn', 'declared', 'left', 'noDirectTurn', 'gainedBattle', 'gainedPhase', 'ritualBy', 'ritualTributes', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
 // A monster whose Type or Attribute an effect changed (DNA Surgery): its printed one again.
 export const printedKind = (card) => {
   if (!card || !card.kindWas) return card;
@@ -4746,7 +4748,7 @@ function liveMonsters(mine, theirs) {
 //   atkSumOf: name            ATK up to the combined ATK of the monsters with that name
 //   inColumn                  your opponent's cards in this card's column
 //   countMark: key            as many as this card's mark says (Mirage of Nightmare)
-const PICK_NOW = ['aboveSelf', 'belowSelfNow', 'fillZones', 'listedByLast', 'nameHasLast', 'levelOverLast', 'notNameOfBattled', 'equippedMonsters', 'countMark', 'kindOfLast', 'levelLastPlusSelf', 'defMaxOfSelf', 'nonTunersUsed', 'atkSumOf', 'inColumn', 'sameAtkAsLast', 'notNameOfLast', 'countAt', 'weakerThanBattled', 'levelUpToLast', 'sameLevelAsLast', 'countLast', 'zeroAtkNow', 'atLeastSelf', 'levelUpToCounters', 'levelUpToBattled', 'levelMaxOfLast', 'notLast'];
+const PICK_NOW = ['aboveSelf', 'belowSelfNow', 'fillZones', 'listedByLast', 'nameHasLast', 'levelOverLast', 'notNameOfBattled', 'equippedMonsters', 'countMark', 'kindOfLast', 'levelLastPlusSelf', 'defMaxOfSelf', 'nonTunersUsed', 'atkSumOf', 'inColumn', 'sameAtkAsLast', 'notNameOfLast', 'countAt', 'weakerThanBattled', 'levelUpToLast', 'sameLevelAsLast', 'countLast', 'zeroAtkNow', 'atLeastSelf', 'levelUpToCounters', 'levelUpToBattled', 'levelOfBattled', 'levelMaxOfLast', 'notLast'];
 function pickNow(step, { mine, theirs, self, lastPicks }) {
   const p = { ...step.pick };
   const extra = {};
@@ -4792,6 +4794,8 @@ function pickNow(step, { mine, theirs, self, lastPicks }) {
   // Machine Assembly Line: up to the counters that were on the card just sent.
   if (p.levelUpToCounters) { extra.levelMin = 1; extra.levelMax = Number(before && before.counters) || -1; }
   // Amazoness Village: up to the Level of the monster this is about, now in a graveyard.
+  // Verdant Sanctuary: the same Level as the monster this is about.
+  if (p.levelOfBattled) { const b = self && self.battled, row = b && (b.side === 'theirs' ? theirs : mine); const c = row && (b.zone === 'graveyard' ? (row.graveyard || []).find((x) => x && x.id === b.id) : cardIn((row.m1 || [])[b.index])); extra.level = c ? levelOf(c) || -1 : -1; }
   if (p.levelUpToBattled) { const b = self && self.battled, row = b && (b.side === 'theirs' ? theirs : mine); const c = row && (b.zone === 'graveyard' ? (row.graveyard || []).find((x) => x && x.id === b.id) : cardIn((row.m1 || [])[b.index])); extra.levelMin = 1; extra.levelMax = c ? levelOf(c) || -1 : -1; }
   if (p.nonTunersUsed) { const c = self && cardIn(((mine && mine.m1) || [])[self.index]); p.n = Math.max(1, ((c && c.materialsUsed) || []).length - 1); }
   if (p.countMark) p.n = Number(self && (self.card || self)[p.countMark]) || 0;
@@ -4799,6 +4803,17 @@ function pickNow(step, { mine, theirs, self, lastPicks }) {
   return { ...step, pick: { ...p, filter: { ...p.filter, ...extra } } };
 }
 export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = null, { theirs = null, self = null, turn = null } = {}) {
+  // The cards this effect is about, just drawn or added to a hand (moments.js: self.gained).
+  if (step && step.pick && step.pick.filter && step.pick.filter.gained) {
+    const { gained, ...f } = step.pick.filter;
+    const ids = (self && self.gained) || [];
+    step = { ...step, pick: { ...step.pick, ...(step.pick.all ? {} : { n: Math.min(step.pick.n || 1, Math.max(1, ids.length)) }), filter: { ...f, ids } } };
+  }
+  // "whose total Levels equal the Level of the selected monster": pick.totalLevel { of: 'last', times, most }.
+  if (step && step.pick && step.pick.totalLevel && step.pick.totalLevel.of === 'last') {
+    const t = step.pick.totalLevel, c = lastPicks[0] && lastPicks[0].card;
+    step = { ...step, pick: { ...step.pick, totalLevel: { sum: c ? levelOf(c) * (t.times || 1) : -1, ...(t.most ? { most: true } : {}) } } };
+  }
   if (step && step.pick && step.pick.filter && step.pick.filter.arrived) {
     const { arrived, ...f } = step.pick.filter;
     step = { ...step, pick: { ...step.pick, filter: { ...f, arrivedTurn: turn != null ? turn : -1 } } };
@@ -5058,4 +5073,19 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   if (!of) return step;
   const yours = ['m1', 'st'].flatMap((row) => ((mine && mine[row]) || []).map(cardIn)).filter((c) => exists(c) && !c.set && matchesFilter(c, of.filter));
   return { ...step, pick: { ...step.pick, n: yours.length } };
+}
+
+// What's wrong with the cards chosen for pick.totalLevel { sum, most }, or null.
+export function totalLevelProblem(total, cards) {
+  if (!total || total.sum == null) return null;
+  const got = cards.reduce((n, c) => n + levelOf(c), 0);
+  if (total.most ? got <= total.sum : got === total.sum) return null;
+  return `Their Levels add up to ${got}, and must add up to ${total.most ? `${total.sum} or less` : `exactly ${total.sum}`}.`;
+}
+// Whether some of these cards can add up to that total at all.
+export function totalLevelPossible(total, cards) {
+  if (!total || total.sum == null) return true;
+  let sums = new Set([0]);
+  for (const c of cards) { const l = levelOf(c); if (l > 0) sums = new Set([...sums, ...[...sums].map((n) => n + l).filter((n) => n <= total.sum)]); }
+  return total.most ? sums.size > 1 : total.sum > 0 && sums.has(total.sum);
 }

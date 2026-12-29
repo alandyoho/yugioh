@@ -16,6 +16,7 @@
 //   card.left (revivals.js).
 import { parseActions, parseWhich, matchesFilter } from './card-actions.js';
 import { revivalOf } from './revivals.js';
+import { newDraw } from './drew.js';
 import { currentStats } from './stats.js';
 import { RESPONSES } from './attack-responses.js';
 
@@ -79,7 +80,9 @@ export function factsOf(before, after, { me, board }) {
   for (const side of ['mine', 'theirs']) (now[side].st || []).forEach((slot, index) => { const c = on(slot), old = on((was[side].st || [])[index]); if (c && !c.set && !(old && old.id === c.id && !old.set) && /Spell|Trap/.test(c.type || '') && !/Monster/.test(c.type || '')) ups.push({ card: c, side, index }); });
   const fresh = (after.duel.log || []).slice(-6).filter((l) => l && !(before.duel.log || []).some((o) => o && o.at === l.at && o.text === l.text));
   const stopped = !!finished && fresh.some((l) => /attack (?:was|is) (?:stopped|negated)|(?:stopped|negated) the attack/i.test(l.text || ''));
-  return { ups, stopped, me, turn, was, now, summons, turned, left, added, declared: attackOf(declared), finished: attackOf(finished), lp: { mine: lp('mine'), theirs: lp('theirs') }, duel: after.duel };
+  const d = newDraw(before.duel, after.duel);
+  const drew = d ? { ...d, side: d.by === me ? 'mine' : 'theirs' } : null;
+  return { drew, ups, stopped, me, turn, was, now, summons, turned, left, added, declared: attackOf(declared), finished: attackOf(finished), lp: { mine: lp('mine'), theirs: lp('theirs') }, duel: after.duel };
 }
 
 // ---- which cards the words mean ----
@@ -251,7 +254,32 @@ const summonFits = (s, how) => (EXTRA[how] ? s.how === 'special' && frame(s.card
 const about = (s) => ({ side: s.side, zone: 'monsters', index: s.index, card: s.card });
 const lostMonster = (l) => l.field && l.field.row === 'm1' && isMonster(l.field.c);
 const goneAbout = (l) => ({ side: l.side, zone: l.zone, index: l.index, card: l.card });
+// The cards just drawn that fit: { cards: their ids }, for a step that's about them (pick.filter.gained).
+const drawnBy = (x, side, test = () => true, filter = null) => {
+  const d = x.f.drew;
+  if (!d || d.side !== side || !test(d)) return null;
+  const hand = (x.f.now[side].hand || []).filter(Boolean);
+  const ids = d.ids.filter((id) => hand.some((c) => c.id === id && (!filter || fits(c, filter))));
+  return ids.length ? { cards: ids } : null;
+};
+const searchedBy = (x, side) => {
+  const drawn = new Set((x.f.drew && x.f.drew.side === side && x.f.drew.ids) || []);
+  const ids = x.f.added.filter((a) => a.side === side && a.card.addedFrom && a.card.addedFrom.zone === 'deck' && a.card.addedFrom.turn === x.f.turn && !drawn.has(a.card.id)).map((a) => a.card.id);
+  return ids.length ? { cards: ids } : null;
+};
+const outsideDamage = (x) => !(x.f.duel.pendingAttack && x.f.duel.pendingAttack.damageStep);
 const OTHERS = [
+  // Draws and searches (drew.js).
+  [/^your opponent draws for their normal draw in their Draw Phase$/i, (m, x) => drawnBy(x, 'theirs', (d) => d.how === 'normal')],
+  [/^your opponent draws for their normal draw in their Draw Phase, and any is a Spell\/Trap Card$/i, (m, x) => (drawnBy(x, 'theirs', (d) => d.how === 'normal', { kind: 'spelltrap' }) ? drawnBy(x, 'theirs') : null)],
+  // Returned from the field to a hand.
+  [/^a monster is returned from the field to (your|your opponent's) hand$/i, (m, x) => (x.f.added.some((a) => a.side === (/opponent/i.test(m[1]) ? 'theirs' : 'mine') && a.field && a.field.row === 'm1') ? true : null)],
+  [/^your Spirit monster returns to your hand$/i, (m, x) => (x.f.added.some((a) => a.side === 'mine' && a.field && a.field.row === 'm1' && /Spirit/.test(a.card.type || '')) ? true : null)],
+  [/^your opponent draws a card\(s\), except during the Draw Phase$/i, (m, x) => drawnBy(x, 'theirs', (d) => d.phase !== 'draw')],
+  [/^your opponent adds a card\(s\) from their Deck to their hand, including drawing$/i, (m, x) => drawnBy(x, 'theirs') || searchedBy(x, 'theirs')],
+  [/^your opponent adds a card\(s\) from their Deck to their hand, except by drawing them$/i, (m, x) => (outsideDamage(x) ? searchedBy(x, 'theirs') : null)],
+  [/^you draw an? (.*?)monster\(s\)( during your Draw Phase)?$/i, (m, x) => { const f = filterOf(m[1]); return f && outsideDamage(x) ? drawnBy(x, 'mine', (d) => !m[2] || (d.phase === 'draw' && x.f.duel.turnPlayer === x.f.me), f) : null; }],
+  [/^you draw "([^"]+)" during your Draw Phase$/i, (m, x) => drawnBy(x, 'mine', (d) => d.phase === 'draw' && x.f.duel.turnPlayer === x.f.me, { names: [m[1]] })],
   // Summons.
   [/^(your opponent|you) (Normal or Flip|Normal or Special|Normal|Flip|Special|Tribute|Synchro|Xyz)? ?Summons? (?:an? )?(.*?)(?:monsters?|Monsters?|"([^"]+)")( from their hand| from the Extra Deck)?$/i, (m, x) => {
     const side = /opponent/i.test(m[1]) ? 'theirs' : 'mine', how = (m[2] || '').toLowerCase();
@@ -411,7 +439,7 @@ export function findMoments(before, after, { me, board }) {
   if (!before || !after || !before.duel || !after.duel || after.duel.result || !before[board] || !after[board]) return [];
   if ((before.duel.startedAt ?? null) !== (after.duel.startedAt ?? null)) return [];
   const f = factsOf(before, after, { me, board });
-  if (!f.summons.length && !f.turned.length && !f.left.length && !f.added.length && !f.declared && !f.finished && !f.ups.length && !f.lp.mine && !f.lp.theirs) return [];
+  if (!f.summons.length && !f.turned.length && !f.left.length && !f.added.length && !f.declared && !f.finished && !f.ups.length && !f.drew && !f.lp.mine && !f.lp.theirs) return [];
   const found = [];
   const now = f.now.mine;
   const places = [];
@@ -434,7 +462,7 @@ export function findMoments(before, after, { me, board }) {
       if (!hit) continue;
       // Swift Scarecrow and the like are answered from the attack's own list.
       if (f.declared && !f.declared.mine && RESPONSES[p.card.name] && w.about === 'other') continue;
-      const where = hit !== true && w.about === 'other' && ['monsters', 'graveyard'].includes(hit.zone) ? { battled: { side: hit.side, zone: hit.zone, index: hit.index, id: hit.card.id } } : {};
+      const where = hit !== true && w.about === 'other' && hit.cards ? { gained: hit.cards } : hit !== true && w.about === 'other' && ['monsters', 'graveyard'].includes(hit.zone) ? { battled: { side: hit.side, zone: hit.zone, index: hit.index, id: hit.card.id } } : {};
       const a = f.declared && !f.declared.mine && f.declared.attacker ? { attacker: { side: 'theirs', zone: 'monsters', index: f.declared.attackerIndex, id: f.declared.attackerId } } : {};
       found.push({ card: p.card, effect: { ...w.effect, whenText: null, momentText: w.effect.whenText }, self: { side: 'mine', zone: p.zone, index: p.index, id: p.card.id, card: p.card, ...a, ...where }, what: `can be used (${bare(w.effect.whenText)})`, ...(p.set ? { flip: true } : {}) });
     }
