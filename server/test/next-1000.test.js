@@ -5,8 +5,9 @@ import { boardNeedsProblem, ownNeedsProblem, withCount, applyStep, describeStep 
 import { stepProblems } from '../shared/step-shapes.js';
 import { HANDLERS } from '../shared/card-handlers/index.js';
 import { battleNegator, findTriggers } from '../shared/triggers.js';
-import { canBeTargeted } from '../shared/restrictions.js';
-import { simpleAttackProblems, simpleDirect } from '../shared/simple-rules.js';
+import { canBeTargeted, applyRestrictions } from '../shared/restrictions.js';
+import { simpleAttackProblems, simpleDirect, handLimit } from '../shared/simple-rules.js';
+import { applyCounterRule } from '../shared/counters.js';
 import { currentStats } from '../shared/stats.js';
 import { findSummonResponses } from '../shared/summon-responses.js';
 
@@ -139,4 +140,32 @@ test('switching ATK and DEF', () => {
   const m = mon('Uneven', 1800, 300), at = board({ m: [m] });
   const swap = (name) => { const step = HANDLERS[name].effects[0].steps[0]; const out = applyStep({ mine: at, theirs: board(), step, picks: [{ side: 'mine', zone: 'monsters', index: 1, card: m }], me: 'a', opponent: 'b', turn: 3, self: { zone: 'monsters', index: 1, id: m.id, card: m } }); return currentStats({ hostBoard: out.mine, guestBoard: board(), duel: { turn: 3 } }, 'hostBoard', 1); };
   for (const name of ['Inverse Universe', 'Blackwing - Ghibli the Searing Wind']) { const s = swap(name); assert.deepEqual([s.atk, s.def], [300, 1800], name); }
+});
+
+test("at most half of the chosen monster's Level", () => {
+  const step = HANDLERS['Over Destiny'].effects[0].steps[1];
+  const max = (level) => { const f = withCount(step, board(), [{ card: { ...mon('Chosen'), level }, side: 'mine', zone: 'graveyard' }]).pick.filter; return f.levelMax; };
+  assert.deepEqual([max(8), max(5), max(1)], [4, 2, -1]);
+});
+
+test('Piranha Army doubles a direct attack only', () => {
+  const army = mon('Piranha Army', 800, 200, { desc: "The Battle Damage this card inflicts by attacking your opponent's Life Points directly is doubled." }), weak = mon('Weak', 100, 100);
+  assert.equal(applyRestrictions({ damageToDefender: 800, notes: [] }, army, null, { attackerBoard: board({ m: [army] }), defenderBoard: board(), turn: 3 }).damageToDefender, 1600);
+  assert.equal(applyRestrictions({ damageToDefender: 700, targetDestroyed: true, notes: [] }, army, weak, { attackerBoard: board({ m: [army] }), defenderBoard: board({ m: [weak] }), turn: 3 }).damageToDefender, 700);
+});
+
+test('the hand limit', () => {
+  const mist = spell('Enervating Mist'), wobby = mon('Silent Wobby', 1, 1, { desc: "The hand size limit of this card's controller becomes 3." });
+  assert.deepEqual([handLimit(board(), board()), handLimit(board(), board({ s: [mist] })), handLimit(board({ s: [mist] }), board()), handLimit(board({ m: [wobby] }), board({ s: [mist] })), handLimit(board(), board({ s: [{ ...mist, set: true }] }))], [6, 5, 6, 3, 6]);
+});
+
+test('Chain Burst and Rapid-Fire Magician watch what is activated', () => {
+  const burst = { ...spell('Chain Burst'), type: 'Trap Card', desc: 'Each time a player activates a Trap Card, they take 1000 damage immediately after it resolves.' };
+  const mage = mon('Rapid-Fire Magician', 1600, 1200, { user: 'a', desc: 'Inflict 400 damage to your opponent each time you activate a Normal Spell Card.' });
+  const trap = { ...mon('Some Trap'), type: 'Trap Card', race: 'Normal', set: true }, pot = { ...spell('Some Spell'), race: 'Normal' };
+  const room = (host, guest) => ({ host: 'a', opponent: 'b', hostBoard: { ...board(host), lifePoints: 8000 }, guestBoard: { ...board(guest), lifePoints: 8000 }, duel: { turn: 3, startedAt: 1, phase: 'main1', turnPlayer: 'a' } });
+  const lps = (before, after) => { const r = applyCounterRule(before, after); return [r.hostBoard.lifePoints, r.guestBoard.lifePoints]; };
+  assert.deepEqual(lps(room({ s: [burst] }, { s: [trap] }), room({ s: [burst] }, { s: [{ ...trap, set: false }] })), [8000, 7000]);
+  assert.deepEqual(lps(room({ m: [mage] }), room({ m: [mage], s: [pot] })), [8000, 7600]);
+  assert.deepEqual(lps(room({ m: [mage] }), room({ m: [mage] }, { s: [pot] })), [8000, 8000]);
 });

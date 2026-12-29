@@ -387,6 +387,9 @@ export function coverageOf(card) {
     if (/^These Tokens cannot be Tributed for a Tribute Summon during the turn they are Special Summoned\.?$/i.test(s) && actions.effects.some((e) => e.steps.some((st) => st.noTributeSummonTurn))) return true;
     if (/^Monsters cannot be destroyed by battle with this card\.?$/i.test(s)) return true;
     if (/^A Fusion Summon of this card can only be done with the above Fusion Materials\.?$/i.test(s)) return true;
+    if (/^If you control an? [A-Z]+ monster, you can Normal Summon this card without Tributing\.?$/.test(s)) return true; // Cyber Shark
+    // Rider of the Storm Winds: a monster that equips itself (restrictions.js equipGivesPiercing).
+    if (/^If a monster equipped with this card attacks a Defense Position monster, inflict piercing battle damage to your opponent\.?$/i.test(s)) return true;
     if (/^If you control an? "[^"]+"(?: or "[^"]+")? monster, you can Normal Summon this card without Tributing\.?$/i.test(s)) return true;
     if (/^This card must attack if able\.?$/i.test(s)) return true;
     if (/^Activate this card by choosing ATK or DEF; equip only to an? [A-Za-z-]+ monster\.?$/i.test(s)) return true;

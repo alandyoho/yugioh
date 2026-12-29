@@ -98,6 +98,9 @@ const lpCache = new Map();
 const LP_RULES = [
   [/Each time a Spell Card is activated, gain (\d+) LP/i, (m) => ({ on: 'spell', by: 'any', who: 'me', amount: +m[1] })],
   [/Each time a Normal Spell Card is activated, inflict (\d+) damage to your opponent/i, (m) => ({ on: 'spell', by: 'any', frame: 'Normal', who: 'opponent', amount: -m[1] })],
+  // Rapid-Fire Magician, Chain Burst.
+  [/Inflict (\d+) damage to your opponent each time you activate a Normal Spell Card/i, (m) => ({ on: 'spell', by: 'me', frame: 'Normal', who: 'opponent', amount: -m[1] })],
+  [/Each time a player activates a Trap Card, they take (\d+) damage immediately after it resolves/i, (m) => ({ on: 'trap', by: 'any', who: 'actor', amount: -m[1] })],
   [/Each time a Spell Card is activated, immediately after it resolves, the player that activated it takes (\d+) damage/i, (m) => ({ on: 'spell', by: 'any', who: 'actor', amount: -m[1] })],
   [/Each time a ([A-Z][a-z]+) monster is Special Summoned, while this card is already face-up[^:]*: Inflict (\d+) damage to your opponent/i, (m) => ({ on: 'summon', by: 'any', how: 'special', race: m[1], who: 'opponent', amount: -m[2] })],
   [/Each time you Synchro Summon a Synchro Monster, inflict (\d+) damage to your opponent/i, (m) => ({ on: 'summon', by: 'me', frame: 'Synchro', who: 'opponent', amount: -m[1] })],
@@ -127,7 +130,7 @@ const kindFits = (card, rule) => {
 const BOARDS = [['hostBoard', 'host'], ['guestBoard', 'opponent']];
 const isSpell = (c) => /Spell/.test((c && c.type) || '');
 export function counterEvents(before, after) {
-  const events = { spells: [], summons: [], normalDraw: null, banished: 0, draws: [], destroyed: [], attacks: [] };
+  const events = { spells: [], traps: [], summons: [], normalDraw: null, banished: 0, draws: [], destroyed: [], attacks: [] };
   if (!before || !after || !before.duel || !after.duel || before.duel.startedAt !== after.duel.startedAt) return events;
   for (const [board, who] of BOARDS) {
     const was = before[board] || {}, now = after[board] || {};
@@ -137,6 +140,8 @@ export function counterEvents(before, after) {
     const shown = new Set();
     (now.st || []).forEach((slot, i) => {
       const c = on(slot);
+      // A Trap that was Set and is now face-up: activated (Chain Burst).
+      if (c && !c.set && /Trap/.test(c.type || '')) { const o = (was.st || []).map(on).find((x) => x && sameCopy(x, c)); if (o && o.set) events.traps.push({ by, card: c }); }
       if (!c || c.set || !isSpell(c)) return;
       const old = on((was.st || [])[i]);
       if (old && sameCopy(old, c) && !old.set) return;
@@ -327,7 +332,7 @@ export function applyCounterRule(previous, next) {
   next = applyOwnCounters(previous, next);
   next = applyCounterPickup(previous, next);
   const events = counterEvents(previous, next);
-  if (!events.spells.length && !events.summons.length && !events.normalDraw && !events.banished && !events.draws.length && !events.destroyed.length && !events.attacks.length) return next;
+  if (!events.spells.length && !events.traps.length && !events.summons.length && !events.normalDraw && !events.banished && !events.draws.length && !events.destroyed.length && !events.attacks.length) return next;
   const out = { ...next };
   const lines = [];
   // Life Points first: who gains or loses what, from the face-up cards already on the field.
@@ -344,7 +349,7 @@ export function applyCounterRule(previous, next) {
         const owner = c.user;
         const other = owner === next.host ? next.opponent : next.host;
         for (const rule of rules) {
-          const list = rule.on === 'spell' ? events.spells.filter((e) => !sameCopy(e.card, c)) : rule.on === 'summon' ? events.summons.filter((e) => e.how !== 'set' && (rule.how !== 'special' || e.how === 'special')) : [];
+          const list = rule.on === 'spell' ? events.spells.filter((e) => !sameCopy(e.card, c)) : rule.on === 'trap' ? events.traps.filter((e) => !sameCopy(e.card, c)) : rule.on === 'summon' ? events.summons.filter((e) => e.how !== 'set' && (rule.how !== 'special' || e.how === 'special')) : [];
           for (const e of list) {
             if (rule.by === 'me' && e.by !== owner) continue;
             if (!kindFits(e.card, rule)) continue;

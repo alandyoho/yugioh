@@ -59,6 +59,9 @@ export const canSkipTributes = (card, board = null, other = null) => {
     const foes = SKIPS_FOES.exec((card && card.desc) || "")
     if (foes && board && other) return ((other || {}).m1 || []).map(s => (s && s.card ? s.card : s)).filter(c => c && c.exists).length >= Number(foes[1])
     if (board && SKIPS_EMPTY.test((card && card.desc) || "")) return !has(board)
+    // Cyber Shark: "If you control a WATER monster".
+    const water = /If you control an? ([A-Z]+) monster, you can Normal Summon this card without Tributing/.exec((card && card.desc) || "")
+    if (water && board) return (board.m1 || []).map(s => (s && s.card ? s.card : s)).some(c => c && c.exists && !c.set && c.attribute === water[1])
     const m = SKIPS_IF.exec((card && card.desc) || "")
     if (m && board) return (board.m1 || []).map(s => (s && s.card ? s.card : s)).some(c => c && c.exists && !c.set && [m[1], m[2]].some(n => n && String(c.name || "").includes(n)))
     return SKIPS_ALWAYS(card)

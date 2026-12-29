@@ -401,6 +401,7 @@ export function matchesFilter(card, filter = {}) {
   if (filter.killedBySelf && !(card.killedBy && sameCopy(card.killedBy, filter.killedBySelf) && (filter.killedBySelf.turn == null || card.killedBy.turn === filter.killedBySelf.turn))) return false;
   if (filter.nameHas && !(card.name !== filter.nameHas && String(card.name || '').includes(filter.nameHas))) return false;
   if (filter.attackedTurn && !card.attackedTurn) return false;
+  if (filter.spellCounters && !(Number(card.counters) > 0 && /Spell Counter/i.test(card.desc || ''))) return false;
   if (filter.hasCounters && !(Number(card.counters) > 0)) return false;
   if (filter.notRace && card.race === filter.notRace) return false;
   if (filter.notIds && hasIt(filter.notIds, card)) return false;
@@ -4791,7 +4792,7 @@ function liveMonsters(mine, theirs) {
 //   atkSumOf: name            ATK up to the combined ATK of the monsters with that name
 //   inColumn                  your opponent's cards in this card's column
 //   countMark: key            as many as this card's mark says (Mirage of Nightmare)
-const PICK_NOW = ['aboveSelf', 'belowSelfNow', 'fillZones', 'listedByLast', 'nameHasLast', 'levelOverLast', 'notNameOfBattled', 'equippedMonsters', 'countMark', 'kindOfLast', 'levelLastPlusSelf', 'defMaxOfSelf', 'nonTunersUsed', 'atkSumOf', 'inColumn', 'sameAtkAsLast', 'notNameOfLast', 'countAt', 'weakerThanBattled', 'levelUpToLast', 'sameLevelAsLast', 'countLast', 'zeroAtkNow', 'atLeastSelf', 'levelUpToCounters', 'levelUpToBattled', 'levelOfBattled', 'levelMaxOfLast', 'notLast', 'belowLast', 'defUpToLastAtk'];
+const PICK_NOW = ['levelHalfOfLast', 'aboveSelf', 'belowSelfNow', 'fillZones', 'listedByLast', 'nameHasLast', 'levelOverLast', 'notNameOfBattled', 'equippedMonsters', 'countMark', 'kindOfLast', 'levelLastPlusSelf', 'defMaxOfSelf', 'nonTunersUsed', 'atkSumOf', 'inColumn', 'sameAtkAsLast', 'notNameOfLast', 'countAt', 'weakerThanBattled', 'levelUpToLast', 'sameLevelAsLast', 'countLast', 'zeroAtkNow', 'atLeastSelf', 'levelUpToCounters', 'levelUpToBattled', 'levelOfBattled', 'levelMaxOfLast', 'notLast', 'belowLast', 'defUpToLastAtk'];
 function pickNow(step, { mine, theirs, self, lastPicks }) {
   const p = { ...step.pick };
   const extra = {};
@@ -4835,6 +4836,8 @@ function pickNow(step, { mine, theirs, self, lastPicks }) {
     const all = liveMonsters(mine, theirs), one = before && all.find((m) => sameCopy(m.card, before));
     extra.places = one ? all.filter((m) => !m.card.set && m.def <= one.atk).map((m) => `${m.side}:${m.index}`) : [];
   }
+  // Over Destiny, Mind Trust: "less than or equal to half of that target's Level".
+  if (p.levelHalfOfLast) { extra.levelMin = 1; extra.levelMax = before ? Math.floor(levelOf(before) / 2) || -1 : -1; }
   if (p.levelMaxOfLast) { extra.levelMin = 1; extra.levelMax = before ? levelOf(before) || -1 : -1; }
   if (p.notLast) extra.notIds = lastPicks.map((x) => x && copyKey(x.card));
   // Reptilianne Vaskii: monsters whose ATK is 0 now.

@@ -1,5 +1,5 @@
 import { sameCopy, isIt, hasIt } from './copies.js';
-import { simpleAttackProblems, simpleDirect, notTargeted, simpleBattle, kishidoSaves, prisonShields, noBattlePhaseBy } from './simple-rules.js';
+import { simpleAttackProblems, simpleDirect, notTargeted, simpleBattle, kishidoSaves, prisonShields, noBattlePhaseBy, doublesDirect } from './simple-rules.js';
 import { matchesFilter } from './card-actions.js';
 import { shieldFor, noDamageBattle, safeZoneOn } from './shields.js';
 import { forcedTargetProblem, mustAttack } from './forced-attacks.js';
@@ -799,6 +799,7 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
     r.damageToAttacker *= 2;
     r.notes.push(`${target.name}: the battle damage is doubled.`);
   }
+  if (!target && r.damageToDefender && doublesDirect(attacker)) { r.damageToDefender *= 2; r.notes.push(`${attacker.name}: the battle damage is doubled.`); }
   // The Sanctuary in the Sky (on either side): no battle damage to a Fairy monster's controller.
   const sanctuary = [defenderBoard, attackerBoard].filter(Boolean).map((b) => fieldCards(b, b === defenderBoard ? attackerBoard : defenderBoard, 'fairyNoBattleDamage')[0]).find(Boolean);
   const fairy = (c) => !!c && /^Fairy$/i.test(String(c.race || ''));
