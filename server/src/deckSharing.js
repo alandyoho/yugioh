@@ -1,6 +1,7 @@
 // Sharing decks between friends (server.js routes these):
 //
 //   POST   /decks/send                   { from, deck, to }   send a copy of your deck to a friend
+//   POST   /decks/rename                 { username, deck, name }   give one of your decks another name
 //   GET    /decks/gifts?username=                             decks friends sent you
 //   POST   /decks/gifts/:id/accept       { username }         add one to your decks
 //   DELETE /decks/gifts/:id?username=                         turn one down
@@ -37,9 +38,12 @@ export const deckCopy = (deck) => ({
   extraDeck: structuredClone(Array.isArray(deck.extraDeck) ? deck.extraDeck : []),
 });
 
+// A deck's name as it's stored: no slashes (it's part of the deck's id), and not too long.
+export const cleanDeckName = (wanted) => String(wanted ?? '').replace(/\//g, '-').trim().slice(0, 60).trim();
+
 // A name for a copy among the player's decks: the wanted one, or with " (2)", " (3)"... added.
 export function freeDeckName(wanted, taken) {
-  const base = String(wanted || 'Deck').replace(/\//g, '-').trim().slice(0, 60) || 'Deck';
+  const base = cleanDeckName(wanted) || 'Deck';
   let name = base;
   for (let n = 2; taken(name); n += 1) name = `${base} (${n})`;
   return name;

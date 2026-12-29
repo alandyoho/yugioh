@@ -54,7 +54,7 @@ import { applyRematch, RematchError } from './rematch.js';
 import { createLimiter, DEFAULT_LIMITS, LimitError } from './limits.js';
 import { createCardSearch } from './cardSearch.js';
 import { createStarterDecks } from './starterDecks.js';
-import { GIFTS, MAX_PENDING_GIFTS, areFriends, deckSize, deckCopy, freeDeckName } from './deckSharing.js';
+import { cleanDeckName, GIFTS, MAX_PENDING_GIFTS, areFriends, deckSize, deckCopy, freeDeckName } from './deckSharing.js';
 
 const NO_LIMIT = { check() {}, hit() {}, clear() {}, sweep() {} };
 
@@ -451,6 +451,25 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
           }).catch((err) => log.error('A deck push failed:', err.message));
         }
         return send(res, 201, { ok: true, id });
+      }
+      // Rename one of your decks. The name is part of the deck's id, so the deck moves and your list
+      // changes together; it keeps its place in the list. A duel in progress has its own copy.
+      if (req.method === 'POST' && url.pathname === '/decks/rename') {
+        const from = body.deck, name = cleanDeckName(body.name);
+        if (!name) throw new HttpError(400, 'Type a name for the deck');
+        db.transaction(() => {
+          const profile = db.getDocument('users', mine.username);
+          const decks = Array.isArray(profile.decks) ? profile.decks : [];
+          const deck = typeof from === 'string' && decks.includes(from) ? db.getDocument('decks', `${mine.username}-${from}`) : null;
+          if (!deck) throw new HttpError(404, "You don't have that deck");
+          if (name === from) return;
+          if (decks.includes(name) || db.getDocument('decks', `${mine.username}-${name}`)) throw new HttpError(409, `You already have a deck called "${name}"`, 'already-exists');
+          db.putDocument('decks', `${mine.username}-${name}`, deck);
+          db.deleteDocument('decks', `${mine.username}-${from}`);
+          db.putDocument('users', mine.username, { ...profile, decks: decks.map((d) => (d === from ? name : d)) });
+        });
+        if (name !== from) { notify('decks', `${mine.username}-${from}`); notify('decks', `${mine.username}-${name}`); notify('users', mine.username); }
+        return send(res, 200, { deck: name });
       }
       // Decks friends sent you, newest first.
       if (req.method === 'GET' && url.pathname === '/decks/gifts') {

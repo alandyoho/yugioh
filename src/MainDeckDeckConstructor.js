@@ -23,6 +23,8 @@ import CardPreview from "./components/CardPreview"
 import { cardSearchFilters } from "../backend/client"
 import { DeckRulesNote, explainAddResult, StatusBadge } from "./DeckRulesNote"
 import { colors } from './ui/theme';
+import DeckTitle from './components/DeckTitle';
+import { updateSelectedDeck } from './actions';
 import DeckStatsDialog from './components/DeckStatsDialog';
 import ShareDeckDialog from './components/ShareDeckDialog';
 import TokenPickerDialog from './components/TokenPickerDialog';
@@ -49,7 +51,6 @@ class MainDeckDeckConstructor extends Component {
             extraDeck: [],
             refreshing: false,
             extraDeckCardsVisible: false,
-            selectedDeck: "",
             visible: false,
             cardType: "Open",
             popUpVisible: false,
@@ -114,7 +115,7 @@ class MainDeckDeckConstructor extends Component {
                 trapsQuant += Number(card.quantity) || 1
             }
         }
-        this.setState({ selectedDeck: this.props.selectedDeck, monsters, spells, traps, refreshing: false, quantities: { monstersQuant, spellsQuant, trapsQuant }, deck })
+        this.setState({ monsters, spells, traps, refreshing: false, quantities: { monstersQuant, spellsQuant, trapsQuant }, deck })
     }
 
     loadFilterOptions = async (type) => {
@@ -273,7 +274,7 @@ class MainDeckDeckConstructor extends Component {
         }
     }
     deleteCard = async (card) => {
-        await deleteCard({ username: this.props.user.username, deck: this.state.selectedDeck, card })
+        await deleteCard({ username: this.props.user.username, deck: this.props.selectedDeck, card })
         await this.refreshCards()
     }
     updateCardQuantity = async (obj) => {
@@ -343,7 +344,7 @@ class MainDeckDeckConstructor extends Component {
         const key = { Monsters: "monsters", Spells: "spells", Traps: "traps" }[title]
         this.setState({ [key]: cards })
         try {
-            await reorderDeckCards({ username: this.props.user.username, deck: this.state.selectedDeck, list: "mainDeck", ids: cards.map(c => c.id) })
+            await reorderDeckCards({ username: this.props.user.username, deck: this.props.selectedDeck, list: "mainDeck", ids: cards.map(c => c.id) })
         } catch (err) {
             Alert.alert("Couldn't save the new order", "Check your connection and try again.")
             this.refreshCards()
@@ -409,15 +410,7 @@ class MainDeckDeckConstructor extends Component {
                 <FadeScaleImage resizeMode={"contain"} source={require("../assets/yugiohGif.gif")} style={{ width: Dimensions.get("window").width * 1.1, zIndex: 0, position: "absolute", left: 0, right: 0, bottom: 0 }} />
 
                 <View style={{ flexDirection: "row", alignItems: "center", paddingRight: 16 }}>
-                    <View style={{ flex: 1 }}>
-                    <Text style={{
-                        fontWeight: "800",
-                        fontSize: 25,
-                        backgroundColor: "transparent",
-                        paddingHorizontal: 20,
-                        paddingVertical: 20,
-                    }} numberOfLines={1}>{this.props.selectedDeck}</Text>
-                    </View>
+                    <DeckTitle username={this.props.user.username} deck={this.props.selectedDeck} onRenamed={this.props.updateSelectedDeck} />
                     <TouchableOpacity onPress={() => this.setState({ tokenVisible: true })} style={[styles.headerIcon, { marginRight: 8 }]}
                         accessibilityRole="button" accessibilityLabel="Deck Token picture" hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
                         <Icon name="hexagon" size={18} color={colors.accent} />
@@ -562,6 +555,7 @@ const mapStateToProps = (state) => {
 };
 const mapDispatchToProps = dispatch => (
     bindActionCreators({
+        updateSelectedDeck
     }, dispatch)
 );
 
