@@ -1,0 +1,49 @@
+// The next 1,000 cards (batch38): a lasting position lock, the next End Phase, and a targeted monster's Level.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { withCount, candidates, applyStep, handNeedsProblem } from '../shared/card-actions.js';
+import { HANDLERS } from '../shared/card-handlers/index.js';
+const position = await import('../../src/utils/position.js').catch(() => null);
+
+let n = 1;
+const empty = () => ({ card: { exists: false } });
+const mon = (name, more = {}) => { const id = 8000 + n++; return { id, uid: `u${id}`, name, type: 'Effect Monster', frameType: 'effect', race: 'Warrior', attribute: 'LIGHT', level: 4, atk: 1000, def: 1000, desc: '', user: 'yugi', exists: true, set: false, ...more }; };
+const board = ({ m = [], s = [], ...rest } = {}) => ({ m1: [empty(), ...Array.from({ length: 5 }, (_, i) => m[i] || empty())], st: [empty(), ...Array.from({ length: 6 }, (_, i) => s[i] || empty())], hand: [], graveyard: [], banishedZone: [], lifePoints: 8000, ...rest });
+const room = (duel, hostBoard = board(), guestBoard = board()) => ({ host: 'yugi', opponent: 'joey', hostBoard, guestBoard, duel: { turn: 3, turnPlayer: 'yugi', phase: 'main1', startedAt: 1, ...duel } });
+
+
+const stepsOf = (name, i = 0) => HANDLERS[name].effects[i].steps;
+
+test("a monster marked noPosition can't change position", { skip: !position && 'the phone code is not here' }, () => {
+  const why = (c) => position.positionProblems(c, 1, { turn: 3, turnPlayer: 'yugi', phase: 'main1' }, 'yugi', [board({ m: [c] }), board()]).length;
+  assert.deepEqual([why(mon('A')), why(mon('A', { noPosition: true }))], [0, 1]);
+});
+
+test('the mark goes when the monster leaves the field', () => {
+  const mine = board(), theirs = board({ m: [mon('B', { noPosition: true, user: 'joey' })] });
+  const r = applyStep({ mine, theirs, step: { do: 'move', to: 'graveyard', pick: { from: ['monsters'], side: 'theirs', filter: {}, n: 1 } }, picks: [{ key: 'theirs:monsters:1', side: 'theirs', zone: 'monsters', index: 1, card: theirs.m1[1].card || theirs.m1[1] }], me: 'yugi', opponent: 'joey', turn: 3 });
+  assert.equal(r.theirs.graveyard.length, 1);
+  assert.equal(r.theirs.graveyard[0].noPosition, undefined);
+});
+
+test('Reptilianne Medusa and Wattwoodpecker put the mark on', () => {
+  const foe = mon('Foe'), theirs = board({ m: [foe] }), mine = board();
+  for (const [name, i] of [['Reptilianne Medusa', 2], ['Wattwoodpecker', 0]]) {
+    const r = applyStep({ mine, theirs, step: stepsOf(name)[i], picks: [{ key: 'theirs:monsters:1', side: 'theirs', zone: 'monsters', index: 1, card: foe }], me: 'yugi', opponent: 'joey', turn: 3 });
+    assert.equal((r.theirs.m1[1].card || r.theirs.m1[1]).noPosition, true, name);
+  }
+});
+
+test("Box of Friends: destroyed in your next End Phase, whoever's turn it is", () => {
+  const at = (myTurn) => withCount(stepsOf('Box of Friends')[0], board(), [], 0, null, { theirs: board(), turn: 3, myTurn }).endPhaseTurn;
+  assert.deepEqual([at(true), at(false)], ['yourNext', 'next']);
+});
+
+test('Archfiend Palabyrinth matches the targeted monster, and Penalty Game! needs exactly 4 cards', () => {
+  const summon = stepsOf('Archfiend Palabyrinth')[2];
+  assert.equal(summon.paid || summon.pick.paid, true);
+  const mine = board({ hand: [mon('Archfiend A', { level: 4 }), mon('Archfiend B', { level: 7 })] });
+  assert.deepEqual(candidates({ step: withCount(summon, mine, [{ card: mon('Archfiend T', { level: 7 }) }], 1, null, { theirs: board() }), mine, theirs: board() }).map((o) => o.card.name), ['Archfiend B']);
+  const e = HANDLERS['Penalty Game!'].effects[0];
+  assert.deepEqual([3, 4, 5].map((k) => !handNeedsProblem(e, board({ hand: Array.from({ length: k }, () => mon('H')) }))), [false, true, false]);
+});
