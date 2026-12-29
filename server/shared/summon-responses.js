@@ -13,6 +13,7 @@ import { materialsOf, detach } from './xyz.js';
 import { lockedOut } from './lockdown.js';
 import { summonEntryOf } from './negation-reader.js';
 import { matchesFilter, withoutOne } from './card-actions.js';
+import { NO_TRAPS } from './simple-rules.js';
 
 const SLOTS = [1, 2, 3, 4, 5];
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
@@ -108,10 +109,13 @@ const payable = (board, entry, card) => (!entry.pay || entry.pay === 'half' || (
 export function findSummonResponses({ board, duel, pending, room }) {
   const out = [];
   if (!board || !pending) return out;
+  // Invasion of Flames: "When this card is Normal Summoned successfully, no Trap Cards can be activated."
+  const noTraps = !!room && pending.summons.some((s) => { const c = s.how === 'normal' && cardIn((((room[s.board || pending.board] || {}).m1) || [])[s.index]); return exists(c) && isIt(c, s.uid || s.id) && NO_TRAPS.test(c.desc || ''); });
   for (const i of [1, 2, 3, 4, 5, 6]) {
     const card = cardIn((board.st || [])[i]);
     if (!exists(card) || !/Trap|Spell/.test(card.type || '') || (!card.set && !(SUMMON_RESPONSES[card.name] || {}).faceUp) || (card.negated && !card.set)) continue;
     if (card.set && duel && card.setTurn != null && card.setTurn === duel.turn) continue;
+    if (noTraps && /Trap/.test(card.type || '')) continue;
     if (room && lockedOut(room, card)) continue; // Jinzo, Royal Decree...
     const found = summonEntryOf(card, SUMMON_RESPONSES) || null;
     const entry = found && !found.monster ? found : null;

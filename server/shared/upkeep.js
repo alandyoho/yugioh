@@ -24,7 +24,7 @@ import { parseWhich, matchesFilter } from './card-actions.js';
 const UPKEEP = /(?:Once per turn, )?during (?:each of )?(?:your|the) (Standby|End) Phases?, (you must )?pay (\d+) (?:LP|Life Points)( \(this is not optional\))?,? or (?:destroy this (?:card|Token)|this card is destroyed)/i;
 // Koa'ki Meiru, Iron Core Specimen Lab: "destroy this card unless you send X from your hand to the
 // Graveyard (or reveal Y in your hand)" / "unless you reveal Y in your hand".
-const UNLESS = /During each of your (Standby|End) Phases?, destroy this card unless you (?:send (.+?) from your hand to the (?:GY|Graveyard)(?: or reveal (.+?) in (?:your|you) hand)?|reveal (.+?) in (?:your|you) hand)\./i;
+const UNLESS = /During each of your (Standby|End) Phases?[,:] destroy this card unless you (?:send (.+?) from your hand to the (?:GY|Graveyard)(?: or reveal (.+?) in (?:your|you) hand)?|reveal (.+?) in (?:your|you) hand)\./i;
 // Rocket Arrow Express: "During each of your Standby Phases, destroy this card unless you send your
 // entire hand to the Graveyard (min.1)."
 const WHOLE_HAND = /During each of your (Standby|End) Phases?, destroy this card unless you send your entire hand to the (?:GY|Graveyard)\s*\(min\.\s*1\)\./i;

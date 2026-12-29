@@ -1869,6 +1869,8 @@ export function ownNeedsProblem(effect, mine, card, duel, theirs = null) {
     const at = ((mine && mine.graveyard) || []).find((c) => sameCopy(c, card)), since = ((duel && duel.turn) || 0) - 2;
     if (!at || !((at.destroyedTurn && (at.destroyedTurn === true || at.destroyedTurn >= since)) || (at.killedBy && at.killedBy.turn >= since))) return `${card ? card.name : 'This card'} must be in your graveyard, destroyed since your last Standby Phase.`;
   }
+  // Swift Birdman Joe: such a monster was Tributed for its Tribute Summon.
+  if (n.tributedWith && !((card && card.tributes) || []).some((t) => matchesFilter(t, n.tributedWith))) return `${card ? card.name : 'This card'} must have been Tribute Summoned by Tributing ${describeWhich({ filter: { kind: 'monster', ...n.tributedWith }, n: 1 })}.`;
   // Boss Rush: such a card was destroyed this turn and is in a graveyard.
   if (n.destroyedNow && ![mine, theirs].some((b) => ((b && b.graveyard) || []).some((c) => c && matchesFilter(c, n.destroyedNow) && duel && (c.destroyedTurn === true || c.destroyedTurn === duel.turn || (c.killedBy && c.killedBy.turn === duel.turn))))) return 'No such monster was destroyed and sent to the graveyard this turn.';
   // The Arcana Force monsters: the side their coin came up.
@@ -2006,7 +2008,7 @@ export function boardNeedsProblem(effect, mine, theirs, card) {
       if (n.by ? count(theirs) - count(mine) < n.by : !(count(theirs) > count(mine))) return `Your opponent must control ${n.by ? `at least ${n.by} more ${n.cards ? 'cards' : 'monsters'}` : 'more monsters'} than you to use this effect.`;
     }
     if (n.pile) {
-      const fit = ((mine && mine[n.pile]) || []).filter((c) => c && matchesFilter(c, n.filter));
+      const fit = ((mine && mine[n.pile]) || []).filter((c) => c && matchesFilter(c, n.filter) && !(n.other && card && sameCopy(c, card)));
       const have = n.distinct ? new Set(fit.map((c) => c.name)).size : fit.length;
       const where = n.pile === 'graveyard' ? 'in your graveyard' : 'banished';
       const what = `${describeWhich({ filter: n.filter, n: 2 }).replace(/^\d+ /, '')}${n.distinct ? ' with different names' : ''}`;
@@ -4895,6 +4897,8 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   if (step && step.do === 'stats' && step.atkOfLastNow) { const to = lastPicks[0], m = to && liveMonsters(mine, theirs).find((x) => x.side === to.side && x.index === to.index); step = { ...step, atkOfLastNow: undefined, atk: m ? m.atk : 0 }; }
   // Stygian Street Patrol: "equal to the Level of that monster x 100"; Black-Winged Dragon: "700 for each
   // Counter you removed", as far as its ATK went.
+  // Destruction of Destiny: "1000 damage for each Spell or Trap Card sent to the Graveyard this way".
+  if (step && step.do === 'lp' && step.perLast) step = { ...step, perLast: undefined, amount: step.amount * lastPicks.filter((p) => p && p.card && matchesFilter(p.card, step.perLast.filter)).length };
   if (step && step.do === 'lp' && step.levelTimes) { const c = lastPicks[0] && lastPicks[0].card; step = { ...step, levelTimes: undefined, amount: step.levelTimes * (Number(c && (c.levelWas ?? c.level)) || 0) }; }
   if (step && step.do === 'lp' && step.lostAtk) { const to = lastPicks[0], m = to && liveMonsters(mine, theirs).find((x) => x.side === to.side && x.index === to.index); step = { ...step, lostAtk: undefined, amount: -Math.min(m ? m.atk : 0, step.lostAtk * (Number(lastMoved) || 0)) }; }
   if (step && step.pick && step.pick.filter && step.pick.filter.battledNow === true && turn != null) step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, battledNow: turn } } };
