@@ -156,3 +156,19 @@ test('a monster equipped by an effect is tied to that copy, and Atlandis can sen
   const { uid, ...link } = held.equippedTo, old = { ...r.mine, st: r.mine.st.map((s) => ((s.card || s).exists ? { ...held, equippedTo: link } : s)) };
   assert.equal(found(lead, 1, old), 1, 'a link saved without a copy number');
 });
+
+test('D. Tribe makes your monsters Dragons only until the End Phase', () => {
+  const step = effects('D. Tribe', { type: 'Spell Card' })[0].steps[0];
+  const mine = board({ m: [mon('A'), mon('B', 1000, 1000, { kindNow: { attribute: 'DARK' } })] }), theirs = board({ m: [mon('C')] });
+  const picks = candidates({ mine, theirs, step });
+  assert.equal(picks.length, 2);
+  const r = applyStep({ mine, theirs, step, picks, me: 'yugi', opponent: 'kaiba', turn: 3 });
+  const kinds = (x) => x.hostBoard.m1.map((s) => s.card || s).filter((c) => c.exists).map((c) => `${c.race} ${c.attribute}`);
+  const before = room(mine, theirs), on = applyRoomRules(before, room(r.mine, r.theirs));
+  assert.deepEqual(kinds(on), ['Dragon EARTH', 'Dragon DARK']);
+  assert.equal(on.guestBoard.m1[1].race, 'Warrior');
+  const end = applyRoomRules(on, { ...on, duel: { ...on.duel, phase: 'end' } });
+  assert.deepEqual(kinds(end), ['Warrior EARTH', 'Warrior DARK']);
+  const next = applyRoomRules(end, { ...end, duel: { ...end.duel, phase: 'draw', turn: 4, turnPlayer: 'kaiba' } });
+  assert.deepEqual(kinds(next), ['Warrior EARTH', 'Warrior DARK']);
+});
