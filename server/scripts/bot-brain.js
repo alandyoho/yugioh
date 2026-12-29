@@ -372,6 +372,19 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     if (step.do === 'mill' && step.to === 'banished') return null;
     // Your half (The Shallow Grave, Exchange): you do it on your screen (io.theirStep), after what the bot
     // has done so far is on the board. In a plan, the best you could do from what's in sight.
+    // Ectoplasmer, Unification: the turn player does this with their own cards.
+    if (step.do === 'turnPlayer') {
+      const own = io.turnPlayer === undefined || io.turnPlayer === me;
+      if (!own && io.theirStep) {
+        const live = await io.theirStep(step.steps, { mine, theirs, name: card.name });
+        if (live) { mine = live.mine; theirs = live.theirs; }
+      } else {
+        const r = await runEffect({ card: { id: 'turn', name: card.name, type: 'Spell Card' }, effect: { text: '', steps: step.steps, from: [] }, mine: own ? mine : theirs, theirs: own ? theirs : mine, self: null, me: own ? me : opponent, opponent: own ? opponent : me, io, decks: own ? decks : {}, turn });
+        if (r) { mine = own ? r.mine : r.theirs; theirs = own ? r.theirs : r.mine; }
+      }
+      done.push(step);
+      continue;
+    }
     // Your opponent can pay, discard or reveal a card to stop the rest (Dark Scheme, Battle Break).
     if (step.do === 'theyMayStop') {
       const fits = (theirs.hand || []).filter((c) => c && matchesFilter(c, step.filter || { kind: 'card' }));

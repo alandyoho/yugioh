@@ -115,11 +115,13 @@ export function applyLocks(next) {
         const dropShield = !!(c.unaffectedTurn && typeof c.unaffectedTurn.turn === 'number' && c.unaffectedTurn.turn < turn);
         // Dark Fusion's "cannot target it ... this turn" too.
         const dropTarget = typeof c.untargetableTurn === 'number' && c.untargetableTurn < turn;
-        if (negated === c.negated && !dropShield && !dropTarget) return slot;
+        const dropScout = c.scoutedTurn != null && c.scoutedTurn < turn;
+        if (negated === c.negated && !dropShield && !dropTarget && !dropScout) return slot;
         changed = true;
         const { negated: _, ...kept } = c;
         const { unaffectedTurn: __, ...rest } = dropShield ? kept : { ...kept, unaffectedTurn: undefined };
         if (!dropShield && c.unaffectedTurn) rest.unaffectedTurn = c.unaffectedTurn;
+        if (dropScout) delete rest.scoutedTurn;
         if (dropTarget) { delete rest.untargetableTurn; delete rest.untargetableByAll; }
         const card = negated ? { ...rest, negated } : rest;
         return slot && slot.card ? { ...slot, card } : card;

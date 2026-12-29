@@ -112,7 +112,8 @@ export const STEPS = {
   position: { to: 'string', noFlip: 'boolean', zero: 'object' },
   protect: { battle: 'boolean', effects: 'boolean' },
   redirectAttack: { direct: 'boolean', self: 'boolean' },
-  reequip: {},
+  reequip: { to: 'string', side: 'string', filter: 'object' },
+  turnPlayer: { steps: 'array' },
   remind: { text: 'string' },
   returnControl: {},
   revealPick: { chooser: 'string', rest: 'string', question: 'string' },
@@ -182,9 +183,10 @@ const PICK = {
   countLast: 'object', belowSelfNow: 'boolean', nonTunersUsed: 'boolean', defMaxOfSelf: 'boolean',
   nameHasLast: 'boolean', levelOfBattled: 'boolean', countAt: 'object', atkBelowBattled: 'boolean',
   nextMessage: 'boolean', equippedMonsters: 'boolean', sameAtk: 'boolean', differentRaces: 'boolean',
-  levelOfLast: 'boolean', belowLast: 'boolean', defUpToLastAtk: 'boolean', countersOfLast: 'boolean',
+  levelOfLast: 'boolean', belowLast: 'boolean', defUpToLastAtk: 'boolean', countersOfLast: 'boolean', notLevelOfLast: 'boolean', levelOfMine: 'number', namedInLast: 'string',
 };
 const FILTER = {
+  tributeSummoned: 'boolean',
   atkMax: 'number', kind: 'string', named: 'string', race: 'string', attribute: 'string', faceUp: 'boolean',
   levelMax: 'number', names: 'array', frame: 'string', except: 'string', levelMin: 'number',
   level: 'number', rankMax: 'number', notFrame: 'string', exactName: 'boolean', other: 'boolean',

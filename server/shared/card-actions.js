@@ -411,6 +411,7 @@ export function matchesFilter(card, filter = {}) {
   if (filter.notIds && hasIt(filter.notIds, card)) return false;
   // Monster Recovery: "a monster you control that is owned by you" (not one you took control of).
   if (filter.notTaken && card.controlTaken) return false;
+  if (filter.notLevel && (!levelOf(card) || levelOf(card) === filter.notLevel)) return false;
   // Rank-Up-Magic Quick Chaos: 'a "Number C" monster with the same number in its name as that target'.
   if (filter.number !== undefined && numberOf(card) !== filter.number) return false;
   // '"Number" Xyz Monster, except a "Number C" monster'.
@@ -3590,7 +3591,7 @@ function describeWhich(pick) {
   if (f.tributeSummoned) words.push('Tribute Summoned');
   if (f.faceDown) words.push('face-down');
   if (f.level !== undefined) words.push(`Level ${f.level}`);
-  if (f.levels) words.push(`Level ${f.levels.slice(0, -1).join(', ')} or ${f.levels[f.levels.length - 1]}`);
+  if (f.levels) words.push(f.levels.length > 1 ? `Level ${f.levels.slice(0, -1).join(', ')} or ${f.levels[f.levels.length - 1]}` : `Level ${f.levels[0] ?? '(none)'}`);
   if (f.levelMax !== undefined) words.push(`Level ${f.levelMax} or lower`);
   if (f.rank !== undefined) words.push(`Rank ${f.rank}`);
   if (f.rankMax !== undefined) words.push(`Rank ${f.rankMax} or lower`);
@@ -3666,7 +3667,7 @@ function describeStepOnly(step) {
   if (step.do === 'skipDraw') return step.theirs ? "Your opponent skips their next Draw Phase" : 'Skip your next Draw Phase';
   if (step.do === 'battleMod') return step.mod === 'noDamage' ? 'You take no battle damage from this battle' : step.mod === 'safe' ? 'Your monsters cannot be destroyed by this battle' : 'Your opponent takes the battle damage you would have taken from this battle';
   if (step.do === 'atEnd') return step.kind === 'destroyLast' ? 'During the End Phase, destroy those monsters' : 'During the End Phase, your opponent\'s face-down Defense Position monsters are changed face-up, and they draw 1 card for each';
-  if (step.do === 'theyMayStop' || step.do === 'theyChoose') return step.say;
+  if (step.do === 'theyMayStop' || step.do === 'theyChoose' || step.do === 'turnPlayer') return step.say;
   if (step.do === 'summonMaterials') return `Special Summon all the monsters used for its ${step.kind === 'synchro' ? 'Synchro' : 'Fusion'} Summon, if they're all in your graveyard`;
   if (step.do === 'die' && step.rolls === 2) return `Roll a die twice${step.result ? ` (${step.result})` : ''}`;
   if (step.do === 'die' && !(step.unless || []).length) return `Roll a die${step.result ? ` (${step.result})` : ''}`;
@@ -4016,7 +4017,7 @@ const UNTIMED_IF = /^If (?:this card is in your (?:hand|GY|Graveyard|Spell & Tra
 // Field Barrier face-up and not negated on either field.
 export const FIELD_BARRIER = /^Field Spell Cards on the field cannot be destroyed\.?$/i;
 const FIELD_BARRIER_UP = (boards) => ['mine', 'theirs'].some((side) => ((boards[side] && boards[side].st) || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && /(?:^|\.\s+)Field Spell Cards on the field cannot be destroyed\./.test(c.desc || '')));
-export const FIELD_ONLY = ['geminiBy', 'counterOf', 'timesUsed', 'levelMine', 'tunerNow', 'dragonTurn', 'sweeps', 'arcana', 'queenBy', 'stay', 'arrived', 'harpieUntil', 'handUsed', 'answered', 'keyedBy', 'giantUsed', 'saves', 'nagaTurn', 'twiceNow', 'untargetableByAll', 'snakeTurns', 'huntedRace', 'dispelledBy', 'kindNow', 'shieldedBy', 'battledTurn', 'mustAttackTurn', 'mustAttackId', 'mustAttackBy', 'cocoonTurns', 'germTurns', 'drakTurns', 'equipCount', 'fifthCounter', 'shifted', 'xingBy', 'twiceEachBattle', 'flipSilenced', 'tiedTo', 'heldBy', 'attackedTurn', 'mirageDrew', 'orichalcosTurn', 'byOwnEffect', 'summonedBy', 'summonedFrom', 'tributes', 'nitroUsed', 'steamCloak', 'attackMonstersOnly', 'destroyDamage', 'tachyonTurn', 'mirrorWalls', 'castleStandbys', 'byBlackGarden', 'paidLp', 'magicHat', 'statChoice', 'doubleAttackTurn', 'cowboyTurn', 'nitroTurn', 'protectedOnce', 'soulExchange', 'crystal', 'armoryArm', 'gainedUntil', 'savedTurn', 'guardTurn', 'counterLoanTurn', 'battleProof', 'untargetableTurn', 'declared', 'left', 'noDirectTurn', 'gainedBattle', 'gainedPhase', 'ritualBy', 'ritualTributes', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
+export const FIELD_ONLY = ['scoutedTurn', 'geminiBy', 'counterOf', 'timesUsed', 'levelMine', 'tunerNow', 'dragonTurn', 'sweeps', 'arcana', 'queenBy', 'stay', 'arrived', 'harpieUntil', 'handUsed', 'answered', 'keyedBy', 'giantUsed', 'saves', 'nagaTurn', 'twiceNow', 'untargetableByAll', 'snakeTurns', 'huntedRace', 'dispelledBy', 'kindNow', 'shieldedBy', 'battledTurn', 'mustAttackTurn', 'mustAttackId', 'mustAttackBy', 'cocoonTurns', 'germTurns', 'drakTurns', 'equipCount', 'fifthCounter', 'shifted', 'xingBy', 'twiceEachBattle', 'flipSilenced', 'tiedTo', 'heldBy', 'attackedTurn', 'mirageDrew', 'orichalcosTurn', 'byOwnEffect', 'summonedBy', 'summonedFrom', 'tributes', 'nitroUsed', 'steamCloak', 'attackMonstersOnly', 'destroyDamage', 'tachyonTurn', 'mirrorWalls', 'castleStandbys', 'byBlackGarden', 'paidLp', 'magicHat', 'statChoice', 'doubleAttackTurn', 'cowboyTurn', 'nitroTurn', 'protectedOnce', 'soulExchange', 'crystal', 'armoryArm', 'gainedUntil', 'savedTurn', 'guardTurn', 'counterLoanTurn', 'battleProof', 'untargetableTurn', 'declared', 'left', 'noDirectTurn', 'gainedBattle', 'gainedPhase', 'ritualBy', 'ritualTributes', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
 // A monster whose Type or Attribute an effect changed (DNA Surgery): its printed one again.
 export const printedKind = (card) => {
   if (!card || !card.kindWas) return card;
@@ -4814,7 +4815,7 @@ function liveMonsters(mine, theirs) {
 //   atkSumOf: name            ATK up to the combined ATK of the monsters with that name
 //   inColumn                  your opponent's cards in this card's column
 //   countMark: key            as many as this card's mark says (Mirage of Nightmare)
-const PICK_NOW = ['levelHalfOfLast', 'aboveSelf', 'belowSelfNow', 'fillZones', 'listedByLast', 'nameHasLast', 'levelOverLast', 'notNameOfBattled', 'equippedMonsters', 'countMark', 'kindOfLast', 'levelLastPlusSelf', 'defMaxOfSelf', 'nonTunersUsed', 'atkSumOf', 'inColumn', 'sameAtkAsLast', 'notNameOfLast', 'countAt', 'weakerThanBattled', 'levelUpToLast', 'sameLevelAsLast', 'countLast', 'zeroAtkNow', 'atLeastSelf', 'levelUpToCounters', 'levelUpToBattled', 'levelOfBattled', 'levelMaxOfLast', 'notLast', 'belowLast', 'defUpToLastAtk'];
+const PICK_NOW = ['notLevelOfLast', 'levelOfMine', 'namedInLast', 'levelHalfOfLast', 'aboveSelf', 'belowSelfNow', 'fillZones', 'listedByLast', 'nameHasLast', 'levelOverLast', 'notNameOfBattled', 'equippedMonsters', 'countMark', 'kindOfLast', 'levelLastPlusSelf', 'defMaxOfSelf', 'nonTunersUsed', 'atkSumOf', 'inColumn', 'sameAtkAsLast', 'notNameOfLast', 'countAt', 'weakerThanBattled', 'levelUpToLast', 'sameLevelAsLast', 'countLast', 'zeroAtkNow', 'atLeastSelf', 'levelUpToCounters', 'levelUpToBattled', 'levelOfBattled', 'levelMaxOfLast', 'notLast', 'belowLast', 'defUpToLastAtk'];
 function pickNow(step, { mine, theirs, self, lastPicks }) {
   const p = { ...step.pick };
   const extra = {};
@@ -4843,6 +4844,12 @@ function pickNow(step, { mine, theirs, self, lastPicks }) {
   // As many as the cards that fit there now (Flip Flop Frog, Des Frog).
   if (p.countAt) { const b = p.countAt.side === 'theirs' ? theirs : mine; p.n = ((b && b[p.countAt.zone]) || []).map(cardIn).filter((c) => c && (!/^(?:m1|st)$/.test(p.countAt.zone) || exists(c)) && !(p.countAt.filter.faceUp && c.set) && matchesFilter(p.countAt.zone === 'graveyard' ? { ...c, inGrave: true } : c, p.countAt.filter)).length; }
   if (p.levelUpToLast) { extra.levelMin = 1; extra.levelMax = before ? levelOf(before) + p.levelUpToLast : -1; }
+  // Unification: the ones whose Level isn't the one kept.
+  if (p.notLevelOfLast) extra.notLevel = before ? levelOf(before) : null;
+  // Crashbug Road: a Level among your face-up monsters, up to this one.
+  if (p.levelOfMine) extra.levels = ((mine && mine.m1) || []).map(cardIn).filter((c) => exists(c) && !c.set && !/xyz/i.test(c.type || '')).map(levelOf).filter((n) => n > 0 && n <= p.levelOfMine);
+  // Cocoon Rebirth: named in the text of the card before.
+  if (p.namedInLast) extra.names = before ? [...String(before.desc || '').matchAll(/"([^"]+)"/g)].map((m) => m[1]).filter((x) => x.includes(p.namedInLast)) : [];
   if (p.sameLevelAsLast) extra.level = before ? levelOf(before) : -1;
   // As many as the cards of the step before that were theirs, or that fit (Crystal Abundance, Ghostrick Scare).
   if (p.countLast) p.n = lastPicks.filter((x) => x && x.card && (!p.countLast.side || x.side === p.countLast.side) && (!p.countLast.filter || matchesFilter(x.card, p.countLast.filter))).length;

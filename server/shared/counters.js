@@ -137,6 +137,8 @@ const LP_RULES = [
   [/Each time you Synchro Summon a Synchro Monster, inflict (\d+) damage to your opponent/i, (m) => ({ on: 'summon', by: 'me', frame: 'Synchro', who: 'opponent', amount: -m[1] })],
   [/Each time a Synchro Monster is Special Summoned: Inflict (\d+) damage to the Summoning player/i, (m) => ({ on: 'summon', by: 'any', frame: 'Synchro', who: 'actor', amount: -m[1] })],
   [/Each time a monster is Xyz Summoned: The Summoning player takes (\d+) damage/i, (m) => ({ on: 'summon', by: 'any', frame: 'Xyz', who: 'actor', amount: -m[1] })],
+  // Witch Doctor of Sparta.
+  [/Inflict (\d+) damage to your opponent each time a monster(?:\(s\))? is Special Summoned from either player's Deck/i, (m) => ({ on: 'summon', by: 'any', how: 'special', from: 'deck', who: 'opponent', amount: -m[1] })],
   [/Each time you Xyz Summon: Inflict (\d+) damage to your opponent/i, (m) => ({ on: 'summon', by: 'me', frame: 'Xyz', who: 'opponent', amount: -m[1] })],
 ];
 export function lpRules(card) {
@@ -150,6 +152,7 @@ export function lpRules(card) {
   return rules;
 }
 const kindFits = (card, rule) => {
+  if (rule.from && card.summonedFrom !== rule.from) return false;
   if (rule.race && card.race !== rule.race) return false;
   if (rule.frame === 'Normal') return card.race === 'Normal';
   if (rule.frame) return new RegExp(rule.frame).test(card.type || '');

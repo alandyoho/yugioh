@@ -54,6 +54,7 @@ import BATCH12_TOP from './batch12-top.js';
 import BATCH11_DECKS from './batch11-decks.js';
 import BATCH11_STATS from './batch11-stats.js';
 import BATCH10_STEPS from './batch10-steps.js';
+import BATCH37_TOP from './batch37-top.js';
 import BATCH36_TOP from './batch36-top.js';
 import BATCH35_TOP from './batch35-top.js';
 import BATCH34_TOP from './batch34-top.js';
@@ -83,7 +84,7 @@ import BATCH4_MONSTERS_B from './batch4-monstersB.js';
 import BATCH4_SPELLTRAPS from './batch4-spelltraps.js';
 import BATCH4_EXTRA from './batch4-extra.js';
 
-export const HANDLERS = { ...BATCH36_TOP, ...BATCH35_TOP, ...BATCH34_TOP, ...BATCH33_TOP,
+export const HANDLERS = { ...BATCH37_TOP, ...BATCH36_TOP, ...BATCH35_TOP, ...BATCH34_TOP, ...BATCH33_TOP,
   ...BATCH32_TOP, ...BATCH31_TOP, ...BATCH30_TOP, ...BATCH29_TOP, ...BATCH28_TOP, ...BATCH27_TOP, ...BATCH26_TOP, ...BATCH25_TOP, ...BATCH24_TOP, ...batch23, ...BATCH22_TOP, ...BATCH21_TOP, ...BATCH20_TOP, ...BATCH19_TOP, ...BATCH18_TOP, ...BATCH17_TOP, ...BATCH16_PIECES, ...BATCH15_TOP, ...BATCH14_SOLO, ...BATCH13_TOP, ...BATCH12_TOP, ...BATCH11_DECKS, ...BATCH11_STATS, ...BATCH10_STEPS, ...BATCH9_CLASSICS, ...BATCH9_XYZ, ...BATCH9_TOP, ...BATCH9_WHEN, ...BATCH9_RESPOND, ...BATCH9_LASTING, ...BATCH9_PHASES, ...BATCH9_SUMMONPROC, ...BATCH8_TOP, ...BATCH7_JOINED, ...BATCH7_MONSTERSA, ...BATCH7_MONSTERSB, ...BATCH7_SPELLTRAPS, ...BATCH6_EXTRA, ...BATCH6_MONSTERS_A, ...BATCH6_MONSTERS_B, ...BATCH6_SPELLTRAPS_A, ...BATCH6_SPELLTRAPS_B, ...BATCH5_SPELLTRAPS, ...BATCH5_MONSTERS_A, ...BATCH5_MONSTERS_B, ...BATCH5_EXTRA, ...BATCH4_MONSTERS_A, ...BATCH4_MONSTERS_B, ...BATCH4_SPELLTRAPS, ...BATCH4_EXTRA, ...BATCH2_DECKS, ...BATCH2_MONSTERS_B, ...BATCH2_TRAPS, ...BATCH2_MONSTERS_A, ...BATCH2_SPELLS, ...BATCH2_EXTRA, ...BATCH3_RULES, ...BATCH1_SPELLS, ...BATCH1_TRAPS, ...BATCH1_MONSTERS, ...BATCH1_EXTRA, ...SPELLS, ...TRAPS, ...MONSTERS };
 
 export const handlerOf = (card) => (card && !card.handled && Object.prototype.hasOwnProperty.call(HANDLERS, card.name) ? HANDLERS[card.name] : null);

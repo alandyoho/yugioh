@@ -33,6 +33,9 @@ const GHOSTRICK_FIELDS = ['Ghostrick Parade', 'Ghostrick Museum'];
 export const NO_TRAPS = /When this card is Normal Summoned successfully[,:] no Trap Cards can be activated/i;
 // The sentences each rule stands for.
 const COVERS = {
+  'Scary Moth': [/^Each player can only Special Summon/i],
+  'And the Band Played On': [/^Neither player can Special Summon monsters with the same (?:Level|Rank)/i],
+  'Naturia Spiderfang': [/^This card cannot declare an attack unless your opponent activated/i],
   "Alligator's Sword Dragon": [/^This card can attack your opponent directly if the only face-up monsters they control are EARTH, WATER, or FIRE/i],
   'Elemental HERO Mariner': [/^While you have any face-down card\(s\) in your Spell & Trap Card Zones, this card can attack your opponent directly/i],
   'Elemental HERO Neos Knight': [/^Can make a second attack during each Battle Phase/i],
@@ -201,6 +204,8 @@ export function simpleAttackProblems(attacker, { mine, theirs, target, attackerI
   if (!attacker) return out;
   const now = (duel && duel.turn) ?? turn;
   if (attacker.harpieUntil && now != null && now <= attacker.harpieUntil) out.push(`Harpie Lady 3 stops ${attacker.name} attacking until turn ${attacker.harpieUntil} ends.`);
+  const foeDid = up(attacker) && attacker.name === 'Naturia Spiderfang' && duel && duel.did;
+  if (foeDid && !(foeDid.turn === duel.turn && Object.entries(foeDid).some(([u, d]) => u !== duel.turnPlayer && d && (d.activated || []).length))) out.push("Naturia Spiderfang can't attack unless your opponent activated a card or effect this turn.");
   // Artifact Achilleshield: its opponent's attacks this turn.
   const spared = target && !target.set && duel && (duel.locks || []).find((l) => l && l.kind === 'noAttackOn' && l.turn === duel.turn && l.by === duel.turnPlayer && has(target, l.named));
   if (spared) out.push(`${spared.source || 'A card'}: "${spared.named}" monsters can't be attacked this turn.`);
@@ -336,7 +341,18 @@ export function simpleLockProblems(room, user, action) {
   if (action.kind === 'flip' && upOf(foe).some((c) => c.name === 'Ghostrick Night') && BOARDS.some((b) => monstersOf(room[b]).some((c) => !c.set && has(c, 'Ghostrick')))) out.push("Ghostrick Night: you can't Flip Summon.");
   if (action.kind === 'flip' && (duel.locks || []).some((l) => l && l.kind === 'noNormalSummon' && l.source === 'Tour of Doom' && l.turn === duel.turn && l.by === user)) out.push("Tour of Doom: you can't Flip Summon this turn.");
   if (['normal', 'flip'].includes(action.kind) && card && /cannot be Normal Summoned or Flip Summoned unless you have an Archfiend Monster Card/i.test(card.desc || '') && !monstersOf(room[board]).some((c) => !c.set && !sameCopy(c, card) && has(c, 'Archfiend'))) out.push(`${card.name} can't be Normal or Flip Summoned unless you control an Archfiend monster.`);
+  const live = [...upOf(room[board]), ...upOf(foe)];
+  if (action.kind === 'special') {
+    const did = duel.did && duel.did.turn === duel.turn && duel.did[user];
+    if (did && did.specialEvents >= 1 && live.some((c) => c.name === 'Scary Moth')) out.push('Scary Moth: each player can only Special Summon once per turn, and you already have.');
+    const xyz = (c) => /xyz/i.test(c.type || '');
+    if (card && live.some((c) => c.name === 'And the Band Played On') && monstersOf(room[board]).some((c) => !c.set && xyz(c) === xyz(card) && Number(c.level) > 0 && Number(c.levelNow || c.level) === Number(card.level))) out.push(`And the Band Played On: you can't Special Summon a monster with the same ${xyz(card) ? 'Rank' : 'Level'} as one you control.`);
+  }
+  const noSet = ['set', 'setCard'].includes(action.kind) && (duel.locks || []).find((l) => l && l.kind === 'noSet' && l.turn === duel.turn && l.by === user);
+  if (noSet) out.push(`${noSet.source}: you can't Set cards this turn.`);
   if (action.kind !== 'activate' || !card) return out;
+  const quiet = isMonster(card) && action.effect && ['hand', 'graveyard'].includes(action.zone) && (duel.locks || []).find((l) => l && l.kind === 'noHandGraveMonsters' && l.turn === duel.turn && l.by === user && (!l.phase || l.phase === duel.phase));
+  if (quiet) out.push(`${quiet.source}: you can't activate monster effects in the hand or graveyard during this Battle Phase.`);
   const everyone = [...upOf(room[board]), ...upOf(foe)];
   const effect = action.effect;
   if (isMonster(card) && effect && !card.exists) {

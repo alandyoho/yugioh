@@ -1075,14 +1075,16 @@ class DraggableDuelingRoomPage extends Component {
                 }
                 // Tailor of the Fickle: an Equip Card on a monster goes to another one.
                 if (step.do === "reequip") {
-                    const all = [["mine", mine], ["theirs", theirs]].flatMap(([side, b]) => (b.st || []).map((z, index) => ({ key: `${side}:spelltraps:${index}`, card: z && z.card ? z.card : z, side, zone: "spelltraps", index }))).filter(o => o.card && o.card.exists && !o.card.set && o.card.equippedTo && (o.card.race === "Equip" || /Monster/.test(o.card.type || "")))
+                    const all = [["mine", mine], ["theirs", theirs]].flatMap(([side, b]) => (b.st || []).map((z, index) => ({ key: `${side}:spelltraps:${index}`, card: z && z.card ? z.card : z, side, zone: "spelltraps", index }))).filter(o => o.card && o.card.exists && !o.card.set && o.card.equippedTo && (o.card.race === "Equip" || /Monster/.test(o.card.type || ""))
+                        && (!step.side || o.side === step.side) && (!step.filter || matchesFilter(o.card, step.filter)) && !(step.to === "self" && isIt(o.card.equippedTo, copyKey(card))))
                     if (!all.length) throw stop("No monster has an Equip Card.")
                     const first = all.length === 1 ? [all[0].key] : await this.pickCards({ title: card.name, question: "Switch which Equip Card?", options: all, n: 1, upTo: false })
                     if (!first) throw stop(null)
                     const equip = all.find(o => first.includes(o.key))
-                    const to = candidates({ mine, theirs, step: { do: "position", pick: { from: ["monsters"], side: "either", filter: { kind: "monster", faceUp: true }, n: 1 } }, self, source: card }).filter(o => !sameCopy(o.card, equip.card.equippedTo))
+                    // (The acting card is left out of its own choices, so "to this card" is built here.)
+                    const to = step.to === "self" ? [{ key: "self", card: (z => (z && z.card ? z.card : z))(mine.m1[self.index]), side: "mine", zone: "monsters", index: self.index }] : candidates({ mine, theirs, step: { do: "position", pick: { from: ["monsters"], side: "either", filter: { kind: "monster", faceUp: true }, n: 1 } }, self, source: card }).filter(o => !sameCopy(o.card, equip.card.equippedTo))
                     if (!to.length) throw stop("There's no other monster it could go on.")
-                    const second = await this.pickCards({ title: card.name, question: `Equip ${equip.card.name} to which monster? (Its text says which are correct.)`, options: to, n: 1, upTo: false })
+                    const second = step.to === "self" ? [to[0].key] : await this.pickCards({ title: card.name, question: `Equip ${equip.card.name} to which monster? (Its text says which are correct.)`, options: to, n: 1, upTo: false })
                     if (!second) throw stop(null)
                     const r = applyStep({ mine, theirs, step, picks: [equip, to.find(o => second.includes(o.key))], me, opponent: them, self, boardNames: { mine: thisBoard, theirs: thatBoard } })
                     await this.writeBoards(r.mine, r.theirs, { mine, theirs })
@@ -1419,6 +1421,16 @@ class DraggableDuelingRoomPage extends Component {
                     mine = this.roomNow()[this.state.thisBoard]
                     theirs = this.roomNow()[this.state.thatBoard]
                     done.push(describeStep(step))
+                    continue
+                }
+                // Ectoplasmer, Unification: the turn player does this with their own cards.
+                if (step.do === "turnPlayer") {
+                    if (this.state.duel && this.state.duel.turnPlayer !== me) {
+                        await this.askOpponentChoice({ kind: "ownStep", n: 1, name: card.name, options: step.steps, text: step.say })
+                        mine = this.roomNow()[this.state.thisBoard]
+                        theirs = this.roomNow()[this.state.thatBoard]
+                        done.push(step.say)
+                    } else steps.splice(stepIndex + 1, 0, ...step.steps)
                     continue
                 }
                 // Number 44, Dark Scheme, Battle Break: your opponent can pay, discard or reveal a card to stop the rest.
@@ -2419,14 +2431,14 @@ class DraggableDuelingRoomPage extends Component {
         if (p.kind === "ownStep") {
             const step = (p.options || [])[0]
             // Gilasaurus: "your opponent can Special Summon 1 monster from their GY".
-            if (p.optional && candidates({ mine: room[thisBoard], theirs: room[this.state.thatBoard], mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step }).length
+            if (p.optional && candidates({ mine: room[thisBoard], theirs: room[this.state.thatBoard], mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step: withCount(step, room[thisBoard], [], 0, null, { theirs: room[this.state.thatBoard] }) }).length
                 && (await this.askChoice(p.name, `${p.by} used ${p.name}. You can: ${describeStep(step)}.`, ["Do It", "Skip"])) !== 0) {
                 await this.updateDuel({ "duel.choiceAnswer": { at: p.at, by: me, done: true } }).catch(() => { })
                 return
             }
             for (let i = 0; i < 60 && this.runningEffect; i++) await new Promise(r => setTimeout(r, 500))
-            const look = { mine: room[thisBoard], theirs: room[this.state.thatBoard], mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step }
-            if (step && candidates(look).length) await this.runEffectSteps({ id: `choice-${p.at}`, name: p.name, type: "Spell Card" }, { text: p.text, steps: [step], note: null, from: [], noResponse: true }, null)
+            const look = { mine: room[thisBoard], theirs: room[this.state.thatBoard], mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step: step && withCount(step, room[thisBoard], [], 0, null, { theirs: room[this.state.thatBoard] }) }
+            if (step && candidates(look).length) await this.runEffectSteps({ id: `choice-${p.at}`, name: p.name, type: "Spell Card" }, { text: p.text, steps: p.options, note: null, from: [], noResponse: true }, null)
             await this.updateDuel({ "duel.choiceAnswer": { at: p.at, by: me, done: true } }).catch(() => { })
             return
         }
@@ -4107,6 +4119,8 @@ class DraggableDuelingRoomPage extends Component {
             return
         } else if (this.isNormalSummon(card, cardZone, requestType) && !(await this.confirmNormalSummon(card, requestType === "Set"))) {
             return
+        } else if (cardZone === "st" && requestType === "Set" && !(await this.confirmSetCard(card))) {
+            return
         } else if (cardZone === "m1" && (requestType === "NormalSummon" || requestType === "Set") && tributesNeeded(card) - fewerTributes(this.roomNow(), card, this.state.thisBoard) > 0) {
             this.beginTributeSummon(card, cardZoneIndex, requestType === "Set")
         } else {
@@ -5169,6 +5183,11 @@ class DraggableDuelingRoomPage extends Component {
             { text: "Activate Anyway", onPress: () => resolve(true) },
         ], { cancelable: true, onDismiss: () => resolve(false) })
     }))
+    // Searchlightman: "Your opponent cannot Set any cards" (monsters are checked by confirmSummon).
+    confirmSetCard = async (card) => {
+        const problems = lockProblems(this.roomNow(), this.props.user.username, { kind: "setCard", card, from: "hand" })
+        return !problems.length || (await this.askChoice(`Set ${card.name}?`, problems.join(" "), ["Set Anyway"])) === 0
+    }
     // this.dreaming follows the see-through mode at once, unlike this.state, which updates later.
     // Checking this.state here let an interrupted drag (iOS taking the touch away just as the
     // mode turned on) skip turning it off, leaving an invisible popup over the whole screen.

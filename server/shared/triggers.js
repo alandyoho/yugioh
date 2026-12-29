@@ -544,6 +544,8 @@ export function findTriggers(before, after, { me, board }) {
       && (!e.killed || hasIt(killed, card)) && (!e.battledThisTurn || hasIt(battledIds, card)) && !byServer(card, e)
       && (!e.left || leftFits(card, e.left, { turn: after.duel.turn, me, board }))
       && (!e.selfSpecial || card.specialSummoned)
+      // Ectoplasmer, Unification, Sargasso: only when the turn player controls such a monster.
+      && (!e.turnPlayerHas || (after[after.duel.turnPlayer === me ? board : other].m1 || []).map(on).some((c) => c && c.exists && !(e.turnPlayerHas.faceUp && c.set) && matchesFilter(c, e.turnPlayerHas)))
       // Manticore of Darkness: sent to the graveyard this turn; Fear Monger: destroyed by battle since your last Standby Phase.
       && (!e.leftThisTurn || (card.left && card.left.turn === nsDuel.turn && card.left.to === where))
       && (!e.lostInBattle || (card.killedBy && card.killedBy.turn >= nsDuel.turn - 2))
