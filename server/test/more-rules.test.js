@@ -184,5 +184,6 @@ test('Number C39: Utopia Ray V gains its effect only with a "Utopia" material', 
   assert.match(materialNeedsProblem(e, { ...card, xyzMaterials: [{ name: 'Gagaga Magician', type: 'Effect Monster' }] }), /Utopia/);
   assert.equal(materialNeedsProblem(e, { ...card, xyzMaterials: [{ name: 'Number 39: Utopia', type: 'XYZ Monster' }] }), null);
   const named = parseActions({ ...card, name: 'Number C9: Chaos Dyson Sphere', desc: 'If this card has "Number 9: Dyson Sphere" as an Xyz Material, it gains this effect.\n● Once per turn: You can detach 1 Xyz Material from this card; inflict 800 damage to your opponent.' }).effects.find((x) => x.materialNeeds);
-  assert.deepEqual(named.materialNeeds.filter, { name: 'Number 9: Dyson Sphere' });
+  assert.match(String(materialNeedsProblem(named, { xyzMaterials: [{ name: 'Gagaga Magician', type: 'Effect Monster' }] })), /Dyson Sphere/);
+  assert.equal(materialNeedsProblem(named, { xyzMaterials: [{ name: 'Number 9: Dyson Sphere', type: 'XYZ Monster' }] }), null);
 });

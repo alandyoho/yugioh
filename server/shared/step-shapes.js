@@ -37,7 +37,7 @@ export const STEPS = {
   declare: { what: 'string', any: 'boolean' },
   declareAny: {},
   declareName: { where: 'string', otherwise: 'string' },
-  detach: { from: 'string' },
+  detach: { from: 'string', anyNumber: 'boolean' },
   die: { unless: 'array', rolls: 'number' },
   distribute: {},
   draw: {
@@ -193,7 +193,7 @@ const FILTER = {
   faceDown: 'boolean', sub: 'string', defensePosition: 'boolean', anyOf: 'array', attackPosition: 'boolean',
   specialSummoned: 'boolean', gained: 'boolean', notExchanged: 'boolean', equippedToSelf: 'boolean',
   holdsCounter: 'string', trapOrSet: 'string', defMax: 'number', notAttribute: 'string',
-  cocoonMin: 'number', destroyedNow: 'boolean', usedAsMaterial: 'string', killedNow: 'boolean',
+  cocoonMin: 'number', destroyedNow: 'boolean', usedAsMaterial: 'string', madeWith: 'string', killedNow: 'boolean',
   aCounter: 'boolean', levels: 'array', nameHas: 'string', extreme: 'object', defMin: 'number',
   notAnyOf: 'array', effectMonster: 'boolean', notNames: 'array', exceptNamed: 'string', atkMin: 'number',
   hasMaterial: 'boolean', defense: 'boolean', markedAs: 'string', battleLost: 'boolean|number',
@@ -242,7 +242,11 @@ function pickProblems(pick, path) {
 // What an effect may wait for: the moments triggers.js finds. A name that isn't one would never happen.
 export const TRIGGERS = ['anyBattleDamage', 'attackDeclared', 'attackTargeted', 'attackedFaceDown', 'attacks', 'banished', 'battleDamage', 'battleKill', 'battled', 'counterTrap',
   'damageCalc', 'damageStep', 'equippedBattled', 'equippedKill', 'flip', 'graveyard', 'otherDestroyed', 'otherSummoned', 'phase', 'summoned', 'tookDamage', 'tributed'];
-export const triggerProblems = (effect) => (effect && effect.trigger ? oneOf(effect.trigger, TRIGGERS, 'trigger') : []);
+// Its trigger, and the material it needs (Number C9): an unknown filter there would match any card.
+export const triggerProblems = (effect) => [
+  ...(effect && effect.trigger ? oneOf(effect.trigger, TRIGGERS, 'trigger') : []),
+  ...(effect && effect.materialNeeds ? filterProblems(effect.materialNeeds.filter || {}, 'materialNeeds') : []),
+];
 
 export function stepProblems(step, path = (step && step.do) || 'step') {
   if (!step || typeof step !== 'object') return [`${path}: not a step`];

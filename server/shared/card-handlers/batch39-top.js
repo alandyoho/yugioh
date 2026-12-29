@@ -1,5 +1,5 @@
 // More of the next 1,000 most-viewed cards that the existing steps can carry out.
-import { SELF, pick, move, summon, lp, detach, effect, spell, some, hard } from './kit.js';
+import { SELF, pick, all, battled, move, summon, stats, lp, detach, effect, spell, once, some, hard } from './kit.js';
 
 const M = { kind: 'monster' };
 const UP = { ...M, faceUp: true };
@@ -8,6 +8,12 @@ const GY = 'graveyard';
 const FIELD = ['monsters', 'spelltraps'];
 const inGrave = { ...SELF, from: [GY] };
 const FIST = { ...CARD, faceUp: true, anyOf: [{ named: 'Fire Fist' }, { named: 'Fire Formation' }] };
+
+// The Synchro Monster just Summoned using this card, and when that card asks.
+const made = (name) => pick('monsters', 'mine', { ...UP, frame: 'synchro', madeWith: name });
+const used = (whenText) => ({ from: [GY], whenText });
+const has = (name) => ({ filter: { names: [name] }, text: `"${name}"` });
+const gains = 'If this card has "Number';
 
 export default {
   'Heraldic Beast Aberconway': some('If this card is in the Graveyard', [effect('If this card is in the Graveyard: You can banish another "Heraldic Beast Aberconway" from your Graveyard to target 1 "Heraldic Beast" monster in your Graveyard; add that target to your hand.', [
@@ -32,4 +38,22 @@ export default {
     { do: 'mark', pick: pick('monsters', 'mine', { ...UP, attribute: 'LIGHT', level: 4 }), set: { tunerNow: true }, say: 'It is treated as a Tuner monster while face-up' }])] },
   'Destiny HERO - Departed': some('During your Standby Phase, if this card is in your Graveyard', [effect("During your Standby Phase, if this card is in your Graveyard: Special Summon it in face-up Attack Position to your opponent's side of the field.", [
     summon(inGrave, 'attack', { toTheirs: true })], { from: [GY], trigger: 'phase', phase: 'standby', turn: 'mine' })]),
+
+  'Mine Mole': some('If this card is sent to the Graveyard as a Synchro', [effect('If this card is sent to the Graveyard as a Synchro Material Monster of a Beast-Type monster, draw 1 card.', [{ do: 'draw', n: 1 }], used('if this card is sent to the Graveyard for the Synchro Summon of a Beast-Type monster'))]),
+  'Darksea Rescue': some('If this card is used for a Synchro Summon', [effect('If this card is used for a Synchro Summon and sent to the Graveyard, the owner of this card draws 1 card.', [{ do: 'draw', n: 1 }], used('if this card is sent to the Graveyard for a Synchro Summon'))]),
+  'Flare Resonator': some('A Synchro Monster that used this card', [effect('A Synchro Monster that used this card as a Synchro Material gains 300 ATK.', [stats(made('Flare Resonator'), 300, 0, null)], used('if this card is sent to the Graveyard for a Synchro Summon'))]),
+  'Hyper Synchron': some('If this card is sent to the Graveyard for the Synchro', [effect('If this card is sent to the Graveyard for the Synchro Summon of a Dragon-Type monster: That monster gains 800 ATK, also banish that face-up monster during the End Phase.', [
+    stats(made('Hyper Synchron'), 800, 0, null), { do: 'later', at: 'end', thisTurn: true, kind: 'banish' }], used('if this card is sent to the Graveyard for the Synchro Summon of a Dragon-Type monster'))]),
+  'Bri Synchron': some('If this card is sent to the Graveyard as a Synchro', [effect('If this card is sent to the Graveyard as a Synchro Material, until the end of this turn, the Synchro Monster that used this card as a Synchro Material gains 600 ATK, but its effects are negated.', [
+    stats(made('Bri Synchron'), 600, 0, 'turn'), { do: 'negate', pick: made('Bri Synchron'), untilEndOfTurn: true }], used('if this card is sent to the Graveyard for a Synchro Summon'))]),
+  'Counselor Lily': some('When this card is sent to the Graveyard for a Synchro', [effect('When this card is sent to the Graveyard for a Synchro Summon, you can pay 500 Life Points to have that Synchro Monster gain 1000 ATK until the End Phase.', [
+    lp('me', -500, { cost: true }), stats(made('Counselor Lily'), 1000, 0, 'turn')], used('if this card is sent to the Graveyard for a Synchro Summon'))]),
+  'Number C9: Chaos Dyson Sphere': some([gains, 'Once per turn: You can detach any number'], [effect('Once per turn: You can detach any number of Xyz Materials from this card; inflict 800 damage to your opponent for each.', [
+    { do: 'detach', n: 1, cost: true, anyNumber: true }, lp('opponent', -800, { per: { moved: true, text: 'material detached' } })], { ...once(1), materialNeeds: has('Number 9: Dyson Sphere') })]),
+  'Number C92: Heart-eartH Chaos Dragon': some([gains, 'Once per turn: You can detach 1 Xyz Material from this card; negate', 'This activation and effect cannot be negated'], [effect('Once per turn: You can detach 1 Xyz Material from this card; negate the effects of all face-up cards your opponent currently controls, until the end of this turn. This activation and effect cannot be negated.', [
+    detach(1), { do: 'negate', pick: all('monsters', 'theirs', UP), untilEndOfTurn: true }, { do: 'negate', pick: all('spelltraps', 'theirs', { ...CARD, faceUp: true }), untilEndOfTurn: true }], { ...once(1), noResponse: true, materialNeeds: has('Number 92: Heart-eartH Dragon') })]),
+  'Number C96: Dark Storm': some([gains, 'Once per battle'], [
+    ...['attacks', 'attackTargeted'].map((trigger) => effect("Once per battle, during either player's turn, when an attack is declared involving this card and an opponent's monster: You can detach 1 Xyz Material from this card; the ATK of the opponent's monster becomes 0, and if it does, this card gains ATK equal to the original ATK of the opponent's monster.", [
+      detach(1), stats(battled(UP), 0, 0, null, { set: { atk: 0 } }), stats('self', 0, 0, null, { equal: { of: 'last', stats: ['atk'], from: ['atk'], original: true, half: false, sign: 1, set: false }, ifDone: true })],
+    { trigger, ...(trigger === 'attacks' ? { onMonster: true } : {}), materialNeeds: has('Number 96: Dark Mist') }))]),
 };

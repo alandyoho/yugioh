@@ -205,7 +205,7 @@ function leaveSpec(t) {
       take(/ by the effect of an? ("[^"]+" card) /i, (m) => { spec.source = m[1]; });
       take(/ by the effect of "([^"]+)" /i, (m) => { spec.source = `"${m[1]}" card`; });
       take(/ as an? (Synchro|Xyz) Material | for an? (Synchro|Xyz) Summon /i, (m) => { spec.material = (m[1] || m[2]).toLowerCase(); });
-      take(/ for the Synchro Summon of an? (?:"([^"]+)" |(LIGHT|DARK|WATER|FIRE|EARTH|WIND) )?(?:Synchro )?monster /i, (m) => { spec.material = 'synchro'; spec.materialFor = { name: m[1], attribute: m[2] }; });
+      take(/ for the Synchro Summon of an? (?:"([^"]+)" |(LIGHT|DARK|WATER|FIRE|EARTH|WIND) |([A-Z][A-Za-z-]*?)-Type )?(?:Synchro )?monster /i, (m) => { spec.material = 'synchro'; spec.materialFor = { name: m[1], attribute: m[2], race: m[3] }; });
       take(/ to activate an? (LIGHT|DARK|WATER|FIRE|EARTH|WIND) monster's effect /i, (m) => { spec.costOf = m[1]; });
       take(/,? while equipped (?:to a monster )?/i, () => { spec.equipped = true; });
       take(/,? while it has Xyz Material /i, () => { spec.hadMaterial = true; });
@@ -245,7 +245,7 @@ function leftBy(spec, x) {
   if (spec.hadCounter && !(old && Number(old.counters) > 0)) return null;
   if (spec.hadMaterial && !(old && (old.xyzMaterials || []).length)) return null;
   if (spec.material && x.card.usedAsMaterial !== spec.material) return null;
-  if (spec.materialFor && ((spec.materialFor.name && !String((x.card.materialFor || {}).name || '').includes(spec.materialFor.name)) || (spec.materialFor.attribute && (x.card.materialFor || {}).attribute !== spec.materialFor.attribute))) return null;
+  if (spec.materialFor && ((spec.materialFor.name && !String((x.card.materialFor || {}).name || '').includes(spec.materialFor.name)) || (spec.materialFor.attribute && (x.card.materialFor || {}).attribute !== spec.materialFor.attribute) || (spec.materialFor.race && (x.card.materialFor || {}).race !== spec.materialFor.race))) return null;
   if (spec.costOf) { const mt = x.f.duel.missedTiming; if (!(mt && hasIt(mt.uids || mt.ids, x.card) && mt.source && mt.source.attribute === spec.costOf && /Monster/.test(mt.source.type || ''))) return null; }
   if (spec.tributed) return null; // being Tributed is offered by the Tribute itself
   return l;

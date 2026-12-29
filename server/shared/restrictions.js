@@ -66,6 +66,8 @@ const clean = (s) => s.trim().replace(/\s+/g, ' ').replace(/\.\)?$/, '').replace
 // Sentences of a card's text (an Xyz, Fusion or Synchro Monster's material line is left out).
 function sentencesOf(card) {
   const text = String((card && card.desc) || '')
+    // Number C73: only while it has that material (shields.js).
+    .replace(/If this card has "Number 73: Abyss Splash" as (?:an )?Xyz Material, it gains this effect\.\s*● This card cannot be destroyed by card effects\./, '')
     // Numbers 13 and 31: "While you control "X", this card gains these effects. ● ... ● ...": each with its condition.
     .replace(/While you control ("[^"]+"), this card gains these effects\.\s*● This card cannot be destroyed by battle or by card effects while it has Xyz Material\.\s*● Your opponent takes any battle damage you would have taken from attacks on this card\./,
       (all, name) => `While you control ${name} and this card has Xyz Material, this card cannot be destroyed by battle or card effects. While you control ${name}, your opponent takes any battle damage you would have taken from battles involving this card.`);
