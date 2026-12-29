@@ -2886,7 +2886,7 @@ class DraggableDuelingRoomPage extends Component {
         let tribute = null
         if (entry && entry.tribute) {
             const opts = tributeOptions(this.state[thisBoard], entry, option.card)
-            const i = opts.length === 1 ? 0 : await this.askChoice(option.card.name, entry.tribute.to ? `${entry.tribute.to === "hand" ? "Return" : "Send"} which card?` : "Tribute which monster?", opts.map(o => o.card.name))
+            const i = opts.length === 1 ? 0 : await this.askChoice(option.card.name, entry.tribute.to ? `${entry.tribute.to === "hand" ? "Return" : entry.tribute.to === "banished" ? "Banish" : "Send"} which card?` : "Tribute which monster?", opts.map(o => o.card.name))
             if (i == null || i < 0 || !opts[i]) return
             tribute = opts[i].card
         }
@@ -2972,7 +2972,7 @@ class DraggableDuelingRoomPage extends Component {
         let discard = null
         if (entry && entry.tribute) {
             const opts = summonTributeOptions(this.state[thisBoard], entry, option.card)
-            const i = opts.length === 1 ? 0 : await this.askChoice(option.card.name, "Tribute which monster?", opts.map(o => o.card.name))
+            const i = opts.length === 1 ? 0 : await this.askChoice(option.card.name, entry.tribute.to === "banished" ? "Banish which Fusion Monster?" : "Tribute which monster?", opts.map(o => o.card.name))
             if (i == null || i < 0 || !opts[i]) return
             tribute = opts[i].card
         }
@@ -2987,7 +2987,7 @@ class DraggableDuelingRoomPage extends Component {
             const me = this.props.user.username
             const paid = paySummonResponse({ option, responder: this.state[thisBoard], discard, tribute })
             const fields = {}
-            for (const key of ["st", "m1", "graveyard", "lifePoints", "hand"]) fields[`${thisBoard}.${key}`] = paid[key]
+            for (const key of ["st", "m1", "graveyard", "banishedZone", "lifePoints", "hand"]) fields[`${thisBoard}.${key}`] = paid[key]
             fields["duel.pendingSummon"] = null
             if (option.entry) fields["duel.pendingActivation"] = summonLink({ option, by: me, board: thisBoard, pending, turn: duel.turn })
             else fields["duel.event"] = { by: me, kind: "summonResponse", name: option.card.name, destroyed: [] }
@@ -4693,7 +4693,7 @@ class DraggableDuelingRoomPage extends Component {
         }
         const free = (i) => !(m1[i] && m1[i].exists)
         const target = [index, ...found.picks, 1, 2, 3, 4, 5].find(free)
-        m1[target] = { ...card, exists: true, set: false, defensePosition: false, user: this.props.user.username, specialSummoned: true, materialsUsed: mats.map(c => ({ id: c.id, name: c.name })) }
+        m1[target] = { ...card, exists: true, set: false, defensePosition: false, user: this.props.user.username, specialSummoned: true, materialsUsed: mats.map(c => ({ id: c.id, name: c.name, atk: Number(c.atk) || 0 })) }
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
         try {
             await this.deckOp("take", { pile: "extraDeck", id: card.id, uid: card.uid })
@@ -4723,7 +4723,7 @@ class DraggableDuelingRoomPage extends Component {
             m1[i] = empty()
         }
         // De-Synchro: the monster remembers what it was Synchro Summoned with.
-        m1[target] = { ...card, exists: true, set: false, defensePosition: false, user: this.props.user.username, materialsUsed: materials.map(c => ({ id: c.id, name: c.name })) }
+        m1[target] = { ...card, exists: true, set: false, defensePosition: false, user: this.props.user.username, materialsUsed: materials.map(c => ({ id: c.id, name: c.name, atk: Number(c.atk) || 0 })) }
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
         try {
             await this.deckOp("take", { pile: "extraDeck", id: card.id, uid: card.uid })

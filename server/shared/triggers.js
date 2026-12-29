@@ -12,7 +12,7 @@
 
 import { grantedOnSummon } from './xyz-grants.js';
 import { sameCopy, uidOf, copyKey, isIt, hasIt, byCopy } from './copies.js';
-import { triggeredEffects, matchesFilter, asSpellTrap, boardNeedsProblem, ownNeedsProblem } from './card-actions.js';
+import { triggeredEffects, matchesFilter, asSpellTrap, boardNeedsProblem, handNeedsProblem, ownNeedsProblem } from './card-actions.js';
 import { RESPONSES } from './attack-responses.js';
 import { findMoments } from './moments.js';
 import { followUpEffect } from './activation-responses.js';
@@ -91,8 +91,8 @@ function madeBy(after, me) {
 // control"; Wicked-Breaking Flamberge: "... with the equipped monster". The card that negates the
 // effects of a monster destroyed by battle with `foe` (on `foeBoard`), or null.
 export const NEGATE_BATTLED_FLIPS = /Negate the effects of Flip monsters this card destroys by battle/i;
-export const NEGATE_BATTLED = /Negate the effects of (?:an opponent's monster|(?:your )?opponent's monsters|monsters|Effect Monsters) destroyed by battle with this card|The effects of an Effect Monster that this card destroyed as a result of battle are negated/i;
-const NEGATE_BATTLED_TYPE = /Negate the effects of monsters destroyed by battle with ([A-Z][\w-]*?)(?:-Type)? monsters you control/i;
+export const NEGATE_BATTLED = /Negate the effects of (?:an opponent's monster|(?:your )?opponent's monsters|monsters|Effect Monsters) destroyed by battle with this card|The effects? of an Effect Monster that this (?:card destroyed|monster destroys) as a result of battle (?:are|is) negated/i;
+export const NEGATE_BATTLED_TYPE = /Negate the effects of (?:Effect )?[Mm]onsters destroyed by battle with ([A-Z][\w-]*?)(?:-Type)? monsters you control/i;
 const NEGATE_BATTLED_EQUIP = /Negate the effects of (?:your )?opponent's monsters destroyed by battle with the equipped monster/i;
 const NEGATE_FLIPS_ALONE = /If you control no other monsters, the effects of Flip monsters destroyed by battle with this card are negated/i;
 export function battleNegator(foe, foeBoard, destroyed = null, otherBoard = null) {
@@ -158,7 +158,7 @@ export function findTriggers(before, after, { me, board }) {
       if (effect.tributesMin && (card.tributes || []).length < effect.tributesMin) continue;
       if (effect.summonedFromHand && !((before[board] || {}).hand || []).some((c) => c && sameCopy(c, card))) continue;
       // Elemental HERO Bubbleman: not offered while you have other cards. The same checks stop it when it's used.
-      if (ownNeedsProblem(effect, after[board], card, after.duel, after[other]) || boardNeedsProblem(effect, after[board], after[other], card)) continue;
+      if (ownNeedsProblem(effect, after[board], card, after.duel, after[other]) || boardNeedsProblem(effect, after[board], after[other], card) || handNeedsProblem(effect, after[other])) continue;
       if (test(effect)) found.push({ card, effect, self: { side: 'mine', ...self, id: card.id, card }, what });
     }
   };

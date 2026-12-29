@@ -91,6 +91,12 @@ export const ACTIVATION_RESPONSES = {
   'Doomcaliber Knight': { kinds: ['monster'], from: 'm1', detach: 0, tributeSelf: true, destroyMonster: true },
   'Stardust Dragon': { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 0, tributeSelf: true, destroyMonster: true, judged: 'that would destroy a card on the field' },
   'Number 104: Masquerade': { kinds: ['monster'], from: 'm1', detach: 1, opponentsOnly: true, battleOnly: true, damage: 800, damageTo: 'activator' },
+  'Naturia Exterio': { kinds: ['spell', 'trap'], from: 'm1', detach: 0, banishFromGY: 1, mill: 1 },
+  'Naturia Landoise': { kinds: ['monster'], from: 'm1', detach: 0, discard: 'Spell', destroyMonster: true },
+  'Chevalier de Fleur': { kinds: ['spell', 'trap'], from: 'm1', detach: 0, opponentsOnly: true, oncePerTurn: true, myTurn: true },
+  'Dark Balter the Terrible': { kinds: ['spell'], from: 'm1', detach: 0, pay: 1000, normalOnly: true, negateOnly: true },
+  // The Fusion Monster comes back in its player's 2nd End Phase (card.comesBackBy, top-rules.js).
+  'Paradox Fusion': { kinds: ['spell', 'trap'], tribute: { filter: { kind: 'monster', frame: 'fusion', faceUp: true }, to: 'banished', rows: ['m1'] } },
   'Totem Bird': { kinds: ['spell', 'trap'], from: 'm1', detach: 2 },
   // "when a card or effect is activated that targets this face-up card: ... negate the
   // activation, and if you do, destroy that card" (the player judges the target).
@@ -271,11 +277,12 @@ export function describeActivationResponse(entry) {
   if (entry.loses) parts.push(`this card loses ${entry.loses} ATK and DEF`);
   if (entry.flipUp) parts.push('change this card to face-up Defense Position');
   if (entry.tribute && entry.tribute.to === 'deck') parts.push(`shuffle 1 "${entry.tribute.filter.named}" card from your hand into the Deck`);
+  else if (entry.tribute && entry.tribute.to === 'banished') parts.push('banish 1 face-up Fusion Monster you control');
   else if (entry.tribute && entry.tribute.to) parts.push(`${entry.tribute.to === 'hand' ? 'return' : 'send'} 1 ${entry.tribute.filter.named ? `"${entry.tribute.filter.named}" card` : 'face-up Equip Card'} you control to the ${entry.tribute.to}`);
   else if (entry.tribute) parts.push(`Tribute 1 ${filterWords(entry.tribute.filter)} you control`);
   if (entry.detachAny) parts.push('detach 1 Xyz Material from a monster you control');
-  if (entry.banishFromGY) parts.push(`banish ${entry.banishFromGY} ${entry.banishFilter ? filterWords(entry.banishFilter) : 'cards'} from your graveyard`);
-  if (entry.mill) parts.push(`send the top ${entry.mill} cards of your Deck to the graveyard`);
+  if (entry.banishFromGY) parts.push(`banish ${entry.banishFromGY} ${entry.banishFilter ? filterWords(entry.banishFilter) : entry.banishFromGY === 1 ? 'card' : 'cards'} from your graveyard`);
+  if (entry.mill) parts.push(`send the top ${entry.mill === 1 ? 'card' : `${entry.mill} cards`} of your Deck to the graveyard`);
   if (entry.opponentDraws) parts.push('your opponent draws 1 card');
   if (entry.judged) parts.push(`(only ${entry.judged})`);
   if (entry.from === 'hand') parts.push('send this card to the graveyard');
@@ -475,6 +482,7 @@ export function payResponse({ option, responder, discard, banish, tribute, turn 
         const { xyzMaterials, equippedTo, ...back } = leaving(pick.card);
         if (pick.card.isToken) { /* gone */ } else if (entry.tribute.to === 'hand' && !/Fusion|Synchro|XYZ/.test(back.type || '')) r.hand.push(back);
         else if (entry.tribute.to === 'hand') r.returning = [...(r.returning || []), { pile: 'extraDeck', card: back }];
+        else if (entry.tribute.to === 'banished') r.banishedZone = [...(r.banishedZone || []), { ...back, comesBackBy: card.name }];
         else r.graveyard.push(back);
       } else if (pick) {
         r.m1 = [...r.m1];

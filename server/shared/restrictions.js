@@ -115,6 +115,10 @@ const WORDINGS = [
   // Asura Priest, Berserk Dragon, Ultimate Tyranno: "This card can attack all monsters your opponent
   // controls once each." (attacksAllowed, attackProblems).
   ['attacksAllOnce', /^This card can attack all monsters your opponent controls,? once each$/i],
+  // Elemental HERO Wildedge.
+  ['attacksAllOnce', /^This card can attack every monster your opponent controls \(one attack on each monster per Battle Phase\)?$/i],
+  // Blackwing Armed Wing (its 500 ATK: stat-rules.js BATTLE_RULES).
+  ['piercing', /^If this card attacks a Defense Position monster, it gains 500 ATK during the Damage Step only, also inflict piercing battle damage to your opponent$/i],
   ['othersCannotAttack', /^Other monsters you control cannot (?:declare an )?attack$/i],
   ['cannotBeAttacked', /^(?:Your opponent's monsters cannot target this card for attacks|this card cannot be attacked|Your opponent cannot target this card for attacks|Your opponent cannot select this card as an attack target|Monsters your opponent controls cannot target this card for attacks|This card cannot be (?:targeted for|selected as an) attacks?(?: target)?)$/i],
   ['indestructibleByBattle', /^(?:This card )?(?:cannot|can't) be destroyed by battle(?: or (?:by )?(?:card effects|Spell\/Trap effects?))?$/i],
@@ -128,6 +132,8 @@ const WORDINGS = [
   ['indestructibleByBattleOnce', /^Once per turn, if this card would be destroyed by battle, it is not destroyed$/i],
   // Number 54: Lion Heart.
   ['echoBattleDamage', /^When you take battle damage from battles involving this card: Inflict damage to your opponent equal to the amount of battle damage you took$/i, () => 'always'],
+  // Reaper on the Nightmare.
+  ['indestructibleByBattle', /^This card is not destroyed as a result of battle$/i],
   // Red Screen.
   ['opponentMonstersCannotAttack', /^Your opponent's monsters cannot declare attacks$/i],
   ['noNormalSummon', /^Cannot be Normal Summoned$/i],
@@ -180,6 +186,9 @@ const WORDINGS = [
   // with "Cyber Laser Dragon" ..." / "except by the effect of "...""): { method, name }.
   ['onlySummonedBy', /^(?:This card )?(?:Must be (Fusion|Synchro|Xyz|Ritual) Summoned(?: with the above (?:Fusion )?Materials?(?: Monsters)?)?,? and cannot be Special Summoned by other ways|Must be Special Summoned (?:with|by) ("[^"]+"|its own effect),? and cannot be Special Summoned by other ways|(?:This card )?cannot be Special Summoned,? except (?:with|by the effect of|by) ("[^"]+"|its own effect))$/i,
     (m) => { const how = m[1] ? m[1].toLowerCase() : null; const by = m[2] || m[3]; return how ? { method: how } : /own effect/i.test(by) ? { method: 'own' } : { method: 'named', name: by.replace(/"/g, '') }; }],
+  // Cyberdark Dragon, Ultimate Axon Kicker, Ally of Justice Field Marshal; Evil HERO Malicious Fiend, Masked HERO Acid.
+  ['onlySummonedBy', /^This (?:card|monster) (?:cannot be Special Summoned except by|can only be Special Summoned by) (Fusion|Synchro) Summon(?: \(from the Extra Deck\)?)?$/i, (m) => ({ method: m[1].toLowerCase() })],
+  ['onlySummonedBy', /^Must be Special Summoned with "([^"]+)"$/i, (m) => ({ method: 'named', name: m[1] })],
   ['cannotSpecialSummonFrom', /^(?:This card )?cannot be Special Summoned from the (Deck|Graveyard|GY)$/i, (m) => [/deck/i.test(m[1]) ? 'deck' : 'graveyard']],
   // Darklord Asmodeus: "Cannot be Special Summoned from the Deck or Graveyard."
   ['cannotSpecialSummonFrom', /^(?:This card )?cannot be Special Summoned from the Deck or (?:the )?(?:Graveyard|GY)$/i, () => ['deck', 'graveyard']],
@@ -1135,10 +1144,10 @@ export function attacksAllowed(slot, { always = false, turn = null } = {}) {
   if (!card.negated && MATERIAL_ATTACKS.test(String(card.desc || '')) && (card.materialsUsed || []).length) return card.materialsUsed.length;
   if (card.negated) return 1;
   const text = String(card.desc || '');
-  if (/This card can make a second attack during each Battle Phase/i.test(text)) return 2;
+  if (/(?:This card can|Can) make a second attack during each Battle Phase/.test(text)) return 2;
   // "can attack all monsters your opponent controls once each": up to one attack on each of them
   // (attackProblems keeps the rest to monsters it hasn't battled this turn).
-  if (/This card can attack all monsters your opponent controls,? once each/i.test(text) || card.sweeps) return 5;
+  if (/This card can attack (?:all monsters your opponent controls,? once each|every monster your opponent controls)/i.test(text) || card.sweeps) return 5;
   if (!always && /If this attacking card destroys an opponent's monster by battle: It can make a second attack in a row/i.test(text)) return 2;
   return 1;
 }
