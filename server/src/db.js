@@ -4,6 +4,7 @@
 //   sessions  - bearer tokens handed out at login
 //   invites   - single-use codes that let someone create an account (see invites.js)
 //   push_tokens - each phone's push address and the player signed in on it (see push.js)
+//   room_actions - changes to duel rooms already carried out, for ten minutes (see writes.js)
 import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -53,6 +54,12 @@ export function openDatabase(file) {
       username   TEXT NOT NULL,
       updated_at INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS room_actions (
+      id     TEXT PRIMARY KEY,
+      at     INTEGER NOT NULL,
+      result TEXT
+    );
+    CREATE INDEX IF NOT EXISTS room_actions_by_time ON room_actions (at);
     CREATE INDEX IF NOT EXISTS push_tokens_by_user ON push_tokens (username);
   `);
 

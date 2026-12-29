@@ -47,7 +47,7 @@
 //     Haunted): the server destroys the monster when the card leaves the field, and the other way
 //   banishOnLeave: the Special Summoned monster is banished when it leaves the field
 
-import { sameCopy, uidOf, copyKey, isIt, hasIt } from './copies.js';
+import { sameCopy, newUid, uidOf, copyKey, isIt, hasIt } from './copies.js';
 import { vacant } from './blocked-zones.js';
 import { modernWords } from './old-wordings.js';
 import { applyTopStep, TOP_STEPS } from './top-steps.js';
@@ -3976,7 +3976,7 @@ const UNTIMED_IF = /^If (?:this card is in your (?:hand|GY|Graveyard|Spell & Tra
 // Field Barrier face-up and not negated on either field.
 export const FIELD_BARRIER = /^Field Spell Cards on the field cannot be destroyed\.?$/i;
 const FIELD_BARRIER_UP = (boards) => ['mine', 'theirs'].some((side) => ((boards[side] && boards[side].st) || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && /(?:^|\.\s+)Field Spell Cards on the field cannot be destroyed\./.test(c.desc || '')));
-export const FIELD_ONLY = ['stay', 'harpieUntil', 'handUsed', 'answered', 'keyedBy', 'giantUsed', 'saves', 'nagaTurn', 'twiceNow', 'untargetableByAll', 'snakeTurns', 'huntedRace', 'dispelledBy', 'kindNow', 'shieldedBy', 'battledTurn', 'mustAttackTurn', 'mustAttackId', 'mustAttackBy', 'cocoonTurns', 'germTurns', 'drakTurns', 'equipCount', 'fifthCounter', 'shifted', 'xingBy', 'twiceEachBattle', 'flipSilenced', 'tiedTo', 'heldBy', 'attackedTurn', 'mirageDrew', 'orichalcosTurn', 'byOwnEffect', 'summonedBy', 'summonedFrom', 'tributes', 'nitroUsed', 'steamCloak', 'attackMonstersOnly', 'destroyDamage', 'tachyonTurn', 'mirrorWalls', 'castleStandbys', 'byBlackGarden', 'paidLp', 'magicHat', 'statChoice', 'doubleAttackTurn', 'cowboyTurn', 'nitroTurn', 'protectedOnce', 'soulExchange', 'crystal', 'armoryArm', 'gainedUntil', 'savedTurn', 'guardTurn', 'counterLoanTurn', 'battleProof', 'untargetableTurn', 'declared', 'left', 'noDirectTurn', 'gainedBattle', 'gainedPhase', 'ritualBy', 'ritualTributes', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
+export const FIELD_ONLY = ['stay', 'arrived', 'harpieUntil', 'handUsed', 'answered', 'keyedBy', 'giantUsed', 'saves', 'nagaTurn', 'twiceNow', 'untargetableByAll', 'snakeTurns', 'huntedRace', 'dispelledBy', 'kindNow', 'shieldedBy', 'battledTurn', 'mustAttackTurn', 'mustAttackId', 'mustAttackBy', 'cocoonTurns', 'germTurns', 'drakTurns', 'equipCount', 'fifthCounter', 'shifted', 'xingBy', 'twiceEachBattle', 'flipSilenced', 'tiedTo', 'heldBy', 'attackedTurn', 'mirageDrew', 'orichalcosTurn', 'byOwnEffect', 'summonedBy', 'summonedFrom', 'tributes', 'nitroUsed', 'steamCloak', 'attackMonstersOnly', 'destroyDamage', 'tachyonTurn', 'mirrorWalls', 'castleStandbys', 'byBlackGarden', 'paidLp', 'magicHat', 'statChoice', 'doubleAttackTurn', 'cowboyTurn', 'nitroTurn', 'protectedOnce', 'soulExchange', 'crystal', 'armoryArm', 'gainedUntil', 'savedTurn', 'guardTurn', 'counterLoanTurn', 'battleProof', 'untargetableTurn', 'declared', 'left', 'noDirectTurn', 'gainedBattle', 'gainedPhase', 'ritualBy', 'ritualTributes', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
 // A monster whose Type or Attribute an effect changed (DNA Surgery): its printed one again.
 export const printedKind = (card) => {
   if (!card || !card.kindWas) return card;
@@ -4690,7 +4690,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       if (!zone) { result.full = true; boards[owner].graveyard.push(leaving(card)); continue; }
       if (step.control) {
         const { equippedTo, ...kept } = card;
-        const whileId = step.whileFaceUp && self && (self.id || (self.card && self.card.id));
+        const whileId = step.whileFaceUp && self && copyKey(self.card || self);
         boards.mine.m1[zone] = { ...kept, exists: true, user: card.user || opponent, controlTaken: true, ...(step.directWhenTaken ? { directTurn: turn || true } : {}), ...(step.untilEndPhase ? { controlUntil: turn || true } : {}), ...(whileId != null ? { controlWhile: whileId } : {}), ...(step.noAttack && turn ? { noAttackTurn: turn } : {}), ...(step.noTribute && turn ? { noTributeTurn: turn } : {}) };
         result.placed.push({ index: zone, id: card.id, ...uidOf(card) });
         result.moved++;
@@ -4715,6 +4715,9 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       // Dark Fusion: "Your opponent cannot target it with card effects this turn."
       if (step.battleProof) boards.mine.m1[zone] = { ...boards.mine.m1[zone], battleProof: (self && self.card && self.card.name) || 'a card effect' };
       if (step.untargetable) boards.mine.m1[zone] = { ...boards.mine.m1[zone], untargetableTurn: turn || true };
+      // A new mark each time it's put on the field: the server can tell it left and came back even when
+      // both reach it in one update (shared/copies.js stampStays).
+      if (card.uid) boards.mine.m1[zone] = { ...boards.mine.m1[zone], arrived: newUid() };
       result.summoned.push(card.name);
       result.placed.push({ index: zone, id: card.id, ...uidOf(card) });
     }

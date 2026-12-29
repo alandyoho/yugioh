@@ -45,6 +45,7 @@ import { duelInviteNotification, deckGiftNotification, turnNotification } from '
 import { checkWrite, AccessError } from './access.js';
 import { applySet, applyUpdate, queryDocuments, BadRequestError, NotFoundError } from './documents.js';
 import { applyRoomRules } from './rules.js';
+import { createWrites } from './writes.js';
 import { recordReplay, replayFor, REPLAYS } from './replay.js';
 import { roomFor, liveDuels } from './spectate.js';
 import { DECKS, deckId, byName, applyDeckRequest, DeckError, settleReturns } from './duelDecks.js';
@@ -191,6 +192,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
   const db = openDatabase(dataDir === ':memory:' ? ':memory:' : path.join(dataDir, 'yugioh.sqlite'));
   // Cards the room rules sent back to a stored Deck (board.returning): moved there now.
   const settle = (host, room) => settleReturns(room, (u) => db.getDocument(DECKS, deckId(host, u)), (u, stored) => db.putDocument(DECKS, deckId(host, u), stored));
+  const writes = createWrites({ db, dataDir, log });
   const auth = createAuth(db);
   const uploadsDir = dataDir === ':memory:' ? fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'yugioh-uploads-')) : path.join(dataDir, 'uploads');
   fs.mkdirSync(uploadsDir, { recursive: true });
@@ -567,8 +569,9 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       if (typeof host !== 'string' || !host || host.includes('/')) throw new HttpError(400, 'host is required');
       try {
         const out = db.transaction(() => {
-          const result = applyRematch(db.getDocument('rooms', host), username);
-          db.putDocument('rooms', host, result.room);
+          const previous = db.getDocument('rooms', host);
+          const result = applyRematch(previous, username);
+          writes.save(host, previous, result.room);
           return result;
         });
         notify('rooms', host);
@@ -642,9 +645,13 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       const profile = typeof username === 'string' && username ? db.getDocument('users', username) : null;
       if (!profile || profile.email !== me.email) throw new HttpError(403, "That isn't your account", 'permission-denied');
       if (typeof host !== 'string' || !host || host.includes('/')) throw new HttpError(400, 'host is required');
+      const write = writes.read(request, username);
+      const looking = ['get', 'peek'].includes(request.op);
       let result;
       try {
         result = db.transaction(() => {
+          const again = looking ? null : writes.done(me.email, write.id);
+          if (again) return again.result;
           const previous = db.getDocument('rooms', host);
           if (!previous) throw new DeckError(404, 'That duel room is gone');
           // A FLIP effect that works on both Decks (shared/special-flips.js).
@@ -664,9 +671,11 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
             db.putDocument(DECKS, deckId(host, username), mine);
             db.putDocument(DECKS, deckId(host, other), theirs);
             const room = settle(host, applyRoomRules(previous, next, { writer: username, trusted: true }));
-            db.putDocument('rooms', host, room);
+            writes.save(host, previous, room, { by: username, ...write, told: [`${board}.hand`, `${board}.graveyard`] });
             recordReplay(db, host, previous, room);
-            return { ...out.result, mainDeck: [...mine.mainDeck].sort(byName), extraDeck: mine.extraDeck, hand: room[board].hand || [], graveyard: room[board].graveyard || [] };
+            const answer = { ...out.result, mainDeck: [...mine.mainDeck].sort(byName), extraDeck: mine.extraDeck, hand: room[board].hand || [], graveyard: room[board].graveyard || [] };
+            writes.remember(me.email, write.id, answer);
+            return answer;
           }
           const out = applyDeckRequest({
             room: structuredClone(previous),
@@ -678,8 +687,10 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
           });
           db.putDocument(DECKS, deckId(host, username), out.stored);
           const room = settle(host, applyRoomRules(previous, out.room, { writer: username }));
-          db.putDocument('rooms', host, room);
+          const board = previous && previous.host === username ? 'hostBoard' : 'guestBoard';
+          writes.save(host, previous, room, { by: username, ...write, told: [`${board}.hand`, `${board}.graveyard`] });
           recordReplay(db, host, previous, room);
+          if (!looking) writes.remember(me.email, write.id, out.result);
           return out.result;
         });
       } catch (err) {
@@ -814,8 +825,11 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
         case 'PATCH': {
           const me = requireUser();
           const body = await readJson(req);
+          const write = collection === 'rooms' ? writes.read(body, me.email) : null;
           const outcome = db.transaction(() => {
             const previous = db.getDocument(collection, id);
+            // Sent again because the answer got lost: it's done already.
+            if (write && writes.done(me.email, write.id)) return { skipped: true, data: previous };
             const updated = stripSecrets(collection, req.method === 'PUT' ? applySet(previous, body.data, { merge: !!body.merge }) : applyUpdate(previous, body.fields));
             // Which player of the room wrote this (the Standby revivals ask whose effect sent a card).
             const writer = collection === 'rooms' && previous ? [previous.host, previous.opponent].find((name) => name && (db.getDocument('users', name) || {}).email === me.email) : undefined;
@@ -823,8 +837,11 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
             // Who may change what: access.js.
             if (allowWrite(me, collection, id, req.method, body, previous, next) === 'skip') return { skipped: true, data: previous };
             if (collection === 'rooms') next = settle(id, next);
-            db.putDocument(collection, id, next);
-            if (collection === 'rooms') recordReplay(db, id, previous, next);
+            if (collection === 'rooms') {
+              next = writes.save(id, previous, next, { by: writer, ...write, fields: req.method === 'PUT' ? body.data : body.fields });
+              writes.remember(me.email, write.id);
+              recordReplay(db, id, previous, next);
+            } else db.putDocument(collection, id, next);
             return { data: next, previous };
           });
           if (!outcome.skipped) notify(collection, id);
@@ -838,6 +855,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
           if (previous === null) return send(res, 200, { ok: true });
           allowWrite(me, collection, id, 'DELETE', null, previous, null);
           db.deleteDocument(collection, id);
+          if (collection === 'rooms') writes.forget(id);
           notify(collection, id);
           return send(res, 200, { ok: true });
         }

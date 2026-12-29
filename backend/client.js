@@ -66,6 +66,26 @@ async function request(method, path, { body, raw, contentType } = {}) {
   return payload;
 }
 
+// ---- safe writes to a duel room (the server's writes.js) ----
+// Each change goes with an id of its own and the room's number this app last saw. When the answer
+// doesn't arrive it's sent again with the same id, which the server carries out only once.
+const APP_WRITES = 2;
+const RETRY_AFTER = [400, 1200, 3000];
+const roomSeen = new Map(); // room -> its last number here
+const noteSeen = (room, data) => { if (data && Number.isInteger(data.rev)) roomSeen.set(room, data.rev); };
+async function changeRoom(method, path, room, body) {
+  const _write = { id: randomUUID(), seen: roomSeen.has(room) ? roomSeen.get(room) : null, app: APP_WRITES };
+  for (let i = 0; ; i++) {
+    try {
+      return await request(method, path, { body: { ...body, _write } });
+    } catch (err) {
+      const lost = err.status === 0 || err.status === 502 || err.status === 504;
+      if (!lost || i >= RETRY_AFTER.length) throw err;
+      await new Promise((r) => setTimeout(r, RETRY_AFTER[i]));
+    }
+  }
+}
+
 const docPath = (collection, id) => `/db/${encodeURIComponent(collection)}/${encodeURIComponent(id)}`;
 
 // ---------------------------------------------------------------- field values
@@ -104,6 +124,7 @@ function connectSocket() {
       return;
     }
     if (msg.type !== 'snapshot') return;
+    if (msg.path.startsWith('rooms/')) noteSeen(msg.path.slice(6), msg.data);
     const snapshot = new DocumentSnapshot(msg.path.split('/')[1], msg.exists, msg.data);
     for (const callback of subscriptions.get(msg.path) || []) callback(snapshot);
   };
@@ -171,13 +192,17 @@ class DocumentReference {
   }
   async get() {
     const { exists, data } = await request('GET', docPath(this.collection, this.id));
+    if (this.collection === 'rooms') noteSeen(this.id, data);
     return new DocumentSnapshot(this.id, exists, data);
   }
   async set(data, options = {}) {
-    await request('PUT', docPath(this.collection, this.id), { body: { data, merge: !!options.merge } });
+    const body = { data, merge: !!options.merge };
+    if (this.collection === 'rooms') await changeRoom('PUT', docPath(this.collection, this.id), this.id, body);
+    else await request('PUT', docPath(this.collection, this.id), { body });
   }
   async update(fields) {
-    await request('PATCH', docPath(this.collection, this.id), { body: { fields } });
+    if (this.collection === 'rooms') await changeRoom('PATCH', docPath(this.collection, this.id), this.id, { fields });
+    else await request('PATCH', docPath(this.collection, this.id), { body: { fields } });
   }
   async delete() {
     await request('DELETE', docPath(this.collection, this.id));
@@ -285,7 +310,7 @@ export async function inviteBot(username) {
 // server/src/duelDecks.js): { host, username, op: start | get | draw | mill | shuffle | take | put, ... }.
 // The answer holds the player's own cards: mainDeck (sorted by name) and extraDeck.
 export async function duelDeck(body) {
-  return request('POST', '/duel/deck', { body });
+  return changeRoom('POST', '/duel/deck', body.host, body);
 }
 
 // Push notifications (see the server's /push endpoints): where to reach this phone, and a

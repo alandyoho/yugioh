@@ -4,7 +4,7 @@ import { sameCopy, copyIndex, stampRoom, carryUids, copiesIn } from '../shared/c
 import { applyDeckRequest } from '../src/duelDecks.js';
 import { applyRoomRules } from '../src/rules.js';
 import { findTriggers } from '../shared/triggers.js';
-import { usedAlready, useEntry, parseActions } from '../shared/card-actions.js';
+import { usedAlready, useEntry, parseActions, applyStep } from '../shared/card-actions.js';
 import { responseUsed, responseUse } from '../shared/summon-responses.js';
 
 const tomato = (o = {}) => ({ id: 83011278, name: 'Mystic Tomato', type: 'Effect Monster', level: 4, atk: 1400, def: 1100, desc: '', exists: true, user: 'yugi', ...o });
@@ -132,4 +132,27 @@ test('a monster that left the field and came back is not the one a delayed effec
   const gone = applyRoomRules(there, { ...there, hostBoard: board({ hand: [m({ exists: false })] }) }, { writer: 'yugi' });
   const back = applyRoomRules(gone, { ...gone, hostBoard: board({ m1: at(6, { 1: m() }) }) }, { writer: 'yugi' });
   assert.equal(end(back).hostBoard.graveyard.length, 0, 'it came back: left alone');
+});
+
+test('Tributes and targets: the copy picked goes, and the other stays where it is', () => {
+  const boards = () => ({ mine: board({ m1: at(6, { 1: tomato({ uid: 'one' }), 2: tomato({ uid: 'two' }) }) }), theirs: board({ m1: at(6, { 1: tomato({ uid: 'three', user: 'kaiba' }), 3: tomato({ uid: 'four', user: 'kaiba' }) }) }) });
+  const on = (b) => b.m1.map((z) => (z.card ? z.card : z)).filter((c) => c.exists).map((c) => c.uid);
+  const base = { me: 'yugi', opponent: 'kaiba', turn: 3 };
+  const a = boards();
+  const tribute = applyStep({ ...a, ...base, step: { do: 'move', cost: true, tribute: true, pick: { from: ['monsters'], side: 'mine', filter: {}, n: 1 }, to: 'graveyard' }, picks: [{ side: 'mine', zone: 'monsters', index: 2, card: tomato({ uid: 'two' }) }] });
+  assert.deepEqual(on(tribute.mine), ['one']);
+  assert.deepEqual(tribute.mine.graveyard.map((c) => c.uid), ['two']);
+  const b = boards();
+  const destroy = applyStep({ ...b, ...base, step: { do: 'move', destroy: true, pick: { from: ['monsters'], side: 'theirs', filter: {}, n: 1, target: true }, to: 'graveyard' }, picks: [{ side: 'theirs', zone: 'monsters', index: 3, card: tomato({ uid: 'four', user: 'kaiba' }) }] });
+  assert.deepEqual(on(destroy.theirs), ['three']);
+  assert.deepEqual(destroy.theirs.graveyard.map((c) => c.uid), ['four']);
+  assert.deepEqual(on(destroy.mine), ['one', 'two']);
+});
+
+test("the effect of a copy sent to the graveyard is offered for that copy, with others on the field and in the graveyard", () => {
+  const frog = (uid, o = {}) => tomato({ id: 90, name: 'Tribute Tester', desc: 'If this card is sent from the field to the Graveyard: You can draw 1 card.', uid, ...o });
+  const start = room({ hostBoard: board({ m1: at(6, { 1: frog('one'), 2: frog('two') }), graveyard: [frog('old', { exists: false })] }) });
+  const next = applyRoomRules(start, { ...start, hostBoard: board({ m1: at(6, { 1: frog('one') }), graveyard: [frog('old', { exists: false }), frog('two', { exists: false, tributedTurn: 3 })] }) }, { writer: 'yugi' });
+  const found = findTriggers(start, next, { me: 'yugi', board: 'hostBoard' });
+  assert.deepEqual(found.map((t) => t.card.uid), ['two']);
 });

@@ -59,6 +59,9 @@ export const sameAttack = (a, b) => !!a && !!b && a.by === b.by && (a.attackerUi
 // Those entries (duel.later, duel.atEnd) remember it as stays: { mark: stay }. The server writes both.
 const FIELD_ROWS = ['m1', 'st'], FIELD_SIDES = ['hostBoard', 'guestBoard'];
 const onField = (room) => FIELD_SIDES.flatMap((b) => FIELD_ROWS.flatMap((row) => (((room && room[b]) || {})[row] || []).map(slotCard).filter(Boolean)));
+// c.arrived: a new mark each time an effect puts the card on the field, so one that left and came
+// back in a single update shows it.
+export const newArrival = (before, c) => !!(before && c && c.arrived && c.arrived !== before.arrived);
 export function stampStays(previous, room) {
   if (!room || !room.duel) return room;
   const was = new Map(onField(previous).filter((c) => c.uid).map((c) => [c.uid, c]));
@@ -71,7 +74,7 @@ export function stampStays(previous, room) {
     const next = list.map((slot) => {
       const c = slotCard(slot);
       if (!c || !c.uid) return slot;
-      const stay = was.has(c.uid) ? was.get(c.uid).stay : ++n;
+      const stay = was.has(c.uid) && !newArrival(was.get(c.uid), c) ? was.get(c.uid).stay : ++n;
       if (c.stay === stay) return slot;
       changed = true;
       const { stay: _, ...rest } = c, card = stay === undefined ? rest : { ...rest, stay };
