@@ -35,6 +35,19 @@ Everything runs on your own computer; there's no cloud backend anymore. You need
    Open it in Expo Go on a phone on the same Wi-Fi, or press `w` for the web version.
 
 Card search and card images come from the public [YGOPRODeck API](https://ygoprodeck.com/api-guide/).
+## Tests
+
+`npm test` in `server/`. Some tests need the card library (`node scripts/fetch-card-library.js`, not in
+the repo) and are skipped without it. Three of them guard against changing cards by accident:
+
+- **`card-steps`**: what the app reads from every card, saved in `test/fixtures/card-steps.jsonl`. When
+  a change to a reader is meant, `node scripts/card-steps.js --update` lists the cards it changed and
+  saves the new readings to commit with it.
+- **`step-shapes`**: every effect step uses settings and values listed in `shared/step-shapes.js`.
+- **`duel-scenes`**: recorded duels, replayed against the server's rules.
+  `node scripts/record-duels.js --update` saves how they come out after a rule change; the same script
+  records new ones.
+
 ## Running on pi-homelab
 
 Both servers run on the Raspberry Pi `pi-homelab` as user services that start at boot:
