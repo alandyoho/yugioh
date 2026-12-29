@@ -2,9 +2,7 @@
 scripts/duel-bot.js	const ids = [...(latest.guestBoard.hand || [])].sort((a, b) => Math.max(Number(a.atk) || 0, Number(a.def) || 0) - Math.max(Number(b.atk) || 0, Number(b.def) || 0)).slice(0, p.n || 1).map((c) => c.id);
 scripts/duel-bot.js	const names = [...new Set((r.mine.hand || []).filter((c) => c && !handBefore.has(c.id)).map((c) => c.name))];
 scripts/duel-bot.js	const weakest = (hand, n) => [...(hand || [])].sort((a, b) => worth(a) - worth(b)).slice(0, n).map((c) => c.id);
-scripts/duel-bot.js	for (const c of me.hand.filter((x) => handTributes.has(x.id))) sent.push(asGraveCard(c));
 scripts/duel-bot.js	if (arrived.length) fields['duel.missedTiming'] = { ids: arrived.map((c) => c.id), uids: arrived.map(copyKey), at: Date.now(), source: { name: card.name, type: card.type, attribute: card.attribute, race: card.race } };
-scripts/duel-bot.js	me.hand = me.hand.filter((c) => !handTributes.has(c.id) && !sameCopy(c, monster) && !sameCopy(c, spell));
 scripts/duel-bot.js	request.order = [...top].sort((a, b) => (Number(b.atk) || 0) - (Number(a.atk) || 0)).map((c) => c.id);
 shared/activation-responses.js	const chosen = r.graveyard.filter((c) => fits(c) && ids.has(c.id));
 shared/activation-responses.js	const gone = [...chosen, ...r.graveyard.filter((c) => fits(c) && !ids.has(c.id))].slice(0, entry.banishFromGY);

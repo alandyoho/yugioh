@@ -5,7 +5,7 @@
 // player's Field Zone is destroyed and goes to that player's graveyard. (Replacing your own is
 // handled by the duel screens, which already send the old card to the graveyard.)
 
-import { sameCopy, copyKey, isIt, hasIt, stampRoom, carryUids, stampAttack, sameAttack, stampStays, sameStay } from '../shared/copies.js';
+import { sameCopy, newArrival, copyKey, isIt, hasIt, stampRoom, carryUids, stampAttack, sameAttack, stampStays, sameStay } from '../shared/copies.js';
 import { applyBlockedZones } from '../shared/blocked-zones.js';
 import { vacant } from '../shared/blocked-zones.js';
 import { missedTimingNotes } from '../shared/triggers.js';
@@ -929,11 +929,13 @@ export function applySoftLimitReset(previous, next) {
   const slotCard = (room, board, row, index) => { const slot = room[board] && room[board][row] && room[board][row][index]; const c = slot && slot.card ? slot.card : slot; return c && c.exists ? c : null; };
   const PILES = { monsters: ['m1', 'st'], spelltraps: ['m1', 'st'], hand: ['hand'], graveyard: ['graveyard'], banished: ['banishedZone'] };
   const holds = (room, uid, zone) => ['hostBoard', 'guestBoard'].some((b) => PILES[zone].some((row) => ((room[b] && room[b][row]) || []).some((slot) => { const c = slot && slot.card ? slot.card : slot; return c && c.uid === uid; })));
+  const onFieldAs = (room, uid) => { for (const b of ['hostBoard', 'guestBoard']) for (const row of ['m1', 'st']) for (const slot of (room[b] && room[b][row]) || []) { const c = slot && slot.card ? slot.card : slot; if (c && c.exists && c.uid === uid) return c; } return null; };
   const kept = used.filter((u) => {
     // Which copy is known: let go once it leaves where it was used (the field, for one on the field).
     if (u && u.uid && typeof u.key === 'string') {
       const zone = u.key.startsWith('xyzResponse:') ? 'monsters' : (u.key.match(/@(\w+)(?::\d+)?$/) || [])[1];
-      return !PILES[zone] || !holds(previous, u.uid, zone) || holds(next, u.uid, zone);
+      if (!PILES[zone] || !holds(previous, u.uid, zone)) return true;
+      return holds(next, u.uid, zone) && !(PILES[zone][0] === 'm1' && newArrival(onFieldAs(previous, u.uid), onFieldAs(next, u.uid)));
     }
     const m = u && typeof u.key === 'string' && u.key.match(/^(.*)#[^@]*@(monsters|spelltraps):(\d+)$/);
     if (!m) return true;

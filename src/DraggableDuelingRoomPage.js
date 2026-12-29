@@ -4505,7 +4505,7 @@ class DraggableDuelingRoomPage extends Component {
             if (spell.from === "st") st[spell.index] = empty()
         }
         // Dawn of the Herald: the Spell that made it and its Tributes (shared/triggers.js).
-        m1[target] = { ...monster, exists: true, set: false, defensePosition: false, user: this.props.user.username, ...(spell ? { ritualBy: spell.card.id, ritualTributes: tributes.filter(t => !t.key.startsWith("deck:")).map(t => t.card.id) } : {}) }
+        m1[target] = { ...monster, exists: true, set: false, defensePosition: false, user: this.props.user.username, ...(spell ? { ritualBy: copyKey(spell.card), ritualTributes: tributes.filter(t => !t.key.startsWith("deck:")).map(t => copyKey(t.card)) } : {}) }
         const hand = (board.hand || []).filter((_, i) => !handTaken.has(i))
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
         const fields = { [`${thisBoard}.m1`]: m1, [`${thisBoard}.st`]: st, [`${thisBoard}.hand`]: hand, [`${thisBoard}.graveyard`]: graveyard }

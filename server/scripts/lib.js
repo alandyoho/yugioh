@@ -26,7 +26,12 @@ export class Api {
     this.token = token;
   }
 
+  // The room's number this last saw, and an id for each change (the server's writes.js).
+  seen = null;
+  noteSeen(room) { if (room && Number.isInteger(room.rev)) this.seen = room.rev; }
+
   async request(method, url, body) {
+    if (body && ((/^P/.test(method) && url.startsWith('/db/rooms/')) || url === '/duel/deck')) body = { ...body, _write: { id: crypto.randomUUID(), seen: this.seen, app: 2 } };
     const res = await fetch(API + url, {
       method,
       headers: {
@@ -52,6 +57,7 @@ export class Api {
 // Reads a document: null when it doesn't exist.
 export async function getDoc(api, collection, id) {
   const r = await api.get(collection, id);
+  if (collection === 'rooms' && r && r.exists) api.noteSeen(r.data);
   return r && r.exists ? r.data : null;
 }
 

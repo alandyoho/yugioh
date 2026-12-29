@@ -145,6 +145,7 @@ ws.addEventListener('message', (ev) => {
   if (msg.type !== 'snapshot' || msg.path !== `rooms/${HOST}`) return;
   if (!msg.exists || msg.data.opponent !== BOT) { roomGone = true; return; }
   latest = msg.data;
+  api.noteSeen(latest);
 });
 ws.addEventListener('close', () => { if (!roomGone) log('Live connection closed.'); });
 
@@ -722,11 +723,11 @@ async function ritualSummon() {
     botDeck = (botDeck || []).filter((c) => !fromDeck.some((x) => sameCopy(x, c)));
   }
   for (const t of tributes.filter((x) => x.from === 'monsters')) { sent.push(asGraveCard(me.m1[t.index])); me.m1[t.index] = emptySlot(); }
-  const handTributes = new Set(tributes.filter((x) => x.from === 'hand').map((x) => x.card.id));
-  for (const c of me.hand.filter((x) => handTributes.has(x.id))) sent.push(asGraveCard(c));
-  me.hand = me.hand.filter((c) => !handTributes.has(c.id) && !sameCopy(c, monster) && !sameCopy(c, spell));
+  const handTributes = new Set(tributes.filter((x) => x.from === 'hand').map((x) => copyKey(x.card)));
+  for (const c of me.hand.filter((x) => handTributes.has(copyKey(x)))) sent.push(asGraveCard(c));
+  me.hand = me.hand.filter((c) => !handTributes.has(copyKey(c)) && !sameCopy(c, monster) && !sameCopy(c, spell));
   me.graveyard = [...me.graveyard, ...sent, asGraveCard(spell)];
-  me.m1[zone] = { ...monster, exists: true, set: false, defensePosition: false, user: BOT, specialSummoned: true, ritualBy: spell.id, ritualTributes: tributes.map((t) => t.card.id) };
+  me.m1[zone] = { ...monster, exists: true, set: false, defensePosition: false, user: BOT, specialSummoned: true, ritualBy: copyKey(spell), ritualTributes: tributes.map((t) => copyKey(t.card)) };
   await patch({
     'guestBoard.hand': me.hand, 'guestBoard.m1': me.m1, 'guestBoard.graveyard': me.graveyard,
     'duel.event': { by: BOT, kind: 'ritual', name: monster.name, spell: spell.name, tributes: (fromDeck.length ? fromDeck : tributes.map((t) => t.card)).map((c) => c.name), ...(fromDeck.length ? { fromDeck: true } : {}) },
