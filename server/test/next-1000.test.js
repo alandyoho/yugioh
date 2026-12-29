@@ -7,6 +7,7 @@ import { HANDLERS } from '../shared/card-handlers/index.js';
 import { battleNegator, findTriggers } from '../shared/triggers.js';
 import { canBeTargeted, applyRestrictions } from '../shared/restrictions.js';
 import { simpleAttackProblems, simpleDirect, handLimit } from '../shared/simple-rules.js';
+import { findResponses } from '../shared/attack-responses.js';
 import { applyCounterRule } from '../shared/counters.js';
 import { currentStats } from '../shared/stats.js';
 import { findSummonResponses } from '../shared/summon-responses.js';
@@ -168,4 +169,10 @@ test('Chain Burst and Rapid-Fire Magician watch what is activated', () => {
   assert.deepEqual(lps(room({ s: [burst] }, { s: [trap] }), room({ s: [burst] }, { s: [{ ...trap, set: false }] })), [8000, 7000]);
   assert.deepEqual(lps(room({ m: [mage] }), room({ m: [mage], s: [pot] })), [8000, 7600]);
   assert.deepEqual(lps(room({ m: [mage] }), room({ m: [mage] }, { s: [pot] })), [8000, 8000]);
+});
+
+test("a monster the app already asked about isn't offered again in the attack window", () => {
+  const offered = (name, desc) => findResponses({ board: board({ m: [mon(name, 1400, 1600, { desc })] }), duel: { turn: 3 }, pending: { by: 'b', targetIndex: 1 } }).length;
+  assert.equal(offered('Archfiend Interceptor', "While you control this face-up Attack Position card, when an opponent's monster declares an attack, inflict 500 damage to your opponent."), 0);
+  assert.equal(offered('Unread Knight', "During either player's turn, when an opponent's monster declares an attack: You can flibber this card."), 1);
 });
