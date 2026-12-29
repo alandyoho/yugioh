@@ -1,0 +1,182 @@
+// Short rules that hold while a card is face-up, each written on a handful of cards: who may attack
+// what, who may attack directly or twice, what a battle does to the attacker, and what can't be
+// activated. The attack, battle, lock and server rules ask this module; nothing here asks a player.
+//
+//   simpleAttackProblems(attacker, ctx)  why it can't attack (that target), as sentences
+//   simpleDirect(attacker, ctx)          may it attack directly although there are monsters?
+//   simpleTwice(card, own, other)        may it attack twice each Battle Phase?
+//   simpleBattle(result, attacker, target, ctx)  the battle's result with these rules applied
+//   simpleLockProblems(room, user, action)       what can't be activated, drawn or Flip Summoned
+//   isSimpleRuleSentence(card, sentence)         for the coverage report
+import { matchesFilter } from './card-actions.js';
+
+const BOARDS = ['hostBoard', 'guestBoard'];
+const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
+const here = (c) => !!(c && c.exists);
+const up = (c) => here(c) && !c.set && !c.negated;
+const rowOf = (b, row) => ((b && b[row]) || []).map(cardIn);
+const monstersOf = (b) => rowOf(b, 'm1').filter(here);
+const upOf = (b) => [...rowOf(b, 'm1'), ...rowOf(b, 'st')].filter(up);
+const isMonster = (c) => /Monster/.test((c && c.type) || '');
+const has = (c, part) => matchesFilter(c, { named: part });
+const atkOf = (c) => Number(c && c.atk) || 0;
+const defOf = (c) => Number(c && c.def) || 0;
+const levelOf = (c) => (/xyz|link/i.test(`${(c && c.frameType) || ''} ${(c && c.type) || ''}`) ? 0 : Number(c && (c.levelNow ?? c.level)) || 0);
+// Another face-up monster of this group on that board, with a different name when asked for.
+const another = (board, card, part, differs = false) => monstersOf(board).some((c) => !c.set && c.id !== card.id && has(c, part) && !(differs && c.name === card.name));
+
+// The sentences each rule stands for.
+const COVERS = {
+  'Ultimate Tyranno': [/^During your Battle Phase, if you control an "Ultimate Tyranno" that can attack/i],
+  'Black Tyranno': [/^If the only cards your opponent controls are Defense Position monsters, this card can attack directly/i],
+  'Giant Axe Mummy': [/^If the ATK of a monster on your opponent's side of the field that attacks this card in face-down Defense Position/i],
+  'Des Kangaroo': [/^If the ATK of a monster that attacks this monster in Defense Position is lower than the DEF/i, /^\(Damage calculation is applied normally/i],
+  'Harpie Lady 3': [/^An opponent's monster that battles this card cannot declare an attack during your opponent's next 2 turns/i],
+  "Harpie's Pet Baby Dragon": [/^This card gains effects based on the number of "Harpie" monsters/i, /^● 1 or more: Your opponent cannot target "Harpie" monsters/i],
+  'Ghostrick Parade': [/^Monsters cannot attack face-down Defense Position monsters, but can attack directly/i, /^Your opponent takes no damage/i],
+  'Defender of the Ice Barrier': [/^While you control another face-up "Ice Barrier" monster, monsters your opponent controls cannot declare an attack/i],
+  'Cryomancer of the Ice Barrier': [/^While you control another "Ice Barrier" monster, Level 4 or higher monsters cannot declare an attack/i],
+  'Noble Knight Brothers': [/^This card can only attack if you control exactly 3 "Noble Knight" monsters/i],
+  'Number 48: Shadow Lich': [/^(?:\(This is a Quick Effect\.\) )?While you control a "Phantom Token", your opponent cannot target this card for attacks/i],
+  'Raregold Armor': [/^As long as you control the monster equipped with this card, your opponent cannot attack other monsters/i],
+  'Vilepawn Archfiend': [/^As long as this card remains on the field, your opponent cannot attack any Archfiend Monster Card/i],
+  'Tyr of the Nordic Champions': [/^Your opponent's monsters cannot target "Nordic" monsters for attacks/i],
+  Hieracosphinx: [/^Your opponent cannot select a face-down Defense Position monster as an attack target/i],
+  'Mermaid Knight': [/^While "Umi" is face-up on the field, this card can attack twice/i],
+  'The Six Samurai - Yariza': [/^While you control a face-up "Six Samurai" monster with a different name, this card can attack your opponent directly/i],
+  'The Six Samurai - Nisashi': [/^While you control a face-up "Six Samurai" monster with a different name, this card can attack twice/i],
+  'Opti-Camouflage Armor': [/^A monster equipped with this card can attack your opponent's Life Points directly/i],
+  'Kishido Spirit': [/^Monsters on your side of the field cannot be destroyed in a battle if the monsters' ATK are equal/i],
+  'Clock Tower Prison': [/^While there are 4 or more Clock Counters on this card, you do not take any battle damage/i],
+  'D.D. Borderline': [/^When there are no Spell Cards in your Graveyard, neither player can conduct their Battle Phase/i],
+  'Mechanical Hound': [/^While you have no cards in your hand, your opponent cannot activate Spell Cards/i],
+  'Naturia Bamboo Shoot': [/^If this card is Tribute Summoned by Tributing a "Naturia" monster, while this card remains face-up/i],
+  'Protector of the Sanctuary': [/^Your opponent cannot draw cards except during Draw Phases/i],
+  'Royal Command': [/^Flip monsters' effects cannot be activated, also their effects are negated/i],
+  'Ghostrick Night': [/^While a "Ghostrick" monster is on the field, your opponent cannot Flip Summon/i],
+  'Mind Drain': [/^Effects of monsters in the hand cannot be activated/i],
+  "Tyrant's Tirade": [/^Effects of Effect Monsters that activate in the hand or on the field cannot be activated/i],
+  'Goblin of Greed': [/^As long as this card remains face-up on your side of the field, neither player can activate an effect by discarding/i],
+  'Terrorking Archfiend': [/^This card cannot be Normal Summoned or Flip Summoned unless you have an Archfiend/i, /^The effects of an Effect Monster that this card destroyed as a result of battle are negated/i],
+  // The negation is shared/triggers.js battleNegator's.
+  'Harpie Lady 2': [/Negate the effects of Flip monsters this card destroys by battle/i],
+  'Cyclon Laser': [/^When the equipped "Gradius" attacks with an ATK that is higher/i],
+  // Carried out after the battle, or as damage is done (shared/top-rules.js).
+  'Life Stream Dragon': [/^You take no effect damage/i],
+  'Fatal Abacus': [/^Each time 1 monster is sent from the field to the Graveyard/i],
+  Wattgiraffe: [/^If this card inflicts battle damage to your opponent by a direct attack: Your opponent cannot activate/i],
+  'Number C92: Heart-eartH Chaos Dragon': [/^When a monster you control inflicts battle damage to your opponent: You gain Life Points/i],
+  'D.D. Crazy Beast': [/^A monster that this card destroys as a result of battle is removed from play/i],
+  'Mystical Beast of Serket': [/^Banish any monster destroyed by battle with this card/i],
+  'Shinato, King of a Higher Plane': [/^When this card destroys a Defense Position monster and sends it to the Graveyard as a result of battle, inflict damage/i],
+  'Begone, Knave!': [/^If a monster inflicts battle damage to a player: Return that monster to the hand/i],
+  'Reptilianne Naga': [/^The ATK of any monster that battles this card becomes 0 at the end of that Battle Phase/i],
+};
+export const isSimpleRuleSentence = (card, s) => ((card && Object.prototype.hasOwnProperty.call(COVERS, card.name) && COVERS[card.name]) || []).some((re) => re.test(String(s).trim()));
+
+export const hasSimpleRule = (card) => !!card && Object.prototype.hasOwnProperty.call(COVERS, card.name);
+
+// ---- attacks ----
+//   ctx: { mine, theirs, target, attackerIndex, turn, duel }, the attacking player's board first
+export function simpleAttackProblems(attacker, { mine, theirs, target, attackerIndex, turn, duel } = {}) {
+  const out = [];
+  if (!attacker) return out;
+  const now = (duel && duel.turn) ?? turn;
+  if (attacker.harpieUntil && now != null && now <= attacker.harpieUntil) out.push(`Harpie Lady 3 stops ${attacker.name} attacking until turn ${attacker.harpieUntil} ends.`);
+  if (up(attacker) && attacker.name === 'Noble Knight Brothers') {
+    const all = monstersOf(mine);
+    if (all.length !== 3 || !all.every((c) => !c.set && has(c, 'Noble Knight'))) out.push('Noble Knight Brothers can only attack while you control exactly 3 "Noble Knight" monsters and no others.');
+  }
+  // Ultimate Tyranno: the others wait until it has attacked.
+  if (attacker.name !== 'Ultimate Tyranno') {
+    const waits = rowOf(mine, 'm1').some((c, i) => up(c) && c.name === 'Ultimate Tyranno' && !c.defensePosition && i !== attackerIndex && c.noAttackTurn !== now && !((duel && duel.attacks) || []).includes(i));
+    if (waits) out.push('Ultimate Tyranno has to attack before your other monsters can.');
+  }
+  for (const [board, foe] of [[theirs, true], [mine, false]]) {
+    for (const c of monstersOf(board).filter(up)) {
+      if (foe && c.name === 'Defender of the Ice Barrier' && another(board, c, 'Ice Barrier') && atkOf(attacker) >= defOf(c)) out.push(`Defender of the Ice Barrier stops monsters with ${defOf(c)} or more ATK attacking.`);
+      if (c.name === 'Cryomancer of the Ice Barrier' && another(board, c, 'Ice Barrier') && levelOf(attacker) >= 4) out.push('Cryomancer of the Ice Barrier stops Level 4 or higher monsters attacking.');
+    }
+  }
+  const parade = [mine, theirs].some((b) => upOf(b).some((c) => c.name === 'Ghostrick Parade'));
+  if (!target) return out;
+  if (target.set && parade) out.push("Ghostrick Parade: face-down monsters can't be attacked.");
+  if (target.set && upOf(theirs).some((c) => c.name === 'Hieracosphinx')) out.push("Hieracosphinx: your opponent's face-down monsters can't be attacked.");
+  if (duel && (duel.locks || []).some((l) => l && l.kind === 'directOnly' && l.turn === duel.turn && l.by === duel.turnPlayer)) out.push('Absolute End: attacks can only be direct this turn.');
+  const ups = upOf(theirs);
+  if (!target.set) {
+    const guard = (name, part) => { if (target.name !== name && has(target, part) && ups.some((c) => c.name === name)) out.push(`${name}: your opponent's other "${part}" monsters can't be attacked.`); };
+    guard('Vilepawn Archfiend', 'Archfiend');
+    guard('Tyr of the Nordic Champions', 'Nordic');
+    guard("Harpie's Pet Baby Dragon", 'Harpie');
+    if (up(target) && target.name === 'Number 48: Shadow Lich' && monstersOf(theirs).some((c) => c.name === 'Phantom Token')) out.push("Number 48: Shadow Lich can't be attacked while there is a Phantom Token.");
+  }
+  const armor = ups.find((c) => c.name === 'Raregold Armor' && c.equippedTo && monstersOf(theirs).some((m) => m.id === c.equippedTo.id));
+  if (armor && target.id !== armor.equippedTo.id) out.push('Raregold Armor: only the monster equipped with it can be attacked.');
+  return out;
+}
+
+export function simpleDirect(attacker, { own, other } = {}) {
+  if (!attacker || !other) return false;
+  const foes = monstersOf(other);
+  if (up(attacker) && attacker.name === 'Black Tyranno') return foes.length > 0 && foes.every((c) => c.set || c.defensePosition) && !rowOf(other, 'st').some(here);
+  if (up(attacker) && attacker.name === 'The Six Samurai - Yariza' && another(own, attacker, 'Six Samurai', true)) return true;
+  if ([own, other].some((b) => upOf(b).some((c) => c.name === 'Opti-Camouflage Armor' && c.equippedTo && c.equippedTo.id === attacker.id))) return true;
+  return foes.length > 0 && foes.every((c) => c.set) && [own, other].some((b) => upOf(b).some((c) => c.name === 'Ghostrick Parade'));
+}
+
+export function simpleTwice(card, own, other) {
+  if (!up(card)) return false;
+  if (card.name === 'Mermaid Knight') return [own, other].some((b) => upOf(b).some((c) => matchesFilter(c, { names: ['Umi'] })));
+  return card.name === 'The Six Samurai - Nisashi' && another(own, card, 'Six Samurai', true);
+}
+
+// ---- the battle ----
+// Before the protections: an attacker weaker than the monster it ran into is destroyed too.
+export function simpleBattle(result, attacker, target) {
+  if (!target || result.attackerDestroyed || target.negated || !(target.set || target.defensePosition)) return result;
+  const hits = target.name === 'Des Kangaroo' || (target.name === 'Giant Axe Mummy' && target.set);
+  if (!hits || atkOf(attacker) >= defOf(target)) return result;
+  return { ...result, attackerDestroyed: true, notes: [...(result.notes || []), `${target.name} destroys ${attacker.name}: its ATK is lower than ${target.name}'s DEF.`] };
+}
+// Kishido Spirit: no monster of its controller is destroyed by a battle of equal ATKs.
+export const kishidoSaves = (attacker, target, own) => !!target && !target.set && !target.defensePosition && atkOf(attacker) === atkOf(target) && upOf(own).some((c) => c.name === 'Kishido Spirit');
+export const prisonShields = (own) => upOf(own).some((c) => c.name === 'Clock Tower Prison' && (Number(c.counters) || 0) >= 4);
+// D.D. Borderline: no Battle Phase while its controller has no Spell in the graveyard.
+export function noBattlePhaseBy(boards = []) {
+  return boards.some((b) => b && upOf(b).some((c) => c.name === 'D.D. Borderline') && !(b.graveyard || []).some((c) => c && /Spell/.test(c.type || '') && !isMonster(c)))
+    ? "D.D. Borderline: there's no Spell Card in its controller's graveyard, so neither player can conduct their Battle Phase." : null;
+}
+
+// ---- what can't be done ----
+export function simpleLockProblems(room, user, action) {
+  const board = room && user && (user === room.host ? 'hostBoard' : user === room.opponent ? 'guestBoard' : null);
+  const out = [];
+  if (!board) return out;
+  const foe = room[board === 'hostBoard' ? 'guestBoard' : 'hostBoard'];
+  const card = action.card || null;
+  const duel = room.duel || {};
+  if (action.kind === 'draw' && duel.phase !== 'draw' && upOf(foe).some((c) => c.name === 'Protector of the Sanctuary')) out.push("Protector of the Sanctuary: you can't draw cards except during the Draw Phase.");
+  if (action.kind === 'flip' && upOf(foe).some((c) => c.name === 'Ghostrick Night') && BOARDS.some((b) => monstersOf(room[b]).some((c) => !c.set && has(c, 'Ghostrick')))) out.push("Ghostrick Night: you can't Flip Summon.");
+  if (action.kind === 'flip' && (duel.locks || []).some((l) => l && l.kind === 'noNormalSummon' && l.source === 'Tour of Doom' && l.turn === duel.turn && l.by === user)) out.push("Tour of Doom: you can't Flip Summon this turn.");
+  if (['normal', 'flip'].includes(action.kind) && card && /cannot be Normal Summoned or Flip Summoned unless you have an Archfiend Monster Card/i.test(card.desc || '') && !monstersOf(room[board]).some((c) => !c.set && c.id !== card.id && has(c, 'Archfiend'))) out.push(`${card.name} can't be Normal or Flip Summoned unless you control an Archfiend monster.`);
+  if (action.kind !== 'activate' || !card) return out;
+  const everyone = [...upOf(room[board]), ...upOf(foe)];
+  const effect = action.effect;
+  if (isMonster(card) && effect && !card.exists) {
+    // A Summon by its own procedure (Cyber Dragon) isn't an effect that activates.
+    const fromHand = action.zone === 'hand' || (!action.zone && (effect.from || []).length > 0 && effect.from.every((z) => z === 'hand'));
+    const procedure = (effect.steps || []).some((st) => st.to === 'field' && st.pick && st.pick.self) && !/:/.test(effect.text || '');
+    const stop = fromHand && !procedure && everyone.find((c) => c.name === 'Mind Drain' || c.name === "Tyrant's Tirade");
+    if (stop) out.push(`${stop.name}: effects of monsters in the hand can't be activated.`);
+  }
+  if (isMonster(card) && effect && card.exists && action.zone !== 'hand' && action.zone !== 'graveyard' && everyone.some((c) => c.name === "Tyrant's Tirade")) out.push("Tyrant's Tirade: effects of monsters on the field can't be activated.");
+  if (effect && (effect.steps || []).some((st) => st.cost && st.discard) && everyone.some((c) => c.name === 'Goblin of Greed')) out.push("Goblin of Greed: neither player can activate an effect by discarding.");
+  const spellTrap = !isMonster(card) && /Spell|Trap/.test(card.type || '');
+  if (spellTrap && /Spell/.test(card.type) && !((foe && foe.hand) || []).filter(Boolean).length && upOf(foe).some((c) => c.name === 'Mechanical Hound')) out.push("Mechanical Hound: your opponent has no cards in their hand, so you can't activate Spell Cards.");
+  if (spellTrap && upOf(foe).some((c) => c.name === 'Naturia Bamboo Shoot' && c.tributeSummoned && (c.tributes || []).some((t) => String(t.name || '').includes('Naturia')))) out.push("Naturia Bamboo Shoot: you can't activate Spell or Trap Cards.");
+  const traps = /Trap/.test(card.type || '') && !isMonster(card) && (duel.locks || []).find((l) => l && l.kind === 'noTraps' && l.turn === duel.turn && (l.both || l.by === user) && (!l.phase || l.phase === duel.phase));
+  if (traps) out.push(`${traps.source || 'A card'}: you can't activate Trap Cards${traps.phase ? ' during this Battle Phase' : ' this turn'}.`);
+  if (isMonster(card) && action.effect && action.effect.trigger === 'flip' && BOARDS.some((b) => upOf(room[b]).some((c) => c.name === 'Royal Command'))) out.push("Royal Command: Flip monsters' effects can't be activated.");
+  return out;
+}

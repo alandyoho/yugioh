@@ -27,6 +27,7 @@ import { contactFusion, contactMaterials } from "../server/shared/extra-summon"
 import { resolveUpkeep, upkeepOptions } from "../server/shared/upkeep"
 import { findSummonResponses, paySummonResponse, summonLink, summonTributeOptions, summonDiscardOptions } from "../server/shared/summon-responses"
 import { lockProblems, effectActions, NAME_LOCK } from "../server/shared/turn-locks"
+import { simpleLockProblems } from "../server/shared/simple-rules"
 import { handTrapProblem, handTrapLock, maxxDraws } from "../server/shared/hand-traps"
 import { swapProblem, swappable, choiceFor } from "../server/shared/creature-swap"
 import { INFERNO, isInferno, infernoProblem, faceUpMonsters, momentMonster } from "../server/shared/inferno"
@@ -4911,7 +4912,7 @@ class DraggableDuelingRoomPage extends Component {
         if (!current || !current.exists || current.user !== this.props.user.username) return
         const problems = positionProblems(current, index, duel, this.props.user.username, [this.state[thisBoard], this.state[this.state.thatBoard]])
         // A Flip Summon is a Summon: Summon Limit, Rivalry of Warlords and Gozen Match count it.
-        if (current.set) problems.push(...fieldRuleProblems(this.roomNow(), this.props.user.username, { kind: "flip", card: current }))
+        if (current.set) problems.push(...fieldRuleProblems(this.roomNow(), this.props.user.username, { kind: "flip", card: current }), ...simpleLockProblems(this.roomNow(), this.props.user.username, { kind: "flip", card: current }))
         let choice = "change"
         if (problems.length) {
             choice = await new Promise(resolve => {

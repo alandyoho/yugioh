@@ -225,11 +225,12 @@ export function effectsNow(card, zone, ctx) {
 // Which monsters an Equip Spell can go on ("Equip only to a Machine monster"); null when the app
 // can't read it.
 export function equipTargets(card, { mine, theirs }) {
-  const only = String(card.desc || '').match(/Equip only to (?:an? |1 )?(.+?)\./i);
+  const weak = String(card.desc || '').match(/Only a monster with an ATK of (\d+) points or less can be equipped/i);
+  const only = weak ? [null, `monster with ${weak[1]} or less ATK`] : String(card.desc || '').match(/(?:Equip only to|You can only equip this card to) (?:an? |1 )?(.+?)\./i);
   let side = 'mine', filter = { kind: 'monster' };
   if (only) {
     const words = only[1].replace(/ (you control|your opponent controls)$/i, (all, who) => { side = /opponent/i.test(who) ? 'theirs' : 'mine'; return ''; });
-    const which = parseWhich(`1 ${/monster$/i.test(words) || /^"/.test(words) ? words : `${words} monster`}`);
+    const which = parseWhich(`1 ${/monster$|^monster with/i.test(words) || /^"/.test(words) ? words : `${words} monster`}`);
     if (!which || !which.filter) return null;
     filter = which.filter;
   }

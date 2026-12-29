@@ -1,3 +1,4 @@
+import { simpleAttackProblems, simpleDirect, simpleBattle, kishidoSaves, prisonShields, noBattlePhaseBy } from './simple-rules.js';
 import { forcedTargetProblem, mustAttack } from './forced-attacks.js';
 export { mustAttack };
 import { countdownLabel } from './countdowns.js';
@@ -118,6 +119,12 @@ const WORDINGS = [
   // Fusion Sword Murasame Blade.
   ['indestructibleByEffects', /^While equipped to a monster, this card cannot be destroyed by card effects$/i, () => 'any'],
   ['indestructibleByBattleOnce', /^(?:Once per turn, this card cannot be destroyed by battle|The first time this card would be destroyed by battle each turn, it is not destroyed)$/i],
+  // Stardust Xiaolong.
+  ['indestructibleByBattleOnce', /^Once per turn, if this card would be destroyed by battle, it is not destroyed$/i],
+  // Number 54: Lion Heart.
+  ['echoBattleDamage', /^When you take battle damage from battles involving this card: Inflict damage to your opponent equal to the amount of battle damage you took$/i, () => 'always'],
+  // Red Screen.
+  ['opponentMonstersCannotAttack', /^Your opponent's monsters cannot declare attacks$/i],
   ['noNormalSummon', /^Cannot be Normal Summoned$/i],
   // Mystic Swordsman LV4: "Cannot be Normal Summoned (but can be Normal Set)."
   ['noNormalSummon', /^Cannot be Normal Summoned \(but can be Normal Set\)?$/i],
@@ -140,6 +147,7 @@ const WORDINGS = [
   ['noBattleDamageEither', /^Neither player takes any battle damage from attacks involving this attacking card$/i],
   ['foeNoBattleDamage', /^If this card attacks or is attacked, your opponent takes no battle damage$/i],
   // The Familiar-Possessed: piercing once Summoned by their own effect.
+  ['piercingIfOwn', /^If this card was Special Summoned by this effect and attacks a Defense Position monster, inflict piercing Battle Damage to your opponent$/i],
   ['piercingIfOwn', /^If this card Special Summoned by its own effect attacks a Defense Position monster, inflict piercing battle damage$/i],
   // Crystal Beast Amethyst Cat (its direct attack is its effect).
   ['directHalf', /^This card can attack your opponent directly, but when it uses this effect, any Battle Damage it inflicts to your opponent is halved$/i],
@@ -227,6 +235,8 @@ const WORDINGS = [
 // monster · { fieldHas } that card is face-up on the field · { youControl } you control that card
 // face-up · { opponentNoToons } your opponent controls no face-up Toon monster · { not: condition }.
 const CONDITIONS = [
+  // Cactus Bouncer: on either side.
+  [/^While another ([A-Z][a-z]+)(?:-Type)? monster is on the field, /, (m) => ({ raceElsewhere: m[1] })],
   [/^While you control a Token, /i, () => ({ token: true })],
   // Number 82: Heartlandraco: "While you control a face-up Spell, your opponent cannot target this card for attacks".
   [/^While you control a face-up (Spell|Trap)(?: Card)?, /i, (m) => ({ faceUpKind: m[1] })],
@@ -255,6 +265,8 @@ const CONDITIONS = [
 ];
 // Whole sentences with their own shape: [wording, kind, condition].
 const SPECIAL = [
+  // Number 54: Lion Heart.
+  [/^This face-up Attack Position card cannot be destroyed by battle$/i, 'indestructibleByBattle', () => ({ attack: true })],
   [/^Can attack your opponent directly, unless they control a Toon monster, in which case this card must target a Toon monster for its attacks$/i, 'canAttackDirectly', () => ({ opponentNoToons: true })],
   [/^While "([^"]+)" is on the field, this card is unaffected by Spell effects and cannot be targeted for attacks, but does not prevent your opponent from attacking you directly$/i, 'cannotBeAttacked', (m) => ({ fieldHas: m[1] })],
   [/^While "([^"]+)" is on the field, this card is unaffected by Spell effects and cannot be targeted for attacks, but does not prevent your opponent from attacking you directly$/i, 'unaffectedBy', (m) => ({ fieldHas: m[1] }), ['spell']],
@@ -299,6 +311,7 @@ function conditionText(when) {
   if (when.attack) return 'while it is in face-up Attack Position';
   if (when.anyMonster) return 'while you control a monster';
   if (when.levelAtLeast) return `while you control a Level ${when.levelAtLeast} or higher monster`;
+  if (when.raceElsewhere) return `while another ${when.raceElsewhere} monster is on the field`;
   if (when.fieldHas) return `while "${when.fieldHas}" is on the field`;
   if (when.youControl) return `while you control "${when.youControl}"`;
   if (when.opponentNoToons) return 'while your opponent controls no Toon monster';
@@ -425,6 +438,7 @@ function holds(when, card, ctx) {
   if (when.emptyColumn) { const i = ((own && own.m1) || []).findIndex((z) => { const c = cardIn(z); return c && c.exists && c.id === card.id; }); return i > 0 && !['m1', 'st'].some((row) => { const c = cardIn(((other && other[row]) || [])[6 - i]); return c && c.exists; }); }
   if (when.anyMonster) return monstersOf(own).length > 0;
   if (when.levelAtLeast) return monstersOf(own).some((c) => faceUp(c) && Number(c.levelNow ?? c.level) >= when.levelAtLeast);
+  if (when.raceElsewhere) return [own, other].some((b) => monstersOf(b).some((c) => faceUp(c) && c.id !== card.id && c.race === when.raceElsewhere));
   if (when.fieldHas) return [own, other].some((b) => faceUpCardsOf(b).some((c) => c.name === when.fieldHas));
   if (when.youControl) return faceUpCardsOf(own).some((c) => c.name === when.youControl);
   if (when.opponentNoToons) return !monstersOf(other).some((c) => faceUp(c) && isToon(c));
@@ -528,7 +542,7 @@ export function equipSavesFromBattle(monster, boards) {
 
 // Big Bang Shot, Fairy Meteor Crush, Thorn of Malice: "If the equipped monster attacks a Defense
 // Position monster, inflict piercing battle damage to your opponent." The face-up equip, or null.
-export const EQUIP_PIERCING = /(?:^|\.\s+)If the equipped monster attacks a Defense Position monster, inflict piercing (?:battle )?damage(?: to your opponent)?\b/i;
+export const EQUIP_PIERCING = /When the equipped "Gradius" attacks with an ATK that is higher than the DEF of a Defense Position monster, inflict the difference|(?:^|\.\s+)If the equipped monster attacks a Defense Position monster, inflict piercing (?:battle )?damage(?: to your opponent)?\b/i;
 export function equipGivesPiercing(monster, boards) {
   if (!monster) return null;
   for (const board of boards) {
@@ -633,6 +647,7 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
   }
   // Insect Barrier, The Dark Door, Vengeful Bog Spirit and the like (shared/lasting-rules.js):
   // a card already named above (Gravity Bind) isn't said twice.
+  problems.push(...simpleAttackProblems(attacker, { mine, theirs, target, attackerIndex, turn, duel }));
   for (const p of lastingAttackProblems(attacker, { mine, theirs, target, duel: duel || (turn != null ? { turn } : null) })) {
     const by = p.slice(0, p.indexOf(':'));
     if (!problems.some((q) => q.includes(by))) problems.push(p);
@@ -645,6 +660,7 @@ export const attacksDirectly = (attacker, ctx) => !!inPlay(attacker, ctx).canAtt
   // Drillago: "If the only cards your opponent controls are face-up monsters with 1600 or more ATK".
   || !!(ctx && ctx.other && attacker && !attacker.negated && /If the only cards your opponent controls are face-up monsters with 1600 or more ATK, this card can attack your opponent directly/i.test(attacker.desc || '')
     && !((ctx.other.st || []).map(cardIn).some((c) => c && c.exists)) && monstersOf(ctx.other).length > 0 && monstersOf(ctx.other).every((m) => !m.set && (Number(m.atk) || 0) >= 1600))
+  || simpleDirect(attacker, ctx || {})
   || !!(ctx && ctx.own && lastingDirect(attacker, [ctx.own, ctx.other]))
   // Dyson Sphere and the like: card.directTurn, the turn an effect let it attack directly.
   || !!(attacker && attacker.directTurn && (attacker.directTurn === true || !ctx || ctx.turn == null || attacker.directTurn === ctx.turn));
@@ -702,6 +718,7 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
         notes: [...(result.notes || []), `${by.name} destroys ${gone.set ? 'the face-down monster' : gone.name} before damage calculation.`] };
     }
   }
+  result = simpleBattle(result, attacker, target);
   const r = { ...result, notes: [...(result.notes || [])] };
   let a = inPlay(attacker, attackerBoard && { own: attackerBoard, other: defenderBoard, attacking: true });
   const t = target ? inPlay(target, defenderBoard && { own: defenderBoard, other: attackerBoard }) : {};
@@ -727,6 +744,7 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
     const own = side === 'target' ? defenderBoard : attackerBoard;
     const lasting = own && lastingProtection(card, [own, side === 'target' ? attackerBoard : defenderBoard]).noBattleDestroy;
     if (lasting) { r.notes.push(`${card.name} can't be destroyed by battle (${lasting}).`); return true; }
+    if (kishidoSaves(attacker, target, own)) { r.notes.push(`${card.name} isn't destroyed: the ATKs are equal (Kishido Spirit).`); return true; }
     const guard = typeGuard(card, side === 'target' ? defenderBoard : attackerBoard);
     if (guard) { r.notes.push(`${card.name} can't be destroyed by battle (${guard.name}).`); return true; }
     if (rules.indestructibleByBattleOnce && turn != null && card.battleSavedTurn !== turn) {
@@ -794,6 +812,8 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
       r.notes.push(shield === attacker ? `${attacker.name}: its controller takes no battle damage.` : `${shield.name}: no battle damage is taken.`);
     }
   }
+  if (r.damageToDefender && prisonShields(defenderBoard)) { r.damageToDefender = 0; r.notes.push('Clock Tower Prison: no battle damage is taken.'); }
+  if (r.damageToAttacker && prisonShields(attackerBoard)) { r.damageToAttacker = 0; r.notes.push('Clock Tower Prison: no battle damage is taken.'); }
   const holds = (board, card) => ((board && board.st) || []).map(cardIn).some((c) => c && c.exists && c.equipMonster && c.equippedTo && c.equippedTo.id === card.id);
   const echo = (card, rules, board, n) => (card && n > 0 && rules.echoBattleDamage && (rules.echoBattleDamage === 'always' || holds(board, card)) ? n : 0);
   const toAttacker = echo(target, t, defenderBoard, r.damageToDefender), toDefender = echo(attacker, a, attackerBoard, r.damageToAttacker);
@@ -822,6 +842,8 @@ export function phaseProblem(phase, duel, username, boards = []) {
   if (phase !== 'battle') return null;
   const lock = activeLocks(duel, username).find((l) => l.kind === 'noBattlePhase');
   if (lock) return `You activated ${lock.source} this turn, so you can't conduct your Battle Phase.`;
+  const line = noBattlePhaseBy(boards);
+  if (line) return line;
   const guard = boards[1] && faceUpCardsOf(boards[1]).find((c) => c.defensePosition && NO_BATTLE_IN_DEFENSE.test(c.desc || ''));
   return guard ? `${guard.name} is in Defense Position, so you can't conduct your Battle Phase.` : null;
 }
@@ -860,7 +882,7 @@ export function summonProblems(card, { how, from, boards = [], duel, username, o
       if (revived || offPath) problems.push(`${card.name} can only be Special Summoned ${way}, not from the ${{ graveyard: 'graveyard', banished: 'banished cards', hand: 'hand', deck: 'Deck' }[from]}.`);
     }
     if ((r.cannotSpecialSummonFrom || []).includes(from)) problems.push(`${card.name} can't be Special Summoned from the ${from === 'deck' ? 'Deck' : 'Graveyard'}.`);
-    const stopper = boards.flatMap(faceUpCardsOf).find((c) => restrictionsOf(c).neitherPlayerSpecialSummons);
+    const stopper = [[boards[0], boards[1]], [boards[1], boards[0]]].flatMap(([b, o]) => (b ? fieldCards(b, o, 'neitherPlayerSpecialSummons') : []))[0];
     if (stopper) problems.push(`${stopper.name} stops both players Special Summoning.`);
     const ruler = faceUpCardsOf(boards[1]).find((c) => restrictionsOf(c).opponentNoSpecialSummon);
     if (ruler) problems.push(`${ruler.name} stops you Special Summoning.`);
@@ -1066,7 +1088,7 @@ export function attacksAllowed(slot, { always = false, turn = null } = {}) {
   if (!card) return 1;
   // Daigusto Phoenix's target: twice this turn.
   // Evil HERO Infernal Gainer's target; Armed Samurai - Ben Kei (card.equipCount, top-rules.js).
-  if (card.twiceEachBattle) return 2;
+  if (card.twiceEachBattle || (card.twiceNow && !card.negated)) return 2;
   if (!card.negated && /For each Equip Card equipped to this card, it gains 1 additional attack/i.test(String(card.desc || ''))) return 1 + (Number(card.equipCount) || 0);
   if (turn && card.attackTwiceTurn === turn) return 1 + (card.attackExtra != null ? Number(card.attackExtra) || 0 : 1);
   // Chimeratech Overdragon: as many times as it had Fusion Materials.

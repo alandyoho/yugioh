@@ -19,6 +19,7 @@
 
 import { ALL_MUST, THEIRS_MUST, MUST_ATTACK_THIS } from '../shared/forced-attacks.js';
 import { hasTopRule, isTopRuleSentence } from '../shared/top-rules.js';
+import { hasSimpleRule, isSimpleRuleSentence } from '../shared/simple-rules.js';
 import { handlerOf } from '../shared/card-handlers/index.js';
 import { isStatRuleSentence, statRuleOf, battleRuleOf, isBattleRuleSentence } from '../shared/stat-rules.js';
 import { SUBSTITUTE_SENTENCES } from '../shared/substitutes.js';
@@ -106,7 +107,7 @@ const KINDS = [
 const kindsOf = (text) => KINDS.filter(([, re]) => re.test(text)).map(([k]) => k);
 // A sentence none of the kinds above names, for a card the app does nothing with, is still an
 // effect to carry out (Shield & Sword, Time Seal): list it so it shows up in the rankings.
-const NOT_AN_EFFECT = /^\(?This card is (?:always )?treated as|^\d+ (?:Level|\+|"|[A-Z])|^"[^"]+" \+ |^Equip only to|^Must (?:first )?be (?:Fusion|Synchro|Xyz|Ritual) Summoned\.?$/i;
+const NOT_AN_EFFECT = /^\(?This card is (?:always )?treated as|^\d+ (?:Level|\+|"|[A-Z])|^"[^"]+" \+ |^Equip only to|^You can only equip this card to|^Only a monster with an ATK of \d+ points or less can be equipped|^Must (?:first )?be (?:Fusion|Synchro|Xyz|Ritual) Summoned\.?$/i;
 // Limits and conditions the app checks from the text itself (usedAlready, boardNeeds, faceUpDefense), and
 // rulings in brackets: not something left to carry out.
 const BOILERPLATE = /^\(?(?:You can only (?:use|activate|gain|control|apply|Special Summon)\b|This (?:card|monster) must (?:be|remain)\b.*(?:activate|resolve)|You must (?:control|have)\b.*(?:activate|resolve)|This effect can only be (?:used|activated)|You can use (?:this|each) effect|Each effect\b.*once|Negated |.* must be (?:face-up )?(?:on the field|in your (?:GY|Graveyard)) to activate|FLIP: Apply these effects|Activate only if|This card can be used as a substitute|For a Synchro Summon, you can substitute|.* cannot be negated\.?$|Then shuffle|The effect of .* can only be used once per turn|\(?Flip (?:Effects|monsters' effects) are not activated|This card's name is treated as|A player can only)/i;
@@ -194,7 +195,7 @@ export function coverageOf(card) {
   if (counterRules(card).length) handled.push('Places its counters by itself');
   { const own = ownCounterRules(card); if (own.onActivate) handled.push('Gets its counters when activated'); if (own.destroyWhenEmpty) handled.push('Is destroyed when its last counter is removed'); if (counterLimitRule(card)) handled.push('Is destroyed, with damage, when its counters reach the limit'); }
   if (lpRules(card).length) handled.push('Changes Life Points by itself');
-  if (hasTopRule(card)) handled.push('Its own rule is carried out by the duel');
+  if (hasTopRule(card) || hasSimpleRule(card)) handled.push('Its own rule is carried out by the duel');
   // A Ritual Monster with nothing but its Ritual Summon (Black Luster Soldier, Hungry Burger).
   if (isRitualMonster(card)) handled.push('Its Ritual Summon is carried out by the duel screen');
   if (upkeepOf(card)) handled.push('Asks for its Standby Phase payment by itself');
@@ -328,7 +329,7 @@ export function coverageOf(card) {
     // Rules of single cards the server carries out (shared/top-rules.js), and what the duel screen and the
     // checks do for a sentence: Berserk Gorilla leaving the Battle Phase, 7 Completed's choice as it is
     // equipped, the Traptrix and "Hole" Traps, Steam the Cloak's Synchro materials (its handler).
-    if (isTopRuleSentence(card, s)) return true;
+    if (isTopRuleSentence(card, s) || isSimpleRuleSentence(card, s)) return true;
     // Read elsewhere by what they say: responses (activation-responses.js monstersOnlyAnswer, unanswerable), the
     // Tribute Summon (src/utils/tribute.js, lasting-rules.js fewerTributes), attacks (restrictions.js), targeting
     // (card-actions.js candidates), upkeep (upkeep.js), position locks (rules.js), the Spirits' return.
@@ -460,7 +461,7 @@ export function coverageOf(card) {
   if (card.race === 'Ritual' && /Spell/.test(card.type || '') && parts.some((p) => RITUAL_USE.test(p))) handled.push('Ritual Summon: the duel screen asks for the Tributes it names');
   const rest = handled.length && !response ? parts.filter((s, i) => !covered(s, i)) : [];
   // Material lines ("2 Level 4 monsters") and summoning conditions aren't effects to carry out.
-  const leftover = rest.filter((s) => leftOver(s) && !/^\d+ (?:Level|\+|"|[A-Z])/.test(s) && !/^Equip only to/i.test(s) && !/^Must (?:first )?be (?:Fusion|Synchro|Xyz|Ritual) Summoned\.?$/i.test(s));
+  const leftover = rest.filter((s) => leftOver(s) && !/^\d+ (?:Level|\+|"|[A-Z])/.test(s) && !/^(?:Equip only to|You can only equip this card to|Only a monster with an ATK of \d+ points or less can be equipped)/i.test(s) && !/^Must (?:first )?be (?:Fusion|Synchro|Xyz|Ritual) Summoned\.?$/i.test(s));
   // What's left of a sentence the app carries out (", but banish it during the End Phase").
   for (const effect of actions.effects) if (effect.note && !NAME_LOCK.test(effect.note)) leftover.push(kindsOf(effect.note).length ? effect.note : `⟨condition⟩ ${effect.note}`);
 

@@ -50,7 +50,9 @@ export function activeLocks(room) {
   }
   // Trap Stun: "Negate all other Trap effects on the field this turn" (duel.locks).
   const stun = ((room && room.duel && room.duel.locks) || []).find((l) => l && l.kind === 'trapStun' && l.turn === room.duel.turn);
-  if (stun) found.push({ card: { name: 'Trap Stun' }, row: null, board: null, lock: { name: 'Trap Stun', id: null, board: null, zone: 'st', negates: 'traps' } });
+  // (Triangle Ecstasy Spark: only the locked player's, stun.oneSide.)
+  const from = stun && stun.oneSide ? (stun.by === room.host ? 'guestBoard' : 'hostBoard') : null;
+  if (stun) found.push({ card: { name: stun.source || 'Trap Stun' }, row: null, board: from, lock: { name: stun.source || 'Trap Stun', id: null, board: from, zone: 'st', negates: 'traps', ...(from ? { side: 'opponent' } : {}) } });
   // Mystic Probe, Metal Detector, World Suppression: such cards for the rest of this turn (subs: the
   // kinds of Spell or Trap, card.race).
   for (const l of ((room && room.duel && room.duel.locks) || [])) {
@@ -77,7 +79,7 @@ export function lockedOut(room, card) {
   // Xing Zhen Hu: the 2 Set cards it chose.
   if (card.xingBy && card.set && BOARDS.some((b) => ((room && room[b] && room[b].st) || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && c.name === 'Xing Zhen Hu'))) return "Xing Zhen Hu: this Set card can't be activated.";
   const kind = /Trap/.test(card.type || '') ? 'traps' : 'spells';
-  const l = activeLocks(room).find((x) => x.negates === kind && x.id !== card.id && !(x.subs && !x.subs.includes(card.race)));
+  const l = activeLocks(room).find((x) => x.negates === kind && x.side !== 'opponent' && x.id !== card.id && !(x.subs && !x.subs.includes(card.race)));
   if (!l) return null;
   const what = kind === 'traps' ? 'Trap Cards' : 'Spell Cards';
   return l.blocks ? `${what} can't be activated while ${l.name} is on the field.` : `${l.name} negates ${what}, so it would do nothing.`;

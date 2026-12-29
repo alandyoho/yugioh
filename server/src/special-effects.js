@@ -68,7 +68,11 @@ function millTheirs({ room, theirs, username, request }) {
 }
 // "Your opponent draws 1 card" (Destiny HERO - Defender, The Bistro Butcher), "each player draws":
 // request { name, id, draw: n }, checked like millTheirs.
-const DRAW_THEIRS = /\b(?:your opponent|each player|both players) draws? (\d+|an?|one|two|three) cards?/gi;
+// (Heavy Slump: "They shuffle their entire hand into the Deck, then draw 2 cards".)
+// (Psi-Impulse: "Then, they draw 3 cards"; Kuraz: "each player can draw 1 card for each of the cards they controlled".)
+export const DRAW_THEIRS = /\b(?:your opponent|each player|both players|they|they shuffle their entire hand into the Deck, then)(?: can)? draws? (\d+|an?|one|two|three) cards?( for each)?/gi;
+// The most cards this text lets the other player draw ("for each": as many as 5 times that).
+export const drawsAllowed = (desc) => Math.max(0, ...[...String(desc || '').matchAll(DRAW_THEIRS)].map((m) => (DRAW_WORDS[m[1].toLowerCase()] || Number(m[1])) * (m[2] ? 5 : 1)));
 const DRAW_WORDS = { a: 1, an: 1, one: 1, two: 2, three: 3 };
 function drawTheirs({ room, theirs, username, request }) {
   const meBoard = room.host === username ? 'hostBoard' : 'guestBoard';
@@ -78,7 +82,7 @@ function drawTheirs({ room, theirs, username, request }) {
   const mineNow = [...(b.m1 || []), ...(b.st || [])].map(on).filter(Boolean).concat(b.graveyard || [], b.banishedZone || [], b.hand || []);
   const source = mineNow.find((c) => c && c.id === request.id && c.name === request.name && (!c.user || c.user === username));
   if (!source) throw new DeckError(409, `${request.name} isn't yours on the field, in your hand, in the graveyard or banished.`);
-  const most = Math.max(0, ...[...String(source.desc || '').matchAll(DRAW_THEIRS)].map((m) => DRAW_WORDS[m[1].toLowerCase()] || Number(m[1])));
+  const most = drawsAllowed(source.desc);
   const n = Math.floor(Number(request.draw));
   if (!most || !(n >= 1) || n > most) throw new DeckError(400, `${request.name} doesn't let your opponent draw that many cards.`);
   if (!theirs) throw new DeckError(409, "Your opponent's Deck isn't ready yet.");
