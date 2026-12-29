@@ -185,7 +185,7 @@ export function coverageOf(card) {
       const rest = parseActions({ ...card, id: `neg:${card.id}`, desc: others.join(' ') });
       const done = rest.effects.map((e) => `Carries out: ${e.steps.map(describeStep).join('; ')}`);
       // Ryu Senshi: its shield from Spells, and how it's Fusion Summoned, are checked elsewhere.
-      const over = rest.left.filter((t) => !(isOwnRestriction(card, t) || isStatRuleSentence(card, t) || SHIELD_SENTENCE.test(t) || BOILERPLATE.test(t.trim()) || /^A Fusion Summon of this card can only be done with the above Fusion Materials/i.test(t) || /^This card must be face-up on the field to activate/i.test(t)));
+      const over = rest.left.filter((t) => !(upkeepOf({ ...card, id: `up:${card.id}`, desc: t }) || isOwnRestriction(card, t) || isStatRuleSentence(card, t) || SHIELD_SENTENCE.test(t) || BOILERPLATE.test(t.trim()) || /^A Fusion Summon of this card can only be done with the above Fusion Materials/i.test(t) || /^This card must be face-up on the field to activate/i.test(t)));
       return { ...base, status: over.length ? 'partly' : 'applied', handled: [...read, ...done], left: over, leftText: over, reason: '' };
     }
   }
