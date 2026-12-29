@@ -37,7 +37,8 @@ export function handTrapLock(card, { duel, me, them }) {
 // The hand trap to offer its player for what the opponent just did, or null: Droll & Lock Bird once they
 // add a card from their Deck to their hand, Maxx "C" once they Special Summon (it draws for the ones after).
 const ANSWERS = { 'Droll & Lock Bird': 'deckAdds', 'Maxx "C"': 'specialEvents' };
-export function handTrapOffer({ before, room, board, me, them }) {
+// declined: the Special Summons there were when its player passed on chaining it, so that Summon isn't asked about twice.
+export function handTrapOffer({ before, room, board, me, them, declined }) {
   const duel = room && room.duel, was = before && before.duel;
   if (!duel || !was || was.startedAt !== duel.startedAt) return null;
   return (((room[board] || {}).hand) || []).find((c) => {
@@ -45,6 +46,7 @@ export function handTrapOffer({ before, room, board, me, them }) {
     // One "Maxx "C"" a turn, also when its effect was negated.
     if (!what || (duel.used || []).some((u) => u && u.by === me && u.turn === duel.turn && u.key === `${c.name}#activate`)) return false;
     const earlier = was.turn === duel.turn ? didOf(was, them)[what] || 0 : 0;
+    if (c.name === 'Maxx "C"' && declined && declined.turn === duel.turn && (didOf(duel, them)[what] || 0) === declined.seen + 1) return false;
     return (didOf(duel, them)[what] || 0) > earlier && !handTrapProblem(c, { duel, me, them });
   }) || null;
 }

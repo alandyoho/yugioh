@@ -136,6 +136,44 @@ test('Thunder King Rai-Oh: no searches while face-up, and it answers exactly 1 S
   assert.equal(findSummonResponses({ board: r.guestBoard, duel: r.duel, pending: two, room: r }).length, 0);
 });
 
+test('Maxx "C" chained to an effect that Special Summons draws for that Summon', async () => {
+  const { findActivationResponses, payResponse, linkFor, applyChainRule } = await import('../shared/activation-responses.js');
+  const { maxxDraws, handTrapOffer } = await import('../shared/hand-traps.js');
+  const maxx = { id: 23434538, uid: 'maxx', name: 'Maxx "C"', type: 'Effect Monster', race: 'Insect', desc: '' };
+  const spell = (name, desc) => ({ id: name, uid: name, name, type: 'Spell Card', race: 'Normal', desc, exists: true, user: 'kaiba' });
+  const doom = spell('Silent Doom', 'Target 1 Normal Monster in your GY; Special Summon it in Defense Position.');
+  const cells = (n, c) => Array.from({ length: n }, (_, i) => (i === 1 && c) || { card: { exists: false } });
+  const make = (card, zone, duel = {}, pend = {}) => ({ host: 'yugi', opponent: 'kaiba',
+    hostBoard: { m1: cells(6), st: cells(7), hand: [maxx], graveyard: [], banishedZone: [], lifePoints: 8000 },
+    guestBoard: { m1: cells(6), st: cells(7, zone === 'spelltraps' && card), hand: zone === 'hand' ? [card] : [], graveyard: [], banishedZone: [], lifePoints: 8000 },
+    duel: { startedAt: 1, turn: 5, turnPlayer: 'kaiba', phase: 'main1', did: { turn: 5, kaiba: { specialEvents: 1 } }, ...duel,
+      pendingActivation: { by: 'kaiba', board: 'guestBoard', kind: /Monster/.test(card.type) ? 'monster' : 'spell', name: card.name, id: card.id, uid: card.uid, zone, index: 1, at: 10, turn: 5, ...pend } } });
+  const options = (r) => findActivationResponses({ board: r.hostBoard, duel: r.duel, pending: r.duel.pendingActivation, room: r });
+  const frog = { id: 9126351, uid: 'frog', name: 'Swap Frog', type: 'Effect Monster', race: 'Aqua', desc: 'You can Special Summon this card (from your hand) by discarding 1 other WATER monster.' };
+  assert.deepEqual([
+    options(make(doom, 'spelltraps')).length,
+    options(make(spell('Pot of Greed', 'Draw 2 cards.'), 'spelltraps')).length,
+    options(make(frog, 'hand')).length,
+    options(make(doom, 'spelltraps', { locks: [{ by: 'yugi', turn: 5, kind: 'maxx', seen: 0 }] })).length,
+    options(make(doom, 'spelltraps', { used: [{ by: 'yugi', turn: 5, key: 'Maxx "C"#activate' }] })).length,
+    options(make(doom, 'spelltraps', {}, { summons: false })).length,
+  ], [1, 0, 0, 0, 0, 0]);
+  const r = make(doom, 'spelltraps'), [option] = options(r), p = r.duel.pendingActivation;
+  const link = linkFor({ option, by: 'yugi', board: 'hostBoard', turn: 5, under: p });
+  const done = applyChainRule(r, { ...r, hostBoard: payResponse({ option, responder: r.hostBoard, turn: 5 }), duel: { ...r.duel, pendingActivation: link } });
+  assert.equal(done.duel.pendingActivation, null);
+  assert.equal(done.duel.activationAnswer.negated, false, 'Silent Doom goes ahead');
+  assert.deepEqual([done.hostBoard.hand.length, done.hostBoard.graveyard[0].name, done.guestBoard.st[1].name], [0, 'Maxx "C"', 'Silent Doom']);
+  assert.deepEqual(done.duel.used.map((u) => u.key), ['Maxx "C"#activate']);
+  assert.equal(maxxDraws({ duel: done.duel, me: 'yugi', them: 'kaiba' }), null, 'not for the earlier Summon');
+  const summoned = { ...done.duel, did: { turn: 5, kaiba: { specialEvents: 2 } } };
+  assert.equal(maxxDraws({ duel: summoned, me: 'yugi', them: 'kaiba' }).n, 1);
+  // Passing on the Chain: that Summon isn't asked about again, the next one is.
+  const after = (n) => ({ hostBoard: { hand: [maxx] }, duel: { startedAt: 1, turn: 5, did: { turn: 5, kaiba: { specialEvents: n } } } });
+  const ask = (n) => !!handTrapOffer({ before: after(n - 1), room: after(n), board: 'hostBoard', me: 'yugi', them: 'kaiba', declined: { turn: 5, seen: 1 } });
+  assert.deepEqual([ask(2), ask(3)], [false, true]);
+});
+
 test('Maxx "C" is offered when the opponent Special Summons, and not again once used', async () => {
   const { handTrapOffer } = await import('../shared/hand-traps.js');
   const maxx = { id: 23434538, name: 'Maxx "C"' }, droll = { id: 94145021, name: 'Droll & Lock Bird' };
