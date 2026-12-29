@@ -1,12 +1,13 @@
 // The next thousand cards: the rules and conditions they added.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { boardNeedsProblem, ownNeedsProblem, withCount } from '../shared/card-actions.js';
+import { boardNeedsProblem, ownNeedsProblem, withCount, applyStep, describeStep } from '../shared/card-actions.js';
 import { stepProblems } from '../shared/step-shapes.js';
 import { HANDLERS } from '../shared/card-handlers/index.js';
-import { battleNegator } from '../shared/triggers.js';
+import { battleNegator, findTriggers } from '../shared/triggers.js';
 import { canBeTargeted } from '../shared/restrictions.js';
 import { simpleAttackProblems, simpleDirect } from '../shared/simple-rules.js';
+import { currentStats } from '../shared/stats.js';
 import { findSummonResponses } from '../shared/summon-responses.js';
 
 let nextId = 1;
@@ -88,4 +89,28 @@ test('whose effects are negated when destroyed by battle', () => {
   assert.deepEqual([by(fiend, [], dead), by(fiend, [], plain)], [true, false]);
   assert.deepEqual([by(saurus, [], dead), by(saurus, [mon('Rock', 1, 1, { attribute: 'EARTH' })], dead)], [false, true]);
   assert.deepEqual([by(wolf, [], flip), by(wolf, [mon('Imp', 1, 1, { race: 'Fiend' })], flip), by(wolf, [mon('Imp', 1, 1, { race: 'Fiend' })], dead)], [false, true, false]);
+});
+
+test('Amazoness Heirloom answers an attack by the monster it is equipped to, if the target is still there', () => {
+  const paladin = mon('Amazoness Paladin', 1700), other = { ...paladin, uid: 'second copy' }, foe = mon('Wall', 0, 3000, { user: 'kaiba' });
+  const heirloom = { ...spell('Amazoness Heirloom'), race: 'Equip', desc: 'After damage calculation, if the equipped monster attacks a monster: Destroy the attacked monster.', equippedTo: { board: 'hostBoard', index: 1, id: paladin.id, uid: paladin.uid } };
+  const found = (attacker, after = board({ m: [foe] })) => {
+    const mine = board({ m: [paladin, other], s: [heirloom] });
+    const attack = { by: 'yugi', attackerId: attacker.id, attackerUid: attacker.uid, targetId: foe.id, targetUid: foe.uid, attackerIndex: 1, targetIndex: 1 };
+    const room = (guestBoard, duel) => ({ host: 'yugi', opponent: 'kaiba', hostBoard: mine, guestBoard, duel: { turn: 3, phase: 'battle', turnPlayer: 'yugi', ...duel } });
+    return findTriggers(room(board({ m: [foe] }), { pendingAttack: attack }), room(after, { pendingAttack: null }), { me: 'yugi', board: 'hostBoard' }).filter((t) => t.effect.trigger === 'equippedBattled').length;
+  };
+  assert.deepEqual([found(paladin), found(other), found(paladin, board({ graveyard: [foe] }))], [1, 0, 0]);
+});
+
+test("Kasha's ATK is 1000 for each face-up Zombie it shuffled away", () => {
+  const kasha = mon('Kasha', -1, 1000), zombie = (more) => ({ card: mon('Zombie', 1, 1, { race: 'Zombie', ...more }), side: 'mine', zone: 'monsters' });
+  const step = withCount(HANDLERS.Kasha.effects[0].steps[1], board({ m: [kasha] }), [zombie(), zombie({ set: true }), zombie(), { card: mon('Knight'), side: 'theirs', zone: 'monsters' }]);
+  const r = applyStep({ mine: board({ m: [kasha] }), theirs: board(), step, picks: [], me: 'yugi', opponent: 'kaiba', turn: 3, self: { card: kasha, id: kasha.id, side: 'mine', zone: 'monsters', index: 1 } });
+  assert.equal(currentStats({ hostBoard: r.mine, guestBoard: r.theirs }, 'hostBoard', 1).atk, 2000);
+});
+
+test('no card is called "undefined" in a prompt', () => {
+  assert.match(describeStep({ do: 'counter', n: 1, pick: { from: ['monsters'], side: 'mine', filter: {}, n: 1 } }), /1 monster/);
+  assert.match(describeStep({ do: 'move', to: 'hand', pick: { from: ['deck'], side: 'mine', filter: { names: ['Gather Your Mind'] }, n: 1 } }), /"Gather Your Mind" card/);
 });

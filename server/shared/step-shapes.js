@@ -205,6 +205,7 @@ const VALUES = {
   race: [...ALL_TYPES, 'Divine-Beast', 'Equip', 'Field', 'Continuous', 'Quick-Play', 'Ritual', 'Counter', 'Normal', DECLARED],
   attribute: [...ALL_ATTRIBUTES, 'DIVINE', DECLARED],
 };
+const POSITION_TO = ['set', 'attack', 'defense', 'other', 'flip'];
 const MOVE_TO = ['field', 'spelltraps', 'hand', 'graveyard', 'banished', 'deck'];
 
 const typeOf = (v) => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v);
@@ -233,6 +234,11 @@ function pickProblems(pick, path) {
   ];
 }
 
+// What an effect may wait for: the moments triggers.js finds. A name that isn't one would never happen.
+export const TRIGGERS = ['anyBattleDamage', 'attackDeclared', 'attackTargeted', 'attackedFaceDown', 'attacks', 'banished', 'battleDamage', 'battleKill', 'battled',
+  'damageCalc', 'damageStep', 'equippedBattled', 'equippedKill', 'flip', 'graveyard', 'otherDestroyed', 'otherSummoned', 'phase', 'summoned', 'tookDamage', 'tributed'];
+export const triggerProblems = (effect) => (effect && effect.trigger ? oneOf(effect.trigger, TRIGGERS, 'trigger') : []);
+
 export function stepProblems(step, path = (step && step.do) || 'step') {
   if (!step || typeof step !== 'object') return [`${path}: not a step`];
   if (!Object.prototype.hasOwnProperty.call(STEPS, step.do)) return [`unknown step "${step.do}"`];
@@ -240,6 +246,7 @@ export function stepProblems(step, path = (step && step.do) || 'step') {
   return [
     ...check(rest, { ...COMMON, ...STEPS[kind] }, path),
     ...(kind === 'move' ? oneOf(step.to, MOVE_TO, `${path}.to`) : []),
+    ...(kind === 'position' ? oneOf(step.to, POSITION_TO, `${path}.to`) : []),
     ...(step.pick ? pickProblems(step.pick, `${path}.pick`) : []),
     ...(step.step ? stepProblems(step.step, `${path}.${step.step.do}`) : []),
   ];

@@ -3593,7 +3593,8 @@ function describeWhich(pick) {
   if (f.names) words.push(f.names.map((n) => `"${n}"`).join(' or '));
   if (f.nameOrMaterial) words.push(`"${f.nameOrMaterial}" (or a Fusion Monster that lists it)`);
   if (f.sub) words.push(f.sub);
-  const noun = { monster: 'monster', spell: 'Spell', trap: 'Trap', spelltrap: 'Spell/Trap', card: 'card' }[f.kind];
+  // No kind given ("1 of your other cards"): a monster if it's only picked from Monster Zones.
+  const noun = { monster: 'monster', spell: 'Spell', trap: 'Trap', spelltrap: 'Spell/Trap', card: 'card' }[f.kind] || ((pick.from || []).length && pick.from.every((z) => z === 'monsters') ? 'monster' : 'card');
   const n = pick.all ? 'all' : pick.n === MOVED_N ? (pick.upTo ? 'up to that many' : 'that many') : pick.upTo && pick.n >= 99 ? 'any number of' : pick.upTo ? `up to ${pick.n}` : String(pick.n);
   let s = `${n} ${words.join(' ')}${words.length ? ' ' : ''}${pick.all || pick.n !== 1 ? `${noun}s` : noun}`;
   if (f.normalSummonable) s += ' that can be Normal Summoned/Set';
@@ -4851,6 +4852,8 @@ function pickNow(step, { mine, theirs, self, lastPicks }) {
   for (const k of PICK_NOW) delete p[k];
   return { ...step, pick: { ...p, filter: { ...p.filter, ...extra } } };
 }
+// How many of the cards the step before moved fit; "face-up" is how they were then (Kasha).
+const countMoved = (picks, filter) => picks.filter((p) => p && p.card && matchesFilter(p.card, filter) && !(filter && filter.faceUp && p.card.set)).length;
 export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = null, { theirs = null, self = null, turn = null } = {}) {
   // The cards this effect is about, just drawn or added to a hand (moments.js: self.gained).
   // Life Stream Dragon: "make your LP become 4000".
@@ -4881,7 +4884,7 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
     step = { ...step, pick: { ...step.pick, atkOfPlants: undefined, filter: { ...step.pick.filter, atkMin: total, atkMax: total } } };
   }
   // Garoth: "draw 1 card for each "Lightsworn" monster sent": among the cards the step before moved.
-  if (step && step.do === 'draw' && step.perLast) step = { ...step, perLast: undefined, movedCount: true, n: step.n * lastPicks.filter((p) => p && p.card && matchesFilter(p.card, step.perLast.filter)).length };
+  if (step && step.do === 'draw' && step.perLast) step = { ...step, perLast: undefined, movedCount: true, n: step.n * countMoved(lastPicks, step.perLast.filter) };
   // Where Arf Thou?: the name of the card just added.
   if (step && step.do === 'atEnd' && step.kind === 'normalSummonOr') { const before = lastPicks[0] && lastPicks[0].card; step = { ...step, name: before ? before.name : null }; }
   if (step && step.pick && PICK_NOW.some((k) => step.pick[k] !== undefined)) step = pickNow(step, { mine, theirs, self, lastPicks, lastMoved });
@@ -4898,7 +4901,7 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   // Stygian Street Patrol: "equal to the Level of that monster x 100"; Black-Winged Dragon: "700 for each
   // Counter you removed", as far as its ATK went.
   // Destruction of Destiny: "1000 damage for each Spell or Trap Card sent to the Graveyard this way".
-  if (step && step.do === 'lp' && step.perLast) step = { ...step, perLast: undefined, amount: step.amount * lastPicks.filter((p) => p && p.card && matchesFilter(p.card, step.perLast.filter)).length };
+  if (step && step.do === 'lp' && step.perLast) step = { ...step, perLast: undefined, amount: step.amount * countMoved(lastPicks, step.perLast.filter) };
   if (step && step.do === 'lp' && step.levelTimes) { const c = lastPicks[0] && lastPicks[0].card; step = { ...step, levelTimes: undefined, amount: step.levelTimes * (Number(c && (c.levelWas ?? c.level)) || 0) }; }
   if (step && step.do === 'lp' && step.lostAtk) { const to = lastPicks[0], m = to && liveMonsters(mine, theirs).find((x) => x.side === to.side && x.index === to.index); step = { ...step, lostAtk: undefined, amount: -Math.min(m ? m.atk : 0, step.lostAtk * (Number(lastMoved) || 0)) }; }
   if (step && step.pick && step.pick.filter && step.pick.filter.battledNow === true && turn != null) step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, battledNow: turn } } };
@@ -5095,7 +5098,7 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   // "for each "Bujin" card sent by this effect" (step.perLast: { filter }), "if any "Lightsworn" monsters
   // were sent" (step.perLast.any): among the cards the step before moved.
   if (step && step.do === 'stats' && step.perLast) {
-    const hits = lastPicks.filter((p) => p && p.card && matchesFilter(p.card, step.perLast.filter)).length;
+    const hits = countMoved(lastPicks, step.perLast.filter);
     const k = step.perLast.any ? Math.min(1, hits) : hits;
     step = { ...step, perLast: undefined, atk: (step.atk || 0) * k, def: (step.def || 0) * k };
   }

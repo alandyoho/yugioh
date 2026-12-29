@@ -473,6 +473,15 @@ export function findTriggers(before, after, { me, board }) {
           && (!e.foeHigherAtk || (foe && Number(foe.atk) > Number(card.atk))));
     }
   }
+  // Amazoness Heirloom: the monster this card is equipped to attacked a monster.
+  if (finished && finished.targetId != null) {
+    (now.st || []).forEach((slot, i) => {
+      const card = on(slot);
+      if (!card || !card.exists || card.set || card.negated || !mine(card) || !card.equippedTo || !isIt(card.equippedTo, finished.attackerId)) return;
+      const at = locate(after, finished.targetId, board, other);
+      if (at && at.zone === 'monsters') add(card, 'equippedBattled', { zone: 'spelltraps', index: i, battled: { side: at.side, zone: at.zone, index: at.index, id: finished.targetId } }, 'saw the monster it is equipped to attack a monster');
+    });
+  }
   // Inflicted battle damage: your attack finished and your opponent's LP went down. A direct
   // attack has no target.
   if (attack && attack.by === me && !after.duel.pendingAttack) {
