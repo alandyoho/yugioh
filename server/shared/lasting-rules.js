@@ -117,7 +117,7 @@ const READERS = [
   // Prickle Fairy: "Your opponent cannot attack Insect monsters"; Amazoness Tiger: "Your opponent
   // cannot attack any face-up "Amazoness" monsters, except this one": the controller's monsters of
   // that kind can't be attacked (noAttackTarget).
-  [/^(?:Monsters your opponent controls cannot target|Your opponent cannot attack|Your opponent cannot target) (?:any )?(.+? monsters)(?:,? except (this one|this card))?(?: for attacks)?$/i, (m) => {
+  [/^(?:Monsters your opponent controls cannot target|Your opponent cannot attack|Your opponent cannot target) (?:any )?(.+? monsters(?: you control)?)(?:,? except (this one|this card))?(?: for attacks)?$/i, (m) => {
     const s = subject(m[1]); return s && { kind: 'noAttackTarget', ...s, who: 'own', ...(m[2] ? { filter: { ...s.filter, other: true } } : {}) };
   }],
   [/^Each player must pay (\d+) (?:Life Points|LP) to declare an attack$/i, (m) => ({ kind: 'attackCost', who: 'both', lp: Number(m[1]) })],

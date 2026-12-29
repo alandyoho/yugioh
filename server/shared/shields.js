@@ -1,0 +1,259 @@
+// Protections written on one or two cards each: what keeps a card from being destroyed, and what goes
+// in its place. The battle rules (restrictions.js) and the destroy steps (card-actions.js) ask here;
+// nothing here asks a player.
+//
+//   shieldFor(card, x)       why it isn't destroyed ({ by, once }), or null
+//   noDamageBattle(...)      the card that keeps a battle from doing damage (Dragon Shield), or null
+//   swapFor(boards, ...)     what is paid instead of it being destroyed ({ ops, line }), or null
+//   applySwap(boards, ...)   carries that out
+//   markSaved(card, turn)    the card, with one more save counted this turn
+//   isShieldSentence(card, sentence)  for the coverage report
+import { matchesFilter } from './card-actions.js';
+import { currentStats } from './stats.js';
+
+const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
+const here = (c) => !!(c && c.exists);
+const up = (c) => here(c) && !c.set && !c.negated;
+const rowOf = (b, row) => ((b && b[row]) || []).map(cardIn);
+const monstersOf = (b) => rowOf(b, 'm1').filter(here);
+const upOf = (b) => [...rowOf(b, 'm1'), ...rowOf(b, 'st')].filter(up);
+const isMonster = (c) => /Monster/.test((c && c.type) || '');
+const isSpellTrap = (c) => !!c && /Spell|Trap/.test(c.type || '') && !isMonster(c);
+const has = (c, part) => matchesFilter(c, { named: part });
+const isToken = (c) => !!c && (c.isToken || /Token/.test(c.type || ''));
+const isXyz = (c) => /xyz/i.test(`${(c && c.frameType) || ''} ${(c && c.type) || ''}`);
+const atkOf = (c) => Number(c && c.atk) || 0;
+
+// How many times it was saved this turn, and the card with one more.
+const saves = (card, turn) => (card && card.saves && card.saves.turn === turn ? card.saves.n : 0);
+export const markSaved = (card, turn) => ({ ...card, battleSavedTurn: turn, saves: { turn, n: saves(card, turn) + 1 } });
+
+// ---- not destroyed ----
+//   x: { cause: 'battle' | 'effect', zone, own, other, turn, by (the card destroying it), byOpponent,
+//        targeted, attacking, foe }. A rule returns true, 'once' (it counts as a use) or false.
+const times = (n) => (c, x) => (saves(c, x.turn) < n ? 'once' : false);
+const battle = (x) => x.cause === 'battle';
+const effect = (x) => x.cause === 'effect';
+const both = () => true;
+// On the card itself.
+const SELF = {
+  'Clock Resonator': (c, x) => c.defensePosition && times(1)(c, x),
+  "Battlin' Boxer Headgeared": (c, x) => battle(x) && !c.defensePosition && times(1)(c, x),
+  'Shield Wing': (c, x) => battle(x) && times(2)(c, x),
+  'Evil HERO Infernal Sniper': (c, x) => effect(x) && isSpellTrap(x.by) && /Spell/.test(x.by.type),
+  'Different Dimension Dragon': (c, x) => effect(x) && isSpellTrap(x.by) && !x.targeted,
+  'Abyssal Kingshark': (c, x) => effect(x) && !x.targeted && times(1)(c, x),
+  'Reborn Zombie': (c, x) => battle(x) && !c.defensePosition && !((x.own && x.own.hand) || []).filter(Boolean).length,
+  'Worm Xex': (c, x) => battle(x) && upOf(x.own).some((y) => y.name === 'Worm Yagan'),
+  'Asmo Token': (c, x) => effect(x),
+  'Deus Token': (c, x) => battle(x),
+};
+// On the monster this card is equipped to, or tied to.
+const HOST = {
+  'Noble Arms of Destiny': times(1),
+  'Dragon Shield': both,
+  'Heart of Clear Water': (c, x) => battle(x) || !!x.targeted,
+  'Amazoness Heirloom': (c, x) => battle(x) && times(1)(c, x),
+  Gagagashield: times(2),
+  'Silver Wing': (c, x) => battle(x) && times(2)(c, x),
+  "Gladiator Beast's Battle Manica": (c, x) => battle(x),
+  'Ninjitsu Art of Decoy': (c, x) => battle(x),
+  'Safe Zone': (c, x) => battle(x) || !!x.byOpponent,
+};
+// Each turn, only the first monster of a kind.
+const first = (x, test) => (monstersOf(x.own).some((c) => test(c) && saves(c, x.turn)) ? false : 'once');
+const forest = (c) => ['Beast', 'Beast-Warrior', 'Plant'].includes(c.race);
+// On cards of the same player's field: (card, x, the card with the rule).
+const AURA = {
+  'Blackwing - Silverwind the Ascendant': (c, x) => battle(x) && !x.attacking && has(c, 'Blackwing') && first(x, (y) => has(y, 'Blackwing')),
+  'Spiritual Forest': (c, x) => battle(x) && forest(c) && first(x, forest),
+  'Pandemonium Watchbear': (c, x) => effect(x) && !!x.byOpponent && c.name === 'Pandemonium',
+  'Jade Knight': (c, x, s) => effect(x) && isSpellTrap(x.by) && /Trap/.test(x.by.type) && !s.defensePosition && isMonster(c) && c.race === 'Machine' && atkOf(c) <= 1200,
+  'ZW - Lightning Blade': (c, x, s) => effect(x) && !!x.byOpponent && !!s.equippedTo && has(c, 'ZW -'),
+  'Brotherhood of the Fire Fist - Raven': (c, x) => effect(x) && !!x.byOpponent && isSpellTrap(c) && has(c, 'Fire Formation'),
+  'White Dragon Ninja': (c, x) => effect(x) && x.zone === 'spelltraps',
+  'Dai-sojo of the Ice Barrier': (c, x) => effect(x) && isSpellTrap(x.by) && isMonster(c) && has(c, 'Ice Barrier'),
+  'Mecha Phantom Beast Concoruda': (c) => isToken(c),
+  'Morphtronic Boarden': (c, x, s) => battle(x) && !!s.defensePosition && s !== c && s.id !== c.id && has(c, 'Morphtronic'),
+  Wattkiwi: (c, x) => battle(x) && !!x.attacking && has(c, 'Watt'),
+};
+// On cards of either field.
+const EVERYWHERE = {
+  'Number Wall': (c, x) => isMonster(c) && has(c, 'Number') && (effect(x) || !(x.foe && !x.foe.set && has(x.foe, 'Number'))),
+};
+const ruleOf = (table, name) => (Object.prototype.hasOwnProperty.call(table, name) ? table[name] : null);
+export function shieldFor(card, x) {
+  if (!here(card)) return null;
+  const said = (v, by) => (v ? { by, once: v === 'once' } : null);
+  if (!card.set) {
+    const own = !card.negated && ruleOf(SELF, card.name);
+    const got = own && said(own(card, x), null);
+    if (got) return got;
+    // Number 66: while that card is face-up on the field.
+    if (effect(x) && card.keyedBy != null && [x.own, x.other].some((b) => upOf(b).some((c) => c.id === card.keyedBy))) return { by: 'Number 66: Master Key Beetle', once: false };
+  }
+  for (const [b, mine] of [[x.own, true], [x.other, false]]) {
+    for (const s of upOf(b)) {
+      const host = !card.set && s.equippedTo && s.equippedTo.id === card.id && ruleOf(HOST, s.name);
+      const aura = mine && (!card.set || s.name === 'White Dragon Ninja') && ruleOf(AURA, s.name);
+      const wide = !card.set && ruleOf(EVERYWHERE, s.name);
+      const got = (host && said(host(card, x), s.name)) || (aura && said(aura(card, x, s), s.name)) || (wide && said(wide(card, x), s.name));
+      if (got) return got;
+    }
+  }
+  return null;
+}
+export function noDamageBattle(attacker, target, boards) {
+  for (const b of boards) for (const s of upOf(b)) if (s.name === 'Dragon Shield' && s.equippedTo && [attacker, target].some((c) => c && c.id === s.equippedTo.id)) return s;
+  return null;
+}
+// Safe Zone: the monster can't attack directly, and the other player can't target it.
+export const safeZoneOn = (card, boards) => (card ? boards.flatMap(upOf).find((s) => s.name === 'Safe Zone' && s.equippedTo && s.equippedTo.id === card.id) || null : null);
+
+// ---- something else goes instead ----
+//   ops: { op: 'lp', board, amount | half } · { op: 'pile', board, pile, id, to } (hand or graveyard card)
+//        { op: 'field', board, row, index, id, destroyed } · { op: 'detach', board, index, id }
+//        { op: 'mark', board, index, id, set }
+// "You can ... instead" is always taken, with the weakest card that fits (as in substitutes.js).
+const weakest = (list) => [...list].sort((a, b) => atkOf(a.c || a) - atkOf(b.c || b))[0] || null;
+const inPile = (b, pile, test) => weakest(((b && b[pile]) || []).filter((c) => c && test(c)));
+const others = (b, at, test) => weakest(rowOf(b, 'm1').map((c, index) => ({ c, index })).filter(({ c, index }) => index !== at.index && here(c) && test(c)));
+const OWN = {
+  "Gravekeeper's Visionary": { cost: ({ b, name }) => { const c = inPile(b, 'hand', (y) => isMonster(y) && has(y, "Gravekeeper's")); return c && { ops: [{ op: 'pile', board: name, pile: 'hand', id: c.id, to: 'graveyard' }], what: `${c.name} was discarded` }; } },
+  'Lady of D.': { cost: ({ b, name }) => { const c = inPile(b, 'hand', (y) => isMonster(y) && y.race === 'Dragon'); return c && { ops: [{ op: 'pile', board: name, pile: 'hand', id: c.id, to: 'graveyard' }], what: `${c.name} was sent from the hand to the graveyard` }; } },
+  'Life Stream Dragon': { cost: ({ b, name }) => { const c = inPile(b, 'graveyard', (y) => /Spell/.test(y.type || '') && y.race === 'Equip'); return c && { ops: [{ op: 'pile', board: name, pile: 'graveyard', id: c.id, to: 'banishedZone' }], what: `${c.name} was banished from the graveyard` }; } },
+  'Archfiend Giant': { cause: 'effect', cost: ({ b, name, card, at }) => ((Number(b.lifePoints) || 0) > 500 && !card.giantUsed ? { ops: [{ op: 'lp', board: name, amount: -500 }, { op: 'mark', board: name, index: at.index, id: card.id, set: { giantUsed: true } }], what: '500 LP was paid' } : null) },
+  'Hieratic Dragon of Asar': { cost: ({ b, name, at }) => { const o = others(b, at, (y) => !y.set && has(y, 'Hieratic')); return o && { ops: [{ op: 'field', board: name, row: 'm1', index: o.index, id: o.c.id }], what: `${o.c.name} was Tributed` }; } },
+  'Earthbound Immortal Cusillu': { cause: 'battle', cost: ({ b, name, foe, at }) => { const o = others(b, at, () => true); return o && { ops: [{ op: 'field', board: name, row: 'm1', index: o.index, id: o.c.id }, { op: 'lp', board: foe, half: true }], what: `${o.c.name} was Tributed and the opponent's LP was halved` }; } },
+  'Number 66: Master Key Beetle': { cost: ({ boards, card }) => {
+    for (const [name, b] of Object.entries(boards)) for (const row of ['m1', 'st']) { const index = rowOf(b, row).findIndex((c) => here(c) && c.keyedBy === card.id); if (index >= 0) { const c = rowOf(b, row)[index]; return { ops: [{ op: 'field', board: name, row, index, id: c.id }], what: `${c.name} was sent to the graveyard` }; } }
+    return null;
+  } },
+  'Xyz Territory': { cause: 'effect', cost: ({ b, name }) => { const index = rowOf(b, 'm1').findIndex((c) => here(c) && !c.set && (c.xyzMaterials || []).length); if (index < 0) return null; const c = rowOf(b, 'm1')[index]; return { ops: [{ op: 'detach', board: name, index, id: c.id }], what: `${c.name} detached ${c.xyzMaterials[0].name}` }; } },
+};
+const only = (count) => count == null || count === 1;
+const GUARDS = {
+  'Maestroke the Symphony Djinn': { own: true, fits: (c) => isXyz(c) && has(c, 'Djinn') && (c.xyzMaterials || []).length > 0, cost: ({ card, at }) => ({ ops: [{ op: 'detach', board: at.board, index: at.index, id: card.id }], what: `${card.name} detached ${card.xyzMaterials[0].name}` }) },
+  "Battlin' Boxer Lead Yoke": { own: true, fits: (c) => has(c, "Battlin' Boxer"), cost: ({ s, name, index }) => ((s.xyzMaterials || []).length ? { ops: [{ op: 'detach', board: name, index, id: s.id }], what: `${s.name} detached ${s.xyzMaterials[0].name}` } : null) },
+  'Archfiend Empress': { fits: (c, s, x) => only(x.count) && c.id !== s.id && c.attribute === 'DARK' && c.race === 'Fiend', cost: ({ b, name }) => { const c = inPile(b, 'graveyard', (y) => isMonster(y) && y.attribute === 'DARK' && y.race === 'Fiend'); return c && { ops: [{ op: 'pile', board: name, pile: 'graveyard', id: c.id, to: 'banishedZone' }], what: `${c.name} was banished from the graveyard` }; } },
+  'Pyramid of Wonders': { own: true, fits: (c, s, x) => only(x.count) && c.race === 'Zombie', cost: ({ s, name, row, index }) => ({ ops: [{ op: 'field', board: name, row, index, id: s.id }], what: `${s.name} was sent to the graveyard` }) },
+  'Telekinetic Shocker': { fits: (c, s) => c.id !== s.id && c.race === 'Psychic', cost: ({ s, b, name, row, index }) => ((Number(b.lifePoints) || 0) > 500 ? { ops: [{ op: 'lp', board: name, amount: -500 }, { op: 'field', board: name, row, index, id: s.id, destroyed: true }], what: `500 LP was paid and ${s.name} was destroyed` } : null) },
+};
+export function swapFor(boards, at, card, cause, x = {}) {
+  if (!up(card)) return null;
+  const names = Object.keys(boards);
+  const done = (got) => (got ? { ops: got.ops, line: `${card.name} wasn't destroyed: ${got.what} instead.` } : null);
+  const own = ruleOf(OWN, card.name);
+  if (own && (!own.cause || own.cause === cause)) {
+    const got = done(own.cost({ boards, b: boards[at.board], name: at.board, foe: names.find((n) => n !== at.board), card, at }));
+    if (got) return got;
+  }
+  if (at.zone !== 'monsters') return null;
+  for (const name of names) {
+    for (const row of ['m1', 'st']) {
+      for (const [index, s] of rowOf(boards[name], row).entries()) {
+        const g = up(s) && ruleOf(GUARDS, s.name);
+        if (!g || (g.own && name !== at.board) || !g.fits(card, s, x)) continue;
+        const got = done(g.cost({ b: boards[name], name, s, row, index, card, at }));
+        if (got) return got;
+      }
+    }
+  }
+  return null;
+}
+// Changes `boards` in place (each board and row is copied first). owners(card, boardName) is the board
+// whose graveyard a card goes to; leaving(card) is the card as it leaves the field.
+export function applySwap(boards, ops, { owners, leaving, turn }) {
+  const toPile = (name, pile, card) => { boards[name] = { ...boards[name], [pile]: [...(boards[name][pile] || []), card] }; };
+  for (const o of ops) {
+    const b = boards[o.board];
+    if (o.op === 'lp') boards[o.board] = { ...b, lifePoints: o.half ? Math.ceil((Number(b.lifePoints) || 0) / 2) : Math.max(0, (Number(b.lifePoints) || 0) + o.amount) };
+    if (o.op === 'pile') {
+      const i = b[o.pile].findIndex((c) => c && c.id === o.id);
+      if (i < 0) continue;
+      const card = b[o.pile][i];
+      boards[o.board] = { ...b, [o.pile]: b[o.pile].filter((c, k) => k !== i) };
+      toPile(owners(card, o.board), o.to, card);
+    }
+    if (o.op === 'field' || o.op === 'detach' || o.op === 'mark') {
+      const row = o.row || 'm1';
+      const list = [...b[row]];
+      const card = cardIn(list[o.index]);
+      if (!here(card) || card.id !== o.id) continue;
+      const gone = o.op === 'field' ? card.xyzMaterials || [] : o.op === 'detach' ? card.xyzMaterials.slice(0, 1) : [];
+      list[o.index] = o.op === 'field' ? { card: { defenseMode: false, exists: false } } : o.op === 'mark' ? { ...card, ...o.set } : { ...card, xyzMaterials: card.xyzMaterials.slice(1) };
+      boards[o.board] = { ...b, [row]: list };
+      if (o.op === 'field' && !isToken(card)) toPile(owners(card, o.board), 'graveyard', { ...leaving(card), ...(o.destroyed ? { destroyedTurn: turn || true } : {}) });
+      for (const m of gone) toPile(owners(m, o.board), 'graveyard', leaving(m));
+    }
+  }
+}
+
+// The server rule for Heart of Clear Water: "If the equipped monster's ATK is 1300 or higher, this card
+// is destroyed."
+export function applyClearWater(next) {
+  if (!next || !next.duel || next.duel.result) return next;
+  let out = next;
+  for (const name of ['hostBoard', 'guestBoard']) {
+    rowOf(out[name], 'st').forEach((c, i) => {
+      if (!up(c) || c.name !== 'Heart of Clear Water' || !c.equippedTo) return;
+      const { board, index, id } = c.equippedTo;
+      const host = cardIn(((out[board] && out[board].m1) || [])[index]);
+      if (!here(host) || (id !== undefined && host.id !== id) || currentStats(out, board, index).atk < 1300) return;
+      const list = [...out[name].st];
+      list[i] = { card: { defenseMode: false, exists: false } };
+      out = { ...out, [name]: { ...out[name], st: list } };
+      const owner = c.user && c.user === out.host ? 'hostBoard' : c.user && c.user === out.opponent ? 'guestBoard' : name;
+      const { equippedTo, ...rest } = c;
+      out = { ...out, [owner]: { ...out[owner], graveyard: [...(out[owner].graveyard || []), { ...rest, exists: false, set: false, destroyedTurn: out.duel.turn || true }] } };
+    });
+  }
+  return out;
+}
+
+// ---- the coverage report ----
+const COVERS = {
+  'Clock Resonator': [/^Once per turn, this face-up Defense Position card/i],
+  "Battlin' Boxer Headgeared": [/^Once per turn, this face-up Attack Position card/i],
+  'Shield Wing': [/^Twice per turn, this card cannot be destroyed by battle/i],
+  'Evil HERO Infernal Sniper': [/^This card cannot be destroyed by Spell Cards/i],
+  'Different Dimension Dragon': [/^This card cannot be destroyed by Spell\/Trap effects that do not target it/i],
+  'Abyssal Kingshark': [/^Once per turn, if this card would be destroyed by an effect that does not target it/i],
+  'Reborn Zombie': [/^While you have no cards in your hand and this card is in Attack Position/i],
+  'Worm Xex': [/^If you control a face-up "Worm Yagan"/i],
+  'Darklord Asmodeus': [/^"Asmo Token" cannot be destroyed/i, /^"Deus Token" cannot be destroyed/i],
+  'Noble Arms of Destiny': [/^Once per turn, the equipped monster cannot be destroyed/i],
+  'Dragon Shield': [/^It cannot be destroyed by battle or by card effects/i, /^Neither player takes any battle damage from attacks involving it/i],
+  'Heart of Clear Water': [/^The monster equipped with this card is not destroyed/i, /^If the equipped monster's ATK is 1300 or higher/i],
+  'Amazoness Heirloom': [/^Once per turn, that monster cannot be destroyed by battle/i],
+  Gagagashield: [/^Twice per turn, it cannot be destroyed/i],
+  'Silver Wing': [/^Twice per turn, it cannot be destroyed by battle/i],
+  "Gladiator Beast's Battle Manica": [/^It cannot be destroyed by battle/i],
+  'Blackwing - Silverwind the Ascendant': [/^During each of your opponent's turns, the first "Blackwing" monster/i],
+  'Spiritual Forest': [/^Each turn, the first face-up Beast/i],
+  'Pandemonium Watchbear': [/^As long as this card remains face-up on your side of the field, "Pandemonium"/i],
+  'Jade Knight': [/^While this card is in Attack Position, Machine-Type monsters/i],
+  'ZW - Lightning Blade': [/^While this card is equipped to a monster, face-up "ZW -" cards/i],
+  'Brotherhood of the Fire Fist - Raven': [/^"Fire Formation" Spells\/Traps you control cannot be destroyed/i],
+  'White Dragon Ninja': [/^Spells\/Traps you control cannot be destroyed/i],
+  'Dai-sojo of the Ice Barrier': [/^Face-up "Ice Barrier" monsters you control cannot be destroyed/i],
+  'Mecha Phantom Beast Concoruda': [/^Tokens you control cannot be destroyed/i],
+  'Morphtronic Boarden': [/^(?:● )?While in Defense Position: Other "Morphtronic"/i],
+  Wattkiwi: [/^"Watt" monsters you control cannot be destroyed by battle while/i],
+  'Number Wall': [/^"Number" monsters on the field cannot be destroyed/i],
+  "Gravekeeper's Visionary": [/^If this face-up card would be destroyed, you can discard/i],
+  'Lady of D.': [/^If this card on the field would be destroyed/i],
+  'Life Stream Dragon': [/^If this face-up card on the field would be destroyed/i],
+  'Archfiend Giant': [/^If this face-up card on the field would be destroyed by a card effect/i],
+  'Hieratic Dragon of Asar': [/^If this face-up card on the field would be destroyed/i],
+  'Earthbound Immortal Cusillu': [/^If this card would be destroyed by battle, you can Tribute 1 other monster/i],
+  'Number 66: Master Key Beetle': [/^If this face-up card on the field would be destroyed/i],
+  'Xyz Territory': [/^If this face-up card on the field would be destroyed/i],
+  'Maestroke the Symphony Djinn': [/^If a "Djinn" Xyz Monster you control would be destroyed/i],
+  "Battlin' Boxer Lead Yoke": [/^If a "Battlin' Boxer" monster\(?s?\)? you control would be destroyed/i],
+  'Archfiend Empress': [/^If \(?(?:exactly\)? )?1 face-up DARK Fiend/i],
+  'Pyramid of Wonders': [/^If exactly 1 Zombie monster you control/i],
+  'Telekinetic Shocker': [/^If a Psychic-Type monster/i],
+};
+export const hasShield = (card) => !!card && Object.prototype.hasOwnProperty.call(COVERS, card.name);
+export const isShieldSentence = (card, s) => hasShield(card) && COVERS[card.name].some((re) => re.test(String(s).trim()));

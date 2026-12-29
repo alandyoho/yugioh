@@ -2,6 +2,7 @@
 // Pure functions, so the duel screen and tests share them.
 
 import { applyRestrictions } from "../../server/shared/restrictions"
+import { markSaved } from "../../server/shared/shields"
 
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0)
 export const atkOf = (card) => num(card && card.atk)
@@ -79,7 +80,7 @@ export function battleWrite({ boards, boardNames, owners, attackerIndex, targetI
     for (const { side } of result.saved || []) {
         const row = side === "target" ? theirs.m1 : mine.m1
         const index = side === "target" ? targetIndex : attackerIndex
-        if (index != null && row[index] && row[index].exists) row[index] = { ...row[index], battleSavedTurn: result.turn }
+        if (index != null && row[index] && row[index].exists) row[index] = markSaved(row[index], result.turn)
     }
     if (target && result.targetDestroyed) {
         graveOf(target).graveyard.push(toGraveyard(target, result.turn))

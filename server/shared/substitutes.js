@@ -18,12 +18,13 @@
 // it instead" (Dark Magician of Chaos) and "If this face-up card would be sent from the field to
 // the GY, place it on top of the Deck, instead" (Archlord Kristya).
 import { parseWhich, matchesFilter } from './card-actions.js';
+import { swapFor, applySwap } from './shields.js';
 
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot);
 const exists = (c) => !!(c && c.exists);
 const text = (card) => String((card && card.desc) || '').replace(/\s+/g, ' ');
 
-const CAUSE = '(?: by battle)?(?: or (?:by )?(?:a )?card effects?)?';
+const CAUSE = '(?: by battle)?(?: (?:or (?:by )?|by )(?:a )?card effects?)?';
 // "If the equipped monster would be destroyed (by battle)(or card effect), (you can) destroy this card instead"
 // "If it would be destroyed by battle, you can destroy this card instead" (Fighting Spirit)
 // "● LIGHT: If the equipped monster would be destroyed by a card effect, you can destroy this card instead" (Gwenhwyfar)
@@ -144,6 +145,9 @@ export function substituteFor(boards, at, card, cause, ctx = {}) {
   if (own && works(own) && own.kind === 'counter' && Number(card.counters) > 0) return { kind: 'counter' };
   // A counter another card placed on it to protect it (Card Guard, Magic Reflector), whatever destroys it.
   if (card.counterShield && Number(card.counters) > 0) return { kind: 'counter' };
+  // Paying something else instead, written on a card or two (shields.js).
+  const swap = swapFor(boards, at, card, cause, ctx);
+  if (swap) return { kind: 'swap', ...swap };
   if (at.zone === 'monsters') return guardFor(boards, card, ctx);
   return null;
 }
@@ -156,6 +160,7 @@ export function replaceDestruction(boards, at, owners, leaving, ctx = {}) {
   const card = cardIn(boards[at.board][row][at.index]);
   const sub = substituteFor(boards, at, card, 'effect', ctx);
   if (!sub) return null;
+  if (sub.kind === 'swap') { applySwap(boards, sub.ops, { owners, leaving, turn: ctx.turn }); return sub.line; }
   if (sub.kind === 'guard') {
     boards[sub.board] = payGuard(boards[sub.board], sub, ctx.turn);
     if (ctx.guards) ctx.guards.add(sub.id);

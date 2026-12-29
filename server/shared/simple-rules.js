@@ -28,6 +28,7 @@ const another = (board, card, part, differs = false) => monstersOf(board).some((
 // The sentences each rule stands for.
 const COVERS = {
   'Ultimate Tyranno': [/^During your Battle Phase, if you control an "Ultimate Tyranno" that can attack/i],
+  'Morphtronic Boarden': [/^(?:● )?While in Attack Position: "Morphtronic" monsters you control can attack/i],
   'Black Tyranno': [/^If the only cards your opponent controls are Defense Position monsters, this card can attack directly/i],
   'Giant Axe Mummy': [/^If the ATK of a monster on your opponent's side of the field that attacks this card in face-down Defense Position/i],
   'Des Kangaroo': [/^If the ATK of a monster that attacks this monster in Defense Position is lower than the DEF/i, /^\(Damage calculation is applied normally/i],
@@ -122,6 +123,7 @@ export function simpleDirect(attacker, { own, other } = {}) {
   if (up(attacker) && attacker.name === 'Black Tyranno') return foes.length > 0 && foes.every((c) => c.set || c.defensePosition) && !rowOf(other, 'st').some(here);
   if (up(attacker) && attacker.name === 'The Six Samurai - Yariza' && another(own, attacker, 'Six Samurai', true)) return true;
   if ([own, other].some((b) => upOf(b).some((c) => c.name === 'Opti-Camouflage Armor' && c.equippedTo && c.equippedTo.id === attacker.id))) return true;
+  if (up(attacker) && has(attacker, 'Morphtronic') && upOf(own).some((c) => c.name === 'Morphtronic Boarden' && !c.defensePosition)) return true;
   return foes.length > 0 && foes.every((c) => c.set) && [own, other].some((b) => upOf(b).some((c) => c.name === 'Ghostrick Parade'));
 }
 
