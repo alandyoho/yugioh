@@ -1378,6 +1378,12 @@ class DraggableDuelingRoomPage extends Component {
                     continue
                 }
                 // Fengsheng Mirror: "Look at your opponent's hand": shown to you only.
+                if (step.do === "look" && step.setCards) {
+                    const names = ((theirs && theirs.st) || []).map(slot => slot && slot.card ? slot.card : slot).filter(c => c && c.exists && c.set).map(c => c.name)
+                    await this.askChoice(card.name, names.length ? `Your opponent's Set Spells and Traps: ${names.join(", ")}.` : "Your opponent has no Set Spells or Traps.", ["OK"])
+                    done.push("Look at your opponent's Set Spells and Traps")
+                    continue
+                }
                 if (step.do === "look") {
                     const hand = (theirs && theirs.hand) || []
                     await this.askChoice(card.name, hand.length ? `Your opponent's hand: ${hand.map(c => c.name).join(", ")}.` : "Your opponent's hand is empty.", ["OK"])
@@ -2262,7 +2268,7 @@ class DraggableDuelingRoomPage extends Component {
         try {
             const answer = await this.askActivation(card, self)
             if (!answer.negated) {
-                const options = swappable(this.state[thisBoard]).map(({ index, card: c }) => ({ key: `mine:monsters:${index}`, card: c, side: "mine", zone: "monsters", index }))
+                const options = swappable(this.state[thisBoard], this.state[thisBoard === "hostBoard" ? "guestBoard" : "hostBoard"]).map(({ index, card: c }) => ({ key: `mine:monsters:${index}`, card: c, side: "mine", zone: "monsters", index }))
                 let keys = null
                 while (!keys) keys = await this.pickCards({ title: card.name, question: "Choose 1 monster you control to switch.", options, n: 1, upTo: false })
                 const pick = options.find(o => o.key === keys[0])
@@ -2375,7 +2381,7 @@ class DraggableDuelingRoomPage extends Component {
             await this.updateDuel({ "duel.choiceAnswer": { at: p.at, by: me, level: levels[i] } }).catch(() => { })
             return
         }
-        const options = swappable(room[thisBoard]).map(({ index, card: c }) => ({ key: `mine:monsters:${index}`, card: c, side: "mine", zone: "monsters", index }))
+        const options = swappable(room[thisBoard], room[thisBoard === "hostBoard" ? "guestBoard" : "hostBoard"]).map(({ index, card: c }) => ({ key: `mine:monsters:${index}`, card: c, side: "mine", zone: "monsters", index }))
         if (!options.length) return
         let keys = null
         while (!keys) keys = await this.pickCards({ title: p.name, question: `${p.by} activated ${p.name}. Choose 1 monster you control to switch with theirs.`, options, n: 1, upTo: false })

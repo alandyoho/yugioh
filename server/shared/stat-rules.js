@@ -31,7 +31,7 @@ const stance = (own, name) => {
   const all = monstersOf(own).filter((c) => up(c) && c.name === name);
   return { n: all.length, attack: all.every((c) => !c.defensePosition), defense: all.every((c) => c.defensePosition) };
 };
-const fireOnField = { covers: [/^(?:● )?FIRE: This card gains 500 ATK\.?$/i, /^This monster gets the following effect\(s\) while there is a monster\(s\) with the following Attribute\(s\) on the field:?$/i, /^Gains the following effect\(s\) while there is a monster\(s\) with the following Attribute\(s\) on the field\.?$/i],
+const fireOnField = { covers: [/^(?:● )?FIRE: This card gains 500 ATK\.?$/i, /^(?:\(This card is not treated as a "[^"]+" card\.\) )?This monster gets the following effect\(s\) while there is a monster\(s\) with the following Attribute\(s\) on the field:?$/i, /^Gains the following effect\(s\) while there is a monster\(s\) with the following Attribute\(s\) on the field\.?$/i],
   change: ({ isSelf, own, foe }) => (isSelf && faceUps(own, foe).some((x) => x.attribute === 'FIRE') ? atk(500) : null) };
 const insect = { covers: [/it gains ATK and DEF equal to this card's ATK and DEF\.?$/i, /^While this card is equipped to a monster, that monster gains ATK and DEF equal to this card's ATK and DEF\.?$/i],
   change: ({ equipped, c }) => (equipped ? { atk: Math.max(0, Number(c.atk) || 0), def: Math.max(0, Number(c.def) || 0) } : null) };

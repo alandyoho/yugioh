@@ -41,7 +41,7 @@ const boardOf = (room, user) => (user === room.host ? 'hostBoard' : user === roo
 const RULES = [
   { kind: 'oneType', test: /Each player can only control 1 Type of monster/i },
   { kind: 'oneAttribute', test: /Each player can only control 1 Attribute of monster/i },
-  { kind: 'setSpellsFirst', test: /Both players must Set Spell Cards before activating them, and cannot activate them until their next turn after Setting them/i },
+  { kind: 'setSpellsFirst', test: /Both players must Set Spell Cards before activating them, and cannot activate them until their next turn(?: after Setting them)?/i },
   { kind: 'secretVillage', test: /If only you control a Spellcaster(?:-Type)? monster, your opponent cannot activate Spell Cards\. If you control no Spellcaster(?:-Type)? monsters, you cannot activate Spell Cards/i },
   { kind: 'summonLimit', test: /Neither player can Summon more than two times per turn/i },
   { kind: 'banishMonsters', test: /Any monster sent to the (?:GY|Graveyard) is (?:banished|removed from play) instead/i },
@@ -154,6 +154,8 @@ export function activeFieldRules(room) {
         if (!faceUp(c) || c.negated) continue;
         // Evilswarm Ophion: "While this card has Xyz Material, ...".
         if (/^While this (?:face-up )?card has (?:Xyz )?Materials?, /im.test(String(c.desc || '').replace(/\. /g, '.\n')) && !(c.xyzMaterials || []).length && whileMaterialOnly(c)) continue;
+        // Warlock of the Ice Barrier: only while its controller has another "Ice Barrier" monster face-up.
+        if (c.name === 'Warlock of the Ice Barrier' && !(b.m1 || []).map(cardIn).some((o) => faceUp(o) && !sameCopy(o, c) && String(o.name || '').includes('Ice Barrier'))) continue;
         for (const kind of fieldRulesOf(c)) out.push({ kind, card: c, board });
       }
     }

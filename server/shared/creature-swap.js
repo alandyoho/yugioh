@@ -25,12 +25,12 @@ export const creatureSwapEffect = (card) => ({ text: card.desc, steps: [{ do: 's
 
 // The monsters a player can give: face-up or face-down, in their Monster Zones.
 // Not one whose control can't switch while it's face-up (Horus the Black Flame Dragon LV4).
-export const swappable = (board) => SLOTS.filter((i) => exists(cardIn(board && board.m1 && board.m1[i])) && controlCanSwitch(cardIn(board.m1[i]))).map((index) => ({ index, card: cardIn(board.m1[index]) }));
+export const swappable = (board, other = null) => SLOTS.filter((i) => exists(cardIn(board && board.m1 && board.m1[i])) && controlCanSwitch(cardIn(board.m1[i]), [board, other])).map((index) => ({ index, card: cardIn(board.m1[index]) }));
 
 // Why it can't be used now, or null: both players need a monster.
 export function swapProblem(room, board) {
-  if (!swappable(room[board]).length) return "You don't control a monster to switch.";
-  if (!swappable(room[otherBoard(board)]).length) return "Your opponent doesn't control a monster to switch.";
+  if (!swappable(room[board], room[otherBoard(board)]).length) return "You don't control a monster to switch.";
+  if (!swappable(room[otherBoard(board)], room[board]).length) return "Your opponent doesn't control a monster to switch.";
   if (room.duel && room.duel.pendingChoice) return 'Another choice is still waiting for an answer.';
   return null;
 }
@@ -51,8 +51,9 @@ export function applyCreatureSwap(previous, next) {
   const theirs = cardIn(next[theirBoard].m1[a.index]);
   const ev = duel.event;
   const before = ev ? (Array.isArray(ev) ? ev : [ev]) : [];
-  if (!controlCanSwitch(mine) || !controlCanSwitch(theirs)) {
-    const stuck = !controlCanSwitch(mine) ? mine : theirs;
+  const both = [next.hostBoard, next.guestBoard];
+  if (!controlCanSwitch(mine, both) || !controlCanSwitch(theirs, both)) {
+    const stuck = !controlCanSwitch(mine, both) ? mine : theirs;
     return { ...next, duel: { ...duel, pendingChoice: null, event: [...before, { by: p.by, kind: 'effect', name: p.name, steps: [`Control of ${stuck.name} can't switch, so nothing was switched`] }] } };
   }
   if (!exists(mine) || !sameCopy(mine, p.mine) || !exists(theirs) || !sameCopy(theirs, a)) {

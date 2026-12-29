@@ -76,6 +76,8 @@ export const ACTIVATION_RESPONSES = {
   'Evolzar Dolkka': { kinds: ['monster'], from: 'm1', detach: 1, destroyMonster: true },
   'Evolzar Laggia': { kinds: ['spell', 'trap'], from: 'm1', detach: 2 },
   'Photon Strike Bounzer': { kinds: ['monster'], from: 'm1', detach: 1, opponentsOnly: true, damage: 1000, oncePerTurn: true },
+  'Heroic Champion - Kusanagi': { kinds: ['trap'], from: 'm1', detach: 1, oncePerTurn: true, then: 'This card gains 500 ATK.',
+    thenSteps: [{ do: 'stats', self: true, atk: 500, def: 0 }] },
   'Norito the Moral Leader': { kinds: ['spell', 'trap'], from: 'm1', detach: 1, opponentsOnly: true, oncePerTurn: true },
   // Face-up monsters, no cost. specialSummonedOnly: only a Special Summoned monster's effect.
   'Justice Bringer': { kinds: ['monster'], from: 'm1', detach: 0, opponentsOnly: true, oncePerTurn: true, specialSummonedOnly: true },
