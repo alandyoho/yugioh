@@ -293,6 +293,7 @@ const OTHERS = [
   // A Spell or Trap just activated: turned face-up on that player's side.
   [/^(?:a|your opponent activates a) (Spell|Trap) Card(?: is activated)?$/i, (m, x) => (x.f.ups.some((u) => new RegExp(m[1]).test(u.card.type || '') && (!/opponent/i.test(m[0]) || u.side === 'theirs') && u.card.id !== x.card.id) ? true : null)],
   [/^a monster's attack is negated$/i, (m, x) => { const a = x.f.finished; return a && a.attacker && a.attacker.id === a.attackerId && !x.f.lp.mine && !x.f.lp.theirs && !x.f.left.length && x.f.stopped ? { side: a.mine ? 'mine' : 'theirs', zone: 'monsters', index: a.attackerIndex, card: a.attacker } : null; }],
+  [/^you draw a Normal Monster in your Draw Phase$/i, (m, x) => (x.f.duel.phase === 'draw' && x.f.duel.turnPlayer === x.f.me && drew(x.f).some((a) => /Normal/.test(a.card.type || '')) ? true : null)],
   [/^you draw a monster in your Draw Phase$/i, (m, x) => (x.f.duel.phase === 'draw' && x.f.duel.turnPlayer === x.f.me && drew(x.f).some((a) => isMonster(a.card)) ? true : null)],
   // Attacks.
   [/^(an opponent's|an?|your opponent's?|your opponent) (.*?)(?:monster )?declares an? (direct )?attack(?: on an? (.+?) monster you control)?(?:,? while (.+))?$/i, (m, x) => {
@@ -340,6 +341,7 @@ const HOLDS = [
   [/^a face-down Defense Position monster or an Effect Monster is on the field$/i, (m, b) => [b.mine, b.theirs].flatMap(monstersOf).some((y) => y.c.set || /Effect/.test(y.c.type || ''))],
   [/^there are (\d+) or more monsters on the field$/i, (m, b) => [b.mine, b.theirs].flatMap(monstersOf).length >= Number(m[1])],
   [/^your opponent's Life Points are (?:higher than (\d+)|at least (\d+) higher than yours)$/i, (m, b) => (m[1] ? Number(b.theirs.lifePoints) > Number(m[1]) : Number(b.theirs.lifePoints) - Number(b.mine.lifePoints) >= Number(m[2]))],
+  [/^you have (\d+) or less cards in your hand$/i, (m, b) => (b.mine.hand || []).filter(Boolean).length <= Number(m[1])],
   [/^this is the only card in your hand$/i, (m, b) => (b.mine.hand || []).filter(Boolean).length === 1],
   [/^the only (?:face-up )?monster you control is (?:1 )?"([^"]+)"(?: monster)?(?: other than "([^"]+)")?(?: in face-up Attack Position)?$/i, (m, b) => { const own = monstersOf(b.mine); return own.length === 1 && !own[0].c.set && String(own[0].c.name).includes(m[1]) && own[0].c.name !== m[2] && !(/Attack Position/i.test(m[0]) && own[0].c.defensePosition); }],
   [/^the only face-up monsters on the field are 2 "([^"]+)" monsters$/i, (m, b) => { const up = [b.mine, b.theirs].flatMap(monstersOf).filter((y) => !y.c.set); return up.length === 2 && up.every((y) => String(y.c.name).includes(m[1])); }],

@@ -286,7 +286,7 @@ async function useTriggers(before, tributed = []) {
   if (before) found.push(...findTriggers(before, latest, { me: BOT, board: 'guestBoard' }));
   // "Activate 1 of these effects" (Don Zaloog): the best one only.
   const chosen = new Set();
-  for (const { card, effect, self, flip } of found) {
+  for (const { card, effect, self, flip } of found.filter((x) => x.self)) {
     if (effect.choice && chosen.has(`${card.id}:${effect.choice}`)) continue;
     if (effect.choice && found.filter((t) => t.card.id === card.id && t.effect.choice === effect.choice).length > 1) {
       const options = found.filter((t) => t.card.id === card.id && t.effect.choice === effect.choice);
@@ -1469,7 +1469,9 @@ while (!roomGone && !over() && turns < TURNS) {
     latest = (await getDoc(api, 'rooms', HOST)) || latest;
     watched = latest;
     await waitForTheirEffect();
-    if (!over()) await patch({ 'duel.turn': duel.turn + 1, 'duel.turnPlayer': HOST, 'duel.phase': 'draw' });
+    // Gamble: "skip your next turn".
+    const skipped = ((latest.duel && latest.duel.locks) || []).some((l) => l && l.kind === 'skipTurn' && l.by === HOST && l.turn === duel.turn + 1);
+    if (!over()) await patch({ 'duel.turn': duel.turn + (skipped ? 2 : 1), 'duel.turnPlayer': skipped ? BOT : HOST, 'duel.phase': 'draw' });
   } catch (err) {
     log('Turn failed:', err.message);
     await sleep(5000);

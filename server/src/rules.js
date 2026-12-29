@@ -667,9 +667,11 @@ function applyToTheirDeck(previous, next) {
   const { toTheirDeck: _, ...duel } = next.duel;
   const board = ask.board === 'hostBoard' || ask.board === 'guestBoard' ? ask.board : null;
   if (!board || !Array.isArray(ask.ids)) return { ...next, duel };
-  const pile = ask.from === 'graveyard' ? 'graveyard' : ask.from === 'banished' ? 'banishedZone' : 'hand';
-  const before = (previous && previous[board] && previous[board][pile]) || [];
-  const now = (next[board] && next[board][pile]) || [];
+  // From their field: each card that was there and is gone from it now.
+  const cardsOn = (doc) => ['m1', 'st'].flatMap((row) => ((doc && doc[board] && doc[board][row]) || []).map(cardIn).filter((c) => c && c.exists));
+  const pile = ask.from === 'field' ? 'field' : ask.from === 'graveyard' ? 'graveyard' : ask.from === 'banished' ? 'banishedZone' : 'hand';
+  const before = pile === 'field' ? cardsOn(previous).filter((c) => !c.isToken) : (previous && previous[board] && previous[board][pile]) || [];
+  const now = pile === 'field' ? cardsOn(next) : (next[board] && next[board][pile]) || [];
   const back = [];
   for (const id of ask.ids.slice(0, 5)) {
     const had = before.filter((c) => c && c.id === id).length;
@@ -679,7 +681,7 @@ function applyToTheirDeck(previous, next) {
   }
   if (!back.length) return { ...next, duel };
   const owner = next[board];
-  const returning = [...(owner.returning || []), ...back.map((card) => ({ pile: /Fusion|Synchro|XYZ/.test(card.type || '') ? 'extraDeck' : 'mainDeck', card, ...(ask.bottom === true ? { bottom: true } : {}) }))];
+  const returning = [...(owner.returning || []), ...back.map((card) => ({ pile: /Fusion|Synchro|XYZ/.test(card.type || '') ? 'extraDeck' : 'mainDeck', card: pile === 'field' ? { ...card, exists: false, set: false, defensePosition: false, equippedTo: undefined } : card, ...(ask.bottom === true ? { bottom: true } : {}) }))];
   return { ...next, duel, [board]: { ...owner, returning } };
 }
 
@@ -740,7 +742,7 @@ export const NEEDS_FIELD_SPELL = /If there is no face-up Field Spell Card on the
 export const CLEARS_AFTER_BATTLE = /At the end of the Battle Phase, if this card battled, remove all [A-Za-z -]*Counters? (?:on|from) (?:it|this card)/i;
 export const SENT_END_OF_SUMMON_TURN = /During the End Phase of the turn this card was (?:Normal |Special )?Summoned: Send it to the (?:GY|Graveyard)/i;
 export const LEVEL_UP_AFTER_ATTACK = /If this card attacks, at the end of the Damage Step: Increase its Level by (\d+) until the end of this turn/i;
-export const POSITION_LOCK_NEXT_TURN = /its battle position cannot be changed until the End Phase of your next turn/i;
+export const POSITION_LOCK_NEXT_TURN = /You cannot change this battle position until the end of your next turn|its battle position cannot be changed until the End Phase of your next turn/i;
 export const DEFENSE_AFTER_ATTACK = /If this card attacks, (?:it is changed|change it) to Defense Position at the end of the (?:Battle Phase|Damage Step)/i;
 export const TO_ATTACK_WHEN_ATTACKED = /If this card is attacked, change it to Attack Position at the end of the Damage Step/i;
 export const ATTACK_LOCK = /If this card attacks, your opponent cannot activate (?:any )?Spell\/Trap Cards until the end of the Damage Step/i;

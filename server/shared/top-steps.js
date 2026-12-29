@@ -15,7 +15,7 @@ const exists = (c) => !!(c && c.exists);
 const ROW = { monsters: 'm1', spelltraps: 'st' };
 const SLOTS = [1, 2, 3, 4, 5];
 const empty = () => ({ card: { defenseMode: false, exists: false } });
-export const TOP_STEPS = ['mark', 'soulExchange', 'clearCounters', 'stripMaterials', 'fieldSpell', 'placeSpell', 'takeCard', 'magicHats'];
+export const TOP_STEPS = ['hold', 'copyCard', 'reequip', 'mark', 'soulExchange', 'clearCounters', 'stripMaterials', 'fieldSpell', 'placeSpell', 'takeCard', 'magicHats'];
 
 // Takes a picked card out of where it is; 'taken' ones (from the Deck) are already out.
 function takeOut(boards, p) {
@@ -32,7 +32,7 @@ function takeOut(boards, p) {
   return i < 0 ? null : list.splice(i, 1)[0];
 }
 
-export function applyTopStep({ boards, step, picks = [], me, opponent, turn, self, leaving, random = Math.random }) {
+export function applyTopStep({ boards, step, picks = [], me, opponent, turn, self, leaving, boardNames, random = Math.random }) {
   const result = { toDeck: [], summoned: [], placed: [], moved: 0, full: false };
   const done = () => ({ mine: boards.mine, theirs: boards.theirs, ...result });
   const graveOf = (card, side) => boards[card.user === me ? 'mine' : card.user === opponent ? 'theirs' : side].graveyard;
@@ -45,10 +45,40 @@ export function applyTopStep({ boards, step, picks = [], me, opponent, turn, sel
       const here = row && cardIn(boards[p.side][row][p.index]);
       if (!exists(here) || (p.card && p.card.id != null && here.id !== p.card.id)) continue;
       const set = {};
-      for (const [k, v] of Object.entries(step.set)) set[k] = v === 'turn' ? turn || true : v && typeof v === 'object' && v.plus != null ? (turn || 0) + v.plus : v;
+      for (const [k, v] of Object.entries(step.set)) set[k] = v === 'turn' ? turn || true : v === 'moved' ? step.movedBefore || 0 : v && typeof v === 'object' && v.plus != null ? (turn || 0) + v.plus : v;
       boards[p.side][row][p.index] = { ...here, ...set };
       result.moved++;
     }
+    return done();
+  }
+  // Number 106: "while this card is face-up on the field, that Effect Monster's effects are negated, also it cannot change its battle position".
+  if (step.do === 'hold') {
+    for (const p of picks.filter((x) => x.zone === 'monsters')) {
+      const here = cardIn(boards[p.side].m1[p.index]);
+      if (!exists(here) || here.set || !self) continue;
+      boards[p.side].m1[p.index] = { ...here, negated: true, heldBy: { id: self.id != null ? self.id : self.card && self.card.id, name: self.card ? self.card.name : 'a card' } };
+      result.moved++;
+    }
+    return done();
+  }
+  // Phantom of Chaos, Neo-Spacian Dark Panther: this card has the chosen card's name and effects (and original
+  // ATK: atk) until the End Phase. What it was is kept in card.copied (rules.js brings it back).
+  if (step.do === 'copyCard') {
+    const from = picks[0] && picks[0].card, row = self && ROW[self.zone];
+    const here = row && cardIn(boards.mine[row][self.index]);
+    if (!from || !exists(here) || here.id !== self.id) return done();
+    const was = here.copied || { name: here.name, desc: here.desc, turn };
+    boards.mine[row][self.index] = { ...here, copied: { ...was, turn }, name: from.name, desc: from.desc || '', ...(step.atk ? { originalAtk: Math.max(0, Number(from.atk) || 0) } : {}) };
+    result.moved = 1;
+    return done();
+  }
+  // Tailor of the Fickle: an Equip Card moves to another monster.
+  if (step.do === 'reequip') {
+    const [equip, to] = [picks.find((p) => p.zone === 'spelltraps'), picks.find((p) => p.zone === 'monsters')];
+    const here = equip && cardIn(boards[equip.side].st[equip.index]);
+    if (!exists(here) || !to) return done();
+    boards[equip.side].st[equip.index] = { ...here, equippedTo: { ...(boardNames ? { board: boardNames[to.side] } : { board: here.equippedTo && here.equippedTo.board }), index: to.index, id: to.card.id } };
+    result.moved = 1;
     return done();
   }
   if (step.do === 'clearCounters' || step.do === 'stripMaterials') {

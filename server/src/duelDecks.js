@@ -157,6 +157,14 @@ export function applyDeckRequest({ room, stored, username, request, loadDeck, ra
         result.milled = milled.length;
         break;
       }
+      case 'excavate': {
+        // Kuribandit: "excavate the top 5 cards of your Deck": the caller then takes them one by one.
+        const top = stored.mainDeck.slice(0, Math.min(count, 10));
+        result.top = top;
+        const name = String(request.name || 'A card').slice(0, 100);
+        room.duel = { ...(room.duel || {}), event: { by: username, kind: 'special', name, text: `${username} excavated ${top.map((c) => c.name).join(', ') || 'nothing'}` } };
+        break;
+      }
       case 'shuffle':
         stored.mainDeck = shuffle(stored.mainDeck, random);
         room.duel = { ...(room.duel || {}), event: { by: username, kind: 'shuffled' } };

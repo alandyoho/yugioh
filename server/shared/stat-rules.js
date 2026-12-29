@@ -132,6 +132,14 @@ Object.assign(STAT_RULES, {
   '7 Completed': { covers: [/^It gains 700 ATK or DEF, depending on the choice/i], change: ({ equipped, c }) => (equipped ? (c.statChoice === 'def' ? def(700) : atk(700)) : null) },
 });
 
+Object.assign(STAT_RULES, {
+  'Ojama Country': { covers: [/^While you control a face-up "Ojama" monster, switch the original ATK and DEF of all monsters on the field/i, /^\("Ojama" can include/i],
+    change: ({ own, base }) => (faceUps(own).some((x) => /Ojama/.test(x.name || '')) ? { atk: base.def - base.atk, def: base.atk - base.def } : null) },
+  'Sword Hunter': { covers: [/^(?:● )?The equipped monster gains 200 ATK/i], change: ({ isSelf, own, m }) => (isSelf ? atk(200 * backrow(own).filter((x) => x.equipMonster && x.equippedTo && x.equippedTo.id === m.id).length) : null) },
+  'Vampire Vamp': { covers: [/^This card gains ATK equal to the combined original ATK of the monsters equipped to it by this effect/i],
+    change: ({ isSelf, own, m }) => (isSelf ? atk(backrow(own).filter((x) => x.equipMonster && x.equippedTo && x.equippedTo.id === m.id).reduce((n, x) => n + Math.max(0, Number(x.atk) || 0), 0)) : null) },
+});
+
 export const statRuleOf = (card) => (card && Object.prototype.hasOwnProperty.call(STAT_RULES, card.name) ? STAT_RULES[card.name] : null);
 // Whether one sentence of this card's text is a change the table carries out.
 export const isStatRuleSentence = (card, sentence) => { const r = statRuleOf(card); return !!r && r.covers.some((re) => re.test(String(sentence).trim())); };
@@ -176,5 +184,7 @@ Object.assign(BATTLE_RULES, {
   'Nitro Warrior': { covers: [/^Once during each of your turns, if you activate a Spell Card, this card gains 1000 ATK during the next attack this turn involving this card/i],
     change: ({ isSelf, c, turn }) => (isSelf && c.nitroTurn === turn ? atk(1000) : null) },
 });
+BATTLE_RULES['Cyberdark Edge'] = { covers: [/^If it does using this effect, its ATK is halved during damage calculation only/i],
+  change: ({ isSelf, attacking, foe, me, theirField }) => (isSelf && attacking && !foe && (theirField || []).length ? atk(-Math.floor((Number(me.atk) || 0) / 2)) : null) };
 export const battleRuleOf = (card) => (card && !card.negated && Object.prototype.hasOwnProperty.call(BATTLE_RULES, card.name) ? BATTLE_RULES[card.name] : null);
 export const isBattleRuleSentence = (card, sentence) => { const r = battleRuleOf(card); return !!r && r.covers.some((re) => re.test(String(sentence).trim())); };

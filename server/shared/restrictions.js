@@ -119,6 +119,10 @@ const WORDINGS = [
   // Number 62: "Any battle damage this card inflicts to your opponent is halved unless it has "X" as Xyz Material."
   ['halvesDamage', /^Any battle damage this card inflicts to your opponent is halved unless it has "([^"]+)" as Xyz Material$/i, (m) => m[1]],
   // The Sanctuary in the Sky: "Battle damage to the controller of a Fairy monster from a battle involving that monster becomes 0."
+  // Shadowknight Archfiend: "The Battle Damage this card inflicts to your opponent is halved."
+  ['halvesDamage', /^The Battle Damage this card inflicts to your opponent is halved$/i, () => '(none)'],
+  // Phantom of Chaos: "Your opponent takes no battle damage from attacks involving this card."
+  ['foeNoBattleDamage', /^Your opponent takes no battle damage from (?:attacks|battles) involving this card$/i],
   ['fairyNoBattleDamage', /^Battle damage to the controller of a Fairy(?:-Type)? monster from a battle involving that monster becomes 0$/i],
   ['noDamageFromAttackers', /^You take no battle damage from attacking monsters$/i],
   ['attractsAttacks', /^(?:Monsters your opponent controls|Your opponent) cannot target monsters for attacks, except this one$/i],
@@ -548,6 +552,19 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
     const at = String(c.desc || '').match(/(?:^|\.\s+)Monsters with (\d+) or (more|less) ATK cannot (?:declare an )?attack/i);
     if (at && (at[2].toLowerCase() === 'more' ? Number(attacker.atk) >= Number(at[1]) : Number(attacker.atk) <= Number(at[1]))) problems.push(`${c.name} stops monsters with ${at[1]} or ${at[2].toLowerCase()} ATK attacking.`);
   }
+  // Ring of Magnetism: "all the monsters on your opponent's side of the field can only attack the monster equipped with this card".
+  for (const c of ((theirs && theirs.st) || []).map(cardIn)) {
+    if (!faceUp(c) || c.negated || !c.equippedTo || !/monsters on your opponent's side of the field can only attack the monster equipped with this card/i.test(c.desc || '')) continue;
+    if (monstersOf(theirs).some((m) => m.id === c.equippedTo.id) && !(target && target.id === c.equippedTo.id)) problems.push(`${c.name}: your monsters can only attack the monster equipped with it.`);
+  }
+  // The Seal of Orichalcos: with 2 or more Attack Position monsters, the one with the lowest ATK can't be attacked.
+  if (target && !target.set && ((theirs && theirs.st) || []).map(cardIn).some((c) => faceUp(c) && !c.negated && /While you control 2 or more face-up Attack Position monsters, your opponent cannot target your monster\(s\) with the lowest ATK for an attack/i.test(c.desc || ''))) {
+    const up = monstersOf(theirs).filter((m) => !m.set);
+    if (up.filter((m) => !m.defensePosition).length >= 2 && (Number(target.atk) || 0) <= Math.min(...up.map((m) => Number(m.atk) || 0))) problems.push(`The Seal of Orichalcos: ${target.name} has the lowest ATK, so it can't be attacked.`);
+  }
+  // Crimson Knight Vampire Bram, Sirocco: "only that monster can attack for the rest of this turn".
+  const sole = duel && (duel.locks || []).find((l) => l && l.kind === 'onlyAttacker' && l.turn === duel.turn && l.by === duel.turnPlayer);
+  if (sole && attacker.id !== sole.id) problems.push(`${sole.source}: only the monster it chose can attack this turn.`);
   if (r.cannotAttackWithOthers && [1, 2, 3, 4, 5].some((i) => { const c = cardIn(mine && mine.m1 && mine.m1[i]); return i !== attackerIndex && !!(c && c.exists); })) problems.push(`${attacker.name} can't attack while you control another monster.`);
   if (r.cannotAttackTurnSummoned && attacker.summonedTurn === turn) problems.push(`${attacker.name} can't attack the turn it's Summoned.`);
   if (r.cannotAttackTurnSpecial && attacker.summonedTurn === turn && attacker.specialSummoned) problems.push(`${attacker.name} can't attack the turn it's Special Summoned.`);
@@ -585,6 +602,9 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
 
 // May this monster attack directly although the opponent controls monsters? ctx: { own, other }.
 export const attacksDirectly = (attacker, ctx) => !!inPlay(attacker, ctx).canAttackDirectly
+  // Drillago: "If the only cards your opponent controls are face-up monsters with 1600 or more ATK".
+  || !!(ctx && ctx.other && attacker && !attacker.negated && /If the only cards your opponent controls are face-up monsters with 1600 or more ATK, this card can attack your opponent directly/i.test(attacker.desc || '')
+    && !((ctx.other.st || []).map(cardIn).some((c) => c && c.exists)) && monstersOf(ctx.other).length > 0 && monstersOf(ctx.other).every((m) => !m.set && (Number(m.atk) || 0) >= 1600))
   || !!(ctx && ctx.own && lastingDirect(attacker, [ctx.own, ctx.other]))
   // Dyson Sphere and the like: card.directTurn, the turn an effect let it attack directly.
   || !!(attacker && attacker.directTurn && (attacker.directTurn === true || !ctx || ctx.turn == null || attacker.directTurn === ctx.turn));
@@ -701,6 +721,8 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
   const fairy = (c) => !!c && /^Fairy$/i.test(String(c.race || ''));
   if (sanctuary && target && fairy(target) && r.damageToDefender) { r.damageToDefender = 0; r.notes.push(`${sanctuary.name}: no battle damage to the Fairy monster's controller.`); }
   if (sanctuary && fairy(attacker) && r.damageToAttacker) { r.damageToAttacker = 0; r.notes.push(`${sanctuary.name}: no battle damage to the Fairy monster's controller.`); }
+  if (r.damageToDefender && a.foeNoBattleDamage) { r.damageToDefender = 0; r.notes.push(`${attacker.name}: the opponent takes no battle damage from its battles.`); }
+  if (r.damageToAttacker && target && t.foeNoBattleDamage) { r.damageToAttacker = 0; r.notes.push(`${target.name}: the opponent takes no battle damage from its battles.`); }
   // Heart-eartH: the battle damage its controller would take goes to the other player.
   if (target && r.damageToDefender && t.reflectBattleDamage) {
     r.damageToAttacker = (r.damageToAttacker || 0) + r.damageToDefender; r.damageToDefender = 0;
