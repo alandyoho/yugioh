@@ -24,7 +24,7 @@ function unionFilter(who) {
   // One name: as the reader's "named" (a card, or an archetype such as "Vylon"); several: exact names.
   if (names.length === 1) return { named: names[0] };
   if (names.length) return { names };
-  const type = String(who).match(/\b([A-Z][a-z]+(?:-[A-Z][a-z]+)?)(?:-Type)? monster\b/);
+  const type = String(who).match(/\b([A-Z][a-z]+(?:-(?!Type)[A-Z][a-z]+)?)(?:-Type)? monster\b/);
   if (type && !/^(?:Face|Monster)$/i.test(type[1])) return { race: type[1] };
   return {};
 }

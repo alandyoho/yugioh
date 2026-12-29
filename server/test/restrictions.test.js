@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { lockProblems } from '../shared/turn-locks.js';
 import { restrictionsOf, attackProblems, applyRestrictions, phaseProblem, summonProblems, locksFromUsing, canBeTargeted } from '../shared/restrictions.js';
 import { applySummonTurnRule } from '../src/rules.js';
 import { parseActions } from '../shared/card-actions.js';
@@ -186,4 +187,16 @@ test("Scapegoat's lock: no Summons that turn, but Setting is fine", () => {
   assert.equal(summonProblems(ox, { how: 'special', duel, username: 'kaiba' }).length, 1);
   assert.equal(summonProblems(ox, { how: 'set', duel, username: 'kaiba' }).length, 0);
   assert.equal(summonProblems(ox, { how: 'normal', duel, username: 'yugi' }).length, 0, "only the player who used it");
+});
+
+test("a card's own rule for the turn doesn't stop its own effect (Scapegoat's Tokens), only other Summons", () => {
+  const goat = { id: 73915051, name: 'Scapegoat', type: 'Spell Card', desc: 'Special Summon 4 "Sheep Tokens" (Beast/EARTH/Level 1/ATK 0/DEF 0) in Defense Position. You cannot Summon other monsters the turn you activate this card (but you can Normal Set).' };
+  // As the server records it, the moment the card is face-up: before its effect is carried out.
+  const duel = { turn: 5, turnPlayer: 'kaiba', phase: 'main1', locks: [{ by: 'kaiba', turn: 5, kind: 'noSummon', source: 'Scapegoat' }, { by: 'kaiba', turn: 5, kind: 'noSpecialSummon', source: 'Scapegoat', except: { race: 'Beast' } }] };
+  const token = { name: 'a monster', type: 'Effect Monster' };
+  const room = { host: 'kaiba', opponent: 'yugi', hostBoard: {}, guestBoard: {}, duel };
+  assert.deepEqual(summonProblems(token, { how: 'special', duel, username: 'kaiba', using: goat }), []);
+  assert.deepEqual(lockProblems(room, 'kaiba', { kind: 'special', using: goat }), []);
+  assert.equal(summonProblems(token, { how: 'special', duel, username: 'kaiba', using: { name: 'Monster Reborn' } }).length, 1);
+  assert.equal(lockProblems(room, 'kaiba', { kind: 'special', using: { name: 'Monster Reborn' } }).length, 1);
 });
