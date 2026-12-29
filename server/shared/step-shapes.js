@@ -78,7 +78,7 @@ export const STEPS = {
     gainSelf: 'boolean', ofSelf: 'boolean', levelTimes: 'number', atkDiffOfLast: 'number',
     highestOfLast: 'number', higherOfLast: 'number', become: 'number', ofDamage: 'number',
     countersLeft: 'number', coinRight: 'boolean', ifTributed: 'object', ofAll: 'boolean', times: 'number',
-    chainTimes: 'number',
+    chainTimes: 'number', perLast: 'object',
   },
   magicHats: {},
   mark: { self: 'boolean', set: 'object', coinRight: 'boolean' },

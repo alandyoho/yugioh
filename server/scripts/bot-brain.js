@@ -503,6 +503,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     }
     // Don Zaloog: duel-bot.js has the server mill your Deck.
     if (step.do === 'millTheirs' && step.to === 'banished') { banishTheirs += step.n * times(step); done.push(step); continue; }
+    if (step.do === 'millTheirs' && effect.steps[stepIndex + 1] && effect.steps[stepIndex + 1].pick && effect.steps[stepIndex + 1].pick.countLast) return null; // Digvorzhak: it can't see what was sent
     if (step.do === 'millTheirs') { millTheirs += step.n * times(step); done.push(step); continue; }
     if (step.do === 'drawTheirs') { drawTheirs += step.n * times(step); done.push(step); continue; }
     // Gishki Diviner, Archfiend's Oath: the name it has most copies of left in its Deck (the server

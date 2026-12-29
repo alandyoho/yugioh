@@ -98,6 +98,11 @@ export function battleNegator(foe, foeBoard, destroyed = null, otherBoard = null
   if (!foe) return null;
   // Element Soldier: an Effect Monster's, while an EARTH monster is on the field.
   if (!foe.negated && foe.name === 'Element Soldier' && destroyed && [foeBoard, otherBoard].some((b) => ((b && b.m1) || []).map(on).some((c) => c && !c.set && c.attribute === 'EARTH'))) return foe;
+  // Element Saurus: the same, Effect Monsters only. Ultimate Obedient Fiend: any Effect Monster.
+  const effectMonster = destroyed && /Effect|Flip|Tuner|Gemini|Spirit|Union|Toon/.test(destroyed.type || '') && !/^Normal/.test(destroyed.type || '');
+  if (!foe.negated && effectMonster && (foe.name === 'Ultimate Obedient Fiend' || (foe.name === 'Element Saurus' && [foeBoard, otherBoard].some((b) => ((b && b.m1) || []).map(on).some((c) => c && !c.set && c.attribute === 'EARTH'))))) return foe;
+  // Twin-Headed Wolf, with another Fiend: only a Flip monster's.
+  if (!foe.negated && foe.name === 'Twin-Headed Wolf' && destroyed && /Flip/i.test(destroyed.type || '') && ((foeBoard && foeBoard.m1) || []).map(on).some((c) => c && !c.set && c.race === 'Fiend' && !sameCopy(c, foe))) return foe;
   // Blade Knight, alone on its side: only a Flip monster's effects.
   if (!foe.negated && destroyed && /Flip/i.test(destroyed.type || '') && NEGATE_FLIPS_ALONE.test(String(foe.desc || '')) && ((foeBoard && foeBoard.m1) || []).filter(on).length === 1) return foe;
   // Harpie Lady 2: only a Flip monster's.

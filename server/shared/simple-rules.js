@@ -27,6 +27,7 @@ const levelOf = (c) => (/xyz|link/i.test(`${(c && c.frameType) || ''} ${(c && c.
 const another = (board, card, part, differs = false) => monstersOf(board).some((c) => !c.set && !sameCopy(c, card) && has(c, part) && !(differs && c.name === card.name));
 
 const GHOSTRICK_FIELDS = ['Ghostrick Parade', 'Ghostrick Museum'];
+export const NO_TRAPS = /When this card is Normal Summoned successfully[,:] no Trap Cards can be activated/i;
 // The sentences each rule stands for.
 const COVERS = {
   'Ultimate Tyranno': [/^During your Battle Phase, if you control an "Ultimate Tyranno" that can attack/i],
@@ -74,11 +75,39 @@ const COVERS = {
   'Mystical Beast of Serket': [/^Banish any monster destroyed by battle with this card/i],
   'Shinato, King of a Higher Plane': [/^When this card destroys a Defense Position monster and sends it to the Graveyard as a result of battle, inflict damage/i],
   'Begone, Knave!': [/^If a monster inflicts battle damage to a player: Return that monster to the hand/i],
+  'Catnipped Kitty': [/^This card cannot be attacked if there is another Beast/i],
+  Oshaleon: [/^While you control this face-up Attack Position card, your opponent cannot select a monster other than "Oshaleon"/i],
+  'Marshmallon Glasses': [/^While "Marshmallon" is in your Monster Zone, your opponent cannot target monsters other than/i],
+  'Batteryman D': [/^Your opponent cannot select a Thunder-Type monster you control as an attack target/i],
+  'Princess Cologne': [/^If you control another monster, your opponent cannot target this card with cards, effects, or for attacks/i],
+  'Noble Knight Drystan': [/^While you control another "Noble Knight" monster, your opponent cannot target your monsters with less than 1800 ATK/i],
+  'Big-Tusked Mammoth': [/^Monsters your opponent controls cannot attack the turn they are Summoned/i],
+  'Galaxy Dragon': [/^This card cannot attack directly, and can only attack Dragon-Type monsters/i],
+  'Dewdark of the Ice Barrier': [/^If the only face-up monsters you control are Level 2 or lower, this card can attack your opponent directly/i],
+  'Cyber Tutu': [/^If the ATK of each monster your opponent controls is higher than the ATK of this card, this card can attack your opponent directly/i],
+  Shadowslayer: [/^If all monsters your opponent controls are in Defense Position, this card can attack your opponent directly/i],
+  'Morphtronic Boomboxen': [/^(?:● )?While in Attack Position, this card can attack twice during each Battle Phase/i],
+  'Gladiator Beast Dimacari': [/^If this card was Special Summoned by the effect of a "Gladiator Beast" monster, it can attack twice/i],
+  'Ultimate Obedient Fiend': [/^This card can only attack if this card is the only card on your side of the field/i, /^The effects of Effect Monsters that this card destroys are negated/i],
+  // The negation is shared/triggers.js battleNegator's.
+  'Twin-Headed Wolf': [/^While you control another Fiend monster, negate the effects of Flip monsters destroyed by battle/i],
+  'Element Saurus': [/^(?:● )?EARTH: Negate the effects of Effect Monsters destroyed by battle with this card/i],
+  // The Summon window skips Trap Cards (shared/summon-responses.js).
+  'Invasion of Flames': [NO_TRAPS], 'Tactical Espionage Expert': [NO_TRAPS], 'Creeping Doom Manta': [NO_TRAPS],
   'Reptilianne Naga': [/^The ATK of any monster that battles this card becomes 0 at the end of that Battle Phase/i],
 };
 export const isSimpleRuleSentence = (card, s) => ((card && Object.prototype.hasOwnProperty.call(COVERS, card.name) && COVERS[card.name]) || []).some((re) => re.test(String(s).trim()));
 
 export const hasSimpleRule = (card) => !!card && Object.prototype.hasOwnProperty.call(COVERS, card.name);
+
+// Princess Cologne, Noble Knight Drystan: the monster can't be targeted by the other player, for
+// attacks or with card effects (restrictions.js canBeTargeted). The card that says so, or null.
+export function notTargeted(card, own) {
+  if (!here(card) || card.set) return null;
+  if (up(card) && card.name === 'Princess Cologne' && monstersOf(own).some((c) => !sameCopy(c, card))) return card.name;
+  const knight = isMonster(card) && atkOf(card) < 1800 && monstersOf(own).find((c) => up(c) && c.name === 'Noble Knight Drystan' && !sameCopy(c, card) && another(own, c, 'Noble Knight'));
+  return knight ? knight.name : null;
+}
 
 // ---- attacks ----
 //   ctx: { mine, theirs, target, attackerIndex, turn, duel }, the attacking player's board first
@@ -91,6 +120,8 @@ export function simpleAttackProblems(attacker, { mine, theirs, target, attackerI
     const all = monstersOf(mine);
     if (all.length !== 3 || !all.every((c) => !c.set && has(c, 'Noble Knight'))) out.push('Noble Knight Brothers can only attack while you control exactly 3 "Noble Knight" monsters and no others.');
   }
+  if (up(attacker) && attacker.name === 'Ultimate Obedient Fiend' && ([...rowOf(mine, 'm1'), ...rowOf(mine, 'st')].filter(here).length > 1 || ((mine && mine.hand) || []).filter(Boolean).length)) out.push('Ultimate Obedient Fiend can only attack while it is the only card you control and you have no cards in your hand.');
+  if (now != null && attacker.summonedTurn === now && upOf(theirs).some((c) => c.name === 'Big-Tusked Mammoth')) out.push(`Big-Tusked Mammoth: ${attacker.name} can't attack the turn it's Summoned.`);
   // Ultimate Tyranno: the others wait until it has attacked.
   if (attacker.name !== 'Ultimate Tyranno') {
     const waits = rowOf(mine, 'm1').some((c, i) => up(c) && c.name === 'Ultimate Tyranno' && !c.defensePosition && i !== attackerIndex && c.noAttackTurn !== now && !((duel && duel.attacks) || []).includes(i));
@@ -108,10 +139,17 @@ export function simpleAttackProblems(attacker, { mine, theirs, target, attackerI
   if (target.set && parade) out.push(`${parade.name}: face-down monsters can't be attacked.`);
   if (target.set && upOf(theirs).some((c) => c.name === 'Hieracosphinx')) out.push("Hieracosphinx: your opponent's face-down monsters can't be attacked.");
   if (duel && (duel.locks || []).some((l) => l && l.kind === 'directOnly' && l.turn === duel.turn && l.by === duel.turnPlayer)) out.push('Absolute End: attacks can only be direct this turn.');
+  if (up(attacker) && attacker.name === 'Galaxy Dragon' && (target.set || target.race !== 'Dragon')) out.push('Galaxy Dragon can only attack Dragon monsters.');
   const ups = upOf(theirs);
+  if (target.name !== 'Oshaleon' && monstersOf(theirs).some((c) => up(c) && c.name === 'Oshaleon' && !c.defensePosition)) out.push('Oshaleon: no other monster can be attacked.');
+  if (target.name !== 'Marshmallon' && ups.some((c) => c.name === 'Marshmallon Glasses') && monstersOf(theirs).some((c) => c.name === 'Marshmallon')) out.push('Marshmallon Glasses: only "Marshmallon" can be attacked.');
   if (!target.set) {
     const guard = (name, part) => { if (target.name !== name && has(target, part) && ups.some((c) => c.name === name)) out.push(`${name}: your opponent's other "${part}" monsters can't be attacked.`); };
     guard('Vilepawn Archfiend', 'Archfiend');
+    if (target.race === 'Thunder' && target.name !== 'Batteryman D' && ups.some((c) => c.name === 'Batteryman D')) out.push("Batteryman D: your opponent's other Thunder monsters can't be attacked.");
+    if (up(target) && target.name === 'Catnipped Kitty' && monstersOf(theirs).some((c) => !c.set && c.race === 'Beast' && !sameCopy(c, target))) out.push("Catnipped Kitty can't be attacked while there is another Beast monster with it.");
+    const aside = notTargeted(target, theirs);
+    if (aside) out.push(`${aside}: ${target.name} can't be attacked.`);
     guard('Tyr of the Nordic Champions', 'Nordic');
     guard("Harpie's Pet Baby Dragon", 'Harpie');
     if (up(target) && target.name === 'Number 48: Shadow Lich' && monstersOf(theirs).some((c) => c.name === 'Phantom Token')) out.push("Number 48: Shadow Lich can't be attacked while there is a Phantom Token.");
@@ -125,6 +163,9 @@ export function simpleDirect(attacker, { own, other } = {}) {
   if (!attacker || !other) return false;
   const foes = monstersOf(other);
   if (up(attacker) && attacker.name === 'Black Tyranno') return foes.length > 0 && foes.every((c) => c.set || c.defensePosition) && !rowOf(other, 'st').some(here);
+  if (up(attacker) && attacker.name === 'Dewdark of the Ice Barrier' && monstersOf(own).filter((c) => !c.set).every((c) => levelOf(c) > 0 && levelOf(c) <= 2)) return true;
+  if (up(attacker) && attacker.name === 'Cyber Tutu' && foes.length > 0 && foes.every((c) => !c.set && atkOf(c) > atkOf(attacker))) return true;
+  if (up(attacker) && attacker.name === 'Shadowslayer' && foes.length > 0 && foes.every((c) => c.set || c.defensePosition)) return true;
   if (up(attacker) && attacker.name === 'The Six Samurai - Yariza' && another(own, attacker, 'Six Samurai', true)) return true;
   if ([own, other].some((b) => upOf(b).some((c) => c.name === 'Opti-Camouflage Armor' && c.equippedTo && sameCopy(c.equippedTo, attacker)))) return true;
   if (up(attacker) && has(attacker, 'Morphtronic') && upOf(own).some((c) => c.name === 'Morphtronic Boarden' && !c.defensePosition)) return true;
@@ -133,6 +174,8 @@ export function simpleDirect(attacker, { own, other } = {}) {
 
 export function simpleTwice(card, own, other) {
   if (!up(card)) return false;
+  if (card.name === 'Morphtronic Boomboxen') return !card.defensePosition;
+  if (card.name === 'Gladiator Beast Dimacari') return !!card.specialSummoned && has(card.summonedBy || {}, 'Gladiator Beast');
   if (card.name === 'Mermaid Knight') return [own, other].some((b) => upOf(b).some((c) => matchesFilter(c, { names: ['Umi'] })));
   return card.name === 'The Six Samurai - Nisashi' && another(own, card, 'Six Samurai', true);
 }

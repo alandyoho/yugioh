@@ -1,5 +1,5 @@
 import { sameCopy, isIt, hasIt } from './copies.js';
-import { simpleAttackProblems, simpleDirect, simpleBattle, kishidoSaves, prisonShields, noBattlePhaseBy } from './simple-rules.js';
+import { simpleAttackProblems, simpleDirect, notTargeted, simpleBattle, kishidoSaves, prisonShields, noBattlePhaseBy } from './simple-rules.js';
 import { matchesFilter } from './card-actions.js';
 import { shieldFor, noDamageBattle, safeZoneOn } from './shields.js';
 import { forcedTargetProblem, mustAttack } from './forced-attacks.js';
@@ -555,7 +555,7 @@ export function equipSavesFromBattle(monster, boards) {
 
 // Big Bang Shot, Fairy Meteor Crush, Thorn of Malice: "If the equipped monster attacks a Defense
 // Position monster, inflict piercing battle damage to your opponent." The face-up equip, or null.
-export const EQUIP_PIERCING = /When the equipped "Gradius" attacks with an ATK that is higher than the DEF of a Defense Position monster, inflict the difference|(?:^|\.\s+)If the equipped monster attacks a Defense Position monster, inflict piercing (?:battle )?damage(?: to your opponent)?\b/i;
+export const EQUIP_PIERCING = /When the equipped "Gradius" attacks with an ATK that is higher than the DEF of a Defense Position monster, inflict the difference|(?:^|\.\s+)If (?:the equipped monster|a monster equipped with this card) attacks a Defense Position monster, inflict piercing (?:battle )?damage(?: to your opponent)?\b/i;
 export function equipGivesPiercing(monster, boards) {
   if (!monster) return null;
   for (const board of boards) {
@@ -644,7 +644,7 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
   if (!target) {
     // Number C107, Chimeratech Overdragon: their extra attacks are on monsters only.
     if (((attacker.attackMonstersOnly && attacker.attackMonstersOnly === turn) || (!attacker.negated && MATERIAL_ATTACKS.test(String(attacker.desc || '')))) && duel && (duel.attacks || []).includes(attackerIndex)) problems.push(`${attacker.name} can only attack monsters after its first attack.`);
-    if (r.cannotAttackDirectly) problems.push(`${attacker.name} can't attack directly.`);
+    if (r.cannotAttackDirectly || (attacker.name === 'Galaxy Dragon' && !attacker.negated)) problems.push(`${attacker.name} can't attack directly.`);
     if (safeZoneOn(attacker, [mine])) problems.push(`Safe Zone: ${attacker.name} can't attack directly.`);
     if (attacker.noDirectTurn === turn) problems.push(`${attacker.name} can't attack directly this turn.`);
   } else {
@@ -930,6 +930,7 @@ export function canBeTargeted(card, { byOwner, board, other }) {
   if (board && lastingProtection(card, [board, other], { byOpponent: !byOwner }).untargetable) return false;
   // King Dragun: the controller's face-up card shields its Type from the opponent's effects.
   if (!byOwner && board && !card.set && faceUpCardsOf(board).some((c) => restrictionsOf(c).shieldsTypeFromTargets && restrictionsOf(c).shieldsTypeFromTargets === card.race)) return false;
+  if (!byOwner && notTargeted(card, board)) return false;
   // Dark Fusion: "Your opponent cannot target it with card effects this turn" (dropped at the turn's end: lockdown.js).
   if ((!byOwner || card.untargetableByAll) && card.untargetableTurn && !card.set) return false;
   // Safe Zone: "your opponent cannot target it with card effects" (the player who controls Safe Zone).

@@ -1509,9 +1509,13 @@ class DraggableDuelingRoomPage extends Component {
                 }
                 // Don Zaloog: the server mills the opponent's Deck (server/src/special-effects.js).
                 if (step.do === "millTheirs") {
+                    const hadTheirs = (theirs.graveyard || []).length
                     await this.deckOp("special", { name: card.name, id: card.id, mill: step.n * times(step), ...(step.to === "banished" ? { banish: true } : {}) })
                     await this.waitForRoom(st => (st[st.thatBoard].graveyard || []).length !== (theirs.graveyard || []).length, 3000)
                     theirs = this.state[this.state.thatBoard]
+                    // Digvorzhak: "if any monsters were sent to the GY by this effect": the cards sent.
+                    const next = steps[stepIndex + 1]
+                    if (next && next.pick && next.pick.countLast) lastPicks = (theirs.graveyard || []).slice(hadTheirs).map((c, k) => ({ key: `theirs:graveyard:${c.id}:${hadTheirs + k}`, card: c, side: "theirs", zone: "graveyard", index: hadTheirs + k }))
                     done.push(describeStep(step))
                     continue
                 }
