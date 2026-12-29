@@ -293,6 +293,7 @@ const OTHERS = [
   // A Spell or Trap just activated: turned face-up on that player's side.
   [/^(?:a|your opponent activates a) (Spell|Trap) Card(?: is activated)?$/i, (m, x) => (x.f.ups.some((u) => new RegExp(m[1]).test(u.card.type || '') && (!/opponent/i.test(m[0]) || u.side === 'theirs') && u.card.id !== x.card.id) ? true : null)],
   [/^a monster's attack is negated$/i, (m, x) => { const a = x.f.finished; return a && a.attacker && a.attacker.id === a.attackerId && !x.f.lp.mine && !x.f.lp.theirs && !x.f.left.length && x.f.stopped ? { side: a.mine ? 'mine' : 'theirs', zone: 'monsters', index: a.attackerIndex, card: a.attacker } : null; }],
+  [/^a face-(?:up|down) (?:Defense Position )?"([^"]+)" monster(?: you control)?(?:, except "([^"]+)",)? is selected as an attack target$/i, (m, x) => { const d = x.f.declared, t = d && d.targetId != null && monstersOf(x.f.now.mine).find((y) => y.c.id === d.targetId); return t && String(t.c.name).includes(m[1]) && t.c.name !== m[2] ? true : null; }],
   [/^you draw a Normal Monster in your Draw Phase$/i, (m, x) => (x.f.duel.phase === 'draw' && x.f.duel.turnPlayer === x.f.me && drew(x.f).some((a) => /Normal/.test(a.card.type || '')) ? true : null)],
   [/^you draw a monster in your Draw Phase$/i, (m, x) => (x.f.duel.phase === 'draw' && x.f.duel.turnPlayer === x.f.me && drew(x.f).some((a) => isMonster(a.card)) ? true : null)],
   // Attacks.
@@ -342,6 +343,12 @@ const HOLDS = [
   [/^there are (\d+) or more monsters on the field$/i, (m, b) => [b.mine, b.theirs].flatMap(monstersOf).length >= Number(m[1])],
   [/^your opponent's Life Points are (?:higher than (\d+)|at least (\d+) higher than yours)$/i, (m, b) => (m[1] ? Number(b.theirs.lifePoints) > Number(m[1]) : Number(b.theirs.lifePoints) - Number(b.mine.lifePoints) >= Number(m[2]))],
   [/^you have (\d+) or less cards in your hand$/i, (m, b) => (b.mine.hand || []).filter(Boolean).length <= Number(m[1])],
+  [/^your opponent's Life Points are (\d+) or less$/i, (m, b) => Number(b.theirs.lifePoints) <= Number(m[1])],
+  [/^the difference between both players' Life Points is (\d+) or more$/i, (m, b) => Math.abs(Number(b.theirs.lifePoints) - Number(b.mine.lifePoints)) >= Number(m[1])],
+  [/^(\d+) or more of your cards are currently removed from play( and there are no cards in your (?:GY|Graveyard))?$/i, (m, b) => (b.mine.banishedZone || []).filter(Boolean).length >= Number(m[1]) && (!m[2] || !(b.mine.graveyard || []).some(Boolean))],
+  [/^your opponent has (\d+) or (more|less) cards in their hand$/i, (m, b) => { const n = (b.theirs.hand || []).filter(Boolean).length; return /more/i.test(m[2]) ? n >= Number(m[1]) : n <= Number(m[1]); }],
+  [/^all of your opponent's Monster Card Zones are occupied by monsters$/i, (m, b) => monstersOf(b.theirs).length >= 5],
+  [/^((?:"[^"]+"(?:, | and |, and )?)+) are (?:face-up )?on your side of the field$/i, (m, b) => { const own = fieldCards(b.mine).filter((y) => !y.c.set).map((y) => y.c.name); return [...m[1].matchAll(/"([^"]+)"/g)].every((x) => own.includes(x[1])); }],
   [/^this is the only card in your hand$/i, (m, b) => (b.mine.hand || []).filter(Boolean).length === 1],
   [/^the only (?:face-up )?monster you control is (?:1 )?"([^"]+)"(?: monster)?(?: other than "([^"]+)")?(?: in face-up Attack Position)?$/i, (m, b) => { const own = monstersOf(b.mine); return own.length === 1 && !own[0].c.set && String(own[0].c.name).includes(m[1]) && own[0].c.name !== m[2] && !(/Attack Position/i.test(m[0]) && own[0].c.defensePosition); }],
   [/^the only face-up monsters on the field are 2 "([^"]+)" monsters$/i, (m, b) => { const up = [b.mine, b.theirs].flatMap(monstersOf).filter((y) => !y.c.set); return up.length === 2 && up.every((y) => String(y.c.name).includes(m[1])); }],

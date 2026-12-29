@@ -24,6 +24,12 @@ export function tributeWorth(tribute, summoned) {
     // Red-Eyes Zombie Dragon: "You can Tribute Summon this card in Attack Position by Tributing 1 Zombie monster."
     const one = /You can Tribute Summon this card(?: in Attack Position)? by Tributing 1 ([A-Z][A-Za-z-]+?)(?:-Type)? monster\./.exec((summoned && summoned.desc) || "")
     if (one && [tribute && tribute.race, tribute && tribute.attribute].includes(one[1])) return 2
+    // Gravekeeper's Visionary: "by Tributing 1 "Gravekeeper's" monster"; the Mega Monarchs: "1 Tribute Summoned monster".
+    const named = /You can Tribute Summon this card(?: in Attack Position)? by Tributing 1 (?:"([^"]+)"|(Tribute Summoned)) monster/.exec((summoned && summoned.desc) || "")
+    if (named && tribute && !tribute.set && (named[1] ? String(tribute.name || "").includes(named[1]) : tribute.tributeSummoned)) return 2
+    // Unshaven Angler, Dark Effigy: "When Tribute Summoning a WATER monster, you can treat this 1 monster as 2 Tributes".
+    const treat = /(?:When Tribute Summoning|If you Tribute Summon) an? (DARK|LIGHT|WATER|FIRE|EARTH|WIND) (Normal )?[Mm]onster, you can treat this 1 monster as 2 Tributes/.exec((tribute && tribute.desc) || "")
+    if (treat && summoned && summoned.attribute === treat[1] && (!treat[2] || /Normal/.test(summoned.type || ""))) return 2
     const m = /can be treated as 2 Tributes for the Tribute Summon of an? (DARK|LIGHT|WATER|FIRE|EARTH|WIND|[A-Z][a-z-]+?)(?:-Type)? monster/.exec((tribute && tribute.desc) || "")
     if (!m || !summoned) return 1
     const want = m[1].toLowerCase()
@@ -35,10 +41,16 @@ export function tributeWorth(tribute, summoned) {
 // board: the player's, for "If you control a "Photon" or "Galaxy" monster, you can ..." (Galaxy Knight).
 // Blackwing - Sirocco the Dawn: "If your opponent controls a monster and you control no monsters" (boards: [yours, theirs]).
 const SKIPS_ALONE = /If your opponent controls a monster and you control no monsters, you can Normal Summon(?:\/Set)? this card without Tributing/i
+// Panther Shark: "If your opponent controls 2 or more monsters"; B.E.S. Big Core MK-2: "If you control no monsters".
+const SKIPS_FOES = /If your opponent controls (\d+) or more monsters, you can Normal Summon this card without Tributing/i
+const SKIPS_EMPTY = /If you control no monsters, you can Normal Summon this card without Tributing/i
 const SKIPS_IF = /If you control an? "([^"]+)"(?: or "([^"]+)")? monster, you can Normal Summon this card without Tributing/i
 export const canSkipTributes = (card, board = null, other = null) => {
     const has = (b) => ((b || {}).m1 || []).map(s => (s && s.card ? s.card : s)).some(c => c && c.exists)
     if (board && other && SKIPS_ALONE.test((card && card.desc) || "")) return has(other) && !has(board)
+    const foes = SKIPS_FOES.exec((card && card.desc) || "")
+    if (foes && board && other) return ((other || {}).m1 || []).map(s => (s && s.card ? s.card : s)).filter(c => c && c.exists).length >= Number(foes[1])
+    if (board && SKIPS_EMPTY.test((card && card.desc) || "")) return !has(board)
     const m = SKIPS_IF.exec((card && card.desc) || "")
     if (m && board) return (board.m1 || []).map(s => (s && s.card ? s.card : s)).some(c => c && c.exists && !c.set && [m[1], m[2]].some(n => n && String(c.name || "").includes(n)))
     return SKIPS_ALWAYS(card)

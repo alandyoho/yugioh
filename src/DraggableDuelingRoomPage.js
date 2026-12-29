@@ -16,6 +16,7 @@ import AttackResponse from "./DuelingRoomPageComponents/AttackResponse"
 import SummonResponse from "./DuelingRoomPageComponents/SummonResponse"
 import ActivationResponse from "./DuelingRoomPageComponents/ActivationResponse"
 import { findActivationResponses, payResponse, linkFor, activationKind, unanswerable, monstersOnlyAnswer, BECOMES, discardFits, chainEffects, tributeOptions, banishOptions } from "../server/shared/activation-responses"
+import { HAND_SHOWN } from "../server/shared/top-rules.js"
 import { lockedOut } from "../server/shared/lockdown"
 import { attackCosts, attackCostProblem, attackCostWords, attackCostTotal, lastingExtraNormal, fewerTributes, setsFaceUp } from "../server/shared/lasting-rules"
 import { contactFusion, contactMaterials } from "../server/shared/extra-summon"
@@ -867,7 +868,7 @@ class DraggableDuelingRoomPage extends Component {
                 // Cold Wave: neither player can play or Set Spells or Traps, this turn and the next.
                 if (step.do === "lockBoth") {
                     const duelNow = this.state.duel
-                    if (duelNow) await this.updateDuel({ "duel.locks": [...(duelNow.locks || []).filter(l => l && l.turn >= duelNow.turn), ...step.turns.map(n => ({ by: me, both: true, turn: n === "myNext" ? duelNow.turn + (duelNow.turnPlayer === me ? 2 : 1) : duelNow.turn + n, kind: step.kind, source: card.name }))] })
+                    if (duelNow) await this.updateDuel({ "duel.locks": [...(duelNow.locks || []).filter(l => l && l.turn >= duelNow.turn), ...step.turns.map(n => ({ by: me, both: true, turn: duelNow.turn + n, kind: step.kind, source: card.name }))] })
                     done.push(describeStep(step))
                     continue
                 }
@@ -876,7 +877,7 @@ class DraggableDuelingRoomPage extends Component {
                 if (step.do === "turnLock") {
                     const duelNow = this.state.duel
                     const about = step.about === "last" && lastPicks[0] ? { id: lastPicks[0].card.id } : {}
-                    if (duelNow) await this.updateDuel({ "duel.locks": [...(duelNow.locks || []).filter(l => l && l.turn >= duelNow.turn), ...(step.turns || [0]).map(n => ({ by: step.theirs ? them : me, turn: duelNow.turn + n, kind: step.kind, source: card.name, ...(step.race ? { race: step.race } : {}), ...about }))] })
+                    if (duelNow) await this.updateDuel({ "duel.locks": [...(duelNow.locks || []).filter(l => l && l.turn >= duelNow.turn), ...(step.turns || [0]).map(n => ({ by: step.theirs ? them : me, turn: n === "myNext" ? duelNow.turn + (duelNow.turnPlayer === me ? 2 : 1) : duelNow.turn + n, kind: step.kind, source: card.name, ...(step.race ? { race: step.race } : {}), ...about }))] })
                     done.push(describeStep(step))
                     continue
                 }
@@ -1803,6 +1804,8 @@ class DraggableDuelingRoomPage extends Component {
                     return !!(c && c.exists && c.id === b.id)
                 }
                 if (self) await this.waitForRoom(s => !!where(s) && about(s), 3000)
+                // An answer to an attack (Kiseitai): the attack has to be on this screen too.
+                if (effect.steps.some(st => st.do === "negateAttack" || st.do === "redirectAttack")) await this.waitForRoom(s => !!(s.duel && s.duel.pendingAttack), 3000)
                 const here = self ? where(this.state) : { none: true }
                 if (!here) { Alert.alert(card.name, "It isn't where it was any more."); continue }
                 // A Set Trap or Quick-Play Spell: turned face-up first.
@@ -5035,7 +5038,8 @@ class DraggableDuelingRoomPage extends Component {
             // return dismissRequestAccessToHand()
         }
         // The Eye of Truth: "Your opponent must keep their hand revealed": nothing to ask.
-        if (((this.state[this.state.thisBoard] || {}).st || []).some(c => c && c.exists && !c.set && !c.negated && /Your opponent must keep their hand revealed/i.test(c.desc || ""))) return this.flipOpponentHand()
+        const shows = (board, re) => ["m1", "st"].some(row => ((this.state[board] || {})[row] || []).some(s => { const c = s && s.card ? s.card : s; return c && c.exists && !c.set && !c.negated && re.test(c.desc || "") }))
+        if (shows(this.state.thisBoard, HAND_SHOWN) || shows(this.state.thatBoard, /Both players must keep their hands revealed/i)) return this.flipOpponentHand()
         requestAccessToHand({ hostUsername: this.state.hostedBy, board: this.state.thatBoard })
         // this[card].flip()
     }

@@ -128,7 +128,9 @@ const reasonOf = (text) => (REASONS.find(([, re]) => re.test(text)) || ['Wording
 const RITUAL_USE = /^This card (?:is|can be) used to Ritual Summon (?:any (?:1 )?(?:(?:"[^"]+"|[A-Z]+) )?Ritual Monster|"[^"]+"(?: or "[^"]+")?)\.?$/i;
 const RITUAL_COST = /^You must also (?:(?:Tribute|offer) (?:a monster|monsters)(?: from (?:your hand or field|the field or your hand))?(?: as a Tribute)?|send Normal Monsters from your Deck to the (?:GY|Graveyard)) whose (?:total )?(?:Levels?|Level Stars) (?:(?:exactly )?equals?|is) (?:exactly )?(?:\d+(?: or more)?|the Level of (?:the Ritual Monster you Ritual Summon|that Ritual Monster))(?: as a Tribute)?(?: from (?:the field or your hand|your hand or field))?\.?$/i;
 // The material line on its own line ("3 Level 9 monsters\n...") is a sentence of its own.
-const sentences = (desc) => desc.replace(/^([^\n.]*?(?:monsters?|"))\s*\r?\n/, '$1. ').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').split(/(?<=[.!])\s+(?=[A-Z●"(])/).map((s) => s.trim()).filter(Boolean);
+const sentences = (desc) => desc.replace(/^([^\n.]*?(?:monsters?|"))\s*\r?\n/, '$1. ').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').split(/(?<=[.!])\s+(?=[A-Z●"(])/)
+  // A dot inside a quoted name ("T.G. Warwolf") doesn't end the sentence.
+  .reduce((out, x) => { const last = out[out.length - 1]; if (last && (last.match(/"/g) || []).length % 2) out[out.length - 1] = `${last} ${x}`; else out.push(x); return out; }, []).map((s) => s.trim()).filter(Boolean);
 
 function kindOf(card) {
   const t = card.type || '';
@@ -338,6 +340,11 @@ export function coverageOf(card) {
     if (upkeepOf(card) && (/^Tribute 1 of your monsters on the field \(excluding this monster\) during each of your Standby Phases\.?$/i.test(s) || /^If you do not, this card is destroyed\.?$/i.test(s))) return true;
     if (endPhaseReturn({ desc: s }) === 'spirit' || SIMOCHI.test(s) || POSITION_LOCK_NEXT_TURN.test(s)) return true;
     if (actions.effects.some((e) => e.steps.some((st) => st.do === 'equipTo')) && /^Gains ATK equal to the original ATK of the monster equipped to it by this effect\.?$/i.test(s)) return true;
+    // Read in src/utils/tribute.js.
+    if (/^If (?:your opponent controls \d+ or more|you control no) monsters, you can Normal Summon this card without Tributing\.?$/i.test(s) || /^You can Tribute Summon this card(?: in Attack Position)? by Tributing 1 (?:"[^"]+"|Tribute Summoned) monster\.?$/i.test(s)
+      || /^(?:When Tribute Summoning|If you Tribute Summon) an? [A-Z]+ (?:Normal )?[Mm]onster, you can treat this 1 monster as 2 Tributes\.?$/i.test(s)) return true;
+    // One Union Monster per monster: the equip step only offers monsters without one.
+    if (/^\(?(?:A|1) monster can only be equipped with 1 Union [Mm]onster at a time/i.test(s)) return true;
     // Dandylion's Tokens (card.noTributeSummonTurn), Dragonecro, Ryu Senshi, Galaxy Knight (src/utils/tribute.js canSkipTributes).
     if (/^These Tokens cannot be Tributed for a Tribute Summon during the turn they are Special Summoned\.?$/i.test(s) && actions.effects.some((e) => e.steps.some((st) => st.noTributeSummonTurn))) return true;
     if (/^Monsters cannot be destroyed by battle with this card\.?$/i.test(s)) return true;
