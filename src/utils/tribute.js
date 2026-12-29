@@ -29,7 +29,14 @@ export function tributeWorth(tribute, summoned) {
 
 // True when the card's own text lets it be Normal Summoned with no Tributes (e.g. Beast King
 // Barbaros, Gilford the Legend's relatives).
-export const canSkipTributes = (card) => /Normal Summon(ed)? (this card )?without Tributing/i.test((card && card.desc) || "")
+// board: the player's, for "If you control a "Photon" or "Galaxy" monster, you can ..." (Galaxy Knight).
+const SKIPS_IF = /If you control an? "([^"]+)"(?: or "([^"]+)")? monster, you can Normal Summon this card without Tributing/i
+export const canSkipTributes = (card, board = null) => {
+    const m = SKIPS_IF.exec((card && card.desc) || "")
+    if (m && board) return (board.m1 || []).map(s => (s && s.card ? s.card : s)).some(c => c && c.exists && !c.set && [m[1], m[2]].some(n => n && String(c.name || "").includes(n)))
+    return SKIPS_ALWAYS(card)
+}
+const SKIPS_ALWAYS = (card) => /Normal Summon(ed)? (this card )?without Tributing/i.test((card && card.desc) || "")
 
 const HALVED_WITHOUT = /Normal Summon(?:ed)?(?:\/Set)? (?:this card )?without Tributing, but its original ATK and DEF become halved/i
 export const noTributeDef = (card) => (HALVED_WITHOUT.test((card && card.desc) || "") ? Math.floor((Number(card.def) || 0) / 2) : null)

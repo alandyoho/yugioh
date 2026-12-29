@@ -16,6 +16,7 @@
 
 import { fieldRuleProblems } from './field-rules.js';
 import { lastingLockProblems } from './lasting-rules.js';
+import { topLockProblems } from './top-rules.js';
 import { parseWhich, matchesFilter } from './card-actions.js';
 
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
@@ -119,6 +120,8 @@ export function lockProblems(room, user, action) {
   const out = fieldRuleProblems(room, user, action);
   // Soul Drain, Necrovalley, Deck Lockdown and other lasting rules (shared/lasting-rules.js).
   out.push(...lastingLockProblems(room, user, action.kind === 'activate' && !action.zone && action.effect ? { ...action, zone: effectZone(action.effect) } : action));
+  // Prohibition, Chain Energy, Cold Wave (shared/top-rules.js).
+  out.push(...topLockProblems(room, user, action));
   const card = action.card || null;
   // Ancient Gear Golem's attack (pendingAttack.lockSpellTraps, set by the server): its opponent
   // can't activate Spells or Traps until the end of the Damage Step.

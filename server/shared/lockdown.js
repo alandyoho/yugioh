@@ -19,6 +19,8 @@ export const LOCKS = {
   Jinzo: { zone: 'm1', negates: 'traps', blocks: true },
   'Royal Decree': { zone: 'st', negates: 'traps' },
   'Imperial Order': { zone: 'st', negates: 'spells' },
+  // "Negate the effects of all face-up monsters on the field, ... except Tribute Summoned monsters'."
+  'The Monarchs Erupt': { zone: 'st', negates: 'monsters', exceptTribute: true },
   'Spell Canceller': { zone: 'm1', negates: 'spells', blocks: true },
   // "Negate the effects of face-up monsters while your opponent controls them."
   'Destiny HERO - Plasma': { zone: 'm1', negates: 'monsters', side: 'opponent' },
@@ -55,7 +57,7 @@ export function activeLocks(room) {
 export function lockOn(locks, card, row, board) {
   const kind = kindOf(card, row);
   if (!kind) return null;
-  const l = locks.find((x) => x.negates === kind && x.id !== card.id && !(x.side === 'opponent' && (!board || x.board === board)));
+  const l = locks.find((x) => x.negates === kind && x.id !== card.id && !(x.exceptTribute && card.tributeSummoned) && !(x.side === 'opponent' && (!board || x.board === board)));
   return l ? l.name : null;
 }
 

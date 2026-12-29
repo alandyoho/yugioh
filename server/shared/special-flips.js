@@ -35,6 +35,8 @@ export const SPECIAL_CARDS = {
   'Hand Destruction': { zone: 'st', text: 'Each player sends 2 cards from their hand to the graveyard, then draws 2 cards' },
   'One Day of Peace': { zone: 'st', text: "Each player draws 1 card, and neither player takes damage until the end of the opponent's next turn" },
   'Nobleman of Crossout': { zone: 'st', text: 'Destroy and banish 1 face-down monster; if it was a Flip monster, each player banishes all cards with its name from their Deck' },
+  'Nobleman of Extermination': { zone: 'st', text: 'Destroy and banish 1 face-down Spell/Trap; if it was a Trap, each player banishes all cards with its name from their Deck' },
+  'Artifact Durendal': { zone: 'm1', oncePerTurn: true, text: 'Detach 1 material; each player with a hand shuffles their entire hand into the Deck, then draws the same number of cards' },
   'Crush Card Virus': { zone: 'st', text: "Tribute 1 DARK monster with 1000 or less ATK; your opponent takes no damage until the end of the next turn, and the monsters with 1500 or more ATK in their hand and on their field are destroyed" },
   'Eradicator Epidemic Virus': { zone: 'st', text: "Tribute 1 DARK monster with 2500 or more ATK and declare Spell or Trap; destroy those in your opponent's hand and on their field, and in what they draw until the end of their 3rd turn" },
   'Deck Devastation Virus': { zone: 'st', text: "Tribute 1 DARK monster with 2000 or more ATK; destroy the monsters with 1500 or less ATK in your opponent's hand and on their field, and in what they draw until the end of their 3rd turn" },

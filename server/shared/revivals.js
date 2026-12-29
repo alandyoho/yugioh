@@ -111,6 +111,7 @@ export function leftFits(card, need, { turn, me, board }) {
   if (need.byOpponent && !w.battle && !(w.by && w.by !== me)) return false;
   if (need.destroyed && !w.battle && !(card.destroyedTurn === true || card.destroyedTurn === turn)) return false;
   if (need.material && !(w.materials || []).includes(need.material)) return false;
+  if (need.hadMaterial && !(w.materials || []).length) return false;
   if (need.tributeFor && !(w.tributeFor && (need.tributeFor === true || String(w.tributeFor.name).includes(need.tributeFor)))) return false;
   return true;
 }

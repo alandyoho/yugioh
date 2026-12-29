@@ -10,6 +10,7 @@
 //     the board is clearly better for it afterwards (valueOf)
 //   - it doesn't look at your face-down cards: a face-down monster is attacked only by a
 //     monster with 1500 or more ATK
+import { BECOMES } from '../shared/activation-responses.js';
 import { laterIds } from '../shared/later.js';
 import { parseActions, candidates, applyStep, movedNone, countOf, levelOf, parseWhich, matchesFilter, counterProblem, withCount, fusionMaterials, tossFor, lpChange } from '../shared/card-actions.js';
 import { isSynchroMonster, isTuner, synchroRequirement, isXyzMonster, xyzRequirement } from '../shared/extra-summon.js';
@@ -237,9 +238,12 @@ function pickFor(step, options) {
 // step can search for: { mainDeck, extraDeck }) up to date. Returns the boards after it,
 // the steps done (for the log) and how many cards it drew, or null when it can't be carried out.
 // answer: how the other player answered its activation ({ reflect, retarget }: activation-responses.js).
+const PHONE_STEPS = ['declareAny', 'payMultiple', 'lockBoth', 'synchroNow', 'revealPick', 'theirGuess', 'magicHats', 'takeCard'];
 export async function runEffect({ card, effect, mine, theirs, self, me, opponent, io, decks = {}, turn, answer = null }) {
   const reflect = Number(answer && answer.reflect) || 0;
   let retarget = (answer && answer.retarget) || null;
+  // Artifact Durendal: the effect becomes "Destroy 1 Spell/Trap Card your opponent controls" (its costs were paid).
+  if (retarget && retarget.where === 'becomes') { retarget = null; effect = { ...effect, steps: [...effect.steps.filter((st) => st.cost), BECOMES] }; }
   let lastPicks = [];
   let paidPicks = [], summonedSelf = null; // as in the duel screen: cards paid as a cost; this card once it Summons itself
   let lastTargetPick = null;
@@ -264,10 +268,11 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
   for (const [stepIndex, written] of effect.steps.entries()) {
     if ((written.coinRight && coinWon === false) || (written.coinWrong && coinWon !== false)) continue;
     if (written.ifRoll && !written.ifRoll.includes(lastRoll)) continue;
-    const step = withCount(written, mine, (written.paid || (written.pick && written.pick.paid)) && paidPicks.length ? paidPicks : lastPicks, lastMoved, declared, { theirs, self: summonedSelf || self });
+    const step = withCount(written, mine, (written.paid || (written.pick && written.pick.paid)) && paidPicks.length ? paidPicks : lastPicks, lastMoved, declared, { theirs, self: summonedSelf || self, turn });
     if (movedNone(step)) { lastMoved = 0; continue; }
     // "declare 1 Type of monster": the one that most of the opponent's face-up monsters have, and
     // fewest of the bot's.
+    if (step.do === 'declare' && step.what === 'kind') return null;
     if (step.do === 'declare') {
       const key = step.what === 'attribute' ? 'attribute' : 'race';
       const tally = new Map();
@@ -297,6 +302,9 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       if (!toss.ok && !step.wrong) break;
       continue;
     }
+    // Steps the bot doesn't plan for: it leaves those effects alone (and answers yours).
+    if (PHONE_STEPS.includes(step.do) || step.sameTarget || step.keepMoved || (step.do === 'fusion' && step.materials.withSelf) || (step.do === 'atEnd' && !['destroyLast', 'eclipse'].includes(step.kind)) || (step.pick && (step.pick.minTotalLevel || step.pick.sameAtk || step.pick.nextMessage))) return null;
+    if (step.do === 'mill' && step.to === 'banished') return null;
     if (step.do === 'theirStep') return null; // Magician's Circle: the bot only answers it
     if (step.do === 'redirectAttack') return null; // the bot doesn't move attacks
     if (step.do === 'swap') return null; // Creature Swap is the duel screen's (and the bot only answers it)

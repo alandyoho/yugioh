@@ -424,6 +424,42 @@ function applySpecialCard({ name, room, mine, sides, meBoard, username, them, re
     room.duel = { ...(room.duel || {}), noDamage: [...((room.duel && room.duel.noDamage) || []).filter((x) => x && x.until >= turn), ...sides.map((s) => ({ user: s.user, until: turn + 1, name }))] };
     return { text: `each player drew 1 card; neither player takes damage until the end of ${them}'s next turn` };
   }
+  if (name === 'Nobleman of Extermination') {
+    const pick = request.choice || {};
+    const side = pick.board === 'mine' ? sides[0] : theirSide;
+    const target = on(((room[side.board] || {}).st || [])[pick.index]);
+    if (!target || !target.set || target.id === source.id) throw new DeckError(400, 'Choose a face-down Spell or Trap Card.');
+    takeFrom(side, 'st', pick.index);
+    banishTo(ownerOf(target, side), [target]);
+    if (!/Trap/.test(target.type || '')) return { text: `${target.name} was destroyed and banished` };
+    const said = [];
+    for (const s of sides) {
+      const gone = s.deck.mainDeck.filter((c) => c.name === target.name);
+      s.deck.mainDeck = s.deck.mainDeck.filter((c) => c.name !== target.name);
+      banishTo(s, gone);
+      said.push(`${s.user} banished ${gone.length} from their Deck`);
+    }
+    return { text: `${target.name} was destroyed and banished; it's a Trap, so ${said.join(' and ')}` };
+  }
+  if (name === 'Artifact Durendal') {
+    const at = (b.m1 || []).findIndex((slot) => { const c = on(slot); return c && c.id === source.id; });
+    const mats = [...(source.xyzMaterials || [])];
+    if (!mats.length) throw new DeckError(409, `${name} has no material to detach.`);
+    const [gone] = mats.splice(0, 1);
+    b.m1 = b.m1.map((slot, i) => (i === at ? { ...source, xyzMaterials: mats } : slot));
+    graveTo(ownerOf(gone, sides[0]), [gone]);
+    const said = [];
+    for (const side of sides) {
+      const sb = room[side.board];
+      const hand = (sb.hand || []).filter(Boolean);
+      if (!hand.length) continue;
+      sb.hand = [];
+      side.deck.mainDeck = shuffle([...side.deck.mainDeck, ...hand.map(fromDeck)], random);
+      draw(side, hand.length);
+      said.push(`${side.user} shuffled ${hand.length} card${hand.length === 1 ? '' : 's'} into their Deck and drew ${hand.length}`);
+    }
+    return { text: said.join('; ') || 'neither player had cards in their hand' };
+  }
   if (name === 'Nobleman of Crossout') {
     const pick = request.choice || {};
     const side = pick.board === 'mine' ? sides[0] : theirSide;
