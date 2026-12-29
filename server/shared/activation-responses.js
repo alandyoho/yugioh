@@ -26,6 +26,8 @@
 // passes, or can't respond, the server resolves the links from the top down (applyChainRule):
 // a link that wasn't negated itself negates the one under it.
 
+import { chainProblem, CHAIN_SENTENCES } from './chain-links.js';
+import { vacant } from './blocked-zones.js';
 import { lockedOut } from './lockdown.js';
 import { materialsOf, detach } from './xyz.js';
 import { currentStats } from './stats.js';
@@ -163,7 +165,7 @@ const CONDITION = /^(?:When|If|During|At the|Activate (?:only|this card only)|Ea
 export function chainEffects(card) {
   if (!card || !/Quick-Play|^Normal$|^Continuous$/.test(String(card.race || '')) || !/Spell|Trap/.test(String(card.type || ''))) return [];
   if (/Spell/.test(card.type) && card.race !== 'Quick-Play') return [];
-  if (CONDITION.test(String(card.desc || '').trim())) return [];
+  if (CONDITION.test(String(card.desc || '').trim().replace(...CHAIN_SENTENCES[0]))) return [];
   // Not the cards with handlers of their own (the Virus cards, Creature Swap): they ask for
   // responses themselves.
   return effectsUsableFrom(card, 'spelltraps').filter((e) => !e.trigger && e.steps.length && !e.steps.some((st) => st.cost || ['special', 'handTrap', 'swap'].includes(st.do)));
@@ -246,7 +248,7 @@ export function findActivationResponses({ board, duel, pending, room }) {
       }
       out.push({ key: `st:${i}:${card.id}`, card, index: i, entry });
     } else if (NEGATE_WORDING.test(card.desc || '')) out.push({ key: `st:${i}:${card.id}`, card, index: i, entry: null });
-    else if (chainEffects(card).length) out.push({ key: `st:${i}:${card.id}`, card, index: i, entry: null, generic: true });
+    else if (chainEffects(card).length && !chainProblem(card, pending)) out.push({ key: `st:${i}:${card.id}`, card, index: i, entry: null, generic: true });
   }
   // Magic Drain: its target's player can discard 1 Spell Card to negate its effect.
   if (pending.response === 'Magic Drain') {
@@ -269,10 +271,10 @@ export function findActivationResponses({ board, duel, pending, room }) {
   });
   // Quick-Play Spells from the hand, in your own turn, with a free Spell & Trap Zone.
   const me = room && pending.board ? (pending.board === 'hostBoard' ? room.opponent : room.host) : null;
-  const freeZone = [1, 2, 3, 4, 5].some((z) => !exists(cardIn((board.st || [])[z])));
+  const freeZone = [1, 2, 3, 4, 5].some((z) => vacant((board.st || [])[z]));
   if (me && duel && duel.turnPlayer === me && freeZone) {
     (board.hand || []).forEach((card, i) => {
-      if (!card || card.race !== 'Quick-Play' || activationEntryOf(card, ACTIVATION_RESPONSES) || !chainEffects(card).length) return;
+      if (!card || card.race !== 'Quick-Play' || activationEntryOf(card, ACTIVATION_RESPONSES) || !chainEffects(card).length || chainProblem(card, pending)) return;
       if (room && lockedOut(room, card)) return;
       out.push({ key: `hand:${i}:${card.id}`, card, index: i, from: 'hand', entry: null, generic: true });
     });

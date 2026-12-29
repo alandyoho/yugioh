@@ -33,7 +33,7 @@ export function factsOf(before, after, { me, board }) {
   const them = other(board), turn = after.duel.turn;
   const was = { mine: before[board] || {}, theirs: before[them] || {} }, now = { mine: after[board] || {}, theirs: after[them] || {} };
   const pa = after.duel.pendingAttack, pb = before.duel.pendingAttack;
-  const declared = pa && pa.status === 'declared' && !(pb && pb.attackerId === pa.attackerId && pb.by === pa.by) ? pa : null;
+  const declared = pa && pa.status === 'declared' && !pa.instead && !(pb && pb.attackerId === pa.attackerId && pb.by === pa.by) ? pa : null;
   const finished = pb && !(pa && pa.attackerId === pb.attackerId && pa.by === pb.by) ? pb : null;
   const summons = [], turned = [], left = [], added = [];
   const m1Counts = (r) => counts([...((r[board] || {}).m1 || []), ...((r[them] || {}).m1 || [])].map(on).filter(Boolean));
@@ -312,6 +312,7 @@ const OTHERS = [
   // The monster this card is equipped to.
   [/^(?:the equipped monster|it) destroys (?:an opponent's|your opponent's|a) monster(?: your opponent controls)? by battle(?: and sends it to the (?:GY|Graveyard))?$/i, (m, x) => { const to = x.card.equippedTo, i = to && to.index; const l = to && killedBy(x.f, to.id, i); return l ? goneAbout(l) : null; }],
   [/^the equipped monster (?:attacks or is attacked, after damage calculation)$/i, (m, x) => { const to = x.card.equippedTo, a = x.f.finished; return to && a && [a.attackerId, a.targetId].includes(to.id) ? true : null; }],
+  [/^a face-up (Level 4 or lower Toon|Attack Position) monster you control is targeted for an attack$/i, (m, x) => { const d = x.f.declared, t = d && !d.mine && d.targetId != null && monstersOf(x.f.now.mine).find((y) => y.c.id === d.targetId && !y.c.set); return t && (/Toon/.test(m[1]) ? /Toon/.test(t.c.type || '') && Number(t.c.level) <= 4 : !t.c.defensePosition) ? { side: 'mine', zone: 'monsters', index: d.targetIndex, card: t.c } : null; }],
   [/^the equipped monster declares an attack$/i, (m, x) => { const to = x.card.equippedTo, a = x.f.declared; return to && a && a.attackerId === to.id ? true : null; }],
   // "when a Level 2 or lower monster you control destroys an opponent's monster by battle ..."
   [/^an? (.*?)monster you control destroys an opponent's monster by battle(?: and sends it to the (?:GY|graveyard))?$/i, (m, x) => { const f = filterOf(m[1]); const mon = f && monstersOf(x.f.now.mine).find((y) => !y.c.set && fits(y.c, f) && killedBy(x.f, y.c.id, y.index)); return mon ? { side: 'mine', zone: 'monsters', index: mon.index, card: mon.c } : null; }],

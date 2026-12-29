@@ -157,6 +157,7 @@ export function statRuleChange(card, ctx) {
 //     whose effect it is; isSelf: me is c; foeIsC: foe is c; yours: me is on c's controller's field
 const zero = (m) => atk(-(Number(m.atk) || 0));
 export const BATTLE_RULES = {
+  'Rampaging Rhynos': { covers: [/^If this card attacks the monster in its same column, this card gains 500 ATK/i], change: ({ isSelf, attacking, sameColumn }) => (isSelf && attacking && sameColumn ? atk(500) : null) },
   'Dash Warrior': { covers: [/^If this card attacks, it gains 1200 ATK during the Damage Step only/i], change: ({ isSelf, attacking }) => (isSelf && attacking ? atk(1200) : null) },
   'Etoile Cyber': { covers: [/^If this card attacks your opponent directly, it gains 500 ATK during the Damage Step only/i], change: ({ isSelf, attacking, foe }) => (isSelf && attacking && !foe ? atk(500) : null) },
   'Luminous Soldier': { covers: [/^If this card battles a DARK monster, increase the ATK of this card by 500 points during the Damage Step only/i], change: ({ isSelf, foe }) => (isSelf && foe && foe.attribute === 'DARK' ? atk(500) : null) },

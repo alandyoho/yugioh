@@ -20,6 +20,7 @@
 //     owner's field in their next Standby Phase after that turn, or in the next End Phase (that
 //     turn's own End Phase counts). applyComeBackRule.
 
+import { vacant } from './blocked-zones.js';
 const BOARDS = ['hostBoard', 'guestBoard'];
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
 const exists = (c) => !!(c && c.exists);
@@ -69,7 +70,7 @@ export function applyLeftStamps(previous, writer, next) {
   const was = new Map();
   for (const b of BOARDS) {
     for (const c of (previous[b] && previous[b].hand) || []) if (c) was.set(c.id, { from: 'hand', side: b, faceUp: false });
-    for (const row of ['m1', 'st']) for (const slot of (previous[b] && previous[b][row]) || []) { const c = cardIn(slot); if (exists(c)) was.set(c.id, { from: 'field', side: b, faceUp: !c.set, monster: row === 'm1', materials: (c.xyzMaterials || []).map((m) => m && m.name).filter(Boolean) }); }
+    for (const row of ['m1', 'st']) for (const slot of (previous[b] && previous[b][row]) || []) { const c = cardIn(slot); if (exists(c)) was.set(c.id, { from: 'field', side: b, faceUp: !c.set, monster: row === 'm1', ...(Number(c.counters) ? { counters: Number(c.counters) } : {}), materials: (c.xyzMaterials || []).map((m) => m && m.name).filter(Boolean) }); }
   }
   if (!was.size) return next;
   const attack = previous.duel.pendingAttack;
@@ -92,7 +93,7 @@ export function applyLeftStamps(previous, writer, next) {
       const w = was.get(c.id);
       const battle = !!(cleared && (c.id === attack.attackerId || c.id === attack.targetId));
       const forName = w.monster && !battle && tributeSummon[w.side];
-      return { ...c, left: { turn: next.duel.turn, to: pile === 'graveyard' ? 'graveyard' : 'banished', from: w.from, side: w.side, faceUp: w.faceUp, battle, ...(writer ? { by: writer } : {}), ...(forName ? { tributeFor: { name: forName } } : {}), ...(w.materials && w.materials.length ? { materials: w.materials } : {}) } };
+      return { ...c, left: { turn: next.duel.turn, to: pile === 'graveyard' ? 'graveyard' : 'banished', from: w.from, side: w.side, faceUp: w.faceUp, battle, ...(w.counters ? { counters: w.counters } : {}), ...(writer ? { by: writer } : {}), ...(forName ? { tributeFor: { name: forName } } : {}), ...(w.materials && w.materials.length ? { materials: w.materials } : {}) } };
     }) } };
   }
   return out;
@@ -151,7 +152,7 @@ export function applyStandbyRule(previous, next) {
       const qualifies = !w.battle && (r.cause === 'effect' || (r.cause === 'opponentEffect' && byOpponent));
       if (!qualifies) continue;
       const grave = out[b].graveyard.filter((x) => !(x && x.id === c.id));
-      const zone = SLOTS.find((i) => !exists(cardIn(((out[owner] || {}).m1 || [])[i])));
+      const zone = SLOTS.find((i) => vacant(((out[owner] || {}).m1 || [])[i]));
       if (!zone) {
         out = { ...out, [b]: { ...out[b], graveyard: [...grave, { ...c, revivalDone: true }] } };
         lines.push(`${c.name} couldn't come back: ${ownerName}'s Monster Zones are full.`);
@@ -209,7 +210,7 @@ export function applyComeBackRule(previous, next) {
         if (!due) continue;
         const home = ownerBoardOf(out, c, b);
         const row = [...(out[home].m1 || [])];
-        const zone = SLOTS.find((i) => !exists(cardIn(row[i])));
+        const zone = SLOTS.find((i) => vacant(row[i]));
         const { comesBack, ...card } = c;
         const left = { ...out[b], [pile]: (out[b][pile] || []).filter((x) => !(x && x.id === c.id)) };
         out = { ...out, [b]: left };

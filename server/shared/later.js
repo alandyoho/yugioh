@@ -20,6 +20,7 @@
 //                      their ATK: Number 62)
 //         banishFromGY the cards still in a graveyard are banished (Sinister Serpent)
 // turn is the absolute turn it happens in (laterTurn); an entry for a turn that has gone is dropped.
+import { vacant } from './blocked-zones.js';
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
 
 const BOARDS = ['hostBoard', 'guestBoard'];
@@ -114,7 +115,7 @@ export function applyLaterRule(previous, next) {
         lines.push(`${x.source}: ${at.card.name} was banished.`);
       } else if (x.kind === 'revive' && at.pile === 'graveyard') {
         const row = (out[owner] && out[owner].m1) || [];
-        const free = SLOTS.find((i) => !(cardIn(row[i]) && cardIn(row[i]).exists));
+        const free = SLOTS.find((i) => vacant(row[i]));
         if (free == null) continue;
         take(at);
         const m1 = [...out[owner].m1];
@@ -123,7 +124,7 @@ export function applyLaterRule(previous, next) {
         lines.push(`${x.source}: ${at.card.name} was Special Summoned from the graveyard${x.doubleAtk ? ' with double its ATK' : ''}.`);
       } else if (x.kind === 'toField' && at.pile === 'banishedZone') {
         const row = (out[owner] && out[owner].m1) || [];
-        const free = SLOTS.find((i) => !(cardIn(row[i]) && cardIn(row[i]).exists));
+        const free = SLOTS.find((i) => vacant(row[i]));
         if (free == null) continue;
         take(at);
         const m1 = [...out[owner].m1];

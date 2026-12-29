@@ -678,7 +678,7 @@ export function battleStats(room, { attackerBoard, attackerIndex, defenderBoard,
       if (!rule) continue;
       for (const [role, foeRole, me, foe] of [['attacker', 'target', a, t], ['target', 'attacker', t, a]]) {
         if (!me) continue;
-        const got = rule.change({ turn: live.duel && live.duel.turn, me, foe, attacking: role === 'attacker', c: src.card, isSelf: isAt(role, src), foeIsC: !!foe && isAt(foeRole, src), equipped: equips(role, src), foeEquipped: !!foe && equips(foeRole, src), yours: at[role][0] === src.board,
+        const got = rule.change({ turn: live.duel && live.duel.turn, me, foe, attacking: role === 'attacker', sameColumn: targetIndex != null && attackerIndex === 6 - targetIndex, c: src.card, isSelf: isAt(role, src), foeIsC: !!foe && isAt(foeRole, src), equipped: equips(role, src), foeEquipped: !!foe && equips(foeRole, src), yours: at[role][0] === src.board,
           theirField: MONSTER_SLOTS.map((i) => withCurrentStats(live, otherBoard(src.board), i)).filter((x) => x && x.exists && !x.set) });
         if (!got || (!got.atk && !got.def)) continue;
         out[role].atk = Math.max(0, num(out[role].atk) + got.atk);

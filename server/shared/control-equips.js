@@ -6,6 +6,7 @@
 //     (their graveyard, with no room);
 //   - "During each of your opponent's Standby Phases: They gain 1000 Life Points" while it's face-up.
 
+import { vacant } from './blocked-zones.js';
 const BOARDS = ['hostBoard', 'guestBoard'];
 const SLOTS = [1, 2, 3, 4, 5];
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
@@ -34,7 +35,7 @@ export function applyControlEquips(previous, next) {
       if (!to || !(takesControlWhenEquipped(spell) || TAKES_BY_EFFECT.test(spell.desc || '')) || to.board === board) return;
       const monster = cardIn(out[to.board].m1 && out[to.board].m1[to.index]);
       if (!exists(monster) || (to.id != null && monster.id !== to.id)) return;
-      const free = SLOTS.find((k) => !exists(cardIn(out[board].m1[k])));
+      const free = SLOTS.find((k) => vacant(out[board].m1[k]));
       if (!free) return;
       const theirs = [...out[to.board].m1];
       theirs[to.index] = emptySlot();
@@ -62,7 +63,7 @@ export function applyControlEquips(previous, next) {
       m1[i] = emptySlot();
       set(board, 'm1', m1);
       const { controlTaken, controlBy, controlUntil, controlWhile, ...back } = monster;
-      const free = SLOTS.find((k) => !exists(cardIn(out[home].m1[k])));
+      const free = SLOTS.find((k) => vacant(out[home].m1[k]));
       if (free) { const h = [...out[home].m1]; h[free] = { ...back, exists: true }; set(home, 'm1', h); }
       else set(home, 'graveyard', [...(out[home].graveyard || []), { ...back, exists: false, set: false, defensePosition: false }]);
     });

@@ -54,6 +54,9 @@ export const nextSpiritMessage = (board) => SPIRIT_MESSAGES.find((n) => !((board
 const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'Left Arm of the Forbidden One', 'Right Leg of the Forbidden One', 'Left Leg of the Forbidden One'];
 // The sentences each of these cards' rules stand for.
 const COVERS = {
+  'Savage Colosseum': [/^If a monster attacks, at the end of the Damage Step: Its controller gains/i, /^During each End Phase: Destroy all face-up Attack Position monsters/i],
+  'All-Out Attacks': [/^If a monster\(s\) is Special Summoned while this card is face-up/i],
+  '"A" Cell Incubator': [/^Each time an A-Counter\(s\) is removed/i],
   'Dragon Knight Draco-Equiste': [/^While this card is in Attack Position, your opponent takes any effect damage you would have taken/i],
   'Great Shogun Shien': [/^Your opponent can only activate 1 Spell\/Trap Card each turn/i],
   'Medium of the Ice Barrier': [/^Your opponent can only activate 1 Spell\/Trap Card each turn/i],
@@ -504,6 +507,19 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
     const gone = ups.filter((x) => ups.some((y) => y !== x && y.c.name === x.c.name) && (arrived || fresh.some((f) => f.board === x.board && f.index === x.index)));
     for (const x of gone) out = toGrave(out, x, { destroyed: true });
     if (gone.length) say(`Kotodama destroyed ${gone.map((x) => x.c.name).join(' and ')}.`);
+  }
+  // All-Out Attacks: a monster just Special Summoned goes to Attack Position and must attack.
+  if (standing('All-Out Attacks').length) for (const x of fresh) if (x.c.specialSummoned) { out = setSlot(out, x.board, 'm1', x.index, { ...on(out[x.board].m1[x.index]), defensePosition: false, mustAttackTurn: turn, mustAttackBy: 'All-Out Attacks' }); }
+  // Savage Colosseum: 300 LP for an attack; those that didn't attack are destroyed in the End Phase.
+  if (battle && upNamed(out, 'Savage Colosseum').length) { const b = boardOf(out, battle.by); if (b) { out = heal(out, b, 300); say(`Savage Colosseum: ${battle.by} gains 300 LP.`); } }
+  if ((duel.turn === was.turn ? duel.phase === 'end' && was.phase !== 'end' : was.phase !== 'end') && upNamed(out, 'Savage Colosseum').length) {
+    const b = boardOf(out, was.turnPlayer);
+    for (const x of b ? fieldOf(out, b).filter((y) => y.row === 'm1' && !y.c.set && !y.c.defensePosition && y.c.attackedTurn !== was.turn) : []) { out = toGrave(out, x, { destroyed: true }); say(`Savage Colosseum destroyed ${x.c.name}: it did not attack.`); }
+  }
+  // "A" Cell Incubator: an A-Counter each time one is removed from a monster that stays.
+  for (const inc of standing('"A" Cell Incubator')) {
+    const fell = all(out).some((x) => { const c = x.row === 'm1' && on(((previous[x.board] || {}).m1 || [])[x.index]); return c && c.id === x.c.id && c.aCounter && (Number(c.counters) || 0) > (Number(x.c.counters) || 0); });
+    if (fell) { const c = on(out[inc.board].st[inc.index]); if (c) { out = setSlot(out, inc.board, 'st', inc.index, { ...c, counters: (Number(c.counters) || 0) + 1 }); say('"A" Cell Incubator got an A-Counter.'); } }
   }
   // Ameba, Griggle: their control just shifted away from their owner.
   for (const x of all(out)) {
