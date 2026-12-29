@@ -55,6 +55,8 @@ export function positionProblems(card, index, duel, me, boards = []) {
     // Arcana Force 0 - The Fool: only a card effect changes it to Defense Position.
     if (!card.set && !card.defensePosition && !card.negated && restrictionsOf(card).noDefenseChange) problems.push("It can't be changed to Defense Position, except by a card effect.")
     if (card.noPositionTurn === duel.turn) problems.push("It can't change its battle position this turn (Creature Swap).")
+    // Reptilianne Medusa, Ghostrick Yuki-onna: "it cannot change its battle position", while it stays on the field.
+    if (card.noPosition) problems.push("A card effect stops it changing its battle position.")
     if (card.positionTurn === duel.turn) problems.push("Its position was already changed this turn.")
     if (card.positionLockUntil && duel.turn <= card.positionLockUntil) problems.push("Its battle position can't be changed until the End Phase of your next turn.")
     return problems

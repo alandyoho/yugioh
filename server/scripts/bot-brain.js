@@ -333,7 +333,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
   for (const [stepIndex, written] of effect.steps.entries()) {
     if ((written.coinRight && coinWon === false) || (written.coinWrong && coinWon !== false)) continue;
     if (written.ifRoll && !written.ifRoll.includes(lastRoll)) continue;
-    const step = withCount(written, mine, (written.paid || (written.pick && written.pick.paid)) && paidPicks.length ? paidPicks : lastPicks, lastMoved, declared, { theirs, self: summonedSelf || self, turn });
+    const step = withCount(written, mine, (written.paid || (written.pick && written.pick.paid)) && paidPicks.length ? paidPicks : lastPicks, lastMoved, declared, { theirs, self: summonedSelf || self, turn, myTurn: io.turnPlayer === undefined || io.turnPlayer === me });
     if (movedNone(step)) { lastMoved = 0; continue; }
     // "declare 1 Type of monster": the one that most of the opponent's face-up monsters have, and
     // fewest of the bot's.

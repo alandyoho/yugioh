@@ -798,7 +798,7 @@ class DraggableDuelingRoomPage extends Component {
                 // Die results (Dark Master - Zorc): only the part for the face rolled.
                 if (written.ifRoll && !written.ifRoll.includes(lastRoll)) continue
                 // "up to the number of HERO monsters you control": counted now.
-                let step = withCount(written, mine, (written.paid || (written.pick && written.pick.paid)) && paidPicks.length ? paidPicks : lastPicks, lastMoved, declared, { theirs, self: summonedSelf || self, turn: this.state.duel && this.state.duel.turn })
+                let step = withCount(written, mine, (written.paid || (written.pick && written.pick.paid)) && paidPicks.length ? paidPicks : lastPicks, lastMoved, declared, { theirs, self: summonedSelf || self, turn: this.state.duel && this.state.duel.turn, myTurn: !this.state.duel || !this.state.duel.turnPlayer || this.state.duel.turnPlayer === me })
                 stepsDone = stepIndex
                 // "that many" when nothing was moved before (Brionac with no discards): nothing to do.
                 if (movedNone(step)) { lastMoved = 0; continue }
