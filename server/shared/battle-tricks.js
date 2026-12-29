@@ -6,6 +6,7 @@
 // from the attack's "Cards you could use" list. A trick's change is recorded in room.duel.boosts
 // like any other boost; 'attack' ones are dropped by the server once the attack is over.
 
+import { uidOf } from './copies.js';
 import { parseTemporaryBoosts, withCurrentStats } from './stats.js';
 import { RESPONSES } from './attack-responses.js';
 import { leavesAfterUse, parseActions, describeStep } from './card-actions.js';
@@ -113,7 +114,7 @@ export function damageStepOptions(room, role) {
       key: `ds:${battle.index}:${selfCard.id}:${i}`, card: selfCard, from: 'field', index: battle.index,
       note: mandatory ? 'On your field · it must be used' : 'On your field',
       trick: { battleEffect: true, effect: e, mandatory, usedKey, text: e.steps.map(describeStep).filter(Boolean).join(' ; ') },
-      self: { side: 'mine', zone: 'monsters', index: battle.index, id: selfCard.id, card: selfCard, battled: { side: 'theirs', zone: 'monsters', index: battle.otherIndex, id: foeCard.id } },
+      self: { side: 'mine', zone: 'monsters', index: battle.index, id: selfCard.id, ...uidOf(selfCard), card: selfCard, battled: { side: 'theirs', zone: 'monsters', index: battle.otherIndex, id: foeCard.id, ...uidOf(foeCard) } },
     });
   });
   return [...out, ...damageCalcOptions(room, role, battle, selfCard, foeCard, used)];
@@ -164,7 +165,7 @@ function damageCalcOptions(room, role, battle, mineCard, foeCard, used) {
         note: ZONE_NOTE[place.zone],
         trick: { battleEffect: true, effect, mandatory: false, usedKey, text: effect.steps.map(describeStep).filter(Boolean).join(' ; ') },
         self: { side: 'mine', zone: place.zone, index: place.index, id: card.id, card,
-          battled: { side: 'theirs', zone: 'monsters', index: battle.otherIndex, id: foeCard.id },
+          battled: { side: 'theirs', zone: 'monsters', index: battle.otherIndex, id: foeCard.id, ...uidOf(foeCard) },
           battling: { side: 'mine', zone: 'monsters', index: battle.index, id: mineCard.id } },
       });
     });

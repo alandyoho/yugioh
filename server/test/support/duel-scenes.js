@@ -10,6 +10,7 @@
 //
 // The server's clock and Math.random are fixed for each write (hold), so shuffles, coin tosses and
 // dice come out as they did when it was recorded.
+import { uidsFrom, copiesIn } from '../../shared/copies.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -61,13 +62,15 @@ export function packer(library) {
   return { pack, unpack, trim };
 }
 
-// Runs fn with Date.now() and Math.random() fixed by `at`.
+// Runs fn with Date.now(), Math.random() and the uids given to cards (shared/copies.js) fixed by `at`.
 const realNow = Date.now, realRandom = Math.random;
 export async function hold(at, fn) {
   let seed = at % 2147483647 || 1;
   Date.now = () => at;
   Math.random = () => { seed = (seed * 48271) % 2147483647; return (seed - 1) / 2147483646; };
-  try { return await fn(); } finally { Date.now = realNow; Math.random = realRandom; }
+  let given = at % 2147483647 || 1;
+  uidsFrom((n) => Array.from({ length: n }, () => { given = (given * 69621) % 2147483647; return (given >> 8) & 255; }));
+  try { return await fn(); } finally { Date.now = realNow; Math.random = realRandom; uidsFrom(null); }
 }
 
 // The documents a duel is made of.
@@ -78,7 +81,7 @@ export function documents(db) {
 }
 const duelOf = (docs) => Object.fromEntries(Object.entries(docs).filter(([k]) => /^(rooms|duelDecks)\//.test(k)));
 
-// Sends a scene's writes to a new server. Returns { hashes, statuses, end }.
+// Sends a scene's writes to a new server. Returns { hashes, statuses, doubled, end }.
 export async function replay(scene) {
   const app = createServer({ dataDir: ':memory:', log: { log() {}, warn() {}, error() {} }, startBot: () => ({ on() {}, kill() {}, exitCode: 0, killed: true }) });
   const address = await app.listen(0, '127.0.0.1');
@@ -95,13 +98,20 @@ export async function replay(scene) {
       const i = key.indexOf('/');
       app.db.putDocument(key.slice(0, i), key.slice(i + 1), structuredClone(data));
     }
-    const hashes = [], statuses = [];
+    const hashes = [], statuses = [], doubled = [];
     for (const w of scene.writes) {
       const res = await hold(w.at, async () => { const r = await post(w.path, w.body, tokens[w.by], w.method); await r.arrayBuffer(); return r; });
       statuses.push(res.status);
-      hashes.push(hash(duelOf(documents(app.db))));
+      const docs = duelOf(documents(app.db));
+      hashes.push(hash(docs));
+      // No copy of a card may be in two places.
+      for (const { id, data } of app.db.listDocuments('rooms')) {
+        const uids = copiesIn(data, Object.entries(docs).filter(([k]) => k.startsWith(`duelDecks/${id}~`)).map(([, d]) => d)).filter((c) => c.uid);
+        const twice = uids.find((c, i) => uids.findIndex((x) => x.uid === c.uid) !== i);
+        if (twice) doubled.push(`write ${hashes.length}: ${twice.name}`);
+      }
     }
-    return { hashes, statuses, end: duelOf(documents(app.db)) };
+    return { hashes, statuses, doubled, end: duelOf(documents(app.db)) };
   } finally { await app.close(); }
 }
 

@@ -47,6 +47,7 @@
 //     Haunted): the server destroys the monster when the card leaves the field, and the other way
 //   banishOnLeave: the Special Summoned monster is banished when it leaves the field
 
+import { sameCopy, uidOf } from './copies.js';
 import { vacant } from './blocked-zones.js';
 import { modernWords } from './old-wordings.js';
 import { applyTopStep, TOP_STEPS } from './top-steps.js';
@@ -162,7 +163,7 @@ export function countOf(spec, { mine, theirs, self, moved = 0 } = {}) {
   // Maha Vailo: "for each Equip Card equipped to this card".
   if (spec.self === 'equips') {
     let k = 0;
-    for (const b of [mine, theirs]) for (const slot of (b && b.st) || []) { const c = cardIn(slot); if (exists(c) && c.equippedTo && self && c.equippedTo.id === self.id) k++; }
+    for (const b of [mine, theirs]) for (const slot of (b && b.st) || []) { const c = cardIn(slot); if (exists(c) && c.equippedTo && self && sameCopy(c.equippedTo, self)) k++; }
     return k;
   }
   let n = 0;
@@ -338,7 +339,7 @@ export function treatedAs(card) {
 export function withoutOne(list, card, index) {
   const out = [...(list || [])];
   if (!card) return out;
-  const i = index != null && out[index] && out[index].id === card.id ? index : out.findIndex((c) => c && c.id === card.id);
+  const i = index != null && out[index] && sameCopy(out[index], card) ? index : out.findIndex((c) => c && sameCopy(c, card));
   if (i >= 0) out.splice(i, 1);
   return out;
 }
@@ -397,7 +398,7 @@ export function matchesFilter(card, filter = {}) {
   // Destiny Mirage: "destroyed ... this turn", however it was.
   if (filter.destroyedNow && !(card.destroyedTurn && (filter.destroyedNow === true || card.destroyedTurn === true || card.destroyedTurn === filter.destroyedNow))) return false;
   if (filter.killedNow && !(card.killedBy && (filter.killedNow === true || card.killedBy.turn === filter.killedNow))) return false;
-  if (filter.killedBySelf && !(card.killedBy && card.killedBy.id === filter.killedBySelf.id && (filter.killedBySelf.turn == null || card.killedBy.turn === filter.killedBySelf.turn))) return false;
+  if (filter.killedBySelf && !(card.killedBy && sameCopy(card.killedBy, filter.killedBySelf) && (filter.killedBySelf.turn == null || card.killedBy.turn === filter.killedBySelf.turn))) return false;
   if (filter.nameHas && !(card.name !== filter.nameHas && String(card.name || '').includes(filter.nameHas))) return false;
   if (filter.attackedTurn && !card.attackedTurn) return false;
   if (filter.hasCounters && !(Number(card.counters) > 0)) return false;
@@ -1848,24 +1849,24 @@ export function ownNeedsProblem(effect, mine, card, duel, theirs = null) {
   if (n.notSpecialTurn && card && card.specialSummoned && duel && card.summonedTurn === duel.turn) return `${card.name} can't use this effect the turn it's Special Summoned.`;
   if (n.emptyHand && withoutOne(mine && mine.hand, card).some(Boolean)) return 'You must have no cards in your hand to use this effect.';
   // Elemental HERO Dark Neos: "If this card is not already targeting a monster with its effect".
-  if (n.notHolding && card && [mine, theirs].some((b) => ((b && b.m1) || []).map(cardIn).some((c) => exists(c) && c.heldBy && c.heldBy.id === card.id))) return `${card.name} is already targeting a monster with its effect.`;
+  if (n.notHolding && card && [mine, theirs].some((b) => ((b && b.m1) || []).map(cardIn).some((c) => exists(c) && c.heldBy && sameCopy(c.heldBy, card)))) return `${card.name} is already targeting a monster with its effect.`;
   // Splendid Rose: only once it has attacked this turn; the Fortune Ladies: up to Level 12.
   if (n.attackedNow && !(card && duel && card.attackedTurn === duel.turn)) return `${card ? card.name : 'This card'} must have attacked this turn to use this effect.`;
   if (n.levelBelow && card && levelOf(card) >= n.levelBelow) return `${card.name} is already Level ${levelOf(card)}.`;
   // The Allure Queens: with (or without) a monster equipped to them by their effect; Summoned by the level before.
   if ((n.equipHeld || n.noEquipHeld) && card) {
-    const held = [mine, theirs].some((b) => ((b && b.st) || []).map(cardIn).some((c) => exists(c) && c.equipMonster && c.equippedTo && c.equippedTo.id === card.id));
+    const held = [mine, theirs].some((b) => ((b && b.st) || []).map(cardIn).some((c) => exists(c) && c.equipMonster && c.equippedTo && sameCopy(c.equippedTo, card)));
     if (n.equipHeld && !held) return `${card.name} must have a monster equipped by its effect.`;
     if (n.noEquipHeld && held) return `${card.name} already has a monster equipped by its effect.`;
   }
   if (n.summonedBy && !(card && card.summonedBy && card.summonedBy.name === n.summonedBy)) return `${card ? card.name : 'This card'} must have been Special Summoned by "${n.summonedBy}".`;
   if (n.equipped && !(card && card.equippedTo)) return `${card ? card.name : 'This card'} must be equipped to a monster to use this effect.`;
   if (n.faceUpDefense && card) {
-    const now = ((mine && mine.m1) || []).map(cardIn).find((c) => exists(c) && c.id === card.id) || card;
+    const now = ((mine && mine.m1) || []).map(cardIn).find((c) => exists(c) && sameCopy(c, card)) || card;
     if (now.set || !now.defensePosition) return `${card.name} must be in face-up Defense Position to use this effect.`;
   }
   if (n.noOtherCards) {
-    const others = ['m1', 'st'].flatMap((row) => ((mine && mine[row]) || []).map(cardIn)).filter((c) => exists(c) && (!card || c.id !== card.id));
+    const others = ['m1', 'st'].flatMap((row) => ((mine && mine[row]) || []).map(cardIn)).filter((c) => exists(c) && (!card || !sameCopy(c, card)));
     if (others.length) return 'You must control no other cards to use this effect.';
   }
   return null;
@@ -1978,7 +1979,7 @@ export function boardNeedsProblem(effect, mine, theirs, card) {
     // Gimmick Puppet Magnet Doll: every monster you control is such a monster, and you have one.
     if (n.allMine) { const own = ((mine && mine.m1) || []).map(cardIn).filter(exists); if (!own.length || own.some((c) => c.set || !matchesFilter(c, n.allMine))) return `All monsters you control must be ${describeWhich({ filter: n.allMine, n: 2 }).replace(/^\d+ /, '')}.`; continue; }
     // Number 9: Dyson Sphere.
-    if (n.foeAboveSelf) { const ms = liveMonsters(mine, theirs), own = card && ms.find((m) => m.side === 'mine' && m.card.id === card.id); if (!own || !ms.some((m) => m.side === 'theirs' && !m.card.set && m.atk > own.atk)) return 'Your opponent must control a monster with higher ATK than this card to use this effect.'; }
+    if (n.foeAboveSelf) { const ms = liveMonsters(mine, theirs), own = card && ms.find((m) => m.side === 'mine' && sameCopy(m.card, card)); if (!own || !ms.some((m) => m.side === 'theirs' && !m.card.set && m.atk > own.atk)) return 'Your opponent must control a monster with higher ATK than this card to use this effect.'; }
     if (n.onField && ![mine, theirs].some((b) => ['m1', 'st'].some((row) => ((b && b[row]) || []).map(cardIn).some((c) => exists(c) && !c.set && matchesFilter(c, { names: [n.onField] }))))) return `"${n.onField}" must be face-up on the field to use this effect.`;
     if (n.hand === 'empty' && withoutOne(mine && mine.hand, card).some(Boolean)) return 'You must have no cards in your hand to use this effect.';
     if (n.lpMax != null && Number(mine && mine.lifePoints) > n.lpMax) return `Your LP must be ${n.lpMax} or less to use this effect.`;
@@ -2022,7 +2023,7 @@ export function turnNeedsProblem(effect, duel, me, card) {
   if (!n || !duel || !duel.turn) return null;
   const ns = duel.normalSummon && duel.normalSummon.turn === duel.turn ? duel.normalSummon : null;
   const did = (duel.did && duel.did.turn === duel.turn && duel.did[me]) || {};
-  if (n.selfNormal && !(ns && ns.by === me && card && (ns.id === card.id || ns.name === card.name))) return "This effect needs this card to have been Normal Summoned this turn.";
+  if (n.selfNormal && !(ns && ns.by === me && card && (sameCopy(ns, card) || ns.name === card.name))) return "This effect needs this card to have been Normal Summoned this turn.";
   if (n.noNormal && (did.normal || (ns && ns.by === me))) return "You've already Normal Summoned or Set this turn.";
   if (n.noSpecial && (did.specials || []).length) return "You've already Special Summoned this turn.";
   if (n.didNormal && !(ns && ns.by === me && ns.name)) return 'You must have Normal Summoned a monster this turn to use this effect.';
@@ -2505,7 +2506,7 @@ export function markWhileUp(board, effect, self) {
   if (!effect || !effect.whileUp || !row || !board || !board[row]) return null;
   const slot = board[row][self.index];
   const here = slot && slot.card ? slot.card : slot;
-  if (!here || !here.exists || here.id !== self.id) return null;
+  if (!here || !here.exists || !sameCopy(here, self)) return null;
   const list = [...board[row]];
   const mark = typeof effect.whileUp === 'string' ? { onceWhileUpKeys: [...(here.onceWhileUpKeys || []), effect.whileUp] } : { onceWhileUp: true };
   list[self.index] = slot && slot.card ? { ...slot, card: { ...here, ...mark } } : { ...here, ...mark };
@@ -3806,7 +3807,7 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
     const board = b.side === 'mine' ? mine : theirs;
     const row = b.zone === 'monsters' ? board && board.m1 : b.zone === 'graveyard' ? board && board.graveyard : null;
     const here = row && (b.zone === 'monsters' ? cardIn(row[b.index]) : row[b.index]);
-    if (!here || here.id !== b.id || (b.zone === 'monsters' && !exists(here))) return [];
+    if (!here || !sameCopy(here, b) || (b.zone === 'monsters' && !exists(here))) return [];
     // Slifer: "if its ATK has been reduced to 0 as a result".
     if (pick.onlyZeroAtk && !(b.zone === 'monsters' && !here.set && currentStats({ hostBoard: mine, guestBoard: theirs }, b.side === 'mine' ? 'hostBoard' : 'guestBoard', b.index).atk === 0)) return [];
     if (b.zone === 'monsters' && !step.cost && isUnaffected(here, { by: source, own: board, other: b.side === 'mine' ? theirs : mine })) return [];
@@ -3816,7 +3817,7 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
     const to = self && self.card && self.card.equippedTo;
     if (!to) return [];
     for (const [side, board] of [['mine', mine], ['theirs', theirs]].filter(([side]) => pick.side === 'either' || pick.side === side)) {
-      const index = ((board && board.m1) || []).findIndex((slot) => { const c = cardIn(slot); return exists(c) && c.id === to.id; });
+      const index = ((board && board.m1) || []).findIndex((slot) => { const c = cardIn(slot); return exists(c) && sameCopy(c, to); });
       if (index >= 0) return [{ key: `${side}:monsters:${index}`, card: cardIn(board.m1[index]), side, zone: 'monsters', index }];
     }
     return [];
@@ -3867,7 +3868,7 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
         const list = board[zone === 'banished' ? 'banishedZone' : zone] || [];
         // The card being used, once: copies share its id, so by its place when that's known.
         const selfAt = self && self.zone === zone && self.side === side
-          ? (self.index != null && list[self.index] && list[self.index].id === self.id ? self.index : list.findIndex((c) => c && c.id === self.id)) : -1;
+          ? (self.index != null && list[self.index] && sameCopy(list[self.index], self) ? self.index : list.findIndex((c) => c && sameCopy(c, self))) : -1;
         list.forEach((card, index) => {
           if (!card || !ok(zone === 'graveyard' ? { ...card, inGrave: true } : card)) return;
           if (index === selfAt) return;
@@ -4141,14 +4142,14 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       if (shielded.some(([, sh]) => sh.destroy) && (self.zone === 'spelltraps' || self.zone === 'monsters')) {
         const row = self.zone === 'spelltraps' ? 'st' : 'm1';
         const list = [...((out.mine && out.mine[row]) || [])];
-        const i = list.findIndex((slot) => { const c = cardIn(slot); return exists(c) && c.id === self.card.id; });
+        const i = list.findIndex((slot) => { const c = cardIn(slot); return exists(c) && sameCopy(c, self.card); });
         if (i >= 0) { const c = cardIn(list[i]); list[i] = { card: { exists: false } }; out = { ...out, mine: { ...out.mine, [row]: list, graveyard: [...(out.mine.graveyard || []), { ...leaving(c), exists: false, set: false }] } }; }
       }
       // Spirit Reaper: destroyed once the effect has resolved, if it is still on the field.
       for (const p of fragile) {
         const side = p.side === 'theirs' ? 'theirs' : 'mine';
         const b = out[side];
-        const i = ((b && b.m1) || []).findIndex((slot) => { const c = cardIn(slot); return exists(c) && c.id === p.card.id; });
+        const i = ((b && b.m1) || []).findIndex((slot) => { const c = cardIn(slot); return exists(c) && sameCopy(c, p.card); });
         if (i < 0) continue;
         const c = cardIn(b.m1[i]);
         const m1 = [...b.m1]; m1[i] = { card: { defenseMode: false, exists: false } };
@@ -4170,7 +4171,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
   // back into a Trap once it leaves the field).
   if (step.do === 'trapMonster') {
     const here = self && self.zone === 'spelltraps' ? cardIn(boards.mine.st[self.index]) : null;
-    if (!here || !exists(here) || here.id !== self.id) return { mine: boards.mine, theirs: boards.theirs, ...result };
+    if (!here || !exists(here) || !sameCopy(here, self)) return { mine: boards.mine, theirs: boards.theirs, ...result };
     const free = boards.mine.m1.findIndex((slot, i) => i >= 1 && i <= 5 && !exists(cardIn(slot)));
     if (free < 0) return { mine: boards.mine, theirs: boards.theirs, ...result, full: true, blocked: 'No Monster Zone is free.' };
     const t = step.stats;
@@ -4212,7 +4213,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
   // "This card cannot attack the turn this effect is activated" (Black Luster Soldier - Envoy of the Beginning).
   if (step.do === 'selfNoAttack') {
     const here = self && self.zone === 'monsters' ? cardIn(boards.mine.m1[self.index]) : null;
-    if (here && exists(here) && here.id === self.id && turn) boards.mine.m1[self.index] = { ...here, noAttackTurn: turn };
+    if (here && exists(here) && sameCopy(here, self) && turn) boards.mine.m1[self.index] = { ...here, noAttackTurn: turn };
     return { mine: boards.mine, theirs: boards.theirs, ...result };
   }
   if (step.do === 'counter' || step.do === 'uncounter' || step.do === 'needCounters') {
@@ -4291,10 +4292,10 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
     if (!p || !own || p.zone !== 'monsters') return { mine: boards.mine, theirs: boards.theirs, ...result };
     const b = boards[p.side];
     const host = cardIn(b.m1[p.index]);
-    if (!exists(host) || host.id !== p.card.id) return { mine: boards.mine, theirs: boards.theirs, ...result };
+    if (!exists(host) || !sameCopy(host, p.card)) return { mine: boards.mine, theirs: boards.theirs, ...result };
     const row = self.zone === 'spelltraps' ? 'st' : self.zone === 'monsters' ? 'm1' : null;
-    if (row) { const i = (boards.mine[row] || []).findIndex((slot) => { const c = cardIn(slot); return exists(c) && c.id === own.id; }); if (i >= 0) boards.mine[row][i] = { card: { exists: false } }; }
-    else for (const pile of ['hand', 'graveyard']) { const i = (boards.mine[pile] || []).findIndex((c) => c && c.id === own.id); if (i >= 0) { boards.mine[pile].splice(i, 1); break; } }
+    if (row) { const i = (boards.mine[row] || []).findIndex((slot) => { const c = cardIn(slot); return exists(c) && sameCopy(c, own); }); if (i >= 0) boards.mine[row][i] = { card: { exists: false } }; }
+    else for (const pile of ['hand', 'graveyard']) { const i = (boards.mine[pile] || []).findIndex((c) => c && sameCopy(c, own)); if (i >= 0) { boards.mine[pile].splice(i, 1); break; } }
     b.m1[p.index] = { ...host, xyzMaterials: [...(host.xyzMaterials || []), { ...leaving(own), user: own.user || me }] };
     result.moved += 1;
     return { mine: boards.mine, theirs: boards.theirs, ...result };
@@ -4303,13 +4304,13 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
     const zone = self && self.zone === 'monsters' ? self.index : null;
     const slot0 = zone != null ? boards.mine.m1[zone] : null;
     const host = slot0 && slot0.card ? slot0.card : slot0;
-    if (!host || !host.exists || (self.id != null && host.id !== self.id)) return { mine: boards.mine, theirs: boards.theirs, ...result };
+    if (!host || !host.exists || (self.id != null && !sameCopy(host, self))) return { mine: boards.mine, theirs: boards.theirs, ...result };
     const mats = [...(host.xyzMaterials || [])];
     for (const p of picks) {
       // From your hand or graveyard (Number 47, Dyson Sphere).
       if ((p.zone === 'hand' || p.zone === 'graveyard') && p.side === 'mine') {
         const pile = boards.mine[p.zone] || [];
-        const i = pile.findIndex((c) => c && c.id === p.card.id);
+        const i = pile.findIndex((c) => c && sameCopy(c, p.card));
         if (i < 0) continue;
         const [card] = pile.splice(i, 1);
         mats.push({ ...leaving(card), user: card.user || me });
@@ -4320,7 +4321,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       const b = boards[p.side];
       const slot = b.m1[p.index];
       const here = slot && slot.card ? slot.card : slot;
-      if (!here || !here.exists || here.id !== p.card.id || (p.side === 'mine' && p.index === zone)) continue;
+      if (!here || !here.exists || !sameCopy(here, p.card) || (p.side === 'mine' && p.index === zone)) continue;
       b.m1[p.index] = { card: { defenseMode: false, exists: false } };
       for (const mat of here.xyzMaterials || []) boards[ownerSide(mat, p.side)].graveyard.push(leaving(mat));
       mats.push({ ...leaving(here), user: here.user || (p.side === 'mine' ? me : opponent) });
@@ -4434,7 +4435,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
   if (step.onto && picks.length) {
     const b = boards[step.onto.side];
     const here = b && cardIn(b.m1[step.onto.index]);
-    if (!exists(here) || here.id !== step.onto.id) return { mine: boards.mine, theirs: boards.theirs, ...result, blocked: "The targeted Xyz Monster isn't there any more." };
+    if (!exists(here) || !sameCopy(here, step.onto)) return { mine: boards.mine, theirs: boards.theirs, ...result, blocked: "The targeted Xyz Monster isn't there any more." };
     b.m1[step.onto.index] = emptySlot();
     under = [...(here.xyzMaterials || []), { ...leaving(here), user: here.user || me }];
   }
@@ -4461,7 +4462,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
         const to = { ...(boardNames ? { board: boardNames[p.side] } : {}), index: p.index, id: here.id };
         if (self.zone === 'spelltraps') {
           const own = cardIn(boards.mine.st[self.index]);
-          if (!exists(own) || own.id !== self.id) { result.blocked = "This card isn't in your Spell & Trap Zone any more."; continue; }
+          if (!exists(own) || !sameCopy(own, self)) { result.blocked = "This card isn't in your Spell & Trap Zone any more."; continue; }
           boards.mine.st[self.index] = { ...own, set: false, equippedTo: to };
           result.moved++;
           continue;
@@ -4469,8 +4470,8 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
         const zone = [1, 2, 3, 4, 5].find((i) => vacant(boards.mine.st[i]));
         if (!zone) { result.blocked = 'Your Spell & Trap Zones are full.'; continue; }
         let own = null;
-        if (self.zone === 'monsters') { own = cardIn(boards.mine.m1[self.index]); if (exists(own) && own.id === self.id && !(p.side === 'mine' && p.index === self.index)) boards.mine.m1[self.index] = emptySlot(); else own = null; }
-        else if (self.zone === 'hand' || self.zone === 'graveyard') { const i = boards.mine[self.zone].findIndex((c, k) => c && c.id === self.id && (k === self.index || (boards.mine[self.zone][self.index] || {}).id !== self.id)); if (i >= 0) own = boards.mine[self.zone].splice(i, 1)[0]; }
+        if (self.zone === 'monsters') { own = cardIn(boards.mine.m1[self.index]); if (exists(own) && sameCopy(own, self) && !(p.side === 'mine' && p.index === self.index)) boards.mine.m1[self.index] = emptySlot(); else own = null; }
+        else if (self.zone === 'hand' || self.zone === 'graveyard') { const i = boards.mine[self.zone].findIndex((c, k) => c && sameCopy(c, self) && (k === self.index || (boards.mine[self.zone][self.index] || {}).id !== self.id)); if (i >= 0) own = boards.mine[self.zone].splice(i, 1)[0]; }
         if (!own) { result.blocked = "This card isn't there any more."; continue; }
         for (const mat of own.xyzMaterials || []) boards[ownerSide(mat, 'mine')].graveyard.push(leaving(mat));
         boards.mine.st[zone] = { ...leaving(own), exists: true, set: false, defensePosition: false, user: own.user || me, ...(step.union ? { unionEquip: true } : {}), equippedTo: to };
@@ -4481,8 +4482,8 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
         // A Union: this card (in your Monster Zone) goes to your Spell & Trap Zone, equipped to the pick.
         const holder = self && self.zone === 'monsters' ? cardIn(boards.mine.m1[self.index]) : null;
         const zone = [1, 2, 3, 4, 5].find((i) => vacant(boards.mine.st[i]));
-        if (!exists(holder) || holder.id !== self.id) { result.blocked = 'Only this card on the field can do this.'; continue; }
-        if (p.side !== 'mine' || here.id === holder.id) continue;
+        if (!exists(holder) || !sameCopy(holder, self)) { result.blocked = 'Only this card on the field can do this.'; continue; }
+        if (p.side !== 'mine' || sameCopy(here, holder)) continue;
         if (!zone) { result.blocked = 'Your Spell & Trap Zones are full.'; continue; }
         boards.mine.m1[self.index] = emptySlot();
         const { equippedTo, specialSummoned, summonedTurn, ...kept } = holder;
@@ -4499,14 +4500,14 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
         row[p.index] = emptySlot();
         const { equippedTo, unionEquip, ...kept } = here;
         boards.mine.m1[zone] = { ...kept, exists: true, set: false, defensePosition: false, specialSummoned: true, ...(turn ? { summonedTurn: turn } : {}) };
-        result.placed.push({ index: zone, id: here.id });
+        result.placed.push({ index: zone, id: here.id, ...uidOf(here) });
         result.moved++;
         continue;
       }
       if (step.do === 'equipTo') {
         // Only one at a time: not while this card already has a monster equipped this way.
         const holder = self && self.zone === 'monsters' ? self : null;
-        const already = step.max1 && holder && (boards.mine.st || []).some((z) => { const c = cardIn(z); return exists(c) && c.equipMonster && c.equippedTo && c.equippedTo.id === holder.id; });
+        const already = step.max1 && holder && (boards.mine.st || []).some((z) => { const c = cardIn(z); return exists(c) && c.equipMonster && c.equippedTo && sameCopy(c.equippedTo, holder); });
         const zone = [1, 2, 3, 4, 5].find((i) => vacant(boards.mine.st[i]));
         if (!holder || already) { result.blocked = already ? 'This card already has a monster equipped.' : 'Only a monster on the field can do this.'; continue; }
         row[p.index] = emptySlot();
@@ -4631,7 +4632,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
     } else if (p.zone !== 'taken') {
       if (step.do === 'equipTo' && !(self && self.zone === 'monsters' && exists(cardIn(boards.mine.m1[self.index])))) { result.blocked = 'Only a monster on the field can do this.'; continue; }
       const list = b[p.zone === 'banished' ? 'banishedZone' : p.zone];
-      const i = list.findIndex((c, k) => c && c.id === p.card.id && (k === p.index || list[p.index]?.id !== p.card.id));
+      const i = list.findIndex((c, k) => c && sameCopy(c, p.card) && (k === p.index || !sameCopy(list[p.index], p.card)));
       if (i < 0) continue;
       card = list.splice(i, 1)[0];
     }
@@ -4649,7 +4650,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       continue;
     }
     if (step.to === 'hand') {
-      const was = picks.find((p) => p.card && p.card.id === card.id);
+      const was = picks.find((p) => p.card && sameCopy(p.card, card));
       const zone = was && (was.zone === 'taken' ? 'deck' : was.zone);
       boards[owner].hand.push({ ...leaving(card), ...(turn && (zone === 'deck' || zone === 'graveyard') ? { addedFrom: { zone, turn } } : {}) });
     }
@@ -4667,7 +4668,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
     else if (step.to === 'field' && step.give) {
       // Shien's Spy: your monster goes to your opponent's field until the End Phase.
       const zone = SLOTS.find((i) => vacant(boards.theirs.m1[i]));
-      if (!zone) { const was = picks.find((p) => p.card && p.card.id === card.id); if (was) boards.mine.m1[was.index] = card; continue; }
+      if (!zone) { const was = picks.find((p) => p.card && sameCopy(p.card, card)); if (was) boards.mine.m1[was.index] = card; continue; }
       const { equippedTo, ...kept } = card;
       boards.theirs.m1[zone] = { ...kept, exists: true, user: card.user || me, controlTaken: true, ...(step.directWhenTaken ? { directTurn: turn || true } : {}), ...(step.untilEndPhase ? { controlUntil: turn || true } : {}) };
       result.moved++;
@@ -4688,7 +4689,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
         const { equippedTo, ...kept } = card;
         const whileId = step.whileFaceUp && self && (self.id || (self.card && self.card.id));
         boards.mine.m1[zone] = { ...kept, exists: true, user: card.user || opponent, controlTaken: true, ...(step.directWhenTaken ? { directTurn: turn || true } : {}), ...(step.untilEndPhase ? { controlUntil: turn || true } : {}), ...(whileId != null ? { controlWhile: whileId } : {}), ...(step.noAttack && turn ? { noAttackTurn: turn } : {}), ...(step.noTribute && turn ? { noTributeTurn: turn } : {}) };
-        result.placed.push({ index: zone, id: card.id });
+        result.placed.push({ index: zone, id: card.id, ...uidOf(card) });
         result.moved++;
         continue;
       }
@@ -4701,7 +4702,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       if (step.gainOnSummon) boards.mine.m1[zone] = { ...boards.mine.m1[zone], gained: { ...step.gainOnSummon } };
       // How it was Summoned, for effects that ask (shared/moments.js): by its own effect, or by which card's.
       { const src = self && (self.card || (self.name ? self : null)); const own = step.pick && step.pick.self;
-        const was = picks.find((p) => p.card && p.card.id === card.id);
+        const was = picks.find((p) => p.card && sameCopy(p.card, card));
         boards.mine.m1[zone] = { ...boards.mine.m1[zone], ...(own ? { byOwnEffect: turn || true } : src && src.name ? { summonedBy: { name: src.name, type: src.type, race: src.race } } : {}), ...(was ? { summonedFrom: was.from || (was.zone === 'taken' ? (step.pick && step.pick.from.includes('extraDeck') && /Fusion|Synchro|XYZ/i.test(card.type || '') ? 'extraDeck' : 'deck') : own && self && self.zone !== 'monsters' ? self.zone : was.zone) } : {}) }; }
       if (step.markOnSummon) boards.mine.m1[zone] = { ...boards.mine.m1[zone], ...(typeof step.markOnSummon === 'string' ? { [step.markOnSummon]: true } : step.markOnSummon) };
       // Gladiator Beast Darius, Kinka-byo: it goes to the Deck, or is banished, once this card leaves the field.
@@ -4712,7 +4713,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       if (step.battleProof) boards.mine.m1[zone] = { ...boards.mine.m1[zone], battleProof: (self && self.card && self.card.name) || 'a card effect' };
       if (step.untargetable) boards.mine.m1[zone] = { ...boards.mine.m1[zone], untargetableTurn: turn || true };
       result.summoned.push(card.name);
-      result.placed.push({ index: zone, id: card.id });
+      result.placed.push({ index: zone, id: card.id, ...uidOf(card) });
     }
     result.moved++;
   }
@@ -4776,7 +4777,7 @@ function pickNow(step, { mine, theirs, self, lastPicks }) {
   if (p.nameHasLast) extra.nameHas = before ? before.name : '(none)';
   if (p.levelOverLast) extra.level = before ? levelOf(before) + p.levelOverLast : -1;
   if (p.notNameOfBattled) { const b = self && self.battled, row = b && (b.side === 'theirs' ? theirs : mine); const c = row && b.zone === 'monsters' && cardIn((row.m1 || [])[b.index]); if (c) extra.notNames = [c.name]; }
-  if (p.equippedMonsters) extra.places = [['mine', mine], ['theirs', theirs]].flatMap(([side, b]) => SLOTS.filter((i) => { const c = cardIn(((b && b.m1) || [])[i]); return exists(c) && [mine, theirs].some((o) => ((o && o.st) || []).some((s) => { const e = cardIn(s); return exists(e) && !e.set && e.equippedTo && e.equippedTo.id === c.id && (e.race === 'Equip' || /Monster/.test(e.type || '')); })); }).map((i) => `${side}:${i}`));
+  if (p.equippedMonsters) extra.places = [['mine', mine], ['theirs', theirs]].flatMap(([side, b]) => SLOTS.filter((i) => { const c = cardIn(((b && b.m1) || [])[i]); return exists(c) && [mine, theirs].some((o) => ((o && o.st) || []).some((s) => { const e = cardIn(s); return exists(e) && !e.set && e.equippedTo && sameCopy(e.equippedTo, c) && (e.race === 'Equip' || /Monster/.test(e.type || '')); })); }).map((i) => `${side}:${i}`));
   if (p.kindOfLast) { extra.race = before ? before.race : '(none)'; extra.attribute = before ? before.attribute : '(none)'; }
   if (p.levelLastPlusSelf) extra.level = before && self ? levelOf(before) + levelOf(self.card || self) : -1;
   if (p.defMaxOfSelf) {
@@ -4809,8 +4810,8 @@ function pickNow(step, { mine, theirs, self, lastPicks }) {
   if (p.levelUpToCounters) { extra.levelMin = 1; extra.levelMax = Number(before && before.counters) || -1; }
   // Amazoness Village: up to the Level of the monster this is about, now in a graveyard.
   // Verdant Sanctuary: the same Level as the monster this is about.
-  if (p.levelOfBattled) { const b = self && self.battled, row = b && (b.side === 'theirs' ? theirs : mine); const c = row && (b.zone === 'graveyard' ? (row.graveyard || []).find((x) => x && x.id === b.id) : cardIn((row.m1 || [])[b.index])); extra.level = c ? levelOf(c) || -1 : -1; }
-  if (p.levelUpToBattled) { const b = self && self.battled, row = b && (b.side === 'theirs' ? theirs : mine); const c = row && (b.zone === 'graveyard' ? (row.graveyard || []).find((x) => x && x.id === b.id) : cardIn((row.m1 || [])[b.index])); extra.levelMin = 1; extra.levelMax = c ? levelOf(c) || -1 : -1; }
+  if (p.levelOfBattled) { const b = self && self.battled, row = b && (b.side === 'theirs' ? theirs : mine); const c = row && (b.zone === 'graveyard' ? (row.graveyard || []).find((x) => x && sameCopy(x, b)) : cardIn((row.m1 || [])[b.index])); extra.level = c ? levelOf(c) || -1 : -1; }
+  if (p.levelUpToBattled) { const b = self && self.battled, row = b && (b.side === 'theirs' ? theirs : mine); const c = row && (b.zone === 'graveyard' ? (row.graveyard || []).find((x) => x && sameCopy(x, b)) : cardIn((row.m1 || [])[b.index])); extra.levelMin = 1; extra.levelMax = c ? levelOf(c) || -1 : -1; }
   if (p.nonTunersUsed) { const c = self && cardIn(((mine && mine.m1) || [])[self.index]); p.n = Math.max(1, ((c && c.materialsUsed) || []).length - 1); }
   if (p.countMark) p.n = Number(self && (self.card || self)[p.countMark]) || 0;
   for (const k of PICK_NOW) delete p[k];
@@ -4965,7 +4966,7 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
     const b = self && self.battled;
     const board = b && (b.side === 'mine' ? mine : theirs);
     const here = b && board && board.m1 && cardIn(board.m1[b.index]);
-    step = here && here.id === b.id ? resolveEqual(step, here) : { ...step, equal: undefined, atk: 0, def: 0 };
+    step = here && sameCopy(here, b) ? resolveEqual(step, here) : { ...step, equal: undefined, atk: 0, def: 0 };
   }
   // "the declared Type": what the "declare" step before chose.
   if (step && step.pick && step.pick.filter && (step.pick.filter.race === DECLARED || step.pick.filter.attribute === DECLARED)) {
@@ -5022,7 +5023,7 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
     const b = self && self.battled;
     const board = b && (b.side === 'theirs' ? theirs : mine);
     const here = b && board && board.m1 && cardIn(board.m1[b.index]);
-    step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, ids: (here && here.id === b.id && here.ritualTributes) || [] } } };
+    step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, ids: (here && sameCopy(here, b) && here.ritualTributes) || [] } } };
   }
   if (step && step.pick && step.pick.nameOfLast) {
     const before = lastPicks[0] && lastPicks[0].card;

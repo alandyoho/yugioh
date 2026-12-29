@@ -1,3 +1,4 @@
+import { sameCopy } from './copies.js';
 import { statRuleOf, statRuleChange, battleRuleOf } from './stat-rules.js';
 import { parseCount, countOf, geminiAsleep } from './card-actions.js';
 import { isUnaffected } from './restrictions.js';
@@ -419,7 +420,7 @@ function equipMonsterOf(room, board, monster) {
   for (const b of BOARDS) {
     for (const slot of (room?.[b]?.st || [])) {
       const c = cardIn(slot);
-      if (c && c.exists && c.equipMonster && c.equippedTo && c.equippedTo.id === monster.id && (!c.equippedTo.board || c.equippedTo.board === board)) return c;
+      if (c && c.exists && c.equipMonster && c.equippedTo && sameCopy(c.equippedTo, monster) && (!c.equippedTo.board || c.equippedTo.board === board)) return c;
     }
   }
   return null;
@@ -521,7 +522,7 @@ export function currentStats(room, board, index) {
       const to = src.card.equippedTo;
       const got = statRuleChange(src.card, { room, m: monster, c: src.card, own: room[src.board], foe: room[otherBoard(src.board)], side: src.board === board ? 'yours' : 'theirs',
         isSelf: src.zone === 'm1' && src.board === board && src.index === index, base: { atk: baseAtk, def: baseDef }, now: { atk: result.atk, def: result.def },
-        equipped: !!to && to.board === board && to.index === index && (to.id === undefined || to.id === monster.id) });
+        equipped: !!to && to.board === board && to.index === index && (to.id === undefined || sameCopy(to, monster)) });
       if (got) { result.atk += got.atk; result.def += got.def; result.changes.push({ name: src.card.name, atk: got.atk, def: got.def }); }
       continue;
     }
@@ -532,7 +533,7 @@ export function currentStats(room, board, index) {
       let applies = false;
       if (effect.scope === 'equipped') {
         const to = src.card.equippedTo;
-        applies = !!to && to.board === board && to.index === index && (to.id === undefined || to.id === monster.id);
+        applies = !!to && to.board === board && to.index === index && (to.id === undefined || sameCopy(to, monster));
       } else if (effect.scope === 'self') {
         applies = src.zone === 'm1' && src.board === board && src.index === index;
       } else {
@@ -559,7 +560,7 @@ export function currentStats(room, board, index) {
     }
   }
   for (const boost of Array.isArray(duel.boosts) ? duel.boosts : []) {
-    if (!boost || boost.board !== board || boost.index !== index || (boost.id !== undefined && boost.id !== monster.id)) continue;
+    if (!boost || boost.board !== board || boost.index !== index || (boost.id !== undefined && !sameCopy(boost, monster))) continue;
     const atk = num(boost.atk), def = num(boost.def);
     if (!atk && !def) continue;
     result.atk += atk;

@@ -5,6 +5,7 @@
 // Decree or Imperial Order a card could be activated but would do nothing, so the app doesn't
 // let it be either (lockedOut).
 
+import { sameCopy } from './copies.js';
 const SLOTS = [1, 2, 3, 4, 5];
 const ST = [1, 2, 3, 4, 5, 6];
 const BOARDS = ['hostBoard', 'guestBoard'];
@@ -69,7 +70,7 @@ export function activeLocks(room) {
 export function lockOn(locks, card, row, board) {
   const kind = kindOf(card, row);
   if (!kind) return null;
-  const l = locks.find((x) => x.negates === kind && x.id !== card.id && !(x.subs && !x.subs.includes(card.race)) && !(x.exceptTribute && card.tributeSummoned) && !(x.side === 'opponent' && (!board || x.board === board)));
+  const l = locks.find((x) => x.negates === kind && !sameCopy(x, card) && !(x.subs && !x.subs.includes(card.race)) && !(x.exceptTribute && card.tributeSummoned) && !(x.side === 'opponent' && (!board || x.board === board)));
   return l ? l.name : null;
 }
 
@@ -79,7 +80,7 @@ export function lockedOut(room, card) {
   // Xing Zhen Hu: the 2 Set cards it chose.
   if (card.xingBy && card.set && BOARDS.some((b) => ((room && room[b] && room[b].st) || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && c.name === 'Xing Zhen Hu'))) return "Xing Zhen Hu: this Set card can't be activated.";
   const kind = /Trap/.test(card.type || '') ? 'traps' : 'spells';
-  const l = activeLocks(room).find((x) => x.negates === kind && x.side !== 'opponent' && x.id !== card.id && !(x.subs && !x.subs.includes(card.race)));
+  const l = activeLocks(room).find((x) => x.negates === kind && x.side !== 'opponent' && !sameCopy(x, card) && !(x.subs && !x.subs.includes(card.race)));
   if (!l) return null;
   const what = kind === 'traps' ? 'Trap Cards' : 'Spell Cards';
   return l.blocks ? `${what} can't be activated while ${l.name} is on the field.` : `${l.name} negates ${what}, so it would do nothing.`;

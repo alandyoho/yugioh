@@ -18,6 +18,7 @@ const exists = (c) => !!(c && c.exists);
 const emptySlot = () => ({ card: { defenseMode: false, exists: false } });
 const leaving = (card) => ({ ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 });
 
+import { sameCopy, uidOf } from './copies.js';
 import { parseWhich, matchesFilter } from './card-actions.js';
 
 const UPKEEP = /(?:Once per turn, )?during (?:each of )?(?:your|the) (Standby|End) Phases?, (you must )?pay (\d+) (?:LP|Life Points)( \(this is not optional\))?,? or (?:destroy this (?:card|Token)|this card is destroyed)/i;
@@ -84,7 +85,7 @@ export function upkeepDue(room) {
     const c = cardIn((b[row] || [])[i]);
     if (!exists(c) || c.set || c.negated) continue;
     const u = upkeepOf(c);
-    if (u && u.phase === duel.phase) out.push({ board, row, index: i, id: c.id, name: c.name, ...u });
+    if (u && u.phase === duel.phase) out.push({ board, row, index: i, id: c.id, ...uidOf(c), name: c.name, ...u });
   }
   return out;
 }
@@ -94,7 +95,7 @@ export function upkeepDue(room) {
 export function resolveUpkeep(board, entry, pay, by) {
   const b = { ...board, [entry.row]: [...(board[entry.row] || [])], graveyard: [...(board.graveyard || [])], hand: [...(board.hand || [])], m1: [...(board.m1 || [])] };
   const c = cardIn(b[entry.row][entry.index]);
-  if (!exists(c) || c.id !== entry.id) return { board: b, event: null };
+  if (!exists(c) || !sameCopy(c, entry)) return { board: b, event: null };
   const lp = Number(b.lifePoints) || 0;
   const cost = pay && typeof pay === 'object' && (entry.costs || []).find((x) => x.kind === pay.kind);
   if (cost) {

@@ -20,6 +20,7 @@
 //     owner's field in their next Standby Phase after that turn, or in the next End Phase (that
 //     turn's own End Phase counts). applyComeBackRule.
 
+import { sameCopy, copyKey } from './copies.js';
 import { vacant } from './blocked-zones.js';
 const BOARDS = ['hostBoard', 'guestBoard'];
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
@@ -41,17 +42,17 @@ export const revivalOf = (card) => REVIVALS.find((r) => r.test.test(String((card
 export function applyGraveStamps(previous, writer, next) {
   if (!previous || !previous.duel || !next || !next.duel || !previous.hostBoard || !next.hostBoard) return next;
   const onField = new Map();
-  for (const b of BOARDS) for (const row of ['m1', 'st']) for (const slot of (previous[b] && previous[b][row]) || []) { const c = cardIn(slot); if (exists(c)) onField.set(c.id, c); }
+  for (const b of BOARDS) for (const row of ['m1', 'st']) for (const slot of (previous[b] && previous[b][row]) || []) { const c = cardIn(slot); if (exists(c)) onField.set(copyKey(c), c); }
   if (!onField.size) return next;
   const was = previous.duel.pendingAttack;
   const cleared = was && !(next.duel.pendingAttack && next.duel.pendingAttack.at === was.at);
   let out = next;
   for (const b of BOARDS) {
-    const before = new Set(((previous[b] && previous[b].graveyard) || []).map((c) => c && c.id));
+    const before = new Set(((previous[b] && previous[b].graveyard) || []).map(copyKey));
     const grave = (out[b] && out[b].graveyard) || [];
-    if (!grave.some((c) => c && !before.has(c.id) && onField.has(c.id))) continue;
+    if (!grave.some((c) => c && !before.has(copyKey(c)) && onField.has(copyKey(c)))) continue;
     out = { ...out, [b]: { ...out[b], graveyard: grave.map((c) => {
-      if (!c || before.has(c.id) || !onField.has(c.id)) return c;
+      if (!c || before.has(copyKey(c)) || !onField.has(copyKey(c))) return c;
       const battle = !!(cleared && (c.id === was.attackerId || c.id === was.targetId));
       const { revivalDone, ...rest } = c;
       return { ...rest, wentToGrave: { turn: next.duel.turn, battle, turnPlayer: next.duel.turnPlayer, ...(writer ? { by: writer } : {}) } };
@@ -69,8 +70,8 @@ export function applyLeftStamps(previous, writer, next) {
   if (!previous || !previous.duel || !next || !next.duel || !previous.hostBoard || !next.hostBoard) return next;
   const was = new Map();
   for (const b of BOARDS) {
-    for (const c of (previous[b] && previous[b].hand) || []) if (c) was.set(c.id, { from: 'hand', side: b, faceUp: false });
-    for (const row of ['m1', 'st']) for (const slot of (previous[b] && previous[b][row]) || []) { const c = cardIn(slot); if (exists(c)) was.set(c.id, { from: 'field', side: b, faceUp: !c.set, monster: row === 'm1', ...(Number(c.counters) ? { counters: Number(c.counters) } : {}), materials: (c.xyzMaterials || []).map((m) => m && m.name).filter(Boolean) }); }
+    for (const c of (previous[b] && previous[b].hand) || []) if (c) was.set(copyKey(c), { from: 'hand', side: b, faceUp: false });
+    for (const row of ['m1', 'st']) for (const slot of (previous[b] && previous[b][row]) || []) { const c = cardIn(slot); if (exists(c)) was.set(copyKey(c), { from: 'field', side: b, faceUp: !c.set, monster: row === 'm1', ...(Number(c.counters) ? { counters: Number(c.counters) } : {}), materials: (c.xyzMaterials || []).map((m) => m && m.name).filter(Boolean) }); }
   }
   if (!was.size) return next;
   const attack = previous.duel.pendingAttack;
@@ -79,18 +80,18 @@ export function applyLeftStamps(previous, writer, next) {
   const tributeSummon = {};
   for (const b of BOARDS) for (const slot of (next[b] && next[b].m1) || []) {
     const c = cardIn(slot);
-    const w = exists(c) && was.get(c.id);
+    const w = exists(c) && was.get(copyKey(c));
     if (w && w.from === 'hand' && w.side === b && !c.set && !c.specialSummoned && Number(c.level) >= 5) tributeSummon[b] = c.name;
   }
   let out = next;
   for (const b of BOARDS) for (const pile of ['graveyard', 'banishedZone']) {
-    const before = new Set(((previous[b] && previous[b][pile]) || []).map((c) => c && c.id));
+    const before = new Set(((previous[b] && previous[b][pile]) || []).map(copyKey));
     const list = (out[b] && out[b][pile]) || [];
-    const isNew = (c) => c && !before.has(c.id) && was.has(c.id);
+    const isNew = (c) => c && !before.has(copyKey(c)) && was.has(copyKey(c));
     if (!list.some(isNew)) continue;
     out = { ...out, [b]: { ...out[b], [pile]: list.map((c) => {
       if (!isNew(c)) return c;
-      const w = was.get(c.id);
+      const w = was.get(copyKey(c));
       const battle = !!(cleared && (c.id === attack.attackerId || c.id === attack.targetId));
       const forName = w.monster && !battle && tributeSummon[w.side];
       return { ...c, left: { turn: next.duel.turn, to: pile === 'graveyard' ? 'graveyard' : 'banished', from: w.from, side: w.side, faceUp: w.faceUp, battle, ...(w.counters ? { counters: w.counters } : {}), ...(writer ? { by: writer } : {}), ...(forName ? { tributeFor: { name: forName } } : {}), ...(w.materials && w.materials.length ? { materials: w.materials } : {}) } };
@@ -131,8 +132,8 @@ export function applyStandbyRule(previous, next) {
     const banished = (out[b] && out[b].banishedZone) || [];
     const due = banished.filter((c) => c && c.returnsToHand && c.returnsToHand.turn <= duel.turn && b === turnBoard);
     if (!due.length) continue;
-    const ids = new Set(due.map((c) => c.id));
-    out = { ...out, [b]: { ...out[b], banishedZone: banished.filter((c) => !(c && ids.has(c.id))), hand: [...(out[b].hand || []), ...due.map(({ returnsToHand, ...c }) => c)] } };
+    const ids = new Set(due.map(copyKey));
+    out = { ...out, [b]: { ...out[b], banishedZone: banished.filter((c) => !(c && ids.has(copyKey(c)))), hand: [...(out[b].hand || []), ...due.map(({ returnsToHand, ...c }) => c)] } };
     lines.push(`${due.map((c) => c.name).join(', ')} came to ${userOf(out, b)}'s hand (Gold Sarcophagus).`);
   }
 
@@ -151,7 +152,7 @@ export function applyStandbyRule(previous, next) {
       const byOpponent = w.by ? w.by !== ownerName : w.turnPlayer !== ownerName;
       const qualifies = !w.battle && (r.cause === 'effect' || (r.cause === 'opponentEffect' && byOpponent));
       if (!qualifies) continue;
-      const grave = out[b].graveyard.filter((x) => !(x && x.id === c.id));
+      const grave = out[b].graveyard.filter((x) => !(x && sameCopy(x, c)));
       const zone = SLOTS.find((i) => vacant(((out[owner] || {}).m1 || [])[i]));
       if (!zone) {
         out = { ...out, [b]: { ...out[b], graveyard: [...grave, { ...c, revivalDone: true }] } };
@@ -171,7 +172,7 @@ export function applyStandbyRule(previous, next) {
           const list = [...((out[fb] && out[fb][row]) || [])];
           list.forEach((slot, i) => {
             const x = cardIn(slot);
-            if (!exists(x) || (row === 'm1' && x.id === c.id)) return;
+            if (!exists(x) || (row === 'm1' && sameCopy(x, c))) return;
             list[i] = emptySlot();
             gone.push(x);
             const to = ownerBoardOf(out, x, fb);
@@ -212,7 +213,7 @@ export function applyComeBackRule(previous, next) {
         const row = [...(out[home].m1 || [])];
         const zone = SLOTS.find((i) => vacant(row[i]));
         const { comesBack, ...card } = c;
-        const left = { ...out[b], [pile]: (out[b][pile] || []).filter((x) => !(x && x.id === c.id)) };
+        const left = { ...out[b], [pile]: (out[b][pile] || []).filter((x) => !(x && sameCopy(x, c))) };
         out = { ...out, [b]: left };
         if (!zone) { out = { ...out, [b]: { ...out[b], [pile]: [...out[b][pile], card] } }; lines.push(`${c.name} couldn't come back: no free Monster Zone.`); continue; }
         row[zone] = { ...card, exists: true, set: false, defensePosition: cb.position === 'defense', specialSummoned: true, summonedTurn: duel.turn, cameBack: duel.turn };

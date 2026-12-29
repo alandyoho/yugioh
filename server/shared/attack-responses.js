@@ -12,6 +12,7 @@
 // Boards are the room's hostBoard/guestBoard: m1 and st hold card objects, or an empty slot
 // ({ card: { exists: false } }); graveyard, banishedZone and hand are lists of cards.
 
+import { sameCopy } from './copies.js';
 import { isUnaffected } from './restrictions.js';
 import { materialsOf, detach } from './xyz.js';
 
@@ -170,7 +171,7 @@ export function applyResponse({ option, defender, attacker, pending, defenderNam
     else if (after === 'setAgain') d.st[option.index] = { ...card, set: true, setTurn: turn ?? card.setTurn };
     else { d.st[option.index] = emptySlot(); owner(card).graveyard.push(leaving(card)); }
   } else if (option.from === 'hand') {
-    const handIndex = d.hand.findIndex((c) => c.id === card.id);
+    const handIndex = d.hand.findIndex((c) => sameCopy(c, card));
     const discard = entry ? after === 'graveyard' : /discard this card/i.test(card.desc || '');
     const summon = entry ? after === 'summonDefense' : /Special Summon this card/i.test(card.desc || '');
     const zone = SLOTS.find((i) => !exists(d.m1[i]));
@@ -181,7 +182,7 @@ export function applyResponse({ option, defender, attacker, pending, defenderNam
     detach({ board: d, other: a, index: option.index, n: entry.detach, owner: defenderName });
   } else if (option.from === 'graveyard') {
     const banish = entry ? after === 'banish' : /banish this card from your (Graveyard|GY)/i.test(card.desc || '');
-    const i = d.graveyard.findIndex((c) => c.id === card.id);
+    const i = d.graveyard.findIndex((c) => sameCopy(c, card));
     if (banish && i >= 0) { d.graveyard.splice(i, 1); d.banishedZone.push(leaving(card)); }
   }
   if (!entry) return { defender: d, attacker: a, ...result };

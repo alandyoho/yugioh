@@ -47,7 +47,7 @@ import { applySet, applyUpdate, queryDocuments, BadRequestError, NotFoundError }
 import { applyRoomRules } from './rules.js';
 import { recordReplay, replayFor, REPLAYS } from './replay.js';
 import { roomFor, liveDuels } from './spectate.js';
-import { DECKS, deckId, applyDeckRequest, DeckError, settleReturns } from './duelDecks.js';
+import { DECKS, deckId, byName, applyDeckRequest, DeckError, settleReturns } from './duelDecks.js';
 import { applySpecial } from './special-effects.js';
 import { createTokens } from './tokens.js';
 import { applyRematch, RematchError } from './rematch.js';
@@ -666,7 +666,6 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
             const room = settle(host, applyRoomRules(previous, next, { writer: username, trusted: true }));
             db.putDocument('rooms', host, room);
             recordReplay(db, host, previous, room);
-            const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
             return { ...out.result, mainDeck: [...mine.mainDeck].sort(byName), extraDeck: mine.extraDeck, hand: room[board].hand || [], graveyard: room[board].graveyard || [] };
           }
           const out = applyDeckRequest({

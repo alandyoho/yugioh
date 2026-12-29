@@ -4,6 +4,7 @@
 // while that card is banished, { kind: 'named', name, user } while that player controls such a monster.
 // The server marks each blocked zone's empty slot (slot.card.blocked: the card's name), so every screen,
 // the bot and the steps that look for a free zone (vacant) see it.
+import { sameCopy } from './copies.js';
 const BOARDS = ['hostBoard', 'guestBoard'];
 const SLOTS = [1, 2, 3, 4, 5];
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
@@ -29,9 +30,9 @@ export const facing = (index) => 6 - index;
 function holds(room, z) {
   const on = (b, row) => ((room[b] && room[b][row]) || []).map(cardIn).filter((c) => exists(c) && !c.set);
   const u = z.until || { kind: 'source' };
-  if (u.kind === 'banished') return BOARDS.some((b) => ((room[b] && room[b].banishedZone) || []).some((c) => c && c.id === u.id));
+  if (u.kind === 'banished') return BOARDS.some((b) => ((room[b] && room[b].banishedZone) || []).some((c) => c && sameCopy(c, u)));
   if (u.kind === 'named') return on(u.user === room.host ? 'hostBoard' : 'guestBoard', 'm1').some((c) => String(c.name || '').includes(u.name));
-  return !!z.source && BOARDS.some((b) => ['m1', 'st'].some((row) => on(b, row).some((c) => c.id === z.source.id)));
+  return !!z.source && BOARDS.some((b) => ['m1', 'st'].some((row) => on(b, row).some((c) => sameCopy(c, z.source))));
 }
 
 export function applyBlockedZones(previous, next) {

@@ -8,6 +8,7 @@
 //   applySwap(boards, ...)   carries that out
 //   markSaved(card, turn)    the card, with one more save counted this turn
 //   isShieldSentence(card, sentence)  for the coverage report
+import { sameCopy } from './copies.js';
 import { matchesFilter } from './card-actions.js';
 import { currentStats } from './stats.js';
 
@@ -74,7 +75,7 @@ const AURA = {
   'White Dragon Ninja': (c, x) => effect(x) && x.zone === 'spelltraps',
   'Dai-sojo of the Ice Barrier': (c, x) => effect(x) && isSpellTrap(x.by) && isMonster(c) && has(c, 'Ice Barrier'),
   'Mecha Phantom Beast Concoruda': (c) => isToken(c),
-  'Morphtronic Boarden': (c, x, s) => battle(x) && !!s.defensePosition && s !== c && s.id !== c.id && has(c, 'Morphtronic'),
+  'Morphtronic Boarden': (c, x, s) => battle(x) && !!s.defensePosition && s !== c && !sameCopy(s, c) && has(c, 'Morphtronic'),
   Wattkiwi: (c, x) => battle(x) && !!x.attacking && has(c, 'Watt'),
 };
 // On cards of either field.
@@ -94,7 +95,7 @@ export function shieldFor(card, x) {
   }
   for (const [b, mine] of [[x.own, true], [x.other, false]]) {
     for (const s of upOf(b)) {
-      const host = !card.set && s.equippedTo && s.equippedTo.id === card.id && ruleOf(HOST, s.name);
+      const host = !card.set && s.equippedTo && sameCopy(s.equippedTo, card) && ruleOf(HOST, s.name);
       const aura = mine && (!card.set || s.name === 'White Dragon Ninja') && ruleOf(AURA, s.name);
       const wide = !card.set && ruleOf(EVERYWHERE, s.name);
       const got = (host && said(host(card, x), s.name)) || (aura && said(aura(card, x, s), s.name)) || (wide && said(wide(card, x), s.name));
@@ -104,11 +105,11 @@ export function shieldFor(card, x) {
   return null;
 }
 export function noDamageBattle(attacker, target, boards) {
-  for (const b of boards) for (const s of upOf(b)) if (s.name === 'Dragon Shield' && s.equippedTo && [attacker, target].some((c) => c && c.id === s.equippedTo.id)) return s;
+  for (const b of boards) for (const s of upOf(b)) if (s.name === 'Dragon Shield' && s.equippedTo && [attacker, target].some((c) => c && sameCopy(c, s.equippedTo))) return s;
   return null;
 }
 // Safe Zone: the monster can't attack directly, and the other player can't target it.
-export const safeZoneOn = (card, boards) => (card ? boards.flatMap(upOf).find((s) => s.name === 'Safe Zone' && s.equippedTo && s.equippedTo.id === card.id) || null : null);
+export const safeZoneOn = (card, boards) => (card ? boards.flatMap(upOf).find((s) => s.name === 'Safe Zone' && s.equippedTo && sameCopy(s.equippedTo, card)) || null : null);
 
 // ---- something else goes instead ----
 //   ops: { op: 'lp', board, amount | half } · { op: 'pile', board, pile, id, to } (hand or graveyard card)
@@ -135,9 +136,9 @@ const only = (count) => count == null || count === 1;
 const GUARDS = {
   'Maestroke the Symphony Djinn': { own: true, fits: (c) => isXyz(c) && has(c, 'Djinn') && (c.xyzMaterials || []).length > 0, cost: ({ card, at }) => ({ ops: [{ op: 'detach', board: at.board, index: at.index, id: card.id }], what: `${card.name} detached ${card.xyzMaterials[0].name}` }) },
   "Battlin' Boxer Lead Yoke": { own: true, fits: (c) => has(c, "Battlin' Boxer"), cost: ({ s, name, index }) => ((s.xyzMaterials || []).length ? { ops: [{ op: 'detach', board: name, index, id: s.id }], what: `${s.name} detached ${s.xyzMaterials[0].name}` } : null) },
-  'Archfiend Empress': { fits: (c, s, x) => only(x.count) && c.id !== s.id && c.attribute === 'DARK' && c.race === 'Fiend', cost: ({ b, name }) => { const c = inPile(b, 'graveyard', (y) => isMonster(y) && y.attribute === 'DARK' && y.race === 'Fiend'); return c && { ops: [{ op: 'pile', board: name, pile: 'graveyard', id: c.id, to: 'banishedZone' }], what: `${c.name} was banished from the graveyard` }; } },
+  'Archfiend Empress': { fits: (c, s, x) => only(x.count) && !sameCopy(c, s) && c.attribute === 'DARK' && c.race === 'Fiend', cost: ({ b, name }) => { const c = inPile(b, 'graveyard', (y) => isMonster(y) && y.attribute === 'DARK' && y.race === 'Fiend'); return c && { ops: [{ op: 'pile', board: name, pile: 'graveyard', id: c.id, to: 'banishedZone' }], what: `${c.name} was banished from the graveyard` }; } },
   'Pyramid of Wonders': { own: true, fits: (c, s, x) => only(x.count) && c.race === 'Zombie', cost: ({ s, name, row, index }) => ({ ops: [{ op: 'field', board: name, row, index, id: s.id }], what: `${s.name} was sent to the graveyard` }) },
-  'Telekinetic Shocker': { fits: (c, s) => c.id !== s.id && c.race === 'Psychic', cost: ({ s, b, name, row, index }) => ((Number(b.lifePoints) || 0) > 500 ? { ops: [{ op: 'lp', board: name, amount: -500 }, { op: 'field', board: name, row, index, id: s.id, destroyed: true }], what: `500 LP was paid and ${s.name} was destroyed` } : null) },
+  'Telekinetic Shocker': { fits: (c, s) => !sameCopy(c, s) && c.race === 'Psychic', cost: ({ s, b, name, row, index }) => ((Number(b.lifePoints) || 0) > 500 ? { ops: [{ op: 'lp', board: name, amount: -500 }, { op: 'field', board: name, row, index, id: s.id, destroyed: true }], what: `500 LP was paid and ${s.name} was destroyed` } : null) },
 };
 export function swapFor(boards, at, card, cause, x = {}) {
   if (!up(card)) return null;
@@ -169,7 +170,7 @@ export function applySwap(boards, ops, { owners, leaving, turn }) {
     const b = boards[o.board];
     if (o.op === 'lp') boards[o.board] = { ...b, lifePoints: o.half ? Math.ceil((Number(b.lifePoints) || 0) / 2) : Math.max(0, (Number(b.lifePoints) || 0) + o.amount) };
     if (o.op === 'pile') {
-      const i = b[o.pile].findIndex((c) => c && c.id === o.id);
+      const i = b[o.pile].findIndex((c) => c && sameCopy(c, o));
       if (i < 0) continue;
       const card = b[o.pile][i];
       boards[o.board] = { ...b, [o.pile]: b[o.pile].filter((c, k) => k !== i) };
@@ -179,7 +180,7 @@ export function applySwap(boards, ops, { owners, leaving, turn }) {
       const row = o.row || 'm1';
       const list = [...b[row]];
       const card = cardIn(list[o.index]);
-      if (!here(card) || card.id !== o.id) continue;
+      if (!here(card) || !sameCopy(card, o)) continue;
       const gone = o.op === 'field' ? card.xyzMaterials || [] : o.op === 'detach' ? card.xyzMaterials.slice(0, 1) : [];
       list[o.index] = o.op === 'field' ? { card: { defenseMode: false, exists: false } } : o.op === 'mark' ? { ...card, ...o.set } : { ...card, xyzMaterials: card.xyzMaterials.slice(1) };
       boards[o.board] = { ...b, [row]: list };

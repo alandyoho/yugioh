@@ -17,6 +17,7 @@
 // (applyBanishOnLeaveRule in src/rules.js): "If this face-up card would leave the field, banish
 // it instead" (Dark Magician of Chaos) and "If this face-up card would be sent from the field to
 // the GY, place it on top of the Deck, instead" (Archlord Kristya).
+import { sameCopy } from './copies.js';
 import { parseWhich, matchesFilter } from './card-actions.js';
 import { swapFor, applySwap } from './shields.js';
 
@@ -127,7 +128,7 @@ export function substituteFor(boards, at, card, cause, ctx = {}) {
       for (let i = 0; i < st.length; i++) {
         const c = cardIn(st[i]);
         // By zone too: copies of a card share its id.
-        if (!exists(c) || !c.equippedTo || c.equippedTo.id !== card.id || (c.equippedTo.index != null && c.equippedTo.index !== at.index)) continue;
+        if (!exists(c) || !c.equippedTo || !sameCopy(c.equippedTo, card) || (c.equippedTo.index != null && c.equippedTo.index !== at.index)) continue;
         // The monster equipped to Relinquished; an equip that saves its monster.
         if ((own && own.kind === 'equipSpell' && works(own) && !c.set && c.race === 'Equip' && /Spell/.test(c.type || '')) || (own && own.kind === 'equipMonster' && works(own) && c.equipMonster) || (!c.set && works(equipSubstitute(c)))) return { kind: 'equip', board: name, index: i, card: c };
       }
@@ -138,7 +139,7 @@ export function substituteFor(boards, at, card, cause, ctx = {}) {
     const m1 = (boards[at.board] && boards[at.board].m1) || [];
     for (let i = 1; i < m1.length; i++) {
       const c = cardIn(m1[i]);
-      if (i === at.index || !exists(c) || c.set || c.id === card.id || !matchesFilter(c, own.filter)) continue;
+      if (i === at.index || !exists(c) || c.set || sameCopy(c, card) || !matchesFilter(c, own.filter)) continue;
       return { kind: 'destroyOther', board: at.board, index: i, card: c };
     }
   }

@@ -26,6 +26,7 @@
 // passes, or can't respond, the server resolves the links from the top down (applyChainRule):
 // a link that wasn't negated itself negates the one under it.
 
+import { sameCopy, copyKey } from './copies.js';
 import { chainProblem, CHAIN_SENTENCES } from './chain-links.js';
 import { vacant } from './blocked-zones.js';
 import { lockedOut } from './lockdown.js';
@@ -216,8 +217,8 @@ export const activationKind = (card) => (/Monster/.test((card && card.type) || '
 const monstersOf = (board) => [1, 2, 3, 4, 5].map((i) => ({ i, c: cardIn((board.m1 || [])[i]) })).filter(({ c }) => exists(c));
 const ownRows = (board, rows) => rows.flatMap((row) => (board[row] || []).map((slot, i) => ({ row, i, c: cardIn(slot) }))).filter(({ c }) => exists(c));
 export const tributeOptions = (board, entry, self) => (entry && entry.tribute && entry.tribute.rows
-  ? ownRows(board, entry.tribute.rows).filter(({ c }) => (entry.tribute.self || !self || c.id !== self.id) && !(entry.tribute.filter.faceUp && c.set) && matchesFilter(c, entry.tribute.filter)).map(({ row, i, c }) => ({ row, index: i, card: c }))
-  : entry && entry.tribute ? monstersOf(board).filter(({ c }) => (!self || c.id !== self.id) && matchesFilter(c, entry.tribute.filter)).map(({ i, c }) => ({ index: i, card: c })) : []);
+  ? ownRows(board, entry.tribute.rows).filter(({ c }) => (entry.tribute.self || !self || !sameCopy(c, self)) && !(entry.tribute.filter.faceUp && c.set) && matchesFilter(c, entry.tribute.filter)).map(({ row, i, c }) => ({ row, index: i, card: c }))
+  : entry && entry.tribute ? monstersOf(board).filter(({ c }) => (!self || !sameCopy(c, self)) && matchesFilter(c, entry.tribute.filter)).map(({ i, c }) => ({ index: i, card: c })) : []);
 export const banishOptions = (board, entry) => (board.graveyard || []).map((c, i) => ({ c, i })).filter(({ c }) => c && (!entry.banishFilter || matchesFilter(c, entry.banishFilter)));
 // The entry against this activation: Arcana Knight Joker's discard is of the activated card's kind.
 const entryAgainst = (entry, pending) => (entry && entry.discard === 'sameKind' ? { ...entry, discard: { cardKind: pending.kind } } : entry);
@@ -225,7 +226,7 @@ function costsPayable(board, entry, card, pending) {
   if (entry.names && !entry.names.includes(pending.name)) return false;
   if (entry.normalOnly && !pending.normal) return false;
   if (entry.onceEver && card.answered) return false;
-  if (entry.oncePerChain && [pending, ...(pending.chain || [])].some((l) => l && l.response && l.id === card.id)) return false;
+  if (entry.oncePerChain && [pending, ...(pending.chain || [])].some((l) => l && l.response && sameCopy(l, card))) return false;
   if (entry.material && !(card.xyzMaterials || []).some((m) => m && m.name === entry.material)) return false;
   if (entry.zones && !entry.zones.includes(pending.zone)) return false;
   if (entry.tribute && !tributeOptions(board, entry, card).length) return false;
@@ -298,7 +299,7 @@ export function findActivationResponses({ board, duel, pending, room }) {
     const card = cardIn((board.st || [])[i]);
     const entry = exists(card) && !card.set && !card.negated ? ACTIVATION_RESPONSES[card.name] : null;
     if (!entry || entry.from !== 'stUp' || !entry.kinds.includes(pending.kind) || (room && lockedOut(room, card))) continue;
-    if ([pending, ...(pending.chain || [])].some((l) => l && l.id === card.id)) continue;
+    if ([pending, ...(pending.chain || [])].some((l) => l && sameCopy(l, card))) continue;
     if (entry.discard && !(board.hand || []).some((c) => c && discardFits(c, entry.discard))) continue;
     if (!costsPayable(board, entry, card, pending)) continue;
     out.push({ key: `up:${i}:${card.id}`, card, index: i, from: 'stUp', entry });
@@ -363,7 +364,7 @@ export function payResponse({ option, responder, discard, banish, tribute, turn 
   if (!entry) { r.st[option.index] = { ...card, set: false }; return r; }
   const payDiscard = () => {
     if (!entry.discard || !discard) return;
-    const i = r.hand.findIndex((c) => c && c.id === discard.id);
+    const i = r.hand.findIndex((c) => c && sameCopy(c, discard));
     if (i >= 0) r.graveyard.push(leaving(r.hand.splice(i, 1)[0]));
   };
   const payExtras = () => {
@@ -395,8 +396,8 @@ export function payResponse({ option, responder, discard, banish, tribute, turn 
       const fits = (c) => c && (!entry.banishFilter || matchesFilter(c, entry.banishFilter));
       const chosen = r.graveyard.filter((c) => fits(c) && ids.has(c.id));
       const gone = [...chosen, ...r.graveyard.filter((c) => fits(c) && !ids.has(c.id))].slice(0, entry.banishFromGY);
-      const out = new Set(gone.map((c) => c.id));
-      r.graveyard = r.graveyard.filter((c) => !(c && out.has(c.id)));
+      const out = new Set(gone.map(copyKey));
+      r.graveyard = r.graveyard.filter((c) => !(c && out.has(copyKey(c))));
       r.banishedZone = [...(r.banishedZone || []), ...gone];
     }
   };
@@ -425,7 +426,7 @@ export function payResponse({ option, responder, discard, banish, tribute, turn 
     return r;
   }
   if (option.from === 'hand') {
-    const i = r.hand.findIndex((c) => c && c.id === card.id);
+    const i = r.hand.findIndex((c) => c && sameCopy(c, card));
     if (i >= 0) r.hand.splice(i, 1);
   } else r.st[option.index] = emptySlot();
   r.graveyard.push(leaving(card));
@@ -472,7 +473,7 @@ export function resolveResponse({ entry, target, owner, targetBoard, names }) {
   if (entry.draws) r.returning = [...(r.returning || []), { draw: entry.draws }];
   if (entry.negateMonster) {
     const here = target.zone === 'monsters' ? cardIn(a.m1[target.index]) : null;
-    if (exists(here) && here.id === target.id) {
+    if (exists(here) && sameCopy(here, target)) {
       const updated = { ...here, negated: target.turn || true };
       a.m1[target.index] = a.m1[target.index] && a.m1[target.index].card ? { ...a.m1[target.index], card: updated } : updated;
     }
@@ -489,7 +490,7 @@ export function resolveResponse({ entry, target, owner, targetBoard, names }) {
   const moves = entry.destroyMonster || entry.banishIt || entry.toDeck || entry.toHand;
   if (row && (row === 'st' || moves)) {
     const here = cardIn(a[row][target.index]);
-    if (exists(here) && here.id === target.id) {
+    if (exists(here) && sameCopy(here, target)) {
       a[row][target.index] = emptySlot();
       const home = here.user === names.owner ? r : a;
       if (here.isToken) { /* a Token is gone */ } else if (row === 'st' || moves) sendAway(home, here);
@@ -498,7 +499,7 @@ export function resolveResponse({ entry, target, owner, targetBoard, names }) {
   } else if ((target.zone === 'graveyard' || target.zone === 'hand') && (entry.banishIt || entry.toDeck)) {
     // Debunk: "a monster effect is activated in the hand or GY: ... banish it".
     const pile = target.zone === 'graveyard' ? 'graveyard' : 'hand';
-    const at = a[pile].findIndex((c) => c && c.id === target.id);
+    const at = a[pile].findIndex((c) => c && sameCopy(c, target));
     if (at >= 0) sendAway(a, a[pile].splice(at, 1)[0]);
   }
   // Majestic Star Dragon: "negate the activation, and if you do, destroy all cards your opponent controls".

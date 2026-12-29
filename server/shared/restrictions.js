@@ -1,3 +1,4 @@
+import { sameCopy } from './copies.js';
 import { simpleAttackProblems, simpleDirect, simpleBattle, kishidoSaves, prisonShields, noBattlePhaseBy } from './simple-rules.js';
 import { shieldFor, noDamageBattle, safeZoneOn } from './shields.js';
 import { forcedTargetProblem, mustAttack } from './forced-attacks.js';
@@ -430,16 +431,16 @@ function holds(when, card, ctx) {
   if (when.token) return monstersOf(own).some((c) => faceUp(c) && isToken(c));
   if (when.attacking) return !!ctx.attacking;
   if (when.faceUpKind) return faceUpCardsOf(own).some((c) => new RegExp(when.faceUpKind).test(c.type || '') && !/Monster/.test(c.type || ''));
-  if (when.another) return monstersOf(own).some((c) => c.id !== card.id && (!when.named || (faceUp(c) && (c.name || '').includes(when.named))) && (!when.race || (faceUp(c) && String(c.race || '').toLowerCase() === when.race.toLowerCase())));
+  if (when.another) return monstersOf(own).some((c) => !sameCopy(c, card) && (!when.named || (faceUp(c) && (c.name || '').includes(when.named))) && (!when.race || (faceUp(c) && String(c.race || '').toLowerCase() === when.race.toLowerCase())));
   if (when.named) return monstersOf(own).some((c) => (c.name || '').includes(when.named));
   if (when.tuner) return monstersOf(own).some((c) => faceUp(c) && /Tuner/.test(c.type || ''));
   if (when.noMaterial) return !((card.xyzMaterials || []).length);
   if (when.defense) return faceUp(card) && !!card.defensePosition;
   if (when.attack) return faceUp(card) && !card.defensePosition;
-  if (when.emptyColumn) { const i = ((own && own.m1) || []).findIndex((z) => { const c = cardIn(z); return c && c.exists && c.id === card.id; }); return i > 0 && !['m1', 'st'].some((row) => { const c = cardIn(((other && other[row]) || [])[6 - i]); return c && c.exists; }); }
+  if (when.emptyColumn) { const i = ((own && own.m1) || []).findIndex((z) => { const c = cardIn(z); return c && c.exists && sameCopy(c, card); }); return i > 0 && !['m1', 'st'].some((row) => { const c = cardIn(((other && other[row]) || [])[6 - i]); return c && c.exists; }); }
   if (when.anyMonster) return monstersOf(own).length > 0;
   if (when.levelAtLeast) return monstersOf(own).some((c) => faceUp(c) && Number(c.levelNow ?? c.level) >= when.levelAtLeast);
-  if (when.raceElsewhere) return [own, other].some((b) => monstersOf(b).some((c) => faceUp(c) && c.id !== card.id && c.race === when.raceElsewhere));
+  if (when.raceElsewhere) return [own, other].some((b) => monstersOf(b).some((c) => faceUp(c) && !sameCopy(c, card) && c.race === when.raceElsewhere));
   if (when.fieldHas) return [own, other].some((b) => faceUpCardsOf(b).some((c) => c.name === when.fieldHas));
   if (when.youControl) return faceUpCardsOf(own).some((c) => c.name === when.youControl);
   if (when.opponentNoToons) return !monstersOf(other).some((c) => faceUp(c) && isToon(c));
@@ -504,7 +505,7 @@ export function equipStopsAttack(monster, boards) {
   for (const board of boards) {
     for (const slot of (board && board.st) || []) {
       const c = cardIn(slot);
-      if (!faceUp(c) || c.negated || !c.equippedTo || c.equippedTo.id !== monster.id) continue;
+      if (!faceUp(c) || c.negated || !c.equippedTo || !sameCopy(c.equippedTo, monster)) continue;
       const m = String(c.desc || '').match(EQUIP_NO_ATTACK);
       if (m && !(m[1] && String(monster.race || '').toLowerCase() === m[1].toLowerCase())) return c;
     }
@@ -525,7 +526,7 @@ export function equipRuleOn(monster, boards, re) {
   for (const board of boards || []) {
     for (const slot of (board && board.st) || []) {
       const c = cardIn(slot);
-      if (faceUp(c) && !c.negated && c.equippedTo && c.equippedTo.id === monster.id && re.test(String(c.desc || ''))) return c;
+      if (faceUp(c) && !c.negated && c.equippedTo && sameCopy(c.equippedTo, monster) && re.test(String(c.desc || ''))) return c;
     }
   }
   return null;
@@ -535,7 +536,7 @@ export function equipSavesFromBattle(monster, boards) {
   for (const board of boards) {
     for (const slot of (board && board.st) || []) {
       const c = cardIn(slot);
-      if (faceUp(c) && !c.negated && c.equippedTo && c.equippedTo.id === monster.id && EQUIP_NO_BATTLE_DESTRUCTION.test(String(c.desc || ''))) return c;
+      if (faceUp(c) && !c.negated && c.equippedTo && sameCopy(c.equippedTo, monster) && EQUIP_NO_BATTLE_DESTRUCTION.test(String(c.desc || ''))) return c;
     }
   }
   return null;
@@ -549,7 +550,7 @@ export function equipGivesPiercing(monster, boards) {
   for (const board of boards) {
     for (const slot of (board && board.st) || []) {
       const c = cardIn(slot);
-      if (faceUp(c) && !c.negated && c.equippedTo && c.equippedTo.id === monster.id && EQUIP_PIERCING.test(String(c.desc || ''))) return c;
+      if (faceUp(c) && !c.negated && c.equippedTo && sameCopy(c.equippedTo, monster) && EQUIP_PIERCING.test(String(c.desc || ''))) return c;
     }
   }
   return null;
@@ -561,7 +562,7 @@ export function othersLocked(monster, boards) {
   for (const board of boards) {
     for (const slot of (board && board.m1) || []) {
       const c = cardIn(slot);
-      if (faceUp(c) && !c.negated && (!monster || c.id !== monster.id) && /Other monsters on the field cannot change their battle positions or attack/i.test(c.desc || '')) return c;
+      if (faceUp(c) && !c.negated && (!monster || !sameCopy(c, monster)) && /Other monsters on the field cannot change their battle positions or attack/i.test(c.desc || '')) return c;
     }
   }
   return null;
@@ -604,7 +605,7 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
   // Ring of Magnetism: "all the monsters on your opponent's side of the field can only attack the monster equipped with this card".
   for (const c of ((theirs && theirs.st) || []).map(cardIn)) {
     if (!faceUp(c) || c.negated || !c.equippedTo || !/monsters on your opponent's side of the field can only attack the monster equipped with this card/i.test(c.desc || '')) continue;
-    if (monstersOf(theirs).some((m) => m.id === c.equippedTo.id) && !(target && target.id === c.equippedTo.id)) problems.push(`${c.name}: your monsters can only attack the monster equipped with it.`);
+    if (monstersOf(theirs).some((m) => sameCopy(m, c.equippedTo)) && !(target && sameCopy(target, c.equippedTo))) problems.push(`${c.name}: your monsters can only attack the monster equipped with it.`);
   }
   // The Seal of Orichalcos: with 2 or more Attack Position monsters, the one with the lowest ATK can't be attacked.
   if (target && !target.set && ((theirs && theirs.st) || []).map(cardIn).some((c) => faceUp(c) && !c.negated && /While you control 2 or more face-up Attack Position monsters, your opponent cannot target your monster\(s\) with the lowest ATK for an attack/i.test(c.desc || ''))) {
@@ -618,7 +619,7 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
   if (forced) problems.push(forced);
   const barred = duel && (duel.locks || []).find((l) => l && l.kind === 'nameNoAttack' && l.turn === duel.turn && l.by === duel.turnPlayer && l.name === attacker.name);
   if (barred) problems.push(`${barred.source}: ${attacker.name} can't attack this turn.`);
-  if (sole && attacker.id !== sole.id) problems.push(`${sole.source}: only the monster it chose can attack this turn.`);
+  if (sole && !sameCopy(attacker, sole)) problems.push(`${sole.source}: only the monster it chose can attack this turn.`);
   if (r.attackNeedsRace && ![1, 2, 3, 4, 5].some((i) => { const c = cardIn(mine && mine.m1 && mine.m1[i]); return i !== attackerIndex && !!(c && c.exists && !c.set && c.race === r.attackNeedsRace); })) problems.push(`${attacker.name} can't attack unless you control another ${r.attackNeedsRace} monster.`);
   if (r.cannotAttackWithOthers && [1, 2, 3, 4, 5].some((i) => { const c = cardIn(mine && mine.m1 && mine.m1[i]); return i !== attackerIndex && !!(c && c.exists); })) problems.push(`${attacker.name} can't attack while you control another monster.`);
   if (r.cannotAttackTurnSummoned && attacker.summonedTurn === turn) problems.push(`${attacker.name} can't attack the turn it's Summoned.`);
@@ -826,7 +827,7 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
   if (calm && (r.damageToDefender || r.damageToAttacker)) { r.damageToDefender = 0; r.damageToAttacker = 0; r.notes.push(`${calm.name}: neither player takes battle damage.`); }
   if (r.damageToDefender && prisonShields(defenderBoard)) { r.damageToDefender = 0; r.notes.push('Clock Tower Prison: no battle damage is taken.'); }
   if (r.damageToAttacker && prisonShields(attackerBoard)) { r.damageToAttacker = 0; r.notes.push('Clock Tower Prison: no battle damage is taken.'); }
-  const holds = (board, card) => ((board && board.st) || []).map(cardIn).some((c) => c && c.exists && c.equipMonster && c.equippedTo && c.equippedTo.id === card.id);
+  const holds = (board, card) => ((board && board.st) || []).map(cardIn).some((c) => c && c.exists && c.equipMonster && c.equippedTo && sameCopy(c.equippedTo, card));
   const echo = (card, rules, board, n) => (card && n > 0 && rules.echoBattleDamage && (rules.echoBattleDamage === 'always' || holds(board, card)) ? n : 0);
   const toAttacker = echo(target, t, defenderBoard, r.damageToDefender), toDefender = echo(attacker, a, attackerBoard, r.damageToAttacker);
   if (toAttacker) { r.damageToAttacker = (r.damageToAttacker || 0) + toAttacker; r.notes.push(`${target.name}: the other player takes the same damage.`); }
@@ -880,7 +881,7 @@ export function summonProblems(card, { how, from, boards = [], duel, username, o
   }
   if (how === 'set' && r.cannotNormalSet && !r.cannotNormalSummon) problems.push(`${card.name} can't be Normal Set.`);
   if (how !== 'set') {
-    const warrior = boards.flatMap(faceUpCardsOf).find((c) => c.id !== card.id && restrictionsOf(c).neitherPlayerSummons);
+    const warrior = boards.flatMap(faceUpCardsOf).find((c) => !sameCopy(c, card) && restrictionsOf(c).neitherPlayerSummons);
     if (warrior) problems.push(`${warrior.name} stops both players Summoning monsters.`);
   }
   const noSummon = how !== 'set' && activeLocks(duel, username).find((l) => others(l) && l.kind === 'noSummon');
@@ -944,19 +945,19 @@ export function isUnaffected(monster, { by, own, other }) {
   const shield = monster.unaffectedTurn;
   if (shield && shield.kinds && shield.kinds.includes(kind) && by.id !== shield.except) return true;
   // "by other card effects": not its own.
-  const self = by.id === monster.id ? null : inPlay(monster, { own, other }).unaffectedBy;
+  const self = sameCopy(by, monster) ? null : inPlay(monster, { own, other }).unaffectedBy;
   if (Array.isArray(self) && self.includes(kind)) return true;
-  const theirs = by.id === monster.id ? null : inPlay(monster, { own, other }).unaffectedByOpponent;
+  const theirs = sameCopy(by, monster) ? null : inPlay(monster, { own, other }).unaffectedByOpponent;
   if (Array.isArray(theirs) && theirs.includes(kind)) {
     // The opponent's card: on their side of the field, or (used from anywhere) theirs by its owner.
-    const on = (b) => ['m1', 'st'].some((row) => ((b && b[row]) || []).map(cardIn).some((c) => c && c.exists && c.id === by.id));
+    const on = (b) => ['m1', 'st'].some((row) => ((b && b[row]) || []).map(cardIn).some((c) => c && c.exists && sameCopy(c, by)));
     if (on(other) || (!on(own) && by.user && monster.user && by.user !== monster.user)) return true;
   }
   if (kind === 'monster') return false;
   if (own && lastingProtection(monster, [own, other]).unaffectedSpellTrap) return true;
   for (const [board, mine] of [[own, true], [other, false]]) {
     for (const shield of faceUpCardsOf(board)) {
-      if (shield === by || (shield.id === by.id && shield.name === by.name)) continue; // "other" Trap Cards
+      if (shield === by || (sameCopy(shield, by) && shield.name === by.name)) continue; // "other" Trap Cards
       const rule = inPlay(shield, { own: board, other: mine ? other : own }).shieldsMonsters;
       if (!rule || !rule.kinds.includes(kind)) continue;
       if (rule.whose === 'own' && !mine) continue;

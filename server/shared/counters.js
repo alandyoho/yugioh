@@ -5,6 +5,7 @@
 // place or remove counters themselves ("Place 1 Spell Counter on it", "remove 1 Spell Counter
 // from this card") are card-actions.js steps.
 
+import { sameCopy, copyKey } from './copies.js';
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
 const on = (slot) => { const c = cardIn(slot); return c && c.exists ? c : null; };
 const NUMBERS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5 };
@@ -131,16 +132,16 @@ export function counterEvents(before, after) {
   for (const [board, who] of BOARDS) {
     const was = before[board] || {}, now = after[board] || {};
     const by = after[who];
-    const idsOn = (b, row) => new Set((b[row] || []).map(on).filter(Boolean).map((c) => c.id));
+    const idsOn = (b, row) => new Set((b[row] || []).map(on).filter(Boolean).map(copyKey));
     // A Spell face-up in a Spell & Trap Zone that wasn't there face-up before.
     const shown = new Set();
     (now.st || []).forEach((slot, i) => {
       const c = on(slot);
       if (!c || c.set || !isSpell(c)) return;
       const old = on((was.st || [])[i]);
-      if (old && old.id === c.id && !old.set) return;
-      if (!old || old.id !== c.id) { if ((was.st || []).some((s) => { const o = on(s); return o && o.id === c.id && !o.set; })) return; }
-      shown.add(c.id);
+      if (old && sameCopy(old, c) && !old.set) return;
+      if (!old || !sameCopy(old, c)) { if ((was.st || []).some((s) => { const o = on(s); return o && sameCopy(o, c) && !o.set; })) return; }
+      shown.add(copyKey(c));
       events.spells.push({ by, card: c });
     });
     // A Spell played straight from the hand to the graveyard.
@@ -150,21 +151,21 @@ export function counterEvents(before, after) {
     for (const c of now.graveyard || []) {
       if (!c) continue;
       const k = (gySeen.get(c.id) || 0) + 1; gySeen.set(c.id, k);
-      if (k <= (gyWas.get(c.id) || 0) || !isSpell(c) || shown.has(c.id) || idsOn(was, 'st').has(c.id)) continue;
+      if (k <= (gyWas.get(c.id) || 0) || !isSpell(c) || shown.has(copyKey(c)) || idsOn(was, 'st').has(copyKey(c))) continue;
       if (inHand(now, c.id) < inHand(was, c.id)) events.spells.push({ by, card: c });
     }
     // A monster Summoned face-up: a card in a Monster Zone that wasn't anywhere in them before.
     const before1 = idsOn(was, 'm1');
     (now.m1 || []).forEach((slot) => {
       const c = on(slot);
-      if (!c || c.set || before1.has(c.id) || c.controlTaken) return;
+      if (!c || c.set || before1.has(copyKey(c)) || c.controlTaken) return;
       const fromHand = inHand(now, c.id) < inHand(was, c.id);
       events.summons.push({ by, card: c, how: !!c.specialSummoned || !fromHand ? 'special' : 'normal' });
     });
     // Set face-down in a Monster Zone (for "Normal Summoned or Set").
     (now.m1 || []).forEach((slot) => {
       const c = on(slot);
-      if (c && c.set && !before1.has(c.id) && inHand(now, c.id) < inHand(was, c.id)) events.summons.push({ by, card: c, how: 'set' });
+      if (c && c.set && !before1.has(copyKey(c)) && inHand(now, c.id) < inHand(was, c.id)) events.summons.push({ by, card: c, how: 'set' });
     });
     // Drawn: the Deck has fewer cards and the hand more.
     const drawn = Math.min(Math.max(0, (Number(was.deckCount) || 0) - (Number(now.deckCount) || 0)), Math.max(0, (now.hand || []).length - (was.hand || []).length));
@@ -176,7 +177,7 @@ export function counterEvents(before, after) {
     for (const b of [before.hostBoard, before.guestBoard]) for (const c of (b && b.graveyard) || []) if (c) arrivedGy.set(c.id, (arrivedGy.get(c.id) || 0) - 1);
     (was.m1 || []).forEach((slot) => {
       const c = on(slot);
-      if (!c || c.set || nowIds.has(c.id) || !((arrivedGy.get(c.id) || 0) > 0)) return;
+      if (!c || c.set || nowIds.has(copyKey(c)) || !((arrivedGy.get(c.id) || 0) > 0)) return;
       arrivedGy.set(c.id, arrivedGy.get(c.id) - 1);
       events.destroyed.push({ by, card: c });
     });
@@ -197,7 +198,7 @@ function earned(card, rules, events) {
   const owner = card.user;
   const mineOrNot = (by, rule) => rule.by === 'any' || (rule.by === 'opponent' ? by !== owner : by === owner);
   for (const rule of rules) {
-    if (rule.on === 'spell') n += rule.n * events.spells.filter((e) => e.card.id !== card.id && mineOrNot(e.by, rule) && fits(e.card, rule)).length;
+    if (rule.on === 'spell') n += rule.n * events.spells.filter((e) => !sameCopy(e.card, card) && mineOrNot(e.by, rule) && fits(e.card, rule)).length;
     if (rule.on === 'summon') {
       n += rule.n * events.summons.filter((e) => mineOrNot(e.by, rule) && fits(e.card, rule)
         && (e.how === 'set' ? rule.set : rule.how === 'any' || rule.how === 'normal or special' || rule.how === e.how)).length;
@@ -244,7 +245,7 @@ function applyOwnCounters(previous, next) {
       const rules = ownCounterRules(c);
       if (!rules.onActivate && !rules.destroyWhenEmpty) return;
       const old = on((was.st || [])[i]);
-      const same = old && old.id === c.id;
+      const same = old && sameCopy(old, c);
       const have = Number(c.counters) || 0;
       const put = (card) => {
         const b = { ...out[board], st: [...out[board].st] };
@@ -253,7 +254,7 @@ function applyOwnCounters(previous, next) {
         return b;
       };
       // Activated: face-up now, Set (or not on the field face-up) before.
-      const wasFaceUp = (was.st || []).some((s) => { const o = on(s); return o && o.id === c.id && !o.set; });
+      const wasFaceUp = (was.st || []).some((s) => { const o = on(s); return o && sameCopy(o, c) && !o.set; });
       if (rules.onActivate && !wasFaceUp && !have) {
         put({ ...c, counters: Math.min(rules.onActivate, maxCounters(c)) });
         lines.push(`${c.name} got ${rules.onActivate} ${rules.kind ? `${rules.kind} ` : ''}Counters (${rules.onActivate}).`);
@@ -284,11 +285,11 @@ function applyCounterPickup(previous, next) {
   for (const [board] of BOARDS) for (const c of (next[board] && next[board].graveyard) || []) if (c) inGy.set(c.id, (inGy.get(c.id) || 0) + 1);
   for (const [board] of BOARDS) for (const c of (previous[board] && previous[board].graveyard) || []) if (c) inGy.set(c.id, (inGy.get(c.id) || 0) - 1);
   const onField = new Set();
-  for (const [board] of BOARDS) for (const row of ['m1', 'st']) for (const slot of (next[board] && next[board][row]) || []) { const c = on(slot); if (c) onField.add(c.id); }
+  for (const [board] of BOARDS) for (const row of ['m1', 'st']) for (const slot of (next[board] && next[board][row]) || []) { const c = on(slot); if (c) onField.add(copyKey(c)); }
   const gone = [];
   for (const [board] of BOARDS) for (const row of ['m1', 'st']) for (const slot of (previous[board] && previous[board][row]) || []) {
     const c = on(slot);
-    if (!c || c.set || !(Number(c.counters) > 0) || onField.has(c.id) || !((inGy.get(c.id) || 0) > 0)) continue;
+    if (!c || c.set || !(Number(c.counters) > 0) || onField.has(copyKey(c)) || !((inGy.get(c.id) || 0) > 0)) continue;
     inGy.set(c.id, inGy.get(c.id) - 1);
     gone.push(c);
   }
@@ -301,9 +302,9 @@ function applyCounterPickup(previous, next) {
       const m = c && !c.set && !c.negated && String(c.desc || '').match(PICKS_UP_COUNTERS);
       if (!m) return;
       const old = on(((previous[board] || {}).st || [])[i]);
-      if (!old || old.id !== c.id || old.set) return;
+      if (!old || !sameCopy(old, c) || old.set) return;
       const kind = m[1];
-      const taken = gone.filter((g) => g.id !== c.id && counterKind(g) === kind);
+      const taken = gone.filter((g) => !sameCopy(g, c) && counterKind(g) === kind);
       const n = taken.reduce((sum, g) => sum + Number(g.counters), 0);
       if (!n) return;
       const have = Number(c.counters) || 0;
@@ -339,11 +340,11 @@ export function applyCounterRule(previous, next) {
         const rules = lpRules(c);
         if (!rules.length) return;
         const old = on(((previous[board] || {})[row] || [])[i]);
-        if (!old || old.id !== c.id || old.set) return;
+        if (!old || !sameCopy(old, c) || old.set) return;
         const owner = c.user;
         const other = owner === next.host ? next.opponent : next.host;
         for (const rule of rules) {
-          const list = rule.on === 'spell' ? events.spells.filter((e) => e.card.id !== c.id) : rule.on === 'summon' ? events.summons.filter((e) => e.how !== 'set' && (rule.how !== 'special' || e.how === 'special')) : [];
+          const list = rule.on === 'spell' ? events.spells.filter((e) => !sameCopy(e.card, c)) : rule.on === 'summon' ? events.summons.filter((e) => e.how !== 'set' && (rule.how !== 'special' || e.how === 'special')) : [];
           for (const e of list) {
             if (rule.by === 'me' && e.by !== owner) continue;
             if (!kindFits(e.card, rule)) continue;
@@ -369,7 +370,7 @@ export function applyCounterRule(previous, next) {
         if (!rules.length) return;
         // It was already on the field, face-up, before this update.
         const old = on(((previous[board] || {})[row] || [])[i]);
-        if (!old || old.id !== c.id || old.set) return;
+        if (!old || !sameCopy(old, c) || old.set) return;
         const have = Number(c.counters) || 0;
         const add = Math.min(earned(c, rules, events), maxCounters(c) - have);
         if (add <= 0) return;
@@ -382,7 +383,7 @@ export function applyCounterRule(previous, next) {
         // Tower of Babel: its 4th counter destroys it, and the player who activated that Spell takes the damage.
         const limit = counterLimitRule(c);
         if (limit && have < limit.at && have + add >= limit.at) {
-          const spell = events.spells.filter((e) => e.card.id !== c.id).at(-1);
+          const spell = events.spells.filter((e) => !sameCopy(e.card, c)).at(-1);
           out[board] = { ...out[board], [row]: [...out[board][row]], graveyard: [...(out[board].graveyard || []), leaving(c)] };
           out[board][row][i] = { card: { defenseMode: false, exists: false } };
           lines.push(`${c.name} got its ${limit.at}th counter and was destroyed.`);

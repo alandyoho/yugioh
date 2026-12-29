@@ -20,6 +20,7 @@ for (const file of library ? names() : []) {
   test(`recorded duel: ${file.replace('.json', '')}`, async () => {
     const scene = load(file, packer(library));
     const now = await replay(scene);
+    assert.deepEqual(now.doubled, [], 'a copy of a card is in two places');
     const i = scene.writes.findIndex((w, n) => w.status !== now.statuses[n] || w.hash !== now.hashes[n]);
     if (i < 0) return;
     const w = scene.writes[i];

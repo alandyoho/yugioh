@@ -25,6 +25,7 @@
 //                            during the Battle Phase), Invader of Darkness (Quick-Play Spells).
 //   noSet                    Dark Simorgh: its controller's opponent can't Set cards.
 
+import { sameCopy, copyKey } from './copies.js';
 import { applyLastingRules } from './lasting-rules.js';
 
 const BOARDS = ['hostBoard', 'guestBoard'];
@@ -183,7 +184,7 @@ export function fieldRuleProblems(room, user, action) {
       continue;
     }
     if ((r.kind === 'oneType' || r.kind === 'oneAttribute') && summoning && card && isMonster(card) && mine) {
-      const have = [...new Set(faceUpMonsters(room[mine]).filter((c) => c.id !== card.id).map((c) => groupKey(r.kind, c)).filter(Boolean))];
+      const have = [...new Set(faceUpMonsters(room[mine]).filter((c) => !sameCopy(c, card)).map((c) => groupKey(r.kind, c)).filter(Boolean))];
       const key = groupKey(r.kind, card);
       if (have.length && key && !have.includes(key)) out.push(`${r.card.name}: each player can only control 1 ${groupWord(r.kind)} of monster, and you control ${have.join(' and ')}.`);
     }
@@ -269,12 +270,12 @@ export function applyFieldRules(previous, next) {
   const banishing = [...before, ...now].filter((r) => r.kind === 'banishMonsters' || r.kind === 'banishAll');
   if (banishing.length) {
     for (const board of BOARDS) {
-      const was = new Set(((previous && previous[board] && previous[board].graveyard) || []).map((c) => c && c.id));
+      const was = new Set(((previous && previous[board] && previous[board].graveyard) || []).map(copyKey));
       const grave = out[board].graveyard || [];
       const keep = [];
       const gone = [];
       for (const c of grave) {
-        const rule = c && !was.has(c.id) && !isToken(c) && banishing.find((r) => r.card.id !== c.id && (r.kind === 'banishAll' || isMonster(c)));
+        const rule = c && !was.has(copyKey(c)) && !isToken(c) && banishing.find((r) => !sameCopy(r.card, c) && (r.kind === 'banishAll' || isMonster(c)));
         if (rule) gone.push({ c, rule }); else keep.push(c);
       }
       if (!gone.length) continue;

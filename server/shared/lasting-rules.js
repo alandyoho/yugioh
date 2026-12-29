@@ -23,6 +23,7 @@
 //
 // Who a rule reaches: 'own' (the card's controller's monsters), 'opponent' or 'both'.
 
+import { sameCopy } from './copies.js';
 import { parseWhich, matchesFilter, printedKind } from './card-actions.js';
 
 const BOARDS = ['hostBoard', 'guestBoard'];
@@ -251,7 +252,7 @@ export function activeLastingRules(room) {
 function reaches(rule, monster, monsterBoard) {
   if (!monster || !isMonster(monster)) return false;
   // Talaya: "Other Plant monsters on the field".
-  if (rule.filter && rule.filter.other && rule.source && monster.id === rule.source.id) return false;
+  if (rule.filter && rule.filter.other && rule.source && sameCopy(monster, rule.source)) return false;
   if (rule.who === 'own' && rule.board !== monsterBoard) return false;
   if (rule.who === 'opponent' && rule.board === monsterBoard) return false;
   const f = rule.filter || {};
@@ -405,7 +406,7 @@ export function applyDeclaredRule(next) {
   const scrolls = BOARDS.flatMap((b) => (next[b].st || []).map(cardIn)).filter((c) => faceUp(c) && !c.negated && c.name === 'Scroll of Bewitchment' && c.declared && c.equippedTo);
   const dragons = BOARDS.flatMap((b) => (next[b].st || []).map(cardIn)).filter((c) => faceUp(c) && !c.negated && c.name === 'Dragonic Attack' && c.equippedTo).map((c) => c.equippedTo.id);
   const ownKind = (c) => dragons.includes(c.id) ? { race: 'Dragon', ...(chosenKind(c) || {}) } : chosenKind(c);
-  const chosenKind = (c) => { const s = scrolls.find((x) => x.equippedTo.id === c.id); return s ? { attribute: s.declared.attribute } : c.kindNow || null; };
+  const chosenKind = (c) => { const s = scrolls.find((x) => sameCopy(x.equippedTo, c)); return s ? { attribute: s.declared.attribute } : c.kindNow || null; };
   let out = next;
   const fix = (c, active, want, keys) => {
     if (!c) return c;
@@ -458,7 +459,7 @@ export function applyLastingRules(previous, next) {
   }
   if (previous && previous.hostBoard && previous.guestBoard) {
     const before = activeLastingRules(previous);
-    const lasting = (kind) => now.filter((r) => r.kind === kind && before.some((b) => b.kind === kind && b.source.id === r.source.id && b.board === r.board));
+    const lasting = (kind) => now.filter((r) => r.kind === kind && before.some((b) => b.kind === kind && sameCopy(b.source, r.source) && b.board === r.board));
     const gy = lasting('gyDamage');
     const ban = lasting('banishGain');
     if (gy.length || ban.length) {
