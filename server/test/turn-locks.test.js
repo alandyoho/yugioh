@@ -135,3 +135,20 @@ test('Thunder King Rai-Oh: no searches while face-up, and it answers exactly 1 S
   const two = { ...one, summons: [...one.summons, { how: 'special', index: 2, id: 2, atk: 1700 }] };
   assert.equal(findSummonResponses({ board: r.guestBoard, duel: r.duel, pending: two, room: r }).length, 0);
 });
+
+test('Maxx "C" is offered when the opponent Special Summons, and not again once used', async () => {
+  const { handTrapOffer } = await import('../shared/hand-traps.js');
+  const maxx = { id: 23434538, name: 'Maxx "C"' }, droll = { id: 94145021, name: 'Droll & Lock Bird' };
+  const at = (did, { hand = [maxx], turn = 5, ...duel } = {}) => ({ hostBoard: { hand }, duel: { startedAt: 1, turn, did: { turn, kaiba: did }, ...duel } });
+  const offer = (before, room) => (handTrapOffer({ before, room, board: 'hostBoard', me: 'yugi', them: 'kaiba' }) || {}).name;
+  assert.equal(offer(at({}), at({ specialEvents: 1 })), 'Maxx "C"');
+  assert.equal(offer(at({ specialEvents: 4 }, { turn: 4 }), at({ specialEvents: 1 })), 'Maxx "C"', "last turn's Summons don't count");
+  assert.equal(offer(at({ specialEvents: 1 }), at({ specialEvents: 1 })), undefined, 'nothing new');
+  assert.equal(offer(at({ specialEvents: 1 }), at({ specialEvents: 2 })), 'Maxx "C"', 'asked again after saying no');
+  assert.equal(offer(at({}), at({ specialEvents: 1 }, { hand: [] })), undefined);
+  assert.equal(offer(at({}), at({ specialEvents: 1 }, { locks: [{ by: 'yugi', turn: 5, kind: 'maxx', seen: 0 }] })), undefined, 'already working');
+  assert.equal(offer(at({}), at({ specialEvents: 1 }, { used: [{ by: 'yugi', turn: 5, key: 'Maxx "C"#activate' }] })), undefined, 'negated: still used');
+  assert.equal(offer(at({}), { ...at({}), duel: { ...at({}).duel, did: { turn: 5, yugi: { specialEvents: 1 } } } }), undefined, 'your own Summon');
+  assert.equal(offer(at({}, { hand: [droll] }), at({ deckAdds: 1 }, { hand: [droll] })), 'Droll & Lock Bird');
+  assert.equal(offer(null, at({ specialEvents: 1 })), undefined, 'opening the duel');
+});
