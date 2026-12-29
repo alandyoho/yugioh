@@ -7,9 +7,11 @@ import { lastingPiercing } from '../shared/lasting-rules.js';
 import { shieldFor, swapFor } from '../shared/shields.js';
 import { currentStats } from '../shared/stats.js';
 import { fewerTributes } from '../shared/lasting-rules.js';
-import { tributeWorth, canSkipTributes } from '../../src/utils/tribute.js';
 import { bonusNormalFits } from '../shared/special-flips.js';
 import { findActivationResponses, payResponse, followUpEffect, describeActivationResponse, ACTIVATION_RESPONSES } from '../shared/activation-responses.js';
+
+// The phone's code is next to the server in the repository, not on the Pi.
+const tribute = await import('../../src/utils/tribute.js').catch(() => null);
 
 let nextId = 1;
 const empty = () => ({ card: { exists: false } });
@@ -145,7 +147,8 @@ test('the Sylvans excavate: Plants go to the graveyard, the rest under the Deck'
   assert.deepEqual([step('Sylvan Sagequoia').to, step('Sylvan Sagequoia').rest, step('Sunlight Unicorn').to], ['graveyard', 'bottom', 'hand']);
 });
 
-test('Tribute Summons with one Tribute', () => {
+test('Tribute Summons with one Tribute', { skip: !tribute && 'the phone code is not here' }, () => {
+  const { tributeWorth, canSkipTributes } = tribute;
   const desc = (d) => mon('X', 2700, 1000, { level: 8, desc: d });
   const dino = desc('You can Tribute Summon this card in face-up Attack Position by Tributing 1 Dinosaur monster.');
   assert.deepEqual([tributeWorth(mon('D', 1, 1, { race: 'Dinosaur' }), dino), tributeWorth(mon('W'), dino)], [2, 1]);
