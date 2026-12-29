@@ -103,6 +103,8 @@ const READERS = [
     const races = m[1].split(/, or |, | or /).map((r) => r.replace(/-Type$/, '').trim()).filter(Boolean);
     return races.length ? { kind: 'piercing', filter: { anyOf: races.map((race) => ({ race })) }, who: 'own', words: `${m[1]} monsters` } : null;
   }],
+  // Spiral Spear Strike.
+  [/^If ((?:"[^"]+"(?:, or |, | or )?)+) you control attacks a Defense Position monster, inflict piercing battle damage to your opponent$/i, (m) => ({ kind: 'piercing', filter: { names: [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]) }, who: 'own', words: m[1] })],
   // Geartown: "Both players can Normal Summon "Ancient Gear" monsters for 1 less Tribute."
   [/^Both players can Normal Summon "([^"]+)" monsters for (\d) less Tribute$/i, (m) => ({ kind: 'fewerTributes', filter: { named: m[1] }, n: Number(m[2]), who: 'both' })],
   [/^(.+?),? cannot activate their effects$/i, (m) => {
@@ -363,7 +365,7 @@ export function lastingLockProblems(room, user, action) {
       if (r.zone === 'field' && zone === 'monsters' && reaches(r, card, mine)) out.push(`${r.source.name}: ${r.words} can't activate their effects.`);
     }
     // Rite of Spirit, Gravekeeper's Chief: "unaffected by "Necrovalley"".
-    if (r.kind === 'gyLock' && action.kind === 'fromGrave' && (/unaffected by "Necrovalley"/i.test((action.card && action.card.desc) || '') || ['hostBoard', 'guestBoard'].some((b) => (b === 'hostBoard' ? room.host : room.opponent) === user && (((room[b] || {}).m1) || []).some((z) => { const c = z && z.card ? z.card : z; return c && c.exists && !c.set && !c.negated && /Your (?:GY|Graveyard) is unaffected by "Necrovalley"/i.test(c.desc || ''); })))) continue;
+    if (r.kind === 'gyLock' && action.kind === 'fromGrave' && (/(?:unaffected by|cannot be negated by the effect of) "Necrovalley"/i.test((action.card && action.card.desc) || '') || ['hostBoard', 'guestBoard'].some((b) => (b === 'hostBoard' ? room.host : room.opponent) === user && (((room[b] || {}).m1) || []).some((z) => { const c = z && z.card ? z.card : z; return c && c.exists && !c.set && !c.negated && /Your (?:GY|Graveyard) is unaffected by "Necrovalley"/i.test(c.desc || ''); })))) continue;
     if (r.kind === 'gyLock' && action.kind === 'fromGrave') out.push(`${r.source.name} negates effects that would move a card in the graveyard.`);
     if (r.kind === 'noSearch' && action.kind === 'search') out.push(`${r.source.name}: neither player can add cards from the Deck to the hand except by drawing.`);
     if (r.kind === 'noDeckSpecial' && action.kind === 'deckSpecial') out.push(`${r.source.name}: monsters can't be Special Summoned from the Main Deck.`);
@@ -399,7 +401,9 @@ export function applyDeclaredRule(next) {
   const keys = Object.keys(want);
   // One monster's own: Homunculus (card.kindNow), and the one Scroll of Bewitchment is equipped to.
   const scrolls = BOARDS.flatMap((b) => (next[b].st || []).map(cardIn)).filter((c) => faceUp(c) && !c.negated && c.name === 'Scroll of Bewitchment' && c.declared && c.equippedTo);
-  const ownKind = (c) => { const s = scrolls.find((x) => x.equippedTo.id === c.id); return s ? { attribute: s.declared.attribute } : c.kindNow || null; };
+  const dragons = BOARDS.flatMap((b) => (next[b].st || []).map(cardIn)).filter((c) => faceUp(c) && !c.negated && c.name === 'Dragonic Attack' && c.equippedTo).map((c) => c.equippedTo.id);
+  const ownKind = (c) => dragons.includes(c.id) ? { race: 'Dragon', ...(chosenKind(c) || {}) } : chosenKind(c);
+  const chosenKind = (c) => { const s = scrolls.find((x) => x.equippedTo.id === c.id); return s ? { attribute: s.declared.attribute } : c.kindNow || null; };
   let out = next;
   const fix = (c, active, want, keys) => {
     if (!c) return c;

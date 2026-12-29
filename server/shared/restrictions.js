@@ -104,6 +104,7 @@ const WORDINGS = [
   // Old wording (Leghul, Ooguchi, Queen's Double, Rainbow Flower): "This monster may attack your
   // opponent's Life Points directly."
   ['canAttackDirectly', /^This (?:monster|card) (?:may|can) attack (?:your opponent's Life Points|your opponent) directly$/i],
+  ['canAttackDirectly', /^This monster attacks your opponent's Life Points directly$/i],
   // Asura Priest, Berserk Dragon, Ultimate Tyranno: "This card can attack all monsters your opponent
   // controls once each." (attacksAllowed, attackProblems).
   ['attacksAllOnce', /^This card can attack all monsters your opponent controls,? once each$/i],
@@ -127,7 +128,7 @@ const WORDINGS = [
   ['halvesDamage', /^Any battle damage this card inflicts to your opponent is halved unless it has "([^"]+)" as Xyz Material$/i, (m) => m[1]],
   // The Sanctuary in the Sky: "Battle damage to the controller of a Fairy monster from a battle involving that monster becomes 0."
   // Shadowknight Archfiend: "The Battle Damage this card inflicts to your opponent is halved."
-  ['halvesDamage', /^The Battle Damage this card inflicts to your opponent is halved$/i, () => '(none)'],
+  ['halvesDamage', /^The Battle Damage this card inflicts to your opponent(?:'s Life Points)? is halved$/i, () => '(none)'],
   // Phantom of Chaos: "Your opponent takes no battle damage from attacks involving this card."
   // Gyaku-Gire Panda, Koitsu.
   ['piercing', /^When (?:this card|it) attacks with an ATK that is higher than the DEF of (?:your opponent's|a) Defense Position monster, inflict the difference as Battle Damage to your opponent's Life Points$/i],
@@ -1114,7 +1115,8 @@ export function otherMaterialProblems(materials, levelOf) {
   const out = [];
   for (const m of materials) {
     // Scrap Chimera: "all other Synchro Material Monsters must also be "Scrap" monsters".
-    const all = String((m && m.desc) || '').match(/and all other Synchro Material Monsters must also be "([^"]+)" monsters/i);
+    // Vanadis of the Nordic Ascendant: "all other Synchro Materials must be "Nordic" monsters".
+    const all = String((m && m.desc) || '').match(/all other Synchro Material(?: Monster)?s must (?:also )?be "([^"]+)" monsters/i);
     if (all && materials.some((o) => o !== m && !String((o && o.name) || '').includes(all[1]))) out.push(`With ${m.name}, all the materials must be "${all[1]}" monsters.`);
     // Blackwing - Steam the Cloak, once its own effect brought it back (card.steamCloak).
     if (m && m.steamCloak && materials.some((o) => o !== m && !String((o && o.name) || '').includes('Blackwing'))) out.push(`With ${m.name}, all the materials must be "Blackwing" monsters.`);

@@ -72,6 +72,8 @@ const LIMITS = [
   [new RegExp(`Neither player can Normal or Special Summon (${ATTRS}) monsters`), (m) => ({ kind: 'noSummonOf', how: ['normal', 'special'], who: 'both', attributes: [m[1]], words: `${m[1]} monsters` })],
   [/Neither player can Tribute Summon monsters, except ([A-Za-z]+)(?:-Type)? monsters/, (m) => ({ kind: 'summonOnly', how: ['tribute'], who: 'both', race: m[1], words: `${m[1]} monsters` })],
   [/Neither player can Tribute cards/, () => ({ kind: 'noSummonOf', how: ['tribute'], who: 'both', words: 'monsters by Tributing' })],
+  // Number 30: Acid Golem of Destruction.
+  [/You cannot Special Summon any monsters\./, () => ({ kind: 'noSummonOf', how: ['special'], who: 'own', words: 'monsters' })],
   [/You cannot Special Summon monsters from the Extra Deck/, () => ({ kind: 'noSummonOf', how: ['special'], who: 'own', fromExtra: true, words: 'monsters from the Extra Deck' })],
   [/You cannot Special Summon (?:any )?monsters, except ([A-Za-z]+)(?:-Type)? monsters/, (m) => ({ kind: 'summonOnly', how: ['special'], who: 'own', race: m[1], words: `${m[1]} monsters` })],
   // Jam Breeding Machine: "You cannot Summon any monsters, except "Slime Tokens" (but you can Set)."
