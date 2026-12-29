@@ -93,6 +93,14 @@ const COVERS = {
   'Twin-Headed Wolf': [/^While you control another Fiend monster, negate the effects of Flip monsters destroyed by battle/i],
   'Element Saurus': [/^(?:● )?EARTH: Negate the effects of Effect Monsters destroyed by battle with this card/i],
   // The Summon window skips Trap Cards (shared/summon-responses.js).
+  Gentlemander: [/^Your opponent's monsters cannot attack any monsters, except this one/i],
+  "Queen's Bodyguard": [/^"Allure Queen" monsters on your side of the field cannot be selected as an attack target/i],
+  'Madolche Chouxvalier': [/^Your opponent cannot target face-up "Madolche" monsters for attacks, except/i],
+  Watthopper: [/^Your opponent cannot select another face-up "Watt" monster as an attack target, or target them/i],
+  'Freya, Spirit of Victory': [/^While you control a Fairy-Type monster other than "Freya, Spirit of Victory", your opponent's monsters cannot target/i],
+  'Rocket Jumper': [/^If the only cards on your opponent's side of the field are Defense Position monsters, this card can attack/i],
+  'Master Monk': [/^This card can attack twice during the same turn/i],
+  'Eagle Eye': [NO_TRAPS],
   'Invasion of Flames': [NO_TRAPS], 'Tactical Espionage Expert': [NO_TRAPS], 'Creeping Doom Manta': [NO_TRAPS],
   'Reptilianne Naga': [/^The ATK of any monster that battles this card becomes 0 at the end of that Battle Phase/i],
 };
@@ -105,6 +113,8 @@ export const hasSimpleRule = (card) => !!card && Object.prototype.hasOwnProperty
 export function notTargeted(card, own) {
   if (!here(card) || card.set) return null;
   if (up(card) && card.name === 'Princess Cologne' && monstersOf(own).some((c) => !sameCopy(c, card))) return card.name;
+  // Watthopper: your other face-up "Watt" monsters.
+  if (isMonster(card) && has(card, 'Watt') && monstersOf(own).some((c) => up(c) && c.name === 'Watthopper' && !sameCopy(c, card))) return 'Watthopper';
   const knight = isMonster(card) && atkOf(card) < 1800 && monstersOf(own).find((c) => up(c) && c.name === 'Noble Knight Drystan' && !sameCopy(c, card) && another(own, c, 'Noble Knight'));
   return knight ? knight.name : null;
 }
@@ -142,6 +152,7 @@ export function simpleAttackProblems(attacker, { mine, theirs, target, attackerI
   if (up(attacker) && attacker.name === 'Galaxy Dragon' && (target.set || target.race !== 'Dragon')) out.push('Galaxy Dragon can only attack Dragon monsters.');
   const ups = upOf(theirs);
   if (target.name !== 'Oshaleon' && monstersOf(theirs).some((c) => up(c) && c.name === 'Oshaleon' && !c.defensePosition)) out.push('Oshaleon: no other monster can be attacked.');
+  if (target.name !== 'Gentlemander' && ups.some((c) => c.name === 'Gentlemander')) out.push('Gentlemander: no other monster can be attacked.');
   if (target.name !== 'Marshmallon' && ups.some((c) => c.name === 'Marshmallon Glasses') && monstersOf(theirs).some((c) => c.name === 'Marshmallon')) out.push('Marshmallon Glasses: only "Marshmallon" can be attacked.');
   if (!target.set) {
     const guard = (name, part) => { if (target.name !== name && has(target, part) && ups.some((c) => c.name === name)) out.push(`${name}: your opponent's other "${part}" monsters can't be attacked.`); };
@@ -151,6 +162,9 @@ export function simpleAttackProblems(attacker, { mine, theirs, target, attackerI
     const aside = notTargeted(target, theirs);
     if (aside) out.push(`${aside}: ${target.name} can't be attacked.`);
     guard('Tyr of the Nordic Champions', 'Nordic');
+    guard("Queen's Bodyguard", 'Allure Queen');
+    guard('Madolche Chouxvalier', 'Madolche');
+    if (up(target) && target.name === 'Freya, Spirit of Victory' && monstersOf(theirs).some((c) => !c.set && c.race === 'Fairy' && c.name !== target.name)) out.push("Freya, Spirit of Victory can't be attacked while there is another Fairy monster with it.");
     guard("Harpie's Pet Baby Dragon", 'Harpie');
     if (up(target) && target.name === 'Number 48: Shadow Lich' && monstersOf(theirs).some((c) => c.name === 'Phantom Token')) out.push("Number 48: Shadow Lich can't be attacked while there is a Phantom Token.");
   }
@@ -162,7 +176,7 @@ export function simpleAttackProblems(attacker, { mine, theirs, target, attackerI
 export function simpleDirect(attacker, { own, other } = {}) {
   if (!attacker || !other) return false;
   const foes = monstersOf(other);
-  if (up(attacker) && attacker.name === 'Black Tyranno') return foes.length > 0 && foes.every((c) => c.set || c.defensePosition) && !rowOf(other, 'st').some(here);
+  if (up(attacker) && ['Black Tyranno', 'Rocket Jumper'].includes(attacker.name)) return foes.length > 0 && foes.every((c) => c.set || c.defensePosition) && !rowOf(other, 'st').some(here);
   if (up(attacker) && attacker.name === 'Dewdark of the Ice Barrier' && monstersOf(own).filter((c) => !c.set).every((c) => levelOf(c) > 0 && levelOf(c) <= 2)) return true;
   if (up(attacker) && attacker.name === 'Cyber Tutu' && foes.length > 0 && foes.every((c) => !c.set && atkOf(c) > atkOf(attacker))) return true;
   if (up(attacker) && attacker.name === 'Shadowslayer' && foes.length > 0 && foes.every((c) => c.set || c.defensePosition)) return true;
@@ -174,6 +188,7 @@ export function simpleDirect(attacker, { own, other } = {}) {
 
 export function simpleTwice(card, own, other) {
   if (!up(card)) return false;
+  if (card.name === 'Master Monk') return true;
   if (card.name === 'Morphtronic Boomboxen') return !card.defensePosition;
   if (card.name === 'Gladiator Beast Dimacari') return !!card.specialSummoned && has(card.summonedBy || {}, 'Gladiator Beast');
   if (card.name === 'Mermaid Knight') return [own, other].some((b) => upOf(b).some((c) => matchesFilter(c, { names: ['Umi'] })));

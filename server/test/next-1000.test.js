@@ -114,3 +114,29 @@ test('no card is called "undefined" in a prompt', () => {
   assert.match(describeStep({ do: 'counter', n: 1, pick: { from: ['monsters'], side: 'mine', filter: {}, n: 1 } }), /1 monster/);
   assert.match(describeStep({ do: 'move', to: 'hand', pick: { from: ['deck'], side: 'mine', filter: { names: ['Gather Your Mind'] }, n: 1 } }), /"Gather Your Mind" card/);
 });
+
+test('Eisbahn turns the Summoned monster, and only that one', () => {
+  const e = HANDLERS.Eisbahn.effects[0], ice = { ...spell('Eisbahn'), type: 'Trap Card', frameType: 'trap', user: 'a', desc: 'If a non-WATER monster(s) is Normal or Special Summoned while you control a WATER monster: Change that Summoned monster to Defense Position.' }, fish = mon('Fish', 1000, 1000, { attribute: 'WATER' }), old = mon('Old'), fresh = mon('New');
+  const state = (theirs) => ({ host: 'a', opponent: 'b', hostBoard: board({ m: [fish], s: [ice] }), guestBoard: board({ m: theirs }), duel: { turn: 3, turnPlayer: 'b', phase: 'main1' } });
+  const found = findTriggers(state([old]), state([old, fresh]), { board: 'hostBoard', me: 'a' }).filter((t) => t.card.name === 'Eisbahn');
+  assert.equal(found.length, 1);
+  assert.equal(found[0].self.battled.id, fresh.id);
+  assert.equal(e.steps[0].pick.battled, true);
+});
+
+test('Gentlemander, Watthopper and Freya: who can be attacked', () => {
+  const a = mon('Attacker'), stops = (target, m) => simpleAttackProblems(a, { mine: board({ m: [a] }), theirs: board({ m }), target, turn: 3 }).length > 0;
+  const gent = mon('Gentlemander'), pal = mon('Pal');
+  assert.deepEqual([stops(pal, [gent, pal]), stops(gent, [gent, pal])], [true, false]);
+  const hopper = mon('Watthopper'), watt = mon('Wattpheasant');
+  assert.deepEqual([stops(watt, [hopper, watt]), stops(hopper, [hopper, watt]), stops(pal, [hopper, pal])], [true, false, false]);
+  assert.equal(canBeTargeted(watt, { byOwner: false, board: board({ m: [hopper, watt] }), other: board() }), false);
+  const freya = mon('Freya, Spirit of Victory', 100, 100, { race: 'Fairy' }), fairy = mon('Fairy', 1, 1, { race: 'Fairy' });
+  assert.deepEqual([stops(freya, [freya]), stops(freya, [freya, fairy])], [false, true]);
+});
+
+test('switching ATK and DEF', () => {
+  const m = mon('Uneven', 1800, 300), at = board({ m: [m] });
+  const swap = (name) => { const step = HANDLERS[name].effects[0].steps[0]; const out = applyStep({ mine: at, theirs: board(), step, picks: [{ side: 'mine', zone: 'monsters', index: 1, card: m }], me: 'a', opponent: 'b', turn: 3, self: { zone: 'monsters', index: 1, id: m.id, card: m } }); return currentStats({ hostBoard: out.mine, guestBoard: board(), duel: { turn: 3 } }, 'hostBoard', 1); };
+  for (const name of ['Inverse Universe', 'Blackwing - Ghibli the Searing Wind']) { const s = swap(name); assert.deepEqual([s.atk, s.def], [300, 1800], name); }
+});
