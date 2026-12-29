@@ -20,6 +20,7 @@
 //                      their ATK: Number 62)
 //         banishFromGY the cards still in a graveyard are banished (Sinister Serpent)
 // turn is the absolute turn it happens in (laterTurn); an entry for a turn that has gone is dropped.
+import { copyKey, isIt, sameStay } from './copies.js';
 import { vacant } from './blocked-zones.js';
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
 
@@ -44,7 +45,7 @@ export function laterEntry(duel, step, { me, ids, source }) {
 }
 
 // The cards a 'later' step is about: this card, the ones just chosen, or both (withSelf).
-export const laterIds = (step, card, picks) => [...(step.self || step.withSelf ? [card.id] : []), ...(step.self ? [] : (picks || []).map((p) => p && p.card && p.card.id))].filter((id) => id != null);
+export const laterIds = (step, card, picks) => [...(step.self || step.withSelf ? [copyKey(card)] : []), ...(step.self ? [] : (picks || []).map((p) => p && copyKey(p.card)))].filter((id) => id != null);
 
 const off = (card) => { const { xyzMaterials, ...rest } = card; return { ...rest, exists: false, set: false, defensePosition: false }; };
 
@@ -67,15 +68,15 @@ export function applyLaterRule(previous, next) {
   const lines = [];
   const ownerOf = (card, fallback) => (card && card.user === out.host ? 'hostBoard' : card && card.user === out.opponent ? 'guestBoard' : fallback);
   // Where a card is now: { board, pile, index } (pile: m1 | st | graveyard | banishedZone | hand).
-  const find = (id) => {
+  const find = (id, entry) => {
     for (const board of BOARDS) {
       const b = out[board] || {};
       for (const pile of ['m1', 'st']) {
-        const i = (b[pile] || []).findIndex((slot) => { const c = cardIn(slot); return c && c.exists && c.id === id; });
+        const i = (b[pile] || []).findIndex((slot) => { const c = cardIn(slot); return c && c.exists && isIt(c, id) && sameStay(entry, c); });
         if (i >= 0) return { board, pile, index: i, card: cardIn(b[pile][i]) };
       }
       for (const pile of ['banishedZone', 'graveyard', 'hand']) {
-        const i = (b[pile] || []).findIndex((c) => c && c.id === id);
+        const i = (b[pile] || []).findIndex((c) => isIt(c, id));
         if (i >= 0) return { board, pile, index: i, card: b[pile][i] };
       }
     }
@@ -96,9 +97,9 @@ export function applyLaterRule(previous, next) {
   const put = (board, pile, card) => { out = { ...out, [board]: { ...out[board], [pile]: [...(out[board][pile] || []), card] } }; };
   for (const x of due) {
     // After the Struggle: every monster that battled this turn (duel.battled).
-    const fought = x.kind === 'destroyBattled' ? (before.battled && before.battled.turn === before.turn && before.battled.ids) || [] : null;
+    const fought = x.kind === 'destroyBattled' ? (before.battled && before.battled.turn === before.turn && (before.battled.uids || before.battled.ids)) || [] : null;
     for (const id of fought || x.ids || []) {
-      const at = find(id);
+      const at = find(id, x);
       if (!at) continue;
       const owner = ownerOf(at.card, at.board);
       if ((x.kind === 'destroy' || (fought && at.pile === 'm1')) && (at.pile === 'm1' || at.pile === 'st')) {
@@ -136,7 +137,7 @@ export function applyLaterRule(previous, next) {
         if (free == null) continue;
         take(at);
         const m1 = [...out[owner].m1];
-        m1[free] = { ...at.card, exists: true, set: false, defensePosition: false, specialSummoned: false, ...(x.gain && x.gain.id === id ? { gained: { ...(at.card.gained || {}), atk: (Number((at.card.gained || {}).atk) || 0) + x.gain.atk } } : {}) };
+        m1[free] = { ...at.card, exists: true, set: false, defensePosition: false, specialSummoned: false, ...(x.gain && isIt(at.card, x.gain.id) ? { gained: { ...(at.card.gained || {}), atk: (Number((at.card.gained || {}).atk) || 0) + x.gain.atk } } : {}) };
         out = { ...out, [owner]: { ...out[owner], m1 } };
         lines.push(`${x.source}: ${at.card.name} returned to the field.`);
       }

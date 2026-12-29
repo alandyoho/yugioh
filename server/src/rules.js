@@ -5,10 +5,9 @@
 // player's Field Zone is destroyed and goes to that player's graveyard. (Replacing your own is
 // handled by the duel screens, which already send the old card to the graveyard.)
 
-import { sameCopy, copyKey } from '../shared/copies.js';
+import { sameCopy, copyKey, isIt, hasIt, stampRoom, carryUids, stampAttack, sameAttack, stampStays, sameStay } from '../shared/copies.js';
 import { applyBlockedZones } from '../shared/blocked-zones.js';
 import { vacant } from '../shared/blocked-zones.js';
-import { stampRoom, carryUids } from '../shared/copies.js';
 import { missedTimingNotes } from '../shared/triggers.js';
 import { banishesOnLeave, goesToDeckTop } from '../shared/substitutes.js';
 import { takesNoDamage } from '../shared/special-flips.js';
@@ -467,7 +466,7 @@ export function applyEndPhaseRule(previous, next) {
           if (!Array.isArray(row)) continue;
           row.forEach((slot, i) => {
             const card = cardIn(slot);
-            if (!card || !card.exists || !ids.has(card.id)) return;
+            if (!card || !card.exists || !hasIt([...ids], card) || !sameStay(x, card)) return;
             setZone(board, i, emptyZone());
             const owner = boardOf(card.user, board);
             const materials = (card.xyzMaterials || []).map((m) => ({ ...strip(m), exists: false, set: false, defensePosition: false }));
@@ -681,10 +680,10 @@ function applyToTheirDeck(previous, next) {
   const now = pile === 'field' ? cardsOn(next) : (next[board] && next[board][pile]) || [];
   const back = [];
   for (const id of ask.ids.slice(0, 5)) {
-    const had = before.filter((c) => c && c.id === id).length;
-    const has = now.filter((c) => c && c.id === id).length;
-    const card = before.find((c) => c && c.id === id);
-    if (card && had > has && back.filter((c) => c.id === id).length < had - has) back.push(card);
+    const had = before.filter((c) => isIt(c, id)).length;
+    const has = now.filter((c) => isIt(c, id)).length;
+    const card = before.find((c) => isIt(c, id));
+    if (card && had > has && back.filter((c) => isIt(c, id)).length < had - has) back.push(card);
   }
   if (!back.length) return { ...next, duel };
   const owner = next[board];
@@ -781,26 +780,28 @@ export function applyDependsRule(previous, next) {
   const was = previous.duel || {}, now = out.duel;
   if (now) {
     const pa = now.pendingAttack, before = was.pendingAttack;
-    const fresh = pa && pa.attackerId != null && pa.targetId != null && !(before && before.by === pa.by && before.attackerId === pa.attackerId && before.targetId === pa.targetId);
+    const attacking = (p) => p.attackerUid || p.attackerId, attacked = (p) => p.targetUid || p.targetId;
+    const fresh = pa && pa.attackerId != null && pa.targetId != null && !(sameAttack(before, pa) && (before.targetUid && pa.targetUid ? before.targetUid === pa.targetUid : before.targetId === pa.targetId));
     const kept = now.battled && now.battled.turn === now.turn ? now.battled : null;
-    if (fresh) out = { ...out, duel: { ...now, battled: { turn: now.turn, ids: [...new Set([...((kept && kept.ids) || []), pa.attackerId, pa.targetId])].slice(-20), kills: (kept && kept.kills) || [] } } };
+    if (fresh) out = { ...out, duel: { ...now, battled: { turn: now.turn, ids: [...new Set([...((kept && kept.ids) || []), pa.attackerId, pa.targetId])].slice(-20), uids: [...new Set([...((kept && (kept.uids || kept.ids)) || []), attacking(pa), attacked(pa)])].slice(-20), ...(kept && kept.killUids ? { killUids: kept.killUids } : {}), kills: (kept && kept.kills) || [] } } };
     else if (now.battled && !kept) { const { battled, ...rest } = now; out = { ...out, duel: rest }; }
     // An attack on a monster that just finished: the monster that destroyed the other by battle
     // (duel.battled.kills, for "if this card destroyed a monster by battle this turn": Horus the
     // Black Flame Dragon LV6). And "If this card is attacked, change it to Attack Position at the
     // end of the Damage Step" (Big Shield Gardna).
-    const done = before && before.targetId != null && !(out.duel.pendingAttack && out.duel.pendingAttack.attackerId === before.attackerId && out.duel.pendingAttack.by === before.by);
+    const done = before && before.targetId != null && !sameAttack(out.duel.pendingAttack, before);
     if (done && out.duel.battled && out.duel.battled.turn === out.duel.turn) {
-      const arrived = (id) => BOARDS.some((b) => ((out[b] && out[b].graveyard) || []).some((c) => c && c.id === id) && !((previous[b] && previous[b].graveyard) || []).some((c) => c && c.id === id));
+      const arrived = (mark) => BOARDS.some((b) => ((out[b] && out[b].graveyard) || []).some((c) => isIt(c, mark) && !((previous[b] && previous[b].graveyard) || []).some((o) => sameCopy(o, c))));
+      const killUids = [...(out.duel.battled.killUids || out.duel.battled.kills || [])], one = arrived(attacking(before)), two = arrived(attacked(before));
       const kills = [...(out.duel.battled.kills || [])];
-      if (arrived(before.targetId) && !arrived(before.attackerId)) kills.push(before.attackerId);
-      if (arrived(before.attackerId) && !arrived(before.targetId)) kills.push(before.targetId);
-      if (kills.length !== (out.duel.battled.kills || []).length) out = { ...out, duel: { ...out.duel, battled: { ...out.duel.battled, kills: [...new Set(kills)].slice(-20) } } };
+      if (two && !one) { kills.push(before.attackerId); killUids.push(attacking(before)); }
+      if (one && !two) { kills.push(before.targetId); killUids.push(attacked(before)); }
+      if (kills.length !== (out.duel.battled.kills || []).length) out = { ...out, duel: { ...out.duel, battled: { ...out.duel.battled, kills: [...new Set(kills)].slice(-20), killUids: [...new Set(killUids)].slice(-20) } } };
     }
     if (done) {
       for (const board of BOARDS) {
         const row = out[board] && out[board].m1;
-        const i = Array.isArray(row) ? row.findIndex((slot) => cardIn(slot) && cardIn(slot).id === before.targetId) : -1;
+        const i = Array.isArray(row) ? row.findIndex((slot) => isIt(cardIn(slot), attacked(before))) : -1;
         const card = i >= 0 ? cardIn(row[i]) : null;
         if (!isFaceUp(card) || card.negated || !card.defensePosition || !TO_ATTACK_WHEN_ATTACKED.test(card.desc || '')) continue;
         const m1 = [...row];
@@ -812,21 +813,21 @@ export function applyDependsRule(previous, next) {
     // the Damage Step" (Ancient Gear Golem): the attack carries the lock (pendingAttack.lockSpellTraps).
     const pa2 = out.duel.pendingAttack;
     if (pa2 && pa2.attackerId != null && !pa2.lockSpellTraps) {
-      const attacker = BOARDS.map((b) => ((out[b] && out[b].m1) || []).map(cardIn).find((c) => c && c.id === pa2.attackerId)).find(Boolean);
+      const attacker = BOARDS.map((b) => ((out[b] && out[b].m1) || []).map(cardIn).find((c) => isIt(c, pa2.attackerUid || pa2.attackerId))).find(Boolean);
       if (isFaceUp(attacker) && !attacker.negated && ATTACK_LOCK.test(attacker.desc || '')) out = { ...out, duel: { ...out.duel, pendingAttack: { ...pa2, lockSpellTraps: true } } };
     }
   }
   // The end of the Battle Phase: Mythical Beast Cerberus ("At the end of the Battle Phase, if this
   // card battled, remove all Spell Counters on it") loses its counters.
   if (was.phase === 'battle' && out.duel && out.duel.phase !== 'battle' && was.turn === out.duel.turn && was.battled && was.battled.turn === was.turn) {
-    const ids = new Set(was.battled.ids || []);
+    const ids = was.battled.uids || was.battled.ids || [];
     for (const board of BOARDS) {
       const row = out[board] && out[board].m1;
       if (!Array.isArray(row)) continue;
       let m1 = null;
       row.forEach((slot, i) => {
         const card = cardIn(slot);
-        if (!isFaceUp(card) || card.negated || !ids.has(card.id) || !(Number(card.counters) > 0) || !CLEARS_AFTER_BATTLE.test(card.desc || '')) return;
+        if (!isFaceUp(card) || card.negated || !hasIt(ids, card) || !(Number(card.counters) > 0) || !CLEARS_AFTER_BATTLE.test(card.desc || '')) return;
         m1 = m1 || [...row];
         m1[i] = slot && slot.card ? { ...slot, card: { ...card, counters: 0 } } : { ...card, counters: 0 };
         out = { ...out, duel: { ...out.duel, log: [...(out.duel.log || []), { at: Date.now(), text: `${card.name} battled this turn: its counters were removed at the end of the Battle Phase` }].slice(-200) } };
@@ -926,7 +927,14 @@ export function applySoftLimitReset(previous, next) {
   const rows = { monsters: 'm1', spelltraps: 'st' };
   const boardOf = (by) => (by === next.host ? 'hostBoard' : by === next.opponent ? 'guestBoard' : null);
   const slotCard = (room, board, row, index) => { const slot = room[board] && room[board][row] && room[board][row][index]; const c = slot && slot.card ? slot.card : slot; return c && c.exists ? c : null; };
+  const PILES = { monsters: ['m1', 'st'], spelltraps: ['m1', 'st'], hand: ['hand'], graveyard: ['graveyard'], banished: ['banishedZone'] };
+  const holds = (room, uid, zone) => ['hostBoard', 'guestBoard'].some((b) => PILES[zone].some((row) => ((room[b] && room[b][row]) || []).some((slot) => { const c = slot && slot.card ? slot.card : slot; return c && c.uid === uid; })));
   const kept = used.filter((u) => {
+    // Which copy is known: let go once it leaves where it was used (the field, for one on the field).
+    if (u && u.uid && typeof u.key === 'string') {
+      const zone = u.key.startsWith('xyzResponse:') ? 'monsters' : (u.key.match(/@(\w+)(?::\d+)?$/) || [])[1];
+      return !PILES[zone] || !holds(previous, u.uid, zone) || holds(next, u.uid, zone);
+    }
     const m = u && typeof u.key === 'string' && u.key.match(/^(.*)#[^@]*@(monsters|spelltraps):(\d+)$/);
     if (!m) return true;
     const board = boardOf(u.by);
@@ -972,10 +980,10 @@ export function applyTrapMonsterRule(next) {
 export function applyRoomRules(before, written, options) {
   // Every card has its uid before any rule looks: a rule compares the two rooms copy by copy.
   const previous = stampRoom(before);
-  const next = stampRoom(carryUids(previous, written));
+  const next = stampAttack(previous, stampRoom(carryUids(previous, written)));
   const trusted = !!(options && options.trusted);
   const writer = (options && options.writer) || null;
   const linked = applyTopEvents(previous, applyTrapMonsterRule(applyToTheirDeck(previous, applyChainRelease(applyClearWater(applyDefenseSelfDestroy(applyDefenseDestroysBoth(applyBondRule(previous, trusted ? next : dropServerFields(previous, dropClientReturning(previous, next), (options && options.writer) || null)))))))), writer);
   const settled = applySoftLimitReset(previous, applyMissedTimingNotes(previous, applySummonMoment(previous, applyNoDamage(previous, applyTurnRecord(previous, applyGraveStamps(previous, (options && options.writer) || null, applyFieldRules(previous, applyActivationWindow(previous, applySummonWindow(previous, applyNegationRule(applyEndPhaseRule(previous, applyDuelRules(previous, applyUpkeepRule(previous, applyCreatureSwap(previous, applyChainRule(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyCountdowns(previous, applyControlEquips(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, applyBattleSubstitutes(previous, applyComeBackRule(previous, applyStandbyRule(previous, applyDependsRule(previous, applyOwnerPiles(previous, applyLaterRule(previous, linked)))))))))))))))))), options)))))))), (options && options.writer) || null))));
-  return stampRoom(applyBlockedZones(previous, applyDeclaredRule(applyLeftStamps(previous, writer, applyTopRules(previous, settled, writer)))));
+  return stampStays(previous, stampRoom(applyBlockedZones(previous, applyDeclaredRule(applyLeftStamps(previous, writer, applyTopRules(previous, settled, writer))))));
 }

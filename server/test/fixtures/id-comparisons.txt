@@ -1,0 +1,90 @@
+# Lines that compare cards by passcode on purpose, or count copies (see test/id-comparisons.test.js).
+scripts/duel-bot.js	const ids = [...(latest.guestBoard.hand || [])].sort((a, b) => Math.max(Number(a.atk) || 0, Number(a.def) || 0) - Math.max(Number(b.atk) || 0, Number(b.def) || 0)).slice(0, p.n || 1).map((c) => c.id);
+scripts/duel-bot.js	const names = [...new Set((r.mine.hand || []).filter((c) => c && !handBefore.has(c.id)).map((c) => c.name))];
+scripts/duel-bot.js	const weakest = (hand, n) => [...(hand || [])].sort((a, b) => worth(a) - worth(b)).slice(0, n).map((c) => c.id);
+scripts/duel-bot.js	for (const c of me.hand.filter((x) => handTributes.has(x.id))) sent.push(asGraveCard(c));
+scripts/duel-bot.js	if (arrived.length) fields['duel.missedTiming'] = { ids: arrived.map((c) => c.id), uids: arrived.map(copyKey), at: Date.now(), source: { name: card.name, type: card.type, attribute: card.attribute, race: card.race } };
+scripts/duel-bot.js	me.hand = me.hand.filter((c) => !handTributes.has(c.id) && !sameCopy(c, monster) && !sameCopy(c, spell));
+scripts/duel-bot.js	request.order = [...top].sort((a, b) => (Number(b.atk) || 0) - (Number(a.atk) || 0)).map((c) => c.id);
+shared/activation-responses.js	const chosen = r.graveyard.filter((c) => fits(c) && ids.has(c.id));
+shared/activation-responses.js	const gone = [...chosen, ...r.graveyard.filter((c) => fits(c) && !ids.has(c.id))].slice(0, entry.banishFromGY);
+shared/battle-tricks.js	if (!exists(here) || here.id !== id || !exists(there) || there.id !== oId) return null;
+shared/card-actions.js	.filter((c) => exists(c) && c.id !== notId && (!filter.faceUp || !c.set) && matchesFilter(c, filter)).length;
+shared/card-actions.js	else if (self.zone === 'hand' || self.zone === 'graveyard') { const i = boards.mine[self.zone].findIndex((c, k) => c && sameCopy(c, self) && (k === self.index || (boards.mine[self.zone][self.index] || {}).id !== self.id)); if (i >= 0) own = boards.mine[self.zone].splice(i, 1)[0]; }
+shared/card-actions.js	if (here && exists(here) && here.id === (self.id != null ? self.id : self.card && self.card.id)) {
+shared/control-equips.js	if (!exists(target) || (to.id !== undefined && !sameCopy(target, to))) continue;
+shared/countdowns.js	if (exists(mon) && (equippedTo.id === undefined || sameCopy(mon, equippedTo))) {
+shared/counters.js	arrivedGy.set(c.id, arrivedGy.get(c.id) - 1);
+shared/counters.js	const gyWas = new Map(); for (const c of was.graveyard || []) if (c) gyWas.set(c.id, (gyWas.get(c.id) || 0) + 1);
+shared/counters.js	const inHand = (b, id) => (b.hand || []).filter((c) => c && c.id === id).length;
+shared/counters.js	const k = (gySeen.get(c.id) || 0) + 1; gySeen.set(c.id, k);
+shared/counters.js	for (const [board] of BOARDS) for (const c of (next[board] && next[board].graveyard) || []) if (c) inGy.set(c.id, (inGy.get(c.id) || 0) + 1);
+shared/counters.js	for (const [board] of BOARDS) for (const c of (previous[board] && previous[board].graveyard) || []) if (c) inGy.set(c.id, (inGy.get(c.id) || 0) - 1);
+shared/counters.js	for (const b of [after.hostBoard, after.guestBoard]) for (const c of (b && b.graveyard) || []) if (c) arrivedGy.set(c.id, (arrivedGy.get(c.id) || 0) + 1);
+shared/counters.js	for (const b of [before.hostBoard, before.guestBoard]) for (const c of (b && b.graveyard) || []) if (c) arrivedGy.set(c.id, (arrivedGy.get(c.id) || 0) - 1);
+shared/counters.js	if (!c || c.set || !(Number(c.counters) > 0) || onField.has(copyKey(c)) || !((inGy.get(c.id) || 0) > 0)) continue;
+shared/counters.js	if (!c || c.set || nowIds.has(copyKey(c)) || !((arrivedGy.get(c.id) || 0) > 0)) return;
+shared/counters.js	if (k <= (gyWas.get(c.id) || 0) || !isSpell(c) || shown.has(copyKey(c)) || idsOn(was, 'st').has(copyKey(c))) continue;
+shared/counters.js	inGy.set(c.id, inGy.get(c.id) - 1);
+shared/drew.js	return { ...duel, drew: { n, turn: duel.turn ?? null, phase: duel.phase || null, by, how, ids: cards.map((c) => c.id), ...(cards.length && cards.every((c) => c.uid) ? { uids: cards.map((c) => c.uid) } : {}) } };
+shared/inferno.js	const pile = (list, skipInferno) => (list || []).filter((c) => c && !(skipInferno && isInferno(c))).map((c) => c.id).join(',');
+shared/inferno.js	const still = ((next[was.board] && next[was.board].st) || []).map(on).some((c) => c && c.id === was.claimed && !c.set);
+shared/lasting-rules.js	const countIds = (list) => { const n = new Map(); for (const c of list || []) if (c && !c.token && !/Token/.test(c.type || '')) n.set(c.id, (n.get(c.id) || 0) + 1); return n; };
+shared/restrictions.js	if (shield && shield.kinds && shield.kinds.includes(kind) && by.id !== shield.except) return true;
+shared/shields.js	if (!here(host) || (id !== undefined && host.id !== id) || currentStats(out, board, index).atk < 1300) return;
+shared/stats.js	applies = !!to && to.board === board && to.index === index && (to.id === undefined || sameCopy(to, monster));
+shared/stats.js	equipped: !!to && to.board === board && to.index === index && (to.id === undefined || sameCopy(to, monster)) });
+shared/stats.js	if (!boost || boost.board !== board || boost.index !== index || (boost.id !== undefined && !sameCopy(boost, monster))) continue;
+shared/top-rules.js	&& slotId(previous, board, 'm1', index) !== c.id && countId(inZones(next), c.id) > countId(inZones(previous), c.id));
+shared/top-rules.js	const back = BOARDS.some((b) => fieldOf(previous, b).some((y) => y.row === 'm1' && countId(fieldOf(out, 'hostBoard').concat(fieldOf(out, 'guestBoard')), y.c.id) < countId(all(previous), y.c.id) && BOARDS.some((h) => (ids(out[h].hand).get(y.c.id) || 0) > (ids(previous[h].hand).get(y.c.id) || 0))));
+shared/top-rules.js	const card = (id) => (next[board].hand || []).find((c) => c && c.id === id);
+shared/top-rules.js	const countId = (list, id) => list.reduce((n, x) => n + (x.c.id === id ? 1 : 0), 0);
+shared/top-rules.js	const fromHand = (ids(previous[board].hand).get(c.id) || 0) > (ids(next[board].hand).get(c.id) || 0);
+shared/top-rules.js	const home = BOARDS.find((b) => (ids(out[b].graveyard).get(two.id) || 0) > (ids(previous[b].graveyard).get(two.id) || 0));
+shared/top-rules.js	const ids = (list) => { const n = new Map(); for (const c of list || []) if (c) n.set(c.id, (n.get(c.id) || 0) + 1); return n; };
+shared/top-rules.js	if ((ids(out[board].hand).get(c.id) || 0) >= (ids(previous[board].hand).get(c.id) || 0)) continue;
+shared/top-rules.js	if (fromHand || (fromField && (costs.has(c.id) || tributed.includes(c.name)))) n++;
+shared/top-rules.js	if (now.length && parts(previous).some((x) => slotId(out, board, 'st', x.index) !== x.c.id)) {
+shared/top-rules.js	if (seen.get(c.id) <= (was.get(c.id) || 0) || c.race !== 'Dragon' || !isMonster(c)) continue;
+shared/top-rules.js	if (x.row !== 'm1' || !up(x.c) || !SKIPS_BATTLE.test(x.c.desc || '') || slotId(next, board, 'm1', x.index) === x.c.id || BOARDS.reduce((n, b) => n + countId(fieldOf(next, b), x.c.id) - countId(fieldOf(previous, b), x.c.id), 0) >= 0) continue;
+shared/top-rules.js	seen.set(c.id, (seen.get(c.id) || 0) + 1);
+shared/triggers.js	const isCost = (costs, card) => costs.has(card.uid) || costs.has(card.id);
+shared/turn-locks.js	for (const slot of list || []) { const c = cardIn(slot); if (c && c.id === id) return c; }
+shared/turn-locks.js	if (!card || d.activated.includes(card.id)) return;
+shared/turn-locks.js	if (l.kind === 'noOtherActivations' && (did.activated || []).some((id) => id !== card.id)) out.push(`${card.name}'s effect can't be activated the turn you activate other cards or effects, and you already have.`);
+src/DraggableDuelingRoomPage.js	const c = (b[key] || []).find(x => x && x.id === id)
+src/DraggableDuelingRoomPage.js	const names = [...new Set((mine.hand || []).filter(c => c && !handBefore.has(c.id)).map(c => c.name))]
+src/DraggableDuelingRoomPage.js	if (c && c.exists && c.id === id) return c
+src/DraggableDuelingRoomPage.js	if (here && here.id === id) m1[index] = { ...here, [step.noDirectAttack ? "noDirectTurn" : "noAttackTurn"]: this.state.duel.turn }
+src/DraggableDuelingRoomPage.js	request.order = order.map(c => c.id)
+src/duel.js	const leftList = (list, id) => (list || []).some((c) => c && c.id === id) && !(after[list === before.graveyard ? 'graveyard' : 'banishedZone'] || []).some((c) => c && c.id === id);
+src/duel.js	const named = (card) => (card.name ? card : { ...card, name: card.id === 'token' || /\bToken\b/.test(card.desc || '') ? 'a Token' : 'a card' });
+src/duel.js	const was = (list, id) => (list || []).map(present).find((c) => c && c.id === id) || null;
+src/duel.js	for (const c of before.hand || []) if (c && c.id != null) had.set(c.id, (had.get(c.id) || 0) + 1);
+src/duel.js	if (c && c.id != null && had.get(c.id)) { had.set(c.id, had.get(c.id) - 1); continue; }
+src/duel.js	name: String(b.name || 'a card').slice(0, 80), board: b.board, index: b.index, ...(b.id !== undefined ? { id: b.id } : {}),
+src/duelDecks.js	const i = pile.findIndex((c) => c.id === card.id);
+src/duelDecks.js	const pile = extraDeck.some((c) => c.id === card.id) ? extraDeck : mainDeck;
+src/rules.js	const count = (list) => { const n = new Map(); for (const c of list || []) if (c) n.set(c.id, (n.get(c.id) || 0) + 1); return n; };
+src/rules.js	const fromHand = (handBefore.get(card.id) || 0) > (handNow.get(card.id) || 0);
+src/rules.js	const k = c ? (seen.get(c.id) || 0) + 1 : 0;
+src/rules.js	for (const c of (previous[board] && previous[board][pile]) || []) if (c) was.set(c.id, (was.get(c.id) || 0) + 1);
+src/rules.js	if (!target || !target.exists || (to.id !== undefined && !sameCopy(target, to)) || !target.defensePosition) return;
+src/rules.js	if (!target || !target.exists || (to.id !== undefined && !sameCopy(target, to))) return;
+src/rules.js	if (c && k > (was.get(c.id) || 0) && owner && owner !== board && !(pile === 'hand' && c.exchanged)) {
+src/rules.js	if (c) seen.set(c.id, k);
+src/rules.js	if (fromHand) handBefore.set(card.id, handBefore.get(card.id) - 1);
+src/rules.js	if (target && target.exists && (to.id === undefined || sameCopy(target, to))) return;
+src/special-effects.js	b.hand = (b.hand || []).filter((c) => !(c && ids.has(c.id)));
+src/special-effects.js	const back = (b.hand || []).filter((c) => c && ids.has(c.id));
+src/special-effects.js	const fusion = mine.extraDeck.find((c) => c.id === request.fusionId);
+src/special-effects.js	const i = (b.hand || []).findIndex((c) => c.id === request.choice && /Monster/.test(c.type || '') && c.attribute === 'DARK');
+src/special-effects.js	const i = (b.m1 || []).findIndex((slot) => { const c = on(slot); return c && c.id === request.choice; });
+src/special-effects.js	const i = (tb.graveyard || []).findIndex((c) => c && c.id === request.gy);
+src/special-effects.js	const i = hand.findIndex((c) => c && c.id === id);
+src/special-effects.js	const i = mine.mainDeck.findIndex((c) => /Trap/.test(c.type || '') && (request.choice == null || c.id === request.choice));
+src/special-effects.js	const i = top.findIndex((c) => c.id === request.choice);
+src/special-effects.js	const i = top.findIndex((c) => c.id === request.choice);
+src/special-effects.js	const order = request.order.map((id) => top.find((c) => c.id === id));
+src/special-effects.js	const sameCards = order.length === top.length && order.every(Boolean) && [...top].map((c) => c.id).sort().join() === order.map((c) => c.id).sort().join();
+src/special-effects.js	const tribute = virusTributes(name, b).find((x) => x.c.id === request.choice);

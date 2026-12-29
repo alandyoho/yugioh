@@ -1,4 +1,4 @@
-import { sameCopy } from './copies.js';
+import { sameCopy, isIt, hasIt } from './copies.js';
 import { simpleAttackProblems, simpleDirect, simpleBattle, kishidoSaves, prisonShields, noBattlePhaseBy } from './simple-rules.js';
 import { shieldFor, noDamageBattle, safeZoneOn } from './shields.js';
 import { forcedTargetProblem, mustAttack } from './forced-attacks.js';
@@ -580,7 +580,7 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
   // battled this turn (duel.battled), never directly.
   if (r.attacksAllOnce && duel && (duel.attacks || []).includes(attackerIndex)) {
     if (!target) problems.push(`${attacker.name} can only attack your opponent's monsters after its first attack.`);
-    else if (duel.battled && duel.battled.turn === turn && (duel.battled.ids || []).includes(attacker.id) && (duel.battled.ids || []).includes(target.id)) problems.push(`${attacker.name} has already attacked ${target.name} this turn.`);
+    else if (duel.battled && duel.battled.turn === turn && hasIt(duel.battled.uids || duel.battled.ids, attacker) && hasIt(duel.battled.uids || duel.battled.ids, target)) problems.push(`${attacker.name} has already attacked ${target.name} this turn.`);
   }
   const equip = equipStopsAttack(attacker, [mine, theirs]);
   if (equip) problems.push(`${equip.name} stops ${attacker.name} attacking.`);
@@ -728,7 +728,7 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
   const saved = [];
   const survive = (card, rules, side) => {
     // Elemental HERO Tempest: while that card is face-up on the field.
-    if (card.shieldedBy != null && [attackerBoard, defenderBoard].some((b) => ((b && b.m1) || []).some((z) => { const c = cardIn(z); return c && c.exists && !c.set && !c.negated && c.id === card.shieldedBy; }))) { r.notes.push(`${card.name} can't be destroyed by battle.`); return true; }
+    if (card.shieldedBy != null && [attackerBoard, defenderBoard].some((b) => ((b && b.m1) || []).some((z) => { const c = cardIn(z); return c && c.exists && !c.set && !c.negated && isIt(c, card.shieldedBy); }))) { r.notes.push(`${card.name} can't be destroyed by battle.`); return true; }
     if (rules.indestructibleByBattle) { r.notes.push(`${card.name} can't be destroyed by battle.`); return true; }
     if (card.battleProof && !card.negated) { r.notes.push(`${card.name} can't be destroyed by battle (${card.battleProof}).`); return true; }
     const p = card.protectedTurn;

@@ -1,4 +1,4 @@
-import { sameCopy, uidOf } from "../server/shared/copies.js"
+import { sameCopy, uidOf, copyKey, isIt, hasIt } from "../server/shared/copies.js"
 import React, { Component } from "react"
 import { StyleSheet, View, Dimensions, AppState, Image, Text, Animated, ImageBackground, ActivityIndicator, Alert, FlatList as RNFlatList, ScrollView as RNScrollView, TouchableOpacity as RNTouchableOpacity } from 'react-native';
 import showActionSheet from './utils/showActionSheet';
@@ -555,7 +555,7 @@ class DraggableDuelingRoomPage extends Component {
         if (!card || !b) return null
         // "the attacking monster" (Sakuretsu-style Traps read by parseActions): the attack in progress.
         const pa = this.state.duel && this.state.duel.pendingAttack
-        const attacker = pa && pa.attackerId != null ? { side: pa.by === this.props.user.username ? "mine" : "theirs", zone: "monsters", index: pa.attackerIndex, id: pa.attackerId } : null
+        const attacker = pa && pa.attackerId != null ? { side: pa.by === this.props.user.username ? "mine" : "theirs", zone: "monsters", index: pa.attackerIndex, id: pa.attackerId, ...(pa.attackerUid ? { uid: pa.attackerUid } : {}) } : null
         const withAttacker = (s) => (attacker ? { ...s, attacker } : s)
         if (zoneLocation && (zoneLocation[0] === "m1" || zoneLocation[0] === "st")) return withAttacker({ side: "mine", zone: zoneLocation[0] === "m1" ? "monsters" : "spelltraps", index: zoneLocation[1], id: card.id, card })
         for (const [zone, key] of [["hand", "hand"], ["graveyard", "graveyard"], ["banished", "banishedZone"]]) {
@@ -1242,8 +1242,8 @@ class DraggableDuelingRoomPage extends Component {
                     // The hand or graveyard the server sent back doesn't move the chosen hand cards.
                     const sent = applyStep({ mine, theirs, step: materialStep, picks: used, me, opponent: them })
                     // De-Fusion and Fusion Recovery: the materials are remembered (materialsUsed, usedAsMaterial).
-                    const usedIds = used.map(o => o.card.id)
-                    sent.mine = { ...sent.mine, graveyard: sent.mine.graveyard.map(c => c && usedIds.includes(c.id) ? { ...c, usedAsMaterial: "fusion" } : c) }
+                    const usedIds = used.map(o => copyKey(o.card))
+                    sent.mine = { ...sent.mine, graveyard: sent.mine.graveyard.map(c => c && usedIds.includes(copyKey(c)) ? { ...c, usedAsMaterial: "fusion" } : c) }
                     const position = await this.askPosition(fusion.card.name)
                     // Power Bond: it gains its original ATK, and that much is owed in the End Phase.
                     const remembered = { ...taken.card, materialsUsed: used.map(o => ({ id: o.card.id, name: o.card.name, atk: Number(o.card.atk) || 0 })) }
@@ -1309,7 +1309,7 @@ class DraggableDuelingRoomPage extends Component {
                         const row = self.zone === "monsters" ? mine.m1 : mine.st
                         const here = row && row[self.index] && (row[self.index].card || row[self.index])
                         const own = Number(here && here.counters) || 0
-                        if (own >= step.n && counterLoan(mine, step.n, this.state.duel && this.state.duel.turn, card.id) != null) {
+                        if (own >= step.n && counterLoan(mine, step.n, this.state.duel && this.state.duel.turn, copyKey(card)) != null) {
                             const i = await this.askChoice(card.name, `Remove ${step.n === 1 ? "the counter" : `${step.n} counters`} from which card?`, [card.name, "Magical Citadel of Endymion"])
                             if (i == null) throw stop(null)
                             if (i === 1) step = { ...step, loan: true }
@@ -1542,7 +1542,7 @@ class DraggableDuelingRoomPage extends Component {
                 if (step.do === "atEnd") {
                     // Limiter Removal, Book of Eclipse: done by the server at this turn's End Phase.
                     const duelNow = this.state.duel
-                    const ids = lastPicks.map(p => p && p.card && p.card.id).filter(id => id != null)
+                    const ids = lastPicks.map(p => p && copyKey(p.card)).filter(id => id != null)
                     if (duelNow) await this.updateDuel({ "duel.atEnd": [...(duelNow.atEnd || []).filter(x => x && x.turn >= duelNow.turn), { user: me, turn: duelNow.turn, kind: step.kind, ids, source: card.name, ...(step.name ? { name: step.name, amount: step.amount, from: (((duelNow.normalNames || {}).turn === duelNow.turn && duelNow.normalNames[me]) || []).length } : {}) }] })
                     done.push(describeStep(step))
                     continue
@@ -1559,7 +1559,7 @@ class DraggableDuelingRoomPage extends Component {
                 if (step.do === "later") {
                     const duelNow = this.state.duel
                     const ids = laterIds(step, card, lastPicks)
-                    if (duelNow && ids.length) await this.updateDuel({ "duel.later": [...(duelNow.later || []).filter(x => x && x.turn >= duelNow.turn), laterEntry(duelNow, { ...step, gainId: card.id }, { me, ids, source: card.name })] })
+                    if (duelNow && ids.length) await this.updateDuel({ "duel.later": [...(duelNow.later || []).filter(x => x && x.turn >= duelNow.turn), laterEntry(duelNow, { ...step, gainId: copyKey(card) }, { me, ids, source: card.name })] })
                     done.push(describeStep(step))
                     continue
                 }
@@ -1672,8 +1672,8 @@ class DraggableDuelingRoomPage extends Component {
                         const answer = onField
                             ? await this.askOpponentChoice({ kind: "field", n, name: card.name, options: fieldChoices(options, thisBoard, thatBoard), text: step.theirTribute ? "to Tribute" : "to send to the graveyard" })
                             : await this.askOpponentChoice({ kind: "discard", n, name: card.name })
-                        const ids = (answer && answer.ids) || []
-                        chosen = onField ? options.filter((o, i) => ((answer && answer.picks) || []).includes(i)).slice(0, n) : options.filter(o => ids.includes(o.card.id)).slice(0, n)
+                        const ids = (answer && (answer.uids || answer.ids)) || []
+                        chosen = onField ? options.filter((o, i) => ((answer && answer.picks) || []).includes(i)).slice(0, n) : options.filter(o => hasIt(ids, o.card)).slice(0, n)
                         if (chosen.length < n) chosen = [...chosen, ...[...options.filter(o => !chosen.includes(o))].sort(() => Math.random() - 0.5).slice(0, n - chosen.length)]
                     }
                     picks = chosen.map(o => ({ ...o }))
@@ -1772,8 +1772,8 @@ class DraggableDuelingRoomPage extends Component {
                 // server/src/rules.js applyToTheirDeck), in the same write that takes them out.
                 // Gravekeeper's Ambusher: from their graveyard (or banished cards), and to the bottom.
                 const theirPile = ["hand", "graveyard", "banished"].find(z => picks.some(p => p.side === "theirs" && p.zone === z)) || (picks.some(p => p.side === "theirs" && ["monsters", "spelltraps"].includes(p.zone)) ? "field" : undefined)
-                const fromTheirHand = r.toDeck.some(x => x.side === "theirs") && theirPile ? picks.filter(p => p.side === "theirs" && (theirPile === "field" ? ["monsters", "spelltraps"].includes(p.zone) : p.zone === theirPile)).map(p => p.card.id) : []
-                const extra = { ...(costIds.length ? { "duel.missedTiming": { ids: costIds, at: Date.now(), source: { name: card.name, type: card.type, attribute: card.attribute, race: card.race } } } : {}), ...(fromTheirHand.length ? { "duel.toTheirDeck": { board: this.state.thatBoard, ids: fromTheirHand, from: theirPile, ...(step.bottom ? { bottom: true } : {}), at: Date.now() } } : {}) }
+                const fromTheirHand = r.toDeck.some(x => x.side === "theirs") && theirPile ? picks.filter(p => p.side === "theirs" && (theirPile === "field" ? ["monsters", "spelltraps"].includes(p.zone) : p.zone === theirPile)).map(p => copyKey(p.card)) : []
+                const extra = { ...(costIds.length ? { "duel.missedTiming": { ids: costIds, uids: picks.map(p => copyKey(p.card)).filter(id => id != null), at: Date.now(), source: { name: card.name, type: card.type, attribute: card.attribute, race: card.race } } } : {}), ...(fromTheirHand.length ? { "duel.toTheirDeck": { board: this.state.thatBoard, ids: fromTheirHand, from: theirPile, ...(step.bottom ? { bottom: true } : {}), at: Date.now() } } : {}) }
                 await this.writeBoards(r.mine, r.theirs, { mine, theirs }, extra)
                 mine = r.mine
                 theirs = r.theirs
@@ -2323,7 +2323,7 @@ class DraggableDuelingRoomPage extends Component {
             let keys = options.length ? null : []
             while (!keys) keys = await this.pickCards({ title: p.name, question: `${p.by} activated ${p.name}. Choose ${Math.min(p.n || 1, options.length)} card${(p.n || 1) === 1 ? "" : "s"} to send from your hand to the graveyard.`, options, n: Math.min(p.n || 1, options.length), upTo: false })
             const ids = options.filter(o => keys.includes(o.key)).map(o => o.card.id)
-            await this.updateDuel({ "duel.choiceAnswer": { at: p.at, by: me, ids } }).catch(() => { })
+            await this.updateDuel({ "duel.choiceAnswer": { at: p.at, by: me, ids, uids: options.filter(o => keys.includes(o.key)).map(o => copyKey(o.card)) } }).catch(() => { })
             return
         }
         // Share the Pain, Shift: choose among cards on the field (p.options: their places).
@@ -3144,14 +3144,14 @@ class DraggableDuelingRoomPage extends Component {
             const card = index == null ? null : this.state[board] && this.state[board].m1[index]
             // With its current ATK/DEF, so the preview and the result count Equip Spells, Field Spells and the like.
             // A face-down target is flipped by the attack, so it's worked out as face-up (and stays marked set).
-            if (!(card && card.exists && card.id === id)) return null
+            if (!(card && card.exists && isIt(card, id))) return null
             if (!card.set) return this.statCard(board, index)
             const room = this.roomNow()
             const flipped = { ...room, [board]: { ...room[board], m1: room[board].m1.map((c, i) => (i === index ? { ...c, set: false } : c)) } }
             return { ...withCurrentStats(flipped, board, index), set: true }
         }
-        let attacker = there(attackerBoard, pending.attackerIndex, pending.attackerId)
-        let target = there(defenderBoard, pending.targetIndex, pending.targetId)
+        let attacker = there(attackerBoard, pending.attackerIndex, pending.attackerUid ?? pending.attackerId)
+        let target = there(defenderBoard, pending.targetIndex, pending.targetUid ?? pending.targetId)
         // Effects that count only in this battle (Skyscraper, Metalmorph...), for the preview and the result.
         if (attacker && target) {
             const b = battleStats(this.roomNow(), { attackerBoard, attackerIndex: pending.attackerIndex, defenderBoard, targetIndex: pending.targetIndex, targetSet: !!target.set })
@@ -3208,7 +3208,7 @@ class DraggableDuelingRoomPage extends Component {
             ;({ attackerBoard, defenderBoard } = boards)
             const now = pending && this.state[attackerBoard] && this.state[attackerBoard].m1[pending.attackerIndex]
             const attacker = now && now.card ? now.card : now
-            attackOver = !pending || !attacker || !attacker.exists || attacker.id !== pending.attackerId || !!attacker.set || !!attacker.defensePosition
+            attackOver = !pending || !attacker || !attacker.exists || !isIt(attacker, pending.attackerUid ?? pending.attackerId) || !!attacker.set || !!attacker.defensePosition
             if (attackOver && aimsAtAttacker(option.entry)) {
                 // The attack is over before it resolved (Book of Moon turned the attacker face-down):
                 // a card that does something to "the attacking monster" does nothing.
@@ -3351,7 +3351,7 @@ class DraggableDuelingRoomPage extends Component {
         const row = (b, i) => { const slot = room[b] && room[b].m1 && room[b].m1[i]; return slot && slot.card ? slot.card : slot }
         const mineB = room.host === me ? "hostBoard" : "guestBoard", theirB = mineB === "hostBoard" ? "guestBoard" : "hostBoard"
         const atk = row(mineB, pending.attackerIndex), tgt = pending.targetIndex == null ? null : row(theirB, pending.targetIndex)
-        if (!(atk && atk.exists && atk.id === pending.attackerId) || (pending.targetIndex != null && !(tgt && tgt.exists && tgt.id === pending.targetId))) {
+        if (!(atk && atk.exists && isIt(atk, pending.attackerUid ?? pending.attackerId)) || (pending.targetIndex != null && !(tgt && tgt.exists && isIt(tgt, pending.targetUid ?? pending.targetId)))) {
             setTimeout(() => this.answerAttack("damage"), 400)
             return
         }

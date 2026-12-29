@@ -6,7 +6,7 @@
 // from the attack's "Cards you could use" list. A trick's change is recorded in room.duel.boosts
 // like any other boost; 'attack' ones are dropped by the server once the attack is over.
 
-import { uidOf } from './copies.js';
+import { uidOf, copyKey, hasIt } from './copies.js';
 import { parseTemporaryBoosts, withCurrentStats } from './stats.js';
 import { RESPONSES } from './attack-responses.js';
 import { leavesAfterUse, parseActions, describeStep } from './card-actions.js';
@@ -222,14 +222,14 @@ export function findBattleTricks(room, role) {
   const own = ownBattleEffectOf(battle.monster);
   const usedIds = (duel.pendingAttack && duel.pendingAttack.ownEffectsUsed) || [];
   // "This effect can only be used once while this card is face-up on the field" (card.usedFaceUp).
-  if (own && own.zeroFoe && !myTurn && !battle.monster.set && !battle.monster.negated && !usedIds.includes(battle.monster.id) && !battle.monster.usedFaceUp && (Number(battle.other.atk) || 0) > 0
+  if (own && own.zeroFoe && !myTurn && !battle.monster.set && !battle.monster.negated && !hasIt(usedIds, battle.monster) && !battle.monster.usedFaceUp && (Number(battle.other.atk) || 0) > 0
     && !isUnaffected(battle.other, { by: battle.monster, own: room[battle.otherBoard], other: board })) {
     out.push({ key: `own:${battle.index}:${battle.monster.id}`, card: battle.monster, from: 'field', index: battle.index, note: 'On your field',
       trick: { own: true, zeroFoe: true, onOther: true, atk: -Number(battle.other.atk), def: 0, until: 'attack', text: `${battle.other.name}'s ATK becomes 0 during this damage calculation.` } });
-  } else if (own && own.pay && !battle.monster.set && !battle.monster.negated && !usedIds.includes(battle.monster.id) && (Number(board.lifePoints) || 0) > own.pay) {
+  } else if (own && own.pay && !battle.monster.set && !battle.monster.negated && !hasIt(usedIds, battle.monster) && (Number(board.lifePoints) || 0) > own.pay) {
     out.push({ key: `own:${battle.index}:${battle.monster.id}`, card: battle.monster, from: 'field', index: battle.index, note: 'On your field',
       trick: { own: true, pay: own.pay, atk: own.gain, def: 0, until: 'attack', text: `Pay ${own.pay} LP: ${battle.monster.name} gains ${own.gain} ATK during this damage calculation.` } });
-  } else if (own && !own.pay && !battle.monster.set && !battle.monster.negated && materialsOf(board.m1[battle.index]) >= (own.detach || 0) && !usedIds.includes(battle.monster.id)) {
+  } else if (own && !own.pay && !battle.monster.set && !battle.monster.negated && materialsOf(board.m1[battle.index]) >= (own.detach || 0) && !hasIt(usedIds, battle.monster)) {
     const half = Math.floor(Math.max(0, Number(battle.other.atk) || 0) / 2);
     if (half > 0 && !isUnaffected(battle.other, { by: battle.monster, own: room[battle.otherBoard], other: board })) {
       out.push({ key: `own:${battle.index}:${battle.monster.id}`, card: battle.monster, from: 'field', index: battle.index, note: 'On your field',
@@ -281,7 +281,7 @@ function useOwnBattleEffect(room, battle, option, me) {
   if (!own) return null;
   if (own.zeroFoe) {
     const down = Math.max(0, Number(battle.other.atk) || 0);
-    const used = [...((room.duel.pendingAttack && room.duel.pendingAttack.ownEffectsUsed) || []), battle.monster.id];
+    const used = [...((room.duel.pendingAttack && room.duel.pendingAttack.ownEffectsUsed) || []), copyKey(battle.monster)];
     const boost = { name: option.card.name, board: battle.otherBoard, index: battle.otherIndex, id: battle.other.id, atk: -down, def: 0, until: 'attack', turn: room.duel?.turn, by: me };
     // Once while face-up: marked on the monster (cleared when it leaves the field, FIELD_ONLY).
     // (The whole row: a dotted path with an index would turn the array into an object.)
@@ -299,7 +299,7 @@ function useOwnBattleEffect(room, battle, option, me) {
     const lp = Number(room[battle.board].lifePoints) || 0;
     if (lp <= own.pay) return null;
     const board = { ...room[battle.board], lifePoints: lp - own.pay };
-    const used = [...((room.duel.pendingAttack && room.duel.pendingAttack.ownEffectsUsed) || []), battle.monster.id];
+    const used = [...((room.duel.pendingAttack && room.duel.pendingAttack.ownEffectsUsed) || []), copyKey(battle.monster)];
     const boost = { name: option.card.name, board: battle.board, index: battle.index, id: battle.monster.id, atk: own.gain, def: 0, until: 'attack', turn: room.duel?.turn, by: me };
     return {
       boardName: battle.board, board, boosts: [boost],
@@ -320,7 +320,7 @@ function useOwnBattleEffect(room, battle, option, me) {
   };
   gain(other.m1, battle.otherIndex, -half);
   gain(board.m1, battle.index, half);
-  const used = [...((room.duel.pendingAttack && room.duel.pendingAttack.ownEffectsUsed) || []), battle.monster.id];
+  const used = [...((room.duel.pendingAttack && room.duel.pendingAttack.ownEffectsUsed) || []), copyKey(battle.monster)];
   return {
     boardName: battle.board, board, boosts: [],
     writes: { [`${battle.board}.m1`]: board.m1, [`${battle.otherBoard}.m1`]: other.m1, [`${battle.otherBoard}.graveyard`]: other.graveyard, 'duel.pendingAttack.ownEffectsUsed': used },

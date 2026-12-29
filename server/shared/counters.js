@@ -5,7 +5,7 @@
 // place or remove counters themselves ("Place 1 Spell Counter on it", "remove 1 Spell Counter
 // from this card") are card-actions.js steps.
 
-import { sameCopy, copyKey } from './copies.js';
+import { sameCopy, copyKey, sameAttack } from './copies.js';
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
 const on = (slot) => { const c = cardIn(slot); return c && c.exists ? c : null; };
 const NUMBERS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5 };
@@ -187,7 +187,7 @@ export function counterEvents(before, after) {
   }
   if (after.duel.drawnTurn === after.duel.turn && before.duel.drawnTurn !== after.duel.drawnTurn) events.normalDraw = after.duel.turnPlayer;
   const pa = after.duel.pendingAttack, pb = before.duel.pendingAttack;
-  if (pa && pa.status === 'declared' && (!pb || pb.attackerId !== pa.attackerId || pb.status !== 'declared' || pb.at !== pa.at)) events.attacks.push({ by: pa.by });
+  if (pa && pa.status === 'declared' && (!sameAttack(pb, pa) || pb.status !== 'declared' || pb.at !== pa.at)) events.attacks.push({ by: pa.by });
   return events;
 }
 

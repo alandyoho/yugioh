@@ -10,7 +10,7 @@
 //     the board is clearly better for it afterwards (valueOf)
 //   - it doesn't look at your face-down cards: a face-down monster is attacked only by a
 //     monster with 1500 or more ATK
-import { sameCopy } from '../shared/copies.js';
+import { sameCopy, copyKey, hasIt } from '../shared/copies.js';
 import { mustAttack } from '../shared/forced-attacks.js';
 import { vacant } from '../shared/blocked-zones.js';
 import { BECAME } from '../shared/activation-responses.js';
@@ -447,8 +447,8 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       const strongest = Math.max(0, ...monsters(theirs).map((i) => cardIn(theirs.m1[i])).filter((c) => !c.set).map(atk));
       // Power Bond: it gains its original ATK, owed as damage in the End Phase (result.powerBond).
       // De-Fusion and Fusion Recovery: the materials are remembered (materialsUsed, usedAsMaterial).
-      const usedIds = plan.materials.map((o) => o.card.id);
-      sent.mine = { ...sent.mine, graveyard: sent.mine.graveyard.map((c) => (c && usedIds.includes(c.id) ? { ...c, usedAsMaterial: 'fusion' } : c)) };
+      const usedIds = plan.materials.map((o) => copyKey(o.card));
+      sent.mine = { ...sent.mine, graveyard: sent.mine.graveyard.map((c) => (c && usedIds.includes(copyKey(c)) ? { ...c, usedAsMaterial: 'fusion' } : c)) };
       const remembered = { ...taken, materialsUsed: plan.materials.map((o) => ({ id: o.card.id, name: o.card.name, atk: Number(o.card.atk) || 0 })) };
       const bonded = step.powerBond ? { ...remembered, gained: { ...(taken.gained || {}), atk: (Number(taken.gained && taken.gained.atk) || 0) + atk(taken) } } : remembered;
       if (step.powerBond) powerBond += atk(taken);
@@ -526,7 +526,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     if (step.do === 'later') { later.push({ step, ids: laterIds(step, card, lastPicks) }); done.push(step); continue; }
     // "you take no battle damage from that battle" (duel-bot.js writes duel.pendingAttack.modifiers).
     if (step.do === 'battleMod') { battleMods.push(step.mod); done.push(step); continue; }
-    if (step.do === 'atEnd') { atEnd.push({ kind: step.kind, ids: lastPicks.map((p) => p && p.card && p.card.id).filter((id) => id != null) }); done.push(step); continue; }
+    if (step.do === 'atEnd') { atEnd.push({ kind: step.kind, ids: lastPicks.map((p) => p && copyKey(p.card)).filter((id) => id != null) }); done.push(step); continue; }
     if (step.do === 'negateAttack' || step.do === 'endBattle') {
       if (step.do === 'negateAttack') stopAttack = true; else endBattle = true;
       done.push(step);
@@ -622,7 +622,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       const onField = !step.pick.from.includes('hand');
       const picked = options.length > n && onField && io.theirField ? (await io.theirField(options, n, card.name, step.theirTribute ? 'to Tribute' : 'to send to the graveyard')) || [] : [];
       const ids = options.length > n && !onField && io.theirDiscard ? (await io.theirDiscard(n, card.name)) || [] : [];
-      const chosen = options.length <= n ? options : options.filter((o, i) => (onField ? picked.includes(i) : ids.includes(o.card.id))).slice(0, n);
+      const chosen = options.length <= n ? options : options.filter((o, i) => (onField ? picked.includes(i) : hasIt(ids, o.card))).slice(0, n);
       theirs1 = chosen.length < n ? [...chosen, ...options.filter((o) => !chosen.includes(o)).sort(() => Math.random() - 0.5).slice(0, n - chosen.length)] : chosen;
     }
     let picks = (theirs1 || (again && again.length ? again : step.pick.battled || step.pick.battling || step.pick.random ? options : pickFor(step, named || options))).map((o) => ({ ...o }));

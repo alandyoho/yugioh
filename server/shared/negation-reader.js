@@ -219,7 +219,7 @@ export function readActivationResponse(card) {
     if (p.result.toDeck) entry.toDeck = true;
     if (p.result.toHand) entry.toHand = true;
     if (!p.result.destroy && !p.result.banishIt && !p.result.toDeck && !p.result.toHand) entry.negateOnly = true;
-    if (/You can only activate 1 "[^"]+" per turn/i.test(card.desc)) entry.oncePerTurn = true;
+    if (/You can only activate 1 "[^"]+" per turn/i.test(card.desc)) entry.oncePerTurn = entry.oncePerTurnByName = true;
     // Monsters from the hand answer in either player's turn when the text says so.
     if (entry.from === 'hand' && !entry.anyTurn) entry.anyTurn = /either player's turn/i.test(card.desc);
     return withConditions(entry, found);
