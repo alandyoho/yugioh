@@ -79,7 +79,7 @@ export const skipsDraw = (duel, user) => !!(duel && Array.isArray(duel.skipDraws
 // A second Normal Summon or Set this turn: Double Summon (duel.extraNormal, written by the
 // server) or Swap Frog's for one "Frog" monster (duel.bonusNormal: { user, turn, name, except },
 // written by the player's phone). With a card, whether that card may be the second one.
-export const bonusNormalFits = (bonus, card) => !card || (String(card.name || '').includes(bonus.name) && card.name !== bonus.except && (!bonus.attribute || card.attribute === bonus.attribute));
+export const bonusNormalFits = (bonus, card) => !card || (String(card.name || '').includes(bonus.name) && card.name !== bonus.except && (!bonus.attribute || card.attribute === bonus.attribute) && (!bonus.race || card.race === bonus.race) && (!bonus.level || Number(card.level) === bonus.level));
 // How many more Normal Summons it gives (Ultimate Offering: one for each time it was used).
 export const extraTimes = (duel, user) => (duel && duel.bonusNormal && duel.bonusNormal.user === user && duel.bonusNormal.turn === duel.turn ? Number(duel.bonusNormal.times) || 1 : 1);
 export const extraNormalSummon = (duel, user, card = null) => !!(duel && (

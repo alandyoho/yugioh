@@ -1020,22 +1020,44 @@ class DraggableDuelingRoomPage extends Component {
                 }
                 // Kuribandit: the top cards of your Deck; one that fits can come to your hand, the rest go.
                 if (step.do === "excavateTop") {
-                    const got = await this.deckOp("excavate", { count: step.n, name: card.name })
+                    // The Sylvans: "choose either 1 or 2, then excavate that many cards".
+                    let count = step.n
+                    if (step.chooseN) {
+                        const i = await this.askChoice(card.name, "Excavate how many cards?", Array.from({ length: step.n }, (_, k) => String(k + 1)))
+                        count = i == null ? 1 : i + 1
+                    }
+                    const got = await this.deckOp("excavate", { count, name: card.name })
                     const top = (got && got.top) || []
                     if (!top.length) throw stop("Your Deck is empty.")
                     const options = top.map((c, index) => ({ key: `top:${index}`, card: c, side: "mine", zone: "deck", index })).filter(o => matchesFilter(o.card, step.filter))
-                    const keys = options.length ? await this.pickCards({ title: card.name, question: `You excavated ${top.map(c => c.name).join(", ")}. Add 1 to your hand?`, options, n: 1, upTo: true }) : []
+                    // "send any excavated Plant-Type monsters to the Graveyard": all of them, with nothing to choose.
+                    const sent = step.takeAll ? options.map(o => o.index) : null
+                    const keys = options.length && !sent ? await this.pickCards({ title: card.name, question: `You excavated ${top.map(c => c.name).join(", ")}. Add 1 to your hand?`, options, n: 1, upTo: true }) : []
                     const keep = options.find(o => (keys || []).includes(o.key))
                     let now = mine
                     for (const [i, c] of top.entries()) {
                         const r = await this.deckOp("take", { pile: "mainDeck", id: c.id, uid: c.uid })
                         if (!r.card) continue
-                        const to = keep && keep.index === i ? "hand" : step.rest
+                        const to = sent && sent.includes(i) ? step.to : keep && keep.index === i ? "hand" : step.rest
+                        if (to === "bottom") { await this.deckOp("put", { pile: "mainDeck", card: r.card, position: "bottom" }); continue }
                         now = applyStep({ mine: { ...now, hand: now.hand }, theirs, step: { do: "move", pick: { from: ["deck"], side: "mine", filter: {}, n: 1 }, to }, picks: [{ key: `top:${i}`, card: r.card, side: "mine", zone: "taken", index: i }], me, opponent: them, turn: this.state.duel && this.state.duel.turn, self }).mine
                     }
                     await this.writeBoards(now, theirs, { mine, theirs })
                     mine = now
-                    done.push(`Excavate ${top.map(c => c.name).join(", ")}${keep ? `; add ${keep.card.name} to your hand` : ""}`)
+                    done.push(`Excavate ${top.map(c => c.name).join(", ")}${keep ? `; add ${keep.card.name} to your hand` : ""}${sent && sent.length ? `; ${sent.map(i => top[i].name).join(", ")} to the graveyard` : ""}`)
+                    continue
+                }
+                // Dark Tinker: "look at the top card of your Deck, then return it to the top or the bottom".
+                if (step.do === "lookTop") {
+                    const seen = await this.deckOp("get", { order: "draw" })
+                    const top = ((seen && seen.drawOrder) || [])[0]
+                    if (!top) throw stop("Your Deck is empty.")
+                    const i = await this.askChoice(card.name, `The top card of your Deck is ${top.name}. Put it back where?`, ["On the top", "On the bottom"])
+                    if (i === 1) {
+                        const r = await this.deckOp("take", { pile: "mainDeck", id: top.id, uid: top.uid })
+                        if (r.card) await this.deckOp("put", { pile: "mainDeck", card: r.card, position: "bottom" })
+                    }
+                    done.push(describeStep(step))
                     continue
                 }
                 // A Hero Emerges: 1 random card of your hand, Summoned if it can be, or else sent to the graveyard.
@@ -1589,7 +1611,7 @@ class DraggableDuelingRoomPage extends Component {
                 }
                 if (step.do === "bonusNormal") {
                     const duelNow = this.state.duel
-                    if (duelNow) await this.updateDuel({ "duel.bonusNormal": { user: me, turn: duelNow.turn, name: step.name, ...(step.except ? { except: step.except } : {}), ...(step.attribute ? { attribute: step.attribute } : {}), times: (step.times || 1) + (step.many && duelNow.bonusNormal && duelNow.bonusNormal.turn === duelNow.turn && duelNow.bonusNormal.user === me ? duelNow.bonusNormal.times || 1 : 0) } })
+                    if (duelNow) await this.updateDuel({ "duel.bonusNormal": { user: me, turn: duelNow.turn, name: step.name, ...(step.except ? { except: step.except } : {}), ...(step.attribute ? { attribute: step.attribute } : {}), ...(step.race ? { race: step.race } : {}), ...(step.level ? { level: step.level } : {}), times: (step.times || 1) + (step.many && duelNow.bonusNormal && duelNow.bonusNormal.turn === duelNow.turn && duelNow.bonusNormal.user === me ? duelNow.bonusNormal.times || 1 : 0) } })
                     done.push(describeStep(step))
                     continue
                 }
