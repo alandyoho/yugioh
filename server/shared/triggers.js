@@ -138,6 +138,8 @@ export function findTriggers(before, after, { me, board }) {
       if (effect.theirTurn && after.duel.turnPlayer === me) continue;
       // Gadjiltron Dragon: only if that monster was Tributed for it; Mystletainn: only from the hand.
       if (effect.tributedName && !(card.tributes || []).some((t) => t.name === effect.tributedName)) continue;
+      // Moisture Creature: at least so many monsters Tributed for it.
+      if (effect.tributesMin && (card.tributes || []).length < effect.tributesMin) continue;
       if (effect.summonedFromHand && !((before[board] || {}).hand || []).some((c) => c && c.id === card.id)) continue;
       if (test(effect)) found.push({ card, effect, self: { side: 'mine', ...self, id: card.id, card }, what });
     }
@@ -499,6 +501,10 @@ export function findTriggers(before, after, { me, board }) {
       && (!e.killed || killed.has(card.id)) && (!e.battledThisTurn || battledIds.has(card.id)) && !byServer(card, e)
       && (!e.left || leftFits(card, e.left, { turn: after.duel.turn, me, board }))
       && (!e.selfSpecial || card.specialSummoned)
+      // Manticore of Darkness: sent to the graveyard this turn; Fear Monger: destroyed by battle since your last Standby Phase.
+      && (!e.leftThisTurn || (card.left && card.left.turn === nsDuel.turn && card.left.to === where))
+      && (!e.lostInBattle || (card.killedBy && card.killedBy.turn >= nsDuel.turn - 2))
+      && !(e.ownNeeds && e.ownNeeds.levelBelow && (Number(card.levelNow || card.level) || 0) >= e.ownNeeds.levelBelow)
       && (!e.marked || !!card[e.marked])
       && (!e.lastTurnSummoned || (card.summonedTurn != null && card.summonedTurn === nsDuel.turn - 1))
       && (!e.destroyedThisTurn || card.destroyedTurn === true || card.destroyedTurn === after.duel.turn)

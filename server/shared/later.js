@@ -95,16 +95,24 @@ export function applyLaterRule(previous, next) {
   };
   const put = (board, pile, card) => { out = { ...out, [board]: { ...out[board], [pile]: [...(out[board][pile] || []), card] } }; };
   for (const x of due) {
-    for (const id of x.ids || []) {
+    // After the Struggle: every monster that battled this turn (duel.battled).
+    const fought = x.kind === 'destroyBattled' ? (before.battled && before.battled.turn === before.turn && before.battled.ids) || [] : null;
+    for (const id of fought || x.ids || []) {
       const at = find(id);
       if (!at) continue;
       const owner = ownerOf(at.card, at.board);
-      if (x.kind === 'destroy' && (at.pile === 'm1' || at.pile === 'st')) {
+      if ((x.kind === 'destroy' || (fought && at.pile === 'm1')) && (at.pile === 'm1' || at.pile === 'st')) {
         take(at);
         if (!at.card.isToken) put(owner, 'graveyard', { ...off(at.card), destroyedTurn: turn });
         lines.push(`${x.source}: ${at.card.name} was destroyed.`);
         // Gimmick Puppet of Strings: "inflict 500 damage to your opponent for each monster destroyed".
         if (x.damage) { const hurt = x.user === out.host ? 'guestBoard' : 'hostBoard'; out = { ...out, [hurt]: { ...out[hurt], lifePoints: Math.max(0, (Number(out[hurt].lifePoints) || 0) - x.damage) } }; }
+      } else if (x.kind === 'faceUp' && at.pile === 'm1') {
+        // Wind-Up Zenmaister: back to face-up Attack Position.
+        const m1 = [...out[at.board].m1];
+        m1[at.index] = { ...at.card, set: false, defensePosition: false };
+        out = { ...out, [at.board]: { ...out[at.board], m1 } };
+        lines.push(`${x.source}: ${at.card.name} was changed to face-up Attack Position.`);
       } else if (x.kind === 'toHand' && at.pile !== 'hand') {
         take(at);
         if (!at.card.isToken) put(owner, 'hand', off(at.card));

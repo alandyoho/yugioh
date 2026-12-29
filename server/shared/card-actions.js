@@ -388,6 +388,8 @@ export function matchesFilter(card, filter = {}) {
   if (filter.cocoonMin && !(Number(card.cocoonTurns) >= filter.cocoonMin)) return false;
   if (filter.markedAs && !card[filter.markedAs]) return false;
   // The Forgiving Maiden: destroyed by battle this turn (card.killedBy, top-rules.js).
+  // Skyscraper 2: destroyed by battle at any time; Captain Tenacious: since a turn (battleLost: { since }).
+  if (filter.battleLost && !(card.killedBy && (!filter.battleLost.since || card.killedBy.turn >= filter.battleLost.since))) return false;
   if (filter.killedNow && !(card.killedBy && (filter.killedNow === true || card.killedBy.turn === filter.killedNow))) return false;
   if (filter.killedBySelf && !(card.killedBy && card.killedBy.id === filter.killedBySelf.id && (filter.killedBySelf.turn == null || card.killedBy.turn === filter.killedBySelf.turn))) return false;
   if (filter.nameHas && !(card.name !== filter.nameHas && String(card.name || '').includes(filter.nameHas))) return false;
@@ -1838,6 +1840,9 @@ export function ownNeedsProblem(effect, mine, card, duel, theirs = null) {
   if (n.emptyHand && withoutOne(mine && mine.hand, card).some(Boolean)) return 'You must have no cards in your hand to use this effect.';
   // Elemental HERO Dark Neos: "If this card is not already targeting a monster with its effect".
   if (n.notHolding && card && [mine, theirs].some((b) => ((b && b.m1) || []).map(cardIn).some((c) => exists(c) && c.heldBy && c.heldBy.id === card.id))) return `${card.name} is already targeting a monster with its effect.`;
+  // Splendid Rose: only once it has attacked this turn; the Fortune Ladies: up to Level 12.
+  if (n.attackedNow && !(card && duel && card.attackedTurn === duel.turn)) return `${card ? card.name : 'This card'} must have attacked this turn to use this effect.`;
+  if (n.levelBelow && card && levelOf(card) >= n.levelBelow) return `${card.name} is already Level ${levelOf(card)}.`;
   if (n.equipped && !(card && card.equippedTo)) return `${card ? card.name : 'This card'} must be equipped to a monster to use this effect.`;
   if (n.faceUpDefense && card) {
     const now = ((mine && mine.m1) || []).map(cardIn).find((c) => exists(c) && c.id === card.id) || card;
@@ -1952,6 +1957,8 @@ export function boardNeedsProblem(effect, mine, theirs, card) {
   for (const n of needs) {
     // Element Dragon, Ancient Pixie Dragon: such a card anywhere on the field.
     if (n.fieldHas && ![mine, theirs].some((b) => ['m1', 'st'].some((row) => ((b && b[row]) || []).map(cardIn).some((c) => exists(c) && !c.set && matchesFilter(c, n.fieldHas))))) return `There must be a ${describeWhich({ filter: n.fieldHas, n: 1 }).replace(/^\d+ /, '')} on the field to use this effect.`;
+    // Gimmick Puppet Magnet Doll: every monster you control is such a monster, and you have one.
+    if (n.allMine) { const own = ((mine && mine.m1) || []).map(cardIn).filter(exists); if (!own.length || own.some((c) => c.set || !matchesFilter(c, n.allMine))) return `All monsters you control must be ${describeWhich({ filter: n.allMine, n: 2 }).replace(/^\d+ /, '')}.`; continue; }
     // Number 9: Dyson Sphere.
     if (n.foeAboveSelf) { const ms = liveMonsters(mine, theirs), own = card && ms.find((m) => m.side === 'mine' && m.card.id === card.id); if (!own || !ms.some((m) => m.side === 'theirs' && !m.card.set && m.atk > own.atk)) return 'Your opponent must control a monster with higher ATK than this card to use this effect.'; }
     if (n.onField && ![mine, theirs].some((b) => ['m1', 'st'].some((row) => ((b && b[row]) || []).map(cardIn).some((c) => exists(c) && !c.set && matchesFilter(c, { names: [n.onField] }))))) return `"${n.onField}" must be face-up on the field to use this effect.`;
@@ -4316,7 +4323,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
         card_images: [{ image_url: '', image_url_small: '' }],
         exists: true, set: false, defensePosition: step.position === 'defense' || (!step.position && position === 'defense'),
         specialSummoned: true, summonedTurn: turn, ...(owner ? { user: owner } : {}), ...(step.noTributeSummon ? { noTributeSummon: step.noTributeSummon } : {}),
-        ...(step.noTributeSummonTurn && turn ? { noTributeSummonTurn: turn } : {}), ...(step.noAttack ? { chainedNoAttack: step.noAttack } : {}), ...(step.noSynchroMaterial ? { noSynchroMaterial: true } : {}), ...(step.destroyDamage ? { destroyDamage: step.destroyDamage } : {}), ...(step.endPhase && turn ? { endPhaseGo: { kind: step.endPhase, turn } } : {}),
+        ...(step.noTributeSummonTurn && turn ? { noTributeSummonTurn: turn } : {}), ...(step.noAttack ? { chainedNoAttack: step.noAttack } : {}), ...(step.noSynchroMaterial ? { noSynchroMaterial: true } : {}), ...(step.destroyDamage ? { destroyDamage: step.destroyDamage } : {}), ...(step.destroyDamageFoe ? { destroyDamageFoe: step.destroyDamageFoe } : {}), ...(step.endPhase && turn ? { endPhaseGo: { kind: step.endPhase, turn } } : {}),
       };
       result.summoned.push(t.name);
       result.placed.push({ index: i, id: boards[side].m1[i].id });
@@ -4631,7 +4638,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       const zone = SLOTS.find((i) => vacant(boards.theirs.m1[i]));
       if (!zone) { const was = picks.find((p) => p.card && p.card.id === card.id); if (was) boards.mine.m1[was.index] = card; continue; }
       const { equippedTo, ...kept } = card;
-      boards.theirs.m1[zone] = { ...kept, exists: true, user: card.user || me, controlTaken: true, ...(step.untilEndPhase ? { controlUntil: turn || true } : {}) };
+      boards.theirs.m1[zone] = { ...kept, exists: true, user: card.user || me, controlTaken: true, ...(step.directWhenTaken ? { directTurn: turn || true } : {}), ...(step.untilEndPhase ? { controlUntil: turn || true } : {}) };
       result.moved++;
     }
     // Number 32: Shark Drake: a monster from a graveyard to your opponent's field.
@@ -4649,7 +4656,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       if (step.control) {
         const { equippedTo, ...kept } = card;
         const whileId = step.whileFaceUp && self && (self.id || (self.card && self.card.id));
-        boards.mine.m1[zone] = { ...kept, exists: true, user: card.user || opponent, controlTaken: true, ...(step.untilEndPhase ? { controlUntil: turn || true } : {}), ...(whileId != null ? { controlWhile: whileId } : {}), ...(step.noAttack && turn ? { noAttackTurn: turn } : {}), ...(step.noTribute && turn ? { noTributeTurn: turn } : {}) };
+        boards.mine.m1[zone] = { ...kept, exists: true, user: card.user || opponent, controlTaken: true, ...(step.directWhenTaken ? { directTurn: turn || true } : {}), ...(step.untilEndPhase ? { controlUntil: turn || true } : {}), ...(whileId != null ? { controlWhile: whileId } : {}), ...(step.noAttack && turn ? { noAttackTurn: turn } : {}), ...(step.noTribute && turn ? { noTributeTurn: turn } : {}) };
         result.placed.push({ index: zone, id: card.id });
         result.moved++;
         continue;
@@ -4724,7 +4731,7 @@ function liveMonsters(mine, theirs) {
 //   atkSumOf: name            ATK up to the combined ATK of the monsters with that name
 //   inColumn                  your opponent's cards in this card's column
 //   countMark: key            as many as this card's mark says (Mirage of Nightmare)
-const PICK_NOW = ['aboveSelf', 'belowSelfNow', 'fillZones', 'listedByLast', 'nameHasLast', 'levelOverLast', 'notNameOfBattled', 'equippedMonsters', 'countMark', 'kindOfLast', 'levelLastPlusSelf', 'defMaxOfSelf', 'nonTunersUsed', 'atkSumOf', 'inColumn', 'sameAtkAsLast', 'notNameOfLast', 'countAt', 'weakerThanBattled', 'levelUpToLast', 'sameLevelAsLast', 'countLast'];
+const PICK_NOW = ['aboveSelf', 'belowSelfNow', 'fillZones', 'listedByLast', 'nameHasLast', 'levelOverLast', 'notNameOfBattled', 'equippedMonsters', 'countMark', 'kindOfLast', 'levelLastPlusSelf', 'defMaxOfSelf', 'nonTunersUsed', 'atkSumOf', 'inColumn', 'sameAtkAsLast', 'notNameOfLast', 'countAt', 'weakerThanBattled', 'levelUpToLast', 'sameLevelAsLast', 'countLast', 'zeroAtkNow', 'atLeastSelf', 'levelUpToCounters', 'levelUpToBattled'];
 function pickNow(step, { mine, theirs, self, lastPicks }) {
   const p = { ...step.pick };
   const extra = {};
@@ -4760,6 +4767,14 @@ function pickNow(step, { mine, theirs, self, lastPicks }) {
   if (p.weakerThanBattled) { const b = self && self.battled, row = b && (b.side === 'theirs' ? theirs : mine); const c = row && (b.zone === 'graveyard' ? row.graveyard[b.index] : cardIn((row.m1 || [])[b.index])); extra.attribute = c ? c.attribute : '(none)'; extra.atkMax = c ? (Number(c.atk) || 0) - 1 : -1; }
   // Storm Shooter: the zones facing this card.
   if (p.inColumn) extra.places = self && self.zone === 'monsters' ? [`theirs:${6 - self.index}`] : [];
+  // Reptilianne Vaskii: monsters whose ATK is 0 now.
+  if (p.zeroAtkNow) extra.places = liveMonsters(mine, theirs).filter((m) => !m.card.set && m.atk === 0).map((m) => `${m.side}:${m.index}`);
+  // Cyber Laser Dragon: ATK or DEF at least this card's ATK.
+  if (p.atLeastSelf) { const all = liveMonsters(mine, theirs), own = all.find((m) => m.side === 'mine' && self && self.zone === 'monsters' && m.index === self.index); extra.places = own ? all.filter((m) => !m.card.set && m !== own && (m.atk >= own.atk || m.def >= own.atk)).map((m) => `${m.side}:${m.index}`) : []; }
+  // Machine Assembly Line: up to the counters that were on the card just sent.
+  if (p.levelUpToCounters) { extra.levelMin = 1; extra.levelMax = Number(before && before.counters) || -1; }
+  // Amazoness Village: up to the Level of the monster this is about, now in a graveyard.
+  if (p.levelUpToBattled) { const b = self && self.battled, row = b && (b.side === 'theirs' ? theirs : mine); const c = row && (b.zone === 'graveyard' ? (row.graveyard || []).find((x) => x && x.id === b.id) : cardIn((row.m1 || [])[b.index])); extra.levelMin = 1; extra.levelMax = c ? levelOf(c) || -1 : -1; }
   if (p.nonTunersUsed) { const c = self && cardIn(((mine && mine.m1) || [])[self.index]); p.n = Math.max(1, ((c && c.materialsUsed) || []).length - 1); }
   if (p.countMark) p.n = Number(self && (self.card || self)[p.countMark]) || 0;
   for (const k of PICK_NOW) delete p[k];
@@ -4802,6 +4817,28 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   if (step && step.do === 'lp' && step.lostAtk) { const to = lastPicks[0], m = to && liveMonsters(mine, theirs).find((x) => x.side === to.side && x.index === to.index); step = { ...step, lostAtk: undefined, amount: -Math.min(m ? m.atk : 0, step.lostAtk * (Number(lastMoved) || 0)) }; }
   if (step && step.pick && step.pick.filter && step.pick.filter.battledNow === true && turn != null) step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, battledNow: turn } } };
   if (step && step.pick && step.pick.filter && step.pick.filter.killedNow === true && turn != null) step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, killedNow: turn } } };
+  if (step && step.pick && step.pick.filter && typeof step.pick.filter.battleLost === 'number') step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, battleLost: { since: (Number(turn) || 0) - step.pick.filter.battleLost } } } };
+  // Maju Garzett: the original ATK of every monster Tributed for it.
+  if (step && step.do === 'stats' && step.sumTributed) { const c = self && cardIn(((mine && mine.m1) || [])[self.index]); step = { do: 'mark', say: step.say, set: { originalAtk: ((c && c.tributes) || []).reduce((n, t) => n + Math.max(0, Number(t.atk) || 0), 0) } }; }
+  // Inferno Wing: the ATK or DEF of the card before, whichever is higher.
+  if (step && step.do === 'lp' && step.higherOfLast) { const c = lastPicks[0] && lastPicks[0].card; step = { ...step, higherOfLast: undefined, amount: step.higherOfLast * Math.max(0, Number(c && c.atk) || 0, Number(c && c.def) || 0) }; }
+  // Number 33, Ragnafinity: how far the chosen monster's ATK is from its original ATK.
+  if (step && step.atkDiffOfLast) {
+    const to = lastPicks[0], m = to && liveMonsters(mine, theirs).find((x) => x.side === to.side && x.index === to.index);
+    const gap = m ? Math.abs(m.atk - Math.max(0, Number(m.card.originalAtk != null ? m.card.originalAtk : m.card.atk) || 0)) : 0;
+    step = { ...step, atkDiffOfLast: undefined, ...(step.do === 'lp' ? { amount: step.atkDiffOfLast * gap } : { atk: step.atkDiffOfLast * gap }) };
+  }
+  // Hope for Escape: 1 card for every so many points between the two players' LP.
+  if (step && step.do === 'draw' && step.lpDiff) step = { ...step, lpDiff: undefined, movedCount: true, n: Math.floor(Math.max(0, Number(theirs && theirs.lifePoints) - Number(mine && mine.lifePoints)) / step.lpDiff) };
+  // Megarock Dragon, Montage Dragon: original ATK (and DEF) from the cards just paid.
+  if (step && step.setFromLast) {
+    const u = step.setFromLast, n = u.perLevel ? u.perLevel * lastPicks.reduce((k, p) => k + (levelOf((p && p.card) || {}) || 0), 0) : u.perCard * lastPicks.length;
+    step = { ...step, setFromLast: undefined, markOnSummon: { ...(typeof step.markOnSummon === 'object' ? step.markOnSummon : {}), originalAtk: n, ...(u.def ? { originalDef: n } : {}) } };
+  }
+  // Poseidra: only if at least so many cards were returned.
+  if (step && step.minMoved) step = (Number(lastMoved) || 0) >= step.minMoved ? { ...step, minMoved: undefined } : { ...step, minMoved: undefined, atk: 0, def: 0 };
+  // Amazoness Spellcaster: the monster chosen before is the other half of the switch.
+  if (step && step.do === 'swapAtk') step = { ...step, with: lastPicks[0] ? { side: lastPicks[0].side, index: lastPicks[0].index, id: lastPicks[0].card.id } : null };
   // Homunculus: the Attribute just declared.
   if (step && step.do === 'mark' && step.set && step.set.kindNow) step = { ...step, set: { ...step.set, kindNow: Object.fromEntries(Object.entries(step.set.kindNow).map(([k, v]) => [k, v === 'declared' ? declared : v])) } };
   if (step && step.do === 'mark' && step.set && Object.values(step.set).includes('declared')) step = { ...step, set: Object.fromEntries(Object.entries(step.set).map(([k, v]) => [k, v === 'declared' ? declared : v])) };
