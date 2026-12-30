@@ -1374,9 +1374,32 @@ class DraggableDuelingRoomPage extends Component {
                     done.push("Hide 1 monster among 2 cards from the Deck, face-down")
                     continue
                 }
+                // Earthshaker, Battle of the Elements: your opponent declares one of these Attributes.
+                if (step.do === "theyPickAttribute") {
+                    const seen = step.of === "said" ? [].concat(declared || []) : [...new Set((theirs.m1 || []).map(z => (z && z.card ? z.card : z)).filter(c => c && c.exists && !c.set).map(c => c.attribute))]
+                    const answer = seen.length < 2 ? { index: 0 } : await this.askOpponentChoice({ kind: "option", n: 1, name: card.name, options: seen, text: step.ask })
+                    mine = this.roomNow()[this.state.thisBoard]
+                    theirs = this.roomNow()[this.state.thatBoard]
+                    declared = seen[(answer && answer.index) || 0] || null
+                    if (declared) done.push(`${them} chose ${declared}`)
+                    continue
+                }
+                if (step.do === "declare" && step.what === "attribute" && step.times) {
+                    const said = []
+                    while (said.length < step.times) {
+                        const left = ALL_ATTRIBUTES.filter(a => !said.includes(a))
+                        const i = await this.askChoice(card.name, said.length ? `You chose ${said.join(", ")}. Choose another Attribute:` : "Choose an Attribute:", left)
+                        if (i == null) throw stop("No Attribute was chosen.")
+                        said.push(left[i])
+                    }
+                    declared = said
+                    done.push(`declare ${said.join(" and ")}`)
+                    continue
+                }
                 if (step.do === "declare") {
                     const key = step.what === "attribute" ? "attribute" : "race"
-                    const seen = step.any ? (key === "attribute" ? ALL_ATTRIBUTES : ALL_TYPES) : [...new Set([mine, theirs].flatMap(b => ((b && b.m1) || []).map(z => (z && z.card ? z.card : z))).filter(c => c && c.exists && !c.set && /Monster/.test(c.type || "") && c[key]).map(c => c[key]))]
+                    const seen = step.any ? (key === "attribute" ? ALL_ATTRIBUTES : ALL_TYPES) : [...new Set((step.own ? [mine] : [mine, theirs]).flatMap(b => ((b && b.m1) || []).map(z => (z && z.card ? z.card : z))).filter(c => c && c.exists && !c.set && /Monster/.test(c.type || "") && c[key]).map(c => c[key]))]
+                    if (!seen.length && step.own) { declared = null; continue }
                     if (!seen.length) throw stop(`There are no face-up monsters on the field to declare ${key === "race" ? "a Type" : "an Attribute"} of.`)
                     const i = seen.length === 1 ? 0 : await this.askChoice(card.name, `Declare 1 ${key === "race" ? "Type of monster" : "Attribute"}:`, seen)
                     if (i === null) throw stop("No Type was declared.")

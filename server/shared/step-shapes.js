@@ -12,7 +12,7 @@ import { ALL_TYPES, ALL_ATTRIBUTES, DECLARED } from './card-actions.js';
 // What any step may carry.
 const COMMON = {
   pick: 'object', cost: 'boolean', ifRoll: 'array', saidRoll: 'boolean', nRolled: 'boolean', setSaid: 'boolean', timesSaid: 'boolean', ifKinds: 'number', addPicks: 'boolean', say: 'string', ifDone: 'boolean', sameTarget: 'boolean',
-  coinWrong: 'boolean', per: 'object', n: 'number|string', kind: 'string', ifHandHas: 'object', ifHandLacks: 'object', unlessGrave: 'string', ifLowerChosen: 'boolean',
+  coinWrong: 'boolean', per: 'object', n: 'number|string', kind: 'string', ifHandHas: 'object', ifHandLacks: 'object', unlessGrave: 'string', liveSum: 'boolean', ifLowerChosen: 'boolean',
 };
 
 export const STEPS = {
@@ -34,7 +34,8 @@ export const STEPS = {
   copyCard: { atk: 'boolean', stays: 'boolean', stats: 'boolean' },
   copyChosen: {},
   counter: { shield: 'boolean', perDamage: 'number', perTributed: 'string' },
-  declare: { what: 'string', any: 'boolean', also: 'boolean', max: 'number', times: 'number' },
+  theyPickAttribute: { of: 'string', ask: 'string' },
+  declare: { own: 'boolean', what: 'string', any: 'boolean', also: 'boolean', max: 'number', times: 'number' },
   declareAny: { times: 'number' },
   declareName: { where: 'string', otherwise: 'string' },
   detach: { from: 'string', anyNumber: 'boolean' },
@@ -187,7 +188,7 @@ const PICK = {
   levelMaxOfLast: 'boolean', levelHalfOfLast: 'boolean', totalLevel: 'object', countMark: 'string', highestRank: 'boolean',
   levelsOfRoll: 'boolean', paid: 'boolean', capLast: 'object', sameName: 'boolean',
   notNameOfBattled: 'boolean', nameOfLast: 'boolean', atkOfPlants: 'boolean', levelLastPlusSelf: 'boolean',
-  countLast: 'object', belowSelfNow: 'boolean', nonTunersUsed: 'boolean', usedForSelf: 'boolean', tributedForSelf: 'boolean', offeredRest: 'boolean', purged: 'boolean', lvBelowLast: 'boolean', listedOnBattled: 'boolean', levelUnderBattled: 'boolean', levelDeclared: 'boolean', materialsOfLast: 'boolean', heldTo: 'number', sameLevel: 'number', killerNow: 'boolean', nMoved: 'boolean', nGap: 'boolean', ritualUsed: 'boolean', defMaxOfSelf: 'boolean',
+  countLast: 'object', belowSelfNow: 'boolean', nonTunersUsed: 'boolean', usedForSelf: 'boolean', tributedForSelf: 'boolean', namesOfLast: 'boolean', offeredRest: 'boolean', purged: 'boolean', lvBelowLast: 'boolean', listedOnBattled: 'boolean', levelUnderBattled: 'boolean', levelDeclared: 'boolean', materialsOfLast: 'boolean', heldTo: 'number', sameLevel: 'number', killerNow: 'boolean', nMoved: 'boolean', nGap: 'boolean', ritualUsed: 'boolean', defMaxOfSelf: 'boolean',
   nameHasLast: 'boolean', levelOfBattled: 'boolean', countAt: 'object', atkBelowBattled: 'boolean',
   nextMessage: 'boolean', atkTotal: 'number', amongLast: 'boolean', exactTotalLevel: 'number', usedForBattled: 'boolean', equippedMonsters: 'boolean', sameAtk: 'boolean', differentRaces: 'boolean', sameRace: 'boolean',
   nCounters: 'boolean', killedCount: 'object', levelMaxMoved: 'boolean', levelMaxSumOfLast: 'boolean', rankOfLast: 'boolean', rankSumOfLast: 'boolean', cardGap: 'boolean',

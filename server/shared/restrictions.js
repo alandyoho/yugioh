@@ -545,6 +545,16 @@ export function locksFromUsing(card, { by, turn }) {
 // monster cannot attack", Mask of the Accursed; "A non Machine-Type monster equipped with this card
 // cannot attack", Paralyzing Potion), or null.
 const EQUIP_NO_ATTACK = /(?:^|\.\s+)The equipped monster loses \d+ ATK and cannot change its battle position or declare an attack\b|(?:^|\.\s+)(?:The equipped monster|A non[ -]([A-Za-z]+)[ -]Type monster equipped with this card) cannot (?:declare an )?attack\b|equip this card from your hand to that monster\. It cannot attack\b|equip it with this card\. It cannot attack\b/i;
+// Gravekeeper's Vassal: the battle damage it inflicts to its controller's opponent is effect damage.
+// room: before the attack ended; board: who took the damage.
+export function vassalHit(room, board) {
+  const a = room && room.duel && room.duel.pendingAttack;
+  if (!a) return false;
+  const from = a.by === room.host ? 'hostBoard' : 'guestBoard', foe = from === 'hostBoard' ? 'guestBoard' : 'hostBoard';
+  const [who, index] = board === foe ? [from, a.attackerIndex] : [foe, a.targetIndex];
+  const c = index == null ? null : cardIn(((room[who] || {}).m1 || [])[index]);
+  return faceUp(c) && !c.negated && c.name === "Gravekeeper's Vassal";
+}
 // Flint Lock is unaffected by the effect of "Flint".
 export const flintProof = (monster, equip) => !!monster && !monster.negated && monster.name === 'Flint Lock' && !!equip && equip.name === 'Flint';
 export function equipStopsAttack(monster, boards) {

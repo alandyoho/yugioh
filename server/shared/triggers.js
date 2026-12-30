@@ -10,6 +10,7 @@
 //   self is where the card is now ({ side: 'mine', zone, index, id, card }), and what says what
 //   happened ("was sent to the graveyard").
 
+import { vassalHit } from './restrictions.js';
 import { grantedOnSummon } from './xyz-grants.js';
 import { sameCopy, uidOf, copyKey, isIt, hasIt, byCopy, switchedSides } from './copies.js';
 import { triggeredEffects, matchesFilter, asSpellTrap, boardNeedsProblem, handNeedsProblem, ownNeedsProblem } from './card-actions.js';
@@ -137,7 +138,7 @@ export function damageTaken(before, after, { me, board }) {
   if (!before || !after || !before.duel || !after.duel || !before[board] || !after[board]) return null;
   const amount = Number(before[board].lifePoints) - Number(after[board].lifePoints);
   if (!(amount > 0)) return null;
-  if (before.duel.pendingAttack && !after.duel.pendingAttack) return { amount, battle: true };
+  if (before.duel.pendingAttack && !after.duel.pendingAttack) return { amount, battle: !vassalHit(before, board) };
   return madeBy(after, me) === 'opponent' ? { amount, battle: false } : null;
 }
 export function findTriggers(before, after, { me, board }) {
@@ -551,7 +552,7 @@ export function findTriggers(before, after, { me, board }) {
   }
   // Inflicted battle damage: your attack finished and your opponent's LP went down. A direct
   // attack has no target.
-  if (attack && attack.by === me && !after.duel.pendingAttack) {
+  if (attack && attack.by === me && !after.duel.pendingAttack && !vassalHit(before, other)) {
     const attacker = on((now.m1 || [])[attack.attackerIndex]);
     const lost = Number(before[other].lifePoints) - Number(after[other].lifePoints);
     if (isIt(attacker, attack.attackerId) && lost > 0) {
