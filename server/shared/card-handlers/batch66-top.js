@@ -27,6 +27,12 @@ export default {
   'Poison Chain': { effects: [spell('During the End Phase of your turn, if you did not attack, you can make your opponent send cards equal to the number of face-up "Iron Chain" monsters you control from the top of their Deck to the Graveyard.', [
     { do: 'millTheirs', n: 1, per: { filter: { ...UP, named: 'Iron Chain' }, places: [{ zone: 'monsters', side: 'mine' }], text: '"Iron Chain" monster you control' } }], { trigger: 'phase', phase: 'end', turn: 'mine', whileUp: true, noAttacksNow: true, boardNeeds: [{ side: 'mine', min: 1, filter: { ...UP, named: 'Iron Chain' } }], ...once() })] },
 
+  // ---- beside "instead of your normal draw" (normal-draw.js) ----
+  'Meteor Flare': { effects: [spell('Activate by sending 2 cards from your hand to the Graveyard while your opponent has more than 3000 Life Points. Inflict 2000 damage to your opponent.', [
+    move(pick('hand', 'mine', { kind: 'card' }, { n: 2 }), GY, { cost: true }), lp('opponent', -2000)], { boardNeeds: [{ theirLpMin: 3001 }] })] },
+  'Sylvan Waterslide': some(["Each time an opponent's monster declares a direct attack", 'Otherwise, place it on the bottom'], [spell("Each time an opponent's monster declares a direct attack: You can excavate the top card of your Deck; a Plant monster goes to the Graveyard, anything else to the bottom of your Deck.", [
+    { do: 'excavateTop', n: 1, filter: { ...M, race: 'Plant' }, takeAll: true, to: GY, rest: 'bottom', say: 'Excavate the top card of your Deck: a Plant monster goes to the graveyard, anything else to the bottom of your Deck' }], { whenText: "when your opponent's monster declares a direct attack" })]),
+
   // ---- "when the equipped monster is ... and this card is sent to the Graveyard" ----
   'Sword of Kusanagi': { effects: [lost('When the equipped monster you control is returned to the hand and this card is sent to the Graveyard, return this card to your hand.', [back], inHand('returned to the hand'))] },
   'Sword of Dark Rites': some('When the equipped monster is Tributed', [lost('When the equipped monster is Tributed and this card is sent to the Graveyard, return this card to your hand.', [back], 'when the equipped monster is Tributed and this card is sent to the Graveyard')]),

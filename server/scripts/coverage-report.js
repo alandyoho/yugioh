@@ -19,6 +19,7 @@
 
 import { ALL_MUST, THEIRS_MUST, MUST_ATTACK_THIS } from '../shared/forced-attacks.js';
 import { hasTopRule, isTopRuleSentence } from '../shared/top-rules.js';
+import { isDrawSentence } from '../shared/normal-draw.js';
 import { hasSimpleRule, isSimpleRuleSentence } from '../shared/simple-rules.js';
 import { hasShield, isShieldSentence } from '../shared/shields.js';
 import { handlerOf } from '../shared/card-handlers/index.js';
@@ -361,7 +362,7 @@ export function coverageOf(card) {
     // Rules of single cards the server carries out (shared/top-rules.js), and what the duel screen and the
     // checks do for a sentence: Berserk Gorilla leaving the Battle Phase, 7 Completed's choice as it is
     // equipped, the Traptrix and "Hole" Traps, Steam the Cloak's Synchro materials (its handler).
-    if (isTopRuleSentence(card, s) || isSimpleRuleSentence(card, s) || isShieldSentence(card, s) || isGrantSentence(card, s) || isResponseSentence(card, s)) return true;
+    if (isDrawSentence(card, s) || isTopRuleSentence(card, s) || isSimpleRuleSentence(card, s) || isShieldSentence(card, s) || isGrantSentence(card, s) || isResponseSentence(card, s)) return true;
     // Read elsewhere by what they say: responses (activation-responses.js monstersOnlyAnswer, unanswerable), the
     // Tribute Summon (src/utils/tribute.js, lasting-rules.js fewerTributes), attacks (restrictions.js), targeting
     // (card-actions.js candidates), upkeep (upkeep.js), position locks (rules.js), the Spirits' return.
