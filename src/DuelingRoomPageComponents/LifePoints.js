@@ -2,6 +2,7 @@ import React, { Component } from "react"
 import { View, Text, Modal, TouchableOpacity, StyleSheet, Animated } from "react-native"
 import { createAudioPlayer } from "expo-audio"
 import { colors, radius } from '../ui/theme';
+import { palette, TerminalPanel, terminalText } from '../ui/terminal';
 
 // Life Points: a large number for each player that counts to its new value when it changes,
 // and a calculator to change it.
@@ -57,13 +58,18 @@ export class LifePointsCounter extends Component {
     }
     render() {
         const { shown } = this.state
+        const { name, hand, active } = this.props
         const value = typeof shown === "number" ? shown : 8000
         const low = value <= LOW_LIFE_POINTS
-        const scale = this.pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.25] })
+        const scale = this.pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.12] })
         return (
-            <TouchableOpacity onPress={this.props.onPress} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} style={[styles.counter, this.props.style]}>
-                <Text style={styles.lp}>LP</Text>
-                <Animated.Text style={[styles.number, low && styles.low, { transform: [{ scale }] }]}>{Math.max(0, value)}</Animated.Text>
+            <TouchableOpacity onPress={this.props.onPress} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} style={this.props.style}
+                accessibilityRole="button" accessibilityLabel={`${name}: ${Math.max(0, value)} Life Points, ${hand} in hand`}>
+                <TerminalPanel tone={low ? "amber" : active ? "cyan" : "muted"} active={active} cut={9} contentStyle={styles.counter}>
+                    <Text style={terminalText.telemetry} numberOfLines={1}>{name}</Text>
+                    <Animated.Text numberOfLines={1} adjustsFontSizeToFit style={[terminalText.value, low && styles.low, { transform: [{ scale }] }]}>{Math.max(0, value)}</Animated.Text>
+                    <Text style={terminalText.telemetry} numberOfLines={1}>{`HAND ${hand}`}</Text>
+                </TerminalPanel>
             </TouchableOpacity>
         )
     }
@@ -148,10 +154,8 @@ export class LifePointsCalculator extends Component {
 }
 
 const styles = StyleSheet.create({
-    counter: { alignItems: "center", backgroundColor: "rgba(255,255,255,0.85)", borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2, borderWidth: 1, borderColor: colors.text },
-    lp: { fontSize: 10, fontWeight: "800", color: colors.textMuted, marginBottom: -2 },
-    number: { fontSize: 22, fontWeight: "900", color: colors.text, fontVariant: ["tabular-nums"] },
-    low: { color: colors.danger },
+    counter: { alignItems: "center", gap: 4, paddingHorizontal: 6, paddingVertical: 9 },
+    low: { color: palette.amber },
     dim: { flex: 1, backgroundColor: colors.overlay, justifyContent: "center", alignItems: "center" },
     box: { width: "88%", maxWidth: 380, backgroundColor: colors.white, borderRadius: radius.card, padding: 14 },
     tabs: { flexDirection: "row", marginBottom: 8 },

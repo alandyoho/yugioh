@@ -6,7 +6,7 @@ import RestrictionTag from './DuelingRoomPageComponents/RestrictionTag'
 import React, { PureComponent } from "react"
 import { FadeScaleImage } from "./ComplexComponents"
 import * as Haptics from 'expo-haptics';
-import { colors } from './ui/theme';
+import { ZoneFrame } from './ui/terminal';
 
 class DraggableOpponentBoard extends PureComponent {
     examineCard = (item) => {
@@ -30,14 +30,15 @@ class DraggableOpponentBoard extends PureComponent {
                 ))}
                 <TouchableOpacity style={{ ...styles.viewStyles, borderWidth: 0 }} >
                     {boardsRetrieved === true && thatBanishedZone.length > 0 && <FadeScaleImage source={{ uri: thatBanishedZone[thatBanishedZone.length - 1].card_images[0].image_url_small }} resizeMode={"contain"} style={{ flex: 1, width: null, height: null }} />}
-                    <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'center', alignItems: 'center', flex: 1, borderRadius: 10, borderWidth: 1 }} >
-                    </View>
+                    <ZoneFrame pile label="BAN" count={boardsRetrieved === true ? thatBanishedZone.length : 0} upsideDown />
                 </TouchableOpacity>
-                <TouchableOpacity style={{ ...styles.viewStyles, borderColor: boardsRetrieved === true && thatBoard.st[6].highlighted ? colors.accent : "black" }} onLongPress={() => this.examineCard(thatBoard.st[6])} onPress={() => this.highlightCard(["thatBoard", "st", 6])}>
+                <TouchableOpacity style={styles.viewStyles} onLongPress={() => this.examineCard(thatBoard.st[6])} onPress={() => this.highlightCard(["thatBoard", "st", 6])}>
+                    <ZoneFrame active={boardsRetrieved === true && thatBoard.st[6].highlighted} label="FIELD" upsideDown />
                     {boardsRetrieved === true && thatBoard.st[6].exists && <FadeScaleImage item={thatBoard.st[6]} source={{ uri: thatBoard.st[6].card_images[0].image_url_small }} resizeMode={"contain"} style={{ flex: 1, width: null, height: null }} />}
                 </TouchableOpacity>
                 {[1, 2, 3, 4, 5].map(cardIndex => (
-                    <TouchableOpacity key={cardIndex} style={{ ...styles.viewStyles, borderColor: boardsRetrieved === true && thatBoard.m1[cardIndex].highlighted ? colors.accent : "black" }} onLongPress={() => this.examineCard(thatBoard.m1[cardIndex])} onPress={() => this.highlightCard(["thatBoard", "m1", cardIndex])}>
+                    <TouchableOpacity key={cardIndex} style={styles.viewStyles} onLongPress={() => this.examineCard(thatBoard.m1[cardIndex])} onPress={() => this.highlightCard(["thatBoard", "m1", cardIndex])}>
+                    <ZoneFrame active={boardsRetrieved === true && thatBoard.m1[cardIndex].highlighted} upsideDown />
                         {boardsRetrieved === true && <BlockedZone slot={thatBoard.m1[cardIndex]} upsideDown />}
                         {boardsRetrieved === true && thatBoard.m1[cardIndex].exists && <FadeScaleImage item={thatBoard.m1[cardIndex]} source={{ uri: thatBoard.m1[cardIndex].card_images[0].image_url_small }} resizeMode={"contain"} style={{ flex: 1, width: null, height: null }} />}
                         {/* An Xyz Monster's material count. The board is drawn upside down, so the number is turned back. */}
@@ -50,23 +51,21 @@ class DraggableOpponentBoard extends PureComponent {
                     </TouchableOpacity>))}
                 <TouchableOpacity style={{ ...styles.viewStyles, borderWidth: 0 }} onLongPress={requestAccessToOpponentGraveyard} >
                     {boardsRetrieved === true && thatGraveyard.length > 0 && <FadeScaleImage source={{ uri: thatGraveyard[thatGraveyard.length - 1].card_images[0].image_url_small }} resizeMode={"contain"} style={{ flex: 1, width: null, height: null }} />}
-                    <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'center', alignItems: 'center', flex: 1, borderRadius: 10, borderWidth: 1 }} >
-                    </View>
+                    <ZoneFrame pile label="GY" count={boardsRetrieved === true ? thatGraveyard.length : 0} upsideDown />
                 </TouchableOpacity>
                 <TouchableOpacity style={{ ...styles.viewStyles, borderWidth: 0 }}  >
                     <FadeScaleImage source={require("../assets/default_card.png")} resizeMode={"contain"} style={{ flex: 1, width: null, height: null }} />
-                    <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'center', alignItems: 'center', flex: 1, borderRadius: 10, borderWidth: 1 }} >
-                    </View>
+                    <ZoneFrame pile upsideDown />
                 </TouchableOpacity>
-                {[1, 2, 3, 4, 5].map(cardIndex => (<TouchableOpacity key={cardIndex} style={{ ...styles.viewStyles, borderColor: boardsRetrieved === true && thatBoard.st[cardIndex].highlighted ? colors.accent : "black" }} onLongPress={() => this.examineCard(thatBoard.st[cardIndex])} onPress={() => this.highlightCard(["thatBoard", "st", cardIndex])}>
+                {[1, 2, 3, 4, 5].map(cardIndex => (<TouchableOpacity key={cardIndex} style={styles.viewStyles} onLongPress={() => this.examineCard(thatBoard.st[cardIndex])} onPress={() => this.highlightCard(["thatBoard", "st", cardIndex])}>
+                    <ZoneFrame active={boardsRetrieved === true && thatBoard.st[cardIndex].highlighted} upsideDown />
                     {boardsRetrieved && <BlockedZone slot={thatBoard.st[cardIndex]} upsideDown />}
                     {boardsRetrieved && thatBoard.st[cardIndex].exists && <FadeScaleImage item={thatBoard.st[cardIndex]} source={{ uri: thatBoard.st[cardIndex].card_images[0].image_url_small }} resizeMode={"contain"} style={{ flex: 1, width: null, height: null }} />}
                     {boardsRetrieved === true && <RestrictionTag card={thatBoard.st[cardIndex]} turn={this.props.turn} context={this.props.restrictionContext} upsideDown />}
                 </TouchableOpacity>))}
                 <TouchableOpacity style={{ ...styles.viewStyles, borderWidth: 0 }} >
                     <FadeScaleImage source={require("../assets/default_card.png")} resizeMode={"contain"} style={{ flex: 1, width: null, height: null }} />
-                    <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'center', alignItems: 'center', flex: 1, borderRadius: 10, borderWidth: 1 }} >
-                    </View>
+                    <ZoneFrame pile upsideDown />
                 </TouchableOpacity>
             </View>
         )

@@ -55,5 +55,8 @@
     "react-native-svg": {
       "css-select": "^7.0.0"
     }
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2"
   }
 }
