@@ -124,6 +124,12 @@ export function applyLaterRule(previous, next) {
       lines.push(`${x.source}: ${x.user} lost ${x.amount} LP.`);
       continue;
     }
+    // Number 63: Shamoji Soldier: "each player draws 1 card" (the server draws them: duelDecks.js settleReturns).
+    if (x.kind === 'drawEach') {
+      for (const b of BOARDS) out = { ...out, [b]: { ...out[b], returning: [...(out[b].returning || []), { draw: 1 }] } };
+      lines.push(`${x.source}: each player drew 1 card.`);
+      continue;
+    }
     // Sonic Boom: "destroy all Machine-Type monsters you control".
     // Fishborg Archer: "destroy all monsters you control ... except for WATER monsters".
     const kin = x.allRace || x.allBut ? ((out[x.user === out.host ? 'hostBoard' : 'guestBoard'] || {}).m1 || []).map(cardIn).filter((c) => c && c.exists && (x.allBut ? c.set || c.attribute !== x.allBut : !c.set && c.race === x.allRace)).map(copyKey) : null;
@@ -133,7 +139,7 @@ export function applyLaterRule(previous, next) {
       const owner = ownerOf(at.card, at.board);
       if ((x.kind === 'destroy' || (fought && at.pile === 'm1')) && (at.pile === 'm1' || at.pile === 'st')) {
         take(at);
-        if (!at.card.isToken) put(owner, 'graveyard', { ...off(at.card), destroyedTurn: turn });
+        if (!at.card.isToken) put(owner, 'graveyard', { ...off(at.card), destroyedTurn: turn, ...(at.card.name === 'Seismic Shockwave' && x.source === at.card.name ? { ownDeath: turn } : {}) });
         lines.push(`${x.source}: ${at.card.name} was destroyed.`);
         // Double-Edged Sword Technique: its user takes damage equal to the destroyed monster's ATK.
         if (x.atkDamage) { const hurt = x.user === out.host ? 'hostBoard' : 'guestBoard', c = at.card, n = Math.max(0, (Number((c.setStats || {}).atk ?? c.originalAtk ?? c.atk) || 0) + (Number((c.gained || {}).atk) || 0)); out = { ...out, [hurt]: { ...out[hurt], lifePoints: Math.max(0, (Number(out[hurt].lifePoints) || 0) - n) } }; }

@@ -531,6 +531,15 @@ const OTHERS = [
   [/^an opponent's Xyz Monster declares a direct attack$/i, (m, x) => { const a = x.f.declared; return a && !a.mine && a.direct && a.attacker && !a.attacker.set && /XYZ/i.test(a.attacker.type || '') ? true : null; }],
   // Raging Cloudian: destroyed for being in Defense Position (card.ownDeath, server/src/rules.js).
   [/^a "([^"]+)" monster you control is destroyed by its own effect and sent to the Graveyard$/i, (m, x) => { const l = x.f.left.filter((y) => y.field && y.field.s === 'mine' && y.zone === 'graveyard' && y.side === 'mine' && y.card.ownDeath === x.f.turn && matchesFilter(y.card, { kind: 'monster', named: m[1] })); return l.length ? { cards: l.map((y) => copyKey(y.card)) } : null; }],
+  // Seismic Shockwave: destroyed by its own 3rd Standby Phase (card.ownDeath, later.js).
+  [/^a face-up Dinosaur-Type monster you control is destroyed and sent to the Graveyard$/i, (m, x) => { const l = x.f.left.find((y) => lostMonster(y) && y.destroyed && y.zone === 'graveyard' && y.field.s === 'mine' && !y.field.c.set && y.card.race === 'Dinosaur'); return l ? goneAbout(l) : null; }],
+  [/^this card destroys itself$/i, (m, x) => (x.zone === 'graveyard' && x.f.left.some((y) => y.field && y.zone === 'graveyard' && sameCopy(y.card, x.card) && y.card.ownDeath === x.f.turn) ? true : null)],
+  // Particle Fusion: just gone to the graveyard, after the monster it Summoned (card.particled).
+  [/^you Fusion Summon a monster with this card$/i, (m, x) => {
+    if (x.zone !== 'graveyard' || !x.f.left.some((y) => y.field && y.zone === 'graveyard' && sameCopy(y.card, x.card))) return null;
+    const made = monstersOf(x.f.now.mine).map((y) => y.c).find((c) => c.particled && isIt(x.card, c.particled));
+    return made ? { cards: [copyKey(made)] } : null;
+  }],
   [/^the equipped monster declares an attack$/i, (m, x) => { const to = x.card.equippedTo, a = x.f.declared; return to && a && isIt(to, a.attackerId) ? true : null; }],
   // "when a Level 2 or lower monster you control destroys an opponent's monster by battle ..."
   // Blossom Bombardment: about the monster it destroyed.

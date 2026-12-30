@@ -122,6 +122,9 @@ export const ACTIVATION_RESPONSES = {
   'My Body as a Shield': { kinds: ['spell', 'trap', 'monster'], pay: 1500, destroyMonster: true, judged: 'that would destroy a monster on the field' },
   // Magic Drain: the Spell's player can answer it by discarding a Spell (MAGIC_DRAIN_ANSWER).
   'Magic Drain': { kinds: ['spell'] },
+  'Spell Shield Type-8': { kinds: ['spell'], judged: 'that targets exactly 1 monster on the field' },
+  'Spell Shield Type-8 (send a Spell)': { kinds: ['spell'], discard: 'Spell' },
+  'Spell Vanishing': { kinds: ['spell'], discard: 'any', tribute: { filter: { kind: 'card' }, rows: ['hand'], to: 'graveyard', says: 'discard 1 more card' }, purge: true },
   [MAGIC_DRAIN_ANSWER]: { kinds: ['trap'], from: 'hand', anyTurn: true, negateOnly: true, answersOnly: 'Magic Drain' },
   // Face-up monsters that negate in either turn (theirTurn: only in the opponent's turn;
   // emptyHand: only while you have no cards in your hand).
@@ -384,6 +387,8 @@ export const activationKind = (card) => (/Monster/.test((card && card.type) || '
 // Costs and conditions of entries read from card text (negation-reader.js): another monster to
 // Tribute, the right cards to banish from the graveyard, where the effect was activated.
 const monstersOf = (board) => [1, 2, 3, 4, 5].map((i) => ({ i, c: cardIn((board.m1 || [])[i]) })).filter(({ c }) => exists(c));
+// Spell Shield Type-8's second way: for a Spell from the hand, against any Spell.
+export const TYPE8_SECOND = 'Spell Shield Type-8 (send a Spell)';
 const PILES = ['hand', 'banishedZone'];
 const ownRows = (board, rows) => rows.flatMap((row) => (board[row] || []).map((slot, i) => ({ row, i, c: cardIn(slot) }))).filter(({ row, c }) => (PILES.includes(row) ? !!c : exists(c)));
 export const tributeOptions = (board, entry, self) => (entry && entry.tribute && entry.tribute.rows
@@ -471,6 +476,9 @@ function responsesTo({ board, duel, pending, room }) {
     if (room && lockedOut(room, card)) continue;
     const entry = entryAgainst(activationEntryOf(card, ACTIVATION_RESPONSES), pending) || null;
     if (entry && entry.from) continue;
+    // Spell Vanishing: both cards discarded are from the hand.
+    if (entry && entry.purge && withoutOne(board.hand, card).filter(Boolean).length < 2) continue;
+    if (card.name === 'Spell Shield Type-8' && pending.kind === 'spell' && withoutOne(board.hand, card).some((c) => c && discardFits(c, 'Spell'))) out.push({ key: `st2:${i}:${card.id}`, card, index: i, entry: ACTIVATION_RESPONSES[TYPE8_SECOND], response: TYPE8_SECOND });
     if (entry) {
       if (!entry.kinds.includes(pending.kind)) continue;
       if (entry.onField && pending.zone !== 'monsters') continue;
@@ -614,7 +622,9 @@ export function payResponse({ option, responder, discard, banish, tribute, turn 
       if (most) { r.m1 = [...r.m1]; detach({ board: r, index: most.i, n: entry.detachAny }); }
     }
     if (entry.tribute) {
-      const pick = tributeOptions(r, entry, card).find((o) => isIt(o.card, copyKey(tribute) ?? tribute)) || tributeOptions(r, entry, card)[0];
+      // Spell Vanishing: not the card already chosen as the discard.
+      const open = tributeOptions(r, entry, card).filter((o) => !(entry.purge && discard && sameCopy(o.card, discard)));
+      const pick = open.find((o) => isIt(o.card, copyKey(tribute) ?? tribute)) || open[0];
       if (pick && PILES.includes(pick.row)) {
         // Disarm, Parry, Oh F!sh!: shuffled into the Deck by the server; Burgeoning Whirlflame: sent to the graveyard.
         r[pick.row] = [...r[pick.row]];
@@ -866,6 +876,11 @@ export function applyChainRule(previous, next) {
       continue;
     }
     if (entry.returnsEnd) comeBack.push({ user: link.by, turn: next.duel.turn, at: 'end', kind: 'toHand', ids: [copyKey(target)], source: link.response });
+    // Spell Vanishing: the Spells with its name in that player's hand, and in their Deck (duelDecks.js settleReturns).
+    if (entry.purge) {
+      const b = boards[target.board], same = (c) => c && c.name === target.name && /Spell/.test(c.type || '');
+      boards[target.board] = { ...b, hand: (b.hand || []).filter((c) => !same(c)), graveyard: [...(b.graveyard || []), ...(b.hand || []).filter(same).map(leaving)], returning: [...(b.returning || []), { purge: target.name }] };
+    }
     negatedAt.add(target.at);
     // "..., then you can ...": offered to its player once the Chain is done (triggers.js).
     if (entry.then) followUps.push({ user: link.by, id: link.id, name: link.response, target: target.name, at: link.at, turn: next.duel.turn });

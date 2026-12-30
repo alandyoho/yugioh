@@ -1029,6 +1029,9 @@ export function summonProblems(card, { how, from, boards = [], duel, username, o
     const warrior = boards.flatMap(faceUpCardsOf).find((c) => !sameCopy(c, card) && restrictionsOf(c).neitherPlayerSummons);
     if (warrior) problems.push(`${warrior.name} stops both players Summoning monsters.`);
   }
+  // Tualatin: the Attribute chosen as it was Summoned (card.barsKind), for the other player.
+  const barred = how !== 'set' && card.attribute && faceUpCardsOf(boards[1] || {}).find((c) => c.name === 'Tualatin' && !c.negated && c.barsKind === card.attribute);
+  if (barred) problems.push(`${barred.name} stops you Summoning ${barred.barsKind} monsters.`);
   const noSummon = how !== 'set' && activeLocks(duel, username).find((l) => others(l) && l.kind === 'noSummon');
   if (noSummon) problems.push(`You activated ${noSummon.source} this turn, so you can't Summon other monsters (you can still Set).`);
   if (how === 'special') {

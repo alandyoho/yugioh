@@ -980,7 +980,7 @@ class DraggableDuelingRoomPage extends Component {
                     const until = step.until === "banished" ? { kind: "banished", id: lastPicks[0] && lastPicks[0].card.id } : step.until === "named" ? { kind: "named", name: step.named, user: me } : { kind: "source" }
                     const duelNow = this.state.duel || {}
                     await this.updateDuel({ "duel.blocked": [...(duelNow.blocked || []), ...zones.map(({ board, row, index }) => ({ board, row, index, source: { id: card.id, name: card.name }, until }))] })
-                    done.push(`${zones.map(zoneWords).join(" and ")} can't be used`)
+                    done.push(zones.length > 2 ? `${zones.length} ${zones[0].side === "mine" ? "of your" : "of your opponent's"} zones (${zones.map(z => z.index).join(", ")}) can't be used` : `${zones.map(zoneWords).join(" and ")} can't be used`)
                     continue
                 }
                 // Senet Switch, Alien Infiltrator: to the zone on its left or right.
@@ -3370,8 +3370,8 @@ class DraggableDuelingRoomPage extends Component {
         }
         let tribute = null
         if (entry && entry.tribute) {
-            const opts = tributeOptions(this.state[thisBoard], entry, option.card)
-            const i = opts.length === 1 || entry.tribute.all ? 0 : await this.askChoice(option.card.name, entry.tribute.to ? `${entry.tribute.to === "hand" ? "Return" : entry.tribute.to === "banished" ? "Banish" : entry.tribute.to === "faceDown" ? "Turn face-down" : "Send"} which card?` : "Tribute which monster?", opts.map(o => o.card.name))
+            const opts = tributeOptions(this.state[thisBoard], entry, option.card).filter(o => !(entry.purge && discard && sameCopy(o.card, discard)))
+            const i = opts.length === 1 || entry.tribute.all ? 0 : await this.askChoice(option.card.name, entry.purge ? "Discard which other card?" : entry.tribute.to ? `${entry.tribute.to === "hand" ? "Return" : entry.tribute.to === "banished" ? "Banish" : entry.tribute.to === "faceDown" ? "Turn face-down" : "Send"} which card?` : "Tribute which monster?", opts.map(o => o.card.name))
             if (i == null || i < 0 || !opts[i]) return
             tribute = opts[i].card
         }

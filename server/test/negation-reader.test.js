@@ -37,7 +37,7 @@ test('reading negating cards from their text', () => {
   assert.equal(readActivationResponse(trap('Royal Oppression', 'Either player can pay 800 Life Points to negate the Special Summon of a monster(s).', 'ann', 'Continuous')), null);
   assert.equal(readActivationResponse(trap('Malfunction', 'Negate the activation of a Trap Card and return it to its original position.')), null);
   // A Spell or Trap with another sentence it doesn't read is left to its player.
-  const vanish = trap('Spell Vanishing', 'Discard 2 cards from your hand. Negate the activation of a Spell Card and destroy it.');
+  const vanish = trap('Unlisted Counter', 'Discard 2 cards from your hand. Negate the activation of a Spell Card and destroy it.');
   assert.ok(readActivationResponse(vanish));
   assert.equal(activationEntryOf(vanish, ACTIVATION_RESPONSES), null);
 });
