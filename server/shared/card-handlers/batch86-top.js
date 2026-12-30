@@ -9,7 +9,7 @@ const cost = { cost: true };
 
 export default {
   'Seal of the Ancients': some(['Pay 1000 Life Points', 'Pick up and see all face-down cards'], [
-    spell("Pay 1000 Life Points; look at all face-down cards your opponent controls.", [lp('me', -1000, cost), { do: 'look', setCards: true }])]),
+    spell("Pay 1000 Life Points; look at all face-down cards your opponent controls.", [lp('me', -1000, cost), { do: 'look', setCards: true, setMonsters: true }])]),
   'Cybernetic Zone': some(['Select 1 face-up Machine-Type Fusion Monster', 'When that monster is returned to the field', 'During your next Standby Phase, destroy it'], [
     spell('Banish 1 face-up Machine-Type Fusion Monster you control until the End Phase; when it returns, double its ATK. Destroy it during your next Standby Phase.', [
       move(target('mine', { ...UP, race: 'Machine', frame: 'fusion' }), 'banished'),

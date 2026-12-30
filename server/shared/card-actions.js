@@ -3735,7 +3735,7 @@ function describeFrom(pick) {
   return `from ${whose} ${zones.join(' or ')}`;
 }
 function describeStepOnly(step) {
-  if (step.do === 'look') return step.setCards ? "Look at your opponent's Set Spells and Traps" : "Look at your opponent's hand";
+  if (step.do === 'look') return step.setMonsters ? "Look at your opponent's face-down cards" : step.setCards ? "Look at your opponent's Set Spells and Traps" : "Look at your opponent's hand";
   if (step.pick && step.pick.theirChoice && !step.pick.from.includes('hand')) return `Your opponent ${step.theirTribute ? 'Tributes' : 'sends'} ${step.pick.n || 1} ${step.pick.filter.faceUp ? 'face-up ' : ''}${step.pick.filter.kind === 'monster' ? 'monster' : 'card'} they control${step.theirTribute ? '' : ' to the graveyard'} (their choice)`;
   if (step.pick && step.pick.theirChoice) return `Your opponent discards ${plural(step.pick.n || 1, 'card')} of their choice`;
   if (step.do === 'noAttackWhile') return `${describeWhich(step.pick)} ${describeFrom(step.pick)} can't attack while it's on the field`;
@@ -3914,7 +3914,8 @@ export function unpaidTribute({ mine, theirs, mainDeck = [], extraDeck = [], ste
   for (const step of steps) {
     if (!step.tribute || !step.cost || !step.pick || step.pick.self || step.pick.all) continue;
     const options = candidates({ mine, theirs, mainDeck, extraDeck, step, self, source }).filter((o) => !used.has(o.key));
-    const n = step.pick.n || 1;
+    // "Tribute any number of monsters" (Virus Cannon) needs only one.
+    const n = step.pick.upTo ? 1 : step.pick.n || 1;
     if (options.length < n) return describeStep(step);
     options.slice(0, n).forEach((o) => used.add(o.key));
   }

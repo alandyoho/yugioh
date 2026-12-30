@@ -1,7 +1,7 @@
 // Batch 86: cards that count what was just Tributed or destroyed, and rules for battles around one card.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseActions, candidates, withCount, applyStep } from '../shared/card-actions.js';
+import { parseActions, unpaidTribute, candidates, withCount, applyStep } from '../shared/card-actions.js';
 import { applyRestrictions, attackProblems, attacksAllowed } from '../shared/restrictions.js';
 import { statRuleChange } from '../shared/stat-rules.js';
 import { applyLaterRule, laterEntry } from '../shared/later.js';
@@ -32,6 +32,10 @@ test('Virus Cannon asks for as many Spells as were Tributed', () => {
   const token = card('Sheep', { type: 'Token Monster', frameType: 'token', isToken: true });
   assert.equal(candidates({ mine: board({ m: [card('A'), token] }), theirs: board(), step: tribute }).length, 1);
   assert.equal(count(theirs, board(), [], 2).step.pick.n, 2);
+  // One is enough for "any number"; none isn't.
+  const unpaid = (m) => unpaidTribute({ mine: board({ m }), theirs: board(), steps: [tribute], self: null, source: null });
+  assert.equal(unpaid([card('A')]), null);
+  assert.match(unpaid([]), /Tribute any number/);
 });
 
 test('Absorbing Jar: each player draws for their own Set cards, and nothing can be Set afterwards', () => {

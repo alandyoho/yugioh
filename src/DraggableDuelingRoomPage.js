@@ -1540,9 +1540,9 @@ class DraggableDuelingRoomPage extends Component {
                 }
                 // Fengsheng Mirror: "Look at your opponent's hand": shown to you only.
                 if (step.do === "look" && step.setCards) {
-                    const names = ((theirs && theirs.st) || []).map(slot => slot && slot.card ? slot.card : slot).filter(c => c && c.exists && c.set).map(c => c.name)
-                    await this.askChoice(card.name, names.length ? `Your opponent's Set Spells and Traps: ${names.join(", ")}.` : "Your opponent has no Set Spells or Traps.", ["OK"])
-                    done.push("Look at your opponent's Set Spells and Traps")
+                    const names = [...(step.setMonsters && theirs && theirs.m1 || []), ...((theirs && theirs.st) || [])].map(slot => slot && slot.card ? slot.card : slot).filter(c => c && c.exists && c.set).map(c => c.name)
+                    await this.askChoice(card.name, names.length ? `Your opponent's ${step.setMonsters ? "face-down cards" : "Set Spells and Traps"}: ${names.join(", ")}.` : `Your opponent has no ${step.setMonsters ? "face-down cards" : "Set Spells or Traps"}.`, ["OK"])
+                    done.push(describeStep(step))
                     continue
                 }
                 if (step.do === "look") {
