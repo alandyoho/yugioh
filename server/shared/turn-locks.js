@@ -177,6 +177,8 @@ export function lockProblems(room, user, action) {
     if (action.kind === 'activate' && l.kind === 'name' && card && (l.names || []).includes(card.name)) out.push(`You can't activate cards or effects named "${card.name}" for the rest of this turn${because}.`);
     if (action.kind === 'special' && l.kind === 'noSynchro' && action.from === 'extraDeck' && /Synchro/.test((card && card.type) || '')) out.push(`You can't Synchro Summon this turn${because}.`);
     // Brotherhood of the Fire Fist - Lion Emperor: not the monster it returned, or another with its name.
+    // Single Purchase: only monsters with the name it added.
+    if (['special', 'normal'].includes(action.kind) && l.kind === 'onlySummonNamed' && card && !(l.names || []).includes(card.name)) out.push(`You can only Normal or Special Summon "${(l.names || [])[0]}" for the rest of this turn${because}.`);
     if (['special', 'normal'].includes(action.kind) && l.kind === 'noSummonNamed' && card && (l.names || []).includes(card.name)) out.push(`You can't Normal or Special Summon "${card.name}" for the rest of this turn${because}.`);
     if ((action.kind === 'search' || action.kind === 'draw') && l.kind === 'deckToHand') out.push(`Cards can't be added from the Deck to the hand for the rest of this turn${because}.`);
   }

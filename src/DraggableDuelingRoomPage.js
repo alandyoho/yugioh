@@ -1987,7 +1987,7 @@ class DraggableDuelingRoomPage extends Component {
                 if (step.cost && picks.length) paidPicks = picks
                 if (self && step.pick.self && step.do === "move" && step.to === "field" && r.placed.length) summonedSelf = { ...self, zone: "monsters", side: "mine", index: r.placed[0].index, id: r.placed[0].id }
                 if (step.pick.target && picks.length) lastTargets = picks
-                lastPicks = picks
+                lastPicks = step.addPicks ? [...lastPicks, ...picks] : picks
                 if (!step.keepMoved) lastMoved = r.moved
                 if (r.replaced) replaced.push(...r.replaced)
                 // Fiendish Chain: tie this card to the monster it targets (it leaves with it).

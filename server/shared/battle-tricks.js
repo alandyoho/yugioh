@@ -103,6 +103,7 @@ export function damageStepOptions(room, role) {
     if (f.defense && !foeCard.defensePosition) return;
     if (f.attack && foeCard.defensePosition) return;
     if (f.notAttribute && String(foeCard.attribute || '').toUpperCase() === f.notAttribute) return;
+    if (f.declaredRace && !(selfCard.declaredRaces || []).includes(foeCard.race)) return; // Sword Breaker
     if (me.faceDown ? !selfCard.set : selfCard.set) return;
     if (me.attack && selfCard.defensePosition) return;
     if (me.defense && !selfCard.defensePosition) return;

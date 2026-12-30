@@ -11,7 +11,7 @@ import { ALL_TYPES, ALL_ATTRIBUTES, DECLARED } from './card-actions.js';
 
 // What any step may carry.
 const COMMON = {
-  pick: 'object', cost: 'boolean', ifRoll: 'array', ifKinds: 'number', say: 'string', ifDone: 'boolean', sameTarget: 'boolean',
+  pick: 'object', cost: 'boolean', ifRoll: 'array', ifKinds: 'number', addPicks: 'boolean', say: 'string', ifDone: 'boolean', sameTarget: 'boolean',
   coinWrong: 'boolean', per: 'object', n: 'number|string', kind: 'string',
 };
 
@@ -46,7 +46,7 @@ export const STEPS = {
   },
   drawTheirs: { drawOfSide: 'string', upToHand: 'number' },
   endBattle: {},
-  equipHere: { host: 'boolean' },
+  equipHere: { host: 'boolean', toLast: 'boolean' },
   equipSelf: { fromZones: 'array', union: 'boolean', optional: 'boolean' },
   equipTo: { max1: 'boolean', onLast: 'boolean' },
   excavateTop: { filter: 'object', rest: 'string', to: 'string', takeAll: 'boolean', chooseN: 'boolean', look: 'boolean', perTheirs: 'boolean', askRest: 'boolean' },
@@ -58,7 +58,7 @@ export const STEPS = {
   handTrap: { name: 'string' },
   heroEmerges: {},
   hold: {},
-  keepDeclared: { what: 'string' },
+  keepDeclared: { what: 'string', also: 'boolean' },
   lasting: { text: 'string' },
   later: {
     toMine: 'boolean', gain: 'number', allRace: 'string', allBut: 'string', unlessXyz: 'boolean',
@@ -187,7 +187,7 @@ const PICK = {
   countLast: 'object', belowSelfNow: 'boolean', nonTunersUsed: 'boolean', usedForSelf: 'boolean', killerNow: 'boolean', nMoved: 'boolean', nGap: 'boolean', ritualUsed: 'boolean', defMaxOfSelf: 'boolean',
   nameHasLast: 'boolean', levelOfBattled: 'boolean', countAt: 'object', atkBelowBattled: 'boolean',
   nextMessage: 'boolean', atkTotal: 'number', amongLast: 'boolean', exactTotalLevel: 'number', usedForBattled: 'boolean', equippedMonsters: 'boolean', sameAtk: 'boolean', differentRaces: 'boolean', sameRace: 'boolean',
-  rankOfLast: 'boolean', rankSumOfLast: 'boolean', cardGap: 'boolean',
+  nCounters: 'boolean', killedCount: 'object', levelMaxSumOfLast: 'boolean', rankOfLast: 'boolean', rankSumOfLast: 'boolean', cardGap: 'boolean',
   likeLast: 'boolean', atkHalfOfLast: 'boolean', differentLevels: 'boolean',
   levelOfLast: 'boolean', belowLast: 'boolean', atkBelowLast: 'boolean', defUpToLastAtk: 'boolean', countersOfLast: 'boolean', notLevelOfLast: 'boolean', levelOfMine: 'number', namedInLast: 'string', defPerMoved: 'number', notBattling: 'boolean',
 };
