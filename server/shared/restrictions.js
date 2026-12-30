@@ -751,7 +751,7 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
         notes: [...(result.notes || []), `${by.name} destroys ${gone.set ? 'the face-down monster' : gone.name} before damage calculation.`] };
     }
   }
-  result = simpleBattle(result, attacker, target);
+  result = simpleBattle(result, attacker, target, { attackerBoard, defenderBoard });
   const r = { ...result, notes: [...(result.notes || [])] };
   let a = inPlay(attacker, attackerBoard && { own: attackerBoard, other: defenderBoard, attacking: true });
   const t = target ? inPlay(target, defenderBoard && { own: defenderBoard, other: attackerBoard }) : {};
@@ -767,7 +767,7 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
       r.notes.push(`${card.name} isn't destroyed this once.`);
       return true;
     }
-    if (p && p.battle && (p.turn === true || turn == null || p.turn === turn)) { r.notes.push(`${card.name} can't be destroyed by battle this turn.`); return true; }
+    if (p && p.battle && (p.turn === true || turn == null || p.turn === turn || p.to === turn)) { r.notes.push(`${card.name} can't be destroyed by battle this turn.`); return true; }
     const foe = side === 'target' ? attacker : target;
     if (!card.negated && safeFrom(card, foe)) { r.notes.push(`${card.name} can't be destroyed by battle with ${foe.name}.`); return true; }
     // Dragonecro Nethersoul Dragon: "Monsters cannot be destroyed by battle with this card."
@@ -1210,6 +1210,7 @@ export function attacksAllowed(slot, { always = false, turn = null } = {}) {
   if (!card.negated && MATERIAL_ATTACKS.test(String(card.desc || '')) && (card.materialsUsed || []).length) return card.materialsUsed.length;
   if (card.negated) return 1;
   const text = String(card.desc || '');
+  if (/This card can attack 3 times during each Battle Phase/.test(text)) return 3; // Hydra Viper
   if (/(?:This card can|Can) make a second attack during each Battle Phase/.test(text)) return 2;
   // "can attack all monsters your opponent controls once each": up to one attack on each of them
   // (attackProblems keeps the rest to monsters it hasn't battled this turn).

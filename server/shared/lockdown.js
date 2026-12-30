@@ -32,6 +32,10 @@ export const LOCKS = {
   'Sky Scourge Invicil': { zone: 'm1', negates: ['spells', 'traps'], tributed: { spells: { attribute: 'LIGHT', race: 'Fairy' }, traps: { attribute: 'DARK', race: 'Fiend' } } },
   // "Negate the effects of face-up monsters while your opponent controls them."
   'Destiny HERO - Plasma': { zone: 'm1', negates: 'monsters', side: 'opponent' },
+  // Only the monsters the card names (when).
+  'Alien Mars': { zone: 'm1', negates: 'monsters', when: (c) => !!c.aCounter && Number(c.counters) > 0 && c.name !== 'Alien Mars' },
+  'Brain Golem': { zone: 'm1', negates: 'monsters', when: (c) => c.attribute === 'LIGHT' },
+  'The Resolute Meklord Army': { zone: 'st', negates: 'monsters', side: 'mine', when: (c) => !c.defensePosition && String(c.name).includes('Meklord Army') },
 };
 // The kinds a lock reaches; for Sky Scourge Invicil, by its Tributes (card.tributes).
 const negatesFor = (lock, c) => (lock.tributed ? [].concat(lock.negates).filter((k) => (c.tributes || []).some((t) => t && t.attribute === lock.tributed[k].attribute && t.race === lock.tributed[k].race)) : lock.negates);
@@ -79,7 +83,7 @@ export function activeLocks(room) {
 export function lockOn(locks, card, row, board) {
   const kind = kindOf(card, row);
   if (!kind) return null;
-  const l = locks.find((x) => reaches(x, kind) && !sameCopy(x, card) && !(x.subs && !x.subs.includes(card.race)) && !(x.exceptTribute && card.tributeSummoned) && !(x.synchro && !/Synchro/i.test(card.type || '')) && !(x.side === 'opponent' && (!board || x.board === board)));
+  const l = locks.find((x) => reaches(x, kind) && !sameCopy(x, card) && !(x.subs && !x.subs.includes(card.race)) && !(x.exceptTribute && card.tributeSummoned) && !(x.synchro && !/Synchro/i.test(card.type || '')) && !(x.side === 'opponent' && (!board || x.board === board)) && !(x.side === 'mine' && x.board !== board) && !(x.when && !x.when(card)));
   return l ? l.name : null;
 }
 
@@ -115,8 +119,32 @@ export function lockedOut(room, card) {
 
 // Sets card.negated for every face-up card a lock reaches, and clears the ones whose lock is
 // gone (and "until the end of this turn" negations from an earlier turn).
-export function applyLocks(next) {
-  if (!next || !next.duel) return next;
+// Rainbow Veil, ZW - Unicorn Spear, Gravity Blaster (on the equipped monster) and Koa'ki Meiru Powerhand:
+// a monster that battles theirs has its effects negated for that Battle Phase (card.quietBattle: { turn, by }).
+const QUIET_EQUIPS = ['Rainbow Veil', 'ZW - Unicorn Spear', 'Gravity Blaster'];
+export const quietedBy = (card, duel) => (card && card.quietBattle && duel && duel.phase === 'battle' && card.quietBattle.turn === duel.turn ? card.quietBattle.by : null);
+export function markQuieted(room) {
+  const pa = room.duel.pendingAttack;
+  if (!pa || room.duel.phase !== 'battle' || pa.targetId == null) return room;
+  const at = (mark) => { for (const board of BOARDS) for (const i of SLOTS) { const c = cardIn(((room[board] || {}).m1 || [])[i]); if (exists(c) && isIt(c, mark)) return { board, i, c }; } return null; };
+  const pair = [at(pa.attackerUid || pa.attackerId), at(pa.targetUid || pa.targetId)];
+  if (!pair[0] || !pair[1] || pair[0].board === pair[1].board) return room;
+  const equips = BOARDS.flatMap((b) => ((room[b] || {}).st || []).map(cardIn)).filter((c) => exists(c) && !c.set && !c.negated && c.equippedTo && QUIET_EQUIPS.includes(c.name));
+  let out = room;
+  for (const [x, y] of [pair, [pair[1], pair[0]]]) {
+    if (y.c.set || quietedBy(y.c, room.duel)) continue;
+    const equip = !x.c.set && equips.find((e) => sameCopy(e.equippedTo, x.c));
+    const own = !x.c.set && !x.c.negated && x.c.name === "Koa'ki Meiru Powerhand" && ['LIGHT', 'DARK'].includes(y.c.attribute);
+    if (!equip && !own) continue;
+    const m1 = [...out[y.board].m1];
+    m1[y.i] = { ...cardIn(m1[y.i]), quietBattle: { turn: room.duel.turn, by: equip ? equip.name : x.c.name } };
+    out = { ...out, [y.board]: { ...out[y.board], m1 } };
+  }
+  return out;
+}
+export function applyLocks(room) {
+  if (!room || !room.duel) return room;
+  const next = markQuieted(room);
   const turn = next.duel.turn;
   const locks = activeLocks(next);
   let out = next;
@@ -129,10 +157,11 @@ export function applyLocks(next) {
         const c = cardIn(slot);
         if (!exists(c)) return slot;
         let negated = c.negated;
+        const quiet = quietedBy(c, next.duel);
         if (typeof negated === 'number' && negated < turn) negated = undefined;
-        if (typeof negated === 'string' && !locks.some((l) => l.name === negated)) negated = undefined;
+        if (typeof negated === 'string' && negated !== quiet && !locks.some((l) => l.name === negated)) negated = undefined;
         if (!c.set) {
-          const by = lockOn(locks, c, row, board);
+          const by = lockOn(locks, c, row, board) || quiet;
           if (by && (!negated || typeof negated === 'string')) negated = by;
           else if (!by && typeof negated === 'string') negated = undefined;
         }

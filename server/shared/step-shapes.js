@@ -78,7 +78,7 @@ export const STEPS = {
     half: 'boolean', needsPick: 'boolean', lostAtk: 'number', ifLastIs: 'object', keep: 'number',
     gainSelf: 'boolean', ofSelf: 'boolean', levelTimes: 'number', atkDiffOfLast: 'number',
     highestOfLast: 'number', higherOfLast: 'number', battleGap: 'number', become: 'number', ofDamage: 'number',
-    countersLeft: 'number', coinRight: 'boolean', ifTributed: 'object', ofAll: 'boolean', times: 'number',
+    countersLeft: 'number', countersOfLast: 'number', coinRight: 'boolean', ifTributed: 'object', ofAll: 'boolean', times: 'number',
     chainTimes: 'number', perLast: 'object', sumLevels: 'number', ofEquipped: 'boolean',
   },
   magicHats: {},
@@ -110,7 +110,7 @@ export const STEPS = {
   peekHand: { ifLastIs: 'object' },
   placeSpell: { set: 'boolean', crystal: 'boolean' },
   position: { to: 'string', noFlip: 'boolean', zero: 'object' },
-  protect: { battle: 'boolean', effects: 'boolean' },
+  protect: { battle: 'boolean', effects: 'boolean', untilNext: 'boolean' },
   redirectAttack: { direct: 'boolean', self: 'boolean' },
   reequip: { to: 'string', side: 'string', filter: 'object' },
   turnPlayer: { steps: 'array' },
@@ -139,6 +139,7 @@ export const STEPS = {
   swapAttacker: {},
   swapControl: { withLast: 'boolean', noPosition: 'boolean' },
   synchroNow: {},
+  xyzNow: { filter: 'object', using: 'string' },
   takeCard: { set: 'object' },
   theirChoiceOf: {},
   theirGuess: {},
@@ -186,6 +187,7 @@ const PICK = {
   levelOfLast: 'boolean', belowLast: 'boolean', defUpToLastAtk: 'boolean', countersOfLast: 'boolean', notLevelOfLast: 'boolean', levelOfMine: 'number', namedInLast: 'string', defPerMoved: 'number', notBattling: 'boolean',
 };
 const FILTER = {
+  summonedByNamed: 'string',
   tributeSummoned: 'boolean',
   atkMax: 'number', kind: 'string', named: 'string', race: 'string', attribute: 'string', faceUp: 'boolean',
   levelMax: 'number', names: 'array', frame: 'string', except: 'string', levelMin: 'number',

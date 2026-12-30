@@ -166,6 +166,16 @@ export function findSummonResponses({ board, duel, pending, room }) {
 
 // The server rule: opens a window after a Summon when the other player could respond, and
 // closes a stale one (the turn moved on, or the monsters are gone).
+// Kogarashi the Wanderer, Noble Knight Eachtar (used as material) and Evo-Karma: the other player can't
+// respond to that Summon.
+const quietSummon = (next, s) => {
+  const c = cardIn(((next[s.board] || {}).m1 || [])[s.index]);
+  if (!exists(c) || s.how !== 'special') return false;
+  const mats = [...(c.materialsUsed || []), ...(c.xyzMaterials || [])].filter(Boolean).map((m) => m.name);
+  if (/synchro/i.test(c.type || '') && mats.includes('Blackwing - Kogarashi the Wanderer')) return true;
+  if (/synchro|xyz/i.test(c.type || '') && String(c.name).includes('Noble Knight') && mats.includes('Noble Knight Eachtar')) return true;
+  return !!(c.summonedBy && String(c.summonedBy.name || '').includes('Evoltile')) && ((next[s.board] || {}).st || []).map(cardIn).some((x) => exists(x) && !x.set && !x.negated && x.name === 'Evo-Karma');
+};
 export function applySummonWindow(previous, next) {
   if (!next || !next.duel) return next;
   const duel = next.duel;
@@ -179,7 +189,7 @@ export function applySummonWindow(previous, next) {
   if ((Array.isArray(ev) ? ev : [ev]).some((e) => e && e.kind === 'undo')) return next;
   // The Egyptian Gods: "This card's Normal Summon cannot be negated. When Normal Summoned, (other)
   // cards and effects cannot be activated." No window opens for them.
-  const summons = summonsIn(previous, next).filter((s) => !(s.how === 'normal' && GOD_SUMMON.test(String((cardIn(((next[s.board] || {}).m1 || [])[s.index]) || {}).desc || ''))));
+  const summons = summonsIn(previous, next).filter((s) => !(s.how === 'normal' && GOD_SUMMON.test(String((cardIn(((next[s.board] || {}).m1 || [])[s.index]) || {}).desc || ''))) && !quietSummon(next, s));
   if (!summons.length) return next;
   const board = summons[0].board;
   const mine = summons.filter((s) => s.board === board);

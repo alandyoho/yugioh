@@ -856,6 +856,11 @@ export function applyDependsRule(previous, next) {
       const attacker = BOARDS.map((b) => ((out[b] && out[b].m1) || []).map(cardIn).find((c) => isIt(c, pa2.attackerUid || pa2.attackerId))).find(Boolean);
       if (isFaceUp(attacker) && ((!attacker.negated && ATTACK_LOCK.test(attacker.desc || '')) || attackLockOf(attacker, ...(pa2.by === out.host ? [out.hostBoard, out.guestBoard] : [out.guestBoard, out.hostBoard])))) out = { ...out, duel: { ...out.duel, pendingAttack: { ...pa2, lockSpellTraps: true } } };
     }
+    const paT = out.duel.pendingAttack;
+    if (paT && paT.attackerId != null && !paT.lockTraps) {
+      const attacker = BOARDS.map((b) => ((out[b] && out[b].m1) || []).map(cardIn).find((c) => isIt(c, paT.attackerUid || paT.attackerId))).find(Boolean);
+      if (isFaceUp(attacker) && /synchro/i.test(attacker.type || '') && (attacker.materialsUsed || []).some((m) => m && m.name === 'Torapart')) out = { ...out, duel: { ...out.duel, pendingAttack: { ...paT, lockTraps: true } } };
+    }
     const pa3 = out.duel.pendingAttack;
     if (pa3 && pa3.attackerId != null && !pa3.lockAllFor) {
       for (const [id, board] of BOARDS.flatMap((b) => [[pa3.attackerUid || pa3.attackerId, b], [pa3.targetUid || pa3.targetId, b]])) {

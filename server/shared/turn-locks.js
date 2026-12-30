@@ -150,6 +150,8 @@ export function lockProblems(room, user, action) {
   if (action.kind === 'activate' && pa && pa.lockSpellTraps && pa.by !== user && card && /Spell|Trap/.test(card.type || '') && !/Monster/.test(card.type || '')) {
     out.push(`${pa.attackerName || 'The attacking monster'} is attacking: you can't activate Spell or Trap Cards until the end of the Damage Step.`);
   }
+  // A Synchro Monster made with Torapart attacking (pendingAttack.lockTraps).
+  if (action.kind === 'activate' && pa && pa.lockTraps && !pa.lockSpellTraps && pa.by !== user && card && /Trap/.test(card.type || '')) out.push(`${pa.attackerName || 'The attacking monster'} is attacking: you can't activate Trap Cards until the end of the Damage Step.`);
   if (action.kind === 'activate' && pa && pa.lockAllFor && pa.lockAllFor === user) out.push(`${pa.lockAllBy} is battling: you can't activate cards or effects until the end of the Damage Step.`);
   // Arcana Force VI - The Lovers, tails: "You cannot Tribute Summon "Arcana Force" monsters".
   if (action.kind === 'normal' && card && Number(card.level) >= 5 && String(card.name).includes('Arcana Force')

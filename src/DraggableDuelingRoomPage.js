@@ -1118,6 +1118,25 @@ class DraggableDuelingRoomPage extends Component {
                     done.push(`Synchro Summon ${chosen.name} using this card`)
                     continue
                 }
+                // "Immediately after this effect resolves, Xyz Summon ... using those 2 monsters only".
+                if (step.do === "xyzNow") {
+                    const row = (mine.m1 || []).map((z, index) => ({ card: z && z.card ? z.card : z, index })).filter(o => o.index && o.card && o.card.exists && !o.card.set)
+                    const pool = step.using ? row.filter(o => matchesFilter(o.card, { named: step.using })) : row.filter(o => lastPicks.some(p => p.card && copyKey(p.card) === copyKey(o.card)))
+                    const materialsFor = (c) => {
+                        const need = xyzRequirement(c)
+                        const fit = pool.filter(o => !materialProblem(o.card, need))
+                        return step.using ? (fit.length >= need.min ? fit : null) : fit.length === pool.length && pool.length >= need.min && (!need.max || pool.length <= need.max) ? fit : null
+                    }
+                    const options = (this.state.extraDeck || []).map((c, index) => ({ key: `mine:extraDeck:${c.id}:${index}`, card: c, side: "mine", zone: "extraDeck", index })).filter(o => isXyzMonster(o.card) && matchesFilter(o.card, step.filter || {}) && materialsFor(o.card))
+                    if (!options.length) { await this.askChoice(card.name, "You have no Xyz Monster you can Xyz Summon with them.", ["OK"]); continue }
+                    const keys = await this.pickCards({ title: card.name, question: "Xyz Summon which monster?", options, n: 1, upTo: true })
+                    if (!keys || !keys.length) continue
+                    const chosen = options.find(o => keys.includes(o.key)).card
+                    const used = materialsFor(chosen)
+                    this.setState({ xyzSummon: { card: chosen, anchor: used[0].index, chosen: step.using ? [used[0].index] : used.map(o => o.index), requirement: xyzRequirement(chosen), source: { from: "extraDeck" }, only: used.map(o => o.index), fixed: !step.using } })
+                    done.push(describeStep(step))
+                    continue
+                }
                 // Painful Choice, Power Tool Dragon: cards of your Deck shown; one of them (your opponent's
                 // choice, or at random) goes to your hand, the rest to the graveyard or back into the Deck.
                 if (step.do === "revealPick") {
@@ -3319,16 +3338,28 @@ class DraggableDuelingRoomPage extends Component {
         const paid = {}
         if (costs.length) {
             const others = [1, 2, 3, 4, 5].map(i => ({ index: i, card: (z => (z && z.card ? z.card : z))(this.state[thisBoard].m1[i]) })).filter(x => x.card && x.card.exists && x.index !== battle.attackerIndex)
-            const problem = attackCostProblem(costs, { lifePoints: this.state[thisBoard].lifePoints, deckCount: (this.state.mainDeck || []).length, others: others.length })
+            const spellTraps = [1, 2, 3, 4, 5, 6].map(i => ({ index: i, card: (z => (z && z.card ? z.card : z))((this.state[thisBoard].st || [])[i]) })).filter(x => x.card && x.card.exists)
+            const race = attackCostTotal(costs).race
+            const tributes = others.filter(x => !race || (!x.card.set && x.card.race === race))
+            const problem = attackCostProblem(costs, { lifePoints: this.state[thisBoard].lifePoints, deckCount: (this.state.mainDeck || []).length, others: tributes.length, cards: others.length + spellTraps.length })
             if (problem) return Alert.alert("Can't attack", problem)
             if ((await this.askChoice("Pay to attack?", `To declare this attack, ${attackCostWords(costs)}.`, ["Pay and Attack"])) !== 0) return
             const total = attackCostTotal(costs)
             if (total.tribute) {
-                const options = others.map(x => ({ key: `mine:monsters:${x.index}`, card: x.card, side: "mine", zone: "monsters", index: x.index }))
+                const options = tributes.map(x => ({ key: `mine:monsters:${x.index}`, card: x.card, side: "mine", zone: "monsters", index: x.index }))
                 const keys = await this.pickCards({ title: attacker.name, question: "Tribute 1 monster to attack:", options, n: 1, upTo: false })
                 if (!keys || !keys.length) return
                 const mine = this.state[thisBoard], theirs = this.state[thatBoard]
                 const r = applyStep({ mine, theirs, step: { do: "move", pick: { from: ["monsters"], side: "mine", filter: {}, n: 1 }, to: "graveyard", cost: true, tribute: true }, picks: options.filter(o => keys.includes(o.key)), me, opponent: this.props.user.username === this.state.host ? this.state.opponent : this.state.host, turn: duel && duel.turn })
+                await this.writeBoards(r.mine, r.theirs, { mine, theirs })
+            }
+            // Mist Valley Falcon: a card you control goes back to the hand.
+            if (total.bounce) {
+                const options = [...others.map(x => ({ ...x, zone: "monsters" })), ...spellTraps.map(x => ({ ...x, zone: "spelltraps" }))].map(x => ({ key: `mine:${x.zone}:${x.index}`, card: x.card, side: "mine", zone: x.zone, index: x.index }))
+                const keys = await this.pickCards({ title: attacker.name, question: "Return 1 card you control to the hand to attack:", options, n: 1, upTo: false })
+                if (!keys || !keys.length) return
+                const mine = this.state[thisBoard], theirs = this.state[thatBoard]
+                const r = applyStep({ mine, theirs, step: { do: "move", pick: { from: ["monsters", "spelltraps"], side: "mine", filter: {}, n: 1 }, to: "hand", cost: true }, picks: options.filter(o => keys.includes(o.key)), me, opponent: this.props.user.username === this.state.host ? this.state.opponent : this.state.host, turn: duel && duel.turn, boardNames: { mine: thisBoard, theirs: thatBoard } })
                 await this.writeBoards(r.mine, r.theirs, { mine, theirs })
             }
             if (total.mill) await this.deckOp("mill", { count: total.mill }).catch(() => { })
@@ -4338,6 +4369,8 @@ class DraggableDuelingRoomPage extends Component {
     toggleXyzMaterial = async (index) => {
         const { xyzSummon } = this.state
         if (!xyzSummon || index === xyzSummon.anchor) return
+        // Advanced Heraldry Art: only the monsters the effect says.
+        if (xyzSummon.only && (xyzSummon.fixed || !xyzSummon.only.includes(index))) return
         // The Xyz Monster being moved can't be its own material.
         if (xyzSummon.source && xyzSummon.source.from === "m1" && xyzSummon.source.index === index) return
         if (xyzSummon.chosen.includes(index)) {

@@ -418,7 +418,9 @@ export function findTriggers(before, after, { me, board }) {
     if (target && !(stillThere && sameCopy(stillThere, target)) && toGraveyard && isIt(attacker, attack.attackerId)) {
       // Red-Eyes Zombie Dragon: only for a monster of its Type (effect.battledRace).
       add(attacker, 'battleKill', { zone: 'monsters', index: attack.attackerIndex, battled: locate(after, attack.targetId, board, other) }, `destroyed ${target.name} by battle`,
-        (e) => !e.battledRace || String(target.race || '').toLowerCase() === e.battledRace.toLowerCase());
+        (e) => (!e.battledRace || String(target.race || '').toLowerCase() === e.battledRace.toLowerCase())
+          // Brain Golem: a LIGHT monster; Alien Hunter: one with an A-Counter.
+          && (!e.battledAttribute || target.attribute === e.battledAttribute) && (!e.battledACounter || (!!target.aCounter && Number(target.counters) > 0)));
     }
   }
   // Armory Arm: "If that target destroys a monster by battle and sends it to the Graveyard": your card
@@ -480,6 +482,7 @@ export function findTriggers(before, after, { me, board }) {
         (e) => (!e.attacked || id === finished.targetId) && (!e.attacker || id === finished.attackerId) && (!e.races || e.races.some((r) => r.toLowerCase() === race))
           && (!e.defense || (at.zone === 'monsters' && !!card.defensePosition)) && (!e.foeEffect || (foe && /Effect/.test(foe.type || '')))
           && (!e.survived || (battled && battled.zone === 'monsters'))
+          && (!e.lost || at.zone === 'graveyard') // Ally Salvo: destroyed by that battle
           // Marshmallon: it was face-down when it was attacked.
           && (!e.wasFaceDown || (was.m1 || []).some((s) => on(s) && sameCopy(on(s), card) && on(s).set))
           && (!e.foeHasLevel || (foe && Number(foe.level) > 0 && !/xyz|link/i.test(foe.frameType || foe.type || '')))
