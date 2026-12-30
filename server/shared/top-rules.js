@@ -15,6 +15,7 @@ import { countersOf, withCounters } from './counters.js';
 import { sameCopy, uidOf, copyKey, isIt, hasIt, sameAttack } from './copies.js';
 import { simpleTwice } from './simple-rules.js';
 import { vacant } from './blocked-zones.js';
+import { WOLVES } from './restrictions.js';
 import { newDraw } from './drew.js';
 import { laterTurn } from './later.js';
 import { shieldFor } from './shields.js';
@@ -42,6 +43,7 @@ const slotId = (room, board, row, index) => { const c = on(((room[board] || {})[
 const upNamed = (room, name) => BOARDS.flatMap((b) => fieldOf(room, b)).filter(({ c }) => up(c) && (name instanceof RegExp ? name.test(c.desc || '') : c.name === name));
 // A face-up card with this name, or treated as it ("Umi").
 const anyUp = (room, name) => BOARDS.some((b) => fieldOf(room, b).some(({ c }) => !c.set && matchesFilter(c, { names: [name] })));
+const duel0 = (room) => (room && room.duel) || {};
 const damage = (room, board, n) => ({ ...room, [board]: { ...room[board], lifePoints: Math.max(0, lp(room[board]) - n) } });
 const heal = (room, board, n) => ({ ...room, [board]: { ...room[board], lifePoints: lp(room[board]) + n } });
 const setSlot = (room, board, row, index, value) => { const list = [...room[board][row]]; list[index] = value; return { ...room, [board]: { ...room[board], [row]: list } }; };
@@ -64,6 +66,10 @@ export const nextSpiritMessage = (board) => SPIRIT_MESSAGES.find((n) => !((board
 const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'Left Arm of the Forbidden One', 'Right Leg of the Forbidden One', 'Left Leg of the Forbidden One'];
 // The sentences each of these cards' rules stand for.
 const COVERS = {
+  'Simorgh, Bird of Ancestry': [/^This card is treated as a Normal Monster while in your hand/i],
+  'Brainwashing Beam': [/^During each of your End Phases, remove 1 A-Counter/i, /^If all A-Counters are removed from that monster/i],
+  'Armor Ninjitsu Art of Freezing': [/^While this card is face-up on the field and you control a "Ninja" monster/i],
+  'Pole Position': [/^The face-up monster(?:\(s\))? with the highest ATK/i, /^When "Pole Position" is removed from the field/i],
   'Dora of Fate': [/^When you Normal Summon a monster that is 1 Level lower/i],
   'Secret Sanctuary of the Spellcasters': [/^When a monster(?:\(s\))? .*is Normal or Special Summoned to your opponent's side/i, /^(?:\(This applies[^)]*\) )?If you do not control any Spellcaster-Type monsters, destroy this card/i],
   'Miracle Flipper': [/^If you control a "Miracle Flipper", you cannot Summon this card/i],
@@ -292,6 +298,8 @@ export function topLockProblems(room, user, action) {
   const board = boardOf(room, user);
   if (!room || !board || !card) return out;
   const onField = !!card.exists;
+  if (action.kind === 'special' && (duel0(room).locks || []).some((l) => l && l.kind === 'grisaille' && l.turn === room.duel.turn) && !onField && /synchro|xyz/i.test(`${card.frameType || ''} ${card.type || ''}`)) out.push("Grisaille Prison: neither player can Synchro or Xyz Summon.");
+  if (card.name === 'Lone Wolf' && action.kind === 'activate') { const own = fieldOf(room, board).filter((x) => x.row === 'm1'); if (own.length !== 1 || own[0].c.set || !WOLVES.includes(own[0].c.name)) out.push('Lone Wolf: your only monster must be "Chu-Ske the Mouse Fighter", "Monk Fighter" or "Master Monk".'); }
   // Secret Sanctuary of the Spellcasters.
   if (action.kind === 'activate' && onField && card.sanctuaryTurn != null && card.sanctuaryTurn === room.duel.turn) out.push(`Secret Sanctuary of the Spellcasters: ${card.name} can't activate its effects this turn.`);
   if (card.name === 'Miracle Flipper' && !onField && ['normal', 'special', 'summon', 'normalSummon', 'specialSummon'].includes(action.kind) && fieldOf(room, board).some((x) => !x.c.set && x.c.name === card.name)) out.push('You already control a "Miracle Flipper", so you can\'t Summon another.');
@@ -581,6 +589,9 @@ function simpleAfterBattle(previous, next, battle, say) {
         if (now) out = setSlot(out, now.board, now.row, now.index, { ...now.c, ribbonTurn: turn });
         else for (const b of BOARDS) out = { ...out, [b]: { ...out[b], graveyard: (out[b].graveyard || []).map((c) => (c && sameCopy(c, w.c) ? { ...c, ribbonTurn: turn } : c)) } };
       }
+      // Sinister Seeds: the damage its player took from that battle.
+      const hurt = Number(previous[lost.board].lifePoints) - Number(next[lost.board].lifePoints);
+      if (hurt >= 500 && fieldOf(previous, lost.board).some((x) => x.c.name === 'Sinister Seeds') && !lost.c.set && !lost.c.defensePosition) change({ seedLoss: { turn, n: hurt } });
       if (lost.c.name === 'Miracle Flipper' && !lost.c.negated) change({ flipperTurn: turn });
       if (was.c.race === 'Psychic' && up(was.c) && !lost.c.isToken && lost.board !== was.board && upNamed(out, 'Storm Caller').some((x) => x.board === one.board && !x.c.negated && !sameCopy(x.c, was.c))) {
         const moved = out[home].graveyard.find((c) => c && sameCopy(c, lost.c));
@@ -1500,6 +1511,41 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
     if (x.c.negated || all(out).some((y) => sameCopy(y.c, x.c))) continue;
     out = damage(out, x.board, 3000);
     say(`Destructive Draw left the field: ${userOf(out, x.board)} takes 3000 damage.`);
+  }
+  // Pole Position, gone: the highest ATK on the field is destroyed.
+  for (const x of upNamed(previous, 'Pole Position')) {
+    if (x.c.negated || all(out).some((y) => sameCopy(y.c, x.c))) continue;
+    const ups = BOARDS.flatMap((b) => fieldOf(out, b)).filter((y) => y.row === 'm1' && !y.c.set), top = Math.max(...ups.map((y) => Number(y.c.atk) || 0));
+    for (const y of ups.filter((z) => (Number(z.c.atk) || 0) === top)) {
+      if (shieldFor(y.c, { cause: 'effect', zone: 'monsters', own: out[y.board], other: out[other(y.board)], turn, by: x.c })) continue;
+      out = toGrave(out, y, { destroyed: true });
+      say(`Pole Position left the field: ${y.c.name} was destroyed.`);
+    }
+  }
+  // Brainwashing Beam: 1 A-Counter goes in each of its player's End Phases; without any, or without the monster, it's destroyed.
+  for (const x of upNamed(out, 'Brainwashing Beam')) {
+    let held = fieldOf(out, x.board).find((y) => y.row === 'm1' && y.c.controlWhile != null && isIt(x.c, y.c.controlWhile));
+    if (!held) { if (x.c.beamHeld) { out = toGrave(out, x, { destroyed: true }); say('Brainwashing Beam was destroyed: its monster is gone.'); } continue; }
+    if (!x.c.beamHeld) out = setSlot(out, x.board, x.row, x.index, { ...x.c, beamHeld: true });
+    if (duel.phase === 'end' && was.phase !== 'end' && duel.turnPlayer === userOf(out, x.board) && Number(held.c.counters) > 0) {
+      held = { ...held, c: { ...held.c, counters: Number(held.c.counters) - 1 } };
+      out = setSlot(out, held.board, 'm1', held.index, held.c);
+      say(`Brainwashing Beam: 1 A-Counter was removed from ${held.c.name}.`);
+    }
+    if (Number(held.c.counters) > 0) continue;
+    const trap = fieldOf(out, x.board).find((y) => sameCopy(y.c, x.c)), foe = other(x.board), free = [1, 2, 3, 4, 5].find((i) => vacant(out[foe].m1[i]));
+    if (trap) out = toGrave(out, trap, { destroyed: true });
+    if (free) { const { controlTaken, controlUntil, controlBy, controlWhile, ...rest } = held.c; out = setSlot(setSlot(out, held.board, 'm1', held.index, empty()), foe, 'm1', free, rest); }
+    say(`Brainwashing Beam was destroyed: ${held.c.name} has no A-Counters.`);
+  }
+  // Armor Ninjitsu Art of Freezing, with a "Ninja"; Stand-Off: no change of battle position.
+  for (const board of BOARDS) {
+    const foe = other(board), cold = upNamed(out, 'Armor Ninjitsu Art of Freezing').some((x) => x.board === foe && !x.c.negated) && fieldOf(out, foe).some((x) => x.row === 'm1' && !x.c.set && String(x.c.name || '').includes('Ninja'));
+    for (const x of fieldOf(out, board).filter((y) => y.row === 'm1')) {
+      const held = cold || (x.c.standoff && !x.c.defensePosition);
+      if (held && x.c.noPositionTurn !== turn) out = setSlot(out, board, 'm1', x.index, { ...x.c, noPositionTurn: turn, frozenBy: true });
+      if (!held && x.c.frozenBy) out = setSlot(out, board, 'm1', x.index, { ...x.c, noPositionTurn: null, frozenBy: undefined });
+    }
   }
   // Zeta Reticulant, in the graveyard: an "Eva Token" each time monsters the other player controls are banished.
   for (const board of BOARDS) {

@@ -122,6 +122,8 @@ const READERS = [
   // Spiral Spear Strike.
   [/^If ((?:"[^"]+"(?:, or |, | or )?)+) you control attacks a Defense Position monster, inflict piercing battle damage to your opponent$/i, (m) => ({ kind: 'piercing', filter: { names: [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]) }, who: 'own', words: m[1] })],
   // Geartown: "Both players can Normal Summon "Ancient Gear" monsters for 1 less Tribute."
+  // Simorgh, Bird of Ancestry.
+  [/^Both players Tribute Summon (WIND) monsters with 1 less Tribute than required$/i, (m) => ({ kind: 'fewerTributes', filter: { attribute: m[1] }, n: 1, who: 'both' })],
   // Hazy Pillar: only its controller.
   [/^You can Normal Summon "([^"]+)" monsters for (\d) less Tribute$/i, (m) => ({ kind: 'fewerTributes', filter: { named: m[1] }, n: Number(m[2]), who: 'own' })],
   [/^Both players can Normal Summon "([^"]+)" monsters for (\d) less Tribute$/i, (m) => ({ kind: 'fewerTributes', filter: { named: m[1] }, n: Number(m[2]), who: 'both' })],
