@@ -653,7 +653,7 @@ export function applyEndPhaseRule(previous, next) {
       for (const board of BOARDS) ((out[board] && out[board].m1) || []).forEach((slot, i) => {
         const card = cardIn(slot);
         if (!card || !card.exists || card.set || /Token/.test(card.type || '')) return;
-        const down = { ...card, set: true, defensePosition: true, setTurn: ending.turn };
+        const down = { ...card, set: true, defensePosition: true, setTurn: ending.turn, ...(card.geminiActive ? { geminiActive: false } : {}) };
         setZone(board, i, slot.card ? { ...slot, card: down } : down);
         turned++;
       });

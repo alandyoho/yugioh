@@ -145,7 +145,7 @@ export function applyLaterRule(previous, next) {
       } else if (x.kind === 'faceDown' && at.pile === 'm1' && !at.card.set) {
         // Unleash Your Power!: Set during the End Phase.
         const m1 = [...out[at.board].m1];
-        m1[at.index] = { ...at.card, set: true, defensePosition: true, setTurn: turn };
+        m1[at.index] = { ...at.card, set: true, defensePosition: true, setTurn: turn, ...(at.card.geminiActive ? { geminiActive: false } : {}) };
         out = { ...out, [at.board]: { ...out[at.board], m1 } };
         lines.push(`${x.source}: ${at.card.name} was Set.`);
       } else if (x.kind === 'faceUp' && at.pile === 'm1') {
