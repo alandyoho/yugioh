@@ -68,6 +68,7 @@ const HOST = {
   'Noble Arms of Destiny': times(1),
   'Dragon Shield': both,
   'Molting Escape': (c, x) => battle(x) && times(1)(c, x) && { after: { atk: 300, def: 0 } },
+  'Intrigue Shield': (c, x) => battle(x) && !c.defensePosition && times(1)(c, x),
   'Rocket Pilder': (c, x) => battle(x) && !!x.attacking,
   'Heart of Clear Water': (c, x) => battle(x) || !!x.targeted,
   'Amazoness Heirloom': (c, x) => battle(x) && times(1)(c, x),

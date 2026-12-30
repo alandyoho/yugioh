@@ -267,7 +267,7 @@ const WORDINGS = [
 // (whose name includes named) · { tuner } a face-up Tuner · { noMaterial } this card has no Xyz
 // Material · { defense } this card is in face-up Defense Position · { anyMonster } you control a
 // monster · { fieldHas } that card is face-up on the field · { youControl } you control that card
-// face-up · { opponentNoToons } your opponent controls no face-up Toon monster · { not: condition }.
+// face-up · { foeNoST } your opponent's Spell & Trap Zone is empty · { opponentNoToons } your opponent controls no face-up Toon monster · { not: condition }.
 const CONDITIONS = [
   // Cactus Bouncer: on either side.
   [/^While another ([A-Z][a-z]+)(?:-Type)? monster is on the field, /, (m) => ({ raceElsewhere: m[1] })],
@@ -301,6 +301,8 @@ const CONDITIONS = [
 const SPECIAL = [
   // Number 54: Lion Heart.
   [/^This face-up Attack Position card cannot be destroyed by battle$/i, 'indestructibleByBattle', () => ({ attack: true })],
+  // Sonic Shooter.
+  [/^If there are no cards in your opponent's Spell & Trap Zone, this card can attack your opponent directly$/i, 'canAttackDirectly', () => ({ foeNoST: true })],
   [/^Can attack your opponent directly, unless they control a Toon monster, in which case this card must target a Toon monster for its attacks$/i, 'canAttackDirectly', () => ({ opponentNoToons: true })],
   [/^While "([^"]+)" is on the field, this card is unaffected by Spell effects and cannot be targeted for attacks, but does not prevent your opponent from attacking you directly$/i, 'cannotBeAttacked', (m) => ({ fieldHas: m[1] })],
   [/^While "([^"]+)" is on the field, this card is unaffected by Spell effects and cannot be targeted for attacks, but does not prevent your opponent from attacking you directly$/i, 'unaffectedBy', (m) => ({ fieldHas: m[1] }), ['spell']],
@@ -354,6 +356,7 @@ function conditionText(when) {
   if (when.fieldHas) return `while "${when.fieldHas}" is on the field`;
   if (when.youControl) return `while you control "${when.youControl}"`;
   if (when.opponentNoToons) return 'while your opponent controls no Toon monster';
+  if (when.foeNoST) return 'while your opponent has no cards in their Spell & Trap Zone';
   return '';
 }
 
@@ -481,6 +484,7 @@ function holds(when, card, ctx) {
   if (when.raceElsewhere) return [own, other].some((b) => monstersOf(b).some((c) => faceUp(c) && !sameCopy(c, card) && c.race === when.raceElsewhere));
   if (when.fieldHas) return [own, other].some((b) => faceUpCardsOf(b).some((c) => c.name === when.fieldHas));
   if (when.youControl) return faceUpCardsOf(own).some((c) => c.name === when.youControl);
+  if (when.foeNoST) return ![1, 2, 3, 4, 5].some((i) => { const c = cardIn(((other && other.st) || [])[i]); return c && c.exists; });
   if (when.opponentNoToons) return !monstersOf(other).some((c) => faceUp(c) && isToon(c));
   return false;
 }
@@ -620,6 +624,11 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
     if (!target) problems.push(`${attacker.name} can only attack your opponent's monsters after its first attack.`);
     else if (duel.battled && duel.battled.turn === turn && hasIt(duel.battled.uids || duel.battled.ids, attacker) && hasIt(duel.battled.uids || duel.battled.ids, target)) problems.push(`${attacker.name} has already attacked ${target.name} this turn.`);
   }
+  // Elemental Absorber: the Attribute of the monster banished for it (card.absorbs).
+  const absorber = theirs && faceUpCardsOf(theirs).find((c) => c.name === 'Elemental Absorber' && !c.negated && c.absorbs && c.absorbs === attacker.attribute);
+  if (absorber) problems.push(`Elemental Absorber: ${absorber.absorbs} monsters can't attack.`);
+  // Geomancer of the Ice Barrier: the Attribute declared (card.geoWard).
+  if (target && !target.set && !target.negated && target.name === 'Geomancer of the Ice Barrier' && target.geoWard && target.geoWard === attacker.attribute) problems.push(`${target.name} can't be attacked by ${target.geoWard} monsters.`);
   const equip = equipStopsAttack(attacker, [mine, theirs]);
   if (equip) problems.push(`${equip.name} stops ${attacker.name} attacking.`);
   // Thousand-Eyes Restrict: "Other monsters on the field cannot change their battle positions or attack."
@@ -873,7 +882,7 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
   if (r.damageToDefender && a.foeNoBattleDamage) { r.damageToDefender = 0; r.notes.push(`${attacker.name}: the opponent takes no battle damage from its battles.`); }
   if (r.damageToAttacker && target && t.foeNoBattleDamage) { r.damageToAttacker = 0; r.notes.push(`${target.name}: the opponent takes no battle damage from its battles.`); }
   // Submarineroid: its direct attacks inflict its original ATK. Emissary of the Oasis; Daigusto Sphreez.
-  if (!target && r.damageToDefender && attacker.name === 'Submarineroid' && !attacker.negated && ((defenderBoard && defenderBoard.m1) || []).some((z) => { const c = cardIn(z); return c && c.exists; })) r.damageToDefender = Number(attacker.originalAtk ?? attacker.atk) || 0;
+  if (!target && r.damageToDefender && ['Submarineroid', 'Sonic Shooter'].includes(attacker.name) && !attacker.negated && ((defenderBoard && defenderBoard.m1) || []).some((z) => { const c = cardIn(z); return c && c.exists; })) r.damageToDefender = Number(attacker.originalAtk ?? attacker.atk) || 0;
   const upNamed = (board, name) => faceUpCardsOf(board).some((c) => c.name === name && !c.negated);
   for (const [card, board, key, back] of [[attacker, attackerBoard, 'damageToAttacker', 'damageToDefender'], [target, defenderBoard, 'damageToDefender', 'damageToAttacker']]) {
     if (!card || !board || !r[key]) continue;
@@ -898,6 +907,10 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
       r.notes.push(shield === target ? `${target.name}: its controller takes no battle damage.` : `${shield.name}: no battle damage is taken.`);
     }
   }
+  // Intrigue Shield: no battle damage to the controller of the monster it's equipped to.
+  const wearing = (c) => c && [attackerBoard, defenderBoard].flatMap((b) => (b ? faceUpCardsOf(b) : [])).find((s) => s.name === 'Intrigue Shield' && !s.negated && s.equippedTo && sameCopy(s.equippedTo, c));
+  if (target && r.damageToDefender && wearing(target)) { r.damageToDefender = 0; r.notes.push('Intrigue Shield: no battle damage is taken.'); }
+  if (r.damageToAttacker && wearing(attacker)) { r.damageToAttacker = 0; r.notes.push('Intrigue Shield: no battle damage is taken.'); }
   if (r.damageToAttacker) {
     const shield = a.noBattleDamage || noDamageFrom(attacker, target) ? attacker : attackerBoard && fieldCards(attackerBoard, defenderBoard, 'controllerNoBattleDamage')[0];
     if (shield) {
