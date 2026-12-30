@@ -1406,7 +1406,9 @@ class DraggableDuelingRoomPage extends Component {
                         const slot = self && self.zone === "monsters" ? mine.m1[self.index] : self && self.zone === "spelltraps" ? mine.st[self.index] : null
                         const here = slot && slot.card ? slot.card : slot
                         const have = Number(here && here.counters) || 0
-                        const counts = Array.from({ length: have }, (_, i) => i + 1)
+                        // Chaos Zone: "4 or more".
+                        const counts = Array.from({ length: have }, (_, i) => i + 1).filter(n => n >= (step.min || 1))
+                        if (step.min && !counts.length) throw stop(`${card.name} needs ${step.min} or more counters (it has ${have}).`)
                         const i = counts.length === 1 ? 0 : await this.askChoice(card.name, `Remove how many counters from ${card.name}? (It has ${have}.)`, counts.map(String))
                         if (i == null) throw stop(null)
                         step = { ...step, n: counts[i] }

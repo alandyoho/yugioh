@@ -33,6 +33,7 @@ const GHOSTRICK_FIELDS = ['Ghostrick Parade', 'Ghostrick Museum'];
 export const NO_TRAPS = /When this card is Normal Summoned successfully[,:] no Trap Cards can be activated/i;
 // The sentences each rule stands for.
 const COVERS = {
+  'Number C65: King Overfiend': [/^While this card has "Number 65: Djinn Buster" as an Xyz Material/i, /^(?:● )?Effect Monsters your opponent controls cannot activate their effects/i],
   // The Summoned monster is tied to it (tiedTo, top-rules.js).
   'Abyss-sphere': [/^When this card leaves the field, destroy that monster/i],
   // fewerTributes (lasting-rules.js); what follows is each card's handler.
@@ -483,6 +484,8 @@ export function simpleLockProblems(room, user, action) {
     const stop = fromHand && !procedure && everyone.find((c) => c.name === 'Mind Drain' || c.name === "Tyrant's Tirade");
     if (stop) out.push(`${stop.name}: effects of monsters in the hand can't be activated.`);
   }
+  const overfiend = isMonster(card) && effect && card.exists && action.zone !== 'hand' && action.zone !== 'graveyard' && upOf(foe).find((c) => c.name === 'Number C65: King Overfiend' && (c.xyzMaterials || []).some((x) => x && x.name === 'Number 65: Djinn Buster'));
+  if (overfiend) out.push(`${overfiend.name}: your opponent's Effect Monsters can't activate their effects.`);
   if (isMonster(card) && effect && card.exists && action.zone !== 'hand' && action.zone !== 'graveyard' && everyone.some((c) => c.name === "Tyrant's Tirade")) out.push("Tyrant's Tirade: effects of monsters on the field can't be activated.");
   if (effect && (effect.steps || []).some((st) => st.cost && st.discard) && everyone.some((c) => c.name === 'Goblin of Greed')) out.push("Goblin of Greed: neither player can activate an effect by discarding.");
   const spellTrap = !isMonster(card) && /Spell|Trap/.test(card.type || '');
