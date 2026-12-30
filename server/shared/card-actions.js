@@ -2047,6 +2047,7 @@ export function boardNeedsProblem(effect, mine, theirs, card) {
     if (n.hand === 'empty' && withoutOne(mine && mine.hand, card).some(Boolean)) return 'You must have no cards in your hand to use this effect.';
     if (n.lpMax != null && Number(mine && mine.lifePoints) > n.lpMax) return `Your LP must be ${n.lpMax} or less to use this effect.`;
     if (n.lpLower && !(Number(mine && mine.lifePoints) < Number(theirs && theirs.lifePoints))) return "Your LP must be lower than your opponent's to use this effect.";
+    if (n.theirLpMin != null && Number(theirs && theirs.lifePoints) < n.theirLpMin) return `Your opponent must have more than ${n.theirLpMin - 1} LP to use this effect.`; // Meteor Flare
     if (n.lpMin != null && Number(mine && mine.lifePoints) < n.lpMin) return `Your LP must be ${n.lpMin} or more to use this effect.`;
     if (n.more) {
       const count = (b) => (n.cards ? ['m1', 'st'].flatMap((row) => ((b && b[row]) || []).map(cardIn)).filter(exists).length : countOn(b, { kind: 'monster' }));

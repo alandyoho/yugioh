@@ -45,7 +45,8 @@ import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boo
 import { findBattleTricks, useBattleTrick, damageStepOptions, battleEffectUsedWrite } from "../server/shared/battle-tricks"
 import DamageStepDialog from "./DuelingRoomPageComponents/DamageStepDialog"
 import { needsProblem, totalLevelProblem, totalLevelPossible, withCount, movedNone, tossFor, matchesFilter, declaredFilter, withoutOne } from "../server/shared/card-actions"
-import { levelOf, ALL_TYPES, ALL_ATTRIBUTES, boardNeedsProblem, attackStepProblem, parseActions, isGemini, describeStep, sayStep, sayWords, candidates, unpaidTribute, tokenRoom, counterProblem, counterLoan, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, GIVE_UP_DRAW, banishCostProblem, lpChange, activationTimingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
+import { drawChoices } from "../server/shared/normal-draw"
+import { levelOf, ALL_TYPES, ALL_ATTRIBUTES, boardNeedsProblem, attackStepProblem, parseActions, isGemini, describeStep, sayStep, sayWords, candidates, unpaidTribute, tokenRoom, counterProblem, counterLoan, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, banishCostProblem, lpChange, activationTimingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
 import { momentHolds } from "../server/shared/moments"
 import { findTriggers, damageTaken } from "../server/shared/triggers"
 import { withTokenPictures, boardTokenPicture } from "./utils/tokens"
@@ -2720,6 +2721,53 @@ class DraggableDuelingRoomPage extends Component {
         }
         void them
     }
+    // Carries out one of drawChoices(). False when there was nothing for it, so you draw as usual.
+    insteadOfDraw = async (choice) => {
+        const { thisBoard, duel } = this.state
+        const { card, kind } = choice
+        const board = () => this.state[thisBoard]
+        const clean = c => ({ ...c, exists: false, set: false, defensePosition: false, highlighted: false })
+        const finish = (fields, what) => this.updateDuel({ ...fields, "duel.drawnTurn": duel.turn, "duel.event": { by: this.props.user.username, kind: "effect", name: card.name, steps: [`${what} instead of the normal draw`] } })
+        const toHand = (c, what) => finish({ [`${thisBoard}.hand`]: [...(board().hand || []), clean(c)] }, what)
+        if (kind === "back" || kind === "fetch") {
+            const gy = board().graveyard || [], got = gy[choice.index]
+            await finish({ [`${thisBoard}.graveyard`]: gy.filter((_, i) => i !== choice.index), [`${thisBoard}.hand`]: [...(board().hand || []), clean(got)] }, `Add ${got.name} from the graveyard to the hand`)
+            return true
+        }
+        if (kind === "revive") {
+            const zone = [1, 2, 3, 4, 5].find(i => vacant((board().m1 || [])[i]))
+            if (zone == null) { Alert.alert(card.name, "You have no free Monster Zone."); return false }
+            const position = await this.askPosition(card.name)
+            const m1 = [...board().m1]
+            m1[zone] = { ...clean(card), exists: true, defensePosition: position === "defense", specialSummoned: true, summonedFrom: "graveyard", summonedTurn: duel.turn, banishWhenLeaves: true }
+            await finish({ [`${thisBoard}.m1`]: m1, [`${thisBoard}.graveyard`]: (board().graveyard || []).filter((_, i) => i !== choice.index) }, `Special Summon ${card.name}`)
+            return true
+        }
+        const take = async c => { const r = await this.deckOp("take", { pile: "mainDeck", id: c.id, uid: c.uid }); if (!r || !r.card) throw new Error(`${c.name} isn't in your Deck.`); return r.card }
+        if (kind === "excavate") {
+            const top = (((await this.deckOp("excavate", { count: 1, name: card.name })) || {}).top || [])[0]
+            if (!top) return false
+            const got = await take(top)
+            if (/Monster/.test(got.type || "") && got.race === choice.race) await finish({ [`${thisBoard}.graveyard`]: [...(board().graveyard || []), clean(got)] }, `Send ${got.name} to the graveyard`)
+            else await toHand(got, `Add ${got.name} to the hand`)
+            return true
+        }
+        // search, random: cards of your Deck by name.
+        const pool = (((await this.deckOp("get")) || {}).mainDeck || []).filter(c => String(c.name || "").includes(choice.named))
+        const n = choice.n || 1
+        if (pool.length < n) { Alert.alert(card.name, `You need ${n === 1 ? "a" : n} "${choice.named}" card${n === 1 ? "" : "s"} in your Deck, so you draw as usual.`); return false }
+        const chosen = []
+        while (chosen.length < n) {
+            const left = pool.filter(c => !chosen.includes(c))
+            const i = await this.askChoice(card.name, n === 1 ? `Add which "${choice.named}" card?` : `Choose ${n} "${choice.named}" cards (${chosen.length + 1} of ${n}):`, left.map(c => c.name))
+            if (i == null) return false
+            chosen.push(left[i])
+        }
+        const got = await take(chosen[Math.floor(Math.random() * chosen.length)])
+        await toHand(got, `Add ${got.name} from the Deck to the hand`)
+        await this.deckOp("shuffle")
+        return true
+    }
     maybeAutoDraw = async () => {
         const { duel } = this.state
         const me = this.props.user.username
@@ -2733,19 +2781,12 @@ class DraggableDuelingRoomPage extends Component {
             Alert.alert("Draw Phase skipped", "A card's effect makes you skip this Draw Phase.")
             return
         }
-        // Magical Blast: "During your Draw Phase, if this card is in your GY, before you draw: You can
-        // give up your normal draw this turn, and if you do, add this card to your hand."
-        const mine = this.state[this.state.thisBoard] || {}
-        const gy = mine.graveyard || []
-        const blastAt = gy.findIndex(c => c && GIVE_UP_DRAW.test(c.desc || ""))
-        if (blastAt >= 0) {
-            const blast = gy[blastAt]
-            const choice = await this.askChoice(blast.name, `Give up your normal draw this turn to add ${blast.name} from your graveyard to your hand?`, ["Add it instead of drawing"])
-            if (choice === 0) {
-                const graveyard = gy.filter((_, i) => i !== blastAt)
-                const back = { ...blast, exists: false, set: false, defensePosition: false, highlighted: false }
-                await this.updateDuel({ [`${this.state.thisBoard}.graveyard`]: graveyard, [`${this.state.thisBoard}.hand`]: [...(mine.hand || []), back], "duel.drawnTurn": duel.turn })
-                return
+        // Magical Blast, Skull Flame, Malefic World ...: something else instead of the normal draw (shared/normal-draw.js).
+        const choices = drawChoices(this.state[this.state.thisBoard])
+        if (choices.length) {
+            const i = await this.askChoice("Your normal draw", "Draw as usual, or do this instead?", ["Draw as usual", ...choices.map(c => c.label)])
+            if (i > 0) {
+                try { if (await this.insteadOfDraw(choices[i - 1])) return } catch (error) { Alert.alert(`Couldn't finish ${choices[i - 1].card.name}`, error.message) }
             }
         }
         try {

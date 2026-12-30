@@ -8,6 +8,8 @@ import { isUnaffected } from '../shared/restrictions.js';
 import { applyLocks } from '../shared/lockdown.js';
 import { substituteFor } from '../shared/substitutes.js';
 import { currentStats } from '../shared/stats.js';
+import { drawChoices } from '../shared/normal-draw.js';
+import { boardNeedsProblem, parseActions } from '../shared/card-actions.js';
 import { findTriggers } from '../shared/triggers.js';
 
 let id = 14950;
@@ -150,4 +152,26 @@ test("Diabolos looks in the opponent's Draw Phase; effects for both turns come u
   assert.deepEqual([phase(card('Diabolos, King of the Abyss'), 'draw', 'kaiba'), phase(card('Diabolos, King of the Abyss'), 'draw', 'yugi')], [1, 0]);
   const linx = card('Worm Linx', { flippedTurn: 1 });
   assert.deepEqual([phase(linx, 'end', 'yugi'), phase(linx, 'end', 'kaiba')], [1, 1]);
+});
+test("Instead of the normal draw: only what the board allows", () => {
+  const kinds = (b) => drawChoices(board(b)).map((c) => `${c.kind}:${c.card.name}`).sort();
+  const skull = card('Skull Flame'), tiger = card('Flame Tiger'), head = card('Burning Skull Head');
+  assert.deepEqual(kinds({ m: [skull] }), []);
+  assert.deepEqual(kinds({ m: [skull], graveyard: [card('X'), head, tiger] }), ['fetch:Skull Flame']);
+  assert.equal(drawChoices(board({ m: [skull], graveyard: [card('X'), head] }))[0].index, 1);
+  assert.deepEqual(kinds({ graveyard: [tiger, spell('Spirit Burner', 'Equip'), trap('Meteor Flare')] }), ['back:Meteor Flare', 'back:Spirit Burner', 'revive:Flame Tiger']);
+  assert.deepEqual(kinds({ s: [spell('Malefic World', 'Field'), trap('Sylvan Waterslide', { set: true })] }), ['random:Malefic World']);
+  assert.deepEqual(kinds({ m: [card("Flying Saucer Muusik'i", { negated: true })] }), []);
+});
+test('Meteor Flare needs your opponent above 3000 LP', () => {
+  const e = parseActions(trap('Meteor Flare')).effects[0];
+  const problem = (lifePoints) => boardNeedsProblem(e, board(), board({ lifePoints }), null);
+  assert.equal(problem(3001), null);
+  assert.match(problem(3000), /more than 3000/);
+});
+test('Sylvan Waterslide answers a direct attack only', () => {
+  const s = trap('Sylvan Waterslide', { race: 'Continuous' }), a = foe(), m = card('Mine');
+  const attacks = (more) => ({ phase: 'battle', turnPlayer: 'kaiba', pendingAttack: { by: 'kaiba', status: 'declared', at: 1, attackerId: a.id, attackerUid: a.uid, attackerIndex: 1, ...more } });
+  const n = (more) => texts(room(board({ m: [m], s: [s] }), board({ m: [a] }), { phase: 'battle', turnPlayer: 'kaiba' }), room(board({ m: [m], s: [s] }), board({ m: [a] }), attacks(more))).length;
+  assert.deepEqual([n({ targetId: null, targetIndex: null }), n({ targetId: m.id, targetUid: m.uid, targetIndex: 1 })], [1, 0]);
 });
