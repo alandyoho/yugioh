@@ -16,7 +16,7 @@ import { sameCopy, uidOf, copyKey, isIt } from '../shared/copies.js';
 import { vacant } from '../shared/blocked-zones.js';
 import { faceUpMonsters, summonableCopy } from '../shared/inferno.js';
 import { findResponses, applyResponse, applyModifiers, aimsAtAttacker, aimOf, battleModWrite, fieldChoices } from '../shared/attack-responses.js';
-import { needsProblem, withoutOne } from '../shared/card-actions.js';
+import { upOnField, needsProblem, withoutOne } from '../shared/card-actions.js';
 import { describeStep, leavesAfterUse, usedAlready, useEntry, triggeredEffects, usedWhileUp, markWhileUp, triggerOf, parseActions } from '../shared/card-actions.js';
 import { findTriggers } from '../shared/triggers.js';
 import { boardNeedsProblem, timingProblem, attackStepProblem, turnNeedsProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, banishCostProblem } from '../shared/card-actions.js';
@@ -875,7 +875,7 @@ async function carryOut(card, effect, self, me) {
       return r.hand[r.hand.length - 1];
     },
     put: async (pile, c, position = 'shuffle') => { await deckRequest('put', { pile, card: c, position }); },
-    mill: async (count) => { const r = await deckRequest('mill', { count, by: { name: card.name, type: card.type, race: card.race } }); botDeck = r.mainDeck || botDeck; decks.mainDeck = [...botDeck]; return r.graveyard; },
+    mill: async (count) => { if (upOnField(latest.guestBoard, latest.hostBoard, 'Dimension Fortress Weapon')) return latest.guestBoard.graveyard || []; const r = await deckRequest('mill', { count, by: { name: card.name, type: card.type, race: card.race } }); botDeck = r.mainDeck || botDeck; decks.mainDeck = [...botDeck]; return r.graveyard; },
     theirDiscard: (n, name) => askHostDiscard(n, name),
     theirField: (options, n, name, text) => askHostField(options, n, name, text),
     theirOption: async (options, name, text) => { const a = await askHost('option', { options, text }, name); return a ? a.index : null; },
@@ -931,7 +931,7 @@ async function carryOut(card, effect, self, me) {
   if (once) fields[`guestBoard.${once.row}`] = once.list;
   await patch(fields);
   // Don Zaloog: the server mills your Deck (server/src/special-effects.js).
-  if (r.millTheirs) await deckRequest('special', { name: card.name, id: card.id, mill: r.millTheirs });
+  if (r.millTheirs && !upOnField(latest.guestBoard, latest.hostBoard, 'Dimension Fortress Weapon')) await deckRequest('special', { name: card.name, id: card.id, mill: r.millTheirs });
   if (r.banishTheirs) await deckRequest('special', { name: card.name, id: card.id, mill: r.banishTheirs, banish: true });
   if (r.drawTheirs) await deckRequest('special', { name: card.name, id: card.id, draw: r.drawTheirs });
   for (const declared of r.declaredNames || []) await deckRequest('special', { name: card.name, id: card.id, declared });

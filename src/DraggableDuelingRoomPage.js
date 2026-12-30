@@ -44,7 +44,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boostTargets, canBoost, battleStats } from "../server/shared/stats"
 import { findBattleTricks, useBattleTrick, damageStepOptions, battleEffectUsedWrite } from "../server/shared/battle-tricks"
 import DamageStepDialog from "./DuelingRoomPageComponents/DamageStepDialog"
-import { needsProblem, totalLevelProblem, totalLevelPossible, withCount, movedNone, tossFor, matchesFilter, declaredFilter, withoutOne } from "../server/shared/card-actions"
+import { upOnField, needsProblem, totalLevelProblem, totalLevelPossible, withCount, movedNone, tossFor, matchesFilter, declaredFilter, withoutOne } from "../server/shared/card-actions"
 import { drawChoices } from "../server/shared/normal-draw"
 import { levelOf, ALL_TYPES, ALL_ATTRIBUTES, boardNeedsProblem, attackStepProblem, parseActions, isGemini, describeStep, sayStep, sayWords, candidates, unpaidTribute, tokenRoom, counterProblem, counterLoan, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, banishCostProblem, lpChange, activationTimingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
 import { momentHolds } from "../server/shared/moments"
@@ -1627,6 +1627,13 @@ class DraggableDuelingRoomPage extends Component {
                     lastPicks = options.filter(o => keys.includes(o.key))
                     if (step.pick.target) lastTargets = lastPicks
                     done.push(`${step.reveal ? "Reveal" : "Choose"} ${lastPicks.map(p => p.card.name).join(", ")}`)
+                    continue
+                }
+                // Dimension Fortress Weapon: nothing goes from the Deck to the graveyard.
+                if ((step.do === "mill" || step.do === "millTheirs") && step.to !== "banished" && upOnField(mine, theirs, "Dimension Fortress Weapon")) {
+                    lastMoved = 0
+                    lastPicks = []
+                    done.push("nothing sent from the Deck (Dimension Fortress Weapon)")
                     continue
                 }
                 if (step.do === "mill") {

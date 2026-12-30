@@ -1,5 +1,5 @@
 import { madeWithDjinn, DISSERERE } from './ritual-grants.js';
-import { sameCopy, isIt, hasIt } from './copies.js';
+import { sameCopy, isIt, hasIt, copyKey } from './copies.js';
 import { simpleAttackProblems, simpleDirect, notTargeted, notTargetedBy, simpleBattle, kishidoSaves, prisonShields, noBattlePhaseBy, doublesDirect } from './simple-rules.js';
 import { matchesFilter } from './card-actions.js';
 import { shieldFor, noDamageBattle, safeZoneOn } from './shields.js';
@@ -682,6 +682,8 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
     if (((attacker.attackMonstersOnly && attacker.attackMonstersOnly === turn) || (!attacker.negated && MATERIAL_ATTACKS.test(String(attacker.desc || '')))) && duel && (duel.attacks || []).includes(attackerIndex)) problems.push(`${attacker.name} can only attack monsters after its first attack.`);
     if (r.cannotAttackDirectly || (attacker.name === 'Galaxy Dragon' && !attacker.negated)) problems.push(`${attacker.name} can't attack directly.`);
     if (safeZoneOn(attacker, [mine])) problems.push(`Safe Zone: ${attacker.name} can't attack directly.`);
+    // Corridor of Agony.
+    if (attacker.summonedFrom === 'deck' && [mine, theirs].flatMap((b) => faceUpCardsOf(b)).some((c) => c.name === 'Corridor of Agony' && !c.negated)) problems.push(`Corridor of Agony: ${attacker.name} was Special Summoned from the Deck, so it can't attack.`);
     // Bubble Bringer: both players' Level 4 or higher monsters.
     const bubbles = Number(attacker.levelNow || attacker.level) >= 4 && !/XYZ|Link/i.test(attacker.type || '') && [mine, theirs].flatMap((b) => faceUpCardsOf(b)).find((c) => c.name === 'Bubble Bringer' && !c.negated);
     if (bubbles) problems.push(`Bubble Bringer: ${attacker.name} can't attack directly.`);
@@ -1038,6 +1040,10 @@ export function canBeTargeted(card, { byOwner, board, other, by = null }) {
   if ((!byOwner || card.untargetableByAll) && card.untargetableTurn && !card.set) return false;
   // Safe Zone: "your opponent cannot target it with card effects" (the player who controls Safe Zone).
   if (!card.set && (byOwner ? safeZoneOn(card, [other]) : safeZoneOn(card, [board]))) return false;
+  // Leo, the Keeper of the Sacred Tree: except during its controller's Main Phase 2 (card.leoOpen, top-rules.js).
+  if (!byOwner && !card.set && !card.negated && card.name === 'Leo, the Keeper of the Sacred Tree' && !card.leoOpen) return false;
+  // Solemn Authority: while that Trap is face-up, by any other card's effect.
+  if (card.solemnBy && !card.set && [board, other].some((b) => b && faceUpCardsOf(b).some((c) => c.name === 'Solemn Authority' && !c.negated && copyKey(c) === card.solemnBy))) return false;
   const u = restrictionsOf(card).untargetable;
   if (!u || card.set) return true;
   return u === 'opponent' ? !!byOwner : false;

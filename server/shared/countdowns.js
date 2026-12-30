@@ -24,6 +24,8 @@ export function countdownOf(card) {
   if ((m = text.match(/you must destroy it during the End Phase of your opponent's (\w+) turn/i))) return ORDINAL[m[1].toLowerCase()] ? { kind: 'end', n: ORDINAL[m[1].toLowerCase()] } : null;
   if ((m = text.match(/This card remains on the field for (\w+) of your opponent's turns/i))) return ORDINAL[m[1].toLowerCase()] ? { kind: 'end', n: ORDINAL[m[1].toLowerCase()] } : null;
   if ((m = text.match(/(?:^|\.\s+)Destroy this card during your (\w+) Standby Phase after (?:activation|this card's activation|this card is activated)\./i))) return ORDINAL[m[1].toLowerCase()] ? { kind: 'standby', n: ORDINAL[m[1].toLowerCase()] } : null;
+  // Solemn Authority.
+  if ((m = text.match(/Send this card to the GY during your (\w+) Standby Phase after activation\./i))) return ORDINAL[m[1].toLowerCase()] ? { kind: 'standby', n: ORDINAL[m[1].toLowerCase()] } : null;
   // Dust Barrier.
   if ((m = text.match(/This card is destroyed during your (\w+) Standby Phase after activation\./i))) return ORDINAL[m[1].toLowerCase()] ? { kind: 'standby', n: ORDINAL[m[1].toLowerCase()] } : null;
   // Break! Draw!, Overdoom Line: the turn it's activated counts, when its own End Phase is yet to come.
