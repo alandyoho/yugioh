@@ -2039,6 +2039,7 @@ export function boardNeedsProblem(effect, mine, theirs, card) {
     // Neo Flamvell Origin; Hunter of Black Feathers (all their face-up monsters, at least 2, share a Type); Supremacy Berry.
     if (n.theirGraveMax != null && ((theirs && theirs.graveyard) || []).filter(Boolean).length > n.theirGraveMax) return `Your opponent must have ${n.theirGraveMax} or fewer cards in their graveyard to use this effect.`;
     if (n.theirsShareType) { const ups = ((theirs && theirs.m1) || []).map(cardIn).filter((x) => exists(x) && !x.set); if (ups.length < n.theirsShareType || new Set(ups.map((x) => x.race)).size > 1) return `Your opponent must control ${n.theirsShareType} or more face-up monsters, all of the same Type.`; }
+    if (n.theirHandMore && ((theirs && theirs.hand) || []).filter(Boolean).length - ((mine && mine.hand) || []).filter(Boolean).length < n.theirHandMore) return `Your opponent must have at least ${n.theirHandMore} more cards in their hand than you.`; // Fabled Topi
     if (n.lpHigher && !(Number(mine && mine.lifePoints) > Number(theirs && theirs.lifePoints))) return "Your LP must be higher than your opponent's to use this effect.";
     // Phantasmal Martyrs: cards in your hand, not counting this one.
     if (n.handMin && withoutOne(mine && mine.hand, card).filter(Boolean).length < n.handMin) return `You must have ${n.handMin} or more cards in your hand to use this effect.`;
@@ -4744,7 +4745,8 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       // only changes control).
       if (!step.control && !step.give) for (const mat of here.xyzMaterials || []) boards[ownerSide(mat, p.side)].graveyard.push(leaving(mat));
     } else if (p.zone !== 'taken') {
-      if (step.do === 'equipTo' && !(self && self.zone === 'monsters' && exists(cardIn(boards.mine.m1[self.index])))) { result.blocked = 'Only a monster on the field can do this.'; continue; }
+      if (step.do === 'equipTo' && step.host) { const h = cardIn(boards.mine.m1[step.host.index]); if (!exists(h) || !sameCopy(h, step.host)) { result.blocked = 'That monster is no longer there.'; continue; } }
+      if (step.do === 'equipTo' && !step.host && !(self && self.zone === 'monsters' && exists(cardIn(boards.mine.m1[self.index])))) { result.blocked = 'Only a monster on the field can do this.'; continue; }
       const list = b[p.zone === 'banished' ? 'banishedZone' : p.zone];
       const i = list.findIndex((c, k) => c && sameCopy(c, p.card) && (k === p.index || !sameCopy(list[p.index], p.card)));
       if (i < 0) continue;
@@ -4759,7 +4761,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       const zone = [1, 2, 3, 4, 5].find((i) => vacant(boards.mine.st[i]));
       if (!zone) { result.full = true; boards[owner].graveyard.push(leaving(card)); continue; }
       boards.mine.st[zone] = { ...leaving(card), exists: true, set: false, defensePosition: false, equipMonster: true, user: card.user || (side === 'mine' ? me : opponent),
-        equippedTo: { ...(boardNames ? { board: boardNames.mine } : {}), index: self.index, id: self.id, ...uidOf(self.uid ? self : self.card) } };
+        equippedTo: { ...(boardNames ? { board: boardNames.mine } : {}), ...(step.host || { index: self.index, id: self.id, ...uidOf(self.uid ? self : self.card) }) } };
       result.moved++;
       continue;
     }
@@ -4991,6 +4993,8 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
     const t = step.pick.totalLevel, c = lastPicks[0] && lastPicks[0].card;
     step = { ...step, pick: { ...step.pick, totalLevel: { sum: c ? levelOf(c) * (t.times || 1) : -1, ...(t.most ? { most: true } : {}) } } };
   }
+  // Dragunity Primus Pilus: equipped to the monster just chosen, not to this card.
+  if (step && step.do === 'equipTo' && step.onLast) { const o = lastPicks[0]; step = { ...step, host: o && o.card && o.side === 'mine' && o.zone === 'monsters' ? { index: o.index, id: o.card.id, ...uidOf(o.card) } : { index: -1 } }; }
   if (step && step.pick && step.pick.filter && step.pick.filter.arrived) {
     const { arrived, ...f } = step.pick.filter;
     step = { ...step, pick: { ...step.pick, filter: { ...f, arrivedTurn: turn != null ? turn : -1 } } };

@@ -48,7 +48,7 @@ export const STEPS = {
   endBattle: {},
   equipHere: { host: 'boolean' },
   equipSelf: { fromZones: 'array', union: 'boolean', optional: 'boolean' },
-  equipTo: { max1: 'boolean' },
+  equipTo: { max1: 'boolean', onLast: 'boolean' },
   excavateTop: { filter: 'object', rest: 'string', to: 'string', takeAll: 'boolean', chooseN: 'boolean' },
   fieldSpell: {},
   fusion: {
