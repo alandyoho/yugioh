@@ -1044,8 +1044,9 @@ class DraggableDuelingRoomPage extends Component {
                     // Sylvan Lotuswain: as many as the cards your opponent controls.
                     if (step.perTheirs) count = ["m1", "st"].flatMap(row => (theirs && theirs[row]) || []).map(z => (z && z.card ? z.card : z)).filter(c => c && c.exists).length
                     if (!count) throw stop(`${them} controls no cards.`)
-                    const got = await this.deckOp("excavate", { count, name: card.name })
-                    const top = (got && got.top) || []
+                    // Gishki Chain only looks (as lookTop does); excavated cards are shown to both players in the log.
+                    const got = step.look ? await this.deckOp("get", { order: "draw" }) : await this.deckOp("excavate", { count, name: card.name })
+                    const top = (step.look ? ((got && got.drawOrder) || []).slice(0, count) : got && got.top) || []
                     if (!top.length) throw stop("Your Deck is empty.")
                     const options = top.map((c, index) => ({ key: `top:${index}`, card: c, side: "mine", zone: "deck", index })).filter(o => matchesFilter(o.card, step.filter))
                     // "send any excavated Plant-Type monsters to the Graveyard": all of them, with nothing to choose.
