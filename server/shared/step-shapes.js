@@ -62,7 +62,7 @@ export const STEPS = {
   lasting: { text: 'string' },
   later: {
     at: 'string', whose: 'string', nth: 'number', self: 'boolean', thisTurn: 'boolean', doubleAtk: 'boolean',
-    damage: 'number', withSelf: 'boolean', gainPerMaterial: 'number', counted: 'boolean', reviveGain: 'object', atkDamage: 'boolean', whileSelf: 'boolean',
+    damage: 'number', withSelf: 'boolean', gainPerMaterial: 'number', counted: 'boolean', reviveGain: 'object', atkDamage: 'boolean', whileSelf: 'boolean', amount: 'number',
   },
   level: {
     set: 'number', levelOfLast: 'boolean', of: 'object', ofWords: 'string', by: 'number', perPicked: 'boolean',
@@ -77,7 +77,7 @@ export const STEPS = {
     who: 'string', amount: 'number|string', equalTo: 'string', original: 'boolean', sign: 'number',
     half: 'boolean', needsPick: 'boolean', lostAtk: 'number', ifLastIs: 'object', keep: 'number',
     gainSelf: 'boolean', ofSelf: 'boolean', levelTimes: 'number', atkDiffOfLast: 'number',
-    highestOfLast: 'number', higherOfLast: 'number', become: 'number', ofDamage: 'number',
+    highestOfLast: 'number', higherOfLast: 'number', battleGap: 'number', become: 'number', ofDamage: 'number',
     countersLeft: 'number', coinRight: 'boolean', ifTributed: 'object', ofAll: 'boolean', times: 'number',
     chainTimes: 'number', perLast: 'object', sumLevels: 'number', ofEquipped: 'boolean',
   },
@@ -129,7 +129,7 @@ export const STEPS = {
     perOwn: 'string', perLast: 'object', tie: 'boolean', paid: 'boolean', selfGainsLost: 'boolean',
     rankSum: 'number', atkOfLastNow: 'boolean', ofDamage: 'object', atkDiffOfLast: 'number',
     keepMoved: 'boolean', minMoved: 'number', twiceTributed: 'boolean', halfTributed: 'string', lastIsNot: 'object',
-    coinRight: 'boolean', sumAtk: 'object', lastIs: 'object', tally: 'string', perMaterials: 'boolean', halfTheirLp: 'boolean', sumOriginal: 'object', sumLast: 'boolean', ofPaid: 'boolean',
+    coinRight: 'boolean', sumAtk: 'object', lastIs: 'object', tally: 'string', perMaterials: 'boolean', halfTheirLp: 'boolean', sumOriginal: 'object', sumLast: 'boolean', ofPaid: 'boolean', battleGap: 'number',
   },
   stealMaterial: {},
   stripMaterials: {},

@@ -157,6 +157,7 @@ function damageCalcOptions(room, role, battle, mineCard, foeCard, used) {
       if (e.dcWho === 'self' && !(place.zone === 'monsters' && place.index === battle.index)) return;
       if (e.dcRole === 'attacker' && role !== 'attacker') return;
       if (e.dcRole === 'target' && role === 'attacker') return;
+      if (e.foeHigherAtk && atk(o) <= atk(m)) return;
       const f = e.dcFilter;
       if (f && f.race && String(mineCard.race || '').toLowerCase() !== f.race.toLowerCase()) return;
       if (f && f.named && !String(mineCard.name || '').includes(f.named)) return;

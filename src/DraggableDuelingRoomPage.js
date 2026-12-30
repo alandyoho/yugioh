@@ -1481,7 +1481,7 @@ class DraggableDuelingRoomPage extends Component {
                 }
                 // Dark Coffin: your opponent chooses which of these happens.
                 if (step.do === "theyChoose") {
-                    const can = step.steps.map((s, i) => i).filter(i => candidates({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step: step.steps[i], self, source: card }).length)
+                    const can = step.steps.map((s, i) => i).filter(i => !step.steps[i].pick || candidates({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step: step.steps[i], self, source: card }).length)
                     if (!can.length) { done.push("Nothing your opponent can do"); continue }
                     const answer = can.length === 1 ? { index: 0 } : await this.askOpponentChoice({ kind: "option", n: 1, name: card.name, options: can.map(i => step.options[i]), text: "Choose which happens" })
                     mine = this.roomNow()[this.state.thisBoard]

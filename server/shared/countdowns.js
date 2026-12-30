@@ -24,6 +24,10 @@ export function countdownOf(card) {
   if ((m = text.match(/you must destroy it during the End Phase of your opponent's (\w+) turn/i))) return ORDINAL[m[1].toLowerCase()] ? { kind: 'end', n: ORDINAL[m[1].toLowerCase()] } : null;
   if ((m = text.match(/This card remains on the field for (\w+) of your opponent's turns/i))) return ORDINAL[m[1].toLowerCase()] ? { kind: 'end', n: ORDINAL[m[1].toLowerCase()] } : null;
   if ((m = text.match(/(?:^|\.\s+)Destroy this card during your (\w+) Standby Phase after (?:activation|this card's activation|this card is activated)\./i))) return ORDINAL[m[1].toLowerCase()] ? { kind: 'standby', n: ORDINAL[m[1].toLowerCase()] } : null;
+  // Break! Draw!, Overdoom Line: the turn it's activated counts, when its own End Phase is yet to come.
+  if ((m = text.match(/(?:^|\.\s+)Destroy this card during your (\w+) End Phase after activation\./i))) return ORDINAL[m[1].toLowerCase()] ? { kind: 'ownEnd', n: ORDINAL[m[1].toLowerCase()] } : null;
+  // Morphtronic Engine: and its controller takes the equipped monster's original ATK as damage.
+  if ((m = text.match(/During your (\w+) Standby Phase after this card's activation, destroy this card, and take damage equal to the original ATK of the equipped monster\./i))) return ORDINAL[m[1].toLowerCase()] ? { kind: 'standby', n: ORDINAL[m[1].toLowerCase()], hostDamage: true } : null;
   if ((m = text.match(/Destroy the equipped monster at the end of its controller's (\w+) turn after this card is activated\. At that time, this card is returned to the owner's hand/i))) return ORDINAL[m[1].toLowerCase()] ? { kind: 'ekibyo', n: ORDINAL[m[1].toLowerCase()] } : null;
   return null;
 }
@@ -32,6 +36,7 @@ export function countdownOf(card) {
 // controller's own turns after turn T are T+2, T+4, ... (T+1, T+3, ... if T was the opponent's).
 export function countdownTurn(countdown, { activatedTurn, ownTurn, forController }) {
   const { n } = countdown;
+  if (countdown.kind === 'ownEnd') return activatedTurn + (ownTurn ? 2 * (n - 1) : 2 * n - 1);
   if (forController) return activatedTurn + (ownTurn ? 2 * n : 2 * n - 1);
   return activatedTurn + (ownTurn ? 2 * n - 1 : 2 * n);
 }
@@ -105,6 +110,11 @@ export function applyCountdowns(previous, next) {
       row[i] = empty();
       const owner = here.user && here.user === next.opponent ? 'guestBoard' : here.user && here.user === next.host ? 'hostBoard' : board;
       const { activatedTurn, goesTurn, equippedTo, ...kept } = here;
+      if (countdown.hostDamage && equippedTo) {
+        const host = [...((out[board] && out[board].m1) || []), ...((out[otherBoard(board)] && out[otherBoard(board)].m1) || [])].map(cardIn).find((c) => exists(c) && sameCopy(c, equippedTo));
+        const hurt = host ? Math.max(0, Number(host.originalAtk ?? host.atk) || 0) : 0;
+        if (hurt) out = { ...out, [board]: { ...out[board], lifePoints: Math.max(0, (Number(out[board].lifePoints) || 0) - hurt) } };
+      }
       if (countdown.kind === 'ekibyo') {
         // The equipped monster is destroyed, and Ekibyo goes back to its owner's hand.
         out = { ...out, [owner]: { ...out[owner], hand: [...(out[owner].hand || []), { ...kept, exists: false, set: false }] } };

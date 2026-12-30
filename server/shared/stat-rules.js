@@ -9,7 +9,7 @@
 //            controls it, 'theirs' otherwise; base: { atk, def }, its original values)
 //     c      the card whose effect it is; isSelf: they're the same card; equipped: c is equipped to m
 //     own    the board of c's controller; foe: the other player's
-import { sameCopy, hasIt } from './copies.js';
+import { sameCopy, hasIt, isIt } from './copies.js';
 import { matchesFilter } from './card-actions.js';
 import { countersOf } from './counters.js';
 
@@ -160,6 +160,20 @@ Object.assign(STAT_RULES, {
   'Meklord Emperor Wisel': { covers: [/^This card gains ATK equal to the combined ATK of the monsters equipped to it by this effect/i], change: ({ isSelf, own, foe, m }) => (isSelf ? atk(heldAtk(own, foe, m)) : null) },
   'Vampire Vamp': { covers: [/^This card gains ATK equal to the combined original ATK of the monsters equipped to it by this effect/i],
     change: ({ isSelf, own, m }) => (isSelf ? atk(backrow(own).filter((x) => x.equipMonster && x.equippedTo && sameCopy(x.equippedTo, m)).reduce((n, x) => n + Math.max(0, Number(x.atk) || 0), 0)) : null) },
+});
+
+// The monsters Tributed for its Tribute Summon (Gadjiltron Chimera, Voltech Dragon).
+const tributed = (c, name) => !!c.tributeSummoned && (c.tributes || []).some((t) => t && t.name === name);
+Object.assign(STAT_RULES, {
+  'Hazy Flame Basiltrice': { covers: [/^(?:● )?3 or more: This card gains 200 ATK and DEF for each/i, /^This card gains effects based on the number of/i], change: ({ isSelf, m }) => { const n = (m.xyzMaterials || []).length; return isSelf && n >= 3 ? both(200 * n) : null; } },
+  'Iron Chain Coil': { covers: [], change: ({ m, c }) => (m.coilBy != null && isIt(c, m.coilBy) ? both(300 * (Number(m.coilTimes) || 1)) : null) },
+  'Power Supplier': { covers: [/^\(?A monster cannot gain more than 400 ATK/i], change: ({ m, c, side }) => (side === 'yours' && m.supplyBy != null && isIt(c, m.supplyBy) ? atk(400) : null) },
+  'Overdoom Line': { covers: [], change: ({ m, c }) => (m.overdoomBy != null && isIt(c, m.overdoomBy) ? atk(1000) : null) },
+  'Venom Swamp': { covers: [/^Monsters lose 500 ATK for each Venom Counter on them/i], change: ({ m }) => atk(-500 * countersOf(m, 'Venom')) },
+  'Cyber Blader': { covers: [/^While your opponent controls only 2 monsters, double this card's ATK/i], change: ({ isSelf, foe, base, m }) => (isSelf && monstersOf(foe).length === 2 ? atk(Number((base || {}).atk ?? m.atk) || 0) : null) },
+  'Snowdust Giant': { covers: [/^Non-WATER monsters on the field lose 200 ATK/i], change: ({ m, own, foe }) => (m.attribute !== 'WATER' ? atk(-200 * onFieldCounters('Ice', own, foe)) : null) },
+  'Ancient Gear Gadjiltron Chimera': { covers: [/^(?:● )?Green Gadget: This card gains 300 ATK/i, /^This card gains the appropriate effects? if you Normal Summon it by Tributing/i], change: ({ isSelf, c }) => (isSelf && tributed(c, 'Green Gadget') ? atk(300) : null) },
+  'Super-Electromagnetic Voltech Dragon': { covers: [/^(?:● )?Batteryman AA: This card gains 1000 ATK/i, /^If you Tribute Summon this card by Tributing 1 of the following/i], change: ({ isSelf, c }) => (isSelf && tributed(c, 'Batteryman AA') ? atk(1000) : null) },
 });
 
 export const statRuleOf = (card) => (card && Object.prototype.hasOwnProperty.call(STAT_RULES, card.name) ? STAT_RULES[card.name] : null);

@@ -33,6 +33,8 @@ const GHOSTRICK_FIELDS = ['Ghostrick Parade', 'Ghostrick Museum'];
 export const NO_TRAPS = /When this card is Normal Summoned successfully[,:] no Trap Cards can be activated/i;
 // The sentences each rule stands for.
 const COVERS = {
+  'Hazy Flame Basiltrice': [/^(?:● )?4 or more: This card cannot be targeted by your opponent's card effects/i],
+  'Elemental HERO Knospe': [/^While you control another face-up "Elemental HERO" monster/i],
   // restrictions.js (applyRestrictions).
   "Rod of the Mind's Eye": [/^If a monster equipped with this card inflicts Battle Damage to your opponent, the damage becomes 1000/i],
   'Continuous Destruction Punch': [/^If the DEF of the attacked Defense Position monster/i, /^Damage calculation is applied normally/i],
@@ -202,6 +204,7 @@ export function notTargetedBy(card, { by = null, own, foe, byOwner = false } = {
   const mineUp = upOf(own), all = [...mineUp, ...upOf(foe)];
   if (up(card) && card.name === 'Jurrac Titano' && (byMonster || byTrap)) return card.name;
   if (up(card) && card.name === 'Gaia Drake, the Universal Force' && byMonster) return card.name;
+  if (up(card) && card.name === 'Hazy Flame Basiltrice' && !byOwner && (card.xyzMaterials || []).length >= 4) return card.name;
   if (up(card) && card.name === 'Vylon Segment' && !byOwner && (byMonster || byTrap)) return card.name;
   if (monster && has(card, 'Morphtronic') && all.some((c) => c.name === 'Morphtronic Cameran' && c.defensePosition)) return 'Morphtronic Cameran';
   if (monster && isXyz(card) && (card.xyzMaterials || []).length && all.some((c) => c.name === 'Xyz Veil')) return 'Xyz Veil';
@@ -294,6 +297,7 @@ export function simpleAttackProblems(attacker, { mine, theirs, target, attackerI
     if (target.race === 'Warrior' && target.name !== 'Valkyrian Knight' && ups.some((c) => c.name === 'Valkyrian Knight')) out.push("Valkyrian Knight: your opponent's other Warrior monsters can't be attacked.");
     if (up(target) && target.name === 'Arcane Archer of the Forest' && besides((c) => c.race === 'Plant')) out.push("Arcane Archer of the Forest can't be attacked while there is a Plant monster with it.");
     if (up(target) && target.name === 'Naturia Mosquito' && another(theirs, target, 'Naturia')) out.push("Naturia Mosquito can't be attacked while there is another \"Naturia\" monster with it.");
+    if (up(target) && target.name === 'Elemental HERO Knospe' && another(theirs, target, 'Elemental HERO')) out.push("Elemental HERO Knospe can't be attacked while there is another \"Elemental HERO\" monster with it.");
     if (up(target) && target.name === 'Emissary of the Oasis' && besides((c) => matchesFilter(c, { frame: 'normal' }) && levelOf(c) > 0 && levelOf(c) <= 3)) out.push("Emissary of the Oasis can't be attacked while there is a Level 3 or lower Normal Monster with it.");
     const guard = (name, part) => { if (target.name !== name && has(target, part) && ups.some((c) => c.name === name)) out.push(`${name}: your opponent's other "${part}" monsters can't be attacked.`); };
     guard('Vilepawn Archfiend', 'Archfiend');
@@ -326,6 +330,7 @@ export function simpleDirect(attacker, { own, other } = {}) {
   if (up(attacker) && attacker.name === 'Infernity Archer' && !((own && own.hand) || []).filter(Boolean).length) return true;
   if (up(attacker) && attacker.name === 'Cyber Tutu' && foes.length > 0 && foes.every((c) => !c.set && atkOf(c) > atkOf(attacker))) return true;
   if (up(attacker) && attacker.name === 'Shadowslayer' && foes.length > 0 && foes.every((c) => c.set || c.defensePosition)) return true;
+  if (up(attacker) && attacker.name === 'Elemental HERO Knospe' && another(own, attacker, 'Elemental HERO')) return true;
   if (up(attacker) && attacker.name === 'The Six Samurai - Yariza' && another(own, attacker, 'Six Samurai', true)) return true;
   if ([own, other].some((b) => upOf(b).some((c) => c.name === 'Opti-Camouflage Armor' && c.equippedTo && sameCopy(c.equippedTo, attacker)))) return true;
   if (up(attacker) && has(attacker, 'Morphtronic') && upOf(own).some((c) => c.name === 'Morphtronic Boarden' && !c.defensePosition)) return true;

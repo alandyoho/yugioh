@@ -46,7 +46,7 @@ export function laterTurn(duel, me, { whose = 'mine', nth = 1, counted = false }
 // The duel.later entry for a 'later' step, with the cards it affects.
 export function laterEntry(duel, step, { me, ids, source }) {
   const turn = step.thisTurn ? Number((duel && duel.turn) || 0) : laterTurn(duel, me, { whose: step.whose || 'mine', nth: step.nth || 1, counted: !!step.counted && step.at === 'end' });
-  return { user: me, turn, at: ['end', 'battleEnd'].includes(step.at) ? step.at : 'standby', kind: step.kind, ids: (ids || []).slice(0, 12), source, ...(step.doubleAtk ? { doubleAtk: true } : {}), ...(step.atkDamage ? { atkDamage: true } : {}), ...(step.whileSelf ? { whileSelf: true } : {}), ...(step.reviveGain ? { reviveGain: step.reviveGain } : {}), ...(step.damage ? { damage: step.damage } : {}), ...(step.gain ? { gain: { id: step.gainId, atk: step.gain } } : {}) };
+  return { user: me, turn, at: ['end', 'battleEnd'].includes(step.at) ? step.at : 'standby', kind: step.kind, ids: (ids || []).slice(0, 12), source, ...(step.doubleAtk ? { doubleAtk: true } : {}), ...(step.atkDamage ? { atkDamage: true } : {}), ...(step.whileSelf ? { whileSelf: true } : {}), ...(step.reviveGain ? { reviveGain: step.reviveGain } : {}), ...(step.damage ? { damage: step.damage } : {}), ...(step.amount ? { amount: step.amount } : {}), ...(step.gain ? { gain: { id: step.gainId, atk: step.gain } } : {}) };
 }
 
 // The cards a 'later' step is about: this card, the ones just chosen, or both (withSelf).
@@ -123,6 +123,12 @@ export function applyLaterRule(previous, next) {
         take(at);
         if (!at.card.isToken) put(owner, 'graveyard', off(at.card));
         lines.push(`${x.source}: ${at.card.name} was sent to the graveyard.`);
+      } else if (x.kind === 'loseAtk' && at.pile === 'm1') {
+        // Berserk Scales: "During the End Phase of this turn, it loses 2000 ATK" (for good).
+        const m1 = [...out[at.board].m1];
+        m1[at.index] = { ...at.card, gained: { ...(at.card.gained || {}), atk: (Number((at.card.gained || {}).atk) || 0) - x.amount, def: Number((at.card.gained || {}).def) || 0 } };
+        out = { ...out, [at.board]: { ...out[at.board], m1 } };
+        lines.push(`${x.source}: ${at.card.name} lost ${x.amount} ATK.`);
       } else if (x.kind === 'faceUp' && at.pile === 'm1') {
         // Wind-Up Zenmaister: back to face-up Attack Position.
         const m1 = [...out[at.board].m1];
