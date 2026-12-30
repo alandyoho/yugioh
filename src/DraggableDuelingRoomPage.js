@@ -4919,7 +4919,7 @@ class DraggableDuelingRoomPage extends Component {
         }
         // What it was Tribute Summoned with, for effects that ask (server/shared/moments.js).
         const offered = [...tributed, ...(theirs != null && this.state[this.state.thatBoard].m1[theirs] ? [this.state[this.state.thatBoard].m1[theirs]] : [])]
-        m1[target] = { ...card, exists: true, set, defensePosition: set || faceUpDefense, ...(offered.length ? { tributes: offered.map(c => ({ name: c.name, race: c.race, attribute: c.attribute, type: c.type, atk: Number(c.atk) || 0 })) } : {}), user: this.props.user.username, ...(set && duel ? { setTurn: duel.turn } : {}) }
+        m1[target] = { ...card, exists: true, set, defensePosition: set || faceUpDefense, ...(offered.length ? { tributes: offered.map(c => ({ name: c.name, race: c.race, attribute: c.attribute, type: c.type, atk: Number(c.atk) || 0, def: Number(c.def) || 0, ...(c.uid ? { uid: c.uid } : {}) })) } : {}), user: this.props.user.username, ...(set && duel ? { setTurn: duel.turn } : {}) }
         // Summoned without its Tributes: some cards' original ATK changes (Hieratic Dragon of Eset).
         const taken = theirs != null ? this.state[this.state.thatBoard].m1[theirs] : null
         const lowered = !tributed.length && !taken && tributesNeeded(card) > 0 && shade < 0 && !(how && how.pay) ? noTributeAtk(card) : null
@@ -6046,6 +6046,12 @@ class DraggableDuelingRoomPage extends Component {
                         myBoard={this.state[thisBoard]}
                         theirBoard={this.state[thatBoard]}
                         opponentName={(this.state.opponentData && this.state.opponentData.username) || "Your opponent"}
+                        canPick={(side, index) => {
+                            // Sword of the Soul-Eater Tributes your other Normal Monsters, so only a monster it can equip to is offered.
+                            if (!this.state.equipPick || this.state.equipPick.card.name !== "Sword of the Soul-Eater") return true
+                            const m = this.state[side === "mine" ? thisBoard : thatBoard].m1[index]
+                            return side === "mine" && !m.set && !m.isToken && /Normal Monster/.test(m.type || "") && Number(m.levelNow ?? m.level) <= 3
+                        }}
                         onEquip={this.finishEquip}
                         onCancel={() => this.setState({ equipPick: null })} />}
                     {boardsRetrieved && this.state.namePick && <NamePickDialog

@@ -33,6 +33,8 @@ const GHOSTRICK_FIELDS = ['Ghostrick Parade', 'Ghostrick Museum', 'Ghostrick Man
 export const NO_TRAPS = /When this card is Normal Summoned(?: successfully[,:] no Trap Cards can be activated|, Trap Cards cannot be activated)/i;
 // The sentences each rule stands for.
 const COVERS = {
+  'Morphtronic Magnen Bar': [/^(?:● )?While in Defense Position: Monsters you control cannot attack/i],
+  "Cosmic Horror Gangi'el": [/^If you're Tributing a monster on your side of the field that is owned by your opponent/i, /^\(If a monster with an A-Counter battles an "Alien" monster/i],
   // Its Normal Summon is src/utils/tribute.js's.
   'Hammer Bounzer': [/^If your opponent controls a card and you control no cards, you can Normal Summon this card without Tributing/i, /^If this card attacks an opponent's monster, as long as you control no Spell\/Trap Cards/i],
   'Genex Ally Triforce': [/^(?:● )?EARTH: If this card attacks, your opponent cannot activate Spell\/Trap Cards/i],
@@ -354,6 +356,7 @@ export function simpleAttackProblems(attacker, { mine, theirs, target, attackerI
   if (!has(attacker, 'Ghostrick') && upOf(mine).some((c) => c.name === 'Ghostrick Museum')) out.push('Ghostrick Museum: your monsters other than "Ghostrick" monsters can\'t attack.');
   const parade = [mine, theirs].flatMap(upOf).find((c) => GHOSTRICK_FIELDS.includes(c.name));
   // Who may not attack at all.
+  if (upOf(mine).some((c) => c.name === 'Morphtronic Magnen Bar' && c.defensePosition)) out.push("Morphtronic Magnen Bar: your monsters can't attack while it's in Defense Position.");
   if (attacker.cannotAttack) out.push("A card effect stops this monster attacking while it's face-up.");
   if (levelOf(attacker) >= 4 && !/XYZ|Link/i.test(attacker.type || '') && upOf(theirs).some((c) => c.name === 'Morphtronic Bind') && upOf(theirs).some((c) => /Monster/.test(c.type || '') && has(c, 'Morphtronic'))) out.push("Morphtronic Bind: your Level 4 or higher monsters can't attack.");
   const foes = monstersOf(theirs), theirUps = upOf(theirs), handOf = (b) => ((b && b.hand) || []).filter(Boolean).length;
