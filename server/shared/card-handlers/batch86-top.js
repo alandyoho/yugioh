@@ -1,5 +1,5 @@
 // Cards that count what was just Tributed, destroyed or banished, and a few traps for the Damage Step.
-import { SELF, pick, target, all, battled, move, summon, destroy, lp, effect, spell, some, once, MANY } from './kit.js';
+import { SELF, pick, target, all, move, summon, destroy, lp, effect, spell, some, once, MANY } from './kit.js';
 
 const M = { kind: 'monster' };
 const UP = { kind: 'monster', faceUp: true };
@@ -31,8 +31,6 @@ export default {
     move(pick('hand', 'mine', CARD), GY, { cost: true, discard: true }), { do: 'declare', what: 'attribute', any: true }, { do: 'mark', self: true, set: { geoWard: 'declared' }, say: "Monsters with that Attribute can't attack this card" }], { whileUp: true, ...once() })] },
   'Nordic Relic Laevateinn': { effects: [spell('Target 1 face-up monster on the field that destroyed a monster by battle this turn; destroy it.', [
     destroy(target('either', {}, { killerNow: true }))])] },
-  'Heroic Retribution Sword': some('After damage calculation: Destroy any opponent', [
-    effect("After damage calculation: Destroy any opponent's monster that battles the equipped monster.", [destroy(battled(M))], { from: ['spelltraps'], trigger: 'equippedBattled', noResponse: true })]),
   'Power Giant': some(['You can Special Summon this card', "If you do, decrease this card's Level"], [
     effect('You can Special Summon this card (from your hand) by sending 1 Level 4 or lower monster from your hand to the Graveyard. If you do, decrease its Level by the Level of that monster.', [
       move(pick('hand', 'mine', { ...M, levelMin: 1, levelMax: 4 }, { notSelf: true }), GY, cost), summon({ ...SELF, from: ['hand'] }, null, { keepMoved: true }),

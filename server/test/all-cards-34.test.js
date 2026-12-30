@@ -7,6 +7,7 @@ import { statRuleChange } from '../shared/stat-rules.js';
 import { applyLaterRule, laterEntry } from '../shared/later.js';
 import { applyTopRules } from '../shared/top-rules.js';
 import { lockProblems } from '../shared/turn-locks.js';
+import { applyRoomRules } from '../src/rules.js';
 import { unanswerable } from '../shared/activation-responses.js';
 
 let id = 33950;
@@ -144,8 +145,26 @@ test('Heroic Retribution Sword shares battle damage; Power Giant stops effect da
   const before = lpBoth(room(board({ m: [hero], s: [sword] }), board(), { phase: 'battle', turnPlayer: 'kaiba', pendingAttack }));
   const after = applyTopRules(before, { ...before, hostBoard: { ...before.hostBoard, lifePoints: 7000 }, duel: { ...before.duel, pendingAttack: null } });
   assert.deepEqual([after.hostBoard.lifePoints, after.guestBoard.lifePoints], [7000, 7000]);
+  // Its monster was destroyed in that battle, and the Sword with it: the attacker still goes.
+  const foe = card('Foe', { user: 'kaiba' }), fight = { ...pendingAttack, attackerId: foe.id, attackerUid: foe.uid };
+  const set2 = { ...before, guestBoard: { ...before.guestBoard, m1: board({ m: [foe] }).m1 }, duel: { ...before.duel, pendingAttack: fight } };
+  const lost = applyTopRules(set2, { ...set2, hostBoard: { ...set2.hostBoard, m1: board().m1, st: board().st, lifePoints: 7000 }, duel: { ...set2.duel, pendingAttack: null } });
+  assert.deepEqual([lost.guestBoard.lifePoints, lost.guestBoard.graveyard.map((c) => c.name)], [7000, ['Foe']]);
   const giant = card('Power Giant');
   const hit = (pa) => { const r = lpBoth(room(board({ m: [giant] }), board(), { phase: 'battle', turnPlayer: 'kaiba', pendingAttack: pa })); return applyTopRules(r, { ...r, hostBoard: { ...r.hostBoard, lifePoints: 7500 } }, 'kaiba').hostBoard.lifePoints; };
   assert.equal(hit({ by: 'kaiba', at: 1, attackerId: 9, attackerUid: 'x', targetId: giant.id, targetUid: giant.uid }), 8000);
   assert.equal(hit(null), 7500);
+});
+
+test('How a card got to the graveyard is remembered until the turn ends', () => {
+  const c = card('Gone'), before = room(board({ m: [c] }), board());
+  const write = (was, next) => applyRoomRules(was, next, { writer: 'yugi' });
+  const sent = write(before, { ...before, hostBoard: { ...before.hostBoard, m1: board().m1, graveyard: [{ ...c, exists: false }] } });
+  assert.equal(sent.hostBoard.graveyard[0].left.turn, 3);
+  // Any later change that turn used to clear it.
+  const later = write(sent, { ...sent, duel: { ...sent.duel, phase: 'end' } });
+  assert.equal(later.hostBoard.graveyard[0].left.to, 'graveyard');
+  // Back in the hand, it's gone.
+  const back = write(later, { ...later, hostBoard: { ...later.hostBoard, graveyard: [], hand: later.hostBoard.graveyard } });
+  assert.equal(back.hostBoard.hand[0].left, undefined);
 });

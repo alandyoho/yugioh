@@ -21,7 +21,7 @@ const deckId = (host, username) => `${host}~${username}`;
 const boardOf = (room, username) => (room.host === username ? 'hostBoard' : room.opponent === username ? 'guestBoard' : null);
 // By name, then uid: copies of a card must not show which of them is nearer the top.
 export const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : (a.uid || '') < (b.uid || '') ? -1 : (a.uid || '') > (b.uid || '') ? 1 : 0);
-const offField = ({ originalAtk, levelWas, exchanged, sentBy, addedFrom, materialFor, ...card }) => ({ ...card, ...(levelWas != null ? { level: levelWas } : {}), exists: false, set: false, defensePosition: false, highlighted: false });
+const offField = ({ originalAtk, levelWas, exchanged, sentBy, addedFrom, materialFor, left, ...card }) => ({ ...card, ...(levelWas != null ? { level: levelWas } : {}), exists: false, set: false, defensePosition: false, highlighted: false });
 
 export function shuffle(cards, random = Math.random) {
   const out = [...cards];
