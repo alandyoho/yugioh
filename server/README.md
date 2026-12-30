@@ -125,6 +125,8 @@ Don't use `localhost`: the server builds picture links from the address it's cal
 YGOPRODeck for cards: the details of all ~6,160 cards in the game's card pool (English cards
 released before 2014-07-10), each card's small and full-size pictures (~12,600 files, about
 1.1 GB), and the card set and archetype lists. It goes to `data/card-library/`.
+The server hands out these pictures itself (`src/ownPictures.js`): it serves them as `/files/<id>.jpg`
+and `/files/<id>_small.jpg`, and points YGOPRODeck picture links in its answers at them.
 
 YGOPRODeck blocks clients that make more than 20 API requests a second, and blacklists ones that
 pull many images quickly, so the script is deliberately slow: one request at a time, a random
