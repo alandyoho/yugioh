@@ -1,7 +1,11 @@
 // The third round of the remaining cards (batch47-top.js and later).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { withCount, boardNeedsProblem, candidates } from '../shared/card-actions.js';
+import { withCount, boardNeedsProblem, candidates, applyStep, treatedAs } from '../shared/card-actions.js';
+import { laterEntry, laterIds, applyLaterRule } from '../shared/later.js';
+import { applyTopRules } from '../shared/top-rules.js';
+import { attacksAllowed } from '../shared/restrictions.js';
+import { applyRoomRules } from '../src/rules.js';
 import { HANDLERS } from '../shared/card-handlers/index.js';
 
 let next = 9000;
@@ -28,4 +32,46 @@ test('hand sizes and three copies of "7"', () => {
   const sevens = (n) => { const s = Array.from({ length: n }, seven); return needs('7', 0, board({ s }), s[0]); };
   assert.equal(sevens(3), null);
   assert.ok(sevens(2));
+});
+
+// ---- batch48: banished by this card, and back again ----
+const duel = (more = {}) => ({ turn: 3, turnPlayer: 'yugi', phase: 'main1', log: [], ...more });
+const room = (mine, d = {}) => ({ host: 'yugi', opponent: 'joey', hostBoard: board(mine), guestBoard: board(), duel: duel(d) });
+
+test("a card's own banished monster comes back, not another copy's", () => {
+  const [a, b] = [mon('Hushed Psychic Cleric'), mon('Hushed Psychic Cleric')].map((c) => ({ ...c, id: 777, user: 'yugi' }));
+  const psychic = mon('Esper', { race: 'Psychic', exists: false, user: 'yugi' });
+  const [, banish, revive] = HANDLERS['Hushed Psychic Cleric'].effects;
+  const mine = board({ m: [a], graveyard: [psychic] });
+  const r = applyStep({ mine, theirs: board(), step: banish.steps[1], picks: [{ key: 'k', side: 'mine', zone: 'graveyard', index: 0, card: psychic }], self: { side: 'mine', zone: 'monsters', index: 1, id: 777, card: a }, me: 'yugi', turn: 3 });
+  assert.equal(r.mine.banishedZone.length, 1);
+  // Through the server's rules, which clear marks that only count on the field.
+  const before = room({ m: [a], graveyard: [psychic] });
+  const after = { ...before, hostBoard: r.mine };
+  const kept = (applyRoomRules(before, after) || after).hostBoard;
+  const found = (copy) => { const step = withCount(revive.steps[0], kept, [], 1, null, { theirs: board(), self: { zone: 'graveyard', index: 0, card: copy } }); return candidates({ mine: kept, theirs: board(), mainDeck: [], extraDeck: [], step }).length; };
+  assert.deepEqual([found(a), found(b)], [1, 0]);
+});
+
+test("Vampire's Curse and the Helios monsters come back with more ATK", () => {
+  const run = (name, i, from, to) => {
+    const card = mon(name, { exists: false, user: 'yugi' }), step = HANDLERS[name].effects[0].steps[i];
+    const entry = laterEntry(duel(), step, { me: 'yugi', ids: laterIds(step, card, []), source: name });
+    const at = (d) => ({ ...room({ graveyard: [card] }, { ...d, later: [entry] }) });
+    const slot = applyLaterRule(at(from), at(to)).hostBoard.m1[1], c = slot.card || slot;
+    return c.exists ? c.gained : null;
+  };
+  assert.deepEqual(run("Vampire's Curse", 1, { turn: 4, phase: 'draw', turnPlayer: 'joey' }, { turn: 4, phase: 'standby', turnPlayer: 'joey' }), { atk: 500, def: 0 });
+  assert.deepEqual(run('Helios Trice Megistus', 0, { phase: 'main2' }, { phase: 'end' }), { atk: 500, def: 500 });
+  assert.deepEqual(run('Helios Duo Megistus', 0, { phase: 'main2' }, { phase: 'end' }), { atk: 300, def: 300 });
+});
+
+test('Tyrant Dragon attacks twice while the opponent controls a monster', () => {
+  const attacks = (foes) => { const r = { ...room({ m: [mon('Tyrant Dragon')] }), guestBoard: board({ m: foes }) }; const s = applyTopRules(r, r).hostBoard.m1[1]; return attacksAllowed(s.card || s); };
+  assert.deepEqual([attacks([mon('Foe')]), attacks([])], [2, 1]);
+});
+
+test('Forgotten Temple of the Deep counts as "Umi" on the field', () => {
+  const temple = mon('Forgotten Temple of the Deep', { type: 'Trap Card', desc: `While this card is on the field, this card's name becomes "Umi". Once per turn: ...` });
+  assert.deepEqual([treatedAs(temple), treatedAs({ ...temple, exists: false })], [['Umi'], []]);
 });

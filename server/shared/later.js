@@ -35,6 +35,8 @@ export const ordinalOf = (word) => ORDINALS[String(word || 'next').toLowerCase()
 // counted: "your 3rd End Phase after activation" counts this turn's own End Phase, when it's yet to come.
 export function laterTurn(duel, me, { whose = 'mine', nth = 1, counted = false } = {}) {
   const turn = Number((duel && duel.turn) || 0);
+  // Vampire's Curse: "the Standby Phase of the next turn", whoever's it is.
+  if (whose === 'next') return turn + 1;
   const myTurn = !!(duel && duel.turnPlayer === me);
   const first = (whose === 'mine') === myTurn ? turn + 2 : turn + 1;
   const thisOne = counted && duel && duel.phase !== 'end' && (whose === 'mine') === myTurn;
@@ -44,7 +46,7 @@ export function laterTurn(duel, me, { whose = 'mine', nth = 1, counted = false }
 // The duel.later entry for a 'later' step, with the cards it affects.
 export function laterEntry(duel, step, { me, ids, source }) {
   const turn = step.thisTurn ? Number((duel && duel.turn) || 0) : laterTurn(duel, me, { whose: step.whose || 'mine', nth: step.nth || 1, counted: !!step.counted && step.at === 'end' });
-  return { user: me, turn, at: ['end', 'battleEnd'].includes(step.at) ? step.at : 'standby', kind: step.kind, ids: (ids || []).slice(0, 12), source, ...(step.doubleAtk ? { doubleAtk: true } : {}), ...(step.damage ? { damage: step.damage } : {}), ...(step.gain ? { gain: { id: step.gainId, atk: step.gain } } : {}) };
+  return { user: me, turn, at: ['end', 'battleEnd'].includes(step.at) ? step.at : 'standby', kind: step.kind, ids: (ids || []).slice(0, 12), source, ...(step.doubleAtk ? { doubleAtk: true } : {}), ...(step.reviveGain ? { reviveGain: step.reviveGain } : {}), ...(step.damage ? { damage: step.damage } : {}), ...(step.gain ? { gain: { id: step.gainId, atk: step.gain } } : {}) };
 }
 
 // The cards a 'later' step is about: this card, the ones just chosen, or both (withSelf).
@@ -136,7 +138,7 @@ export function applyLaterRule(previous, next) {
         if (free == null) continue;
         take(at);
         const m1 = [...out[owner].m1];
-        m1[free] = { ...off(at.card), exists: true, specialSummoned: true, summonedTurn: turn, ...(x.doubleAtk ? { gained: { atk: Number(at.card.atk) || 0, def: 0 } } : {}) };
+        m1[free] = { ...off(at.card), exists: true, specialSummoned: true, summonedTurn: turn, ...(x.doubleAtk ? { gained: { atk: Number(at.card.atk) || 0, def: 0 } } : x.reviveGain ? { gained: { atk: x.reviveGain.atk || 0, def: x.reviveGain.def || 0 } } : {}) };
         out = { ...out, [owner]: { ...out[owner], m1 } };
         lines.push(`${x.source}: ${at.card.name} was Special Summoned from the graveyard${x.doubleAtk ? ' with double its ATK' : ''}.`);
       } else if (x.kind === 'toField' && at.pile === 'banishedZone') {

@@ -325,7 +325,8 @@ const TREATED_AS = /\b(?:is )?(?:also )?always treated as (?:an? )?"([^"]+)"/gi;
 export const NAME_SENTENCE = /^This card's name becomes "[^"]+" while (?:it is )?(?:(?:face-up )?on the field(?: or in the (?:GY|Graveyard))?|in the (?:GY|Graveyard))\.?$/i;
 const NAME_BECOMES = /This card's name becomes "([^"]+)" while (?:it is )?((?:face-up )?on the field(?: or in the (?:GY|Graveyard))?|in the (?:GY|Graveyard))/gi;
 export function treatedAs(card) {
-  const text = String((card && card.desc) || '');
+  // Forgotten Temple of the Deep puts it the other way round.
+  const text = String((card && card.desc) || '').replace(/While this card is on the field, this card's name becomes ("[^"]+")/i, "This card's name becomes $1 while on the field");
   const out = [...text.matchAll(TREATED_AS)].map((m) => m[1]);
   if (card && card.nameAs && card.exists) out.push(card.nameAs);
   // Elemental HERO Neos Alius: only once it's an Effect Monster (Gemini).
@@ -396,6 +397,8 @@ export function matchesFilter(card, filter = {}) {
   if (filter.lists && !String(card.desc || '').split(/\r?\n/)[0].includes(filter.lists)) return false;
   if (filter.cocoonMin && !(Number(card.cocoonTurns) >= filter.cocoonMin)) return false;
   if (filter.markedAs && !card[filter.markedAs]) return false;
+  // The cards one copy's effect banished (move step.holds, card.banishedFor): Hushed Psychic Cleric.
+  if (filter.bannedBySelf && !(card.banishedFor != null && card.banishedFor === filter.bannedBySelf)) return false;
   // The Forgiving Maiden: destroyed by battle this turn (card.killedBy, top-rules.js).
   if (filter.notIds && hasIt(filter.notIds, card)) return false;
   // Skyscraper 2: destroyed by battle at any time; Captain Tenacious: since a turn (battleLost: { since }).
@@ -4039,6 +4042,7 @@ const leaving = (card) => {
   const out = { ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 };
   delete out.equippedTo; delete out.setTurn; delete out.xyzMaterials; delete out.controlTaken; delete out.destroyedTurn;
   for (const key of FIELD_ONLY) delete out[key];
+  delete out.banishedFor; // kept while the card stays banished, so it isn't one of FIELD_ONLY
   return printedKind(out);
 };
 // A Token's id: a number no card has (card ids are 8 digits), unique on the field.
@@ -4712,7 +4716,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       boards[owner].hand.push({ ...leaving(card), ...(turn && (zone === 'deck' || zone === 'graveyard') ? { addedFrom: { zone, turn } } : {}) });
     }
     else if (step.to === 'graveyard') boards[owner].graveyard.push({ ...(step.destroy && card.exists !== false ? { ...leaving(card), destroyedTurn: turn || true } : leaving(card)), ...(step.sentMark ? { [step.sentMark]: true } : {}), ...(turn && self && self.card && self.card.name ? { sentBy: { name: self.card.name, type: self.card.type, race: self.card.race, turn } } : {}) });
-    else if (step.to === 'banished') boards[owner].banishedZone.push({ ...leaving(card), ...(step.sentMark ? { [step.sentMark]: true } : {}), ...(step.faceDown ? { set: true } : {}), ...(step.backAtTheirEnd && turn ? { backTurn: turn + 1 } : {}), ...(step.returnAt === 'secondStandby' && turn ? { returnsToHand: { turn: turn + 4 } } : {}),
+    else if (step.to === 'banished') boards[owner].banishedZone.push({ ...leaving(card), ...(step.holds && self && self.card ? { banishedFor: copyKey(self.card) } : {}), ...(step.sentMark ? { [step.sentMark]: true } : {}), ...(step.faceDown ? { set: true } : {}), ...(step.backAtTheirEnd && turn ? { backTurn: turn + 1 } : {}), ...(step.returnAt === 'secondStandby' && turn ? { returnsToHand: { turn: turn + 4 } } : {}),
       ...(step.comesBack ? { comesBack: { when: step.comesBack.when, afterTurn: turn || 0, owner: card.user || me, position: step.comesBack.keepPosition && card.defensePosition ? 'defense' : 'attack' } } : {}) });
     else if (step.to === 'deck') { if (!card.isToken) toDeck.push({ side: owner, card: leaving(card), ...(step.top ? { top: true } : {}), ...(step.bottom ? { bottom: true } : {}) }); }
     else if (step.to === 'spelltraps') {
@@ -5002,6 +5006,7 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   if (step && step.do === 'mark' && step.set && Object.values(step.set).includes('last')) { const c = lastPicks[0] && lastPicks[0].card; step = { ...step, set: Object.fromEntries(Object.entries(step.set).map(([k, v]) => [k, v === 'last' ? (c ? copyKey(c) : null) : v])) }; }
   // Number C40: the highest original ATK among the cards the step before destroyed.
   if (step && step.do === 'lp' && step.highestOfLast) step = { ...step, highestOfLast: undefined, amount: step.highestOfLast * Math.max(0, ...lastPicks.map((p) => Number(p && p.card && p.card.atk) || 0)) };
+  if (step && step.pick && step.pick.filter && step.pick.filter.bannedBySelf === true) { const own = self && (self.card || self); step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, bannedBySelf: (own && copyKey(own)) || '(none)' } } }; }
   // Sword Hunter: the monsters this card destroyed by battle this turn (card.killedBy, top-rules.js).
   if (step && step.pick && step.pick.filter && step.pick.filter.killedBySelf === true) { const own = self && (self.card || self); step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, killedBySelf: { id: own && own.id, turn } } } }; }
   if (step && step.do === 'mark' && step.set && Object.values(step.set).includes('moved')) step = { ...step, movedBefore: Number(lastMoved) || 0 };
