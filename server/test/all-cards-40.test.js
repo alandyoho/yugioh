@@ -1,10 +1,11 @@
 // Round 40: Relay Soul, The Wicked Avatar, Nimbusman, Invader "A", Mistral and Chow Len.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseActions, withCount, applyStep } from '../shared/card-actions.js';
+import { parseActions, withCount, applyStep, candidates, boardNeedsProblem, turnNeedsProblem } from '../shared/card-actions.js';
 import { applyTopRules, topWinners } from '../shared/top-rules.js';
 import { currentStats } from '../shared/stats.js';
 import { findTriggers } from '../shared/triggers.js';
+import { applyTurnRecord } from '../shared/turn-locks.js';
 
 let id = 39950;
 const card = (name, more = {}) => ({ id: ++id, uid: `f${id}`, name, type: 'Effect Monster', frameType: 'effect', race: 'Warrior', attribute: 'EARTH', level: 4, atk: 1500, def: 1000, desc: 'x', exists: true, set: false, user: 'yugi', ...more });
@@ -75,4 +76,31 @@ test('Interplanetary Invader "A": takes what attacked it when the Battle Phase e
   };
   assert.deepEqual(go({}), [[], ['Interplanetary Invader "A"', 'Raider']]);
   assert.deepEqual(go({ defensePosition: true }), [['Raider'], ['Interplanetary Invader "A"']]);
+});
+
+test('Branch!: a material of the Fusion Monster that was destroyed', () => {
+  const a = card('Mat A', { exists: false }), b = card('Mat B', { exists: false }), other = card('Other', { exists: false });
+  const fusion = card('My Fusion', { type: 'Fusion Monster', frameType: 'fusion', materialsUsed: [a, b].map((x) => ({ id: x.id, uid: x.uid, name: x.name })) });
+  const go = (more) => {
+    const branch = spellCard('Branch!', { race: 'Continuous' }), gone = { ...fusion, ...more };
+    const before = lpBoth(room(board({ m: [gone], s: [branch], graveyard: [a, b, other] }), board({ m: [card('Foe', { user: 'kaiba' })] }), { turnPlayer: 'kaiba' }));
+    const after = { ...before, hostBoard: { ...board({ s: [branch], graveyard: [a, b, other, { ...gone, exists: false, destroyedTurn: 3 }] }), lifePoints: 8000 } };
+    const t = findTriggers(before, after, { me: 'yugi', board: 'hostBoard' }).filter((x) => x.card.name === 'Branch!');
+    return t.map((x) => candidates({ mine: after.hostBoard, theirs: after.guestBoard, self: x.self, step: withCount(x.effect.steps[0], after.hostBoard, [], 0, null, { theirs: after.guestBoard, self: x.self, turn: 3 }) }).map((c) => c.card.name));
+  };
+  assert.deepEqual(go({}), [['Mat A', 'Mat B']]);
+  assert.deepEqual(go({ type: 'Effect Monster', frameType: 'effect' }), []);
+});
+
+test('Chronomaly Aztec Mask Golem, D.D. Unicorn Knight: when they can be Summoned', () => {
+  const golem = card('Chronomaly Aztec Mask Golem', { exists: false }), e = effectsOf(golem.name)[0];
+  const spell = spellCard('Chronomaly Technology');
+  const before = lpBoth(room(board({ hand: [golem, spell] }), board()));
+  assert.match(turnNeedsProblem(e, before.duel, 'yugi', golem), /Chronomaly/);
+  const played = applyTurnRecord(before, { ...before, hostBoard: { ...before.hostBoard, hand: [golem], st: board({ s: [spell] }).st } });
+  assert.equal(turnNeedsProblem(e, played.duel, 'yugi', golem), null);
+  const knight = effectsOf('D.D. Unicorn Knight')[0], foe = board({ m: [card('F', { user: 'kaiba' })] });
+  const why = (m, theirs) => !!boardNeedsProblem(knight, board({ m }), theirs, card('D.D. Unicorn Knight'));
+  assert.deepEqual([why([card('T', { type: 'Tuner Monster', typeline: ['Warrior', 'Tuner'] })], foe), why([card('N')], foe), why([card('T', { type: 'Tuner Monster', typeline: ['Warrior', 'Tuner'] })], board())], [false, true, true]);
+  assert.ok(turnNeedsProblem(knight, { turn: 3, normalSummon: { by: 'yugi', turn: 3, name: 'X' } }, 'yugi', golem));
 });
