@@ -11,13 +11,19 @@ let duelOnScreen = null
 export const setDuelOnScreen = (room) => { duelOnScreen = room }
 export const getDuelOnScreen = () => duelOnScreen
 
+// What the server sent with a notification. On an iPhone, content.data is only a push's "body";
+// the whole push is in trigger.payload.
+const dataOf = (notification) => {
+    const { content, trigger } = (notification && notification.request) || {}
+    return (content && content.data) || (trigger && trigger.payload) || {}
+}
+
 // While the app is open, invites pop up inside it instead of as a banner. News of a duel shows,
 // unless it's the one on screen.
 if (Platform.OS === 'ios') {
     Notifications.setNotificationHandler({
         handleNotification: async (notification) => {
-            const content = (notification && notification.request && notification.request.content) || {}
-            const data = content.data || {}
+            const data = dataOf(notification)
             const otherDuel = data.type === 'yourTurn' && !!data.room && data.room !== duelOnScreen
             return { shouldShowBanner: otherDuel, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }
         },
@@ -53,8 +59,7 @@ export function onNotificationOpened(onOpen) {
         const id = response && response.notification && response.notification.request && response.notification.request.identifier
         if (!response || id === seen) return
         seen = id
-        const data = (response.notification.request.content && response.notification.request.content.data) || {}
-        onOpen(data)
+        onOpen(dataOf(response.notification))
     }
     Notifications.getLastNotificationResponseAsync().then(handle).catch(() => {})
     const subscription = Notifications.addNotificationResponseReceivedListener(handle)

@@ -72,7 +72,9 @@ export function createApnsSender(configFile, { log = console, connect = http2.co
   // where gone means Apple says the token is no longer valid and should be forgotten.
   const sendOne = (loaded, token, { title, body, data, collapse }) => new Promise((resolve) => {
     const host = loaded.config.production ? 'api.push.apple.com' : 'api.sandbox.push.apple.com';
-    const payload = JSON.stringify({ aps: { alert: { title, body }, sound: 'default', ...(collapse ? { 'thread-id': collapse } : {}) }, ...(data || {}) });
+    // data goes under "body" too: that's the only part of a push that expo-notifications gives the
+    // app as content.data on an iPhone.
+    const payload = JSON.stringify({ aps: { alert: { title, body }, sound: 'default', ...(collapse ? { 'thread-id': collapse } : {}) }, ...(data || {}), ...(data ? { body: data } : {}) });
     let req;
     try {
       req = clientFor(host).request({

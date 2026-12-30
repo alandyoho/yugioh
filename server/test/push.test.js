@@ -150,7 +150,7 @@ test('the Apple sender signs its token with the push key and talks to the right 
     assert.equal(headers[':path'], `/3/device/${PHONE_A}`);
     assert.equal(headers['apns-topic'], 'com.example.dice');
     assert.equal(headers['apns-push-type'], 'alert');
-    assert.deepEqual(body, { aps: { alert: { title: 'Duel invite', body: 'host invited you to a duel. Tap to join.' }, sound: 'default' }, type: 'duelInvite', from: 'host' });
+    assert.deepEqual(body, { aps: { alert: { title: 'Duel invite', body: 'host invited you to a duel. Tap to join.' }, sound: 'default' }, type: 'duelInvite', from: 'host', body: { type: 'duelInvite', from: 'host' } });
 
     // The bearer token is a JWT Apple can check with the key's public half.
     const [head, claims, signature] = headers.authorization.replace(/^bearer /, '').split('.');
