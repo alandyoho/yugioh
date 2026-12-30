@@ -155,6 +155,13 @@ export function applyDeckRequest({ room, stored, username, request, loadDeck, ra
           b.graveyard = [...(b.graveyard || []), ...destroyed];
           room.duel = { ...room.duel, event: { by: username, kind: 'special', name: viruses[0].name, text: `${username} drew ${destroyed.map((c) => c.name).join(', ')}, destroyed by ${viruses[0].name}` } };
         }
+        // Grave Lure, Pharaoh's Treasure: a card lying face-up in the Deck goes to the graveyard when drawn.
+        for (const c of drawn.filter((d) => (d.lured || d.treasure) && !destroyed.includes(d))) {
+          const { lured, treasure, ...sent } = c;
+          destroyed.push(c);
+          b.graveyard = [...(b.graveyard || []), { ...sent, ...(treasure ? { treasureTurn: (room.duel || {}).turn } : {}) }];
+          room.duel = { ...(room.duel || {}), event: { by: username, kind: 'special', name: lured ? 'Grave Lure' : c.name, text: `${username} drew ${c.name}, which was face-up in the Deck, so it went to the graveyard` } };
+        }
         b.hand = [...(b.hand || []), ...drawn.filter((c) => !destroyed.includes(c))];
         room.duel = noteDrew(room.duel, username, drawn.filter((c) => !destroyed.includes(c)), !['effect', 'extra'].includes(reason) && isNormalDraw(room.duel, username) ? 'normal' : 'effect');
         result.drawn = drawn.length;

@@ -187,6 +187,7 @@ function declareName({ room, mine, username, request, random }) {
 //   conscript a monster that can be Normal Summoned/Set goes to your field, anything else to their hand
 //   name      { declared }: 1 copy goes from their Deck to their hand, and their Deck is shuffled
 export const THEIR_TOP = {
+  'Grave Lure': { mode: 'lure' }, "Pharaoh's Treasure": { mode: 'bury' },
   'Dragunity Knight - Trident': { mode: 'extra', max: 3 }, 'Xyz Avenger': { mode: 'extra', max: 1 }, 'Contact with the Aquamirror': { n: 2, mode: 'pair' },
   'Success Probability 0%': { mode: 'fusions' }, 'Tri-and-Guess': { mode: 'guess' }, 'Inferno Tempest': { mode: 'purge' },
   'Dark Scorpion - Chick the Yellow': { n: 1, mode: 'ends' },
@@ -220,6 +221,22 @@ function theirTop({ room, mine, theirs, username, request, random }) {
     theirs.mainDeck = shuffle(deck, random);
     room[themBoard] = { ...tb, hand: [...(tb.hand || []), fromDeck(got)], deckCount: theirs.mainDeck.length };
     return said(`${username} declared "${got.name}"; 1 went from ${them}'s Deck to their hand`, { hit: true });
+  }
+  if (rule.mode === 'lure') {
+    if (!deck.length) throw new DeckError(409, `${them}'s Deck is empty.`);
+    deck[0] = { ...deck[0], lured: true };
+    const name = deck[0].name;
+    theirs.mainDeck = shuffle(deck, random);
+    return said(`${name}, the top card of ${them}'s Deck, was turned face-up and shuffled in`);
+  }
+  if (rule.mode === 'bury') {
+    const at = (b.st || []).findIndex((s) => on(s) && on(s).exists && sameCopy(on(s), source));
+    if (at < 0) throw new DeckError(409, `${request.name} isn't on the field.`);
+    const st = [...b.st];
+    st[at] = { card: { defenseMode: false, exists: false } };
+    mine.mainDeck = shuffle([...mine.mainDeck, { ...fromDeck(source), treasure: true }], random);
+    room[meBoard] = { ...b, st, deckCount: mine.mainDeck.length };
+    return said(`${username} shuffled ${request.name} face-up into their Deck`);
   }
   if (rule.mode === 'extra') {
     const all = theirs.extraDeck;

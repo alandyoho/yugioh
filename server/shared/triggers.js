@@ -306,6 +306,12 @@ export function findTriggers(before, after, { me, board }) {
       }
     });
   }
+  // Dark World Grimoire: monsters you discarded because of the hand size limit.
+  const over = arrivals(was.graveyard, now.graveyard).map((a) => a.card).filter((c) => /Monster/.test(c.type || '') && c.limitTurn != null && c.limitTurn === (after.duel || {}).turn);
+  if (over.length) (now.st || []).forEach((slot, i) => {
+    const card = on(slot);
+    if (card && !card.set && mine(card)) add(card, 'limitDiscard', { zone: 'spelltraps', index: i }, `saw ${over.map((c) => c.name).join(', ')} discarded`);
+  });
   for (const { card, index } of arrivals(was.banishedZone, now.banishedZone)) {
     if (mine(card)) add(card, 'banished', { zone: 'banished', index }, 'was banished', (e) => !e.fromGraveyard || (was.graveyard || []).some((c) => c && sameCopy(c, card)));
   }

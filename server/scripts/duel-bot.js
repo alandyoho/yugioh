@@ -506,6 +506,16 @@ async function answerChoice() {
     log(`${p.name}: chose ${(p.options || [])[index]}.`);
     return;
   }
+  // Your Question: with few monsters there it remembers which is at the bottom, or else it guesses.
+  if (p.kind === 'name') {
+    if (answeredChoice === p.at) return;
+    answeredChoice = p.at;
+    const there = (latest.hostBoard.graveyard || []).filter((c) => c && /Monster/.test(c.type || ''));
+    const said = there.length ? there[there.length <= 3 ? 0 : Math.floor(Math.random() * there.length)].name : '';
+    await patch({ 'duel.choiceAnswer': { at: p.at, by: BOT, name: said } });
+    log(`${p.name}: said ${said}.`);
+    return;
+  }
   // Your Magician's Circle: the bot carries out its half with its own Deck.
   if (p.kind === 'ownStep') {
     if (answeredChoice === p.at) return;
