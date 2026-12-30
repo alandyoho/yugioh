@@ -1,9 +1,12 @@
-// Batch 82: moments that cards wait for and the app didn't watch: excavated, detached, flipped, and how a card left.
+// Batch 82, and moments that cards wait for and the app didn't watch: excavated, detached, flipped, and how a card left.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { findTriggers } from '../shared/triggers.js';
 import { momentHolds } from '../shared/moments.js';
+import { candidates, countOf, parseActions, ownNeedsProblem, boardNeedsProblem, withCount } from '../shared/card-actions.js';
+import { applyLaterRule } from '../shared/later.js';
+import { applyTopRules } from '../shared/top-rules.js';
 
 let id = 29950;
 const card = (name, more = {}) => ({ id: ++id, uid: `f${id}`, name, type: 'Effect Monster', frameType: 'effect', race: 'Warrior', attribute: 'EARTH', level: 4, atk: 1500, def: 1000, desc: 'x', exists: true, set: false, user: 'yugi', ...more });
@@ -73,4 +76,31 @@ test('Conditions checked when used: Frozen Soul, Rainbow Gravity, Brisote', () =
   assert.deepEqual([7, 6].map((n) => holds('if you have 7 "Crystal Beast" cards with different names on the field or in your graveyard', board({ graveyard: beasts(n) }))), [true, false]);
   const lost = (n) => Array.from({ length: n }, (_, i) => inGrave(card(`Blackwing ${i}`), { left: { turn: 3, from: 'field', to: 'graveyard', faceUp: true, battle: true } }));
   assert.deepEqual([2, 1].map((n) => holds('if 2 or more face-up "Blackwing" monsters you control were destroyed this turn', board({ graveyard: lost(n) }))), [true, false]);
+});
+
+// ---- batch 82 ----
+const fx = (name) => parseActions({ name, type: 'Effect Monster', desc: 'x' }).effects;
+test('Sent to the graveyard this turn: Supernatural Regeneration and Fairy Guardian', () => {
+  const psychic = (turn, more = {}) => inGrave(card('Mind', { race: 'Psychic' }), { left: { turn, to: 'graveyard', from: 'field' }, ...more });
+  const mine = board({ graveyard: [psychic(3), psychic(2), inGrave(card('Other'), { left: { turn: 3, to: 'graveyard', from: 'field' } })] }), theirs = board({ graveyard: [psychic(3)] });
+  const step = withCount(fx('Supernatural Regeneration')[0].steps[0], mine, [], 0, null, { theirs, turn: 3 });
+  assert.deepEqual([step.who, step.amount, countOf(step.per, { mine, theirs })], ['me', 1000, 2]);
+  const spell = (turn, by) => inGrave(trap('Spell', { type: 'Spell Card' }), { left: { turn, by, to: 'graveyard', from: 'field' } });
+  const g = board({ graveyard: [spell(3, 'kaiba'), spell(3, 'yugi'), spell(2, 'kaiba')] });
+  const pickStep = withCount(fx('Fairy Guardian')[0].steps[1], g, [], 0, null, { theirs: board(), turn: 3 });
+  assert.equal(candidates({ mine: g, theirs: board(), step: pickStep }).length, 1);
+});
+test('Dragon Queen of Tragic Endings: 3 Continuous Spells, or back from the field', () => {
+  const e = fx('Dragon Queen of Tragic Endings'), hand = e.find((x) => (x.from || [])[0] === 'hand'), back = e.find((x) => x.trigger === 'phase');
+  const spells = (n) => board({ s: Array.from({ length: n }, (_, i) => trap(`C${i}`, { type: 'Spell Card', race: 'Continuous' })) });
+  assert.deepEqual([3, 2].map((n) => !boardNeedsProblem(hand, spells(n), board(), null)), [true, false]);
+  assert.deepEqual(['field', 'hand'].map((from) => !ownNeedsProblem(back, board(), card('Q', { left: { turn: 1, from, to: 'graveyard' } }), { turn: 3 })), [true, false]);
+});
+test('Search Striker is turned at the end of the Battle Phase; Reverse Break leaves with a LIGHT monster', () => {
+  const s = card('Search Striker'), entry = { at: 'battleEnd', turn: 3, kind: 'defense', user: 'yugi', source: s.name, ids: [s.uid] };
+  const before = room(board({ m: [s] }), board(), { phase: 'battle', later: [entry] });
+  assert.equal(applyLaterRule(before, { ...before, duel: { ...before.duel, phase: 'main2' } }).hostBoard.m1[1].defensePosition ?? applyLaterRule(before, { ...before, duel: { ...before.duel, phase: 'main2' } }).hostBoard.m1[1].card.defensePosition, true);
+  const r = card('Ally of Justice Reverse Break', { attribute: 'DARK', desc: 'If a face-up LIGHT monster is on the field, destroy this card.' });
+  const stays = (foe) => { const x = room(board({ m: [r] }), board({ m: [card('Foe', { user: 'kaiba', ...foe })] })); const z = applyTopRules(x, x, 'yugi').hostBoard.m1[1]; return !!(z.card || z).exists; };
+  assert.deepEqual([stays({ attribute: 'LIGHT' }), stays({ attribute: 'LIGHT', set: true }), stays({ attribute: 'DARK' })], [false, true, true]);
 });

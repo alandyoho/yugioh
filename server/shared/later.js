@@ -158,6 +158,12 @@ export function applyLaterRule(previous, next) {
         m1[at.index] = { ...at.card, set: true, defensePosition: true, setTurn: turn, ...(at.card.geminiActive ? { geminiActive: false } : {}) };
         out = { ...out, [at.board]: { ...out[at.board], m1 } };
         lines.push(`${x.source}: ${at.card.name} was Set.`);
+      } else if (x.kind === 'defense' && at.pile === 'm1' && !at.card.set) {
+        // Search Striker.
+        const m1 = [...out[at.board].m1];
+        m1[at.index] = { ...at.card, defensePosition: true };
+        out = { ...out, [at.board]: { ...out[at.board], m1 } };
+        lines.push(`${x.source}: ${at.card.name} was changed to Defense Position.`);
       } else if (x.kind === 'faceUp' && at.pile === 'm1') {
         // Wind-Up Zenmaister: back to face-up Attack Position.
         const m1 = [...out[at.board].m1];
