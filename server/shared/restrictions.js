@@ -1310,6 +1310,8 @@ export function materialBlock(card, kind, summoning) {
   const only = (no) => (no.race ? (summoning && String(summoning.race || '').toLowerCase() === no.race.toLowerCase() ? null : `${card.name} can only be ${word} Material for a ${no.race} monster.`)
     : no.archetype ? (summoning && String(summoning.name || '').includes(no.archetype) ? null : `${card.name} can only be ${word} Material for a "${no.archetype}" monster.`) : undefined);
   if (kind === 'xyz') {
+    // Xyz Remora: the monsters it Summoned.
+    if (card.onlyXyzFor && !(summoning && summoning.attribute === card.onlyXyzFor)) return `${card.name} can only be an Xyz Material for a ${card.onlyXyzFor} monster.`;
     const no = r.noXyzMaterial;
     if (!no) return null;
     if (no.attribute && no.race) return summoning && summoning.attribute === no.attribute && summoning.race === no.race ? null : `${card.name} can only be an Xyz Material for a ${no.attribute} ${no.race} monster.`;

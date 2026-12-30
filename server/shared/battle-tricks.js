@@ -6,7 +6,7 @@
 // from the attack's "Cards you could use" list. A trick's change is recorded in room.duel.boosts
 // like any other boost; 'attack' ones are dropped by the server once the attack is over.
 
-import { uidOf, copyKey, hasIt } from './copies.js';
+import { uidOf, copyKey, hasIt, sameCopy } from './copies.js';
 import { parseTemporaryBoosts, withCurrentStats } from './stats.js';
 import { RESPONSES } from './attack-responses.js';
 import { leavesAfterUse, parseActions, boardNeedsProblem, describeStep, matchesFilter as fitsFilter } from './card-actions.js';
@@ -103,6 +103,8 @@ export function damageStepOptions(room, role) {
     if (f.defense && !foeCard.defensePosition) return;
     if (f.attack && foeCard.defensePosition) return;
     if (f.notAttribute && String(foeCard.attribute || '').toUpperCase() === f.notAttribute) return;
+    // Vylon Disigma: the Attribute of a monster equipped to it.
+    if (f.wornAttribute && !((room[battle.board] || {}).st || []).map((z) => (z && z.card) || z).some((c) => c && c.exists && c.equipMonster && c.equippedTo && sameCopy(c.equippedTo, selfCard) && c.attribute === foeCard.attribute)) return;
     if (f.declaredRace && !(selfCard.declaredRaces || []).includes(foeCard.race)) return; // Sword Breaker
     if (me.faceDown ? !selfCard.set : selfCard.set) return;
     if (me.attack && selfCard.defensePosition) return;
