@@ -49,7 +49,7 @@ export const STEPS = {
   equipHere: { host: 'boolean' },
   equipSelf: { fromZones: 'array', union: 'boolean', optional: 'boolean' },
   equipTo: { max1: 'boolean', onLast: 'boolean' },
-  excavateTop: { filter: 'object', rest: 'string', to: 'string', takeAll: 'boolean', chooseN: 'boolean' },
+  excavateTop: { filter: 'object', rest: 'string', to: 'string', takeAll: 'boolean', chooseN: 'boolean', perTheirs: 'boolean', askRest: 'boolean' },
   fieldSpell: {},
   fusion: {
     filter: 'object', materials: 'object', endPhase: 'string', powerBond: 'boolean', untargetable: 'boolean',

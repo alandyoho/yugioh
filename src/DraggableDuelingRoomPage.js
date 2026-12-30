@@ -1041,6 +1041,9 @@ class DraggableDuelingRoomPage extends Component {
                         const i = await this.askChoice(card.name, "Excavate how many cards?", Array.from({ length: step.n }, (_, k) => String(k + 1)))
                         count = i == null ? 1 : i + 1
                     }
+                    // Sylvan Lotuswain: as many as the cards your opponent controls.
+                    if (step.perTheirs) count = ["m1", "st"].flatMap(row => (theirs && theirs[row]) || []).map(z => (z && z.card ? z.card : z)).filter(c => c && c.exists).length
+                    if (!count) throw stop(`${them} controls no cards.`)
                     const got = await this.deckOp("excavate", { count, name: card.name })
                     const top = (got && got.top) || []
                     if (!top.length) throw stop("Your Deck is empty.")
@@ -1049,6 +1052,11 @@ class DraggableDuelingRoomPage extends Component {
                     const sent = step.takeAll ? options.map(o => o.index) : null
                     const keys = options.length && !sent ? await this.pickCards({ title: card.name, question: `You excavated ${top.map(c => c.name).join(", ")}. Add 1 to your hand?`, options, n: 1, upTo: true }) : []
                     const keep = options.find(o => (keys || []).includes(o.key))
+                    // Mount Sylvania: a card that isn't sent goes back to the top or the bottom.
+                    if (step.askRest && !(sent && sent.length)) {
+                        const back = await this.askChoice(card.name, `You excavated ${top[0].name}. Put it back where?`, ["On the top", "On the bottom"])
+                        if (back !== 1) { done.push(`Excavate ${top[0].name}; put it back on top of the Deck`); continue }
+                    }
                     let now = mine
                     for (const [i, c] of top.entries()) {
                         const r = await this.deckOp("take", { pile: "mainDeck", id: c.id, uid: c.uid })
