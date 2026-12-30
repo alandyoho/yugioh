@@ -112,6 +112,13 @@ const KINDS = [
   // An effect's condition the app can't check yet (effect.note), e.g. "Only if this card was Tributed this turn".
   ['Condition', /^⟨condition⟩/],
 ];
+// Follow-on sentences the reader puts in the effect before them, so they don't read on their own.
+const FOLLOW_ONS = {
+  'Mysterious Triangle': /^Then, you can Special Summon 1 Level 4 "Alien" monster/, 'Nimble Sunfish': /^Then, you can Special Summon 1 "Nimble Sunfish"/,
+  'Psi-Impulse': /^Then, they draw 3 cards/, 'Shield Worm': /^Then, send 1 card from the top of your opponent's Deck/,
+  'Amazoness Shamanism': /^Then, you can Special Summon any number of Level 4 or lower "Amazoness"/, 'Orbital Bombardment': /^Send 1 "Alien" monster/,
+  "Tyrant's Temper": /^Tribute 1 monster to activate this card/, 'Core Compression': /^Reveal 1 "Iron Core of Koa'ki Meiru"/,
+};
 const kindsOf = (text) => KINDS.filter(([, re]) => re.test(text)).map(([k]) => k);
 // A sentence none of the kinds above names, for a card the app does nothing with, is still an
 // effect to carry out (Shield & Sword, Time Seal): list it so it shows up in the rankings.
@@ -473,6 +480,8 @@ export function coverageOf(card) {
     // Position, Big Shield Gardna, Ancient Gear Golem's lock, Red Dragon Archfiend, and the
     // Dragon Rulers' return to the hand (endPhaseReturn).
     if (/Monster/.test(card.type || '') && [DEFENSE_AFTER_ATTACK, TO_ATTACK_WHEN_ATTACKED, ATTACK_LOCK, END_SWEEP].some((re) => re.test(s))) return true;
+    // The sentence after it is read into that effect's steps (each checked by hand).
+    if (FOLLOW_ONS[card.name] && FOLLOW_ONS[card.name].test(s)) return true;
     // Call of the Haunted, Limit Reverse: the tie to the summoned monster (step.bond).
     if (actions.effects.some((e) => e.steps.some((st) => st.bond)) && /^When (?:this card leaves the field|this card is destroyed|the target is destroyed|that monster is destroyed|the target leaves the field|that monster leaves the field), destroy (?:the target|that monster|this card|it)\.?$/i.test(s)) return true;
     if (BANISH_LOCKS.some(([re]) => re.test(s)) || SPELL_SHIELD.test(s) || SHIELD_SENTENCE.test(s) || TARGET_FRAGILE.test(s) || /^When this card is targeted by the effect of a card controlled by your opponent, when resolving the effect, roll a six-sided die\.?$|^If the result is [\d, or]+, negate the effect and destroy the opponent's card\.?$/i.test(s) || DIE_SHIELD.test(s) || SIMOCHI.test(s) || /^Monsters your opponent controls cannot change their battle positions\.?$/i.test(s) || /^This card cannot activate the following effects the turn it is Special Summoned\.?$/i.test(s)) return true;

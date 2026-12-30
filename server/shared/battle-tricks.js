@@ -11,6 +11,7 @@ import { parseTemporaryBoosts, withCurrentStats } from './stats.js';
 import { RESPONSES } from './attack-responses.js';
 import { leavesAfterUse, parseActions, describeStep } from './card-actions.js';
 import { isUnaffected } from './restrictions.js';
+import { lockedOut } from './lockdown.js';
 import { detach, materialsOf } from './xyz.js';
 
 // Cards whose gain depends on the other monster, which the text reader can't work out.
@@ -240,6 +241,7 @@ export function findBattleTricks(room, role) {
     const card = board.st?.[i];
     if (!exists(card) || !card.set || !(isQuickPlay(card) || isTrap(card))) continue;
     if (card.setTurn != null && card.setTurn === duel.turn) continue;
+    if (lockedOut(room, card)) continue;
     add(card, 'st', i);
   }
   return [...damageStepOptions(room, role), ...out];

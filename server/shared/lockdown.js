@@ -5,7 +5,7 @@
 // Decree or Imperial Order a card could be activated but would do nothing, so the app doesn't
 // let it be either (lockedOut).
 
-import { sameCopy, copyKey } from './copies.js';
+import { sameCopy, copyKey, isIt, hasIt } from './copies.js';
 const SLOTS = [1, 2, 3, 4, 5];
 const ST = [1, 2, 3, 4, 5, 6];
 const BOARDS = ['hostBoard', 'guestBoard'];
@@ -74,6 +74,9 @@ export function lockOn(locks, card, row, board) {
   return l ? l.name : null;
 }
 
+// The turn lock about this very copy: duel.locks { kind: 'thatCard', uids, onField }.
+export const stoppedThisTurn = (room, card) => { const d = room && room.duel; return (d && (d.locks || []).find((l) => l && l.turn === d.turn && l.kind === 'thatCard' && hasIt(l.uids, card))) || null; };
+
 // Why this Spell or Trap can't be activated now (room: the whole room), or null.
 export function lockedOut(room, card) {
   if (!card || /Monster/.test(card.type || '')) return null;
@@ -81,6 +84,19 @@ export function lockedOut(room, card) {
   if (card.xingBy && card.set && BOARDS.some((b) => ((room && room[b] && room[b].st) || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && c.name === 'Xing Zhen Hu'))) return "Xing Zhen Hu: this Set card can't be activated.";
   // Number 87: Queen of the Night: only while that same Queen is still face-up.
   if (card.queenBy && card.set && BOARDS.some((b) => ((room && room[b] && room[b].m1) || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && copyKey(c) === card.queenBy))) return "Number 87: Queen of the Night stops this Set card being activated.";
+  // Sergeant Electro, Cursed Fig: this Set card, while the card that chose it is face-up (or, for
+  // Cursed Fig, in the Graveyard): card.stoppedBy, card.stoppedByGrave.
+  if (card.set && card.stoppedBy != null) {
+    const by = BOARDS.flatMap((b) => ['m1', 'st'].flatMap((r) => ((room && room[b] && room[b][r]) || []).map(cardIn))).find((c) => exists(c) && !c.set && !c.negated && isIt(c, card.stoppedBy));
+    if (by) return `${by.name} stops this Set card being activated.`;
+  }
+  if (card.set && card.stoppedByGrave != null) {
+    const by = BOARDS.flatMap((b) => ((room && room[b]) || {}).graveyard || []).find((c) => isIt(c, card.stoppedByGrave));
+    if (by) return `${by.name} stops this Set card being activated.`;
+  }
+  // Ancient Gear Drill, Fairy of the Spring: "that card cannot be activated this turn" (a turn lock).
+  const that = stoppedThisTurn(room, card);
+  if (that) return `${card.name} can't be activated this turn (${that.source}).`;
   const kind = /Trap/.test(card.type || '') ? 'traps' : 'spells';
   const l = activeLocks(room).find((x) => x.negates === kind && x.side !== 'opponent' && !sameCopy(x, card) && !(x.subs && !x.subs.includes(card.race)));
   if (!l) return null;

@@ -1012,7 +1012,7 @@ class DraggableDuelingRoomPage extends Component {
                 // your opponent's Dragons can't use effects; Final Countdown: you win 20 turns from now.
                 if (step.do === "turnLock") {
                     const duelNow = this.state.duel
-                    const about = step.about === "self" ? { id: card.id } : step.about === "last" && lastPicks[0] ? { id: lastPicks[0].card.id } : step.about === "lastName" && lastPicks[0] ? { names: [lastPicks[0].card.name] } : {}
+                    const about = step.about === "self" ? { id: card.id } : step.about === "lastCards" ? { uids: lastPicks.map(p => p.card && copyKey(p.card)).filter(Boolean) } : step.about === "last" && lastPicks[0] ? { id: lastPicks[0].card.id } : step.about === "lastName" && lastPicks[0] ? { names: [lastPicks[0].card.name] } : {}
                     if (duelNow) await this.updateDuel({ "duel.locks": [...(duelNow.locks || []).filter(l => l && l.turn >= duelNow.turn), ...(step.turns || [0]).map(n => ({ by: step.theirs ? them : me, turn: n === "myNext" ? duelNow.turn + (duelNow.turnPlayer === me ? 2 : 1) : n === "theirNext" ? duelNow.turn + (duelNow.turnPlayer === me ? 1 : 2) : duelNow.turn + n, kind: step.kind, source: card.name, ...(step.level ? { level: step.level } : {}), ...(step.race ? { race: step.race } : {}), ...(step.name ? { name: step.name } : {}), ...(step.extra || {}), ...about }))] })
                     done.push(describeStep(step))
                     continue
