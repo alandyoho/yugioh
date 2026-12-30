@@ -6,8 +6,10 @@ import { findTriggers } from '../shared/triggers.js';
 import { simpleBattle, simpleDirect } from '../shared/simple-rules.js';
 import { fewerTributes } from '../shared/lasting-rules.js';
 import { applyRestrictions } from '../shared/restrictions.js';
-import { tributeWorth } from '../../src/utils/tribute.js';
 import { applyRoomRules } from '../src/rules.js';
+// The phone's code (src/utils/tribute.js) is next to the server in the repository, not on the Pi.
+const tribute = await import('../../src/utils/tribute.js').catch(() => null);
+const { tributeWorth } = tribute || {};
 
 let id = 9000;
 const card = (name, more = {}) => ({ id: ++id, uid: `a${id}`, name, type: 'Effect Monster', frameType: 'effect', race: 'Warrior', attribute: 'EARTH', level: 4, atk: 1500, def: 1000, desc: 'x', exists: true, set: false, user: 'yugi', ...more });
@@ -155,7 +157,7 @@ test('Darklord Edeh Arae pierces only once revived', () => {
   assert.deepEqual([hit({}), hit({ specialSummoned: true, summonedFrom: 'graveyard' })], [0, 1300]);
 });
 
-test('one Tribute is enough when it is the right monster', () => {
+test('one Tribute is enough when it is the right monster', { skip: !tribute }, () => {
   const by = (what) => card('Big', { level: 8, desc: `You can Tribute Summon this card in face-up Attack Position by Tributing 1 ${what} monster.` });
   const worth = (what, tribute) => tributeWorth(tribute, by(what));
   assert.deepEqual([worth('"Steelswarm"', card('Steelswarm Scout')), worth('"Steelswarm"', card('Kuriboh')), worth('"Steelswarm"', card('Steelswarm Scout', { set: true }))], [2, 1, 1]);

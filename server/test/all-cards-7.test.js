@@ -6,7 +6,9 @@ import { findTriggers } from '../shared/triggers.js';
 import { detachFromChosen } from '../shared/xyz.js';
 import { lockProblems } from '../shared/turn-locks.js';
 import { tributeBlock, tributeRule } from '../shared/restrictions.js';
-import { canSkipTributes, tributesNeeded, tributeWorth } from '../../src/utils/tribute.js';
+// The phone's code (src/utils/tribute.js) is next to the server in the repository, not on the Pi.
+const tribute = await import('../../src/utils/tribute.js').catch(() => null);
+const { canSkipTributes, tributesNeeded, tributeWorth } = tribute || {};
 
 let id = 9500;
 const card = (name, more = {}) => ({ id: ++id, uid: `b${id}`, name, type: 'Effect Monster', frameType: 'effect', race: 'Warrior', attribute: 'EARTH', level: 4, atk: 1500, def: 1000, desc: 'x', exists: true, set: false, user: 'yugi', ...more });
@@ -65,12 +67,12 @@ test('Defenders Intersect turns Defense Position monsters up and picks only the 
   assert.deepEqual([!!c.set, !!c.defensePosition], [false, false]);
 });
 
-test('Steelswarm Genome counts as 2 Tributes only for a Steelswarm monster', () => {
+test('Steelswarm Genome counts as 2 Tributes only for a Steelswarm monster', { skip: !tribute }, () => {
   const genome = card('Steelswarm Genome', { desc: 'This card can be treated as 2 Tributes for the Tribute Summon of a "Steelswarm" monster.' });
   assert.deepEqual(['Steelswarm Caucastag', 'Summoned Skull'].map((n) => tributeWorth(genome, card(n, { level: 8 }))), [2, 1]);
 });
 
-test('The Lovers follows its coin: 2 Tributes on heads, no Arcana Force Tribute Summons on tails', () => {
+test('The Lovers follows its coin: 2 Tributes on heads, no Arcana Force Tribute Summons on tails', { skip: !tribute }, () => {
   const desc = 'When this card is Summoned, toss a coin: \u25cf Heads: This card can be treated as 2 Tributes for the Tribute Summon of an "Arcana Force" monster. \u25cf Tails: You cannot Tribute Summon "Arcana Force" monsters.';
   const lovers = (arcana) => card('Arcana Force VI - The Lovers', { desc, arcana });
   const big = card('Arcana Force XXI - The World', { level: 8 });
@@ -89,7 +91,7 @@ test('a material can be detached from a monster on either side', () => {
   assert.deepEqual([out.theirs.m1[2].xyzMaterials.map((c) => c.name), out.theirs.graveyard.map((c) => c.name), out.mine.m1[1].xyzMaterials.length, out.mine.graveyard.length], [['A'], ['B'], 2, 0]);
 });
 
-test('monsters that need certain Tributes only take those', () => {
+test('monsters that need certain Tributes only take those', { skip: !tribute }, () => {
   const testament = card('Testament of the Arcane Lords', { level: 10, desc: 'This card must be Tribute Summoned by Tributing 3 Spellcaster-Type monsters on your side of the field.' });
   const victory = card('Victory Dragon', { level: 8, desc: 'To Tribute Summon this card, you must Tribute 3 Dragon-Type monsters.' });
   const ulevo = card('Ulevo', { level: 10, desc: 'This card must be Tribute Summoned by offering 3 Winged Beast-Type monsters on your side of the field as Tributes.' });
@@ -103,7 +105,7 @@ test('monsters that need certain Tributes only take those', () => {
   assert.equal(tributeBlock(card('Kuriboh'), 'summon', { ...troposphere, setting: true }), null);
 });
 
-test('Normal Summons without Tributing follow their conditions', () => {
+test('Normal Summons without Tributing follow their conditions', { skip: !tribute }, () => {
   const skip = (text, mine, theirs = board()) => canSkipTributes(card('X', { level: 6, desc: `If ${text}, you can Normal Summon this card without Tributing.` }), mine, theirs);
   const serpent = board({ m: [card('S', { race: 'Sea Serpent' })] }), gate = board({ m: [card('Genex Controller')] }), trapped = board({ s: [trap('T')] });
   assert.deepEqual([skip('you control a face-up Sea Serpent-Type monster', serpent), skip('you control a face-up Sea Serpent-Type monster', gate)], [true, false]);
