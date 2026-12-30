@@ -4018,6 +4018,9 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
   const out = [];
   const sides = pick.side === 'mine' ? [['mine', mine]] : pick.side === 'theirs' ? [['theirs', theirs]] : [['mine', mine], ['theirs', theirs]];
   const ok = (card) => matchesFilter(card, pick.filter) && !(pick.filter.faceUp && card.set) && !(pick.filter.faceDown && !card.set);
+  // A monster in the Spell & Trap Zone is a Spell there: Set (Artifacts, Silver Sentinel), an Equip Spell, or a Crystal Beast.
+  const asSpell = (card) => (/Monster/.test(card.type || '') ? { ...card, type: 'Spell Card', frameType: 'spell', race: card.equippedTo ? 'Equip' : card.crystal ? 'Continuous' : 'Normal', attribute: undefined, level: undefined } : null);
+  const okIn = (card, zone) => ok(card) || (zone === 'spelltraps' && !!asSpell(card) && ok(asSpell(card)));
   for (const zone of pick.from) {
     if (zone === 'deck' || zone === 'extraDeck') {
       (zone === 'deck' ? mainDeck : extraDeck).forEach((card, index) => { if (ok(card)) out.push({ key: `mine:${zone}:${card.id}:${index}`, card, side: 'mine', zone, index }); });
@@ -4030,7 +4033,7 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
         const slots = zone === 'monsters' ? SLOTS : [1, 2, 3, 4, 5, 6];
         for (const i of slots) {
           const card = cardIn(row[i]);
-          if (!exists(card) || !ok(card) || !targetable(card, side)) continue;
+          if (!exists(card) || !okIn(card, zone) || !targetable(card, side)) continue;
           if (pick.filter.places && zone === 'monsters' && !pick.filter.places.includes(`${side}:${i}`)) continue;
           // Turbo Warrior: "cannot be targeted by the effects of Level 6 or lower monsters".
           if (pick.target && !card.set && !card.negated && source && /Monster/.test(source.type || '')) { const lv = String(card.desc || '').match(/This card cannot be targeted by the effects of Level (\d+) or lower monsters/i); if (lv && levelOf(source) > 0 && !/xyz/i.test(source.frameType || '') && levelOf(source) <= Number(lv[1])) continue; }
