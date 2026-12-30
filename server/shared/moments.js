@@ -701,7 +701,7 @@ export function findMoments(before, after, { me, board }) {
       if (boardNeedsProblem(w.effect, now, f.now.theirs, p.card)) continue;
       // Swift Scarecrow and the like are answered from the attack's own list.
       if (f.declared && !f.declared.mine && RESPONSES[p.card.name] && w.about === 'other') continue;
-      const where = hit !== true && w.about === 'other' && hit.cards ? { gained: hit.cards } : hit !== true && w.about === 'other' && ['monsters', 'graveyard', 'banished'].includes(hit.zone) ? { battled: { side: hit.side, zone: hit.zone, index: hit.index, id: hit.card.id, ...uidOf(hit.card) } } : {};
+      const where = hit !== true && w.about === 'other' && hit.cards ? { gained: hit.cards } : hit !== true && w.about === 'other' && ['monsters', 'graveyard', 'banished'].includes(hit.zone) ? { battled: { side: hit.side, zone: hit.zone, index: hit.index, ...(hit.materials ? { materials: hit.materials } : {}), id: hit.card.id, ...uidOf(hit.card) } } : {};
       // The monster it just destroyed (Winged Sage Falcos).
       if (hit.damage) where.damage = hit.damage;
       if (hit.killed) where.battled = { side: hit.killed.side, zone: hit.killed.zone, index: hit.killed.index, id: hit.killed.card.id, ...uidOf(hit.killed.card) };
