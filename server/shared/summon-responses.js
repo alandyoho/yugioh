@@ -15,6 +15,7 @@ import { summonEntryOf } from './negation-reader.js';
 import { matchesFilter, withoutOne } from './card-actions.js';
 import { NO_TRAPS } from './simple-rules.js';
 import { canChain } from './activation-responses.js';
+import { withHandCards, placeFromHand } from './from-hand.js';
 
 const SLOTS = [1, 2, 3, 4, 5];
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
@@ -119,9 +120,10 @@ const sharesType = (room, pending, s) => {
 
 // The responder's options: [{ key, card, index, entry }] (entry null: worded for a Summon, not
 // carried out). Only set cards set before this turn.
-export function findSummonResponses({ board, duel, pending, room }) {
+export function findSummonResponses({ board: own, duel, pending, room }) {
   const out = [];
-  if (!board || !pending) return out;
+  if (!own || !pending) return out;
+  const board = withHandCards(own, duel, room && pending.board ? (pending.board === 'hostBoard' ? room.opponent : room.host) : null);
   // Invasion of Flames: "When this card is Normal Summoned successfully, no Trap Cards can be activated."
   // Goblin Pothole Squad: no "Trap Hole" Traps when a monster is Summoned, on either side.
   const potholes = !!room && Object.keys(BOARDS).some((b) => ((room[b] || {}).m1 || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && c.name === 'Goblin Pothole Squad'));
@@ -213,9 +215,10 @@ const strip = (c) => { const r = leaving(c); for (const k of STRIP) delete r[k];
 
 // Using a response: its costs, paid when it's activated (the card goes to the graveyard, and the
 // LP for the Solemns). Without an entry the card is only flipped face-up.
+const plain = ({ fromHand, ...c }) => c;
 export function paySummonResponse({ option, responder, discard, tribute }) {
-  const r = copy(responder);
-  const card = option.card;
+  const r = copy(placeFromHand(responder, option.card, option.index));
+  const card = plain(option.card);
   const entry = option.entry;
   if (!entry) { r.st[option.index] = { ...card, set: false }; return r; }
   // Horn of Heaven's Tribute, Wattcancel's discard: the one picked, or the first that fits.

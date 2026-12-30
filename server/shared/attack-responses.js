@@ -16,6 +16,7 @@ import { parseActions } from './card-actions.js';
 import { sameCopy, isIt } from './copies.js';
 import { isUnaffected } from './restrictions.js';
 import { materialsOf, detach } from './xyz.js';
+import { withHandCards, placeFromHand } from './from-hand.js';
 
 // ---- the cards the app carries out itself ----
 // from: where the card is used from. after: where the card goes afterwards ("graveyard" if not
@@ -125,7 +126,8 @@ export function askedFromHand(card) {
 
 // The defender's options. Each: { key, card, from, index, entry (automated) or null, note }.
 // from is st | hand | graveyard | banishedZone | m1; index is the slot or list position.
-export function findResponses({ board, duel, pending }) {
+export function findResponses({ board: own, duel, pending, me = null }) {
+  const board = own && pending ? withHandCards(own, { ...duel, pendingAttack: pending }, me || 'defender') : own;
   // Gladiator Beast Nerokius attacking: nothing answers it.
   if (!board || (pending && pending.lockAllFor && pending.lockAllFor !== pending.by)) return [];
   const direct = pending && pending.targetIndex == null;
@@ -183,12 +185,12 @@ const copy = (board) => ({
 // For an option without an entry this only does the visible part (flip the set card, discard
 // or summon the hand monster, banish the graveyard card); the player carries out the rest.
 export function applyResponse({ option, defender, attacker, pending, defenderName, attackerName, turn }) {
-  const d = copy(defender);
+  const d = copy(placeFromHand(defender, option.card, option.index));
   const a = copy(attacker);
   const owner = (card) => (card.user === defenderName ? d : card.user === attackerName ? a : d);
   const entry = option.entry;
   const result = { stop: false, endBattle: false, modifiers: {}, draw: 0, attackerGone: false, usedFrom: option.from };
-  const card = option.card;
+  const { fromHand, ...card } = option.card;
 
   // 1. Move the card itself.
   const after = entry ? entry.after || 'graveyard' : null;

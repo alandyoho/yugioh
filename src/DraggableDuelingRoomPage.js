@@ -34,6 +34,7 @@ import { simpleLockProblems, handLimit } from "../server/shared/simple-rules"
 import { handTrapProblem, handTrapLock, handTrapOffer, maxxDraws } from "../server/shared/hand-traps"
 import { swapProblem, swappable, choiceFor } from "../server/shared/creature-swap"
 import { INFERNO, isInferno, infernoProblem, faceUpMonsters, momentMonster } from "../server/shared/inferno"
+import { activatesFromHand, placeFromHand } from "../server/shared/from-hand"
 import { canConscript, SPECIAL_CARDS, namedMaterials, VIRUS_TRIBUTE, virusTributes, skipsDraw, extraNormalSummon, extraTimes, FUTURE_FUSION, skipNextDraw } from "../server/shared/special-flips"
 import { fieldRuleProblems } from "../server/shared/field-rules"
 import { djinnsIn, ritualWith } from "../server/shared/ritual-grants"
@@ -1142,6 +1143,11 @@ class DraggableDuelingRoomPage extends Component {
                         const declared = await this.askName({ title: card.name, question: `Declare a monster's name. If ${them} has it in their Deck, 1 copy goes to their hand.`, search: this.searchNames })
                         if (!declared) throw stop("No card name was declared.")
                         extra = { declared }
+                    } else if (step.mode === "guess") {
+                        const kinds = ["Fusion", "Synchro", "Xyz"], i = await this.askChoice(card.name, "Declare which card type?", kinds)
+                        extra = { declared: kinds[i || 0] }
+                    } else if (["fusions", "purge"].includes(step.mode)) {
+                        extra = {}
                     } else {
                         const { top = [] } = (await ask({})) || {}
                         if (!top.length) throw stop(`${them}'s Deck is empty.`)
@@ -1159,9 +1165,9 @@ class DraggableDuelingRoomPage extends Component {
                             extra = { put: [...order, ...left].map(copyKey) }
                         }
                     }
-                    const before = [mine, theirs].map(b => JSON.stringify([b.hand, b.graveyard, b.banishedZone, b.m1, b.deckCount])).join("|")
+                    const before = [mine, theirs].map(b => JSON.stringify([b.hand, b.graveyard, b.banishedZone, b.m1, b.deckCount, b.lifePoints])).join("|")
                     await ask(extra)
-                    if (["name", "conscript", "banish"].includes(step.mode)) await this.waitForRoom(st => [st[st.thisBoard], st[st.thatBoard]].map(b => JSON.stringify([b.hand, b.graveyard, b.banishedZone, b.m1, b.deckCount])).join("|") !== before, 2500)
+                    if (["name", "conscript", "banish", "fusions", "guess", "purge"].includes(step.mode)) await this.waitForRoom(st => [st[st.thisBoard], st[st.thatBoard]].map(b => JSON.stringify([b.hand, b.graveyard, b.banishedZone, b.m1, b.deckCount, b.lifePoints])).join("|") !== before, 2500)
                     mine = this.state[this.state.thisBoard]
                     theirs = this.state[this.state.thatBoard]
                     done.push(describeStep(step))
@@ -3305,7 +3311,12 @@ class DraggableDuelingRoomPage extends Component {
     // used, the window comes back.
     useCardOnSummon = async (option, pending) => {
         if (this.runningEffect) return Alert.alert(option.card.name, "Finish the effect you're carrying out first.")
-        const { card, index } = option
+        const { index } = option, { fromHand, ...card } = option.card
+        // Traptrix Atrax, Condemned Maiden: a card from the hand goes to its zone first.
+        if (fromHand) {
+            const now = this.state[this.state.thisBoard]
+            await this.writeBoards(placeFromHand(now, option.card, index), this.state[this.state.thatBoard], { mine: now, theirs: this.state[this.state.thatBoard] })
+        }
         const mine = this.state[this.state.thisBoard], theirs = this.state[this.state.thatBoard]
         const self = this.selfOf(card, ["st", index])
         const effects = chainEffects(card).filter(e => chainPayable(e, { mine, theirs, self }))
@@ -3606,6 +3617,15 @@ class DraggableDuelingRoomPage extends Component {
         let option = picked
         let { pending, attackerBoard, defenderBoard } = this.pendingAttackCards()
         if (!pending || this.state.answeringAttack) return
+        // Jetroid: a Trap from the hand goes to its zone first.
+        if (option.card.fromHand) {
+            const b = placeFromHand(this.state[defenderBoard], option.card, option.index)
+            await this.updateDuel({ [`${defenderBoard}.st`]: b.st, [`${defenderBoard}.hand`]: b.hand })
+            const { fromHand, ...placed } = option.card
+            option = { ...option, card: placed }
+            ;({ pending, attackerBoard, defenderBoard } = this.pendingAttackCards())
+            if (!pending) return
+        }
         // A card the app carries out (Sakuretsu Armor, Mirror Force): activating it starts a Chain.
         // It's turned face-up, your opponent may respond to it (Trap Jammer, Book of Moon), then
         // it resolves.
@@ -4499,8 +4519,9 @@ class DraggableDuelingRoomPage extends Component {
 
     }
     // Makyura the Destructor: "You can activate 1 Trap Card from your hand this turn."
-    trapFromHand = () => {
+    trapFromHand = (card) => {
         const { duel } = this.state
+        if (card && activatesFromHand(card, this.state[this.state.thisBoard], duel, this.props.user.username)) return true
         return !!duel && (duel.locks || []).some(l => l && l.kind === "trapFromHand" && l.turn === duel.turn && l.by === this.props.user.username)
     }
     presentHandOptions = async (location, card) => {
@@ -4521,7 +4542,7 @@ class DraggableDuelingRoomPage extends Component {
 
         } else if (location[0] === "linkZone") {
 
-        } else if (location[0] === "st" && isTrapCard(card) && !trapActivatesFromHand(card, this.state[this.state.thisBoard]) && !this.trapFromHand()) {
+        } else if (location[0] === "st" && isTrapCard(card) && !trapActivatesFromHand(card, this.state[this.state.thisBoard]) && !this.trapFromHand(card)) {
             // A Trap is set first and activated later. Among cards released up to July 2014 only
             // Black Sonic and Delta Crow - Anti Reverse say they can be activated from the hand,
             // so those still get the choice.
@@ -5799,7 +5820,7 @@ class DraggableDuelingRoomPage extends Component {
                             defenderName={defenderName}
                             context={pending ? { attackerBoard: this.state[pending.by === this.state.host ? "hostBoard" : "guestBoard"], defenderBoard: this.state[pending.by === this.state.host ? "guestBoard" : "hostBoard"], turn: this.state.duel && this.state.duel.turn } : null}
                             busy={this.state.answeringAttack}
-                            options={mine ? [] : [...findResponses({ board: this.state[this.state.thisBoard], duel: this.state.duel, pending }).filter(o => !lockedOut(this.roomNow(), o.card)).filter(o => !findBattleTricks(this.roomNow(), "defender").some(t => sameCopy(t.card, o.card) && t.from === o.from)), ...findBattleTricks(this.roomNow(), "defender")]}
+                            options={mine ? [] : [...findResponses({ board: this.state[this.state.thisBoard], duel: this.state.duel, pending, me: this.props.user.username }).filter(o => !lockedOut(this.roomNow(), o.card)).filter(o => !findBattleTricks(this.roomNow(), "defender").some(t => sameCopy(t.card, o.card) && t.from === o.from)), ...findBattleTricks(this.roomNow(), "defender")]}
                             onUse={option => (option.trick ? this.useTrick(option) : this.useResponse(option))}
                             onAnswer={this.answerAttack} />
                     })()}
