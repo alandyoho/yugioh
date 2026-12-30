@@ -125,7 +125,7 @@ export const STEPS = {
   skipDraw: { theirs: 'boolean' },
   soulExchange: {},
   special: { name: 'string' },
-  stats: {
+  stats: { lpDiff: 'boolean',
     atk: 'number', def: 'number', until: 'boolean|null|string', perMoved: 'boolean', rolled: 'boolean',
     set: 'object', self: 'boolean', levelOfLast: 'boolean', equal: 'object', sumTributed: 'boolean',
     perOwn: 'string', perLast: 'object', tie: 'boolean', paid: 'boolean', selfGainsLost: 'boolean',

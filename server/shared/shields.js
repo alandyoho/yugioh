@@ -86,6 +86,7 @@ const first = (x, test) => (monstersOf(x.own).some((c) => test(c) && saves(c, x.
 const forest = (c) => ['Beast', 'Beast-Warrior', 'Plant'].includes(c.race);
 // On cards of the same player's field: (card, x, the card with the rule).
 const AURA = {
+  'Xyz Tribalrivals': (c, x) => effect(x) && isMonster(c) && isXyz(c) && (c.xyzMaterials || []).length >= 2,
   // Winged Beasts, Insects and Plants in the same battle position as Alpacaribou.
   'Alpacaribou, Mystical Beast of the Forest': (c, x, s) => isMonster(c) && ['Winged Beast', 'Insect', 'Plant'].includes(c.race) && !!s.defensePosition === !!c.defensePosition && (s.defensePosition ? effect(x) : battle(x)),
   'The Resolute Meklord Army': (c, x) => battle(x) && isMonster(c) && !c.defensePosition && has(c, 'Meklord Army'),
