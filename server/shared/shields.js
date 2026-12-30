@@ -47,6 +47,7 @@ const SELF = {
   'X-Saber Souza': (c, x) => effect(x) && !!x.turn && c.trapproofTurn === x.turn && isSpellTrap(x.by) && /Trap/.test(x.by.type),
   'The Fabled Kudabbi': (c, x) => !((x.own && x.own.hand) || []).filter(Boolean).length,
   'Infernity Guardian': (c, x) => !((x.own && x.own.hand) || []).filter(Boolean).length,
+  'Morphtronic Staplen': (c, x) => battle(x) && !!c.defensePosition,
   'Clock Resonator': (c, x) => c.defensePosition && times(1)(c, x),
   "Battlin' Boxer Headgeared": (c, x) => battle(x) && !c.defensePosition && times(1)(c, x),
   'Shield Wing': (c, x) => battle(x) && times(2)(c, x),

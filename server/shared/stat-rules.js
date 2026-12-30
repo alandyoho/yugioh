@@ -216,6 +216,13 @@ Object.assign(STAT_RULES, {
   'Super-Electromagnetic Voltech Dragon': { covers: [/^(?:● )?Batteryman AA: This card gains 1000 ATK/i, /^If you Tribute Summon this card by Tributing 1 of the following/i], change: ({ isSelf, c }) => (isSelf && tributed(c, 'Batteryman AA') ? atk(1000) : null) },
 });
 
+Object.assign(STAT_RULES, {
+  'Future Glow': { covers: [], change: ({ c, side, m }) => (side === 'yours' && m.race === 'Psychic' ? atk(200 * (Number(c.glowLevel) || 0)) : null) },
+  'Impenetrable Formation': { covers: [/^While you have 2 or more monsters on your side of the field, and all monsters/i],
+    change: ({ c, m, own }) => (c.wallOf && isIt(m, c.wallOf) && monstersOf(own).length >= 2 && monstersOf(own).every((x) => x.defensePosition || x.set) ? def(700) : null) },
+  'Power Frame': { covers: [], change: ({ equipped, c }) => (equipped ? atk(Number(c.frameGap) || 0) : null) },
+  'Divine Dragon - Excelion': { covers: [], change: ({ isSelf, m }) => (isSelf && m.excelAtk ? atk(1000) : null) },
+});
 export const statRuleOf = (card) => (card && Object.prototype.hasOwnProperty.call(STAT_RULES, card.name) ? STAT_RULES[card.name] : null);
 // Whether one sentence of this card's text is a change the table carries out.
 export const isStatRuleSentence = (card, sentence) => { const r = statRuleOf(card); return !!r && r.covers.some((re) => re.test(String(sentence).trim())); };
@@ -296,6 +303,7 @@ Object.assign(STAT_RULES, {
   'Dragunity Knight - Barcha': { covers: [/^This card gains 300 ATK for each "Dragunity" card equipped to this card/i], change: ({ isSelf, own, foe, m }) => (isSelf ? atk(300 * [...backrow(own), ...backrow(foe)].filter((x) => !x.set && x.equippedTo && sameCopy(x.equippedTo, m) && named(x, 'Dragunity')).length) : null) },
 });
 Object.assign(BATTLE_RULES, {
+  'Gaia Plate the Earth Giant': { covers: [/^Halve the ATK and DEF of any monster that battles with this card/i], change: ({ foeIsC, me }) => (foeIsC ? { atk: -Math.floor((Number(me.atk) || 0) / 2), def: -Math.floor((Number(me.def) || 0) / 2) } : null) },
   'Blackwing Armed Wing': { covers: [/^If this card attacks a Defense Position monster, it gains 500 ATK during the Damage Step only/i], change: ({ isSelf, attacking, foe }) => (isSelf && attacking && foe && (foe.defensePosition || foe.set) ? atk(500) : null) },
   'Super Roboyarou': { covers: [/^In addition, increase the ATK of this monster by 1000 points during the Damage Step/i], change: ({ isSelf, foe }) => (isSelf && foe ? atk(1000) : null) },
   'Super Robolady': { covers: [/^In addition, increase the ATK of this monster by 1000 points during the Damage Step/i], change: ({ isSelf, attacking, foe }) => (isSelf && attacking && !foe ? atk(1000) : null) },

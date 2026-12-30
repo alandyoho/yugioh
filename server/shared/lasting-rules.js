@@ -367,7 +367,7 @@ export const lastingDirect = (monster, boards) => activeLastingRules(boards).som
 // Geartown: how many fewer Tributes this monster needs. room: the room.
 // Evil HERO Malicious Edge: "If your opponent controls a monster, you can Tribute Summon this card face-up with 1 Tribute."
 // Majestic Mech - Goryu: always.
-const ALWAYS_ONE = /You can (?:Tribute Summon(?: \(but not Set\))?|Normal Summon) this card with 1 Tribute\./i;
+const ALWAYS_ONE = /This card can be Normal Summoned or Set with 1 Tribute\.|You can (?:Tribute Summon(?: \(but not Set\))?|Normal Summon) this card with 1 Tribute\./i;
 const WITH_ONE = /If your opponent controls a monster, you can Tribute Summon this card(?: face-up)? with 1 Tribute/i;
 // Amarylease: "you can Normal Summon 1 monster this turn for 1 less Tribute".
 const lessThisTurn = (room, board) => { const d = room && room.duel, me = board && (board === 'hostBoard' ? room.host : room.opponent); return d && me && (d.locks || []).some((l) => l && l.kind === 'lessTribute' && l.turn === d.turn && l.by === me) ? 1 : 0; };
@@ -387,6 +387,12 @@ export function lastingPiercing(attacker, boards) {
 export function lastingLockProblems(room, user, action) {
   const out = [];
   const rules = activeLastingRules(room);
+  // Dododo Warrior: while it attacks, nothing in the other player's graveyard can be activated.
+  const pa = room && room.duel && room.duel.pendingAttack;
+  if (pa && pa.by !== user && action.kind === 'activate' && action.zone === 'graveyard') {
+    const at = cardIn((((pa.by === room.host ? room.hostBoard : room.guestBoard) || {}).m1 || [])[pa.attackerIndex]);
+    if (at && at.exists && at.name === 'Dododo Warrior' && !at.negated) out.push('Dododo Warrior: effects in your graveyard are negated while it attacks.');
+  }
   if (!rules.length) return out;
   const mine = user === (room && room.host) ? 'hostBoard' : 'guestBoard';
   const card = action.card || null;
