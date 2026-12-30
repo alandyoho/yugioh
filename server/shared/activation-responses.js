@@ -774,10 +774,13 @@ export function applyChainRule(previous, next) {
   if (!events.length && links.length === 1) events.push({ by: next[BOARD_OF[other(p.board)]] || null, kind: 'noActivationResponse' });
   // Which link negated the bottom one: the one right above it.
   const answer = { at: links[0].at, by: links[1] ? links[1].by : null, negated: negated[0], ...(negated[0] ? { name: links[1].response } : {}), ...(reflect && !negated[0] ? { reflect } : {}), ...(retarget && !negated[0] ? { retarget } : {}) };
+  // Lightning Punisher, Iris: a Chain of 3 or more links, none with the same name.
+  const chainNames = links.map((l) => l.response || l.name);
+  const long = links.length >= 3 ? { longChain: { at: p.at, n: links.length, distinct: new Set(chainNames).size === links.length } } : {};
   const later = followUps.length ? { followUps: [...(next.duel.followUps || []).filter((x) => x && x.turn === next.duel.turn), ...followUps] } : {};
   const usedNow = used.length ? { used: [...(next.duel.used || []).filter((u) => u && (u.duel || u.turn === next.duel.turn)), ...used] } : {};
   const locked = locks.length ? { locks: [...(next.duel.locks || []).filter((l) => l && l.turn >= next.duel.turn), ...locks] } : {};
-  return { ...next, ...boards, duel: { ...next.duel, ...usedNow, ...locked, ...later, ...reveal, pendingActivation: null, activationAnswer: answer, event: [...before, ...events] } };
+  return { ...next, ...boards, duel: { ...next.duel, ...usedNow, ...locked, ...later, ...reveal, ...long, pendingActivation: null, activationAnswer: answer, event: [...before, ...events] } };
 }
 
 // The effect a duel.followUps entry offers its player: the card's `then` words, read as an effect.

@@ -8,6 +8,7 @@
 //   topLockProblems(room, user, action)     what they stop a player doing (turn-locks.js lockProblems)
 //   topWinners(room)                        who has won by one of them (src/duel.js)
 //   isTopRuleSentence(card, sentence)       for the coverage report
+import { madeWithDjinn, RELEASER } from './ritual-grants.js';
 import { untilLive } from './stats.js';
 import { sameCopy, uidOf, copyKey, isIt, hasIt, sameAttack } from './copies.js';
 import { simpleTwice } from './simple-rules.js';
@@ -180,6 +181,7 @@ export function topLockProblems(room, user, action) {
     const cost = 500 * upNamed(room, 'Chain Energy').length;
     if (cost && fromHand && lp(room[board]) < cost) out.push(`Chain Energy: you need ${cost} LP to play a card from your hand.`);
   }
+  if (action.kind === 'special') for (const b of BOARDS) if (b !== board) for (const x of fieldOf(room, b)) if (x.row === 'm1' && madeWithDjinn(x.c, RELEASER)) out.push(`${x.c.name} was Ritual Summoned with ${RELEASER}: you can't Special Summon while it's face-up.`);
   // The Malefics: only 1 on the whole field.
   if (!onField && ['normal', 'special'].includes(action.kind)) {
     const one = String(card.desc || '').match(ONE_ON_FIELD);

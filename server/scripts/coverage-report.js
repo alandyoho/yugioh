@@ -64,6 +64,7 @@ import { NEGATE_BATTLED, NEGATE_BATTLED_TYPE } from '../shared/triggers.js';
 import { xyzOnXyz, contactFusion, isXyzOnXyzSentence } from '../shared/extra-summon.js';
 import { upkeepOf } from '../shared/upkeep.js';
 import { parseActions, describeStep, endPhaseReturn } from '../shared/card-actions.js';
+import { isDjinnSentence } from '../shared/ritual-grants.js';
 import { isGrantSentence } from '../shared/xyz-grants.js';
 import { counterRules, lpRules, ownCounterRules, counterLimitRule, PICKS_UP_COUNTERS, counterWinAt } from '../shared/counters.js';
 import { FUTURE_FUSION } from '../shared/special-flips.js';
@@ -370,6 +371,9 @@ export function coverageOf(card) {
     if (/^This card cannot be targeted by the effects of Level \d+ or lower monsters\.?$/i.test(s) || /^While face-up on the field, this card is also (?:[A-Z]+, )*(?:and )?[A-Z]+-Attribute\.?$/i.test(s) || /^You can only equip this card to a monster on your side of the field\.?$/i.test(s)) return true;
     if (/can only attack the monster equipped with this card, if they attack\.?$/i.test(s) || /^Once per turn, this card cannot be destroyed by card effects\.?$/i.test(s) || /^While you control 2 or more face-up Attack Position monsters, your opponent cannot target your monster\(s\) with the lowest ATK/i.test(s)) return true;
     if (/^If the only cards your opponent controls are face-up monsters with 1600 or more ATK, this card can attack your opponent directly\.?$/i.test(s) || /^While this card is in Attack Position, negate any Spell\/Trap effects that target 1 Machine monster/i.test(s)) return true;
+    if (isDjinnSentence(card, s)) return true;
+    // Spirits that stay (src/rules.js spiritStays).
+    if (['Izanagi', 'Mirror of Yata', 'Spiritual Energy Settle Machine'].includes(card.name) && /not have to have (?:its|their) effects? that returns? (?:it|them) to the hand|all Spirit monsters remain face-up on the field and do not return|^Discard 1 card from your hand during each of your End Phases/i.test(s)) return true;
     // Forgotten Temple of the Deep (card-actions.js treatedAs).
     if (/^While this card is on the field, this card's name becomes "[^"]+"\.?$/i.test(s)) return true;
     // Hundred-Footed Horror (src/utils/tribute.js SKIPS_ALONE, noTributeAtk).
