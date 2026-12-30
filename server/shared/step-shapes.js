@@ -100,6 +100,7 @@ export const STEPS = {
     noTribute: 'boolean', backAtTheirEnd: 'boolean', attackOrSet: 'boolean', theirTribute: 'boolean',
     onto: 'null|object', defenseOrSet: 'boolean', gainOnSummon: 'object', doubleOnSummon: 'boolean', levelOnSummon: 'number', coinRight: 'boolean', returnAt: 'string',
   },
+  mixSets: {},
   myGuess: {},
   nameAs: { name: 'string' },
   needCounters: {},

@@ -64,7 +64,8 @@ const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'L
 // The sentences each of these cards' rules stand for.
 const COVERS = {
   'Morale Boost': [/^Each time a player equips an Equip Spell Card/i, /^Each time an Equip Spell Card is removed from the field/i],
-  // Its other name is card-actions.js treatedAs's.
+  // Their other names are card-actions.js treatedAs's.
+  'Pain Painter': [/^While this card is face-up on the field, its name is treated as "Plaguespreader Zombie"/i, /^They cannot be used as Synchro Material Monsters, except for the Synchro Summon of a Zombie-Type monster/i],
   'Neo-Spacian Marine Dolphin': [/^This card's name is also treated as "Neo-Spacian Aqua Dolphin"/i],
   'Xyz Tribalrivals': [/^Face-up Xyz Monsters on the field with 2 or more Xyz Materials cannot be destroyed/i, /^After damage calculation, if an Xyz Monster you control battles an opponent's monster/i, /^That Xyz Monster must have 2 or more Xyz Materials/i],
   'Relay Soul': [/^While it is face-up on your side of the field, you take no damage/i, /^When it leaves the field, your opponent wins the Duel/i],

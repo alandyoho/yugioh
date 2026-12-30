@@ -202,7 +202,7 @@ export function findTriggers(before, after, { me, board }) {
     const byId = (id) => { for (const r of [before, after]) for (const b of [board, other]) for (const slot of (r[b] && r[b].m1) || []) { const c = on(slot); if (isIt(c, id)) return c; } return null; };
     const involved = (card) => !!fought && (isIt(card, fought.attackerId) || isIt(card, fought.targetId));
     // Only when it can be used: Gorz with no other cards on your side of the field.
-    const ok = (zone, card) => (e) => (e.from || []).includes(zone) && !boardNeedsProblem(e, now, after[other], card)
+    const ok = (zone, card) => (e) => (e.from || []).includes(zone) && !(e.damageMin && hurt.amount < e.damageMin) && !(e.damageDirect && !(fought && fought.targetId == null)) && !boardNeedsProblem(e, now, after[other], card)
       // Beelze: an attack involving this card, or an effect; Turbo Synchron: this card was attacking;
       // Damage = Reptile: a battle involving a Reptile monster.
       && (!e.selfBattled || !hurt.battle || involved(card)) && (!e.selfAttacked || (fought && isIt(card, fought.attackerId)))

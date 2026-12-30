@@ -158,7 +158,7 @@ function damageCalcOptions(room, role, battle, mineCard, foeCard, used) {
   const out = [];
   for (const place of places) {
     const card = place.card;
-    if (!/damage (?:calculation|step)/i.test(card.desc || '')) continue;
+    if (!/damage (?:calculation|step)|Battle Step, if a /i.test(card.desc || '')) continue;
     parseActions(card).effects.forEach((e, i) => {
       if (e.trigger !== 'damageCalc') return;
       // dcZones, dcMatch: a handler's own zones, and which of your monsters it helps (Gem-Merchant).

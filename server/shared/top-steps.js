@@ -17,7 +17,7 @@ const exists = (c) => !!(c && c.exists);
 const ROW = { monsters: 'm1', spelltraps: 'st' };
 const SLOTS = [1, 2, 3, 4, 5];
 const empty = () => ({ card: { defenseMode: false, exists: false } });
-export const TOP_STEPS = ['attachThis', 'shiftZone', 'equipHere', 'hold', 'copyCard', 'reequip', 'mark', 'soulExchange', 'clearCounters', 'stripMaterials', 'fieldSpell', 'placeSpell', 'takeCard', 'magicHats', 'swapControl', 'swapAtk'];
+export const TOP_STEPS = ['attachThis', 'shiftZone', 'equipHere', 'hold', 'copyCard', 'reequip', 'mark', 'soulExchange', 'clearCounters', 'stripMaterials', 'fieldSpell', 'placeSpell', 'takeCard', 'magicHats', 'mixSets', 'swapControl', 'swapAtk'];
 
 // Takes a picked card out of where it is; 'taken' ones (from the Deck) are already out.
 function takeOut(boards, p) {
@@ -200,6 +200,13 @@ export function applyTopStep({ boards, step, picks = [], me, opponent, turn, sel
       boards.mine.hand.push({ ...leaving(card), ...(step.set || {}), user: card.user || (p.side === 'theirs' ? opponent : me), exchanged: true });
       result.moved++;
     }
+    return done();
+  }
+  // Shifting Shadows, Wandering Mummy: your Set monsters change places at random.
+  if (step.do === 'mixSets') {
+    const zones = SLOTS.filter((i) => { const c = cardIn(boards.mine.m1[i]); return exists(c) && c.set; }), cards = zones.map((i) => boards.mine.m1[i]), free = [...zones];
+    for (const c of cards) { const [z] = free.splice(Math.floor(random() * free.length), 1); boards.mine.m1[z] = c; }
+    result.moved = cards.length;
     return done();
   }
   if (step.do === 'magicHats') {
