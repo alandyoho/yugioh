@@ -873,7 +873,7 @@ class DraggableDuelingRoomPage extends Component {
                 // Wall of Revealing Light: "Activate by paying any multiple of 1000 Life Points" (card.paidLp).
                 if (step.do === "payMultiple") {
                     const lp = Number(mine.lifePoints) || 0
-                    const amounts = Array.from({ length: Math.floor((lp - 1) / step.unit) }, (_, i) => (i + 1) * step.unit)
+                    const amounts = Array.from({ length: Math.floor(Math.min(lp - 1, step.most || lp) / step.unit) }, (_, i) => (i + 1) * step.unit)
                     if (!amounts.length) throw stop(`You need more than ${step.unit} LP.`)
                     const i = await this.askChoice(card.name, "Pay how many Life Points?", amounts.map(n => `${n} LP`))
                     if (i == null) throw stop(null)

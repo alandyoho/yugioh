@@ -281,6 +281,18 @@ const searchedBy = (x, side) => {
 };
 const outsideDamage = (x) => !(x.f.duel.pendingAttack && x.f.duel.pendingAttack.damageStep);
 const OTHERS = [
+  // Wattcastle: about the attacker, on either side. Swift Samurai Storm!: a battle between two monsters.
+  [/^a monster has finished attacking a "([^"]+)" monster$/i, (m, x) => { const a = x.f.finished; if (!a || a.direct || x.f.stopped || !a.target || !matchesFilter(a.target, { named: m[1] })) return null; const side = a.mine ? 'mine' : 'theirs', h = monstersOf(x.f.now[side]).find((y) => isIt(y.c, a.attackerId)); return h ? { side, zone: 'monsters', index: h.index, card: h.c } : null; }],
+  [/^a "([^"]+)" monster you control has battled$/i, (m, x) => { const a = x.f.finished, own = a && (a.mine ? a.attacker : a.target); return a && !x.f.stopped && own && matchesFilter(own, { named: m[1] }) ? true : null; }],
+  // Gigantic Cephalotus, Sea Dragon Lord Gishilnodon: any monster of a kind going from the field to a graveyard.
+  [/^an? face-up (or face-down )?(.*?)monster is sent from the field to the (?:GY|Graveyard)$/i, (m, x) => { const f = filterOf(m[2]); const l = f && x.f.left.find((y) => lostMonster(y) && y.zone === 'graveyard' && !y.card.isToken && (m[1] || !y.field.c.set) && fits(y.field.c, f) && !sameCopy(y.card, x.card)); return l ? goneAbout(l) : null; }],
+  // Hermit of Prophecy; Naturia Tulip.
+  [/^an? "([^"]+)" Spell Card is activated by either player$/i, (m, x) => (x.f.ups.some((u) => /Spell/.test(u.card.type || '') && matchesFilter(u.card, { named: m[1] })) ? true : null)],
+  [/^your opponent activates a Spell or Trap Card$/i, (m, x) => (x.f.ups.some((u) => u.side === 'theirs') ? true : null)],
+  // Morpho Butterspy.
+  [/^the battle position of an opponent's monster is changed$/i, (m, x) => { const t = outsideDamage(x) && x.f.turned.find((y) => y.side === 'theirs' && !y.card.set); return t ? about(t) : null; }],
+  // Telepathic Power: about the attacking monster.
+  [/^an? (.*?)monster you control is destroyed by battle with an opponent's attacking monster$/i, (m, x) => { const f = filterOf(m[1]), a = x.f.finished; const l = f && a && !a.mine && x.f.left.find((y) => lostMonster(y) && y.battle && y.field.s === 'mine' && fits(y.field.c, f)); const h = l && monstersOf(x.f.now.theirs).find((y) => isIt(y.c, a.attackerId)); return h ? { side: 'theirs', zone: 'monsters', index: h.index, card: h.c } : null; }],
   // The B.E.S. ships, Satellite Cannon: at the end of the Damage Step of its attack (a direct one too) or of one on it.
   [/^this card has finished (attacking|attacking or being attacked)$/i, (m, x) => { const a = x.f.finished; if (!a || x.zone !== 'monsters' || x.f.stopped) return null; const did = isIt(x.card, a.attackerId) && a.attackerIndex === x.index && a.mine; const was = !a.mine && a.targetId != null && isIt(x.card, a.targetId); return did || (/being/i.test(m[1]) && was) ? true : null; }],
   // Gemini Trap Hole: gone to the graveyard, it isn't an Effect Monster any more.
