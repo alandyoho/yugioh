@@ -63,6 +63,9 @@ export const nextSpiritMessage = (board) => SPIRIT_MESSAGES.find((n) => !((board
 const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'Left Arm of the Forbidden One', 'Right Leg of the Forbidden One', 'Left Leg of the Forbidden One'];
 // The sentences each of these cards' rules stand for.
 const COVERS = {
+  'Magicalized Duston Mop': [/^The equipped monster cannot be Tributed, or be used as/i],
+  'Mine Mole': [/^If this card is removed from the field by your opponent's card effect, remove this card from play/i],
+  Kickfire: [/^Once per turn, when a face-up FIRE monster/i],
   'Morale Boost': [/^Each time a player equips an Equip Spell Card/i, /^Each time an Equip Spell Card is removed from the field/i],
   // Their other names are card-actions.js treatedAs's.
   'Pain Painter': [/^While this card is face-up on the field, its name is treated as "Plaguespreader Zombie"/i, /^They cannot be used as Synchro Material Monsters, except for the Synchro Summon of a Zombie-Type monster/i],
@@ -1182,6 +1185,37 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
       out = { ...out, [board]: { ...out[board], hand: out[board].hand.filter((x) => x !== c) } };
       out = { ...out, [home]: { ...out[home], graveyard: [...(out[home].graveyard || []), off(rest)] } };
       say(`Graverobber: ${c.name} went back to ${userOf(out, home)}'s graveyard.`);
+    }
+  }
+  // Magicalized Duston Mop: the monster wearing it can't be Tributed or used as a material.
+  for (const x of BOARDS.flatMap((b) => fieldOf(out, b))) {
+    if (x.row !== 'm1') continue;
+    const worn = BOARDS.some((b) => fieldOf(out, b).some((y) => y.row === 'st' && up(y.c) && y.c.name === 'Magicalized Duston Mop' && y.c.equippedTo && sameCopy(y.c.equippedTo, x.c)));
+    if (worn && !x.c.mopped) out = setSlot(out, x.board, 'm1', x.index, { ...x.c, mopped: true });
+    if (!worn && x.c.mopped) { const { mopped, ...rest } = x.c; out = setSlot(out, x.board, 'm1', x.index, rest); }
+  }
+  // Gradius' Option: destroyed when the "Gradius" it was Summoned with leaves the field.
+  for (const x of upNamed(out, "Gradius' Option")) {
+    if (x.row !== 'm1' || x.c.optionOf == null || BOARDS.some((b) => fieldOf(out, b).some((y) => isIt(y.c, x.c.optionOf)))) continue;
+    out = toGrave(out, x, { destroyed: true });
+    say("Gradius' Option was destroyed: its \"Gradius\" left the field.");
+  }
+  // Kickfire: once per turn, 1 counter for each FIRE monster of its player destroyed by a card effect.
+  for (const x of upNamed(out, 'Kickfire')) {
+    if (x.row !== 'st' || x.c.kickTurn === turn || battle) continue;
+    const lost = fieldOf(previous, x.board).filter((y) => y.row === 'm1' && up(y.c) && y.c.attribute === 'FIRE' && !fieldOf(out, x.board).some((z) => sameCopy(z.c, y.c))
+      && BOARDS.some((b) => ['graveyard', 'banishedZone'].some((p) => (out[b][p] || []).some((g) => g && sameCopy(g, y.c) && g.destroyedTurn === turn)))).length;
+    if (lost) { out = setSlot(out, x.board, 'st', x.index, { ...x.c, counters: (Number(x.c.counters) || 0) + lost, kickTurn: turn }); say(`Kickfire: ${lost} counter${lost > 1 ? 's' : ''} placed on it.`); }
+  }
+  // Mine Mole: taken off the field by the opponent's card effect, it's banished instead.
+  if (!battle) for (const x of upNamed(previous, 'Mine Mole')) {
+    if (x.row !== 'm1' || writerBoard !== other(x.board)) continue;
+    for (const b of BOARDS) for (const pile of ['graveyard', 'hand']) {
+      const at = (out[b][pile] || []).findIndex((c) => c && sameCopy(c, x.c));
+      if (at < 0) continue;
+      const moved = out[b][pile][at];
+      out = { ...out, [b]: { ...out[b], [pile]: out[b][pile].filter((_, i) => i !== at), banishedZone: [...(out[b].banishedZone || []), moved] } };
+      say('Mine Mole was banished.');
     }
   }
   return out;

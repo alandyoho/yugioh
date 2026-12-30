@@ -4164,7 +4164,7 @@ const UNTIMED_IF = /^If (?:this card is in your (?:hand|GY|Graveyard|Spell & Tra
 // Field Barrier face-up and not negated on either field.
 export const FIELD_BARRIER = /^Field Spell Cards on the field cannot be destroyed\.?$/i;
 const FIELD_BARRIER_UP = (boards) => ['mine', 'theirs'].some((side) => ((boards[side] && boards[side].st) || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && /(?:^|\.\s+)Field Spell Cards on the field cannot be destroyed\./.test(c.desc || '')));
-export const FIELD_ONLY = ['onlySynchroFor', 'souzaTurn', 'trapproofTurn', 'boreasTurn', 'balaenTurn', 'unhurtTurn', 'breakTurn', 'onlyXyzFor', 'waveTurn', 'declaredRaces', 'fallen', 'scorpionTurn', 'reactorTurn', 'relaySoul', 'invadedBy', 'webTurn', 'puppetTurn', 'luresTurn', 'goringTurn', 'fullForceTurn', 'bornFrom', 'bambooBy', 'yolkDue', 'leoOpen', 'solemnBy', 'guardBy', 'guardTurn', 'gutsTurn', 'grownBy', 'absorbs', 'geoWard', 'wards', 'fadesDef', 'bujinTurn', 'emptyHandTurn', 'handLevel', 'effectProof', 'necroGuard', 'watchedBy', 'watchedTurn', 'attackProof', 'quietBattle', 'kindTurn', 'cannotAttack', 'coilBy', 'coilTimes', 'supplyBy', 'overdoomBy', 'pierceTurn', 'harmlessTurn', 'halfBattleTurn', 'noSynchroTurn', 'noUseTurn', 'harmless', 'controlUntilMine', 'ritualWith', 'levelByTuner', 'moreAttacks', 'stoppedBy', 'stoppedByGrave', 'cannotTribute', 'scoutedTurn', 'noPosition', 'geminiBy', 'counterOf', 'timesUsed', 'levelMine', 'tunerNow', 'dragonTurn', 'sweeps', 'arcana', 'queenBy', 'stay', 'arrived', 'harpieUntil', 'handUsed', 'answered', 'keyedBy', 'giantUsed', 'saves', 'nagaTurn', 'twiceNow', 'untargetableByAll', 'snakeTurns', 'huntedRace', 'dispelledBy', 'kindNow', 'shieldedBy', 'battledTurn', 'mustAttackTurn', 'mustAttackId', 'mustAttackBy', 'cocoonTurns', 'germTurns', 'drakTurns', 'equipCount', 'fifthCounter', 'shifted', 'xingBy', 'twiceEachBattle', 'flipSilenced', 'tiedTo', 'heldBy', 'attackedTurn', 'mirageDrew', 'orichalcosTurn', 'byOwnEffect', 'summonedBy', 'summonedFrom', 'tributes', 'nitroUsed', 'steamCloak', 'attackMonstersOnly', 'destroyDamage', 'tachyonTurn', 'mirrorWalls', 'castleStandbys', 'byBlackGarden', 'paidLp', 'magicHat', 'statChoice', 'doubleAttackTurn', 'cowboyTurn', 'nitroTurn', 'protectedOnce', 'soulExchange', 'crystal', 'armoryArm', 'gainedUntil', 'savedTurn', 'guardTurn', 'counterLoanTurn', 'battleProof', 'untargetableTurn', 'declared', 'left', 'noDirectTurn', 'gainedBattle', 'gainedPhase', 'ritualBy', 'ritualTributes', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
+export const FIELD_ONLY = ['optionOf', 'paybackTurn', 'kickTurn', 'mopped', 'onlySynchroFor', 'souzaTurn', 'trapproofTurn', 'boreasTurn', 'balaenTurn', 'unhurtTurn', 'breakTurn', 'onlyXyzFor', 'waveTurn', 'declaredRaces', 'fallen', 'scorpionTurn', 'reactorTurn', 'relaySoul', 'invadedBy', 'webTurn', 'puppetTurn', 'luresTurn', 'goringTurn', 'fullForceTurn', 'bornFrom', 'bambooBy', 'yolkDue', 'leoOpen', 'solemnBy', 'guardBy', 'guardTurn', 'gutsTurn', 'grownBy', 'absorbs', 'geoWard', 'wards', 'fadesDef', 'bujinTurn', 'emptyHandTurn', 'handLevel', 'effectProof', 'necroGuard', 'watchedBy', 'watchedTurn', 'attackProof', 'quietBattle', 'kindTurn', 'cannotAttack', 'coilBy', 'coilTimes', 'supplyBy', 'overdoomBy', 'pierceTurn', 'harmlessTurn', 'halfBattleTurn', 'noSynchroTurn', 'noUseTurn', 'harmless', 'controlUntilMine', 'ritualWith', 'levelByTuner', 'moreAttacks', 'stoppedBy', 'stoppedByGrave', 'cannotTribute', 'scoutedTurn', 'noPosition', 'geminiBy', 'counterOf', 'timesUsed', 'levelMine', 'tunerNow', 'dragonTurn', 'sweeps', 'arcana', 'queenBy', 'stay', 'arrived', 'harpieUntil', 'handUsed', 'answered', 'keyedBy', 'giantUsed', 'saves', 'nagaTurn', 'twiceNow', 'untargetableByAll', 'snakeTurns', 'huntedRace', 'dispelledBy', 'kindNow', 'shieldedBy', 'battledTurn', 'mustAttackTurn', 'mustAttackId', 'mustAttackBy', 'cocoonTurns', 'germTurns', 'drakTurns', 'equipCount', 'fifthCounter', 'shifted', 'xingBy', 'twiceEachBattle', 'flipSilenced', 'tiedTo', 'heldBy', 'attackedTurn', 'mirageDrew', 'orichalcosTurn', 'byOwnEffect', 'summonedBy', 'summonedFrom', 'tributes', 'nitroUsed', 'steamCloak', 'attackMonstersOnly', 'destroyDamage', 'tachyonTurn', 'mirrorWalls', 'castleStandbys', 'byBlackGarden', 'paidLp', 'magicHat', 'statChoice', 'doubleAttackTurn', 'cowboyTurn', 'nitroTurn', 'protectedOnce', 'soulExchange', 'crystal', 'armoryArm', 'gainedUntil', 'savedTurn', 'guardTurn', 'counterLoanTurn', 'battleProof', 'untargetableTurn', 'declared', 'left', 'noDirectTurn', 'gainedBattle', 'gainedPhase', 'ritualBy', 'ritualTributes', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
 // A monster whose Type or Attribute an effect changed (DNA Surgery): its printed one again.
 export const printedKind = (card) => {
   if (!card || !card.kindWas) return card;
@@ -4859,14 +4859,16 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       if (i < 0) continue;
       card = list.splice(i, 1)[0];
     }
-    taken.push({ card, side: p.zone === 'taken' ? 'mine' : p.side });
+    taken.push({ card, side: p.zone === 'taken' ? 'mine' : p.side, zone: p.zone });
   }
-  for (const { card, side } of taken.reverse()) {
+  for (const { card, side, zone: from } of taken.reverse()) {
     const owner = ownerSide(card, side);
+    // No free zone for it: it stays in the pile it was in (Cyber Network, with more monsters than zones).
+    const stay = () => { result.full = true; const pile = { graveyard: 'graveyard', banished: 'banishedZone', hand: 'hand' }[from]; if (pile) boards[side][pile].push(card); else boards[owner].graveyard.push(leaving(card)); };
     if (step.do === 'equipTo') {
       // From the GY or banished cards (Sea Lancer): to your Spell & Trap Zone, equipped to this card.
       const zone = [1, 2, 3, 4, 5].find((i) => vacant(boards.mine.st[i]));
-      if (!zone) { result.full = true; boards[owner].graveyard.push(leaving(card)); continue; }
+      if (!zone) { stay(); continue; }
       boards.mine.st[zone] = { ...leaving(card), exists: true, set: false, defensePosition: false, equipMonster: true, user: card.user || (side === 'mine' ? me : opponent),
         equippedTo: { ...(boardNames ? { board: boardNames.mine } : {}), ...(step.host || { index: self.index, id: self.id, ...uidOf(self.uid ? self : self.card) }) } };
       result.moved++;
@@ -4898,16 +4900,24 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
     }
     // Number 32: Shark Drake: a monster from a graveyard to your opponent's field.
     else if (step.to === 'field' && step.toTheirs) {
+      // Space-Time Police: a Spell or Trap is Set in its owner's Spell & Trap Zone.
+      if (/Spell|Trap/.test(card.type || '')) {
+        const at = SLOTS.find((i) => vacant(boards.theirs.st[i]));
+        if (!at) { stay(); continue; }
+        boards.theirs.st[at] = { ...leaving(card), exists: true, set: true, defensePosition: false, user: card.user || opponent, ...(turn ? { setTurn: turn } : {}) };
+        result.moved++;
+        continue;
+      }
       const zone = SLOTS.find((i) => vacant(boards.theirs.m1[i]));
-      if (!zone) { result.full = true; boards[owner].graveyard.push(leaving(card)); continue; }
-      boards.theirs.m1[zone] = { ...leaving(card), exists: true, set: false, defensePosition: step.position === 'defense', user: card.user || opponent, specialSummoned: true, ...(turn ? { summonedTurn: turn } : {}), ...(step.gainOnSummon ? { gained: { ...step.gainOnSummon } } : {}) };
+      if (!zone) { stay(); continue; }
+      boards.theirs.m1[zone] = { ...leaving(card), exists: true, set: step.position === 'set', defensePosition: ['defense', 'set'].includes(step.position), user: card.user || opponent, specialSummoned: true, ...(turn ? { summonedTurn: turn } : {}), ...(step.gainOnSummon ? { gained: { ...step.gainOnSummon } } : {}) };
       result.summoned.push(card.name);
       result.moved++;
       continue;
     }
     else if (step.to === 'field') {
       const zone = SLOTS.find((i) => vacant(boards.mine.m1[i]));
-      if (!zone) { result.full = true; boards[owner].graveyard.push(leaving(card)); continue; }
+      if (!zone) { stay(); continue; }
       if (step.control) {
         const { equippedTo, ...kept } = card;
         const whileId = step.whileFaceUp && self && copyKey(self.card || self);
@@ -5256,6 +5266,9 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   // Thestalos the Mega Monarch: only if such a monster was Tributed for this card.
   if (step && step.ifTributed) { const c = self && (cardIn(((mine && mine.m1) || [])[self.index]) || self.card); step = { ...step, ifTributed: undefined, ...(((c && c.tributes) || []).some((t) => Object.entries(step.ifTributed).every(([k, v]) => t[k] === v)) ? {} : { amount: 0 }) }; }
   // Cloudian - Nimbusman: one for each WATER monster Tributed for it.
+  // Double Payback: 1 for every 1000 damage you took. Ghostrick Doll: up to the number the last step changed.
+  if (step && step.do === 'counter' && step.perDamage) step = { ...step, perDamage: undefined, n: step.n * Math.floor((Number(self && self.damage) || 0) / step.perDamage) };
+  if (step && step.pick && step.pick.levelMaxMoved) step = { ...step, pick: { ...step.pick, levelMaxMoved: undefined, filter: { ...step.pick.filter, levelMax: Number(lastMoved) || 0 } } };
   if (step && step.do === 'counter' && step.perTributed) { const c = self && (cardIn(((mine && mine.m1) || [])[self.index]) || self.card); step = { ...step, perTributed: undefined, n: step.n * ((c && c.tributes) || []).filter((t) => t.attribute === step.perTributed).length }; }
   // Strong Wind Dragon: half the ATK of the Dragon Tributed for it (the strongest).
   if (step && step.do === 'stats' && step.halfTributed) { const c = self && cardIn(((mine && mine.m1) || [])[self.index]); step = { ...step, halfTributed: undefined, atk: Math.floor(Math.max(0, ...((c && c.tributes) || []).filter((t) => t.race === step.halfTributed).map((t) => Number(t.atk) || 0)) / 2) }; }

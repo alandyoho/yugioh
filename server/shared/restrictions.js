@@ -1233,6 +1233,7 @@ export function tributeBlock(card, use, summoning) {
   // Mind Control: "it cannot ... be Tributed" while it's borrowed (card.noTributeTurn).
   if (card.chainedNoAttack === 'Grapple Blocker') return `Grapple Blocker stops ${card.name} being Tributed.`;
   if (card.noUseTurn != null) return `${card.name} can't be Tributed this turn.`; // Duston Roller
+  if (card.mopped) return `${card.name} can't be Tributed (Magicalized Duston Mop).`;
   if (card.cannotTribute) return `${card.name} can't be Tributed.`; // Zenmailfunction (step.markOnSummon)
   if (card.noTributeTurn != null && card.controlTaken) return `${card.name} can't be Tributed this turn.`;
   // Dandylion's Tokens: not for a Tribute Summon the turn they were Summoned (summoning.turn, when known).
@@ -1309,6 +1310,7 @@ export function materialBlock(card, kind, summoning) {
   if (kind === 'synchro' && card.noSynchroTurn != null) return `${card.name} can't be used as a Synchro Material${card.noSynchroTurn >= 1e6 ? '' : ' this turn'}.`;
   const r = restrictionsOf(card);
   const word = { synchro: 'a Synchro', xyz: 'an Xyz', fusion: 'a Fusion' }[kind];
+  if (card.mopped) return `${card.name} can't be used as ${word} Material (Magicalized Duston Mop).`;
   if (r.noAnyMaterial) return `${card.name} can't be used as ${word} Material.`;
   if (kind === 'fusion') return r.noFusionMaterial ? `${card.name} can't be used as a Fusion Material.` : null;
   // "except for the ... of a Warrior-Type / "Constellar" monster".

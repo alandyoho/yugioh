@@ -560,6 +560,7 @@ const OTHERS = [
   [/^your opponent Sets a Spell or Trap Card$/i, (m, x) => (setByThem(x.f.was, x.f.now) ? true : null)],
   [/^an Equip Card is equipped to this card$/i, (m, x) => { const held = (b) => ['mine', 'theirs'].flatMap((s) => ((b[s] && b[s].st) || []).map(on)).filter((c) => c && !c.set && c.equippedTo && isIt(x.card, copyKey(c.equippedTo))); const old = held(x.f.was); return held(x.f.now).some((c) => !old.some((o) => sameCopy(o, c))) ? true : null; }],
   [/^your opponent gains Life Points$/i, (m, x) => (x.f.lp.theirs > 0 ? true : null)],
+  [/^you take (\d+) or more damage from your opponent's card effect$/i, (m, x) => (-x.f.lp.mine >= Number(m[1]) && !x.f.finished ? { damage: -x.f.lp.mine } : null)],
   [/^you take damage$/i, (m, x) => (x.f.lp.mine < 0 && (x.f.finished || x.f.duel.turnPlayer !== x.f.me) ? { damage: -x.f.lp.mine } : null)],
   // Jewels of the Valiant.
   [/^exactly 1 monster is banished from your Graveyard \(and no other cards\)$/i, (m, x) => { const gone = x.f.left.filter((y) => y.zone === 'banished'), l = gone[0]; return gone.length === 1 && l.side === 'mine' && l.fromGrave && matchesFilter(l.card, { kind: 'monster' }) ? goneAbout(l) : null; }],
