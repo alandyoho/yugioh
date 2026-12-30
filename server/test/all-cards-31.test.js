@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { findActivationResponses, payResponse, linkFor, applyChainRule, followUpEffect, describeActivationResponse } from '../shared/activation-responses.js';
 import { findTriggers } from '../shared/triggers.js';
 import { parseActions, candidates, withCount, applyStep } from '../shared/card-actions.js';
+import { applyLeftFieldRule } from '../src/rules.js';
 import { applyTopRules } from '../shared/top-rules.js';
 import { applyControlEquips } from '../shared/control-equips.js';
 import { effectProof, summonProblems } from '../shared/restrictions.js';
@@ -111,6 +112,15 @@ test('Star Blast takes 1 Level for each 500 LP; Vehicroid Connection Zone protec
   const self = { side: 'mine', zone: 'spelltraps', index: 1, card: blast };
   const step = withCount(level, mine, [], 0, null, { theirs: board(), self, turn: 3 });
   assert.equal(step.by, -3);
+  // From the hand: that card, not the monster in the zone with its number.
+  const held = card('Held', { level: 7 }), hands = board({ m: [card('Eight', { level: 8 })], hand: [card('Junk'), held], s: [blast] });
+  const inHand = candidates({ mine: hands, theirs: board(), step, self }).find((o) => o.card.uid === held.uid);
+  const after = applyStep({ mine: hands, theirs: board(), step, picks: [inHand], me: 'yugi', opponent: 'kaiba', turn: 3, self }).mine;
+  assert.equal(after.hand[1].levelNow, 4);
+  assert.equal(after.m1[1].levelNow, undefined);
+  // The server keeps it in the hand that turn only.
+  assert.equal(applyLeftFieldRule(room(after, board())).hostBoard.hand[1].levelNow, 4);
+  assert.equal(applyLeftFieldRule(room(after, board(), { turn: 4 })).hostBoard.hand[1].levelNow, undefined);
   const proof = card('Union', { effectProof: true });
   assert.equal(effectProof(proof), true);
   const board2 = board({ m: [proof] });

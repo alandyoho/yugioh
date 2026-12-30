@@ -15,7 +15,7 @@ export function tributesNeeded(card) {
     // Set except by Tributing 3 monsters."
     const m = /Requires? (\d|one|two|three) (?:"[^"]+" )?Tributes? to Normal Summon|cannot be Normal Summoned or Set except by Tributing (\d|one|two|three) monsters/i.exec(card.desc || "")
     if (m) { const n = m[1] || m[2]; return WORDS[n.toLowerCase()] || Number(n) }
-    const level = Number(card.level) || 0
+    const level = Number(card.levelNow ?? card.level) || 0 // Star Blast: lowered in the hand
     return level >= 7 ? 2 : level >= 5 ? 1 : 0
 }
 
