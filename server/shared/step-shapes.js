@@ -150,7 +150,7 @@ export const STEPS = {
   theirStep: { step: 'object', theyMay: 'boolean' },
   toEndPhase: {},
   token: {
-    side: 'string', token: 'object', position: 'null|string', statsOfLast: 'boolean', asMany: 'boolean', copyOfLast: 'boolean',
+    side: 'string', token: 'object', position: 'null|string', statsOfLast: 'boolean', asMany: 'boolean', copyOfLast: 'boolean', copyNow: 'boolean', levelOfLast: 'boolean',
     endPhase: 'string', upToCount: 'object', noTributeSummon: 'boolean|object|string',
     noTributeSummonTurn: 'boolean', noAttack: 'string', noSynchroMaterial: 'boolean', destroyDamage: 'number',
     highestAtk: 'boolean', statsOfDamage: 'boolean', destroyDamageFoe: 'number',
@@ -174,7 +174,7 @@ const PICK = {
   random: 'boolean', atLeastSelf: 'boolean', equipped: 'boolean', theirChoice: 'boolean',
   attacker: 'boolean', levelOverLast: 'number', kindOfLast: 'boolean', minTotalLevel: 'number',
   sameLevelAsLast: 'boolean', levelOfRemoved: 'boolean', look: 'boolean', battling: 'boolean',
-  key: 'string', onlyZeroAtk: 'boolean', differentNames: 'boolean', notNamesOfMine: 'boolean', hasEquip: 'boolean', countOf: 'object', aboveSelf: 'boolean',
+  key: 'string', onlyZeroAtk: 'boolean', differentNames: 'boolean', notNamesOfMine: 'boolean', hasEquip: 'boolean|string', countOf: 'object', aboveSelf: 'boolean',
   zeroAtkNow: 'boolean', atkMaxOfMine: 'boolean', atkPerMoved: 'number', levelMaxLastPlusSelf: 'boolean', levelSumOfLast: 'boolean', countEquips: 'boolean', copies: 'number', downTo: 'number', attributeOfLast: 'boolean', notAttributeOfLast: 'boolean', lowerOrDown: 'boolean', raceOfLast: 'boolean',
   fillZones: 'boolean', listedByLast: 'boolean', listedAny: 'boolean', levelUpToCounters: 'boolean', notNamesOfLast: 'boolean',
   tributedFor: 'boolean', sameAtkAsLast: 'boolean', notNameOfLast: 'boolean', atkMaxDamage: 'boolean',

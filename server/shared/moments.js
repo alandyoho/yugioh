@@ -316,6 +316,8 @@ const OTHERS = [
   // Morpho Butterspy.
   [/^the battle position of an opponent's monster is changed$/i, (m, x) => { const t = outsideDamage(x) && x.f.turned.find((y) => y.side === 'theirs' && !y.card.set); return t ? about(t) : null; }],
   // Telepathic Power: about the attacking monster.
+  // Broken Blocker.
+  [/^a Defense Position monster you control, whose DEF is higher than its ATK, is destroyed by battle$/i, (m, x) => { const l = x.f.left.find((y) => lostMonster(y) && y.battle && y.side === 'mine' && (y.field.c.defensePosition || y.field.c.set) && (Number(y.card.def) || 0) > (Number(y.card.atk) || 0)); return l ? goneAbout(l) : null; }],
   [/^an? (.*?)monster you control is destroyed by battle with an opponent's attacking monster$/i, (m, x) => { const f = filterOf(m[1]), a = x.f.finished; const l = f && a && !a.mine && x.f.left.find((y) => lostMonster(y) && y.battle && y.field.s === 'mine' && fits(y.field.c, f)); const h = l && monstersOf(x.f.now.theirs).find((y) => isIt(y.c, a.attackerId)); return h ? { side: 'theirs', zone: 'monsters', index: h.index, card: h.c } : null; }],
   // The B.E.S. ships, Satellite Cannon: at the end of the Damage Step of its attack (a direct one too) or of one on it.
   [/^this card has finished (attacking|attacking or being attacked)$/i, (m, x) => { const a = x.f.finished; if (!a || x.zone !== 'monsters' || x.f.stopped) return null; const did = isIt(x.card, a.attackerId) && a.attackerIndex === x.index && a.mine; const was = !a.mine && a.targetId != null && isIt(x.card, a.targetId); return did || (/being/i.test(m[1]) && was) ? true : null; }],

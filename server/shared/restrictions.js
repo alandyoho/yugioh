@@ -855,6 +855,8 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
   if (r.damageToAttacker && mild(target)) { r.damageToAttacker = 0; r.notes.push(`${target.name}: the opponent takes no battle damage from its battles this turn.`); }
   // Continuous Destruction Punch: an attacker with less ATK than the DEF of the Defense Position monster it attacked.
   if (target && !r.attackerDestroyed && (target.set || target.defensePosition) && (Number(attacker.atk) || 0) < (Number(target.def) || 0) && ((defenderBoard && defenderBoard.st) || []).map(cardIn).some((c) => c && c.exists && !c.set && !c.negated && c.name === 'Continuous Destruction Punch')) { r.attackerDestroyed = true; r.notes.push(`Continuous Destruction Punch destroys ${attacker.name}.`); }
+  // Battle Waltz: neither player takes battle damage from attacks involving its Token.
+  if ((r.damageToDefender || r.damageToAttacker) && [attacker, target].some((c) => c && c.name === 'Waltz Token')) { r.damageToDefender = 0; r.damageToAttacker = 0; r.notes.push('Waltz Token: neither player takes battle damage from this battle.'); }
   if (r.damageToDefender && attacker.harmless) { r.damageToDefender = 0; r.notes.push(`${attacker.name}: the opponent takes no battle damage from its battles.`); }
   if (r.damageToAttacker && target && target.harmless) { r.damageToAttacker = 0; r.notes.push(`${target.name}: the opponent takes no battle damage from its battles.`); }
   if (r.damageToDefender && a.foeNoBattleDamage) { r.damageToDefender = 0; r.notes.push(`${attacker.name}: the opponent takes no battle damage from its battles.`); }
