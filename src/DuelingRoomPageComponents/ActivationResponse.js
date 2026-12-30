@@ -2,6 +2,7 @@ import React, { Component } from "react"
 import { View, Text, TouchableOpacity, StyleSheet, Dimensions, ScrollView, Image } from "react-native"
 import ScreenOverlay from "./ScreenOverlay"
 import CardPreview from "./CardPreview"
+import ChainLine from "./ChainLine"
 import { describeActivationResponse, chainEffects } from "../../server/shared/activation-responses"
 import { describeStep } from "../../server/shared/card-actions"
 import { colors } from '../ui/duelTheme';
@@ -19,7 +20,7 @@ const KIND = { spell: "a Spell Card", trap: "a Trap Card", monster: "a monster's
 export default class ActivationResponse extends Component {
     state = { preview: null }
     render() {
-        const { pending, role, otherName, options = [], onUse, onPass, busy, card } = this.props
+        const { pending, role, otherName, options = [], onUse, onPass, busy, card, me } = this.props
         if (!pending) return null
         const links = [...(pending.chain || []), pending]
         const resolvingLink = pending.resolving ? links.find(l => l.at === pending.resolving) : null
@@ -27,6 +28,7 @@ export default class ActivationResponse extends Component {
             return (
                 <DuelWindow style={styles.banner} pointerEvents="box-none">
                     <Text style={styles.bannerText}>{resolvingLink ? `Resolving the Chain: ${resolvingLink.by} carries out ${resolvingLink.name}…` : "Resolving the Chain…"}</Text>
+                    <ChainLine pending={pending} me={me} />
                 </DuelWindow>
             )
         }
@@ -34,6 +36,7 @@ export default class ActivationResponse extends Component {
             return (
                 <DuelWindow style={styles.banner} pointerEvents="box-none">
                     <Text style={styles.bannerText}>{`Waiting for ${otherName} to respond to ${pending.name}…`}</Text>
+                    <ChainLine pending={pending} me={me} />
                 </DuelWindow>
             )
         }
@@ -51,7 +54,7 @@ export default class ActivationResponse extends Component {
                                 {card ? <Text style={styles.readIt}>Tap to read it.</Text> : null}
                             </View>
                         </TouchableOpacity>
-                        {(pending.chain || []).length > 0 && <Text style={styles.chain}>{`Chain: ${[...pending.chain.map(l => l.name), pending.name].join(" → ")}`}</Text>}
+                        <ChainLine pending={pending} me={me} note />
                         <Text style={styles.listTitle}>{options.length ? "Cards you could use" : "You have nothing that can respond."}</Text>
                         <ScrollView style={styles.list}>
                             {options.map(option => (
@@ -81,7 +84,6 @@ const styles = {
         dim: { flex: 1, backgroundColor: colors.overlay, justifyContent: "center", alignItems: "center" },
         box: { width: "90%", maxWidth: 400, padding: 16 },
         title: { fontFamily: terminalText.phase.fontFamily, letterSpacing: 0.6, fontSize: 21, fontWeight: "800", color: colors.text },
-        chain: { fontSize: 13, color: colors.textMuted, marginBottom: 6 },
         heading: { fontSize: 16, fontWeight: "800", marginTop: 4, marginBottom: 4, color: colors.text },
         activated: { flexDirection: "row", alignItems: "center", marginBottom: 6 },
         activatedImage: { width: 64, height: 93, marginRight: 10, borderRadius: 3, backgroundColor: colors.surfaceAlt },

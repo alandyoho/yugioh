@@ -39,7 +39,10 @@ export default class DraggableCardInPopup extends Component {
                 return Math.abs(gestureState.dy) > 50
             },
             onPanResponderMove: (evt, gestureState) => {
-                if (Math.abs(gestureState.dx) > 8 || Math.abs(gestureState.dy) > 8) this.moved = true
+                if (!this.moved && (Math.abs(gestureState.dx) > 8 || Math.abs(gestureState.dy) > 8)) {
+                    this.moved = true
+                    this.props.onDragStart && this.props.onDragStart(this.props.item, this.props.location)
+                }
                 if (this.overPopup(gestureState)) {
                     this.props.dispelInfiniteTsukuyomi()
                 } else {
