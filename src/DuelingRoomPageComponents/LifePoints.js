@@ -1,5 +1,6 @@
 import React, { Component } from "react"
-import { View, Text, Modal, TouchableOpacity, StyleSheet, Animated } from "react-native"
+import { View, Text, TouchableOpacity, StyleSheet, Animated } from "react-native"
+import Modal from "../components/AppModal"
 import { createAudioPlayer } from "expo-audio"
 import { colors } from '../ui/duelTheme';
 import { DuelButton, DuelWindow, TerminalPanel, palette, terminalText } from '../ui/terminal';

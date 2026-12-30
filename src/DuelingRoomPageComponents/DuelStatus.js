@@ -1,5 +1,7 @@
 import React, { Component } from "react"
-import { View, Text, Modal, ScrollView, Dimensions, Animated, TouchableOpacity, StyleSheet, Alert } from "react-native"
+import { View, Text, ScrollView, Dimensions, Animated, TouchableOpacity, StyleSheet } from "react-native"
+import Modal from "../components/AppModal"
+import Alert from "../components/duelAlert"
 import showActionSheet from "../utils/showActionSheet"
 import { colors, darkSheet, radius } from '../ui/duelTheme';
 import { boardLayout } from '../utils/screenSize';

@@ -9,6 +9,8 @@ import { palette, stroke, text } from './tokens';
 export type ZoneFrameProps = {
   // Chosen or highlighted: a bright border and glow.
   active?: boolean;
+  // Where the card being dragged can go: a softer glow than the zone under the finger.
+  open?: boolean;
   // What the zone is, shown only while it's empty ("GY").
   label?: string;
   // How many cards a pile holds.
@@ -20,10 +22,11 @@ export type ZoneFrameProps = {
 };
 
 /** A field zone's outline. Only drawn: it never takes touches, so the zone under it still does. */
-function ZoneFrameView({ active = false, label, count, pile = false, upsideDown = false }: ZoneFrameProps) {
+function ZoneFrameView({ active = false, open = false, label, count, pile = false, upsideDown = false }: ZoneFrameProps) {
   useWindowDimensions(); // redraws when the window changes size, which zoneStyle reads
   const { width, height } = zoneStyle();
-  const line = active ? stroke.active : stroke.hairline;
+  const lit = active || open;
+  const line = lit ? stroke.active : stroke.hairline;
   const path = useMemo(() => chamferPath(width - 2, height - 2, 7, ALL_CORNERS, line / 2), [width, height, line]);
   const turned = upsideDown ? styles.turned : undefined;
   return (
@@ -31,15 +34,15 @@ function ZoneFrameView({ active = false, label, count, pile = false, upsideDown 
       <Svg style={StyleSheet.absoluteFill} width={width - 2} height={height - 2}>
         <Path
           d={path}
-          fill={active ? palette.cyan : palette.electric}
+          fill={lit ? palette.cyan : palette.electric}
           fillOpacity={active ? 0.1 : 0.05}
-          stroke={active ? palette.cyan : palette.telemetry}
+          stroke={lit ? palette.cyan : palette.telemetry}
           strokeOpacity={active ? 1 : 0.75}
           strokeWidth={line}
         />
       </Svg>
-      {active ? (
-        <View style={StyleSheet.absoluteFill}>
+      {lit ? (
+        <View style={[StyleSheet.absoluteFill, !active && styles.soft]}>
           <Glow d={path} color={palette.cyan} width={width - 2} height={height - 2} />
         </View>
       ) : null}
@@ -58,6 +61,7 @@ export const ZoneFrame = memo(ZoneFrameView);
 const styles = StyleSheet.create({
   frame: { position: 'absolute', left: 0, top: 0, alignItems: 'center', justifyContent: 'center' },
   pile: { left: 1, top: 1 },
+  soft: { opacity: 0.6 },
   turned: { transform: [{ rotate: '180deg' }] },
   count: { position: 'absolute', minWidth: 18, paddingHorizontal: 3, paddingVertical: 1, alignItems: 'center', backgroundColor: 'rgba(4, 8, 20, 0.88)' },
   countUpright: { right: 3, bottom: 4 },

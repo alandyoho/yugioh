@@ -1,5 +1,6 @@
 import React, { Component } from "react"
-import { View, Text, Modal, StyleSheet, ActivityIndicator, Dimensions } from "react-native"
+import { View, Text, StyleSheet, ActivityIndicator, Dimensions } from "react-native"
+import Modal from "../components/AppModal"
 import { colors } from '../ui/duelTheme';
 import { DuelButton, DuelWindow, terminalText } from '../ui/terminal';
 import { firestore } from '../../backend/client';

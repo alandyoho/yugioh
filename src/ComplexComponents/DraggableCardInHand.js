@@ -31,7 +31,7 @@ export default class DraggableCardInHand extends Component {
             onPanResponderMove: (evt, gestureState) => {
                 if (!this.dragging && (Math.abs(gestureState.dx) > 8 || Math.abs(gestureState.dy) > 8)) {
                     this.dragging = true
-                    this.props.onDragStart && this.props.onDragStart()
+                    this.props.onDragStart && this.props.onDragStart(this.props.item, "hand")
                 }
                 // do whatever you need here
                 // be sure to return the Animated.event as it returns a function

@@ -1,5 +1,6 @@
 import React, { Component } from "react"
-import { View, Text, Modal, TouchableOpacity, StyleSheet, Image, ScrollView } from "react-native"
+import { View, Text, TouchableOpacity, StyleSheet, Image, ScrollView } from "react-native"
+import Modal from "../components/AppModal"
 import CardPreview from "./CardPreview"
 import { colors } from '../ui/duelTheme';
 import { DuelButton, DuelWindow, terminalText } from '../ui/terminal';
