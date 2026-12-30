@@ -69,7 +69,13 @@ export function applyTopStep({ boards, step, picks = [], me, opponent, turn, sel
     const from = picks[0] && picks[0].card, row = self && ROW[self.zone];
     const here = row && cardIn(boards.mine[row][self.index]);
     if (!from || !exists(here) || !sameCopy(here, self)) return done();
-    const was = here.copied || { name: here.name, desc: here.desc, turn };
+    const was = here.copied || { name: here.name, desc: here.desc, turn, ...(step.stats ? { stats: { attribute: here.attribute, level: here.level, atk: here.atk, def: here.def } } : {}) };
+    // Scanner: the name, Attribute, Level, ATK and DEF, not the effects; banished if it leaves meanwhile.
+    if (step.stats) {
+      boards.mine[row][self.index] = { ...here, copied: { ...was, turn }, name: from.name, attribute: from.attribute, level: from.level, atk: from.atk, def: from.def, banishWhenLeaves: true };
+      result.moved = 1;
+      return done();
+    }
     boards.mine[row][self.index] = { ...here, copied: { ...was, turn, ...(step.stays ? { stays: true } : {}) }, name: from.name, desc: from.desc || '', ...(step.atk ? { originalAtk: Math.max(0, Number(from.atk) || 0) } : {}) };
     result.moved = 1;
     return done();

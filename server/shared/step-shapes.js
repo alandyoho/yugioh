@@ -31,7 +31,7 @@ export const STEPS = {
   clearCounters: {},
   coin: { times: 'number', atLeast: 'number', wrong: 'boolean', faces: 'boolean' },
   comeBack: { when: 'string', position: 'string' },
-  copyCard: { atk: 'boolean', stays: 'boolean' },
+  copyCard: { atk: 'boolean', stays: 'boolean', stats: 'boolean' },
   copyChosen: {},
   counter: { shield: 'boolean', perDamage: 'number', perTributed: 'string' },
   declare: { what: 'string', any: 'boolean', also: 'boolean', max: 'number', times: 'number' },

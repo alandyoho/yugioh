@@ -250,7 +250,7 @@ export function coverageOf(card) {
   if (ownAttackCost(card)) handled.push('Its attack cost is paid when it attacks');
   if (/This card's name becomes "[^"]+" while (?:it is )?(?:(?:face-up )?on the field|in the (?:GY|Graveyard))/i.test(card.desc || '')) handled.push('Its other name counts where it has it');
   if (/^There is no limit to the number of cards in players' hands\.?$/i.test(String(card.desc || '').trim())) handled.push('No hand size limit: the duel screen skips the end-of-turn discard');
-  if (/You can substitute this card for any 1 Fusion Material Monster/i.test(card.desc || "")) handled.push('Fusion substitute: the duel screen lets the player pick the materials');
+  if (/You can substitute this card for any 1 Fusion[- ]Material Monster/i.test(card.desc || "")) handled.push('Fusion substitute: the duel screen lets the player pick the materials');
   if (/(?:^|\.\s+)Monsters your opponent controls cannot change their battle positions\./.test(desc)) handled.push("Your opponent's monsters can't change position while it's face-up");
   if (TWO_TRIBUTES.test(desc)) handled.push('Counts as 2 Tributes when the Tribute Summon asks for them');
   if (SYNCHRO_LEVEL_DOWN.test(desc)) handled.push('Its Level as Synchro Material is worked out by the Synchro Summon');
@@ -456,7 +456,7 @@ export function coverageOf(card) {
     if (/^There is no limit to the number of cards in players' hands\.?$/i.test(s)) return true;
     // Fusion substitutes (Goddess with the Third Eye, King of the Swamp's old text): the duel screen
     // lets the player pick the materials, so a substitute is used like any other.
-    if (/^(?:You can substitute this card for any 1 Fusion Material Monster|When you do this, the other Fusion Material Monster\(s\) must be the correct one\(s\))\.?$/i.test(s)) return true;
+    if (/^(?:You can substitute this card for any 1 Fusion[- ]Material Monster|When you do this, the other Fusion[- ]Material Monster\(s\) must be the correct one\(s\))\.?$/i.test(s)) return true;
     // Contact Fusion: the duel screen banishes or shuffles in the materials (extra-summon.js contactFusion).
     if (contactFusion(card) && /^Must (?:first )?be Special Summoned \(from your Extra Deck\) by (?:banishing|shuffling) the above cards you control/i.test(s.replace(/be Special Summoned by/i, 'be Special Summoned (from your Extra Deck) by'))) return true;
     // Xyz Summoned on top of another Xyz Monster (shared/extra-summon.js xyzOnXyz), and its turn rule.

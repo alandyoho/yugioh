@@ -110,6 +110,8 @@ export function turnLocksOf(card) {
 export const NAME_LOCK = /you cannot (?:activate|use) cards?,? or the effects of cards?,? with (?:that|the same) name/i;
 
 // ---- what's in force ----
+// Nature's Reflection: the damage this player's effects would do to the other is theirs this turn.
+export const damageTurned = (duel, user) => !!duel && !!user && (duel.locks || []).some((l) => l && l.kind === 'damageTurned' && l.by !== user && l.turn === duel.turn);
 export function locksFor(duel, user) {
   if (!duel) return [];
   return (duel.locks || []).filter((l) => l && l.turn === duel.turn && (l.by === user || l.both));

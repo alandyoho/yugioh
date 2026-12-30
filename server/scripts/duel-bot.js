@@ -29,7 +29,7 @@ import { upkeepOf, resolveUpkeep, upkeepOptions } from '../shared/upkeep.js';
 import { laterEntry } from '../shared/later.js';
 import { phaseProblem, summonProblems, monsterEffectsBlocked, opponentLock, selfLock, lockModifiers } from '../shared/restrictions.js';
 import { markSaved } from '../shared/shields.js';
-import { lockProblems, effectActions, NAME_LOCK, phaseAfter } from '../shared/turn-locks.js';
+import { lockProblems, effectActions, damageTurned, NAME_LOCK, phaseAfter } from '../shared/turn-locks.js';
 import { HAND_TRAPS, handTrapEffect, handTrapProblem, handTrapLock, maxxDraws } from '../shared/hand-traps.js';
 import { choiceFor, swappable } from '../shared/creature-swap.js';
 import { namedMaterials, VIRUS_TRIBUTE, virusTributes, skipsDraw, extraNormalSummon, skipNextDraw } from '../shared/special-flips.js';
@@ -907,7 +907,7 @@ async function carryOut(card, effect, self, me) {
   if (asked.negated) return null;
   me = structuredClone(latest.guestBoard);
   const handBefore = new Set((me.hand || []).map((c) => c && c.id));
-  const r = await runEffect({ card, answer: lastAnswer, effect: asked.rest, mine: me, theirs: structuredClone(latest.hostBoard), self, me: BOT, opponent: HOST, io, decks, turn: latest.duel && latest.duel.turn });
+  const r = await runEffect({ card, answer: lastAnswer || (damageTurned(latest.duel, BOT) ? { reflect: 1 } : null), effect: asked.rest, mine: me, theirs: structuredClone(latest.hostBoard), self, me: BOT, opponent: HOST, io, decks, turn: latest.duel && latest.duel.turn });
   if (r) r.done = [...asked.paid, ...r.done];
   if (!r || !r.done.length) { log(`${card.name} couldn't be carried out.`); return null; }
   const fields = {};

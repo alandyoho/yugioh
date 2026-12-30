@@ -308,6 +308,9 @@ const PHONE_STEPS = ['theyChoose', 'copyChosen', 'orderTop', 'lookTop', 'theirTo
 export async function runEffect({ card, effect, mine, theirs, self, me, opponent, io, decks = {}, turn, answer = null }) {
   const reflect = Number(answer && answer.reflect) || 0;
   const absorb = !!answer && answer.reflect === 'absorb'; // Energy-Absorbing Monolith
+  const stopped = answer && ['guard', 'void'].includes(answer.reflect) ? answer.reflect : null; // Trap of Board Eraser, Ring of Defense
+  // White Hole: Dark Hole destroys only its own player's monsters.
+  if (answer && answer.reflect === 'spare') effect = { ...effect, steps: effect.steps.map((st) => (st.pick && st.destroy ? { ...st, pick: { ...st.pick, side: 'mine' } } : st)) };
   let retarget = (answer && answer.retarget) || null;
   // Artifact Durendal: the effect becomes "Destroy 1 Spell/Trap Card your opponent controls" (its costs were paid).
   if (retarget && BECAME[retarget.where]) { const became = BECAME[retarget.where]; retarget = null; effect = { ...effect, steps: [...effect.steps.filter((st) => st.cost), became] }; }
@@ -611,6 +614,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       }
       if (reflected) amount *= reflect;
       if (absorb && side === 'theirs' && !step.cost && amount < 0) amount = -amount;
+      if (stopped && !step.cost && amount < 0 && (stopped === 'void' || side === 'theirs')) { done.push(step); continue; }
       amount = lpChange(amount, side, { mine, theirs });
       const next = step.amount === 'half' ? Math.ceil(lp / 2) : Math.max(0, lp + amount);
       if (side === 'mine') mine = { ...mine, lifePoints: next }; else theirs = { ...theirs, lifePoints: next };
