@@ -140,6 +140,12 @@ test('the Apple sender signs its token with the push key and talks to the right 
     // Production unless told otherwise, one connection for both.
     assert.deepEqual(hosts, ['https://api.push.apple.com']);
 
+    // Notifications about one duel replace each other on the phone.
+    await sender.send([PHONE_A], { title: 'T', body: 'B', collapse: 'duel-1' });
+    assert.equal(requests[2].headers['apns-collapse-id'], 'duel-1');
+    assert.equal(requests[2].body.aps['thread-id'], 'duel-1');
+    assert.ok(!('apns-collapse-id' in requests[0].headers), 'an invite has none');
+
     const { headers, body } = requests[0];
     assert.equal(headers[':path'], `/3/device/${PHONE_A}`);
     assert.equal(headers['apns-topic'], 'com.example.dice');

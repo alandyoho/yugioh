@@ -41,7 +41,7 @@ import { openDatabase } from './db.js';
 import { handleUpdates } from './updates.js';
 import { createAuth, AuthError, RESET_CODE_MS } from './auth.js';
 import { resetCodeEmail } from './mailer.js';
-import { duelInviteNotification, deckGiftNotification, turnNotification } from './push.js';
+import { duelInviteNotification, deckGiftNotification, turnNotification, responseNotification } from './push.js';
 import { checkWrite, AccessError } from './access.js';
 import { applySet, applyUpdate, queryDocuments, BadRequestError, NotFoundError } from './documents.js';
 import { applyRoomRules } from './rules.js';
@@ -242,17 +242,18 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
   const cards = createCardSearch(cardLibraryFile || (dataDir === ':memory:' ? '/nonexistent' : path.join(dataDir, 'card-library', 'cards.json')));
   const starterDecks = createStarterDecks(cards);
 
-  // "It's your turn" (push.js): sent after the write that passed the turn, to the player whose
-  // turn it is now. Failures are only logged.
+  // "It's your turn" and "Do you have a response?" (push.js): sent after the write that passed the
+  // turn or opened a response window, to the player the duel now waits for. Failures are only logged.
   const pushTurn = (previous, next) => {
     if (!push || !push.configured()) return;
-    const turn = turnNotification(previous, next, { botName: practiceBotName() });
+    const names = { botName: practiceBotName() };
+    const turn = turnNotification(previous, next, names) || responseNotification(previous, next, names);
     if (!turn) return;
     const tokens = db.pushTokensFor(turn.to);
     if (!tokens.length) return;
     push.send(tokens, turn.message).then((results) => {
       for (const r of results || []) if (r && r.gone) db.deletePushToken(r.token);
-    }).catch((err) => log.error("Couldn't send the turn notification:", err.message));
+    }).catch((err) => log.error("Couldn't send the duel notification:", err.message));
   };
 
   // The practice bot's username, so it isn't offered as a friend.
