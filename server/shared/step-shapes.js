@@ -49,7 +49,7 @@ export const STEPS = {
   equipHere: { host: 'boolean' },
   equipSelf: { fromZones: 'array', union: 'boolean', optional: 'boolean' },
   equipTo: { max1: 'boolean', onLast: 'boolean' },
-  excavateTop: { filter: 'object', rest: 'string', to: 'string', takeAll: 'boolean', chooseN: 'boolean', perTheirs: 'boolean', askRest: 'boolean' },
+  excavateTop: { filter: 'object', rest: 'string', to: 'string', takeAll: 'boolean', chooseN: 'boolean', look: 'boolean', perTheirs: 'boolean', askRest: 'boolean' },
   fieldSpell: {},
   fusion: {
     filter: 'object', materials: 'object', endPhase: 'string', powerBond: 'boolean', untargetable: 'boolean',
@@ -61,6 +61,7 @@ export const STEPS = {
   keepDeclared: { what: 'string' },
   lasting: { text: 'string' },
   later: {
+    toMine: 'boolean',
     at: 'string', whose: 'string', nth: 'number', self: 'boolean', thisTurn: 'boolean', doubleAtk: 'boolean',
     banishAll: 'boolean', damage: 'number', withSelf: 'boolean', gainPerMaterial: 'number', counted: 'boolean', reviveGain: 'object', atkDamage: 'boolean', whileSelf: 'boolean', amount: 'number',
   },
@@ -78,7 +79,7 @@ export const STEPS = {
     who: 'string', amount: 'number|string', equalTo: 'string', original: 'boolean', sign: 'number',
     half: 'boolean', needsPick: 'boolean', lostAtk: 'number', ifLastIs: 'object', keep: 'number',
     gainSelf: 'boolean', ofSelf: 'boolean', levelTimes: 'number', atkDiffOfLast: 'number',
-    highestOfLast: 'number', higherOfLast: 'number', battleGap: 'number', become: 'number', ofDamage: 'number',
+    highestOfLast: 'number', higherOfLast: 'number', battleGap: 'number', become: 'number', ofDamage: 'number', lpGap: 'boolean',
     countersLeft: 'number', countersOfLast: 'number', coinRight: 'boolean', ifTributed: 'object', ofAll: 'boolean', times: 'number',
     chainTimes: 'number', perLast: 'object', sumLevels: 'number', ofEquipped: 'boolean',
   },
@@ -186,7 +187,7 @@ const PICK = {
   countLast: 'object', belowSelfNow: 'boolean', nonTunersUsed: 'boolean', defMaxOfSelf: 'boolean',
   nameHasLast: 'boolean', levelOfBattled: 'boolean', countAt: 'object', atkBelowBattled: 'boolean',
   nextMessage: 'boolean', atkTotal: 'number', amongLast: 'boolean', exactTotalLevel: 'number', usedForBattled: 'boolean', equippedMonsters: 'boolean', sameAtk: 'boolean', differentRaces: 'boolean', sameRace: 'boolean',
-  levelOfLast: 'boolean', belowLast: 'boolean', defUpToLastAtk: 'boolean', countersOfLast: 'boolean', notLevelOfLast: 'boolean', levelOfMine: 'number', namedInLast: 'string', defPerMoved: 'number', notBattling: 'boolean',
+  levelOfLast: 'boolean', belowLast: 'boolean', atkBelowLast: 'boolean', defUpToLastAtk: 'boolean', countersOfLast: 'boolean', notLevelOfLast: 'boolean', levelOfMine: 'number', namedInLast: 'string', defPerMoved: 'number', notBattling: 'boolean',
 };
 const FILTER = {
   summonedByNamed: 'string',

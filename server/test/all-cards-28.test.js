@@ -2,8 +2,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { parseActions, candidates, matchesFilter, withCount } from '../shared/card-actions.js';
+import { parseActions, candidates, matchesFilter, withCount, boardNeedsProblem } from '../shared/card-actions.js';
 import { findTriggers } from '../shared/triggers.js';
+import { applyLaterRule, laterEntry } from '../shared/later.js';
+import { applyRestrictions } from '../shared/restrictions.js';
 
 let id = 27950;
 const card = (name, more = {}) => ({ id: ++id, uid: `f${id}`, name, type: 'Effect Monster', frameType: 'effect', race: 'Warrior', attribute: 'EARTH', level: 4, atk: 1500, def: 1000, desc: 'x', exists: true, set: false, user: 'yugi', ...more });
@@ -44,4 +46,28 @@ test('Flint Missile: only a monster equipped with Flint', () => {
   const a = card('A', { user: 'kaiba' }), b = card('B', { user: 'kaiba' }), eq = (name, to) => card(name, { type: 'Spell Card', race: 'Equip', equippedTo: { board: 'guestBoard', index: 1, id: to.id, uid: to.uid } });
   const mine = board({ s: [eq('Flint', a), eq('Axe', b)] }), theirs = board({ m: [a, b] });
   assert.deepEqual(candidates({ mine, theirs, step: withCount(effectsOf(card('Flint Missile', { type: 'Spell Card' }))[0].steps[0], mine, [], 0, null, { theirs }) }).map((o) => o.card.name), ['A']);
+});
+test('ZERO-MAX: destroys only monsters with less ATK, and needs an empty hand', () => {
+  const e = effectsOf(card('ZERO-MAX', { type: 'Spell Card' }))[0], inf = card('Infernity Beast', { atk: 1600 }), mine = board({ m: [inf] }), theirs = board({ m: [card('Weak', { atk: 1500 }), card('Even', { atk: 1600 })] });
+  assert.deepEqual(candidates({ mine, theirs, step: withCount(e.steps[1], mine, picked(inf), 1, null, { theirs }) }).map((o) => o.card.name), ['Weak']);
+  const gy = [{ ...inf, exists: false }];
+  assert.deepEqual([board({ graveyard: gy }), board({ graveyard: gy, hand: [card('X', GONE)] })].map((b) => !boardNeedsProblem(e, b, theirs, null)), [true, false]);
+});
+test('Saturn: the damage is the difference, with your own face-up Sanctuary', () => {
+  const e = effectsOf(card('The Agent of Judgment - Saturn'))[0], sky = card('The Sanctuary in the Sky', { type: 'Spell Card', race: 'Field' });
+  const mine = { ...board({ s: [sky] }), lifePoints: 9000 }, theirs = { ...board(), lifePoints: 5500 }, bare = { ...board(), lifePoints: 9000 };
+  assert.equal(withCount(e.steps[1], mine, [], 0, null, { theirs }).amount, -3500);
+  assert.deepEqual([[mine, theirs], [bare, { ...theirs, st: mine.st }], [{ ...mine, lifePoints: 5500 }, theirs]].map(([a, b]) => !boardNeedsProblem(e, a, b, null)), [true, false, false]);
+});
+test('Memory of an Adversary: the monster comes to your side in the End Phase of their next turn', () => {
+  const foe = { ...card('Foe', { user: 'kaiba' }), exists: false }, start = room(board(), board({ banishedZone: [foe] }), { turn: 4, turnPlayer: 'kaiba', phase: 'battle' });
+  const entry = laterEntry(start.duel, effectsOf(card('Memory of an Adversary', { type: 'Trap Card' }))[0].steps[3], { me: 'yugi', ids: [foe.uid], source: 'Memory of an Adversary' });
+  assert.equal(entry.turn, 6);
+  const at = (turn, phase) => ({ ...start, duel: { ...start.duel, turn, phase, later: [entry] } }), out = applyLaterRule(at(6, 'main2'), at(6, 'end'));
+  const names = (b) => b.m1.map((z) => z && (z.card || z)).filter((c) => c && c.exists).map((c) => [c.name, !!c.controlTaken]);
+  assert.deepEqual([names(out.hostBoard), names(out.guestBoard), out.guestBoard.banishedZone.length], [[['Foe', true]], [], 0]);
+});
+test('Necro Defender: guards through the next turn, then stops', () => {
+  const target = card('Guarded', { atk: 1000, necroGuard: 4 }), attacker = card('Foe', { user: 'kaiba', atk: 2500 }), fight = (turn) => { const r = applyRestrictions({ targetDestroyed: true, attackerDestroyed: false, damageToDefender: 1500, damageToAttacker: 0, notes: [] }, attacker, target, { attackerBoard: board({ m: [attacker] }), defenderBoard: board({ m: [target] }), turn }); return [!!r.targetDestroyed, r.damageToDefender]; };
+  assert.deepEqual([fight(4), fight(5)], [[false, 0], [true, 1500]]);
 });

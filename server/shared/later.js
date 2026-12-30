@@ -46,7 +46,7 @@ export function laterTurn(duel, me, { whose = 'mine', nth = 1, counted = false }
 // The duel.later entry for a 'later' step, with the cards it affects.
 export function laterEntry(duel, step, { me, ids, source }) {
   const turn = step.thisTurn ? Number((duel && duel.turn) || 0) : laterTurn(duel, me, { whose: step.whose || 'mine', nth: step.nth || 1, counted: !!step.counted && step.at === 'end' });
-  return { user: me, turn, at: ['end', 'battleEnd'].includes(step.at) ? step.at : 'standby', kind: step.kind, ids: (ids || []).slice(0, 12), source, ...(step.doubleAtk ? { doubleAtk: true } : {}), ...(step.atkDamage ? { atkDamage: true } : {}), ...(step.whileSelf ? { whileSelf: true } : {}), ...(step.reviveGain ? { reviveGain: step.reviveGain } : {}), ...(step.damage ? { damage: step.damage } : {}), ...(step.banishAll ? { banishAll: true } : {}), ...(step.amount ? { amount: step.amount } : {}), ...(step.gain ? { gain: { id: step.gainId, atk: step.gain } } : {}) };
+  return { user: me, turn, at: ['end', 'battleEnd'].includes(step.at) ? step.at : 'standby', kind: step.kind, ids: (ids || []).slice(0, 12), source, ...(step.doubleAtk ? { doubleAtk: true } : {}), ...(step.toMine ? { toMine: true } : {}), ...(step.atkDamage ? { atkDamage: true } : {}), ...(step.whileSelf ? { whileSelf: true } : {}), ...(step.reviveGain ? { reviveGain: step.reviveGain } : {}), ...(step.damage ? { damage: step.damage } : {}), ...(step.banishAll ? { banishAll: true } : {}), ...(step.amount ? { amount: step.amount } : {}), ...(step.gain ? { gain: { id: step.gainId, atk: step.gain } } : {}) };
 }
 
 // The cards a 'later' step is about: this card, the ones just chosen, or both (withSelf).
@@ -182,13 +182,15 @@ export function applyLaterRule(previous, next) {
         out = { ...out, [owner]: { ...out[owner], m1 } };
         lines.push(`${x.source}: ${at.card.name} was Special Summoned from the graveyard${x.doubleAtk ? ' with double its ATK' : ''}.`);
       } else if (x.kind === 'toField' && at.pile === 'banishedZone') {
-        const row = (out[owner] && out[owner].m1) || [];
+        // Memory of an Adversary: to the side of the player who used it.
+        const to = x.toMine ? (x.user === out.host ? 'hostBoard' : 'guestBoard') : owner;
+        const row = (out[to] && out[to].m1) || [];
         const free = SLOTS.find((i) => vacant(row[i]));
         if (free == null) continue;
         take(at);
-        const m1 = [...out[owner].m1];
-        m1[free] = { ...at.card, exists: true, set: false, defensePosition: false, specialSummoned: false, ...(x.gain && isIt(at.card, x.gain.id) ? { gained: { ...(at.card.gained || {}), atk: (Number((at.card.gained || {}).atk) || 0) + x.gain.atk } } : {}) };
-        out = { ...out, [owner]: { ...out[owner], m1 } };
+        const m1 = [...out[to].m1];
+        m1[free] = { ...at.card, exists: true, set: false, defensePosition: false, specialSummoned: !!x.toMine, ...(x.toMine ? { summonedTurn: turn, ...(to !== owner ? { controlTaken: true } : {}) } : {}), ...(x.gain && isIt(at.card, x.gain.id) ? { gained: { ...(at.card.gained || {}), atk: (Number((at.card.gained || {}).atk) || 0) + x.gain.atk } } : {}) };
+        out = { ...out, [to]: { ...out[to], m1 } };
         lines.push(`${x.source}: ${at.card.name} returned to the field.`);
       }
     }
