@@ -253,6 +253,13 @@ export function settleReturns(room, getStored, putStored) {
           else graveyard = [...graveyard, ...top];
           continue;
         }
+        // { purge: name } (Spell Vanishing): every Spell with that name in the Deck goes to the graveyard.
+        if (item && typeof item.purge === 'string') {
+          const same = (c) => c && c.name === item.purge && /Spell/.test(c.type || '');
+          graveyard = [...graveyard, ...next.mainDeck.filter(same)];
+          next.mainDeck = next.mainDeck.filter((c) => !same(c));
+          continue;
+        }
         if (!item || !item.card || typeof item.card.name !== 'string') continue;
         const back = offField({ ...item.card, xyzMaterials: undefined });
         for (const key of Object.keys(back)) if (back[key] === undefined) delete back[key];

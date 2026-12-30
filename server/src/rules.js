@@ -365,6 +365,12 @@ export function applySummonTurnRule(previous, next) {
         changed[i] = { ...card, flippedTurn: turn };
         return;
       }
+      // Written by an effect that began before the server had added it: it was still Summoned that turn.
+      if (same && !card.set && card.summonedTurn == null && old.summonedTurn === turn && card.arrived != null && old.arrived === card.arrived) {
+        changed = changed || [...row];
+        changed[i] = { ...card, summonedTurn: old.summonedTurn };
+        return;
+      }
       if (card.set || card.summonedTurn === turn || same || card.controlTaken || switchedSides(previous, board, card)) return;
       // Only moved from another of this row's zones: not Summoned.
       const movedHere = before.some((o, k) => { const was = o && o.card ? o.card : o; const now = row[k] && row[k].card ? row[k].card : row[k]; return k !== i && was && was.exists && sameCopy(was, card) && !(now && now.exists && sameCopy(now, card)); });
