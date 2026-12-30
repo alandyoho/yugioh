@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { applyRoomRules } from '../src/rules.js';
 import { parseActions } from '../shared/card-actions.js';
 import { swapProblem, choiceFor } from '../shared/creature-swap.js';
+import { handTrapOffer } from '../shared/hand-traps.js';
+import { summonsIn } from '../shared/summon-responses.js';
 
 const blank = () => ({ card: { defenseMode: false, exists: false } });
 const board = () => ({ m1: [0, 1, 2, 3, 4, 5].map(blank), st: [0, 1, 2, 3, 4, 5, 6].map(blank), hand: [], graveyard: [], banishedZone: [], lifePoints: 8000 });
@@ -54,4 +56,52 @@ test('the server switches the two once the other player chooses', () => {
   const late = structuredClone(waiting);
   late.duel.turn = 4;
   assert.equal(applyRoomRules(waiting, late).duel.pendingChoice, null);
+});
+
+// ---- switching control isn't a Summon ----
+const swapNow = (r, mineAt, theirsAt) => {
+  const start = applyRoomRules(r, structuredClone(r));
+  const asked = structuredClone(start);
+  asked.duel.pendingChoice = { kind: 'creatureSwap', by: 'ann', board: 'hostBoard', chooser: 'bob', at: 100, turn: 3, name: 'Creature Swap', mine: { index: mineAt, id: start.hostBoard.m1[mineAt].id } };
+  const waiting = applyRoomRules(start, asked);
+  const answered = structuredClone(waiting);
+  answered.duel.choiceAnswer = { at: 100, by: 'bob', index: theirsAt, id: start.guestBoard.m1[theirsAt].id };
+  return { waiting, done: applyRoomRules(waiting, answered) };
+};
+const specialsOf = (room, name) => ((room.duel.did || {})[name] || {}).specialEvents || 0;
+const maxxC = { name: 'Maxx "C"', type: 'Effect Monster', race: 'Insect', level: 2, atk: 500, def: 200, id: 23434538, user: 'ann', desc: 'During either player\'s turn: You can send this card from your hand to the Graveyard; this turn, each time your opponent Special Summons a monster(s), immediately draw 1 card. You can only use 1 "Maxx "C"" per turn.' };
+
+test('Creature Swap with Special Summoned monsters: no Special Summon is counted, so Maxx "C" is not offered', () => {
+  const r = { host: 'ann', opponent: 'bob', hostBoard: board(), guestBoard: board(), duel: { startedAt: 1, turn: 3, turnPlayer: 'ann', phase: 'main1', log: [] } };
+  r.hostBoard.hand = [maxxC];
+  r.hostBoard.m1[1] = mon('Ronintoadin', 'ann', { specialSummoned: true, summonedTurn: 3 });
+  r.guestBoard.m1[4] = mon('Battle Ox', 'bob', { specialSummoned: true, summonedTurn: 2 });
+  const { waiting, done } = swapNow(r, 1, 4);
+  assert.equal(done.guestBoard.m1[4].name, 'Ronintoadin');
+  assert.equal(specialsOf(done, 'bob'), 0);
+  assert.equal(specialsOf(done, 'ann'), 0);
+  assert.equal(handTrapOffer({ before: waiting, room: done, board: 'hostBoard', me: 'ann', them: 'bob' }), null);
+  assert.deepEqual(summonsIn(waiting, done), []);
+});
+
+test('a borrowed monster going back to its owner is not a Summon', () => {
+  const r = { host: 'ann', opponent: 'bob', hostBoard: board(), guestBoard: board(), duel: { startedAt: 1, turn: 3, turnPlayer: 'ann', phase: 'main1', log: [] } };
+  r.hostBoard.m1[1] = mon('Weak', 'ann');
+  r.guestBoard.m1[4] = mon('Taken', 'ann', { specialSummoned: true, summonedTurn: 1, controlTaken: true });
+  const { waiting, done } = swapNow(r, 1, 4);
+  const home = done.hostBoard.m1[1];
+  assert.equal(home.name, 'Taken');
+  assert.ok(!home.controlTaken);
+  assert.equal(home.summonedTurn, 1);
+  assert.equal(specialsOf(done, 'ann'), 0);
+  assert.deepEqual(summonsIn(waiting, done), []);
+  assert.ok(!done.duel.summonMoment);
+});
+
+test('a monster that leaves the other field and is Special Summoned to this one still counts', () => {
+  const start = applyRoomRules(null, { host: 'ann', opponent: 'bob', hostBoard: board(), guestBoard: { ...board(), m1: [blank(), mon('Prize', 'bob'), blank(), blank(), blank(), blank()] }, duel: { startedAt: 1, turn: 3, turnPlayer: 'ann', phase: 'main1', log: [] } });
+  const next = structuredClone(start);
+  next.hostBoard.m1[2] = { ...start.guestBoard.m1[1], specialSummoned: true, arrived: 'new' };
+  next.guestBoard.m1[1] = blank();
+  assert.equal(specialsOf(applyRoomRules(start, next), 'ann'), 1);
 });

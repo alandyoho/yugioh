@@ -11,7 +11,7 @@
 //   happened ("was sent to the graveyard").
 
 import { grantedOnSummon } from './xyz-grants.js';
-import { sameCopy, uidOf, copyKey, isIt, hasIt, byCopy } from './copies.js';
+import { sameCopy, uidOf, copyKey, isIt, hasIt, byCopy, switchedSides } from './copies.js';
 import { triggeredEffects, matchesFilter, asSpellTrap, boardNeedsProblem, handNeedsProblem, ownNeedsProblem } from './card-actions.js';
 import { RESPONSES } from './attack-responses.js';
 import { findMoments } from './moments.js';
@@ -332,6 +332,7 @@ export function findTriggers(before, after, { me, board }) {
     }
     // Only moved from another of your zones: nothing happened to it.
     if ((was.m1 || []).some((s, k) => k !== i && on(s) && sameCopy(on(s), card) && !(sameCopy(on((now.m1 || [])[k]), card)))) return;
+    if (switchedSides(before, board, card)) return; // back under your control
     const fromHand = (handBefore.get(copyKey(card)) || 0) > (handNow.get(copyKey(card)) || 0);
     const special = !!card.specialSummoned || !fromHand;
     const frame = String(card.frameType || '').toLowerCase();
@@ -370,7 +371,7 @@ export function findTriggers(before, after, { me, board }) {
     const hand0 = counts(b0.hand), hand1 = counts(b1.hand);
     (b1.m1 || []).forEach((slot, i) => {
       const card = on(slot);
-      if (!card || card.set || card.controlTaken) return;
+      if (!card || card.set || card.controlTaken || switchedSides(before, key, card)) return;
       const old = on((b0.m1 || [])[i]);
       if (old && sameCopy(old, card)) { if (old.set) summonedNow.push({ card, side, index: i, how: 'flip' }); return; }
       if ((b0.m1 || []).some((s) => on(s) && sameCopy(on(s), card))) return; // moved between zones

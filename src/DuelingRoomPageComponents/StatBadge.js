@@ -12,7 +12,7 @@ export default function StatBadge({ stats, upsideDown }) {
     return (
         <View pointerEvents="none" accessibilityLabel={`ATK ${stats.atk}, DEF ${stats.def}`}
             style={{ position: "absolute", left: 1, right: 1, [upsideDown ? "top" : "bottom"]: 1, zIndex: 20, borderRadius: 4, backgroundColor: "rgba(0,0,0,0.78)", paddingVertical: 1, alignItems: "center", transform: upsideDown ? [{ rotate: "180deg" }] : [] }}>
-            <Text style={{ fontSize: 9, fontWeight: "800" }}>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} maxFontSizeMultiplier={1} style={{ fontSize: 9, fontWeight: "800" }}>
                 <Text style={{ color: color(atkDiff) }}>{stats.atk}</Text>
                 <Text style={{ color: colors.border }}>/</Text>
                 <Text style={{ color: color(defDiff) }}>{stats.def}</Text>

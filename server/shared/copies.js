@@ -62,6 +62,14 @@ const onField = (room) => FIELD_SIDES.flatMap((b) => FIELD_ROWS.flatMap((row) =>
 // c.arrived: a new mark each time an effect puts the card on the field, so one that left and came
 // back in a single update shows it.
 export const newArrival = (before, c) => !!(before && c && c.arrived && c.arrived !== before.arrived);
+// Whether a monster on `board` was on the other player's side before this change and only its control
+// switched (Creature Swap, or a borrowed monster going home): it wasn't Summoned. One that left the
+// field and was Summoned to this side in the same update has a new c.arrived.
+export function switchedSides(previous, board, c) {
+  if (!c || !c.uid) return false;
+  const was = (((previous && previous[board === 'hostBoard' ? 'guestBoard' : 'hostBoard']) || {}).m1 || []).map(slotCard).find((o) => o && o.uid === c.uid);
+  return !!was && (!was.user || was.user === c.user) && !newArrival(was, c); // its owner stays the same
+}
 export function stampStays(previous, room) {
   if (!room || !room.duel) return room;
   const was = new Map(onField(previous).filter((c) => c.uid).map((c) => [c.uid, c]));
