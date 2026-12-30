@@ -32,11 +32,15 @@ export function shuffle(cards, random = Math.random) {
   return out;
 }
 
+// A card without what a duel never uses: the sets it was printed in alone are most of its size,
+// and every change sends the whole duel to both phones.
+export const forDuel = ({ card_sets, card_prices, misc_info, banlist_info, ygoprodeck_url, ...card }) => card;
+
 // One card per copy, owned by the player (as the app's GameLogic did).
 function expand(list, username) {
   return (Array.isArray(list) ? list : []).flatMap((card) =>
     Array.from({ length: Math.max(1, Math.min(3, Number(card.quantity) || 1)) }, () => ({
-      ...card, user: username, ...(/counter/i.test(card.desc || '') ? { counters: 0 } : {}),
+      ...forDuel(card), user: username, ...(/counter/i.test(card.desc || '') ? { counters: 0 } : {}),
     })));
 }
 

@@ -96,7 +96,7 @@ app.db.putDocument('duelDecks', `yugi~${name}`, { startedAt: 5, deck: 'd', extra
     const lp = { fields: { 'hostBoard.lifePoints': 7000 }, _write: { id: 'pay-1000-lp', seen: 0, app: 2 } };
     const first = await send('PATCH', '/db/rooms/yugi', lp, tokens.yugi);
     assert.equal(first.status, 200);
-    assert.equal(first.body.data.rev, 1);
+    assert.equal(now().rev, 1);
     await send('PATCH', '/db/rooms/yugi', { fields: { 'hostBoard.lifePoints': 6000 } }, tokens.yugi); // an older app: no _write
     const again = await send('PATCH', '/db/rooms/yugi', lp, tokens.yugi);
     assert.equal(again.status, 200);

@@ -58,6 +58,7 @@ import { matchGoing } from './match.js';
 import { createTimings, readReport } from './timing.js';
 import { createLimiter, DEFAULT_LIMITS, LimitError } from './limits.js';
 import { createCardSearch } from './cardSearch.js';
+import { sendJson, acceptsLiveCompression, LIVE_COMPRESSION } from './compress.js';
 import { createOwnPictures } from './ownPictures.js';
 import { createStarterDecks } from './starterDecks.js';
 import { cleanDeckName, GIFTS, MAX_PENDING_GIFTS, areFriends, deckSize, deckCopy, freeDeckName } from './deckSharing.js';
@@ -87,9 +88,7 @@ class HttpError extends Error {
 }
 
 function send(res, status, body) {
-  const json = JSON.stringify(body);
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(json) });
-  res.end(json);
+  sendJson(res, status, JSON.stringify(body));
 }
 
 function readBody(req, limit) {
@@ -252,9 +251,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
   const pictures = createOwnPictures(libraryFile && path.dirname(libraryFile));
   const withOwnLinks = (body, origin) => pictures.localize(localizeLinks(JSON.stringify(body), origin, hosts), origin);
   const sendDocs = (res, req, status, body) => {
-    const json = withOwnLinks(body, requestOrigin(req));
-    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(json) });
-    res.end(json);
+    sendJson(res, status, withOwnLinks(body, requestOrigin(req)));
   };
 
   // Card search; without a card library the app searches YGOPRODeck instead.
@@ -881,7 +878,8 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
           if (!outcome.skipped) notify(collection, id);
           if (!outcome.skipped && collection === 'rooms') pushTurn(outcome.previous, outcome.data);
           if (!outcome.skipped && collection === 'rooms') rejoinBot(id, outcome.data, `http://127.0.0.1:${req.socket.localPort}`);
-          return sendDocs(res, req, 200, { id, exists: outcome.data !== null, data: shownTo(user, collection, outcome.data) });
+          // Not the document itself: it reaches the app as a live update, and a duel is large.
+          return send(res, 200, { id, exists: outcome.data !== null });
         }
         case 'DELETE': {
           const me = requireUser();
@@ -1020,7 +1018,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
   server.keepAliveTimeout = 65_000;
   server.headersTimeout = 66_000;
 
-  const wss = new WebSocketServer({ noServer: true });
+  const wss = new WebSocketServer({ noServer: true, perMessageDeflate: LIVE_COMPRESSION });
   server.on('upgrade', (req, socket, head) => {
     const url = new URL(req.url, 'http://local');
     const wsUser = url.pathname === '/realtime' ? auth.userForToken(url.searchParams.get('token')) : null;
@@ -1028,6 +1026,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
       return socket.destroy();
     }
+    if (!acceptsLiveCompression(req)) delete req.headers['sec-websocket-extensions'];
     wss.handleUpgrade(req, socket, head, (ws) => {
       ws.origin = requestOrigin(req);
       ws.user = wsUser;

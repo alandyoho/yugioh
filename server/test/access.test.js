@@ -168,7 +168,7 @@ test('cards: added once by anyone, never changed or removed', async () => {
   assert.equal((await put(yugi, 'cards/46986414', { name: 'Dark Magician', atk: 2500 })).status, 200);
   const again = await put(rex, 'cards/46986414', { name: 'Dark Magician', atk: 9999 });
   assert.equal(again.status, 200);
-  assert.equal(again.body.data.atk, 2500);
+  assert.equal((await get(rex, 'cards/46986414')).atk, 2500);
   assert.equal((await patch(rex, 'cards/46986414', { atk: 9999 })).status, 200);
   assert.equal((await get(rex, 'cards/46986414')).atk, 2500);
   assert.equal((await del(rex, 'cards/46986414')).status, 403);
