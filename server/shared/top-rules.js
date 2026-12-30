@@ -8,6 +8,7 @@
 //   topLockProblems(room, user, action)     what they stop a player doing (turn-locks.js lockProblems)
 //   topWinners(room)                        who has won by one of them (src/duel.js)
 //   isTopRuleSentence(card, sentence)       for the coverage report
+import { skipNextDraw } from './special-flips.js';
 import { madeWithDjinn, RELEASER } from './ritual-grants.js';
 import { untilLive, currentStats } from './stats.js';
 import { countersOf } from './counters.js';
@@ -61,6 +62,12 @@ export const nextSpiritMessage = (board) => SPIRIT_MESSAGES.find((n) => !((board
 const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'Left Arm of the Forbidden One', 'Right Leg of the Forbidden One', 'Left Leg of the Forbidden One'];
 // The sentences each of these cards' rules stand for.
 const COVERS = {
+  'Mucus Yolk': [/^Each time this card inflicts Battle Damage to your opponent's Life Points/i, /^The ATK increase lasts as long as/i],
+  'Hyper Psychic Blaster': [/^At the end of the Damage Step, if this card attacked a Defense Position monster/i],
+  'Iron Chain Snake': [/^When it is destroyed by battle and sent to the Graveyard, its controller sends/i],
+  'Soul Devouring Bamboo Sword': [/^If it inflicts Battle Damage to your opponent while equipped/i],
+  'Destiny HERO - Departed': [/^If this card is destroyed by battle[,:] banish it/i, /^If a card effect would send this card/i],
+  'Super Vehicroid - Stealth Union': [/^While equipped with a monster by this effect, this card can attack all/i],
   'Leo, the Keeper of the Sacred Tree': [/^Your opponent cannot target this card with card effects, except during your Main Phase 2/i],
   'Queen of Thorns': [/^Each player must pay 1000 LP for each monster/i],
   'Ancient Forest': [/^If a monster attacks, destroy it at the end/i],
@@ -492,6 +499,16 @@ function simpleAfterBattle(previous, next, battle, say) {
     const n = Number(foe.c.baseAtk ?? foe.c.atk) || 0;
     if (name === 'Shinato, King of a Higher Plane' && (foe.c.set || foe.c.defensePosition) && n > 0) { out = damage(out, two.board, n); say(`${name}: ${userOf(out, two.board)} takes ${n} damage.`); }
   }
+  // Iron Chain Snake: its host's controller sends cards equal to the host's Level.
+  for (const one of [a, t]) {
+    const host = one.id != null && at(previous, one);
+    if (!host || at(out, one) || host.c.isToken || !fieldOf(previous, 'hostBoard').concat(fieldOf(previous, 'guestBoard')).some((y) => y.row === 'st' && !y.c.set && !y.c.negated && y.c.name === 'Iron Chain Snake' && y.c.equippedTo && sameCopy(y.c.equippedTo, host.c))) continue;
+    if (!BOARDS.some((b) => (out[b].graveyard || []).some((c) => c && sameCopy(c, host.c)))) continue;
+    const n = Number(host.c.levelNow || host.c.level) || 0;
+    if (!n || /XYZ|Link/i.test(host.c.type || '')) continue;
+    out = { ...out, [one.board]: { ...out[one.board], returning: [...(out[one.board].returning || []), { mill: n }] } };
+    say(`Iron Chain Snake: ${userOf(out, one.board)} sends the top ${n} cards of their Deck to the graveyard.`);
+  }
   // Grave Protector: what the battle destroyed goes into the Deck (the server moves board.returning).
   if (t.id != null && upNamed(previous, 'Grave Protector').length) for (const one of [a, t]) {
     const was = at(previous, one);
@@ -517,6 +534,18 @@ function simpleAfterBattle(previous, next, battle, say) {
     const n = lp(previous[hurt]) - lp(next[hurt]);
     if (n <= 0) continue;
     if (upNamed(previous, 'Number C92: Heart-eartH Chaos Dragon').some((x) => x.board === one.board)) { out = heal(out, one.board, n); say(`Number C92: Heart-eartH Chaos Dragon: ${userOf(out, one.board)} gains ${n} LP.`); }
+    // Mucus Yolk: 1000 ATK in its controller's next Standby Phase, for each time it dealt damage.
+    const yolk = at(out, one);
+    if (yolk && up(yolk.c) && !yolk.c.negated && yolk.c.name === 'Mucus Yolk') out = setSlot(out, one.board, 'm1', one.index, { ...yolk.c, yolkDue: (yolk.c.yolkDue || 0) + 1 });
+    // Hyper Psychic Blaster: the same surplus as Life Points.
+    const blaster = one === a && t.id != null && at(previous, a), hit = blaster && at(previous, t);
+    if (blaster && hit && up(blaster.c) && !blaster.c.negated && blaster.c.name === 'Hyper Psychic Blaster' && hit.c.defensePosition) { out = heal(out, a.board, n); say(`Hyper Psychic Blaster: ${userOf(out, a.board)} gains ${n} LP.`); }
+    // Soul Devouring Bamboo Sword: the monster it chose, still wearing a "Bamboo Sword".
+    const sword = at(previous, one), by = sword && sword.c.bambooBy && upNamed(out, 'Soul Devouring Bamboo Sword').find((y) => copyKey(y.c) === sword.c.bambooBy);
+    if (by && fieldOf(previous, 'hostBoard').concat(fieldOf(previous, 'guestBoard')).some((y) => y.row === 'st' && !y.c.set && y.c.equippedTo && sameCopy(y.c.equippedTo, sword.c) && /Bamboo Sword/.test(y.c.name))) {
+      out = { ...out, duel: { ...out.duel, ...skipNextDraw(out.duel, userOf(out, hurt), userOf(out, by.board)) } };
+      say(`Soul Devouring Bamboo Sword: ${userOf(out, hurt)} skips their next Draw Phase.`);
+    }
     const x = one === a && t.id == null && at(previous, a);
     if (x && up(x.c) && x.c.name === 'Wattgiraffe') {
       out = { ...out, duel: { ...out.duel, locks: [...(out.duel.locks || []), { by: userOf(out, hurt), turn, kind: 'noOtherActivations', source: 'Wattgiraffe' }] } };
@@ -750,6 +779,20 @@ export function applyTopRules(previous, next, writer) {
   // Scrap Goblin: attacked in Defense Position this Battle Phase.
   if (was.phase === 'battle' && (duel.phase !== 'battle' || duel.turn !== was.turn)) {
     for (const x of BOARDS.flatMap((b) => fieldOf(out, b)).filter((y) => y.c.lostAfterBattle)) { out = toGrave(out, x, { destroyed: true }); say(`${x.c.name} was destroyed at the end of the Battle Phase.`); }
+  }
+  // Mucus Yolk: the ATK it earned, in its controller's Standby Phase.
+  if (duel.phase !== 'draw' && !(was.turn === turn && was.phase !== 'draw')) for (const x of BOARDS.flatMap((b) => fieldOf(out, b)).filter((y) => y.row === 'm1' && y.c.yolkDue && duel.turnPlayer === userOf(out, y.board))) {
+    const more = 1000 * x.c.yolkDue, g = x.c.gained || {};
+    out = setSlot(out, x.board, 'm1', x.index, { ...x.c, yolkDue: null, gained: { ...g, atk: (Number(g.atk) || 0) + more, def: Number(g.def) || 0 } });
+    say(`Mucus Yolk gains ${more} ATK.`);
+  }
+  // Destiny HERO - Departed: banished when destroyed by battle, or sent from the hand or Deck.
+  for (const b of BOARDS) {
+    const old = BOARDS.flatMap((h) => [...(previous[h].graveyard || []), ...(previous[h].banishedZone || [])]);
+    const goes = (out[b].graveyard || []).filter((c) => c && c.name === 'Destiny HERO - Departed' && !old.some((o) => o && sameCopy(o, c)) && (!BOARDS.some((h) => fieldOf(previous, h).some((y) => sameCopy(y.c, c))) || (battle && hasIt([battle.attackerUid ?? battle.attackerId, battle.targetUid ?? battle.targetId], c))));
+    if (!goes.length) continue;
+    out = { ...out, [b]: { ...out[b], graveyard: out[b].graveyard.filter((c) => !goes.includes(c)), banishedZone: [...(out[b].banishedZone || []), ...goes] } };
+    say('Destiny HERO - Departed was banished instead of going to the graveyard.');
   }
   // Ancient Forest: every monster that attacked.
   if (was.phase === 'battle' && (duel.phase !== 'battle' || duel.turn !== was.turn) && upNamed(out, 'Ancient Forest').length) for (const x of BOARDS.flatMap((b) => fieldOf(out, b)).filter((y) => y.row === 'm1' && y.c.attackedTurn === was.turn)) { out = toGrave(out, x, { destroyed: true }); say(`Ancient Forest destroyed ${x.c.name}: it attacked.`); }
@@ -1017,7 +1060,7 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
     if (x.row !== 'm1') continue;
     if (x.c.cocoonTurns && !equipsOn(x).some((e) => e.c.name === 'Cocoon of Evolution')) { const { cocoonTurns, ...rest } = x.c; out = setSlot(out, x.board, 'm1', x.index, rest); }
     // ZW - Asura Strike: the monster it's equipped to can attack each of the opponent's monsters once.
-    if (x.row === 'm1') { const sweeps = equipsOn(x).some((e) => !(e.c || e).negated && (e.c || e).name === 'ZW - Asura Strike'); if (sweeps !== !!x.c.sweeps) { const { sweeps: _, ...rest } = x.c; out = setSlot(out, x.board, 'm1', x.index, sweeps ? { ...rest, sweeps: true } : rest); continue; } }
+    if (x.row === 'm1') { const sweeps = equipsOn(x).some((e) => !(e.c || e).negated && ((e.c || e).name === 'ZW - Asura Strike' || (x.c.name === 'Super Vehicroid - Stealth Union' && !x.c.negated && (e.c || e).equipMonster))); if (sweeps !== !!x.c.sweeps) { const { sweeps: _, ...rest } = x.c; out = setSlot(out, x.board, 'm1', x.index, sweeps ? { ...rest, sweeps: true } : rest); continue; } }
     if (x.c.name === 'Armed Samurai - Ben Kei' && equipsOn(x).length !== (Number(x.c.equipCount) || 0)) out = setSlot(out, x.board, 'm1', x.index, { ...x.c, equipCount: equipsOn(x).length });
     // Chain Thrasher: 1 more attack for each "Chain Thrasher" in its controller's graveyard (attacksAllowed).
     // Apocatequil: Level 5 while its controller has a face-up Tuner.

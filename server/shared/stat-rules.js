@@ -173,6 +173,9 @@ Object.assign(STAT_RULES, {
   'Zubaba General': { covers: [/^This card gains ATK equal to the combined ATK of the monsters equipped to it by this effect/i], change: ({ isSelf, own, foe, m }) => (isSelf ? atk(heldAtk(own, foe, m)) : null) },
   'Meklord Emperor Granel': { covers: [/^This card gains ATK and DEF equal to half your LP/i, /^This card gains ATK equal to the combined ATK of the monsters equipped to it by this effect/i],
     change: ({ isSelf, own, foe, m }) => (isSelf ? { atk: Math.floor(lp(own) / 2) + heldAtk(own, foe, m), def: Math.floor(lp(own) / 2) } : null) },
+  'Iron Chain Snake': { covers: [/^That monster loses 800 ATK and DEF/i], change: ({ equipped }) => (equipped ? both(-800) : null) },
+  'At One With the Sword': { covers: [/^It gains 800 ATK/i], change: ({ equipped }) => (equipped ? atk(800) : null) },
+  'Super Crashbug': { covers: [/^Switch the ATK and DEF of all face-up Attack Position monsters on the field/i], change: ({ m, base }) => (m.set || m.defensePosition ? null : { atk: base.def - base.atk, def: base.atk - base.def }) },
   'The Atmosphere': { covers: [/This card gains ATK and DEF equal to the ATK and DEF of that equipped monster/i],
     change: ({ isSelf, own, foe, m }) => (isSelf ? { atk: heldAtk(own, foe, m), def: heldDef(own, foe, m) } : null) },
   'Meklord Emperor Skiel': { covers: [/^This card gains ATK equal to the combined ATK of the monsters equipped to it by this effect/i], change: ({ isSelf, own, foe, m }) => (isSelf ? atk(heldAtk(own, foe, m)) : null) },
@@ -244,6 +247,8 @@ Object.assign(BATTLE_RULES, {
   'Nitro Warrior': { covers: [/^Once during each of your turns, if you activate a Spell Card, this card gains 1000 ATK during the next attack this turn involving this card/i],
     change: ({ isSelf, c, turn }) => (isSelf && c.nitroTurn === turn ? atk(1000) : null) },
 });
+BATTLE_RULES['Super Vehicroid - Stealth Union'] = { covers: [/^If this card attacks, its original ATK is halved/i],
+  change: ({ isSelf, attacking, c }) => (isSelf && attacking ? atk(-Math.floor((Number(c.originalAtk ?? c.baseAtk ?? c.atk) || 0) / 2)) : null) };
 BATTLE_RULES['Cyberdark Edge'] = { covers: [/^If it does using this effect, its ATK is halved during damage calculation only/i],
   change: ({ isSelf, attacking, foe, me, theirField }) => (isSelf && attacking && !foe && (theirField || []).length ? atk(-Math.floor((Number(me.atk) || 0) / 2)) : null) };
 export const battleRuleOf = (card) => (card && !card.negated && Object.prototype.hasOwnProperty.call(BATTLE_RULES, card.name) ? BATTLE_RULES[card.name] : null);
