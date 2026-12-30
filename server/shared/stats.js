@@ -541,6 +541,7 @@ export function currentStats(room, board, index) {
       if (effect.scope === 'equipped') {
         const to = src.card.equippedTo;
         applies = !!to && to.board === board && to.index === index && (to.id === undefined || sameCopy(to, monster));
+        if (src.card.name === 'Flint' && monster && monster.name === 'Flint Lock' && !monster.negated) applies = false;
       } else if (effect.scope === 'self') {
         applies = src.zone === 'm1' && src.board === board && src.index === index;
       } else {

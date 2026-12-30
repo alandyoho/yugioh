@@ -823,7 +823,11 @@ class DraggableDuelingRoomPage extends Component {
             let lastRoll = null
             let declared = null
             const steps = [...effect.steps]
-            for (const [stepIndex, written] of steps.entries()) {
+            let offered = null // the cards your opponent chose from (theirChoiceOf), without the chosen one
+            for (const [stepIndex, asWritten] of steps.entries()) {
+                // Guts of Steel, Weights & Zenmaisures: the ones your opponent didn't choose.
+                const written = asWritten.pick && asWritten.pick.offeredRest ? { ...asWritten, pick: { ...asWritten.pick, offeredRest: undefined, filter: { ...asWritten.pick.filter, ids: offered ? offered.rest : [] } } } : asWritten
+                if (written.ifLowerChosen && !(offered && offered.lower)) continue
                 // Time Wizard: only the branch the coin picked (coinRight / coinWrong).
                 if ((written.coinRight && coinWon === false) || (written.coinWrong && coinWon !== false)) continue
                 // Sacred Serpent's Wake: only with that many kinds of monsters.
@@ -1227,7 +1231,7 @@ class DraggableDuelingRoomPage extends Component {
                 }
                 // Tailor of the Fickle: an Equip Card on a monster goes to another one.
                 if (step.do === "reequip") {
-                    const all = [["mine", mine], ["theirs", theirs]].flatMap(([side, b]) => (b.st || []).map((z, index) => ({ key: `${side}:spelltraps:${index}`, card: z && z.card ? z.card : z, side, zone: "spelltraps", index }))).filter(o => o.card && o.card.exists && !o.card.set && o.card.equippedTo && (o.card.race === "Equip" || /Monster/.test(o.card.type || ""))
+                    const all = [["mine", mine], ["theirs", theirs]].flatMap(([side, b]) => (b.st || []).map((z, index) => ({ key: `${side}:spelltraps:${index}`, card: z && z.card ? z.card : z, side, zone: "spelltraps", index }))).filter(o => (!step.onSelf || (o.card && isIt(o.card.equippedTo, copyKey(card)))) && o.card && o.card.exists && !o.card.set && o.card.equippedTo && (o.card.race === "Equip" || /Monster/.test(o.card.type || ""))
                         && (!step.side || o.side === step.side) && (!step.filter || matchesFilter(o.card, step.filter)) && !(step.to === "self" && isIt(o.card.equippedTo, copyKey(card))))
                     if (!all.length) throw stop("No monster has an Equip Card.")
                     const first = all.length === 1 ? [all[0].key] : await this.pickCards({ title: card.name, question: "Switch which Equip Card?", options: all, n: 1, upTo: false })
@@ -1338,6 +1342,8 @@ class DraggableDuelingRoomPage extends Component {
                     if (!options.length) throw stop("There is nothing for them to choose.")
                     const answer = options.length === 1 ? { index: 0 } : await this.askOpponentChoice({ kind: "option", n: 1, name: card.name, options: options.map(o => o.card.name), text: "Choose 1 of these cards" })
                     lastPicks = [options[answer ? answer.index : 0] || options[0]]
+                    const rest = options.filter(o => o !== lastPicks[0])
+                    offered = { rest: rest.map(o => copyKey(o.card)), lower: rest.every(o => Number(lastPicks[0].card.levelNow ?? lastPicks[0].card.level) < Number(o.card.levelNow ?? o.card.level)) }
                     lastMoved = 1
                     done.push(`${them} chose ${lastPicks[0].card.name}`)
                     continue

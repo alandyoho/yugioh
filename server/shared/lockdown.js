@@ -18,6 +18,8 @@ const exists = (c) => !!(c && c.exists);
 //   "all other Trap effects").
 export const LOCKS = {
   'Skill Drain': { zone: 'st', negates: 'monsters' },
+  // Only with 2 Spellstone Counters on it.
+  'Powersink Stone': { zone: 'st', negates: 'monsters', counters: 2 },
   // Only while the monster it chose is on the field.
   'Moon Dance Ritual': { zone: 'st', negates: 'monsters', dances: true },
   Jinzo: { zone: 'm1', negates: 'traps', blocks: true },
@@ -65,6 +67,7 @@ export function activeLocks(room) {
         const lock = c && LOCKS[c.name];
         if (!exists(c) || c.set || !lock || lock.zone !== row) continue;
         if (lock.foeMonsters && ((room[board === 'hostBoard' ? 'guestBoard' : 'hostBoard'] || {}).m1 || []).filter((z) => exists(cardIn(z))).length !== lock.foeMonsters) continue;
+        if (lock.counters && (Number(c.counters) || 0) < lock.counters) continue;
         if (lock.dances && !(c.danceWith && BOARDS.some((q) => ((room[q] || {}).m1 || []).map(cardIn).some((m) => exists(m) && isIt(m, c.danceWith))))) continue;
         // Amplifier, on Jinzo: only the other player's Traps.
         const amplified = c.name === 'Jinzo' && BOARDS.some((q) => ((room[q] || {}).st || []).map(cardIn).some((e) => exists(e) && !e.set && e.name === 'Amplifier' && e.equippedTo && sameCopy(e.equippedTo, c)));
