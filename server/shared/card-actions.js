@@ -419,6 +419,9 @@ export function matchesFilter(card, filter = {}) {
   if (filter.notIds && hasIt(filter.notIds, card)) return false;
   // Monster Recovery: "a monster you control that is owned by you" (not one you took control of).
   if (filter.notTaken && card.controlTaken) return false;
+  if (filter.taken && !card.controlTaken) return false; // Rescue Warrior: "that you own"
+  // Oath of Companionship: a Fusion, Synchro or Xyz Monster Special Summoned, and not from anywhere else (card.summonedFrom).
+  if (filter.fromExtra && !(card.specialSummoned && /Fusion|Synchro|XYZ/i.test(card.type || '') && (!card.summonedFrom || card.summonedFrom === 'extraDeck'))) return false;
   if (filter.notLevel && (!levelOf(card) || levelOf(card) === filter.notLevel)) return false;
   // Rank-Up-Magic Quick Chaos: 'a "Number C" monster with the same number in its name as that target'.
   if (filter.number !== undefined && numberOf(card) !== filter.number) return false;
@@ -435,7 +438,7 @@ export function matchesFilter(card, filter = {}) {
   if (filter.named && card.name !== filter.named && !(card.name || '').includes(filter.named) && card.archetype !== filter.named && card.name !== plural && !treatedAs(card).some((n) => n === filter.named || n.includes(filter.named))) return false;
   // Light and Darkness Dragon: "While face-up on the field, this card is also DARK-Attribute."
   // Elemental Mistress Doriado: the other four as well.
-  if (filter.attribute && card.attribute !== filter.attribute && !(card.exists && !card.set && !card.negated && card.name === 'Elemental Mistress Doriado' && ['WIND', 'WATER', 'FIRE', 'EARTH'].includes(filter.attribute)) && !(card.exists && !card.set && !card.negated && new RegExp(`While face-up on the field, this card is also (?:[A-Z]+, )*(?:and )?${filter.attribute}(?:, [A-Z]+)*(?:,? and [A-Z]+)?-Attribute`, 'i').test(card.desc || ''))) return false;
+  if (filter.attribute && card.attribute !== filter.attribute && !(card.exists && !card.set && !card.negated && card.name === 'Elemental Mistress Doriado' && ['WIND', 'WATER', 'FIRE', 'EARTH'].includes(filter.attribute)) && !(card.exists && !card.set && !card.negated && new RegExp(`While this card is face-up on the field,? its Attribute is also treated as ${filter.attribute}\\b`, 'i').test(card.desc || '')) && !(card.exists && !card.set && !card.negated && new RegExp(`While face-up on the field, this card is also (?:[A-Z]+, )*(?:and )?${filter.attribute}(?:, [A-Z]+)*(?:,? and [A-Z]+)?-Attribute`, 'i').test(card.desc || ''))) return false;
   if (filter.notAttribute && card.attribute === filter.notAttribute) return false;
   if (filter.anyOf && !filter.anyOf.some((one) => matchesFilter(card, one) && !(one.faceDown && !card.set))) return false;
   if (filter.defensePosition && !(card.defensePosition || card.set)) return false;
@@ -1868,6 +1871,9 @@ export function ownNeedsProblem(effect, mine, card, duel, theirs = null) {
   // Elemental HERO Dark Neos: "If this card is not already targeting a monster with its effect".
   if (n.notHolding && card && [mine, theirs].some((b) => ((b && b.m1) || []).map(cardIn).some((c) => exists(c) && c.heldBy && sameCopy(c.heldBy, card)))) return `${card.name} is already targeting a monster with its effect.`;
   // Splendid Rose: only once it has attacked this turn; the Fortune Ladies: up to Level 12.
+  // Ape Fighter: only if it did not attack this turn. The B.E.S. ships: with a counter left, or with none.
+  if (n.attackedNow === false && card && duel && card.attackedTurn === duel.turn) return `${card.name} attacked this turn.`;
+  if (n.holdsCounter != null && !!Number(card && card.counters) !== n.holdsCounter) return `${card ? card.name : 'This card'} must have ${n.holdsCounter ? 'a counter' : 'no counters'} on it.`;
   if (n.attackedNow && !(card && duel && card.attackedTurn === duel.turn)) return `${card ? card.name : 'This card'} must have attacked this turn to use this effect.`;
   if (n.levelBelow && card && levelOf(card) >= n.levelBelow) return `${card.name} is already Level ${levelOf(card)}.`;
   // The Allure Queens: with (or without) a monster equipped to them by their effect; Summoned by the level before.
@@ -1876,6 +1882,8 @@ export function ownNeedsProblem(effect, mine, card, duel, theirs = null) {
     if (n.equipHeld && !held) return `${card.name} must have a monster equipped by its effect.`;
     if (n.noEquipHeld && held) return `${card.name} already has a monster equipped by its effect.`;
   }
+  // Number 53, Googly-Eyes Drum Dragon: whether it had Xyz Materials when it left the field.
+  if (n.hadMaterials != null && !!(((card && card.left && card.left.materials) || []).length) !== n.hadMaterials) return `${card ? card.name : 'This card'} must have had ${n.hadMaterials ? '' : 'no '}Xyz Materials when it was destroyed.`;
   // Three of a Kind: that many of your monsters share a name (Tokens don't count).
   if (n.sameNameMine) {
     const names = ((mine && mine.m1) || []).map(cardIn).filter((c) => exists(c) && !c.set && !c.isToken && !/Token/.test(c.type || '')).map((c) => c.nameAs || c.name);
@@ -2594,6 +2602,7 @@ export function endPhaseReturn(card) {
   if (/during the End Phase, if this card was Special Summoned: Send it to the (?:GY|Graveyard)/i.test(d)) return 'graveyardIfSpecial';
   // The Neos Fusions: "Once per turn, during the End Phase: Shuffle this card into the Extra Deck."
   if (/during (?:the|each) End Phase: (?:Shuffle|Return) this card (?:in)?to the Extra Deck|This card returns to the Extra Deck during the End Phase/i.test(d)) return 'extraDeck';
+  if (/This card returns to its owner's hand during the End Phase of the turn it is Special Summoned/i.test(d)) return 'spiritSpecial'; // Yamato-no-Kami
   if (/This card returns to (?:its|the) owner's hand during the End Phase of the turn (?:it|that this card) is Normal Summoned or flipped face-up/i.test(d)) return 'spirit';
   if (/During the End Phase of the turn this card (?:is|was) Normal Summoned or flipped face-up: Return it to the hand|during the End Phase, if this card was Normal Summoned or flipped face-up this turn: Return it to the hand/i.test(d)) return 'spirit';
   return null;
@@ -2733,7 +2742,7 @@ function endDelayFromNote(e) {
   const kind = { destroy: 'destroy', banish: 'banish', shuffle: 'deck', return: 'hand', send: 'send' }[z[1].toLowerCase()];
   return { ...e, note: null, steps: e.steps.map((st) => (st === summon ? { ...st, endPhase: kind, ...(z[2] ? { endPhaseTurn: 'yourNext' } : {}) } : st)) };
 }
-const usesDeclared = (st) => !!(st && st.set && Object.values(st.set).includes('declared')) || !!(st && (st.do === 'keepDeclared' || st.do === 'theirStep')) || !!(st && st.pick && st.pick.filter && (st.pick.filter.race === DECLARED || st.pick.filter.attribute === DECLARED));
+const usesDeclared = (st) => !!(st && st.ifLastIs && Object.values(st.ifLastIs).includes(DECLARED)) || !!(st && st.set && Object.values(st.set).includes('declared')) || !!(st && (st.do === 'keepDeclared' || st.do === 'theirStep')) || !!(st && st.pick && st.pick.filter && (st.pick.filter.race === DECLARED || st.pick.filter.attribute === DECLARED));
 const lonelyDeclare = (e) => e.steps.some((st) => st.do === 'declare') && !e.steps.some((st) => st.set && st.set.kindNow) && !e.steps.some(usesDeclared);
 export function parseActions(card) {
   const read = parseActionsRead(card);
@@ -4473,7 +4482,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
     for (const p of picks) {
       const here = p && cardIn(boards[p.side].m1[p.index]);
       if (!exists(here) || here.set || !levelOf(here)) continue;
-      boards[p.side].m1[p.index] = { ...here, levelNow: Math.max(1, levelOf(here) + step.by), ...(step.untilEndPhase ? { levelUntil: turn || true } : {}) };
+      boards[p.side].m1[p.index] = { ...here, levelNow: Math.max(1, levelOf(here) + step.by * (step.perPicked ? picks.length : 1)), ...(step.untilEndPhase ? { levelUntil: turn || true } : {}) };
       result.moved++;
     }
     // The step after counts the same cards (its ATK for each discard).
@@ -4781,6 +4790,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       { const src = self && (self.card || (self.name ? self : null)); const own = step.pick && step.pick.self;
         const was = picks.find((p) => p.card && sameCopy(p.card, card));
         boards.mine.m1[zone] = { ...boards.mine.m1[zone], ...(own ? { byOwnEffect: turn || true } : src && src.name ? { summonedBy: { name: src.name, type: src.type, race: src.race } } : {}), ...(was ? { summonedFrom: was.from || (was.zone === 'taken' ? (step.pick && step.pick.from.includes('extraDeck') && /Fusion|Synchro|XYZ/i.test(card.type || '') ? 'extraDeck' : 'deck') : own && self && self.zone !== 'monsters' ? self.zone : was.zone) } : {}) }; }
+      if (step.noSynchroEver) boards.mine.m1[zone] = { ...boards.mine.m1[zone], noSynchroTurn: 1e6 }; // Chaos Goddess: for good
       if (step.noSynchroNow && turn) boards.mine.m1[zone] = { ...boards.mine.m1[zone], noSynchroTurn: turn };
       if (step.markOnSummon) boards.mine.m1[zone] = { ...boards.mine.m1[zone], ...(typeof step.markOnSummon === 'string' ? { [step.markOnSummon]: true } : step.markOnSummon) };
       // Gladiator Beast Darius, Kinka-byo: it goes to the Deck, or is banished, once this card leaves the field.
@@ -4917,6 +4927,8 @@ function pickNow(step, { mine, theirs, self, lastPicks }) {
 }
 // How many of the cards the step before moved fit; "face-up" is how they were then (Kasha).
 const countMoved = (picks, filter) => picks.filter((p) => p && p.card && matchesFilter(p.card, filter) && !(filter && filter.faceUp && p.card.set)).length;
+// A filter with "the declared kind" filled in (Hazy Flame Sphynx: "if it was the declared card type").
+export const declaredFilter = (filter, declared) => (filter && Object.values(filter).includes(DECLARED) ? Object.fromEntries(Object.entries(filter).map(([k, v]) => [k, v === DECLARED ? declared || '(none declared)' : v])) : filter);
 export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = null, { theirs = null, self = null, turn = null, myTurn = true } = {}) {
   // Box of Friends: "your next End Phase", from the opponent's turn, is the very next turn's.
   // Jinzo - Returner: "during your End Phase": this turn's, or the next turn's when it isn't yours.
@@ -4975,6 +4987,10 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
     const host = self && (self.card || self).equippedTo, holds = (b) => host && ((b && b.m1) || []).map(cardIn).some((c) => exists(c) && sameCopy(c, host));
     step = { ...step, ofEquipped: undefined, who: holds(mine) ? 'me' : 'opponent', ...(host ? {} : { amount: 0 }) };
   }
+  // Ghostrick Ghoul: the combined original ATK of the monsters that fit, on both sides.
+  if (step && step.do === 'stats' && step.sumOriginal) step = { ...step, sumOriginal: undefined, set: { atk: [mine, theirs].flatMap((b) => ((b && b.m1) || []).map(cardIn)).filter((c) => exists(c) && !c.set && matchesFilter(c, step.sumOriginal)).reduce((n, c) => n + Math.max(0, Number(c.originalAtk ?? c.atk) || 0), 0) } };
+  // Endless Decay: half the opponent's Life Points.
+  if (step && step.do === 'stats' && step.halfTheirLp) step = { ...step, halfTheirLp: undefined, set: { atk: Math.ceil((Number(theirs && theirs.lifePoints) || 0) / 2) } };
   // Overlay Sentinel: for each Xyz Material attached to your monsters.
   if (step && step.do === 'stats' && step.perMaterials) step = { ...step, perMaterials: undefined, atk: (step.atk || 0) * ((mine && mine.m1) || []).map(cardIn).filter(exists).reduce((n, c) => n + (c.xyzMaterials || []).length, 0) };
   // Meklord Astro Dragon Asterisk: the combined original ATK of the monsters it sent.
@@ -5247,6 +5263,8 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   if (step && ['draw', 'millTheirs', 'drawTheirs', 'mill'].includes(step.do) && step.n === MOVED_N && !step.movedCount) step = { ...step, n: Math.max(0, Number(lastMoved) || 0), movedCount: true };
   const of = step && step.pick && step.pick.countOf;
   if (!of) return step;
+  // Bujintei Tsukuyomi: the Xyz Materials it had when it left the field (card.left, revivals.js).
+  if (of.leftMaterials) { const own = self && (self.card || self); return { ...step, pick: { ...step.pick, n: ((own && own.left && own.left.materials) || []).length } }; }
   const yours = ['m1', 'st'].flatMap((row) => ((mine && mine[row]) || []).map(cardIn)).filter((c) => exists(c) && !c.set && matchesFilter(c, of.filter));
   return { ...step, pick: { ...step.pick, n: yours.length } };
 }

@@ -285,6 +285,8 @@ export function applyDefenseSelfDestroy(next) {
 export function applyBanishOnLeaveRule(previous, next) {
   if (!previous || !next) return next;
   let result = next;
+  // Degenerate Circuit: Monster Cards that would return from the field to the hand are banished instead.
+  const circuit = BOARDS.some((b) => (previous[b]?.st || []).some((z) => { const c = cardIn(z); return c && c.exists && !c.set && !c.negated && c.name === 'Degenerate Circuit'; }));
   for (const boardName of BOARDS) {
     const before = previous[boardName]?.m1;
     if (!Array.isArray(before)) continue;
@@ -294,12 +296,12 @@ export function applyBanishOnLeaveRule(previous, next) {
       const own = !card.set && !card.negated;
       const banish = card.banishWhenLeaves || (own && banishesOnLeave(card));
       const toTop = !banish && own && goesToDeckTop(card);
-      if (!banish && !toTop) return;
+      if (!banish && !toTop && !circuit) return;
       const now = cardIn(result[boardName]?.m1?.[i]);
       if (now && now.exists && sameCopy(now, card)) return;
       if (BOARDS.some((b) => (result[b]?.m1 || []).some((z) => { const c = cardIn(z); return c && c.exists && sameCopy(c, card); }))) return; // only moved zones
       for (const b of BOARDS) {
-        for (const pile of toTop ? ['graveyard'] : ['graveyard', 'hand']) {
+        for (const pile of toTop ? ['graveyard'] : !banish ? ['hand'] : ['graveyard', 'hand']) {
           const list = result[b]?.[pile];
           if (!Array.isArray(list)) continue;
           const was = (previous[b]?.[pile] || []).filter((c) => c && sameCopy(c, card)).length;
@@ -630,6 +632,7 @@ export function applyEndPhaseRule(previous, next) {
         }
         if (kind === 'spirit' && spiritStays(out, board, card)) return;
         const goes = (kind === 'opponent' && card.specialSummoned && nameOf(board) !== ending.player)
+          || (kind === 'spiritSpecial' && card.specialSummoned && card.summonedTurn === ending.turn)
           || (kind === 'spirit' && ((card.summonedTurn === ending.turn && !card.specialSummoned) || card.flippedTurn === ending.turn));
         if (!goes) return;
         setZone(board, i, emptyZone());

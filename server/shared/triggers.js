@@ -592,6 +592,7 @@ export function findTriggers(before, after, { me, board }) {
   // The moments the reader keeps as words (effect.whenText): moments.js. One the timing was missed for
   // (Tributed or paid as a cost, "When ... : You can") isn't offered.
   for (const t of findMoments(before, after, { me, board })) {
+    if (ownNeedsProblem(t.effect, after[board], t.card, after.duel, after[other])) continue; // the B.E.S. ships
     const gone = t.self.zone === 'graveyard' && onField(was, t.card) && !onField(now, t.card);
     if (gone && optionalWhen(t.effect) && (isCost(costs, t.card) || summoned) && !/Synchro Material|Synchro Summon|to activate/i.test(t.effect.momentText || '')) continue;
     if (!found.some((o) => sameCopy(o.card, t.card) && o.effect.text === t.effect.text && o.self.zone === t.self.zone && o.self.index === t.self.index)) found.push(t);

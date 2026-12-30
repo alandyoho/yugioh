@@ -73,6 +73,19 @@ export function turnLocksOf(card) {
     // you activate this effect.'
     const named = s.match(/^"([^"]+)"(?: monsters)? you control cannot (?:declare an )?attack (?:the turn|during the turn) you activate this (?:card|effect)\.?$/i);
     if (named) { out.push({ kind: 'namedNoAttack', when: 'activate', names: [named[1]] }); continue; }
+    // Backup Warrior: "You cannot Synchro Summon the turn you Special Summon this card."
+    if (/^You cannot Synchro Summon the turn you Special Summon this card\.?$/i.test(s)) { out.push({ kind: 'noSynchro', when: 'specialSummoned' }); continue; }
+    // Spellbook Library of the Crescent: no Spell Cards that turn but "Spellbook" ones.
+    const spells = s.match(/^You cannot activate any Spell Cards the turn you activate this card, except "([^"]+)" Spell Cards\.?$/i);
+    if (spells) { out.push({ kind: 'onlyNamedActivations', when: 'activate', named: spells[1], spells: true }); continue; }
+    // Masked Chameleon, Gagaga Academy Emergency Network, Parallel World Fusion: "You cannot Special Summon any other
+    // monsters, except from the Extra Deck / by Xyz Summon / by this card's effect, during the turn you activate this ...".
+    const only = s.match(/^You cannot Special Summon (?:any other )?monsters,? except (from the Extra Deck|by Xyz Summon|by this card's effect), during the turn you activate this (?:card|effect)\.?$/i);
+    if (only) {
+      const frames = /Extra Deck/i.test(only[1]) ? ['fusion', 'synchro', 'xyz'] : /Xyz/i.test(only[1]) ? ['xyz'] : null;
+      out.push({ kind: 'noSpecialSummon', when: 'activate', ...(frames ? { except: { anyOf: frames.map((frame) => ({ kind: 'monster', frame })) } } : {}) });
+      continue;
+    }
     const m = s.match(/\byou cannot (.+?)(?:\.|$)/i);
     if (!m) continue;
     // The action is what comes before "the turn ..." (Lava Golem: "Normal Summon/Set the turn you Special Summon this card").
@@ -112,6 +125,10 @@ function onFieldNow(room, card, action) {
 const raiOh = (room) => BOARDS.some((b) => ((room[b] || {}).m1 || []).map(on).some((c) => c && !c.set && !c.negated && c.name === 'Thunder King Rai-Oh'));
 const didOf = (duel, user) => (duel && duel.did && duel.did.turn === duel.turn && duel.did[user]) || {};
 
+// The Spell Cards among what a player activated this turn (did.activated is card ids), found where they are now.
+const playedSpells = (room, did) => ['hostBoard', 'guestBoard'].flatMap((b) => ['graveyard', 'banishedZone', 'st'].flatMap((pile) => (room[b] && room[b][pile]) || []))
+  .map((slot) => (slot && slot.card ? slot.card : slot)).filter((c) => c && /Spell/.test(c.type || '') && !/Monster/.test(c.type || '') && (did.activated || []).includes(c.id));
+
 // What stops this player doing something now, in words (empty when nothing does).
 //   action: { kind: 'special' | 'normal' | 'set' | 'battle' | 'activate' | 'search' | 'draw', card }
 //   'activate' also checks the card's own "the turn you activate this card" against what you did.
@@ -143,6 +160,8 @@ export function lockProblems(room, user, action) {
     // What a card stops for the rest of the turn isn't about its own effect (Scapegoat): action.using.
     if (action.using && l.source === action.using.name) continue;
     const because = l.source ? ` (${l.source})` : '';
+    // Bujingi Peacock: nothing but "Bujin" cards; Spellbook Library of the Crescent: no Spells but "Spellbook" ones.
+    if (action.kind === 'activate' && l.kind === 'onlyNamedActivations' && card && !matchesFilter(card, { named: l.named }) && (!l.spells || (/Spell/.test(card.type || '') && !/Monster/.test(card.type || '')))) out.push(`You can only activate "${l.named}" ${l.spells ? 'Spell Cards' : 'cards'} for the rest of this turn${because}.`);
     if (action.kind === 'activate' && l.kind === 'noOtherActivations' && card && card.name !== l.source) out.push(`You can't activate other cards or effects for the rest of this turn${because}.`);
     // Number C107: Spells and Traps (activated on the field), and effects of cards on the field.
     // Abyss Dweller: "your opponent cannot activate any card effects in their GY this turn".
@@ -154,6 +173,9 @@ export function lockProblems(room, user, action) {
     if (action.kind === 'special' && l.kind === 'noSpecialSummon' && l.except && !(card && matchesFilter(card, l.except))) out.push(`You activated ${l.source} this turn, so you can only Special Summon some monsters, and not this one.`);
     if ((action.kind === 'normal' || action.kind === 'set') && l.kind === 'noNormalSummon') out.push(`You can't Normal Summon or Set for the rest of this turn${because}.`);
     if (action.kind === 'activate' && l.kind === 'name' && card && (l.names || []).includes(card.name)) out.push(`You can't activate cards or effects named "${card.name}" for the rest of this turn${because}.`);
+    if (action.kind === 'special' && l.kind === 'noSynchro' && action.from === 'extraDeck' && /Synchro/.test((card && card.type) || '')) out.push(`You can't Synchro Summon this turn${because}.`);
+    // Brotherhood of the Fire Fist - Lion Emperor: not the monster it returned, or another with its name.
+    if (['special', 'normal'].includes(action.kind) && l.kind === 'noSummonNamed' && card && (l.names || []).includes(card.name)) out.push(`You can't Normal or Special Summon "${card.name}" for the rest of this turn${because}.`);
     if ((action.kind === 'search' || action.kind === 'draw') && l.kind === 'deckToHand') out.push(`Cards can't be added from the Deck to the hand for the rest of this turn${because}.`);
   }
   if (action.kind === 'search' && raiOh(room)) out.push('Thunder King Rai-Oh is face-up: neither player can add cards from their Deck to their hand except by drawing them.');
@@ -167,6 +189,7 @@ export function lockProblems(room, user, action) {
       if (l.kind === 'noSummon' && (did.summoned || specials.length)) out.push(`${card.name} can't be activated the turn you Summon another monster, and you already have.`);
       if (l.kind === 'noAttack' && (duel.attacks || []).length && duel.turnPlayer === user) out.push(`${card.name} can't be activated the turn you declare an attack, and you already have.`);
       if (l.kind === 'noBattlePhase' && did.battle) out.push(`${card.name} can't be activated the turn you conduct your Battle Phase, and you already have.`);
+      if (l.kind === 'onlyNamedActivations' && l.spells && playedSpells(room, did).some((c) => !matchesFilter(c, { named: l.named }))) out.push(`${card.name} can't be activated the turn you activate a Spell Card that isn't a "${l.named}" one, and you already have.`);
       if (l.kind === 'noOtherActivations' && (did.activated || []).some((id) => id !== card.id)) out.push(`${card.name}'s effect can't be activated the turn you activate other cards or effects, and you already have.`);
     }
   }
@@ -238,7 +261,7 @@ export function applyTurnRecord(previous, next) {
       if (l.kind === 'selfNoAttack' || l.kind === 'namedNoAttack' || l.kind === 'selfNoDirect') continue;
       const foe = l.theirs ? BOARDS.map((b) => who[b]).find((u) => u && u !== user) : null;
       if (l.theirs && !foe) continue;
-      const lock = { by: foe || user, turn, kind: l.kind, source: card.name, ...(l.except ? { except: l.except } : {}) };
+      const lock = { by: foe || user, turn, kind: l.kind, source: card.name, ...(l.except ? { except: l.except } : {}), ...(l.named ? { named: l.named } : {}), ...(l.spells ? { spells: true } : {}) };
       const same = (x) => x && x.by === lock.by && x.turn === turn && x.kind === lock.kind && x.source === lock.source;
       if (!locks.some(same) && !added.some(same)) added.push(lock);
     }

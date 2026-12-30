@@ -67,8 +67,10 @@ const SKIPS_ALONE = /If your opponent controls a monster and you control no mons
 const SKIPS_FOES = /If your opponent controls (\d+) or more monsters, you can Normal Summon this card without Tributing/i
 const SKIPS_EMPTY = /If you control no monsters, you can Normal Summon this card without Tributing/i
 const SKIPS_IF = /If you control an? "([^"]+)"(?: or "([^"]+)")? monster, you can Normal Summon this card without Tributing/i
-export const canSkipTributes = (card, board = null, other = null) => {
+export const canSkipTributes = (card, board = null, other = null, turn = null) => {
     const has = (b) => ((b || {}).m1 || []).map(s => (s && s.card ? s.card : s)).some(c => c && c.exists)
+    // Gravity Behemoth.
+    if (/If it is not the first turn of the Duel and there are no cards on the field, you can Normal Summon this card without Tributing/i.test((card && card.desc) || "")) return !!(board && other && turn > 1) && ![board, other].some(b => ["m1", "st"].some(row => (b[row] || []).map(s => (s && s.card ? s.card : s)).some(c => c && c.exists)))
     if (board && other && SKIPS_ALONE.test((card && card.desc) || "")) return has(other) && !has(board)
     // Swift Gaia: "If this is the only card in your hand, you can Normal Summon it without Tributing."
     if (board && /If this is the only card in your hand, you can Normal Summon it without Tributing/i.test((card && card.desc) || "")) return (board.hand || []).filter(Boolean).length === 1
@@ -124,4 +126,13 @@ export function asTributed(card) {
 export function necroshadeIndex(card, graveyard, set) {
     if (set || !card || !/Monster/.test(card.type || "") || (Number(card.level) || 0) < 5 || !/^Elemental HERO\b/.test(card.name || "")) return -1
     return (graveyard || []).findIndex(c => c && c.name === "Elemental HERO Necroshade" && !c.necroshadeUsed)
+}
+
+// Black Sonic, Delta Crow - Anti Reverse: "If you control exactly 3 "Blackwing" monsters (and no other
+// monsters), you can activate this card from your hand." True for a Trap with no such condition.
+export const handTrapCondition = (card, board) => {
+    const m = /If you control exactly 3 "([^"]+)" monsters( \(and no other monsters\))?, you can activate this card from your hand/i.exec((card && card.desc) || "")
+    if (!m) return true
+    const mine = ((board && board.m1) || []).map(s => (s && s.card ? s.card : s)).filter(c => c && c.exists)
+    return mine.filter(c => !c.set && String(c.name || "").includes(m[1])).length === 3 && (!m[2] || mine.length === 3)
 }

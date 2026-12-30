@@ -43,7 +43,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boostTargets, canBoost, battleStats } from "../server/shared/stats"
 import { findBattleTricks, useBattleTrick, damageStepOptions, battleEffectUsedWrite } from "../server/shared/battle-tricks"
 import DamageStepDialog from "./DuelingRoomPageComponents/DamageStepDialog"
-import { needsProblem, totalLevelProblem, totalLevelPossible, withCount, movedNone, tossFor, matchesFilter, withoutOne } from "../server/shared/card-actions"
+import { needsProblem, totalLevelProblem, totalLevelPossible, withCount, movedNone, tossFor, matchesFilter, declaredFilter, withoutOne } from "../server/shared/card-actions"
 import { levelOf, ALL_TYPES, ALL_ATTRIBUTES, boardNeedsProblem, attackStepProblem, parseActions, isGemini, describeStep, sayStep, sayWords, candidates, unpaidTribute, tokenRoom, counterProblem, counterLoan, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, GIVE_UP_DRAW, banishCostProblem, lpChange, activationTimingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
 import { momentHolds } from "../server/shared/moments"
 import { findTriggers, damageTaken } from "../server/shared/triggers"
@@ -76,9 +76,9 @@ import { isExtraDeckCard } from './utils/extraDeck';
 const isTrapCard = (card) => !!(card && /Trap/.test(card.type || "") && !/Monster/.test(card.type || ""))
 // Beast King Barbaros: "You can Tribute 3 monsters to Tribute Summon (but not Set) this card."
 const MAY_USE_THREE = /You can Tribute 3 monsters to Tribute Summon/i
-const trapActivatesFromHand = (card) => /activate this card from your hand/i.test((card && card.desc) || "")
+const trapActivatesFromHand = (card, board) => /activate this card from your hand/i.test((card && card.desc) || "") && handTrapCondition(card, board)
 import { isXyzMonster, xyzRequirement, xyzRequirementFor, countText, materialProblem, asMaterials } from './utils/xyz';
-import { tributesNeeded, canSkipTributes, asTributed, noTributeAtk, noTributeDef, noAttackWhenSummonedFromHand, tributeWorth, necroshadeIndex } from './utils/tribute';
+import { tributesNeeded, canSkipTributes, asTributed, noTributeAtk, noTributeDef, noAttackWhenSummonedFromHand, tributeWorth, necroshadeIndex, handTrapCondition } from './utils/tribute';
 import { isRitualMonster, isRitualSpell, spellFits, findRitualSpell, ritualRequirement, ritualProblems, levelSum, requirementWords, ritualFromDeck } from './utils/ritual';
 import { positionProblems, nextPosition, changeName } from './utils/position';
 import { isSynchroMonster, isTuner, synchroRequirement, synchroMaterialProblem, synchroProblems, levelTotal, requirementText, synchroSets } from './utils/synchro';
@@ -1209,7 +1209,7 @@ class DraggableDuelingRoomPage extends Component {
                 const prev = steps[stepIndex - 1]
                 if (step.ifDone && prev && (prev.do === "move" || prev.do === "token") && lastMoved === 0) break
                 // Dragon Shrine: "then, if that monster is a Dragon Normal Monster, you can ...".
-                if (step.ifLastIs && !(lastPicks[0] && lastPicks[0].card && matchesFilter(lastPicks[0].card, step.ifLastIs))) { lastMoved = 0; continue }
+                if (step.ifLastIs && !(lastPicks[0] && lastPicks[0].card && matchesFilter(lastPicks[0].card, declaredFilter(step.ifLastIs, declared)))) { lastMoved = 0; continue }
                 // "You can ...": the player may skip it.
                 if (step.optional && (await this.askChoice(card.name, `${describeStep(step)}?`, ["Do It", "Skip"])) !== 0) {
                     lastMoved = 0
@@ -3271,8 +3271,8 @@ class DraggableDuelingRoomPage extends Component {
     // Light checking for summons: explains what the card's text says, and asks.
     confirmSummon = async (card, how, from, by = null) => {
         const { thisBoard, thatBoard, duel } = this.state
-        const problems = [...summonProblems(card, { how, from, by, boards: [this.state[thisBoard], this.state[thatBoard]], duel, username: this.props.user.username }),
-            ...lockProblems(this.roomNow(), this.props.user.username, { kind: how === "set" ? "set" : how === "special" ? "special" : "normal", card, from })]
+        const problems = [...summonProblems(card, { how, from, by, using: by ? { name: by } : null, boards: [this.state[thisBoard], this.state[thatBoard]], duel, username: this.props.user.username }),
+            ...lockProblems(this.roomNow(), this.props.user.username, { kind: how === "set" ? "set" : how === "special" ? "special" : "normal", card, from, ...(by ? { using: { name: by } } : {}) })]
         if (!problems.length) return true
         const word = how === "set" ? "Set" : how === "special" ? "Special Summon" : "Normal Summon"
         return (await this.askChoice(`${word} anyway?`, problems.join(" "), [`${word} Anyway`])) === 0
@@ -4141,7 +4141,7 @@ class DraggableDuelingRoomPage extends Component {
     }
     manageCardInHand = async (type, location, card) => {
         if (this.waitingOnSummon()) return
-        if (type === "Activate" && isTrapCard(card) && !trapActivatesFromHand(card) && this.trapFromHand()) {
+        if (type === "Activate" && isTrapCard(card) && !trapActivatesFromHand(card, this.state[this.state.thisBoard]) && this.trapFromHand()) {
             const { duel } = this.state
             let used = false
             await this.updateDuel({ "duel.locks": (duel.locks || []).filter(l => { if (used || !(l && l.kind === "trapFromHand" && l.turn === duel.turn && l.by === this.props.user.username)) return true; used = true; return false }) }).catch(() => { })
@@ -4259,7 +4259,7 @@ class DraggableDuelingRoomPage extends Component {
 
         } else if (location[0] === "linkZone") {
 
-        } else if (location[0] === "st" && isTrapCard(card) && !trapActivatesFromHand(card) && !this.trapFromHand()) {
+        } else if (location[0] === "st" && isTrapCard(card) && !trapActivatesFromHand(card, this.state[this.state.thisBoard]) && !this.trapFromHand()) {
             // A Trap is set first and activated later. Among cards released up to July 2014 only
             // Black Sonic and Delta Crow - Anti Reverse say they can be activated from the hand,
             // so those still get the choice.
@@ -4459,7 +4459,7 @@ class DraggableDuelingRoomPage extends Component {
         const borrowed = tributeSummon.theirs != null ? this.state[this.state.thatBoard].m1[tributeSummon.theirs] : null
         const count = chosen.length + (borrowed ? 1 : 0)
         const worth = (borrowed ? tributeWorth(borrowed, card) : 0) + chosen.reduce((n, i) => { const slot = row[i]; return n + tributeWorth(slot && slot.card ? slot.card : slot, card, this.state[this.state.thisBoard]) }, 0)
-        if (worth === needed || count === needed || (count === 3 && MAY_USE_THREE.test(card.desc || "")) || (count === 0 && (canSkipTributes(card, this.state[this.state.thisBoard], this.state[this.state.thatBoard]) || this.freeVampire(card)))) return this.finishTributeSummon()
+        if (worth === needed || count === needed || (count === 3 && MAY_USE_THREE.test(card.desc || "")) || (count === 0 && (canSkipTributes(card, this.state[this.state.thisBoard], this.state[this.state.thatBoard], (this.state.duel || {}).turn) || this.freeVampire(card)))) return this.finishTributeSummon()
         // Mausoleum of the Emperor (either player's): 1000 LP for each Tribute it would need, at most 2000.
         const tomb = [this.state[this.state.thisBoard], this.state[this.state.thatBoard]].some(b => ((b || {}).st || []).some(z => { const c = z && z.card ? z.card : z; return c && c.exists && !c.set && !c.negated && c.name === "Mausoleum of the Emperor" }))
         const price = Math.min(2000, 1000 * needed)
@@ -4895,7 +4895,7 @@ class DraggableDuelingRoomPage extends Component {
         const offset = this.rootOffset || { x: 0, y: 0 }
         const { width, height } = styles.viewStyles
         const what = set ? "Set" : "Summon"
-        const skip = canSkipTributes(card, this.state[thisBoard], this.state[this.state.thatBoard]) || this.freeVampire(card) ? " Its text also lets you summon it with none." : necroshadeIndex(card, (this.state[thisBoard] || {}).graveyard, set) >= 0 ? " Elemental HERO Necroshade in your graveyard lets you summon it with none." : ""
+        const skip = canSkipTributes(card, this.state[thisBoard], this.state[this.state.thatBoard], (this.state.duel || {}).turn) || this.freeVampire(card) ? " Its text also lets you summon it with none." : necroshadeIndex(card, (this.state[thisBoard] || {}).graveyard, set) >= 0 ? " Elemental HERO Necroshade in your graveyard lets you summon it with none." : ""
         return (
             <React.Fragment>
                 {coords.filter(z => z.location[0] === "m1").map(({ location: [, index], coords: c }) => {

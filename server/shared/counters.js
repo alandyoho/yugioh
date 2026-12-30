@@ -95,6 +95,8 @@ export function counterRules(card) {
     } else if ((m = t.match(new RegExp(`^Each time (?:a|an) (?:face-up )?(?:"([^"]+)" )?([A-Z][a-z]+(?: [A-Z][a-z]+)? )?monsters? (?:is|are) (Normal or Special|Normal|Special)? ?Summoned(?: or Set|\\/Set)?, ${place}`, 'i')))) {
       const how = (m[3] || 'any').toLowerCase();
       rules.push({ on: 'summon', by: 'any', named: m[1] || null, race: m[2] ? m[2].trim() : null, how, set: /or Set|\/Set/i.test(t), n: count(m[4]), kind: kindOf(m, 5) });
+    } else if ((m = t.match(/^Place (\d+|a) Counters? on this card each time a monster is Special Summoned from either player's Deck/i))) {
+      rules.push({ on: 'summon', by: 'any', how: 'special', from: 'deck', n: count(m[1]), kind: null });
     } else if ((m = t.match(new RegExp(`^Each time your opponent (Normal|Special) Summons a monster, ${place}`, 'i')))) {
       rules.push({ on: 'summon', by: 'opponent', how: m[1].toLowerCase(), n: count(m[2]), kind: kindOf(m, 3) });
     } else if ((m = t.match(new RegExp(`^Each time you draw a card for your normal draw(?: in your Draw Phase)?, ${place}`, 'i')))) {

@@ -79,7 +79,7 @@ const READERS = [
     const s = subject(m[1]); return s && { kind: 'position', ...s, pos: m[2].toLowerCase(), locked: !!m[3] };
   }],
   // Final Attack Orders: "All face-up monsters on the field are changed to Attack Position and their battle positions cannot be changed."
-  [/^(All .+?) are changed to (Attack|Defense) Position,? and their battle positions cannot be changed$/i, (m) => {
+  [/^(All .+?) are changed to (Attack|Defense) Position,? (?:and|also) their battle positions cannot be changed$/i, (m) => {
     const s = subject(m[1]); return s && { kind: 'position', ...s, pos: m[2].toLowerCase(), locked: true };
   }],
   // Insect Princess: "All Insect monsters your opponent controls are changed to Attack Position."

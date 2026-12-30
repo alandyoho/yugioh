@@ -48,7 +48,8 @@ export default {
     move(pick(GY, 'mine', { ...CARD, names: ["Iron Core of Koa'ki Meiru"] }), 'deck'), summon(pick(['hand', GY], 'mine', { ...M, named: "Koa'ki Meiru", levelMax: 4 }), null, { ifDone: true })], { boardNeeds: [{ pile: GY, min: 1, filter: { ...CARD, names: ["Iron Core of Koa'ki Meiru"] } }] })] },
   'Falling Current': { effects: [spell('Target 1 face-up monster you control and declare a Level between 1 and 3; it becomes that Level.', [{ do: 'level', pick: target('mine', { levelMin: 1 }), choose: 3, set: 1 }])] },
   'Inzektor Ant': some('Once per turn: You can equip 1 "Inzektor" monster', inzektor),
-  'Inzektor Earwig': some('Once per turn: You can equip 1 "Inzektor" monster', inzektor),
+  'Inzektor Earwig': some(['Once per turn: You can equip 1 "Inzektor" monster', 'When this card is sent to the Graveyard while equipped'], [effect('When this card is sent to the Graveyard while equipped to a monster: That monster gains 1000 ATK, until the End Phase.', [
+    stats(battled(UP), 1000, 0, 'turn')], { from: [GY], whenText: 'when this card is sent to the Graveyard while equipped to a monster', noResponse: true }), ...[inzektor].flat()]),
   'Butterspy Protection': { effects: [spell('Target 1 face-up Attack Position monster on the field; change it to face-up Defense Position, also any damage you take for the rest of this turn is halved.', [
     { do: 'position', pick: target('either', { attackPosition: true }), to: 'defense' }, { do: 'lockSelf', kind: 'halfDamageMine', say: 'Any damage you take this turn is halved' }])] },
   'Wonder Clover': { effects: [spell('Send 1 Level 4 Plant monster from your hand to the Graveyard and select 1 face-up monster you control. This turn, it can attack twice, but other monsters you control cannot attack.', [

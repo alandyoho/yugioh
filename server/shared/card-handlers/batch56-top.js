@@ -1,5 +1,5 @@
 // Small Spells, Traps and battle effects.
-import { SELF, pick, target, all, battled, move, summon, destroy, lp, effect, spell, hard, some, MANY } from './kit.js';
+import { SELF, pick, target, all, battled, move, summon, destroy, lp, effect, spell, once, hard, some, MANY } from './kit.js';
 
 const M = { kind: 'monster' };
 const UP = { kind: 'monster', faceUp: true };
@@ -34,7 +34,8 @@ export default {
     move(pick('banished', 'mine', { kind: 'spell' }), 'hand')], { whenText: "when a Synchro Monster you control is destroyed by your opponent's card and sent to the Graveyard" })] },
   'Duck Fighter': { effects: [effect('If this card is in your hand or Graveyard: You can Tribute Tokens whose total Levels equal 3 or more; Special Summon this card.', [
     move(pick('monsters', 'mine', { ...M, frame: 'token' }, { n: MANY, upTo: true, minTotalLevel: 3 }), GY, tribute), summon({ ...SELF, from: ['hand', GY] })], { from: ['hand', GY], ...hard(), ...MAIN })] },
-  'Spirit Converter': some('When this card is sent from the field', [
+  'Spirit Converter': some(['When this card is sent from the field', 'Once per turn: You can target 1 Xyz Monster'], [effect('Once per turn: You can target 1 Xyz Monster you control; attach 1 face-up Level 4 LIGHT monster you control to it as an Xyz Material.', [
+    { do: 'choose', pick: target('mine', { frame: 'xyz' }) }, { do: 'attach', attachToLast: true, pick: pick('monsters', 'mine', { ...UP, level: 4, attribute: 'LIGHT', notFrame: 'token' }, { notLast: true }) }], { from: ['spelltraps'], ...MAIN, ...once(0) }), 
     spell('When this card is sent from the field to the Graveyard: Target 2 Level 4 LIGHT Thunder monsters with the same name in your Graveyard; add those targets to your hand.', [
       move(pick(GY, 'mine', { ...M, level: 4, attribute: 'LIGHT', race: 'Thunder' }, { n: 2, sameName: true, target: true }), 'hand')], { from: [GY], trigger: 'graveyard', fromField: true })]),
   'Emergency Assistance': { effects: [spell('During your Main Phase 2: Special Summon 1 Level 4 monster from your Graveyard that was destroyed by a card effect and sent to the Graveyard this turn.', [
