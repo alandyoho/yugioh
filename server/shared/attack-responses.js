@@ -42,6 +42,8 @@ export const RESPONSES = {
   'Threatening Roar': { from: 'st', stop: true, endBattle: true },
   'Waboku': { from: 'st', modifiers: { noBattleDamage: true, noDestroy: true } },
   'Defense Draw': { from: 'st', modifiers: { noBattleDamage: true }, draw: 1 },
+  // The monster comes back with a normal effect step, once the response is written (result.after).
+  'Spirit Force': { from: 'st', modifiers: { noBattleDamage: true }, then: { do: 'move', to: 'hand', optional: true, pick: { from: ['graveyard'], side: 'mine', filter: { kind: 'monster', race: 'Warrior', sub: 'Tuner', defMax: 1500 }, n: 1, all: false, upTo: false }, say: 'Add 1 Warrior Tuner with 1500 or less DEF from your graveyard to your hand' } },
   'Nutrient Z': { from: 'st', modifiers: { nutrientZ: true } },
   // "Instead of you, your opponent takes the Battle Damage you would have taken from this battle."
   'Dimension Wall': { from: 'st', modifiers: { reflectDefender: true } },
@@ -81,6 +83,7 @@ export function describeResponse(entry) {
   if (entry.modifiers?.reflectDefender) parts.push('your opponent takes the battle damage you would have taken');
   if (entry.modifiers?.noDestroy) parts.push("your monsters aren't destroyed by battle");
   if (entry.modifiers?.nutrientZ) parts.push('you gain 4000 LP first if you would take 2000 or more');
+  if (entry.then) parts.push('then you can add 1 Warrior Tuner with 1500 or less DEF from your graveyard to your hand');
   if (entry.draw) parts.push(`you draw ${entry.draw} card${entry.draw === 1 ? '' : 's'}`);
   if (entry.after === 'setAgain') parts.push('then it is set again');
   if (entry.detach) parts.unshift(`detach ${entry.detach} material${entry.detach === 1 ? '' : 's'}`);
@@ -249,6 +252,7 @@ export function applyResponse({ option, defender, attacker, pending, defenderNam
   result.endBattle = !!entry.endBattle;
   result.modifiers = { ...(entry.modifiers || {}) };
   result.draw = entry.draw || 0;
+  if (entry.then) result.then = entry.then;
   return { defender: d, attacker: a, ...result };
 }
 

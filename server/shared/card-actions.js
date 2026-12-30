@@ -2832,7 +2832,7 @@ function endDelayFromNote(e) {
   const kind = { destroy: 'destroy', banish: 'banish', shuffle: 'deck', return: 'hand', send: 'send' }[z[1].toLowerCase()];
   return { ...e, note: null, steps: e.steps.map((st) => (st === summon ? { ...st, endPhase: kind, ...(z[2] ? { endPhaseTurn: 'yourNext' } : {}) } : st)) };
 }
-const usesDeclared = (st) => !!(st && st.ifLastIs && Object.values(st.ifLastIs).includes(DECLARED)) || !!(st && st.set && Object.values(st.set).includes('declared')) || !!(st && (st.do === 'keepDeclared' || st.do === 'theirStep')) || !!(st && st.pick && st.pick.filter && (st.pick.filter.race === DECLARED || st.pick.filter.attribute === DECLARED));
+const usesDeclared = (st) => !!(st && (st.saidRoll != null || st.setSaid || st.timesSaid)) || !!(st && st.ifLastIs && Object.values(st.ifLastIs).includes(DECLARED)) || !!(st && st.set && Object.values(st.set).includes('declared')) || !!(st && (st.do === 'keepDeclared' || st.do === 'theirStep')) || !!(st && st.pick && st.pick.filter && (st.pick.filter.race === DECLARED || st.pick.filter.attribute === DECLARED));
 const lonelyDeclare = (e) => e.steps.some((st) => st.do === 'declare') && !e.steps.some((st) => st.set && st.set.kindNow) && !e.steps.some(usesDeclared);
 export function parseActions(card) {
   const read = withPrompts(card, parseActionsRead(card));
@@ -4160,7 +4160,7 @@ const UNTIMED_IF = /^If (?:this card is in your (?:hand|GY|Graveyard|Spell & Tra
 // Field Barrier face-up and not negated on either field.
 export const FIELD_BARRIER = /^Field Spell Cards on the field cannot be destroyed\.?$/i;
 const FIELD_BARRIER_UP = (boards) => ['mine', 'theirs'].some((side) => ((boards[side] && boards[side].st) || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && /(?:^|\.\s+)Field Spell Cards on the field cannot be destroyed\./.test(c.desc || '')));
-export const FIELD_ONLY = ['onlyXyzFor', 'waveTurn', 'declaredRaces', 'fallen', 'scorpionTurn', 'reactorTurn', 'relaySoul', 'invadedBy', 'webTurn', 'puppetTurn', 'luresTurn', 'goringTurn', 'fullForceTurn', 'bornFrom', 'bambooBy', 'yolkDue', 'leoOpen', 'solemnBy', 'guardBy', 'guardTurn', 'gutsTurn', 'grownBy', 'absorbs', 'geoWard', 'wards', 'fadesDef', 'bujinTurn', 'emptyHandTurn', 'handLevel', 'effectProof', 'necroGuard', 'watchedBy', 'watchedTurn', 'attackProof', 'quietBattle', 'kindTurn', 'cannotAttack', 'coilBy', 'coilTimes', 'supplyBy', 'overdoomBy', 'pierceTurn', 'harmlessTurn', 'halfBattleTurn', 'noSynchroTurn', 'noUseTurn', 'harmless', 'controlUntilMine', 'ritualWith', 'levelByTuner', 'moreAttacks', 'stoppedBy', 'stoppedByGrave', 'cannotTribute', 'scoutedTurn', 'noPosition', 'geminiBy', 'counterOf', 'timesUsed', 'levelMine', 'tunerNow', 'dragonTurn', 'sweeps', 'arcana', 'queenBy', 'stay', 'arrived', 'harpieUntil', 'handUsed', 'answered', 'keyedBy', 'giantUsed', 'saves', 'nagaTurn', 'twiceNow', 'untargetableByAll', 'snakeTurns', 'huntedRace', 'dispelledBy', 'kindNow', 'shieldedBy', 'battledTurn', 'mustAttackTurn', 'mustAttackId', 'mustAttackBy', 'cocoonTurns', 'germTurns', 'drakTurns', 'equipCount', 'fifthCounter', 'shifted', 'xingBy', 'twiceEachBattle', 'flipSilenced', 'tiedTo', 'heldBy', 'attackedTurn', 'mirageDrew', 'orichalcosTurn', 'byOwnEffect', 'summonedBy', 'summonedFrom', 'tributes', 'nitroUsed', 'steamCloak', 'attackMonstersOnly', 'destroyDamage', 'tachyonTurn', 'mirrorWalls', 'castleStandbys', 'byBlackGarden', 'paidLp', 'magicHat', 'statChoice', 'doubleAttackTurn', 'cowboyTurn', 'nitroTurn', 'protectedOnce', 'soulExchange', 'crystal', 'armoryArm', 'gainedUntil', 'savedTurn', 'guardTurn', 'counterLoanTurn', 'battleProof', 'untargetableTurn', 'declared', 'left', 'noDirectTurn', 'gainedBattle', 'gainedPhase', 'ritualBy', 'ritualTributes', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
+export const FIELD_ONLY = ['breakTurn', 'onlyXyzFor', 'waveTurn', 'declaredRaces', 'fallen', 'scorpionTurn', 'reactorTurn', 'relaySoul', 'invadedBy', 'webTurn', 'puppetTurn', 'luresTurn', 'goringTurn', 'fullForceTurn', 'bornFrom', 'bambooBy', 'yolkDue', 'leoOpen', 'solemnBy', 'guardBy', 'guardTurn', 'gutsTurn', 'grownBy', 'absorbs', 'geoWard', 'wards', 'fadesDef', 'bujinTurn', 'emptyHandTurn', 'handLevel', 'effectProof', 'necroGuard', 'watchedBy', 'watchedTurn', 'attackProof', 'quietBattle', 'kindTurn', 'cannotAttack', 'coilBy', 'coilTimes', 'supplyBy', 'overdoomBy', 'pierceTurn', 'harmlessTurn', 'halfBattleTurn', 'noSynchroTurn', 'noUseTurn', 'harmless', 'controlUntilMine', 'ritualWith', 'levelByTuner', 'moreAttacks', 'stoppedBy', 'stoppedByGrave', 'cannotTribute', 'scoutedTurn', 'noPosition', 'geminiBy', 'counterOf', 'timesUsed', 'levelMine', 'tunerNow', 'dragonTurn', 'sweeps', 'arcana', 'queenBy', 'stay', 'arrived', 'harpieUntil', 'handUsed', 'answered', 'keyedBy', 'giantUsed', 'saves', 'nagaTurn', 'twiceNow', 'untargetableByAll', 'snakeTurns', 'huntedRace', 'dispelledBy', 'kindNow', 'shieldedBy', 'battledTurn', 'mustAttackTurn', 'mustAttackId', 'mustAttackBy', 'cocoonTurns', 'germTurns', 'drakTurns', 'equipCount', 'fifthCounter', 'shifted', 'xingBy', 'twiceEachBattle', 'flipSilenced', 'tiedTo', 'heldBy', 'attackedTurn', 'mirageDrew', 'orichalcosTurn', 'byOwnEffect', 'summonedBy', 'summonedFrom', 'tributes', 'nitroUsed', 'steamCloak', 'attackMonstersOnly', 'destroyDamage', 'tachyonTurn', 'mirrorWalls', 'castleStandbys', 'byBlackGarden', 'paidLp', 'magicHat', 'statChoice', 'doubleAttackTurn', 'cowboyTurn', 'nitroTurn', 'protectedOnce', 'soulExchange', 'crystal', 'armoryArm', 'gainedUntil', 'savedTurn', 'guardTurn', 'counterLoanTurn', 'battleProof', 'untargetableTurn', 'declared', 'left', 'noDirectTurn', 'gainedBattle', 'gainedPhase', 'ritualBy', 'ritualTributes', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
 // A monster whose Type or Attribute an effect changed (DNA Surgery): its printed one again.
 export const printedKind = (card) => {
   if (!card || !card.kindWas) return card;
@@ -4615,6 +4615,14 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
   }
   if (step.do === 'level' && step.set) {
     for (const p of picks) {
+      // Level Conversion Lab: a monster in the hand, which keeps the Level once it's Summoned.
+      if (p && p.zone === 'hand') {
+        const at = (boards[p.side].hand || []).findIndex((c) => c && sameCopy(c, p.card)), held = boards[p.side].hand[at];
+        if (!held) continue;
+        boards[p.side].hand = boards[p.side].hand.map((c, i) => (i === at ? { ...held, levelNow: step.set, ...(turn ? { handLevel: turn } : {}), ...(step.untilEndPhase ? { levelUntil: turn || true } : {}) } : c));
+        result.moved++;
+        continue;
+      }
       const here = p && cardIn(boards[p.side].m1[p.index]);
       if (!exists(here) || here.set) continue;
       boards[p.side].m1[p.index] = { ...here, levelNow: step.set, ...(step.untilEndPhase ? { levelUntil: turn || true } : {}) };
@@ -5091,7 +5099,9 @@ function pickNow(step, { mine, theirs, self, lastPicks }) {
 // How many of the cards the step before moved fit; "face-up" is how they were then (Kasha).
 const countMoved = (picks, filter) => picks.filter((p) => p && p.card && matchesFilter(p.card, filter) && !(filter && filter.faceUp && p.card.set)).length;
 // A filter with "the declared kind" filled in (Hazy Flame Sphynx: "if it was the declared card type").
-export const declaredFilter = (filter, declared) => (filter && Object.values(filter).includes(DECLARED) ? Object.fromEntries(Object.entries(filter).map(([k, v]) => [k, v === DECLARED ? declared || '(none declared)' : v])) : filter);
+// What was declared for this key: one value, or { race, attribute } when both were (Gishki Psychelone).
+const saidOf = (declared, k) => (declared && typeof declared === 'object' ? declared[k] : declared);
+export const declaredFilter = (filter, declared) => (filter && Object.values(filter).includes(DECLARED) ? Object.fromEntries(Object.entries(filter).map(([k, v]) => [k, v === DECLARED ? saidOf(declared, k) || '(none declared)' : v])) : filter);
 export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = null, { theirs = null, self = null, turn = null, myTurn = true } = {}) {
   if (turn != null) for (const k of ['leftNow', 'leftByFoe']) for (const at of ['pick', 'per']) if (step && step[at] && step[at].filter && step[at].filter[k] === true) step = { ...step, [at]: { ...step[at], filter: { ...step[at].filter, [k]: turn } } };
   // Box of Friends: "your next End Phase", from the opponent's turn, is the very next turn's.
@@ -5100,6 +5110,12 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   if (step && step.endPhaseTurn === 'yourNext' && !myTurn) step = { ...step, endPhaseTurn: 'next' };
   // Vertical Landing: "an equal number of" Tokens as the monsters Tributed.
   if (step && step.do === 'token' && step.asMany && step.n === MOVED_N) step = { ...step, n: Math.max(1, Number(lastMoved) || 0) };
+  // Sixth Sense, BIG Win!?: the number rolled (the count the roll left), and the number declared before it.
+  if (step && step.nRolled) { const { nRolled, ...st } = step; step = st.do === 'level' ? { ...st, set: Number(lastMoved) || 1 } : { ...st, n: Number(lastMoved) || 0 }; }
+  if (step && step.setSaid) { const { setSaid, ...st } = step; step = { ...st, set: Number([].concat(declared)[0]) || 1 }; }
+  if (step && step.timesSaid) { const { timesSaid, ...st } = step; step = { ...st, amount: st.amount * (Number([].concat(declared)[0]) || 0) }; }
+  // Spell Economics: your Spell Cards cost no Life Points.
+  if (step && step.do === 'lp' && step.cost && step.who === 'me' && self && self.zone === 'spelltraps' && /Spell/.test((self.card && self.card.type) || '') && ((mine && mine.st) || []).map(cardIn).some((e) => exists(e) && !e.set && !e.negated && e.name === 'Spell Economics')) step = { ...step, amount: 0, say: 'Spell Economics: no Life Points to pay' };
   // Telekinetic Charging Cell: the equipped monster's effects cost no Life Points.
   if (step && step.do === 'lp' && step.cost && step.who === 'me' && self && self.zone === 'monsters') {
     const host = cardIn(((mine && mine.m1) || [])[self.index]);
@@ -5278,6 +5294,10 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   if (step && step.do === 'theirStep' && step.step && step.step.pick && step.step.pick.filter && step.step.pick.filter.kind === DECLARED) {
     step = { ...step, step: { ...step.step, pick: { ...step.step.pick, filter: { ...step.step.pick.filter, kind: declared || 'none' } } } };
   }
+  // Abyssal Designator: a Type and an Attribute.
+  if (step && step.do === 'theirStep' && step.step && step.step.pick && step.step.pick.filter && [step.step.pick.filter.race, step.step.pick.filter.attribute].includes(DECLARED)) {
+    step = { ...step, step: { ...step.step, pick: { ...step.step.pick, filter: declaredFilter(step.step.pick.filter, declared) } } };
+  }
   // Physical Double: a Token with the Level, Type, Attribute, ATK and DEF of the monster chosen before.
   // Star Siphon: a Token with that monster's current Level.
   if (step && step.do === 'token' && step.levelOfLast) { const c = lastPicks[0] && lastPicks[0].card; step = { ...step, levelOfLast: undefined, token: { ...step.token, level: (c && levelOf(c)) || 1 } }; }
@@ -5369,7 +5389,7 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   // "the declared Type": what the "declare" step before chose.
   if (step && step.pick && step.pick.filter && (step.pick.filter.race === DECLARED || step.pick.filter.attribute === DECLARED || step.pick.filter.kind === DECLARED)) {
     const f = { ...step.pick.filter };
-    for (const k of ['race', 'attribute', 'kind']) if (f[k] === DECLARED) f[k] = declared || '(none declared)';
+    for (const k of ['race', 'attribute', 'kind']) if (f[k] === DECLARED) f[k] = saidOf(declared, k) || '(none declared)';
     step = { ...step, pick: { ...step.pick, filter: f } };
   }
   // "whose Level is equal to the number of Spell Counters you removed" (Magical Exemplar).

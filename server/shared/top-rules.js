@@ -63,6 +63,7 @@ export const nextSpiritMessage = (board) => SPIRIT_MESSAGES.find((n) => !((board
 const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'Left Arm of the Forbidden One', 'Right Leg of the Forbidden One', 'Left Leg of the Forbidden One'];
 // The sentences each of these cards' rules stand for.
 const COVERS = {
+  'Morale Boost': [/^Each time a player equips an Equip Spell Card/i, /^Each time an Equip Spell Card is removed from the field/i],
   // Its other name is card-actions.js treatedAs's.
   'Neo-Spacian Marine Dolphin': [/^This card's name is also treated as "Neo-Spacian Aqua Dolphin"/i],
   'Xyz Tribalrivals': [/^Face-up Xyz Monsters on the field with 2 or more Xyz Materials cannot be destroyed/i, /^After damage calculation, if an Xyz Monster you control battles an opponent's monster/i, /^That Xyz Monster must have 2 or more Xyz Materials/i],
@@ -497,6 +498,11 @@ function simpleAfterBattle(previous, next, battle, say) {
     const was = at(previous, one), foe = at(previous, two), still = at(out, two);
     if (!was || !foe || was.c.negated) continue;
     const name = was.c.name;
+    // Breakthrough!: the chosen monster destroyed one by battle.
+    if (!still && was.c.breakTurn === turn) {
+      for (const x of fieldOf(out, one.board)) if (x.row === 'm1' && up(x.c) && (matchesFilter(x.c, { named: 'Six Samurai' }) || x.c.name === 'Great Shogun Shien')) out = setSlot(out, x.board, 'm1', x.index, { ...x.c, directTurn: turn });
+      say(`Breakthrough!: ${userOf(out, one.board)}'s "Six Samurai" monsters can attack directly this turn.`);
+    }
     if (still && name === 'Harpie Lady 3') { const theirsNow = next.duel.turnPlayer === userOf(next, two.board); out = setSlot(out, two.board, 'm1', two.index, { ...still.c, harpieUntil: turn + (theirsNow ? 4 : 3) }); say(`Harpie Lady 3: ${still.c.name} can't attack during the next 2 turns of ${userOf(out, two.board)}.`); }
     if (still && name === 'Reptilianne Naga') out = setSlot(out, two.board, 'm1', two.index, { ...still.c, nagaTurn: turn });
     if (still || foe.c.isToken) continue;
@@ -919,6 +925,21 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
     if (duel.turnPlayer !== userOf(out, other(fiend.board))) continue;
     for (const x of fieldOf(out, other(fiend.board))) if (x.row === 'm1') out = setSlot(out, x.board, 'm1', x.index, { ...x.c, set: false, defensePosition: false, ...(x.c.set ? { flippedTurn: turn } : {}), mustAttackTurn: turn, mustAttackId: copyKey(fiend.c), mustAttackBy: fiend.c.name });
     say(`Evil HERO Malicious Fiend: ${userOf(out, other(fiend.board))}'s monsters turn to Attack Position and must attack it.`);
+  }
+  // Morale Boost: 1000 LP for each Equip Spell equipped, and 1000 damage for each that leaves the field.
+  for (const boost of upNamed(out, 'Morale Boost').filter((x) => upNamed(previous, 'Morale Boost').some((y) => sameCopy(y.c, x.c)))) {
+    const worn = (r) => all(r).filter((x) => x.row === 'st' && up(x.c) && x.c.race === 'Equip' && /Spell/.test(x.c.type || '') && x.c.equippedTo);
+    for (const x of worn(out)) if (!worn(previous).some((y) => sameCopy(y.c, x.c))) { out = heal(out, x.board, 1000); say(`${boost.c.name}: ${userOf(out, x.board)} equipped ${x.c.name} and gains 1000 LP.`); }
+    for (const x of worn(previous)) if (!all(out).some((y) => sameCopy(y.c, x.c))) { out = damage(out, x.board, 1000); say(`${boost.c.name}: ${x.c.name} left the field, and ${userOf(out, x.board)} takes 1000 damage.`); }
+  }
+  // Core Reinforcement: its monster destroyed during its controller's End Phase deals its ATK in damage.
+  if (duel.phase === 'end' && was.phase === 'end') for (const x of upNamed(previous, 'Core Reinforcement')) {
+    const to = x.c.equippedTo;
+    if (!to || x.c.negated || duel.turnPlayer !== userOf(out, x.board)) continue;
+    const m = all(previous).find((y) => y.row === 'm1' && sameCopy(y.c, to));
+    if (!m || all(out).some((y) => sameCopy(y.c, to)) || !BOARDS.some((b) => (out[b].graveyard || []).some((c) => c && sameCopy(c, to)))) continue;
+    out = damage(out, x.board, Math.max(0, Number(m.c.atk) || 0));
+    say(`${x.c.name}: ${m.c.name} was destroyed, and ${userOf(out, x.board)} takes ${Math.max(0, Number(m.c.atk) || 0)} damage.`);
   }
   // Pyramid of Light: gone, it takes its two sphinxes with it, banished.
   for (const board of BOARDS) {

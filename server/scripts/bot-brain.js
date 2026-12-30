@@ -339,14 +339,14 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     if (movedNone(step)) { lastMoved = 0; continue; }
     // "declare 1 Type of monster": the one that most of the opponent's face-up monsters have, and
     // fewest of the bot's.
-    if (step.do === 'declare' && step.what === 'kind') return null;
+    if (step.do === 'declare' && ['kind', 'number'].includes(step.what)) return null;
     if (step.do === 'declare') {
       const key = step.what === 'attribute' ? 'attribute' : 'race';
       const tally = new Map();
       for (const [b, w] of [[theirs, 1], [mine, -1]]) for (const z of (b && b.m1) || []) { const c = z && z.card ? z.card : z; if (c && c.exists && !c.set && c[key]) tally.set(c[key], (tally.get(c[key]) || 0) + w * (Number(c.atk) || 1)); }
       const best = [...tally].sort((x, y) => y[1] - x[1])[0];
       if (!best || best[1] <= 0) return null;
-      declared = best[0];
+      declared = step.also ? { race: declared, [key]: best[0] } : best[0];
       done.push({ ...step, value: declared });
       continue;
     }

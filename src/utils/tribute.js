@@ -23,6 +23,9 @@ export function tributesNeeded(card) {
 // card can be treated as 2 Tributes for the Tribute Summon of a DARK monster"), Kaiser Sea Horse
 // and the like, if the monster summoned fits; otherwise 1.
 export function tributeWorth(tribute, summoned, board = null) {
+    // Advance Force: "You can Tribute 1 Level 5 or higher monster to Tribute Summon a Level 7 or higher monster."
+    const force = board && (board.st || []).map(z => (z && z.card ? z.card : z)).some(c => c && c.exists && !c.set && !c.negated && c.name === "Advance Force")
+    if (force && tribute && Number(tribute.levelNow ?? tribute.level) >= 5 && !/xyz/i.test(tribute.type || "") && summoned && Number(summoned.levelNow ?? summoned.level) >= 7) return 2
     // Darklord Zerato: "If you have 4 or more DARK monsters with different names in your Graveyard, you can Tribute Summon this card by Tributing 1 DARK monster."
     const deep = /If you have (\d+) or more ([A-Z]+) monsters with different names in your (?:GY|Graveyard), you can Tribute Summon this card by Tributing 1 ([A-Z]+) monster/.exec((summoned && summoned.desc) || "")
     if (deep && board && tribute && tribute.attribute === deep[3] && new Set((board.graveyard || []).filter(c => c && c.attribute === deep[2] && /Monster/.test(c.type || "")).map(c => c.name)).size >= Number(deep[1])) return 2

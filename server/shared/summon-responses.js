@@ -123,12 +123,15 @@ export function findSummonResponses({ board, duel, pending, room }) {
   const out = [];
   if (!board || !pending) return out;
   // Invasion of Flames: "When this card is Normal Summoned successfully, no Trap Cards can be activated."
+  // Goblin Pothole Squad: no "Trap Hole" Traps when a monster is Summoned, on either side.
+  const potholes = !!room && Object.keys(BOARDS).some((b) => ((room[b] || {}).m1 || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && c.name === 'Goblin Pothole Squad'));
   const noTraps = !!room && pending.summons.some((s) => { const c = s.how === 'normal' && cardIn((((room[s.board || pending.board] || {}).m1) || [])[s.index]); return exists(c) && isIt(c, s.uid || s.id) && NO_TRAPS.test(c.desc || ''); });
   for (const i of [1, 2, 3, 4, 5, 6]) {
     const card = cardIn((board.st || [])[i]);
     if (!exists(card) || !/Trap|Spell/.test(card.type || '') || (!card.set && !(SUMMON_RESPONSES[card.name] || {}).faceUp) || (card.negated && !card.set)) continue;
     if (card.set && duel && card.setTurn != null && card.setTurn === duel.turn) continue;
     if (noTraps && /Trap/.test(card.type || '')) continue;
+    if (potholes && /Trap Hole/.test(card.name) && card.name !== 'Dark Trap Hole') continue;
     if (room && lockedOut(room, card)) continue; // Jinzo, Royal Decree...
     const found = summonEntryOf(card, SUMMON_RESPONSES) || null;
     const entry = found && !found.monster ? found : null;
