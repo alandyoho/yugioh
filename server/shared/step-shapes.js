@@ -33,7 +33,7 @@ export const STEPS = {
   comeBack: { when: 'string', position: 'string' },
   copyCard: { atk: 'boolean', stays: 'boolean' },
   copyChosen: {},
-  counter: { shield: 'boolean', perTributed: 'string' },
+  counter: { shield: 'boolean', perDamage: 'number', perTributed: 'string' },
   declare: { what: 'string', any: 'boolean', also: 'boolean', max: 'number', times: 'number' },
   declareAny: {},
   declareName: { where: 'string', otherwise: 'string' },
@@ -188,7 +188,7 @@ const PICK = {
   countLast: 'object', belowSelfNow: 'boolean', nonTunersUsed: 'boolean', usedForSelf: 'boolean', killerNow: 'boolean', nMoved: 'boolean', nGap: 'boolean', ritualUsed: 'boolean', defMaxOfSelf: 'boolean',
   nameHasLast: 'boolean', levelOfBattled: 'boolean', countAt: 'object', atkBelowBattled: 'boolean',
   nextMessage: 'boolean', atkTotal: 'number', amongLast: 'boolean', exactTotalLevel: 'number', usedForBattled: 'boolean', equippedMonsters: 'boolean', sameAtk: 'boolean', differentRaces: 'boolean', sameRace: 'boolean',
-  nCounters: 'boolean', killedCount: 'object', levelMaxSumOfLast: 'boolean', rankOfLast: 'boolean', rankSumOfLast: 'boolean', cardGap: 'boolean',
+  nCounters: 'boolean', killedCount: 'object', levelMaxMoved: 'boolean', levelMaxSumOfLast: 'boolean', rankOfLast: 'boolean', rankSumOfLast: 'boolean', cardGap: 'boolean',
   likeLast: 'boolean', atkHalfOfLast: 'boolean', differentLevels: 'boolean',
   levelOfLast: 'boolean', belowLast: 'boolean', atkBelowLast: 'boolean', defUpToLastAtk: 'boolean', countersOfLast: 'boolean', notLevelOfLast: 'boolean', levelOfMine: 'number', namedInLast: 'string', defPerMoved: 'number', notBattling: 'boolean',
 };

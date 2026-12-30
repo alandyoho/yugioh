@@ -596,7 +596,9 @@ export function findTriggers(before, after, { me, board }) {
       && (!e.destroyedThisTurn || card.destroyedTurn === true || card.destroyedTurn === after.duel.turn)
       && (!e.controlNone || ![].concat(e.controlNone).some((f) => [...(now.m1 || []).map(on), ...(f.anyFace ? (now.st || []).map(on).map(asSpellTrap) : [])].some((c) => c && c.exists && (f.anyFace || !c.set) && matchesFilter(c, f))))
       && (!e.selfNormal || (ns && ns.by === me && (sameCopy(ns, card) || ns.name === card.name))) && (!e.noNormal || !(ns && ns.by === me))
-      && (!e.summonedThisTurn || card.summonedTurn === nsDuel.turn)
+      && (!e.summonedThisTurn || card.summonedTurn === nsDuel.turn) && (!e.flippedThisTurn || [card.flippedTurn, card.flipSummoned].includes(nsDuel.turn))
+      && (!e.arrivedThisTurn || (card.summonedTurn === nsDuel.turn && !card.specialSummoned) || [card.flippedTurn, card.flipSummoned].includes(nsDuel.turn))
+      && !(e.markedBefore && card[e.marked] === nsDuel.turn)
       // Wind-Up Zenmaines: its "detach 1 material instead" was used this turn (card.savedTurn).
       && (!e.selfSavedThisTurn || card.savedTurn === after.duel.turn)
       && (!e.selfActivatedThisTurn || card.selfActivatedTurn === after.duel.turn);
@@ -622,6 +624,12 @@ export function findTriggers(before, after, { me, board }) {
   }
   // "When this card declares an attack:": your attack, just declared.
   if (declared && declared.by === me && declared.status === 'declared' && !(wasAttack && wasAttack.attackerId === declared.attackerId && wasAttack.by === declared.by)) {
+    // Battlin' Boxer Cheat Commissioner: another monster of yours attacks.
+    const striker = (now.m1 || []).map(on).find((c) => isIt(c, declared.attackerId));
+    (now.m1 || []).forEach((slot, i) => {
+      const card = on(slot);
+      if (card && !card.set && !card.negated && mine(card) && striker && !isIt(card, declared.attackerId)) add(card, 'attackDeclared', { zone: 'monsters', index: i }, `saw ${striker.name} declare an attack`, (e) => !!e.otherAttacks && matchesFilter(striker, e.otherAttacks));
+    });
     const i = (now.m1 || []).findIndex((slot) => isIt(on(slot), declared.attackerId));
     const card = i >= 0 ? on(now.m1[i]) : null;
     if (card && !card.set && mine(card)) {
