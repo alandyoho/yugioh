@@ -169,6 +169,8 @@ const WORDINGS = [
   ['fairyNoBattleDamage', /^Battle damage to the controller of a Fairy(?:-Type)? monster from a battle involving that monster becomes 0$/i],
   ['noDamageFromAttackers', /^You take no battle damage from attacking monsters$/i],
   ['attractsAttacks', /^(?:Monsters your opponent controls|Your opponent) cannot target monsters for attacks, except this one$/i],
+  // Miracle Flipper.
+  ['attractsAttacks', /^Your opponent cannot select another face-up monster as an attack target$/i, () => 'faceUp'],
   ['piercing', /^(?:If this card attacks a Defense Position monster, inflict (?:piercing )?battle damage(?: to your opponent)?|During battle between this attacking card and a Defense Position monster whose DEF is lower than the ATK of this card, inflict the difference as Battle Damage to your opponent|This card inflicts piercing battle damage(?: to your opponent)?)$/i],
   // Number 92: Heart-eartH Dragon: "your opponent takes any battle damage you would have taken from
   // battles involving this card".
@@ -700,7 +702,7 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
     // can be attacked (each says "except this one").
     const ctx = { own: theirs, other: mine };
     const hamons = fieldCards(theirs, mine, 'attractsAttacks');
-    const hamon = hamons.length > (inPlay(target, ctx).attractsAttacks ? 1 : 0) ? hamons[0] : null;
+    const hamon = hamons.filter((c) => !(target.set && inPlay(c, ctx).attractsAttacks === 'faceUp')).length > (inPlay(target, ctx).attractsAttacks ? 1 : 0) ? hamons[0] : null;
     if (hamon) problems.push(/Defense Position/i.test(hamon.desc || '') ? `While ${hamon.name} is in Defense Position, your monsters can only attack it.` : `${hamon.name} stops your monsters attacking any monster but itself.`);
     const captains = !target.set ? fieldCards(theirs, mine, 'attractsTypeAttacks').filter((c) => target.race === inPlay(c, ctx).attractsTypeAttacks) : [];
     const captain = captains.length > (inPlay(target, ctx).attractsTypeAttacks === target.race ? 1 : 0) ? captains[0] : null;
