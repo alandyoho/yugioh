@@ -1407,7 +1407,11 @@ class DraggableDuelingRoomPage extends Component {
                         const here = slot && slot.card ? slot.card : slot
                         const have = Number(here && here.counters) || 0
                         // Chaos Zone: "4 or more".
-                        const counts = Array.from({ length: have }, (_, i) => i + 1).filter(n => n >= (step.min || 1))
+                        // Only a number some monster's Level matches, when the next step needs one (Magical Exemplar).
+                        const after = effect.steps.find(s => s.pick && s.pick.levelOfRemoved)
+                        const fits = n => !after || candidates({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step: withCount(after, mine, [], n, null, { theirs, self }), self, source: card }).length > 0
+                        const counts = Array.from({ length: have }, (_, i) => i + 1).filter(n => n >= (step.min || 1) && fits(n))
+                        if (after && have >= (step.min || 1) && !counts.length) throw stop("No monster's Level matches a number of counters you can remove.")
                         if (step.min && !counts.length) throw stop(`${card.name} needs ${step.min} or more counters (it has ${have}).`)
                         const i = counts.length === 1 ? 0 : await this.askChoice(card.name, `Remove how many counters from ${card.name}? (It has ${have}.)`, counts.map(String))
                         if (i == null) throw stop(null)
