@@ -98,3 +98,9 @@ test("Depth Amulet goes in the opponent's 3rd End Phase, that turn's own counted
   assert.equal(countdownTurn(c, { activatedTurn: 4, ownTurn: false }), 8);
   assert.equal(countdownTurn(c, { activatedTurn: 3, ownTurn: true }), 8);
 });
+
+test('Genex Spare needs another "Genex" monster', () => {
+  const spare = card('Genex Spare'), e = parseActions(spare).effects[0];
+  assert.match(boardNeedsProblem(e, board({ m: [spare] }), board(), spare), /Genex/);
+  assert.equal(boardNeedsProblem(e, board({ m: [spare, card('Genex Controller')] }), board(), spare), null);
+});

@@ -2064,7 +2064,7 @@ export function boardNeedsProblem(effect, mine, theirs, card) {
     const who = n.side === 'mine' ? 'You' : 'Your opponent';
     if (n.none && have > 0) return `${who} must control no ${n.filter.kind === 'monster' && Object.keys(n.filter).length <= 2 ? 'monsters' : n.filter.kind === 'card' && Object.keys(n.filter).length === 1 ? 'cards' : describeWhich({ filter: n.filter, n: 2 }).replace(/^\d+ /, '')} to use this effect.`;
     if (n.exactly && have !== n.min) return `${who} must control exactly ${n.min} ${describeWhich({ filter: n.filter, n: n.min }).replace(/^\d+ /, '')} to use this effect (${who === 'You' ? 'you' : 'they'} control ${have}).`;
-    if (!n.none && have < n.min) return `${who} must control ${n.min > 1 ? `${n.min} or more` : 'a'} ${describeWhich({ filter: n.filter, n: n.min })} to use this effect.`;
+    if (!n.none && have < n.min) return `${who} must control ${n.min > 1 ? `${n.min} or more` : 'a'} ${describeWhich({ filter: n.filter, n: n.min }).replace(/^\d+ /, '')} to use this effect.`;
   }
   return null;
 }

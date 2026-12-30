@@ -17,7 +17,7 @@ const lock = (kind, say, more = {}) => ({ do: 'turnLock', kind, say, ...more });
 const control = (side, filter, min = 1) => ({ side, min, filter });
 // Until the End Phase: a name (rules.js takes card.nameAs off then), or a Type or Attribute
 // (card.kindNow while card.kindTurn is this turn: lasting-rules.js).
-const named = (p, name, say) => mark(p, { nameAs: name, nameAsTurn: 'turn' }, say);
+const named = (p, name, say, more) => mark(p, { nameAs: name, nameAsTurn: 'turn' }, say, more);
 const kindly = (p, kindNow, say, forTurn = true) => mark(p, { kindNow, ...(forTurn ? { kindTurn: 'turn' } : {}) }, say);
 const symphonic = (what, word) => ({ effects: [
   effect(`Once per turn: You can declare 1 ${word}, then select 1 face-up "Symphonic Warrior" monster on the field; it becomes that ${word}.`, [
@@ -31,13 +31,13 @@ const doomed = (text, whose, nth) => ({ effects: [effect(text, [choose(battled()
 export default {
   // ---- names, Types and Attributes for now ----
   'Genex Spare': { effects: [effect('Once per turn, if you control another "Genex" monster: You can make this card\'s name "Genex Controller" until the End Phase.', [
-    named('self', 'Genex Controller', 'This card\'s name becomes "Genex Controller" until the End Phase')], { boardNeeds: [control('mine', { ...UP, named: 'Genex' }, 2)], ...once(), ...MAIN })] },
+    named('self', 'Genex Controller', 'This card\'s name becomes "Genex Controller" until the End Phase')], { boardNeeds: [{ ...control('mine', { ...UP, named: 'Genex' }), other: true }], ...once(), ...MAIN })] },
   'Genex Ally Remote': { effects: [effect('Once per turn: You can select 1 face-up Tuner monster on the field; its name is treated as "Genex Controller" until the End Phase.', [
     named(pick('monsters', 'either', { ...UP, sub: 'Tuner' }), 'Genex Controller', 'Its name is treated as "Genex Controller" until the End Phase')], { ...once(), ...MAIN })] },
   'Genex Recycled': { effects: [effect('Once per turn: You can select 1 "Genex" monster in your Graveyard; until the End Phase, this card\'s name is treated as that monster\'s name.', [
     choose(pick(GY, 'mine', { ...M, named: 'Genex' })), named('self', 'nameOfLast', "This card takes that monster's name until the End Phase")], { ...once(), ...MAIN })] },
   'Hero Mask': { effects: [spell('Target 1 face-up monster you control; send 1 "Elemental HERO" monster from your Deck to the Graveyard, and if you do, that target\'s name becomes the sent monster\'s name, until the End Phase.', [
-    move(pick('deck', 'mine', { ...M, named: 'Elemental HERO' }), GY), named(pick('monsters', 'mine', UP), 'nameOfLast', "1 face-up monster you control takes the sent monster's name until the End Phase")], { boardNeeds: [control('mine', UP)] })] },
+    move(pick('deck', 'mine', { ...M, named: 'Elemental HERO' }), GY), named(pick('monsters', 'mine', UP), 'nameOfLast', "1 face-up monster you control takes the sent monster's name until the End Phase", { ifDone: true })], { boardNeeds: [control('mine', UP)] })] },
   'Genex Ally Changer': { effects: [effect('Once per turn: You can declare 1 Attribute, then select 1 face-up monster on the field; it becomes that Attribute until the End Phase.', [
     declare('attribute'), kindly(pick('monsters', 'either', UP), { attribute: 'declared' }, 'It becomes the declared Attribute until the End Phase')], { ...once(), ...MAIN })] },
   'Genex Ally Chemistrer': { effects: [effect("During either player's turn: You can declare 1 Attribute and discard this card, then select 1 face-up \"Genex\" monster you control; it becomes that Attribute.", [
