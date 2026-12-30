@@ -6,6 +6,7 @@ import { shieldFor } from '../shared/shields.js';
 import { attackProblems } from '../shared/restrictions.js';
 import { currentStats } from '../shared/stats.js';
 import { findTriggers } from '../shared/triggers.js';
+import { applyLeftStamps } from '../shared/revivals.js';
 import { applyTopRules } from '../shared/top-rules.js';
 let id = 49950;
 const card = (name, more = {}) => ({ id: ++id, uid: `f${id}`, name, type: 'Effect Monster', frameType: 'effect', race: 'Warrior', attribute: 'EARTH', level: 4, atk: 1500, def: 1000, desc: 'x', exists: true, set: false, user: 'yugi', ...more });
@@ -29,8 +30,8 @@ const phaseOf = (mine, theirs, name, duel = {}) => {
 const xyz = (name, n) => card(name, { frameType: 'xyz', type: 'XYZ Monster', xyzMaterials: Array.from({ length: n }, () => card('M', { exists: false })) });
 
 test('Silver Sentinel and Toy Magician: back in the End Phase only if the opponent destroyed it while Set', () => {
-  const go = (name, left) => phaseOf(board({ graveyard: [card(name, { exists: false, destroyedTurn: 3, left: { turn: 3, to: 'graveyard', from: 'spelltraps', side: 'hostBoard', by: 'kaiba', ...left } })] }), board(), name).length;
-  for (const name of ['Silver Sentinel', 'Toy Magician']) assert.deepEqual([go(name, {}), go(name, { by: 'yugi' }), go(name, { from: 'monsters' }), go(name, { turn: 2 })], [1, 0, 0, 0], name);
+  const go = (name, left) => phaseOf(board({ graveyard: [card(name, { exists: false, destroyedTurn: 3, left: { turn: 3, to: 'graveyard', from: 'field', st: true, faceUp: false, side: 'hostBoard', by: 'kaiba', ...left } })] }), board(), name).length;
+  for (const name of ['Silver Sentinel', 'Toy Magician']) assert.deepEqual([go(name, {}), go(name, { by: 'yugi' }), go(name, { st: undefined }), go(name, { turn: 2 })], [1, 0, 0, 0], name);
 });
 
 test('Spellbreaker of the Ice Barrier: the lock goes with it', () => {
@@ -94,4 +95,11 @@ test('ZS - Vanish Sage: when a monster of yours is banished in the Battle Phase'
   const v = card('ZS - Vanish Sage'), k = card('Kuriboh');
   const go = (phase) => findTriggers(room(board({ m: [v, k] }), board(), { phase }), room(board({ m: [v], banishedZone: [off(k)] }), board(), { phase }), { me: 'yugi', board: 'hostBoard' }).filter((t) => t.card.name === v.name).length;
   assert.deepEqual([go('battle'), go('main1')], [1, 0]);
+});
+
+test('Which row of the field a card left is noted, so Dark Necrofear and the monsters Set as Spells know', () => {
+  const s = card('Silver Sentinel', { set: true }), d = card('Dark Necrofear');
+  const r = applyLeftStamps(room(board({ m: [d], s: [s] }), board()), 'kaiba', room(board({ graveyard: [off(d, { destroyedTurn: 3 }), off(s, { destroyedTurn: 3 })] }), board()));
+  assert.deepEqual(r.hostBoard.graveyard.map((c) => !!c.left.st), [false, true]);
+  for (const name of [s.name, d.name]) assert.equal(phaseOf(r.hostBoard, board({ m: [card('F', { user: 'kaiba' })] }), name).length, 1, name);
 });

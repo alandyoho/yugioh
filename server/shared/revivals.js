@@ -94,7 +94,7 @@ export function applyLeftStamps(previous, writer, next) {
       const w = was.get(copyKey(c));
       const battle = !!(cleared && hasIt([attack.attackerUid || attack.attackerId, attack.targetUid || attack.targetId], c));
       const forName = w.monster && !battle && tributeSummon[w.side];
-      return { ...c, left: { turn: next.duel.turn, to: pile === 'graveyard' ? 'graveyard' : 'banished', from: w.from, side: w.side, faceUp: w.faceUp, battle, ...(w.counters ? { counters: w.counters } : {}), ...(w.equips ? { equips: w.equips } : {}), ...(writer ? { by: writer } : {}), ...(forName ? { tributeFor: { name: forName } } : {}), ...(w.materials && w.materials.length ? { materials: w.materials } : {}) } };
+      return { ...c, left: { turn: next.duel.turn, to: pile === 'graveyard' ? 'graveyard' : 'banished', from: w.from, side: w.side, faceUp: w.faceUp, battle, ...(w.from === 'field' && !w.monster ? { st: true } : {}), ...(w.counters ? { counters: w.counters } : {}), ...(w.equips ? { equips: w.equips } : {}), ...(writer ? { by: writer } : {}), ...(forName ? { tributeFor: { name: forName } } : {}), ...(w.materials && w.materials.length ? { materials: w.materials } : {}) } };
     }) } };
   }
   return out;
@@ -104,7 +104,9 @@ export function applyLeftStamps(previous, writer, next) {
 export function leftFits(card, need, { turn, me, board }) {
   const w = card && card.left;
   if (!w || w.turn !== turn) return false;
-  if (need.from && !need.from.includes(w.from)) return false;
+  // from: 'monsters' | 'spelltraps', that row of the field (w.st: it left the Spell & Trap Zone), or a list of 'field' and 'hand'.
+  if (typeof need.from === 'string' && ['monsters', 'spelltraps'].includes(need.from) ? w.from !== 'field' || !!w.st !== (need.from === 'spelltraps') : need.from && !need.from.includes(w.from)) return false;
+  if (need.set && w.faceUp) return false;
   if (need.to && w.to !== need.to) return false;
   if (need.battle != null && w.battle !== need.battle) return false;
   if (need.faceUp && !w.faceUp) return false;
