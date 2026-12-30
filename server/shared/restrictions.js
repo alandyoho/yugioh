@@ -587,7 +587,7 @@ export function equipSavesFromBattle(monster, boards) {
 
 // Big Bang Shot, Fairy Meteor Crush, Thorn of Malice: "If the equipped monster attacks a Defense
 // Position monster, inflict piercing battle damage to your opponent." The face-up equip, or null.
-export const EQUIP_PIERCING = /During battle, when it attacks a Defense Position monster whose DEF is lower than the ATK of the equipped monster, inflict the difference|When the equipped "Gradius" attacks with an ATK that is higher than the DEF of a Defense Position monster, inflict the difference|(?:^|\.\s+)If (?:the equipped monster|a monster equipped with this card|it) attacks a Defense Position monster, inflict piercing (?:battle )?damage(?: to your opponent)?\b/i;
+export const EQUIP_PIERCING = /also if it attacks a Defense Position monster, inflict piercing battle damage|During battle, when it attacks a Defense Position monster whose DEF is lower than the ATK of the equipped monster, inflict the difference|When the equipped "Gradius" attacks with an ATK that is higher than the DEF of a Defense Position monster, inflict the difference|(?:^|\.\s+)If (?:the equipped monster|a monster equipped with this card|it) attacks a Defense Position monster, inflict piercing (?:battle )?damage(?: to your opponent)?\b/i;
 export function equipGivesPiercing(monster, boards) {
   if (!monster) return null;
   for (const board of boards) {
