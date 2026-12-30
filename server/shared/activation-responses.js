@@ -54,6 +54,10 @@ const leaving = (card) => ({ ...card, exists: false, set: false, defensePosition
 //   opponentDraws: the activator draws n (Dark Bribe, also by the server); anyTurn: a hand
 //   response used in either player's turn (the Heralds); judged: the text has a condition the
 //   app doesn't check ("that would destroy a card on the field"): the player judges it
+//   activator: what the monster whose effect it is must be (a filter); inAttack: it's in face-up Attack
+//   Position; toDefense: it's changed to Defense Position; setAgain: the Trap is Set again where it was;
+//   sameNameInGY: a card with its name is in your graveyard; reflect 'absorb': its damage becomes LP for you;
+//   from 'graveyard': this card is banished from there;
 //   discard 'sameKind': a card of the activated card's kind; faceDown + flipUp: used while Set, turned to
 //   face-up Defense Position; tribute with to ('hand') and rows: a card of yours that goes there;
 //   material: only with that Xyz Material; summonedThisTurn: only a monster Special Summoned this
@@ -228,6 +232,19 @@ export const ACTIVATION_RESPONSES = {
   'Morphtronic Forcefield': { kinds: ['spell', 'trap'], judged: 'that would destroy a face-up "Morphtronic" monster you control', then: 'Add 1 "Morphtronic" card from your Deck to your hand.' },
   'Dark General Freed': { kinds: ['spell'], from: 'm1', detach: 0, judged: 'that targets a face-up DARK monster you control', partial: true, covers: /^Negate any Spell effects that target a face-up DARK monster/i },
   Carrierroid: { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 0, opponentsOnly: true, discard: 'any', destroyMonster: true, judged: 'that targets and destroys a Spell or Trap Card you control' },
+  Malfunction: { kinds: ['trap'], pay: 500, setAgain: true },
+  'Guard Mines': { kinds: ['spell', 'trap', 'monster'], destroyMonster: true, judged: 'that would target and destroy 1 monster you control', then: 'Inflict 500 damage to your opponent.', thenSteps: [{ do: 'lp', who: 'opponent', amount: -500 }] },
+  'Memory Loss': { kinds: ['monster'], onField: true, opponentsOnly: true, negateOnly: true, inAttack: true, toDefense: true },
+  Overwhelm: { kinds: ['trap', 'monster'], destroyMonster: true, boardNeeds: [{ side: 'mine', min: 1, filter: { kind: 'monster', faceUp: true, levelMin: 7, tributeSummoned: true } }] },
+  'Gemini Counter': { kinds: ['spell'], opponentsOnly: true, tribute: { filter: { kind: 'monster', faceUp: true, sub: 'Gemini' }, to: 'faceDown', rows: ['m1'], says: 'change 1 face-up Gemini monster you control to face-down Defense Position' } },
+  'Fusion Guard': { kinds: ['spell', 'trap', 'monster'], negateOnly: true, judged: 'that inflicts damage', then: 'Send 1 random Fusion Monster from your Extra Deck to the Graveyard.',
+    thenSteps: [{ do: 'move', pick: { from: ['extraDeck'], side: 'mine', filter: { kind: 'monster', frame: 'fusion' }, n: 1, all: false, upTo: false, random: true }, to: 'graveyard' }] },
+  'Energy-Absorbing Monolith': { kinds: ['spell', 'trap', 'monster'], opponentsOnly: true, reflect: 'absorb', judged: 'that would inflict damage to you' },
+  'Xyz Wrath': { kinds: ['monster'], from: 'stUp', oncePerTurn: true, discard: 'any', destroyMonster: true, activator: { kind: 'monster', levelMin: 5 }, boardNeeds: [{ side: 'mine', min: 1, filter: { kind: 'monster', faceUp: true, frame: 'xyz' } }] },
+  'Bujingi Turtle': { kinds: ['spell', 'trap', 'monster'], from: 'graveyard', negateOnly: true, judged: 'that targets a "Bujin" monster you control', boardNeeds: [{ side: 'mine', min: 1, filter: { kind: 'monster', named: 'Bujin' } }] },
+  'Inzektor Orb': { kinds: ['spell', 'trap', 'monster'], from: 'stUp', negateOnly: true, sendSelf: true, judged: 'that targets exactly 1 "Inzektor" monster you control', partial: true, covers: /^When exactly 1 "Inzektor" monster you control is targeted by a card effect/i },
+  Retort: { kinds: ['spell', 'trap'], opponentsOnly: true, sameNameInGY: true, then: 'You can add 1 card with that name from your Graveyard to your hand.',
+    thenSteps: [{ do: 'move', pick: { from: ['graveyard'], side: 'mine', filter: { kind: 'card', names: ['that name'] }, n: 1, all: false, upTo: false }, to: 'hand' }] },
   'Chow Chow Chan': { kinds: ['trap'], from: 'hand', anyTurn: true, opponentsOnly: true, normalOnly: true, battleOnly: true, judged: "in response to your monster's attack on an opponent's monster" },
 };
 // Whether an effect Special Summons as it resolves. A monster's own Summon procedure ("You can Special Summon this
@@ -328,13 +345,17 @@ export function describeActivationResponse(entry) {
   if (entry.opponentDraws) parts.push('your opponent draws 1 card');
   if (entry.judged) parts.push(`(only ${entry.judged})`);
   if (entry.from === 'hand') parts.push('send this card to the graveyard');
+  if (entry.from === 'graveyard') parts.push('banish this card from your graveyard');
   if (entry.detach) parts.push(`detach ${entry.detach} material${entry.detach === 1 ? '' : 's'}`);
   if (entry.sendSelf) parts.push('send this card to the graveyard');
   if (entry.spellCounters) parts.push(`remove ${entry.spellCounters} Spell Counters from your field`);
   if (entry.retarget === 'discards') { parts.push('its effect becomes "Your opponent discards 1 random card" (you do)'); return parts.join(', '); }
   if (entry.retarget === 'becomes') { parts.push('its effect becomes "Destroy 1 Spell/Trap Card your opponent controls"'); return parts.join(', '); }
   if (entry.retarget) { parts.push(entry.retarget === 'self' ? 'this card becomes its target' : 'you choose its new target'); return parts.join(', '); }
+  if (entry.reflect === 'absorb') { parts.push('gain LP equal to that damage instead of taking it'); return parts.join(', '); }
   if (entry.reflect) { parts.push(`your opponent takes ${entry.reflect === 2 ? 'twice ' : ''}the damage instead`); return parts.join(', '); }
+  if (entry.setAgain) { parts.push('negate it and Set that Trap again'); return parts.join(', '); }
+  if (entry.toDefense) { parts.push('negate that effect and change that monster to face-up Defense Position'); return parts.join(', '); }
   if (entry.banishIt || entry.toDeck || entry.toHand) { parts.push(`negate it and ${entry.banishIt ? 'banish' : entry.toDeck ? 'shuffle it into the Deck' : 'return it to the hand'}${entry.banishIt ? ' it' : ''}`); return parts.join(', '); }
   parts.push(entry.destroyAllTheirs ? 'negate it and destroy all cards your opponent controls' : entry.negateOnly ? 'negate that effect' : entry.negateMonster ? "negate that monster's effects until the end of the turn" : entry.destroyMonster ? 'negate it and destroy that monster' : entry.damage ? `negate it and inflict ${entry.damage} damage` : 'negate it and destroy that card');
   if (entry.then) parts.push(`then ${entry.then.charAt(0).toLowerCase()}${entry.then.slice(1).replace(/\.$/, '')}`);
@@ -368,7 +389,19 @@ export function takeSpellCounters(board, n) {
     });
   }
 }
-function costsPayable(board, entry, card, pending) {
+// The activated card where it is now, or null (a monster's effect used from the hand, a Token gone).
+const activatedCard = (room, pending) => {
+  const b = room && room[pending.board];
+  if (!b) return null;
+  if (pending.zone === 'monsters') { const c = cardIn((b.m1 || [])[pending.index]); return exists(c) && sameCopy(c, pending) ? c : null; }
+  return [...(b.hand || []), ...(b.graveyard || []), ...(b.banishedZone || [])].find((c) => c && sameCopy(c, pending)) || null;
+};
+function costsPayable(board, entry, card, pending, room) {
+  if (entry.sameNameInGY && !(board.graveyard || []).some((c) => c && c.name === pending.name)) return false;
+  if (entry.activator || entry.inAttack) {
+    const c = activatedCard(room, pending);
+    if (!c || (entry.activator && !matchesFilter(c, entry.activator)) || (entry.inAttack && (c.set || c.defensePosition))) return false;
+  }
   if (entry.names && !entry.names.includes(pending.name)) return false;
   if (entry.normalOnly && !pending.normal) return false;
   if (entry.onceEver && card.answered) return false;
@@ -394,6 +427,7 @@ export function cannotBeNegated(pending, room) {
   const own = room[pending.board] || {};
   // The activated card, wherever its cost has taken it.
   const card = [...(own.m1 || []), ...(own.st || [])].map(cardIn).filter(exists).concat(own.hand || [], own.graveyard || [], own.banishedZone || []).find((c) => c && sameCopy(c, pending)) || {};
+  if (card.effectProof && pending.zone === 'monsters') return { name: 'Vehicroid Connection Zone' };
   if (pending.kind === 'monster') return card.attribute === 'LIGHT' ? [room.hostBoard, room.guestBoard].flatMap((b) => up(b, 'st')).find((c) => c.name === 'Constellar Belt') || null : null;
   return up(own, 'm1').find((c) => c.name === 'Splendid Venus' || (c.name === 'Traptrix Atrax' && pending.kind === 'trap' && card.race === 'Normal')) || null;
 }
@@ -423,7 +457,7 @@ function responsesTo({ board, duel, pending, room }) {
       if (entry.battleOnly && !(duel && duel.phase === 'battle')) continue;
       if (entry.pay && entry.pay !== 'half' && (Number(board.lifePoints) || 0) <= entry.pay) continue;
       if (entry.discard && !withoutOne(board.hand, card).some((c) => c && discardFits(c, entry.discard))) continue;
-      if (!costsPayable(board, entry, card, pending)) continue;
+      if (!costsPayable(board, entry, card, pending, room)) continue;
       if (entry.summonedThisTurn) {
         const activator = room && cardIn(((room[pending.board] || {}).m1 || [])[pending.index]);
         if (!activator || !activator.specialSummoned || !duel || activator.summonedTurn !== duel.turn) continue;
@@ -454,7 +488,7 @@ function responsesTo({ board, duel, pending, room }) {
     if (!entry.anyTurn && duel && duel.turnPlayer && duel.turnPlayer !== pending.by) return;
     if (entry.phases && duel && duel.phase && !entry.phases.includes(duel.phase)) return;
     if (entry.discard && !withoutOne(board.hand, card).some((c) => c && discardFits(c, entry.discard))) return;
-    if (!costsPayable(board, entry, card, pending) || responseUsed(duel, entry, card, pending)) return;
+    if (!costsPayable(board, entry, card, pending, room) || responseUsed(duel, entry, card, pending)) return;
     out.push({ key: `hand:${i}:${card.id}`, card, index: i, from: 'hand', entry });
   });
   // Quick-Play Spells from the hand, in your own turn, with a free Spell & Trap Zone.
@@ -474,9 +508,16 @@ function responsesTo({ board, duel, pending, room }) {
     if (!entry || entry.from !== 'stUp' || !entry.kinds.includes(pending.kind) || (room && lockedOut(room, card))) continue;
     if ([pending, ...(pending.chain || [])].some((l) => l && sameCopy(l, card))) continue;
     if (entry.discard && !(board.hand || []).some((c) => c && discardFits(c, entry.discard))) continue;
-    if (!costsPayable(board, entry, card, pending)) continue;
+    if (!costsPayable(board, entry, card, pending, room) || responseUsed(duel, entry, card, pending)) continue;
     out.push({ key: `up:${i}:${card.id}`, card, index: i, from: 'stUp', entry });
   }
+  // From the graveyard (Bujingi Turtle), one of each name.
+  (board.graveyard || []).forEach((card, i) => {
+    const entry = card && ACTIVATION_RESPONSES[card.name];
+    if (!entry || entry.from !== 'graveyard' || !entry.kinds.includes(pending.kind) || out.some((o) => o.from === 'graveyard' && o.card.name === card.name)) return;
+    if ((room && lockedOut(room, card)) || !costsPayable(board, entry, card, pending, room) || responseUsed(duel, entry, card, pending)) return;
+    out.push({ key: `gy:${i}:${card.id}`, card, index: i, from: 'graveyard', entry });
+  });
   // Face-up Xyz Monsters (Evolzar Dolkka): enough materials, face-up, not negated, either turn.
   for (const i of [1, 2, 3, 4, 5]) {
     const card = cardIn((board.m1 || [])[i]);
@@ -494,7 +535,7 @@ function responsesTo({ board, duel, pending, room }) {
     if (entry.discard && !(board.hand || []).some((c) => c && discardFits(c, entry.discard))) continue;
     if (entry.banishFromGY && (board.graveyard || []).length < entry.banishFromGY) continue;
     if (entry.mill && (Number(board.deckCount) || 0) < entry.mill) continue;
-    if (!costsPayable(board, entry, card, pending)) continue;
+    if (!costsPayable(board, entry, card, pending, room)) continue;
     if (entry.loses) { const st = currentStats({ hostBoard: board, guestBoard: {} }, 'hostBoard', i); if (st.atk < entry.loses || st.def < entry.loses) continue; }
     if (entry.specialSummonedOnly) {
       const activator = room && cardIn(((room[pending.board] || {}).m1 || [])[pending.index]);
@@ -555,6 +596,9 @@ export function payResponse({ option, responder, discard, banish, tribute, turn 
         const [back] = r[pick.row].splice(pick.index, 1);
         if (entry.tribute.to === 'graveyard') r.graveyard.push(leaving(back));
         else r.returning = [...(r.returning || []), { pile: 'mainDeck', card: leaving(back) }];
+      } else if (pick && entry.tribute.to === 'faceDown') {
+        r[pick.row] = [...r[pick.row]];
+        r[pick.row][pick.index] = { ...pick.card, set: true, defensePosition: true };
       } else if (pick && entry.tribute.to) {
         // Mist Valley Apex Avian: a card of yours back to its owner's hand; Phoenix Gearfried: an Equip Card sent away.
         r[pick.row] = [...r[pick.row]];
@@ -609,6 +653,13 @@ export function payResponse({ option, responder, discard, banish, tribute, turn 
     payDiscard();
     return r;
   }
+  if (option.from === 'graveyard') {
+    const i = r.graveyard.findIndex((c) => c && sameCopy(c, card));
+    if (i >= 0) r.banishedZone.push(leaving(r.graveyard.splice(i, 1)[0]));
+    payDiscard();
+    payExtras();
+    return r;
+  }
   if (option.from === 'hand') {
     const i = r.hand.findIndex((c) => c && sameCopy(c, card));
     if (i >= 0) r.hand.splice(i, 1);
@@ -634,7 +685,7 @@ export function linkFor({ option, by, board, turn, under }) {
   const { chain = [], passed: _, ...below } = under;
   return {
     by, board, kind: activationKind(option.card), name: option.card.name, id: option.card.id, ...uidOf(option.card),
-    zone: option.from === 'hand' ? 'hand' : option.from === 'm1' ? 'monsters' : 'spelltraps', index: option.index, at: Math.max(Date.now(), (under.at || 0) + 1), turn,
+    zone: option.from === 'hand' ? 'hand' : option.from === 'graveyard' ? 'graveyard' : option.from === 'm1' ? 'monsters' : 'spelltraps', index: option.index, at: Math.max(Date.now(), (under.at || 0) + 1), turn,
     response: option.response || option.card.name, chain: [...chain, below], ...(option.generic ? { generic: true, ...(option.choice != null ? { choice: option.choice } : {}), ...(option.paid && option.paid.length ? { paid: option.paid } : {}) } : {}),
     ...(readEntryOf(option) ? { readEntry: readEntryOf(option) } : {}),
     ...(option.generic && unanswerable(option.card) ? { sealed: true } : {}),
@@ -665,6 +716,15 @@ export function resolveResponse({ entry, target, owner, targetBoard, names }) {
     return { owner: r, targetBoard: a };
   }
   const row = target.zone === 'monsters' ? 'm1' : target.zone === 'spelltraps' ? 'st' : null;
+  // Malfunction: Set again; Memory Loss: turned to Defense Position.
+  if ((entry.setAgain && row === 'st') || (entry.toDefense && row === 'm1')) {
+    const here = cardIn(a[row][target.index]);
+    if (exists(here) && sameCopy(here, target)) {
+      const now = entry.setAgain ? { ...here, set: true } : { ...here, defensePosition: true };
+      a[row][target.index] = a[row][target.index].card ? { ...a[row][target.index], card: now } : now;
+    }
+    return { owner: r, targetBoard: a };
+  }
   // Where it goes: banished, shuffled into the Deck, back to the hand, or the graveyard.
   const sendAway = (home, card) => {
     if (entry.banishIt) home.banishedZone.push(leaving(card));
@@ -765,7 +825,7 @@ export function applyChainRule(previous, next) {
     // Barrel Behind the Door: the activated effect goes ahead, but its player takes the damage.
     if (entry.reflect) {
       if (i === 1) reflect = entry.reflect;
-      events.push({ by: link.by, kind: 'reflectedDamage', name: link.response, target: target.name });
+      events.push({ by: link.by, kind: 'reflectedDamage', name: link.response, target: target.name, ...(entry.reflect === 'absorb' ? { absorb: true } : {}) });
       continue;
     }
     const r = entry.retarget ? { owner: boards[link.board], targetBoard: boards[target.board] } : resolveResponse({ entry, target, owner: boards[link.board], targetBoard: boards[target.board], names: { owner: link.by } });
@@ -816,7 +876,9 @@ export function followUpEffect(x, card) {
   if (!entry || !entry.then) return null;
   const needs = entry.thenNeeds ? { boardNeeds: entry.thenNeeds } : {};
   const read = parseActions({ id: `then:${x.name}`, name: x.name, type: (card && card.type) || 'Trap Card', race: 'Normal', desc: entry.then });
-  if (entry.thenSteps) return { text: entry.then, steps: entry.thenSteps, note: null, from: ['monsters', 'graveyard', 'spelltraps'], trigger: 'followUp', noResponse: true, ...needs };
+  // Retort: "a card with that name", the negated card's.
+  const steps = entry.sameNameInGY ? entry.thenSteps.map((st) => ({ ...st, pick: { ...st.pick, filter: { ...st.pick.filter, names: [x.target] } } })) : entry.thenSteps;
+  if (steps) return { text: entry.then, steps, note: null, from: ['monsters', 'graveyard', 'spelltraps'], trigger: 'followUp', noResponse: true, ...needs };
   const effect = read.effects[0];
   return effect && !read.left.length ? { ...effect, trigger: 'followUp', limit: undefined, noResponse: true, text: entry.then, ...needs } : null;
 }

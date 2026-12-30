@@ -14,7 +14,8 @@ const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
 const exists = (c) => !!(c && c.exists);
 const emptySlot = () => ({ card: { defenseMode: false, exists: false } });
 const otherBoard = (b) => (b === 'hostBoard' ? 'guestBoard' : 'hostBoard');
-const TAKES = /\bTake control of the equipped monster\b/i;
+// Falling Down: "equip this card to it. Take control of it."
+const TAKES = /\bTake control of the equipped monster\b|equip this card to it\. Take control of it\./i;
 // Dark Necrofear: "While this card is equipped to a monster by this effect, take control of that monster."
 export const TAKES_BY_EFFECT = /While this card is equipped to a monster by this effect, take control of that monster/i;
 const GAIN = /During each of your opponent's Standby Phases: They gain (\d+) (?:LP|Life Points)/i;

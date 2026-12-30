@@ -58,7 +58,7 @@ export default class ActivationResponse extends Component {
                                     {imageOf(option.card) ? <Image source={{ uri: imageOf(option.card) }} style={styles.thumb} /> : <View style={styles.thumb} />}
                                     <View style={{ flex: 1 }}>
                                         <Text style={styles.optionName}>{option.card.name}</Text>
-                                        <Text style={styles.optionWhere}>{option.from === "hand" ? "In your hand" : option.from === "m1" ? "On your field" : "Set card"}</Text>
+                                        <Text style={styles.optionWhere}>{option.from === "hand" ? "In your hand" : option.from === "graveyard" ? "In your graveyard" : option.from === "m1" || option.from === "stUp" ? "On your field" : "Set card"}</Text>
                                         <Text style={styles.optionText} numberOfLines={option.generic ? 4 : 2}>{option.entry ? `Carried out for you: ${describeActivationResponse(option.entry)}.` : option.generic ? `Chain it: ${chainEffects(option.card).map(e => e.steps.map(st => describeStep(st)).join(", then ")).join("; or ")}. It resolves first.` : "Flips it face-up; you carry out its effect."}</Text>
                                     </View>
                                 </TouchableOpacity>

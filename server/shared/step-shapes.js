@@ -52,7 +52,7 @@ export const STEPS = {
   excavateTop: { filter: 'object', rest: 'string', to: 'string', takeAll: 'boolean', chooseN: 'boolean', look: 'boolean', perTheirs: 'boolean', askRest: 'boolean' },
   fieldSpell: {},
   fusion: {
-    filter: 'object', materials: 'object', endPhase: 'string', powerBond: 'boolean', untargetable: 'boolean',
+    filter: 'object', materials: 'object', endPhase: 'string', powerBond: 'boolean', untargetable: 'boolean', effectProof: 'boolean',
   },
   gain: { stat: 'string', totalOf: 'string' },
   handTrap: { name: 'string' },
@@ -68,7 +68,7 @@ export const STEPS = {
   level: {
     killed: 'boolean',
     set: 'number', levelOfLast: 'boolean', of: 'object', ofWords: 'string', by: 'number', perPicked: 'boolean',
-    untilEndPhase: 'boolean', choose: 'number', perMoved: 'boolean', until: 'string', combine: 'string', byLevelOfLast: 'number', byHand: 'boolean', sumOthers: 'boolean', paid: 'boolean',
+    untilEndPhase: 'boolean', choose: 'number', perMoved: 'boolean', until: 'string', combine: 'string', byLevelOfLast: 'number', byHand: 'boolean', sumOthers: 'boolean', paid: 'boolean', perPaid: 'number',
   },
   lockBoth: { turns: 'array' },
   lockOpponent: { when: 'string', level: 'number' },
@@ -107,7 +107,7 @@ export const STEPS = {
   negateAttack: {},
   noAttackTurn: { direct: 'boolean' },
   noAttackWhile: { tie: 'boolean' },
-  orderTop: {},
+  orderTop: { askEnd: 'boolean' },
   payMultiple: { unit: 'number', most: 'number' },
   peekHand: { ifLastIs: 'object' },
   placeSpell: { set: 'boolean', crystal: 'boolean' },
