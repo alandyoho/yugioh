@@ -1,9 +1,10 @@
 import { useIsFocused } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { memo, useEffect, useMemo, useRef } from 'react';
+import { Animated, Easing, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Svg, { Defs, Ellipse, RadialGradient, Stop } from 'react-native-svg';
 import { driftCards, LOOP_MS } from '../../utils/driftCards';
+import useReduceMotion from '../../utils/useReduceMotion';
 import { palette } from './tokens';
 
 const SHARP = require('../../../assets/driftCard.png');
@@ -56,20 +57,6 @@ function DriftingCard({ card, time }: { card: Card; time: Animated.Value }) {
       <Animated.Image source={card.blurred ? BLURRED : card.width < 62 ? SMALL : SHARP} fadeDuration={0} style={[{ width, height }, tumble]} />
     </Animated.View>
   );
-}
-
-function useReduceMotion() {
-  const [reduce, setReduce] = useState<boolean | null>(null);
-  useEffect(() => {
-    let live = true;
-    AccessibilityInfo.isReduceMotionEnabled().then((on) => live && setReduce(on), () => live && setReduce(false));
-    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduce);
-    return () => {
-      live = false;
-      sub.remove();
-    };
-  }, []);
-  return reduce;
 }
 
 /**

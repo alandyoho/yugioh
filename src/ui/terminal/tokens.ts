@@ -5,7 +5,10 @@ import { Easing } from 'react-native-reanimated';
 export const palette = {
   base: '#0B111E',
   baseDeep: '#040814',
-  panel: 'rgba(11, 17, 30, 0.78)',
+  grid: '#174C8A', // the duel's lit background, top and bottom
+  gridDeep: '#0D2E5E',
+  zoneLine: '#6C93CF', // an empty zone's outline on that background
+  panel: 'rgba(11, 17, 30, 0.86)',
   cyan: '#00F3FF',
   electric: '#0072FF',
   text: '#E6F1FF',
