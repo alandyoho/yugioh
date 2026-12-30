@@ -306,6 +306,7 @@ function pickFor(step, options) {
 const PHONE_STEPS = ['theyChoose', 'copyChosen', 'orderTop', 'lookTop', 'theirTop', 'xyzNow', 'peekHand', 'myGuess', 'theirChoiceOf', 'zoneDie', 'shuffleDeck', 'blockZones', 'shiftZone', 'distribute', 'swapAttacker', 'declareAny', 'payMultiple', 'lockBoth', 'synchroNow', 'theirGuess', 'magicHats', 'turnLock', 'excavateTop', 'heroEmerges', 'reequip', 'soulExchange', 'copyCard'];
 export async function runEffect({ card, effect, mine, theirs, self, me, opponent, io, decks = {}, turn, answer = null }) {
   const reflect = Number(answer && answer.reflect) || 0;
+  const absorb = !!answer && answer.reflect === 'absorb'; // Energy-Absorbing Monolith
   let retarget = (answer && answer.retarget) || null;
   // Artifact Durendal: the effect becomes "Destroy 1 Spell/Trap Card your opponent controls" (its costs were paid).
   if (retarget && BECAME[retarget.where]) { const became = BECAME[retarget.where]; retarget = null; effect = { ...effect, steps: [...effect.steps.filter((st) => st.cost), became] }; }
@@ -608,6 +609,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
         amount = step.sign * (step.half ? Math.floor(value / 2) : value);
       }
       if (reflected) amount *= reflect;
+      if (absorb && side === 'theirs' && !step.cost && amount < 0) amount = -amount;
       amount = lpChange(amount, side, { mine, theirs });
       const next = step.amount === 'half' ? Math.ceil(lp / 2) : Math.max(0, lp + amount);
       if (side === 'mine') mine = { ...mine, lifePoints: next }; else theirs = { ...theirs, lifePoints: next };

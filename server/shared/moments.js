@@ -346,6 +346,15 @@ const OTHERS = [
   [/^a Defense Position monster you control, whose DEF is higher than its ATK, is destroyed by battle$/i, (m, x) => { const l = x.f.left.find((y) => lostMonster(y) && y.battle && y.side === 'mine' && (y.field.c.defensePosition || y.field.c.set) && (Number(y.card.def) || 0) > (Number(y.card.atk) || 0)); return l ? goneAbout(l) : null; }],
   [/^an? (.*?)monster you control is destroyed by battle with an opponent's attacking monster$/i, (m, x) => { const f = filterOf(m[1]), a = x.f.finished; const l = f && a && !a.mine && x.f.left.find((y) => lostMonster(y) && y.battle && y.field.s === 'mine' && fits(y.field.c, f)); const h = l && monstersOf(x.f.now.theirs).find((y) => isIt(y.c, a.attackerId)); return h ? { side: 'theirs', zone: 'monsters', index: h.index, card: h.c } : null; }],
   // The B.E.S. ships, Satellite Cannon: at the end of the Damage Step of its attack (a direct one too) or of one on it.
+  // Destruction Punch.
+  [/^an opponent's monster attacked a Defense Position monster you control whose DEF is higher than its ATK, after damage calculation$/i, (m, x) => {
+    const a = x.f.finished;
+    if (!a || a.mine || x.f.stopped || a.targetId == null) return null;
+    const own = monstersOf(x.f.was.mine).find((y) => isIt(y.c, a.targetId)), h = monstersOf(x.f.now.theirs).find((y) => isIt(y.c, a.attackerId)), w = monstersOf(x.f.was.theirs).find((y) => isIt(y.c, a.attackerId));
+    if (!own || !h || !w || !own.c.defensePosition) return null;
+    const then = { hostBoard: x.f.was.mine, guestBoard: x.f.was.theirs, duel: { turn: x.f.turn } };
+    return currentStats(then, 'guestBoard', w.index).atk < currentStats(then, 'hostBoard', own.index).def ? { side: 'theirs', zone: 'monsters', index: h.index, card: h.c } : null;
+  }],
   [/^this card has finished (attacking|attacking or being attacked)$/i, (m, x) => { const a = x.f.finished; if (!a || x.zone !== 'monsters' || x.f.stopped) return null; const did = isIt(x.card, a.attackerId) && a.attackerIndex === x.index && a.mine; const was = !a.mine && a.targetId != null && isIt(x.card, a.targetId); return did || (/being/i.test(m[1]) && was) ? true : null; }],
   // Gemini Trap Hole: gone to the graveyard, it isn't an Effect Monster any more.
   [/^a Gemini monster that is treated as an Effect Monster is destroyed by battle$/i, (m, x) => (x.f.left.some((y) => lostMonster(y) && y.battle && y.field.c.geminiActive && !y.field.c.set) ? true : null)],

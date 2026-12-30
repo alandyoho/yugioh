@@ -802,6 +802,7 @@ class DraggableDuelingRoomPage extends Component {
             let asked = chained || !!effect.noResponse
             // Barrel Behind the Door: your effect's damage is yours (times this). Shift: your opponent moves its target.
             let reflect = 0
+            let absorb = false // Energy-Absorbing Monolith: your effect's damage is LP for them
             let retarget = null
             let coinWon = null
             let lastRoll = null
@@ -823,6 +824,7 @@ class DraggableDuelingRoomPage extends Component {
                     const answer = await this.askActivation(card, self, null, !!effect.monstersOnlyRespond || monstersOnlyAnswer(card), summonsByEffect(effect))
                     if (answer.negated) throw Object.assign(new Error(""), { quiet: true, negated: answer })
                     reflect = Number(answer.reflect) || 0
+                    absorb = answer.reflect === "absorb"
                     retarget = answer.retarget || null
                     // They answered: go on from the boards as their answer left them (its card in the
                     // graveyard, what it cost), not as they were before. The costs stay paid from here.
@@ -993,7 +995,13 @@ class DraggableDuelingRoomPage extends Component {
                         order.push(left.splice(left[i] ? i : 0, 1)[0])
                     }
                     order.push(left[0])
-                    for (const c of [...order].reverse()) {
+                    // Gishki Mollusk: "to the top or to the bottom of the Deck, in any order".
+                    const under = step.askEnd ? await this.askChoice(card.name, "Return them to the top or the bottom of your Deck?", ["Top", "Bottom"]) === 1 : false
+                    if (under) for (const c of order) {
+                        const r = await this.deckOp("take", { pile: "mainDeck", id: c.id, uid: c.uid })
+                        if (r.card) await this.deckOp("put", { pile: "mainDeck", card: r.card, position: "bottom" })
+                    }
+                    else for (const c of [...order].reverse()) {
                         const r = await this.deckOp("take", { pile: "mainDeck", id: c.id, uid: c.uid })
                         if (r.card) await this.deckOp("put", { pile: "mainDeck", card: r.card, position: "top" })
                     }
@@ -1817,12 +1825,14 @@ class DraggableDuelingRoomPage extends Component {
                         amount = step.sign * (step.half ? Math.floor(value / 2) : value)
                     }
                     if (reflected) amount *= reflect
+                    const absorbed = absorb && side === "theirs" && !step.cost && amount < 0
+                    if (absorbed) amount = -amount
                     amount = lpChange(amount, side, { mine, theirs })
                     const next = step.amount === "half" ? Math.ceil(lp / 2) : Math.max(0, lp + amount)
                     const changed = { ...board, lifePoints: next }
                     await this.writeBoards(side === "mine" ? changed : mine, side === "mine" ? theirs : changed, { mine, theirs })
                     if (side === "mine") mine = changed; else theirs = changed
-                    done.push(reflected ? `Take ${Math.abs(amount)} damage instead of the opponent` : describeStep(step))
+                    done.push(absorbed ? `Your opponent gains ${amount} LP instead` : reflected ? `Take ${Math.abs(amount)} damage instead of the opponent` : describeStep(step))
                     continue
                 }
                 // Jam Defender, Shift, Crystal Beast Amber Mammoth: the attack goes to another monster of
@@ -3121,7 +3131,7 @@ class DraggableDuelingRoomPage extends Component {
         let tribute = null
         if (entry && entry.tribute) {
             const opts = tributeOptions(this.state[thisBoard], entry, option.card)
-            const i = opts.length === 1 || entry.tribute.all ? 0 : await this.askChoice(option.card.name, entry.tribute.to ? `${entry.tribute.to === "hand" ? "Return" : entry.tribute.to === "banished" ? "Banish" : "Send"} which card?` : "Tribute which monster?", opts.map(o => o.card.name))
+            const i = opts.length === 1 || entry.tribute.all ? 0 : await this.askChoice(option.card.name, entry.tribute.to ? `${entry.tribute.to === "hand" ? "Return" : entry.tribute.to === "banished" ? "Banish" : entry.tribute.to === "faceDown" ? "Turn face-down" : "Send"} which card?` : "Tribute which monster?", opts.map(o => o.card.name))
             if (i == null || i < 0 || !opts[i]) return
             tribute = opts[i].card
         }

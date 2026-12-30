@@ -200,6 +200,8 @@ const WORDINGS = [
   ['onlySummonedBy', /^Must first be Special Summoned with "([^"]+)" and cannot be Special Summoned by other ways except by its own effect$/i, (m) => ({ method: 'via', name: m[1], own: true })],
   ['onlySummonedBy', /^(?:This card )?cannot be Special Summoned,? except with its own effect or with "([^"]+)"$/i, (m) => ({ method: 'via', name: m[1], own: true })],
   ['cannotSpecialSummonFrom', /^(?:This card )?cannot be Special Summoned from the (Deck|Graveyard|GY)$/i, (m) => [/deck/i.test(m[1]) ? 'deck' : 'graveyard']],
+  // The Big Saturn.
+  ['cannotSpecialSummonFrom', /^(?:This card )?cannot be Special Summoned from the hand or (?:the )?Deck$/i, () => ['hand', 'deck']],
   // Darklord Asmodeus: "Cannot be Special Summoned from the Deck or Graveyard."
   ['cannotSpecialSummonFrom', /^(?:This card )?cannot be Special Summoned from the Deck or (?:the )?(?:Graveyard|GY)$/i, () => ['deck', 'graveyard']],
   ['untargetable', /^(?:Neither player can|Your opponent (?:cannot|can't)) target this card with card effects$|^This card cannot be targeted by (?:your opponent's )?card effects$/i, (m) => (/opponent/i.test(m[0]) ? 'opponent' : 'both')],
@@ -984,7 +986,7 @@ export function summonProblems(card, { how, from, boards = [], duel, username, o
       const offPath = ['fusion', 'synchro', 'xyz'].includes(only.method) && (from === 'hand' || from === 'deck');
       if (revived || offPath) problems.push(`${card.name} can only be Special Summoned ${way}, not from the ${{ graveyard: 'graveyard', banished: 'banished cards', hand: 'hand', deck: 'Deck' }[from]}.`);
     }
-    if ((r.cannotSpecialSummonFrom || []).includes(from)) problems.push(`${card.name} can't be Special Summoned from the ${from === 'deck' ? 'Deck' : 'Graveyard'}.`);
+    if ((r.cannotSpecialSummonFrom || []).includes(from)) problems.push(`${card.name} can't be Special Summoned from the ${{ deck: 'Deck', hand: 'hand' }[from] || 'Graveyard'}.`);
     const stopper = [[boards[0], boards[1]], [boards[1], boards[0]]].flatMap(([b, o]) => (b ? fieldCards(b, o, 'neitherPlayerSpecialSummons') : []))[0];
     if (stopper) problems.push(`${stopper.name} stops both players Special Summoning.`);
     const ruler = faceUpCardsOf(boards[1]).find((c) => restrictionsOf(c).opponentNoSpecialSummon);
@@ -1322,6 +1324,7 @@ export function spellTrapProof(card, boards) {
 }
 export function effectProof(card, by = {}) {
   if (!card) return false;
+  if (card.effectProof) return true; // Vehicroid Connection Zone
   // by.boards: [the monster's controller's board, the other] (lasting-rules.js).
   if (by.boards && lastingProtection(card, by.boards, { byOpponent: !!by.opponent }).noEffectDestroy) return true;
   if (by.boards && equipRuleOn(card, by.boards, EQUIP_NO_EFFECT_DESTRUCTION)) return true;
