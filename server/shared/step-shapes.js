@@ -61,7 +61,7 @@ export const STEPS = {
   keepDeclared: { what: 'string' },
   lasting: { text: 'string' },
   later: {
-    toMine: 'boolean',
+    toMine: 'boolean', gain: 'number', allRace: 'string', unlessXyz: 'boolean',
     at: 'string', whose: 'string', nth: 'number', self: 'boolean', thisTurn: 'boolean', doubleAtk: 'boolean',
     banishAll: 'boolean', damage: 'number', withSelf: 'boolean', gainPerMaterial: 'number', counted: 'boolean', reviveGain: 'object', atkDamage: 'boolean', whileSelf: 'boolean', amount: 'number',
   },
@@ -130,7 +130,7 @@ export const STEPS = {
     set: 'object', self: 'boolean', levelOfLast: 'boolean', equal: 'object', sumTributed: 'boolean',
     perOwn: 'string', perLast: 'object', tie: 'boolean', paid: 'boolean', selfGainsLost: 'boolean',
     rankSum: 'number', atkOfLastNow: 'boolean', ofDamage: 'object', atkDiffOfLast: 'number',
-    keepMoved: 'boolean', minMoved: 'number', twiceTributed: 'boolean', halfTributed: 'string', lastIsNot: 'object',
+    countersLeft: 'number', keepMoved: 'boolean', minMoved: 'number', twiceTributed: 'boolean', halfTributed: 'string', lastIsNot: 'object',
     coinRight: 'boolean', sumAtk: 'object', lastIs: 'object', tally: 'string', perMaterials: 'boolean', halfTheirLp: 'boolean', sumOriginal: 'object', sumLast: 'boolean', ofPaid: 'boolean', battleGap: 'number',
   },
   stealMaterial: {},
@@ -187,6 +187,7 @@ const PICK = {
   countLast: 'object', belowSelfNow: 'boolean', nonTunersUsed: 'boolean', defMaxOfSelf: 'boolean',
   nameHasLast: 'boolean', levelOfBattled: 'boolean', countAt: 'object', atkBelowBattled: 'boolean',
   nextMessage: 'boolean', atkTotal: 'number', amongLast: 'boolean', exactTotalLevel: 'number', usedForBattled: 'boolean', equippedMonsters: 'boolean', sameAtk: 'boolean', differentRaces: 'boolean', sameRace: 'boolean',
+  likeLast: 'boolean', atkHalfOfLast: 'boolean', differentLevels: 'boolean',
   levelOfLast: 'boolean', belowLast: 'boolean', atkBelowLast: 'boolean', defUpToLastAtk: 'boolean', countersOfLast: 'boolean', notLevelOfLast: 'boolean', levelOfMine: 'number', namedInLast: 'string', defPerMoved: 'number', notBattling: 'boolean',
 };
 const FILTER = {

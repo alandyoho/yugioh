@@ -1928,6 +1928,9 @@ export function ownNeedsProblem(effect, mine, card, duel, theirs = null) {
   // The Arcana Force monsters: the side their coin came up.
   if (n.arcana && !(card && card.arcana === n.arcana)) return `${card ? card.name : 'This card'}'s coin toss must have been ${n.arcana} to use this effect.`;
   if (n.summonedByNamed && !(card && card.summonedBy && String(card.summonedBy.name || '').includes(n.summonedByNamed))) return `${card ? card.name : 'This card'} must have been Special Summoned by the effect of a "${n.summonedByNamed}" card.`;
+  // Red-Headed Oni.
+  if (n.summonedByRace && !(card && card.summonedBy && card.summonedBy.race === n.summonedByRace && /Monster/.test(card.summonedBy.type || ''))) return `${card ? card.name : 'This card'} must have been Special Summoned by the effect of a ${n.summonedByRace} monster.`;
+  if (n.summonedFrom && !(card && card.summonedFrom === n.summonedFrom)) return `${card ? card.name : 'This card'} must have been Special Summoned from the ${n.summonedFrom}.`;
   if (n.summonedBy && !(card && card.summonedBy && card.summonedBy.name === n.summonedBy)) return `${card ? card.name : 'This card'} must have been Special Summoned by "${n.summonedBy}".`;
   if (n.equipped && !(card && card.equippedTo)) return `${card ? card.name : 'This card'} must be equipped to a monster to use this effect.`;
   // The Morphtronics: "While in Attack Position:".
@@ -3984,7 +3987,7 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
           const exceptSelf = pick.notSelf || !!(pick.filter && pick.filter.other);
           // A face-up monster's effect can target the monster itself unless it says "other" or
           // "except this card" (Daigusto Phoenix on itself); a Spell or Trap being activated can't.
-          const targetsItself = pick.target && !exceptSelf && zone === 'monsters' && source && /Monster/.test(source.type || '') && !step.cost;
+          const targetsItself = (pick.target || step.sameTarget) && !exceptSelf && zone === 'monsters' && source && /Monster/.test(source.type || '') && !step.cost;
           // A monster's own cost can be paid with the monster itself, unless it says "other"
           // (Swap Frog returns itself to the hand).
           const paysWithItself = step.cost && !exceptSelf && zone === 'monsters' && source && /Monster/.test(source.type || '');
@@ -3996,8 +3999,9 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
       } else {
         const list = board[zone === 'banished' ? 'banishedZone' : zone] || [];
         // The card being used, once: copies share its id, so by its place when that's known.
+        const using = self && !self.uid && self.card ? self.card : self;
         const selfAt = self && self.zone === zone && self.side === side
-          ? (self.index != null && list[self.index] && sameCopy(list[self.index], self) ? self.index : list.findIndex((c) => c && sameCopy(c, self))) : -1;
+          ? (self.index != null && list[self.index] && sameCopy(list[self.index], using) ? self.index : list.findIndex((c) => c && sameCopy(c, using))) : -1;
         list.forEach((card, index) => {
           if (!card || !ok(zone === 'graveyard' ? { ...card, inGrave: true } : card)) return;
           if (index === selfAt) return;
@@ -4928,7 +4932,7 @@ function liveMonsters(mine, theirs) {
 //   downTo: n                 as many as that hand holds over n (Mist Valley Windmaster)
 //   levelMaxLastPlusSelf      its Level is at most that card's plus this card's (Unibird)
 //   levelSumOfLast            its Level is the total of the cards of the steps before (Psychic Feel Zone)
-const PICK_NOW = ['atkBelowLast', 'levelMaxLastPlusSelf', 'levelSumOfLast', 'countEquips', 'copies', 'downTo', 'notNamesOfMine', 'hasEquip', 'notLevelOfLast', 'levelOfMine', 'namedInLast', 'levelHalfOfLast', 'aboveSelf', 'belowSelfNow', 'fillZones', 'listedByLast', 'nameHasLast', 'levelOverLast', 'notNameOfBattled', 'equippedMonsters', 'countMark', 'kindOfLast', 'levelLastPlusSelf', 'defMaxOfSelf', 'nonTunersUsed', 'atkSumOf', 'inColumn', 'sameAtkAsLast', 'notNameOfLast', 'countAt', 'weakerThanBattled', 'levelUpToLast', 'sameLevelAsLast', 'countLast', 'zeroAtkNow', 'atLeastSelf', 'levelUpToCounters', 'levelUpToBattled', 'levelOfBattled', 'levelMaxOfLast', 'notLast', 'belowLast', 'defUpToLastAtk'];
+const PICK_NOW = ['likeLast', 'atkHalfOfLast', 'atkBelowLast', 'levelMaxLastPlusSelf', 'levelSumOfLast', 'countEquips', 'copies', 'downTo', 'notNamesOfMine', 'hasEquip', 'notLevelOfLast', 'levelOfMine', 'namedInLast', 'levelHalfOfLast', 'aboveSelf', 'belowSelfNow', 'fillZones', 'listedByLast', 'nameHasLast', 'levelOverLast', 'notNameOfBattled', 'equippedMonsters', 'countMark', 'kindOfLast', 'levelLastPlusSelf', 'defMaxOfSelf', 'nonTunersUsed', 'atkSumOf', 'inColumn', 'sameAtkAsLast', 'notNameOfLast', 'countAt', 'weakerThanBattled', 'levelUpToLast', 'sameLevelAsLast', 'countLast', 'zeroAtkNow', 'atLeastSelf', 'levelUpToCounters', 'levelUpToBattled', 'levelOfBattled', 'levelMaxOfLast', 'notLast', 'belowLast', 'defUpToLastAtk'];
 function pickNow(step, { mine, theirs, self, lastPicks }) {
   const p = { ...step.pick };
   const extra = {};
@@ -4937,6 +4941,9 @@ function pickNow(step, { mine, theirs, self, lastPicks }) {
     const all = liveMonsters(mine, theirs), own = all.find((m) => m.side === ((self && self.side) || 'mine') && self && self.zone === 'monsters' && m.index === self.index);
     extra.places = own ? all.filter((m) => (p.aboveSelf ? m.atk > own.atk : m.atk < own.atk)).map((m) => `${m.side}:${m.index}`) : [];
   }
+  // Star Light, Star Bright: an ATK or DEF equal to that monster's. Armored Axon Kicker: ATK up to half of that card's.
+  if (p.likeLast) { const all = liveMonsters(mine, theirs).filter((m) => !m.card.set), to = lastPicks[0], it = to && all.find((m) => m.side === to.side && m.index === to.index); extra.places = it ? all.filter((m) => m.atk === it.atk || m.def === it.def).map((m) => `${m.side}:${m.index}`) : []; }
+  if (p.atkHalfOfLast) extra.atkMax = before ? Math.floor((Number(before.atk) || 0) / 2) : -1;
   if (p.countEquips) p.n = [mine, theirs].flatMap((b) => ((b && b.st) || []).map(cardIn)).filter((x) => exists(x) && !x.set && x.equippedTo && self && sameCopy(x.equippedTo, self.card || self)).length;
   if (p.copies) { const g = ((mine && mine.graveyard) || []).filter((x) => x && /Monster/.test(x.type || '')); extra.names = [...new Set(g.map((x) => x.name))].filter((n) => g.filter((x) => x.name === n).length >= p.copies); }
   if (p.downTo) p.n = Math.max(0, (((p.side === 'theirs' ? theirs : mine) || {}).hand || []).filter(Boolean).length - p.downTo);
@@ -5143,6 +5150,10 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   // Venom Burn: the counters on the card chosen before.
   if (step && step.do === 'lp' && step.countersOfLast) step = { ...step, countersOfLast: undefined, amount: step.countersOfLast * (Number(lastPicks[0] && lastPicks[0].card && lastPicks[0].card.counters) || 0) };
   if (step && step.do === 'lp' && step.countersLeft) { const c = self && (self.card || self); step = { ...step, countersLeft: undefined, amount: step.countersLeft * (Number(c && c.left && c.left.counters) || 0) }; }
+  // The Dragon Dwelling in the Deep: the same, for ATK.
+  if (step && step.do === 'stats' && step.countersLeft) { const c = self && (self.card || self); step = { ...step, countersLeft: undefined, atk: step.countersLeft * (Number(c && c.left && c.left.counters) || 0) }; }
+  // Sabatiel: the highest ATK on the field.
+  if (step && step.do === 'stats' && step.equal && step.equal.of === 'highest') step = { ...step, equal: undefined, atk: Math.max(0, ...liveMonsters(mine, theirs).filter((m) => !m.card.set).map((m) => m.atk)), def: 0 };
   // Thestalos the Mega Monarch: only if such a monster was Tributed for this card.
   if (step && step.ifTributed) { const c = self && (cardIn(((mine && mine.m1) || [])[self.index]) || self.card); step = { ...step, ifTributed: undefined, ...(((c && c.tributes) || []).some((t) => Object.entries(step.ifTributed).every(([k, v]) => t[k] === v)) ? {} : { amount: 0 }) }; }
   // Strong Wind Dragon: half the ATK of the Dragon Tributed for it (the strongest).

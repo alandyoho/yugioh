@@ -1919,6 +1919,7 @@ class DraggableDuelingRoomPage extends Component {
                         if (p.differentNames && different(c => c.name) < cards.length) return "The cards you choose must have different names."
                         // Tannhauser Gate: "2 monsters you control of the same Type".
                         if (p.sameRace && different(c => c.race) > 1) return "The monsters you choose must have the same Type."
+                        if (p.differentLevels && different(c => levelOf(c)) < cards.length) return "The monsters you choose must have different Levels."
                         if (p.differentRaces && different(c => c.race) < cards.length) return "The monsters you choose must have different Types."
                         return null
                     }

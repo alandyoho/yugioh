@@ -67,7 +67,7 @@ test('Spiritual Energy Settle Machine is kept by discarding in the End Phase', (
   assert.deepEqual(upkeepOf({ desc: 'Discard 1 card from your hand during each of your End Phases. If you do not, destroy this card.' }), { phase: 'end', costs: [{ kind: 'send', filter: { kind: 'card' } }] });
 });
 
-test('a Chain of 3 links with different names is noted once it resolves', () => {
+test('a Chain of 2 or more links is noted once it resolves, with whether their names differ', () => {
   const link = (name, at, by, more = {}) => ({ by, board: by === 'yugi' ? 'hostBoard' : 'guestBoard', kind: 'trap', name, id: at, zone: 'spelltraps', index: 1, at, turn: 3, ...more });
   const run = (names) => {
     const chain = [link(names[0], 1, 'yugi'), link(names[1], 2, 'joey', { response: names[1] })];
@@ -76,5 +76,6 @@ test('a Chain of 3 links with different names is noted once it resolves', () => 
     return chainResolved(before, after);
   };
   assert.deepEqual([run(['A', 'Seven Tools of the Bandit', 'Solemn Judgment']).distinct, run(['Solemn Judgment', 'Seven Tools of the Bandit', 'Solemn Judgment']).distinct], [true, false]);
-  assert.equal(run(['A', 'B', 'Solemn Judgment', 'short']), null);
+  assert.equal(run(['A', 'B', 'Solemn Judgment']).n, 3);
+  assert.equal(run(['A', 'B', 'Solemn Judgment', 'short']).n, 2);
 });
