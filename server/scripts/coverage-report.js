@@ -28,7 +28,7 @@ import { fieldRulesOf, fieldRuleText } from '../shared/field-rules.js';
 import { revivalOf, revivalText } from '../shared/revivals.js';
 import { takesControlWhenEquipped } from '../shared/control-equips.js';
 import { countdownOf } from '../shared/countdowns.js';
-import { ELEMENT_KEEPS, rulesOf, tributeBlock, BEFORE_DAMAGE, SAFE_FROM } from '../shared/restrictions.js';
+import { ELEMENT_KEEPS, rulesOf, tributeBlock, BEFORE_DAMAGE, SAFE_FROM, tributeRule } from '../shared/restrictions.js';
 import { SELF_EQUIP, EQUAL_TO_EQUIPPED, HALF_OF_EQUIPPED, GAINS_WHILE_EQUIPPED } from '../shared/stats.js';
 import { turnLocksOf, NAME_LOCK } from '../shared/turn-locks.js';
 import fs from 'node:fs';
@@ -406,7 +406,12 @@ export function coverageOf(card) {
     if (/^\(If attacked, this effect resolves after damage calculation\.?\)$/i.test(s) || /^If this card is used as Synchro Material, all other Synchro Materials must be "[^"]+" monsters\.?$/i.test(s) || /^This card can only be used to equip [A-Z][a-z-]+ monsters\.?$/i.test(s) || /^If this is the only card in your hand, you can Normal Summon it without Tributing\.?$/i.test(s)) return true;
     // Destiny HERO - Doom Lord: the banished monster's return (a 'later' step).
     if (/^The banished monster returns to the opponent's side of the field, in the same battle position, during your 2nd Standby Phase/i.test(s) && actions.effects.some((e) => e.steps.some((st) => st.do === 'later'))) return true;
-    // Read in src/utils/tribute.js.
+    // Read in src/utils/position.js, src/utils/tribute.js and restrictions.js tributeRule. (A duel is won at 0 LP
+    // anyway, and the app has no Matches, so "wins the Match" asks for nothing more.)
+    if (/^While this card is face-up on the field, it cannot change its battle position\.?$/i.test(s)) return true;
+    if (tributeRule(card) && /^(?:This card must be Tribute Summoned by|To Tribute Summon this card, you must Tribute|If you Tribute Summon this card, the Tribute must be|This card can only be Normal Summoned by Tributing 1) /.test(s)) return true;
+    if (/^If this card attacks your opponent(?:'s Life Points)? directly and (?:makes them 0|reduces their Life Points to 0), (?:the controller of this card wins|you win) the Match\.?$/i.test(s)) return true;
+    if (/^If (?:you control a face-up (?:[A-Z][A-Za-z ]*?(?:-Type)? monster|"[^"]+")|your opponent controls a card and you control no cards), you can Normal Summon this card without Tributing\.?$/.test(s)) return true;
     if (/^If (?:your opponent controls \d+ or more|you control no) monsters, you can Normal Summon this card without Tributing\.?$/i.test(s) || /^You can (?:Tribute|Normal) Summon this (?:card|monster)(?: in (?:face-up )?Attack Position)? by Tributing 1 (?:"[^"]+"|Tribute Summoned|[A-Z][a-z]+(?:-Type)? "[^"]+") monster\.?$/i.test(s) || /^If you're Tributing an? "[^"]+" monster or "[^"]+", this card can be Normal Summoned with 1 Tribute\.?$/i.test(s)
       || /^(?:When Tribute Summoning|If you Tribute Summon) an? [A-Z]+ (?:Normal )?[Mm]onster, you can treat this 1 monster as 2 Tributes\.?$/i.test(s)) return true;
     // One Union Monster per monster: the equip step only offers monsters without one.
