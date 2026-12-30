@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { parseActions } from '../shared/card-actions.js';
 import { vassalHit } from '../shared/restrictions.js';
 import { applyRoomRules } from '../src/rules.js';
-import { withCount, candidates } from '../shared/card-actions.js';
+import { withCount, candidates, boardNeedsProblem } from '../shared/card-actions.js';
 import { findTriggers } from '../shared/triggers.js';
 import fs from 'node:fs';
 let id = 66950;
@@ -90,4 +90,16 @@ test('Darkfall: 2 or more Summoned at once, then their names in the hand and Dec
   assert.deepEqual([hits(m()), hits(m(), m())], [0, 1]);
   const s = see(steps('Darkfall')[1], board(), board(), [{ card: m() }, { card: m() }]);
   assert.deepEqual(s.step.pick.filter.names, ['(none)', 'Kuriboh', 'Kuriboh']);
+});
+
+test('"on the field" conditions look at both sides, and "face-down" ones only at Set monsters', () => {
+  const fiend = card('Fiend', { race: 'Fiend' }), none = { boardNeeds: [{ side: 'either', none: true, filter: { kind: 'monster', faceUp: true, race: 'Fiend' } }] }, one = { boardNeeds: [{ side: 'either', min: 1, filter: { kind: 'monster', race: 'Fiend' } }] };
+  const holds = (e, a, b, c) => boardNeedsProblem(e, a, b, c) === null;
+  assert.deepEqual([holds(none, board({ m: [fiend] }), board()), holds(none, board(), board({ m: [fiend] })), holds(none, board(), board())], [false, false, true]);
+  assert.deepEqual([holds(one, board({ m: [fiend] }), board()), holds(one, board(), board({ m: [fiend] })), holds(one, board(), board())], [true, true, false]);
+  const other = { boardNeeds: [{ ...none.boardNeeds[0], other: true }] };
+  assert.ok(holds(other, board({ m: [fiend] }), board(), fiend));
+  assert.ok(!holds(other, board({ m: [fiend, { ...fiend, uid: 'second' }] }), board(), fiend));
+  const b = read('Battle of the Elements'), up = [card('A'), card('B')];
+  assert.deepEqual([holds(b, board({ m: up }), board()), holds(b, board({ m: [...up, card('C', { set: true })] }), board()), holds(b, board({ m: up }), board({ m: [card('D', { set: true })] }))], [true, false, false]);
 });
