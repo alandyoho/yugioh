@@ -126,6 +126,7 @@ const COVERS = {
   'Metalsilver Armor': [/^As long as you control the monster equipped with this card, your opponent cannot use the effect/i],
   'Infernity Beast': [/^If this card attacks while you have no cards in your hand, your opponent cannot activate any Spell or Trap/i],
   'Vylon Filament': [/^If the equipped monster attacks, your opponent cannot activate any Spell\/Trap Cards until the end/i],
+  'Dragunity Pilum': [/^While this card is equipped to a monster, that monster can attack your opponent directly/i, /^When you do, Battle Damage inflicted to your opponent (?:\(by the equipped monster\) )?is halved/i],
   'Infernity Archer': [/^If you have no cards in your hand, this card can attack your opponent directly/i],
   'Darklord Edeh Arae': [/^If this card is Special Summoned from the (?:Graveyard|GY), it gains this effect/i],
   'Photon Circle': [/^Any Battle Damage you take from battles involving this card is halved/i],
@@ -402,6 +403,9 @@ export function simpleAttackProblems(attacker, { mine, theirs, target, attackerI
   return out;
 }
 
+// Dragunity Pilum, equipped to this monster: it can attack directly, for half the damage.
+const pilum = (card, own) => rowOf(own, 'st').some((c) => here(c) && !c.set && !c.negated && c.name === 'Dragunity Pilum' && c.equippedTo && sameCopy(c.equippedTo, card));
+
 export function simpleDirect(attacker, { own, other } = {}) {
   if (!attacker || !other) return false;
   const foes = monstersOf(other);
@@ -409,6 +413,7 @@ export function simpleDirect(attacker, { own, other } = {}) {
   if (up(attacker) && attacker.name === 'Elemental HERO Mariner' && rowOf(own, 'st').some((c, i) => i >= 1 && i <= 5 && here(c) && c.set)) return true;
   if (up(attacker) && ['Black Tyranno', 'Rocket Jumper'].includes(attacker.name)) return foes.length > 0 && foes.every((c) => c.set || c.defensePosition) && !rowOf(other, 'st').some(here);
   if (up(attacker) && attacker.name === 'Dewdark of the Ice Barrier' && monstersOf(own).filter((c) => !c.set).every((c) => levelOf(c) > 0 && levelOf(c) <= 2)) return true;
+  if (up(attacker) && pilum(attacker, own)) return true;
   if (up(attacker) && attacker.name === 'Infernity Archer' && !((own && own.hand) || []).filter(Boolean).length) return true;
   if (up(attacker) && attacker.name === 'Cyber Tutu' && foes.length > 0 && foes.every((c) => !c.set && atkOf(c) > atkOf(attacker))) return true;
   if (up(attacker) && attacker.name === 'Shadowslayer' && foes.length > 0 && foes.every((c) => c.set || c.defensePosition)) return true;
@@ -445,6 +450,8 @@ export function simpleBattle(result, attacker, target, { attackerBoard = null, d
   if (target && target.race === 'Rock' && (target.set || target.defensePosition) && result.damageToAttacker > 0 && [attackerBoard, defenderBoard].some((b) => upOf(b).some((c) => c.name === 'Canyon'))) {
     result = { ...result, damageToAttacker: result.damageToAttacker * 2, notes: [...(result.notes || []), 'Canyon: the battle damage is doubled.'] };
   }
+  // Dragunity Pilum: a direct attack past the opponent's monsters deals half.
+  if (!target && attacker && pilum(attacker, attackerBoard) && result.damageToDefender > 0) result = { ...result, damageToDefender: Math.floor(result.damageToDefender / 2), notes: [...(result.notes || []), 'Dragunity Pilum: the battle damage is halved.'] };
   // Ritual Cage: none to its controller from battles with their Ritual Monsters.
   for (const [c, b, key] of [[attacker, attackerBoard, 'damageToAttacker'], [target, defenderBoard, 'damageToDefender']]) {
     if (here(c) && isMonster(c) && /ritual/i.test(`${c.frameType || ''} ${c.type || ''}`) && result[key] && upOf(b).some((s) => s.name === 'Ritual Cage')) result = { ...result, [key]: 0, notes: [...(result.notes || []), 'Ritual Cage: no battle damage.'] };
