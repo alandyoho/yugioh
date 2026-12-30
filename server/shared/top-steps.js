@@ -47,7 +47,7 @@ export function applyTopStep({ boards, step, picks = [], me, opponent, turn, sel
       const here = row && cardIn(boards[p.side][row][p.index]);
       if (!exists(here) || (p.card && p.card.id != null && !sameCopy(here, p.card))) continue;
       const set = {};
-      for (const [k, v] of Object.entries(step.set)) set[k] = v === 'turn' ? turn || true : v === 'more' ? (Number(here[k]) || 0) + 1 : v === 'untilStandby' ? { turn: turn || true, who: me, phase: 'standby' } : v === 'self' ? (self ? copyKey(self.card || self) : null) : v === 'moved' ? step.movedBefore || 0 : v && typeof v === 'object' && v.plus != null ? (turn || 0) + v.plus : v;
+      for (const [k, v] of Object.entries(step.set)) set[k] = v === 'flip' ? (here[k] === 'heads' ? 'tails' : 'heads') : v === 'turn' ? turn || true : v === 'more' ? (Number(here[k]) || 0) + 1 : v === 'untilStandby' ? { turn: turn || true, who: me, phase: 'standby' } : v === 'self' ? (self ? copyKey(self.card || self) : null) : v === 'moved' ? step.movedBefore || 0 : v && typeof v === 'object' && v.plus != null ? (turn || 0) + v.plus : v;
       boards[p.side][row][p.index] = { ...here, ...set };
       result.moved++;
     }

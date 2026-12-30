@@ -2128,6 +2128,12 @@ export function turnNeedsProblem(effect, duel, me, card) {
   if (n.selfNormal && !(ns && ns.by === me && card && (sameCopy(ns, card) || ns.name === card.name))) return "This effect needs this card to have been Normal Summoned this turn.";
   if (n.noNormal && (did.normal || (ns && ns.by === me))) return "You've already Normal Summoned or Set this turn.";
   if (n.noSpecial && (did.specials || []).length) return "You've already Special Summoned this turn.";
+  // Trifortressops: "if your opponent Summoned 3 or more monsters this turn".
+  if (n.theirSummons) {
+    const d = (duel.did && duel.did.turn === duel.turn && Object.entries(duel.did).find(([k, v]) => k !== 'turn' && k !== me && v && typeof v === 'object')) || [null, {}];
+    const have = (d[1].specials || []).length + (Number(d[1].flips) || 0) + (ns && ns.by !== me && ns.name ? 1 : 0);
+    if (have < n.theirSummons) return `Your opponent must have Summoned ${n.theirSummons} or more monsters this turn (they have Summoned ${have}).`;
+  }
   if (n.didNormal && !(ns && ns.by === me && ns.name)) return 'You must have Normal Summoned a monster this turn to use this effect.';
   if (n.selfDefense && card && !card.defensePosition) return 'This effect needs this card to be in Defense Position.';
   if (n.selfAttack && card && card.defensePosition) return 'This effect needs this card to be in Attack Position.';
@@ -4106,7 +4112,7 @@ const UNTIMED_IF = /^If (?:this card is in your (?:hand|GY|Graveyard|Spell & Tra
 // Field Barrier face-up and not negated on either field.
 export const FIELD_BARRIER = /^Field Spell Cards on the field cannot be destroyed\.?$/i;
 const FIELD_BARRIER_UP = (boards) => ['mine', 'theirs'].some((side) => ((boards[side] && boards[side].st) || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && /(?:^|\.\s+)Field Spell Cards on the field cannot be destroyed\./.test(c.desc || '')));
-export const FIELD_ONLY = ['handLevel', 'effectProof', 'necroGuard', 'watchedBy', 'watchedTurn', 'attackProof', 'quietBattle', 'kindTurn', 'cannotAttack', 'coilBy', 'coilTimes', 'supplyBy', 'overdoomBy', 'pierceTurn', 'harmlessTurn', 'halfBattleTurn', 'noSynchroTurn', 'noUseTurn', 'harmless', 'controlUntilMine', 'ritualWith', 'levelByTuner', 'moreAttacks', 'stoppedBy', 'stoppedByGrave', 'cannotTribute', 'scoutedTurn', 'noPosition', 'geminiBy', 'counterOf', 'timesUsed', 'levelMine', 'tunerNow', 'dragonTurn', 'sweeps', 'arcana', 'queenBy', 'stay', 'arrived', 'harpieUntil', 'handUsed', 'answered', 'keyedBy', 'giantUsed', 'saves', 'nagaTurn', 'twiceNow', 'untargetableByAll', 'snakeTurns', 'huntedRace', 'dispelledBy', 'kindNow', 'shieldedBy', 'battledTurn', 'mustAttackTurn', 'mustAttackId', 'mustAttackBy', 'cocoonTurns', 'germTurns', 'drakTurns', 'equipCount', 'fifthCounter', 'shifted', 'xingBy', 'twiceEachBattle', 'flipSilenced', 'tiedTo', 'heldBy', 'attackedTurn', 'mirageDrew', 'orichalcosTurn', 'byOwnEffect', 'summonedBy', 'summonedFrom', 'tributes', 'nitroUsed', 'steamCloak', 'attackMonstersOnly', 'destroyDamage', 'tachyonTurn', 'mirrorWalls', 'castleStandbys', 'byBlackGarden', 'paidLp', 'magicHat', 'statChoice', 'doubleAttackTurn', 'cowboyTurn', 'nitroTurn', 'protectedOnce', 'soulExchange', 'crystal', 'armoryArm', 'gainedUntil', 'savedTurn', 'guardTurn', 'counterLoanTurn', 'battleProof', 'untargetableTurn', 'declared', 'left', 'noDirectTurn', 'gainedBattle', 'gainedPhase', 'ritualBy', 'ritualTributes', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
+export const FIELD_ONLY = ['wards', 'fadesDef', 'bujinTurn', 'emptyHandTurn', 'handLevel', 'effectProof', 'necroGuard', 'watchedBy', 'watchedTurn', 'attackProof', 'quietBattle', 'kindTurn', 'cannotAttack', 'coilBy', 'coilTimes', 'supplyBy', 'overdoomBy', 'pierceTurn', 'harmlessTurn', 'halfBattleTurn', 'noSynchroTurn', 'noUseTurn', 'harmless', 'controlUntilMine', 'ritualWith', 'levelByTuner', 'moreAttacks', 'stoppedBy', 'stoppedByGrave', 'cannotTribute', 'scoutedTurn', 'noPosition', 'geminiBy', 'counterOf', 'timesUsed', 'levelMine', 'tunerNow', 'dragonTurn', 'sweeps', 'arcana', 'queenBy', 'stay', 'arrived', 'harpieUntil', 'handUsed', 'answered', 'keyedBy', 'giantUsed', 'saves', 'nagaTurn', 'twiceNow', 'untargetableByAll', 'snakeTurns', 'huntedRace', 'dispelledBy', 'kindNow', 'shieldedBy', 'battledTurn', 'mustAttackTurn', 'mustAttackId', 'mustAttackBy', 'cocoonTurns', 'germTurns', 'drakTurns', 'equipCount', 'fifthCounter', 'shifted', 'xingBy', 'twiceEachBattle', 'flipSilenced', 'tiedTo', 'heldBy', 'attackedTurn', 'mirageDrew', 'orichalcosTurn', 'byOwnEffect', 'summonedBy', 'summonedFrom', 'tributes', 'nitroUsed', 'steamCloak', 'attackMonstersOnly', 'destroyDamage', 'tachyonTurn', 'mirrorWalls', 'castleStandbys', 'byBlackGarden', 'paidLp', 'magicHat', 'statChoice', 'doubleAttackTurn', 'cowboyTurn', 'nitroTurn', 'protectedOnce', 'soulExchange', 'crystal', 'armoryArm', 'gainedUntil', 'savedTurn', 'guardTurn', 'counterLoanTurn', 'battleProof', 'untargetableTurn', 'declared', 'left', 'noDirectTurn', 'gainedBattle', 'gainedPhase', 'ritualBy', 'ritualTributes', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
 // A monster whose Type or Attribute an effect changed (DNA Surgery): its printed one again.
 export const printedKind = (card) => {
   if (!card || !card.kindWas) return card;
@@ -4704,7 +4710,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       // (card.unaffectedTurn, read by isUnaffected in restrictions.js).
       if (step.do === 'unaffected') {
         if (here.set) continue;
-        row[p.index] = { ...here, unaffectedTurn: { turn: turn || true, kinds: step.kinds, except: self && self.card ? self.card.id : null } };
+        row[p.index] = { ...here, unaffectedTurn: { turn: step.stays ? true : turn || true, kinds: step.kinds, except: self && self.card ? self.card.id : null } };
         result.moved++;
         continue;
       }
@@ -4923,6 +4929,7 @@ function liveMonsters(mine, theirs) {
 //   kindOfLast                the Type and Attribute of the card before (Transmodify)
 //   levelLastPlusSelf         its Level is that card's plus this card's (Blackwing - Vayu)
 //   defMaxOfSelf              DEF up to this card's current ATK (Throwstone Unit)
+//   ritualUsed                as many as the monsters used for this card's Ritual Summon
 //   nonTunersUsed             as many as the non-Tuners used for this card's Synchro Summon (Junk Destroyer)
 //   atkSumOf: name            ATK up to the combined ATK of the monsters with that name
 //   inColumn                  your opponent's cards in this card's column
@@ -4932,7 +4939,7 @@ function liveMonsters(mine, theirs) {
 //   downTo: n                 as many as that hand holds over n (Mist Valley Windmaster)
 //   levelMaxLastPlusSelf      its Level is at most that card's plus this card's (Unibird)
 //   levelSumOfLast            its Level is the total of the cards of the steps before (Psychic Feel Zone)
-const PICK_NOW = ['likeLast', 'atkHalfOfLast', 'atkBelowLast', 'levelMaxLastPlusSelf', 'levelSumOfLast', 'countEquips', 'copies', 'downTo', 'notNamesOfMine', 'hasEquip', 'notLevelOfLast', 'levelOfMine', 'namedInLast', 'levelHalfOfLast', 'aboveSelf', 'belowSelfNow', 'fillZones', 'listedByLast', 'nameHasLast', 'levelOverLast', 'notNameOfBattled', 'equippedMonsters', 'countMark', 'kindOfLast', 'levelLastPlusSelf', 'defMaxOfSelf', 'nonTunersUsed', 'atkSumOf', 'inColumn', 'sameAtkAsLast', 'notNameOfLast', 'countAt', 'weakerThanBattled', 'levelUpToLast', 'sameLevelAsLast', 'countLast', 'zeroAtkNow', 'atLeastSelf', 'levelUpToCounters', 'levelUpToBattled', 'levelOfBattled', 'levelMaxOfLast', 'notLast', 'belowLast', 'defUpToLastAtk'];
+const PICK_NOW = ['ritualUsed', 'likeLast', 'atkHalfOfLast', 'atkBelowLast', 'levelMaxLastPlusSelf', 'levelSumOfLast', 'countEquips', 'copies', 'downTo', 'notNamesOfMine', 'hasEquip', 'notLevelOfLast', 'levelOfMine', 'namedInLast', 'levelHalfOfLast', 'aboveSelf', 'belowSelfNow', 'fillZones', 'listedByLast', 'nameHasLast', 'levelOverLast', 'notNameOfBattled', 'equippedMonsters', 'countMark', 'kindOfLast', 'levelLastPlusSelf', 'defMaxOfSelf', 'nonTunersUsed', 'atkSumOf', 'inColumn', 'sameAtkAsLast', 'notNameOfLast', 'countAt', 'weakerThanBattled', 'levelUpToLast', 'sameLevelAsLast', 'countLast', 'zeroAtkNow', 'atLeastSelf', 'levelUpToCounters', 'levelUpToBattled', 'levelOfBattled', 'levelMaxOfLast', 'notLast', 'belowLast', 'defUpToLastAtk'];
 function pickNow(step, { mine, theirs, self, lastPicks }) {
   const p = { ...step.pick };
   const extra = {};
@@ -5013,6 +5020,8 @@ function pickNow(step, { mine, theirs, self, lastPicks }) {
   // Verdant Sanctuary: the same Level as the monster this is about.
   if (p.levelOfBattled) { const b = self && self.battled, row = b && (b.side === 'theirs' ? theirs : mine); const c = row && (b.zone === 'graveyard' ? (row.graveyard || []).find((x) => x && sameCopy(x, b)) : cardIn((row.m1 || [])[b.index])); extra.level = c ? levelOf(c) || -1 : -1; }
   if (p.levelUpToBattled) { const b = self && self.battled, row = b && (b.side === 'theirs' ? theirs : mine); const c = row && (b.zone === 'graveyard' ? (row.graveyard || []).find((x) => x && sameCopy(x, b)) : cardIn((row.m1 || [])[b.index])); extra.levelMin = 1; extra.levelMax = c ? levelOf(c) || -1 : -1; }
+  // Divine Grace - Northwemko: the monsters used for its Ritual Summon.
+  if (p.ritualUsed) { const c = self && cardIn(((mine && mine.m1) || [])[self.index]); p.n = Math.max(1, ((c && c.ritualTributes) || []).length); }
   if (p.nonTunersUsed) { const c = self && cardIn(((mine && mine.m1) || [])[self.index]); p.n = Math.max(1, ((c && c.materialsUsed) || []).length - 1); }
   if (p.countMark) p.n = Number(self && (self.card || self)[p.countMark]) || 0;
   for (const k of PICK_NOW) delete p[k];

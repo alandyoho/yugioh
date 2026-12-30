@@ -5465,6 +5465,7 @@ class DraggableDuelingRoomPage extends Component {
         const { duel, thisBoard } = this.state
         const temple = (this.state[thisBoard].st || []).some(c => c && c.exists && !c.set && c.name === "Temple of the Kings")
             // Dimension Slice: the turn it was Set too, after an Xyz Summon to your side.
+            || (card.name === "Assault Mode Activate" && (this.state[thisBoard].m1 || []).some(c => c && c.exists && !c.set && !c.negated && c.name === "Night Wing Sorceress"))
             || (card.name === "Dimension Slice" && (this.state[thisBoard].m1 || []).some(c => c && c.exists && !c.set && c.specialSummoned && c.summonedTurn === duel.turn && (c.xyzMaterials || []).length > 0))
         const problem = [activationTimingProblem(card, { from, duel, me: this.props.user.username, temple }), ...lockProblems(this.roomNow(), this.props.user.username, { kind: "activate", card, from })].filter(Boolean).join(" ")
         if (!problem) return resolve(true)

@@ -619,6 +619,8 @@ export function applyEndPhaseRule(previous, next) {
         if (card.negated) return;
         // Neo Space: the Neos Fusions stay.
         if (kind === 'extraDeck' && ['hostBoard', 'guestBoard'].some((b) => { const f = cardIn(((out[b] || {}).st || [])[6]); return f && f.exists && !f.set && !f.negated && f.name === 'Neo Space'; })) return;
+        // Instant Neo Space: so does the one it's equipped to.
+        if (kind === 'extraDeck' && ['hostBoard', 'guestBoard'].some((b) => ((out[b] || {}).st || []).map(cardIn).some((s) => s && s.exists && !s.set && !s.negated && s.name === 'Instant Neo Space' && s.equippedTo && isIt(card, s.equippedTo.uid || s.equippedTo.id)))) return;
         if (kind === 'graveyardIfSpecial' && card.specialSummoned) {
           setZone(board, i, emptyZone());
           const materials = (card.xyzMaterials || []).map((m) => ({ ...strip(m), exists: false, set: false, defensePosition: false }));
@@ -879,6 +881,12 @@ export function applyDependsRule(previous, next) {
     if (paT && paT.attackerId != null && !paT.lockTraps) {
       const attacker = BOARDS.map((b) => ((out[b] && out[b].m1) || []).map(cardIn).find((c) => isIt(c, paT.attackerUid || paT.attackerId))).find(Boolean);
       if (isFaceUp(attacker) && /synchro/i.test(attacker.type || '') && (attacker.materialsUsed || []).some((m) => m && m.name === 'Torapart')) out = { ...out, duel: { ...out.duel, pendingAttack: { ...paT, lockTraps: true } } };
+    }
+    // Dust Storm of Gusto: nothing can answer the attacks of "Gusto" monsters this turn.
+    const paG = out.duel.pendingAttack;
+    if (paG && paG.attackerId != null && !paG.lockAllFor && (out.duel.locks || []).some((l) => l && l.kind === 'quietGusto' && l.turn === out.duel.turn && l.by === paG.by)) {
+      const attacker = BOARDS.map((b) => ((out[b] && out[b].m1) || []).map(cardIn).find((c) => isIt(c, paG.attackerUid || paG.attackerId))).find(Boolean);
+      if (isFaceUp(attacker) && String(attacker.name).includes('Gusto')) out = { ...out, duel: { ...out.duel, pendingAttack: { ...paG, lockAllFor: paG.by === out.host ? out.opponent : out.host, lockAllBy: 'Dust Storm of Gusto' } } };
     }
     const pa3 = out.duel.pendingAttack;
     if (pa3 && pa3.attackerId != null && !pa3.lockAllFor) {
