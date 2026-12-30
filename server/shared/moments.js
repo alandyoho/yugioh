@@ -411,7 +411,7 @@ const OTHERS = [
   // Evilswarm Coppelia: it was on your field, and their battle or their change took it off.
   [/^this card leaves the field because of your opponent's card$/i, (m, x) => { const l = x.f.left.find((y) => y.field && y.field.s === 'mine' && y.field.row === 'm1' && sameCopy(y.card, x.card)), w = l && l.card.left; return w && (w.battle || (w.by && w.by !== x.f.me)) ? goneAbout(l) : null; }],
   [/^a face-up (.*?)monster you control leaves the field$/i, (m, x) => { const f = filterOf(m[1]); const l = f && x.f.left.find((y) => lostMonster(y) && y.side === 'mine' && !y.field.c.set && fits({ ...y.field.c }, f)); return l ? goneAbout(l) : null; }],
-  [/^a face-up (.*?)monster you control (?:is|was) (?:banished|removed from play)$/i, (m, x) => { const f = filterOf(m[1]); const l = f && x.f.left.find((y) => lostMonster(y) && y.zone === 'banished' && y.field.s === 'mine' && !y.field.c.set && fits(y.card, f)); return l ? goneAbout(l) : null; }],
+  [/^a face-up (.*?)monster (you control|on the field) (?:is|was) (?:banished|removed from play)$/i, (m, x) => { const f = filterOf(m[1]); const l = f && x.f.left.find((y) => lostMonster(y) && y.zone === 'banished' && (y.field.s === 'mine' || /on the field/i.test(m[2])) && !y.field.c.set && fits(y.card, f)); return l ? goneAbout(l) : null; }],
   [/^exactly 1 monster you control is destroyed and sent to the (?:GY|Graveyard) by an opponent's card effect$/i, (m, x) => { const l = x.f.left.filter((y) => lostMonster(y) && y.destroyed && y.field.s === 'mine' && y.zone === 'graveyard'); return l.length === 1 && l[0].byOpponent && !l[0].battle ? goneAbout(l[0]) : null; }],
   // Paralyzing Chain.
   [/^a card is sent from your opponent's Deck to the (?:GY|Graveyard) by a card effect$/i, (m, x) => (x.f.left.some((y) => y.side === 'theirs' && y.zone === 'graveyard' && y.fromDeck) ? true : null)],
@@ -491,6 +491,8 @@ const OTHERS = [
   }],
   [/^your opponent gains Life Points$/i, (m, x) => (x.f.lp.theirs > 0 ? true : null)],
   [/^you take damage$/i, (m, x) => (x.f.lp.mine < 0 && (x.f.finished || x.f.duel.turnPlayer !== x.f.me) ? { damage: -x.f.lp.mine } : null)],
+  // Heartfelt Appeal.
+  [/^you take battle damage from your opponent's direct attack$/i, (m, x) => { const a = x.f.finished; return a && !a.mine && a.direct && !x.f.stopped && x.f.lp.mine < 0 ? true : null; }],
   // R-Genex Accelerator.
   [/^a "([^"]+)" monster is added from your Deck to your hand$/i, (m, x) => { const s = x.f.added.filter((a) => a.side === 'mine' && a.card.addedFrom && a.card.addedFrom.zone === 'deck' && a.card.addedFrom.turn === x.f.turn && matchesFilter(a.card, { kind: 'monster', named: m[1] })); return s.length ? { cards: s.map((a) => copyKey(a.card)) } : null; }],
   // Batch 70: Intercept, Fabled Dyf, Cracking, Dimensional Inversion, Puzzle Reborn, Return, Attack Pheromones, Puppet King.

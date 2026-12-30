@@ -2095,7 +2095,12 @@ export function turnNeedsOf(sentence) {
   const found = TURN_NEEDS.filter(([re]) => re.test(head)).map(([, v]) => v);
   return found.length ? Object.assign({}, ...found) : null;
 }
+// Breakthrough Skill, Skill Successor, Mischief of the Yokai: its Graveyard effect waits a turn.
+const NOT_SENT_TURN = /(?:except|cannot be activated|not)[^.]{0,40} the turn this card (?:was|is) sent (?:there|to the (?:GY|Graveyard))/i;
+const sentThisTurn = (effect, duel, card) => !!(effect && duel && duel.turn && card && (effect.from || []).includes('graveyard') && !effect.trigger && !effect.whenText
+  && card.left && card.left.to === 'graveyard' && card.left.turn === duel.turn && NOT_SENT_TURN.test(card.desc || ''));
 export function turnNeedsProblem(effect, duel, me, card) {
+  if (sentThisTurn(effect, duel, card)) return "This effect can't be used the turn this card was sent to the graveyard.";
   const n = effect && effect.turnNeeds;
   if (!n || !duel || !duel.turn) return null;
   const ns = duel.normalSummon && duel.normalSummon.turn === duel.turn ? duel.normalSummon : null;
