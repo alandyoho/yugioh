@@ -81,7 +81,7 @@ const MAY_USE_THREE = /You can Tribute 3 monsters to Tribute Summon/i
 const trapActivatesFromHand = (card, board) => /activate this card from your hand/i.test((card && card.desc) || "") && handTrapCondition(card, board)
 import { isXyzMonster, xyzRequirement, xyzRequirementFor, countText, materialProblem, asMaterials } from './utils/xyz';
 import { tributesNeeded, canSkipTributes, asTributed, noTributeAtk, noTributeDef, noAttackWhenSummonedFromHand, tributeWorth, necroshadeIndex, handTrapCondition } from './utils/tribute';
-import { isRitualMonster, isRitualSpell, spellFits, findRitualSpell, ritualRequirement, ritualProblems, levelSum, requirementWords, ritualFromDeck } from './utils/ritual';
+import { isRitualMonster, isRitualSpell, spellFits, findRitualSpell, ritualRequirement, ritualProblems, ritualPay, levelSum, requirementWords, ritualFromDeck } from './utils/ritual';
 import { positionProblems, nextPosition, changeName } from './utils/position';
 import { isSynchroMonster, isTuner, synchroRequirement, synchroMaterialProblem, synchroProblems, levelTotal, requirementText, synchroSets } from './utils/synchro';
 import { colors, radius } from './ui/theme';
@@ -1054,12 +1054,15 @@ class DraggableDuelingRoomPage extends Component {
                         const r = await this.deckOp("take", { pile: "mainDeck", id: c.id, uid: c.uid })
                         if (!r.card) continue
                         const to = sent && sent.includes(i) ? step.to : keep && keep.index === i ? "hand" : step.rest
-                        if (to === "bottom") { await this.deckOp("put", { pile: "mainDeck", card: r.card, position: "bottom" }); continue }
-                        now = applyStep({ mine: { ...now, hand: now.hand }, theirs, step: { do: "move", pick: { from: ["deck"], side: "mine", filter: {}, n: 1 }, to }, picks: [{ key: `top:${i}`, card: r.card, side: "mine", zone: "taken", index: i }], me, opponent: them, turn: this.state.duel && this.state.duel.turn, self }).mine
+                        // Enchanting Fitting Room: Special Summoned, while there is a free zone.
+                        const room = to !== "field" || [1, 2, 3, 4, 5].some(z => vacant((now.m1 || [])[z]))
+                        if (to === "bottom" || !room) { await this.deckOp("put", { pile: "mainDeck", card: r.card, position: "bottom" }); continue }
+                        const position = to === "field" ? (await this.askPosition(c.name)) || "attack" : null
+                        now = applyStep({ mine: { ...now, hand: now.hand }, theirs, step: { do: "move", pick: { from: ["deck"], side: "mine", filter: {}, n: 1 }, to, ...(position ? { position } : {}) }, picks: [{ key: `top:${i}`, card: r.card, side: "mine", zone: "taken", index: i }], me, opponent: them, turn: this.state.duel && this.state.duel.turn, self }).mine
                     }
                     await this.writeBoards(now, theirs, { mine, theirs })
                     mine = now
-                    done.push(`Excavate ${top.map(c => c.name).join(", ")}${keep ? `; add ${keep.card.name} to your hand` : ""}${sent && sent.length ? `; ${sent.map(i => top[i].name).join(", ")} to ${step.to === "hand" ? "your hand" : "the graveyard"}` : ""}`)
+                    done.push(`Excavate ${top.map(c => c.name).join(", ")}${keep ? `; add ${keep.card.name} to your hand` : ""}${sent && sent.length ? `; ${sent.map(i => top[i].name).join(", ")} to ${step.to === "hand" ? "your hand" : step.to === "field" ? "the field" : "the graveyard"}` : ""}`)
                     continue
                 }
                 // Dark Tinker: "look at the top card of your Deck, then return it to the top or the bottom".
@@ -1634,6 +1637,7 @@ class DraggableDuelingRoomPage extends Component {
                     // Gatling Dragon, Blind Destruction: the heads or the face are the next step's count.
                     lastMoved = toss.count
                     if (toss.roll) lastRoll = toss.roll
+                    if (toss.faces != null) lastRoll = toss.faces
                     if (!toss.ok && !step.wrong) break
                     continue
                 }
@@ -1745,7 +1749,7 @@ class DraggableDuelingRoomPage extends Component {
                 }
                 if (step.do === "bonusNormal") {
                     const duelNow = this.state.duel
-                    if (duelNow) await this.updateDuel({ "duel.bonusNormal": { user: me, turn: duelNow.turn, name: step.name, ...(step.except ? { except: step.except } : {}), ...(step.attribute ? { attribute: step.attribute } : {}), ...(step.race ? { race: step.race } : {}), ...(step.level ? { level: step.level } : {}), times: (step.times || 1) + (step.many && duelNow.bonusNormal && duelNow.bonusNormal.turn === duelNow.turn && duelNow.bonusNormal.user === me ? duelNow.bonusNormal.times || 1 : 0) } })
+                    if (duelNow) await this.updateDuel({ "duel.bonusNormal": { user: me, turn: duelNow.turn, name: step.name, ...(step.except ? { except: step.except } : {}), ...(step.attribute ? { attribute: step.attribute } : {}), ...(step.race ? { race: step.race } : {}), ...(step.level ? { level: step.level } : {}), ...(step.normal ? { normal: true } : {}), times: (step.times || 1) + (step.many && duelNow.bonusNormal && duelNow.bonusNormal.turn === duelNow.turn && duelNow.bonusNormal.user === me ? duelNow.bonusNormal.times || 1 : 0) } })
                     done.push(describeStep(step))
                     continue
                 }
@@ -2743,6 +2747,8 @@ class DraggableDuelingRoomPage extends Component {
             await finish({ [`${thisBoard}.m1`]: m1, [`${thisBoard}.graveyard`]: (board().graveyard || []).filter((_, i) => i !== choice.index) }, `Special Summon ${card.name}`)
             return true
         }
+        // Mystical Cards of Light: one more, then the usual draw.
+        if (kind === "two") { if (this.state.mainDeck.length) await this.drawCard(); return false }
         const take = async c => { const r = await this.deckOp("take", { pile: "mainDeck", id: c.id, uid: c.uid }); if (!r || !r.card) throw new Error(`${c.name} isn't in your Deck.`); return r.card }
         if (kind === "excavate") {
             const top = (((await this.deckOp("excavate", { count: 1, name: card.name })) || {}).top || [])[0]
@@ -4696,7 +4702,7 @@ class DraggableDuelingRoomPage extends Component {
         // Infinite Cards: "There is no limit to the number of cards in players' hands."
         const noLimit = ["hostBoard", "guestBoard"].some(b => ((this.state[b] || {}).st || []).some(slot => { const c = slot && slot.card ? slot.card : slot; return c && c.exists && !c.set && !c.negated && /^There is no limit to the number of cards in players' hands\.?$/i.test(String(c.desc || "").trim()) }))
         // Silent Wobby, Enervating Mist (simple-rules.js handLimit).
-        const excess = noLimit ? 0 : hand.length - handLimit(this.state[thisBoard], this.state[thisBoard === "hostBoard" ? "guestBoard" : "hostBoard"], HAND_LIMIT)
+        const excess = noLimit ? 0 : hand.length - handLimit(this.state[thisBoard], this.state[thisBoard === "hostBoard" ? "guestBoard" : "hostBoard"], HAND_LIMIT, this.state.duel, this.props.user.username)
         if (excess <= 0) return Promise.resolve({})
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning)
         return new Promise(resolve => this.setState({ handDiscard: { excess, chosen: [], resolve } }))
@@ -4821,6 +4827,9 @@ class DraggableDuelingRoomPage extends Component {
         if (!ritualSummon) return
         const { monster, index, spell } = ritualSummon
         const board = this.state[thisBoard]
+        // Gishki Photomirror.
+        const pay = ritualPay(spell && spell.card, monster), lpNow = Number(board.lifePoints) || 0
+        if (pay && lpNow <= pay) return Alert.alert(spell.card.name, `You need more than ${pay} LP to Summon ${monster.name} with it.`)
         const { own } = this.ritualCandidates()
         const tributes = this.ritualTributes()
         const handTaken = new Set([own, ...tributes.filter(t => t.key.startsWith("hand:")).map(t => Number(t.key.split(":")[1]))])
@@ -4855,6 +4864,7 @@ class DraggableDuelingRoomPage extends Component {
         const hand = (board.hand || []).filter((_, i) => !handTaken.has(i))
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
         const fields = { [`${thisBoard}.m1`]: m1, [`${thisBoard}.st`]: st, [`${thisBoard}.hand`]: hand, [`${thisBoard}.graveyard`]: graveyard }
+        if (pay) fields[`${thisBoard}.lifePoints`] = lpNow - pay
         if (fromGrave.length) fields[`${thisBoard}.banishedZone`] = [...(board.banishedZone || []), ...fromGrave.map(t => ({ ...t.card, exists: false }))]
         fields["duel.event"] = { by: this.props.user.username, kind: "ritual", name: monster.name, spell: spell ? spell.card.name : null, tributes: tributes.map(t => t.card.name), ...(fromDeck.length ? { fromDeck: true } : {}) }
         try {

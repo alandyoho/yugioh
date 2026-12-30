@@ -743,7 +743,9 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
   const { attackerBoard, defenderBoard, turn } = ctx;
   if (target && !result.direct) {
     const negatedOrNot = (card) => card && card.exists !== false && !card.negated;
-    const first = negatedOrNot(attacker) && beforeDamage(attacker, target, true) && !isUnaffected(target, { by: attacker, own: defenderBoard, other: attackerBoard }) ? 'target'
+    // Core Blaster: the monster it's on destroys a LIGHT or DARK one it battles.
+    const blaster = (c, foe) => !!c && !c.set && ['LIGHT', 'DARK'].includes(foe.attribute) && [attackerBoard, defenderBoard].some((b) => ((b && b.st) || []).map(cardIn).some((e) => faceUp(e) && !e.negated && e.name === 'Core Blaster' && e.equippedTo && sameCopy(e.equippedTo, c)));
+    const first = blaster(attacker, target) ? 'target' : blaster(target, attacker) ? 'attacker' : negatedOrNot(attacker) && beforeDamage(attacker, target, true) && !isUnaffected(target, { by: attacker, own: defenderBoard, other: attackerBoard }) ? 'target'
       : negatedOrNot(target) && !target.set && beforeDamage(target, attacker, false) && !isUnaffected(attacker, { by: target, own: attackerBoard, other: defenderBoard }) ? 'attacker' : null;
     if (first) {
       const [by, gone] = first === 'target' ? [attacker, target] : [target, attacker];
@@ -802,6 +804,8 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
   if (!a.piercing && attackerBoard && lastingPiercing(attacker, [attackerBoard, defenderBoard])) a = { ...a, piercing: true };
   // Exarion Universe, Strike Slash: card.pierceTurn, the turn an effect gave it piercing.
   if (!a.piercing && attacker.pierceTurn != null && (attacker.pierceTurn === true || turn == null || attacker.pierceTurn === turn)) a = { ...a, piercing: true };
+  // Laval Dual Slasher: with 3 or more "Laval" monsters in the graveyard.
+  if (!a.piercing && !attacker.negated && attacker.name === 'Laval Dual Slasher' && ((attackerBoard && attackerBoard.graveyard) || []).filter((c) => c && matchesFilter(c, { kind: 'monster', named: 'Laval' })).length >= 3) a = { ...a, piercing: true };
   if (!a.piercing && attackerBoard && equipGivesPiercing(attacker, [attackerBoard, defenderBoard])) a = { ...a, piercing: true };
   // Darklord Edeh Arae: only once Special Summoned from the graveyard.
   if (attacker.name === 'Darklord Edeh Arae') a = { ...a, piercing: !attacker.negated && !!attacker.specialSummoned && attacker.summonedFrom === 'graveyard' };
@@ -839,6 +843,10 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
   const rod = (c, b) => !!c && [...((b && b.st) || [])].map(cardIn).some((e) => e && e.exists && !e.set && !e.negated && e.name === "Rod of the Mind's Eye" && e.equippedTo && sameCopy(e.equippedTo, c));
   if (r.damageToDefender && rod(attacker, attackerBoard)) { r.damageToDefender = 1000; r.notes.push("Rod of the Mind's Eye: the battle damage becomes 1000."); }
   if (r.damageToAttacker && target && rod(target, defenderBoard)) { r.damageToAttacker = 1000; r.notes.push("Rod of the Mind's Eye: the battle damage becomes 1000."); }
+  // Bubble Blaster: destroyed in its monster's place (substitutes.js), and that player takes no damage.
+  const bubble = (c, b) => !!c && ((b && b.st) || []).map(cardIn).some((e) => faceUp(e) && !e.negated && e.name === 'Bubble Blaster' && e.equippedTo && sameCopy(e.equippedTo, c));
+  if (r.attackerDestroyed && r.damageToAttacker && bubble(attacker, attackerBoard)) { r.damageToAttacker = 0; r.notes.push('Bubble Blaster: no battle damage from this battle.'); }
+  if (target && r.targetDestroyed && r.damageToDefender && bubble(target, defenderBoard)) { r.damageToDefender = 0; r.notes.push('Bubble Blaster: no battle damage from this battle.'); }
   // Miracle Locus: card.harmlessTurn, the turn its battles don't damage the opponent.
   const mild = (c) => !!c && c.harmlessTurn != null && (c.harmlessTurn === true || turn == null || c.harmlessTurn === turn);
   if (r.damageToDefender && mild(attacker)) { r.damageToDefender = 0; r.notes.push(`${attacker.name}: the opponent takes no battle damage from its battles this turn.`); }

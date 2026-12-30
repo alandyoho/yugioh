@@ -33,6 +33,17 @@ const GHOSTRICK_FIELDS = ['Ghostrick Parade', 'Ghostrick Museum'];
 export const NO_TRAPS = /When this card is Normal Summoned successfully[,:] no Trap Cards can be activated/i;
 // The sentences each rule stands for.
 const COVERS = {
+  // restrictions.js applyRestrictions, src/utils/synchro.js, rituals.js ritualPay, src/rules.js applyBanishOnLeaveRule.
+  'Core Blaster': [/^If it battles a LIGHT or DARK monster, destroy that monster without applying damage calculation/i],
+  'Bubble Blaster': [/^If the equipped monster would be destroyed as a result of battle, destroy this card instead/i],
+  'Laval Dual Slasher': [/^(?:● )?3\+: If this card attacks a Defense Position monster, inflict piercing/i],
+  Tuningware: [/^This card can be treated as a Level 2 monster when used for a Synchro Summon/i],
+  'Phantom King Hydride': [/^If you use this card you control for a Synchro Summon, you can treat it as a non-Tuner/i],
+  'Gishki Photomirror': [/^You must also pay Life Points equal to the Level of the Ritual Summoned monster/i],
+  'Lady of the Lake': [/^If this card is used for a Synchro Summon, banish it/i],
+  // lockdown.js LOCKS, top-rules.js GOES_WITH and ONLY_WHILE.
+  'Talisman of Trap Sealing': [/^You can only activate this card while there is a face-up "Sealmaster Meisei"/i, /^While this card is face-up on the field, Trap Cards cannot be activated/i, /^When "Sealmaster Meisei" is removed from the field/i],
+  'Talisman of Spell Sealing': [/^You can only activate this card while there is a face-up "Sealmaster Meisei"/i, /^While this card is face-up on the field, Spell Cards cannot be activated/i, /^When "Sealmaster Meisei" is removed from the field/i],
   // activation-responses.js cannotBeNegated, sealedBy; lockdown.js markAttackProof; summon-responses.js quietSummon.
   'Constellar Belt': [/^The activation of LIGHT monsters' effects cannot be negated/i],
   'Splendid Venus': [/^The activation and effects of Spell\/Trap Cards activated on your field cannot be negated/i],
@@ -383,7 +394,9 @@ export function simpleTwice(card, own, other) {
 // Piranha Army: its direct attacks do twice the battle damage.
 export const doublesDirect = (attacker) => up(attacker) && attacker.name === 'Piranha Army';
 // How many cards this player may keep at the end of their turn (Silent Wobby, Enervating Mist).
-export function handLimit(own, other, usual = 6) {
+// Hieroglyph Lithograph: 7 for the rest of the Duel (duel.locks 'handOfSeven').
+export function handLimit(own, other, usual = 6, duel = null, user = null) {
+  if (duel && (duel.locks || []).some((l) => l && l.kind === 'handOfSeven' && l.by === user)) usual = Math.max(usual, 7);
   if (upOf(own).some((c) => /The hand size limit of this card's controller becomes 3/i.test(c.desc || ''))) return 3;
   return upOf(other).some((c) => c.name === 'Enervating Mist') ? Math.min(usual, 5) : usual;
 }
@@ -459,7 +472,7 @@ export function simpleLockProblems(room, user, action) {
   if (spellTrap && upOf(foe).some((c) => c.name === 'Naturia Bamboo Shoot' && c.tributeSummoned && (c.tributes || []).some((t) => String(t.name || '').includes('Naturia')))) out.push("Naturia Bamboo Shoot: you can't activate Spell or Trap Cards.");
   const traps = /Trap/.test(card.type || '') && !isMonster(card) && (duel.locks || []).find((l) => l && l.kind === 'noTraps' && l.turn === duel.turn && (l.both || l.by === user) && (!l.phase || l.phase === duel.phase) && (!l.race || l.race === card.race));
   if (traps) out.push(`${traps.source || 'A card'}: you can't activate ${traps.race ? `${traps.race} ` : ''}Trap Cards${traps.phase ? ' during this Battle Phase' : ' this turn'}.`);
-  const spells = spellTrap && /Spell/.test(card.type) && (duel.locks || []).find((l) => l && l.kind === 'noSpells' && l.turn === duel.turn && l.by === user);
+  const spells = spellTrap && /Spell/.test(card.type) && (duel.locks || []).find((l) => l && l.kind === 'noSpells' && l.turn === duel.turn && (l.both || l.by === user));
   if (spells) out.push(`${spells.source || 'A card'}: you can't activate Spell Cards this turn.`);
   if (/Trap/.test(card.type || '') && !isMonster(card) && everyone.some((c) => c.name === 'Photon Cerberus' && c.summonedTurn === duel.turn && !c.specialSummoned)) out.push('Photon Cerberus was Normal Summoned this turn: neither player can activate Trap Cards.');
   if (isMonster(card) && action.effect && action.effect.trigger === 'flip' && BOARDS.some((b) => upOf(room[b]).some((c) => c.name === 'Royal Command'))) out.push("Royal Command: Flip monsters' effects can't be activated.");

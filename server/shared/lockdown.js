@@ -21,6 +21,8 @@ export const LOCKS = {
   Jinzo: { zone: 'm1', negates: 'traps', blocks: true },
   'Silent Swordsman LV7': { zone: 'm1', negates: 'spells' },
   'Royal Decree': { zone: 'st', negates: 'traps' },
+  'Talisman of Trap Sealing': { zone: 'st', negates: 'traps', blocks: true },
+  'Talisman of Spell Sealing': { zone: 'st', negates: 'spells', blocks: true },
   "The Emperor's Holiday": { zone: 'st', negates: 'spells', subs: ['Equip'] },
   'Imperial Order': { zone: 'st', negates: 'spells' },
   // "Negate the effects of all face-up monsters on the field, ... except Tribute Summoned monsters'."

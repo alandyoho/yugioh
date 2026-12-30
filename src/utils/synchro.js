@@ -30,7 +30,9 @@ export function synchroProblems(card, materials, requirement = synchroRequiremen
   for (const m of materials) { const block = materialBlock(m, 'synchro', card); if (block) problems.push(block); }
   // Debris Dragon: "The other Synchro Material(s) cannot be Level 4."
   problems.push(...otherMaterialProblems(materials, levelOf))
-  const tuners = materials.filter(isTuner);
+  // Phantom King Hydride: a non-Tuner instead, when that's what fits.
+  let tuners = materials.filter(isTuner);
+  for (const m of materials) if (m.name === 'Phantom King Hydride' && !m.negated && tuners.length > requirement.tuners) tuners = tuners.filter((t) => t !== m);
   const others = materials.length - tuners.length;
   if (tuners.length !== requirement.tuners) problems.push(`It needs ${plural(requirement.tuners, 'Tuner')}, and ${tuners.length} ${tuners.length === 1 ? 'is' : 'are'} chosen.`);
   for (const name of requirement.tunerNames) {
@@ -40,9 +42,9 @@ export function synchroProblems(card, materials, requirement = synchroRequiremen
     const wanted = requirement.max == null ? `${requirement.min} or more` : String(requirement.min);
     problems.push(`It needs ${wanted} non-Tuner${requirement.min === 1 && requirement.max === 1 ? '' : 's'}, and ${others} ${others === 1 ? 'is' : 'are'} chosen.`);
   }
-  const total = levelTotal(materials, card);
   const level = Number(card && card.level) || 0;
-  if (level && total !== level) problems.push(`The materials' Levels add up to ${total}, not ${level}.`);
+  const total = levelTotal(materials, card);
+  if (level && !levelTotals(materials, card).includes(level)) problems.push(`The materials' Levels add up to ${total}, not ${level}.`);
   return problems;
 }
 
@@ -55,6 +57,11 @@ export const materialLevel = (c, summoned) => {
   return m && !(summoned && summoned.name === m[1]) ? Math.max(1, level - Number(m[2])) : level;
 };
 export const levelTotal = (materials, summoned) => materials.reduce((sum, c) => sum + materialLevel(c, summoned), 0);
+// Tuningware: "can be treated as a Level 2 monster when used for a Synchro Summon": every total it could be.
+export const levelTotals = (materials, summoned) => materials.reduce((sums, c) => {
+  const levels = [...new Set([materialLevel(c, summoned), ...(c.name === 'Tuningware' && !c.negated ? [2] : [])])];
+  return [...new Set(sums.flatMap((n) => levels.map((l) => n + l)))];
+}, [0]);
 
 // "1 Tuner + 1 or more non-Tuners", for telling the player what to pick.
 export function requirementText(requirement) {
