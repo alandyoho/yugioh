@@ -24,7 +24,7 @@ export default {
   'Vivid Knight': { effects: [
     effect("When an opponent's monster declares an attack on a LIGHT Beast-Warrior monster you control: Banish that monster until your next Standby Phase, and if you do, Special Summon this card from your hand.", [
       move({ battling: true, from: ['monsters'], side: 'mine', filter: KNIGHT, n: 1, all: false, upTo: false }, 'banished', { comesBack: { when: 'standby' } }), summon(FROM_HAND, null, { ifDone: true })], {
-      from: ['hand'], whenText: "when an opponent's monster declares an attack", boardNeeds: [{ side: 'mine', min: 1, filter: KNIGHT }] }),
+      from: ['hand'], trigger: 'attackDeclared', otherTargeted: KNIGHT }),
     effect('When your opponent targets exactly 1 LIGHT Beast-Warrior monster you control with a card effect: Banish that monster until your next Standby Phase, and if you do, Special Summon this card from your hand.', [
       move(pick('monsters', 'mine', KNIGHT), 'banished', { comesBack: { when: 'standby' } }), summon(FROM_HAND, null, { ifDone: true })], {
       from: ['hand'], whenText: 'when your opponent activates a card or effect that targets a LIGHT Beast-Warrior monster you control', boardNeeds: [{ side: 'mine', min: 1, filter: KNIGHT }] })] },

@@ -484,7 +484,10 @@ export function findTriggers(before, after, { me, board }) {
     // attack response list (RESPONSES), so they aren't offered here as well.
     (now.hand || []).forEach((card, i) => {
       if (!card || !mine(card) || RESPONSES[card.name]) return;
-      add(card, 'attackDeclared', { zone: 'hand', index: i, ...(attacker ? { battled: attacker } : {}) }, `can answer ${declared.attackerName || 'the'} attack`, (e) => (e.from || []).includes('hand') && (!e.direct || direct));
+      // Vivid Knight: your monster under attack (self.battling), if it's the kind asked for (otherTargeted).
+      const at = direct ? -1 : (now.m1 || []).findIndex((s) => { const t = on(s); return t && t.exists && isIt(t, declared.targetId); }), aimed = at > 0 ? on(now.m1[at]) : null;
+      add(card, 'attackDeclared', { zone: 'hand', index: i, ...(attacker ? { battled: attacker } : {}), ...(aimed ? { battling: { side: 'mine', zone: 'monsters', index: at, id: aimed.id, ...uidOf(aimed) } } : {}) }, `can answer ${declared.attackerName || 'the'} attack`,
+        (e) => (e.from || []).includes('hand') && (!e.direct || direct) && (!e.otherTargeted || (aimed && !aimed.set && matchesFilter(aimed, e.otherTargeted))));
     });
   }
   // Battled (D.D. Warrior Lady): an attack between this card and an opponent's monster finished.

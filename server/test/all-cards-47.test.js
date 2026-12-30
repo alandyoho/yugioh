@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { parseActions, applyStep, withCount, boardNeedsProblem, ownNeedsProblem } from '../shared/card-actions.js';
 import { applyRestrictions } from '../shared/restrictions.js';
 import { damageStepOptions } from '../shared/battle-tricks.js';
+import { findTriggers } from '../shared/triggers.js';
 import { applyTopRules } from '../shared/top-rules.js';
 import { findActivationResponses } from '../shared/activation-responses.js';
 import { currentStats } from '../shared/stats.js';
@@ -105,4 +106,14 @@ test('Boreas the Sharp: no damage, not destroyed, and the monster it attacked is
 test('X-Saber Souza: its Damage Step effect needs the Tribute that turn', () => {
   const go = (more) => damageStepOptions(battle(board({ m: [card('X-Saber Souza', more)] }), board({ m: [card('B')] })), 'attacker').length;
   assert.deepEqual([go({ souzaTurn: 3 }), go({ souzaTurn: 1 })], [1, 0]);
+});
+
+test('Vivid Knight: offered from the hand only when a LIGHT Beast-Warrior is attacked', () => {
+  const go = (more) => {
+    const mine = board({ m: [card('A', { attribute: 'LIGHT', race: 'Beast-Warrior', ...more })], hand: [card('Vivid Knight', { exists: false })] }), foe = board({ m: [card('B', { user: 'kaiba' })] });
+    const before = room(mine, foe, { phase: 'battle', turnPlayer: 'kaiba' });
+    const after = { ...before, duel: { ...before.duel, pendingAttack: { by: 'kaiba', attackerId: foe.m1[1].id, attackerIndex: 1, attackerName: 'B', targetId: mine.m1[1].id, targetIndex: 1, status: 'declared' } } };
+    return findTriggers(before, after, { me: 'yugi', board: 'hostBoard' }).filter((t) => t.card.name === 'Vivid Knight').map((t) => t.self.battling && t.self.battling.index);
+  };
+  assert.deepEqual([go({}), go({ attribute: 'DARK' })], [[1], []]);
 });
