@@ -4912,7 +4912,10 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
     if (step.to === 'hand') {
       const was = picks.find((p) => p.card && sameCopy(p.card, card));
       const zone = was && (was.zone === 'taken' ? 'deck' : was.zone);
-      boards[owner].hand.push({ ...leaving(card), ...(turn && (zone === 'deck' || zone === 'graveyard') ? { addedFrom: { zone, turn } } : {}) });
+      // "Add 1 "Spellbook" card": the other player is shown a card that had to match something
+      // (server/src/duel.js names it). "Add 1 card", and excavated cards, have an empty filter.
+      const shown = zone === 'deck' && step.pick && Object.keys(step.pick.filter || {}).length > 0;
+      boards[owner].hand.push({ ...leaving(card), ...(turn && (zone === 'deck' || zone === 'graveyard') ? { addedFrom: { zone, turn, ...(shown ? { shown: true } : {}) } } : {}) });
     }
     else if (step.to === 'graveyard') boards[owner].graveyard.push({ ...(step.destroy && card.exists !== false ? { ...leaving(card), destroyedTurn: turn || true } : leaving(card)), ...(step.tribute && turn ? { tributedOn: turn } : {}), ...(step.sentMark ? { [step.sentMark]: true } : {}), ...(turn && self && self.card && self.card.name ? { sentBy: { name: self.card.name, type: self.card.type, race: self.card.race, turn } } : {}) });
     else if (step.to === 'banished') boards[owner].banishedZone.push({ ...leaving(card), ...(step.holds && self && self.card ? { banishedFor: copyKey(self.card) } : {}), ...(step.sentMark ? { [step.sentMark]: true } : {}), ...(step.faceDown ? { set: true } : {}), ...(step.backAtTheirEnd && turn ? { backTurn: turn + 1 } : {}), ...(step.returnAt === 'secondStandby' && turn ? { returnsToHand: { turn: turn + 4 } } : {}),

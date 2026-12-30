@@ -26,6 +26,7 @@
 //                                        // shared/restrictions.js. Dropped here when the turn ends.
 //     event: { by, kind, ... }           // an attack step or a Tribute Summon (EVENTS), logged and removed
 //     result: null | { winner, loser, reason }   // winner and loser are null for a draw
+//     shown: [{ by, id, name, at }]     // cards added from the Deck that the other player is shown
 //     log: [{ at, text }]                // oldest first, last LOG_LIMIT entries
 //   }
 //
@@ -152,7 +153,7 @@ const names = (cards) => {
 };
 
 // What changed on one player's side of the field, as log lines.
-function describeBoard(name, before, after, duel) {
+function describeBoard(name, before, after, duel, now = Date.now()) {
   if (!before || !after) return [];
   const lines = [];
   lines.push(...describeRow(name, 'm1', before.m1, after.m1));
@@ -187,20 +188,33 @@ function describeBoard(name, before, after, duel) {
       }
       const was = (list, id) => (list || []).map(present).find((c) => c && c.id === id) || null;
       const leftList = (list, id) => (list || []).some((c) => c && c.id === id) && !(after[list === before.graveyard ? 'graveyard' : 'banishedZone'] || []).some((c) => c && c.id === id);
-      const returned = [], fromGy = [], fromBanished = [];
+      const returned = [], fromGy = [], fromBanished = [], searched = [];
       let fromDeck = 0;
       for (const c of fresh) {
         const onField = c.id != null && (was(before.m1, c.id) || was(before.st, c.id));
         if (onField) returned.push(onField);
         else if (c.id != null && leftList(before.graveyard, c.id)) fromGy.push(c);
         else if (c.id != null && leftList(before.banishedZone, c.id)) fromBanished.push(c);
+        // An effect said which cards it could be, so the other player sees it (card-actions.js).
+        else if (c.addedFrom && c.addedFrom.zone === 'deck' && c.addedFrom.shown === true && c.addedFrom.turn === duel.turn) searched.push(c);
         else fromDeck++;
       }
       const shown = returned.filter((c) => !c.set), hidden = returned.length - shown.length;
       if (shown.length) lines.push(`${names(shown)} returned to ${name}'s hand.`);
       if (hidden) lines.push(`${hidden === 1 ? 'A face-down card' : `${hidden} face-down cards`} returned to ${name}'s hand.`);
       if (fromGy.length) lines.push(`${name} added ${names(fromGy)} from their graveyard to their hand.`);
-      if (fromBanished.length) lines.push(`${name} added ${names(fromBanished)} from their banished cards to their hand.`);
+      if (fromBanished.length) {
+        // One banished face-down (Different Dimension Capsule) stays unknown.
+        const was = (c) => (before.banishedZone || []).find((b) => b && sameCopy(b, c));
+        const known = fromBanished.filter((c) => !(was(c) && was(c).set)), unknown = fromBanished.length - known.length;
+        if (known.length) lines.push(`${name} added ${names(known)} from their banished cards to their hand.`);
+        if (unknown) lines.push(`${name} added ${unknown === 1 ? 'a face-down banished card' : `${unknown} face-down banished cards`} to their hand.`);
+      }
+      if (searched.length) {
+        lines.push(`${name} added ${names(searched)} from their Deck to their hand.`);
+        // The other player's phone shows them (watchChain in the duel screen).
+        duel.shown = [...(Array.isArray(duel.shown) ? duel.shown : []), ...searched.map((c) => ({ by: name, id: c.id, name: c.name, at: now }))].slice(-8);
+      }
       if (fromDeck) {
         if (duel.phase === 'draw' && duel.turnPlayer === name && fromDeck === 1 && fresh.length === 1) lines.push(`${name} drew a card.`);
         else lines.push(`${name} added ${fromDeck === 1 ? 'a card' : `${fromDeck} cards`} to their hand.`);
@@ -441,7 +455,7 @@ export function applyDuelRules(previous, next, { now = Date.now(), random = Math
       if (kind === 'undo') undone = true;
     }
   }
-  if (!undone) for (const board of BOARDS) lines.push(...describeBoard(ownerOf(next, board), previous[board], next[board], duel));
+  if (!undone) for (const board of BOARDS) lines.push(...describeBoard(ownerOf(next, board), previous[board], next[board], duel, now));
   lines.push(...describeRequests(next, previous));
   if (duel.view) {
     const line = describeView(next, duel.view);
