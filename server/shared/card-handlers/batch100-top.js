@@ -45,6 +45,6 @@ export default {
       move(FROM_GY, 'banished', cost), mark('boreasTurn', target('mine', { named: 'Blackwing' }), 'If it attacks this turn: no battle damage to you, it is not destroyed, and the monster it battled is destroyed')], { from: [GY], timing: { turn: 'mine', phases: ['main1'] } })] },
   'Phantom Beast Thunder-Pegasus': { effects: [
     effect("When your opponent's monster declares an attack: You can banish this card from your Graveyard; you take no battle damage from battles with 1 \"Phantom Beast\" monster or \"Gazelle the King of Mythical Beasts\" this turn, and it is not destroyed by battle.", [
-      move(FROM_GY, 'banished', cost), { do: 'protect', pick: pick('monsters', 'mine', { ...M, anyOf: [{ named: 'Phantom Beast' }, { names: ['Gazelle the King of Mythical Beasts'] }] }), battle: true },
+      move(FROM_GY, 'banished', cost), { do: 'protect', pick: pick('monsters', 'mine', { ...M, anyOf: [{ named: 'Phantom Beast' }, { names: ['Gazelle the King of Mythical Beasts'] }] }), battle: true, say: 'Choose 1 "Phantom Beast" monster or "Gazelle the King of Mythical Beasts": it is not destroyed by battle this turn' },
       { do: 'mark', pick: pick('monsters', 'mine', M, { amongLast: true }), set: { unhurtTurn: 'turn' }, say: 'You take no battle damage from its battles this turn' }], { from: [GY], whenText: "when an opponent's monster declares an attack" })] },
 };
