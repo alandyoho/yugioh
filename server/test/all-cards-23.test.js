@@ -78,3 +78,13 @@ test('Goku En: only while it is the only Zombie on the field', () => {
   assert.equal(need([card('Elf')]), null);
   assert.ok(need([card('Ghoul', { race: 'Zombie' })]));
 });
+test('Infernity Avenger: finds the destroyed monster after leaving the graveyard ahead of it', () => {
+  const a = card('Infernity Avenger', { ...GONE, level: 1 }), lost = card('Lost', { level: 4 }), foe = card('Foe');
+  const pendingAttack = { attackerId: foe.id, attackerUid: foe.uid, targetId: lost.id, by: 'kaiba', status: 'declared' };
+  const before = room(board({ m: [lost], graveyard: [a] }), board({ m: [foe] })), after = room(board({ graveyard: [a, { ...lost, exists: false }] }), board({ m: [foe] }));
+  const hit = findMoments({ ...before, duel: { ...before.duel, pendingAttack } }, after, { me: 'yugi', board: 'hostBoard' }).find((x) => x.card.name === a.name);
+  assert.ok(hit);
+  const mine = board({ m: [{ ...a, exists: true }], graveyard: [{ ...lost, exists: false }] });
+  const got = candidates({ mine, theirs: board({ m: [foe] }), step: hit.effect.steps[1], self: hit.self });
+  assert.deepEqual(got.map((o) => [o.card.name, o.index]), [['Lost', 0]]);
+});
