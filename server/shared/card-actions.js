@@ -2067,9 +2067,10 @@ export function boardNeedsProblem(effect, mine, theirs, card) {
     }
     if (n.pile) {
       const whose = n.side === 'theirs' ? theirs : mine;
-      const fit = ((whose && whose[n.pile]) || []).filter((c) => c && matchesFilter(n.pile === 'graveyard' ? { ...c, inGrave: true } : c, n.filter) && !(n.other && card && sameCopy(c, card)));
+      // Slushy: "either banished and/or in your GY (combined)".
+      const fit = [n.pile].flat().flatMap((pile) => ((whose && whose[pile]) || []).filter((c) => c && matchesFilter(pile === 'graveyard' ? { ...c, inGrave: true } : c, n.filter) && !(n.other && card && sameCopy(c, card))));
       const have = n.distinct ? new Set(fit.map((c) => c.name)).size : fit.length;
-      const where = n.pile === 'graveyard' ? `in ${n.side === 'theirs' ? "your opponent's" : 'your'} graveyard` : 'banished';
+      const where = Array.isArray(n.pile) ? 'banished or in your graveyard' : n.pile === 'graveyard' ? `in ${n.side === 'theirs' ? "your opponent's" : 'your'} graveyard` : 'banished';
       const what = `${describeWhich({ filter: n.filter, n: 2 }).replace(/^\d+ /, '')}${n.distinct ? ' with different names' : ''}`;
       if (n.none && have > 0) return `You must have no ${describeWhich({ filter: n.filter, n: 2 }).replace(/^\d+ /, '')} ${where} to use this effect.`;
       if (n.exactly && have !== n.min) return `You must have exactly ${n.min} ${what} ${where} to use this effect (you have ${have}).`;
