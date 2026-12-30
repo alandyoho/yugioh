@@ -92,8 +92,12 @@ export function damageStepOptions(room, role) {
   if (!selfCard || !foeCard) return [];
   const used = (room.duel.pendingAttack && room.duel.pendingAttack.ownEffectsUsed) || [];
   const out = [];
-  if (!selfCard.negated) parseActions(selfCard).effects.forEach((e, i) => {
-    if (e.trigger !== 'damageStep') return;
+  // Gwenhwyfar, Chimera Clad (dsWorn): the cards equipped to the battling monster have such effects too.
+  const worn = ((room[battle.board] || {}).st || []).map((z, index) => ({ card: z && z.card ? z.card : z, index }))
+    .filter(({ card: c }) => exists(c) && !c.set && !c.negated && c.equippedTo && sameCopy(c.equippedTo, selfCard));
+  const sources = [...(selfCard.negated ? [] : [{ card: selfCard, index: battle.index }]), ...worn.map((w) => ({ ...w, worn: true }))];
+  for (const src of sources) parseActions(src.card).effects.forEach((e, i) => {
+    if (e.trigger !== 'damageStep' || !!e.dsWorn !== !!src.worn) return;
     if (e.dsRole === 'attacker' && role !== 'attacker') return;
     if (e.dsRole === 'target' && role === 'attacker') return;
     if (e.boardNeeds && boardNeedsProblem(e, room[battle.board], room[battle.otherBoard], selfCard)) return; // Laval Dual Slasher
@@ -106,6 +110,8 @@ export function damageStepOptions(room, role) {
     // Vylon Disigma: the Attribute of a monster equipped to it.
     if (f.wornAttribute && !((room[battle.board] || {}).st || []).map((z) => (z && z.card) || z).some((c) => c && c.exists && c.equipMonster && c.equippedTo && sameCopy(c.equippedTo, selfCard) && c.attribute === foeCard.attribute)) return;
     if (f.declaredRace && !(selfCard.declaredRaces || []).includes(foeCard.race)) return; // Sword Breaker
+    if (me.attribute && selfCard.attribute !== me.attribute) return;
+    if (me.markTurn && selfCard[me.markTurn] !== room.duel.turn) return; // Abyssbalaen
     if (me.faceDown ? !selfCard.set : selfCard.set) return;
     if (me.attack && selfCard.defensePosition) return;
     if (me.defense && !selfCard.defensePosition) return;
@@ -114,14 +120,14 @@ export function damageStepOptions(room, role) {
     // Blackwing - Jin the Rain Shadow.
     if (me.foeDefAtMost && !(def(o) <= atk(m))) return;
     if (me.foeDefAbove && !(def(o) > atk(m))) return;
-    const usedKey = `${battle.board}:${battle.index}:ds${i}`;
+    const usedKey = src.worn ? `${battle.board}:st${src.index}:ds${i}` : `${battle.board}:${battle.index}:ds${i}`;
     if (used.includes(usedKey)) return;
     const mandatory = !/\bYou can\b/.test(e.text);
     out.push({
-      key: `ds:${battle.index}:${selfCard.id}:${i}`, card: selfCard, from: 'field', index: battle.index,
+      key: `ds:${src.worn ? 'st' : ''}${src.index}:${src.card.id}:${i}`, card: src.card, from: src.worn ? 'st' : 'field', index: src.index,
       note: mandatory ? 'On your field · it must be used' : 'On your field',
       trick: { battleEffect: true, effect: e, mandatory, usedKey, text: e.steps.map(describeStep).filter(Boolean).join(' ; ') },
-      self: { side: 'mine', zone: 'monsters', index: battle.index, id: selfCard.id, ...uidOf(selfCard), card: selfCard, battled: { side: 'theirs', zone: 'monsters', index: battle.otherIndex, id: foeCard.id, ...uidOf(foeCard) } },
+      self: { side: 'mine', zone: src.worn ? 'spelltraps' : 'monsters', index: src.index, id: src.card.id, ...uidOf(src.card), card: src.card, battled: { side: 'theirs', zone: 'monsters', index: battle.otherIndex, id: foeCard.id, ...uidOf(foeCard) } },
     });
   });
   return [...out, ...damageCalcOptions(room, role, battle, selfCard, foeCard, used)];
