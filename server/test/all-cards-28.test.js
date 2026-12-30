@@ -71,3 +71,10 @@ test('Necro Defender: guards through the next turn, then stops', () => {
   const target = card('Guarded', { atk: 1000, necroGuard: 4 }), attacker = card('Foe', { user: 'kaiba', atk: 2500 }), fight = (turn) => { const r = applyRestrictions({ targetDestroyed: true, attackerDestroyed: false, damageToDefender: 1500, damageToAttacker: 0, notes: [] }, attacker, target, { attackerBoard: board({ m: [attacker] }), defenderBoard: board({ m: [target] }), turn }); return [!!r.targetDestroyed, r.damageToDefender]; };
   assert.deepEqual([fight(4), fight(5)], [[false, 0], [true, 1500]]);
 });
+test('Traps activated against an attack find the attacker (Memory of an Adversary, Barrier Wave)', () => {
+  const foe = card('Foe', { user: 'kaiba', def: 1200 }), theirs = board({ m: [foe] }), self = { side: 'mine', zone: 'spelltraps', index: 1, attacker: { side: 'theirs', zone: 'monsters', index: 1, id: foe.id, uid: foe.uid } };
+  for (const name of ['Memory of an Adversary', 'Barrier Wave']) {
+    const step = effectsOf(card(name, { type: 'Trap Card' }))[0].steps.find((x) => x.do === 'choose');
+    assert.deepEqual(candidates({ mine: board(), theirs, step, self }).map((o) => o.card.name), ['Foe'], name);
+  }
+});
