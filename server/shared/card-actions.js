@@ -2107,8 +2107,8 @@ export function boardNeedsOf(head) {
 export const asSpellTrap = (c) => (c && /monster/i.test(c.type || '') ? { ...c, type: 'Spell Card', race: 'Equip', frameType: 'spell' } : c);
 // Sacred Serpent's Wake: how many of Ritual, Fusion, Synchro and Xyz you control face-up.
 export const extraKinds = (board) => { const up = ((board && board.m1) || []).map(cardIn).filter((c) => exists(c) && !c.set); return [/ritual/i, /fusion/i, /synchro/i, /xyz/i].filter((k) => up.some((c) => k.test(`${c.frameType || ''} ${c.type || ''}`))).length; };
-const countOn = (board, filter, notId) => ['m1', 'st'].flatMap((row) => ((board && board[row]) || []).map(cardIn).map((c) => (row === 'st' ? asSpellTrap(c) : c)))
-  .filter((c) => exists(c) && c.id !== notId && (!filter.faceUp || !c.set) && matchesFilter(c, filter)).length;
+const countOn = (board, filter, not) => ['m1', 'st'].flatMap((row) => ((board && board[row]) || []).map(cardIn).map((c) => (row === 'st' ? asSpellTrap(c) : c)))
+  .filter((c) => exists(c) && !(not && sameCopy(c, not)) && (!filter.faceUp || !c.set) && (!filter.faceDown || c.set) && matchesFilter(c, filter)).length;
 export function boardNeedsProblem(effect, mine, theirs, card) {
   const needs = effect && effect.boardNeeds;
   if (!needs) return null;
@@ -2176,9 +2176,15 @@ export function boardNeedsProblem(effect, mine, theirs, card) {
       continue;
     }
     if (!n.filter) continue;
-    const board = n.side === 'mine' ? mine : theirs;
-    const have = n.row ? ((board && board[n.row]) || []).map(cardIn).filter((c) => exists(c) && !(n.filter.faceUp && c.set) && matchesFilter(c, n.filter)).length : countOn(board, n.differentName && card ? { ...n.filter, except: card.name } : n.filter, n.other || n.side === 'mine' ? card && card.id : undefined);
+    const on = (board) => (n.row ? ((board && board[n.row]) || []).map(cardIn).filter((c) => exists(c) && !(n.filter.faceUp && c.set) && matchesFilter(c, n.filter)).length : countOn(board, n.differentName && card ? { ...n.filter, except: card.name } : n.filter, n.other || n.side === 'mine' ? card : undefined));
+    // "on the field": both sides.
+    const have = n.side === 'either' ? on(mine) + on(theirs) : on(n.side === 'mine' ? mine : theirs);
     const who = n.side === 'mine' ? 'You' : 'Your opponent';
+    if (n.side === 'either') {
+      const what = describeWhich({ filter: n.filter, n: n.none ? 2 : n.min }).replace(/^\d+ /, '');
+      if (n.none ? have > 0 : n.exactly ? have !== n.min : have < n.min) return n.none ? `There must be no ${what} on the field to use this effect.` : `There must be ${n.exactly ? 'exactly ' : ''}${n.min}${n.exactly ? '' : ' or more'} ${what} on the field to use this effect.`;
+      continue;
+    }
     if (n.none && have > 0) return `${who} must control no ${n.filter.kind === 'monster' && Object.keys(n.filter).length <= 2 ? 'monsters' : n.filter.kind === 'card' && Object.keys(n.filter).length === 1 ? 'cards' : describeWhich({ filter: n.filter, n: 2 }).replace(/^\d+ /, '')} to use this effect.`;
     if (n.exactly && have !== n.min) return `${who} must control exactly ${n.min} ${describeWhich({ filter: n.filter, n: n.min }).replace(/^\d+ /, '')} to use this effect (${who === 'You' ? 'you' : 'they'} control ${have}).`;
     if (!n.none && have < n.min) return `${who} must control ${n.min > 1 ? `${n.min} or more` : 'a'} ${describeWhich({ filter: n.filter, n: n.min }).replace(/^\d+ /, '')} to use this effect.`;

@@ -1,5 +1,5 @@
 // Cards the reader can't work out from their text (round 67).
-import { DECLARED, all, destroy, move, some, spell } from './kit.js';
+import { DECLARED, all, destroy, move, pick, some, spell } from './kit.js';
 
 const GY = 'graveyard', M = { kind: 'monster' }, UP = { kind: 'monster', faceUp: true };
 const NOT_SAID = { ...M, notAttribute: DECLARED };
@@ -19,7 +19,7 @@ export default {
     { boardNeeds: [{ side: 'either', none: true, filter: { ...M, faceDown: true } }, { side: 'either', min: 2, filter: UP }] })]),
   'Final Fusion': some("During either player's Battle Step", [
     spell("When a Fusion Monster you control battles an opponent's Fusion Monster: Target both; negate the attack, and each player takes damage equal to their combined ATK.", [
-      { do: 'choose', pick: all('monsters', 'either', { ...UP, gained: true }), say: 'Target both Fusion Monsters' },
+      { do: 'choose', pick: pick('monsters', 'either', { ...UP, gained: true }, { n: 2, target: true }), say: 'Target both Fusion Monsters' },
       { do: 'negateAttack' },
       { do: 'lp', who: 'opponent', amount: 0, liveSum: true, say: "Your opponent takes damage equal to both monsters' combined ATK" },
       { do: 'lp', who: 'me', amount: 0, liveSum: true, say: "You take damage equal to both monsters' combined ATK" }],
