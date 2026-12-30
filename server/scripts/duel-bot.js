@@ -595,7 +595,7 @@ function effectBlocked(card, effect, self, quiet = false) {
   }
   const attackStep = attackStepProblem(effect, latest.duel, BOT);
   if (attackStep) problems.push(attackStep);
-  const own = ownNeedsProblem(effect, latest.guestBoard, card, latest.duel);
+  const own = ownNeedsProblem(effect, latest.guestBoard, card, latest.duel, latest.hostBoard);
   if (own) problems.push(own);
   const banishCost = banishCostProblem(effect, latest.guestBoard, latest.hostBoard);
   if (banishCost) problems.push(banishCost);
