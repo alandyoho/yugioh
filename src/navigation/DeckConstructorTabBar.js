@@ -59,13 +59,13 @@ export default function DeckConstructorTabBar({ state, navigation }) {
             }]}
           >
             <TouchableOpacity style={styles.actionButton} onPress={() => requestSearch(type)} accessibilityLabel={`Search ${type}`}>
-              <Icon name={icon} size={25} color={colors.white} />
+              <Icon name={icon} size={25} color={colors.onAccent} />
             </TouchableOpacity>
           </Animated.View>
         ))}
         <TouchableOpacity style={styles.toggle} onPress={() => toggle()} accessibilityLabel="Search cards">
           <Animated.View style={{ transform: [{ rotate: progress.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '45deg'] }) }] }}>
-            <Icon name="plus" size={24} color={colors.white} />
+            <Icon name="plus" size={24} color={colors.onAccent} />
           </Animated.View>
         </TouchableOpacity>
       </View>
@@ -75,7 +75,7 @@ export default function DeckConstructorTabBar({ state, navigation }) {
 }
 
 const styles = StyleSheet.create({
-  bar: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'transparent', height: 64 },
+  bar: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border, height: 64 },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', height: 64 },
   centre: { width: 80, alignItems: 'center', justifyContent: 'center' },
   toggle: { width: 52, height: 52, borderRadius: 26, backgroundColor: ACTIVE, alignItems: 'center', justifyContent: 'center', marginBottom: 16 },

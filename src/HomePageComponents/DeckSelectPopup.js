@@ -1,12 +1,11 @@
 import Icon from '@expo/vector-icons/Feather'
 import React, { Component } from "react"
 import { StyleSheet, View, Dimensions, FlatList, Text, TouchableOpacity, Image, Alert, ActivityIndicator } from 'react-native';
-import Button from '../components/PlainButton';
 import Dialog, { DialogContent, DialogTitle, DialogFooter, DialogButton, ScaleAnimation } from '../components/Dialog';
 import { TextInput } from "react-native-gesture-handler";
 import { updateMainDeckInfo, retrieveDeckInfo, retrieveCardsFromDeck, deleteDeck, hostDuel, joinDuel, sendDuelInvite } from "../../backend/methods"
 import { deckProblems, LIST_NAME } from "../../server/shared/banlist"
-import { colors } from '../ui/theme';
+import { colors, radius, type } from '../ui/theme';
 
 export default class DeckSelectPopup extends Component {
     constructor(props) {
@@ -98,7 +97,7 @@ export default class DeckSelectPopup extends Component {
                         {`Can't be used yet (${this.state.problems[item].length === 1 ? "1 problem" : `${this.state.problems[item].length} problems`})`}
                     </Text>}
                 </View>
-                {this.state.checking === item ? <ActivityIndicator /> : <Icon name="chevron-right" size={20} color={colors.border} />}
+                {this.state.checking === item ? <ActivityIndicator color={colors.accent} /> : <Icon name="chevron-right" size={20} color={colors.textFaint} />}
             </TouchableOpacity>
         )
     }
@@ -146,11 +145,7 @@ export default class DeckSelectPopup extends Component {
 }
 
 const styles = StyleSheet.create({
-    heading: {
-        fontSize: 24,
-        fontWeight: "800",
-        textAlign: "center",
-    },
+    heading: type.heading,
     hint: {
         fontSize: 12,
         color: colors.textMuted,
@@ -161,13 +156,13 @@ const styles = StyleSheet.create({
         flexDirection: "row",
         marginTop: 10,
         padding: 3,
-        borderRadius: 10,
+        borderRadius: radius.control,
         backgroundColor: colors.surfaceAlt,
     },
     format: {
         flex: 1,
         minHeight: 40,
-        borderRadius: 8,
+        borderRadius: radius.control,
         alignItems: "center",
         justifyContent: "center",
     },
@@ -180,7 +175,7 @@ const styles = StyleSheet.create({
         color: colors.textMuted,
     },
     formatTextOn: {
-        color: colors.white,
+        color: colors.onAccent,
     },
     empty: {
         flex: 1,
@@ -191,6 +186,7 @@ const styles = StyleSheet.create({
     emptyTitle: {
         fontSize: 18,
         fontWeight: "700",
+        color: colors.text,
     },
     row: {
         minHeight: 56,
@@ -200,42 +196,16 @@ const styles = StyleSheet.create({
     },
     rowText: {
         fontSize: 18,
+        color: colors.text,
     },
     problem: {
         fontSize: 13,
         color: colors.danger,
         fontWeight: "700",
     },
-    panelStyles: {
-        flex: 1,
-        backgroundColor: colors.white,
-        flexDirection: "column",
-        justifyContent: "flex-start",
-        alignItems: 'center',
-        borderTopLeftRadius: 25,
-        borderTopRightRadius: 25,
-        padding: 20
-    },
     container: {
         flex: 1,
         backgroundColor: 'transparent',
-    },
-    listItem: {
-        height: 75,
-        alignItems: 'center',
-        justifyContent: 'center',
-        width: Dimensions.get("window").width
-    },
-    leftSwipeItem: {
-        flex: 1,
-        alignItems: 'flex-end',
-        justifyContent: 'center',
-        paddingRight: 20
-    },
-    rightSwipeItem: {
-        flex: 1,
-        justifyContent: 'center',
-        paddingLeft: 20
     },
 
 });

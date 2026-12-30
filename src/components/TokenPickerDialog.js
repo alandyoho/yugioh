@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react"
 import { View, Text, Modal, FlatList, Image, TextInput, TouchableOpacity, ActivityIndicator, StyleSheet, Dimensions } from "react-native"
-import { colors, radius } from '../ui/theme';
+import { colors, type } from '../ui/theme';
+import { DuelWindow } from '../ui/terminal';
 import AppButton from '../ui/AppButton';
 import { listTokens } from '../../backend/client';
 
@@ -60,10 +61,10 @@ export default function TokenPickerDialog({ current, deckName, onPick, onClose }
     return (
         <Modal visible transparent animationType="fade" onRequestClose={onClose}>
             <View style={styles.dim}>
-                <View style={styles.box}>
+                <DuelWindow style={styles.box}>
                     <Text style={styles.title}>Deck Token</Text>
                     <Text style={styles.subtitle} numberOfLines={2}>The picture your Tokens show in duels with {deckName ? `"${deckName}"` : "this deck"}.</Text>
-                    <TextInput value={query} onChangeText={setQuery} placeholder="Search Tokens (Sheep, Kaiba, Ojama…)" placeholderTextColor={colors.textMuted}
+                    <TextInput value={query} onChangeText={setQuery} placeholder="Search Tokens (Sheep, Kaiba, Ojama…)" placeholderTextColor={colors.textFaint} keyboardAppearance="dark"
                         style={styles.search} autoCorrect={false} clearButtonMode="while-editing" />
                     {error ? <Text style={styles.error}>{error}</Text> : null}
                     {!tokens && !error ? <ActivityIndicator style={{ marginVertical: 30 }} color={colors.accent} /> : (
@@ -73,7 +74,7 @@ export default function TokenPickerDialog({ current, deckName, onPick, onClose }
                             ListFooterComponent={tokens ? <Text style={styles.note}>{tokens.length} official Token{tokens.length === 1 ? "" : "s"}. Pictures from YGOPRODeck and Yugipedia.</Text> : null} />
                     )}
                     <AppButton title={saving ? "Saving…" : "Done"} onPress={onClose} style={{ marginTop: 10 }} />
-                </View>
+                </DuelWindow>
             </View>
         </Modal>
     )
@@ -81,13 +82,13 @@ export default function TokenPickerDialog({ current, deckName, onPick, onClose }
 
 const styles = StyleSheet.create({
     dim: { flex: 1, backgroundColor: colors.overlay, justifyContent: "center", alignItems: "center" },
-    box: { width: "92%", maxWidth: 440, backgroundColor: colors.white, borderRadius: radius.card, padding: 16 },
-    title: { fontSize: 22, fontWeight: "800", color: colors.text },
+    box: { width: "92%", maxWidth: 440, padding: 16 },
+    title: { ...StyleSheet.flatten(type.heading), textAlign: "left" },
     subtitle: { fontSize: 14, color: colors.textMuted, marginBottom: 10 },
-    search: { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, fontSize: 15, color: colors.text, marginBottom: 10 },
-    tile: { alignItems: "center", padding: 4, borderRadius: 8, borderWidth: 2, borderColor: "transparent", backgroundColor: colors.surfaceAlt },
+    search: { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, borderRadius: 4, backgroundColor: colors.surfaceAlt, paddingHorizontal: 12, paddingVertical: 8, fontSize: 15, color: colors.text, marginBottom: 10 },
+    tile: { alignItems: "center", padding: 4, borderRadius: 4, borderWidth: 2, borderColor: "transparent", backgroundColor: colors.surfaceAlt },
     selected: { borderColor: colors.accent },
     name: { fontSize: 10, color: colors.text, textAlign: "center", marginTop: 3 },
     note: { fontSize: 12, color: colors.textMuted, marginTop: 8, textAlign: "center" },
-    error: { fontSize: 13, color: colors.danger || "#B00020", marginBottom: 8 },
+    error: { fontSize: 13, color: colors.danger, marginBottom: 8 },
 })

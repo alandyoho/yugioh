@@ -4,7 +4,7 @@ import Icon from '@expo/vector-icons/Feather'
 import { returnAvailableDuels } from "../../backend/methods"
 import { myDuels } from "../../backend/client"
 import defaultAvatarImage from "../../assets/default-image.jpg"
-import { colors } from '../ui/theme';
+import { colors, radius, type } from '../ui/theme';
 import AppButton from '../ui/AppButton';
 
 const ACCENT = colors.accent
@@ -81,8 +81,8 @@ export default class DuelingRoomSelectPage extends Component {
                                         {` · ${where}${score}`}
                                     </Text>
                                 </View>
-                                <View style={styles.joinPill}>
-                                    <Text style={styles.joinText}>Resume</Text>
+                                <View style={[styles.joinPill, !duel.yourMove && styles.quietPill]}>
+                                    <Text style={[styles.joinText, !duel.yourMove && { color: colors.text }]}>Resume</Text>
                                 </View>
                             </TouchableOpacity>
                         </View>
@@ -121,6 +121,7 @@ export default class DuelingRoomSelectPage extends Component {
                 <Text style={[styles.hint, { textAlign: "center" }]}>{rooms.length ? "Tap a room to join it · pull down to refresh" : "Pull down to refresh"}</Text>
                 <View style={styles.listArea}>
                     <FlatList
+                        indicatorStyle="white"
                         data={rooms}
                         refreshing={this.state.refreshing}
                         onRefresh={this.handleRefresh}
@@ -150,11 +151,7 @@ const styles = StyleSheet.create({
         flex: 1,
         backgroundColor: "transparent",
     },
-    heading: {
-        fontSize: 24,
-        fontWeight: "800",
-        textAlign: "center",
-    },
+    heading: type.heading,
     hint: {
         fontSize: 12,
         color: colors.textMuted,
@@ -179,6 +176,7 @@ const styles = StyleSheet.create({
     emptyTitle: {
         fontSize: 18,
         fontWeight: "700",
+        color: colors.text,
     },
     row: {
         height: 60,
@@ -193,38 +191,26 @@ const styles = StyleSheet.create({
         marginRight: 12,
         backgroundColor: colors.surfaceAlt,
     },
-    rowTitle: {
-        fontSize: 17,
-        fontWeight: "700",
-    },
+    rowTitle: type.rowTitle,
     joinPill: {
         paddingVertical: 6,
         paddingHorizontal: 14,
-        borderRadius: 16,
+        borderRadius: radius.control,
+        borderWidth: 1,
+        borderColor: ACCENT,
         backgroundColor: ACCENT,
     },
+    // Not your move: outlined, so the filled ones are the duels waiting for you.
+    quietPill: {
+        backgroundColor: "transparent",
+    },
     joinText: {
-        color: colors.white,
+        color: colors.onAccent,
         fontWeight: "800",
     },
     buttonBar: {
         paddingTop: 10,
         borderTopWidth: StyleSheet.hairlineWidth,
         borderTopColor: colors.border,
-    },
-    barButton: {
-        height: 46,
-        borderRadius: 10,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        paddingHorizontal: 12,
-    },
-    barButtonText: {
-        color: colors.white,
-        fontSize: 15,
-        fontWeight: "800",
-        marginLeft: 6,
-        flexShrink: 1,
     },
 })

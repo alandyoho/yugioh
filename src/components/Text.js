@@ -118,7 +118,7 @@ const styles = StyleSheet.create({
   secondary: { color: theme.colors.secondary },
   tertiary: { color: theme.colors.tertiary },
   black: { color: theme.colors.black },
-  white: { color: theme.colors.white },
+  white: { color: theme.colors.black },
   gray: { color: theme.colors.gray },
   gray2: { color: theme.colors.gray2 },
   // fonts

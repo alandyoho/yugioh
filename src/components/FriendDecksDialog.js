@@ -1,6 +1,7 @@
 import React, { Component } from "react"
 import { View, Text, Modal, ScrollView, StyleSheet, ActivityIndicator, Alert } from "react-native"
-import { colors, radius } from '../ui/theme';
+import { colors, type } from '../ui/theme';
+import { DuelWindow } from '../ui/terminal';
 import AppButton from '../ui/AppButton';
 import { friendDecks, copyFriendDeck } from '../../backend/client';
 
@@ -31,7 +32,7 @@ export default class FriendDecksDialog extends Component {
         return (
             <Modal visible transparent animationType="fade" onRequestClose={onClose}>
                 <View style={styles.dim}>
-                    <View style={styles.box}>
+                    <DuelWindow style={styles.box}>
                         <Text style={styles.title}>{friend}'s Decks</Text>
                         <Text style={styles.subtitle}>Copy one into Your Decks. Your copy is yours to change.</Text>
                         {!decks && !error && <ActivityIndicator color={colors.accent} style={{ marginVertical: 30 }} />}
@@ -52,7 +53,7 @@ export default class FriendDecksDialog extends Component {
                             ))}
                         </ScrollView>
                         <AppButton variant="text" title="Done" onPress={onClose} style={{ marginTop: 8 }} />
-                    </View>
+                    </DuelWindow>
                 </View>
             </Modal>
         )
@@ -61,8 +62,8 @@ export default class FriendDecksDialog extends Component {
 
 const styles = StyleSheet.create({
     dim: { flex: 1, backgroundColor: colors.overlay, justifyContent: "center", alignItems: "center" },
-    box: { width: "90%", maxWidth: 420, backgroundColor: colors.white, borderRadius: radius.card, padding: 16 },
-    title: { fontSize: 22, fontWeight: "800", color: colors.text },
+    box: { width: "90%", maxWidth: 420, padding: 16 },
+    title: { ...StyleSheet.flatten(type.heading), textAlign: "left" },
     subtitle: { fontSize: 14, color: colors.textMuted, marginTop: 2, marginBottom: 10 },
     note: { fontSize: 14, color: colors.textMuted, marginVertical: 16 },
     row: { flexDirection: "row", alignItems: "center", paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },

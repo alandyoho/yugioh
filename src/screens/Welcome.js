@@ -1,8 +1,10 @@
 import React, { Component } from 'react'
 import { Animated, Dimensions, Image, FlatList, Modal, StyleSheet, ScrollView, View } from 'react-native';
 
-import { Button, Block, Text } from '../components';
+import { Block, Text } from '../components';
 import { theme } from '../constants';
+import AppButton from '../ui/AppButton';
+import { TerminalBackdrop } from '../ui/terminal';
 import { createUser } from "../actions"
 import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
@@ -37,8 +39,8 @@ class Welcome extends Component {
     return (
       <Modal animationType="slide" visible={this.state.showTerms} onRequestClose={() => this.setState({ showTerms: false })}>
 
-        <Block padding={[theme.sizes.padding * 2, theme.sizes.padding]} space="between">
-          <Text h2 light>Terms of Service</Text>
+        <Block color={colors.surface} padding={[theme.sizes.padding * 2.8, theme.sizes.padding, theme.sizes.padding * 1.5]} space="between">
+          <Text h2 bold>Terms of Service</Text>
 
           <ScrollView style={{ marginVertical: theme.sizes.padding }}>
             <Text caption gray height={24} style={{ marginBottom: theme.sizes.base }}>
@@ -74,9 +76,7 @@ class Welcome extends Component {
           </ScrollView>
 
           <Block middle padding={[theme.sizes.base / 2, 0]}>
-            <Button gradient onPress={() => this.setState({ showTerms: false })}>
-              <Text center white>I understand</Text>
-            </Button>
+            <AppButton title="I understand" onPress={() => this.setState({ showTerms: false })} style={{ marginVertical: 8 }} />
           </Block>
         </Block>
       </Modal>
@@ -99,7 +99,7 @@ class Welcome extends Component {
         keyExtractor={(item, index) => `${item.id}`}
         renderItem={({ item, index }) => (
           <View style={{ width, height: height / 2, backgroundColor: "transparent", borderRadius: 20, justifyContent: "center", alignItems: "center" }}>
-            <View style={{ width: width / 2, height: height / 2, backgroundColor: "rgb(219, 219, 220)", borderRadius: 20, justifyContent: "center", alignItems: "center" }}>
+            <View style={{ width: width / 2, height: height / 2, backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.border, borderRadius: 4, justifyContent: "center", alignItems: "center" }}>
               <Text center bold>{texts[index]}</Text>
               <Text center bold></Text>
 
@@ -137,7 +137,7 @@ class Welcome extends Component {
               animated
               flex={false}
               key={`step-${index}`}
-              color="gray"
+              color={colors.textMuted}
               style={[styles.steps, { opacity }]}
             />
           )
@@ -150,14 +150,14 @@ class Welcome extends Component {
     const { navigation } = this.props;
 
     return (
-      <Block >
+      <Block color={colors.backdrop}>
+        <TerminalBackdrop />
         <Animated.View style={{ position: "absolute", flex: 1, flexDirection: "row", justifyContent: "center", alignItems: "center", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: "transparent", zIndex: 20 }} ref={v => this.fadeView = v}>
 
-          {/* <Animated.View style={{ position: "absolute", backgroundColor: interpolateColor, flex: 1, flexDirection: "row", justifyContent: "center", alignItems: "center", left: 0, right: 0, top: 0, bottom: 0, zIndex: this.state.FadeViewZIndex }}> */}
-          <Animated.View style={{ position: "absolute", left: this.animatedValue, top: 0, bottom: 0, width: Dimensions.get("window").width / 2, backgroundColor: colors.accent, justifyContent: "center", alignItems: 'flex-end' }}>
+          <Animated.View style={{ position: "absolute", left: this.animatedValue, top: 0, bottom: 0, width: Dimensions.get("window").width / 2, backgroundColor: colors.surface, borderRightWidth: 1, borderColor: colors.accent, justifyContent: "center", alignItems: 'flex-end' }}>
             <Image source={require("../../assets/loadingGifAdvanced1.png")} style={{ height: 100, width: 50 }} />
           </Animated.View>
-          <Animated.View style={{ position: "absolute", right: this.animatedValue, top: 0, bottom: 0, width: Dimensions.get("window").width / 2, backgroundColor: colors.accent, justifyContent: "center", alignItems: 'flex-start' }}>
+          <Animated.View style={{ position: "absolute", right: this.animatedValue, top: 0, bottom: 0, width: Dimensions.get("window").width / 2, backgroundColor: colors.surface, borderLeftWidth: 1, borderColor: colors.accent, justifyContent: "center", alignItems: 'flex-start' }}>
             <Image source={require("../../assets/loadingGifAdvanced2.png")} style={{ height: 100, width: 50 }} />
           </Animated.View>
 
@@ -178,15 +178,9 @@ class Welcome extends Component {
           {this.renderSteps()}
         </Block>
         <Block middle flex={0.5} margin={[0, theme.sizes.padding * 2]}>
-          <Button gradient onPress={() => navigation.navigate('Login')}>
-            <Text center bold white>Login</Text>
-          </Button>
-          <Button shadow onPress={() => navigation.navigate('SignUp')}>
-            <Text center bold primary>Signup</Text>
-          </Button>
-          <Button onPress={() => this.setState({ showTerms: true })}>
-            <Text center semibold primary>Terms of service</Text>
-          </Button>
+          <AppButton title="Log In" onPress={() => navigation.navigate('Login')} style={{ marginVertical: 8 }} />
+          <AppButton title="Sign Up" variant="secondary" onPress={() => navigation.navigate('SignUp')} style={{ marginVertical: 8 }} />
+          <AppButton title="Terms of service" variant="text" onPress={() => this.setState({ showTerms: true })} style={{ marginVertical: 8 }} />
         </Block>
         {this.renderTermsService()}
       </Block>
@@ -196,9 +190,9 @@ class Welcome extends Component {
 
 Welcome.defaultProps = {
   illustrations: [
-    { id: 1, source: require('../../assets/images/deckConstructor.png') },
+    { id: 1, source: require('../../assets/images/deckConstructor.jpeg') },
     { id: 2, source: require('../../assets/images/cardSearch.jpeg') },
-    { id: 3, source: require('../../assets/images/duelingRoom.png') },
+    { id: 3, source: require('../../assets/images/duelingRoom.jpeg') },
   ],
 };
 

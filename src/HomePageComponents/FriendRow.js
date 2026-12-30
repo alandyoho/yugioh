@@ -35,16 +35,16 @@ export default class FriendRow extends Component {
     render() {
         const { username } = this.props.item
         return (
-            <PlayerRowLayout item={this.props.item} contentOpacity={this.state.contentOpacity} loadingOpacity={this.state.loadingImageOpacity}
+            <PlayerRowLayout stacked item={this.props.item} contentOpacity={this.state.contentOpacity} loadingOpacity={this.state.loadingImageOpacity}
                 onImageLoad={this.handleContentLoad} onLoadingImageLoad={this.fadeInLoadingImage}>
                 {this.props.onDecks &&
-                    <AppButton size="small" variant="secondary" icon="layers" title="Decks" onPress={() => this.props.onDecks(this.props.item)}
-                        accessibilityLabel={`See ${username}'s decks`} style={{ marginRight: 6 }} />}
+                    <AppButton size="small" variant="secondary" title="Decks" onPress={() => this.props.onDecks(this.props.item)}
+                        accessibilityLabel={`See ${username}'s decks`} />}
                 {this.props.duel && this.props.onWatch &&
-                    <AppButton size="small" variant="secondary" icon="eye" title="Watch" onPress={() => this.props.onWatch(this.props.duel)}
-                        accessibilityLabel={`Watch ${username}'s duel`} style={{ marginRight: 6 }} />}
+                    <AppButton size="small" variant="secondary" title="Watch" onPress={() => this.props.onWatch(this.props.duel)}
+                        accessibilityLabel={`Watch ${username}'s duel`} />}
                 {this.props.onInvite &&
-                    <AppButton size="small" icon="zap" title="Duel" onPress={() => this.props.onInvite(this.props.item)}
+                    <AppButton size="small" title="Duel" onPress={() => this.props.onInvite(this.props.item)}
                         accessibilityLabel={`Invite ${username} to a duel`} />}
             </PlayerRowLayout>
         )

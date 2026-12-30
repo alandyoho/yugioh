@@ -10,7 +10,7 @@ import { auth, storage } from "../../backend/client"
 // import { ImagePicker, Permissions } from 'expo';
 import * as ImagePicker from 'expo-image-picker'
 import { randomUUID } from 'expo-crypto';
-import { colors } from '../ui/theme';
+import { colors, type } from '../ui/theme';
 import AppButton from '../ui/AppButton';
 
 
@@ -126,6 +126,7 @@ export default class EditProfileForm extends Component {
                 placeholder={placeholder}
                 placeholderTextColor={colors.textFaint}
                 secureTextEntry
+                keyboardAppearance="dark"
                 autoCapitalize="none"
                 autoCorrect={false}
                 autoComplete={key === "currentPassword" ? "current-password" : "new-password"}
@@ -185,7 +186,6 @@ const styles = StyleSheet.create({
     scroll: {
         flex: 1,
         alignSelf: 'stretch',
-        backgroundColor: colors.white,
     },
     container: {
         flexGrow: 1,
@@ -195,11 +195,7 @@ const styles = StyleSheet.create({
         paddingTop: 4,
         paddingBottom: 16,
     },
-    heading: {
-        fontSize: 24,
-        fontWeight: '800',
-        textAlign: 'center',
-    },
+    heading: type.heading,
     inner: {
         width: '100%',
         maxWidth: 480,
@@ -208,7 +204,6 @@ const styles = StyleSheet.create({
     avatarContainer: {
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: colors.white,
         paddingVertical: 10,
     },
     avatar: {
@@ -249,37 +244,9 @@ const styles = StyleSheet.create({
     passwordInput: {
         width: '100%',
         height: 40,
-        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomWidth: 1,
         borderBottomColor: colors.border,
         fontSize: 16,
         color: colors.text,
     },
-    submitButtonText: {
-        color: colors.white,
-        fontWeight: '800',
-        fontSize: 16,
-        textAlign: 'center',
-    },
-    welcomeDuelist: {
-        color: colors.text,
-        fontWeight: '800',
-        fontSize: 30,
-        fontStyle: "italic",
-        alignSelf: "center"
-    },
-    submitButton: {
-        backgroundColor: colors.accent,
-        marginTop: 16,
-        borderRadius: 10,
-        alignSelf: 'stretch',
-        height: 46,
-        paddingHorizontal: 16,
-        alignItems: 'center',
-        justifyContent: "center",
-    },
-    textSubmitButton: {
-        color: colors.white,
-        fontWeight: '800',
-        fontSize: 18
-    }
 });

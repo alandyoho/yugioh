@@ -1,8 +1,9 @@
 import React, { Component } from 'react';
-import { Alert, ActivityIndicator, Keyboard, KeyboardAvoidingView, ScrollView, StyleSheet } from 'react-native';
+import { Alert, Keyboard, KeyboardAvoidingView, ScrollView, StyleSheet } from 'react-native';
 
-import { Button, Block, Input, Text } from '../components';
+import { Block, Input, Text } from '../components';
 import { theme } from '../constants';
+import AppButton from '../ui/AppButton';
 import { auth } from '../../backend/client';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -101,9 +102,7 @@ export default class Forgot extends Component {
           textContentType="emailAddress"
           onChangeText={text => this.setState({ email: text })}
         />
-        <Button gradient onPress={this.sendCode} disabled={loading}>
-          {loading ? <ActivityIndicator size="small" color="white" /> : <Text bold white center>Send code</Text>}
-        </Button>
+        <AppButton title="Send code" onPress={this.sendCode} loading={loading} style={{ marginVertical: 8 }} />
       </>
     );
   }
@@ -142,15 +141,9 @@ export default class Forgot extends Component {
           textContentType="newPassword"
           onChangeText={text => this.setState({ confirm: text })}
         />
-        <Button gradient onPress={this.resetPassword} disabled={loading}>
-          {loading ? <ActivityIndicator size="small" color="white" /> : <Text bold white center>Reset password</Text>}
-        </Button>
-        <Button onPress={this.sendCode} disabled={loading}>
-          <Text primary semibold center>Send a new code</Text>
-        </Button>
-        <Button onPress={() => this.setState({ step: 'email', errors: [] })} disabled={loading}>
-          <Text primary semibold center>Use a different email</Text>
-        </Button>
+        <AppButton title="Reset password" onPress={this.resetPassword} loading={loading} style={{ marginVertical: 8 }} />
+        <AppButton title="Send a new code" variant="text" onPress={this.sendCode} disabled={loading} style={{ marginVertical: 8 }} />
+        <AppButton title="Use a different email" variant="text" onPress={() => this.setState({ step: 'email', errors: [] })} disabled={loading} style={{ marginVertical: 8 }} />
       </>
     );
   }
@@ -167,11 +160,7 @@ export default class Forgot extends Component {
             <Text h1 bold>Forgot password</Text>
             <Block middle style={{ marginTop: theme.sizes.base }}>
               {step === 'email' ? this.renderEmailStep(hasErrors) : this.renderCodeStep(hasErrors)}
-              <Button onPress={() => navigation.navigate('Login')}>
-                <Text primary semibold center>
-                  Back to Login
-                </Text>
-              </Button>
+              <AppButton title="Back to Log In" variant="text" onPress={() => navigation.navigate('Login')} style={{ marginVertical: 8 }} />
             </Block>
           </Block>
         </ScrollView>

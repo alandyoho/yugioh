@@ -1,11 +1,10 @@
 import React, { Component } from "react"
 import { StyleSheet, View, Dimensions, FlatList, Text, TouchableOpacity, Image, Switch } from 'react-native';
-import Button from '../components/PlainButton';
 import Dialog, { DialogContent, DialogTitle, DialogFooter, DialogButton, ScaleAnimation } from '../components/Dialog';
 import { TextInput } from "react-native-gesture-handler";
 import { updateMainDeckInfo, retrieveDeckInfo, deleteDeck, hostDuel, joinDuel } from "../../backend/methods"
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { colors, switchColors } from '../ui/theme';
+import { colors, radius, switchColors, type } from '../ui/theme';
 
 
 export default class SettingsPopup extends Component {
@@ -67,7 +66,7 @@ export default class SettingsPopup extends Component {
                 <Switch
                     value={value}
                     {...switchColors}
-                    activeThumbColor={colors.white}
+                    activeThumbColor={colors.text}
                     onValueChange={onChange}
                     accessibilityLabel={title}
                 />
@@ -91,16 +90,13 @@ export default class SettingsPopup extends Component {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: colors.white,
     },
     heading: {
-        fontSize: 24,
-        fontWeight: "800",
-        textAlign: "center",
+        ...StyleSheet.flatten(type.heading),
         marginBottom: 12,
     },
     card: {
-        borderRadius: 10,
+        borderRadius: radius.control,
         borderWidth: StyleSheet.hairlineWidth,
         borderColor: colors.border,
         paddingHorizontal: 14,
@@ -108,16 +104,13 @@ const styles = StyleSheet.create({
     row: {
         flexDirection: "row",
         alignItems: "center",
-        paddingVertical: 14,
+        paddingVertical: 18,
     },
     rowDivider: {
         borderBottomWidth: StyleSheet.hairlineWidth,
         borderBottomColor: colors.border,
     },
-    rowTitle: {
-        fontSize: 17,
-        fontWeight: "700",
-    },
+    rowTitle: type.rowTitle,
     rowDetail: {
         fontSize: 12,
         color: colors.textMuted,

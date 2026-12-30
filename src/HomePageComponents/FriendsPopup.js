@@ -5,7 +5,7 @@ import FriendRequestRow from "./FriendRequestRow"
 import FriendSearchRow from "./FriendSearchRow"
 import { addFriend, retrieveFriendInfo, deleteFriendRequest, sendFriendRequest } from "../../backend/methods"
 import { listPlayers, liveDuels } from "../../backend/client"
-import { colors } from '../ui/theme';
+import { colors, type } from '../ui/theme';
 import FriendDecksDialog from '../components/FriendDecksDialog';
 import WatchDialog from '../DuelingRoomPageComponents/WatchDialog';
 
@@ -87,6 +87,7 @@ export default class FriendsComponent extends Component {
                 {this.state.watching && <WatchDialog room={this.state.watching.room || this.state.watching.host} host={this.state.watching.host} opponent={this.state.watching.opponent} onClose={() => this.setState({ watching: null })} />}
                 {this.state.decksOf && <FriendDecksDialog username={this.props.user.username} friend={this.state.decksOf} onClose={() => this.setState({ decksOf: null })} />}
                 <SectionList
+                    indicatorStyle="white"
                     refreshing={this.state.refreshing}
                     onRefresh={this.handleRefresh}
                     renderItem={({ item, section }) => this.renderItem(item, section)}
@@ -107,109 +108,12 @@ const styles = StyleSheet.create({
     sectionTitle: {
         paddingVertical: 10,
         paddingHorizontal: 20,
-        fontWeight: "800",
-        fontSize: 20
+        ...StyleSheet.flatten(type.section),
     },
     emptyText: {
         paddingHorizontal: 20,
         paddingBottom: 10,
-        color: colors.textFaint,
+        color: colors.textMuted,
         fontSize: 15
     },
-    deckSearchTextInput: {
-        alignItems: "center",
-        left: 6,
-        color: colors.textMuted
-    },
-    deckSearchContainer: {
-        shadowColor: colors.text,
-        backgroundColor: colors.white,
-        shadowOffset: { height: 5, width: 5 },
-        shadowOpacity: 0.4,
-        shadowRadius: 5,
-        borderRadius: 5,
-        width: "100%",
-        height: 41,
-        alignSelf: "center",
-        // top: 94,
-        justifyContent: "center",
-        // zIndex: 10,
-    },
-    searchIcon: {
-        position: "absolute",
-        height: 13,
-        width: 13,
-        right: 10,
-    },
-    leftAction: {
-        flex: 1,
-        backgroundColor: colors.success,
-        justifyContent: 'center',
-    },
-    actionIcon: {
-        width: 30,
-        marginHorizontal: 10,
-    },
-    rightAction: {
-        alignItems: 'flex-end',
-        backgroundColor: colors.danger,
-        flex: 1,
-        justifyContent: 'center',
-    },
-    rectButton: {
-        // flex: 1,
-        // width: Dimensions.get("window").width * 0.80,
-        height: 80,
-        // paddingVertical: 10,
-        // paddingHorizontal: 20,
-        // justifyContent: 'space-between',
-        flexDirection: 'column',
-        flex: 1,
-        // borderRadius: 10,
-        // shadowColor: 'grey',
-        backgroundColor: colors.white,
-        // shadowOffset: { height: 0.25, width: 0.25 },
-        // shadowOpacity: 0.8,
-        // shadowRadius: 2.5,
-        // borderRadius: 2.5,
-        width: "100%",
-        // height: 41,
-        // alignSelf: "center",
-        // top: 94,
-        // justifyContent: "center",
-        // zIndex: 10,
-    },
-    rectButtonContainer: {
-        width: "100%",
-        flex: 1,
-        height: 120,
-        paddingVertical: 10,
-        paddingHorizontal: 20,
-        justifyContent: 'space-between',
-        flexDirection: 'row',
-        backgroundColor: colors.white,
-    },
-    separator: {
-        backgroundColor: 'rgb(200, 199, 204)',
-        height: StyleSheet.hairlineWidth,
-    },
-    fromText: {
-        fontWeight: 'bold',
-        backgroundColor: 'transparent',
-        fontSize: 18,
-        left: 20
-    },
-    messageText: {
-        color: colors.textFaint,
-        backgroundColor: 'transparent',
-        fontSize: 15
-    },
-    dateText: {
-        backgroundColor: 'transparent',
-        position: 'absolute',
-        right: 20,
-        top: 10,
-        color: colors.textFaint,
-        fontWeight: 'bold',
-    },
-});
+})

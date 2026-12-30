@@ -6,11 +6,9 @@ import { TextInput } from "react-native-gesture-handler";
 import { updateMainDeckInfo, retrieveDeckInfo, deleteDeck } from "../../backend/methods"
 import StarterDecksPopup from "./StarterDecksPopup"
 import Icon from '@expo/vector-icons/Feather'
-import { colors } from '../ui/theme';
+import { colors, radius, type } from '../ui/theme';
 import AppButton from '../ui/AppButton';
 import { deckGifts, acceptDeckGift, declineDeckGift } from '../../backend/client';
-
-const ACCENT = colors.accent
 
 export default class DeckSelectPage extends Component {
     constructor(props) {
@@ -134,13 +132,13 @@ export default class DeckSelectPage extends Component {
                 onSwipeableWillClose={() => { if (this.openRowName === item) this.openRowName = null }}
                 renderRightActions={() => (
                     <TouchableOpacity disabled={this.state.deletingDeck !== null} onPress={() => this.deleteDeck(item)} style={[styles.rightSwipeItem, { backgroundColor: colors.danger }]} accessibilityLabel={`Delete ${item}`}>
-                        {this.state.deletingDeck === item ? <ActivityIndicator color={colors.white} /> : <Text>Delete</Text>}
+                        {this.state.deletingDeck === item ? <ActivityIndicator color={colors.onAccent} /> : <Text style={{ color: colors.onAccent, fontWeight: "800" }}>Delete</Text>}
                     </TouchableOpacity>
                 )}
             >
                 {/* The Delete button sits behind the row, so a tap must not make the row see-through
-                    (which fading does): the row turns light grey instead. */}
-                <TouchableHighlight underlayColor="#E6E6E6" style={[styles.listItem, { alignItems: "flex-start", backgroundColor: colors.white }]}
+                    (which fading does): the row turns lighter instead. */}
+                <TouchableHighlight underlayColor={colors.surfaceAlt} style={[styles.listItem, { alignItems: "flex-start", backgroundColor: colors.surface }]}
                     onPressIn={e => { this.pressStart = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY } }}
                     onPress={e => {
                         // Letting go of a swipe can count as a tap; only open the deck if the finger stayed put.
@@ -154,7 +152,7 @@ export default class DeckSelectPage extends Component {
                     }}>
                     <View style={styles.rowContent}>
                         <Text style={styles.rowText} numberOfLines={1}>{item}</Text>
-                        <Icon name="chevron-right" size={20} color={colors.border} />
+                        <Icon name="chevron-right" size={20} color={colors.textFaint} />
                     </View>
                 </TouchableHighlight>
             </Swipeable>
@@ -197,8 +195,8 @@ export default class DeckSelectPage extends Component {
                         </View>}
                 </View>
                 <View style={styles.buttonBar}>
-                    <AppButton icon="plus" title="New Deck" style={{ flex: 1 }} onPress={() => this.setState({ visible: true })} accessibilityLabel="New Deck" />
-                    <AppButton icon="layers" title="Starter Decks" variant="secondary" style={{ flex: 1 }} onPress={() => this.setState({ starterDecksVisible: true })} accessibilityLabel="Starter Decks" />
+                    <AppButton size="small" icon="plus" title="New Deck" style={{ flex: 1 }} onPress={() => this.setState({ visible: true })} accessibilityLabel="New Deck" />
+                    <AppButton size="small" icon="layers" title="Starter Decks" variant="secondary" style={{ flex: 1.4 }} onPress={() => this.setState({ starterDecksVisible: true })} accessibilityLabel="Starter Decks" />
                 </View>
                 <StarterDecksPopup
                     visible={this.state.starterDecksVisible}
@@ -223,6 +221,7 @@ export default class DeckSelectPage extends Component {
                             onChangeText={(deckName) => this.setState({ deckName })}
                             value={deckName}
                             placeholder={"Deck name"}
+                            keyboardAppearance="dark"
                             placeholderTextColor={colors.textFaint}
                             onSubmitEditing={this.addNewDeck}
                             editable={!this.state.creatingDeck}
@@ -264,7 +263,7 @@ export default class DeckSelectPage extends Component {
 const ROW_HEIGHT = 56
 
 const styles = StyleSheet.create({
-    gifts: { marginHorizontal: 16, marginBottom: 8, padding: 10, borderRadius: 12, backgroundColor: colors.accentSoft },
+    gifts: { marginHorizontal: 16, marginBottom: 8, padding: 10, borderRadius: radius.control, backgroundColor: colors.accentSoft },
     giftsTitle: { fontSize: 13, fontWeight: "800", color: colors.accent, marginBottom: 4 },
     giftRow: { paddingVertical: 4 },
     giftButtons: { flexDirection: "row", justifyContent: "flex-end", gap: 4, marginTop: 4 },
@@ -272,18 +271,15 @@ const styles = StyleSheet.create({
     giftFrom: { fontSize: 12, color: colors.textMuted },
     input: {
         height: 48,
-        borderRadius: 12,
-        borderWidth: StyleSheet.hairlineWidth,
+        borderRadius: radius.control,
+        borderWidth: 1,
+        backgroundColor: colors.surfaceAlt,
         borderColor: colors.border,
         paddingHorizontal: 14,
         fontSize: 16,
         color: colors.text,
     },
-    heading: {
-        fontSize: 24,
-        fontWeight: "800",
-        textAlign: "center",
-    },
+    heading: type.heading,
     hint: {
         fontSize: 12,
         color: colors.textMuted,
@@ -302,6 +298,7 @@ const styles = StyleSheet.create({
     emptyTitle: {
         fontSize: 18,
         fontWeight: "700",
+        color: colors.text,
     },
     rowContent: {
         flex: 1,
@@ -313,6 +310,7 @@ const styles = StyleSheet.create({
     rowText: {
         flex: 1,
         fontSize: 18,
+        color: colors.text,
     },
     buttonBar: {
         flexDirection: "row",
@@ -321,41 +319,8 @@ const styles = StyleSheet.create({
         borderTopWidth: StyleSheet.hairlineWidth,
         borderTopColor: colors.border,
     },
-    barButton: {
-        flex: 1,
-        height: 46,
-        borderRadius: 10,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        marginHorizontal: 4,
-    },
-    barButtonFilled: {
-        backgroundColor: ACCENT,
-    },
-    barButtonOutline: {
-        backgroundColor: colors.white,
-        borderWidth: 2,
-        borderColor: ACCENT,
-    },
-    barButtonText: {
-        fontSize: 15,
-        fontWeight: "800",
-        marginLeft: 6,
-    },
-    panelStyles: {
-        flex: 1,
-        backgroundColor: colors.white,
-        flexDirection: "column",
-        justifyContent: "flex-start",
-        alignItems: 'center',
-        borderTopLeftRadius: 25,
-        borderTopRightRadius: 25,
-        padding: 20
-    },
     container: {
         flex: 1,
-        backgroundColor: colors.white,
     },
     listItem: {
         height: ROW_HEIGHT,
@@ -363,12 +328,6 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         // Fill the popup, not the whole screen, so a swiped-open row uncovers the Delete button.
         width: "100%"
-    },
-    leftSwipeItem: {
-        flex: 1,
-        alignItems: 'flex-end',
-        justifyContent: 'center',
-        paddingRight: 20
     },
     rightSwipeItem: {
         width: 90,

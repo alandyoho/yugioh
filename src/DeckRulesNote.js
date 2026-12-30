@@ -1,16 +1,16 @@
 import React from "react"
 import { Text, View, Alert } from "react-native"
 import { deckProblems, statusOf, limitOf, LIST_NAME } from "../server/shared/banlist"
-import { colors } from './ui/theme';
+import { colors, radius } from './ui/theme';
 
 // What's wrong with a deck under the 2014 rules, shown in the deck builder. Nothing when it's fine.
 export const DeckRulesNote = ({ deck }) => {
     const problems = deck ? deckProblems(deck) : []
     if (!problems.length) return null
     return (
-        <View accessibilityLabel="Deck rules" style={{ marginHorizontal: 20, marginBottom: 8, padding: 10, borderRadius: 12, backgroundColor: colors.dangerSoft, borderWidth: 1, borderColor: "rgba(176, 0, 32, 0.3)" }}>
-            <Text style={{ fontWeight: "800", fontSize: 15, color: colors.danger }}>Can't be used in a duel yet</Text>
-            {problems.map((problem) => <Text key={problem} style={{ fontSize: 14, color: colors.danger, marginTop: 2 }}>{`• ${problem}`}</Text>)}
+        <View accessibilityLabel="Deck rules" style={{ marginHorizontal: 20, marginBottom: 8, padding: 10, borderRadius: radius.control, backgroundColor: colors.dangerSoft, borderWidth: 1, borderColor: colors.dangerBorder }}>
+            <Text style={{ fontWeight: "800", fontSize: 15, color: colors.text }}>Can't be used in a duel yet</Text>
+            {problems.map((problem) => <Text key={problem} style={{ fontSize: 14, color: colors.text, marginTop: 2 }}>{`• ${problem}`}</Text>)}
         </View>
     )
 }
@@ -27,8 +27,8 @@ export const StatusBadge = ({ card, compact }) => {
         : (status === "Forbidden" ? "FORBIDDEN" : `${status.toUpperCase()} · ${limitOf(card)}`)
     return (
         <View pointerEvents="none" accessibilityLabel={`${status}${status === "Forbidden" ? "" : `, at most ${limitOf(card)}`}`}
-            style={{ position: "absolute", top: compact ? 4 : "38%", alignSelf: "center", paddingVertical: compact ? 2 : 4, paddingHorizontal: compact ? 6 : 12, borderRadius: 14, backgroundColor: BADGE_COLORS[status], borderWidth: compact ? 1 : 2, borderColor: colors.white }}>
-            <Text style={{ color: colors.white, fontWeight: "900", fontSize: compact ? 9 : 15, letterSpacing: 0.5 }}>{label}</Text>
+            style={{ position: "absolute", top: compact ? 4 : "38%", alignSelf: "center", paddingVertical: compact ? 2 : 4, paddingHorizontal: compact ? 6 : 12, borderRadius: 14, backgroundColor: BADGE_COLORS[status], borderWidth: compact ? 1 : 2, borderColor: colors.surface }}>
+            <Text style={{ color: colors.onAccent, fontWeight: "900", fontSize: compact ? 9 : 15, letterSpacing: 0.5 }}>{label}</Text>
         </View>
     )
 }

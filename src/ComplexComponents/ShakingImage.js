@@ -83,7 +83,7 @@ export default class ShakingImage extends Component {
     render() {
         const imageBackground = this.state.imageBackground.interpolate({
             inputRange: [0, 1],
-            outputRange: ["rgb(237, 235, 239)", colors.white]
+            outputRange: [colors.surfaceAlt, "rgba(20, 29, 48, 0)"]
 
         })
         if (this.props.shaking) {
@@ -98,7 +98,7 @@ export default class ShakingImage extends Component {
                 style={[
                     {
                         backgroundColor: imageBackground,
-                        borderRadius: 10,
+                        borderRadius: 4,
                         transform: [
                             {
 
@@ -119,7 +119,7 @@ export default class ShakingImage extends Component {
                 {this.props.shaking ?
                     <TouchableOpacity style={styles.remove} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} disabled={this.state.deleting} onPress={this.handleDelete}
                         accessibilityRole="button" accessibilityLabel={`Remove ${this.props.item && this.props.item.name}`}>
-                        {this.state.deleting ? <ActivityIndicator size="small" color={colors.white} /> : <Icon name="x" size={16} color={colors.white} />}
+                        {this.state.deleting ? <ActivityIndicator size="small" color={colors.onAccent} /> : <Icon name="x" size={16} color={colors.onAccent} />}
                     </TouchableOpacity> : <Animated.View pointerEvents="none" style={[shapes.countBadge, styles.count, { opacity: this.state.imageOpacity }]}>
                         <Text style={shapes.countBadgeText}>×{(this.props.item && Number(this.props.item.quantity)) || 1}</Text>
                     </Animated.View>}
@@ -129,6 +129,6 @@ export default class ShakingImage extends Component {
 }
 
 const styles = StyleSheet.create({
-    remove: { width: 26, height: 26, position: "absolute", top: -2, right: -2, borderRadius: 13, zIndex: 5, borderColor: colors.white, borderWidth: 2, backgroundColor: colors.danger, justifyContent: "center", alignItems: "center" },
+    remove: { width: 26, height: 26, position: "absolute", top: -2, right: -2, borderRadius: 13, zIndex: 5, borderColor: colors.surface, borderWidth: 2, backgroundColor: colors.danger, justifyContent: "center", alignItems: "center" },
     count: { position: "absolute", top: -2, right: -2, zIndex: 5 },
 })

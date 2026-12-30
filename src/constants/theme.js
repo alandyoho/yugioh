@@ -1,12 +1,15 @@
+import { colors as ui } from '../ui/theme';
+
+// The names the sign-in screens' older pieces use, in the app's own colours (src/ui/theme.js).
 const colors = {
-  accent: "#B00020", // errors (src/ui/theme.js danger)
-  primary: "rgb(130, 69, 91)",
-  secondary: "rgb(104, 52, 71)",
-  tertiary: "#FFE358",
-  black: "#1C1C1E",
-  white: "#FFFFFF",
-  gray: "#6E6E73",
-  gray2: "#C5CCD6",
+  accent: ui.danger, // errors
+  primary: ui.accent,
+  secondary: ui.accent,
+  tertiary: ui.warning,
+  black: ui.text, // the usual text colour
+  white: ui.surface, // the usual background
+  gray: ui.textMuted,
+  gray2: ui.border,
 };
 
 const sizes = {
