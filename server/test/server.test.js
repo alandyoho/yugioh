@@ -1,6 +1,9 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import WebSocket from 'ws';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { createServer } from '../src/server.js';
 
 let app;
@@ -965,4 +968,70 @@ test('watching a duel: hands and face-down cards are hidden from anyone not play
   const g = (await call('GET', '/db/users/watchguest', { token: guest.token })).body.data;
   await call('PUT', '/db/users/watchguest', { token: guest.token, body: { data: { ...g, friends: ['watchfan'] } } });
   assert.deepEqual((await call('GET', '/duel/live?username=watchfan', { token: fan.token })).body.duels, [{ host: 'watchhost', opponent: 'watchguest', turn: 3, turnPlayer: 'watchhost' }]);
+});
+
+test("the card library's own pictures replace YGOPRODeck's, everywhere the server sends them", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'own-pictures-'));
+  const db = 'https://images.ygoprodeck.com/images';
+  const images = (id) => [{ id, image_url: `${db}/cards/${id}.jpg`, image_url_small: `${db}/cards_small/${id}.jpg`, image_url_cropped: `${db}/cards_cropped/${id}.jpg` }];
+  const card = (id, name) => ({ id, name, type: 'Normal Monster', desc: '', card_images: images(id) });
+  fs.writeFileSync(path.join(dir, 'cards.json'), JSON.stringify([card(11, 'Saved Dragon'), card(12, 'Missing Dragon')]));
+  for (const size of ['full', 'small']) {
+    fs.mkdirSync(path.join(dir, size));
+    fs.writeFileSync(path.join(dir, size, '11.jpg'), `${size} picture`);
+  }
+  let asked = 0;
+  const local = createServer({ dataDir: ':memory:', log: { error() {} }, cardLibraryFile: path.join(dir, 'cards.json'), fetchImpl: async () => { asked += 1; throw new Error('no network'); } });
+  const { port } = await local.listen(0, '127.0.0.1');
+  const url = `http://127.0.0.1:${port}`;
+  let ws;
+  try {
+    const post = (where, body, token, method = 'POST') => fetch(url + where, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
+    const { token } = await (await post('/auth/signup', { email: 'pic@example.test', password: 'secret123' })).json();
+    const own = { id: 11, image_url: `${url}/files/11.jpg`, image_url_small: `${url}/files/11_small.jpg`, image_url_cropped: `${db}/cards_cropped/11.jpg` };
+
+    // Card search: its own link for a picture it has, YGOPRODeck's for one it doesn't.
+    const { cards } = await (await fetch(`${url}/cards/search?q=dragon`, { headers: { Authorization: `Bearer ${token}` } })).json();
+    const found = Object.fromEntries(cards.map((c) => [c.name, c.card_images]));
+    assert.deepEqual(found['Saved Dragon'], [own]);
+    assert.deepEqual(found['Missing Dragon'], images(12));
+
+    // The files themselves, without copies in uploads.
+    for (const [link, text] of [[own.image_url, 'full picture'], [own.image_url_small, 'small picture']]) {
+      const res = await fetch(link);
+      assert.equal(res.status, 200);
+      assert.equal(res.headers.get('content-type'), 'image/jpeg');
+      assert.equal(await res.text(), text);
+    }
+    assert.equal((await fetch(`${url}/files/12.jpg`)).status, 404);
+
+    // Adding a card to a deck asks for a copy of whichever link search gave: nothing is downloaded.
+    for (const source of [own.image_url, `${db}/cards/11.jpg`]) {
+      const res = await post('/files/11.jpg/mirror', { url: source }, token);
+      assert.equal(res.status, 201);
+      assert.equal((await res.json()).url, own.image_url);
+    }
+    assert.equal(asked, 0);
+    assert.equal((await post('/files/12.jpg/mirror', { url: 'https://evil.example/x.jpg' }, token)).status, 400);
+
+    // Decks saved earlier with YGOPRODeck links, read and watched live.
+    assert.equal((await post('/db/users/pic', { data: { username: 'pic', email: 'pic@example.test' } }, token, 'PUT')).status, 200);
+    assert.equal((await post('/db/decks/pic-one', { data: { mainDeck: [card(11, 'Saved Dragon')], extraDeck: [] } }, token, 'PUT')).status, 200);
+    const read = await (await fetch(`${url}/db/decks/pic-one`, { headers: { Authorization: `Bearer ${token}` } })).json();
+    assert.deepEqual(read.data.mainDeck[0].card_images, [own]);
+    ws = new WebSocket(`${url.replace('http', 'ws')}/realtime?token=${token}`);
+    const seen = [];
+    let wake = () => {};
+    ws.on('message', (m) => { const d = JSON.parse(m); if (d.type === 'snapshot') { seen.push(d); wake(); } });
+    const until = async (n) => { while (seen.length < n) await new Promise((r) => { wake = r; }); return seen[n - 1]; };
+    await new Promise((r, no) => { ws.on('open', r); ws.on('error', no); });
+    ws.send(JSON.stringify({ type: 'subscribe', path: 'decks/pic-one' }));
+    assert.deepEqual((await until(1)).data.mainDeck[0].card_images, [own]);
+    assert.equal((await post('/db/decks/pic-one', { fields: { extraDeck: [card(11, 'Saved Dragon')] } }, token, 'PATCH')).status, 200);
+    assert.deepEqual((await until(2)).data.extraDeck[0].card_images, [own]);
+  } finally {
+    if (ws) ws.close();
+    await local.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

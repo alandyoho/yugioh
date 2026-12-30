@@ -55,6 +55,7 @@ import { applyRematch, RematchError } from './rematch.js';
 import { createTimings, readReport } from './timing.js';
 import { createLimiter, DEFAULT_LIMITS, LimitError } from './limits.js';
 import { createCardSearch } from './cardSearch.js';
+import { createOwnPictures } from './ownPictures.js';
 import { createStarterDecks } from './starterDecks.js';
 import { cleanDeckName, GIFTS, MAX_PENDING_GIFTS, areFriends, deckSize, deckCopy, freeDeckName } from './deckSharing.js';
 
@@ -216,7 +217,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       if (collection === 'rooms' && !socket.names) socket.names = namesOf(socket.user);
       const shown = shownTo(socket.user, collection, data, socket.names);
       const variant = `${socket.origin}\n${shown === data}`;
-      if (!messages.has(variant)) messages.set(variant, localizeLinks(JSON.stringify({ type: 'snapshot', path: key, exists: data !== null, data: shown }), socket.origin, hosts));
+      if (!messages.has(variant)) messages.set(variant, withOwnLinks({ type: 'snapshot', path: key, exists: data !== null, data: shown }, socket.origin));
       socket.send(messages.get(variant));
     }
   };
@@ -232,14 +233,18 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
   const baseUrl = requestOrigin;
   // This machine's own addresses, worked out once (see localizeLinks).
   const hosts = ownHosts();
+  // The card library's pictures, used instead of YGOPRODeck's wherever this server has them.
+  const libraryFile = cardLibraryFile || (dataDir === ':memory:' ? null : path.join(dataDir, 'card-library', 'cards.json'));
+  const pictures = createOwnPictures(libraryFile && path.dirname(libraryFile));
+  const withOwnLinks = (body, origin) => pictures.localize(localizeLinks(JSON.stringify(body), origin, hosts), origin);
   const sendDocs = (res, req, status, body) => {
-    const json = localizeLinks(JSON.stringify(body), requestOrigin(req), hosts);
+    const json = withOwnLinks(body, requestOrigin(req));
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(json) });
     res.end(json);
   };
 
   // Card search; without a card library the app searches YGOPRODeck instead.
-  const cards = createCardSearch(cardLibraryFile || (dataDir === ':memory:' ? '/nonexistent' : path.join(dataDir, 'card-library', 'cards.json')));
+  const cards = createCardSearch(libraryFile || '/nonexistent');
   const starterDecks = createStarterDecks(cards);
 
   // "It's your turn" and "Do you have a response?" (push.js): sent after the write that passed the
@@ -391,7 +396,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       }
       const found = cards.searchPage({ query: url.searchParams.get('q') || '', type: url.searchParams.get('type'), limit, offset, filters, sort: url.searchParams.get('sort') || 'relevance' });
       if (found === null) throw new HttpError(503, 'No card library on this server', 'unavailable');
-      return send(res, 200, { cards: found.cards, total: found.total, offset });
+      return sendDocs(res, req, 200, { cards: found.cards, total: found.total, offset });
     }
     if (req.method === 'GET' && url.pathname === '/cards/filters') {
       requireUser();
@@ -882,6 +887,8 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       const name = parts[1];
       if (!FILE_NAME_RE.test(name)) throw new HttpError(400, 'Invalid file name');
       const { url: source } = await readJson(req);
+      // The card library has it already: nothing to copy.
+      if (pictures.file(name)) return send(res, 201, { url: `${baseUrl(req)}/files/${encodeURIComponent(name)}` });
       let sourceUrl;
       try {
         sourceUrl = new URL(source);
@@ -944,9 +951,11 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
         return send(res, 201, { url: `${baseUrl(req)}/files/${encodeURIComponent(name)}` });
       }
       if (req.method === 'GET' || req.method === 'HEAD') {
+        const own = pictures.file(name);
+        const file = own || path.join(uploadsDir, name);
         if (name.endsWith('.meta.json') || !fs.existsSync(file)) throw new HttpError(404, 'No such file');
         let contentType = CONTENT_TYPES[path.extname(name).toLowerCase()] || 'application/octet-stream';
-        if (fs.existsSync(metaFile)) contentType = JSON.parse(fs.readFileSync(metaFile, 'utf8')).contentType || contentType;
+        if (!own && fs.existsSync(metaFile)) contentType = JSON.parse(fs.readFileSync(metaFile, 'utf8')).contentType || contentType;
         const { size } = fs.statSync(file);
         // Pictures never change once saved (card pictures are named after the card), so phones
         // may keep them for a year.
@@ -1030,7 +1039,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
         watching.add(key);
         if (collection === 'rooms') ws.names = namesOf(ws.user);
         const data = shownTo(ws.user, collection, db.getDocument(collection, id), ws.names);
-        ws.send(localizeLinks(JSON.stringify({ type: 'snapshot', path: key, exists: data !== null, data }), ws.origin, hosts));
+        ws.send(withOwnLinks({ type: 'snapshot', path: key, exists: data !== null, data }, ws.origin));
       } else if (msg.type === 'unsubscribe') {
         watchers.get(key)?.delete(ws);
         watching.delete(key);
