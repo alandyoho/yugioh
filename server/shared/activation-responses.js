@@ -32,6 +32,7 @@ import { vacant } from './blocked-zones.js';
 import { lockedOut } from './lockdown.js';
 import { materialsOf, detach } from './xyz.js';
 import { currentStats } from './stats.js';
+import { countersOf, withCounters } from './counters.js';
 import { SUMMON_RESPONSES, resolveSummonResponse, responseUsed, responseUse } from './summon-responses.js';
 import { effectsUsableFrom, matchesFilter, withoutOne, geminiAsleep, parseActions, candidates, unpaidTribute, boardNeedsProblem } from './card-actions.js';
 import { activationEntryOf } from './negation-reader.js';
@@ -140,7 +141,7 @@ export const ACTIVATION_RESPONSES = {
   'Number 74: Master of Blades': { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 1, destroyMonster: true, judged: 'that targets this card', then: 'You can destroy 1 card on the field.' },
   'Number C104: Umbral Horror Masquerade': { kinds: ['monster'], from: 'm1', detach: 1, onField: true, opponentsOnly: true, oncePerTurn: true, negateOnly: true, material: 'Number 104: Masquerade', then: "You can send 1 random card from your opponent's hand to the Graveyard, and if you do, halve your opponent's Life Points.",
     thenSteps: [{ do: 'move', pick: { from: ['hand'], side: 'theirs', filter: {}, n: 1, all: false, upTo: false, random: true }, to: 'graveyard' }, { do: 'lp', who: 'opponent', amount: 'half', ifDone: true }] },
-  'Phoenix Gearfried': { kinds: ['spell', 'trap'], from: 'm1', detach: 0, judged: 'that targets a monster on the field', partial: true, tribute: { filter: { kind: 'spell', sub: 'Equip', faceUp: true }, to: 'graveyard', rows: ['st'] } },
+  'Phoenix Gearfried': { kinds: ['spell', 'trap'], from: 'm1', detach: 0, judged: 'that targets a monster on the field', partial: true, covers: /^During either player's turn, when a Spell\/Trap Card is activated that targets a monster/i, tribute: { filter: { kind: 'spell', sub: 'Equip', faceUp: true }, to: 'graveyard', rows: ['st'] } },
   'Arcana Knight Joker': { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 0, oncePerTurn: true, discard: 'sameKind', negateOnly: true, judged: 'that targets this card' },
   'Starlight Road': { kinds: ['spell', 'trap', 'monster'], destroyMonster: true, judged: 'that would destroy 2 or more cards you control', then: 'You can Special Summon 1 "Stardust Dragon" from your Extra Deck.' },
   'Traptrix Trap Hole Nightmare': { kinds: ['monster'], onField: true, opponentsOnly: true, summonedThisTurn: true, destroyMonster: true },
@@ -166,6 +167,17 @@ export const ACTIVATION_RESPONSES = {
   'Rare Metalmorph': { kinds: ['spell'], from: 'stUp', negateOnly: true, onceEver: true, judged: 'that targets the monster this card was activated on', partial: true, covers: /^Once, negate a Spell effect that targets that monster/i },
   "Rod of Silence - Kay'est": { kinds: ['spell'], from: 'stUp', judged: 'that targets the equipped monster', partial: true, covers: /^Negate other Spell effects that target the equipped monster/i },
   'Abyss-scale of the Mizuchi': { kinds: ['spell'], from: 'stUp', opponentsOnly: true, negateOnly: true, sendSelf: true, partial: true, covers: /^When a Spell effect that was activated on your opponent's side of the field resolves/i },
+  'Abyss-scale of the Kraken': { kinds: ['monster'], from: 'stUp', opponentsOnly: true, negateOnly: true, sendSelf: true, partial: true, covers: /^When a monster effect that was activated on your opponent's side of the field resolves/i },
+  'ZW - Eagle Claw': { kinds: ['trap'], from: 'stUp', opponentsOnly: true, negateOnly: true, oncePerTurn: true, partial: true, covers: /^Once per turn, while this card is equipped to a monster, when a Trap Card or Trap effect/i },
+  // Monsters that shield themselves or others from what targets them, at no cost.
+  'Gora Turtle of Illusion': { kinds: ['spell', 'trap'], from: 'm1', detach: 0, opponentsOnly: true, negateOnly: true, judged: 'that targets this card' },
+  'Frontier Wiseman': { kinds: ['spell'], from: 'm1', detach: 0, judged: 'that targets a Warrior monster you control' },
+  'Tyrant Dragon': { kinds: ['trap'], from: 'm1', detach: 0, judged: 'that targets this card', partial: true, covers: /^Negate any Trap effects that target this card on the field/i },
+  'Mid Shield Gardna': { kinds: ['spell'], from: 'm1', detach: 0, faceDown: true, flipUp: true, judged: 'that targets this face-down card and nothing else', partial: true, covers: /^Negate the activation of any Spell Card that targets this 1 face-down monster|^At that time, flip this card into face-up Defense Position/i },
+  "Fiend's Hand Mirror": { kinds: ['spell'], opponentsOnly: true, retarget: 'any', judged: 'that targets 1 Spell or Trap Card' },
+  'Mermail Abysstrite': { kinds: ['spell', 'trap'], from: 'm1', detach: 1, opponentsOnly: true, retarget: 'self', judged: 'that targets exactly 1 face-up "Mermail" monster you control, and could target this card', partial: true, covers: /^During either player's turn, when your opponent targets exactly 1 face-up "Mermail" monster you control for an attack/i },
+  // spellCounters: that many Spell Counters from your side of the field.
+  'Anti-Spell': { kinds: ['spell'], spellCounters: 2 },
   'Jar Robber': { kinds: ['spell'], names: ['Pot of Greed'], negateOnly: true, draws: 1 },
   // "the effect of that Normal Spell Card becomes "Your opponent discards 1 random card"".
   'Dark Deal': { kinds: ['spell'], opponentsOnly: true, normalOnly: true, pay: 1000, retarget: 'discards' },
@@ -178,7 +190,9 @@ export const ACTIVATION_RESPONSES = {
   "Snake Deity's Command": { kinds: ['spell'], opponentsOnly: true, handHas: { kind: 'monster', named: 'Venom' } },
   'Goblin Out of the Frying Pan': { kinds: ['spell'], pay: 500, toHand: true },
   'Destruction Jammer': { kinds: ['spell', 'trap', 'monster'], discard: 'any', destroyMonster: true, judged: 'that would destroy a monster on the field' },
-  'Madolche Nights': { kinds: ['monster'], boardNeeds: [{ pile: 'graveyard', none: true, filter: { kind: 'monster' } }], partial: true },
+  'Madolche Nights': { kinds: ['monster'], boardNeeds: [{ pile: 'graveyard', none: true, filter: { kind: 'monster' } }],
+    then: "Shuffle 1 random card from your opponent's hand into the Deck.", thenNeeds: [{ side: 'mine', min: 1, filter: { kind: 'monster', faceUp: true, names: ['Madolche Puddingcess'] } }],
+    thenSteps: [{ do: 'move', pick: { from: ['hand'], side: 'theirs', filter: {}, n: 1, all: false, upTo: false, random: true }, to: 'deck' }] },
   'Anti Raigeki': { kinds: ['spell'], names: ['Raigeki'], opponentsOnly: true, negateOnly: true, then: 'Destroy all monsters your opponent controls.',
     thenSteps: [{ do: 'move', pick: { from: ['monsters'], side: 'theirs', filter: { kind: 'monster' }, n: 60, all: true, upTo: false }, to: 'graveyard', destroy: true }] },
   'Call of the Grave': { kinds: ['spell'], names: ['Monster Reborn'], opponentsOnly: true, negateOnly: true },
@@ -304,6 +318,7 @@ export function describeActivationResponse(entry) {
   if (entry.from === 'hand') parts.push('send this card to the graveyard');
   if (entry.detach) parts.push(`detach ${entry.detach} material${entry.detach === 1 ? '' : 's'}`);
   if (entry.sendSelf) parts.push('send this card to the graveyard');
+  if (entry.spellCounters) parts.push(`remove ${entry.spellCounters} Spell Counters from your field`);
   if (entry.retarget === 'discards') { parts.push('its effect becomes "Your opponent discards 1 random card" (you do)'); return parts.join(', '); }
   if (entry.retarget === 'becomes') { parts.push('its effect becomes "Destroy 1 Spell/Trap Card your opponent controls"'); return parts.join(', '); }
   if (entry.retarget) { parts.push(entry.retarget === 'self' ? 'this card becomes its target' : 'you choose its new target'); return parts.join(', '); }
@@ -326,6 +341,21 @@ export const tributeOptions = (board, entry, self) => (entry && entry.tribute &&
 export const banishOptions = (board, entry) => (board.graveyard || []).map((c, i) => ({ c, i })).filter(({ c }) => c && (!entry.banishFilter || matchesFilter(c, entry.banishFilter)));
 // The entry against this activation: Arcana Knight Joker's discard is of the activated card's kind.
 const entryAgainst = (entry, pending) => (entry && entry.discard === 'sameKind' ? { ...entry, discard: { cardKind: pending.kind } } : entry);
+const spellCountersOn = (c) => (exists(c) && !c.set ? countersOf(c, 'Spell') : 0);
+const countersHeld = (board) => ['m1', 'st'].flatMap((row) => (board[row] || []).map(cardIn)).reduce((n, c) => n + spellCountersOn(c), 0);
+// Takes n Spell Counters off a board's cards, Spells and Traps first.
+export function takeSpellCounters(board, n) {
+  for (const row of ['st', 'm1']) {
+    if (n <= 0) break;
+    board[row] = (board[row] || []).map((slot) => {
+      const c = cardIn(slot), take = Math.min(n, spellCountersOn(c));
+      if (!take) return slot;
+      n -= take;
+      const left = withCounters(c, spellCountersOn(c) - take, 'Spell');
+      return slot && slot.card ? { ...slot, card: left } : left;
+    });
+  }
+}
 function costsPayable(board, entry, card, pending) {
   if (entry.names && !entry.names.includes(pending.name)) return false;
   if (entry.normalOnly && !pending.normal) return false;
@@ -335,6 +365,7 @@ function costsPayable(board, entry, card, pending) {
   if (entry.zones && !entry.zones.includes(pending.zone)) return false;
   if (entry.tribute && !tributeOptions(board, entry, card).length) return false;
   if (entry.boardNeeds && boardNeedsProblem(entry, board, null, card)) return false;
+  if (entry.spellCounters && countersHeld(board) < entry.spellCounters) return false;
   if (entry.handHas && !(board.hand || []).some((c) => c && matchesFilter(c, entry.handHas))) return false;
   if (entry.detachAny && !monstersOf(board).some(({ c }) => !c.set && (c.xyzMaterials || []).length)) return false;
   if (entry.banishFilter && banishOptions(board, entry).length < (entry.banishFromGY || 1)) return false;
@@ -514,6 +545,7 @@ export function payResponse({ option, responder, discard, banish, tribute, turn 
         if (entry.tribute.all) for (const o of tributeOptions(r, entry, card)) { r.m1[o.index] = emptySlot(); if (!o.card.isToken) r.graveyard.push(leaving(o.card)); }
       }
     }
+    if (entry.spellCounters) takeSpellCounters(r, entry.spellCounters);
     if (entry.banishFromGY) {
       const ids = new Set((banish || []).slice(0, entry.banishFromGY));
       const fits = (c) => c && (!entry.banishFilter || matchesFilter(c, entry.banishFilter));
