@@ -1691,7 +1691,8 @@ class DraggableDuelingRoomPage extends Component {
                         if (!r || r.drawn < draws) throw stop("Your Deck has no cards left to draw.")
                         mine = { ...mine, hand: r.hand, graveyard: r.graveyard }
                         // "Draw 1 card and show it, then if it was a monster, ..." (Coach King Giantrainer).
-                        lastPicks = r.hand.slice(-r.drawn).map((c, k) => ({ key: `mine:hand:${c.id}:${r.hand.length - r.drawn + k}`, card: c, side: "mine", zone: "hand", index: r.hand.length - r.drawn + k }))
+                        // Kuraz, Absorbing Jar: the other player's draw after this one counts the cards destroyed.
+                        if (!(steps[stepIndex + 1] || {}).drawOfSide) lastPicks = r.hand.slice(-r.drawn).map((c, k) => ({ key: `mine:hand:${c.id}:${r.hand.length - r.drawn + k}`, card: c, side: "mine", zone: "hand", index: r.hand.length - r.drawn + k }))
                         lastTargets = []
                         if (step.show) await this.askChoice(card.name, `You drew ${lastPicks.map(p => p.card.name).join(", ")}, and show it.`, ["OK"])
                     }
