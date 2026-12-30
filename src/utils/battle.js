@@ -77,10 +77,10 @@ export function battleWrite({ boards, boardNames, owners, attackerIndex, targetI
 
     if (target && result.flip) theirs.m1[targetIndex] = { ...target, set: false }
     // "Once per turn, this card cannot be destroyed by battle": remember it was used this turn.
-    for (const { side } of result.saved || []) {
+    for (const { side, after } of result.saved || []) {
         const row = side === "target" ? theirs.m1 : mine.m1
         const index = side === "target" ? targetIndex : attackerIndex
-        if (index != null && row[index] && row[index].exists) row[index] = markSaved(row[index], result.turn)
+        if (index != null && row[index] && row[index].exists) row[index] = markSaved(row[index], result.turn, after)
     }
     if (target && result.targetDestroyed) {
         graveOf(target).graveyard.push(toGraveyard(target, result.turn))

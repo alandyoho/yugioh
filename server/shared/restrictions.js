@@ -248,6 +248,8 @@ const WORDINGS = [
   ['unaffectedBy', /^This card(?: on the field)? is unaffected by all other card effects$/i, () => ['spell', 'trap', 'monster']],
   // Shadow Vampire, Gimmick Puppet Dreary Doll: "Cannot be used as material for an Xyz Summon, except ...".
   ['noXyzMaterial', /^Cannot be used as material for an Xyz Summon(?:, except for the Xyz Summon of (?:a|an) (?:(DARK|LIGHT|EARTH|WATER|FIRE|WIND)|"([^"]+)") monster)?$/i, (m) => (m[1] ? { attribute: m[1] } : m[2] ? { archetype: m[2] } : true)],
+  // Trust Guardian.
+  ['noSynchroMaterial', /^This card cannot be used as a Synchro Material Monster, except for the Synchro Summon of a Level (\d+) or higher Synchro Monster$/i, (m) => ({ levelMin: Number(m[1]) })],
   // Scrap Chimera (its other half is otherMaterialProblems).
   ['noSynchroMaterial', /^This card cannot be used as a Synchro Material Monster, except for the Synchro Summon of a "([^"]+)" monster, and all other Synchro Material Monsters must also be "[^"]+" monsters$/i, (m) => ({ archetype: m[1] })],
   ['shieldsMonsters', /^All face-up monsters on the field that you own are unaffected by other (Spell|Trap|Spell\/Trap) Cards$/i, (m) => ({ kinds: kindsOf(m[1]), whose: 'own' })],
@@ -791,7 +793,7 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
     // Protections written on a card or two (shields.js).
     const shield = shieldFor(card, { cause: 'battle', zone: 'monsters', own, other: side === 'target' ? attackerBoard : defenderBoard, turn, by: foe, foe, attacking: side === 'attacker' });
     if (shield) {
-      if (shield.once) saved.push({ side, id: card.id });
+      if (shield.once) saved.push({ side, id: card.id, ...(shield.after ? { after: shield.after } : {}) });
       r.notes.push(`${card.name} isn't destroyed by battle${shield.by ? ` (${shield.by})` : ''}.`);
       return true;
     }
@@ -1280,6 +1282,7 @@ export function materialBlock(card, kind, summoning) {
   if (!no) return null;
   if (no === true) return `${card.name} can't be used as a Synchro Material.`;
   if (no.race || no.archetype) return only(no);
+  if (no.levelMin) return summoning && Number(summoning.level) >= no.levelMin ? null : `${card.name} can only be a Synchro Material for a Level ${no.levelMin} or higher monster.`;
   const line = String((summoning && summoning.desc) || '').split(/\r?\n/)[0];
   return new RegExp(`"[^"]*${no.listsTuner}[^"]*"`, 'i').test(line) ? null : `${card.name} can only be a Synchro Material for a monster that lists a "${no.listsTuner}" Tuner.`;
 }

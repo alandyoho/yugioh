@@ -31,7 +31,7 @@ const fieldCards = (b) => ['m1', 'st'].flatMap((row) => ((b && b[row]) || []).ma
 const arrivals = (was, now) => { const n = counts(was), seen = new Map(), out = []; (now || []).forEach((card, index) => { if (!card) return; const k = (seen.get(copyKey(card)) || 0) + 1; seen.set(copyKey(card), k); if (k > (n.get(copyKey(card)) || 0)) out.push({ card, index }); }); return out; };
 
 // ---- what happened ----
-// A Chain of 3 or more links that has just resolved (activation-responses.js duel.longChain), or null.
+// A Chain of 2 or more links that has just resolved (activation-responses.js duel.longChain), or null.
 export const chainResolved = (before, after) => { const c = after && after.duel && after.duel.longChain; const was = before && before.duel && before.duel.longChain; return c && !(was && was.at === c.at) ? c : null; };
 export function factsOf(before, after, { me, board }) {
   [before, after] = byCopy(before, after);
@@ -362,7 +362,9 @@ const OTHERS = [
   [/^a monster is Special Summoned from your Graveyard$/i, (m, x) => (x.f.summons.some((s) => s.how === 'special' && s.from === 'graveyard' && (x.f.was.mine.graveyard || []).some((c) => c && sameCopy(c, s.card))) ? true : null)],
   [/^a face-up monster you control is selected as an attack target$/i, (m, x) => { const a = x.f.declared; return a && !a.mine && a.target && !a.target.set ? { side: 'mine', zone: 'monsters', index: a.targetIndex, card: a.target } : null; }],
   // Lightning Punisher, Iris, the Earth Mother.
-  [/^a Chain with 3 or more Links, with no 2 cards with the same name, resolves$/i, (m, x) => (x.f.chain && x.f.chain.distinct ? true : null)],
+  [/^a Chain with 3 or more Links, with no 2 cards with the same name, resolves$/i, (m, x) => (x.f.chain && x.f.chain.n >= 3 && x.f.chain.distinct ? true : null)],
+  // Man Beast of Ares.
+  [/^a Chain with (\d+) or more Links resolves$/i, (m, x) => (x.f.chain && x.f.chain.n >= Number(m[1]) ? true : null)],
   [/^you draw for your normal draw in your Draw Phase$/i, (m, x) => drawnBy(x, 'mine', (d) => d.how === 'normal')],
   [/^your opponent draws for their normal draw in their Draw Phase$/i, (m, x) => drawnBy(x, 'theirs', (d) => d.how === 'normal')],
   [/^your opponent draws for their normal draw in their Draw Phase, and any is a Spell\/Trap Card$/i, (m, x) => (drawnBy(x, 'theirs', (d) => d.how === 'normal', { kind: 'spelltrap' }) ? drawnBy(x, 'theirs') : null)],
@@ -673,7 +675,7 @@ export function findMoments(before, after, { me, board }) {
   if (!before || !after || !before.duel || !after.duel || after.duel.result || !before[board] || !after[board]) return [];
   if ((before.duel.startedAt ?? null) !== (after.duel.startedAt ?? null)) return [];
   const f = factsOf(before, after, { me, board });
-  if (!f.summons.length && !f.turned.length && !f.left.length && !f.added.length && !f.declared && !f.finished && !f.ups.length && !f.drew && !f.lp.mine && !f.lp.theirs && !tookMine(f) && !setByThem(f.was, f.now)) return [];
+  if (!f.summons.length && !f.turned.length && !f.left.length && !f.added.length && !f.declared && !f.finished && !f.ups.length && !f.chain && !f.drew && !f.lp.mine && !f.lp.theirs && !tookMine(f) && !setByThem(f.was, f.now)) return [];
   const found = [];
   const now = f.now.mine;
   const places = [];

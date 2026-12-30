@@ -709,9 +709,9 @@ async function finishOwnAttack() {
   const b = battleStats(latest, { attackerBoard: 'guestBoard', attackerIndex: pending.attackerIndex, defenderBoard: 'hostBoard', targetIndex: pending.targetIndex, targetSet: !!(target && target.set) });
   const r = applyModifiers(battle(b.attacker, b.target, { attackerBoard: me, defenderBoard: them, turn: latest.duel.turn }), pending.modifiers || {});
   if (target && target.set) them.m1[pending.targetIndex] = { ...target, set: false };
-  for (const { side } of r.saved || []) {
+  for (const { side, after } of r.saved || []) {
     const [row, i] = side === 'target' ? [them.m1, pending.targetIndex] : [me.m1, pending.attackerIndex];
-    if (row[i]?.exists) row[i] = markSaved(row[i], r.turn);
+    if (row[i]?.exists) row[i] = markSaved(row[i], r.turn, after);
   }
   if (target && r.targetDestroyed) { them.graveyard.push(toGrave(them.m1[pending.targetIndex])); them.m1[pending.targetIndex] = emptySlot(); }
   if (r.attackerDestroyed) { me.graveyard.push(toGrave(me.m1[pending.attackerIndex])); me.m1[pending.attackerIndex] = emptySlot(); }
@@ -1399,9 +1399,9 @@ async function answerAttack(pending) {
   const r = resolveAgainstBot(live.a || attacker, live.t || target, modifiers, { attackerBoard, defenderBoard: defender, turn: latest.duel.turn });
   if (target && target.set) meNow.m1[pending.targetIndex] = { ...target, set: false };
   // "Once per turn, this card cannot be destroyed by battle": remember it was used this turn.
-  for (const { side } of r.saved || []) {
+  for (const { side, after } of r.saved || []) {
     const [row, i] = side === 'target' ? [meNow.m1, pending.targetIndex] : [them.m1, pending.attackerIndex];
-    if (row[i]?.exists) row[i] = markSaved(row[i], r.turn);
+    if (row[i]?.exists) row[i] = markSaved(row[i], r.turn, after);
   }
   if (target && r.targetDestroyed) { meNow.graveyard.push(toGrave(target)); meNow.m1[pending.targetIndex] = emptySlot(); }
   if (r.attackerDestroyed) { them.graveyard.push(toGrave(attacker)); them.m1[pending.attackerIndex] = emptySlot(); }

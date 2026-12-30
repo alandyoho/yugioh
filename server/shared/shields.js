@@ -29,7 +29,9 @@ const atkOf = (c) => Number(c && c.atk) || 0;
 
 // How many times it was saved this turn, and the card with one more.
 const saves = (card, turn) => (card && card.saves && card.saves.turn === turn ? card.saves.n : 0);
-export const markSaved = (card, turn) => ({ ...card, battleSavedTurn: turn, saves: { turn, n: saves(card, turn) + 1 } });
+// after: { atk, def } it gains each time it's saved that way (Molting Escape, Trust Guardian).
+export const markSaved = (card, turn, after = null) => ({ ...card, battleSavedTurn: turn, saves: { turn, n: saves(card, turn) + 1 },
+  ...(after ? { gained: { ...(card.gained || {}), atk: (Number((card.gained || {}).atk) || 0) + after.atk, def: (Number((card.gained || {}).def) || 0) + after.def } } : {}) });
 
 // ---- not destroyed ----
 //   x: { cause: 'battle' | 'effect', zone, own, other, turn, by (the card destroying it), byOpponent,
@@ -65,6 +67,7 @@ const SELF = {
 const HOST = {
   'Noble Arms of Destiny': times(1),
   'Dragon Shield': both,
+  'Molting Escape': (c, x) => battle(x) && times(1)(c, x) && { after: { atk: 300, def: 0 } },
   'Rocket Pilder': (c, x) => battle(x) && !!x.attacking,
   'Heart of Clear Water': (c, x) => battle(x) || !!x.targeted,
   'Amazoness Heirloom': (c, x) => battle(x) && times(1)(c, x),
@@ -114,12 +117,14 @@ const FOE_OF_HOST = { 'Thorn of Malice': (c, x) => battle(x) };
 const ruleOf = (table, name) => (Object.prototype.hasOwnProperty.call(table, name) ? table[name] : null);
 export function shieldFor(card, x) {
   if (!here(card)) return null;
-  const said = (v, by) => (v ? { by, once: v === 'once' } : null);
+  const said = (v, by) => (v ? { by, once: v === 'once' || !!v.after, ...(v.after ? { after: v.after } : {}) } : null);
   if (!card.set) {
     if (effect(x) && card.scoutedTurn && (x.turn == null || card.scoutedTurn === x.turn)) return { by: 'Amazoness Scouts', once: false };
     const own = !card.negated && ruleOf(SELF, card.name);
     const got = own && said(own(card, x), null);
     if (got) return got;
+    // Trust Guardian: the Synchro Monster made with it, once per turn, for 400 ATK and DEF each time.
+    if (battle(x) && !saves(card, x.turn) && /synchro/i.test(`${card.frameType || ''} ${card.type || ''}`) && (card.materialsUsed || []).some((m) => m && m.name === 'Trust Guardian')) return { by: 'Trust Guardian', once: true, after: { atk: -400, def: -400 } };
     // Hardened Armed Dragon: Tributed for the Tribute Summon of this Level 7 or higher monster.
     if (effect(x) && Number(card.level) >= 7 && card.tributeSummoned && (card.tributes || []).some((t) => t && t.name === 'Hardened Armed Dragon')) return { by: 'Hardened Armed Dragon', once: false };
     // Number 66: while that card is face-up on the field.
@@ -315,6 +320,8 @@ const COVERS = {
   'Amazoness Heirloom': [/^Once per turn, that monster cannot be destroyed by battle/i],
   Gagagashield: [/^Twice per turn, it cannot be destroyed/i],
   'Silver Wing': [/^Twice per turn, it cannot be destroyed by battle/i],
+  'Molting Escape': [/^Once per turn, if the equipped monster would be destroyed by battle/i, /^The equipped monster gains 300 ATK at the end of the Damage Step/i],
+  'Trust Guardian': [/^Once per turn, that Synchro Monster cannot be destroyed by battle/i, /^Each time this effect is applied, that Synchro Monster loses 400/i],
   "Gladiator Beast's Battle Manica": [/^It cannot be destroyed by battle/i],
   'Blackwing - Silverwind the Ascendant': [/^During each of your opponent's turns, the first "Blackwing" monster/i],
   'Spiritual Forest': [/^Each turn, the first face-up Beast/i],
