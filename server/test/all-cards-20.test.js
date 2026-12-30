@@ -47,3 +47,7 @@ test('Super Defense Robot Lio: back from the Graveyard to the hand', () => {
   const l = card('Super Defense Robot Lio'), r = card('Super Defense Robot Elephan', gone);
   assert.equal(hits(room(board({ m: [l], graveyard: [r] }), board()), room(board({ m: [l], hand: [r] }), board()), l.name).length, 1);
 });
+test("Cocoon Veil never takes from the opponent's hand or Deck", () => {
+  const { effects } = parseActions(trap('Cocoon Veil'));
+  assert.deepEqual(effects.map((e) => [e.steps[1].pick.side, e.steps[1].pick.from]), [['mine', ['hand', 'deck', 'graveyard']], ['theirs', ['graveyard']]]);
+});
