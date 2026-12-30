@@ -49,32 +49,36 @@ export default class DeckSelectPopup extends Component {
             this.setState({ checking: null })
             return Alert.alert("Couldn't open that deck", "Check your connection and try again.")
         }
-        this.setState({ checking: null, problems: { ...this.state.problems, [deck]: problems } })
+        this.setState({ checking: problems.length ? null : deck, problems: { ...this.state.problems, [deck]: problems } })
         if (problems.length) {
             return Alert.alert(`"${deck}" can't be used yet`, `Under the ${LIST_NAME}:\n\n${problems.map((p) => `• ${p}`).join("\n")}\n\nFix it in the Deck Builder, or choose another deck.`)
         }
-        this.props.resetState()
-        // The room and your hosting flag are saved before the duel screen opens: it reads them to
-        // know which side of the board is yours.
-        if (this.props.type == "Host") {
-            await Promise.resolve(hostDuel(this.props.user.username, "", this.state.format)).catch(() => null)
-        } else if (this.props.type && this.props.type.invite) {
-            // A private room for the invited friend, then the invite itself.
-            const friend = this.props.type.invite
-            // The room has to be open before the invite lands, or the friend's app finds no room.
-            Promise.resolve(hostDuel(this.props.user.username, friend, this.state.format))
-                .then(() => sendDuelInvite({ from: this.props.user.username, to: friend })).catch(() =>
-                Alert.alert("Couldn't send the invite", `Your room is open, but ${friend} wasn't told. Leave the duel and try again.`))
-        } else {
-            await Promise.resolve(joinDuel(this.props.type)).catch(() => null)
+        const { username } = this.props.user
+        const { type } = this.props
+        const friend = type && type.invite // a private room for them, then the invite itself
+        const hosting = type == "Host" || !!friend
+        let room
+        try {
+            if (hosting) room = await hostDuel(username, friend || "", this.state.format)
+            else {
+                room = type.room
+                await joinDuel(type)
+            }
+        } catch (err) {
+            return Alert.alert(hosting ? "Couldn't open a room" : "Couldn't join that duel", (err && err.message) || "Check your connection and try again.")
+        } finally {
+            this.setState({ checking: null })
         }
+        this.props.resetState()
+        if (friend) sendDuelInvite({ from: username, to: friend, room }).catch(() =>
+            Alert.alert("Couldn't send the invite", `Your room is open, but ${friend} wasn't told. Leave the duel and try again.`))
 
         await this.props.disableAudio()
         this.props.updateSelectedDeck(deck)
         this.props.dismissDuelingRoomSelectPage()
 
         this.props.navigation.navigate("DraggableDuelingRoomPage", {
-            enableAudio: this.props.enableAudio
+            enableAudio: this.props.enableAudio, room, hosting, deck
         })
     }
 

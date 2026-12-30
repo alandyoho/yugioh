@@ -65,6 +65,7 @@ import { materialBlock, handMaterials, attackProblems, attacksDirectly, phasePro
 import RestrictionTag from "./DuelingRoomPageComponents/RestrictionTag"
 import SideMenu from "./ComplexComponents/SideMenuWithButton"
 import CustomSideMenu from "./SideMenu"
+import { setDuelOnScreen } from "./utils/pushNotifications"
 import Dialog, { DialogContent, ScaleAnimation, SlideAnimation } from './components/Dialog';
 import DraggableOpponentBoard from "./DraggableOpponentBoard"
 import * as Haptics from 'expo-haptics';
@@ -242,7 +243,10 @@ class DraggableDuelingRoomPage extends Component {
         });
         // console.log("sensors??", sensorsEnabled)
         this.setState({ backgroundImageUrl: backgroundImages[randomNum], waitingForOpponentPopupVisible: true })
-        const { hostedBy, hosting } = await retrieveDeckInfo(this.props.user.username)
+        // Which of your duels this is: whoever opened the screen says, or your profile does.
+        const room = this.props.navigation.getParam("room", "")
+        const { hostedBy, hosting } = room ? { hostedBy: room, hosting: !!this.props.navigation.getParam("hosting", false) } : await retrieveDeckInfo(this.props.user.username)
+        if (this.closed) return
         this.listenForGameChanges({ hostedBy: hostedBy, hosting: hosting, initializeNewGame: true })
     }
     getRandomInt = () => {
@@ -291,6 +295,7 @@ class DraggableDuelingRoomPage extends Component {
         // Kept on the instance too: a room update can arrive before React applies this state, and
         // the Deck requests it starts need the room right away.
         this.hostedBy = hostedBy
+        setDuelOnScreen(hostedBy)
         this.setState({ hosting, hostedBy, thisBoard, thatBoard })
         this.stopListeningToRoom()
         if (hosting) {
@@ -353,7 +358,7 @@ class DraggableDuelingRoomPage extends Component {
                             const options = ["Deny", "Approve"]
                             showActionSheet(
                                 {
-                                    title: `${opponent === this.props.user.username ? hostedBy : opponent} would like to see your hand`,
+                                    title: `${opponent === this.props.user.username ? host : opponent} would like to see your hand`,
                                     options: options,
                                     // cancelButtonIndex: 0,
                                     tintColor: colors.accent
@@ -392,9 +397,16 @@ class DraggableDuelingRoomPage extends Component {
     // the duel screen gets the same Deck back instead of a new one (server/src/duelDecks.js).
     initialDraw = async () => {
         GameLogic.shared.addUser(this.props.user.username)
-        this.setState({ selectedDeck: this.props.selectedDeck })
+        // The Deck picked for this duel. props.selectedDeck may have been picked for another one since,
+        // so a duel you come back to sends none: the server knows which it was.
+        const chosen = this.deckName || this.props.navigation.getParam("deck", "")
         try {
-            await this.deckOp("start", { deck: this.props.selectedDeck })
+            const started = await this.deckOp("start", chosen ? { deck: chosen } : {}).catch((error) => {
+                if (chosen || !this.props.selectedDeck) throw error
+                return this.deckOp("start", { deck: this.props.selectedDeck })
+            })
+            this.deckName = (started && started.deck) || chosen
+            this.setState({ selectedDeck: this.deckName })
         } catch (error) {
             return Alert.alert("Couldn't get your Deck", error.message)
         }
@@ -5616,7 +5628,7 @@ class DraggableDuelingRoomPage extends Component {
         if (this.state.invitingBot || this.state.botInvited) return
         this.setState({ invitingBot: true })
         try {
-            await inviteBot(this.props.user.username)
+            await inviteBot(this.props.user.username, this.state.hostedBy)
             this.setState({ invitingBot: false, botInvited: true })
             // If the bot hasn't joined in 30 s, let the player try again.
             this.botInviteTimer = setTimeout(() => { if (!this.state.opponent) this.setState({ botInvited: false }) }, 30000)
@@ -5671,6 +5683,8 @@ class DraggableDuelingRoomPage extends Component {
         this.roomHeartbeat = null
     }
     componentWillUnmount() {
+        this.closed = true
+        setDuelOnScreen(null)
         clearTimeout(this.botInviteTimer)
         clearTimeout(this.windowTimer)
         clearTimeout(this.stuckTimer)
@@ -5681,19 +5695,47 @@ class DraggableDuelingRoomPage extends Component {
         if (activeScreen === this) activeScreen = null
         clearTimeout(this.noticeTimer)
     }
+    // There's a duel (or the rest of a Match) to come back to.
+    duelGoing = () => {
+        const { opponent, duel, match } = this.state
+        return !!(opponent && duel && (!duel.result || (match && !match.over)))
+    }
+    // Home, with the duel left as it is: the server has it, and Dueling Rooms lists it.
+    pauseDuel = async () => {
+        if (this.leaving) return
+        this.leaving = true
+        await this.goHome()
+    }
+    // Leaving ends a duel for both players, so it asks first: "leave", "pause" or null.
+    askBeforeLeaving = () => new Promise((resolve) => {
+        const rival = this.state.host === this.props.user.username ? this.state.opponent : this.state.host
+        Alert.alert(`Leave your duel with ${rival}?`, "It ends for both of you and can't be resumed. Pause it to come back later.", [
+            { text: "Cancel", style: "cancel", onPress: () => resolve(null) },
+            { text: "Pause Duel", onPress: () => resolve("pause") },
+            { text: "Leave Duel", style: "destructive", onPress: () => resolve("leave") },
+        ], { cancelable: true, onDismiss: () => resolve(null) })
+    })
     leaveDuel = async () => {
         // Ignore repeat taps; the menu shows "Leaving…" until the room is cleaned up.
         if (this.leaving) return
+        if (this.duelGoing()) {
+            const answer = await this.askBeforeLeaving()
+            if (answer === "pause") return this.pauseDuel()
+            if (answer !== "leave" || this.leaving) return
+        }
         this.leaving = true
         this.stopListeningToRoom()
         ShakeEventExpo.removeListener()
         if (activeScreen === this) activeScreen = null
         clearTimeout(this.noticeTimer)
         try {
-            await leaveDuel([this.props.user.username, this.state.hostedBy])
+            await leaveDuel({ username: this.props.user.username, room: this.state.hostedBy, hosting: this.state.hosting })
         } catch (error) {
             console.log(error)
         }
+        await this.goHome()
+    }
+    goHome = async () => {
         try {
             const enableAudio = this.props.navigation.getParam('enableAudio', 'NO-ID');
             if (this.props.preferences.musicEnabled) {
@@ -5789,7 +5831,7 @@ class DraggableDuelingRoomPage extends Component {
         const token = { "user": this.props.user.username, "id": "token", "desc": "This card can be used as any Token.", "card_images": [{ "image_url": boardTokenPicture(myBoard, TOKEN_IMAGE), "image_url_small": boardTokenPicture(myBoard, TOKEN_IMAGE, "small") }] }
 
         return (
-            <SideMenu openMenuOffset={HALFWIDTH} menu={<CustomSideMenu screen={"DuelingRoomPage"} navigation={this.props.navigation} leaveDuel={this.leaveDuel} />}>
+            <SideMenu openMenuOffset={HALFWIDTH} menu={<CustomSideMenu screen={"DuelingRoomPage"} navigation={this.props.navigation} leaveDuel={this.leaveDuel} pauseDuel={this.duelGoing() ? this.pauseDuel : null} />}>
                 <View style={{ flex: 1, backgroundColor: "#FFF" }} ref={v => { this.rootView = v }} onLayout={this.measureRoot} collapsable={false}>
                     <Animated.View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, zIndex: 45, backgroundColor: "#FF0000", opacity: this.damageFlash }} />
                     {this.state.notice ? <View pointerEvents="none" accessibilityLiveRegion="polite" style={{ position: "absolute", top: "27%", alignSelf: "center", zIndex: 50, paddingVertical: 10, paddingHorizontal: 18, borderRadius: 20, backgroundColor: "rgba(0,0,0,0.8)" }}>

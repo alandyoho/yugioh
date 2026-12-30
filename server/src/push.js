@@ -131,7 +131,7 @@ export function duelInviteNotification(from) {
 // "It's your turn": when a duel's turn passes to a player (not at the duel's start, not once it's
 // over, not for the bot). The notification says whose duel it is and which turn; tapping it
 // opens the app on the duel (src/HomePage.js). While the app is open no banner shows.
-export function turnNotification(previous, next, { botName } = {}) {
+export function turnNotification(previous, next, { botName, roomId = next && next.host } = {}) {
   const was = previous && previous.duel;
   const duel = next && next.duel;
   if (!was || !duel || duel.result || was.startedAt !== duel.startedAt) return null;
@@ -144,13 +144,13 @@ export function turnNotification(previous, next, { botName } = {}) {
     message: {
       title: "It's your turn",
       body: `Turn ${duel.turn || ''}: your duel with ${rival} is waiting for you.`.replace('Turn : ', ''),
-      data: { type: 'yourTurn', room: next.host, rival },
-      collapse: duelThread(next),
+      data: { type: 'yourTurn', room: roomId, rival },
+      collapse: duelThread(roomId),
     },
   };
 }
 
-const duelThread = (room) => `duel-${crypto.createHash('sha256').update(String(room.host)).digest('hex').slice(0, 32)}`;
+const duelThread = (roomId) => `duel-${crypto.createHash('sha256').update(String(roomId)).digest('hex').slice(0, 32)}`;
 const inSlot = (slot) => (slot && slot.card ? slot.card : slot) || null;
 const HOW = { normal: 'Normal Summoned', special: 'Special Summoned', flip: 'Flip Summoned' };
 const listed = (names) => (names.length < 2 ? names[0] || 'a monster' : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
@@ -160,14 +160,14 @@ const listed = (names) => (names.length < 2 ? names[0] || 'a monster' : `${names
 // The server only opens those windows for a player who could answer (or asked to be asked every
 // time), and this goes to that player alone. It never names their own cards: it shows on a lock
 // screen. data.type is 'yourTurn' so that every version of the app opens the duel when it's tapped.
-export function responseNotification(previous, next, { botName } = {}) {
+export function responseNotification(previous, next, { botName, roomId = next && next.host } = {}) {
   const was = previous && previous.duel;
   const duel = next && next.duel;
   if (!was || !duel || duel.result || was.startedAt !== duel.startedAt || !next.host || !next.opponent) return null;
   const say = (from, title, body) => {
     const to = from === next.host ? next.opponent : next.host;
     if ((from !== next.host && from !== next.opponent) || to === botName) return null;
-    return { to, message: { title, body, data: { type: 'yourTurn', room: next.host, rival: from }, collapse: duelThread(next) } };
+    return { to, message: { title, body, data: { type: 'yourTurn', room: roomId, rival: from }, collapse: duelThread(roomId) } };
   };
   const ASK = 'Do you have a response?';
   const fresh = (key) => duel[key] && !(was[key] && was[key].at === duel[key].at);

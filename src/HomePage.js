@@ -2,8 +2,9 @@ import React, { Component } from "react"
 import { StyleSheet, View, Dimensions, Image, Text, Animated, TouchableOpacity, TouchableWithoutFeedback, Alert } from 'react-native';
 import { colors, radius } from './ui/theme';
 import { firestore } from '../backend/client';
-import { openDuelInvites, declineDuelInvite } from '../backend/methods';
-import { registerForPushNotifications, onNotificationOpened } from './utils/pushNotifications';
+import { myDuels } from '../backend/client';
+import { openDuelInvites, declineDuelInvite, setOpenRoom } from '../backend/methods';
+import { registerForPushNotifications, onNotificationOpened, getDuelOnScreen } from './utils/pushNotifications';
 import Button from './components/PlainButton';
 import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
@@ -64,12 +65,19 @@ class HomePage extends Component {
         }, 1000)
         this.watchDuelInvites()
         registerForPushNotifications(this.props.user && this.props.user.username)
-        // "It's your turn": back into that duel, if it's still the one you're in.
+        // "It's your turn": into that duel, if it's still going. Another one on screen is paused.
         this.stopNotificationTaps = onNotificationOpened(async (data) => {
             if (!data || data.type !== 'yourTurn' || !this.props.user) return
-            const me = await firestore.collection("users").doc(this.props.user.username).get().catch(() => null)
-            const hostedBy = me && me.exists && me.data() ? me.data().hostedBy : ""
-            if (hostedBy && hostedBy === data.room) this.returnToDuel()
+            if (!data.room || getDuelOnScreen() === data.room) return
+            const { duels } = await myDuels(this.props.user.username).catch(() => ({ duels: [] }))
+            const duel = duels.find((d) => d.room === data.room)
+            if (!duel) return
+            if (getDuelOnScreen()) {
+                this.props.navigation.navigate("HomePage")
+                // The duel screen has to close before it opens again for the other duel.
+                for (let i = 0; i < 40 && getDuelOnScreen(); i++) await new Promise((resolve) => setTimeout(resolve, 50))
+            }
+            this.returnToDuel(duel)
         })
     }
     // ---- duel invites from friends ----
@@ -85,7 +93,7 @@ class HomePage extends Component {
             this.latestInvites = (doc.exists && doc.data().duelInvites) || []
             // An invite that was taken up, turned down or closed is forgotten, so a new one
             // from the same friend pops up again. "Not now" keeps it listed, so it stays quiet.
-            for (const host of this.promptedInvites) if (!this.latestInvites.includes(host)) this.promptedInvites.delete(host)
+            for (const room of this.promptedInvites) if (!this.latestInvites.includes(room)) this.promptedInvites.delete(room)
             this.offerDuelInvites()
         })
         if (this.props.navigation && this.props.navigation.addListener) {
@@ -97,19 +105,19 @@ class HomePage extends Component {
         return !nav || typeof nav.isFocused !== "function" || nav.isFocused()
     }
     offerDuelInvites = async () => {
-        const fresh = this.latestInvites.filter((host) => !this.promptedInvites.has(host))
+        const fresh = this.latestInvites.filter((room) => !this.promptedInvites.has(room))
         if (!fresh.length || this.offeringInvite || !this.onHomeScreen()) return
         this.offeringInvite = true
         try {
             const open = await openDuelInvites(this.props.user.username, fresh)
             const invite = open[0]
             if (!invite || !this.onHomeScreen()) return
-            this.promptedInvites.add(invite.username)
+            this.promptedInvites.add(invite.room)
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => { })
             Alert.alert(`${invite.username} invited you to a ${invite.match ? "Match (best of 3)" : "duel"}`, "Join, and pick the deck you'll play with.", [
                 { text: "Not now", style: "cancel" },
-                { text: "Decline", style: "destructive", onPress: () => declineDuelInvite({ username: this.props.user.username, host: invite.username }).catch(() => { }) },
-                { text: "Join", onPress: () => this.acceptDuelInvite(invite.username) },
+                { text: "Decline", style: "destructive", onPress: () => declineDuelInvite({ username: this.props.user.username, room: invite.room }).catch(() => { }) },
+                { text: "Join", onPress: () => this.acceptDuelInvite(invite.room) },
             ])
         } catch (err) {
             // Offline for a moment: the next update tries again.
@@ -118,10 +126,10 @@ class HomePage extends Component {
         }
     }
     // Straight to the deck picker, set to join that room.
-    acceptDuelInvite = (host) => {
+    acceptDuelInvite = (room) => {
         this.setState({ friendsPopupVisible: false })
         this.openDuelingRoomSelect()
-        this.fadeOutDuelingRoomSelectPage({ hostUsername: host, username: this.props.user.username })
+        this.fadeOutDuelingRoomSelectPage({ room, username: this.props.user.username })
     }
     // From Friends: pick a deck, then a room opens that only this friend can join.
     inviteToDuel = (friend) => {
@@ -180,10 +188,10 @@ class HomePage extends Component {
     }
     // Back into a duel that's still going: the server kept the Deck and hand, so the duel screen
     // picks up where it was (it asks the server, which recognizes a duel already dealt).
-    returnToDuel = async () => {
+    returnToDuel = async ({ room, hosting }) => {
         this.setState({ duelingRoomSelectPageVisible: false })
-        await this.stopAudio()
-        this.props.navigation.navigate("DraggableDuelingRoomPage", { enableAudio: this.enableAudio })
+        await Promise.all([this.stopAudio(), setOpenRoom(this.props.user.username, room, hosting).catch(() => { })])
+        this.props.navigation.navigate("DraggableDuelingRoomPage", { enableAudio: this.enableAudio, room, hosting })
     }
     resetState = () => {
         Animated.timing(this.state.duelingRoomSelectPageOpacity, { toValue: 1, useNativeDriver: true, }).start();

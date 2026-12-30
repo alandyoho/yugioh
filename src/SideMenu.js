@@ -69,6 +69,8 @@ export default class CustomSideMenu extends Component {
             const leaving = !!(this.state && this.state.leaving)
             return (
                 <View style={styles.column}>
+                    {this.props.pauseDuel && this.renderRow({ icon: "pause", label: "Pause Duel", onPress: this.props.pauseDuel, disabled: leaving })}
+                    {this.props.pauseDuel && <Text style={[styles.subtle, { marginHorizontal: 8, marginBottom: 8 }]}>Come back to it from Dueling Rooms.</Text>}
                     {this.renderRow({ icon: "arrow-left", label: leaving ? "Leaving…" : "Leave Duel", onPress: this.handleLeaveDuel, busy: leaving, disabled: leaving })}
                 </View>
             )
