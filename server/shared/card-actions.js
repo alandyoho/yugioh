@@ -327,10 +327,13 @@ const TREATED_AS = /\b(?:is )?(?:also )?always treated as (?:an? )?"([^"]+)"/gi;
 // gave it for now (Elemental HERO Prisma, Cyber Dragon Zwei).
 export const NAME_SENTENCE = /^This card's name becomes "[^"]+" while (?:it is )?(?:(?:face-up )?on the field(?: or in the (?:GY|Graveyard))?|in the (?:GY|Graveyard))\.?$/i;
 const NAME_BECOMES = /This card's name becomes "([^"]+)" while (?:it is )?((?:face-up )?on the field(?: or in the (?:GY|Graveyard))?|in the (?:GY|Graveyard))/gi;
+// Card texts that spell a name differently from the card itself.
+const OTHER_SPELLINGS = { 'Red-Eyes Black Dragon': 'Red-Eyes B. Dragon', 'Gamma the Magnet Warrior': 'Gamma The Magnet Warrior', 'Elemental HERO Bubbleman': 'Elemental Hero Bubbleman', 'Elemental HERO Neos': 'Elemental Hero Neos' };
 export function treatedAs(card) {
   // Forgotten Temple of the Deep puts it the other way round.
   const text = String((card && card.desc) || '').replace(/While this card is on the field, this card's name becomes ("[^"]+")/i, "This card's name becomes $1 while on the field");
   const out = [...text.matchAll(TREATED_AS)].map((m) => m[1]);
+  if (card && OTHER_SPELLINGS[card.name]) out.push(OTHER_SPELLINGS[card.name]);
   if (card && card.nameAs && card.exists) out.push(card.nameAs);
   // Elemental HERO Neos Alius: only once it's an Effect Monster (Gemini).
   if (text.includes("name becomes") && !(/Gemini/.test(card.type || '') && !card.geminiActive)) {
@@ -4945,7 +4948,7 @@ function pickNow(step, { mine, theirs, self, lastPicks }) {
   // Backs to the Wall: not a name you control already.
   if (p.notNamesOfMine) extra.notNames = ((mine && mine.m1) || []).map(cardIn).filter((c) => exists(c) && !c.set).map((c) => c.name);
   // Dark Highlander: monsters with an Equip Card on them.
-  if (p.hasEquip) { const on = [mine, theirs].flatMap((b) => ((b && b.st) || []).map(cardIn)).filter((c) => exists(c) && !c.set && c.equippedTo); extra.places = liveMonsters(mine, theirs).filter((m) => on.some((c) => sameCopy(c.equippedTo, m.card))).map((m) => `${m.side}:${m.index}`); }
+  if (p.hasEquip) { const on = [mine, theirs].flatMap((b) => ((b && b.st) || []).map(cardIn)).filter((c) => exists(c) && !c.set && c.equippedTo && (p.hasEquip === true || c.name === p.hasEquip)); extra.places = liveMonsters(mine, theirs).filter((m) => on.some((c) => sameCopy(c.equippedTo, m.card))).map((m) => `${m.side}:${m.index}`); }
   // As many as the cards that fit there now (Flip Flop Frog, Des Frog).
   if (p.countAt) { const b = p.countAt.side === 'theirs' ? theirs : mine; p.n = ((b && b[p.countAt.zone]) || []).map(cardIn).filter((c) => c && (!/^(?:m1|st)$/.test(p.countAt.zone) || exists(c)) && !(p.countAt.filter.faceUp && c.set) && matchesFilter(p.countAt.zone === 'graveyard' ? { ...c, inGrave: true } : c, p.countAt.filter)).length; }
   if (p.levelUpToLast) { extra.levelMin = 1; extra.levelMax = before ? levelOf(before) + p.levelUpToLast : -1; }
@@ -5114,7 +5117,7 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   // Amazoness Spellcaster: the monster chosen before is the other half of the switch.
   if (step && (step.do === 'swapAtk' || (step.do === 'swapControl' && step.withLast))) step = { ...step, with: lastPicks[0] ? { side: lastPicks[0].side, index: lastPicks[0].index, id: lastPicks[0].card.id } : null };
   // Homunculus: the Attribute just declared.
-  if (step && step.do === 'mark' && step.set && step.set.kindNow) step = { ...step, set: { ...step.set, kindNow: Object.fromEntries(Object.entries(step.set.kindNow).map(([k, v]) => [k, v === 'declared' ? declared : v])) } };
+  if (step && step.do === 'mark' && step.set && step.set.kindNow) step = { ...step, set: { ...step.set, kindNow: Object.fromEntries(Object.entries(step.set.kindNow).map(([k, v]) => [k, v === 'declared' ? declared : v === 'last' ? (lastPicks[0] && lastPicks[0].card && ((lastPicks[0].card.kindNow || {})[k] || lastPicks[0].card[k])) : v])) } };
   if (step && step.do === 'mark' && step.set && Object.values(step.set).includes('declared')) step = { ...step, set: Object.fromEntries(Object.entries(step.set).map(([k, v]) => [k, v === 'declared' ? declared : v])) };
   // Balloon Lizard: the counters it had as it left the field (card.left.counters).
   // Venom Burn: the counters on the card chosen before.
@@ -5161,9 +5164,14 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
     step = { ...step, step: { ...step.step, pick: { ...step.step.pick, filter: { ...step.step.pick.filter, kind: declared || 'none' } } } };
   }
   // Physical Double: a Token with the Level, Type, Attribute, ATK and DEF of the monster chosen before.
+  // Star Siphon: a Token with that monster's current Level.
+  if (step && step.do === 'token' && step.levelOfLast) { const c = lastPicks[0] && lastPicks[0].card; step = { ...step, levelOfLast: undefined, token: { ...step.token, level: (c && levelOf(c)) || 1 } }; }
   if (step && step.do === 'token' && step.copyOfLast) {
-    const c = lastPicks[0] && lastPicks[0].card;
-    step = { ...step, copyOfLast: undefined, token: { ...step.token, ...(c ? { race: c.race, attribute: c.attribute, level: Number(c.levelNow || c.level) || 1, atk: Math.max(0, Number(c.atk) || 0), def: Math.max(0, Number(c.def) || 0) } : {}) } };
+    let c = lastPicks[0] && lastPicks[0].card;
+    // Battle Waltz: its current ATK, DEF, Type and Attribute.
+    const live = step.copyNow && c && liveMonsters(mine, theirs).find((m) => sameCopy(m.card, c));
+    if (live) c = { ...live.card, ...(live.card.kindNow || {}), atk: live.atk, def: live.def };
+    step = { ...step, copyOfLast: undefined, copyNow: undefined, token: { ...step.token, ...(c ? { race: c.race, attribute: c.attribute, level: Number(c.levelNow || c.level) || 1, atk: Math.max(0, Number(c.atk) || 0), def: Math.max(0, Number(c.def) || 0) } : {}) } };
   }
   // Dragonecro: a Token with the original Level and ATK of the monster it battled (the pick before).
   if (step && step.do === 'token' && step.statsOfLast) {
