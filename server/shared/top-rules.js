@@ -387,7 +387,8 @@ export function topLockProblems(room, user, action) {
   // Tornado Wall: "Activate only while "Umi" is on the field."
   const need = action.kind === 'activate' && !isMonster(card) && String(card.desc || '').match(ONLY_WHILE);
   const near = need && /on your side of the field/i.test(String(card.desc || '').split('.')[0]);
-  if (need && !(near ? fieldOf(room, board).some((y) => !y.c.set && y.c.name === need[1]) : anyUp(room, need[1]))) out.push(`${card.name} can only be activated while "${need[1]}" is on the field.`);
+  const wanted = need && need[1].replace(/^Elemental Hero /, 'Elemental HERO '); // Bubble Illusion's spelling
+  if (need && !(near ? fieldOf(room, board).some((y) => !y.c.set && y.c.name === wanted) : anyUp(room, wanted))) out.push(`${card.name} can only be activated while "${need[1]}" is on the field.`);
   // Dragluon: "Dragon-Type monsters your opponent controls cannot activate their effects".
   const race = action.kind === 'activate' && onField && isMonster(card) && (((room.duel || {}).locks) || []).find((l) => l && l.kind === 'noRaceEffects' && l.turn === room.duel.turn && l.by === user && l.race === card.race);
   // Landoise's Luminous Moss; Steelswarm Sentinel (in Attack Position); Angel O7, Tribute Summoned.
@@ -1623,8 +1624,9 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
   for (const b of BOARDS) {
     const me = userOf(out, b);
     if (duel.turnPlayer === me || !upNamed(previous, 'Condemned Maiden').some((x) => x.board === b) || (out.duel.locks || []).some((l) => l && l.kind === 'maidenUsed' && l.by === me)) continue;
-    const used = [...fieldOf(out, b).filter((x) => x.row === 'st' && !x.c.set).map((x) => x.c), ...(out[b].graveyard || [])].find((c) => c && c.race === 'Quick-Play' && /Spell/.test(c.type || '') && hasIt((previous[b].hand || []).filter(Boolean).map(copyKey), c) && (c.exists || !c.sentBy));
-    if (used && used.exists) out = { ...out, duel: { ...out.duel, locks: [...(out.duel.locks || []), { kind: 'maidenUsed', by: me, turn: 999, source: 'Condemned Maiden' }] } };
+    // (It is Set for a moment first, which nothing else does in the other player's turn.)
+    const held = (previous[b].hand || []).filter(Boolean).map(copyKey);
+    if (fieldOf(out, b).some((x) => x.row === 'st' && x.c.race === 'Quick-Play' && /Spell/.test(x.c.type || '') && hasIt(held, x.c))) out = { ...out, duel: { ...out.duel, locks: [...(out.duel.locks || []), { kind: 'maidenUsed', by: me, turn: 999, source: 'Condemned Maiden' }] } };
   }
   // Gravekeeper's Priestess: "Necrovalley", while no Field Spell is face-up.
   for (const x of all(out).filter((y) => y.c.name === "Gravekeeper's Priestess" || y.c.asValley)) {

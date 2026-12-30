@@ -42,7 +42,7 @@ export default class SummonResponse extends Component {
                                     {imageOf(option.card) ? <Image source={{ uri: imageOf(option.card) }} style={styles.thumb} /> : <View style={styles.thumb} />}
                                     <View style={{ flex: 1 }}>
                                         <Text style={styles.optionName}>{option.card.name}</Text>
-                                        <Text style={styles.optionWhere}>{option.zone === "m1" ? "On your field" : "Set card"}</Text>
+                                        <Text style={styles.optionWhere}>{option.zone === "m1" ? "On your field" : option.card.fromHand ? "In your hand" : "Set card"}</Text>
                                         <Text style={styles.optionText} numberOfLines={2}>{option.entry ? `Carried out for you: ${describeSummonResponse(option.entry)}.` : option.generic ? `Carried out for you: ${chainEffects(option.card).map(e => e.steps.map(st => describeStep(st)).join(", then ")).join("; or ")}.` : "Flips it face-up; you carry out its effect."}</Text>
                                     </View>
                                 </TouchableOpacity>
