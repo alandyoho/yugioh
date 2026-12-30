@@ -505,9 +505,12 @@ export function findTriggers(before, after, { me, board }) {
   if (finished && finished.targetId != null) {
     (now.st || []).forEach((slot, i) => {
       const card = on(slot);
-      if (!card || !card.exists || card.set || card.negated || !mine(card) || !card.equippedTo || !isIt(card.equippedTo, finished.attackerId)) return;
-      const at = locate(after, finished.targetId, board, other);
-      if (at && at.zone === 'monsters') add(card, 'equippedBattled', { zone: 'spelltraps', index: i, battled: { side: at.side, zone: at.zone, index: at.index, id: finished.targetId } }, 'saw the monster it is equipped to attack a monster');
+      if (!card || !card.exists || card.set || card.negated || !mine(card) || !card.equippedTo) return;
+      // Light Laser, Ancient Gear Fist (eitherRole): also when the equipped monster was the one attacked.
+      const attacked = !isIt(card.equippedTo, finished.attackerId) && isIt(card.equippedTo, finished.targetId);
+      if (!attacked && !isIt(card.equippedTo, finished.attackerId)) return;
+      const foeId = attacked ? finished.attackerId : finished.targetId, at = locate(after, foeId, board, other);
+      if (at && at.zone === 'monsters') add(card, 'equippedBattled', { zone: 'spelltraps', index: i, battled: { side: at.side, zone: at.zone, index: at.index, id: foeId } }, `saw the monster it is equipped to ${attacked ? 'battle' : 'attack'} a monster`, (e) => !attacked || !!e.eitherRole);
     });
   }
   // Inflicted battle damage: your attack finished and your opponent's LP went down. A direct
