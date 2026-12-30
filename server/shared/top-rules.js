@@ -63,6 +63,7 @@ export const nextSpiritMessage = (board) => SPIRIT_MESSAGES.find((n) => !((board
 const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'Left Arm of the Forbidden One', 'Right Leg of the Forbidden One', 'Left Leg of the Forbidden One'];
 // The sentences each of these cards' rules stand for.
 const COVERS = {
+  'Xyz Tribalrivals': [/^Face-up Xyz Monsters on the field with 2 or more Xyz Materials cannot be destroyed/i, /^After damage calculation, if an Xyz Monster you control battles an opponent's monster/i, /^That Xyz Monster must have 2 or more Xyz Materials/i],
   'Relay Soul': [/^While it is face-up on your side of the field, you take no damage/i, /^When it leaves the field, your opponent wins the Duel/i],
   'Interplanetary Invader "A"': [/^Gain control of a monster that attacks this face-up Attack Position card/i],
   'Cloudian - Nimbusman': [/^You can Tribute any number of WATER monsters for the Tribute Summon of this card/i],
@@ -529,6 +530,26 @@ function simpleAfterBattle(previous, next, battle, say) {
     out = toGrave(out, x, { destroyed: true });
     say(`${source} destroyed ${x.c.name}.`);
   }
+  // Xyz Tribalrivals: an opponent's monster that battled an Xyz Monster with 2 or more materials is destroyed.
+  if (t.id != null) for (const [one, foe] of [[a, t], [t, a]]) {
+    const was = at(previous, one), now = at(out, one), x = at(out, foe);
+    if (!was || !x || !at(previous, foe) || ((now || was).c.xyzMaterials || []).length < 2 || !upNamed(out, 'Xyz Tribalrivals').some((y) => y.board === one.board && !y.c.negated)) continue;
+    const guard = shieldFor(x.c, { cause: 'effect', zone: 'monsters', own: out[x.board], other: out[other(x.board)], turn, by: { name: 'Xyz Tribalrivals', type: 'Trap Card' } });
+    if (guard) { say(`${x.c.name} isn't destroyed by Xyz Tribalrivals.`); continue; }
+    out = toGrave(out, x, { destroyed: true });
+    say(`Xyz Tribalrivals destroyed ${x.c.name}.`);
+  }
+  // Psychic Reactor: both monsters are banished, from the field or from the graveyard the battle sent them to.
+  if (t.id != null && [a, t].some((p) => { const x = at(previous, p); return x && x.c.reactorTurn === turn; })) for (const p of [a, t]) {
+    const was = at(previous, p), x = at(out, p);
+    if (!was || was.c.isToken) { if (x && x.c.isToken) out = toGrave(out, x, {}); continue; }
+    if (x) out = toGrave(out, x, {});
+    const home = BOARDS.find((b) => (out[b].graveyard || []).some((c) => c && sameCopy(c, was.c)));
+    if (!home) continue;
+    const gone = out[home].graveyard.find((c) => c && sameCopy(c, was.c));
+    out = { ...out, [home]: { ...out[home], graveyard: out[home].graveyard.filter((c) => c !== gone), banishedZone: [...(out[home].banishedZone || []), gone] } };
+    say(`Psychic Reactor banished ${gone.name}.`);
+  }
   // Iron Chain Snake: its host's controller sends cards equal to the host's Level.
   for (const one of [a, t]) {
     const host = one.id != null && at(previous, one);
@@ -755,6 +776,14 @@ export function applyTopRules(previous, next, writer) {
     if (fieldOf(out, safe).some((x) => x.row === 'm1' && up(x.c) && !x.c.defensePosition && (x.c.name === 'Dragon Knight Draco-Equiste' || (x.c.copied && x.c.copied.name === 'Dragon Knight Draco-Equiste')))) {
       out = damage(heal(out, safe, n), writerBoard, n);
       say(`Dragon Knight Draco-Equiste: ${userOf(out, writerBoard)} takes the ${n} damage instead.`);
+    }
+  }
+  // Extra Veiler: the other player takes the effect damage theirs would do this turn.
+  if (writerBoard && !battle && lp(out[other(writerBoard)]) < lp(previous[other(writerBoard)])) {
+    const safe = other(writerBoard), n = lp(previous[safe]) - lp(out[safe]);
+    if ((duel.locks || []).some((l) => l && l.kind === 'veiler' && l.turn === turn && l.by === userOf(out, safe))) {
+      out = damage(heal(out, safe, n), writerBoard, n);
+      say(`Extra Veiler: ${userOf(out, writerBoard)} takes the ${n} damage instead.`);
     }
   }
   // Black-Winged Dragon: a counter instead of the damage a card effect would do to its controller.

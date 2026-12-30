@@ -192,6 +192,7 @@ const WORDINGS = [
     (m) => { const how = m[1] ? m[1].toLowerCase() : null; const by = m[2] || m[3]; return how ? { method: how } : /own effect/i.test(by) ? { method: 'own' } : { method: 'named', name: by.replace(/"/g, '') }; }],
   // Cyberdark Dragon, Ultimate Axon Kicker, Ally of Justice Field Marshal; Evil HERO Malicious Fiend, Masked HERO Acid.
   ['onlySummonedBy', /^This (?:card|monster) (?:cannot be Special Summoned except by|can only be Special Summoned by) (Fusion|Synchro) Summon(?: \(from the Extra Deck\)?)?$/i, (m) => ({ method: m[1].toLowerCase() })],
+  ['onlySummonedBy', /^Must be Special Summoned by a (\w+)-Type Xyz Monster's effect in your possession,? and cannot be Special Summoned by other ways$/i, (m) => ({ method: 'viaXyz', race: m[1] })],
   ['onlySummonedBy', /^Must be Special Summoned with "([^"]+)"$/i, (m) => ({ method: 'named', name: m[1] })],
   // White Dragon Ninja, Hazy Flame Peryton, Flying Fortress SKY FIRE: only by such a card's effect, from
   // anywhere. Vennominaga, Phoenixian Cluster Amaryllis: that card's effect, or its own.
@@ -1010,6 +1011,8 @@ export function summonProblems(card, { how, from, boards = [], duel, username, o
     // by: the name of the card whose effect Summons it (none when it's moved by hand).
     if (only && only.method === 'via') {
       if (!(by && (by.includes(only.name) || (only.own && by === card.name)))) problems.push(`${card.name} can only be Special Summoned by the effect of a "${only.name}" card${only.own ? ' or its own' : ''}.`);
+    } else if (only && only.method === 'viaXyz') {
+      if (!faceUpCardsOf(boards[0]).some((c) => c.name === by && /xyz/i.test(`${c.type || ''} ${c.frameType || ''}`) && c.race === only.race)) problems.push(`${card.name} can only be Special Summoned by the effect of a ${only.race} Xyz Monster you control.`);
     } else if (only && !(only.method === 'own' && own)) {
       const way = only.method === 'own' ? 'by its own effect' : only.method === 'named' ? `with "${only.name}"` : `by ${only.method === 'xyz' ? 'Xyz' : only.method.charAt(0).toUpperCase() + only.method.slice(1)} Summon`;
       const revived = from === 'graveyard' || from === 'banished';
