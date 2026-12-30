@@ -88,10 +88,13 @@ export function upkeepDue(room) {
   const b = board && room[board];
   if (!b) return [];
   const out = [];
+  // Pandemonium: nobody pays Life Points for "Archfiend" monsters in the Standby Phase.
+  const free = duel.phase === 'standby' && [room.hostBoard, room.guestBoard].some((x) => ((x && x.st) || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && c.name === 'Pandemonium'));
   for (const row of ['m1', 'st']) for (const i of SLOTS[row]) {
     const c = cardIn((b[row] || [])[i]);
     if (!exists(c) || c.set || c.negated) continue;
     const u = upkeepOf(c);
+    if (free && u && u.pay && row === 'm1' && /Archfiend/.test(c.name || '')) continue;
     if (u && u.phase === duel.phase) out.push({ board, row, index: i, id: c.id, ...uidOf(c), name: c.name, ...u });
   }
   return out;

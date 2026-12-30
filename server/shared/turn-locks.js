@@ -132,6 +132,21 @@ const playedSpells = (room, did) => ['hostBoard', 'guestBoard'].flatMap((b) => [
 // What stops this player doing something now, in words (empty when nothing does).
 //   action: { kind: 'special' | 'normal' | 'set' | 'battle' | 'activate' | 'search' | 'draw', card }
 //   'activate' also checks the card's own "the turn you activate this card" against what you did.
+// The phase after this one (null: the turn passes). Locks can take one out (Solomon's Lawbook
+// 'skipStandby', Timeater 'skipMain1') or send Main Phase 2 back to a second Battle Phase
+// (An Unfortunate Report, Weather Report 'battleAgain'; duel.js uses it up).
+const ORDER = ['draw', 'standby', 'main1', 'battle', 'main2', 'end'];
+export function phaseAfter(duel) {
+  if (!duel || duel.phase === 'end') return null;
+  const held = (kind) => (duel.locks || []).some((l) => l && l.kind === kind && l.turn === duel.turn && l.by === duel.turnPlayer);
+  if (duel.phase === 'main2' && held('battleAgain')) return 'battle';
+  const after = (phase) => (phase === 'main1' && duel.turn === 1 ? 'end' : ORDER[ORDER.indexOf(phase) + 1] || 'end');
+  let next = after(duel.phase);
+  if (next === 'standby' && held('skipStandby')) next = after(next);
+  if (next === 'main1' && held('skipMain1')) next = after(next);
+  return next;
+}
+
 export function lockProblems(room, user, action) {
   const duel = room && room.duel;
   if (!duel || duel.result) return [];

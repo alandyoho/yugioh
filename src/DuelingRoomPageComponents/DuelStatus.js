@@ -4,6 +4,7 @@ import showActionSheet from "../utils/showActionSheet"
 import { colors, radius } from '../ui/theme';
 import { boardLayout } from '../utils/screenSize';
 import { palette, TerminalButton, TerminalPanel, terminalText } from '../ui/terminal';
+import { phaseAfter } from '../../server/shared/turn-locks';
 
 // Whose turn and phase it is, the coin toss, the duel log and the result, drawn over the
 // middle of the duel screen. The duel itself is kept by the server in room.duel.
@@ -18,10 +19,7 @@ const BUTTON = { standby: "Standby", main1: "Main 1", battle: "Battle", main2: "
 // The player going first has no Battle Phase on turn 1 (and so no Main Phase 2).
 export const skipsBattle = (duel) => duel && duel.turn === 1
 export function nextPhaseOf(duel) {
-    if (!duel) return null
-    if (duel.phase === "end") return null // the turn passes
-    if (duel.phase === "main1" && skipsBattle(duel)) return "end"
-    return PHASES[PHASES.indexOf(duel.phase) + 1] || "end"
+    return phaseAfter(duel) // null: the turn passes
 }
 
 export default class DuelStatus extends Component {

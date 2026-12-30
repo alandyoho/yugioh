@@ -511,6 +511,8 @@ export function findTriggers(before, after, { me, board }) {
           && (!e.foeHasLevel || (foe && Number(foe.level) > 0 && !/xyz|link/i.test(foe.frameType || foe.type || '')))
           // Garmr: "a Level 4 or lower monster"; Karakuri Spider: "a DARK monster".
           && (!e.foeLevelMax || (foe && Number(foe.level) > 0 && Number(foe.level) <= e.foeLevelMax))
+          // Xyz Avenger: by the Rank of the Xyz Monster it battled.
+          && (!e.foeRanks || (foe && /xyz/i.test(foe.type || '') && Number(foe.level) >= e.foeRanks[0] && Number(foe.level) <= e.foeRanks[1]))
           && (!e.foeAttribute || (foe && String(foe.attribute || '').toUpperCase() === e.foeAttribute))
           // Thousand Needles: this card's DEF is higher than the attacker's ATK; Driven Daredevil: the
           // attacker had higher ATK than this card.

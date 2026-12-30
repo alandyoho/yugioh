@@ -187,6 +187,7 @@ function declareName({ room, mine, username, request, random }) {
 //   conscript a monster that can be Normal Summoned/Set goes to your field, anything else to their hand
 //   name      { declared }: 1 copy goes from their Deck to their hand, and their Deck is shuffled
 export const THEIR_TOP = {
+  'Dragunity Knight - Trident': { mode: 'extra', max: 3 }, 'Xyz Avenger': { mode: 'extra', max: 1 }, 'Contact with the Aquamirror': { n: 2, mode: 'pair' },
   'Success Probability 0%': { mode: 'fusions' }, 'Tri-and-Guess': { mode: 'guess' }, 'Inferno Tempest': { mode: 'purge' },
   'Dark Scorpion - Chick the Yellow': { n: 1, mode: 'ends' },
   'Blizzard Warrior': { n: 1, mode: 'ends' },
@@ -219,6 +220,15 @@ function theirTop({ room, mine, theirs, username, request, random }) {
     theirs.mainDeck = shuffle(deck, random);
     room[themBoard] = { ...tb, hand: [...(tb.hand || []), fromDeck(got)], deckCount: theirs.mainDeck.length };
     return said(`${username} declared "${got.name}"; 1 went from ${them}'s Deck to their hand`, { hit: true });
+  }
+  if (rule.mode === 'extra') {
+    const all = theirs.extraDeck;
+    if (request.put == null) return { result: { top: [...all] } };
+    const picked = [...new Set([].concat(request.put))].map((k) => all.find((c) => copyKey(c) === k));
+    if (!picked.length || picked.length > rule.max || picked.includes(undefined)) throw new DeckError(409, "Those cards aren't in that Extra Deck.");
+    theirs.extraDeck = all.filter((c) => !picked.includes(c));
+    room[themBoard] = { ...tb, graveyard: [...(tb.graveyard || []), ...picked.map(fromDeck)] };
+    return said(`${username} looked at ${them}'s Extra Deck; ${picked.map((c) => c.name).join(', ')} went to the graveyard`);
   }
   if (rule.mode === 'fusions') {
     const all = theirs.extraDeck.filter((c) => /Fusion/.test(c.type || ''));
@@ -257,6 +267,11 @@ function theirTop({ room, mine, theirs, username, request, random }) {
     if (!['top', 'bottom'].includes(put)) throw new DeckError(400, 'Choose the top or the bottom of the Deck.');
     if (put === 'bottom') deck.push(deck.shift());
     return said(`${username} looked at the top card of ${them}'s Deck and returned it to the ${put}`);
+  }
+  if (rule.mode === 'pair') {
+    if (!['same', 'swap'].includes(put)) throw new DeckError(400, 'Choose the order.');
+    if (put === 'swap') deck.splice(0, top.length, ...[...top].reverse());
+    return said(`${username} looked at the top ${top.length === 1 ? 'card' : `${top.length} cards`} of ${them}'s Deck and returned ${top.length === 1 ? 'it' : 'them'}`);
   }
   if (rule.mode === 'order') {
     const order = Array.isArray(put) ? put.map((k) => keys.indexOf(k)) : [];
