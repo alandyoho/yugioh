@@ -33,6 +33,8 @@ const WHOLE_HAND = /During each of your (Standby|End) Phases?, destroy this card
 // your Standby Phases. If you do not, this card is destroyed."; The Regulation of Tribe.
 export const TRIBUTE_OR_LOST = /Tribute 1 (?:of your monsters on the field(?: \(excluding this monster\))?|monster from your side of the field) during each of your Standby Phases\. If you do not, this card is destroyed\./i;
 const TRIBUTE_OR = /During (?:each of )?your (Standby|End) Phases?:? Tribute 1 other monster or destroy this card\./i;
+// Spirit's Invitation: "Pay 500 Life Points during each of your Standby Phases. If you do not, destroy this card."
+const PAY_OR_LOST = /(?:^|\. )Pay (\d+) Life Points during each of your Standby Phases\. If you do not, destroy this card\./i;
 const PHASE = { standby: 'standby', end: 'end' };
 // { phase, pay, mandatory } for a card that costs LP to keep, { phase, costs } for one kept with
 // cards, or null.
@@ -41,6 +43,7 @@ export function upkeepOf(card) {
   { const own = text.match(/The controller of this card pays (\d+) Life Points during each of (?:his\/her|their) Standby Phases \(this is not optional\)/i); if (own) return { phase: PHASE.standby, pay: Number(own[1]), mandatory: true }; }
   let m = text.match(UPKEEP);
   if (m) return { phase: PHASE[m[1].toLowerCase()], pay: Number(m[3]), mandatory: !!(m[2] || m[4]) };
+  if ((m = text.match(PAY_OR_LOST))) return { phase: PHASE.standby, pay: Number(m[1]), mandatory: false };
   if ((m = text.match(UNLESS))) {
     const costs = [];
     const send = m[2] && parseWhich(m[2]);

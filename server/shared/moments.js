@@ -370,6 +370,8 @@ const OTHERS = [
   // Mystic Probe, Metal Detector, World Suppression, Armored Glass: one kind of Spell or Trap was just activated.
   [/^an? (Continuous|Field|Equip|Quick-Play|Counter|Ritual) (Spell|Trap) Card is activated$/i, (m, x) => (x.f.ups.some((u) => new RegExp(m[2]).test(u.card.type || '') && u.card.race === m[1] && !sameCopy(u.card, x.card)) ? true : null)],
   [/^your opponent activates an? (Continuous|Field|Equip|Quick-Play|Counter|Ritual) (Spell|Trap) Card$/i, (m, x) => (x.f.ups.some((u) => u.side === 'theirs' && new RegExp(m[2]).test(u.card.type || '') && u.card.race === m[1]) ? true : null)],
+  // Traptrix Nepenthes.
+  [/^you activate a "([^"]+)" Normal Trap Card$/i, (m, x) => (outsideDamage(x) && x.f.ups.some((u) => u.side === 'mine' && /Trap/.test(u.card.type || '') && u.card.race === 'Normal' && matchesFilter(u.card, { named: m[1] })) ? true : null)],
   [/^a monster is equipped with an Equip Card$/i, (m, x) => (x.f.ups.some((u) => /Spell/.test(u.card.type || '') && u.card.race === 'Equip' && !sameCopy(u.card, x.card)) ? true : null)],
   // A Spell or Trap just activated: turned face-up on that player's side.
   [/^(?:a|your opponent activates a) (Spell|Trap) Card(?: is activated)?$/i, (m, x) => (x.f.ups.some((u) => new RegExp(m[1]).test(u.card.type || '') && (!/opponent/i.test(m[0]) || u.side === 'theirs') && !sameCopy(u.card, x.card)) ? true : null)],
