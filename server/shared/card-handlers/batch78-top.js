@@ -1,5 +1,5 @@
 // Cards remembered from an earlier step: the one this card banished, the Levels just moved, the monster given away.
-import { SELF, pick, target, move, summon, destroy, effect, spell, some } from './kit.js';
+import { SELF, pick, all, target, battled, move, summon, destroy, stats, lp, detach, effect, spell, once, some } from './kit.js';
 
 const M = { kind: 'monster' };
 const UP = { kind: 'monster', faceUp: true };
@@ -22,4 +22,18 @@ export default {
   'Psychic Feel Zone': { effects: [spell('Select 2 of your banished monsters (1 Psychic Tuner and 1 Psychic non-Tuner), return them to the Graveyard, and Special Summon 1 Psychic Synchro Monster from your Extra Deck in Defense Position, whose Level equals the total Levels of the returned monsters.', [
     move(pick('banished', 'mine', { ...M, race: 'Psychic', frame: 'tuner' }), GY, { cost: true }), move(pick('banished', 'mine', { ...M, race: 'Psychic', notTuner: true }), GY, { cost: true }),
     summon(pick('extraDeck', 'mine', { ...M, race: 'Psychic', frame: 'synchro' }, { paid: true, levelSumOfLast: true }), 'defense')])] },
+  'Scrap Lube': some(['Target 1 "Scrap" monster', 'Select 1 "Scrap" monster', 'Special Summon that monster', 'Its effects are negated', 'When this card is removed from the field', 'When that monster is removed'], [spell('Select 1 "Scrap" monster in your Graveyard. Special Summon that monster from the Graveyard. Its effects are negated. When either leaves the field, the other is destroyed.', [
+    summon(pick(GY, 'mine', { ...M, named: 'Scrap' }, { target: true }), null, { bond: true, negateSummoned: true })])]),
+  'Shogi Knight': some(['When this card is Normal Summoned', 'Otherwise, return it', 'When you destroy a Trap Card by this effect'], [effect("When this card is Normal Summoned: You can target 1 Set card in your opponent's Spell & Trap Card Zone; reveal that target, then destroy it if it is a Trap Card. If you do: You can Special Summon 1 Level 3 EARTH monster from your hand in face-up Defense Position.", [
+    destroy(pick('spelltraps', 'theirs', { ...CARD, faceDown: true }, { target: true }), { onlyKind: 'trap', say: "Reveal 1 Set card in your opponent's Spell & Trap Zone, and destroy it if it is a Trap Card" }),
+    summon(pick('hand', 'mine', { ...M, level: 3, attribute: 'EARTH' }), 'defense', { ifDone: true, optional: true })], { trigger: 'summoned', how: 'normal' })]),
+  'Dark Diviner': some(['When this card declares an attack', 'This change lasts'], [effect("When this card declares an attack, if the ATK of the attack target is higher than this card: The ATK of the attack target becomes equal to this face-up card's current ATK until the end of the Battle Phase.", [
+    stats({ ...battled(UP), aboveSelf: true }, 0, 0, 'battlePhase', { set: { atk: 'selfNow' }, say: "The attack target's ATK becomes equal to this card's" })], { trigger: 'attacks', onMonster: true, noResponse: true })]),
+  'CXyz Coach Lord Ultimatrainer': some(['Once per turn: You can detach 1 Xyz Material', 'If this card has an Xyz Monster'], [effect('Once per turn: You can detach 1 Xyz Material from this card; draw 1 card and reveal it, then if it was a monster, inflict 800 damage to your opponent.', [
+    detach(), { do: 'draw', n: 1, show: true }, lp('opponent', -800, { ifLastIs: { kind: 'monster' } })], { ...once(), ...MAIN, materialNeeds: { filter: { frame: 'xyz' }, text: 'an Xyz Monster as Xyz Material' } })]),
+  'CXyz Skypalace Babylon': some(['Once per turn, if this card destroys a monster by battle', 'If this card has "Skypalace Gangaridai"'], [effect('Once per turn, if this card destroys a monster by battle: You can detach 1 Xyz Material from this card; it can make a second attack in a row.', [
+    detach(), { do: 'attackTwice', pick: SELF }], { ...once(1), trigger: 'battleKill', materialNeeds: { filter: { names: ['Skypalace Gangaridai'] }, text: '"Skypalace Gangaridai" as Xyz Material' } })]),
+  'Unleash Your Power!': some(['All Gemini Monsters', 'During the End Phase of this turn'], [spell('All face-up Gemini Monsters you control are treated as Effect Monsters, and gain their effects. During the End Phase of this turn, Set those monsters.', [
+    { do: 'mark', pick: all('monsters', 'mine', { ...UP, sub: 'Gemini' }), set: { geminiActive: true }, say: 'All Gemini Monsters you control are treated as Effect Monsters and gain their effects' },
+    { do: 'later', at: 'end', thisTurn: true, kind: 'faceDown', say: 'During the End Phase of this turn, Set those monsters' }])]),
 };
