@@ -182,7 +182,7 @@ const WORDINGS = [
   ['noBattleDamage', /^(?:You take no battle damage from (?:battles|attacks) involving this card|Battle damage to you from battles involving this card is 0|Any battle damage you take from battles involving this card becomes 0|Battle Damage to this card's controller from a battle involving this card becomes 0)$/i],
   ['cannotNormalSummon', /^(?:This (?:card|monster) )?(?:cannot|can't) be Normal Summoned(?:\/| or )Set$/i],
   ['cannotNormalSet', /^Requires \d+ Tributes? to Normal Summon \(cannot be Normal Set\)?$|^(?:This card )?cannot be Normal Set$/i],
-  ['cannotSpecialSummon', /^(?:This card )?(?:cannot|can't) be Special Summoned$/i],
+  ['cannotSpecialSummon', /^(?:This (?:card|monster) )?(?:cannot|can't) be Special Summoned$/i],
   // Only one way to Special Summon it: "Must be Fusion Summoned and cannot be Special Summoned by
   // other ways" (Elemental HERO Flame Wingman), "Must be Special Summoned with "Dark Fusion" ...",
   // "Must be Special Summoned by its own effect ...", "This card cannot be Special Summoned except
@@ -1104,8 +1104,18 @@ export { monstersOf };
 //   "If you Tribute Summon this card, the Tribute must be DARK": MUST_BE, by the monster Summoned.
 const MUST_BE = { 'Lich Lord, King of the Underworld': 'DARK', Jawsman: 'WATER' };
 const mustBe = (c) => (c && Object.prototype.hasOwnProperty.call(MUST_BE, c.name) ? MUST_BE[c.name] : null);
+// Victory Dragon, Testament of the Arcane Lords ("Tribute 3 Spellcaster-Type monsters"), Troposphere
+// ("the Tribute must be Winged Beast-Type"), Flamvell Commando ("by Tributing 1 "Flamvell" monster").
+const TRIBUTE_RACE = /(?:must be Tribute Summoned by (?:Tributing|offering)|To Tribute Summon this card, you must Tribute) 3 ([A-Z][A-Za-z-]*(?: [A-Z][a-z]+)?)-Type monsters|If you Tribute Summon this card, the Tribute must be ([A-Z][A-Za-z-]*(?: [A-Z][a-z]+)?)-Type/;
+const TRIBUTE_NAMED = /This card can only be Normal Summoned by Tributing 1 "([^"]+)" monster you control/;
+export function tributeRule(card) {
+  const d = String((card && card.desc) || ''), race = TRIBUTE_RACE.exec(d), named = TRIBUTE_NAMED.exec(d);
+  return race ? { race: race[1] || race[2] } : named ? { named: named[1] } : null;
+}
 export function tributeBlock(card, use, summoning) {
   if (!card) return null;
+  const rule = use === 'summon' && summoning && !summoning.setting ? tributeRule(summoning) : null;
+  if (rule && !(rule.race ? card.race === rule.race : String(card.name || '').includes(rule.named))) return `${summoning.name} must be Tribute Summoned by Tributing ${rule.race || `"${rule.named}"`} monsters.`;
   const attribute = use === 'summon' && mustBe(summoning);
   if (attribute && card.attribute !== attribute) return `${summoning.name} needs ${attribute} Tributes (${card.name} is ${card.attribute || 'not a monster with one'}).`;
   // Mind Control: "it cannot ... be Tributed" while it's borrowed (card.noTributeTurn).

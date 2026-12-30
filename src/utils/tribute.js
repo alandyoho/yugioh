@@ -9,6 +9,8 @@ const isMainDeckMonster = (card) => !!card && /Monster/.test(card.type || "") &&
 // The number of Tributes the card normally needs: 0 for Level 4 or lower.
 export function tributesNeeded(card) {
     if (!isMainDeckMonster(card)) return 0
+    // Victory Dragon, Testament of the Arcane Lords (which monsters: restrictions.js tributeRule).
+    if (/(?:must be Tribute Summoned by (?:Tributing|offering)|To Tribute Summon this card, you must Tribute) 3 /.test(card.desc || "")) return 3
     // "Requires 3 Tributes to Normal Summon"; the Wicked gods: "This card cannot be Normal Summoned or
     // Set except by Tributing 3 monsters."
     const m = /Requires? (\d|one|two|three) Tributes? to Normal Summon|cannot be Normal Summoned or Set except by Tributing (\d|one|two|three) monsters/i.exec(card.desc || "")
@@ -76,6 +78,15 @@ export const canSkipTributes = (card, board = null, other = null) => {
     const foes = SKIPS_FOES.exec((card && card.desc) || "")
     if (foes && board && other) return ((other || {}).m1 || []).map(s => (s && s.card ? s.card : s)).filter(c => c && c.exists).length >= Number(foes[1])
     if (board && SKIPS_EMPTY.test((card && card.desc) || "")) return !has(board)
+    // Mecha Sea Dragon Plesion: "a face-up Sea Serpent-Type monster"; Genex Furnace: "a face-up "Genex Controller"".
+    const upOnes = (b, fits) => ((b || {}).m1 || []).map(s => (s && s.card ? s.card : s)).some(c => c && c.exists && !c.set && fits(c))
+    const kin = /If you control a face-up ([A-Z][A-Za-z]*(?: [A-Z][a-z]+)?)-Type monster, you can Normal Summon this card without Tributing/.exec((card && card.desc) || "")
+    if (kin) return upOnes(board, c => c.race === kin[1])
+    const friend = /If you control a face-up "([^"]+)", you can Normal Summon this card without Tributing/.exec((card && card.desc) || "")
+    if (friend) return upOnes(board, c => c.name === friend[1])
+    // Hammer Bounzer: "If your opponent controls a card and you control no cards".
+    const cards = (b) => ["m1", "st"].some(row => ((b || {})[row] || []).map(s => (s && s.card ? s.card : s)).some(c => c && c.exists))
+    if (/If your opponent controls a card and you control no cards, you can Normal Summon this card without Tributing/.test((card && card.desc) || "")) return cards(other) && !cards(board)
     // Cyber Shark: "If you control a WATER monster".
     const water = /If you control an? ([A-Z]+) monster, you can Normal Summon this card without Tributing/.exec((card && card.desc) || "")
     if (water && board) return (board.m1 || []).map(s => (s && s.card ? s.card : s)).some(c => c && c.exists && !c.set && c.attribute === water[1])

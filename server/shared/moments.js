@@ -365,6 +365,8 @@ const OTHERS = [
   [/^a monster is sent from the field to your (?:GY|Graveyard)(?:, even during the Damage Step)?$|^a monster was destroyed by battle and sent to your (?:GY|graveyard)(?: \(choose that monster\))?$/i, (m, x) => { const l = x.f.left.find((y) => lostMonster(y) && y.side === 'mine' && y.zone === 'graveyard' && !y.card.isToken && (!/by battle/i.test(m[0]) || y.battle)); return l ? goneAbout(l) : null; }],
   [/^a "([^"]+)" monster is sent to the (?:GY|Graveyard)$/i, (m, x) => { const l = x.f.left.find((y) => y.zone === 'graveyard' && isMonster(y.card) && matchesFilter(y.card, { named: m[1] }) && !sameCopy(y.card, x.card)); return l ? goneAbout(l) : null; }],
   // D - Time: any way of leaving (its Level is read from the monster that left).
+  // Parallel Selection.
+  [/^an? (.*?)monster you control is destroyed by your opponent's card and sent to the Graveyard$/i, (m, x) => { const f = filterOf(m[1]); const l = f && x.f.left.find((y) => lostMonster(y) && y.destroyed && y.byOpponent && y.zone === 'graveyard' && y.field.s === 'mine' && fits(y.card, f)); return l ? goneAbout(l) : null; }],
   // Genex Solar.
   [/^a face-up "([^"]+)" monster you control is sent to the Graveyard$/i, (m, x) => { const l = x.f.left.find((y) => lostMonster(y) && y.zone === 'graveyard' && y.field.s === 'mine' && !y.field.c.set && matchesFilter(y.card, { named: m[1] })); return l ? goneAbout(l) : null; }],
   [/^a face-up (.*?)monster you control leaves the field$/i, (m, x) => { const f = filterOf(m[1]); const l = f && x.f.left.find((y) => lostMonster(y) && y.side === 'mine' && !y.field.c.set && fits({ ...y.field.c }, f)); return l ? goneAbout(l) : null; }],

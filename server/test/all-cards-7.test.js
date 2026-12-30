@@ -5,7 +5,8 @@ import { parseActions, applyStep, candidates } from '../shared/card-actions.js';
 import { findTriggers } from '../shared/triggers.js';
 import { detachFromChosen } from '../shared/xyz.js';
 import { lockProblems } from '../shared/turn-locks.js';
-import { tributeWorth } from '../../src/utils/tribute.js';
+import { tributeBlock, tributeRule } from '../shared/restrictions.js';
+import { canSkipTributes, tributesNeeded, tributeWorth } from '../../src/utils/tribute.js';
 
 let id = 9500;
 const card = (name, more = {}) => ({ id: ++id, uid: `b${id}`, name, type: 'Effect Monster', frameType: 'effect', race: 'Warrior', attribute: 'EARTH', level: 4, atk: 1500, def: 1000, desc: 'x', exists: true, set: false, user: 'yugi', ...more });
@@ -86,4 +87,39 @@ test('a material can be detached from a monster on either side', () => {
   assert.deepEqual(picks.map((p) => p.side), ['mine', 'theirs']);
   const out = detachFromChosen({ mine, theirs, side: 'theirs', index: picks[1].index, taken: [1] });
   assert.deepEqual([out.theirs.m1[2].xyzMaterials.map((c) => c.name), out.theirs.graveyard.map((c) => c.name), out.mine.m1[1].xyzMaterials.length, out.mine.graveyard.length], [['A'], ['B'], 2, 0]);
+});
+
+test('monsters that need certain Tributes only take those', () => {
+  const testament = card('Testament of the Arcane Lords', { level: 10, desc: 'This card must be Tribute Summoned by Tributing 3 Spellcaster-Type monsters on your side of the field.' });
+  const victory = card('Victory Dragon', { level: 8, desc: 'To Tribute Summon this card, you must Tribute 3 Dragon-Type monsters.' });
+  const ulevo = card('Ulevo', { level: 10, desc: 'This card must be Tribute Summoned by offering 3 Winged Beast-Type monsters on your side of the field as Tributes.' });
+  const commando = card('Flamvell Commando', { level: 6, desc: 'This card can only be Normal Summoned by Tributing 1 "Flamvell" monster you control.' });
+  const troposphere = card('Troposphere', { level: 6, desc: 'If you Tribute Summon this card, the Tribute must be Winged Beast-Type.' });
+  assert.deepEqual([testament, victory, ulevo, commando, troposphere].map(tributesNeeded), [3, 3, 3, 1, 1]);
+  assert.deepEqual([testament, victory, ulevo, commando, troposphere].map(tributeRule), [{ race: 'Spellcaster' }, { race: 'Dragon' }, { race: 'Winged Beast' }, { named: 'Flamvell' }, { race: 'Winged Beast' }]);
+  assert.equal(tributeBlock(card('A', { race: 'Spellcaster' }), 'summon', testament), null);
+  assert.match(tributeBlock(card('A', { race: 'Dragon' }), 'summon', testament), /Spellcaster/);
+  assert.match(tributeBlock(card('Kuriboh'), 'summon', commando), /Flamvell/);
+  assert.equal(tributeBlock(card('Kuriboh'), 'summon', { ...troposphere, setting: true }), null);
+});
+
+test('Normal Summons without Tributing follow their conditions', () => {
+  const skip = (text, mine, theirs = board()) => canSkipTributes(card('X', { level: 6, desc: `If ${text}, you can Normal Summon this card without Tributing.` }), mine, theirs);
+  const serpent = board({ m: [card('S', { race: 'Sea Serpent' })] }), gate = board({ m: [card('Genex Controller')] }), trapped = board({ s: [trap('T')] });
+  assert.deepEqual([skip('you control a face-up Sea Serpent-Type monster', serpent), skip('you control a face-up Sea Serpent-Type monster', gate)], [true, false]);
+  assert.deepEqual([skip('you control a face-up "Genex Controller"', gate), skip('you control a face-up "Genex Controller"', serpent)], [true, false]);
+  const bounzer = 'your opponent controls a card and you control no cards';
+  assert.deepEqual([skip(bounzer, board(), trapped), skip(bounzer, trapped, trapped), skip(bounzer, board(), board())], [true, false, false]);
+});
+
+test('Parallel Selection waits for a Synchro Monster destroyed by the opponent', () => {
+  const hits = (more, byOpponent) => {
+    const lost = card('Lost', more), before = room(board({ m: [lost], s: [trap('Parallel Selection')], banishedZone: [card('Dark Hole', { type: 'Spell Card', race: 'Normal' })] }), board()), after = structuredClone(before);
+    after.hostBoard.m1[1] = gone;
+    after.hostBoard.graveyard = [{ ...lost, exists: false, destroyedTurn: 3, left: { turn: 3, by: byOpponent ? 'kaiba' : 'yugi', to: 'graveyard' } }];
+    return seen(before, after, 'Parallel Selection').length;
+  };
+  assert.equal(hits({ type: 'Synchro Monster', frameType: 'synchro' }, true), 1);
+  assert.equal(hits({}, true), 0);
+  assert.equal(hits({ type: 'Synchro Monster', frameType: 'synchro' }, false), 0);
 });

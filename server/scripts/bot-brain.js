@@ -20,7 +20,7 @@ import { currentStats } from '../shared/stats.js';
 import { parseActions, candidates, applyStep, movedNone, countOf, levelOf, parseWhich, matchesFilter, counterProblem, withCount, fusionMaterials, tossFor, lpChange } from '../shared/card-actions.js';
 import { isSynchroMonster, isTuner, synchroRequirement, isXyzMonster, xyzRequirement } from '../shared/extra-summon.js';
 import { detach } from '../shared/xyz.js';
-import { summonProblems, attackProblems, applyRestrictions, inPlay, attacksAllowed, materialBlock, tributeBlock } from '../shared/restrictions.js';
+import { summonProblems, attackProblems, applyRestrictions, inPlay, attacksAllowed, materialBlock, tributeBlock, tributeRule } from '../shared/restrictions.js';
 import { lastingPositionProblem } from '../shared/lasting-rules.js';
 import { isRitualMonster, findRitualSpell, ritualRequirement, ritualFromDeck, levelSum } from '../shared/rituals.js';
 
@@ -63,7 +63,7 @@ export function chooseSummon({ me, them }) {
   const weakest = (n) => [...tributable].sort((a, b) => atk(me.m1[a]) - atk(me.m1[b])).slice(0, n);
   const worthIt = (c) => tributesFor(c) === 0 || atk(c) >= Math.max(...weakest(tributesFor(c)).map((i) => atk(me.m1[i]))) + 500;
   const strongest = Math.max(0, ...monsters(them).map((i) => cardIn(them.m1[i])).filter((c) => !c.set && !c.defensePosition).map(atk));
-  const options = (me.hand || []).filter(isMonster)
+  const options = (me.hand || []).filter(isMonster).filter((c) => !tributeRule(c)) // Victory Dragon and the like need certain Tributes
     .filter((c) => tributesFor(c) <= tributable.length && (tributesFor(c) > 0 || mine.length < SLOTS.length))
     .filter(worthIt)
     .map((c) => {
