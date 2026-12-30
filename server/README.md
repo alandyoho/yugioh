@@ -6,6 +6,8 @@ Replaces Firebase. It runs on your own computer and stores everything there:
 - **Data:** users, decks, rooms and cards, in a SQLite file.
 - **Files:** profile pictures, plus copies of card images.
 - **Live updates:** over WebSocket, so both players in a duel see each other's moves.
+- **Small answers:** large answers are compressed (`src/compress.js`), a change is answered without the
+  document, and cards are dealt into a duel without their set lists and prices.
 
 The only outside service the app still uses is [YGOPRODeck](https://ygoprodeck.com/api-guide/), for card search and card images. When a card is added to a deck, the server keeps its own copy of the image.
 

@@ -729,8 +729,10 @@ test("other players' profiles come without their email, over HTTP and live updat
   // Writing to someone's profile (a friend request) doesn't hand back their email either.
   const written = await call('PATCH', '/db/users/alice-p', { token: bob.token, body: { fields: { friendRequests: { __op: 'arrayUnion', values: ['bob-p'] } } } });
   assert.equal(written.status, 200);
-  assert.equal(written.body.data.email, undefined);
-  assert.deepEqual(written.body.data.friendRequests, ['bob-p']);
+  assert.deepEqual(written.body, { id: 'alice-p', exists: true });
+  const after = (await call('GET', '/db/users/alice-p', { token: bob.token })).body.data;
+  assert.equal(after.email, undefined);
+  assert.deepEqual(after.friendRequests, ['bob-p']);
   assert.equal((await call('GET', '/db/users/alice-p', { token: alice.token })).body.data.email, alice.email, 'the email is still stored');
   // Lists, and no looking players up by email.
   const list = (await call('GET', '/db/users', { token: bob.token })).body.docs.find((d) => d.id === 'alice-p');
