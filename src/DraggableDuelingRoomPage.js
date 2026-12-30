@@ -1145,14 +1145,16 @@ class DraggableDuelingRoomPage extends Component {
                 }
                 // Formula Synchron, T.G. Wonder Magician: a Synchro Summon with this card, now.
                 if (step.do === "synchroNow") {
-                    const fits = (this.state.extraDeck || []).filter(c => isSynchroMonster(c) && synchroSets(c, (mine.m1 || []).map((z, index) => ({ card: z && z.card ? z.card : z, index })), self.index).length)
+                    // Urgent Tuning: any monsters you control, not one in particular.
+                    const own = self.zone === "monsters" ? self.index : null
+                    const fits = (this.state.extraDeck || []).filter(c => isSynchroMonster(c) && synchroSets(c, (mine.m1 || []).map((z, index) => ({ card: z && z.card ? z.card : z, index })), own).length)
                     const options = fits.map((c, index) => ({ key: `mine:extraDeck:${c.id}:${index}`, card: c, side: "mine", zone: "extraDeck", index }))
-                    if (!options.length) throw stop("You have no Synchro Monster you can Synchro Summon using this card.")
+                    if (!options.length) throw stop(own == null ? "You have no Synchro Monster you can Synchro Summon with your monsters." : "You have no Synchro Monster you can Synchro Summon using this card.")
                     const keys = await this.pickCards({ title: card.name, question: "Synchro Summon which monster?", options, n: 1, upTo: false })
                     if (!keys) throw stop(null)
                     const chosen = options.find(o => keys.includes(o.key)).card
-                    this.setState({ synchroSummon: { card: chosen, index: self.index, requirement: synchroRequirement(chosen), chosen: [self.index] } })
-                    done.push(`Synchro Summon ${chosen.name} using this card`)
+                    this.setState({ synchroSummon: { card: chosen, index: own, requirement: synchroRequirement(chosen), chosen: own == null ? [] : [own] } })
+                    done.push(`Synchro Summon ${chosen.name}${own == null ? "" : " using this card"}`)
                     continue
                 }
                 // "Immediately after this effect resolves, Xyz Summon ... using those 2 monsters only".
@@ -1359,7 +1361,8 @@ class DraggableDuelingRoomPage extends Component {
                 // All of them must be in your graveyard, with room on the field for them.
                 if (step.do === "summonMaterials") {
                     const back = lastPicks[0] && lastPicks[0].card
-                    const used = (back && back.materialsUsed) || []
+                    // T.G. Recipro Dragonfly: only the Synchro Monsters among them.
+                    const used = ((back && back.materialsUsed) || []).filter(u => !step.only || new RegExp(step.only, "i").test(`${(mine.graveyard.find(c => c && sameCopy(c, u)) || u).type || step.only}`))
                     const where = used.map(u => mine.graveyard.findIndex(c => c && sameCopy(c, u)))
                     const free = [1, 2, 3, 4, 5].filter(i => vacant(mine.m1[i])).length
                     if (!used.length || where.some(i => i < 0)) { done.push(`${back ? back.name : "Its"} materials aren't all in your graveyard`); continue }
@@ -1863,6 +1866,8 @@ class DraggableDuelingRoomPage extends Component {
                         // The Puppet Magic of Dark Ruler: "whose total Levels exactly equal the Level of the selected" monster.
                         const levels = totalLevelProblem(p.totalLevel, cards)
                         if (levels) return levels
+                        // Skull Conductor: "whose combined ATK is exactly 2000".
+                        if (p.atkTotal && cards.reduce((n, c) => n + (Number(c.atk) || 0), 0) !== p.atkTotal) return `Their combined ATK must be exactly ${p.atkTotal}.`
                         if (p.sameAtk && different(c => Number(c.atk) || 0) > 1) return "The monsters you choose must have the same ATK."
                         // Destiny HERO - Dogma: "including at least 1 "Destiny HERO" monster".
                         if (p.including && !cards.some(c => matchesFilter(c, p.including))) return `At least 1 of them must be ${p.includingWords}.`

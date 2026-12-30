@@ -81,6 +81,8 @@ const first = (x, test) => (monstersOf(x.own).some((c) => test(c) && saves(c, x.
 const forest = (c) => ['Beast', 'Beast-Warrior', 'Plant'].includes(c.race);
 // On cards of the same player's field: (card, x, the card with the rule).
 const AURA = {
+  // Winged Beasts, Insects and Plants in the same battle position as Alpacaribou.
+  'Alpacaribou, Mystical Beast of the Forest': (c, x, s) => isMonster(c) && ['Winged Beast', 'Insect', 'Plant'].includes(c.race) && !!s.defensePosition === !!c.defensePosition && (s.defensePosition ? effect(x) : battle(x)),
   'The Resolute Meklord Army': (c, x) => battle(x) && isMonster(c) && !c.defensePosition && has(c, 'Meklord Army'),
   'Ritual Cage': (c, x) => effect(x) && isMonster(x.by) && isRitual(c),
   'Blackwing - Silverwind the Ascendant': (c, x) => battle(x) && !x.attacking && has(c, 'Blackwing') && first(x, (y) => has(y, 'Blackwing')),
@@ -268,6 +270,7 @@ export function applyClearWater(next) {
 
 // ---- the coverage report ----
 const COVERS = {
+  'Alpacaribou, Mystical Beast of the Forest': [/^(?:● )?While in Attack Position: Attack Position Winged Beast/i, /^(?:● )?While in Defense Position: Defense Position Winged Beast/i],
   'Clear Vice Dragon': [/^If this card would be destroyed by an opponent's card effect, you can discard/i],
   'Des Mosquito': [/^If this card would be destroyed by battle, remove 1 of these counters/i],
   "Koa'ki Meiru War Arms": [/^If this card would be destroyed by battle, destroy all monsters equipped/i],

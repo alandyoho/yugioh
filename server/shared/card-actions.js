@@ -411,6 +411,7 @@ export function matchesFilter(card, filter = {}) {
   // Destiny Mirage: "destroyed ... this turn", however it was.
   if (filter.destroyedNow && !(card.destroyedTurn && (filter.destroyedNow === true || card.destroyedTurn === true || card.destroyedTurn === filter.destroyedNow))) return false;
   if (filter.killedNow && !(card.killedBy && (filter.killedNow === true || card.killedBy.turn === filter.killedNow))) return false;
+  if (filter.uidsIn && !filter.uidsIn.some((c) => sameCopy(c, card))) return false;
   if (filter.killedBySelf && !(card.killedBy && sameCopy(card.killedBy, filter.killedBySelf) && (filter.killedBySelf.turn == null || card.killedBy.turn === filter.killedBySelf.turn))) return false;
   if (filter.nameHas && !(card.name !== filter.nameHas && String(card.name || '').includes(filter.nameHas))) return false;
   if (filter.attackedTurn && !card.attackedTurn) return false;
@@ -5088,6 +5089,12 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   if (step && step.do === 'lp' && step.highestOfLast) step = { ...step, highestOfLast: undefined, amount: step.highestOfLast * Math.max(0, ...lastPicks.map((p) => Number(p && p.card && p.card.atk) || 0)) };
   if (step && step.pick && step.pick.filter && step.pick.filter.bannedBySelf === true) { const own = self && (self.card || self); step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, bannedBySelf: (own && copyKey(own)) || '(none)' } } }; }
   // Sword Hunter: the monsters this card destroyed by battle this turn (card.killedBy, top-rules.js).
+  // Tuner Capture: the materials of the monster it reacts to.
+  if (step && step.pick && step.pick.usedForBattled) {
+    const at = self && self.battled, made = at && cardIn((((at.side === 'mine' ? mine : theirs) || {}).m1 || [])[at.index]);
+    const { usedForBattled, ...p } = step.pick;
+    step = { ...step, pick: { ...p, filter: { ...p.filter, uidsIn: (made && made.materialsUsed) || [] } } };
+  }
   if (step && step.pick && step.pick.filter && step.pick.filter.killedBySelf === true) { const own = self && (self.card || self); step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, killedBySelf: { id: own && own.id, turn } } } }; }
   if (step && step.do === 'mark' && step.set && Object.values(step.set).includes('moved')) step = { ...step, movedBefore: Number(lastMoved) || 0 };
   if (step && step.do === 'draw' && step.upToHand) step = { ...step, upToHand: undefined, movedCount: true, n: Math.max(0, step.upToHand - ((mine && mine.hand) || []).filter(Boolean).length) };

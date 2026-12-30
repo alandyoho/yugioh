@@ -486,7 +486,10 @@ const OTHERS = [
     return to && a && x.f.lp.theirs < 0 && hasIt([a.attackerId, a.targetId], to) ? true : null;
   }],
   [/^your opponent gains Life Points$/i, (m, x) => (x.f.lp.theirs > 0 ? true : null)],
-  [/^you take damage$/i, (m, x) => (x.f.lp.mine < 0 && (x.f.finished || x.f.duel.turnPlayer !== x.f.me) ? true : null)],
+  [/^you take damage$/i, (m, x) => (x.f.lp.mine < 0 && (x.f.finished || x.f.duel.turnPlayer !== x.f.me) ? { damage: -x.f.lp.mine } : null)],
+  // Des Counterblow: either player's monster, once its damage is done.
+  [/^a monster inflicts battle damage to a player by attacking directly$/i, (m, x) => { const a = x.f.finished; return a && a.direct && a.attacker && x.f.lp[a.mine ? 'theirs' : 'mine'] < 0 ? { side: a.mine ? 'mine' : 'theirs', zone: 'monsters', index: a.attackerIndex, card: a.attacker } : null; }],
+  [/^a monster your opponent controls has made a direct attack$/i, (m, x) => { const a = x.f.finished; return a && !a.mine && a.direct && a.attacker && !x.f.stopped && x.f.lp.mine < 0 ? true : null; }],
   // Tragedy, and Raigeki-like changes.
   [/^a face-up Attack Position monster your opponent controls is changed to face-up Defense Position$/i, (m, x) => { const t = x.f.turned.find((y) => y.side === 'theirs' && y.to === 'defense'); return t ? about(t) : null; }],
   [/^an Equip Card(?: equipped to this card)? is sent to (?:your|the) (?:GY|Graveyard)(?: while equipped to this card)?$/i, (m, x) => { const l = x.f.left.find((y) => y.field && y.field.row === 'st' && y.zone === 'graveyard' && y.side === 'mine' && y.field.c.equippedTo && sameCopy(y.field.c.equippedTo, x.card)); return l ? goneAbout(l) : null; }],

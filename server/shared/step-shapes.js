@@ -133,7 +133,7 @@ export const STEPS = {
   },
   stealMaterial: {},
   stripMaterials: {},
-  summonMaterials: { optional: 'boolean' },
+  summonMaterials: { optional: 'boolean', only: 'string' },
   swap: {},
   swapAtk: {},
   swapAttacker: {},
@@ -184,7 +184,7 @@ const PICK = {
   notNameOfBattled: 'boolean', nameOfLast: 'boolean', atkOfPlants: 'boolean', levelLastPlusSelf: 'boolean',
   countLast: 'object', belowSelfNow: 'boolean', nonTunersUsed: 'boolean', defMaxOfSelf: 'boolean',
   nameHasLast: 'boolean', levelOfBattled: 'boolean', countAt: 'object', atkBelowBattled: 'boolean',
-  nextMessage: 'boolean', equippedMonsters: 'boolean', sameAtk: 'boolean', differentRaces: 'boolean', sameRace: 'boolean',
+  nextMessage: 'boolean', atkTotal: 'number', usedForBattled: 'boolean', equippedMonsters: 'boolean', sameAtk: 'boolean', differentRaces: 'boolean', sameRace: 'boolean',
   levelOfLast: 'boolean', belowLast: 'boolean', defUpToLastAtk: 'boolean', countersOfLast: 'boolean', notLevelOfLast: 'boolean', levelOfMine: 'number', namedInLast: 'string', defPerMoved: 'number', notBattling: 'boolean',
 };
 const FILTER = {
@@ -203,7 +203,7 @@ const FILTER = {
   killedBySelf: 'boolean', numbers: 'array', arrived: 'boolean', battledNow: 'boolean', rank: 'number',
   nameOrMaterial: 'string', attackedTurn: 'boolean', hasCounters: 'boolean', spellCounters: 'boolean', notTuner: 'boolean',
   noMaterial: 'boolean', normalSummonable: 'boolean', lists: 'string', notTaken: 'boolean', taken: 'boolean', fromExtra: 'boolean',
-  rankMin: 'number', atkChanged: 'boolean', notRace: 'string', counterOf: 'string', countersMin: 'number',
+  uidsIn: 'array', rankMin: 'number', atkChanged: 'boolean', notRace: 'string', counterOf: 'string', countersMin: 'number',
 };
 
 const ZONES = ['monsters', 'spelltraps', 'hand', 'graveyard', 'banished', 'deck', 'extraDeck', 'self'];
