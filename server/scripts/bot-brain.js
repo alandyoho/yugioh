@@ -631,7 +631,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     if (step.do === 'look') { done.push(step); continue; }
     if (step.do === 'choose') {
       if (!options.length) return null;
-      const many = step.reveal ? (step.pick.n || 1) : 1;
+      const many = step.pick.n || 1;
       if (options.length < many) return null;
       lastPicks = step.pick.battled || step.pick.battling ? options : pickFor({ ...step, pick: { ...step.pick, n: many } }, options);
       done.push(step);
