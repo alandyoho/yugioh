@@ -2036,6 +2036,10 @@ export function boardNeedsProblem(effect, mine, theirs, card) {
   for (const n of needs) {
     // Element Dragon, Ancient Pixie Dragon: such a card anywhere on the field.
     if (n.fieldHas && ![mine, theirs].some((b) => ['m1', 'st'].some((row) => ((b && b[row]) || []).map(cardIn).some((c) => exists(c) && !c.set && matchesFilter(c, n.fieldHas))))) return `There must be a ${describeWhich({ filter: n.fieldHas, n: 1 }).replace(/^\d+ /, '')} on the field to use this effect.`;
+    // Neo Flamvell Origin; Hunter of Black Feathers (all their face-up monsters, at least 2, share a Type); Supremacy Berry.
+    if (n.theirGraveMax != null && ((theirs && theirs.graveyard) || []).filter(Boolean).length > n.theirGraveMax) return `Your opponent must have ${n.theirGraveMax} or fewer cards in their graveyard to use this effect.`;
+    if (n.theirsShareType) { const ups = ((theirs && theirs.m1) || []).map(cardIn).filter((x) => exists(x) && !x.set); if (ups.length < n.theirsShareType || new Set(ups.map((x) => x.race)).size > 1) return `Your opponent must control ${n.theirsShareType} or more face-up monsters, all of the same Type.`; }
+    if (n.lpHigher && !(Number(mine && mine.lifePoints) > Number(theirs && theirs.lifePoints))) return "Your LP must be higher than your opponent's to use this effect.";
     // Phantasmal Martyrs: cards in your hand, not counting this one.
     if (n.handMin && withoutOne(mine && mine.hand, card).filter(Boolean).length < n.handMin) return `You must have ${n.handMin} or more cards in your hand to use this effect.`;
     // Gimmick Puppet Magnet Doll: every monster you control is such a monster, and you have one.
@@ -3900,9 +3904,11 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
     const b = self && (pick.attacker ? self.attacker : pick.battling ? self.battling : self.battled);
     if (!b) return [];
     const board = b.side === 'mine' ? mine : theirs;
-    const row = b.zone === 'monsters' ? board && board.m1 : b.zone === 'graveyard' ? board && board.graveyard : null;
+    const row = b.zone === 'monsters' ? board && board.m1 : b.zone === 'graveyard' ? board && board.graveyard : b.zone === 'banished' ? board && board.banishedZone : null; // Dimensional Inversion
     const here = row && (b.zone === 'monsters' ? cardIn(row[b.index]) : row[b.index]);
     if (!here || !sameCopy(here, b) || (b.zone === 'monsters' && !exists(here))) return [];
+    // Dice-nied: only when its Level is the number rolled.
+    if (pick.filter && pick.filter.levels && !pick.filter.levels.includes(levelOf(here))) return [];
     // Slifer: "if its ATK has been reduced to 0 as a result".
     if (pick.onlyZeroAtk && !(b.zone === 'monsters' && !here.set && currentStats({ hostBoard: mine, guestBoard: theirs }, b.side === 'mine' ? 'hostBoard' : 'guestBoard', b.index).atk === 0)) return [];
     if (b.zone === 'monsters' && !step.cost && isUnaffected(here, { by: source, own: board, other: b.side === 'mine' ? theirs : mine })) return [];

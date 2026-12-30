@@ -487,6 +487,15 @@ const OTHERS = [
   }],
   [/^your opponent gains Life Points$/i, (m, x) => (x.f.lp.theirs > 0 ? true : null)],
   [/^you take damage$/i, (m, x) => (x.f.lp.mine < 0 && (x.f.finished || x.f.duel.turnPlayer !== x.f.me) ? { damage: -x.f.lp.mine } : null)],
+  // Batch 70: Intercept, Fabled Dyf, Cracking, Dimensional Inversion, Puzzle Reborn, Return, Attack Pheromones, Puppet King.
+  [/^your opponent Tribute Summons a monster with 1 Tribute$/i, (m, x) => { const s = x.f.summons.find((y) => y.side === 'theirs' && y.how === 'normal' && (y.card.tributes || []).length === 1); return s ? about(s) : null; }],
+  [/^a "([^"]+)" monster is sent from your hand to your Graveyard(?: \(choose that monster\))?$/i, (m, x) => { const l = x.f.finished ? null : x.f.left.find((y) => y.side === 'mine' && y.zone === 'graveyard' && y.fromHand && matchesFilter(y.card, { kind: 'monster', named: m[1] })); return l ? goneAbout(l) : null; }],
+  [/^a monster is sent from the field to (your opponent's|your) Graveyard by a card effect$/i, (m, x) => (x.f.left.some((y) => y.side === (/opponent/i.test(m[1]) ? 'theirs' : 'mine') && y.zone === 'graveyard' && y.field && y.field.row === 'm1' && !y.battle && y.destroyed && !y.card.isToken) ? true : null)],
+  [/^a monster you own is banished by your opponent's card effect$/i, (m, x) => { const l = x.f.left.find((y) => y.side === 'mine' && y.zone === 'banished' && y.byOpponent && !y.battle && matchesFilter(y.card, { kind: 'monster' })); return l ? goneAbout(l) : null; }],
+  [/^exactly 1 monster you control \(and no other card\) is destroyed by a card effect$/i, (m, x) => { const all = x.f.left.filter((y) => y.field && y.destroyed && !y.battle), l = all[0]; return all.length === 1 && l.field.s === 'mine' && l.field.row === 'm1' && l.side === 'mine' && l.zone === 'graveyard' ? goneAbout(l) : null; }],
+  [/^your opponent adds a card from the Graveyard to their hand$/i, (m, x) => { const got = x.f.added.filter((y) => y.side === 'theirs' && y.fromGrave); return got.length ? { cards: got.map((y) => copyKey(y.card)) } : null; }],
+  [/^your opponent adds a Monster Card to their hand, except by drawing it$/i, (m, x) => { const drawn = (x.f.drew && x.f.drew.side === 'theirs' && x.f.drew.ids) || []; return x.f.added.some((y) => y.side === 'theirs' && !y.field && !hasIt([...drawn], y.card) && (y.fromGrave || (y.card.addedFrom && y.card.addedFrom.turn === x.f.turn)) && matchesFilter(y.card, { kind: 'monster' })) ? true : null; }],
+  [/^a ([A-Z][a-z]+) monster you control has attacked a Defense Position monster(?: \(choose that monster\))?$/i, (m, x) => { const a = x.f.finished; return a && a.mine && !x.f.stopped && a.attacker && a.attacker.race === m[1] && a.target && a.target.defensePosition && !a.target.set ? { side: 'theirs', zone: 'monsters', index: a.targetIndex, card: a.target } : null; }],
   // Meklord Army of Wisel.
   [/^another "([^"]+)" monster you control declares an attack on a Defense Position monster$/i, (m, x) => { const a = x.f.declared; return a && a.mine && a.attacker && a.target && (a.target.defensePosition || a.target.set) && !sameCopy(a.attacker, x.card) && matchesFilter(a.attacker, { named: m[1] }) ? { side: 'mine', zone: 'monsters', index: a.attackerIndex, card: a.attacker } : null; }],
   // Des Counterblow: either player's monster, once its damage is done.
@@ -605,7 +614,7 @@ export function findMoments(before, after, { me, board }) {
       if (boardNeedsProblem(w.effect, now, f.now.theirs, p.card)) continue;
       // Swift Scarecrow and the like are answered from the attack's own list.
       if (f.declared && !f.declared.mine && RESPONSES[p.card.name] && w.about === 'other') continue;
-      const where = hit !== true && w.about === 'other' && hit.cards ? { gained: hit.cards } : hit !== true && w.about === 'other' && ['monsters', 'graveyard'].includes(hit.zone) ? { battled: { side: hit.side, zone: hit.zone, index: hit.index, id: hit.card.id, ...uidOf(hit.card) } } : {};
+      const where = hit !== true && w.about === 'other' && hit.cards ? { gained: hit.cards } : hit !== true && w.about === 'other' && ['monsters', 'graveyard', 'banished'].includes(hit.zone) ? { battled: { side: hit.side, zone: hit.zone, index: hit.index, id: hit.card.id, ...uidOf(hit.card) } } : {};
       // The monster it just destroyed (Winged Sage Falcos).
       if (hit.damage) where.damage = hit.damage;
       if (hit.killed) where.battled = { side: hit.killed.side, zone: hit.killed.zone, index: hit.killed.index, id: hit.killed.card.id, ...uidOf(hit.killed.card) };
