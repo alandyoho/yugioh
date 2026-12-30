@@ -79,8 +79,8 @@ import removeFirst from './utils/removeFirst';
 import { zoneFromMeasure, LIFT_GAP } from './utils/dropZone';
 import { Asset } from 'expo-asset';
 import { initialWindowMetrics } from 'react-native-safe-area-context';
-import { zoneStyle, windowSize, boardLayout, HAND_SPACE } from './utils/screenSize';
-import { DuelButton, DuelWindow, palette, MazeBackdrop, terminalText, ZoneFrame } from './ui/terminal';
+import { zoneStyle, windowSize, boardLayout, cardOnTile, overTile, HAND_SPACE } from './utils/screenSize';
+import { DuelButton, DuelWindow, palette, BoardFloor, MazeBackdrop, terminalText, ZoneFrame } from './ui/terminal';
 import { isExtraDeckCard } from './utils/extraDeck';
 const isTrapCard = (card) => !!(card && /Trap/.test(card.type || "") && !/Monster/.test(card.type || ""))
 // Beast King Barbaros: "You can Tribute 3 monsters to Tribute Summon (but not Set) this card."
@@ -5308,7 +5308,7 @@ class DraggableDuelingRoomPage extends Component {
         const { card, chosen, requirement } = synchroSummon
         const m1 = this.state[thisBoard].m1
         const offset = this.rootOffset || { x: 0, y: 0 }
-        const { width, height } = styles.viewStyles
+        const { height } = styles.viewStyles
         const materials = this.synchroMaterials()
         const tuners = materials.filter(isTuner).length
         const total = levelTotal(materials, card)
@@ -5323,7 +5323,7 @@ class DraggableDuelingRoomPage extends Component {
                     return (
                         <RNTouchableOpacity key={index} activeOpacity={0.6} onPress={() => this.toggleSynchroMaterial(index)}
                             accessibilityLabel={`Monster Zone ${index}${isChosen ? ", chosen as a Synchro Material" : ""}`}
-                            style={{ position: "absolute", zIndex: 60, left: c.x - offset.x, top: c.y - offset.y - height, width, height, borderRadius: 10, borderWidth: isChosen || usable ? 3 : 0, borderColor: isChosen ? palette.cyan : "rgba(0, 243, 255, 0.4)", backgroundColor: isChosen ? "rgba(0, 243, 255, 0.18)" : "transparent" }}>
+                            style={{ position: "absolute", zIndex: 60, ...overTile(c.x - offset.x, c.y - offset.y - height), borderWidth: isChosen || usable ? 3 : 0, borderColor: isChosen ? palette.cyan : "rgba(0, 243, 255, 0.4)", backgroundColor: isChosen ? "rgba(0, 243, 255, 0.18)" : "transparent" }}>
                             {isChosen && <Text style={{ position: "absolute", top: -18, alignSelf: "center", fontSize: 11, fontWeight: "bold", color: palette.cyan }}>{isTuner(m1[index]) ? "Tuner" : "Material"}</Text>}
                         </RNTouchableOpacity>
                     )
@@ -5346,7 +5346,7 @@ class DraggableDuelingRoomPage extends Component {
         const { card, chosen, needed, set } = tributeSummon
         const m1 = this.state[thisBoard].m1
         const offset = this.rootOffset || { x: 0, y: 0 }
-        const { width, height } = styles.viewStyles
+        const { height } = styles.viewStyles
         const what = set ? "Set" : "Summon"
         const skip = canSkipTributes(card, this.state[thisBoard], this.state[this.state.thatBoard], (this.state.duel || {}).turn) || this.freeVampire(card) ? " Its text also lets you summon it with none." : necroshadeIndex(card, (this.state[thisBoard] || {}).graveyard, set) >= 0 ? " Elemental HERO Necroshade in your graveyard lets you summon it with none." : ""
         return (
@@ -5357,7 +5357,7 @@ class DraggableDuelingRoomPage extends Component {
                     return (
                         <RNTouchableOpacity key={index} activeOpacity={0.6} onPress={() => this.toggleTribute(index)}
                             accessibilityLabel={`Monster Zone ${index}${isChosen ? ", chosen to Tribute" : ""}`}
-                            style={{ position: "absolute", zIndex: 60, left: c.x - offset.x, top: c.y - offset.y - height, width, height, borderRadius: 10, borderWidth: isChosen || hasMonster ? 3 : 0, borderColor: isChosen ? palette.cyan : "rgba(0, 243, 255, 0.4)", backgroundColor: isChosen ? "rgba(0, 243, 255, 0.18)" : "transparent" }}>
+                            style={{ position: "absolute", zIndex: 60, ...overTile(c.x - offset.x, c.y - offset.y - height), borderWidth: isChosen || hasMonster ? 3 : 0, borderColor: isChosen ? palette.cyan : "rgba(0, 243, 255, 0.4)", backgroundColor: isChosen ? "rgba(0, 243, 255, 0.18)" : "transparent" }}>
                             {isChosen && <Text style={{ position: "absolute", top: -18, alignSelf: "center", fontSize: 11, fontWeight: "bold", color: palette.cyan }}>Tribute</Text>}
                         </RNTouchableOpacity>
                     )
@@ -5380,7 +5380,7 @@ class DraggableDuelingRoomPage extends Component {
         const { card, anchor, chosen, requirement } = xyzSummon
         const m1 = this.state[thisBoard].m1
         const offset = this.rootOffset || { x: 0, y: 0 }
-        const { width, height } = styles.viewStyles
+        const { height } = styles.viewStyles
         const what = requirement.overlay ? requirement.text : requirement.level ? `${countText(requirement)} Level ${requirement.level} monsters` : "its Xyz Materials"
         return (
             <React.Fragment>
@@ -5390,7 +5390,7 @@ class DraggableDuelingRoomPage extends Component {
                     return (
                         <RNTouchableOpacity key={index} activeOpacity={0.6} onPress={() => this.toggleXyzMaterial(index)}
                             accessibilityLabel={`Monster Zone ${index}${isChosen ? ", chosen" : ""}`}
-                            style={{ position: "absolute", zIndex: 60, left: c.x - offset.x, top: c.y - offset.y - height, width, height, borderRadius: 10, borderWidth: isChosen || fits ? 3 : 0, borderColor: isChosen ? palette.cyan : "rgba(0, 243, 255, 0.4)", backgroundColor: isChosen ? "rgba(0, 243, 255, 0.18)" : "transparent" }}>
+                            style={{ position: "absolute", zIndex: 60, ...overTile(c.x - offset.x, c.y - offset.y - height), borderWidth: isChosen || fits ? 3 : 0, borderColor: isChosen ? palette.cyan : "rgba(0, 243, 255, 0.4)", backgroundColor: isChosen ? "rgba(0, 243, 255, 0.18)" : "transparent" }}>
                             {index === anchor && <Text style={{ position: "absolute", top: -18, alignSelf: "center", fontSize: 11, fontWeight: "bold", color: palette.cyan }}>{card.name.length > 14 ? "Xyz" : card.name}</Text>}
                         </RNTouchableOpacity>
                     )
@@ -6117,6 +6117,7 @@ class DraggableDuelingRoomPage extends Component {
                     </Animated.View>
                     <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, top: 0, zIndex: -3 }}>
                         <MazeBackdrop />
+                        <BoardFloor />
                     </View>
                     <FlatList
                         data={thatHand}
@@ -6149,7 +6150,7 @@ class DraggableDuelingRoomPage extends Component {
                                 lifePoints={this.state[thatBoard].lifePoints} soundEnabled={!!(this.props.preferences && this.props.preferences.soundEffectsEnabled)} onPress={() => this.openLifePoints("them")} />}
                         </View>
                         <TouchableOpacity style={{ ...styles.viewStyles, borderWidth: 0 }} onPress={this.toggleBanishedZonePopup} onLongPress={this.handleBanishedZoneLongPress} disabled={!this.myBoard() || this.myBoard().banishedZone.length === 0}>
-                            {boardsRetrieved === true && thisBanishedZone.length > 0 && <FadeScaleImage storedCards={this.props.storedCards} source={{ uri: thisBanishedZone[thisBanishedZone.length - 1].card_images[0].image_url_small }} resizeMode={"contain"} style={{ flex: 1, width: null, height: null }} />}
+                            {boardsRetrieved === true && thisBanishedZone.length > 0 && <FadeScaleImage storedCards={this.props.storedCards} source={{ uri: thisBanishedZone[thisBanishedZone.length - 1].card_images[0].image_url_small }} resizeMode={"contain"} style={cardOnTile()} />}
                             <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'center', alignItems: 'center', flex: 1, borderRadius: 10 }} onLayout={this.storeZoneLocations} ref={view => { this[`_banishedZone0`] = view; }}>
                                 <ZoneFrame open={!!dragZones && dragZones.has("banishedZone0")} pile label="BAN" count={boardsRetrieved === true ? thisBanishedZone.length : 0} />
                             </View>
@@ -6167,14 +6168,14 @@ class DraggableDuelingRoomPage extends Component {
                             {boardsRetrieved === true && <RestrictionTag card={this.state[thisBoard].m1[cardIndex]} turn={this.state.duel && this.state.duel.turn} context={{ own: this.state[thisBoard], other: this.state[thatBoard] }} />}
                             </View>))}
                         <TouchableOpacity style={{ ...styles.viewStyles, borderWidth: 0 }} onPress={this.toggleGraveyardPopup} onLongPress={this.handleGraveyardLongPress} disabled={!this.myBoard() || this.myBoard().graveyard.length === 0}>
-                            {boardsRetrieved === true && thisGraveyard.length > 0 && <FadeScaleImage storedCards={this.props.storedCards} source={{ uri: thisGraveyard[thisGraveyard.length - 1].card_images[0].image_url_small }} resizeMode={"contain"} style={{ flex: 1, width: null, height: null }} />}
+                            {boardsRetrieved === true && thisGraveyard.length > 0 && <FadeScaleImage storedCards={this.props.storedCards} source={{ uri: thisGraveyard[thisGraveyard.length - 1].card_images[0].image_url_small }} resizeMode={"contain"} style={cardOnTile()} />}
                             <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'center', alignItems: 'center', flex: 1, borderRadius: 10 }} onLayout={this.storeZoneLocations} collapsable={false} ref={view => { this[`_graveyard0`] = view; }}>
                                 <ZoneFrame open={!!dragZones && dragZones.has("graveyard0")} pile label="GY" count={boardsRetrieved === true ? thisGraveyard.length : 0} />
                             </View>
                         </TouchableOpacity>
                         <TouchableOpacity style={{ ...styles.viewStyles, borderWidth: 0 }} onPress={this.toggleExtraDeckPopup} onLongPress={this.handleExtraDeckLongPress} disabled={!this.myBoard() || this.state.extraDeck.length === 0}>
                             {boardsRetrieved && extraDeck.length > 0 &&
-                                <FadeScaleImage source={require("../assets/default_card.png")} resizeMode={"contain"} style={{ flex: 1, width: null, height: null }} />}
+                                <FadeScaleImage source={require("../assets/default_card.png")} resizeMode={"contain"} style={cardOnTile()} />}
                             <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'center', alignItems: 'center', flex: 1, borderRadius: 10 }} onLayout={this.storeZoneLocations} collapsable={false} ref={view => { this[`_extraDeck0`] = view; }}>
                                 <ZoneFrame open={!!dragZones && dragZones.has("extraDeck0")} pile label="EXTRA" count={boardsRetrieved ? extraDeck.length : 0} />
                             </View>
@@ -6187,7 +6188,7 @@ class DraggableDuelingRoomPage extends Component {
                         </View>))}
                         <TouchableOpacity style={{ ...styles.viewStyles, borderWidth: 0 }} onPress={this.presentDeckOptions} onLongPress={this.handleDeckLongPress} disabled={!this.myBoard() || this.state.mainDeck.length === 0}>
                             {boardsRetrieved && mainDeck.length > 0 &&
-                                <FadeScaleImage source={require("../assets/default_card.png")} resizeMode={"contain"} style={{ flex: 1, width: null, height: null }} />}
+                                <FadeScaleImage source={require("../assets/default_card.png")} resizeMode={"contain"} style={cardOnTile()} />}
                             <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'center', alignItems: 'center', flex: 1, borderRadius: 10 }} onLayout={this.storeZoneLocations} collapsable={false} ref={view => { this[`_mainDeck0`] = view; }}>
                                 <ZoneFrame open={!!dragZones && dragZones.has("mainDeck0")} pile label="DECK" count={boardsRetrieved ? mainDeck.length : 0} />
                             </View>

@@ -1,4 +1,5 @@
 import { Dimensions } from "react-native"
+import { cardScale, tileGap } from "./boardTiles"
 
 // Sizes that depend on the screen, worked out each time they're used.
 //
@@ -36,3 +37,22 @@ export const boardLayout = () => {
     const lifePointsTop = opponentBottom + Math.max(4, (bandHeight - 78) / 2)
     return { zone, opponentBottom, myTop, bandCenter, barTop, lifePointsTop }
 }
+
+// The tile drawn in a zone (see boardTiles.js), and where it starts inside the zone.
+export const tileStyle = () => {
+    const { width, height } = zoneStyle()
+    const gap = tileGap(width)
+    return { width: width - gap, height: height - gap, inset: gap / 2 }
+}
+
+// A box laid over a tile, given the top left corner of its zone.
+export const overTile = (left, top) => {
+    const { width, height, inset } = tileStyle()
+    return { left: left + inset, top: top + inset, width, height, borderRadius: 7 }
+}
+
+// A card's picture lying on its tile.
+export const cardOnTile = () => ({ flex: 1, width: null, height: null, margin: tileStyle().inset + 2 })
+
+// How much your own field cards shrink to fit their tiles.
+export const fieldCardScale = () => cardScale(zoneStyle())
