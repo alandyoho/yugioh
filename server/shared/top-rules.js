@@ -1217,6 +1217,14 @@ function applyShared(previous, room, { starts, say }) {
     const non = x.row === 'm1' && text.match(NON_ATTRIBUTE);
     if (non && fieldOf(out, x.board).some((y) => y.row === 'm1' && !y.c.set && y.c.attribute !== non[1])) { out = toGrave(out, x, { destroyed: true }); say(`${x.c.name} was destroyed: there is a non-${non[1]} monster on its side.`); continue; }
   }
+  // Psychic Tuning: sent to the graveyard from the field, its player takes the Summoned monster's Level x 400.
+  for (const x of upNamed(previous, 'Psychic Tuning')) {
+    const at = BOARDS.find((b) => (out[b].graveyard || []).some((c) => c && sameCopy(c, x.c))), tie = x.c.equippedTo;
+    if (!at || !tie || (previous[at].graveyard || []).some((c) => c && sameCopy(c, x.c))) continue;
+    const c = [previous, out].flatMap((r) => BOARDS.flatMap((b) => [...fieldOf(r, b).map((y) => y.c), ...(r[b].graveyard || []), ...(r[b].banishedZone || []), ...(r[b].hand || [])])).find((y) => y && isIt(y, tie.uid ?? tie.id));
+    const n = (Number(c && c.level) || 0) * 400;
+    if (n) { out = damage(out, x.board, n); say(`Psychic Tuning: ${userOf(out, x.board)} takes ${n} damage.`); }
+  }
   // Relay Soul: when the monster it Summoned leaves the field, the other player wins (topWinners).
   for (const b of BOARDS) for (const x of fieldOf(previous, b).filter((y) => y.row === 'm1' && y.c.relaySoul)) {
     if (BOARDS.some((h) => fieldOf(out, h).some((y) => y.row === 'm1' && sameCopy(y.c, x.c)))) continue;
