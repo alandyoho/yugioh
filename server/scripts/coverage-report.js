@@ -50,7 +50,7 @@ const isOwnRestriction = (card, t) => {
 const NECROSHADE = /^Once, while this card is in the Graveyard, 1 Level 5 or higher "Elemental HERO" monster you Normal Summon can be Summoned without Tributing\.?$/i; // src/utils/tribute.js necroshadeIndex
 const DEFENSE_SELF_DESTROY = /^If this card is in face-up Defense Position, destroy (?:it|this card)\.?$/i; // src/rules.js applyDefenseSelfDestroy
 const TRIBUTE_COUNT = /^This card cannot be Normal Summoned or Set except by Tributing (?:\d|one|two|three) monsters\.?$/i; // src/utils/tribute.js tributesNeeded
-const TWO_TRIBUTES = /can be treated as 2 Tributes for the Tribute Summon of an? (?:DARK|LIGHT|WATER|FIRE|EARTH|WIND|[A-Z][a-z-]+?)(?:-Type)? monster/i;
+const TWO_TRIBUTES = /can be treated as 2 Tributes for the Tribute Summon of an? (?:DARK|LIGHT|WATER|FIRE|EARTH|WIND|"[^"]+"|[A-Z][a-z-]+?)(?:-Type)? monster/i;
 const SYNCHRO_LEVEL_DOWN = /When using this card as Synchro Material for the Synchro Summon of a monster other than "[^"]+", reduce this card's Level by \d+/i;
 import { parseStatEffects, parseTemporaryBoosts, parseBattleEffects } from '../shared/stats.js';
 import { TRICKS, OWN_BATTLE_EFFECTS, ownBattleEffectOf } from '../shared/battle-tricks.js';
@@ -407,7 +407,7 @@ export function coverageOf(card) {
     // Destiny HERO - Doom Lord: the banished monster's return (a 'later' step).
     if (/^The banished monster returns to the opponent's side of the field, in the same battle position, during your 2nd Standby Phase/i.test(s) && actions.effects.some((e) => e.steps.some((st) => st.do === 'later'))) return true;
     // Read in src/utils/tribute.js.
-    if (/^If (?:your opponent controls \d+ or more|you control no) monsters, you can Normal Summon this card without Tributing\.?$/i.test(s) || /^You can Tribute Summon this (?:card|monster)(?: in (?:face-up )?Attack Position)? by Tributing 1 (?:"[^"]+"|Tribute Summoned|[A-Z][a-z]+(?:-Type)? "[^"]+") monster\.?$/i.test(s) || /^If you're Tributing an? "[^"]+" monster or "[^"]+", this card can be Normal Summoned with 1 Tribute\.?$/i.test(s)
+    if (/^If (?:your opponent controls \d+ or more|you control no) monsters, you can Normal Summon this card without Tributing\.?$/i.test(s) || /^You can (?:Tribute|Normal) Summon this (?:card|monster)(?: in (?:face-up )?Attack Position)? by Tributing 1 (?:"[^"]+"|Tribute Summoned|[A-Z][a-z]+(?:-Type)? "[^"]+") monster\.?$/i.test(s) || /^If you're Tributing an? "[^"]+" monster or "[^"]+", this card can be Normal Summoned with 1 Tribute\.?$/i.test(s)
       || /^(?:When Tribute Summoning|If you Tribute Summon) an? [A-Z]+ (?:Normal )?[Mm]onster, you can treat this 1 monster as 2 Tributes\.?$/i.test(s)) return true;
     // One Union Monster per monster: the equip step only offers monsters without one.
     if (/^This card can be treated as 2 Tributes for the Tribute Summon of an? [A-Z]+ [A-Z][a-z-]+ monster\.?$/i.test(s)) return true;

@@ -432,7 +432,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     if (step.do === 'redirectAttack') return null; // the bot doesn't move attacks
     if (step.do === 'swap') return null; // Creature Swap is the duel screen's (and the bot only answers it)
     // Detach materials from this card (an Xyz Monster's cost): the oldest ones.
-    if (step.do === 'detach' && step.from === 'field') return null;
+    if (step.do === 'detach' && (step.from === 'field' || step.pick)) return null;
     if (step.do === 'detach') {
       if (!self || self.zone !== 'monsters') return null;
       const b = { ...mine, m1: [...mine.m1], graveyard: [...(mine.graveyard || [])] };

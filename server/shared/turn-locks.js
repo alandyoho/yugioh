@@ -134,6 +134,11 @@ export function lockProblems(room, user, action) {
     out.push(`${pa.attackerName || 'The attacking monster'} is attacking: you can't activate Spell or Trap Cards until the end of the Damage Step.`);
   }
   if (action.kind === 'activate' && pa && pa.lockAllFor && pa.lockAllFor === user) out.push(`${pa.lockAllBy} is battling: you can't activate cards or effects until the end of the Damage Step.`);
+  // Arcana Force VI - The Lovers, tails: "You cannot Tribute Summon "Arcana Force" monsters".
+  if (action.kind === 'normal' && card && Number(card.level) >= 5 && String(card.name).includes('Arcana Force')
+    && ((room[room.host === user ? 'hostBoard' : 'guestBoard'] || {}).m1 || []).map(on).some((c) => c && !c.set && !c.negated && c.arcana === 'tails' && c.name === 'Arcana Force VI - The Lovers')) {
+    out.push('Arcana Force VI - The Lovers came up tails: you can\'t Tribute Summon "Arcana Force" monsters.');
+  }
   for (const l of locksFor(duel, user)) {
     // What a card stops for the rest of the turn isn't about its own effect (Scapegoat): action.using.
     if (action.using && l.source === action.using.name) continue;
