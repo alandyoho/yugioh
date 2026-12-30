@@ -1,6 +1,10 @@
-import test from 'node:test';
+import { test as run } from 'node:test';
 import assert from 'node:assert/strict';
-import { driftCards, CARD_COUNT } from '../../src/utils/driftCards.js';
+
+// The app's files aren't next to the server's on the Pi: these tests are skipped there.
+const missing = (e) => { if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e; return {}; };
+const { driftCards, CARD_COUNT } = await import('../../src/utils/driftCards.js').catch(missing);
+const test = (name, body) => run(name, { skip: !driftCards }, body);
 
 const SCREENS = [{ width: 375, height: 667 }, { width: 402, height: 874 }, { width: 1024, height: 1366 }];
 
