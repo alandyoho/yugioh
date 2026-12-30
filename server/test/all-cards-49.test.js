@@ -34,7 +34,7 @@ test('Magicalized Duston Mop: its wearer is no material until it comes off', () 
 });
 
 test("Gradius' Option: same ATK and DEF as its Gradius, and destroyed when it leaves", () => {
-  const g = card('Gradius', { atk: 1200, def: 800, gained: { atk: 500, def: 0 } }), o = card("Gradius' Option", { atk: null, def: null, optionOf: g.uid });
+  const g = card('Gradius', { atk: 1200, def: 800, gained: { atk: 500, def: 0 } }), o = card("Gradius' Option", { atk: -1, def: -1, optionOf: g.uid });
   const r = room(board({ m: [g, o] }), board()), s = currentStats(r, 'hostBoard', 2);
   assert.deepEqual([s.atk, s.def], [1700, 800]);
   const after = applyTopRules(r, room(board({ m: [gone, o], graveyard: [off(g)] }), board()), 'yugi');
