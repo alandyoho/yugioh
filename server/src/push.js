@@ -13,6 +13,7 @@ import path from 'node:path';
 import http2 from 'node:http2';
 import crypto from 'node:crypto';
 import { findResponses } from '../shared/attack-responses.js';
+import { unfinished, waitingFor } from './rooms.js';
 
 const TOKEN_MS = 50 * 60_000; // Apple accepts a signed token for up to an hour.
 
@@ -149,6 +150,20 @@ export function turnNotification(previous, next, { botName, roomId = next && nex
       data: { type: 'yourTurn', room: roomId, rival },
       collapse: duelThread(roomId),
     },
+  };
+}
+
+// "bob is back": when a player opens an unfinished duel again after a while away (presence.js), for
+// the other player. data.type is 'yourTurn' so that every version of the app opens the duel.
+export function resumeNotification(room, player, { botName, roomId = room && room.host } = {}) {
+  if (!room || !room.duel || !unfinished(room) || player === botName) return null;
+  if (player !== room.host && player !== room.opponent) return null;
+  const to = player === room.host ? room.opponent : room.host;
+  if (!to || to === player || to === botName) return null;
+  const state = room.duel.result ? 'Your Match goes on.' : waitingFor(room, to) ? "It's waiting for your move." : "It's their move.";
+  return {
+    to,
+    message: { title: `${player} is back`, body: `${player} resumed your duel. ${state}`, data: { type: 'yourTurn', room: roomId, rival: player }, collapse: duelThread(roomId) },
   };
 }
 
