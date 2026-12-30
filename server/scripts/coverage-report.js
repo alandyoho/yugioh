@@ -370,6 +370,8 @@ export function coverageOf(card) {
     if (/^This card cannot be targeted by the effects of Level \d+ or lower monsters\.?$/i.test(s) || /^While face-up on the field, this card is also (?:[A-Z]+, )*(?:and )?[A-Z]+-Attribute\.?$/i.test(s) || /^You can only equip this card to a monster on your side of the field\.?$/i.test(s)) return true;
     if (/can only attack the monster equipped with this card, if they attack\.?$/i.test(s) || /^Once per turn, this card cannot be destroyed by card effects\.?$/i.test(s) || /^While you control 2 or more face-up Attack Position monsters, your opponent cannot target your monster\(s\) with the lowest ATK/i.test(s)) return true;
     if (/^If the only cards your opponent controls are face-up monsters with 1600 or more ATK, this card can attack your opponent directly\.?$/i.test(s) || /^While this card is in Attack Position, negate any Spell\/Trap effects that target 1 Machine monster/i.test(s)) return true;
+    // Forgotten Temple of the Deep (card-actions.js treatedAs).
+    if (/^While this card is on the field, this card's name becomes "[^"]+"\.?$/i.test(s)) return true;
     // Hundred-Footed Horror (src/utils/tribute.js SKIPS_ALONE, noTributeAtk).
     if (/^If your opponent controls a monster and you control no monsters, you can Normal Summon this card without Tributing, but its original ATK becomes \d+\.?$/i.test(s)) return true;
     // Spirit's Invitation (upkeep.js); Vylon Component (restrictions.js equipGivesPiercing).

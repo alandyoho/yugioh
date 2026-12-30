@@ -62,7 +62,7 @@ export const STEPS = {
   lasting: { text: 'string' },
   later: {
     at: 'string', whose: 'string', nth: 'number', self: 'boolean', thisTurn: 'boolean', doubleAtk: 'boolean',
-    damage: 'number', withSelf: 'boolean', gainPerMaterial: 'number', counted: 'boolean',
+    damage: 'number', withSelf: 'boolean', gainPerMaterial: 'number', counted: 'boolean', reviveGain: 'object',
   },
   level: {
     set: 'number', levelOfLast: 'boolean', of: 'object', ofWords: 'string', by: 'number',
@@ -88,7 +88,7 @@ export const STEPS = {
   move: {
     to: 'string', position: 'null|string', bond: 'boolean', tribute: 'boolean', noAttackThisTurn: 'boolean',
     destroy: 'boolean', endPhase: 'string', control: 'boolean', whileFaceUp: 'boolean', top: 'boolean',
-    discard: 'boolean', banishOnLeave: 'boolean', zero: 'object', comesBack: 'object',
+    discard: 'boolean', holds: 'boolean', banishOnLeave: 'boolean', zero: 'object', comesBack: 'object',
     negateSummoned: 'boolean', untilEndPhase: 'boolean', directWhenTaken: 'boolean', toTheirs: 'boolean',
     give: 'boolean', markOnSummon: 'object|string', onlyKind: 'string', bottom: 'boolean',
     noSynchroMaterial: 'boolean', optional: 'boolean', levelPlusOfLast: 'boolean', faceDown: 'boolean',
@@ -196,7 +196,7 @@ const FILTER = {
   cocoonMin: 'number', destroyedNow: 'boolean', usedAsMaterial: 'string', madeWith: 'string', killedNow: 'boolean',
   aCounter: 'boolean', levels: 'array', nameHas: 'string', extreme: 'object', defMin: 'number',
   notAnyOf: 'array', effectMonster: 'boolean', notNames: 'array', exceptNamed: 'string', atkMin: 'number',
-  hasMaterial: 'boolean', defense: 'boolean', markedAs: 'string', battleLost: 'boolean|number',
+  hasMaterial: 'boolean', bannedBySelf: 'boolean', defense: 'boolean', markedAs: 'string', battleLost: 'boolean|number',
   killedBySelf: 'boolean', numbers: 'array', arrived: 'boolean', battledNow: 'boolean', rank: 'number',
   nameOrMaterial: 'string', attackedTurn: 'boolean', hasCounters: 'boolean', spellCounters: 'boolean', notTuner: 'boolean',
   noMaterial: 'boolean', normalSummonable: 'boolean', lists: 'string', notTaken: 'boolean',
