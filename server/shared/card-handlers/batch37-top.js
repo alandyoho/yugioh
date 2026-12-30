@@ -23,7 +23,7 @@ export default {
     turnPlayer('The turn player keeps one Level of their face-up monsters and sends the others to the graveyard', [
       { do: 'choose', pick: pick('monsters', 'mine', LEVELED), say: 'Choose a monster: its Level is the one you keep' }, move(all('monsters', 'mine', LEVELED, { notLevelOfLast: true }), GY, { say: 'Send your face-up monsters with a different Level to the graveyard' })])], each('standby', LEVELED))]),
   'Sargasso the D.D. Battlefield': some(['Each time a monster is Xyz Summoned', "During each player's End Phase"], [['mine', 'me'], ['theirs', 'opponent']].map(([turn, who]) => (
-    effect("During each player's End Phase, the turn player takes 500 damage if they control a face-up Xyz Monster.", [lp(who, -500)], each('end', XYZ, { turn }))))),
+    effect("During each player's End Phase, the turn player takes 500 damage if they control a face-up Xyz Monster.", [lp(who, -500, { unlessGrave: 'Sargasso Lighthouse' })], each('end', XYZ, { turn }))))),
   'Aerial Recharge': some("During each player's End Phase", [
     effect('During each player\'s End Phase: Tribute 1 Token or "Mecha Phantom Beast" monster.', [move(pick('monsters', 'mine', { ...M, anyOf: [{ frame: 'token' }, { named: 'Mecha Phantom Beast' }] }), GY, { tribute: true, say: 'Tribute 1 Token or "Mecha Phantom Beast" monster' })], each('end', null, { choice: 'keep', noResponse: true })),
     effect("During each player's End Phase: Send this card to the Graveyard.", [move({ ...SELF, from: ['spelltraps'] }, GY)], each('end', null, { choice: 'keep', noResponse: true }))]),

@@ -244,6 +244,8 @@ export const ACTIVATION_RESPONSES = {
   'Gemini Counter': { kinds: ['spell'], opponentsOnly: true, tribute: { filter: { kind: 'monster', faceUp: true, sub: 'Gemini' }, to: 'faceDown', rows: ['m1'], says: 'change 1 face-up Gemini monster you control to face-down Defense Position' } },
   'Fusion Guard': { kinds: ['spell', 'trap', 'monster'], negateOnly: true, judged: 'that inflicts damage', then: 'Send 1 random Fusion Monster from your Extra Deck to the Graveyard.',
     thenSteps: [{ do: 'move', pick: { from: ['extraDeck'], side: 'mine', filter: { kind: 'monster', frame: 'fusion' }, n: 1, all: false, upTo: false, random: true }, to: 'graveyard' }] },
+  'Sargasso Lighthouse': { kinds: ['spell'], reflect: 'guard', judged: 'that would inflict damage to you', partial: true, covers: /^When a Spell effect that would inflict damage to you is activated/i },
+  'Super-Electromagnetic Voltech Dragon': { kinds: ['spell', 'trap'], from: 'm1', detach: 0, negateOnly: true, judged: 'that targets this card and nothing else', tributedFor: 'Batteryman D', partial: true, covers: /^(?:● )?Batteryman D: Negate the effect of a Spell or Trap Card/i },
   'Trap of Board Eraser': { kinds: ['spell', 'trap', 'monster'], reflect: 'guard', judged: 'that would inflict damage to you', then: 'Your opponent discards 1 card.' },
   'Ring of Defense': { kinds: ['trap'], reflect: 'void', judged: 'that would inflict damage' },
   'Damage Eater': { kinds: ['spell', 'trap', 'monster'], from: 'graveyard', opponentsOnly: true, theirTurn: true, reflect: 'absorb', judged: 'that would inflict damage' },
@@ -416,6 +418,7 @@ function costsPayable(board, entry, card, pending, room) {
   }
   if (entry.names && !entry.names.includes(pending.name)) return false;
   if (entry.normalOnly && !pending.normal) return false;
+  if (entry.tributedFor && !(card.tributeSummoned && (card.tributes || []).some((t) => t && t.name === entry.tributedFor))) return false;
   if (entry.onceEver && card.answered) return false;
   if (entry.oncePerChain && [pending, ...(pending.chain || [])].some((l) => l && l.response && sameCopy(l, card))) return false;
   if (entry.material && !(card.xyzMaterials || []).some((m) => m && m.name === entry.material)) return false;
@@ -446,7 +449,9 @@ export function cannotBeNegated(pending, room) {
 // A monster whose effects your opponent can't answer: Inzektor Crossbow - Zektarrow is equipped to it.
 export const sealedBy = (card, boards) => (card ? boards.flatMap((b) => ((b && b.st) || []).map(cardIn)).find((c) => exists(c) && !c.set && !c.negated && c.name === 'Inzektor Crossbow - Zektarrow' && c.equippedTo && sameCopy(c.equippedTo, card)) || null : null);
 export function findActivationResponses(x) {
-  const out = responsesTo(x);
+  // Night Beam: the cards it targets can't answer it (pending.shut).
+  const shut = (x.pending && x.pending.shut) || [];
+  const out = responsesTo(x).filter((o) => !shut.includes(copyKey(o.card)));
   return out.length && cannotBeNegated(x.pending, x.room) ? out.filter((o) => o.generic || (o.entry && o.entry.handTrap)) : out;
 }
 function responsesTo({ board, duel, pending, room }) {
@@ -582,7 +587,7 @@ export function asksAlways(room, board) {
   const name = room && (board === 'hostBoard' ? room.host : room.opponent);
   return !!(name && room.alwaysAsk && room.alwaysAsk[name]);
 }
-const revealOf = (p) => ({ by: p.by, name: p.name, id: p.id, kind: p.kind, zone: p.zone, index: p.index, at: p.at, ...(p.target ? { target: p.target } : {}) });
+const revealOf = (p) => ({ by: p.by, name: p.name, id: p.id, ...uidOf(p), kind: p.kind, zone: p.zone, index: p.index, at: p.at, ...(p.target ? { target: p.target } : {}) });
 
 const copyBoard = (b) => ({ ...b, m1: [...(b.m1 || [])], st: [...(b.st || [])], graveyard: [...(b.graveyard || [])], hand: [...(b.hand || [])], banishedZone: [...(b.banishedZone || [])] });
 
@@ -915,4 +920,6 @@ export const isResponseSentence = (card, sentence) => { const e = ACTIVATION_RES
 // Polymerization): nobody is asked to respond.
 // Spiritualism: "This card's activation and effect cannot be negated."
 export const monstersOnlyAnswer = (card) => /(?:Your opponent|Neither player) cannot activate (?:any )?(?:Spell\/Trap|Spells?(?: and |\/| or )Traps?)(?: Cards?)? in response to this (?:card|effect)'s activation|Neither player can activate Spell\/Trap Cards in response to this (?:card|effect)'s activation/i.test(String((card && card.desc) || ''));
+// "Your opponent cannot activate the targeted card(s) in response": always (Night Beam), or when made with a WATER Tribute (Mobius).
+export const shutTargets = (effect, card) => !!effect.shutsTargets && (effect.shutsTargets === true || ((card && card.tributes) || []).some((t) => t && t.attribute === effect.shutsTargets));
 export const unanswerable = (card) => /Cards and effects cannot be activated in response to this card's activation|This card's activation and effect cannot be negated|(?:Your opponent cannot|Neither player can) activate (?:cards or effects|cards, or effects of cards,) in response to this (?:card|effect)'s activation|Neither player can activate cards or effects in response to this card's (?:activation|effect's activation)/i.test(String((card && card.desc) || ''));

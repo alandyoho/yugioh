@@ -45,6 +45,7 @@ const RULES = [
   { kind: 'secretVillage', test: /If only you control a Spellcaster(?:-Type)? monster, your opponent cannot activate Spell Cards\. If you control no Spellcaster(?:-Type)? monsters, you cannot activate Spell Cards/i },
   { kind: 'summonLimit', test: /Neither player can Summon more than two times per turn/i },
   { kind: 'banishMonsters', test: /Any monster sent to the (?:GY|Graveyard) is (?:banished|removed from play) instead/i },
+  { kind: 'banishSpells', test: /Spell Cards that have been activated are (?:banished|removed from play) instead of being sent to the (?:GY|Graveyard)/i },
   { kind: 'banishAll', test: /any card sent to the (?:GY|Graveyard) is (?:banished|removed from play) instead/i },
 ];
 
@@ -242,7 +243,7 @@ export function applyFieldRules(previous, next) {
   next = applyLastingRules(previous, next);
   const now = activeFieldRules(next);
   const before = activeFieldRules(previous);
-  if (!now.length && !before.some((r) => r.kind === 'banishMonsters' || r.kind === 'banishAll')) return next;
+  if (!now.length && !before.some((r) => /^banish/.test(r.kind))) return next;
   let out = next;
   const lines = [];
   const ownerBoard = (c, fallback) => (c.user && c.user === out.host ? 'hostBoard' : c.user && c.user === out.opponent ? 'guestBoard' : fallback);
@@ -292,15 +293,17 @@ export function applyFieldRules(previous, next) {
   }
 
   // Banished instead: under a rule in force before or after this change (other than the card itself).
-  const banishing = [...before, ...now].filter((r) => r.kind === 'banishMonsters' || r.kind === 'banishAll');
+  const banishing = [...before, ...now].filter((r) => /^banish(?:Monsters|All|Spells)$/.test(r.kind));
   if (banishing.length) {
+    // Winged Kuriboh LV9: Spells that were face-up (activated), not ones discarded or destroyed while Set.
+    const played = (c) => /Spell/.test(c.type || '') && BOARDS.some((b) => ((previous && previous[b] && previous[b].st) || []).map(cardIn).some((x) => x && x.exists && !x.set && sameCopy(x, c)));
     for (const board of BOARDS) {
       const was = new Set(((previous && previous[board] && previous[board].graveyard) || []).map(copyKey));
       const grave = out[board].graveyard || [];
       const keep = [];
       const gone = [];
       for (const c of grave) {
-        const rule = c && !was.has(copyKey(c)) && !isToken(c) && banishing.find((r) => !sameCopy(r.card, c) && (r.kind === 'banishAll' || isMonster(c)));
+        const rule = c && !was.has(copyKey(c)) && !isToken(c) && banishing.find((r) => !sameCopy(r.card, c) && (r.kind === 'banishAll' || (r.kind === 'banishSpells' ? played(c) : isMonster(c))));
         if (rule) gone.push({ c, rule }); else keep.push(c);
       }
       if (!gone.length) continue;

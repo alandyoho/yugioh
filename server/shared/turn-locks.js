@@ -345,10 +345,14 @@ export function applyTurnRecord(previous, next) {
     }
   }
   if (duel.phase === 'battle' && duel.turnPlayer) mine(duel.turnPlayer).battle = true;
-  const pa = duel.pendingActivation;
+  // The other player couldn't answer it: the server has let it resolve already (duel.reveal).
+  const shown = duel.reveal && (!previous.duel.reveal || previous.duel.reveal.at !== duel.reveal.at) ? duel.reveal : null;
+  const pa = duel.pendingActivation || shown;
   if (pa && (!previous.duel.pendingActivation || previous.duel.pendingActivation.at !== pa.at) && pa.by) {
     const board = BOARDS.find((b) => who[b] === pa.by);
     activated(findCard(next, pa.id) || { name: pa.name, id: pa.id }, pa.by, board);
+    // Scrap Shark, Spellstone Sorcerer Karood (top-rules.js): the last activation, only while one is face-up.
+    if (BOARDS.some((b) => (next[b].m1 || []).map(on).some((c) => c && !c.set && ['Scrap Shark', 'Spellstone Sorcerer Karood'].includes(c.name)))) did.lastUse = { at: pa.at, kind: pa.kind, id: pa.uid || pa.id };
   }
   const didChanged = fresh || JSON.stringify(did) !== JSON.stringify(duel.did);
   if (!didChanged && !added.length) return next;

@@ -1303,10 +1303,8 @@ async function answerAttack(pending) {
   if (pending.targetIndex != null && (!target?.exists || !isIt(target, pending.targetUid ?? pending.targetId))) return patch(done('targetGone'));
   // The monsters with their current ATK/DEF, as a face-up monster (a face-down target is flipped).
   const statsOf = (room) => {
-    const flipped = target && target.set ? { ...room, guestBoard: { ...room.guestBoard, m1: room.guestBoard.m1.map((c, i) => (i === pending.targetIndex ? { ...c, set: false } : c)) } } : room;
-    if (!target) return { a: withCurrentStats(flipped, 'hostBoard', pending.attackerIndex), t: null };
-    // With effects that count only in this battle (Skyscraper and the like).
-    const b = battleStats(room, { attackerBoard: 'hostBoard', attackerIndex: pending.attackerIndex, defenderBoard: 'guestBoard', targetIndex: pending.targetIndex, targetSet: !!target.set });
+    // With effects that count only in this battle (Skyscraper and the like), a direct attack too (Cyberdark Edge).
+    const b = battleStats(room, { attackerBoard: 'hostBoard', attackerIndex: pending.attackerIndex, defenderBoard: 'guestBoard', targetIndex: pending.targetIndex, targetSet: !!(target && target.set) });
     return { a: b.attacker, t: b.target };
   };
   const hurts = (() => { const { a, t } = statsOf(latest); const r = resolveAgainstBot(a, t, {}, { attackerBoard: latest.hostBoard, defenderBoard: me, turn: latest.duel.turn }); return r.damageToDefender > 0 || r.targetDestroyed; })();
