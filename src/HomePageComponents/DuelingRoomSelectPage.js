@@ -76,13 +76,13 @@ export default class DuelingRoomSelectPage extends Component {
                                 <Image style={styles.avatar} source={duel.imageURL ? { uri: duel.imageURL } : defaultAvatarImage} />
                                 <View style={{ flex: 1 }}>
                                     <Text style={styles.rowTitle} numberOfLines={1}>{duel.opponentName}</Text>
-                                    <Text style={styles.hint} numberOfLines={1}>
+                                    <Text style={styles.hint} numberOfLines={2}>
                                         <Text style={duel.yourMove ? { color: ACCENT, fontWeight: "700" } : null}>{duel.yourMove ? "Your move" : "Their move"}</Text>
                                         {` · ${where}${score}`}
                                     </Text>
                                 </View>
-                                <View style={[styles.joinPill, !duel.yourMove && styles.quietPill]}>
-                                    <Text style={[styles.joinText, !duel.yourMove && { color: colors.text }]}>Resume</Text>
+                                <View style={styles.joinPill}>
+                                    <Text style={styles.joinText}>Resume</Text>
                                 </View>
                             </TouchableOpacity>
                         </View>
@@ -199,10 +199,6 @@ const styles = StyleSheet.create({
         borderWidth: 1,
         borderColor: ACCENT,
         backgroundColor: ACCENT,
-    },
-    // Not your move: outlined, so the filled ones are the duels waiting for you.
-    quietPill: {
-        backgroundColor: "transparent",
     },
     joinText: {
         color: colors.onAccent,

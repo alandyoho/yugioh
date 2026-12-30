@@ -26,6 +26,8 @@ function ZoneFrameView({ active = false, open = false, label, count, pile = fals
   useWindowDimensions(); // redraws when the window changes size, which zoneStyle reads
   const { width, height } = zoneStyle();
   const lit = active || open;
+  // A pile's outline is drawn over its top card, so there it isn't filled in.
+  const onTop = pile && (!label || !!count);
   const line = lit ? stroke.active : stroke.hairline;
   const path = useMemo(() => chamferPath(width - 2, height - 2, 7, ALL_CORNERS, line / 2), [width, height, line]);
   const turned = upsideDown ? styles.turned : undefined;
@@ -34,9 +36,9 @@ function ZoneFrameView({ active = false, open = false, label, count, pile = fals
       <Svg style={StyleSheet.absoluteFill} width={width - 2} height={height - 2}>
         <Path
           d={path}
-          fill={lit ? palette.cyan : palette.electric}
-          fillOpacity={active ? 0.1 : 0.05}
-          stroke={lit ? palette.cyan : palette.telemetry}
+          fill={lit ? '#0A4A63' : palette.base}
+          fillOpacity={onTop ? (lit ? 0.35 : 0) : active ? 0.8 : 0.58}
+          stroke={lit ? palette.cyan : palette.zoneLine}
           strokeOpacity={active ? 1 : 0.75}
           strokeWidth={line}
         />

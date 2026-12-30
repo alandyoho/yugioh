@@ -23,6 +23,7 @@ import CardPreview from "./components/CardPreview"
 import { cardSearchFilters } from "../backend/client"
 import { DeckRulesNote, explainAddResult, StatusBadge } from "./DeckRulesNote"
 import { colors, radius, type } from './ui/theme';
+import { MazeBackdrop } from './ui/terminal';
 import DeckTitle from './components/DeckTitle';
 import { updateSelectedDeck } from './actions';
 import DeckStatsDialog from './components/DeckStatsDialog';
@@ -407,7 +408,7 @@ class MainDeckDeckConstructor extends Component {
     render() {
         return (
             <SafeAreaView style={styles.container} edges={["top"]}>
-                <FadeScaleImage resizeMode={"contain"} source={require("../assets/yugiohGif.gif")} style={{ width: Dimensions.get("window").width * 1.1, zIndex: 0, position: "absolute", left: 0, right: 0, bottom: 0 }} />
+                <MazeBackdrop />
 
                 <View style={{ flexDirection: "row", alignItems: "center", paddingRight: 16 }}>
                     <DeckTitle username={this.props.user.username} deck={this.props.selectedDeck} onRenamed={this.props.updateSelectedDeck} />

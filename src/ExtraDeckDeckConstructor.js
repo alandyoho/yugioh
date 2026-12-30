@@ -6,7 +6,7 @@ import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
 import { retrieveCardsFromDeck, addCardsToDeck, deleteCard, removeCardsFromDeck, reorderDeckCards } from "../backend/methods"
 import SortableGrid from "./components/SortableGrid"
-import { FadeScaleImage, ShakingImage } from './ComplexComponents';
+import { ShakingImage } from './ComplexComponents';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from '@expo/vector-icons/Feather'
 import CARDS from "./cards.js"
@@ -14,6 +14,7 @@ import Dialog, { DialogContent, DialogTitle, DialogFooter, DialogButton, ScaleAn
 import ExaminePopupContent from "./ExaminePopupContents"
 import { DeckRulesNote, explainAddResult } from "./DeckRulesNote"
 import { colors, radius, type } from './ui/theme';
+import { MazeBackdrop } from './ui/terminal';
 import DeckTitle from './components/DeckTitle';
 import { updateSelectedDeck } from './actions';
 
@@ -178,7 +179,7 @@ class ExtraDeckDeckConstructor extends Component {
     render() {
         return (
             <SafeAreaView style={styles.container} edges={["top"]}>
-                <FadeScaleImage resizeMode={"contain"} source={require("../assets/yugiohGif.gif")} style={{ width: Dimensions.get("window").width * 1.1, zIndex: 0, position: "absolute", left: 0, right: 0, bottom: 0 }} />
+                <MazeBackdrop />
                 <View style={{ flexDirection: "row", alignItems: "center", paddingRight: 16 }}>
                     <DeckTitle username={this.props.user.username} deck={this.props.selectedDeck} onRenamed={this.props.updateSelectedDeck} />
                 </View>
