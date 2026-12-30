@@ -50,7 +50,7 @@ export default {
     choose(target('mine')), stats(target('mine'), 0, 0, 'battlePhase', { sameTarget: true, sumAtk: { attackPosition: true } }), { do: 'mark', pick: target('mine'), sameTarget: true, set: { harmlessTurn: 'turn' }, say: 'It inflicts no battle damage this turn' },
     { do: 'turnLock', kind: 'onlyAttacker', about: 'last', say: 'Only that monster can attack this turn' }], MAIN)] },
   'Berserk Scales': { effects: [spell("Target 1 face-up monster you control; it gains 1000 ATK, but it can't attack directly this turn. During the End Phase it loses 2000 ATK.", [
-    stats(target('mine'), 1000, 0), { do: 'noAttackTurn', direct: true, pick: target('mine'), sameTarget: true }, { do: 'later', at: 'end', thisTurn: true, kind: 'loseAtk', amount: 2000, say: 'It loses 2000 ATK during the End Phase' }])] },
+    stats(target('mine'), 1000, 0), { do: 'noAttackTurn', direct: true, pick: target('mine'), sameTarget: true, say: "It can't attack directly this turn" }, { do: 'later', at: 'end', thisTurn: true, kind: 'loseAtk', amount: 2000, say: 'It loses 2000 ATK during the End Phase' }])] },
   Berserking: { effects: [berserk({ turn: 'mine', phases: ['main1', 'main2'] }), berserk({ turn: 'opponent', phases: ['battle'] })] },
   'Power Pickaxe': { effects: [spell("Once per turn: You can banish 1 monster in your opponent's Graveyard whose Level is less than or equal to the equipped monster's; the equipped monster gains 500 ATK until the End Phase.", [
     choose(equipped), move(pick(GY, 'theirs', M, { levelMaxOfLast: true }), 'banished'), stats(equipped, 500, 0, 'turn', { ifDone: true })], { ...once(), ...MAIN })] },

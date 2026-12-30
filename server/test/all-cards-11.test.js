@@ -9,6 +9,7 @@ import { countdownOf, applyCountdowns } from '../shared/countdowns.js';
 import { laterEntry, applyLaterRule } from '../shared/later.js';
 import { applyDeclaredRule } from '../shared/lasting-rules.js';
 import { shieldFor, swapFor } from '../shared/shields.js';
+import { applySpecial } from '../src/special-effects.js';
 
 let id = 11950;
 const card = (name, more = {}) => ({ id: ++id, uid: `e${id}`, name, type: 'Effect Monster', frameType: 'effect', race: 'Warrior', attribute: 'EARTH', level: 4, atk: 1500, def: 1000, desc: 'x', exists: true, set: false, user: 'yugi', ...more });
@@ -150,4 +151,15 @@ test('Gadjiltron Chimera deals damage only for the Gadget it was Summoned with',
   assert.deepEqual(hit('Red Gadget', true), []);
   assert.deepEqual(hit('Red Gadget', false), [-500]);
   assert.deepEqual(hit('Green Gadget', false), []);
+});
+
+test('the server lets Ghostrick Skeleton banish as many as the "Ghostrick" monsters you control', () => {
+  const skeleton = card('Ghostrick Skeleton', { desc: 'When this card is flipped face-up: Banish cards from the top of your opponent\'s Deck face-down, up to the number of "Ghostrick" monsters you control.' });
+  const ask = (mill) => {
+    const r = room(board({ m: [skeleton, card('Ghostrick Yeti'), card('Other'), card('Ghostrick Ghoul', { set: true })] }), board());
+    applySpecial({ room: r, mine: { mainDeck: [], extraDeck: [] }, theirs: { mainDeck: [card('X'), card('Y'), card('Z')], extraDeck: [] }, username: 'yugi', request: { name: skeleton.name, id: skeleton.id, uid: skeleton.uid, mill, banish: true } });
+    return r.guestBoard.banishedZone.length;
+  };
+  assert.equal(ask(2), 2);
+  assert.throws(() => ask(3), /that many/);
 });
