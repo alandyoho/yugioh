@@ -106,7 +106,7 @@ export const STEPS = {
   noAttackTurn: { direct: 'boolean' },
   noAttackWhile: { tie: 'boolean' },
   orderTop: {},
-  payMultiple: { unit: 'number' },
+  payMultiple: { unit: 'number', most: 'number' },
   peekHand: { ifLastIs: 'object' },
   placeSpell: { set: 'boolean', crystal: 'boolean' },
   position: { to: 'string', noFlip: 'boolean', zero: 'object' },
@@ -129,7 +129,7 @@ export const STEPS = {
     perOwn: 'string', perLast: 'object', tie: 'boolean', paid: 'boolean', selfGainsLost: 'boolean',
     rankSum: 'number', atkOfLastNow: 'boolean', ofDamage: 'object', atkDiffOfLast: 'number',
     keepMoved: 'boolean', minMoved: 'number', twiceTributed: 'boolean', halfTributed: 'string', lastIsNot: 'object',
-    coinRight: 'boolean', sumAtk: 'object', lastIs: 'object', tally: 'string', perMaterials: 'boolean', halfTheirLp: 'boolean', sumOriginal: 'object', sumLast: 'boolean',
+    coinRight: 'boolean', sumAtk: 'object', lastIs: 'object', tally: 'string', perMaterials: 'boolean', halfTheirLp: 'boolean', sumOriginal: 'object', sumLast: 'boolean', ofPaid: 'boolean',
   },
   stealMaterial: {},
   stripMaterials: {},
@@ -183,7 +183,7 @@ const PICK = {
   countLast: 'object', belowSelfNow: 'boolean', nonTunersUsed: 'boolean', defMaxOfSelf: 'boolean',
   nameHasLast: 'boolean', levelOfBattled: 'boolean', countAt: 'object', atkBelowBattled: 'boolean',
   nextMessage: 'boolean', equippedMonsters: 'boolean', sameAtk: 'boolean', differentRaces: 'boolean',
-  levelOfLast: 'boolean', belowLast: 'boolean', defUpToLastAtk: 'boolean', countersOfLast: 'boolean', notLevelOfLast: 'boolean', levelOfMine: 'number', namedInLast: 'string',
+  levelOfLast: 'boolean', belowLast: 'boolean', defUpToLastAtk: 'boolean', countersOfLast: 'boolean', notLevelOfLast: 'boolean', levelOfMine: 'number', namedInLast: 'string', defPerMoved: 'number', notBattling: 'boolean',
 };
 const FILTER = {
   tributeSummoned: 'boolean',

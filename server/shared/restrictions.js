@@ -108,7 +108,7 @@ const WORDINGS = [
   ['cannotAttackTurnSummoned', /^This card cannot attack (?:in the same turn|during the turn|the turn) it is (?:Normal Summoned, Flip Summoned,? or Special Summoned|Normal or Special Summoned)$/i],
   ['cannotAttackTurnSpecial', /^This card cannot attack (?:in the same turn|during the turn|the turn) it is Special Summoned(?: this way| by this effect)?$/i],
   ['cannotAttackAfterEffect', /^(?:This card cannot (?:declare an )?attack (?:during )?the turn (?:you activate this effect|this effect is activated|you activate this card's effect)|If you activate this effect, this card cannot (?:declare an )?attack (?:during )?this turn)$/i],
-  ['cannotAttackDirectly', /^This card cannot attack (?:your opponent )?directly$/i],
+  ['cannotAttackDirectly', /^(?:This card )?cannot attack (?:your opponent )?directly$/i],
   ['canAttackDirectly', /^(?:This card |it )?can attack (?:your opponent )?directly$/i],
   // Old wording (Leghul, Ooguchi, Queen's Double, Rainbow Flower): "This monster may attack your
   // opponent's Life Points directly."
@@ -800,6 +800,8 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
   if (a.piercingIfOwn && attacker.byOwnEffect) a = { ...a, piercing: true };
   if (/● Green Gadget: If this card attacks a Defense Position monster, inflict piercing/i.test(String(attacker.desc || '')) && (attacker.tributes || []).some((x) => x.name === 'Green Gadget')) a = { ...a, piercing: true };
   if (!a.piercing && attackerBoard && lastingPiercing(attacker, [attackerBoard, defenderBoard])) a = { ...a, piercing: true };
+  // Exarion Universe, Strike Slash: card.pierceTurn, the turn an effect gave it piercing.
+  if (!a.piercing && attacker.pierceTurn != null && (attacker.pierceTurn === true || turn == null || attacker.pierceTurn === turn)) a = { ...a, piercing: true };
   if (!a.piercing && attackerBoard && equipGivesPiercing(attacker, [attackerBoard, defenderBoard])) a = { ...a, piercing: true };
   // Darklord Edeh Arae: only once Special Summoned from the graveyard.
   if (attacker.name === 'Darklord Edeh Arae') a = { ...a, piercing: !attacker.negated && !!attacker.specialSummoned && attacker.summonedFrom === 'graveyard' };
@@ -829,6 +831,20 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
   if (!target && a.directHalf && r.damageToDefender && ((defenderBoard && defenderBoard.m1) || []).some((z) => { const c = cardIn(z); return c && c.exists; })) { r.damageToDefender = Math.floor(r.damageToDefender / 2); r.notes.push(`${attacker.name}: battle damage from its direct attack is halved.`); }
   if ((a.noBattleDamageAny || (target && t.noBattleDamageAny)) && (r.damageToDefender || r.damageToAttacker)) { r.damageToDefender = 0; r.damageToAttacker = 0; r.notes.push('No battle damage from this battle.'); }
   if (target && a.noBattleDamageEither && (r.damageToDefender || r.damageToAttacker)) { r.damageToDefender = 0; r.damageToAttacker = 0; r.notes.push(`${attacker.name}: neither player takes battle damage from its attack.`); }
+  // Number 73: Abyss Splash: card.halfBattleTurn, the turn its battle damage to the opponent is halved.
+  const halved = (c) => !!c && c.halfBattleTurn != null && (c.halfBattleTurn === true || turn == null || c.halfBattleTurn === turn);
+  if (r.damageToDefender && halved(attacker)) { r.damageToDefender = Math.floor(r.damageToDefender / 2); r.notes.push(`${attacker.name}: battle damage is halved.`); }
+  if (r.damageToAttacker && halved(target)) { r.damageToAttacker = Math.floor(r.damageToAttacker / 2); r.notes.push(`${target.name}: battle damage is halved.`); }
+  // Rod of the Mind's Eye: battle damage to its controller's opponent from the monster it's on becomes 1000.
+  const rod = (c, b) => !!c && [...((b && b.st) || [])].map(cardIn).some((e) => e && e.exists && !e.set && !e.negated && e.name === "Rod of the Mind's Eye" && e.equippedTo && sameCopy(e.equippedTo, c));
+  if (r.damageToDefender && rod(attacker, attackerBoard)) { r.damageToDefender = 1000; r.notes.push("Rod of the Mind's Eye: the battle damage becomes 1000."); }
+  if (r.damageToAttacker && target && rod(target, defenderBoard)) { r.damageToAttacker = 1000; r.notes.push("Rod of the Mind's Eye: the battle damage becomes 1000."); }
+  // Miracle Locus: card.harmlessTurn, the turn its battles don't damage the opponent.
+  const mild = (c) => !!c && c.harmlessTurn != null && (c.harmlessTurn === true || turn == null || c.harmlessTurn === turn);
+  if (r.damageToDefender && mild(attacker)) { r.damageToDefender = 0; r.notes.push(`${attacker.name}: the opponent takes no battle damage from its battles this turn.`); }
+  if (r.damageToAttacker && mild(target)) { r.damageToAttacker = 0; r.notes.push(`${target.name}: the opponent takes no battle damage from its battles this turn.`); }
+  // Continuous Destruction Punch: an attacker with less ATK than the DEF of the Defense Position monster it attacked.
+  if (target && !r.attackerDestroyed && (target.set || target.defensePosition) && (Number(attacker.atk) || 0) < (Number(target.def) || 0) && ((defenderBoard && defenderBoard.st) || []).map(cardIn).some((c) => c && c.exists && !c.set && !c.negated && c.name === 'Continuous Destruction Punch')) { r.attackerDestroyed = true; r.notes.push(`Continuous Destruction Punch destroys ${attacker.name}.`); }
   if (r.damageToDefender && attacker.harmless) { r.damageToDefender = 0; r.notes.push(`${attacker.name}: the opponent takes no battle damage from its battles.`); }
   if (r.damageToAttacker && target && target.harmless) { r.damageToAttacker = 0; r.notes.push(`${target.name}: the opponent takes no battle damage from its battles.`); }
   if (r.damageToDefender && a.foeNoBattleDamage) { r.damageToDefender = 0; r.notes.push(`${attacker.name}: the opponent takes no battle damage from its battles.`); }
@@ -1187,7 +1203,7 @@ export function attacksAllowed(slot, { always = false, turn = null } = {}) {
   // Evil HERO Infernal Gainer's target; Armed Samurai - Ben Kei (card.equipCount, top-rules.js).
   if (card.twiceEachBattle || (card.twiceNow && !card.negated)) return 2;
   if (!card.negated && /For each Equip Card equipped to this card, it gains 1 additional attack/i.test(String(card.desc || ''))) return 1 + (Number(card.equipCount) || 0);
-  if (!card.negated && ['Chain Thrasher', 'Tyrant Dragon', 'Helios Trice Megistus'].includes(card.name)) return 1 + (Number(card.moreAttacks) || 0);
+  if (!card.negated && ['Chain Thrasher', 'Tyrant Dragon', 'Helios Trice Megistus', 'Vision HERO Trinity'].includes(card.name)) return 1 + (Number(card.moreAttacks) || 0);
   if (turn && card.attackTwiceTurn === turn) return 1 + (card.attackExtra != null ? Number(card.attackExtra) || 0 : 1);
   // Chimeratech Overdragon: as many times as it had Fusion Materials.
   if (!card.negated && MATERIAL_ATTACKS.test(String(card.desc || '')) && (card.materialsUsed || []).length) return card.materialsUsed.length;

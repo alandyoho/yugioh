@@ -107,6 +107,8 @@ export function damageStepOptions(room, role) {
     if (me.defense && !selfCard.defensePosition) return;
     const atk = (c) => Math.max(0, Number(c.atk) || 0), def = (c) => Math.max(0, Number(c.def) || 0);
     if (me.atLeastFoeAtk && atk(m) < atk(o)) return;
+    // Blackwing - Jin the Rain Shadow.
+    if (me.foeDefAtMost && !(def(o) <= atk(m))) return;
     if (me.foeDefAbove && !(def(o) > atk(m))) return;
     const usedKey = `${battle.board}:${battle.index}:ds${i}`;
     if (used.includes(usedKey)) return;

@@ -33,6 +33,9 @@ const GHOSTRICK_FIELDS = ['Ghostrick Parade', 'Ghostrick Museum'];
 export const NO_TRAPS = /When this card is Normal Summoned successfully[,:] no Trap Cards can be activated/i;
 // The sentences each rule stands for.
 const COVERS = {
+  // restrictions.js (applyRestrictions).
+  "Rod of the Mind's Eye": [/^If a monster equipped with this card inflicts Battle Damage to your opponent, the damage becomes 1000/i],
+  'Continuous Destruction Punch': [/^If the DEF of the attacked Defense Position monster/i, /^Damage calculation is applied normally/i],
   // The Summon already banishes it later (banishOnLeave).
   'Galaxy Mirror Sage': [/^Banish it when it leaves the field/i],
   'D.D. Esper Star Sparrow': [/^If Summoned this way, banish it when it leaves the field/i],
