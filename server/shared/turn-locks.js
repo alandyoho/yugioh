@@ -187,8 +187,11 @@ export function lockProblems(room, user, action) {
     const did = didOf(duel, user);
     for (const l of turnLocksOf(card)) {
       if (l.when !== 'activate') continue;
-      const specials = (did.specials || []).filter((c) => !(l.except && matchesFilter(c, l.except)));
-      if (l.kind === 'noSpecialSummon' && specials.length) out.push(`${card.name} can't be activated the turn you Special Summon${l.except ? ' other monsters' : ''}, and you already have.`);
+      // World of Prophecy: "You cannot Special Summon other monsters": its own Summon doesn't count.
+      const others = /cannot Special Summon other monsters/i.test(card.desc || '');
+      const own = others ? (did.specials || []).findIndex((c) => c.name === card.name) : -1;
+      const specials = (did.specials || []).filter((c, i) => !(l.except && matchesFilter(c, l.except)) && i !== own);
+      if (l.kind === 'noSpecialSummon' && specials.length) out.push(`${card.name} can't be activated the turn you Special Summon${l.except || others ? ' other monsters' : ''}, and you already have.`);
       if (l.kind === 'noNormalSummon' && did.normal) out.push(`${card.name} can't be activated the turn you Normal Summon or Set, and you already have.`);
       if (l.kind === 'noSummon' && (did.summoned || specials.length)) out.push(`${card.name} can't be activated the turn you Summon another monster, and you already have.`);
       if (l.kind === 'noAttack' && (duel.attacks || []).length && duel.turnPlayer === user) out.push(`${card.name} can't be activated the turn you declare an attack, and you already have.`);

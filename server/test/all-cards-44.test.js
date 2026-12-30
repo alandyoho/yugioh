@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { parseActions, withCount, candidates, boardNeedsProblem, ownNeedsProblem, matchesFilter } from '../shared/card-actions.js';
 import { damageStepOptions } from '../shared/battle-tricks.js';
 import { materialBlock } from '../shared/restrictions.js';
+import { lockProblems } from '../shared/turn-locks.js';
 
 let id = 43950;
 const card = (name, more = {}) => ({ id: ++id, uid: `f${id}`, name, type: 'Effect Monster', frameType: 'effect', race: 'Warrior', attribute: 'EARTH', level: 4, atk: 1500, def: 1000, desc: 'x', exists: true, set: false, user: 'yugi', ...more });
@@ -79,4 +80,11 @@ test('Spellbook of Life: finds the monster it was only just equipped to', () => 
 test('Dark Scorpion Combination: goes by the names the card library uses', () => {
   const e = effectsOf('Dark Scorpion Combination')[0], names = ['Don Zaloog', 'Dark Scorpion - Cliff the Trap Remover', 'Dark Scorpion - Chick the Yellow', 'Dark Scorpion - Gorg the Strong', 'Dark Scorpion - Meanae the Thorn'];
   assert.equal(boardNeedsProblem(e, board({ m: names.map((n) => card(n)) }), board(), trap('Dark Scorpion Combination')), null);
+});
+
+test('World of Prophecy: its own Special Summon does not stop its effect, another one does', () => {
+  const w = card('World of Prophecy', { desc: 'You cannot Special Summon other monsters during the turn you activate this effect.' });
+  const snap = ({ name, type }) => ({ name, type }); // as duel.did keeps them
+  const why = (...list) => lockProblems(room(board({ m: [w] }), board(), { did: { turn: 3, yugi: { specials: list.map(snap) } } }), 'yugi', { kind: 'activate', card: w }).length;
+  assert.deepEqual([why(w), why(w, card('Other')), why(w, w)], [0, 1, 1]);
 });

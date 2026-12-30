@@ -642,6 +642,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     }
     if (!options.length) {
       if (step.cost || step.pick.self) return null;
+      if (step.do === 'move') lastMoved = 0;
       continue;
     }
     if (step.cost && !step.pick.all && !step.pick.upTo && options.length < (step.pick.n || 1)) return null;

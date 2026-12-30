@@ -1886,6 +1886,7 @@ class DraggableDuelingRoomPage extends Component {
                     // Nothing to pay a cost with stops the effect; otherwise this step just does nothing.
                     if (step.onto !== undefined) throw stop("You have no monster of the right Rank in your Extra Deck for that Xyz Monster.")
                     if (step.cost || step.pick.self) throw stop(`There's nothing for "${describeStep(step)}".`)
+                    if (step.do === "move") lastMoved = 0 // so an "and if you do" after it doesn't happen (Neo-Spacian Marine Dolphin)
                     done.push(`${describeStep(step)} (nothing to choose)`)
                     continue
                 }
