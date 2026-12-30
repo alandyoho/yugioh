@@ -89,3 +89,9 @@ test('Gilford the Legend can equip itself', () => {
   const got = candidates({ mine: board({ m: [g, card('A', { race: 'Fiend' })] }), theirs: board(), step, self: { card: g, id: g.id, side: 'mine', zone: 'monsters', index: 1 }, source: g });
   assert.deepEqual(got.map((o) => o.card.name), [g.name]);
 });
+
+test('ZS - Vanish Sage: when a monster of yours is banished in the Battle Phase', () => {
+  const v = card('ZS - Vanish Sage'), k = card('Kuriboh');
+  const go = (phase) => findTriggers(room(board({ m: [v, k] }), board(), { phase }), room(board({ m: [v], banishedZone: [off(k)] }), board(), { phase }), { me: 'yugi', board: 'hostBoard' }).filter((t) => t.card.name === v.name).length;
+  assert.deepEqual([go('battle'), go('main1')], [1, 0]);
+});
