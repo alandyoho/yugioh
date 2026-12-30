@@ -147,6 +147,14 @@ export function findTriggers(before, after, { me, board }) {
   if (!was || !now) return [];
   const other = board === 'hostBoard' ? 'guestBoard' : 'hostBoard';
   const found = [];
+  // Is this card equipped to the monster with this mark? card.equippedTo may hold only the printed id
+  // and the zone, while an attack's marks are copies: then by the monster in that zone.
+  const worn = (card, mark) => {
+    const to = card && card.equippedTo;
+    if (!to || mark == null) return false;
+    if (to.uid || isIt(to, mark)) return isIt(to, mark);
+    return [before, after].some((r) => (to.board ? [to.board] : [board, other]).some((b) => { const c = on(((r[b] && r[b].m1) || [])[to.index]); return c && c.exists && sameCopy(c, to) && isIt(c, mark); }));
+  };
   const mine = (card) => !card.user || card.user === me;
   const add = (card, trigger, self, what, test = () => true) => {
     for (const effect of triggeredEffects(card, trigger)) {
@@ -439,7 +447,7 @@ export function findTriggers(before, after, { me, board }) {
       if (!at || at.zone !== 'graveyard' || !by || by.zone !== 'monsters') continue;
       (now.st || []).forEach((slot, i) => {
         const card = on(slot);
-        if (card && !card.set && !card.negated && mine(card) && card.equippedTo && isIt(card.equippedTo, killer)) add(card, 'equippedKill', { zone: 'spelltraps', index: i, battled: at }, 'saw the monster it is equipped to destroy a monster by battle');
+        if (card && !card.set && !card.negated && mine(card) && card.equippedTo && worn(card, killer)) add(card, 'equippedKill', { zone: 'spelltraps', index: i, battled: at }, 'saw the monster it is equipped to destroy a monster by battle');
       });
     }
   }
@@ -509,7 +517,7 @@ export function findTriggers(before, after, { me, board }) {
     if (card && !card.set && !card.negated && mine(card)) add(card, 'battled', { zone: 'monsters', index: at.index }, 'attacked directly', (e) => !!e.orDirect);
     (now.st || []).forEach((slot, i) => {
       const eq = on(slot);
-      if (eq && !eq.set && !eq.negated && mine(eq) && eq.equippedTo && isIt(eq.equippedTo, finished.attackerId)) add(eq, 'equippedBattled', { zone: 'spelltraps', index: i }, 'saw the monster it is equipped to attack directly', (e) => !!e.orDirect);
+      if (eq && !eq.set && !eq.negated && mine(eq) && eq.equippedTo && worn(eq, finished.attackerId)) add(eq, 'equippedBattled', { zone: 'spelltraps', index: i }, 'saw the monster it is equipped to attack directly', (e) => !!e.orDirect);
     });
   }
   // Amazoness Heirloom: the monster this card is equipped to attacked a monster.
@@ -518,8 +526,8 @@ export function findTriggers(before, after, { me, board }) {
       const card = on(slot);
       if (!card || !card.exists || card.set || card.negated || !mine(card) || !card.equippedTo) return;
       // Light Laser, Ancient Gear Fist (eitherRole): also when the equipped monster was the one attacked.
-      const attacked = !isIt(card.equippedTo, finished.attackerId) && isIt(card.equippedTo, finished.targetId);
-      if (!attacked && !isIt(card.equippedTo, finished.attackerId)) return;
+      const attacked = !worn(card, finished.attackerId) && worn(card, finished.targetId);
+      if (!attacked && !worn(card, finished.attackerId)) return;
       const foeId = attacked ? finished.attackerId : finished.targetId, at = locate(after, foeId, board, other);
       if (at && at.zone !== 'monsters' && !attacked) add(card, 'equippedBattled', { zone: 'spelltraps', index: i }, 'saw the monster it is equipped to attack', (e) => !!e.orDirect); // Cyclone Blade
       if (at && at.zone === 'monsters') add(card, 'equippedBattled', { zone: 'spelltraps', index: i, battled: { side: at.side, zone: at.zone, index: at.index, id: foeId } }, `saw the monster it is equipped to ${attacked ? 'battle' : 'attack'} a monster`, (e) => !attacked || !!e.eitherRole);
