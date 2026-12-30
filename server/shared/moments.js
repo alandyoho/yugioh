@@ -563,6 +563,8 @@ const OTHERS = [
   // Bujin Arasuda.
   [/^a "([^"]+)" monster in your Graveyard or face-up on your side of the field is banished$/i, (m, x) => (x.f.left.some((y) => y.zone === 'banished' && y.side === 'mine' && (y.fromGrave || (lostMonster(y) && !y.field.c.set)) && matchesFilter(y.card, { named: m[1], kind: 'monster' })) ? true : null)],
   // Clay Charge; Koa'ki Meiru Shield; Gimmick Puppet Shadow Feeler.
+  // Gamushara: face-down ones too.
+  [/^a Defense Position monster you control is targeted for an attack$/i, (m, x) => { const a = x.f.declared; return a && !a.mine && a.target && (a.target.set || a.target.defensePosition) ? { side: 'mine', zone: 'monsters', index: a.targetIndex } : null; }],
   [/^an "([^"]+)" you control is targeted for an attack$/i, (m, x) => { const a = x.f.declared; return a && !a.mine && a.target && a.target.name === m[1] ? true : null; }],
   [/^your opponent's monster declares an attack if you have (\d+) or more "([^"]+)" in your Graveyard$/i, (m, x) => { const a = x.f.declared; return a && !a.mine && (x.f.now.mine.graveyard || []).filter((c) => c && c.name === m[2]).length >= Number(m[1]) ? true : null; }],
   [/^you take battle damage from an opponent's direct attack while this card is in your Graveyard$/i, (m, x) => { const a = x.f.finished; return a && !a.mine && a.direct && x.f.lp.mine < 0 ? true : null; }],

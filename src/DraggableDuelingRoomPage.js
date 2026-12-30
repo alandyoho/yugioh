@@ -3644,7 +3644,7 @@ class DraggableDuelingRoomPage extends Component {
             ;({ attackerBoard, defenderBoard } = boards)
             const now = pending && this.state[attackerBoard] && this.state[attackerBoard].m1[pending.attackerIndex]
             const attacker = now && now.card ? now.card : now
-            attackOver = !pending || !attacker || !attacker.exists || !isIt(attacker, pending.attackerUid ?? pending.attackerId) || !!attacker.set || !!attacker.defensePosition
+            attackOver = !pending || !attacker || !attacker.exists || !isIt(attacker, pending.attackerUid ?? pending.attackerId) || !canAttack(attacker)
             if (attackOver && aimsAtAttacker(option.entry)) {
                 // The attack is over before it resolved (Book of Moon turned the attacker face-down):
                 // a card that does something to "the attacking monster" does nothing.

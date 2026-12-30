@@ -29,7 +29,7 @@ const levelOf = (c) => (/xyz|link/i.test(`${(c && c.frameType) || ''} ${(c && c.
 // Another face-up monster of this group on that board, with a different name when asked for.
 const another = (board, card, part, differs = false) => monstersOf(board).some((c) => !c.set && !sameCopy(c, card) && has(c, part) && !(differs && c.name === card.name));
 
-const GHOSTRICK_FIELDS = ['Ghostrick Parade', 'Ghostrick Museum'];
+const GHOSTRICK_FIELDS = ['Ghostrick Parade', 'Ghostrick Museum', 'Ghostrick Mansion'];
 export const NO_TRAPS = /When this card is Normal Summoned(?: successfully[,:] no Trap Cards can be activated|, Trap Cards cannot be activated)/i;
 // The sentences each rule stands for.
 const COVERS = {
@@ -143,6 +143,7 @@ const COVERS = {
   'Des Kangaroo': [/^If the ATK of a monster that attacks this monster in Defense Position is lower than the DEF/i, /^\(Damage calculation is applied normally/i],
   'Harpie Lady 3': [/^An opponent's monster that battles this card cannot declare an attack during your opponent's next 2 turns/i],
   "Harpie's Pet Baby Dragon": [/^This card gains effects based on the number of "Harpie" monsters/i, /^● 1 or more: Your opponent cannot target "Harpie" monsters/i],
+  'Ghostrick Mansion': [/^Monsters cannot attack face-down Defense Position monsters, but can attack directly/i, /^All effect damage, and battle damage inflicted by monsters other than "Ghostrick" monsters, is halved/i],
   'Ghostrick Parade': [/^Monsters cannot attack face-down Defense Position monsters, but can attack directly/i, /^Your opponent takes no damage/i],
   'Ghostrick Museum': [/^Monsters you control, except "Ghostrick" monsters, cannot attack/i, /^Monsters cannot attack face-down Defense Position monsters, but can attack directly/i, /^At the end of the Damage Step, change any monster that inflicted battle damage/i],
   'Defender of the Ice Barrier': [/^While you control another face-up "Ice Barrier" monster, monsters your opponent controls cannot declare an attack/i],
