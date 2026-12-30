@@ -1,6 +1,6 @@
 // Round 53: protections that last a turn or two, cards that watch what's drawn or discarded, and
 // traps that look at a whole column or follow two monsters.
-import { pick, target, move, summon, lp, effect, spell, once, some } from './kit.js';
+import { pick, move, summon, lp, effect, spell, some } from './kit.js';
 
 const GY = 'graveyard', M = { kind: 'monster' }, UP = { kind: 'monster', faceUp: true }, CARD = { kind: 'card' };
 const mark = (p, set, say, more = {}) => ({ do: 'mark', ...(p === 'self' ? { self: true } : { pick: p }), set, say, ...more });
@@ -27,12 +27,12 @@ export default {
       choose(pick('hand', 'mine', { ...M, named: 'Ghostrick' }), 'Reveal 1 "Ghostrick" monster in your hand', { reveal: true }),
       mark('self', { vanishTurn: 'turn' }, "This turn, your \"Ghostrick\" cards and face-down monsters can't be targeted or destroyed by card effects", { ifDone: true })])]),
   'Cloak and Dagger': some(['Declare 1 Monster Card name', 'Declare 1 Monster Card name.'], [
-    effect('Declare 1 Monster Card name.', [{ do: 'declare', what: 'name', any: true }, { do: 'keepDeclared', what: 'name' }], { from: ['spelltraps'], limit: { per: 'duel', index: 0, hard: false }, whileUp: true })]),
+    spell('Declare 1 Monster Card name.', [{ do: 'declareAny', say: 'Declare 1 Monster Card name: if your opponent Summons it or flips it face-up, it is banished with this card' }], { whileUp: true })]),
   'Widespread Dud': some(['Select 2 face-up Attack Position monsters'], [
     spell('Select 2 face-up Attack Position monsters on the field.', [mark(pick('monsters', 'either', { ...UP, attackPosition: true }, { n: 2 }), { dudBy: 'self' }, 'Select 2 face-up Attack Position monsters: when one leaves the field, this card is destroyed, and the other with it')], { whileUp: true })]),
   'Blasting Fuse': some(["Activate only when all zones of this card's column", "When all zones of this card's column", 'Destroy all cards in this column'], [
     spell("Activate only when all zones of this card's column are occupied. Destroy all cards in this column.", [
-      move(pick(['monsters', 'spelltraps'], 'either', CARD, { all: true, ownColumn: true }), GY, { destroy: true })], { ownNeeds: { columnFull: true } })]),
+      move(pick(['monsters', 'spelltraps'], 'either', CARD, { all: true, ownColumn: true }), GY, { destroy: true, say: "Destroy all cards in this card's column" })], { ownNeeds: { columnFull: true } })]),
   'Armageddon Designator': some(['Banish 1 card from your hand; neither player can activate'], [
     spell('Banish 1 card from your hand; neither player can activate cards, or the effects of cards, with that name for the rest of this Duel.', [
       move(pick('hand', 'mine', CARD), 'banished'), mark('self', { doomedName: 'nameOfLast' }, "Neither player can use cards with that name for the rest of this Duel", { ifDone: true })])]),
