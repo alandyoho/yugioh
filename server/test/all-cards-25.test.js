@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { parseActions, candidates, withCount } from '../shared/card-actions.js';
+import { parseActions, candidates, withCount, boardNeedsProblem } from '../shared/card-actions.js';
 import { lockProblems } from '../shared/turn-locks.js';
 
 let id = 24950;
@@ -34,4 +34,13 @@ test('Mist Valley Windmaster: each hand down to 4', () => {
 test("Number C65: its controller's opponent's Effect Monsters, with Number 65 as a material", () => {
   const stopped = (xyzMaterials, user = 'kaiba') => lockProblems(room(board({ m: [card('Number C65: King Overfiend', { xyzMaterials })] }), board()), user, { kind: 'activate', card: card('Foe'), effect: { steps: [] }, zone: 'monsters' }).length > 0;
   assert.deepEqual([stopped([card('Number 65: Djinn Buster')]), stopped([card('Elf')]), stopped([card('Number 65: Djinn Buster')], 'yugi')], [true, false, false]);
+});
+test('The Immortal Bushi: no monsters, and only Warriors in the graveyard', () => {
+  const e = effectsOf(card('The Immortal Bushi')).find((x) => x.boardNeeds), warrior = card('W', { ...GONE, race: 'Warrior' }), fiend = card('F', { ...GONE, race: 'Fiend' });
+  const ok = (b) => !boardNeedsProblem(e, board(b), board(), card('The Immortal Bushi'));
+  assert.deepEqual([ok({ graveyard: [warrior] }), ok({ graveyard: [warrior, fiend] }), ok({ graveyard: [warrior], m: [card('On the field')] })], [true, false, false]);
+});
+test('Elemental HERO Chaos Neos: each number of heads has its own result', () => {
+  const e = effectsOf(card('Elemental HERO Chaos Neos')).filter((x) => x.steps.some((s) => s.do === 'coin'));
+  assert.deepEqual([e.length, e[0].steps.map((s) => s.ifRoll && s.ifRoll[0])], [1, [undefined, 3, 2, 1]]);
 });
