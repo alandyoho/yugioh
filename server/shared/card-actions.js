@@ -47,6 +47,7 @@
 //     Haunted): the server destroys the monster when the card leaves the field, and the other way
 //   banishOnLeave: the Special Summoned monster is banished when it leaves the field
 
+import { withPrompts } from './card-handlers/prompts.js';
 import { sameCopy, newUid, uidOf, copyKey, isIt, hasIt } from './copies.js';
 import { vacant } from './blocked-zones.js';
 import { modernWords } from './old-wordings.js';
@@ -2781,7 +2782,7 @@ function endDelayFromNote(e) {
 const usesDeclared = (st) => !!(st && st.ifLastIs && Object.values(st.ifLastIs).includes(DECLARED)) || !!(st && st.set && Object.values(st.set).includes('declared')) || !!(st && (st.do === 'keepDeclared' || st.do === 'theirStep')) || !!(st && st.pick && st.pick.filter && (st.pick.filter.race === DECLARED || st.pick.filter.attribute === DECLARED));
 const lonelyDeclare = (e) => e.steps.some((st) => st.do === 'declare') && !e.steps.some((st) => st.set && st.set.kindNow) && !e.steps.some(usesDeclared);
 export function parseActions(card) {
-  const read = parseActionsRead(card);
+  const read = withPrompts(card, parseActionsRead(card));
   const r = read.effects.some((e) => e.note && END_DELAY.test(String(e.note).trim())) ? { ...read, effects: read.effects.map(endDelayFromNote) } : read;
   if (r !== read) {
     const moved = new Set(read.effects.filter((e, i) => e.note && r.effects[i].note === null).map((e) => String(e.note).trim().replace(/\.$/, '')));

@@ -1,0 +1,39 @@
+// Effects the reader understands, but whose moment it doesn't: without a trigger the app only runs them when
+// the player taps the card, and never offers them. Name -> [the start of the effect's text, what to add].
+// The added fields are the triggers of triggers.js and the moments of moments.js (whenText).
+const END = { trigger: 'phase', phase: 'battleEnd' };
+const LOST = { left: { to: 'graveyard', from: ['field'], battle: true } };
+
+export const PROMPTS = {
+  'Red Dragon Archfiend': [/^After damage calculation, if this card attacks/, { trigger: 'battled', attacker: true, foeDefense: true }],
+  'Majestic Red Dragon': [/^After damage calculation, if this card attacks/, { trigger: 'battled', attacker: true, orDirect: true }],
+  'Amazoness Sage': [/^At the end of the Damage Step/, { trigger: 'battled', attacker: true, orDirect: true }],
+  'Chainsaw Insect': [/^At the end of the Damage Step/, { trigger: 'battled', orDirect: true }],
+  Submarineroid: [/^At the end of the Damage Step/, { trigger: 'battled', orDirect: true }],
+  'Evoltile Casinerio': [/^At the end of the Battle Phase/, { ...END, killed: true }],
+  'Ignoble Knight of High Laundsallyn': [/^At the end of the Battle Phase/, { ...END, killed: true }],
+  'Mirage Knight': [/^During the End Phase/, { trigger: 'phase', phase: 'end', battledThisTurn: true, noResponse: true }],
+  'Heraldic Beast Leo': [/^During the End Phase/, { trigger: 'phase', phase: 'end', selfNormal: true, noResponse: true }],
+  'Deep Diver': [/^At the end of the Battle Phase/, { ...END, ...LOST, from: ['graveyard'] }],
+  'Gusto Thunbolt': [/^At the end of the Battle Phase/, { ...END, ...LOST }],
+  Helpoemer: [/^At the end of your opponent's Battle Phase/, { ...END, turn: 'theirs', marked: 'killedBy' }],
+  'Drill Barnacle': [/^Each time this card inflicts/, { trigger: 'battleDamage', direct: true }],
+  'Rose Tentacles': [/^Each time this card destroys/, { trigger: 'battleKill', battledRace: 'Plant' }],
+  'Steelswarm Caucastag': [/^When this card is Tribute Summoned/, { trigger: 'summoned', how: 'tribute', tributedNamed: { named: 'Steelswarm', n: 2 } }],
+  'Cyclone Blade': [/^At the end of the Damage Step/, { trigger: 'equippedBattled', orDirect: true }],
+  Wattjustment: [/^Each time it inflicts/, { whenText: 'when the equipped monster inflicts battle damage to your opponent' }],
+  'Madolche Waltz': [/^Each time a "Madolche" monster/, { whenText: 'when a "Madolche" monster you control has battled' }],
+  'Coffin Seller': [/^Each time a monster is sent/, { whenText: "when a monster is sent to your opponent's Graveyard" }],
+  'Fire Princess': [/^Each time you gain LP/, { whenText: 'when you gain Life Points' }],
+  'Blood Mefist': [/^Each time your opponent Sets/, { whenText: 'when your opponent Sets a Spell or Trap Card' }],
+  'Gearfried the Swordmaster': [/^Each time an Equip Card is equipped/, { whenText: 'when an Equip Card is equipped to this card' }],
+};
+
+const done = new WeakMap();
+// parseActions' result with those fields added.
+export function withPrompts(card, read) {
+  const p = card && PROMPTS[card.name];
+  if (!p || !read || !read.effects) return read;
+  if (!done.has(read)) done.set(read, { ...read, effects: read.effects.map((e) => (!e.trigger && !e.whenText && p[0].test(e.text || '') ? { ...e, ...p[1] } : e)) });
+  return done.get(read);
+}

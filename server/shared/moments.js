@@ -499,6 +499,11 @@ const OTHERS = [
     const rows = [x.f.was.mine, x.f.was.theirs, x.f.now.mine, x.f.now.theirs].flatMap((b) => ((b && b.m1) || []).map(on));
     return rows.some((c) => c && c.watchedBy === key && c.watchedTurn === x.f.turn && hasIt([a.attackerId, a.targetId], c)) ? true : null;
   }],
+  // Fire Princess, Coffin Seller, Blood Mefist, Gearfried the Swordmaster (card-handlers/prompts.js).
+  [/^you gain Life Points$/i, (m, x) => (x.f.lp.mine > 0 ? true : null)],
+  [/^a monster is sent to your opponent's Graveyard$/i, (m, x) => (x.f.left.some((y) => y.side === 'theirs' && y.zone === 'graveyard' && isMonster(y.card) && !y.card.isToken) ? true : null)],
+  [/^your opponent Sets a Spell or Trap Card$/i, (m, x) => (setByThem(x.f.was, x.f.now) ? true : null)],
+  [/^an Equip Card is equipped to this card$/i, (m, x) => { const held = (b) => ['mine', 'theirs'].flatMap((s) => ((b[s] && b[s].st) || []).map(on)).filter((c) => c && !c.set && c.equippedTo && isIt(x.card, copyKey(c.equippedTo))); const old = held(x.f.was); return held(x.f.now).some((c) => !old.some((o) => sameCopy(o, c))) ? true : null; }],
   [/^your opponent gains Life Points$/i, (m, x) => (x.f.lp.theirs > 0 ? true : null)],
   [/^you take damage$/i, (m, x) => (x.f.lp.mine < 0 && (x.f.finished || x.f.duel.turnPlayer !== x.f.me) ? { damage: -x.f.lp.mine } : null)],
   // Jewels of the Valiant.
@@ -604,13 +609,15 @@ export function watcherOf(whenText) {
 export const knowsMoment = (effect) => !!(effect && effect.whenText && (watcherOf(effect.whenText) || HOLDS.some(([re]) => re.test(bare(effect.whenText)))));
 
 // Trojan Blast: a monster that was on your field is now on theirs.
+// The opponent has a newly Set Spell or Trap Card (Blood Mefist).
+const setByThem = (was, now) => { const old = ((was.theirs && was.theirs.st) || []).map(on); return ((now.theirs && now.theirs.st) || []).map(on).some((c) => c && c.set && !old.some((o) => o && sameCopy(o, c))); };
 const tookMine = (f) => { const old = monstersOf(f.was.mine); return monstersOf(f.now.theirs).some((y) => old.some((o) => sameCopy(o.c, y.c))); };
 export function findMoments(before, after, { me, board }) {
   [before, after] = byCopy(before, after);
   if (!before || !after || !before.duel || !after.duel || after.duel.result || !before[board] || !after[board]) return [];
   if ((before.duel.startedAt ?? null) !== (after.duel.startedAt ?? null)) return [];
   const f = factsOf(before, after, { me, board });
-  if (!f.summons.length && !f.turned.length && !f.left.length && !f.added.length && !f.declared && !f.finished && !f.ups.length && !f.drew && !f.lp.mine && !f.lp.theirs && !tookMine(f)) return [];
+  if (!f.summons.length && !f.turned.length && !f.left.length && !f.added.length && !f.declared && !f.finished && !f.ups.length && !f.drew && !f.lp.mine && !f.lp.theirs && !tookMine(f) && !setByThem(f.was, f.now)) return [];
   const found = [];
   const now = f.now.mine;
   const places = [];

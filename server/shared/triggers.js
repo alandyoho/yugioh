@@ -154,6 +154,8 @@ export function findTriggers(before, after, { me, board }) {
       if (effect.theirTurn && after.duel.turnPlayer === me) continue;
       // Gadjiltron Dragon: only if that monster was Tributed for it; Mystletainn: only from the hand.
       if (effect.tributedName && !(card.tributes || []).some((t) => t.name === effect.tributedName)) continue;
+      // Steelswarm Caucastag: two such monsters Tributed for it.
+      if (effect.tributedNamed && (card.tributes || []).filter((t) => String(t.name || '').includes(effect.tributedNamed.named)).length < effect.tributedNamed.n) continue;
       // Moisture Creature: at least so many monsters Tributed for it.
       if (effect.tributesMin && (card.tributes || []).length < effect.tributesMin) continue;
       // Mental Seeker: only when it was banished before.
@@ -485,7 +487,7 @@ export function findTriggers(before, after, { me, board }) {
       const foe = battled ? (battled.zone === 'monsters' ? on(((after[battled.side === 'mine' ? board : other] || {}).m1 || [])[battled.index]) : ((after[battled.side === 'mine' ? board : other] || {}).graveyard || [])[battled.index]) : null;
       const race = String((foe && foe.race) || '').toLowerCase();
       add(card, 'battled', { zone: at.zone, index: at.index, ...(battled ? { battled } : {}) }, 'battled',
-        (e) => (!e.attacked || id === finished.targetId) && (!e.attacker || id === finished.attackerId) && (!e.races || e.races.some((r) => r.toLowerCase() === race))
+        (e) => (!e.foeDefense || (id === finished.attackerId && !!(on(((before[other] || {}).m1 || [])[finished.targetIndex]) || {}).defensePosition)) && (!e.attacked || id === finished.targetId) && (!e.attacker || id === finished.attackerId) && (!e.races || e.races.some((r) => r.toLowerCase() === race))
           && (!e.defense || (at.zone === 'monsters' && !!card.defensePosition)) && (!e.foeEffect || (foe && /Effect/.test(foe.type || '')))
           && (!e.survived || (battled && battled.zone === 'monsters'))
           && (!e.lost || at.zone === 'graveyard') // Ally Salvo: destroyed by that battle
@@ -501,6 +503,15 @@ export function findTriggers(before, after, { me, board }) {
           && (!e.foeHigherAtk || (foe && Number(foe.atk) > Number(card.atk))));
     }
   }
+  // Amazoness Sage, Cyclone Blade: "if this card attacked", also when it attacked directly.
+  if (finished && finished.targetId == null) {
+    const at = locate(after, finished.attackerId, board, other), card = at && at.side === 'mine' && at.zone === 'monsters' ? on(now.m1[at.index]) : null;
+    if (card && !card.set && !card.negated && mine(card)) add(card, 'battled', { zone: 'monsters', index: at.index }, 'attacked directly', (e) => !!e.orDirect);
+    (now.st || []).forEach((slot, i) => {
+      const eq = on(slot);
+      if (eq && !eq.set && !eq.negated && mine(eq) && eq.equippedTo && isIt(eq.equippedTo, finished.attackerId)) add(eq, 'equippedBattled', { zone: 'spelltraps', index: i }, 'saw the monster it is equipped to attack directly', (e) => !!e.orDirect);
+    });
+  }
   // Amazoness Heirloom: the monster this card is equipped to attacked a monster.
   if (finished && finished.targetId != null) {
     (now.st || []).forEach((slot, i) => {
@@ -510,6 +521,7 @@ export function findTriggers(before, after, { me, board }) {
       const attacked = !isIt(card.equippedTo, finished.attackerId) && isIt(card.equippedTo, finished.targetId);
       if (!attacked && !isIt(card.equippedTo, finished.attackerId)) return;
       const foeId = attacked ? finished.attackerId : finished.targetId, at = locate(after, foeId, board, other);
+      if (at && at.zone !== 'monsters' && !attacked) add(card, 'equippedBattled', { zone: 'spelltraps', index: i }, 'saw the monster it is equipped to attack', (e) => !!e.orDirect); // Cyclone Blade
       if (at && at.zone === 'monsters') add(card, 'equippedBattled', { zone: 'spelltraps', index: i, battled: { side: at.side, zone: at.zone, index: at.index, id: foeId } }, `saw the monster it is equipped to ${attacked ? 'battle' : 'attack'} a monster`, (e) => !attacked || !!e.eitherRole);
     });
   }
