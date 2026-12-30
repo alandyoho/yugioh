@@ -63,6 +63,8 @@ export const nextSpiritMessage = (board) => SPIRIT_MESSAGES.find((n) => !((board
 const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'Left Arm of the Forbidden One', 'Right Leg of the Forbidden One', 'Left Leg of the Forbidden One'];
 // The sentences each of these cards' rules stand for.
 const COVERS = {
+  'Spider Web': [/^If a monster declares an attack, it is changed to Defense Position/i, /^It cannot change its battle position until the End Phase of its controller's next turn/i],
+  'Judgment of the Desert': [/^The Battle Positions of face-up monsters that are flipped face-up/i],
   'Mucus Yolk': [/^Each time this card inflicts Battle Damage to your opponent's Life Points/i, /^The ATK increase lasts as long as/i],
   'Hyper Psychic Blaster': [/^At the end of the Damage Step, if this card attacked a Defense Position monster/i],
   'Iron Chain Snake': [/^When it is destroyed by battle and sent to the Graveyard, its controller sends/i],
@@ -499,6 +501,11 @@ function simpleAfterBattle(previous, next, battle, say) {
     }
     const n = Number(foe.c.baseAtk ?? foe.c.atk) || 0;
     if (name === 'Shinato, King of a Higher Plane' && (foe.c.set || foe.c.defensePosition) && n > 0) { out = damage(out, two.board, n); say(`${name}: ${userOf(out, two.board)} takes ${n} damage.`); }
+  }
+  // Spider Web: the attacker is changed to Defense Position, and stays there until its controller's next turn ends.
+  if (upNamed(previous, 'Spider Web').length && upNamed(out, 'Spider Web').length) {
+    const x = at(out, a);
+    if (x && !x.c.defensePosition) { out = setSlot(out, x.board, 'm1', x.index, { ...x.c, defensePosition: true, webTurn: turn + 2 }); say(`Spider Web: ${x.c.name} was changed to Defense Position.`); }
   }
   // Full-Force Strike, Bull Blader, Kaminote Blow: the monster it battled is destroyed if it survived.
   const FIGHTERS = ['Chu-Ske the Mouse Fighter', 'Monk Fighter', 'Master Monk'];
@@ -1137,6 +1144,15 @@ function applyShared(previous, room, { starts, say }) {
     // Thunder Nyan Nyan: destroyed beside a monster of another Attribute.
     const non = x.row === 'm1' && text.match(NON_ATTRIBUTE);
     if (non && fieldOf(out, x.board).some((y) => y.row === 'm1' && !y.c.set && y.c.attribute !== non[1])) { out = toGrave(out, x, { destroyed: true }); say(`${x.c.name} was destroyed: there is a non-${non[1]} monster on its side.`); continue; }
+  }
+  // Judgment of the Desert: monsters flipped face-up while it's active keep their battle position. Spider Web's
+  // hold ends with the web too.
+  const desert = upNamed(out, 'Judgment of the Desert').some((x) => !x.c.negated) && upNamed(previous, 'Judgment of the Desert').length > 0, web = upNamed(out, 'Spider Web').length > 0;
+  for (const x of BOARDS.flatMap((b) => fieldOf(out, b))) {
+    if (x.row !== 'm1') continue;
+    if (x.c.webTurn != null && (!web || turn > x.c.webTurn)) { const { webTurn, ...rest } = x.c; out = setSlot(out, x.board, 'm1', x.index, rest); continue; }
+    if (x.c.noPosition === 'desert' && (!desert || x.c.set)) { const { noPosition, ...rest } = x.c; out = setSlot(out, x.board, 'm1', x.index, rest); continue; }
+    if (desert && !x.c.set && !x.c.noPosition && BOARDS.some((b) => fieldOf(previous, b).some((y) => y.row === 'm1' && y.c.set && sameCopy(y.c, x.c)))) out = setSlot(out, x.board, 'm1', x.index, { ...x.c, noPosition: 'desert' });
   }
   // Dragunity Partisan: the monster wearing it is a Tuner, for as long as it does.
   for (const x of BOARDS.flatMap((b) => fieldOf(out, b))) {

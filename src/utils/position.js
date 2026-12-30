@@ -58,6 +58,7 @@ export function positionProblems(card, index, duel, me, boards = []) {
     // Reptilianne Medusa, Ghostrick Yuki-onna: "it cannot change its battle position", while it stays on the field.
     // Ironhammer the Giant.
     if (!card.set && !card.negated && /While this card is face-up on the field, it cannot change its battle position/i.test(card.desc || "")) problems.push("It can't change its battle position while it's face-up.")
+    if (card.webTurn && duel.turn <= card.webTurn) problems.push("Spider Web stops it changing its battle position until the End Phase of its controller's next turn.")
     if (card.noPosition) problems.push("A card effect stops it changing its battle position.")
     if (card.positionTurn === duel.turn) problems.push("Its position was already changed this turn.")
     if (card.positionLockUntil && duel.turn <= card.positionLockUntil) problems.push("Its battle position can't be changed until the End Phase of your next turn.")

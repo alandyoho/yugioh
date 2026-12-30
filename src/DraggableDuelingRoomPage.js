@@ -902,7 +902,7 @@ class DraggableDuelingRoomPage extends Component {
                 // Cold Wave: neither player can play or Set Spells or Traps, this turn and the next.
                 if (step.do === "lockBoth") {
                     const duelNow = this.state.duel
-                    if (duelNow) await this.updateDuel({ "duel.locks": [...(duelNow.locks || []).filter(l => l && l.turn >= duelNow.turn), ...step.turns.map(n => ({ by: me, both: true, turn: duelNow.turn + n, kind: step.kind, source: card.name }))] })
+                    if (duelNow) await this.updateDuel({ "duel.locks": [...(duelNow.locks || []).filter(l => l && l.turn >= duelNow.turn), ...step.turns.map(n => ({ by: me, both: true, turn: duelNow.turn + n, kind: step.kind, source: card.name, ...(step.extra || {}) }))] })
                     done.push(describeStep(step))
                     continue
                 }

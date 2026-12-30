@@ -70,7 +70,7 @@ export const STEPS = {
     set: 'number', levelOfLast: 'boolean', of: 'object', ofWords: 'string', by: 'number', perPicked: 'boolean',
     untilEndPhase: 'boolean', choose: 'number', perMoved: 'boolean', until: 'string', combine: 'string', byLevelOfLast: 'number', byHand: 'boolean', sumOthers: 'boolean', paid: 'boolean', perPaid: 'number',
   },
-  lockBoth: { turns: 'array' },
+  lockBoth: { turns: 'array', extra: 'object' },
   lockOpponent: { when: 'string', level: 'number' },
   lockSelf: {},
   look: { setCards: 'boolean', setMonsters: 'boolean' },
