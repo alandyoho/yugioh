@@ -40,6 +40,7 @@ import { djinnsIn, ritualWith } from "../server/shared/ritual-grants"
 import { redirectWrite, fieldChoices, findResponses, applyResponse, applyModifiers, aimsAtAttacker, aimOf, battleModWrite } from "../server/shared/attack-responses"
 import ChoiceDialog from "./DuelingRoomPageComponents/ChoiceDialog"
 import CardReveal from "./DuelingRoomPageComponents/CardReveal"
+import SearchedCards from "./DuelingRoomPageComponents/SearchedCards"
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boostTargets, canBoost, battleStats } from "../server/shared/stats"
 import { findBattleTricks, useBattleTrick, damageStepOptions, battleEffectUsedWrite } from "../server/shared/battle-tricks"
@@ -2831,7 +2832,7 @@ class DraggableDuelingRoomPage extends Component {
         const board = () => this.state[thisBoard]
         const clean = c => ({ ...c, exists: false, set: false, defensePosition: false, highlighted: false })
         const finish = (fields, what) => this.updateDuel({ ...fields, "duel.drawnTurn": duel.turn, "duel.event": { by: this.props.user.username, kind: "effect", name: card.name, steps: [`${what} instead of the normal draw`] } })
-        const toHand = (c, what) => finish({ [`${thisBoard}.hand`]: [...(board().hand || []), clean(c)] }, what)
+        const toHand = (c, what, mark = {}) => finish({ [`${thisBoard}.hand`]: [...(board().hand || []), { ...clean(c), ...mark }] }, what)
         if (kind === "back" || kind === "fetch") {
             const gy = board().graveyard || [], got = gy[choice.index]
             await finish({ [`${thisBoard}.graveyard`]: gy.filter((_, i) => i !== choice.index), [`${thisBoard}.hand`]: [...(board().hand || []), clean(got)] }, `Add ${got.name} from the graveyard to the hand`)
@@ -2869,7 +2870,7 @@ class DraggableDuelingRoomPage extends Component {
             chosen.push(left[i])
         }
         const got = await take(chosen[Math.floor(Math.random() * chosen.length)])
-        await toHand(got, `Add ${got.name} from the Deck to the hand`)
+        await toHand(got, `Add 1 "${choice.named}" card from the Deck to the hand`, { addedFrom: { zone: "deck", turn: duel.turn, shown: true } })
         await this.deckOp("shuffle")
         return true
     }
@@ -3018,6 +3019,12 @@ class DraggableDuelingRoomPage extends Component {
             // Not one from before this screen opened.
             if (!first || Date.now() - reveal.at < 60000) this.setState({ reveal })
         } else if (this.revealSeen === undefined) this.revealSeen = (reveal && reveal.at) || null
+        // Cards your opponent added from their Deck with an effect that said which ones it could be.
+        // Several in a row share one window.
+        const added = (Array.isArray(duel.shown) ? duel.shown : []).filter(c => c && c.by !== me)
+        const news = added.filter(c => c.at > (this.shownSeen === undefined ? Date.now() - 60000 : this.shownSeen))
+        this.shownSeen = Math.max(this.shownSeen || 0, ...added.map(c => c.at))
+        if (news.length) this.setState(st => ({ searched: { by: news[0].by, cards: [...((st.searched && st.searched.cards) || []), ...news] } }))
         const p = duel.pendingActivation
         if (!p || !p.resolving || duel.result) return
         const link = [...(p.chain || []), p].find(l => l.at === p.resolving)
@@ -3346,7 +3353,7 @@ class DraggableDuelingRoomPage extends Component {
         const d = (s.duel && !s.duel.result && s.duel) || {}
         return !!((d.pendingActivation && d.pendingActivation.by !== me) || (d.pendingSummon && d.pendingSummon.by !== me)
             || (!exceptAttack && d.pendingAttack && ((d.pendingAttack.by !== me && d.pendingAttack.status !== "replay") || d.pendingAttack.status === "damageStep"))
-            || s.reveal || s.actionPick || s.namePick || s.equipPick || s.boostPick || s.examinePopupVisible || s.mainDeckPopupVisible || s.graveyardPopupVisible
+            || s.reveal || s.searched || s.actionPick || s.namePick || s.equipPick || s.boostPick || s.examinePopupVisible || s.mainDeckPopupVisible || s.graveyardPopupVisible
             || s.banishedZonePopupVisible || s.extraDeckPopupVisible)
     }
     componentDidUpdate(prevProps, prevState) {
@@ -3383,7 +3390,7 @@ class DraggableDuelingRoomPage extends Component {
         this.windowUp = null
         this.windowWas = null
         this.windowFreeAt = 0
-        this.setState(st => ({ responseKey: (st.responseKey || 0) + 1, examinePopupVisible: false, reveal: null }))
+        this.setState(st => ({ responseKey: (st.responseKey || 0) + 1, examinePopupVisible: false, reveal: null, searched: null }))
     }
     frontWindow = () => {
         const now = Date.now()
@@ -3403,6 +3410,7 @@ class DraggableDuelingRoomPage extends Component {
             this.windowTimer = setTimeout(() => this.forceUpdate(), 700)
         }
         if (this.windowUp === "reveal" && !this.state.reveal) this.windowUp = null
+        if (this.windowUp === "searched" && !this.state.searched) this.windowUp = null
         if (this.windowUp === "response" && !this.responseWanted()) this.windowUp = null
         if (this.windowWas && !this.windowUp) {
             this.windowWas = null
@@ -3412,6 +3420,7 @@ class DraggableDuelingRoomPage extends Component {
         }
         if (!this.windowUp && now >= (this.windowFreeAt || 0)) {
             if (this.state.reveal) this.windowUp = "reveal"
+            else if (this.state.searched) this.windowUp = "searched"
             else if (this.responseWanted()) this.windowUp = "response"
         }
         if (this.windowUp) this.windowWas = this.windowUp
@@ -5808,6 +5817,7 @@ class DraggableDuelingRoomPage extends Component {
                     })()}
                     <ChoiceDialog pick={this.state.choicePick} onAnswer={this.endChoice} />
                     <CardReveal reveal={front === "reveal" ? this.state.reveal : null} card={this.state.reveal ? this.cardById(this.state.reveal.id) : null} onClose={() => this.setState({ reveal: null })} />
+                    <SearchedCards searched={front === "searched" ? this.state.searched : null} cardById={this.cardById} onClose={() => this.setState({ searched: null })} />
                     {!this.state.promptsQueued && front === "response" && (() => {
                         const pending = this.state.duel && !this.state.duel.result && this.state.duel.pendingSummon
                         if (!pending) return null
