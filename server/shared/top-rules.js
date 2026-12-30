@@ -63,6 +63,8 @@ export const nextSpiritMessage = (board) => SPIRIT_MESSAGES.find((n) => !((board
 const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'Left Arm of the Forbidden One', 'Right Leg of the Forbidden One', 'Left Leg of the Forbidden One'];
 // The sentences each of these cards' rules stand for.
 const COVERS = {
+  'Alien Hypno': [/^During each of your End Phases, remove 1 A-Counter/i, /^If all A-Counters are removed from one of these monsters/i],
+  'Number 102: Star Seraph Sentry': [/^If you do, any battle damage you take this turn is halved/i],
   'Magicalized Duston Mop': [/^The equipped monster cannot be Tributed, or be used as/i],
   'Mine Mole': [/^If this card is removed from the field by your opponent's card effect, remove this card from play/i],
   Kickfire: [/^Once per turn, when a face-up FIRE monster/i],
@@ -584,6 +586,16 @@ function simpleAfterBattle(previous, next, battle, say) {
     const k = inGrave(out[home]), gone = out[home].graveyard[k];
     out = { ...out, [home]: { ...out[home], graveyard: out[home].graveyard.filter((_, i) => i !== k), returning: [...(out[home].returning || []), { pile: /Fusion|Synchro|XYZ/i.test(gone.type || '') ? 'extraDeck' : 'mainDeck', card: gone }] } };
     say(`Grave Protector: ${gone.name} was shuffled into the Deck.`);
+  }
+  // Ritual of Destruction: what a Ritual Monster of its player destroyed by battle this turn goes on top of the Deck.
+  if (t.id != null) for (const [one, foe] of [[a, t], [t, a]]) {
+    const was = at(previous, one), by = at(previous, foe);
+    if (!was || !by || was.c.isToken || at(out, one) || !/ritual/i.test(`${by.c.frameType || ''} ${by.c.type || ''}`) || !(previous.duel.locks || []).some((l) => l && l.kind === 'ritualToDeck' && l.turn === turn && l.by === userOf(out, by.board))) continue;
+    const home = BOARDS.find((b) => (out[b].graveyard || []).some((c) => c && sameCopy(c, was.c)));
+    if (!home) continue;
+    const k = out[home].graveyard.findLastIndex((c) => c && sameCopy(c, was.c)), gone = out[home].graveyard[k];
+    out = { ...out, [home]: { ...out[home], graveyard: out[home].graveyard.filter((_, i) => i !== k), returning: [...(out[home].returning || []), { pile: /Fusion|Synchro|XYZ/i.test(gone.type || '') ? 'extraDeck' : 'mainDeck', top: true, card: gone }] } };
+    say(`Ritual of Destruction: ${gone.name} was returned to the top of the Deck.`);
   }
   // Constellar Meteor: the opponent's monster that battled a "Constellar" monster and survived.
   for (const l of (previous.duel.locks || []).filter((x) => x && x.kind === 'constellarMeteor' && x.turn === previous.duel.turn)) for (const [one, foe] of [[a, t], [t, a]]) {
@@ -1185,6 +1197,25 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
       out = { ...out, [board]: { ...out[board], hand: out[board].hand.filter((x) => x !== c) } };
       out = { ...out, [home]: { ...out[home], graveyard: [...(out[home].graveyard || []), off(rest)] } };
       say(`Graverobber: ${c.name} went back to ${userOf(out, home)}'s graveyard.`);
+    }
+  }
+  // Spellbreaker of the Ice Barrier: Spells are locked only while it stays face-up.
+  if ((out.duel.locks || []).some((l) => l && l.source === 'Spellbreaker of the Ice Barrier') && !upNamed(out, 'Spellbreaker of the Ice Barrier').length) out = { ...out, duel: { ...out.duel, locks: out.duel.locks.filter((l) => !(l && l.source === 'Spellbreaker of the Ice Barrier')) } };
+  // Star Seraph Sentry: all its materials were detached to save it, so its player takes half battle damage this turn.
+  for (const x of upNamed(out, 'Number 102: Star Seraph Sentry')) {
+    const old = upNamed(previous, x.c.name).find((y) => sameCopy(y.c, x.c)), n = ((old && old.c.xyzMaterials) || []).length;
+    if (!n || (x.c.xyzMaterials || []).length || !(n > 1 || battle || writerBoard === other(x.board))) continue;
+    out = { ...out, duel: { ...out.duel, locks: [...(out.duel.locks || []), { by: userOf(out, other(x.board)), turn, kind: 'halfBattle', source: x.c.name }] } };
+    say(`${x.c.name}: ${userOf(out, x.board)} takes half battle damage this turn.`);
+  }
+  // Alien Hypno: in its player's End Phase, 1 A-Counter comes off each monster it took; with none left, it's destroyed.
+  if (duel.phase === 'end' && was.phase !== 'end') for (const h of upNamed(out, 'Alien Hypno')) {
+    if (duel.turnPlayer !== userOf(out, h.board)) continue;
+    for (const x of fieldOf(out, h.board)) {
+      if (x.row !== 'm1' || x.c.controlWhile == null || !isIt(h.c, x.c.controlWhile) || !(Number(x.c.counters) > 0)) continue;
+      const left = Number(x.c.counters) - 1;
+      out = left ? setSlot(out, x.board, 'm1', x.index, { ...x.c, counters: left }) : toGrave(out, x, { destroyed: true });
+      say(left ? `Alien Hypno: 1 A-Counter was removed from ${x.c.name}.` : `${x.c.name} lost its last A-Counter and was destroyed (Alien Hypno).`);
     }
   }
   // Magicalized Duston Mop: the monster wearing it can't be Tributed or used as a material.

@@ -314,6 +314,7 @@ export function simpleAttackProblems(attacker, { mine, theirs, target, attackerI
   if (!attacker) return out;
   const now = (duel && duel.turn) ?? turn;
   if (up(attacker) && attacker.race !== 'Psychic' && (Number(attacker.atk) || 0) <= 2000 && [...monstersOf(mine), ...monstersOf(theirs)].some((c) => up(c) && c.name === 'Mind Protector')) out.push('Mind Protector: monsters with 2000 or less ATK can\'t attack, except Psychic monsters.');
+  for (const e of upOf(mine)) if (e.name === 'Train Connection' && e.equippedTo && !e.negated && !sameCopy(e.equippedTo, attacker)) out.push(`Train Connection: only the monster it's equipped to can attack.`);
   if (up(attacker) && attacker.name === 'Reverse Buster' && !(target && target.set)) out.push('Reverse Buster can only attack face-down Defense Position monsters.');
   if (up(attacker) && attacker.name === 'Gagaga Caesar' && !monstersOf(mine).some((c) => !c.set && !sameCopy(c, attacker) && has(c, 'Gagaga'))) out.push('Gagaga Caesar can\'t attack unless you control another face-up "Gagaga" monster.');
   if (up(attacker) && attacker.name === 'Mecha Phantom Beast Sabre Hawk' && ((mine && mine.graveyard) || []).some((c) => c && isMonster(c) && !has(c, 'Mecha Phantom Beast'))) out.push('Mecha Phantom Beast Sabre Hawk can\'t attack while a monster that isn\'t a "Mecha Phantom Beast" is in your graveyard.');

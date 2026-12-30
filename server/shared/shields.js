@@ -42,6 +42,8 @@ const effect = (x) => x.cause === 'effect';
 const both = () => true;
 // On the card itself.
 const SELF = {
+  // Equipped with a "Number" card.
+  'Number 43: Manipulator of Souls': (c, x) => [x.own, x.other].some((b) => ((b && b.st) || []).some((z) => { const e = (z && z.card) || z; return e && e.exists && !e.set && e.equippedTo && sameCopy(e.equippedTo, c) && String(e.name).includes('Number'); })),
   'X-Saber Souza': (c, x) => effect(x) && !!x.turn && c.trapproofTurn === x.turn && isSpellTrap(x.by) && /Trap/.test(x.by.type),
   'The Fabled Kudabbi': (c, x) => !((x.own && x.own.hand) || []).filter(Boolean).length,
   'Infernity Guardian': (c, x) => !((x.own && x.own.hand) || []).filter(Boolean).length,
@@ -308,6 +310,7 @@ const COVERS = {
   "Koa'ki Meiru Ghoulungulate": [/^If a "Koa'ki Meiru" monster you control would be destroyed/i],
   'Desert Protector': [/^If an Insect-Type monster you control would be destroyed/i],
   'Realm of Light': [/^If this card would be destroyed by a card effect, remove 2 Shine Counters from this card instead/i],
+  'Number 43: Manipulator of Souls': [/^While equipped with a "Number" card, this card cannot be destroyed/i],
   'Lightsworn Sanctuary': [/^If a "Lightsworn" card(?:\(s\))? you control would be destroyed by a card effect, you can remove 2 Shine Counters/i],
   'Vylon Tetra': [/^If the equipped monster would be destroyed, you can destroy this Equip Card instead/i],
   'The Fabled Kudabbi': [/^This card gains the following effect based on the number/i, /^(?:● )?0: Cannot be destroyed by battle or card effects/i],

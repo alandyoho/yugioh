@@ -423,6 +423,8 @@ export function matchesFilter(card, filter = {}) {
   if (filter.destroyedNow && !(card.destroyedTurn && (filter.destroyedNow === true || card.destroyedTurn === true || card.destroyedTurn === filter.destroyedNow))) return false;
   if (filter.killedNow && !(card.killedBy && (filter.killedNow === true || card.killedBy.turn === filter.killedNow))) return false;
   // Supernatural Regeneration; Fairy Guardian: sent to the graveyard this turn (card.left), by the opponent.
+  if (filter.bannedNow && !(card.left && card.left.to === 'banished' && card.left.turn === filter.bannedNow)) return false;
+  if (filter.notDefenseUp && card.defensePosition && !card.set) return false;
   if (filter.leftNow && !(card.left && card.left.to === 'graveyard' && card.left.turn === filter.leftNow)) return false;
   if (filter.leftByFoe && !(card.left && card.left.to === 'graveyard' && card.left.turn === filter.leftByFoe && card.left.by && card.user && card.left.by !== card.user)) return false;
   if (filter.uidsIn && !filter.uidsIn.some((c) => sameCopy(c, card))) return false;
@@ -1891,8 +1893,9 @@ export function ownNeedsProblem(effect, mine, card, duel, theirs = null) {
   // Genex Ally Triarm: the Attribute of a non-Tuner it was Synchro Summoned with (one not recorded is up to the players).
   if (n.madeOf && !((card && card.materialsUsed) || []).some((m) => m && !m.tuner && (m.attribute == null || m.attribute === n.madeOf))) return `${card ? card.name : 'This card'} must have been Synchro Summoned with a ${n.madeOf} non-Tuner monster.`;
   // Trial of the Princesses: what the monster it's equipped to destroyed this turn.
-  if (n.hostNamed || n.hostKilled) {
+  if (n.hostNamed || n.hostKilled || n.hostAttacked) {
     const to = card && card.equippedTo, host = to && [mine, theirs].flatMap((b) => ((b && b.m1) || []).map(cardIn)).find((c) => exists(c) && sameCopy(c, to));
+    if (n.hostAttacked && !(host && duel && host.attackedTurn === duel.turn)) return `The monster equipped with ${card ? card.name : 'this card'} hasn't attacked this turn.`;
     if (n.hostNamed && !(host && host.name === n.hostNamed)) return `${card ? card.name : 'This card'} must be equipped to "${n.hostNamed}".`;
     if (n.hostKilled && !(host && [mine, theirs].some((b) => ((b && b.graveyard) || []).some((c) => c && c.killedBy && c.killedBy.turn === (duel && duel.turn) && sameCopy(c.killedBy, host) && (Number(c.level) || 0) >= n.hostKilled && !/xyz/i.test(c.type || ''))))) return `The equipped monster must have destroyed a Level ${n.hostKilled} or higher monster by battle this turn.`;
   }
@@ -4869,7 +4872,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       // From the GY or banished cards (Sea Lancer): to your Spell & Trap Zone, equipped to this card.
       const zone = [1, 2, 3, 4, 5].find((i) => vacant(boards.mine.st[i]));
       if (!zone) { stay(); continue; }
-      boards.mine.st[zone] = { ...leaving(card), exists: true, set: false, defensePosition: false, equipMonster: true, user: card.user || (side === 'mine' ? me : opponent),
+      boards.mine.st[zone] = { ...leaving(card), exists: true, set: false, defensePosition: false, ...(/Spell|Trap/.test(card.type || '') ? {} : { equipMonster: true }), user: card.user || (side === 'mine' ? me : opponent),
         equippedTo: { ...(boardNames ? { board: boardNames.mine } : {}), ...(step.host || { index: self.index, id: self.id, ...uidOf(self.uid ? self : self.card) }) } };
       result.moved++;
       continue;
@@ -5118,7 +5121,7 @@ const countMoved = (picks, filter) => picks.filter((p) => p && p.card && matches
 const saidOf = (declared, k) => (declared && typeof declared === 'object' ? declared[k] : declared);
 export const declaredFilter = (filter, declared) => (filter && Object.values(filter).includes(DECLARED) ? Object.fromEntries(Object.entries(filter).map(([k, v]) => [k, v === DECLARED ? saidOf(declared, k) || '(none declared)' : v])) : filter);
 export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = null, { theirs = null, self = null, turn = null, myTurn = true } = {}) {
-  if (turn != null) for (const k of ['leftNow', 'leftByFoe']) for (const at of ['pick', 'per']) if (step && step[at] && step[at].filter && step[at].filter[k] === true) step = { ...step, [at]: { ...step[at], filter: { ...step[at].filter, [k]: turn } } };
+  if (turn != null) for (const k of ['leftNow', 'leftByFoe', 'bannedNow']) for (const at of ['pick', 'per']) if (step && step[at] && step[at].filter && step[at].filter[k] === true) step = { ...step, [at]: { ...step[at], filter: { ...step[at].filter, [k]: turn } } };
   // Box of Friends: "your next End Phase", from the opponent's turn, is the very next turn's.
   // Jinzo - Returner: "during your End Phase": this turn's, or the next turn's when it isn't yours.
   if (step && step.endPhaseTurn === 'yours') step = { ...step, endPhaseTurn: myTurn ? undefined : 'next' };
