@@ -991,6 +991,24 @@ export function applyTrapMonsterRule(next) {
   return out;
 }
 
+// A Fusion, Synchro or Xyz Monster can't be in the hand: an effect that would return it there
+// (Compulsory Evacuation Device) sends it to its owner's Extra Deck.
+const EXTRA_DECK = (c) => !!c && (c.frameType ? /^(?:fusion|synchro|xyz|link)/.test(c.frameType) : /\b(?:Fusion|Synchro|XYZ|Link) /i.test(c.type || ''));
+export function applyExtraDeckReturns(next) {
+  if (!next || !next.duel) return next;
+  let out = next;
+  const lines = [];
+  for (const [board, name] of [['hostBoard', next.host], ['guestBoard', next.opponent]]) {
+    const b = out[board], back = ((b && b.hand) || []).filter(EXTRA_DECK);
+    if (!back.length) continue;
+    out = { ...out, [board]: { ...b, hand: b.hand.filter((c) => !EXTRA_DECK(c)), returning: [...(b.returning || []), ...back.map((card) => ({ pile: 'extraDeck', card: { ...card, exists: false, set: false } }))] } };
+    lines.push(`${back.map((c) => c.name).join(' and ')} returned to ${name}'s Extra Deck.`);
+  }
+  if (!lines.length) return next;
+  const at = Date.now();
+  return { ...out, duel: { ...out.duel, log: [...(out.duel.log || []), ...lines.map((text) => ({ at, text }))].slice(-200) } };
+}
+
 export function applyRoomRules(before, written, options) {
   // Every card has its uid before any rule looks: a rule compares the two rooms copy by copy.
   const previous = stampRoom(before);
@@ -999,5 +1017,5 @@ export function applyRoomRules(before, written, options) {
   const writer = (options && options.writer) || null;
   const linked = applyTopEvents(previous, applyTrapMonsterRule(applyToTheirDeck(previous, applyChainRelease(applyClearWater(applyDefenseSelfDestroy(applyDefenseDestroysBoth(applyBondRule(previous, trusted ? next : dropServerFields(previous, dropClientReturning(previous, next), (options && options.writer) || null)))))))), writer);
   const settled = applySoftLimitReset(previous, applyMissedTimingNotes(previous, applySummonMoment(previous, applyNoDamage(previous, applyTurnRecord(previous, applyGraveStamps(previous, (options && options.writer) || null, applyFieldRules(previous, applyActivationWindow(previous, applySummonWindow(previous, applyNegationRule(applyEndPhaseRule(previous, applyDuelRules(previous, applyUpkeepRule(previous, applyCreatureSwap(previous, applyChainRule(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyCountdowns(previous, applyControlEquips(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, applyBattleSubstitutes(previous, applyComeBackRule(previous, applyStandbyRule(previous, applyDependsRule(previous, applyOwnerPiles(previous, applyLaterRule(previous, linked)))))))))))))))))), options)))))))), (options && options.writer) || null))));
-  return stampStays(previous, stampRoom(applyBlockedZones(previous, applyDeclaredRule(applyLeftStamps(previous, writer, applyTopRules(previous, settled, writer))))));
+  return stampStays(previous, stampRoom(applyBlockedZones(previous, applyDeclaredRule(applyLeftStamps(previous, writer, applyExtraDeckReturns(applyTopRules(previous, settled, writer)))))));
 }

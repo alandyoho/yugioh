@@ -249,7 +249,7 @@ export function chainPayable(effect, { mine, theirs, self }) {
   return !target || candidates({ mine, theirs, step: target, self, source: self.card }).some((o) => !sameCopy(o.card, self.card));
 }
 const chainSelf = (card, index) => ({ side: 'mine', zone: 'spelltraps', index, id: card.id, card });
-const canChain = (card, index, board, room, pending) => {
+export const canChain = (card, index, board, room, pending) => {
   const effects = chainEffects(card), theirs = room && room[pending.board];
   return theirs ? effects.some((e) => chainPayable(e, { mine: board, theirs, self: chainSelf(card, index) })) : effects.length > 0;
 };
@@ -264,7 +264,7 @@ export function chainEffects(card) {
   if (CONDITION.test(String(card.desc || '').trim().replace(...CHAIN_SENTENCES[0]))) return [];
   // Not the cards with handlers of their own (the Virus cards, Creature Swap): they ask for
   // responses themselves.
-  return effectsUsableFrom(card, 'spelltraps').filter((e) => !e.trigger && e.steps.length && chainCosts(e) && !(chainCosts(e).length && unanswerable(card)) && !e.steps.some((st) => ['special', 'handTrap', 'swap'].includes(st.do)));
+  return effectsUsableFrom(card, 'spelltraps').filter((e) => !e.trigger && e.steps.length && chainCosts(e) && !e.steps.some((st) => ['special', 'handTrap', 'swap'].includes(st.do)));
 }
 
 // "Plant monster", "\"Lightsworn\" monster" (for descriptions).
@@ -330,7 +330,8 @@ function costsPayable(board, entry, card, pending) {
 // and cards used from the hand (from: 'hand'; index is in the hand).
 export function findActivationResponses({ board, duel, pending, room }) {
   const out = [];
-  if (!board || !pending) return out;
+  // Super Polymerization in a Chain: nothing answers it.
+  if (!board || !pending || pending.sealed) return out;
   // Uria: "Neither player can activate Spell/Trap Cards in response": only monsters answer (pending.monstersOnly).
   if (pending.monstersOnly) return findActivationResponses({ board: { ...board, st: [], hand: (board.hand || []).map((c) => (c && /Monster/.test(c.type || '') ? c : null)) }, duel, pending: { ...pending, monstersOnly: false }, room });
   for (const i of [1, 2, 3, 4, 5, 6]) {
@@ -556,6 +557,7 @@ export function linkFor({ option, by, board, turn, under }) {
     zone: option.from === 'hand' ? 'hand' : option.from === 'm1' ? 'monsters' : 'spelltraps', index: option.index, at: Math.max(Date.now(), (under.at || 0) + 1), turn,
     response: option.response || option.card.name, chain: [...chain, below], ...(option.generic ? { generic: true, ...(option.choice != null ? { choice: option.choice } : {}), ...(option.paid && option.paid.length ? { paid: option.paid } : {}) } : {}),
     ...(readEntryOf(option) ? { readEntry: readEntryOf(option) } : {}),
+    ...(option.generic && unanswerable(option.card) ? { sealed: true } : {}),
   };
 }
 
@@ -639,7 +641,7 @@ export function applyChainRule(previous, next) {
   const was = previous && previous.duel && previous.duel.pendingActivation;
   const fresh = !(was && was.at === p.at);
   // A Summon response (Bottomless Trap Hole) is the first link of a Chain of its own.
-  const stuck = (chain.length || p.summon) && fresh && !asksAlways(next, other(p.board)) && !findActivationResponses({ board: next[other(p.board)], duel: next.duel, pending: p, room: next }).length;
+  const stuck = (chain.length || p.summon) && fresh && (p.sealed || !asksAlways(next, other(p.board))) && !findActivationResponses({ board: next[other(p.board)], duel: next.duel, pending: p, room: next }).length;
   // Naturia Beast's cost, the top cards of its player's Deck: the server sends them (settleReturns),
   // when the link is added.
   const millCost = fresh && p.response && entryOfLink(p) && entryOfLink(p).mill;

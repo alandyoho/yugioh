@@ -35,6 +35,7 @@ import { INFERNO, isInferno, infernoProblem, faceUpMonsters, momentMonster } fro
 import { SPECIAL_CARDS, namedMaterials, VIRUS_TRIBUTE, virusTributes, skipsDraw, extraNormalSummon, extraTimes, FUTURE_FUSION, skipNextDraw } from "../server/shared/special-flips"
 import { fieldRuleProblems } from "../server/shared/field-rules"
 import { redirectWrite, fieldChoices, findResponses, applyResponse, applyModifiers, aimsAtAttacker, aimOf, battleModWrite } from "../server/shared/attack-responses"
+import ChoiceDialog from "./DuelingRoomPageComponents/ChoiceDialog"
 import CardReveal from "./DuelingRoomPageComponents/CardReveal"
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { currentStats, withCurrentStats, isEquipSpell, parseTemporaryBoosts, boostTargets, canBoost, battleStats } from "../server/shared/stats"
@@ -194,6 +195,7 @@ class DraggableDuelingRoomPage extends Component {
             examinePopupVisible: false,
             // An Xyz Summon in progress: { card, anchor, chosen: [zone indexes], requirement }
             xyzSummon: null,
+            choicePick: null, // askChoiceNow: { title, message, answers, resolve }
             tributeSummon: null,
             promptsQueued: 0,
             synchroSummon: null,
@@ -599,10 +601,7 @@ class DraggableDuelingRoomPage extends Component {
         this.setState({ actionPick: null })
         if (pick) pick.resolve(keys)
     }
-    askPosition = (names) => this.prompt(() => new Promise(resolve => Alert.alert(`Special Summon ${names}`, "In which position?", [
-        { text: "Attack Position", onPress: () => resolve("attack") },
-        { text: "Defense Position", onPress: () => resolve("defense") },
-    ], { cancelable: false })))
+    askPosition = (names) => this.askChoiceNow(`Special Summon ${names}`, "In which position?", ["Attack Position", "Defense Position"], { cancel: false }).then(i => (i == null ? null : i === 1 ? "defense" : "attack"))
     // ---- one pop-up at a time ----
     // Questions and pickers (askChoiceNow, askPosition, pickCards, the confirm... ones) are shown one
     // after the other, in the order they were asked. While any is waiting or open, the response
@@ -2022,7 +2021,10 @@ class DraggableDuelingRoomPage extends Component {
                 // A Summon waiting for an answer: its "when Summoned" effects wait too (and the
                 // monster may be gone after it).
                 const summonPending = d => !!(d && !d.result && (d.pendingSummon || (d.pendingActivation && d.pendingActivation.summon)))
+                const answered = summonPending(this.state.duel)
                 while (summonPending(this.state.duel)) await this.waitForRoom(s => !summonPending(s.duel), 60000)
+                // They answered it with a card they're carrying out now (Super Polymerization): it finishes first.
+                if (answered) await this.waitForRoom(s => !(s.duel && !s.duel.result && s.duel.resolving && s.duel.resolving.by !== this.props.user.username), 60000)
                 // Not over another pop-up (your opponent's activation, a pile you're looking at):
                 // asked once it's closed. During an attack it's asked over the attack dialog.
                 await this.waitForRoom(s => !this.dialogShown(s, { exceptAttack: true }), 60000)
@@ -3021,6 +3023,7 @@ class DraggableDuelingRoomPage extends Component {
         const { duel, thisBoard } = this.state
         const pending = duel && duel.pendingSummon
         if (!pending || this.state.answeringSummon) return
+        if (option.generic) return this.useCardOnSummon(option, pending)
         const entry = option.entry
         // A condition the app doesn't check ("while you control a Level 7 or higher Normal Monster"): the player does.
         if (entry && entry.judged && (await this.askChoice(option.card.name, `This can only be used ${entry.judged}. Is that so?`, ["Yes", "No"])) !== 0) return
@@ -3049,6 +3052,30 @@ class DraggableDuelingRoomPage extends Component {
             else fields["duel.event"] = { by: me, kind: "summonResponse", name: option.card.name, destroyed: [] }
             await this.updateDuel(fields)
             if (!option.entry) Alert.alert(option.card.name, "It's face-up now. Carry out its effect by hand.")
+        } finally { this.setState({ answeringSummon: false }) }
+    }
+    // A Set Quick-Play Spell or Trap with no Summon wording (Super Polymerization): the Summon's
+    // window closes and the card is carried out as if used from the field. Cancelled before it was
+    // used, the window comes back.
+    useCardOnSummon = async (option, pending) => {
+        if (this.runningEffect) return Alert.alert(option.card.name, "Finish the effect you're carrying out first.")
+        const { card, index } = option
+        const mine = this.state[this.state.thisBoard], theirs = this.state[this.state.thatBoard]
+        const self = this.selfOf(card, ["st", index])
+        const effects = chainEffects(card).filter(e => chainPayable(e, { mine, theirs, self }))
+        const i = effects.length === 1 ? 0 : await this.askChoice(card.name, "Which effect?", effects.map(e => e.steps.map(st => describeStep(st)).join(", then ")))
+        if (i == null || !effects[i]) return
+        const limited = this.limitProblem(card, effects[i], self)
+        if (limited) return Alert.alert(card.name, limited)
+        this.setState({ answeringSummon: true })
+        try {
+            await this.updateDuel({ "duel.pendingSummon": null, "duel.resolving": { by: this.props.user.username, name: card.name, at: Date.now() } })
+            await this.runEffect(card, effects[i], self)
+            const now = this.state.duel, slot = this.state[this.state.thisBoard].st[index]
+            const unused = slot && (slot.card || slot)
+            if (now && !now.result && !now.pendingSummon && !now.pendingActivation && now.turn === pending.turn && unused && unused.exists && unused.set && sameCopy(unused, card)) await this.updateDuel({ "duel.pendingSummon": pending })
+        } catch (error) {
+            Alert.alert(`Couldn't use ${card.name}`, error.message)
         } finally { this.setState({ answeringSummon: false }) }
     }
     // ---- battle ----
@@ -3171,12 +3198,12 @@ class DraggableDuelingRoomPage extends Component {
         const names = [...new Set(Object.values(data || {}).map(c => c && c.name).filter(Boolean))]
         return names.map(name => ({ name }))
     }
-    askChoiceNow = (title, message, answers) => this.prompt(() => new Promise(resolve => {
-        Alert.alert(title, message, [
-            { text: "Cancel", style: "cancel", onPress: () => resolve(null) },
-            ...answers.map((text, i) => ({ text, onPress: () => resolve(i) })),
-        ], { cancelable: true, onDismiss: () => resolve(null) })
-    }))
+    askChoiceNow = (title, message, answers, more = {}) => this.prompt(() => new Promise(resolve => this.setState({ choicePick: { title, message, answers, ...more, resolve } })), () => this.setState({ choicePick: null }))
+    endChoice = (i) => {
+        const pick = this.state.choicePick
+        this.setState({ choicePick: null })
+        if (pick) pick.resolve(i)
+    }
     // A monster's own way to Special Summon itself from where it is, with a cost the app can
     // carry out: Hieratic Dragon of Su (Tribute 1 "Hieratic" monster), the Dragon Rulers
     // (banish 2 cards from the hand or graveyard). zone: hand, graveyard or banished.
@@ -5458,6 +5485,7 @@ class DraggableDuelingRoomPage extends Component {
                             onUse={this.useActivationResponse}
                             onPass={this.passActivation} />
                     })()}
+                    <ChoiceDialog pick={this.state.choicePick} onAnswer={this.endChoice} />
                     <CardReveal reveal={front === "reveal" ? this.state.reveal : null} card={this.state.reveal ? this.cardById(this.state.reveal.id) : null} onClose={() => this.setState({ reveal: null })} />
                     {!this.state.promptsQueued && front === "response" && (() => {
                         const pending = this.state.duel && !this.state.duel.result && this.state.duel.pendingSummon

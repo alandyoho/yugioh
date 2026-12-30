@@ -240,7 +240,8 @@ export function settleReturns(room, getStored, putStored) {
         if (!item || !item.card || typeof item.card.name !== 'string') continue;
         const back = offField({ ...item.card, xyzMaterials: undefined });
         for (const key of Object.keys(back)) if (back[key] === undefined) delete back[key];
-        if (item.pile === 'extraDeck') next.extraDeck = [...next.extraDeck, back].sort(byName);
+        // Written twice (a phone that hadn't seen it leave its hand yet): there's still one copy.
+        if (item.pile === 'extraDeck') next.extraDeck = back.uid && next.extraDeck.some((c) => c && c.uid === back.uid) ? next.extraDeck : [...next.extraDeck, back].sort(byName);
         else if (item.top) next.mainDeck = [back, ...next.mainDeck]; // "on top of the Deck" (Archlord Kristya)
         else if (item.bottom) next.mainDeck = [...next.mainDeck, back]; // Gravekeeper's Ambusher
         else next.mainDeck = shuffle([...next.mainDeck, back]);
