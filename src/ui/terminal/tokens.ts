@@ -7,7 +7,9 @@ export const palette = {
   baseDeep: '#040814',
   grid: '#174C8A', // the duel's lit background, top and bottom
   gridDeep: '#0D2E5E',
-  zoneLine: '#6C93CF', // an empty zone's outline on that background
+  zoneLine: '#86ACE6', // an empty zone's outline on that background
+  tile: '#12294D', // a zone's raised tile, and the side of it that shows
+  tileSide: '#2F6BB8',
   panel: 'rgba(11, 17, 30, 0.86)',
   cyan: '#00F3FF',
   electric: '#0072FF',

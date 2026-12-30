@@ -4,7 +4,7 @@ import * as Haptics from 'expo-haptics';
 import FadeScaleImage from "./FadeScaleImage"
 import CardFlip from '../react-native-card-flip';
 import { zoneUnderFinger, liftFor } from "../utils/dropZone"
-import { zoneStyle } from '../utils/screenSize';
+import { fieldCardScale, zoneStyle } from '../utils/screenSize';
 import { palette } from '../ui/terminal';
 
 // The card's picture box, taller than a zone: the card is moved up by half the difference to sit
@@ -152,7 +152,7 @@ export default class DraggableCardOnField extends Component {
                 ref={view => { this.cardView = view }}
                 collapsable={false}
                 style={[this.state.pan.getLayout(), { marginTop: (zoneStyle().height - 2 - CARD_HEIGHT) / 2, flexDirection: "column", justifyContent: "center", alignItems: "center", zIndex: 10, transform: this.props.user ? (this.props.user === this.props.host ? [{ rotate: '180deg' }] : [{ rotate: "0deg" }]) : [{ rotate: "0deg" }] }]}>
-                <TouchableOpacity onLongPress={this.examineCard} onPress={this.handleDoubleTap} style={{ flexDirection: "column", justifyContent: "center", alignItems: "center", transform: this.props.user ? (this.props.item.user && this.props.user === this.props.item.user ? [{ rotate: "0deg" }] : [{ rotate: '180deg' }]) : [{ rotate: '180deg' }] }}>
+                <TouchableOpacity onLongPress={this.examineCard} onPress={this.handleDoubleTap} style={{ flexDirection: "column", justifyContent: "center", alignItems: "center", transform: [...(this.props.user ? (this.props.item.user && this.props.user === this.props.item.user ? [{ rotate: "0deg" }] : [{ rotate: '180deg' }]) : [{ rotate: '180deg' }]), { scale: this.state.overReturnToHand ? 1 : fieldCardScale() }] }}>
                     {this.props.item.counters ? <View style={{ position: "absolute", width: 25, height: 25, backgroundColor: palette.base, borderWidth: 1, borderColor: palette.cyan, borderRadius: 12.5, left: 0, bottom: 0, zIndex: 30, justifyContent: "center", alignItems: "center", transform: uprightTurn }}>
                         <Text
                             numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 15, fontWeight: "800", color: palette.text }}>
