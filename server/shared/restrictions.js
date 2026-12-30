@@ -1092,6 +1092,7 @@ export function isUnaffected(monster, { by, own, other }) {
   // The Traptrix: "unaffected by the effects of "Hole" Normal Trap Cards".
   if (kind === 'trap' && !monster.negated && by.race === 'Normal' && /\bHole\b/.test(by.name || '') && HOLE_PROOF.test(monster.desc || '')) return true;
   if (kind === 'trap' && madeWithDjinn(monster, DISSERERE)) return true;
+  if (monster.name === 'Xyz Avenger' && !monster.negated && /xyz/i.test(by.type || '')) return true;
   // Dust Barrier: face-up Normal Monsters, from the Spells of its controller's opponent.
   if (kind === 'spell' && /Normal/.test(monster.type || '')) {
     const shields = (b) => ((b && b.st) || []).map(cardIn).some((c) => faceUp(c) && !c.negated && c.name === 'Dust Barrier' && c.user && by.user && c.user !== by.user);

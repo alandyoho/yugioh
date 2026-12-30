@@ -29,7 +29,7 @@ import { upkeepOf, resolveUpkeep, upkeepOptions } from '../shared/upkeep.js';
 import { laterEntry } from '../shared/later.js';
 import { phaseProblem, summonProblems, monsterEffectsBlocked, opponentLock, selfLock, lockModifiers } from '../shared/restrictions.js';
 import { markSaved } from '../shared/shields.js';
-import { lockProblems, effectActions, NAME_LOCK } from '../shared/turn-locks.js';
+import { lockProblems, effectActions, NAME_LOCK, phaseAfter } from '../shared/turn-locks.js';
 import { HAND_TRAPS, handTrapEffect, handTrapProblem, handTrapLock, maxxDraws } from '../shared/hand-traps.js';
 import { choiceFor, swappable } from '../shared/creature-swap.js';
 import { namedMaterials, VIRUS_TRIBUTE, virusTributes, skipsDraw, extraNormalSummon, skipNextDraw } from '../shared/special-flips.js';
@@ -1100,8 +1100,10 @@ async function playTurn(duel) {
     await patch({ 'duel.drawnTurn': duel.turn });
     log(`Drew ${drew.hand[drew.hand.length - 1].name} (${botDeck.length} left in deck)`);
   }
-  await phase('standby');
-  await payUpkeep();
+  // Solomon's Lawbook, Timeater: a phase it skips.
+  if (phaseAfter(latest.duel) === 'standby') { await phase('standby'); await payUpkeep(); }
+  const noMain1 = phaseAfter(latest.duel) !== 'main1';
+  if (!noMain1) {
   await phase('main1');
 
   // Main Phase 1: Spells that clear the way (Dark Hole...), the Normal Summon, then Spells
@@ -1148,8 +1150,11 @@ async function playTurn(duel) {
   }
   if (setAny) await patch({ 'guestBoard.hand': me.hand, 'guestBoard.st': me.st });
 
-  // Battle Phase (none on turn 1): the next attack worth making, until there's none. Each attack
+  }
+
+  // Battle Phase (none on turn 1; An Unfortunate Report: twice): the next attack worth making, until there's none. Each attack
   // waits, with no time limit, for the host to answer it.
+  for (let again = true; again;) {
   if (!firstTurn && !phaseProblem('battle', latest.duel, BOT, [latest.guestBoard, latest.hostBoard])) {
     await phase('battle');
     for (let n = 0; n < 5 && !over() && !roomGone && latest.duel.phase === 'battle'; n++) {
@@ -1209,6 +1214,8 @@ async function playTurn(duel) {
   }
   if (over() || roomGone) return;
   if (!firstTurn && latest.duel.phase !== 'main2') await phase('main2');
+  again = phaseAfter(latest.duel) === 'battle' && !phaseProblem('battle', latest.duel, BOT, [latest.guestBoard, latest.hostBoard]);
+  }
 
   // Main Phase 2: monsters that would lose to your strongest go to Defense Position.
   const changes = choosePositionChanges({ me: latest.guestBoard, them: latest.hostBoard, turn: latest.duel.turn, attacked: latest.duel.attacks || [], stats: statsFn(latest) });

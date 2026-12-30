@@ -66,6 +66,8 @@ export const nextSpiritMessage = (board) => SPIRIT_MESSAGES.find((n) => !((board
 const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'Left Arm of the Forbidden One', 'Right Leg of the Forbidden One', 'Left Leg of the Forbidden One'];
 // The sentences each of these cards' rules stand for.
 const COVERS = {
+  Pandemonium: [/^Neither player has to pay Life Points during the Standby Phase for "Archfiend"/i],
+  'Xyz Avenger': [/^This card is unaffected by the effects of Xyz Monsters/i],
   Nopenguin: [/^If a card would be returned from the field to the hand by the effect of a "Penguin"/i],
   'Transmigration Break': [/^Any cards? that would be returned to the Deck from the Graveyard/i],
   Jetroid: [/^At the time this card is selected as an attack target/i],

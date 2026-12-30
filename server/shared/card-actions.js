@@ -5572,6 +5572,15 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   // Pineapple Blast: until they control as many monsters as you.
   if (step && step.do === 'theirStep' && step.step && step.step.pick && step.step.pick.nGap) { const held = (b) => ((b && b.m1) || []).map(cardIn).filter(exists).length; step = { ...step, step: { ...step.step, pick: { ...step.step.pick, nGap: undefined, n: Math.max(1, held(theirs) - held(mine)) } } }; }
   // Virus Cannon: as many as were Tributed.
+  // Extra Gate: the Level declared.
+  if (step && step.do === 'theirStep' && step.step && step.step.pick && step.step.pick.levelDeclared) step = { ...step, step: { ...step.step, pick: { ...step.step.pick, levelDeclared: undefined, filter: { ...step.step.pick.filter, level: Number([].concat(declared)[0]) || -1 } } } };
+  // Pandemonium: a lower Level than the monster destroyed, in either player's Deck.
+  const under = step && ((step.pick && step.pick.levelUnderBattled && step) || (step.step && step.step.pick && step.step.pick.levelUnderBattled && step.step));
+  if (under) {
+    const b = self && self.battled, row = b && (b.side === 'theirs' ? theirs : mine), c = row && (row.graveyard || []).find((x) => x && sameCopy(x, b));
+    const low = { ...under, pick: { ...under.pick, levelUnderBattled: undefined, filter: { ...under.pick.filter, levelMin: 1, levelMax: c ? levelOf(c) - 1 : -1 } } };
+    step = under === step ? low : { ...step, step: low };
+  }
   if (step && step.do === 'theirStep' && step.step && step.step.pick && step.step.pick.nMoved) step = { ...step, step: { ...step.step, pick: { ...step.step.pick, nMoved: undefined, n: Math.max(1, Number(lastMoved) || 0) } } };
   // Spawn Alligator: a monster this card was Tribute Summoned with.
   if (step && step.pick && step.pick.usedForSelf) step = { ...step, pick: { ...step.pick, usedForSelf: undefined, filter: { ...step.pick.filter, names: ((self && self.card && self.card.tributes) || []).map((t) => t && t.name).filter(Boolean).concat('(none)') } } };

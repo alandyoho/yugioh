@@ -1103,11 +1103,13 @@ class DraggableDuelingRoomPage extends Component {
                     const got = step.look ? await this.deckOp("get", { order: "draw" }) : await this.deckOp("excavate", { count, name: card.name })
                     const top = (step.look ? ((got && got.drawOrder) || []).slice(0, count) : got && got.top) || []
                     if (!top.length) throw stop("Your Deck is empty.")
+                    // Morphtronic Celfon: only a look, in the same order.
+                    if (step.same) { await this.askChoice(card.name, `The top of your Deck, in order: ${top.map(c => c.name).join(", ")}.`, ["Done"]); done.push(`Look at the top ${top.length === 1 ? "card" : `${top.length} cards`} of the Deck`); continue }
                     const options = top.map((c, index) => ({ key: `top:${index}`, card: c, side: "mine", zone: "deck", index })).filter(o => matchesFilter(o.card, step.declaredNames ? { names: declared || [] } : step.filter))
                     // "send any excavated Plant-Type monsters to the Graveyard": all of them, with nothing to choose.
                     const sent = step.takeAll ? options.map(o => o.index) : null
                     // Empress of Prophecy only counts them.
-                    const keys = options.length && !sent && !step.tally ? await this.pickCards({ title: card.name, question: `${step.look ? "The top cards are" : "You excavated"} ${top.map(c => c.name).join(", ")}. Add 1 to your hand?`, options, n: 1, upTo: true }) : []
+                    const keys = options.length && !sent && !step.tally ? await this.pickCards({ title: card.name, question: `${step.look ? "The top cards are" : "You excavated"} ${top.map(c => c.name).join(", ")}. ${step.to === "field" ? "Special Summon 1" : "Add 1 to your hand"}?`, options, n: 1, upTo: true }) : []
                     const keep = options.find(o => (keys || []).includes(o.key))
                     // Mount Sylvania: a card that isn't sent goes back to the top or the bottom.
                     if (step.askRest && !(sent && sent.length)) {
@@ -1119,7 +1121,7 @@ class DraggableDuelingRoomPage extends Component {
                     for (const [i, c] of top.entries()) {
                         const r = await this.deckOp("take", { pile: "mainDeck", id: c.id, uid: c.uid })
                         if (!r.card) continue
-                        const to = sent && sent.includes(i) ? step.to : keep && keep.index === i ? "hand" : step.rest
+                        const to = sent && sent.includes(i) ? step.to : keep && keep.index === i ? (step.to === "field" ? "field" : "hand") : step.rest
                         if (to === "top") { back.push(r.card); continue }
                         // Enchanting Fitting Room: Special Summoned, while there is a free zone.
                         const room = to !== "field" || [1, 2, 3, 4, 5].some(z => vacant((now.m1 || [])[z]))
@@ -1138,7 +1140,7 @@ class DraggableDuelingRoomPage extends Component {
                     for (const c of [...order, ...back].reverse()) await this.deckOp("put", { pile: "mainDeck", card: c, position: "top" })
                     if (step.look) { done.push(`Look at the top ${top.length} cards of the Deck${keep ? `; add ${keep.card.name} to your hand` : ""}`); continue }
                     if (step.tally) { lastMoved = options.length; lastPicks = options }
-                    done.push(`Excavate ${top.map(c => c.name).join(", ")}${keep ? `; add ${keep.card.name} to your hand` : ""}${sent && sent.length ? `; ${sent.map(i => top[i].name).join(", ")} to ${step.to === "hand" ? "your hand" : step.to === "field" ? "the field" : "the graveyard"}` : ""}`)
+                    done.push(`Excavate ${top.map(c => c.name).join(", ")}${keep ? (step.to === "field" ? `; Special Summon ${keep.card.name}` : `; add ${keep.card.name} to your hand`) : ""}${sent && sent.length ? `; ${sent.map(i => top[i].name).join(", ")} to ${step.to === "hand" ? "your hand" : step.to === "field" ? "the field" : "the graveyard"}` : ""}`)
                     continue
                 }
                 // Dark Tinker: "look at the top card of your Deck, then return it to the top or the bottom".
@@ -1153,6 +1155,13 @@ class DraggableDuelingRoomPage extends Component {
                     } else if (step.mode === "guess") {
                         const kinds = ["Fusion", "Synchro", "Xyz"], i = await this.askChoice(card.name, "Declare which card type?", kinds)
                         extra = { declared: kinds[i || 0] }
+                    } else if (step.mode === "extra") {
+                        const { top = [] } = (await ask({})) || {}
+                        if (!top.length) throw stop(`${them}'s Extra Deck is empty.`)
+                        const options = top.map((c, index) => ({ key: `extra:${index}`, card: c, side: "theirs", zone: "extraDeck", index })), n = Math.min(step.n || 1, options.length)
+                        let keys = null
+                        while (!keys) keys = await this.pickCards({ title: card.name, question: `Send ${n} card${n === 1 ? "" : "s"} from ${them}'s Extra Deck to the graveyard.`, options, n, upTo: false })
+                        extra = { put: options.filter(o => keys.includes(o.key)).map(o => copyKey(o.card)) }
                     } else if (["fusions", "purge"].includes(step.mode)) {
                         extra = {}
                     } else {
@@ -1160,6 +1169,7 @@ class DraggableDuelingRoomPage extends Component {
                         if (!top.length) throw stop(`${them}'s Deck is empty.`)
                         const names = top.map(c => c.name), said = names.join(", ")
                         if (step.mode === "ends") extra = { put: (await this.askChoice(card.name, `The top card of ${them}'s Deck is ${said}. Put it back where?`, ["On the top", "On the bottom"])) === 1 ? "bottom" : "top" }
+                        if (step.mode === "pair") extra = { put: top.length > 1 && (await this.askChoice(card.name, `The top 2 cards of ${them}'s Deck are ${said}. Which one goes on top?`, names)) === 1 ? "swap" : "same" }
                         if (step.mode === "look") { await this.askChoice(card.name, `The top of ${them}'s Deck, in order: ${said}.`, ["Done"]); extra = { put: "same" } }
                         if (step.mode === "conscript") extra = { put: canConscript(top[0]) && (await this.askPosition(top[0].name)) === "defense" ? "defense" : "attack" }
                         if (step.mode === "banish") extra = { put: copyKey(top[(await this.askChoice(card.name, "Banish which card? The others are shuffled into the Deck.", names)) || 0]) }
@@ -1174,7 +1184,7 @@ class DraggableDuelingRoomPage extends Component {
                     }
                     const before = [mine, theirs].map(b => JSON.stringify([b.hand, b.graveyard, b.banishedZone, b.m1, b.deckCount, b.lifePoints])).join("|")
                     await ask(extra)
-                    if (["name", "conscript", "banish", "fusions", "guess", "purge"].includes(step.mode)) await this.waitForRoom(st => [st[st.thisBoard], st[st.thatBoard]].map(b => JSON.stringify([b.hand, b.graveyard, b.banishedZone, b.m1, b.deckCount, b.lifePoints])).join("|") !== before, 2500)
+                    if (["name", "conscript", "banish", "fusions", "guess", "purge", "extra"].includes(step.mode)) await this.waitForRoom(st => [st[st.thisBoard], st[st.thatBoard]].map(b => JSON.stringify([b.hand, b.graveyard, b.banishedZone, b.m1, b.deckCount, b.lifePoints])).join("|") !== before, 2500)
                     mine = this.state[this.state.thisBoard]
                     theirs = this.state[this.state.thatBoard]
                     done.push(describeStep(step))
@@ -1607,9 +1617,12 @@ class DraggableDuelingRoomPage extends Component {
                 }
                 // Magician's Circle: your opponent does the same step with their own Deck, on their screen.
                 if (step.do === "theirStep") {
+                    const held = theirs.banishedZone.length + theirs.graveyard.length
                     await this.askOpponentChoice({ kind: "ownStep", n: 1, name: card.name, options: [step.step], text: describeStep(step.step), ...(step.theyMay ? { optional: true } : {}) })
                     mine = this.roomNow()[this.state.thisBoard]
                     theirs = this.roomNow()[this.state.thatBoard]
+                    // Extra Gate: whether they had one (ifRoll: [0] is no).
+                    if (step.tally) lastRoll = theirs.banishedZone.length + theirs.graveyard.length > held ? 1 : 0
                     done.push(describeStep(step))
                     continue
                 }
@@ -1644,6 +1657,18 @@ class DraggableDuelingRoomPage extends Component {
                     continue
                 }
                 // Dark Coffin: your opponent chooses which of these happens.
+                // DNA Checkup: 2 Attributes declared by your opponent, against the monster just chosen.
+                if (step.do === "theyDeclare") {
+                    const it = lastPicks[0] && lastPicks[0].card, all = ["DARK", "LIGHT", "EARTH", "WATER", "FIRE", "WIND", "DIVINE"], said = []
+                    while (said.length < 2) {
+                        const left = all.filter(a => !said.includes(a))
+                        const answer = await this.askOpponentChoice({ kind: "option", n: 1, name: card.name, options: left, text: said.length ? `You declared ${said[0]}. Declare another Attribute` : "Declare an Attribute (1 of 2)" })
+                        said.push(left[answer && answer.index != null ? answer.index : Math.floor(Math.random() * left.length)])
+                    }
+                    lastRoll = it && said.includes(it.attribute) ? 1 : 0
+                    done.push(`${them} declared ${said.join(" and ")}; the monster is ${it ? `${it.name} (${it.attribute})` : "gone"}`)
+                    continue
+                }
                 if (step.do === "theyChoose") {
                     const can = step.steps.map((s, i) => i).filter(i => !step.steps[i].pick || candidates({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step: step.steps[i], self, source: card }).length)
                     if (!can.length) { done.push("Nothing your opponent can do"); continue }
@@ -2938,9 +2963,9 @@ class DraggableDuelingRoomPage extends Component {
             const problem = next && phaseProblem(next, duel, me, [this.state[this.state.thisBoard], this.state[this.state.thisBoard === "hostBoard" ? "guestBoard" : "hostBoard"]])
             if (problem) {
                 // Light checking: skip the Battle Phase, or go into it anyway.
-                const choice = await this.askChoice("No Battle Phase", problem, ["Skip to Main Phase 2", "Enter It Anyway"])
+                const choice = await this.askChoice("No Battle Phase", problem, [duel.phase === "main2" ? "Skip to the End Phase" : "Skip to Main Phase 2", "Enter It Anyway"])
                 if (choice == null) return this.setState({ advancingPhase: false })
-                if (choice === 0) next = "main2"
+                if (choice === 0) next = duel.phase === "main2" ? "end" : "main2"
             }
             if (next) {
                 await this.updateDuel({ "duel.phase": next })

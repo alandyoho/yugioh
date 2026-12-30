@@ -430,7 +430,10 @@ export function applyDuelRules(previous, next, { now = Date.now(), random = Math
     duel.attacks = [];
     delete duel.pendingAttack;
   } else if (duel.phase !== before.phase && duel.phase === 'battle') {
-    lines.push(`${duel.turnPlayer} entered the Battle Phase.`);
+    // An Unfortunate Report, Weather Report: a second Battle Phase, every monster can attack again.
+    const again = before.phase === 'main2' && (duel.locks || []).find((l) => l && l.kind === 'battleAgain' && l.turn === duel.turn && l.by === duel.turnPlayer);
+    if (again) { duel.attacks = []; duel.locks = duel.locks.filter((l) => !(l && l.kind === 'battleAgain' && l.by === again.by)); }
+    lines.push(again ? `${duel.turnPlayer} entered a second Battle Phase (${again.source}).` : `${duel.turnPlayer} entered the Battle Phase.`);
   }
   // An attack comes first in the log, before what it destroyed and the damage.
   if (duel.battle) {
