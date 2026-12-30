@@ -16,6 +16,7 @@ import { sameCopy, uidOf, copyKey, isIt, hasIt, sameAttack } from './copies.js';
 import { simpleTwice } from './simple-rules.js';
 import { vacant } from './blocked-zones.js';
 import { laterTurn } from './later.js';
+import { shieldFor } from './shields.js';
 import { applyStep, matchesFilter, levelOf } from './card-actions.js';
 
 const BOARDS = ['hostBoard', 'guestBoard'];
@@ -498,6 +499,20 @@ function simpleAfterBattle(previous, next, battle, say) {
     }
     const n = Number(foe.c.baseAtk ?? foe.c.atk) || 0;
     if (name === 'Shinato, King of a Higher Plane' && (foe.c.set || foe.c.defensePosition) && n > 0) { out = damage(out, two.board, n); say(`${name}: ${userOf(out, two.board)} takes ${n} damage.`); }
+  }
+  // Full-Force Strike, Bull Blader, Kaminote Blow: the monster it battled is destroyed if it survived.
+  const FIGHTERS = ['Chu-Ske the Mouse Fighter', 'Monk Fighter', 'Master Monk'];
+  if (t.id != null) for (const [one, foe] of [[a, t], [t, a]]) {
+    const was = at(previous, one), x = at(out, foe), now = at(out, one);
+    if (now && now.c.goringTurn === turn) out = setSlot(out, one.board, 'm1', one.index, { ...now.c, goringTurn: undefined });
+    if (!was || !at(previous, foe)) continue;
+    const blow = up(was.c) && FIGHTERS.includes(was.c.name) && (previous.duel.locks || []).some((l) => l && l.kind === 'kaminote' && l.turn === turn && l.by === userOf(previous, one.board));
+    const source = was.c.goringTurn === turn ? was.c.name : was.c.fullForceTurn === turn && one === a ? 'Full-Force Strike' : blow ? 'Kaminote Blow' : null;
+    if (!source || !x) continue;
+    const guard = shieldFor(x.c, { cause: 'effect', zone: 'monsters', own: out[x.board], other: out[other(x.board)], turn, by: { name: source, type: source === 'Bull Blader' ? 'Effect Monster' : 'Spell Card' } });
+    if (guard) { say(`${x.c.name} isn't destroyed by ${source}.`); continue; }
+    out = toGrave(out, x, { destroyed: true });
+    say(`${source} destroyed ${x.c.name}.`);
   }
   // Iron Chain Snake: its host's controller sends cards equal to the host's Level.
   for (const one of [a, t]) {
@@ -1123,6 +1138,22 @@ function applyShared(previous, room, { starts, say }) {
     const non = x.row === 'm1' && text.match(NON_ATTRIBUTE);
     if (non && fieldOf(out, x.board).some((y) => y.row === 'm1' && !y.c.set && y.c.attribute !== non[1])) { out = toGrave(out, x, { destroyed: true }); say(`${x.c.name} was destroyed: there is a non-${non[1]} monster on its side.`); continue; }
   }
+  // Dragunity Partisan: the monster wearing it is a Tuner, for as long as it does.
+  for (const x of BOARDS.flatMap((b) => fieldOf(out, b))) {
+    if (x.row !== 'm1' || x.c.set) continue;
+    const worn = BOARDS.some((b) => fieldOf(out, b).some((y) => y.row === 'st' && !y.c.set && !y.c.negated && y.c.name === 'Dragunity Partisan' && y.c.equippedTo && sameCopy(y.c.equippedTo, x.c)));
+    if (worn && !x.c.tunerNow) out = setSlot(out, x.board, 'm1', x.index, { ...x.c, tunerNow: 'Dragunity Partisan' });
+    if (!worn && x.c.tunerNow === 'Dragunity Partisan') { const { tunerNow, ...rest } = x.c; out = setSlot(out, x.board, 'm1', x.index, rest); }
+  }
+  // Clone Token: destroyed once the monster it copies was destroyed and sent to the graveyard.
+  for (const x of BOARDS.flatMap((b) => fieldOf(out, b))) {
+    if (x.row !== 'm1' || !x.c.isToken || x.c.bornFrom == null) continue;
+    const pa = previous.duel.pendingAttack;
+    const dead = BOARDS.flatMap((b) => out[b].graveyard || []).find((c) => c && isIt(c, x.c.bornFrom));
+    if (!dead || !(dead.destroyedTurn === turn || (dead.killedBy && dead.killedBy.turn === turn) || (pa && [pa.attackerUid, pa.targetUid, pa.attackerId, pa.targetId].some((k) => k != null && isIt(dead, k))))) continue;
+    out = toGrave(out, x, { destroyed: true });
+    say(`${x.c.name} was destroyed: ${dead.name} was destroyed.`);
+  }
   // Brought back by a card that has left the field since (Gladiator Beast Darius: into the Deck; Kinka-byo: banished).
   for (const x of BOARDS.flatMap((b) => fieldOf(out, b))) {
     if (!x.c.tiedTo || BOARDS.some((b) => fieldOf(out, b).some((y) => sameCopy(y.c, x.c.tiedTo) && !y.c.set))) continue;
@@ -1158,8 +1189,8 @@ function applyShared(previous, room, { starts, say }) {
   const ending = out.duel.phase === 'end' || previous.duel.turn !== turn;
   for (const b of BOARDS) for (const pile of ['m1', 'hand', 'graveyard', 'banishedZone']) {
     const list = out[b][pile];
-    if (!Array.isArray(list) || !list.some((z) => { const c = cardIn(z); return c && c.copied && (pile !== 'm1' || ending || !c.exists); })) continue;
-    out = { ...out, [b]: { ...out[b], [pile]: list.map((z) => { const c = cardIn(z); if (!c || !c.copied || (pile === 'm1' && !ending && c.exists)) return z; const { copied, originalAtk, ...rest } = c; return { ...rest, name: copied.name, desc: copied.desc }; }) } };
+    if (!Array.isArray(list) || !list.some((z) => { const c = cardIn(z); return c && c.copied && (pile !== 'm1' || (ending && !c.copied.stays) || !c.exists); })) continue;
+    out = { ...out, [b]: { ...out[b], [pile]: list.map((z) => { const c = cardIn(z); if (!c || !c.copied || (pile === 'm1' && (!ending || c.copied.stays) && c.exists)) return z; const { copied, originalAtk, ...rest } = c; return { ...rest, name: copied.name, desc: copied.desc }; }) } };
   }
   // Appointer of the Red Lotus: back to the hand in that End Phase.
   if (out.duel.phase === 'end' && !(previous.duel.phase === 'end' && previous.duel.turn === turn)) {

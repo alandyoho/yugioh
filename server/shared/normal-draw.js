@@ -10,7 +10,7 @@
 //     excavate   the top card of your Deck: a `race` monster goes to the graveyard, anything else to your hand
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot);
 const here = (c) => !!(c && c.exists);
-const BACK = ['Magical Blast', 'Spirit Burner', 'Meteor Flare'];
+const BACK = ["Iron Core of Koa'ki Meiru", 'Magical Blast', 'Spirit Burner', 'Meteor Flare'];
 const UP = {
   'Skull Flame': (c, b) => { const index = (b.graveyard || []).findIndex((g) => g && g.name === 'Burning Skull Head'); return index >= 0 ? { kind: 'fetch', name: 'Burning Skull Head', index, label: 'Add "Burning Skull Head" from your graveyard' } : null; },
   "Flying Saucer Muusik'i": () => ({ kind: 'search', named: 'Alien', label: 'Add 1 "Alien" card from your Deck' }),

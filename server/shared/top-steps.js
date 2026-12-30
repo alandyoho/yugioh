@@ -70,7 +70,7 @@ export function applyTopStep({ boards, step, picks = [], me, opponent, turn, sel
     const here = row && cardIn(boards.mine[row][self.index]);
     if (!from || !exists(here) || !sameCopy(here, self)) return done();
     const was = here.copied || { name: here.name, desc: here.desc, turn };
-    boards.mine[row][self.index] = { ...here, copied: { ...was, turn }, name: from.name, desc: from.desc || '', ...(step.atk ? { originalAtk: Math.max(0, Number(from.atk) || 0) } : {}) };
+    boards.mine[row][self.index] = { ...here, copied: { ...was, turn, ...(step.stays ? { stays: true } : {}) }, name: from.name, desc: from.desc || '', ...(step.atk ? { originalAtk: Math.max(0, Number(from.atk) || 0) } : {}) };
     result.moved = 1;
     return done();
   }
