@@ -1832,7 +1832,7 @@ class DraggableDuelingRoomPage extends Component {
                 if (step.to === "field" && step.do === "move" && !step.control && !step.onto) {
                     for (const p of picks) {
                         const from = { hand: "hand", graveyard: "graveyard", banished: "banished", taken: "deck" }[p.zone] || p.zone
-                        if (!(await this.confirmSummon(p.card, "special", from))) throw stop(null)
+                        if (!(await this.confirmSummon(p.card, "special", from, card && card.name))) throw stop(null)
                     }
                 }
                 const position = step.defenseOrSet ? ((await this.askChoice(picks.map(p => p.card.name).join(", "), "Special Summon it in:", ["Face-Up Defense Position", "Face-Down Defense Position"])) === 1 ? "set" : "defense") : step.attackOrSet ? ((await this.askChoice(picks.map(p => p.card.name).join(", "), "Special Summon it in:", ["Face-Up Attack Position", "Face-Down Defense Position"])) === 1 ? "set" : "attack") : step.to === "field" && !step.position && step.do === "move" ? await this.askPosition(picks.map(p => p.card.name).join(", ")) : null
@@ -3269,9 +3269,9 @@ class DraggableDuelingRoomPage extends Component {
         return i === 0 ? "place" : null
     }
     // Light checking for summons: explains what the card's text says, and asks.
-    confirmSummon = async (card, how, from) => {
+    confirmSummon = async (card, how, from, by = null) => {
         const { thisBoard, thatBoard, duel } = this.state
-        const problems = [...summonProblems(card, { how, from, boards: [this.state[thisBoard], this.state[thatBoard]], duel, username: this.props.user.username }),
+        const problems = [...summonProblems(card, { how, from, by, boards: [this.state[thisBoard], this.state[thatBoard]], duel, username: this.props.user.username }),
             ...lockProblems(this.roomNow(), this.props.user.username, { kind: how === "set" ? "set" : how === "special" ? "special" : "normal", card, from })]
         if (!problems.length) return true
         const word = how === "set" ? "Set" : how === "special" ? "Special Summon" : "Normal Summon"

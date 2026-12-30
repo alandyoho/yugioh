@@ -46,7 +46,7 @@ export function laterTurn(duel, me, { whose = 'mine', nth = 1, counted = false }
 // The duel.later entry for a 'later' step, with the cards it affects.
 export function laterEntry(duel, step, { me, ids, source }) {
   const turn = step.thisTurn ? Number((duel && duel.turn) || 0) : laterTurn(duel, me, { whose: step.whose || 'mine', nth: step.nth || 1, counted: !!step.counted && step.at === 'end' });
-  return { user: me, turn, at: ['end', 'battleEnd'].includes(step.at) ? step.at : 'standby', kind: step.kind, ids: (ids || []).slice(0, 12), source, ...(step.doubleAtk ? { doubleAtk: true } : {}), ...(step.reviveGain ? { reviveGain: step.reviveGain } : {}), ...(step.damage ? { damage: step.damage } : {}), ...(step.gain ? { gain: { id: step.gainId, atk: step.gain } } : {}) };
+  return { user: me, turn, at: ['end', 'battleEnd'].includes(step.at) ? step.at : 'standby', kind: step.kind, ids: (ids || []).slice(0, 12), source, ...(step.doubleAtk ? { doubleAtk: true } : {}), ...(step.atkDamage ? { atkDamage: true } : {}), ...(step.whileSelf ? { whileSelf: true } : {}), ...(step.reviveGain ? { reviveGain: step.reviveGain } : {}), ...(step.damage ? { damage: step.damage } : {}), ...(step.gain ? { gain: { id: step.gainId, atk: step.gain } } : {}) };
 }
 
 // The cards a 'later' step is about: this card, the ones just chosen, or both (withSelf).
@@ -103,7 +103,10 @@ export function applyLaterRule(previous, next) {
   for (const x of due) {
     // After the Struggle: every monster that battled this turn (duel.battled).
     const fought = x.kind === 'destroyBattled' ? (before.battled && before.battled.turn === before.turn && (before.battled.uids || before.battled.ids)) || [] : null;
-    for (const id of fought || x.ids || []) {
+    // D.D. Telepon: only while the card itself (the first of them) is still banished.
+    const first = x.whileSelf ? find((x.ids || [])[0], x) : null;
+    const about = !x.whileSelf ? x.ids || [] : first && first.pile === 'banishedZone' ? x.ids.slice(1) : [];
+    for (const id of fought || about) {
       const at = find(id, x);
       if (!at) continue;
       const owner = ownerOf(at.card, at.board);
@@ -111,6 +114,8 @@ export function applyLaterRule(previous, next) {
         take(at);
         if (!at.card.isToken) put(owner, 'graveyard', { ...off(at.card), destroyedTurn: turn });
         lines.push(`${x.source}: ${at.card.name} was destroyed.`);
+        // Double-Edged Sword Technique: its user takes damage equal to the destroyed monster's ATK.
+        if (x.atkDamage) { const hurt = x.user === out.host ? 'hostBoard' : 'guestBoard', c = at.card, n = Math.max(0, (Number((c.setStats || {}).atk ?? c.originalAtk ?? c.atk) || 0) + (Number((c.gained || {}).atk) || 0)); out = { ...out, [hurt]: { ...out[hurt], lifePoints: Math.max(0, (Number(out[hurt].lifePoints) || 0) - n) } }; }
         // Gimmick Puppet of Strings: "inflict 500 damage to your opponent for each monster destroyed".
         if (x.damage) { const hurt = x.user === out.host ? 'guestBoard' : 'hostBoard'; out = { ...out, [hurt]: { ...out[hurt], lifePoints: Math.max(0, (Number(out[hurt].lifePoints) || 0) - x.damage) } }; }
       } else if (x.kind === 'send' && (at.pile === 'm1' || at.pile === 'st')) {

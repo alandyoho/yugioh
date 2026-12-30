@@ -138,6 +138,19 @@ const COVERS = {
   'Piranha Army': [/^The Battle Damage this card inflicts by attacking your opponent's Life Points directly is doubled/i],
   'Enervating Mist': [/^Your opponent's hand size limit becomes 5/i],
   Gentlemander: [/^Your opponent's monsters cannot attack any monsters, except this one/i],
+  // Battle damage: shared/restrictions.js applyRestrictions.
+  'Reverse Buster': [/^This card can only attack face-down Defense Position monsters/i],
+  'Gagaga Caesar': [/^Cannot attack unless you control another face-up "Gagaga" monster/i],
+  'Mecha Phantom Beast Sabre Hawk': [/^If you have a monster in your Graveyard that is not a "Mecha Phantom Beast"/i],
+  'Ally of Justice Thousand Arms': [/^This card can attack all face-up LIGHT monsters/i],
+  'Poisonous Winds': [/^WIND monsters cannot be Special Summoned/i],
+  'Gladiator Beast Alexander': [/^If this card was Special Summoned, it is unaffected by the effects of Spell Cards/i],
+  "Koa'ki Meiru Valafar": [/^This card cannot be destroyed by the effects of Trap Cards/i],
+  'Vylon Alpha': [/^While this card is equipped with an Equip Card, it cannot be destroyed by Spell\/Trap effects/i],
+  'Electromagnetic Shield': [/^Destroy this card if you control a face-up Attack Position monster/i],
+  'Goblin Marauding Squad': [/^When this card declares an attack, your opponent cannot activate/i],
+  'Inzektor Axe - Zektahawk': [/^When the equipped monster declares an attack, your opponent cannot activate/i],
+  'Daigusto Sphreez': [/^Your opponent takes any Battle Damage you would have taken from battles involving a face-up "Gusto"/i],
   "Queen's Bodyguard": [/^"Allure Queen" monsters on your side of the field cannot be selected as an attack target/i],
   'Madolche Chouxvalier': [/^Your opponent cannot target face-up "Madolche" monsters for attacks, except/i],
   Watthopper: [/^Your opponent cannot select another face-up "Watt" monster as an attack target, or target them/i],
@@ -148,13 +161,13 @@ const COVERS = {
   'Invasion of Flames': [NO_TRAPS], 'Tactical Espionage Expert': [NO_TRAPS], 'Creeping Doom Manta': [NO_TRAPS],
   'Arcane Archer of the Forest': [/^While there is a Plant-Type monster on your side of the field, this card cannot be attacked/i],
   'Heliosphere Dragon': [/^While your opponent has 4 or less cards in their hand and this card is the only monster you control/i],
-  'Swords of Burning Light': [/^While you control no monsters, monsters your opponent controls cannot declare attacks/i],
+  'Swords of Burning Light': [/^While you control no monsters, monsters your opponent controls cannot declare attacks/i, /^If you control a monster, or if your opponent has 5 or more cards/i],
   'Attraffic Control': [/^If your opponent controls 3 or more monsters, they cannot declare an attack/i],
   Zerozerock: [/^Your opponent cannot target face-up Attack Position monsters with 0 ATK for attacks/i],
   'Valkyrian Knight': [/^Monsters your opponent controls cannot target face-up Warrior-Type monsters for attacks, except/i],
-  'Emissary of the Oasis': [/^While a face-up Level 3 or lower Normal Monster is on your side of the field, your opponent cannot select this card/i],
+  'Emissary of the Oasis': [/^While a face-up Level 3 or lower Normal Monster is on your side of the field, your opponent cannot select this card/i, /^While this card is face-up on your side of the field, any Battle Damage to the controller of this card/i],
   'Elemental HERO Poison Rose': [/^Your opponent can only target "Elemental HERO Poison Rose" for attacks/i],
-  'Naturia Mosquito': [/^While you control another face-up "Naturia" monster\(?s?\)?, your opponent cannot select this card/i],
+  'Naturia Mosquito': [/^While you control another face-up "Naturia" monster\(?s?\)?, your opponent cannot select this card/i, /^Your opponent takes any Battle Damage you would have taken from battles involving a face-up "Naturia"/i],
   'Alien Psychic': [/^Monsters with A-Counters cannot declare an attack/i],
   'Morphtronic Magnen': [/^(?:● )?While in Defense Position: Your opponent cannot select another monster/i, /^(?:● )?While in Attack Position: If your opponent controls a face-up monster, this card can only select/i],
   'Dragunity Brandistock': [/^While this card is equipped to a monster, that monster can attack twice/i],
@@ -205,7 +218,7 @@ export function notTargetedBy(card, { by = null, own, foe, byOwner = false } = {
 export function attackLockOf(attacker, own, foe) {
   if (!here(attacker) || attacker.set) return null;
   if (up(attacker) && attacker.name === 'Infernity Beast' && !((own && own.hand) || []).filter(Boolean).length) return 'spelltrap';
-  return [own, foe].some((b) => upOf(b).some((c) => c.name === 'Vylon Filament' && c.equippedTo && sameCopy(c.equippedTo, attacker))) ? 'spelltrap' : null;
+  return [own, foe].some((b) => upOf(b).some((c) => ['Vylon Filament', 'Inzektor Axe - Zektahawk'].includes(c.name) && c.equippedTo && sameCopy(c.equippedTo, attacker))) ? 'spelltrap' : null;
 }
 
 // Snowdust Dragon: other monsters with Ice Counters can't attack or change position (src/utils/position.js).
@@ -217,6 +230,10 @@ export function simpleAttackProblems(attacker, { mine, theirs, target, attackerI
   const out = [];
   if (!attacker) return out;
   const now = (duel && duel.turn) ?? turn;
+  if (up(attacker) && attacker.name === 'Reverse Buster' && !(target && target.set)) out.push('Reverse Buster can only attack face-down Defense Position monsters.');
+  if (up(attacker) && attacker.name === 'Gagaga Caesar' && !monstersOf(mine).some((c) => !c.set && !sameCopy(c, attacker) && has(c, 'Gagaga'))) out.push('Gagaga Caesar can\'t attack unless you control another face-up "Gagaga" monster.');
+  if (up(attacker) && attacker.name === 'Mecha Phantom Beast Sabre Hawk' && ((mine && mine.graveyard) || []).some((c) => c && isMonster(c) && !has(c, 'Mecha Phantom Beast'))) out.push('Mecha Phantom Beast Sabre Hawk can\'t attack while a monster that isn\'t a "Mecha Phantom Beast" is in your graveyard.');
+  if (up(attacker) && attacker.name === 'Ally of Justice Thousand Arms' && duel && (duel.attacks || []).includes(attackerIndex) && target && (target.set || target.attribute !== 'LIGHT')) out.push('Ally of Justice Thousand Arms can only attack face-up LIGHT monsters after its first attack.');
   if (attacker.harpieUntil && now != null && now <= attacker.harpieUntil) out.push(`Harpie Lady 3 stops ${attacker.name} attacking until turn ${attacker.harpieUntil} ends.`);
   const foeDid = up(attacker) && attacker.name === 'Naturia Spiderfang' && duel && duel.did;
   if (foeDid && !(foeDid.turn === duel.turn && Object.entries(foeDid).some(([u, d]) => u !== duel.turnPlayer && d && (d.activated || []).length))) out.push("Naturia Spiderfang can't attack unless your opponent activated a card or effect this turn.");
@@ -364,6 +381,7 @@ export function simpleLockProblems(room, user, action) {
   if (['normal', 'flip'].includes(action.kind) && card && /cannot be Normal Summoned or Flip Summoned unless you have an Archfiend Monster Card/i.test(card.desc || '') && !monstersOf(room[board]).some((c) => !c.set && !sameCopy(c, card) && has(c, 'Archfiend'))) out.push(`${card.name} can't be Normal or Flip Summoned unless you control an Archfiend monster.`);
   const live = [...upOf(room[board]), ...upOf(foe)];
   if (action.kind === 'special') {
+    if (card && card.attribute === 'WIND' && live.some((c) => c.name === 'Poisonous Winds')) out.push("Poisonous Winds: WIND monsters can't be Special Summoned.");
     const did = duel.did && duel.did.turn === duel.turn && duel.did[user];
     if (did && did.specialEvents >= 1 && live.some((c) => c.name === 'Scary Moth')) out.push('Scary Moth: each player can only Special Summon once per turn, and you already have.');
     const xyz = (c) => /xyz/i.test(c.type || '');

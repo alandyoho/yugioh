@@ -23,7 +23,7 @@ export default {
   'Sphinx Teleia': sphinx('def'),
   'Physical Double': { effects: [spell('During your opponent\'s turn: Target 1 face-up monster your opponent controls; Special Summon 1 "Mirage Token" with the same Level, Type, Attribute, ATK, and DEF as that target. Destroy this Token during the End Phase.', [
     { do: 'choose', pick: target('theirs') },
-    { do: 'token', n: 1, side: 'mine', token: { name: 'Mirage Token', race: 'Warrior', attribute: 'LIGHT', level: 1, atk: 0, def: 0 }, position: null, copyOfLast: true, endPhase: 'destroy', say: 'Special Summon 1 "Mirage Token" with the same Level, Type, Attribute, ATK and DEF as that monster' }], { timing: { turn: 'theirs' } })] },
+    { do: 'token', n: 1, side: 'mine', token: { name: 'Mirage Token', race: 'Warrior', attribute: 'LIGHT', level: 1, atk: 0, def: 0 }, position: null, copyOfLast: true, endPhase: 'destroy', say: 'Special Summon 1 "Mirage Token" with the same Level, Type, Attribute, ATK and DEF as that monster' }], { timing: { turn: 'opponent' } })] },
   'Brotherhood of the Fire Fist - Leopard': some('During your Main Phase, if this card was Normal', [effect('During your Main Phase, if this card was Normal or Special Summoned this turn: You can Tribute 1 "Fire Fist" monster; Set 1 "Fire Formation" Spell/Trap Card directly from your Deck.', [
     move(pick('monsters', 'mine', { ...M, named: 'Fire Fist' }), GY, { cost: true, tribute: true }),
     { do: 'placeSpell', set: true, pick: pick('deck', 'mine', { kind: 'spelltrap', named: 'Fire Formation' }), say: 'Set 1 "Fire Formation" Spell/Trap Card from your Deck' }], { ...hard(), ...MAIN, ownNeeds: { summonedNow: true } })]),

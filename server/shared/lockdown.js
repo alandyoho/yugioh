@@ -141,12 +141,17 @@ export function applyLocks(next) {
         // Dark Fusion's "cannot target it ... this turn" too.
         const dropTarget = typeof c.untargetableTurn === 'number' && c.untargetableTurn < turn;
         const dropScout = c.scoutedTurn != null && c.scoutedTurn < turn;
-        if (negated === c.negated && !dropShield && !dropTarget && !dropScout) return slot;
+        // Cherry Inmato: "cannot be used as Synchro Material Monsters this turn".
+        const dropUse = c.noUseTurn != null && c.noUseTurn < turn;
+        const dropSynchro = c.noSynchroTurn != null && c.noSynchroTurn < turn;
+        if (negated === c.negated && !dropShield && !dropTarget && !dropScout && !dropSynchro && !dropUse) return slot;
         changed = true;
         const { negated: _, ...kept } = c;
         const { unaffectedTurn: __, ...rest } = dropShield ? kept : { ...kept, unaffectedTurn: undefined };
         if (!dropShield && c.unaffectedTurn) rest.unaffectedTurn = c.unaffectedTurn;
         if (dropScout) delete rest.scoutedTurn;
+        if (dropUse) delete rest.noUseTurn;
+        if (dropSynchro) delete rest.noSynchroTurn;
         if (dropTarget) { delete rest.untargetableTurn; delete rest.untargetableByAll; }
         const card = negated ? { ...rest, negated } : rest;
         return slot && slot.card ? { ...slot, card } : card;

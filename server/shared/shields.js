@@ -47,6 +47,8 @@ const SELF = {
   'Different Dimension Dragon': (c, x) => effect(x) && isSpellTrap(x.by) && !x.targeted,
   'Abyssal Kingshark': (c, x) => effect(x) && !x.targeted && times(1)(c, x),
   'Reborn Zombie': (c, x) => battle(x) && !c.defensePosition && !((x.own && x.own.hand) || []).filter(Boolean).length,
+  "Koa'ki Meiru Valafar": (c, x) => effect(x) && isSpellTrap(x.by) && /Trap/.test(x.by.type),
+  'Vylon Alpha': (c, x) => effect(x) && isSpellTrap(x.by) && x.by.race !== 'Equip' && [x.own, x.other].some((b) => upOf(b).some((y) => y.equippedTo && sameCopy(y.equippedTo, c))),
   'Worm Xex': (c, x) => battle(x) && upOf(x.own).some((y) => y.name === 'Worm Yagan'),
   'Turbo Rocket': (c, x) => battle(x) && !!x.attacking,
   'Driven Daredevil': (c, x) => battle(x) && !x.attacking && atkOf(x.foe) > atkOf(c),

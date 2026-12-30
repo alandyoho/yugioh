@@ -54,7 +54,7 @@ export default {
   'Night Papilloperative': some('Once per turn: You can detach 1', [effect('Once per turn: You can detach 1 Xyz Material from this card; this card gains 300 ATK for each Xyz Material attached to a monster on the field.', [
     detach(), stats('self', 300, 0, null, { tally: 'materials' })], { ...once(), ...MAIN })]),
   'Unformed Void': some("Once per turn, during your opponent's Main Phase", [effect("Once per turn, during your opponent's Main Phase: You can detach 1 Xyz Material from this card; this card gains ATK and DEF equal to the total ATK of all face-up Xyz Monsters your opponent controls.", [
-    detach(), stats('self', 1, 1, null, { tally: 'foeXyzAtk' })], { ...once(), timing: { turn: 'theirs', phases: ['main1', 'main2'] } })]),
+    detach(), stats('self', 1, 1, null, { tally: 'foeXyzAtk' })], { ...once(), timing: { turn: 'opponent', phases: ['main1', 'main2'] } })]),
   'Synchro Gift': { effects: [spell("Select 2 face-up monsters you control (1 Synchro Monster and 1 non-Synchro Monster). Until the End Phase of this turn, reduce the ATK of the Synchro Monster to 0, and the other monster gains ATK equal to the Synchro Monster's original ATK.", [
     stats(target('mine', { frame: 'synchro' }), 0, 0, 'turn', { set: { atk: 0 } }), stats(target('mine', { notFrame: 'synchro' }), 0, 0, 'turn', gain('last', { original: true }))])] },
   'Karakuri Gold Dust': { effects: [spell('Activate only during the Battle Phase. Select 2 face-up "Karakuri" monsters in Attack Position. Change 1 of the selected monsters to Defense Position, and the other gains ATK equal to the ATK of the monster changed to Defense Position, until the End Phase.', [

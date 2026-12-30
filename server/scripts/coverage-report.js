@@ -403,7 +403,7 @@ export function coverageOf(card) {
     if (/^(?:Once per turn, during your Standby Phase: Roll a six-sided die|If the result is 1-5, destroy all monsters|If it is 6, destroy all Level 6 and higher)/i.test(s) && actions.effects.some((e) => e.steps.some((st) => st.ifRoll))) return true;
     // The effect behind "If this card has "X" as an Xyz Material" asks for it (effect.materialNeeds).
     if (/^If this card has "[^"]+" as an Xyz Material, it gains this effect\.?$/i.test(s) && actions.effects.some((e) => e.materialNeeds)) return true;
-    if (/^\(If attacked, this effect resolves after damage calculation\.?\)$/i.test(s) || /^If this card is used as Synchro Material, all other Synchro Materials must be "[^"]+" monsters\.?$/i.test(s) || /^This card can only be used to equip [A-Z][a-z-]+ monsters\.?$/i.test(s) || /^If this is the only card in your hand, you can Normal Summon it without Tributing\.?$/i.test(s)) return true;
+    if (/^\(If attacked, this effect resolves after damage calculation\.?\)$/i.test(s) || /^If this card is used as a Synchro Material Monster, all (?:the )?other Synchro Material Monsters must be (?:"[^"]+" monsters|[A-Z][a-z-]+-Type|WATER)\.?$/.test(s) || /^If this card was Special Summoned, it cannot be used as a Synchro Material\.?$/i.test(s) || /^If this card is used as Synchro Material, all other Synchro Materials must be "[^"]+" monsters\.?$/i.test(s) || /^This card can only be used to equip [A-Z][a-z-]+ monsters\.?$/i.test(s) || /^If this is the only card in your hand, you can Normal Summon it without Tributing\.?$/i.test(s)) return true;
     // Destiny HERO - Doom Lord: the banished monster's return (a 'later' step).
     if (/^The banished monster returns to the opponent's side of the field, in the same battle position, during your 2nd Standby Phase/i.test(s) && actions.effects.some((e) => e.steps.some((st) => st.do === 'later'))) return true;
     // Read in src/utils/position.js, src/utils/tribute.js and restrictions.js tributeRule. (A duel is won at 0 LP
@@ -423,7 +423,7 @@ export function coverageOf(card) {
     if (/^A Fusion Summon of this (?:card|monster) can only be (?:done|conducted) with the above Fusion Material(?:s| Monsters)\.?$/i.test(s)) return true;
     if (/^This card can only be Special Summoned from your Extra Deck/i.test(s) && contactFusion(card)) return true;
     if (card.name === 'Artifact Achilleshield' && /^If this card is Special Summoned during your opponent's turn/i.test(s)) return true;
-    if (/^Must first be Fusion Summoned with the above Fusion Materials\.?$/i.test(s)) return true;
+    if (/^Must first be Fusion Summoned with the above Fusion Material(?:s| Monsters)\.?$/i.test(s)) return true;
     if (NEGATE_BATTLED.test(s) || NEGATE_BATTLED_TYPE.test(s) || BATTLE_LOCK.test(s) || ATTACK_LOCK.test(s) || TARGET_FRAGILE.test(s)) return true;
     if (/^If you control an? [A-Z]+ monster, you can Normal Summon this card without Tributing\.?$/.test(s)) return true; // Cyber Shark
     // Rider of the Storm Winds: a monster that equips itself (restrictions.js equipGivesPiercing).

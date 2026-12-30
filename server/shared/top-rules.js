@@ -552,7 +552,7 @@ export function applyTopRules(previous, next, writer) {
   // Galactic Charity: any damage the other player takes this turn is halved. Butterspy Protection: that you take.
   for (const board of BOARDS) {
     const from = Number(previous[board].lifePoints), n = from - Number(out[board].lifePoints);
-    if (n <= 0 || !(battle || writerBoard === other(board)) || !(duel.locks || []).some((l) => l && l.turn === turn && ((l.kind === 'halfDamage' && l.by === userOf(next, other(board))) || (l.kind === 'halfDamageMine' && l.by === userOf(next, board))))) continue;
+    if (n <= 0 || !(battle || writerBoard === other(board)) || !(duel.locks || []).some((l) => l && l.turn === turn && ((l.kind === 'halfDamage' && l.by === userOf(next, other(board))) || (l.kind === 'halfBattle' && battle && l.by === userOf(next, other(board))) || (l.kind === 'halfDamageMine' && l.by === userOf(next, board))))) continue;
     out = { ...out, [board]: { ...out[board], lifePoints: from - Math.floor(n / 2) } };
     say(`${userOf(out, board)} takes half the damage this turn.`);
   }

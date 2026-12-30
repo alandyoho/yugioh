@@ -234,6 +234,26 @@ export const DESTROYED_IN_DEFENSE = /(?:^|\. )If this card is in face-up Defense
 export function applyDefenseSelfDestroy(next) {
   if (!next) return next;
   let result = next;
+  // Swords of Burning Light: "If you control a monster, or if your opponent has 5 or more cards in their hand".
+  // Electromagnetic Shield: "Destroy this card if you control a face-up Attack Position monster."
+  for (const boardName of BOARDS) {
+    const foe = boardName === 'hostBoard' ? 'guestBoard' : 'hostBoard';
+    ((result[boardName] && result[boardName].st) || []).forEach((slot, i) => {
+      const card = cardIn(slot);
+      if (!card || !card.exists || card.set || card.negated) return;
+      const mine = ((result[boardName] || {}).m1 || []).map(cardIn).filter((c) => c && c.exists);
+      const why = card.name === 'Swords of Burning Light' ? (mine.length ? 'its controller has a monster' : ((result[foe] || {}).hand || []).filter(Boolean).length >= 5 ? 'the opponent has 5 or more cards in their hand' : null)
+        : card.name === 'Electromagnetic Shield' && mine.some((c) => !c.set && !c.defensePosition) ? 'its controller has an Attack Position monster' : null;
+      if (!why) return;
+      const row = [...result[boardName].st];
+      row[i] = { card: { defenseMode: false, exists: false } };
+      result = { ...result, [boardName]: { ...result[boardName], st: row } };
+      const owner = ownerOf(result, card, boardName);
+      result = { ...result, [owner]: { ...result[owner], graveyard: [...(result[owner].graveyard || []), { ...gone(card), destroyedTurn: destroyedIn(result) }] } };
+      const ev = result.duel && result.duel.event;
+      if (result.duel) result = { ...result, duel: { ...result.duel, event: [...(ev ? (Array.isArray(ev) ? ev : [ev]) : []), { by: boardName === 'hostBoard' ? result.host : result.opponent, kind: 'selfDestroyed', name: card.name, why }] } };
+    });
+  }
   for (const boardName of BOARDS) {
     const m1 = result[boardName] && result[boardName].m1;
     if (!Array.isArray(m1)) continue;
@@ -552,11 +572,13 @@ export function applyEndPhaseRule(previous, next) {
         if (!card || !card.exists) return;
         const owner = boardOf(card.user, board);
         // Taken until the End Phase: back to its owner's field, as it is (or their graveyard if full).
-        if (card.controlTaken && card.controlUntil != null && (card.controlUntil === true || card.controlUntil <= ending.turn)) {
+        if (card.controlTaken && card.controlUntil != null && (card.controlUntil === true || card.controlUntil <= ending.turn)
+          // Evilswarm Coppelia: "until your next End Phase", the End Phase of the player who took it.
+          && !(card.controlUntilMine && ending.player && ending.player !== nameOf(board))) {
           setZone(board, i, emptyZone());
           const home = out[owner].m1 || [];
           const free = [1, 2, 3, 4, 5].find((k) => vacant(home[k]));
-          const { controlTaken, controlUntil, ...back } = card;
+          const { controlTaken, controlUntil, controlUntilMine, ...back } = card;
           if (owner !== board && free) setZone(owner, free, { ...back, exists: true });
           else out = { ...out, [owner]: { ...out[owner], graveyard: [...(out[owner].graveyard || []), { ...strip(card), exists: false, set: false, defensePosition: false }] } };
           lines.push(`${card.name} went back to ${nameOf(owner)}.`);
@@ -763,6 +785,8 @@ export const DEFENSE_AFTER_ATTACK = /If this card attacks, (?:it is changed|chan
 export const TO_ATTACK_WHEN_ATTACKED = /If this card is attacked, change it to Attack Position at the end of the Damage Step/i;
 // Gladiator Beast Nerokius: attacking or attacked, and monster effects as well.
 export const BATTLE_LOCK = /If this card attacks or is attacked, your opponent cannot activate cards or effects until the end of the Damage Step/i;
+// Goblin Marauding Squad.
+export const ATTACKING_LOCK = /When this card declares an attack, your opponent cannot activate cards or effects\./i;
 export const ATTACK_LOCK = /If this card attacks, your opponent cannot activate (?:any )?Spell(?:\/| or )Trap Cards until the end of the Damage Step/i;
 export function applyDependsRule(previous, next) {
   if (!previous || !next || !next.duel || next.duel.result) return next;
@@ -832,7 +856,7 @@ export function applyDependsRule(previous, next) {
     if (pa3 && pa3.attackerId != null && !pa3.lockAllFor) {
       for (const [id, board] of BOARDS.flatMap((b) => [[pa3.attackerUid || pa3.attackerId, b], [pa3.targetUid || pa3.targetId, b]])) {
         const c = id == null ? null : ((out[board] && out[board].m1) || []).map(cardIn).find((x) => isIt(x, id));
-        if (isFaceUp(c) && !c.negated && BATTLE_LOCK.test(c.desc || '')) out = { ...out, duel: { ...out.duel, pendingAttack: { ...out.duel.pendingAttack, lockAllFor: board === 'hostBoard' ? out.opponent : out.host, lockAllBy: c.name } } };
+        if (isFaceUp(c) && !c.negated && (BATTLE_LOCK.test(c.desc || '') || (id === (pa3.attackerUid || pa3.attackerId) && ATTACKING_LOCK.test(c.desc || '')))) out = { ...out, duel: { ...out.duel, pendingAttack: { ...out.duel.pendingAttack, lockAllFor: board === 'hostBoard' ? out.opponent : out.host, lockAllBy: c.name } } };
       }
     }
   }
