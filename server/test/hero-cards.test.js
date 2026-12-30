@@ -92,7 +92,7 @@ test('Mask Change is offered against Sakuretsu Armor in your turn', () => {
 });
 
 test('"send it to the GY" only reads when that is the whole clause', () => {
-  const p = parseActions({ id: 73148972, name: 'Ruthless Denial', type: 'Spell Card', race: 'Normal', desc: 'Select 1 monster you control and send it to the Graveyard, and send 1 random card in your opponent\'s hand to the Graveyard.' });
+  const p = parseActions({ id: 73148972, name: 'Send Both Test', type: 'Spell Card', race: 'Normal', desc: 'Select 1 monster you control and send it to the Graveyard, and send 1 random card in your opponent\'s hand to the Graveyard.' });
   assert.equal(p.effects.length, 0);
   assert.equal(p.left.length, 1, 'left for you to do, not half carried out');
 });

@@ -3705,7 +3705,7 @@ function describePlain(step) {
   if (step.do === 'detach' && step.anyNumber) return 'Detach any number of materials from this card';
   if (step.do === 'detach') return `Detach ${plural(step.n, 'material')} from ${step.from === 'field' ? 'an Xyz Monster you control' : 'this card'}`;
   if (step.do === 'attach' && step.attachSelf) return `Attach this card to ${describeWhich(step.pick)} ${describeFrom(step.pick)} as material`;
-  if (step.do === 'attach') return `Attach ${describeWhich(step.pick)} ${describeFrom(step.pick)} to this card as material`;
+  if (step.do === 'attach') return `Attach ${describeWhich(step.pick)} ${describeFrom(step.pick)} to ${step.attachToLast ? 'that monster' : 'this card'} as material`;
   if (step.do === 'remind') return step.text;
   if (step.do === 'swap') return 'Each player chooses 1 monster they control, and the two switch control (neither can change position this turn)';
   if (step.do === 'returnControl') return 'Return every monster on the field to its owner';
@@ -4353,10 +4353,11 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
     return { mine: boards.mine, theirs: boards.theirs, ...result };
   }
   if (step.do === 'attach') {
-    const zone = self && self.zone === 'monsters' ? self.index : null;
+    const onto = step.attachToLast ? step.host && { ...step.host.card, zone: 'monsters', index: step.host.index } : self;
+    const zone = onto && onto.zone === 'monsters' ? onto.index : null;
     const slot0 = zone != null ? boards.mine.m1[zone] : null;
     const host = slot0 && slot0.card ? slot0.card : slot0;
-    if (!host || !host.exists || (self.id != null && !sameCopy(host, self))) return { mine: boards.mine, theirs: boards.theirs, ...result };
+    if (!host || !host.exists || (onto.id != null && !sameCopy(host, onto))) return { mine: boards.mine, theirs: boards.theirs, ...result };
     const mats = [...(host.xyzMaterials || [])];
     for (const p of picks) {
       // From your hand or graveyard (Number 47, Dyson Sphere).
@@ -5070,6 +5071,16 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   if (step && step.pick && step.pick.attributeOfLast) {
     const before = lastPicks[0] && lastPicks[0].card;
     step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, attribute: (before && before.attribute) || 'none' } } };
+  }
+  // "with the same Type as that monster" (Tribe-Shocking Virus).
+  if (step && step.pick && step.pick.raceOfLast) {
+    const before = lastPicks[0] && lastPicks[0].card;
+    step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, race: (before && before.race) || 'none' } } };
+  }
+  // "attach ... to that face-up Xyz Monster" (Numbers Overlay Boost): the monster chosen before.
+  if (step && step.attachToLast) {
+    const at = lastPicks[0];
+    step = { ...step, host: at && at.zone === 'monsters' && at.side === 'mine' ? { index: at.index, card: at.card } : null };
   }
   if (step && step.extraOfLast) step = { ...step, extra: Number(lastMoved) || 0 };
   // Rank-Up-Magic: the monster to bring out, from the target chosen before it: Ranks higher, and the
