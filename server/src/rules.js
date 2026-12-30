@@ -5,6 +5,7 @@
 // player's Field Zone is destroyed and goes to that player's graveyard. (Replacing your own is
 // handled by the duel screens, which already send the old card to the graveyard.)
 
+import { markOpenField } from '../shared/attack-replay.js';
 import { sameCopy, newArrival, copyKey, isIt, hasIt, stampRoom, carryUids, stampAttack, sameAttack, stampStays, sameStay } from '../shared/copies.js';
 import { applyBlockedZones } from '../shared/blocked-zones.js';
 import { vacant } from '../shared/blocked-zones.js';
@@ -1048,7 +1049,7 @@ export function applyExtraDeckReturns(next) {
 export function applyRoomRules(before, written, options) {
   // Every card has its uid before any rule looks: a rule compares the two rooms copy by copy.
   const previous = stampRoom(before);
-  const next = stampAttack(previous, stampRoom(carryUids(previous, written)));
+  const next = markOpenField(previous, stampAttack(previous, stampRoom(carryUids(previous, written))));
   const trusted = !!(options && options.trusted);
   const writer = (options && options.writer) || null;
   const linked = applyTopEvents(previous, applyTrapMonsterRule(applyToTheirDeck(previous, applyChainRelease(applyClearWater(applyDefenseSelfDestroy(applyDefenseDestroysBoth(applyBondRule(previous, trusted ? next : dropServerFields(previous, dropClientReturning(previous, next), (options && options.writer) || null)))))))), writer);

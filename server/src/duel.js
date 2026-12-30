@@ -240,6 +240,7 @@ const EVENTS = {
   cancelled: (by) => `${by} called off the attack.`,
   damageStep: (by) => `${by} can use a card in the Damage Step.`,
   attackerGone: () => 'The attack ended: the attacking monster is no longer on the field.',
+  attackReplay: () => 'A monster is in the way of the direct attack now: the attacking player chooses again.',
   targetGone: () => 'The attack ended: its target is no longer on the field.',
   shuffled: (by) => `${by} shuffled their Deck.`,
   extraDraw: (by) => `${by} drew an extra card, outside their normal draw.`,

@@ -249,7 +249,7 @@ export function counterEvents(before, after) {
   }
   if (after.duel.drawnTurn === after.duel.turn && before.duel.drawnTurn !== after.duel.drawnTurn) events.normalDraw = after.duel.turnPlayer;
   const pa = after.duel.pendingAttack, pb = before.duel.pendingAttack;
-  if (pa && pa.status === 'declared' && (!sameAttack(pb, pa) || pb.status !== 'declared' || pb.at !== pa.at)) events.attacks.push({ by: pa.by });
+  if (pa && pa.status === 'declared' && !(pb && pb.status === 'replay') && (!sameAttack(pb, pa) || pb.status !== 'declared' || pb.at !== pa.at)) events.attacks.push({ by: pa.by });
   // An attack that was carried out (not negated): both players' monsters in it.
   if (pb && pb.attackerId != null && pb.status !== 'negated' && !(pa && sameAttack(pb, pa)) && before.duel.turn === after.duel.turn && fought(before, after)) {
     events.each.push({ on: 'battled', by: pb.by });

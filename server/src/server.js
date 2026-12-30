@@ -48,6 +48,7 @@ import { applySet, applyUpdate, queryDocuments, BadRequestError, NotFoundError }
 import { applyRoomRules } from './rules.js';
 import { createWrites } from './writes.js';
 import { recordReplay, replayFor, REPLAYS } from './replay.js';
+import { recordDuel } from './finishedDuels.js';
 import { roomFor, liveDuels } from './spectate.js';
 import { DECKS, deckId, byName, applyDeckRequest, DeckError, settleReturns } from './duelDecks.js';
 import { applySpecial } from './special-effects.js';
@@ -196,6 +197,17 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
   const db = openDatabase(dataDir === ':memory:' ? ':memory:' : path.join(dataDir, 'yugioh.sqlite'));
   // Cards the room rules sent back to a stored Deck (board.returning): moved there now.
   const settle = (host, room) => settleReturns(room, (u) => db.getDocument(DECKS, deckId(host, u)), (u, stored) => db.putDocument(DECKS, deckId(host, u), stored));
+  // Finished duels are written down (finishedDuels.js). A problem there never stops a move.
+  const deckAs = (host, room) => (username) => {
+    const dealt = username && db.getDocument(DECKS, deckId(host, username));
+    const saved = dealt && dealt.deck ? db.getDocument('decks', `${username}-${dealt.deck}`) : null;
+    if (!dealt || dealt.startedAt !== (room.duel.startedAt ?? null)) return null;
+    const cards = (list) => (Array.isArray(list) ? list : []).map((c) => ({ id: c.id, name: c.name, n: Math.max(1, Math.min(3, Number(c.quantity) || 1)) }));
+    return { name: dealt.deck || null, mainDeck: cards(saved && saved.mainDeck), extraDeck: cards(saved && saved.extraDeck) };
+  };
+  const keepDuel = (host, previous, room) => {
+    try { recordDuel(db, host, previous, room, room && room.duel ? deckAs(host, room) : undefined); } catch (err) { log.error?.('Could not write the duel down:', err.message); }
+  };
   const writes = createWrites({ db, dataDir, log });
   const timings = createTimings({ dataDir, log });
   const auth = createAuth(db);
@@ -692,6 +704,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
             const room = settle(host, applyRoomRules(previous, next, { writer: username, trusted: true }));
             writes.save(host, previous, room, { by: username, ...write, told: [`${board}.hand`, `${board}.graveyard`] });
             recordReplay(db, host, previous, room);
+            keepDuel(host, previous, room);
             const answer = { ...out.result, mainDeck: [...mine.mainDeck].sort(byName), extraDeck: mine.extraDeck, hand: room[board].hand || [], graveyard: room[board].graveyard || [] };
             writes.remember(me.email, write.id, answer);
             return answer;
@@ -709,6 +722,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
           const board = previous && previous.host === username ? 'hostBoard' : 'guestBoard';
           writes.save(host, previous, room, { by: username, ...write, told: [`${board}.hand`, `${board}.graveyard`] });
           recordReplay(db, host, previous, room);
+          keepDuel(host, previous, room);
           if (!looking) writes.remember(me.email, write.id, out.result);
           return out.result;
         });
@@ -860,6 +874,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
               next = writes.save(id, previous, next, { by: writer, ...write, fields: req.method === 'PUT' ? body.data : body.fields });
               writes.remember(me.email, write.id);
               recordReplay(db, id, previous, next);
+              keepDuel(id, previous, next);
             } else db.putDocument(collection, id, next);
             return { data: next, previous };
           });

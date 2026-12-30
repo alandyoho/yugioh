@@ -34,6 +34,7 @@ import { choiceFor, swappable } from '../shared/creature-swap.js';
 import { namedMaterials, VIRUS_TRIBUTE, virusTributes, skipsDraw, extraNormalSummon, skipNextDraw } from '../shared/special-flips.js';
 import { SLOTS, atk, battle, chooseSummon, chooseExtraSummon, chooseRitual, effectsNow, choosePassive, planEffect, runEffect, chooseAttack, choosePositionChanges } from './bot-brain.js';
 import { withCurrentStats, battleStats } from '../shared/stats.js';
+import { replayNeeded, replayWrite, chosenAgain } from '../shared/attack-replay.js';
 import { findBattleTricks, useBattleTrick, damageStepOptions, battleEffectUsedWrite } from '../shared/battle-tricks.js';
 import { API, botLogin, getDoc, sleep } from './lib.js';
 
@@ -677,6 +678,22 @@ async function useBattleEffects(role) {
   return usedAny;
 }
 
+// You got a monster after its direct attack was declared: it attacks a monster that's worth it, or
+// calls the attack off.
+async function chooseAgain() {
+  if (await waitForTheirEffect() && !(latest.duel && latest.duel.pendingAttack)) return;
+  const p = latest.duel && latest.duel.pendingAttack;
+  if (!p || p.by !== BOT || p.status !== 'replay') return;
+  const attacked = [...(latest.duel.attacks || [])];
+  const mine = attacked.lastIndexOf(p.attackerIndex);
+  if (mine >= 0) attacked.splice(mine, 1); // this attack itself
+  const choice = chooseAttack({ me: latest.guestBoard, them: latest.hostBoard, turn: latest.duel.turn, attacked, stats: statsFn(latest), duel: { ...latest.duel, attacks: attacked }, only: p.attackerIndex });
+  if (!choice) { log(`${p.attackerName} calls off its attack.`); return patch({ 'duel.pendingAttack': null, 'duel.event': { by: BOT, kind: 'cancelled' } }); }
+  const card = choice.targetIndex == null ? null : latest.hostBoard.m1[choice.targetIndex];
+  log(`${p.attackerName} attacks ${card ? (card.set ? 'a face-down monster' : card.name) : 'you directly'} instead.`);
+  await patch(chosenAgain(p, card ? { index: choice.targetIndex, card } : null));
+}
+
 async function finishOwnAttack() {
   await useBattleEffects('attacker');
   if (!latest.duel || !latest.duel.pendingAttack) return;
@@ -1171,6 +1188,11 @@ async function playTurn(duel) {
           continue;
         }
         const p = latest.duel && latest.duel.pendingAttack;
+        if (p && p.by === BOT && p.status === 'replay') {
+          try { await chooseAgain(); } catch (err) { log('Choosing again failed:', err.message); }
+          latest = (await getDoc(api, 'rooms', HOST)) || latest;
+          continue;
+        }
         if (p && p.by === BOT && p.status === 'damageStep') {
           try { await finishOwnAttack(); } catch (err) { log('The Damage Step failed:', err.message); }
           latest = (await getDoc(api, 'rooms', HOST)) || latest;
@@ -1354,6 +1376,9 @@ async function answerAttack(pending) {
     try { used = await useBestTrick('defender'); } finally { if (!used) latest = saved; }
     if (used) { defender = latest.guestBoard; attackerBoard = latest.hostBoard; }
   }
+
+  // It has a monster now that it didn't when you attacked directly: you choose again.
+  if (latest.duel && replayNeeded(latest.duel.pendingAttack, latest.guestBoard)) return patch(replayWrite(BOT));
 
   // You may have a card to use in the Damage Step (Honest, Battle Fusion...): your duel screen
   // asks, then works the battle out itself.
