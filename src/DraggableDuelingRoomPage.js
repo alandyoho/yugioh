@@ -605,6 +605,17 @@ class DraggableDuelingRoomPage extends Component {
         if (pick) pick.resolve(keys)
     }
     askPosition = (names) => this.askChoiceNow(`Special Summon ${names}`, "In which position?", ["Attack Position", "Defense Position"], { cancel: false }).then(i => (i == null ? null : i === 1 ? "defense" : "attack"))
+    // The position for an Xyz, Synchro or Ritual Summon being made (key: its state). Its picker steps
+    // aside for the question (asking). null: it was cancelled meanwhile, or not answered.
+    summonPosition = async (key, card) => {
+        const summon = this.state[key]
+        if (!summon || summon.asking) return null
+        await new Promise(done => this.setState({ [key]: { ...summon, asking: true } }, done))
+        const position = await this.askPosition(card.name)
+        if (!this.state[key]) return null
+        if (position == null) this.setState(s => s[key] ? { [key]: { ...s[key], asking: false } } : null)
+        return position
+    }
     // ---- one pop-up at a time ----
     // Questions and pickers (askChoiceNow, askPosition, pickCards, the confirm... ones) are shown one
     // after the other, in the order they were asked. While any is waiting or open, the response
@@ -3848,6 +3859,12 @@ class DraggableDuelingRoomPage extends Component {
         if ((endCardZone === "m1" || endCardZone === "st") && !(await this.confirmReplace(endBoardCopy[endCardZone][endCardIndex]))) {
             return this.toggleAppropriateZone(startCardZone)
         }
+        // Placed from the Extra Deck by a card effect.
+        if (startCardZone === "ExtraDeckView" && endCardZone === "m1") {
+            const position = await this.askPosition(card.name)
+            if (!position) return this.toggleAppropriateZone(startCardZone)
+            card.defensePosition = position === "defense"
+        }
         if (startCardZone === "MainDeckView") {
             await this.deckOp("take", { pile: "mainDeck", id: card.id, uid: card.uid })
         } else if (startCardZone === "SendToGraveyard") {
@@ -4327,6 +4344,9 @@ class DraggableDuelingRoomPage extends Component {
         ])
     }
     finishXyzSummon = async () => {
+        if (!this.state.xyzSummon) return
+        const position = await this.summonPosition("xyzSummon", this.state.xyzSummon.card)
+        if (!position) return
         const { xyzSummon, thisBoard } = this.state
         if (!xyzSummon) return
         const { card, anchor, chosen, requirement, source = { from: "extraDeck" } } = xyzSummon
@@ -4342,7 +4362,7 @@ class DraggableDuelingRoomPage extends Component {
         // On top of another Xyz Monster: Constellar Ptolemy M7's "the following effect cannot be
         // activated this turn" reads overlaySummonedTurn.
         const overlay = requirement && requirement.overlay && this.state.duel ? { overlaySummonedTurn: this.state.duel.turn } : {}
-        m1[anchor] = { ...card, exists: true, set: false, defensePosition: false, user: this.props.user.username, xyzMaterials, ...overlay }
+        m1[anchor] = { ...card, exists: true, set: false, defensePosition: position === "defense", user: this.props.user.username, xyzMaterials, ...overlay }
         this.setState({ xyzSummon: null })
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
         if (source.from === "extraDeck") {
@@ -4666,6 +4686,9 @@ class DraggableDuelingRoomPage extends Component {
         ])
     }
     finishRitualSummon = async () => {
+        if (!this.state.ritualSummon) return
+        const position = await this.summonPosition("ritualSummon", this.state.ritualSummon.monster)
+        if (!position) return
         const { ritualSummon, thisBoard } = this.state
         if (!ritualSummon) return
         const { monster, index, spell } = ritualSummon
@@ -4700,7 +4723,7 @@ class DraggableDuelingRoomPage extends Component {
             if (spell.from === "st") st[spell.index] = empty()
         }
         // Dawn of the Herald: the Spell that made it and its Tributes (shared/triggers.js).
-        m1[target] = { ...monster, exists: true, set: false, defensePosition: false, user: this.props.user.username, ...(spell ? { ritualBy: copyKey(spell.card), ritualTributes: used.map(t => copyKey(t.card)) } : {}), ...ritualWith(tributes.map(t => t.card)) }
+        m1[target] = { ...monster, exists: true, set: false, defensePosition: position === "defense", user: this.props.user.username, ...(spell ? { ritualBy: copyKey(spell.card), ritualTributes: used.map(t => copyKey(t.card)) } : {}), ...ritualWith(tributes.map(t => t.card)) }
         const hand = (board.hand || []).filter((_, i) => !handTaken.has(i))
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
         const fields = { [`${thisBoard}.m1`]: m1, [`${thisBoard}.st`]: st, [`${thisBoard}.hand`]: hand, [`${thisBoard}.graveyard`]: graveyard }
@@ -4796,6 +4819,8 @@ class DraggableDuelingRoomPage extends Component {
         const where = found.how === "banish" ? "" : " into the Deck"
         const ok = await this.askChoice(`Contact Fusion ${card.name}?`, `${verb} ${mats.map(c => c.name).join(" and ")} from your field${where} to Special Summon ${card.name}. (You don't use Polymerization.)`, ["Summon"])
         if (ok !== 0) return
+        const position = await this.askPosition(card.name)
+        if (!position) return
         const empty = () => ({ card: { defenseMode: false, exists: false } })
         const banishedZone = [...(board.banishedZone || [])]
         const graveyard = [...(board.graveyard || [])]
@@ -4809,7 +4834,7 @@ class DraggableDuelingRoomPage extends Component {
         }
         const free = (i) => !(m1[i] && m1[i].exists)
         const target = [index, ...found.picks, 1, 2, 3, 4, 5].find(free)
-        m1[target] = { ...card, exists: true, set: false, defensePosition: false, user: this.props.user.username, specialSummoned: true, materialsUsed: mats.map(c => ({ id: c.id, name: c.name, atk: Number(c.atk) || 0 })) }
+        m1[target] = { ...card, exists: true, set: false, defensePosition: position === "defense", user: this.props.user.username, specialSummoned: true, materialsUsed: mats.map(c => ({ id: c.id, name: c.name, atk: Number(c.atk) || 0 })) }
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
         try {
             await this.deckOp("take", { pile: "extraDeck", id: card.id, uid: card.uid })
@@ -4821,6 +4846,9 @@ class DraggableDuelingRoomPage extends Component {
         }
     }
     finishSynchroSummon = async () => {
+        if (!this.state.synchroSummon) return
+        const position = await this.summonPosition("synchroSummon", this.state.synchroSummon.card)
+        if (!position) return
         const { synchroSummon, thisBoard } = this.state
         if (!synchroSummon) return
         const { card, index, chosen } = synchroSummon
@@ -4839,7 +4867,7 @@ class DraggableDuelingRoomPage extends Component {
             m1[i] = empty()
         }
         // De-Synchro: the monster remembers what it was Synchro Summoned with.
-        m1[target] = { ...card, exists: true, set: false, defensePosition: false, user: this.props.user.username, materialsUsed: materials.map(c => ({ id: c.id, name: c.name, atk: Number(c.atk) || 0 })) }
+        m1[target] = { ...card, exists: true, set: false, defensePosition: position === "defense", user: this.props.user.username, materialsUsed: materials.map(c => ({ id: c.id, name: c.name, atk: Number(c.atk) || 0 })) }
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
         try {
             await this.deckOp("take", { pile: "extraDeck", id: card.id, uid: card.uid })
@@ -5694,10 +5722,10 @@ class DraggableDuelingRoomPage extends Component {
                             </View>}
                         </View>
                     </View>
-                    {this.state.xyzSummon && this.renderXyzSummon()}
+                    {this.state.xyzSummon && !this.state.xyzSummon.asking && this.renderXyzSummon()}
                     {this.state.tributeSummon && this.renderTributeSummon()}
-                    {this.state.synchroSummon && this.renderSynchroSummon()}
-                    {this.state.ritualSummon && this.renderRitualSummon()}
+                    {this.state.synchroSummon && !this.state.synchroSummon.asking && this.renderSynchroSummon()}
+                    {this.state.ritualSummon && !this.state.ritualSummon.asking && this.renderRitualSummon()}
                     {this.state.handDiscard && this.renderHandDiscard()}
                     {this.state.replayVisible && this.state.opponent ? (
                         <ReplayDialog host={this.state.hostedBy || this.hostedBy} me={this.props.user.username} opponent={this.state.host === this.props.user.username ? this.state.opponent : this.state.host}
