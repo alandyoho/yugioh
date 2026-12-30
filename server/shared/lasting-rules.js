@@ -25,7 +25,7 @@
 
 import { grantedPiercing } from './xyz-grants.js';
 import { sameCopy, copyKey, hasIt } from './copies.js';
-import { parseWhich, matchesFilter, printedKind } from './card-actions.js';
+import { parseWhich, matchesFilter, printedKind, levelOf } from './card-actions.js';
 
 const BOARDS = ['hostBoard', 'guestBoard'];
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
@@ -331,6 +331,10 @@ export const attackCostTotal = (costs) => ({ lp: costs.reduce((s, c) => s + (c.l
 
 // Why this monster can't change its battle position now, or null. boards: [mine, theirs].
 export function lastingPositionProblem(monster, boards) {
+  // Morphtronic Bind: the other player's, while they control a face-up "Morphtronic" monster.
+  const bind = boards && boards[1] && faceUp(monster) && levelOf(monster) >= 4 && !/XYZ|Link/i.test(monster.type || '') && (boards[1].st || []).map(cardIn).some((c) => faceUp(c) && !c.negated && c.name === 'Morphtronic Bind')
+    && (boards[1].m1 || []).map(cardIn).some((c) => faceUp(c) && matchesFilter(c, { named: 'Morphtronic' }));
+  if (bind) return "Morphtronic Bind: your Level 4 or higher monsters can't change their battle positions.";
   for (const r of activeLastingRules(boards)) {
     if (r.kind === 'position' && r.locked && !monster.set && reaches(r, monster, 0)) return `${r.source.name}: ${r.words} can't change their battle positions.`;
     if (r.kind === 'position' && !r.locked && !monster.set && reaches(r, monster, 0) && (r.pos === 'defense') === !!monster.defensePosition) return `${r.source.name} keeps ${r.words} in ${r.pos === 'defense' ? 'Defense' : 'Attack'} Position.`;
@@ -411,6 +415,7 @@ const ownerOf = (room, board) => (board === 'hostBoard' ? room.host : room.oppon
 export const DECLARES_KIND = /^All face-up monsters(?: on the field)? become that (Type|Attribute)$/i;
 // Zombie World: "All monsters on the field and in the GYs become Zombie monsters": in the graveyards too.
 export const ALL_BECOME = /^All monsters on the field and in the (?:GYs|GY|Graveyards|Graveyard) become ([A-Z][a-z]+)(?:-Type)?(?: monsters)?$/;
+const ARMED_KNIGHTS = /^Noble Knight (?:Medraut|Borz|Peredur)$/;
 export function applyDeclaredRule(next) {
   if (!next || !next.duel || !next.hostBoard || !next.guestBoard) return next;
   const want = {};
@@ -433,9 +438,21 @@ export function applyDeclaredRule(next) {
   const reptiles = BOARDS.flatMap((b) => (next[b].st || []).map(cardIn)).filter((c) => faceUp(c) && !c.negated && c.name === 'Reptilianne Rage' && c.equippedTo).map((c) => copyKey(c.equippedTo));
   const shackled = BOARDS.filter((b) => ownerOf(next, b) === next.duel.turnPlayer && (next[b].st || []).map(cardIn).some((c) => faceUp(c) && !c.negated && c.name === 'Ivy Shackles'))
     .flatMap((b) => (next[b === 'hostBoard' ? 'guestBoard' : 'hostBoard'].m1 || []).map(cardIn)).filter(faceUp).map(copyKey);
-  const ownKind = (c) => { const kind = plainKind(c), race = hasIt(shackled, c) ? 'Plant' : hasIt(reptiles, c) ? 'Reptile' : null; return race ? { ...(kind || {}), race } : kind; };
+  // The Noble Knights: "While equipped with a "Noble Arms" Equip Spell Card, ... this card becomes DARK and its Level is
+  // increased by 1". Stygian Dirge: "Reduce the Levels of all monsters your opponent controls by 1".
+  const armed = BOARDS.flatMap((b) => (next[b].st || []).map(cardIn)).filter((c) => faceUp(c) && !c.negated && c.equippedTo && /Noble Arms/.test(c.name || '')).map((c) => copyKey(c.equippedTo));
+  const dirges = (b) => (next[b === 'hostBoard' ? 'guestBoard' : 'hostBoard'].st || []).map(cardIn).filter((c) => faceUp(c) && !c.negated && c.name === 'Stygian Dirge').length;
+  const lowered = Object.fromEntries(BOARDS.map((b) => [b, dirges(b)]));
+  const levelled = (c) => {
+    const up = !c.negated && ARMED_KNIGHTS.test(c.name || '') && hasIt(armed, c) ? 1 : 0;
+    const down = BOARDS.reduce((n, b) => n + (lowered[b] && (next[b].m1 || []).map(cardIn).some((x) => x && sameCopy(x, c)) ? lowered[b] : 0), 0);
+    const plain = Number(printedKind(c).level) || 0;
+    if ((!up && !down) || !plain || /XYZ|Link/i.test(c.type || '')) return null;
+    return { ...(up ? { attribute: 'DARK' } : {}), level: Math.max(1, plain + up - down) };
+  };
+  const ownKind = (c) => { const kind = plainKind(c), race = hasIt(shackled, c) ? 'Plant' : hasIt(reptiles, c) ? 'Reptile' : null, level = levelled(c); return race || level ? { ...(level || {}), ...(kind || {}), ...(race ? { race } : {}) } : kind; };
   const plainKind = (c) => tribe(c) ? { ...(chosenKind(c) || {}), race: 'Dragon' } : hasIt(dragons, c) ? { race: 'Dragon', ...(chosenKind(c) || {}) } : chosenKind(c);
-  const chosenKind = (c) => { const s = scrolls.find((x) => sameCopy(x.equippedTo, c)); return s ? { attribute: s.declared.attribute } : c.kindNow || null; };
+  const chosenKind = (c) => { const s = scrolls.find((x) => sameCopy(x.equippedTo, c)); return s ? { attribute: s.declared.attribute } : (c.kindTurn == null || (c.kindTurn === next.duel.turn && next.duel.phase !== 'end')) && c.kindNow ? c.kindNow : null; };
   let out = next;
   const fix = (c, active, want, keys) => {
     if (!c) return c;

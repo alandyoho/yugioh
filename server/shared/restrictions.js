@@ -912,6 +912,7 @@ export function typeGuard(card, board) {
 // conduct their Battle Phase."
 const NO_BATTLE_IN_DEFENSE = /(?:^|\.\s+)While this card is in (?:face-up )?Defense Position, your opponent cannot conduct their Battle Phase\./i;
 export function phaseProblem(phase, duel, username, boards = []) {
+  if (phase === 'main2' && boards.some((b) => b && faceUpCardsOf(b).some((c) => c.name === 'Terminal World' && !c.negated))) return 'Terminal World: both players skip their Main Phase 2.';
   if (phase !== 'battle') return null;
   const lock = activeLocks(duel, username).find((l) => l.kind === 'noBattlePhase');
   if (lock) return `You activated ${lock.source} this turn, so you can't conduct your Battle Phase.`;

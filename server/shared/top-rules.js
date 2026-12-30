@@ -85,6 +85,15 @@ const COVERS = {
   'Malefic Stardust Dragon': [/^Face-up Field Spell Cards cannot be destroyed/i],
   'Imperial Custom': [/^Face-up Continuous Traps cannot be destroyed/i, /^You can only control 1 "Imperial Custom"/i],
   'Reptilianne Rage': [/^The equipped monster becomes Reptile/i],
+  'Noble Knight Medraut': [/this card becomes an Effect Monster with this effect/i, /^(?:● )?This card becomes DARK and its Level is increased by 1/i],
+  'Noble Knight Borz': [/this card becomes an Effect Monster with these effects/i, /^(?:● )?This card becomes DARK and its Level is increased by 1/i],
+  'Noble Knight Peredur': [/this card becomes DARK and its Level is increased by 1/i],
+  'Stygian Dirge': [/^Reduce the Levels of all monsters your opponent controls by 1/i],
+  'Terminal World': [/^Activate only during Main Phase 1/i, /both players skip their Main Phase 2/i],
+  'Steelswarm Sentinel': [/Special Summoned Level 5 or higher monsters on the field cannot activate their effects/i],
+  'Angel O7': [/^When this card is Tribute Summoned, it gains the following effect/i, /^(?:● )?The effects of Effect Monsters cannot be activated/i],
+  'Machina Sniper': [/^Monsters cannot attack "Machina" monsters/i],
+  'Morphtronic Bind': [/all Level 4 or higher monsters your opponent controls cannot attack or change their battle positions/i],
   'Ivy Shackles': [/^All face-up monsters your opponent controls become Plant/i],
   'Scroll of Bewitchment': [/^Change the Attribute of the equipped monster/i],
   'Great Shogun Shien': [/^Your opponent can only activate 1 Spell\/Trap Card each turn/i],
@@ -223,6 +232,13 @@ export function topLockProblems(room, user, action) {
   if (need && !anyUp(room, need[1])) out.push(`${card.name} can only be activated while "${need[1]}" is on the field.`);
   // Dragluon: "Dragon-Type monsters your opponent controls cannot activate their effects".
   const race = action.kind === 'activate' && onField && isMonster(card) && (((room.duel || {}).locks) || []).find((l) => l && l.kind === 'noRaceEffects' && l.turn === room.duel.turn && l.by === user && l.race === card.race);
+  // Landoise's Luminous Moss; Steelswarm Sentinel (in Attack Position); Angel O7, Tribute Summoned.
+  if (action.kind === 'activate' && isMonster(card)) {
+    const moss = ((room.duel || {}).locks || []).find((l) => l && l.kind === 'noMonsterEffects' && l.turn === room.duel.turn && l.by === user);
+    if (moss) out.push(`${moss.source}: your monsters can't activate their effects this turn.`);
+    if (onField && card.specialSummoned && levelOf(card) >= 5 && !/XYZ|Link/i.test(card.type || '') && upNamed(room, 'Steelswarm Sentinel').some((x) => !x.c.defensePosition)) out.push("Steelswarm Sentinel: Special Summoned Level 5 or higher monsters can't activate their effects.");
+    if (upNamed(room, 'Angel O7').some((x) => x.c.tributeSummoned)) out.push("Angel O7: the effects of Effect Monsters can't be activated.");
+  }
   if (race) out.push(`${race.source}: your ${race.race} monsters can't activate their effects.`);
   // The Monarchs Erupt: "only if you have no cards in your Extra Deck and control a Tribute Summoned monster".
   if (action.kind === 'activate' && card.name === 'The Monarchs Erupt' && (Number((room[board] || {}).extraDeckCount) > 0 || !fieldOf(room, board).some((x) => x.row === 'm1' && !x.c.set && x.c.tributeSummoned))) {
@@ -232,6 +248,8 @@ export function topLockProblems(room, user, action) {
   const duel = room.duel || {};
   if (['activate', 'set'].includes(action.kind) && /Spell|Trap/.test(card.type || '') && !isMonster(card)) {
     const l = (duel.locks || []).find((x) => x && x.kind === 'noSpellTrap' && x.turn === duel.turn && !(x.activateOnly && action.kind === 'set'));
+    const own = (duel.locks || []).find((x) => x && x.kind === 'noSpellTrapMine' && x.turn === duel.turn && x.by === user && !(x.activateOnly && action.kind === 'set'));
+    if (own) out.push(`${own.source}: you can't ${own.activateOnly ? 'activate' : 'activate or Set'} Spell or Trap Cards this turn.`);
     if (l) out.push(`${l.source || 'Cold Wave'}: neither player can ${l.activateOnly ? 'activate' : 'play or Set'} Spell or Trap Cards this turn.`);
   }
   return out;
@@ -554,7 +572,7 @@ export function applyTopRules(previous, next, writer) {
   // Galactic Charity: any damage the other player takes this turn is halved. Butterspy Protection: that you take.
   for (const board of BOARDS) {
     const from = Number(previous[board].lifePoints), n = from - Number(out[board].lifePoints);
-    if (n <= 0 || !(battle || writerBoard === other(board)) || !(duel.locks || []).some((l) => l && l.turn === turn && ((l.kind === 'halfDamage' && l.by === userOf(next, other(board))) || (l.kind === 'halfBattle' && battle && l.by === userOf(next, other(board))) || (l.kind === 'halfDamageMine' && l.by === userOf(next, board))))) continue;
+    if (n <= 0 || !(battle || writerBoard === other(board)) || !(duel.locks || []).some((l) => l && l.turn === turn && ((l.kind === 'halfDamage' && l.by === userOf(next, other(board))) || (l.kind === 'halfBattle' && battle && l.by === userOf(next, other(board))) || (l.kind === 'halfDamageMine' && l.by === userOf(next, board)) || (l.kind === 'halfEffectMine' && !battle && l.by === userOf(next, board))))) continue;
     out = { ...out, [board]: { ...out[board], lifePoints: from - Math.floor(n / 2) } };
     say(`${userOf(out, board)} takes half the damage this turn.`);
   }

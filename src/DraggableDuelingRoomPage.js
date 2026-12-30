@@ -1810,6 +1810,8 @@ class DraggableDuelingRoomPage extends Component {
                         if (p.including && !cards.some(c => matchesFilter(c, p.including))) return `At least 1 of them must be ${p.includingWords}.`
                         // Obedience Schooled: "with different names".
                         if (p.differentNames && different(c => c.name) < cards.length) return "The cards you choose must have different names."
+                        // Tannhauser Gate: "2 monsters you control of the same Type".
+                        if (p.sameRace && different(c => c.race) > 1) return "The monsters you choose must have the same Type."
                         if (p.differentRaces && different(c => c.race) < cards.length) return "The monsters you choose must have different Types."
                         return null
                     }
