@@ -2037,6 +2037,7 @@ export function boardNeedsProblem(effect, mine, theirs, card) {
     const have = n.row ? ((board && board[n.row]) || []).map(cardIn).filter((c) => exists(c) && !(n.filter.faceUp && c.set) && matchesFilter(c, n.filter)).length : countOn(board, n.differentName && card ? { ...n.filter, except: card.name } : n.filter, n.other || n.side === 'mine' ? card && card.id : undefined);
     const who = n.side === 'mine' ? 'You' : 'Your opponent';
     if (n.none && have > 0) return `${who} must control no ${n.filter.kind === 'monster' && Object.keys(n.filter).length <= 2 ? 'monsters' : n.filter.kind === 'card' && Object.keys(n.filter).length === 1 ? 'cards' : describeWhich({ filter: n.filter, n: 2 }).replace(/^\d+ /, '')} to use this effect.`;
+    if (n.exactly && have !== n.min) return `${who} must control exactly ${n.min} ${describeWhich({ filter: n.filter, n: n.min }).replace(/^\d+ /, '')} to use this effect (${who === 'You' ? 'you' : 'they'} control ${have}).`;
     if (!n.none && have < n.min) return `${who} must control ${n.min > 1 ? `${n.min} or more` : 'a'} ${describeWhich({ filter: n.filter, n: n.min })} to use this effect.`;
   }
   return null;
@@ -4983,6 +4984,8 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   if (step && step.do === 'lp' && step.countersLeft) { const c = self && (self.card || self); step = { ...step, countersLeft: undefined, amount: step.countersLeft * (Number(c && c.left && c.left.counters) || 0) }; }
   // Thestalos the Mega Monarch: only if such a monster was Tributed for this card.
   if (step && step.ifTributed) { const c = self && (cardIn(((mine && mine.m1) || [])[self.index]) || self.card); step = { ...step, ifTributed: undefined, ...(((c && c.tributes) || []).some((t) => Object.entries(step.ifTributed).every(([k, v]) => t[k] === v)) ? {} : { amount: 0 }) }; }
+  // Strong Wind Dragon: half the ATK of the Dragon Tributed for it (the strongest).
+  if (step && step.do === 'stats' && step.halfTributed) { const c = self && cardIn(((mine && mine.m1) || [])[self.index]); step = { ...step, halfTributed: undefined, atk: Math.floor(Math.max(0, ...((c && c.tributes) || []).filter((t) => t.race === step.halfTributed).map((t) => Number(t.atk) || 0)) / 2) }; }
   // Great Maju Garzett.
   if (step && step.do === 'stats' && step.twiceTributed) { const c = self && cardIn(((mine && mine.m1) || [])[self.index]); step = { ...step, twiceTributed: undefined, set: { atk: 2 * Math.max(0, ...((c && c.tributes) || []).map((t) => Number(t.atk) || 0)) } }; }
   // Xyz Reborn: the monster just Summoned.

@@ -1097,8 +1097,13 @@ export { monstersOf };
 //   "..., except for a Tribute Summon." (Level Eater), "... except for the Tribute Summon of a
 //   "Steelswarm" monster" / "of a Warrior-Type monster", "Cannot be Tributed by card effects"
 //   card.noTributeSummon: a Token made by an effect that says so (Scapegoat, Multiply).
+//   "If you Tribute Summon this card, the Tribute must be DARK": MUST_BE, by the monster Summoned.
+const MUST_BE = { 'Lich Lord, King of the Underworld': 'DARK', Jawsman: 'WATER' };
+const mustBe = (c) => (c && Object.prototype.hasOwnProperty.call(MUST_BE, c.name) ? MUST_BE[c.name] : null);
 export function tributeBlock(card, use, summoning) {
   if (!card) return null;
+  const attribute = use === 'summon' && mustBe(summoning);
+  if (attribute && card.attribute !== attribute) return `${summoning.name} needs ${attribute} Tributes (${card.name} is ${card.attribute || 'not a monster with one'}).`;
   // Mind Control: "it cannot ... be Tributed" while it's borrowed (card.noTributeTurn).
   if (card.noTributeTurn != null && card.controlTaken) return `${card.name} can't be Tributed this turn.`;
   // Dandylion's Tokens: not for a Tribute Summon the turn they were Summoned (summoning.turn, when known).

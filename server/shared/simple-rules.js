@@ -33,6 +33,13 @@ const GHOSTRICK_FIELDS = ['Ghostrick Parade', 'Ghostrick Museum'];
 export const NO_TRAPS = /When this card is Normal Summoned successfully[,:] no Trap Cards can be activated/i;
 // The sentences each rule stands for.
 const COVERS = {
+  // The Summon already banishes it later (banishOnLeave).
+  'Galaxy Mirror Sage': [/^Banish it when it leaves the field/i],
+  'D.D. Esper Star Sparrow': [/^If Summoned this way, banish it when it leaves the field/i],
+  'Thorn of Malice': [/^An opponent's monster that battles with the equipped monster cannot be destroyed/i],
+  'Hardened Armed Dragon': [/^If you Tribute this card for the Tribute Summon of a Level 7 or higher monster/i],
+  'Lich Lord, King of the Underworld': [/^If you Tribute Summon this card, the Tribute must be DARK/],
+  Jawsman: [/^If you Tribute Summon this card, all Tributes must be WATER/],
   'Number C73: Abyss Supra Splash': [/^If this card has "Number 73: Abyss Splash" as (?:an )?Xyz Material/i, /^(?:● )?This card cannot be destroyed by card effects/i],
   'Scary Moth': [/^Each player can only Special Summon/i],
   'And the Band Played On': [/^Neither player can Special Summon monsters with the same (?:Level|Rank)/i],

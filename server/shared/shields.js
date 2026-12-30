@@ -88,6 +88,8 @@ const AURA = {
 const EVERYWHERE = {
   'Number Wall': (c, x) => isMonster(c) && has(c, 'Number') && (effect(x) || !(x.foe && !x.foe.set && has(x.foe, 'Number'))),
 };
+// On the monster battling the one this card is equipped to (Thorn of Malice: "cannot be destroyed by that battle").
+const FOE_OF_HOST = { 'Thorn of Malice': (c, x) => battle(x) };
 const ruleOf = (table, name) => (Object.prototype.hasOwnProperty.call(table, name) ? table[name] : null);
 export function shieldFor(card, x) {
   if (!here(card)) return null;
@@ -97,6 +99,8 @@ export function shieldFor(card, x) {
     const own = !card.negated && ruleOf(SELF, card.name);
     const got = own && said(own(card, x), null);
     if (got) return got;
+    // Hardened Armed Dragon: Tributed for the Tribute Summon of this Level 7 or higher monster.
+    if (effect(x) && Number(card.level) >= 7 && card.tributeSummoned && (card.tributes || []).some((t) => t && t.name === 'Hardened Armed Dragon')) return { by: 'Hardened Armed Dragon', once: false };
     // Number 66: while that card is face-up on the field.
     if (effect(x) && card.keyedBy != null && [x.own, x.other].some((b) => upOf(b).some((c) => isIt(c, card.keyedBy)))) return { by: 'Number 66: Master Key Beetle', once: false };
   }
@@ -107,6 +111,8 @@ export function shieldFor(card, x) {
       const wide = !card.set && ruleOf(EVERYWHERE, s.name);
       const got = (host && said(host(card, x, s), s.name)) || (aura && said(aura(card, x, s), s.name)) || (wide && said(wide(card, x), s.name));
       if (got) return got;
+      const foes = !mine && x.foe && !card.set && s.equippedTo && sameCopy(s.equippedTo, x.foe) && ruleOf(FOE_OF_HOST, s.name);
+      if (foes && foes(card, x)) return { by: s.name, once: false };
     }
   }
   return null;

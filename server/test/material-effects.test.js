@@ -5,6 +5,8 @@ import fs from 'node:fs';
 import { runEffect } from '../scripts/bot-brain.js';
 import { materialNeedsProblem, matchesFilter, parseActions } from '../shared/card-actions.js';
 import { findTriggers } from '../shared/triggers.js';
+import { tributeBlock } from '../shared/restrictions.js';
+import { boardNeedsProblem } from '../shared/card-actions.js';
 import { shieldFor } from '../shared/shields.js';
 import { triggerProblems } from '../shared/step-shapes.js';
 import { currentStats } from '../shared/stats.js';
@@ -92,4 +94,46 @@ test('a material condition with an unknown filter is refused', { skip: !library 
   const effect = parseActions(card).effects.find((e) => e.materialNeeds);
   assert.match(String(materialNeedsProblem(effect, { ...card, xyzMaterials: [mon('A')] })), /Number 107/);
   assert.equal(materialNeedsProblem(effect, { ...card, xyzMaterials: [mon('Number 107: Galaxy-Eyes Tachyon Dragon')] }), null);
+});
+
+test('Tributes: the Attribute a monster asks for', () => {
+  const fish = mon('Fish', { attribute: 'WATER' }), imp = mon('Imp', { attribute: 'DARK' });
+  assert.equal(tributeBlock(fish, 'summon', { name: 'Jawsman' }), null);
+  assert.match(tributeBlock(imp, 'summon', { name: 'Jawsman' }), /WATER/);
+  assert.equal(tributeBlock(imp, 'summon', { name: 'Lich Lord, King of the Underworld' }), null);
+  assert.equal(tributeBlock(imp, 'effect', { name: 'Jawsman' }), null);
+  assert.equal(tributeBlock(imp, 'summon', null), null);
+});
+
+test('Hardened Armed Dragon protects the Level 7 or higher monster it was Tributed for', () => {
+  const by = mon('Dark Hole', { type: 'Spell Card' }), x = (cause) => ({ cause, zone: 'monsters', own: board(), other: board(), turn: 3, by });
+  const big = (o) => mon('Big', { level: 8, tributeSummoned: true, tributes: [{ name: 'Hardened Armed Dragon', race: 'Dragon', atk: 1000 }], ...o });
+  assert.ok(shieldFor(big(), x('effect')));
+  assert.equal(shieldFor(big(), x('battle')), null);
+  assert.equal(shieldFor(big({ level: 6 }), x('effect')), null);
+  assert.equal(shieldFor(big({ tributes: [{ name: 'Other' }] }), x('effect')), null);
+});
+
+test('Thorn of Malice: the monster its host battles survives, no one else', () => {
+  const host = mon('Host', { user: 'joey' }), foe = mon('Foe');
+  const thorn = mon('Thorn of Malice', { type: 'Spell Card', race: 'Equip', user: 'joey', equippedTo: { board: 'guestBoard', index: 1, id: host.id, uid: host.uid } });
+  const x = (more) => ({ cause: 'battle', zone: 'monsters', own: board({ m: [foe] }), other: board({ m: [host], s: [thorn] }), turn: 3, by: host, foe: host, ...more });
+  assert.equal((shieldFor(foe, x()) || {}).by, 'Thorn of Malice');
+  assert.equal(shieldFor(foe, x({ foe: mon('Another', { user: 'joey' }) })), null);
+  assert.equal(shieldFor(foe, x({ cause: 'effect' })), null);
+});
+
+test('Strong Wind Dragon, Ganashia and Chain Dog', { skip: !library && 'no card library here' }, async () => {
+  const wind = real('Strong Wind Dragon', { tributeSummoned: true, tributes: [{ name: 'A', race: 'Dragon', atk: 1900 }, { name: 'B', race: 'Fiend', atk: 3000 }] });
+  const e = parseActions(wind).effects.find((x) => x.whenText);
+  const r = await play(wind, e, board({ m: [wind] }), board(), { zone: 'monsters', index: 1 });
+  assert.equal(atk(r, 'mine', 1), wind.atk + 950);
+  const offered = (race) => findTriggers(room({}, board({ hand: [{ ...wind, exists: false }] })), room({ normalSummon: { by: 'yugi', turn: 3 } }, board({ m: [{ ...wind, summonedTurn: 3, tributes: [{ name: 'A', race, atk: 1900 }] }] })), { me: 'yugi', board: 'hostBoard' }).filter((t) => t.card.name === wind.name).length;
+  assert.deepEqual([offered('Dragon'), offered('Fiend')], [1, 0]);
+  const gana = real('The Fabled Ganashia', { exists: false });
+  const g = await play(gana, parseActions(gana).effects[0], board({ graveyard: [gana] }), board(), { zone: 'graveyard', index: 0 });
+  assert.equal(atk(g, 'mine', 1), gana.atk + 200);
+  assert.ok(at(g.mine, 1).banishWhenLeaves);
+  const dog = real('Chain Dog', { exists: false }), need = (k) => boardNeedsProblem(parseActions(dog).effects[0], board({ m: Array.from({ length: k }, () => mon('Beast', { race: 'Beast' })), graveyard: [dog] }), board());
+  assert.deepEqual([1, 2, 3].map((k) => !need(k)), [false, true, false]);
 });
