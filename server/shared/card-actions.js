@@ -163,6 +163,7 @@ export function countOf(spec, { mine, theirs, self, moved = 0 } = {}) {
   // "for each Ice Counter on the field".
   if (spec.countersOn) return [mine, theirs].flatMap((b) => ['m1', 'st'].flatMap((row) => ((b && b[row]) || []).map(cardIn))).filter((c) => exists(c)).reduce((n, c) => n + countersOf(c, spec.countersOn), 0);
   if (spec.self === 'counters') return Number((own && own.counters) || 0);
+  if (spec.self === 'leftEquips') return Number((own && own.left && own.left.equips) || 0);
   if (spec.self === 'standbys') return Number((own && own.standbysPassed) || 0);
   // Fortune Lady Dark: "its Level x 400".
   if (spec.self === 'level') return Number((own && (own.levelNow || own.level)) || 0);
@@ -3930,6 +3931,8 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
   // An effect that targets can't choose a face-up card that "can't be targeted" (Obelisk);
   // "your opponent cannot target" only stops the other player's effects. See restrictions.js.
   const targetable = (card, side) => !step.pick || !step.pick.target || canBeTargeted(card, { by: source, byOwner: side === 'mine', board: side === 'mine' ? mine : theirs, other: side === 'mine' ? theirs : mine });
+  // Dimension Fortress Weapon: nothing goes from the Deck to the graveyard.
+  if (step.pick && step.to === 'graveyard' && (step.pick.from || []).includes('deck') && upOnField(mine, theirs, 'Dimension Fortress Weapon')) step = { ...step, pick: { ...step.pick, from: step.pick.from.filter((z) => z !== 'deck') } };
   const pick = step.pick;
   if (!pick) return [];
   if (pick.self) return self ? [{ key: 'self', card: self.card, side: self.side, zone: self.zone, index: self.index }] : [];
@@ -4086,6 +4089,8 @@ export const BANISH_LOCKS = [
   [/(?:^|\.\s+)Neither player can banish cards\./, 'both', false],
 ];
 // The name of the card that stops "mine" (the player acting) banishing from zone, or null.
+// Is a face-up monster or Spell/Trap of this name, not negated, on either field?
+export const upOnField = (mine, theirs, name) => [mine, theirs].some((b) => [...((b && b.m1) || []), ...((b && b.st) || [])].map(cardIn).some((c) => exists(c) && !c.set && !c.negated && c.name === name));
 export function banishLockOf(mine, theirs, zone) {
   for (const [side, board] of [['mine', mine], ['theirs', theirs]]) {
     const cards = [...((board && board.m1) || []), ...((board && board.st) || [])].map(cardIn);
@@ -4117,7 +4122,7 @@ const UNTIMED_IF = /^If (?:this card is in your (?:hand|GY|Graveyard|Spell & Tra
 // Field Barrier face-up and not negated on either field.
 export const FIELD_BARRIER = /^Field Spell Cards on the field cannot be destroyed\.?$/i;
 const FIELD_BARRIER_UP = (boards) => ['mine', 'theirs'].some((side) => ((boards[side] && boards[side].st) || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && /(?:^|\.\s+)Field Spell Cards on the field cannot be destroyed\./.test(c.desc || '')));
-export const FIELD_ONLY = ['gutsTurn', 'grownBy', 'absorbs', 'geoWard', 'wards', 'fadesDef', 'bujinTurn', 'emptyHandTurn', 'handLevel', 'effectProof', 'necroGuard', 'watchedBy', 'watchedTurn', 'attackProof', 'quietBattle', 'kindTurn', 'cannotAttack', 'coilBy', 'coilTimes', 'supplyBy', 'overdoomBy', 'pierceTurn', 'harmlessTurn', 'halfBattleTurn', 'noSynchroTurn', 'noUseTurn', 'harmless', 'controlUntilMine', 'ritualWith', 'levelByTuner', 'moreAttacks', 'stoppedBy', 'stoppedByGrave', 'cannotTribute', 'scoutedTurn', 'noPosition', 'geminiBy', 'counterOf', 'timesUsed', 'levelMine', 'tunerNow', 'dragonTurn', 'sweeps', 'arcana', 'queenBy', 'stay', 'arrived', 'harpieUntil', 'handUsed', 'answered', 'keyedBy', 'giantUsed', 'saves', 'nagaTurn', 'twiceNow', 'untargetableByAll', 'snakeTurns', 'huntedRace', 'dispelledBy', 'kindNow', 'shieldedBy', 'battledTurn', 'mustAttackTurn', 'mustAttackId', 'mustAttackBy', 'cocoonTurns', 'germTurns', 'drakTurns', 'equipCount', 'fifthCounter', 'shifted', 'xingBy', 'twiceEachBattle', 'flipSilenced', 'tiedTo', 'heldBy', 'attackedTurn', 'mirageDrew', 'orichalcosTurn', 'byOwnEffect', 'summonedBy', 'summonedFrom', 'tributes', 'nitroUsed', 'steamCloak', 'attackMonstersOnly', 'destroyDamage', 'tachyonTurn', 'mirrorWalls', 'castleStandbys', 'byBlackGarden', 'paidLp', 'magicHat', 'statChoice', 'doubleAttackTurn', 'cowboyTurn', 'nitroTurn', 'protectedOnce', 'soulExchange', 'crystal', 'armoryArm', 'gainedUntil', 'savedTurn', 'guardTurn', 'counterLoanTurn', 'battleProof', 'untargetableTurn', 'declared', 'left', 'noDirectTurn', 'gainedBattle', 'gainedPhase', 'ritualBy', 'ritualTributes', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
+export const FIELD_ONLY = ['leoOpen', 'solemnBy', 'guardBy', 'guardTurn', 'gutsTurn', 'grownBy', 'absorbs', 'geoWard', 'wards', 'fadesDef', 'bujinTurn', 'emptyHandTurn', 'handLevel', 'effectProof', 'necroGuard', 'watchedBy', 'watchedTurn', 'attackProof', 'quietBattle', 'kindTurn', 'cannotAttack', 'coilBy', 'coilTimes', 'supplyBy', 'overdoomBy', 'pierceTurn', 'harmlessTurn', 'halfBattleTurn', 'noSynchroTurn', 'noUseTurn', 'harmless', 'controlUntilMine', 'ritualWith', 'levelByTuner', 'moreAttacks', 'stoppedBy', 'stoppedByGrave', 'cannotTribute', 'scoutedTurn', 'noPosition', 'geminiBy', 'counterOf', 'timesUsed', 'levelMine', 'tunerNow', 'dragonTurn', 'sweeps', 'arcana', 'queenBy', 'stay', 'arrived', 'harpieUntil', 'handUsed', 'answered', 'keyedBy', 'giantUsed', 'saves', 'nagaTurn', 'twiceNow', 'untargetableByAll', 'snakeTurns', 'huntedRace', 'dispelledBy', 'kindNow', 'shieldedBy', 'battledTurn', 'mustAttackTurn', 'mustAttackId', 'mustAttackBy', 'cocoonTurns', 'germTurns', 'drakTurns', 'equipCount', 'fifthCounter', 'shifted', 'xingBy', 'twiceEachBattle', 'flipSilenced', 'tiedTo', 'heldBy', 'attackedTurn', 'mirageDrew', 'orichalcosTurn', 'byOwnEffect', 'summonedBy', 'summonedFrom', 'tributes', 'nitroUsed', 'steamCloak', 'attackMonstersOnly', 'destroyDamage', 'tachyonTurn', 'mirrorWalls', 'castleStandbys', 'byBlackGarden', 'paidLp', 'magicHat', 'statChoice', 'doubleAttackTurn', 'cowboyTurn', 'nitroTurn', 'protectedOnce', 'soulExchange', 'crystal', 'armoryArm', 'gainedUntil', 'savedTurn', 'guardTurn', 'counterLoanTurn', 'battleProof', 'untargetableTurn', 'declared', 'left', 'noDirectTurn', 'gainedBattle', 'gainedPhase', 'ritualBy', 'ritualTributes', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
 // A monster whose Type or Attribute an effect changed (DNA Surgery): its printed one again.
 export const printedKind = (card) => {
   if (!card || !card.kindWas) return card;
@@ -4614,6 +4619,8 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       const lock = banishLockOf(boards.mine, boards.theirs, p.zone);
       if (lock) { (result.replaced = result.replaced || []).push(`${(card && card.name) || 'That card'} can't be banished (${lock}).`); continue; }
     }
+    // G.B. Hunter: cards on the field stay out of the Deck.
+    if (step.to === 'deck' && ['monsters', 'spelltraps'].includes(p.zone) && upOnField(boards.mine, boards.theirs, 'G.B. Hunter')) { (result.replaced = result.replaced || []).push(`${(card && card.name) || 'That card'} can't be returned to the Deck (G.B. Hunter).`); continue; }
     if (p.zone === 'monsters' || p.zone === 'spelltraps') {
       const row = p.zone === 'monsters' ? b.m1 : b.st;
       const here = cardIn(row[p.index]);

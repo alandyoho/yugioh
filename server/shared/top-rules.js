@@ -61,6 +61,13 @@ export const nextSpiritMessage = (board) => SPIRIT_MESSAGES.find((n) => !((board
 const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'Left Arm of the Forbidden One', 'Right Leg of the Forbidden One', 'Left Leg of the Forbidden One'];
 // The sentences each of these cards' rules stand for.
 const COVERS = {
+  'Leo, the Keeper of the Sacred Tree': [/^Your opponent cannot target this card with card effects, except during your Main Phase 2/i],
+  'Queen of Thorns': [/^Each player must pay 1000 LP for each monster/i],
+  'Ancient Forest': [/^If a monster attacks, destroy it at the end/i],
+  'Solemn Authority': [/^Send this card to the GY during your 2nd Standby Phase/i],
+  'Corridor of Agony': [/^Monsters that were Special Summoned from the Main Deck/i],
+  'G.B. Hunter': [/^Cards on the field cannot be returned to the Deck/i],
+  'Dimension Fortress Weapon': [/^Cards cannot be sent from the Deck to the Graveyard/i],
   'Simorgh, Bird of Divinity': [/^If you Tribute Summon this card, all Tributes must be WIND/i, /^Each player takes 1000 damage during each of their End Phases/i, /^This damage is decreased by 500 for each/i],
   'Number C88: Gimmick Puppet Disaster Leo': [/^Must be Special Summoned with a "Rank-Up-Magic" Spell Card/i, /^During your End Phase, if your opponent's Life Points are 2000 or less/i],
   'Jackpot 7': [/^If 3 of your "Jackpot 7" are currently banished/i],
@@ -230,6 +237,8 @@ export function topLockProblems(room, user, action) {
     // Chain Energy: 500 LP for each card played from the hand (the server takes them).
     const fromHand = ((room[board] && room[board].hand) || []).some((c) => c && sameCopy(c, card));
     const cost = 500 * upNamed(room, 'Chain Energy').length;
+    const thorns = 1000 * upNamed(room, 'Queen of Thorns').length;
+    if (thorns && fromHand && ['normal', 'special'].includes(action.kind) && isMonster(card) && card.race !== 'Plant' && lp(room[board]) < thorns) out.push(`Queen of Thorns: you need ${thorns} LP to Summon a monster from your hand.`);
     if (cost && fromHand && lp(room[board]) < cost) out.push(`Chain Energy: you need ${cost} LP to play a card from your hand.`);
   }
   if (action.kind === 'special') for (const b of BOARDS) if (b !== board) for (const x of fieldOf(room, b)) if (x.row === 'm1' && madeWithDjinn(x.c, RELEASER)) out.push(`${x.c.name} was Ritual Summoned with ${RELEASER}: you can't Special Summon while it's face-up.`);
@@ -494,6 +503,16 @@ function simpleAfterBattle(previous, next, battle, say) {
     out = { ...out, [home]: { ...out[home], graveyard: out[home].graveyard.filter((_, i) => i !== k), returning: [...(out[home].returning || []), { pile: /Fusion|Synchro|XYZ/i.test(gone.type || '') ? 'extraDeck' : 'mainDeck', card: gone }] } };
     say(`Grave Protector: ${gone.name} was shuffled into the Deck.`);
   }
+  // Constellar Meteor: the opponent's monster that battled a "Constellar" monster and survived.
+  for (const l of (previous.duel.locks || []).filter((x) => x && x.kind === 'constellarMeteor' && x.turn === previous.duel.turn)) for (const [one, foe] of [[a, t], [t, a]]) {
+    const x = one.id != null && foe.id != null && userOf(out, one.board) !== l.by && at(out, one), star = x && at(previous, foe);
+    if (!star || !String(star.c.name || '').includes('Constellar')) continue;
+    const home = ownerBoard(out, x.c, one.board);
+    const { xyzMaterials = [], equippedTo, controlTaken, controlUntil, controlBy, controlWhile, ...rest } = x.c;
+    out = setSlot(out, one.board, 'm1', one.index, empty());
+    out = { ...out, [home]: { ...out[home], graveyard: [...(out[home].graveyard || []), ...xyzMaterials.map(off)], ...(x.c.isToken ? {} : { returning: [...(out[home].returning || []), { pile: /Fusion|Synchro|XYZ/i.test(x.c.type || '') ? 'extraDeck' : 'mainDeck', card: off(rest) }] }) } };
+    say(`Constellar Meteor shuffled ${x.c.name} into the Deck.`);
+  }
   for (const [one, hurt] of [[a, t.board], [t, a.board]]) {
     const n = lp(previous[hurt]) - lp(next[hurt]);
     if (n <= 0) continue;
@@ -732,6 +751,13 @@ export function applyTopRules(previous, next, writer) {
   if (was.phase === 'battle' && (duel.phase !== 'battle' || duel.turn !== was.turn)) {
     for (const x of BOARDS.flatMap((b) => fieldOf(out, b)).filter((y) => y.c.lostAfterBattle)) { out = toGrave(out, x, { destroyed: true }); say(`${x.c.name} was destroyed at the end of the Battle Phase.`); }
   }
+  // Ancient Forest: every monster that attacked.
+  if (was.phase === 'battle' && (duel.phase !== 'battle' || duel.turn !== was.turn) && upNamed(out, 'Ancient Forest').length) for (const x of BOARDS.flatMap((b) => fieldOf(out, b)).filter((y) => y.row === 'm1' && y.c.attackedTurn === was.turn)) { out = toGrave(out, x, { destroyed: true }); say(`Ancient Forest destroyed ${x.c.name}: it attacked.`); }
+  // Leo, the Keeper of the Sacred Tree: open to the opponent's effects in its controller's Main Phase 2.
+  for (const x of BOARDS.flatMap((b) => fieldOf(out, b)).filter((y) => y.row === 'm1' && y.c.name === 'Leo, the Keeper of the Sacred Tree')) {
+    const open = duel.phase === 'main2' && duel.turnPlayer === userOf(out, x.board);
+    if (open !== !!x.c.leoOpen) out = setSlot(out, x.board, 'm1', x.index, { ...x.c, leoOpen: open || null });
+  }
   // Magical Hats: the cards from the Deck go at the end of the Battle Phase.
   if (was.phase === 'battle' && (duel.phase !== 'battle' || duel.turn !== was.turn)) {
     const hats = BOARDS.flatMap((b) => fieldOf(out, b)).filter((x) => x.c.magicHat);
@@ -869,6 +895,15 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
   // Monsters that just arrived face-up, or were turned face-up.
   const fresh = all(out).filter((x) => x.row === 'm1' && !x.c.set && countId(all(previous).filter((y) => y.row === 'm1' && !y.c.set), x.c.id) < countId(all(out).filter((y) => y.row === 'm1' && !y.c.set), x.c.id) && !((c) => c && sameCopy(c, x.c) && !c.set)(on(((previous[x.board] || {}).m1 || [])[x.index])));
   const standing = (name) => upNamed(out, name).filter((x) => upNamed(previous, name).some((y) => sameCopy(y.c, x.c)));
+  // Queen of Thorns: 1000 LP for each monster Summoned from the hand, Plants aside.
+  for (const q of standing('Queen of Thorns')) for (const x of fresh) if (x.c.race !== 'Plant' && (previous[x.board].hand || []).some((c) => c && sameCopy(c, x.c))) { out = damage(out, x.board, 1000); say(`${q.c.name}: ${userOf(out, x.board)} pays 1000 LP for ${x.c.name}.`); }
+  // Guard Penalty: the monster it chose went to Defense Position this turn.
+  for (const x of all(out)) {
+    if (x.row !== 'm1' || x.c.guardTurn !== turn || !x.c.defensePosition || !all(previous).some((y) => sameCopy(y.c, x.c) && !y.c.defensePosition)) continue;
+    const by = BOARDS.find((b) => [...(out[b].graveyard || []), ...(out[b].banishedZone || []), ...fieldOf(out, b).map((y) => y.c)].some((c) => c && copyKey(c) === x.c.guardBy));
+    out = setSlot(out, x.board, 'm1', x.index, { ...x.c, guardTurn: null, guardBy: null });
+    if (by) { out = { ...out, [by]: { ...out[by], returning: [...(out[by].returning || []), { draw: 1 }] } }; say(`Guard Penalty: ${userOf(out, by)} draws 1 card.`); }
+  }
   // (One flipped by an attack isn't Summoned: it stays as the battle left it.)
   if (standing('Stumbling').length) for (const x of fresh) if (!x.c.defensePosition && !x.c.isTokenSet) { out = setSlot(out, x.board, 'm1', x.index, { ...on(out[x.board].m1[x.index]), defensePosition: true }); say(`Stumbling changed ${x.c.name} to Defense Position.`); }
   if (upNamed(out, 'Kotodama').length) {
@@ -951,6 +986,13 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
     const board = userOf(out, 'hostBoard') === was.turnPlayer ? 'hostBoard' : 'guestBoard';
     const n = 1000 - 500 * fieldOf(out, board).filter((y) => y.row === 'st' && !y.c.equipMonster).length;
     if (n > 0) { out = damage(out, board, n); say(`${x.c.name}: ${was.turnPlayer} takes ${n} damage.`); }
+  }
+  // Lucky Cloud: 2 or more "Cloudian" monsters with the same name Summoned this turn.
+  if (ending) for (const l of (was.locks || []).filter((x) => x && x.kind === 'luckyCloud' && x.turn === was.turn)) {
+    const did = was.did && was.did.turn === was.turn && was.did[l.by], normal = was.normalNames && was.normalNames.turn === was.turn && was.normalNames[l.by];
+    const names = [...((did && did.specials) || []).map((c) => c && c.name), ...(normal || [])].filter((n) => /Cloudian/.test(n || ''));
+    const b = boardOf(out, l.by);
+    if (b && names.some((n, i) => names.indexOf(n) !== i)) { out = { ...out, [b]: { ...out[b], returning: [...(out[b].returning || []), { draw: 2 }] } }; say(`Lucky Cloud: ${l.by} draws 2 cards.`); }
   }
   if (ending && upNamed(out, 'Infinite Dismissal').length) {
     for (const x of all(out).filter((y) => y.row === 'm1' && !y.c.set && !isXyz(y.c) && levelOf(y.c) <= 3 && ((y.c.summonedTurn === was.turn && !y.c.specialSummoned) || y.c.flipSummoned === was.turn))) { out = toGrave(out, x, { destroyed: true }); say(`Infinite Dismissal destroyed ${x.c.name}.`); }

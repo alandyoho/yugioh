@@ -36,6 +36,7 @@ export const LOCKS = {
   'Destiny HERO - Plasma': { zone: 'm1', negates: 'monsters', side: 'opponent' },
   // Only the monsters the card names (when).
   'Alien Mars': { zone: 'm1', negates: 'monsters', when: (c) => !!c.aCounter && Number(c.counters) > 0 && c.name !== 'Alien Mars' },
+  'Corridor of Agony': { zone: 'st', negates: 'monsters', when: (c) => c.summonedFrom === 'deck' },
   'Brain Golem': { zone: 'm1', negates: 'monsters', when: (c) => c.attribute === 'LIGHT' },
   'The Resolute Meklord Army': { zone: 'st', negates: 'monsters', side: 'mine', when: (c) => !c.defensePosition && String(c.name).includes('Meklord Army') },
 };
