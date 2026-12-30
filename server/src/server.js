@@ -52,6 +52,7 @@ import { DECKS, deckId, byName, applyDeckRequest, DeckError, settleReturns } fro
 import { applySpecial } from './special-effects.js';
 import { createTokens } from './tokens.js';
 import { applyRematch, RematchError } from './rematch.js';
+import { createTimings, readReport } from './timing.js';
 import { createLimiter, DEFAULT_LIMITS, LimitError } from './limits.js';
 import { createCardSearch } from './cardSearch.js';
 import { createStarterDecks } from './starterDecks.js';
@@ -193,6 +194,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
   // Cards the room rules sent back to a stored Deck (board.returning): moved there now.
   const settle = (host, room) => settleReturns(room, (u) => db.getDocument(DECKS, deckId(host, u)), (u, stored) => db.putDocument(DECKS, deckId(host, u), stored));
   const writes = createWrites({ db, dataDir, log });
+  const timings = createTimings({ dataDir, log });
   const auth = createAuth(db);
   const uploadsDir = dataDir === ':memory:' ? fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'yugioh-uploads-')) : path.join(dataDir, 'uploads');
   fs.mkdirSync(uploadsDir, { recursive: true });
@@ -583,6 +585,15 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       }
     }
 
+    // ---- how long phones wait for answers (timing.js) ----
+    if (req.method === 'POST' && url.pathname === '/timing') {
+      requireUser();
+      const report = readReport(await readJson(req));
+      if (!report) throw new HttpError(400, 'Not a timing report');
+      timings.note(report);
+      return send(res, 200, { ok: true });
+    }
+
     // ---- push notifications (push.js) ----
     // Apple's push address for this phone, for the signed-in player.
     if (req.method === 'POST' && (url.pathname === '/push/register' || url.pathname === '/push/unregister')) {
@@ -951,6 +962,10 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
   const server = http.createServer(async (req, res) => {
     // The web build of the app runs on another port, so allow cross-origin calls.
     res.setHeader('Access-Control-Allow-Origin', '*');
+    // How long the answer took here, for the phone's own timing (timing.js).
+    const started = performance.now(), writeHead = res.writeHead;
+    res.writeHead = function (...args) { if (!res.headersSent) res.setHeader('X-Took', (performance.now() - started).toFixed(1)); return writeHead.apply(this, args); };
+    res.setHeader('Access-Control-Expose-Headers', 'X-Took');
     res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
     res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS');
     if (req.method === 'OPTIONS') {

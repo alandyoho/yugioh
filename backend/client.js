@@ -15,6 +15,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { randomUUID } from 'expo-crypto';
+import { createTiming } from './timing';
 
 const SERVER_PORT = 4000;
 const SESSION_KEY = 'yugioh-session';
@@ -42,6 +43,8 @@ export class BackendError extends Error {
 }
 
 let session = { token: null, user: null };
+// How long answers take (timing.js): only numbers, no names.
+const timing = createTiming({ send: (body) => request('POST', '/timing', { body }), ping: () => request('GET', '/health') });
 
 async function request(method, path, { body, raw, contentType } = {}) {
   const headers = {};
@@ -49,6 +52,7 @@ async function request(method, path, { body, raw, contentType } = {}) {
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (contentType) headers['Content-Type'] = contentType;
   let response;
+  const asked = Date.now();
   try {
     response = await fetch(API_URL + path, {
       method,
@@ -59,6 +63,7 @@ async function request(method, path, { body, raw, contentType } = {}) {
     throw new BackendError(`Can't reach the yugioh server at ${API_URL}. Is it running?`, 'unavailable', 0);
   }
   const payload = await response.json().catch(() => ({}));
+  if (response.ok && session.token && raw === undefined) timing.note(method, path, Date.now() - asked, parseFloat(response.headers.get('X-Took')));
   if (!response.ok) {
     const error = payload.error || {};
     throw new BackendError(error.message || `Request failed (${response.status})`, error.code || 'error', response.status);
