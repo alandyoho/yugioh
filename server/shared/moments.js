@@ -487,6 +487,8 @@ const OTHERS = [
   }],
   [/^your opponent gains Life Points$/i, (m, x) => (x.f.lp.theirs > 0 ? true : null)],
   [/^you take damage$/i, (m, x) => (x.f.lp.mine < 0 && (x.f.finished || x.f.duel.turnPlayer !== x.f.me) ? { damage: -x.f.lp.mine } : null)],
+  // Meklord Army of Wisel.
+  [/^another "([^"]+)" monster you control declares an attack on a Defense Position monster$/i, (m, x) => { const a = x.f.declared; return a && a.mine && a.attacker && a.target && (a.target.defensePosition || a.target.set) && !sameCopy(a.attacker, x.card) && matchesFilter(a.attacker, { named: m[1] }) ? { side: 'mine', zone: 'monsters', index: a.attackerIndex, card: a.attacker } : null; }],
   // Des Counterblow: either player's monster, once its damage is done.
   [/^a monster inflicts battle damage to a player by attacking directly$/i, (m, x) => { const a = x.f.finished; return a && a.direct && a.attacker && x.f.lp[a.mine ? 'theirs' : 'mine'] < 0 ? { side: a.mine ? 'mine' : 'theirs', zone: 'monsters', index: a.attackerIndex, card: a.attacker } : null; }],
   [/^a monster your opponent controls has made a direct attack$/i, (m, x) => { const a = x.f.finished; return a && !a.mine && a.direct && a.attacker && !x.f.stopped && x.f.lp.mine < 0 ? true : null; }],

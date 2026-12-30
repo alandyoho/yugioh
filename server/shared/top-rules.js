@@ -9,7 +9,8 @@
 //   topWinners(room)                        who has won by one of them (src/duel.js)
 //   isTopRuleSentence(card, sentence)       for the coverage report
 import { madeWithDjinn, RELEASER } from './ritual-grants.js';
-import { untilLive } from './stats.js';
+import { untilLive, currentStats } from './stats.js';
+import { countersOf } from './counters.js';
 import { sameCopy, uidOf, copyKey, isIt, hasIt, sameAttack } from './copies.js';
 import { simpleTwice } from './simple-rules.js';
 import { vacant } from './blocked-zones.js';
@@ -284,6 +285,12 @@ export function applyTopEvents(previous, next, writer) {
         out = { ...out, [board]: r.mine };
       }
     }
+  }
+  // Gimmick Puppet Shadow Feeler: banished instead when it was an Xyz Material.
+  const under = BOARDS.flatMap((b) => fieldOf(previous, b)).flatMap(({ c }) => c.xyzMaterials || []).filter((c) => c && c.name === 'Gimmick Puppet Shadow Feeler');
+  for (const board of under.length ? BOARDS : []) {
+    const gone = (out[board].graveyard || []).filter((c) => c && under.some((u) => sameCopy(u, c)));
+    if (gone.length) out = { ...out, [board]: { ...out[board], graveyard: out[board].graveyard.filter((c) => !gone.includes(c)), banishedZone: [...(out[board].banishedZone || []), ...gone] } };
   }
   // Super Rejuvenation: the Dragons each player discarded or Tributed this turn (duel.dragonsGone).
   const costs = new Set(((duel.missedTiming && duel.missedTiming.at !== (previous.duel.missedTiming && previous.duel.missedTiming.at) && duel.missedTiming.ids) || []));
@@ -883,6 +890,14 @@ function applyShared(previous, room, { starts, say }) {
     if (tiedTo.to === 'deck') out = { ...out, [home]: { ...out[home], returning: [...(out[home].returning || []), { pile: 'mainDeck', card: off(rest) }] } };
     else out = { ...out, [home]: { ...out[home], banishedZone: [...(out[home].banishedZone || []), off(rest)] } };
     say(`${x.c.name} was ${tiedTo.to === 'deck' ? 'shuffled into the Deck' : 'banished'}: the card that brought it back left the field.`);
+  }
+  // Venom Swamp: a monster its Venom Counters brought to 0 ATK.
+  if (upNamed(out, 'Venom Swamp').some((x) => !x.c.negated)) {
+    for (const x of BOARDS.flatMap((b) => fieldOf(out, b))) {
+      if (x.row !== 'm1' || x.c.set || !(Number(x.c.atk) > 0) || !countersOf(x.c, 'Venom')) continue;
+      const now = currentStats(out, x.board, x.index);
+      if (now && now.atk === 0) { out = toGrave(out, x, { destroyed: true }); say(`${x.c.name} was destroyed: Venom Swamp brought its ATK to 0.`); }
+    }
   }
   // Portable Battery Pack: gone once neither monster it brought back is left.
   for (const x of BOARDS.flatMap((b) => fieldOf(out, b))) {
