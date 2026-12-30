@@ -68,7 +68,8 @@ export default {
     move(pick('hand', 'mine', CARD), GY, { cost: true, discard: true }), { do: 'turnLock', kind: 'noTraps', extra: { both: true }, say: 'No Trap Cards can be activated this turn' }])]),
   'Blizzard Princess': some('After this card was Normal Summoned, your opponent cannot activate', [effect('After this card was Normal Summoned, your opponent cannot activate Spell/Trap Cards for the rest of that turn.', [
     { do: 'turnLock', kind: 'noSpellTrap', theirs: true, extra: { activateOnly: true }, say: "Your opponent can't activate Spell or Trap Cards this turn" }], { trigger: 'summoned', how: 'normal', noResponse: true })]),
-  'Bottomless Shifting Sand': some("At the end of your opponent's turn, destroy the face-up monster", [spell("At the end of your opponent's turn, destroy the face-up monster with the highest ATK on the field.", [
-    destroy(pick('monsters', 'either', { ...UP, extreme: { way: 'highest', stat: 'atk' } }))], { trigger: 'phase', phase: 'end', turn: 'theirs' })]),
+  'Bottomless Shifting Sand': some(["At the end of your opponent's turn, destroy the face-up monster", 'During your own Standby Phase'], [spell("At the end of your opponent's turn, destroy the face-up monster with the highest ATK on the field.", [
+    destroy(pick('monsters', 'either', { ...UP, extreme: { way: 'highest', stat: 'atk' } }))], { trigger: 'phase', phase: 'end', turn: 'theirs' }),
+    spell('During your own Standby Phase, if you have 4 or less cards in your hand, this card is destroyed.', [destroy(SELF)], { trigger: 'phase', phase: 'standby', turn: 'mine', boardNeeds: [{ handMax: 4 }] })]),
   'Constellar Kaus': some(['Increase its Level by 1', 'Reduce its Level by 1'], [levelBy(1), levelBy(-1)]),
 };

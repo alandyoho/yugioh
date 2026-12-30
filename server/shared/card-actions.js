@@ -2017,6 +2017,8 @@ export function boardNeedsProblem(effect, mine, theirs, card) {
     // Number 9: Dyson Sphere.
     if (n.foeAboveSelf) { const ms = liveMonsters(mine, theirs), own = card && ms.find((m) => m.side === 'mine' && sameCopy(m.card, card)); if (!own || !ms.some((m) => m.side === 'theirs' && !m.card.set && m.atk > own.atk)) return 'Your opponent must control a monster with higher ATK than this card to use this effect.'; }
     if (n.onField && ![mine, theirs].some((b) => ['m1', 'st'].some((row) => ((b && b[row]) || []).map(cardIn).some((c) => exists(c) && !c.set && matchesFilter(c, { names: [n.onField] }))))) return `"${n.onField}" must be face-up on the field to use this effect.`;
+    // Bottomless Shifting Sand.
+    if (n.handMax != null && withoutOne(mine && mine.hand, card).filter(Boolean).length > n.handMax) return `You must have ${n.handMax} or fewer cards in your hand to use this effect.`;
     if (n.hand === 'empty' && withoutOne(mine && mine.hand, card).some(Boolean)) return 'You must have no cards in your hand to use this effect.';
     if (n.lpMax != null && Number(mine && mine.lifePoints) > n.lpMax) return `Your LP must be ${n.lpMax} or less to use this effect.`;
     if (n.lpMin != null && Number(mine && mine.lifePoints) < n.lpMin) return `Your LP must be ${n.lpMin} or more to use this effect.`;
@@ -5006,6 +5008,11 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   if (step && step.do === 'draw' && step.upToHand) step = { ...step, upToHand: undefined, movedCount: true, n: Math.max(0, step.upToHand - ((mine && mine.hand) || []).filter(Boolean).length) };
   // Destiny Board: the next Spirit Message in order.
   if (step && step.pick && step.pick.nextMessage) step = { ...step, pick: { ...step.pick, nextMessage: undefined, filter: { ...step.pick.filter, named: nextSpiritMessage(mine) || '(none)', exactName: true } } };
+  // Chain Destruction, Chain Disappearance: the name of the card chosen before, for that step too.
+  if (step && step.do === 'theirStep' && step.step && step.step.pick && step.step.pick.nameOfLast) {
+    const before = lastPicks[0] && lastPicks[0].card;
+    step = { ...step, step: { ...step.step, pick: { ...step.step.pick, nameOfLast: undefined, filter: { ...step.step.pick.filter, names: [(before && before.name) || '(none)'] } } } };
+  }
   // Vampire Lord: the kind of card declared, for the step the other player carries out.
   if (step && step.do === 'theirStep' && step.step && step.step.pick && step.step.pick.filter && step.step.pick.filter.kind === DECLARED) {
     step = { ...step, step: { ...step.step, pick: { ...step.step.pick, filter: { ...step.step.pick.filter, kind: declared || 'none' } } } };
