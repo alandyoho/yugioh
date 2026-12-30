@@ -4963,6 +4963,12 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   if (step && step.endPhaseTurn === 'yourNext' && !myTurn) step = { ...step, endPhaseTurn: 'next' };
   // Vertical Landing: "an equal number of" Tokens as the monsters Tributed.
   if (step && step.do === 'token' && step.asMany && step.n === MOVED_N) step = { ...step, n: Math.max(1, Number(lastMoved) || 0) };
+  // Telekinetic Charging Cell: the equipped monster's effects cost no Life Points.
+  if (step && step.do === 'lp' && step.cost && step.who === 'me' && self && self.zone === 'monsters') {
+    const host = cardIn(((mine && mine.m1) || [])[self.index]);
+    const free = exists(host) && [mine, theirs].some((b) => ((b && b.st) || []).map(cardIn).some((e) => exists(e) && !e.set && !e.negated && e.name === 'Telekinetic Charging Cell' && e.equippedTo && sameCopy(e.equippedTo, host)));
+    if (free) step = { ...step, amount: 0, say: 'Telekinetic Charging Cell: no Life Points to pay' };
+  }
   // The cards this effect is about, just drawn or added to a hand (moments.js: self.gained).
   // Life Stream Dragon: "make your LP become 4000".
   if (step && step.do === 'lp' && step.become != null) { const b = step.who === 'opponent' ? theirs : mine; step = { ...step, become: undefined, amount: step.become - (Number(b && b.lifePoints) || 0) }; }

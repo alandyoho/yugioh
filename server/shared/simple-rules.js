@@ -33,6 +33,12 @@ const GHOSTRICK_FIELDS = ['Ghostrick Parade', 'Ghostrick Museum'];
 export const NO_TRAPS = /When this card is Normal Summoned successfully[,:] no Trap Cards can be activated/i;
 // The sentences each rule stands for.
 const COVERS = {
+  // upkeep.js and simpleAttackProblems; restrictions.js isUnaffected; card-actions.js withCount; summon-responses.js.
+  'Mind Protector': [/^This card's controller must pay 500 Life Points/i, /^If they cannot, destroy this card/i, /^Monsters with 2000 or less ATK cannot declare an attack, except for Psychic/i],
+  'Xyz Unit': [/^If the equipped monster you control would detach its Xyz Material to activate its effect/i],
+  'Dust Barrier': [/^Face-up Normal Monsters on the field are unaffected by your opponent's Spell Cards/i],
+  'Telekinetic Charging Cell': [/^You do not have to pay Life Points to activate its effect/i],
+  'Dimension Slice': [/^If the Summon is an Xyz Summon, you can activate this card the turn it was Set/i],
   // restrictions.js applyRestrictions, src/utils/synchro.js, rituals.js ritualPay, src/rules.js applyBanishOnLeaveRule.
   'Core Blaster': [/^If it battles a LIGHT or DARK monster, destroy that monster without applying damage calculation/i],
   'Bubble Blaster': [/^If the equipped monster would be destroyed as a result of battle, destroy this card instead/i],
@@ -275,6 +281,7 @@ export function simpleAttackProblems(attacker, { mine, theirs, target, attackerI
   const out = [];
   if (!attacker) return out;
   const now = (duel && duel.turn) ?? turn;
+  if (up(attacker) && attacker.race !== 'Psychic' && (Number(attacker.atk) || 0) <= 2000 && [...monstersOf(mine), ...monstersOf(theirs)].some((c) => up(c) && c.name === 'Mind Protector')) out.push('Mind Protector: monsters with 2000 or less ATK can\'t attack, except Psychic monsters.');
   if (up(attacker) && attacker.name === 'Reverse Buster' && !(target && target.set)) out.push('Reverse Buster can only attack face-down Defense Position monsters.');
   if (up(attacker) && attacker.name === 'Gagaga Caesar' && !monstersOf(mine).some((c) => !c.set && !sameCopy(c, attacker) && has(c, 'Gagaga'))) out.push('Gagaga Caesar can\'t attack unless you control another face-up "Gagaga" monster.');
   if (up(attacker) && attacker.name === 'Mecha Phantom Beast Sabre Hawk' && ((mine && mine.graveyard) || []).some((c) => c && isMonster(c) && !has(c, 'Mecha Phantom Beast'))) out.push('Mecha Phantom Beast Sabre Hawk can\'t attack while a monster that isn\'t a "Mecha Phantom Beast" is in your graveyard.');

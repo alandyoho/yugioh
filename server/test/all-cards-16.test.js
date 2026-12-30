@@ -4,10 +4,13 @@ import assert from 'node:assert/strict';
 
 import { findMoments } from '../shared/moments.js';
 import { findTriggers } from '../shared/triggers.js';
-import { notTargetedBy } from '../shared/simple-rules.js';
+import { notTargetedBy, simpleAttackProblems } from '../shared/simple-rules.js';
 import { shieldFor } from '../shared/shields.js';
 import { matchesFilter, parseActions, withCount, boardNeedsProblem, applyStep, candidates } from '../shared/card-actions.js';
 import { currentStats } from '../shared/stats.js';
+import { upkeepOf } from '../shared/upkeep.js';
+import { countdownOf } from '../shared/countdowns.js';
+import { isUnaffected } from '../shared/restrictions.js';
 
 let id = 16950;
 const card = (name, more = {}) => ({ id: ++id, uid: `f${id}`, name, type: 'Effect Monster', frameType: 'effect', race: 'Warrior', attribute: 'EARTH', level: 4, atk: 1500, def: 1000, desc: 'x', exists: true, set: false, user: 'yugi', ...more });
@@ -75,4 +78,20 @@ test('Skull Conductor needs cards in hand; Infernity Randomizer an empty one', (
   assert.equal(boardNeedsProblem(parseActions(c).effects[1], board({ hand: [c, card('Z')] }), board(), c), null);
   assert.ok(boardNeedsProblem(parseActions(i).effects[0], board({ m: [i], hand: [c] }), board(), i));
   assert.equal(matchesFilter(card('A', { atk: 2000 }), { kind: 'monster', uidsIn: [] }), false);
+});
+test('Mind Protector, Dust Barrier and Telekinetic Charging Cell', () => {
+  const mp = card('Mind Protector', { race: 'Psychic', desc: "This card's controller must pay 500 Life Points during each of their Standby Phases. If they cannot, destroy this card." });
+  assert.deepEqual(upkeepOf(mp), { phase: 'standby', pay: 500, mandatory: true });
+  const stop = (a) => simpleAttackProblems(a, { mine: board({ m: [a] }), theirs: board({ m: [mp] }), turn: 3 }).filter((t) => /Mind Protector/.test(t)).length;
+  assert.deepEqual([stop(card('A', { atk: 2000 })), stop(card('B', { atk: 2100 })), stop(card('C', { atk: 500, race: 'Psychic' }))], [1, 0, 0]);
+  const wall = card('Dust Barrier', { type: 'Spell Card', race: 'Continuous', user: 'yugi', desc: 'This card is destroyed during your second Standby Phase after activation.' });
+  assert.deepEqual(countdownOf(wall), { kind: 'standby', n: 2 });
+  const plain = card('P', { type: 'Normal Monster', frameType: 'normal' }), own = board({ m: [plain], s: [wall] });
+  const spell = (user) => card('S', { type: 'Spell Card', user });
+  assert.equal(isUnaffected(plain, { by: spell('kaiba'), own, other: board() }), true);
+  assert.equal(isUnaffected(plain, { by: spell('yugi'), own, other: board() }), false);
+  assert.equal(isUnaffected(card('E', { type: 'Effect Monster' }), { by: spell('kaiba'), own, other: board() }), false);
+  const host = card('H', { race: 'Psychic' }), cell = card('Telekinetic Charging Cell', { type: 'Spell Card', race: 'Equip', equippedTo: { id: host.id, uid: host.uid } });
+  const pay = (s) => withCount({ do: 'lp', who: 'me', amount: -1000, cost: true }, board({ m: [host], s }), [], 0, null, { theirs: board(), self: { zone: 'monsters', index: 1, side: 'mine' } }).amount;
+  assert.deepEqual([pay([cell]), pay([])], [0, -1000]);
 });
