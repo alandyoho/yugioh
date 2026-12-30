@@ -1,9 +1,10 @@
 // Cards that copy or follow another monster: a Token like a Synchro Monster, a Type taken from a Tribute Summon.
-import { SELF, pick, target, all, battled, move, summon, destroy, lp, effect, spell } from './kit.js';
+import { SELF, pick, target, all, move, summon, destroy, lp, effect, spell } from './kit.js';
 
 const M = { kind: 'monster' };
 const UP = { kind: 'monster', faceUp: true };
 const GY = 'graveyard';
+const ATTACKER = { attacker: true, from: ['monsters'], side: 'theirs', filter: {}, n: 1, all: false, upTo: false };
 const MAIN = { timing: { turn: 'mine', phases: ['main1', 'main2'] } };
 const noBattlePhase = { do: 'turnLock', kind: 'noBattlePhase', say: "You can't conduct your Battle Phase this turn" };
 
@@ -32,7 +33,7 @@ export default {
   'Gishki Chain': { effects: [effect('If this card is Normal Summoned: Look at the top 3 cards of your Deck; you can add 1 Ritual Monster or Ritual Spell Card among them to your hand, then place the rest on the top of your Deck in any order.', [
     { do: 'excavateTop', n: 3, look: true, filter: { kind: 'card', anyOf: [{ kind: 'monster', frame: 'ritual' }, { kind: 'spell', sub: 'Ritual' }] }, rest: 'top', say: 'Look at the top 3 cards of your Deck: you can add 1 Ritual Monster or Ritual Spell Card to your hand, and the rest go back on top in any order' }], { trigger: 'summoned', how: 'normal' })] },
   'Memory of an Adversary': { effects: [spell("When an opponent's monster declares an attack: You take damage equal to its ATK, and if you do, banish it. During the End Phase of your opponent's next turn, Special Summon it to your side of the field.", [
-    { do: 'choose', pick: battled(M) }, lp('me', 0, { equalTo: 'atk', sign: -1 }), move(battled(M), 'banished', { ifDone: true }), { do: 'later', at: 'end', whose: 'theirs', nth: 1, kind: 'toField', toMine: true, say: "Special Summon it to your side of the field during the End Phase of your opponent's next turn" }],
+    { do: 'choose', pick: ATTACKER }, lp('me', 0, { equalTo: 'atk', sign: -1 }), move(ATTACKER, 'banished', { ifDone: true }), { do: 'later', at: 'end', whose: 'theirs', nth: 1, kind: 'toField', toMine: true, say: "Special Summon it to your side of the field during the End Phase of your opponent's next turn" }],
   { trigger: 'attackDeclared' })] },
   'Necro Defender': { effects: [effect("During your Main Phase, you can banish this card from your Graveyard to select 1 monster you control. Until your opponent's next End Phase, it cannot be destroyed by battle, and you take no Battle Damage from battles involving it.", [
     move({ ...SELF, from: [GY] }, 'banished', { cost: true }), { do: 'mark', pick: pick('monsters', 'mine', M, { target: true }), set: { necroGuard: { plus: 1 } }, say: "It can't be destroyed by battle and you take no battle damage from its battles, until your opponent's next End Phase" }], { from: [GY], ...MAIN })] },
