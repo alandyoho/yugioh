@@ -876,6 +876,8 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
   const rod = (c, b) => !!c && [...((b && b.st) || [])].map(cardIn).some((e) => e && e.exists && !e.set && !e.negated && e.name === "Rod of the Mind's Eye" && e.equippedTo && sameCopy(e.equippedTo, c));
   if (r.damageToDefender && rod(attacker, attackerBoard)) { r.damageToDefender = 1000; r.notes.push("Rod of the Mind's Eye: the battle damage becomes 1000."); }
   if (r.damageToAttacker && target && rod(target, defenderBoard)) { r.damageToAttacker = 1000; r.notes.push("Rod of the Mind's Eye: the battle damage becomes 1000."); }
+  // Dark Scorpion Combination: a direct attack does 400.
+  if (!target && r.damageToDefender && attacker.scorpionTurn != null && (turn == null || attacker.scorpionTurn === turn)) { r.damageToDefender = 400; r.notes.push('Dark Scorpion Combination: the battle damage becomes 400.'); }
   // Bubble Blaster: destroyed in its monster's place (substitutes.js), and that player takes no damage.
   const bubble = (c, b) => !!c && ((b && b.st) || []).map(cardIn).some((e) => faceUp(e) && !e.negated && e.name === 'Bubble Blaster' && e.equippedTo && sameCopy(e.equippedTo, c));
   if (r.attackerDestroyed && r.damageToAttacker && bubble(attacker, attackerBoard)) { r.damageToAttacker = 0; r.notes.push('Bubble Blaster: no battle damage from this battle.'); }
