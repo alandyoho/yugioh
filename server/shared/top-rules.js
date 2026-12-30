@@ -66,6 +66,15 @@ export const nextSpiritMessage = (board) => SPIRIT_MESSAGES.find((n) => !((board
 const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'Left Arm of the Forbidden One', 'Right Leg of the Forbidden One', 'Left Leg of the Forbidden One'];
 // The sentences each of these cards' rules stand for.
 const COVERS = {
+  'The First Sarcophagus': [/^If 1 Sarcophagus card is removed from your side of the field/i],
+  'The Second Sarcophagus': [/^This card can only be placed on the field by the effect of/i],
+  'The Third Sarcophagus': [/^This card can only be placed on the field by the effect of/i],
+  'Different Dimension Gate': [/^When this card is destroyed and sent to the Graveyard: Return those banished monsters/i],
+  'Natural Disaster': [/^Inflict 500 damage to your opponent each time/i],
+  Samsara: [/^Monster Cards Tributed for a Ritual Summon are returned/i],
+  'Spatial Collapse': [/^If both you and your opponent each have 5 or less cards/i, /^You can only activate this card if both you/i, /^The maximum number of cards that each player can have/i],
+  'Narrow Pass': [/^When both players have 2 monsters or less/i, /^This card can only be activated when both players have 2/i, /^Both players can only Normal Summon up to 2/i],
+  'Great Poseidon Beetle': [/^If this card targets an opponent's face-up Attack Position monster/i, /^This effect can only be used twice per turn/i],
   'Simorgh, Bird of Ancestry': [/^This card is treated as a Normal Monster while in your hand/i],
   'Brainwashing Beam': [/^During each of your End Phases, remove 1 A-Counter/i, /^If all A-Counters are removed from that monster/i],
   'Armor Ninjitsu Art of Freezing': [/^While this card is face-up on the field and you control a "Ninja" monster/i],
@@ -255,7 +264,7 @@ export const LEVEL_OF_TOKENS = /This card's Level is increased by the total Leve
 // The Guardians: "Cannot be Summoned unless you control a "Gravity Axe - Grarl"."
 export const SUMMON_NEEDS = /^(?:This card )?(?:C|c)annot be Summoned unless you control an? (?:face-up )?"([^"]+)"/im;
 // The Spirit Messages: only Destiny Board puts them on the field.
-export const PLACED_ONLY = /This card can only be placed on the field by the effect of "(Destiny Board)"/i;
+export const PLACED_ONLY = /This card can only be placed on the field by the effect of "(Destiny Board|The First Sarcophagus)"/i;
 // The Karakuri: "When this (Attack Position) card is selected as an attack target, change it to Defense
 // Position / change its battle position"; Scrap Goblin: "If this Defense Position card is selected as an attack
 // target, destroy this card at the end of the Battle Phase."
@@ -300,6 +309,12 @@ export function topLockProblems(room, user, action) {
   const onField = !!card.exists;
   if (action.kind === 'special' && (duel0(room).locks || []).some((l) => l && l.kind === 'grisaille' && l.turn === room.duel.turn) && !onField && /synchro|xyz/i.test(`${card.frameType || ''} ${card.type || ''}`)) out.push("Grisaille Prison: neither player can Synchro or Xyz Summon.");
   if (card.name === 'Lone Wolf' && action.kind === 'activate') { const own = fieldOf(room, board).filter((x) => x.row === 'm1'); if (own.length !== 1 || own[0].c.set || !WOLVES.includes(own[0].c.name)) out.push('Lone Wolf: your only monster must be "Chu-Ske the Mouse Fighter", "Monk Fighter" or "Master Monk".'); }
+  // Spatial Collapse: 5 cards each; Narrow Pass: 2 Normal Summons each while it's face-up.
+  const count = (b) => fieldOf(room, b).length;
+  if (!onField && ['normal', 'special', 'set', 'activate'].includes(action.kind) && !(action.kind === 'activate' && isMonster(card)) && upNamed(room, 'Spatial Collapse').some((x) => !x.c.negated) && count(board) >= 5) out.push('Spatial Collapse: you can only have 5 cards on the field.');
+  if (action.kind === 'normal' && !onField) { const pass = upNamed(room, 'Narrow Pass').find((x) => !x.c.negated); if (pass && ((pass.c.passCount || {})[board] || 0) >= 2) out.push('Narrow Pass: you have already Normal Summoned 2 monsters.'); }
+  if (action.kind === 'activate' && card.name === 'Spatial Collapse' && !(onField && !card.set) && BOARDS.some((b) => count(b) > 5)) out.push('Spatial Collapse: each player must have 5 or fewer cards on the field.');
+  if (action.kind === 'activate' && card.name === 'Narrow Pass' && !(onField && !card.set) && BOARDS.some((b) => fieldOf(room, b).filter((x) => x.row === 'm1').length > 2)) out.push('Narrow Pass: each player must have 2 or fewer monsters.');
   // Secret Sanctuary of the Spellcasters.
   if (action.kind === 'activate' && onField && card.sanctuaryTurn != null && card.sanctuaryTurn === room.duel.turn) out.push(`Secret Sanctuary of the Spellcasters: ${card.name} can't activate its effects this turn.`);
   if (card.name === 'Miracle Flipper' && !onField && ['normal', 'special', 'summon', 'normalSummon', 'specialSummon'].includes(action.kind) && fieldOf(room, board).some((x) => !x.c.set && x.c.name === card.name)) out.push('You already control a "Miracle Flipper", so you can\'t Summon another.');
@@ -598,6 +613,12 @@ function simpleAfterBattle(previous, next, battle, say) {
         out = { ...out, [home]: { ...out[home], graveyard: out[home].graveyard.filter((c) => c !== moved), returning: [...(out[home].returning || []), { pile: /Fusion|Synchro|XYZ/i.test(moved.type || '') ? 'extraDeck' : 'mainDeck', top: true, card: off(moved) }] } };
         say(`Storm Caller: ${moved.name} was put on top of the Deck.`);
       }
+    }
+    // Great Poseidon Beetle: the Attack Position monster it attacked is still there, so it can attack it again (twice each turn).
+    if (one === a && was.c.name === 'Great Poseidon Beetle' && up(was.c) && !was.c.negated && at(out, one)) {
+      const now = at(out, one), n = was.c.beetle && was.c.beetle.turn === turn ? was.c.beetle.n : 0, again = !!left && !lost.c.set && !lost.c.defensePosition && n < 2;
+      out = setSlot(out, now.board, 'm1', now.index, { ...now.c, beetle: { turn, n: again ? n + 1 : n, at: again ? copyKey(left.c) : null } });
+      if (again) { const list = [...(out.duel.attacks || [])], k = list.lastIndexOf(now.index); if (k >= 0) list.splice(k, 1); out = { ...out, duel: { ...out.duel, attacks: list } }; say(`Great Poseidon Beetle can attack ${left.c.name} again.`); }
     }
     const mother = at(out, one);
     if (home && mother && was.c.name === 'Alien Mother' && up(was.c) && !was.c.negated && lost.c.aCounter && Number(lost.c.counters) > 0) {
@@ -1554,6 +1575,47 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
     const r = applyStep({ mine: out[board], theirs: out[foe], me: userOf(out, board), opponent: userOf(out, foe), turn, self: null, picks: [], step: { do: 'token', n, side: 'mine', token: TOKEN('Eva Token', 'Fiend', 'DARK', 2, 500, 500), position: null, asMany: true } });
     out = { ...out, [board]: r.mine };
     if (r.moved) say(`Zeta Reticulant: ${userOf(out, board)} got an Eva Token.`);
+  }
+  // The Sarcophagus set: one gone from the field, the others go too.
+  const TOMBS = ['The First Sarcophagus', 'The Second Sarcophagus', 'The Third Sarcophagus'];
+  for (const board of BOARDS) {
+    const tombs = (r) => fieldOf(r, board).filter((x) => !x.c.set && TOMBS.includes(x.c.name));
+    if (!tombs(previous).some((x) => !tombs(out).some((y) => sameCopy(y.c, x.c)))) continue;
+    for (const x of tombs(out)) { out = toGrave(out, x, {}); say(`${x.c.name} was sent to the graveyard with the other Sarcophagus.`); }
+  }
+  // Different Dimension Gate, destroyed: what it banished comes back as it was.
+  for (const gate of upNamed(previous, 'Different Dimension Gate')) {
+    const gone = BOARDS.flatMap((b) => out[b].graveyard || []).find((c) => c && sameCopy(c, gate.c));
+    if (!gone || !(gone.destroyedTurn || (gone.left && gone.left.destroyed))) continue;
+    for (const b of BOARDS) for (const c of (out[b].banishedZone || []).filter((y) => y && y.gatedBy != null && isIt(gate.c, y.gatedBy))) {
+      const free = [1, 2, 3, 4, 5].find((i) => vacant(out[b].m1[i]));
+      if (!free) continue;
+      const { gatedBy, gatedAs, ...rest } = c;
+      out = { ...out, [b]: { ...out[b], banishedZone: out[b].banishedZone.filter((y) => y !== c) } };
+      out = setSlot(out, b, 'm1', free, { ...rest, exists: true, set: gatedAs === 'set', defensePosition: gatedAs !== 'attack', specialSummoned: true, summonedTurn: turn, summonedFrom: 'banished' });
+      say(`Different Dimension Gate: ${gatedAs === 'set' ? 'a face-down monster' : c.name} came back to the field.`);
+    }
+  }
+  // Natural Disaster: a card destroyed by a "Cloudian" monster's effect.
+  for (const x of upNamed(out, 'Natural Disaster')) {
+    if (x.c.negated || !upNamed(previous, x.c.name).some((y) => sameCopy(y.c, x.c))) continue;
+    const foe = other(x.board), hit = fieldOf(previous, foe).some((y) => BOARDS.some((b) => (out[b].graveyard || []).some((c) => c && sameCopy(c, y.c) && c.destroyedTurn === turn && c.sentBy && c.sentBy.turn === turn && /Monster/.test(c.sentBy.type || '') && String(c.sentBy.name).includes('Cloudian'))));
+    if (hit) { out = damage(out, foe, 500); say(`Natural Disaster: ${userOf(out, foe)} takes 500 damage.`); }
+  }
+  // Samsara: monsters Tributed for a Ritual Summon go back to the Deck.
+  if (upNamed(out, 'Samsara').some((x) => !x.c.negated)) for (const x of all(out).filter((y) => y.row === 'm1' && (y.c.ritualTributes || []).length && !all(previous).some((z) => z.row === 'm1' && sameCopy(z.c, y.c)))) {
+    for (const b of BOARDS) {
+      const back = (out[b].graveyard || []).filter((c) => c && isMonster(c) && x.c.ritualTributes.some((k) => isIt(c, k)) && !(previous[b].graveyard || []).some((p) => p && sameCopy(p, c)));
+      if (!back.length) continue;
+      out = { ...out, [b]: { ...out[b], graveyard: out[b].graveyard.filter((c) => !back.includes(c)), returning: [...(out[b].returning || []), ...back.map((c) => ({ pile: /Fusion|Synchro|XYZ/i.test(c.type || '') ? 'extraDeck' : 'mainDeck', card: off(c) }))] } };
+      say(`Samsara: ${back.map((c) => c.name).join(', ')} went back to the Deck.`);
+    }
+  }
+  // Narrow Pass counts each player's Normal Summons while it's face-up.
+  for (const p of upNamed(out, 'Narrow Pass')) {
+    const before = upNamed(previous, p.c.name).some((y) => sameCopy(y.c, p.c)), n = { ...(p.c.passCount || {}) };
+    if (before) for (const b of BOARDS) n[b] = (n[b] || 0) + fieldOf(out, b).filter((x) => x.row === 'm1' && !x.c.set && !x.c.specialSummoned && !x.c.isToken && x.c.summonedTurn === turn && !all(previous).some((y) => sameCopy(y.c, x.c))).length;
+    if (JSON.stringify(n) !== JSON.stringify(p.c.passCount || {})) out = setSlot(out, p.board, p.row, p.index, { ...p.c, passCount: n });
   }
   // Spiders' Lair: at the end of the Battle Phase, what battled is turned to Defense Position and held there while it's up.
   const lairs = upNamed(out, "Spiders' Lair");

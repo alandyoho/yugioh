@@ -678,6 +678,8 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
   if (r.cannotAttackWithOthers && [1, 2, 3, 4, 5].some((i) => { const c = cardIn(mine && mine.m1 && mine.m1[i]); return i !== attackerIndex && !!(c && c.exists); })) problems.push(`${attacker.name} can't attack while you control another monster.`);
   if (r.cannotAttackTurnSummoned && attacker.summonedTurn === turn) problems.push(`${attacker.name} can't attack the turn it's Summoned.`);
   if (r.cannotAttackTurnSpecial && attacker.summonedTurn === turn && attacker.specialSummoned) problems.push(`${attacker.name} can't attack the turn it's Special Summoned.`);
+  // Great Poseidon Beetle: its extra attacks are on the monster it just battled.
+  if (attacker.beetle && attacker.beetle.turn === turn && attacker.beetle.at && !(target && isIt(target, attacker.beetle.at))) problems.push(`${attacker.name} can only attack the same monster again.`);
   if (attacker.noAttackTurn === turn) problems.push(`${attacker.name} can't attack this turn.`);
   if (duel && (duel.locks || []).some((l) => l && l.kind === 'grisaille' && l.turn === duel.turn) && /synchro|xyz/i.test(`${attacker.frameType || ''} ${attacker.type || ''}`)) problems.push(`Grisaille Prison: ${attacker.name} can't attack.`);
   if (attacker.chainedNoAttack) problems.push(`${attacker.name} can't attack (${attacker.chainedNoAttack}).`);
