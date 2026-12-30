@@ -28,12 +28,18 @@ export function tributeWorth(tribute, summoned, board = null) {
     const one = /You can Tribute Summon this card(?: in (?:face-up )?Attack Position| face-up)? by Tributing 1 ([A-Z][A-Za-z-]+?)(?:-Type)? monster\./.exec((summoned && summoned.desc) || "")
     if (one && [tribute && tribute.race, tribute && tribute.attribute].includes(one[1])) return 2
     // Gravekeeper's Visionary: "by Tributing 1 "Gravekeeper's" monster"; the Mega Monarchs: "1 Tribute Summoned monster".
-    const named = /You can Tribute Summon this card(?: in Attack Position)? by Tributing 1 (?:"([^"]+)"|(Tribute Summoned)) monster/.exec((summoned && summoned.desc) || "")
+    const named = /You can Tribute Summon this (?:card|monster)(?: in (?:face-up )?Attack Position)? by Tributing 1 (?:"([^"]+)"|(Tribute Summoned)) monster/.exec((summoned && summoned.desc) || "")
     if (named && tribute && !tribute.set && (named[1] ? String(tribute.name || "").includes(named[1]) : tribute.tributeSummoned)) return 2
     // Unshaven Angler, Dark Effigy: "When Tribute Summoning a WATER monster, you can treat this 1 monster as 2 Tributes".
     // Worm King: "This card can be Tribute Summoned in face-up Attack Position by Tributing 1 Reptile-Type "Worm" monster."
     const kin = /This card can be Tribute Summoned in face-up Attack Position by Tributing 1 ([A-Z][a-z]+)-Type "([^"]+)" monster/.exec((summoned && summoned.desc) || "")
     if (kin && tribute && tribute.race === kin[1] && String(tribute.name || "").includes(kin[2])) return 2
+    // Worm Queen: "You can Tribute Summon this card in face-up Attack Position by Tributing 1 Reptile-Type "Worm" monster."
+    const typed = /You can Tribute Summon this card in face-up Attack Position by Tributing 1 ([A-Z][a-z]+)-Type "([^"]+)" monster/.exec((summoned && summoned.desc) || "")
+    if (typed && tribute && !tribute.set && tribute.race === typed[1] && String(tribute.name || "").includes(typed[2])) return 2
+    // Phantom Beast Rock-Lizard: "If you're Tributing a "Phantom Beast" monster or "Gazelle the King of Mythical Beasts"".
+    const either = /If you're Tributing an? "([^"]+)" monster or "([^"]+)", this card can be Normal Summoned with 1 Tribute/.exec((summoned && summoned.desc) || "")
+    if (either && tribute && !tribute.set && (String(tribute.name || "").includes(either[1]) || tribute.name === either[2])) return 2
     const treat = /(?:When Tribute Summoning|If you Tribute Summon) an? (DARK|LIGHT|WATER|FIRE|EARTH|WIND) (Normal )?[Mm]onster, you can treat this 1 monster as 2 Tributes/.exec((tribute && tribute.desc) || "")
     if (treat && summoned && summoned.attribute === treat[1] && (!treat[2] || /Normal/.test(summoned.type || ""))) return 2
     // Gellenduo: "for the Tribute Summon of a LIGHT Fairy monster".
