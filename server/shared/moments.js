@@ -529,6 +529,8 @@ const OTHERS = [
   [/^an? (?!Machine)(.*?)monster you control is destroyed by battle and sent to your (?:GY|Graveyard) \(choose that monster\)$/i, (m, x) => { const f = filterOf(m[1]), l = f && x.f.left.find((y) => lostMonster(y) && y.battle && y.side === 'mine' && y.zone === 'graveyard' && !y.card.isToken && fits(y.card, f)); return l ? goneAbout(l) : null; }],
   [/^a Machine monster you control is destroyed by battle and sent to your (?:GY|Graveyard)$/i, (m, x) => { const l = x.f.left.find((y) => lostMonster(y) && y.battle && y.side === 'mine' && y.zone === 'graveyard' && y.card.race === 'Machine'); return l ? goneAbout(l) : null; }],
   [/^an opponent's Xyz Monster declares a direct attack$/i, (m, x) => { const a = x.f.declared; return a && !a.mine && a.direct && a.attacker && !a.attacker.set && /XYZ/i.test(a.attacker.type || '') ? true : null; }],
+  // Raging Cloudian: destroyed for being in Defense Position (card.ownDeath, server/src/rules.js).
+  [/^a "([^"]+)" monster you control is destroyed by its own effect and sent to the Graveyard$/i, (m, x) => { const l = x.f.left.filter((y) => y.field && y.field.s === 'mine' && y.zone === 'graveyard' && y.side === 'mine' && y.card.ownDeath === x.f.turn && matchesFilter(y.card, { kind: 'monster', named: m[1] })); return l.length ? { cards: l.map((y) => copyKey(y.card)) } : null; }],
   [/^the equipped monster declares an attack$/i, (m, x) => { const to = x.card.equippedTo, a = x.f.declared; return to && a && isIt(to, a.attackerId) ? true : null; }],
   // "when a Level 2 or lower monster you control destroys an opponent's monster by battle ..."
   // Blossom Bombardment: about the monster it destroyed.

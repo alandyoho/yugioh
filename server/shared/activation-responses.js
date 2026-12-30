@@ -198,7 +198,11 @@ export const ACTIVATION_RESPONSES = {
   // Maxx "C": chained to an effect that Special Summons, it's working before that monster arrives, so it draws for it
   // too. It negates nothing (handTrap: the lock of shared/hand-traps.js).
   // boardNeeds, handHas: what its player must have (card-actions.js boardNeedsProblem; a card in their hand).
-  'Bending Destiny': { kinds: ['spell', 'trap'], banishIt: true, partial: true, boardNeeds: [{ faceUpMine: { named: 'Fortune Lady' } }] },
+  'Bending Destiny': { kinds: ['spell', 'trap'], banishIt: true, returnsEnd: true, boardNeeds: [{ faceUpMine: { named: 'Fortune Lady' } }] },
+  Rebound: { kinds: ['spell', 'trap', 'monster'], opponentsOnly: true, negateOnly: true, judged: 'that returns a card from the field to the hand', then: "Send 1 card from your opponent's hand (at random) or from their side of the field to the Graveyard.",
+    thenSteps: [{ do: 'iChoose', say: "Send 1 card from your opponent's hand (at random) or their field to the graveyard", options: ["A random card from your opponent's hand", 'A card your opponent controls'], steps: [
+      [{ do: 'move', pick: { from: ['hand'], side: 'theirs', filter: { kind: 'card' }, n: 1, all: false, upTo: false, random: true }, to: 'graveyard' }],
+      [{ do: 'move', pick: { from: ['monsters', 'spelltraps'], side: 'theirs', filter: { kind: 'card' }, n: 1, all: false, upTo: false }, to: 'graveyard' }]] }] },
   "Snake Deity's Command": { kinds: ['spell'], opponentsOnly: true, handHas: { kind: 'monster', named: 'Venom' } },
   'Goblin Out of the Frying Pan': { kinds: ['spell'], pay: 500, toHand: true },
   'Destruction Jammer': { kinds: ['spell', 'trap', 'monster'], discard: 'any', destroyMonster: true, judged: 'that would destroy a monster on the field' },
@@ -814,6 +818,7 @@ export function applyChainRule(previous, next) {
   const boards = { hostBoard: next.hostBoard, guestBoard: next.guestBoard };
   const negatedAt = new Set(p.negatedLinks || []);
   const followUps = [];
+  const comeBack = []; // Bending Destiny: what it banished returns to the hand in the End Phase (later.js)
   let reflect = 0;
   let retarget = null;
   const resolved = new Set(p.resolved || []);
@@ -860,6 +865,7 @@ export function applyChainRule(previous, next) {
       if (entry.oncePerTurn) used.push(responseUse(link, next.duel.turn));
       continue;
     }
+    if (entry.returnsEnd) comeBack.push({ user: link.by, turn: next.duel.turn, at: 'end', kind: 'toHand', ids: [copyKey(target)], source: link.response });
     negatedAt.add(target.at);
     // "..., then you can ...": offered to its player once the Chain is done (triggers.js).
     if (entry.then) followUps.push({ user: link.by, id: link.id, name: link.response, target: target.name, at: link.at, turn: next.duel.turn });
@@ -877,6 +883,7 @@ export function applyChainRule(previous, next) {
       const r = resolveSummonResponse({ entry, responder: boards[base.board], summoner: boards[summonBoard], pending: base.summon, names: { responder: base.by, summoner: base.summon.by } });
       boards[base.board] = r.responder;
       boards[summonBoard] = r.summoner;
+      if (entry.returnsEnd && r.destroyed.length) comeBack.push({ user: base.by, turn: next.duel.turn, at: 'end', kind: 'toHand', ids: base.summon.summons.map(copyKey), source: base.response });
       events.push({ by: base.by, kind: 'summonResponse', name: base.response, destroyed: r.destroyed, banish: !!entry.banish, ...(entry.toHand ? { toHand: true } : {}) });
       if (entry.oncePerTurn && base.zone === 'monsters') used.push(responseUse(base, next.duel.turn));
     }
@@ -887,14 +894,17 @@ export function applyChainRule(previous, next) {
   // Lightning Punisher, Iris: a Chain of 3 or more links, none with the same name.
   const chainNames = links.map((l) => l.response || l.name);
   const long = links.length >= 2 ? { longChain: { at: p.at, n: links.length, distinct: new Set(chainNames).size === links.length, main1: next.duel.phase === 'main1' ? next.duel.turn : (next.duel.longChain || {}).main1 || null } } : {};
+  const back = comeBack.length ? { later: [...(next.duel.later || []), ...comeBack] } : {};
   const later = followUps.length ? { followUps: [...(next.duel.followUps || []).filter((x) => x && x.turn === next.duel.turn), ...followUps] } : {};
   const usedNow = used.length ? { used: [...(next.duel.used || []).filter((u) => u && (u.duel || u.turn === next.duel.turn)), ...used] } : {};
   const locked = locks.length ? { locks: [...(next.duel.locks || []).filter((l) => l && l.turn >= next.duel.turn), ...locks] } : {};
-  return { ...next, ...boards, duel: { ...next.duel, ...usedNow, ...locked, ...later, ...reveal, ...long, pendingActivation: null, activationAnswer: answer, event: [...before, ...events] } };
+  return { ...next, ...boards, duel: { ...next.duel, ...usedNow, ...locked, ...later, ...back, ...reveal, ...long, pendingActivation: null, activationAnswer: answer, event: [...before, ...events] } };
 }
 
 // What an attack response does after damage calculation (its modifiers carry afterBattle; top-rules.js adds the entry).
 export const AFTER_BATTLE = {
+  Horseytail: { then: 'Send 1 card from your hand to the Graveyard.', thenNeeds: [{ handMin: 1 }],
+    thenSteps: [{ do: 'move', pick: { from: ['hand'], side: 'mine', filter: { kind: 'card' }, n: 1, all: false, upTo: false }, to: 'graveyard', say: 'Send 1 card from your hand to the graveyard' }] },
   'Fake Explosion': { then: 'Special Summon 1 "Summon Reactor SK" from your hand or Graveyard.' },
 };
 // The effect a duel.followUps entry offers its player: the card's `then` words, read as an effect.

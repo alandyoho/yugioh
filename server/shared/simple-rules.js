@@ -33,6 +33,8 @@ const GHOSTRICK_FIELDS = ['Ghostrick Parade', 'Ghostrick Museum', 'Ghostrick Man
 export const NO_TRAPS = /When this card is Normal Summoned(?: successfully[,:] no Trap Cards can be activated|, Trap Cards cannot be activated)/i;
 // The sentences each rule stands for.
 const COVERS = {
+  Horseytail: [/^When this Token is destroyed by battle with a Plant/i],
+  "Gravekeeper's Oracle": [/^You can Tribute 3 monsters or 1 "Gravekeeper's" monster to Tribute Summon/i],
   'Number C43: High Manipulator of Chaos': [/^All Tokens you control can make a second attack/i],
   'Star Drawing': [/^If this card is used for an Xyz Summon, you can treat it as a Level 5/i],
   'Morphtronic Magnen Bar': [/^(?:● )?While in Defense Position: Monsters you control cannot attack/i],

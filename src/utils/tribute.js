@@ -36,6 +36,9 @@ export function tributeWorth(tribute, summoned, board = null) {
     // Gravekeeper's Visionary: "by Tributing 1 "Gravekeeper's" monster"; the Mega Monarchs: "1 Tribute Summoned monster".
     const named = /You can (?:Tribute|Normal) Summon this (?:card|monster)(?: in (?:face-up )?Attack Position)? by Tributing 1 (?:"([^"]+)"|(Tribute Summoned)) monster/.exec((summoned && summoned.desc) || "")
     if (named && tribute && !tribute.set && (named[1] ? String(tribute.name || "").includes(named[1]) : tribute.tributeSummoned)) return 2
+    // Gravekeeper's Oracle: "You can Tribute 3 monsters or 1 "Gravekeeper's" monster to Tribute Summon (but not Set) this card."
+    const orOne = /You can Tribute 3 monsters or 1 "([^"]+)" monster to Tribute Summon/.exec((summoned && summoned.desc) || "")
+    if (orOne && tribute && String(tribute.name || "").includes(orOne[1])) return 2
     // Cosmic Horror Gangi'el: a monster your opponent owns (one whose control you took).
     if (tribute && tribute.controlTaken && /If you're Tributing a monster on your side of the field that is owned by your opponent, this card can be Normal Summoned with 1 Tribute/i.test((summoned && summoned.desc) || "")) return 2
     // The Tyrant Neptune: "by Tributing 1 monster".
