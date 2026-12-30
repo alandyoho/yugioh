@@ -172,7 +172,7 @@ export const STEPS = {
 // Which cards a step can be used on.
 const PICK = {
   from: 'array', side: 'string', filter: 'object', n: 'number', all: 'boolean', upTo: 'boolean',
-  target: 'boolean', self: 'boolean', notSelf: 'boolean', battled: 'boolean', levelUpToBattled: 'boolean',
+  target: 'boolean', self: 'boolean', notSelf: 'boolean', selfToo: 'boolean', battled: 'boolean', levelUpToBattled: 'boolean',
   random: 'boolean', atLeastSelf: 'boolean', equipped: 'boolean', theirChoice: 'boolean',
   attacker: 'boolean', levelOverLast: 'number', kindOfLast: 'boolean', minTotalLevel: 'number',
   sameLevelAsLast: 'boolean', levelOfRemoved: 'boolean', look: 'boolean', battling: 'boolean',

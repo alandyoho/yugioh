@@ -4046,7 +4046,7 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
           const exceptSelf = pick.notSelf || !!(pick.filter && pick.filter.other);
           // A face-up monster's effect can target the monster itself unless it says "other" or
           // "except this card" (Daigusto Phoenix on itself); a Spell or Trap being activated can't.
-          const targetsItself = (pick.target || step.sameTarget) && !exceptSelf && zone === 'monsters' && source && /Monster/.test(source.type || '') && !step.cost;
+          const targetsItself = (pick.target || pick.selfToo || step.sameTarget) && !exceptSelf && zone === 'monsters' && source && /Monster/.test(source.type || '') && !step.cost;
           // A monster's own cost can be paid with the monster itself, unless it says "other"
           // (Swap Frog returns itself to the hand).
           const paysWithItself = step.cost && !exceptSelf && zone === 'monsters' && source && /Monster/.test(source.type || '');
