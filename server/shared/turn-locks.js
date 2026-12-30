@@ -14,7 +14,7 @@
 //
 //   duel.did  { turn, [username]: { specials: [card], normal, summoned, battle, specialEvents, deckAdds, activated: [id] } }
 
-import { sameCopy, copyKey } from './copies.js';
+import { sameCopy, copyKey, hasIt } from './copies.js';
 import { simpleLockProblems } from './simple-rules.js';
 import { fieldRuleProblems } from './field-rules.js';
 import { lastingLockProblems } from './lasting-rules.js';
@@ -142,6 +142,8 @@ export function lockProblems(room, user, action) {
     // Number C107: Spells and Traps (activated on the field), and effects of cards on the field.
     // Abyss Dweller: "your opponent cannot activate any card effects in their GY this turn".
     if (action.kind === 'activate' && l.kind === 'noGraveyardActivations' && card && inGraveNow(room, card, action)) out.push(`You can't activate card effects in your graveyard for the rest of this turn${because}.`);
+    // Block Golem: "their effects that activate on the field cannot be activated this turn".
+    if (action.kind === 'activate' && l.kind === 'thatCard' && card && hasIt(l.uids, card) && (!l.onField || onFieldNow(room, card, action))) out.push(`You can't activate ${card.name}${l.onField ? "'s effects on the field" : ''} for the rest of this turn${because}.`);
     if (action.kind === 'activate' && l.kind === 'noFieldActivations' && card && onFieldNow(room, card, action)) out.push(`You can't activate cards or effects on the field for the rest of this turn${because}.`);
     // (A plain noSpecialSummon, noSummon or noBattlePhase is restrictions.js summonProblems' and phaseProblem's.)
     if (action.kind === 'special' && l.kind === 'noSpecialSummon' && l.except && !(card && matchesFilter(card, l.except))) out.push(`You activated ${l.source} this turn, so you can only Special Summon some monsters, and not this one.`);
