@@ -120,6 +120,8 @@ const READERS = [
   // Spiral Spear Strike.
   [/^If ((?:"[^"]+"(?:, or |, | or )?)+) you control attacks a Defense Position monster, inflict piercing battle damage to your opponent$/i, (m) => ({ kind: 'piercing', filter: { names: [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]) }, who: 'own', words: m[1] })],
   // Geartown: "Both players can Normal Summon "Ancient Gear" monsters for 1 less Tribute."
+  // Hazy Pillar: only its controller.
+  [/^You can Normal Summon "([^"]+)" monsters for (\d) less Tribute$/i, (m) => ({ kind: 'fewerTributes', filter: { named: m[1] }, n: Number(m[2]), who: 'own' })],
   [/^Both players can Normal Summon "([^"]+)" monsters for (\d) less Tribute$/i, (m) => ({ kind: 'fewerTributes', filter: { named: m[1] }, n: Number(m[2]), who: 'both' })],
   [/^(.+?),? cannot activate their effects$/i, (m) => {
     if (/^Monsters that are banished, as well as monsters in the (?:GY|Graveyard)$/i.test(m[1])) return { kind: 'noEffects', filter: {}, who: 'both', words: 'monsters in the GY or banished', zone: 'grave' };
@@ -357,7 +359,9 @@ export const lastingDirect = (monster, boards) => activeLastingRules(boards).som
 // Majestic Mech - Goryu: always.
 const ALWAYS_ONE = /You can Tribute Summon this card with 1 Tribute\./i;
 const WITH_ONE = /If your opponent controls a monster, you can Tribute Summon this card(?: face-up)? with 1 Tribute/i;
-export const fewerTributes = (room, card, board = null) => (ALWAYS_ONE.test((card && card.desc) || '') ? 1 : 0) + (board && WITH_ONE.test((card && card.desc) || '') && ((room && room[board === 'hostBoard' ? 'guestBoard' : 'hostBoard'] && room[board === 'hostBoard' ? 'guestBoard' : 'hostBoard'].m1) || []).some((z) => { const c = cardIn(z); return c && c.exists; }) ? 1 : 0) + activeLastingRules(room).filter((r) => r.kind === 'fewerTributes' && matchesFilter(card, r.filter)).reduce((n, r) => n + r.n, 0);
+// Amarylease: "you can Normal Summon 1 monster this turn for 1 less Tribute".
+const lessThisTurn = (room, board) => { const d = room && room.duel, me = board && (board === 'hostBoard' ? room.host : room.opponent); return d && me && (d.locks || []).some((l) => l && l.kind === 'lessTribute' && l.turn === d.turn && l.by === me) ? 1 : 0; };
+export const fewerTributes = (room, card, board = null) => (ALWAYS_ONE.test((card && card.desc) || '') ? 1 : 0) + (board && WITH_ONE.test((card && card.desc) || '') && ((room && room[board === 'hostBoard' ? 'guestBoard' : 'hostBoard'] && room[board === 'hostBoard' ? 'guestBoard' : 'hostBoard'].m1) || []).some((z) => { const c = cardIn(z); return c && c.exists; }) ? 1 : 0) + lessThisTurn(room, board) + activeLastingRules(room).filter((r) => r.kind === 'fewerTributes' && !(r.who === 'own' && board && r.board !== board) && matchesFilter(card, r.filter)).reduce((n, r) => n + r.n, 0);
 // Light of Intervention: monsters are Normal Summoned in face-up Defense Position instead of Set.
 export const setsFaceUp = (room) => activeLastingRules(room).some((r) => r.kind === 'setsFaceUp');
 
