@@ -209,6 +209,7 @@ const hostGuard = () => ({ fits: (c, s) => !!s.equippedTo && sameCopy(s.equipped
   cost: ({ s, name, row, index }) => ({ ops: [{ op: 'field', board: name, row, index, id: s.id, destroyed: true }], what: `${s.name} was destroyed` }) });
 const only = (count) => count == null || count === 1;
 const GUARDS = {
+  'Sinister Yorishiro': { own: true, fits: (c, s, x) => only(x.count) && c.race === 'Fiend' && Number(c.level) >= 5 && !c.specialSummoned, cost: ({ s, name, row, index }) => ({ ops: [{ op: 'field', board: name, row, index, id: s.id, uid: s.uid }], what: `${s.name} was sent to the graveyard` }) },
   'Galaxy Zero': { ...hostGuard(), phase: 'battle' },
   'Iron Core Armor': { ...hostGuard(), phase: 'end', cost: ({ s, name, row, index }) => ({ ops: [{ op: 'field', board: name, row, index, id: s.id, uid: s.uid }], what: `${s.name} was sent to the graveyard` }) },
   "Koa'ki Meiru Prototype": { phase: 'end', fits: (c, s) => !sameCopy(c, s) && has(c, "Koa'ki Meiru"), cost: ({ s, name, row, index }) => ({ ops: [{ op: 'field', board: name, row, index, id: s.id, uid: s.uid, destroyed: true }], what: `${s.name} was destroyed` }) },

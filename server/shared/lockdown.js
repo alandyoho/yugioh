@@ -18,6 +18,8 @@ const exists = (c) => !!(c && c.exists);
 //   "all other Trap effects").
 export const LOCKS = {
   'Skill Drain': { zone: 'st', negates: 'monsters' },
+  // Only while the monster it chose is on the field.
+  'Moon Dance Ritual': { zone: 'st', negates: 'monsters', dances: true },
   Jinzo: { zone: 'm1', negates: 'traps', blocks: true },
   'Silent Swordsman LV7': { zone: 'm1', negates: 'spells' },
   'Royal Decree': { zone: 'st', negates: 'traps' },
@@ -63,9 +65,12 @@ export function activeLocks(room) {
         const lock = c && LOCKS[c.name];
         if (!exists(c) || c.set || !lock || lock.zone !== row) continue;
         if (lock.foeMonsters && ((room[board === 'hostBoard' ? 'guestBoard' : 'hostBoard'] || {}).m1 || []).filter((z) => exists(cardIn(z))).length !== lock.foeMonsters) continue;
+        if (lock.dances && !(c.danceWith && BOARDS.some((q) => ((room[q] || {}).m1 || []).map(cardIn).some((m) => exists(m) && isIt(m, c.danceWith))))) continue;
+        // Amplifier, on Jinzo: only the other player's Traps.
+        const amplified = c.name === 'Jinzo' && BOARDS.some((q) => ((room[q] || {}).st || []).map(cardIn).some((e) => exists(e) && !e.set && e.name === 'Amplifier' && e.equippedTo && sameCopy(e.equippedTo, c)));
         // Negated another way (Effect Veiler, or "its effects are negated"): out.
         if (c.negated && !(typeof c.negated === 'string' && LOCKS[c.negated])) continue;
-        found.push({ card: c, row, board, lock: { name: c.name, id: c.id, board, ...lock, negates: negatesFor(lock, c) } });
+        found.push({ card: c, row, board, lock: { name: c.name, id: c.id, board, ...lock, negates: negatesFor(lock, c), ...(amplified ? { side: 'opponent', amplified: true } : {}) } });
       }
     }
   }
@@ -119,7 +124,7 @@ export function lockedOut(room, card) {
   const that = stoppedThisTurn(room, card);
   if (that) return `${card.name} can't be activated this turn (${that.source}).`;
   const kind = /Trap/.test(card.type || '') ? 'traps' : 'spells';
-  const l = activeLocks(room).find((x) => reaches(x, kind) && x.side !== 'opponent' && !sameCopy(x, card) && !(x.subs && !x.subs.includes(card.race)));
+  const l = activeLocks(room).find((x) => reaches(x, kind) && (x.side !== 'opponent' || (x.amplified && card.user && card.user !== (x.board === 'hostBoard' ? room.host : room.opponent))) && !sameCopy(x, card) && !(x.subs && !x.subs.includes(card.race)));
   if (!l) return null;
   const what = kind === 'traps' ? 'Trap Cards' : 'Spell Cards';
   return l.blocks ? `${what} can't be activated while ${l.name} is on the field.` : `${l.name} negates ${what}, so it would do nothing.`;
