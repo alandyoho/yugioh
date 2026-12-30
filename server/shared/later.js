@@ -216,7 +216,7 @@ export function applyLaterRule(previous, next) {
         if (free == null) continue;
         take(at);
         const m1 = [...out[to].m1];
-        m1[free] = { ...at.card, exists: true, set: false, defensePosition: false, specialSummoned: !!x.toMine, ...(x.toMine ? { summonedTurn: turn, ...(to !== owner ? { controlTaken: true } : {}) } : {}), ...(x.gain && isIt(at.card, x.gain.id) ? { gained: { ...(at.card.gained || {}), atk: (Number((at.card.gained || {}).atk) || 0) + x.gain.atk } } : {}) };
+        m1[free] = { ...at.card, exists: true, set: false, defensePosition: false, specialSummoned: !!x.toMine, ...(x.toMine ? { summonedTurn: turn, ...(to !== owner ? { controlTaken: true } : {}) } : {}), ...(x.doubleAtk ? { gained: { ...(at.card.gained || {}), atk: (Number((at.card.gained || {}).atk) || 0) + (Number(at.card.atk) || 0) } } : {}), ...(x.gain && isIt(at.card, x.gain.id) ? { gained: { ...(at.card.gained || {}), atk: (Number((at.card.gained || {}).atk) || 0) + x.gain.atk } } : {}) };
         out = { ...out, [to]: { ...out[to], m1 } };
         lines.push(`${x.source}: ${at.card.name} returned to the field.`);
       }

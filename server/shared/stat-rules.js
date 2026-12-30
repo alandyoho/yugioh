@@ -41,6 +41,17 @@ const insect = { covers: [/it gains ATK and DEF equal to this card's ATK and DEF
 // The ATK of the monsters an effect equipped to this one, whoever's Spell & Trap Zone they're in.
 const heldAtk = (own, foe, m) => [own, foe].flatMap((b) => backrow(b)).filter((x) => x.equipMonster && x.equippedTo && sameCopy(x.equippedTo, m)).reduce((n, x) => n + Math.max(0, Number(x.atk) || 0), 0);
 export const STAT_RULES = {
+  // Its original ATK: the Tributed monsters' together. (A monster Summoned with no Tributes has 0.)
+  'Fog King': { covers: [/^The ATK of this card becomes the combined original ATK of the Tributed monsters/i, /^You can Tribute 1 monster, or no monsters, to Normal Summon/i, /^Neither player can Tribute cards/i],
+    change: ({ isSelf, c, base }) => (isSelf && (c.tributes || []).length ? atk(c.tributes.reduce((n, t) => n + (Number(t.atk) || 0), 0) - base.atk) : null) },
+  // Half until the End Phase of its player's next turn, then double.
+  'Hourglass of Courage': { covers: [/^If this card is Normal or Flip Summoned, its original ATK and DEF are halved/i, /^After that, the original ATK and DEF are doubled/i],
+    change: ({ isSelf, c, base, room }) => {
+      const turn = room && room.duel && room.duel.turn;
+      const since = Number(c.flipSummoned) || (!c.specialSummoned && Number(c.summonedTurn)) || null;
+      if (!isSelf || !since || !turn) return null;
+      return turn <= since + 2 ? { atk: Math.floor(base.atk / 2) - base.atk, def: Math.floor(base.def / 2) - base.def } : { atk: base.atk, def: base.def };
+    } },
   'Cold Enchanter': { covers: [/^This card gains 300 ATK for each Ice Counter on the field/i], change: ({ isSelf, own, foe }) => (isSelf ? atk(300 * onFieldCounters('Ice', own, foe)) : null) },
   'Genex Ally Bellflame': { covers: [/^This card gains 100 ATK for each Genex Counter on the field/i], change: ({ isSelf, own, foe }) => (isSelf ? atk(100 * onFieldCounters('Genex', own, foe)) : null) },
   "Shien's Daredevil": { covers: [/^This card gains 300 ATK while it has a Bushido Counter on it/i], change: ({ isSelf, c }) => (isSelf && countersOf(c, 'Bushido') > 0 ? atk(300) : null) },

@@ -61,6 +61,17 @@ export const nextSpiritMessage = (board) => SPIRIT_MESSAGES.find((n) => !((board
 const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'Left Arm of the Forbidden One', 'Right Leg of the Forbidden One', 'Left Leg of the Forbidden One'];
 // The sentences each of these cards' rules stand for.
 const COVERS = {
+  Rhinotaurus: [/^If 2 or more of your opponent's monsters are destroyed by battle with your monsters/i],
+  'Evil HERO Malicious Fiend': [/^During your opponent's Battle Phase, all monsters they control are changed to face-up Attack Position/i, /^Must be Special Summoned with "Dark Fusion"/i],
+  'Pyramid of Light': [/^If this face-up card is removed from your side of the field, destroy/i],
+  'Miracle Jurassic Egg': [/^While face-up on the field, this card cannot be banished/i, /^Each time a Dinosaur-Type monster(?:\(s\))? is sent to your Graveyard/i],
+  'Heroic Retribution Sword': [/^All Battle Damage you take from battles involving the equipped monster/i],
+  'Power Giant': [/^If this card attacks or is attacked, until the end of the Damage Step any effect damage/i],
+  // lockdown.js QUIET_EQUIPS.
+  'Gravity Blaster': [/^Equip only to a Machine-Type monster/i, /^(?:\(This ATK gain remains[^)]*\) )?If it battles an opponent's monster, that monster's effect is negated/i],
+  // restrictions.js.
+  'Sonic Shooter': [/^If it does, the battle damage inflicted to your opponent is the original ATK/i],
+  'Intrigue Shield': [/^Once per turn, while the equipped monster is in Attack Position, it cannot be destroyed by battle/i, /^You take no battle damage from attacks involving it/i],
   'Combo Fighter': [/^If a Chain \(of 2 or more Links\) occurred in your Main Phase 1/i], 'Combo Master': [/^If a Chain \(of 2 or more Links\) occurred in your Main Phase 1/i],
   Supervise: [/^Equip only to a Gemini monster/i, /^It becomes an Effect Monster, and gains its effects/i],
   'Earthbound Linewalker': [/^"Earthbound Immortal" monsters cannot be destroyed by their own effects/i],
@@ -524,7 +535,9 @@ export function applyTopRules(previous, next, writer) {
     if (x.row !== 'm1') continue;
     // Combo Fighter, Combo Master: a Chain of 2 or more links in its player's Main Phase 1 this turn.
     const combo = ['Combo Fighter', 'Combo Master'].includes(x.c.name) && up(x.c) && duel.turnPlayer === userOf(out, x.board) && !!duel.longChain && duel.longChain.main1 === turn;
-    const twice = combo || simpleTwice(x.c, out[x.board], out[other(x.board)]);
+    // Rhinotaurus: 2 or more of the opponent's monsters destroyed by battle this turn (card.killedBy).
+    const horn = x.c.name === 'Rhinotaurus' && up(x.c) && duel.turnPlayer === userOf(out, x.board) && BOARDS.flatMap((b) => [...(out[b].graveyard || []), ...(out[b].banishedZone || [])]).filter((c) => c && c.killedBy && c.killedBy.turn === turn && ownerBoard(out, c, null) === other(x.board)).length >= 2;
+    const twice = combo || horn || simpleTwice(x.c, out[x.board], out[other(x.board)]);
     if (twice !== !!x.c.twiceNow) out = setSlot(out, x.board, 'm1', x.index, { ...x.c, twiceNow: twice || null });
   }
   // Paradox Fusion: the monster banished for it returns during its player's 2nd End Phase (later.js).
@@ -589,6 +602,13 @@ export function applyTopRules(previous, next, writer) {
     const safe = other(writerBoard);
     out = { ...out, [safe]: { ...out[safe], lifePoints: lp(previous[safe]) } };
     say(`Des Wombat: ${userOf(out, safe)} takes no damage from the effect.`);
+  }
+  // Power Giant: no effect damage to its controller while it's in battle.
+  for (const board of BOARDS) {
+    const pa = duel.pendingAttack || was.pendingAttack;
+    if (!pa || battle || writerBoard !== other(board) || lp(out[board]) >= lp(previous[board]) || !upNamed(out, 'Power Giant').some((x) => x.board === board && hasIt([pa.attackerUid ?? pa.attackerId, pa.targetUid ?? pa.targetId], x.c))) continue;
+    out = { ...out, [board]: { ...out[board], lifePoints: lp(previous[board]) } };
+    say(`Power Giant: ${userOf(out, board)} takes no damage from the effect.`);
   }
   // Kuriphoton: "you take no damage this turn".
   for (const board of BOARDS) {
@@ -738,6 +758,38 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
   const wearer = (e) => e.c.equippedTo && all(out).find((x) => x.row === 'm1' && equipsOn(x).some((y) => y.board === e.board && y.index === e.index));
   // Trifortressops, Summoned by its own effect: 500 DEF less each Standby Phase.
   if (starts) for (const x of all(out)) if (x.row === 'm1' && up(x.c) && x.c.fadesDef) { out = setSlot(out, x.board, 'm1', x.index, { ...x.c, gained: { ...(x.c.gained || {}), atk: Number((x.c.gained || {}).atk) || 0, def: (Number((x.c.gained || {}).def) || 0) - 500 } }); say(`${x.c.name} lost 500 DEF.`); }
+  // Evil HERO Malicious Fiend: as the opponent's Battle Phase starts, their monsters turn to face-up
+  // Attack Position, and must attack it.
+  if (duel.phase === 'battle' && was.phase !== 'battle') for (const fiend of upNamed(out, 'Evil HERO Malicious Fiend')) {
+    if (duel.turnPlayer !== userOf(out, other(fiend.board))) continue;
+    for (const x of fieldOf(out, other(fiend.board))) if (x.row === 'm1') out = setSlot(out, x.board, 'm1', x.index, { ...x.c, set: false, defensePosition: false, ...(x.c.set ? { flippedTurn: turn } : {}), mustAttackTurn: turn, mustAttackId: copyKey(fiend.c), mustAttackBy: fiend.c.name });
+    say(`Evil HERO Malicious Fiend: ${userOf(out, other(fiend.board))}'s monsters turn to Attack Position and must attack it.`);
+  }
+  // Pyramid of Light: gone, it takes its two sphinxes with it, banished.
+  for (const board of BOARDS) {
+    if (!fieldOf(previous, board).some((y) => y.row === 'st' && !y.c.set && y.c.name === 'Pyramid of Light' && !fieldOf(out, board).some((z) => sameCopy(z.c, y.c)))) continue;
+    for (const x of fieldOf(out, board)) {
+      if (x.row !== 'm1' || x.c.set || !['Andro Sphinx', 'Sphinx Teleia'].includes(x.c.name)) continue;
+      const home = ownerBoard(out, x.c, board);
+      out = setSlot(out, board, 'm1', x.index, { card: { defenseMode: false, exists: false } });
+      out = { ...out, [home]: { ...out[home], banishedZone: [...(out[home].banishedZone || []), { ...off(x.c), destroyedTurn: turn }] } };
+      say(`Pyramid of Light left the field: ${x.c.name} was destroyed and banished.`);
+    }
+  }
+  // Miracle Jurassic Egg: 2 counters each time Dinosaur monsters go to its player's graveyard.
+  for (const x of upNamed(out, 'Miracle Jurassic Egg')) {
+    if (!(out[x.board].graveyard || []).some((c) => c && isMonster(c) && c.race === 'Dinosaur' && !(previous[x.board].graveyard || []).some((y) => y && sameCopy(y, c)))) continue;
+    if (!fieldOf(previous, x.board).some((y) => sameCopy(y.c, x.c) && !y.c.set)) continue;
+    out = setSlot(out, x.board, 'm1', x.index, { ...x.c, counters: (Number(x.c.counters) || 0) + 2 });
+    say('Miracle Jurassic Egg got 2 counters.');
+  }
+  // Heroic Retribution Sword: battle damage from the equipped monster's battles hurts the other player too.
+  if (battle) for (const e of upNamed(out, 'Heroic Retribution Sword')) {
+    const host = e.c.equippedTo && all(previous).find((y) => y.row === 'm1' && sameCopy(y.c, e.c.equippedTo));
+    if (!host || !hasIt([battle.attackerUid ?? battle.attackerId, battle.targetUid ?? battle.targetId], host.c)) continue;
+    const n = lp(previous[e.board]) - lp(out[e.board]);
+    if (n > 0) { out = damage(out, other(e.board), n); say(`Heroic Retribution Sword: ${userOf(out, other(e.board))} takes ${n} damage too.`); }
+  }
   // Kunoichi, Vengeful Servant: control of a face-up monster changed.
   for (const x of all(out)) {
     if (x.row !== 'm1' || x.c.set || fieldOf(previous, x.board).some((y) => y.row === 'm1' && sameCopy(y.c, x.c)) || !fieldOf(previous, other(x.board)).some((y) => y.row === 'm1' && !y.c.set && sameCopy(y.c, x.c))) continue;

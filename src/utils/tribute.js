@@ -26,6 +26,7 @@ export function tributeWorth(tribute, summoned, board = null) {
     // Darklord Zerato: "If you have 4 or more DARK monsters with different names in your Graveyard, you can Tribute Summon this card by Tributing 1 DARK monster."
     const deep = /If you have (\d+) or more ([A-Z]+) monsters with different names in your (?:GY|Graveyard), you can Tribute Summon this card by Tributing 1 ([A-Z]+) monster/.exec((summoned && summoned.desc) || "")
     if (deep && board && tribute && tribute.attribute === deep[3] && new Set((board.graveyard || []).filter(c => c && c.attribute === deep[2] && /Monster/.test(c.type || "")).map(c => c.name)).size >= Number(deep[1])) return 2
+    if (/You can Tribute 1 monster, or no monsters, to Normal Summon/i.test((summoned && summoned.desc) || "")) return 2
     // Red-Eyes Zombie Dragon: "You can Tribute Summon this card in Attack Position by Tributing 1 Zombie monster."
     const one = /You can Tribute Summon this card(?: in (?:face-up )?Attack Position| face-up)? by Tributing 1 ([A-Z][A-Za-z-]+?)(?:-Type)? monster\./.exec((summoned && summoned.desc) || "")
     if (one && [tribute && tribute.race, tribute && tribute.attribute].includes(one[1])) return 2
@@ -69,6 +70,8 @@ const SKIPS_EMPTY = /If you control no monsters, you can Normal Summon this card
 const SKIPS_IF = /If you control an? "([^"]+)"(?: or "([^"]+)")? monster, you can Normal Summon this card without Tributing/i
 export const canSkipTributes = (card, board = null, other = null, turn = null) => {
     const has = (b) => ((b || {}).m1 || []).map(s => (s && s.card ? s.card : s)).some(c => c && c.exists)
+    // Fog King: 1 Tribute, or none.
+    if (/You can Tribute 1 monster, or no monsters, to Normal Summon/i.test((card && card.desc) || "")) return true
     // Gravity Behemoth.
     if (/If it is not the first turn of the Duel and there are no cards on the field, you can Normal Summon this card without Tributing/i.test((card && card.desc) || "")) return !!(board && other && turn > 1) && ![board, other].some(b => ["m1", "st"].some(row => (b[row] || []).map(s => (s && s.card ? s.card : s)).some(c => c && c.exists)))
     if (board && other && SKIPS_ALONE.test((card && card.desc) || "")) return has(other) && !has(board)

@@ -184,7 +184,7 @@ const PICK = {
   levelMaxOfLast: 'boolean', levelHalfOfLast: 'boolean', totalLevel: 'object', countMark: 'string', highestRank: 'boolean',
   levelsOfRoll: 'boolean', paid: 'boolean', capLast: 'object', sameName: 'boolean',
   notNameOfBattled: 'boolean', nameOfLast: 'boolean', atkOfPlants: 'boolean', levelLastPlusSelf: 'boolean',
-  countLast: 'object', belowSelfNow: 'boolean', nonTunersUsed: 'boolean', ritualUsed: 'boolean', defMaxOfSelf: 'boolean',
+  countLast: 'object', belowSelfNow: 'boolean', nonTunersUsed: 'boolean', usedForSelf: 'boolean', killerNow: 'boolean', nMoved: 'boolean', ritualUsed: 'boolean', defMaxOfSelf: 'boolean',
   nameHasLast: 'boolean', levelOfBattled: 'boolean', countAt: 'object', atkBelowBattled: 'boolean',
   nextMessage: 'boolean', atkTotal: 'number', amongLast: 'boolean', exactTotalLevel: 'number', usedForBattled: 'boolean', equippedMonsters: 'boolean', sameAtk: 'boolean', differentRaces: 'boolean', sameRace: 'boolean',
   likeLast: 'boolean', atkHalfOfLast: 'boolean', differentLevels: 'boolean',
