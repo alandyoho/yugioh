@@ -1027,6 +1027,11 @@ export function isUnaffected(monster, { by, own, other }) {
   // The Traptrix: "unaffected by the effects of "Hole" Normal Trap Cards".
   if (kind === 'trap' && !monster.negated && by.race === 'Normal' && /\bHole\b/.test(by.name || '') && HOLE_PROOF.test(monster.desc || '')) return true;
   if (kind === 'trap' && madeWithDjinn(monster, DISSERERE)) return true;
+  // Dust Barrier: face-up Normal Monsters, from the Spells of its controller's opponent.
+  if (kind === 'spell' && /Normal/.test(monster.type || '')) {
+    const shields = (b) => ((b && b.st) || []).map(cardIn).some((c) => faceUp(c) && !c.negated && c.name === 'Dust Barrier' && c.user && by.user && c.user !== by.user);
+    if (shields(own) || shields(other)) return true;
+  }
   if (kind === 'spell' && monster.name === 'Gladiator Beast Alexander' && monster.specialSummoned && !monster.negated) return true;
   // Star Eater, Dododo Bot: while they attack (card.attackProof, lockdown.js), by any other card.
   if (monster.attackProof && !monster.negated && !sameCopy(by, monster)) return true;

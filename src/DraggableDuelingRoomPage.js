@@ -1481,7 +1481,10 @@ class DraggableDuelingRoomPage extends Component {
                     }
                     const slot = at != null ? mine.m1[at] : null
                     const here = slot && slot.card ? slot.card : slot
-                    const materials = (here && here.exists && here.xyzMaterials) || []
+                    const own = (here && here.exists && here.xyzMaterials) || []
+                    // Xyz Unit: the Equip Spell itself can be one of the materials detached.
+                    const units = here && here.exists ? (mine.st || []).map((z, index) => ({ c: z && z.card ? z.card : z, index })).filter(({ c }) => c && c.exists && !c.set && !c.negated && c.name === "Xyz Unit" && c.equippedTo && sameCopy(c.equippedTo, here)) : []
+                    const materials = [...own, ...units.map(u => u.c)]
                     if (materials.length < step.n) throw stop(`${card.name} doesn't have ${step.n === 1 ? "a material" : `${step.n} materials`} to detach.`)
                     let chosen = materials.map((_, i) => i).slice(0, step.n)
                     if (materials.length > step.n) {
@@ -1492,8 +1495,10 @@ class DraggableDuelingRoomPage extends Component {
                         chosen = keys.map(k => Number(k.split(":")[1]))
                     }
                     const m1 = [...mine.m1]
-                    m1[at] = { ...here, xyzMaterials: materials.filter((_, i) => !chosen.includes(i)) }
-                    const after = { ...mine, m1, graveyard: [...mine.graveyard, ...chosen.map(i => ({ ...materials[i], exists: false, set: false, defensePosition: false }))] }
+                    m1[at] = { ...here, xyzMaterials: own.filter((_, i) => !chosen.includes(i)) }
+                    const st = [...(mine.st || [])]
+                    for (const i of chosen) if (i >= own.length) st[units[i - own.length].index] = { card: { defenseMode: false, exists: false } }
+                    const after = { ...mine, m1, st, graveyard: [...mine.graveyard, ...chosen.map(i => { const { equippedTo, ...gone } = materials[i]; return { ...gone, exists: false, set: false, defensePosition: false } })] }
                     await this.writeBoards(after, theirs, { mine, theirs })
                     mine = after
                     if (step.anyNumber) lastMoved = chosen.length
@@ -5419,6 +5424,8 @@ class DraggableDuelingRoomPage extends Component {
     confirmActivation = (card, from) => this.prompt(() => new Promise(resolve => {
         const { duel, thisBoard } = this.state
         const temple = (this.state[thisBoard].st || []).some(c => c && c.exists && !c.set && c.name === "Temple of the Kings")
+            // Dimension Slice: the turn it was Set too, after an Xyz Summon to your side.
+            || (card.name === "Dimension Slice" && (this.state[thisBoard].m1 || []).some(c => c && c.exists && !c.set && c.specialSummoned && c.summonedTurn === duel.turn && (c.xyzMaterials || []).length > 0))
         const problem = [activationTimingProblem(card, { from, duel, me: this.props.user.username, temple }), ...lockProblems(this.roomNow(), this.props.user.username, { kind: "activate", card, from })].filter(Boolean).join(" ")
         if (!problem) return resolve(true)
         Alert.alert(`Activate ${card.name}?`, `${problem} Activate it anyway?`, [

@@ -41,6 +41,8 @@ const PHASE = { standby: 'standby', end: 'end' };
 export function upkeepOf(card) {
   const text = ((card && card.desc) || '').replace(/\n/g, ' ');
   { const own = text.match(/The controller of this card pays (\d+) Life Points during each of (?:his\/her|their) Standby Phases \(this is not optional\)/i); if (own) return { phase: PHASE.standby, pay: Number(own[1]), mandatory: true }; }
+  // Mind Protector.
+  { const own = text.match(/This card's controller must pay (\d+) Life Points during each of their Standby Phases\. If they cannot, destroy this card\./i); if (own) return { phase: PHASE.standby, pay: Number(own[1]), mandatory: true }; }
   let m = text.match(UPKEEP);
   if (m) return { phase: PHASE[m[1].toLowerCase()], pay: Number(m[3]), mandatory: !!(m[2] || m[4]) };
   // Spiritual Energy Settle Machine.
