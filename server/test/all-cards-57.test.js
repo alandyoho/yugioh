@@ -111,3 +111,9 @@ test('Grisaille Prison: no Synchro or Xyz Summons, attacks or effects', () => {
   assert.deepEqual([lockOn(activeLocks(r), syn, 'm1', 'hostBoard'), lockOn(activeLocks(r), card('Plain'), 'm1', 'hostBoard')], ['Grisaille Prison', null]);
   assert.ok(attackProblems({ attacker: syn, attackerIndex: 1, target: null, mine: r.hostBoard, theirs: board(), turn: 3, duel: r.duel }).length);
 });
+
+test('Oh Tokenbaum!: the Tributed Tokens are not offered from the graveyard', () => {
+  const mine = board({ graveyard: [off(card('Sheep Token', { isToken: true, level: 1 })), off(card('Kuriboh', { level: 1 })), off(card('Big', { level: 4 }))] });
+  const step = withCount(parseActions(st('Oh Tokenbaum!')).effects[0].steps[1], mine, [{ side: 'mine', card: card('Sheep Token', { level: 1 }) }], 2, null, { theirs: board(), turn: 3, myTurn: true });
+  assert.deepEqual([step.pick.n, candidates({ mine, theirs: board(), step }).map((c) => c.card.name)], [2, ['Kuriboh']]);
+});
