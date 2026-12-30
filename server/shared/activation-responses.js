@@ -190,6 +190,19 @@ export const ACTIVATION_RESPONSES = {
   Disarm: { kinds: ['spell'], tribute: { filter: { named: 'Gladiator Beast' }, to: 'deck', rows: ['hand'] } },
   Parry: { kinds: ['trap'], tribute: { filter: { named: 'Gladiator Beast' }, to: 'deck', rows: ['hand'] } },
   'Maxx "C"': { kinds: ['spell', 'trap', 'monster'], from: 'hand', anyTurn: true, opponentsOnly: true, handTrap: true },
+  // Costs from other places (tribute.rows): 'hand' to the 'graveyard', 'banishedZone' back to the 'deck'; tribute.all: every
+  // one of them. thenNeeds: what its player must control for `then`.
+  'Burgeoning Whirlflame': { kinds: ['trap'], partial: true, covers: /^When a Trap Card is activated: Send 1 "Laval" monster/i, tribute: { filter: { kind: 'monster', named: 'Laval' }, to: 'graveyard', rows: ['hand'], says: 'send 1 "Laval" monster from your hand to the graveyard' } },
+  'Oh F!sh!': { kinds: ['monster'], destroyMonster: true, tribute: { filter: { kind: 'monster', anyOf: [{ race: 'Fish' }, { race: 'Sea Serpent' }, { race: 'Aqua' }] }, to: 'deck', rows: ['banishedZone'], says: 'shuffle 1 of your banished Fish, Sea Serpent or Aqua monsters into the Deck' } },
+  'Do a Barrel Roll': { kinds: ['spell', 'trap', 'monster'], destroyMonster: true, tribute: { filter: { kind: 'monster', names: ['Mecha Phantom Beast Token'] }, all: true, says: 'Tribute all "Mecha Phantom Beast Tokens" you control' } },
+  "Exterio's Fang": { kinds: ['spell', 'trap'], opponentsOnly: true, boardNeeds: [{ side: 'mine', min: 1, filter: { kind: 'monster', faceUp: true, named: 'Naturia' } }], handHas: { kind: 'card' }, then: 'Send 1 card from your hand to the Graveyard.' },
+  'Iron Core Luster': { kinds: ['spell', 'trap'], opponentsOnly: true, handHas: { names: ["Iron Core of Koa'ki Meiru"] } },
+  'Madolche Tea Break': { kinds: ['spell', 'trap'], toHand: true, boardNeeds: [{ pile: 'graveyard', none: true, filter: { kind: 'monster' } }], then: 'You can destroy 1 card your opponent controls.',
+    thenNeeds: [{ side: 'mine', min: 1, filter: { kind: 'monster', faceUp: true, names: ['Madolche Puddingcess'] } }] },
+  'Morphtronic Forcefield': { kinds: ['spell', 'trap'], judged: 'that would destroy a face-up "Morphtronic" monster you control', then: 'Add 1 "Morphtronic" card from your Deck to your hand.' },
+  'Dark General Freed': { kinds: ['spell'], from: 'm1', detach: 0, judged: 'that targets a face-up DARK monster you control', partial: true, covers: /^Negate any Spell effects that target a face-up DARK monster/i },
+  Carrierroid: { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 0, opponentsOnly: true, discard: 'any', destroyMonster: true, judged: 'that targets and destroys a Spell or Trap Card you control' },
+  'Chow Chow Chan': { kinds: ['trap'], from: 'hand', anyTurn: true, opponentsOnly: true, normalOnly: true, battleOnly: true, judged: "in response to your monster's attack on an opponent's monster" },
 };
 // Whether an effect Special Summons as it resolves. A monster's own Summon procedure ("You can Special Summon this
 // card (from your hand) by ...", with no colon or semicolon) starts no Chain, so nothing can be chained to it.
@@ -278,7 +291,8 @@ export function describeActivationResponse(entry) {
   if (entry.tributeSelf) parts.push('Tribute this card');
   if (entry.loses) parts.push(`this card loses ${entry.loses} ATK and DEF`);
   if (entry.flipUp) parts.push('change this card to face-up Defense Position');
-  if (entry.tribute && entry.tribute.to === 'deck') parts.push(`shuffle 1 "${entry.tribute.filter.named}" card from your hand into the Deck`);
+  if (entry.tribute && entry.tribute.says) parts.push(entry.tribute.says);
+  else if (entry.tribute && entry.tribute.to === 'deck') parts.push(`shuffle 1 "${entry.tribute.filter.named}" card from your hand into the Deck`);
   else if (entry.tribute && entry.tribute.to === 'banished') parts.push('banish 1 face-up Fusion Monster you control');
   else if (entry.tribute && entry.tribute.to) parts.push(`${entry.tribute.to === 'hand' ? 'return' : 'send'} 1 ${entry.tribute.filter.named ? `"${entry.tribute.filter.named}" card` : 'face-up Equip Card'} you control to the ${entry.tribute.to}`);
   else if (entry.tribute) parts.push(`Tribute 1 ${filterWords(entry.tribute.filter)} you control`);
@@ -304,7 +318,8 @@ export const activationKind = (card) => (/Monster/.test((card && card.type) || '
 // Costs and conditions of entries read from card text (negation-reader.js): another monster to
 // Tribute, the right cards to banish from the graveyard, where the effect was activated.
 const monstersOf = (board) => [1, 2, 3, 4, 5].map((i) => ({ i, c: cardIn((board.m1 || [])[i]) })).filter(({ c }) => exists(c));
-const ownRows = (board, rows) => rows.flatMap((row) => (board[row] || []).map((slot, i) => ({ row, i, c: cardIn(slot) }))).filter(({ row, c }) => (row === 'hand' ? !!c : exists(c)));
+const PILES = ['hand', 'banishedZone'];
+const ownRows = (board, rows) => rows.flatMap((row) => (board[row] || []).map((slot, i) => ({ row, i, c: cardIn(slot) }))).filter(({ row, c }) => (PILES.includes(row) ? !!c : exists(c)));
 export const tributeOptions = (board, entry, self) => (entry && entry.tribute && entry.tribute.rows
   ? ownRows(board, entry.tribute.rows).filter(({ c }) => (entry.tribute.self || !self || !sameCopy(c, self)) && !(entry.tribute.filter.faceUp && c.set) && matchesFilter(c, entry.tribute.filter)).map(({ row, i, c }) => ({ row, index: i, card: c }))
   : entry && entry.tribute ? monstersOf(board).filter(({ c }) => (!self || !sameCopy(c, self)) && matchesFilter(c, entry.tribute.filter)).map(({ i, c }) => ({ index: i, card: c })) : []);
@@ -474,10 +489,12 @@ export function payResponse({ option, responder, discard, banish, tribute, turn 
     }
     if (entry.tribute) {
       const pick = tributeOptions(r, entry, card).find((o) => isIt(o.card, copyKey(tribute) ?? tribute)) || tributeOptions(r, entry, card)[0];
-      if (pick && pick.row === 'hand') {
-        // Disarm, Parry: shuffled into the Deck by the server.
-        const [back] = r.hand.splice(pick.index, 1);
-        r.returning = [...(r.returning || []), { pile: 'mainDeck', card: leaving(back) }];
+      if (pick && PILES.includes(pick.row)) {
+        // Disarm, Parry, Oh F!sh!: shuffled into the Deck by the server; Burgeoning Whirlflame: sent to the graveyard.
+        r[pick.row] = [...r[pick.row]];
+        const [back] = r[pick.row].splice(pick.index, 1);
+        if (entry.tribute.to === 'graveyard') r.graveyard.push(leaving(back));
+        else r.returning = [...(r.returning || []), { pile: 'mainDeck', card: leaving(back) }];
       } else if (pick && entry.tribute.to) {
         // Mist Valley Apex Avian: a card of yours back to its owner's hand; Phoenix Gearfried: an Equip Card sent away.
         r[pick.row] = [...r[pick.row]];
@@ -493,6 +510,8 @@ export function payResponse({ option, responder, discard, banish, tribute, turn 
         r.m1[pick.index] = emptySlot();
         for (const m of pick.card.xyzMaterials || []) r.graveyard.push(leaving(m));
         if (!pick.card.isToken) r.graveyard.push(leaving(pick.card));
+        // Do a Barrel Roll: every one of them (Tokens, so nothing goes to the graveyard).
+        if (entry.tribute.all) for (const o of tributeOptions(r, entry, card)) { r.m1[o.index] = emptySlot(); if (!o.card.isToken) r.graveyard.push(leaving(o.card)); }
       }
     }
     if (entry.banishFromGY) {
@@ -731,10 +750,11 @@ export function applyChainRule(previous, next) {
 export function followUpEffect(x, card) {
   const entry = x && ACTIVATION_RESPONSES[x.name];
   if (!entry || !entry.then) return null;
+  const needs = entry.thenNeeds ? { boardNeeds: entry.thenNeeds } : {};
   const read = parseActions({ id: `then:${x.name}`, name: x.name, type: (card && card.type) || 'Trap Card', race: 'Normal', desc: entry.then });
-  if (entry.thenSteps) return { text: entry.then, steps: entry.thenSteps, note: null, from: ['monsters', 'graveyard', 'spelltraps'], trigger: 'followUp', noResponse: true };
+  if (entry.thenSteps) return { text: entry.then, steps: entry.thenSteps, note: null, from: ['monsters', 'graveyard', 'spelltraps'], trigger: 'followUp', noResponse: true, ...needs };
   const effect = read.effects[0];
-  return effect && !read.left.length ? { ...effect, trigger: 'followUp', limit: undefined, noResponse: true, text: entry.then } : null;
+  return effect && !read.left.length ? { ...effect, trigger: 'followUp', limit: undefined, noResponse: true, text: entry.then, ...needs } : null;
 }
 
 // Artifact Durendal: what the answered effect does instead, for the player who activated it.

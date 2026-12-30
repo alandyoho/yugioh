@@ -41,6 +41,8 @@ export const SUMMON_RESPONSES = {
   'Deep Dark Trap Hole': { how: ['special'], minLevel: 5, effectOnly: true, destroy: 'summoned', banish: true, banishOnly: true },
   'Eatgaboon': { how: ['normal', 'flip'], maxAtk: 500, destroy: 'summoned' },
   'House of Adhesive Tape': { how: ['normal', 'flip'], maxDef: 500, destroy: 'summoned' },
+  // Only a monster with the same Type as another monster on the field (sameType).
+  'The Selection': { how: ['normal', 'special', 'flip'], pay: 1000, negate: true, destroy: 'summoned', sameType: true },
   // Banishes a face-up Fusion Monster, which comes back later (card.comesBackBy, top-rules.js).
   'Paradox Fusion': { how: ['special'], negate: true, destroy: 'summoned', tribute: { filter: { kind: 'monster', frame: 'fusion' }, to: 'banished' } },
   // Face-up, it stays, and either player can use it (eitherPlayer: the other player's too).
@@ -107,6 +109,14 @@ export const summonDiscardOptions = (board, entry, self) => (entry && entry.disc
 const payable = (board, entry, card) => (!entry.pay || entry.pay === 'half' || (Number(board.lifePoints) || 0) > entry.pay)
   && (!entry.tribute || summonTributeOptions(board, entry, card).length) && (!entry.discard || summonDiscardOptions(board, entry, card).length);
 
+// The Selection: another face-up monster on the field has the Summoned monster's Type.
+const sharesType = (room, pending, s) => {
+  const at = `${s.board || pending.board}:${s.index}`;
+  const ups = Object.keys(BOARDS).flatMap((b) => SLOTS.map((i) => ({ key: `${b}:${i}`, c: cardIn((((room && room[b]) || {}).m1 || [])[i]) }))).filter(({ c }) => exists(c) && !c.set);
+  const it = ups.find((x) => x.key === at);
+  return !!it && ups.some((x) => x.key !== at && x.c.race === it.c.race);
+};
+
 // The responder's options: [{ key, card, index, entry }] (entry null: worded for a Summon, not
 // carried out). Only set cards set before this turn.
 export function findSummonResponses({ board, duel, pending, room }) {
@@ -125,6 +135,7 @@ export function findSummonResponses({ board, duel, pending, room }) {
     if (entry) {
       const fits = pending.summons.filter((s) => summonFits(entry, s));
       if (!fits.length || (entry.exactlyOne && pending.summons.length !== 1)) continue;
+      if (entry.sameType && !fits.some((x) => sharesType(room, pending, x))) continue;
       if (!payable(board, entry, card)) continue;
       out.push({ key: `st:${i}:${card.id}`, card, index: i, entry });
     } else if (SUMMON_WORDING.test(card.desc || '')) out.push({ key: `st:${i}:${card.id}`, card, index: i, entry: null });
