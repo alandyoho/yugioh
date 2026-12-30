@@ -4,7 +4,8 @@ import ScreenOverlay from "./ScreenOverlay"
 import CardPreview from "./CardPreview"
 import { resolveBattle, atkOf, defOf } from "../utils/battle"
 import { describeResponse } from "../../server/shared/attack-responses"
-import { colors, radius } from '../ui/theme';
+import { colors } from '../ui/duelTheme';
+import { DuelButton, DuelWindow, terminalText } from '../ui/terminal';
 
 // A declared attack waiting for the defender (room.duel.pendingAttack). There's no time limit:
 // the defender answers whenever they next look, so duels can be played at any pace.
@@ -62,7 +63,7 @@ export default class AttackResponse extends Component {
         return (
             <ScreenOverlay>
                 <View style={styles.dim}>
-                    <View style={styles.box}>
+                    <DuelWindow style={styles.box}>
                         <Text style={styles.title}>Attack!</Text>
                         <Text style={styles.heading}>{heading}</Text>
                         <Text style={styles.sub}>If you don't respond:</Text>
@@ -70,23 +71,15 @@ export default class AttackResponse extends Component {
                         <Text style={styles.listTitle}>Cards you could use</Text>
                         {this.renderOptions()}
                         {responding ? (
-                            <TouchableOpacity disabled={busy} onPress={() => this.setState({ listOpen: false })} style={[styles.button, styles.primary, busy && styles.off]}>
-                                <Text style={styles.buttonText}>Back</Text>
-                            </TouchableOpacity>
+                            <DuelButton variant="primary" title="Back" disabled={busy} onPress={() => this.setState({ listOpen: false })} style={styles.button} />
                         ) : (
                             <React.Fragment>
-                                <TouchableOpacity disabled={busy} onPress={() => onAnswer("noResponse")} style={[styles.button, styles.primary, busy && styles.off]}>
-                                    <Text style={styles.buttonText}>No Response</Text>
-                                </TouchableOpacity>
-                                <TouchableOpacity disabled={busy} onPress={() => onAnswer("respond")} style={[styles.button, styles.secondary, busy && styles.off]}>
-                                    <Text style={[styles.buttonText, styles.secondaryText]}>Respond with another card</Text>
-                                </TouchableOpacity>
-                                <TouchableOpacity disabled={busy} onPress={() => onAnswer("manual")} style={styles.small}>
-                                    <Text style={styles.smallText}>Resolve manually</Text>
-                                </TouchableOpacity>
+                                <DuelButton variant="primary" title="No Response" disabled={busy} onPress={() => onAnswer("noResponse")} style={styles.button} />
+                                <DuelButton variant="secondary" title="Respond with another card" disabled={busy} onPress={() => onAnswer("respond")} style={styles.button} />
+                                <DuelButton variant="text" title="Resolve manually" disabled={busy} onPress={() => onAnswer("manual")} style={styles.small} />
                             </React.Fragment>
                         )}
-                    </View>
+                    </DuelWindow>
                     <CardPreview card={this.state.preview} onClose={() => this.setState({ preview: null })} />
                 </View>
             </ScreenOverlay>
@@ -95,16 +88,14 @@ export default class AttackResponse extends Component {
 
     renderBanner(text, buttons) {
         return (
-            <View style={styles.banner} pointerEvents="box-none">
+            <DuelWindow style={styles.banner} pointerEvents="box-none">
                 <Text style={styles.bannerText}>{text}</Text>
                 {buttons.length > 0 && <View style={styles.bannerButtons}>
                     {buttons.map(({ label, kind, strong }) => (
-                        <TouchableOpacity key={kind} disabled={this.props.busy} onPress={() => kind === "list" ? this.setState({ listOpen: true }) : this.props.onAnswer(kind)} style={[styles.bannerButton, strong && styles.bannerButtonStrong, this.props.busy && styles.off]}>
-                            <Text style={[styles.bannerButtonText, strong && styles.bannerButtonTextStrong]}>{label}</Text>
-                        </TouchableOpacity>
+                        <DuelButton key={kind} size="small" variant={strong ? "primary" : "secondary"} title={label} disabled={this.props.busy} onPress={() => kind === "list" ? this.setState({ listOpen: true }) : this.props.onAnswer(kind)} style={styles.bannerButton} />
                     ))}
                 </View>}
-            </View>
+            </DuelWindow>
         )
     }
 
@@ -142,34 +133,26 @@ export default class AttackResponse extends Component {
 // list and banner depend on the window, so they are worked out each time they are drawn.
 const styles = {
     get list() { return { maxHeight: Dimensions.get("window").height * 0.32 } },
-    get banner() { return { position: "absolute", top: Dimensions.get("window").height * 0.12, left: 10, right: 10, zIndex: 46, backgroundColor: "rgba(0,0,0,0.88)", borderRadius: 10, padding: 10 } },
+    get banner() { return { position: "absolute", top: Dimensions.get("window").height * 0.12, left: 10, right: 10, zIndex: 46, paddingVertical: 12, paddingHorizontal: 16 } },
     ...StyleSheet.create({
     dim: { flex: 1, backgroundColor: colors.overlay, justifyContent: "center", alignItems: "center" },
-    box: { width: "90%", maxWidth: 400, backgroundColor: colors.white, borderRadius: radius.card, padding: 16 },
-    title: { fontSize: 24, fontWeight: "800", color: colors.text },
-    heading: { fontSize: 16, fontWeight: "800", marginTop: 4, marginBottom: 8 },
+    box: { width: "90%", maxWidth: 400, padding: 16 },
+    title: { fontFamily: terminalText.phase.fontFamily, letterSpacing: 0.6, fontSize: 21, fontWeight: "800", color: colors.text },
+    heading: { fontSize: 16, fontWeight: "800", marginTop: 4, marginBottom: 8, color: colors.text },
     sub: { fontSize: 13, color: colors.textMuted },
-    line: { fontSize: 15, marginVertical: 2 },
-    button: { marginTop: 10, borderRadius: radius.control, minHeight: 48, justifyContent: "center", alignItems: "center" },
-    primary: { backgroundColor: colors.accent },
-    secondary: { borderWidth: 1.5, borderColor: colors.accent },
+    line: { fontSize: 15, marginVertical: 2, color: colors.text },
+    button: { marginTop: 10 },
     off: { opacity: 0.5 },
-    buttonText: { color: colors.white, fontSize: 16, fontWeight: "800" },
-    secondaryText: { color: colors.accent },
     small: { marginTop: 10, alignItems: "center", paddingVertical: 4 },
-    listTitle: { fontSize: 14, fontWeight: "800", marginTop: 10, marginBottom: 4 },
+    listTitle: { fontSize: 14, fontWeight: "800", marginTop: 10, marginBottom: 4, color: colors.text },
     none: { fontSize: 13, color: colors.textMuted, marginBottom: 2 },
     option: { flexDirection: "row", alignItems: "center", borderWidth: 1, borderColor: colors.border, borderRadius: 8, padding: 6, marginBottom: 6 },
     thumb: { width: 40, height: 58, marginRight: 8, backgroundColor: colors.surfaceAlt, borderRadius: 3 },
-    optionName: { fontSize: 15, fontWeight: "800" },
+    optionName: { fontSize: 15, fontWeight: "800", color: colors.text },
     optionWhere: { fontSize: 12, color: colors.accent, fontWeight: "700" },
     optionText: { fontSize: 12, color: colors.textMuted },
-    smallText: { fontSize: 15, color: colors.accent, fontWeight: "800" },
-    bannerText: { color: colors.white, fontSize: 14, fontWeight: "700", textAlign: "center" },
-    bannerButtons: { flexDirection: "row", justifyContent: "center", marginTop: 8 },
-    bannerButton: { marginHorizontal: 4, borderRadius: radius.control, borderWidth: 1, borderColor: colors.white, paddingVertical: 7, paddingHorizontal: 12 },
-    bannerButtonStrong: { backgroundColor: colors.white },
-    bannerButtonText: { color: colors.white, fontSize: 14, fontWeight: "700" },
-    bannerButtonTextStrong: { color: colors.text },
+    bannerText: { color: colors.text, fontSize: 14, fontWeight: "700", textAlign: "center" },
+    bannerButtons: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
+    bannerButton: { flexGrow: 1 },
     })
 }

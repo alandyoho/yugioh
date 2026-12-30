@@ -1,7 +1,8 @@
 import React, { Component } from "react"
-import { View, Text, TouchableOpacity, StyleSheet, Image, ScrollView, Dimensions } from "react-native"
+import { View, Text, StyleSheet, Image, ScrollView, Dimensions } from "react-native"
 import ScreenOverlay from "./ScreenOverlay"
-import { colors, radius } from '../ui/theme';
+import { colors } from '../ui/duelTheme';
+import { DuelButton, DuelWindow } from '../ui/terminal';
 
 // Cards your opponent added from their Deck to their hand with an effect that said which cards it
 // could be ("1 Level 4 or lower Warrior monster"): they have to show you (room.duel.shown, written
@@ -20,7 +21,7 @@ export default class SearchedCards extends Component {
         return (
             <ScreenOverlay>
                 <View style={styles.dim}>
-                    <View style={styles.box}>
+                    <DuelWindow style={styles.box}>
                         <Text style={styles.title}>{`${by} added ${one ? "a card" : `${cards.length} cards`} from their Deck to their hand`}</Text>
                         <ScrollView style={styles.list}>
                             {cards.map((c, i) => {
@@ -38,10 +39,8 @@ export default class SearchedCards extends Component {
                                 )
                             })}
                         </ScrollView>
-                        <TouchableOpacity onPress={onClose} style={styles.button} accessibilityLabel="OK">
-                            <Text style={styles.buttonText}>OK</Text>
-                        </TouchableOpacity>
-                    </View>
+                        <DuelButton variant="primary" title="OK" onPress={onClose} accessibilityLabel="OK" style={styles.button} />
+                    </DuelWindow>
                 </View>
             </ScreenOverlay>
         )
@@ -53,7 +52,7 @@ const styles = {
     get list() { return { maxHeight: Dimensions.get("window").height * 0.6 } },
     ...StyleSheet.create({
         dim: { flex: 1, backgroundColor: colors.overlay, justifyContent: "center", alignItems: "center" },
-        box: { width: "90%", maxWidth: 400, backgroundColor: colors.white, borderRadius: radius.card, padding: 16 },
+        box: { width: "90%", maxWidth: 400, padding: 16 },
         title: { fontSize: 14, fontWeight: "700", color: colors.textMuted },
         name: { fontSize: 20, fontWeight: "800", color: colors.text },
         nameSmall: { fontSize: 16, fontWeight: "800", color: colors.text },
@@ -61,7 +60,6 @@ const styles = {
         small: { width: 70, height: 102 },
         words: { flex: 1, marginLeft: 10 },
         desc: { fontSize: 13, color: colors.text },
-        button: { marginTop: 10, borderRadius: radius.control, minHeight: 48, justifyContent: "center", alignItems: "center", backgroundColor: colors.accent },
-        buttonText: { color: colors.white, fontSize: 16, fontWeight: "800" },
+        button: { marginTop: 10 },
     })
 }

@@ -4,8 +4,8 @@ import ScreenOverlay from "./ScreenOverlay"
 import CardPreview from "./CardPreview"
 import { resolveBattle, atkOf, defOf } from "../utils/battle"
 import { applyModifiers } from "../../server/shared/attack-responses"
-import { colors, radius } from "../ui/theme"
-import AppButton from "../ui/AppButton"
+import { colors } from '../ui/duelTheme';
+import { DuelButton, DuelWindow, terminalText } from '../ui/terminal';
 
 // The attacking player's turn in the Damage Step (room.duel.pendingAttack.status "damageStep"):
 // the defender has answered, and before damage is worked out the attacker can use a card like
@@ -35,7 +35,7 @@ export default function DamageStepDialog({ attacker, target, defenderName, conte
     return (
         <ScreenOverlay>
             <View style={styles.dim}>
-                <View style={styles.box}>
+                <DuelWindow style={styles.box}>
                     <Text style={styles.title}>Damage Step</Text>
                     <Text style={styles.heading}>
                         Your {attacker.name} (ATK {atkOf(attacker)}) vs. {target.name} ({target.defensePosition ? `DEF ${defOf(target)}` : `ATK ${atkOf(target)}`})
@@ -57,8 +57,8 @@ export default function DamageStepDialog({ attacker, target, defenderName, conte
                             </TouchableOpacity>
                         ))}
                     </ScrollView>
-                    <AppButton title="Go to damage" icon="zap" loading={busy} disabled={busy} onPress={onDamage} style={{ marginTop: 10 }} />
-                </View>
+                    <DuelButton title="Go to damage" icon="zap" loading={busy} disabled={busy} onPress={onDamage} style={{ marginTop: 10 }} />
+                </DuelWindow>
                 <CardPreview card={preview} onClose={() => setPreview(null)} />
             </View>
         </ScreenOverlay>
@@ -69,8 +69,8 @@ const styles = {
     get list() { return { maxHeight: Dimensions.get("window").height * 0.32 } },
     ...StyleSheet.create({
         dim: { flex: 1, backgroundColor: colors.overlay, justifyContent: "center", alignItems: "center" },
-        box: { width: "90%", maxWidth: 400, backgroundColor: colors.white, borderRadius: radius.card, padding: 16 },
-        title: { fontSize: 24, fontWeight: "800", color: colors.text },
+        box: { width: "90%", maxWidth: 400, padding: 16 },
+        title: { fontFamily: terminalText.phase.fontFamily, letterSpacing: 0.6, fontSize: 21, fontWeight: "800", color: colors.text },
         heading: { fontSize: 16, fontWeight: "800", marginTop: 4, marginBottom: 6, color: colors.text },
         sub: { fontSize: 13, color: colors.textMuted, marginBottom: 2 },
         line: { fontSize: 15, marginVertical: 2, color: colors.text },

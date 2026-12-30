@@ -118,14 +118,8 @@ export default class DraggableCardInPopup extends Component {
         this.props.clearZoneBackgrounds()
         this.props.dispelInfiniteTsukuyomi()
     }
-    examineCard = () => {
-        if (this.moved) return
-        Haptics.impactAsync("heavy")
-        this.props.examineCard(this.props.item, null, this.props.location)
-    }
-    // A tap opens the card too. In a row long enough to scroll (the Deck), a finger held still
-    // on an iPhone can start the row scrolling, which cancels the hold, so holding alone isn't
-    // reliable there.
+    // A tap opens the card, however long the finger rested on it. Opening it while still held
+    // would leave its window over the board when the hold turns into a drag.
     openCard = () => {
         // Letting go of a dragged card isn't a tap (the web app reports both).
         if (this.moved) return
@@ -145,7 +139,7 @@ export default class DraggableCardInPopup extends Component {
                 ref={view => { this.cardView = view }}
                 collapsable={false}
                 style={[this.state.pan.getLayout(), { height: this.props.size ? this.props.size.height : Dimensions.get("window").height * 0.20, flexDirection: "column", justifyContent: "flex-end", alignItems: "center", opacity: (this.props.dragBegin) ? (this.state.selectedCard ? this.state.opacity : 0) : (this.props.inDreamState ? 0 : this.state.opacity) }]}>
-                <TouchableOpacity onPress={this.openCard} onLongPress={this.examineCard} activeOpacity={0.8} style={{ flexDirection: "column", justifyContent: "flex-end", alignItems: "center", width: this.size().width, height: this.size().height }}>
+                <TouchableOpacity onPress={this.openCard} activeOpacity={0.8} style={{ flexDirection: "column", justifyContent: "flex-end", alignItems: "center", width: this.size().width, height: this.size().height }}>
                     <FadeScaleImage
                         source={{ uri: this.props.storedCards[this.props.item.id] ? this.props.storedCards[this.props.item.id] : this.props.item.card_images[0].image_url_small }}
                         resizeMode={"contain"} style={((this.props.dragBegin && this.state.selectedCard && this.props.inDreamState && !this.state.overReturnToHand) ? { width: this.size().width / 2, height: this.size().height / 2, alignSelf: "center", bottom: -10, zIndex: 500 } : { width: this.size().width, height: this.size().height, alignSelf: "center", bottom: this.props.size ? 0 : -20 })} />

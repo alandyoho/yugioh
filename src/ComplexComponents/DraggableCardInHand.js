@@ -18,6 +18,7 @@ export default class DraggableCardInHand extends Component {
             },
             onPanResponderTerminationRequest: () => false,
             onPanResponderGrant: (evt, gestureState) => {
+                this.dragging = false
                 this.props.toggleHandZone()
                 this.setState({ selectedCard: true })
                 // The screen draws the dragged card above everything (see beginCardDrag).
@@ -28,6 +29,10 @@ export default class DraggableCardInHand extends Component {
                 return Math.abs(gestureState.dy) > 50
             },
             onPanResponderMove: (evt, gestureState) => {
+                if (!this.dragging && (Math.abs(gestureState.dx) > 8 || Math.abs(gestureState.dy) > 8)) {
+                    this.dragging = true
+                    this.props.onDragStart && this.props.onDragStart()
+                }
                 // do whatever you need here
                 // be sure to return the Animated.event as it returns a function
                 const closestSpot = this.closestSpot(gestureState)

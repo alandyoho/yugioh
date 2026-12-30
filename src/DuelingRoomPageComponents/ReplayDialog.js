@@ -1,7 +1,7 @@
 import React, { Component } from "react"
-import { View, Text, Modal, TouchableOpacity, StyleSheet, Image, ActivityIndicator, Dimensions } from "react-native"
-import { colors, radius } from '../ui/theme';
-import AppButton from '../ui/AppButton';
+import { View, Text, Modal, StyleSheet, Image, ActivityIndicator, Dimensions } from "react-native"
+import { colors } from '../ui/duelTheme';
+import { DuelButton, DuelWindow, terminalText } from '../ui/terminal';
 import { duelReplay } from '../../backend/client';
 import MiniBoard from './MiniBoard';
 
@@ -56,7 +56,7 @@ export default class ReplayDialog extends Component {
         return (
             <Modal visible transparent animationType="fade" onRequestClose={onClose}>
                 <View style={styles.dim}>
-                    <View style={[styles.box, { width }]}>
+                    <DuelWindow style={[styles.box, { width }]}>
                         <Text style={styles.title}>{replay ? `${replay.player}'s turn ${replay.turn}` : "Replay last turn"}</Text>
                         {loading ? <ActivityIndicator color={colors.accent} style={{ marginVertical: 40 }} /> : null}
                         {error ? <Text style={styles.message}>Couldn't load the replay: {error}</Text> : null}
@@ -74,14 +74,14 @@ export default class ReplayDialog extends Component {
                                 </View>
                                 <MiniBoard board={frame.boards[myBoard]} name={me} size={size} />
                                 <View style={styles.controls}>
-                                    <AppButton variant="secondary" size="small" title="Back" disabled={index === 0} onPress={() => this.go(index - 1)} style={{ flex: 1 }} />
-                                    <AppButton size="small" icon={playing ? "pause" : "play"} title={playing ? "Pause" : index >= last ? "Replay" : "Play"} onPress={this.togglePlay} style={{ flex: 1.2 }} />
-                                    <AppButton variant="secondary" size="small" title="Next" disabled={index >= last} onPress={() => this.go(index + 1)} style={{ flex: 1 }} />
+                                    <DuelButton variant="secondary" size="small" title="Back" disabled={index === 0} onPress={() => this.go(index - 1)} style={{ flex: 1 }} />
+                                    <DuelButton size="small" icon={playing ? "pause" : "play"} title={playing ? "Pause" : index >= last ? "Replay" : "Play"} onPress={this.togglePlay} style={{ flex: 1.2 }} />
+                                    <DuelButton variant="secondary" size="small" title="Next" disabled={index >= last} onPress={() => this.go(index + 1)} style={{ flex: 1 }} />
                                 </View>
                             </>
                         ) : null}
-                        <AppButton variant="text" title="Close" onPress={onClose} style={{ marginTop: 6 }} />
-                    </View>
+                        <DuelButton variant="text" title="Close" onPress={onClose} style={{ marginTop: 6 }} />
+                    </DuelWindow>
                 </View>
             </Modal>
         )
@@ -90,8 +90,8 @@ export default class ReplayDialog extends Component {
 
 const styles = StyleSheet.create({
     dim: { flex: 1, backgroundColor: colors.overlay, justifyContent: "center", alignItems: "center" },
-    box: { backgroundColor: colors.white, borderRadius: radius.card, padding: 16 },
-    title: { fontSize: 20, fontWeight: "800", color: colors.text },
+    box: { padding: 16 },
+    title: { fontFamily: terminalText.phase.fontFamily, letterSpacing: 0.6, fontSize: 21, fontWeight: "800", color: colors.text },
     step: { fontSize: 13, color: colors.textMuted, marginTop: 2, marginBottom: 8 },
     message: { fontSize: 15, color: colors.text, marginVertical: 20 },
     lines: { minHeight: 58, justifyContent: "center", paddingVertical: 8, paddingHorizontal: 4 },

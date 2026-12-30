@@ -1,7 +1,8 @@
 import React, { Component } from "react"
 import { View, Text, Modal, TouchableOpacity, StyleSheet, Image, ScrollView } from "react-native"
 import CardPreview from "./CardPreview"
-import { colors, radius } from '../ui/theme';
+import { colors } from '../ui/duelTheme';
+import { DuelButton, DuelWindow, terminalText } from '../ui/terminal';
 
 const CARD_BACK = require("../../assets/default_card.png")
 
@@ -39,7 +40,7 @@ export default class ActionPickDialog extends Component {
         return (
             <Modal visible transparent animationType="fade" onRequestClose={onCancel}>
                 <View style={styles.dim}>
-                    <View style={styles.box}>
+                    <DuelWindow style={styles.box}>
                         <Text style={styles.title}>{title}</Text>
                         <Text style={styles.subtitle}>{question}</Text>
                         <ScrollView style={styles.list}>
@@ -64,14 +65,10 @@ export default class ActionPickDialog extends Component {
                             ))}
                         </ScrollView>
                         <View style={styles.buttons}>
-                            <TouchableOpacity onPress={onCancel} style={styles.small} accessibilityRole="button">
-                                <Text style={styles.smallText}>Cancel</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity onPress={() => ready && onDone(chosen)} disabled={!ready} style={[styles.go, !ready && styles.off]} accessibilityRole="button">
-                                <Text style={styles.goText}>{n === 1 || upTo ? "Choose" : `Choose ${chosen.length} of ${n}`}</Text>
-                            </TouchableOpacity>
+                            <DuelButton variant="text" title="Cancel" onPress={onCancel} style={styles.small} />
+                            <DuelButton variant="primary" title={n === 1 || upTo ? "Choose" : `Choose ${chosen.length} of ${n}`} onPress={() => ready && onDone(chosen)} disabled={!ready} style={styles.go} />
                         </View>
-                    </View>
+                    </DuelWindow>
                     <CardPreview card={this.state.preview} onClose={() => this.setState({ preview: null })} />
                 </View>
             </Modal>
@@ -81,20 +78,17 @@ export default class ActionPickDialog extends Component {
 
 const styles = StyleSheet.create({
     dim: { flex: 1, backgroundColor: colors.overlay, justifyContent: "center", alignItems: "center" },
-    box: { width: "92%", maxWidth: 420, maxHeight: "85%", backgroundColor: colors.white, borderRadius: radius.card, padding: 16 },
-    title: { fontSize: 22, fontWeight: "800", color: colors.text },
-    subtitle: { fontSize: 15, fontWeight: "700", marginTop: 2, marginBottom: 4 },
+    box: { width: "92%", maxWidth: 420, maxHeight: "85%", padding: 16 },
+    title: { fontFamily: terminalText.phase.fontFamily, letterSpacing: 0.6, fontSize: 21, fontWeight: "800", color: colors.text },
+    subtitle: { fontSize: 15, fontWeight: "700", marginTop: 2, marginBottom: 4, color: colors.text },
     list: { flexGrow: 0 },
     prompt: { fontSize: 14, color: colors.text, marginTop: 8, marginBottom: 4 },
     targets: { paddingVertical: 4 },
     target: { width: 92, marginRight: 8, alignItems: "center", borderRadius: 8, padding: 3, borderWidth: 3, borderColor: "transparent" },
     on: { borderColor: colors.accent, backgroundColor: colors.accentSoft },
     targetImage: { width: 70, height: 100 },
-    targetName: { fontSize: 11, fontWeight: "700", textAlign: "center", marginTop: 4 },
+    targetName: { fontSize: 11, fontWeight: "700", textAlign: "center", marginTop: 4, color: colors.text },
     buttons: { flexDirection: "row", justifyContent: "flex-end", alignItems: "center", marginTop: 12 },
     small: { paddingHorizontal: 16, paddingVertical: 10, minHeight: 44, justifyContent: "center" },
-    smallText: { fontSize: 15, fontWeight: "800", color: colors.accent },
-    go: { backgroundColor: colors.accent, borderRadius: radius.control, paddingHorizontal: 18, minHeight: 44, justifyContent: "center", marginLeft: 8 },
-    off: { opacity: 0.4 },
-    goText: { color: colors.white, fontSize: 15, fontWeight: "800" },
+    go: { marginLeft: 8 },
 })

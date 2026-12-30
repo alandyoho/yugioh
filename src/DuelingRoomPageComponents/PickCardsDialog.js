@@ -1,8 +1,8 @@
 import React, { Component } from "react"
 import { View, Text, Modal, TouchableOpacity, StyleSheet, Image, ScrollView } from "react-native"
 import CardPreview from "./CardPreview"
-import { colors, radius } from '../ui/theme';
-import AppButton from '../ui/AppButton';
+import { colors } from '../ui/duelTheme';
+import { DuelButton, DuelWindow, terminalText } from '../ui/terminal';
 
 const CARD_BACK = require("../../assets/default_card.png")
 
@@ -18,7 +18,7 @@ export default class PickCardsDialog extends Component {
         return (
             <Modal visible transparent animationType="fade" onRequestClose={onCancel}>
                 <View style={styles.dim}>
-                    <View style={styles.box}>
+                    <DuelWindow style={styles.box}>
                         <Text style={styles.title}>{title}</Text>
                         {!!subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
                         <ScrollView style={{ maxHeight: 420 }}>
@@ -47,11 +47,11 @@ export default class PickCardsDialog extends Component {
                         </ScrollView>
                         {!!status && <Text style={[styles.status, ready && styles.statusReady]}>{status}</Text>}
                         <View style={styles.buttons}>
-                            <AppButton variant="text" title={cancelTitle} onPress={onCancel} style={{ flex: 1 }} />
-                            <AppButton title={confirmTitle} onPress={onConfirm} style={{ flex: 1.4 }} />
+                            <DuelButton variant="text" title={cancelTitle} onPress={onCancel} style={{ flex: 1 }} />
+                            <DuelButton title={confirmTitle} onPress={onConfirm} style={{ flex: 1.4 }} />
                         </View>
-                        {!!otherAction && <AppButton variant="text" size="small" title={otherAction.title} onPress={otherAction.onPress} style={{ alignSelf: "center", marginTop: 4 }} />}
-                    </View>
+                        {!!otherAction && <DuelButton variant="text" size="small" title={otherAction.title} onPress={otherAction.onPress} style={{ alignSelf: "center", marginTop: 4 }} />}
+                    </DuelWindow>
                     <CardPreview card={this.state.preview} onClose={() => this.setState({ preview: null })} />
                 </View>
             </Modal>
@@ -61,8 +61,8 @@ export default class PickCardsDialog extends Component {
 
 const styles = StyleSheet.create({
     dim: { flex: 1, backgroundColor: colors.overlay, justifyContent: "center", alignItems: "center" },
-    box: { width: "92%", maxWidth: 420, backgroundColor: colors.white, borderRadius: radius.card, padding: 16 },
-    title: { fontSize: 22, fontWeight: "800", color: colors.text },
+    box: { width: "92%", maxWidth: 420, padding: 16 },
+    title: { fontFamily: terminalText.phase.fontFamily, letterSpacing: 0.6, fontSize: 21, fontWeight: "800", color: colors.text },
     subtitle: { fontSize: 15, fontWeight: "700", color: colors.text, marginTop: 2 },
     prompt: { fontSize: 14, color: colors.text, marginTop: 10, marginBottom: 6 },
     grid: { flexDirection: "row", flexWrap: "wrap" },
@@ -70,8 +70,8 @@ const styles = StyleSheet.create({
     frame: { borderRadius: 6, borderWidth: 3, borderColor: "transparent", padding: 1 },
     frameOn: { borderColor: colors.accent, backgroundColor: colors.accentSoft },
     image: { width: 60, height: 87 },
-    check: { position: "absolute", top: -6, right: -6, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: colors.white },
-    checkText: { color: colors.white, fontSize: 12, fontWeight: "800" },
+    check: { position: "absolute", top: -6, right: -6, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: colors.surface },
+    checkText: { color: colors.onAccent, fontSize: 12, fontWeight: "800" },
     name: { fontSize: 11, fontWeight: "700", textAlign: "center", marginTop: 4, color: colors.text },
     note: { fontSize: 11, color: colors.textMuted },
     empty: { fontSize: 13, color: colors.textMuted, marginTop: 8 },
