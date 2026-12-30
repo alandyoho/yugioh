@@ -11,7 +11,7 @@
 import { skipNextDraw } from './special-flips.js';
 import { madeWithDjinn, RELEASER } from './ritual-grants.js';
 import { untilLive, currentStats } from './stats.js';
-import { countersOf } from './counters.js';
+import { countersOf, withCounters } from './counters.js';
 import { sameCopy, uidOf, copyKey, isIt, hasIt, sameAttack } from './copies.js';
 import { simpleTwice } from './simple-rules.js';
 import { vacant } from './blocked-zones.js';
@@ -64,6 +64,13 @@ export const nextSpiritMessage = (board) => SPIRIT_MESSAGES.find((n) => !((board
 const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'Left Arm of the Forbidden One', 'Right Leg of the Forbidden One', 'Left Leg of the Forbidden One'];
 // The sentences each of these cards' rules stand for.
 const COVERS = {
+  'Pumprincess the Princess of Ghosts': [/^If this face-up card is destroyed while in a Monster Zone/i],
+  'Tiki Soul': [/^While this card is an Effect Monster, if another Trap Card you control/i],
+  'Tiki Curse': [/^While this card is an Effect Monster, if another Trap Card that is a monster/i],
+  'Galaxy Zero': [/^It cannot attack or activate its effects/i, /^If it would be destroyed during the Battle Phase/i, /^When this card leaves the field: The equipped monster's ATK/i],
+  'Gate Blocker': [/^Negate the effects of your opponent's Field Spells/i, /^Your opponent cannot place counters on cards/i],
+  'Rocket Arrow Express': [/^You cannot activate cards or effects, or Set any cards/i],
+  'Vennominon the King of Poisonous Snakes': [/^Cannot be Special Summoned by another Effect Monster's effect/i, /^This card is unaffected by "Venom Swamp"/i],
   'Magical Thorn': [/^When your opponent's cards? in their hand are discarded to the Graveyard/i, /^When your opponent's card\(s\) in their hand/i],
   'Blessings of the Nile': [/^Each time card(?:\(s\))? are discarded from your hand/i],
   'Cyber Esper': [/^While this card is in face-up Attack Position, you can look at every card/i],
@@ -275,6 +282,8 @@ export function topLockProblems(room, user, action) {
   const board = boardOf(room, user);
   if (!room || !board || !card) return out;
   const onField = !!card.exists;
+  // Galaxy Zero: "It cannot attack or activate its effects."
+  if (action.kind === 'activate' && onField && isMonster(card) && upNamed(room, 'Galaxy Zero').some((x) => x.c.equippedTo && sameCopy(x.c.equippedTo, card))) out.push(`Galaxy Zero: ${card.name} can't activate its effects.`);
   // Armageddon Designator: that name, for the rest of the duel.
   if (action.kind === 'activate' && BOARDS.some((b) => ['graveyard', 'banishedZone', 'st'].some((p) => ((room[b] && room[b][p]) || []).map((c) => (c && c.card ? c.card : c)).some((c) => c && c.name === 'Armageddon Designator' && c.doomedName === card.name)))) out.push(`Armageddon Designator: "${card.name}" can't be used for the rest of this duel.`);
   if (!onField && ['activate', 'normal', 'special', 'set'].includes(action.kind)) {
@@ -537,6 +546,14 @@ function simpleAfterBattle(previous, next, battle, say) {
     const r = applyStep({ mine: out[x.board], theirs: out[other(x.board)], me: userOf(out, x.board), opponent: userOf(out, other(x.board)), turn, self: { card: x.c, id: x.c.id, side: 'mine', zone: 'monsters', index: x.index }, picks: [{ side: 'mine', zone: 'monsters', index: x.index, id: x.c.id, card: x.c }], step: { do: 'position', pick: { self: true, from: ['self'], side: 'mine', filter: {}, n: 1, all: false }, to: 'set' } });
     out = { ...out, [x.board]: r.mine, [other(x.board)]: r.theirs };
     say(`Ghostrick Museum: ${x.c.name} was turned face-down.`);
+  }
+  // Tiki Curse: the opponent's monster that battled another Trap monster of its player is destroyed.
+  for (const [one, foe] of [[a, t], [t, a]]) {
+    const was = one.id != null && foe.id != null && at(previous, one), x = was && at(out, foe);
+    if (!was || !was.c.trapMonster || !x || !fieldOf(previous, one.board).some((y) => y.row === 'm1' && y.c.name === 'Tiki Curse' && y.c.trapMonster && up(y.c) && !sameCopy(y.c, was.c))) continue;
+    if (shieldFor(x.c, { cause: 'effect', zone: 'monsters', own: out[x.board], other: out[other(x.board)], turn, by: { name: 'Tiki Curse', type: 'Effect Monster' }, byOpponent: true })) continue;
+    out = toGrave(out, x, { destroyed: true });
+    say(`Tiki Curse: ${x.c.name} was destroyed.`);
   }
   // Gauntlet Warrior, Cyber Ogre: their boosts end with the battle after them.
   for (const one of [a, t]) {
@@ -1381,6 +1398,49 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
       out = { ...out, [home]: { ...out[home], graveyard: [...(out[home].graveyard || []), ...xyzMaterials.map(off)], banishedZone: [...(out[home].banishedZone || []), ...(y.c.isToken ? [] : [off(rest)])] } };
     }
     say(`Cloak and Dagger: ${name} was banished, and so was Cloak and Dagger.`);
+  }
+  // Planet Pollutant Virus: an A-Counter on each monster the opponent Summons, until the end of their 3rd turn.
+  for (const board of BOARDS) {
+    const theirTurn = duel.turnPlayer === userOf(out, other(board));
+    const live = (c) => { const d = turn - c.virusTurn; return d <= ((d % 2 !== 0) === theirTurn ? 5 : 6); };
+    const n = (out[board].graveyard || []).filter((c) => c && c.name === 'Planet Pollutant Virus' && c.virusTurn != null && live(c)).length;
+    if (n) for (const x of fieldOf(out, other(board))) {
+      if (x.row !== 'm1' || !up(x.c) || x.c.summonedTurn !== turn || fieldOf(previous, other(board)).some((y) => y.row === 'm1' && sameCopy(y.c, x.c))) continue;
+      out = setSlot(out, x.board, 'm1', x.index, withCounters(x.c, (Number(x.c.counters) || 0) + n, 'A'));
+      say(`Planet Pollutant Virus: ${x.c.name} got an A-Counter.`);
+    }
+  }
+  // Galaxy Zero gone: the ATK of the monster it was equipped to becomes 0.
+  for (const x of upNamed(previous, 'Galaxy Zero')) {
+    if (!x.c.equippedTo || all(out).some((y) => sameCopy(y.c, x.c))) continue;
+    const y = all(out).find((z) => z.row === 'm1' && sameCopy(z.c, x.c.equippedTo));
+    if (!y) continue;
+    const r = applyStep({ mine: out[y.board], theirs: out[other(y.board)], step: { do: 'stats', self: true, atk: 0, def: 0, until: null, set: { atk: 0 } }, picks: [], me: userOf(out, y.board), opponent: userOf(out, other(y.board)), turn, self: { side: 'mine', zone: 'monsters', index: y.index, id: y.c.id, ...uidOf(y.c), card: y.c } });
+    out = { ...out, [y.board]: r.mine };
+    say(`Galaxy Zero left the field: ${y.c.name}'s ATK becomes 0.`);
+  }
+  // Fire Formation - Tenken: only during that Main Phase 1.
+  if (duel.phase !== 'main1' || turn !== was.turn) for (const x of all(out)) if (x.row === 'm1' && x.c.tenken) { const { tenken, unaffectedTurn, negated, ...rest } = x.c; out = setSlot(out, x.board, 'm1', x.index, rest); }
+  // Bujin Arasuda: a "Bujin" card added from the Deck, not drawn, while it's face-up.
+  for (const x of upNamed(out, 'Bujin Arasuda')) {
+    if (x.row !== 'm1' || x.c.arasudaTurn === turn || !fieldOf(previous, x.board).some((y) => up(y.c) && sameCopy(y.c, x.c))) continue;
+    if ((out[x.board].hand || []).some((c) => c && String(c.name).includes('Bujin') && c.addedFrom && c.addedFrom.zone === 'deck' && c.addedFrom.turn === turn && !hasIt((previous[x.board].hand || []).filter(Boolean).map(copyKey), c))) out = setSlot(out, x.board, 'm1', x.index, { ...x.c, arasudaTurn: turn });
+  }
+  // Pumprincess: destroyed in a Monster Zone, it stays as a Continuous Spell. Tiki Soul: another Trap
+  // monster the opponent destroyed is Set again.
+  for (const x of all(previous)) {
+    if (x.row !== 'm1' || !up(x.c) || !(x.c.name === 'Pumprincess the Princess of Ghosts' ? !x.c.negated : x.c.trapMonster)) continue;
+    const tiki = !!x.c.trapMonster, home = BOARDS.find((b) => (out[b].graveyard || []).some((c) => c && sameCopy(c, x.c)));
+    if (!home || (tiki && home !== x.board)) continue;
+    const c = out[home].graveyard.find((y) => y && sameCopy(y, x.c)), hit = battle && [battle.attackerUid ?? battle.attackerId, battle.targetUid ?? battle.targetId].some((k) => k != null && isIt(x.c, k));
+    if (!hit && !(c.destroyedTurn === turn && (!tiki || writerBoard === other(x.board)))) continue;
+    if (tiki && !fieldOf(previous, x.board).some((y) => y.row === 'm1' && y.c.name === 'Tiki Soul' && y.c.trapMonster && up(y.c) && !sameCopy(y.c, x.c))) continue;
+    const free = [1, 2, 3, 4, 5].find((i) => vacant((out[home].st || [])[i]));
+    if (free == null) continue;
+    const { destroyedTurn, left, ...rest } = c;
+    out = { ...out, [home]: { ...out[home], graveyard: out[home].graveyard.filter((y) => y !== c) } };
+    out = setSlot(out, home, 'st', free, { ...rest, exists: true, set: tiki, defensePosition: false, counters: 0, ...(tiki ? { setTurn: turn } : { crystal: true }) });
+    say(tiki ? `Tiki Soul: ${c.name} was Set instead of going to the graveyard.` : `${c.name} was placed in the Spell & Trap Zone.`);
   }
   // Widespread Dud: tied to the 2 monsters it chose (card.dudBy).
   for (const x of upNamed(previous, 'Widespread Dud')) {

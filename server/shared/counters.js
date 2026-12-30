@@ -395,7 +395,22 @@ function applyCounterPickup(previous, next) {
   return { ...out, duel: { ...out.duel, log: [...(out.duel.log || []), ...lines.map((text) => ({ at, text }))].slice(-200) } };
 }
 
+// Gate Blocker: "Your opponent cannot place counters on cards on the field."
+export const counterBlocker = (foe) => ((foe && foe.m1) || []).map(on).find((c) => c && c.name === 'Gate Blocker' && !c.set && !c.negated) || null;
 export function applyCounterRule(previous, next) {
+  const out = countersBy(previous, next);
+  if (out === next || !out) return out;
+  let kept = out;
+  for (const [board, foe] of [['hostBoard', 'guestBoard'], ['guestBoard', 'hostBoard']]) {
+    if (!counterBlocker(next[foe])) continue;
+    for (const row of ['m1', 'st']) {
+      const slots = (kept[board][row] || []).map((slot, i) => { const c = on(slot), w = on((next[board][row] || [])[i]); return c && w && sameCopy(c, w) && (Number(c.counters) || 0) > (Number(w.counters) || 0) ? w : slot; });
+      kept = { ...kept, [board]: { ...kept[board], [row]: slots } };
+    }
+  }
+  return kept;
+}
+function countersBy(previous, next) {
   if (!next || !next.duel || next.duel.result) return next;
   // Taking back a move puts cards back: nothing new happened.
   const ev = next.duel.event;

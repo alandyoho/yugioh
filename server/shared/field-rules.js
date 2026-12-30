@@ -95,6 +95,9 @@ const LIMITS = [
   [/You cannot Normal or Special Summon monsters \(but you can Normal Set\)/, () => ({ kind: 'noSummonOf', how: ['normal', 'special'], who: 'own', words: 'monsters' })],
   // Shien's Advisor: the Type declared for it (card.declared).
   [/monsters with (?:the declared Monster Type|that Type) cannot declare an attack or be Special Summoned/, () => ({ kind: 'noSummonOf', how: ['special'], who: 'both', declared: true, words: 'monsters of the declared Type' })],
+  // Rocket Arrow Express.
+  [/You cannot activate cards or effects, or Set any cards/, () => ({ kind: 'noActivate', who: 'own', everything: true, words: 'cards or effects' })],
+  [/You cannot activate cards or effects, or Set any cards\./, () => ({ kind: 'noSet', who: 'own', words: 'cards' })],
   // Starduston.
   [/Your opponent cannot Flip or Special Summon any monsters/, () => ({ kind: 'noSummonOf', how: ['special', 'flip'], who: 'opponent', words: 'monsters' })],
   [/Your opponent cannot [^.]*\bactivate any Set Spell\/Trap Cards on the field/, () => ({ kind: 'noActivate', who: 'opponent', faceDown: true, words: 'Set Spell or Trap Cards' })],
@@ -124,6 +127,7 @@ function limitProblem(limit, r, user, mineBoard, action, duel) {
   if (limit.kind === 'noSet') return action.kind === 'set' ? `${r.card.name}: you can't Set cards.` : null;
   if (limit.kind === 'noActivate') {
     if (action.kind !== 'activate' || !card) return null;
+    if (limit.everything) return `${by} activate cards or effects.`;
     const type = String(card.type || '');
     if (limit.field && /Spell/.test(type) && card.race === 'Field' && action.from !== 'field') return `${by} activate ${limit.words}.`;
     if (limit.trap && /Trap/.test(type) && (!limit.battle || (duel && duel.phase === 'battle'))) return `${by} activate ${limit.words}.`;

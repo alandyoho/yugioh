@@ -542,7 +542,7 @@ export function locksFromUsing(card, { by, turn }) {
 // An Equip Spell on either field that stops the monster it's equipped to attacking ("The equipped
 // monster cannot attack", Mask of the Accursed; "A non Machine-Type monster equipped with this card
 // cannot attack", Paralyzing Potion), or null.
-const EQUIP_NO_ATTACK = /(?:^|\.\s+)(?:The equipped monster|A non[ -]([A-Za-z]+)[ -]Type monster equipped with this card) cannot (?:declare an )?attack\b|equip this card from your hand to that monster\. It cannot attack\b/i;
+const EQUIP_NO_ATTACK = /(?:^|\.\s+)(?:The equipped monster|A non[ -]([A-Za-z]+)[ -]Type monster equipped with this card) cannot (?:declare an )?attack\b|equip this card from your hand to that monster\. It cannot attack\b|equip it with this card\. It cannot attack\b/i;
 export function equipStopsAttack(monster, boards) {
   if (!monster) return null;
   for (const board of boards) {
