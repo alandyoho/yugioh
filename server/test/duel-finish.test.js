@@ -1,7 +1,11 @@
-import { test } from 'node:test';
+import { test as run } from 'node:test';
 import assert from 'node:assert/strict';
-import { legalZones } from '../../src/utils/legalZones.js';
-import { chainRows } from '../../src/utils/chainRows.js';
+
+// The app's files aren't next to the server's on the Pi: these tests are skipped there.
+const missing = (e) => { if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e; return {}; };
+const { legalZones } = await import('../../src/utils/legalZones.js').catch(missing);
+const { chainRows } = await import('../../src/utils/chainRows.js').catch(missing);
+const test = (name, body) => run(name, { skip: !legalZones || !chainRows }, body);
 
 const empty = (blocked) => ({ card: { exists: false, ...(blocked ? { blocked } : {}) } });
 const row = (n, filled = {}) => Object.fromEntries(Array.from({ length: n }, (_, i) => [i + 1, filled[i + 1] || empty()]));
