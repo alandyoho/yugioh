@@ -692,6 +692,7 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
     // Bubble Bringer: both players' Level 4 or higher monsters.
     const bubbles = Number(attacker.levelNow || attacker.level) >= 4 && !/XYZ|Link/i.test(attacker.type || '') && [mine, theirs].flatMap((b) => faceUpCardsOf(b)).find((c) => c.name === 'Bubble Bringer' && !c.negated);
     if (bubbles) problems.push(`Bubble Bringer: ${attacker.name} can't attack directly.`);
+    if (attacker.keysOf != null) problems.push(`${attacker.name} can't attack directly (Corrupted Keys).`);
     if (attacker.noDirectTurn === turn) problems.push(`${attacker.name} can't attack directly this turn.`);
   } else {
     if (!target.set && inPlay(target, { own: theirs, other: mine }).cannotBeAttacked) problems.push(`${target.name} can't be attacked.`);
@@ -1234,6 +1235,7 @@ export function tributeBlock(card, use, summoning) {
   // Mind Control: "it cannot ... be Tributed" while it's borrowed (card.noTributeTurn).
   if (card.chainedNoAttack === 'Grapple Blocker') return `Grapple Blocker stops ${card.name} being Tributed.`;
   if (card.noUseTurn != null) return `${card.name} can't be Tributed this turn.`; // Duston Roller
+  if (card.keysOf != null && use !== 'summon') return `${card.name} can only be Tributed for a Tribute Summon (Corrupted Keys).`;
   if (card.mopped) return `${card.name} can't be Tributed (Magicalized Duston Mop).`;
   if (card.cannotTribute) return `${card.name} can't be Tributed.`; // Zenmailfunction (step.markOnSummon)
   if (card.noTributeTurn != null && card.controlTaken) return `${card.name} can't be Tributed this turn.`;

@@ -63,6 +63,10 @@ export const nextSpiritMessage = (board) => SPIRIT_MESSAGES.find((n) => !((board
 const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'Left Arm of the Forbidden One', 'Right Leg of the Forbidden One', 'Left Leg of the Forbidden One'];
 // The sentences each of these cards' rules stand for.
 const COVERS = {
+  'Gravekeeper\'s Ambusher': [/^These effects are unaffected by "Necrovalley"/i],
+  'Dododo Warrior': [/^If this card attacks, negate all card effects that activate in the opponent's Graveyard/i],
+  'Corrupted Keys': [/^When that face-up Xyz Monster leaves the field, destroy these Tokens/i, /^\(?When Summoned, each Token's ATK/i, /^They cannot attack your opponent directly/i],
+  'Impenetrable Formation': [/^When the selected monster is removed from the field, destroy this card/i],
   // Carried out with the return itself (src/rules.js).
   'Elemental HERO Storm Neos': [/^When this card is shuffled into the Extra Deck this way/i],
   'The Unhappy Girl': [/^\(?Damage calculation is applied normally/i, /^A monster that battled with this card cannot change its battle position/i],
@@ -523,6 +527,16 @@ function simpleAfterBattle(previous, next, battle, say) {
     out = { ...out, [x.board]: r.mine, [other(x.board)]: r.theirs };
     say(`Ghostrick Museum: ${x.c.name} was turned face-down.`);
   }
+  // Gauntlet Warrior, Cyber Ogre: their boosts end with the battle after them.
+  for (const one of [a, t]) {
+    const was = one.id != null && at(previous, one), now = was && at(out, one);
+    if (!now || !(was.c.gauntlets || was.c.ogres)) continue;
+    const both = 500 * (Number(was.c.gauntlets) || 0), { gauntlets, ogres, ...rest } = now.c;
+    out = setSlot(out, one.board, 'm1', one.index, rest);
+    const r = applyStep({ mine: out[one.board], theirs: out[other(one.board)], me: userOf(out, one.board), opponent: userOf(out, other(one.board)), turn, self: { card: rest, id: rest.id, side: 'mine', zone: 'monsters', index: one.index }, picks: [], step: { do: 'stats', self: true, atk: -both - 2000 * (Number(was.c.ogres) || 0), def: -both, until: null } });
+    out = { ...out, [one.board]: r.mine, [other(one.board)]: r.theirs };
+    say(`${now.c.name}: its boost ended with the battle.`);
+  }
   if (t.id != null) for (const [one, two] of [[a, t], [t, a]]) {
     const was = at(previous, one), foe = at(previous, two), still = at(out, two);
     if (!was || !foe || was.c.negated) continue;
@@ -535,6 +549,19 @@ function simpleAfterBattle(previous, next, battle, say) {
       say(`Breakthrough!: ${userOf(out, one.board)}'s "Six Samurai" monsters can attack directly this turn.`);
     }
     if (still && name === 'Harpie Lady 3') { const theirsNow = next.duel.turnPlayer === userOf(next, two.board); out = setSlot(out, two.board, 'm1', two.index, { ...still.c, harpieUntil: turn + (theirsNow ? 4 : 3) }); say(`Harpie Lady 3: ${still.c.name} can't attack during the next 2 turns of ${userOf(out, two.board)}.`); }
+    // Morphtronic Staplen, destroyed in Attack Position: the monster that destroyed it loses 300 ATK.
+    if (!at(out, one) && still && name === 'Morphtronic Staplen' && !was.c.defensePosition) {
+      const r = applyStep({ mine: out[two.board], theirs: out[one.board], me: userOf(out, two.board), opponent: userOf(out, one.board), turn, self: { card: still.c, id: still.c.id, side: 'mine', zone: 'monsters', index: two.index }, picks: [], step: { do: 'stats', self: true, atk: -300, def: 0, until: null } });
+      out = { ...out, [two.board]: r.mine, [one.board]: r.theirs };
+      say(`Morphtronic Staplen: ${still.c.name} lost 300 ATK.`);
+    }
+    // Ebon Arrow, Divine Dragon - Excelion: damage for the monster it destroyed and sent to the graveyard.
+    if (!still && !foe.c.isToken && BOARDS.some((b) => (out[b].graveyard || []).some((g) => g && sameCopy(g, foe.c)))) {
+      for (const [k, on1, n] of [['Ebon Arrow', was.c.ebonTurn === turn, foe.c.def], ['Divine Dragon - Excelion', !!was.c.excelBurn, foe.c.atk]]) {
+        const hurt = Math.max(0, Number(n) || 0);
+        if (on1 && hurt) { out = damage(out, two.board, hurt); say(`${k}: ${userOf(out, two.board)} takes ${hurt} damage.`); }
+      }
+    }
     if (still && name === 'Reptilianne Naga') out = setSlot(out, two.board, 'm1', two.index, { ...still.c, nagaTurn: turn });
     if (still || foe.c.isToken) continue;
     const home = BOARDS.find((b) => (ids(out[b].graveyard).get(two.id) || 0) > (ids(previous[b].graveyard).get(two.id) || 0));
@@ -1259,6 +1286,13 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
     const worn = BOARDS.some((b) => fieldOf(out, b).some((y) => y.row === 'st' && up(y.c) && y.c.name === 'Magicalized Duston Mop' && y.c.equippedTo && sameCopy(y.c.equippedTo, x.c)));
     if (worn && !x.c.mopped) out = setSlot(out, x.board, 'm1', x.index, { ...x.c, mopped: true });
     if (!worn && x.c.mopped) { const { mopped, ...rest } = x.c; out = setSlot(out, x.board, 'm1', x.index, rest); }
+  }
+  // Corrupted Keys' Tokens, Impenetrable Formation: destroyed once the monster they follow is gone.
+  for (const x of BOARDS.flatMap((b) => fieldOf(out, b))) {
+    const from = x.c.keysOf ?? (x.c.name === 'Impenetrable Formation' && up(x.c) ? x.c.wallOf : null);
+    if (from == null || BOARDS.some((b) => fieldOf(out, b).some((y) => y.row === 'm1' && isIt(y.c, from) && (x.c.keysOf == null || up(y.c))))) continue;
+    out = toGrave(out, x, { destroyed: true });
+    say(`${x.c.name} was destroyed: the monster it followed left the field.`);
   }
   // Option Token: gone once the Victory Viper it came from isn't face-up on the field.
   for (const x of upNamed(out, 'Option Token')) {

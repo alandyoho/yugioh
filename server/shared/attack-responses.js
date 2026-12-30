@@ -269,6 +269,8 @@ export function applyModifiers(battle, modifiers = {}) {
   if (modifiers.reflectDefender && r.damageToDefender) { r.damageToAttacker = (r.damageToAttacker || 0) + r.damageToDefender; r.damageToDefender = 0; }
   if (modifiers.reflectAttacker && r.damageToAttacker) { r.damageToDefender = (r.damageToDefender || 0) + r.damageToAttacker; r.damageToAttacker = 0; }
   if (modifiers.noBattleDamage || modifiers.noDamageDefender) r.damageToDefender = 0;
+  // Cross Counter: twice the damage to the attacker's player, and their monster is destroyed.
+  if (modifiers.crossCounterDefender) { r.damageToAttacker = 2 * (r.damageToAttacker || 0); r.attackerDestroyed = true; }
   if (modifiers.noDamageAttacker) r.damageToAttacker = 0;
   return r;
 }
@@ -284,5 +286,5 @@ export function battleModWrite(duel, mod, me) {
   const pending = duel && duel.pendingAttack;
   if (!pending) return null;
   const side = pending.by === me ? 'Attacker' : 'Defender';
-  return { 'duel.pendingAttack.modifiers': { ...(pending.modifiers || {}), [`${mod}${side}`]: true } };
+  return { 'duel.pendingAttack.modifiers': { ...(pending.modifiers || {}), ...(mod === 'bothSafe' ? { safeAttacker: true, safeDefender: true } : { [`${mod}${side}`]: true }) } }; // (bothSafe: Heroic Advance)
 }

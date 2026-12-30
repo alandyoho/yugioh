@@ -371,7 +371,7 @@ export function simpleAttackProblems(attacker, { mine, theirs, target, attackerI
   if (target.name !== 'Gentlemander' && ups.some((c) => c.name === 'Gentlemander')) out.push('Gentlemander: no other monster can be attacked.');
   if (target.name !== 'Marshmallon' && ups.some((c) => c.name === 'Marshmallon Glasses') && monstersOf(theirs).some((c) => c.name === 'Marshmallon')) out.push('Marshmallon Glasses: only "Marshmallon" can be attacked.');
   // The only monster that may be attacked while it's there.
-  const lure = monstersOf(theirs).find((c) => up(c) && (c.name === 'Elemental HERO Poison Rose' || (c.name === 'Morphtronic Magnen' && c.defensePosition)));
+  const lure = monstersOf(theirs).find((c) => up(c) && (c.name === 'Elemental HERO Poison Rose' || (c.name === 'Morphtronic Magnen' && c.defensePosition) || (c.name === 'Morphtronic Staplen' && !c.defensePosition)));
   if (lure && target.name !== lure.name) out.push(`${lure.name}: no other monster can be attacked.`);
   if (up(attacker) && attacker.name === 'Morphtronic Magnen' && !attacker.defensePosition) {
     const seen = monstersOf(theirs).filter((c) => !c.set);

@@ -361,6 +361,16 @@ const OTHERS = [
   [/^a Gemini monster that is treated as an Effect Monster is destroyed by battle$/i, (m, x) => (x.f.left.some((y) => lostMonster(y) && y.battle && y.field.c.geminiActive && !y.field.c.set) ? true : null)],
   // Draws and searches (drew.js).
   [/^a monster is Special Summoned from your Graveyard$/i, (m, x) => (x.f.summons.some((s) => s.how === 'special' && s.from === 'graveyard' && (x.f.was.mine.graveyard || []).some((c) => c && sameCopy(c, s.card))) ? true : null)],
+  // Power Frame, Cross Counter: by the ATK and DEF they have now (gap: how far below the attacker it is).
+  [/^(?:a face-up monster you control is targeted for an attack by a monster with a higher ATK|(an opponent's monster attacks a Defense Position monster you control with higher DEF))$/i, (m, x) => {
+    const a = x.f.declared;
+    if (!a || a.mine || !a.target) return null;
+    const now = { hostBoard: x.f.now.mine, guestBoard: x.f.now.theirs, duel: { turn: x.f.turn } }, own = currentStats(now, 'hostBoard', a.targetIndex), foe = currentStats(now, 'guestBoard', a.attackerIndex);
+    if (!own || !foe || (m[1] ? !(a.target.defensePosition || a.target.set) || own.def <= foe.atk : a.target.set || own.atk >= foe.atk)) return null;
+    return { side: 'mine', zone: 'monsters', index: a.targetIndex, card: a.target, gap: foe.atk - own.atk };
+  }],
+  // Morphtronic Staplen.
+  [/^this card was attacked, after damage calculation$/i, (m, x) => { const a = x.f.finished; return x.zone === 'monsters' && a && !a.mine && !x.f.stopped && a.targetIndex === x.index && isIt(x.card, a.targetId) ? true : null; }],
   [/^a face-up monster you control is selected as an attack target$/i, (m, x) => { const a = x.f.declared; return a && !a.mine && a.target && !a.target.set ? { side: 'mine', zone: 'monsters', index: a.targetIndex, card: a.target } : null; }],
   // Lightning Punisher, Iris, the Earth Mother.
   [/^a Chain with 3 or more Links, with no 2 cards with the same name, resolves$/i, (m, x) => (x.f.chain && x.f.chain.n >= 3 && x.f.chain.distinct ? true : null)],
@@ -705,7 +715,7 @@ export function findMoments(before, after, { me, board }) {
       if (boardNeedsProblem(w.effect, now, f.now.theirs, p.card)) continue;
       // Swift Scarecrow and the like are answered from the attack's own list.
       if (f.declared && !f.declared.mine && RESPONSES[p.card.name] && w.about === 'other') continue;
-      const where = hit !== true && w.about === 'other' && hit.cards ? { gained: hit.cards } : hit !== true && w.about === 'other' && ['monsters', 'graveyard', 'banished'].includes(hit.zone) ? { battled: { side: hit.side, zone: hit.zone, index: hit.index, ...(hit.materials ? { materials: hit.materials } : {}), id: hit.card.id, ...uidOf(hit.card) } } : {};
+      const where = hit !== true && w.about === 'other' && hit.cards ? { gained: hit.cards } : hit !== true && w.about === 'other' && ['monsters', 'graveyard', 'banished'].includes(hit.zone) ? { battled: { side: hit.side, zone: hit.zone, index: hit.index, ...(hit.materials ? { materials: hit.materials } : {}), ...(hit.gap != null ? { gap: hit.gap } : {}), id: hit.card.id, ...uidOf(hit.card) } } : {};
       // The monster it just destroyed (Winged Sage Falcos).
       if (hit.damage) where.damage = hit.damage;
       if (hit.killed) where.battled = { side: hit.killed.side, zone: hit.killed.zone, index: hit.killed.index, id: hit.killed.card.id, ...uidOf(hit.killed.card) };
