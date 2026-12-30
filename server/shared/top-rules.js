@@ -66,6 +66,11 @@ export const nextSpiritMessage = (board) => SPIRIT_MESSAGES.find((n) => !((board
 const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'Left Arm of the Forbidden One', 'Right Leg of the Forbidden One', 'Left Leg of the Forbidden One'];
 // The sentences each of these cards' rules stand for.
 const COVERS = {
+  'Sinister Yorishiro': [/^Each turn, 1 Level 5 or higher Fiend monster you Normal Summon/i, /^If exactly 1 Normal Summoned\/Set Level 5 or higher Fiend/i],
+  'Moon Dance Ritual': [/^While that monster is on the field, negate the effects of all/i, /^When that monster leaves the field, destroy this card/i, /^During the End Phase of the turn this card was activated: Attach/i],
+  'Xyz Encore': [/^Cards and effects cannot be activated in response/i],
+  Amplifier: [/^Equip only to "Jinzo"/i, /^While this card is equipped, the equipped monster's effect does not negate/i, /^When this card is removed from the field, destroy the equipped monster/i, /^This card's activation and effect cannot be negated/i],
+  'Maiden of the Aqua': [/^As long as this card remains face-up on the field, the field is treated as/i, /^If there is an active Field Spell Card on the field/i],
   'The First Sarcophagus': [/^If 1 Sarcophagus card is removed from your side of the field/i],
   'The Second Sarcophagus': [/^This card can only be placed on the field by the effect of/i],
   'The Third Sarcophagus': [/^This card can only be placed on the field by the effect of/i],
@@ -309,6 +314,12 @@ export function topLockProblems(room, user, action) {
   const onField = !!card.exists;
   if (action.kind === 'special' && (duel0(room).locks || []).some((l) => l && l.kind === 'grisaille' && l.turn === room.duel.turn) && !onField && /synchro|xyz/i.test(`${card.frameType || ''} ${card.type || ''}`)) out.push("Grisaille Prison: neither player can Synchro or Xyz Summon.");
   if (card.name === 'Lone Wolf' && action.kind === 'activate') { const own = fieldOf(room, board).filter((x) => x.row === 'm1'); if (own.length !== 1 || own[0].c.set || !WOLVES.includes(own[0].c.name)) out.push('Lone Wolf: your only monster must be "Chu-Ske the Mouse Fighter", "Monk Fighter" or "Master Monk".'); }
+  // Force Resonator: while the monster it chose attacks, the other player can't target a monster.
+  const forced = action.kind === 'activate' && room.duel && room.duel.pendingAttack;
+  if (forced && forced.by !== user && /\btarget(?:ing)? [^.;]*monster|^Select [^.;]*monster/i.test(card.desc || '')) {
+    const x = fieldOf(room, boardOf(room, forced.by)).find((y) => y.row === 'm1' && y.index === forced.attackerIndex);
+    if (x && x.c.forceTurn === room.duel.turn) out.push("Force Resonator: you can't activate cards or effects that target a monster during this attack.");
+  }
   // Spatial Collapse: 5 cards each; Narrow Pass: 2 Normal Summons each while it's face-up.
   const count = (b) => fieldOf(room, b).length;
   if (!onField && ['normal', 'special', 'set', 'activate'].includes(action.kind) && !(action.kind === 'activate' && isMonster(card)) && upNamed(room, 'Spatial Collapse').some((x) => !x.c.negated) && count(board) >= 5) out.push('Spatial Collapse: you can only have 5 cards on the field.');
@@ -1575,6 +1586,33 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
     const r = applyStep({ mine: out[board], theirs: out[foe], me: userOf(out, board), opponent: userOf(out, foe), turn, self: null, picks: [], step: { do: 'token', n, side: 'mine', token: TOKEN('Eva Token', 'Fiend', 'DARK', 2, 500, 500), position: null, asMany: true } });
     out = { ...out, [board]: r.mine };
     if (r.moved) say(`Zeta Reticulant: ${userOf(out, board)} got an Eva Token.`);
+  }
+  // Arcana Force XXI - The World, tails: the top card of the other player's graveyard goes to their hand in their Draw Phase.
+  if (duel.phase === 'draw' && (was.phase !== 'draw' || was.turn !== turn)) for (const x of upNamed(out, 'Arcana Force XXI - The World')) {
+    const foe = other(x.board), pile = out[foe].graveyard || [], card = pile[pile.length - 1];
+    if (x.c.arcana !== 'tails' || duel.turnPlayer !== userOf(out, foe) || !card) continue;
+    const extra = /Fusion|Synchro|XYZ/i.test(card.type || '');
+    out = { ...out, [foe]: { ...out[foe], graveyard: pile.slice(0, -1), ...(extra ? { returning: [...(out[foe].returning || []), { pile: 'extraDeck', card: off(card) }] } : { hand: [...(out[foe].hand || []), off(card)] }) } };
+    say(`Arcana Force XXI - The World: ${card.name} went from the graveyard to ${extra ? 'the Extra Deck' : `${duel.turnPlayer}'s hand`}.`);
+  }
+  // Sinister Yorishiro: used for this turn.
+  for (const x of upNamed(out, 'Sinister Yorishiro')) {
+    if (x.c.yoriTurn === turn || !upNamed(previous, x.c.name).some((y) => sameCopy(y.c, x.c))) continue;
+    if (fieldOf(out, x.board).some((y) => y.row === 'm1' && !y.c.set && y.c.race === 'Fiend' && Number(y.c.level) >= 5 && y.c.summonedTurn === turn && !y.c.specialSummoned && !(y.c.tributes || []).length && !all(previous).some((z) => sameCopy(z.c, y.c)))) out = setSlot(out, x.board, x.row, x.index, { ...x.c, yoriTurn: turn });
+  }
+  // Moon Dance Ritual: gone with its monster; attached to it in the End Phase of the turn it was activated.
+  for (const x of upNamed(out, 'Moon Dance Ritual').filter((y) => y.c.danceWith)) {
+    const m = all(out).find((y) => y.row === 'm1' && isIt(y.c, x.c.danceWith));
+    if (!m) { out = toGrave(out, x, { destroyed: true }); say('Moon Dance Ritual was destroyed: its monster left the field.'); continue; }
+    if (duel.phase !== 'end' || x.c.danceTurn !== turn) continue;
+    out = setSlot(out, x.board, x.row, x.index, empty());
+    out = setSlot(out, m.board, 'm1', m.index, { ...m.c, xyzMaterials: [...(m.c.xyzMaterials || []), off(x.c)] });
+    say(`Moon Dance Ritual was attached to ${m.c.name}.`);
+  }
+  // Maiden of the Aqua: "Umi", while no Field Spell is face-up.
+  for (const x of all(out).filter((y) => y.c.name === 'Maiden of the Aqua' || y.c.asUmi)) {
+    const sea = x.row === 'm1' && x.c.name === 'Maiden of the Aqua' && !x.c.set && !x.c.negated && !all(out).some((y) => y.row === 'st' && !y.c.set && /Spell/.test(y.c.type || '') && y.c.race === 'Field');
+    if (sea !== !!x.c.asUmi) out = setSlot(out, x.board, x.row, x.index, { ...x.c, asUmi: sea || undefined });
   }
   // The Sarcophagus set: one gone from the field, the others go too.
   const TOMBS = ['The First Sarcophagus', 'The Second Sarcophagus', 'The Third Sarcophagus'];
