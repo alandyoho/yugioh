@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applyStep } from '../shared/card-actions.js';
+import { applyRoomRules } from '../src/rules.js';
 import { applyBattleSubstitutes } from '../shared/unions.js';
 import { applyBanishOnLeaveRule } from '../src/rules.js';
 import { settleReturns } from '../src/duelDecks.js';
@@ -115,4 +116,22 @@ test('Number C102 detaches 2 materials instead; with only 1 it is destroyed', ()
   const one = board({ 1: mon(50, 'Number C102: Archfiend Seraph', C102, { user: 'them', xyzMaterials: [mats[0]] }) });
   const gone = applyStep({ mine: board(), theirs: one, step: raigeki, picks: picksOf(one, 'theirs'), me: 'me', opponent: 'them' });
   assert.equal(gone.theirs.graveyard.some((c) => c.name === 'Number C102: Archfiend Seraph'), true);
+});
+
+test('Gachi Gachi Gantetsu: a material detached in battle goes to the graveyard, both times', () => {
+  const GACHI = 'If this face-up card would be destroyed, you can detach 1 Xyz Material from this card instead.';
+  const frog = (uid) => ({ ...mon(40, 'Ronintoadin', '', { user: 'them' }), uid, exists: false });
+  let gachi = { ...mon(12, 'Gachi Gachi Gantetsu', GACHI, { user: 'them', xyzMaterials: [frog('r1'), frog('r2')] }), uid: 'g' };
+  let graveyard = [];
+  for (const [n, left] of [[1, ['r2']], [2, []]]) {
+    const previous = { host: 'me', opponent: 'them', hostBoard: board({ 1: { ...mon(1, 'Attacker', ''), uid: 'a' } }), guestBoard: { ...board({ 2: gachi }), graveyard }, duel: { turn: 3, pendingAttack: { at: 5, by: 'me', attackerIndex: 1, attackerId: 1, targetIndex: 2, targetId: 12 }, log: [] } };
+    // As the app writes it: the destroyed monster with its materials still attached.
+    const next = { ...previous, guestBoard: { ...board(), graveyard: [...graveyard, { ...gachi, exists: false }] }, duel: { turn: 3, log: [] } };
+    const out = applyRoomRules(previous, next, { trusted: true });
+    gachi = out.guestBoard.m1[2];
+    graveyard = out.guestBoard.graveyard;
+    assert.equal(gachi.name, 'Gachi Gachi Gantetsu');
+    assert.deepEqual(gachi.xyzMaterials.map((m) => m.uid), left);
+    assert.deepEqual(graveyard.map((c) => c.uid), ['r1', 'r2'].slice(0, n));
+  }
 });
