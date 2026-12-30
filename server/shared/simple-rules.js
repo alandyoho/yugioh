@@ -33,6 +33,8 @@ const GHOSTRICK_FIELDS = ['Ghostrick Parade', 'Ghostrick Museum'];
 export const NO_TRAPS = /When this card is Normal Summoned successfully[,:] no Trap Cards can be activated/i;
 // The sentences each rule stands for.
 const COVERS = {
+  // The Summoned monster is tied to it (tiedTo, top-rules.js).
+  'Abyss-sphere': [/^When this card leaves the field, destroy that monster/i],
   // fewerTributes (lasting-rules.js); what follows is each card's handler.
   'Majestic Mech - Goryu': [/^You can Tribute Summon \(but not Set\) this card with 1 Tribute/i],
   'Emissary from Pandemonium': [/^You can Normal Summon this card with 1 Tribute/i],
@@ -488,6 +490,8 @@ export function simpleLockProblems(room, user, action) {
   if (spellTrap && upOf(foe).some((c) => c.name === 'Naturia Bamboo Shoot' && c.tributeSummoned && (c.tributes || []).some((t) => String(t.name || '').includes('Naturia')))) out.push("Naturia Bamboo Shoot: you can't activate Spell or Trap Cards.");
   const traps = /Trap/.test(card.type || '') && !isMonster(card) && (duel.locks || []).find((l) => l && l.kind === 'noTraps' && l.turn === duel.turn && (l.both || l.by === user) && (!l.phase || l.phase === duel.phase) && (!l.race || l.race === card.race));
   if (traps) out.push(`${traps.source || 'A card'}: you can't activate ${traps.race ? `${traps.race} ` : ''}Trap Cards${traps.phase ? ' during this Battle Phase' : ' this turn'}.`);
+  const fields = spellTrap && /Spell/.test(card.type) && card.race === 'Field' && !(action.effect && card.exists && !card.set) && (duel.locks || []).find((l) => l && l.kind === 'noFieldSpells' && l.turn === duel.turn);
+  if (fields) out.push(`${fields.source || 'A card'}: Field Spell Cards can't be activated this turn.`);
   const spells = spellTrap && /Spell/.test(card.type) && (duel.locks || []).find((l) => l && l.kind === 'noSpells' && l.turn === duel.turn && (l.both || l.by === user));
   if (spells) out.push(`${spells.source || 'A card'}: you can't activate Spell Cards this turn.`);
   if (/Trap/.test(card.type || '') && !isMonster(card) && everyone.some((c) => c.name === 'Photon Cerberus' && c.summonedTurn === duel.turn && !c.specialSummoned)) out.push('Photon Cerberus was Normal Summoned this turn: neither player can activate Trap Cards.');

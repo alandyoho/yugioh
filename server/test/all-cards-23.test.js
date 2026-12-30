@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 
 import { findMoments } from '../shared/moments.js';
 import { withCount, parseActions, candidates, boardNeedsProblem, ownNeedsProblem } from '../shared/card-actions.js';
+import { lockProblems } from '../shared/turn-locks.js';
+import { fieldRuleProblems } from '../shared/field-rules.js';
 import { fewerTributes } from '../shared/lasting-rules.js';
 
 let id = 22950;
@@ -48,4 +50,31 @@ test('Mirror Ladybug: the total Levels of the other face-up monsters', () => {
   const mine = board({ m: [l, card('A', { level: 4 }), card('B', { level: 3 }), card('C', { level: 5, set: true })] });
   const index = mine.m1.findIndex((z) => (z.card || z).name === l.name);
   assert.equal(withCount(e.steps[1], mine, [], 1, null, { theirs: board(), self: { card: l, side: 'mine', zone: 'monsters', index } }).set, 7);
+});
+const SPELL = (name, race, more = {}) => ({ ...card(name, GONE), type: 'Spell Card', race, ...more });
+const rulesOn = (r, user, action) => [...lockProblems(r, user, action), ...fieldRuleProblems(r, user, action)];
+test('Abyss-sphere: only its controller is kept from activating Spells', () => {
+  const r = room(board({ s: [{ ...trap('Abyss-sphere'), set: false, desc: 'You cannot activate any Spell Cards.' }] }), board());
+  const tries = (user, c, more = {}) => rulesOn({ ...r, host: 'yugi', opponent: 'kaiba' }, user, { kind: 'activate', card: c, from: 'hand', ...more }).length > 0;
+  assert.deepEqual([tries('yugi', SPELL('A', 'Normal')), tries('kaiba', SPELL('A', 'Normal')), tries('yugi', SPELL('B', 'Continuous', { exists: true, set: false }), { from: null, effect: { steps: [] } })], [true, false, false]);
+});
+test('Closed Forest: no Field Spells, on the field and the turn it is destroyed', () => {
+  const up = room(board({ s: [{ ...trap('Closed Forest'), type: 'Spell Card', race: 'Field', set: false, desc: 'Field Spell Cards cannot be activated.' }] }), board());
+  const locked = { ...room(board(), board()), duel: { turn: 3, locks: [{ kind: 'noFieldSpells', turn: 3, by: 'yugi', source: 'Closed Forest' }] } };
+  for (const r of [up, locked]) {
+    const tries = (race) => rulesOn({ ...r, host: 'yugi', opponent: 'kaiba' }, 'kaiba', { kind: 'activate', card: SPELL('X', race), from: 'hand' }).length > 0;
+    assert.deepEqual([tries('Field'), tries('Normal')], [true, false]);
+  }
+});
+test('Guardian Dreadscythe: its controller can Set but not Summon', () => {
+  const g = card('Guardian Dreadscythe', { desc: 'You cannot Normal or Special Summon monsters (but you can Normal Set).' });
+  const r = { ...room(board({ m: [g] }), board()), host: 'yugi', opponent: 'kaiba' };
+  const tries = (user, kind) => rulesOn(r, user, { kind, card: card('Elf', GONE), from: 'hand' }).length > 0;
+  assert.deepEqual([tries('yugi', 'normal'), tries('yugi', 'special'), tries('yugi', 'set'), tries('kaiba', 'normal')], [true, true, false, false]);
+});
+test('Goku En: only while it is the only Zombie on the field', () => {
+  const g = card('Malevolent Mech - Goku En', { race: 'Zombie' }), e = effectsOf(g)[0];
+  const need = (foes) => boardNeedsProblem(e, board({ m: [g] }), board({ m: foes }), g);
+  assert.equal(need([card('Elf')]), null);
+  assert.ok(need([card('Ghoul', { race: 'Zombie' })]));
 });
