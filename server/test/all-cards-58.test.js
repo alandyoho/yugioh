@@ -1,7 +1,7 @@
 // Round 58: the Sarcophagus set, and cards whose rules the server keeps while they're face-up.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseActions, boardNeedsProblem } from '../shared/card-actions.js';
+import { parseActions, boardNeedsProblem, candidates } from '../shared/card-actions.js';
 import { attackProblems } from '../shared/restrictions.js';
 import { applyTopRules, topLockProblems } from '../shared/top-rules.js';
 let id = 57950;
@@ -49,6 +49,11 @@ test('The Sarcophagus set: placed in order, only by the First, and gone together
   assert.ok(topLockProblems(room(board(), board()), 'yugi', { kind: 'activate', card: off(b) }).length);
   const out = applyTopRules(room(board({ s: [a, b] }), board()), room(board({ s: [a], graveyard: [off(b)] }), board()), 'kaiba');
   assert.deepEqual([onST(out.hostBoard), pileNames(out.hostBoard.graveyard)], [[], ['The First Sarcophagus', 'The Second Sarcophagus']]);
+});
+
+test('Different Dimension Gate can banish face-down monsters', () => {
+  const mine = board({ m: [card('Down', { set: true, defensePosition: true }), card('Up')] }), [step] = parseActions(st('Different Dimension Gate')).effects[0].steps;
+  assert.deepEqual(candidates({ mine, theirs: board(), step }).map((c) => c.card.name), ['Down', 'Up']);
 });
 
 test('Different Dimension Gate: both monsters come back as they were once it is destroyed', () => {
