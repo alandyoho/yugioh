@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from '../src/server.js';
 import { openDatabase } from '../src/db.js';
-import { createWrites, reverts, writtenParts, KEEP_ACTIONS_MS } from '../src/writes.js';
+import { createWrites, reverts, undoes, writtenParts, KEEP_ACTIONS_MS } from '../src/writes.js';
 import { applyRoomRules } from '../src/rules.js';
 
 const mon = (uid, o = {}) => ({ id: 7, name: 'Skull', type: 'Normal Monster', desc: '', atk: 2500, def: 1200, exists: true, uid, ...o });
@@ -145,4 +145,47 @@ test('a card that left the graveyard and properly goes back there is not a confl
   r = w.save('yugi', r, change(r, summon), {});
   send({ 'hostBoard.graveyard': [mon('b'), mon('frog')] });
   assert.deepEqual(w.conflicts.map((c) => c.reverts), [['hostBoard.graveyard']]);
+});
+
+// As in a real duel: a card in the hand or graveyard says exists: false.
+const card = (uid, o) => mon(uid, { exists: false, ...o });
+
+test('Salvage takes Dupe Frog back to the hand, and it is discarded again: not a conflict', () => {
+  const { w } = setup();
+  let r = w.save('yugi', null, room({ hostBoard: board({ graveyard: [card('dupe'), card('b')] }) }), {});
+  r = w.save('yugi', r, change(r, { 'hostBoard.graveyard': [card('b')], 'hostBoard.hand': [card('dupe')] }), {}); // changed further by the server
+  const discard = { 'hostBoard.hand': [], 'hostBoard.graveyard': [card('b'), card('dupe')] };
+  r = w.save('yugi', r, change(r, discard), { by: 'yugi', fields: discard, seen: r.rev, app: 2 });
+  assert.deepEqual(w.conflicts, []);
+  // Sent from an older room, it would be in both places.
+  r = w.save('yugi', r, change(r, { 'hostBoard.graveyard': [card('b')], 'hostBoard.hand': [card('dupe')], alwaysAsk: {} }), {});
+  const stale = { 'hostBoard.graveyard': [card('b'), card('dupe')], 'alwaysAsk.yugi': true };
+  w.save('yugi', r, change(r, stale), { by: 'yugi', fields: stale, seen: r.rev, app: 2 });
+  assert.deepEqual(w.conflicts.map((c) => [c.reverts, c.sent]), [[['hostBoard.graveyard'], ['hostBoard.graveyard']]]);
+});
+
+test('two quick changes to a graveyard: noted only when a card would be lost', () => {
+  const run = (second) => {
+    const { w } = setup();
+    let r = w.save('yugi', null, room({ hostBoard: board({ graveyard: [card('a')] }) }), {});
+    const seen = r.rev;
+    // The player's own change, which the server marked: not known to them exactly as it is.
+    const first = { 'hostBoard.graveyard': [card('a'), card('b')] };
+    r = w.save('yugi', r, change(r, { 'hostBoard.graveyard': [card('a'), card('b', { destroyedTurn: 2 })] }), { by: 'yugi', fields: first, seen, app: 2 });
+    w.save('yugi', r, change(r, second), { by: 'yugi', fields: second, seen, app: 2 });
+    return w.conflicts.map((c) => c.outdated);
+  };
+  assert.deepEqual(run({ 'hostBoard.graveyard': [card('a'), card('b'), card('c')] }), []);
+  assert.deepEqual(run({ 'hostBoard.graveyard': [card('a'), card('c')] }), [['hostBoard.graveyard']], 'b is gone');
+  assert.deepEqual(run({ 'hostBoard.graveyard': [card('a')], 'hostBoard.banishedZone': [card('b')] }), [], 'b was banished');
+});
+
+test('what an outdated change undoes', () => {
+  const next = (o) => room({ hostBoard: board(o) });
+  const turned = mon('a', { defensePosition: true });
+  assert.equal(undoes('hostBoard.m1', row({ 1: mon('a') }), row({ 1: turned }), row({ 1: mon('a'), 2: mon('b') }), next({ m1: row({ 1: mon('a'), 2: mon('b') }) })), true, 'turned back');
+  assert.equal(undoes('hostBoard.m1', row({ 1: mon('a') }), row({ 1: turned }), row({ 1: turned, 2: mon('b') }), next({ m1: row({ 1: turned, 2: mon('b') }) })), false);
+  assert.equal(undoes('hostBoard.m1', row(), row({ 1: mon('a') }), row({ 2: mon('b') }), next({ m1: row({ 2: mon('b') }) })), true, 'a is gone');
+  assert.equal(undoes('hostBoard.lifePoints', 8000, 7000, 7500, next({})), true);
+  assert.equal(undoes('duel.pendingActivation', null, { at: 1 }, { passed: true }, next({})), true);
 });

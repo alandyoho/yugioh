@@ -9,10 +9,11 @@
 //
 // Conflicts: for now they're only noted, in data/write-conflicts.jsonl, never refused. A change to a
 // part of the room ("hostBoard.m1", "duel.phase") is noted when
-//   outdated  someone else changed that part after the number the app last saw, or
+//   outdated  someone else changed that part after the number the app last saw (for a zone or pile,
+//             only when that would lose a card or undo what they did: see undoes), or
 //   reverts   it puts back what someone else changed in a zone or pile a moment ago. The number
 //             alone misses this: a screen can see the new room while an effect started on the old one.
-// The notes hold no names or cards: who as host, guest or server, and which parts.
+// The notes hold no names or cards: who as host, guest or server, which parts, and the fields sent.
 //
 // Sent in the body of a change as _write: { id, seen, app }. Apps from before this send none.
 import fs from 'node:fs';
@@ -32,6 +33,8 @@ const text = (v) => JSON.stringify(sorted(v)) ?? 'null';
 // Without what the server adds to a card for its own use.
 const bare = (v) => (Array.isArray(v) ? v.map(bare) : plain(v) ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== 'uid' && k !== 'stay').map(([k, x]) => [k, bare(x)])) : v);
 const cardOf = (slot) => { const c = slot && plain(slot.card) ? slot.card : slot; return c && c.exists !== false && c.id != null ? c : null; };
+// The copies in a zone or pile. (In a pile, a card says exists: false: it isn't on the field.)
+const uidsIn = (kind, list) => (Array.isArray(list) ? list : []).map((s) => (PILES.has(kind) ? s : cardOf(s))).map((c) => c && c.uid).filter(Boolean);
 
 // The room as its parts: { 'hostBoard.m1': [...], 'duel.phase': 'main1', opponent: 'x', ... }.
 export function partsOf(room) {
@@ -76,12 +79,26 @@ export function reverts(part, was, now, written) {
 // moves it from there. A change made from an older room leaves it in both places instead.
 export function cameBack(part, was, previous, next, written) {
   const [board, kind] = part.split('.');
-  const uids = (list) => (Array.isArray(list) ? list : []).map((s) => (cardOf(s) || {}).uid).filter(Boolean);
-  const here = new Set(uids(previous && previous[board] && previous[board][kind])), sent = new Set(uids(written));
-  const back = uids(was).filter((u) => !here.has(u) && sent.has(u));
+  const here = new Set(uidsIn(kind, previous && previous[board] && previous[board][kind])), sent = new Set(uidsIn(kind, written));
+  const back = uidsIn(kind, was).filter((u) => !here.has(u) && sent.has(u));
   const count = (room) => copiesIn(room).reduce((m, c) => m.set(c.uid, (m.get(c.uid) || 0) + 1), new Map());
   const before = count(previous), after = count(next);
   return back.length > 0 && back.every((u) => before.get(u) >= 1 && after.get(u) === 1);
+}
+
+// Whether `written`, sent without having seen the change from `was` to `now`, loses a card that arrived
+// in that zone or pile (it's nowhere in the room afterwards), or puts a card in a zone back as it was
+// (turned, or with other counters). Anything else both players wrote is still there.
+export function undoes(part, was, now, written, next) {
+  const kind = part.split('.')[1];
+  if (!ROWS.has(kind) && !PILES.has(kind)) return true; // LP, the phase, a window: the last one wins
+  const had = new Set(uidsIn(kind, was)), left = new Set(copiesIn(next).map((c) => c.uid));
+  if (uidsIn(kind, now).some((u) => !had.has(u) && !left.has(u))) return true;
+  if (!ROWS.has(kind) || !Array.isArray(was) || !Array.isArray(now) || !Array.isArray(written)) return false;
+  return was.some((slot, i) => {
+    const a = cardOf(slot), b = cardOf(now[i]);
+    return !!a && !!b && a.uid === b.uid && text(bare(slot)) !== text(bare(now[i])) && text(bare(slot)) === text(bare(written[i]));
+  });
 }
 
 export function createWrites({ db, dataDir, now = Date.now, log = console }) {
@@ -147,13 +164,13 @@ export function createWrites({ db, dataDir, now = Date.now, log = console }) {
           const others = (parts[part] || []).filter((c) => c.knows !== by && c.at > at - RECENT_MS);
           const late = seen === null ? [] : others.filter((c) => c.rev > seen);
           const back = others.filter((c) => reverts(part, c.was, before[part], sent[part]) && !cameBack(part, c.was, previous, next, sent[part]));
-          if (late.length) outdated.push(part);
+          if (late.length && (back.some((c) => late.includes(c)) || undoes(part, late[0].was, before[part], sent[part], next))) outdated.push(part);
           if (back.length) putBack.push(part);
-          for (const c of [...late, ...back]) changedBy.add(roleOf(previous, c.by));
+          if (outdated.includes(part) || back.length) for (const c of [...late, ...back]) changedBy.add(roleOf(previous, c.by));
         }
         if (outdated.length || putBack.length) {
           const duel = previous.duel || {};
-          note({ at, duel: duel.startedAt ?? null, turn: duel.turn ?? null, phase: duel.phase ?? null, by: roleOf(previous, by), changedBy: [...changedBy], outdated, reverts: putBack, seen, rev, app });
+          note({ at, duel: duel.startedAt ?? null, turn: duel.turn ?? null, phase: duel.phase ?? null, by: roleOf(previous, by), changedBy: [...changedBy], outdated, reverts: putBack, sent: Object.keys(fields).filter((k) => /^(duel|hostBoard|guestBoard)\b/.test(k)).slice(0, 12), seen, rev, app });
         }
       }
 
