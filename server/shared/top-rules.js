@@ -844,6 +844,10 @@ export function applyTopRules(previous, next, writer) {
   const lasting = (name) => upNamed(out, name).filter((x) => upNamed(previous, name).some((y) => sameCopy(y.c, x.c) && y.board === x.board));
   const battle = was.pendingAttack && !sameAttack(duel.pendingAttack, was.pendingAttack) ? was.pendingAttack : null;
 
+  // Fake Explosion: the battle was fought to the end, so its Summon is offered now (triggers.js).
+  const later = battle && !duel.pendingAttack && battle.modifiers && battle.modifiers.afterBattle;
+  if (later) out = { ...out, duel: { ...out.duel, followUps: [...(out.duel.followUps || []).filter((x) => x && x.turn === turn), { ...later, afterBattle: true, target: '', at: `battle:${battle.at || out.duel.seq || turn}`, turn }] } };
+
   // The names of the monsters Normal Summoned this turn, in order (Where Arf Thou?).
   const ns = duel.normalSummon;
   if (ns && ns.name && ns.turn === turn && JSON.stringify(ns) !== JSON.stringify(was.normalSummon ?? null)) {
@@ -1871,7 +1875,7 @@ function applyShared(previous, room, { starts, say }) {
   for (const b of BOARDS) for (const pile of ['m1', 'hand', 'graveyard', 'banishedZone']) {
     const list = out[b][pile];
     if (!Array.isArray(list) || !list.some((z) => { const c = cardIn(z); return c && c.copied && (pile !== 'm1' || (ending && !c.copied.stays) || !c.exists); })) continue;
-    out = { ...out, [b]: { ...out[b], [pile]: list.map((z) => { const c = cardIn(z); if (!c || !c.copied || (pile === 'm1' && (!ending || c.copied.stays) && c.exists)) return z; const { copied, originalAtk, ...rest } = c; return { ...rest, name: copied.name, desc: copied.desc }; }) } };
+    out = { ...out, [b]: { ...out[b], [pile]: list.map((z) => { const c = cardIn(z); if (!c || !c.copied || (pile === 'm1' && (!ending || c.copied.stays) && c.exists)) return z; const { copied, originalAtk, ...rest } = c; if (copied.stats) delete rest.banishWhenLeaves; return { ...rest, ...(copied.stats || {}), name: copied.name, desc: copied.desc }; }) } };
   }
   // Appointer of the Red Lotus: back to the hand in that End Phase.
   if (out.duel.phase === 'end' && !(previous.duel.phase === 'end' && previous.duel.turn === turn)) {

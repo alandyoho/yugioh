@@ -29,7 +29,7 @@ import { attackCosts, attackCostProblem, attackCostWords, attackCostTotal, lasti
 import { contactFusion, contactMaterials } from "../server/shared/extra-summon"
 import { resolveUpkeep, upkeepOptions } from "../server/shared/upkeep"
 import { findSummonResponses, paySummonResponse, summonLink, summonTributeOptions, summonDiscardOptions } from "../server/shared/summon-responses"
-import { lockProblems, effectActions, NAME_LOCK } from "../server/shared/turn-locks"
+import { lockProblems, effectActions, damageTurned, NAME_LOCK } from "../server/shared/turn-locks"
 import { simpleLockProblems, handLimit } from "../server/shared/simple-rules"
 import { handTrapProblem, handTrapLock, handTrapOffer, maxxDraws } from "../server/shared/hand-traps"
 import { swapProblem, swappable, choiceFor } from "../server/shared/creature-swap"
@@ -812,8 +812,10 @@ class DraggableDuelingRoomPage extends Component {
             // A Chain link resolving (Book of Moon chained to Sakuretsu Armor) was answered already.
             let asked = chained || !!effect.noResponse
             // Barrel Behind the Door: your effect's damage is yours (times this). Shift: your opponent moves its target.
-            let reflect = 0
+            const turned = damageTurned(this.state.duel, this.props.user.username) ? 1 : 0 // Nature's Reflection
+            let reflect = turned
             let absorb = false // Energy-Absorbing Monolith: your effect's damage is LP for them
+            let stopped = null // Trap of Board Eraser, Ring of Defense: your effect's damage is 0
             let retarget = null
             let coinWon = null
             let lastRoll = null
@@ -840,8 +842,11 @@ class DraggableDuelingRoomPage extends Component {
                     asked = true
                     const answer = await this.askActivation(card, self, null, !!effect.monstersOnlyRespond || monstersOnlyAnswer(card), summonsByEffect(effect))
                     if (answer.negated) throw Object.assign(new Error(""), { quiet: true, negated: answer })
-                    reflect = Number(answer.reflect) || 0
+                    reflect = Number(answer.reflect) || turned
                     absorb = answer.reflect === "absorb"
+                    stopped = answer.reflect === "guard" || answer.reflect === "void" ? answer.reflect : null
+                    // White Hole: Dark Hole destroys only your monsters.
+                    if (answer.reflect === "spare" && step.pick) step = { ...step, pick: { ...step.pick, side: "mine" }, say: "Destroy all monsters you control" }
                     retarget = answer.retarget || null
                     // They answered: go on from the boards as their answer left them (its card in the
                     // graveyard, what it cost), not as they were before. The costs stay paid from here.
@@ -1974,6 +1979,10 @@ class DraggableDuelingRoomPage extends Component {
                     if (reflected) amount *= reflect
                     const absorbed = absorb && side === "theirs" && !step.cost && amount < 0
                     if (absorbed) amount = -amount
+                    if (stopped && !step.cost && amount < 0 && (stopped === "void" || side === "theirs")) {
+                        done.push("The damage becomes 0")
+                        continue
+                    }
                     amount = lpChange(amount, side, { mine, theirs })
                     const next = step.amount === "half" ? Math.ceil(lp / 2) : Math.max(0, lp + amount)
                     const changed = { ...board, lifePoints: next }
@@ -5263,7 +5272,7 @@ class DraggableDuelingRoomPage extends Component {
         // De-Synchro: the monster remembers what it was Synchro Summoned with.
         // Eccentric Boy: the Synchro Monster's effects are negated, and it's banished when it leaves.
         const eccentric = materials.some(c => c.name === "Eccentric Boy" && !c.negated)
-        m1[target] = { ...card, exists: true, set: false, defensePosition: position === "defense", ...(eccentric ? { negated: true, banishOnLeave: true } : {}), user: this.props.user.username, materialsUsed: materials.map(c => ({ id: c.id, name: c.name, atk: Number(c.atk) || 0, attribute: c.attribute || null, ...(isTuner(c) ? { tuner: true } : {}) })) }
+        m1[target] = { ...card, exists: true, set: false, defensePosition: position === "defense", ...(eccentric ? { negated: true, banishWhenLeaves: true } : {}), user: this.props.user.username, materialsUsed: materials.map(c => ({ id: c.id, name: c.name, atk: Number(c.atk) || 0, attribute: c.attribute || null, ...(isTuner(c) ? { tuner: true } : {}) })) }
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
         try {
             await this.deckOp("take", { pile: "extraDeck", id: card.id, uid: card.uid })

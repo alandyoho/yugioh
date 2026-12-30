@@ -45,6 +45,7 @@ export const RESPONSES = {
   'Defense Draw': { from: 'st', modifiers: { noBattleDamage: true }, draw: 1 },
   // The monster comes back with a normal effect step, once the response is written (result.after).
   'Spirit Force': { from: 'st', modifiers: { noBattleDamage: true }, then: { do: 'move', to: 'hand', optional: true, pick: { from: ['graveyard'], side: 'mine', filter: { kind: 'monster', race: 'Warrior', sub: 'Tuner', defMax: 1500 }, n: 1, all: false, upTo: false }, say: 'Add 1 Warrior Tuner with 1500 or less DEF from your graveyard to your hand' } },
+  'Fake Explosion': { from: 'st', modifiers: { noDestroy: true, noDestroyAny: true, afterBattle: 'Fake Explosion' } },
   'Nutrient Z': { from: 'st', modifiers: { nutrientZ: true } },
   // "Instead of you, your opponent takes the Battle Damage you would have taken from this battle."
   'Dimension Wall': { from: 'st', modifiers: { reflectDefender: true } },
@@ -83,6 +84,7 @@ export function describeResponse(entry) {
   if (entry.modifiers?.noBattleDamage) parts.push('you take no battle damage');
   if (entry.modifiers?.reflectDefender) parts.push('your opponent takes the battle damage you would have taken');
   if (entry.modifiers?.noDestroy) parts.push("your monsters aren't destroyed by battle");
+  if (entry.modifiers?.afterBattle) parts.push('neither is the attacker, and after the battle you Special Summon 1 "Summon Reactor SK" from your hand or graveyard');
   if (entry.modifiers?.nutrientZ) parts.push('you gain 4000 LP first if you would take 2000 or more');
   if (entry.then) parts.push('then you can add 1 Warrior Tuner with 1500 or less DEF from your graveyard to your hand');
   if (entry.draw) parts.push(`you draw ${entry.draw} card${entry.draw === 1 ? '' : 's'}`);
@@ -252,7 +254,7 @@ export function applyResponse({ option, defender, attacker, pending, defenderNam
   if (entry.gainByAtk) d.lifePoints = lp(d) + power;
   result.stop = !!entry.stop;
   result.endBattle = !!entry.endBattle;
-  result.modifiers = { ...(entry.modifiers || {}) };
+  result.modifiers = { ...(entry.modifiers || {}), ...(entry.modifiers && entry.modifiers.afterBattle ? { afterBattle: { name: card.name, id: card.id, user: defenderName } } : {}) };
   result.draw = entry.draw || 0;
   if (entry.then) result.then = entry.then;
   return { defender: d, attacker: a, ...result };
@@ -266,7 +268,7 @@ export function applyResponse({ option, defender, attacker, pending, defenderNam
 export function applyModifiers(battle, modifiers = {}) {
   const r = { ...battle, gainToDefender: 0 };
   if (modifiers.noDestroy || modifiers.safeDefender) r.targetDestroyed = false;
-  if (modifiers.safeAttacker) r.attackerDestroyed = false;
+  if (modifiers.safeAttacker || modifiers.noDestroyAny) r.attackerDestroyed = false;
   if (modifiers.nutrientZ && r.damageToDefender >= 2000) r.gainToDefender = 4000;
   if (modifiers.reflectDefender && r.damageToDefender) { r.damageToAttacker = (r.damageToAttacker || 0) + r.damageToDefender; r.damageToDefender = 0; }
   if (modifiers.reflectAttacker && r.damageToAttacker) { r.damageToDefender = (r.damageToDefender || 0) + r.damageToAttacker; r.damageToAttacker = 0; }

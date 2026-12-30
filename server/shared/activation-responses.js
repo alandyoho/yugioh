@@ -58,6 +58,7 @@ const leaving = (card) => ({ ...card, exists: false, set: false, defensePosition
 //   activator: what the monster whose effect it is must be (a filter); inAttack: it's in face-up Attack
 //   Position; toDefense: it's changed to Defense Position; setAgain: the Trap is Set again where it was;
 //   sameNameInGY: a card with its name is in your graveyard; reflect 'absorb': its damage becomes LP for you;
+//   reflect 'guard': its damage to you becomes 0; 'void': all its damage does; 'spare': your monsters aren't destroyed by it;
 //   from 'graveyard': this card is banished from there;
 //   discard 'sameKind': a card of the activated card's kind; faceDown + flipUp: used while Set, turned to
 //   face-up Defense Position; tribute with to ('hand') and rows: a card of yours that goes there;
@@ -243,6 +244,10 @@ export const ACTIVATION_RESPONSES = {
   'Gemini Counter': { kinds: ['spell'], opponentsOnly: true, tribute: { filter: { kind: 'monster', faceUp: true, sub: 'Gemini' }, to: 'faceDown', rows: ['m1'], says: 'change 1 face-up Gemini monster you control to face-down Defense Position' } },
   'Fusion Guard': { kinds: ['spell', 'trap', 'monster'], negateOnly: true, judged: 'that inflicts damage', then: 'Send 1 random Fusion Monster from your Extra Deck to the Graveyard.',
     thenSteps: [{ do: 'move', pick: { from: ['extraDeck'], side: 'mine', filter: { kind: 'monster', frame: 'fusion' }, n: 1, all: false, upTo: false, random: true }, to: 'graveyard' }] },
+  'Trap of Board Eraser': { kinds: ['spell', 'trap', 'monster'], reflect: 'guard', judged: 'that would inflict damage to you', then: 'Your opponent discards 1 card.' },
+  'Ring of Defense': { kinds: ['trap'], reflect: 'void', judged: 'that would inflict damage' },
+  'Damage Eater': { kinds: ['spell', 'trap', 'monster'], from: 'graveyard', opponentsOnly: true, theirTurn: true, reflect: 'absorb', judged: 'that would inflict damage' },
+  'White Hole': { kinds: ['spell'], names: ['Dark Hole'], opponentsOnly: true, reflect: 'spare' },
   'Energy-Absorbing Monolith': { kinds: ['spell', 'trap', 'monster'], opponentsOnly: true, reflect: 'absorb', judged: 'that would inflict damage to you' },
   'Xyz Wrath': { kinds: ['monster'], from: 'stUp', oncePerTurn: true, discard: 'any', destroyMonster: true, activator: { kind: 'monster', levelMin: 5 }, boardNeeds: [{ side: 'mine', min: 1, filter: { kind: 'monster', faceUp: true, frame: 'xyz' } }] },
   'Bujingi Turtle': { kinds: ['spell', 'trap', 'monster'], from: 'graveyard', negateOnly: true, judged: 'that targets a "Bujin" monster you control', boardNeeds: [{ side: 'mine', min: 1, filter: { kind: 'monster', named: 'Bujin' } }] },
@@ -357,6 +362,8 @@ export function describeActivationResponse(entry) {
   if (entry.retarget === 'discards') { parts.push('its effect becomes "Your opponent discards 1 random card" (you do)'); return parts.join(', '); }
   if (entry.retarget === 'becomes') { parts.push('its effect becomes "Destroy 1 Spell/Trap Card your opponent controls"'); return parts.join(', '); }
   if (entry.retarget) { parts.push(entry.retarget === 'self' ? 'this card becomes its target' : 'you choose its new target'); return parts.join(', '); }
+  if (entry.reflect === 'guard' || entry.reflect === 'void') { parts.push(entry.reflect === 'void' ? 'its damage becomes 0' : 'you take no damage from it'); if (entry.then) parts.push('then your opponent discards 1 card'); return parts.join(', '); }
+  if (entry.reflect === 'spare') { parts.push("your monsters aren't destroyed by it"); return parts.join(', '); }
   if (entry.reflect === 'absorb') { parts.push('gain LP equal to that damage instead of taking it'); return parts.join(', '); }
   if (entry.reflect) { parts.push(`your opponent takes ${entry.reflect === 2 ? 'twice ' : ''}the damage instead`); return parts.join(', '); }
   if (entry.setAgain) { parts.push('negate it and Set that Trap again'); return parts.join(', '); }
@@ -521,6 +528,7 @@ function responsesTo({ board, duel, pending, room }) {
   (board.graveyard || []).forEach((card, i) => {
     const entry = card && ACTIVATION_RESPONSES[card.name];
     if (!entry || entry.from !== 'graveyard' || !entry.kinds.includes(pending.kind) || out.some((o) => o.from === 'graveyard' && o.card.name === card.name)) return;
+    if (entry.theirTurn && duel && duel.turnPlayer && duel.turnPlayer !== pending.by) return;
     if ((room && lockedOut(room, card)) || !costsPayable(board, entry, card, pending, room) || responseUsed(duel, entry, card, pending)) return;
     out.push({ key: `gy:${i}:${card.id}`, card, index: i, from: 'graveyard', entry });
   });
@@ -834,7 +842,8 @@ export function applyChainRule(previous, next) {
     // Barrel Behind the Door: the activated effect goes ahead, but its player takes the damage.
     if (entry.reflect) {
       if (i === 1) reflect = entry.reflect;
-      events.push({ by: link.by, kind: 'reflectedDamage', name: link.response, target: target.name, ...(entry.reflect === 'absorb' ? { absorb: true } : {}) });
+      events.push({ by: link.by, kind: 'reflectedDamage', name: link.response, target: target.name, ...(entry.reflect === 'absorb' ? { absorb: true } : {}), ...(['guard', 'void', 'spare'].includes(entry.reflect) ? { stopped: entry.reflect } : {}) });
+      if (entry.then) followUps.push({ user: link.by, id: link.id, name: link.response, target: target.name, at: link.at, turn: next.duel.turn, stopped: true });
       continue;
     }
     const r = entry.retarget ? { owner: boards[link.board], targetBoard: boards[target.board] } : resolveResponse({ entry, target, owner: boards[link.board], targetBoard: boards[target.board], names: { owner: link.by } });
@@ -879,9 +888,13 @@ export function applyChainRule(previous, next) {
   return { ...next, ...boards, duel: { ...next.duel, ...usedNow, ...locked, ...later, ...reveal, ...long, pendingActivation: null, activationAnswer: answer, event: [...before, ...events] } };
 }
 
+// What an attack response does after damage calculation (its modifiers carry afterBattle; top-rules.js adds the entry).
+export const AFTER_BATTLE = {
+  'Fake Explosion': { then: 'Special Summon 1 "Summon Reactor SK" from your hand or Graveyard.' },
+};
 // The effect a duel.followUps entry offers its player: the card's `then` words, read as an effect.
 export function followUpEffect(x, card) {
-  const entry = x && ACTIVATION_RESPONSES[x.name];
+  const entry = x && (x.afterBattle ? AFTER_BATTLE : ACTIVATION_RESPONSES)[x.name];
   if (!entry || !entry.then) return null;
   const needs = entry.thenNeeds ? { boardNeeds: entry.thenNeeds } : {};
   const read = parseActions({ id: `then:${x.name}`, name: x.name, type: (card && card.type) || 'Trap Card', race: 'Normal', desc: entry.then });
