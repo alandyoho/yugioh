@@ -32,6 +32,8 @@ export function countdownOf(card) {
   if ((m = text.match(/(?:^|\.\s+)Destroy this card during your (\w+) End Phase after activation\./i))) return ORDINAL[m[1].toLowerCase()] ? { kind: 'ownEnd', n: ORDINAL[m[1].toLowerCase()] } : null;
   // Depth Amulet: the opponent's End Phases, this turn's own counted too.
   if ((m = text.match(/Destroy this card during your opponent's (\w+) End Phase after activation\./i))) return ORDINAL[m[1].toLowerCase()] ? { kind: 'theirEnd', n: ORDINAL[m[1].toLowerCase()] } : null;
+  // Big Evolution Pill.
+  if ((m = text.match(/it remains on the field, but destroy it during your opponent's (\w+) End Phase\./i))) return ORDINAL[m[1].toLowerCase()] ? { kind: 'theirEnd', n: ORDINAL[m[1].toLowerCase()] } : null;
   // Morphtronic Engine: and its controller takes the equipped monster's original ATK as damage.
   if ((m = text.match(/During your (\w+) Standby Phase after this card's activation, destroy this card, and take damage equal to the original ATK of the equipped monster\./i))) return ORDINAL[m[1].toLowerCase()] ? { kind: 'standby', n: ORDINAL[m[1].toLowerCase()], hostDamage: true } : null;
   if ((m = text.match(/Destroy the equipped monster at the end of its controller's (\w+) turn after this card is activated\. At that time, this card is returned to the owner's hand/i))) return ORDINAL[m[1].toLowerCase()] ? { kind: 'ekibyo', n: ORDINAL[m[1].toLowerCase()] } : null;

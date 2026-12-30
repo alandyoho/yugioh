@@ -64,6 +64,8 @@ export const nextSpiritMessage = (board) => SPIRIT_MESSAGES.find((n) => !((board
 const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'Left Arm of the Forbidden One', 'Right Leg of the Forbidden One', 'Left Leg of the Forbidden One'];
 // The sentences each of these cards' rules stand for.
 const COVERS = {
+  'Total Defense Shogun': [/^This card can attack while it is in Defense Position/i, /^If this card attacks while in Defense Position, apply the ATK/i],
+  'Big Evolution Pill': [/^After this card's activation, it remains on the field/i],
   'Pumprincess the Princess of Ghosts': [/^If this face-up card is destroyed while in a Monster Zone/i],
   'Tiki Soul': [/^While this card is an Effect Monster, if another Trap Card you control/i],
   'Tiki Curse': [/^While this card is an Effect Monster, if another Trap Card that is a monster/i],
@@ -547,6 +549,25 @@ function simpleAfterBattle(previous, next, battle, say) {
     out = { ...out, [x.board]: r.mine, [other(x.board)]: r.theirs };
     say(`Ghostrick Museum: ${x.c.name} was turned face-down.`);
   }
+  // Gamushara: the attacking monster was destroyed by the battle. Alien Mother: what it destroyed comes
+  // back at the end of the Battle Phase. Spiders' Lair: what battled the chosen Insect.
+  for (const [one, foe] of [[a, t], [t, a]]) {
+    const was = one.id != null && foe.id != null && at(previous, one), lost = was && at(previous, foe);
+    if (!was || !lost) continue;
+    const left = at(out, foe), home = !left && BOARDS.find((b) => (out[b].graveyard || []).some((c) => c && sameCopy(c, lost.c)));
+    if (one === t && home && (out[t.board].graveyard || []).some((c) => c && c.name === 'Gamushara' && c.gamuTurn === turn)) {
+      const n = Math.max(0, Number(lost.c.atk) || 0);
+      out = { ...damage(out, a.board, n) };
+      out = { ...out, [t.board]: { ...out[t.board], graveyard: out[t.board].graveyard.map((c) => (c && c.gamuTurn === turn ? { ...c, gamuTurn: undefined } : c)) } };
+      say(`Gamushara: ${userOf(out, a.board)} takes ${n} damage.`);
+    }
+    const mother = at(out, one);
+    if (home && mother && was.c.name === 'Alien Mother' && up(was.c) && !was.c.negated && lost.c.aCounter && Number(lost.c.counters) > 0) {
+      out = { ...out, [home]: { ...out[home], graveyard: out[home].graveyard.map((c) => (c && sameCopy(c, lost.c) ? { ...c, mothered: true } : c)) } };
+      out = setSlot(out, mother.board, 'm1', mother.index, { ...mother.c, motherTurn: turn });
+    }
+    if (left && was.c.lair && upNamed(out, "Spiders' Lair").some((x) => x.board === one.board)) out = setSlot(out, left.board, 'm1', left.index, { ...left.c, lairFoe: 'battled' });
+  }
   // Tiki Curse: the opponent's monster that battled another Trap monster of its player is destroyed.
   for (const [one, foe] of [[a, t], [t, a]]) {
     const was = one.id != null && foe.id != null && at(previous, one), x = was && at(out, foe);
@@ -863,6 +884,20 @@ export function applyTopRules(previous, next, writer) {
     if (n <= 0 || !(battle || writerBoard === other(board)) || !(duel.locks || []).some((l) => l && l.turn === turn && ((l.kind === 'halfDamage' && l.by === userOf(next, other(board))) || (l.kind === 'halfBattle' && battle && l.by === userOf(next, other(board))) || (l.kind === 'halfDamageMine' && l.by === userOf(next, board)) || (l.kind === 'halfEffectMine' && !battle && l.by === userOf(next, board))))) continue;
     out = { ...out, [board]: { ...out[board], lifePoints: from - Math.floor(n / 2) } };
     say(`${userOf(out, board)} takes half the damage this turn.`);
+  }
+  // Ghostrick Mansion: effect damage, and battle damage from monsters that aren't "Ghostrick", is halved.
+  if (upNamed(out, 'Ghostrick Mansion').some((x) => !x.c.negated)) for (const board of BOARDS) {
+    const from = lp(previous[board]), n = from - lp(out[board]);
+    if (n <= 0 || !(battle || writerBoard === other(board))) continue;
+    const by = battle && fieldOf(previous, other(board)).find((x) => x.row === 'm1' && hasIt([battle.attackerUid ?? battle.attackerId, battle.targetUid ?? battle.targetId], x.c));
+    if (by && matchesFilter(by.c, { named: 'Ghostrick' })) continue;
+    out = { ...out, [board]: { ...out[board], lifePoints: from - Math.floor(n / 2) } };
+    say(`Ghostrick Mansion: ${userOf(out, board)} takes half the damage.`);
+  }
+  // Damage Translation: a "Ghost Token" for each time its player takes effect damage this turn.
+  if (!battle) for (const board of BOARDS) {
+    if (!(lp(out[board]) < lp(previous[board])) || writerBoard !== other(board) || !(out[board].graveyard || []).some((c) => c && c.ghostTurn === turn)) continue;
+    out = { ...out, [board]: { ...out[board], graveyard: out[board].graveyard.map((c) => (c && c.ghostTurn === turn ? { ...c, ghosts: (Number(c.ghosts) || 0) + 1 } : c)) } };
   }
   // Ghostrick Parade: its controller's opponent takes no damage; Life Stream Dragon: no effect damage to its controller.
   for (const board of BOARDS) {
@@ -1398,6 +1433,15 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
       out = { ...out, [home]: { ...out[home], graveyard: [...(out[home].graveyard || []), ...xyzMaterials.map(off)], banishedZone: [...(out[home].banishedZone || []), ...(y.c.isToken ? [] : [off(rest)])] } };
     }
     say(`Cloak and Dagger: ${name} was banished, and so was Cloak and Dagger.`);
+  }
+  // Spiders' Lair: at the end of the Battle Phase, what battled is turned to Defense Position and held there while it's up.
+  const lairs = upNamed(out, "Spiders' Lair");
+  for (const x of all(out)) {
+    if (x.row !== 'm1' || !(x.c.lairFoe || x.c.lair)) continue;
+    if (!lairs.some((y) => y.board === (x.c.lairFoe ? other(x.board) : x.board))) { const { lairFoe, lair, noPosition, ...rest } = x.c; out = setSlot(out, x.board, 'm1', x.index, lairFoe === 'held' ? rest : { ...rest, ...(noPosition ? { noPosition } : {}) }); continue; }
+    if (x.c.lairFoe !== 'battled' || (duel.phase === 'battle' && turn === was.turn)) continue;
+    out = setSlot(out, x.board, 'm1', x.index, { ...x.c, defensePosition: true, noPosition: true, lairFoe: 'held' });
+    say(`Spiders' Lair: ${x.c.name} was changed to Defense Position.`);
   }
   // Planet Pollutant Virus: an A-Counter on each monster the opponent Summons, until the end of their 3rd turn.
   for (const board of BOARDS) {
