@@ -34,6 +34,7 @@ import { swapProblem, swappable, choiceFor } from "../server/shared/creature-swa
 import { INFERNO, isInferno, infernoProblem, faceUpMonsters, momentMonster } from "../server/shared/inferno"
 import { SPECIAL_CARDS, namedMaterials, VIRUS_TRIBUTE, virusTributes, skipsDraw, extraNormalSummon, extraTimes, FUTURE_FUSION, skipNextDraw } from "../server/shared/special-flips"
 import { fieldRuleProblems } from "../server/shared/field-rules"
+import { djinnsIn, ritualWith } from "../server/shared/ritual-grants"
 import { redirectWrite, fieldChoices, findResponses, applyResponse, applyModifiers, aimsAtAttacker, aimOf, battleModWrite } from "../server/shared/attack-responses"
 import ChoiceDialog from "./DuelingRoomPageComponents/ChoiceDialog"
 import CardReveal from "./DuelingRoomPageComponents/CardReveal"
@@ -4620,14 +4621,16 @@ class DraggableDuelingRoomPage extends Component {
         // Advanced Ritual Art: Normal Monsters from the Deck, and nothing else.
         if (ritualSummon.spell && ritualFromDeck(ritualSummon.spell.card)) {
             const fromDeck = (this.state.mainDeck || []).map((card, i) => ({ key: `deck:${card.id}:${i}`, card })).filter(({ card }) => card.type === "Normal Monster")
-            return { fromHand: [], fromField: [], fromDeck, own }
+            return { fromHand: [], fromField: [], fromDeck, fromGrave: [], own }
         }
-        return { fromHand, fromField, fromDeck: [], own }
+        // The Djinns of Rituals: banished from the graveyard as one of the monsters.
+        const fromGrave = djinnsIn(board.graveyard).map(({ card, index }) => ({ key: `gy:${index}`, card }))
+        return { fromHand, fromField, fromDeck: [], fromGrave, own }
     }
     ritualTributes = () => {
-        const { fromHand, fromField, fromDeck } = this.ritualCandidates()
+        const { fromHand, fromField, fromDeck, fromGrave } = this.ritualCandidates()
         const chosen = this.state.ritualSummon.chosen
-        return [...fromHand, ...fromField, ...fromDeck].filter(item => chosen.includes(item.key))
+        return [...fromHand, ...fromField, ...fromDeck, ...fromGrave].filter(item => chosen.includes(item.key))
     }
     confirmRitualSummon = () => {
         const { ritualSummon } = this.state
@@ -4655,7 +4658,10 @@ class DraggableDuelingRoomPage extends Component {
         const target = [index, ...fieldTaken, 1, 2, 3, 4, 5].find(free)
         if (target == null) return Alert.alert("No free Monster Zone", "Tribute a monster on the field, or free up a Monster Zone first.")
         this.setState({ ritualSummon: null })
-        const graveyard = [...board.graveyard]
+        const fromGrave = tributes.filter(t => t.key.startsWith("gy:"))
+        const graveTaken = new Set(fromGrave.map(t => Number(t.key.split(":")[1])))
+        const graveyard = board.graveyard.filter((_, i) => !graveTaken.has(i))
+        const used = tributes.filter(t => !t.key.startsWith("deck:") && !t.key.startsWith("gy:"))
         // Advanced Ritual Art: the Normal Monsters leave the Deck for the graveyard (sent, not Tributed).
         const fromDeck = tributes.filter(t => t.key.startsWith("deck:"))
         for (const t of fromDeck) {
@@ -4663,7 +4669,7 @@ class DraggableDuelingRoomPage extends Component {
             if (taken && taken.card) graveyard.push({ ...taken.card, exists: false, set: false, defensePosition: false })
         }
         if (fromDeck.length) await this.deckOp("shuffle").catch(() => {})
-        for (const t of tributes) if (!t.key.startsWith("deck:")) graveyard.push(...asTributed(t.card))
+        for (const t of used) graveyard.push(...asTributed(t.card))
         for (const i of fieldTaken) m1[i] = empty()
         const st = [...board.st]
         if (spell) {
@@ -4671,22 +4677,23 @@ class DraggableDuelingRoomPage extends Component {
             if (spell.from === "st") st[spell.index] = empty()
         }
         // Dawn of the Herald: the Spell that made it and its Tributes (shared/triggers.js).
-        m1[target] = { ...monster, exists: true, set: false, defensePosition: false, user: this.props.user.username, ...(spell ? { ritualBy: copyKey(spell.card), ritualTributes: tributes.filter(t => !t.key.startsWith("deck:")).map(t => copyKey(t.card)) } : {}) }
+        m1[target] = { ...monster, exists: true, set: false, defensePosition: false, user: this.props.user.username, ...(spell ? { ritualBy: copyKey(spell.card), ritualTributes: used.map(t => copyKey(t.card)) } : {}), ...ritualWith(tributes.map(t => t.card)) }
         const hand = (board.hand || []).filter((_, i) => !handTaken.has(i))
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
         const fields = { [`${thisBoard}.m1`]: m1, [`${thisBoard}.st`]: st, [`${thisBoard}.hand`]: hand, [`${thisBoard}.graveyard`]: graveyard }
+        if (fromGrave.length) fields[`${thisBoard}.banishedZone`] = [...(board.banishedZone || []), ...fromGrave.map(t => ({ ...t.card, exists: false }))]
         fields["duel.event"] = { by: this.props.user.username, kind: "ritual", name: monster.name, spell: spell ? spell.card.name : null, tributes: tributes.map(t => t.card.name), ...(fromDeck.length ? { fromDeck: true } : {}) }
         try {
             await this.updateDuel(fields)
         } catch (error) {
             return Alert.alert("Couldn't Ritual Summon the monster", error.message)
         }
-        await this.offerTributeTriggers(tributes.filter(t => !t.key.startsWith("deck:")).map(t => t.card))
+        await this.offerTributeTriggers(used.map(t => t.card))
     }
     renderRitualSummon = () => {
         const { ritualSummon } = this.state
         const { monster, spell, requirement, chosen } = ritualSummon
-        const { fromHand, fromField, fromDeck } = this.ritualCandidates()
+        const { fromHand, fromField, fromDeck, fromGrave } = this.ritualCandidates()
         const total = levelSum(this.ritualTributes().map(t => t.card))
         const ready = !ritualProblems(this.ritualTributes().map(t => t.card), requirement).length
         const level = (c) => (Number(c.level) ? `Level ${c.level}` : "")
@@ -4699,6 +4706,7 @@ class DraggableDuelingRoomPage extends Component {
                     { title: "Your hand", items: fromHand.map(i => ({ ...i, note: level(i.card) })) },
                     { title: "Your monsters", items: fromField.map(i => ({ ...i, note: i.card.set ? "Face-down" : level(i.card) })) },
                     ...(fromDeck.length ? [{ title: "Normal Monsters in your Deck", items: fromDeck.map(i => ({ ...i, note: level(i.card) })) }] : []),
+                    ...(fromGrave.length ? [{ title: "Banish from your graveyard", items: fromGrave.map(i => ({ ...i, note: level(i.card) })) }] : []),
                 ]}
                 chosen={chosen}
                 onToggle={toggle}

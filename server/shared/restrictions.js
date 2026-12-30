@@ -1,3 +1,4 @@
+import { madeWithDjinn, DISSERERE } from './ritual-grants.js';
 import { sameCopy, isIt, hasIt } from './copies.js';
 import { simpleAttackProblems, simpleDirect, notTargeted, notTargetedBy, simpleBattle, kishidoSaves, prisonShields, noBattlePhaseBy, doublesDirect } from './simple-rules.js';
 import { matchesFilter } from './card-actions.js';
@@ -977,6 +978,7 @@ export function isUnaffected(monster, { by, own, other }) {
   // (card.unaffectedTurn; the card that gave it still affects it). Dropped at the end of the turn.
   // The Traptrix: "unaffected by the effects of "Hole" Normal Trap Cards".
   if (kind === 'trap' && !monster.negated && by.race === 'Normal' && /\bHole\b/.test(by.name || '') && HOLE_PROOF.test(monster.desc || '')) return true;
+  if (kind === 'trap' && madeWithDjinn(monster, DISSERERE)) return true;
   const shield = monster.unaffectedTurn;
   if (shield && shield.kinds && shield.kinds.includes(kind) && by.id !== shield.except) return true;
   // "by other card effects": not its own.

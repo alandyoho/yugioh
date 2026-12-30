@@ -31,6 +31,8 @@ const fieldCards = (b) => ['m1', 'st'].flatMap((row) => ((b && b[row]) || []).ma
 const arrivals = (was, now) => { const n = counts(was), seen = new Map(), out = []; (now || []).forEach((card, index) => { if (!card) return; const k = (seen.get(copyKey(card)) || 0) + 1; seen.set(copyKey(card), k); if (k > (n.get(copyKey(card)) || 0)) out.push({ card, index }); }); return out; };
 
 // ---- what happened ----
+// A Chain of 3 or more links that has just resolved (activation-responses.js duel.longChain), or null.
+export const chainResolved = (before, after) => { const c = after && after.duel && after.duel.longChain; const was = before && before.duel && before.duel.longChain; return c && !(was && was.at === c.at) ? c : null; };
 export function factsOf(before, after, { me, board }) {
   [before, after] = byCopy(before, after);
   const them = other(board), turn = after.duel.turn;
@@ -84,7 +86,7 @@ export function factsOf(before, after, { me, board }) {
   const stopped = !!finished && fresh.some((l) => /attack (?:was|is) (?:stopped|negated)|(?:stopped|negated) the attack/i.test(l.text || ''));
   const d = newDraw(before.duel, after.duel);
   const drew = d ? { ...d, ids: d.uids || d.ids, side: d.by === me ? 'mine' : 'theirs' } : null;
-  return { drew, ups, stopped, me, turn, was, now, summons, turned, left, added, declared: attackOf(declared), finished: attackOf(finished), lp: { mine: lp('mine'), theirs: lp('theirs') }, duel: after.duel };
+  return { chain: chainResolved(before, after), drew, ups, stopped, me, turn, was, now, summons, turned, left, added, declared: attackOf(declared), finished: attackOf(finished), lp: { mine: lp('mine'), theirs: lp('theirs') }, duel: after.duel };
 }
 
 // ---- which cards the words mean ----
@@ -280,6 +282,8 @@ const searchedBy = (x, side) => {
 const outsideDamage = (x) => !(x.f.duel.pendingAttack && x.f.duel.pendingAttack.damageStep);
 const OTHERS = [
   // Draws and searches (drew.js).
+  // Lightning Punisher, Iris, the Earth Mother.
+  [/^a Chain with 3 or more Links, with no 2 cards with the same name, resolves$/i, (m, x) => (x.f.chain && x.f.chain.distinct ? true : null)],
   [/^you draw for your normal draw in your Draw Phase$/i, (m, x) => drawnBy(x, 'mine', (d) => d.how === 'normal')],
   [/^your opponent draws for their normal draw in their Draw Phase$/i, (m, x) => drawnBy(x, 'theirs', (d) => d.how === 'normal')],
   [/^your opponent draws for their normal draw in their Draw Phase, and any is a Spell\/Trap Card$/i, (m, x) => (drawnBy(x, 'theirs', (d) => d.how === 'normal', { kind: 'spelltrap' }) ? drawnBy(x, 'theirs') : null)],

@@ -43,6 +43,8 @@ export function upkeepOf(card) {
   { const own = text.match(/The controller of this card pays (\d+) Life Points during each of (?:his\/her|their) Standby Phases \(this is not optional\)/i); if (own) return { phase: PHASE.standby, pay: Number(own[1]), mandatory: true }; }
   let m = text.match(UPKEEP);
   if (m) return { phase: PHASE[m[1].toLowerCase()], pay: Number(m[3]), mandatory: !!(m[2] || m[4]) };
+  // Spiritual Energy Settle Machine.
+  if (/Discard 1 card from your hand during each of your End Phases\. If you do not, destroy this card\./i.test(text)) return { phase: PHASE.end, costs: [{ kind: 'send', filter: { kind: 'card' } }] };
   if ((m = text.match(PAY_OR_LOST))) return { phase: PHASE.standby, pay: Number(m[1]), mandatory: false };
   if ((m = text.match(UNLESS))) {
     const costs = [];

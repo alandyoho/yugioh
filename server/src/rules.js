@@ -606,6 +606,7 @@ export function applyEndPhaseRule(previous, next) {
           lines.push(`${card.name} was shuffled into ${nameOf(owner)}'s Extra Deck (End Phase).`);
           return;
         }
+        if (kind === 'spirit' && spiritStays(out, board, card)) return;
         const goes = (kind === 'opponent' && card.specialSummoned && nameOf(board) !== ending.player)
           || (kind === 'spirit' && ((card.summonedTurn === ending.turn && !card.specialSummoned) || card.flippedTurn === ending.turn));
         if (!goes) return;
@@ -636,6 +637,14 @@ export function applyEndPhaseRule(previous, next) {
   const turnLine = newTurn ? log.map((l) => l && l.text).lastIndexOf(`Turn ${duel.turn}: ${duel.turnPlayer}'s turn.`) : -1;
   log.splice(turnLine >= 0 ? turnLine : log.length, 0, ...lines.map((text) => ({ at, text })));
   return applyEquipRule({ ...out, duel: { ...out.duel, log: log.slice(-200) } });
+}
+
+// Spirits that don't go back to the hand: with Spiritual Energy Settle Machine on the field, or, as it's
+// up to their player, beside Izanagi or with Mirror of Yata (the player can still return them by hand).
+function spiritStays(room, board, card) {
+  const live = (b, row) => ((room[b] || {})[row] || []).map(cardIn).filter((c) => c && c.exists && !c.set && !c.negated);
+  return ['hostBoard', 'guestBoard'].some((b) => live(b, 'st').some((c) => c.name === 'Spiritual Energy Settle Machine' || (c.name === 'Mirror of Yata' && c.equippedTo && sameCopy(c.equippedTo, card))))
+    || live(board, 'm1').some((c) => c.name === 'Izanagi');
 }
 
 // ---- negation ----

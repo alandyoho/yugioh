@@ -5,6 +5,7 @@
 // Decree or Imperial Order a card could be activated but would do nothing, so the app doesn't
 // let it be either (lockedOut).
 
+import { madeWithDjinn, CURSENCHANTER } from './ritual-grants.js';
 import { sameCopy, copyKey, isIt, hasIt } from './copies.js';
 const SLOTS = [1, 2, 3, 4, 5];
 const ST = [1, 2, 3, 4, 5, 6];
@@ -48,6 +49,7 @@ export function activeLocks(room) {
     for (const [row, slots] of [['m1', SLOTS], ['st', ST]]) {
       for (const i of slots) {
         const c = cardIn((b[row] || [])[i]);
+        if (row === 'm1' && madeWithDjinn(c, CURSENCHANTER)) found.push({ card: c, row, board, always: true, lock: { name: CURSENCHANTER, id: null, board, zone: 'm1', negates: 'monsters', synchro: true } });
         const lock = c && LOCKS[c.name];
         if (!exists(c) || c.set || !lock || lock.zone !== row) continue;
         // Negated another way (Effect Veiler, or "its effects are negated"): out.
@@ -68,7 +70,7 @@ export function activeLocks(room) {
   }
   found.sort((a, b) => (a.card.negated ? 1 : 0) - (b.card.negated ? 1 : 0));
   const active = [];
-  for (const f of found) if (!lockOn(active, f.card, f.row, f.board)) active.push(f.lock);
+  for (const f of found) if (f.always || !lockOn(active, f.card, f.row, f.board)) active.push(f.lock);
   return active;
 }
 
@@ -77,7 +79,7 @@ export function activeLocks(room) {
 export function lockOn(locks, card, row, board) {
   const kind = kindOf(card, row);
   if (!kind) return null;
-  const l = locks.find((x) => reaches(x, kind) && !sameCopy(x, card) && !(x.subs && !x.subs.includes(card.race)) && !(x.exceptTribute && card.tributeSummoned) && !(x.side === 'opponent' && (!board || x.board === board)));
+  const l = locks.find((x) => reaches(x, kind) && !sameCopy(x, card) && !(x.subs && !x.subs.includes(card.race)) && !(x.exceptTribute && card.tributeSummoned) && !(x.synchro && !/Synchro/i.test(card.type || '')) && !(x.side === 'opponent' && (!board || x.board === board)));
   return l ? l.name : null;
 }
 
