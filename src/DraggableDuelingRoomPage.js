@@ -1586,7 +1586,8 @@ class DraggableDuelingRoomPage extends Component {
                     const options = candidates({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step, self, source: card })
                     if (!options.length) throw stop(`There's nothing for "${describeStep(step)}".`)
                     // High Priestess of Prophecy: "reveal 3 "Spellbook" Spells in your hand".
-                    const many = step.reveal ? (step.pick.n || 1) : 1
+                    // Artifacts Unleashed, Morphtronic Mix-up: "target 2".
+                    const many = step.pick.n || 1
                     if (options.length < many && !step.pick.upTo) throw stop(`You need ${many} cards for "${describeStep(step)}"; you have ${options.length}.`)
                     const keys = step.pick.battled || step.pick.battling ? options.map(o => o.key) : await this.pickCards({ title: card.name, question: describeStep(step), options, n: step.pick.upTo ? step.pick.n : many, upTo: !!step.pick.upTo })
                     if (!keys) throw stop(null)
@@ -1849,7 +1850,7 @@ class DraggableDuelingRoomPage extends Component {
                     if (!chosen) {
                         const onField = !step.pick.from.includes("hand")
                         const answer = onField
-                            ? await this.askOpponentChoice({ kind: "field", n, name: card.name, options: fieldChoices(options, thisBoard, thatBoard), text: step.theirTribute ? "to Tribute" : "to send to the graveyard" })
+                            ? await this.askOpponentChoice({ kind: "field", n, name: card.name, options: fieldChoices(options, thisBoard, thatBoard), text: step.theirTribute ? "to Tribute" : step.do === "swapControl" ? "to switch control of" : step.destroy ? "to be destroyed" : "to send to the graveyard" })
                             : await this.askOpponentChoice({ kind: "discard", n, name: card.name })
                         const ids = (answer && (answer.uids || answer.ids)) || []
                         chosen = onField ? options.filter((o, i) => ((answer && answer.picks) || []).includes(i)).slice(0, n) : options.filter(o => hasIt(ids, o.card)).slice(0, n)
