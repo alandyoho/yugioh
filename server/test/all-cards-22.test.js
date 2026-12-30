@@ -16,6 +16,7 @@ const last = (c) => [{ card: c, side: 'mine', zone: 'graveyard', index: 0 }];
 
 test('Egotistical Ape: up or down by the Level of the monster sent', () => {
   const level = (e) => e.steps.find((s) => s.do === 'level');
+  assert.equal(effectsOf(card('Egotistical Ape')).length, 3);
   const [up, down, same] = effectsOf(card('Egotistical Ape'));
   const by = (e) => withCount(level(e), board(), last(card('Beast', { level: 3, exists: false })), 1, null, { theirs: board() }).by;
   assert.deepEqual([by(up), by(down), level(same)], [3, -3, undefined]);
