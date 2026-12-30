@@ -142,7 +142,7 @@ function declareName({ room, mine, username, request, random }) {
       text = `${request.name}: ${username} declared "${declared}" and excavated ${card.name}, added to their hand`;
     } else if (/send/i.test(top[1])) {
       mine.mainDeck.shift();
-      room[meBoard] = { ...b, graveyard: [...(b.graveyard || []), fromDeck(card)], deckCount: mine.mainDeck.length };
+      room[meBoard] = { ...b, graveyard: [...(b.graveyard || []), { ...fromDeck(card), ...(room.duel ? { excavated: room.duel.turn } : {}) }], deckCount: mine.mainDeck.length };
       text = `${request.name}: ${username} declared "${declared}" and excavated ${card.name}, sent to the graveyard`;
     } else text = `${request.name}: ${username} declared "${declared}" and revealed ${card.name}, returned to the top of the Deck`;
     room.duel = { ...(room.duel || {}), event: { by: username, kind: 'special', name: request.name, text } };
@@ -356,7 +356,7 @@ export function applySpecial({ room, mine, theirs, username, request, random = M
       const summoned = [];
       for (const c of excavated) {
         if (isMonster(c) && level(c) <= 4 && summon(side, c, true)) summoned.push(c.name);
-        else b.graveyard = [...(b.graveyard || []), fromDeck(c)];
+        else b.graveyard = [...(b.graveyard || []), { ...fromDeck(c), ...(room.duel ? { excavated: room.duel.turn } : {}) }];
       }
       said.push(`${side.user} shuffled in ${want} and excavated ${excavated.length}, Special Summoning ${summoned.length} face-down`);
     }
@@ -366,7 +366,7 @@ export function applySpecial({ room, mine, theirs, username, request, random = M
     const at = deck.findIndex(isSpellTrap);
     const milled = deck.splice(0, at < 0 ? deck.length : at);
     const b = room[meBoard];
-    b.graveyard = [...(b.graveyard || []), ...milled.map(fromDeck)];
+    b.graveyard = [...(b.graveyard || []), ...milled.map((c) => ({ ...fromDeck(c), ...(room.duel ? { excavated: room.duel.turn } : {}) }))];
     if (at >= 0) { const [got] = deck.splice(0, 1); b.hand = [...(b.hand || []), fromDeck(got)]; text = `${username} excavated ${milled.length + 1} cards and added ${got.name} to their hand`; }
     else text = `${username} excavated their whole Deck without finding a Spell or Trap`;
   } else if (name === 'Dekoichi the Battlechanted Locomotive') {

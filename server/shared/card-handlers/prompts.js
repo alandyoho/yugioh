@@ -21,6 +21,9 @@ export const PROMPTS = {
   'Rose Tentacles': [/^Each time this card destroys/, { trigger: 'battleKill', battledRace: 'Plant' }],
   'Steelswarm Caucastag': [/^When this card is Tribute Summoned/, { trigger: 'summoned', how: 'tribute', tributedNamed: { named: 'Steelswarm', n: 2 } }],
   'Cyclone Blade': [/^At the end of the Damage Step/, { trigger: 'equippedBattled', orDirect: true }],
+  'Vylon Delta': [/face-up Defense Position during your End Phase/, { trigger: 'phase', phase: 'end', turn: 'mine', selfDefense: true }],
+  'Scrap Beast': [/is targeted for an attack, at the end of the Battle Phase/, { ...END, turn: 'theirs', battledThisTurn: true, selfDefense: true }],
+  'Gladiator Beast Secutor': [/then at the end of any Battle Phase/, { ...END, battledThisTurn: true, ownNeeds: { summonedByNamed: 'Gladiator Beast' } }],
   Wattjustment: [/^Each time it inflicts/, { whenText: 'when the equipped monster inflicts battle damage to your opponent' }],
   'Madolche Waltz': [/^Each time a "Madolche" monster/, { whenText: 'when a "Madolche" monster you control has battled' }],
   'Coffin Seller': [/^Each time a monster is sent/, { whenText: "when a monster is sent to your opponent's Graveyard" }],
@@ -34,6 +37,6 @@ const done = new WeakMap();
 export function withPrompts(card, read) {
   const p = card && PROMPTS[card.name];
   if (!p || !read || !read.effects) return read;
-  if (!done.has(read)) done.set(read, { ...read, effects: read.effects.map((e) => (!e.trigger && !e.whenText && p[0].test(e.text || '') ? { ...e, ...p[1] } : e)) });
+  if (!done.has(read)) done.set(read, { ...read, effects: read.effects.map((e) => (!e.trigger && p[0].test(e.text || '') ? { ...e, whenText: null, ...p[1] } : e)) });
   return done.get(read);
 }

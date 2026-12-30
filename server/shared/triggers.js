@@ -565,7 +565,7 @@ export function findTriggers(before, after, { me, board }) {
     const nsDuel = phase === 'battleEnd' ? before.duel : after.duel;
     const ns = nsDuel.normalSummon && nsDuel.normalSummon.turn === nsDuel.turn ? nsDuel.normalSummon : null;
     const test = (card, where) => (e) => e.phase === phase && turnOk(e) && (e.left ? e.left.to === where : (e.from || []).includes(where))
-      && (!e.killed || hasIt(killed, card)) && (!e.battledThisTurn || hasIt(battledIds, card)) && !byServer(card, e)
+      && (!e.killed || hasIt(killed, card)) && (!e.battledThisTurn || hasIt(battledIds, card)) && (!e.selfDefense || (!!card.defensePosition && !card.set)) && !byServer(card, e)
       && (!e.left || leftFits(card, e.left, { turn: after.duel.turn, me, board }))
       && (!e.selfSpecial || card.specialSummoned)
       // Ectoplasmer, Unification, Sargasso: only when the turn player controls such a monster.
