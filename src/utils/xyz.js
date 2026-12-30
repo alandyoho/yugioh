@@ -24,6 +24,7 @@ export function materialProblem(card, requirement) {
   if (!card || !card.exists) return 'is not there';
   if (card.set) return 'is face-down (Xyz Materials must be face-up)';
   if (!/Monster/.test(card.type || '')) return 'is not a monster';
+  if (card.isToken) return "is a Token (Tokens can't be Xyz Materials)";
   if (isXyzMonster(card)) return 'is an Xyz Monster, which has a Rank, not a Level';
   const block = materialBlock(card, 'xyz', requirement);
   if (block) return block.replace(`${card.name} `, '').replace(/\.$/, '');

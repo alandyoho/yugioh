@@ -14,6 +14,7 @@ import { lockedOut } from './lockdown.js';
 import { summonEntryOf } from './negation-reader.js';
 import { matchesFilter, withoutOne } from './card-actions.js';
 import { NO_TRAPS } from './simple-rules.js';
+import { canChain } from './activation-responses.js';
 
 const SLOTS = [1, 2, 3, 4, 5];
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
@@ -127,6 +128,8 @@ export function findSummonResponses({ board, duel, pending, room }) {
       if (!payable(board, entry, card)) continue;
       out.push({ key: `st:${i}:${card.id}`, card, index: i, entry });
     } else if (SUMMON_WORDING.test(card.desc || '')) out.push({ key: `st:${i}:${card.id}`, card, index: i, entry: null });
+    // Any other Set Quick-Play Spell or Trap the app can carry out now (Super Polymerization).
+    else if (card.set && room && canChain(card, i, board, room, pending)) out.push({ key: `st:${i}:${card.id}`, card, index: i, entry: null, generic: true });
   }
   // The other player's face-up Royal Oppression.
   for (const slot of (room && pending.board && room[pending.board] && room[pending.board].st) || []) {

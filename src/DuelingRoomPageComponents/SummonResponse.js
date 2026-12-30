@@ -3,6 +3,8 @@ import { View, Text, TouchableOpacity, StyleSheet, Dimensions, ScrollView, Image
 import ScreenOverlay from "./ScreenOverlay"
 import CardPreview from "./CardPreview"
 import { describeSummonResponse } from "../../server/shared/summon-responses"
+import { chainEffects } from "../../server/shared/activation-responses"
+import { describeStep } from "../../server/shared/card-actions"
 import { colors, radius } from '../ui/theme';
 
 // A Summon waiting for the other player's answer (room.duel.pendingSummon, opened by the server
@@ -41,7 +43,7 @@ export default class SummonResponse extends Component {
                                     <View style={{ flex: 1 }}>
                                         <Text style={styles.optionName}>{option.card.name}</Text>
                                         <Text style={styles.optionWhere}>{option.zone === "m1" ? "On your field" : "Set card"}</Text>
-                                        <Text style={styles.optionText} numberOfLines={2}>{option.entry ? `Carried out for you: ${describeSummonResponse(option.entry)}.` : "Flips it face-up; you carry out its effect."}</Text>
+                                        <Text style={styles.optionText} numberOfLines={2}>{option.entry ? `Carried out for you: ${describeSummonResponse(option.entry)}.` : option.generic ? `Carried out for you: ${chainEffects(option.card).map(e => e.steps.map(st => describeStep(st)).join(", then ")).join("; or ")}.` : "Flips it face-up; you carry out its effect."}</Text>
                                     </View>
                                 </TouchableOpacity>
                             ))}
