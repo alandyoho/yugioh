@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { parseActions, withCount, applyStep, candidates, matchesFilter } from '../shared/card-actions.js';
 import { activatesFromHand, withHandCards } from '../shared/from-hand.js';
 import { findSummonResponses, paySummonResponse } from '../shared/summon-responses.js';
+import { findActivationResponses } from '../shared/activation-responses.js';
 import { findResponses, applyResponse } from '../shared/attack-responses.js';
 import { findTriggers } from '../shared/triggers.js';
 import { applyTopRules, topLockProblems } from '../shared/top-rules.js';
@@ -94,4 +95,11 @@ test('Bubble Illusion needs Bubbleman, however the card spells it', () => {
   const b = spells('Bubble Illusion', { desc: 'Activate only while "Elemental Hero Bubbleman" is face-up on your side of the field. During this turn, you can activate 1 Trap Card from your hand.' });
   const n = (m) => topLockProblems(room(board({ m }), board()), 'yugi', { kind: 'activate', card: b }).length;
   assert.deepEqual([n([card('Elemental HERO Bubbleman')]) , parseActions(b).effects[0].boardNeeds[0].filter.names], [0, ['Elemental HERO Bubbleman']]);
+});
+
+test('Condemned Maiden: also when the other player activates something', () => {
+  const q = off(spells('Mystical Space Typhoon', { race: 'Quick-Play', desc: 'Target 1 Spell/Trap on the field; destroy that target.' })), foe = spells('Swords of Revealing Light', { user: 'kaiba' });
+  const pending = { by: 'kaiba', board: 'guestBoard', kind: 'spell', zone: 'spelltraps', index: 1, id: foe.id, uid: foe.uid, name: foe.name, turn: 4 };
+  const look = (m) => { const b = board({ m, hand: [q] }), r = room(b, board({ s: [foe] }), { turn: 4, turnPlayer: 'kaiba' }); return findActivationResponses({ board: b, duel: r.duel, pending, room: r }).map((o) => [o.card.name, o.from]); };
+  assert.deepEqual([look([card('Condemned Maiden')]), look([])], [[['Mystical Space Typhoon', 'hand']], []]);
 });

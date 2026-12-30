@@ -31,6 +31,7 @@ import { chainProblem, CHAIN_SENTENCES } from './chain-links.js';
 import { vacant } from './blocked-zones.js';
 import { lockedOut } from './lockdown.js';
 import { materialsOf, detach } from './xyz.js';
+import { activatesFromHand } from './from-hand.js';
 import { currentStats } from './stats.js';
 import { countersOf, withCounters } from './counters.js';
 import { SUMMON_RESPONSES, resolveSummonResponse, responseUsed, responseUse } from './summon-responses.js';
@@ -498,9 +499,10 @@ function responsesTo({ board, duel, pending, room }) {
   // Quick-Play Spells from the hand, in your own turn, with a free Spell & Trap Zone.
   const me = room && pending.board ? (pending.board === 'hostBoard' ? room.opponent : room.host) : null;
   const freeZone = [1, 2, 3, 4, 5].some((z) => vacant((board.st || [])[z]));
-  if (me && duel && duel.turnPlayer === me && freeZone) {
+  // (Condemned Maiden: once per Duel, in the other player's turn.)
+  if (me && duel && freeZone) {
     (board.hand || []).forEach((card, i) => {
-      if (!card || card.race !== 'Quick-Play' || activationEntryOf(card, ACTIVATION_RESPONSES) || !canChain(card, null, board, room, pending) || chainProblem(card, pending)) return;
+      if (!card || (duel.turnPlayer !== me && !activatesFromHand(card, board, duel, me)) || card.race !== 'Quick-Play' || activationEntryOf(card, ACTIVATION_RESPONSES) || !canChain(card, null, board, room, pending) || chainProblem(card, pending)) return;
       if (room && lockedOut(room, card)) return;
       out.push({ key: `hand:${i}:${card.id}`, card, index: i, from: 'hand', entry: null, generic: true });
     });
