@@ -357,6 +357,8 @@ const OTHERS = [
   [/^a face-up (.*?)monster you control leaves the field$/i, (m, x) => { const f = filterOf(m[1]); const l = f && x.f.left.find((y) => lostMonster(y) && y.side === 'mine' && !y.field.c.set && fits({ ...y.field.c }, f)); return l ? goneAbout(l) : null; }],
   [/^a face-up (.*?)monster you control (?:is|was) (?:banished|removed from play)$/i, (m, x) => { const f = filterOf(m[1]); const l = f && x.f.left.find((y) => lostMonster(y) && y.zone === 'banished' && y.field.s === 'mine' && !y.field.c.set && fits(y.card, f)); return l ? goneAbout(l) : null; }],
   [/^exactly 1 monster you control is destroyed and sent to the (?:GY|Graveyard) by an opponent's card effect$/i, (m, x) => { const l = x.f.left.filter((y) => lostMonster(y) && y.destroyed && y.field.s === 'mine' && y.zone === 'graveyard'); return l.length === 1 && l[0].byOpponent && !l[0].battle ? goneAbout(l[0]) : null; }],
+  // Paralyzing Chain.
+  [/^a card is sent from your opponent's Deck to the (?:GY|Graveyard) by a card effect$/i, (m, x) => (x.f.left.some((y) => y.side === 'theirs' && y.zone === 'graveyard' && y.fromDeck) ? true : null)],
   [/^a card is sent from your Deck to the (?:GY|Graveyard) by a card effect$/i, (m, x) => { const l = x.f.left.find((y) => y.side === 'mine' && y.zone === 'graveyard' && y.fromDeck); return l ? goneAbout(l) : null; }],
   [/^a monster\(s\) is Set on your opponent's field$/i, (m, x) => (x.f.summons.some((y) => y.side === 'theirs' && y.how === 'set') ? true : null)],
   [/^a card is sent from the Deck or the field to your (?:GY|Graveyard)$/i, (m, x) => { const l = x.f.left.find((y) => y.side === 'mine' && y.zone === 'graveyard' && (y.field || y.fromDeck)); return l ? goneAbout(l) : null; }],
@@ -405,6 +407,8 @@ const OTHERS = [
   }],
   [/^the battle position of a face-up (.*?)monster you control is changed$/i, (m, x) => { const f = filterOf(m[1]); const t = f && x.f.turned.find((y) => y.side === 'mine' && fits(y.card, f)); return t ? about(t) : null; }],
   // Chain Whirlwind: any card on the field, by an effect.
+  // Shiba-Warrior Taro.
+  [/^a card on the field is destroyed by battle or by a card effect$/i, (m, x) => (x.f.left.some((l) => l.field && l.destroyed && !sameCopy(l.card, x.card)) ? true : null)],
   [/^a card on the field is destroyed by a card effect$/i, (m, x) => (x.f.left.some((l) => l.field && l.destroyed && !l.battle && !sameCopy(l.card, x.card)) ? true : null)],
   [/^the equipped monster's battle position is changed$/i, (m, x) => { const to = x.card.equippedTo; const flips = to && [...x.f.turned, ...x.f.summons.filter((y) => y.how === 'flip')].find((y) => sameCopy(y.card, to)); return flips ? true : null; }],
   [/^an? (LIGHT or DARK) monster is Special Summoned in Attack Position$/i, (m, x) => { const s = x.f.summons.find((y) => y.how === 'special' && !y.card.set && !y.card.defensePosition && m[1].split(' or ').includes(y.card.attribute)); return s ? about(s) : null; }],

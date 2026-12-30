@@ -44,7 +44,7 @@ export default {
   'Six Strike - Thunder Blast': some(['● Target 1 monster your opponent controls; destroy that target', '● Target 1 card your opponent controls; return that target'], [
     strike('Target 1 monster your opponent controls; destroy that target.', [destroy(pick('monsters', 'theirs', M, { target: true }))]),
     strike('Target 1 card your opponent controls; return that target to the hand.', [move(pick(FIELD, 'theirs', CARD, { target: true }), 'hand')])]),
-  'Morphtronic Clocken': some('While in Defense Position: Once per turn, you can place 1 Morph Counter', [
+  'Morphtronic Clocken': some(['While in Defense Position: Once per turn, you can place 1 Morph Counter', 'You can Tribute this card to inflict 1000 damage'], [
     effect('While in Defense Position: Once per turn, you can place 1 Morph Counter on this card.', [{ do: 'counter', n: 1 }], { ...once(), ...MAIN, ownNeeds: { faceUpDefense: true } }),
     effect('While in Defense Position: You can Tribute this card to inflict 1000 damage to your opponent for each Morph Counter on it.', [
       move(SELF, GY, { cost: true, tribute: true }), lp('opponent', 0, { countersLeft: -1000, say: 'Inflict 1000 damage for each Morph Counter it had' })], { ...MAIN, ownNeeds: { faceUpDefense: true } })]),

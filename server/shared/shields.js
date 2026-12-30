@@ -48,6 +48,9 @@ const SELF = {
   'Abyssal Kingshark': (c, x) => effect(x) && !x.targeted && times(1)(c, x),
   'Reborn Zombie': (c, x) => battle(x) && !c.defensePosition && !((x.own && x.own.hand) || []).filter(Boolean).length,
   'Worm Xex': (c, x) => battle(x) && upOf(x.own).some((y) => y.name === 'Worm Yagan'),
+  'Turbo Rocket': (c, x) => battle(x) && !!x.attacking,
+  'Driven Daredevil': (c, x) => battle(x) && !x.attacking && atkOf(x.foe) > atkOf(c),
+  'Jurrac Brachis': (c, x) => battle(x) && [x.own, x.other].some((b) => upOf(b).some((y) => isMonster(y) && !sameCopy(y, c) && has(y, 'Jurrac'))),
   'Gaia Drake, the Universal Force': (c, x) => effect(x) && isMonster(x.by),
   'Number C73: Abyss Supra Splash': (c, x) => effect(x) && !c.negated && (c.xyzMaterials || []).some((m) => m && m.name === 'Number 73: Abyss Splash'),
   'Asmo Token': (c, x) => effect(x),
@@ -83,12 +86,20 @@ const AURA = {
   'Mecha Phantom Beast Concoruda': (c) => isToken(c),
   'Morphtronic Boarden': (c, x, s) => battle(x) && !!s.defensePosition && s !== c && !sameCopy(s, c) && has(c, 'Morphtronic'),
   Wattkiwi: (c, x) => battle(x) && !!x.attacking && has(c, 'Watt'),
+  'Bujingi Warg': (c, x, s) => effect(x) && !!s.defensePosition && isMonster(c) && !sameCopy(s, c) && has(c, 'Bujin'),
+  'Energy Bravery': (c, x) => effect(x) && !!(c.geminiActive || c.geminiBy),
+  'Armed Protector Dragon': (c, x) => effect(x) && /Spell/.test(c.type || '') && c.race === 'Equip',
+  'Mecha Phantom Beast Turtletracer': (c, x) => battle(x) && isToken(c) && has(c, 'Mecha Phantom Beast') && first(x, (y) => isToken(y) && has(y, 'Mecha Phantom Beast')),
 };
 // On cards of either field.
 const EVERYWHERE = {
   'Number Wall': (c, x) => isMonster(c) && has(c, 'Number') && (effect(x) || !(x.foe && !x.foe.set && has(x.foe, 'Number'))),
 };
 // On the monster battling the one this card is equipped to (Thorn of Malice: "cannot be destroyed by that battle").
+// On the monsters of the other player's field.
+const FOES = {
+  'Serpent Suppression': (c, x) => battle(x) && !c.defensePosition && atkOf(c) === 0 && has(x.foe, 'Reptilianne'),
+};
 const FOE_OF_HOST = { 'Thorn of Malice': (c, x) => battle(x) };
 const ruleOf = (table, name) => (Object.prototype.hasOwnProperty.call(table, name) ? table[name] : null);
 export function shieldFor(card, x) {
@@ -109,7 +120,8 @@ export function shieldFor(card, x) {
       const host = !card.set && s.equippedTo && sameCopy(s.equippedTo, card) && ruleOf(HOST, s.name);
       const aura = mine && (!card.set || s.name === 'White Dragon Ninja') && ruleOf(AURA, s.name);
       const wide = !card.set && ruleOf(EVERYWHERE, s.name);
-      const got = (host && said(host(card, x, s), s.name)) || (aura && said(aura(card, x, s), s.name)) || (wide && said(wide(card, x), s.name));
+      const across = !mine && !card.set && ruleOf(FOES, s.name);
+      const got = (across && said(across(card, x), s.name)) || (host && said(host(card, x, s), s.name)) || (aura && said(aura(card, x, s), s.name)) || (wide && said(wide(card, x), s.name));
       if (got) return got;
       const foes = !mine && x.foe && !card.set && s.equippedTo && sameCopy(s.equippedTo, x.foe) && ruleOf(FOE_OF_HOST, s.name);
       if (foes && foes(card, x)) return { by: s.name, once: false };
@@ -132,10 +144,15 @@ export const safeZoneOn = (card, boards) => (card ? boards.flatMap(upOf).find((s
 const weakest = (list) => [...list].sort((a, b) => atkOf(a.c || a) - atkOf(b.c || b))[0] || null;
 const inPile = (b, pile, test) => weakest(((b && b[pile]) || []).filter((c) => c && test(c)));
 const others = (b, at, test) => weakest(rowOf(b, 'm1').map((c, index) => ({ c, index })).filter(({ c, index }) => index !== at.index && here(c) && test(c)));
+// A monster in its controller's graveyard is banished.
+const fromGrave = (b, name, test) => { const c = inPile(b, 'graveyard', (y) => isMonster(y) && test(y)); return c && { ops: [{ op: 'pile', board: name, pile: 'graveyard', id: c.id, uid: c.uid, to: 'banishedZone' }], what: `${c.name} was banished from the graveyard` }; };
 const OWN = {
   "Gravekeeper's Visionary": { cost: ({ b, name }) => { const c = inPile(b, 'hand', (y) => isMonster(y) && has(y, "Gravekeeper's")); return c && { ops: [{ op: 'pile', board: name, pile: 'hand', id: c.id, to: 'graveyard' }], what: `${c.name} was discarded` }; } },
   'Lady of D.': { cost: ({ b, name }) => { const c = inPile(b, 'hand', (y) => isMonster(y) && y.race === 'Dragon'); return c && { ops: [{ op: 'pile', board: name, pile: 'hand', id: c.id, to: 'graveyard' }], what: `${c.name} was sent from the hand to the graveyard` }; } },
   'Life Stream Dragon': { cost: ({ b, name }) => { const c = inPile(b, 'graveyard', (y) => /Spell/.test(y.type || '') && y.race === 'Equip'); return c && { ops: [{ op: 'pile', board: name, pile: 'graveyard', id: c.id, to: 'banishedZone' }], what: `${c.name} was banished from the graveyard` }; } },
+  'Laval the Greater': { cause: 'effect', cost: ({ b, name }) => fromGrave(b, name, (y) => has(y, 'Laval')) },
+  'Genex Gaia': { cost: ({ b, name, at }) => { const o = others(b, at, (y) => !y.set && y.name === 'Genex Controller'); return o && { ops: [{ op: 'field', board: name, row: 'm1', index: o.index, id: o.c.id, destroyed: true }], what: `${o.c.name} was destroyed` }; } },
+  'Metal Shooter': { cause: 'effect', cost: ({ name, card, at }) => (Number(card.counters) > 0 ? { ops: [{ op: 'mark', board: name, index: at.index, id: card.id, set: { counters: Number(card.counters) - 1 } }], what: '1 counter was removed from it' } : null) },
   'Realm of Light': { cause: 'effect', cost: ({ name, card, at }) => (countersOf(card, 'Shine') >= 2 ? { ops: [{ op: 'mark', board: name, row: 'st', index: at.index, id: card.id, set: { counters: Number(card.counters) - 2 } }], what: '2 Shine Counters were removed from it' } : null) },
   'Archfiend Giant': { cause: 'effect', cost: ({ b, name, card, at }) => ((Number(b.lifePoints) || 0) > 500 && !card.giantUsed ? { ops: [{ op: 'lp', board: name, amount: -500 }, { op: 'mark', board: name, index: at.index, id: card.id, set: { giantUsed: true } }], what: '500 LP was paid' } : null) },
   'Hieratic Dragon of Asar': { cost: ({ b, name, at }) => { const o = others(b, at, (y) => !y.set && has(y, 'Hieratic')); return o && { ops: [{ op: 'field', board: name, row: 'm1', index: o.index, id: o.c.id }], what: `${o.c.name} was Tributed` }; } },
@@ -152,6 +169,8 @@ const hostGuard = () => ({ fits: (c, s) => !!s.equippedTo && sameCopy(s.equipped
   cost: ({ s, name, row, index }) => ({ ops: [{ op: 'field', board: name, row, index, id: s.id, destroyed: true }], what: `${s.name} was destroyed` }) });
 const only = (count) => count == null || count === 1;
 const GUARDS = {
+  "Koa'ki Meiru Ghoulungulate": { own: true, fits: (c) => has(c, "Koa'ki Meiru"), cost: ({ b, name }) => fromGrave(b, name, (y) => has(y, "Koa'ki Meiru")) },
+  'Desert Protector': { own: true, fits: (c, s) => !sameCopy(c, s) && c.race === 'Insect', cost: ({ s, name, row, index }) => ({ ops: [{ op: 'field', board: name, row, index, id: s.id, uid: s.uid, destroyed: true }], what: `${s.name} was destroyed` }) },
   'Vylon Tetra': hostGuard(),
   'Lightsworn Sanctuary': { own: true, cause: 'effect', anyZone: true, fits: (c, s) => has(c, 'Lightsworn') && countersOf(s, 'Shine') >= 2, cost: ({ s, name, row, index }) => ({ ops: [{ op: 'mark', board: name, row, index, id: s.id, set: { counters: Number(s.counters) - 2 } }], what: `2 Shine Counters were removed from ${s.name}` }) },
   'Maestroke the Symphony Djinn': { own: true, fits: (c) => isXyz(c) && has(c, 'Djinn') && (c.xyzMaterials || []).length > 0, cost: ({ card, at }) => ({ ops: [{ op: 'detach', board: at.board, index: at.index, id: card.id }], what: `${card.name} detached ${card.xyzMaterials[0].name}` }) },
@@ -233,6 +252,19 @@ export function applyClearWater(next) {
 
 // ---- the coverage report ----
 const COVERS = {
+  'Turbo Rocket': [/^While attacking, this card cannot be destroyed by battle/i],
+  'Driven Daredevil': [/^This card cannot be destroyed by battle when attacked by a monster with higher ATK/i],
+  'Jurrac Brachis': [/^While another face-up "Jurrac" monster is on the field/i],
+  'Bujingi Warg': [/^While this card is in face-up Defense Position, other "Bujin" monsters/i],
+  'Energy Bravery': [/^Gemini Monsters you control that are being treated as Effect Monsters/i],
+  'Armed Protector Dragon': [/^Face-up Equip Cards you control cannot be destroyed/i],
+  'Mecha Phantom Beast Turtletracer': [/^Each turn, the first "Mecha Phantom Beast Token"/i],
+  'Serpent Suppression': [/^Face-up Attack Position monsters with 0 ATK your opponent controls/i],
+  'Laval the Greater': [/^If this card would be destroyed by a card effect, you can banish/i],
+  'Genex Gaia': [/^If this card would be destroyed, you can destroy 1 "Genex Controller"/i],
+  'Metal Shooter': [/^If this card would be destroyed by a card effect, remove 1/i],
+  "Koa'ki Meiru Ghoulungulate": [/^If a "Koa'ki Meiru" monster you control would be destroyed/i],
+  'Desert Protector': [/^If an Insect-Type monster you control would be destroyed/i],
   'Realm of Light': [/^If this card would be destroyed by a card effect, remove 2 Shine Counters from this card instead/i],
   'Lightsworn Sanctuary': [/^If a "Lightsworn" card(?:\(s\))? you control would be destroyed by a card effect, you can remove 2 Shine Counters/i],
   'Vylon Tetra': [/^If the equipped monster would be destroyed, you can destroy this Equip Card instead/i],

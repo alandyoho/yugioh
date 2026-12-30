@@ -60,6 +60,7 @@ const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'L
 // The sentences each of these cards' rules stand for.
 const COVERS = {
   'Dark Snake Syndrome': [/^During each of your Standby Phases: Inflict damage to both players/i, /^This damage begins at 200/i],
+  'Chain Thrasher': [/^This card can attack 1 additional time during the same Battle Phase for each/i],
   'ZW - Asura Strike': [/^While this card is equipped to a monster, that monster can attack all monsters your opponent controls once each/i],
   'Tri-Edge Levia': [/^Banish any monster destroyed by battle with this card/i, /^These changes last until the end of this turn/i],
   'Des Wombat': [/^Any damage to you from a card effect becomes 0/i],
@@ -784,6 +785,8 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
     // ZW - Asura Strike: the monster it's equipped to can attack each of the opponent's monsters once.
     if (x.row === 'm1') { const sweeps = equipsOn(x).some((e) => !(e.c || e).negated && (e.c || e).name === 'ZW - Asura Strike'); if (sweeps !== !!x.c.sweeps) { const { sweeps: _, ...rest } = x.c; out = setSlot(out, x.board, 'm1', x.index, sweeps ? { ...rest, sweeps: true } : rest); continue; } }
     if (x.c.name === 'Armed Samurai - Ben Kei' && equipsOn(x).length !== (Number(x.c.equipCount) || 0)) out = setSlot(out, x.board, 'm1', x.index, { ...x.c, equipCount: equipsOn(x).length });
+    // Chain Thrasher: 1 more attack for each "Chain Thrasher" in its controller's graveyard (attacksAllowed).
+    if (x.c.name === 'Chain Thrasher') { const n = (out[x.board].graveyard || []).filter((c) => c && c.name === 'Chain Thrasher').length; if (n !== (Number(x.c.moreAttacks) || 0)) out = setSlot(out, x.board, 'm1', x.index, { ...x.c, moreAttacks: n }); }
     if (x.c.name === 'Silent Magician LV4' && Number(x.c.counters) >= 5 && !x.c.fifthCounter) out = setSlot(out, x.board, 'm1', x.index, { ...x.c, fifthCounter: turn });
   }
   // Graverobber: the Spell taken is used (2000 damage), or goes back at the end of the turn.

@@ -62,7 +62,7 @@ export const STEPS = {
   lasting: { text: 'string' },
   later: {
     at: 'string', whose: 'string', nth: 'number', self: 'boolean', thisTurn: 'boolean', doubleAtk: 'boolean',
-    damage: 'number', withSelf: 'boolean', gainPerMaterial: 'number',
+    damage: 'number', withSelf: 'boolean', gainPerMaterial: 'number', counted: 'boolean',
   },
   level: {
     set: 'number', levelOfLast: 'boolean', of: 'object', ofWords: 'string', by: 'number',
