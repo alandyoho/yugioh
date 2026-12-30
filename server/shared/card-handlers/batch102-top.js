@@ -24,7 +24,7 @@ export default {
       summon(pick(GY, 'mine', { ...M, race: 'Beast', sub: 'Tuner', leftNow: true }))], { from: [GY], whenText: 'if this card is sent to the Graveyard for a Synchro Summon' })]),
   'Cyber Network': some(['When this card is sent from the field to the GY', 'Monsters that were Special Summoned by this effect'], [
     effect('When this card is sent from the field to the Graveyard: Special Summon as many of your banished LIGHT Machine monsters as possible, and if you do, destroy all Spells and Traps you control. The Summoned monsters cannot activate their effects.', [
-      summon(all('banished', 'mine', LIGHT_MACHINE), null, { negateSummoned: true }), destroy(all('spelltraps', 'mine', CARD), { ifDone: true })], leaves)]),
+      summon(all('banished', 'mine', LIGHT_MACHINE), null, { negateSummoned: true }), destroy(all('spelltraps', 'mine', CARD), { ifDone: true, say: 'Destroy all Spells and Traps you control' })], leaves)]),
   'Guardian Tryce': some('When this card is destroyed and sent', [
     effect('When this card is destroyed and sent to the Graveyard: Special Summon the monster from the Graveyard that was used for its Tribute Summon.', [
       summon(pick(GY, 'mine', M, { usedForSelf: true }))], { from: [GY], whenText: 'when this card is destroyed and sent to the Graveyard' })]),
