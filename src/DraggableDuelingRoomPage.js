@@ -17,7 +17,7 @@ import BattleDialog from "./DuelingRoomPageComponents/BattleDialog"
 import AttackResponse from "./DuelingRoomPageComponents/AttackResponse"
 import SummonResponse from "./DuelingRoomPageComponents/SummonResponse"
 import ActivationResponse from "./DuelingRoomPageComponents/ActivationResponse"
-import { findActivationResponses, payResponse, linkFor, activationKind, summonsByEffect, unanswerable, monstersOnlyAnswer, BECAME, discardFits, chainEffects, chainCosts, chainPayable, withoutCosts, paidCard, tributeOptions, banishOptions } from "../server/shared/activation-responses"
+import { findActivationResponses, payResponse, linkFor, activationKind, summonsByEffect, unanswerable, sealedBy, monstersOnlyAnswer, BECAME, discardFits, chainEffects, chainCosts, chainPayable, withoutCosts, paidCard, tributeOptions, banishOptions } from "../server/shared/activation-responses"
 import BlockedZone from "./DuelingRoomPageComponents/BlockedZone"
 import { vacant, blockable, zoneWords, neighbours } from "../server/shared/blocked-zones.js"
 import { mustAttack } from "../server/shared/forced-attacks.js"
@@ -34,7 +34,7 @@ import { simpleLockProblems, handLimit } from "../server/shared/simple-rules"
 import { handTrapProblem, handTrapLock, handTrapOffer, maxxDraws } from "../server/shared/hand-traps"
 import { swapProblem, swappable, choiceFor } from "../server/shared/creature-swap"
 import { INFERNO, isInferno, infernoProblem, faceUpMonsters, momentMonster } from "../server/shared/inferno"
-import { SPECIAL_CARDS, namedMaterials, VIRUS_TRIBUTE, virusTributes, skipsDraw, extraNormalSummon, extraTimes, FUTURE_FUSION, skipNextDraw } from "../server/shared/special-flips"
+import { canConscript, SPECIAL_CARDS, namedMaterials, VIRUS_TRIBUTE, virusTributes, skipsDraw, extraNormalSummon, extraTimes, FUTURE_FUSION, skipNextDraw } from "../server/shared/special-flips"
 import { fieldRuleProblems } from "../server/shared/field-rules"
 import { djinnsIn, ritualWith } from "../server/shared/ritual-grants"
 import { redirectWrite, fieldChoices, findResponses, applyResponse, applyModifiers, aimsAtAttacker, aimOf, battleModWrite } from "../server/shared/attack-responses"
@@ -852,7 +852,7 @@ class DraggableDuelingRoomPage extends Component {
                         if (!names.length) throw stop("Your Deck is empty.")
                         declaredName = await this.askName({ title: card.name, question: "Declare a card name. If the top card of your Deck has it, you add it to your hand.", names })
                     } else {
-                        declaredName = await this.askName({ title: card.name, question: `Declare a card name. If ${them} has it in their hand, they discard every copy${step.otherwise === "nothing" ? "" : "; if not, you discard 1 card at random"}.`, search: this.searchNames })
+                        declaredName = await this.askName({ title: card.name, question: step.otherwise === "banish" ? `Declare a card name. If ${them} has it in their hand, 1 copy is banished; if not, 1 random card of yours is.` : `Declare a card name. If ${them} has it in their hand, they discard every copy${step.otherwise === "nothing" ? "" : "; if not, you discard 1 card at random"}.`, search: this.searchNames })
                     }
                     if (!declaredName) throw stop("No card name was declared.")
                     const seen = (b) => JSON.stringify([(b.hand || []).length, (b.graveyard || []).length, b.deckCount])
@@ -1062,6 +1062,39 @@ class DraggableDuelingRoomPage extends Component {
                     continue
                 }
                 // Dark Tinker: "look at the top card of your Deck, then return it to the top or the bottom".
+                // Chick the Yellow, Peeking Goblin, Conscription: the other player's Deck, by the server (special-effects.js THEIR_TOP).
+                if (step.do === "theirTop") {
+                    const ask = extra => this.deckOp("special", { name: card.name, id: card.id, uid: card.uid, theirTop: true, ...extra })
+                    let extra
+                    if (step.mode === "name") {
+                        const declared = await this.askName({ title: card.name, question: `Declare a monster's name. If ${them} has it in their Deck, 1 copy goes to their hand.`, search: this.searchNames })
+                        if (!declared) throw stop("No card name was declared.")
+                        extra = { declared }
+                    } else {
+                        const { top = [] } = (await ask({})) || {}
+                        if (!top.length) throw stop(`${them}'s Deck is empty.`)
+                        const names = top.map(c => c.name), said = names.join(", ")
+                        if (step.mode === "ends") extra = { put: (await this.askChoice(card.name, `The top card of ${them}'s Deck is ${said}. Put it back where?`, ["On the top", "On the bottom"])) === 1 ? "bottom" : "top" }
+                        if (step.mode === "look") { await this.askChoice(card.name, `The top of ${them}'s Deck, in order: ${said}.`, ["Done"]); extra = { put: "same" } }
+                        if (step.mode === "conscript") extra = { put: canConscript(top[0]) && (await this.askPosition(top[0].name)) === "defense" ? "defense" : "attack" }
+                        if (step.mode === "banish") extra = { put: copyKey(top[(await this.askChoice(card.name, "Banish which card? The others are shuffled into the Deck.", names)) || 0]) }
+                        if (step.mode === "order") {
+                            const left = [...top], order = []
+                            for (const question of ["Which card goes to the bottom of the Deck?", "Which card goes on top?"]) {
+                                if (left.length < 2 && order.length) break
+                                order.push(left.splice((await this.askChoice(card.name, question, left.map(c => c.name))) || 0, 1)[0])
+                            }
+                            extra = { put: [...order, ...left].map(copyKey) }
+                        }
+                    }
+                    const before = [mine, theirs].map(b => JSON.stringify([b.hand, b.graveyard, b.banishedZone, b.m1, b.deckCount])).join("|")
+                    await ask(extra)
+                    if (["name", "conscript", "banish"].includes(step.mode)) await this.waitForRoom(st => [st[st.thisBoard], st[st.thatBoard]].map(b => JSON.stringify([b.hand, b.graveyard, b.banishedZone, b.m1, b.deckCount])).join("|") !== before, 2500)
+                    mine = this.state[this.state.thisBoard]
+                    theirs = this.state[this.state.thatBoard]
+                    done.push(describeStep(step))
+                    continue
+                }
                 if (step.do === "lookTop") {
                     const seen = await this.deckOp("get", { order: "draw" })
                     const top = ((seen && seen.drawOrder) || [])[0]
@@ -1871,7 +1904,7 @@ class DraggableDuelingRoomPage extends Component {
                     }
                 }
                 const position = step.defenseOrSet ? ((await this.askChoice(picks.map(p => p.card.name).join(", "), "Special Summon it in:", ["Face-Up Defense Position", "Face-Down Defense Position"])) === 1 ? "set" : "defense") : step.attackOrSet ? ((await this.askChoice(picks.map(p => p.card.name).join(", "), "Special Summon it in:", ["Face-Up Attack Position", "Face-Down Defense Position"])) === 1 ? "set" : "attack") : step.to === "field" && !step.position && step.do === "move" ? await this.askPosition(picks.map(p => p.card.name).join(", ")) : null
-                const r = applyStep({ mine, theirs, step, picks, me, opponent: them, position, turn: this.state.duel && this.state.duel.turn, self: summonedSelf || self, boardNames: { mine: this.state.thisBoard, theirs: this.state.thatBoard } })
+                const r = applyStep({ mine, theirs, step, picks, me, opponent: them, position, turn: this.state.duel && this.state.duel.turn, self: summonedSelf || self, phase: this.state.duel && this.state.duel.phase, boardNames: { mine: this.state.thisBoard, theirs: this.state.thatBoard } })
                 if (r.blocked) Alert.alert(card.name, r.blocked)
                 if (step.tribute) tributed.push(...picks.map(p => p.card).filter(c => c.user === me || !c.user))
                 // "It cannot attack this turn", "cannot attack directly": mark the monsters this step summoned.
@@ -2922,7 +2955,7 @@ class DraggableDuelingRoomPage extends Component {
     }
     askActivation = async (card, self, target, monstersOnly = false, summons = null) => {
         const { duel, thisBoard, opponent } = this.state
-        if (!duel || duel.result || !opponent || unanswerable(card)) return { negated: false }
+        if (!duel || duel.result || !opponent || unanswerable(card) || sealedBy(card, [this.state[thisBoard], this.state[this.state.thatBoard]])) return { negated: false }
         const at = Date.now()
         const pending = { by: this.props.user.username, board: thisBoard, kind: activationKind(card), ...(/Spell/.test(card.type || "") && card.race === "Normal" ? { normal: true } : {}), name: card.name, id: card.id, zone: self ? self.zone : null, index: self ? self.index : null, at, turn: duel.turn, ...(target ? { target } : {}), ...(monstersOnly ? { monstersOnly: true } : {}), ...(summons == null ? {} : { summons }) }
         try { await this.updateDuel({ "duel.pendingActivation": pending, "duel.activationAnswer": null }) } catch (e) { return { negated: false } }

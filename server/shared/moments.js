@@ -167,6 +167,9 @@ function leaveSpec(t) {
   // Core Blaster, Telekinetic Charging Cell: the monster goes, and this card with it.
   const withIt = s.match(/^ the equipped monster is (?:destroyed|removed from the field) and this card is sent to (?:the|your) (?:GY|Graveyard) $/i);
   if (withIt) { const out = { withHost: /destroyed/i.test(s) ? 'destroyed' : 'gone', fromField: true, zone: 'graveyard' }; LEAVE.set(t, out); return out; }
+  // Orb of Yasaka, Sword of Kusanagi, Spirit Burner (hand); Battle Halberd (Deck); Sword of Dark Rites (Tributed).
+  const away = s.match(/^ the equipped monster(?: you control)? is (?:(Tributed)|returned (?:from the field |from your side of the field )?to the (hand|Deck)) and this card is sent to (?:the|your) (?:GY|Graveyard) $/i);
+  if (away) { const out = { withHost: away[1] ? 'tributed' : away[2].toLowerCase(), hostMine: !/from the field to/i.test(s), fromField: true, zone: 'graveyard' }; LEAVE.set(t, out); return out; }
   const spec = {};
   const take = (re, set) => { const m = s.match(re); if (!m) return false; s = s.replace(re, ' '); if (set) set(m); return true; };
   const head = take(/^ this (Tribute Summoned |Set |face-down |face-up )?card(?: (?:in (?:your|its owner's) possession|you control|on the field))* /i, (m) => { const w = (m[1] || '').trim().toLowerCase(); if (w === 'set' || w === 'face-down') spec.set = true; if (w === 'face-up') spec.faceUp = true; if (w === 'tribute summoned') spec.tributeSummoned = true; });
@@ -222,6 +225,19 @@ function leaveSpec(t) {
   LEAVE.set(t, out);
   return out;
 }
+// How the monster this Equip Card was on left: back to a hand, into a Deck (in no pile now), or Tributed (for
+// a Summon, or as the cost of an effect).
+function hostWent(spec, x, to) {
+  const side = ['mine', 'theirs'].find((s) => { const c = on(((x.f.was[s] || {}).m1 || [])[to.index]); return c && sameCopy(c, to); });
+  if (!side || (spec.hostMine && side !== 'mine')) return false;
+  const host = on(x.f.was[side].m1[to.index]);
+  const rows = x.f.left.concat(x.f.added).filter((y) => lostMonster(y) && sameCopy(y.field.c, to));
+  if (spec.withHost === 'hand') return rows.some((y) => y.zone === 'hand');
+  const still = ['mine', 'theirs'].some((s) => fieldCards(x.f.now[s]).some((y) => sameCopy(y.c, to) || (y.c.xyzMaterials || []).some((m) => sameCopy(m, to))));
+  if (spec.withHost === 'deck') return !rows.length && !still && !host.isToken;
+  const mt = x.f.duel.missedTiming;
+  return !still && (['mine', 'theirs'].some((s) => fieldCards(x.f.now[s]).some((y) => (y.c.tributes || []).some((t) => t && sameCopy(t, to)))) || !!(mt && mt.source && hasIt(mt.uids || mt.ids, host)));
+}
 function leftBy(spec, x) {
   // Where it went: your graveyard, banished cards or hand.
   const l = x.f.left.find((y) => y.side === 'mine' && y.zone === x.zone && y.index === x.index && sameCopy(y.card, x.card));
@@ -245,7 +261,10 @@ function leftBy(spec, x) {
   if (spec.attacking && !l.attacking) return null;
   if (spec.foeRace && !(l.foe && l.foe.race === spec.foeRace)) return null;
   if (spec.equipped && !(old && old.equippedTo)) return null;
-  if (spec.withHost) { const to = old && old.equippedTo; const host = to && x.f.left.find((y) => lostMonster(y) && sameCopy(y.field.c, to) && y.field.index === to.index); if (!host || (spec.withHost !== 'gone' && !host.destroyed)) return null; }
+  if (['hand', 'deck', 'tributed'].includes(spec.withHost)) {
+    const to = old && old.equippedTo;
+    if (!to || !hostWent(spec, x, to)) return null;
+  } else if (spec.withHost) { const to = old && old.equippedTo; const host = to && x.f.left.find((y) => lostMonster(y) && sameCopy(y.field.c, to) && y.field.index === to.index); if (!host || (spec.withHost !== 'gone' && !host.destroyed)) return null; }
   if (spec.flipped && !(old && old.flippedTurn != null)) return null;
   if (spec.hadCounter && !(old && Number(old.counters) > 0)) return null;
   if (spec.hadMaterial && !(old && (old.xyzMaterials || []).length)) return null;

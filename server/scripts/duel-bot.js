@@ -20,7 +20,7 @@ import { describeStep, leavesAfterUse, usedAlready, useEntry, triggeredEffects, 
 import { findTriggers } from '../shared/triggers.js';
 import { boardNeedsProblem, timingProblem, attackStepProblem, turnNeedsProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, banishCostProblem } from '../shared/card-actions.js';
 import { findSummonResponses, paySummonResponse, summonLink, summonTributeOptions, summonDiscardOptions } from '../shared/summon-responses.js';
-import { findActivationResponses, payResponse, linkFor, activationKind, unanswerable, discardFits, tributeOptions } from '../shared/activation-responses.js';
+import { findActivationResponses, payResponse, linkFor, activationKind, unanswerable, sealedBy, discardFits, tributeOptions } from '../shared/activation-responses.js';
 import { lockedOut } from '../shared/lockdown.js';
 import { takesControlWhenEquipped } from '../shared/control-equips.js';
 import { attackCosts, attackCostProblem, attackCostWords, attackCostTotal, lastingExtraNormal } from '../shared/lasting-rules.js';
@@ -180,7 +180,7 @@ async function waitOnSummon() {
 async function negatedByYou(card, self, target) {
   const duel = latest.duel;
   lastAnswer = null;
-  if (!duel || duel.result || unanswerable(card)) return false;
+  if (!duel || duel.result || unanswerable(card) || sealedBy(card, [latest.guestBoard, latest.hostBoard])) return false;
   const at = Date.now();
   const zone = self && self.zone;
   await api.update('rooms', HOST, { 'duel.pendingActivation': { by: BOT, board: 'guestBoard', kind: activationKind(card), ...(/Spell/.test(card.type || '') && card.race === 'Normal' ? { normal: true } : {}), name: card.name, id: card.id, zone, index: self ? self.index : null, at, turn: duel.turn, ...(target ? { target } : {}) }, 'duel.activationAnswer': null });

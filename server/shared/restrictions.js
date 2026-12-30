@@ -574,7 +574,7 @@ export function equipSavesFromBattle(monster, boards) {
 
 // Big Bang Shot, Fairy Meteor Crush, Thorn of Malice: "If the equipped monster attacks a Defense
 // Position monster, inflict piercing battle damage to your opponent." The face-up equip, or null.
-export const EQUIP_PIERCING = /When the equipped "Gradius" attacks with an ATK that is higher than the DEF of a Defense Position monster, inflict the difference|(?:^|\.\s+)If (?:the equipped monster|a monster equipped with this card|it) attacks a Defense Position monster, inflict piercing (?:battle )?damage(?: to your opponent)?\b/i;
+export const EQUIP_PIERCING = /During battle, when it attacks a Defense Position monster whose DEF is lower than the ATK of the equipped monster, inflict the difference|When the equipped "Gradius" attacks with an ATK that is higher than the DEF of a Defense Position monster, inflict the difference|(?:^|\.\s+)If (?:the equipped monster|a monster equipped with this card|it) attacks a Defense Position monster, inflict piercing (?:battle )?damage(?: to your opponent)?\b/i;
 export function equipGivesPiercing(monster, boards) {
   if (!monster) return null;
   for (const board of boards) {
@@ -1020,6 +1020,8 @@ export function isUnaffected(monster, { by, own, other }) {
   if (kind === 'trap' && !monster.negated && by.race === 'Normal' && /\bHole\b/.test(by.name || '') && HOLE_PROOF.test(monster.desc || '')) return true;
   if (kind === 'trap' && madeWithDjinn(monster, DISSERERE)) return true;
   if (kind === 'spell' && monster.name === 'Gladiator Beast Alexander' && monster.specialSummoned && !monster.negated) return true;
+  // Star Eater, Dododo Bot: while they attack (card.attackProof, lockdown.js), by any other card.
+  if (monster.attackProof && !monster.negated && !sameCopy(by, monster)) return true;
   const shield = monster.unaffectedTurn;
   if (shield && shield.kinds && shield.kinds.includes(kind) && by.id !== shield.except) return true;
   // "by other card effects": not its own.
@@ -1141,7 +1143,7 @@ export { monstersOf };
 //   "Steelswarm" monster" / "of a Warrior-Type monster", "Cannot be Tributed by card effects"
 //   card.noTributeSummon: a Token made by an effect that says so (Scapegoat, Multiply).
 //   "If you Tribute Summon this card, the Tribute must be DARK": MUST_BE, by the monster Summoned.
-const MUST_BE = { 'Lich Lord, King of the Underworld': 'DARK', Jawsman: 'WATER' };
+const MUST_BE = { 'Lich Lord, King of the Underworld': 'DARK', Jawsman: 'WATER', 'Diabolos, King of the Abyss': 'DARK' };
 const mustBe = (c) => (c && Object.prototype.hasOwnProperty.call(MUST_BE, c.name) ? MUST_BE[c.name] : null);
 // Victory Dragon, Testament of the Arcane Lords ("Tribute 3 Spellcaster-Type monsters"), Troposphere
 // ("the Tribute must be Winged Beast-Type"), Flamvell Commando ("by Tributing 1 "Flamvell" monster").

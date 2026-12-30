@@ -6,9 +6,9 @@
 //     mine, theirs    the two players' stored Decks ({ mainDeck, extraDeck, ... }), changed in place
 //     request         { name, id, choice, toHand, order }
 //   Returns { result } (Big Eye without an order returns { result: { top } } and changes nothing).
-import { sameCopy } from '../shared/copies.js';
+import { sameCopy, copyKey } from '../shared/copies.js';
 import { noteDrew } from '../shared/drew.js';
-import { SPECIAL_FLIPS, SPECIAL_CARDS, normalSummonable, namedMaterials, virusTributes, virusHits } from '../shared/special-flips.js';
+import { SPECIAL_FLIPS, SPECIAL_CARDS, canConscript, normalSummonable, namedMaterials, virusTributes, virusHits } from '../shared/special-flips.js';
 import { FIELD_ONLY, parseCount, countOf } from '../shared/card-actions.js';
 import { shuffle, DeckError } from './duelDecks.js';
 import { INFERNO, infernoProblem, claimedMoment, faceUpMonsters, summonableCopy } from '../shared/inferno.js';
@@ -60,6 +60,7 @@ function millTheirs({ room, theirs, username, request }) {
   }));
   const kin = banish && String(source.desc || '').match(BANISH_UP_TO);
   if (kin) most = Math.max(most, (b.m1 || []).map(on).filter((c) => c && c.exists !== false && !c.set && String(c.name || '').includes(kin[1])).length);
+  if (!banish && request.name === 'Poison Chain') most = (b.m1 || []).map(on).filter((c) => c && c.exists !== false && !c.set && String(c.name || '').includes('Iron Chain')).length;
   const n = Math.floor(Number(request.mill));
   if (!most || !(n >= 1) || n > most) throw new DeckError(400, `${request.name} doesn't send that many cards from your opponent's Deck.`);
   if (!theirs) throw new DeckError(409, "Your opponent's Deck isn't ready yet.");
@@ -116,6 +117,8 @@ export const DECLARE_TOP = /declare 1 card name; (?:excavate|reveal) the top car
 export const DECLARE_HAND = /Declare 1 card name; if that card is in your opponent's hand, they must discard all copies of it, otherwise you discard 1 random card/i;
 // Great Phantom Thief: every copy of the declared card, and nothing if there is none.
 export const DECLARE_LOOK = /Declare 1 card name; look at your opponent's hand, and if you do, discard all cards with that name in their hand/i;
+// D.D. Designator: 1 copy is banished; without one, 1 random card of your own hand is.
+export const DECLARE_BANISH = /Declare 1 card name\. Look at your opponent's hand, and if they have the declared card in their hand, remove that 1 card from play\. If they do not have the declared card in their hand, remove 1 random card in your hand from play/i;
 const sameName = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 function declareName({ room, mine, username, request, random }) {
   const meBoard = room.host === username ? 'hostBoard' : 'guestBoard';
@@ -145,6 +148,17 @@ function declareName({ room, mine, username, request, random }) {
     room.duel = { ...(room.duel || {}), event: { by: username, kind: 'special', name: request.name, text } };
     return { result: { hit: !!(card && sameName(card.name, declared)), revealed: card ? card.name : null }, mine };
   }
+  if (DECLARE_BANISH.test(String(source.desc || '').replace(/\s+/g, ' '))) {
+    const tb = room[themBoard] || {};
+    const hit = (tb.hand || []).find((c) => c && sameName(c.name, declared));
+    const own = (b.hand || []).filter((c) => c && !sameCopy(c, source));
+    const lost = hit || (own.length ? own[Math.floor(random() * own.length)] : null);
+    const board = hit ? themBoard : meBoard;
+    if (lost) room[board] = { ...room[board], hand: (room[board].hand || []).filter((c) => c !== lost), banishedZone: [...(room[board].banishedZone || []), lost] };
+    const text = `${request.name}: ${username} declared "${declared}"${hit ? `; it was banished from ${them}'s hand` : `, which wasn't in ${them}'s hand; ${username} banished ${lost ? lost.name : 'nothing (no cards in hand)'} at random`}`;
+    room.duel = { ...(room.duel || {}), event: { by: username, kind: 'special', name: request.name, text } };
+    return { result: { hit: !!hit } };
+  }
   const looks = DECLARE_LOOK.test(String(source.desc || ''));
   if (looks || DECLARE_HAND.test(String(source.desc || ''))) {
     const tb = room[themBoard] || {};
@@ -165,7 +179,91 @@ function declareName({ room, mine, username, request, random }) {
   }
   throw new DeckError(400, `${request.name} doesn't declare a card name.`);
 }
+// Cards that look at the top of the other player's Deck, or name a card in it. Asked twice: { name, id,
+// theirTop: true } answers with the cards and changes nothing; with `put` it is carried out.
+//   ends      put 'top' | 'bottom'          look       they stay as they are (put 'same')
+//   order     put: every key, the first to the bottom, the others on top in that order
+//   banish    put: the key of the one banished; the others are shuffled into the Deck
+//   conscript a monster that can be Normal Summoned/Set goes to your field, anything else to their hand
+//   name      { declared }: 1 copy goes from their Deck to their hand, and their Deck is shuffled
+export const THEIR_TOP = {
+  'Dark Scorpion - Chick the Yellow': { n: 1, mode: 'ends' },
+  'Blizzard Warrior': { n: 1, mode: 'ends' },
+  'Diabolos, King of the Abyss': { n: 1, mode: 'ends' },
+  'Senri Eye': { n: 1, mode: 'look' },
+  'Ancient Telescope': { n: 5, mode: 'look' },
+  'Peeking Goblin': { n: 3, mode: 'order', shown: true },
+  'Mental Seeker': { n: 3, mode: 'banish', shown: true },
+  Conscription: { n: 1, mode: 'conscript', shown: true },
+  'Dark Designator': { n: 0, mode: 'name' },
+};
+function theirTop({ room, theirs, username, request, random }) {
+  const rule = Object.prototype.hasOwnProperty.call(THEIR_TOP, request.name) ? THEIR_TOP[request.name] : null;
+  if (!rule) throw new DeckError(400, `${request.name} doesn't look at your opponent's Deck.`);
+  const meBoard = room.host === username ? 'hostBoard' : 'guestBoard';
+  const themBoard = meBoard === 'hostBoard' ? 'guestBoard' : 'hostBoard';
+  const them = meBoard === 'hostBoard' ? room.opponent : room.host;
+  const b = room[meBoard] || {}, tb = room[themBoard] || {};
+  const source = [...(b.m1 || []), ...(b.st || [])].map(on).filter((c) => c && c.exists !== false && !c.set).concat(b.graveyard || [], b.banishedZone || []).find((c) => c && sameCopy(c, request) && c.name === request.name);
+  if (!source) throw new DeckError(409, `${request.name} isn't yours on the field, in the graveyard or banished.`);
+  if (!theirs) throw new DeckError(409, "Your opponent's Deck isn't ready yet.");
+  const deck = theirs.mainDeck;
+  const said = (text, result = {}) => { room.duel = { ...(room.duel || {}), event: { by: username, kind: 'special', name: request.name, text: `${request.name}: ${text}` } }; return { result: { done: true, ...result } }; };
+  if (rule.mode === 'name') {
+    const declared = String(request.declared || '').trim().slice(0, 80);
+    if (!declared) throw new DeckError(400, 'Declare a card name.');
+    const at = deck.findIndex((c) => /Monster/.test(c.type || '') && sameName(c.name, declared));
+    if (at < 0) return said(`${username} declared "${declared}", which isn't in ${them}'s Deck`, { hit: false });
+    const [got] = deck.splice(at, 1);
+    theirs.mainDeck = shuffle(deck, random);
+    room[themBoard] = { ...tb, hand: [...(tb.hand || []), fromDeck(got)], deckCount: theirs.mainDeck.length };
+    return said(`${username} declared "${got.name}"; 1 went from ${them}'s Deck to their hand`, { hit: true });
+  }
+  const top = deck.slice(0, rule.n);
+  if (!top.length) throw new DeckError(409, `${them}'s Deck is empty.`);
+  const put = request.put;
+  if (put == null) return { result: { top } };
+  const keys = top.map(copyKey);
+  const what = rule.shown ? top.map((c) => c.name).join(', ') : `the top ${top.length === 1 ? 'card' : `${top.length} cards`}`;
+  if (rule.mode === 'look') return said(`${username} looked at ${what} of ${them}'s Deck`);
+  if (rule.mode === 'ends') {
+    if (!['top', 'bottom'].includes(put)) throw new DeckError(400, 'Choose the top or the bottom of the Deck.');
+    if (put === 'bottom') deck.push(deck.shift());
+    return said(`${username} looked at the top card of ${them}'s Deck and returned it to the ${put}`);
+  }
+  if (rule.mode === 'order') {
+    const order = Array.isArray(put) ? put.map((k) => keys.indexOf(k)) : [];
+    if (order.length !== top.length || new Set(order).size !== top.length || order.includes(-1)) throw new DeckError(409, "Those aren't the top cards of the Deck.");
+    deck.splice(0, top.length, ...order.slice(1).map((i) => top[i]));
+    deck.push(top[order[0]]);
+    return said(`${them} revealed ${what}; ${top[order[0]].name} went to the bottom of their Deck`);
+  }
+  if (rule.mode === 'banish') {
+    const i = keys.indexOf(put);
+    if (i < 0) throw new DeckError(409, "That isn't one of the top cards of the Deck.");
+    deck.splice(i, 1);
+    theirs.mainDeck = shuffle(deck, random);
+    room[themBoard] = { ...tb, banishedZone: [...(tb.banishedZone || []), fromDeck(top[i])], deckCount: theirs.mainDeck.length };
+    return said(`${them} revealed ${what}; ${top[i].name} was banished`);
+  }
+  // Conscription.
+  deck.shift();
+  const card = fromDeck(top[0]);
+  const zone = canConscript(card) ? [1, 2, 3, 4, 5].find((i) => !on((b.m1 || [])[i])) : undefined;
+  room[themBoard] = { ...tb, deckCount: deck.length };
+  if (zone == null) {
+    // No room for the monster: it can't be Summoned, so it goes to the graveyard.
+    const pile = canConscript(card) ? 'graveyard' : 'hand';
+    room[themBoard][pile] = [...(tb[pile] || []), card];
+    return said(`${username} excavated ${card.name}, which went to ${them}'s ${pile}`);
+  }
+  const m1 = [...b.m1];
+  m1[zone] = { ...card, exists: true, set: false, defensePosition: put === 'defense', user: them, specialSummoned: true, summonedFrom: 'deck', ...(room.duel && room.duel.turn ? { summonedTurn: room.duel.turn } : {}) };
+  room[meBoard] = { ...b, m1 };
+  return said(`${username} excavated ${card.name} and Special Summoned it`);
+}
 export function applySpecial({ room, mine, theirs, username, request, random = Math.random }) {
+  if (request && request.theirTop) return theirTop({ room, theirs, username, request, random });
   if (request && request.mill != null) return millTheirs({ room, theirs, username, request });
   if (request && request.declared != null) return declareName({ room, mine, username, request, random });
   if (request && request.draw != null) return drawTheirs({ room, mine, theirs, username, request });

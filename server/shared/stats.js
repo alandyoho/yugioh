@@ -512,6 +512,13 @@ export function currentStats(room, board, index) {
     else if (GAINS_WHILE_EQUIPPED.test(text)) { const g = text.match(GAINS_WHILE_EQUIPPED); atk = Number(g[1]); if (/ATK and DEF/i.test(g[0])) def = atk; }
     if (atk || def) { result.atk += atk; result.def += def; result.changes.push({ name: equipped.name, atk, def }); }
   }
+  // Des Mosquito: 500 for each counter on it. Koa'ki Meiru War Arms: half the combined ATK of the monsters equipped to it.
+  if (faceUp(monster) && !monster.negated) {
+    const st = ((room && room[board] && room[board].st) || []).map(cardIn);
+    const up = monster.name === 'Des Mosquito' ? 500 * num(monster.counters)
+      : monster.name === "Koa'ki Meiru War Arms" ? Math.floor(st.filter((c) => c && c.exists && c.equipMonster && c.equippedTo && sameCopy(c.equippedTo, monster)).reduce((n, c) => n + Math.max(0, num(c.atk)), 0) / 2) : 0;
+    if (up) { result.atk += up; result.changes.push({ name: monster.name, atk: up, def: 0 }); }
+  }
   const duel = room.duel || {};
   const ownerOf = (b) => (b === 'hostBoard' ? room.host : room.opponent);
   for (const src of sources(room)) {

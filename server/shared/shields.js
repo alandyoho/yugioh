@@ -155,6 +155,10 @@ const others = (b, at, test) => weakest(rowOf(b, 'm1').map((c, index) => ({ c, i
 // A monster in its controller's graveyard is banished.
 const fromGrave = (b, name, test) => { const c = inPile(b, 'graveyard', (y) => isMonster(y) && test(y)); return c && { ops: [{ op: 'pile', board: name, pile: 'graveyard', id: c.id, uid: c.uid, to: 'banishedZone' }], what: `${c.name} was banished from the graveyard` }; };
 const OWN = {
+  'Clear Vice Dragon': { cause: 'effect', byOpponent: true, cost: ({ b, name }) => { const c = inPile(b, 'hand', () => true); return c && { ops: [{ op: 'pile', board: name, pile: 'hand', id: c.id, uid: c.uid, to: 'graveyard' }], what: `${c.name} was discarded` }; } },
+  'Des Mosquito': { cause: 'battle', cost: ({ name, card, at }) => (Number(card.counters) > 0 ? { ops: [{ op: 'mark', board: name, index: at.index, id: card.id, uid: card.uid, set: { counters: Number(card.counters) - 1 } }], what: '1 counter was removed from it' } : null) },
+  // Every monster equipped to it goes.
+  "Koa'ki Meiru War Arms": { cause: 'battle', cost: ({ boards, card }) => { const ops = []; for (const [name, b] of Object.entries(boards)) rowOf(b, 'st').forEach((c, index) => { if (here(c) && c.equipMonster && c.equippedTo && sameCopy(c.equippedTo, card)) ops.push({ op: 'field', board: name, row: 'st', index, id: c.id, uid: c.uid, destroyed: true }); }); return ops.length ? { ops, what: 'the monsters equipped to it were destroyed' } : null; } },
   "Gravekeeper's Visionary": { cost: ({ b, name }) => { const c = inPile(b, 'hand', (y) => isMonster(y) && has(y, "Gravekeeper's")); return c && { ops: [{ op: 'pile', board: name, pile: 'hand', id: c.id, to: 'graveyard' }], what: `${c.name} was discarded` }; } },
   'Lady of D.': { cost: ({ b, name }) => { const c = inPile(b, 'hand', (y) => isMonster(y) && y.race === 'Dragon'); return c && { ops: [{ op: 'pile', board: name, pile: 'hand', id: c.id, to: 'graveyard' }], what: `${c.name} was sent from the hand to the graveyard` }; } },
   'Life Stream Dragon': { cost: ({ b, name }) => { const c = inPile(b, 'graveyard', (y) => /Spell/.test(y.type || '') && y.race === 'Equip'); return c && { ops: [{ op: 'pile', board: name, pile: 'graveyard', id: c.id, to: 'banishedZone' }], what: `${c.name} was banished from the graveyard` }; } },
@@ -178,6 +182,8 @@ const hostGuard = () => ({ fits: (c, s) => !!s.equippedTo && sameCopy(s.equipped
   cost: ({ s, name, row, index }) => ({ ops: [{ op: 'field', board: name, row, index, id: s.id, destroyed: true }], what: `${s.name} was destroyed` }) });
 const only = (count) => count == null || count === 1;
 const GUARDS = {
+  'Iron Core Armor': { ...hostGuard(), phase: 'end', cost: ({ s, name, row, index }) => ({ ops: [{ op: 'field', board: name, row, index, id: s.id, uid: s.uid }], what: `${s.name} was sent to the graveyard` }) },
+  "Koa'ki Meiru Prototype": { phase: 'end', fits: (c, s) => !sameCopy(c, s) && has(c, "Koa'ki Meiru"), cost: ({ s, name, row, index }) => ({ ops: [{ op: 'field', board: name, row, index, id: s.id, uid: s.uid, destroyed: true }], what: `${s.name} was destroyed` }) },
   "Koa'ki Meiru Ghoulungulate": { own: true, fits: (c) => has(c, "Koa'ki Meiru"), cost: ({ b, name }) => fromGrave(b, name, (y) => has(y, "Koa'ki Meiru")) },
   'Desert Protector': { own: true, fits: (c, s) => !sameCopy(c, s) && c.race === 'Insect', cost: ({ s, name, row, index }) => ({ ops: [{ op: 'field', board: name, row, index, id: s.id, uid: s.uid, destroyed: true }], what: `${s.name} was destroyed` }) },
   'Vylon Tetra': hostGuard(),
@@ -194,7 +200,7 @@ export function swapFor(boards, at, card, cause, x = {}) {
   const names = Object.keys(boards);
   const done = (got) => (got ? { ops: got.ops, line: `${card.name} wasn't destroyed: ${got.what} instead.` } : null);
   const own = ruleOf(OWN, card.name);
-  if (own && (!own.cause || own.cause === cause)) {
+  if (own && (!own.cause || own.cause === cause) && !(own.byOpponent && !x.byOpponent)) {
     const got = done(own.cost({ boards, b: boards[at.board], name: at.board, foe: names.find((n) => n !== at.board), card, at }));
     if (got) return got;
   }
@@ -202,7 +208,7 @@ export function swapFor(boards, at, card, cause, x = {}) {
     for (const row of ['m1', 'st']) {
       for (const [index, s] of rowOf(boards[name], row).entries()) {
         const g = up(s) && ruleOf(GUARDS, s.name);
-        if (!g || (at.zone !== 'monsters' && !g.anyZone) || (g.cause && g.cause !== cause) || (g.own && name !== at.board) || !g.fits(card, s, x)) continue;
+        if (!g || (at.zone !== 'monsters' && !g.anyZone) || (g.cause && g.cause !== cause) || (g.phase && g.phase !== x.phase) || (g.own && name !== at.board) || !g.fits(card, s, x)) continue;
         const got = done(g.cost({ b: boards[name], name, s, row, index, card, at }));
         if (got) return got;
       }
@@ -262,6 +268,11 @@ export function applyClearWater(next) {
 
 // ---- the coverage report ----
 const COVERS = {
+  'Clear Vice Dragon': [/^If this card would be destroyed by an opponent's card effect, you can discard/i],
+  'Des Mosquito': [/^If this card would be destroyed by battle, remove 1 of these counters/i],
+  "Koa'ki Meiru War Arms": [/^If this card would be destroyed by battle, destroy all monsters equipped/i],
+  'Iron Core Armor': [/^If the equipped monster would be destroyed during the End Phase/i],
+  "Koa'ki Meiru Prototype": [/^If a face-up "Koa'ki Meiru" monster(?:\(s\))? on the field would be destroyed during the End Phase/i],
   'Ritual Cage': [/^Ritual Monsters you control cannot be targeted by, or destroyed by, monster effects/i],
   'Hazy Flame Basiltrice': [/^(?:● )?5: This card cannot be destroyed by card effects/i],
   'Cyber Blader': [/^While your opponent controls only 1 monster, this card cannot be destroyed by battle/i],

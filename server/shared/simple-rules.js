@@ -33,6 +33,13 @@ const GHOSTRICK_FIELDS = ['Ghostrick Parade', 'Ghostrick Museum'];
 export const NO_TRAPS = /When this card is Normal Summoned successfully[,:] no Trap Cards can be activated/i;
 // The sentences each rule stands for.
 const COVERS = {
+  // activation-responses.js cannotBeNegated, sealedBy; lockdown.js markAttackProof; summon-responses.js quietSummon.
+  'Constellar Belt': [/^The activation of LIGHT monsters' effects cannot be negated/i],
+  'Splendid Venus': [/^The activation and effects of Spell\/Trap Cards activated on your field cannot be negated/i],
+  'Traptrix Atrax': [/^The activation and effects of Normal Trap Cards activated on your side of the field cannot be negated/i],
+  'Inzektor Crossbow - Zektarrow': [/^Your opponent cannot activate cards or effects in response to the activation of the equipped monster's effects/i],
+  'Star Eater': [/^This card's Synchro Summon cannot be negated/i, /^When Synchro Summoned, cards and effects cannot be activated/i, /^If this card attacks, it is unaffected by other card effects/i],
+  'Dododo Bot': [/^If this card attacks, it is unaffected by other card effects/i],
   'Rainbow Veil': [/^If the equipped monster battles an opponent's monster, while that monster is on the field its effect/i],
   'ZW - Unicorn Spear': [/^If the equipped monster battles an opponent's monster, the opponent's monster's effect is negated/i],
   'Gravity Blaster': [/^If it battles an opponent's monster, that monster's effect is negated/i],
@@ -57,6 +64,10 @@ const COVERS = {
   'Thorn of Malice': [/^An opponent's monster that battles with the equipped monster cannot be destroyed/i],
   'Hardened Armed Dragon': [/^If you Tribute this card for the Tribute Summon of a Level 7 or higher monster/i],
   'Lich Lord, King of the Underworld': [/^If you Tribute Summon this card, the Tribute must be DARK/],
+  'Diabolos, King of the Abyss': [/^If you Tribute Summon this card, the Tributes must be DARK/],
+  'Des Mosquito': [/^It gains 500 ATK for each of these counters/i],
+  "Koa'ki Meiru War Arms": [/^This card gains ATK equal to half the combined ATK/i],
+  'Sword of Kusanagi': [/^During battle, when it attacks a Defense Position monster/i],
   Jawsman: [/^If you Tribute Summon this card, all Tributes must be WATER/],
   'Number C73: Abyss Supra Splash': [/^If this card has "Number 73: Abyss Splash" as (?:an )?Xyz Material/i, /^(?:● )?This card cannot be destroyed by card effects/i],
   'Scary Moth': [/^Each player can only Special Summon/i],
