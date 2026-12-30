@@ -5,6 +5,7 @@ import { parseActions, applyStep, treatedAs } from '../shared/card-actions.js';
 import { applyRestrictions, materialBlock } from '../shared/restrictions.js';
 import { simpleDirect } from '../shared/simple-rules.js';
 import { damageStepOptions } from '../shared/battle-tricks.js';
+import { applyTopRules } from '../shared/top-rules.js';
 import { findTriggers } from '../shared/triggers.js';
 let id = 47950;
 const card = (name, more = {}) => ({ id: ++id, uid: `f${id}`, name, type: 'Effect Monster', frameType: 'effect', race: 'Warrior', attribute: 'EARTH', level: 4, atk: 1500, def: 1000, desc: 'x', exists: true, set: false, user: 'yugi', ...more });
@@ -63,4 +64,12 @@ test('Hillen the Tengu-wind: 2000 or more from a direct attack', () => {
 
 test('Pain Painter: has its other name only while face-up on the field', () => {
   assert.deepEqual([{}, { set: true }, { exists: false }].map((m) => treatedAs(card('Pain Painter', m)).includes('Plaguespreader Zombie')), [true, false, false]);
+});
+
+test('Psychic Tuning: Level x 400 once, when it goes to the graveyard', () => {
+  const m = card('P', { race: 'Psychic', level: 3 }), t = card('Psychic Tuning', { type: 'Trap Card', frameType: 'trap', equippedTo: { board: 'hostBoard', index: 1, id: m.id, uid: m.uid, bond: true } });
+  const off = (c) => ({ ...c, exists: false, equippedTo: undefined });
+  const before = room(board({ m: [m], s: [t], lifePoints: 8000 }), board()), after = room(board({ m: [m], graveyard: [off(t)] }), board());
+  const lp = (a, b) => applyTopRules(a, b, 'yugi').hostBoard.lifePoints;
+  assert.deepEqual([lp(before, after), lp(after, after), lp(before, room(board({ m: [m], hand: [off(t)] }), board()))], [6800, 8000, 8000]);
 });
