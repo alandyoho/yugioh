@@ -187,6 +187,7 @@ function declareName({ room, mine, username, request, random }) {
 //   conscript a monster that can be Normal Summoned/Set goes to your field, anything else to their hand
 //   name      { declared }: 1 copy goes from their Deck to their hand, and their Deck is shuffled
 export const THEIR_TOP = {
+  'Success Probability 0%': { mode: 'fusions' }, 'Tri-and-Guess': { mode: 'guess' }, 'Inferno Tempest': { mode: 'purge' },
   'Dark Scorpion - Chick the Yellow': { n: 1, mode: 'ends' },
   'Blizzard Warrior': { n: 1, mode: 'ends' },
   'Diabolos, King of the Abyss': { n: 1, mode: 'ends' },
@@ -197,7 +198,7 @@ export const THEIR_TOP = {
   Conscription: { n: 1, mode: 'conscript', shown: true },
   'Dark Designator': { n: 0, mode: 'name' },
 };
-function theirTop({ room, theirs, username, request, random }) {
+function theirTop({ room, mine, theirs, username, request, random }) {
   const rule = Object.prototype.hasOwnProperty.call(THEIR_TOP, request.name) ? THEIR_TOP[request.name] : null;
   if (!rule) throw new DeckError(400, `${request.name} doesn't look at your opponent's Deck.`);
   const meBoard = room.host === username ? 'hostBoard' : 'guestBoard';
@@ -218,6 +219,32 @@ function theirTop({ room, theirs, username, request, random }) {
     theirs.mainDeck = shuffle(deck, random);
     room[themBoard] = { ...tb, hand: [...(tb.hand || []), fromDeck(got)], deckCount: theirs.mainDeck.length };
     return said(`${username} declared "${got.name}"; 1 went from ${them}'s Deck to their hand`, { hit: true });
+  }
+  if (rule.mode === 'fusions') {
+    const all = theirs.extraDeck.filter((c) => /Fusion/.test(c.type || ''));
+    if (all.length < 2) return said(`${them} doesn't have 2 Fusion Monsters in their Extra Deck`, { hit: false });
+    const sent = shuffle([...all], random).slice(0, 2);
+    theirs.extraDeck = theirs.extraDeck.filter((c) => !sent.includes(c));
+    room[themBoard] = { ...tb, graveyard: [...(tb.graveyard || []), ...sent.map(fromDeck)] };
+    return said(`${sent.map((c) => c.name).join(' and ')} went from ${them}'s Extra Deck to the graveyard`, { hit: true });
+  }
+  if (rule.mode === 'guess') {
+    const kind = { Fusion: /Fusion/, Synchro: /Synchro/, Xyz: /XYZ/i }[request.declared];
+    if (!kind) throw new DeckError(400, 'Declare Fusion, Synchro or Xyz.');
+    if (!mine.extraDeck.length || !theirs.extraDeck.length) return said('Tri-and-Guess did nothing: each player needs an Extra Deck', { hit: false });
+    const [a, z] = [mine, theirs].map((d) => d.extraDeck.filter((c) => kind.test(c.type || '')).length);
+    const won = a === z ? null : a > z ? meBoard : themBoard;
+    if (won) room[won] = { ...room[won], lifePoints: (Number(room[won].lifePoints) || 0) + 3000 };
+    return said(`${username} declared ${request.declared}: ${username} has ${a}, ${them} has ${z}${won ? `, so ${a > z ? username : them} gained 3000 LP` : ', so nobody gained LP'}`, { hit: !!won });
+  }
+  if (rule.mode === 'purge') {
+    const isM = (c) => /Monster/.test((c && c.type) || '');
+    for (const [name, d] of [[meBoard, mine], [themBoard, theirs]]) {
+      const x = room[name], gone = [...d.mainDeck.filter(isM).map(fromDeck), ...(x.graveyard || []).filter(isM)];
+      d.mainDeck = shuffle(d.mainDeck.filter((c) => !isM(c)), random);
+      room[name] = { ...x, graveyard: (x.graveyard || []).filter((c) => !isM(c)), banishedZone: [...(x.banishedZone || []), ...gone], deckCount: d.mainDeck.length };
+    }
+    return said("Every monster in both players' Decks and graveyards was banished");
   }
   const top = deck.slice(0, rule.n);
   if (!top.length) throw new DeckError(409, `${them}'s Deck is empty.`);
@@ -263,7 +290,7 @@ function theirTop({ room, theirs, username, request, random }) {
   return said(`${username} excavated ${card.name} and Special Summoned it`);
 }
 export function applySpecial({ room, mine, theirs, username, request, random = Math.random }) {
-  if (request && request.theirTop) return theirTop({ room, theirs, username, request, random });
+  if (request && request.theirTop) return theirTop({ room, mine, theirs, username, request, random });
   if (request && request.mill != null) return millTheirs({ room, theirs, username, request });
   if (request && request.declared != null) return declareName({ room, mine, username, request, random });
   if (request && request.draw != null) return drawTheirs({ room, mine, theirs, username, request });

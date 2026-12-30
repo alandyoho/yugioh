@@ -485,7 +485,7 @@ function holds(when, card, ctx) {
   if (when.setMonster) return monstersOf(own).some((c) => c.set);
   if (when.levelAtLeast) return monstersOf(own).some((c) => faceUp(c) && Number(c.levelNow ?? c.level) >= when.levelAtLeast);
   if (when.raceElsewhere) return [own, other].some((b) => monstersOf(b).some((c) => faceUp(c) && !sameCopy(c, card) && c.race === when.raceElsewhere));
-  if (when.fieldHas) return [own, other].some((b) => faceUpCardsOf(b).some((c) => c.name === when.fieldHas));
+  if (when.fieldHas) return [own, other].some((b) => faceUpCardsOf(b).some((c) => c.name === when.fieldHas || (c.asUmi && when.fieldHas === 'Umi') || (c.asValley && when.fieldHas === 'Necrovalley')));
   if (when.youControl) return faceUpCardsOf(own).some((c) => c.name === when.youControl);
   if (when.foeNoST) return ![1, 2, 3, 4, 5].some((i) => { const c = cardIn(((other && other.st) || [])[i]); return c && c.exists; });
   if (when.opponentNoToons) return !monstersOf(other).some((c) => faceUp(c) && isToon(c));

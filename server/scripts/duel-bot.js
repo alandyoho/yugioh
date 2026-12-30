@@ -1290,7 +1290,7 @@ async function answerAttack(pending) {
     return { a: b.attacker, t: b.target };
   };
   const hurts = (() => { const { a, t } = statsOf(latest); const r = resolveAgainstBot(a, t, {}, { attackerBoard: latest.hostBoard, defenderBoard: me, turn: latest.duel.turn }); return r.damageToDefender > 0 || r.targetDestroyed; })();
-  const options = findResponses({ board: me, duel: latest.duel, pending }).filter((o) => o.entry && !lockedOut(latest, o.card));
+  const options = findResponses({ board: me, duel: latest.duel, pending, me: BOT }).filter((o) => o.entry && !lockedOut(latest, o.card));
   let option = options.find(STOPS) || (hurts ? options.find((o) => o.entry.modifiers) : null);
   let attackOver = false;
 

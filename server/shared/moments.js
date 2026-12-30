@@ -588,6 +588,8 @@ const OTHERS = [
   // Jewels of the Valiant.
   [/^exactly 1 monster is banished from your Graveyard \(and no other cards\)$/i, (m, x) => { const gone = x.f.left.filter((y) => y.zone === 'banished'), l = gone[0]; return gone.length === 1 && l.side === 'mine' && l.fromGrave && matchesFilter(l.card, { kind: 'monster' }) ? goneAbout(l) : null; }],
   // Heartfelt Appeal.
+  // Inferno Tempest.
+  [/^you take (\d+) or more battle damage from 1 attack$/i, (m, x) => (x.f.finished && x.f.lp.mine <= -Number(m[1]) ? true : null)],
   [/^you take battle damage from your opponent's direct attack$/i, (m, x) => { const a = x.f.finished; return a && !a.mine && a.direct && !x.f.stopped && x.f.lp.mine < 0 ? true : null; }],
   // R-Genex Accelerator.
   [/^a "([^"]+)" monster is added from your Deck to your hand$/i, (m, x) => { const s = x.f.added.filter((a) => a.side === 'mine' && a.card.addedFrom && a.card.addedFrom.zone === 'deck' && a.card.addedFrom.turn === x.f.turn && matchesFilter(a.card, { kind: 'monster', named: m[1] })); return s.length ? { cards: s.map((a) => copyKey(a.card)) } : null; }],

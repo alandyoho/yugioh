@@ -66,6 +66,12 @@ export const nextSpiritMessage = (board) => SPIRIT_MESSAGES.find((n) => !((board
 const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'Left Arm of the Forbidden One', 'Right Leg of the Forbidden One', 'Left Leg of the Forbidden One'];
 // The sentences each of these cards' rules stand for.
 const COVERS = {
+  Nopenguin: [/^If a card would be returned from the field to the hand by the effect of a "Penguin"/i],
+  'Transmigration Break': [/^Any cards? that would be returned to the Deck from the Graveyard/i],
+  Jetroid: [/^At the time this card is selected as an attack target/i],
+  'Traptrix Atrax': [/^You can activate "Hole" Normal Trap Cards from your hand/i],
+  'Condemned Maiden': [/^During your opponent's turn, you can activate 1 Quick-Play Spell/i, /^You can only use this effect of "Condemned Maiden" once per Duel/i],
+  "Gravekeeper's Priestess": [/^While there is no face-up Field Spell, the field is treated as "Necrovalley"/i],
   'Sinister Yorishiro': [/^Each turn, 1 Level 5 or higher Fiend monster you Normal Summon/i, /^If exactly 1 Normal Summoned\/Set Level 5 or higher Fiend/i],
   'Moon Dance Ritual': [/^While that monster is on the field, negate the effects of all/i, /^When that monster leaves the field, destroy this card/i, /^During the End Phase of the turn this card was activated: Attach/i],
   'Xyz Encore': [/^Cards and effects cannot be activated in response/i],
@@ -1612,6 +1618,18 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
   if (upNamed(previous, 'Moon Dance Ritual').length && !upNamed(out, 'Moon Dance Ritual').length) for (const x of all(out).filter((y) => y.c.negated === 'Moon Dance Ritual')) {
     const { negated, ...free } = x.c;
     out = setSlot(out, x.board, x.row, x.index, free);
+  }
+  // Condemned Maiden: once per Duel, a Quick-Play Spell from the hand in the other player's turn.
+  for (const b of BOARDS) {
+    const me = userOf(out, b);
+    if (duel.turnPlayer === me || !upNamed(previous, 'Condemned Maiden').some((x) => x.board === b) || (out.duel.locks || []).some((l) => l && l.kind === 'maidenUsed' && l.by === me)) continue;
+    const used = [...fieldOf(out, b).filter((x) => x.row === 'st' && !x.c.set).map((x) => x.c), ...(out[b].graveyard || [])].find((c) => c && c.race === 'Quick-Play' && /Spell/.test(c.type || '') && hasIt((previous[b].hand || []).filter(Boolean).map(copyKey), c) && (c.exists || !c.sentBy));
+    if (used && used.exists) out = { ...out, duel: { ...out.duel, locks: [...(out.duel.locks || []), { kind: 'maidenUsed', by: me, turn: 999, source: 'Condemned Maiden' }] } };
+  }
+  // Gravekeeper's Priestess: "Necrovalley", while no Field Spell is face-up.
+  for (const x of all(out).filter((y) => y.c.name === "Gravekeeper's Priestess" || y.c.asValley)) {
+    const valley = x.row === 'm1' && x.c.name === "Gravekeeper's Priestess" && !x.c.set && !x.c.negated && !all(out).some((y) => y.row === 'st' && !y.c.set && /Spell/.test(y.c.type || '') && y.c.race === 'Field');
+    if (valley !== !!x.c.asValley) out = setSlot(out, x.board, x.row, x.index, { ...x.c, asValley: valley || undefined });
   }
   // Maiden of the Aqua: "Umi", while no Field Spell is face-up.
   for (const x of all(out).filter((y) => y.c.name === 'Maiden of the Aqua' || y.c.asUmi)) {
