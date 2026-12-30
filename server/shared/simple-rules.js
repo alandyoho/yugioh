@@ -53,6 +53,8 @@ const COVERS = {
   // restrictions.js applyRestrictions, src/utils/synchro.js, rituals.js ritualPay, src/rules.js applyBanishOnLeaveRule.
   'Core Blaster': [/^If it battles a LIGHT or DARK monster, destroy that monster without applying damage calculation/i],
   'Bubble Blaster': [/^If the equipped monster would be destroyed as a result of battle, destroy this card instead/i],
+  'Needle Soldier': [/^If this card is used as a Synchro Material Monster for a Synchro Monster, during battle/i],
+  'Dragunity Angusticlavii': [/^While this card is equipped with a Dragon-Type "Dragunity" monster, during battle/i],
   'Laval Dual Slasher': [/^(?:● )?3\+: If this card attacks a Defense Position monster, inflict piercing/i],
   Tuningware: [/^This card can be treated as a Level 2 monster when used for a Synchro Summon/i],
   'Phantom King Hydride': [/^If you use this card you control for a Synchro Summon, you can treat it as a non-Tuner/i],

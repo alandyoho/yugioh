@@ -637,6 +637,9 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
   // Nightmare's Steelcage: "While this card is face-up on the field, no monsters can attack."
   const cage = [mine, theirs].flatMap((b) => ((b && b.st) || []).map(cardIn)).find((c) => faceUp(c) && !c.negated && /While this card is face-up on the field, no monsters can attack/i.test(c.desc || ''));
   if (cage) problems.push(`${cage.name} stops all monsters attacking.`);
+  // Shien's Advisor: monsters of the declared Type can't attack at all.
+  const advisor = [mine, theirs].flatMap((b) => ((b && b.m1) || []).map(cardIn)).find((c) => faceUp(c) && !c.negated && c.name === "Shien's Advisor" && c.declared && c.declared.race && c.declared.race === attacker.race);
+  if (advisor) problems.push(`Shien's Advisor: ${attacker.race} monsters can't attack.`);
   // Array of Revealing Light: monsters of the declared Type can't attack the turn they're Summoned.
   const array = [mine, theirs].flatMap((b) => ((b && b.st) || []).map(cardIn)).find((c) => faceUp(c) && !c.negated && c.name === 'Array of Revealing Light' && c.declared && c.declared.race && c.declared.race === attacker.race);
   if (array && attacker.summonedTurn != null && attacker.summonedTurn === ((duel && duel.turn) ?? turn)) problems.push(`${array.name} stops ${attacker.race} monsters attacking the turn they are Summoned.`);
@@ -828,6 +831,9 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
   if (!a.piercing && attackerBoard && lastingPiercing(attacker, [attackerBoard, defenderBoard])) a = { ...a, piercing: true };
   // Exarion Universe, Strike Slash: card.pierceTurn, the turn an effect gave it piercing.
   if (!a.piercing && attacker.pierceTurn != null && (attacker.pierceTurn === true || turn == null || attacker.pierceTurn === turn)) a = { ...a, piercing: true };
+  // Needle Soldier: a Synchro Monster made with it. Dragunity Angusticlavii: while wearing a Dragon "Dragunity".
+  if (!a.piercing && /Synchro/i.test(attacker.type || '') && (attacker.materialsUsed || []).some((m) => m && m.name === 'Needle Soldier')) a = { ...a, piercing: true };
+  if (!a.piercing && !attacker.negated && attacker.name === 'Dragunity Angusticlavii' && [attackerBoard, defenderBoard].some((b) => ((b && b.st) || []).map(cardIn).some((c) => c && c.exists && !c.set && c.race === 'Dragon' && String(c.name || '').includes('Dragunity') && c.equippedTo && sameCopy(c.equippedTo, attacker)))) a = { ...a, piercing: true };
   // Laval Dual Slasher: with 3 or more "Laval" monsters in the graveyard.
   if (!a.piercing && !attacker.negated && attacker.name === 'Laval Dual Slasher' && ((attackerBoard && attackerBoard.graveyard) || []).filter((c) => c && matchesFilter(c, { kind: 'monster', named: 'Laval' })).length >= 3) a = { ...a, piercing: true };
   if (!a.piercing && attackerBoard && equipGivesPiercing(attacker, [attackerBoard, defenderBoard])) a = { ...a, piercing: true };

@@ -93,6 +93,8 @@ const LIMITS = [
   [/(?:^|\. )Field Spell Cards cannot be activated\./, () => ({ kind: 'noActivate', who: 'both', anySpell: true, onlyField: true, words: 'Field Spell Cards' })],
   // Guardian Dreadscythe: "You cannot Normal or Special Summon monsters (but you can Normal Set)."
   [/You cannot Normal or Special Summon monsters \(but you can Normal Set\)/, () => ({ kind: 'noSummonOf', how: ['normal', 'special'], who: 'own', words: 'monsters' })],
+  // Shien's Advisor: the Type declared for it (card.declared).
+  [/monsters with (?:the declared Monster Type|that Type) cannot declare an attack or be Special Summoned/, () => ({ kind: 'noSummonOf', how: ['special'], who: 'both', declared: true, words: 'monsters of the declared Type' })],
   // Starduston.
   [/Your opponent cannot Flip or Special Summon any monsters/, () => ({ kind: 'noSummonOf', how: ['special', 'flip'], who: 'opponent', words: 'monsters' })],
   [/Your opponent cannot [^.]*\bactivate any Set Spell\/Trap Cards on the field/, () => ({ kind: 'noActivate', who: 'opponent', faceDown: true, words: 'Set Spell or Trap Cards' })],
@@ -138,6 +140,7 @@ function limitProblem(limit, r, user, mineBoard, action, duel) {
   const how = action.kind === 'special' ? 'special' : action.kind === 'flip' ? 'flip' : action.kind === 'normal' ? 'normal' : null;
   const applies = limit.how.includes(how) || (limit.how.includes('tribute') && tribute);
   if (!applies) return null;
+  if (limit.declared) return r.card.declared && r.card.declared.race && r.card.declared.race === card.race ? `${by} Special Summon ${card.race} monsters.` : null;
   const fits = (c) => (!limit.attribute || c.attribute === limit.attribute)
     && (!limit.archetype || String(c.name || '').includes(limit.archetype))
     && (!limit.race || String(c.race || '').toLowerCase() === limit.race.toLowerCase());
