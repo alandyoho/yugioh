@@ -3,6 +3,7 @@ import { Keyboard, KeyboardAvoidingView, StyleSheet, Alert } from 'react-native'
 
 import { Block, Input, Text } from '../components';
 import { theme } from '../constants';
+import { CardDrift } from '../ui/terminal';
 import AppButton from '../ui/AppButton';
 
 const VALID_EMAIL = "yugi@moto.com";
@@ -87,6 +88,7 @@ class Login extends Component {
 
     return (
       <KeyboardAvoidingView style={styles.login} behavior="padding">
+        <CardDrift shade="form" />
         <Block padding={[0, theme.sizes.base * 2]}>
           <Text h1 bold>Log In</Text>
           <Block middle>

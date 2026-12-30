@@ -3,6 +3,7 @@ import { Alert, Keyboard, KeyboardAvoidingView, StyleSheet, TouchableOpacity, Im
 
 import { Block, Input, Text } from '../components';
 import { theme } from '../constants';
+import { CardDrift } from '../ui/terminal';
 import AppButton from '../ui/AppButton';
 import { colors as ui } from '../ui/theme';
 import * as ImagePicker from 'expo-image-picker'
@@ -180,6 +181,7 @@ class SignUp extends Component {
 
     return (
       <KeyboardAvoidingView style={styles.signup} behavior="padding">
+        <CardDrift shade="form" />
         <Block padding={[0, theme.sizes.base * 2]}>
           <Text h1 bold>Sign Up</Text>
           <TouchableOpacity style={styles.avatarContainer} onPress={this._pickImage}>

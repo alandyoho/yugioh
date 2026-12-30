@@ -4,7 +4,7 @@ import { Animated, Dimensions, Image, FlatList, Modal, StyleSheet, ScrollView, V
 import { Block, Text } from '../components';
 import { theme } from '../constants';
 import AppButton from '../ui/AppButton';
-import { TerminalBackdrop } from '../ui/terminal';
+import { CardDrift } from '../ui/terminal';
 import { createUser } from "../actions"
 import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
@@ -151,7 +151,7 @@ class Welcome extends Component {
 
     return (
       <Block color={colors.backdrop}>
-        <TerminalBackdrop />
+        <CardDrift shade="ends" />
         <Animated.View style={{ position: "absolute", flex: 1, flexDirection: "row", justifyContent: "center", alignItems: "center", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: "transparent", zIndex: 20 }} ref={v => this.fadeView = v}>
 
           <Animated.View style={{ position: "absolute", left: this.animatedValue, top: 0, bottom: 0, width: Dimensions.get("window").width / 2, backgroundColor: colors.surface, borderRightWidth: 1, borderColor: colors.accent, justifyContent: "center", alignItems: 'flex-end' }}>

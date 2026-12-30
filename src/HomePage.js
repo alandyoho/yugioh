@@ -9,7 +9,7 @@ import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
 import { createUser } from "./actions"
 import AppButton from './ui/AppButton';
-import { TerminalBackdrop } from './ui/terminal';
+import { CardDrift } from './ui/terminal';
 import Dialog, { DialogContent, ScaleAnimation } from './components/Dialog';
 import { DuelingRoomSelectPage, DeckSelectPage, DeckSelectPopup, SettingsPopup } from "./HomePageComponents"
 import { updateSelectedDeck, updatePreferences, updateUser, updateFriendsList, addFriendToList } from "./actions"
@@ -222,7 +222,7 @@ class HomePage extends Component {
         return (
             <SideMenu openMenuOffset={Math.min(Dimensions.get("window").width * 0.66, 280)} menu={<CustomSideMenu screen={"HomePage"} navigation={navigation} CustomSideMenu={Dimensions.get("window").width / 3} toggleSettingsPopup={() => this.setState({ settingsPopupVisible: true })} toggleFriendsPopup={this.toggleFriendsPopup} toggleProfilePopup={this.toggleProfilePopup} user={this.props.user} />}>
                 <View style={styles.container}>
-                    <TerminalBackdrop />
+                    <CardDrift />
                     <Animated.View style={{ position: "absolute", flex: 1, flexDirection: "row", justifyContent: "center", alignItems: "center", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: "transparent", zIndex: 20 }} ref={v => this.fadeView = v}>
 
                         <Animated.View style={{ position: "absolute", left: this.animatedValue, top: 0, bottom: 0, width: Dimensions.get("window").width / 2, backgroundColor: colors.surface, borderRightWidth: 1, borderColor: colors.accent, justifyContent: "center", alignItems: 'flex-end' }}>

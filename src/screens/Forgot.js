@@ -3,6 +3,7 @@ import { Alert, Keyboard, KeyboardAvoidingView, ScrollView, StyleSheet } from 'r
 
 import { Block, Input, Text } from '../components';
 import { theme } from '../constants';
+import { CardDrift } from '../ui/terminal';
 import AppButton from '../ui/AppButton';
 import { auth } from '../../backend/client';
 
@@ -155,6 +156,7 @@ export default class Forgot extends Component {
 
     return (
       <KeyboardAvoidingView style={styles.forgot} behavior="padding">
+        <CardDrift shade="form" />
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
           <Block padding={[0, theme.sizes.base * 2]}>
             <Text h1 bold>Forgot password</Text>
