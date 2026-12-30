@@ -205,7 +205,7 @@ const FILTER = {
   hasMaterial: 'boolean', bannedBySelf: 'boolean', defense: 'boolean', markedAs: 'string', battleLost: 'boolean|number',
   killedBySelf: 'boolean', numbers: 'array', arrived: 'boolean', battledNow: 'boolean', rank: 'number',
   nameOrMaterial: 'string', attackedTurn: 'boolean', hasCounters: 'boolean', spellCounters: 'boolean', notTuner: 'boolean',
-  noMaterial: 'boolean', normalSummonable: 'boolean', lists: 'string', notTaken: 'boolean', taken: 'boolean', fromExtra: 'boolean',
+  noMaterial: 'boolean', normalSummoned: 'boolean', normalSummonable: 'boolean', lists: 'string', notTaken: 'boolean', taken: 'boolean', fromExtra: 'boolean',
   uidsIn: 'array', rankMin: 'number', atkChanged: 'boolean', notRace: 'string', counterOf: 'string', countersMin: 'number',
 };
 

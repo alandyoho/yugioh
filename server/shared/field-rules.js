@@ -93,6 +93,9 @@ const LIMITS = [
   [/(?:^|\. )Field Spell Cards cannot be activated\./, () => ({ kind: 'noActivate', who: 'both', anySpell: true, onlyField: true, words: 'Field Spell Cards' })],
   // Guardian Dreadscythe: "You cannot Normal or Special Summon monsters (but you can Normal Set)."
   [/You cannot Normal or Special Summon monsters \(but you can Normal Set\)/, () => ({ kind: 'noSummonOf', how: ['normal', 'special'], who: 'own', words: 'monsters' })],
+  // Starduston.
+  [/Your opponent cannot Flip or Special Summon any monsters/, () => ({ kind: 'noSummonOf', how: ['special', 'flip'], who: 'opponent', words: 'monsters' })],
+  [/Your opponent cannot [^.]*\bactivate any Set Spell\/Trap Cards on the field/, () => ({ kind: 'noActivate', who: 'opponent', faceDown: true, words: 'Set Spell or Trap Cards' })],
   [/Your opponent cannot Set any cards on the field/, () => ({ kind: 'noSet', who: 'opponent', words: 'cards' })],
 ];
 export const LIMIT_SENTENCES = LIMITS.map(([re]) => re);
@@ -132,7 +135,7 @@ function limitProblem(limit, r, user, mineBoard, action, duel) {
   }
   if (!card || !isMonster(card)) return null;
   const tribute = (action.kind === 'normal' || action.kind === 'set') && (Number(card.level) || 0) >= 5 && !isExtra(card);
-  const how = action.kind === 'special' ? 'special' : action.kind === 'normal' ? 'normal' : null;
+  const how = action.kind === 'special' ? 'special' : action.kind === 'flip' ? 'flip' : action.kind === 'normal' ? 'normal' : null;
   const applies = limit.how.includes(how) || (limit.how.includes('tribute') && tribute);
   if (!applies) return null;
   const fits = (c) => (!limit.attribute || c.attribute === limit.attribute)

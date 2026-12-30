@@ -61,6 +61,16 @@ export const nextSpiritMessage = (board) => SPIRIT_MESSAGES.find((n) => !((board
 const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'Left Arm of the Forbidden One', 'Right Leg of the Forbidden One', 'Left Leg of the Forbidden One'];
 // The sentences each of these cards' rules stand for.
 const COVERS = {
+  'Simorgh, Bird of Divinity': [/^If you Tribute Summon this card, all Tributes must be WIND/i, /^Each player takes 1000 damage during each of their End Phases/i, /^This damage is decreased by 500 for each/i],
+  'Number C88: Gimmick Puppet Disaster Leo': [/^Must be Special Summoned with a "Rank-Up-Magic" Spell Card/i, /^During your End Phase, if your opponent's Life Points are 2000 or less/i],
+  'Jackpot 7': [/^If 3 of your "Jackpot 7" are currently banished/i],
+  'Miracle Fertilizer': [/^If a monster Special Summoned by this effect leaves the field, destroy this card/i],
+  'Mini-Guts': [/^This turn, when it is destroyed by battle and sent to their Graveyard/i],
+  // lasting-rules.js, lockdown.js.
+  'Advanced Dark': [/^All "Crystal Beast" monsters on the field and in the GY become DARK/i, /^If an "Ultimate Crystal" monster attacks/i],
+  Skelesaurus: [/^(?:● )?This card becomes EARTH Dinosaur-Type/i],
+  // restrictions.js.
+  'Bubble Bringer': [/^Level 4 or higher monsters cannot attack directly/i],
   Rhinotaurus: [/^If 2 or more of your opponent's monsters are destroyed by battle with your monsters/i],
   'Evil HERO Malicious Fiend': [/^During your opponent's Battle Phase, all monsters they control are changed to face-up Attack Position/i, /^Must be Special Summoned with "Dark Fusion"/i],
   'Pyramid of Light': [/^If this face-up card is removed from your side of the field, destroy/i],
@@ -189,6 +199,7 @@ export const NEEDS_CONTROL = /If you do not control "([^"]+)", destroy this card
 export const NEEDS_IN_GRAVE = /Destroy this card if you do not have an? ([A-Z][a-z-]+?)(?:-Type)? monster in your (?:GY|Graveyard)/;
 // Tyrant's Tummyache; Sanguine Swamp.
 export const NEEDS_SMALL_HAND = /If you have (\d+) or more cards in your hand, destroy this card/i;
+export const GONE_WITH_MORE = /If you control more monsters than your opponent does, destroy this card/i;
 export const NEEDS_ALONE = /If you control any other Spell or Trap Cards, destroy this card/i;
 export const NEEDS_ANOTHER = /If there is no other "([^"]+)" monster on the field, destroy this card/i;
 // Ally of Justice Reverse Break.
@@ -203,7 +214,7 @@ export const NEEDS_EITHER = /If either a "([^"]+)" monster or "([^"]+)" is not o
 // Mind on Air, Ceremonial Bell: the duel screen shows that hand without asking.
 export const RESPECT_PLAY = /During their respective turns, each player must show their opponent their hand/i;
 export const HAND_SHOWN = /Your opponent must (?:keep|play with) their hand revealed|Both players must keep their hands revealed/i;
-const SHARED = [RESPECT_PLAY, HAND_SHOWN, SUMMON_NEEDS, PLACED_ONLY, TURNS_WHEN_ATTACKED, CHANGES_WHEN_ATTACKED, LOST_WHEN_ATTACKED, NEEDS_FIELD_SPELL, NEEDS_ON_FIELD, NEEDS_EITHER, NEEDS_FACE_UP, NEEDS_CONTROL, NEEDS_IN_GRAVE, NEEDS_ANOTHER, NEEDS_SMALL_HAND, NEEDS_ALONE, NEEDS_ARCHETYPE, GONE_WITH_OTHERS, GONE_WITH_LIGHT, LEVEL_DOWN_EQUIPPED, ONE_ON_FIELD, GOES_WITH, ONLY_WHILE, NON_ATTRIBUTE, LEVEL_OF_TOKENS, LEVEL_WHILE_EQUIPPED];
+const SHARED = [RESPECT_PLAY, HAND_SHOWN, SUMMON_NEEDS, PLACED_ONLY, TURNS_WHEN_ATTACKED, CHANGES_WHEN_ATTACKED, LOST_WHEN_ATTACKED, NEEDS_FIELD_SPELL, NEEDS_ON_FIELD, NEEDS_EITHER, NEEDS_FACE_UP, NEEDS_CONTROL, NEEDS_IN_GRAVE, NEEDS_ANOTHER, NEEDS_SMALL_HAND, NEEDS_ALONE, GONE_WITH_MORE, NEEDS_ARCHETYPE, GONE_WITH_OTHERS, GONE_WITH_LIGHT, LEVEL_DOWN_EQUIPPED, ONE_ON_FIELD, GOES_WITH, ONLY_WHILE, NON_ATTRIBUTE, LEVEL_OF_TOKENS, LEVEL_WHILE_EQUIPPED];
 export const hasTopRule = (card) => !!card && (SHARED.some((re) => re.test(card.desc || '')) || Object.prototype.hasOwnProperty.call(COVERS, card.name) || SKIPS_BATTLE.test(card.desc || '') || EQUIPS_DESTROYED.test(card.desc || ''));
 export const isTopRuleSentence = (card, s) => SHARED.some((re) => re.test(s)) || ((card && COVERS[card.name]) || []).some((re) => re.test(s)) || SKIPS_BATTLE.test(s) || EQUIPS_DESTROYED.test(s);
 
@@ -291,6 +302,11 @@ export function topWinners(room) {
     // Final Countdown: the 20th turn has ended.
     if (room.duel && room.duel.phase === 'end' && (room.duel.locks || []).some((l) => l && l.kind === 'finalCountdown' && l.by === userOf(room, b) && l.turn === room.duel.turn)) return true;
     if (st.includes('Destiny Board') && SPIRIT_MESSAGES.every((n) => st.includes(n))) return true;
+    // Jackpot 7: 3 of them banished by their own effect.
+    if (((room && room[b] && room[b].banishedZone) || []).filter((c) => c && c.name === 'Jackpot 7' && c.jackpot).length >= 3) return true;
+    // Disaster Leo, in its controller's End Phase.
+    if (room.duel && room.duel.phase === 'end' && room.duel.turnPlayer === userOf(room, b) && lp(room[other(b)]) <= 2000
+      && ((room[b] || {}).m1 || []).map(on).some((c) => c && up(c) && !c.negated && c.name === 'Number C88: Gimmick Puppet Disaster Leo' && !(c.xyzMaterials || []).length)) return true;
     return new Set(((room && room[b] && room[b].graveyard) || []).filter((c) => c && c.sentByExodius).map((c) => c.name)).size >= 5;
   }).map((b) => userOf(room, b));
 }
@@ -783,6 +799,20 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
     out = setSlot(out, x.board, 'm1', x.index, { ...x.c, counters: (Number(x.c.counters) || 0) + 2 });
     say('Miracle Jurassic Egg got 2 counters.');
   }
+  // Miracle Fertilizer: gone once a monster it brought back leaves the field.
+  for (const board of BOARDS) for (const x of fieldOf(out, board)) {
+    if (x.c.name !== 'Miracle Fertilizer' || x.c.set) continue;
+    const grown = (r) => all(r).filter((y) => y.row === 'm1' && y.c.grownBy && y.c.grownBy === copyKey(x.c));
+    if (grown(previous).some((y) => !grown(out).some((z) => sameCopy(z.c, y.c)))) { out = toGrave(out, x, { destroyed: true }); say('Miracle Fertilizer was destroyed: a monster it brought back left the field.'); }
+  }
+  // Mini-Guts: the monster it weakened, destroyed by battle this turn.
+  if (battle) for (const y of all(previous)) {
+    if (y.row !== 'm1' || y.c.gutsTurn !== turn || !hasIt([battle.attackerUid ?? battle.attackerId, battle.targetUid ?? battle.targetId], y.c)) continue;
+    const home = BOARDS.find((b) => (out[b].graveyard || []).some((c) => c && sameCopy(c, y.c)));
+    if (!home) continue;
+    const n = Number(y.c.atk) || 0;
+    if (n > 0) { out = damage(out, home, n); say(`Mini-Guts: ${userOf(out, home)} takes ${n} damage.`); }
+  }
   // Heroic Retribution Sword: battle damage from the equipped monster's battles hurts the other
   // player too, and the opponent's monster it battled is destroyed (the Sword was still there after
   // damage calculation, even when its monster is destroyed).
@@ -916,6 +946,12 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
   }
   // The End Phase just began, or the turn passed without one.
   const ending = duel.turn === was.turn ? duel.phase === 'end' && was.phase !== 'end' : was.phase !== 'end';
+  // Simorgh, Bird of Divinity: the player whose End Phase it is.
+  if (ending) for (const x of upNamed(out, 'Simorgh, Bird of Divinity')) {
+    const board = userOf(out, 'hostBoard') === was.turnPlayer ? 'hostBoard' : 'guestBoard';
+    const n = 1000 - 500 * fieldOf(out, board).filter((y) => y.row === 'st' && !y.c.equipMonster).length;
+    if (n > 0) { out = damage(out, board, n); say(`${x.c.name}: ${was.turnPlayer} takes ${n} damage.`); }
+  }
   if (ending && upNamed(out, 'Infinite Dismissal').length) {
     for (const x of all(out).filter((y) => y.row === 'm1' && !y.c.set && !isXyz(y.c) && levelOf(y.c) <= 3 && ((y.c.summonedTurn === was.turn && !y.c.specialSummoned) || y.c.flipSummoned === was.turn))) { out = toGrave(out, x, { destroyed: true }); say(`Infinite Dismissal destroyed ${x.c.name}.`); }
   }
@@ -993,6 +1029,7 @@ function applyShared(previous, room, { starts, say }) {
       : text.match(NEEDS_ARCHETYPE) && !fieldOf(out, x.board).some((y) => !y.c.set && !sameCopy(y.c, x.c) && matchesFilter(y.c, { kind: 'card', named: text.match(NEEDS_ARCHETYPE)[1] })) ? `its controller has no "${text.match(NEEDS_ARCHETYPE)[1]}" card`
       : GONE_WITH_OTHERS.test(text) && BOARDS.some((b) => fieldOf(out, b).some((y) => y.row === 'm1' && !y.c.set && !(y.board === x.board && y.index === x.index))) ? 'there is another face-up monster on the field'
       : GONE_WITH_LIGHT.test(text) && BOARDS.some((b) => fieldOf(out, b).some((y) => y.row === 'm1' && !y.c.set && y.c.attribute === 'LIGHT')) ? 'a face-up LIGHT monster is on the field'
+      : GONE_WITH_MORE.test(text) && fieldOf(out, x.board).filter((y) => y.row === 'm1').length > fieldOf(out, other(x.board)).filter((y) => y.row === 'm1').length ? 'its controller has more monsters'
       : NEEDS_ALONE.test(text) && fieldOf(out, x.board).some((y) => y.row === 'st' && y.index !== x.index && !y.c.equipMonster) ? 'its controller has another Spell or Trap Card'
       : text.match(NEEDS_ON_FIELD) && !anyUp(out, text.match(NEEDS_ON_FIELD)[1].slice(1, -1)) ? `${text.match(NEEDS_ON_FIELD)[1]} is not on the field`
         : text.match(NEEDS_EITHER) && !(anyUp(out, text.match(NEEDS_EITHER)[2]) && BOARDS.some((b) => fieldOf(out, b).some((y) => y.row === 'm1' && !y.c.set && String(y.c.name).includes(text.match(NEEDS_EITHER)[1])))) ? 'it needs both cards on the field' : null;
