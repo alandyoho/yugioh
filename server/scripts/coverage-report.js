@@ -186,7 +186,7 @@ export function coverageOf(card) {
   if (SUMMON_RESPONSES[card.name]) return { ...base, status: 'applied', handled: [`Summon response: ${describeSummonResponse(SUMMON_RESPONSES[card.name])}`], left: [], reason: '' };
   if (FUTURE_FUSION.test(card.desc || '')) return { ...base, status: 'applied', handled: ['Future Fusion: shows a Fusion Monster and sends its materials at the 1st Standby Phase, Summons it at the 2nd, tied to this card'], left: [], reason: '' };
   if (card.name === 'Exodia the Forbidden One') return { ...base, status: 'applied', handled: ['Wins the duel with all five pieces in the hand (the server checks)'], left: [], reason: '' };
-  if (LOCKS[card.name]) return { ...base, status: 'applied', handled: [`Negates ${LOCKS[card.name].negates} on the field by itself`], left: [], reason: '' };
+  if (LOCKS[card.name]) return { ...base, status: 'applied', handled: [`Negates ${[].concat(LOCKS[card.name].negates).join(' and ')} on the field by itself`], left: [], reason: '' };
   if (takesControlWhenEquipped(card)) return { ...base, status: 'applied', handled: ['Equip: takes control of the equipped monster while equipped (and the Standby Phase LP)'], left: [], reason: '' };
   if (ACTIVATION_RESPONSES[card.name] && !ACTIVATION_RESPONSES[card.name].partial) return { ...base, status: 'applied', handled: [`Activation response: ${describeActivationResponse(ACTIVATION_RESPONSES[card.name])}`], left: [], reason: '' };
   // Read from its text (shared/negation-reader.js): the negate sentence is carried out; the card's

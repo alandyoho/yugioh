@@ -25,9 +25,16 @@ export const LOCKS = {
   // "Negate the effects of all face-up monsters on the field, ... except Tribute Summoned monsters'."
   'The Monarchs Erupt': { zone: 'st', negates: 'monsters', exceptTribute: true },
   'Spell Canceller': { zone: 'm1', negates: 'spells', blocks: true },
+  // "Negate the effects of all Continuous Spell Cards and Continuous Trap Cards."
+  'Silent Insect': { zone: 'm1', negates: ['spells', 'traps'], subs: ['Continuous'] },
+  // What it negates depends on what was Tributed for it (negatesFor).
+  'Sky Scourge Invicil': { zone: 'm1', negates: ['spells', 'traps'], tributed: { spells: { attribute: 'LIGHT', race: 'Fairy' }, traps: { attribute: 'DARK', race: 'Fiend' } } },
   // "Negate the effects of face-up monsters while your opponent controls them."
   'Destiny HERO - Plasma': { zone: 'm1', negates: 'monsters', side: 'opponent' },
 };
+// The kinds a lock reaches; for Sky Scourge Invicil, by its Tributes (card.tributes).
+const negatesFor = (lock, c) => (lock.tributed ? [].concat(lock.negates).filter((k) => (c.tributes || []).some((t) => t && t.attribute === lock.tributed[k].attribute && t.race === lock.tributed[k].race)) : lock.negates);
+const reaches = (lock, kind) => [].concat(lock.negates).includes(kind);
 const kindOf = (card, row) => (row === 'm1' ? 'monsters' : /Trap/.test(card.type || '') ? 'traps' : /Spell/.test(card.type || '') ? 'spells' : null);
 
 // The face-up sources in play, not negated themselves: [{ name, id, ...LOCKS[name] }]. Two
@@ -45,7 +52,7 @@ export function activeLocks(room) {
         if (!exists(c) || c.set || !lock || lock.zone !== row) continue;
         // Negated another way (Effect Veiler, or "its effects are negated"): out.
         if (c.negated && !(typeof c.negated === 'string' && LOCKS[c.negated])) continue;
-        found.push({ card: c, row, board, lock: { name: c.name, id: c.id, board, ...lock } });
+        found.push({ card: c, row, board, lock: { name: c.name, id: c.id, board, ...lock, negates: negatesFor(lock, c) } });
       }
     }
   }
@@ -70,7 +77,7 @@ export function activeLocks(room) {
 export function lockOn(locks, card, row, board) {
   const kind = kindOf(card, row);
   if (!kind) return null;
-  const l = locks.find((x) => x.negates === kind && !sameCopy(x, card) && !(x.subs && !x.subs.includes(card.race)) && !(x.exceptTribute && card.tributeSummoned) && !(x.side === 'opponent' && (!board || x.board === board)));
+  const l = locks.find((x) => reaches(x, kind) && !sameCopy(x, card) && !(x.subs && !x.subs.includes(card.race)) && !(x.exceptTribute && card.tributeSummoned) && !(x.side === 'opponent' && (!board || x.board === board)));
   return l ? l.name : null;
 }
 
@@ -98,7 +105,7 @@ export function lockedOut(room, card) {
   const that = stoppedThisTurn(room, card);
   if (that) return `${card.name} can't be activated this turn (${that.source}).`;
   const kind = /Trap/.test(card.type || '') ? 'traps' : 'spells';
-  const l = activeLocks(room).find((x) => x.negates === kind && x.side !== 'opponent' && !sameCopy(x, card) && !(x.subs && !x.subs.includes(card.race)));
+  const l = activeLocks(room).find((x) => reaches(x, kind) && x.side !== 'opponent' && !sameCopy(x, card) && !(x.subs && !x.subs.includes(card.race)));
   if (!l) return null;
   const what = kind === 'traps' ? 'Trap Cards' : 'Spell Cards';
   return l.blocks ? `${what} can't be activated while ${l.name} is on the field.` : `${l.name} negates ${what}, so it would do nothing.`;

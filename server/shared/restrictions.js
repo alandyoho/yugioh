@@ -1105,6 +1105,7 @@ export function tributeBlock(card, use, summoning) {
   const attribute = use === 'summon' && mustBe(summoning);
   if (attribute && card.attribute !== attribute) return `${summoning.name} needs ${attribute} Tributes (${card.name} is ${card.attribute || 'not a monster with one'}).`;
   // Mind Control: "it cannot ... be Tributed" while it's borrowed (card.noTributeTurn).
+  if (card.chainedNoAttack === 'Grapple Blocker') return `Grapple Blocker stops ${card.name} being Tributed.`;
   if (card.cannotTribute) return `${card.name} can't be Tributed.`; // Zenmailfunction (step.markOnSummon)
   if (card.noTributeTurn != null && card.controlTaken) return `${card.name} can't be Tributed this turn.`;
   // Dandylion's Tokens: not for a Tribute Summon the turn they were Summoned (summoning.turn, when known).
