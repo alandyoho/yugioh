@@ -77,6 +77,8 @@ import { zoneStyle, windowSize, boardLayout, HAND_SPACE } from './utils/screenSi
 import { isExtraDeckCard } from './utils/extraDeck';
 const isTrapCard = (card) => !!(card && /Trap/.test(card.type || "") && !/Monster/.test(card.type || ""))
 // Beast King Barbaros: "You can Tribute 3 monsters to Tribute Summon (but not Set) this card."
+// Cloudian - Nimbusman.
+const ANY_WATER = /You can Tribute any number of WATER monsters for the Tribute Summon of this card/i
 const MAY_USE_THREE = /You can Tribute 3 monsters to Tribute Summon/i
 const trapActivatesFromHand = (card, board) => /activate this card from your hand/i.test((card && card.desc) || "") && handTrapCondition(card, board)
 import { isXyzMonster, xyzRequirement, xyzRequirementFor, countText, materialProblem, asMaterials } from './utils/xyz';
@@ -4672,7 +4674,7 @@ class DraggableDuelingRoomPage extends Component {
         const borrowed = tributeSummon.theirs != null ? this.state[this.state.thatBoard].m1[tributeSummon.theirs] : null
         const count = chosen.length + (borrowed ? 1 : 0)
         const worth = (borrowed ? tributeWorth(borrowed, card) : 0) + chosen.reduce((n, i) => { const slot = row[i]; return n + tributeWorth(slot && slot.card ? slot.card : slot, card, this.state[this.state.thisBoard]) }, 0)
-        if (worth === needed || count === needed || (count === 3 && MAY_USE_THREE.test(card.desc || "")) || (count === 0 && (canSkipTributes(card, this.state[this.state.thisBoard], this.state[this.state.thatBoard], (this.state.duel || {}).turn) || this.freeVampire(card)))) return this.finishTributeSummon()
+        if (worth === needed || count === needed || (count === 3 && MAY_USE_THREE.test(card.desc || "")) || (count >= needed && !borrowed && ANY_WATER.test(card.desc || "") && chosen.every(i => { const c = row[i] && row[i].card ? row[i].card : row[i]; return c && c.attribute === "WATER" })) || (count === 0 && (canSkipTributes(card, this.state[this.state.thisBoard], this.state[this.state.thatBoard], (this.state.duel || {}).turn) || this.freeVampire(card)))) return this.finishTributeSummon()
         // Mausoleum of the Emperor (either player's): 1000 LP for each Tribute it would need, at most 2000.
         const tomb = [this.state[this.state.thisBoard], this.state[this.state.thatBoard]].some(b => ((b || {}).st || []).some(z => { const c = z && z.card ? z.card : z; return c && c.exists && !c.set && !c.negated && c.name === "Mausoleum of the Emperor" }))
         const price = Math.min(2000, 1000 * needed)

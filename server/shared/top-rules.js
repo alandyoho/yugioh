@@ -63,6 +63,9 @@ export const nextSpiritMessage = (board) => SPIRIT_MESSAGES.find((n) => !((board
 const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'Left Arm of the Forbidden One', 'Right Leg of the Forbidden One', 'Left Leg of the Forbidden One'];
 // The sentences each of these cards' rules stand for.
 const COVERS = {
+  'Relay Soul': [/^While it is face-up on your side of the field, you take no damage/i, /^When it leaves the field, your opponent wins the Duel/i],
+  'Interplanetary Invader "A"': [/^Gain control of a monster that attacks this face-up Attack Position card/i],
+  'Cloudian - Nimbusman': [/^You can Tribute any number of WATER monsters for the Tribute Summon of this card/i],
   'Spider Web': [/^If a monster declares an attack, it is changed to Defense Position/i, /^It cannot change its battle position until the End Phase of its controller's next turn/i],
   'Judgment of the Desert': [/^The Battle Positions of face-up monsters that are flipped face-up/i],
   'Mucus Yolk': [/^Each time this card inflicts Battle Damage to your opponent's Life Points/i, /^The ATK increase lasts as long as/i],
@@ -321,6 +324,8 @@ export function topWinners(room) {
     // Final Countdown: the 20th turn has ended.
     if (room.duel && room.duel.phase === 'end' && (room.duel.locks || []).some((l) => l && l.kind === 'finalCountdown' && l.by === userOf(room, b) && l.turn === room.duel.turn)) return true;
     if (st.includes('Destiny Board') && SPIRIT_MESSAGES.every((n) => st.includes(n))) return true;
+    // Relay Soul: the monster the other player Summoned with it has left the field.
+    if (((room.duel && room.duel.locks) || []).some((l) => l && l.kind === 'relayLost' && l.by === userOf(room, other(b)))) return true;
     // Jackpot 7: 3 of them banished by their own effect.
     if (((room && room[b] && room[b].banishedZone) || []).filter((c) => c && c.name === 'Jackpot 7' && c.jackpot).length >= 3) return true;
     // Disaster Leo, in its controller's End Phase.
@@ -502,6 +507,9 @@ function simpleAfterBattle(previous, next, battle, say) {
     const n = Number(foe.c.baseAtk ?? foe.c.atk) || 0;
     if (name === 'Shinato, King of a Higher Plane' && (foe.c.set || foe.c.defensePosition) && n > 0) { out = damage(out, two.board, n); say(`${name}: ${userOf(out, two.board)} takes ${n} damage.`); }
   }
+  // Interplanetary Invader "A": it was attacked in face-up Attack Position.
+  const invader = t.id != null && at(previous, t), raider = invader && at(out, a);
+  if (raider && invader.c.name === 'Interplanetary Invader "A"' && up(invader.c) && !invader.c.negated && !invader.c.defensePosition) out = setSlot(out, a.board, 'm1', a.index, { ...raider.c, invadedBy: copyKey(invader.c) });
   // Spider Web: the attacker is changed to Defense Position, and stays there until its controller's next turn ends.
   if (upNamed(previous, 'Spider Web').length && upNamed(out, 'Spider Web').length) {
     const x = at(out, a);
@@ -702,6 +710,15 @@ export function applyTopRules(previous, next, writer) {
     if (n <= 0 || !(battle || writerBoard === other(board)) || !(duel.locks || []).some((l) => l && (l.kind === 'noDamage' || (l.kind === 'noEffectDamage' && !battle)) && l.turn === turn && l.by === userOf(next, board))) continue;
     out = { ...out, [board]: { ...out[board], lifePoints: Number(previous[board].lifePoints) } };
     say(`${userOf(out, board)} takes no damage from it this turn.`);
+  }
+  // Relay Soul: no damage while the monster it Summoned is face-up. Mistral: the next battle damage this turn.
+  for (const board of BOARDS) {
+    if (!(lp(out[board]) < lp(previous[board])) || !(battle || writerBoard === other(board))) continue;
+    const relay = fieldOf(out, board).find((x) => x.row === 'm1' && !x.c.set && x.c.relaySoul);
+    const shield = !relay && battle && (out.duel.locks || []).find((l) => l && l.kind === 'nextBattleZero' && l.turn === turn && l.by === userOf(next, board));
+    if (!relay && !shield) continue;
+    out = { ...out, [board]: { ...out[board], lifePoints: Number(previous[board].lifePoints) }, ...(shield ? { duel: { ...out.duel, locks: out.duel.locks.filter((l) => l !== shield) } } : {}) };
+    say(`${relay ? 'Relay Soul' : shield.source}: ${userOf(out, board)} takes no damage.`);
   }
   // Galactic Charity: any damage the other player takes this turn is halved. Butterspy Protection: that you take.
   for (const board of BOARDS) {
@@ -1144,6 +1161,25 @@ function applyShared(previous, room, { starts, say }) {
     // Thunder Nyan Nyan: destroyed beside a monster of another Attribute.
     const non = x.row === 'm1' && text.match(NON_ATTRIBUTE);
     if (non && fieldOf(out, x.board).some((y) => y.row === 'm1' && !y.c.set && y.c.attribute !== non[1])) { out = toGrave(out, x, { destroyed: true }); say(`${x.c.name} was destroyed: there is a non-${non[1]} monster on its side.`); continue; }
+  }
+  // Relay Soul: when the monster it Summoned leaves the field, the other player wins (topWinners).
+  for (const b of BOARDS) for (const x of fieldOf(previous, b).filter((y) => y.row === 'm1' && y.c.relaySoul)) {
+    if (BOARDS.some((h) => fieldOf(out, h).some((y) => y.row === 'm1' && sameCopy(y.c, x.c)))) continue;
+    const loser = userOf(out, x.c.controlTaken ? other(b) : b);
+    out = { ...out, duel: { ...out.duel, locks: [...(out.duel.locks || []), { by: loser, turn, kind: 'relayLost', source: 'Relay Soul' }] } };
+    say(`Relay Soul: ${x.c.name} left the field, so ${loser} loses the Duel.`);
+  }
+  // Interplanetary Invader "A": at the end of the Battle Phase it takes the monsters that attacked it.
+  if (previous.duel && previous.duel.phase === 'battle' && (out.duel.phase !== 'battle' || out.duel.turn !== previous.duel.turn)) for (const x of BOARDS.flatMap((b) => fieldOf(out, b)).filter((y) => y.row === 'm1' && y.c.invadedBy != null)) {
+    const { invadedBy, ...rest } = x.c, home = other(x.board);
+    out = setSlot(out, x.board, 'm1', x.index, rest);
+    const by = fieldOf(out, home).find((y) => y.row === 'm1' && up(y.c) && !y.c.negated && isIt(y.c, invadedBy));
+    if (!by) continue;
+    const r = applyStep({ mine: out[home], theirs: out[x.board], me: userOf(out, home), opponent: userOf(out, x.board), turn, self: { card: by.c, id: by.c.id, uid: by.c.uid, side: 'mine', zone: 'monsters', index: by.index }, picks: [{ side: 'theirs', zone: 'monsters', index: x.index, card: rest }],
+      step: { do: 'move', to: 'field', control: true, position: 'keep', pick: { from: ['monsters'], side: 'theirs', filter: { kind: 'monster' }, n: 1, all: false, upTo: false } } });
+    if (!r.moved) continue;
+    out = { ...out, [home]: r.mine, [x.board]: r.theirs };
+    say(`Interplanetary Invader "A": ${userOf(out, home)} took control of ${rest.name}.`);
   }
   // Judgment of the Desert: monsters flipped face-up while it's active keep their battle position. Spider Web's
   // hold ends with the web too.

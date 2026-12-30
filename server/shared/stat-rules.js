@@ -12,6 +12,7 @@
 import { sameCopy, hasIt, isIt } from './copies.js';
 import { matchesFilter } from './card-actions.js';
 import { countersOf } from './counters.js';
+import { currentStats } from './stats.js';
 
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
 const up = (c) => !!(c && c.exists && !c.set);
@@ -42,6 +43,14 @@ const insect = { covers: [/it gains ATK and DEF equal to this card's ATK and DEF
 const heldDef = (own, foe, m) => [own, foe].flatMap((b) => backrow(b)).filter((x) => x.equipMonster && x.equippedTo && sameCopy(x.equippedTo, m)).reduce((n, x) => n + Math.max(0, Number(x.def) || 0), 0);
 const heldAtk = (own, foe, m) => [own, foe].flatMap((b) => backrow(b)).filter((x) => x.equipMonster && x.equippedTo && sameCopy(x.equippedTo, m)).reduce((n, x) => n + Math.max(0, Number(x.atk) || 0), 0);
 export const STAT_RULES = {
+  // 100 more than the highest ATK among the other face-up monsters (100 when there are none).
+  'The Wicked Avatar': { covers: [/^The ATK and DEF of this card are each 100 points higher than the highest face-up monster's ATK/i],
+    change: ({ isSelf, base, room }) => {
+      if (!isSelf || !room) return null;
+      const n = 100 + Math.max(0, ...['hostBoard', 'guestBoard'].flatMap((b) => ((room[b] && room[b].m1) || []).map((z, i) => { const x = cardIn(z); return up(x) && x.name !== 'The Wicked Avatar' ? currentStats(room, b, i).atk : 0; })));
+      return { atk: n - base.atk, def: n - base.def };
+    } },
+  'Cloudian - Nimbusman': { covers: [/^This card gains 500 ATK for each Fog Counter on the field/i], change: ({ isSelf, own, foe }) => (isSelf ? atk(500 * onFieldCounters('Fog', own, foe)) : null) },
   // Its original ATK: the Tributed monsters' together. (A monster Summoned with no Tributes has 0.)
   'Fog King': { covers: [/^The ATK of this card becomes the combined original ATK of the Tributed monsters/i, /^You can Tribute 1 monster, or no monsters, to Normal Summon/i, /^Neither player can Tribute cards/i],
     change: ({ isSelf, c, base }) => (isSelf && (c.tributes || []).length ? atk(c.tributes.reduce((n, t) => n + (Number(t.atk) || 0), 0) - base.atk) : null) },

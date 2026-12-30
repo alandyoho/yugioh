@@ -33,7 +33,7 @@ export const STEPS = {
   comeBack: { when: 'string', position: 'string' },
   copyCard: { atk: 'boolean', stays: 'boolean' },
   copyChosen: {},
-  counter: { shield: 'boolean' },
+  counter: { shield: 'boolean', perTributed: 'string' },
   declare: { what: 'string', any: 'boolean' },
   declareAny: {},
   declareName: { where: 'string', otherwise: 'string' },
@@ -157,7 +157,7 @@ export const STEPS = {
     highestAtk: 'boolean', statsOfDamage: 'boolean', destroyDamageFoe: 'number',
   },
   trapMonster: { normal: 'boolean', defense: 'boolean', stats: 'object' },
-  turnLock: {
+  turnLock: { ifLastIs: 'object',
     theirs: 'boolean', turns: 'array', race: 'string', extra: 'object', about: 'string', name: 'string',
     coinRight: 'boolean', level: 'number',
   },
