@@ -39,6 +39,7 @@ const insect = { covers: [/it gains ATK and DEF equal to this card's ATK and DEF
   change: ({ equipped, c }) => (equipped ? { atk: Math.max(0, Number(c.atk) || 0), def: Math.max(0, Number(c.def) || 0) } : null) };
 
 // The ATK of the monsters an effect equipped to this one, whoever's Spell & Trap Zone they're in.
+const heldDef = (own, foe, m) => [own, foe].flatMap((b) => backrow(b)).filter((x) => x.equipMonster && x.equippedTo && sameCopy(x.equippedTo, m)).reduce((n, x) => n + Math.max(0, Number(x.def) || 0), 0);
 const heldAtk = (own, foe, m) => [own, foe].flatMap((b) => backrow(b)).filter((x) => x.equipMonster && x.equippedTo && sameCopy(x.equippedTo, m)).reduce((n, x) => n + Math.max(0, Number(x.atk) || 0), 0);
 export const STAT_RULES = {
   // Its original ATK: the Tributed monsters' together. (A monster Summoned with no Tributes has 0.)
@@ -170,6 +171,10 @@ Object.assign(STAT_RULES, {
   'Number 6: Chronomaly Atlandis': { covers: [/^This card gains ATK equal to half the ATK of that equipped monster/i],
     change: ({ isSelf, own, foe, m }) => (isSelf ? atk(Math.floor(heldAtk(own, foe, m) / 2)) : null) },
   'Zubaba General': { covers: [/^This card gains ATK equal to the combined ATK of the monsters equipped to it by this effect/i], change: ({ isSelf, own, foe, m }) => (isSelf ? atk(heldAtk(own, foe, m)) : null) },
+  'Meklord Emperor Granel': { covers: [/^This card gains ATK and DEF equal to half your LP/i, /^This card gains ATK equal to the combined ATK of the monsters equipped to it by this effect/i],
+    change: ({ isSelf, own, foe, m }) => (isSelf ? { atk: Math.floor(lp(own) / 2) + heldAtk(own, foe, m), def: Math.floor(lp(own) / 2) } : null) },
+  'The Atmosphere': { covers: [/This card gains ATK and DEF equal to the ATK and DEF of that equipped monster/i],
+    change: ({ isSelf, own, foe, m }) => (isSelf ? { atk: heldAtk(own, foe, m), def: heldDef(own, foe, m) } : null) },
   'Meklord Emperor Skiel': { covers: [/^This card gains ATK equal to the combined ATK of the monsters equipped to it by this effect/i], change: ({ isSelf, own, foe, m }) => (isSelf ? atk(heldAtk(own, foe, m)) : null) },
   'Meklord Astro Mekanikle': { covers: [/^This card gains ATK equal to the combined ATK of the monsters equipped to it by this effect/i], change: ({ isSelf, own, foe, m }) => (isSelf ? atk(heldAtk(own, foe, m)) : null) },
   'Meklord Emperor Wisel': { covers: [/^This card gains ATK equal to the combined ATK of the monsters equipped to it by this effect/i], change: ({ isSelf, own, foe, m }) => (isSelf ? atk(heldAtk(own, foe, m)) : null) },

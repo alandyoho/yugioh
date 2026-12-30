@@ -154,9 +154,11 @@ export function markQuieted(room) {
     if (y.c.set || quietedBy(y.c, room.duel)) continue;
     const equip = !x.c.set && equips.find((e) => sameCopy(e.equippedTo, x.c));
     const own = !x.c.set && !x.c.negated && x.c.name === "Koa'ki Meiru Powerhand" && ['LIGHT', 'DARK'].includes(y.c.attribute);
-    if (!equip && !own) continue;
+    // Advanced Dark: the target of an "Ultimate Crystal" monster's attack.
+    const dark = !equip && !own && x === pair[0] && !x.c.set && /Ultimate Crystal/.test(x.c.name || '') && BOARDS.flatMap((b) => ((room[b] || {}).st || []).map(cardIn)).some((c) => exists(c) && !c.set && !c.negated && c.name === 'Advanced Dark');
+    if (!equip && !own && !dark) continue;
     const m1 = [...out[y.board].m1];
-    m1[y.i] = { ...cardIn(m1[y.i]), quietBattle: { turn: room.duel.turn, by: equip ? equip.name : x.c.name } };
+    m1[y.i] = { ...cardIn(m1[y.i]), quietBattle: { turn: room.duel.turn, by: equip ? equip.name : dark ? 'Advanced Dark' : x.c.name } };
     out = { ...out, [y.board]: { ...out[y.board], m1 } };
   }
   return out;

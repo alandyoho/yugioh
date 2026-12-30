@@ -682,6 +682,9 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
     if (((attacker.attackMonstersOnly && attacker.attackMonstersOnly === turn) || (!attacker.negated && MATERIAL_ATTACKS.test(String(attacker.desc || '')))) && duel && (duel.attacks || []).includes(attackerIndex)) problems.push(`${attacker.name} can only attack monsters after its first attack.`);
     if (r.cannotAttackDirectly || (attacker.name === 'Galaxy Dragon' && !attacker.negated)) problems.push(`${attacker.name} can't attack directly.`);
     if (safeZoneOn(attacker, [mine])) problems.push(`Safe Zone: ${attacker.name} can't attack directly.`);
+    // Bubble Bringer: both players' Level 4 or higher monsters.
+    const bubbles = Number(attacker.levelNow || attacker.level) >= 4 && !/XYZ|Link/i.test(attacker.type || '') && [mine, theirs].flatMap((b) => faceUpCardsOf(b)).find((c) => c.name === 'Bubble Bringer' && !c.negated);
+    if (bubbles) problems.push(`Bubble Bringer: ${attacker.name} can't attack directly.`);
     if (attacker.noDirectTurn === turn) problems.push(`${attacker.name} can't attack directly this turn.`);
   } else {
     if (!target.set && inPlay(target, { own: theirs, other: mine }).cannotBeAttacked) problems.push(`${target.name} can't be attacked.`);
@@ -1186,7 +1189,7 @@ export { monstersOf };
 //   "Steelswarm" monster" / "of a Warrior-Type monster", "Cannot be Tributed by card effects"
 //   card.noTributeSummon: a Token made by an effect that says so (Scapegoat, Multiply).
 //   "If you Tribute Summon this card, the Tribute must be DARK": MUST_BE, by the monster Summoned.
-const MUST_BE = { 'Lich Lord, King of the Underworld': 'DARK', Jawsman: 'WATER', 'Diabolos, King of the Abyss': 'DARK' };
+const MUST_BE = { 'Simorgh, Bird of Divinity': 'WIND', 'Lich Lord, King of the Underworld': 'DARK', Jawsman: 'WATER', 'Diabolos, King of the Abyss': 'DARK' };
 const mustBe = (c) => (c && Object.prototype.hasOwnProperty.call(MUST_BE, c.name) ? MUST_BE[c.name] : null);
 // Victory Dragon, Testament of the Arcane Lords ("Tribute 3 Spellcaster-Type monsters"), Troposphere
 // ("the Tribute must be Winged Beast-Type"), Flamvell Commando ("by Tributing 1 "Flamvell" monster").

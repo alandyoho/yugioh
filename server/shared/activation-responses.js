@@ -146,6 +146,7 @@ export const ACTIVATION_RESPONSES = {
   'Number 74: Master of Blades': { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 1, destroyMonster: true, judged: 'that targets this card', then: 'You can destroy 1 card on the field.' },
   'Number C104: Umbral Horror Masquerade': { kinds: ['monster'], from: 'm1', detach: 1, onField: true, opponentsOnly: true, oncePerTurn: true, negateOnly: true, material: 'Number 104: Masquerade', then: "You can send 1 random card from your opponent's hand to the Graveyard, and if you do, halve your opponent's Life Points.",
     thenSteps: [{ do: 'move', pick: { from: ['hand'], side: 'theirs', filter: {}, n: 1, all: false, upTo: false, random: true }, to: 'graveyard' }, { do: 'lp', who: 'opponent', amount: 'half', ifDone: true }] },
+  'Vylon Omega': { kinds: ['monster'], from: 'm1', detach: 0, destroyMonster: true, partial: true, covers: /^During either player's turn, when a monster effect activates/i, tribute: { filter: { kind: 'card' }, equippedToSelf: true, to: 'graveyard', rows: ['st'] } },
   'Phoenix Gearfried': { kinds: ['spell', 'trap'], from: 'm1', detach: 0, judged: 'that targets a monster on the field', partial: true, covers: /^During either player's turn, when a Spell\/Trap Card is activated that targets a monster/i, tribute: { filter: { kind: 'spell', sub: 'Equip', faceUp: true }, to: 'graveyard', rows: ['st'] } },
   'Arcana Knight Joker': { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 0, oncePerTurn: true, discard: 'sameKind', negateOnly: true, judged: 'that targets this card' },
   'Starlight Road': { kinds: ['spell', 'trap', 'monster'], destroyMonster: true, judged: 'that would destroy 2 or more cards you control', then: 'You can Special Summon 1 "Stardust Dragon" from your Extra Deck.' },
@@ -369,7 +370,7 @@ const monstersOf = (board) => [1, 2, 3, 4, 5].map((i) => ({ i, c: cardIn((board.
 const PILES = ['hand', 'banishedZone'];
 const ownRows = (board, rows) => rows.flatMap((row) => (board[row] || []).map((slot, i) => ({ row, i, c: cardIn(slot) }))).filter(({ row, c }) => (PILES.includes(row) ? !!c : exists(c)));
 export const tributeOptions = (board, entry, self) => (entry && entry.tribute && entry.tribute.rows
-  ? ownRows(board, entry.tribute.rows).filter(({ c }) => (entry.tribute.self || !self || !sameCopy(c, self)) && !(entry.tribute.filter.faceUp && c.set) && matchesFilter(c, entry.tribute.filter)).map(({ row, i, c }) => ({ row, index: i, card: c }))
+  ? ownRows(board, entry.tribute.rows).filter(({ c }) => (entry.tribute.self || !self || !sameCopy(c, self)) && !(entry.tribute.filter.faceUp && c.set) && (!entry.tribute.equippedToSelf || !!(self && c.equippedTo && sameCopy(c.equippedTo, self))) && matchesFilter(c, entry.tribute.filter)).map(({ row, i, c }) => ({ row, index: i, card: c }))
   : entry && entry.tribute ? monstersOf(board).filter(({ c }) => (!self || !sameCopy(c, self)) && matchesFilter(c, entry.tribute.filter)).map(({ i, c }) => ({ index: i, card: c })) : []);
 export const banishOptions = (board, entry) => (board.graveyard || []).map((c, i) => ({ c, i })).filter(({ c }) => c && (!entry.banishFilter || matchesFilter(c, entry.banishFilter)));
 // The entry against this activation: Arcana Knight Joker's discard is of the activated card's kind.

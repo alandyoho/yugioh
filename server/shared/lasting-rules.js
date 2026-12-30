@@ -455,7 +455,13 @@ export function applyDeclaredRule(next) {
     return { ...(up ? { attribute: 'DARK' } : {}), level: Math.max(1, plain + up - down) };
   };
   const ownKind = (c) => { const kind = plainKind(c), race = hasIt(shackled, c) ? 'Plant' : hasIt(reptiles, c) ? 'Reptile' : null, level = levelled(c); return race || level ? { ...(level || {}), ...(kind || {}), ...(race ? { race } : {}) } : kind; };
-  const plainKind = (c) => tribe(c) ? { ...(chosenKind(c) || {}), race: 'Dragon' } : hasIt(dragons, c) ? { race: 'Dragon', ...(chosenKind(c) || {}) } : chosenKind(c);
+  // Advanced Dark: "Crystal Beast" monsters on the field and in the graveyard are DARK. Skelesaurus:
+  // an EARTH Dinosaur once Gemini Summoned.
+  const darkField = BOARDS.flatMap((b) => (next[b].st || []).map(cardIn)).some((c) => faceUp(c) && !c.negated && c.name === 'Advanced Dark');
+  const darkened = (c) => darkField && /Crystal Beast/.test(c.name || '');
+  const dino = (c) => c.name === 'Skelesaurus' && c.geminiActive && !c.negated;
+  const plainKind = (c) => { const k = kindBefore(c); return darkened(c) ? { ...(k || {}), attribute: 'DARK' } : dino(c) ? { attribute: 'EARTH', race: 'Dinosaur', ...(k || {}) } : k; };
+  const kindBefore = (c) => tribe(c) ? { ...(chosenKind(c) || {}), race: 'Dragon' } : hasIt(dragons, c) ? { race: 'Dragon', ...(chosenKind(c) || {}) } : chosenKind(c);
   const chosenKind = (c) => { const s = scrolls.find((x) => sameCopy(x.equippedTo, c)); return s ? { attribute: s.declared.attribute } : (c.kindTurn == null || (c.kindTurn === next.duel.turn && next.duel.phase !== 'end')) && c.kindNow ? c.kindNow : null; };
   let out = next;
   const fix = (c, active, want, keys) => {
@@ -473,8 +479,9 @@ export function applyDeclaredRule(next) {
       let changed = false;
       const fixed = list.map((slot) => {
         const c = cardIn(slot);
-        const inGrave = pile === 'graveyard' && !!graves;
-        const n = inGrave ? fix(c, isMonster(c), graves, Object.keys(graves)) : pile === 'm1' && faceUp(c) && isMonster(c) && ownKind(c) ? fix(c, true, { ...ownKind(c), ...want }, Object.keys({ ...ownKind(c), ...want })) : fix(c, pile === 'm1' && faceUp(c) && isMonster(c), want, keys);
+        const inGrave = pile === 'graveyard' && (!!graves || !!(c && darkened(c)));
+        const grave = inGrave ? { ...(graves || {}), ...(darkened(c) ? { attribute: 'DARK' } : {}) } : null;
+        const n = inGrave ? fix(c, isMonster(c), grave, Object.keys(grave)) : pile === 'm1' && faceUp(c) && isMonster(c) && ownKind(c) ? fix(c, true, { ...ownKind(c), ...want }, Object.keys({ ...ownKind(c), ...want })) : fix(c, pile === 'm1' && faceUp(c) && isMonster(c), want, keys);
         if (n === c) return slot;
         changed = true;
         return slot && slot.card ? { ...slot, card: n } : n;
