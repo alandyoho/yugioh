@@ -171,6 +171,7 @@ export function findSummonResponses({ board, duel, pending, room }) {
 const quietSummon = (next, s) => {
   const c = cardIn(((next[s.board] || {}).m1 || [])[s.index]);
   if (!exists(c) || s.how !== 'special') return false;
+  if (c.name === 'Star Eater' && !c.negated && c.summonedFrom !== 'graveyard' && c.summonedFrom !== 'banished') return true;
   const mats = [...(c.materialsUsed || []), ...(c.xyzMaterials || [])].filter(Boolean).map((m) => m.name);
   if (/synchro/i.test(c.type || '') && mats.includes('Blackwing - Kogarashi the Wanderer')) return true;
   if (/synchro|xyz/i.test(c.type || '') && String(c.name).includes('Noble Knight') && mats.includes('Noble Knight Eachtar')) return true;

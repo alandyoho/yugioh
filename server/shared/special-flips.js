@@ -101,3 +101,5 @@ export const normalSummonable = (c) => /Monster/.test((c && c.type) || '') && !/
   && !/Cannot be Normal Summoned/i.test(c.desc || '');
 // The Fusion Materials named on a Fusion Monster ('"A" + "B"', the first line).
 export const namedMaterials = (fusion) => [...String((fusion && fusion.desc) || '').split(/\r?\n/)[0].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+// Conscription: a monster that can be Normal Summoned or Set.
+export const canConscript = (card) => /Monster/.test(card.type || '') && !/Fusion|Synchro|XYZ|Link|Ritual|Token/i.test(card.type || '') && !/cannot be Normal Summoned/i.test(String(card.desc || ''));

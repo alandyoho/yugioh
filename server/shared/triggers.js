@@ -156,6 +156,8 @@ export function findTriggers(before, after, { me, board }) {
       if (effect.tributedName && !(card.tributes || []).some((t) => t.name === effect.tributedName)) continue;
       // Moisture Creature: at least so many monsters Tributed for it.
       if (effect.tributesMin && (card.tributes || []).length < effect.tributesMin) continue;
+      // Mental Seeker: only when it was banished before.
+      if (effect.summonedFromBanished && !['hostBoard', 'guestBoard'].some((b) => ((before[b] || {}).banishedZone || []).some((c) => c && sameCopy(c, card)))) continue;
       if (effect.summonedFromHand && !((before[board] || {}).hand || []).some((c) => c && sameCopy(c, card))) continue;
       // Elemental HERO Bubbleman: not offered while you have other cards. The same checks stop it when it's used.
       if (ownNeedsProblem(effect, after[board], card, after.duel, after[other]) || boardNeedsProblem(effect, after[board], after[other], card) || handNeedsProblem(effect, after[other])) continue;
@@ -532,11 +534,11 @@ export function findTriggers(before, after, { me, board }) {
   const phase = (() => {
     const a = before.duel, b = after.duel;
     if (a.phase === 'battle' && b.phase !== 'battle' && a.turn === b.turn) return 'battleEnd';
-    if (b.phase !== a.phase || b.turn !== a.turn) return ['standby', 'end'].includes(b.phase) ? b.phase : null;
+    if (b.phase !== a.phase || b.turn !== a.turn) return ['draw', 'standby', 'end'].includes(b.phase) ? b.phase : null;
     return null;
   })();
   if (phase) {
-    const turnOk = (e) => !e.turn || (e.turn === 'mine') === (after.duel.turnPlayer === me);
+    const turnOk = (e) => !e.turn || e.turn === 'both' || (e.turn === 'mine') === (after.duel.turnPlayer === me);
     const record = (phase === 'battleEnd' ? before.duel : after.duel).battled;
     const thisTurn = record && record.turn === (phase === 'battleEnd' ? before.duel.turn : after.duel.turn) ? record : null;
     const killed = (thisTurn && (thisTurn.killUids || thisTurn.kills)) || [];
@@ -554,6 +556,8 @@ export function findTriggers(before, after, { me, board }) {
       && (!e.lostInBattle || (card.killedBy && card.killedBy.turn >= nsDuel.turn - 2))
       && !(e.ownNeeds && e.ownNeeds.levelBelow && (Number(card.levelNow || card.level) || 0) >= e.ownNeeds.levelBelow)
       && (!e.marked || !!card[e.marked])
+      // Poison Chain: "if you did not attack" (in your own turn, every battle is one of your attacks).
+      && (!e.noAttacksNow || !battledIds.length)
       && (!e.lastTurnSummoned || (card.summonedTurn != null && card.summonedTurn === nsDuel.turn - 1))
       && (!e.destroyedThisTurn || card.destroyedTurn === true || card.destroyedTurn === after.duel.turn)
       && (!e.controlNone || ![].concat(e.controlNone).some((f) => [...(now.m1 || []).map(on), ...(f.anyFace ? (now.st || []).map(on).map(asSpellTrap) : [])].some((c) => c && c.exists && (f.anyFace || !c.set) && matchesFilter(c, f))))
@@ -562,7 +566,7 @@ export function findTriggers(before, after, { me, board }) {
       // Wind-Up Zenmaines: its "detach 1 material instead" was used this turn (card.savedTurn).
       && (!e.selfSavedThisTurn || card.savedTurn === after.duel.turn)
       && (!e.selfActivatedThisTurn || card.selfActivatedTurn === after.duel.turn);
-    const said = { standby: 'Standby Phase', end: 'End Phase', battleEnd: 'end of the Battle Phase' }[phase];
+    const said = { draw: 'Draw Phase', standby: 'Standby Phase', end: 'End Phase', battleEnd: 'end of the Battle Phase' }[phase];
     for (const [row, zone] of [['m1', 'monsters'], ['st', 'spelltraps']]) {
       (now[row] || []).forEach((slot, i) => {
         const card = on(slot);

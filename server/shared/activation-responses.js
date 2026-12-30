@@ -385,7 +385,24 @@ function costsPayable(board, entry, card, pending) {
 
 // The responder's options: [{ key, card, index, from?, entry }]: set cards set before this turn,
 // and cards used from the hand (from: 'hand'; index is in the hand).
-export function findActivationResponses({ board, duel, pending, room }) {
+// Constellar Belt ("the activation of LIGHT monsters' effects cannot be negated"), Splendid Venus (Spells and
+// Traps activated on its controller's field) and Traptrix Atrax (their Normal Traps): the card that says so, or null.
+export function cannotBeNegated(pending, room) {
+  if (!room || !pending || !pending.board) return null;
+  const up = (b, row) => ((b && b[row]) || []).map(cardIn).filter((c) => exists(c) && !c.set && !c.negated);
+  const own = room[pending.board] || {};
+  // The activated card, wherever its cost has taken it.
+  const card = [...(own.m1 || []), ...(own.st || [])].map(cardIn).filter(exists).concat(own.hand || [], own.graveyard || [], own.banishedZone || []).find((c) => c && sameCopy(c, pending)) || {};
+  if (pending.kind === 'monster') return card.attribute === 'LIGHT' ? [room.hostBoard, room.guestBoard].flatMap((b) => up(b, 'st')).find((c) => c.name === 'Constellar Belt') || null : null;
+  return up(own, 'm1').find((c) => c.name === 'Splendid Venus' || (c.name === 'Traptrix Atrax' && pending.kind === 'trap' && card.race === 'Normal')) || null;
+}
+// A monster whose effects your opponent can't answer: Inzektor Crossbow - Zektarrow is equipped to it.
+export const sealedBy = (card, boards) => (card ? boards.flatMap((b) => ((b && b.st) || []).map(cardIn)).find((c) => exists(c) && !c.set && !c.negated && c.name === 'Inzektor Crossbow - Zektarrow' && c.equippedTo && sameCopy(c.equippedTo, card)) || null : null);
+export function findActivationResponses(x) {
+  const out = responsesTo(x);
+  return out.length && cannotBeNegated(x.pending, x.room) ? out.filter((o) => o.generic || (o.entry && o.entry.handTrap)) : out;
+}
+function responsesTo({ board, duel, pending, room }) {
   const out = [];
   // Super Polymerization in a Chain: nothing answers it.
   if (!board || !pending || pending.sealed) return out;

@@ -141,6 +141,7 @@ export const STEPS = {
   synchroNow: {},
   xyzNow: { filter: 'object', using: 'string' },
   takeCard: { set: 'object' },
+  theirTop: { mode: 'string' },
   theirChoiceOf: {},
   theirGuess: {},
   theyChoose: { options: 'array', steps: 'array' },

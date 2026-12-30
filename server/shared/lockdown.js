@@ -123,6 +123,23 @@ export function lockedOut(room, card) {
 // a monster that battles theirs has its effects negated for that Battle Phase (card.quietBattle: { turn, by }).
 const QUIET_EQUIPS = ['Rainbow Veil', 'ZW - Unicorn Spear', 'Gravity Blaster'];
 export const quietedBy = (card, duel) => (card && card.quietBattle && duel && duel.phase === 'battle' && card.quietBattle.turn === duel.turn ? card.quietBattle.by : null);
+// "If this card attacks, it is unaffected by other card effects until the end of the Damage Step."
+const ATTACK_PROOF = ['Star Eater', 'Dododo Bot'];
+export function markAttackProof(room) {
+  const pa = room.duel && room.duel.phase === 'battle' ? room.duel.pendingAttack : null;
+  let out = room;
+  for (const board of BOARDS) for (const i of SLOTS) {
+    const c = cardIn(((out[board] || {}).m1 || [])[i]);
+    if (!exists(c) || !(c.attackProof || ATTACK_PROOF.includes(c.name))) continue;
+    const now = !!(pa && !c.set && !c.negated && ATTACK_PROOF.includes(c.name) && isIt(c, pa.attackerUid || pa.attackerId) && pa.attackerIndex === i);
+    if (now === !!c.attackProof) continue;
+    const { attackProof, ...rest } = c;
+    const m1 = [...out[board].m1];
+    m1[i] = now ? { ...rest, attackProof: true } : rest;
+    out = { ...out, [board]: { ...out[board], m1 } };
+  }
+  return out;
+}
 export function markQuieted(room) {
   const pa = room.duel.pendingAttack;
   if (!pa || room.duel.phase !== 'battle' || pa.targetId == null) return room;
@@ -144,7 +161,7 @@ export function markQuieted(room) {
 }
 export function applyLocks(room) {
   if (!room || !room.duel) return room;
-  const next = markQuieted(room);
+  const next = markAttackProof(markQuieted(room));
   const turn = next.duel.turn;
   const locks = activeLocks(next);
   let out = next;
