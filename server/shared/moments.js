@@ -121,7 +121,11 @@ const arrived = (x, hows) => (x.zone === 'monsters' && x.f.summons.find((s) => s
 const others = (x, filter = () => true) => fieldCards(x.f.now.mine).filter((y) => !(y.row === 'm1' && y.index === x.index) && filter(y));
 const monstersOf = (b) => fieldCards(b).filter((y) => y.row === 'm1');
 const thisWay = (x) => { const a = arrived(x, ['special', 'normal']); return a && (x.card.byOwnEffect === x.f.turn || (a.how === 'normal' && (x.card.tributes || []).length >= 3)) ? a : null; };
+const materialsBefore = (x) => { const old = x.zone === 'monsters' && monstersOf(x.f.was.mine).find((y) => sameCopy(y.c, x.card)); return old ? (old.c.xyzMaterials || []).length : 0; };
 const SELF = [
+  [/^this card is flipped face-up$/i, (m, x) => arrived(x, ['flip'])],
+  // Battlin' Boxer Lead Yoke; Number C102, once none are left.
+  [/^(?:an Xyz Material is detached from this card|the last Xyz Material is detached from this card)$/i, (m, x) => { const n = (x.card.xyzMaterials || []).length; return materialsBefore(x) > n && (!/last/i.test(m[0]) || !n) ? x : null; }],
   [/^the battle position of this card is changed$/i, (m, x) => (x.zone === 'monsters' && (x.f.turned.some((t) => t.side === 'mine' && t.index === x.index && sameCopy(t.card, x.card)) || arrived(x, ['flip'])) ? x : null)],
   [/^(?:this card|it) is Normal Summoned or flipped face-up$/i, (m, x) => arrived(x, ['normal', 'flip'])],
   [/^this face-up card on the field returns to the hand$/i, (m, x) => (x.zone === 'hand' && x.f.added.some((a) => a.side === 'mine' && a.index === x.index && sameCopy(a.card, x.card) && a.field && !(a.field.c || {}).set) ? x : null)],
@@ -170,12 +174,25 @@ function leaveSpec(t) {
   // Orb of Yasaka, Sword of Kusanagi, Spirit Burner (hand); Battle Halberd (Deck); Sword of Dark Rites (Tributed).
   const away = s.match(/^ the equipped monster(?: you control)? is (?:(Tributed)|returned (?:from the field |from your side of the field )?to the (hand|Deck)) and this card is sent to (?:the|your) (?:GY|Graveyard) $/i);
   if (away) { const out = { withHost: away[1] ? 'tributed' : away[2].toLowerCase(), hostMine: !/from the field to/i.test(s), fromField: true, zone: 'graveyard' }; LEAVE.set(t, out); return out; }
+  // The Sylvans: marked when an effect excavates them (card.excavated). Big Belly Knight: an Xyz Material used up.
+  if (/^ this card is excavated from the Deck and sent to the (?:GY|Graveyard) by a card effect $/i.test(s)) { const out = { excavated: true, zone: 'graveyard' }; LEAVE.set(t, out); return out; }
+  if (/^ this card is detached from an Xyz Monster and sent to the (?:GY|Graveyard) to activate that monster's effect $/i.test(s)) { const out = { detached: true, zone: 'graveyard' }; LEAVE.set(t, out); return out; }
+  // Clock Tower Prison, Infernal Flame Vixen: what the card had when it was destroyed. Gagagarevenge, Battle Archfiend Shield: how its monster left.
+  const had = s.match(/^ this card with (\d+) or more (Clock Counters|ATK) is destroyed(?: and sent to the (?:GY|Graveyard))? $/i);
+  if (had) { const out = { destroyed: true, fromField: true, [/ATK/.test(had[2]) ? 'atkMin' : 'countersMin']: Number(had[1]), ...(/sent/.test(s) ? { zone: 'graveyard' } : {}) }; LEAVE.set(t, out); return out; }
+  const because = s.match(/^ this card is sent to (?:the|your) Graveyard because the equipped monster(?: you controlled)? was (used as an Xyz Material|shuffled into your Deck) $/i);
+  if (because) { const out = { withHost: /Xyz/.test(because[1]) ? 'xyz' : 'deck', hostMine: true, fromField: true, zone: 'graveyard' }; LEAVE.set(t, out); return out; }
+  if (/^ the equipped monster leaves the field $/i.test(s)) { const out = { withHost: 'gone', fromField: true, zone: 'graveyard' }; LEAVE.set(t, out); return out; }
+  const wearing = s.match(/^ this card is sent to the Graveyard while equipped with an? "([^"]+)" Equip Spell Card $/i);
+  if (wearing) { const out = { wearing: wearing[1], fromField: true, zone: 'graveyard' }; LEAVE.set(t, out); return out; }
+  const bornOf = s.match(/^ this card was Special Summoned by the effect of an? ("[^"]+" monster), then is destroyed by battle $/i);
+  if (bornOf) { const out = { bornOf: bornOf[1], destroyed: true, cause: 'battle', fromField: true }; LEAVE.set(t, out); return out; }
   const spec = {};
   const take = (re, set) => { const m = s.match(re); if (!m) return false; s = s.replace(re, ' '); if (set) set(m); return true; };
-  const head = take(/^ this (Tribute Summoned |Set |face-down |face-up )?card(?: (?:in (?:your|its owner's) possession|you control|on the field))* /i, (m) => { const w = (m[1] || '').trim().toLowerCase(); if (w === 'set' || w === 'face-down') spec.set = true; if (w === 'face-up') spec.faceUp = true; if (w === 'tribute summoned') spec.tributeSummoned = true; });
+  const head = take(/^ this (Tribute Summoned |Set |face-down |face-up (?:Attack Position )?)?card(?: (?:in (?:your|its owner's) possession|you control|on the field))* /i, (m) => { const w = (m[1] || '').trim().toLowerCase(); if (w === 'set' || w === 'face-down') spec.set = true; if (w.startsWith('face-up')) spec.faceUp = true; if (/attack/.test(w)) spec.attackPosition = true; if (w === 'tribute summoned') spec.tributeSummoned = true; });
   let ok = head;
   if (ok) {
-    if (take(/ leaves the field /i, () => { spec.fromField = true; })) {
+    if (take(/ leaves the field(?=[ ,])/i, () => { spec.fromField = true; })) {
       take(/,? except by its own effect /i, () => { spec.notOwn = true; });
       take(/ by card effect /i, () => { spec.cause = 'effect'; });
       take(/ and is still in your possession /i);
@@ -184,6 +201,7 @@ function leaveSpec(t) {
       take(/ is Tributed (?:by a card effect )?/i, () => { spec.tributed = true; });
       take(/ with 2500 or more ATK /i, () => { ok = false; });
       take(/,? except by its own effect /i, () => { spec.notOwn = true; });
+      take(/ by card effect, or by being destroyed by battle /i, () => { spec.cause = 'destroyedOrEffect'; });
       take(/ by battle or (?:by )?card effect /i);
       take(/ by your opponent's attack or card effect /i, () => { spec.byOpponent = true; });
       take(/ by battle with an opponent's attacking monster /i, () => { spec.cause = 'battle'; spec.attacked = true; });
@@ -207,7 +225,7 @@ function leaveSpec(t) {
       take(/ from (?:the|your) hand /i, () => { spec.places = ['hand']; });
       take(/ from the Monster (?:Card )?Zone /i, () => { spec.places = ['field']; spec.monsterZone = true; });
       take(/ from (?:the field|your side of the field) /i, () => { spec.places = ['field']; });
-      take(/ to (?:the|your) (?:GY|Graveyard) /i, () => { spec.zone = 'graveyard'; });
+      take(/ to (?:the|your) (?:GY|Graveyard)(?=[ ,])/i, () => { spec.zone = 'graveyard'; });
       take(/ by (?:an|your) opponent's card effect /i, () => { spec.byOpponent = true; spec.cause = 'effect'; });
       take(/ by (?:an|your) opponent's card /i, () => { spec.byOpponent = true; });
       take(/ by a card effect | by card effect /i, () => { spec.cause = 'effect'; });
@@ -235,6 +253,7 @@ function hostWent(spec, x, to) {
   const rows = x.f.left.concat(x.f.added).filter((y) => lostMonster(y) && sameCopy(y.field.c, to));
   if (spec.withHost === 'hand') return rows.some((y) => y.zone === 'hand');
   const still = ['mine', 'theirs'].some((s) => fieldCards(x.f.now[s]).some((y) => sameCopy(y.c, to) || (y.c.xyzMaterials || []).some((m) => sameCopy(m, to))));
+  if (spec.withHost === 'xyz') return monstersOf(x.f.now.mine).some((y) => (y.c.xyzMaterials || []).some((c) => sameCopy(c, to)));
   if (spec.withHost === 'deck') return !rows.length && !still && !host.isToken;
   const mt = x.f.duel.missedTiming;
   return !still && (['mine', 'theirs'].some((s) => fieldCards(x.f.now[s]).some((y) => (y.c.tributes || []).some((t) => t && sameCopy(t, to)))) || !!(mt && mt.source && hasIt(mt.uids || mt.ids, host)));
@@ -256,13 +275,20 @@ function leftBy(spec, x) {
   if (spec.notOwn && l.sentBy && l.sentBy.name === x.card.name) return null;
   if (spec.source && !sourceFits(l.sentBy, spec.source)) return null;
   if (spec.set && !(old && old.set)) return null;
+  if (spec.excavated && x.card.excavated !== x.f.turn) return null;
+  if (spec.detached && !['mine', 'theirs'].some((s) => monstersOf(x.f.was[s]).some((y) => (y.c.xyzMaterials || []).some((c) => sameCopy(c, x.card)) && monstersOf(x.f.now[s]).some((z) => sameCopy(z.c, y.c))))) return null;
+  if (spec.countersMin && !(old && Number(old.counters) >= spec.countersMin)) return null;
+  if (spec.atkMin && !(old && currentStats({ hostBoard: x.f.was.mine, guestBoard: x.f.was.theirs, duel: { turn: x.f.turn } }, l.field.s === 'mine' ? 'hostBoard' : 'guestBoard', l.field.index).atk >= spec.atkMin)) return null;
+  if (spec.attackPosition && !(old && !old.defensePosition)) return null;
+  if (spec.wearing && !(old && ['mine', 'theirs'].some((s) => fieldCards(x.f.was[s]).some((y) => y.row === 'st' && !y.c.set && String(y.c.name).includes(spec.wearing) && y.c.equippedTo && isIt(old, copyKey(y.c.equippedTo)))))) return null;
+  if (spec.bornOf && !(old && sourceFits(old.summonedBy, spec.bornOf))) return null;
   if (spec.faceUp && !(old && !old.set)) return null;
   if (spec.tributeSummoned && !(old && old.tributeSummoned)) return null;
   if (spec.attacked && !l.attacked) return null;
   if (spec.attacking && !l.attacking) return null;
   if (spec.foeRace && !(l.foe && l.foe.race === spec.foeRace)) return null;
   if (spec.equipped && !(old && old.equippedTo)) return null;
-  if (['hand', 'deck', 'tributed'].includes(spec.withHost)) {
+  if (['hand', 'deck', 'tributed', 'xyz'].includes(spec.withHost)) {
     const to = old && old.equippedTo;
     if (!to || !hostWent(spec, x, to)) return null;
   } else if (spec.withHost) { const to = old && old.equippedTo; const host = to && x.f.left.find((y) => lostMonster(y) && sameCopy(y.field.c, to) && y.field.index === to.index); if (!host || (spec.withHost !== 'gone' && !host.destroyed)) return null; }
@@ -499,6 +525,23 @@ const OTHERS = [
     const rows = [x.f.was.mine, x.f.was.theirs, x.f.now.mine, x.f.now.theirs].flatMap((b) => ((b && b.m1) || []).map(on));
     return rows.some((c) => c && c.watchedBy === key && c.watchedTurn === x.f.turn && hasIt([a.attackerId, a.targetId], c)) ? true : null;
   }],
+  // Rise of the Snake Deity; Byroad Sacrifice; Koa'ki Meiru Prototype; Dimension Wanderer.
+  [/^a face-up "([^"]+)" you control is destroyed, except by battle$/i, (m, x) => (x.f.left.some((y) => y.field && y.field.s === 'mine' && !y.field.c.set && y.destroyed && !y.battle && matchesFilter(y.card, { names: [m[1]] })) ? true : null)],
+  [/^a monster on your side of the field is destroyed by battle$/i, (m, x) => (x.f.left.some((y) => y.battle && y.field && y.field.s === 'mine') ? true : null)],
+  [/^a face-up "([^"]+)" monster on the field is destroyed during the End Phase$/i, (m, x) => (x.f.duel.phase === 'end' && x.f.left.some((y) => lostMonster(y) && y.destroyed && !y.field.c.set && matchesFilter(y.card, { named: m[1] })) ? true : null)],
+  [/^a monster is banished by the effect of "([^"]+)"$/i, (m, x) => (x.f.left.some((y) => y.zone === 'banished' && isMonster(y.card) && y.sentBy && y.sentBy.name === m[1]) ? true : null)],
+  // Bujin Arasuda.
+  [/^a "([^"]+)" monster in your Graveyard or face-up on your side of the field is banished$/i, (m, x) => (x.f.left.some((y) => y.zone === 'banished' && y.side === 'mine' && (y.fromGrave || (lostMonster(y) && !y.field.c.set)) && matchesFilter(y.card, { named: m[1], kind: 'monster' })) ? true : null)],
+  // Clay Charge; Koa'ki Meiru Shield; Gimmick Puppet Shadow Feeler.
+  [/^an "([^"]+)" you control is targeted for an attack$/i, (m, x) => { const a = x.f.declared; return a && !a.mine && a.target && a.target.name === m[1] ? true : null; }],
+  [/^your opponent's monster declares an attack if you have (\d+) or more "([^"]+)" in your Graveyard$/i, (m, x) => { const a = x.f.declared; return a && !a.mine && (x.f.now.mine.graveyard || []).filter((c) => c && c.name === m[2]).length >= Number(m[1]) ? true : null; }],
+  [/^you take battle damage from an opponent's direct attack while this card is in your Graveyard$/i, (m, x) => { const a = x.f.finished; return a && !a.mine && a.direct && x.f.lp.mine < 0 ? true : null; }],
+  // Blackwing - Etesian of Two Swords.
+  [/^a "([^"]+)" monster you control battles an opponent's monster, and your opponent still controls that monster at the end of the Damage Step$/i, (m, x) => {
+    const p = x.f.finished; if (!p || p.direct || x.f.stopped) return null;
+    const own = p.mine ? p.attackerId : p.targetId, foe = p.mine ? p.targetId : p.attackerId;
+    return monstersOf(x.f.was.mine).some((y) => isIt(y.c, own) && matchesFilter(y.c, { named: m[1] })) && monstersOf(x.f.now.theirs).some((y) => isIt(y.c, foe)) ? true : null;
+  }],
   // Fire Princess, Coffin Seller, Blood Mefist, Gearfried the Swordmaster (card-handlers/prompts.js).
   [/^you gain Life Points$/i, (m, x) => (x.f.lp.mine > 0 ? true : null)],
   [/^a monster is sent to your opponent's Graveyard$/i, (m, x) => (x.f.left.some((y) => y.side === 'theirs' && y.zone === 'graveyard' && isMonster(y.card) && !y.card.isToken) ? true : null)],
@@ -568,6 +611,10 @@ const HOLDS = [
   [/^this card's current ATK is higher than its original ATK$/i, (m, b) => { const i = ((b.mine && b.mine.m1) || []).findIndex((z) => on(z) && b.card && sameCopy(on(z), b.card)); if (i < 0) return false; const st = currentStats({ hostBoard: b.mine, guestBoard: b.theirs, duel: { turn: b.turn } }, 'hostBoard', i); return st.atk > st.baseAtk; }],
   [/^this card is in the (?:GY|Graveyard)$/i, (m, b) => !!b.card && (b.mine.graveyard || []).some((c) => c && sameCopy(c, b.card))],
   [/^3 or more of your LIGHT monsters are banished$/i, (m, b) => (b.mine.banishedZone || []).filter((c) => c && c.attribute === 'LIGHT' && isMonster(c)).length >= 3],
+  // Frozen Soul; Rainbow Gravity; Blackwing - Brisote the Tailwind.
+  [/^your Life Points are at least (\d+) lower than your opponent's$/i, (m, b) => Number(b.theirs.lifePoints) - Number(b.mine.lifePoints) >= Number(m[1])],
+  [/^you have (\d+) "([^"]+)" cards with different names on the field or in your graveyard$/i, (m, b) => new Set([...fieldCards(b.mine).filter((y) => !y.c.set).map((y) => y.c), ...(b.mine.graveyard || [])].filter((c) => c && String(c.name).includes(m[2])).map((c) => c.name)).size >= Number(m[1])],
+  [/^(\d+) or more face-up "([^"]+)" monsters you control were destroyed this turn$/i, (m, b) => ['graveyard', 'banishedZone', 'hand'].flatMap((z) => b.mine[z] || []).filter((c) => c && String(c.name).includes(m[2]) && c.left && c.left.turn === b.turn && c.left.from === 'field' && c.left.faceUp && (c.left.battle || c.destroyedTurn === b.turn)).length >= Number(m[1])],
   // "When this card is activated": it's being used because it just was.
   [/^this card (?:is activated|resolves)$/i, () => true],
 ];

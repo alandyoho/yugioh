@@ -1069,7 +1069,7 @@ class DraggableDuelingRoomPage extends Component {
                         const room = to !== "field" || [1, 2, 3, 4, 5].some(z => vacant((now.m1 || [])[z]))
                         if (to === "bottom" || !room) { await this.deckOp("put", { pile: "mainDeck", card: r.card, position: "bottom" }); continue }
                         const position = to === "field" ? (await this.askPosition(c.name)) || "attack" : null
-                        now = applyStep({ mine: { ...now, hand: now.hand }, theirs, step: { do: "move", pick: { from: ["deck"], side: "mine", filter: {}, n: 1 }, to, ...(position ? { position } : {}) }, picks: [{ key: `top:${i}`, card: r.card, side: "mine", zone: "taken", index: i }], me, opponent: them, turn: this.state.duel && this.state.duel.turn, self }).mine
+                        now = applyStep({ mine: { ...now, hand: now.hand }, theirs, step: { do: "move", pick: { from: ["deck"], side: "mine", filter: {}, n: 1 }, to, ...(position ? { position } : {}) }, picks: [{ key: `top:${i}`, card: { ...r.card, ...(to === "graveyard" ? { excavated: this.state.duel && this.state.duel.turn } : {}) }, side: "mine", zone: "taken", index: i }], me, opponent: them, turn: this.state.duel && this.state.duel.turn, self }).mine
                     }
                     await this.writeBoards(now, theirs, { mine, theirs })
                     mine = now
