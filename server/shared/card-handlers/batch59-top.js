@@ -37,7 +37,7 @@ export default {
   'Des Volstgalph': some('Each time a Normal or Quick-Play Spell Card', [effect('Each time a Normal or Quick-Play Spell Card resolves: This card gains 200 ATK until the end of this turn.', [
     stats('self', 200, 0, 'turn')], { whenText: 'if a Normal or Quick-Play Spell Card resolves', noResponse: true })]),
   "Sword of Dragon's Soul": some('After damage calculation, if the equipped monster', [spell('After damage calculation, if the equipped monster battled a Dragon monster: Destroy that monster at the end of that Battle Phase.', [
-    { do: 'choose', pick: battled({ race: 'Dragon' }) }, { do: 'later', at: 'battleEnd', thisTurn: true, kind: 'destroy', say: 'Destroy it at the end of the Battle Phase' }], { trigger: 'equippedBattled', noResponse: true })]),
+    { do: 'choose', pick: battled({ race: 'Dragon' }) }, { do: 'later', at: 'battleEnd', thisTurn: true, kind: 'destroy', say: 'Destroy it at the end of the Battle Phase' }], { trigger: 'equippedBattled', eitherRole: true, noResponse: true })]),
   'Wattmole': some('If this card attacks a face-down Defense', [effect('If this card attacks a face-down Defense Position monster: You can destroy it immediately, without flipping it face-up or applying damage calculation.', [
     destroy(battled())], { trigger: 'damageStep', dsWhen: 'start', dsRole: 'attacker', dsFoe: { faceDown: true, defense: true }, dsSelf: {} })]),
   'Blue Duston': some('When this card on the field is destroyed', [effect("When this card on the field is destroyed: Banish 1 random card from its controller's hand, face-down, until the Standby Phase of the next turn.", [

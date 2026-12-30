@@ -16,7 +16,7 @@ export const MUST_ATTACK_THIS = /During your opponent's Battle Phase, your oppon
 // { source, targetId } when this monster must attack, or null. mine: its controller's board.
 export function mustAttack(card, { mine, theirs, turn }) {
   if (!card || !card.exists || card.set) return null;
-  if (card.mustAttackTurn != null && card.mustAttackTurn === turn) {
+  if (card.mustAttackTurn != null && (card.mustAttackTurn === true || card.mustAttackTurn === turn)) {
     const there = card.mustAttackId != null && ((theirs && theirs.m1) || []).map(cardIn).some((c) => c && c.exists && isIt(c, card.mustAttackId));
     return { source: card.mustAttackBy || 'A card effect', targetId: there ? card.mustAttackId : null };
   }
