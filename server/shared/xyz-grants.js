@@ -17,6 +17,7 @@ const GRANTS = {
     { do: 'stats', pick: pick('monsters', 'theirs', { faceUp: true, specialSummoned: true }), atk: 0, def: 0, until: null, set: { atk: 0 } }]) },
   'Hazy Flame Hydra': { effect: effect('When it is Xyz Summoned: You can target 1 "Hazy Flame" monster in your Graveyard; attach that target to this card as an Xyz Material.', [
     { do: 'attach', pick: pick('graveyard', 'mine', { named: 'Hazy Flame' }) }]) },
+  'Star Drawing': { effect: effect('If it is Xyz Summoned: Draw 1 card.', [{ do: 'draw', n: 1 }]) },
   Bachibachibachi: { piercing: true },
 };
 const of = (name) => (Object.prototype.hasOwnProperty.call(GRANTS, name) ? GRANTS[name] : null);

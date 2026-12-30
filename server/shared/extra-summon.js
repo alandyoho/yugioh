@@ -40,6 +40,12 @@ export const isXyzMonster = (card) => !!card && (card.frameType === 'xyz' || /\b
 // monsters", "2 or more (max. 5) Level 6 FIRE monsters" and "3 or more Level 6 monsters".
 const REQUIREMENT = /^(\d+)( or more)?(?: \(max\. (\d+)\))?\s+(?:[^\n]*?\s)?Level (\d+)\b/i;
 
+// Star Drawing: "If this card is used for an Xyz Summon, you can treat it as a Level 5 monster."
+export const xyzLevelFits = (card, level) => {
+  const own = Number(card && (card.levelNow ?? card.level)) || 0;
+  const also = card && !card.negated && String(card.desc || '').match(/If this card is used for an Xyz Summon, you can treat it as a Level (\d+) monster/i);
+  return own === level || (!!also && Number(also[1]) === level);
+};
 export function xyzRequirement(card) {
   const text = ((card && card.desc) || '').split(/\r?\n/)[0].trim();
   const m = text.match(REQUIREMENT);

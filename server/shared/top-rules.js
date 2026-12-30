@@ -1009,6 +1009,8 @@ export function applyTopRules(previous, next, writer) {
   }
   // Kuriphoton: "you take no damage this turn".
   for (const board of BOARDS) {
+    // Number C6: Life Points made 100 aren't damage.
+    if (!battle && writerBoard === other(board) && lp(next[board]) === 100 && upNamed(next, 'Number C6: Chronomaly Chaos Atlandis').some((x) => x.board === writerBoard && !(x.c.xyzMaterials || []).length)) continue;
     const n = Number(previous[board].lifePoints) - Number(out[board].lifePoints);
     if (n <= 0 || !(battle || writerBoard === other(board)) || !(duel.locks || []).some((l) => l && (l.kind === 'noDamage' || (l.kind === 'noEffectDamage' && (!battle || vassalHit(previous, board))) || (l.kind === 'noBattleDamage' && battle && !vassalHit(previous, board))) && l.turn === turn && l.by === userOf(next, board))) continue;
     out = { ...out, [board]: { ...out[board], lifePoints: Number(previous[board].lifePoints) } };

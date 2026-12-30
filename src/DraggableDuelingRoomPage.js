@@ -823,10 +823,12 @@ class DraggableDuelingRoomPage extends Component {
             let lastRoll = null
             let declared = null
             const steps = [...effect.steps]
+            let faces = null // both faces of two dice (Number 7: Lucky Straight)
             let offered = null // the cards your opponent chose from (theirChoiceOf), without the chosen one
             for (const [stepIndex, asWritten] of steps.entries()) {
                 // Guts of Steel, Weights & Zenmaisures: the ones your opponent didn't choose.
                 const written = asWritten.pick && asWritten.pick.offeredRest ? { ...asWritten, pick: { ...asWritten.pick, offeredRest: undefined, filter: { ...asWritten.pick.filter, ids: offered ? offered.rest : [] } } } : asWritten
+                if (written.ifTotal && !(faces && faces.reduce((a, b) => a + b, 0) === written.ifTotal)) continue
                 if (written.ifLowerChosen && !(offered && offered.lower)) continue
                 // Time Wizard: only the branch the coin picked (coinRight / coinWrong).
                 if ((written.coinRight && coinWon === false) || (written.coinWrong && coinWon !== false)) continue
@@ -1775,6 +1777,15 @@ class DraggableDuelingRoomPage extends Component {
                     steps.splice(stepIndex + 1, 0, step.steps[can[(answer && answer.index) || 0]])
                     continue
                 }
+                // Number 7: Lucky Straight: you choose which of these happens, among those that can.
+                if (step.do === "iChoose") {
+                    const can = step.steps.map((s, i) => i).filter(i => !step.steps[i][0].pick || candidates({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step: withCount(step.steps[i][0], mine, [], 0, null, { theirs, self }), self, source: card }).length)
+                    if (!can.length) continue
+                    const i = can.length === 1 ? 0 : await this.askChoice(card.name, "Choose which happens:", can.map(k => step.options[k]))
+                    if (i == null) throw stop(null)
+                    steps.splice(stepIndex + 1, 0, ...step.steps[can[i]])
+                    continue
+                }
                 // Spellbook of the Master: the effect of the Spell just chosen, as this card's.
                 if (step.do === "copyChosen") {
                     const from = lastPicks[0] && lastPicks[0].card
@@ -1862,6 +1873,7 @@ class DraggableDuelingRoomPage extends Component {
                     coinWon = toss.ok
                     // Gatling Dragon, Blind Destruction: the heads or the face are the next step's count.
                     lastMoved = toss.count
+                    if (Array.isArray(toss.count)) faces = toss.count
                     if (toss.roll) lastRoll = toss.roll
                     if (toss.faces != null) lastRoll = toss.faces
                     if (!toss.ok && !step.wrong) break

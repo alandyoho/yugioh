@@ -18,7 +18,7 @@ import { laterIds } from '../shared/later.js';
 import { momentHolds } from '../shared/moments.js';
 import { currentStats } from '../shared/stats.js';
 import { parseActions, candidates, applyStep, movedNone, countOf, levelOf, parseWhich, matchesFilter, declaredFilter, counterProblem, withCount, fusionMaterials, tossFor, lpChange } from '../shared/card-actions.js';
-import { isSynchroMonster, isTuner, synchroRequirement, isXyzMonster, xyzRequirement } from '../shared/extra-summon.js';
+import { isSynchroMonster, isTuner, synchroRequirement, isXyzMonster, xyzRequirement, xyzLevelFits } from '../shared/extra-summon.js';
 import { detach } from '../shared/xyz.js';
 import { summonProblems, attackProblems, applyRestrictions, inPlay, attacksAllowed, materialBlock, tributeBlock, tributeRule } from '../shared/restrictions.js';
 import { lastingPositionProblem } from '../shared/lasting-rules.js';
@@ -121,7 +121,7 @@ function materialSets(card, faceUp, me) {
     const kind = String(req.text || '').replace(/^\d+(?:\+| or more)?\s+Level \d+\s*/i, '').replace(/\s*monsters?$/i, '').trim();
     const which = kind ? parseWhich(`1 ${kind} monster`) : null;
     if (kind && !which) return [];
-    const fit = byAtk.filter((i) => levelOf(c(i)) === req.level && (!which || matchesFilter(c(i), which.filter)));
+    const fit = byAtk.filter((i) => xyzLevelFits(c(i), req.level) && (!which || matchesFilter(c(i), which.filter)));
     return fit.length >= req.min ? [fit.slice(0, req.min)] : [];
   }
   if (!isSynchroMonster(card)) return [];
@@ -304,7 +304,7 @@ function pickFor(step, options) {
 // step can search for: { mainDeck, extraDeck }) up to date. Returns the boards after it,
 // the steps done (for the log) and how many cards it drew, or null when it can't be carried out.
 // answer: how the other player answered its activation ({ reflect, retarget }: activation-responses.js).
-const PHONE_STEPS = ['theyChoose', 'theyPickAttribute', 'copyChosen', 'orderTop', 'lookTop', 'theirTop', 'xyzNow', 'peekHand', 'myGuess', 'theirChoiceOf', 'zoneDie', 'shuffleDeck', 'blockZones', 'shiftZone', 'distribute', 'swapAttacker', 'declareAny', 'payMultiple', 'lockBoth', 'synchroNow', 'theirGuess', 'magicHats', 'turnLock', 'excavateTop', 'heroEmerges', 'reequip', 'soulExchange', 'copyCard'];
+const PHONE_STEPS = ['theyChoose', 'iChoose', 'theyPickAttribute', 'copyChosen', 'orderTop', 'lookTop', 'theirTop', 'xyzNow', 'peekHand', 'myGuess', 'theirChoiceOf', 'zoneDie', 'shuffleDeck', 'blockZones', 'shiftZone', 'distribute', 'swapAttacker', 'declareAny', 'payMultiple', 'lockBoth', 'synchroNow', 'theirGuess', 'magicHats', 'turnLock', 'excavateTop', 'heroEmerges', 'reequip', 'soulExchange', 'copyCard'];
 export async function runEffect({ card, effect, mine, theirs, self, me, opponent, io, decks = {}, turn, answer = null }) {
   const reflect = Number(answer && answer.reflect) || 0;
   const absorb = !!answer && answer.reflect === 'absorb'; // Energy-Absorbing Monolith

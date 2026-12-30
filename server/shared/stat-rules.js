@@ -176,6 +176,8 @@ Object.assign(STAT_RULES, {
   'Kiryu': { covers: [/^While equipped to a monster by this card's effect, increase the ATK/i], change: ({ equipped }) => (equipped ? both(900) : null) },
   'Dragonic Attack': { covers: [/^The equipped monster is treated as Dragon-Type and increases/i], change: ({ equipped }) => (equipped ? both(500) : null) },
   'Winged Kuriboh LV9': { covers: [/^The ATK\/DEF of this card are each equal to the number of Spells in your opponent's/i], change: ({ isSelf, foe }) => (isSelf ? both(500 * (foe.graveyard || []).filter((x) => x && /Spell/.test(x.type || '')).length) : null) },
+  'Worm Zero': { covers: [/^For each Fusion Material Monster with a different name used to Fusion Summon this card, it gains 500 ATK/i], change: ({ isSelf, m }) => (isSelf ? atk(500 * new Set((m.materialsUsed || []).map((x) => x && x.name).filter(Boolean)).size) : null) },
+  'Number C6: Chronomaly Chaos Atlandis': { covers: [], change: ({ isSelf, own, m }) => (isSelf ? atk(1000 * backrow(own).filter((x) => x.equipMonster && x.equippedTo && sameCopy(x.equippedTo, m)).length) : null) },
   'Sword Hunter': { covers: [/^(?:● )?The equipped monster gains 200 ATK/i], change: ({ isSelf, own, m }) => (isSelf ? atk(200 * backrow(own).filter((x) => x.equipMonster && x.equippedTo && sameCopy(x.equippedTo, m)).length) : null) },
   'Number 6: Chronomaly Atlandis': { covers: [/^This card gains ATK equal to half the ATK of that equipped monster/i],
     change: ({ isSelf, own, foe, m }) => (isSelf ? atk(Math.floor(heldAtk(own, foe, m) / 2)) : null) },

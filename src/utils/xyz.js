@@ -1,5 +1,4 @@
-import { levelOf } from "../../server/shared/card-actions"
-import { isXyzMonster, xyzRequirement, xyzOnXyz, xyzOnXyzProblem } from "../../server/shared/extra-summon"
+import { isXyzMonster, xyzRequirement, xyzOnXyz, xyzOnXyzProblem, xyzLevelFits } from "../../server/shared/extra-summon"
 import { materialBlock } from "../../server/shared/restrictions"
 export { isXyzMonster, xyzRequirement, xyzOnXyz, xyzOnXyzProblem }
 // Xyz Summons (Master Rule 2). An Xyz Monster is summoned from the Extra Deck by stacking the
@@ -28,7 +27,7 @@ export function materialProblem(card, requirement) {
   if (isXyzMonster(card)) return 'is an Xyz Monster, which has a Rank, not a Level';
   const block = materialBlock(card, 'xyz', requirement);
   if (block) return block.replace(`${card.name} `, '').replace(/\.$/, '');
-  if (requirement.level && levelOf(card) !== requirement.level) return `is not a Level ${requirement.level} monster`;
+  if (requirement.level && !xyzLevelFits(card, requirement.level)) return `is not a Level ${requirement.level} monster`;
   return null;
 }
 
