@@ -63,6 +63,8 @@ export const nextSpiritMessage = (board) => SPIRIT_MESSAGES.find((n) => !((board
 const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'Left Arm of the Forbidden One', 'Right Leg of the Forbidden One', 'Left Leg of the Forbidden One'];
 // The sentences each of these cards' rules stand for.
 const COVERS = {
+  // Carried out with the return itself (src/rules.js).
+  'Elemental HERO Storm Neos': [/^When this card is shuffled into the Extra Deck this way/i],
   'The Unhappy Girl': [/^\(?Damage calculation is applied normally/i, /^A monster that battled with this card cannot change its battle position/i],
   'Armor Exe': [/^During each of your and your opponent's Standby Phases, remove 1 Spell Counter/i, /^If you do not, destroy this card/i],
   'Infernal Incinerator': [/^This card can only be Normal Summoned or Set by discarding all other card/i],

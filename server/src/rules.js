@@ -438,6 +438,7 @@ export function applyEndPhaseRule(previous, next) {
   const boardOf = (username, fallback) => (username === out.host ? 'hostBoard' : username === out.opponent ? 'guestBoard' : fallback);
   const nameOf = (board) => (board === 'hostBoard' ? out.host : out.opponent);
   let setAll = null;
+  const sweeps = [];
   const setZone = (board, i, value) => { const m1 = [...out[board].m1]; m1[i] = value; out = { ...out, [board]: { ...out[board], m1 } }; };
   const strip = (card) => { const rest = { ...card }; for (const k of [...FIELD_ONLY, 'controlTaken', 'equippedTo', 'banishWhenLeaves']) delete rest[k]; return rest; };
   if (ending && !duel.result && Array.isArray(duel.powerBond) && duel.powerBond.some((x) => x && x.turn === ending.turn)) {
@@ -641,6 +642,9 @@ export function applyEndPhaseRule(previous, next) {
           lines.push(`${card.name} was shuffled into ${nameOf(owner)}'s Extra Deck (End Phase).`);
           // Elemental HERO Chaos Neos: "and if you do, Set all face-up monsters on the field."
           if (/into the Extra Deck, and if you do, Set all face-up monsters on the field/i.test(card.desc || '')) setAll = card.name;
+          // Magma Neos: "Return all cards on the field to the hand"; Storm Neos: "Shuffle all cards on the field into the Deck".
+          const all = String(card.desc || '').match(/shuffled into the Extra Deck this way: (Return all cards on the field to the hand|Shuffle all cards on the field into the Deck)/i);
+          if (all) sweeps.push({ name: card.name, to: /hand/i.test(all[1]) ? 'hand' : 'mainDeck' });
           return;
         }
         if (kind === 'spirit' && spiritStays(out, board, card)) return;
@@ -654,6 +658,22 @@ export function applyEndPhaseRule(previous, next) {
         out = { ...out, [owner]: { ...out[owner], hand: [...(out[owner].hand || []), { ...rest, exists: false, set: false, defensePosition: false }], graveyard: [...(out[owner].graveyard || []), ...materials] } };
         lines.push(`${card.name} returned to ${nameOf(owner)}'s hand (End Phase).`);
       });
+    }
+    for (const { name, to } of sweeps) {
+      let moved = 0;
+      for (const board of BOARDS) for (const row of ['m1', 'st']) ((out[board] && out[board][row]) || []).forEach((slot, i) => {
+        const card = cardIn(slot);
+        if (!card || !card.exists) return;
+        const owner = boardOf(card.user, board), extra = /Fusion|Synchro|XYZ/i.test(card.type || '');
+        const { xyzMaterials = [], ...rest } = strip(card), off = (c) => ({ ...c, exists: false, set: false, defensePosition: false });
+        const cells = [...out[board][row]];
+        cells[i] = emptyZone();
+        out = { ...out, [board]: { ...out[board], [row]: cells } };
+        const home = out[owner], materials = xyzMaterials.map((m) => off(strip(m)));
+        moved++;
+        out = { ...out, [owner]: { ...home, graveyard: [...(home.graveyard || []), ...materials], ...(card.isToken ? {} : to === 'hand' && !extra ? { hand: [...(home.hand || []), off(rest)] } : { returning: [...(home.returning || []), { pile: extra ? 'extraDeck' : 'mainDeck', card: off(rest) }] }) } };
+      });
+      if (moved) lines.push(`${name}: all cards on the field were ${to === 'hand' ? 'returned to the hand' : 'shuffled into the Deck'}.`);
     }
     if (setAll) {
       let turned = 0;

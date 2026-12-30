@@ -56,8 +56,6 @@ export default {
       { do: 'choose', pick: pick('monsters', 'theirs', UP), say: 'Choose the monster to equip' }, { do: 'equipTo', onLast: true, pick: pick('deck', 'mine', { kind: 'spell', names: ['The Mask of Remnants'] }), say: 'Equip it with "The Mask of Remnants" from your Deck' }], {
       from: [GY], whenText: 'when this card is sent from the field to the Graveyard', noResponse: true })] },
   'The Mask of Remnants': { effects: [spell("Shuffle this card into its owner's Deck.", [move({ ...SELF, from: ['spelltraps'] }, 'deck')])] },
-  'Elemental HERO Storm Neos': some('When this card is shuffled into the Extra Deck', [
-    effect('If this card is shuffled into the Extra Deck this way: Shuffle all cards on the field into the Deck.', [move(all(FIELD, 'either', CARD), 'deck')], { whenText: 'if this card is shuffled into the Extra Deck this way', noResponse: true })]),
   'Iron Core Specimen Lab': some('Each time a "Koa', [
     effect('Each time a "Koa\'ki Meiru" monster on the field is destroyed during the End Phase: You can add 1 "Koa\'ki Meiru" monster from your Deck to your hand.', [
       move(pick('deck', 'mine', { ...M, named: "Koa'ki Meiru" }), 'hand')], { from: ['spelltraps'], whenText: 'when a face-up "Koa\'ki Meiru" monster on the field is destroyed during the End Phase' })]),

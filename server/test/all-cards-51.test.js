@@ -9,6 +9,7 @@ import { applyControlEquips } from '../shared/control-equips.js';
 import { activeLocks } from '../shared/lockdown.js';
 import { currentStats } from '../shared/stats.js';
 import { findTriggers } from '../shared/triggers.js';
+import { applyRoomRules } from '../src/rules.js';
 import { applyTopRules, applyTopEvents } from '../shared/top-rules.js';
 let id = 50950;
 const card = (name, more = {}) => ({ id: ++id, uid: `f${id}`, name, type: 'Effect Monster', frameType: 'effect', race: 'Warrior', attribute: 'EARTH', level: 4, atk: 1500, def: 1000, desc: 'x', exists: true, set: false, user: 'yugi', ...more });
@@ -106,4 +107,26 @@ test('SKY FIRE: when the opponent Summons or Sets', () => {
   const s = card('Flying Fortress SKY FIRE'), f = card('F', { user: 'kaiba', summonedTurn: 3 }), t = card('T', { type: 'Trap Card', set: true, setTurn: 3, user: 'kaiba' });
   const go = (after) => findTriggers(room(board({ m: [s] }), board({ hand: [off(f), off(t)] }), { turnPlayer: 'kaiba' }), room(board({ m: [s] }), after, { turnPlayer: 'kaiba' }), { me: 'yugi', board: 'hostBoard' }).filter((x) => x.card.name === s.name).map((x) => /Sets/.test(x.effect.text));
   assert.deepEqual([go(board({ m: [f], hand: [off(t)] })), go(board({ s: [t], hand: [off(f)] })), go(board({ m: [{ ...f, set: true, defensePosition: true }], hand: [off(t)] }))], [[false], [true], [true]]);
+});
+
+test('Advance Zone and Trial and Tribulation are offered in the End Phase', () => {
+  const zone = spellNamed('Advance Zone'), trial = off(spellNamed('Trial and Tribulation', { trialTurn: 3 })), foe = () => board({ s: [card('T', { type: 'Trap Card', set: true, user: 'kaiba' })] });
+  const mine = board({ s: [zone], graveyard: [trial] }), duel = { tributed: { turn: 3, yugi: { summon: 1, any: 1 } } };
+  assert.deepEqual(['Advance Zone', 'Trial and Tribulation'].map((n) => phaseOf(mine, foe(), n, duel).length), [1, 1]);
+});
+
+test('Storm Neos and Magma Neos: back to the Extra Deck, and the whole field with them', () => {
+  const neos = (name) => ({ ...card(name), type: 'Fusion Monster', frameType: 'fusion', desc: `During the End Phase: Shuffle this card into the Extra Deck. When this card is shuffled into the Extra Deck this way: ${/Storm/.test(name) ? 'Shuffle all cards on the field into the Deck' : 'Return all cards on the field to the hand'}.` });
+  const go = (name) => { const before = room(board({ m: [neos(name), card('A')] }), board({ m: [card('F', { user: 'kaiba' })], s: [card('T', { type: 'Trap Card', set: true, user: 'kaiba' })] }), { phase: 'main2' }); const r = applyRoomRules(before, { ...before, duel: { ...before.duel, phase: 'end' } }, { writer: 'yugi' }); return [r.hostBoard, r.guestBoard].map((b) => [b.hand.length, (b.returning || []).map((x) => x.pile)]); };
+  assert.deepEqual(go('Elemental HERO Storm Neos'), [[0, ['extraDeck', 'mainDeck']], [0, ['mainDeck', 'mainDeck']]]);
+  assert.deepEqual(go('Elemental HERO Magma Neos'), [[1, ['extraDeck']], [2, []]]);
+});
+
+test('Des Gardius equips the monster it chose on the other field', () => {
+  const foe = card('F', { user: 'kaiba' }), g = off(card('Masked Beast Des Gardius')), mask = off(spellNamed('The Mask of Remnants')), mine = board({ graveyard: [g] }), theirs = board({ m: [foe] });
+  const written = effectsOf(g.name).find((e) => /Equip 1/.test(e.text)).steps[1], chosen = [{ side: 'theirs', zone: 'monsters', index: 1, card: foe }];
+  const step = withCount(written, mine, chosen, 1, null, { theirs, turn: 3 });
+  const r = applyStep({ mine: { ...mine }, theirs, me: 'yugi', opponent: 'kaiba', turn: 3, step, picks: [{ side: 'mine', zone: 'taken', index: 0, card: mask }], boardNames: { mine: 'hostBoard', theirs: 'guestBoard' } });
+  const e = r.mine.st.map((z) => (z && z.card) || z).find((c) => c && c.exists);
+  assert.deepEqual([e.name, e.equippedTo.board, e.equippedTo.index, e.equippedTo.uid], ['The Mask of Remnants', 'guestBoard', 1, foe.uid]);
 });
