@@ -17,7 +17,7 @@ const COMMON = {
 
 export const STEPS = {
   atEnd: { amount: 'number' },
-  attach: { attachSelf: 'boolean' },
+  attach: { attachToLast: 'boolean', attachSelf: 'boolean' },
   attachThis: {},
   attackDirect: {},
   attackTwice: { monstersOnly: 'boolean', attacksOfMoved: 'boolean', extraOfLast: 'boolean' },
@@ -172,7 +172,7 @@ const PICK = {
   attacker: 'boolean', levelOverLast: 'number', kindOfLast: 'boolean', minTotalLevel: 'number',
   sameLevelAsLast: 'boolean', levelOfRemoved: 'boolean', look: 'boolean', battling: 'boolean',
   key: 'string', onlyZeroAtk: 'boolean', differentNames: 'boolean', countOf: 'object', aboveSelf: 'boolean',
-  zeroAtkNow: 'boolean', atkMaxOfMine: 'boolean', atkPerMoved: 'number', attributeOfLast: 'boolean',
+  zeroAtkNow: 'boolean', atkMaxOfMine: 'boolean', atkPerMoved: 'number', attributeOfLast: 'boolean', raceOfLast: 'boolean',
   fillZones: 'boolean', listedByLast: 'boolean', levelUpToCounters: 'boolean', notNamesOfLast: 'boolean',
   tributedFor: 'boolean', sameAtkAsLast: 'boolean', notNameOfLast: 'boolean', atkMaxDamage: 'boolean',
   levelUpToLast: 'number', capSelf: 'object', weakerThanBattled: 'boolean', atkSumOf: 'string',

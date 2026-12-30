@@ -51,7 +51,7 @@ test('"activate 1 of these effects": the lead sentence\'s "Once per turn" covers
 });
 
 test('"destroy that target, and ..." is not read as just "destroy that target"', () => {
-  const p = parseActions({ id: 3, name: 'Edge Hammer', type: 'Spell Card', race: 'Normal',
+  const p = parseActions({ id: 3, name: 'Destroy And Damage Test', type: 'Spell Card', race: 'Normal',
     desc: 'Tribute 1 "Elemental HERO Bladedge", then target 1 monster your opponent controls; destroy that target and inflict damage to your opponent equal to that target\'s original ATK.' });
   assert.ok(p.left.length > 0, 'the unread damage is left for the player');
 });
