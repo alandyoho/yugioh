@@ -95,7 +95,7 @@ export const STEPS = {
     give: 'boolean', markOnSummon: 'object|string', onlyKind: 'string', bottom: 'boolean',
     noSynchroMaterial: 'boolean', noSynchroNow: 'boolean', noSynchroEver: 'boolean', optional: 'boolean', levelPlusOfLast: 'boolean', faceDown: 'boolean',
     sentMark: 'string', negated: 'boolean', ifLastIs: 'object', setFromLast: 'object', ifLink: 'array',
-    tiedTo: 'string', toOwnerOfLast: 'boolean', halveOnSummon: 'boolean|string', keepMoved: 'boolean', rankUp: 'object',
+    tiedTo: 'string', gated: 'boolean', toOwnerOfLast: 'boolean', halveOnSummon: 'boolean|string', keepMoved: 'boolean', rankUp: 'object',
     noDirectAttack: 'boolean', battleProof: 'boolean', endPhaseTurn: 'string', noAttack: 'boolean',
     noTribute: 'boolean', backAtTheirEnd: 'boolean', attackOrSet: 'boolean', theirTribute: 'boolean',
     onto: 'null|object', defenseOrSet: 'boolean', gainOnSummon: 'object', doubleOnSummon: 'boolean', levelOnSummon: 'number', coinRight: 'boolean', returnAt: 'string',
