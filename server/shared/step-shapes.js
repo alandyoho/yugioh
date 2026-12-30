@@ -27,7 +27,7 @@ export const STEPS = {
     name: 'string', except: 'string', optional: 'boolean', times: 'number', attribute: 'string',
     many: 'boolean', race: 'string', level: 'number', normal: 'boolean',
   },
-  choose: { reveal: 'boolean', tie: 'boolean' },
+  choose: { optional: 'boolean', reveal: 'boolean', tie: 'boolean' },
   clearCounters: {},
   coin: { times: 'number', atLeast: 'number', wrong: 'boolean', faces: 'boolean' },
   comeBack: { when: 'string', position: 'string' },
@@ -49,7 +49,7 @@ export const STEPS = {
   equipHere: { host: 'boolean', toLast: 'boolean' },
   equipSelf: { fromZones: 'array', union: 'boolean', optional: 'boolean' },
   equipTo: { max1: 'boolean', onLast: 'boolean' },
-  excavateTop: { filter: 'object', rest: 'string', to: 'string', takeAll: 'boolean', chooseN: 'boolean', look: 'boolean', perTheirs: 'boolean', askRest: 'boolean' },
+  excavateTop: { filter: 'object', rest: 'string', to: 'string', takeAll: 'boolean', chooseN: 'boolean', tally: 'boolean', shuffle: 'boolean', look: 'boolean', perTheirs: 'boolean', askRest: 'boolean' },
   fieldSpell: {},
   fusion: {
     filter: 'object', materials: 'object', endPhase: 'string', powerBond: 'boolean', untargetable: 'boolean', effectProof: 'boolean',
@@ -68,7 +68,7 @@ export const STEPS = {
   level: {
     killed: 'boolean',
     set: 'number', levelOfLast: 'boolean', of: 'object', ofWords: 'string', by: 'number', perPicked: 'boolean',
-    untilEndPhase: 'boolean', choose: 'number', perMoved: 'boolean', until: 'string', combine: 'string', byLevelOfLast: 'number', byHand: 'boolean', sumOthers: 'boolean', paid: 'boolean', perPaid: 'number',
+    untilEndPhase: 'boolean', choose: 'number', chooseMin: 'number', optional: 'boolean', perMoved: 'boolean', until: 'string', combine: 'string', byLevelOfLast: 'number', byHand: 'boolean', sumOthers: 'boolean', paid: 'boolean', perPaid: 'number',
   },
   lockBoth: { turns: 'array', extra: 'object' },
   lockOpponent: { when: 'string', level: 'number' },

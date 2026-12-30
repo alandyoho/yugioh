@@ -63,6 +63,8 @@ export const nextSpiritMessage = (board) => SPIRIT_MESSAGES.find((n) => !((board
 const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'Left Arm of the Forbidden One', 'Right Leg of the Forbidden One', 'Left Leg of the Forbidden One'];
 // The sentences each of these cards' rules stand for.
 const COVERS = {
+  // Its other name is card-actions.js treatedAs's.
+  'Neo-Spacian Marine Dolphin': [/^This card's name is also treated as "Neo-Spacian Aqua Dolphin"/i],
   'Xyz Tribalrivals': [/^Face-up Xyz Monsters on the field with 2 or more Xyz Materials cannot be destroyed/i, /^After damage calculation, if an Xyz Monster you control battles an opponent's monster/i, /^That Xyz Monster must have 2 or more Xyz Materials/i],
   'Relay Soul': [/^While it is face-up on your side of the field, you take no damage/i, /^When it leaves the field, your opponent wins the Duel/i],
   'Interplanetary Invader "A"': [/^Gain control of a monster that attacks this face-up Attack Position card/i],
@@ -298,7 +300,7 @@ export function topLockProblems(room, user, action) {
   const race = action.kind === 'activate' && onField && isMonster(card) && (((room.duel || {}).locks) || []).find((l) => l && l.kind === 'noRaceEffects' && l.turn === room.duel.turn && l.by === user && l.race === card.race);
   // Landoise's Luminous Moss; Steelswarm Sentinel (in Attack Position); Angel O7, Tribute Summoned.
   if (action.kind === 'activate' && isMonster(card)) {
-    const moss = ((room.duel || {}).locks || []).find((l) => l && l.kind === 'noMonsterEffects' && l.turn === room.duel.turn && (l.both || l.by === user));
+    const moss = ((room.duel || {}).locks || []).find((l) => l && l.kind === 'noMonsterEffects' && l.turn === room.duel.turn && (l.both || l.by === user) && !(l.except && matchesFilter(card, l.except)));
     if (moss) out.push(`${moss.source}: your monsters can't activate their effects this turn.`);
     if (onField && card.specialSummoned && levelOf(card) >= 5 && !/XYZ|Link/i.test(card.type || '') && upNamed(room, 'Steelswarm Sentinel').some((x) => !x.c.defensePosition)) out.push("Steelswarm Sentinel: Special Summoned Level 5 or higher monsters can't activate their effects.");
     if (upNamed(room, 'Angel O7').some((x) => x.c.tributeSummoned)) out.push("Angel O7: the effects of Effect Monsters can't be activated.");

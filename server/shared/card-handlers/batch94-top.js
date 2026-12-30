@@ -17,7 +17,8 @@ const atEnd = (index, min) => ({ from: ['spelltraps'], trigger: 'phase', phase: 
 const triarm = (attribute) => ({ ...once(), ...MAIN, ownNeeds: { madeOf: attribute } });
 const discard = move(pick('hand', 'mine', CARD), GY, { ...cost, discard: true });
 const pharaoh = (name) => ({ choice: 'pharaoh', boardNeeds: [{ pile: GY, min: 1, filter: { ...CARD, names: [name] } }] });
-const SCORPIONS = ['Don Zaloog', 'Cliff the Trap Remover', 'Dark Scorpion - Chick the Yellow', 'Dark Scorpion - Gorg the Strong', 'Dark Scorpion - Meanae the Thorn'];
+// The card library's name for Cliff is longer than the one printed on the card.
+const SCORPIONS = ['Don Zaloog', 'Dark Scorpion - Cliff the Trap Remover', 'Dark Scorpion - Chick the Yellow', 'Dark Scorpion - Gorg the Strong', 'Dark Scorpion - Meanae the Thorn'];
 
 export default {
   'Xyz Shift': some(['Tribute 1 Xyz Monster', 'During the End Phase: Send it'], [

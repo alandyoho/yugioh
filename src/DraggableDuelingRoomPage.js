@@ -1032,9 +1032,12 @@ class DraggableDuelingRoomPage extends Component {
                 }
                 // Gagaga Magician: "declare a Level from 1 to 8".
                 if (step.do === "level" && step.choose) {
-                    const i = await this.askChoice(card.name, "Declare a Level:", Array.from({ length: step.choose }, (_, k) => `Level ${k + 1}`))
+                    const least = step.chooseMin || 1
+                    const i = await this.askChoice(card.name, "Declare a Level:", [...Array.from({ length: step.choose - least + 1 }, (_, k) => `Level ${k + least}`), ...(step.optional ? ["Don't Change"] : [])])
+                    // Sirenorca: from 3 to 5, and only if you want to.
+                    if (step.optional && (i === null || i > step.choose - least)) { lastMoved = 0; continue }
                     if (i === null) throw stop(null)
-                    step = { ...step, choose: undefined, set: i + 1 }
+                    step = { ...step, choose: undefined, optional: undefined, set: i + least }
                 }
                 // Crimson Knight Vampire Bram, Sirocco: only the monster just chosen can attack this turn; Dragluon:
                 // your opponent's Dragons can't use effects; Final Countdown: you win 20 turns from now.
@@ -1057,13 +1060,15 @@ class DraggableDuelingRoomPage extends Component {
                     if (step.perTheirs) count = ["m1", "st"].flatMap(row => (theirs && theirs[row]) || []).map(z => (z && z.card ? z.card : z)).filter(c => c && c.exists).length
                     if (!count) throw stop(`${them} controls no cards.`)
                     // Gishki Chain only looks (as lookTop does); excavated cards are shown to both players in the log.
+                    if (step.shuffle) await this.deckOp("shuffle")
                     const got = step.look ? await this.deckOp("get", { order: "draw" }) : await this.deckOp("excavate", { count, name: card.name })
                     const top = (step.look ? ((got && got.drawOrder) || []).slice(0, count) : got && got.top) || []
                     if (!top.length) throw stop("Your Deck is empty.")
                     const options = top.map((c, index) => ({ key: `top:${index}`, card: c, side: "mine", zone: "deck", index })).filter(o => matchesFilter(o.card, step.filter))
                     // "send any excavated Plant-Type monsters to the Graveyard": all of them, with nothing to choose.
                     const sent = step.takeAll ? options.map(o => o.index) : null
-                    const keys = options.length && !sent ? await this.pickCards({ title: card.name, question: `${step.look ? "The top cards are" : "You excavated"} ${top.map(c => c.name).join(", ")}. Add 1 to your hand?`, options, n: 1, upTo: true }) : []
+                    // Empress of Prophecy only counts them.
+                    const keys = options.length && !sent && !step.tally ? await this.pickCards({ title: card.name, question: `${step.look ? "The top cards are" : "You excavated"} ${top.map(c => c.name).join(", ")}. Add 1 to your hand?`, options, n: 1, upTo: true }) : []
                     const keep = options.find(o => (keys || []).includes(o.key))
                     // Mount Sylvania: a card that isn't sent goes back to the top or the bottom.
                     if (step.askRest && !(sent && sent.length)) {
@@ -1093,6 +1098,7 @@ class DraggableDuelingRoomPage extends Component {
                     }
                     for (const c of [...order, ...back].reverse()) await this.deckOp("put", { pile: "mainDeck", card: c, position: "top" })
                     if (step.look) { done.push(`Look at the top ${top.length} cards of the Deck${keep ? `; add ${keep.card.name} to your hand` : ""}`); continue }
+                    if (step.tally) { lastMoved = options.length; lastPicks = options }
                     done.push(`Excavate ${top.map(c => c.name).join(", ")}${keep ? `; add ${keep.card.name} to your hand` : ""}${sent && sent.length ? `; ${sent.map(i => top[i].name).join(", ")} to ${step.to === "hand" ? "your hand" : step.to === "field" ? "the field" : "the graveyard"}` : ""}`)
                     continue
                 }
