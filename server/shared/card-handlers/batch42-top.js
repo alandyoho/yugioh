@@ -79,5 +79,5 @@ export default {
   'Overlay Capture': { effects: [spell("Target 1 face-up Xyz Monster your opponent controls that has Xyz Material and 1 face-up Xyz Monster you control; detach all Xyz Materials from the opponent's monster, and if you do, attach this card to your monster as an Xyz Material.", [
     { do: 'stripMaterials', pick: target('theirs', { frame: 'xyz', hasMaterial: true }) }, { do: 'attach', attachSelf: true, pick: target('mine', { frame: 'xyz' }), ifDone: true }])] },
   "Odin's Eye": some('Once per turn, during each player', [effect("Once per turn, during each player's Standby Phase: You can target 1 \"Aesir\" monster you control; negate its effects until the end of this turn, and if you do, look at all cards in your opponent's hand and all Set cards they control.", [
-    { do: 'negate', pick: target('mine', { named: 'Aesir' }), untilEndOfTurn: true }, { do: 'look', ifDone: true }, { do: 'look', setCards: true }], { from: ['spelltraps'], ...once(), trigger: 'phase', phase: 'standby', noResponse: true })]),
+    { do: 'negate', pick: target('mine', { named: 'Aesir' }), untilEndOfTurn: true }, { do: 'look', ifDone: true }, { do: 'look', setCards: true, setMonsters: true }], { from: ['spelltraps'], ...once(), trigger: 'phase', phase: 'standby', noResponse: true })]),
 };
