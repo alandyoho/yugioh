@@ -15,8 +15,6 @@ const reloadTheirs = [move(all('hand', 'theirs', CARD), 'deck'), { do: 'drawThei
 const peek = { do: 'choose', reveal: true, pick: pick(FIELD, 'theirs', { ...CARD, faceDown: true }, { target: true }) };
 const noBattleDamage = { do: 'turnLock', kind: 'noBattleDamage', say: 'You take no battle damage this turn' };
 const fromDamage = (text, after) => effect(text, [summon(inHand), ...after], { from: ['hand'], trigger: 'tookDamage', damage: 'effect', needsDamage: 'effect' });
-const levelBy = (by) => effect(`Up to twice per turn: You can target 1 "Constellar" monster; ${by > 0 ? 'increase' : 'reduce'} its Level by 1.`, [
-  { do: 'level', pick: target('either', { named: 'Constellar', levelMin: by > 0 ? 1 : 2 }), by }], { ...MAIN, choice: 'Up to twice per turn: You can target 1 "Constellar" monster', note: 'You can use this effect up to twice per turn' });
 
 export default {
   'Token Sundae': some('Destroy all Tokens you control, then destroy cards', [spell('Destroy all Tokens you control, then destroy cards on the field up to the number of Tokens destroyed by this effect.', [
@@ -71,5 +69,4 @@ export default {
   'Bottomless Shifting Sand': some(["At the end of your opponent's turn, destroy the face-up monster", 'During your own Standby Phase'], [spell("At the end of your opponent's turn, destroy the face-up monster with the highest ATK on the field.", [
     destroy(pick('monsters', 'either', { ...UP, extreme: { way: 'highest', stat: 'atk' } }))], { trigger: 'phase', phase: 'end', turn: 'theirs' }),
     spell('During your own Standby Phase, if you have 4 or less cards in your hand, this card is destroyed.', [destroy(SELF)], { trigger: 'phase', phase: 'standby', turn: 'mine', boardNeeds: [{ handMax: 4 }] })]),
-  'Constellar Kaus': some(['Increase its Level by 1', 'Reduce its Level by 1'], [levelBy(1), levelBy(-1)]),
 };
