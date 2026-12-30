@@ -167,6 +167,9 @@ export const NEEDS_FACE_UP = /If there is no face-up "([^"]+)" on the field, des
 export const NEEDS_CONTROL = /If you do not control "([^"]+)", destroy this card/i;
 // Zombie Mammoth.
 export const NEEDS_IN_GRAVE = /Destroy this card if you do not have an? ([A-Z][a-z-]+?)(?:-Type)? monster in your (?:GY|Graveyard)/;
+// Tyrant's Tummyache; Sanguine Swamp.
+export const NEEDS_SMALL_HAND = /If you have (\d+) or more cards in your hand, destroy this card/i;
+export const NEEDS_ALONE = /If you control any other Spell or Trap Cards, destroy this card/i;
 export const NEEDS_ANOTHER = /If there is no other "([^"]+)" monster on the field, destroy this card/i;
 // Demotion.
 export const LEVEL_DOWN_EQUIPPED = /Downgrade the monster equipped with this card by (\d+) Levels/i;
@@ -175,7 +178,7 @@ export const NEEDS_EITHER = /If either a "([^"]+)" monster or "([^"]+)" is not o
 // Mind on Air, Ceremonial Bell: the duel screen shows that hand without asking.
 export const RESPECT_PLAY = /During their respective turns, each player must show their opponent their hand/i;
 export const HAND_SHOWN = /Your opponent must (?:keep|play with) their hand revealed|Both players must keep their hands revealed/i;
-const SHARED = [RESPECT_PLAY, HAND_SHOWN, SUMMON_NEEDS, PLACED_ONLY, TURNS_WHEN_ATTACKED, CHANGES_WHEN_ATTACKED, LOST_WHEN_ATTACKED, NEEDS_FIELD_SPELL, NEEDS_ON_FIELD, NEEDS_EITHER, NEEDS_FACE_UP, NEEDS_CONTROL, NEEDS_IN_GRAVE, NEEDS_ANOTHER, LEVEL_DOWN_EQUIPPED, ONE_ON_FIELD, GOES_WITH, ONLY_WHILE, NON_ATTRIBUTE, LEVEL_OF_TOKENS, LEVEL_WHILE_EQUIPPED];
+const SHARED = [RESPECT_PLAY, HAND_SHOWN, SUMMON_NEEDS, PLACED_ONLY, TURNS_WHEN_ATTACKED, CHANGES_WHEN_ATTACKED, LOST_WHEN_ATTACKED, NEEDS_FIELD_SPELL, NEEDS_ON_FIELD, NEEDS_EITHER, NEEDS_FACE_UP, NEEDS_CONTROL, NEEDS_IN_GRAVE, NEEDS_ANOTHER, NEEDS_SMALL_HAND, NEEDS_ALONE, LEVEL_DOWN_EQUIPPED, ONE_ON_FIELD, GOES_WITH, ONLY_WHILE, NON_ATTRIBUTE, LEVEL_OF_TOKENS, LEVEL_WHILE_EQUIPPED];
 export const hasTopRule = (card) => !!card && (SHARED.some((re) => re.test(card.desc || '')) || Object.prototype.hasOwnProperty.call(COVERS, card.name) || SKIPS_BATTLE.test(card.desc || '') || EQUIPS_DESTROYED.test(card.desc || ''));
 export const isTopRuleSentence = (card, s) => SHARED.some((re) => re.test(s)) || ((card && COVERS[card.name]) || []).some((re) => re.test(s)) || SKIPS_BATTLE.test(s) || EQUIPS_DESTROYED.test(s);
 
@@ -873,6 +876,8 @@ function applyShared(previous, room, { starts, say }) {
       : text.match(NEEDS_CONTROL) && !fieldOf(out, x.board).some((y) => !y.c.set && matchesFilter(y.c, { names: [text.match(NEEDS_CONTROL)[1]] })) ? `its controller doesn't control "${text.match(NEEDS_CONTROL)[1]}"`
       : text.match(NEEDS_IN_GRAVE) && !(out[x.board].graveyard || []).some((c) => c && matchesFilter({ ...c, inGrave: true }, { kind: 'monster', race: text.match(NEEDS_IN_GRAVE)[1] })) ? `there is no ${text.match(NEEDS_IN_GRAVE)[1]} monster in its controller's graveyard`
       : text.match(NEEDS_ANOTHER) && !BOARDS.some((b) => fieldOf(out, b).some((y) => y.row === 'm1' && !y.c.set && !(y.board === x.board && y.index === x.index) && matchesFilter(y.c, { named: text.match(NEEDS_ANOTHER)[1] }))) ? `there is no other "${text.match(NEEDS_ANOTHER)[1]}" monster`
+      : text.match(NEEDS_SMALL_HAND) && (out[x.board].hand || []).filter(Boolean).length >= Number(text.match(NEEDS_SMALL_HAND)[1]) ? `its controller has ${text.match(NEEDS_SMALL_HAND)[1]} or more cards in their hand`
+      : NEEDS_ALONE.test(text) && fieldOf(out, x.board).some((y) => y.row === 'st' && y.index !== x.index && !y.c.equipMonster) ? 'its controller has another Spell or Trap Card'
       : text.match(NEEDS_ON_FIELD) && !anyUp(out, text.match(NEEDS_ON_FIELD)[1].slice(1, -1)) ? `${text.match(NEEDS_ON_FIELD)[1]} is not on the field`
         : text.match(NEEDS_EITHER) && !(anyUp(out, text.match(NEEDS_EITHER)[2]) && BOARDS.some((b) => fieldOf(out, b).some((y) => y.row === 'm1' && !y.c.set && String(y.c.name).includes(text.match(NEEDS_EITHER)[1])))) ? 'it needs both cards on the field' : null;
     if ((why || (x.c.name === 'Exodia Necross' && PIECES.some((n) => !(out[x.board].graveyard || []).some((c) => c && c.name === n))))) { out = toGrave(out, x, { destroyed: true }); say(`${x.c.name} was destroyed: ${why || 'the 5 Exodia cards are not all in the graveyard'}.`); continue; }

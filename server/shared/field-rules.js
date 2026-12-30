@@ -86,6 +86,8 @@ const LIMITS = [
   [/Your opponent cannot activate Quick-Play Spell Cards/, () => ({ kind: 'noActivate', who: 'opponent', quickPlay: true, words: 'Quick-Play Spell Cards' })],
   // Jinzo - Lord, Royal Decree-style: "Trap Cards cannot be activated".
   [/(?:^|\. )Trap Cards cannot be activated/, () => ({ kind: 'noActivate', who: 'both', anyTrap: true, words: 'Trap Cards' })],
+  // Sanguine Swamp.
+  [/Face-down Spell and Trap Cards cannot be activated\./, () => ({ kind: 'noActivate', who: 'both', faceDown: true, words: 'face-down Spell and Trap Cards' })],
   // Abyss-sphere, Closed Forest.
   [/You cannot activate any Spell Cards\./, () => ({ kind: 'noActivate', who: 'own', anySpell: true, words: 'Spell Cards' })],
   [/(?:^|\. )Field Spell Cards cannot be activated\./, () => ({ kind: 'noActivate', who: 'both', anySpell: true, onlyField: true, words: 'Field Spell Cards' })],
@@ -123,6 +125,7 @@ function limitProblem(limit, r, user, mineBoard, action, duel) {
     if (limit.quickPlay && /Spell/.test(type) && card.race === 'Quick-Play') return `${by} activate ${limit.words}.`;
     // The effect of a Spell that's already face-up isn't the card being activated.
     const already = action.from === 'field' || (action.effect && card.exists && !card.set && ['Continuous', 'Field', 'Equip'].includes(card.race));
+    if (limit.faceDown && /Spell|Trap/.test(type) && card.exists && card.set) return `${by} activate ${limit.words}.`;
     if (limit.anySpell && /Spell/.test(type) && !already && (!limit.onlyField || card.race === 'Field')) return `${by} activate ${limit.words}.`;
     if (limit.anyTrap && /Trap/.test(type)) return `${r.card.name}: Trap Cards can't be activated.`;
     return null;
