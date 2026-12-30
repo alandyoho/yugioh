@@ -77,6 +77,8 @@ const LIMITS = [
   [/You cannot Special Summon any monsters\./, () => ({ kind: 'noSummonOf', how: ['special'], who: 'own', words: 'monsters' })],
   [/You cannot Special Summon monsters from the Extra Deck/, () => ({ kind: 'noSummonOf', how: ['special'], who: 'own', fromExtra: true, words: 'monsters from the Extra Deck' })],
   [/You cannot Special Summon (?:any )?monsters, except ([A-Za-z]+)(?:-Type)? monsters/, (m) => ({ kind: 'summonOnly', how: ['special'], who: 'own', race: m[1], words: `${m[1]} monsters` })],
+  // Ido the Supreme Magical Force.
+  [/^You cannot Summon monsters\. You can only control 1/, () => ({ kind: 'noSummonOf', how: ['normal', 'special'], who: 'own', exceptName: '(none)', words: 'monsters' })],
   // Jam Breeding Machine: "You cannot Summon any monsters, except "Slime Tokens" (but you can Set)."
   [/You cannot Summon any monsters, except "([^"]+?)s?"/, (m) => ({ kind: 'noSummonOf', how: ['normal', 'special'], who: 'own', exceptName: m[1], words: 'monsters' })],
   // Ra's Disciple: "You cannot Special Summon monsters, except by the effect of "Ra's Disciple"" (which only brings itself).

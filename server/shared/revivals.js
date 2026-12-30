@@ -35,6 +35,8 @@ const REVIVALS = [
   { test: /during your next Standby Phase after this card in your possession was destroyed and sent to your (?:GY|Graveyard) by an opponent's card effect: Special Summon this card from the (?:GY|Graveyard)/i, next: 'yours', cause: 'opponentEffect' },
   { test: /during your next Standby Phase after this card was destroyed by a card effect and sent to the (?:GY|Graveyard): Special Summon this card from the (?:GY|Graveyard)\. If you do: Destroy all Spells and Traps on the field/i, next: 'yours', cause: 'effect', then: 'spellsTraps' },
   { test: /During the next Standby Phase after this card was destroyed by a card effect and sent to the (?:GY|Graveyard): Special Summon this card from the (?:GY|Graveyard)\. When you do: Destroy all other monsters on the field/i, next: 'any', cause: 'effect', then: 'otherMonsters' },
+  // Ido the Supreme Magical Force: only its controller's.
+  { test: /If this card is destroyed by a card effect and sent to the (?:GY|Graveyard), Special Summon it from your (?:GY|Graveyard) during the next turn's Standby Phase and destroy all other monsters you control/i, next: 'any', cause: 'effect', then: 'otherMonsters', own: true },
 ];
 export const revivalOf = (card) => REVIVALS.find((r) => r.test.test(String((card && card.desc) || '').replace(/\s+/g, ' '))) || null;
 
@@ -170,7 +172,7 @@ export function applyStandbyRule(previous, next) {
       if (r.then === 'spellsTraps' || r.then === 'otherMonsters') {
         const row = r.then === 'spellsTraps' ? 'st' : 'm1';
         const gone = [];
-        for (const fb of BOARDS) {
+        for (const fb of r.own ? [owner] : BOARDS) {
           const list = [...((out[fb] && out[fb][row]) || [])];
           list.forEach((slot, i) => {
             const x = cardIn(slot);

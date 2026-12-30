@@ -64,6 +64,14 @@ export const nextSpiritMessage = (board) => SPIRIT_MESSAGES.find((n) => !((board
 const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'Left Arm of the Forbidden One', 'Right Leg of the Forbidden One', 'Left Leg of the Forbidden One'];
 // The sentences each of these cards' rules stand for.
 const COVERS = {
+  'Dora of Fate': [/^When you Normal Summon a monster that is 1 Level lower/i],
+  'Secret Sanctuary of the Spellcasters': [/^When a monster(?:\(s\))? .*is Normal or Special Summoned to your opponent's side/i, /^(?:\(This applies[^)]*\) )?If you do not control any Spellcaster-Type monsters, destroy this card/i],
+  'Miracle Flipper': [/^If you control a "Miracle Flipper", you cannot Summon this card/i],
+  'Destructive Draw': [/^If either player has no cards in their hand at the start/i, /^(?:\(If less than 700[^)]*\) )?When this face-up card is removed from the field/i],
+  'Summon Reactor SK': [/^The first time a monster(?:\(s\))? is Summoned/i],
+  'Storm Caller': [/^You can put your opponent's monsters that are destroyed by battle/i],
+  'Zeta Reticulant': [/^While this card is in your Graveyard, each time/i],
+  'Ido the Supreme Magical Force': [/^You cannot Summon monsters/i],
   'Total Defense Shogun': [/^This card can attack while it is in Defense Position/i, /^If this card attacks while in Defense Position, apply the ATK/i],
   'Big Evolution Pill': [/^After this card's activation, it remains on the field/i],
   'Pumprincess the Princess of Ghosts': [/^If this face-up card is destroyed while in a Monster Zone/i],
@@ -284,6 +292,9 @@ export function topLockProblems(room, user, action) {
   const board = boardOf(room, user);
   if (!room || !board || !card) return out;
   const onField = !!card.exists;
+  // Secret Sanctuary of the Spellcasters.
+  if (action.kind === 'activate' && onField && card.sanctuaryTurn != null && card.sanctuaryTurn === room.duel.turn) out.push(`Secret Sanctuary of the Spellcasters: ${card.name} can't activate its effects this turn.`);
+  if (card.name === 'Miracle Flipper' && !onField && ['normal', 'special', 'summon', 'normalSummon', 'specialSummon'].includes(action.kind) && fieldOf(room, board).some((x) => !x.c.set && x.c.name === card.name)) out.push('You already control a "Miracle Flipper", so you can\'t Summon another.');
   // Galaxy Zero: "It cannot attack or activate its effects."
   if (action.kind === 'activate' && onField && isMonster(card) && upNamed(room, 'Galaxy Zero').some((x) => x.c.equippedTo && sameCopy(x.c.equippedTo, card))) out.push(`Galaxy Zero: ${card.name} can't activate its effects.`);
   // Armageddon Designator: that name, for the rest of the duel.
@@ -560,6 +571,22 @@ function simpleAfterBattle(previous, next, battle, say) {
       out = { ...damage(out, a.board, n) };
       out = { ...out, [t.board]: { ...out[t.board], graveyard: out[t.board].graveyard.map((c) => (c && c.gamuTurn === turn ? { ...c, gamuTurn: undefined } : c)) } };
       say(`Gamushara: ${userOf(out, a.board)} takes ${n} damage.`);
+    }
+    // Ribbon of Rebirth, on the monster that lost; Miracle Flipper; Storm Caller's player's other Psychics.
+    if (home) {
+      const change = (f) => { out = { ...out, [home]: { ...out[home], graveyard: out[home].graveyard.map((c) => (c && sameCopy(c, lost.c) ? { ...c, ...f } : c)) } }; };
+      for (const w of upNamed(previous, 'Ribbon of Rebirth').filter((x) => x.c.equippedTo && sameCopy(x.c.equippedTo, lost.c) && !x.c.negated)) {
+        change({ ribboned: true });
+        const now = BOARDS.flatMap((b) => fieldOf(out, b)).find((x) => sameCopy(x.c, w.c));
+        if (now) out = setSlot(out, now.board, now.row, now.index, { ...now.c, ribbonTurn: turn });
+        else for (const b of BOARDS) out = { ...out, [b]: { ...out[b], graveyard: (out[b].graveyard || []).map((c) => (c && sameCopy(c, w.c) ? { ...c, ribbonTurn: turn } : c)) } };
+      }
+      if (lost.c.name === 'Miracle Flipper' && !lost.c.negated) change({ flipperTurn: turn });
+      if (was.c.race === 'Psychic' && up(was.c) && !lost.c.isToken && lost.board !== was.board && upNamed(out, 'Storm Caller').some((x) => x.board === one.board && !x.c.negated && !sameCopy(x.c, was.c))) {
+        const moved = out[home].graveyard.find((c) => c && sameCopy(c, lost.c));
+        out = { ...out, [home]: { ...out[home], graveyard: out[home].graveyard.filter((c) => c !== moved), returning: [...(out[home].returning || []), { pile: /Fusion|Synchro|XYZ/i.test(moved.type || '') ? 'extraDeck' : 'mainDeck', top: true, card: off(moved) }] } };
+        say(`Storm Caller: ${moved.name} was put on top of the Deck.`);
+      }
     }
     const mother = at(out, one);
     if (home && mother && was.c.name === 'Alien Mother' && up(was.c) && !was.c.negated && lost.c.aCounter && Number(lost.c.counters) > 0) {
@@ -1433,6 +1460,54 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
       out = { ...out, [home]: { ...out[home], graveyard: [...(out[home].graveyard || []), ...xyzMaterials.map(off)], banishedZone: [...(out[home].banishedZone || []), ...(y.c.isToken ? [] : [off(rest)])] } };
     }
     say(`Cloak and Dagger: ${name} was banished, and so was Cloak and Dagger.`);
+  }
+  // Monsters just Summoned face-up: Summon Reactor SK, Secret Sanctuary of the Spellcasters, Dora of Fate.
+  for (const board of BOARDS) {
+    const foe = other(board);
+    const fresh = fieldOf(out, foe).filter((x) => x.row === 'm1' && !x.c.set && x.c.summonedTurn === turn && !all(previous).some((y) => y.row === 'm1' && sameCopy(y.c, x.c)));
+    if (fresh.length) {
+      for (const x of upNamed(out, 'Summon Reactor SK')) {
+        if (x.board !== board || x.c.negated || x.c.reactorTurn === turn || fresh.some((y) => sameCopy(y.c, x.c)) || !upNamed(previous, x.c.name).some((y) => sameCopy(y.c, x.c))) continue;
+        out = damage(setSlot(out, board, 'm1', x.index, { ...x.c, reactorTurn: turn }), foe, 800);
+        say(`Summon Reactor SK: ${userOf(out, foe)} takes 800 damage.`);
+      }
+      const spells = (b) => fieldOf(out, b).filter((x) => x.row === 'st' && !x.c.set && /Spell/.test(x.c.type || ''));
+      const sanctuary = spells(board).find((x) => x.c.name === 'Secret Sanctuary of the Spellcasters' && !x.c.negated);
+      if (sanctuary && spells(board).length > 1 && !spells(foe).length) for (const y of fresh.filter((z) => z.c.race !== 'Spellcaster')) {
+        out = setSlot(out, foe, 'm1', y.index, { ...y.c, noAttackTurn: turn, sanctuaryTurn: turn });
+        say(`Secret Sanctuary of the Spellcasters: ${y.c.name} can't attack or activate its effects this turn.`);
+      }
+    }
+    const mine = fieldOf(out, board).filter((x) => x.row === 'm1' && !x.c.set && x.c.summonedTurn === turn && !x.c.specialSummoned && !x.c.isToken && !all(previous).some((y) => y.row === 'm1' && sameCopy(y.c, x.c)));
+    if (mine.length && duel.turnPlayer === userOf(out, board)) for (const dora of (out[board].graveyard || []).filter((c) => c && c.name === 'Dora of Fate' && c.doraTurn === turn - 1)) {
+      if (!mine.some((x) => (Number(x.c.level) || 0) === dora.doraLevel - 1)) continue;
+      out = damage(out, foe, 500 * dora.doraLevel);
+      out = { ...out, [board]: { ...out[board], graveyard: out[board].graveyard.map((c) => (c && sameCopy(c, dora) ? { ...c, doraTurn: undefined } : c)) } };
+      say(`Dora of Fate: ${userOf(out, foe)} takes ${500 * dora.doraLevel} damage.`);
+    }
+  }
+  for (const x of upNamed(out, 'Secret Sanctuary of the Spellcasters')) {
+    if (x.c.negated || fieldOf(out, x.board).some((y) => y.row === 'm1' && !y.c.set && y.c.race === 'Spellcaster')) continue;
+    out = toGrave(out, x, { destroyed: true });
+    say('Secret Sanctuary of the Spellcasters was destroyed: its player controls no Spellcaster.');
+  }
+  // Destructive Draw: 1 more card for a player starting their turn with no hand; 3000 damage once it leaves.
+  if (turn !== was.turn && upNamed(out, 'Destructive Draw').some((x) => !x.c.negated)) {
+    const b = boardOf(out, duel.turnPlayer);
+    if (b && !(previous[b].hand || []).filter(Boolean).length) { out = { ...out, [b]: { ...out[b], returning: [...(out[b].returning || []), { draw: 1 }] } }; say(`Destructive Draw: ${duel.turnPlayer} draws 1 more card.`); }
+  }
+  for (const x of upNamed(previous, 'Destructive Draw')) {
+    if (x.c.negated || all(out).some((y) => sameCopy(y.c, x.c))) continue;
+    out = damage(out, x.board, 3000);
+    say(`Destructive Draw left the field: ${userOf(out, x.board)} takes 3000 damage.`);
+  }
+  // Zeta Reticulant, in the graveyard: an "Eva Token" each time monsters the other player controls are banished.
+  for (const board of BOARDS) {
+    const foe = other(board), n = (out[board].graveyard || []).filter((c) => c && c.name === 'Zeta Reticulant' && (previous[board].graveyard || []).some((p) => p && sameCopy(p, c))).length;
+    if (!n || !fieldOf(previous, foe).some((x) => x.row === 'm1' && !x.c.isToken && BOARDS.some((b) => (out[b].banishedZone || []).some((c) => c && sameCopy(c, x.c))))) continue;
+    const r = applyStep({ mine: out[board], theirs: out[foe], me: userOf(out, board), opponent: userOf(out, foe), turn, self: null, picks: [], step: { do: 'token', n, side: 'mine', token: TOKEN('Eva Token', 'Fiend', 'DARK', 2, 500, 500), position: null, asMany: true } });
+    out = { ...out, [board]: r.mine };
+    if (r.moved) say(`Zeta Reticulant: ${userOf(out, board)} got an Eva Token.`);
   }
   // Spiders' Lair: at the end of the Battle Phase, what battled is turned to Defense Position and held there while it's up.
   const lairs = upNamed(out, "Spiders' Lair");
