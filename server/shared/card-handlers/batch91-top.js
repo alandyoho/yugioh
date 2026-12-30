@@ -13,7 +13,7 @@ const FIELD = { side: 'theirs', row: 'st', filter: { kind: 'spell', sub: 'Field'
 const ice = (enough) => effect(`When this card is Summoned: Place Ice Counters equal to the number of WATER monsters you control on your opponent's face-up monsters${enough ? ', then you can destroy 1 card your opponent controls (3 or more Counters)' : ''}.`, [
   { do: 'distribute', per: { places: [{ zone: 'monsters', side: 'mine' }], filter: { ...UP, attribute: 'WATER' }, text: 'WATER monster you control' }, kind: 'Ice', pick: pick('monsters', 'theirs', UP), say: 'Place that many Ice Counters on face-up monsters your opponent controls' },
   ...(enough ? [destroy(pick(['monsters', 'spelltraps'], 'theirs', CARD), { optional: true })] : [])], {
-  trigger: 'summoned', how: 'any', boardNeeds: [{ side: 'theirs', min: 1, filter: UP }, enough ? { side: 'mine', min: 3, filter: { ...UP, attribute: 'WATER' } } : { side: 'mine', min: 1, filter: { ...UP, attribute: 'WATER' } }], choice: 'ice' });
+  trigger: 'summoned', how: 'any', boardNeeds: [{ side: 'theirs', min: 1, filter: UP }, ...(enough ? [{ side: 'mine', min: 2, filter: { ...UP, attribute: 'WATER' } }] : [])] /* this card is the third */, choice: 'ice' });
 const resort = (field) => spell(`When your opponent's monster declares an attack${field ? ' and they have a face-up Field Spell' : ''}: You can activate 1 "Ancient City - Rainbow Ruins" from your Deck.${field ? ' They can draw 1 card.' : ''}`, [
   { do: 'fieldSpell', pick: pick('deck', 'mine', { kind: 'spell', names: ['Ancient City - Rainbow Ruins'] }), say: 'Activate 1 "Ancient City - Rainbow Ruins" from your Deck' },
   ...(field ? [{ do: 'drawTheirs', n: 1 }] : [])], {
