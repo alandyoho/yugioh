@@ -97,6 +97,7 @@ export const STAT_RULES = {
   'Harpie\'s Pet Baby Dragon': { covers: [/^(?:● )?2 or more: Double the original ATK and DEF of this card/i], change: ({ isSelf, own, m, base }) => (isSelf && faceUps(own).filter((x) => x.name !== m.name && named(x, 'Harpie')).length >= 2 ? { ...base } : null) },
   'Dark Hunter': { covers: [/^(?:● )?1 or fewer: This card loses 400 ATK/i, /^(?:● )?2 to 4: This card gains 400 ATK/i], change: ({ isSelf, own }) => { const n = (own.graveyard || []).filter((x) => x && x.attribute === 'DARK' && /Monster/.test(x.type || '')).length; return !isSelf || n > 4 ? null : atk(n <= 1 ? -400 : 400); } },
   'Cyclon Laser': { covers: [/^Increase the ATK of "Gradius" by 300 points/i], change: ({ equipped }) => (equipped ? atk(300) : null) },
+  'Darkworld Shackles': { covers: [/^The equipped monster cannot attack, also its ATK and DEF become 100\.?$/i], change: ({ equipped, base }) => (equipped ? { atk: 100 - base.atk, def: 100 - base.def } : null) },
   'Pestilence': { covers: [/^Its ATK becomes 0\.?$/i], change: ({ equipped, base }) => (equipped ? atk(-base.atk) : null) },
   'Morphtronic Engine': { covers: [/^Its ATK becomes double its original ATK\.?$/i], change: ({ equipped, base }) => (equipped ? atk(base.atk) : null) },
 };
