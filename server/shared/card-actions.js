@@ -4693,7 +4693,8 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       }
       if (step.do === 'position') {
         const turned = { ...here };
-        if (step.to === 'set') Object.assign(turned, { set: true, defensePosition: true });
+        // Face-down, a Gemini Monster is a Normal Monster again.
+        if (step.to === 'set') Object.assign(turned, { set: true, defensePosition: true, ...(here.geminiActive ? { geminiActive: false } : {}) });
         if (step.to === 'defense') Object.assign(turned, { set: false, defensePosition: true });
         if (step.to === 'attack') Object.assign(turned, { set: false, defensePosition: false, ...(step.noFlip && here.set ? { flipSilenced: turn || true } : {}) });
         if (step.to === 'other') Object.assign(turned, here.set ? { set: false, defensePosition: false } : { defensePosition: !here.defensePosition });

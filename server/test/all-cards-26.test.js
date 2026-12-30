@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { parseActions, candidates, withCount, applyStep } from '../shared/card-actions.js';
+import { parseActions, candidates, withCount } from '../shared/card-actions.js';
 import { attacksAllowed } from '../shared/restrictions.js';
 import { applyRoomRules } from '../src/rules.js';
 import { findTriggers } from '../shared/triggers.js';
@@ -55,8 +55,8 @@ test("Dark Diviner: a stronger attack target's ATK drops to this card's", () => 
   assert.deepEqual([run(2600), run(1800)], [[1, 2000], [0, 2000]]);
 });
 test('Unleash Your Power!: Gemini Monsters become Effect Monsters, and are Set at the End Phase', () => {
-  const steps = effectsOf(card('Unleash Your Power!', { type: 'Spell Card' }))[0].steps, g = card('Gem'), before = room(board({ m: [g, card('Other')] }), board(), { phase: 'main2' });
+  const steps = effectsOf(card('Unleash Your Power!', { type: 'Spell Card' }))[0].steps, g = card('Gem', { geminiActive: true }), before = room(board({ m: [g, card('Other')] }), board(), { phase: 'main2' });
   before.duel.later = [laterEntry(before.duel, steps[1], { me: 'yugi', ids: [g.uid], source: 'Unleash Your Power!' })];
   const out = applyRoomRules(before, { ...before, duel: { ...before.duel, phase: 'end' } });
-  assert.deepEqual([at(out, 'hostBoard', 1).set, at(out, 'hostBoard', 2).set, steps[0].set], [true, false, { geminiActive: true }]);
+  assert.deepEqual([at(out, 'hostBoard', 1).set, at(out, 'hostBoard', 1).geminiActive, at(out, 'hostBoard', 2).set, steps[0].set], [true, false, false, { geminiActive: true }]);
 });
