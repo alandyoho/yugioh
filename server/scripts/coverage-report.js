@@ -382,7 +382,7 @@ export function coverageOf(card) {
     if (upkeepOf(card) && /^(?:Pay \d+ Life Points during each of your Standby Phases|If you do not, destroy this card)\.?$/i.test(s)) return true;
     if (equipper(card) && /^If it attacks a Defense Position monster, inflict piercing Battle Damage to your opponent\.?$/i.test(s)) return true;
     if (upkeepOf(card) && (/^Tribute 1 of your monsters on the field \(excluding this monster\) during each of your Standby Phases\.?$/i.test(s) || /^If you do not, this card is destroyed\.?$/i.test(s))) return true;
-    if (endPhaseReturn({ desc: s }) === 'spirit' || SIMOCHI.test(s) || POSITION_LOCK_NEXT_TURN.test(s)) return true;
+    if (['spirit', 'spiritSpecial'].includes(endPhaseReturn({ desc: s })) || SIMOCHI.test(s) || POSITION_LOCK_NEXT_TURN.test(s)) return true;
     if (actions.effects.some((e) => e.steps.some((st) => st.do === 'equipTo')) && /^Gains ATK equal to the original ATK of the monster equipped to it by this effect\.?$/i.test(s)) return true;
     // The Neos Fusions' return, and notes in brackets that ask nothing of the player.
     if (endPhaseReturn({ desc: s }) === 'extraDeck' || /^\(Damage calculation is applied normally\.?\)?$/i.test(s) || /^\(This (?:is|Special Summon is) treated as an? [A-Za-z]+ Summon\.?\)?$/i.test(s)) return true;
@@ -422,7 +422,10 @@ export function coverageOf(card) {
     if (/^Monsters cannot be destroyed by battle with this card\.?$/i.test(s)) return true;
     if (/^A Fusion Summon of this (?:card|monster) can only be (?:done|conducted) with the above Fusion Material(?:s| Monsters)\.?$/i.test(s)) return true;
     if (/^This card can only be Special Summoned from your Extra Deck/i.test(s) && contactFusion(card)) return true;
-    if (card.name === 'Artifact Achilleshield' && /^If this card is Special Summoned during your opponent's turn/i.test(s)) return true;
+    if (/^If you control exactly 3 "Blackwing" monsters(?: \(and no other monsters\))?, you can activate this card from your hand\.?$/i.test(s)) return true; // src/utils/tribute.js handTrapCondition
+    if (/^If it is not the first turn of the Duel and there are no cards on the field, you can Normal Summon this card without Tributing\.?$/i.test(s)) return true; // canSkipTributes
+    if (/^While this card is face-up on the field its Attribute is also treated as [A-Z]+\.?$/.test(s)) return true; // matchesFilter
+    if (['Artifact Achilleshield', 'Artifact Aegis', 'Artifact Failnaught'].includes(card.name) && /^If this card is Special Summoned during your opponent's turn/i.test(s)) return true;
     if (/^Must first be Fusion Summoned with the above Fusion Material(?:s| Monsters)\.?$/i.test(s)) return true;
     if (NEGATE_BATTLED.test(s) || NEGATE_BATTLED_TYPE.test(s) || BATTLE_LOCK.test(s) || ATTACK_LOCK.test(s) || TARGET_FRAGILE.test(s)) return true;
     if (/^If you control an? [A-Z]+ monster, you can Normal Summon this card without Tributing\.?$/.test(s)) return true; // Cyber Shark

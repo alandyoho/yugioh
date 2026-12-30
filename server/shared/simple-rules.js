@@ -139,6 +139,8 @@ const COVERS = {
   'Enervating Mist': [/^Your opponent's hand size limit becomes 5/i],
   Gentlemander: [/^Your opponent's monsters cannot attack any monsters, except this one/i],
   // Battle damage: shared/restrictions.js applyRestrictions.
+  'Degenerate Circuit': [/^Monster Cards that would be returned from the field to the hand are removed from play instead/i],
+  'Hero Ring': [/^Monsters your opponent controls with 1900 or more ATK cannot attack that target/i],
   'Reverse Buster': [/^This card can only attack face-down Defense Position monsters/i],
   'Gagaga Caesar': [/^Cannot attack unless you control another face-up "Gagaga" monster/i],
   'Mecha Phantom Beast Sabre Hawk': [/^If you have a monster in your Graveyard that is not a "Mecha Phantom Beast"/i],
@@ -272,6 +274,7 @@ export function simpleAttackProblems(attacker, { mine, theirs, target, attackerI
   if (duel && (duel.locks || []).some((l) => l && l.kind === 'directOnly' && l.turn === duel.turn && l.by === duel.turnPlayer)) out.push('Absolute End: attacks can only be direct this turn.');
   if (up(attacker) && attacker.name === 'Galaxy Dragon' && (target.set || target.race !== 'Dragon')) out.push('Galaxy Dragon can only attack Dragon monsters.');
   const ups = upOf(theirs);
+  if (atkOf(attacker) >= 1900 && ups.some((c) => c.name === 'Hero Ring' && c.equippedTo && sameCopy(c.equippedTo, target))) out.push("Hero Ring: monsters with 1900 or more ATK can't attack the monster it's equipped to.");
   if (target.name !== 'Oshaleon' && monstersOf(theirs).some((c) => up(c) && c.name === 'Oshaleon' && !c.defensePosition)) out.push('Oshaleon: no other monster can be attacked.');
   if (target.name !== 'Gentlemander' && ups.some((c) => c.name === 'Gentlemander')) out.push('Gentlemander: no other monster can be attacked.');
   if (target.name !== 'Marshmallon' && ups.some((c) => c.name === 'Marshmallon Glasses') && monstersOf(theirs).some((c) => c.name === 'Marshmallon')) out.push('Marshmallon Glasses: only "Marshmallon" can be attacked.');

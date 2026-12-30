@@ -145,6 +145,7 @@ const WORDINGS = [
   ['opponentMonstersCannotAttack', /^Your opponent's monsters cannot declare an attack$/i],
   ['controllerNoBattleDamage', /^You take no battle damage$/i],
   // Stone Statue of the Aztecs: "Double any Battle Damage your opponent takes when they attack this monster."
+  ['doublesDamageWhenAttacked', /^If this card is attacked, any battle damage your opponent takes from that battle is doubled$/i],
   ['doublesDamageWhenAttacked', /^Double any Battle Damage your opponent takes when they attack this monster$/i],
   // Number 62: "Any battle damage this card inflicts to your opponent is halved unless it has "X" as Xyz Material."
   ['halvesDamage', /^Any battle damage this card inflicts to your opponent is halved unless it has "([^"]+)" as Xyz Material$/i, (m) => m[1]],
@@ -1214,7 +1215,7 @@ export function materialBlock(card, kind, summoning) {
   if (kind === 'synchro' && card.noSynchroMaterial) return `${card.name} can't be used as a Synchro Material.`;
   // Blackwing - Kochi the Daybreak.
   if (kind === 'synchro' && card.specialSummoned && /If this card was Special Summoned, it cannot be used as a Synchro Material/i.test(card.desc || '')) return `${card.name} was Special Summoned, so it can't be used as a Synchro Material.`;
-  if (kind === 'synchro' && card.noSynchroTurn != null) return `${card.name} can't be used as a Synchro Material this turn.`;
+  if (kind === 'synchro' && card.noSynchroTurn != null) return `${card.name} can't be used as a Synchro Material${card.noSynchroTurn >= 1e6 ? '' : ' this turn'}.`;
   const r = restrictionsOf(card);
   const word = { synchro: 'a Synchro', xyz: 'an Xyz', fusion: 'a Fusion' }[kind];
   if (r.noAnyMaterial) return `${card.name} can't be used as ${word} Material.`;

@@ -281,6 +281,10 @@ const searchedBy = (x, side) => {
 };
 const outsideDamage = (x) => !(x.f.duel.pendingAttack && x.f.duel.pendingAttack.damageStep);
 const OTHERS = [
+  // The B.E.S. ships, Satellite Cannon: at the end of the Damage Step of its attack (a direct one too) or of one on it.
+  [/^this card has finished (attacking|attacking or being attacked)$/i, (m, x) => { const a = x.f.finished; if (!a || x.zone !== 'monsters' || x.f.stopped) return null; const did = isIt(x.card, a.attackerId) && a.attackerIndex === x.index && a.mine; const was = !a.mine && a.targetId != null && isIt(x.card, a.targetId); return did || (/being/i.test(m[1]) && was) ? true : null; }],
+  // Gemini Trap Hole: gone to the graveyard, it isn't an Effect Monster any more.
+  [/^a Gemini monster that is treated as an Effect Monster is destroyed by battle$/i, (m, x) => (x.f.left.some((y) => lostMonster(y) && y.battle && y.field.c.geminiActive && !y.field.c.set) ? true : null)],
   // Draws and searches (drew.js).
   [/^a monster is Special Summoned from your Graveyard$/i, (m, x) => (x.f.summons.some((s) => s.how === 'special' && s.from === 'graveyard' && (x.f.was.mine.graveyard || []).some((c) => c && sameCopy(c, s.card))) ? true : null)],
   [/^a face-up monster you control is selected as an attack target$/i, (m, x) => { const a = x.f.declared; return a && !a.mine && a.target && !a.target.set ? { side: 'mine', zone: 'monsters', index: a.targetIndex, card: a.target } : null; }],
@@ -411,6 +415,15 @@ const OTHERS = [
   // Karakuri Showdown Castle; Call of the Reaper.
   [/^a face-up "([^"]+)" monster you control selects an opponent's face-up monster as an attack target$/i, (m, x) => { const a = x.f.declared; return a && a.mine && a.target && !a.target.set && matchesFilter(a.attacker, { named: m[1] }) ? { side: 'theirs', zone: 'monsters', index: a.targetIndex, card: a.target } : null; }],
   [/^an? (.*?)monster you control is (?:targeted for an attack|selected as an attack target)(?: \(choose that monster\))?$/i, (m, x) => { const a = x.f.declared, f = filterOf(m[1]); return a && !a.mine && a.target && f && fits(a.target, f) ? { side: 'mine', zone: 'monsters', index: a.targetIndex, card: a.target } : null; }],
+  // Des Volstgalph.
+  [/^a Normal or Quick-Play Spell Card resolves$/i, (m, x) => (x.f.ups.some((u) => /Spell/.test(u.card.type || '') && ['Normal', 'Quick-Play'].includes(u.card.race)) ? true : null)],
+  // Inzektor Earwig: about the monster it was equipped to.
+  [/^this card is sent to the (?:GY|Graveyard) while equipped to a monster$/i, (m, x) => { const to = equippedWas(x); const h = to && ['mine', 'theirs'].flatMap((side) => monstersOf(x.f.now[side]).map((y) => ({ side, ...y }))).find((y) => sameCopy(y.c, to)); return h && x.zone === 'graveyard' ? { side: h.side, zone: 'monsters', index: h.index, card: h.c } : null; }],
+  // Sword Master.
+  [/^a (.+?) monster you control attacks your opponent's monster, and it is not destroyed by battle$/i, (m, x) => { const a = x.f.finished, f = filterOf(m[1]); return a && a.mine && f && a.targetId != null && a.attacker && fits(a.attacker, f) && monstersOf(x.f.now.theirs).some((y) => isIt(y.c, a.targetId)) ? true : null; }],
+  // Worm Solid.
+  [/^your opponent takes Battle Damage from attacking this card$/i, (m, x) => { const a = x.f.finished; return x.zone === 'monsters' && a && !a.mine && a.targetId != null && isIt(x.card, a.targetId) && x.f.lp.theirs < 0 ? true : null; }],
+  [/^this card is destroyed while equipped and sent to the (?:GY|Graveyard)$/i, (m, x) => { const l = equippedWas(x) && x.zone === 'graveyard' && x.f.left.find((y) => sameCopy(y.card, x.card)); return l && l.destroyed ? goneAbout(l) : null; }],
   // The monster this card is equipped to.
   [/^(?:the equipped monster|it) destroys (?:an opponent's|your opponent's|a) monster(?: your opponent controls)? by battle(?: and sends it to the (?:GY|Graveyard))?$/i, (m, x) => { const to = x.card.equippedTo, i = to && to.index; const l = to && killedBy(x.f, to, i); return l ? goneAbout(l) : null; }],
   [/^the equipped monster (?:attacks or is attacked, after damage calculation)$/i, (m, x) => { const to = x.card.equippedTo, a = x.f.finished; return to && a && hasIt([a.attackerId, a.targetId], to) ? true : null; }],
@@ -514,7 +527,8 @@ function watchers(card) {
 export function watcherOf(whenText) {
   const t = bare(whenText);
   for (const [re, test] of SELF) { const m = t.match(re); if (m) return { about: 'self', m, test }; }
-  const spec = leaveSpec(t);
+  // Gemini Trap Hole asks what the monster was being treated as: its own rule in OTHERS.
+  const spec = /treated as an Effect Monster/i.test(t) ? null : leaveSpec(t);
   if (spec && !spec.tributed) return { about: 'left', spec };
   for (const [re, test] of OTHERS) {
     const m = t.match(re);
