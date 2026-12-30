@@ -369,6 +369,8 @@ const OTHERS = [
   [/^an? (.*?)monster you control is destroyed by your opponent's card and sent to the Graveyard$/i, (m, x) => { const f = filterOf(m[1]); const l = f && x.f.left.find((y) => lostMonster(y) && y.destroyed && y.byOpponent && y.zone === 'graveyard' && y.field.s === 'mine' && fits(y.card, f)); return l ? goneAbout(l) : null; }],
   // Genex Solar.
   [/^a face-up "([^"]+)" monster you control is sent to the Graveyard$/i, (m, x) => { const l = x.f.left.find((y) => lostMonster(y) && y.zone === 'graveyard' && y.field.s === 'mine' && !y.field.c.set && matchesFilter(y.card, { named: m[1] })); return l ? goneAbout(l) : null; }],
+  // Evilswarm Coppelia: it was on your field, and their battle or their change took it off.
+  [/^this card leaves the field because of your opponent's card$/i, (m, x) => { const l = x.f.left.find((y) => y.field && y.field.s === 'mine' && y.field.row === 'm1' && sameCopy(y.card, x.card)), w = l && l.card.left; return w && (w.battle || (w.by && w.by !== x.f.me)) ? goneAbout(l) : null; }],
   [/^a face-up (.*?)monster you control leaves the field$/i, (m, x) => { const f = filterOf(m[1]); const l = f && x.f.left.find((y) => lostMonster(y) && y.side === 'mine' && !y.field.c.set && fits({ ...y.field.c }, f)); return l ? goneAbout(l) : null; }],
   [/^a face-up (.*?)monster you control (?:is|was) (?:banished|removed from play)$/i, (m, x) => { const f = filterOf(m[1]); const l = f && x.f.left.find((y) => lostMonster(y) && y.zone === 'banished' && y.field.s === 'mine' && !y.field.c.set && fits(y.card, f)); return l ? goneAbout(l) : null; }],
   [/^exactly 1 monster you control is destroyed and sent to the (?:GY|Graveyard) by an opponent's card effect$/i, (m, x) => { const l = x.f.left.filter((y) => lostMonster(y) && y.destroyed && y.field.s === 'mine' && y.zone === 'graveyard'); return l.length === 1 && l[0].byOpponent && !l[0].battle ? goneAbout(l[0]) : null; }],
@@ -386,6 +388,8 @@ const OTHERS = [
   [/^an? (Continuous|Field|Equip|Quick-Play|Counter|Ritual) (Spell|Trap) Card is activated$/i, (m, x) => (x.f.ups.some((u) => new RegExp(m[2]).test(u.card.type || '') && u.card.race === m[1] && !sameCopy(u.card, x.card)) ? true : null)],
   [/^your opponent activates an? (Continuous|Field|Equip|Quick-Play|Counter|Ritual) (Spell|Trap) Card$/i, (m, x) => (x.f.ups.some((u) => u.side === 'theirs' && new RegExp(m[2]).test(u.card.type || '') && u.card.race === m[1]) ? true : null)],
   // Traptrix Nepenthes.
+  // Brotherhood of the Fire Fist - Dragon.
+  [/^you activate a "([^"]+)" Spell\/Trap Card$/i, (m, x) => (outsideDamage(x) && x.f.ups.some((u) => u.side === 'mine' && /Spell|Trap/.test(u.card.type || '') && matchesFilter(u.card, { named: m[1] })) ? true : null)],
   [/^you activate a "([^"]+)" Normal Trap Card$/i, (m, x) => (outsideDamage(x) && x.f.ups.some((u) => u.side === 'mine' && /Trap/.test(u.card.type || '') && u.card.race === 'Normal' && matchesFilter(u.card, { named: m[1] })) ? true : null)],
   [/^a monster is equipped with an Equip Card$/i, (m, x) => (x.f.ups.some((u) => /Spell/.test(u.card.type || '') && u.card.race === 'Equip' && !sameCopy(u.card, x.card)) ? true : null)],
   // A Spell or Trap just activated: turned face-up on that player's side.

@@ -181,7 +181,7 @@ const WORDINGS = [
   ['unaffectedByOpponent', /^(?:This card is )?unaffected by your opponent's (Spell|Trap|Spell\/Trap|card) effects$/i, (m) => (/card/i.test(m[1]) ? ['spell', 'trap', 'monster'] : kindsOf(m[1]))],
   ['noBattleDamage', /^(?:You take no battle damage from (?:battles|attacks) involving this card|Battle damage to you from battles involving this card is 0|Any battle damage you take from battles involving this card becomes 0|Battle Damage to this card's controller from a battle involving this card becomes 0)$/i],
   ['cannotNormalSummon', /^(?:This (?:card|monster) )?(?:cannot|can't) be Normal Summoned(?:\/| or )Set$/i],
-  ['cannotNormalSet', /^Requires \d+ Tributes? to Normal Summon \(cannot be Normal Set\)?$|^(?:This card )?cannot be Normal Set$/i],
+  ['cannotNormalSet', /^Requires \d+ (?:"[^"]+" )?Tributes? to Normal Summon \(cannot be Normal Set\)?$|^(?:This card )?cannot be Normal Set$/i],
   ['cannotSpecialSummon', /^(?:This (?:card|monster) )?(?:cannot|can't) be Special Summoned$/i],
   // Only one way to Special Summon it: "Must be Fusion Summoned and cannot be Special Summoned by
   // other ways" (Elemental HERO Flame Wingman), "Must be Special Summoned with "Dark Fusion" ...",
@@ -192,6 +192,12 @@ const WORDINGS = [
   // Cyberdark Dragon, Ultimate Axon Kicker, Ally of Justice Field Marshal; Evil HERO Malicious Fiend, Masked HERO Acid.
   ['onlySummonedBy', /^This (?:card|monster) (?:cannot be Special Summoned except by|can only be Special Summoned by) (Fusion|Synchro) Summon(?: \(from the Extra Deck\)?)?$/i, (m) => ({ method: m[1].toLowerCase() })],
   ['onlySummonedBy', /^Must be Special Summoned with "([^"]+)"$/i, (m) => ({ method: 'named', name: m[1] })],
+  // White Dragon Ninja, Hazy Flame Peryton, Flying Fortress SKY FIRE: only by such a card's effect, from
+  // anywhere. Vennominaga, Phoenixian Cluster Amaryllis: that card's effect, or its own.
+  ['onlySummonedBy', /^(?:This card )?cannot be Special Summoned,? except (?:with|by) (?:a|an) "([^"]+)" (?:card|monster)'s effect$/i, (m) => ({ method: 'via', name: m[1] })],
+  ['onlySummonedBy', /^(?:This card )?cannot be Special Summoned,? except with the effect of "([^"]+)"$/i, (m) => ({ method: 'via', name: m[1] })],
+  ['onlySummonedBy', /^Must first be Special Summoned with "([^"]+)" and cannot be Special Summoned by other ways except by its own effect$/i, (m) => ({ method: 'via', name: m[1], own: true })],
+  ['onlySummonedBy', /^(?:This card )?cannot be Special Summoned,? except with its own effect or with "([^"]+)"$/i, (m) => ({ method: 'via', name: m[1], own: true })],
   ['cannotSpecialSummonFrom', /^(?:This card )?cannot be Special Summoned from the (Deck|Graveyard|GY)$/i, (m) => [/deck/i.test(m[1]) ? 'deck' : 'graveyard']],
   // Darklord Asmodeus: "Cannot be Special Summoned from the Deck or Graveyard."
   ['cannotSpecialSummonFrom', /^(?:This card )?cannot be Special Summoned from the Deck or (?:the )?(?:Graveyard|GY)$/i, () => ['deck', 'graveyard']],
@@ -301,7 +307,7 @@ const SPECIAL = [
   // The Unhappy Girl: "... this card is not destroyed as a result of battle".
   [/^While this card is in face-up Attack Position on the field, this card is not destroyed as a result of battle$/i, 'indestructibleByBattle', () => ({ attack: true })],
   // Giant Soldier of Steel.
-  [/^This card is unaffected by other monsters' effects$/i, 'unaffectedBy', () => null, ['monster']],
+  [/^This card is unaffected by other monster(?:s'|) effects$/i, 'unaffectedBy', () => null, ['monster']],
   // Grave Ohja: "While there is a face-down Defense Position monster(s) on your side of the field, no player can select this card as an attack target."
   [/^While there is a face-down Defense Position monster(?:\(s\))? on your side of the field, no player can select this card as an attack target$/i, 'cannotBeAttacked', () => ({ setMonster: true })],
   // Catnipped Kitty: "This card cannot be attacked if there is another Beast-Type monster on your side of the field."
@@ -822,8 +828,19 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
   if (!target && a.directHalf && r.damageToDefender && ((defenderBoard && defenderBoard.m1) || []).some((z) => { const c = cardIn(z); return c && c.exists; })) { r.damageToDefender = Math.floor(r.damageToDefender / 2); r.notes.push(`${attacker.name}: battle damage from its direct attack is halved.`); }
   if ((a.noBattleDamageAny || (target && t.noBattleDamageAny)) && (r.damageToDefender || r.damageToAttacker)) { r.damageToDefender = 0; r.damageToAttacker = 0; r.notes.push('No battle damage from this battle.'); }
   if (target && a.noBattleDamageEither && (r.damageToDefender || r.damageToAttacker)) { r.damageToDefender = 0; r.damageToAttacker = 0; r.notes.push(`${attacker.name}: neither player takes battle damage from its attack.`); }
+  if (r.damageToDefender && attacker.harmless) { r.damageToDefender = 0; r.notes.push(`${attacker.name}: the opponent takes no battle damage from its battles.`); }
+  if (r.damageToAttacker && target && target.harmless) { r.damageToAttacker = 0; r.notes.push(`${target.name}: the opponent takes no battle damage from its battles.`); }
   if (r.damageToDefender && a.foeNoBattleDamage) { r.damageToDefender = 0; r.notes.push(`${attacker.name}: the opponent takes no battle damage from its battles.`); }
   if (r.damageToAttacker && target && t.foeNoBattleDamage) { r.damageToAttacker = 0; r.notes.push(`${target.name}: the opponent takes no battle damage from its battles.`); }
+  // Submarineroid: its direct attacks inflict its original ATK. Emissary of the Oasis; Daigusto Sphreez.
+  if (!target && r.damageToDefender && attacker.name === 'Submarineroid' && !attacker.negated && ((defenderBoard && defenderBoard.m1) || []).some((z) => { const c = cardIn(z); return c && c.exists; })) r.damageToDefender = Number(attacker.originalAtk ?? attacker.atk) || 0;
+  const upNamed = (board, name) => faceUpCardsOf(board).some((c) => c.name === name && !c.negated);
+  for (const [card, board, key, back] of [[attacker, attackerBoard, 'damageToAttacker', 'damageToDefender'], [target, defenderBoard, 'damageToDefender', 'damageToAttacker']]) {
+    if (!card || !board || !r[key]) continue;
+    if (upNamed(board, 'Emissary of the Oasis') && /Normal/.test(card.type || '') && /Monster/.test(card.type || '') && Number(card.levelNow || card.level) <= 3) { r[key] = 0; r.notes.push('Emissary of the Oasis: no battle damage is taken.'); }
+    else if (target && !card.set && card.name !== 'Naturia Mosquito' && matchesFilter(card, { named: 'Naturia' }) && upNamed(board, 'Naturia Mosquito')) { r[back] = (r[back] || 0) + r[key]; r[key] = 0; r.notes.push('Naturia Mosquito: the battle damage goes to the other player.'); }
+    else if (target && !card.set && matchesFilter(card, { named: 'Gusto' }) && upNamed(board, 'Daigusto Sphreez')) { r[back] = (r[back] || 0) + r[key]; r[key] = 0; r.notes.push('Daigusto Sphreez: the battle damage goes to the other player.'); }
+  }
   // Heart-eartH: the battle damage its controller would take goes to the other player.
   if (target && r.damageToDefender && t.reflectBattleDamage) {
     r.damageToAttacker = (r.damageToAttacker || 0) + r.damageToDefender; r.damageToDefender = 0;
@@ -893,7 +910,7 @@ export function phaseProblem(phase, duel, username, boards = []) {
 //   boards the Summoning player's board, then the other's; duel and username for locks
 //   using  the card whose effect Summons it: what it stops you doing this turn is about other Summons
 //          (Scapegoat's own Tokens)
-export function summonProblems(card, { how, from, boards = [], duel, username, own = false, using = null } = {}) {
+export function summonProblems(card, { how, from, boards = [], duel, username, own = false, using = null, by = null } = {}) {
   const problems = [];
   const others = (l) => !(using && l.source === using.name);
   if (!card) return problems;
@@ -923,7 +940,10 @@ export function summonProblems(card, { how, from, boards = [], duel, username, o
     // "Must be Fusion Summoned ...": never from the graveyard or banished (it was never "properly"
     // Summoned for a revival), and a Fusion/Synchro/Xyz one only from the Extra Deck.
     const only = r.onlySummonedBy;
-    if (only && !(only.method === 'own' && own)) {
+    // by: the name of the card whose effect Summons it (none when it's moved by hand).
+    if (only && only.method === 'via') {
+      if (!(by && (by.includes(only.name) || (only.own && by === card.name)))) problems.push(`${card.name} can only be Special Summoned by the effect of a "${only.name}" card${only.own ? ' or its own' : ''}.`);
+    } else if (only && !(only.method === 'own' && own)) {
       const way = only.method === 'own' ? 'by its own effect' : only.method === 'named' ? `with "${only.name}"` : `by ${only.method === 'xyz' ? 'Xyz' : only.method.charAt(0).toUpperCase() + only.method.slice(1)} Summon`;
       const revived = from === 'graveyard' || from === 'banished';
       const offPath = ['fusion', 'synchro', 'xyz'].includes(only.method) && (from === 'hand' || from === 'deck');
@@ -981,6 +1001,7 @@ export function isUnaffected(monster, { by, own, other }) {
   // The Traptrix: "unaffected by the effects of "Hole" Normal Trap Cards".
   if (kind === 'trap' && !monster.negated && by.race === 'Normal' && /\bHole\b/.test(by.name || '') && HOLE_PROOF.test(monster.desc || '')) return true;
   if (kind === 'trap' && madeWithDjinn(monster, DISSERERE)) return true;
+  if (kind === 'spell' && monster.name === 'Gladiator Beast Alexander' && monster.specialSummoned && !monster.negated) return true;
   const shield = monster.unaffectedTurn;
   if (shield && shield.kinds && shield.kinds.includes(kind) && by.id !== shield.except) return true;
   // "by other card effects": not its own.
@@ -1107,7 +1128,7 @@ const mustBe = (c) => (c && Object.prototype.hasOwnProperty.call(MUST_BE, c.name
 // Victory Dragon, Testament of the Arcane Lords ("Tribute 3 Spellcaster-Type monsters"), Troposphere
 // ("the Tribute must be Winged Beast-Type"), Flamvell Commando ("by Tributing 1 "Flamvell" monster").
 const TRIBUTE_RACE = /(?:must be Tribute Summoned by (?:Tributing|offering)|To Tribute Summon this card, you must Tribute) 3 ([A-Z][A-Za-z-]*(?: [A-Z][a-z]+)?)-Type monsters|If you Tribute Summon this card, the Tribute must be ([A-Z][A-Za-z-]*(?: [A-Z][a-z]+)?)-Type/;
-const TRIBUTE_NAMED = /This card can only be Normal Summoned by Tributing 1 "([^"]+)" monster you control/;
+const TRIBUTE_NAMED = /(?:This card can only be Normal Summoned by Tributing 1|Requires 3) "([^"]+)" (?:monster you control|Tributes)/;
 export function tributeRule(card) {
   const d = String((card && card.desc) || ''), race = TRIBUTE_RACE.exec(d), named = TRIBUTE_NAMED.exec(d);
   return race ? { race: race[1] || race[2] } : named ? { named: named[1] } : null;
@@ -1120,6 +1141,7 @@ export function tributeBlock(card, use, summoning) {
   if (attribute && card.attribute !== attribute) return `${summoning.name} needs ${attribute} Tributes (${card.name} is ${card.attribute || 'not a monster with one'}).`;
   // Mind Control: "it cannot ... be Tributed" while it's borrowed (card.noTributeTurn).
   if (card.chainedNoAttack === 'Grapple Blocker') return `Grapple Blocker stops ${card.name} being Tributed.`;
+  if (card.noUseTurn != null) return `${card.name} can't be Tributed this turn.`; // Duston Roller
   if (card.cannotTribute) return `${card.name} can't be Tributed.`; // Zenmailfunction (step.markOnSummon)
   if (card.noTributeTurn != null && card.controlTaken) return `${card.name} can't be Tributed this turn.`;
   // Dandylion's Tokens: not for a Tribute Summon the turn they were Summoned (summoning.turn, when known).
@@ -1173,7 +1195,7 @@ export function attacksAllowed(slot, { always = false, turn = null } = {}) {
   if (/(?:This card can|Can) make a second attack during each Battle Phase/.test(text)) return 2;
   // "can attack all monsters your opponent controls once each": up to one attack on each of them
   // (attackProblems keeps the rest to monsters it hasn't battled this turn).
-  if (/This card can attack (?:all monsters your opponent controls,? once each|every monster your opponent controls)/i.test(text) || card.sweeps) return 5;
+  if (/This card can attack (?:all monsters your opponent controls,? once each|all face-up LIGHT monsters your opponent controls once each|every monster your opponent controls)/i.test(text) || card.sweeps) return 5;
   if (!always && /If this attacking card destroys an opponent's monster by battle: It can make a second attack in a row/i.test(text)) return 2;
   return 1;
 }
@@ -1188,7 +1210,11 @@ export function monsterEffectsBlocked(card, boards) {
 //   kind  'synchro' | 'xyz'
 export function materialBlock(card, kind, summoning) {
   if (!card) return null;
+  if (card.noUseTurn != null) return `${card.name} can't be used as a material this turn.`; // Duston Roller
   if (kind === 'synchro' && card.noSynchroMaterial) return `${card.name} can't be used as a Synchro Material.`;
+  // Blackwing - Kochi the Daybreak.
+  if (kind === 'synchro' && card.specialSummoned && /If this card was Special Summoned, it cannot be used as a Synchro Material/i.test(card.desc || '')) return `${card.name} was Special Summoned, so it can't be used as a Synchro Material.`;
+  if (kind === 'synchro' && card.noSynchroTurn != null) return `${card.name} can't be used as a Synchro Material this turn.`;
   const r = restrictionsOf(card);
   const word = { synchro: 'a Synchro', xyz: 'an Xyz', fusion: 'a Fusion' }[kind];
   if (r.noAnyMaterial) return `${card.name} can't be used as ${word} Material.`;
@@ -1219,6 +1245,9 @@ export function otherMaterialProblems(materials, levelOf) {
     // Vanadis of the Nordic Ascendant: "all other Synchro Materials must be "Nordic" monsters".
     const all = String((m && m.desc) || '').match(/all other Synchro Material(?: Monster)?s must (?:also )?be "([^"]+)" monsters/i);
     if (all && materials.some((o) => o !== m && !String((o && o.name) || '').includes(all[1]))) out.push(`With ${m.name}, all the materials must be "${all[1]}" monsters.`);
+    // Royal Swamp Eel: "must be Fish-Type"; Fishborg Blaster: "must be WATER".
+    const kindOf = String((m && m.desc) || '').match(/all (?:the )?other Synchro Material Monsters must be (?:([A-Z][a-z-]+)-Type|(DARK|LIGHT|EARTH|WATER|FIRE|WIND))\b/);
+    if (kindOf && materials.some((o) => o !== m && !matchesFilter(o, kindOf[1] ? { race: kindOf[1] } : { attribute: kindOf[2] }))) out.push(`With ${m.name}, all the other materials must be ${kindOf[1] || kindOf[2]} monsters.`);
     // Blackwing - Steam the Cloak, once its own effect brought it back (card.steamCloak).
     if (m && m.steamCloak && materials.some((o) => o !== m && !String((o && o.name) || '').includes('Blackwing'))) out.push(`With ${m.name}, all the materials must be "Blackwing" monsters.`);
     const no = String((m && m.desc) || '').match(/The other Synchro Materials?(?:\(s\))? cannot be Level (\d+)/i);

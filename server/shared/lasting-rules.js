@@ -82,6 +82,8 @@ const READERS = [
   [/^(All .+?) are changed to (Attack|Defense) Position,? and their battle positions cannot be changed$/i, (m) => {
     const s = subject(m[1]); return s && { kind: 'position', ...s, pos: m[2].toLowerCase(), locked: true };
   }],
+  // Insect Princess: "All Insect monsters your opponent controls are changed to Attack Position."
+  [/^(All .+?) are changed to (Attack|Defense) Position$/i, (m) => { const s = subject(m[1]); return s && { kind: 'position', ...s, pos: m[2].toLowerCase(), locked: false }; }],
   [/^Monsters cannot attack the turn they are Summoned$/i, () => ({ kind: 'noAttack', filter: {}, who: 'both', words: 'monsters', summonTurn: true })],
   [/^Only 1 monster can attack during each Battle Phase$/i, () => ({ kind: 'oneAttack', who: 'both' })],
   // Grave of the Super Ancient Organ: "... cannot declare attacks or activate their effects."
