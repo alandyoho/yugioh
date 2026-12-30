@@ -4865,7 +4865,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       // only changes control).
       if (!step.control && !step.give) for (const mat of here.xyzMaterials || []) boards[ownerSide(mat, p.side)].graveyard.push(leaving(mat));
     } else if (p.zone !== 'taken') {
-      if (step.do === 'equipTo' && step.host) { const h = cardIn(boards.mine.m1[step.host.index]); if (!exists(h) || !sameCopy(h, step.host)) { result.blocked = 'That monster is no longer there.'; continue; } }
+      if (step.do === 'equipTo' && step.host) { const h = cardIn(boards[step.host.theirs ? 'theirs' : 'mine'].m1[step.host.index]); if (!exists(h) || !sameCopy(h, step.host)) { result.blocked = 'That monster is no longer there.'; continue; } }
       if (step.do === 'equipTo' && !step.host && !(self && self.zone === 'monsters' && exists(cardIn(boards.mine.m1[self.index])))) { result.blocked = 'Only a monster on the field can do this.'; continue; }
       const list = b[p.zone === 'banished' ? 'banishedZone' : p.zone];
       const i = list.findIndex((c, k) => c && sameCopy(c, p.card) && (k === p.index || !sameCopy(list[p.index], p.card)));
@@ -4883,7 +4883,8 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       const zone = [1, 2, 3, 4, 5].find((i) => vacant(boards.mine.st[i]));
       if (!zone) { stay(); continue; }
       boards.mine.st[zone] = { ...leaving(card), exists: true, set: false, defensePosition: false, ...(/Spell|Trap/.test(card.type || '') ? {} : { equipMonster: true }), user: card.user || (side === 'mine' ? me : opponent),
-        equippedTo: { ...(boardNames ? { board: boardNames.mine } : {}), ...(step.host || { index: self.index, id: self.id, ...uidOf(self.uid ? self : self.card) }) } };
+        // (host.theirs: a monster the opponent controls, for Masked Beast Des Gardius.)
+        equippedTo: { ...(boardNames ? { board: step.host && step.host.theirs ? boardNames.theirs : boardNames.mine } : {}), ...(step.host ? { ...step.host, theirs: undefined } : { index: self.index, id: self.id, ...uidOf(self.uid ? self : self.card) }) } };
       result.moved++;
       continue;
     }
@@ -5170,7 +5171,7 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   if (step && step.do === 'equipHere' && step.toLast) { const o = lastPicks[0]; step = { ...step, toLast: undefined, onto: o && o.card ? { side: o.side, index: o.index, id: o.card.id, ...uidOf(o.card) } : { side: 'mine', index: -1 } }; }
   if (step && step.ifKinds) { const enough = extraKinds(mine) >= step.ifKinds; step = { ...step, ifKinds: undefined, ...(enough ? {} : { pick: { ...step.pick, filter: { ...step.pick.filter, names: [''] } } }) }; }
   // The monster just chosen, or just Special Summoned (Noble Knights of the Round Table).
-  if (step && step.do === 'equipTo' && step.onLast) { const o = lastPicks[0], now = o && o.card ? ((mine && mine.m1) || []).findIndex((z) => { const c = cardIn(z); return exists(c) && sameCopy(c, o.card); }) : -1, index = o && o.card && o.side === 'mine' && o.zone === 'monsters' ? o.index : now; step = { ...step, host: index >= 0 ? { index, id: o.card.id, ...uidOf(o.card) } : { index: -1 } }; }
+  if (step && step.do === 'equipTo' && step.onLast) { const o = lastPicks[0], now = o && o.card ? ((mine && mine.m1) || []).findIndex((z) => { const c = cardIn(z); return exists(c) && sameCopy(c, o.card); }) : -1, index = o && o.card && o.side === 'mine' && o.zone === 'monsters' ? o.index : now; step = { ...step, host: index >= 0 ? { index, id: o.card.id, ...uidOf(o.card) } : o && o.card && o.side === 'theirs' && o.zone === 'monsters' ? { theirs: true, index: o.index, id: o.card.id, ...uidOf(o.card) } : { index: -1 } }; }
   if (step && step.pick && step.pick.filter && step.pick.filter.arrived) {
     const { arrived, ...f } = step.pick.filter;
     step = { ...step, pick: { ...step.pick, filter: { ...f, arrivedTurn: turn != null ? turn : -1 } } };
