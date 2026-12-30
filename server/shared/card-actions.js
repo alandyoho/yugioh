@@ -4104,6 +4104,7 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
           ? (self.index != null && list[self.index] && sameCopy(list[self.index], using) ? self.index : list.findIndex((c) => c && sameCopy(c, using))) : -1;
         list.forEach((card, index) => {
           if (!card || !ok(zone === 'graveyard' ? { ...card, inGrave: true } : card)) return;
+          if (card.isToken) return; // a Token just Tributed: gone, once the server has seen it
           if (index === selfAt) return;
           out.push({ key: `${side}:${zone}:${card.id}:${index}`, card, side, zone, index });
         });
