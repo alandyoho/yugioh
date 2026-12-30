@@ -12,7 +12,7 @@ import { ALL_TYPES, ALL_ATTRIBUTES, DECLARED } from './card-actions.js';
 // What any step may carry.
 const COMMON = {
   pick: 'object', cost: 'boolean', ifRoll: 'array', saidRoll: 'boolean', nRolled: 'boolean', setSaid: 'boolean', timesSaid: 'boolean', ifKinds: 'number', addPicks: 'boolean', say: 'string', ifDone: 'boolean', sameTarget: 'boolean',
-  coinWrong: 'boolean', per: 'object', n: 'number|string', kind: 'string', ifHandHas: 'object', ifHandLacks: 'object', unlessGrave: 'string', liveSum: 'boolean', ifLowerChosen: 'boolean',
+  coinWrong: 'boolean', per: 'object', n: 'number|string', kind: 'string', ifHandHas: 'object', ifHandLacks: 'object', unlessGrave: 'string', ifTotal: 'number', maxRollTimes: 'number', setAtkOfLastNow: 'boolean', halfTheirLp: 'boolean', liveSum: 'boolean', ifLowerChosen: 'boolean',
 };
 
 export const STEPS = {
@@ -34,6 +34,7 @@ export const STEPS = {
   copyCard: { atk: 'boolean', stays: 'boolean', stats: 'boolean' },
   copyChosen: {},
   counter: { shield: 'boolean', perDamage: 'number', perTributed: 'string' },
+  iChoose: { options: 'array', steps: 'array' },
   theyPickAttribute: { of: 'string', ask: 'string' },
   declare: { own: 'boolean', what: 'string', any: 'boolean', also: 'boolean', max: 'number', times: 'number' },
   declareAny: { times: 'number' },

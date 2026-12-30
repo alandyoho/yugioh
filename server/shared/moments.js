@@ -528,6 +528,7 @@ const OTHERS = [
   [/^1 or more of your (Spell|Trap) Cards are destroyed and sent from the field to the (?:GY|Graveyard) by a card effect your opponent controls$/i, (m, x) => { const l = x.f.left.find((y) => y.side === 'mine' && y.zone === 'graveyard' && y.field && y.field.row === 'st' && y.byOpponent && new RegExp(m[1]).test(y.card.type || '')); return l ? true : null; }],
   [/^an? (?!Machine)(.*?)monster you control is destroyed by battle and sent to your (?:GY|Graveyard) \(choose that monster\)$/i, (m, x) => { const f = filterOf(m[1]), l = f && x.f.left.find((y) => lostMonster(y) && y.battle && y.side === 'mine' && y.zone === 'graveyard' && !y.card.isToken && fits(y.card, f)); return l ? goneAbout(l) : null; }],
   [/^a Machine monster you control is destroyed by battle and sent to your (?:GY|Graveyard)$/i, (m, x) => { const l = x.f.left.find((y) => lostMonster(y) && y.battle && y.side === 'mine' && y.zone === 'graveyard' && y.card.race === 'Machine'); return l ? goneAbout(l) : null; }],
+  [/^an opponent's Xyz Monster declares a direct attack$/i, (m, x) => { const a = x.f.declared; return a && !a.mine && a.direct && a.attacker && !a.attacker.set && /XYZ/i.test(a.attacker.type || '') ? true : null; }],
   [/^the equipped monster declares an attack$/i, (m, x) => { const to = x.card.equippedTo, a = x.f.declared; return to && a && isIt(to, a.attackerId) ? true : null; }],
   // "when a Level 2 or lower monster you control destroys an opponent's monster by battle ..."
   // Blossom Bombardment: about the monster it destroyed.

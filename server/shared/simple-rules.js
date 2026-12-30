@@ -33,6 +33,8 @@ const GHOSTRICK_FIELDS = ['Ghostrick Parade', 'Ghostrick Museum', 'Ghostrick Man
 export const NO_TRAPS = /When this card is Normal Summoned(?: successfully[,:] no Trap Cards can be activated|, Trap Cards cannot be activated)/i;
 // The sentences each rule stands for.
 const COVERS = {
+  'Number C43: High Manipulator of Chaos': [/^All Tokens you control can make a second attack/i],
+  'Star Drawing': [/^If this card is used for an Xyz Summon, you can treat it as a Level 5/i],
   'Morphtronic Magnen Bar': [/^(?:● )?While in Defense Position: Monsters you control cannot attack/i],
   "Cosmic Horror Gangi'el": [/^If you're Tributing a monster on your side of the field that is owned by your opponent/i, /^\(If a monster with an A-Counter battles an "Alien" monster/i],
   // Its Normal Summon is src/utils/tribute.js's.
@@ -434,6 +436,8 @@ export function simpleDirect(attacker, { own, other } = {}) {
 
 export function simpleTwice(card, own, other) {
   if (!up(card)) return false;
+  // Number C43: every Token its player controls.
+  if (card.isToken && upOf(own).some((c) => c.name === 'Number C43: High Manipulator of Chaos' && !c.negated)) return true;
   if ([own, other].some((b) => upOf(b).some((c) => c.name === 'Dragunity Brandistock' && c.equippedTo && sameCopy(c.equippedTo, card)))) return true;
   if (card.name === 'Master Monk' || card.name === 'Twinheaded Beast') return true;
   if (card.name === 'Morphtronic Boomboxen') return !card.defensePosition;

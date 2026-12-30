@@ -1901,6 +1901,10 @@ export function ownNeedsProblem(effect, mine, card, duel, theirs = null) {
   if (n.notSpecialTurn && card && card.specialSummoned && duel && card.summonedTurn === duel.turn) return `${card.name} can't use this effect the turn it's Special Summoned.`;
   // Genex Ally Triarm: the Attribute of a non-Tuner it was Synchro Summoned with (one not recorded is up to the players).
   if (n.madeOf && !((card && card.materialsUsed) || []).some((m) => m && !m.tuner && (m.attribute == null || m.attribute === n.madeOf))) return `${card ? card.name : 'This card'} must have been Synchro Summoned with a ${n.madeOf} non-Tuner monster.`;
+  // Number C6: a "Number" monster equipped to it.
+  if (n.holdsNumber && !((mine && mine.st) || []).map(cardIn).some((c) => exists(c) && c.equipMonster && c.equippedTo && sameCopy(c.equippedTo, card) && matchesFilter(c, { named: 'Number' }))) return `${card ? card.name : 'This card'} must have a "Number" monster equipped by its effect.`;
+  // Worm Zero: Fusion Summoned with that many monsters of different names.
+  if (n.namesUsed) { const names = new Set(((card && card.materialsUsed) || []).map((m) => m && m.name).filter(Boolean)).size; if (names < n.namesUsed) return `${card ? card.name : 'This card'} must have been Fusion Summoned with ${n.namesUsed} or more monsters with different names (it was with ${names}).`; }
   // Trial of the Princesses: what the monster it's equipped to destroyed this turn.
   // Advance Zone, Trial and Tribulation: the monsters its player Tributed this turn (duel.tributed, top-rules.js).
   if (n.tributed) {
@@ -3846,7 +3850,7 @@ function describeStepOnly(step) {
   if (step.do === 'skipDraw') return step.theirs ? "Your opponent skips their next Draw Phase" : 'Skip your next Draw Phase';
   if (step.do === 'battleMod') return step.mod === 'noDamage' ? 'You take no battle damage from this battle' : step.mod === 'safe' ? 'Your monsters cannot be destroyed by this battle' : 'Your opponent takes the battle damage you would have taken from this battle';
   if (step.do === 'atEnd') return step.kind === 'destroyLast' ? 'During the End Phase, destroy those monsters' : 'During the End Phase, your opponent\'s face-down Defense Position monsters are changed face-up, and they draw 1 card for each';
-  if (step.do === 'theyMayStop' || step.do === 'theyChoose' || step.do === 'theyPickAttribute' || step.do === 'turnPlayer') return step.say;
+  if (step.do === 'iChoose' || step.do === 'theyMayStop' || step.do === 'theyChoose' || step.do === 'theyPickAttribute' || step.do === 'turnPlayer') return step.say;
   if (step.do === 'summonMaterials') return `Special Summon all the monsters used for its ${step.kind === 'synchro' ? 'Synchro' : 'Fusion'} Summon, if they're all in your graveyard`;
   if (step.do === 'die' && step.rolls === 2) return `Roll a die twice${step.result ? ` (${step.result})` : ''}`;
   if (step.do === 'die' && !(step.unless || []).length) return `Roll a die${step.result ? ` (${step.result})` : ''}`;
@@ -5269,6 +5273,11 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
     step = { ...step, sumAtk: undefined, atk: total };
   }
   // Riryoku: the ATK the monster before has now is what it lost.
+  // Number 7: the larger of the two faces, times that. Double Dragon Descent: the ATK that monster has now.
+  if (step && step.do === 'stats' && step.maxRollTimes) step = { ...step, maxRollTimes: undefined, set: { atk: step.maxRollTimes * Math.max(0, ...[].concat(lastMoved || 0).map(Number)) } };
+  if (step && step.do === 'stats' && step.setAtkOfLastNow) { const to = lastPicks[0], m = to && liveMonsters(mine, theirs).find((x) => x.side === to.side && x.index === to.index); step = { ...step, setAtkOfLastNow: undefined, set: { atk: m ? m.atk : 0 } }; }
+  // Number C43: half the opponent's LP as they are now.
+  if (step && step.do === 'token' && step.halfTheirLp) { const n = Math.ceil((Number(theirs && theirs.lifePoints) || 0) / 2); step = { ...step, halfTheirLp: undefined, token: { ...step.token, atk: n, def: n } }; }
   if (step && step.do === 'stats' && step.atkOfLastNow) { const to = lastPicks[0], m = to && liveMonsters(mine, theirs).find((x) => x.side === to.side && x.index === to.index); step = { ...step, atkOfLastNow: undefined, atk: m ? m.atk : 0 }; }
   // Stygian Street Patrol: "equal to the Level of that monster x 100"; Black-Winged Dragon: "700 for each
   // Counter you removed", as far as its ATK went.
