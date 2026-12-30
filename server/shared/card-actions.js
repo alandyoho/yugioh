@@ -4903,7 +4903,9 @@ function liveMonsters(mine, theirs) {
 //   countEquips               as many as the Equip Cards on this card (Vylon Soldier)
 //   copies: n                 a monster with n copies in that Graveyard (Symbol of Heritage)
 //   downTo: n                 as many as that hand holds over n (Mist Valley Windmaster)
-const PICK_NOW = ['countEquips', 'copies', 'downTo', 'notNamesOfMine', 'hasEquip', 'notLevelOfLast', 'levelOfMine', 'namedInLast', 'levelHalfOfLast', 'aboveSelf', 'belowSelfNow', 'fillZones', 'listedByLast', 'nameHasLast', 'levelOverLast', 'notNameOfBattled', 'equippedMonsters', 'countMark', 'kindOfLast', 'levelLastPlusSelf', 'defMaxOfSelf', 'nonTunersUsed', 'atkSumOf', 'inColumn', 'sameAtkAsLast', 'notNameOfLast', 'countAt', 'weakerThanBattled', 'levelUpToLast', 'sameLevelAsLast', 'countLast', 'zeroAtkNow', 'atLeastSelf', 'levelUpToCounters', 'levelUpToBattled', 'levelOfBattled', 'levelMaxOfLast', 'notLast', 'belowLast', 'defUpToLastAtk'];
+//   levelMaxLastPlusSelf      its Level is at most that card's plus this card's (Unibird)
+//   levelSumOfLast            its Level is the total of the cards of the steps before (Psychic Feel Zone)
+const PICK_NOW = ['levelMaxLastPlusSelf', 'levelSumOfLast', 'countEquips', 'copies', 'downTo', 'notNamesOfMine', 'hasEquip', 'notLevelOfLast', 'levelOfMine', 'namedInLast', 'levelHalfOfLast', 'aboveSelf', 'belowSelfNow', 'fillZones', 'listedByLast', 'nameHasLast', 'levelOverLast', 'notNameOfBattled', 'equippedMonsters', 'countMark', 'kindOfLast', 'levelLastPlusSelf', 'defMaxOfSelf', 'nonTunersUsed', 'atkSumOf', 'inColumn', 'sameAtkAsLast', 'notNameOfLast', 'countAt', 'weakerThanBattled', 'levelUpToLast', 'sameLevelAsLast', 'countLast', 'zeroAtkNow', 'atLeastSelf', 'levelUpToCounters', 'levelUpToBattled', 'levelOfBattled', 'levelMaxOfLast', 'notLast', 'belowLast', 'defUpToLastAtk'];
 function pickNow(step, { mine, theirs, self, lastPicks }) {
   const p = { ...step.pick };
   const extra = {};
@@ -4923,6 +4925,8 @@ function pickNow(step, { mine, theirs, self, lastPicks }) {
   if (p.notNameOfBattled) { const b = self && self.battled, row = b && (b.side === 'theirs' ? theirs : mine); const c = row && b.zone === 'monsters' && cardIn((row.m1 || [])[b.index]); if (c) extra.notNames = [c.name]; }
   if (p.equippedMonsters) extra.places = [['mine', mine], ['theirs', theirs]].flatMap(([side, b]) => SLOTS.filter((i) => { const c = cardIn(((b && b.m1) || [])[i]); return exists(c) && [mine, theirs].some((o) => ((o && o.st) || []).some((s) => { const e = cardIn(s); return exists(e) && !e.set && e.equippedTo && sameCopy(e.equippedTo, c) && (e.race === 'Equip' || /Monster/.test(e.type || '')); })); }).map((i) => `${side}:${i}`));
   if (p.kindOfLast) { extra.race = before ? before.race : '(none)'; extra.attribute = before ? before.attribute : '(none)'; }
+  if (p.levelMaxLastPlusSelf) extra.levelMax = before && self ? levelOf(before) + levelOf(self.card || self) : -1;
+  if (p.levelSumOfLast) extra.level = lastPicks.reduce((n, x) => n + (x && x.card ? levelOf(x.card) : 0), 0) || -1;
   if (p.levelLastPlusSelf) extra.level = before && self ? levelOf(before) + levelOf(self.card || self) : -1;
   if (p.defMaxOfSelf) {
     const all = liveMonsters(mine, theirs), own = all.find((m) => m.side === 'mine' && self && self.zone === 'monsters' && m.index === self.index);

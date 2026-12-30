@@ -62,7 +62,7 @@ export const STEPS = {
   lasting: { text: 'string' },
   later: {
     at: 'string', whose: 'string', nth: 'number', self: 'boolean', thisTurn: 'boolean', doubleAtk: 'boolean',
-    damage: 'number', withSelf: 'boolean', gainPerMaterial: 'number', counted: 'boolean', reviveGain: 'object', atkDamage: 'boolean', whileSelf: 'boolean', amount: 'number',
+    banishAll: 'boolean', damage: 'number', withSelf: 'boolean', gainPerMaterial: 'number', counted: 'boolean', reviveGain: 'object', atkDamage: 'boolean', whileSelf: 'boolean', amount: 'number',
   },
   level: {
     killed: 'boolean',
@@ -175,7 +175,7 @@ const PICK = {
   attacker: 'boolean', levelOverLast: 'number', kindOfLast: 'boolean', minTotalLevel: 'number',
   sameLevelAsLast: 'boolean', levelOfRemoved: 'boolean', look: 'boolean', battling: 'boolean',
   key: 'string', onlyZeroAtk: 'boolean', differentNames: 'boolean', notNamesOfMine: 'boolean', hasEquip: 'boolean', countOf: 'object', aboveSelf: 'boolean',
-  zeroAtkNow: 'boolean', atkMaxOfMine: 'boolean', atkPerMoved: 'number', countEquips: 'boolean', copies: 'number', downTo: 'number', attributeOfLast: 'boolean', notAttributeOfLast: 'boolean', lowerOrDown: 'boolean', raceOfLast: 'boolean',
+  zeroAtkNow: 'boolean', atkMaxOfMine: 'boolean', atkPerMoved: 'number', levelMaxLastPlusSelf: 'boolean', levelSumOfLast: 'boolean', countEquips: 'boolean', copies: 'number', downTo: 'number', attributeOfLast: 'boolean', notAttributeOfLast: 'boolean', lowerOrDown: 'boolean', raceOfLast: 'boolean',
   fillZones: 'boolean', listedByLast: 'boolean', listedAny: 'boolean', levelUpToCounters: 'boolean', notNamesOfLast: 'boolean',
   tributedFor: 'boolean', sameAtkAsLast: 'boolean', notNameOfLast: 'boolean', atkMaxDamage: 'boolean',
   levelUpToLast: 'number', capSelf: 'object', weakerThanBattled: 'boolean', atkSumOf: 'string',

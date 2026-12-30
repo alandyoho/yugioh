@@ -64,6 +64,7 @@ const COVERS = {
   'Dark Snake Syndrome': [/^During each of your Standby Phases: Inflict damage to both players/i, /^This damage begins at 200/i],
   Apocatequil: [/^While this card is face-up on the field, it is Level 5 if you control a face-up Tuner monster/i],
   // A second attack while the opponent still controls a monster (attacksAllowed).
+  'Rose Tentacles': [/^At the start of your Battle Phase, for each Plant-Type monster your opponent/i],
   'Tyrant Dragon': [/^During your Battle Phase, if your opponent controls a monster after this card's first attack/i],
   'Helios Trice Megistus': [/^After this card attacks, it can attack once more if your opponent controls a monster/i],
   'Chain Thrasher': [/^This card can attack 1 additional time during the same Battle Phase for each/i],
@@ -839,6 +840,8 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
       else if (!five && x.c.levelByTuner) { const { levelNow, levelByTuner, ...rest } = x.c; out = setSlot(out, x.board, 'm1', x.index, rest); }
     }
     if (['Tyrant Dragon', 'Helios Trice Megistus'].includes(x.c.name)) { const n = ((out[x.board === 'hostBoard' ? 'guestBoard' : 'hostBoard'] || {}).m1 || []).some((slot) => { const c = slot && slot.card ? slot.card : slot; return c && c.exists; }) ? 1 : 0; if (n !== (Number(x.c.moreAttacks) || 0)) out = setSlot(out, x.board, 'm1', x.index, { ...x.c, moreAttacks: n }); }
+    // Rose Tentacles: counted at the start of its player's Battle Phase, then kept for that turn.
+    if (x.c.name === 'Rose Tentacles' && !(out.duel && out.duel.phase === 'battle')) { const n = fieldOf(out, x.board === 'hostBoard' ? 'guestBoard' : 'hostBoard').filter((y) => y.row === 'm1' && !y.c.set && y.c.race === 'Plant').length; if (n !== (Number(x.c.moreAttacks) || 0)) out = setSlot(out, x.board, 'm1', x.index, { ...x.c, moreAttacks: n }); }
     if (x.c.name === 'Chain Thrasher') { const n = (out[x.board].graveyard || []).filter((c) => c && c.name === 'Chain Thrasher').length; if (n !== (Number(x.c.moreAttacks) || 0)) out = setSlot(out, x.board, 'm1', x.index, { ...x.c, moreAttacks: n }); }
     if (x.c.name === 'Silent Magician LV4' && Number(x.c.counters) >= 5 && !x.c.fifthCounter) out = setSlot(out, x.board, 'm1', x.index, { ...x.c, fifthCounter: turn });
   }
