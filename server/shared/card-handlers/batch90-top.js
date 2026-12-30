@@ -30,13 +30,13 @@ export default {
     effect('If you have 3 or more cards in your hand, during the End Phase: Destroy this card.', [destroy(SELF)], { trigger: 'phase', phase: 'end', turn: 'both', noResponse: true, boardNeeds: [{ handMin: 3 }] })]),
   'Cloning': some(['When your opponent Normal or Flip Summons a monster', 'When that target is destroyed'], [
     spell('When your opponent Normal or Flip Summons a monster that has a Level: Target that monster; Special Summon 1 "Clone Token" with the same original Type, Attribute, Level, ATK, and DEF. When that target is destroyed and sent to the GY, destroy this Token.', [
-      { do: 'choose', pick: { ...battled(UP), target: true } },
+      { do: 'choose', pick: { ...battled({ ...UP, levelMin: 1 }), target: true } },
       { do: 'token', n: 1, side: 'mine', token: { name: 'Clone Token', race: 'Warrior', attribute: 'LIGHT', level: 1, atk: 0, def: 0 }, position: null, copyOfLast: true, bornOfLast: true, say: 'Special Summon 1 "Clone Token" with the original Type, Attribute, Level, ATK and DEF of that monster' }],
-    { trigger: 'otherSummoned', watched: { side: 'theirs', how: ['normal', 'flip'], filter: { ...UP, levelMin: 1 } } })]),
+    { whenText: 'when your opponent Normal or Flip Summons a monster' })]),
   'Pineapple Blast': some('When you Normal Summon a monster', [
     spell("When you Normal Summon a monster, if your opponent controls more monsters than you do: Destroy your opponent's monsters so that your opponent controls the same number of monsters as you (your opponent chooses which).", [
       { do: 'theirStep', step: destroy({ ...pick('monsters', 'mine', M), nGap: true }), say: 'Your opponent chooses monsters to destroy until they control as many as you' }],
-    { trigger: 'otherSummoned', watched: { side: 'mine', how: ['normal'], filter: M }, boardNeeds: [{ more: true }] })]),
+    { whenText: 'when you Normal Summon a monster', boardNeeds: [{ more: true }] })]),
   'Dragunity Partisan': some(['When this card is Normal Summoned', 'While this card is equipped to a monster'], [
     effect('When this card is Normal Summoned: You can Special Summon 1 Winged Beast-Type "Dragunity" monster from your hand, then equip it with this card. It is treated as a Tuner while equipped with it.', [
       summon(pick('hand', 'mine', { ...M, race: 'Winged Beast', named: 'Dragunity' })),
