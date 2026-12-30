@@ -33,6 +33,19 @@ const GHOSTRICK_FIELDS = ['Ghostrick Parade', 'Ghostrick Museum'];
 export const NO_TRAPS = /When this card is Normal Summoned successfully[,:] no Trap Cards can be activated/i;
 // The sentences each rule stands for.
 const COVERS = {
+  'Rainbow Veil': [/^If the equipped monster battles an opponent's monster, while that monster is on the field its effect/i],
+  'ZW - Unicorn Spear': [/^If the equipped monster battles an opponent's monster, the opponent's monster's effect is negated/i],
+  'Gravity Blaster': [/^If it battles an opponent's monster, that monster's effect is negated/i],
+  "Koa'ki Meiru Powerhand": [/^If this card battles a LIGHT or DARK monster, any of that monster's effects/i],
+  Torapart: [/^If the Synchro Monster that used this card as a Synchro Material Monster attacks/i],
+  'Evo-Karma': [/^When a monster(?:\(s\))? is Special Summoned by the effect of an "Evoltile" monster you control/i],
+  'Blackwing - Kogarashi the Wanderer': [/^When a monster is Synchro Summoned using this card as a Synchro Material/i],
+  'Noble Knight Eachtar': [/^A Synchro or Xyz Summon of a "Noble Knight" monster using this card as a Material cannot be negated/i],
+  'Ritual Cage': [/^You take no battle damage from attacks involving a Ritual Monster you control/i],
+  Canyon: [/^If a Rock-Type monster in Defense Position is attacked, double any Battle Damage/i],
+  'Mist Valley Falcon': [/^This card cannot declare an attack unless you return 1 card you control to the hand/i],
+  'Hydra Viper': [/^Each time this card declares an attack, you must Tribute 1 Aqua-Type monster/i, /^This card can attack 3 times during each Battle Phase/i],
+  'Worm Rakuyeh': [/^This card can only declare an attack the turn it was flipped face-up/i],
   'Hazy Flame Basiltrice': [/^(?:● )?4 or more: This card cannot be targeted by your opponent's card effects/i],
   'Elemental HERO Knospe': [/^While you control another face-up "Elemental HERO" monster/i],
   // restrictions.js (applyRestrictions).
@@ -210,6 +223,7 @@ export function notTargetedBy(card, { by = null, own, foe, byOwner = false } = {
   if (monster && isXyz(card) && (card.xyzMaterials || []).length && all.some((c) => c.name === 'Xyz Veil')) return 'Xyz Veil';
   if (monster && !byOwner && byMonster && has(card, 'Ice Barrier') && mineUp.some((c) => c.name === 'Secret Guards of the Ice Barrier')) return 'Secret Guards of the Ice Barrier';
   if (monster && byMonster && /synchro/i.test(by.frameType || by.type || '') && has(card, 'Meklord Emperor') && mineUp.some((c) => c.name === 'Meklord Fortress')) return 'Meklord Fortress';
+  if (monster && byMonster && /ritual/i.test(`${card.frameType || ''} ${card.type || ''}`) && mineUp.some((c) => c.name === 'Ritual Cage')) return 'Ritual Cage';
   if (card.equippedTo && all.some((c) => c.name === 'Vylon Epsilon' && sameCopy(c, card.equippedTo))) return 'Vylon Epsilon';
   if (monster && !byOwner) {
     if (bySpellTrap && card.name !== 'Belial - Marquis of Darkness' && mineUp.some((c) => c.name === 'Belial - Marquis of Darkness')) return 'Belial - Marquis of Darkness';
@@ -254,6 +268,10 @@ export function simpleAttackProblems(attacker, { mine, theirs, target, attackerI
     if (all.length !== 3 || !all.every((c) => !c.set && has(c, 'Noble Knight'))) out.push('Noble Knight Brothers can only attack while you control exactly 3 "Noble Knight" monsters and no others.');
   }
   if (up(attacker) && attacker.name === 'Ultimate Obedient Fiend' && ([...rowOf(mine, 'm1'), ...rowOf(mine, 'st')].filter(here).length > 1 || ((mine && mine.hand) || []).filter(Boolean).length)) out.push('Ultimate Obedient Fiend can only attack while it is the only card you control and you have no cards in your hand.');
+  if (up(attacker) && attacker.name === 'Worm Rakuyeh' && now != null && attacker.flippedTurn !== now && attacker.flipSummoned !== now) out.push('Worm Rakuyeh can only attack the turn it was flipped face-up.');
+  // Artifacts Unleashed: only this group attacks for the rest of the turn.
+  const group = duel && (duel.locks || []).find((l) => l && l.kind === 'onlyNamedAttack' && l.turn === duel.turn && l.by === duel.turnPlayer);
+  if (group && !has(attacker, group.named)) out.push(`${group.source || 'A card'}: only "${group.named}" monsters can attack this turn.`);
   if (now != null && attacker.summonedTurn === now && upOf(theirs).some((c) => c.name === 'Big-Tusked Mammoth')) out.push(`Big-Tusked Mammoth: ${attacker.name} can't attack the turn it's Summoned.`);
   // Ultimate Tyranno: the others wait until it has attacked.
   if (attacker.name !== 'Ultimate Tyranno') {
@@ -359,7 +377,15 @@ export function handLimit(own, other, usual = 6) {
   return upOf(other).some((c) => c.name === 'Enervating Mist') ? Math.min(usual, 5) : usual;
 }
 // Before the protections: an attacker weaker than the monster it ran into is destroyed too.
-export function simpleBattle(result, attacker, target) {
+export function simpleBattle(result, attacker, target, { attackerBoard = null, defenderBoard = null } = {}) {
+  // Canyon: a Rock monster in Defense Position was attacked, so its attacker's player takes double.
+  if (target && target.race === 'Rock' && (target.set || target.defensePosition) && result.damageToAttacker > 0 && [attackerBoard, defenderBoard].some((b) => upOf(b).some((c) => c.name === 'Canyon'))) {
+    result = { ...result, damageToAttacker: result.damageToAttacker * 2, notes: [...(result.notes || []), 'Canyon: the battle damage is doubled.'] };
+  }
+  // Ritual Cage: none to its controller from battles with their Ritual Monsters.
+  for (const [c, b, key] of [[attacker, attackerBoard, 'damageToAttacker'], [target, defenderBoard, 'damageToDefender']]) {
+    if (here(c) && isMonster(c) && /ritual/i.test(`${c.frameType || ''} ${c.type || ''}`) && result[key] && upOf(b).some((s) => s.name === 'Ritual Cage')) result = { ...result, [key]: 0, notes: [...(result.notes || []), 'Ritual Cage: no battle damage.'] };
+  }
   // Photon Circle: its controller's battle damage from its battles is halved.
   for (const [c, key] of [[attacker, 'damageToAttacker'], [target, 'damageToDefender']]) if (c && !c.negated && c.name === 'Photon Circle' && result[key]) result = { ...result, [key]: Math.floor(result[key] / 2), notes: [...(result.notes || []), 'Photon Circle: the battle damage is halved.'] };
   // Abrolhos the Megaquake cannot destroy monsters by battle.

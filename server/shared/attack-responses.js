@@ -131,6 +131,7 @@ export function findResponses({ board, duel, pending }) {
   const locked = !!(pending && pending.lockSpellTraps);
   const add = (card, from, index, note) => {
     if (locked && /Spell|Trap/.test(card.type || '') && !/Monster/.test(card.type || '')) return;
+    if (pending && pending.lockTraps && isTrap(card)) return; // Torapart
     const entry = RESPONSES[card.name] || null;
     if (entry && entry.from !== from) return;
     if (entry && entry.directOnly && !direct) return;

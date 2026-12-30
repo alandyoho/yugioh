@@ -309,6 +309,9 @@ export function attackCosts({ mine, theirs, attacker }) {
   if (own) out.push({ lp: own, source: attacker.name });
   // Panther Warrior, Insect Queen: "cannot declare an attack unless you Tribute 1 monster".
   if (/cannot declare an attack unless you Tribute 1 monster/i.test(String((attacker && attacker.desc) || '')) && !attacker.negated) out.push({ tribute: 1, source: attacker.name });
+  // Hydra Viper: an Aqua monster; Mist Valley Falcon: 1 other card you control goes back to the hand.
+  if (attacker && !attacker.negated && attacker.name === 'Hydra Viper') out.push({ tribute: 1, race: 'Aqua', source: attacker.name });
+  if (attacker && !attacker.negated && attacker.name === 'Mist Valley Falcon') out.push({ bounce: 1, source: attacker.name });
   for (const r of activeLastingRules([mine, theirs])) {
     if (r.kind !== 'attackCost') continue;
     if (r.who === 'opponent' && r.board === 0) continue;
@@ -316,9 +319,10 @@ export function attackCosts({ mine, theirs, attacker }) {
   }
   return out;
 }
-export const attackCostWords = (costs) => costs.map((c) => (c.tribute ? `Tribute 1 monster (${c.source})` : c.lp ? `pay ${c.lp} LP (${c.source})` : `send the top card of your Deck to the graveyard (${c.source})`)).join(' and ');
+export const attackCostWords = (costs) => costs.map((c) => (c.bounce ? `return 1 card you control to the hand (${c.source})` : c.tribute ? `Tribute 1 ${c.race ? `${c.race} ` : ''}monster (${c.source})` : c.lp ? `pay ${c.lp} LP (${c.source})` : `send the top card of your Deck to the graveyard (${c.source})`)).join(' and ');
 // Why this player can't pay them, or null. deckCount: cards left in their Main Deck.
-export function attackCostProblem(costs, { lifePoints, deckCount, others = null }) {
+export function attackCostProblem(costs, { lifePoints, deckCount, others = null, cards = null }) {
+  if (cards != null && costs.some((c) => c.bounce) && cards < 1) return 'You need another card on your field to return to the hand to attack.';
   if (others != null && costs.some((c) => c.tribute) && others < 1) return 'You need another monster to Tribute to attack.';
   const need = costs.reduce((s, c) => s + (c.lp || 0), 0);
   const mills = costs.reduce((s, c) => s + (c.mill || 0), 0);
@@ -327,7 +331,7 @@ export function attackCostProblem(costs, { lifePoints, deckCount, others = null 
   return null;
 }
 // What they come to: { lp, mill } (the LP to pay and the cards to send from the top of the Deck).
-export const attackCostTotal = (costs) => ({ lp: costs.reduce((s, c) => s + (c.lp || 0), 0), mill: costs.reduce((s, c) => s + (c.mill || 0), 0), tribute: costs.reduce((s, c) => s + (c.tribute || 0), 0) });
+export const attackCostTotal = (costs) => ({ lp: costs.reduce((s, c) => s + (c.lp || 0), 0), mill: costs.reduce((s, c) => s + (c.mill || 0), 0), tribute: costs.reduce((s, c) => s + (c.tribute || 0), 0), bounce: costs.reduce((s, c) => s + (c.bounce || 0), 0), race: (costs.find((c) => c.race) || {}).race || null });
 
 // Why this monster can't change its battle position now, or null. boards: [mine, theirs].
 export function lastingPositionProblem(monster, boards) {

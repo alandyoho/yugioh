@@ -23,6 +23,7 @@ const isMonster = (c) => /Monster/.test((c && c.type) || '');
 const isSpellTrap = (c) => !!c && /Spell|Trap/.test(c.type || '') && !isMonster(c);
 const has = (c, part) => matchesFilter(c, { named: part });
 const isToken = (c) => !!c && (c.isToken || /Token/.test(c.type || ''));
+const isRitual = (c) => isMonster(c) && /ritual/i.test(`${c.frameType || ''} ${c.type || ''}`);
 const isXyz = (c) => /xyz/i.test(`${(c && c.frameType) || ''} ${(c && c.type) || ''}`);
 const atkOf = (c) => Number(c && c.atk) || 0;
 
@@ -80,6 +81,8 @@ const first = (x, test) => (monstersOf(x.own).some((c) => test(c) && saves(c, x.
 const forest = (c) => ['Beast', 'Beast-Warrior', 'Plant'].includes(c.race);
 // On cards of the same player's field: (card, x, the card with the rule).
 const AURA = {
+  'The Resolute Meklord Army': (c, x) => battle(x) && isMonster(c) && !c.defensePosition && has(c, 'Meklord Army'),
+  'Ritual Cage': (c, x) => effect(x) && isMonster(x.by) && isRitual(c),
   'Blackwing - Silverwind the Ascendant': (c, x) => battle(x) && !x.attacking && has(c, 'Blackwing') && first(x, (y) => has(y, 'Blackwing')),
   'Spiritual Forest': (c, x) => battle(x) && forest(c) && first(x, forest),
   'Pandemonium Watchbear': (c, x) => effect(x) && !!x.byOpponent && c.name === 'Pandemonium',
@@ -259,6 +262,7 @@ export function applyClearWater(next) {
 
 // ---- the coverage report ----
 const COVERS = {
+  'Ritual Cage': [/^Ritual Monsters you control cannot be targeted by, or destroyed by, monster effects/i],
   'Hazy Flame Basiltrice': [/^(?:● )?5: This card cannot be destroyed by card effects/i],
   'Cyber Blader': [/^While your opponent controls only 1 monster, this card cannot be destroyed by battle/i],
   'Rocket Pilder': [/^While the equipped monster is attacking, it cannot be destroyed by battle/i],
