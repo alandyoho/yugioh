@@ -280,6 +280,7 @@ const searchedBy = (x, side) => {
 const outsideDamage = (x) => !(x.f.duel.pendingAttack && x.f.duel.pendingAttack.damageStep);
 const OTHERS = [
   // Draws and searches (drew.js).
+  [/^you draw for your normal draw in your Draw Phase$/i, (m, x) => drawnBy(x, 'mine', (d) => d.how === 'normal')],
   [/^your opponent draws for their normal draw in their Draw Phase$/i, (m, x) => drawnBy(x, 'theirs', (d) => d.how === 'normal')],
   [/^your opponent draws for their normal draw in their Draw Phase, and any is a Spell\/Trap Card$/i, (m, x) => (drawnBy(x, 'theirs', (d) => d.how === 'normal', { kind: 'spelltrap' }) ? drawnBy(x, 'theirs') : null)],
   // Returned from the field to a hand.

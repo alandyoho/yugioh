@@ -60,6 +60,7 @@ const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'L
 // The sentences each of these cards' rules stand for.
 const COVERS = {
   'Dark Snake Syndrome': [/^During each of your Standby Phases: Inflict damage to both players/i, /^This damage begins at 200/i],
+  Apocatequil: [/^While this card is face-up on the field, it is Level 5 if you control a face-up Tuner monster/i],
   // A second attack while the opponent still controls a monster (attacksAllowed).
   'Tyrant Dragon': [/^During your Battle Phase, if your opponent controls a monster after this card's first attack/i],
   'Helios Trice Megistus': [/^After this card attacks, it can attack once more if your opponent controls a monster/i],
@@ -151,6 +152,8 @@ export const NEEDS_ON_FIELD = /If (?:this card is on the field but )?("[^"]+") i
 // Giant Kozaky; Mystical Beast of Serket; Tyr of the Nordic Champions.
 export const NEEDS_FACE_UP = /If there is no face-up "([^"]+)" on the field, destroy this card/i;
 export const NEEDS_CONTROL = /If you do not control "([^"]+)", destroy this card/i;
+// Zombie Mammoth.
+export const NEEDS_IN_GRAVE = /Destroy this card if you do not have an? ([A-Z][a-z-]+?)(?:-Type)? monster in your (?:GY|Graveyard)/;
 export const NEEDS_ANOTHER = /If there is no other "([^"]+)" monster on the field, destroy this card/i;
 // Demotion.
 export const LEVEL_DOWN_EQUIPPED = /Downgrade the monster equipped with this card by (\d+) Levels/i;
@@ -159,7 +162,7 @@ export const NEEDS_EITHER = /If either a "([^"]+)" monster or "([^"]+)" is not o
 // Mind on Air, Ceremonial Bell: the duel screen shows that hand without asking.
 export const RESPECT_PLAY = /During their respective turns, each player must show their opponent their hand/i;
 export const HAND_SHOWN = /Your opponent must (?:keep|play with) their hand revealed|Both players must keep their hands revealed/i;
-const SHARED = [RESPECT_PLAY, HAND_SHOWN, SUMMON_NEEDS, PLACED_ONLY, TURNS_WHEN_ATTACKED, CHANGES_WHEN_ATTACKED, LOST_WHEN_ATTACKED, NEEDS_FIELD_SPELL, NEEDS_ON_FIELD, NEEDS_EITHER, NEEDS_FACE_UP, NEEDS_CONTROL, NEEDS_ANOTHER, LEVEL_DOWN_EQUIPPED, ONE_ON_FIELD, GOES_WITH, ONLY_WHILE, NON_ATTRIBUTE, LEVEL_OF_TOKENS, LEVEL_WHILE_EQUIPPED];
+const SHARED = [RESPECT_PLAY, HAND_SHOWN, SUMMON_NEEDS, PLACED_ONLY, TURNS_WHEN_ATTACKED, CHANGES_WHEN_ATTACKED, LOST_WHEN_ATTACKED, NEEDS_FIELD_SPELL, NEEDS_ON_FIELD, NEEDS_EITHER, NEEDS_FACE_UP, NEEDS_CONTROL, NEEDS_IN_GRAVE, NEEDS_ANOTHER, LEVEL_DOWN_EQUIPPED, ONE_ON_FIELD, GOES_WITH, ONLY_WHILE, NON_ATTRIBUTE, LEVEL_OF_TOKENS, LEVEL_WHILE_EQUIPPED];
 export const hasTopRule = (card) => !!card && (SHARED.some((re) => re.test(card.desc || '')) || Object.prototype.hasOwnProperty.call(COVERS, card.name) || SKIPS_BATTLE.test(card.desc || '') || EQUIPS_DESTROYED.test(card.desc || ''));
 export const isTopRuleSentence = (card, s) => SHARED.some((re) => re.test(s)) || ((card && COVERS[card.name]) || []).some((re) => re.test(s)) || SKIPS_BATTLE.test(s) || EQUIPS_DESTROYED.test(s);
 
@@ -789,6 +792,12 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
     if (x.row === 'm1') { const sweeps = equipsOn(x).some((e) => !(e.c || e).negated && (e.c || e).name === 'ZW - Asura Strike'); if (sweeps !== !!x.c.sweeps) { const { sweeps: _, ...rest } = x.c; out = setSlot(out, x.board, 'm1', x.index, sweeps ? { ...rest, sweeps: true } : rest); continue; } }
     if (x.c.name === 'Armed Samurai - Ben Kei' && equipsOn(x).length !== (Number(x.c.equipCount) || 0)) out = setSlot(out, x.board, 'm1', x.index, { ...x.c, equipCount: equipsOn(x).length });
     // Chain Thrasher: 1 more attack for each "Chain Thrasher" in its controller's graveyard (attacksAllowed).
+    // Apocatequil: Level 5 while its controller has a face-up Tuner.
+    if (x.c.name === 'Apocatequil' && x.row === 'm1') {
+      const five = !x.c.negated && fieldOf(out, x.board).some((y) => y.row === 'm1' && !y.c.set && matchesFilter(y.c, { kind: 'monster', frame: 'tuner' }));
+      if (five && x.c.levelNow == null) out = setSlot(out, x.board, 'm1', x.index, { ...x.c, levelNow: 5, levelByTuner: true });
+      else if (!five && x.c.levelByTuner) { const { levelNow, levelByTuner, ...rest } = x.c; out = setSlot(out, x.board, 'm1', x.index, rest); }
+    }
     if (['Tyrant Dragon', 'Helios Trice Megistus'].includes(x.c.name)) { const n = ((out[x.board === 'hostBoard' ? 'guestBoard' : 'hostBoard'] || {}).m1 || []).some((slot) => { const c = slot && slot.card ? slot.card : slot; return c && c.exists; }) ? 1 : 0; if (n !== (Number(x.c.moreAttacks) || 0)) out = setSlot(out, x.board, 'm1', x.index, { ...x.c, moreAttacks: n }); }
     if (x.c.name === 'Chain Thrasher') { const n = (out[x.board].graveyard || []).filter((c) => c && c.name === 'Chain Thrasher').length; if (n !== (Number(x.c.moreAttacks) || 0)) out = setSlot(out, x.board, 'm1', x.index, { ...x.c, moreAttacks: n }); }
     if (x.c.name === 'Silent Magician LV4' && Number(x.c.counters) >= 5 && !x.c.fifthCounter) out = setSlot(out, x.board, 'm1', x.index, { ...x.c, fifthCounter: turn });
@@ -825,6 +834,7 @@ function applyShared(previous, room, { starts, say }) {
     const why = NEEDS_FIELD_SPELL.test(text) && !BOARDS.some((b) => fieldOf(out, b).some((y) => !y.c.set && /Spell/.test(y.c.type || '') && y.c.race === 'Field')) ? 'there is no Field Spell on the field'
       : text.match(NEEDS_FACE_UP) && !anyUp(out, text.match(NEEDS_FACE_UP)[1]) ? `there is no face-up "${text.match(NEEDS_FACE_UP)[1]}"`
       : text.match(NEEDS_CONTROL) && !fieldOf(out, x.board).some((y) => !y.c.set && matchesFilter(y.c, { names: [text.match(NEEDS_CONTROL)[1]] })) ? `its controller doesn't control "${text.match(NEEDS_CONTROL)[1]}"`
+      : text.match(NEEDS_IN_GRAVE) && !(out[x.board].graveyard || []).some((c) => c && matchesFilter({ ...c, inGrave: true }, { kind: 'monster', race: text.match(NEEDS_IN_GRAVE)[1] })) ? `there is no ${text.match(NEEDS_IN_GRAVE)[1]} monster in its controller's graveyard`
       : text.match(NEEDS_ANOTHER) && !BOARDS.some((b) => fieldOf(out, b).some((y) => y.row === 'm1' && !y.c.set && !(y.board === x.board && y.index === x.index) && matchesFilter(y.c, { named: text.match(NEEDS_ANOTHER)[1] }))) ? `there is no other "${text.match(NEEDS_ANOTHER)[1]}" monster`
       : text.match(NEEDS_ON_FIELD) && !anyUp(out, text.match(NEEDS_ON_FIELD)[1].slice(1, -1)) ? `${text.match(NEEDS_ON_FIELD)[1]} is not on the field`
         : text.match(NEEDS_EITHER) && !(anyUp(out, text.match(NEEDS_EITHER)[2]) && BOARDS.some((b) => fieldOf(out, b).some((y) => y.row === 'm1' && !y.c.set && String(y.c.name).includes(text.match(NEEDS_EITHER)[1])))) ? 'it needs both cards on the field' : null;

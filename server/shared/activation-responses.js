@@ -168,6 +168,8 @@ export const ACTIVATION_RESPONSES = {
   "Rod of Silence - Kay'est": { kinds: ['spell'], from: 'stUp', judged: 'that targets the equipped monster', partial: true, covers: /^Negate other Spell effects that target the equipped monster/i },
   'Abyss-scale of the Mizuchi': { kinds: ['spell'], from: 'stUp', opponentsOnly: true, negateOnly: true, sendSelf: true, partial: true, covers: /^When a Spell effect that was activated on your opponent's side of the field resolves/i },
   'Abyss-scale of the Kraken': { kinds: ['monster'], from: 'stUp', opponentsOnly: true, negateOnly: true, sendSelf: true, partial: true, covers: /^When a monster effect that was activated on your opponent's side of the field resolves/i },
+  'Abyss-scale of Cetus': { kinds: ['trap'], from: 'stUp', opponentsOnly: true, negateOnly: true, sendSelf: true, partial: true, covers: /^When a Trap effect that was activated on your opponent's side of the field resolves/i },
+  'Obsidian Dragon': { kinds: ['spell', 'trap'], from: 'm1', detach: 0, judged: 'that targets only 1 face-up DARK monster you control' },
   'ZW - Eagle Claw': { kinds: ['trap'], from: 'stUp', opponentsOnly: true, negateOnly: true, oncePerTurn: true, partial: true, covers: /^Once per turn, while this card is equipped to a monster, when a Trap Card or Trap effect/i },
   // Monsters that shield themselves or others from what targets them, at no cost.
   'Gora Turtle of Illusion': { kinds: ['spell', 'trap'], from: 'm1', detach: 0, opponentsOnly: true, negateOnly: true, judged: 'that targets this card' },
