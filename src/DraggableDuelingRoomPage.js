@@ -1050,7 +1050,7 @@ class DraggableDuelingRoomPage extends Component {
                     const options = top.map((c, index) => ({ key: `top:${index}`, card: c, side: "mine", zone: "deck", index })).filter(o => matchesFilter(o.card, step.filter))
                     // "send any excavated Plant-Type monsters to the Graveyard": all of them, with nothing to choose.
                     const sent = step.takeAll ? options.map(o => o.index) : null
-                    const keys = options.length && !sent ? await this.pickCards({ title: card.name, question: `You excavated ${top.map(c => c.name).join(", ")}. Add 1 to your hand?`, options, n: 1, upTo: true }) : []
+                    const keys = options.length && !sent ? await this.pickCards({ title: card.name, question: `${step.look ? "The top cards are" : "You excavated"} ${top.map(c => c.name).join(", ")}. Add 1 to your hand?`, options, n: 1, upTo: true }) : []
                     const keep = options.find(o => (keys || []).includes(o.key))
                     // Mount Sylvania: a card that isn't sent goes back to the top or the bottom.
                     if (step.askRest && !(sent && sent.length)) {
@@ -1058,10 +1058,12 @@ class DraggableDuelingRoomPage extends Component {
                         if (back !== 1) { done.push(`Excavate ${top[0].name}; put it back on top of the Deck`); continue }
                     }
                     let now = mine
+                    const back = []
                     for (const [i, c] of top.entries()) {
                         const r = await this.deckOp("take", { pile: "mainDeck", id: c.id, uid: c.uid })
                         if (!r.card) continue
                         const to = sent && sent.includes(i) ? step.to : keep && keep.index === i ? "hand" : step.rest
+                        if (to === "top") { back.push(r.card); continue }
                         // Enchanting Fitting Room: Special Summoned, while there is a free zone.
                         const room = to !== "field" || [1, 2, 3, 4, 5].some(z => vacant((now.m1 || [])[z]))
                         if (to === "bottom" || !room) { await this.deckOp("put", { pile: "mainDeck", card: r.card, position: "bottom" }); continue }
@@ -1070,6 +1072,14 @@ class DraggableDuelingRoomPage extends Component {
                     }
                     await this.writeBoards(now, theirs, { mine, theirs })
                     mine = now
+                    // Gishki Chain: the rest go back on top, in the order you choose.
+                    const order = []
+                    while (back.length > 1) {
+                        const i = await this.askChoice(card.name, order.length ? "Which card goes next?" : "Which card goes on top of your Deck?", back.map(c => c.name))
+                        order.push(...back.splice(i == null ? 0 : i, 1))
+                    }
+                    for (const c of [...order, ...back].reverse()) await this.deckOp("put", { pile: "mainDeck", card: c, position: "top" })
+                    if (step.look) { done.push(`Look at the top ${top.length} cards of the Deck${keep ? `; add ${keep.card.name} to your hand` : ""}`); continue }
                     done.push(`Excavate ${top.map(c => c.name).join(", ")}${keep ? `; add ${keep.card.name} to your hand` : ""}${sent && sent.length ? `; ${sent.map(i => top[i].name).join(", ")} to ${step.to === "hand" ? "your hand" : step.to === "field" ? "the field" : "the graveyard"}` : ""}`)
                     continue
                 }

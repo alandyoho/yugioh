@@ -764,6 +764,8 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
     // Elemental HERO Tempest: while that card is face-up on the field.
     if (card.shieldedBy != null && [attackerBoard, defenderBoard].some((b) => ((b && b.m1) || []).some((z) => { const c = cardIn(z); return c && c.exists && !c.set && !c.negated && isIt(c, card.shieldedBy); }))) { r.notes.push(`${card.name} can't be destroyed by battle.`); return true; }
     if (rules.indestructibleByBattle) { r.notes.push(`${card.name} can't be destroyed by battle.`); return true; }
+    // Necro Defender: until the end of the opponent's next turn.
+    if (card.necroGuard != null && (turn == null || turn <= card.necroGuard)) { r.notes.push(`${card.name} can't be destroyed by battle (Necro Defender).`); return true; }
     if (card.battleProof && !card.negated) { r.notes.push(`${card.name} can't be destroyed by battle (${card.battleProof}).`); return true; }
     const p = card.protectedTurn;
     if (card.protectedOnce && card.protectedOnce === turn && card.battleSavedTurn !== turn) {
@@ -855,6 +857,9 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
   if (r.damageToAttacker && mild(target)) { r.damageToAttacker = 0; r.notes.push(`${target.name}: the opponent takes no battle damage from its battles this turn.`); }
   // Continuous Destruction Punch: an attacker with less ATK than the DEF of the Defense Position monster it attacked.
   if (target && !r.attackerDestroyed && (target.set || target.defensePosition) && (Number(attacker.atk) || 0) < (Number(target.def) || 0) && ((defenderBoard && defenderBoard.st) || []).map(cardIn).some((c) => c && c.exists && !c.set && !c.negated && c.name === 'Continuous Destruction Punch')) { r.attackerDestroyed = true; r.notes.push(`Continuous Destruction Punch destroys ${attacker.name}.`); }
+  const guarded = (c) => !!c && c.necroGuard != null && (turn == null || turn <= c.necroGuard);
+  if (r.damageToAttacker && guarded(attacker)) { r.damageToAttacker = 0; r.notes.push('Necro Defender: no battle damage from this battle.'); }
+  if (r.damageToDefender && guarded(target)) { r.damageToDefender = 0; r.notes.push('Necro Defender: no battle damage from this battle.'); }
   // Battle Waltz: neither player takes battle damage from attacks involving its Token.
   if ((r.damageToDefender || r.damageToAttacker) && [attacker, target].some((c) => c && c.name === 'Waltz Token')) { r.damageToDefender = 0; r.damageToAttacker = 0; r.notes.push('Waltz Token: neither player takes battle damage from this battle.'); }
   if (r.damageToDefender && attacker.harmless) { r.damageToDefender = 0; r.notes.push(`${attacker.name}: the opponent takes no battle damage from its battles.`); }
