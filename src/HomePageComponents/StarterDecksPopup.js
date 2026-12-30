@@ -4,7 +4,7 @@ import Dialog, { DialogContent, SlideAnimation } from '../components/Dialog';
 import { FadeScaleImage } from '../ComplexComponents';
 import { listStarterDecks, getStarterDeck, copyStarterDeck } from '../../backend/client';
 import { CARD_ASPECT } from '../utils/cardSize';
-import { colors } from '../ui/theme';
+import { colors, shapes, type } from '../ui/theme';
 import AppButton from '../ui/AppButton';
 
 const ACCENT = colors.accent;
@@ -106,7 +106,7 @@ export default class StarterDecksPopup extends Component {
               {row.map((card) => (
                 <View key={card.name} style={{ margin: 4 }} accessibilityLabel={`${card.name}${card.qty > 1 ? `, ${card.qty} copies` : ''}`}>
                   <FadeScaleImage source={{ uri: card.image_url_small }} resizeMode="contain" style={{ width, height: width / CARD_ASPECT }} />
-                  {card.qty > 1 && <View style={styles.qty} pointerEvents="none"><Text style={styles.qtyText}>×{card.qty}</Text></View>}
+                  {card.qty > 1 && <View style={[shapes.countBadge, styles.qty]} pointerEvents="none"><Text style={shapes.countBadgeText}>×{card.qty}</Text></View>}
                 </View>
               ))}
             </View>
@@ -150,18 +150,15 @@ const chunk = (list, n) => {
 };
 
 const styles = StyleSheet.create({
-  heading: { fontSize: 22, fontWeight: '800', color: colors.text, textAlign: 'center' },
+  heading: type.heading,
   sub: { fontSize: 13, color: colors.textMuted, marginTop: 2 },
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8 },
   cover: { width: 48, height: 48 / CARD_ASPECT, marginRight: 12 },
-  title: { fontSize: 16, fontWeight: '700' },
-  chevron: { fontSize: 28, color: colors.border, paddingHorizontal: 6 },
+  title: { fontSize: 16, fontWeight: '700', color: colors.text },
+  chevron: { fontSize: 28, color: colors.textFaint, paddingHorizontal: 6 },
   separator: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
   back: { color: ACCENT, fontWeight: '700', fontSize: 15, marginBottom: 6 },
   swaps: { fontSize: 13, color: colors.danger, marginTop: 6 },
-  section: { fontSize: 15, fontWeight: '800', marginTop: 10, marginBottom: 2 },
-  qty: { position: 'absolute', right: 2, bottom: 2, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 10, backgroundColor: ACCENT, borderWidth: 1, borderColor: colors.white },
-  qtyText: { color: colors.white, fontWeight: '900', fontSize: 11 },
-  add: { marginTop: 8, marginBottom: 4, height: 48, borderRadius: 10, backgroundColor: ACCENT, alignItems: 'center', justifyContent: 'center' },
-  addText: { color: colors.white, fontWeight: '800', fontSize: 17 },
+  section: { fontSize: 15, fontWeight: '800', color: colors.text, marginTop: 10, marginBottom: 2 },
+  qty: { position: 'absolute', right: 2, bottom: 2 },
 });

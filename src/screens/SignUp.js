@@ -1,8 +1,10 @@
 import React, { Component } from 'react';
-import { Alert, ActivityIndicator, Keyboard, KeyboardAvoidingView, StyleSheet, TouchableOpacity, Dimensions, Image } from 'react-native';
+import { Alert, Keyboard, KeyboardAvoidingView, StyleSheet, TouchableOpacity, Image, Dimensions } from 'react-native';
 
-import { Button, Block, Input, Text } from '../components';
+import { Block, Input, Text } from '../components';
 import { theme } from '../constants';
+import AppButton from '../ui/AppButton';
+import { colors as ui } from '../ui/theme';
 import * as ImagePicker from 'expo-image-picker'
 import { randomUUID } from 'expo-crypto';
 import defaultAvatarImage from "../../assets/default-image.jpg"
@@ -218,18 +220,9 @@ class SignUp extends Component {
               autoCapitalize="characters"
               onChangeText={text => this.setState({ inviteCode: text })}
             />
-            <Button gradient onPress={() => this.handleSignUp()} disabled={loading}>
-              {loading ?
-                <ActivityIndicator size="small" color="white" /> :
-                <Text bold white center>Sign Up</Text>
-              }
-            </Button>
+            <AppButton title="Sign Up" onPress={() => this.handleSignUp()} loading={loading} style={{ marginVertical: 8 }} />
 
-            <Button onPress={() => navigation.navigate('Welcome')}>
-              <Text primary semibold center>
-                Back
-              </Text>
-            </Button>
+            <AppButton title="Back" variant="text" onPress={() => navigation.navigate('Welcome')} style={{ marginVertical: 8 }} />
           </Block>
         </Block>
       </KeyboardAvoidingView>
@@ -254,46 +247,22 @@ export default connect(mapStateToProps, mapDispatchToProps)(SignUp);
 
 
 
+// A smaller picture on a short screen (iPhone SE), so the form fits under it.
+const AVATAR = Dimensions.get('window').height < 700 ? 72 : 130;
+
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   avatarContainer: {
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: "#ffff",
     padding: 15
   },
   avatar: {
-    width: 130,
-    height: 130,
+    width: AVATAR,
+    height: AVATAR,
     borderRadius: 63,
     borderWidth: 2,
-    borderColor: 'rgb(130, 69, 91)',
+    borderColor: ui.accent,
     marginBottom: 10,
-  },
-  welcomeDuelist: {
-    color: 'black',
-    fontWeight: '800',
-    fontSize: 30,
-    fontStyle: "italic",
-    alignSelf: "center"
-  },
-  submitButton: {
-    backgroundColor: 'rgb(130, 69, 91)',
-    marginTop: 10,
-    borderRadius: 10,
-    width: Dimensions.get("window").width - 64,
-    height: 50,
-    alignSelf: "center"
-  },
-  textSubmitButton: {
-    color: 'white',
-    fontWeight: '800',
-    fontSize: 18
   },
   signup: {
     flex: 1,

@@ -3,7 +3,7 @@ import { FlatList, View, Text, TouchableOpacity, Dimensions, StyleSheet, Activit
 import { FadeScaleImage } from '../ComplexComponents';
 import { StatusBadge } from '../DeckRulesNote';
 import { CARD_ASPECT } from '../utils/cardSize';
-import { colors } from '../ui/theme';
+import { colors, shapes } from '../ui/theme';
 
 const COLUMNS = 3;
 
@@ -48,8 +48,8 @@ export default function SearchResultsGrid({ cards, inDeck, onPress, onLongPress,
             <FadeScaleImage source={{ uri: image ? image.image_url_small || image.image_url : undefined }} resizeMode="contain" style={{ width, height: width / CARD_ASPECT }} />
             <StatusBadge card={card} compact />
             {copies > 0 && (
-              <View pointerEvents="none" style={styles.copies}>
-                <Text style={styles.copiesText}>×{copies}</Text>
+              <View pointerEvents="none" style={[shapes.countBadge, styles.copies]}>
+                <Text style={shapes.countBadgeText}>×{copies}</Text>
               </View>
             )}
             <Text numberOfLines={1} style={[styles.name, { width }]}>{card.name}</Text>
@@ -63,8 +63,7 @@ export default function SearchResultsGrid({ cards, inDeck, onPress, onLongPress,
 const styles = StyleSheet.create({
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 30 },
   emptyText: { color: colors.textMuted, fontSize: 15, textAlign: 'center' },
-  copies: { position: 'absolute', right: 4, bottom: 22, minWidth: 26, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 12, backgroundColor: colors.accent, borderWidth: 1, borderColor: colors.white, alignItems: 'center' },
-  copiesText: { color: colors.white, fontWeight: '900', fontSize: 12 },
+  copies: { position: 'absolute', right: 4, bottom: 22 },
   name: { fontSize: 11, color: colors.text, marginTop: 2, textAlign: 'center' },
   footer: { paddingVertical: 14, alignItems: 'center', gap: 6 },
   footerText: { color: colors.textMuted, fontSize: 13 },

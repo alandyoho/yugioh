@@ -1,7 +1,7 @@
 import React, { Component } from 'react';
 import {
     View,
-    Image, Dimensions, Animated, Platform
+    Image, Dimensions, Platform
 } from 'react-native';
 import { auth } from '../backend/client';
 import { createUser, updateDeckList, updatePreferences, updateStoredCardsList } from "./actions"
@@ -12,6 +12,7 @@ import { Asset } from 'expo-asset';
 import * as Font from "expo-font"
 import { FadeImage } from "./ComplexComponents"
 import MatrixRegularSmallCaps from "../assets/MatrixRegularSmallCaps.ttf"
+import { colors } from './ui/theme';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { loadCacheIndex, storedCardsMap, onCacheChange, cacheCards } from './utils/cardImages';
 
@@ -33,16 +34,10 @@ class AuthLoadingScreen extends Component {
     constructor(props) {
         super(props);
         this.state = {
-            loaded: false,
-            animatedValue: new Animated.Value(0)
+            loaded: false
         }
     }
     componentDidMount() {
-        Animated.timing(this.state.animatedValue, {
-            toValue: 150,
-            duration: 1500,
-            useNativeDriver: false,
-        }).start();
         // Saved card pictures (cardImages.js): paths are rebuilt from the folder every launch.
         loadCacheIndex().then(() => this.props.updateStoredCardsList(storedCardsMap()))
         this.stopCacheUpdates = onCacheChange((map) => this.props.updateStoredCardsList(map))
@@ -133,18 +128,16 @@ class AuthLoadingScreen extends Component {
             require("../assets/default_card.png"),
             require("../assets/downArrow.png"),
             require("../assets/overview.png"),
-            require("../assets/searchIcon.png"),
             require("../assets/skeletonscreen.gif"),
             require("../assets/upArrow.png"),
             // require("../assets/yugioh_gif1.gif"),
             // require("../assets/yugioh_gif2.gif"),
             require("../assets/returnToHand.gif"),
-            require("../assets/loadingScreen-1.gif"),
             require("../assets/loadingGifAdvanced1.png"),
             require("../assets/loadingGifAdvanced2.png"),
-            require('../assets/images/deckConstructor.png'),
+            require('../assets/images/deckConstructor.jpeg'),
             require('../assets/images/cardSearch.jpeg'),
-            require('../assets/images/duelingRoom.png'),
+            require('../assets/images/duelingRoom.jpeg'),
             ...images
         ]);
         await Promise.all([...imageAssets]);
@@ -152,17 +145,12 @@ class AuthLoadingScreen extends Component {
 
 
     render() {
-        const interpolateColor = this.state.animatedValue.interpolate({
-            inputRange: [0, 150],
-            outputRange: ['rgb(0,0,0)', 'rgb(130, 69, 91)']
-        })
-
 
         return (
-            <Animated.View style={{ backgroundColor: interpolateColor, flex: 1, justifyContent: "center", alignItems: "center" }}>
+            <View style={{ backgroundColor: colors.surface, flex: 1, justifyContent: "center", alignItems: "center" }}>
                 {/* <FadeImage source={require('../assets/textLoading.gif')} style={{ height: 200, width: Dimensions.get("window").width, zIndex: 0, position: "absolute", left: 0, right: 0, bottom: 0, top: 0 }} /> */}
                 <FadeImage source={require('../assets/loadingGifAdvanced.gif')} style={{ height: 100, width: 100, zIndex: 0 }} />
-            </Animated.View>
+            </View>
         );
     }
 }

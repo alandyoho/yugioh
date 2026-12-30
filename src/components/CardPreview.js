@@ -3,10 +3,8 @@ import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-nati
 import { FadeScaleImage } from '../ComplexComponents';
 import { statusOf, limitOf } from '../../server/shared/banlist';
 import { CARD_ASPECT } from '../utils/cardSize';
-import { colors } from '../ui/theme';
+import { colors, type } from '../ui/theme';
 import AppButton from '../ui/AppButton';
-
-const ACCENT = colors.accent;
 
 // "Spellcaster / Effect · DARK · Level 7 · ATK 2500 / DEF 2100", or "Equip Spell".
 export function cardFacts(card) {
@@ -44,12 +42,9 @@ export default function CardPreview({ card, copies, onAdd, onClose }) {
 
 const styles = StyleSheet.create({
   wrap: { flex: 1 },
-  name: { fontSize: 20, fontWeight: '800', marginTop: 10, textAlign: 'center', paddingHorizontal: 16 },
+  name: { ...StyleSheet.flatten(type.heading), marginTop: 10, textAlign: 'center', paddingHorizontal: 16 },
   facts: { fontSize: 13, color: colors.textMuted, marginTop: 4, textAlign: 'center', paddingHorizontal: 16 },
   status: { fontSize: 14, fontWeight: '700', color: colors.danger, marginTop: 6 },
   desc: { fontSize: 14, lineHeight: 20, color: colors.text, marginTop: 10, paddingHorizontal: 18 },
   buttons: { flexDirection: 'row', gap: 10, paddingVertical: 8 },
-  button: { flex: 1, maxWidth: 170, marginHorizontal: 6, paddingVertical: 10, borderRadius: 20, backgroundColor: ACCENT, alignItems: 'center' },
-  secondary: { backgroundColor: colors.white, borderWidth: 1, borderColor: ACCENT },
-  buttonText: { color: colors.white, fontWeight: '800' },
 });

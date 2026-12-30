@@ -13,7 +13,7 @@ import CARDS from "./cards.js"
 import Dialog, { DialogContent, DialogTitle, DialogFooter, DialogButton, ScaleAnimation, SlideAnimation } from './components/Dialog';
 import ExaminePopupContent from "./ExaminePopupContents"
 import { DeckRulesNote, explainAddResult } from "./DeckRulesNote"
-import { colors } from './ui/theme';
+import { colors, radius, type } from './ui/theme';
 import DeckTitle from './components/DeckTitle';
 import { updateSelectedDeck } from './actions';
 
@@ -184,7 +184,7 @@ class ExtraDeckDeckConstructor extends Component {
                 </View>
                 {this.state.shaking &&
                     <View style={styles.editBar}>
-                        <Icon name="move" size={16} color={colors.white} />
+                        <Icon name="move" size={16} color={colors.onAccent} />
                         <Text style={styles.editBarText}>Drag to move · tap the red X to remove</Text>
                         <TouchableOpacity onPress={this.toggleDeleteMode} accessibilityRole="button" accessibilityLabel="Done"
                             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} style={styles.editBarButton}>
@@ -199,14 +199,7 @@ class ExtraDeckDeckConstructor extends Component {
                     scrollEnabled={!this.state.dragging}
                     stickySectionHeadersEnabled={false}
                     renderSectionHeader={({ section: { title } }) => (
-                        <Text style={{
-                            paddingVertical: 10,
-                            paddingHorizontal: 20,
-                            
-                            fontWeight: "800",
-                            fontSize: 20,
-                            backgroundColor: colors.white
-                        }}>{title}: {this.state.quantities.monstersQuant} cards</Text>
+                        <Text style={styles.section}>{title}: {this.state.quantities.monstersQuant} cards</Text>
                     )}
                     sections={[
                         { title: 'Extra Deck', data: [this.state.monsters] },
@@ -225,12 +218,12 @@ class ExtraDeckDeckConstructor extends Component {
                         slideFrom: 'bottom',
                         useNativeDriver: true
                     })}
-                    dialogStyle={{ position: 'absolute', bottom: 0, borderTopLeftRadius: 25, borderTopRightRadius: 25 }}
+                    dialogStyle={{ position: 'absolute', bottom: 0 }}
                     onTouchOutside={() => {
                         this.setState({ popUpVisible: false })
                     }}
                 >
-                    <DialogContent style={{ flex: 1, paddingBottom: 0 }}>
+                    <DialogContent style={{ flex: 1, paddingTop: 14, paddingBottom: 0 }}>
                         <ExaminePopupContent updateCardQuantity={this.updateCardQuantity} dismissExaminePopup={() => this.setState({ popUpVisible: false })} selectedCard={this.state.selectedCard} selectedCard={this.state.selectedCard} user={this.props.user} selectedDeck={this.props.selectedDeck} />
 
                     </DialogContent>
@@ -258,6 +251,7 @@ const CELL_HEIGHT = 130
 export default connect(mapStateToProps, mapDispatchToProps)(ExtraDeckDeckConstructor);
 
 const styles = StyleSheet.create({
+    section: { ...StyleSheet.flatten(type.section), paddingVertical: 10, paddingHorizontal: 20 },
     editBar: {
         flexDirection: "row",
         alignItems: "center",
@@ -266,19 +260,19 @@ const styles = StyleSheet.create({
         paddingVertical: 8,
         paddingLeft: 14,
         paddingRight: 8,
-        borderRadius: 12,
+        borderRadius: radius.control,
         backgroundColor: colors.accent,
     },
     editBarText: {
         flex: 1,
-        color: colors.white,
+        color: colors.onAccent,
         fontSize: 13,
         fontWeight: "600",
         marginLeft: 8,
     },
     editBarButton: {
-        backgroundColor: colors.white,
-        borderRadius: 10,
+        backgroundColor: colors.surface,
+        borderRadius: radius.control,
         paddingVertical: 7,
         paddingHorizontal: 18,
     },
@@ -287,74 +281,9 @@ const styles = StyleSheet.create({
         fontWeight: "800",
         fontSize: 15,
     },
-    deckSearchTextInput: {
-        alignItems: "center",
-        left: 6,
-        color: colors.textMuted
-    },
-    deckSearchContainer: {
-        shadowColor: colors.text,
-        backgroundColor: colors.white,
-        shadowOffset: { height: 5, width: 5 },
-        shadowOpacity: 0.4,
-        shadowRadius: 5,
-        borderRadius: 5,
-        width: "83%",
-        height: 41,
-        alignSelf: "center",
-        // top: 94,
-        justifyContent: "center",
-        // zIndex: 10,
-    },
 
-    item: {
-        width: 64 * 2.5,
-        height: 90 * 2.5,
-        alignItems: 'center',
-        justifyContent: 'center',
-        borderWidth: 2,
-        borderColor: colors.white,
-        borderRadius: 10,
-    },
-    
     container: {
         flex: 1,
-        backgroundColor: colors.white,
-        marginBottom: 50
+        backgroundColor: colors.backdrop
     },
-    listItem: {
-        height: 75,
-        flexDirection: "row",
-        justifyContent: 'flex-start',
-        alignItems: "center",
-        flex: 1
-
-    },
-    leftSwipeItem: {
-        flex: 1,
-        alignItems: 'flex-end',
-        justifyContent: 'center',
-        paddingRight: 20
-    },
-    rightSwipeItem: {
-        flex: 1,
-        justifyContent: 'center',
-        paddingLeft: 20
-    },
-    panelStyles: {
-        flex: 1,
-        backgroundColor: colors.white,
-        flexDirection: "column",
-        justifyContent: "flex-start",
-        alignItems: 'center',
-        borderTopLeftRadius: 25,
-        borderTopRightRadius: 25,
-        padding: 20
-    },
-    searchIcon: {
-        position: "absolute",
-        height: 13,
-        width: 13,
-        right: 10,
-    }
 });

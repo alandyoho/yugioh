@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import { Image, StatusBar } from 'react-native';
 import { Provider } from 'react-redux';
 import { createStore } from 'redux';
-import { NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer, DarkTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -20,7 +20,7 @@ import Welcome from './src/screens/Welcome';
 import Login from './src/screens/Login';
 import SignUp from './src/screens/SignUp';
 import Forgot from './src/screens/Forgot';
-import { theme } from './src/constants';
+import { colors } from './src/ui/theme';
 import { withLegacyNavigation, navigationRef } from './src/navigation/legacyNavigation';
 import DeckConstructorTabBar from './src/navigation/DeckConstructorTabBar';
 
@@ -30,6 +30,9 @@ const store = createStore(userReducer);
 // the status bar is hidden. The screens have to ask for that themselves: StatusBar.setHidden alone
 // doesn't hide it over them.
 const fullScreen = { statusBarHidden: true };
+
+// Behind every screen, so none of them flashes white while it opens.
+const navigationTheme = { ...DarkTheme, colors: { ...DarkTheme.colors, primary: colors.accent, background: colors.backdrop, card: colors.surface, text: colors.text, border: colors.border } };
 
 const RootStack = createNativeStackNavigator();
 const AppStack = createNativeStackNavigator();
@@ -82,8 +85,9 @@ function AuthFlow() {
         ...fullScreen,
         headerTitle: '',
         headerShadowVisible: false,
-        headerStyle: { backgroundColor: theme.colors.white },
-        contentStyle: { backgroundColor: theme.colors.white },
+        headerStyle: { backgroundColor: colors.backdrop },
+        headerTintColor: colors.accent,
+        contentStyle: { backgroundColor: colors.backdrop },
         headerBackButtonDisplayMode: 'minimal',
         headerBackImageSource: require('./assets/icons/back.png'),
       }}
@@ -107,7 +111,7 @@ export default function App() {
         <Provider store={store}>
           {/* Popups (src/components/Dialog.js) render here, above the screens. */}
           <PortalHost>
-          <NavigationContainer ref={navigationRef}>
+          <NavigationContainer ref={navigationRef} theme={navigationTheme}>
             <RootStack.Navigator initialRouteName="AuthLoading" screenOptions={{ ...fullScreen, headerShown: false, animation: 'fade' }}>
               <RootStack.Screen name="AuthLoading" component={Screens.AuthLoading} />
               <RootStack.Screen name="App" component={AppFlow} />

@@ -1,69 +1,44 @@
-// The app's one theme: every screen and popup takes its colours, text styles, corner rounding
-// and button shapes from here, so they all look like one app.
+// The app's one theme: every screen and popup outside a duel takes its colours, text styles,
+// corner rounding and button shapes from here. The colours are the duel screen's own
+// (duelTheme.js, terminal/tokens.ts), so the whole app looks like one place.
 //
-// Plum is the only accent. Red is kept for warnings and destructive actions, green and red for
-// Life Point gains and damage, and amber for Limited cards. Nothing else is coloured.
+// Cyan is what you can act on. Red is for warnings and destructive actions, amber for Limited
+// cards. There is no `white` on purpose: use `surface` for backgrounds, `text` for words, and
+// `onAccent` for words on a filled button or badge.
 import { StyleSheet } from 'react-native';
+import { colors as duel, radius as duelRadius } from './duelTheme';
+import { palette, text as terminalText } from './terminal/tokens';
 
 export const colors = {
-  accent: 'rgb(130, 69, 91)',
-  accentPressed: 'rgb(104, 52, 71)',
-  accentSoft: 'rgba(130, 69, 91, 0.12)', // selected rows and chips
-  accentDisabled: 'rgba(130, 69, 91, 0.35)',
-  text: '#1C1C1E',
-  textMuted: '#6E6E73',
-  textFaint: '#AEAEB2',
-  border: '#D1D1D6',
-  surface: '#FFFFFF',
-  surfaceAlt: '#F4F1F3', // grouped backgrounds, the deck builder's tab bar
-  danger: '#B00020',
-  dangerSoft: 'rgba(176, 0, 32, 0.10)',
-  success: '#2E7D32',
-  warning: '#B26A00',
-  overlay: 'rgba(0, 0, 0, 0.55)',
-  toast: 'rgba(28, 28, 30, 0.92)', // the dark notes shown over the duel board
-  white: '#FFFFFF',
+  ...duel,
+  backdrop: palette.baseDeep, // behind whole screens
+  textFaint: '#7486AD', // placeholders: 5:1 on the surface
+  accentDisabled: 'rgba(0, 243, 255, 0.45)',
+  dangerBorder: 'rgba(255, 59, 48, 0.45)',
 };
 
 export const radius = {
-  control: 12, // buttons, inputs, grouped rows
-  card: 12, // popups in the middle of the screen
-  sheet: 25, // popups that slide up from the bottom
+  ...duelRadius, // control: buttons, inputs, grouped rows; card: popups
   pill: 16,
 };
 
-export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 };
-
 export const type = StyleSheet.create({
-  // Screen and popup titles.
-  heading: { fontSize: 22, fontWeight: '800', color: colors.text, textAlign: 'center' },
-  // A screen's own big title (a deck's name, "Login").
-  screenTitle: { fontSize: 26, fontWeight: '800', color: colors.text },
-  // Section headings inside a screen ("Main Deck: 40 cards").
-  section: { fontSize: 18, fontWeight: '800', color: colors.text },
+  // Window titles, the same as the duel windows'.
+  heading: { fontFamily: terminalText.phase.fontFamily, letterSpacing: 0.6, fontSize: 21, fontWeight: '800', color: colors.text, textAlign: 'center' },
+  // Section headings inside a screen ("Monsters: 20 cards").
+  section: { fontFamily: terminalText.phase.fontFamily, letterSpacing: 0.4, fontSize: 18, fontWeight: '800', color: colors.text },
   rowTitle: { fontSize: 17, fontWeight: '700', color: colors.text },
-  body: { fontSize: 15, color: colors.text },
-  hint: { fontSize: 12, color: colors.textMuted },
-  label: { fontSize: 13, fontWeight: '700', color: colors.textMuted },
-  link: { fontSize: 15, fontWeight: '700', color: colors.accent },
 });
 
 export const shapes = StyleSheet.create({
-  // A popup in the middle of the screen.
-  card: { backgroundColor: colors.surface, borderRadius: radius.card, padding: space.lg },
-  // A popup that slides up from the bottom.
-  sheet: { backgroundColor: colors.surface, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet },
-  // A group of rows with thin dividers, like the Settings rows.
-  group: { borderRadius: radius.control, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, paddingHorizontal: 14 },
-  divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
-  // A small round count, like "×3".
-  countBadge: { minWidth: 26, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 12, backgroundColor: colors.accent, borderWidth: 1, borderColor: colors.white, alignItems: 'center' },
-  countBadgeText: { color: colors.white, fontWeight: '900', fontSize: 12 },
+  // A small round count, like "×3". Dark, so a page of cards doesn't outshine its buttons.
+  countBadge: { minWidth: 26, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.accent, alignItems: 'center' },
+  countBadgeText: { color: colors.text, fontWeight: '900', fontSize: 12 },
 });
 
 // Switch colours (React Native's Switch).
 export const switchColors = {
-  trackColor: { false: colors.border, true: colors.accent },
-  thumbColor: colors.white,
-  ios_backgroundColor: colors.border,
+  trackColor: { false: '#2A3652', true: '#00A9B8' },
+  thumbColor: colors.text,
+  ios_backgroundColor: '#2A3652',
 };

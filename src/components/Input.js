@@ -6,6 +6,7 @@ import Text from './Text';
 import Block from './Block';
 import Button from './Button';
 import { theme } from '../constants';
+import { colors as ui } from '../ui/theme';
 
 export default class Input extends Component {
   state = {
@@ -95,6 +96,8 @@ export default class Input extends Component {
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType={inputType}
+          keyboardAppearance="dark"
+          placeholderTextColor={ui.textFaint}
           {...props}
         />
         {this.renderToggle()}
@@ -107,11 +110,11 @@ export default class Input extends Component {
 const styles = StyleSheet.create({
   input: {
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: theme.colors.black,
+    borderColor: ui.border,
     borderRadius: theme.sizes.radius,
     fontSize: theme.sizes.font,
     fontWeight: '500',
-    color: theme.colors.black,
+    color: ui.text,
     height: theme.sizes.base * 3,
   },
   toggle: {

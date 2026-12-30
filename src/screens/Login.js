@@ -1,8 +1,9 @@
 import React, { Component } from 'react'
-import { ActivityIndicator, Keyboard, KeyboardAvoidingView, StyleSheet, Alert } from 'react-native'
+import { Keyboard, KeyboardAvoidingView, StyleSheet, Alert } from 'react-native'
 
-import { Button, Block, Input, Text } from '../components';
+import { Block, Input, Text } from '../components';
 import { theme } from '../constants';
+import AppButton from '../ui/AppButton';
 
 const VALID_EMAIL = "yugi@moto.com";
 const VALID_PASSWORD = "******";
@@ -87,7 +88,7 @@ class Login extends Component {
     return (
       <KeyboardAvoidingView style={styles.login} behavior="padding">
         <Block padding={[0, theme.sizes.base * 2]}>
-          <Text h1 bold>Login</Text>
+          <Text h1 bold>Log In</Text>
           <Block middle>
             <Input
               label="Email"
@@ -104,18 +105,9 @@ class Login extends Component {
               placeholder={"******"}
               onChangeText={text => this.setState({ password: text })}
             />
-            <Button gradient onPress={this.handleLogin} disabled={loading}>
-              {loading ?
-                <ActivityIndicator size="small" color="white" /> :
-                <Text bold white center>Login</Text>
-              }
-            </Button>
+            <AppButton title="Log In" onPress={this.handleLogin} loading={loading} style={{ marginVertical: 8 }} />
 
-            <Button onPress={() => navigation.navigate('Forgot')}>
-              <Text primary semibold center>
-                Forgot your password?
-              </Text>
-            </Button>
+            <AppButton title="Forgot your password?" variant="text" onPress={() => navigation.navigate('Forgot')} style={{ marginVertical: 8 }} />
           </Block>
         </Block>
       </KeyboardAvoidingView>

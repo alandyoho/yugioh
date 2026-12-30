@@ -6,6 +6,8 @@
 import React, { useEffect, useState } from "react"
 import { AppState, View, Text, TouchableOpacity, StyleSheet } from "react-native"
 import * as Updates from "expo-updates"
+import { colors } from "../ui/theme"
+import { DuelWindow } from "../ui/terminal"
 
 const enabled = () => { try { return !!Updates.isEnabled } catch { return false } }
 
@@ -55,7 +57,7 @@ export function UpdateBanner() {
     if (!ready) return null
     return (
         <View pointerEvents="box-none" style={styles.holder}>
-            <View style={styles.banner} accessibilityLiveRegion="polite">
+            <DuelWindow style={styles.banner} cut={8} accessibilityLiveRegion="polite">
                 <Text style={styles.text}>A new version of the app is ready.</Text>
                 <TouchableOpacity onPress={() => setReady(false)} style={styles.button} accessibilityRole="button">
                     <Text style={styles.later}>Later</Text>
@@ -63,16 +65,16 @@ export function UpdateBanner() {
                 <TouchableOpacity onPress={() => Updates.reloadAsync().catch(() => setReady(false))} style={styles.button} accessibilityRole="button">
                     <Text style={styles.restart}>Restart</Text>
                 </TouchableOpacity>
-            </View>
+            </DuelWindow>
         </View>
     )
 }
 
 const styles = StyleSheet.create({
     holder: { position: "absolute", left: 0, right: 0, bottom: 24, alignItems: "center", zIndex: 2000, elevation: 2000 },
-    banner: { flexDirection: "row", alignItems: "center", backgroundColor: "rgba(20,20,24,0.94)", borderRadius: 14, paddingLeft: 16, paddingRight: 6, paddingVertical: 6, marginHorizontal: 12 },
-    text: { color: "#fff", fontSize: 15, fontWeight: "600", flexShrink: 1, marginRight: 4 },
+    banner: { flexDirection: "row", alignItems: "center", paddingLeft: 16, paddingRight: 6, paddingVertical: 6, marginHorizontal: 12 },
+    text: { color: colors.text, fontSize: 15, fontWeight: "600", flexShrink: 1, marginRight: 4 },
     button: { paddingHorizontal: 10, paddingVertical: 8 },
-    later: { color: "#bbb", fontSize: 15, fontWeight: "600" },
-    restart: { color: "#7fd1ff", fontSize: 15, fontWeight: "700" },
+    later: { color: colors.textMuted, fontSize: 15, fontWeight: "600" },
+    restart: { color: colors.accent, fontSize: 15, fontWeight: "700" },
 })

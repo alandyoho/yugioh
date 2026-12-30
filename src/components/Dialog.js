@@ -12,11 +12,14 @@
 // app (see Portal.js), above every screen.
 import React, { Children, cloneElement, Component } from 'react';
 import { Animated, BackHandler, Dimensions, PixelRatio, Platform, StyleSheet, Text, TouchableHighlight, TouchableOpacity, View } from 'react-native';
-import { colors, radius } from '../ui/theme';
+import { colors, radius, type } from '../ui/theme';
+import { DuelWindow } from '../ui/terminal';
 import { portal } from './Portal';
 
 const isAndroid = Platform.OS === 'android';
 const hairline = 1 / PixelRatio.get();
+// A popup that slides up from the bottom of the screen has square bottom corners.
+const SHEET_CORNERS = ['topLeft', 'topRight'];
 const POSITIONS = { left: 'flex-start', right: 'flex-end', center: 'center' };
 
 // ---- Animations -------------------------------------------------------------------------
@@ -163,6 +166,9 @@ class Dialog extends Component {
       rounded, dialogTitle, children, onTouchOutside, hasOverlay, dialogStyle, animationDuration,
       overlayOpacity, useNativeDriver, overlayBackgroundColor, overlayPointerEvents, containerStyle, footer,
     } = this.props;
+    // Popups with `rounded` off, or see-through, draw their own frame (the duel screen's do).
+    const place = StyleSheet.flatten(dialogStyle) || {};
+    const framed = rounded && place.backgroundColor !== 'transparent';
     return (
       <View style={[styles.container, dialogState === CLOSED && styles.hidden, containerStyle]}>
         <Overlay
@@ -174,7 +180,8 @@ class Dialog extends Component {
           animationDuration={animationDuration}
           useNativeDriver={useNativeDriver}
         />
-        <Animated.View style={[styles.dialog, rounded && styles.round, this.size, dialogStyle, dialogAnimation.getAnimations()]}>
+        <Animated.View style={[styles.dialog, framed ? styles.framed : rounded && styles.round, this.size, dialogStyle, dialogAnimation.getAnimations()]}>
+          {framed ? <DuelWindow pointerEvents="none" style={StyleSheet.absoluteFill} corners={place.bottom === 0 ? SHEET_CORNERS : undefined} /> : null}
           {dialogTitle}
           {children}
           {footer}
@@ -196,9 +203,9 @@ Dialog.defaultProps = {
   onTouchOutside: () => {},
   onHardwareBackPress: () => false,
   hasOverlay: true,
-  overlayOpacity: 0.5,
+  overlayOpacity: 0.72,
   overlayPointerEvents: null,
-  overlayBackgroundColor: '#000',
+  overlayBackgroundColor: colors.backdrop,
   onShow: () => {},
   onDismiss: () => {},
   footer: null,
@@ -291,12 +298,13 @@ export function DialogButton({ text, onPress, activeOpacity = 0.6, align = 'cent
 const styles = StyleSheet.create({
   container: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, justifyContent: 'center', alignItems: 'center', zIndex: 1000, elevation: 10 },
   hidden: { top: -10000, left: 0, height: 0, width: 0 },
-  dialog: { overflow: 'hidden', backgroundColor: '#ffffff' },
+  dialog: { overflow: 'hidden', backgroundColor: colors.surface },
+  framed: { backgroundColor: 'transparent' },
   round: { borderRadius: radius.card },
   content: { paddingLeft: 18, paddingRight: 18, paddingBottom: 24 },
   title: { paddingTop: 20, paddingBottom: 12, paddingLeft: 18, paddingRight: 18, borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card },
   titleBar: {},
-  titleText: { fontSize: 20, fontWeight: '800', color: colors.text, textAlign: 'center' },
+  titleText: type.heading,
   footerBorder: { borderColor: colors.border, borderTopWidth: hairline },
   actionsVertical: { height: 200, flexDirection: 'column' },
   actionsHorizontal: { flexDirection: 'row' },

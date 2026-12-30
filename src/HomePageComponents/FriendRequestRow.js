@@ -51,7 +51,7 @@ export default class FriendRow extends Component {
 
     render() {
         return (
-            <PlayerRowLayout item={this.props.item} contentOpacity={this.state.contentOpacity} loadingOpacity={this.state.loadingImageOpacity}
+            <PlayerRowLayout stacked item={this.props.item} contentOpacity={this.state.contentOpacity} loadingOpacity={this.state.loadingImageOpacity}
                 onImageLoad={this.handleContentLoad} onLoadingImageLoad={this.fadeInLoadingImage}>
                 <AppButton size="small" variant="text" title="Delete" loading={this.state.pending === "delete"} disabled={this.state.pending === "confirm"} onPress={this.deleteFriendRequest} />
                 <AppButton size="small" title="Confirm" loading={this.state.pending === "confirm"} disabled={this.state.pending === "delete"} onPress={this.addFriend} />

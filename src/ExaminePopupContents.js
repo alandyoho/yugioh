@@ -2,7 +2,7 @@ import React, { Component } from 'react';
 import { TouchableOpacity, Alert, View, StyleSheet, Text, ActivityIndicator, PanResponder } from "react-native"
 import { FadeScaleImage } from './ComplexComponents';
 import { limitOf, statusOf } from '../server/shared/banlist';
-import { colors } from './ui/theme';
+import { colors, radius, type } from './ui/theme';
 
 
 class ExaminePopupContent extends Component {
@@ -89,8 +89,8 @@ class ExaminePopupContent extends Component {
                                     onPress={() => this.setQuantity(item)}
                                     style={[styles.segment, index > 0 && styles.segmentDivider, selected && styles.segmentSelected, saving !== null && saving !== item && { opacity: 0.5 }]}>
                                     {saving === item ?
-                                        <ActivityIndicator color={selected ? colors.white : ACCENT} /> :
-                                        <Text style={[styles.segmentText, selected && { color: colors.white }, !allowed && { color: colors.border }]}>{item}</Text>}
+                                        <ActivityIndicator color={selected ? colors.onAccent : ACCENT} /> :
+                                        <Text style={[styles.segmentText, selected && { color: colors.onAccent }, !allowed && { color: colors.textFaint, opacity: 0.5 }]}>{item}</Text>}
                                 </TouchableOpacity>
                             )
                         })}
@@ -129,9 +129,7 @@ const styles = StyleSheet.create({
         paddingBottom: 24,
     },
     heading: {
-        fontSize: 22,
-        fontWeight: "800",
-        textAlign: "center",
+        ...StyleSheet.flatten(type.heading),
         paddingHorizontal: 12,
     },
     hint: {
@@ -146,7 +144,7 @@ const styles = StyleSheet.create({
         borderRadius: 12,
     },
     badgeText: {
-        color: colors.white,
+        color: colors.onAccent,
         fontSize: 12,
         fontWeight: "700",
     },
@@ -155,8 +153,8 @@ const styles = StyleSheet.create({
         width: "80%",
         height: 48,
         marginTop: 14,
-        borderRadius: 12,
-        borderWidth: StyleSheet.hairlineWidth,
+        borderRadius: radius.control,
+        borderWidth: 1,
         borderColor: colors.border,
         overflow: "hidden",
     },
@@ -175,6 +173,7 @@ const styles = StyleSheet.create({
     segmentText: {
         fontSize: 20,
         fontWeight: "700",
+        color: colors.text,
     },
 })
 
