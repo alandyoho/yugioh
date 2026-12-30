@@ -4678,7 +4678,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       }
       if (step.do === 'equipTo') {
         // Only one at a time: not while this card already has a monster equipped this way.
-        const holder = self && self.zone === 'monsters' ? self : null;
+        const holder = step.host ? (exists(cardIn(boards.mine.m1[step.host.index])) && sameCopy(cardIn(boards.mine.m1[step.host.index]), step.host) ? step.host : null) : self && self.zone === 'monsters' ? self : null;
         const already = step.max1 && holder && (boards.mine.st || []).some((z) => { const c = cardIn(z); return exists(c) && c.equipMonster && c.equippedTo && sameCopy(c.equippedTo, holder); });
         const zone = [1, 2, 3, 4, 5].find((i) => vacant(boards.mine.st[i]));
         if (!holder || already) { result.blocked = already ? 'This card already has a monster equipped.' : 'Only a monster on the field can do this.'; continue; }
@@ -5237,6 +5237,8 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
     step = { ...step, statsOfLast: undefined, token: { ...step.token, level: Number(before && (before.levelWas ?? before.level)) || 1, atk: Math.max(0, Number(before && before.atk) || 0) } };
   }
   // Neo Galaxy-Eyes Photon Dragon: "it can attack up to that many times".
+  // Snowman Creator: as many counters as WATER monsters you control.
+  if (step && step.do === 'distribute' && step.per) step = { ...step, per: undefined, n: countOf(step.per, { mine, theirs, self: self && self.card }) };
   // Feather Shot: an attack for each monster you control.
   if (step && step.extraMonsters) step = { ...step, extraMonsters: undefined, extraSet: Math.max(0, ((mine && mine.m1) || []).map(cardIn).filter(exists).length - 1) };
   if (step && step.attacksOfMoved) step = { ...step, attacksOfMoved: undefined, extraOfLast: undefined, extraSet: Math.max(0, (Number(lastMoved) || 0) - 1) };

@@ -105,3 +105,23 @@ test('Perditious Puppeteer, D.D. Guide, Union Rider', () => {
   const step = effectsOf('Union Rider')[0].steps[0], union = card('U', { typeline: ['Machine', 'Union', 'Effect'], type: 'Union Effect Monster', user: 'kaiba' });
   assert.deepEqual(names(candidates({ mine: board({ m: [rider] }), theirs: board({ m: [union, card('N')] }), step, self: self(rider) })), ['U']);
 });
+
+test('A monster you were given or took: its effects are yours to use', () => {
+  const guide = (more) => card('D.D. Guide', { user: 'kaiba', ...more });
+  const go = (c) => {
+    const before = lpBoth(room(board({ m: [c], graveyard: [card('Lost', { exists: false })] }), board()));
+    return names(findTriggers(before, { ...before, duel: { ...before.duel, phase: 'end' } }, { me: 'yugi', board: 'hostBoard' }));
+  };
+  assert.deepEqual([go(guide({ controlTaken: true })), go(guide({}))], [['D.D. Guide'], []]);
+});
+
+test('Variable Form, Snowman Creator', () => {
+  const a = card('Inzektor A'), b = card('Inzektor B'), form = trap('Variable Form');
+  const mine = board({ m: [a, b], s: [form] });
+  const step = withCount(effectsOf('Variable Form')[0].steps[1], mine, [{ side: 'mine', zone: 'monsters', index: 1, card: a }], 1, null, { theirs: board(), turn: 3 });
+  const r = run(step, mine, board(), [{ side: 'mine', zone: 'monsters', index: 2, card: b }], { self: { ...self(form, 'spelltraps'), id: form.id, uid: form.uid } });
+  const worn = r.mine.st.map((z) => (z.card ? z.card : z)).find((c) => c.name === 'Inzektor B');
+  assert.deepEqual([r.moved, worn.equippedTo.uid, worn.equippedTo.index], [1, a.uid, 1]);
+  const water = (n) => board({ m: Array.from({ length: n }, (_, i) => card(`W${i}`, { attribute: 'WATER' })) });
+  assert.equal(count(effectsOf('Snowman Creator')[0].steps[0], water(4)).n, 4);
+});

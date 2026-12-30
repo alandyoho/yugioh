@@ -155,7 +155,8 @@ export function findTriggers(before, after, { me, board }) {
     if (to.uid || isIt(to, mark)) return isIt(to, mark);
     return [before, after].some((r) => (to.board ? [to.board] : [board, other]).some((b) => { const c = on(((r[b] && r[b].m1) || [])[to.index]); return c && c.exists && sameCopy(c, to) && isIt(c, mark); }));
   };
-  const mine = (card) => !card.user || card.user === me;
+  // The boards read are yours: a card there under another name is a monster you took or were given.
+  const mine = (card) => !card.user || card.user === me || !!(card.exists && card.controlTaken);
   const add = (card, trigger, self, what, test = () => true) => {
     for (const effect of triggeredEffects(card, trigger)) {
       // Artifact Scythe: "... during your opponent's turn:" only then.
