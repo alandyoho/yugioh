@@ -244,3 +244,17 @@ Object.assign(BATTLE_RULES, {
   'Super Roboyarou': { covers: [/^In addition, increase the ATK of this monster by 1000 points during the Damage Step/i], change: ({ isSelf, foe }) => (isSelf && foe ? atk(1000) : null) },
   'Super Robolady': { covers: [/^In addition, increase the ATK of this monster by 1000 points during the Damage Step/i], change: ({ isSelf, attacking, foe }) => (isSelf && attacking && !foe ? atk(1000) : null) },
 });
+
+// The Ultimate Insects: only when Summoned by the Level before's effect.
+const insectAura = (from, n) => ({ covers: [/^If this card was Special Summoned by the effect of "Ultimate Insect LV\d", while it remains on the field all (?:of )?your opponent's monsters lose \d+ ATK/i],
+  change: ({ side, c }) => (side === 'theirs' && c.summonedBy && c.summonedBy.name === from ? n : null) });
+const heldOriginal = (own, foe, m, key) => [own, foe].flatMap((b) => backrow(b)).filter((x) => x.equipMonster && x.equippedTo && sameCopy(x.equippedTo, m)).reduce((n, x) => n + Math.max(0, Number(x[key]) || 0), 0);
+Object.assign(STAT_RULES, {
+  'Ultimate Insect LV3': insectAura('Ultimate Insect LV1', atk(-300)),
+  'Ultimate Insect LV5': insectAura('Ultimate Insect LV3', atk(-500)),
+  'Ultimate Insect LV7': insectAura('Ultimate Insect LV5', both(-700)),
+  'Truckroid': { covers: [/^This card gains ATK equal to the combined ATK of the monsters equipped to it by this effect/i], change: ({ isSelf, own, foe, m }) => (isSelf ? atk(heldAtk(own, foe, m)) : null) },
+  'Heroic Challenger - War Hammer': { covers: [/^(?:\(You can only equip 1 monster at a time to this card with this effect\.\) )?This card gains ATK equal to that equipped monster's ATK/i], change: ({ isSelf, own, foe, m }) => (isSelf ? atk(heldAtk(own, foe, m)) : null) },
+  'Inzektor Exa-Stag': { covers: [/^This card gains ATK and DEF equal to half the original ATK and DEF of the monster/i], change: ({ isSelf, own, foe, m }) => (isSelf ? { atk: Math.floor(heldOriginal(own, foe, m, 'atk') / 2), def: Math.floor(heldOriginal(own, foe, m, 'def') / 2) } : null) },
+  'Temple of the Sun': { covers: [/^Face-up monsters you control that were Special Summoned from the Graveyard gain 300 ATK/i], change: ({ side, m }) => (side === 'yours' && m.summonedFrom === 'graveyard' ? atk(300) : null) },
+});
