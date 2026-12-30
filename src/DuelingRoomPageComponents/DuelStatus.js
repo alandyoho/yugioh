@@ -68,7 +68,7 @@ export default class DuelStatus extends Component {
                 ])
             }
             if (options[index] === "Surrender") {
-                Alert.alert("Surrender?", "Your opponent wins the duel.", [
+                Alert.alert(this.props.match ? "Surrender this duel?" : "Surrender?", this.props.match ? "Your opponent wins this duel of the Match." : "Your opponent wins the duel.", [
                     { text: "Cancel", style: "cancel" },
                     { text: "Surrender", style: "destructive", onPress: this.props.onSurrender },
                 ])
@@ -83,8 +83,10 @@ export default class DuelStatus extends Component {
         const log = Array.isArray(duel.log) ? duel.log : []
         const latest = log.length ? log[log.length - 1].text : ""
         const finished = !!duel.result
+        const score = this.score()
         return (
             <View style={styles.bar}>
+                {score ? <Text style={styles.match} numberOfLines={1}>{`Match · Duel ${this.props.match.number} · You ${score.mine} – ${score.theirs} ${this.props.rival || "them"}`}</Text> : null}
                 <View style={styles.row}>
                     <Text style={styles.turn} numberOfLines={1}>
                         {finished ? "Duel over" : `Turn ${duel.turn} · ${myTurn ? "Your turn" : `${duel.turnPlayer}'s turn`}`}
@@ -107,8 +109,8 @@ export default class DuelStatus extends Component {
                 {finished && (() => {
                     const r = this.rematchState()
                     return (
-                        <TouchableOpacity disabled={r.waiting || this.state.rematchSending} onPress={this.askRematch} style={[styles.next, (r.waiting || this.state.rematchSending) && { opacity: 0.6 }]}>
-                            <Text style={styles.nextText} numberOfLines={1}>{r.invited ? `${this.props.rival} wants a rematch · Accept ▸` : r.waiting ? r.label : "Rematch ▸"}</Text>
+                        <TouchableOpacity disabled={r.waiting || this.state.rematchSending} onPress={r.choosing ? () => this.setState({ resultDismissed: false }) : () => this.askRematch()} style={[styles.next, (r.waiting || this.state.rematchSending) && { opacity: 0.6 }]}>
+                            <Text style={styles.nextText} numberOfLines={1}>{r.waiting ? r.label : r.going ? (r.choosing ? "Choose who goes first ▸" : "Next Duel ▸") : r.invited ? `${this.props.rival} wants a ${r.what} · Accept ▸` : `${r.label} ▸`}</Text>
                         </TouchableOpacity>
                     )
                 })()}
@@ -159,47 +161,84 @@ export default class DuelStatus extends Component {
         const first = duel.firstPlayer === me ? "You go first" : `${duel.firstPlayer} goes first`
         return (
             <Animated.View pointerEvents="none" style={[styles.coin, { opacity: this.coinOpacity }]}>
-                <View style={styles.coinFace}><Text style={styles.coinFaceText}>{duel.coin === "heads" ? "H" : "T"}</Text></View>
-                <Text style={styles.coinTitle}>Coin toss: {duel.coin === "heads" ? "Heads" : "Tails"}</Text>
+                {/* No coin in a Match's later duels when the last one's loser chose. */}
+                {duel.coin ? <View style={styles.coinFace}><Text style={styles.coinFaceText}>{duel.coin === "heads" ? "H" : "T"}</Text></View> : null}
+                <Text style={styles.coinTitle}>{duel.coin ? `Coin toss: ${duel.coin === "heads" ? "Heads" : "Tails"}` : `Duel ${(this.props.match && this.props.match.number) || ""}`}</Text>
                 <Text style={styles.coinText}>{first}</Text>
                 {duel.firstPlayer === me && <Text style={styles.coinNote}>The first player doesn't draw or attack on turn 1.</Text>}
             </Animated.View>
         )
     }
 
-    // "Rematch", "Accept Rematch" or "Waiting for …", depending on who has asked (room.rematch).
-    rematchState() {
-        const { rematch = [], me, rival } = this.props
-        if (rematch.includes(me)) return { label: `Waiting for ${rival || "your opponent"}…`, waiting: true }
-        if (rival && rematch.includes(rival)) return { label: "Accept Rematch", invited: true }
-        return { label: "Rematch" }
+    // The Match's score from this player's side, or null in a single duel (the server's match.js).
+    score() {
+        const { match, hosting } = this.props
+        if (!match || !match.wins) return null
+        const { host, guest } = match.wins
+        return hosting ? { mine: host, theirs: guest } : { mine: guest, theirs: host }
     }
-    askRematch = async () => {
+    // What the button after a duel does, depending on who has asked (room.rematch): "Rematch",
+    // "Accept Rematch" or "Waiting for …". In a Match that's still going it starts the next duel
+    // (going), and whoever lost the last one chooses who goes first (choosing).
+    rematchState() {
+        const { rematch = [], me, rival, match, duel } = this.props
+        const going = !!(match && !match.over)
+        const what = match ? "new Match" : "rematch"
+        const label = going ? "Next Duel" : match ? "New Match" : "Rematch"
+        if (rematch.includes(me)) return { going, what, label: `Waiting for ${rival || "your opponent"}…`, waiting: true }
+        const choosing = going && !!(duel && duel.result && duel.result.loser === me)
+        if (rival && rematch.includes(rival)) return { going, what, choosing, label: going ? label : `Accept ${label}`, invited: true }
+        return { going, what, choosing, label }
+    }
+    askRematch = async (first) => {
         if (this.state.rematchSending || !this.props.onRematch) return
         this.setState({ rematchSending: true })
-        try { await this.props.onRematch() } finally { this.setState({ rematchSending: false }) }
+        try { await this.props.onRematch(first) } finally { this.setState({ rematchSending: false }) }
     }
 
     renderResult() {
-        const { duel, me } = this.props
+        const { duel, me, match, rival } = this.props
         if (!duel || !duel.result || this.state.resultDismissed) return null
-        const { winner, reason } = duel.result
-        const title = !winner ? "Draw" : winner === me ? "You Win!" : "You Lose"
+        const { reason } = duel.result
+        const score = this.score()
+        // The Match's result once it's decided, otherwise this duel's.
+        const decided = !!(score && match.over)
+        const winner = decided ? match.winner : duel.result.winner
+        const what = decided ? " the Match" : score ? ` Duel ${match.number}` : ""
+        const title = !winner ? (decided ? "The Match Is a Draw" : "Draw") : winner === me ? `You Win${what}!` : `You Lose${what}`
         const rematch = this.rematchState()
-        const { rival } = this.props
+        const busy = rematch.waiting || this.state.rematchSending
+        const asked = rematch.invited ? (rematch.going ? `${rival} is ready for the next duel.` : `${rival} wants a ${rematch.what}.`)
+            : rematch.waiting ? (rematch.going ? "You're ready for the next duel." : `You asked for a ${rematch.what}.`)
+            : rematch.going && duel.result.winner === me ? `${rival} chooses who goes first.` : ""
         return (
             <View style={styles.resultDim}>
                 <View style={styles.resultBox}>
                     <Text style={[styles.resultTitle, { color: !winner ? colors.text : winner === me ? colors.success : colors.danger }]}>{title}</Text>
                     <Text style={styles.resultReason}>{reason}.</Text>
                     <Text style={styles.resultTurns}>The duel lasted {duel.turn} {duel.turn === 1 ? "turn" : "turns"}.</Text>
-                    {rival ? <Text style={styles.resultTurns}>{rematch.invited ? `${rival} wants a rematch.` : rematch.waiting ? "You asked for a rematch." : ""}</Text> : null}
-                    <TouchableOpacity disabled={rematch.waiting || this.state.rematchSending} onPress={this.askRematch} style={[styles.button, (rematch.waiting || this.state.rematchSending) && { opacity: 0.6 }]}
+                    {score ? <View style={styles.score} accessible accessibilityLabel={`Match score: you ${score.mine}, ${rival || "your opponent"} ${score.theirs}`}>
+                        <Text style={styles.scoreNumbers}>{score.mine} – {score.theirs}</Text>
+                        <Text style={styles.scoreNote} numberOfLines={1}>{`You – ${rival || "Opponent"} · Best of 3`}</Text>
+                    </View> : null}
+                    {rival ? <Text style={styles.resultTurns}>{asked}</Text> : null}
+                    {rematch.choosing ? <View>
+                        <Text style={styles.choose}>You choose who goes first in Duel {match.number + 1}.</Text>
+                        <View style={{ flexDirection: "row" }}>
+                            {[["Go First", me], ["Go Second", rival]].map(([label, first], i) => (
+                                <TouchableOpacity key={label} disabled={busy} onPress={() => this.askRematch(first)} accessibilityRole="button" accessibilityLabel={label}
+                                    style={[styles.button, { flex: 1, marginLeft: i ? 10 : 0 }, busy && { opacity: 0.6 }]}>
+                                    <Text style={styles.buttonText}>{label}</Text>
+                                </TouchableOpacity>
+                            ))}
+                        </View>
+                    </View> :
+                    <TouchableOpacity disabled={busy} onPress={() => this.askRematch()} style={[styles.button, busy && { opacity: 0.6 }]}
                         accessibilityRole="button" accessibilityLabel={rematch.label}>
                         <Text style={styles.buttonText}>{rematch.label}</Text>
-                    </TouchableOpacity>
+                    </TouchableOpacity>}
                     <TouchableOpacity onPress={this.props.onLeave} style={[styles.button, styles.buttonPlain]}>
-                        <Text style={[styles.buttonText, { color: colors.accent }]}>Leave Duel</Text>
+                        <Text style={[styles.buttonText, { color: colors.accent }]}>{rematch.going ? "Leave Match" : "Leave Duel"}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity onPress={() => this.setState({ resultDismissed: true })} style={[styles.button, styles.buttonPlain]}>
                         <Text style={[styles.buttonText, { color: colors.accent }]}>View the Board</Text>
@@ -233,6 +272,7 @@ const styles = {
     bar: { width: "100%", backgroundColor: "rgba(255,255,255,0.92)", borderRadius: 10, borderWidth: 1, borderColor: colors.text, paddingHorizontal: 8, paddingVertical: 6 },
     row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
     turn: { fontSize: 13, fontWeight: "700", flexShrink: 1 },
+    match: { fontSize: 11, fontWeight: "700", color: colors.accent, marginBottom: 2 },
     menu: { paddingHorizontal: 4 },
     menuText: { fontSize: 13, fontWeight: "800", letterSpacing: 1 },
     phases: { flexDirection: "row", justifyContent: "space-between", marginTop: 5 },
@@ -264,6 +304,10 @@ const styles = {
     resultBox: { width: "80%", backgroundColor: colors.white, borderRadius: radius.card, padding: 20, alignItems: "stretch" },
     resultTitle: { fontSize: 34, fontWeight: "900", textAlign: "center" },
     resultReason: { marginTop: 8, fontSize: 16, textAlign: "center" },
+    score: { marginTop: 14, paddingVertical: 10, borderRadius: radius.control, backgroundColor: colors.surfaceAlt, alignItems: "center" },
+    scoreNumbers: { fontSize: 30, fontWeight: "900", color: colors.text },
+    scoreNote: { fontSize: 13, color: colors.textMuted },
+    choose: { marginTop: 12, fontSize: 15, fontWeight: "700", textAlign: "center" },
     resultTurns: { marginTop: 4, fontSize: 13, color: colors.textMuted, textAlign: "center" },
     })
 }

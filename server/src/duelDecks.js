@@ -90,11 +90,16 @@ export function applyDeckRequest({ room, stored, username, request, loadDeck, ra
       room[board] = { ...room[board], deckCount: stored.mainDeck.length, extraDeckCount: stored.extraDeck.length };
       return { stored, room, result: { resumed: true, deck: stored.deck, mainDeck: [...stored.mainDeck].sort(byName), extraDeck: stored.extraDeck, hand: room[board].hand || [], graveyard: room[board].graveyard || [] } };
     }
-    const saved = loadDeck(request.deck);
-    if (!saved) throw new DeckError(404, `No deck called "${request.deck}"`);
+    // The later duels of a Match use the Deck the first one was played with, even if the app was
+    // reopened in between and has another one selected.
+    // It also stands in when the app sends no name: a rematch after the app was reopened.
+    const later = room.match && room.match.number > 1;
+    const name = stored && stored.deck && (later || !request.deck) ? stored.deck : request.deck;
+    const saved = loadDeck(name);
+    if (!saved) throw new DeckError(404, `No deck called "${name}"`);
     // Only a deck that follows the rules is dealt (a duel already under way keeps its Deck, above).
     const problems = rules(saved);
-    if (problems.length) throw new DeckError(422, `"${request.deck}" can't be used under the ${LIST_NAME}. ${problems.join(' ')}`);
+    if (problems.length) throw new DeckError(422, `"${name}" can't be used under the ${LIST_NAME}. ${problems.join(' ')}`);
     let mainDeck = shuffle(stampCards(expand(saved.mainDeck, username)), random);
     let extraDeck = stampCards(expand(saved.extraDeck, username)).sort(byName);
     const inPlay = cardsInPlay(room, board, username);
@@ -114,7 +119,7 @@ export function applyDeckRequest({ room, stored, username, request, loadDeck, ra
     }
     const token = saved.token ? tokenPicture(saved.token) : null;
     room[board] = { ...(room[board] || {}), token: token ? { key: token.key, name: token.name, file: token.file, small: token.small } : null };
-    stored = { startedAt, deck: request.deck, mainDeck, extraDeck };
+    stored = { startedAt, deck: name, mainDeck, extraDeck };
   } else {
     if (!stored || stored.startedAt !== startedAt) throw new DeckError(409, 'Your Deck for this duel has not been dealt yet');
     stored = { ...stored, mainDeck: [...stored.mainDeck], extraDeck: [...stored.extraDeck] };

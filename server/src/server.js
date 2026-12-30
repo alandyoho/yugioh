@@ -16,7 +16,8 @@
 //   GET    /cards/search?q=&type=&limit=&offset=&sort=&<filters>    search the card library (cardSearch.js)
 //   GET    /cards/filters?type=                             the values its filters can take
 //   GET    /tokens                                          the Token pictures a deck can pick (tokens.js)
-//   POST   /duel/rematch  { host, username }                ask for another duel once one is over (rematch.js)
+//   POST   /duel/rematch  { host, username, first? }        ask for another duel once one is over, or a
+//                                                            Match's next one (rematch.js, match.js)
 //   GET    /starter-decks                                   Starter and Structure Decks to copy (starterDecks.js)
 //   GET    /starter-decks/:id                               one of them, card by card
 //   POST   /starter-decks/:id/copy  { name? }               copy it into your decks; answers { deck: name }
@@ -52,6 +53,7 @@ import { DECKS, deckId, byName, applyDeckRequest, DeckError, settleReturns } fro
 import { applySpecial } from './special-effects.js';
 import { createTokens } from './tokens.js';
 import { applyRematch, RematchError } from './rematch.js';
+import { matchGoing } from './match.js';
 import { createTimings, readReport } from './timing.js';
 import { createLimiter, DEFAULT_LIMITS, LimitError } from './limits.js';
 import { createCardSearch } from './cardSearch.js';
@@ -324,7 +326,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
   // the server restarted): start one, which picks the duel back up.
   const rejoinBot = (host, room, apiUrl) => {
     const botName = practiceBotName();
-    if (!botName || !room || room.opponent !== botName || !room.duel || room.duel.result) return;
+    if (!botName || !room || room.opponent !== botName || !room.duel || (room.duel.result && !matchGoing(room))) return;
     if (running(bots.get(host)) || botCount() >= MAX_BOTS) return;
     launchBot(host, apiUrl);
     log.log(`Brought the practice bot back to ${host}'s room`);
@@ -337,7 +339,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       const account = JSON.parse(fs.readFileSync(path.join(dataDir === ':memory:' ? uploadsDir : dataDir, 'bot-account.json'), 'utf8'));
       const rooms = db.listDocuments('rooms').map(({ id, data }) => ({ id, ...data }));
       const waiting = rooms
-        .filter((r) => r.opponent === account.username && !(r.duel && r.duel.result) && typeof r.lastSeen === 'number' && Date.now() - r.lastSeen < BOT_RESUME_MS)
+        .filter((r) => r.opponent === account.username && !(r.duel && r.duel.result && !matchGoing(r)) && typeof r.lastSeen === 'number' && Date.now() - r.lastSeen < BOT_RESUME_MS)
         .sort((a, b) => b.lastSeen - a.lastSeen);
       for (const room of waiting) {
         if (running(bots.get(room.id)) || botCount() >= MAX_BOTS) continue;
@@ -572,18 +574,18 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     // Asks for another duel in the same room once this one is over; the second player to ask starts it.
     if (req.method === 'POST' && url.pathname === '/duel/rematch') {
       const me = requireUser();
-      const { host, username } = await readJson(req);
+      const { host, username, first } = await readJson(req);
       ownProfile(me, username);
       if (typeof host !== 'string' || !host || host.includes('/')) throw new HttpError(400, 'host is required');
       try {
         const out = db.transaction(() => {
           const previous = db.getDocument('rooms', host);
-          const result = applyRematch(previous, username);
+          const result = applyRematch(previous, username, { first });
           writes.save(host, previous, result.room);
           return result;
         });
         notify('rooms', host);
-        if (out.started) log.log(`Rematch started in ${host}'s room`);
+        if (out.started) log.log(`${out.room.match ? `Match duel ${out.room.match.number}` : 'Rematch'} started in ${host}'s room`);
         return send(res, 200, { started: out.started, waitingFor: out.waitingFor });
       } catch (err) {
         if (err instanceof RematchError) throw new HttpError(err.status, err.message);
