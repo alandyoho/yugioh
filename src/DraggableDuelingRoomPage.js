@@ -1777,10 +1777,28 @@ class DraggableDuelingRoomPage extends Component {
                     steps.splice(stepIndex + 1, 0, step.steps[can[(answer && answer.index) || 0]])
                     continue
                 }
+                // Reversal Quiz: both players' LP change places.
+                if (step.do === "swapLp") {
+                    const own = Number(mine.lifePoints) || 0, foe = Number(theirs.lifePoints) || 0
+                    steps.splice(stepIndex + 1, 0, { do: "lp", who: "me", amount: 0, become: foe, say: `Your LP become ${foe}` }, { do: "lp", who: "opponent", amount: 0, become: own, say: `Your opponent's LP become ${own}` })
+                    continue
+                }
                 // Number 7: Lucky Straight: you choose which of these happens, among those that can.
                 if (step.do === "iChoose") {
                     const can = step.steps.map((s, i) => i).filter(i => !step.steps[i][0].pick || candidates({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step: withCount(step.steps[i][0], mine, [], 0, null, { theirs, self }), self, source: card }).length)
                     if (!can.length) continue
+                    // Gravekeeper's Oracle: any of them, up to a number, carried out in the order written.
+                    if (step.upTo != null) {
+                        const chosen = []
+                        while (chosen.length < step.upTo && chosen.length < can.length) {
+                            const open = can.filter(k => !chosen.includes(k))
+                            const j = await this.askChoice(card.name, `Choose an effect (${chosen.length + 1} of up to ${Math.min(step.upTo, can.length)}):`, [...open.map(k => step.options[k]), chosen.length ? "That's All" : "None"])
+                            if (j == null || j < 0 || j >= open.length) break
+                            chosen.push(open[j])
+                        }
+                        steps.splice(stepIndex + 1, 0, ...chosen.sort((a, b) => a - b).flatMap(k => step.steps[k]))
+                        continue
+                    }
                     const i = can.length === 1 ? 0 : await this.askChoice(card.name, "Choose which happens:", can.map(k => step.options[k]))
                     if (i == null) throw stop(null)
                     steps.splice(stepIndex + 1, 0, ...step.steps[can[i]])
@@ -4960,7 +4978,7 @@ class DraggableDuelingRoomPage extends Component {
         }
         // What it was Tribute Summoned with, for effects that ask (server/shared/moments.js).
         const offered = [...tributed, ...(theirs != null && this.state[this.state.thatBoard].m1[theirs] ? [this.state[this.state.thatBoard].m1[theirs]] : [])]
-        m1[target] = { ...card, exists: true, set, defensePosition: set || faceUpDefense, ...(offered.length ? { tributes: offered.map(c => ({ name: c.name, race: c.race, attribute: c.attribute, type: c.type, atk: Number(c.atk) || 0, def: Number(c.def) || 0, ...(c.uid ? { uid: c.uid } : {}) })) } : {}), user: this.props.user.username, ...(set && duel ? { setTurn: duel.turn } : {}) }
+        m1[target] = { ...card, exists: true, set, defensePosition: set || faceUpDefense, ...(offered.length ? { tributes: offered.map(c => ({ name: c.name, race: c.race, attribute: c.attribute, type: c.type, atk: Number(c.atk) || 0, def: Number(c.def) || 0, level: Number(c.levelNow ?? c.level) || 0, ...(c.uid ? { uid: c.uid } : {}) })) } : {}), user: this.props.user.username, ...(set && duel ? { setTurn: duel.turn } : {}) }
         // Summoned without its Tributes: some cards' original ATK changes (Hieratic Dragon of Eset).
         const taken = theirs != null ? this.state[this.state.thatBoard].m1[theirs] : null
         const lowered = !tributed.length && !taken && tributesNeeded(card) > 0 && shade < 0 && !(how && how.pay) ? noTributeAtk(card) : null

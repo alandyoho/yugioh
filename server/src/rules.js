@@ -265,7 +265,7 @@ export function applyDefenseSelfDestroy(next) {
       row[i] = { card: { defenseMode: false, exists: false } };
       result = { ...result, [boardName]: { ...result[boardName], m1: row } };
       const owner = ownerOf(result, card, boardName);
-      result = { ...result, [owner]: { ...result[owner], graveyard: [...(result[owner].graveyard || []), { ...gone(card), destroyedTurn: destroyedIn(result) }, ...(card.xyzMaterials || []).map(gone)] } };
+      result = { ...result, [owner]: { ...result[owner], graveyard: [...(result[owner].graveyard || []), { ...gone(card), destroyedTurn: destroyedIn(result), ...(/Cloudian/.test(card.name) ? { ownDeath: destroyedIn(result) } : {}) }, ...(card.xyzMaterials || []).map(gone)] } };
       const by = boardName === 'hostBoard' ? result.host : result.opponent;
       if (result.duel) {
         const ev = result.duel.event;

@@ -979,6 +979,10 @@ export function applyTopRules(previous, next, writer) {
       if (gone.c.isToken && gone.c.destroyDamage) { out = damage(out, gone.board, gone.c.destroyDamage); say(`${gone.c.name} was destroyed: ${userOf(out, gone.board)} takes ${gone.c.destroyDamage} damage.`); }
       // Cobra Jar's Token: destroyed by battle, its controller's opponent takes the damage.
       if (gone.c.isToken && gone.c.destroyDamageFoe) { const foe = BOARDS.find((b) => b !== gone.board); out = damage(out, foe, gone.c.destroyDamageFoe); say(`${gone.c.name} was destroyed: ${userOf(out, foe)} takes ${gone.c.destroyDamageFoe} damage.`); }
+      // Horseytail's Token, destroyed by battle with a Plant: its controller sends 1 card from their hand (AFTER_BATTLE).
+      const foughtPlant = gone.c.isToken && gone.c.name === 'Horseytail Token' && (find(previous, killer) || { c: {} }).c.race === 'Plant';
+      const tail = foughtPlant && BOARDS.flatMap((b) => out[b].graveyard || []).find((c) => c && c.name === 'Horseytail');
+      if (tail) out = { ...out, duel: { ...out.duel, followUps: [...(out.duel.followUps || []).filter((x) => x && x.turn === turn), { user: userOf(out, gone.board), id: tail.id, name: 'Horseytail', afterBattle: true, target: '', at: `tail:${battle.at || out.duel.seq || turn}`, turn }] } };
       const inGrave = BOARDS.some((b) => (ids(out[b].graveyard).get(dead) || 0) > (ids(previous[b].graveyard).get(dead) || 0));
       const by = find(out, killer);
       if (inGrave && by) for (const b of BOARDS) { const g = out[b].graveyard || [], k = g.map((c) => c && c.id).lastIndexOf(dead); if (k >= (previous[b].graveyard || []).length || (k >= 0 && (ids(g).get(dead) || 0) > (ids(previous[b].graveyard).get(dead) || 0))) out = { ...out, [b]: { ...out[b], graveyard: g.map((c, i) => (i === k ? { ...c, killedBy: { id: killer.id, ...uidOf(killer), turn } } : c)) } }; }
@@ -1927,6 +1931,7 @@ function applyShared(previous, room, { starts, say }) {
     const { tiedTo, xyzMaterials, equippedTo, ...rest } = x.c;
     out = setSlot(out, x.board, x.row, x.index, empty());
     if (tiedTo.to === 'destroy') { out = x.c.isToken ? out : { ...out, [home]: { ...out[home], graveyard: [...(out[home].graveyard || []), ...(xyzMaterials || []).map(off), { ...off(rest), destroyedTurn: turn }] } }; say(`${x.c.name} was destroyed: the card that Summoned it left the field.`); continue; }
+    if (tiedTo.to === 'hand') { if (!x.c.isToken) out = { ...out, [home]: { ...out[home], hand: [...(out[home].hand || []), off(rest)] } }; say(`${x.c.name} returned to the hand: the card that Summoned it left the field.`); continue; }
     if (tiedTo.to === 'deck') out = { ...out, [home]: { ...out[home], returning: [...(out[home].returning || []), { pile: 'mainDeck', card: off(rest) }] } };
     else out = { ...out, [home]: { ...out[home], banishedZone: [...(out[home].banishedZone || []), off(rest)] } };
     say(`${x.c.name} was ${tiedTo.to === 'deck' ? 'shuffled into the Deck' : 'banished'}: the card that brought it back left the field.`);

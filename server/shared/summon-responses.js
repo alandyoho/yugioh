@@ -12,7 +12,7 @@ import { sameCopy, uidOf, copyKey, isIt, switchedSides } from './copies.js';
 import { materialsOf, detach } from './xyz.js';
 import { lockedOut } from './lockdown.js';
 import { summonEntryOf } from './negation-reader.js';
-import { matchesFilter, withoutOne } from './card-actions.js';
+import { matchesFilter, withoutOne, boardNeedsProblem } from './card-actions.js';
 import { NO_TRAPS } from './simple-rules.js';
 import { canChain } from './activation-responses.js';
 import { withHandCards, placeFromHand } from './from-hand.js';
@@ -36,6 +36,8 @@ export const SUMMON_RESPONSES = {
   'Solemn Warning': { how: ['normal', 'special', 'flip'], pay: 2000, negate: true, destroy: 'summoned' },
   'Solemn Strike': { how: ['normal', 'special', 'flip'], pay: 1500, negate: true, destroy: 'summoned' },
   'Solemn Judgment': { how: ['normal', 'special', 'flip'], pay: 'half', negate: true, destroy: 'summoned' },
+  // Its Summoned monster returns to the hand in the End Phase (returnsEnd: activation-responses.js).
+  'Bending Destiny': { how: ['normal'], negate: true, destroy: 'summoned', banish: true, returnsEnd: true, boardNeeds: [{ faceUpMine: { named: 'Fortune Lady' } }] },
   'Black Horn of Heaven': { how: ['special'], negate: true, destroy: 'summoned' },
   'Void Trap Hole': { how: ['special'], minAtk: 2000, negate: true, destroy: 'summoned' },
   // maxAtk / maxDef: only monsters with that much or less; effectOnly: only Effect Monsters.
@@ -142,6 +144,7 @@ export function findSummonResponses({ board: own, duel, pending, room }) {
       if (!fits.length || (entry.exactlyOne && pending.summons.length !== 1)) continue;
       if (entry.sameType && !fits.some((x) => sharesType(room, pending, x))) continue;
       if (!payable(board, entry, card)) continue;
+      if (entry.boardNeeds && boardNeedsProblem(entry, board, (room && room[pending.board]) || {}, card)) continue;
       out.push({ key: `st:${i}:${card.id}`, card, index: i, entry });
     } else if (SUMMON_WORDING.test(card.desc || '')) out.push({ key: `st:${i}:${card.id}`, card, index: i, entry: null });
     // Any other Set Quick-Play Spell or Trap the app can carry out now (Super Polymerization).
