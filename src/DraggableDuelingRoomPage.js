@@ -1124,7 +1124,8 @@ class DraggableDuelingRoomPage extends Component {
                     const pool = step.using ? row.filter(o => matchesFilter(o.card, { named: step.using })) : row.filter(o => lastPicks.some(p => p.card && copyKey(p.card) === copyKey(o.card)))
                     const materialsFor = (c) => {
                         const need = xyzRequirement(c)
-                        const fit = pool.filter(o => !materialProblem(o.card, need))
+                        // A material line the app can't read: their Level must match its Rank.
+                        const fit = pool.filter(o => !materialProblem(o.card, need) && (need.level || levelOf(o.card) === Number(c.rank || c.level)))
                         return step.using ? (fit.length >= need.min ? fit : null) : fit.length === pool.length && pool.length >= need.min && (!need.max || pool.length <= need.max) ? fit : null
                     }
                     const options = (this.state.extraDeck || []).map((c, index) => ({ key: `mine:extraDeck:${c.id}:${index}`, card: c, side: "mine", zone: "extraDeck", index })).filter(o => isXyzMonster(o.card) && matchesFilter(o.card, step.filter || {}) && materialsFor(o.card))
