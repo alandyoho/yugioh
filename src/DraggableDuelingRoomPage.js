@@ -1873,6 +1873,8 @@ class DraggableDuelingRoomPage extends Component {
                         if (levels) return levels
                         // Skull Conductor: "whose combined ATK is exactly 2000".
                         if (p.atkTotal && cards.reduce((n, c) => n + (Number(c.atk) || 0), 0) !== p.atkTotal) return `Their combined ATK must be exactly ${p.atkTotal}.`
+                        // Luminous Dragon Ritual: "whose total Levels equal exactly 4".
+                        if (p.exactTotalLevel && cards.reduce((n, c) => n + levelOf(c), 0) !== p.exactTotalLevel) return `Their Levels must add up to exactly ${p.exactTotalLevel}.`
                         if (p.sameAtk && different(c => Number(c.atk) || 0) > 1) return "The monsters you choose must have the same ATK."
                         // Destiny HERO - Dogma: "including at least 1 "Destiny HERO" monster".
                         if (p.including && !cards.some(c => matchesFilter(c, p.including))) return `At least 1 of them must be ${p.includingWords}.`

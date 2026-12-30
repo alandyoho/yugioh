@@ -33,6 +33,11 @@ const GHOSTRICK_FIELDS = ['Ghostrick Parade', 'Ghostrick Museum'];
 export const NO_TRAPS = /When this card is Normal Summoned successfully[,:] no Trap Cards can be activated/i;
 // The sentences each rule stands for.
 const COVERS = {
+  // triggers.js battleNegator; restrictions.js isUnaffected; top-rules.js applyFieldRules and applyTopEvents.
+  'Element Doom': [/EARTH: Negate the effect of an Effect Monster that this card destroyed by battle/i],
+  'Metallizing Parasite - Lunatite': [/^While equipped to a monster by this card's effect, that monster will be unaffected by the effects of Spell Cards controlled by your opponent/i],
+  'Venom Swamp': [/^Destroy a monster if its ATK becomes 0 by this effect/i],
+  'Gimmick Puppet Shadow Feeler': [/^If this card is an Xyz Material and would be sent to the Graveyard, banish it instead/i],
   // upkeep.js and simpleAttackProblems; restrictions.js isUnaffected; card-actions.js withCount; summon-responses.js.
   'Mind Protector': [/^This card's controller must pay 500 Life Points/i, /^If they cannot, destroy this card/i, /^Monsters with 2000 or less ATK cannot declare an attack, except for Psychic/i],
   'Xyz Unit': [/^If the equipped monster you control would detach its Xyz Material to activate its effect/i],

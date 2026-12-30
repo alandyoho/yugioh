@@ -169,6 +169,7 @@ Object.assign(STAT_RULES, {
   'Iron Chain Coil': { covers: [], change: ({ m, c }) => (m.coilBy != null && isIt(c, m.coilBy) ? both(300 * (Number(m.coilTimes) || 1)) : null) },
   'Power Supplier': { covers: [/^\(?A monster cannot gain more than 400 ATK/i], change: ({ m, c, side }) => (side === 'yours' && m.supplyBy != null && isIt(c, m.supplyBy) ? atk(400) : null) },
   'Overdoom Line': { covers: [], change: ({ m, c }) => (m.overdoomBy != null && isIt(c, m.overdoomBy) ? atk(1000) : null) },
+  'Mermaid Archer': { covers: [/While equipped with a monster by this effect, this card gains 800 ATK/i, /^\(You can only equip 1 monster at a time/i], change: ({ isSelf, own, m }) => (isSelf && backrow(own).some((x) => x.equipMonster && x.equippedTo && sameCopy(x.equippedTo, m)) ? atk(800) : null) },
   'Venom Swamp': { covers: [/^Monsters lose 500 ATK for each Venom Counter on them/i], change: ({ m }) => atk(-500 * countersOf(m, 'Venom')) },
   'Cyber Blader': { covers: [/^While your opponent controls only 2 monsters, double this card's ATK/i], change: ({ isSelf, foe, base, m }) => (isSelf && monstersOf(foe).length === 2 ? atk(Number((base || {}).atk ?? m.atk) || 0) : null) },
   'Snowdust Giant': { covers: [/^Non-WATER monsters on the field lose 200 ATK/i], change: ({ m, own, foe }) => (m.attribute !== 'WATER' ? atk(-200 * onFieldCounters('Ice', own, foe)) : null) },

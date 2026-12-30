@@ -46,7 +46,7 @@ export const STEPS = {
   },
   drawTheirs: { drawOfSide: 'string', upToHand: 'number' },
   endBattle: {},
-  equipHere: {},
+  equipHere: { host: 'boolean' },
   equipSelf: { fromZones: 'array', union: 'boolean', optional: 'boolean' },
   equipTo: { max1: 'boolean' },
   excavateTop: { filter: 'object', rest: 'string', to: 'string', takeAll: 'boolean', chooseN: 'boolean' },
@@ -65,6 +65,7 @@ export const STEPS = {
     damage: 'number', withSelf: 'boolean', gainPerMaterial: 'number', counted: 'boolean', reviveGain: 'object', atkDamage: 'boolean', whileSelf: 'boolean', amount: 'number',
   },
   level: {
+    killed: 'boolean',
     set: 'number', levelOfLast: 'boolean', of: 'object', ofWords: 'string', by: 'number', perPicked: 'boolean',
     untilEndPhase: 'boolean', choose: 'number', perMoved: 'boolean', until: 'string', combine: 'string',
   },
@@ -184,7 +185,7 @@ const PICK = {
   notNameOfBattled: 'boolean', nameOfLast: 'boolean', atkOfPlants: 'boolean', levelLastPlusSelf: 'boolean',
   countLast: 'object', belowSelfNow: 'boolean', nonTunersUsed: 'boolean', defMaxOfSelf: 'boolean',
   nameHasLast: 'boolean', levelOfBattled: 'boolean', countAt: 'object', atkBelowBattled: 'boolean',
-  nextMessage: 'boolean', atkTotal: 'number', usedForBattled: 'boolean', equippedMonsters: 'boolean', sameAtk: 'boolean', differentRaces: 'boolean', sameRace: 'boolean',
+  nextMessage: 'boolean', atkTotal: 'number', amongLast: 'boolean', exactTotalLevel: 'number', usedForBattled: 'boolean', equippedMonsters: 'boolean', sameAtk: 'boolean', differentRaces: 'boolean', sameRace: 'boolean',
   levelOfLast: 'boolean', belowLast: 'boolean', defUpToLastAtk: 'boolean', countersOfLast: 'boolean', notLevelOfLast: 'boolean', levelOfMine: 'number', namedInLast: 'string', defPerMoved: 'number', notBattling: 'boolean',
 };
 const FILTER = {

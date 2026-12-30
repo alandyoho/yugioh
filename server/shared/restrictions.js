@@ -234,6 +234,8 @@ const WORDINGS = [
   ['noAnyMaterial', /^(?:This card )?(?:Cannot|cannot|can't) be used as (?:a )?Fusion, Synchro, or Xyz Material(?: for a Summon)?$/i, () => true],
   // Vampire Duke, Garbage Lord: "..., except for the Xyz Summon of a DARK monster" ({ attribute }).
   // Heroic Challenger - Double Lance: "... of a Warrior-Type monster"; Constellar Siat: "... of a "Constellar" monster".
+  // Coach Captain Bearman.
+  ['noXyzMaterial', /^This card cannot be used as an Xyz Material for an Xyz Summon, except for the Xyz Summon of a (FIRE) (Warrior)-Type monster$/i, (m) => ({ attribute: m[1], race: m[2] })],
   ['noXyzMaterial', /^(?:This card )?(?:Cannot|cannot|can't) be used as (?:an )?Xyz Material(?: for an Xyz Summon)?(?:, except for the Xyz Summon of (?:a|an) (?:(DARK|LIGHT|EARTH|WATER|FIRE|WIND) monster|([A-Za-z]+)(?:-Type)? monster|"([^"]+)" monster))?$/i, (m) => (m[1] ? { attribute: m[1] } : m[2] ? { race: m[2] } : m[3] ? { archetype: m[3] } : true)],
   // Arcana Force 0 - The Fool: only a card effect changes it to Defense Position.
   ['noDefenseChange', /^This card cannot be changed to Defense Position(?:, except (?:with|by) a card effect)?$/i],
@@ -1032,6 +1034,7 @@ export function isUnaffected(monster, { by, own, other }) {
     const shields = (b) => ((b && b.st) || []).map(cardIn).some((c) => faceUp(c) && !c.negated && c.name === 'Dust Barrier' && c.user && by.user && c.user !== by.user);
     if (shields(own) || shields(other)) return true;
   }
+  if (kind === 'spell' && [own, other].some((b) => ((b && b.st) || []).map(cardIn).some((c) => faceUp(c) && !c.negated && c.name === 'Metallizing Parasite - Lunatite' && c.equippedTo && sameCopy(c.equippedTo, monster) && c.user && by.user && c.user !== by.user))) return true;
   if (kind === 'spell' && monster.name === 'Gladiator Beast Alexander' && monster.specialSummoned && !monster.negated) return true;
   // Star Eater, Dododo Bot: while they attack (card.attackProof, lockdown.js), by any other card.
   if (monster.attackProof && !monster.negated && !sameCopy(by, monster)) return true;
@@ -1259,6 +1262,7 @@ export function materialBlock(card, kind, summoning) {
   if (kind === 'xyz') {
     const no = r.noXyzMaterial;
     if (!no) return null;
+    if (no.attribute && no.race) return summoning && summoning.attribute === no.attribute && summoning.race === no.race ? null : `${card.name} can only be an Xyz Material for a ${no.attribute} ${no.race} monster.`;
     if (no.attribute) return summoning && summoning.attribute === no.attribute ? null : `${card.name} can only be an Xyz Material for a ${no.attribute} monster.`;
     if (no !== true) return only(no);
     return `${card.name} can't be used as an Xyz Material.`;

@@ -1877,6 +1877,9 @@ export function ownNeedsProblem(effect, mine, card, duel, theirs = null) {
   if (n.notHolding && card && [mine, theirs].some((b) => ((b && b.m1) || []).map(cardIn).some((c) => exists(c) && c.heldBy && sameCopy(c.heldBy, card)))) return `${card.name} is already targeting a monster with its effect.`;
   // Splendid Rose: only once it has attacked this turn; the Fortune Ladies: up to Level 12.
   // Ape Fighter: only if it did not attack this turn. The B.E.S. ships: with a counter left, or with none.
+  // D - Formation; Vylon Sphere, while it's an Equip Card.
+  if (n.counters && (Number(card && card.counters) || 0) < n.counters) return `${card ? card.name : 'This card'} needs ${n.counters} or more counters.`;
+  if (n.equipped && !(card && card.equippedTo)) return `${card ? card.name : 'This card'} must be equipped to a monster.`;
   if (n.attackedNow === false && card && duel && card.attackedTurn === duel.turn) return `${card.name} attacked this turn.`;
   if (n.holdsCounter != null && !!Number(card && card.counters) !== n.holdsCounter) return `${card ? card.name : 'This card'} must have ${n.holdsCounter ? 'a counter' : 'no counters'} on it.`;
   if (n.attackedNow && !(card && duel && card.attackedTurn === duel.turn)) return `${card ? card.name : 'This card'} must have attacked this turn to use this effect.`;
@@ -5095,6 +5098,8 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   if (step && step.do === 'lp' && step.highestOfLast) step = { ...step, highestOfLast: undefined, amount: step.highestOfLast * Math.max(0, ...lastPicks.map((p) => Number(p && p.card && p.card.atk) || 0)) };
   if (step && step.pick && step.pick.filter && step.pick.filter.bannedBySelf === true) { const own = self && (self.card || self); step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, bannedBySelf: (own && copyKey(own)) || '(none)' } } }; }
   // Sword Hunter: the monsters this card destroyed by battle this turn (card.killedBy, top-rules.js).
+  // Evigishki Gustkraken: "1 of them", the cards chosen before.
+  if (step && step.pick && step.pick.amongLast) { const { amongLast, ...p } = step.pick; step = { ...step, pick: { ...p, filter: { ...p.filter, uidsIn: lastPicks.map((o) => o.card).filter(Boolean) } } }; }
   // Tuner Capture: the materials of the monster it reacts to.
   if (step && step.pick && step.pick.usedForBattled) {
     const at = self && self.battled, made = at && cardIn((((at.side === 'mine' ? mine : theirs) || {}).m1 || [])[at.index]);
@@ -5303,7 +5308,9 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   // Fabled Raven: a Level for each card the step before moved.
   if (step && step.do === 'level' && step.perMoved) step = { ...step, perMoved: undefined, movedBefore: Number(lastMoved) || 0, by: (step.by || 0) * (Number(lastMoved) || 0) };
   if (step && step.do === 'level' && step.levelOfLast) {
-    const before = lastPicks[0] && lastPicks[0].card;
+    // Greed Quasar: the monster it destroyed by battle (step.killed).
+    const at = step.killed && self && self.battled, row = at && (at.side === 'theirs' ? theirs : mine);
+    const before = at ? at.card || (row && ((row.graveyard || []).find((x) => x && sameCopy(x, at)) || cardIn((row.m1 || [])[at.index]))) : lastPicks[0] && lastPicks[0].card;
     const own = self && (self.card || self);
     // Give and Take: "increase the Level of 1 monster you control by the Level of the Special Summoned monster".
     if (step.by) step = { ...step, levelOfLast: undefined, by: step.by * (Number(before && before.level) || 0) };
