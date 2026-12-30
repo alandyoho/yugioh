@@ -20,6 +20,11 @@ export default class BattleDialog extends Component {
         if (this.props.attacker && !prev.attacker) {
             // No monsters to attack: go straight to a direct attack.
             this.setState({ targetIndex: null, direct: this.targets().length === 0 })
+            this.openField = this.targets().length === 0
+        } else if (this.props.attacker && this.openField && this.targets().length > 0) {
+            // They got a monster while this was open: choose what to attack.
+            this.openField = false
+            this.setState({ targetIndex: null, direct: false })
         }
     }
     targets() {

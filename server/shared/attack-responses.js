@@ -111,6 +111,15 @@ export function promptedAlready(card) {
     && !effects.some((e) => !e.trigger && (e.from || []).includes('monsters') && (e.whenText || QUICK.test(e.text || '')));
 }
 
+// Gorz, Tragoedia, Bujingi Pavo, Junk Defender: a monster in the hand whose effects there are all
+// ones the app asks about when they happen (you took damage, a monster was destroyed, the attack was
+// declared). In this list it could be used at the wrong time: Gorz before the damage, with no Token.
+const ASKED_FROM_HAND = [...ASKED, 'tookDamage', 'otherDestroyed'];
+export function askedFromHand(card) {
+  const effects = (parseActions(card).effects || []).filter((e) => (e.from || []).includes('hand'));
+  return effects.length > 0 && effects.every((e) => ASKED_FROM_HAND.includes(e.trigger));
+}
+
 // The defender's options. Each: { key, card, from, index, entry (automated) or null, note }.
 // from is st | hand | graveyard | banishedZone | m1; index is the slot or list position.
 export function findResponses({ board, duel, pending }) {
@@ -135,7 +144,7 @@ export function findResponses({ board, duel, pending }) {
     add(card, 'st', i, BATTLE.test(card.desc || '') ? 'Set card' : 'Set card (no attack wording)');
   }
   (board.hand || []).forEach((card, i) => {
-    if (RESPONSES[card.name]?.from === 'hand' || (isMonster(card) && FROM_HAND.test(card.desc || '') && BATTLE.test(card.desc || ''))) add(card, 'hand', i, 'In your hand');
+    if (RESPONSES[card.name]?.from === 'hand' || (isMonster(card) && FROM_HAND.test(card.desc || '') && BATTLE.test(card.desc || '') && !askedFromHand(card))) add(card, 'hand', i, 'In your hand');
   });
   (board.graveyard || []).forEach((card, i) => {
     if (RESPONSES[card.name]?.from === 'graveyard' || (FROM_GRAVE.test(card.desc || '') && BATTLE.test(card.desc || ''))) add(card, 'graveyard', i, 'In your graveyard');

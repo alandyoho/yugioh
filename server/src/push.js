@@ -193,7 +193,11 @@ export function responseNotification(previous, next, { botName } = {}) {
 
   // One declaration tells the defender once, also when an effect changes the attack's target.
   const attack = duel.pendingAttack;
-  if (attack && attack.status === 'declared' && !was.pendingAttack) {
+  if (attack && attack.status === 'replay' && !(was.pendingAttack && was.pendingAttack.status === 'replay')) {
+    const defender = attack.by === next.host ? next.opponent : next.host;
+    return say(defender, 'Choose what to attack', `${defender} has a monster now, so ${attack.attackerName || 'your monster'} needs a new target.`);
+  }
+  if (attack && attack.status === 'declared' && (!was.pendingAttack || was.pendingAttack.status === 'replay')) {
     const board = next[attack.by === next.host ? 'guestBoard' : 'hostBoard'] || {};
     const target = attack.targetIndex == null ? null : inSlot((board.m1 || [])[attack.targetIndex]);
     const aim = attack.targetIndex == null ? 'you directly' : `your ${!target || target.set ? 'face-down monster' : target.name || attack.targetName || 'monster'}`;

@@ -23,6 +23,7 @@ import { vacant, blockable, zoneWords, neighbours } from "../server/shared/block
 import { mustAttack } from "../server/shared/forced-attacks.js"
 import { chainMin, chainProblem, atLink } from "../server/shared/chain-links.js"
 import { HAND_SHOWN } from "../server/shared/top-rules.js"
+import { replayNeeded, replayWrite, chosenAgain } from "../server/shared/attack-replay"
 import { lockedOut } from "../server/shared/lockdown"
 import { attackCosts, attackCostProblem, attackCostWords, attackCostTotal, lastingExtraNormal, fewerTributes, setsFaceUp } from "../server/shared/lasting-rules"
 import { contactFusion, contactMaterials } from "../server/shared/extra-summon"
@@ -3119,7 +3120,10 @@ class DraggableDuelingRoomPage extends Component {
         const { battle, thisBoard, thatBoard, duel } = this.state
         if (!battle) return []
         const target = targetIndex == null ? null : this.statCard(thatBoard, targetIndex)
-        return attackProblems({ attacker: this.statCard(thisBoard, battle.attackerIndex), attackerIndex: battle.attackerIndex, target, mine: this.state[thisBoard], theirs: this.state[thatBoard], turn: duel && duel.turn, duel })
+        // Choosing again after a replay: this attack is in duel.attacks already.
+        const attacks = [...((duel && duel.attacks) || [])]
+        if (battle.replay && attacks.includes(battle.attackerIndex)) attacks.splice(attacks.lastIndexOf(battle.attackerIndex), 1)
+        return attackProblems({ attacker: this.statCard(thisBoard, battle.attackerIndex), attackerIndex: battle.attackerIndex, target, mine: this.state[thisBoard], theirs: this.state[thatBoard], turn: duel && duel.turn, duel: duel && { ...duel, attacks } })
     }
     // A question with a few answers: resolves to the chosen index, or null for Cancel.
     // Whether one of the duel's own pop-ups is on screen (a Modal). On iOS an alert opened while a
@@ -3129,7 +3133,7 @@ class DraggableDuelingRoomPage extends Component {
         const me = this.props.user.username
         const d = (s.duel && !s.duel.result && s.duel) || {}
         return !!((d.pendingActivation && d.pendingActivation.by !== me) || (d.pendingSummon && d.pendingSummon.by !== me)
-            || (!exceptAttack && d.pendingAttack && (d.pendingAttack.by !== me || d.pendingAttack.status === "damageStep"))
+            || (!exceptAttack && d.pendingAttack && ((d.pendingAttack.by !== me && d.pendingAttack.status !== "replay") || d.pendingAttack.status === "damageStep"))
             || s.reveal || s.actionPick || s.namePick || s.equipPick || s.boostPick || s.examinePopupVisible || s.mainDeckPopupVisible || s.graveyardPopupVisible
             || s.banishedZonePopupVisible || s.extraDeckPopupVisible)
     }
@@ -3160,7 +3164,7 @@ class DraggableDuelingRoomPage extends Component {
         const d = this.state.duel
         const me = this.props.user.username
         if (!d || d.result) return false
-        return !!((d.pendingSummon && d.pendingSummon.by !== me) || (d.pendingActivation && d.pendingActivation.by !== me) || (d.pendingAttack && d.pendingAttack.by !== me))
+        return !!((d.pendingSummon && d.pendingSummon.by !== me) || (d.pendingActivation && d.pendingActivation.by !== me) || (d.pendingAttack && d.pendingAttack.by !== me && d.pendingAttack.status !== "replay"))
     }
     // "Show the response window" (the turn box): opens it again, in case iOS lost it.
     reopenResponse = () => {
@@ -3283,6 +3287,16 @@ class DraggableDuelingRoomPage extends Component {
         const { battle, thisBoard, thatBoard, duel } = this.state
         if (!battle) return
         this.setState({ battle: null })
+        // They may have started deciding on an effect while this was open (Gorz, after the last attack).
+        if (this.waitingOnOpponent()) return
+        // The attack goes on after a replay (server/shared/attack-replay.js): nothing is paid again.
+        if (battle.replay) {
+            const now = duel && duel.pendingAttack
+            if (!now || now.by !== this.props.user.username || now.status !== "replay") return
+            const card = targetIndex == null ? null : this.state[thatBoard].m1[targetIndex]
+            if (targetIndex != null && !(card && card.exists)) return
+            return this.updateDuel(chosenAgain(now, card ? { index: targetIndex, card } : null)).catch(error => Alert.alert("Couldn't attack", error.message))
+        }
         const me = this.props.user.username
         const attacker = this.statCard(thisBoard, battle.attackerIndex)
         const target = targetIndex == null ? null : this.state[thatBoard].m1[targetIndex]
@@ -3458,10 +3472,13 @@ class DraggableDuelingRoomPage extends Component {
         const me = this.props.user.username
         const { pending, attackerBoard, defenderBoard, attacker, target } = this.pendingAttackCards()
         if (!pending || this.state.answeringAttack) return
+        if (kind === "again") return this.waitingOnOpponent() ? null : this.setState({ battle: { attackerIndex: pending.attackerIndex, replay: true } })
         const done = (eventKind) => ({ "duel.pendingAttack": null, "duel.event": { by: me, kind: eventKind } })
+        // You have a monster now that you didn't when they attacked directly: they choose again.
+        const replay = pending.by !== me && (kind === "noResponse" || kind === "continue") && !!attacker && canAttack(attacker) && replayNeeded(pending, this.state[defenderBoard])
         // The defender's monster's effects that must be used before damage (Yubel, Reflect Bounder):
         // carried out first, then the answer goes on with the board they leave.
-        if (pending.by !== me && !triedMust && !["respond", "cancel", "stopped", "manual"].includes(kind)) {
+        if (pending.by !== me && !triedMust && !replay && !["respond", "cancel", "stopped", "manual"].includes(kind)) {
             const must = damageStepOptions(this.roomNow(), "defender").find(o => o.trick.mandatory)
             if (must) {
                 await this.useBattleEffect(must, "defender")
@@ -3471,7 +3488,8 @@ class DraggableDuelingRoomPage extends Component {
             }
         }
         let fields
-        if (kind === "respond") fields = { "duel.pendingAttack.status": "responding", "duel.event": { by: me, kind: "responded" } }
+        if (replay) fields = replayWrite(me)
+        else if (kind === "respond") fields = { "duel.pendingAttack.status": "responding", "duel.event": { by: me, kind: "responded" } }
         else if (kind === "cancel") fields = done("cancelled")
         else if (kind === "stopped" || kind === "manual") fields = done(kind)
         else if (!attacker || !canAttack(attacker)) fields = done("attackerGone")
@@ -5480,7 +5498,7 @@ class DraggableDuelingRoomPage extends Component {
                         const { pending, attacker, target, defenderName } = this.pendingAttackCards()
                         if (!pending) return null
                         const mine = pending.by === this.props.user.username
-                        if (mine && pending.status === "damageStep") return <DamageStepDialog key={`r${this.state.responseKey || 0}`}
+                        if (mine && pending.status === "damageStep") return <DamageStepDialog key={`DamageStepDialog${this.state.responseKey || 0}`}
                             attacker={attacker || { name: pending.attackerName, atk: pending.attackerAtk }}
                             target={target}
                             defenderName={defenderName}
@@ -5490,7 +5508,7 @@ class DraggableDuelingRoomPage extends Component {
                             busy={this.state.answeringAttack}
                             onUse={this.useTrick}
                             onDamage={() => this.answerAttack("damage")} />
-                        return <AttackResponse key={`r${this.state.responseKey || 0}`}
+                        return <AttackResponse key={`AttackResponse${this.state.responseKey || 0}`}
                             pending={pending}
                             role={pending.by === this.props.user.username ? "attacker" : "defender"}
                             attacker={attacker || { name: pending.attackerName, atk: pending.attackerAtk }}
@@ -5506,7 +5524,7 @@ class DraggableDuelingRoomPage extends Component {
                         const pending = this.state.duel && !this.state.duel.result && this.state.duel.pendingActivation
                         if (!pending) return null
                         const mine = pending.by === this.props.user.username
-                        return <ActivationResponse key={`r${this.state.responseKey || 0}`}
+                        return <ActivationResponse key={`ActivationResponse${this.state.responseKey || 0}`}
                             pending={pending}
                             card={this.cardById(pending.id)}
                             role={mine ? "activator" : "responder"}
@@ -5524,7 +5542,7 @@ class DraggableDuelingRoomPage extends Component {
                         const me = this.props.user.username
                         const mine = pending.by === me
                         const other = pending.by === this.state.host ? this.state.opponent : this.state.host
-                        return <SummonResponse key={`r${this.state.responseKey || 0}`}
+                        return <SummonResponse key={`SummonResponse${this.state.responseKey || 0}`}
                             pending={pending}
                             role={mine ? "summoner" : "responder"}
                             summonerName={pending.by}
@@ -5569,7 +5587,7 @@ class DraggableDuelingRoomPage extends Component {
                         onCancel={() => this.setState({ boostPick: null })} />}
                     {boardsRetrieved && <BattleDialog
                         attacker={this.state.battle ? this.statCard(thisBoard, this.state.battle.attackerIndex) : null}
-                        alreadyAttacked={!!(this.state.battle && this.state.duel && (this.state.duel.attacks || []).filter(i => i === this.state.battle.attackerIndex).length >= attacksAllowed(this.state[this.state.thisBoard].m1[this.state.battle.attackerIndex], { turn: this.state.duel.turn }))}
+                        alreadyAttacked={!!(this.state.battle && !this.state.battle.replay && this.state.duel && (this.state.duel.attacks || []).filter(i => i === this.state.battle.attackerIndex).length >= attacksAllowed(this.state[this.state.thisBoard].m1[this.state.battle.attackerIndex], { turn: this.state.duel.turn }))}
                         opponentBoard={this.state.battle ? this.withStats(thatBoard) : this.state[thatBoard]}
                         opponentName={(this.state.opponentData && this.state.opponentData.username) || "Your opponent"}
                         problemsFor={this.attackProblemsFor}

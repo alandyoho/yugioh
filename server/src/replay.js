@@ -18,10 +18,10 @@ const BOARDS = ['hostBoard', 'guestBoard'];
 import { snapshotBoard } from '../shared/board-snapshot.js';
 export { snapshotBoard };
 
-// The frame for a room write that added log lines, or null when it added none.
-export function frameFor(previous, next) {
+// The log lines a room write added.
+export function addedLines(previous, next) {
   const duel = next && next.duel;
-  if (!duel || !Array.isArray(duel.log)) return null;
+  if (!duel || !Array.isArray(duel.log)) return [];
   const before = (previous && previous.duel && Array.isArray(previous.duel.log)) ? previous.duel.log : [];
   const sameDuel = previous && previous.duel && previous.duel.startedAt === duel.startedAt;
   // The log keeps its last entries only, so find where the old one ends in the new one.
@@ -31,7 +31,14 @@ export function frameFor(previous, next) {
     const k = duel.log.findLastIndex((e) => e.at === last.at && e.text === last.text);
     added = k === -1 ? duel.log : duel.log.slice(k + 1);
   }
+  return added;
+}
+
+// The frame for a room write that added log lines, or null when it added none.
+export function frameFor(previous, next) {
+  const added = addedLines(previous, next);
   if (!added.length) return null;
+  const { duel } = next;
   return {
     at: added[added.length - 1].at,
     turn: duel.turn,
