@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import http2 from 'node:http2';
 import crypto from 'node:crypto';
+import { findResponses } from '../shared/attack-responses.js';
 
 const TOKEN_MS = 50 * 60_000; // Apple accepts a signed token for up to an hour.
 
@@ -69,9 +70,9 @@ export function createApnsSender(configFile, { log = console, connect = http2.co
 
   // Sends one notification to one device. Answers { ok } or { ok: false, status, reason, gone },
   // where gone means Apple says the token is no longer valid and should be forgotten.
-  const sendOne = (loaded, token, { title, body, data }) => new Promise((resolve) => {
+  const sendOne = (loaded, token, { title, body, data, collapse }) => new Promise((resolve) => {
     const host = loaded.config.production ? 'api.push.apple.com' : 'api.sandbox.push.apple.com';
-    const payload = JSON.stringify({ aps: { alert: { title, body }, sound: 'default' }, ...(data || {}) });
+    const payload = JSON.stringify({ aps: { alert: { title, body }, sound: 'default', ...(collapse ? { 'thread-id': collapse } : {}) }, ...(data || {}) });
     let req;
     try {
       req = clientFor(host).request({
@@ -81,6 +82,8 @@ export function createApnsSender(configFile, { log = console, connect = http2.co
         'apns-topic': loaded.config.bundleId,
         'apns-push-type': 'alert',
         'apns-priority': '10',
+        // A newer notification about the same duel replaces the older one (Apple allows 64 bytes).
+        ...(collapse ? { 'apns-collapse-id': collapse } : {}),
         'content-type': 'application/json',
       });
     } catch (err) {
@@ -142,8 +145,62 @@ export function turnNotification(previous, next, { botName } = {}) {
       title: "It's your turn",
       body: `Turn ${duel.turn || ''}: your duel with ${rival} is waiting for you.`.replace('Turn : ', ''),
       data: { type: 'yourTurn', room: next.host, rival },
+      collapse: duelThread(next),
     },
   };
+}
+
+const duelThread = (room) => `duel-${crypto.createHash('sha256').update(String(room.host)).digest('hex').slice(0, 32)}`;
+const inSlot = (slot) => (slot && slot.card ? slot.card : slot) || null;
+const HOW = { normal: 'Normal Summoned', special: 'Special Summoned', flip: 'Flip Summoned' };
+const listed = (names) => (names.length < 2 ? names[0] || 'a monster' : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+
+// "Do you have a response?": when the duel starts waiting for a player's answer: to a Summon, a
+// card or effect (also in the middle of a Chain), an attack, or a choice an effect gives them.
+// The server only opens those windows for a player who could answer (or asked to be asked every
+// time), and this goes to that player alone. It never names their own cards: it shows on a lock
+// screen. data.type is 'yourTurn' so that every version of the app opens the duel when it's tapped.
+export function responseNotification(previous, next, { botName } = {}) {
+  const was = previous && previous.duel;
+  const duel = next && next.duel;
+  if (!was || !duel || duel.result || was.startedAt !== duel.startedAt || !next.host || !next.opponent) return null;
+  const say = (from, title, body) => {
+    const to = from === next.host ? next.opponent : next.host;
+    if ((from !== next.host && from !== next.opponent) || to === botName) return null;
+    return { to, message: { title, body, data: { type: 'yourTurn', room: next.host, rival: from }, collapse: duelThread(next) } };
+  };
+  const ASK = 'Do you have a response?';
+  const fresh = (key) => duel[key] && !(was[key] && was[key].at === duel[key].at);
+
+  const choice = duel.pendingChoice;
+  if (fresh('pendingChoice') && choice.chooser && choice.chooser !== choice.by) return say(choice.by, 'You have a choice to make', `${choice.by} used ${choice.name || 'a card'}. You have about a minute to answer before it's picked for you.`);
+
+  // passed: they already answered, and the Chain is resolving.
+  const link = duel.pendingActivation;
+  if (fresh('pendingActivation') && !link.passed) {
+    const chained = Array.isArray(link.chain) && link.chain.length > 0;
+    const verb = chained ? 'chained' : link.kind === 'monster' ? 'activated the effect of' : 'activated';
+    return say(link.by, ASK, `${link.by} ${verb} ${link.name || 'a card'}.`);
+  }
+
+  const summon = duel.pendingSummon;
+  if (fresh('pendingSummon') && (summon.summons || []).length) {
+    const [first] = summon.summons;
+    const how = summon.summons.every((s) => s.how === first.how) ? HOW[first.how] || 'Summoned' : 'Summoned';
+    const atk = summon.summons.length === 1 && Number(first.atk) ? ` (${first.atk} ATK)` : '';
+    return say(summon.by, ASK, `${summon.by} ${how} ${listed(summon.summons.map((s) => s.name || 'a Token'))}${atk}.`);
+  }
+
+  // One declaration tells the defender once, also when an effect changes the attack's target.
+  const attack = duel.pendingAttack;
+  if (attack && attack.status === 'declared' && !was.pendingAttack) {
+    const board = next[attack.by === next.host ? 'guestBoard' : 'hostBoard'] || {};
+    const target = attack.targetIndex == null ? null : inSlot((board.m1 || [])[attack.targetIndex]);
+    const aim = attack.targetIndex == null ? 'you directly' : `your ${!target || target.set ? 'face-down monster' : target.name || attack.targetName || 'monster'}`;
+    const could = findResponses({ board, duel, pending: attack }).length > 0;
+    return say(attack.by, could ? ASK : "You're under attack", `${attack.by}'s ${attack.attackerName || 'monster'} is attacking ${aim}.`);
+  }
+  return null;
 }
 
 export function deckGiftNotification(from, deck) {
