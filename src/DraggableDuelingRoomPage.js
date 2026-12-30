@@ -2042,8 +2042,8 @@ class DraggableDuelingRoomPage extends Component {
                 done.push(`${here.name} is destroyed (it was targeted)`)
             }
             // A Normal Spell or Trap goes to the graveyard once it resolves.
-            // Kunai with Chain and the like stay on the field, equipped (step equipSelf).
-            const stays = effect.steps.some(s => s.do === "equipSelf") && [mine.st[self.index]].some(z => { const c = z && z.card ? z.card : z; return c && c.exists && c.equippedTo })
+            // Kunai with Chain and the like stay on the field while equipped, through their later effects too.
+            const stays = !!self && [mine.st[self.index]].some(z => { const c = z && z.card ? z.card : z; return c && c.exists && c.equippedTo })
             if (self && self.zone === "spelltraps" && leavesAfterUse(card) && !stays) {
                 const st = [...mine.st]
                 const here = st[self.index]
