@@ -200,6 +200,8 @@ const WORDINGS = [
   ['onlySummonedBy', /^Must first be Special Summoned with "([^"]+)" and cannot be Special Summoned by other ways except by its own effect$/i, (m) => ({ method: 'via', name: m[1], own: true })],
   ['onlySummonedBy', /^(?:This card )?cannot be Special Summoned,? except with its own effect or with "([^"]+)"$/i, (m) => ({ method: 'via', name: m[1], own: true })],
   ['cannotSpecialSummonFrom', /^(?:This card )?cannot be Special Summoned from the (Deck|Graveyard|GY)$/i, (m) => [/deck/i.test(m[1]) ? 'deck' : 'graveyard']],
+  // Felgrand Dragon.
+  ['cannotSpecialSummonFrom', /^Cannot be Special Summoned except from the (?:Graveyard|GY), and only if it was sent there from the field$/i, () => ['hand', 'deck', 'banished', 'graveUnlessField']],
   // The Big Saturn.
   ['cannotSpecialSummonFrom', /^(?:This card )?cannot be Special Summoned from the hand or (?:the )?Deck$/i, () => ['hand', 'deck']],
   // Darklord Asmodeus: "Cannot be Special Summoned from the Deck or Graveyard."
@@ -988,7 +990,8 @@ export function summonProblems(card, { how, from, boards = [], duel, username, o
       const offPath = ['fusion', 'synchro', 'xyz'].includes(only.method) && (from === 'hand' || from === 'deck');
       if (revived || offPath) problems.push(`${card.name} can only be Special Summoned ${way}, not from the ${{ graveyard: 'graveyard', banished: 'banished cards', hand: 'hand', deck: 'Deck' }[from]}.`);
     }
-    if ((r.cannotSpecialSummonFrom || []).includes(from)) problems.push(`${card.name} can't be Special Summoned from the ${{ deck: 'Deck', hand: 'hand' }[from] || 'Graveyard'}.`);
+    if ((r.cannotSpecialSummonFrom || []).includes(from)) problems.push(`${card.name} can't be Special Summoned from the ${{ deck: 'Deck', hand: 'hand', banished: 'banished cards' }[from] || 'Graveyard'}.`);
+    if ((r.cannotSpecialSummonFrom || []).includes('graveUnlessField') && from === 'graveyard' && !(card.left && card.left.from === 'field')) problems.push(`${card.name} can only be Special Summoned from the Graveyard if it was sent there from the field.`);
     const stopper = [[boards[0], boards[1]], [boards[1], boards[0]]].flatMap(([b, o]) => (b ? fieldCards(b, o, 'neitherPlayerSpecialSummons') : []))[0];
     if (stopper) problems.push(`${stopper.name} stops both players Special Summoning.`);
     const ruler = faceUpCardsOf(boards[1]).find((c) => restrictionsOf(c).opponentNoSpecialSummon);

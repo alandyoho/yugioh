@@ -61,6 +61,14 @@ export const nextSpiritMessage = (board) => SPIRIT_MESSAGES.find((n) => !((board
 const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'Left Arm of the Forbidden One', 'Right Leg of the Forbidden One', 'Left Leg of the Forbidden One'];
 // The sentences each of these cards' rules stand for.
 const COVERS = {
+  'Combo Fighter': [/^If a Chain \(of 2 or more Links\) occurred in your Main Phase 1/i], 'Combo Master': [/^If a Chain \(of 2 or more Links\) occurred in your Main Phase 1/i],
+  Supervise: [/^Equip only to a Gemini monster/i, /^It becomes an Effect Monster, and gains its effects/i],
+  'Earthbound Linewalker': [/^"Earthbound Immortal" monsters cannot be destroyed by their own effects/i],
+  Kunoichi: [/^When control of this face-up card changes/i], 'Vengeful Servant': [/^When control of the equipped monster changes/i],
+  // The duel screen's activation check.
+  'Night Wing Sorceress': [/^You can activate "Assault Mode Activate" the turn it is Set/i],
+  // The End Phase rule (rules.js).
+  'Instant Neo Space': [/^Equip only to a Fusion Monster that lists/i, /^It does not have to activate its effect during the End Phase/i],
   'Dark Snake Syndrome': [/^During each of your Standby Phases: Inflict damage to both players/i, /^This damage begins at 200/i],
   Apocatequil: [/^While this card is face-up on the field, it is Level 5 if you control a face-up Tuner monster/i],
   // A second attack while the opponent still controls a monster (attacksAllowed).
@@ -514,7 +522,9 @@ export function applyTopRules(previous, next, writer) {
   // Mermaid Knight, The Six Samurai - Nisashi (attacksAllowed): twice while their condition holds.
   for (const x of BOARDS.flatMap((b) => fieldOf(out, b))) {
     if (x.row !== 'm1') continue;
-    const twice = simpleTwice(x.c, out[x.board], out[other(x.board)]);
+    // Combo Fighter, Combo Master: a Chain of 2 or more links in its player's Main Phase 1 this turn.
+    const combo = ['Combo Fighter', 'Combo Master'].includes(x.c.name) && up(x.c) && duel.turnPlayer === userOf(out, x.board) && !!duel.longChain && duel.longChain.main1 === turn;
+    const twice = combo || simpleTwice(x.c, out[x.board], out[other(x.board)]);
     if (twice !== !!x.c.twiceNow) out = setSlot(out, x.board, 'm1', x.index, { ...x.c, twiceNow: twice || null });
   }
   // Paradox Fusion: the monster banished for it returns during its player's 2nd End Phase (later.js).
@@ -529,7 +539,8 @@ export function applyTopRules(previous, next, writer) {
   const raptinus = BOARDS.flatMap((b) => fieldOf(out, b)).some((x) => x.row === 'm1' && up(x.c) && !x.c.negated && x.c.name === 'Superalloy Beast Raptinus');
   for (const x of BOARDS.flatMap((b) => fieldOf(out, b))) {
     if (x.row !== 'm1' || !/Gemini/.test(x.c.type || '')) continue;
-    const by = raptinus && !x.c.set;
+    // Supervise: the Gemini monster it's equipped to.
+    const by = !x.c.set && (raptinus || upNamed(out, 'Supervise').some((e) => e.c.equippedTo && sameCopy(e.c.equippedTo, x.c)));
     if (by !== !!x.c.geminiBy) out = setSlot(out, x.board, 'm1', x.index, { ...x.c, geminiBy: by || null });
   }
   if (battle) out = simpleAfterBattle(previous, out, battle, say);
@@ -725,6 +736,42 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
   const all = (r) => BOARDS.flatMap((b) => fieldOf(r, b));
   const equipsOn = (x) => all(out).filter((e) => e.row === 'st' && !e.c.set && e.c.equippedTo && sameCopy(e.c.equippedTo, x.c) && (e.c.equippedTo.board == null || e.c.equippedTo.board === x.board) && (e.c.equippedTo.index == null || e.c.equippedTo.index === x.index));
   const wearer = (e) => e.c.equippedTo && all(out).find((x) => x.row === 'm1' && equipsOn(x).some((y) => y.board === e.board && y.index === e.index));
+  // Trifortressops, Summoned by its own effect: 500 DEF less each Standby Phase.
+  if (starts) for (const x of all(out)) if (x.row === 'm1' && up(x.c) && x.c.fadesDef) { out = setSlot(out, x.board, 'm1', x.index, { ...x.c, gained: { ...(x.c.gained || {}), atk: Number((x.c.gained || {}).atk) || 0, def: (Number((x.c.gained || {}).def) || 0) - 500 } }); say(`${x.c.name} lost 500 DEF.`); }
+  // Kunoichi, Vengeful Servant: control of a face-up monster changed.
+  for (const x of all(out)) {
+    if (x.row !== 'm1' || x.c.set || fieldOf(previous, x.board).some((y) => y.row === 'm1' && sameCopy(y.c, x.c)) || !fieldOf(previous, other(x.board)).some((y) => y.row === 'm1' && !y.c.set && sameCopy(y.c, x.c))) continue;
+    const hand = (out[x.board].hand || []).filter(Boolean);
+    if (x.c.name === 'Kunoichi' && !x.c.negated && hand.length) {
+      const gone = hand[Math.floor(Math.random() * hand.length)], home = ownerBoard(out, gone, x.board);
+      out = { ...out, [x.board]: { ...out[x.board], hand: hand.filter((c) => c !== gone) } };
+      out = { ...out, [home]: { ...out[home], graveyard: [...(out[home].graveyard || []), gone] } };
+      say(`Kunoichi: ${userOf(out, x.board)} discarded ${gone.name}.`);
+    }
+    for (const e of all(out)) {
+      const n = Math.max(0, Number(x.c.originalAtk ?? x.c.atk) || 0);
+      if (e.row !== 'st' || !up(e.c) || e.c.name !== 'Vengeful Servant' || !e.c.equippedTo || !sameCopy(e.c.equippedTo, x.c) || !n) continue;
+      out = damage(out, x.board, n);
+      say(`Vengeful Servant: ${userOf(out, x.board)} takes ${n} damage.`);
+    }
+  }
+  // Bujin Mikazuchi: a "Bujin" monster went from the hand to the graveyard while it was face-up (card.bujinTurn). The Agent
+  // of Wisdom - Mercury: no cards in hand as the opponent's End Phase ended (card.emptyHandTurn).
+  for (const x of all(out)) {
+    if (x.row !== 'm1' || !['Bujin Mikazuchi', 'The Agent of Wisdom - Mercury'].includes(x.c.name)) continue;
+    const was0 = previous[x.board] || {}, stood = fieldOf(previous, x.board).some((y) => y.row === 'm1' && !y.c.set && sameCopy(y.c, x.c));
+    if (x.c.name === 'The Agent of Wisdom - Mercury') {
+      if (was.turn === turn) continue;
+      const ready = stood && !x.c.set && was.turnPlayer && was.turnPlayer !== userOf(out, x.board) && !(was0.hand || []).filter(Boolean).length ? turn : null;
+      if (ready !== (x.c.emptyHandTurn || null)) out = setSlot(out, x.board, 'm1', x.index, { ...x.c, emptyHandTurn: ready });
+      continue;
+    }
+    const inPile = (b, pile, c) => ((b && b[pile]) || []).some((y) => y && sameCopy(y, c));
+    const bujin = (c) => c && String(c.name).includes('Bujin');
+    const now = stood && !x.c.set && !x.c.negated && (out[x.board].graveyard || []).some((c) => bujin(c) && isMonster(c) && inPile(was0, 'hand', c));
+    const mark = now ? turn : x.c.bujinTurn === turn ? turn : null;
+    if (mark !== (x.c.bujinTurn || null)) out = setSlot(out, x.board, 'm1', x.index, { ...x.c, bujinTurn: mark });
+  }
   // Spells and Traps each player activated this turn (Great Shogun Shien).
   for (const board of BOARDS) {
     const n = fieldOf(out, board).filter((x) => x.row === 'st' && !x.c.set && !isMonster(x.c) && !x.c.equipMonster && !x.c.unionEquip && !x.c.crystal).filter((x) => { const c = on(((previous[board] || {}).st || [])[x.index]); return !(c && sameCopy(c, x.c) && !c.set) && countId(fieldOf(previous, board).filter((y) => !y.c.set), x.c.id) < countId(fieldOf(out, board).filter((y) => !y.c.set), x.c.id); }).length;
@@ -879,7 +926,8 @@ function applyShared(previous, room, { starts, say }) {
     const goes = text.match(GOES_WITH);
     if (goes && anyUp(previous, goes[1]) && !anyUp(out, goes[1])) { out = toGrave(out, x, { destroyed: true }); say(`${x.c.name} was destroyed: "${goes[1]}" left the field.`); continue; }
     // The Earthbound Immortals and Malefics without a Field Spell, Zeradias without its card, Hidden Temples.
-    const why = NEEDS_FIELD_SPELL.test(text) && !BOARDS.some((b) => fieldOf(out, b).some((y) => !y.c.set && /Spell/.test(y.c.type || '') && y.c.race === 'Field')) ? 'there is no Field Spell on the field'
+    // (Earthbound Linewalker: "Earthbound Immortal" monsters aren't destroyed by their own effects.)
+    const why = NEEDS_FIELD_SPELL.test(text) && !(String(x.c.name).includes('Earthbound Immortal') && upNamed(out, 'Earthbound Linewalker').length) && !BOARDS.some((b) => fieldOf(out, b).some((y) => !y.c.set && /Spell/.test(y.c.type || '') && y.c.race === 'Field')) ? 'there is no Field Spell on the field'
       : text.match(NEEDS_FACE_UP) && !anyUp(out, text.match(NEEDS_FACE_UP)[1]) ? `there is no face-up "${text.match(NEEDS_FACE_UP)[1]}"`
       : text.match(NEEDS_CONTROL) && !fieldOf(out, x.board).some((y) => !y.c.set && matchesFilter(y.c, { names: [text.match(NEEDS_CONTROL)[1]] })) ? `its controller doesn't control "${text.match(NEEDS_CONTROL)[1]}"`
       : text.match(NEEDS_IN_GRAVE) && !(out[x.board].graveyard || []).some((c) => c && matchesFilter({ ...c, inGrave: true }, { kind: 'monster', race: text.match(NEEDS_IN_GRAVE)[1] })) ? `there is no ${text.match(NEEDS_IN_GRAVE)[1]} monster in its controller's graveyard`

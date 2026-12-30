@@ -127,6 +127,8 @@ export function shieldFor(card, x) {
     if (battle(x) && !saves(card, x.turn) && /synchro/i.test(`${card.frameType || ''} ${card.type || ''}`) && (card.materialsUsed || []).some((m) => m && m.name === 'Trust Guardian')) return { by: 'Trust Guardian', once: true, after: { atk: -400, def: -400 } };
     // Hardened Armed Dragon: Tributed for the Tribute Summon of this Level 7 or higher monster.
     if (effect(x) && Number(card.level) >= 7 && card.tributeSummoned && (card.tributes || []).some((t) => t && t.name === 'Hardened Armed Dragon')) return { by: 'Hardened Armed Dragon', once: false };
+    // Viser Des (by battle), Divine Grace - Northwemko (by effects): while a card it chose is on the field (card.wards).
+    if (!card.negated && (card.name === 'Viser Des' ? battle(x) : card.name === 'Divine Grace - Northwemko' && effect(x)) && [x.own, x.other].some((b) => ['m1', 'st'].some((r) => rowOf(b, r).some((c) => here(c) && c.wards && isIt(card, c.wards) && (card.name === 'Viser Des' || !c.set))))) return { by: null, once: false };
     // Number 66: while that card is face-up on the field.
     if (effect(x) && card.keyedBy != null && [x.own, x.other].some((b) => upOf(b).some((c) => isIt(c, card.keyedBy)))) return { by: 'Number 66: Master Key Beetle', once: false };
   }
