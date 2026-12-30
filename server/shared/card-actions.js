@@ -3925,6 +3925,7 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
     // Slifer: "if its ATK has been reduced to 0 as a result".
     if (pick.onlyZeroAtk && !(b.zone === 'monsters' && !here.set && currentStats({ hostBoard: mine, guestBoard: theirs }, b.side === 'mine' ? 'hostBoard' : 'guestBoard', b.index).atk === 0)) return [];
     if (b.zone === 'monsters' && !step.cost && isUnaffected(here, { by: source, own: board, other: b.side === 'mine' ? theirs : mine })) return [];
+    if (pick.filter && pick.filter.places && b.zone === 'monsters' && !pick.filter.places.includes(`${b.side}:${at}`)) return []; // Dark Diviner: only a stronger one
     return [{ key: `${pick.attacker ? 'attacker' : pick.battling ? 'battling' : 'battled'}:${b.zone}:${b.index}`, card: here, side: b.side, zone: b.zone, index: at }];
   }
   if (pick.equipped) {
@@ -5123,6 +5124,8 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   if (step && step.do === 'stats' && step.twiceTributed) { const c = self && cardIn(((mine && mine.m1) || [])[self.index]); step = { ...step, twiceTributed: undefined, set: { atk: 2 * Math.max(0, ...((c && c.tributes) || []).map((t) => Number(t.atk) || 0)) } }; }
   // Xyz Reborn: the monster just Summoned.
   if (step && step.do === 'attachThis') step = { ...step, to: lastPicks[0] && lastPicks[0].card ? lastPicks[0].card.id : null };
+  // Dark Diviner: "becomes equal to this face-up card's current ATK".
+  if (step && step.do === 'stats' && step.set && step.set.atk === 'selfNow') { const own = self && liveMonsters(mine, theirs).find((m) => sameCopy(m.card, self.card || self)); if (own) step = { ...step, set: { ...step.set, atk: own.atk } }; }
   // Staunch Defender: the monster chosen before, in a mark.
   if (step && step.do === 'mark' && step.set && Object.values(step.set).includes('self')) step = { ...step, set: Object.fromEntries(Object.entries(step.set).map(([k, v]) => [k, v === 'self' ? copyKey((self && (self.card || self)) || {}) : v])) };
   if (step && step.do === 'mark' && step.set && Object.values(step.set).includes('nameOfLast')) { const c = lastPicks[0] && lastPicks[0].card; step = { ...step, set: Object.fromEntries(Object.entries(step.set).map(([k, v]) => [k, v === 'nameOfLast' ? (c ? c.name : null) : v])) }; }

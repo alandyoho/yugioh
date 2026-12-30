@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { parseActions, candidates, withCount } from '../shared/card-actions.js';
+import { parseActions, candidates, withCount, applyStep } from '../shared/card-actions.js';
 import { attacksAllowed } from '../shared/restrictions.js';
 import { applyRoomRules } from '../src/rules.js';
 import { findTriggers } from '../shared/triggers.js';
@@ -46,4 +46,17 @@ test('Dimension Gate: prompts on a direct attack only', () => {
   const before = room(board({ m: [ally], s: [gate] }), board({ m: [foe] }), { turnPlayer: 'kaiba', phase: 'battle' });
   const asks = (target) => findTriggers(before, { ...before, duel: { ...before.duel, pendingAttack: { by: 'kaiba', status: 'declared', attackerId: foe.uid, attackerIndex: 1, attackerName: 'Foe', targetId: target, targetIndex: target == null ? null : 1 } } }, { me: 'yugi', board: 'hostBoard' }).filter((t) => t.card.name === 'Dimension Gate').length;
   assert.deepEqual([asks(null), asks(ally.uid)], [1, 0]);
+});
+test("Dark Diviner: a stronger attack target's ATK drops to this card's", () => {
+  const d = card('Dark Diviner', { atk: 2000 }), step = effectsOf(d).find((e) => e.trigger === 'attacks').steps[0];
+  const run = (atk) => { const mine = board({ m: [d] }), theirs = board({ m: [card('Foe', { atk, user: 'kaiba' })] }), self = { card: d, side: 'mine', zone: 'monsters', index: 1, battled: { side: 'theirs', zone: 'monsters', index: 1, id: theirs.m1[1].id, uid: theirs.m1[1].uid } };
+    const now = withCount(step, mine, [], 0, null, { theirs, self }), found = candidates({ mine, theirs, step: now, self });
+    return [found.length, now.set.atk]; };
+  assert.deepEqual([run(2600), run(1800)], [[1, 2000], [0, 2000]]);
+});
+test('Unleash Your Power!: Gemini Monsters become Effect Monsters, and are Set at the End Phase', () => {
+  const steps = effectsOf(card('Unleash Your Power!', { type: 'Spell Card' }))[0].steps, g = card('Gem'), before = room(board({ m: [g, card('Other')] }), board(), { phase: 'main2' });
+  before.duel.later = [laterEntry(before.duel, steps[1], { me: 'yugi', ids: [g.uid], source: 'Unleash Your Power!' })];
+  const out = applyRoomRules(before, { ...before, duel: { ...before.duel, phase: 'end' } });
+  assert.deepEqual([at(out, 'hostBoard', 1).set, at(out, 'hostBoard', 2).set, steps[0].set], [true, false, { geminiActive: true }]);
 });

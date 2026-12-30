@@ -142,6 +142,12 @@ export function applyLaterRule(previous, next) {
         m1[at.index] = { ...at.card, gained: { ...(at.card.gained || {}), atk: (Number((at.card.gained || {}).atk) || 0) - x.amount, def: Number((at.card.gained || {}).def) || 0 } };
         out = { ...out, [at.board]: { ...out[at.board], m1 } };
         lines.push(`${x.source}: ${at.card.name} lost ${x.amount} ATK.`);
+      } else if (x.kind === 'faceDown' && at.pile === 'm1' && !at.card.set) {
+        // Unleash Your Power!: Set during the End Phase.
+        const m1 = [...out[at.board].m1];
+        m1[at.index] = { ...at.card, set: true, defensePosition: true, setTurn: turn };
+        out = { ...out, [at.board]: { ...out[at.board], m1 } };
+        lines.push(`${x.source}: ${at.card.name} was Set.`);
       } else if (x.kind === 'faceUp' && at.pile === 'm1') {
         // Wind-Up Zenmaister: back to face-up Attack Position.
         const m1 = [...out[at.board].m1];
