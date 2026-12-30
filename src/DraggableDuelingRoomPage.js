@@ -19,7 +19,7 @@ import BattleDialog from "./DuelingRoomPageComponents/BattleDialog"
 import AttackResponse from "./DuelingRoomPageComponents/AttackResponse"
 import SummonResponse from "./DuelingRoomPageComponents/SummonResponse"
 import ActivationResponse from "./DuelingRoomPageComponents/ActivationResponse"
-import { findActivationResponses, payResponse, linkFor, activationKind, summonsByEffect, unanswerable, sealedBy, monstersOnlyAnswer, BECAME, discardFits, chainEffects, chainCosts, chainPayable, withoutCosts, paidCard, tributeOptions, banishOptions } from "../server/shared/activation-responses"
+import { findActivationResponses, payResponse, linkFor, activationKind, summonsByEffect, unanswerable, sealedBy, monstersOnlyAnswer, shutTargets, BECAME, discardFits, chainEffects, chainCosts, chainPayable, withoutCosts, paidCard, tributeOptions, banishOptions } from "../server/shared/activation-responses"
 import BlockedZone from "./DuelingRoomPageComponents/BlockedZone"
 import { vacant, blockable, zoneWords, neighbours } from "../server/shared/blocked-zones.js"
 import { mustAttack } from "../server/shared/forced-attacks.js"
@@ -833,6 +833,8 @@ class DraggableDuelingRoomPage extends Component {
                 // Sylvan Charity: by what is in your hand now.
                 if (written.ifHandHas && !(mine.hand || []).some(c => c && matchesFilter(c, written.ifHandHas))) continue
                 if (written.ifHandLacks && (mine.hand || []).some(c => c && matchesFilter(c, written.ifHandLacks))) continue
+                // Sargasso Lighthouse in that player's graveyard: no damage from this.
+                if (written.unlessGrave && ((written.who === "me" ? mine : theirs).graveyard || []).some(c => c && c.name === written.unlessGrave)) continue
                 if (written.saidRoll != null && written.saidRoll !== [].concat(declared).includes(lastRoll)) continue
                 // "up to the number of HERO monsters you control": counted now.
                 let step = withCount(written, mine, (written.paid || (written.pick && written.pick.paid)) && paidPicks.length ? paidPicks : lastPicks, lastMoved, declared, { theirs, self: summonedSelf || self, turn: this.state.duel && this.state.duel.turn, myTurn: !this.state.duel || !this.state.duel.turnPlayer || this.state.duel.turnPlayer === me })
@@ -842,7 +844,7 @@ class DraggableDuelingRoomPage extends Component {
                 // Costs paid: the other player may now negate it (Solemn Judgment, Magic Jammer...).
                 if (!asked && !step.cost && step.do !== "lasting") {
                     asked = true
-                    const answer = await this.askActivation(card, self, null, !!effect.monstersOnlyRespond || monstersOnlyAnswer(card), summonsByEffect(effect))
+                    const answer = await this.askActivation(card, self, null, !!effect.monstersOnlyRespond || monstersOnlyAnswer(card), summonsByEffect(effect), shutTargets(effect, self && self.card) ? lastPicks.map(p => copyKey(p.card)) : null)
                     if (answer.negated) throw Object.assign(new Error(""), { quiet: true, negated: answer })
                     reflect = Number(answer.reflect) || turned
                     absorb = answer.reflect === "absorb"
@@ -3228,11 +3230,11 @@ class DraggableDuelingRoomPage extends Component {
         }
         return null
     }
-    askActivation = async (card, self, target, monstersOnly = false, summons = null) => {
+    askActivation = async (card, self, target, monstersOnly = false, summons = null, shut = null) => {
         const { duel, thisBoard, opponent } = this.state
         if (!duel || duel.result || !opponent || unanswerable(card) || sealedBy(card, [this.state[thisBoard], this.state[this.state.thatBoard]])) return { negated: false }
         const at = Date.now()
-        const pending = { by: this.props.user.username, board: thisBoard, kind: activationKind(card), ...(/Spell/.test(card.type || "") && card.race === "Normal" ? { normal: true } : {}), name: card.name, id: card.id, zone: self ? self.zone : null, index: self ? self.index : null, at, turn: duel.turn, ...(target ? { target } : {}), ...(monstersOnly ? { monstersOnly: true } : {}), ...(summons == null ? {} : { summons }) }
+        const pending = { by: this.props.user.username, board: thisBoard, kind: activationKind(card), ...(/Spell/.test(card.type || "") && card.race === "Normal" ? { normal: true } : {}), name: card.name, id: card.id, zone: self ? self.zone : null, index: self ? self.index : null, at, turn: duel.turn, ...(target ? { target } : {}), ...(monstersOnly ? { monstersOnly: true } : {}), ...(summons == null ? {} : { summons }), ...(shut && shut.length ? { shut } : {}) }
         try { await this.updateDuel({ "duel.pendingActivation": pending, "duel.activationAnswer": null }) } catch (e) { return { negated: false } }
         const answered = s => !!(s.duel && s.duel.activationAnswer && s.duel.activationAnswer.at === at)
         for (;;) {
@@ -3716,8 +3718,9 @@ class DraggableDuelingRoomPage extends Component {
         let attacker = there(attackerBoard, pending.attackerIndex, pending.attackerUid ?? pending.attackerId)
         let target = there(defenderBoard, pending.targetIndex, pending.targetUid ?? pending.targetId)
         // Effects that count only in this battle (Skyscraper, Metalmorph...), for the preview and the result.
-        if (attacker && target) {
-            const b = battleStats(this.roomNow(), { attackerBoard, attackerIndex: pending.attackerIndex, defenderBoard, targetIndex: pending.targetIndex, targetSet: !!target.set })
+        // A direct attack too (Cyberdark Edge, Elemental HERO Rampart Blaster: half its ATK).
+        if (attacker && (target || pending.targetIndex == null)) {
+            const b = battleStats(this.roomNow(), { attackerBoard, attackerIndex: pending.attackerIndex, defenderBoard, targetIndex: pending.targetIndex, targetSet: !!(target && target.set) })
             if (b.attacker) attacker = b.attacker
             if (b.target) target = b.target
         }

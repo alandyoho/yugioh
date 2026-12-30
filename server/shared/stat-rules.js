@@ -214,6 +214,7 @@ Object.assign(STAT_RULES, {
   'Cyber Blader': { covers: [/^While your opponent controls only 2 monsters, double this card's ATK/i], change: ({ isSelf, foe, base, m }) => (isSelf && monstersOf(foe).length === 2 ? atk(Number((base || {}).atk ?? m.atk) || 0) : null) },
   'Snowdust Giant': { covers: [/^Non-WATER monsters on the field lose 200 ATK/i], change: ({ m, own, foe }) => (m.attribute !== 'WATER' ? atk(-200 * onFieldCounters('Ice', own, foe)) : null) },
   'Ancient Gear Gadjiltron Chimera': { covers: [/^(?:● )?Green Gadget: This card gains 300 ATK/i, /^This card gains the appropriate effects? if you Normal Summon it by Tributing/i], change: ({ isSelf, c }) => (isSelf && tributed(c, 'Green Gadget') ? atk(300) : null) },
+  'Spellstone Sorcerer Karood': { covers: [/^This card gains 300 DEF for each Spellstone Counter on it/i], change: ({ isSelf, c }) => (isSelf ? def(300 * (Number(c.counters) || 0)) : null) },
   'Super-Electromagnetic Voltech Dragon': { covers: [/^(?:● )?Batteryman AA: This card gains 1000 ATK/i, /^If you Tribute Summon this card by Tributing 1 of the following/i], change: ({ isSelf, c }) => (isSelf && tributed(c, 'Batteryman AA') ? atk(1000) : null) },
 });
 
@@ -275,6 +276,8 @@ BATTLE_RULES['Super Vehicroid - Stealth Union'] = { covers: [/^If this card atta
   change: ({ isSelf, attacking, c }) => (isSelf && attacking ? atk(-Math.floor((Number(c.originalAtk ?? c.baseAtk ?? c.atk) || 0) / 2)) : null) };
 BATTLE_RULES['Cyberdark Edge'] = { covers: [/^If it does using this effect, its ATK is halved during damage calculation only/i],
   change: ({ isSelf, attacking, foe, me, theirField }) => (isSelf && attacking && !foe && (theirField || []).length ? atk(-Math.floor((Number(me.atk) || 0) / 2)) : null) };
+BATTLE_RULES['Elemental HERO Rampart Blaster'] = { covers: [/^This card can attack while in face-up Defense Position, but only if your opponent controls no monsters/i],
+  change: ({ isSelf, attacking, me }) => (isSelf && attacking && me.defensePosition ? atk(-Math.floor((Number(me.atk) || 0) / 2)) : null) };
 export const battleRuleOf = (card) => (card && !card.negated && Object.prototype.hasOwnProperty.call(BATTLE_RULES, card.name) ? BATTLE_RULES[card.name] : null);
 export const isBattleRuleSentence = (card, sentence) => { const r = battleRuleOf(card); return !!r && r.covers.some((re) => re.test(String(sentence).trim())); };
 

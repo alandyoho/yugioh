@@ -66,6 +66,11 @@ export const nextSpiritMessage = (board) => SPIRIT_MESSAGES.find((n) => !((board
 const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'Left Arm of the Forbidden One', 'Right Leg of the Forbidden One', 'Left Leg of the Forbidden One'];
 // The sentences each of these cards' rules stand for.
 const COVERS = {
+  'Scrap Shark': [/^When an Effect Monster's effect or a Spell\/Trap Card is activated, destroy this face-up card/i],
+  'Spellstone Sorcerer Karood': [/^Once per turn, when another Monster Card's effect is activated while there is no Spellstone Counter/i],
+  'Super-Electromagnetic Voltech Dragon': [/^(?:● )?Batteryman C: During battle between this attacking card/i],
+  'Roaring Earth': [/^\(This remains even if this card leaves the field/i],
+  'Sargasso Lighthouse': [/^While this card is in your Graveyard, you take no damage from the effect of "Sargasso/i],
   Pandemonium: [/^Neither player has to pay Life Points during the Standby Phase for "Archfiend"/i],
   'Xyz Avenger': [/^This card is unaffected by the effects of Xyz Monsters/i],
   Nopenguin: [/^If a card would be returned from the field to the hand by the effect of a "Penguin"/i],
@@ -844,6 +849,16 @@ export function applyTopRules(previous, next, writer) {
   const lasting = (name) => upNamed(out, name).filter((x) => upNamed(previous, name).some((y) => sameCopy(y.c, x.c) && y.board === x.board));
   const battle = was.pendingAttack && !sameAttack(duel.pendingAttack, was.pendingAttack) ? was.pendingAttack : null;
 
+  // Scrap Shark: destroyed when a monster effect, Spell or Trap is activated. Karood: a counter for another monster's.
+  const use = duel.did && duel.did.turn === turn && duel.did.lastUse, usedBefore = was.did && was.did.lastUse;
+  if (use && !(usedBefore && usedBefore.at === use.at)) {
+    for (const x of lasting('Scrap Shark')) { out = toGrave(out, x, { destroyed: true }); say('Scrap Shark was destroyed: a card or effect was activated.'); }
+    if (use.kind === 'monster') for (const x of lasting('Spellstone Sorcerer Karood')) {
+      if (isIt(x.c, use.id) || Number(x.c.counters) > 0 || x.c.stoneTurn === turn) continue;
+      out = setSlot(out, x.board, x.row, x.index, { ...x.c, counters: 1, stoneTurn: turn });
+      say('Spellstone Sorcerer Karood got a Spellstone Counter.');
+    }
+  }
   // Fake Explosion: the battle was fought to the end, so its Summon is offered now (triggers.js).
   const later = battle && !duel.pendingAttack && battle.modifiers && battle.modifiers.afterBattle;
   if (later) out = { ...out, duel: { ...out.duel, followUps: [...(out.duel.followUps || []).filter((x) => x && x.turn === turn), { ...later, afterBattle: true, target: '', at: `battle:${battle.at || out.duel.seq || turn}`, turn }] } };

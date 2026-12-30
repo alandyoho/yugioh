@@ -13,7 +13,7 @@ const toGraveyard = (card, turn) => ({ ...card, exists: false, set: false, defen
 
 // Can this monster declare an attack? (Face-up Attack Position, in a Monster Zone.)
 // Total Defense Shogun: "This card can attack while it is in Defense Position", with its ATK.
-export const attacksFromDefense = (card) => !!card && card.name === 'Total Defense Shogun' && !card.negated
+export const attacksFromDefense = (card) => !!card && ['Total Defense Shogun', 'Elemental HERO Rampart Blaster'].includes(card.name) && !card.negated
 export const canAttack = (card) => !!(card && card.exists && !card.set && (!card.defensePosition || attacksFromDefense(card)))
 
 // The outcome of an attack. target is null for a direct attack. Includes what the two monsters'

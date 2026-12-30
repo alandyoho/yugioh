@@ -260,7 +260,7 @@ const WORDINGS = [
   ['shieldsMonsters', /^All face-up monsters on the field that you own are unaffected by other (Spell|Trap|Spell\/Trap) Cards$/i, (m) => ({ kinds: kindsOf(m[1]), whose: 'own' })],
   ['shieldsMonsters', /^All face-up monsters, except for Effect Monsters, are unaffected by other (Spell|Trap|Spell\/Trap) effects$/i, (m) => ({ kinds: kindsOf(m[1]), whose: 'all', nonEffect: true })],
   ['locksWhenUsed', /^You cannot conduct your Battle Phase (?:during )?the turn you activate this (?:card|effect)$/i, () => ['noBattlePhase']],
-  ['locksWhenUsed', /^You cannot Special Summon(?: monsters)? (?:during )?the turn you activate this (?:card|effect)$/i, () => ['noSpecialSummon']],
+  ['locksWhenUsed', /^You cannot Special Summon(?: monsters)? (?:during )?the turn you activate this (?:card|effect)(?:, except by the effect of "[^"]+")?$/i, () => ['noSpecialSummon']],
   // Scapegoat: "You cannot Summon other monsters the turn you activate this card (but you can Normal Set)."
   ['locksWhenUsed', /^You cannot Summon other monsters (?:during )?the turn you activate this card(?: \(but you can (?:Normal )?Set\))?$/i, () => ['noSummon']],
 ];
@@ -618,6 +618,7 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
   if (!attacker) return problems;
   const r = inPlay(attacker, { own: mine, other: theirs });
   if (r.cannotAttack) problems.push(`${attacker.name} can't attack.`);
+  if (attacker.name === 'Elemental HERO Rampart Blaster' && attacker.defensePosition && !attacker.negated && ((theirs && theirs.m1) || []).some((z) => { const c = z && z.card ? z.card : z; return c && c.exists; })) problems.push(`${attacker.name} can attack from Defense Position only while your opponent controls no monsters.`);
   // "You cannot declare an attack the turn you activate this effect" (turn-locks.js 'noAttack').
   const noAttack = duel && duel.turnPlayer ? (duel.locks || []).find((l) => l && l.kind === 'noAttack' && l.turn === (duel.turn ?? turn) && l.by === duel.turnPlayer) : null;
   if (noAttack) problems.push(noAttack.imposed ? `${noAttack.source || 'Your opponent\'s card'} stops you declaring an attack this turn.` : `You activated ${noAttack.source || 'a card'} this turn, so you can't declare an attack.`);
@@ -836,6 +837,7 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
   // Dragon's Rage: "Dragon-Type monsters you control inflict piercing Battle Damage" (lasting-rules.js).
   if (a.piercingIfOwn && attacker.byOwnEffect) a = { ...a, piercing: true };
   if (/● Green Gadget: If this card attacks a Defense Position monster, inflict piercing/i.test(String(attacker.desc || '')) && (attacker.tributes || []).some((x) => x.name === 'Green Gadget')) a = { ...a, piercing: true };
+  if (!a.piercing && !attacker.negated && attacker.name === 'Super-Electromagnetic Voltech Dragon' && attacker.tributeSummoned && (attacker.tributes || []).some((x) => x.name === 'Batteryman C')) a = { ...a, piercing: true };
   if (!a.piercing && attackerBoard && lastingPiercing(attacker, [attackerBoard, defenderBoard])) a = { ...a, piercing: true };
   // Exarion Universe, Strike Slash: card.pierceTurn, the turn an effect gave it piercing.
   if (!a.piercing && attacker.pierceTurn != null && (attacker.pierceTurn === true || turn == null || attacker.pierceTurn === turn)) a = { ...a, piercing: true };
