@@ -26,6 +26,11 @@ import DeckConstructorTabBar from './src/navigation/DeckConstructorTabBar';
 
 const store = createStore(userReducer);
 
+// iOS takes every tap on the strip where the clock shows, so the menu button there only works while
+// the status bar is hidden. The screens have to ask for that themselves: StatusBar.setHidden alone
+// doesn't hide it over them.
+const fullScreen = { statusBarHidden: true };
+
 const RootStack = createNativeStackNavigator();
 const AppStack = createNativeStackNavigator();
 const AuthStack = createNativeStackNavigator();
@@ -62,7 +67,7 @@ const DeckConstructorPage = withLegacyNavigation(DeckConstructorTabs);
 
 function AppFlow() {
   return (
-    <AppStack.Navigator screenOptions={{ headerShown: false }}>
+    <AppStack.Navigator screenOptions={{ ...fullScreen, headerShown: false }}>
       <AppStack.Screen name="HomePage" component={Screens.HomePage} />
       <AppStack.Screen name="DeckConstructorPage" component={DeckConstructorPage} options={{ gestureEnabled: true }} />
       <AppStack.Screen name="DraggableDuelingRoomPage" component={Screens.DraggableDuelingRoomPage} options={{ gestureEnabled: false }} />
@@ -74,6 +79,7 @@ function AuthFlow() {
   return (
     <AuthStack.Navigator
       screenOptions={{
+        ...fullScreen,
         headerTitle: '',
         headerShadowVisible: false,
         headerStyle: { backgroundColor: theme.colors.white },
@@ -102,7 +108,7 @@ export default function App() {
           {/* Popups (src/components/Dialog.js) render here, above the screens. */}
           <PortalHost>
           <NavigationContainer ref={navigationRef}>
-            <RootStack.Navigator initialRouteName="AuthLoading" screenOptions={{ headerShown: false, animation: 'fade' }}>
+            <RootStack.Navigator initialRouteName="AuthLoading" screenOptions={{ ...fullScreen, headerShown: false, animation: 'fade' }}>
               <RootStack.Screen name="AuthLoading" component={Screens.AuthLoading} />
               <RootStack.Screen name="App" component={AppFlow} />
               <RootStack.Screen name="Auth" component={AuthFlow} />
