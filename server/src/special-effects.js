@@ -208,7 +208,7 @@ function theirTop({ room, theirs, username, request, random }) {
   if (!source) throw new DeckError(409, `${request.name} isn't yours on the field, in the graveyard or banished.`);
   if (!theirs) throw new DeckError(409, "Your opponent's Deck isn't ready yet.");
   const deck = theirs.mainDeck;
-  const said = (text, result = {}) => { room.duel = { ...(room.duel || {}), event: { by: username, kind: 'special', name: request.name, text: `${request.name}: ${text}` } }; return { result: { done: true, ...result } }; };
+  const said = (text, result = {}) => { room.duel = { ...(room.duel || {}), event: { by: username, kind: 'special', name: request.name, text } }; return { result: { done: true, ...result } }; };
   if (rule.mode === 'name') {
     const declared = String(request.declared || '').trim().slice(0, 80);
     if (!declared) throw new DeckError(400, 'Declare a card name.');
