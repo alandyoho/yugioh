@@ -66,7 +66,7 @@ export const STEPS = {
   },
   level: {
     set: 'number', levelOfLast: 'boolean', of: 'object', ofWords: 'string', by: 'number', perPicked: 'boolean',
-    untilEndPhase: 'boolean', choose: 'number', perMoved: 'boolean', until: 'string',
+    untilEndPhase: 'boolean', choose: 'number', perMoved: 'boolean', until: 'string', combine: 'string',
   },
   lockBoth: { turns: 'array' },
   lockOpponent: { when: 'string', level: 'number' },
@@ -182,7 +182,7 @@ const PICK = {
   notNameOfBattled: 'boolean', nameOfLast: 'boolean', atkOfPlants: 'boolean', levelLastPlusSelf: 'boolean',
   countLast: 'object', belowSelfNow: 'boolean', nonTunersUsed: 'boolean', defMaxOfSelf: 'boolean',
   nameHasLast: 'boolean', levelOfBattled: 'boolean', countAt: 'object', atkBelowBattled: 'boolean',
-  nextMessage: 'boolean', equippedMonsters: 'boolean', sameAtk: 'boolean', differentRaces: 'boolean',
+  nextMessage: 'boolean', equippedMonsters: 'boolean', sameAtk: 'boolean', differentRaces: 'boolean', sameRace: 'boolean',
   levelOfLast: 'boolean', belowLast: 'boolean', defUpToLastAtk: 'boolean', countersOfLast: 'boolean', notLevelOfLast: 'boolean', levelOfMine: 'number', namedInLast: 'string', defPerMoved: 'number', notBattling: 'boolean',
 };
 const FILTER = {

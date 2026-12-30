@@ -269,6 +269,8 @@ export function simpleAttackProblems(attacker, { mine, theirs, target, attackerI
   if (!has(attacker, 'Ghostrick') && upOf(mine).some((c) => c.name === 'Ghostrick Museum')) out.push('Ghostrick Museum: your monsters other than "Ghostrick" monsters can\'t attack.');
   const parade = [mine, theirs].flatMap(upOf).find((c) => GHOSTRICK_FIELDS.includes(c.name));
   // Who may not attack at all.
+  if (attacker.cannotAttack) out.push("A card effect stops this monster attacking while it's face-up.");
+  if (levelOf(attacker) >= 4 && !/XYZ|Link/i.test(attacker.type || '') && upOf(theirs).some((c) => c.name === 'Morphtronic Bind') && upOf(theirs).some((c) => /Monster/.test(c.type || '') && has(c, 'Morphtronic'))) out.push("Morphtronic Bind: your Level 4 or higher monsters can't attack.");
   const foes = monstersOf(theirs), theirUps = upOf(theirs), handOf = (b) => ((b && b.hand) || []).filter(Boolean).length;
   if (foes.length === 1 && up(foes[0]) && foes[0].name === 'Heliosphere Dragon' && handOf(mine) <= 4) out.push("Heliosphere Dragon: you can't attack while you have 4 or less cards in your hand and it's their only monster.");
   if (!foes.length && theirUps.some((c) => c.name === 'Swords of Burning Light')) out.push("Swords of Burning Light: you can't attack while your opponent controls no monsters.");
@@ -297,6 +299,7 @@ export function simpleAttackProblems(attacker, { mine, theirs, target, attackerI
     if (target.race === 'Warrior' && target.name !== 'Valkyrian Knight' && ups.some((c) => c.name === 'Valkyrian Knight')) out.push("Valkyrian Knight: your opponent's other Warrior monsters can't be attacked.");
     if (up(target) && target.name === 'Arcane Archer of the Forest' && besides((c) => c.race === 'Plant')) out.push("Arcane Archer of the Forest can't be attacked while there is a Plant monster with it.");
     if (up(target) && target.name === 'Naturia Mosquito' && another(theirs, target, 'Naturia')) out.push("Naturia Mosquito can't be attacked while there is another \"Naturia\" monster with it.");
+    if (/\bMachina\b/.test(target.name || '') && target.name !== 'Machina Sniper' && ups.some((c) => c.name === 'Machina Sniper')) out.push('Machina Sniper: "Machina" monsters can\'t be attacked, except "Machina Sniper".');
     if (up(target) && target.name === 'Elemental HERO Knospe' && another(theirs, target, 'Elemental HERO')) out.push("Elemental HERO Knospe can't be attacked while there is another \"Elemental HERO\" monster with it.");
     if (up(target) && target.name === 'Emissary of the Oasis' && besides((c) => matchesFilter(c, { frame: 'normal' }) && levelOf(c) > 0 && levelOf(c) <= 3)) out.push("Emissary of the Oasis can't be attacked while there is a Level 3 or lower Normal Monster with it.");
     const guard = (name, part) => { if (target.name !== name && has(target, part) && ups.some((c) => c.name === name)) out.push(`${name}: your opponent's other "${part}" monsters can't be attacked.`); };

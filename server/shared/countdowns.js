@@ -26,6 +26,8 @@ export function countdownOf(card) {
   if ((m = text.match(/(?:^|\.\s+)Destroy this card during your (\w+) Standby Phase after (?:activation|this card's activation|this card is activated)\./i))) return ORDINAL[m[1].toLowerCase()] ? { kind: 'standby', n: ORDINAL[m[1].toLowerCase()] } : null;
   // Break! Draw!, Overdoom Line: the turn it's activated counts, when its own End Phase is yet to come.
   if ((m = text.match(/(?:^|\.\s+)Destroy this card during your (\w+) End Phase after activation\./i))) return ORDINAL[m[1].toLowerCase()] ? { kind: 'ownEnd', n: ORDINAL[m[1].toLowerCase()] } : null;
+  // Depth Amulet: the opponent's End Phases, this turn's own counted too.
+  if ((m = text.match(/Destroy this card during your opponent's (\w+) End Phase after activation\./i))) return ORDINAL[m[1].toLowerCase()] ? { kind: 'theirEnd', n: ORDINAL[m[1].toLowerCase()] } : null;
   // Morphtronic Engine: and its controller takes the equipped monster's original ATK as damage.
   if ((m = text.match(/During your (\w+) Standby Phase after this card's activation, destroy this card, and take damage equal to the original ATK of the equipped monster\./i))) return ORDINAL[m[1].toLowerCase()] ? { kind: 'standby', n: ORDINAL[m[1].toLowerCase()], hostDamage: true } : null;
   if ((m = text.match(/Destroy the equipped monster at the end of its controller's (\w+) turn after this card is activated\. At that time, this card is returned to the owner's hand/i))) return ORDINAL[m[1].toLowerCase()] ? { kind: 'ekibyo', n: ORDINAL[m[1].toLowerCase()] } : null;
@@ -37,6 +39,7 @@ export function countdownOf(card) {
 export function countdownTurn(countdown, { activatedTurn, ownTurn, forController }) {
   const { n } = countdown;
   if (countdown.kind === 'ownEnd') return activatedTurn + (ownTurn ? 2 * (n - 1) : 2 * n - 1);
+  if (countdown.kind === 'theirEnd') return activatedTurn + (ownTurn ? 2 * n - 1 : 2 * (n - 1));
   if (forController) return activatedTurn + (ownTurn ? 2 * n : 2 * n - 1);
   return activatedTurn + (ownTurn ? 2 * n - 1 : 2 * n);
 }
