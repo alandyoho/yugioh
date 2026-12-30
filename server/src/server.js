@@ -45,7 +45,8 @@ import { openDatabase } from './db.js';
 import { handleUpdates } from './updates.js';
 import { createAuth, AuthError, RESET_CODE_MS } from './auth.js';
 import { resetCodeEmail } from './mailer.js';
-import { duelInviteNotification, deckGiftNotification, turnNotification, responseNotification } from './push.js';
+import { duelInviteNotification, deckGiftNotification, turnNotification, responseNotification, resumeNotification } from './push.js';
+import { createPresence, PING_MS } from './presence.js';
 import { checkWrite, AccessError } from './access.js';
 import { applySet, applyUpdate, queryDocuments, BadRequestError, NotFoundError } from './documents.js';
 import { applyRoomRules } from './rules.js';
@@ -196,7 +197,7 @@ export function profileFor(viewer, collection, data) {
 
 const BOT_SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'duel-bot.js');
 
-export function createServer({ dataDir, log = console, fetchImpl = fetch, startBot = null, downloadsDir = null, inviteOnly = false, limits = {}, cardLibraryFile = null, mailer = null, push = null } = {}) {
+export function createServer({ dataDir, log = console, fetchImpl = fetch, startBot = null, downloadsDir = null, inviteOnly = false, limits = {}, cardLibraryFile = null, mailer = null, push = null, awayMs = undefined } = {}) {
   const db = openDatabase(dataDir === ':memory:' ? ':memory:' : path.join(dataDir, 'yugioh.sqlite'));
   // Cards the room rules sent back to a stored Deck (board.returning): moved there now.
   const settle = (host, room) => settleReturns(room, (u) => db.getDocument(DECKS, deckId(host, u)), (u, stored) => db.putDocument(DECKS, deckId(host, u), stored));
@@ -267,13 +268,29 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
   const pushTurn = (roomId, previous, next) => {
     if (!push || !push.configured()) return;
     const names = { botName: practiceBotName(), roomId };
-    const turn = turnNotification(previous, next, names) || responseNotification(previous, next, names);
+    pushDuel(turnNotification(previous, next, names) || responseNotification(previous, next, names));
+  };
+  const pushDuel = (turn) => {
     if (!turn) return;
     const tokens = db.pushTokensFor(turn.to);
     if (!tokens.length) return;
     push.send(tokens, turn.message).then((results) => {
       for (const r of results || []) if (r && r.gone) db.deletePushToken(r.token);
     }).catch((err) => log.error("Couldn't send the duel notification:", err.message));
+  };
+
+  // "bob is back": a player opened a duel they'd left a while ago, and the other one doesn't have
+  // it open (presence.js).
+  const presence = createPresence({ awayMs });
+  const playerOf = (ws, room) => (room ? [room.host, room.opponent].find((name) => name && ws.names && ws.names.has(name)) : null);
+  const openedDuel = (ws, roomId, room) => {
+    const player = playerOf(ws, room);
+    if (!player || !presence.cameBack(roomId, player, room.duel && room.duel.startedAt)) return;
+    if (!push || !push.configured()) return;
+    const news = resumeNotification(room, player, { botName: practiceBotName(), roomId });
+    if (!news) return;
+    const there = [...(watchers.get(`rooms/${roomId}`) || [])].some((other) => other !== ws && presence.awake(other.heardAt) && other.names && other.names.has(news.to));
+    if (!there) pushDuel(news);
   };
 
   // The practice bot's username, so it isn't offered as a friend.
@@ -1096,7 +1113,20 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
   });
   wss.on('connection', (ws) => {
     const watching = new Set();
+    // The phone answered: whoever holds it still has these duels open.
+    const heard = () => {
+      ws.heardAt = Date.now();
+      for (const key of watching) {
+        if (!key.startsWith('rooms/')) continue;
+        const id = key.slice(6);
+        const player = playerOf(ws, db.getDocument('rooms', id));
+        if (player) presence.saw(id, player);
+      }
+    };
+    ws.heardAt = Date.now();
+    ws.on('pong', heard);
     ws.on('message', (raw) => {
+      ws.heardAt = Date.now();
       let msg;
       try {
         msg = JSON.parse(raw.toString());
@@ -1115,9 +1145,12 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
         watchers.get(key).add(ws);
         watching.add(key);
         if (collection === 'rooms') ws.names = namesOf(ws.user);
-        const data = shownTo(ws.user, collection, db.getDocument(collection, id), ws.names);
+        const doc = db.getDocument(collection, id);
+        const data = shownTo(ws.user, collection, doc, ws.names);
         ws.send(withOwnLinks({ type: 'snapshot', path: key, exists: data !== null, data }, ws.origin));
+        if (collection === 'rooms' && doc) openedDuel(ws, id, doc);
       } else if (msg.type === 'unsubscribe') {
+        heard();
         watchers.get(key)?.delete(ws);
         watching.delete(key);
       }
@@ -1126,6 +1159,9 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       for (const key of watching) watchers.get(key)?.delete(ws);
     });
   });
+
+  const pinger = setInterval(() => { for (const ws of wss.clients) if (ws.readyState === 1) ws.ping(); }, PING_MS);
+  pinger.unref();
 
   return {
     server,
@@ -1137,6 +1173,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     },
     async close() {
       clearInterval(sweeper);
+      clearInterval(pinger);
       if (push && push.close) push.close();
       for (const child of bots.values()) if (running(child)) child.kill();
       for (const client of wss.clients) client.terminate();
