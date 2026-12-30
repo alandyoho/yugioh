@@ -947,7 +947,7 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
   // The End Phase just began, or the turn passed without one.
   const ending = duel.turn === was.turn ? duel.phase === 'end' && was.phase !== 'end' : was.phase !== 'end';
   // Simorgh, Bird of Divinity: the player whose End Phase it is.
-  if (ending) for (const x of upNamed(out, 'Simorgh, Bird of Divinity')) {
+  if (ending) for (const x of upNamed(out, 'Simorgh, Bird of Divinity').filter((y) => upNamed(previous, y.c.name).some((z) => sameCopy(z.c, y.c)))) {
     const board = userOf(out, 'hostBoard') === was.turnPlayer ? 'hostBoard' : 'guestBoard';
     const n = 1000 - 500 * fieldOf(out, board).filter((y) => y.row === 'st' && !y.c.equipMonster).length;
     if (n > 0) { out = damage(out, board, n); say(`${x.c.name}: ${was.turnPlayer} takes ${n} damage.`); }
