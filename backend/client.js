@@ -320,9 +320,10 @@ export async function duelDeck(body) {
 
 // Push notifications (see the server's /push endpoints): where to reach this phone, and a
 // nudge to a friend's phones once a duel invite is in place.
-// Asks for another duel in a finished duel's room (the server's rematch.js): { started, waitingFor }.
-export async function requestRematch({ host, username }) {
-  return request('POST', '/duel/rematch', { body: { host, username } });
+// Asks for another duel in a finished duel's room, or a Match's next duel (the server's rematch.js):
+// { started, waitingFor }. first: who goes first in it, if this player chooses (a Match's last loser).
+export async function requestRematch({ host, username, first }) {
+  return request('POST', '/duel/rematch', { body: { host, username, ...(first ? { first } : {}) } });
 }
 export async function registerPushToken(token, username) {
   return request('POST', '/push/register', { body: { token, username } });

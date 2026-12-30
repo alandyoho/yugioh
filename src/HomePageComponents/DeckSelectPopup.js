@@ -19,7 +19,8 @@ export default class DeckSelectPopup extends Component {
             // Each deck's problems under the 2014 rules, by name (missing until it has been checked).
             problems: {},
             checking: null,
-
+            // For a room you open: "duel", or "match" (best two out of three).
+            format: "duel",
         }
     }
     async componentDidMount() {
@@ -56,12 +57,12 @@ export default class DeckSelectPopup extends Component {
         // The room and your hosting flag are saved before the duel screen opens: it reads them to
         // know which side of the board is yours.
         if (this.props.type == "Host") {
-            await Promise.resolve(hostDuel(this.props.user.username)).catch(() => null)
+            await Promise.resolve(hostDuel(this.props.user.username, "", this.state.format)).catch(() => null)
         } else if (this.props.type && this.props.type.invite) {
             // A private room for the invited friend, then the invite itself.
             const friend = this.props.type.invite
             // The room has to be open before the invite lands, or the friend's app finds no room.
-            Promise.resolve(hostDuel(this.props.user.username, friend))
+            Promise.resolve(hostDuel(this.props.user.username, friend, this.state.format))
                 .then(() => sendDuelInvite({ from: this.props.user.username, to: friend })).catch(() =>
                 Alert.alert("Couldn't send the invite", `Your room is open, but ${friend} wasn't told. Leave the duel and try again.`))
         } else {
@@ -109,11 +110,20 @@ export default class DeckSelectPopup extends Component {
         );
     }
     render() {
-        const { decks } = this.state
+        const { decks, format } = this.state
+        const opening = this.props.type === "Host" || !!(this.props.type && this.props.type.invite)
         return (
             <View style={styles.container}>
                 <Text style={styles.heading}>Choose Your Deck</Text>
                 <Text style={styles.hint}>{decks.length ? "Tap the deck to duel with" : " "}</Text>
+                {opening && <View style={styles.formats} accessibilityRole="radiogroup">
+                    {[["duel", "Single Duel"], ["match", "Match · Best of 3"]].map(([key, label]) => (
+                        <TouchableOpacity key={key} onPress={() => this.setState({ format: key })} style={[styles.format, format === key && styles.formatOn]}
+                            accessibilityRole="radio" accessibilityState={{ checked: format === key }} accessibilityLabel={label}>
+                            <Text style={[styles.formatText, format === key && styles.formatTextOn]}>{label}</Text>
+                        </TouchableOpacity>
+                    ))}
+                </View>}
                 {decks.length ?
                     <FlatList
                         style={{ flex: 1, marginTop: 8 }}
@@ -142,6 +152,31 @@ const styles = StyleSheet.create({
         color: colors.textMuted,
         textAlign: "center",
         marginTop: 2,
+    },
+    formats: {
+        flexDirection: "row",
+        marginTop: 10,
+        padding: 3,
+        borderRadius: 10,
+        backgroundColor: colors.surfaceAlt,
+    },
+    format: {
+        flex: 1,
+        minHeight: 40,
+        borderRadius: 8,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    formatOn: {
+        backgroundColor: colors.accent,
+    },
+    formatText: {
+        fontSize: 14,
+        fontWeight: "700",
+        color: colors.textMuted,
+    },
+    formatTextOn: {
+        color: colors.white,
     },
     empty: {
         flex: 1,

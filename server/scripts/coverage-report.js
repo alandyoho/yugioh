@@ -406,8 +406,8 @@ export function coverageOf(card) {
     if (/^\(If attacked, this effect resolves after damage calculation\.?\)$/i.test(s) || /^If this card is used as a Synchro Material Monster, all (?:the )?other Synchro Material Monsters must be (?:"[^"]+" monsters|[A-Z][a-z-]+-Type|WATER)\.?$/.test(s) || /^If this card was Special Summoned, it cannot be used as a Synchro Material\.?$/i.test(s) || /^If this card is used as Synchro Material, all other Synchro Materials must be "[^"]+" monsters\.?$/i.test(s) || /^This card can only be used to equip [A-Z][a-z-]+ monsters\.?$/i.test(s) || /^If this is the only card in your hand, you can Normal Summon it without Tributing\.?$/i.test(s)) return true;
     // Destiny HERO - Doom Lord: the banished monster's return (a 'later' step).
     if (/^The banished monster returns to the opponent's side of the field, in the same battle position, during your 2nd Standby Phase/i.test(s) && actions.effects.some((e) => e.steps.some((st) => st.do === 'later'))) return true;
-    // Read in src/utils/position.js, src/utils/tribute.js and restrictions.js tributeRule. (A duel is won at 0 LP
-    // anyway, and the app has no Matches, so "wins the Match" asks for nothing more.)
+    // Read in src/utils/position.js, src/utils/tribute.js and restrictions.js tributeRule. ("Wins the Match" is
+    // server/src/match.js; in a single duel, 0 LP wins anyway.)
     if (/^While this card is face-up on the field, it cannot change its battle position\.?$/i.test(s)) return true;
     if (tributeRule(card) && /^(?:This card must be Tribute Summoned by|To Tribute Summon this card, you must Tribute|If you Tribute Summon this card, the Tribute must be|This card can only be Normal Summoned by Tributing 1) /.test(s)) return true;
     if (/^If this card attacks your opponent(?:'s Life Points)? directly and (?:makes them 0|reduces their Life Points to 0), (?:the controller of this card wins|you win) the Match\.?$/i.test(s)) return true;

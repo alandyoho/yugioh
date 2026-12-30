@@ -46,8 +46,8 @@ export default class DuelingRoomSelectPage extends Component {
                 <View style={{ flex: 1 }}>
                     <Text style={styles.rowTitle} numberOfLines={1}>{item.username}</Text>
                     {item.invitedYou ?
-                        <Text style={[styles.hint, { color: ACCENT, fontWeight: "700" }]}>Invited you to a duel</Text> :
-                        <Text style={styles.hint}>Waiting for an opponent</Text>}
+                        <Text style={[styles.hint, { color: ACCENT, fontWeight: "700" }]}>{item.match ? "Invited you to a Match · Best of 3" : "Invited you to a duel"}</Text> :
+                        <Text style={styles.hint}>{item.match ? "Match · Best of 3" : "Waiting for an opponent"}</Text>}
                 </View>
                 <View style={styles.joinPill}>
                     <Text style={styles.joinText}>Join</Text>

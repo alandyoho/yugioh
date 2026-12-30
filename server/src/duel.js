@@ -3,7 +3,7 @@
 // screen and the practice bot see the same thing.
 //
 //   room.duel = {
-//     startedAt, coin: 'heads' | 'tails', firstPlayer,
+//     startedAt, coin: 'heads' | 'tails', firstPlayer,   // coin null: the loser of a Match's last duel chose
 //     turn, turnPlayer, phase,           // phase: one of PHASES
 //     surrender, deckOut,                // written by a player's screen: that player loses
 //     view: { by, zone, owner }          // written by a screen when a player looks at a zone;
@@ -32,6 +32,7 @@
 // Players write turn, turnPlayer and phase themselves (the "Next phase" button); the server
 // adds the coin toss, the log and the result.
 
+import { matchWinningAttack, newMatch, scoreDuel } from './match.js';
 import { sameCopy } from '../shared/copies.js';
 import { hasExodia } from '../shared/special-flips.js';
 import { counterWinners } from '../shared/counters.js';
@@ -75,10 +76,11 @@ function ownerOf(room, board) {
   return board === 'hostBoard' ? room.host : room.opponent;
 }
 
-export function newDuel(room, now, random) {
-  const coin = random() < 0.5 ? 'heads' : 'tails';
+// first: the player going first, if that's already decided (a Match's later duels); otherwise a coin toss.
+export function newDuel(room, now, random, first = null) {
+  const coin = first ? null : random() < 0.5 ? 'heads' : 'tails';
   // Heads: the host goes first.
-  const firstPlayer = coin === 'heads' ? room.host : room.opponent;
+  const firstPlayer = first || (coin === 'heads' ? room.host : room.opponent);
   return {
     startedAt: now,
     coin,
@@ -89,7 +91,7 @@ export function newDuel(room, now, random) {
     surrender: null,
     deckOut: null,
     result: null,
-    log: [{ at: now, text: `Coin toss: ${coin === 'heads' ? 'Heads' : 'Tails'}. ${firstPlayer} goes first.` }],
+    log: [{ at: now, text: coin ? `Coin toss: ${coin === 'heads' ? 'Heads' : 'Tails'}. ${firstPlayer} goes first.` : `${firstPlayer} goes first.` }],
   };
 }
 
@@ -366,11 +368,19 @@ export function applyDuelRules(previous, next, { now = Date.now(), random = Math
   if (!next) return next;
   // No opponent (yet, or any more): no duel.
   if (!next.opponent) {
-    if (!next.duel) return next;
-    const { duel, ...rest } = next;
+    if (!next.duel && !next.match) return next;
+    const { duel, match, ...rest } = next;
     return rest;
   }
   const opponentJustJoined = !previous || previous.opponent !== next.opponent;
+  // A Match (match.js): only the server changes it, and it starts over with a new opponent.
+  if (opponentJustJoined) {
+    const { match, ...rest } = next;
+    next = next.format === 'match' ? { ...rest, match: newMatch() } : rest;
+  } else {
+    const { match, format, ...rest } = next;
+    next = { ...rest, ...(previous.format ? { format: previous.format } : {}), ...(previous.match ? { match: previous.match } : {}) };
+  }
   if (!next.duel || opponentJustJoined) return { ...next, duel: newDuel(next, now, random) };
 
   const before = previous.duel || {};
@@ -444,6 +454,11 @@ export function applyDuelRules(previous, next, { now = Date.now(), random = Math
   if (result) {
     duel.result = result;
     lines.push(result.winner ? `${result.winner} wins! ${result.reason}.` : `The duel is a draw. ${result.reason}.`);
+    if (next.match && !next.match.over) {
+      const scored = scoreDuel(next.match, next, result, matchWinningAttack(previous, { ...next, duel }, result));
+      next = { ...next, match: scored.match };
+      lines.push(scored.line);
+    }
   }
 
   if (lines.length) duel.log = [...(Array.isArray(duel.log) ? duel.log : []), ...lines.map((text) => ({ at: now, text }))].slice(-LOG_LIMIT);
