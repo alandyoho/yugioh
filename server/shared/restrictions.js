@@ -1227,6 +1227,7 @@ export function tributeRule(card) {
 export function tributeBlock(card, use, summoning) {
   if (!card) return null;
   const rule = use === 'summon' && summoning && !summoning.setting ? tributeRule(summoning) : null;
+  if (use === 'summon' && summoning && summoning.name === 'Infernal Incinerator' && (Number(card.atk) || 0) < 2000) return `Infernal Incinerator needs a Tribute with 2000 or more ATK (${card.name} has less).`;
   if (rule && !(rule.race ? card.race === rule.race : String(card.name || '').includes(rule.named))) return `${summoning.name} must be Tribute Summoned by Tributing ${rule.race || `"${rule.named}"`} monsters.`;
   const attribute = use === 'summon' && mustBe(summoning);
   if (attribute && card.attribute !== attribute) return `${summoning.name} needs ${attribute} Tributes (${card.name} is ${card.attribute || 'not a monster with one'}).`;

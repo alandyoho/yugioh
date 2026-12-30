@@ -1,6 +1,6 @@
 import { othersLocked, restrictionsOf, equipRuleOn, EQUIP_NO_POSITION_CHANGE } from "../../server/shared/restrictions"
 import { lastingPositionProblem } from "../../server/shared/lasting-rules"
-import { snowbound } from "../../server/shared/simple-rules"
+import { snowbound, unhappy } from "../../server/shared/simple-rules"
 
 // Changing a monster's battle position (Master Rule 2). In your Main Phase, once per turn, each
 // of your monsters can change position:
@@ -49,6 +49,7 @@ export function positionProblems(card, index, duel, me, boards = []) {
     if (card.heldBy) problems.push(`${card.heldBy.name} stops it changing its battle position.`)
     if (wheel) problems.push(`${wheel.name} stops it changing its battle position.`)
     if (pinned) problems.push(`${pinned.name} stops it changing its battle position.`)
+    if (unhappy(card, boards)) problems.push("The Unhappy Girl stops it changing its battle position: they battled.")
     if (snowbound(card, boards)) return ["Snowdust Dragon: monsters with Ice Counters can't change their battle positions."]
     const lasting = lastingPositionProblem(card, boards)
     if (lasting) problems.push(lasting)

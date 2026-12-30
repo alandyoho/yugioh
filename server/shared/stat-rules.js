@@ -180,6 +180,10 @@ Object.assign(STAT_RULES, {
   'Number 6: Chronomaly Atlandis': { covers: [/^This card gains ATK equal to half the ATK of that equipped monster/i],
     change: ({ isSelf, own, foe, m }) => (isSelf ? atk(Math.floor(heldAtk(own, foe, m) / 2)) : null) },
   'Train Connection': { covers: [/^The equipped monster's ATK becomes double its original ATK/i], change: ({ equipped, m }) => (equipped ? atk(Math.max(0, Number(m.atk) || 0)) : null) },
+  'Infernal Incinerator': { covers: [/^This card gains 200 ATK for each monster your opponent controls/i, /^This card loses 500 ATK for each other monster you control/i],
+    change: ({ isSelf, own, foe }) => (isSelf ? atk(200 * monstersOf(foe).length - 500 * (monstersOf(own).length - 1)) : null) },
+  // Victory Viper XX03's Token: the same as the Viper it came from.
+  'Option Token': { covers: [], change: ({ room, isSelf, m }) => { if (!isSelf || m.optionOf == null) return null; for (const b of ['hostBoard', 'guestBoard']) { const i = ((room[b] && room[b].m1) || []).findIndex((z) => { const c = cardIn(z); return up(c) && isIt(c, m.optionOf); }); if (i >= 0) { const g = currentStats(room, b, i); return { atk: g.atk, def: g.def }; } } return null; } },
   "Gradius' Option": { covers: [/^The ATK and DEF of this card becomes the same as/i], change: ({ room, isSelf, m }) => { if (!isSelf || m.optionOf == null) return null; for (const b of ['hostBoard', 'guestBoard']) { const i = ((room[b] && room[b].m1) || []).findIndex((z) => { const c = cardIn(z); return up(c) && c.name === 'Gradius' && isIt(c, m.optionOf); }); if (i >= 0) { const g = currentStats(room, b, i); return { atk: g.atk - Math.max(0, Number(m.atk) || 0), def: g.def - Math.max(0, Number(m.def) || 0) }; } } return null; } },
   'Zubaba General': { covers: [/^This card gains ATK equal to the combined ATK of the monsters equipped to it by this effect/i], change: ({ isSelf, own, foe, m }) => (isSelf ? atk(heldAtk(own, foe, m)) : null) },
   'Meklord Emperor Granel': { covers: [/^This card gains ATK and DEF equal to half your LP/i, /^This card gains ATK equal to the combined ATK of the monsters equipped to it by this effect/i],

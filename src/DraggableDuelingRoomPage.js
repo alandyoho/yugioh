@@ -898,6 +898,18 @@ class DraggableDuelingRoomPage extends Component {
                     continue
                 }
                 // Prohibition: any card name, kept on the card (top-rules.js topLockProblems).
+                if (step.do === "declareAny" && step.times) {
+                    // Ma'at: "You can declare 3 card names".
+                    const names = []
+                    for (let k = 0; k < step.times; k++) {
+                        const name = await this.askName({ title: card.name, question: `Declare card name ${k + 1} of ${step.times}.`, search: this.searchNames })
+                        if (!name) throw stop("No card name was declared.")
+                        names.push(name)
+                    }
+                    declared = names
+                    done.push(`declare ${names.map(n => `"${n}"`).join(", ")}`)
+                    continue
+                }
                 if (step.do === "declareAny") {
                     const name = await this.askName({ title: card.name, question: "Declare a card name. Cards with that name can't be used while this card is face-up.", search: this.searchNames })
                     if (!name) throw stop("No card name was declared.")
@@ -1082,7 +1094,7 @@ class DraggableDuelingRoomPage extends Component {
                     const got = step.look ? await this.deckOp("get", { order: "draw" }) : await this.deckOp("excavate", { count, name: card.name })
                     const top = (step.look ? ((got && got.drawOrder) || []).slice(0, count) : got && got.top) || []
                     if (!top.length) throw stop("Your Deck is empty.")
-                    const options = top.map((c, index) => ({ key: `top:${index}`, card: c, side: "mine", zone: "deck", index })).filter(o => matchesFilter(o.card, step.filter))
+                    const options = top.map((c, index) => ({ key: `top:${index}`, card: c, side: "mine", zone: "deck", index })).filter(o => matchesFilter(o.card, step.declaredNames ? { names: declared || [] } : step.filter))
                     // "send any excavated Plant-Type monsters to the Graveyard": all of them, with nothing to choose.
                     const sent = step.takeAll ? options.map(o => o.index) : null
                     // Empress of Prophecy only counts them.

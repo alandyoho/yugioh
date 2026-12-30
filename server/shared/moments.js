@@ -558,6 +558,8 @@ const OTHERS = [
   [/^you gain Life Points$/i, (m, x) => (x.f.lp.mine > 0 ? { damage: x.f.lp.mine } : null)],
   [/^a monster you control is banished during the Battle Phase$/i, (m, x) => (x.f.duel.phase === 'battle' && x.f.left.some((y) => y.side === 'mine' && y.zone === 'banished' && !y.fromGrave && isMonster(y.card) && lostMonster(y)) ? true : null)],
   [/^a monster is sent to your opponent's Graveyard$/i, (m, x) => (x.f.left.some((y) => y.side === 'theirs' && y.zone === 'graveyard' && isMonster(y.card) && !y.card.isToken) ? true : null)],
+  // Flying Fortress SKY FIRE.
+  [/^your opponent Sets a card$/i, (m, x) => (setByThem(x.f.was, x.f.now) || x.f.summons.some((y) => y.side === 'theirs' && y.how === 'set') ? true : null)],
   [/^your opponent Sets a Spell or Trap Card$/i, (m, x) => (setByThem(x.f.was, x.f.now) ? true : null)],
   [/^an Equip Card is equipped to this card$/i, (m, x) => { const held = (b) => ['mine', 'theirs'].flatMap((s) => ((b[s] && b[s].st) || []).map(on)).filter((c) => c && !c.set && c.equippedTo && isIt(x.card, copyKey(c.equippedTo))); const old = held(x.f.was); return held(x.f.now).some((c) => !old.some((o) => sameCopy(o, c))) ? true : null; }],
   [/^your opponent gains Life Points$/i, (m, x) => (x.f.lp.theirs > 0 ? true : null)],

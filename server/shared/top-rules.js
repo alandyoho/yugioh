@@ -63,6 +63,12 @@ export const nextSpiritMessage = (board) => SPIRIT_MESSAGES.find((n) => !((board
 const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'Left Arm of the Forbidden One', 'Right Leg of the Forbidden One', 'Left Leg of the Forbidden One'];
 // The sentences each of these cards' rules stand for.
 const COVERS = {
+  'The Unhappy Girl': [/^\(?Damage calculation is applied normally/i, /^A monster that battled with this card cannot change its battle position/i],
+  'Armor Exe': [/^During each of your and your opponent's Standby Phases, remove 1 Spell Counter/i, /^If you do not, destroy this card/i],
+  'Infernal Incinerator': [/^This card can only be Normal Summoned or Set by discarding all other card/i],
+  'Cyber Blader': [/^While your opponent controls only 3 monsters, negate the effects/i],
+  'Naturia Pineapple': [/^All face-up monsters you control are treated as Plant/i],
+  'The Mask of Remnants': [/^Control of the equipped monster is switched/i],
   'Alien Hypno': [/^During each of your End Phases, remove 1 A-Counter/i, /^If all A-Counters are removed from one of these monsters/i],
   'Number 102: Star Seraph Sentry': [/^If you do, any battle damage you take this turn is halved/i],
   'Magicalized Duston Mop': [/^The equipped monster cannot be Tributed, or be used as/i],
@@ -370,6 +376,21 @@ export function applyTopEvents(previous, next, writer) {
     const gone = (out[board].graveyard || []).filter((c) => c && under.some((u) => sameCopy(u, c)));
     if (gone.length) out = { ...out, [board]: { ...out[board], graveyard: out[board].graveyard.filter((c) => !gone.includes(c)), banishedZone: [...(out[board].banishedZone || []), ...gone] } };
   }
+  // Advance Zone, Trial and Tribulation: how many monsters each player Tributed this turn, for Tribute Summons and in all
+  // (Tokens don't count in "any"). duel.tributed = { turn, [user]: { summon, any } }.
+  for (const board of BOARDS) {
+    const user = userOf(next, board), old = new Set(BOARDS.flatMap((b) => fieldOf(previous, b)).filter((x) => x.row === 'm1').map((x) => copyKey(x.c)));
+    let summon = 0, any = 0;
+    if (duel.turnPlayer === user) for (const x of fieldOf(next, board)) if (x.row === 'm1' && !x.c.specialSummoned && !old.has(copyKey(x.c)) && x.c.summonedTurn === duel.turn) { const t = x.c.tributes || []; summon += t.length; any += t.filter((c) => !/Token/.test(c.type || '')).length; }
+    if (writer === user) {
+      const before = new Set(BOARDS.flatMap((b) => ['graveyard', 'banishedZone'].flatMap((p) => (previous[b] && previous[b][p]) || [])).filter((c) => c && c.tributedOn === duel.turn).map(copyKey));
+      any += BOARDS.flatMap((b) => ['graveyard', 'banishedZone'].flatMap((p) => next[b][p] || [])).filter((c) => c && isMonster(c) && c.tributedOn === duel.turn && !before.has(copyKey(c))).length;
+      any += events.filter((e) => e.kind === 'ritual').reduce((n, e) => n + (e.tributes || []).length, 0);
+    }
+    if (!any && !summon) continue;
+    const now = out.duel.tributed && out.duel.tributed.turn === duel.turn ? out.duel.tributed : { turn: duel.turn }, had = now[user] || { summon: 0, any: 0 };
+    out = { ...out, duel: { ...out.duel, tributed: { ...now, [user]: { summon: had.summon + summon, any: had.any + any } } } };
+  }
   // Super Rejuvenation: the Dragons each player discarded or Tributed this turn (duel.dragonsGone).
   const costs = new Set(((duel.missedTiming && duel.missedTiming.at !== (previous.duel.missedTiming && previous.duel.missedTiming.at) && duel.missedTiming.ids) || []));
   const tributed = events.filter((e) => e.kind === 'tribute').flatMap((e) => e.tributes || []);
@@ -586,6 +607,18 @@ function simpleAfterBattle(previous, next, battle, say) {
     const k = inGrave(out[home]), gone = out[home].graveyard[k];
     out = { ...out, [home]: { ...out[home], graveyard: out[home].graveyard.filter((_, i) => i !== k), returning: [...(out[home].returning || []), { pile: /Fusion|Synchro|XYZ/i.test(gone.type || '') ? 'extraDeck' : 'mainDeck', card: gone }] } };
     say(`Grave Protector: ${gone.name} was shuffled into the Deck.`);
+  }
+  // The Unhappy Girl: what battled her.
+  if (t.id != null) for (const [one, foe] of [[a, t], [t, a]]) {
+    const x = at(out, one), girl = at(out, foe);
+    if (x && girl && girl.c.name === 'The Unhappy Girl' && up(girl.c) && !girl.c.defensePosition && !girl.c.negated) out = setSlot(out, x.board, 'm1', x.index, { ...x.c, unhappyBy: copyKey(girl.c) });
+  }
+  // Alchemy Cycle: a monster it reduced to 0 ATK, destroyed by battle.
+  if (t.id != null) for (const one of [a, t]) {
+    const w = at(previous, one);
+    if (!w || w.c.alchemyTurn !== turn || at(out, one) || !BOARDS.some((b) => (out[b].graveyard || []).some((c) => c && sameCopy(c, w.c)))) continue;
+    out = { ...out, [w.board]: { ...out[w.board], returning: [...(out[w.board].returning || []), { draw: 1 }] } };
+    say(`Alchemy Cycle: ${userOf(out, w.board)} draws 1 card.`);
   }
   // Ritual of Destruction: what a Ritual Monster of its player destroyed by battle this turn goes on top of the Deck.
   if (t.id != null) for (const [one, foe] of [[a, t], [t, a]]) {
@@ -1224,6 +1257,25 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
     const worn = BOARDS.some((b) => fieldOf(out, b).some((y) => y.row === 'st' && up(y.c) && y.c.name === 'Magicalized Duston Mop' && y.c.equippedTo && sameCopy(y.c.equippedTo, x.c)));
     if (worn && !x.c.mopped) out = setSlot(out, x.board, 'm1', x.index, { ...x.c, mopped: true });
     if (!worn && x.c.mopped) { const { mopped, ...rest } = x.c; out = setSlot(out, x.board, 'm1', x.index, rest); }
+  }
+  // Option Token: gone once the Victory Viper it came from isn't face-up on the field.
+  for (const x of upNamed(out, 'Option Token')) {
+    if (x.row !== 'm1' || x.c.optionOf == null || BOARDS.some((b) => fieldOf(out, b).some((y) => up(y.c) && isIt(y.c, x.c.optionOf)))) continue;
+    out = toGrave(out, x);
+    say('The Option Token left the field: its Victory Viper is gone.');
+  }
+  // Infernal Incinerator: the rest of the hand is discarded for its Normal Summon or Set.
+  for (const board of BOARDS) for (const x of fieldOf(out, board)) {
+    if (x.row !== 'm1' || x.c.name !== 'Infernal Incinerator' || x.c.specialSummoned || !((previous[board].hand || []).some((c) => c && sameCopy(c, x.c))) || !(out[board].hand || []).length) continue;
+    const n = out[board].hand.length;
+    out = { ...out, [board]: { ...out[board], hand: [], graveyard: [...(out[board].graveyard || []), ...out[board].hand] } };
+    say(`Infernal Incinerator: ${userOf(out, board)} discarded ${n} card${n > 1 ? 's' : ''}.`);
+  }
+  // Armor Exe: each Standby Phase, 1 Spell Counter from its player's side, or it's destroyed.
+  if (duel.phase === 'standby' && was.phase !== 'standby') for (const a of upNamed(out, 'Armor Exe')) {
+    const from = fieldOf(out, a.board).find((x) => up(x.c) && countersOf(x.c, 'Spell') > 0);
+    if (from) { out = setSlot(out, from.board, from.row, from.index, { ...from.c, counters: Number(from.c.counters) - 1 }); say(`Armor Exe: 1 Spell Counter was removed from ${from.c.name}.`); }
+    else { out = toGrave(out, a, { destroyed: true }); say('Armor Exe was destroyed: its player had no Spell Counter to remove.'); }
   }
   // Gradius' Option: destroyed when the "Gradius" it was Summoned with leaves the field.
   for (const x of upNamed(out, "Gradius' Option")) {
