@@ -4900,7 +4900,10 @@ function liveMonsters(mine, theirs) {
 //   atkSumOf: name            ATK up to the combined ATK of the monsters with that name
 //   inColumn                  your opponent's cards in this card's column
 //   countMark: key            as many as this card's mark says (Mirage of Nightmare)
-const PICK_NOW = ['notNamesOfMine', 'hasEquip', 'notLevelOfLast', 'levelOfMine', 'namedInLast', 'levelHalfOfLast', 'aboveSelf', 'belowSelfNow', 'fillZones', 'listedByLast', 'nameHasLast', 'levelOverLast', 'notNameOfBattled', 'equippedMonsters', 'countMark', 'kindOfLast', 'levelLastPlusSelf', 'defMaxOfSelf', 'nonTunersUsed', 'atkSumOf', 'inColumn', 'sameAtkAsLast', 'notNameOfLast', 'countAt', 'weakerThanBattled', 'levelUpToLast', 'sameLevelAsLast', 'countLast', 'zeroAtkNow', 'atLeastSelf', 'levelUpToCounters', 'levelUpToBattled', 'levelOfBattled', 'levelMaxOfLast', 'notLast', 'belowLast', 'defUpToLastAtk'];
+//   countEquips               as many as the Equip Cards on this card (Vylon Soldier)
+//   copies: n                 a monster with n copies in that Graveyard (Symbol of Heritage)
+//   downTo: n                 as many as that hand holds over n (Mist Valley Windmaster)
+const PICK_NOW = ['countEquips', 'copies', 'downTo', 'notNamesOfMine', 'hasEquip', 'notLevelOfLast', 'levelOfMine', 'namedInLast', 'levelHalfOfLast', 'aboveSelf', 'belowSelfNow', 'fillZones', 'listedByLast', 'nameHasLast', 'levelOverLast', 'notNameOfBattled', 'equippedMonsters', 'countMark', 'kindOfLast', 'levelLastPlusSelf', 'defMaxOfSelf', 'nonTunersUsed', 'atkSumOf', 'inColumn', 'sameAtkAsLast', 'notNameOfLast', 'countAt', 'weakerThanBattled', 'levelUpToLast', 'sameLevelAsLast', 'countLast', 'zeroAtkNow', 'atLeastSelf', 'levelUpToCounters', 'levelUpToBattled', 'levelOfBattled', 'levelMaxOfLast', 'notLast', 'belowLast', 'defUpToLastAtk'];
 function pickNow(step, { mine, theirs, self, lastPicks }) {
   const p = { ...step.pick };
   const extra = {};
@@ -4909,6 +4912,10 @@ function pickNow(step, { mine, theirs, self, lastPicks }) {
     const all = liveMonsters(mine, theirs), own = all.find((m) => m.side === ((self && self.side) || 'mine') && self && self.zone === 'monsters' && m.index === self.index);
     extra.places = own ? all.filter((m) => (p.aboveSelf ? m.atk > own.atk : m.atk < own.atk)).map((m) => `${m.side}:${m.index}`) : [];
   }
+  if (p.countEquips) p.n = [mine, theirs].flatMap((b) => ((b && b.st) || []).map(cardIn)).filter((x) => exists(x) && !x.set && x.equippedTo && self && sameCopy(x.equippedTo, self.card || self)).length;
+  if (p.copies) { const g = ((mine && mine.graveyard) || []).filter((x) => x && /Monster/.test(x.type || '')); extra.names = [...new Set(g.map((x) => x.name))].filter((n) => g.filter((x) => x.name === n).length >= p.copies); }
+  if (p.downTo) p.n = Math.max(0, (((p.side === 'theirs' ? theirs : mine) || {}).hand || []).filter(Boolean).length - p.downTo);
+  if ((p.countEquips || p.downTo) && !p.n) extra.names = []; // none to choose
   if (p.fillZones) p.n = SLOTS.filter((i) => vacant(((mine && mine.m1) || [])[i])).length;
   if (p.listedByLast) extra.names = before ? [...String(p.listedAny ? lastPicks.map((o) => (o && o.card && o.card.desc) || '').join(' ') : before.desc || '').matchAll(/"([^"]+)"/g)].map((m) => m[1]).filter((n) => n !== before.name && (p.listedAny || /\bLV\d+/.test(n))) : []; // listedAny: Contact, any name in the text
   if (p.nameHasLast) extra.nameHas = before ? before.name : '(none)';
