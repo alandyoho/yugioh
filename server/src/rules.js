@@ -385,6 +385,7 @@ export function applySummonTurnRule(previous, next) {
 // A monster's own original ATK change (card.originalAtk) lasts only while it's on the field: a
 // card in the hand, graveyard or banished has its printed ATK again. A Token (card.isToken, made
 // by an effect such as Scapegoat's) that leaves the field is gone.
+const HAND_LEVEL = ['levelNow', 'levelUntil', 'handLevel'];
 export function applyLeftFieldRule(next) {
   let out = next;
   for (const board of ['hostBoard', 'guestBoard']) {
@@ -397,12 +398,14 @@ export function applyLeftFieldRule(next) {
     for (const pile of ['hand', 'graveyard', 'banishedZone']) {
       const list = out && out[board] && out[board][pile];
       // Fusion Recovery's "used as material" mark (usedAsMaterial) only holds in the graveyard.
-      const onlyThere = (c) => c && (FIELD_ONLY.some((k) => c[k] != null) || (pile !== 'graveyard' && c.usedAsMaterial != null));
+      // Star Blast: a Level lowered in the hand (card.handLevel: the turn) stays there for that turn.
+      const goes = (c) => (pile === 'hand' && c.handLevel != null && next.duel && c.handLevel === next.duel.turn ? FIELD_ONLY.filter((k) => !HAND_LEVEL.includes(k)) : FIELD_ONLY);
+      const onlyThere = (c) => c && (goes(c).some((k) => c[k] != null) || (pile !== 'graveyard' && c.usedAsMaterial != null));
       if (!Array.isArray(list) || !list.some(onlyThere)) continue;
       out = { ...out, [board]: { ...out[board], [pile]: list.map((c) => {
         if (!onlyThere(c)) return c;
         const rest = { ...c };
-        for (const k of FIELD_ONLY) delete rest[k];
+        for (const k of goes(c)) delete rest[k];
         if (pile !== 'graveyard') delete rest.usedAsMaterial;
         return rest;
       }) } };
@@ -560,10 +563,10 @@ export function applyEndPhaseRule(previous, next) {
       });
     }
     // "until the End Phase": Level changes (Hieratic Dragon of Eset) end now.
-    for (const board of BOARDS) {
-      const row = out[board] && out[board].m1;
+    for (const board of BOARDS) for (const key of ['m1', 'hand']) {
+      const row = out[board] && out[board][key];
       if (!Array.isArray(row) || !row.some((slot) => cardIn(slot) && cardIn(slot).levelUntil != null)) continue;
-      out = { ...out, [board]: { ...out[board], m1: row.map((slot) => {
+      out = { ...out, [board]: { ...out[board], [key]: row.map((slot) => {
         const card = cardIn(slot);
         if (!card || card.levelUntil == null || (card.levelUntil !== true && card.levelUntil > ending.turn)) return slot;
         const { levelNow, levelUntil, ...rest } = card;
