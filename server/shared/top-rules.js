@@ -498,6 +498,8 @@ function simpleAfterBattle(previous, next, battle, say) {
     const was = at(previous, one), foe = at(previous, two), still = at(out, two);
     if (!was || !foe || was.c.negated) continue;
     const name = was.c.name;
+    // Boreas the Sharp: the monster the chosen one attacked is destroyed after damage calculation.
+    if (still && one === a && was.c.boreasTurn === turn) { out = toGrave(out, still, { destroyed: true }); say(`Boreas the Sharp: ${still.c.name} was destroyed.`); }
     // Breakthrough!: the chosen monster destroyed one by battle.
     if (!still && was.c.breakTurn === turn) {
       for (const x of fieldOf(out, one.board)) if (x.row === 'm1' && up(x.c) && (matchesFilter(x.c, { named: 'Six Samurai' }) || x.c.name === 'Great Shogun Shien')) out = setSlot(out, x.board, 'm1', x.index, { ...x.c, directTurn: turn });

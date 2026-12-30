@@ -108,6 +108,8 @@ export const ACTIVATION_RESPONSES = {
   'Totem Bird': { kinds: ['spell', 'trap'], from: 'm1', detach: 2 },
   // "when a card or effect is activated that targets this face-up card: ... negate the
   // activation, and if you do, destroy that card" (the player judges the target).
+  // Arcana Force EX - The Light Ruler, its coin on tails: it loses 1000 ATK (losesAtk: it needs that much).
+  'Arcana Force EX - The Light Ruler': { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 0, arcana: 'tails', losesAtk: 1000, destroyMonster: true, judged: 'that targets this card' },
   'Slacker Magician': { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 1, destroyMonster: true, judged: 'that targets this card' },
   'Number 65: Djinn Buster': { kinds: ['monster'], from: 'm1', detach: 2, opponentsOnly: true, destroyMonster: true },
   // From the hand, with another Fairy, in either turn.
@@ -334,6 +336,7 @@ export function describeActivationResponse(entry) {
   if (entry.discard) parts.push(entry.discard === 'Spell' ? 'discard 1 Spell' : entry.discard === 'sameKind' || entry.discard.cardKind ? 'discard 1 card of the same kind (Monster, Spell or Trap)' : typeof entry.discard === 'object' ? `send 1 other ${entry.discard.race} monster from your hand to the graveyard` : 'discard 1 card');
   if (entry.tributeSelf) parts.push('Tribute this card');
   if (entry.loses) parts.push(`this card loses ${entry.loses} ATK and DEF`);
+  if (entry.losesAtk) parts.push(`this card loses ${entry.losesAtk} ATK`);
   if (entry.flipUp) parts.push('change this card to face-up Defense Position');
   if (entry.tribute && entry.tribute.says) parts.push(entry.tribute.says);
   else if (entry.tribute && entry.tribute.to === 'deck') parts.push(`shuffle 1 "${entry.tribute.filter.named}" card from your hand into the Deck`);
@@ -537,6 +540,8 @@ function responsesTo({ board, duel, pending, room }) {
     if (entry.banishFromGY && (board.graveyard || []).length < entry.banishFromGY) continue;
     if (entry.mill && (Number(board.deckCount) || 0) < entry.mill) continue;
     if (!costsPayable(board, entry, card, pending, room)) continue;
+    if (entry.arcana && card.arcana !== entry.arcana) continue;
+    if (entry.losesAtk && currentStats({ hostBoard: board, guestBoard: {} }, 'hostBoard', i).atk < entry.losesAtk) continue;
     if (entry.loses) { const st = currentStats({ hostBoard: board, guestBoard: {} }, 'hostBoard', i); if (st.atk < entry.loses || st.def < entry.loses) continue; }
     if (entry.specialSummonedOnly) {
       const activator = room && cardIn(((room[pending.board] || {}).m1 || [])[pending.index]);
@@ -634,6 +639,7 @@ export function payResponse({ option, responder, discard, banish, tribute, turn 
     r.m1 = [...r.m1];
     if (entry.detach) detach({ board: r, index: option.index, n: entry.detach });
     if (entry.flipUp) { const here = cardIn(r.m1[option.index]); if (exists(here)) r.m1[option.index] = { ...here, set: false, defensePosition: true }; }
+    if (entry.losesAtk) { const c = cardIn(r.m1[option.index]); const g = { atk: 0, def: 0, ...(c.gained || {}) }; r.m1[option.index] = { ...c, gained: { ...g, atk: (Number(g.atk) || 0) - entry.losesAtk } }; }
     if (entry.loses) { const c = cardIn(r.m1[option.index]); const g = { atk: 0, def: 0, ...(c.gained || {}) }; r.m1[option.index] = { ...c, gained: { ...g, atk: (Number(g.atk) || 0) - entry.loses, def: (Number(g.def) || 0) - entry.loses } }; }
     if (entry.tributeSelf) {
       const here = cardIn(r.m1[option.index]);

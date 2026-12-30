@@ -1906,6 +1906,8 @@ export function ownNeedsProblem(effect, mine, card, duel, theirs = null) {
   if (n.equipped && !(card && card.equippedTo)) return `${card ? card.name : 'This card'} must be equipped to a monster.`;
   if (n.attackedNow === false && card && duel && card.attackedTurn === duel.turn) return `${card.name} attacked this turn.`;
   if (n.holdsCounter != null && !!Number(card && card.counters) !== n.holdsCounter) return `${card ? card.name : 'This card'} must have ${n.holdsCounter ? 'a counter' : 'no counters'} on it.`;
+  // Mermail Abyssbalaen: Special Summoned by its own effect.
+  if (n.byOwnEffect && !(card && card.byOwnEffect)) return `${card ? card.name : 'This card'} must have been Special Summoned by its own effect.`;
   if (n.attackedNow && !(card && duel && card.attackedTurn === duel.turn)) return `${card ? card.name : 'This card'} must have attacked this turn to use this effect.`;
   if (n.levelBelow && card && levelOf(card) >= n.levelBelow) return `${card.name} is already Level ${levelOf(card)}.`;
   // The Allure Queens: with (or without) a monster equipped to them by their effect; Summoned by the level before.
@@ -2119,9 +2121,9 @@ export function boardNeedsProblem(effect, mine, theirs, card) {
     if (n.pile) {
       const whose = n.side === 'theirs' ? theirs : mine;
       // Slushy: "either banished and/or in your GY (combined)".
-      const fit = [n.pile].flat().flatMap((pile) => ((whose && whose[pile]) || []).filter((c) => c && matchesFilter(pile === 'graveyard' ? { ...c, inGrave: true } : c, n.filter) && !(n.other && card && sameCopy(c, card))));
+      const fit = [n.pile].flat().flatMap((pile) => ((whose && whose[pile]) || []).concat(n.side === 'either' ? (theirs && theirs[pile]) || [] : []).filter((c) => c && matchesFilter(pile === 'graveyard' ? { ...c, inGrave: true } : c, n.filter) && !(n.other && card && sameCopy(c, card))));
       const have = n.distinct ? new Set(fit.map((c) => c.name)).size : fit.length;
-      const where = Array.isArray(n.pile) ? 'banished or in your graveyard' : n.pile === 'graveyard' ? `in ${n.side === 'theirs' ? "your opponent's" : 'your'} graveyard` : 'banished';
+      const where = Array.isArray(n.pile) ? 'banished or in your graveyard' : n.pile === 'graveyard' ? `in ${n.side === 'either' ? 'any' : n.side === 'theirs' ? "your opponent's" : 'your'} graveyard` : 'banished';
       const what = `${describeWhich({ filter: n.filter, n: 2 }).replace(/^\d+ /, '')}${n.distinct ? ' with different names' : ''}`;
       if (n.none && have > 0) return `You must have no ${describeWhich({ filter: n.filter, n: 2 }).replace(/^\d+ /, '')} ${where} to use this effect.`;
       if (n.exactly && have !== n.min) return `You must have exactly ${n.min} ${what} ${where} to use this effect (you have ${have}).`;
@@ -4160,7 +4162,7 @@ const UNTIMED_IF = /^If (?:this card is in your (?:hand|GY|Graveyard|Spell & Tra
 // Field Barrier face-up and not negated on either field.
 export const FIELD_BARRIER = /^Field Spell Cards on the field cannot be destroyed\.?$/i;
 const FIELD_BARRIER_UP = (boards) => ['mine', 'theirs'].some((side) => ((boards[side] && boards[side].st) || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && /(?:^|\.\s+)Field Spell Cards on the field cannot be destroyed\./.test(c.desc || '')));
-export const FIELD_ONLY = ['breakTurn', 'onlyXyzFor', 'waveTurn', 'declaredRaces', 'fallen', 'scorpionTurn', 'reactorTurn', 'relaySoul', 'invadedBy', 'webTurn', 'puppetTurn', 'luresTurn', 'goringTurn', 'fullForceTurn', 'bornFrom', 'bambooBy', 'yolkDue', 'leoOpen', 'solemnBy', 'guardBy', 'guardTurn', 'gutsTurn', 'grownBy', 'absorbs', 'geoWard', 'wards', 'fadesDef', 'bujinTurn', 'emptyHandTurn', 'handLevel', 'effectProof', 'necroGuard', 'watchedBy', 'watchedTurn', 'attackProof', 'quietBattle', 'kindTurn', 'cannotAttack', 'coilBy', 'coilTimes', 'supplyBy', 'overdoomBy', 'pierceTurn', 'harmlessTurn', 'halfBattleTurn', 'noSynchroTurn', 'noUseTurn', 'harmless', 'controlUntilMine', 'ritualWith', 'levelByTuner', 'moreAttacks', 'stoppedBy', 'stoppedByGrave', 'cannotTribute', 'scoutedTurn', 'noPosition', 'geminiBy', 'counterOf', 'timesUsed', 'levelMine', 'tunerNow', 'dragonTurn', 'sweeps', 'arcana', 'queenBy', 'stay', 'arrived', 'harpieUntil', 'handUsed', 'answered', 'keyedBy', 'giantUsed', 'saves', 'nagaTurn', 'twiceNow', 'untargetableByAll', 'snakeTurns', 'huntedRace', 'dispelledBy', 'kindNow', 'shieldedBy', 'battledTurn', 'mustAttackTurn', 'mustAttackId', 'mustAttackBy', 'cocoonTurns', 'germTurns', 'drakTurns', 'equipCount', 'fifthCounter', 'shifted', 'xingBy', 'twiceEachBattle', 'flipSilenced', 'tiedTo', 'heldBy', 'attackedTurn', 'mirageDrew', 'orichalcosTurn', 'byOwnEffect', 'summonedBy', 'summonedFrom', 'tributes', 'nitroUsed', 'steamCloak', 'attackMonstersOnly', 'destroyDamage', 'tachyonTurn', 'mirrorWalls', 'castleStandbys', 'byBlackGarden', 'paidLp', 'magicHat', 'statChoice', 'doubleAttackTurn', 'cowboyTurn', 'nitroTurn', 'protectedOnce', 'soulExchange', 'crystal', 'armoryArm', 'gainedUntil', 'savedTurn', 'guardTurn', 'counterLoanTurn', 'battleProof', 'untargetableTurn', 'declared', 'left', 'noDirectTurn', 'gainedBattle', 'gainedPhase', 'ritualBy', 'ritualTributes', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
+export const FIELD_ONLY = ['souzaTurn', 'trapproofTurn', 'boreasTurn', 'balaenTurn', 'unhurtTurn', 'breakTurn', 'onlyXyzFor', 'waveTurn', 'declaredRaces', 'fallen', 'scorpionTurn', 'reactorTurn', 'relaySoul', 'invadedBy', 'webTurn', 'puppetTurn', 'luresTurn', 'goringTurn', 'fullForceTurn', 'bornFrom', 'bambooBy', 'yolkDue', 'leoOpen', 'solemnBy', 'guardBy', 'guardTurn', 'gutsTurn', 'grownBy', 'absorbs', 'geoWard', 'wards', 'fadesDef', 'bujinTurn', 'emptyHandTurn', 'handLevel', 'effectProof', 'necroGuard', 'watchedBy', 'watchedTurn', 'attackProof', 'quietBattle', 'kindTurn', 'cannotAttack', 'coilBy', 'coilTimes', 'supplyBy', 'overdoomBy', 'pierceTurn', 'harmlessTurn', 'halfBattleTurn', 'noSynchroTurn', 'noUseTurn', 'harmless', 'controlUntilMine', 'ritualWith', 'levelByTuner', 'moreAttacks', 'stoppedBy', 'stoppedByGrave', 'cannotTribute', 'scoutedTurn', 'noPosition', 'geminiBy', 'counterOf', 'timesUsed', 'levelMine', 'tunerNow', 'dragonTurn', 'sweeps', 'arcana', 'queenBy', 'stay', 'arrived', 'harpieUntil', 'handUsed', 'answered', 'keyedBy', 'giantUsed', 'saves', 'nagaTurn', 'twiceNow', 'untargetableByAll', 'snakeTurns', 'huntedRace', 'dispelledBy', 'kindNow', 'shieldedBy', 'battledTurn', 'mustAttackTurn', 'mustAttackId', 'mustAttackBy', 'cocoonTurns', 'germTurns', 'drakTurns', 'equipCount', 'fifthCounter', 'shifted', 'xingBy', 'twiceEachBattle', 'flipSilenced', 'tiedTo', 'heldBy', 'attackedTurn', 'mirageDrew', 'orichalcosTurn', 'byOwnEffect', 'summonedBy', 'summonedFrom', 'tributes', 'nitroUsed', 'steamCloak', 'attackMonstersOnly', 'destroyDamage', 'tachyonTurn', 'mirrorWalls', 'castleStandbys', 'byBlackGarden', 'paidLp', 'magicHat', 'statChoice', 'doubleAttackTurn', 'cowboyTurn', 'nitroTurn', 'protectedOnce', 'soulExchange', 'crystal', 'armoryArm', 'gainedUntil', 'savedTurn', 'guardTurn', 'counterLoanTurn', 'battleProof', 'untargetableTurn', 'declared', 'left', 'noDirectTurn', 'gainedBattle', 'gainedPhase', 'ritualBy', 'ritualTributes', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
 // A monster whose Type or Attribute an effect changed (DNA Surgery): its printed one again.
 export const printedKind = (card) => {
   if (!card || !card.kindWas) return card;
@@ -4498,12 +4500,13 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
     const mats = [...(host.xyzMaterials || [])];
     for (const p of picks) {
       // From your hand or graveyard (Number 47, Dyson Sphere).
-      if ((p.zone === 'hand' || p.zone === 'graveyard') && p.side === 'mine') {
-        const pile = boards.mine[p.zone] || [];
+      // Number C5: Chaos Chimera Dragon takes one from either graveyard.
+      if ((p.zone === 'hand' && p.side === 'mine') || p.zone === 'graveyard') {
+        const pile = boards[p.side][p.zone] || [];
         const i = pile.findIndex((c) => c && sameCopy(c, p.card));
         if (i < 0) continue;
         const [card] = pile.splice(i, 1);
-        mats.push({ ...leaving(card), user: card.user || me });
+        mats.push({ ...leaving(card), user: card.user || (p.side === 'mine' ? me : opponent) });
         result.moved += 1;
         continue;
       }
@@ -4888,7 +4891,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       const zone = SLOTS.find((i) => vacant(boards.theirs.m1[i]));
       if (!zone) { const was = picks.find((p) => p.card && sameCopy(p.card, card)); if (was) boards.mine.m1[was.index] = card; continue; }
       const { equippedTo, ...kept } = card;
-      boards.theirs.m1[zone] = { ...kept, exists: true, user: card.user || me, controlTaken: true, ...(step.directWhenTaken ? { directTurn: turn || true } : {}), ...(step.untilEndPhase || step.untilMyEnd ? { controlUntil: turn || true } : {}), ...(step.untilMyEnd ? { controlUntilMine: true } : {}) };
+      boards.theirs.m1[zone] = { ...kept, exists: true, user: card.user || me, controlTaken: true, ...(step.directWhenTaken ? { directTurn: turn || true } : {}), ...(step.banishOnLeave ? { banishOnLeave: true } : {}), ...(step.untilEndPhase || step.untilMyEnd ? { controlUntil: turn || true } : {}), ...(step.untilMyEnd ? { controlUntilMine: true } : {}) };
       result.moved++;
     }
     // Number 32: Shark Drake: a monster from a graveyard to your opponent's field.
@@ -4906,7 +4909,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       if (step.control) {
         const { equippedTo, ...kept } = card;
         const whileId = step.whileFaceUp && self && copyKey(self.card || self);
-        boards.mine.m1[zone] = { ...kept, exists: true, user: card.user || opponent, controlTaken: true, ...(step.directWhenTaken ? { directTurn: turn || true } : {}), ...(step.untilEndPhase || step.untilMyEnd ? { controlUntil: turn || true } : {}), ...(step.untilMyEnd ? { controlUntilMine: true } : {}), ...(whileId != null ? { controlWhile: whileId } : {}), ...(step.noAttack && turn ? { noAttackTurn: turn } : {}), ...(step.noTribute && turn ? { noTributeTurn: turn } : {}) };
+        boards.mine.m1[zone] = { ...kept, exists: true, user: card.user || opponent, controlTaken: true, ...(step.directWhenTaken ? { directTurn: turn || true } : {}), ...(step.banishOnLeave ? { banishOnLeave: true } : {}), ...(step.untilEndPhase || step.untilMyEnd ? { controlUntil: turn || true } : {}), ...(step.untilMyEnd ? { controlUntilMine: true } : {}), ...(whileId != null ? { controlWhile: whileId } : {}), ...(step.noAttack && turn ? { noAttackTurn: turn } : {}), ...(step.noTribute && turn ? { noTributeTurn: turn } : {}) };
         result.placed.push({ index: zone, id: card.id, ...uidOf(card) });
         result.moved++;
         continue;

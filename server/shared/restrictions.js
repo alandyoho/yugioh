@@ -868,6 +868,11 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
   if ((a.noBattleDamageAny || (target && t.noBattleDamageAny)) && (r.damageToDefender || r.damageToAttacker)) { r.damageToDefender = 0; r.damageToAttacker = 0; r.notes.push('No battle damage from this battle.'); }
   // Full-Force Strike: no battle damage from its attacks this turn. Bull Blader: none from this battle.
   if (turn != null && (attacker.fullForceTurn === turn || (target && (attacker.goringTurn === turn || target.goringTurn === turn))) && (r.damageToDefender || r.damageToAttacker)) { r.damageToDefender = 0; r.damageToAttacker = 0; r.notes.push('No battle damage from this battle.'); }
+  // Blackwing - Boreas the Sharp: its attack this turn.
+  if (turn && attacker.boreasTurn === turn && (r.damageToAttacker || r.attackerDestroyed)) { r.damageToAttacker = 0; r.attackerDestroyed = false; r.notes.push(`Boreas the Sharp: ${attacker.name} isn't destroyed, and its controller takes no battle damage.`); }
+  // Destiny HERO - Dreadmaster: no battle damage from battles with these monsters this turn.
+  if (turn && attacker.unhurtTurn === turn && r.damageToAttacker) { r.damageToAttacker = 0; r.notes.push(`${attacker.name}: its controller takes no battle damage this turn.`); }
+  if (turn && target && target.unhurtTurn === turn && r.damageToDefender) { r.damageToDefender = 0; r.notes.push(`${target.name}: its controller takes no battle damage this turn.`); }
   if (target && a.noBattleDamageEither && (r.damageToDefender || r.damageToAttacker)) { r.damageToDefender = 0; r.damageToAttacker = 0; r.notes.push(`${attacker.name}: neither player takes battle damage from its attack.`); }
   // Number 73: Abyss Splash: card.halfBattleTurn, the turn its battle damage to the opponent is halved.
   const halved = (c) => !!c && c.halfBattleTurn != null && (c.halfBattleTurn === true || turn == null || c.halfBattleTurn === turn);

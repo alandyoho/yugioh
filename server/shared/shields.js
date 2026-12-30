@@ -42,6 +42,7 @@ const effect = (x) => x.cause === 'effect';
 const both = () => true;
 // On the card itself.
 const SELF = {
+  'X-Saber Souza': (c, x) => effect(x) && !!x.turn && c.trapproofTurn === x.turn && isSpellTrap(x.by) && /Trap/.test(x.by.type),
   'The Fabled Kudabbi': (c, x) => !((x.own && x.own.hand) || []).filter(Boolean).length,
   'Infernity Guardian': (c, x) => !((x.own && x.own.hand) || []).filter(Boolean).length,
   'Clock Resonator': (c, x) => c.defensePosition && times(1)(c, x),
@@ -76,6 +77,7 @@ const HOST = {
   Gagagashield: times(2),
   'Silver Wing': (c, x) => battle(x) && times(2)(c, x),
   "Gladiator Beast's Battle Manica": (c, x) => battle(x),
+  'DZW - Chimera Clad': (c, x) => battle(x),
   'Ninjitsu Art of Decoy': (c, x) => battle(x),
   'Safe Zone': (c, x) => battle(x) || !!x.byOpponent,
   // Equipped to the monster its effect took.
@@ -329,6 +331,7 @@ const COVERS = {
   'Molting Escape': [/^Once per turn, if the equipped monster would be destroyed by battle/i, /^The equipped monster gains 300 ATK at the end of the Damage Step/i],
   'Trust Guardian': [/^Once per turn, that Synchro Monster cannot be destroyed by battle/i, /^Each time this effect is applied, that Synchro Monster loses 400/i],
   "Gladiator Beast's Battle Manica": [/^It cannot be destroyed by battle/i],
+  'DZW - Chimera Clad': [/^The equipped monster cannot be destroyed by battle/i],
   'Blackwing - Silverwind the Ascendant': [/^During each of your opponent's turns, the first "Blackwing" monster/i],
   'Spiritual Forest': [/^Each turn, the first face-up Beast/i],
   'Pandemonium Watchbear': [/^As long as this card remains face-up on your side of the field, "Pandemonium"/i],
