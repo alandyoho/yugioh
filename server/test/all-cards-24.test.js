@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { findTriggers } from '../shared/triggers.js';
-import { parseActions, candidates, boardNeedsProblem } from '../shared/card-actions.js';
+import { findMoments } from '../shared/moments.js';
+import { parseActions, candidates, boardNeedsProblem, materialNeedsProblem } from '../shared/card-actions.js';
 import { lockProblems } from '../shared/turn-locks.js';
 import { fieldRuleProblems } from '../shared/field-rules.js';
 import { applyTopRules } from '../shared/top-rules.js';
@@ -44,4 +45,18 @@ test('Sanguine Swamp: nobody activates a face-down Spell or Trap', () => {
   const r = room(board({ s: [trap('Sanguine Swamp', { desc: 'Face-down Spell and Trap Cards cannot be activated.' })] }), board());
   const stopped = (c) => { const a = { kind: 'activate', card: c }; return [...lockProblems(r, 'kaiba', a), ...fieldRuleProblems(r, 'kaiba', a)].length > 0; };
   assert.deepEqual([stopped(trap('Down', { set: true })), stopped(trap('Up')), stopped(trap('Held', GONE))], [true, false, false]);
+});
+test('Slushy: 3 copies between the graveyard and the banished cards', () => {
+  const copies = [1, 2, 3].map(() => card('Slushy', GONE)), e = effectsOf(copies[0]).find((x) => x.from.includes('graveyard'));
+  const ok = (graveyard, banishedZone) => !boardNeedsProblem(e, board({ graveyard, banishedZone }), board(), copies[0]);
+  assert.deepEqual([ok(copies.slice(0, 1), copies.slice(1)), ok(copies, []), ok(copies.slice(0, 2), [])], [true, true, false]);
+});
+test('Battleship Cherry Blossom: the damage needs Dianthus as a material', () => {
+  const e = effectsOf(card('CXyz Battleship Cherry Blossom')).find((x) => x.materialNeeds);
+  assert.equal(materialNeedsProblem(e, { xyzMaterials: [card('Battlecruiser Dianthus')] }), null);
+  assert.ok(materialNeedsProblem(e, { xyzMaterials: [card('Elf')] }));
+});
+test('Worm Jetelikpse: back only the turn it was flipped', () => {
+  const back = (flippedTurn) => { const w = card('Worm Jetelikpse', flippedTurn ? { flippedTurn } : {}); return findMoments(room(board({ m: [w] }), board()), room(board({ graveyard: [{ ...w, ...GONE, destroyedTurn: 3 }] }), board()), { me: 'yugi', board: 'hostBoard' }).length; };
+  assert.deepEqual([back(3), back(1), back(null)], [1, 0, 0]);
 });

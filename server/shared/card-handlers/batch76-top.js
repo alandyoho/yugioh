@@ -1,5 +1,5 @@
 // Sylvan excavations, Gemini and Level changes on Summoning, and cards with limits of their own.
-import { SELF, pick, all, move, summon, effect, spell, lp, once, hard, some } from './kit.js';
+import { SELF, pick, move, summon, effect, spell, lp, detach, once, hard, some } from './kit.js';
 
 const M = { kind: 'monster' };
 const UP = { kind: 'monster', faceUp: true };
@@ -38,6 +38,16 @@ export default {
   'Super Double Summon': { effects: [spell('Select 1 Gemini monster you control and Normal Summon it. During the End Phase of this turn, return it to your hand.', [
     { do: 'mark', pick: pick('monsters', 'mine', { ...UP, sub: 'Gemini' }), set: { geminiActive: true }, say: 'Normal Summon 1 face-up Gemini monster you control: it gains its effects' },
     { do: 'later', at: 'end', thisTurn: true, kind: 'toHand', say: 'Return it to your hand during the End Phase' }])] },
+  'Slushy': some(['If you have 3 copies of "Slushy" total'], [effect('If you have 3 copies of "Slushy" total, either banished and/or in your GY (combined): You can banish this card from your GY, then target 1 Level 5 or higher Sea Serpent monster in your GY; Special Summon that target.', [
+    move({ ...SELF, from: [GY] }, 'banished', cost), summon(pick(GY, 'mine', { ...M, race: 'Sea Serpent', levelMin: 5 }, { target: true }))], { from: [GY], ...hard(1), ...MAIN, boardNeeds: [{ pile: [GY, 'banishedZone'], min: 3, filter: { ...M, names: ['Slushy'] } }] })]),
+  'CXyz Battleship Cherry Blossom': some(["Once per turn, during your opponent's End Phase", 'Only if your opponent has more cards in their hand', 'You can detach 1 Xyz Material from this card'], [
+    effect("Once per turn, during your opponent's End Phase, if your opponent has more cards in their hand than you do: They discard 1 card.", [
+      move(pick('hand', 'theirs', CARD, { theirChoice: true }), GY, { discard: true })], { ...once(0), trigger: 'phase', phase: 'end', turn: 'theirs', noResponse: true, boardNeeds: [{ theirHandMore: 1 }] }),
+    effect('You can detach 1 Xyz Material from this card; inflict 300 damage to your opponent for each card on the field.', [
+      detach(), lp('opponent', -300, { per: { places: [{ zone: 'monsters', side: 'mine' }, { zone: 'spelltraps', side: 'mine' }, { zone: 'monsters', side: 'theirs' }, { zone: 'spelltraps', side: 'theirs' }], filter: CARD, text: 'card on the field' } })], {
+      ...hard(1), ...MAIN, materialNeeds: { filter: { names: ['Battlecruiser Dianthus'] }, text: '"Battlecruiser Dianthus"' } })]),
+  'Worm Jetelikpse': { effects: [effect('If this card was flipped face-up, when it is destroyed and sent to the Graveyard this turn: Special Summon it from the Graveyard in face-up Defense Position.', [
+    summon({ ...SELF, from: [GY] }, 'defense')], { from: [GY], whenText: 'when this card is destroyed after being flipped face-up this turn and sent to the Graveyard' })] },
   'Omega Goggles': some(['Once per turn, you can look at 1 random card', 'The equipped monster cannot attack'], [effect("Once per turn, you can look at 1 random card in your opponent's hand. The equipped monster cannot attack the turn you activate this effect.", [
     { do: 'noAttackTurn', pick: EQUIPPED, say: "The equipped monster can't attack this turn" }, { do: 'choose', pick: pick('hand', 'theirs', CARD, { random: true }), reveal: true, say: "Look at 1 random card in your opponent's hand" }], { from: ['spelltraps'], ...once(), ...MAIN })]),
   "Tyrant's Tummyache": some(['Activate by Tributing 1 monster'], [spell('Activate by Tributing 1 monster.', [move(pick('monsters', 'mine', M), GY, { cost: true, tribute: true })])]),

@@ -196,6 +196,7 @@ function leaveSpec(t) {
       take(/ by a card effect | by card effect,? /i, () => { spec.cause = 'effect'; });
       take(/,? ?(?:or by being destroyed by battle) /i, () => { spec.cause = 'destroyedOrEffect'; });
       take(/,? because the equipped monster (?:is|was) destroyed(?: by your opponent's card)? /i, () => { spec.withHost = true; });
+      take(/ after being flipped face-up this turn /i, () => { spec.flipped = 'now'; }); // Worm Jetelikpse
       take(/ after being flipped face-up /i, () => { spec.flipped = true; });
       take(/ with Spell Counter /i, () => { spec.hadCounter = true; });
       take(/,?\s+and /i);
@@ -265,7 +266,7 @@ function leftBy(spec, x) {
     const to = old && old.equippedTo;
     if (!to || !hostWent(spec, x, to)) return null;
   } else if (spec.withHost) { const to = old && old.equippedTo; const host = to && x.f.left.find((y) => lostMonster(y) && sameCopy(y.field.c, to) && y.field.index === to.index); if (!host || (spec.withHost !== 'gone' && !host.destroyed)) return null; }
-  if (spec.flipped && !(old && old.flippedTurn != null)) return null;
+  if (spec.flipped && !(old && old.flippedTurn != null && (spec.flipped !== 'now' || old.flippedTurn === x.f.turn))) return null;
   if (spec.hadCounter && !(old && Number(old.counters) > 0)) return null;
   if (spec.hadMaterial && !(old && (old.xyzMaterials || []).length)) return null;
   if (spec.material && x.card.usedAsMaterial !== spec.material) return null;
