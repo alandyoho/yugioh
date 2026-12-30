@@ -684,7 +684,7 @@ export function findMoments(before, after, { me, board }) {
   (now.graveyard || []).forEach((c, index) => c && places.push({ card: c, zone: 'graveyard', index }));
   (now.banishedZone || []).forEach((c, index) => c && !c.set && places.push({ card: c, zone: 'banished', index }));
   for (const p of places) {
-    if (!p.card.desc || (p.card.user && p.card.user !== me) || (p.card.negated && p.card.exists)) continue;
+    if (!p.card.desc || (p.card.user && p.card.user !== me && !(p.card.exists && p.card.controlTaken)) || (p.card.negated && p.card.exists)) continue;
     // A Set monster has no effects to offer; a Set Spell or Trap can be activated from the turn after it was Set.
     if (p.set && (p.zone === 'monsters' || (p.card.setTurn != null && p.card.setTurn === f.turn) || (p.card.race !== 'Quick-Play' && !/Trap/.test(p.card.type || '')))) continue;
     for (const w of watchers(p.card)) {
