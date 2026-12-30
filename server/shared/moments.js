@@ -132,6 +132,8 @@ const SELF = [
   [/^this card is Normal Summoned, if your opponent controls a monster and you control no other (cards|monsters)$/i, (m, x) => (arrived(x, ['normal']) && monstersOf(x.f.now.theirs).length && !others(x, (y) => /cards/i.test(m[1]) || y.row === 'm1').length ? x : null)],
   [new RegExp(`^this card is Special Summoned while you control an? ${NAME} monster(?:,? except ${NAME})?$`, 'i'), (m, x) => (arrived(x, ['special']) && others(x, (y) => y.row === 'm1' && !y.c.set && matchesFilter(y.c, { named: m[1], ...(m[2] ? { except: m[2] } : {}) })).length ? x : null)],
   [new RegExp(`^(?:you Tribute Summon this card|this card is Tribute Summoned) by Tributing (?:at least 1|an?) ${NAME} monster$`, 'i'), (m, x) => (arrived(x, ['normal']) && (x.card.tributes || []).some((t) => String(t.name || '').includes(m[1])) ? x : null)],
+  // Strong Wind Dragon: by its Type.
+  [/^this card is Tribute Summoned by Tributing an? ([A-Z][A-Za-z-]*?)-Type monster$/, (m, x) => (arrived(x, ['normal']) && (x.card.tributes || []).some((t) => t.race === m[1]) ? x : null)],
   [/^this (?:face-up )?(?:Attack Position |Defense Position )?card is changed from (?:face-up )?(Attack|Defense) Position to (?:face-up )?(?:Attack|Defense) Position$|^this face-up (Attack|Defense) Position card is changed to face-up (?:Attack|Defense) Position$/i,
     (m, x) => (x.zone === 'monsters' && x.f.turned.some((t) => t.side === 'mine' && t.index === x.index && t.to !== (m[1] || m[2]).toLowerCase()) ? x : null)],
   [/^this (Attack Position |Defense Position |face-up )?card is targeted for an attack(?:,? while it has no (?:Xyz )?materials?)?$/i, (m, x) => {

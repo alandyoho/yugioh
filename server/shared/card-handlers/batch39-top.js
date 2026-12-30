@@ -56,4 +56,11 @@ export default {
     ...['attacks', 'attackTargeted'].map((trigger) => effect("Once per battle, during either player's turn, when an attack is declared involving this card and an opponent's monster: You can detach 1 Xyz Material from this card; the ATK of the opponent's monster becomes 0, and if it does, this card gains ATK equal to the original ATK of the opponent's monster.", [
       detach(1), stats(battled(UP), 0, 0, null, { set: { atk: 0 } }), stats('self', 0, 0, null, { equal: { of: 'last', stats: ['atk'], from: ['atk'], original: true, half: false, sign: 1, set: false }, ifDone: true })],
     { trigger, ...(trigger === 'attacks' ? { onMonster: true } : {}), materialNeeds: has('Number 96: Dark Mist') }))]),
+
+  'The Fabled Ganashia': some(['If this card is discarded to the', 'If Summoned this way, it gains 200'], [effect('If this card is discarded to the GY: Special Summon it. If Summoned this way, it gains 200 ATK, but banish it when it leaves the field.', [
+    summon(inGrave, null, { gainOnSummon: { atk: 200, def: 0 }, banishOnLeave: true })], { from: [GY], trigger: 'graveyard', fromHand: true })]),
+  'Chain Dog': some(['If this card is in the Graveyard', 'You must control exactly 2 Beast'], [effect('If this card is in the Graveyard: You can Special Summon this card, and if you do, banish it when it leaves the field. You must control exactly 2 Beast-Type monsters.', [
+    summon(inGrave, null, { banishOnLeave: true })], { from: [GY], boardNeeds: [{ side: 'mine', filter: { ...UP, race: 'Beast' }, min: 2, exactly: true }] })]),
+  'Strong Wind Dragon': some('If this card is Tribute Summoned by Tributing', [effect('If this card is Tribute Summoned by Tributing a Dragon-Type monster: It gains ATK equal to half the original ATK of the Tributed monster.', [
+    stats('self', 0, 0, null, { halfTributed: 'Dragon', say: 'This card gains half the ATK of the Dragon Tributed for it' })], { whenText: 'if this card is Tribute Summoned by Tributing a Dragon-Type monster' })]),
 };
