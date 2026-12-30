@@ -1827,7 +1827,8 @@ class DraggableDuelingRoomPage extends Component {
                     done.push(describeStep(step))
                     continue
                 }
-                const options = candidates({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step, self, source: card })
+                // "This card" is on the field once it has Summoned itself (Egotistical Ape's Level).
+                const options = candidates({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step, self: (step.pick && step.pick.self && summonedSelf) || self, source: card })
                 if (!options.length) {
                     // Nothing to pay a cost with stops the effect; otherwise this step just does nothing.
                     if (step.onto !== undefined) throw stop("You have no monster of the right Rank in your Extra Deck for that Xyz Monster.")

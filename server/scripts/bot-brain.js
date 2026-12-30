@@ -621,7 +621,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       done.push(step);
       continue;
     }
-    const options = candidates({ mine, theirs, mainDeck: decks.mainDeck || [], extraDeck: decks.extraDeck || [], step, self, source: card })
+    const options = candidates({ mine, theirs, mainDeck: decks.mainDeck || [], extraDeck: decks.extraDeck || [], step, self: (step.pick && step.pick.self && summonedSelf) || self, source: card })
       // A monster its own text says can't be Special Summoned this way isn't brought out.
       .filter((o) => step.to !== 'field' || !summonProblems(o.card, { how: 'special', from: o.zone === 'deck' ? 'deck' : o.zone, by: card && card.name, boards: [mine, theirs] }).length)
       // The bot never pays a cost with the monster using the effect (only a player chooses to,
