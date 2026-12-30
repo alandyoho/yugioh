@@ -170,6 +170,8 @@ export function coverageOf(card) {
   const { kind, sub } = kindOf(card);
   const desc = card.desc || '';
   const base = { id: card.id, name: card.name, kind, sub, views: card.misc_info?.[0]?.views || 0, text: desc };
+  // A Token card (Sheep Token, Laval Token) stands for a Token; it has no effect of its own.
+  if (/Token/.test(card.type || '') && /^This card can be used as (?:an? "[^"]+"|any Token)\./i.test(desc)) return { ...base, status: 'none', handled: [], left: [], reason: '' };
   // A Normal Monster's frame (Flamvell Guard, a Normal Tuner; Labradorite Dragon): flavor text.
   if (kind === 'Normal Monster' || card.frameType === 'normal' || (kind === 'Extra Deck monster' && !/Effect/.test(card.type) && onlyMaterials(desc))) {
     return { ...base, status: 'none', handled: [], left: [], reason: '' };
