@@ -66,7 +66,7 @@ export default {
   'Wild Tornado': some('Target 1 face-up card in the Spell & Trap Zone', [
     spell("Target 1 face-up Spell/Trap your opponent controls; destroy it, then your opponent can Set 1 Spell/Trap from their hand.", [
       destroy(pick('spelltraps', 'theirs', { ...CARD, faceUp: true }, { target: true })),
-      { do: 'theirStep', theyMay: true, ifDone: true, step: { do: 'placeSpell', set: true, pick: pick('hand', 'mine', { kind: 'spelltrap' }) }, say: 'Your opponent can Set 1 Spell/Trap from their hand' }], { choice: 'tornado' }),
+      { do: 'theirStep', theyMay: true, ifDone: true, step: { do: 'placeSpell', set: true, pick: pick('hand', 'mine', { kind: 'spelltrap' }), say: 'Set 1 Spell/Trap from your hand' }, say: 'Your opponent can Set 1 Spell/Trap from their hand' }], { choice: 'tornado' }),
     spell('Target 1 other face-up Spell/Trap you control; destroy it, then you can Set 1 Spell/Trap from your hand.', [
       destroy(pick('spelltraps', 'mine', { ...CARD, faceUp: true }, { target: true, notSelf: true })), { do: 'choose', pick: pick('hand', 'mine', { kind: 'spelltrap' }), optional: true, ifDone: true, say: 'You can Set 1 Spell/Trap from your hand' },
       { do: 'placeSpell', set: true, ifDone: true, pick: pick('hand', 'mine', { kind: 'spelltrap' }, { amongLast: true }), say: 'Set it' }], { choice: 'tornado' })]),
