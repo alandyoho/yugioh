@@ -32,6 +32,9 @@ const CAUSE = '(?: by battle)?(?: (?:or (?:by )?|by )(?:a )?card effects?)?';
 const EQUIP = new RegExp(`(?:If|if) (?:the (?:equipped monster|monster that this card is equipped to)|a monster equipped with this card|it) (would be destroyed${CAUSE}|is destroyed as a result of battle), (?:you can )?destroy this card,? instead`);
 const SELF = [
   { kind: 'equipMonster', test: new RegExp(`If this card would be destroyed${CAUSE}, destroy (?:that|the) (?:equipped monster|monster equipped to it(?: by its effect)?),? instead`, 'i') },
+  // Mermaid Archer; Dark Blade the Captain of the Evil World.
+  { kind: 'equipMonster', test: /If this card would be destroyed, you can destroy the monster equipped to it with this effect,? instead/i },
+  { kind: 'equipMonster', test: /If this card on the field would be destroyed, the monster equipped to it with this effect is destroyed,? instead/i },
   // Underground Arachnid.
   { kind: 'equipMonster', test: /If this card would be destroyed by battle, you can destroy the monster equipped to this card by its effect instead/i },
   // The Allure Queens.

@@ -147,7 +147,7 @@ export const STEPS = {
   theirStep: { step: 'object', theyMay: 'boolean' },
   toEndPhase: {},
   token: {
-    side: 'string', token: 'object', position: 'null|string', statsOfLast: 'boolean', asMany: 'boolean',
+    side: 'string', token: 'object', position: 'null|string', statsOfLast: 'boolean', asMany: 'boolean', copyOfLast: 'boolean',
     endPhase: 'string', upToCount: 'object', noTributeSummon: 'boolean|object|string',
     noTributeSummonTurn: 'boolean', noAttack: 'string', noSynchroMaterial: 'boolean', destroyDamage: 'number',
     highestAtk: 'boolean', statsOfDamage: 'boolean', destroyDamageFoe: 'number',

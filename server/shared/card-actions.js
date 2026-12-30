@@ -1888,6 +1888,8 @@ export function ownNeedsProblem(effect, mine, card, duel, theirs = null) {
   if (n.summonedBy && !(card && card.summonedBy && card.summonedBy.name === n.summonedBy)) return `${card ? card.name : 'This card'} must have been Special Summoned by "${n.summonedBy}".`;
   if (n.equipped && !(card && card.equippedTo)) return `${card ? card.name : 'This card'} must be equipped to a monster to use this effect.`;
   // The Morphtronics: "While in Attack Position:".
+  // Brotherhood of the Fire Fist - Leopard: the turn it was Normal or Special Summoned.
+  if (n.summonedNow && !(card && duel && card.summonedTurn === duel.turn)) return `${card ? card.name : 'This card'} must have been Summoned this turn.`;
   if (n.faceUpAttack && card) {
     const now = ((mine && mine.m1) || []).map(cardIn).find((c) => exists(c) && sameCopy(c, card)) || card;
     if (now.set || now.defensePosition) return `${card.name} must be in Attack Position to use this effect.`;
@@ -5007,6 +5009,11 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   // Vampire Lord: the kind of card declared, for the step the other player carries out.
   if (step && step.do === 'theirStep' && step.step && step.step.pick && step.step.pick.filter && step.step.pick.filter.kind === DECLARED) {
     step = { ...step, step: { ...step.step, pick: { ...step.step.pick, filter: { ...step.step.pick.filter, kind: declared || 'none' } } } };
+  }
+  // Physical Double: a Token with the Level, Type, Attribute, ATK and DEF of the monster chosen before.
+  if (step && step.do === 'token' && step.copyOfLast) {
+    const c = lastPicks[0] && lastPicks[0].card;
+    step = { ...step, copyOfLast: undefined, token: { ...step.token, ...(c ? { race: c.race, attribute: c.attribute, level: Number(c.levelNow || c.level) || 1, atk: Math.max(0, Number(c.atk) || 0), def: Math.max(0, Number(c.def) || 0) } : {}) } };
   }
   // Dragonecro: a Token with the original Level and ATK of the monster it battled (the pick before).
   if (step && step.do === 'token' && step.statsOfLast) {

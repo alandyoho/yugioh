@@ -3,11 +3,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applyLaterRule, laterEntry, laterTurn } from '../shared/later.js';
 import { attacksAllowed } from '../shared/restrictions.js';
-import { candidates, withCount } from '../shared/card-actions.js';
+import { candidates, withCount, ownNeedsProblem } from '../shared/card-actions.js';
 import { HANDLERS } from '../shared/card-handlers/index.js';
 import { applyTopRules } from '../shared/top-rules.js';
 import { shieldFor, swapFor } from '../shared/shields.js';
 import { lastingPiercing } from '../shared/lasting-rules.js';
+import { upkeepOf } from '../shared/upkeep.js';
+import { selfSubstitute } from '../shared/substitutes.js';
 
 let next = 9000;
 const mon = (name, more = {}) => ({ id: next, uid: `u${next++}`, name, type: 'Effect Monster', race: 'Warrior', attribute: 'EARTH', level: 4, atk: 1000, def: 1000, desc: '', exists: true, ...more });
@@ -107,4 +109,33 @@ test('piercing from Infernity Dwarf only with an empty hand; Mud Golem for "Chro
   const golem = mon('Chronomaly Mud Golem', { desc: 'If a "Chronomaly" monster you control attacks a Defense Position monster, inflict piercing battle damage to your opponent.' });
   assert.ok(lastingPiercing(golem, [board({ m: [golem] }), board()]));
   assert.ok(!lastingPiercing(other, [board({ m: [golem, other] }), board()]));
+});
+
+// ---- batch45 ----
+test("Spirit's Invitation asks for 500 LP each Standby Phase", () => {
+  const card = mon("Spirit's Invitation", { type: 'Trap Card', desc: "Each time your Spirit monster returns to your hand, select 1 monster on your opponent's side of the field and return it to its owner's hand. Pay 500 Life Points during each of your Standby Phases. If you do not, destroy this card." });
+  assert.deepEqual(upkeepOf(card), { phase: 'standby', pay: 500, mandatory: false });
+});
+
+test('Mermaid Archer and Dark Blade the Captain lose the equipped monster instead', () => {
+  assert.equal(selfSubstitute(mon('A', { desc: 'If this card would be destroyed, you can destroy the monster equipped to it with this effect, instead.' })).kind, 'equipMonster');
+  assert.equal(selfSubstitute(mon('B', { desc: 'If this card on the field would be destroyed, the monster equipped to it with this effect is destroyed, instead.' })).kind, 'equipMonster');
+});
+
+test('Colosseum - Cage of the Gladiator Beasts: another copy is discarded instead, only for effects', () => {
+  const cage = mon('Colosseum - Cage of the Gladiator Beasts', { type: 'Spell Card', race: 'Field' });
+  const boards = (hand) => ({ hostBoard: board({ s: [cage], hand }), guestBoard: board() });
+  const swap = (cause, hand) => swapFor(boards(hand), { board: 'hostBoard', zone: 'spelltraps', index: 1 }, cage, cause, {});
+  assert.ok(swap('effect', [mon('Colosseum - Cage of the Gladiator Beasts')]));
+  assert.equal(swap('effect', [mon('Other')]), null);
+});
+
+test("Physical Double's Token copies the chosen monster; Leopard only works the turn it was Summoned", () => {
+  const theirs = board({ m: [mon('Dragon', { race: 'Dragon', attribute: 'WIND', level: 7, atk: 2400, def: 1500 })] });
+  const step = withCount(HANDLERS['Physical Double'].effects[0].steps[1], board(), [{ card: theirs.m1[1].card }], 1, null, { theirs });
+  const { race, attribute, level, atk, def } = step.token;
+  assert.deepEqual({ race, attribute, level, atk, def }, { race: 'Dragon', attribute: 'WIND', level: 7, atk: 2400, def: 1500 });
+  const leopard = (summonedTurn) => { const c = mon('Leopard', { summonedTurn }); return ownNeedsProblem(HANDLERS['Brotherhood of the Fire Fist - Leopard'].effects[0], board({ m: [c] }), c, duel()); };
+  assert.equal(leopard(3), null);
+  assert.ok(leopard(1));
 });
