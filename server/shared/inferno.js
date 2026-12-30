@@ -20,7 +20,7 @@
 // pick (request.theirs: { index, id }), which they make on their screen (duel.pendingChoice, kind
 // 'infernoPick'), or the bot does.
 
-import { sameCopy } from './copies.js';
+import { sameCopy, switchedSides } from './copies.js';
 import { currentStats } from './stats.js';
 
 export const INFERNO = 'Inferno Reckless Summon';
@@ -47,7 +47,7 @@ function fingerprint(room) {
 function arrived(before, after, board) {
   const was = ((before && before[board] && before[board].m1) || []).map(on);
   return ((after && after[board] && after[board].m1) || []).map((slot, index) => ({ index, card: on(slot) }))
-    .filter(({ card, index }) => card && !(was[index] && sameCopy(was[index], card)));
+    .filter(({ card, index }) => card && !(was[index] && sameCopy(was[index], card)) && !switchedSides(before, board, card));
 }
 
 // The server rule.

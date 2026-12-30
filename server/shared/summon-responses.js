@@ -8,7 +8,7 @@
 //     by: the player who Summoned; board: their board ('hostBoard' | 'guestBoard')
 //     how: 'normal' | 'special' | 'flip'
 
-import { sameCopy, uidOf, copyKey, isIt } from './copies.js';
+import { sameCopy, uidOf, copyKey, isIt, switchedSides } from './copies.js';
 import { materialsOf, detach } from './xyz.js';
 import { lockedOut } from './lockdown.js';
 import { summonEntryOf } from './negation-reader.js';
@@ -87,7 +87,7 @@ export function summonsIn(previous, next) {
     for (const slot of was.m1 || []) { const c = cardIn(slot); if (exists(c)) before.set(copyKey(c), c); }
     SLOTS.forEach((i) => {
       const c = cardIn((now.m1 || [])[i]);
-      if (!exists(c) || c.set || c.controlTaken) return;
+      if (!exists(c) || c.set || c.controlTaken || switchedSides(previous, board, c)) return;
       const old = before.get(copyKey(c));
       let how = null;
       if (!old) how = c.specialSummoned || c.isToken || /Fusion|Synchro|XYZ|Xyz|Ritual/.test(c.type || '') ? 'special' : 'normal';

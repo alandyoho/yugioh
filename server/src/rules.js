@@ -6,7 +6,7 @@
 // handled by the duel screens, which already send the old card to the graveyard.)
 
 import { markOpenField } from '../shared/attack-replay.js';
-import { sameCopy, newArrival, copyKey, isIt, hasIt, stampRoom, carryUids, stampAttack, sameAttack, stampStays, sameStay } from '../shared/copies.js';
+import { sameCopy, newArrival, copyKey, isIt, hasIt, stampRoom, carryUids, stampAttack, sameAttack, stampStays, sameStay, switchedSides } from '../shared/copies.js';
 import { applyBlockedZones } from '../shared/blocked-zones.js';
 import { vacant } from '../shared/blocked-zones.js';
 import { missedTimingNotes } from '../shared/triggers.js';
@@ -365,7 +365,7 @@ export function applySummonTurnRule(previous, next) {
         changed[i] = { ...card, flippedTurn: turn };
         return;
       }
-      if (card.set || card.summonedTurn === turn || same || card.controlTaken) return;
+      if (card.set || card.summonedTurn === turn || same || card.controlTaken || switchedSides(previous, board, card)) return;
       // Only moved from another of this row's zones: not Summoned.
       const movedHere = before.some((o, k) => { const was = o && o.card ? o.card : o; const now = row[k] && row[k].card ? row[k].card : row[k]; return k !== i && was && was.exists && sameCopy(was, card) && !(now && now.exists && sameCopy(now, card)); });
       if (movedHere) return;

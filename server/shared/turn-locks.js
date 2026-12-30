@@ -14,7 +14,7 @@
 //
 //   duel.did  { turn, [username]: { specials: [card], normal, summoned, battle, specialEvents, deckAdds, activated: [id] } }
 
-import { sameCopy, copyKey, hasIt } from './copies.js';
+import { sameCopy, copyKey, hasIt, switchedSides } from './copies.js';
 import { simpleLockProblems } from './simple-rules.js';
 import { fieldRuleProblems } from './field-rules.js';
 import { lastingLockProblems } from './lasting-rules.js';
@@ -312,7 +312,7 @@ export function applyTurnRecord(previous, next) {
     const before = previous[b] || {}, after = next[b] || {};
     // Special Summons: monsters new to this Monster Zone, Special Summoned.
     const was = new Set((before.m1 || []).map(on).filter(Boolean).map(copyKey));
-    const specials = (after.m1 || []).map(on).filter((c) => c && c.specialSummoned && !was.has(copyKey(c)));
+    const specials = (after.m1 || []).map(on).filter((c) => c && c.specialSummoned && !was.has(copyKey(c)) && !switchedSides(previous, b, c));
     if (specials.length) {
       const d = mine(user);
       d.specials.push(...specials.map(snap));
