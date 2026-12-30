@@ -84,7 +84,7 @@ export default {
   'Swordsman from a Distant Land': doomed("If this card attacked an opponent's monster, after damage calculation: Destroy that monster during the 5th End Phase after the attack.", 'mine', 2),
 
   // ---- attacks ----
-  'Depth Amulet': some(["When your opponent's monster declares"], [spell("When an opponent's monster declares an attack: You can discard 1 card; negate the attack.", [discard, { do: 'negateAttack' }], { trigger: 'attackDeclared', whileUp: true })]),
+  'Depth Amulet': some(["When your opponent's monster declares"], [spell("When an opponent's monster declares an attack: You can discard 1 card; negate the attack.", [discard, { do: 'negateAttack' }], { trigger: 'attackDeclared' })]),
   'Slip of Fortune': { effects: [spell("When an opponent's monster declares an attack targeting a monster: Negate the attack, and banish the attack target until the next Standby Phase.", [
     { do: 'negateAttack' }, move(battling, 'banished', { comesBack: { when: 'standby' } })], { trigger: 'attackDeclared', onYourMonster: true })] },
   'Meklord Factory': { effects: [spell('When a "Meklord" monster you control is targeted for an attack: Target 1 "Meklord Army" monster in your Graveyard; add it to your hand, then destroy the attack target.', [

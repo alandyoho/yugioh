@@ -26,8 +26,8 @@ export default {
   'Fabled Dyf': { effects: [effect('When a "Fabled" monster is sent from the hand to your GY: You can Tribute this card, then target 1 of those monsters; Special Summon it.', [
     move(SELF, GY, { cost: true, tribute: true }), summon(inGrave({ ...M, named: 'Fabled' }))], { whenText: 'when a "Fabled" monster is sent from your hand to your Graveyard (choose that monster)' })] },
   Cracking: { effects: [
-    spell('Once per turn, when a monster is sent from the field to the Graveyard by a card effect: Inflict 800 damage to its owner.', [lp('opponent', -800)], { whileUp: true, whenText: "when a monster is sent from the field to your opponent's Graveyard by a card effect", ...once(0) }),
-    spell('Once per turn, when a monster is sent from the field to the Graveyard by a card effect: Its owner takes 800 damage.', [lp('me', -800)], { whileUp: true, noResponse: true, whenText: 'when a monster is sent from the field to your Graveyard by a card effect', ...once(0) })] },
+    spell('Once per turn, when a monster is sent from the field to the Graveyard by a card effect: Inflict 800 damage to its owner.', [lp('opponent', -800)], { whenText: "when a monster is sent from the field to your opponent's Graveyard by a card effect", ...once(0) }),
+    spell('Once per turn, when a monster is sent from the field to the Graveyard by a card effect: Its owner takes 800 damage.', [lp('me', -800)], { noResponse: true, whenText: 'when a monster is sent from the field to your Graveyard by a card effect', ...once(0) })] },
   'Dimensional Inversion': { effects: [spell("Activate only when a monster you own is removed from play by an opponent's effect. Special Summon 1 of those monsters.", [
     summon({ ...battled(M), from: ['banished'] })], { whenText: "when a monster you own is banished by your opponent's card effect" })] },
   'Puzzle Reborn': { effects: [spell('If exactly 1 monster you control (and no other cards) is destroyed by a card effect: Target that monster; Special Summon that target.', [
@@ -35,15 +35,15 @@ export default {
   Return: { effects: [spell('When your opponent adds a card(s) from the Graveyard to their hand: They must shuffle 1 of those cards into their Deck.', [
     move(pick('hand', 'theirs', { ...CARD, gained: true }, { theirChoice: true }), 'deck')], { whenText: 'when your opponent adds a card from the Graveyard to their hand' })] },
   'Attack Pheromones': { effects: [spell('If a Reptile monster you control attacks a Defense Position monster, change that monster to face-up Attack Position at the end of the Damage Step.', [
-    { do: 'position', pick: battled(M), to: 'attack' }], { whileUp: true, whenText: 'when a Reptile monster you control has attacked a Defense Position monster (choose that monster)', noResponse: true })] },
+    { do: 'position', pick: battled(M), to: 'attack' }], { whenText: 'when a Reptile monster you control has attacked a Defense Position monster (choose that monster)', noResponse: true })] },
   'Brain Hazard': { effects: [spell('Select 1 of your removed from play Psychic-Type monsters, and Special Summon it.', [
     summon(pick('banished', 'mine', { ...M, race: 'Psychic' }, { target: true }), null, { bond: true })])] },
   'Ally of Justice Omni-Weapon': { effects: [effect('When this card destroys a LIGHT monster by battle and sends it to the Graveyard, draw 1 card. If that card is a Level 4 or lower DARK monster, you can reveal that card to Special Summon it.', [
     { do: 'draw', n: 1, show: true }, summon(pick('hand', 'mine', M), null, { sameTarget: true, optional: true, ifLastIs: { ...M, attribute: 'DARK', levelMin: 1, levelMax: 4 }, say: 'If it is a Level 4 or lower DARK monster, you can Special Summon it' })], { trigger: 'battleKill', battledAttribute: 'LIGHT' })] },
   Contact: { effects: [spell('Send all "Chrysalis" monsters you control to the Graveyard, and Special Summon 1 monster from your hand or Deck that is written in the card text of those cards.', [
-    move(all('monsters', 'mine', { ...UP, named: 'Chrysalis' }), GY), summon(pick(['hand', 'deck'], 'mine', M, { listedByLast: true }), null, { ifDone: true })], { boardNeeds: [{ side: 'mine', min: 1, filter: { ...UP, named: 'Chrysalis' } }] })] },
+    move(all('monsters', 'mine', { ...UP, named: 'Chrysalis' }), GY), summon(pick(['hand', 'deck'], 'mine', M, { listedByLast: true, listedAny: true }), null, { ifDone: true })], { boardNeeds: [{ side: 'mine', min: 1, filter: { ...UP, named: 'Chrysalis' } }] })] },
   'Puppet King': { effects: [effect("When your opponent adds a Monster Card to their hand, except by drawing, you can Special Summon this card from your hand. If you do, destroy it during your next turn's End Phase.", [
     summon(inHand, null, { endPhase: 'destroy', endPhaseTurn: 'yourNext' })], { from: ['hand'], whenText: 'when your opponent adds a Monster Card to their hand, except by drawing it' })] },
   'Dice-nied': { effects: [spell('Each time your opponent Special Summons a monster: Roll a six-sided die, and return it to the hand if its current Level is the same as the result.', [
-    { do: 'die' }, move({ ...battled(), levelsOfRoll: true }, 'hand')], { whileUp: true, trigger: 'otherSummoned', watched: { side: 'theirs', how: ['special'], filter: M }, noResponse: true })] },
+    { do: 'die', unless: [] }, move({ ...battled(), levelsOfRoll: true }, 'hand')], { trigger: 'otherSummoned', watched: { side: 'theirs', how: ['special'], filter: M }, noResponse: true })] },
 };

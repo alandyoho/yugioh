@@ -15,9 +15,9 @@ export default {
       { do: 'mark', pick: battled(), set: { pierceTurn: 'turn' }, say: 'It inflicts piercing battle damage' }], { whenText: 'when another "Meklord" monster you control declares an attack on a Defense Position monster', ...once(1) })]),
   'Gemini Summoner': some("Once per turn, during your opponent's End Phase", [
     effect("Once per turn, during your opponent's End Phase: You can pay 500 LP; Normal Summon/Set 1 Gemini monster from your hand.", [
-      lp('me', -500, cost), summon(pick('hand', 'mine', { ...M, sub: 'Gemini' }), null, { attackOrSet: true })], { ...theirEnd, ...once(1) }),
+      lp('me', -500, cost), summon(pick('hand', 'mine', { ...M, sub: 'Gemini' }), null, { attackOrSet: true })], { ...theirEnd, ...once(1), boardNeeds: [{ pile: 'hand', min: 1, filter: { ...M, sub: 'Gemini' } }] }),
     effect("Once per turn, during your opponent's End Phase: You can pay 500 LP; Normal Summon 1 face-up Gemini monster you control.", [
-      lp('me', -500, cost), { do: 'mark', pick: pick('monsters', 'mine', { ...UP, sub: 'Gemini' }), set: { geminiActive: true }, say: 'Normal Summon 1 face-up Gemini monster you control: it gains its effects' }], { ...theirEnd, ...once(1) })]),
+      lp('me', -500, cost), { do: 'mark', pick: pick('monsters', 'mine', { ...UP, sub: 'Gemini' }), set: { geminiActive: true }, say: 'Normal Summon 1 face-up Gemini monster you control: it gains its effects' }], { ...theirEnd, ...once(1), boardNeeds: [{ side: 'mine', min: 1, filter: { ...UP, sub: 'Gemini' } }] })]),
   'Yellow-Bellied Oni': some('Once per turn: You can detach 1 Xyz Material from a monster you control', [
     effect('Once per turn: You can detach 1 Xyz Material from a monster you control, then target 1 face-up Xyz Monster on the field; reduce its Rank by 1, and if you do, it loses 300 ATK.', [
       { do: 'detach', n: 1, from: 'field', cost: true }, { do: 'level', pick: target('either', { frame: 'xyz' }), by: -1, say: 'Reduce the Rank of 1 face-up Xyz Monster by 1' },
@@ -39,5 +39,5 @@ export default {
       move(pick('hand', 'theirs', CARD, { amongLast: true, look: true }), 'deck')], { trigger: 'summoned', how: 'ritual' })]),
   'Vylon Sphere': some('You can send this Equip Card to the Graveyard to target 1 Equip Spell Card', [
     effect('You can send this Equip Card to the Graveyard to target 1 Equip Spell Card in your Graveyard; equip that target to the monster this card was equipped to.', [
-      move(SELF, GY, cost), { do: 'equipHere', host: true, pick: pick(GY, 'mine', { kind: 'spell', sub: 'Equip' }, { target: true }), say: 'Equip 1 Equip Spell in your graveyard to that monster' }], { from: ['spelltraps'], whileUp: true, ...MAIN, ownNeeds: { equipped: true } })]),
+      move(SELF, GY, cost), { do: 'equipHere', host: true, pick: pick(GY, 'mine', { kind: 'spell', sub: 'Equip' }, { target: true }), say: 'Equip 1 Equip Spell in your graveyard to that monster' }], { from: ['spelltraps'], ...MAIN, ownNeeds: { equipped: true } })]),
 };

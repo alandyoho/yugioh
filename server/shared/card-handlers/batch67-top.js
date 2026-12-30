@@ -44,7 +44,7 @@ export default {
   'Portable Battery Pack': { effects: [spell('Special Summon 2 "Batteryman" monsters from your Graveyard in Attack Position. When this card is removed from the field, destroy those monsters.', [
     summon(pick(GY, 'mine', { ...M, named: 'Batteryman' }, { n: 2, target: true }), 'attack', { tiedTo: 'destroy' })], { boardNeeds: [{ pile: GY, min: 2, filter: { ...M, named: 'Batteryman' } }] })] },
   'Cry Havoc!': { effects: [spell('During your Main Phase: You can banish 1 monster from your Graveyard; Normal Summon or Set 1 Normal Monster from your hand.', [
-    move(pick(GY, 'mine', M), 'banished', cost), { do: 'bonusNormal', name: '', normal: true, many: true, say: 'You can Normal Summon or Set 1 more Normal Monster this turn' }], { whileUp: true, ...MAIN })] },
+    move(pick(GY, 'mine', M), 'banished', cost), { do: 'bonusNormal', name: '', normal: true, many: true, say: 'You can Normal Summon or Set 1 more Normal Monster this turn' }], { ...MAIN })] },
   'Offering to the Immortals': { effects: [spell("When your opponent's monster declares a direct attack while you have 3000 or less LP: Negate the attack, and Special Summon 2 \"Ceremonial Tokens\", then add 1 \"Earthbound Immortal\" card, \"Earthbound Revival\", or \"Roar of the Earthbound\" from your Deck to your hand.", [
     { do: 'negateAttack' },
     { do: 'token', n: 2, side: 'mine', token: { name: 'Ceremonial Token', race: 'Rock', attribute: 'EARTH', level: 1, atk: 0, def: 0 }, position: null, noTributeSummon: 'Earthbound Immortal', noSynchroMaterial: true },

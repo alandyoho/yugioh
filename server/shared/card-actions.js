@@ -4896,7 +4896,7 @@ function pickNow(step, { mine, theirs, self, lastPicks }) {
     extra.places = own ? all.filter((m) => (p.aboveSelf ? m.atk > own.atk : m.atk < own.atk)).map((m) => `${m.side}:${m.index}`) : [];
   }
   if (p.fillZones) p.n = SLOTS.filter((i) => vacant(((mine && mine.m1) || [])[i])).length;
-  if (p.listedByLast) extra.names = before ? [...String(before.desc || '').matchAll(/"([^"]+)"/g)].map((m) => m[1]).filter((n) => n !== before.name && /\bLV\d+/.test(n)) : [];
+  if (p.listedByLast) extra.names = before ? [...String(p.listedAny ? lastPicks.map((o) => (o && o.card && o.card.desc) || '').join(' ') : before.desc || '').matchAll(/"([^"]+)"/g)].map((m) => m[1]).filter((n) => n !== before.name && (p.listedAny || /\bLV\d+/.test(n))) : []; // listedAny: Contact, any name in the text
   if (p.nameHasLast) extra.nameHas = before ? before.name : '(none)';
   if (p.levelOverLast) extra.level = before ? levelOf(before) + p.levelOverLast : -1;
   if (p.notNameOfBattled) { const b = self && self.battled, row = b && (b.side === 'theirs' ? theirs : mine); const c = row && b.zone === 'monsters' && cardIn((row.m1 || [])[b.index]); if (c) extra.notNames = [c.name]; }
