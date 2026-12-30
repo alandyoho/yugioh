@@ -5280,6 +5280,11 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
     const here = b && board && board.m1 && cardIn(board.m1[b.index]);
     step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, ids: (here && sameCopy(here, b) && here.ritualTributes) || [] } } };
   }
+  // Egotistical Ape: by the Level of the monster just sent. Symphonic Warrior Basses: by the cards in your hand.
+  if (step && step.do === 'level' && (step.byLevelOfLast || step.byHand)) {
+    const last = lastPicks[0] && lastPicks[0].card;
+    step = { ...step, by: step.byHand ? ((mine && mine.hand) || []).filter(Boolean).length : step.byLevelOfLast * (Number(last && last.level) || 0) };
+  }
   if (step && step.pick && step.pick.nameOfLast) {
     const before = lastPicks[0] && lastPicks[0].card;
     step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, named: (before && before.name) || '(none)', exactName: true } } };

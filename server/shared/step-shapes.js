@@ -67,7 +67,7 @@ export const STEPS = {
   level: {
     killed: 'boolean',
     set: 'number', levelOfLast: 'boolean', of: 'object', ofWords: 'string', by: 'number', perPicked: 'boolean',
-    untilEndPhase: 'boolean', choose: 'number', perMoved: 'boolean', until: 'string', combine: 'string',
+    untilEndPhase: 'boolean', choose: 'number', perMoved: 'boolean', until: 'string', combine: 'string', byLevelOfLast: 'number', byHand: 'boolean',
   },
   lockBoth: { turns: 'array' },
   lockOpponent: { when: 'string', level: 'number' },
