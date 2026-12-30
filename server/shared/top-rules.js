@@ -1609,6 +1609,10 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
     out = setSlot(out, m.board, 'm1', m.index, { ...m.c, xyzMaterials: [...(m.c.xyzMaterials || []), off(x.c)] });
     say(`Moon Dance Ritual was attached to ${m.c.name}.`);
   }
+  if (upNamed(previous, 'Moon Dance Ritual').length && !upNamed(out, 'Moon Dance Ritual').length) for (const x of all(out).filter((y) => y.c.negated === 'Moon Dance Ritual')) {
+    const { negated, ...free } = x.c;
+    out = setSlot(out, x.board, x.row, x.index, free);
+  }
   // Maiden of the Aqua: "Umi", while no Field Spell is face-up.
   for (const x of all(out).filter((y) => y.c.name === 'Maiden of the Aqua' || y.c.asUmi)) {
     const sea = x.row === 'm1' && x.c.name === 'Maiden of the Aqua' && !x.c.set && !x.c.negated && !all(out).some((y) => y.row === 'st' && !y.c.set && /Spell/.test(y.c.type || '') && y.c.race === 'Field');
