@@ -5,6 +5,11 @@ import assert from 'node:assert/strict';
 import { parseActions } from '../shared/card-actions.js';
 import { findTriggers } from '../shared/triggers.js';
 import { mustAttack } from '../shared/forced-attacks.js';
+import { watcherOf } from '../shared/moments.js';
+import { PROMPTS } from '../shared/card-handlers/prompts.js';
+import { readFileSync } from 'node:fs';
+
+const steps = readFileSync(new URL('./fixtures/card-steps.jsonl', import.meta.url), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
 
 let id = 28950;
 const card = (name, more = {}) => ({ id: ++id, uid: `f${id}`, name, type: 'Effect Monster', frameType: 'effect', race: 'Warrior', attribute: 'EARTH', level: 4, atk: 1500, def: 1000, desc: 'x', exists: true, set: false, user: 'yugi', ...more });
@@ -43,4 +48,32 @@ test('Psi-Curse: a Psychic monster destroyed by an attack', () => {
 test('Amazoness Willpower: its monster must attack every turn', () => {
   const step = parseActions(card('Amazoness Willpower', { type: 'Trap Card', race: 'Continuous' })).effects[0].steps[0];
   assert.deepEqual([4, 6].map((turn) => !!mustAttack(card('A', step.markOnSummon), { mine: board(), theirs: board(), turn })), [true, true]);
+});
+
+// PROMPTS (card-handlers/prompts.js): effects that wait for a moment are offered at it.
+test('Every entry of PROMPTS finds its effect and gives it a moment the app watches', () => {
+  const lib = new Map(steps.map((x) => [x.name, x]));
+  for (const [name, [re, add]] of Object.entries(PROMPTS)) {
+    const e = (lib.get(name) || { effects: [] }).effects.filter((x) => x.trigger === add.trigger && !!x.whenText === !!add.whenText);
+    assert.ok(e.length, name);
+    if (add.whenText) assert.ok(watcherOf(add.whenText), `${name}: ${add.whenText}`);
+    assert.ok(re instanceof RegExp);
+  }
+});
+test('Red Dragon Archfiend: only after attacking a Defense Position monster', () => {
+  const r = card('Red Dragon Archfiend', { desc: 'After damage calculation, if this card attacks a Defense Position monster your opponent controls: Destroy all Defense Position monsters your opponent controls.' }), foe = card('Foe', { user: 'kaiba' });
+  const seen = (f, mineAttacks = true) => names(afterBattle(board({ m: [r] }), board({ m: [f] }), mineAttacks ? { attacker: r, target: f, by: 'yugi' } : { attacker: f, target: r, by: 'kaiba' })).includes(r.name);
+  assert.deepEqual([seen({ ...foe, defensePosition: true }), seen(foe), seen({ ...foe, defensePosition: true }, false)], [true, false, false]);
+});
+test('Fire Princess, Coffin Seller, Blood Mefist and Gearfried the Swordmaster see their moments', () => {
+  const see = (c, before, after) => names(findTriggers(room(...before), room(...after), { me: 'yugi', board: 'hostBoard' })).includes(c.name);
+  const p = card('Fire Princess', { desc: 'Each time you gain LP: Inflict 500 damage to your opponent.' }), mine = board({ m: [p] });
+  assert.deepEqual([9000, 7000].map((lifePoints) => see(p, [mine, board()], [{ ...mine, lifePoints }, board()])), [true, false]);
+  const s = card('Coffin Seller', { type: 'Trap Card', race: 'Continuous', desc: "Each time a monster(s) is sent to your opponent's GY: Inflict 300 damage to your opponent." }), f = card('Foe', { user: 'kaiba' }), b = board({ s: [s] });
+  assert.deepEqual([see(s, [b, board({ m: [f] })], [b, board({ graveyard: [{ ...f, exists: false }] })]), see(s, [b, board({ m: [f] })], [b, board({ banishedZone: [{ ...f, exists: false }] })])], [true, false]);
+  const bm = card('Blood Mefist', { desc: 'Each time your opponent Sets a Spell or Trap Card(s): Inflict 300 damage to your opponent.' }), trap = card('Trap', { type: 'Trap Card', user: 'kaiba', set: true, setTurn: 3 }), m = board({ m: [bm] });
+  assert.deepEqual([see(bm, [m, board()], [m, board({ s: [trap] })]), see(bm, [m, board({ s: [trap] })], [m, board({ s: [trap] })])], [true, false]);
+  const g = card('Gearfried the Swordmaster', { desc: 'Each time an Equip Card(s) is equipped to this card: Target 1 monster your opponent controls; destroy that target.' }), other = card('Other'), eq = (to, index) => card('Axe', { type: 'Spell Card', race: 'Equip', equippedTo: { board: 'hostBoard', index, id: to.id, uid: to.uid } });
+  const q = (e) => see(g, [board({ m: [g, other] }), board({ m: [f] })], [board({ m: [g, other], s: [e] }), board({ m: [f] })]);
+  assert.deepEqual([q(eq(g, 1)), q(eq(other, 2))], [true, false]);
 });
