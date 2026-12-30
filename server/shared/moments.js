@@ -300,13 +300,17 @@ const searchedBy = (x, side) => {
 };
 const outsideDamage = (x) => !(x.f.duel.pendingAttack && x.f.duel.pendingAttack.damageStep);
 const OTHERS = [
+  // Before the general wordings below, which would match them first: the Reactors, Trojan Blast, Lancer Archfiend.
+  [/^your opponent activates a (Spell|Trap) Card, which this card can destroy$/i, (m, x) => { const u = x.f.ups.find((y) => y.side === 'theirs' && (y.card.type || '').includes(m[1])); return u ? { cards: [copyKey(u.card)] } : null; }],
+  [/^your opponent gains control of a monster you controlled$/i, (m, x) => { const old = monstersOf(x.f.was.mine), s = monstersOf(x.f.now.theirs).find((y) => old.some((o) => sameCopy(o.c, y.c))); return s ? { side: 'theirs', zone: 'monsters', index: s.index, card: s.c } : null; }],
+  [/^(?:another "([^"]+)"|a) monster you control declares an attack on a Defense Position monster$/i, (m, x) => { const a = x.f.declared; return a && a.mine && a.attacker && a.target && (a.target.defensePosition || a.target.set) && (!m[1] || (!sameCopy(a.attacker, x.card) && matchesFilter(a.attacker, { named: m[1] }))) ? { side: 'mine', zone: 'monsters', index: a.attackerIndex, card: a.attacker } : null; }],
   // Wattcastle: about the attacker, on either side. Swift Samurai Storm!: a battle between two monsters.
   [/^a monster has finished attacking a "([^"]+)" monster$/i, (m, x) => { const a = x.f.finished; if (!a || a.direct || x.f.stopped || !a.target || !matchesFilter(a.target, { named: m[1] })) return null; const side = a.mine ? 'mine' : 'theirs', h = monstersOf(x.f.now[side]).find((y) => isIt(y.c, a.attackerId)); return h ? { side, zone: 'monsters', index: h.index, card: h.c } : null; }],
   [/^a "([^"]+)" monster you control has battled$/i, (m, x) => { const a = x.f.finished, own = a && (a.mine ? a.attacker : a.target); return a && !x.f.stopped && own && matchesFilter(own, { named: m[1] }) ? true : null; }],
   // Gigantic Cephalotus, Sea Dragon Lord Gishilnodon: any monster of a kind going from the field to a graveyard.
   [/^an? face-up (or face-down )?(.*?)monster is sent from the field to the (?:GY|Graveyard)$/i, (m, x) => { const f = filterOf(m[2]); const l = f && x.f.left.find((y) => lostMonster(y) && y.zone === 'graveyard' && !y.card.isToken && (m[1] || !y.field.c.set) && fits(y.field.c, f) && !sameCopy(y.card, x.card)); return l ? goneAbout(l) : null; }],
   // Hermit of Prophecy; Naturia Tulip.
-  [/^an? "([^"]+)" Spell Card is activated by either player$/i, (m, x) => (x.f.ups.some((u) => /Spell/.test(u.card.type || '') && matchesFilter(u.card, { named: m[1] })) ? true : null)],
+  [/^an? "([^"]+)" (Spell|Trap) Card is activated by either player$/i, (m, x) => (x.f.ups.some((u) => (u.card.type || '').includes(m[2]) && matchesFilter(u.card, { named: m[1] })) ? true : null)],
   [/^your opponent activates a Spell or Trap Card$/i, (m, x) => (x.f.ups.some((u) => u.side === 'theirs') ? true : null)],
   // Morpho Butterspy.
   [/^the battle position of an opponent's monster is changed$/i, (m, x) => { const t = outsideDamage(x) && x.f.turned.find((y) => y.side === 'theirs' && !y.card.set); return t ? about(t) : null; }],
@@ -487,6 +491,8 @@ const OTHERS = [
   }],
   [/^your opponent gains Life Points$/i, (m, x) => (x.f.lp.theirs > 0 ? true : null)],
   [/^you take damage$/i, (m, x) => (x.f.lp.mine < 0 && (x.f.finished || x.f.duel.turnPlayer !== x.f.me) ? { damage: -x.f.lp.mine } : null)],
+  // R-Genex Accelerator.
+  [/^a "([^"]+)" monster is added from your Deck to your hand$/i, (m, x) => { const s = x.f.added.filter((a) => a.side === 'mine' && a.card.addedFrom && a.card.addedFrom.zone === 'deck' && a.card.addedFrom.turn === x.f.turn && matchesFilter(a.card, { kind: 'monster', named: m[1] })); return s.length ? { cards: s.map((a) => copyKey(a.card)) } : null; }],
   // Batch 70: Intercept, Fabled Dyf, Cracking, Dimensional Inversion, Puzzle Reborn, Return, Attack Pheromones, Puppet King.
   [/^your opponent Tribute Summons a monster with 1 Tribute$/i, (m, x) => { const s = x.f.summons.find((y) => y.side === 'theirs' && y.how === 'normal' && (y.card.tributes || []).length === 1); return s ? about(s) : null; }],
   [/^a "([^"]+)" monster is sent from your hand to your Graveyard(?: \(choose that monster\))?$/i, (m, x) => { const l = x.f.finished ? null : x.f.left.find((y) => y.side === 'mine' && y.zone === 'graveyard' && y.fromHand && matchesFilter(y.card, { kind: 'monster', named: m[1] })); return l ? goneAbout(l) : null; }],
@@ -497,7 +503,6 @@ const OTHERS = [
   [/^your opponent adds a Monster Card to their hand, except by drawing it$/i, (m, x) => { const drawn = (x.f.drew && x.f.drew.side === 'theirs' && x.f.drew.ids) || []; return x.f.added.some((y) => y.side === 'theirs' && !y.field && !hasIt([...drawn], y.card) && (y.fromGrave || (y.card.addedFrom && y.card.addedFrom.turn === x.f.turn)) && matchesFilter(y.card, { kind: 'monster' })) ? true : null; }],
   [/^a ([A-Z][a-z]+) monster you control has attacked a Defense Position monster(?: \(choose that monster\))?$/i, (m, x) => { const a = x.f.finished; return a && a.mine && !x.f.stopped && a.attacker && a.attacker.race === m[1] && a.target && a.target.defensePosition && !a.target.set ? { side: 'theirs', zone: 'monsters', index: a.targetIndex, card: a.target } : null; }],
   // Meklord Army of Wisel.
-  [/^another "([^"]+)" monster you control declares an attack on a Defense Position monster$/i, (m, x) => { const a = x.f.declared; return a && a.mine && a.attacker && a.target && (a.target.defensePosition || a.target.set) && !sameCopy(a.attacker, x.card) && matchesFilter(a.attacker, { named: m[1] }) ? { side: 'mine', zone: 'monsters', index: a.attackerIndex, card: a.attacker } : null; }],
   // Des Counterblow: either player's monster, once its damage is done.
   [/^a monster inflicts battle damage to a player by attacking directly$/i, (m, x) => { const a = x.f.finished; return a && a.direct && a.attacker && x.f.lp[a.mine ? 'theirs' : 'mine'] < 0 ? { side: a.mine ? 'mine' : 'theirs', zone: 'monsters', index: a.attackerIndex, card: a.attacker } : null; }],
   [/^a monster your opponent controls has made a direct attack$/i, (m, x) => { const a = x.f.finished; return a && !a.mine && a.direct && a.attacker && !x.f.stopped && x.f.lp.mine < 0 ? true : null; }],
@@ -584,12 +589,14 @@ export function watcherOf(whenText) {
 }
 export const knowsMoment = (effect) => !!(effect && effect.whenText && (watcherOf(effect.whenText) || HOLDS.some(([re]) => re.test(bare(effect.whenText)))));
 
+// Trojan Blast: a monster that was on your field is now on theirs.
+const tookMine = (f) => { const old = monstersOf(f.was.mine); return monstersOf(f.now.theirs).some((y) => old.some((o) => sameCopy(o.c, y.c))); };
 export function findMoments(before, after, { me, board }) {
   [before, after] = byCopy(before, after);
   if (!before || !after || !before.duel || !after.duel || after.duel.result || !before[board] || !after[board]) return [];
   if ((before.duel.startedAt ?? null) !== (after.duel.startedAt ?? null)) return [];
   const f = factsOf(before, after, { me, board });
-  if (!f.summons.length && !f.turned.length && !f.left.length && !f.added.length && !f.declared && !f.finished && !f.ups.length && !f.drew && !f.lp.mine && !f.lp.theirs) return [];
+  if (!f.summons.length && !f.turned.length && !f.left.length && !f.added.length && !f.declared && !f.finished && !f.ups.length && !f.drew && !f.lp.mine && !f.lp.theirs && !tookMine(f)) return [];
   const found = [];
   const now = f.now.mine;
   const places = [];
