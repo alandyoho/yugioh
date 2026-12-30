@@ -176,7 +176,7 @@ const PICK = {
   sameLevelAsLast: 'boolean', levelOfRemoved: 'boolean', look: 'boolean', battling: 'boolean',
   key: 'string', onlyZeroAtk: 'boolean', differentNames: 'boolean', notNamesOfMine: 'boolean', hasEquip: 'boolean', countOf: 'object', aboveSelf: 'boolean',
   zeroAtkNow: 'boolean', atkMaxOfMine: 'boolean', atkPerMoved: 'number', attributeOfLast: 'boolean', raceOfLast: 'boolean',
-  fillZones: 'boolean', listedByLast: 'boolean', levelUpToCounters: 'boolean', notNamesOfLast: 'boolean',
+  fillZones: 'boolean', listedByLast: 'boolean', listedAny: 'boolean', levelUpToCounters: 'boolean', notNamesOfLast: 'boolean',
   tributedFor: 'boolean', sameAtkAsLast: 'boolean', notNameOfLast: 'boolean', atkMaxDamage: 'boolean',
   levelUpToLast: 'number', capSelf: 'object', weakerThanBattled: 'boolean', atkSumOf: 'string',
   belowSelf: 'object', levelMaxOf: 'object', notLast: 'boolean', atkOfLast: 'boolean', inColumn: 'boolean',

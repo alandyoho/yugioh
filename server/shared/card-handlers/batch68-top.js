@@ -15,7 +15,7 @@ const hers = 'when this card is Special Summoned by the effect of a "Gladiator B
 
 export default {
   // ---- battle ----
-  'Des Counterblow': { effects: [spell("Destroy any monster that inflicts Battle Damage to a player's Life Points by attacking directly.", [destroy(battled())], { whileUp: true, whenText: 'when a monster inflicts battle damage to a player by attacking directly (choose that monster)' })] },
+  'Des Counterblow': { effects: [spell("Destroy any monster that inflicts Battle Damage to a player's Life Points by attacking directly.", [destroy(battled())], { whenText: 'when a monster inflicts battle damage to a player by attacking directly (choose that monster)' })] },
   Flashbang: { effects: [spell('Activate only after damage calculation when a monster your opponent controls made a direct attack. It is now the End Phase of this turn.', [{ do: 'toEndPhase' }], { whenText: 'when a monster your opponent controls has made a direct attack' })] },
   'Lord British Space Fighter': { effects: [
     ['You can attack once again in a row.', { do: 'attackTwice', pick: SELF }],
@@ -72,6 +72,6 @@ export default {
     spell('When this Set card is destroyed by your opponent: Inflict 1000 damage to them.', [lp('opponent', -1000)], { from: [GY], trigger: 'graveyard', fromField: true, destroyed: true, fromSet: true, byOpponent: true }),
     spell('When this Set card is destroyed by you: Take 1000 damage.', [lp('me', -1000)], { from: [GY], trigger: 'graveyard', fromField: true, destroyed: true, fromSet: true, byMe: true })] },
   'Card Shuffle': { effects: [
-    spell('Once per turn: You can pay 300 Life Points; shuffle your Deck.', [lp('me', -300, cost), { do: 'shuffleDeck', say: 'Shuffle your Deck' }], { whileUp: true, ...once(), ...MAIN, choice: 'shuffle' }),
-    spell("Once per turn: You can pay 300 Life Points; shuffle your opponent's Deck.", [lp('me', -300, cost), { do: 'theirStep', step: { do: 'shuffleDeck', say: 'Shuffle your Deck' }, say: 'Your opponent shuffles their Deck' }], { whileUp: true, ...once(), ...MAIN, choice: 'shuffle' })] },
+    spell('Once per turn: You can pay 300 Life Points; shuffle your Deck.', [lp('me', -300, cost), { do: 'shuffleDeck', say: 'Shuffle your Deck' }], { ...once(), ...MAIN, choice: 'shuffle' }),
+    spell("Once per turn: You can pay 300 Life Points; shuffle your opponent's Deck.", [lp('me', -300, cost), { do: 'theirStep', step: { do: 'shuffleDeck', say: 'Shuffle your Deck' }, say: 'Your opponent shuffles their Deck' }], { ...once(), ...MAIN, choice: 'shuffle' })] },
 };

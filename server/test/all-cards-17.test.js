@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { findMoments } from '../shared/moments.js';
 import { battleNegator } from '../shared/triggers.js';
 import { isUnaffected, materialBlock } from '../shared/restrictions.js';
-import { withCount, applyStep, ownNeedsProblem, boardNeedsProblem, candidates } from '../shared/card-actions.js';
+import { withCount, applyStep, parseActions, ownNeedsProblem, boardNeedsProblem, candidates } from '../shared/card-actions.js';
 import { applyTopEvents } from '../shared/top-rules.js';
 import { currentStats } from '../shared/stats.js';
 import { applyRoomRules } from '../src/rules.js';
@@ -135,4 +135,17 @@ test('Dice-nied returns only a monster of the Level rolled; board conditions', (
   assert.ok(needs([{ theirsShareType: 2 }], board({ m: [foe({ race: 'Dragon' }), foe({ race: 'Fiend' })] })));
   assert.ok(needs([{ lpHigher: true }], board({ lifePoints: 8000 })));
   assert.ok(needs([{ theirGraveMax: 0 }], board({ graveyard: [f] })));
+});
+// whileUp is "only once while this card is face-up": an effect that repeats must not have it.
+test('Effects that happen each time, or each turn, are not limited to once while face-up', () => {
+  for (const name of ['Depth Amulet', 'Card Shuffle', 'Poison Chain', 'Des Counterblow', 'Cry Havoc!', 'Senri Eye', 'Dice-nied', 'Cracking', 'Attack Pheromones']) {
+    const { effects } = parseActions(card(name, { type: 'Trap Card', race: 'Continuous' }));
+    assert.ok(effects.length, name);
+    assert.ok(effects.every((e) => !e.whileUp), name);
+  }
+});
+test('Contact Summons a monster named in the Chrysalis card', () => {
+  const larva = card('Chrysalis Larva', { desc: 'Special Summon 1 "Neo-Spacian Flare Scarab" while "Neo Space" is on the field.' }), scarab = card('Neo-Spacian Flare Scarab', { exists: false });
+  const mine = board({ hand: [scarab, card('Other', { exists: false })] }), step = withCount(parseActions(trapOn('Contact')).effects[0].steps[1], mine, [{ card: larva, side: 'mine', zone: 'monsters', index: 1 }], 1, null, { theirs: board() });
+  assert.deepEqual(candidates({ mine, theirs: board(), step }).map((o) => o.card.name), ['Neo-Spacian Flare Scarab']);
 });
