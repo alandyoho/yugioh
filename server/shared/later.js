@@ -12,6 +12,7 @@
 // at 'battleEnd': when the Battle Phase of that turn ends (Galaxy-Eyes Photon Dragon). A step with
 // thisTurn ("during the End Phase of this turn", "at the end of the Battle Phase") is for this turn.
 //   kind  destroy      the cards (on the field) are destroyed
+//         send         the cards (on the field) are sent to the graveyard (Discord)
 //         toHand       the cards (banished, in a graveyard or on the field) go to their owner's hand
 //         banish       the cards (on the field or in a graveyard) are banished
 //         toField      the cards (banished) come back to their owner's field, face-up; gain: { id, atk }, the
@@ -31,16 +32,18 @@ export const ordinalOf = (word) => ORDINALS[String(word || 'next').toLowerCase()
 
 // The turn of the nth turn of `whose` ('mine' | 'theirs') after this one. Turns alternate: if it's
 // my turn now (turn T), mine are T+2, T+4, ... and theirs T+1, T+3, ...
-export function laterTurn(duel, me, { whose = 'mine', nth = 1 } = {}) {
+// counted: "your 3rd End Phase after activation" counts this turn's own End Phase, when it's yet to come.
+export function laterTurn(duel, me, { whose = 'mine', nth = 1, counted = false } = {}) {
   const turn = Number((duel && duel.turn) || 0);
   const myTurn = !!(duel && duel.turnPlayer === me);
   const first = (whose === 'mine') === myTurn ? turn + 2 : turn + 1;
-  return first + 2 * (Math.max(1, nth) - 1);
+  const thisOne = counted && duel && duel.phase !== 'end' && (whose === 'mine') === myTurn;
+  return (thisOne ? turn : first) + 2 * (Math.max(1, nth) - 1);
 }
 
 // The duel.later entry for a 'later' step, with the cards it affects.
 export function laterEntry(duel, step, { me, ids, source }) {
-  const turn = step.thisTurn ? Number((duel && duel.turn) || 0) : laterTurn(duel, me, { whose: step.whose || 'mine', nth: step.nth || 1 });
+  const turn = step.thisTurn ? Number((duel && duel.turn) || 0) : laterTurn(duel, me, { whose: step.whose || 'mine', nth: step.nth || 1, counted: !!step.counted && step.at === 'end' });
   return { user: me, turn, at: ['end', 'battleEnd'].includes(step.at) ? step.at : 'standby', kind: step.kind, ids: (ids || []).slice(0, 12), source, ...(step.doubleAtk ? { doubleAtk: true } : {}), ...(step.damage ? { damage: step.damage } : {}), ...(step.gain ? { gain: { id: step.gainId, atk: step.gain } } : {}) };
 }
 
@@ -108,6 +111,11 @@ export function applyLaterRule(previous, next) {
         lines.push(`${x.source}: ${at.card.name} was destroyed.`);
         // Gimmick Puppet of Strings: "inflict 500 damage to your opponent for each monster destroyed".
         if (x.damage) { const hurt = x.user === out.host ? 'guestBoard' : 'hostBoard'; out = { ...out, [hurt]: { ...out[hurt], lifePoints: Math.max(0, (Number(out[hurt].lifePoints) || 0) - x.damage) } }; }
+      } else if (x.kind === 'send' && (at.pile === 'm1' || at.pile === 'st')) {
+        // Discord, Infected Mail: sent to the Graveyard, not destroyed.
+        take(at);
+        if (!at.card.isToken) put(owner, 'graveyard', off(at.card));
+        lines.push(`${x.source}: ${at.card.name} was sent to the graveyard.`);
       } else if (x.kind === 'faceUp' && at.pile === 'm1') {
         // Wind-Up Zenmaister: back to face-up Attack Position.
         const m1 = [...out[at.board].m1];

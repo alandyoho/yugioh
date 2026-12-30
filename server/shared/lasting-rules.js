@@ -109,6 +109,11 @@ const READERS = [
     const races = m[1].split(/, or |, | or /).map((r) => r.replace(/-Type$/, '').trim()).filter(Boolean);
     return races.length ? { kind: 'piercing', filter: { anyOf: races.map((race) => ({ race })) }, who: 'own', words: `${m[1]} monsters` } : null;
   }],
+  // Chronomaly Mud Golem; Ally of Justice Thunder Armor (the older wording).
+  [/^If an? "([^"]+)" monster you control attacks a Defense Position monster, inflict piercing battle damage to your opponent$/, (m) => ({ kind: 'piercing', filter: { named: m[1] }, who: 'own', words: `"${m[1]}" monsters` })],
+  [/^During the battle between an attacking "([^"]+)" monster you control and a Defense Position monster whose DEF is lower than the ATK of the attacking monster, inflict the difference as Battle Damage to your opponent$/, (m) => ({ kind: 'piercing', filter: { named: m[1] }, who: 'own', words: `"${m[1]}" monsters` })],
+  // Infernity Dwarf.
+  [/^While you have no cards in your hand, if a monster you control attacks a Defense Position monster, inflict piercing battle damage to your opponent$/, () => ({ kind: 'piercing', filter: {}, who: 'own', words: 'monsters', emptyHand: true })],
   // Cross-Sword Beetle, Lion Alligator: "While you control an Insect monster (other than this card), if an Insect monster you control attacks ..."
   // (itself included, as long as there is another one).
   [/^While you control an? ([A-Z][a-z]+)-Type monster ?(?:\(other than this card\))? ?, if an? \1-Type monster you control attacks a Defense Position monster, inflict piercing battle damage to your opponent$/, (m) => ({ kind: 'piercing', filter: { race: m[1] }, who: 'own', words: `${m[1]} monsters`, needsOther: m[1] })],
@@ -358,7 +363,7 @@ export const setsFaceUp = (room) => activeLastingRules(room).some((r) => r.kind 
 
 // Does a lasting rule give this attacker piercing damage? boards: [attacker's, defender's].
 export function lastingPiercing(attacker, boards) {
-  const r = activeLastingRules(boards).find((x) => x.kind === 'piercing' && reaches(x, attacker, 0) && (!x.needsOther || ((boards[0] && boards[0].m1) || []).map((z) => (z && z.card ? z.card : z)).filter((c) => c && c.exists && !c.set && c.race === x.needsOther).length > 1));
+  const r = activeLastingRules(boards).find((x) => x.kind === 'piercing' && reaches(x, attacker, 0) && (!x.emptyHand || !((boards[0] && boards[0].hand) || []).filter(Boolean).length) && (!x.needsOther || ((boards[0] && boards[0].m1) || []).map((z) => (z && z.card ? z.card : z)).filter((c) => c && c.exists && !c.set && c.race === x.needsOther).length > 1));
   return r ? r.source.name : grantedPiercing(attacker);
 }
 

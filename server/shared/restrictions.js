@@ -566,7 +566,7 @@ export function equipSavesFromBattle(monster, boards) {
 
 // Big Bang Shot, Fairy Meteor Crush, Thorn of Malice: "If the equipped monster attacks a Defense
 // Position monster, inflict piercing battle damage to your opponent." The face-up equip, or null.
-export const EQUIP_PIERCING = /When the equipped "Gradius" attacks with an ATK that is higher than the DEF of a Defense Position monster, inflict the difference|(?:^|\.\s+)If (?:the equipped monster|a monster equipped with this card) attacks a Defense Position monster, inflict piercing (?:battle )?damage(?: to your opponent)?\b/i;
+export const EQUIP_PIERCING = /When the equipped "Gradius" attacks with an ATK that is higher than the DEF of a Defense Position monster, inflict the difference|(?:^|\.\s+)If (?:the equipped monster|a monster equipped with this card|it) attacks a Defense Position monster, inflict piercing (?:battle )?damage(?: to your opponent)?\b/i;
 export function equipGivesPiercing(monster, boards) {
   if (!monster) return null;
   for (const board of boards) {
@@ -1149,6 +1149,7 @@ export function attacksAllowed(slot, { always = false, turn = null } = {}) {
   // Evil HERO Infernal Gainer's target; Armed Samurai - Ben Kei (card.equipCount, top-rules.js).
   if (card.twiceEachBattle || (card.twiceNow && !card.negated)) return 2;
   if (!card.negated && /For each Equip Card equipped to this card, it gains 1 additional attack/i.test(String(card.desc || ''))) return 1 + (Number(card.equipCount) || 0);
+  if (!card.negated && card.name === 'Chain Thrasher') return 1 + (Number(card.moreAttacks) || 0);
   if (turn && card.attackTwiceTurn === turn) return 1 + (card.attackExtra != null ? Number(card.attackExtra) || 0 : 1);
   // Chimeratech Overdragon: as many times as it had Fusion Materials.
   if (!card.negated && MATERIAL_ATTACKS.test(String(card.desc || '')) && (card.materialsUsed || []).length) return card.materialsUsed.length;
