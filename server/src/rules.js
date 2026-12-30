@@ -432,6 +432,7 @@ export function applyEndPhaseRule(previous, next) {
   const lines = [];
   const boardOf = (username, fallback) => (username === out.host ? 'hostBoard' : username === out.opponent ? 'guestBoard' : fallback);
   const nameOf = (board) => (board === 'hostBoard' ? out.host : out.opponent);
+  let setAll = null;
   const setZone = (board, i, value) => { const m1 = [...out[board].m1]; m1[i] = value; out = { ...out, [board]: { ...out[board], m1 } }; };
   const strip = (card) => { const rest = { ...card }; for (const k of [...FIELD_ONLY, 'controlTaken', 'equippedTo', 'banishWhenLeaves']) delete rest[k]; return rest; };
   if (ending && !duel.result && Array.isArray(duel.powerBond) && duel.powerBond.some((x) => x && x.turn === ending.turn)) {
@@ -631,6 +632,8 @@ export function applyEndPhaseRule(previous, next) {
           const { xyzMaterials, ...rest } = strip(card);
           out = { ...out, [owner]: { ...out[owner], graveyard: [...(out[owner].graveyard || []), ...materials], returning: [...(out[owner].returning || []), { pile: 'extraDeck', card: { ...rest, exists: false, set: false, defensePosition: false } }] } };
           lines.push(`${card.name} was shuffled into ${nameOf(owner)}'s Extra Deck (End Phase).`);
+          // Elemental HERO Chaos Neos: "and if you do, Set all face-up monsters on the field."
+          if (/into the Extra Deck, and if you do, Set all face-up monsters on the field/i.test(card.desc || '')) setAll = card.name;
           return;
         }
         if (kind === 'spirit' && spiritStays(out, board, card)) return;
@@ -644,6 +647,17 @@ export function applyEndPhaseRule(previous, next) {
         out = { ...out, [owner]: { ...out[owner], hand: [...(out[owner].hand || []), { ...rest, exists: false, set: false, defensePosition: false }], graveyard: [...(out[owner].graveyard || []), ...materials] } };
         lines.push(`${card.name} returned to ${nameOf(owner)}'s hand (End Phase).`);
       });
+    }
+    if (setAll) {
+      let turned = 0;
+      for (const board of BOARDS) ((out[board] && out[board].m1) || []).forEach((slot, i) => {
+        const card = cardIn(slot);
+        if (!card || !card.exists || card.set || /Token/.test(card.type || '')) return;
+        const down = { ...card, set: true, defensePosition: true, setTurn: ending.turn };
+        setZone(board, i, slot.card ? { ...slot, card: down } : down);
+        turned++;
+      });
+      if (turned) lines.push(`${setAll}: the face-up monsters on the field were Set.`);
     }
   }
   if (newTurn) {

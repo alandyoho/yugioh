@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { parseActions, candidates, withCount, boardNeedsProblem } from '../shared/card-actions.js';
+import { applyEndPhaseRule } from '../src/rules.js';
 import { lockProblems } from '../shared/turn-locks.js';
 
 let id = 24950;
@@ -43,4 +44,11 @@ test('The Immortal Bushi: no monsters, and only Warriors in the graveyard', () =
 test('Elemental HERO Chaos Neos: each number of heads has its own result', () => {
   const e = effectsOf(card('Elemental HERO Chaos Neos')).filter((x) => x.steps.some((s) => s.do === 'coin'));
   assert.deepEqual([e.length, e[0].steps.map((s) => s.ifRoll && s.ifRoll[0])], [1, [undefined, 3, 2, 1]]);
+});
+test('Elemental HERO Chaos Neos: goes back at the End Phase and Sets the other face-up monsters', () => {
+  const run = (neos) => { const mine = board({ m: [card('Elemental HERO Chaos Neos', { type: 'Fusion Monster', frameType: 'fusion', desc: 'Once per turn, during the End Phase: Shuffle this card into the Extra Deck, and if you do, Set all face-up monsters on the field.', ...neos }), card('Ally')] }), theirs = board({ m: [card('Foe', { user: 'kaiba' }), card('T', { type: 'Token', user: 'kaiba' })] });
+    const before = room(mine, theirs); before.duel = { ...before.duel, phase: 'main2' };
+    const out = applyEndPhaseRule(before, { ...before, duel: { ...before.duel, phase: 'end' } }), c = (b, i) => out[b].m1[i].card || out[b].m1[i];
+    return [c('hostBoard', 1).exists, c('hostBoard', 2).set, c('guestBoard', 1).set, c('guestBoard', 2).set]; };
+  assert.deepEqual([run({}), run({ negated: true })], [[false, true, true, false], [true, false, false, false]]);
 });
