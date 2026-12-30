@@ -417,6 +417,9 @@ export function matchesFilter(card, filter = {}) {
   // Destiny Mirage: "destroyed ... this turn", however it was.
   if (filter.destroyedNow && !(card.destroyedTurn && (filter.destroyedNow === true || card.destroyedTurn === true || card.destroyedTurn === filter.destroyedNow))) return false;
   if (filter.killedNow && !(card.killedBy && (filter.killedNow === true || card.killedBy.turn === filter.killedNow))) return false;
+  // Supernatural Regeneration; Fairy Guardian: sent to the graveyard this turn (card.left), by the opponent.
+  if (filter.leftNow && !(card.left && card.left.to === 'graveyard' && card.left.turn === filter.leftNow)) return false;
+  if (filter.leftByFoe && !(card.left && card.left.to === 'graveyard' && card.left.turn === filter.leftByFoe && card.left.by && card.user && card.left.by !== card.user)) return false;
   if (filter.uidsIn && !filter.uidsIn.some((c) => sameCopy(c, card))) return false;
   if (filter.killedBySelf && !(card.killedBy && sameCopy(card.killedBy, filter.killedBySelf) && (filter.killedBySelf.turn == null || card.killedBy.turn === filter.killedBySelf.turn))) return false;
   if (filter.nameHas && !(card.name !== filter.nameHas && String(card.name || '').includes(filter.nameHas))) return false;
@@ -1898,6 +1901,8 @@ export function ownNeedsProblem(effect, mine, card, duel, theirs = null) {
   }
   // Number 53, Googly-Eyes Drum Dragon: whether it had Xyz Materials when it left the field.
   if (n.hadMaterials != null && !!(((card && card.left && card.left.materials) || []).length) !== n.hadMaterials) return `${card ? card.name : 'This card'} must have had ${n.hadMaterials ? '' : 'no '}Xyz Materials when it was destroyed.`;
+  // Dragon Queen of Tragic Endings: in the graveyard, sent there from the field on any turn.
+  if (n.cameFromField && !(card && card.left && card.left.from === 'field' && card.left.to === 'graveyard')) return `${card ? card.name : 'This card'} wasn't sent to the graveyard from the field.`;
   // Three of a Kind: that many of your monsters share a name (Tokens don't count).
   if (n.sameNameMine) {
     const names = ((mine && mine.m1) || []).map(cardIn).filter((c) => exists(c) && !c.set && !c.isToken && !/Token/.test(c.type || '')).map((c) => c.nameAs || c.name);
@@ -5002,6 +5007,7 @@ const countMoved = (picks, filter) => picks.filter((p) => p && p.card && matches
 // A filter with "the declared kind" filled in (Hazy Flame Sphynx: "if it was the declared card type").
 export const declaredFilter = (filter, declared) => (filter && Object.values(filter).includes(DECLARED) ? Object.fromEntries(Object.entries(filter).map(([k, v]) => [k, v === DECLARED ? declared || '(none declared)' : v])) : filter);
 export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = null, { theirs = null, self = null, turn = null, myTurn = true } = {}) {
+  if (turn != null) for (const k of ['leftNow', 'leftByFoe']) for (const at of ['pick', 'per']) if (step && step[at] && step[at].filter && step[at].filter[k] === true) step = { ...step, [at]: { ...step[at], filter: { ...step[at].filter, [k]: turn } } };
   // Box of Friends: "your next End Phase", from the opponent's turn, is the very next turn's.
   // Jinzo - Returner: "during your End Phase": this turn's, or the next turn's when it isn't yours.
   if (step && step.endPhaseTurn === 'yours') step = { ...step, endPhaseTurn: myTurn ? undefined : 'next' };

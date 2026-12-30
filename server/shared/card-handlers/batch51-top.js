@@ -24,8 +24,11 @@ export default {
   'Spellbook of Miracles': { effects: [spell('Target 1 Spellcaster Xyz Monster in your Graveyard and up to 2 of your banished "Spellbook" Spell Cards; Special Summon that monster, and if you do, attach the targeted cards to it as Xyz Materials.', [
     summon(pick(GY, 'mine', { ...M, frame: 'xyz', race: 'Spellcaster' }, { target: true })),
     { do: 'attach', attachToLast: true, pick: pick('banished', 'mine', { kind: 'spell', named: 'Spellbook' }, { n: 2, upTo: true, target: true }), ifDone: true }], hard())] },
-  'Dragon Queen of Tragic Endings': some('When this attacking card inflicts Battle Damage', [effect('When this attacking card inflicts Battle Damage to your opponent: Your opponent sends 1 card from their hand to the Graveyard, then you draw 1 card.', [
-    move(pick('hand', 'theirs', CARD, { theirChoice: true }), GY), { do: 'draw', n: 1, ifDone: true }], { trigger: 'battleDamage', attacker: true })]),
+  'Dragon Queen of Tragic Endings': some(['When this attacking card inflicts Battle Damage', 'Must first be Special Summoned', 'Cannot be Normal Summoned', 'Only if this card is in your Graveyard', 'During your Standby Phase, if this card is in your'], [effect('When this attacking card inflicts Battle Damage to your opponent: Your opponent sends 1 card from their hand to the Graveyard, then you draw 1 card.', [
+    move(pick('hand', 'theirs', CARD, { theirChoice: true }), GY), { do: 'draw', n: 1, ifDone: true }], { trigger: 'battleDamage', attacker: true }),
+    effect('While you control 3 or more face-up Continuous Spell Cards: You can Special Summon this card (from your hand).', [summon(inHand)], { from: ['hand'], ...MAIN, boardNeeds: [{ side: 'mine', row: 'st', min: 3, filter: { kind: 'spell', sub: 'Continuous', faceUp: true } }] }),
+    effect('During your Standby Phase, if this card is in your Graveyard and was sent there from the field: You can send 1 face-up Continuous Spell Card you control to the Graveyard; Special Summon this card from the Graveyard.', [
+      move(pick('spelltraps', 'mine', { kind: 'spell', sub: 'Continuous', faceUp: true }), GY, cost), summon(inGrave)], { from: [GY], trigger: 'phase', phase: 'standby', turn: 'mine', ownNeeds: { cameFromField: true } })]),
   'Scrap Searcher': { effects: [
     effect('When a "Scrap" monster you control, except "Scrap Searcher", is destroyed and sent to the Graveyard while this card is in the Graveyard: You can Special Summon this card from your Graveyard.', [summon(inGrave)],
       { from: [GY], whenText: 'when a "Scrap" monster you control, except "Scrap Searcher", is destroyed and sent to the Graveyard' }),
