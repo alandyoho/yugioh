@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { findMoments } from '../shared/moments.js';
 import { battleNegator } from '../shared/triggers.js';
 import { isUnaffected, materialBlock } from '../shared/restrictions.js';
-import { withCount, applyStep, ownNeedsProblem, candidates } from '../shared/card-actions.js';
+import { withCount, applyStep, ownNeedsProblem, boardNeedsProblem, candidates } from '../shared/card-actions.js';
 import { applyTopEvents } from '../shared/top-rules.js';
 import { currentStats } from '../shared/stats.js';
 import { applyRoomRules } from '../src/rules.js';
@@ -78,4 +78,61 @@ test('Greed Quasar, Gustkraken, Vylon Sphere and D - Formation', () => {
   assert.deepEqual([on.name, on.equippedTo.index, on.equippedTo.id], ['Axe', 1, host.id]);
   assert.ok(ownNeedsProblem({ ownNeeds: { counters: 2 } }, board(), card('D', { counters: 1 }), {}));
   assert.equal(ownNeedsProblem({ ownNeeds: { counters: 2 } }, board(), card('D', { counters: 2 }), {}), null);
+});
+// ---- batch 70 ----
+const trapOn = (name) => card(name, { type: 'Trap Card', race: 'Normal', set: true, setTurn: 1 });
+const hits = (before, after, name) => findMoments(before, after, { me: 'yugi', board: 'hostBoard' }).filter((x) => x.card.name === name);
+const offField = (c, more = {}) => ({ ...c, exists: false, set: false, ...more });
+
+test('Intercept: only a Tribute Summon with 1 Tribute', () => {
+  const t = trapOn('Intercept');
+  const go = (tributes) => { const c = foe({ level: 6, tributes: tributes.map((name) => ({ name })) }); return hits(room(board({ s: [t] }), board({ hand: [offField(c)] })), room(board({ s: [t] }), board({ m: [c] })), 'Intercept').length; };
+  assert.deepEqual([go(['A']), go([]), go(['A', 'B'])], [1, 0, 0]);
+});
+test('Fabled Dyf brings back a Fabled monster that left the hand', () => {
+  const d = card('Fabled Dyf'), f = card('Fabled Krus', { exists: false }), o = card('Other', { exists: false });
+  const go = (c) => hits(room(board({ m: [d], hand: [c] }), board()), room(board({ m: [d], graveyard: [c] }), board()), 'Fabled Dyf');
+  assert.equal(go(f).length, 1);
+  assert.equal(go(f)[0].self.battled.zone, 'graveyard');
+  assert.equal(go(o).length, 0);
+});
+test('Puzzle Reborn: exactly one monster and nothing else; Cracking: whose monster', () => {
+  const t = trapOn('Puzzle Reborn'), a = card('A'), b = card('B'), d = { destroyedTurn: 3 };
+  const go = (m, lost) => hits(room(board({ m, s: [t] }), board()), room(board({ s: [t], graveyard: lost.map((c) => offField(c, d)) }), board()), 'Puzzle Reborn').length;
+  assert.deepEqual([go([a], [a]), go([a, b], [a, b])], [1, 0]);
+  const k = card('Cracking', { type: 'Spell Card', race: 'Continuous' }), f = foe();
+  const crack = (more) => hits(room(board({ s: [k] }), board({ m: [f] })), room(board({ s: [k] }), board({ graveyard: [offField(f, more)] })), 'Cracking').map((x) => x.effect.steps[0].who);
+  assert.deepEqual([crack(d), crack({})], [['opponent'], []]);
+});
+test('Dimensional Inversion brings back the banished monster', () => {
+  const t = trapOn('Dimensional Inversion'), a = card('A');
+  const before = room(board({ m: [a], s: [t] }), board(), { turnPlayer: 'kaiba' }), after = room(board({ s: [t], banishedZone: [offField(a)] }), board(), { turnPlayer: 'kaiba' });
+  const h = hits(before, after, t.name);
+  assert.equal(h.length, 1);
+  assert.deepEqual(candidates({ mine: after.hostBoard, theirs: after.guestBoard, self: h[0].self, step: h[0].effect.steps[0] }).map((o) => o.card.name), ['A']);
+});
+test('Return and Puppet King: the opponent adds a card to their hand, not by drawing', () => {
+  const t = trapOn('Return'), k = card('Puppet King', { exists: false }), c = foe({ exists: false });
+  const mine = () => board({ s: [t], hand: [k] });
+  const before = room(mine(), board({ graveyard: [c] })), after = room(mine(), board({ hand: [c] }));
+  assert.equal(hits(before, after, 'Return').length, 1);
+  assert.equal(hits(before, after, 'Puppet King').length, 1);
+  assert.equal(hits(room(mine(), board()), after, 'Return').length, 0);
+  assert.equal(hits(room(mine(), board()), after, 'Puppet King').length, 0);
+});
+test('Attack Pheromones: after a Reptile attacked a Defense Position monster', () => {
+  const p = card('Attack Pheromones', { type: 'Spell Card', race: 'Continuous' }), d = foe({ defensePosition: true, def: 3000 });
+  const go = (race, target) => { const a = card('R', { race }), r = (duel) => room(board({ m: [a], s: [p] }), board({ m: [target] }), { phase: 'battle', ...duel }); return hits(r({ pendingAttack: { by: 'yugi', attackerId: a.id, attackerUid: a.uid, attackerIndex: 1, targetId: target.id, targetUid: target.uid, targetIndex: 1, status: 'declared' } }), r({ pendingAttack: null }), p.name).length; };
+  assert.deepEqual([go('Reptile', d), go('Dragon', d), go('Reptile', foe())], [1, 0, 0]);
+});
+test('Dice-nied returns only a monster of the Level rolled; board conditions', () => {
+  const f = foe({ level: 4 }), theirs = board({ m: [f] }), self = { zone: 'spelltraps', index: 1, side: 'mine', battled: { side: 'theirs', zone: 'monsters', index: 1, id: f.id, uid: f.uid } };
+  const step = { do: 'move', to: 'hand', pick: { battled: true, from: ['monsters'], side: 'theirs', filter: {}, n: 1, levelsOfRoll: true } };
+  const go = (roll) => candidates({ mine: board(), theirs, self, step: withCount(step, board(), [], roll, null, { theirs, self }) }).length;
+  assert.deepEqual([go(4), go(3)], [1, 0]);
+  const needs = (boardNeeds, theirsB) => boardNeedsProblem({ boardNeeds }, board({ lifePoints: 4000 }), theirsB, card('Z'));
+  assert.equal(needs([{ theirsShareType: 2 }], board({ m: [foe({ race: 'Dragon' }), foe({ race: 'Dragon' })] })), null);
+  assert.ok(needs([{ theirsShareType: 2 }], board({ m: [foe({ race: 'Dragon' }), foe({ race: 'Fiend' })] })));
+  assert.ok(needs([{ lpHigher: true }], board({ lifePoints: 8000 })));
+  assert.ok(needs([{ theirGraveMax: 0 }], board({ graveyard: [f] })));
 });
