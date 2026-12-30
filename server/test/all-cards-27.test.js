@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { parseActions, ownNeedsProblem } from '../shared/card-actions.js';
+import { parseActions, ownNeedsProblem, candidates, boardNeedsProblem } from '../shared/card-actions.js';
 import { findTriggers } from '../shared/triggers.js';
 import { applyRoomRules } from '../src/rules.js';
 import { laterEntry } from '../shared/later.js';
@@ -43,4 +43,16 @@ test('Dark Voltanis: offered from the hand after your own Counter Trap resolves'
 test('Gladiator Beast Torax: only when a "Gladiator Beast" card Summoned it', () => {
   const e = effectsOf(card('Gladiator Beast Torax'))[0], ok = (by) => !ownNeedsProblem(e, board(), card('Gladiator Beast Torax', by ? { summonedBy: { name: by } } : {}), { turn: 3 });
   assert.deepEqual([ok('Gladiator Beast Darius'), ok('Monster Reborn'), ok(null)], [true, false, false]);
+});
+test('"Not a Field Spell": Tornado, Straight Flush, Abrolhos and Counter Gem reach the other Spell & Trap Cards', () => {
+  const st = (name, race, type = 'Spell Card') => card(name, { type, race, user: 'kaiba' }), four = [st('Trap', 'Normal', 'Trap Card'), st('Equip', 'Equip'), st('Cont', 'Continuous'), card('Crystal', { user: 'kaiba' })], field = st('Field', 'Field');
+  const row = board({ s: [...four, st('Fifth', 'Normal'), field] });
+  const reach = (name, own) => { const step = effectsOf(card(name, { type: 'Spell Card' })).flatMap((e) => e.steps).find((x) => x.pick && x.pick.filter.notAnyOf); return candidates({ mine: own ? row : board(), theirs: own ? board() : row, step }).map((o) => o.card.name); };
+  const all = ['Trap', 'Equip', 'Cont', 'Crystal', 'Fifth'];
+  assert.deepEqual([reach('Tornado'), reach('Straight Flush'), reach('Blackwing - Abrolhos the Megaquake'), reach('Counter Gem', true)], [all, all, all, all]);
+  assert.deepEqual([row, board({ s: [four[0], field] })].map((b) => !boardNeedsProblem(effectsOf(card('Tornado', { type: 'Spell Card' }))[0], board(), b, card('Tornado'))), [true, false]);
+});
+test('Z-ONE: only a Continuous or Field Spell comes back', () => {
+  const g = [['C', 'Continuous'], ['F', 'Field'], ['N', 'Normal'], ['Q', 'Quick-Play']].map(([n, race]) => card(n, { type: 'Spell Card', race, ...GONE }));
+  assert.deepEqual(candidates({ mine: board({ graveyard: g }), theirs: board(), step: effectsOf(card('Z-ONE', { type: 'Spell Card' }))[0].steps[0] }).map((o) => o.card.name), ['C', 'F']);
 });

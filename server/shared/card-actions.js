@@ -367,6 +367,8 @@ export function matchesFilter(card, filter = {}) {
   if (filter.kind === 'trap' && !/Trap/.test(type)) return false;
   if (filter.kind === 'spelltrap' && monster) return false;
   // A Spirit (Union, Gemini, Toon) monster: in its card type.
+  // With no kind (inside notAnyOf and anyOf: Tornado, Z-ONE), a Spell or Trap of that type or a monster of that kind.
+  if (filter.sub && (!filter.kind || filter.kind === 'card') && !(/Monster/.test(card.type || '') ? String(card.type).includes(filter.sub) : card.race === filter.sub)) return false;
   if (filter.sub && filter.kind === 'monster' && !String(card.type || '').includes(filter.sub)) return false;
   if (filter.sub && (filter.kind === 'spell' || filter.kind === 'trap' || filter.kind === 'spelltrap') && card.race !== filter.sub) return false;
   if (filter.except && card.name === filter.except) return false;
