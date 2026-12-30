@@ -1329,9 +1329,28 @@ export function materialBlock(card, kind, summoning) {
 }
 
 // Debris Dragon: "The other Synchro Material(s) cannot be Level 4." The problems with these materials.
+// Tuners whose other Synchro Materials come (or may come) from the hand (card.fromHand on those chosen there).
+//   named: only these; hand: how many must be from the hand; summoning: only for these monsters.
+const HAND_TUNERS = {
+  'T.G. Cyber Magician': { named: 'T.G.', summoning: 'T.G.', handOnly: true },
+  'Mara of the Nordic Alfar': { named: 'Nordic', exactly: 2 },
+  'Malefic Parallel Gear': { named: 'Malefic', exactly: 1 },
+  'Eccentric Boy': { exactly: 1 },
+  'Mecha Phantom Beast Blue Impala': { named: 'Mecha Phantom Beast' },
+};
+const handTuner = (c, summoning) => { const t = c && !c.negated && HAND_TUNERS[c.name]; return t && (!t.summoning || !summoning || matchesFilter(summoning, { named: t.summoning })) ? t : null; };
+// The cards in the hand that could join these materials: [{ card, index }].
+export function handMaterials(materials, summoning, hand) {
+  const t = materials.map((m) => handTuner(m, summoning)).find(Boolean);
+  return t ? (hand || []).map((card, index) => ({ card, index })).filter(({ card }) => card && matchesFilter(card, { kind: 'monster', ...(t.named ? { named: t.named } : {}) }) && !/Tuner|Fusion|Synchro|XYZ/i.test(card.type || '')) : [];
+}
 export function otherMaterialProblems(materials, levelOf) {
   const out = [];
   for (const m of materials) {
+    const t = handTuner(m);
+    const rest = materials.filter((o) => o !== m);
+    if (t && t.named && !t.handOnly && rest.some((o) => !matchesFilter(o, { named: t.named }))) out.push(`With ${m.name}, all the other materials must be "${t.named}" monsters.`);
+    if (t && t.exactly && (rest.length !== t.exactly || rest.some((o) => !o.fromHand))) out.push(`With ${m.name}, the other material${t.exactly === 1 ? '' : 's'} must be ${t.exactly} ${t.named ? `"${t.named}" ` : ''}monster${t.exactly === 1 ? '' : 's'} from your hand.`);
     // Scrap Chimera: "all other Synchro Material Monsters must also be "Scrap" monsters".
     // Vanadis of the Nordic Ascendant: "all other Synchro Materials must be "Nordic" monsters".
     const all = String((m && m.desc) || '').match(/all other Synchro Material(?: Monster)?s must (?:also )?be "([^"]+)" monsters/i);

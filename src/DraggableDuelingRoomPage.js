@@ -59,7 +59,7 @@ import ReplayDialog from "./DuelingRoomPageComponents/ReplayDialog"
 import StatBadge from "./DuelingRoomPageComponents/StatBadge"
 import { canAttack, resolveBattle, battleWrite } from "./utils/battle"
 import { laterIds, laterEntry } from "../server/shared/later"
-import { materialBlock, attackProblems, attacksDirectly, phaseProblem, summonProblems, locksFromUsing, activeLocks, describeRestrictions, tributeBlock, attacksAllowed, monsterEffectsBlocked, opponentLock, selfLock, lockModifiers } from "../server/shared/restrictions"
+import { materialBlock, handMaterials, attackProblems, attacksDirectly, phaseProblem, summonProblems, locksFromUsing, activeLocks, describeRestrictions, tributeBlock, attacksAllowed, monsterEffectsBlocked, opponentLock, selfLock, lockModifiers } from "../server/shared/restrictions"
 import RestrictionTag from "./DuelingRoomPageComponents/RestrictionTag"
 import SideMenu from "./ComplexComponents/SideMenuWithButton"
 import CustomSideMenu from "./SideMenu"
@@ -817,6 +817,7 @@ class DraggableDuelingRoomPage extends Component {
                 if (written.ifKinds && extraKinds(mine) < written.ifKinds) continue
                 // Die results (Dark Master - Zorc): only the part for the face rolled.
                 if (written.ifRoll && !written.ifRoll.includes(lastRoll)) continue
+                if (written.saidRoll != null && written.saidRoll !== [].concat(declared).includes(lastRoll)) continue
                 // "up to the number of HERO monsters you control": counted now.
                 let step = withCount(written, mine, (written.paid || (written.pick && written.pick.paid)) && paidPicks.length ? paidPicks : lastPicks, lastMoved, declared, { theirs, self: summonedSelf || self, turn: this.state.duel && this.state.duel.turn, myTurn: !this.state.duel || !this.state.duel.turnPlayer || this.state.duel.turnPlayer === me })
                 stepsDone = stepIndex
@@ -872,6 +873,19 @@ class DraggableDuelingRoomPage extends Component {
                     continue
                 }
                 // Tribe-Infecting Virus: "declare 1 Type of monster": one of the face-up monsters' on the field.
+                // Sixth Sense: "Declare 2 numbers from 1 to 6"; BIG Win!?: a Level.
+                if (step.do === "declare" && step.what === "number") {
+                    const said = []
+                    while (said.length < (step.times || 1)) {
+                        const left = Array.from({ length: step.max }, (_, k) => k + 1).filter(k => !said.includes(k))
+                        const i = await this.askChoice(card.name, said.length ? `You declared ${said[0]}. Declare another number:` : "Declare a number:", left.map(String))
+                        if (i == null) throw stop("No number was declared.")
+                        said.push(left[i])
+                    }
+                    declared = said
+                    done.push(`declare ${said.join(" and ")}`)
+                    continue
+                }
                 if (step.do === "declare" && step.what === "kind") {
                     const kinds = ["Monster", "Spell", "Trap"]
                     const i = await this.askChoice(card.name, "Declare 1 type of card:", kinds)
@@ -1310,8 +1324,8 @@ class DraggableDuelingRoomPage extends Component {
                     if (!seen.length) throw stop(`There are no face-up monsters on the field to declare ${key === "race" ? "a Type" : "an Attribute"} of.`)
                     const i = seen.length === 1 ? 0 : await this.askChoice(card.name, `Declare 1 ${key === "race" ? "Type of monster" : "Attribute"}:`, seen)
                     if (i === null) throw stop("No Type was declared.")
-                    declared = seen[i]
-                    done.push(`declare ${declared}`)
+                    declared = step.also ? { race: declared, [key]: seen[i] } : seen[i]
+                    done.push(`declare ${seen[i]}`)
                     continue
                 }
                 // "..., and if you do, ...": only if the step before moved a card.
@@ -3649,6 +3663,8 @@ class DraggableDuelingRoomPage extends Component {
         try {
             await this.updateDuel(fields)
             for (let i = 0; i < r.draw; i++) await this.drawCard("effect")
+            // Spirit Force: "then you can add 1 ... from your Graveyard to your hand".
+            if (r.then) await this.runEffect(option.card, { text: r.then.say, steps: [r.then], timing: { turn: null }, noResponse: true }, null)
         } catch (error) {
             Alert.alert(`Couldn't use ${option.card.name}`, error.message)
             this.setState({ answeringAttack: false })
@@ -5004,7 +5020,21 @@ class DraggableDuelingRoomPage extends Component {
     synchroMaterials = () => {
         const { synchroSummon, thisBoard } = this.state
         const m1 = this.state[thisBoard].m1
-        return synchroSummon.chosen.filter(i => m1[i] && m1[i].exists).map(i => m1[i])
+        const hand = this.state[thisBoard].hand || []
+        return [...synchroSummon.chosen.filter(i => m1[i] && m1[i].exists).map(i => m1[i]), ...(synchroSummon.fromHand || []).filter(i => hand[i]).map(i => ({ ...hand[i], fromHand: true }))]
+    }
+    // Mara of the Nordic Alfar, T.G. Cyber Magician...: the other materials from the hand.
+    synchroHandOptions = () => {
+        const { synchroSummon, thisBoard } = this.state
+        const m1 = this.state[thisBoard].m1
+        return handMaterials(synchroSummon.chosen.map(i => m1[i]).filter(c => c && c.exists), synchroSummon.card, this.state[thisBoard].hand)
+    }
+    chooseSynchroHand = async () => {
+        const options = this.synchroHandOptions().map(({ card, index }) => ({ key: `mine:hand:${index}`, card, side: "mine", zone: "hand", index }))
+        const { synchroSummon } = this.state
+        this.setState({ synchroSummon: { ...synchroSummon, asking: true } })
+        const keys = await this.pickCards({ title: `Synchro Summon ${synchroSummon.card.name}`, question: "Use which monsters in your hand as Synchro Materials?", options, n: options.length, upTo: true })
+        this.setState(s => s.synchroSummon ? { synchroSummon: { ...s.synchroSummon, asking: false, ...(keys ? { fromHand: options.filter(o => keys.includes(o.key)).map(o => o.index) } : {}) } } : null)
     }
     confirmSynchroSummon = () => {
         const { synchroSummon } = this.state
@@ -5073,12 +5103,17 @@ class DraggableDuelingRoomPage extends Component {
             if (m1[i] && m1[i].exists) graveyard.push(...asTributed(m1[i]).map(c => c && sameCopy(c, m1[i]) ? { ...c, usedAsMaterial: "synchro", materialFor: { name: card.name, attribute: card.attribute, race: card.race } } : c))
             m1[i] = empty()
         }
+        const fromHand = synchroSummon.fromHand || []
+        for (const i of fromHand) if (board.hand[i]) graveyard.push({ ...board.hand[i], usedAsMaterial: "synchro", materialFor: { name: card.name, attribute: card.attribute, race: card.race } })
         // De-Synchro: the monster remembers what it was Synchro Summoned with.
-        m1[target] = { ...card, exists: true, set: false, defensePosition: position === "defense", user: this.props.user.username, materialsUsed: materials.map(c => ({ id: c.id, name: c.name, atk: Number(c.atk) || 0, attribute: c.attribute || null, ...(isTuner(c) ? { tuner: true } : {}) })) }
+        // Eccentric Boy: the Synchro Monster's effects are negated, and it's banished when it leaves.
+        const eccentric = materials.some(c => c.name === "Eccentric Boy" && !c.negated)
+        m1[target] = { ...card, exists: true, set: false, defensePosition: position === "defense", ...(eccentric ? { negated: true, banishOnLeave: true } : {}), user: this.props.user.username, materialsUsed: materials.map(c => ({ id: c.id, name: c.name, atk: Number(c.atk) || 0, attribute: c.attribute || null, ...(isTuner(c) ? { tuner: true } : {}) })) }
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
         try {
             await this.deckOp("take", { pile: "extraDeck", id: card.id, uid: card.uid })
             const fields = { [`${thisBoard}.m1`]: m1, [`${thisBoard}.graveyard`]: graveyard }
+            if (fromHand.length) fields[`${thisBoard}.hand`] = board.hand.filter((_, i) => !fromHand.includes(i))
             if (materials.length) fields["duel.event"] = { by: this.props.user.username, kind: "synchro", name: card.name, materials: materials.map(c => c.name) }
             await this.updateDuel(fields)
         } catch (error) {
@@ -5118,6 +5153,7 @@ class DraggableDuelingRoomPage extends Component {
                     <Text style={{ color: fits ? "#9BE7A7" : "#FFF", fontSize: 14, fontWeight: "bold", marginTop: 6 }}>{`Chosen: ${tuners} Tuner${tuners === 1 ? "" : "s"} + ${materials.length - tuners} non-Tuner${materials.length - tuners === 1 ? "" : "s"} · Levels ${total} of ${level}`}</Text>
                     <View style={{ flexDirection: "row", justifyContent: "flex-end", marginTop: 10 }}>
                         <AppButton size="small" variant="text" title="Cancel" textStyle={{ color: colors.white }} onPress={this.cancelSynchroSummon} style={{ marginRight: 8 }} />
+                        {this.synchroHandOptions().length > 0 && <AppButton size="small" variant="text" title="From Hand" textStyle={{ color: colors.white }} onPress={this.chooseSynchroHand} style={{ marginRight: 8 }} />}
                         <AppButton size="small" title="Synchro Summon" onPress={this.confirmSynchroSummon} />
                     </View>
                 </View>

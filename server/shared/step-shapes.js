@@ -11,7 +11,7 @@ import { ALL_TYPES, ALL_ATTRIBUTES, DECLARED } from './card-actions.js';
 
 // What any step may carry.
 const COMMON = {
-  pick: 'object', cost: 'boolean', ifRoll: 'array', ifKinds: 'number', addPicks: 'boolean', say: 'string', ifDone: 'boolean', sameTarget: 'boolean',
+  pick: 'object', cost: 'boolean', ifRoll: 'array', saidRoll: 'boolean', nRolled: 'boolean', setSaid: 'boolean', timesSaid: 'boolean', ifKinds: 'number', addPicks: 'boolean', say: 'string', ifDone: 'boolean', sameTarget: 'boolean',
   coinWrong: 'boolean', per: 'object', n: 'number|string', kind: 'string',
 };
 
@@ -34,7 +34,7 @@ export const STEPS = {
   copyCard: { atk: 'boolean', stays: 'boolean' },
   copyChosen: {},
   counter: { shield: 'boolean', perTributed: 'string' },
-  declare: { what: 'string', any: 'boolean' },
+  declare: { what: 'string', any: 'boolean', also: 'boolean', max: 'number', times: 'number' },
   declareAny: {},
   declareName: { where: 'string', otherwise: 'string' },
   detach: { from: 'string', anyNumber: 'boolean' },

@@ -30,7 +30,7 @@ const levelOf = (c) => (/xyz|link/i.test(`${(c && c.frameType) || ''} ${(c && c.
 const another = (board, card, part, differs = false) => monstersOf(board).some((c) => !c.set && !sameCopy(c, card) && has(c, part) && !(differs && c.name === card.name));
 
 const GHOSTRICK_FIELDS = ['Ghostrick Parade', 'Ghostrick Museum'];
-export const NO_TRAPS = /When this card is Normal Summoned successfully[,:] no Trap Cards can be activated/i;
+export const NO_TRAPS = /When this card is Normal Summoned(?: successfully[,:] no Trap Cards can be activated|, Trap Cards cannot be activated)/i;
 // The sentences each rule stands for.
 const COVERS = {
   // Its Normal Summon is src/utils/tribute.js's.
@@ -223,6 +223,16 @@ const COVERS = {
   'Rocket Jumper': [/^If the only cards on your opponent's side of the field are Defense Position monsters, this card can attack/i],
   'Master Monk': [/^This card can attack twice during the same turn/i],
   'Eagle Eye': [NO_TRAPS],
+  // summon-responses.js findSummonResponses.
+  'Goblin Pothole Squad': [NO_TRAPS, /^Also, "Trap Hole" Trap Cards cannot be activated when a monster is Summoned/i],
+  // card-actions.js withCount; src/utils/tribute.js tributeWorth; restrictions.js handMaterials.
+  'Spell Economics': [/^You do not pay Life Points to activate Spell Cards/i],
+  'Advance Force': [/^You can Tribute 1 Level 5 or higher monster to Tribute Summon/i],
+  'T.G. Cyber Magician': [/^If this card you control would be used as Synchro Material for a "T\.G\." monster/i],
+  'Mara of the Nordic Alfar': [/^When using this card as Synchro Material, the other/i],
+  'Eccentric Boy': [/^When using this card as a Synchro Material Monster, the other/i, /^The Synchro Monster that used this card as a Synchro Material Monster cannot activate/i],
+  'Malefic Parallel Gear': [/^When using this card as a Synchro Material Monster, the other/i],
+  'Mecha Phantom Beast Blue Impala': [/^The other Synchro Material Monster(?:\(s\))? (?:is|are) "Mecha Phantom Beast"/i],
   'Invasion of Flames': [NO_TRAPS], 'Tactical Espionage Expert': [NO_TRAPS], 'Creeping Doom Manta': [NO_TRAPS],
   'Arcane Archer of the Forest': [/^While there is a Plant-Type monster on your side of the field, this card cannot be attacked/i],
   'Heliosphere Dragon': [/^While your opponent has 4 or less cards in their hand and this card is the only monster you control/i],
