@@ -175,7 +175,7 @@ export function countOf(spec, { mine, theirs, self, moved = 0 } = {}) {
   }
   let n = 0;
   const names = spec.distinct ? new Set() : null;
-  const hit = (c) => { if (!names) { n++; return; } if (!names.has(c.name)) { names.add(c.name); n++; } };
+  const hit = (c) => { if (!names) { n++; return; } const by = spec.distinct === 'race' ? c.race : c.name; if (!names.has(by)) { names.add(by); n++; } };
   // Goblin King: "(excluding this card)": itself isn't counted.
   if (spec.excludeSelf && self && exists(self) && !self.set && matchesFilter(self, spec.filter)) n -= 1;
   for (const { zone, side } of spec.places) {
@@ -4122,7 +4122,7 @@ const UNTIMED_IF = /^If (?:this card is in your (?:hand|GY|Graveyard|Spell & Tra
 // Field Barrier face-up and not negated on either field.
 export const FIELD_BARRIER = /^Field Spell Cards on the field cannot be destroyed\.?$/i;
 const FIELD_BARRIER_UP = (boards) => ['mine', 'theirs'].some((side) => ((boards[side] && boards[side].st) || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && /(?:^|\.\s+)Field Spell Cards on the field cannot be destroyed\./.test(c.desc || '')));
-export const FIELD_ONLY = ['bambooBy', 'yolkDue', 'leoOpen', 'solemnBy', 'guardBy', 'guardTurn', 'gutsTurn', 'grownBy', 'absorbs', 'geoWard', 'wards', 'fadesDef', 'bujinTurn', 'emptyHandTurn', 'handLevel', 'effectProof', 'necroGuard', 'watchedBy', 'watchedTurn', 'attackProof', 'quietBattle', 'kindTurn', 'cannotAttack', 'coilBy', 'coilTimes', 'supplyBy', 'overdoomBy', 'pierceTurn', 'harmlessTurn', 'halfBattleTurn', 'noSynchroTurn', 'noUseTurn', 'harmless', 'controlUntilMine', 'ritualWith', 'levelByTuner', 'moreAttacks', 'stoppedBy', 'stoppedByGrave', 'cannotTribute', 'scoutedTurn', 'noPosition', 'geminiBy', 'counterOf', 'timesUsed', 'levelMine', 'tunerNow', 'dragonTurn', 'sweeps', 'arcana', 'queenBy', 'stay', 'arrived', 'harpieUntil', 'handUsed', 'answered', 'keyedBy', 'giantUsed', 'saves', 'nagaTurn', 'twiceNow', 'untargetableByAll', 'snakeTurns', 'huntedRace', 'dispelledBy', 'kindNow', 'shieldedBy', 'battledTurn', 'mustAttackTurn', 'mustAttackId', 'mustAttackBy', 'cocoonTurns', 'germTurns', 'drakTurns', 'equipCount', 'fifthCounter', 'shifted', 'xingBy', 'twiceEachBattle', 'flipSilenced', 'tiedTo', 'heldBy', 'attackedTurn', 'mirageDrew', 'orichalcosTurn', 'byOwnEffect', 'summonedBy', 'summonedFrom', 'tributes', 'nitroUsed', 'steamCloak', 'attackMonstersOnly', 'destroyDamage', 'tachyonTurn', 'mirrorWalls', 'castleStandbys', 'byBlackGarden', 'paidLp', 'magicHat', 'statChoice', 'doubleAttackTurn', 'cowboyTurn', 'nitroTurn', 'protectedOnce', 'soulExchange', 'crystal', 'armoryArm', 'gainedUntil', 'savedTurn', 'guardTurn', 'counterLoanTurn', 'battleProof', 'untargetableTurn', 'declared', 'left', 'noDirectTurn', 'gainedBattle', 'gainedPhase', 'ritualBy', 'ritualTributes', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
+export const FIELD_ONLY = ['luresTurn', 'goringTurn', 'fullForceTurn', 'bornFrom', 'bambooBy', 'yolkDue', 'leoOpen', 'solemnBy', 'guardBy', 'guardTurn', 'gutsTurn', 'grownBy', 'absorbs', 'geoWard', 'wards', 'fadesDef', 'bujinTurn', 'emptyHandTurn', 'handLevel', 'effectProof', 'necroGuard', 'watchedBy', 'watchedTurn', 'attackProof', 'quietBattle', 'kindTurn', 'cannotAttack', 'coilBy', 'coilTimes', 'supplyBy', 'overdoomBy', 'pierceTurn', 'harmlessTurn', 'halfBattleTurn', 'noSynchroTurn', 'noUseTurn', 'harmless', 'controlUntilMine', 'ritualWith', 'levelByTuner', 'moreAttacks', 'stoppedBy', 'stoppedByGrave', 'cannotTribute', 'scoutedTurn', 'noPosition', 'geminiBy', 'counterOf', 'timesUsed', 'levelMine', 'tunerNow', 'dragonTurn', 'sweeps', 'arcana', 'queenBy', 'stay', 'arrived', 'harpieUntil', 'handUsed', 'answered', 'keyedBy', 'giantUsed', 'saves', 'nagaTurn', 'twiceNow', 'untargetableByAll', 'snakeTurns', 'huntedRace', 'dispelledBy', 'kindNow', 'shieldedBy', 'battledTurn', 'mustAttackTurn', 'mustAttackId', 'mustAttackBy', 'cocoonTurns', 'germTurns', 'drakTurns', 'equipCount', 'fifthCounter', 'shifted', 'xingBy', 'twiceEachBattle', 'flipSilenced', 'tiedTo', 'heldBy', 'attackedTurn', 'mirageDrew', 'orichalcosTurn', 'byOwnEffect', 'summonedBy', 'summonedFrom', 'tributes', 'nitroUsed', 'steamCloak', 'attackMonstersOnly', 'destroyDamage', 'tachyonTurn', 'mirrorWalls', 'castleStandbys', 'byBlackGarden', 'paidLp', 'magicHat', 'statChoice', 'doubleAttackTurn', 'cowboyTurn', 'nitroTurn', 'protectedOnce', 'soulExchange', 'crystal', 'armoryArm', 'gainedUntil', 'savedTurn', 'guardTurn', 'counterLoanTurn', 'battleProof', 'untargetableTurn', 'declared', 'left', 'noDirectTurn', 'gainedBattle', 'gainedPhase', 'ritualBy', 'ritualTributes', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
 // A monster whose Type or Attribute an effect changed (DNA Surgery): its printed one again.
 export const printedKind = (card) => {
   if (!card || !card.kindWas) return card;
@@ -4496,7 +4496,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
         card_images: [{ image_url: '', image_url_small: '' }],
         exists: true, set: false, defensePosition: step.position === 'defense' || (!step.position && position === 'defense'),
         specialSummoned: true, summonedTurn: turn, ...(owner ? { user: owner } : {}), ...(step.noTributeSummon ? { noTributeSummon: step.noTributeSummon } : {}),
-        ...(step.noTributeSummonTurn && turn ? { noTributeSummonTurn: turn } : {}), ...(step.noAttack ? { chainedNoAttack: step.noAttack } : {}), ...(step.noSynchroMaterial ? { noSynchroMaterial: true } : {}), ...(step.destroyDamage ? { destroyDamage: step.destroyDamage } : {}), ...(step.destroyDamageFoe ? { destroyDamageFoe: step.destroyDamageFoe } : {}), ...(step.endPhase && turn ? { endPhaseGo: { kind: step.endPhase, turn } } : {}),
+        ...(step.noTributeSummonTurn && turn ? { noTributeSummonTurn: turn } : {}), ...(step.bornFrom ? { bornFrom: step.bornFrom } : {}), ...(step.noAttack ? { chainedNoAttack: step.noAttack } : {}), ...(step.noSynchroMaterial ? { noSynchroMaterial: true } : {}), ...(step.destroyDamage ? { destroyDamage: step.destroyDamage } : {}), ...(step.destroyDamageFoe ? { destroyDamageFoe: step.destroyDamageFoe } : {}), ...(step.endPhase && turn ? { endPhaseGo: { kind: step.endPhase, turn } } : {}),
       };
       result.summoned.push(t.name);
       result.placed.push({ index: i, id: boards[side].m1[i].id });
@@ -5227,7 +5227,7 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
     // Battle Waltz: its current ATK, DEF, Type and Attribute.
     const live = step.copyNow && c && liveMonsters(mine, theirs).find((m) => sameCopy(m.card, c));
     if (live) c = { ...live.card, ...(live.card.kindNow || {}), atk: live.atk, def: live.def };
-    step = { ...step, copyOfLast: undefined, copyNow: undefined, token: { ...step.token, ...(c ? { race: c.race, attribute: c.attribute, level: Number(c.levelNow || c.level) || 1, atk: Math.max(0, Number(c.atk) || 0), def: Math.max(0, Number(c.def) || 0) } : {}) } };
+    step = { ...step, copyOfLast: undefined, copyNow: undefined, bornOfLast: undefined, ...(step.bornOfLast && c ? { bornFrom: copyKey(c) } : {}), token: { ...step.token, ...(c ? { race: c.race, attribute: c.attribute, level: Number(c.levelNow || c.level) || 1, atk: Math.max(0, Number(c.atk) || 0), def: Math.max(0, Number(c.def) || 0) } : {}) } };
   }
   // Dragonecro: a Token with the original Level and ATK of the monster it battled (the pick before).
   if (step && step.do === 'token' && step.statsOfLast) {
@@ -5235,6 +5235,8 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
     step = { ...step, statsOfLast: undefined, token: { ...step.token, level: Number(before && (before.levelWas ?? before.level)) || 1, atk: Math.max(0, Number(before && before.atk) || 0) } };
   }
   // Neo Galaxy-Eyes Photon Dragon: "it can attack up to that many times".
+  // Feather Shot: an attack for each monster you control.
+  if (step && step.extraMonsters) step = { ...step, extraMonsters: undefined, extraSet: Math.max(0, ((mine && mine.m1) || []).map(cardIn).filter(exists).length - 1) };
   if (step && step.attacksOfMoved) step = { ...step, attacksOfMoved: undefined, extraOfLast: undefined, extraSet: Math.max(0, (Number(lastMoved) || 0) - 1) };
   // Number 62: "ATK equal to the combined Ranks of all Xyz Monsters on the field x 200".
   if (step && step.do === 'stats' && step.rankSum) {
@@ -5373,6 +5375,8 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   // Kuraz the Light Monarch: "each player can draw 1 card for each of the cards they controlled that
   // was destroyed": the cards the step before took from that player's side.
   if (step && step.drawOfSide) step = { ...step, n: lastPicks.filter((p) => p && p.side === step.drawOfSide).length, drawOfSide: undefined, movedCount: true };
+  // Pineapple Blast: until they control as many monsters as you.
+  if (step && step.do === 'theirStep' && step.step && step.step.pick && step.step.pick.nGap) { const held = (b) => ((b && b.m1) || []).map(cardIn).filter(exists).length; step = { ...step, step: { ...step.step, pick: { ...step.step.pick, nGap: undefined, n: Math.max(1, held(theirs) - held(mine)) } } }; }
   // Virus Cannon: as many as were Tributed.
   if (step && step.do === 'theirStep' && step.step && step.step.pick && step.step.pick.nMoved) step = { ...step, step: { ...step.step, pick: { ...step.step.pick, nMoved: undefined, n: Math.max(1, Number(lastMoved) || 0) } } };
   // Spawn Alligator: a monster this card was Tribute Summoned with.

@@ -42,6 +42,7 @@ const effect = (x) => x.cause === 'effect';
 const both = () => true;
 // On the card itself.
 const SELF = {
+  'The Fabled Kudabbi': (c, x) => !((x.own && x.own.hand) || []).filter(Boolean).length,
   'Infernity Guardian': (c, x) => !((x.own && x.own.hand) || []).filter(Boolean).length,
   'Clock Resonator': (c, x) => c.defensePosition && times(1)(c, x),
   "Battlin' Boxer Headgeared": (c, x) => battle(x) && !c.defensePosition && times(1)(c, x),
@@ -306,6 +307,7 @@ const COVERS = {
   'Realm of Light': [/^If this card would be destroyed by a card effect, remove 2 Shine Counters from this card instead/i],
   'Lightsworn Sanctuary': [/^If a "Lightsworn" card(?:\(s\))? you control would be destroyed by a card effect, you can remove 2 Shine Counters/i],
   'Vylon Tetra': [/^If the equipped monster would be destroyed, you can destroy this Equip Card instead/i],
+  'The Fabled Kudabbi': [/^This card gains the following effect based on the number/i, /^(?:● )?0: Cannot be destroyed by battle or card effects/i],
   'Infernity Guardian': [/^While you have no cards in your hand, this face-up card cannot be destroyed/i],
   'Morphtronic Slingen': [/^(?:● )?While in Defense Position: If this card would be destroyed, you can destroy another/i],
   'Clock Resonator': [/^Once per turn, this face-up Defense Position card/i],

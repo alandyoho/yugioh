@@ -28,6 +28,9 @@ export function mustAttack(card, { mine, theirs, turn }) {
 }
 // Why it can't attack this target (null: directly): it must attack another one.
 export function forcedTargetProblem(attacker, target, { mine, theirs, turn }) {
+  // Taunt, Bounzer Guard: while that monster is on the field, this turn's attacks go to it (card.luresTurn).
+  const lure = turn != null ? ((theirs && theirs.m1) || []).map(cardIn).filter((c) => c && c.exists && c.luresTurn === turn) : [];
+  if (lure.length && !(target && lure.some((c) => isIt(target, copyKey(c))))) return `${attacker.name} must attack ${lure[0].set ? 'the chosen face-down monster' : lure[0].name} this turn.`;
   const must = mustAttack(attacker, { mine, theirs, turn });
   if (!must || must.targetId == null || (target && isIt(target, must.targetId))) return null;
   const to = ((theirs && theirs.m1) || []).map(cardIn).find((c) => c && c.exists && isIt(c, must.targetId));

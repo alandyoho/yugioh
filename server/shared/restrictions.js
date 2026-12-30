@@ -858,6 +858,8 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
   if (sanctuary && fairy(attacker) && r.damageToAttacker) { r.damageToAttacker = 0; r.notes.push(`${sanctuary.name}: no battle damage to the Fairy monster's controller.`); }
   if (!target && a.directHalf && r.damageToDefender && ((defenderBoard && defenderBoard.m1) || []).some((z) => { const c = cardIn(z); return c && c.exists; })) { r.damageToDefender = Math.floor(r.damageToDefender / 2); r.notes.push(`${attacker.name}: battle damage from its direct attack is halved.`); }
   if ((a.noBattleDamageAny || (target && t.noBattleDamageAny)) && (r.damageToDefender || r.damageToAttacker)) { r.damageToDefender = 0; r.damageToAttacker = 0; r.notes.push('No battle damage from this battle.'); }
+  // Full-Force Strike: no battle damage from its attacks this turn. Bull Blader: none from this battle.
+  if (turn != null && (attacker.fullForceTurn === turn || (target && (attacker.goringTurn === turn || target.goringTurn === turn))) && (r.damageToDefender || r.damageToAttacker)) { r.damageToDefender = 0; r.damageToAttacker = 0; r.notes.push('No battle damage from this battle.'); }
   if (target && a.noBattleDamageEither && (r.damageToDefender || r.damageToAttacker)) { r.damageToDefender = 0; r.damageToAttacker = 0; r.notes.push(`${attacker.name}: neither player takes battle damage from its attack.`); }
   // Number 73: Abyss Splash: card.halfBattleTurn, the turn its battle damage to the opponent is halved.
   const halved = (c) => !!c && c.halfBattleTurn != null && (c.halfBattleTurn === true || turn == null || c.halfBattleTurn === turn);
