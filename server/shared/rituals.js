@@ -67,3 +67,6 @@ export function ritualProblems(tributes, requirement) {
 }
 
 export const requirementWords = (r) => r.exact ? `exactly ${r.level}` : `${r.level} or more`
+
+// Gishki Photomirror: "You must also pay Life Points equal to the Level of the Ritual Summoned monster x 500".
+export const ritualPay = (spell, monster) => (spell && spell.name === 'Gishki Photomirror' ? levelOf(monster) * 500 : 0);

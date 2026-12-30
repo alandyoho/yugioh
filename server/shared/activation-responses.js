@@ -92,6 +92,7 @@ export const ACTIVATION_RESPONSES = {
   'Doomcaliber Knight': { kinds: ['monster'], from: 'm1', detach: 0, tributeSelf: true, destroyMonster: true },
   'Stardust Dragon': { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 0, tributeSelf: true, destroyMonster: true, judged: 'that would destroy a card on the field' },
   'Number 104: Masquerade': { kinds: ['monster'], from: 'm1', detach: 1, opponentsOnly: true, battleOnly: true, damage: 800, damageTo: 'activator' },
+  'Lightray Gearfried': { kinds: ['spell', 'trap'], from: 'm1', detach: 0, oncePerTurn: true, banishFromGY: 1, banishFilter: { kind: 'monster', race: 'Warrior' }, boardNeeds: [{ faceUpMine: { race: 'Warrior' } }] },
   'Naturia Exterio': { kinds: ['spell', 'trap'], from: 'm1', detach: 0, banishFromGY: 1, mill: 1 },
   'Naturia Landoise': { kinds: ['monster'], from: 'm1', detach: 0, discard: 'Spell', destroyMonster: true },
   'Chevalier de Fleur': { kinds: ['spell', 'trap'], from: 'm1', detach: 0, opponentsOnly: true, oncePerTurn: true, myTurn: true },

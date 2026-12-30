@@ -295,7 +295,9 @@ export function applyBanishOnLeaveRule(previous, next) {
       const card = cardIn(slot);
       if (!card || !card.exists) return;
       const own = !card.set && !card.negated;
-      const banish = card.banishWhenLeaves || (own && banishesOnLeave(card));
+      // Lady of the Lake: only once used for a Synchro Summon.
+      const lady = own && card.name === 'Lady of the Lake' && BOARDS.some((b) => (result[b]?.graveyard || []).some((c) => c && sameCopy(c, card) && c.usedAsMaterial === 'synchro'));
+      const banish = card.banishWhenLeaves || lady || (own && banishesOnLeave(card));
       const toTop = !banish && own && goesToDeckTop(card);
       if (!banish && !toTop && !circuit) return;
       const now = cardIn(result[boardName]?.m1?.[i]);

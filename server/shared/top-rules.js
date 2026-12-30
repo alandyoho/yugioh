@@ -142,8 +142,8 @@ const COVERS = {
 };
 // Wordings several cards share.
 export const ONE_ON_FIELD = /There can only be 1 (?:face-up )?"([^"]+)"(?: monster)? on the field/i;
-export const GOES_WITH = /Destroy this card when "([^"]+)" leaves the field/i;
-export const ONLY_WHILE = /Activate only while "([^"]+)" is (?:face-up )?on the field/i;
+export const GOES_WITH = /(?:Destroy this card when "(?=[^"]+" leaves the field)|When "(?=[^"]+" is removed from the field, destroy this card))([^"]+)"/i;
+export const ONLY_WHILE = /(?:Activate only while "(?=[^"]+" is (?:face-up )?on the field)|You can only activate this card while there is a face-up "(?=[^"]+" on your side of the field))([^"]+)"/i;
 export const NON_ATTRIBUTE = /If there is a non-(LIGHT|DARK|EARTH|WATER|FIRE|WIND) monster on your side of the field, destroy this face-up card/i;
 // The Inzektors: "While this card is equipped to a monster, that monster's Level is increased by 3".
 export const LEVEL_WHILE_EQUIPPED = /While this card is equipped to a monster, that monster's Level is increased by (\d+)/i;
@@ -229,12 +229,13 @@ export function topLockProblems(room, user, action) {
   }
   // Tornado Wall: "Activate only while "Umi" is on the field."
   const need = action.kind === 'activate' && !isMonster(card) && String(card.desc || '').match(ONLY_WHILE);
-  if (need && !anyUp(room, need[1])) out.push(`${card.name} can only be activated while "${need[1]}" is on the field.`);
+  const near = need && /on your side of the field/i.test(String(card.desc || '').split('.')[0]);
+  if (need && !(near ? fieldOf(room, board).some((y) => !y.c.set && y.c.name === need[1]) : anyUp(room, need[1]))) out.push(`${card.name} can only be activated while "${need[1]}" is on the field.`);
   // Dragluon: "Dragon-Type monsters your opponent controls cannot activate their effects".
   const race = action.kind === 'activate' && onField && isMonster(card) && (((room.duel || {}).locks) || []).find((l) => l && l.kind === 'noRaceEffects' && l.turn === room.duel.turn && l.by === user && l.race === card.race);
   // Landoise's Luminous Moss; Steelswarm Sentinel (in Attack Position); Angel O7, Tribute Summoned.
   if (action.kind === 'activate' && isMonster(card)) {
-    const moss = ((room.duel || {}).locks || []).find((l) => l && l.kind === 'noMonsterEffects' && l.turn === room.duel.turn && l.by === user);
+    const moss = ((room.duel || {}).locks || []).find((l) => l && l.kind === 'noMonsterEffects' && l.turn === room.duel.turn && (l.both || l.by === user));
     if (moss) out.push(`${moss.source}: your monsters can't activate their effects this turn.`);
     if (onField && card.specialSummoned && levelOf(card) >= 5 && !/XYZ|Link/i.test(card.type || '') && upNamed(room, 'Steelswarm Sentinel').some((x) => !x.c.defensePosition)) out.push("Steelswarm Sentinel: Special Summoned Level 5 or higher monsters can't activate their effects.");
     if (upNamed(room, 'Angel O7').some((x) => x.c.tributeSummoned)) out.push("Angel O7: the effects of Effect Monsters can't be activated.");
@@ -882,6 +883,12 @@ function applyShared(previous, room, { starts, say }) {
     if (tiedTo.to === 'deck') out = { ...out, [home]: { ...out[home], returning: [...(out[home].returning || []), { pile: 'mainDeck', card: off(rest) }] } };
     else out = { ...out, [home]: { ...out[home], banishedZone: [...(out[home].banishedZone || []), off(rest)] } };
     say(`${x.c.name} was ${tiedTo.to === 'deck' ? 'shuffled into the Deck' : 'banished'}: the card that brought it back left the field.`);
+  }
+  // Portable Battery Pack: gone once neither monster it brought back is left.
+  for (const x of BOARDS.flatMap((b) => fieldOf(out, b))) {
+    if (x.c.name !== 'Portable Battery Pack' || x.c.set) continue;
+    const held = (r) => BOARDS.some((b) => fieldOf(r, b).some((y) => y.c.tiedTo && sameCopy(y.c.tiedTo, x.c)));
+    if (held(previous) && !held(out)) { out = toGrave(out, x, { destroyed: true }); say('Portable Battery Pack was destroyed: both of its monsters left the field.'); }
   }
   // Number 106: once it's gone, the monster it held is free.
   for (const x of BOARDS.flatMap((b) => fieldOf(out, b))) {

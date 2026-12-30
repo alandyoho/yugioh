@@ -11,6 +11,7 @@
 // Defense Position, and ends its turn. Its decisions are in scripts/bot-brain.js, and follow
 // the same rules code as the duel screen (card restrictions, card effects). It writes the room the same way the drag-and-drop duel screen
 // does. It stops when the duel is over or the host leaves (room deleted).
+import { ritualPay } from '../shared/rituals.js';
 import { sameCopy, uidOf, copyKey, isIt } from '../shared/copies.js';
 import { vacant } from '../shared/blocked-zones.js';
 import { faceUpMonsters, summonableCopy } from '../shared/inferno.js';
@@ -747,9 +748,10 @@ async function ritualSummon() {
   for (const c of me.hand.filter((x) => handTributes.has(copyKey(x)))) sent.push(asGraveCard(c));
   me.hand = me.hand.filter((c) => !handTributes.has(copyKey(c)) && !sameCopy(c, monster) && !sameCopy(c, spell));
   me.graveyard = [...me.graveyard, ...sent, asGraveCard(spell)];
+  me.lifePoints = (Number(me.lifePoints) || 0) - ritualPay(spell, monster);
   me.m1[zone] = { ...monster, exists: true, set: false, defensePosition: false, user: BOT, specialSummoned: true, ritualBy: copyKey(spell), ritualTributes: tributes.map((t) => copyKey(t.card)) };
   await patch({
-    'guestBoard.hand': me.hand, 'guestBoard.m1': me.m1, 'guestBoard.graveyard': me.graveyard,
+    'guestBoard.hand': me.hand, 'guestBoard.m1': me.m1, 'guestBoard.graveyard': me.graveyard, ...(ritualPay(spell, monster) ? { 'guestBoard.lifePoints': me.lifePoints } : {}),
     'duel.event': { by: BOT, kind: 'ritual', name: monster.name, spell: spell.name, tributes: (fromDeck.length ? fromDeck : tributes.map((t) => t.card)).map((c) => c.name), ...(fromDeck.length ? { fromDeck: true } : {}) },
   });
   log(`Ritual Summoned ${monster.name} (ATK ${atk(monster)}) with ${spell.name}`);

@@ -22,7 +22,7 @@ import { isSynchroMonster, isTuner, synchroRequirement, isXyzMonster, xyzRequire
 import { detach } from '../shared/xyz.js';
 import { summonProblems, attackProblems, applyRestrictions, inPlay, attacksAllowed, materialBlock, tributeBlock, tributeRule } from '../shared/restrictions.js';
 import { lastingPositionProblem } from '../shared/lasting-rules.js';
-import { isRitualMonster, findRitualSpell, ritualRequirement, ritualFromDeck, levelSum } from '../shared/rituals.js';
+import { isRitualMonster, findRitualSpell, ritualRequirement, ritualFromDeck, ritualPay, levelSum } from '../shared/rituals.js';
 
 export const SLOTS = [1, 2, 3, 4, 5];
 export const atk = (c) => Number(c && c.atk) || 0;
@@ -364,6 +364,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       coinWon = toss.ok;
       lastMoved = toss.count;
       if (toss.roll) lastRoll = toss.roll;
+      if (toss.faces != null) lastRoll = toss.faces;
       if (!toss.ok && !step.wrong) break;
       continue;
     }
@@ -788,7 +789,7 @@ export function chooseRitual({ me, deck = [] }) {
   for (const monster of hand) {
     if (!isRitualMonster(monster)) continue;
     const spell = findRitualSpell(monster, hand, []);
-    if (!spell) continue;
+    if (!spell || (ritualPay(spell.card, monster) && (Number(me.lifePoints) || 0) <= ritualPay(spell.card, monster) + 2000)) continue;
     const need = ritualRequirement(spell.card, monster);
     if (!need.level) continue;
     const pick = (pool) => {

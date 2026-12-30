@@ -2621,12 +2621,17 @@ export function tossFor(step, random = Math.random) {
   if (step.do === 'coin') {
     const heads = Array.from({ length: step.times }, () => random() < 0.5);
     const n = heads.filter(Boolean).length;
-    return { ok: n >= step.atLeast, count: n, result: step.times === 1 ? (n ? 'Heads' : 'Tails') : `${n} of ${step.times} heads` };
+    return { ok: n >= step.atLeast, count: n, result: step.times === 1 ? (n ? 'Heads' : 'Tails') : `${n} of ${step.times} heads`, ...(step.faces ? { faces: n } : {}) }; // faces: step.ifRoll goes by the heads (Sand Gambler)
   }
   // Roulette Barrel: "roll a six-sided die twice": both faces (count, for pick.levelsOfRoll).
   if (step.rolls === 2) {
     const a = 1 + Math.floor(random() * 6), b = 1 + Math.floor(random() * 6);
     return { ok: true, count: [a, b], roll: a, result: `Rolled a ${a} and a ${b}` };
+  }
+  // Fire Darts: three rolls, added up.
+  if (step.rolls === 3) {
+    const all = [0, 0, 0].map(() => 1 + Math.floor(random() * 6));
+    return { ok: true, count: all.reduce((a, b) => a + b, 0), result: `Rolled a ${all[0]}, a ${all[1]} and a ${all[2]}` };
   }
   const roll = 1 + Math.floor(random() * 6);
   return { ok: !step.unless.includes(roll), count: roll, roll, result: `Rolled a ${roll}` };
@@ -4871,7 +4876,7 @@ function liveMonsters(mine, theirs) {
 //   atkSumOf: name            ATK up to the combined ATK of the monsters with that name
 //   inColumn                  your opponent's cards in this card's column
 //   countMark: key            as many as this card's mark says (Mirage of Nightmare)
-const PICK_NOW = ['notLevelOfLast', 'levelOfMine', 'namedInLast', 'levelHalfOfLast', 'aboveSelf', 'belowSelfNow', 'fillZones', 'listedByLast', 'nameHasLast', 'levelOverLast', 'notNameOfBattled', 'equippedMonsters', 'countMark', 'kindOfLast', 'levelLastPlusSelf', 'defMaxOfSelf', 'nonTunersUsed', 'atkSumOf', 'inColumn', 'sameAtkAsLast', 'notNameOfLast', 'countAt', 'weakerThanBattled', 'levelUpToLast', 'sameLevelAsLast', 'countLast', 'zeroAtkNow', 'atLeastSelf', 'levelUpToCounters', 'levelUpToBattled', 'levelOfBattled', 'levelMaxOfLast', 'notLast', 'belowLast', 'defUpToLastAtk'];
+const PICK_NOW = ['notNamesOfMine', 'hasEquip', 'notLevelOfLast', 'levelOfMine', 'namedInLast', 'levelHalfOfLast', 'aboveSelf', 'belowSelfNow', 'fillZones', 'listedByLast', 'nameHasLast', 'levelOverLast', 'notNameOfBattled', 'equippedMonsters', 'countMark', 'kindOfLast', 'levelLastPlusSelf', 'defMaxOfSelf', 'nonTunersUsed', 'atkSumOf', 'inColumn', 'sameAtkAsLast', 'notNameOfLast', 'countAt', 'weakerThanBattled', 'levelUpToLast', 'sameLevelAsLast', 'countLast', 'zeroAtkNow', 'atLeastSelf', 'levelUpToCounters', 'levelUpToBattled', 'levelOfBattled', 'levelMaxOfLast', 'notLast', 'belowLast', 'defUpToLastAtk'];
 function pickNow(step, { mine, theirs, self, lastPicks }) {
   const p = { ...step.pick };
   const extra = {};
@@ -4897,6 +4902,10 @@ function pickNow(step, { mine, theirs, self, lastPicks }) {
   // Asceticism of the Six Samurai: the same ATK as the card before, another name.
   if (p.sameAtkAsLast) { const n = before ? Number(before.atk) || 0 : -1; extra.atkMin = n; extra.atkMax = n; }
   if (p.notNameOfLast && before) extra.notNames = [before.name];
+  // Backs to the Wall: not a name you control already.
+  if (p.notNamesOfMine) extra.notNames = ((mine && mine.m1) || []).map(cardIn).filter((c) => exists(c) && !c.set).map((c) => c.name);
+  // Dark Highlander: monsters with an Equip Card on them.
+  if (p.hasEquip) { const on = [mine, theirs].flatMap((b) => ((b && b.st) || []).map(cardIn)).filter((c) => exists(c) && !c.set && c.equippedTo); extra.places = liveMonsters(mine, theirs).filter((m) => on.some((c) => sameCopy(c.equippedTo, m.card))).map((m) => `${m.side}:${m.index}`); }
   // As many as the cards that fit there now (Flip Flop Frog, Des Frog).
   if (p.countAt) { const b = p.countAt.side === 'theirs' ? theirs : mine; p.n = ((b && b[p.countAt.zone]) || []).map(cardIn).filter((c) => c && (!/^(?:m1|st)$/.test(p.countAt.zone) || exists(c)) && !(p.countAt.filter.faceUp && c.set) && matchesFilter(p.countAt.zone === 'graveyard' ? { ...c, inGrave: true } : c, p.countAt.filter)).length; }
   if (p.levelUpToLast) { extra.levelMin = 1; extra.levelMax = before ? levelOf(before) + p.levelUpToLast : -1; }
@@ -5116,6 +5125,11 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
     const before = lastPicks[0] && lastPicks[0].card;
     const ok = before && (!step.lastIs || matchesFilter(before, step.lastIs)) && (!step.lastIsNot || !matchesFilter(before, step.lastIsNot));
     step = ok ? { ...step, lastIs: undefined, lastIsNot: undefined } : { ...step, lastIs: undefined, lastIsNot: undefined, levelOfLast: undefined, equal: undefined, atk: 0, def: 0 };
+  }
+  // Dark Highlander: the cards equipped to the monster chosen before.
+  if (step && step.pick && step.pick.filter && step.pick.filter.equippedToLast) {
+    const { equippedToLast, ...f } = step.pick.filter, last = lastPicks[0] && lastPicks[0].card;
+    step = { ...step, pick: { ...step.pick, filter: { ...f, equippedToId: last ? { id: last.id, ...uidOf(last) } : null } } };
   }
   if (step && step.pick && step.pick.filter && step.pick.filter.equippedToSelf) {
     const { equippedToSelf, ...f } = step.pick.filter;

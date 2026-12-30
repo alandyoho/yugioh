@@ -9,7 +9,7 @@
 import { uidOf, copyKey, hasIt } from './copies.js';
 import { parseTemporaryBoosts, withCurrentStats } from './stats.js';
 import { RESPONSES } from './attack-responses.js';
-import { leavesAfterUse, parseActions, describeStep, matchesFilter as fitsFilter } from './card-actions.js';
+import { leavesAfterUse, parseActions, boardNeedsProblem, describeStep, matchesFilter as fitsFilter } from './card-actions.js';
 import { isUnaffected } from './restrictions.js';
 import { lockedOut } from './lockdown.js';
 import { detach, materialsOf } from './xyz.js';
@@ -96,6 +96,7 @@ export function damageStepOptions(room, role) {
     if (e.trigger !== 'damageStep') return;
     if (e.dsRole === 'attacker' && role !== 'attacker') return;
     if (e.dsRole === 'target' && role === 'attacker') return;
+    if (e.boardNeeds && boardNeedsProblem(e, room[battle.board], room[battle.otherBoard], selfCard)) return; // Laval Dual Slasher
     const f = e.dsFoe || {}, me = e.dsSelf || {};
     if (f.faceDown && !foeCard.set) return;
     if (f.faceUp && foeCard.set) return;
