@@ -119,6 +119,13 @@ export function applyBattleSubstitutes(previous, next) {
         const was = new Set(((previous[b] || {}).graveyard || []).map(copyKey));
         if (list.some((c) => c && ids.has(copyKey(c)) && !was.has(copyKey(c)))) out = { ...out, [b]: { ...out[b], graveyard: list.filter((c) => !(c && ids.has(copyKey(c)) && !was.has(copyKey(c)))) } };
       }
+      // The app sends a destroyed Xyz Monster to the graveyard with its materials still on it, so
+      // the detached ones went when it was taken out again: to their owners' graveyards.
+      for (const mat of sub.kind === 'detach' ? before.xyzMaterials.slice(0, sub.n || 1) : []) {
+        if (BOARDS.some((b) => ((out[b] || {}).graveyard || []).some((c) => c && sameCopy(c, mat)))) continue;
+        const owner = mat.user && mat.user === out.host ? 'hostBoard' : mat.user && mat.user === out.opponent ? 'guestBoard' : board;
+        out = { ...out, [owner]: { ...out[owner], graveyard: [...((out[owner] || {}).graveyard || []), { ...mat, exists: false, set: false, defensePosition: false }] } };
+      }
       const m1 = [...out[board].m1];
       m1[index] = sub.kind === 'guard' ? { ...before } : sub.kind === 'detach' ? { ...before, xyzMaterials: kept, savedTurn: previous.duel.turn } : { ...before, counters: Number(before.counters) - 1 };
       out = { ...out, [board]: { ...out[board], m1 } };
