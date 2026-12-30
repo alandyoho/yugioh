@@ -2944,7 +2944,7 @@ class DraggableDuelingRoomPage extends Component {
         let tribute = null
         if (entry && entry.tribute) {
             const opts = tributeOptions(this.state[thisBoard], entry, option.card)
-            const i = opts.length === 1 ? 0 : await this.askChoice(option.card.name, entry.tribute.to ? `${entry.tribute.to === "hand" ? "Return" : entry.tribute.to === "banished" ? "Banish" : "Send"} which card?` : "Tribute which monster?", opts.map(o => o.card.name))
+            const i = opts.length === 1 || entry.tribute.all ? 0 : await this.askChoice(option.card.name, entry.tribute.to ? `${entry.tribute.to === "hand" ? "Return" : entry.tribute.to === "banished" ? "Banish" : "Send"} which card?` : "Tribute which monster?", opts.map(o => o.card.name))
             if (i == null || i < 0 || !opts[i]) return
             tribute = opts[i].card
         }
@@ -3031,7 +3031,7 @@ class DraggableDuelingRoomPage extends Component {
         let discard = null
         if (entry && entry.tribute) {
             const opts = summonTributeOptions(this.state[thisBoard], entry, option.card)
-            const i = opts.length === 1 ? 0 : await this.askChoice(option.card.name, entry.tribute.to === "banished" ? "Banish which Fusion Monster?" : "Tribute which monster?", opts.map(o => o.card.name))
+            const i = opts.length === 1 || entry.tribute.all ? 0 : await this.askChoice(option.card.name, entry.tribute.to === "banished" ? "Banish which Fusion Monster?" : "Tribute which monster?", opts.map(o => o.card.name))
             if (i == null || i < 0 || !opts[i]) return
             tribute = opts[i].card
         }
