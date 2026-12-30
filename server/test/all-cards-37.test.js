@@ -6,6 +6,7 @@ import { equipStopsAttack } from '../shared/restrictions.js';
 import { statRuleChange, BATTLE_RULES } from '../shared/stat-rules.js';
 import { applyTopRules } from '../shared/top-rules.js';
 import { copyKey } from '../shared/copies.js';
+import { findTriggers } from '../shared/triggers.js';
 
 let id = 36950;
 const card = (name, more = {}) => ({ id: ++id, uid: `f${id}`, name, type: 'Effect Monster', frameType: 'effect', race: 'Warrior', attribute: 'EARTH', level: 4, atk: 1500, def: 1000, desc: 'x', exists: true, set: false, user: 'yugi', ...more });
@@ -101,4 +102,16 @@ test('At One With the Sword and Power-Up Adapter', () => {
   assert.ok(equipStopsAttack(slotOf({ hostBoard: mine }, 1), [mine, board()]));
   const step = withCount(gain, mine, picks, 1, null, { theirs: board(), self: s, turn: 3 });
   assert.deepEqual(candidates({ mine, theirs: board(), step, self: s }).map((p) => p.card.name), ['Pal']);
+});
+
+test('Cards equipped by an effect see their monster destroy another, by copy', () => {
+  const x = card('Plain Swordsman'), foe = card('Foe', { user: 'kaiba' });
+  const go = (name, index) => {
+    const worn = trap(name, { equippedTo: { board: 'hostBoard', index, id: x.id } });
+    const mine = board({ m: [x, card('Other')], s: [worn] });
+    const before = lpBoth(room(mine, board({ m: [foe] }), { phase: 'battle', pendingAttack: { by: 'yugi', at: 1, attackerIndex: 1, attackerId: x.id, attackerUid: x.uid, targetIndex: 1, targetId: foe.id, targetUid: foe.uid, status: 'declared' } }));
+    const after = { ...before, guestBoard: { ...board(), lifePoints: 8000, graveyard: [{ ...foe, exists: false }] }, duel: { ...before.duel, pendingAttack: null } };
+    return findTriggers(before, after, { me: 'yugi', board: 'hostBoard' }).map((t) => t.card.name);
+  };
+  assert.deepEqual([go('At One With the Sword', 1), go('Armory Arm', 1), go('At One With the Sword', 2)], [['At One With the Sword'], ['Armory Arm'], []]);
 });
