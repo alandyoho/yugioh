@@ -490,6 +490,13 @@ const OTHERS = [
     const to = x.card.equippedTo, a = x.f.finished;
     return to && a && x.f.lp.theirs < 0 && hasIt([a.attackerId, a.targetId], to) ? true : null;
   }],
+  // The Secret of the Bandit, Secrets of the Gallant: the monster it chose (card.watchedBy) did the damage.
+  [/^the monster selected by this card inflicts battle damage to your opponent this turn$/i, (m, x) => {
+    const a = x.f.finished, key = copyKey(x.card);
+    if (!a || x.f.lp.theirs >= 0) return null;
+    const rows = [x.f.was.mine, x.f.was.theirs, x.f.now.mine, x.f.now.theirs].flatMap((b) => ((b && b.m1) || []).map(on));
+    return rows.some((c) => c && c.watchedBy === key && c.watchedTurn === x.f.turn && hasIt([a.attackerId, a.targetId], c)) ? true : null;
+  }],
   [/^your opponent gains Life Points$/i, (m, x) => (x.f.lp.theirs > 0 ? true : null)],
   [/^you take damage$/i, (m, x) => (x.f.lp.mine < 0 && (x.f.finished || x.f.duel.turnPlayer !== x.f.me) ? { damage: -x.f.lp.mine } : null)],
   // Jewels of the Valiant.

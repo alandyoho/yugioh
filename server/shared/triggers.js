@@ -331,6 +331,7 @@ export function findTriggers(before, after, { me, board }) {
     for (const { by, effect } of grantedOnSummon(card)) found.push({ card, effect, self: { side: 'mine', zone: 'monsters', index: i, id: card.id, card }, what: `was Xyz Summoned with ${by}` });
   });
 
+  // (Dark Voltanis: from the hand, after your own.)
   // A Counter Trap that has just resolved (trigger counterTrap: Meltiel, Layard, Synthetic Seraphim): it went
   // from a Spell & Trap Zone to its owner's graveyard, and wasn't destroyed there.
   const countered = [board, other].flatMap((b) => arrivals((before[b] || {}).graveyard, (after[b] || {}).graveyard)).map((x) => x.card)
@@ -339,6 +340,7 @@ export function findTriggers(before, after, { me, board }) {
     const card = on(slot);
     if (card && !card.set && !card.negated && mine(card) && onField(was, card)) add(card, 'counterTrap', { zone, index: i }, `saw ${c.name} resolve`, (e) => !boardNeedsProblem(e, now, after[other], card));
   });
+  for (const c of countered.filter(mine).slice(0, 1)) (now.hand || []).forEach((card, i) => { if (card && mine(card)) add(card, 'counterTrap', { zone: 'hand', index: i }, `saw ${c.name} resolve`, (e) => (e.from || []).includes('hand')); });
 
   // Another monster Summoned (trigger otherSummoned: King Tiger Wanghu, Future Visions): a monster
   // newly face-up in either player's Monster Zone, offered to your face-up cards on the field.

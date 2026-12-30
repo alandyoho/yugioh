@@ -142,6 +142,16 @@ export function applyLaterRule(previous, next) {
         m1[at.index] = { ...at.card, gained: { ...(at.card.gained || {}), atk: (Number((at.card.gained || {}).atk) || 0) - x.amount, def: Number((at.card.gained || {}).def) || 0 } };
         out = { ...out, [at.board]: { ...out[at.board], m1 } };
         lines.push(`${x.source}: ${at.card.name} lost ${x.amount} ATK.`);
+      } else if (x.kind === 'give' && at.pile === 'm1') {
+        // Battle Teleportation: "give control of that monster to your opponent".
+        const to = x.user === out.host ? 'guestBoard' : 'hostBoard', free = at.board === to ? null : SLOTS.find((i) => vacant((out[to].m1 || [])[i]));
+        if (free == null) continue;
+        const from = [...out[at.board].m1], row = [...out[to].m1];
+        from[at.index] = { card: { defenseMode: false, exists: false } };
+        const { controlTaken, ...kept } = at.card;
+        row[free] = { ...kept, ...(ownerOf(at.card, at.board) !== to ? { controlTaken: true } : {}) };
+        out = { ...out, [at.board]: { ...out[at.board], m1: from }, [to]: { ...out[to], m1: row } };
+        lines.push(`${x.source}: ${to === 'hostBoard' ? out.host : out.opponent} took control of ${at.card.name}.`);
       } else if (x.kind === 'faceDown' && at.pile === 'm1' && !at.card.set) {
         // Unleash Your Power!: Set during the End Phase.
         const m1 = [...out[at.board].m1];
