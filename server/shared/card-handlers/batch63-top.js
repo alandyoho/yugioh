@@ -64,7 +64,7 @@ export default {
   'Hazy Flame Basiltrice': some('Once per turn: You can detach 1 Xyz Material', [effect("Once per turn: You can detach 1 material, then target 1 monster your opponent controls or in their Graveyard; banish it.", [
     detach(), move(pick(['monsters', GY], 'theirs', M, { target: true }), 'banished')], { ...once(), ...MAIN })]),
   'Venom Swamp': some("During each player's End Phase: Place 1", [spell("During each player's End Phase: Place 1 Venom Counter on each face-up monster, except \"Venom\" monsters.", [
-    { do: 'counter', n: 1, kind: 'Venom', pick: all('monsters', 'either', { ...UP, exceptNamed: 'Venom' }) }], { trigger: 'phase', phase: 'end', turn: 'both', noResponse: true })]),
+    { do: 'counter', n: 1, kind: 'Venom', pick: all('monsters', 'either', { ...UP, exceptNamed: 'Venom', notNames: ['Vennominon the King of Poisonous Snakes'] }) }], { trigger: 'phase', phase: 'end', turn: 'both', noResponse: true })]),
   'Ghostrick Skeleton': some('When this card is flipped face-up: Banish', [effect("When this card is flipped face-up: Banish cards from the top of your opponent's Deck face-down, up to the number of \"Ghostrick\" monsters you control.", [
     { do: 'millTheirs', n: 1, to: 'banished', per: { filter: { ...UP, named: 'Ghostrick' }, places: [{ zone: 'monsters', side: 'mine' }], text: '"Ghostrick" monster you control' } }], { trigger: 'flip', limit: { hard: true, per: 'turn', index: 0 } })]),
   'Snowdust Giant': some('Once per turn: You can detach 1 Xyz Material', [effect('Once per turn: You can detach 1 material; reveal any number of WATER monsters in your hand, and place that many Ice Counters on face-up monsters on the field.', [

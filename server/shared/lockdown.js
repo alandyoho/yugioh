@@ -35,6 +35,7 @@ export const LOCKS = {
   // "Negate the effects of face-up monsters while your opponent controls them."
   // While the opponent controls exactly 3 monsters.
   'Cyber Blader': { zone: 'm1', negates: ['monsters', 'spells', 'traps'], side: 'opponent', foeMonsters: 3 },
+  'Gate Blocker': { zone: 'm1', negates: 'spells', subs: ['Field'], side: 'opponent' },
   'Destiny HERO - Plasma': { zone: 'm1', negates: 'monsters', side: 'opponent' },
   // Only the monsters the card names (when).
   'Alien Mars': { zone: 'm1', negates: 'monsters', when: (c) => !!c.aCounter && Number(c.counters) > 0 && c.name !== 'Alien Mars' },
