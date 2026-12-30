@@ -1,5 +1,5 @@
 // Round 58: the Sarcophagus set, and cards whose rules the server keeps while they're face-up.
-import { pick, target, all, move, summon, spell, effect, some } from './kit.js';
+import { pick, all, move, summon, spell, effect, some } from './kit.js';
 
 const GY = 'graveyard', M = { kind: 'monster' };
 const SECOND = 'The Second Sarcophagus', THIRD = 'The Third Sarcophagus', PARTS = ['The First Sarcophagus', SECOND, THIRD];
@@ -15,6 +15,6 @@ export default {
       summon(pick(['hand', 'deck'], 'mine', { ...M, names: ['Spirit of the Pharaoh'] }), null, { ifDone: true })], { ...END, boardNeeds: [has(SECOND)] })]),
   'Different Dimension Gate': some(['Activate this card by targeting 1 monster on each side of the field'], [
     spell('Activate this card by targeting 1 monster on each side of the field; banish those targets.', [
-      move(target('mine', {}), 'banished', { gated: true }), move(target('theirs', {}), 'banished', { gated: true })],
+      move(pick('monsters', 'mine', M, { target: true }), 'banished', { gated: true }), move(pick('monsters', 'theirs', M, { target: true }), 'banished', { gated: true })],
       { boardNeeds: [{ side: 'mine', min: 1, filter: M }, { side: 'theirs', min: 1, filter: M }] })]),
 };
