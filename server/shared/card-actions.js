@@ -2879,7 +2879,7 @@ function endDelayFromNote(e) {
   const kind = { destroy: 'destroy', banish: 'banish', shuffle: 'deck', return: 'hand', send: 'send' }[z[1].toLowerCase()];
   return { ...e, note: null, steps: e.steps.map((st) => (st === summon ? { ...st, endPhase: kind, ...(z[2] ? { endPhaseTurn: 'yourNext' } : {}) } : st)) };
 }
-const usesDeclared = (st) => !!(st && (st.saidRoll != null || st.setSaid || st.timesSaid)) || !!(st && st.ifLastIs && Object.values(st.ifLastIs).includes(DECLARED)) || !!(st && st.set && Object.values(st.set).includes('declared')) || !!(st && (st.do === 'keepDeclared' || st.do === 'theirStep')) || !!(st && st.pick && st.pick.filter && (st.pick.filter.race === DECLARED || st.pick.filter.attribute === DECLARED));
+const usesDeclared = (st) => !!(st && (st.saidRoll != null || st.setSaid || st.timesSaid)) || !!(st && st.ifLastIs && Object.values(st.ifLastIs).includes(DECLARED)) || !!(st && st.set && Object.values(st.set).includes('declared')) || !!(st && (st.do === 'keepDeclared' || st.do === 'theirStep')) || !!(st && st.pick && st.pick.filter && (st.pick.filter.race === DECLARED || st.pick.filter.attribute === DECLARED || st.pick.filter.notAttribute === DECLARED));
 const lonelyDeclare = (e) => e.steps.some((st) => st.do === 'declare') && !e.steps.some((st) => st.set && st.set.kindNow) && !e.steps.some(usesDeclared);
 export function parseActions(card) {
   const read = withPrompts(card, parseActionsRead(card));
@@ -3840,7 +3840,7 @@ function describeStepOnly(step) {
   if (step.do === 'skipDraw') return step.theirs ? "Your opponent skips their next Draw Phase" : 'Skip your next Draw Phase';
   if (step.do === 'battleMod') return step.mod === 'noDamage' ? 'You take no battle damage from this battle' : step.mod === 'safe' ? 'Your monsters cannot be destroyed by this battle' : 'Your opponent takes the battle damage you would have taken from this battle';
   if (step.do === 'atEnd') return step.kind === 'destroyLast' ? 'During the End Phase, destroy those monsters' : 'During the End Phase, your opponent\'s face-down Defense Position monsters are changed face-up, and they draw 1 card for each';
-  if (step.do === 'theyMayStop' || step.do === 'theyChoose' || step.do === 'turnPlayer') return step.say;
+  if (step.do === 'theyMayStop' || step.do === 'theyChoose' || step.do === 'theyPickAttribute' || step.do === 'turnPlayer') return step.say;
   if (step.do === 'summonMaterials') return `Special Summon all the monsters used for its ${step.kind === 'synchro' ? 'Synchro' : 'Fusion'} Summon, if they're all in your graveyard`;
   if (step.do === 'die' && step.rolls === 2) return `Roll a die twice${step.result ? ` (${step.result})` : ''}`;
   if (step.do === 'die' && !(step.unless || []).length) return `Roll a die${step.result ? ` (${step.result})` : ''}`;
@@ -5386,6 +5386,15 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
     const before = lastPicks[0] && lastPicks[0].card;
     step = { ...step, step: { ...step.step, pick: { ...step.step.pick, nameOfLast: undefined, filter: { ...step.step.pick.filter, names: [(before && before.name) || '(none)'] } } } };
   }
+  // Darkfall: the names of all the cards the step before moved.
+  if (step && step.do === 'theirStep' && step.step && step.step.pick && step.step.pick.namesOfLast) {
+    step = { ...step, step: { ...step.step, pick: { ...step.step.pick, namesOfLast: undefined, filter: { ...step.step.pick.filter, names: ['(none)', ...lastPicks.map((p) => p && p.card && p.card.name).filter(Boolean)] } } } };
+  }
+  // Final Fusion: the ATK those monsters have now, together.
+  if (step && step.do === 'lp' && step.liveSum) {
+    const live = liveMonsters(mine, theirs);
+    step = { ...step, liveSum: undefined, amount: -lastPicks.reduce((n, p) => { const m = live.find((x) => x.side === p.side && x.index === p.index); return n + ((m && m.atk) || 0); }, 0) };
+  }
   // Vampire Lord: the kind of card declared, for the step the other player carries out.
   if (step && step.do === 'theirStep' && step.step && step.step.pick && step.step.pick.filter && step.step.pick.filter.kind === DECLARED) {
     step = { ...step, step: { ...step.step, pick: { ...step.step.pick, filter: { ...step.step.pick.filter, kind: declared || 'none' } } } };
@@ -5506,8 +5515,9 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
     step = here && sameCopy(here, b) ? resolveEqual(step, here) : { ...step, equal: undefined, atk: 0, def: 0 };
   }
   // "the declared Type": what the "declare" step before chose.
-  if (step && step.pick && step.pick.filter && (step.pick.filter.race === DECLARED || step.pick.filter.attribute === DECLARED || step.pick.filter.kind === DECLARED)) {
+  if (step && step.pick && step.pick.filter && (step.pick.filter.race === DECLARED || step.pick.filter.attribute === DECLARED || step.pick.filter.notAttribute === DECLARED || step.pick.filter.kind === DECLARED)) {
     const f = { ...step.pick.filter };
+    if (f.notAttribute === DECLARED) f.notAttribute = saidOf(declared, 'attribute') || '(none declared)';
     for (const k of ['race', 'attribute', 'kind']) if (f[k] === DECLARED) f[k] = saidOf(declared, k) || '(none declared)';
     step = { ...step, pick: { ...step.pick, filter: f } };
   }

@@ -14,6 +14,7 @@
 //   [{ name, race, attribute, type }], card.materialFor { name, attribute, race }, card.sentBy
 //   { name, type, race, turn }, card.addedFrom { zone, turn } (card-actions.js, the duel screen), and
 //   card.left (revivals.js).
+import { vassalHit } from './restrictions.js';
 import { sameCopy, uidOf, copyKey, isIt, hasIt, byCopy } from './copies.js';
 import { boardNeedsProblem, parseActions, parseWhich, matchesFilter } from './card-actions.js';
 import { revivalOf } from './revivals.js';
@@ -86,7 +87,7 @@ export function factsOf(before, after, { me, board }) {
   const stopped = !!finished && fresh.some((l) => /attack (?:was|is) (?:stopped|negated)|(?:stopped|negated) the attack/i.test(l.text || ''));
   const d = newDraw(before.duel, after.duel);
   const drew = d ? { ...d, ids: d.uids || d.ids, side: d.by === me ? 'mine' : 'theirs' } : null;
-  return { chain: chainResolved(before, after), drew, ups, stopped, me, turn, was, now, summons, turned, left, added, declared: attackOf(declared), finished: attackOf(finished), lp: { mine: lp('mine'), theirs: lp('theirs') }, duel: after.duel };
+  return { chain: chainResolved(before, after), drew, ups, stopped, me, turn, was, now, summons, turned, left, added, declared: attackOf(declared), finished: attackOf(finished), lp: { mine: lp('mine'), theirs: finished && vassalHit(before, them) ? 0 : lp('theirs') }, duel: after.duel };
 }
 
 // ---- which cards the words mean ----
@@ -409,6 +410,8 @@ const OTHERS = [
   }],
   // Alien Kid: every monster of that Summon; D.D. Trap Hole: the one just Set, with no Spell or Trap Set beside it.
   [/^monsters are Special Summoned to your opponent's side of the field$/i, (m, x) => { const s = x.f.summons.filter((y) => y.side === 'theirs' && y.how === 'special' && !y.card.set); return s.length ? { cards: s.map((y) => copyKey(y.card)) } : null; }],
+  [/^2 or more monsters are Special Summoned to your opponent's side of the field at the same time$/i, (m, x) => { const s = x.f.summons.filter((y) => y.side === 'theirs' && y.how === 'special' && !y.card.set); return s.length > 1 ? { cards: s.map((y) => copyKey(y.card)) } : null; }],
+  [/^a Fusion Monster you control battles an opponent's Fusion Monster$/i, (m, x) => { const a = x.f.declared, both = a && [a.attacker, a.target]; return both && both.every((c) => c && !c.set && /Fusion/i.test(c.type || '')) ? { cards: both.map(copyKey) } : null; }],
   [/^your opponent Sets exactly 1 monster and no other cards$/i, (m, x) => {
     const s = x.f.summons.filter((y) => y.side === 'theirs' && y.how === 'set');
     const sets = (b) => ((b && b.st) || []).map(on).filter((c) => c && c.set).length;

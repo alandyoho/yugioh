@@ -15,7 +15,7 @@ import { countersOf, withCounters } from './counters.js';
 import { sameCopy, uidOf, copyKey, isIt, hasIt, sameAttack } from './copies.js';
 import { simpleTwice } from './simple-rules.js';
 import { vacant } from './blocked-zones.js';
-import { WOLVES } from './restrictions.js';
+import { WOLVES, vassalHit } from './restrictions.js';
 import { newDraw } from './drew.js';
 import { laterTurn } from './later.js';
 import { shieldFor } from './shields.js';
@@ -66,6 +66,9 @@ export const nextSpiritMessage = (board) => SPIRIT_MESSAGES.find((n) => !((board
 const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'Left Arm of the Forbidden One', 'Right Leg of the Forbidden One', 'Left Leg of the Forbidden One'];
 // The sentences each of these cards' rules stand for.
 const COVERS = {
+  "Gravekeeper's Vassal": [/^Any battle damage this card inflicts to your opponent is treated as effect damage/i],
+  Doppelganger: [/^When you take damage from the effect of a monster your opponent controls/i],
+  'Light of Destruction': [/^When an opponent's card effect sends (?:a )?cards?(?:\(s\))? from their Deck/i],
   'Blast Asmodian': [/^If any Spell or Trap Card(?:\(s\))? are Chained/i],
   'Powersink Stone': [/^Each time a monster effect is activated, place 1 Spellstone Counter/i, /^While this card has 2 Spellstone Counters/i, /^During each End Phase, remove all Spellstone Counters/i],
   'Morphtronic Lantron': [/^(?:● )?While in Attack Position: Any effect damage you would take/i, /^(?:● )?While in Defense Position: When this card is destroyed by battle/i],
@@ -1007,7 +1010,7 @@ export function applyTopRules(previous, next, writer) {
   // Kuriphoton: "you take no damage this turn".
   for (const board of BOARDS) {
     const n = Number(previous[board].lifePoints) - Number(out[board].lifePoints);
-    if (n <= 0 || !(battle || writerBoard === other(board)) || !(duel.locks || []).some((l) => l && (l.kind === 'noDamage' || (l.kind === 'noEffectDamage' && !battle) || (l.kind === 'noBattleDamage' && battle)) && l.turn === turn && l.by === userOf(next, board))) continue;
+    if (n <= 0 || !(battle || writerBoard === other(board)) || !(duel.locks || []).some((l) => l && (l.kind === 'noDamage' || (l.kind === 'noEffectDamage' && (!battle || vassalHit(previous, board))) || (l.kind === 'noBattleDamage' && battle && !vassalHit(previous, board))) && l.turn === turn && l.by === userOf(next, board))) continue;
     out = { ...out, [board]: { ...out[board], lifePoints: Number(previous[board].lifePoints) } };
     say(`${userOf(out, board)} takes no damage from it this turn.`);
   }
@@ -1062,6 +1065,22 @@ export function applyTopRules(previous, next, writer) {
     if (n <= 0 || !(battle || writerBoard === other(board)) || !(duel.locks || []).some((l) => l && l.kind === 'rainbowLife' && l.turn === turn && l.by === userOf(next, board))) continue;
     out = { ...out, [board]: { ...out[board], lifePoints: lp(previous[board]) + n } };
     say(`Rainbow Life: ${userOf(out, board)} gains ${n} LP instead of taking the damage.`);
+  }
+  // Doppelganger: the damage its player took from the effect of a monster, for the opponent too.
+  const last = duel.did && duel.did.turn === turn && duel.did.lastUse;
+  if (!battle && last && last.kind === 'monster') for (const x of lasting('Doppelganger')) {
+    const n = lp(previous[x.board]) - lp(out[x.board]);
+    if (x.c.negated || n <= 0 || writerBoard !== other(x.board) || last.by !== userOf(out, writerBoard)) continue;
+    out = damage(out, writerBoard, n);
+    say(`Doppelganger: ${userOf(out, writerBoard)} takes ${n} damage too.`);
+  }
+  // Light of Destruction: a card the opponent sent from their own Deck to the graveyard sends 3 more.
+  if (writerBoard) for (const x of lasting('Light of Destruction')) {
+    if (x.c.negated || x.board === writerBoard) continue;
+    const seen = new Set(BOARDS.flatMap((b) => [...['hand', 'graveyard', 'banishedZone'].flatMap((p) => previous[b][p] || []), ...fieldOf(previous, b).flatMap((y) => [y.c, ...(y.c.xyzMaterials || [])])]).filter(Boolean).map(copyKey));
+    if (!(next[writerBoard].graveyard || []).some((c) => c && !seen.has(copyKey(c)) && !c.isToken && !/Fusion|Synchro|XYZ/i.test(c.type || ''))) continue;
+    out = { ...out, [writerBoard]: { ...out[writerBoard], returning: [...(out[writerBoard].returning || []), { mill: 3 }] } };
+    say(`Light of Destruction: ${userOf(out, writerBoard)} sends the top 3 cards of their Deck to the graveyard.`);
   }
   // Dragon Knight Draco-Equiste: the other player takes the damage their effect would do.
   if (writerBoard && !battle && lp(next[other(writerBoard)]) < lp(previous[other(writerBoard)])) {
