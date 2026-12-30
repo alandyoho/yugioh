@@ -129,7 +129,7 @@ export const STEPS = {
     perOwn: 'string', perLast: 'object', tie: 'boolean', paid: 'boolean', selfGainsLost: 'boolean',
     rankSum: 'number', atkOfLastNow: 'boolean', ofDamage: 'object', atkDiffOfLast: 'number',
     keepMoved: 'boolean', minMoved: 'number', twiceTributed: 'boolean', halfTributed: 'string', lastIsNot: 'object',
-    coinRight: 'boolean', sumAtk: 'object', lastIs: 'object',
+    coinRight: 'boolean', sumAtk: 'object', lastIs: 'object', tally: 'string',
   },
   stealMaterial: {},
   stripMaterials: {},

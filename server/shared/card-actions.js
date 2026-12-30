@@ -5058,6 +5058,17 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   if (step && step.pick && step.pick.atkPerMoved) step = { ...step, pick: { ...step.pick, atkPerMoved: undefined, filter: { ...step.pick.filter, atkMax: step.pick.atkPerMoved * (Number(lastMoved) || 0) } } };
   // Tragoedia: "with the same Level the sent monster had"; Fabled Raven-like costs: the card before.
   if (step && step.pick && step.pick.levelOfLast) { const before = lastPicks[0] && lastPicks[0].card; step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, level: Number(before && before.level) || -1 } } }; }
+  // Amounts added up from the field. tally 'materials': every Xyz Material (Night Papilloperative);
+  // 'foeXyzAtk': the ATK of their face-up Xyz Monsters (Unformed Void); 'myDef': the original DEF of
+  // your face-up monsters (Unity).
+  if (step && step.do === 'stats' && step.tally) {
+    const ups = (b) => ((b && b.m1) || []).map(cardIn).filter((c) => c && c.exists && !c.set);
+    const add = (list, f) => list.reduce((n, c) => n + Math.max(0, Number(f(c)) || 0), 0);
+    const n = step.tally === 'materials' ? add([...ups(mine), ...ups(theirs)], (c) => (c.xyzMaterials || []).length)
+      : step.tally === 'foeXyzAtk' ? add(ups(theirs).filter((c) => /xyz/i.test(`${c.frameType || ''} ${c.type || ''}`)), (c) => c.atk)
+        : add(ups(mine), (c) => c.originalDef ?? c.def);
+    step = step.set ? { ...step, tally: undefined, set: { def: n } } : { ...step, tally: undefined, atk: (step.atk || 0) * n, def: (step.def || 0) * n };
+  }
   // Number C73: "equal to the ATK of the opponent's monster it is battling" (self.battled).
   if (step && step.do === 'stats' && step.equal && step.equal.of === 'battled') {
     const b = self && self.battled;

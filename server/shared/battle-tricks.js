@@ -9,7 +9,7 @@
 import { uidOf, copyKey, hasIt } from './copies.js';
 import { parseTemporaryBoosts, withCurrentStats } from './stats.js';
 import { RESPONSES } from './attack-responses.js';
-import { leavesAfterUse, parseActions, describeStep } from './card-actions.js';
+import { leavesAfterUse, parseActions, describeStep, matchesFilter as fitsFilter } from './card-actions.js';
 import { isUnaffected } from './restrictions.js';
 import { lockedOut } from './lockdown.js';
 import { detach, materialsOf } from './xyz.js';
@@ -146,10 +146,12 @@ function damageCalcOptions(room, role, battle, mineCard, foeCard, used) {
   const out = [];
   for (const place of places) {
     const card = place.card;
-    if (!/damage calculation/i.test(card.desc || '')) continue;
+    if (!/damage (?:calculation|step)/i.test(card.desc || '')) continue;
     parseActions(card).effects.forEach((e, i) => {
       if (e.trigger !== 'damageCalc') return;
-      if (damageCalcZone(card, e) !== place.zone) return;
+      // dcZones, dcMatch: a handler's own zones, and which of your monsters it helps (Gem-Merchant).
+      if (e.dcZones ? !e.dcZones.includes(place.zone) : damageCalcZone(card, e) !== place.zone) return;
+      if (e.dcMatch && !fitsFilter({ ...mineCard, set: false }, e.dcMatch)) return;
       if (e.dcWho === 'self' && !(place.zone === 'monsters' && place.index === battle.index)) return;
       if (e.dcRole === 'attacker' && role !== 'attacker') return;
       if (e.dcRole === 'target' && role === 'attacker') return;
