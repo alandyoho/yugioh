@@ -1,7 +1,8 @@
 import React, { Component } from "react"
 import { View, Text, Modal, TouchableOpacity, StyleSheet, Image, ScrollView } from "react-native"
 import CardPreview from "./CardPreview"
-import { colors, radius } from '../ui/theme';
+import { colors } from '../ui/duelTheme';
+import { DuelButton, DuelWindow, terminalText } from '../ui/terminal';
 
 const CARD_BACK = require("../../assets/default_card.png")
 
@@ -41,16 +42,14 @@ export default class EquipDialog extends Component {
         return (
             <Modal visible transparent animationType="fade" onRequestClose={onCancel}>
                 <View style={styles.dim}>
-                    <View style={styles.box}>
+                    <DuelWindow style={styles.box}>
                         <Text style={styles.title}>{title}</Text>
                         <Text style={styles.subtitle}>{question || `Which monster does ${card.name} equip to?`}</Text>
                         {this.renderRow("Your monsters", mine)}
                         {this.renderRow(`${opponentName}'s monsters`, theirs)}
                         {!mine.length && !theirs.length && <Text style={styles.note}>{this.props.title ? "No monster on the field can be chosen." : "There are no monsters on the field to equip."}</Text>}
-                        <TouchableOpacity onPress={onCancel} style={styles.small}>
-                            <Text style={styles.smallText}>Not now</Text>
-                        </TouchableOpacity>
-                    </View>
+                        <DuelButton variant="text" title="Not now" onPress={onCancel} style={styles.small} />
+                    </DuelWindow>
                     <CardPreview card={this.state.preview} onClose={() => this.setState({ preview: null })} />
                 </View>
             </Modal>
@@ -60,16 +59,15 @@ export default class EquipDialog extends Component {
 
 const styles = StyleSheet.create({
     dim: { flex: 1, backgroundColor: colors.overlay, justifyContent: "center", alignItems: "center" },
-    box: { width: "90%", maxWidth: 400, backgroundColor: colors.white, borderRadius: radius.card, padding: 16 },
-    title: { fontSize: 22, fontWeight: "800", color: colors.text },
-    subtitle: { fontSize: 15, fontWeight: "700", marginTop: 2, marginBottom: 8 },
+    box: { width: "90%", maxWidth: 400, padding: 16 },
+    title: { fontFamily: terminalText.phase.fontFamily, letterSpacing: 0.6, fontSize: 21, fontWeight: "800", color: colors.text },
+    subtitle: { fontSize: 15, fontWeight: "700", marginTop: 2, marginBottom: 8, color: colors.text },
     prompt: { fontSize: 14, color: colors.text, marginTop: 6, marginBottom: 6 },
     targets: { paddingVertical: 4 },
     target: { width: 92, marginRight: 8, alignItems: "center" },
     targetImage: { width: 70, height: 100 },
     sideways: { transform: [{ rotate: "90deg" }] },
-    targetName: { fontSize: 11, fontWeight: "700", textAlign: "center", marginTop: 4 },
+    targetName: { fontSize: 11, fontWeight: "700", textAlign: "center", marginTop: 4, color: colors.text },
     note: { fontSize: 13, color: colors.textMuted, marginTop: 6 },
     small: { alignSelf: "center", paddingHorizontal: 16, paddingVertical: 8, marginTop: 8 },
-    smallText: { fontSize: 15, fontWeight: "800", color: colors.accent },
 })

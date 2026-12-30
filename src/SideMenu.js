@@ -6,6 +6,7 @@ import { unregisterPushNotifications } from "./utils/pushNotifications"
 import defaultAvatarImage from "../assets/default-image.jpg"
 import Icon from '@expo/vector-icons/Feather'
 import { colors } from './ui/theme';
+import { colors as duel } from './ui/duelTheme';
 import { codeVersion } from "./utils/appUpdates"
 
 // The slide-out menu. On the home page: the player at the top (tap for Profile), then
@@ -35,11 +36,12 @@ export default class CustomSideMenu extends Component {
         auth.signOut()
         this.props.navigation.navigate("Auth")
     }
-    renderRow = ({ icon, label, onPress, danger, busy, disabled }) => (
+    // ink: the colour of the words and icon (light, on the dark menu inside a duel).
+    renderRow = ({ icon, label, onPress, danger, busy, disabled, ink = colors.text }) => (
         <TouchableOpacity key={label} onPress={onPress} disabled={disabled} style={styles.row} accessibilityRole="button" accessibilityLabel={label}>
-            {busy ? <ActivityIndicator size="small" color={colors.text} style={styles.rowIcon} /> :
-                <Icon name={icon} size={20} color={danger ? DANGER : colors.text} style={styles.rowIcon} />}
-            <Text style={[styles.rowText, danger && { color: DANGER }]} numberOfLines={1}>{label}</Text>
+            {busy ? <ActivityIndicator size="small" color={ink} style={styles.rowIcon} /> :
+                <Icon name={icon} size={20} color={danger ? DANGER : ink} style={styles.rowIcon} />}
+            <Text style={[styles.rowText, { color: ink }, danger && { color: DANGER }]} numberOfLines={1}>{label}</Text>
         </TouchableOpacity>
     )
     renderScreen = () => {
@@ -69,9 +71,9 @@ export default class CustomSideMenu extends Component {
             const leaving = !!(this.state && this.state.leaving)
             return (
                 <View style={styles.column}>
-                    {this.props.pauseDuel && this.renderRow({ icon: "pause", label: "Pause Duel", onPress: this.props.pauseDuel, disabled: leaving })}
-                    {this.props.pauseDuel && <Text style={[styles.subtle, { marginHorizontal: 8, marginBottom: 8 }]}>Come back to it from Dueling Rooms.</Text>}
-                    {this.renderRow({ icon: "arrow-left", label: leaving ? "Leaving…" : "Leave Duel", onPress: this.handleLeaveDuel, busy: leaving, disabled: leaving })}
+                    {this.props.pauseDuel && this.renderRow({ icon: "pause", label: "Pause Duel", onPress: this.props.pauseDuel, disabled: leaving, ink: duel.text })}
+                    {this.props.pauseDuel && <Text style={[styles.subtle, { color: duel.textMuted, marginHorizontal: 8, marginBottom: 8 }]}>Come back to it from Dueling Rooms.</Text>}
+                    {this.renderRow({ icon: "arrow-left", label: leaving ? "Leaving…" : "Leave Duel", onPress: this.handleLeaveDuel, busy: leaving, disabled: leaving, ink: duel.text })}
                 </View>
             )
         }
@@ -86,7 +88,7 @@ export default class CustomSideMenu extends Component {
     }
     render() {
         return (
-            <SafeAreaView style={styles.container} edges={["top", "bottom", "left"]}>
+            <SafeAreaView style={[styles.container, this.props.screen === "DuelingRoomPage" && styles.duel]} edges={["top", "bottom", "left"]}>
                 {this.renderScreen()}
             </SafeAreaView>
         )
@@ -100,6 +102,7 @@ const styles = StyleSheet.create({
         flex: 1,
         backgroundColor: colors.white,
     },
+    duel: { backgroundColor: duel.surface },
     column: {
         flex: 1,
         paddingHorizontal: 12,

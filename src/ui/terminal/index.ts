@@ -13,3 +13,7 @@ export type { Tone } from './tokens';
 export { ZoneFrame } from './ZoneFrame';
 export type { ZoneFrameProps } from './ZoneFrame';
 export { TerminalBackdrop } from './TerminalBackdrop';
+export { DuelWindow } from './DuelWindow';
+export type { DuelWindowProps } from './DuelWindow';
+export { DuelButton } from './DuelButton';
+export type { DuelButtonProps } from './DuelButton';

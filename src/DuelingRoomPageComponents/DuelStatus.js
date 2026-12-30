@@ -1,9 +1,9 @@
 import React, { Component } from "react"
 import { View, Text, Modal, ScrollView, Dimensions, Animated, TouchableOpacity, StyleSheet, Alert } from "react-native"
 import showActionSheet from "../utils/showActionSheet"
-import { colors, radius } from '../ui/theme';
+import { colors, darkSheet, radius } from '../ui/duelTheme';
 import { boardLayout } from '../utils/screenSize';
-import { palette, TerminalButton, TerminalPanel, terminalText } from '../ui/terminal';
+import { DuelButton, DuelWindow, TerminalButton, TerminalPanel, palette, terminalText } from '../ui/terminal';
 import { phaseAfter } from '../../server/shared/turn-locks';
 
 // Whose turn and phase it is, the coin toss, the duel log and the result, drawn over the
@@ -56,7 +56,7 @@ export default class DuelStatus extends Component {
         const asking = !!this.props.alwaysAsk
         const windows = asking ? "Response Windows: Always Ask" : "Response Windows: When I Can Respond"
         const options = ["Replay Last Turn", "Duel Log", ...(this.props.onAlwaysAsk ? [windows] : []), ...(finished ? [] : ["Surrender"]), "Cancel"]
-        showActionSheet({ options, cancelButtonIndex: options.length - 1, destructiveButtonIndex: finished ? undefined : options.indexOf("Surrender"), tintColor: colors.accent }, (index) => {
+        showActionSheet({ options, cancelButtonIndex: options.length - 1, destructiveButtonIndex: finished ? undefined : options.indexOf("Surrender"), ...darkSheet }, (index) => {
             if (options[index] === "Replay Last Turn") this.props.onReplay && this.props.onReplay()
             if (options[index] === "Duel Log") this.setState({ logVisible: true })
             if (options[index] === windows) {
@@ -135,15 +135,13 @@ export default class DuelStatus extends Component {
         return (
             <Modal visible={this.state.logVisible} transparent animationType="fade" onRequestClose={() => this.setState({ logVisible: false })}>
                 <View style={styles.dim}>
-                    <View style={styles.logBox}>
+                    <DuelWindow style={styles.logBox}>
                         <Text style={styles.logTitle}>Duel Log</Text>
                         <ScrollView style={{ flexGrow: 0 }} ref={v => { this.logScroll = v }} onContentSizeChange={() => this.logScroll && this.logScroll.scrollToEnd({ animated: false })}>
                             {log.map((entry, i) => <Text key={i} style={styles.logLine}>{entry.text}</Text>)}
                         </ScrollView>
-                        <TouchableOpacity onPress={() => this.setState({ logVisible: false })} style={styles.button}>
-                            <Text style={styles.buttonText}>Close</Text>
-                        </TouchableOpacity>
-                    </View>
+                        <DuelButton variant="primary" title="Close" onPress={() => this.setState({ logVisible: false })} style={styles.button} />
+                    </DuelWindow>
                 </View>
             </Modal>
         )
@@ -207,7 +205,7 @@ export default class DuelStatus extends Component {
             : rematch.going && duel.result.winner === me ? `${rival} chooses who goes first.` : ""
         return (
             <View style={styles.resultDim}>
-                <View style={styles.resultBox}>
+                <DuelWindow style={styles.resultBox}>
                     <Text style={[styles.resultTitle, { color: !winner ? colors.text : winner === me ? colors.success : colors.danger }]}>{title}</Text>
                     <Text style={styles.resultReason}>{reason}.</Text>
                     <Text style={styles.resultTurns}>The duel lasted {duel.turn} {duel.turn === 1 ? "turn" : "turns"}.</Text>
@@ -220,24 +218,14 @@ export default class DuelStatus extends Component {
                         <Text style={styles.choose}>You choose who goes first in Duel {match.number + 1}.</Text>
                         <View style={{ flexDirection: "row" }}>
                             {[["Go First", me], ["Go Second", rival]].map(([label, first], i) => (
-                                <TouchableOpacity key={label} disabled={busy} onPress={() => this.askRematch(first)} accessibilityRole="button" accessibilityLabel={label}
-                                    style={[styles.button, { flex: 1, marginLeft: i ? 10 : 0 }, busy && { opacity: 0.6 }]}>
-                                    <Text style={styles.buttonText}>{label}</Text>
-                                </TouchableOpacity>
+                                <DuelButton variant="primary" title={label} key={label} disabled={busy} onPress={() => this.askRematch(first)} accessibilityLabel={label} style={[styles.button, { flex: 1, marginLeft: i ? 10 : 0 }]} />
                             ))}
                         </View>
                     </View> :
-                    <TouchableOpacity disabled={busy} onPress={() => this.askRematch()} style={[styles.button, busy && { opacity: 0.6 }]}
-                        accessibilityRole="button" accessibilityLabel={rematch.label}>
-                        <Text style={styles.buttonText}>{rematch.label}</Text>
-                    </TouchableOpacity>}
-                    <TouchableOpacity onPress={this.props.onLeave} style={[styles.button, styles.buttonPlain]}>
-                        <Text style={[styles.buttonText, { color: colors.accent }]}>{rematch.going ? "Leave Match" : "Leave Duel"}</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity onPress={() => this.setState({ resultDismissed: true })} style={[styles.button, styles.buttonPlain]}>
-                        <Text style={[styles.buttonText, { color: colors.accent }]}>View the Board</Text>
-                    </TouchableOpacity>
-                </View>
+                    <DuelButton variant="primary" title={rematch.label} disabled={busy} onPress={() => this.askRematch()} style={styles.button} />}
+                    <DuelButton variant="secondary" title={rematch.going ? "Leave Match" : "Leave Duel"} onPress={this.props.onLeave} style={styles.button} />
+                    <DuelButton variant="secondary" title="View the Board" onPress={() => this.setState({ resultDismissed: true })} style={styles.button} />
+                </DuelWindow>
             </View>
         )
     }
@@ -260,7 +248,7 @@ export default class DuelStatus extends Component {
 
 // coin depends on the window, so it is worked out each time it is drawn.
 const styles = {
-    get coin() { return { position: "absolute", left: 40, right: 40, top: Dimensions.get("window").height * 0.3, zIndex: 40, alignItems: "center", backgroundColor: "rgba(0,0,0,0.8)", borderRadius: 16, paddingVertical: 20 } },
+    get coin() { return { position: "absolute", left: 40, right: 40, top: Dimensions.get("window").height * 0.3, zIndex: 55, alignItems: "center", backgroundColor: "rgba(4, 8, 20, 0.92)", borderWidth: 1, borderColor: colors.accent, borderRadius: 4, paddingVertical: 20 } },
     ...StyleSheet.create({
     barHolder: { position: "absolute", left: 98, right: 98, zIndex: 15 },
     bar: { width: "100%" },
@@ -278,26 +266,24 @@ const styles = {
     waiting: { marginVertical: 19, textAlign: "center" },
     latest: { marginTop: 1, fontSize: 10, lineHeight: 12, color: palette.label, textAlign: "center" },
     dim: { flex: 1, backgroundColor: colors.overlay, justifyContent: "center", alignItems: "center" },
-    logBox: { width: "88%", maxHeight: "70%", backgroundColor: colors.white, borderRadius: radius.card, padding: 16 },
-    logTitle: { fontSize: 20, fontWeight: "800", marginBottom: 10 },
-    logLine: { fontSize: 14, paddingVertical: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
-    button: { marginTop: 12, backgroundColor: colors.accent, borderRadius: radius.control, minHeight: 48, justifyContent: "center", alignItems: "center" },
-    buttonPlain: { backgroundColor: colors.white, borderWidth: 1.5, borderColor: colors.accent },
-    buttonText: { color: colors.white, fontSize: 16, fontWeight: "800" },
+    logBox: { width: "88%", maxHeight: "70%", padding: 16 },
+    logTitle: { fontFamily: terminalText.phase.fontFamily, letterSpacing: 0.6, fontSize: 21, fontWeight: "800", marginBottom: 10, color: colors.text },
+    logLine: { fontSize: 14, paddingVertical: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, color: colors.text },
+    button: { marginTop: 12 },
     coinFace: { width: 90, height: 90, borderRadius: 45, backgroundColor: "#D4AF37", borderWidth: 4, borderColor: "#8C6D1F", justifyContent: "center", alignItems: "center" },
     coinFaceText: { fontSize: 44, fontWeight: "900", color: "#5B4410" },
-    coinTitle: { marginTop: 10, fontSize: 24, fontWeight: "800", color: colors.white, textShadowColor: colors.text, textShadowRadius: 6 },
-    coinText: { fontSize: 20, fontWeight: "700", color: colors.white, textShadowColor: colors.text, textShadowRadius: 6 },
-    coinNote: { marginTop: 4, fontSize: 13, color: colors.white, textShadowColor: colors.text, textShadowRadius: 6, textAlign: "center", paddingHorizontal: 30 },
+    coinTitle: { marginTop: 10, fontSize: 24, fontWeight: "800", color: colors.text },
+    coinText: { fontSize: 20, fontWeight: "700", color: colors.text },
+    coinNote: { marginTop: 4, fontSize: 13, color: colors.text, textAlign: "center", paddingHorizontal: 30 },
     // Above everything on the board (the LP badges are at 50, the picking banners at 70).
     resultDim: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, zIndex: 90, elevation: 90, backgroundColor: colors.overlay, justifyContent: "center", alignItems: "center" },
-    resultBox: { width: "80%", backgroundColor: colors.white, borderRadius: radius.card, padding: 20, alignItems: "stretch" },
-    resultTitle: { fontSize: 34, fontWeight: "900", textAlign: "center" },
-    resultReason: { marginTop: 8, fontSize: 16, textAlign: "center" },
+    resultBox: { width: "80%", padding: 20, alignItems: "stretch" },
+    resultTitle: { fontSize: 34, fontWeight: "900", textAlign: "center", color: colors.text },
+    resultReason: { marginTop: 8, fontSize: 16, textAlign: "center", color: colors.text },
     score: { marginTop: 14, paddingVertical: 10, borderRadius: radius.control, backgroundColor: colors.surfaceAlt, alignItems: "center" },
     scoreNumbers: { fontSize: 30, fontWeight: "900", color: colors.text },
     scoreNote: { fontSize: 13, color: colors.textMuted },
-    choose: { marginTop: 12, fontSize: 15, fontWeight: "700", textAlign: "center" },
+    choose: { marginTop: 12, fontSize: 15, fontWeight: "700", textAlign: "center", color: colors.text },
     resultTurns: { marginTop: 4, fontSize: 13, color: colors.textMuted, textAlign: "center" },
     })
 }

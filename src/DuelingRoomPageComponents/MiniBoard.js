@@ -1,6 +1,6 @@
 import React, { Component } from "react"
 import { View, Text, StyleSheet, Image } from "react-native"
-import { colors } from '../ui/theme';
+import { colors } from '../ui/duelTheme';
 
 const CARD_BACK = require("../../assets/default_card.png")
 
@@ -69,9 +69,9 @@ const styles = StyleSheet.create({
     sideTop: {},
     sideRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
     row: { flexDirection: "row" },
-    zone: { borderWidth: 1, borderColor: colors.border, borderRadius: 4, margin: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.white },
+    zone: { borderWidth: 1, borderColor: colors.border, borderRadius: 4, margin: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface },
     piles: { marginLeft: 4, gap: 2 },
-    badge: { position: "absolute", bottom: 1, right: 1, fontSize: 10, fontWeight: "800", color: colors.white, backgroundColor: colors.accent, borderRadius: 6, paddingHorizontal: 3, overflow: "hidden" },
+    badge: { position: "absolute", bottom: 1, right: 1, fontSize: 10, fontWeight: "800", color: colors.onAccent, backgroundColor: colors.accent, borderRadius: 6, paddingHorizontal: 3, overflow: "hidden" },
     info: { flexDirection: "row", alignItems: "baseline", gap: 8, paddingHorizontal: 2, paddingVertical: 2 },
     name: { fontSize: 14, fontWeight: "700", color: colors.text, flexShrink: 1 },
     lp: { fontSize: 14, fontWeight: "800", color: colors.accent },

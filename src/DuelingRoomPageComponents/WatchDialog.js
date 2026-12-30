@@ -1,7 +1,7 @@
 import React, { Component } from "react"
 import { View, Text, Modal, StyleSheet, ActivityIndicator, Dimensions } from "react-native"
-import { colors, radius } from '../ui/theme';
-import AppButton from '../ui/AppButton';
+import { colors } from '../ui/duelTheme';
+import { DuelButton, DuelWindow, terminalText } from '../ui/terminal';
 import { firestore } from '../../backend/client';
 import { snapshotBoard } from '../../server/shared/board-snapshot';
 import MiniBoard from './MiniBoard';
@@ -43,7 +43,7 @@ export default class WatchDialog extends Component {
         return (
             <Modal visible transparent animationType="fade" onRequestClose={onClose}>
                 <View style={styles.dim}>
-                    <View style={[styles.box, { width }]}>
+                    <DuelWindow style={[styles.box, { width }]}>
                         <Text style={styles.title} numberOfLines={1}>{host} vs. {opponent}</Text>
                         {loading ? <ActivityIndicator color={colors.accent} style={{ marginVertical: 40 }} /> : null}
                         {gone || (room && !room.opponent) ? <Text style={styles.message}>This duel has ended.</Text> : null}
@@ -60,8 +60,8 @@ export default class WatchDialog extends Component {
                                 <Text style={styles.note}>You see what's on the table: hands and face-down cards stay hidden.</Text>
                             </>
                         ) : null}
-                        <AppButton variant="text" title="Stop Watching" onPress={onClose} style={{ marginTop: 6 }} />
-                    </View>
+                        <DuelButton variant="text" title="Stop Watching" onPress={onClose} style={{ marginTop: 6 }} />
+                    </DuelWindow>
                 </View>
             </Modal>
         )
@@ -70,8 +70,8 @@ export default class WatchDialog extends Component {
 
 const styles = StyleSheet.create({
     dim: { flex: 1, backgroundColor: colors.overlay, justifyContent: "center", alignItems: "center" },
-    box: { backgroundColor: colors.white, borderRadius: radius.card, padding: 16 },
-    title: { fontSize: 20, fontWeight: "800", color: colors.text },
+    box: { padding: 16 },
+    title: { fontFamily: terminalText.phase.fontFamily, letterSpacing: 0.6, fontSize: 21, fontWeight: "800", color: colors.text },
     step: { fontSize: 13, color: colors.textMuted, marginTop: 2, marginBottom: 8 },
     message: { fontSize: 15, color: colors.text, marginVertical: 20 },
     lines: { minHeight: 70, justifyContent: "center", paddingVertical: 8, paddingHorizontal: 4 },

@@ -1,6 +1,7 @@
 import React, { Component } from "react"
 import { View, Text, Modal, TouchableOpacity, StyleSheet, TextInput, FlatList, ActivityIndicator } from "react-native"
-import { colors, radius } from '../ui/theme';
+import { colors, radius } from '../ui/duelTheme';
+import { DuelButton, DuelWindow, terminalText } from '../ui/terminal';
 
 // Declaring a card name (server/src/special-effects.js declareName): pick it from a list instead of
 // typing it.
@@ -38,13 +39,13 @@ export default class NamePickDialog extends Component {
         return (
             <Modal visible transparent animationType="fade" onRequestClose={onCancel}>
                 <View style={styles.dim}>
-                    <View style={styles.box}>
+                    <DuelWindow style={styles.box}>
                         <Text style={styles.title}>{title}</Text>
                         <Text style={styles.subtitle}>{question}</Text>
                         <TextInput value={text} onChangeText={this.typed} placeholder={search ? "Type part of a card name" : "Filter the list"}
-                            autoCorrect={false} autoCapitalize="none" clearButtonMode="while-editing" style={styles.input}
+                            placeholderTextColor={colors.textMuted} keyboardAppearance="dark" autoCorrect={false} autoCapitalize="none" clearButtonMode="while-editing" style={styles.input}
                             accessibilityLabel={search ? "Search card names" : "Filter card names"} />
-                        {searching ? <ActivityIndicator style={styles.spinner} /> : null}
+                        {searching ? <ActivityIndicator color={colors.accent} style={styles.spinner} /> : null}
                         <FlatList style={styles.list} data={rows} keyExtractor={r => r.name} keyboardShouldPersistTaps="handled"
                             ListEmptyComponent={<Text style={styles.empty}>{search ? (text.trim().length < 2 ? "Type at least 2 letters." : searching ? "" : "No card has that name.") : "No names match."}</Text>}
                             renderItem={({ item }) => {
@@ -58,14 +59,10 @@ export default class NamePickDialog extends Component {
                                 )
                             }} />
                         <View style={styles.buttons}>
-                            <TouchableOpacity onPress={onCancel} style={styles.small} accessibilityRole="button">
-                                <Text style={styles.smallText}>Cancel</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity onPress={() => chosen && onDone(chosen)} disabled={!chosen} style={[styles.go, !chosen && styles.off]} accessibilityRole="button">
-                                <Text style={styles.goText}>Declare</Text>
-                            </TouchableOpacity>
+                            <DuelButton variant="text" title="Cancel" onPress={onCancel} style={styles.small} />
+                            <DuelButton variant="primary" title="Declare" onPress={() => chosen && onDone(chosen)} disabled={!chosen} style={styles.go} />
                         </View>
-                    </View>
+                    </DuelWindow>
                 </View>
             </Modal>
         )
@@ -74,9 +71,9 @@ export default class NamePickDialog extends Component {
 
 const styles = StyleSheet.create({
     dim: { flex: 1, backgroundColor: colors.overlay, justifyContent: "center", alignItems: "center" },
-    box: { width: "92%", maxWidth: 420, height: "75%", backgroundColor: colors.white, borderRadius: radius.card, padding: 16 },
-    title: { fontSize: 22, fontWeight: "800", color: colors.text },
-    subtitle: { fontSize: 15, fontWeight: "700", marginTop: 2, marginBottom: 8 },
+    box: { width: "92%", maxWidth: 420, height: "75%", padding: 16 },
+    title: { fontFamily: terminalText.phase.fontFamily, letterSpacing: 0.6, fontSize: 21, fontWeight: "800", color: colors.text },
+    subtitle: { fontSize: 15, fontWeight: "700", marginTop: 2, marginBottom: 8, color: colors.text },
     input: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.control, paddingHorizontal: 12, minHeight: 44, fontSize: 16, color: colors.text },
     spinner: { marginTop: 8 },
     list: { flex: 1, marginTop: 8 },
@@ -87,8 +84,5 @@ const styles = StyleSheet.create({
     empty: { fontSize: 15, color: colors.text, marginTop: 12, textAlign: "center" },
     buttons: { flexDirection: "row", justifyContent: "flex-end", alignItems: "center", marginTop: 12 },
     small: { paddingHorizontal: 16, paddingVertical: 10, minHeight: 44, justifyContent: "center" },
-    smallText: { fontSize: 15, fontWeight: "800", color: colors.accent },
-    go: { backgroundColor: colors.accent, borderRadius: radius.control, paddingHorizontal: 18, minHeight: 44, justifyContent: "center", marginLeft: 8 },
-    off: { opacity: 0.4 },
-    goText: { color: colors.white, fontSize: 15, fontWeight: "800" },
+    go: { marginLeft: 8 },
 })

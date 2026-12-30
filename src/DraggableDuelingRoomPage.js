@@ -1,7 +1,7 @@
 import { sameCopy, uidOf, copyKey, isIt, hasIt } from "../server/shared/copies.js"
 import { detachFromChosen } from "../server/shared/xyz.js"
 import React, { Component } from "react"
-import { StyleSheet, View, Dimensions, AppState, Image, Text, Animated, ImageBackground, ActivityIndicator, Alert, FlatList as RNFlatList, ScrollView as RNScrollView, TouchableOpacity as RNTouchableOpacity } from 'react-native';
+import { StyleSheet, View, Dimensions, AppState, Image, Text, Animated, ImageBackground, ActivityIndicator, Alert, FlatList as RNFlatList, TouchableOpacity as RNTouchableOpacity } from 'react-native';
 import showActionSheet from './utils/showActionSheet';
 import { FadeScaleImage, DraggableCardInHand, DraggableCardInPopup, DraggableCardOnField, RequestAccessToOpponentGraveyardPopup } from "./ComplexComponents"
 import { connect } from 'react-redux';
@@ -65,8 +65,9 @@ import { materialBlock, handMaterials, attackProblems, attacksDirectly, phasePro
 import RestrictionTag from "./DuelingRoomPageComponents/RestrictionTag"
 import SideMenu from "./ComplexComponents/SideMenuWithButton"
 import CustomSideMenu from "./SideMenu"
+import CardDetail from "./DuelingRoomPageComponents/CardDetail"
 import { setDuelOnScreen } from "./utils/pushNotifications"
-import Dialog, { DialogContent, ScaleAnimation, SlideAnimation } from './components/Dialog';
+import Dialog, { DialogContent, SlideAnimation } from './components/Dialog';
 import DraggableOpponentBoard from "./DraggableOpponentBoard"
 import * as Haptics from 'expo-haptics';
 import CardFlip from './react-native-card-flip';
@@ -77,7 +78,7 @@ import { zoneFromMeasure, LIFT_GAP } from './utils/dropZone';
 import { Asset } from 'expo-asset';
 import { initialWindowMetrics } from 'react-native-safe-area-context';
 import { zoneStyle, windowSize, boardLayout, HAND_SPACE } from './utils/screenSize';
-import { palette, TerminalBackdrop, terminalText, ZoneFrame } from './ui/terminal';
+import { DuelButton, DuelWindow, palette, TerminalBackdrop, terminalText, ZoneFrame } from './ui/terminal';
 import { isExtraDeckCard } from './utils/extraDeck';
 const isTrapCard = (card) => !!(card && /Trap/.test(card.type || "") && !/Monster/.test(card.type || ""))
 // Beast King Barbaros: "You can Tribute 3 monsters to Tribute Summon (but not Set) this card."
@@ -90,8 +91,7 @@ import { tributesNeeded, canSkipTributes, asTributed, noTributeAtk, noTributeDef
 import { isRitualMonster, isRitualSpell, spellFits, findRitualSpell, ritualRequirement, ritualProblems, ritualPay, levelSum, requirementWords, ritualFromDeck } from './utils/ritual';
 import { positionProblems, nextPosition, changeName } from './utils/position';
 import { isSynchroMonster, isTuner, synchroRequirement, synchroMaterialProblem, synchroProblems, levelTotal, requirementText, synchroSets } from './utils/synchro';
-import { colors, radius } from './ui/theme';
-import AppButton from './ui/AppButton';
+import { colors, darkSheet } from './ui/duelTheme';
 // Room the phone's status bar and camera cutout take at the top. The card popups (graveyard,
 // banished zone, deck, extra deck) start below it so their drop bands aren't hidden.
 // The most cards a player can end their turn holding.
@@ -100,9 +100,6 @@ const HAND_LIMIT = 6
 const LP_GAP = 8, LP_WIDTH = 84
 const TOP_INSET = (initialWindowMetrics && initialWindowMetrics.insets.top) || 0
 // Height of the Xyz Material pictures under an examined card.
-const XYZ_MATERIAL_HEIGHT = () => Dimensions.get("window").height * 0.15
-const XYZ_MATERIAL_WIDTH = () => XYZ_MATERIAL_HEIGHT() * 0.686
-const XYZ_ROW_WIDTH = () => Dimensions.get("window").width * 0.86
 // The Deck, Extra Deck, graveyard and banished popups show their cards in a grid in the top half
 // of the screen, a page at a time: left to right, then down, then swipe sideways for the next
 // page. Sideways paging (not scrolling up and down) keeps a downward drag free for pulling a
@@ -198,9 +195,9 @@ class DraggableDuelingRoomPage extends Component {
             examinedCard: null,
             popupOverlayOpacity: 0.5,
             popupOpacity: 1,
-            popupBackgroundColor: "#FFF",
+            popupBackgroundColor: colors.surface,
             overlayBackgroundColor: "#000",
-            popupFontColor: "black",
+            popupFontColor: colors.text,
             inDreamState: false,
             examinePopupVisible: false,
             // An Xyz Summon in progress: { card, anchor, chosen: [zone indexes], requirement }
@@ -224,7 +221,7 @@ class DraggableDuelingRoomPage extends Component {
         this.popupBackgroundColor = new Animated.Value(0)
         this.waitingForOpponentViewOpacity = new Animated.Value(0.50)
         this.damageFlash = new Animated.Value(0)
-        this.popupBackgroundColorOpacity = "#FFF"
+        this.popupBackgroundColorOpacity = colors.surface
         this.popupOpacity = 1
     }
     async componentDidMount() {
@@ -356,7 +353,7 @@ class DraggableDuelingRoomPage extends Component {
                                     title: `${opponent === this.props.user.username ? host : opponent} would like to see your hand`,
                                     options: options,
                                     // cancelButtonIndex: 0,
-                                    tintColor: colors.accent
+                                    ...darkSheet
                                 },
                                 index => this.respondToOpponentRequest(options[index])
                             );
@@ -532,7 +529,7 @@ class DraggableDuelingRoomPage extends Component {
         }
         if (boosts.length === 1) return go(boosts[0])
         const options = ["Cancel", ...boosts.map(describeBoost)]
-        showActionSheet({ title: `Which effect of ${card.name}?`, options, cancelButtonIndex: 0, tintColor: colors.accent }, index => { if (index > 0) go(boosts[index - 1]) })
+        showActionSheet({ title: `Which effect of ${card.name}?`, options, cancelButtonIndex: 0, ...darkSheet }, index => { if (index > 0) go(boosts[index - 1]) })
     }
     finishBoostPick = (side, index) => {
         const { boostPick, thisBoard, thatBoard } = this.state
@@ -603,7 +600,7 @@ class DraggableDuelingRoomPage extends Component {
         if (effects.length === 1) go(effects[0])
         else {
             const options = ["Cancel", ...effects.map(e => e.steps.map(describeStep).join(", then "))]
-            showActionSheet({ title: `Which effect of ${card.name}?`, options, cancelButtonIndex: 0, tintColor: colors.accent }, i => { if (i > 0) go(effects[i - 1]) })
+            showActionSheet({ title: `Which effect of ${card.name}?`, options, cancelButtonIndex: 0, ...darkSheet }, i => { if (i > 0) go(effects[i - 1]) })
         }
         return true
     }
@@ -4557,6 +4554,7 @@ class DraggableDuelingRoomPage extends Component {
         return !!duel && (duel.locks || []).some(l => l && l.kind === "trapFromHand" && l.turn === duel.turn && l.by === this.props.user.username)
     }
     presentHandOptions = async (location, card) => {
+        await this.cardDetailGone()
         let options = {
             m1: ["Cancel", "Special Summon", "Normal Summon", "Set"],
             st: ["Cancel", "Activate", "Set"],
@@ -4568,7 +4566,7 @@ class DraggableDuelingRoomPage extends Component {
             // Ritual Monsters aren't Normal Summoned or Set: they're Ritual Summoned with a Ritual
             // Spell, or Special Summoned by another card's effect.
             const ritualOptions = ["Cancel", "Ritual Summon", "Special Summon"]
-            showActionSheet({ options: ritualOptions, cancelButtonIndex: 0, tintColor: colors.accent },
+            showActionSheet({ options: ritualOptions, cancelButtonIndex: 0, ...darkSheet },
                 index => index !== 0 && this.manageCardInHand(ritualOptions[index], location, card))
         } else if (location[0] === "extraDeck") {
 
@@ -4584,7 +4582,7 @@ class DraggableDuelingRoomPage extends Component {
                 {
                     options: options[location[0]],
                     cancelButtonIndex: 0,
-                    tintColor: colors.accent
+                    ...darkSheet
                 },
                 index => index !== 0 && this.manageCardInHand(options[location[0]][index], location, card)
             );
@@ -4693,7 +4691,7 @@ class DraggableDuelingRoomPage extends Component {
         }
         if (materials.length === 1) return detach(0)
         const options = ["Cancel", ...materials.map(m => m.name)]
-        showActionSheet({ title: "Detach which material?", options, cancelButtonIndex: 0, tintColor: colors.accent }, index => index !== 0 && detach(index - 1))
+        showActionSheet({ title: "Detach which material?", options, cancelButtonIndex: 0, ...darkSheet }, index => index !== 0 && detach(index - 1))
     }
     // A Gemini Summon is the turn's Normal Summon: the monster gets its effects until it leaves the field.
     geminiSummon = async (card, zoneLocation) => {
@@ -4932,7 +4930,7 @@ class DraggableDuelingRoomPage extends Component {
             ])
         }
         const options = ["Cancel", ...monsters.map(m => m.name)]
-        showActionSheet({ title: "Ritual Summon which monster?", options, cancelButtonIndex: 0, tintColor: colors.accent }, i => i !== 0 && start(monsters[i - 1]))
+        showActionSheet({ title: "Ritual Summon which monster?", options, cancelButtonIndex: 0, ...darkSheet }, i => i !== 0 && start(monsters[i - 1]))
     }
     // index is the Monster Zone it was dropped on (null to pick one when it's summoned); spell is
     // the Ritual Spell used, when it's already known.
@@ -5227,16 +5225,16 @@ class DraggableDuelingRoomPage extends Component {
                         </RNTouchableOpacity>
                     )
                 })}
-                <View style={{ position: "absolute", zIndex: 70, top: TOP_INSET + 8, left: 64, right: 8, padding: 12, borderRadius: radius.card, backgroundColor: colors.toast }}>
-                    <Text style={{ color: "#FFF", fontSize: 16, fontWeight: "bold" }}>{`Synchro Summon ${card.name}`}</Text>
-                    <Text style={{ color: "#DDD", fontSize: 14, marginTop: 4 }}>{`Needs ${requirementText(requirement)}, Levels adding up to ${level}. Tap your monsters to choose them.`}</Text>
-                    <Text style={{ color: fits ? "#9BE7A7" : "#FFF", fontSize: 14, fontWeight: "bold", marginTop: 6 }}>{`Chosen: ${tuners} Tuner${tuners === 1 ? "" : "s"} + ${materials.length - tuners} non-Tuner${materials.length - tuners === 1 ? "" : "s"} · Levels ${total} of ${level}`}</Text>
+                <DuelWindow style={{ position: "absolute", zIndex: 70, top: TOP_INSET + 8, left: 64, right: 8, padding: 12 }}>
+                    <Text style={{ color: colors.text, fontSize: 16, fontWeight: "bold" }}>{`Synchro Summon ${card.name}`}</Text>
+                    <Text style={{ color: colors.textMuted, fontSize: 14, marginTop: 4 }}>{`Needs ${requirementText(requirement)}, Levels adding up to ${level}. Tap your monsters to choose them.`}</Text>
+                    <Text style={{ color: fits ? colors.accent : colors.text, fontSize: 14, fontWeight: "bold", marginTop: 6 }}>{`Chosen: ${tuners} Tuner${tuners === 1 ? "" : "s"} + ${materials.length - tuners} non-Tuner${materials.length - tuners === 1 ? "" : "s"} · Levels ${total} of ${level}`}</Text>
                     <View style={{ flexDirection: "row", justifyContent: "flex-end", marginTop: 10 }}>
-                        <AppButton size="small" variant="text" title="Cancel" textStyle={{ color: colors.white }} onPress={this.cancelSynchroSummon} style={{ marginRight: 8 }} />
-                        {this.synchroHandOptions().length > 0 && <AppButton size="small" variant="text" title="From Hand" textStyle={{ color: colors.white }} onPress={this.chooseSynchroHand} style={{ marginRight: 8 }} />}
-                        <AppButton size="small" title="Synchro Summon" onPress={this.confirmSynchroSummon} />
+                        <DuelButton size="small" variant="text" title="Cancel" onPress={this.cancelSynchroSummon} />
+                        {this.synchroHandOptions().length > 0 && <DuelButton size="small" variant="text" title="From Hand" onPress={this.chooseSynchroHand} />}
+                        <DuelButton size="small" title="Synchro Summon" onPress={this.confirmSynchroSummon} />
                     </View>
-                </View>
+                </DuelWindow>
             </React.Fragment>
         )
     }
@@ -5261,14 +5259,14 @@ class DraggableDuelingRoomPage extends Component {
                         </RNTouchableOpacity>
                     )
                 })}
-                <View style={{ position: "absolute", zIndex: 70, top: TOP_INSET + 8, left: 64, right: 8, padding: 12, borderRadius: radius.card, backgroundColor: colors.toast }}>
-                    <Text style={{ color: "#FFF", fontSize: 16, fontWeight: "bold" }}>{`Tribute ${what} ${card.name}`}</Text>
-                    <Text style={{ color: "#DDD", fontSize: 14, marginTop: 4 }}>{`Needs ${needed} Tribute${needed === 1 ? "" : "s"}.${skip} Tap your monsters to choose them: ${chosen.length} chosen.${tributeSummon.theirs != null ? ` Soul Exchange: ${this.state[this.state.thatBoard].m1[tributeSummon.theirs].name} is Tributed too.` : ""}`}</Text>
+                <DuelWindow style={{ position: "absolute", zIndex: 70, top: TOP_INSET + 8, left: 64, right: 8, padding: 12 }}>
+                    <Text style={{ color: colors.text, fontSize: 16, fontWeight: "bold" }}>{`Tribute ${what} ${card.name}`}</Text>
+                    <Text style={{ color: colors.textMuted, fontSize: 14, marginTop: 4 }}>{`Needs ${needed} Tribute${needed === 1 ? "" : "s"}.${skip} Tap your monsters to choose them: ${chosen.length} chosen.${tributeSummon.theirs != null ? ` Soul Exchange: ${this.state[this.state.thatBoard].m1[tributeSummon.theirs].name} is Tributed too.` : ""}`}</Text>
                     <View style={{ flexDirection: "row", justifyContent: "flex-end", marginTop: 10 }}>
-                        <AppButton size="small" variant="text" title="Cancel" textStyle={{ color: colors.white }} onPress={this.cancelTributeSummon} style={{ marginRight: 8 }} />
-                        <AppButton size="small" title={`Tribute ${what}`} onPress={this.confirmTributeSummon} />
+                        <DuelButton size="small" variant="text" title="Cancel" onPress={this.cancelTributeSummon} />
+                        <DuelButton size="small" title={`Tribute ${what}`} onPress={this.confirmTributeSummon} />
                     </View>
-                </View>
+                </DuelWindow>
             </React.Fragment>
         )
     }
@@ -5294,19 +5292,16 @@ class DraggableDuelingRoomPage extends Component {
                         </RNTouchableOpacity>
                     )
                 })}
-                <View style={{ position: "absolute", zIndex: 70, top: TOP_INSET + 8, left: 64, right: 8, padding: 12, borderRadius: radius.card, backgroundColor: colors.toast }}>
-                    <Text style={{ color: "#FFF", fontSize: 16, fontWeight: "bold" }}>{`Xyz Summon ${card.name}`}</Text>
-                    <Text style={{ color: "#DDD", fontSize: 14, marginTop: 4 }}>{`Needs ${what}. Tap your monsters to choose them: ${chosen.length} chosen.`}</Text>
+                <DuelWindow style={{ position: "absolute", zIndex: 70, top: TOP_INSET + 8, left: 64, right: 8, padding: 12 }}>
+                    <Text style={{ color: colors.text, fontSize: 16, fontWeight: "bold" }}>{`Xyz Summon ${card.name}`}</Text>
+                    <Text style={{ color: colors.textMuted, fontSize: 14, marginTop: 4 }}>{`Needs ${what}. Tap your monsters to choose them: ${chosen.length} chosen.`}</Text>
                     <View style={{ flexDirection: "row", justifyContent: "flex-end", marginTop: 10 }}>
-                        <AppButton size="small" variant="text" title="Cancel" textStyle={{ color: colors.white }} onPress={this.cancelXyzSummon} style={{ marginRight: 8 }} />
-                        <AppButton size="small" title="Xyz Summon" onPress={this.confirmXyzSummon} />
+                        <DuelButton size="small" variant="text" title="Cancel" onPress={this.cancelXyzSummon} />
+                        <DuelButton size="small" title="Xyz Summon" onPress={this.confirmXyzSummon} />
                     </View>
-                </View>
+                </DuelWindow>
             </React.Fragment>
         )
-    }
-    toggleExaminePopup = () => {
-        this.setState({ examinePopupVisible: !this.state.examinePopupVisible })
     }
     // What the examined card's text restricts (shared/restrictions.js); nothing for a card that's
     // face-down and not yours.
@@ -5319,16 +5314,59 @@ class DraggableDuelingRoomPage extends Component {
         const context = { own: this.state[mine ? thisBoard : thatBoard], other: this.state[mine ? thatBoard : thisBoard] }
         return describeRestrictions(card, this.state.duel && this.state.duel.turn, context)
     }
+    // The card window (CardDetail), with what you can do with the card. It closes before the choice
+    // runs, so the questions an effect asks don't open underneath it.
+    openCardDetail = (actions) => this.setState({ examinePopupVisible: true, examineActions: actions })
+    closeCardDetail = () => this.setState({ examinePopupVisible: false })
+    runCardAction = async (action) => {
+        this.closeCardDetail()
+        await this.cardDetailGone()
+        action.run()
+    }
+    // Holding a card opens its window; if that finger then moves, it's a drag, so the window goes.
+    closeCardForDrag = () => {
+        if (this.state.examinePopupVisible) this.closeCardDetail()
+    }
+    // iOS drops a menu or window opened while another is still closing: wait for that first.
+    cardDetailGone = () => new Promise(done => {
+        const check = () => {
+            const left = this.state.examinePopupVisible ? 50 : (this.dialogClosedAt || 0) + 400 - Date.now()
+            if (left > 0) setTimeout(check, left)
+            else done()
+        }
+        // The state has settled by the next tick.
+        setTimeout(check, 0)
+    })
+    // Where the card being looked at is, and its ATK and DEF now if it's a monster on the field.
+    examinedPlace = () => {
+        const card = this.state.examinedCard
+        const { thisBoard, thatBoard } = this.state
+        const same = (c) => c && (c === card || (c.uid && c.uid === card.uid))
+        for (const [key, whose] of [[thisBoard, "Your"], [thatBoard, `${(this.state.opponentData && this.state.opponentData.username) || "Opponent"}'s`]]) {
+            const board = this.state[key]
+            if (!card || !board) continue
+            const at = (board.m1 || []).findIndex(c => same(c) && c.exists)
+            if (at > 0) return { place: `${whose} Monster Zone ${at}`, stats: card.set ? null : this.statsAt(key, at) }
+            const st = (board.st || []).findIndex(c => same(c) && c.exists)
+            if (st > 0) return { place: st === 6 ? `${whose} Field Zone` : `${whose} Spell & Trap Zone ${st}`, stats: null }
+            for (const [pile, name] of [["hand", "hand"], ["graveyard", "graveyard"], ["banishedZone", "banished cards"]]) {
+                if ((Array.isArray(board[pile]) ? board[pile] : []).some(same)) return { place: `${whose} ${name}`, stats: null }
+            }
+        }
+        const piles = { MainDeckView: "Your Deck", ExtraDeckView: "Your Extra Deck" }
+        return { place: piles[this.state.examinedPopup] || null, stats: null }
+    }
     // popup: the pile popup the card was tapped in ("MainDeckView" for the Deck), if any.
     examineCard = (examinedCard, zoneLocation = null, popup = null) => {
         console.log("what we have to work with ...", zoneLocation)
-        this.setState({ examinedCard })
+        this.setState({ examinedCard, examinedPopup: popup })
         console.log("card to be examined", examinedCard)
         //beans beans
         //determine if card's desc property contains the word "Counter" or "counter"
         //if so, present actionSheet asking whether they'd like to examine the card or add counter or remove counter
 
-        const canHoldCounters = examinedCard["desc"].includes("Counter") || examinedCard["desc"].includes("counter")
+        // Only a card in a zone can hold counters, not one in a pile or the hand.
+        const canHoldCounters = !!zoneLocation && /counter/i.test(examinedCard["desc"])
         const isOwnedByRequester = examinedCard['user'] === this.props.user.username
         if (!examinedCard["counters"]) examinedCard["counters"] = 0
         const hasZeroCounters = canHoldCounters && examinedCard["counters"] === 0
@@ -5343,10 +5381,7 @@ class DraggableDuelingRoomPage extends Component {
         // Fusion Gate: "The turn player can ...", with either player's.
         const shared = !isOwnedByRequester && isOnField && !examinedCard.set && !examinedCard.negated && examinedCard.name === "Fusion Gate" && this.state.duel && this.state.duel.turnPlayer === this.props.user.username
         if (shared) {
-            showActionSheet({ options: ["Cancel", "Use Effect", "Examine"], cancelButtonIndex: 0, tintColor: colors.accent }, i => {
-                if (i === 1) this.runEffect(examinedCard, parseActions(examinedCard).effects[0], null)
-                if (i === 2) this.setState({ examinePopupVisible: true })
-            })
+            this.openCardDetail([{ label: "Use Effect", run: () => this.runEffect(examinedCard, parseActions(examinedCard).effects[0], null) }])
             return
         }
         const canUseEffect = isOwnedByRequester && !!where && !(isOnField && examinedCard.set)
@@ -5357,7 +5392,7 @@ class DraggableDuelingRoomPage extends Component {
             ? [where.zone === "graveyard" ? "Banish" : "Send to Graveyard", isExtraDeckCard(examinedCard) ? "Return to Extra Deck" : "Add to Hand", ...(isExtraDeckCard(examinedCard) ? [] : ["Shuffle into Deck"])]
             : []
         if ((canHoldCounters || canDetach || canUseEffect || pileMoves.length) && isOwnedByRequester && (isOnField || canUseEffect || pileMoves.length)) {
-            let options = ["Cancel"]
+            const options = []
             if (canUseEffect) options.push("Use Effect")
             options.push(...pileMoves)
             if (canDetach) options.push("Detach Material")
@@ -5365,60 +5400,49 @@ class DraggableDuelingRoomPage extends Component {
             if (isOnField && zoneLocation && zoneLocation[0] === "m1" && !examinedCard.set && isGemini(examinedCard) && !examinedCard.geminiActive) options.push("Gemini Summon")
             if (canHoldCounters) options.push("Add Counter")
             if (canHoldCounters && !hasZeroCounters) options.push("Remove Counter")
-            options.push("Examine")
-            showActionSheet(
-                {
-                    options: options,
-                    cancelButtonIndex: 0,
-                    tintColor: colors.accent
-                },
-                async (index) => {
-                    if (index !== 0) {
-                        if (pileMoves.includes(options[index])) {
-                            this.movePileCard(examinedCard, where, options[index])
-                        } else if (options[index] === "Use Effect") {
-                            this.useCardEffect(examinedCard, zoneLocation)
-                        } else if (options[index] === "Gemini Summon") {
-                            this.geminiSummon(examinedCard, zoneLocation)
-                        } else if (options[index] === "Detach Material") {
-                            this.detachXyzMaterial(zoneLocation, examinedCard)
-                        } else if (options[index] === "Add Counter") {
-                            let [cardZone, cardZoneIndex] = zoneLocation
-                            let board = this.state.thisBoard
-                            let boardCopy = { ...this.state[board] }
-                            let linkZoneCopy = [...this.state.linkZones]
-                            examinedCard.counters++
-                            if (cardZone === "linkZone") {
-                                linkZoneCopy[cardZoneIndex] = examinedCard
-                                await alterLinkZone({ location: ["linkZones"], updates: linkZoneCopy, hostUsername: this.state.hostedBy })
-                            } else {
-                                boardCopy[cardZone][cardZoneIndex] = examinedCard
-                                await alterBoard({ location: [board, cardZone], zone: boardCopy[cardZone], hostUsername: this.state.hostedBy })
-                            }
-                            //beans beans beans
-                            console.log("we wanna add a counter")
-                        } else if (options[index] === "Remove Counter") {
-                            let [cardZone, cardZoneIndex] = zoneLocation
-                            let board = this.state.thisBoard
-                            let boardCopy = { ...this.state[board] }
-                            let linkZoneCopy = [...this.state.linkZones]
-                            examinedCard.counters--
-                            if (cardZone === "linkZone") {
-                                linkZoneCopy[cardZoneIndex] = examinedCard
-                                await alterLinkZone({ location: ["linkZones"], updates: linkZoneCopy, hostUsername: this.state.hostedBy })
-                            } else {
-                                boardCopy[cardZone][cardZoneIndex] = examinedCard
-                                await alterBoard({ location: [board, cardZone], zone: boardCopy[cardZone], hostUsername: this.state.hostedBy })
-                            }
-                            console.log("we wanna remove a counter")
-                        } else if (options[index] === "Examine") {
-                            this.setState({ examinePopupVisible: true })
-                        }
+            const act = async (option) => {
+                if (pileMoves.includes(option)) {
+                    this.movePileCard(examinedCard, where, option)
+                } else if (option === "Use Effect") {
+                    this.useCardEffect(examinedCard, zoneLocation)
+                } else if (option === "Gemini Summon") {
+                    this.geminiSummon(examinedCard, zoneLocation)
+                } else if (option === "Detach Material") {
+                    this.detachXyzMaterial(zoneLocation, examinedCard)
+                } else if (option === "Add Counter") {
+                    let [cardZone, cardZoneIndex] = zoneLocation
+                    let board = this.state.thisBoard
+                    let boardCopy = { ...this.state[board] }
+                    let linkZoneCopy = [...this.state.linkZones]
+                    examinedCard.counters++
+                    if (cardZone === "linkZone") {
+                        linkZoneCopy[cardZoneIndex] = examinedCard
+                        await alterLinkZone({ location: ["linkZones"], updates: linkZoneCopy, hostUsername: this.state.hostedBy })
+                    } else {
+                        boardCopy[cardZone][cardZoneIndex] = examinedCard
+                        await alterBoard({ location: [board, cardZone], zone: boardCopy[cardZone], hostUsername: this.state.hostedBy })
                     }
+                    //beans beans beans
+                    console.log("we wanna add a counter")
+                } else if (option === "Remove Counter") {
+                    let [cardZone, cardZoneIndex] = zoneLocation
+                    let board = this.state.thisBoard
+                    let boardCopy = { ...this.state[board] }
+                    let linkZoneCopy = [...this.state.linkZones]
+                    examinedCard.counters--
+                    if (cardZone === "linkZone") {
+                        linkZoneCopy[cardZoneIndex] = examinedCard
+                        await alterLinkZone({ location: ["linkZones"], updates: linkZoneCopy, hostUsername: this.state.hostedBy })
+                    } else {
+                        boardCopy[cardZone][cardZoneIndex] = examinedCard
+                        await alterBoard({ location: [board, cardZone], zone: boardCopy[cardZone], hostUsername: this.state.hostedBy })
+                    }
+                    console.log("we wanna remove a counter")
                 }
-            );
+            }
+            this.openCardDetail(options.map(label => ({ label, run: () => act(label) })))
         } else {
-            this.setState({ examinePopupVisible: true })
+            this.openCardDetail([])
         }
 
     }
@@ -5429,7 +5453,7 @@ class DraggableDuelingRoomPage extends Component {
                 {
                     options: options,
                     cancelButtonIndex: 0,
-                    tintColor: colors.accent
+                    ...darkSheet
                 },
                 index => index !== 0 && this.manageCardInDeck(options[index])
             );
@@ -5628,7 +5652,7 @@ class DraggableDuelingRoomPage extends Component {
         if (!this.dreaming) return
         this.dreaming = false
         this.fadePopupTo(0)
-        this.setState({ inDreamState: false, popupOverlayOpacity: 0.5, popupBackgroundColor: "#FFF", overlayBackgroundColor: "black", popupFontColor: "black" })
+        this.setState({ inDreamState: false, popupOverlayOpacity: 0.5, popupBackgroundColor: colors.surface, overlayBackgroundColor: "black", popupFontColor: colors.text })
     }
     // Dragging a card from a popup down toward the field turns the popup see-through
     // (the "dream state"). Dropping it there closes the popup, but nothing turned that mode
@@ -5639,7 +5663,7 @@ class DraggableDuelingRoomPage extends Component {
         this.dreaming = false
         this.popupBackgroundColor.stopAnimation()
         this.popupBackgroundColor.setValue(0)
-        this.setState({ inDreamState: false, popupOverlayOpacity: 0.5, popupBackgroundColor: "#FFF", overlayBackgroundColor: "black", popupFontColor: "black" })
+        this.setState({ inDreamState: false, popupOverlayOpacity: 0.5, popupBackgroundColor: colors.surface, overlayBackgroundColor: "black", popupFontColor: colors.text })
     }
     fadePopupTo = (toValue) => {
         Animated.timing(this.popupBackgroundColor, { toValue, duration: 1000, useNativeDriver: false }).start()
@@ -5834,7 +5858,7 @@ class DraggableDuelingRoomPage extends Component {
     render() {
         this.popupBackgroundColorOpacity = this.popupBackgroundColor.interpolate({
             inputRange: [0, 150],
-            outputRange: this.state.inDreamState ? ['#FFF', 'transparent'] : ['#FFF', '#FFF']
+            outputRange: this.state.inDreamState ? ['rgba(11, 17, 30, 1)', 'rgba(11, 17, 30, 0)'] : ['rgba(11, 17, 30, 1)', 'rgba(11, 17, 30, 1)']
         })
         this.popupOpacity = this.popupBackgroundColor.interpolate({
             inputRange: [0, 150],
@@ -5844,7 +5868,7 @@ class DraggableDuelingRoomPage extends Component {
         const { hand: thisHand, graveyard: thisGraveyard, banishedZone: thisBanishedZone } = boardsRetrieved && this.state[thisBoard]
         const { hand: thatHand, graveyard: thatGraveyard, banishedZone: thatBanishedZone } = boardsRetrieved && this.state[thatBoard]
         const thatHandLength = boardsRetrieved && Array(thatHand.length).fill("")
-        const draggableCardOnFieldProps = { canDeclareAttack: this.canDeclareAttack, isOverOpponent: this.isOverOpponent, onAttackHover: this.setAttackHover, declareAttack: this.declareAttack, storedCards: this.props.storedCards, manageCardOnField: this.manageCardOnField, raiseSelectedZone: this.raiseSelectedZone, lowerSelectedZone: this.lowerSelectedZone, clearZoneBackgrounds: this.clearZoneBackgrounds, highlightClosestZone: this.highlightClosestZone, coords: coords, toggleHandZone: this.toggleHandZone, examineCard: this.examineCard, dismissExaminePopup: () => this.setState({ examinePopupVisible: false }), flipCardPosition: this.flipCardPosition }
+        const draggableCardOnFieldProps = { onDragStart: this.closeCardForDrag, canDeclareAttack: this.canDeclareAttack, isOverOpponent: this.isOverOpponent, onAttackHover: this.setAttackHover, declareAttack: this.declareAttack, storedCards: this.props.storedCards, manageCardOnField: this.manageCardOnField, raiseSelectedZone: this.raiseSelectedZone, lowerSelectedZone: this.lowerSelectedZone, clearZoneBackgrounds: this.clearZoneBackgrounds, highlightClosestZone: this.highlightClosestZone, coords: coords, toggleHandZone: this.toggleHandZone, examineCard: this.examineCard, dismissExaminePopup: () => this.setState({ examinePopupVisible: false }), flipCardPosition: this.flipCardPosition }
         const HALFWIDTH = Dimensions.get("window").width / 2
         const myBoard = boardsRetrieved ? this.state[thisBoard] : null
         const front = this.frontWindow()
@@ -5852,10 +5876,10 @@ class DraggableDuelingRoomPage extends Component {
 
         return (
             <SideMenu openMenuOffset={HALFWIDTH} menu={<CustomSideMenu screen={"DuelingRoomPage"} navigation={this.props.navigation} leaveDuel={this.leaveDuel} pauseDuel={this.duelGoing() ? this.pauseDuel : null} />}>
-                <View style={{ flex: 1, backgroundColor: "#FFF" }} ref={v => { this.rootView = v }} onLayout={this.measureRoot} collapsable={false}>
+                <View style={{ flex: 1, backgroundColor: palette.base }} ref={v => { this.rootView = v }} onLayout={this.measureRoot} collapsable={false}>
                     <Animated.View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, zIndex: 45, backgroundColor: "#FF0000", opacity: this.damageFlash }} />
-                    {this.state.notice ? <View pointerEvents="none" accessibilityLiveRegion="polite" style={{ position: "absolute", top: "27%", alignSelf: "center", zIndex: 50, paddingVertical: 10, paddingHorizontal: 18, borderRadius: 20, backgroundColor: "rgba(0,0,0,0.8)" }}>
-                        <Text style={{ color: "#FFF", fontSize: 16, fontWeight: "700", textAlign: "center" }}>{this.state.notice}</Text>
+                    {this.state.notice ? <View pointerEvents="none" accessibilityLiveRegion="polite" style={{ position: "absolute", top: "27%", alignSelf: "center", zIndex: 50, paddingVertical: 10, paddingHorizontal: 18, borderRadius: 4, borderWidth: 1, borderColor: colors.accent, backgroundColor: "rgba(4, 8, 20, 0.92)" }}>
+                        <Text style={{ color: colors.text, fontSize: 16, fontWeight: "700", textAlign: "center" }}>{this.state.notice}</Text>
                     </View> : null}
                     {this.state.attackHover && <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, height: Dimensions.get("window").height * 12 / 32, zIndex: 44, backgroundColor: "rgba(255,180,0,0.16)", borderWidth: 1.5, borderColor: palette.amber, justifyContent: "center", alignItems: "center" }}>
                         <Text style={{ color: "#FFF", fontSize: 26, fontWeight: "900", textShadowColor: "#000", textShadowRadius: 6 }}>Drop to attack</Text>
@@ -5969,21 +5993,16 @@ class DraggableDuelingRoomPage extends Component {
                         onApply={this.applyLifePoints}
                         onClose={() => this.setState({ lifePointsCalculator: null })} />}
                     {this.state.opponent ? <DuelStatus duel={this.state.duel} me={this.props.user.username} busy={this.state.advancingPhase || !!(this.state.duel && this.state.duel.pendingAttack)} onNextPhase={this.nextPhase} onShowQuestion={this.promptStuck() ? () => this.reshowPrompt && this.reshowPrompt() : null} onShowResponse={this.responseForMe() && !this.state.promptsQueued ? this.reopenResponse : null} onReplay={() => this.setState({ replayVisible: true })} onSurrender={this.surrender} onLeave={this.leaveDuel} match={this.state.match} hosting={this.state.host === this.props.user.username} rematch={this.state.rematch || []} onRematch={this.requestRematch} alwaysAsk={!!this.state.alwaysAsk} onAlwaysAsk={this.setAlwaysAsk} rival={this.state.host === this.props.user.username ? this.state.opponent : this.state.host} /> : null}
-                    <Animated.View ref={v => this.waitingForOpponentView = v} style={{ backgroundColor: 'black', opacity: this.waitingForOpponentViewOpacity, position: 'absolute', left: 0, top: 0, right: 0, height: Dimensions.get("window").height * 12 / 32, zIndex: 20, justifyContent: "center", alignItems: "center" }}>
-                        {!this.state.inviteDeclined && <ActivityIndicator color={"#FFF"} size={"large"} />}
+                    <Animated.View ref={v => this.waitingForOpponentView = v} style={{ backgroundColor: palette.baseDeep, opacity: this.waitingForOpponentViewOpacity, position: 'absolute', left: 0, top: 0, right: 0, height: Dimensions.get("window").height * 12 / 32, zIndex: 20, justifyContent: "center", alignItems: "center" }}>
+                        {!this.state.inviteDeclined && <ActivityIndicator color={colors.accent} size={"large"} />}
                         {this.state.host === this.props.user.username && this.state.invited && !this.state.opponent ? (
                             this.state.inviteDeclined ?
-                                <Text style={{ color: "#FFF", fontSize: 22, textAlign: "center", paddingHorizontal: 20 }}>{this.state.invited} declined your invite</Text> :
-                                <Text style={{ color: "#FFF", fontSize: 22, textAlign: "center", paddingHorizontal: 20 }}>Waiting for {this.state.invited} to join...</Text>
-                        ) : <Text style={{ color: "#FFF", fontSize: 30 }}>Waiting for opponent...</Text>}
+                                <Text style={{ color: colors.text, fontSize: 22, textAlign: "center", paddingHorizontal: 20 }}>{this.state.invited} declined your invite</Text> :
+                                <Text style={{ color: colors.text, fontSize: 22, textAlign: "center", paddingHorizontal: 20 }}>Waiting for {this.state.invited} to join...</Text>
+                        ) : <Text style={{ color: colors.text, fontSize: 30 }}>Waiting for opponent...</Text>}
                         {this.state.host === this.props.user.username && !this.state.opponent && (
-                            <RNTouchableOpacity
-                                onPress={this.inviteBot}
-                                disabled={this.state.invitingBot || this.state.botInvited}
-                                style={{ marginTop: 20, minHeight: 48, paddingHorizontal: 24, borderRadius: radius.control, backgroundColor: colors.accent, flexDirection: "row", alignItems: "center", opacity: this.state.invitingBot || this.state.botInvited ? 0.6 : 1 }}>
-                                {this.state.invitingBot && <ActivityIndicator color={"#FFF"} style={{ marginRight: 10 }} />}
-                                <Text style={{ color: "#FFF", fontSize: 16, fontWeight: "800" }}>{this.state.botInvited ? "Bot is joining..." : this.state.invitingBot ? "Starting bot..." : "Play against the bot"}</Text>
-                            </RNTouchableOpacity>
+                            <DuelButton onPress={this.inviteBot} loading={this.state.invitingBot} disabled={this.state.botInvited} style={{ marginTop: 20 }}
+                                title={this.state.botInvited ? "Bot is joining..." : "Play against the bot"} accessibilityLabel={this.state.invitingBot ? "Starting bot..." : undefined} />
                         )}
                     </Animated.View>
                     <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, top: 0, zIndex: -3 }}>
@@ -6083,7 +6102,7 @@ class DraggableDuelingRoomPage extends Component {
                             data={thisHand}
                             ref={list => { this["hand"] = list; }}
                             scrollEnabled={!dragBegin}
-                            renderItem={({ item }) => <DraggableCardInHand storedCards={this.props.storedCards} item={item} toggleHandZone={this.toggleHandZone} beginCardDrag={this.beginCardDrag} moveDraggedCard={this.moveDraggedCard} endCardDrag={this.endCardDrag} coords={this.state.coords} dragBegin={dragBegin} presentHandOptions={this.presentHandOptions} examineCard={this.examineCard} dismissExaminePopup={() => this.setState({ examinePopupVisible: false })} highlightClosestZone={this.highlightClosestZone} clearZoneBackgrounds={this.clearZoneBackgrounds} />}
+                            renderItem={({ item }) => <DraggableCardInHand onDragStart={this.closeCardForDrag} storedCards={this.props.storedCards} item={item} toggleHandZone={this.toggleHandZone} beginCardDrag={this.beginCardDrag} moveDraggedCard={this.moveDraggedCard} endCardDrag={this.endCardDrag} coords={this.state.coords} dragBegin={dragBegin} presentHandOptions={this.presentHandOptions} examineCard={this.examineCard} dismissExaminePopup={() => this.setState({ examinePopupVisible: false })} highlightClosestZone={this.highlightClosestZone} clearZoneBackgrounds={this.clearZoneBackgrounds} />}
                             keyExtractor={(item, index) => index.toString()}
                             horizontal={true}
                             style={{ position: "absolute", bottom: 0, left: 0, right: 0, height: this.state.handZoneHeight, zIndex: 2 }}
@@ -6113,67 +6132,30 @@ class DraggableDuelingRoomPage extends Component {
                             <View style={{ position: "absolute", left: 0, right: 0, top: 0, zIndex: 32, backgroundColor: "transparent", height: Dimensions.get("window").height, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center" }} >
                                 {this.renderPileGrid([token, ...extraDeck], "ExtraDeckView", ({ item, size }) => <DraggableCardInPopup size={size} storedCards={this.props.storedCards} location={"ExtraDeckView"} inDreamState={this.state.inDreamState} toggleExtraDeckPopup={this.toggleExtraDeckPopup} dispelInfiniteTsukuyomi={this.dispelInfiniteTsukuyomi} createInfiniteTsukuyomi={this.createInfiniteTsukuyomi} manageCardInPopup={this.manageCardInPopup} clearPopupZoneBackgrounds={this.clearPopupZoneBackgrounds} popupZoneCoords={this.state.popupZoneCoords} item={item} toggleHandZone={this.toggleHandZone} coords={this.state.coords} dragBegin={dragBegin} presentHandOptions={this.presentHandOptions} examineCard={this.examineCard} dismissExaminePopup={() => this.setState({ examinePopupVisible: false })} highlightClosestZone={this.highlightClosestZone} clearZoneBackgrounds={this.clearZoneBackgrounds} />)}
                             </View>
-                            <Animated.View style={{ height: Dimensions.get("window").height * 0.50 + TOP_INSET, paddingTop: TOP_INSET, width: Dimensions.get("window").width, flexDirection: "column", justifyContent: "center", alignItems: "center", backgroundColor: this.popupBackgroundColorOpacity, borderBottomRightRadius: 20, borderBottomLeftRadius: 20, opacity: this.popupOpacity, borderColor: "black", borderWidth: 2 }}>
+                            <Animated.View style={{ height: Dimensions.get("window").height * 0.50 + TOP_INSET, paddingTop: TOP_INSET, width: Dimensions.get("window").width, flexDirection: "column", justifyContent: "center", alignItems: "center", backgroundColor: this.popupBackgroundColorOpacity, borderColor: this.state.inDreamState ? "transparent" : palette.cyan, borderBottomWidth: 1, opacity: this.popupOpacity }}>
                                 <View style={{ height: Dimensions.get("window").height * 0.50, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center", borderColor: "transparent", borderWidth: 1, borderBottomRightRadius: 20, borderBottomLeftRadius: 20 }}>
                                 </View>
                             </Animated.View>
                         </DialogContent>
                     </Dialog>
                     <Dialog
-                        containerStyle={{ backgroundColor: "transparent" }}
-                        dialogStyle={{ backgroundColor: 'rgba(52, 52, 52, alpha)' }}
+                        containerStyle={{ justifyContent: "flex-end" }}
+                        dialogStyle={{ backgroundColor: "transparent" }}
+                        rounded={false}
                         visible={this.state.examinePopupVisible}
-                        children={[]}
-                        onTouchOutside={this.toggleExaminePopup}
-                        dialogAnimation={new ScaleAnimation({
-                            initialValue: 0,
-                            useNativeDriver: true,
-                        })}
-                        width={Dimensions.get("window").width * 0.90}
-                        height={Dimensions.get("window").height * 0.90}
+                        onTouchOutside={this.closeCardDetail}
+                        dialogAnimation={new SlideAnimation({ slideFrom: "bottom", useNativeDriver: true })}
+                        width={Dimensions.get("window").width}
                     >
-                        <DialogContent>
-                            <View style={{ justifyContent: "center", alignItems: "center" }}>
-                                <TouchableOpacity onPress={this.toggleExaminePopup}>
-                                    {this.state.examinedCard && <FadeScaleImage
-                                        source={{ uri: this.state.examinedCard["card_images"][0]["image_url"] }}
-                                        resizeMode="contain"
-                                        style={{
-                                            // Smaller when its Xyz Materials are shown underneath.
-                                            height: Dimensions.get("window").height * ((this.state.examinedCard.xyzMaterials || []).length ? 0.56 : this.examinedRestrictions().length ? 0.62 : 0.70),
-                                            width: Dimensions.get("window").width * 0.70
-                                        }}
-                                    />}
-                                </TouchableOpacity>
-                                {this.examinedRestrictions().length > 0 &&
-                                    <View style={{ marginTop: 8, width: Dimensions.get("window").width * 0.78, backgroundColor: "rgba(0,0,0,0.6)", borderRadius: 8, padding: 8 }}>
-                                        {this.examinedRestrictions().map(line => <Text key={line} style={{ fontSize: 13, color: "#FFF", fontWeight: "600" }}>{`• ${line}`}</Text>)}
-                                    </View>}
-                                {this.state.examinedCard && (this.state.examinedCard.xyzMaterials || []).length > 0 &&
-                                    <View style={{ marginTop: 10, width: XYZ_ROW_WIDTH(), alignItems: "center" }}>
-                                        <Text style={{ fontSize: 15, fontWeight: "bold", color: "#FFF", marginBottom: 6 }}>{`Xyz Materials (${this.state.examinedCard.xyzMaterials.length})`}</Text>
-                                        {/* The materials' pictures in a row of fixed width, centred. It scrolls sideways
-                                            only when they don't all fit. (A FlatList here lost its cards when swiped.) */}
-                                        <RNScrollView
-                                            horizontal
-                                            scrollEnabled={this.state.examinedCard.xyzMaterials.length * (XYZ_MATERIAL_WIDTH() + 8) + 8 > XYZ_ROW_WIDTH()}
-                                            showsHorizontalScrollIndicator={false}
-                                            style={{ width: XYZ_ROW_WIDTH(), flexGrow: 0 }}
-                                            contentContainerStyle={{ flexGrow: 1, justifyContent: "center", paddingHorizontal: 4 }}
-                                        >
-                                            {this.state.examinedCard.xyzMaterials.map((m, i) => (
-                                                <Image
-                                                    key={`${m.id}-${i}`}
-                                                    accessibilityLabel={m.name}
-                                                    source={{ uri: this.props.storedCards[m.id] || m.card_images[0].image_url_small }}
-                                                    resizeMode="contain"
-                                                    style={{ height: XYZ_MATERIAL_HEIGHT(), width: XYZ_MATERIAL_WIDTH(), marginHorizontal: 4 }}
-                                                />
-                                            ))}
-                                        </RNScrollView>
-                                    </View>}
-                            </View>
-                        </DialogContent>
+                        {this.state.examinedCard && <CardDetail
+                            key={this.state.examinedCard.uid || this.state.examinedCard.id}
+                            card={this.state.examinedCard}
+                            {...this.examinedPlace()}
+                            restrictions={this.examinedRestrictions()}
+                            actions={(this.state.examineActions || []).map(a => ({ label: a.label, onPress: () => this.runCardAction(a) }))}
+                            smallImage={m => this.props.storedCards[m.id] || m.card_images[0].image_url_small}
+                            onClose={this.closeCardDetail}
+                        />}
                     </Dialog>
                     <Dialog
                         visible={graveyardPopupVisible}
@@ -6198,7 +6180,7 @@ class DraggableDuelingRoomPage extends Component {
                             <View style={{ position: "absolute", left: 0, right: 0, top: 0, zIndex: 32, backgroundColor: "transparent", height: Dimensions.get("window").height, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center" }} >
                                 {this.renderPileGrid((boardsRetrieved && this.state[thisBoard].requestingAccessToGraveyard.approved) ? thatGraveyard : thisGraveyard, "SendToGraveyard", ({ item, size }) => <DraggableCardInPopup size={size} storedCards={this.props.storedCards} location={"SendToGraveyard"} inDreamState={this.state.inDreamState} toggleGraveyardPopup={this.toggleGraveyardPopup} dispelInfiniteTsukuyomi={this.dispelInfiniteTsukuyomi} createInfiniteTsukuyomi={this.createInfiniteTsukuyomi} manageCardInPopup={this.manageCardInPopup} clearPopupZoneBackgrounds={this.clearPopupZoneBackgrounds} popupZoneCoords={this.state.popupZoneCoords} item={item} toggleHandZone={this.toggleHandZone} coords={this.state.coords} dragBegin={dragBegin} presentHandOptions={this.presentHandOptions} examineCard={this.examineCard} dismissExaminePopup={() => this.setState({ examinePopupVisible: false })} highlightClosestZone={this.highlightClosestZone} clearZoneBackgrounds={this.clearZoneBackgrounds} />)}
                             </View>
-                            <View style={{ height: Dimensions.get("window").height * 0.50 + TOP_INSET, paddingTop: TOP_INSET, width: Dimensions.get("window").width, flexDirection: "column", justifyContent: "center", alignItems: "center", backgroundColor: this.state.popupBackgroundColor, borderBottomRightRadius: 20, borderBottomLeftRadius: 20, opacity: this.state.popupOpacity }}>
+                            <View style={{ height: Dimensions.get("window").height * 0.50 + TOP_INSET, paddingTop: TOP_INSET, width: Dimensions.get("window").width, flexDirection: "column", justifyContent: "center", alignItems: "center", backgroundColor: this.state.popupBackgroundColor, borderColor: this.state.inDreamState ? "transparent" : palette.cyan, borderBottomWidth: 1, opacity: this.state.popupOpacity }}>
                                 <View style={{ height: Dimensions.get("window").height * 0.30, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center", borderWidth: 1, borderColor: "transparent", borderBottomLeftRadius: 20, borderBottomRightRadius: 20 }}>
 
                                 </View>
@@ -6233,7 +6215,7 @@ class DraggableDuelingRoomPage extends Component {
                             <View style={{ position: "absolute", left: 0, right: 0, top: 0, zIndex: 32, backgroundColor: "transparent", height: Dimensions.get("window").height, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center" }} >
                                 {this.renderPileGrid((boardsRetrieved && this.state[thisBoard].requestingAccessToGraveyard.approved) && thatGraveyard, "SendToGraveyard", ({ item, size }) => <DraggableCardInPopup size={size} storedCards={this.props.storedCards} location={"SendToGraveyard"} inDreamState={this.state.inDreamState} toggleGraveyardPopup={this.toggleGraveyardPopup} dispelInfiniteTsukuyomi={this.dispelInfiniteTsukuyomi} createInfiniteTsukuyomi={this.createInfiniteTsukuyomi} manageCardInPopup={this.manageCardInPopup} clearPopupZoneBackgrounds={this.clearPopupZoneBackgrounds} popupZoneCoords={this.state.popupZoneCoords} item={item} toggleHandZone={this.toggleHandZone} coords={this.state.coords} dragBegin={dragBegin} presentHandOptions={this.presentHandOptions} examineCard={this.examineCard} dismissExaminePopup={() => this.setState({ examinePopupVisible: false })} highlightClosestZone={this.highlightClosestZone} clearZoneBackgrounds={this.clearZoneBackgrounds} />)}
                             </View>
-                            <View style={{ height: Dimensions.get("window").height * 0.50 + TOP_INSET, paddingTop: TOP_INSET, width: Dimensions.get("window").width, flexDirection: "column", justifyContent: "center", alignItems: "center", backgroundColor: this.state.popupBackgroundColor, borderBottomRightRadius: 20, borderBottomLeftRadius: 20, opacity: this.state.popupOpacity }}>
+                            <View style={{ height: Dimensions.get("window").height * 0.50 + TOP_INSET, paddingTop: TOP_INSET, width: Dimensions.get("window").width, flexDirection: "column", justifyContent: "center", alignItems: "center", backgroundColor: this.state.popupBackgroundColor, borderColor: this.state.inDreamState ? "transparent" : palette.cyan, borderBottomWidth: 1, opacity: this.state.popupOpacity }}>
                                 <View style={{ height: Dimensions.get("window").height * 0.40, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center", borderWidth: 1, borderColor: "transparent", borderBottomLeftRadius: 20, borderBottomRightRadius: 20 }}>
 
                                 </View>
@@ -6269,7 +6251,7 @@ class DraggableDuelingRoomPage extends Component {
                             <View style={{ position: "absolute", left: 0, right: 0, top: 0, zIndex: 32, backgroundColor: "transparent", height: Dimensions.get("window").height, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center" }} >
                                 {this.renderPileGrid(thisBanishedZone, "SendToBanishedZone", ({ item, size }) => <DraggableCardInPopup size={size} storedCards={this.props.storedCards} location={"SendToBanishedZone"} inDreamState={this.state.inDreamState} toggleBanishedZonePopup={this.toggleBanishedZonePopup} dispelInfiniteTsukuyomi={this.dispelInfiniteTsukuyomi} createInfiniteTsukuyomi={this.createInfiniteTsukuyomi} manageCardInPopup={this.manageCardInPopup} clearPopupZoneBackgrounds={this.clearPopupZoneBackgrounds} popupZoneCoords={this.state.popupZoneCoords} item={item} toggleHandZone={this.toggleHandZone} coords={this.state.coords} dragBegin={dragBegin} presentHandOptions={this.presentHandOptions} examineCard={this.examineCard} dismissExaminePopup={() => this.setState({ examinePopupVisible: false })} highlightClosestZone={this.highlightClosestZone} clearZoneBackgrounds={this.clearZoneBackgrounds} />)}
                             </View>
-                            <View style={{ height: Dimensions.get("window").height * 0.50 + TOP_INSET, paddingTop: TOP_INSET, width: Dimensions.get("window").width, flexDirection: "column", justifyContent: "center", alignItems: "center", backgroundColor: this.state.popupBackgroundColor, borderBottomRightRadius: 20, borderBottomLeftRadius: 20, opacity: this.state.popupOpacity }}>
+                            <View style={{ height: Dimensions.get("window").height * 0.50 + TOP_INSET, paddingTop: TOP_INSET, width: Dimensions.get("window").width, flexDirection: "column", justifyContent: "center", alignItems: "center", backgroundColor: this.state.popupBackgroundColor, borderColor: this.state.inDreamState ? "transparent" : palette.cyan, borderBottomWidth: 1, opacity: this.state.popupOpacity }}>
                                 <View style={{ height: Dimensions.get("window").height * 0.30, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center", borderWidth: 1, borderColor: "transparent", borderBottomLeftRadius: 20, borderBottomRightRadius: 20 }}>
                                 </View>
                             </View>
@@ -6298,7 +6280,7 @@ class DraggableDuelingRoomPage extends Component {
                             <View style={{ position: "absolute", left: 0, right: 0, top: 0, zIndex: 32, backgroundColor: "transparent", height: Dimensions.get("window").height, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center" }} >
                                 {this.renderPileGrid(mainDeck, "MainDeckView", ({ item, size }) => <DraggableCardInPopup size={size} storedCards={this.props.storedCards} location={"MainDeckView"} inDreamState={this.state.inDreamState} toggleMainDeckPopup={this.toggleMainDeckPopup} dispelInfiniteTsukuyomi={this.dispelInfiniteTsukuyomi} createInfiniteTsukuyomi={this.createInfiniteTsukuyomi} manageCardInPopup={this.manageCardInPopup} clearPopupZoneBackgrounds={this.clearPopupZoneBackgrounds} popupZoneCoords={this.state.popupZoneCoords} item={item} toggleHandZone={this.toggleHandZone} coords={this.state.coords} dragBegin={dragBegin} presentHandOptions={this.presentHandOptions} examineCard={this.examineCard} dismissExaminePopup={() => this.setState({ examinePopupVisible: false })} highlightClosestZone={this.highlightClosestZone} clearZoneBackgrounds={this.clearZoneBackgrounds} />)}
                             </View>
-                            <View style={{ height: Dimensions.get("window").height * 0.50 + TOP_INSET, paddingTop: TOP_INSET, width: Dimensions.get("window").width, flexDirection: "column", justifyContent: "center", alignItems: "center", backgroundColor: this.state.popupBackgroundColor, borderBottomRightRadius: 20, borderBottomLeftRadius: 20, opacity: this.state.popupOpacity }}>
+                            <View style={{ height: Dimensions.get("window").height * 0.50 + TOP_INSET, paddingTop: TOP_INSET, width: Dimensions.get("window").width, flexDirection: "column", justifyContent: "center", alignItems: "center", backgroundColor: this.state.popupBackgroundColor, borderColor: this.state.inDreamState ? "transparent" : palette.cyan, borderBottomWidth: 1, opacity: this.state.popupOpacity }}>
                                 <View style={{ height: Dimensions.get("window").height * 0.30, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center", borderWidth: 1, borderColor: "transparent", borderBottomLeftRadius: 20, borderBottomRightRadius: 20 }}>
 
                                 </View>

@@ -1,8 +1,8 @@
 import React, { Component } from "react"
 import { View, Text, Modal, TouchableOpacity, StyleSheet, Animated } from "react-native"
 import { createAudioPlayer } from "expo-audio"
-import { colors, radius } from '../ui/theme';
-import { palette, TerminalPanel, terminalText } from '../ui/terminal';
+import { colors } from '../ui/duelTheme';
+import { DuelButton, DuelWindow, TerminalPanel, palette, terminalText } from '../ui/terminal';
 
 // Life Points: a large number for each player that counts to its new value when it changes,
 // and a calculator to change it.
@@ -105,7 +105,7 @@ export class LifePointsCalculator extends Component {
         return (
             <Modal visible transparent animationType="fade" onRequestClose={onClose}>
                 <View style={styles.dim}>
-                    <View style={styles.box}>
+                    <DuelWindow style={styles.box}>
                         <View style={styles.tabs}>
                             {["me", "them"].map(key => (
                                 <TouchableOpacity key={key} onPress={() => this.setState({ target: key })} style={[styles.tab, target === key && styles.tabOn]}>
@@ -145,8 +145,8 @@ export class LifePointsCalculator extends Component {
                                 <Text style={[styles.actionSub, styles.plainText]}>to {amount || "…"}</Text>
                             </TouchableOpacity>
                         </View>
-                        <TouchableOpacity onPress={onClose} style={styles.close}><Text style={styles.closeText}>Cancel</Text></TouchableOpacity>
-                    </View>
+                        <DuelButton variant="text" title="Cancel" onPress={onClose} style={styles.close} />
+                    </DuelWindow>
                 </View>
             </Modal>
         )
@@ -157,29 +157,28 @@ const styles = StyleSheet.create({
     counter: { alignItems: "center", gap: 4, paddingHorizontal: 6, paddingVertical: 9 },
     low: { color: palette.amber },
     dim: { flex: 1, backgroundColor: colors.overlay, justifyContent: "center", alignItems: "center" },
-    box: { width: "88%", maxWidth: 380, backgroundColor: colors.white, borderRadius: radius.card, padding: 14 },
+    box: { width: "88%", maxWidth: 380, padding: 14 },
     tabs: { flexDirection: "row", marginBottom: 8 },
-    tab: { flex: 1, marginHorizontal: 3, borderWidth: 1.5, borderColor: colors.accent, borderRadius: 10, paddingVertical: 6, alignItems: "center" },
+    tab: { flex: 1, marginHorizontal: 3, borderWidth: 1.5, borderColor: colors.accent, borderRadius: 4, paddingVertical: 6, alignItems: "center" },
     tabOn: { backgroundColor: colors.accent },
-    tabName: { fontSize: 13, fontWeight: "700" },
-    tabLp: { fontSize: 18, fontWeight: "900" },
-    tabTextOn: { color: colors.white },
-    amount: { fontSize: 40, fontWeight: "900", textAlign: "center", fontVariant: ["tabular-nums"] },
+    tabName: { fontSize: 13, fontWeight: "700", color: colors.text },
+    tabLp: { fontSize: 18, fontWeight: "900", color: colors.text },
+    tabTextOn: { color: colors.onAccent },
+    amount: { fontFamily: terminalText.value.fontFamily, fontSize: 40, fontWeight: "700", textAlign: "center", fontVariant: ["tabular-nums"], color: colors.text },
     quickRow: { flexDirection: "row", justifyContent: "space-between", marginBottom: 6 },
-    quick: { flex: 1, marginHorizontal: 3, backgroundColor: colors.surfaceAlt, borderRadius: 8, paddingVertical: 8, alignItems: "center" },
-    quickText: { fontSize: 15, fontWeight: "700" },
+    quick: { flex: 1, marginHorizontal: 3, backgroundColor: colors.surfaceAlt, borderRadius: 4, paddingVertical: 8, alignItems: "center" },
+    quickText: { fontSize: 15, fontWeight: "700", color: colors.text },
     pad: { flexDirection: "row", flexWrap: "wrap" },
     key: { width: "33.33%", paddingVertical: 10, alignItems: "center" },
-    keyText: { fontSize: 22, fontWeight: "600" },
+    keyText: { fontFamily: terminalText.value.fontFamily, fontSize: 22, fontWeight: "600", color: colors.text },
     actions: { flexDirection: "row", marginTop: 6 },
-    action: { flex: 1, marginHorizontal: 3, borderRadius: 8, paddingVertical: 8, alignItems: "center" },
-    damage: { backgroundColor: colors.danger },
-    gain: { backgroundColor: colors.success },
+    action: { flex: 1, marginHorizontal: 3, borderRadius: 4, paddingVertical: 8, alignItems: "center" },
+    damage: { borderWidth: 1.5, borderColor: colors.danger, backgroundColor: colors.dangerSoft },
+    gain: { borderWidth: 1.5, borderColor: colors.success, backgroundColor: colors.accentSoft },
     plain: { borderWidth: 1.5, borderColor: colors.accent },
     off: { opacity: 0.35 },
-    actionText: { color: colors.white, fontSize: 18, fontWeight: "800" },
-    actionSub: { color: colors.white, fontSize: 11 },
+    actionText: { color: colors.text, fontSize: 18, fontWeight: "800" },
+    actionSub: { color: colors.text, fontSize: 12 },
     plainText: { color: colors.accent },
     close: { marginTop: 10, alignItems: "center", paddingVertical: 6 },
-    closeText: { fontSize: 16, fontWeight: "800", color: colors.accent },
 })

@@ -3,7 +3,8 @@ import { View, Text, Modal, TouchableOpacity, StyleSheet, Image, ScrollView } fr
 import CardPreview from "./CardPreview"
 import { resolveBattle, describeBattle, atkOf, defOf } from "../utils/battle"
 import { describeChanges } from "../../server/shared/stats"
-import { colors, radius } from '../ui/theme';
+import { colors } from '../ui/duelTheme';
+import { DuelButton, DuelWindow, terminalText } from '../ui/terminal';
 
 const CARD_BACK = require("../../assets/default_card.png")
 
@@ -87,18 +88,18 @@ export default class BattleDialog extends Component {
         return (
             <Modal visible transparent animationType="fade" onRequestClose={onCancel}>
                 <View style={styles.dim}>
-                    <View style={styles.box}>
+                    <DuelWindow style={styles.box}>
                         <Text style={styles.title}>Battle</Text>
                         <Text style={styles.attacker}>{attacker.name} · ATK {atkOf(attacker)}</Text>
                         {(attacker.statChanges || []).length > 0 && <Text style={styles.changes}>{`Includes ${describeChanges(attacker.statChanges)}`}</Text>}
                         {alreadyAttacked && <Text style={styles.warning}>{attacker.name} has already attacked this turn.</Text>}
                         {ready ? this.renderPreview(target) : this.renderTargets(targets)}
-                        {ready && <TouchableOpacity onPress={this.attack} style={[styles.button, styles.attack]}><Text style={styles.buttonText}>{this.problems(direct ? null : targetIndex).length ? "Declare Attack Anyway" : "Declare Attack"}</Text></TouchableOpacity>}
+                        {ready && <DuelButton variant="primary" title={this.problems(direct ? null : targetIndex).length ? "Declare Attack Anyway" : "Declare Attack"} onPress={this.attack} style={styles.button} />}
                         <View style={styles.row}>
-                            {ready && targets.length > 0 && <TouchableOpacity onPress={() => this.setState({ targetIndex: null, direct: false })} style={styles.small}><Text style={styles.smallText}>Back</Text></TouchableOpacity>}
-                            <TouchableOpacity onPress={onCancel} style={styles.small}><Text style={styles.smallText}>Cancel</Text></TouchableOpacity>
+                            {ready && targets.length > 0 && <DuelButton variant="text" title="Back" onPress={() => this.setState({ targetIndex: null, direct: false })} style={styles.small} />}
+                            <DuelButton variant="text" title="Cancel" onPress={onCancel} style={styles.small} />
                         </View>
-                    </View>
+                    </DuelWindow>
                     <CardPreview card={this.state.preview} onClose={() => this.setState({ preview: null })} />
                 </View>
             </Modal>
@@ -108,29 +109,24 @@ export default class BattleDialog extends Component {
 
 const styles = StyleSheet.create({
     dim: { flex: 1, backgroundColor: colors.overlay, justifyContent: "center", alignItems: "center" },
-    box: { width: "90%", maxWidth: 400, backgroundColor: colors.white, borderRadius: radius.card, padding: 16 },
-    title: { fontSize: 22, fontWeight: "800", color: colors.text },
-    attacker: { fontSize: 15, fontWeight: "700", marginTop: 2, marginBottom: 8 },
+    box: { width: "90%", maxWidth: 400, padding: 16 },
+    title: { fontFamily: terminalText.phase.fontFamily, letterSpacing: 0.6, fontSize: 21, fontWeight: "800", color: colors.text },
+    attacker: { fontSize: 15, fontWeight: "700", marginTop: 2, marginBottom: 8, color: colors.text },
     changes: { fontSize: 12, color: colors.success, marginTop: -6, marginBottom: 8 },
     prompt: { fontSize: 14, color: colors.text, marginBottom: 6 },
     targets: { paddingVertical: 4 },
     target: { width: 92, marginRight: 8, alignItems: "center" },
     targetImage: { width: 70, height: 100 },
     sideways: { transform: [{ rotate: "90deg" }] },
-    targetName: { fontSize: 11, fontWeight: "700", textAlign: "center", marginTop: 4 },
+    targetName: { fontSize: 11, fontWeight: "700", textAlign: "center", marginTop: 4, color: colors.text },
     targetStats: { fontSize: 11, color: colors.textMuted },
     targetWarning: { fontSize: 10, color: colors.danger, fontWeight: "800", textAlign: "center" },
     link: { marginTop: 8, fontSize: 14, fontWeight: "700", color: colors.accent, textAlign: "center" },
-    heading: { fontSize: 16, fontWeight: "800", marginBottom: 6 },
-    line: { fontSize: 15, marginVertical: 2 },
+    heading: { fontSize: 16, fontWeight: "800", marginBottom: 6, color: colors.text },
+    line: { fontSize: 15, marginVertical: 2, color: colors.text },
     note: { fontSize: 13, color: colors.textMuted, marginTop: 6 },
-    warning: { fontSize: 13, color: "#8A5A00", backgroundColor: "#FFF4D6", borderRadius: 6, padding: 6, marginVertical: 6 },
-    button: { marginTop: 10, borderRadius: radius.control, minHeight: 48, justifyContent: "center", alignItems: "center" },
-    attack: { backgroundColor: colors.accent },
-    plain: { borderWidth: 1.5, borderColor: colors.accent },
-    buttonText: { color: colors.white, fontSize: 16, fontWeight: "800" },
-    plainText: { color: colors.accent, fontSize: 16, fontWeight: "800" },
+    warning: { fontSize: 13, color: colors.warning, backgroundColor: colors.warningSoft, borderRadius: 4, padding: 6, marginVertical: 6 },
+    button: { marginTop: 10 },
     row: { flexDirection: "row", justifyContent: "center", marginTop: 8 },
     small: { paddingHorizontal: 16, paddingVertical: 6 },
-    smallText: { fontSize: 15, fontWeight: "800", color: colors.accent },
 })

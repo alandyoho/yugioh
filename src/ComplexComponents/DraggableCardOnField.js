@@ -5,6 +5,7 @@ import FadeScaleImage from "./FadeScaleImage"
 import CardFlip from '../react-native-card-flip';
 import { zoneUnderFinger, liftFor } from "../utils/dropZone"
 import { zoneStyle } from '../utils/screenSize';
+import { palette } from '../ui/terminal';
 
 // The card's picture box, taller than a zone: the card is moved up by half the difference to sit
 // in the zone's middle.
@@ -26,6 +27,7 @@ export default class DraggableCardOnField extends Component {
             onStartShouldSetPanResponder: () => true,
             onPanResponderTerminationRequest: () => false,
             onPanResponderGrant: (evt, gestureState) => {
+                this.dragging = false
                 this.props.raiseSelectedZone(this.props.zoneLocation)
                 this.props.toggleHandZone()
                 // Draw the card just above the fingertip, so the zone under the finger stays in view.
@@ -42,6 +44,10 @@ export default class DraggableCardOnField extends Component {
             // handler is asked, once the finger has moved far enough to be a drag.
             onMoveShouldSetPanResponderCapture: (evt, gestureState) => this.shouldStartDrag(gestureState),
             onPanResponderMove: (evt, gestureState) => {
+                if (!this.dragging && (Math.abs(gestureState.dx) > 8 || Math.abs(gestureState.dy) > 8)) {
+                    this.dragging = true
+                    this.props.onDragStart && this.props.onDragStart()
+                }
                 // do whatever you need here
                 // be sure to return the Animated.event as it returns a function
                 const closestSpot = this.closestSpot(gestureState)
@@ -147,9 +153,9 @@ export default class DraggableCardOnField extends Component {
                 collapsable={false}
                 style={[this.state.pan.getLayout(), { marginTop: (zoneStyle().height - 2 - CARD_HEIGHT) / 2, flexDirection: "column", justifyContent: "center", alignItems: "center", zIndex: 10, transform: this.props.user ? (this.props.user === this.props.host ? [{ rotate: '180deg' }] : [{ rotate: "0deg" }]) : [{ rotate: "0deg" }] }]}>
                 <TouchableOpacity onLongPress={this.examineCard} onPress={this.handleDoubleTap} style={{ flexDirection: "column", justifyContent: "center", alignItems: "center", transform: this.props.user ? (this.props.item.user && this.props.user === this.props.item.user ? [{ rotate: "0deg" }] : [{ rotate: '180deg' }]) : [{ rotate: '180deg' }] }}>
-                    {this.props.item.counters ? <View style={{ position: "absolute", width: 25, height: 25, backgroundColor: "white", borderRadius: 12.5, left: 0, bottom: 0, zIndex: 30, justifyContent: "center", alignItems: "center", transform: uprightTurn }}>
+                    {this.props.item.counters ? <View style={{ position: "absolute", width: 25, height: 25, backgroundColor: palette.base, borderWidth: 1, borderColor: palette.cyan, borderRadius: 12.5, left: 0, bottom: 0, zIndex: 30, justifyContent: "center", alignItems: "center", transform: uprightTurn }}>
                         <Text
-                            style={{ fontSize: 20 }}>
+                            numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 15, fontWeight: "800", color: palette.text }}>
                             {this.props.item.counters}
                         </Text>
                     </View> : <React.Fragment></React.Fragment>}
