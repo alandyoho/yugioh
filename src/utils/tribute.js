@@ -28,7 +28,7 @@ export function tributeWorth(tribute, summoned, board = null) {
     const one = /You can Tribute Summon this card(?: in (?:face-up )?Attack Position| face-up)? by Tributing 1 ([A-Z][A-Za-z-]+?)(?:-Type)? monster\./.exec((summoned && summoned.desc) || "")
     if (one && [tribute && tribute.race, tribute && tribute.attribute].includes(one[1])) return 2
     // Gravekeeper's Visionary: "by Tributing 1 "Gravekeeper's" monster"; the Mega Monarchs: "1 Tribute Summoned monster".
-    const named = /You can Tribute Summon this (?:card|monster)(?: in (?:face-up )?Attack Position)? by Tributing 1 (?:"([^"]+)"|(Tribute Summoned)) monster/.exec((summoned && summoned.desc) || "")
+    const named = /You can (?:Tribute|Normal) Summon this (?:card|monster)(?: in (?:face-up )?Attack Position)? by Tributing 1 (?:"([^"]+)"|(Tribute Summoned)) monster/.exec((summoned && summoned.desc) || "")
     if (named && tribute && !tribute.set && (named[1] ? String(tribute.name || "").includes(named[1]) : tribute.tributeSummoned)) return 2
     // Unshaven Angler, Dark Effigy: "When Tribute Summoning a WATER monster, you can treat this 1 monster as 2 Tributes".
     // Worm King: "This card can be Tribute Summoned in face-up Attack Position by Tributing 1 Reptile-Type "Worm" monster."
@@ -45,6 +45,11 @@ export function tributeWorth(tribute, summoned, board = null) {
     // Gellenduo: "for the Tribute Summon of a LIGHT Fairy monster".
     const both = /can be treated as 2 Tributes for the Tribute Summon of an? (DARK|LIGHT|WATER|FIRE|EARTH|WIND) ([A-Z][a-z-]+)(?:-Type)? monster/.exec((tribute && tribute.desc) || "")
     if (both) return summoned && summoned.attribute === both[1] && summoned.race === both[2] ? 2 : 1
+    // Steelswarm Genome: "for the Tribute Summon of a "Steelswarm" monster".
+    const family = /can be treated as 2 Tributes for the Tribute Summon of an? "([^"]+)" monster/.exec((tribute && tribute.desc) || "")
+    // Arcana Force VI - The Lovers: only while its coin came up heads.
+    if (family && /Heads: This card can be treated as 2/.test(tribute.desc) && tribute.arcana !== "heads") return 1
+    if (family) return summoned && String(summoned.name || "").includes(family[1]) ? 2 : 1
     const m = /can be treated as 2 Tributes for the Tribute Summon of an? (DARK|LIGHT|WATER|FIRE|EARTH|WIND|[A-Z][a-z-]+?)(?:-Type)? monster/.exec((tribute && tribute.desc) || "")
     if (!m || !summoned) return 1
     const want = m[1].toLowerCase()

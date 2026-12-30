@@ -3714,6 +3714,7 @@ function describeStepOnly(step) {
 }
 function describePlain(step) {
   if (step.do === 'detach' && step.anyNumber) return 'Detach any number of materials from this card';
+  if (step.do === 'detach' && step.pick) return `Detach ${plural(step.n, 'material')} from ${step.pick.side === 'mine' ? 'an Xyz Monster you control' : 'an Xyz Monster on the field'}`;
   if (step.do === 'detach') return `Detach ${plural(step.n, 'material')} from ${step.from === 'field' ? 'an Xyz Monster you control' : 'this card'}`;
   if (step.do === 'attach' && step.attachSelf) return `Attach this card to ${describeWhich(step.pick)} ${describeFrom(step.pick)} as material`;
   if (step.do === 'attach') return `Attach ${describeWhich(step.pick)} ${describeFrom(step.pick)} to ${step.attachToLast ? 'that monster' : 'this card'} as material`;

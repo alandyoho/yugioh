@@ -23,3 +23,16 @@ export function detach({ board, other, index, n, owner }) {
   }
   return gone;
 }
+
+// Detaching from a chosen monster on either side (Kurivolt, Overlay Owl): the materials go to the
+// graveyard of the player whose board the monster is on, as every other detach does.
+export function detachFromChosen({ mine, theirs, side, index, taken }) {
+  const board = side === 'mine' ? mine : theirs;
+  const slot = board.m1[index], here = slot && slot.card ? slot.card : slot;
+  const materials = (here && here.xyzMaterials) || [];
+  const left = { ...here, xyzMaterials: materials.filter((_, i) => !taken.includes(i)) };
+  const m1 = [...board.m1];
+  m1[index] = slot && slot.card ? { ...slot, card: left } : left;
+  const after = { ...board, m1, graveyard: [...(board.graveyard || []), ...taken.map((i) => ({ ...materials[i], exists: false, set: false, defensePosition: false }))] };
+  return side === 'mine' ? { mine: after, theirs } : { mine, theirs: after };
+}

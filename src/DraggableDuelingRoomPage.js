@@ -1,4 +1,5 @@
 import { sameCopy, uidOf, copyKey, isIt, hasIt } from "../server/shared/copies.js"
+import { detachFromChosen } from "../server/shared/xyz.js"
 import React, { Component } from "react"
 import { StyleSheet, View, Dimensions, AppState, Image, Text, Animated, ImageBackground, ActivityIndicator, Alert, FlatList as RNFlatList, ScrollView as RNScrollView, TouchableOpacity as RNTouchableOpacity } from 'react-native';
 import showActionSheet from './utils/showActionSheet';
@@ -1369,6 +1370,27 @@ class DraggableDuelingRoomPage extends Component {
                     theirs = r.theirs
                     lastMoved = r.moved
                     done.push(describeStep(step))
+                    continue
+                }
+                // Kurivolt, Overlay Owl: a material of whichever Xyz Monster is chosen, on either side.
+                if (step.do === "detach" && step.pick) {
+                    const options = candidates({ mine, theirs, step, self, source: card })
+                    if (!options.length) throw stop("No Xyz Monster there has a material to detach.")
+                    const which = options.length === 1 ? [options[0].key] : await this.pickCards({ title: card.name, question: "Detach from which monster?", options, n: 1, upTo: false })
+                    if (!which || !which.length) throw stop(null)
+                    const from = options.find(o => o.key === which[0])
+                    let materials = from.card.xyzMaterials || []
+                    let taken = materials.map((_, i) => i).slice(0, step.n)
+                    if (materials.length > step.n) {
+                        const keys = await this.pickCards({ title: card.name, question: `Detach which material from ${from.card.name}?`, options: materials.map((c, i) => ({ key: `material:${i}`, card: c, side: from.side, zone: "materials", index: i })), n: step.n, upTo: false })
+                        if (!keys || !keys.length) throw stop(null)
+                        taken = keys.map(k => Number(k.split(":")[1]))
+                    }
+                    const r = detachFromChosen({ mine, theirs, side: from.side, index: from.index, taken })
+                    await this.writeBoards(r.mine, r.theirs, { mine, theirs })
+                    mine = r.mine; theirs = r.theirs
+                    lastPicks = [from]; lastMoved = taken.length
+                    done.push(`Detach ${taken.map(i => materials[i].name).join(", ")} from ${from.card.name}`)
                     continue
                 }
                 if (step.do === "detach") {
