@@ -103,3 +103,9 @@ test('Which row of the field a card left is noted, so Dark Necrofear and the mon
   assert.deepEqual(r.hostBoard.graveyard.map((c) => !!c.left.st), [false, true]);
   for (const name of [s.name, d.name]) assert.equal(phaseOf(r.hostBoard, board({ m: [card('F', { user: 'kaiba' })] }), name).length, 1, name);
 });
+
+test('A monster in the Spell & Trap Zone can be chosen as a Spell', () => {
+  const s = card('Silver Sentinel', { set: true, user: 'kaiba' }), e = card('Kuriboh', { equipMonster: true, equippedTo: { index: 1 }, user: 'kaiba' }), theirs = board({ m: [card('F')], s: [s, e] });
+  const go = (filter) => candidates({ mine: board(), theirs, step: { do: 'move', to: 'graveyard', pick: { from: ['spelltraps'], side: 'either', filter, n: 1 } } }).map((o) => o.card.name);
+  assert.deepEqual([go({ kind: 'spelltrap' }), go({ kind: 'spell', sub: 'Equip' }), go({ kind: 'trap' }), go({ kind: 'monster' })], [['Silver Sentinel', 'Kuriboh'], ['Kuriboh'], [], ['Silver Sentinel', 'Kuriboh']]);
+});
