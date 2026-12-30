@@ -11,7 +11,7 @@ import { ALL_TYPES, ALL_ATTRIBUTES, DECLARED } from './card-actions.js';
 
 // What any step may carry.
 const COMMON = {
-  pick: 'object', cost: 'boolean', ifRoll: 'array', say: 'string', ifDone: 'boolean', sameTarget: 'boolean',
+  pick: 'object', cost: 'boolean', ifRoll: 'array', ifKinds: 'number', say: 'string', ifDone: 'boolean', sameTarget: 'boolean',
   coinWrong: 'boolean', per: 'object', n: 'number|string', kind: 'string',
 };
 
@@ -187,6 +187,7 @@ const PICK = {
   countLast: 'object', belowSelfNow: 'boolean', nonTunersUsed: 'boolean', usedForSelf: 'boolean', killerNow: 'boolean', nMoved: 'boolean', nGap: 'boolean', ritualUsed: 'boolean', defMaxOfSelf: 'boolean',
   nameHasLast: 'boolean', levelOfBattled: 'boolean', countAt: 'object', atkBelowBattled: 'boolean',
   nextMessage: 'boolean', atkTotal: 'number', amongLast: 'boolean', exactTotalLevel: 'number', usedForBattled: 'boolean', equippedMonsters: 'boolean', sameAtk: 'boolean', differentRaces: 'boolean', sameRace: 'boolean',
+  rankOfLast: 'boolean', rankSumOfLast: 'boolean', cardGap: 'boolean',
   likeLast: 'boolean', atkHalfOfLast: 'boolean', differentLevels: 'boolean',
   levelOfLast: 'boolean', belowLast: 'boolean', atkBelowLast: 'boolean', defUpToLastAtk: 'boolean', countersOfLast: 'boolean', notLevelOfLast: 'boolean', levelOfMine: 'number', namedInLast: 'string', defPerMoved: 'number', notBattling: 'boolean',
 };

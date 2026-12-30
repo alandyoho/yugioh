@@ -46,7 +46,7 @@ import { findBattleTricks, useBattleTrick, damageStepOptions, battleEffectUsedWr
 import DamageStepDialog from "./DuelingRoomPageComponents/DamageStepDialog"
 import { upOnField, needsProblem, totalLevelProblem, totalLevelPossible, withCount, movedNone, tossFor, matchesFilter, declaredFilter, withoutOne } from "../server/shared/card-actions"
 import { drawChoices } from "../server/shared/normal-draw"
-import { levelOf, ALL_TYPES, ALL_ATTRIBUTES, boardNeedsProblem, attackStepProblem, parseActions, isGemini, describeStep, sayStep, sayWords, candidates, unpaidTribute, tokenRoom, counterProblem, counterLoan, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, banishCostProblem, lpChange, activationTimingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
+import { levelOf, extraKinds, ALL_TYPES, ALL_ATTRIBUTES, boardNeedsProblem, attackStepProblem, parseActions, isGemini, describeStep, sayStep, sayWords, candidates, unpaidTribute, tokenRoom, counterProblem, counterLoan, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, banishCostProblem, lpChange, activationTimingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
 import { momentHolds } from "../server/shared/moments"
 import { findTriggers, damageTaken } from "../server/shared/triggers"
 import { withTokenPictures, boardTokenPicture } from "./utils/tokens"
@@ -813,6 +813,8 @@ class DraggableDuelingRoomPage extends Component {
             for (const [stepIndex, written] of steps.entries()) {
                 // Time Wizard: only the branch the coin picked (coinRight / coinWrong).
                 if ((written.coinRight && coinWon === false) || (written.coinWrong && coinWon !== false)) continue
+                // Sacred Serpent's Wake: only with that many kinds of monsters.
+                if (written.ifKinds && extraKinds(mine) < written.ifKinds) continue
                 // Die results (Dark Master - Zorc): only the part for the face rolled.
                 if (written.ifRoll && !written.ifRoll.includes(lastRoll)) continue
                 // "up to the number of HERO monsters you control": counted now.
@@ -5065,7 +5067,7 @@ class DraggableDuelingRoomPage extends Component {
             m1[i] = empty()
         }
         // De-Synchro: the monster remembers what it was Synchro Summoned with.
-        m1[target] = { ...card, exists: true, set: false, defensePosition: position === "defense", user: this.props.user.username, materialsUsed: materials.map(c => ({ id: c.id, name: c.name, atk: Number(c.atk) || 0 })) }
+        m1[target] = { ...card, exists: true, set: false, defensePosition: position === "defense", user: this.props.user.username, materialsUsed: materials.map(c => ({ id: c.id, name: c.name, atk: Number(c.atk) || 0, attribute: c.attribute || null, ...(isTuner(c) ? { tuner: true } : {}) })) }
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
         try {
             await this.deckOp("take", { pile: "extraDeck", id: card.id, uid: card.uid })

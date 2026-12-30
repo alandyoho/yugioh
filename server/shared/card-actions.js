@@ -1884,6 +1884,9 @@ export function ownNeedsProblem(effect, mine, card, duel, theirs = null) {
   if (n.flipped && !(card && card.flippedTurn != null)) return `${card ? card.name : 'This card'} must have been flipped face-up.`;
   if (n.notMarked && card && card[n.notMarked]) return `${card.name} has already used this effect while face-up on the field.`;
   if (n.notSpecialTurn && card && card.specialSummoned && duel && card.summonedTurn === duel.turn) return `${card.name} can't use this effect the turn it's Special Summoned.`;
+  // Genex Ally Triarm: the Attribute of a non-Tuner it was Synchro Summoned with (one not recorded is up to the players).
+  if (n.madeOf && !((card && card.materialsUsed) || []).some((m) => m && !m.tuner && (m.attribute == null || m.attribute === n.madeOf))) return `${card ? card.name : 'This card'} must have been Synchro Summoned with a ${n.madeOf} non-Tuner monster.`;
+  if (n.killedNamed && !((mine && mine.graveyard) || []).some((c) => c && matchesFilter(c, { kind: 'monster', named: n.killedNamed, killedNow: (duel && duel.turn) || true }))) return `A "${n.killedNamed}" monster of yours must have been destroyed by battle and sent to the graveyard this turn.`;
   if (n.emptyHand && withoutOne(mine && mine.hand, card).some(Boolean)) return 'You must have no cards in your hand to use this effect.';
   // Elemental HERO Dark Neos: "If this card is not already targeting a monster with its effect".
   if (n.notHolding && card && [mine, theirs].some((b) => ((b && b.m1) || []).map(cardIn).some((c) => exists(c) && c.heldBy && sameCopy(c.heldBy, card)))) return `${card.name} is already targeting a monster with its effect.`;
@@ -2048,6 +2051,8 @@ export function boardNeedsOf(head) {
 // or Relinquished, or placed there by an effect. Treeborn Frog's "you control no Spell/Trap Cards"
 // counts it.
 export const asSpellTrap = (c) => (c && /monster/i.test(c.type || '') ? { ...c, type: 'Spell Card', race: 'Equip', frameType: 'spell' } : c);
+// Sacred Serpent's Wake: how many of Ritual, Fusion, Synchro and Xyz you control face-up.
+export const extraKinds = (board) => { const up = ((board && board.m1) || []).map(cardIn).filter((c) => exists(c) && !c.set); return [/ritual/i, /fusion/i, /synchro/i, /xyz/i].filter((k) => up.some((c) => k.test(`${c.frameType || ''} ${c.type || ''}`))).length; };
 const countOn = (board, filter, notId) => ['m1', 'st'].flatMap((row) => ((board && board[row]) || []).map(cardIn).map((c) => (row === 'st' ? asSpellTrap(c) : c)))
   .filter((c) => exists(c) && c.id !== notId && (!filter.faceUp || !c.set) && matchesFilter(c, filter)).length;
 export function boardNeedsProblem(effect, mine, theirs, card) {
@@ -2086,6 +2091,14 @@ export function boardNeedsProblem(effect, mine, theirs, card) {
       if (n.notToken && count(theirs) > count(mine) - tokens) continue;
       if (n.by ? count(theirs) - count(mine) < n.by : !(count(theirs) > count(mine))) return `Your opponent must control ${n.by ? `at least ${n.by} more ${n.cards ? 'cards' : 'monsters'}` : 'more monsters'} than you to use this effect.`;
     }
+    // Noble Knights of the Round Table: different names in your graveyard and among your face-up cards.
+    if (n.spread) {
+      const found = [...((mine && mine.graveyard) || []).filter(Boolean), ...['m1', 'st'].flatMap((row) => ((mine && mine[row]) || []).map(cardIn)).filter((c) => exists(c) && !c.set)].filter((c) => matchesFilter(c, n.filter));
+      const have = new Set(found.map((c) => c.name)).size;
+      if (have < n.spread) return `You must have ${n.spread} or more "${n.filter.named}" cards with different names in your graveyard or on your field (you have ${have}).`;
+      continue;
+    }
+    if (n.kinds) { if (extraKinds(mine) < n.kinds) return `You must control ${n.kinds} different kinds of monsters (Ritual, Fusion, Synchro or Xyz).`; continue; }
     if (n.pile) {
       const whose = n.side === 'theirs' ? theirs : mine;
       // Slushy: "either banished and/or in your GY (combined)".
@@ -4128,7 +4141,7 @@ const UNTIMED_IF = /^If (?:this card is in your (?:hand|GY|Graveyard|Spell & Tra
 // Field Barrier face-up and not negated on either field.
 export const FIELD_BARRIER = /^Field Spell Cards on the field cannot be destroyed\.?$/i;
 const FIELD_BARRIER_UP = (boards) => ['mine', 'theirs'].some((side) => ((boards[side] && boards[side].st) || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && /(?:^|\.\s+)Field Spell Cards on the field cannot be destroyed\./.test(c.desc || '')));
-export const FIELD_ONLY = ['reactorTurn', 'relaySoul', 'invadedBy', 'webTurn', 'puppetTurn', 'luresTurn', 'goringTurn', 'fullForceTurn', 'bornFrom', 'bambooBy', 'yolkDue', 'leoOpen', 'solemnBy', 'guardBy', 'guardTurn', 'gutsTurn', 'grownBy', 'absorbs', 'geoWard', 'wards', 'fadesDef', 'bujinTurn', 'emptyHandTurn', 'handLevel', 'effectProof', 'necroGuard', 'watchedBy', 'watchedTurn', 'attackProof', 'quietBattle', 'kindTurn', 'cannotAttack', 'coilBy', 'coilTimes', 'supplyBy', 'overdoomBy', 'pierceTurn', 'harmlessTurn', 'halfBattleTurn', 'noSynchroTurn', 'noUseTurn', 'harmless', 'controlUntilMine', 'ritualWith', 'levelByTuner', 'moreAttacks', 'stoppedBy', 'stoppedByGrave', 'cannotTribute', 'scoutedTurn', 'noPosition', 'geminiBy', 'counterOf', 'timesUsed', 'levelMine', 'tunerNow', 'dragonTurn', 'sweeps', 'arcana', 'queenBy', 'stay', 'arrived', 'harpieUntil', 'handUsed', 'answered', 'keyedBy', 'giantUsed', 'saves', 'nagaTurn', 'twiceNow', 'untargetableByAll', 'snakeTurns', 'huntedRace', 'dispelledBy', 'kindNow', 'shieldedBy', 'battledTurn', 'mustAttackTurn', 'mustAttackId', 'mustAttackBy', 'cocoonTurns', 'germTurns', 'drakTurns', 'equipCount', 'fifthCounter', 'shifted', 'xingBy', 'twiceEachBattle', 'flipSilenced', 'tiedTo', 'heldBy', 'attackedTurn', 'mirageDrew', 'orichalcosTurn', 'byOwnEffect', 'summonedBy', 'summonedFrom', 'tributes', 'nitroUsed', 'steamCloak', 'attackMonstersOnly', 'destroyDamage', 'tachyonTurn', 'mirrorWalls', 'castleStandbys', 'byBlackGarden', 'paidLp', 'magicHat', 'statChoice', 'doubleAttackTurn', 'cowboyTurn', 'nitroTurn', 'protectedOnce', 'soulExchange', 'crystal', 'armoryArm', 'gainedUntil', 'savedTurn', 'guardTurn', 'counterLoanTurn', 'battleProof', 'untargetableTurn', 'declared', 'left', 'noDirectTurn', 'gainedBattle', 'gainedPhase', 'ritualBy', 'ritualTributes', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
+export const FIELD_ONLY = ['fallen', 'scorpionTurn', 'reactorTurn', 'relaySoul', 'invadedBy', 'webTurn', 'puppetTurn', 'luresTurn', 'goringTurn', 'fullForceTurn', 'bornFrom', 'bambooBy', 'yolkDue', 'leoOpen', 'solemnBy', 'guardBy', 'guardTurn', 'gutsTurn', 'grownBy', 'absorbs', 'geoWard', 'wards', 'fadesDef', 'bujinTurn', 'emptyHandTurn', 'handLevel', 'effectProof', 'necroGuard', 'watchedBy', 'watchedTurn', 'attackProof', 'quietBattle', 'kindTurn', 'cannotAttack', 'coilBy', 'coilTimes', 'supplyBy', 'overdoomBy', 'pierceTurn', 'harmlessTurn', 'halfBattleTurn', 'noSynchroTurn', 'noUseTurn', 'harmless', 'controlUntilMine', 'ritualWith', 'levelByTuner', 'moreAttacks', 'stoppedBy', 'stoppedByGrave', 'cannotTribute', 'scoutedTurn', 'noPosition', 'geminiBy', 'counterOf', 'timesUsed', 'levelMine', 'tunerNow', 'dragonTurn', 'sweeps', 'arcana', 'queenBy', 'stay', 'arrived', 'harpieUntil', 'handUsed', 'answered', 'keyedBy', 'giantUsed', 'saves', 'nagaTurn', 'twiceNow', 'untargetableByAll', 'snakeTurns', 'huntedRace', 'dispelledBy', 'kindNow', 'shieldedBy', 'battledTurn', 'mustAttackTurn', 'mustAttackId', 'mustAttackBy', 'cocoonTurns', 'germTurns', 'drakTurns', 'equipCount', 'fifthCounter', 'shifted', 'xingBy', 'twiceEachBattle', 'flipSilenced', 'tiedTo', 'heldBy', 'attackedTurn', 'mirageDrew', 'orichalcosTurn', 'byOwnEffect', 'summonedBy', 'summonedFrom', 'tributes', 'nitroUsed', 'steamCloak', 'attackMonstersOnly', 'destroyDamage', 'tachyonTurn', 'mirrorWalls', 'castleStandbys', 'byBlackGarden', 'paidLp', 'magicHat', 'statChoice', 'doubleAttackTurn', 'cowboyTurn', 'nitroTurn', 'protectedOnce', 'soulExchange', 'crystal', 'armoryArm', 'gainedUntil', 'savedTurn', 'guardTurn', 'counterLoanTurn', 'battleProof', 'untargetableTurn', 'declared', 'left', 'noDirectTurn', 'gainedBattle', 'gainedPhase', 'ritualBy', 'ritualTributes', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
 // A monster whose Type or Attribute an effect changed (DNA Surgery): its printed one again.
 export const printedKind = (card) => {
   if (!card || !card.kindWas) return card;
@@ -4959,7 +4972,7 @@ function liveMonsters(mine, theirs) {
 //   downTo: n                 as many as that hand holds over n (Mist Valley Windmaster)
 //   levelMaxLastPlusSelf      its Level is at most that card's plus this card's (Unibird)
 //   levelSumOfLast            its Level is the total of the cards of the steps before (Psychic Feel Zone)
-const PICK_NOW = ['ritualUsed', 'likeLast', 'atkHalfOfLast', 'atkBelowLast', 'levelMaxLastPlusSelf', 'levelSumOfLast', 'countEquips', 'copies', 'downTo', 'notNamesOfMine', 'hasEquip', 'notLevelOfLast', 'levelOfMine', 'namedInLast', 'levelHalfOfLast', 'aboveSelf', 'belowSelfNow', 'fillZones', 'listedByLast', 'nameHasLast', 'levelOverLast', 'notNameOfBattled', 'equippedMonsters', 'countMark', 'kindOfLast', 'levelLastPlusSelf', 'defMaxOfSelf', 'nonTunersUsed', 'atkSumOf', 'inColumn', 'sameAtkAsLast', 'notNameOfLast', 'countAt', 'weakerThanBattled', 'levelUpToLast', 'sameLevelAsLast', 'countLast', 'zeroAtkNow', 'atLeastSelf', 'levelUpToCounters', 'levelUpToBattled', 'levelOfBattled', 'levelMaxOfLast', 'notLast', 'belowLast', 'defUpToLastAtk'];
+const PICK_NOW = ['rankOfLast', 'rankSumOfLast', 'cardGap', 'ritualUsed', 'likeLast', 'atkHalfOfLast', 'atkBelowLast', 'levelMaxLastPlusSelf', 'levelSumOfLast', 'countEquips', 'copies', 'downTo', 'notNamesOfMine', 'hasEquip', 'notLevelOfLast', 'levelOfMine', 'namedInLast', 'levelHalfOfLast', 'aboveSelf', 'belowSelfNow', 'fillZones', 'listedByLast', 'nameHasLast', 'levelOverLast', 'notNameOfBattled', 'equippedMonsters', 'countMark', 'kindOfLast', 'levelLastPlusSelf', 'defMaxOfSelf', 'nonTunersUsed', 'atkSumOf', 'inColumn', 'sameAtkAsLast', 'notNameOfLast', 'countAt', 'weakerThanBattled', 'levelUpToLast', 'sameLevelAsLast', 'countLast', 'zeroAtkNow', 'atLeastSelf', 'levelUpToCounters', 'levelUpToBattled', 'levelOfBattled', 'levelMaxOfLast', 'notLast', 'belowLast', 'defUpToLastAtk'];
 function pickNow(step, { mine, theirs, self, lastPicks }) {
   const p = { ...step.pick };
   const extra = {};
@@ -4983,6 +4996,12 @@ function pickNow(step, { mine, theirs, self, lastPicks }) {
   if (p.equippedMonsters) extra.places = [['mine', mine], ['theirs', theirs]].flatMap(([side, b]) => SLOTS.filter((i) => { const c = cardIn(((b && b.m1) || [])[i]); return exists(c) && [mine, theirs].some((o) => ((o && o.st) || []).some((s) => { const e = cardIn(s); return exists(e) && !e.set && e.equippedTo && sameCopy(e.equippedTo, c) && (e.race === 'Equip' || /Monster/.test(e.type || '')); })); }).map((i) => `${side}:${i}`));
   if (p.kindOfLast) { extra.race = before ? before.race : '(none)'; extra.attribute = before ? before.attribute : '(none)'; }
   if (p.levelMaxLastPlusSelf) extra.levelMax = before && self ? levelOf(before) + levelOf(self.card || self) : -1;
+  // Xyz Shift: its Rank. Xyz Universe: their Ranks added together, or 1 less.
+  const rankOf = (c) => Number(c && (c.level || c.rank)) || 0;
+  if (p.rankOfLast) extra.rank = rankOf(before) || -1;
+  if (p.rankSumOfLast) { const n = lastPicks.reduce((sum, x) => sum + rankOf(x && x.card), 0); extra.rankMin = n - 1; extra.rankMax = n; }
+  // Core Blast: until the opponent controls as many cards as you control monsters.
+  if (p.cardGap) p.n = Math.max(1, ['m1', 'st'].flatMap((row) => ((theirs && theirs[row]) || []).map(cardIn)).filter(exists).length - countOn(mine, { kind: 'monster' }));
   if (p.levelSumOfLast) extra.level = lastPicks.reduce((n, x) => n + (x && x.card ? levelOf(x.card) : 0), 0) || -1;
   if (p.levelLastPlusSelf) extra.level = before && self ? levelOf(before) + levelOf(self.card || self) : -1;
   if (p.defMaxOfSelf) {
@@ -5079,6 +5098,7 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
     step = { ...step, pick: { ...step.pick, totalLevel: { sum: c ? levelOf(c) * (t.times || 1) : -1, ...(t.most ? { most: true } : {}) } } };
   }
   // Dragunity Primus Pilus: equipped to the monster just chosen, not to this card.
+  if (step && step.ifKinds) { const enough = extraKinds(mine) >= step.ifKinds; step = { ...step, ifKinds: undefined, ...(enough ? {} : { pick: { ...step.pick, filter: { ...step.pick.filter, names: [''] } } }) }; }
   if (step && step.do === 'equipTo' && step.onLast) { const o = lastPicks[0]; step = { ...step, host: o && o.card && o.side === 'mine' && o.zone === 'monsters' ? { index: o.index, id: o.card.id, ...uidOf(o.card) } : { index: -1 } }; }
   if (step && step.pick && step.pick.filter && step.pick.filter.arrived) {
     const { arrived, ...f } = step.pick.filter;
@@ -5360,7 +5380,9 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
     const at = lastPicks[0];
     const was = at && at.card;
     const u = step.rankUp;
-    const filter = { ...step.pick.filter, rank: was ? (Number(was.level) || Number(was.rank) || 0) + u.by : -1,
+    const rankNow = was ? Number(was.level) || Number(was.rank) || 0 : -1;
+    // Excaliburn: any Rank. Numeron Fall: a lower Rank.
+    const filter = { ...step.pick.filter, ...(!was ? { rank: -1 } : u.any ? {} : u.below ? { rankMax: rankNow - 1 } : { rank: rankNow + u.by }),
       ...(u.sameRace && was ? { race: was.race } : {}), ...(u.sameAttribute && was ? { attribute: was.attribute } : {}), ...(u.sameNumber ? { number: was ? numberOf(was) : -1 } : {}) };
     step = { ...step, rankUp: undefined, onto: was ? { side: at.side, index: at.index, id: was.id } : null, pick: { ...step.pick, filter } };
   }

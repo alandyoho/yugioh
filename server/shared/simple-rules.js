@@ -33,6 +33,7 @@ const GHOSTRICK_FIELDS = ['Ghostrick Parade', 'Ghostrick Museum'];
 export const NO_TRAPS = /When this card is Normal Summoned successfully[,:] no Trap Cards can be activated/i;
 // The sentences each rule stands for.
 const COVERS = {
+  'Genex Ally Triforce': [/^(?:● )?EARTH: If this card attacks, your opponent cannot activate Spell\/Trap Cards/i],
   'Number C65: King Overfiend': [/^While this card has "Number 65: Djinn Buster" as an Xyz Material/i, /^(?:● )?Effect Monsters your opponent controls cannot activate their effects/i],
   // The Summoned monster is tied to it (tiedTo, top-rules.js).
   'Abyss-sphere': [/^When this card leaves the field, destroy that monster/i],
@@ -110,6 +111,7 @@ const COVERS = {
   'Superalloy Beast Raptinus': [/^All Gemini Monsters on the field are treated as Effect Monsters, and gain their effects/i],
   'Jurrac Titano': [/^Cannot be targeted by Trap or monster effects/i],
   'Gaia Drake, the Universal Force': [/This card cannot be targeted by, or destroyed by, the effects of Effect Monsters/i],
+  'Noble Arms - Excaliburn': [/^It cannot be targeted by an opponent's card effects/i],
   'Vylon Segment': [/^It cannot be targeted by the opponent's monster effects or Trap effects/i],
   'Morphtronic Cameran': [/^(?:● )?While in Defense Position: "Morphtronic" monsters on the field cannot be targeted by effects/i],
   'Xyz Veil': [/^Face-up Xyz Monsters with Xyz Material cannot be targeted by card effects/i],
@@ -270,6 +272,7 @@ export function notTargetedBy(card, { by = null, own, foe, byOwner = false } = {
   if (monster && !byOwner) {
     if (bySpellTrap && card.name !== 'Belial - Marquis of Darkness' && mineUp.some((c) => c.name === 'Belial - Marquis of Darkness')) return 'Belial - Marquis of Darkness';
     if (byMonster && all.some((c) => c.name === 'Metallizing Parasite - Soltite' && c.equipMonster && c.equippedTo && sameCopy(c.equippedTo, card))) return 'Metallizing Parasite - Soltite';
+    if (mineUp.some((c) => c.name === 'Noble Arms - Excaliburn' && c.equippedTo && sameCopy(c.equippedTo, card))) return 'Noble Arms - Excaliburn';
     if (mineUp.some((c) => c.name === 'ZW - Tornado Bringer' && c.equippedTo && sameCopy(c.equippedTo, card))) return 'ZW - Tornado Bringer';
   }
   // Metalsilver Armor: its controller's opponent can only target the monster equipped with it.
@@ -281,6 +284,8 @@ export function notTargetedBy(card, { by = null, own, foe, byOwner = false } = {
 // (src/rules.js): 'spelltrap' or null.
 export function attackLockOf(attacker, own, foe) {
   if (!here(attacker) || attacker.set) return null;
+  // Genex Ally Triforce, Synchro Summoned with an EARTH non-Tuner.
+  if (up(attacker) && attacker.name === 'Genex Ally Triforce' && (attacker.materialsUsed || []).some((m) => m && !m.tuner && m.attribute === 'EARTH')) return 'spelltrap';
   if (up(attacker) && attacker.name === 'Infernity Beast' && !((own && own.hand) || []).filter(Boolean).length) return 'spelltrap';
   return [own, foe].some((b) => upOf(b).some((c) => ['Vylon Filament', 'Inzektor Axe - Zektahawk'].includes(c.name) && c.equippedTo && sameCopy(c.equippedTo, attacker))) ? 'spelltrap' : null;
 }
