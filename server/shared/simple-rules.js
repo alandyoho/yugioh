@@ -63,6 +63,10 @@ const COVERS = {
   'Metalsilver Armor': [/^As long as you control the monster equipped with this card, your opponent cannot use the effect/i],
   'Infernity Beast': [/^If this card attacks while you have no cards in your hand, your opponent cannot activate any Spell or Trap/i],
   'Vylon Filament': [/^If the equipped monster attacks, your opponent cannot activate any Spell\/Trap Cards until the end/i],
+  'Infernity Archer': [/^If you have no cards in your hand, this card can attack your opponent directly/i],
+  'Darklord Edeh Arae': [/^If this card is Special Summoned from the (?:Graveyard|GY), it gains this effect/i],
+  'Photon Circle': [/^Any Battle Damage you take from battles involving this card is halved/i],
+  'Blackwing - Abrolhos the Megaquake': [/^This card cannot destroy monsters by battle/i],
   'Hunter Owl': [/^While you control another face-up WIND monster, your opponent cannot select this card/i],
   Majioshaleon: [/^Your opponent cannot select this card as an attack target while they control any Spell\/Trap/i],
   'Twinheaded Beast': [/^This card can attack twice during the same Battle Phase/i],
@@ -296,6 +300,7 @@ export function simpleDirect(attacker, { own, other } = {}) {
   if (up(attacker) && attacker.name === 'Elemental HERO Mariner' && rowOf(own, 'st').some((c, i) => i >= 1 && i <= 5 && here(c) && c.set)) return true;
   if (up(attacker) && ['Black Tyranno', 'Rocket Jumper'].includes(attacker.name)) return foes.length > 0 && foes.every((c) => c.set || c.defensePosition) && !rowOf(other, 'st').some(here);
   if (up(attacker) && attacker.name === 'Dewdark of the Ice Barrier' && monstersOf(own).filter((c) => !c.set).every((c) => levelOf(c) > 0 && levelOf(c) <= 2)) return true;
+  if (up(attacker) && attacker.name === 'Infernity Archer' && !((own && own.hand) || []).filter(Boolean).length) return true;
   if (up(attacker) && attacker.name === 'Cyber Tutu' && foes.length > 0 && foes.every((c) => !c.set && atkOf(c) > atkOf(attacker))) return true;
   if (up(attacker) && attacker.name === 'Shadowslayer' && foes.length > 0 && foes.every((c) => c.set || c.defensePosition)) return true;
   if (up(attacker) && attacker.name === 'The Six Samurai - Yariza' && another(own, attacker, 'Six Samurai', true)) return true;
@@ -324,6 +329,12 @@ export function handLimit(own, other, usual = 6) {
 }
 // Before the protections: an attacker weaker than the monster it ran into is destroyed too.
 export function simpleBattle(result, attacker, target) {
+  // Photon Circle: its controller's battle damage from its battles is halved.
+  for (const [c, key] of [[attacker, 'damageToAttacker'], [target, 'damageToDefender']]) if (c && !c.negated && c.name === 'Photon Circle' && result[key]) result = { ...result, [key]: Math.floor(result[key] / 2), notes: [...(result.notes || []), 'Photon Circle: the battle damage is halved.'] };
+  // Abrolhos the Megaquake cannot destroy monsters by battle.
+  const gentle = (c) => !!c && !c.negated && c.name === 'Blackwing - Abrolhos the Megaquake';
+  if (target && gentle(attacker) && result.targetDestroyed) result = { ...result, targetDestroyed: false };
+  if (target && gentle(target) && result.attackerDestroyed) result = { ...result, attackerDestroyed: false };
   if (!target || result.attackerDestroyed || target.negated || !(target.set || target.defensePosition)) return result;
   const hits = target.name === 'Des Kangaroo' || (target.name === 'Giant Axe Mummy' && target.set);
   if (!hits || atkOf(attacker) >= defOf(target)) return result;

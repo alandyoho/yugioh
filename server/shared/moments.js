@@ -15,7 +15,7 @@
 //   { name, type, race, turn }, card.addedFrom { zone, turn } (card-actions.js, the duel screen), and
 //   card.left (revivals.js).
 import { sameCopy, uidOf, copyKey, isIt, hasIt, byCopy } from './copies.js';
-import { parseActions, parseWhich, matchesFilter } from './card-actions.js';
+import { boardNeedsProblem, parseActions, parseWhich, matchesFilter } from './card-actions.js';
 import { revivalOf } from './revivals.js';
 import { newDraw } from './drew.js';
 import { currentStats } from './stats.js';
@@ -282,6 +282,8 @@ const searchedBy = (x, side) => {
 const outsideDamage = (x) => !(x.f.duel.pendingAttack && x.f.duel.pendingAttack.damageStep);
 const OTHERS = [
   // Draws and searches (drew.js).
+  [/^a monster is Special Summoned from your Graveyard$/i, (m, x) => (x.f.summons.some((s) => s.how === 'special' && s.from === 'graveyard' && (x.f.was.mine.graveyard || []).some((c) => c && sameCopy(c, s.card))) ? true : null)],
+  [/^a face-up monster you control is selected as an attack target$/i, (m, x) => { const a = x.f.declared; return a && !a.mine && a.target && !a.target.set ? { side: 'mine', zone: 'monsters', index: a.targetIndex, card: a.target } : null; }],
   // Lightning Punisher, Iris, the Earth Mother.
   [/^a Chain with 3 or more Links, with no 2 cards with the same name, resolves$/i, (m, x) => (x.f.chain && x.f.chain.distinct ? true : null)],
   [/^you draw for your normal draw in your Draw Phase$/i, (m, x) => drawnBy(x, 'mine', (d) => d.how === 'normal')],
@@ -355,6 +357,8 @@ const OTHERS = [
     return goneAbout(l);
   }],
   [/^a "([^"]+)" is destroyed by battle or card effect and sent to your (?:GY|Graveyard)$/i, (m, x) => { const l = x.f.left.find((y) => lostMonster(y) && y.destroyed && y.side === 'mine' && y.zone === 'graveyard' && y.card.name === m[1]); return l ? goneAbout(l) : null; }],
+  // Brotherhood of the Fire Fist - Snake.
+  [/^a "([^"]+)" Spell\/Trap Card is sent to your Graveyard$/i, (m, x) => { const l = x.f.left.find((y) => y.side === 'mine' && y.zone === 'graveyard' && !isMonster(y.card) && matchesFilter(y.card, { named: m[1] })); return l && outsideDamage(x) ? true : null; }],
   [/^an "Artifact" card is destroyed and sent to your (?:GY|Graveyard)$/i, (m, x) => { const l = x.f.left.find((y) => y.field && y.destroyed && y.side === 'mine' && y.zone === 'graveyard' && /Artifact/.test(y.card.name) && !sameCopy(y.card, x.card)); return l ? goneAbout(l) : null; }],
   [/^a monster is sent from the field to your (?:GY|Graveyard)(?:, even during the Damage Step)?$|^a monster was destroyed by battle and sent to your (?:GY|graveyard)(?: \(choose that monster\))?$/i, (m, x) => { const l = x.f.left.find((y) => lostMonster(y) && y.side === 'mine' && y.zone === 'graveyard' && !y.card.isToken && (!/by battle/i.test(m[0]) || y.battle)); return l ? goneAbout(l) : null; }],
   [/^a "([^"]+)" monster is sent to the (?:GY|Graveyard)$/i, (m, x) => { const l = x.f.left.find((y) => y.zone === 'graveyard' && isMonster(y.card) && matchesFilter(y.card, { named: m[1] }) && !sameCopy(y.card, x.card)); return l ? goneAbout(l) : null; }],
@@ -381,7 +385,7 @@ const OTHERS = [
   // A Spell or Trap just activated: turned face-up on that player's side.
   [/^(?:a|your opponent activates a) (Spell|Trap) Card(?: is activated)?$/i, (m, x) => (x.f.ups.some((u) => new RegExp(m[1]).test(u.card.type || '') && (!/opponent/i.test(m[0]) || u.side === 'theirs') && !sameCopy(u.card, x.card)) ? true : null)],
   [/^a monster's attack is negated$/i, (m, x) => { const a = x.f.finished; return a && a.attacker && isIt(a.attacker, a.attackerId) && !x.f.lp.mine && !x.f.lp.theirs && !x.f.left.length && x.f.stopped ? { side: a.mine ? 'mine' : 'theirs', zone: 'monsters', index: a.attackerIndex, card: a.attacker } : null; }],
-  [/^a face-(?:up|down) (?:Defense Position )?"([^"]+)" monster(?: you control)?(?:, except "([^"]+)",)? is selected as an attack target$/i, (m, x) => { const d = x.f.declared, t = d && d.targetId != null && monstersOf(x.f.now.mine).find((y) => isIt(y.c, d.targetId)); return t && String(t.c.name).includes(m[1]) && t.c.name !== m[2] ? true : null; }],
+  [/^a face-(?:up|down) (?:Defense Position )?"([^"]+)" monster(?: you control)?(?:, except "([^"]+)",)? is selected as an attack target$/i, (m, x) => { const d = x.f.declared, t = d && d.targetId != null && monstersOf(x.f.now.mine).find((y) => isIt(y.c, d.targetId)); return t && String(t.c.name).includes(m[1]) && t.c.name !== m[2] && /^a face-up/i.test(m[0]) === !t.c.set ? { side: 'mine', zone: 'monsters', index: d.targetIndex, card: t.c } : null; }],
   [/^you draw a Normal Monster in your Draw Phase$/i, (m, x) => (x.f.duel.phase === 'draw' && x.f.duel.turnPlayer === x.f.me && drew(x.f).some((a) => /Normal/.test(a.card.type || '')) ? true : null)],
   [/^you draw a monster in your Draw Phase$/i, (m, x) => (x.f.duel.phase === 'draw' && x.f.duel.turnPlayer === x.f.me && drew(x.f).some((a) => isMonster(a.card)) ? true : null)],
   // Attacks.
@@ -394,6 +398,8 @@ const OTHERS = [
     if (m[5] && !whileHolds(m[5], x)) return null;
     return { side: a.mine ? 'mine' : 'theirs', zone: 'monsters', index: a.attackerIndex, card: a.attacker };
   }],
+  // Karakuri Showdown Castle; Call of the Reaper.
+  [/^a face-up "([^"]+)" monster you control selects an opponent's face-up monster as an attack target$/i, (m, x) => { const a = x.f.declared; return a && a.mine && a.target && !a.target.set && matchesFilter(a.attacker, { named: m[1] }) ? { side: 'theirs', zone: 'monsters', index: a.targetIndex, card: a.target } : null; }],
   [/^an? (.*?)monster you control is (?:targeted for an attack|selected as an attack target)(?: \(choose that monster\))?$/i, (m, x) => { const a = x.f.declared, f = filterOf(m[1]); return a && !a.mine && a.target && f && fits(a.target, f) ? { side: 'mine', zone: 'monsters', index: a.targetIndex, card: a.target } : null; }],
   // The monster this card is equipped to.
   [/^(?:the equipped monster|it) destroys (?:an opponent's|your opponent's|a) monster(?: your opponent controls)? by battle(?: and sends it to the (?:GY|Graveyard))?$/i, (m, x) => { const to = x.card.equippedTo, i = to && to.index; const l = to && killedBy(x.f, to, i); return l ? goneAbout(l) : null; }],
@@ -535,6 +541,8 @@ export function findMoments(before, after, { me, board }) {
       if (p.set && w.about !== 'other') continue;
       const hit = w.about === 'left' ? leftBy(w.spec, x) : w.test(w.m, x);
       if (!hit) continue;
+      // Its other conditions (Infernity Force: no cards in your hand).
+      if (boardNeedsProblem(w.effect, now, f.now.theirs, p.card)) continue;
       // Swift Scarecrow and the like are answered from the attack's own list.
       if (f.declared && !f.declared.mine && RESPONSES[p.card.name] && w.about === 'other') continue;
       const where = hit !== true && w.about === 'other' && hit.cards ? { gained: hit.cards } : hit !== true && w.about === 'other' && ['monsters', 'graveyard'].includes(hit.zone) ? { battled: { side: hit.side, zone: hit.zone, index: hit.index, id: hit.card.id, ...uidOf(hit.card) } } : {};

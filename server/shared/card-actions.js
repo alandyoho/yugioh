@@ -4913,6 +4913,8 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   // Jinzo - Returner: "during your End Phase": this turn's, or the next turn's when it isn't yours.
   if (step && step.endPhaseTurn === 'yours') step = { ...step, endPhaseTurn: myTurn ? undefined : 'next' };
   if (step && step.endPhaseTurn === 'yourNext' && !myTurn) step = { ...step, endPhaseTurn: 'next' };
+  // Vertical Landing: "an equal number of" Tokens as the monsters Tributed.
+  if (step && step.do === 'token' && step.asMany && step.n === MOVED_N) step = { ...step, n: Math.max(1, Number(lastMoved) || 0) };
   // The cards this effect is about, just drawn or added to a hand (moments.js: self.gained).
   // Life Stream Dragon: "make your LP become 4000".
   if (step && step.do === 'lp' && step.become != null) { const b = step.who === 'opponent' ? theirs : mine; step = { ...step, become: undefined, amount: step.become - (Number(b && b.lifePoints) || 0) }; }

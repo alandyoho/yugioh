@@ -794,6 +794,8 @@ export function applyRestrictions(result, attacker, target, ctx = {}) {
   if (/● Green Gadget: If this card attacks a Defense Position monster, inflict piercing/i.test(String(attacker.desc || '')) && (attacker.tributes || []).some((x) => x.name === 'Green Gadget')) a = { ...a, piercing: true };
   if (!a.piercing && attackerBoard && lastingPiercing(attacker, [attackerBoard, defenderBoard])) a = { ...a, piercing: true };
   if (!a.piercing && attackerBoard && equipGivesPiercing(attacker, [attackerBoard, defenderBoard])) a = { ...a, piercing: true };
+  // Darklord Edeh Arae: only once Special Summoned from the graveyard.
+  if (attacker.name === 'Darklord Edeh Arae') a = { ...a, piercing: !attacker.negated && !!attacker.specialSummoned && attacker.summonedFrom === 'graveyard' };
   if (target && r.defending && a.piercing) {
     const atk = Number(attacker.atk) || 0;
     const def = Number(target.def) || 0;

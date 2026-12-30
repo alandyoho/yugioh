@@ -549,6 +549,13 @@ export function applyTopRules(previous, next, writer) {
     out = { ...out, [board]: { ...out[board], lifePoints: Number(previous[board].lifePoints) } };
     say(`${userOf(out, board)} takes no damage from it this turn.`);
   }
+  // Galactic Charity: any damage the other player takes this turn is halved. Butterspy Protection: that you take.
+  for (const board of BOARDS) {
+    const from = Number(previous[board].lifePoints), n = from - Number(out[board].lifePoints);
+    if (n <= 0 || !(battle || writerBoard === other(board)) || !(duel.locks || []).some((l) => l && l.turn === turn && ((l.kind === 'halfDamage' && l.by === userOf(next, other(board))) || (l.kind === 'halfDamageMine' && l.by === userOf(next, board))))) continue;
+    out = { ...out, [board]: { ...out[board], lifePoints: from - Math.floor(n / 2) } };
+    say(`${userOf(out, board)} takes half the damage this turn.`);
+  }
   // Ghostrick Parade: its controller's opponent takes no damage; Life Stream Dragon: no effect damage to its controller.
   for (const board of BOARDS) {
     if (Number(out[board].lifePoints) >= Number(previous[board].lifePoints) || !(battle || writerBoard === other(board))) continue;
