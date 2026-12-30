@@ -33,6 +33,8 @@ const GHOSTRICK_FIELDS = ['Ghostrick Parade', 'Ghostrick Museum'];
 export const NO_TRAPS = /When this card is Normal Summoned successfully[,:] no Trap Cards can be activated/i;
 // The sentences each rule stands for.
 const COVERS = {
+  // Its Normal Summon is src/utils/tribute.js's.
+  'Hammer Bounzer': [/^If your opponent controls a card and you control no cards, you can Normal Summon this card without Tributing/i, /^If this card attacks an opponent's monster, as long as you control no Spell\/Trap Cards/i],
   'Genex Ally Triforce': [/^(?:● )?EARTH: If this card attacks, your opponent cannot activate Spell\/Trap Cards/i],
   'Number C65: King Overfiend': [/^While this card has "Number 65: Djinn Buster" as an Xyz Material/i, /^(?:● )?Effect Monsters your opponent controls cannot activate their effects/i],
   // The Summoned monster is tied to it (tiedTo, top-rules.js).
@@ -286,6 +288,7 @@ export function attackLockOf(attacker, own, foe) {
   if (!here(attacker) || attacker.set) return null;
   // Genex Ally Triforce, Synchro Summoned with an EARTH non-Tuner.
   if (up(attacker) && attacker.name === 'Genex Ally Triforce' && (attacker.materialsUsed || []).some((m) => m && !m.tuner && m.attribute === 'EARTH')) return 'spelltrap';
+  if (up(attacker) && attacker.name === 'Hammer Bounzer' && !((own && own.st) || []).map(cardIn).some((c) => c && c.exists)) return 'spelltrap';
   if (up(attacker) && attacker.name === 'Infernity Beast' && !((own && own.hand) || []).filter(Boolean).length) return 'spelltrap';
   return [own, foe].some((b) => upOf(b).some((c) => ['Vylon Filament', 'Inzektor Axe - Zektahawk'].includes(c.name) && c.equippedTo && sameCopy(c.equippedTo, attacker))) ? 'spelltrap' : null;
 }

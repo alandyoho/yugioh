@@ -125,9 +125,9 @@ export function applyTopStep({ boards, step, picks = [], me, opponent, turn, sel
   // Cyber Raider: an Equip Card on the field moves to this card.
   if (step.do === 'equipHere') {
     // Vylon Sphere (step.host): the monster this card was equipped to.
-    const was = step.host && self && self.card && self.card.equippedTo;
-    const hostSide = was && ['mine', 'theirs'].find((side) => { const h = cardIn((boards[side].m1 || [])[was.index]); return exists(h) && sameCopy(was, h); });
-    if (step.host ? !hostSide : !self || self.zone !== 'monsters') return done();
+    const was = step.onto || (step.host && self && self.card && self.card.equippedTo);
+    const hostSide = was && (step.onto ? [step.onto.side] : ['mine', 'theirs']).find((side) => { const h = cardIn((boards[side].m1 || [])[was.index]); return exists(h) && sameCopy(was, h); });
+    if (step.host || step.onto ? !hostSide : !self || self.zone !== 'monsters') return done();
     const host = hostSide && cardIn(boards[hostSide].m1[was.index]);
     const to = host ? { ...(boardNames ? { board: boardNames[hostSide] } : {}), index: was.index, id: host.id, ...(host.uid ? { uid: host.uid } : {}) } : { ...(boardNames ? { board: boardNames.mine } : {}), index: self.index, id: self.id };
     for (const p of picks) {

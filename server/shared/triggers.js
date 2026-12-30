@@ -240,7 +240,8 @@ export function findTriggers(before, after, { me, board }) {
       const foeId = isIt(card, finished.attackerId) ? finished.targetId : finished.attackerId;
       const foeIn = (room) => { for (const b of [other, board]) for (const slot of (room[b] && room[b].m1) || []) { const c = on(slot); if (isIt(c, foeId)) return [c, room[b], room[b === other ? board : other]]; } return null; };
       const found2 = foeIn(after) || foeIn(before);
-      if (found2 && battleNegator(found2[0], found2[1], card, found2[2])) continue;
+      // Diffusion Wave-Motion: this turn, what it destroys (card.waveTurn).
+      if (found2 && ((found2[0].waveTurn != null && found2[0].waveTurn === (after.duel || {}).turn) || battleNegator(found2[0], found2[1], card, found2[2]))) continue;
     }
     // "If this card is destroyed and sent to the GY": by battle, or marked when a card or rule
     // destroyed it (card.destroyedTurn); sent any other way (Tributed, as a cost) it isn't.

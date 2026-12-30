@@ -621,7 +621,8 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
   if (noAttack) problems.push(noAttack.imposed ? `${noAttack.source || 'Your opponent\'s card'} stops you declaring an attack this turn.` : `You activated ${noAttack.source || 'a card'} this turn, so you can't declare an attack.`);
   // Attacking each opponent's monster once: after its first attack, only at a monster it hasn't
   // battled this turn (duel.battled), never directly.
-  if ((r.attacksAllOnce || (cardIn(attacker) || {}).sweeps) && duel && (duel.attacks || []).includes(attackerIndex)) {
+  const waves = (cardIn(attacker) || {}).waveTurn; // Diffusion Wave-Motion
+  if ((r.attacksAllOnce || (cardIn(attacker) || {}).sweeps || (waves != null && waves === turn)) && duel && (duel.attacks || []).includes(attackerIndex)) {
     if (!target) problems.push(`${attacker.name} can only attack your opponent's monsters after its first attack.`);
     else if (duel.battled && duel.battled.turn === turn && hasIt(duel.battled.uids || duel.battled.ids, attacker) && hasIt(duel.battled.uids || duel.battled.ids, target)) problems.push(`${attacker.name} has already attacked ${target.name} this turn.`);
   }
@@ -1281,7 +1282,7 @@ export function attacksAllowed(slot, { always = false, turn = null } = {}) {
   if (/(?:This card can|Can) make a second attack during each Battle Phase/.test(text)) return 2;
   // "can attack all monsters your opponent controls once each": up to one attack on each of them
   // (attackProblems keeps the rest to monsters it hasn't battled this turn).
-  if (/This card can attack (?:all monsters your opponent controls,? once each|all face-up LIGHT monsters your opponent controls once each|every monster your opponent controls)/i.test(text) || card.sweeps) return 5;
+  if (/This card can attack (?:all monsters your opponent controls,? once each|all face-up LIGHT monsters your opponent controls once each|every monster your opponent controls)/i.test(text) || card.sweeps || (card.waveTurn != null && card.waveTurn === turn)) return 5;
   if (!always && /If this attacking card destroys an opponent's monster by battle: It can make a second attack in a row/i.test(text)) return 2;
   return 1;
 }
