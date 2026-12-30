@@ -86,6 +86,11 @@ const LIMITS = [
   [/Your opponent cannot activate Quick-Play Spell Cards/, () => ({ kind: 'noActivate', who: 'opponent', quickPlay: true, words: 'Quick-Play Spell Cards' })],
   // Jinzo - Lord, Royal Decree-style: "Trap Cards cannot be activated".
   [/(?:^|\. )Trap Cards cannot be activated/, () => ({ kind: 'noActivate', who: 'both', anyTrap: true, words: 'Trap Cards' })],
+  // Abyss-sphere, Closed Forest.
+  [/You cannot activate any Spell Cards\./, () => ({ kind: 'noActivate', who: 'own', anySpell: true, words: 'Spell Cards' })],
+  [/(?:^|\. )Field Spell Cards cannot be activated\./, () => ({ kind: 'noActivate', who: 'both', anySpell: true, onlyField: true, words: 'Field Spell Cards' })],
+  // Guardian Dreadscythe: "You cannot Normal or Special Summon monsters (but you can Normal Set)."
+  [/You cannot Normal or Special Summon monsters \(but you can Normal Set\)/, () => ({ kind: 'noSummonOf', how: ['normal', 'special'], who: 'own', words: 'monsters' })],
   [/Your opponent cannot Set any cards on the field/, () => ({ kind: 'noSet', who: 'opponent', words: 'cards' })],
 ];
 export const LIMIT_SENTENCES = LIMITS.map(([re]) => re);
@@ -116,6 +121,9 @@ function limitProblem(limit, r, user, mineBoard, action, duel) {
     if (limit.field && /Spell/.test(type) && card.race === 'Field' && action.from !== 'field') return `${by} activate ${limit.words}.`;
     if (limit.trap && /Trap/.test(type) && (!limit.battle || (duel && duel.phase === 'battle'))) return `${by} activate ${limit.words}.`;
     if (limit.quickPlay && /Spell/.test(type) && card.race === 'Quick-Play') return `${by} activate ${limit.words}.`;
+    // The effect of a Spell that's already face-up isn't the card being activated.
+    const already = action.from === 'field' || (action.effect && card.exists && !card.set && ['Continuous', 'Field', 'Equip'].includes(card.race));
+    if (limit.anySpell && /Spell/.test(type) && !already && (!limit.onlyField || card.race === 'Field')) return `${by} activate ${limit.words}.`;
     if (limit.anyTrap && /Trap/.test(type)) return `${r.card.name}: Trap Cards can't be activated.`;
     return null;
   }
