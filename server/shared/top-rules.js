@@ -66,6 +66,8 @@ export const nextSpiritMessage = (board) => SPIRIT_MESSAGES.find((n) => !((board
 const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'Left Arm of the Forbidden One', 'Right Leg of the Forbidden One', 'Left Leg of the Forbidden One'];
 // The sentences each of these cards' rules stand for.
 const COVERS = {
+  'Sword of the Soul-Eater': [/^When you activate this card, Tribute all Normal Monsters/i],
+  'The Tyrant Neptune': [/^You can Tribute Summon this card by Tributing 1 monster/i],
   'Scrap Shark': [/^When an Effect Monster's effect or a Spell\/Trap Card is activated, destroy this face-up card/i],
   'Spellstone Sorcerer Karood': [/^Once per turn, when another Monster Card's effect is activated while there is no Spellstone Counter/i],
   'Super-Electromagnetic Voltech Dragon': [/^(?:● )?Batteryman C: During battle between this attacking card/i],
@@ -849,6 +851,23 @@ export function applyTopRules(previous, next, writer) {
   const lasting = (name) => upNamed(out, name).filter((x) => upNamed(previous, name).some((y) => sameCopy(y.c, x.c) && y.board === x.board));
   const battle = was.pendingAttack && !sameAttack(duel.pendingAttack, was.pendingAttack) ? was.pendingAttack : null;
 
+  // Sword of the Soul-Eater: once it's equipped, its player's other Normal Monsters are Tributed.
+  for (const x of upNamed(out, 'Sword of the Soul-Eater')) {
+    if (x.c.negated || !x.c.equippedTo || x.c.souls != null) continue;
+    const fed = fieldOf(out, x.board).filter((y) => y.row === 'm1' && !y.c.set && !y.c.isToken && /Normal Monster/.test(y.c.type || '') && !sameCopy(y.c, x.c.equippedTo));
+    for (const y of fed) out = toGrave(out, y);
+    out = setSlot(out, x.board, x.row, x.index, { ...x.c, souls: fed.length });
+    if (fed.length) say(`Sword of the Soul-Eater: ${fed.map((y) => y.c.name).join(' and ')} ${fed.length === 1 ? 'was' : 'were'} Tributed; the equipped monster gains ${1000 * fed.length} ATK.`);
+  }
+  // Brutal Potion: its player's effect took the opponent's LP, outside a battle.
+  if (writerBoard && !was.pendingAttack && !duel.pendingAttack && lp(next[other(writerBoard)]) < lp(previous[other(writerBoard)])) for (const x of lasting('Brutal Potion')) {
+    if (x.board !== writerBoard || x.c.negated || !x.c.equippedTo) continue;
+    // Kept in the duel, not on the card: the phone writes its own copy of the row when the effect is done.
+    const had = out.duel.potion && out.duel.potion.turn === turn ? out.duel.potion.ids : [];
+    if (had.includes(copyKey(x.c))) continue;
+    out = { ...out, duel: { ...out.duel, potion: { turn, ids: [...had, copyKey(x.c)] } } };
+    say('Brutal Potion: the equipped monster gains 1000 ATK until the End Phase.');
+  }
   // Scrap Shark: destroyed when a monster effect, Spell or Trap is activated. Karood: a counter for another monster's.
   const use = duel.did && duel.did.turn === turn && duel.did.lastUse, usedBefore = was.did && was.did.lastUse;
   if (use && !(usedBefore && usedBefore.at === use.at)) {

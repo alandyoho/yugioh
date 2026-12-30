@@ -143,6 +143,8 @@ export function shieldFor(card, x) {
     if (got) return got;
     // Trust Guardian: the Synchro Monster made with it, once per turn, for 400 ATK and DEF each time.
     if (battle(x) && !saves(card, x.turn) && /synchro/i.test(`${card.frameType || ''} ${card.type || ''}`) && (card.materialsUsed || []).some((m) => m && m.name === 'Trust Guardian')) return { by: 'Trust Guardian', once: true, after: { atk: -400, def: -400 } };
+    // Stardust Phantom: once per turn, for 800 ATK and DEF each time.
+    if (battle(x) && card.phantomed && !saves(card, x.turn)) return { by: 'Stardust Phantom', once: true, after: { atk: -800, def: -800 } };
     // Hardened Armed Dragon: Tributed for the Tribute Summon of this Level 7 or higher monster.
     if (effect(x) && Number(card.level) >= 7 && card.tributeSummoned && (card.tributes || []).some((t) => t && t.name === 'Hardened Armed Dragon')) return { by: 'Hardened Armed Dragon', once: false };
     // Viser Des (by battle), Divine Grace - Northwemko (by effects): while a card it chose is on the field (card.wards).

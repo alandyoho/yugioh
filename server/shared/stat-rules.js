@@ -9,7 +9,7 @@
 //            controls it, 'theirs' otherwise; base: { atk, def }, its original values)
 //     c      the card whose effect it is; isSelf: they're the same card; equipped: c is equipped to m
 //     own    the board of c's controller; foe: the other player's
-import { sameCopy, hasIt, isIt } from './copies.js';
+import { sameCopy, copyKey, hasIt, isIt } from './copies.js';
 import { matchesFilter } from './card-actions.js';
 import { countersOf } from './counters.js';
 import { currentStats } from './stats.js';
@@ -214,6 +214,9 @@ Object.assign(STAT_RULES, {
   'Cyber Blader': { covers: [/^While your opponent controls only 2 monsters, double this card's ATK/i], change: ({ isSelf, foe, base, m }) => (isSelf && monstersOf(foe).length === 2 ? atk(Number((base || {}).atk ?? m.atk) || 0) : null) },
   'Snowdust Giant': { covers: [/^Non-WATER monsters on the field lose 200 ATK/i], change: ({ m, own, foe }) => (m.attribute !== 'WATER' ? atk(-200 * onFieldCounters('Ice', own, foe)) : null) },
   'Ancient Gear Gadjiltron Chimera': { covers: [/^(?:● )?Green Gadget: This card gains 300 ATK/i, /^This card gains the appropriate effects? if you Normal Summon it by Tributing/i], change: ({ isSelf, c }) => (isSelf && tributed(c, 'Green Gadget') ? atk(300) : null) },
+  'Get Your Game On!': { covers: [/^The ATK of all your "Elemental Hero" and "Neo-Spacian" monsters on the field is doubled/i, /^You can only play this card if you were present/i, /^TRADING CARD GAME World Championship/i], change: ({ side, m, base }) => (side === 'yours' && (named(m, 'Elemental HERO') || named(m, 'Neo-Spacian')) ? atk(base.atk) : null) },
+  'Sword of the Soul-Eater': { covers: [/^Increase the ATK of the equipped monster by 1000 points for each Normal Monster/i], change: ({ equipped, c }) => (equipped && c.souls ? atk(1000 * c.souls) : null) },
+  'Brutal Potion': { covers: [/^Once per turn, when you inflict damage to your opponent with a card effect, the equipped monster gains 1000/i], change: ({ equipped, c, room }) => (equipped && room && room.duel && room.duel.potion && room.duel.potion.turn === room.duel.turn && room.duel.potion.ids.includes(copyKey(c)) ? atk(1000) : null) },
   'Spellstone Sorcerer Karood': { covers: [/^This card gains 300 DEF for each Spellstone Counter on it/i], change: ({ isSelf, c }) => (isSelf ? def(300 * (Number(c.counters) || 0)) : null) },
   'Super-Electromagnetic Voltech Dragon': { covers: [/^(?:● )?Batteryman AA: This card gains 1000 ATK/i, /^If you Tribute Summon this card by Tributing 1 of the following/i], change: ({ isSelf, c }) => (isSelf && tributed(c, 'Batteryman AA') ? atk(1000) : null) },
 });

@@ -36,6 +36,10 @@ export function tributeWorth(tribute, summoned, board = null) {
     // Gravekeeper's Visionary: "by Tributing 1 "Gravekeeper's" monster"; the Mega Monarchs: "1 Tribute Summoned monster".
     const named = /You can (?:Tribute|Normal) Summon this (?:card|monster)(?: in (?:face-up )?Attack Position)? by Tributing 1 (?:"([^"]+)"|(Tribute Summoned)) monster/.exec((summoned && summoned.desc) || "")
     if (named && tribute && !tribute.set && (named[1] ? String(tribute.name || "").includes(named[1]) : tribute.tributeSummoned)) return 2
+    // Cosmic Horror Gangi'el: a monster your opponent owns (one whose control you took).
+    if (tribute && tribute.controlTaken && /If you're Tributing a monster on your side of the field that is owned by your opponent, this card can be Normal Summoned with 1 Tribute/i.test((summoned && summoned.desc) || "")) return 2
+    // The Tyrant Neptune: "by Tributing 1 monster".
+    if (/You can Tribute Summon this card by Tributing 1 monster\./.test((summoned && summoned.desc) || "")) return 2
     // Unshaven Angler, Dark Effigy: "When Tribute Summoning a WATER monster, you can treat this 1 monster as 2 Tributes".
     // Worm King: "This card can be Tribute Summoned in face-up Attack Position by Tributing 1 Reptile-Type "Worm" monster."
     const kin = /This card can be Tribute Summoned in face-up Attack Position by Tributing 1 ([A-Z][a-z]+)-Type "([^"]+)" monster/.exec((summoned && summoned.desc) || "")
