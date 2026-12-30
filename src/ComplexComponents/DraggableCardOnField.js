@@ -4,6 +4,11 @@ import * as Haptics from 'expo-haptics';
 import FadeScaleImage from "./FadeScaleImage"
 import CardFlip from '../react-native-card-flip';
 import { zoneUnderFinger, liftFor } from "../utils/dropZone"
+import { zoneStyle } from '../utils/screenSize';
+
+// The card's picture box, taller than a zone: the card is moved up by half the difference to sit
+// in the zone's middle.
+const CARD_HEIGHT = 100
 
 export default class DraggableCardOnField extends Component {
     constructor(props) {
@@ -140,7 +145,7 @@ export default class DraggableCardOnField extends Component {
                 {...this.panResponder.panHandlers}
                 ref={view => { this.cardView = view }}
                 collapsable={false}
-                style={[this.state.pan.getLayout(), { flexDirection: "column", justifyContent: "center", alignItems: "center", zIndex: 10, transform: this.props.user ? (this.props.user === this.props.host ? [{ rotate: '180deg' }] : [{ rotate: "0deg" }]) : [{ rotate: "0deg" }] }]}>
+                style={[this.state.pan.getLayout(), { marginTop: (zoneStyle().height - 2 - CARD_HEIGHT) / 2, flexDirection: "column", justifyContent: "center", alignItems: "center", zIndex: 10, transform: this.props.user ? (this.props.user === this.props.host ? [{ rotate: '180deg' }] : [{ rotate: "0deg" }]) : [{ rotate: "0deg" }] }]}>
                 <TouchableOpacity onLongPress={this.examineCard} onPress={this.handleDoubleTap} style={{ flexDirection: "column", justifyContent: "center", alignItems: "center", transform: this.props.user ? (this.props.item.user && this.props.user === this.props.item.user ? [{ rotate: "0deg" }] : [{ rotate: '180deg' }]) : [{ rotate: '180deg' }] }}>
                     {this.props.item.counters ? <View style={{ position: "absolute", width: 25, height: 25, backgroundColor: "white", borderRadius: 12.5, left: 0, bottom: 0, zIndex: 30, justifyContent: "center", alignItems: "center", transform: uprightTurn }}>
                         <Text
@@ -157,7 +162,7 @@ export default class DraggableCardOnField extends Component {
                     </View>}
                     <FadeScaleImage
                         source={this.props.item.set ? require("../../assets/default_card.png") : { uri: this.props.storedCards[this.props.item.id] ? this.props.storedCards[this.props.item.id] : this.props.item.card_images[0].image_url_small }} resizeMode={"contain"}
-                        style={[{ transform: (this.props.user && !this.props.item.defensePosition) ? (this.props.user === this.props.host ? [{ rotate: '180deg' }] : [{ rotate: "0deg" }]) : (this.props.item.defensePosition ? [{ rotate: '270deg' }] : [{ rotate: '180deg' }]) }, this.state.overReturnToHand ? { width: 150 * 0.65, height: 300 * 0.65 } : { width: 50, height: 100 }]} />
+                        style={[{ transform: (this.props.user && !this.props.item.defensePosition) ? (this.props.user === this.props.host ? [{ rotate: '180deg' }] : [{ rotate: "0deg" }]) : (this.props.item.defensePosition ? [{ rotate: '270deg' }] : [{ rotate: '180deg' }]) }, this.state.overReturnToHand ? { width: 150 * 0.65, height: 300 * 0.65 } : { width: 50, height: CARD_HEIGHT }]} />
                 </TouchableOpacity>
             </Animated.View>
         );

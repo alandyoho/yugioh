@@ -9,10 +9,11 @@ import { Dimensions } from "react-native"
 // that way. Reading the window each time gives the real size on the next draw.
 export const windowSize = () => Dimensions.get("window")
 
-// One field zone: the board is 7 zones across and 12 rows of screen height.
+// One field zone: the board is 7 zones across and 12 rows of screen height. Its outline is
+// drawn by ZoneFrame (src/ui/terminal); the clear border here keeps the cards' size.
 export const zoneStyle = () => {
     const { width, height } = windowSize()
-    return { height: height / 12, width: width / 7.1, borderColor: "black", borderRadius: 10, borderWidth: 1 }
+    return { height: height / 12, width: width / 7.1, borderColor: "transparent", borderRadius: 10, borderWidth: 1 }
 }
 
 // Room kept under your board for your hand: your Spell & Trap row sits right above it.
@@ -27,5 +28,11 @@ export const boardLayout = () => {
     const zone = height / 12
     const opponentBottom = height * 12 / 32
     const myTop = height - HAND_SPACE - 3 * zone
-    return { zone, opponentBottom, myTop, bandCenter: (opponentBottom + myTop) / 2 }
+    const bandCenter = (opponentBottom + myTop) / 2
+    // Where the phase panel and the Life Points start: centred in the band, or at its top on a
+    // short screen, where the panel runs into the empty part of the Banished row.
+    const bandHeight = myTop - opponentBottom
+    const barTop = opponentBottom + Math.max(4, (bandHeight - 142) / 2)
+    const lifePointsTop = opponentBottom + Math.max(4, (bandHeight - 78) / 2)
+    return { zone, opponentBottom, myTop, bandCenter, barTop, lifePointsTop }
 }

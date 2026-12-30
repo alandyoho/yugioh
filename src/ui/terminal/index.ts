@@ -10,3 +10,6 @@ export { haptic } from './haptics';
 export type { HapticKind } from './haptics';
 export { palette, text as terminalText, toneColor } from './tokens';
 export type { Tone } from './tokens';
+export { ZoneFrame } from './ZoneFrame';
+export type { ZoneFrameProps } from './ZoneFrame';
+export { TerminalBackdrop } from './TerminalBackdrop';

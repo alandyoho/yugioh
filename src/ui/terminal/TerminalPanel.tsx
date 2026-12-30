@@ -95,7 +95,7 @@ function TerminalPanelView({
           </Animated.View>
           <View style={[styles.sweepArea, { left: cut, right: cut }]}>
             <Animated.View style={[styles.sweep, sweepStyle]}>
-              <LinearGradient colors={['transparent', `${color}33`, color]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
+              <LinearGradient colors={[`${color}00`, `${color}1F`, `${color}80`]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
             </Animated.View>
           </View>
         </View>

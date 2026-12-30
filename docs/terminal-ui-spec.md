@@ -64,12 +64,13 @@ The zone grid keeps today's geometry (`src/utils/screenSize.js`): 7 across, each
 | Opponent's hand | 0 | 41 | Card backs, cut off by the top edge |
 | Status strip | 50 | 12 | Link dot and time on the left, Match score on the right |
 | Opponent's field | 71 | 142 | Spell & Trap row, then Monster row |
-| Command band | 320 | 170 | My LP · phase panel · their LP |
+| Command band | 320 | 170 | My LP · phase panel · their LP (`boardLayout()` works out where they start) |
 | Banished row | 489 | 71 | Banished pile at the right-hand end; the rest is empty |
 | My field | 560 | 142 | Monster row, then Spell & Trap row |
 | My hand | 702 | 150 | Fanned; the held card rises 14 |
 
-**Command band.** Three modules, 12 side margins, 6 gaps: LP 88 wide, phase panel 181, LP 88. The
+**Command band.** Three modules, 8 side margins, 6 gaps: LP 84 wide, phase panel 197, LP 84. LP turn
+amber at 1000 or less. The
 player whose turn it is has the active glow. The duel log's latest line sits under the phase panel,
 one line, and opens the log.
 
@@ -124,9 +125,9 @@ A panel anchored to the bottom, 12 from each side, over the dimmed board. Draggi
 
 ## 5. Phase Indicator bar
 
-The centre panel, 181 × 113.
+The centre panel, 197 wide.
 
-1. **Top line:** `TURN 08` left; `YOUR TURN` in cyan or the opponent's name in `label` right.
+1. **Top line:** `TURN 08 · YOUR TURN` in cyan, or the opponent's name in `label`; the ••• menu right.
 2. **Six segments:** `DP SP M1 BP M2 EP`, 3 apart, each with a 2-high bar.
 3. **Button:** the next phase (`BATTLE`), or `END TURN`. On the opponent's turn it becomes the current
    phase as plain text, so there is nothing to press by mistake.
@@ -140,7 +141,8 @@ The centre panel, 181 × 113.
 
 **When the phase changes:** the text switches at once, then a refresh line crosses the panel in 420 ms
 (`sweepKey={phase}`) with a rigid haptic. The new state never waits for the animation. When a question
-is waiting for you, the panel turns amber and its button reads `ANSWER`.
+is waiting for you, the panel turns amber and an amber button, `ANSWER` or `RESPOND`, appears under the
+phase button.
 
 These controls exist today and must survive: the ••• menu (replay, log, response windows, surrender),
 the Match score, "Show the response window", "Show the waiting question", and the rematch button.
@@ -175,17 +177,19 @@ the Match score, "Show the response window", "Show the waiting question", and th
 - **`react-native-svg`, not Skia.** It is already in the TestFlight build, so this can ship as a phone
   update. Skia is a native library and would need a new build. It becomes worth it for shaders or
   hundreds of particles.
-- **TypeScript.** `expo start` can stop when `.ts` files exist and `typescript` isn't installed. Add
-  `typescript` as a dev dependency before merging. `expo export`, which phone updates use, works without.
+- **TypeScript.** `expo start` can stop when `.ts` files exist and `typescript` isn't installed, so it
+  is a dev dependency. Check types with `npx tsc -p .`.
 - Inside a React Native `<Modal>`, wrap the content in `GestureHandlerRootView` or buttons won't respond.
 
 ## 8. Rollout
 
-1. Phase panel and LP modules. Small, and in view all the time.
-2. Zones and background. Restyles the grid without touching drag and drop.
+1. Phase panel and LP modules. **Done.**
+2. Zones and background. **Done**, except the glow on every zone a dragged card may go to, and the
+   status strip.
 3. Card Detail HUD.
 4. Response, choice and warning windows.
 5. Chain line.
 6. The other screens, which still use the plum theme in `src/ui/theme.js`.
 
-Steps 1 and 2 should ship together: a dark panel on today's white board looks broken.
+Steps 1 and 2 ship together: a dark panel on the old white board looks broken. Until step 4, pop-ups
+keep the plum and white look over the dark board.

@@ -3,6 +3,7 @@ import { View, Text, Modal, ScrollView, Dimensions, Animated, TouchableOpacity, 
 import showActionSheet from "../utils/showActionSheet"
 import { colors, radius } from '../ui/theme';
 import { boardLayout } from '../utils/screenSize';
+import { palette, TerminalButton, TerminalPanel, terminalText } from '../ui/terminal';
 
 // Whose turn and phase it is, the coin toss, the duel log and the result, drawn over the
 // middle of the duel screen. The duel itself is kept by the server in room.duel.
@@ -10,6 +11,9 @@ import { boardLayout } from '../utils/screenSize';
 export const PHASES = ["draw", "standby", "main1", "battle", "main2", "end"]
 const SHORT = { draw: "DP", standby: "SP", main1: "M1", battle: "BP", main2: "M2", end: "EP" }
 const LONG = { draw: "Draw Phase", standby: "Standby Phase", main1: "Main Phase 1", battle: "Battle Phase", main2: "Main Phase 2", end: "End Phase" }
+
+// Short enough for the phase button.
+const BUTTON = { standby: "Standby", main1: "Main 1", battle: "Battle", main2: "Main 2", end: "End Phase" }
 
 // The player going first has no Battle Phase on turn 1 (and so no Main Phase 2).
 export const skipsBattle = (duel) => duel && duel.turn === 1
@@ -84,55 +88,47 @@ export default class DuelStatus extends Component {
         const latest = log.length ? log[log.length - 1].text : ""
         const finished = !!duel.result
         const score = this.score()
+        const waiting = !!(this.props.onShowQuestion || this.props.onShowResponse)
         return (
-            <View style={styles.bar}>
-                {score ? <Text style={styles.match} numberOfLines={1}>{`Match · Duel ${this.props.match.number} · You ${score.mine} – ${score.theirs} ${this.props.rival || "them"}`}</Text> : null}
+            <TerminalPanel tone={waiting ? "amber" : "cyan"} active={finished || myTurn || waiting} sweepKey={`${duel.startedAt} ${duel.turn} ${duel.phase}`} style={styles.bar} contentStyle={styles.barContent}>
+                {score ? <Text style={[terminalText.telemetry, styles.match]} numberOfLines={1}>{`DUEL ${this.props.match.number} · YOU ${score.mine}–${score.theirs} ${this.props.rival || "THEM"}`}</Text> : null}
                 <View style={styles.row}>
-                    <Text style={styles.turn} numberOfLines={1}>
-                        {finished ? "Duel over" : `Turn ${duel.turn} · ${myTurn ? "Your turn" : `${duel.turnPlayer}'s turn`}`}
+                    <Text style={[terminalText.telemetry, styles.turn]} numberOfLines={1} accessibilityLabel={finished ? "Duel over" : `Turn ${duel.turn}, ${myTurn ? "your turn" : `${duel.turnPlayer}'s turn`}`}>
+                        {finished ? "DUEL OVER" : `TURN ${String(duel.turn).padStart(2, "0")} · `}
+                        {finished ? null : <Text style={myTurn && styles.mine}>{myTurn ? "YOUR TURN" : duel.turnPlayer}</Text>}
                     </Text>
-                    <TouchableOpacity onPress={this.openMenu} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={styles.menu}>
+                    <TouchableOpacity onPress={this.openMenu} hitSlop={{ top: 14, bottom: 10, left: 14, right: 14 }} style={styles.menu} accessibilityRole="button" accessibilityLabel="Duel menu">
                         <Text style={styles.menuText}>•••</Text>
                     </TouchableOpacity>
                 </View>
-                <View style={styles.phases}>
-                    {PHASES.map(phase => {
+                <View style={styles.phases} accessible accessibilityLabel={finished ? "Duel over" : LONG[duel.phase]}>
+                    {PHASES.map((phase, i) => {
                         const current = phase === duel.phase && !finished
+                        const done = finished || i < PHASES.indexOf(duel.phase)
                         const skipped = skipsBattle(duel) && (phase === "battle" || phase === "main2")
+                        const color = current ? (myTurn ? palette.cyan : palette.text) : null
                         return (
-                            <View key={phase} style={[styles.chip, current && (myTurn ? styles.chipMine : styles.chipTheirs), skipped && styles.chipSkipped]}>
-                                <Text style={[styles.chipText, current && styles.chipTextCurrent]}>{SHORT[phase]}</Text>
+                            <View key={phase} style={[styles.segment, skipped && styles.skipped]}>
+                                <Text style={[terminalText.telemetry, color && { color }]}>{SHORT[phase]}</Text>
+                                <View style={[styles.line, { backgroundColor: skipped ? "transparent" : color || (done ? palette.electric : palette.telemetry) }]} />
                             </View>
                         )
                     })}
                 </View>
                 {finished && (() => {
                     const r = this.rematchState()
-                    return (
-                        <TouchableOpacity disabled={r.waiting || this.state.rematchSending} onPress={r.choosing ? () => this.setState({ resultDismissed: false }) : () => this.askRematch()} style={[styles.next, (r.waiting || this.state.rematchSending) && { opacity: 0.6 }]}>
-                            <Text style={styles.nextText} numberOfLines={1}>{r.waiting ? r.label : r.going ? (r.choosing ? "Choose who goes first ▸" : "Next Duel ▸") : r.invited ? `${this.props.rival} wants a ${r.what} · Accept ▸` : `${r.label} ▸`}</Text>
-                        </TouchableOpacity>
-                    )
+                    return <TerminalButton disabled={r.waiting || this.state.rematchSending} onPress={r.choosing ? () => this.setState({ resultDismissed: false }) : () => this.askRematch()}
+                        title={r.waiting ? r.label : r.choosing ? "Who goes first?" : r.label} accessibilityHint={r.invited && !r.going ? `${this.props.rival} wants a ${r.what}` : undefined} />
                 })()}
                 {!finished && (myTurn ?
-                    <TouchableOpacity disabled={busy} onPress={this.props.onNextPhase} style={[styles.next, busy && { opacity: 0.5 }]}>
-                        <Text style={styles.nextText}>{next ? `${LONG[next]} ▸` : "End Turn ▸"}</Text>
-                    </TouchableOpacity> :
-                    <Text style={styles.waiting} numberOfLines={1}>{LONG[duel.phase]}</Text>)}
-                {this.props.onShowResponse && !this.props.onShowQuestion ? (
-                    <TouchableOpacity onPress={this.props.onShowResponse} style={[styles.next, styles.question]} accessibilityRole="button">
-                        <Text style={styles.nextText}>Show the response window ▸</Text>
-                    </TouchableOpacity>
-                ) : null}
-                {this.props.onShowQuestion ? (
-                    <TouchableOpacity onPress={this.props.onShowQuestion} style={[styles.next, styles.question]} accessibilityRole="button">
-                        <Text style={styles.nextText}>Show the waiting question ▸</Text>
-                    </TouchableOpacity>
-                ) : null}
-                <TouchableOpacity onPress={() => this.setState({ logVisible: true })}>
+                    <TerminalButton disabled={!!busy} feedback="rigid" onPress={this.props.onNextPhase} title={next ? BUTTON[next] : "End Turn"} /> :
+                    <Text style={[terminalText.phase, styles.waiting]} numberOfLines={1} adjustsFontSizeToFit>{LONG[duel.phase]}</Text>)}
+                {this.props.onShowResponse && !this.props.onShowQuestion ? <TerminalButton tone="amber" onPress={this.props.onShowResponse} title="Respond" accessibilityHint="Shows the response window" /> : null}
+                {this.props.onShowQuestion ? <TerminalButton tone="amber" onPress={this.props.onShowQuestion} title="Answer" accessibilityHint="Shows the waiting question" /> : null}
+                <TouchableOpacity onPress={() => this.setState({ logVisible: true })} accessibilityRole="button" accessibilityHint="Opens the duel log">
                     <Text style={styles.latest} numberOfLines={2}>{latest}</Text>
                 </TouchableOpacity>
-            </View>
+            </TerminalPanel>
         )
     }
 
@@ -253,7 +249,7 @@ export default class DuelStatus extends Component {
         if (!duel) return null
         return (
             <React.Fragment>
-                <View pointerEvents="box-none" style={[styles.barHolder, { top: boardLayout().bandCenter - 52 }]}>
+                <View pointerEvents="box-none" style={[styles.barHolder, { top: boardLayout().barTop }]}>
                     {this.renderBar()}
                 </View>
                 {this.renderCoin()}
@@ -268,25 +264,21 @@ export default class DuelStatus extends Component {
 const styles = {
     get coin() { return { position: "absolute", left: 40, right: 40, top: Dimensions.get("window").height * 0.3, zIndex: 40, alignItems: "center", backgroundColor: "rgba(0,0,0,0.8)", borderRadius: 16, paddingVertical: 20 } },
     ...StyleSheet.create({
-    barHolder: { position: "absolute", left: 92, right: 88, zIndex: 15, alignItems: "center" },
-    bar: { width: "100%", backgroundColor: "rgba(255,255,255,0.92)", borderRadius: 10, borderWidth: 1, borderColor: colors.text, paddingHorizontal: 8, paddingVertical: 6 },
-    row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-    turn: { fontSize: 13, fontWeight: "700", flexShrink: 1 },
-    match: { fontSize: 11, fontWeight: "700", color: colors.accent, marginBottom: 2 },
+    barHolder: { position: "absolute", left: 98, right: 98, zIndex: 15 },
+    bar: { width: "100%" },
+    barContent: { paddingHorizontal: 8, paddingTop: 7, paddingBottom: 6 },
+    row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: 10 },
+    turn: { flexShrink: 1 },
+    mine: { color: palette.cyan },
+    match: { marginBottom: 3, paddingLeft: 10 },
     menu: { paddingHorizontal: 4 },
-    menuText: { fontSize: 13, fontWeight: "800", letterSpacing: 1 },
-    phases: { flexDirection: "row", justifyContent: "space-between", marginTop: 5 },
-    chip: { flex: 1, marginHorizontal: 1, paddingVertical: 3, borderRadius: 4, borderWidth: 1, borderColor: colors.border, alignItems: "center" },
-    chipMine: { backgroundColor: colors.accent, borderColor: colors.accent },
-    chipTheirs: { backgroundColor: colors.textMuted, borderColor: colors.textMuted },
-    chipSkipped: { opacity: 0.3 },
-    chipText: { fontSize: 10, fontWeight: "700", color: colors.textMuted },
-    chipTextCurrent: { color: colors.white },
-    next: { marginTop: 6, backgroundColor: colors.accent, borderRadius: 8, paddingVertical: 6, alignItems: "center" },
-    nextText: { color: colors.white, fontSize: 13, fontWeight: "700" },
-    question: { backgroundColor: colors.text },
-    waiting: { marginTop: 6, textAlign: "center", fontSize: 13, color: colors.textMuted, fontWeight: "700", paddingVertical: 6 },
-    latest: { marginTop: 4, fontSize: 10, color: colors.text },
+    menuText: { fontSize: 11, lineHeight: 13, fontWeight: "800", letterSpacing: 1, color: palette.text },
+    phases: { flexDirection: "row", gap: 3, marginTop: 5, marginBottom: 3 },
+    segment: { flex: 1, alignItems: "center", gap: 3 },
+    skipped: { opacity: 0.35 },
+    line: { alignSelf: "stretch", height: 2 },
+    waiting: { marginVertical: 19, textAlign: "center" },
+    latest: { marginTop: 1, fontSize: 10, lineHeight: 12, color: palette.label, textAlign: "center" },
     dim: { flex: 1, backgroundColor: colors.overlay, justifyContent: "center", alignItems: "center" },
     logBox: { width: "88%", maxHeight: "70%", backgroundColor: colors.white, borderRadius: radius.card, padding: 16 },
     logTitle: { fontSize: 20, fontWeight: "800", marginBottom: 10 },
