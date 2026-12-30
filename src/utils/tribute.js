@@ -76,6 +76,8 @@ const SKIPS_FOES = /If your opponent controls (\d+) or more monsters, you can No
 const SKIPS_EMPTY = /If you control no monsters, you can Normal Summon this card without Tributing/i
 const SKIPS_IF = /If you control an? "([^"]+)"(?: or "([^"]+)")? monster, you can Normal Summon this card without Tributing/i
 export const canSkipTributes = (card, board = null, other = null, turn = null) => {
+    // Ancient Gear Factory: the monster revealed for it, this turn.
+    if (card && card.factoryTurn && card.factoryTurn === turn) return true
     const has = (b) => ((b || {}).m1 || []).map(s => (s && s.card ? s.card : s)).some(c => c && c.exists)
     // Fog King: 1 Tribute, or none.
     if (/You can Tribute 1 monster, or no monsters, to Normal Summon/i.test((card && card.desc) || "")) return true

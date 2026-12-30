@@ -42,6 +42,7 @@ const effect = (x) => x.cause === 'effect';
 const both = () => true;
 // On the card itself.
 const SELF = {
+  'Flint Lock': (c, x) => battle(x) && [x.own, x.other].some((b) => upOf(b).some((e) => e.name === 'Flint' && e.equippedTo && sameCopy(e.equippedTo, c))),
   // Equipped with a "Number" card.
   'Number 43: Manipulator of Souls': (c, x) => [x.own, x.other].some((b) => ((b && b.st) || []).some((z) => { const e = (z && z.card) || z; return e && e.exists && !e.set && e.equippedTo && sameCopy(e.equippedTo, c) && String(e.name).includes('Number'); })),
   'X-Saber Souza': (c, x) => effect(x) && !!x.turn && c.trapproofTurn === x.turn && isSpellTrap(x.by) && /Trap/.test(x.by.type),
@@ -299,6 +300,7 @@ export function applyClearWater(next) {
 
 // ---- the coverage report ----
 const COVERS = {
+  'Flint Lock': [/^While equipped with "Flint", this card is unaffected/i, /^This card can only be equipped with 1 "Flint"/i],
   'Lone Wolf': [/^If the 1 and only monster on your side of the field is/i, /^Activate only if the 1 and only monster/i, /^That monster cannot be destroyed as a result of battle/i],
   'Spirit of the Pot of Greed': [/^While this card is in face-up Attack Position on the field, if a player activates "Pot of Greed"/i],
   'Ceremonial Token': [/^Special Summoned with the effect of "Offering to the Immortals"/i, /^This Token cannot be Tributed, except for a Tribute Summon of an "Earthbound Immortal"/i],

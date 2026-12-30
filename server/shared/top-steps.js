@@ -43,6 +43,15 @@ export function applyTopStep({ boards, step, picks = [], me, opponent, turn, sel
   if (step.do === 'mark') {
     const at = step.pick ? picks : self && ROW[self.zone] ? [{ side: self.side || 'mine', zone: self.zone, index: self.index, card: { id: self.id } }] : [];
     for (const p of at) {
+      // Ancient Gear Factory: a card in the hand.
+      if (p.zone === 'hand') {
+        const hand = [...(boards[p.side].hand || [])], held = hand[p.index];
+        if (!held || !sameCopy(held, p.card)) continue;
+        hand[p.index] = { ...held, ...Object.fromEntries(Object.entries(step.set).map(([k, v]) => [k, v === 'turn' ? turn || true : v])) };
+        boards[p.side].hand = hand;
+        result.moved++;
+        continue;
+      }
       const row = ROW[p.zone];
       const here = row && cardIn(boards[p.side][row][p.index]);
       if (!exists(here) || (p.card && p.card.id != null && !sameCopy(here, p.card))) continue;

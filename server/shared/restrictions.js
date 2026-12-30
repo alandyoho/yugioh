@@ -544,13 +544,15 @@ export function locksFromUsing(card, { by, turn }) {
 // An Equip Spell on either field that stops the monster it's equipped to attacking ("The equipped
 // monster cannot attack", Mask of the Accursed; "A non Machine-Type monster equipped with this card
 // cannot attack", Paralyzing Potion), or null.
-const EQUIP_NO_ATTACK = /(?:^|\.\s+)(?:The equipped monster|A non[ -]([A-Za-z]+)[ -]Type monster equipped with this card) cannot (?:declare an )?attack\b|equip this card from your hand to that monster\. It cannot attack\b|equip it with this card\. It cannot attack\b/i;
+const EQUIP_NO_ATTACK = /(?:^|\.\s+)The equipped monster loses \d+ ATK and cannot change its battle position or declare an attack\b|(?:^|\.\s+)(?:The equipped monster|A non[ -]([A-Za-z]+)[ -]Type monster equipped with this card) cannot (?:declare an )?attack\b|equip this card from your hand to that monster\. It cannot attack\b|equip it with this card\. It cannot attack\b/i;
+// Flint Lock is unaffected by the effect of "Flint".
+export const flintProof = (monster, equip) => !!monster && !monster.negated && monster.name === 'Flint Lock' && !!equip && equip.name === 'Flint';
 export function equipStopsAttack(monster, boards) {
   if (!monster) return null;
   for (const board of boards) {
     for (const slot of (board && board.st) || []) {
       const c = cardIn(slot);
-      if (!faceUp(c) || c.negated || !c.equippedTo || !sameCopy(c.equippedTo, monster)) continue;
+      if (!faceUp(c) || c.negated || !c.equippedTo || !sameCopy(c.equippedTo, monster) || flintProof(monster, c)) continue;
       const m = String(c.desc || '').match(EQUIP_NO_ATTACK);
       if (m && !(m[1] && String(monster.race || '').toLowerCase() === m[1].toLowerCase())) return c;
     }
@@ -565,13 +567,13 @@ const EQUIP_NO_BATTLE_DESTRUCTION = /(?:^|\.\s+)The equipped monster cannot be d
 // "The equipped monster cannot change its battle position" (Morphtronic Repair Unit): the Equip
 // on either field, face-up and not negated, that says so, or null.
 const EQUIP_NO_EFFECT_DESTRUCTION = /(?:^|\.\s+)The equipped monster cannot be destroyed by (?:battle or (?:by )?)?card effects\b/i;
-export const EQUIP_NO_POSITION_CHANGE = /(?:^|\.\s+)The equipped monster cannot change its (?:battle position|Battle Position)\b/i;
+export const EQUIP_NO_POSITION_CHANGE = /(?:^|\.\s+)The equipped monster (?:loses \d+ ATK and )?cannot change its (?:battle position|Battle Position)\b/i;
 export function equipRuleOn(monster, boards, re) {
   if (!monster) return null;
   for (const board of boards || []) {
     for (const slot of (board && board.st) || []) {
       const c = cardIn(slot);
-      if (faceUp(c) && !c.negated && c.equippedTo && sameCopy(c.equippedTo, monster) && re.test(String(c.desc || ''))) return c;
+      if (faceUp(c) && !c.negated && c.equippedTo && sameCopy(c.equippedTo, monster) && !flintProof(monster, c) && re.test(String(c.desc || ''))) return c;
     }
   }
   return null;

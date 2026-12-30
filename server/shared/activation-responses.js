@@ -587,7 +587,7 @@ export function asksAlways(room, board) {
   const name = room && (board === 'hostBoard' ? room.host : room.opponent);
   return !!(name && room.alwaysAsk && room.alwaysAsk[name]);
 }
-const revealOf = (p) => ({ by: p.by, name: p.name, id: p.id, ...uidOf(p), kind: p.kind, zone: p.zone, index: p.index, at: p.at, ...(p.target ? { target: p.target } : {}) });
+const revealOf = (p) => ({ by: p.by, name: p.name, id: p.id, ...uidOf(p), kind: p.kind, zone: p.zone, ...(Array.isArray(p.chain) && p.chain.length ? { first: p.chain[0].at } : {}), index: p.index, at: p.at, ...(p.target ? { target: p.target } : {}) });
 
 const copyBoard = (b) => ({ ...b, m1: [...(b.m1 || [])], st: [...(b.st || [])], graveyard: [...(b.graveyard || [])], hand: [...(b.hand || [])], banishedZone: [...(b.banishedZone || [])] });
 

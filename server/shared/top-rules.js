@@ -66,6 +66,9 @@ export const nextSpiritMessage = (board) => SPIRIT_MESSAGES.find((n) => !((board
 const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'Left Arm of the Forbidden One', 'Right Leg of the Forbidden One', 'Left Leg of the Forbidden One'];
 // The sentences each of these cards' rules stand for.
 const COVERS = {
+  'Blast Asmodian': [/^If any Spell or Trap Card(?:\(s\))? are Chained/i],
+  'Powersink Stone': [/^Each time a monster effect is activated, place 1 Spellstone Counter/i, /^While this card has 2 Spellstone Counters/i, /^During each End Phase, remove all Spellstone Counters/i],
+  'Morphtronic Lantron': [/^(?:● )?While in Attack Position: Any effect damage you would take/i, /^(?:● )?While in Defense Position: When this card is destroyed by battle/i],
   'Sword of the Soul-Eater': [/^When you activate this card, Tribute all Normal Monsters/i],
   'The Tyrant Neptune': [/^You can Tribute Summon this card by Tributing 1 monster/i],
   'Scrap Shark': [/^When an Effect Monster's effect or a Spell\/Trap Card is activated, destroy this face-up card/i],
@@ -872,11 +875,33 @@ export function applyTopRules(previous, next, writer) {
   const use = duel.did && duel.did.turn === turn && duel.did.lastUse, usedBefore = was.did && was.did.lastUse;
   if (use && !(usedBefore && usedBefore.at === use.at)) {
     for (const x of lasting('Scrap Shark')) { out = toGrave(out, x, { destroyed: true }); say('Scrap Shark was destroyed: a card or effect was activated.'); }
+    if (use.kind === 'monster') for (const x of lasting('Powersink Stone')) {
+      const n = Number(x.c.counters) || 0;
+      if (x.c.negated || n >= 2) continue;
+      out = setSlot(out, x.board, x.row, x.index, { ...x.c, counters: n + 1 });
+      say(`Powersink Stone got a Spellstone Counter (${n + 1} of 2).${n ? " Monsters' effects are negated until the End Phase." : ''}`);
+    }
     if (use.kind === 'monster') for (const x of lasting('Spellstone Sorcerer Karood')) {
       if (isIt(x.c, use.id) || Number(x.c.counters) > 0 || x.c.stoneTurn === turn) continue;
       out = setSlot(out, x.board, x.row, x.index, { ...x.c, counters: 1, stoneTurn: turn });
       say('Spellstone Sorcerer Karood got a Spellstone Counter.');
     }
+  }
+  if ((duel.turn === was.turn ? duel.phase === 'end' && was.phase !== 'end' : was.phase !== 'end')) for (const x of upNamed(out, 'Powersink Stone')) {
+    if (Number(x.c.counters) > 0) { out = setSlot(out, x.board, x.row, x.index, { ...x.c, counters: 0 }); say('Powersink Stone lost its Spellstone Counters.'); }
+  }
+  // Blast Asmodian: once for each Chain, when a Spell or Trap is added to it.
+  const linked = duel.pendingActivation && (duel.pendingActivation.chain || []).length ? { ...duel.pendingActivation, first: duel.pendingActivation.chain[0].at } : duel.reveal && duel.reveal.first && !(was.reveal && was.reveal.at === duel.reveal.at) ? duel.reveal : null;
+  if (linked && linked.first != null && /^(?:spell|trap)$/.test(linked.kind) && duel.asmodian !== linked.first) {
+    const by = lasting('Blast Asmodian').filter((x) => !x.c.negated);
+    for (const x of by) { out = damage(out, other(x.board), 500); say(`Blast Asmodian: ${userOf(out, other(x.board))} takes 500 damage.`); }
+    if (by.length) out = { ...out, duel: { ...out.duel, asmodian: linked.first } };
+  }
+  // Morphtronic Lantron, destroyed by battle in Defense Position: no battle damage to its controller for the rest of the turn.
+  if (battle) for (const x of upNamed(previous, 'Morphtronic Lantron')) {
+    if (!x.c.defensePosition || x.c.negated || fieldOf(out, x.board).some((y) => sameCopy(y.c, x.c)) || !BOARDS.some((b) => (out[b].graveyard || []).some((c) => c && sameCopy(c, x.c)))) continue;
+    out = { ...out, duel: { ...out.duel, locks: [...(out.duel.locks || []), { by: userOf(out, x.board), turn, kind: 'noBattleDamage', source: x.c.name }] } };
+    say(`Morphtronic Lantron: ${userOf(out, x.board)} takes no battle damage for the rest of this turn.`);
   }
   // Fake Explosion: the battle was fought to the end, so its Summon is offered now (triggers.js).
   const later = battle && !duel.pendingAttack && battle.modifiers && battle.modifiers.afterBattle;
@@ -982,7 +1007,7 @@ export function applyTopRules(previous, next, writer) {
   // Kuriphoton: "you take no damage this turn".
   for (const board of BOARDS) {
     const n = Number(previous[board].lifePoints) - Number(out[board].lifePoints);
-    if (n <= 0 || !(battle || writerBoard === other(board)) || !(duel.locks || []).some((l) => l && (l.kind === 'noDamage' || (l.kind === 'noEffectDamage' && !battle)) && l.turn === turn && l.by === userOf(next, board))) continue;
+    if (n <= 0 || !(battle || writerBoard === other(board)) || !(duel.locks || []).some((l) => l && (l.kind === 'noDamage' || (l.kind === 'noEffectDamage' && !battle) || (l.kind === 'noBattleDamage' && battle)) && l.turn === turn && l.by === userOf(next, board))) continue;
     out = { ...out, [board]: { ...out[board], lifePoints: Number(previous[board].lifePoints) } };
     say(`${userOf(out, board)} takes no damage from it this turn.`);
   }
@@ -1041,9 +1066,10 @@ export function applyTopRules(previous, next, writer) {
   // Dragon Knight Draco-Equiste: the other player takes the damage their effect would do.
   if (writerBoard && !battle && lp(next[other(writerBoard)]) < lp(previous[other(writerBoard)])) {
     const safe = other(writerBoard), n = lp(previous[safe]) - lp(next[safe]);
-    if (fieldOf(out, safe).some((x) => x.row === 'm1' && up(x.c) && !x.c.defensePosition && (x.c.name === 'Dragon Knight Draco-Equiste' || (x.c.copied && x.c.copied.name === 'Dragon Knight Draco-Equiste')))) {
+    const lantern = fieldOf(out, safe).some((x) => x.row === 'm1' && up(x.c) && !x.c.defensePosition && x.c.name === 'Morphtronic Lantron');
+    if (lantern || fieldOf(out, safe).some((x) => x.row === 'm1' && up(x.c) && !x.c.defensePosition && (x.c.name === 'Dragon Knight Draco-Equiste' || (x.c.copied && x.c.copied.name === 'Dragon Knight Draco-Equiste')))) {
       out = damage(heal(out, safe, n), writerBoard, n);
-      say(`Dragon Knight Draco-Equiste: ${userOf(out, writerBoard)} takes the ${n} damage instead.`);
+      say(`${lantern ? 'Morphtronic Lantron' : 'Dragon Knight Draco-Equiste'}: ${userOf(out, writerBoard)} takes the ${n} damage instead.`);
     }
   }
   // Extra Veiler: the other player takes the effect damage theirs would do this turn.
