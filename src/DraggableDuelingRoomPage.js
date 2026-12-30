@@ -796,8 +796,11 @@ class DraggableDuelingRoomPage extends Component {
             // An effect that targets can't be activated without a target, so nothing is paid
             // (Daigusto Phoenix with no face-up WIND monster keeps its material).
             const firstTarget = !chained && effect.steps.find(s => s.pick && s.pick.target)
+            // "banished (or sent to the graveyard) this turn" needs the turn filled in (ZS - Vanish Sage).
+            const aimed = firstTarget && ["leftNow", "leftByFoe", "bannedNow"].some(k => (firstTarget.pick.filter || {})[k])
+                ? withCount(firstTarget, mine, [], 0, null, { theirs, self, turn: this.state.duel && this.state.duel.turn }) : firstTarget
             if (firstTarget && effect.steps.indexOf(firstTarget) > 0 && effect.steps.slice(0, effect.steps.indexOf(firstTarget)).some(s => s.cost)
-                && !candidates({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step: firstTarget, self, source: card }).length) {
+                && !candidates({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step: aimed, self, source: card }).length) {
                 throw stop(`There's nothing to target for "${describeStep(firstTarget)}".`)
             }
             // A Chain link resolving (Book of Moon chained to Sakuretsu Armor) was answered already.

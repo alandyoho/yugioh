@@ -12,7 +12,7 @@ const HOST = { equipped: true, from: ['monsters'], side: 'either', filter: M, n:
 const BACK = { ...SELF, from: [GY] };
 const SET_AS_SPELL = effect('You can Set this card from your hand to your Spell & Trap Zone as a Spell.', [move({ ...SELF, from: ['hand'] }, 'spelltraps')], { from: ['hand'], ...MAIN });
 // "During the End Phase, if this Set card in your Spell & Trap Zone was destroyed by an opponent's card effect this turn"
-const LOST_SET = { from: [GY], trigger: 'phase', phase: 'end', turn: 'both', noResponse: true, left: { to: GY, from: 'spelltraps', destroyed: true, byOpponent: true } };
+const LOST_SET = { from: [GY], trigger: 'phase', phase: 'end', turn: 'both', noResponse: true, left: { to: GY, from: 'spelltraps', set: true, destroyed: true, byOpponent: true } };
 const fate = (n, text, step) => spell(`Banish ${n} "Spellbook" Spell Card${n > 1 ? 's' : ''} from your Graveyard: ${text}`, [
   move(pick(GY, 'mine', { kind: 'spell', named: 'Spellbook' }, { n, notSelf: true }), 'banished', cost), step], {
   limit: { hard: true, per: 'turn', shared: 'activate', index: 0 }, choice: 'fate', boardNeeds: [{ side: 'mine', min: 1, filter: { ...UP, race: 'Spellcaster' } }] });
