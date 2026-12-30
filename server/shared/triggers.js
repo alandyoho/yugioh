@@ -241,6 +241,8 @@ export function findTriggers(before, after, { me, board }) {
         // Vampire Vamp: it had a monster equipped by its effect.
         && (!e.hadEquips || (was.st || []).some((s) => { const c = on(s); return c && c.equipMonster && c.equippedTo && sameCopy(c.equippedTo, card); }))
         && (!e.fromSet || (was.st || []).some((s) => on(s) && sameCopy(on(s), card) && on(s).set))
+        // Sand Moth: a face-down monster; Kozaky's Self-Destruct Button: destroyed by its own player.
+        && (!e.setMonster || (was.m1 || []).some((s) => on(s) && sameCopy(on(s), card) && on(s).set)) && (!e.byMe || !byOpponent)
         && (!e.fromHand || fromHand) && (!e.fromDeck || fromDeck) && !(missed && optionalWhen(e)));
     // Face-down and attacked: the attack flipped it face-up before destroying it, so its FLIP
     // effect still activates, from the graveyard (Man-Eater Bug). Destroyed while face-down by a

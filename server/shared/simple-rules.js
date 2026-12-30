@@ -241,6 +241,7 @@ export function notTargetedBy(card, { by = null, own, foe, byOwner = false } = {
   if (up(card) && card.name === 'Gaia Drake, the Universal Force' && byMonster) return card.name;
   if (up(card) && card.name === 'Hazy Flame Basiltrice' && !byOwner && (card.xyzMaterials || []).length >= 4) return card.name;
   if (up(card) && card.name === 'Vylon Segment' && !byOwner && (byMonster || byTrap)) return card.name;
+  if (monster && card.defensePosition && ['Winged Beast', 'Insect', 'Plant'].includes(card.race) && mineUp.some((c) => c.name === 'Alpacaribou, Mystical Beast of the Forest' && c.defensePosition)) return 'Alpacaribou, Mystical Beast of the Forest';
   if (monster && has(card, 'Morphtronic') && all.some((c) => c.name === 'Morphtronic Cameran' && c.defensePosition)) return 'Morphtronic Cameran';
   if (monster && isXyz(card) && (card.xyzMaterials || []).length && all.some((c) => c.name === 'Xyz Veil')) return 'Xyz Veil';
   if (monster && !byOwner && byMonster && has(card, 'Ice Barrier') && mineUp.some((c) => c.name === 'Secret Guards of the Ice Barrier')) return 'Secret Guards of the Ice Barrier';
