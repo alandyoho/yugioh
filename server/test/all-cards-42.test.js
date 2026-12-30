@@ -101,3 +101,9 @@ test("Excaliburn: the opponent can't target the monster it's equipped to", () =>
   const by = spellCard('Snatch Steal');
   assert.deepEqual([notTargetedBy(k, { by, own, foe: board() }), notTargetedBy(k, { by, own, foe: board(), byOwner: true }), notTargetedBy(slotOf({ hostBoard: own }, 2, 'hostBoard'), { by, own, foe: board() })], ['Noble Arms - Excaliburn', null, null]);
 });
+
+test('Noble Knights of the Round Table: the equip goes on the monster just Summoned', () => {
+  const step = effectsOf('Noble Knights of the Round Table')[1].steps[1], k = card('K');
+  const host = (mine) => withCount(step, mine, [{ side: 'mine', zone: 'hand', index: 0, card: { ...k, exists: false } }], 1, null, { theirs: board(), turn: 3 }).host.index;
+  assert.deepEqual([host(board({ m: [card('A'), k] })), host(board({ m: [card('A')] }))], [2, -1]);
+});

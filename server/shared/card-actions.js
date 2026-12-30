@@ -5099,7 +5099,8 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   }
   // Dragunity Primus Pilus: equipped to the monster just chosen, not to this card.
   if (step && step.ifKinds) { const enough = extraKinds(mine) >= step.ifKinds; step = { ...step, ifKinds: undefined, ...(enough ? {} : { pick: { ...step.pick, filter: { ...step.pick.filter, names: [''] } } }) }; }
-  if (step && step.do === 'equipTo' && step.onLast) { const o = lastPicks[0]; step = { ...step, host: o && o.card && o.side === 'mine' && o.zone === 'monsters' ? { index: o.index, id: o.card.id, ...uidOf(o.card) } : { index: -1 } }; }
+  // The monster just chosen, or just Special Summoned (Noble Knights of the Round Table).
+  if (step && step.do === 'equipTo' && step.onLast) { const o = lastPicks[0], now = o && o.card ? ((mine && mine.m1) || []).findIndex((z) => { const c = cardIn(z); return exists(c) && sameCopy(c, o.card); }) : -1, index = o && o.card && o.side === 'mine' && o.zone === 'monsters' ? o.index : now; step = { ...step, host: index >= 0 ? { index, id: o.card.id, ...uidOf(o.card) } : { index: -1 } }; }
   if (step && step.pick && step.pick.filter && step.pick.filter.arrived) {
     const { arrived, ...f } = step.pick.filter;
     step = { ...step, pick: { ...step.pick, filter: { ...f, arrivedTurn: turn != null ? turn : -1 } } };
