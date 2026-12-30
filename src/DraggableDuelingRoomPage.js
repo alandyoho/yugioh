@@ -1952,6 +1952,8 @@ class DraggableDuelingRoomPage extends Component {
                     const mismatch = (chosen) => {
                         const cards = chosen.map(c => c.card), different = (of) => new Set(cards.map(of)).size
                         // Rescue Rabbit: "2 ... with the same name".
+                        // Oh Tokenbaum!: "2 or more Tokens with the same Level".
+                        if (p.sameLevel && (cards.length < p.sameLevel || different(levelOf) > 1)) return `Choose ${p.sameLevel} or more with the same Level.`
                         if (p.sameName && different(c => c.name) > 1) return "The cards you choose must have the same name."
                         // Machina Fortress: "whose total Levels equal 8 or more"; Tiger King: "with the same ATK".
                         if (p.minTotalLevel && cards.reduce((n, c) => n + levelOf(c), 0) < p.minTotalLevel) return `Their Levels must add up to ${p.minTotalLevel} or more.`

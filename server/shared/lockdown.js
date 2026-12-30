@@ -74,6 +74,7 @@ export function activeLocks(room) {
   // (Triangle Ecstasy Spark: only the locked player's, stun.oneSide.)
   const from = stun && stun.oneSide ? (stun.by === room.host ? 'guestBoard' : 'hostBoard') : null;
   if (stun) found.push({ card: { name: stun.source || 'Trap Stun' }, row: null, board: from, lock: { name: stun.source || 'Trap Stun', id: null, board: from, zone: 'st', negates: 'traps', ...(from ? { side: 'opponent' } : {}) } });
+  if (((room && room.duel && room.duel.locks) || []).some((l) => l && l.kind === 'grisaille' && l.turn === room.duel.turn)) found.push({ card: { name: 'Grisaille Prison' }, row: null, board: null, always: true, lock: { name: 'Grisaille Prison', id: null, board: null, zone: 'st', negates: 'monsters', when: (c) => /synchro|xyz/i.test(`${c.frameType || ''} ${c.type || ''}`) } });
   // Mystic Probe, Metal Detector, World Suppression: such cards for the rest of this turn (subs: the
   // kinds of Spell or Trap, card.race).
   for (const l of ((room && room.duel && room.duel.locks) || [])) {

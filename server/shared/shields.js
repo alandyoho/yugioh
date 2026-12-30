@@ -91,6 +91,7 @@ const first = (x, test) => (monstersOf(x.own).some((c) => test(c) && saves(c, x.
 const forest = (c) => ['Beast', 'Beast-Warrior', 'Plant'].includes(c.race);
 // On cards of the same player's field: (card, x, the card with the rule).
 const AURA = {
+  'Lone Wolf': (c, x) => battle(x) && isMonster(c) && ['Chu-Ske the Mouse Fighter', 'Monk Fighter', 'Master Monk'].includes(c.name),
   'Xyz Tribalrivals': (c, x) => effect(x) && isMonster(c) && isXyz(c) && (c.xyzMaterials || []).length >= 2,
   // Winged Beasts, Insects and Plants in the same battle position as Alpacaribou.
   'Alpacaribou, Mystical Beast of the Forest': (c, x, s) => isMonster(c) && ['Winged Beast', 'Insect', 'Plant'].includes(c.race) && !!s.defensePosition === !!c.defensePosition && (s.defensePosition ? effect(x) : battle(x)),
@@ -136,6 +137,7 @@ export function shieldFor(card, x) {
   const said = (v, by) => (v ? { by, once: v === 'once' || !!v.after, ...(v.after ? { after: v.after } : {}) } : null);
   if (!card.set) {
     if (effect(x) && card.scoutedTurn && (x.turn == null || card.scoutedTurn === x.turn)) return { by: 'Amazoness Scouts', once: false };
+    if (card.standoff && !card.defensePosition) return { by: 'Stand-Off', once: false };
     const own = !card.negated && ruleOf(SELF, card.name);
     const got = own && said(own(card, x), null);
     if (got) return got;
@@ -294,6 +296,7 @@ export function applyClearWater(next) {
 
 // ---- the coverage report ----
 const COVERS = {
+  'Lone Wolf': [/^If the 1 and only monster on your side of the field is/i, /^Activate only if the 1 and only monster/i, /^That monster cannot be destroyed as a result of battle/i],
   'Spirit of the Pot of Greed': [/^While this card is in face-up Attack Position on the field, if a player activates "Pot of Greed"/i],
   'Ceremonial Token': [/^Special Summoned with the effect of "Offering to the Immortals"/i, /^This Token cannot be Tributed, except for a Tribute Summon of an "Earthbound Immortal"/i],
   'Alpacaribou, Mystical Beast of the Forest': [/^(?:● )?While in Attack Position: Attack Position Winged Beast/i, /^(?:● )?While in Defense Position: Defense Position Winged Beast/i],

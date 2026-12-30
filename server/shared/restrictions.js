@@ -679,6 +679,7 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
   if (r.cannotAttackTurnSummoned && attacker.summonedTurn === turn) problems.push(`${attacker.name} can't attack the turn it's Summoned.`);
   if (r.cannotAttackTurnSpecial && attacker.summonedTurn === turn && attacker.specialSummoned) problems.push(`${attacker.name} can't attack the turn it's Special Summoned.`);
   if (attacker.noAttackTurn === turn) problems.push(`${attacker.name} can't attack this turn.`);
+  if (duel && (duel.locks || []).some((l) => l && l.kind === 'grisaille' && l.turn === duel.turn) && /synchro|xyz/i.test(`${attacker.frameType || ''} ${attacker.type || ''}`)) problems.push(`Grisaille Prison: ${attacker.name} can't attack.`);
   if (attacker.chainedNoAttack) problems.push(`${attacker.name} can't attack (${attacker.chainedNoAttack}).`);
   const other = [1, 2, 3, 4, 5].map((i) => i !== attackerIndex && cardIn(mine && mine.m1 && mine.m1[i])).find((c) => faceUp(c) && inPlay(c, { own: mine, other: theirs }).othersCannotAttack);
   if (other) problems.push(`${other.name} stops your other monsters attacking.`);
@@ -1079,6 +1080,7 @@ export function canBeTargeted(card, { byOwner, board, other, by = null }) {
 // and the other one.
 const PHASE_NAMES = { draw: 'Draw Phase', standby: 'Standby Phase', battle: 'Battle Phase', end: 'End Phase' };
 export const HOLE_PROOF = /This card is unaffected by the effects of "Hole" Normal Trap Cards/i;
+export const WOLVES = ['Chu-Ske the Mouse Fighter', 'Monk Fighter', 'Master Monk'];
 export function isUnaffected(monster, { by, own, other }) {
   if (!faceUp(monster) || !by) return false;
   const kind = /Trap/.test(by.type || '') ? 'trap' : /Spell/.test(by.type || '') ? 'spell' : /Monster/.test(by.type || '') ? 'monster' : null;
@@ -1095,6 +1097,12 @@ export function isUnaffected(monster, { by, own, other }) {
   }
   if (kind === 'spell' && [own, other].some((b) => ((b && b.st) || []).map(cardIn).some((c) => faceUp(c) && !c.negated && c.name === 'Metallizing Parasite - Lunatite' && c.equippedTo && sameCopy(c.equippedTo, monster) && c.user && by.user && c.user !== by.user))) return true;
   if (kind === 'spell' && monster.name === 'Gladiator Beast Alexander' && monster.specialSummoned && !monster.negated) return true;
+  if (monster.standoff && !monster.defensePosition && !sameCopy(by, monster)) return true;
+  const ups = (b, row) => ((b && b[row]) || []).map(cardIn).filter((c) => faceUp(c));
+  // Lone Wolf: its player's only monster, from the opponent's monsters.
+  if (kind === 'monster' && WOLVES.includes(monster.name) && ups(own, 'st').some((c) => c.name === 'Lone Wolf' && !c.negated) && !(ups(own, 'm1').some((c) => sameCopy(c, by)) || (own.graveyard || []).some((c) => c && sameCopy(c, by)))) return true;
+  // Pole Position: the highest ATK on the field.
+  if (kind === 'spell' && [own, other].some((b) => ups(b, 'st').some((c) => c.name === 'Pole Position' && !c.negated)) && (Number(monster.atk) || 0) >= Math.max(...[own, other].flatMap((b) => ups(b, 'm1')).map((c) => Number(c.atk) || 0))) return true;
   // Star Eater, Dododo Bot: while they attack (card.attackProof, lockdown.js), by any other card.
   if (monster.attackProof && !monster.negated && !sameCopy(by, monster)) return true;
   const shield = monster.unaffectedTurn;
