@@ -2,7 +2,7 @@ import { madeWithDjinn, DISSERERE } from './ritual-grants.js';
 import { sameCopy, isIt, hasIt, copyKey } from './copies.js';
 import { simpleAttackProblems, simpleDirect, notTargeted, notTargetedBy, simpleBattle, kishidoSaves, prisonShields, noBattlePhaseBy, doublesDirect } from './simple-rules.js';
 import { matchesFilter } from './card-actions.js';
-import { shieldFor, noDamageBattle, safeZoneOn } from './shields.js';
+import { shieldFor, vanishes, noDamageBattle, safeZoneOn } from './shields.js';
 import { forcedTargetProblem, mustAttack } from './forced-attacks.js';
 export { mustAttack };
 import { countdownLabel } from './countdowns.js';
@@ -1053,6 +1053,7 @@ export function canBeTargeted(card, { byOwner, board, other, by = null }) {
   if (board && lastingProtection(card, [board, other], { byOpponent: !byOwner }).untargetable) return false;
   // King Dragun: the controller's face-up card shields its Type from the opponent's effects.
   if (!byOwner && board && !card.set && faceUpCardsOf(board).some((c) => restrictionsOf(c).shieldsTypeFromTargets && restrictionsOf(c).shieldsTypeFromTargets === card.race)) return false;
+  if (board && vanishes(card, /Monster/.test(card.type || '') ? 'monsters' : 'spelltraps') && [...(board.graveyard || []), ...(board.st || []).map((s) => (s && s.card ? s.card : s))].some((c) => c && c.name === 'Ghostrick Vanish' && c.vanishTurn)) return false;
   if (!byOwner && notTargeted(card, board)) return false;
   // Amazoness Scouts: not by monster effects this turn (dropped at the turn's end: lockdown.js).
   if (card.scoutedTurn && !card.set && by && /Monster/.test(by.type || '')) return false;
@@ -1237,6 +1238,7 @@ export function tributeBlock(card, use, summoning) {
   if (card.noUseTurn != null) return `${card.name} can't be Tributed this turn.`; // Duston Roller
   if (card.keysOf != null && use !== 'summon') return `${card.name} can only be Tributed for a Tribute Summon (Corrupted Keys).`;
   if (card.mopped) return `${card.name} can't be Tributed (Magicalized Duston Mop).`;
+  if (card.name === 'Ceremonial Token' && use !== 'summon') return `${card.name} can only be Tributed for the Tribute Summon of an "Earthbound Immortal" monster.`;
   if (card.cannotTribute) return `${card.name} can't be Tributed.`; // Zenmailfunction (step.markOnSummon)
   if (card.noTributeTurn != null && card.controlTaken) return `${card.name} can't be Tributed this turn.`;
   // Dandylion's Tokens: not for a Tribute Summon the turn they were Summoned (summoning.turn, when known).

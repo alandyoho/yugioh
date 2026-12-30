@@ -123,8 +123,16 @@ const FOES = {
 };
 const FOE_OF_HOST = { 'Thorn of Malice': (c, x) => battle(x) };
 const ruleOf = (table, name) => (Object.prototype.hasOwnProperty.call(table, name) ? table[name] : null);
+// "Ghostrick" cards, and face-down Defense Position monsters.
+export const vanishes = (card, zone) => (card.set ? zone !== 'spelltraps' && isMonster(card) : has(card, 'Ghostrick'));
 export function shieldFor(card, x) {
   if (!here(card)) return null;
+  // Timidity, Ghostrick Vanish: for a turn or two after they're used (the marks are cleared in top-rules.js).
+  if (effect(x)) {
+    const used = (b, name, key) => !!b && [...(b.graveyard || []), ...rowOf(b, 'st')].some((c) => c && c.name === name && c[key]);
+    if (card.set && x.zone === 'spelltraps' && [x.own, x.other].some((b) => used(b, 'Timidity', 'timidTurn'))) return { by: 'Timidity', once: false };
+    if (used(x.own, 'Ghostrick Vanish', 'vanishTurn') && vanishes(card, x.zone)) return { by: 'Ghostrick Vanish', once: false };
+  }
   const said = (v, by) => (v ? { by, once: v === 'once' || !!v.after, ...(v.after ? { after: v.after } : {}) } : null);
   if (!card.set) {
     if (effect(x) && card.scoutedTurn && (x.turn == null || card.scoutedTurn === x.turn)) return { by: 'Amazoness Scouts', once: false };
@@ -285,6 +293,8 @@ export function applyClearWater(next) {
 
 // ---- the coverage report ----
 const COVERS = {
+  'Spirit of the Pot of Greed': [/^While this card is in face-up Attack Position on the field, if a player activates "Pot of Greed"/i],
+  'Ceremonial Token': [/^Special Summoned with the effect of "Offering to the Immortals"/i, /^This Token cannot be Tributed, except for a Tribute Summon of an "Earthbound Immortal"/i],
   'Alpacaribou, Mystical Beast of the Forest': [/^(?:● )?While in Attack Position: Attack Position Winged Beast/i, /^(?:● )?While in Defense Position: Defense Position Winged Beast/i],
   'Clear Vice Dragon': [/^If this card would be destroyed by an opponent's card effect, you can discard/i],
   'Des Mosquito': [/^If this card would be destroyed by battle, remove 1 of these counters/i],

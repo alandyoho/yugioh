@@ -15,6 +15,7 @@ import { countersOf } from './counters.js';
 import { sameCopy, uidOf, copyKey, isIt, hasIt, sameAttack } from './copies.js';
 import { simpleTwice } from './simple-rules.js';
 import { vacant } from './blocked-zones.js';
+import { newDraw } from './drew.js';
 import { laterTurn } from './later.js';
 import { shieldFor } from './shields.js';
 import { applyStep, matchesFilter, levelOf } from './card-actions.js';
@@ -63,6 +64,13 @@ export const nextSpiritMessage = (board) => SPIRIT_MESSAGES.find((n) => !((board
 const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'Left Arm of the Forbidden One', 'Right Leg of the Forbidden One', 'Left Leg of the Forbidden One'];
 // The sentences each of these cards' rules stand for.
 const COVERS = {
+  'Magical Thorn': [/^When your opponent's cards? in their hand are discarded to the Graveyard/i, /^When your opponent's card\(s\) in their hand/i],
+  'Blessings of the Nile': [/^Each time card(?:\(s\))? are discarded from your hand/i],
+  'Cyber Esper': [/^While this card is in face-up Attack Position, you can look at every card/i],
+  'Greed': [/^Each time a player draws cards because of a card effect/i],
+  'Call of Darkness': [/^All monsters restored with "Monster Reborn"/i, /^"Monster Reborn" also cannot be played/i],
+  'Cloak and Dagger': [/^If your opponent Normal Summons, Special Summons, or flips that monster/i],
+  'Widespread Dud': [/^When any of the selected monsters are removed from the field/i, /^When this card is destroyed/i],
   'Gravekeeper\'s Ambusher': [/^These effects are unaffected by "Necrovalley"/i],
   'Dododo Warrior': [/^If this card attacks, negate all card effects that activate in the opponent's Graveyard/i],
   'Corrupted Keys': [/^When that face-up Xyz Monster leaves the field, destroy these Tokens/i, /^\(?When Summoned, each Token's ATK/i, /^They cannot attack your opponent directly/i],
@@ -267,7 +275,10 @@ export function topLockProblems(room, user, action) {
   const board = boardOf(room, user);
   if (!room || !board || !card) return out;
   const onField = !!card.exists;
+  // Armageddon Designator: that name, for the rest of the duel.
+  if (action.kind === 'activate' && BOARDS.some((b) => ['graveyard', 'banishedZone', 'st'].some((p) => ((room[b] && room[b][p]) || []).map((c) => (c && c.card ? c.card : c)).some((c) => c && c.name === 'Armageddon Designator' && c.doomedName === card.name)))) out.push(`Armageddon Designator: "${card.name}" can't be used for the rest of this duel.`);
   if (!onField && ['activate', 'normal', 'special', 'set'].includes(action.kind)) {
+    if (card.name === 'Monster Reborn' && upNamed(room, 'Call of Darkness').length) out.push(`Call of Darkness: "Monster Reborn" can't be used.`);
     for (const { c } of upNamed(room, 'Prohibition')) if (c.declared && c.declared.name === card.name) out.push(`Prohibition: "${card.name}" can't be used.`);
     // Chain Energy: 500 LP for each card played from the hand (the server takes them).
     const fromHand = ((room[board] && room[board].hand) || []).some((c) => c && sameCopy(c, card));
@@ -1325,6 +1336,57 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
     const lost = fieldOf(previous, x.board).filter((y) => y.row === 'm1' && up(y.c) && y.c.attribute === 'FIRE' && !fieldOf(out, x.board).some((z) => sameCopy(z.c, y.c))
       && BOARDS.some((b) => ['graveyard', 'banishedZone'].some((p) => (out[b][p] || []).some((g) => g && sameCopy(g, y.c) && g.destroyedTurn === turn)))).length;
     if (lost) { out = setSlot(out, x.board, 'st', x.index, { ...x.c, counters: (Number(x.c.counters) || 0) + lost, kickTurn: turn }); say(`Kickfire: ${lost} counter${lost > 1 ? 's' : ''} placed on it.`); }
+  }
+  // Magical Thorn, Blessings of the Nile: cards that went from a hand straight to the graveyard.
+  for (const board of BOARDS) {
+    const held = new Set((previous[board].hand || []).filter(Boolean).map(copyKey)), old = new Set(BOARDS.flatMap((b) => previous[b].graveyard || []).filter(Boolean).map(copyKey));
+    const n = BOARDS.flatMap((b) => out[b].graveyard || []).filter((c) => c && held.has(copyKey(c)) && !old.has(copyKey(c))).length;
+    if (!n) continue;
+    for (const x of upNamed(out, 'Magical Thorn').filter((y) => y.board !== board)) { out = damage(out, board, 500 * n); say(`${x.c.name}: ${userOf(out, board)} takes ${500 * n} damage.`); }
+    if (writerBoard === other(board)) for (const x of upNamed(out, 'Blessings of the Nile').filter((y) => y.board === board)) { out = heal(out, board, 1000); say(`${x.c.name}: ${userOf(out, board)} gains 1000 LP.`); }
+  }
+  // Cyber Esper, Pikeru's Second Sight: the cards their opponent draws, named in the log. Greed: 500 each in the End Phase.
+  const drew = newDraw(was, duel), drewBoard = drew && boardOf(out, drew.by);
+  if (drewBoard) {
+    const shown = [...upNamed(out, 'Cyber Esper').filter((x) => x.board !== drewBoard && !x.c.defensePosition).map((x) => x.c), ...(out[other(drewBoard)].graveyard || []).filter((c) => c && c.name === "Pikeru's Second Sight" && c.seerTurn != null)][0];
+    const cards = (drew.uids || drew.ids).map((k) => (out[drewBoard].hand || []).find((c) => isIt(c, k))).filter(Boolean);
+    if (shown && cards.length) say(`${shown.name}: ${drew.by} drew ${cards.map((c) => c.name).join(', ')}.`);
+    const greed = drew.how === 'effect' ? upNamed(out, 'Greed').length : 0;
+    if (greed) { const had = out.duel.greed && out.duel.greed.turn === turn ? out.duel.greed : { turn }; out = { ...out, duel: { ...out.duel, greed: { ...had, [drew.by]: (had[drew.by] || 0) + greed * drew.ids.length } } }; }
+  }
+  const owed = out.duel.greed;
+  if (owed && (duel.phase === 'end' || turn !== owed.turn)) {
+    for (const board of BOARDS) { const n = owed[userOf(out, board)]; if (n) { out = damage(out, board, 500 * n); say(`Greed: ${userOf(out, board)} takes ${500 * n} damage.`); } }
+    const { greed, ...rest } = out.duel;
+    out = { ...out, duel: rest };
+  }
+  // Marks on used Spells and Traps that have run out: Timidity (the opponent's next End Phase),
+  // Ghostrick Vanish (this turn), Pikeru's Second Sight (the opponent's second End Phase).
+  for (const board of BOARDS) {
+    const theirEnd = duel.phase === 'end' && duel.turnPlayer !== userOf(out, board);
+    const over = (c) => (c.timidTurn != null && (turn > c.timidTurn + 1 || theirEnd) && 'timidTurn') || (c.vanishTurn != null && turn !== c.vanishTurn && 'vanishTurn')
+      || (c.seerTurn != null && (turn > c.seerTurn + 3 || (theirEnd && turn >= c.seerTurn + 2)) && 'seerTurn');
+    if ((out[board].graveyard || []).some((c) => c && over(c))) out = { ...out, [board]: { ...out[board], graveyard: out[board].graveyard.map((c) => { const k = c && over(c); if (!k) return c; const { [k]: gone, ...rest } = c; return rest; }) } };
+  }
+  // Call of Darkness: what "Monster Reborn" Summoned goes to the graveyard.
+  if (upNamed(out, 'Call of Darkness').length) for (const x of all(out)) if (x.row === 'm1' && x.c.summonedBy && x.c.summonedBy.name === 'Monster Reborn') { out = toGrave(out, x); say(`Call of Darkness: ${x.c.name} was sent to the graveyard.`); }
+  // Cloak and Dagger: the declared monster, Summoned or flipped face-up by the opponent, is banished with it.
+  for (const x of upNamed(out, 'Cloak and Dagger')) {
+    const name = x.c.declared && x.c.declared.name, foe = other(x.board);
+    const seen = name ? fieldOf(out, foe).filter((y) => y.row === 'm1' && up(y.c) && y.c.name === name && !fieldOf(previous, foe).some((z) => z.row === 'm1' && up(z.c) && sameCopy(z.c, y.c))) : [];
+    if (!seen.length) continue;
+    for (const y of [...seen, x]) {
+      const home = ownerBoard(out, y.c, y.board), { xyzMaterials = [], equippedTo, controlTaken, controlUntil, controlBy, controlWhile, declared, ...rest } = y.c;
+      out = setSlot(out, y.board, y.row, y.index, empty());
+      out = { ...out, [home]: { ...out[home], graveyard: [...(out[home].graveyard || []), ...xyzMaterials.map(off)], banishedZone: [...(out[home].banishedZone || []), ...(y.c.isToken ? [] : [off(rest)])] } };
+    }
+    say(`Cloak and Dagger: ${name} was banished, and so was Cloak and Dagger.`);
+  }
+  // Widespread Dud: tied to the 2 monsters it chose (card.dudBy).
+  for (const x of upNamed(previous, 'Widespread Dud')) {
+    const chosen = (r) => all(r).filter((y) => y.row === 'm1' && y.c.dudBy != null && isIt(x.c, y.c.dudBy)), here = () => fieldOf(out, x.board).find((y) => y.row === 'st' && sameCopy(y.c, x.c));
+    if (here() && chosen(out).length < chosen(previous).length) { out = toGrave(out, here(), { destroyed: true }); say('Widespread Dud was destroyed: a monster it chose left the field.'); }
+    if (!here() && BOARDS.some((b) => (out[b].graveyard || []).some((c) => c && sameCopy(c, x.c) && c.destroyedTurn === turn))) for (const y of chosen(out)) { out = toGrave(out, y, { destroyed: true }); say(`Widespread Dud: ${y.c.name} was destroyed.`); }
   }
   // Mine Mole: taken off the field by the opponent's card effect, it's banished instead.
   if (!battle) for (const x of upNamed(previous, 'Mine Mole')) {

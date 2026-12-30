@@ -369,6 +369,14 @@ const OTHERS = [
     if (!own || !foe || (m[1] ? !(a.target.defensePosition || a.target.set) || own.def <= foe.atk : a.target.set || own.atk >= foe.atk)) return null;
     return { side: 'mine', zone: 'monsters', index: a.targetIndex, card: a.target, gap: foe.atk - own.atk };
   }],
+  // Counterforce.
+  [/^a monster's attack is negated that targeted a face-up Attack Position monster$/i, (m, x) => {
+    const a = x.f.finished, t = a && a.target;
+    if (!t || a.direct || !x.f.stopped || x.f.lp.mine || x.f.lp.theirs || t.set || t.defensePosition || !a.attacker) return null;
+    const now = { hostBoard: x.f.now.mine, guestBoard: x.f.now.theirs, duel: { turn: x.f.turn } }, sides = a.mine ? ['hostBoard', 'guestBoard'] : ['guestBoard', 'hostBoard'];
+    const by = currentStats(now, sides[0], a.attackerIndex), on = currentStats(now, sides[1], a.targetIndex);
+    return by && on ? { side: a.mine ? 'mine' : 'theirs', zone: 'monsters', index: a.attackerIndex, card: a.attacker, gap: Math.abs(by.atk - on.atk) } : null;
+  }],
   // Morphtronic Staplen.
   [/^this card was attacked, after damage calculation$/i, (m, x) => { const a = x.f.finished; return x.zone === 'monsters' && a && !a.mine && !x.f.stopped && a.targetIndex === x.index && isIt(x.card, a.targetId) ? true : null; }],
   [/^a face-up monster you control is selected as an attack target$/i, (m, x) => { const a = x.f.declared; return a && !a.mine && a.target && !a.target.set ? { side: 'mine', zone: 'monsters', index: a.targetIndex, card: a.target } : null; }],
