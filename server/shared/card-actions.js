@@ -431,6 +431,8 @@ export function matchesFilter(card, filter = {}) {
   if (filter.seedsNow && !card.seedLoss) return false;
   // Level Down!?: the same name with a lower LV, and the same owner.
   if (filter.lvBelow) { const lv = String(card.name || '').match(/^(.*) LV(\d+)$/), b = filter.lvBelow; if (!lv || lv[1] !== b.base || Number(lv[2]) >= b.lv || (b.user && card.user && card.user !== b.user)) return false; }
+  // Dark World Grimoire: discarded this turn for the hand size limit.
+  if (filter.limitNow && !(card.limitTurn && card.limitTurn === filter.limitNow)) return false;
   if (filter.leftNow && !(card.left && card.left.to === 'graveyard' && card.left.turn === filter.leftNow)) return false;
   if (filter.leftByFoe && !(card.left && card.left.to === 'graveyard' && card.left.turn === filter.leftByFoe && card.left.by && card.user && card.left.by !== card.user)) return false;
   if (filter.uidsIn && !filter.uidsIn.some((c) => sameCopy(c, card))) return false;
@@ -5186,7 +5188,7 @@ const countMoved = (picks, filter) => picks.filter((p) => p && p.card && matches
 const saidOf = (declared, k) => (declared && typeof declared === 'object' ? declared[k] : declared);
 export const declaredFilter = (filter, declared) => (filter && Object.values(filter).includes(DECLARED) ? Object.fromEntries(Object.entries(filter).map(([k, v]) => [k, v === DECLARED ? saidOf(declared, k) || '(none declared)' : v])) : filter);
 export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = null, { theirs = null, self = null, turn = null, myTurn = true } = {}) {
-  if (turn != null) for (const k of ['leftNow', 'leftByFoe', 'bannedNow']) for (const at of ['pick', 'per']) if (step && step[at] && step[at].filter && step[at].filter[k] === true) step = { ...step, [at]: { ...step[at], filter: { ...step[at].filter, [k]: turn } } };
+  if (turn != null) for (const k of ['leftNow', 'leftByFoe', 'bannedNow', 'limitNow']) for (const at of ['pick', 'per']) if (step && step[at] && step[at].filter && step[at].filter[k] === true) step = { ...step, [at]: { ...step[at], filter: { ...step[at].filter, [k]: turn } } };
   // Box of Friends: "your next End Phase", from the opponent's turn, is the very next turn's.
   // Jinzo - Returner: "during your End Phase": this turn's, or the next turn's when it isn't yours.
   if (step && step.endPhaseTurn === 'yours') step = { ...step, endPhaseTurn: myTurn ? undefined : 'next' };

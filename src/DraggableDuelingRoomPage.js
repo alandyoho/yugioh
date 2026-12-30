@@ -803,7 +803,7 @@ class DraggableDuelingRoomPage extends Component {
             // (Daigusto Phoenix with no face-up WIND monster keeps its material).
             const firstTarget = !chained && effect.steps.find(s => s.pick && s.pick.target)
             // "banished (or sent to the graveyard) this turn" needs the turn filled in (ZS - Vanish Sage).
-            const aimed = firstTarget && ["leftNow", "leftByFoe", "bannedNow"].some(k => (firstTarget.pick.filter || {})[k])
+            const aimed = firstTarget && ["leftNow", "leftByFoe", "bannedNow", "limitNow"].some(k => (firstTarget.pick.filter || {})[k])
                 ? withCount(firstTarget, mine, [], 0, null, { theirs, self, turn: this.state.duel && this.state.duel.turn }) : firstTarget
             if (firstTarget && effect.steps.indexOf(firstTarget) > 0 && effect.steps.slice(0, effect.steps.indexOf(firstTarget)).some(s => s.cost)
                 && !candidates({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step: aimed, self, source: card }).length) {
@@ -826,6 +826,9 @@ class DraggableDuelingRoomPage extends Component {
                 if (written.ifKinds && extraKinds(mine) < written.ifKinds) continue
                 // Die results (Dark Master - Zorc): only the part for the face rolled.
                 if (written.ifRoll && !written.ifRoll.includes(lastRoll)) continue
+                // Sylvan Charity: by what is in your hand now.
+                if (written.ifHandHas && !(mine.hand || []).some(c => c && matchesFilter(c, written.ifHandHas))) continue
+                if (written.ifHandLacks && (mine.hand || []).some(c => c && matchesFilter(c, written.ifHandLacks))) continue
                 if (written.saidRoll != null && written.saidRoll !== [].concat(declared).includes(lastRoll)) continue
                 // "up to the number of HERO monsters you control": counted now.
                 let step = withCount(written, mine, (written.paid || (written.pick && written.pick.paid)) && paidPicks.length ? paidPicks : lastPicks, lastMoved, declared, { theirs, self: summonedSelf || self, turn: this.state.duel && this.state.duel.turn, myTurn: !this.state.duel || !this.state.duel.turnPlayer || this.state.duel.turnPlayer === me })
@@ -1026,6 +1029,7 @@ class DraggableDuelingRoomPage extends Component {
                 }
                 // Spellbook Organization: "Look at the top 3 cards of your Deck, then return them ... in any order".
                 if (step.do === "orderTop") {
+                    if (step.ofMoved) { if (lastMoved < 2) continue; step = { ...step, n: lastMoved } }
                     const seen = await this.deckOp("get", { order: "draw" })
                     const left = [...((seen && seen.drawOrder) || [])].slice(0, step.n)
                     if (!left.length) throw stop("Your Deck is empty.")
@@ -1159,7 +1163,7 @@ class DraggableDuelingRoomPage extends Component {
                         let keys = null
                         while (!keys) keys = await this.pickCards({ title: card.name, question: `Send ${n} card${n === 1 ? "" : "s"} from ${them}'s Extra Deck to the graveyard.`, options, n, upTo: false })
                         extra = { put: options.filter(o => keys.includes(o.key)).map(o => copyKey(o.card)) }
-                    } else if (["fusions", "purge"].includes(step.mode)) {
+                    } else if (["fusions", "purge", "lure", "bury"].includes(step.mode)) {
                         extra = {}
                     } else {
                         const { top = [] } = (await ask({})) || {}
@@ -1181,7 +1185,7 @@ class DraggableDuelingRoomPage extends Component {
                     }
                     const before = [mine, theirs].map(b => JSON.stringify([b.hand, b.graveyard, b.banishedZone, b.m1, b.deckCount, b.lifePoints])).join("|")
                     await ask(extra)
-                    if (["name", "conscript", "banish", "fusions", "guess", "purge", "extra"].includes(step.mode)) await this.waitForRoom(st => [st[st.thisBoard], st[st.thatBoard]].map(b => JSON.stringify([b.hand, b.graveyard, b.banishedZone, b.m1, b.deckCount, b.lifePoints])).join("|") !== before, 2500)
+                    if (["name", "conscript", "banish", "fusions", "guess", "purge", "extra", "bury"].includes(step.mode)) await this.waitForRoom(st => [st[st.thisBoard], st[st.thatBoard]].map(b => JSON.stringify([b.hand, b.graveyard, b.banishedZone, b.m1, b.deckCount, b.lifePoints])).join("|") !== before, 2500)
                     mine = this.state[this.state.thisBoard]
                     theirs = this.state[this.state.thatBoard]
                     done.push(describeStep(step))
@@ -1654,6 +1658,64 @@ class DraggableDuelingRoomPage extends Component {
                     continue
                 }
                 // Dark Coffin: your opponent chooses which of these happens.
+                // Deals and guesses with your opponent: what comes of them is carried out by ordinary steps.
+                if (step.do === "parley") {
+                    const hand = mine.hand || [], isM = c => /Monster/.test((c && c.type) || "")
+                    const the = (from, side, cards) => ({ from: [from], side, filter: { uidsIn: cards }, n: cards.length, all: true, upTo: false })
+                    const toGrave = (side, cards, more = {}) => ({ do: "move", pick: the("hand", side, cards), to: "graveyard", say: `${cards.map(c => c.name).join(", ")} to the graveyard`, ...more })
+                    const fromHand = async (question, list, n = 1) => {
+                        const options = list.map(c => ({ key: `mine:hand:${hand.indexOf(c)}`, card: c, side: "mine", zone: "hand", index: hand.indexOf(c) }))
+                        const keys = await this.pickCards({ title: card.name, question, options, n, upTo: false })
+                        if (!keys) throw stop(null)
+                        return options.filter(o => keys.includes(o.key)).map(o => o.card)
+                    }
+                    const next = []
+                    if (step.mode === "handshake") {
+                        const shown = hand.some(c => c && c.name === "Unity") && (await this.askChoice(card.name, "Show \"Unity\" in your hand? Then your opponent must accept.", ["Show Unity", "Don't Show It"])) === 0
+                        const answer = shown ? { index: 0 } : await this.askOpponentChoice({ kind: "option", n: 1, name: card.name, options: ["Shake hands", "Refuse"], text: "They offer you a handshake: if you accept, each player's LP become half of both players' LP together" })
+                        const yes = !!answer && answer.index === 0
+                        const half = Math.ceil(((Number(mine.lifePoints) || 0) + (Number(theirs.lifePoints) || 0)) / 2)
+                        if (yes) for (const who of ["me", "opponent"]) next.push({ do: "lp", who, become: half, say: `${who === "me" ? "Your" : "Your opponent's"} LP become ${half}` })
+                        done.push(shown ? "Unity was shown, so the handshake is accepted" : yes ? `${them} accepted the handshake` : `${them} refused the handshake`)
+                    }
+                    if (step.mode === "ante") {
+                        const others = (theirs.hand || []).filter(Boolean)
+                        if (!hand.length || !others.length) throw stop("Each player needs a card in their hand.")
+                        const [own] = await fromHand("Reveal which card?", hand)
+                        const answer = await this.askOpponentChoice({ kind: "option", n: 1, name: card.name, options: others.map(c => c.name), text: "Reveal 1 card from your hand; the lower Level goes to the graveyard and its player takes 1000 damage" })
+                        const foe = others[answer && others[answer.index] ? answer.index : Math.floor(Math.random() * others.length)]
+                        const [a, b] = [own, foe].map(c => isM(c) ? Number(c.level) || 0 : 0)
+                        done.push(`${me} revealed ${own.name} (Level ${a}) and ${them} revealed ${foe.name} (Level ${b})`)
+                        if (a !== b) next.push(toGrave(a < b ? "mine" : "theirs", [a < b ? own : foe]), { do: "lp", who: a < b ? "me" : "opponent", amount: -1000 })
+                    }
+                    if (step.mode === "question") {
+                        const it = (mine.graveyard || []).find(isM)
+                        if (!it) throw stop("There's no monster in your graveyard.")
+                        const answer = await this.askOpponentChoice({ kind: "name", n: 1, name: card.name, options: [], text: `Name the first monster at the bottom of ${me}'s graveyard, without looking.` })
+                        const said = String((answer && answer.name) || "").trim(), right = said.toLowerCase() === it.name.toLowerCase()
+                        done.push(`${them} said ${said || "nothing"}; it is ${it.name}`)
+                        next.push({ do: "move", pick: the("graveyard", "mine", [it]), to: right ? "banished" : "field", say: `${right ? "Banish" : "Special Summon"} ${it.name}`, ...(right ? {} : { position: null }) })
+                    }
+                    if (step.mode === "chosen") {
+                        const monsters = hand.filter(isM), rest = hand.filter(c => c && !isM(c))
+                        if (!monsters.length || rest.length < 2) throw stop("You need 1 Monster Card and 2 other cards in your hand.")
+                        const three = [...await fromHand("Select 1 Monster Card", monsters), ...await fromHand("Select 2 non-Monster Cards", rest, 2)]
+                        const got = three[Math.floor(Math.random() * 3)]
+                        done.push(`${got.name} was picked at random from ${three.map(c => c.name).join(", ")}`)
+                        if (isM(got)) next.push({ do: "move", pick: the("hand", "mine", [got]), to: "field", position: null, say: `Special Summon ${got.name}` }, toGrave("mine", three.slice(1)))
+                        else next.push(toGrave("mine", three))
+                    }
+                    if (step.mode === "soul") {
+                        if (!hand.length) throw stop("You need at least 1 card in your hand to discard.")
+                        const top = (((await this.deckOp("get", { order: "draw" })) || {}).drawOrder || []).slice(0, 8)
+                        const first = top.findIndex(c => !isM(c)), run = first < 0 ? top.length : first
+                        done.push(`Excavate ${top.slice(0, run + 1).map(c => c.name).join(", ") || "nothing"}`)
+                        next.push(toGrave("mine", hand, { discard: true }))
+                        if (run) next.push({ do: "mill", n: run }, { do: "lp", who: "opponent", amount: -500 * run })
+                    }
+                    steps.splice(stepIndex + 1, 0, ...next)
+                    continue
+                }
                 // DNA Checkup: 2 Attributes declared by your opponent, against the monster just chosen.
                 if (step.do === "theyDeclare") {
                     const it = lastPicks[0] && lastPicks[0].card, all = ["DARK", "LIGHT", "EARTH", "WATER", "FIRE", "WIND", "DIVINE"], said = []
@@ -1702,6 +1764,7 @@ class DraggableDuelingRoomPage extends Component {
                     if (!keys) throw stop(null)
                     lastPicks = options.filter(o => keys.includes(o.key))
                     if (step.pick.target) lastTargets = lastPicks
+                    if (step.saysLevel && lastPicks[0]) declared = { level: levelOf(lastPicks[0].card) } // Monster Slots
                     done.push(`${step.reveal ? "Reveal" : "Choose"} ${lastPicks.map(p => p.card.name).join(", ")}`)
                     continue
                 }
@@ -2677,6 +2740,13 @@ class DraggableDuelingRoomPage extends Component {
             await this.updateDuel({ "duel.choiceAnswer": { at: p.at, by: me, index: i } }).catch(() => { })
             return
         }
+        // Question: a monster's name.
+        if (p.kind === "name") {
+            let name = null
+            while (!name) name = await this.askName({ title: p.name, question: `${p.by} activated ${p.name}. ${p.text}`, search: this.searchNames })
+            await this.updateDuel({ "duel.choiceAnswer": { at: p.at, by: me, name } }).catch(() => { })
+            return
+        }
         if (p.kind === "ownStep") {
             const step = (p.options || [])[0]
             // Gilasaurus: "your opponent can Special Summon 1 monster from their GY".
@@ -2972,6 +3042,10 @@ class DraggableDuelingRoomPage extends Component {
                 if (!fields) return this.setState({ advancingPhase: false })
                 // The discard is saved first, so the log has it before the next turn starts.
                 if (Object.keys(fields).length) await this.updateDuel(fields)
+                if (Object.keys(fields).length && this.controlsGrimoire()) {
+                    await new Promise(r => setTimeout(r, 1500))
+                    for (let i = 0; i < 240 && (this.runningEffect || (this.triggerQueue || []).length); i++) await new Promise(r => setTimeout(r, 500))
+                }
                 const them = me === host ? opponent : host
                 // Gamble: "skip your next turn".
                 const skipped = (duel.locks || []).some(l => l && l.kind === "skipTurn" && l.by === them && l.turn === duel.turn + 1)
@@ -4870,6 +4944,8 @@ class DraggableDuelingRoomPage extends Component {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning)
         return new Promise(resolve => this.setState({ handDiscard: { excess, chosen: [], resolve } }))
     }
+    // Dark World Grimoire: what you discard for the limit can come back, before your turn passes.
+    controlsGrimoire = () => (this.state[this.state.thisBoard].st || []).some(z => { const c = z && z.card ? z.card : z; return c && c.exists && !c.set && !c.negated && c.name === "Dark World Grimoire" })
     finishHandDiscard = (result) => {
         const { handDiscard, thisBoard } = this.state
         if (!handDiscard) return
@@ -4879,9 +4955,10 @@ class DraggableDuelingRoomPage extends Component {
         const picked = handDiscard.chosen.map(k => Number(k.split(":")[1])).filter(i => board.hand[i])
         const discarded = picked.map(i => board.hand[i])
         const hand = board.hand.filter((_, i) => !picked.includes(i))
+        const grimoire = this.controlsGrimoire()
         handDiscard.resolve({
             [`${thisBoard}.hand`]: hand,
-            [`${thisBoard}.graveyard`]: [...board.graveyard, ...discarded.map(c => ({ ...c, exists: false, set: false, defensePosition: false }))],
+            [`${thisBoard}.graveyard`]: [...board.graveyard, ...discarded.map(c => ({ ...c, exists: false, set: false, defensePosition: false, ...(/Monster/.test(c.type || "") && grimoire ? { limitTurn: this.state.duel && this.state.duel.turn } : {}) }))],
             "duel.event": { by: this.props.user.username, kind: "discarded", names: discarded.map(c => c.name) },
         })
     }

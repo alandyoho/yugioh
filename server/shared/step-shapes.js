@@ -12,7 +12,7 @@ import { ALL_TYPES, ALL_ATTRIBUTES, DECLARED } from './card-actions.js';
 // What any step may carry.
 const COMMON = {
   pick: 'object', cost: 'boolean', ifRoll: 'array', saidRoll: 'boolean', nRolled: 'boolean', setSaid: 'boolean', timesSaid: 'boolean', ifKinds: 'number', addPicks: 'boolean', say: 'string', ifDone: 'boolean', sameTarget: 'boolean',
-  coinWrong: 'boolean', per: 'object', n: 'number|string', kind: 'string',
+  coinWrong: 'boolean', per: 'object', n: 'number|string', kind: 'string', ifHandHas: 'object', ifHandLacks: 'object',
 };
 
 export const STEPS = {
@@ -27,7 +27,7 @@ export const STEPS = {
     name: 'string', except: 'string', optional: 'boolean', times: 'number', attribute: 'string',
     many: 'boolean', race: 'string', level: 'number', normal: 'boolean',
   },
-  choose: { optional: 'boolean', reveal: 'boolean', tie: 'boolean' },
+  choose: { optional: 'boolean', reveal: 'boolean', tie: 'boolean', saysLevel: 'boolean' },
   clearCounters: {},
   coin: { times: 'number', atLeast: 'number', wrong: 'boolean', faces: 'boolean' },
   comeBack: { when: 'string', position: 'string' },
@@ -108,7 +108,8 @@ export const STEPS = {
   negateAttack: {},
   noAttackTurn: { direct: 'boolean' },
   noAttackWhile: { tie: 'boolean' },
-  orderTop: { askEnd: 'boolean' },
+  orderTop: { askEnd: 'boolean', ofMoved: 'boolean' },
+  parley: { mode: 'string' },
   payMultiple: { unit: 'number', most: 'number' },
   peekHand: { ifLastIs: 'object' },
   placeSpell: { set: 'boolean', crystal: 'boolean' },
@@ -202,7 +203,7 @@ const FILTER = {
   faceDown: 'boolean', sub: 'string', defensePosition: 'boolean', anyOf: 'array', attackPosition: 'boolean',
   specialSummoned: 'boolean', gained: 'boolean', notExchanged: 'boolean', equippedToSelf: 'boolean', equippedToLast: 'boolean',
   holdsCounter: 'string', trapOrSet: 'string', defMax: 'number', notAttribute: 'string',
-  cocoonMin: 'number', column: 'number', destroyedNow: 'boolean', usedAsMaterial: 'string', madeWith: 'string', killedNow: 'boolean', leftNow: 'boolean', mothered: 'boolean', ribboned: 'boolean', seedsNow: 'boolean', lvBelow: 'object', bannedNow: 'boolean', notDefenseUp: 'boolean', leftByFoe: 'boolean',
+  cocoonMin: 'number', column: 'number', destroyedNow: 'boolean', usedAsMaterial: 'string', madeWith: 'string', killedNow: 'boolean', leftNow: 'boolean', limitNow: 'boolean', mothered: 'boolean', ribboned: 'boolean', seedsNow: 'boolean', lvBelow: 'object', bannedNow: 'boolean', notDefenseUp: 'boolean', leftByFoe: 'boolean',
   aCounter: 'boolean', levels: 'array', nameHas: 'string', extreme: 'object', defMin: 'number',
   notAnyOf: 'array', effectMonster: 'boolean', notNames: 'array', exceptNamed: 'string', atkMin: 'number',
   hasMaterial: 'boolean', bannedBySelf: 'boolean', defense: 'boolean', markedAs: 'string', battleLost: 'boolean|number',
@@ -250,7 +251,7 @@ function pickProblems(pick, path) {
 
 // What an effect may wait for: the moments triggers.js finds. A name that isn't one would never happen.
 export const TRIGGERS = ['anyBattleDamage', 'attackDeclared', 'attackTargeted', 'attackedFaceDown', 'attacks', 'banished', 'battleDamage', 'battleKill', 'battled', 'counterTrap',
-  'damageCalc', 'damageStep', 'equippedBattled', 'equippedKill', 'flip', 'graveyard', 'otherDestroyed', 'otherSummoned', 'phase', 'summoned', 'tookDamage', 'tributed'];
+  'damageCalc', 'damageStep', 'equippedBattled', 'equippedKill', 'flip', 'graveyard', 'otherDestroyed', 'limitDiscard', 'otherSummoned', 'phase', 'summoned', 'tookDamage', 'tributed'];
 // Its trigger, and the material it needs (Number C9): an unknown filter there would match any card.
 export const triggerProblems = (effect) => [
   ...(effect && effect.trigger ? oneOf(effect.trigger, TRIGGERS, 'trigger') : []),

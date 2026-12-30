@@ -536,6 +536,8 @@ const OTHERS = [
     const a = x.f.finished, by = a && (a.mine ? a.attacker : a.target), f = filterOf(m[1] || m[3] || '');
     return by && f && x.f.lp.theirs < 0 && (!m[2] || (a.mine && a.direct)) && fits(by, f) ? { damage: -x.f.lp.theirs } : null;
   }],
+  // Berserker Soul.
+  [/^a monster you control inflicts (\d+) or less battle damage to your opponent by a direct attack$/i, (m, x) => { const a = x.f.finished; return a && a.mine && a.direct && a.attacker && x.f.lp.theirs < 0 && -x.f.lp.theirs <= Number(m[1]) ? { damage: -x.f.lp.theirs } : null; }],
   [/^the battle position of a face-up (.*?)monster you control is changed$/i, (m, x) => { const f = filterOf(m[1]); const t = f && x.f.turned.find((y) => y.side === 'mine' && fits(y.card, f)); return t ? about(t) : null; }],
   // Chain Whirlwind: any card on the field, by an effect.
   // Shiba-Warrior Taro.
