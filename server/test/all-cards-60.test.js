@@ -6,7 +6,7 @@ import { activatesFromHand, withHandCards } from '../shared/from-hand.js';
 import { findSummonResponses, paySummonResponse } from '../shared/summon-responses.js';
 import { findResponses, applyResponse } from '../shared/attack-responses.js';
 import { findTriggers } from '../shared/triggers.js';
-import { applyTopRules } from '../shared/top-rules.js';
+import { applyTopRules, topLockProblems } from '../shared/top-rules.js';
 import { applySpecial } from '../src/special-effects.js';
 let id = 59950;
 const card = (name, more = {}) => ({ id: ++id, uid: `f${id}`, name, type: 'Effect Monster', frameType: 'effect', race: 'Warrior', attribute: 'EARTH', level: 4, atk: 1500, def: 1000, desc: 'x', exists: true, set: false, user: 'yugi', ...more });
@@ -44,7 +44,7 @@ test('Condemned Maiden: 1 Quick-Play Spell from the hand in the other turn, once
   const q = off(spells('Mystical Space Typhoon', { race: 'Quick-Play' })), b = board({ m: [card('Condemned Maiden')], hand: [q] }), theirs = { turn: 4, turnPlayer: 'kaiba', phase: 'main1' };
   const ok = (duel, x = b) => activatesFromHand(q, x, duel, 'yugi');
   assert.deepEqual([ok(theirs), ok({ ...theirs, turnPlayer: 'yugi' }), ok(theirs, board({ hand: [q] })), ok({ ...theirs, locks: [{ kind: 'maidenUsed', by: 'yugi', turn: 999 }] })], [true, false, false, false]);
-  const played = applyTopRules(room(b, board(), theirs), room(board({ m: [b.m1[1]], s: [{ ...q, exists: true }] }), board(), theirs), 'yugi').duel;
+  const played = applyTopRules(room(b, board(), theirs), room(board({ m: [b.m1[1]], s: [{ ...q, exists: true, set: true }] }), board(), theirs), 'yugi').duel;
   assert.equal(ok(played), false);
   assert.equal(withHandCards(board({ m: [b.m1[1]], hand: [q], s: [1, 2, 3, 4, 5].map((n) => st(`T${n}`)) }), theirs, 'yugi').st.some((c) => c.fromHand), false);
 });
@@ -88,4 +88,10 @@ test('Centrifugal Field: a listed material comes back for the one whose Fusion M
   const self = (side) => ({ side: 'mine', zone: 'spelltraps', index: 6, battled: { side, zone: 'graveyard', index: 2, id: f.id, uid: f.uid } });
   const look = (e, side, mine, theirs) => candidates({ mine, theirs, step: withCount(e.steps[0], mine, [], 0, null, { theirs, self: self(side), turn: 3 }) }).map((c) => c.card.name);
   assert.deepEqual([look(own, 'mine', board({ graveyard: pile }), board()), look(foes, 'theirs', board(), board({ graveyard: pile }))], [['Elemental HERO Avian'], ['Elemental HERO Avian']]);
+});
+
+test('Bubble Illusion needs Bubbleman, however the card spells it', () => {
+  const b = spells('Bubble Illusion', { desc: 'Activate only while "Elemental Hero Bubbleman" is face-up on your side of the field. During this turn, you can activate 1 Trap Card from your hand.' });
+  const n = (m) => topLockProblems(room(board({ m }), board()), 'yugi', { kind: 'activate', card: b }).length;
+  assert.deepEqual([n([card('Elemental HERO Bubbleman')]) , parseActions(b).effects[0].boardNeeds[0].filter.names], [0, ['Elemental HERO Bubbleman']]);
 });

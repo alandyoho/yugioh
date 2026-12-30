@@ -147,7 +147,7 @@ export function findResponses({ board: own, duel, pending, me = null }) {
     const card = board.st && board.st[i];
     if (!exists(card) || !card.set || !(isTrap(card) || isQuickPlay(card))) continue;
     if (duel && card.setTurn != null && card.setTurn === duel.turn) continue; // set this turn
-    add(card, 'st', i, BATTLE.test(card.desc || '') ? 'Set card' : 'Set card (no attack wording)');
+    add(card, 'st', i, card.fromHand ? 'In your hand' : BATTLE.test(card.desc || '') ? 'Set card' : 'Set card (no attack wording)');
   }
   (board.hand || []).forEach((card, i) => {
     if (RESPONSES[card.name]?.from === 'hand' || (isMonster(card) && FROM_HAND.test(card.desc || '') && BATTLE.test(card.desc || '') && !askedFromHand(card))) add(card, 'hand', i, 'In your hand');
