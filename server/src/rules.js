@@ -399,7 +399,9 @@ export function applyLeftFieldRule(next) {
       const list = out && out[board] && out[board][pile];
       // Fusion Recovery's "used as material" mark (usedAsMaterial) only holds in the graveyard.
       // Star Blast: a Level lowered in the hand (card.handLevel: the turn) stays there for that turn.
-      const goes = (c) => (pile === 'hand' && c.handLevel != null && next.duel && c.handLevel === next.duel.turn ? FIELD_ONLY.filter((k) => !HAND_LEVEL.includes(k)) : FIELD_ONLY);
+      const goes = (c) => (pile === 'hand' && c.handLevel != null && next.duel && c.handLevel === next.duel.turn ? FIELD_ONLY.filter((k) => !HAND_LEVEL.includes(k))
+        // How it got there this turn (card.left, revivals.js) stays until the turn ends: "During the End Phase, if this card was sent ... this turn".
+        : c.left && next.duel && c.left.turn === next.duel.turn && c.left.to === (pile === 'graveyard' ? 'graveyard' : pile === 'banishedZone' ? 'banished' : null) ? FIELD_ONLY.filter((k) => k !== 'left') : FIELD_ONLY);
       const onlyThere = (c) => c && (goes(c).some((k) => c[k] != null) || (pile !== 'graveyard' && c.usedAsMaterial != null));
       if (!Array.isArray(list) || !list.some(onlyThere)) continue;
       out = { ...out, [board]: { ...out[board], [pile]: list.map((c) => {

@@ -65,7 +65,7 @@ const COVERS = {
   'Evil HERO Malicious Fiend': [/^During your opponent's Battle Phase, all monsters they control are changed to face-up Attack Position/i, /^Must be Special Summoned with "Dark Fusion"/i],
   'Pyramid of Light': [/^If this face-up card is removed from your side of the field, destroy/i],
   'Miracle Jurassic Egg': [/^While face-up on the field, this card cannot be banished/i, /^Each time a Dinosaur-Type monster(?:\(s\))? is sent to your Graveyard/i],
-  'Heroic Retribution Sword': [/^All Battle Damage you take from battles involving the equipped monster/i],
+  'Heroic Retribution Sword': [/^After damage calculation: Destroy any opponent/i, /^All Battle Damage you take from battles involving the equipped monster/i],
   'Power Giant': [/^If this card attacks or is attacked, until the end of the Damage Step any effect damage/i],
   // lockdown.js QUIET_EQUIPS.
   'Gravity Blaster': [/^Equip only to a Machine-Type monster/i, /^(?:\(This ATK gain remains[^)]*\) )?If it battles an opponent's monster, that monster's effect is negated/i],
@@ -783,12 +783,17 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
     out = setSlot(out, x.board, 'm1', x.index, { ...x.c, counters: (Number(x.c.counters) || 0) + 2 });
     say('Miracle Jurassic Egg got 2 counters.');
   }
-  // Heroic Retribution Sword: battle damage from the equipped monster's battles hurts the other player too.
-  if (battle) for (const e of upNamed(out, 'Heroic Retribution Sword')) {
+  // Heroic Retribution Sword: battle damage from the equipped monster's battles hurts the other
+  // player too, and the opponent's monster it battled is destroyed (the Sword was still there after
+  // damage calculation, even when its monster is destroyed).
+  if (battle) for (const e of upNamed(previous, 'Heroic Retribution Sword')) {
+    const ids = [battle.attackerUid ?? battle.attackerId, battle.targetUid ?? battle.targetId];
     const host = e.c.equippedTo && all(previous).find((y) => y.row === 'm1' && sameCopy(y.c, e.c.equippedTo));
-    if (!host || !hasIt([battle.attackerUid ?? battle.attackerId, battle.targetUid ?? battle.targetId], host.c)) continue;
+    if (!host || !hasIt(ids, host.c) || duel.phase !== 'battle') continue;
     const n = lp(previous[e.board]) - lp(out[e.board]);
     if (n > 0) { out = damage(out, other(e.board), n); say(`Heroic Retribution Sword: ${userOf(out, other(e.board))} takes ${n} damage too.`); }
+    const foe = fieldOf(out, other(e.board)).find((y) => y.row === 'm1' && !sameCopy(y.c, host.c) && hasIt(ids, y.c));
+    if (foe && battle.targetId != null) { out = toGrave(out, foe, { destroyed: true }); say(`Heroic Retribution Sword: ${foe.c.name} was destroyed.`); }
   }
   // Kunoichi, Vengeful Servant: control of a face-up monster changed.
   for (const x of all(out)) {
