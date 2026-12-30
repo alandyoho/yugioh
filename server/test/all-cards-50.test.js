@@ -1,7 +1,7 @@
 // Round 50: monsters Set as Spells, equips that let a monster attack again, and locks that end with their card.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseActions, applyStep, withCount, matchesFilter, ownNeedsProblem } from '../shared/card-actions.js';
+import { parseActions, applyStep, candidates, withCount, matchesFilter, ownNeedsProblem } from '../shared/card-actions.js';
 import { shieldFor } from '../shared/shields.js';
 import { attackProblems } from '../shared/restrictions.js';
 import { currentStats } from '../shared/stats.js';
@@ -82,4 +82,10 @@ test('Ritual of Destruction: the destroyed monster goes on top of the Deck', () 
   const pendingAttack = { by: 'yugi', attackerId: r1.id, attackerIndex: 1, attackerName: 'R', targetId: foe.id, targetIndex: 1, status: 'damageStep' };
   const go = (locks) => { const r = applyTopRules(room(board({ m: [r1] }), board({ m: [foe] }), { phase: 'battle', pendingAttack, locks }), room(board({ m: [r1] }), board({ graveyard: [off(foe)] }), { phase: 'battle', locks }), 'yugi'); return [r.guestBoard.graveyard.length, (r.guestBoard.returning || []).map((x) => x.top)]; };
   assert.deepEqual([go([{ by: 'yugi', turn: 3, kind: 'ritualToDeck' }]), go([])], [[0, [true]], [1, []]]);
+});
+
+test('Gilford the Legend can equip itself', () => {
+  const g = card('Gilford the Legend', { race: 'Warrior' }), step = effectsOf(g.name).find((x) => x.trigger === 'summoned').steps[0];
+  const got = candidates({ mine: board({ m: [g, card('A', { race: 'Fiend' })] }), theirs: board(), step, self: { card: g, id: g.id, side: 'mine', zone: 'monsters', index: 1 }, source: g });
+  assert.deepEqual(got.map((o) => o.card.name), [g.name]);
 });
