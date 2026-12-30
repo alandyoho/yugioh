@@ -407,7 +407,7 @@ export function coverageOf(card) {
     // Destiny HERO - Doom Lord: the banished monster's return (a 'later' step).
     if (/^The banished monster returns to the opponent's side of the field, in the same battle position, during your 2nd Standby Phase/i.test(s) && actions.effects.some((e) => e.steps.some((st) => st.do === 'later'))) return true;
     // Read in src/utils/tribute.js.
-    if (/^If (?:your opponent controls \d+ or more|you control no) monsters, you can Normal Summon this card without Tributing\.?$/i.test(s) || /^You can Tribute Summon this card(?: in Attack Position)? by Tributing 1 (?:"[^"]+"|Tribute Summoned) monster\.?$/i.test(s)
+    if (/^If (?:your opponent controls \d+ or more|you control no) monsters, you can Normal Summon this card without Tributing\.?$/i.test(s) || /^You can Tribute Summon this (?:card|monster)(?: in (?:face-up )?Attack Position)? by Tributing 1 (?:"[^"]+"|Tribute Summoned|[A-Z][a-z]+(?:-Type)? "[^"]+") monster\.?$/i.test(s) || /^If you're Tributing an? "[^"]+" monster or "[^"]+", this card can be Normal Summoned with 1 Tribute\.?$/i.test(s)
       || /^(?:When Tribute Summoning|If you Tribute Summon) an? [A-Z]+ (?:Normal )?[Mm]onster, you can treat this 1 monster as 2 Tributes\.?$/i.test(s)) return true;
     // One Union Monster per monster: the equip step only offers monsters without one.
     if (/^This card can be treated as 2 Tributes for the Tribute Summon of an? [A-Z]+ [A-Z][a-z-]+ monster\.?$/i.test(s)) return true;

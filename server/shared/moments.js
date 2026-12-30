@@ -300,6 +300,8 @@ const OTHERS = [
   [/^you draw an? (.*?)monster\(s\)( during your Draw Phase)?$/i, (m, x) => { const f = filterOf(m[1]); return f && outsideDamage(x) ? drawnBy(x, 'mine', (d) => !m[2] || (d.phase === 'draw' && x.f.duel.turnPlayer === x.f.me), f) : null; }],
   [/^you draw "([^"]+)" during your Draw Phase$/i, (m, x) => drawnBy(x, 'mine', (d) => d.phase === 'draw' && x.f.duel.turnPlayer === x.f.me, { names: [m[1]] })],
   // Summons.
+  // Automatic Laser.
+  [/^your opponent Normal or Special Summons a monster with (\d+) or more ATK$/i, (m, x) => { const s = x.f.summons.find((y) => y.side === 'theirs' && ['normal', 'special'].includes(y.how) && !y.card.set && Number(y.card.atk) >= Number(m[1])); return s ? about(s) : null; }],
   [/^(your opponent|you) (Normal or Flip|Normal or Special|Normal|Flip|Special|Tribute|Synchro|Xyz)? ?Summons? (?:an? )?(.*?)(?:monsters?|Monsters?|"([^"]+)")( from their hand| from the Extra Deck| from their Main Deck)?$/i, (m, x) => {
     const side = /opponent/i.test(m[1]) ? 'theirs' : 'mine', how = (m[2] || '').toLowerCase();
     const f = m[4] ? { kind: 'monster', names: [m[4]] } : filterOf(m[3]);

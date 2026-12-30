@@ -6,6 +6,7 @@ import { findTriggers } from '../shared/triggers.js';
 import { simpleBattle, simpleDirect } from '../shared/simple-rules.js';
 import { fewerTributes } from '../shared/lasting-rules.js';
 import { applyRestrictions } from '../shared/restrictions.js';
+import { tributeWorth } from '../../src/utils/tribute.js';
 import { applyRoomRules } from '../src/rules.js';
 
 let id = 9000;
@@ -152,4 +153,34 @@ test('Darklord Edeh Arae pierces only once revived', () => {
   const desc = 'If this card is Special Summoned from the Graveyard, it gains this effect. ● If this card attacks a Defense Position monster, inflict piercing battle damage to your opponent.';
   const hit = (more) => applyRestrictions({ damageToDefender: 0, damageToAttacker: 0, targetDestroyed: true, notes: [], defending: true }, card('Darklord Edeh Arae', { atk: 2300, desc, ...more }), card('Wall', { defensePosition: true, def: 1000 }), {}).damageToDefender;
   assert.deepEqual([hit({}), hit({ specialSummoned: true, summonedFrom: 'graveyard' })], [0, 1300]);
+});
+
+test('one Tribute is enough when it is the right monster', () => {
+  const by = (what) => card('Big', { level: 8, desc: `You can Tribute Summon this card in face-up Attack Position by Tributing 1 ${what} monster.` });
+  const worth = (what, tribute) => tributeWorth(tribute, by(what));
+  assert.deepEqual([worth('"Steelswarm"', card('Steelswarm Scout')), worth('"Steelswarm"', card('Kuriboh')), worth('"Steelswarm"', card('Steelswarm Scout', { set: true }))], [2, 1, 1]);
+  assert.deepEqual([worth('Reptile-Type "Worm"', card('Worm Apocalypse', { race: 'Reptile' })), worth('Reptile-Type "Worm"', card('Worm Drake'))], [2, 1]);
+  const lizard = card('Phantom Beast Rock-Lizard', { level: 7, desc: 'If you\'re Tributing a "Phantom Beast" monster or "Gazelle the King of Mythical Beasts", this card can be Normal Summoned with 1 Tribute.' });
+  assert.deepEqual(['Phantom Beast Cross-Wing', 'Gazelle the King of Mythical Beasts', 'Kuriboh'].map((n) => tributeWorth(card(n), lizard)), [2, 2, 1]);
+});
+
+test('Automatic Laser only answers an opponent\'s Summon of 1000 or more ATK', () => {
+  const offered = (atk, side) => {
+    const c = card('New', { atk, user: side === 'guestBoard' ? 'kaiba' : 'yugi', specialSummoned: true, summonedTurn: 3 });
+    const before = room(board({ s: [trap('Automatic Laser')] }), board()), after = structuredClone(before);
+    after[side].m1[1] = c;
+    const hits = findTriggers(before, after, { me: 'yugi', board: 'hostBoard' }).filter((t) => t.card.name === 'Automatic Laser');
+    if (hits[0]) assert.deepEqual(candidates({ mine: after.hostBoard, theirs: after.guestBoard, step: hits[0].effect.steps[1], self: hits[0].self }).map((x) => x.card.name), ['New']);
+    return hits.length;
+  };
+  assert.deepEqual([offered(1000, 'guestBoard'), offered(900, 'guestBoard'), offered(1000, 'hostBoard')], [1, 0, 0]);
+});
+
+test('Reptilianne Poison: the same monster it turns has its ATK reduced to 0', () => {
+  const { steps } = parseActions(card('Reptilianne Poison', { type: 'Spell Card', race: 'Normal' })).effects[0];
+  const theirs = board({ m: [card('Attack'), card('Hidden', { set: true, defensePosition: true, user: 'kaiba' })] });
+  const picks = candidates({ mine: board(), theirs, step: steps[0] });
+  assert.deepEqual(picks.map((p) => p.card.name), ['Hidden']);
+  const turned = applyStep({ mine: board(), theirs, step: steps[0], picks, me: 'yugi', opponent: 'kaiba', turn: 3 }).theirs.m1[2];
+  assert.deepEqual([!!(turned.card || turned).set, !!(turned.card || turned).defensePosition], [false, false]);
 });
