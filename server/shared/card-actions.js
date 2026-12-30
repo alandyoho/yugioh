@@ -3689,7 +3689,7 @@ function describeWhich(pick) {
   if (f.race) words.push(f.race);
   if (f.frame) words.push(f.frame.charAt(0).toUpperCase() + f.frame.slice(1));
   if (f.named) words.push(`"${f.named}"`);
-  if (f.names) words.push(f.names.map((n) => `"${n}"`).join(' or '));
+  if (f.names && f.names.some((n) => n !== '(none)')) words.push(f.names.filter((n) => n !== '(none)').map((n) => `"${n}"`).join(' or '));
   if (f.nameOrMaterial) words.push(`"${f.nameOrMaterial}" (or a Fusion Monster that lists it)`);
   if (f.sub) words.push(f.sub);
   // No kind given ("1 of your other cards"): a monster if it's only picked from Monster Zones.
