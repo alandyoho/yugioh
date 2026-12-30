@@ -491,6 +491,8 @@ const OTHERS = [
   }],
   [/^your opponent gains Life Points$/i, (m, x) => (x.f.lp.theirs > 0 ? true : null)],
   [/^you take damage$/i, (m, x) => (x.f.lp.mine < 0 && (x.f.finished || x.f.duel.turnPlayer !== x.f.me) ? { damage: -x.f.lp.mine } : null)],
+  // Jewels of the Valiant.
+  [/^exactly 1 monster is banished from your Graveyard \(and no other cards\)$/i, (m, x) => { const gone = x.f.left.filter((y) => y.zone === 'banished'), l = gone[0]; return gone.length === 1 && l.side === 'mine' && l.fromGrave && matchesFilter(l.card, { kind: 'monster' }) ? goneAbout(l) : null; }],
   // Heartfelt Appeal.
   [/^you take battle damage from your opponent's direct attack$/i, (m, x) => { const a = x.f.finished; return a && !a.mine && a.direct && !x.f.stopped && x.f.lp.mine < 0 ? true : null; }],
   // R-Genex Accelerator.
