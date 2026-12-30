@@ -5082,8 +5082,8 @@ function pickNow(step, { mine, theirs, self, lastPicks }) {
   if (p.copies) { const g = ((mine && mine.graveyard) || []).filter((x) => x && /Monster/.test(x.type || '')); extra.names = [...new Set(g.map((x) => x.name))].filter((n) => g.filter((x) => x.name === n).length >= p.copies); }
   // Xyz Encore: what was attached to the monster just returned.
   if (p.materialsOfLast) extra.ids = ((before && before.xyzMaterials) || []).map(copyKey);
-  // Bubble Crash: as many as that player's hand and field hold over n.
-  if (p.heldTo) { const b = p.side === 'theirs' ? theirs : mine; p.n = Math.max(0, holding(b) - p.heldTo); if (!p.n) extra.names = []; }
+  // Bubble Crash: as many as that player's hand and field hold over n, besides this card.
+  if (p.heldTo) { const b = p.side === 'theirs' ? theirs : mine; p.n = Math.max(0, holding(b) - (p.side !== 'theirs' && self && (b.st || []).map(cardIn).some((c) => exists(c) && sameCopy(c, self)) ? 1 : 0) - p.heldTo); if (!p.n) extra.names = []; }
   if (p.downTo) p.n = Math.max(0, (((p.side === 'theirs' ? theirs : mine) || {}).hand || []).filter(Boolean).length - p.downTo);
   if ((p.countEquips || p.downTo) && !p.n) extra.names = []; // none to choose
   if (p.fillZones) p.n = SLOTS.filter((i) => vacant(((mine && mine.m1) || [])[i])).length;

@@ -43,6 +43,8 @@ test('Moon Dance Ritual: negates monsters while its monster stays, then becomes 
   const end = (turn) => applyTopRules(room(h, g, { turn, phase: 'main2' }), room(h, g, { turn, phase: 'end' }), 'yugi').hostBoard;
   assert.deepEqual([onST(end(3)).length, mon({ hostBoard: end(3) }, 1).xyzMaterials.map((c) => c.name)], [0, ['Moon Dance Ritual']]);
   assert.equal(onST(end(4)).length, 1);
+  const quiet = board({ m: [{ ...foe, negated: 'Moon Dance Ritual' }] });
+  assert.equal(mon(applyTopRules(room(h, quiet, { phase: 'main2' }), room(h, quiet, { phase: 'end' }), 'yugi'), 1, 'guestBoard').negated, undefined);
   const left = applyTopRules(room(h, g), room(board({ s: [ritual], graveyard: [off(xyz)] }), g), 'kaiba').hostBoard;
   assert.deepEqual([onST(left).length, inPile(left, 'graveyard')], [0, ['Wind Xyz', 'Moon Dance Ritual']]);
 });
@@ -63,6 +65,8 @@ test('Bubble Crash: each player goes down to 5 cards', () => {
   const full = board({ m: [card('M')], s: [st('T')], hand: hand(5) }), few = board({ hand: hand(3) }), self = st('Bubble Crash');
   const n = (step, mine, theirs) => withCount(step, mine, [], 0, null, { theirs, turn: 3 }).pick.n;
   assert.deepEqual([n(e.steps[0], full, few), n(e.steps[1], full, few), n(e.steps[1], few, full)], [2, 0, 2]);
+  const own = withCount(e.steps[0], { ...full, st: board({ s: [st('T'), self] }).st }, [], 0, null, { theirs: few, turn: 3, self });
+  assert.equal(own.pick.n, 2);
   assert.match(ownNeedsProblem(e, few, self, { turn: 3 }, few), /6 or more/);
   assert.equal(ownNeedsProblem(e, few, self, { turn: 3 }, full), null);
 });
