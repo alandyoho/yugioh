@@ -2131,6 +2131,7 @@ export function turnNeedsProblem(effect, duel, me, card) {
   if (n.selfNormal && !(ns && ns.by === me && card && (sameCopy(ns, card) || ns.name === card.name))) return "This effect needs this card to have been Normal Summoned this turn.";
   if (n.noNormal && (did.normal || (ns && ns.by === me))) return "You've already Normal Summoned or Set this turn.";
   if (n.noSpecial && (did.specials || []).length) return "You've already Special Summoned this turn.";
+  if (n.chronomalySpell && !did.chronomalySpell) return 'You must have activated a "Chronomaly" Spell Card this turn to use this effect.';
   // Trifortressops: "if your opponent Summoned 3 or more monsters this turn".
   if (n.theirSummons) {
     const d = (duel.did && duel.did.turn === duel.turn && Object.entries(duel.did).find(([k, v]) => k !== 'turn' && k !== me && v && typeof v === 'object')) || [null, {}];
@@ -5205,7 +5206,9 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   if (step && step.pick && step.pick.amongLast) { const { amongLast, ...p } = step.pick; step = { ...step, pick: { ...p, filter: { ...p.filter, uidsIn: lastPicks.map((o) => o.card).filter(Boolean) } } }; }
   // Tuner Capture: the materials of the monster it reacts to.
   if (step && step.pick && step.pick.usedForBattled) {
-    const at = self && self.battled, made = at && cardIn((((at.side === 'mine' ? mine : theirs) || {}).m1 || [])[at.index]);
+    const at = self && self.battled, there = at && cardIn((((at.side === 'mine' ? mine : theirs) || {}).m1 || [])[at.index]);
+    // Branch!: the monster is gone, so what it was made with is on the card that left.
+    const made = at && at.materials ? { materialsUsed: at.materials } : there;
     const { usedForBattled, ...p } = step.pick;
     step = { ...step, pick: { ...p, filter: { ...p.filter, uidsIn: (made && made.materialsUsed) || [] } } };
   }

@@ -311,7 +311,8 @@ const about = (s) => ({ side: s.side, zone: 'monsters', index: s.index, card: s.
 const lostMonster = (l) => l.field && l.field.row === 'm1' && isMonster(l.field.c);
 // The monster this Equip Card was on, when it has just left the field (applyEquipRule clears the mark).
 const equippedWas = (x) => { const l = x.f.left.find((y) => y.field && sameCopy(y.card, x.card)); return (l && l.field.c.equippedTo) || null; };
-const goneAbout = (l) => ({ side: l.side, zone: l.zone, index: l.index, card: l.card });
+// (materials: what a Fusion or Synchro Monster was made with, which its card forgets once it leaves.)
+const goneAbout = (l) => ({ side: l.side, zone: l.zone, index: l.index, card: l.card, ...(l.field && l.field.c && l.field.c.materialsUsed ? { materials: l.field.c.materialsUsed } : {}) });
 // The cards just drawn that fit: { cards: their ids }, for a step that's about them (pick.filter.gained).
 const drawnBy = (x, side, test = () => true, filter = null) => {
   const d = x.f.drew;

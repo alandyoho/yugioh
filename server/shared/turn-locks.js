@@ -273,6 +273,7 @@ export function applyTurnRecord(previous, next) {
     const d = mine(user);
     if (!card || d.activated.includes(card.id)) return;
     d.activated.push(card.id);
+    if (/Spell/.test(card.type || '') && String(card.name || '').includes('Chronomaly')) d.chronomalySpell = true; // Chronomaly Aztec Mask Golem
     lockFrom(card, user, 'activate');
     for (const [kind, key] of [['selfNoAttack', 'noAttackTurn'], ['selfNoDirect', 'noDirectTurn']]) {
       if (!turnLocksOf(card).some((l) => l.kind === kind) || !board) continue;
