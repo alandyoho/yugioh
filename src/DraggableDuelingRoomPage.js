@@ -1510,7 +1510,7 @@ class DraggableDuelingRoomPage extends Component {
                     let position = step.position
                     if (!position) position = await this.askPosition(step.token.name)
                     if (!position) throw stop(null)
-                    const r = applyStep({ mine, theirs, step, picks: [], me, opponent: them, position, turn: this.state.duel && this.state.duel.turn })
+                    const r = applyStep({ mine, theirs, step, picks: [], me, opponent: them, position, turn: this.state.duel && this.state.duel.turn, self: self && { ...self, card } })
                     await this.writeBoards(r.mine, r.theirs, { mine, theirs })
                     mine = r.mine
                     theirs = r.theirs
