@@ -6,6 +6,7 @@ import { laterEntry, laterIds, applyLaterRule } from '../shared/later.js';
 import { applyTopRules } from '../shared/top-rules.js';
 import { attacksAllowed } from '../shared/restrictions.js';
 import { applyRoomRules } from '../src/rules.js';
+import { findActivationResponses, takeSpellCounters } from '../shared/activation-responses.js';
 import { HANDLERS } from '../shared/card-handlers/index.js';
 
 let next = 9000;
@@ -74,4 +75,27 @@ test('Tyrant Dragon attacks twice while the opponent controls a monster', () => 
 test('Forgotten Temple of the Deep counts as "Umi" on the field', () => {
   const temple = mon('Forgotten Temple of the Deep', { type: 'Trap Card', desc: `While this card is on the field, this card's name becomes "Umi". Once per turn: ...` });
   assert.deepEqual([treatedAs(temple), treatedAs({ ...temple, exists: false })], [['Umi'], []]);
+});
+
+// ---- answers to an activation ----
+const flat = (b) => ({ ...b, m1: b.m1.map((x) => x && x.card), st: b.st.map((x) => x && x.card) });
+const answers = (b, pending, d = {}) => findActivationResponses({ board: flat(b), duel: duel(d), pending: { by: 'joey', board: 'guestBoard', zone: 'spelltraps', index: 1, ...pending }, room: { host: 'yugi', opponent: 'joey', hostBoard: flat(b), guestBoard: flat(board()), duel: duel(d) } }).map((o) => o.card.name);
+
+test('Anti-Spell needs 2 Spell Counters, taken from Spells and Traps first', () => {
+  const trap = mon('Anti-Spell', { type: 'Trap Card', race: 'Counter', set: true, setTurn: 1 });
+  const holder = (type, counters) => mon('Holder', { type, counters, desc: 'Place 1 Spell Counter on this card.' });
+  const with_ = (a, b) => board({ s: [trap, holder('Spell Card', a)], m: [holder('Effect Monster', b)] });
+  assert.deepEqual([answers(with_(1, 1), { kind: 'spell' }), answers(with_(1, 0), { kind: 'spell' }), answers(with_(1, 1), { kind: 'trap' })], [['Anti-Spell'], [], []]);
+  const b = flat(with_(1, 3));
+  takeSpellCounters(b, 2);
+  assert.deepEqual([b.st[2].counters, b.m1[1].counters], [0, 2]);
+});
+
+test('monsters that shield themselves answer only the kinds they name', () => {
+  const field = (name, more) => board({ m: [mon(name, more)] });
+  assert.deepEqual(answers(field('Gora Turtle of Illusion'), { kind: 'trap' }), ['Gora Turtle of Illusion']);
+  assert.deepEqual(answers(field('Gora Turtle of Illusion'), { kind: 'monster' }), []);
+  assert.deepEqual([answers(field('Mid Shield Gardna', { set: true }), { kind: 'spell' }), answers(field('Mid Shield Gardna'), { kind: 'spell' })], [['Mid Shield Gardna'], []]);
+  const nights = mon('Madolche Nights', { type: 'Trap Card', race: 'Counter', set: true, setTurn: 1 });
+  assert.deepEqual([answers(board({ s: [nights] }), { kind: 'monster' }), answers(board({ s: [nights], graveyard: [mon('X')] }), { kind: 'monster' })], [['Madolche Nights'], []]);
 });
