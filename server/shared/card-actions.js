@@ -3915,14 +3915,16 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
     if (!b) return [];
     const board = b.side === 'mine' ? mine : theirs;
     const row = b.zone === 'monsters' ? board && board.m1 : b.zone === 'graveyard' ? board && board.graveyard : b.zone === 'banished' ? board && board.banishedZone : null; // Dimensional Inversion
-    const here = row && (b.zone === 'monsters' ? cardIn(row[b.index]) : row[b.index]);
+    // A card that left the pile since (Infernity Avenger, Summoned from it) moves the others up.
+    const at = !row || b.zone === 'monsters' || (row[b.index] && sameCopy(row[b.index], b)) ? b.index : row.findIndex((x) => x && sameCopy(x, b));
+    const here = row && (b.zone === 'monsters' ? cardIn(row[at]) : row[at]);
     if (!here || !sameCopy(here, b) || (b.zone === 'monsters' && !exists(here))) return [];
     // Dice-nied: only when its Level is the number rolled.
     if (pick.filter && pick.filter.levels && !pick.filter.levels.includes(levelOf(here))) return [];
     // Slifer: "if its ATK has been reduced to 0 as a result".
     if (pick.onlyZeroAtk && !(b.zone === 'monsters' && !here.set && currentStats({ hostBoard: mine, guestBoard: theirs }, b.side === 'mine' ? 'hostBoard' : 'guestBoard', b.index).atk === 0)) return [];
     if (b.zone === 'monsters' && !step.cost && isUnaffected(here, { by: source, own: board, other: b.side === 'mine' ? theirs : mine })) return [];
-    return [{ key: `${pick.attacker ? 'attacker' : pick.battling ? 'battling' : 'battled'}:${b.zone}:${b.index}`, card: here, side: b.side, zone: b.zone, index: b.index }];
+    return [{ key: `${pick.attacker ? 'attacker' : pick.battling ? 'battling' : 'battled'}:${b.zone}:${b.index}`, card: here, side: b.side, zone: b.zone, index: at }];
   }
   if (pick.equipped) {
     const to = self && self.card && self.card.equippedTo;
