@@ -292,7 +292,7 @@ function sources(room) {
       const c = cardIn((b.m1 || [])[i]);
       // Any monster with an effect: Effect Monsters, and Fusion, Synchro, Xyz and Ritual Monsters
       // (Dark Paladin), but not a Normal Monster's flavor text.
-      if (faceUp(c) && !/normal|token/i.test(c.frameType || c.type || '') && !/Normal Monster/.test(c.type || '')) out.push({ card: c, board, zone: 'm1', index: i });
+      if (faceUp(c) && ((!/normal|token/i.test(c.frameType || c.type || '') && !/Normal Monster/.test(c.type || '')) || (c.isToken && statRuleOf(c)))) out.push({ card: c, board, zone: 'm1', index: i });
     }
   }
   // Phantom Beast Cross-Wing: from the graveyard.

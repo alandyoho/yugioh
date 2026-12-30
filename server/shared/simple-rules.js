@@ -8,7 +8,7 @@
 //   simpleBattle(result, attacker, target, ctx)  the battle's result with these rules applied
 //   simpleLockProblems(room, user, action)       what can't be activated, drawn or Flip Summoned
 //   isSimpleRuleSentence(card, sentence)         for the coverage report
-import { sameCopy } from './copies.js';
+import { sameCopy, isIt } from './copies.js';
 import { matchesFilter } from './card-actions.js';
 import { countersOf } from './counters.js';
 
@@ -305,6 +305,8 @@ export function attackLockOf(attacker, own, foe) {
 }
 
 // Snowdust Dragon: other monsters with Ice Counters can't attack or change position (src/utils/position.js).
+// The Unhappy Girl: a monster that battled her can't attack or change its position while she's in face-up Attack Position.
+export const unhappy = (card, boards) => !!(card && card.unhappyBy) && boards.flatMap(upOf).some((c) => c.name === 'The Unhappy Girl' && !c.defensePosition && isIt(c, card.unhappyBy));
 export const snowbound = (card, boards) => countersOf(card, 'Ice') > 0 && boards.flatMap(upOf).some((c) => c.name === 'Snowdust Dragon' && !sameCopy(c, card));
 
 // ---- attacks ----
@@ -325,6 +327,7 @@ export function simpleAttackProblems(attacker, { mine, theirs, target, attackerI
   // Artifact Achilleshield: its opponent's attacks this turn.
   const spared = target && !target.set && duel && (duel.locks || []).find((l) => l && l.kind === 'noAttackOn' && l.turn === duel.turn && l.by === duel.turnPlayer && has(target, l.named));
   if (spared) out.push(`${spared.source || 'A card'}: "${spared.named}" monsters can't be attacked this turn.`);
+  if (unhappy(attacker, [mine, theirs])) out.push(`The Unhappy Girl stops ${attacker.name} attacking: they battled.`);
   if (snowbound(attacker, [mine, theirs])) out.push("Snowdust Dragon: monsters with Ice Counters can't attack.");
   if (up(attacker) && attacker.name === 'Noble Knight Brothers') {
     const all = monstersOf(mine);

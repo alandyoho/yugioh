@@ -33,6 +33,8 @@ export const LOCKS = {
   // What it negates depends on what was Tributed for it (negatesFor).
   'Sky Scourge Invicil': { zone: 'm1', negates: ['spells', 'traps'], tributed: { spells: { attribute: 'LIGHT', race: 'Fairy' }, traps: { attribute: 'DARK', race: 'Fiend' } } },
   // "Negate the effects of face-up monsters while your opponent controls them."
+  // While the opponent controls exactly 3 monsters.
+  'Cyber Blader': { zone: 'm1', negates: ['monsters', 'spells', 'traps'], side: 'opponent', foeMonsters: 3 },
   'Destiny HERO - Plasma': { zone: 'm1', negates: 'monsters', side: 'opponent' },
   // Only the monsters the card names (when).
   'Alien Mars': { zone: 'm1', negates: 'monsters', when: (c) => !!c.aCounter && Number(c.counters) > 0 && c.name !== 'Alien Mars' },
@@ -59,6 +61,7 @@ export function activeLocks(room) {
         if (row === 'm1' && madeWithDjinn(c, CURSENCHANTER)) found.push({ card: c, row, board, always: true, lock: { name: CURSENCHANTER, id: null, board, zone: 'm1', negates: 'monsters', synchro: true } });
         const lock = c && LOCKS[c.name];
         if (!exists(c) || c.set || !lock || lock.zone !== row) continue;
+        if (lock.foeMonsters && ((room[board === 'hostBoard' ? 'guestBoard' : 'hostBoard'] || {}).m1 || []).filter((z) => exists(cardIn(z))).length !== lock.foeMonsters) continue;
         // Negated another way (Effect Veiler, or "its effects are negated"): out.
         if (c.negated && !(typeof c.negated === 'string' && LOCKS[c.negated])) continue;
         found.push({ card: c, row, board, lock: { name: c.name, id: c.id, board, ...lock, negates: negatesFor(lock, c) } });
