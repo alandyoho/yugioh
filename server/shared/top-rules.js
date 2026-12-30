@@ -84,6 +84,8 @@ const COVERS = {
   'Neo Space': [/do not have to activate their effects during the End Phase that shuffle them/i],
   'Malefic Stardust Dragon': [/^Face-up Field Spell Cards cannot be destroyed/i],
   'Imperial Custom': [/^Face-up Continuous Traps cannot be destroyed/i, /^You can only control 1 "Imperial Custom"/i],
+  'Reptilianne Rage': [/^The equipped monster becomes Reptile/i],
+  'Ivy Shackles': [/^All face-up monsters your opponent controls become Plant/i],
   'Scroll of Bewitchment': [/^Change the Attribute of the equipped monster/i],
   'Great Shogun Shien': [/^Your opponent can only activate 1 Spell\/Trap Card each turn/i],
   'Medium of the Ice Barrier': [/^Your opponent can only activate 1 Spell\/Trap Card each turn/i],

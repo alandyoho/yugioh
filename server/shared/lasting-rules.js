@@ -428,7 +428,13 @@ export function applyDeclaredRule(next) {
   const dragons = BOARDS.flatMap((b) => (next[b].st || []).map(cardIn)).filter((c) => faceUp(c) && !c.negated && c.name === 'Dragonic Attack' && c.equippedTo).map((c) => copyKey(c.equippedTo));
   // D. Tribe (card.dragonTurn): a Dragon until that turn's End Phase, over any other Type of its own.
   const tribe = (c) => c.dragonTurn != null && c.dragonTurn === next.duel.turn && next.duel.phase !== 'end';
-  const ownKind = (c) => tribe(c) ? { ...(chosenKind(c) || {}), race: 'Dragon' } : hasIt(dragons, c) ? { race: 'Dragon', ...(chosenKind(c) || {}) } : chosenKind(c);
+  // Reptilianne Rage: the equipped monster is a Reptile; Ivy Shackles: your opponent's face-up
+  // monsters are Plants during your turns.
+  const reptiles = BOARDS.flatMap((b) => (next[b].st || []).map(cardIn)).filter((c) => faceUp(c) && !c.negated && c.name === 'Reptilianne Rage' && c.equippedTo).map((c) => copyKey(c.equippedTo));
+  const shackled = BOARDS.filter((b) => ownerOf(next, b) === next.duel.turnPlayer && (next[b].st || []).map(cardIn).some((c) => faceUp(c) && !c.negated && c.name === 'Ivy Shackles'))
+    .flatMap((b) => (next[b === 'hostBoard' ? 'guestBoard' : 'hostBoard'].m1 || []).map(cardIn)).filter(faceUp).map(copyKey);
+  const ownKind = (c) => { const kind = plainKind(c), race = hasIt(shackled, c) ? 'Plant' : hasIt(reptiles, c) ? 'Reptile' : null; return race ? { ...(kind || {}), race } : kind; };
+  const plainKind = (c) => tribe(c) ? { ...(chosenKind(c) || {}), race: 'Dragon' } : hasIt(dragons, c) ? { race: 'Dragon', ...(chosenKind(c) || {}) } : chosenKind(c);
   const chosenKind = (c) => { const s = scrolls.find((x) => sameCopy(x.equippedTo, c)); return s ? { attribute: s.declared.attribute } : c.kindNow || null; };
   let out = next;
   const fix = (c, active, want, keys) => {

@@ -55,6 +55,8 @@ const SELF = {
   'Jurrac Brachis': (c, x) => battle(x) && [x.own, x.other].some((b) => upOf(b).some((y) => isMonster(y) && !sameCopy(y, c) && has(y, 'Jurrac'))),
   'Gaia Drake, the Universal Force': (c, x) => effect(x) && isMonster(x.by),
   'Number C73: Abyss Supra Splash': (c, x) => effect(x) && !c.negated && (c.xyzMaterials || []).some((m) => m && m.name === 'Number 73: Abyss Splash'),
+  'Hazy Flame Basiltrice': (c, x) => effect(x) && (c.xyzMaterials || []).length >= 5,
+  'Cyber Blader': (c, x) => battle(x) && monstersOf(x.other).length === 1,
   'Asmo Token': (c, x) => effect(x),
   'Deus Token': (c, x) => battle(x),
 };
@@ -62,6 +64,7 @@ const SELF = {
 const HOST = {
   'Noble Arms of Destiny': times(1),
   'Dragon Shield': both,
+  'Rocket Pilder': (c, x) => battle(x) && !!x.attacking,
   'Heart of Clear Water': (c, x) => battle(x) || !!x.targeted,
   'Amazoness Heirloom': (c, x) => battle(x) && times(1)(c, x),
   Gagagashield: times(2),
@@ -177,6 +180,7 @@ const GUARDS = {
   'Vylon Tetra': hostGuard(),
   'Lightsworn Sanctuary': { own: true, cause: 'effect', anyZone: true, fits: (c, s) => has(c, 'Lightsworn') && countersOf(s, 'Shine') >= 2, cost: ({ s, name, row, index }) => ({ ops: [{ op: 'mark', board: name, row, index, id: s.id, set: { counters: Number(s.counters) - 2 } }], what: `2 Shine Counters were removed from ${s.name}` }) },
   'Maestroke the Symphony Djinn': { own: true, fits: (c) => isXyz(c) && has(c, 'Djinn') && (c.xyzMaterials || []).length > 0, cost: ({ card, at }) => ({ ops: [{ op: 'detach', board: at.board, index: at.index, id: card.id }], what: `${card.name} detached ${card.xyzMaterials[0].name}` }) },
+  'Bujintei Kagutsuchi': { own: true, fits: (c) => has(c, 'Bujin') && c.race === 'Beast-Warrior', cost: ({ s, name, index }) => ((s.xyzMaterials || []).length ? { ops: [{ op: 'detach', board: name, index, id: s.id }], what: `${s.name} detached ${s.xyzMaterials[0].name}` } : null) },
   "Battlin' Boxer Lead Yoke": { own: true, fits: (c) => has(c, "Battlin' Boxer"), cost: ({ s, name, index }) => ((s.xyzMaterials || []).length ? { ops: [{ op: 'detach', board: name, index, id: s.id }], what: `${s.name} detached ${s.xyzMaterials[0].name}` } : null) },
   'Archfiend Empress': { fits: (c, s, x) => only(x.count) && !sameCopy(c, s) && c.attribute === 'DARK' && c.race === 'Fiend', cost: ({ b, name }) => { const c = inPile(b, 'graveyard', (y) => isMonster(y) && y.attribute === 'DARK' && y.race === 'Fiend'); return c && { ops: [{ op: 'pile', board: name, pile: 'graveyard', id: c.id, to: 'banishedZone' }], what: `${c.name} was banished from the graveyard` }; } },
   'Pyramid of Wonders': { own: true, fits: (c, s, x) => only(x.count) && c.race === 'Zombie', cost: ({ s, name, row, index }) => ({ ops: [{ op: 'field', board: name, row, index, id: s.id }], what: `${s.name} was sent to the graveyard` }) },
@@ -255,6 +259,10 @@ export function applyClearWater(next) {
 
 // ---- the coverage report ----
 const COVERS = {
+  'Hazy Flame Basiltrice': [/^(?:● )?5: This card cannot be destroyed by card effects/i],
+  'Cyber Blader': [/^While your opponent controls only 1 monster, this card cannot be destroyed by battle/i],
+  'Rocket Pilder': [/^While the equipped monster is attacking, it cannot be destroyed by battle/i],
+  'Bujintei Kagutsuchi': [/^If a "Bujin" Beast-Warrior/i],
   'Turbo Rocket': [/^While attacking, this card cannot be destroyed by battle/i],
   'Driven Daredevil': [/^This card cannot be destroyed by battle when attacked by a monster with higher ATK/i],
   'Jurrac Brachis': [/^While another face-up "Jurrac" monster is on the field/i],
