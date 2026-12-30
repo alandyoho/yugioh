@@ -90,3 +90,19 @@ test('Double Dragon Descent answers only a direct attack by an Xyz Monster, and 
   const dragon = card('Dragon', { type: 'XYZ Monster', frameType: 'xyz', attribute: 'LIGHT', race: 'Dragon' });
   assert.deepEqual(candidates({ mine: board({ extraDeck: [] }), theirs, extraDeck: [dragon, card('Other', { type: 'XYZ Monster', frameType: 'xyz' })], step: steps(trap.name)[0] }).map((o) => o.card.name), ['Dragon']);
 });
+
+test('a monster Summoned by the effect itself is found for the redirected attack', () => {
+  const find = (name, summoned, zone) => {
+    const [summon, redirect] = steps(name), foe = card('Foe', { user: 'kaiba' }), theirs = board({ m: [foe] });
+    const mine = { ...board({ m: [card('Bystander', { ...summoned, uid: 'old', summonedTurn: 1, specialSummoned: true })] }), extraDeck: [], [zone]: [{ ...summoned, exists: false, summonedTurn: 1 }] };
+    const first = withCount(summon, mine, [], 0, null, { theirs, self: null, turn: 3 });
+    const picks = candidates({ mine, theirs, extraDeck: mine.extraDeck, step: first });
+    const out = applyStep({ mine, theirs, step: first, picks, me: 'yugi', opponent: 'kaiba', turn: 3 });
+    return candidates({ mine: out.mine, theirs, step: withCount(redirect, out.mine, picks, 1, null, { theirs, self: null, turn: 3 }) }).map((o) => [o.card.uid, o.index]);
+  };
+  const dragon = card('Dragon', { type: 'XYZ Monster', frameType: 'xyz', attribute: 'LIGHT', race: 'Dragon', level: 8 });
+  const tile = card('Evoltile Test', { race: 'Reptile' });
+  assert.deepEqual(find('Double Dragon Descent', dragon, 'extraDeck'), [[dragon.uid, 2]]);
+  assert.deepEqual(find('Decoy Dragon', dragon, 'graveyard'), [[dragon.uid, 2]]);
+  assert.deepEqual(find('Evolutionary Bridge', tile, 'graveyard'), [[tile.uid, 2]]);
+});

@@ -400,7 +400,8 @@ export function matchesFilter(card, filter = {}) {
   // Dawn of the Herald: "1 of the monsters ... that was Tributed for that Ritual Summon" (withCount: pick.tributedFor).
   if (filter.ids && !hasIt(filter.ids, card)) return false;
   // Heart-eartH Dragon: "Normal or Special Summoned, or were Set, this turn" (withCount: filter.arrived).
-  if (filter.arrivedTurn !== undefined && !(card.summonedTurn === filter.arrivedTurn || card.setTurn === filter.arrivedTurn)) return false;
+  // One Special Summoned earlier in this same effect has no turn yet: the server adds it (Decoy Dragon).
+  if (filter.arrivedTurn !== undefined && !(card.summonedTurn === filter.arrivedTurn || card.setTurn === filter.arrivedTurn || (card.exists && !card.set && card.specialSummoned && card.summonedTurn == null))) return false;
   // Reaper of the Cards, De-Spell: a face-up card of that kind, or any Set one (revealed first).
   if (filter.trapOrSet && !card.set && !new RegExp(filter.trapOrSet, 'i').test(type)) return false;
   // Exchange: not a card just taken from the other player.
