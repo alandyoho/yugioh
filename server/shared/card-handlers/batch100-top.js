@@ -10,6 +10,7 @@ const FROM_GY = { ...SELF, from: [GY] };
 const MAIN = { timing: { turn: 'mine', phases: ['main1', 'main2'] } };
 const cost = { cost: true };
 const FOE = { battled: true, from: ['monsters'], side: 'theirs', filter: M, n: 1, all: false, upTo: false };
+const KNIGHT = { ...M, attribute: 'LIGHT', race: 'Beast-Warrior' };
 const mark = (key, p, say) => ({ do: 'mark', pick: p, set: { [key]: 'turn' }, say });
 
 export default {
@@ -21,9 +22,12 @@ export default {
     effect("Once per turn, during this card's attack, when your opponent activates a card or effect: You can Special Summon 1 \"Naturia\" monster from your Graveyard.", [
       summon(pick(GY, 'mine', { ...M, named: 'Naturia' }))], { ...once(), timing: { turn: 'mine', phases: ['battle'] }, ownNeeds: { attackedNow: true }, whenText: 'when your opponent activates a card or effect' })] },
   'Vivid Knight': { effects: [
-    effect('When your opponent targets exactly 1 LIGHT Beast-Warrior monster you control for an attack or with a card effect: Banish that monster until your next Standby Phase, and if you do, Special Summon this card from your hand.', [
-      move(pick('monsters', 'mine', { ...M, attribute: 'LIGHT', race: 'Beast-Warrior' }), 'banished', { comesBack: { when: 'standby' } }), summon(FROM_HAND, null, { ifDone: true })], {
-      from: ['hand'], whenText: 'when your opponent targets a LIGHT Beast-Warrior monster you control', boardNeeds: [{ side: 'mine', min: 1, filter: { ...M, attribute: 'LIGHT', race: 'Beast-Warrior' } }] })] },
+    effect("When an opponent's monster declares an attack on a LIGHT Beast-Warrior monster you control: Banish that monster until your next Standby Phase, and if you do, Special Summon this card from your hand.", [
+      move({ battling: true, from: ['monsters'], side: 'mine', filter: KNIGHT, n: 1, all: false, upTo: false }, 'banished', { comesBack: { when: 'standby' } }), summon(FROM_HAND, null, { ifDone: true })], {
+      from: ['hand'], whenText: "when an opponent's monster declares an attack", boardNeeds: [{ side: 'mine', min: 1, filter: KNIGHT }] }),
+    effect('When your opponent targets exactly 1 LIGHT Beast-Warrior monster you control with a card effect: Banish that monster until your next Standby Phase, and if you do, Special Summon this card from your hand.', [
+      move(pick('monsters', 'mine', KNIGHT), 'banished', { comesBack: { when: 'standby' } }), summon(FROM_HAND, null, { ifDone: true })], {
+      from: ['hand'], whenText: 'when your opponent activates a card or effect that targets a LIGHT Beast-Warrior monster you control', boardNeeds: [{ side: 'mine', min: 1, filter: KNIGHT }] })] },
   'Naturia White Oak': { effects: [
     effect("When this card is targeted by an opponent's card effect: You can send this face-up card to the Graveyard; Special Summon 2 Level 4 or lower \"Naturia\" monsters from your Deck. They cannot declare an attack, and are destroyed during your End Phase.", [
       move(SELF, GY, cost), summon(pick('deck', 'mine', { ...M, named: 'Naturia', levelMax: 4 }, { n: 2 }), null, { noAttack: true, endPhase: 'destroy', endPhaseTurn: 'mine' })], { whenText: "when this card is targeted by an opponent's card effect" })] },
