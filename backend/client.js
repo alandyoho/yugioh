@@ -307,8 +307,8 @@ export async function listPlayers() {
   return players;
 }
 
-export async function inviteBot(username) {
-  return request('POST', '/bot/invite', { body: { username } });
+export async function inviteBot(username, room) {
+  return request('POST', '/bot/invite', { body: { username, room } });
 }
 
 // A request about this player's Deck or Extra Deck in a duel, which the server keeps (see
@@ -333,8 +333,24 @@ export async function unregisterPushToken(token, username) {
   return request('POST', '/push/unregister', { body: { token, username } });
 }
 
-export async function pushDuelInvite(from, to) {
-  return request('POST', '/push/duel-invite', { body: { from, to } });
+export async function pushDuelInvite(from, to, room) {
+  return request('POST', '/push/duel-invite', { body: { from, to, room } });
+}
+
+// A player's duel rooms (the server's rooms.js). They can have several duels going at once, so a
+// room is known by its id, which isn't always its host's name.
+// Opens one; answers its id. invited: only that friend can join. format: "duel" or "match".
+export async function openDuelRoom({ username, invited, format }) {
+  return (await request('POST', '/duel/open', { body: { username, invited, format } })).room;
+}
+// Their unfinished duels, those waiting for them first: { duels: [{ room, hosting, opponentName,
+// imageURL, turn, yourMove, lastMoveAt, match }], most }.
+export async function myDuels(username) {
+  return request('GET', `/duel/mine?username=${encodeURIComponent(username)}`);
+}
+// Rooms they could join: [{ room, username, imageURL, invitedYou, match }].
+export async function joinableRooms(username) {
+  return (await request('GET', `/duel/rooms?username=${encodeURIComponent(username)}`)).rooms;
 }
 
 export async function serverNow() {
@@ -482,7 +498,7 @@ export const storage = {
 
 // The other player's latest turn in this duel, move by move (server/src/replay.js):
 // { replay: { turn, player, frames: [{ lines, phase, boards: { hostBoard, guestBoard } }] } | null }.
-// Friends' duels under way, to watch (see the server's GET /duel/live): [{ host, opponent, turn, turnPlayer }].
+// Friends' duels under way, to watch (see the server's GET /duel/live): [{ room, host, opponent, turn, turnPlayer }].
 export async function liveDuels(username) {
   const { duels } = await request('GET', `/duel/live?username=${encodeURIComponent(username)}`);
   return duels;

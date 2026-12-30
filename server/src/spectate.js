@@ -41,14 +41,14 @@ export function roomFor(names, room) {
 }
 
 // The duels under way that one of the player's friends is in, for "Watch": each
-// { host, opponent, turn, turnPlayer }. Not the player's own.
+// { room, host, opponent, turn, turnPlayer }. Not the player's own.
 export function liveDuels({ rooms, me, profiles }) {
   if (!me) return [];
   const byName = new Map(profiles.map((p) => [p.username, p]));
   const friend = (name) => !!name && areFriends(me, byName.get(name));
   return rooms
-    .map(({ id, data }) => ({ host: data.host || id, ...data }))
+    .map(({ id, data }) => ({ host: data.host || id, ...data, id }))
     .filter((r) => r.opponent && r.duel && !r.duel.result && r.host !== me.username && r.opponent !== me.username)
     .filter((r) => friend(r.host) || friend(r.opponent))
-    .map((r) => ({ host: r.host, opponent: r.opponent, turn: r.duel.turn || 1, turnPlayer: r.duel.turnPlayer || null }));
+    .map((r) => ({ room: r.id, host: r.host, opponent: r.opponent, turn: r.duel.turn || 1, turnPlayer: r.duel.turnPlayer || null }));
 }

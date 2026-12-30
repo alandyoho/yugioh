@@ -41,7 +41,9 @@ import { API, botLogin, getDoc, sleep } from './lib.js';
 
 const args = process.argv.slice(2);
 const flag = (name, def) => Number((args.find((a) => a.startsWith(`--${name}=`)) || '').split('=')[1]) || def;
-const HOST = args.find((a) => !a.startsWith('--')) || 'yugi';
+// The room to play in (server/src/rooms.js), and its host's name, known once the room is read.
+const ROOM = args.find((a) => !a.startsWith('--')) || 'yugi';
+let HOST = ROOM;
 const TURNS = flag('turns', Infinity);
 const ROOM_FRESH_MS = 2 * 60 * 1000; // same rule as the app's room list
 const GIVE_UP_MS = 10 * 60 * 1000; // how long to wait for a room to open
@@ -58,48 +60,48 @@ const stored = await getDoc(api, 'decks', `${BOT}-${DECK}`);
 if (!stored) throw new Error(`The bot has no "${DECK}". Run scripts/import-structure-decks.js first.`);
 
 // The server keeps the bot's Deck, like the players' (server/src/duelDecks.js).
-const deckRequest = (op, extra = {}) => api.request('POST', '/duel/deck', { host: HOST, username: BOT, op, ...extra });
+const deckRequest = (op, extra = {}) => api.request('POST', '/duel/deck', { host: ROOM, username: BOT, op, ...extra });
 // "Your opponent discards 1 card" from one of the bot's effects: you choose on your screen
 // (duel.pendingChoice kind 'discard'); the ids you chose, or null after a minute.
 async function askHostDiscard(n, name) {
   const at = Date.now();
-  await api.update('rooms', HOST, { 'duel.pendingChoice': { kind: 'discard', n, by: BOT, board: 'guestBoard', chooser: latest.host, at, turn: latest.duel && latest.duel.turn, name } });
+  await api.update('rooms', ROOM, { 'duel.pendingChoice': { kind: 'discard', n, by: BOT, board: 'guestBoard', chooser: latest.host, at, turn: latest.duel && latest.duel.turn, name } });
   let answer = null;
   for (let i = 0; i < 120 && !answer; i++) {
     await sleep(500);
-    const room = (await getDoc(api, 'rooms', HOST)) || latest;
+    const room = (await getDoc(api, 'rooms', ROOM)) || latest;
     if (room.duel && room.duel.choiceAnswer && room.duel.choiceAnswer.at === at) answer = room.duel.choiceAnswer;
   }
-  await api.update('rooms', HOST, { 'duel.pendingChoice': null });
+  await api.update('rooms', ROOM, { 'duel.pendingChoice': null });
   return answer ? answer.ids : null;
 }
 // "Your opponent Tributes 1 monster", or a target you moved (Shift): you choose on your screen among
 // cards on the field (kind 'field'); the indexes you chose, or null after a minute.
 async function askHostField(options, n, name, text) {
   const at = Date.now();
-  await api.update('rooms', HOST, { 'duel.pendingChoice': { kind: 'field', n, by: BOT, board: 'guestBoard', chooser: latest.host, at, turn: latest.duel && latest.duel.turn, name, text, options: fieldChoices(options, 'guestBoard', 'hostBoard') } });
+  await api.update('rooms', ROOM, { 'duel.pendingChoice': { kind: 'field', n, by: BOT, board: 'guestBoard', chooser: latest.host, at, turn: latest.duel && latest.duel.turn, name, text, options: fieldChoices(options, 'guestBoard', 'hostBoard') } });
   let answer = null;
   for (let i = 0; i < 120 && !answer; i++) {
     await sleep(500);
-    const room = (await getDoc(api, 'rooms', HOST)) || latest;
+    const room = (await getDoc(api, 'rooms', ROOM)) || latest;
     if (room.duel && room.duel.choiceAnswer && room.duel.choiceAnswer.at === at) answer = room.duel.choiceAnswer;
   }
-  await api.update('rooms', HOST, { 'duel.pendingChoice': null });
+  await api.update('rooms', ROOM, { 'duel.pendingChoice': null });
   return answer ? answer.picks : null;
 }
 // Your half of the bot's effect (The Shallow Grave, Exchange), or one of a few answers in words
 // (Painful Choice): asked on your screen; null after a minute.
 async function askHost(kind, fields, name) {
   const at = Date.now();
-  await api.update('rooms', HOST, { 'duel.pendingChoice': { kind, n: 1, by: BOT, board: 'guestBoard', chooser: latest.host, at, turn: latest.duel && latest.duel.turn, name, ...fields } });
+  await api.update('rooms', ROOM, { 'duel.pendingChoice': { kind, n: 1, by: BOT, board: 'guestBoard', chooser: latest.host, at, turn: latest.duel && latest.duel.turn, name, ...fields } });
   let answer = null;
   for (let i = 0; i < 180 && !answer && !roomGone; i++) {
     await sleep(500);
-    const room = (await getDoc(api, 'rooms', HOST)) || latest;
+    const room = (await getDoc(api, 'rooms', ROOM)) || latest;
     if (room.duel && room.duel.choiceAnswer && room.duel.choiceAnswer.at === at) answer = room.duel.choiceAnswer;
   }
-  await api.update('rooms', HOST, { 'duel.pendingChoice': null });
-  latest = (await getDoc(api, 'rooms', HOST)) || latest;
+  await api.update('rooms', ROOM, { 'duel.pendingChoice': null });
+  latest = (await getDoc(api, 'rooms', ROOM)) || latest;
   return answer;
 }
 // How you answered the bot's last activation, when it wasn't negated ({ reflect, retarget }).
@@ -108,26 +110,27 @@ let botDeck = [];
 let botExtra = [];
 
 // ---- wait for the host's room ----
-log(`Waiting for ${HOST} to open a duel room (API ${API})…`);
+log(`Waiting for room ${ROOM} to open (API ${API})…`);
 let room;
 const waitingSince = Date.now();
 for (;;) {
-  room = await getDoc(api, 'rooms', HOST);
+  room = await getDoc(api, 'rooms', ROOM);
   const fresh = room && typeof room.lastSeen === 'number' && Date.now() - room.lastSeen < ROOM_FRESH_MS;
   // A room that already lists the bot is one it was in before a restart: pick it back up.
   if (fresh && (room.opponent === '' || room.opponent === BOT)) break;
   // Nobody came back to it: stop waiting, so the bot isn't held up. A duel it was in stays as
   // it is, and the server brings the bot back once the player opens that room again.
   if (Date.now() - waitingSince > GIVE_UP_MS) {
-    log(`${HOST}'s room didn't open, so the bot stopped waiting.`);
+    log(`Room ${ROOM} didn't open, so the bot stopped waiting.`);
     process.exit(0);
   }
   await sleep(3000);
 }
+HOST = room.host || ROOM;
 const resuming = room.opponent === BOT && !!room.duel;
 if (!resuming) {
-  await api.update('rooms', HOST, { opponent: BOT });
-  await api.update('users', BOT, { hostedBy: HOST });
+  await api.update('rooms', ROOM, { opponent: BOT });
+  await api.update('users', BOT, { hostedBy: ROOM });
 }
 // Deals the opening hand for this duel; after a restart it just returns the same Deck.
 const dealt = await deckRequest('start', { deck: DECK });
@@ -136,15 +139,15 @@ botExtra = dealt.extraDeck || [];
 if (dealt.resumed) log(`Rejoined ${HOST}'s duel after a restart (${botDeck.length} cards left in the Deck).`);
 else log(`Joined ${HOST}'s room. Drew opening hand: ${dealt.hand.map((c) => c.name).join(', ')}`);
 
-let latest = await getDoc(api, 'rooms', HOST);
+let latest = await getDoc(api, 'rooms', ROOM);
 
 // ---- follow the room live ----
 let roomGone = false;
 const ws = new WebSocket(`${API.replace(/^http/, 'ws')}/realtime?token=${encodeURIComponent(token)}`);
-ws.addEventListener('open', () => ws.send(JSON.stringify({ type: 'subscribe', path: `rooms/${HOST}` })));
+ws.addEventListener('open', () => ws.send(JSON.stringify({ type: 'subscribe', path: `rooms/${ROOM}` })));
 ws.addEventListener('message', (ev) => {
   const msg = JSON.parse(String(ev.data));
-  if (msg.type !== 'snapshot' || msg.path !== `rooms/${HOST}`) return;
+  if (msg.type !== 'snapshot' || msg.path !== `rooms/${ROOM}`) return;
   if (!msg.exists || msg.data.opponent !== BOT) { roomGone = true; return; }
   latest = msg.data;
   api.noteSeen(latest);
@@ -152,7 +155,7 @@ ws.addEventListener('message', (ev) => {
 ws.addEventListener('close', () => { if (!roomGone) log('Live connection closed.'); });
 
 async function patch(fields) {
-  await api.update('rooms', HOST, fields);
+  await api.update('rooms', ROOM, fields);
   await sleep(STEP_MS);
   await waitOnSummon();
 }
@@ -164,14 +167,14 @@ async function waitOnSummon() {
     if (top && top.by === HOST && !top.passed && top.at !== answeringActivation) {
       answeringActivation = top.at;
       try { await answerActivation(top); } catch (err) { log('Answering the Chain failed:', err.message); }
-      latest = (await getDoc(api, 'rooms', HOST)) || latest;
+      latest = (await getDoc(api, 'rooms', ROOM)) || latest;
       continue;
     }
     const p = (latest && latest.duel && latest.duel.pendingSummon) || (top && top.summon);
     if (!p || p.by !== BOT) return;
     if (!told) { told = true; log(`Waiting for you to respond to the Summon of ${p.summons.map((x) => x.name).join(', ')}.`); }
     await sleep(1000);
-    if (i % 5 === 4) latest = (await getDoc(api, 'rooms', HOST)) || latest;
+    if (i % 5 === 4) latest = (await getDoc(api, 'rooms', ROOM)) || latest;
   }
 }
 // Your Summon, and the bot has a set card that could answer it: it uses one the app carries
@@ -184,14 +187,14 @@ async function negatedByYou(card, self, target) {
   if (!duel || duel.result || unanswerable(card) || sealedBy(card, [latest.guestBoard, latest.hostBoard])) return false;
   const at = Date.now();
   const zone = self && self.zone;
-  await api.update('rooms', HOST, { 'duel.pendingActivation': { by: BOT, board: 'guestBoard', kind: activationKind(card), ...(/Spell/.test(card.type || '') && card.race === 'Normal' ? { normal: true } : {}), name: card.name, id: card.id, zone, index: self ? self.index : null, at, turn: duel.turn, ...(target ? { target } : {}) }, 'duel.activationAnswer': null });
+  await api.update('rooms', ROOM, { 'duel.pendingActivation': { by: BOT, board: 'guestBoard', kind: activationKind(card), ...(/Spell/.test(card.type || '') && card.race === 'Normal' ? { normal: true } : {}), name: card.name, id: card.id, zone, index: self ? self.index : null, at, turn: duel.turn, ...(target ? { target } : {}) }, 'duel.activationAnswer': null });
   let told = false;
   for (let i = 0; !roomGone && !over(); i++) {
     const top = latest.duel && latest.duel.pendingActivation;
     if (top && top.by === HOST && !top.passed && top.at !== answeringActivation) {
       answeringActivation = top.at;
       try { await answerActivation(top); } catch (err) { log('Answering the Chain failed:', err.message); }
-      latest = (await getDoc(api, 'rooms', HOST)) || latest;
+      latest = (await getDoc(api, 'rooms', ROOM)) || latest;
       continue;
     }
     const a = latest.duel && latest.duel.activationAnswer;
@@ -202,7 +205,7 @@ async function negatedByYou(card, self, target) {
     }
     if (!told && i > 2) { told = true; log(`Waiting for you to respond to ${card.name}.`); }
     await sleep(700);
-    if (i % 5 === 4) latest = (await getDoc(api, 'rooms', HOST)) || latest;
+    if (i % 5 === 4) latest = (await getDoc(api, 'rooms', ROOM)) || latest;
   }
   return false;
 }
@@ -251,7 +254,7 @@ const RESOLVING_LIMIT = 120000;
 async function waitForTheirEffect() {
   let waited = false;
   for (;;) {
-    latest = (await getDoc(api, 'rooms', HOST)) || latest;
+    latest = (await getDoc(api, 'rooms', ROOM)) || latest;
     const duel = latest && latest.duel;
     const r = duel && duel.resolving;
     if (!r || r.by !== HOST || Date.now() - (Number(r.at) || 0) > RESOLVING_LIMIT || over()) break;
@@ -265,7 +268,7 @@ async function waitForTheirEffect() {
     await sleep(1000);
   }
   // Give the room a moment to settle after the effect (its last writes, then the rules).
-  if (waited) { await sleep(1500); latest = (await getDoc(api, 'rooms', HOST)) || latest; }
+  if (waited) { await sleep(1500); latest = (await getDoc(api, 'rooms', ROOM)) || latest; }
   return waited;
 }
 const phase = async (name) => { await waitForTheirEffect(); return patch({ 'duel.phase': name }); };
@@ -402,14 +405,14 @@ async function useSpecial(card, name, self) {
       }
       // You choose yours on your screen (duel.pendingChoice); without an answer the server picks.
       const at = Date.now();
-      await api.update('rooms', HOST, { 'duel.pendingChoice': { kind: 'discard', n, by: BOT, board: 'guestBoard', chooser: latest.host, at, turn: latest.duel && latest.duel.turn, name } });
+      await api.update('rooms', ROOM, { 'duel.pendingChoice': { kind: 'discard', n, by: BOT, board: 'guestBoard', chooser: latest.host, at, turn: latest.duel && latest.duel.turn, name } });
       let answer = null;
       for (let i = 0; i < 120 && !answer; i++) {
         await sleep(500);
-        const room = (await getDoc(api, 'rooms', HOST)) || latest;
+        const room = (await getDoc(api, 'rooms', ROOM)) || latest;
         if (room.duel && room.duel.choiceAnswer && room.duel.choiceAnswer.at === at) answer = room.duel.choiceAnswer;
       }
-      await api.update('rooms', HOST, { 'duel.pendingChoice': null });
+      await api.update('rooms', ROOM, { 'duel.pendingChoice': null });
       request.mine = weakest(withoutOne(hand, card).filter(Boolean), n);
       request.theirs = answer ? answer.ids : null;
     }
@@ -426,28 +429,28 @@ async function useSpecial(card, name, self) {
     }
     if (name === 'Allure of Darkness' || name === 'Common Charity') {
       const first = await deckRequest('special', request);
-      if (!first.options) { botDeck = first.mainDeck || botDeck; log(`Carried out ${name}: ${first.text}`); latest = (await getDoc(api, 'rooms', HOST)) || latest; return; }
+      if (!first.options) { botDeck = first.mainDeck || botDeck; log(`Carried out ${name}: ${first.text}`); latest = (await getDoc(api, 'rooms', ROOM)) || latest; return; }
       request.step = 'banish';
       request.choice = [...first.options].sort((a, b) => worth(a) - worth(b))[0].id;
     }
     if (name === 'Reasoning') {
       // You declare a Level: the bot asks through duel.pendingChoice and waits for your answer.
       const at = Date.now();
-      await api.update('rooms', HOST, { 'duel.pendingChoice': { kind: 'declareLevel', by: BOT, board: 'guestBoard', chooser: latest.host, at, turn: latest.duel && latest.duel.turn, name } });
+      await api.update('rooms', ROOM, { 'duel.pendingChoice': { kind: 'declareLevel', by: BOT, board: 'guestBoard', chooser: latest.host, at, turn: latest.duel && latest.duel.turn, name } });
       let answer = null;
       for (let n = 0; n < 180 && !answer; n++) {
         await sleep(500);
-        const room = (await getDoc(api, 'rooms', HOST)) || latest;
+        const room = (await getDoc(api, 'rooms', ROOM)) || latest;
         if (room.duel && room.duel.choiceAnswer && room.duel.choiceAnswer.at === at) answer = room.duel.choiceAnswer;
       }
-      await api.update('rooms', HOST, { 'duel.pendingChoice': null });
+      await api.update('rooms', ROOM, { 'duel.pendingChoice': null });
       if (!answer) { log(`${name}: no Level was declared.`); return; }
       request.level = answer.level;
     }
     const r = await deckRequest('special', request);
     botDeck = r.mainDeck || botDeck;
     log(`Carried out ${name}: ${r.text}`);
-    latest = (await getDoc(api, 'rooms', HOST)) || latest;
+    latest = (await getDoc(api, 'rooms', ROOM)) || latest;
   } catch (err) {
     log(`${name} failed:`, err.message);
   }
@@ -466,7 +469,7 @@ async function answerChoice() {
     const mine = (latest.guestBoard.m1 || []).map((slot) => (slot && slot.card ? slot.card : slot)).filter((c) => c && c.exists && !c.set);
     const total = (k) => mine.filter((c) => key(c) === k).reduce((s, c) => s + (Number(c.atk) || 0), 0);
     const pick = [...keep.options].sort((a, b) => total(b) - total(a))[0];
-    await api.update('rooms', HOST, { 'duel.keepAnswer.guestBoard': pick });
+    await api.update('rooms', ROOM, { 'duel.keepAnswer.guestBoard': pick });
     log(`${keep.name}: kept ${pick} monsters.`);
   }
   const p = latest.duel && latest.duel.pendingChoice;
@@ -476,7 +479,7 @@ async function answerChoice() {
     if (answeredChoice === p.at) return;
     answeredChoice = p.at;
     const ids = [...(latest.guestBoard.hand || [])].sort((a, b) => Math.max(Number(a.atk) || 0, Number(a.def) || 0) - Math.max(Number(b.atk) || 0, Number(b.def) || 0)).slice(0, p.n || 1).map((c) => c.id);
-    await api.update('rooms', HOST, { 'duel.choiceAnswer': { at: p.at, by: BOT, ids } });
+    await api.update('rooms', ROOM, { 'duel.choiceAnswer': { at: p.at, by: BOT, ids } });
     log(`${p.name}: sent ${ids.length} card${ids.length === 1 ? '' : 's'}.`);
     return;
   }
@@ -517,7 +520,7 @@ async function answerChoice() {
   if (p.kind === 'declareLevel') {
     if (answeredChoice === p.at) return;
     answeredChoice = p.at;
-    await api.update('rooms', HOST, { 'duel.choiceAnswer': { at: p.at, by: BOT, level: 4 } });
+    await api.update('rooms', ROOM, { 'duel.choiceAnswer': { at: p.at, by: BOT, level: 4 } });
     log(`Declared Level 4 for ${p.name}.`);
     return;
   }
@@ -655,7 +658,7 @@ async function useBestTrick(role) {
   for (const key of ['hand', 'st', 'graveyard']) if (r.board[key]) fields[`${r.boardName}.${key}`] = r.board[key];
   Object.assign(fields, r.writes || {});
   await patch(fields);
-  latest = (await getDoc(api, 'rooms', HOST)) || latest;
+  latest = (await getDoc(api, 'rooms', ROOM)) || latest;
   log(`Used ${option.card.name} in the Damage Step: ${option.trick.text}`);
   return true;
 }
@@ -670,9 +673,9 @@ async function useBattleEffects(role) {
     const option = damageStepOptions(latest, role)[0];
     if (!option) break;
     await patch(battleEffectUsedWrite(latest, option));
-    latest = (await getDoc(api, 'rooms', HOST)) || latest;
+    latest = (await getDoc(api, 'rooms', ROOM)) || latest;
     await carryOut(option.card, option.trick.effect, option.self);
-    latest = (await getDoc(api, 'rooms', HOST)) || latest;
+    latest = (await getDoc(api, 'rooms', ROOM)) || latest;
     usedAny = true;
     if (!latest.duel || !latest.duel.pendingAttack) break;
   }
@@ -1186,18 +1189,18 @@ async function playTurn(duel) {
         if (top && top.by === HOST && !top.passed && top.at !== answeringActivation) {
           answeringActivation = top.at;
           try { await answerActivation(top); } catch (err) { log('Answering the Chain failed:', err.message); }
-          latest = (await getDoc(api, 'rooms', HOST)) || latest;
+          latest = (await getDoc(api, 'rooms', ROOM)) || latest;
           continue;
         }
         const p = latest.duel && latest.duel.pendingAttack;
         if (p && p.by === BOT && p.status === 'replay') {
           try { await chooseAgain(); } catch (err) { log('Choosing again failed:', err.message); }
-          latest = (await getDoc(api, 'rooms', HOST)) || latest;
+          latest = (await getDoc(api, 'rooms', ROOM)) || latest;
           continue;
         }
         if (p && p.by === BOT && p.status === 'damageStep') {
           try { await finishOwnAttack(); } catch (err) { log('The Damage Step failed:', err.message); }
-          latest = (await getDoc(api, 'rooms', HOST)) || latest;
+          latest = (await getDoc(api, 'rooms', ROOM)) || latest;
         }
       }
       log(`You answered (you: ${latest.hostBoard.lifePoints} LP, bot: ${latest.guestBoard.lifePoints} LP).`);
@@ -1222,7 +1225,7 @@ async function playTurn(duel) {
 // Yubel: it reveals a card when it can, else sends one (an Iron Core), else Tributes its weakest
 // other monster when the card is stronger.
 async function payUpkeep() {
-  latest = (await getDoc(api, 'rooms', HOST)) || latest;
+  latest = (await getDoc(api, 'rooms', ROOM)) || latest;
   for (const entry of (latest.duel && latest.duel.upkeep) || []) {
     const board = latest.guestBoard;
     let pay = false;
@@ -1241,14 +1244,14 @@ async function payUpkeep() {
     const rest = (latest.duel.upkeep || []).filter((e) => !sameCopy(e, entry));
     await patch({ [`guestBoard.${entry.row}`]: r.board[entry.row], 'guestBoard.m1': r.board.m1, 'guestBoard.hand': r.board.hand, 'guestBoard.graveyard': r.board.graveyard, 'guestBoard.lifePoints': r.board.lifePoints, 'duel.upkeep': rest.length ? rest : null, ...(r.event ? { 'duel.event': r.event } : {}) });
     log(pay ? `Kept ${entry.name}${pay === true ? ` for ${entry.pay} LP` : ''}.` : `Let ${entry.name} be destroyed.`);
-    latest = (await getDoc(api, 'rooms', HOST)) || latest;
+    latest = (await getDoc(api, 'rooms', ROOM)) || latest;
   }
 }
 
 process.on('SIGTERM', async () => {
   // Stopped from outside: leave the room so the host can be joined again.
   try {
-    await api.update('rooms', HOST, { opponent: '' });
+    await api.update('rooms', ROOM, { opponent: '' });
     await api.update('users', BOT, { hostedBy: '' });
   } catch {}
   process.exit(0);
@@ -1305,7 +1308,7 @@ async function answerAttack(pending) {
     }
     const zone = option.from === 'st' ? 'spelltraps' : option.from === 'm1' ? 'monsters' : option.from;
     const negated = await negatedByYou(card, { zone, index: option.index }, aimOf(option.entry, attacker.name));
-    latest = (await getDoc(api, 'rooms', HOST)) || latest;
+    latest = (await getDoc(api, 'rooms', ROOM)) || latest;
     me = latest.guestBoard;
     host = latest.hostBoard;
     const leave = (fields = {}) => {
@@ -1416,7 +1419,7 @@ const toGrave = (c) => ({ ...c, exists: false, set: false, defensePosition: fals
 let turns = 0;
 // Live updates may not report a deleted room, so check it directly every few seconds too.
 async function checkRoom() {
-  const r = await getDoc(api, 'rooms', HOST).catch(() => latest);
+  const r = await getDoc(api, 'rooms', ROOM).catch(() => latest);
   if (!r || r.opponent !== BOT) roomGone = true;
   else latest = r;
 }
@@ -1455,8 +1458,8 @@ async function answerPileRequests() {
     fields[`hostBoard.${flag}`] = { popupVisible: false, approved: true };
   }
   if (!Object.keys(fields).length) return;
-  await api.update('rooms', HOST, fields);
-  latest = (await getDoc(api, 'rooms', HOST)) || latest;
+  await api.update('rooms', ROOM, fields);
+  latest = (await getDoc(api, 'rooms', ROOM)) || latest;
 }
 for (;;) {
 while (!roomGone && !over() && turns < TURNS) {
@@ -1470,14 +1473,14 @@ while (!roomGone && !over() && turns < TURNS) {
   if (activation && activation.by === HOST && !activation.passed && activation.at !== answeringActivation) {
     answeringActivation = activation.at;
     try { await answerActivation(activation); } catch (err) { log('Answering the activation failed:', err.message); }
-    latest = (await getDoc(api, 'rooms', HOST)) || latest;
+    latest = (await getDoc(api, 'rooms', ROOM)) || latest;
     continue;
   }
   const summon = duel.pendingSummon;
   if (summon && summon.by === HOST && summon.at !== answeringSummon) {
     answeringSummon = summon.at;
     try { await answerSummon(summon); } catch (err) { log('Answering the Summon failed:', err.message); }
-    latest = (await getDoc(api, 'rooms', HOST)) || latest;
+    latest = (await getDoc(api, 'rooms', ROOM)) || latest;
     continue;
   }
   if (duel.turnPlayer !== BOT) {
@@ -1487,11 +1490,11 @@ while (!roomGone && !over() && turns < TURNS) {
       // "When this card is targeted for an attack" (Krebons) and "When an opponent's monster
       // declares an attack" (Gentlemander) first; the attack may be over after them.
       await reactToYourMoves();
-      latest = (await getDoc(api, 'rooms', HOST)) || latest;
+      latest = (await getDoc(api, 'rooms', ROOM)) || latest;
       const still = latest.duel && latest.duel.pendingAttack;
       if (!still || still.attackerId !== pending.attackerId) continue;
       try { await answerAttack(still); } catch (err) { log('Answering the attack failed:', err.message); }
-      latest = (await getDoc(api, 'rooms', HOST)) || latest;
+      latest = (await getDoc(api, 'rooms', ROOM)) || latest;
       continue;
     }
     if (!(duel.pendingAttack && duel.pendingAttack.status !== 'declared')) await reactToYourMoves();
@@ -1502,7 +1505,7 @@ while (!roomGone && !over() && turns < TURNS) {
   turns += 1;
   try {
     await playTurn(duel);
-    latest = (await getDoc(api, 'rooms', HOST)) || latest;
+    latest = (await getDoc(api, 'rooms', ROOM)) || latest;
     watched = latest;
     await waitForTheirEffect();
     // Gamble: "skip your next turn".
@@ -1512,7 +1515,7 @@ while (!roomGone && !over() && turns < TURNS) {
     log('Turn failed:', err.message);
     await sleep(5000);
   }
-  latest = (await getDoc(api, 'rooms', HOST)) || latest;
+  latest = (await getDoc(api, 'rooms', ROOM)) || latest;
 }
 
 const result = latest.duel && latest.duel.result;
@@ -1529,8 +1532,8 @@ while (!roomGone) {
   await checkRoom();
   const asked = Array.isArray(latest.rematch) ? latest.rematch : [];
   if (latest.duel && latest.duel.result && asked.includes(HOST) && !asked.includes(BOT)) {
-    await api.request('POST', '/duel/rematch', { host: HOST, username: BOT }).catch((err) => log('Accepting the rematch failed:', err.message));
-    latest = (await getDoc(api, 'rooms', HOST).catch(() => latest)) || latest;
+    await api.request('POST', '/duel/rematch', { host: ROOM, username: BOT }).catch((err) => log('Accepting the rematch failed:', err.message));
+    latest = (await getDoc(api, 'rooms', ROOM).catch(() => latest)) || latest;
   }
   if (latest.duel && !latest.duel.result && latest.duel.startedAt !== playedStart) { again = true; break; }
 }
@@ -1540,7 +1543,7 @@ botDeck = redealt.mainDeck || [];
 botExtra = redealt.extraDeck || [];
 log(`Rematch! Drew opening hand: ${(redealt.hand || []).map((c) => c.name).join(', ')}`);
 turns = 0; announced = ''; answering = null; answeringSummon = null; answeringActivation = null; watched = null;
-latest = (await getDoc(api, 'rooms', HOST)) || latest;
+latest = (await getDoc(api, 'rooms', ROOM)) || latest;
 }
 ws.close();
 await api.update('users', BOT, { hostedBy: '' }).catch(() => {});

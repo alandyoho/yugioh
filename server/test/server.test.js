@@ -969,7 +969,7 @@ test('watching a duel: hands and face-down cards are hidden from anyone not play
   await call('PATCH', '/db/users/watchfan', { token: fan.token, body: { fields: { friends: ['watchguest'] } } });
   const g = (await call('GET', '/db/users/watchguest', { token: guest.token })).body.data;
   await call('PUT', '/db/users/watchguest', { token: guest.token, body: { data: { ...g, friends: ['watchfan'] } } });
-  assert.deepEqual((await call('GET', '/duel/live?username=watchfan', { token: fan.token })).body.duels, [{ host: 'watchhost', opponent: 'watchguest', turn: 3, turnPlayer: 'watchhost' }]);
+  assert.deepEqual((await call('GET', '/duel/live?username=watchfan', { token: fan.token })).body.duels, [{ room: 'watchhost', host: 'watchhost', opponent: 'watchguest', turn: 3, turnPlayer: 'watchhost' }]);
 });
 
 test("the card library's own pictures replace YGOPRODeck's, everywhere the server sends them", async () => {

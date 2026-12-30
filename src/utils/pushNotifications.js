@@ -6,10 +6,21 @@ import { Platform } from 'react-native'
 import * as Notifications from 'expo-notifications'
 import { registerPushToken, unregisterPushToken } from '../../backend/client'
 
-// While the app is open, invites pop up inside it instead of as a banner.
+// The duel on screen (its room's id), or null.
+let duelOnScreen = null
+export const setDuelOnScreen = (room) => { duelOnScreen = room }
+export const getDuelOnScreen = () => duelOnScreen
+
+// While the app is open, invites pop up inside it instead of as a banner. News of a duel shows,
+// unless it's the one on screen.
 if (Platform.OS === 'ios') {
     Notifications.setNotificationHandler({
-        handleNotification: async () => ({ shouldShowBanner: false, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }),
+        handleNotification: async (notification) => {
+            const content = (notification && notification.request && notification.request.content) || {}
+            const data = content.data || {}
+            const otherDuel = data.type === 'yourTurn' && !!data.room && data.room !== duelOnScreen
+            return { shouldShowBanner: otherDuel, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }
+        },
     })
 }
 

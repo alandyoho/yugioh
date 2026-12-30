@@ -84,7 +84,7 @@ export default class FriendsComponent extends Component {
         ]
         return (
             <View style={{ flex: 1 }}>
-                {this.state.watching && <WatchDialog host={this.state.watching.host} opponent={this.state.watching.opponent} onClose={() => this.setState({ watching: null })} />}
+                {this.state.watching && <WatchDialog room={this.state.watching.room || this.state.watching.host} host={this.state.watching.host} opponent={this.state.watching.opponent} onClose={() => this.setState({ watching: null })} />}
                 {this.state.decksOf && <FriendDecksDialog username={this.props.user.username} friend={this.state.decksOf} onClose={() => this.setState({ decksOf: null })} />}
                 <SectionList
                     refreshing={this.state.refreshing}

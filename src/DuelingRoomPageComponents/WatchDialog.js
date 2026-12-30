@@ -12,12 +12,12 @@ const LOG_LINES = 4
 // Watching a friend's duel live, on a small copy of the board. The server sends the room to
 // someone who isn't playing with the players' hands and face-down cards hidden
 // (server/src/spectate.js), so this only shows what's on the table.
-//   host, opponent: the players' usernames; onClose()
+//   room: the room's id; host, opponent: the players' usernames; onClose()
 export default class WatchDialog extends Component {
     state = { loading: true, room: null, gone: false }
 
     componentDidMount() {
-        this.unsubscribe = firestore.collection("rooms").doc(this.props.host).onSnapshot(doc => {
+        this.unsubscribe = firestore.collection("rooms").doc(this.props.room).onSnapshot(doc => {
             if (!doc.exists) return this.setState({ loading: false, gone: true })
             this.setState({ loading: false, room: doc.data(), gone: false })
         })

@@ -1,5 +1,5 @@
 import { limitOf } from '../server/shared/banlist'
-import { firestore, auth, storage, FieldValue, serverNow, pushDuelInvite } from "./client"
+import { firestore, auth, storage, FieldValue, serverNow, pushDuelInvite, openDuelRoom, joinableRooms } from "./client"
 import { isExtraDeckCard } from "../src/utils/extraDeck"
 
 
@@ -277,13 +277,15 @@ const retrieveCardsFromDeck = async (obj) => {
     return firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).get().then(info => info.data())
 }
 
-// invited: a friend's username makes the room private to them (see sendDuelInvite).
-// format: "duel", or "match" for best two out of three (the server's match.js).
-const hostDuel = async (obj, invited = "", format = "duel") => {
-    const opened = firestore.collection("rooms").doc(obj).set({ host: obj, opponent: "", invited, format, inviteDeclined: false, lastSeen: FieldValue.serverTimestamp(), linkZones: [{ card: { exists: false, defensePosition: false, user: "" } }, { card: { exists: false, defensePosition: false, user: "" } }], hostBoard: { lifePoints: 8000, requestingAccessToGraveyard: { popupVisible: false, approved: false }, requestingAccessToHand: { popupVisible: false, approved: false }, hand: [], link: [{ card: { exists: false } }, { card: { exists: false } }], st: [{ card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }], m1: [{ card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }], m2: [{ card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }], graveyard: [], extraDeck: [], banishedZone: [] }, guestBoard: { lifePoints: 8000, requestingAccessToGraveyard: { popupVisible: false, approved: false }, requestingAccessToHand: { popupVisible: false, approved: false }, hand: [], link: [{ card: { exists: false } }, { card: { exists: false } }], st: [{ card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }], m1: [{ card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }], m2: [{ card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }, { card: { exists: false, defenseMode: false } }], graveyard: [], extraDeck: [], banishedZone: [] } })
-    // Waited for: the duel screen reads this flag to know which side of the board is yours.
-    await firestore.collection("users").doc(obj).set({ hosting: true }, { merge: true })
-    return opened
+// The duel this player's app has open: its room, and whether they're its host.
+const setOpenRoom = (username, room, hosting) => firestore.collection("users").doc(username).set({ hostedBy: room, hosting }, { merge: true })
+
+// Opens a room beside any duels already going, and answers its id. invited: a friend's username
+// makes it private to them (see sendDuelInvite). format: "duel", or "match" for best two out of three.
+const hostDuel = async (username, invited = "", format = "duel") => {
+    const room = await openDuelRoom({ username, invited, format })
+    await setOpenRoom(username, room, true)
+    return room
 }
 
 
@@ -293,70 +295,55 @@ const updateLifePoints = (obj) => {
 }
 
 
-// Waited for, like hostDuel: the duel screen reads hostedBy to find the room and your side of it.
-const joinDuel = async (obj) => {
-    await Promise.all([
-        firestore.collection("rooms").doc(obj.hostUsername).update({ opponent: obj.username }),
-        firestore.collection("users").doc(obj.username).update({ hostedBy: obj.hostUsername, duelInvites: FieldValue.arrayRemove(obj.hostUsername) }),
-    ])
+// Joins a room by its id. The room comes first: it may have been taken meanwhile.
+const joinDuel = async ({ room, username }) => {
+    await firestore.collection("rooms").doc(room).update({ opponent: username })
+    await firestore.collection("users").doc(username).update({ hostedBy: room, hosting: false, duelInvites: FieldValue.arrayRemove(room) })
 }
 
 // ---- duel invites ----
-// Inviting a friend opens a room that only they can join (room.invited) and adds the host's name
+// Inviting a friend opens a room that only they can join (room.invited) and adds the room's id
 // to the friend's duelInvites, which their home page watches. An invite lasts as long as the
 // room is open and waiting: when the host leaves, the room goes and the invite with it.
 // Lists the invite on the friend's profile, then pushes it to their phones. The push is a
 // bonus: if it fails, the invite still shows up when they open the app.
-const sendDuelInvite = async ({ from, to }) => {
-    await firestore.collection("users").doc(to).update({ duelInvites: FieldValue.arrayUnion(from) })
-    pushDuelInvite(from, to).catch(() => {})
+const sendDuelInvite = async ({ from, to, room }) => {
+    await firestore.collection("users").doc(to).update({ duelInvites: FieldValue.arrayUnion(room) })
+    pushDuelInvite(from, to, room).catch(() => {})
 }
 
-// The invites to this player that can still be taken up: [{ username, imageURL }], newest
+// The invites to this player that can still be taken up: [{ room, username, imageURL }], newest
 // rooms first. Invites whose room has closed are tidied away.
 const openDuelInvites = async (username, invites) => {
     if (!invites) invites = ((await firestore.collection("users").doc(username).get()).data() || {}).duelInvites || []
     if (!invites.length) return []
     const now = await serverNow()
     const open = [], gone = []
-    for (const host of invites) {
-        const room = (await firestore.collection("rooms").doc(host).get()).data()
+    for (const id of invites) {
+        const room = (await firestore.collection("rooms").doc(id).get()).data()
         const waiting = room && room.invited === username && room.opponent === "" && !room.inviteDeclined &&
             typeof room.lastSeen === "number" && now - room.lastSeen < ROOM_STALE_MS
-        if (waiting) open.push({ ...(await retrieveDeckInfo(host)), invitedAt: room.lastSeen, match: room.format === "match" })
-        else gone.push(host)
+        if (waiting) open.push({ ...(await retrieveDeckInfo(room.host || id)), room: id, invitedAt: room.lastSeen, match: room.format === "match" })
+        else gone.push(id)
     }
     if (gone.length) firestore.collection("users").doc(username).update({ duelInvites: FieldValue.arrayRemove(...gone) }).catch(() => { })
     return open
 }
 
 // Turning an invite down tells the host, whose waiting screen says so.
-const declineDuelInvite = async ({ username, host }) => {
-    await firestore.collection("users").doc(username).update({ duelInvites: FieldValue.arrayRemove(host) })
-    const room = (await firestore.collection("rooms").doc(host).get()).data()
+const declineDuelInvite = async ({ username, room: id }) => {
+    await firestore.collection("users").doc(username).update({ duelInvites: FieldValue.arrayRemove(id) })
+    const room = (await firestore.collection("rooms").doc(id).get()).data()
     if (room && room.invited === username && room.opponent === "") {
-        await firestore.collection("rooms").doc(host).update({ inviteDeclined: true })
+        await firestore.collection("rooms").doc(id).update({ inviteDeclined: true })
     }
 }
 
-const leaveDuel = async (obj) => {
-    const username = obj[0]
-    const hostedBy = obj[1]
-    if (obj.length > 2) {
-        return firestore.collection("users").doc(username).set({ hostedBy: "", hosting: false }, { merge: true })
-    }
-    if (username == hostedBy) {
-        //request is being made by room host
-        //delete room from database
-        await firestore.collection("rooms").doc(hostedBy).delete()
-        //
-    } else {
-        //request is being made by room guest
-        //delete opponent property on room
-        await firestore.collection("rooms").doc(hostedBy).set({ opponent: "" }, { merge: true })
-        //
-    }
-    await firestore.collection("users").doc(username).set({ hostedBy: "", hosting: false }, { merge: true })
+// Leaving ends the duel for both players: the host's room closes, or the guest's place empties.
+const leaveDuel = async ({ username, room, hosting }) => {
+    if (hosting) await firestore.collection("rooms").doc(room).delete()
+    else await firestore.collection("rooms").doc(room).set({ opponent: "" }, { merge: true })
+    await setOpenRoom(username, "", false)
 }
 
 const listenForBoardUpdates = (obj) => {
@@ -390,36 +377,7 @@ const keepRoomAlive = (hostUsername) => {
         .catch(() => { }) // the room may already be gone
 }
 
-// The duel this player is in, if it's still going: { host, opponentName } or null. Used to offer
-// "Return to your duel" after the app was closed or reloaded mid-duel.
-const findActiveDuel = async (username) => {
-    const me = (await firestore.collection("users").doc(username).get()).data() || {}
-    const host = me.hosting ? username : me.hostedBy
-    if (!host) return null
-    const room = (await firestore.collection("rooms").doc(host).get()).data()
-    // Between a Match's duels the last one is over, but there's still one to come back to.
-    if (!room || !room.opponent || !room.duel || (room.duel.result && !(room.match && !room.match.over))) return null
-    if (room.host !== username && room.opponent !== username) return null
-    return { host, opponentName: room.host === username ? room.opponent : room.host }
-}
-
-const returnAvailableDuels = async (requestId) => {
-    const snapshot = await firestore.collection('rooms').get()
-    // Compare against the server's clock, read back from a timestamp it just wrote, not this device's.
-    const now = await serverNow()
-    const docsWithRequestIdFiltered = snapshot.docs.filter(doc => doc.id != requestId).map(d => d.data())
-        .filter(c => c.opponent === "" && typeof c.lastSeen === "number" && now - c.lastSeen < ROOM_STALE_MS)
-        // A room opened for an invited friend is private to them; theirs comes first.
-        .filter(c => !c.invited || (c.invited === requestId && !c.inviteDeclined))
-        .sort((a, b) => (b.invited ? 1 : 0) - (a.invited ? 1 : 0))
-        .map(d => ({ host: d.host, invitedYou: !!d.invited, match: d.format === "match" }))
-    let requests = []
-    for (const { host, invitedYou, match } of docsWithRequestIdFiltered) {
-        let info = await retrieveDeckInfo(host)
-        requests.push({ ...info, invitedYou, match })
-    }
-    return requests
-}
+const returnAvailableDuels = (username) => joinableRooms(username)
 const retrieveFriendInfo = async (user) => {
     let r = []
     let f = []
@@ -461,4 +419,4 @@ const highlightCard = ({ location, hostUsername }) => {
 }
 
 
-export { ROOM_HEARTBEAT_MS, setDeckToken, keepRoomAlive, updateUser, updateUserInfo, updateMainDeckInfo, retrieveDeckInfo, retrieveCardsFromDeck, addCardsToDeck, deleteDeck, deleteCard, removeCardsFromDeck, reorderDeckCards, hostDuel, returnAvailableDuels, findActiveDuel, joinDuel, sendDuelInvite, openDuelInvites, declineDuelInvite, listenForBoardUpdates, leaveDuel, alterBoard, doubleAlterBoard, requestAccessToGraveyard, approveAccessToGraveyard, dismissRequestAccessToGraveyard, updateLifePointsField, alterLinkZone, addFriend, retrieveFriendInfo, deleteFriendRequest, sendFriendRequest, updateLifePoints, highlightCard, requestAccessToHand, dismissRequestAccessToHand, approveAccessToHand }
+export { ROOM_HEARTBEAT_MS, setDeckToken, keepRoomAlive, updateUser, updateUserInfo, updateMainDeckInfo, retrieveDeckInfo, retrieveCardsFromDeck, addCardsToDeck, deleteDeck, deleteCard, removeCardsFromDeck, reorderDeckCards, hostDuel, returnAvailableDuels, setOpenRoom, joinDuel, sendDuelInvite, openDuelInvites, declineDuelInvite, listenForBoardUpdates, leaveDuel, alterBoard, doubleAlterBoard, requestAccessToGraveyard, approveAccessToGraveyard, dismissRequestAccessToGraveyard, updateLifePointsField, alterLinkZone, addFriend, retrieveFriendInfo, deleteFriendRequest, sendFriendRequest, updateLifePoints, highlightCard, requestAccessToHand, dismissRequestAccessToHand, approveAccessToHand }

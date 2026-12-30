@@ -60,7 +60,7 @@ export function recordDuel(db, host, previous, next, deckOf = () => null) {
   }
   const last = duel.log && duel.log.length ? duel.log[duel.log.length - 1].at : Date.now();
   db.putDocument(FINISHED, `${last}-${host}`, {
-    host, guest: next.opponent, startedAt: running.startedAt, endedAt: last, turns: duel.turn, result: duel.result,
+    host: next.host || host, room: host, guest: next.opponent, startedAt: running.startedAt, endedAt: last, turns: duel.turn, result: duel.result,
     ...(next.match ? { match: next.match } : {}),
     decks: { host: deckOf(next.host), guest: deckOf(next.opponent) },
     boards: { hostBoard: lastBoard(next.hostBoard), guestBoard: lastBoard(next.guestBoard) },

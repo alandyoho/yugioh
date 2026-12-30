@@ -16,6 +16,9 @@
 //   GET    /cards/search?q=&type=&limit=&offset=&sort=&<filters>    search the card library (cardSearch.js)
 //   GET    /cards/filters?type=                             the values its filters can take
 //   GET    /tokens                                          the Token pictures a deck can pick (tokens.js)
+//   GET    /duel/mine?username=…                            your unfinished duels (rooms.js)
+//   GET    /duel/rooms?username=…                           rooms you could join
+//   POST   /duel/open     { username, invited?, format? }   opens a room: { room }. `host` below is a room's id
 //   POST   /duel/rematch  { host, username, first? }        ask for another duel once one is over, or a
 //                                                            Match's next one (rematch.js, match.js)
 //   GET    /starter-decks                                   Starter and Structure Decks to copy (starterDecks.js)
@@ -62,6 +65,7 @@ import { sendJson, acceptsLiveCompression, LIVE_COMPRESSION } from './compress.j
 import { createOwnPictures } from './ownPictures.js';
 import { createStarterDecks } from './starterDecks.js';
 import { cleanDeckName, GIFTS, MAX_PENDING_GIFTS, areFriends, deckSize, deckCopy, freeDeckName } from './deckSharing.js';
+import { checkRoomForMore, duelsGoing, duelsOf, MAX_DUELS_AT_ONCE, newRoom, openRooms, pickRoomId, ROOM_FRESH_MS, RoomError } from './rooms.js';
 
 const NO_LIMIT = { check() {}, hit() {}, clear() {}, sweep() {} };
 
@@ -260,9 +264,9 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
 
   // "It's your turn" and "Do you have a response?" (push.js): sent after the write that passed the
   // turn or opened a response window, to the player the duel now waits for. Failures are only logged.
-  const pushTurn = (previous, next) => {
+  const pushTurn = (roomId, previous, next) => {
     if (!push || !push.configured()) return;
-    const names = { botName: practiceBotName() };
+    const names = { botName: practiceBotName(), roomId };
     const turn = turnNotification(previous, next, names) || responseNotification(previous, next, names);
     if (!turn) return;
     const tokens = db.pushTokensFor(turn.to);
@@ -296,6 +300,21 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     if (typeof child.on === 'function') child.on('exit', () => { if (bots.get(host) === child) bots.delete(host); });
     return child;
   };
+  // With every bot taken, one in a duel its player doesn't have open leaves it, so paused duels
+  // don't keep the bots from everyone else. It's back when that player is (rejoinBot).
+  const botFree = () => {
+    if (botCount() < MAX_BOTS) return true;
+    const away = ([id, child]) => {
+      const room = running(child) && typeof child.kill === 'function' ? db.getDocument('rooms', id) : null;
+      return room && room.opponent && !(Date.now() - room.lastSeen < ROOM_FRESH_MS);
+    };
+    const idle = [...bots.entries()].find(away);
+    if (!idle) return false;
+    idle[1].kill();
+    bots.delete(idle[0]);
+    log.log(`The practice bot left room ${idle[0]}, paused, for another duel`);
+    return true;
+  };
   const spawnBot = (host, apiUrl) => {
     const logFile = path.join(dataDir === ':memory:' ? uploadsDir : dataDir, 'bot.log');
     const out = fs.openSync(logFile, 'a');
@@ -315,6 +334,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     if (!profile || profile.email !== me.email) throw new HttpError(403, "That isn't your account", 'permission-denied');
     return { ...profile, username };
   };
+  const pictureOf = (username) => (db.getDocument('users', username) || {}).imageURL || null;
   // Saves a copy of a deck among the player's decks, under a name they don't have yet, and
   // answers that name. hasUpdates makes the app save the new pictures on the phone.
   const saveDeckCopy = (username, wanted, deck) => {
@@ -335,8 +355,8 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
   // the server restarted): start one, which picks the duel back up.
   const rejoinBot = (host, room, apiUrl) => {
     const botName = practiceBotName();
-    if (!botName || !room || room.opponent !== botName || !room.duel || (room.duel.result && !matchGoing(room))) return;
-    if (running(bots.get(host)) || botCount() >= MAX_BOTS) return;
+    if (!botName || !room || room.opponent !== botName || !room.duel || (room.duel.result && !matchGoing(room) && !(room.rematch || []).includes(room.host))) return;
+    if (running(bots.get(host)) || !(Date.now() - room.lastSeen < ROOM_FRESH_MS) || !botFree()) return;
     launchBot(host, apiUrl);
     log.log(`Brought the practice bot back to ${host}'s room`);
   };
@@ -378,7 +398,8 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     me, collection, id, method, body, previous, next,
     profiles: db.listDocuments('users'),
     botName: practiceBotName(),
-    roomOf: (host) => db.getDocument('rooms', host),
+    roomOf: (id) => (id && !id.includes('/') ? db.getDocument('rooms', id) : null),
+    duelsGoing: (name) => duelsGoing(db.listDocuments('rooms'), name),
   });
 
   async function handle(req, res) {
@@ -563,19 +584,58 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       return send(res, 200, { duels: liveDuels({ rooms: db.listDocuments('rooms'), me: mine, profiles }) });
     }
 
+    // ---- a player's own duels (rooms.js) ----
+    // Those they can come back to, the ones waiting for them first.
+    if (req.method === 'GET' && url.pathname === '/duel/mine') {
+      const mine = ownProfile(requireUser(), url.searchParams.get('username'));
+      const duels = duelsOf(db.listDocuments('rooms'), mine.username).map((d) => ({ ...d, imageURL: pictureOf(d.opponentName) }));
+      return send(res, 200, { duels, most: MAX_DUELS_AT_ONCE });
+    }
+    // Rooms they could join.
+    if (req.method === 'GET' && url.pathname === '/duel/rooms') {
+      const mine = ownProfile(requireUser(), url.searchParams.get('username'));
+      return send(res, 200, { rooms: openRooms(db.listDocuments('rooms'), mine.username).map((r) => ({ ...r, imageURL: pictureOf(r.username) })) });
+    }
+    // Opens a room, beside any duels they have going: { username, invited?, format? } -> { room }.
+    if (req.method === 'POST' && url.pathname === '/duel/open') {
+      const me = requireUser();
+      const { username, invited, format } = await readJson(req);
+      const mine = ownProfile(me, username);
+      if (invited && (typeof invited !== 'string' || invited === mine.username || !db.getDocument('users', invited))) throw new HttpError(404, 'No such player');
+      try {
+        const id = db.transaction(() => {
+          const rooms = db.listDocuments('rooms');
+          checkRoomForMore(rooms, mine.username);
+          const roomId = pickRoomId(rooms, mine.username, (name) => !!db.getDocument('users', name));
+          const previous = db.getDocument('rooms', roomId);
+          const room = applyRoomRules(previous, newRoom(mine.username, { invited: invited || '', format: format === 'match' ? 'match' : 'duel' }), { writer: mine.username });
+          writes.save(roomId, previous, settle(roomId, room), { by: mine.username });
+          return roomId;
+        });
+        notify('rooms', id);
+        return send(res, 201, { room: id });
+      } catch (err) {
+        if (err instanceof RoomError) throw new HttpError(err.status, err.message, err.code);
+        throw err;
+      }
+    }
+
     // ---- practice bot: the host of an open room asks for the bot to join it ----
     if (req.method === 'POST' && url.pathname === '/bot/invite') {
       const me = requireUser();
-      const { username } = await readJson(req);
+      const { username, room: asked } = await readJson(req);
       const profile = typeof username === 'string' && username ? db.getDocument('users', username) : null;
       if (!profile || profile.email !== me.email) throw new HttpError(403, "That isn't your account", 'permission-denied');
-      const room = db.getDocument('rooms', username);
+      // Older versions of the app don't say which room: it's the one under their name.
+      const roomId = typeof asked === 'string' && asked && !asked.includes('/') ? asked : username;
+      const room = db.getDocument('rooms', roomId);
+      if (room && (room.host || roomId) !== username) throw new HttpError(403, "That isn't your room", 'permission-denied');
       if (!room) throw new HttpError(404, 'Open a duel room first', 'not-found');
       if (room.opponent) throw new HttpError(409, 'Your room already has an opponent', 'already-exists');
-      if (running(bots.get(username))) return send(res, 200, { ok: true, alreadyRunning: true });
-      if (botCount() >= MAX_BOTS) throw new HttpError(409, `The practice bot is already in ${MAX_BOTS} duels. Try again in a few minutes.`, 'resource-exhausted');
-      launchBot(username, `http://127.0.0.1:${req.socket.localPort}`);
-      log.log(`Started the practice bot for ${username}'s room`);
+      if (running(bots.get(roomId))) return send(res, 200, { ok: true, alreadyRunning: true });
+      if (!botFree()) throw new HttpError(409, `The practice bot is already in ${MAX_BOTS} duels. Try again in a few minutes.`, 'resource-exhausted');
+      launchBot(roomId, `http://127.0.0.1:${req.socket.localPort}`);
+      log.log(`Started the practice bot in room ${roomId}`);
       return send(res, 202, { ok: true });
     }
 
@@ -628,10 +688,11 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     // invites that friend and has no opponent yet.
     if (req.method === 'POST' && url.pathname === '/push/duel-invite') {
       const me = requireUser();
-      const { from, to } = await readJson(req);
+      const { from, to, room: asked } = await readJson(req);
       const profile = typeof from === 'string' && from ? db.getDocument('users', from) : null;
       if (!profile || profile.email !== me.email) throw new HttpError(403, "That isn't your account", 'permission-denied');
-      const room = db.getDocument('rooms', from);
+      const room = db.getDocument('rooms', typeof asked === 'string' && asked && !asked.includes('/') ? asked : from);
+      if (room && room.host && room.host !== from) throw new HttpError(403, "That isn't your room", 'permission-denied');
       if (typeof to !== 'string' || !to || !room || room.invited !== to || room.opponent || room.inviteDeclined) {
         throw new HttpError(409, "Your room isn't inviting that player", 'failed-precondition');
       }
@@ -876,7 +937,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
             return { data: next, previous };
           });
           if (!outcome.skipped) notify(collection, id);
-          if (!outcome.skipped && collection === 'rooms') pushTurn(outcome.previous, outcome.data);
+          if (!outcome.skipped && collection === 'rooms') pushTurn(id, outcome.previous, outcome.data);
           if (!outcome.skipped && collection === 'rooms') rejoinBot(id, outcome.data, `http://127.0.0.1:${req.socket.localPort}`);
           // Not the document itself: it reaches the app as a live update, and a duel is large.
           return send(res, 200, { id, exists: outcome.data !== null });
