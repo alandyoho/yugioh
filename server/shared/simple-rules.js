@@ -33,6 +33,9 @@ const GHOSTRICK_FIELDS = ['Ghostrick Parade', 'Ghostrick Museum'];
 export const NO_TRAPS = /When this card is Normal Summoned successfully[,:] no Trap Cards can be activated/i;
 // The sentences each rule stands for.
 const COVERS = {
+  // fewerTributes (lasting-rules.js); what follows is each card's handler.
+  'Majestic Mech - Goryu': [/^You can Tribute Summon \(but not Set\) this card with 1 Tribute/i],
+  'Emissary from Pandemonium': [/^You can Normal Summon this card with 1 Tribute/i],
   // triggers.js battleNegator; restrictions.js isUnaffected; top-rules.js applyFieldRules and applyTopEvents.
   'Element Doom': [/EARTH: Negate the effect of an Effect Monster that this card destroyed by battle/i],
   'Metallizing Parasite - Lunatite': [/^While equipped to a monster by this card's effect, that monster will be unaffected by the effects of Spell Cards controlled by your opponent/i],

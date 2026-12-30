@@ -367,7 +367,7 @@ export const lastingDirect = (monster, boards) => activeLastingRules(boards).som
 // Geartown: how many fewer Tributes this monster needs. room: the room.
 // Evil HERO Malicious Edge: "If your opponent controls a monster, you can Tribute Summon this card face-up with 1 Tribute."
 // Majestic Mech - Goryu: always.
-const ALWAYS_ONE = /You can Tribute Summon this card with 1 Tribute\./i;
+const ALWAYS_ONE = /You can (?:Tribute Summon(?: \(but not Set\))?|Normal Summon) this card with 1 Tribute\./i;
 const WITH_ONE = /If your opponent controls a monster, you can Tribute Summon this card(?: face-up)? with 1 Tribute/i;
 // Amarylease: "you can Normal Summon 1 monster this turn for 1 less Tribute".
 const lessThisTurn = (room, board) => { const d = room && room.duel, me = board && (board === 'hostBoard' ? room.host : room.opponent); return d && me && (d.locks || []).some((l) => l && l.kind === 'lessTribute' && l.turn === d.turn && l.by === me) ? 1 : 0; };

@@ -67,7 +67,7 @@ export const STEPS = {
   level: {
     killed: 'boolean',
     set: 'number', levelOfLast: 'boolean', of: 'object', ofWords: 'string', by: 'number', perPicked: 'boolean',
-    untilEndPhase: 'boolean', choose: 'number', perMoved: 'boolean', until: 'string', combine: 'string', byLevelOfLast: 'number', byHand: 'boolean', paid: 'boolean',
+    untilEndPhase: 'boolean', choose: 'number', perMoved: 'boolean', until: 'string', combine: 'string', byLevelOfLast: 'number', byHand: 'boolean', sumOthers: 'boolean', paid: 'boolean',
   },
   lockBoth: { turns: 'array' },
   lockOpponent: { when: 'string', level: 'number' },
@@ -175,7 +175,7 @@ const PICK = {
   attacker: 'boolean', levelOverLast: 'number', kindOfLast: 'boolean', minTotalLevel: 'number',
   sameLevelAsLast: 'boolean', levelOfRemoved: 'boolean', look: 'boolean', battling: 'boolean',
   key: 'string', onlyZeroAtk: 'boolean', differentNames: 'boolean', notNamesOfMine: 'boolean', hasEquip: 'boolean', countOf: 'object', aboveSelf: 'boolean',
-  zeroAtkNow: 'boolean', atkMaxOfMine: 'boolean', atkPerMoved: 'number', attributeOfLast: 'boolean', raceOfLast: 'boolean',
+  zeroAtkNow: 'boolean', atkMaxOfMine: 'boolean', atkPerMoved: 'number', attributeOfLast: 'boolean', notAttributeOfLast: 'boolean', lowerOrDown: 'boolean', raceOfLast: 'boolean',
   fillZones: 'boolean', listedByLast: 'boolean', listedAny: 'boolean', levelUpToCounters: 'boolean', notNamesOfLast: 'boolean',
   tributedFor: 'boolean', sameAtkAsLast: 'boolean', notNameOfLast: 'boolean', atkMaxDamage: 'boolean',
   levelUpToLast: 'number', capSelf: 'object', weakerThanBattled: 'boolean', atkSumOf: 'string',

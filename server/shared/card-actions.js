@@ -1899,6 +1899,8 @@ export function ownNeedsProblem(effect, mine, card, duel, theirs = null) {
   }
   // Mist Archfiend: Normal Summoned without Tributes, whichever turn that was.
   if (n.noTributes && !(card && card.summonedTurn != null && !card.specialSummoned && !(card.tributes || []).length)) return `${card ? card.name : 'This card'} wasn't Normal Summoned without Tributes.`;
+  // Majestic Mech - Goryu, Emissary from Pandemonium: only the turn it was Normal Summoned with 1 Tribute.
+  if (n.oneTributeNow && !(card && duel && card.summonedTurn === duel.turn && !card.specialSummoned && (card.tributes || []).length === 1)) return `${card ? card.name : 'This card'} wasn't Normal Summoned with 1 Tribute this turn.`;
   // Majestic Mech - Ohka: only the turn it was Normal Summoned without Tributes.
   if (n.noTributesNow && !(card && duel && card.summonedTurn === duel.turn && !card.specialSummoned && !(card.tributes || []).length)) return `${card ? card.name : 'This card'} wasn't Normal Summoned without Tributes this turn.`;
   // Jenis: a card sent from your Deck by such a card's effect this turn (card.sentBy, duelDecks.js mill).
@@ -2064,9 +2066,10 @@ export function boardNeedsProblem(effect, mine, theirs, card) {
       if (n.by ? count(theirs) - count(mine) < n.by : !(count(theirs) > count(mine))) return `Your opponent must control ${n.by ? `at least ${n.by} more ${n.cards ? 'cards' : 'monsters'}` : 'more monsters'} than you to use this effect.`;
     }
     if (n.pile) {
-      const fit = ((mine && mine[n.pile]) || []).filter((c) => c && matchesFilter(n.pile === 'graveyard' ? { ...c, inGrave: true } : c, n.filter) && !(n.other && card && sameCopy(c, card)));
+      const whose = n.side === 'theirs' ? theirs : mine;
+      const fit = ((whose && whose[n.pile]) || []).filter((c) => c && matchesFilter(n.pile === 'graveyard' ? { ...c, inGrave: true } : c, n.filter) && !(n.other && card && sameCopy(c, card)));
       const have = n.distinct ? new Set(fit.map((c) => c.name)).size : fit.length;
-      const where = n.pile === 'graveyard' ? 'in your graveyard' : 'banished';
+      const where = n.pile === 'graveyard' ? `in ${n.side === 'theirs' ? "your opponent's" : 'your'} graveyard` : 'banished';
       const what = `${describeWhich({ filter: n.filter, n: 2 }).replace(/^\d+ /, '')}${n.distinct ? ' with different names' : ''}`;
       if (n.none && have > 0) return `You must have no ${describeWhich({ filter: n.filter, n: 2 }).replace(/^\d+ /, '')} ${where} to use this effect.`;
       if (n.exactly && have !== n.min) return `You must have exactly ${n.min} ${what} ${where} to use this effect (you have ${have}).`;
@@ -5227,6 +5230,16 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
     const before = lastPicks[0] && lastPicks[0].card;
     step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, attribute: (before && before.attribute) || 'none' } } };
   }
+  // Jewels of the Valiant: any other Attribute.
+  if (step && step.pick && step.pick.notAttributeOfLast) {
+    const before = lastPicks[0] && lastPicks[0].card;
+    step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, notAnyOf: [{ attribute: (before && before.attribute) || 'none' }] } } };
+  }
+  // Tail Swipe: face-down, or a lower Level than the monster chosen before.
+  if (step && step.pick && step.pick.lowerOrDown) {
+    const before = lastPicks[0] && lastPicks[0].card;
+    step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, anyOf: [{ faceDown: true }, { faceUp: true, levelMin: 1, levelMax: (before ? levelOf(before) : 0) - 1 }] } } };
+  }
   // "with the same Type as that monster" (Tribe-Shocking Virus).
   if (step && step.pick && step.pick.raceOfLast) {
     const before = lastPicks[0] && lastPicks[0].card;
@@ -5279,6 +5292,11 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
     const board = b && (b.side === 'theirs' ? theirs : mine);
     const here = b && board && board.m1 && cardIn(board.m1[b.index]);
     step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, ids: (here && sameCopy(here, b) && here.ritualTributes) || [] } } };
+  }
+  // Mirror Ladybug: the total Levels of your other face-up monsters.
+  if (step && step.do === 'level' && step.sumOthers) {
+    const at = self && self.zone === 'monsters' ? self.index : -1;
+    step = { ...step, set: ((mine && mine.m1) || []).reduce((n, z, i) => { const c = cardIn(z); return i !== at && exists(c) && !c.set ? n + levelOf(c) : n; }, 0) };
   }
   // Egotistical Ape: by the Level of the monster just sent. Symphonic Warrior Basses: by the cards in your hand.
   if (step && step.do === 'level' && (step.byLevelOfLast || step.byHand)) {
