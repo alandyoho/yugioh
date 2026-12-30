@@ -5006,7 +5006,7 @@ class DraggableDuelingRoomPage extends Component {
         const materials = this.synchroMaterials()
         // It goes where it was dropped, or into a material's zone or an empty one.
         const free = (i) => !(m1[i] && m1[i].exists) || chosen.includes(i)
-        const target = [index, ...chosen, 1, 2, 3, 4, 5].find(free)
+        const target = [index, ...chosen, 1, 2, 3, 4, 5].find(i => i != null && free(i)) // no zone yet: Urgent Tuning
         if (target == null) return Alert.alert("No free Monster Zone", "Choose its materials, or free up a Monster Zone first.")
         this.setState({ synchroSummon: null })
         const graveyard = [...board.graveyard]
