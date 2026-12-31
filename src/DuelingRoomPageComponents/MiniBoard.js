@@ -1,5 +1,6 @@
 import React, { Component } from "react"
-import { View, Text, StyleSheet, Image } from "react-native"
+import { View, Text, StyleSheet, Image, TouchableOpacity } from "react-native"
+import { PlayerName } from "../components/NameText"
 import { colors } from '../ui/duelTheme';
 
 const CARD_BACK = require("../../assets/default_card.png")
@@ -9,23 +10,26 @@ const CARD_BACK = require("../../assets/default_card.png")
 // board as server/shared/board-snapshot.js gives it. Used by "Replay Last Turn" and for watching
 // a friend's duel.
 //   board, name, top (the far side, drawn flipped like the duel screen), size: { w, h }
+//   onCard(card): for a tap on a card, if it does something
 export default class MiniBoard extends Component {
     renderCard(card, key, size) {
         const style = [{ width: size.w, height: size.h }, styles.zone]
         if (!card) return <View key={key} style={style} />
         const rotate = card.defensePosition ? [{ transform: [{ rotate: "90deg" }] }] : []
         const source = card.set || !card.image ? CARD_BACK : { uri: card.image }
+        const { onCard } = this.props
+        const Zone = onCard ? TouchableOpacity : View
         return (
-            <View key={key} style={style}>
+            <Zone key={key} style={style} {...(onCard ? { onPress: () => onCard(card), accessibilityRole: "button" } : {})}>
                 <Image source={source} style={[card.defensePosition ? { width: size.h - 4, height: size.w - 4 } : { width: size.w - 4, height: size.h - 4 }, ...rotate]} resizeMode="contain" accessibilityLabel={card.set ? "A face-down card" : card.name} />
                 {card.materials ? <Text style={styles.badge}>{card.materials}</Text> : null}
-            </View>
+            </Zone>
         )
     }
     renderPile(label, pile, size) {
         return (
             <View style={{ alignItems: "center" }}>
-                {this.renderCard(pile && pile.top, label, size)}
+                {this.renderCard(pile && pile.top && { ...pile.top, defensePosition: false }, label, size)}
                 <Text style={styles.count}>{label} {pile ? pile.count : 0}</Text>
             </View>
         )
@@ -39,12 +43,13 @@ export default class MiniBoard extends Component {
         const spells = zones(board.st)
         const info = (
             <View style={styles.info}>
-                <Text style={styles.name} numberOfLines={1}>{name}</Text>
+                <Text style={styles.name} numberOfLines={1}><PlayerName username={name} /></Text>
                 <Text style={styles.lp}>{board.lifePoints ?? "–"} LP</Text>
                 <Text style={styles.count}>Hand {board.hand}{board.deck != null ? ` · Deck ${board.deck}` : ""}</Text>
             </View>
         )
-        const piles = (
+        // Boards of older duels were saved without them.
+        const piles = !board.graveyard && !board.banishedZone ? null : (
             <View style={styles.piles}>
                 {this.renderPile("GY", board.graveyard, size)}
                 {this.renderPile("Banished", board.banishedZone, size)}

@@ -17,6 +17,7 @@
 //   GET    /cards/filters?type=                             the values its filters can take
 //   GET    /tokens                                          the Token pictures a deck can pick (tokens.js)
 //   GET    /stats?username=&of=                         a player's stats, yours or a friend's (playerStats.js)
+//   GET    /duel/history?username=&id=                 your finished duels, or one of them move by move (duelHistory.js)
 //   POST   /badges/show  { username, badge }           the badge beside your name (shared/badges.js), or null
 //   POST   /players/rename  { username, name }          change the name you're shown by (playerNames.js)
 //   GET    /duel/mine?username=…                            your unfinished duels (rooms.js)
@@ -58,8 +59,9 @@ import { applySet, applyUpdate, queryDocuments, BadRequestError, NotFoundError }
 import { applyRoomRules } from './rules.js';
 import { createWrites } from './writes.js';
 import { recordReplay, replayFor, REPLAYS } from './replay.js';
-import { recordDuel } from './finishedDuels.js';
+import { FINISHED, recordDuel } from './finishedDuels.js';
 import { RECORDS, monsterTypes } from './duelRecords.js';
+import { addOlderDuels, duelMoves, historyOf } from './duelHistory.js';
 import { rivalsOf, statsOf, versus } from './playerStats.js';
 import { roomFor, liveDuels } from './spectate.js';
 import { DECKS, deckId, byName, applyDeckRequest, checkDeckOut, DeckError, settleReturns } from './duelDecks.js';
@@ -317,6 +319,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       return null;
     }
   };
+  try { db.transaction(() => addOlderDuels(db, FINISHED, { isBot: (name) => name === practiceBotName() })); } catch (err) { log.error?.("Couldn't add older duels to the history:", err.message); }
 
   // A practice bot per room, up to MAX_BOTS at once. Each writes to data/bot.log and exits when
   // its duel is over, or when the room it's waiting for doesn't open.
@@ -614,6 +617,22 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       const friends = (Array.isArray(mine.friends) ? mine.friends : []).filter((name) => name !== practiceBotName() && areFriends(mine, db.getDocument('users', name)));
       const { rivals, month } = rivalsOf(records, username, friends, Date.now());
       return sendDocs(res, req, 200, { ...shown(username), rivals: rivals.map((r) => ({ ...r, imageURL: pictureOf(r.username) })), month });
+    }
+
+    // ---- your finished duels, and one of them move by move (duelHistory.js) ----
+    if (req.method === 'GET' && url.pathname === '/duel/history') {
+      const me = requireUser();
+      const username = url.searchParams.get('username');
+      ownProfile(me, username);
+      const id = url.searchParams.get('id');
+      if (id) {
+        const duel = duelMoves(db, id, username, (name) => cards.card(name));
+        if (!duel) throw new HttpError(404, "That duel isn't in your history");
+        return sendDocs(res, req, 200, duel);
+      }
+      const pictures = new Map();
+      const pictureOf = (name) => { if (!pictures.has(name)) pictures.set(name, (db.getDocument('users', name) || {}).imageURL || null); return pictures.get(name); };
+      return sendDocs(res, req, 200, { duels: historyOf(db, username).map((d) => ({ ...d, imageURL: pictureOf(d.opponent) })) });
     }
 
     // ---- the badge shown beside your name: one you've earned, or null for none ----

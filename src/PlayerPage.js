@@ -5,7 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Icon from '@expo/vector-icons/Feather';
 import { connect } from 'react-redux';
 import defaultAvatarImage from '../assets/default-image.jpg';
-import { playerStats, showBadge } from '../backend/client';
+import { duelHistory, playerStats, showBadge } from '../backend/client';
 import { BADGES, badgeOf } from '../server/shared/badges';
 import { updateUser } from './actions';
 import Badge, { badgeColor } from './components/Badge';
@@ -150,6 +150,31 @@ function Rivals({ rivals, month, me, onOpen, onChallenge }) {
   );
 }
 
+// Your finished duels, to step through (DuelHistoryPage).
+function History({ duels, problem, onOpen }) {
+  if (problem) return <Panel label="Couldn't load your duels"><Text style={styles.note}>{problem} Pull down to try again.</Text></Panel>;
+  if (!duels) return <ActivityIndicator color={colors.accent} size="large" style={{ marginTop: 60 }} />;
+  if (!duels.length) return <Panel label="No duels yet"><Text style={styles.note}>Finish a duel and you can step through it here, move by move.</Text></Panel>;
+  const when = (at) => new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(new Date(at).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
+  return (
+    <Panel label="Tap a duel to step through it">
+      {duels.map((d) => (
+        <TouchableOpacity key={d.id} style={styles.rival} onPress={() => onOpen(d)} accessibilityRole="button"
+          accessibilityLabel={`${OUTCOMES[d.outcome].label} against ${nameOf(d.opponent)}, ${when(d.at)}, ${count(d.turns, 'turn')}`}>
+          <Image source={d.imageURL ? { uri: d.imageURL } : defaultAvatarImage} style={styles.small} />
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.name, { flex: 0 }]} numberOfLines={1}><PlayerName username={d.opponent} /></Text>
+            <Text style={styles.note} numberOfLines={1}>{[when(d.at), count(d.turns, 'turn'), d.match && `Duel ${d.match} of a Match`, d.deck].filter(Boolean).join(' · ')}</Text>
+          </View>
+          <View style={[styles.outcome, { flex: 0, width: 34 }, d.outcome === 'won' && { backgroundColor: colors.accent }]}>
+            <Text style={[styles.outcomeText, d.outcome === 'won' && { color: colors.onAccent }]}>{OUTCOMES[d.outcome].letter}</Text>
+          </View>
+        </TouchableOpacity>
+      ))}
+    </Panel>
+  );
+}
+
 const day = (at) => new Date(at).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
 
 // Earned ones first, the latest first; then the rest in their own order.
@@ -214,6 +239,7 @@ function PlayerPage({ navigation, user, updateUser: saveUser }) {
   const [editing, setEditing] = useState(false);
   const [looking, setLooking] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [history, setHistory] = useState({});
   const open = useRef(true);
   const load = useCallback(async () => {
     try {
@@ -224,6 +250,15 @@ function PlayerPage({ navigation, user, updateUser: saveUser }) {
     }
     if (open.current) setRefreshing(false);
   }, [me, username]);
+  const loadHistory = useCallback(async () => {
+    try {
+      const { duels } = await duelHistory(me);
+      if (open.current) setHistory({ duels });
+    } catch (err) {
+      if (open.current) setHistory((h) => ({ ...h, problem: err.message }));
+    }
+  }, [me]);
+  useEffect(() => { if (tab === 'History') loadHistory(); }, [tab, loadHistory]);
   useEffect(() => {
     open.current = true;
     load();
@@ -266,16 +301,16 @@ function PlayerPage({ navigation, user, updateUser: saveUser }) {
           {mine && <AppButton size="small" variant="secondary" icon="edit-2" title="Edit" onPress={() => setEditing(true)} accessibilityLabel="Edit your profile" />}
         </View>
         <View style={styles.tabs} accessibilityRole="tablist">
-          {['Stats', 'Badges', ...(mine ? ['Rivals'] : [])].map((t) => (
+          {['Stats', 'Badges', ...(mine ? ['Rivals', 'History'] : [])].map((t) => (
             <TouchableOpacity key={t} style={[styles.tab, t === tab && styles.tabOn]} onPress={() => setTab(t)} accessibilityRole="tab" accessibilityState={{ selected: t === tab }} accessibilityLabel={t}>
               <Text style={[styles.tabText, t === tab && { color: colors.onAccent }]}>{t}</Text>
             </TouchableOpacity>
           ))}
         </View>
         <ScrollView key={tab} contentContainerStyle={styles.body} indicatorStyle="white"
-          refreshControl={<RefreshControl refreshing={refreshing} tintColor={colors.accent} onRefresh={() => { setRefreshing(true); load(); }} />}>
+          refreshControl={<RefreshControl refreshing={refreshing} tintColor={colors.accent} onRefresh={() => { setRefreshing(true); load(); if (tab === 'History') loadHistory(); }} />}>
           {problem && <Panel label="Couldn't load the stats"><Text style={styles.note}>{problem} Pull down to try again.</Text></Panel>}
-          {!page && !problem && <ActivityIndicator color={colors.accent} size="large" style={{ marginTop: 60 }} />}
+          {!page && !problem && tab !== 'History' && <ActivityIndicator color={colors.accent} size="large" style={{ marginTop: 60 }} />}
           {page && page.versus && tab === 'Stats' && (
             <Panel label="You against them">
               <Text style={styles.value}>{page.versus.played ? `You won ${page.versus.won}, lost ${page.versus.lost}${page.versus.draws ? ` and drew ${page.versus.draws}` : ''}` : 'No duels yet'}</Text>
@@ -286,6 +321,7 @@ function PlayerPage({ navigation, user, updateUser: saveUser }) {
           {page && tab === 'Stats' && <Stats stats={page.stats} mine={mine} />}
           {page && tab === 'Badges' && <Badges badges={page.badges || []} shown={shown} onOpen={setLooking} />}
           {page && mine && tab === 'Rivals' && <Rivals rivals={page.rivals} month={page.month} me={me} onOpen={see} onChallenge={challenge} />}
+          {mine && tab === 'History' && <History duels={history.duels} problem={history.problem} onOpen={(d) => navigation.push('DuelHistoryPage', { id: d.id, username: me })} />}
         </ScrollView>
       </SafeAreaView>
       <Dialog visible={editing} width={0.88} height={600} onTouchOutside={() => setEditing(false)}>
