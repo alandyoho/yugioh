@@ -17,7 +17,7 @@ import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
 import { createUser, updateSelectedDeck } from "./actions"
 import { ROOM_HEARTBEAT_MS, keepRoomAlive, retrieveCardsFromDeck, retrieveDeckInfo, leaveDuel, alterBoard as saveZone, alterLinkZone, requestAccessToGraveyard, dismissRequestAccessToGraveyard, approveAccessToGraveyard, updateLifePoints as saveLifePoints, highlightCard, requestAccessToHand, dismissRequestAccessToHand, approveAccessToHand } from "../backend/methods"
-import { firestore, inviteBot, duelDeck, requestRematch, requestDraw, nudgeOpponent, listPlayers, myRank } from "../backend/client"
+import { firestore, inviteBot, duelDeck, duelAction, requestRematch, requestDraw, nudgeOpponent, listPlayers, myRank } from "../backend/client"
 import { TouchableOpacity, FlatList } from 'react-native-gesture-handler';
 import { GameLogic } from "./DuelingRoomPageComponents"
 import BotLevels from "./DuelingRoomPageComponents/BotLevels"
@@ -347,7 +347,7 @@ class DraggableDuelingRoomPage extends Component {
                         this.openingHandDealt = false
                         this.lastMove = null
                     }
-                    this.setState({ guestBoard, hostBoard, opponent, host, linkZones, rematch: Array.isArray(room.rematch) ? room.rematch : [], match: room.match || null, duel: room.duel || null, invited: room.invited || "", inviteDeclined: !!room.inviteDeclined, boardsRetrieved: true }, () => { this.maybeAutoDraw(); this.maybeFutureFusion() })
+                    this.setState({ guestBoard, hostBoard, opponent, host, linkZones, rematch: Array.isArray(room.rematch) ? room.rematch : [], match: room.match || null, engine: room.engine || [], duel: room.duel || null, invited: room.invited || "", inviteDeclined: !!room.inviteDeclined, boardsRetrieved: true }, () => { this.maybeAutoDraw(); this.maybeFutureFusion() })
                     // Standby Phase payments to choose (server/shared/upkeep.js).
                     if (room.duel && Array.isArray(room.duel.upkeep) && room.duel.upkeep.length && room.duel.turnPlayer === this.props.user.username) setTimeout(() => this.answerUpkeep(), 300)
                     if (thisBoard) this.refreshDeckIfChanged(room)
@@ -489,17 +489,38 @@ class DraggableDuelingRoomPage extends Component {
             // While the Deck popup shows the draw order, every request asks for it, so it stays current.
             const order = this.state.showDrawOrder ? { order: "draw" } : {}
             const result = await duelDeck({ host: this.state.hostedBy || this.hostedBy, username: this.props.user.username, op, ...order, ...extra })
-            this.setState(s => ({
-                mainDeck: result.mainDeck || [], extraDeck: result.extraDeck || [],
-                ...(result.drawOrder ? { deckDrawOrder: result.drawOrder } : {}),
-                // The hand and graveyard as the server now has them, so a move made before the room
-                // update arrives doesn't write back a hand without the card just drawn.
-                ...(s.thisBoard && s[s.thisBoard] && result.hand ? { [s.thisBoard]: { ...s[s.thisBoard], hand: result.hand, graveyard: result.graveyard } } : {}),
-            }))
+            this.showDeck(result)
             return result
         }
         this.deckQueue = (this.deckQueue || Promise.resolve()).catch(() => { }).then(run)
         return this.deckQueue
+    }
+    showDeck = (result) => this.setState(s => ({
+        mainDeck: result.mainDeck || [], extraDeck: result.extraDeck || [],
+        ...(result.drawOrder ? { deckDrawOrder: result.drawOrder } : {}),
+        // The hand and graveyard as the server now has them, so a move made before the room
+        // update arrives doesn't write back a hand without the card just drawn.
+        ...(s.thisBoard && s[s.thisBoard] && result.hand ? { [s.thisBoard]: { ...s[s.thisBoard], hand: result.hand, graveyard: result.graveyard } } : {}),
+    }))
+    // A move the server works out (server/src/engine/reduce.js) when it says so (room.engine);
+    // otherwise, or once it's turned off, oldWay writes the result from here as before.
+    act = async (action, oldWay) => {
+        const { duel, engine } = this.state
+        if (!duel || !(engine || []).includes(action.type)) return oldWay()
+        this.noteWrite(["duel"])
+        const send = () => duelAction({ host: this.state.hostedBy, username: this.props.user.username, action: { ...action, turn: duel.turn, phase: duel.phase } })
+        try {
+            if (action.type !== "draw") return await send()
+            // In turn with the other Deck requests: each answer replaces the cards shown.
+            const run = async () => { const result = await send(); if (result && result.mainDeck) this.showDeck(result); return result }
+            this.deckQueue = (this.deckQueue || Promise.resolve()).catch(() => { }).then(run)
+            return await this.deckQueue
+        } catch (error) {
+            if (error.code === "engine-off") return oldWay()
+            // Tapped twice, or already done: the room's next update shows where the duel is.
+            if (error.code === "moved-on" || error.code === "already-drawn") return null
+            throw error
+        }
     }
     putInDeck = (pile, card) => this.deckOp("put", { pile, card }).catch(error => Alert.alert("Couldn't put the card back", error.message))
     // ---- turns and phases (the server keeps the duel in room.duel) ----
@@ -3595,7 +3616,7 @@ class DraggableDuelingRoomPage extends Component {
         this.autoDrawingTurn = duel.turn
         // Reckless Greed: this Draw Phase is skipped.
         if (skipsDraw(duel, me)) {
-            await this.updateDuel({ "duel.drawnTurn": duel.turn }).catch(() => { this.autoDrawingTurn = null })
+            await this.act({ type: "draw" }, () => this.updateDuel({ "duel.drawnTurn": duel.turn })).catch(() => { this.autoDrawingTurn = null })
             Alert.alert("Draw Phase skipped", "A card's effect makes you skip this Draw Phase.")
             return
         }
@@ -3619,12 +3640,14 @@ class DraggableDuelingRoomPage extends Component {
         }
         // The server says whether there was a card to draw. This phone's copy of the Deck may not have
         // loaded yet, and a request that failed says nothing about the Deck: neither loses the duel.
-        let drew
+        let drew, before = false
         try {
-            drew = await this.deckOp("draw")
+            drew = await this.act({ type: "draw" }, () => { before = true; return this.deckOp("draw") })
         } catch (error) {
             return Alert.alert("Couldn't draw your card", `${error.message} Tap your Deck to draw it.`)
         }
+        // The engine has noted the draw, or the loss, itself.
+        if (!before) return
         try {
             if (!drew.drawn) {
                 await this.updateDuel({ "duel.deckOut": me, "duel.drawnTurn": duel.turn })
@@ -3658,7 +3681,8 @@ class DraggableDuelingRoomPage extends Component {
                 if (choice === 0) next = duel.phase === "main2" ? "end" : "main2"
             }
             if (next) {
-                await this.updateDuel({ "duel.phase": next })
+                // problem: the player was asked, and either skips the Battle Phase or enters it anyway.
+                await this.act({ type: "phase", to: next, ...(problem ? { anyway: true } : {}) }, () => this.updateDuel({ "duel.phase": next }))
             } else {
                 // The hand size limit: at the end of your turn, discard down to 6 cards.
                 const fields = await this.handLimitDiscard()
@@ -3669,10 +3693,12 @@ class DraggableDuelingRoomPage extends Component {
                     await new Promise(r => setTimeout(r, 1500))
                     for (let i = 0; i < 240 && (this.runningEffect || (this.triggerQueue || []).length); i++) await new Promise(r => setTimeout(r, 500))
                 }
-                const them = me === host ? opponent : host
-                // Gamble: "skip your next turn".
-                const skipped = (duel.locks || []).some(l => l && l.kind === "skipTurn" && l.by === them && l.turn === duel.turn + 1)
-                await this.updateDuel({ "duel.turn": duel.turn + (skipped ? 2 : 1), "duel.turnPlayer": skipped ? me : them, "duel.phase": "draw" })
+                await this.act({ type: "endTurn" }, () => {
+                    const them = me === host ? opponent : host
+                    // Gamble: "skip your next turn".
+                    const skipped = (duel.locks || []).some(l => l && l.kind === "skipTurn" && l.by === them && l.turn === duel.turn + 1)
+                    return this.updateDuel({ "duel.turn": duel.turn + (skipped ? 2 : 1), "duel.turnPlayer": skipped ? me : them, "duel.phase": "draw" })
+                })
             }
         } catch (error) {
             Alert.alert("Couldn't change phase", error.message)
@@ -4688,7 +4714,7 @@ class DraggableDuelingRoomPage extends Component {
         }
         this.setState({ answeringAttack: false })
     }
-    surrender = () => this.updateDuel({ "duel.surrender": this.props.user.username }).catch(error => Alert.alert("Couldn't surrender", error.message))
+    surrender = () => this.act({ type: "surrender" }, () => this.updateDuel({ "duel.surrender": this.props.user.username })).catch(error => Alert.alert("Couldn't surrender", error.message))
     // The Deck popup's cards in draw order (the top-left card is the next draw), or alphabetical
     // again. Your opponent sees in the duel log that you looked.
     toggleDrawOrder = async () => {

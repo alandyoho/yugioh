@@ -24,7 +24,7 @@ export const KEEP_ACTIONS_MS = 10 * 60_000;
 const RECENT_MS = 3 * 60_000;
 const MAX_LOG = 2 * 1024 * 1024;
 // (duel.resolving only says that someone is carrying an effect out: either screen may write it last.)
-const QUIET = new Set(['rev', 'lastSeen', 'duel.log', 'duel.event', 'duel.resolving']);
+const QUIET = new Set(['rev', 'engine', 'lastSeen', 'duel.log', 'duel.event', 'duel.resolving']);
 const ROWS = new Set(['m1', 'st']), PILES = new Set(['hand', 'graveyard', 'banishedZone']);
 
 const plain = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -101,7 +101,8 @@ export function undoes(part, was, now, written, next) {
   });
 }
 
-export function createWrites({ db, dataDir, now = Date.now, log = console }) {
+//   engine  () => the actions phones send to the engine (engine/store.js): the room says which (room.engine)
+export function createWrites({ db, dataDir, now = Date.now, log = console, engine = () => [] }) {
   const history = new Map(); // host -> { part: [{ rev, at, by, knows, was }] }
   const conflicts = [];
   const olderApps = new Set();
@@ -149,7 +150,8 @@ export function createWrites({ db, dataDir, now = Date.now, log = console }) {
     //   told    parts the answer tells them about (a draw answers the new hand)
     save(host, previous, next, { by = null, fields = {}, seen = null, app = 1, told = [] } = {}) {
       const rev = (Number(previous && previous.rev) || 0) + 1;
-      const saved = { ...next, rev };
+      const { engine: _, ...rest } = next, on = engine();
+      const saved = { ...rest, rev, ...(on.length ? { engine: on } : {}) };
       db.putDocument('rooms', host, saved);
       const at = now();
       const fresh = !previous || (previous.duel?.startedAt ?? null) !== (next.duel?.startedAt ?? null);

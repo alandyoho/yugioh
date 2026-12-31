@@ -321,6 +321,12 @@ export async function duelDeck(body) {
   return changeRoom('POST', '/duel/deck', body.host, body);
 }
 
+// One of this player's moves, worked out by the server (server/src/engine/reduce.js), for the
+// actions room.engine lists. Refused with code 'engine-off' when it has been turned off since.
+export async function duelAction({ host, username, action }) {
+  return changeRoom('POST', '/duel/action', host, { host, username, action });
+}
+
 // Push notifications (see the server's /push endpoints): where to reach this phone, and a
 // nudge to a friend's phones once a duel invite is in place.
 // Asks for another duel in a finished duel's room, or a Match's next duel (the server's rematch.js):
