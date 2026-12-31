@@ -12,7 +12,7 @@ import { ALL_TYPES, ALL_ATTRIBUTES, DECLARED } from './card-actions.js';
 // What any step may carry.
 const COMMON = {
   pick: 'object', cost: 'boolean', ifRoll: 'array', ifControl: 'object', ifMoved: 'boolean', saidRoll: 'boolean', nRolled: 'boolean', setSaid: 'boolean', timesSaid: 'boolean', ifKinds: 'number', addPicks: 'boolean', say: 'string', ifDone: 'boolean', sameTarget: 'boolean',
-  coinWrong: 'boolean', per: 'object', n: 'number|string', kind: 'string', ifHandHas: 'object', ifHandLacks: 'object', unlessGrave: 'string', ifTotal: 'number', maxRollTimes: 'number', setAtkOfLastNow: 'boolean', halfTheirLp: 'boolean', liveSum: 'boolean', ifLowerChosen: 'boolean',
+  coinWrong: 'boolean', per: 'object', n: 'number|string', kind: 'string', ifHandHas: 'object', ifHandLacks: 'object', ifOwns: 'string', unlessGrave: 'string', ifTotal: 'number', maxRollTimes: 'number', setAtkOfLastNow: 'boolean', halfTheirLp: 'boolean', liveSum: 'boolean', ifLowerChosen: 'boolean',
 };
 
 export const STEPS = {
@@ -101,7 +101,7 @@ export const STEPS = {
     give: 'boolean', markOnSummon: 'object|string', onlyKind: 'string', bottom: 'boolean', askEnd: 'boolean',
     noSynchroMaterial: 'boolean', noSynchroNow: 'boolean', noSynchroEver: 'boolean', optional: 'boolean', levelPlusOfLast: 'boolean', faceDown: 'boolean',
     sentMark: 'string', negated: 'boolean', ifLastIs: 'object', setFromLast: 'object', ifLink: 'array',
-    tiedTo: 'string', gated: 'boolean', toOwnerOfLast: 'boolean', halveOnSummon: 'boolean|string', keepMoved: 'boolean', rankUp: 'object',
+    tiedTo: 'string', gated: 'boolean|string', toOwnerOfLast: 'boolean', halveOnSummon: 'boolean|string', keepMoved: 'boolean', rankUp: 'object',
     noDirectAttack: 'boolean', battleProof: 'boolean', endPhaseTurn: 'string', noAttack: 'boolean',
     noTribute: 'boolean', backAtTheirEnd: 'boolean', attackOrSet: 'boolean', theirTribute: 'boolean',
     onto: 'null|object', defenseOrSet: 'boolean', gainOnSummon: 'object', doubleOnSummon: 'boolean', levelOnSummon: 'number', coinRight: 'boolean', returnAt: 'string',
@@ -132,6 +132,7 @@ export const STEPS = {
   shuffleDeck: {},
   skipDraw: { theirs: 'boolean' },
   soulExchange: {},
+  synchroLend: {},
   special: { name: 'string' },
   stats: { perTributeLevel: 'number', atkOfCardLast: 'boolean', setPerMoved: 'number', lpDiff: 'boolean',
     atk: 'number', def: 'number', until: 'boolean|null|string', perMoved: 'boolean', rolled: 'boolean',

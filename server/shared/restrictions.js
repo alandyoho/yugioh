@@ -200,6 +200,8 @@ const WORDINGS = [
   // anywhere. Vennominaga, Phoenixian Cluster Amaryllis: that card's effect, or its own.
   ['onlySummonedBy', /^(?:This card )?cannot be Special Summoned,? except (?:with|by) (?:a|an) "([^"]+)" (?:card|monster)'s effect$/i, (m) => ({ method: 'via', name: m[1] })],
   ['onlySummonedBy', /^(?:This card )?cannot be Special Summoned,? except with the effect of "([^"]+)"$/i, (m) => ({ method: 'via', name: m[1] })],
+  // Fushioh Richie: Great Dezard's own effect Tributes it (batch127-top.js).
+  ['onlySummonedBy', /^This card can only be Special Summoned from your hand or your Deck by Tributing 1 "([^"]+)" that has fulfilled the condition$/i, (m) => ({ method: 'via', name: m[1] })],
   ['onlySummonedBy', /^Must first be Special Summoned with "([^"]+)" and cannot be Special Summoned by other ways except by its own effect$/i, (m) => ({ method: 'via', name: m[1], own: true })],
   ['onlySummonedBy', /^(?:This card )?cannot be Special Summoned,? except with its own effect or with "([^"]+)"$/i, (m) => ({ method: 'via', name: m[1], own: true })],
   ['cannotSpecialSummonFrom', /^(?:This card )?cannot be Special Summoned from the (Deck|Graveyard|GY)$/i, (m) => [/deck/i.test(m[1]) ? 'deck' : 'graveyard']],

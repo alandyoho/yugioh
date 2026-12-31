@@ -18,7 +18,7 @@ const exists = (c) => !!(c && c.exists);
 const ROW = { monsters: 'm1', spelltraps: 'st' };
 const SLOTS = [1, 2, 3, 4, 5];
 const empty = () => ({ card: { defenseMode: false, exists: false } });
-export const TOP_STEPS = ['attachThis', 'shiftZone', 'equipHere', 'hold', 'copyCard', 'gatherEquips', 'reequip', 'mark', 'soulExchange', 'clearCounters', 'stripMaterials', 'fieldSpell', 'placeSpell', 'takeCard', 'magicHats', 'mixSets', 'swapControl', 'swapAtk'];
+export const TOP_STEPS = ['attachThis', 'shiftZone', 'equipHere', 'hold', 'copyCard', 'gatherEquips', 'reequip', 'mark', 'soulExchange', 'synchroLend', 'clearCounters', 'stripMaterials', 'fieldSpell', 'placeSpell', 'takeCard', 'magicHats', 'mixSets', 'swapControl', 'swapAtk'];
 
 // Takes a picked card out of where it is; 'taken' ones (from the Deck) are already out.
 function takeOut(boards, p) {
@@ -41,6 +41,8 @@ export function applyTopStep({ boards, step, picks = [], me, opponent, turn, sel
   const graveOf = (card, side) => boards[card.user === me ? 'mine' : card.user === opponent ? 'theirs' : side].graveyard;
   // Soul Exchange: read by the duel screen's Tribute Summon (card.soulExchange: "player:turn").
   if (step.do === 'soulExchange') step = { ...step, do: 'mark', set: { soulExchange: `${me}:${turn}` } };
+  // Synchro Material: read by the duel screen's Synchro Summon (card.synchroLent: "player:turn").
+  if (step.do === 'synchroLend') step = { ...step, do: 'mark', set: { synchroLent: `${me}:${turn}` } };
   if (step.do === 'mark') {
     const at = step.pick ? picks : self && ROW[self.zone] ? [{ side: self.side || 'mine', zone: self.zone, index: self.index, card: { id: self.id } }] : [];
     for (const p of at) {

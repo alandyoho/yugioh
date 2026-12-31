@@ -109,6 +109,14 @@ const COVERS = {
   'The Second Sarcophagus': [/^This card can only be placed on the field by the effect of/i],
   'The Third Sarcophagus': [/^This card can only be placed on the field by the effect of/i],
   'Different Dimension Gate': [/^When this card is destroyed and sent to the Graveyard: Return those banished monsters/i],
+  // Its Special Summon is Great Dezard's effect (batch127-top.js).
+  'Fushioh Richie': [/^This card can only be Special Summoned from your hand or your Deck by Tributing/i],
+  // card-actions.js applyStep (shieldFor).
+  'Darkbishop Archfiend': [/^When an Archfiend Monster Card on your side of the field is targeted/i, /^If the result is 1, 3, or 6, negate the effect/i],
+  // Its Special Summon is part of Time Wizard's effect (batch137-top.js).
+  'Dark Sage': [/^Must first be Special Summoned \(from your hand or Deck\) by Tributing 1 "Dark Magician"/i],
+  // The duel screen's Tribute Summon.
+  'Ancient Gear Castle': [/^If you Tribute Summon an "Ancient Gear" monster face-up, you can Tribute this card instead/i],
   'Natural Disaster': [/^Inflict 500 damage to your opponent each time/i],
   Samsara: [/^Monster Cards Tributed for a Ritual Summon are returned/i],
   'Spatial Collapse': [/^If both you and your opponent each have 5 or less cards/i, /^You can only activate this card if both you/i, /^The maximum number of cards that each player can have/i],
@@ -1958,16 +1966,18 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
     for (const x of tombs(out)) { out = toGrave(out, x, {}); say(`${x.c.name} was sent to the graveyard with the other Sarcophagus.`); }
   }
   // Different Dimension Gate, destroyed: what it banished comes back as it was.
-  for (const gate of upNamed(previous, 'Different Dimension Gate')) {
+  // Ninjitsu Art of Shadow Sealing, however it left: to the same Monster Zone.
+  for (const gate of ['Different Dimension Gate', 'Ninjitsu Art of Shadow Sealing'].flatMap((n) => upNamed(previous, n))) {
     const gone = BOARDS.flatMap((b) => out[b].graveyard || []).find((c) => c && sameCopy(c, gate.c));
-    if (!gone || !(gone.destroyedTurn || (gone.left && gone.left.destroyed))) continue;
+    if (gate.c.name === 'Ninjitsu Art of Shadow Sealing' ? BOARDS.some((b) => fieldOf(out, b).some((x) => sameCopy(x.c, gate.c))) : !gone || !(gone.destroyedTurn || (gone.left && gone.left.destroyed))) continue;
     for (const b of BOARDS) for (const c of (out[b].banishedZone || []).filter((y) => y && y.gatedBy != null && isIt(gate.c, y.gatedBy))) {
-      const free = [1, 2, 3, 4, 5].find((i) => vacant(out[b].m1[i]));
+      const { gatedBy, gatedAs, gatedTo, ...rest } = c;
+      const home = gatedTo && BOARDS.includes(gatedTo.board) && !(on(out[gatedTo.board].m1[gatedTo.index]) || {}).exists ? gatedTo : null;
+      const free = home ? home.index : [1, 2, 3, 4, 5].find((i) => vacant(out[b].m1[i]));
       if (!free) continue;
-      const { gatedBy, gatedAs, ...rest } = c;
       out = { ...out, [b]: { ...out[b], banishedZone: out[b].banishedZone.filter((y) => y !== c) } };
-      out = setSlot(out, b, 'm1', free, { ...rest, exists: true, set: gatedAs === 'set', defensePosition: gatedAs !== 'attack', specialSummoned: true, summonedTurn: turn, summonedFrom: 'banished' });
-      say(`Different Dimension Gate: ${gatedAs === 'set' ? 'a face-down monster' : c.name} came back to the field.`);
+      out = setSlot(out, home ? home.board : b, 'm1', free, { ...rest, exists: true, set: gatedAs === 'set', defensePosition: gatedAs !== 'attack', specialSummoned: true, summonedTurn: turn, summonedFrom: 'banished' });
+      say(`${gate.c.name}: ${gatedAs === 'set' ? 'a face-down monster' : c.name} came back to the field.`);
     }
   }
   // Natural Disaster: a card destroyed by a "Cloudian" monster's effect.
