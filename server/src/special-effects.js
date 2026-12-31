@@ -8,11 +8,11 @@
 //   Returns { result } (Big Eye without an order returns { result: { top } } and changes nothing).
 import { sameCopy, copyKey } from '../shared/copies.js';
 import { noteDrew } from '../shared/drew.js';
-import { useEntry } from '../shared/card-actions.js';
+import { useEntry, namesNow } from '../shared/card-actions.js';
 import { SPECIAL_FLIPS, SPECIAL_CARDS, specialCardEffect, canConscript, normalSummonable, namedMaterials, virusTributes, virusHits } from '../shared/special-flips.js';
 import { FIELD_ONLY, parseCount, countOf } from '../shared/card-actions.js';
 import { shuffle, DeckError } from './duelDecks.js';
-import { INFERNO, infernoProblem, claimedMoment, faceUpMonsters, summonableCopy } from '../shared/inferno.js';
+import { INFERNO, infernoProblem, claimedMoment, faceUpMonsters, momentNames, summonableCopy } from '../shared/inferno.js';
 
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
 const on = (slot) => { const c = cardIn(slot); return c && c.exists ? c : null; };
@@ -807,15 +807,16 @@ function applySpecialCard({ name, room, mine, sides, meBoard, username, them, re
     const theirFaceUp = faceUpMonsters(room, theirSide.board);
     const picked = request.theirs && theirFaceUp.find((x) => x.index === request.theirs.index && sameCopy(x.card, request.theirs));
     const theirMonster = picked || (theirFaceUp.length ? theirFaceUp[Math.floor(random() * theirFaceUp.length)] : null);
+    const myNames = momentNames(room, meBoard), theirNames = theirMonster ? namesNow(theirMonster.card) : [];
     room.duel = { ...(room.duel || {}), summonMoment: null };
     const freeOf = (sb) => (sb.m1 || []).findIndex((slot, i) => i >= 1 && i <= 5 && !on(slot));
-    const callCopies = (side, name) => {
+    const callCopies = (side, names) => {
       const sb = room[side.board];
       const placed = [];
-      const take = (list) => {
+      const take = (list, inGrave = false) => {
         const kept = [];
         for (const c of list || []) {
-          if (summonableCopy(c, name) && freeOf(sb) >= 0) {
+          if (summonableCopy(c, names, inGrave) && freeOf(sb) >= 0) {
             const zone = freeOf(sb);
             sb.m1 = [...sb.m1];
             sb.m1[zone] = { ...fromDeck(c), exists: true, set: false, defensePosition: false, user: side.user, specialSummoned: true, ...(turn ? { summonedTurn: turn } : {}) };
@@ -828,13 +829,13 @@ function applySpecialCard({ name, room, mine, sides, meBoard, username, them, re
       const before = placed.length;
       const deckLeft = take(side.deck.mainDeck);
       side.deck.mainDeck = placed.length > before ? shuffle(deckLeft, random) : deckLeft;
-      sb.graveyard = take(sb.graveyard);
+      sb.graveyard = take(sb.graveyard, true);
       return placed;
     };
-    const ours = callCopies(sides[0], moment.name);
-    const theirsPlaced = theirMonster ? callCopies(theirSide, theirMonster.card.name) : [];
+    const ours = callCopies(sides[0], myNames);
+    const theirsPlaced = theirMonster ? callCopies(theirSide, theirNames) : [];
     const said = (who, list, n) => (list.length ? `${who} Special Summoned ${list.length} more ${n}` : `${who} had no more ${n} to Special Summon`);
-    return { text: `${said(username, ours, moment.name)}; ${theirMonster ? `${them} chose ${theirMonster.card.name}: ${said(them, theirsPlaced, theirMonster.card.name)}` : `${them} had no face-up monster`}` };
+    return { text: `${said(username, ours, myNames[0])}; ${theirMonster ? `${them} chose ${theirMonster.card.name}: ${said(them, theirsPlaced, theirNames[0])}` : `${them} had no face-up monster`}` };
   }
   if (name === 'Elemental HERO Prisma') {
     const fusion = mine.extraDeck.find((c) => c.id === request.fusionId);
