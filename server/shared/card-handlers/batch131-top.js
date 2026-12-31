@@ -13,10 +13,10 @@ export default {
       { do: 'mark', self: true, set: { soleTargetTurn: 'turn' }, say: 'Your opponent can attack no other monster this turn' }], { from: ['hand'], trigger: 'attackDeclared', direct: true, secondDirect: true })]),
   'Confusion Chaff': some('When your opponent declares a second direct attack', [
     spell('Activate only when your opponent declares a second direct attack during the same Battle Phase. Conduct battle between the attacking monster and the first monster that attacked directly.', [
-      { do: 'clash', say: 'The attacking monster battles the first monster that attacked directly' }], { whenText: "when your opponent's monster declares a direct attack" })]),
+      { do: 'clash', say: 'The attacking monster battles the first monster that attacked directly' }], { whenText: "when your opponent's monster declares a direct attack", ownNeeds: { secondDirect: true } })]),
   'Super Junior Confrontation': some(["When an opponent's monster declares an attack: Negate the battle", 'After that battle, end the Battle Phase'], [
     spell("Activate only when an opponent's monster declares an attack. Negate the battle, and 1 monster with the lowest ATK in face-up Attack Position your opponent controls battles against 1 monster with the lowest DEF in face-up Defense Position you control. After that battle, end the Battle Phase.", [
-      { do: 'juniors', say: "Your opponent's Attack Position monster with the lowest ATK battles your Defense Position monster with the lowest DEF instead, then the Battle Phase ends" }], { whenText: "when an opponent's monster declares an attack" })]),
+      { do: 'juniors', say: "Your opponent's Attack Position monster with the lowest ATK battles your Defense Position monster with the lowest DEF instead, then the Battle Phase ends" }], { whenText: "when an opponent's monster declares an attack", boardNeeds: [{ side: 'mine', row: 'm1', min: 1, filter: { ...M, faceUp: true, defense: true } }] })]),
   'The Monarchs Awaken': some('If you have no cards in your Extra Deck', [
     spell('If you have no cards in your Extra Deck: Target 1 face-up Tribute Summoned monster you control; its effects are negated, also it is unaffected by the effects of cards other than this card.', [
       { do: 'unaffected', pick: target('mine', { tributeSummoned: true }), kinds: ALL, stays: true, say: "Target 1 Tribute Summoned monster you control: it is unaffected by other cards' effects" },
