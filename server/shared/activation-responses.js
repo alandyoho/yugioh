@@ -952,9 +952,9 @@ export function applyChainRule(previous, next) {
 // What an attack response does after damage calculation (its modifiers carry afterBattle; top-rules.js adds the entry).
 export const AFTER_BATTLE = {
   // Clear World: for the player with an EARTH (Standby Phase) or WATER (End Phase) monster.
-  'Clear World: EARTH': { then: 'Destroy 1 face-up Defense Position monster you control.', thenNeeds: [{ faceUpMine: { kind: 'monster', defense: true } }],
+  'Clear World: EARTH': { then: 'Destroy 1 face-up Defense Position monster you control.', what: 'applies in your Standby Phase (EARTH)',
     thenSteps: [{ do: 'move', pick: { from: ['monsters'], side: 'mine', filter: { kind: 'monster', faceUp: true, defense: true }, n: 1, all: false, upTo: false, targets: true }, to: 'graveyard', destroy: true, say: 'Target 1 face-up Defense Position monster you control; destroy it' }] },
-  'Clear World: WATER': { then: 'Discard 1 card.', thenNeeds: [{ handMin: 1 }],
+  'Clear World: WATER': { then: 'Discard 1 card.', what: 'applied in your End Phase (WATER)', thenNeeds: [{ handMin: 1 }],
     thenSteps: [{ do: 'move', pick: { from: ['hand'], side: 'mine', filter: { kind: 'card' }, n: 1, all: false, upTo: false }, to: 'graveyard', discard: true, say: 'Discard 1 card' }] },
   Horseytail: { then: 'Send 1 card from your hand to the Graveyard.', thenNeeds: [{ handMin: 1 }],
     thenSteps: [{ do: 'move', pick: { from: ['hand'], side: 'mine', filter: { kind: 'card' }, n: 1, all: false, upTo: false }, to: 'graveyard', say: 'Send 1 card from your hand to the graveyard' }] },

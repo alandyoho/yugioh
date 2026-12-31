@@ -37,7 +37,7 @@ test('Clear World: FIRE burns, WATER and EARTH ask, on either side of the field'
   const [t] = findTriggers(end, after, { me: 'yugi', board: 'hostBoard' }).filter((x) => x.card.name === 'Clear World');
   assert.deepEqual(t.effect.steps[0].pick.from, ['hand']);
   assert.equal(findTriggers(end, after, { me: 'kaiba', board: 'guestBoard' }).filter((x) => x.effect.trigger === 'followUp').length, 0);
-  const draw = room(board({ m: [card('Rock', { defensePosition: true })] }), board({ s: [world] }), { phase: 'draw' });
+  const draw = room(board({ m: [card('Rock', { defensePosition: true }), card('Up')] }), board({ s: [world] }), { phase: 'draw' });
   const stand = go(draw, (r) => { r.duel.phase = 'standby'; });
   assert.deepEqual(findTriggers(draw, stand, { me: 'yugi', board: 'hostBoard' }).filter((x) => x.card.name === 'Clear World').map((x) => x.effect.steps[0].destroy), [true]);
 });
