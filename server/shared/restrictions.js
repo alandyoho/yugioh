@@ -791,11 +791,15 @@ function beforeDamage(card, other, attacking) {
 }
 export function applyRestrictions(result, attacker, target, ctx = {}) {
   const { attackerBoard, defenderBoard, turn } = ctx;
+  // Forbidden Scripture: every card effect on the field is negated for this battle (stats.js battleStats).
+  if (attacker && attacker.scripture && target) return { ...result, notes: [...(result.notes || []), 'Forbidden Scripture: only the original ATK and DEF count.'] };
   if (target && !result.direct) {
     const negatedOrNot = (card) => card && card.exists !== false && !card.negated;
     // Core Blaster: the monster it's on destroys a LIGHT or DARK one it battles.
     const blaster = (c, foe) => !!c && !c.set && ['LIGHT', 'DARK'].includes(foe.attribute) && [attackerBoard, defenderBoard].some((b) => ((b && b.st) || []).map(cardIn).some((e) => faceUp(e) && !e.negated && e.name === 'Core Blaster' && e.equippedTo && sameCopy(e.equippedTo, c)));
-    const first = blaster(attacker, target) ? 'target' : blaster(target, attacker) ? 'attacker' : negatedOrNot(attacker) && beforeDamage(attacker, target, true) && !isUnaffected(target, { by: attacker, own: defenderBoard, other: attackerBoard }) ? 'target'
+    // Disciple of the Forbidden Spell: a monster it attacks with an Attribute it declared (card.forbidden).
+    const forbids = !!attacker && attacker.name === 'Disciple of the Forbidden Spell' && !attacker.negated && [].concat(attacker.forbidden || []).includes(target.attribute) && !isUnaffected(target, { by: attacker, own: defenderBoard, other: attackerBoard });
+    const first = forbids || blaster(attacker, target) ? 'target' : blaster(target, attacker) ? 'attacker' : negatedOrNot(attacker) && beforeDamage(attacker, target, true) && !isUnaffected(target, { by: attacker, own: defenderBoard, other: attackerBoard }) ? 'target'
       : negatedOrNot(target) && !target.set && beforeDamage(target, attacker, false) && !isUnaffected(attacker, { by: target, own: attackerBoard, other: defenderBoard }) ? 'attacker' : null;
     if (first) {
       const [by, gone] = first === 'target' ? [attacker, target] : [target, attacker];

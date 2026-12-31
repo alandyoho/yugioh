@@ -20,6 +20,8 @@ import { detach, materialsOf } from './xyz.js';
 export const TRICKS = {
   'Honest': { from: ['hand'], fits: (m) => m.attribute === 'LIGHT', gain: 'opponentAtk', until: 'turn', text: "gains ATK equal to the opponent's monster's ATK until the end of the turn" },
   'Battle Fusion': { from: ['hand', 'st'], fits: (m) => /fusion/i.test(m.frameType || m.type || ''), gain: 'opponentAtk', until: 'attack', text: "gains ATK equal to the opponent's monster's ATK until the end of the Damage Step" },
+  // Every other card effect is negated and only the original ATK and DEF count (stats.js battleStats).
+  'Forbidden Scripture': { from: ['hand', 'st'], fits: () => true, scripture: true, until: 'attack', text: 'uses its original ATK and DEF, as does the monster it battles, and all other card effects on the field are negated for this battle' },
 };
 
 // The battling monster's own effect, used from the field (Number 96: Dark Mist: "Once per battle,
@@ -200,6 +202,7 @@ function trickOf(card, battle) {
   const known = TRICKS[card.name];
   if (known) {
     if (!known.fits(battle.monster)) return null;
+    if (known.scripture) return battle.other ? { scripture: true, atk: 0, def: 0, until: known.until, text: `Each monster uses its original ATK and DEF, and all other card effects on the field are negated for this battle.`, known: true } : null;
     const atk = Math.max(0, Number(battle.other.atk) || 0);
     return { atk, def: 0, until: known.until, text: `${battle.monster.name} ${known.text} (+${atk}).`, known: true };
   }
@@ -288,6 +291,13 @@ export function useBattleTrick(room, role, option, me) {
     board.st[option.index] = { ...card, set: false };
   }
   const t = option.trick;
+  if (t.scripture) {
+    return {
+      boardName: battle.board, board, boosts: [],
+      writes: { 'duel.pendingAttack.modifiers': { ...((room.duel && room.duel.pendingAttack && room.duel.pendingAttack.modifiers) || {}), scripture: true } },
+      event: { by: me, kind: 'effect', name: card.name, steps: ['Negate all other card effects on the field for this battle, and use the original ATK and DEF'] },
+    };
+  }
   const on = t.onOther ? { board: battle.otherBoard, index: battle.otherIndex, monster: battle.other } : { board: battle.board, index: battle.index, monster: battle.monster };
   const boost = { name: card.name, board: on.board, index: on.index, id: on.monster.id, atk: t.atk, def: t.def, until: t.until, turn: room.duel?.turn, by: me };
   return {
