@@ -258,6 +258,9 @@ async function waitForTheirEffect() {
     latest = (await getDoc(api, 'rooms', ROOM)) || latest;
     const duel = latest && latest.duel;
     const r = duel && duel.resolving;
+    // Last Turn: the attack it makes the bot's monster declare is answered first.
+    const forced = duel && duel.pendingAttack && duel.pendingAttack.by === BOT && (duel.locks || []).some((l) => l && l.kind === 'lastTurn' && l.turn === duel.turn);
+    if (forced && !over() && !roomGone) { waited = true; await sleep(1000); continue; }
     if (!r || r.by !== HOST || Date.now() - (Number(r.at) || 0) > RESOLVING_LIMIT || over()) break;
     if (!waited) { waited = true; log(`Waiting for you to finish ${r.name || 'your effect'}...`); }
     const activation = duel.pendingActivation;

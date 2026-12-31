@@ -249,6 +249,24 @@ export function applyDeckRequest({ room, stored, username, request, loadDeck, ra
 
 export { deckId, boardOf };
 
+// Convulsion of Nature: while it's face-up both Decks lie upside down, so what was the bottom card is on top, in plain
+// sight (board.deckTop); they're turned back when it goes. Run after every change to the room or a Deck.
+export function settleTurnedDecks(room, getStored, putStored) {
+  if (!room || !room.duel || !room.hostBoard || !room.guestBoard) return room;
+  const boards = [['hostBoard', room.host], ['guestBoard', room.opponent]], was = !!room.duel.upsideDown;
+  const up = boards.some(([b]) => (room[b].st || []).some((s) => { const c = s && s.card ? s.card : s; return c && c.exists && !c.set && !c.negated && c.name === 'Convulsion of Nature'; }));
+  if (!up && !was && !boards.some(([b]) => room[b].deckTop)) return room;
+  const out = { ...room, duel: { ...room.duel, upsideDown: up } };
+  for (const [b, username] of boards) {
+    const stored = username ? getStored(username) : null, { deckTop, ...rest } = out[b];
+    const dealt = stored && Array.isArray(stored.mainDeck) && (stored.startedAt ?? null) === (room.duel.startedAt ?? null) ? stored : null;
+    const mainDeck = dealt ? (up !== was ? [...dealt.mainDeck].reverse() : dealt.mainDeck) : [];
+    if (dealt && up !== was) putStored(username, { ...dealt, mainDeck });
+    out[b] = up && mainDeck[0] ? { ...rest, deckTop: mainDeck[0] } : rest;
+  }
+  return out;
+}
+
 // Parasite Paracide, drawn from the Deck an opponent's effect put it in: Special Summoned to this field in Defense
 // Position (to the graveyard with no free zone), and 1000 damage. Returns the board after it.
 const lurking = (c, username) => !!c && !!c.parasite && c.user !== username;

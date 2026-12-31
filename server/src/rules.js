@@ -778,7 +778,7 @@ function applyToTheirDeck(previous, next) {
 
 // duel.noDamage, duel.viruses and duel.handSwap are the server's (server/src/special-effects.js):
 // a phone's changes to them are dropped.
-const SERVER_DUEL_FIELDS = ['tolls', 'noDamage', 'viruses', 'handSwap', 'extraNormal', 'skipDraws', 'endDiscard', 'reveal', 'summonMoment', 'battled', 'dragonsGone', 'normalNames'];
+const SERVER_DUEL_FIELDS = ['upsideDown', 'tolls', 'noDamage', 'viruses', 'handSwap', 'extraNormal', 'skipDraws', 'endDiscard', 'reveal', 'summonMoment', 'battled', 'dragonsGone', 'normalNames'];
 // Offerings to the Doomed: a player may add a skipped Draw Phase of their own (it only costs them),
 // keeping every entry that was there.
 function ownSkipDrawsOnly(was, now, writer) {

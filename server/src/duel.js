@@ -37,7 +37,7 @@ import { matchWinningAttack, newMatch, scoreDuel } from './match.js';
 import { sameCopy } from '../shared/copies.js';
 import { hasExodia } from '../shared/special-flips.js';
 import { counterWinners } from '../shared/counters.js';
-import { topWinners } from '../shared/top-rules.js';
+import { topWinners, lastTurnResult } from '../shared/top-rules.js';
 
 export const PHASES = ['draw', 'standby', 'main1', 'battle', 'main2', 'end'];
 export const PHASE_NAMES = { draw: 'Draw Phase', standby: 'Standby Phase', main1: 'Main Phase 1', battle: 'Battle Phase', main2: 'Main Phase 2', end: 'End Phase' };
@@ -367,6 +367,8 @@ function decideResult(room, duel) {
   if (byCounters.length === 2) return { winner: null, loser: null, reason: 'Both players won by counters at once' };
   if (byCounters.length === 1) return { winner: byCounters[0], loser: other(byCounters[0]), reason: `${byCounters[0]}'s card has enough counters to win the Duel` };
   // Destiny Board with all four Spirit Messages; Exodius with five "Forbidden One" cards in the graveyard.
+  const last = lastTurnResult({ ...room, duel });
+  if (last) return last.winner ? { winner: last.winner, loser: other(last.winner), reason: `${last.winner}'s ${last.name} is the only monster left after Last Turn` } : { winner: null, loser: null, reason: 'Last Turn ended with no single monster left on the field' };
   const byTop = topWinners(room);
   if (byTop.length === 2) return { winner: null, loser: null, reason: 'Both players won by a card effect at once' };
   if (byTop.length === 1) return { winner: byTop[0], loser: other(byTop[0]), reason: `${byTop[0]} won by a card effect` };
