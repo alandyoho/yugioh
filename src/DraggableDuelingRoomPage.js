@@ -2535,6 +2535,7 @@ class DraggableDuelingRoomPage extends Component {
                         const c = slot && slot.card ? slot.card : slot
                         return c && c.exists && sameCopy(c, card) ? self : null
                     }
+                    if (self.zone === "deck") return self // Serpentine Princess: back in the Deck
                     const list = self.zone === "banished" ? b.banishedZone : b[self.zone]
                     const i = (list || []).map(c => c && c.id).lastIndexOf(card.id)
                     return i >= 0 ? { ...self, index: i } : null
