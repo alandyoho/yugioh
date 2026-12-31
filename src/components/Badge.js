@@ -1,12 +1,10 @@
 import React, { useEffect, useId, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Circle, Defs, G, LinearGradient, Path, Polygon, Rect, Stop } from 'react-native-svg';
 import { badgeOf } from '../../server/shared/badges';
-import { rankInfo } from '../../server/shared/ranks';
 import { playerStats } from '../../backend/client';
 import { palette, terminalText } from '../ui/terminal';
-import Avatar from './Avatar';
-import { RANK_LOOKS } from './RankRing';
+import XpGain from './XpGain';
 
 // A badge (server/shared/badges.js): an eight-sided plate with a line drawing. Blue, gold for the
 // hard ones, gray until it's earned.
@@ -78,9 +76,9 @@ export default function Badge({ id, earned = true, size = 74 }) {
   );
 }
 
-// What a duel just earned, for the result window: its XP, badges, and a new rank. Nothing while loading.
-const SHOWN = 2;
+// What a duel just earned, for the result window: its XP (XpGain.js) and badges. Nothing while loading.
 export function DuelEarnings({ me, startedAt }) {
+  const most = useWindowDimensions().height < 750 ? 1 : 2; // listed by name; the window's buttons have to fit
   const [won, setWon] = useState([]);
   const [xp, setXp] = useState(null); // this duel's (server/shared/xp.js), with your picture
   useEffect(() => {
@@ -97,19 +95,12 @@ export function DuelEarnings({ me, startedAt }) {
     return () => { open = false; clearTimeout(timer); };
   }, [me, startedAt]);
   if (!won.length && !xp) return null;
-  const rank = xp && rankInfo(xp.rank);
-  const parts = xp ? [xp.duel && `Duel ${xp.duel}`, xp.streak && `Streak ${xp.streak}`, xp.badges && `${won.length === 1 ? 'Badge' : 'Badges'} ${xp.badges}`].filter(Boolean) : [];
-  const more = won.length - SHOWN;
+  const more = won.length - most;
   return (
     <View style={styles.news}>
-      {xp && (
-        <View accessible accessibilityLabel={`${xp.total} XP. ${parts.join(', ')}`}>
-          <Text style={styles.xp}>+{xp.total.toLocaleString()} XP</Text>
-          {(parts.length > 1 || !xp.total) && <Text style={styles.newsHow}>{xp.total ? parts.join(' · ') : 'Surrendered too early to count'}</Text>}
-        </View>
-      )}
+      {xp && <XpGain gain={xp} imageURL={xp.imageURL} badges={won.length} />}
       {won.length > 0 && <Text style={styles.newsTitle}>{won.length === 1 ? 'New badge' : `${won.length} new badges`}</Text>}
-      {won.slice(0, SHOWN).map((b) => (
+      {won.slice(0, most).map((b) => (
         <View key={b.id} style={styles.newsRow} accessible accessibilityLabel={`New badge: ${b.name}. ${b.how}`}>
           <Badge id={b.id} size={48} />
           <View style={{ flex: 1 }}>
@@ -118,15 +109,6 @@ export function DuelEarnings({ me, startedAt }) {
           </View>
         </View>
       ))}
-      {rank && (
-        <View style={[styles.newsRow, styles.newRank]} accessible accessibilityLabel={`New rank: ${rank.name}`}>
-          <Avatar imageURL={xp.imageURL} rank={rank.id} size={48} moving />
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.newsName, { color: RANK_LOOKS[rank.id].text }]}>{rank.name} rank</Text>
-            <Text style={styles.newsHow}>A new ring for your picture</Text>
-          </View>
-        </View>
-      )}
       {more > 0 && <Text style={styles.newsHow}>And {more} more on your page</Text>}
     </View>
   );
@@ -154,8 +136,6 @@ const styles = StyleSheet.create({
   news: { marginTop: 14, padding: 12, gap: 9, borderWidth: 1, borderColor: palette.grid, backgroundColor: palette.baseDeep },
   newsTitle: { ...StyleSheet.flatten(terminalText.button), color: palette.text },
   newsRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  xp: { ...StyleSheet.flatten(terminalText.value), fontSize: 20, lineHeight: 24, color: palette.cyan },
-  newRank: { paddingVertical: 10, paddingLeft: 8, gap: 18 },
   newsName: { fontSize: 17, fontWeight: '800' },
   newsHow: { fontSize: 14, lineHeight: 18, color: palette.label },
 });

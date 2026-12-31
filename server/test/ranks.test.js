@@ -59,7 +59,7 @@ test('the same opponent over and over is worth half after five in a day', () => 
 test('badges add theirs, gold ones more', () => {
   const { xp: all, last } = xpOf([duel(10, 'ann', {}, { bigHit: 5000 })], 'ann', null, 10);
   assert.deepEqual([last.duel, last.badges, last.total, all], [100, 450, 550, 550], 'First Win, Heavy Hitter, and Devastator in gold');
-  assert.equal(last.rank, 'iron');
+  assert.deepEqual([last.rank, last.before, last.after], ['iron', 0, 550]);
   const done = { done: TUTORIAL_UNITS[0].lessons, units: { [TUTORIAL_UNITS[0].id]: 20 } };
   const after = xpOf([duel(10)], 'ann', done, 20);
   assert.deepEqual([after.xp, after.last.total, after.since], [300, 200, 20], "a Tutorial badge isn't the duel's");
@@ -82,6 +82,7 @@ test('after a week away, a little is lost each day, but never a rank', () => {
   assert.deepEqual([long.xp, long.rank, long.losing], [rankInfo('copper').at, 'copper', 0], 'the floor');
   const back = xp([...many, duel(day(400), 'bob')]);
   assert.deepEqual([back.xp, back.last.rank, back.safeUntil], [rankInfo('copper').at + 40, null, day(408)], 'carries on from there');
+  assert.deepEqual([back.last.before, back.last.after], [rankInfo('copper').at, back.xp], 'after what was lost');
   assert.equal(xp([duel(0), duel(day(7), 'bob')], day(14)).xp, 140, 'any XP starts the week again');
   assert.equal(xp([duel(0), duel(day(7), 'bob', { how: 'surrender', turns: 1 })], day(14)).xp, 30, 'but a duel worth nothing does not');
   assert.equal(lostPerDay(1e6), lostPerDay(rankInfo('platinum').at), 'at the top');
