@@ -149,6 +149,7 @@ export const STEPS = {
   swapAtk: {},
   swapAttacker: {},
   clash: {},
+  lastCounter: {},
   xyzDuel: {},
   equipShot: {},
   juniors: {},

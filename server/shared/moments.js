@@ -380,6 +380,13 @@ const OTHERS = [
   }],
   // Morphtronic Staplen.
   [/^this card was attacked, after damage calculation$/i, (m, x) => { const a = x.f.finished; return x.zone === 'monsters' && a && !a.mine && !x.f.stopped && a.targetIndex === x.index && isIt(x.card, a.targetId) ? true : null; }],
+  // Last Counter: about the opponent's monster, whoever attacks.
+  [/^an attack is declared involving a "([^"]+)" monster you control and an opponent's monster$/i, (m, x) => {
+    const a = x.f.declared;
+    if (!a || a.targetId == null) return null;
+    const own = a.mine ? a.attacker : a.target, foe = a.mine ? a.target : a.attacker;
+    return own && foe && !own.set && matchesFilter(own, { named: m[1] }) ? { side: 'theirs', zone: 'monsters', index: a.mine ? a.targetIndex : a.attackerIndex, card: foe } : null;
+  }],
   [/^a face-up monster you control is selected as an attack target$/i, (m, x) => { const a = x.f.declared; return a && !a.mine && a.target && !a.target.set ? { side: 'mine', zone: 'monsters', index: a.targetIndex, card: a.target } : null; }],
   // Lightning Punisher, Iris, the Earth Mother.
   [/^a Chain with 3 or more Links, with no 2 cards with the same name, resolves$/i, (m, x) => (x.f.chain && x.f.chain.n >= 3 && x.f.chain.distinct ? true : null)],
