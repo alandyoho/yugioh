@@ -331,9 +331,9 @@ test('an Xyz Monster that leaves the Monster Zones sends its materials to the gr
 });
 
 test('the host of an open room can invite the practice bot, once', async () => {
-  const started = [];
+  const started = [], levels = [];
   const fakeBot = () => ({ exitCode: null, killed: false, kill() { this.exitCode = 0; } });
-  const local = createServer({ dataDir: ':memory:', log: { error() {}, log() {} }, startBot: (host, apiUrl) => { started.push([host, apiUrl]); return fakeBot(); } });
+  const local = createServer({ dataDir: ':memory:', log: { error() {}, log() {} }, startBot: (host, apiUrl, { level }) => { started.push([host, apiUrl]); levels.push(level); return fakeBot(); } });
   const { port } = await local.listen(0, '127.0.0.1');
   const go = async (method, p, { token, body } = {}) => {
     const res = await fetch(`http://127.0.0.1:${port}${p}`, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body && JSON.stringify(body) });
@@ -350,7 +350,11 @@ test('the host of an open room can invite the practice bot, once', async () => {
     assert.equal((await go('POST', '/bot/invite', { token: alice, body: { username: 'alice' } })).status, 404);
 
     await go('PUT', '/db/rooms/alice', { token: alice, body: { data: { host: 'alice', opponent: '' } } });
-    assert.equal((await go('POST', '/bot/invite', { token: alice, body: { username: 'alice' } })).status, 202);
+    assert.equal((await go('POST', '/bot/invite', { token: alice, body: { username: 'alice', level: 'impossible' } })).status, 400);
+    assert.equal((await go('POST', '/bot/invite', { token: alice, body: { username: 'alice', level: 'hard' } })).status, 202);
+    // The room remembers it, for when the bot has to come back.
+    assert.deepEqual(levels, ['hard']);
+    assert.equal((await go('GET', '/db/rooms/alice', { token: alice })).body.data.botLevel, 'hard');
     assert.deepEqual(started, [['alice', `http://127.0.0.1:${port}`]]);
     const again = await go('POST', '/bot/invite', { token: alice, body: { username: 'alice' } });
     assert.equal(again.status, 200);
@@ -369,6 +373,7 @@ test('the host of an open room can invite the practice bot, once', async () => {
       } else assert.equal(answer.status, 202);
     }
     assert.deepEqual(started.map(([h]) => h), ['alice', 'bob', 'carol', 'dave']);
+    assert.deepEqual(levels.slice(1), ['normal', 'normal', 'normal']); // an app that doesn't ask
 
     // Once someone joins, there's no room for the bot.
     await go('PUT', '/db/users/mallory', { token: mallory, body: { data: { username: 'mallory', email: 'mallory@example.test' } } });

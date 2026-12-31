@@ -309,8 +309,9 @@ export async function listPlayers() {
   return players;
 }
 
-export async function inviteBot(username, room) {
-  return request('POST', '/bot/invite', { body: { username, room } });
+// level: 'easy', 'normal' or 'hard'.
+export async function inviteBot(username, room, level) {
+  return request('POST', '/bot/invite', { body: { username, room, level } });
 }
 
 // A request about this player's Deck or Extra Deck in a duel, which the server keeps (see

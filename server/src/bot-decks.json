@@ -1,0 +1,317 @@
+{
+ "about": "The practice bot's Decks for the Hard level (starterDecks.js builds them from the card library). Chosen by bot-against-bot duels, December 2026.",
+ "decks": [
+  {
+   "id": "bot-machina",
+   "title": "Machina Assembly",
+   "level": "hard",
+   "cover": "Machina Fortress",
+   "swaps": [],
+   "cards": [
+    {
+     "name": "Green Gadget",
+     "qty": 3
+    },
+    {
+     "name": "Red Gadget",
+     "qty": 3
+    },
+    {
+     "name": "Yellow Gadget",
+     "qty": 3
+    },
+    {
+     "name": "Machina Gearframe",
+     "qty": 3
+    },
+    {
+     "name": "Machina Fortress",
+     "qty": 3
+    },
+    {
+     "name": "Cyber Dragon",
+     "qty": 3
+    },
+    {
+     "name": "Card Trooper",
+     "qty": 1
+    },
+    {
+     "name": "Dark Hole",
+     "qty": 1
+    },
+    {
+     "name": "Mystical Space Typhoon",
+     "qty": 2
+    },
+    {
+     "name": "Smashing Ground",
+     "qty": 3
+    },
+    {
+     "name": "Fissure",
+     "qty": 2
+    },
+    {
+     "name": "Limiter Removal",
+     "qty": 1
+    },
+    {
+     "name": "Book of Moon",
+     "qty": 1
+    },
+    {
+     "name": "Pot of Duality",
+     "qty": 1
+    },
+    {
+     "name": "Enemy Controller",
+     "qty": 1
+    },
+    {
+     "name": "Mirror Force",
+     "qty": 1
+    },
+    {
+     "name": "Dimensional Prison",
+     "qty": 2
+    },
+    {
+     "name": "Torrential Tribute",
+     "qty": 1
+    },
+    {
+     "name": "Bottomless Trap Hole",
+     "qty": 1
+    },
+    {
+     "name": "Compulsory Evacuation Device",
+     "qty": 1
+    },
+    {
+     "name": "Sakuretsu Armor",
+     "qty": 3
+    },
+    {
+     "name": "Number 39: Utopia",
+     "qty": 1,
+     "extra": true
+    },
+    {
+     "name": "Gagaga Cowboy",
+     "qty": 1,
+     "extra": true
+    },
+    {
+     "name": "Maestroke the Symphony Djinn",
+     "qty": 1,
+     "extra": true
+    },
+    {
+     "name": "Evilswarm Exciton Knight",
+     "qty": 1,
+     "extra": true
+    },
+    {
+     "name": "Number 101: Silent Honor ARK",
+     "qty": 1,
+     "extra": true
+    },
+    {
+     "name": "Diamond Dire Wolf",
+     "qty": 1,
+     "extra": true
+    },
+    {
+     "name": "Number 50: Blackship of Corn",
+     "qty": 1,
+     "extra": true
+    },
+    {
+     "name": "Daigusto Emeral",
+     "qty": 1,
+     "extra": true
+    },
+    {
+     "name": "Abyss Dweller",
+     "qty": 1,
+     "extra": true
+    },
+    {
+     "name": "Steelswarm Roach",
+     "qty": 1,
+     "extra": true
+    },
+    {
+     "name": "Number 80: Rhapsody in Berserk",
+     "qty": 1,
+     "extra": true
+    },
+    {
+     "name": "Gear Gigant X",
+     "qty": 1,
+     "extra": true
+    },
+    {
+     "name": "Number 11: Big Eye",
+     "qty": 1,
+     "extra": true
+    },
+    {
+     "name": "Mecha Phantom Beast Dracossack",
+     "qty": 1,
+     "extra": true
+    },
+    {
+     "name": "Number 42: Galaxy Tomahawk",
+     "qty": 1,
+     "extra": true
+    }
+   ]
+  },
+  {
+   "id": "bot-beatdown",
+   "title": "Dragon Assault",
+   "level": "hard",
+   "cover": "Alexandrite Dragon",
+   "swaps": [],
+   "cards": [
+    {
+     "name": "Alexandrite Dragon",
+     "qty": 3
+    },
+    {
+     "name": "Gene-Warped Warwolf",
+     "qty": 3
+    },
+    {
+     "name": "Luster Dragon",
+     "qty": 3
+    },
+    {
+     "name": "Vorse Raider",
+     "qty": 3
+    },
+    {
+     "name": "Mad Dog of Darkness",
+     "qty": 2
+    },
+    {
+     "name": "Cyber Dragon",
+     "qty": 3
+    },
+    {
+     "name": "Photon Thrasher",
+     "qty": 3
+    },
+    {
+     "name": "Dark Hole",
+     "qty": 1
+    },
+    {
+     "name": "Mystical Space Typhoon",
+     "qty": 2
+    },
+    {
+     "name": "Smashing Ground",
+     "qty": 3
+    },
+    {
+     "name": "Fissure",
+     "qty": 2
+    },
+    {
+     "name": "Enemy Controller",
+     "qty": 1
+    },
+    {
+     "name": "Rush Recklessly",
+     "qty": 1
+    },
+    {
+     "name": "Book of Moon",
+     "qty": 1
+    },
+    {
+     "name": "Mirror Force",
+     "qty": 1
+    },
+    {
+     "name": "Dimensional Prison",
+     "qty": 2
+    },
+    {
+     "name": "Torrential Tribute",
+     "qty": 1
+    },
+    {
+     "name": "Bottomless Trap Hole",
+     "qty": 1
+    },
+    {
+     "name": "Compulsory Evacuation Device",
+     "qty": 1
+    },
+    {
+     "name": "Sakuretsu Armor",
+     "qty": 3
+    },
+    {
+     "name": "Number 39: Utopia",
+     "qty": 1,
+     "extra": true
+    },
+    {
+     "name": "Gagaga Cowboy",
+     "qty": 1,
+     "extra": true
+    },
+    {
+     "name": "Maestroke the Symphony Djinn",
+     "qty": 1,
+     "extra": true
+    },
+    {
+     "name": "Evilswarm Exciton Knight",
+     "qty": 1,
+     "extra": true
+    },
+    {
+     "name": "Number 101: Silent Honor ARK",
+     "qty": 1,
+     "extra": true
+    },
+    {
+     "name": "Diamond Dire Wolf",
+     "qty": 1,
+     "extra": true
+    },
+    {
+     "name": "Number 50: Blackship of Corn",
+     "qty": 1,
+     "extra": true
+    },
+    {
+     "name": "Daigusto Emeral",
+     "qty": 1,
+     "extra": true
+    },
+    {
+     "name": "Abyss Dweller",
+     "qty": 1,
+     "extra": true
+    },
+    {
+     "name": "Steelswarm Roach",
+     "qty": 1,
+     "extra": true
+    },
+    {
+     "name": "Number 80: Rhapsody in Berserk",
+     "qty": 1,
+     "extra": true
+    }
+   ]
+  }
+ ]
+}
