@@ -13,11 +13,11 @@ const rec = (winner, mine = {}, more = {}) => ({
 const earned = (records, name = 'ann') => badgesOf(records, name).filter((b) => b.earned).map((b) => b.id);
 const has = (id, ...records) => earned(records).includes(id);
 
-test('seventy-five badges, each its own', () => {
-  assert.equal(BADGES.length, 75);
-  assert.equal(new Set(BADGES.map((b) => b.id)).size, 75);
-  assert.equal(new Set(BADGES.map((b) => b.name)).size, 75);
-  assert.equal(new Set(BADGES.map((b) => b.how)).size, 75);
+test('eighty-one badges, each its own', () => {
+  assert.equal(BADGES.length, 81);
+  assert.equal(new Set(BADGES.map((b) => b.id)).size, 81);
+  assert.equal(new Set(BADGES.map((b) => b.name)).size, 81);
+  assert.equal(new Set(BADGES.map((b) => b.how)).size, 81);
   assert.deepEqual(earned([]), []);
   assert.equal(badgeOf('nope'), null);
 });
@@ -131,7 +131,7 @@ test('over the network: seen by friends, shown only when earned', async () => {
     assert.equal((await call('/badges/show', bob, { username: 'ann', badge: 'first-win' })).status, 403, 'not your page');
     assert.equal((await call('/badges/show', ann, { username: 'ann', badge: 'first-win' })).status, 200);
     const seen = await (await call('/stats?username=bob&of=ann', bob)).json();
-    assert.deepEqual([seen.badge, seen.badges.filter((b) => b.earned).map((b) => b.id)], ['first-win', ['first-win']]);
+    assert.deepEqual([seen.badge, seen.badges.filter((b) => b.earned).map((b) => b.id)], ['first-win', ['first-win', 'friends-1']]);
     assert.equal((await call('/db/users/ann', ann, { fields: { badge: 'exodia' } }, 'PATCH')).status, 403, 'not around the check');
     assert.equal((await call('/db/users/ann', ann, { fields: { hosting: false } }, 'PATCH')).status, 200);
     assert.equal((await call('/badges/show', ann, { username: 'ann', badge: null })).status, 200);

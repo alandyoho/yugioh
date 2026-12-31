@@ -24,6 +24,8 @@ export function createStarterDecks(cards, { file = FILE } = {}) {
   });
 
   return {
+    // Every Main Deck: [[{ name, quantity }]] (milestones.js).
+    mains: () => decks.map((deck) => deck.cards.filter((c) => !c.extra).map((c) => ({ name: c.name, quantity: c.qty }))),
     // null without a card library.
     list() {
       if (cards.card('') === undefined) return null;
