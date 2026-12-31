@@ -39,6 +39,10 @@ import { withCurrentStats, battleStats } from '../shared/stats.js';
 import { replayNeeded, replayWrite, chosenAgain } from '../shared/attack-replay.js';
 import { findBattleTricks, useBattleTrick, damageStepOptions, battleEffectUsedWrite } from '../shared/battle-tricks.js';
 import { API, botLogin, getDoc, sleep } from './lib.js';
+import { mustAttack } from '../shared/forced-attacks.js';
+import { chooseMove, botAttacks, hidden } from './bot-planner.js';
+import { xyzLevelLock } from '../shared/turn-locks.js';
+import { isXyzMonster } from '../shared/extra-summon.js';
 
 const args = process.argv.slice(2);
 const flag = (name, def) => Number((args.find((a) => a.startsWith(`--${name}=`)) || '').split('=')[1]) || def;
@@ -46,6 +50,9 @@ const flag = (name, def) => Number((args.find((a) => a.startsWith(`--${name}=`))
 const ROOM = args.find((a) => !a.startsWith('--')) || 'yugi';
 let HOST = ROOM;
 const TURNS = flag('turns', Infinity);
+// --level=easy: one move at a time, as below. normal, hard: plans its turns (bot-planner.js).
+const LEVEL = ((args.find((a) => a.startsWith('--level=')) || '').split('=')[1]) || 'easy';
+const PLANS = LEVEL !== 'easy';
 const ROOM_FRESH_MS = 2 * 60 * 1000; // same rule as the app's room list
 const GIVE_UP_MS = 10 * 60 * 1000; // how long to wait for a room to open
 const DECK = 'Kaiba Reloaded Starter Deck';
@@ -306,7 +313,7 @@ async function useTriggers(before, tributed = []) {
       let best = null;
       for (const o of options) {
         if (effectBlocked(o.card, o.effect, o.self)) continue;
-        const plan = await planEffect({ card, effect: o.effect, mine: structuredClone(latest.guestBoard), theirs: structuredClone(latest.hostBoard), self: { ...o.self, card }, me: BOT, opponent: HOST, mainDeck: botDeck, extraDeck: botExtra });
+        const plan = await planEffect({ card, effect: o.effect, mine: structuredClone(latest.guestBoard), theirs: structuredClone(latest.hostBoard), self: { ...o.self, card }, me: BOT, opponent: HOST, mainDeck: botDeck, extraDeck: botExtra, turn: latest.duel && latest.duel.turn });
         if (plan && plan.gain > 0 && (!best || plan.gain > best.gain)) best = { gain: plan.gain, o };
       }
       chosen.add(`${card.id}:${effect.choice}`);
@@ -317,7 +324,7 @@ async function useTriggers(before, tributed = []) {
     if (effect.momentText && (boardNeedsProblem(effect, latest.guestBoard, latest.hostBoard, card) || timingProblem(effect, latest.duel, BOT, card))) continue;
     if (effectBlocked(card, effect, self)) continue;
     if (effect.steps.length === 1 && effect.steps[0].do === 'special') { await useSpecial(card, effect.steps[0].name, { ...self, card }); continue; }
-    const plan = await planEffect({ card, effect, mine: structuredClone(latest.guestBoard), theirs: structuredClone(latest.hostBoard), self: { ...self, card }, me: BOT, opponent: HOST, mainDeck: botDeck, extraDeck: botExtra });
+    const plan = await planEffect({ card, effect, mine: structuredClone(latest.guestBoard), theirs: structuredClone(latest.hostBoard), self: { ...self, card }, me: BOT, opponent: HOST, mainDeck: botDeck, extraDeck: botExtra, turn: latest.duel && latest.duel.turn });
     if (!plan || plan.gain <= 0) { log(`${card.name}'s effect isn't worth it now.`); continue; }
     // Its Set Trap for this moment (moments.js): turned face-up first.
     let used = card;
@@ -549,7 +556,7 @@ async function answerChoice() {
     if (card && card.exists && card.set && copyKey(card) === at.uid) {
       const up = { ...card, set: false }, self = { side: 'mine', zone: 'spelltraps', index: at.index, id: card.id, card: up }, trap = /Trap/.test(card.type || '');
       b.st[at.index] = up;
-      const judged = trap ? baited(up, { mine: b, theirs: latest.hostBoard, duel: latest.duel, user: BOT, self, mainDeck: botDeck, extraDeck: botExtra }) : null;
+      const judged = trap ? baited(up, { mine: b, theirs: latest.hostBoard, duel: latest.duel, user: BOT, self, mainDeck: botDeck, extraDeck: botExtra, turn: latest.duel && latest.duel.turn }) : null;
       const event = { by: BOT, kind: 'effect', name: 'Bait Doll', steps: [`Reveal ${card.name}: ${!trap ? "it isn't a Trap Card, so it stays face-down" : !judged ? "its timing is wrong, so it's destroyed" : "it's activated"}`] };
       if (!trap) await patch({ 'duel.event': event });
       else {
@@ -662,10 +669,11 @@ function effectBlocked(card, effect, self, quiet = false) {
   if (problems.length && !quiet) log(`Not using ${card.name}: ${problems[0]}`);
   return problems.length > 0;
 }
+const summonProblem = (card, how) => [...lockProblems(latest, BOT, { kind: how, card }), ...summonProblems(card, { how, boards: [latest.guestBoard, latest.hostBoard], duel: latest.duel, username: BOT }).filter((p) => /^You activated/.test(p))][0] || null;
 function summonBlocked(card, how) {
-  const problems = [...lockProblems(latest, BOT, { kind: how, card }), ...summonProblems(card, { how, boards: [latest.guestBoard, latest.hostBoard], duel: latest.duel, username: BOT }).filter((p) => /^You activated/.test(p))];
-  if (problems.length) log(`Not Summoning ${card.name}: ${problems[0]}`);
-  return problems.length > 0;
+  const problem = summonProblem(card, how);
+  if (problem) log(`Not Summoning ${card.name}: ${problem}`);
+  return !!problem;
 }
 
 // ---- Damage Step tricks (Honest, Rush Recklessly...) ----
@@ -842,9 +850,13 @@ async function extraSummons() {
     const choice = chooseExtraSummon({ me, them: latest.hostBoard, extra: botExtra, duel: latest.duel, username: BOT });
     if (!choice) return;
     if (summonBlocked(choice.card, 'special')) return;
-    const { card, kind, materials } = choice;
+    if (!await extraSummon(choice)) return;
+  }
+}
+async function extraSummon({ card, kind, materials }) {
+    const me = structuredClone(latest.guestBoard);
     const taken = await deckRequest('take', { pile: 'extraDeck', id: card.id, uid: card.uid }).catch(() => ({}));
-    if (!taken.card) { log(`Couldn't take ${card.name} from the Extra Deck.`); return; }
+    if (!taken.card) { log(`Couldn't take ${card.name} from the Extra Deck.`); return false; }
     botExtra = botExtra.filter((c, i) => i !== botExtra.findIndex((x) => sameCopy(x, card)));
     const before = structuredClone(latest);
     const used = materials.map((i) => me.m1[i]);
@@ -861,7 +873,7 @@ async function extraSummons() {
     await patch(fields);
     log(`${kind === 'xyz' ? 'Xyz' : 'Synchro'} Summoned ${card.name} (ATK ${atk(card)}) with ${used.map((c) => c.name).join(' and ')}`);
     await useTriggers(before);
-  }
+    return true;
 }
 
 // Carries out an effect on the boards, then writes them, logs it and records a once-per-turn use.
@@ -869,12 +881,12 @@ async function extraSummons() {
 // carried out and written, then you may respond. A negated effect keeps its costs paid and still
 // counts as used ("once per turn"). Returns { rest, paid, negated } (rest: the effect without
 // its costs), or null when the costs couldn't be paid.
-async function payThenAsk(card, effect, self, io, decks) {
+async function payThenAsk(card, effect, self, io, decks, want = null) {
   const first = effect.steps.findIndex((s) => !s.cost);
   const k = first < 0 ? effect.steps.length : first;
   let paid = [];
   if (k > 0) {
-    const r = await runEffect({ card, effect: { ...effect, steps: effect.steps.slice(0, k) }, mine: structuredClone(latest.guestBoard), theirs: structuredClone(latest.hostBoard), self, me: BOT, opponent: HOST, io, decks, turn: latest.duel && latest.duel.turn });
+    const r = await runEffect({ card, effect: { ...effect, steps: effect.steps.slice(0, k) }, mine: structuredClone(latest.guestBoard), theirs: structuredClone(latest.hostBoard), self, me: BOT, opponent: HOST, io, decks, want, turn: latest.duel && latest.duel.turn });
     if (!r || r.done.length < k) return null;
     const fields = {};
     for (const key of ['m1', 'st', 'hand', 'graveyard', 'banishedZone', 'lifePoints']) {
@@ -908,7 +920,7 @@ async function payThenAsk(card, effect, self, io, decks) {
   return { rest: { ...effect, steps: effect.steps.slice(k) }, paid, negated };
 }
 
-async function carryOut(card, effect, self, me) {
+async function carryOut(card, effect, self, me, want = null) {
   const decks = { mainDeck: [...botDeck], extraDeck: [...botExtra] };
   let searched = false;
   const io = {
@@ -942,12 +954,12 @@ async function carryOut(card, effect, self, me) {
       return { mine: structuredClone(latest.guestBoard), theirs: structuredClone(latest.hostBoard) };
     },
   };
-  const asked = await payThenAsk(card, effect, self, io, decks);
+  const asked = await payThenAsk(card, effect, self, io, decks, want);
   if (!asked) { log(`${card.name} couldn't be carried out.`); return null; }
   if (asked.negated) return null;
   me = structuredClone(latest.guestBoard);
   const handBefore = new Set((me.hand || []).map((c) => c && c.id));
-  const r = await runEffect({ card, answer: lastAnswer || (damageTurned(latest.duel, BOT) ? { reflect: 1 } : null), effect: asked.rest, mine: me, theirs: structuredClone(latest.hostBoard), self, me: BOT, opponent: HOST, io, decks, turn: latest.duel && latest.duel.turn });
+  const r = await runEffect({ card, answer: lastAnswer || (damageTurned(latest.duel, BOT) ? { reflect: 1 } : null), effect: asked.rest, mine: me, theirs: structuredClone(latest.hostBoard), self, me: BOT, opponent: HOST, io, decks, want, turn: latest.duel && latest.duel.turn });
   if (r) r.done = [...asked.paid, ...r.done];
   if (!r || !r.done.length) { log(`${card.name} couldn't be carried out.`); return null; }
   const fields = {};
@@ -998,14 +1010,14 @@ const statsFn = (room) => (side, i) => withCurrentStats(room, side === 'mine' ? 
 
 // Plays a Spell from the hand: puts it face-up in a Spell & Trap Zone, then carries out its effect
 // with the bot's choices, the way the duel screen does.
-async function useSpell(card, effect) {
+async function useSpell(card, effect, want = null) {
   const me = structuredClone(latest.guestBoard);
   const slot = SPELL_SLOTS.find((i) => vacant(me.st[i]));
   if (!slot) return false;
   me.hand.splice(me.hand.findIndex((c) => sameCopy(c, card)), 1);
   me.st[slot] = { ...card, exists: true, set: false, defensePosition: false };
   await patch({ 'guestBoard.hand': me.hand, 'guestBoard.st': me.st });
-  await carryOut(card, effect, { card: me.st[slot], side: 'mine', zone: 'spelltraps', index: slot, id: card.id }, structuredClone(latest.guestBoard));
+  await carryOut(card, effect, { card: me.st[slot], side: 'mine', zone: 'spelltraps', index: slot, id: card.id }, structuredClone(latest.guestBoard), want);
   // A Normal or Quick-Play Spell goes to the graveyard once it resolves (a negated one is there already).
   const mine = structuredClone(latest.guestBoard);
   const here = mine.st[slot];
@@ -1032,7 +1044,7 @@ async function useGoodSpells() {
       const self = { card: placed.st[slot], side: 'mine', zone: 'spelltraps', index: slot, id: card.id };
       for (const effect of effectsNow(card, 'spelltraps', { mine: placed, theirs: latest.hostBoard, turn: latest.duel.turn })) {
         if (!canUse(card, effect, self)) continue;
-        const plan = await planEffect({ card, effect, mine: structuredClone(placed), theirs: structuredClone(latest.hostBoard), self, me: BOT, opponent: HOST, mainDeck: botDeck, extraDeck: botExtra });
+        const plan = await planEffect({ card, effect, mine: structuredClone(placed), theirs: structuredClone(latest.hostBoard), self, me: BOT, opponent: HOST, mainDeck: botDeck, extraDeck: botExtra, turn: latest.duel && latest.duel.turn });
         if (plan && plan.gain > 300 && (!best || plan.gain > best.gain)) best = { card, effect, gain: plan.gain };
       }
     }
@@ -1067,7 +1079,7 @@ async function useCardEffects() {
       for (const effect of effectsNow(card, zone, { mine: me, theirs: latest.hostBoard, turn: latest.duel.turn })) {
         const key = `${zone}:${zone === 'graveyard' || zone === 'hand' ? '' : index}:${card.id}:${effect.text}`;
         if (done.has(key) || !canUse(card, effect, self)) continue;
-        const plan = await planEffect({ card, effect, mine: structuredClone(me), theirs: structuredClone(latest.hostBoard), self, me: BOT, opponent: HOST, mainDeck: botDeck, extraDeck: botExtra });
+        const plan = await planEffect({ card, effect, mine: structuredClone(me), theirs: structuredClone(latest.hostBoard), self, me: BOT, opponent: HOST, mainDeck: botDeck, extraDeck: botExtra, turn: latest.duel && latest.duel.turn });
         if (!plan || plan.gain <= 300) { done.add(key); continue; }
         if (!best || plan.gain > best.gain) best = { card, effect, self, key, gain: plan.gain };
       }
@@ -1086,21 +1098,23 @@ async function usePassiveSpells() {
     const choice = choosePassive({ mine: latest.guestBoard, theirs: latest.hostBoard,
       allowed: (card) => !upkeepOf(card) && !takesControlWhenEquipped(card) && !lockedOut(latest, card) && !lockProblems(latest, BOT, { kind: 'activate', card, from: 'hand' }).length && !/pay(?:ing)? \d+ (?:LP|Life Points)|you take \d+/i.test(card.desc || '') });
     if (!choice) return;
-    const { card, slot, equip } = choice;
+    await playPassive(choice);
+  }
+}
+async function playPassive({ card, slot, equip, gain }) {
     const me = structuredClone(latest.guestBoard);
     me.hand.splice(me.hand.findIndex((c) => sameCopy(c, card)), 1);
     me.st[slot] = { ...card, exists: true, set: false, defensePosition: false };
     await patch({ 'guestBoard.hand': me.hand, 'guestBoard.st': me.st });
-    if (await negatedByYou(card, { zone: 'spelltraps', index: slot })) continue;
+    if (await negatedByYou(card, { zone: 'spelltraps', index: slot })) return;
     if (equip) {
       const st = structuredClone(latest.guestBoard.st);
       const target = latest.guestBoard.m1[equip.index];
-      if (!st[slot]?.exists || !sameCopy(st[slot], card) || !target?.exists || !sameCopy(target, equip.card)) continue;
+      if (!st[slot]?.exists || !sameCopy(st[slot], card) || !target?.exists || !sameCopy(target, equip.card)) return;
       st[slot] = { ...st[slot], equippedTo: { board: 'guestBoard', index: equip.index, id: equip.card.id, ...uidOf(equip.card) } };
       await patch({ 'guestBoard.st': st, 'duel.event': { by: BOT, kind: 'equipped', name: card.name, target: target.name } });
     }
-    log(`Played ${card.name}${equip ? ` on ${equip.card.name}` : ''} (+${Math.round(choice.gain)}).`);
-  }
+    log(`Played ${card.name}${equip ? ` on ${equip.card.name}` : ''}${gain ? ` (+${Math.round(gain)})` : ''}.`);
 }
 
 // Monsters in the hand with a Summon procedure of their own (Chaos Sorcerer: banish 1 LIGHT and 1
@@ -1120,13 +1134,98 @@ async function useSummonProcedures() {
     });
     if (!best) return;
     const self = { side: 'mine', zone: 'hand', index: best.index, id: best.card.id, card: best.card };
-    const plan = await planEffect({ card: best.card, effect: best.effect, mine: structuredClone(me), theirs: structuredClone(latest.hostBoard), self, me: BOT, opponent: HOST, mainDeck: botDeck, extraDeck: botExtra });
+    const plan = await planEffect({ card: best.card, effect: best.effect, mine: structuredClone(me), theirs: structuredClone(latest.hostBoard), self, me: BOT, opponent: HOST, mainDeck: botDeck, extraDeck: botExtra, turn: latest.duel && latest.duel.turn });
     if (!plan) return;
     log(`Special Summoning ${best.card.name} by its own procedure.`);
     const before = me.hand.length;
     await carryOut(best.card, best.effect, self, structuredClone(me));
     if ((latest.guestBoard.hand || []).length >= before) return;
   }
+}
+
+// The Normal Summon or Set, with its Tributes.
+async function normalSummon(summon, duel) {
+  const { card, set, tributes } = summon;
+  const me = structuredClone(latest.guestBoard);
+  const beforeSummon = structuredClone(latest);
+  const tributedCards = tributes.map((i) => me.m1[i]).filter((c) => c && c.exists);
+  for (const i of tributes) {
+    me.graveyard.push(asGraveCard(me.m1[i]));
+    log(`Tributed ${me.m1[i].name}`);
+    me.m1[i] = emptySlot();
+  }
+  const slot = SLOTS.find((i) => vacant(me.m1[i]));
+  me.hand.splice(me.hand.findIndex((c) => sameCopy(c, card)), 1);
+  me.m1[slot] = { ...card, exists: true, set, defensePosition: set };
+  await patch({
+    'guestBoard.hand': me.hand, 'guestBoard.m1': me.m1, 'guestBoard.graveyard': me.graveyard,
+    'duel.normalSummon': { turn: duel.turn, by: BOT, name: set ? null : card.name },
+  });
+  log(set ? 'Set a monster face-down in Defense Position' : `Summoned ${card.name} (ATK ${atk(card)})`);
+  await useTriggers(beforeSummon, tributedCards);
+}
+
+// ---- planned turns (Normal and Hard; decisions in scripts/bot-planner.js) ----
+// Checks a rule on a board the bot is only thinking about.
+const as = (state, mine, check) => {
+  const real = latest;
+  latest = { ...real, guestBoard: mine || state.mine, hostBoard: state.theirs, duel: state.duel };
+  try { return check(); } finally { latest = real; }
+};
+const keepable = (card) => !upkeepOf(card) && !takesControlWhenEquipped(card) && !lockedOut(latest, card) && !lockProblems(latest, BOT, { kind: 'activate', card, from: 'hand' }).length && !/pay(?:ing)? \d+ (?:LP|Life Points)|you take \d+/i.test(card.desc || '');
+const RULES = {
+  canUse: (state, card, effect, self, mine) => as(state, mine, () => canUse(card, effect, self)),
+  canSummon: (state, card, how) => as(state, null, () => !summonProblem(card, how)),
+  canPlay: (state, card) => as(state, null, () => !lockedOut(latest, card) && !effectBlocked(card, { text: '', steps: [], from: ['spelltraps'] }, null, true)),
+  canKeep: (state, card) => as(state, null, () => keepable(card)),
+  materials: (state, card, faceUp) => (isXyzMonster(card) ? faceUp.filter((i) => !xyzLevelLock(state.duel, BOT, state.mine.m1[i])) : faceUp),
+};
+// A Main Phase: the first move of the best plan, then a new plan, until stopping is best.
+async function plannedMain(attacks) {
+  const tried = new Set();
+  const place = () => JSON.stringify([latest.guestBoard.m1, latest.guestBoard.st, (latest.guestBoard.hand || []).map(copyKey), latest.guestBoard.graveyard?.length, latest.hostBoard.m1, latest.hostBoard.st, latest.hostBoard.lifePoints]);
+  for (let n = 0; n < 14 && !over() && !roomGone; n++) {
+    await waitForTheirEffect();
+    if (!['main1', 'main2'].includes(latest.duel.phase)) return;
+    const move = await chooseMove({ mine: structuredClone(latest.guestBoard), theirs: structuredClone(latest.hostBoard), duel: latest.duel, bot: BOT, host: HOST, mainDeck: botDeck || [], extraDeck: botExtra || [], rules: RULES, attacks, tried });
+    if (!move) { log(`No better move. Hand: ${(latest.guestBoard.hand || []).map((c) => c.name).join(', ') || 'empty'}`); return; }
+    const { action } = move;
+    log(`Plan (+${move.gain > 100000 ? 'win' : Math.round(move.gain)}): ${move.line.join(', ')}`);
+    const before = place();
+    try { await carryOutMove(action); } catch (err) { log(`${action.card.name} failed:`, err.message); }
+    latest = (await getDoc(api, 'rooms', ROOM)) || latest;
+    // Each effect once a turn, and nothing twice that changed nothing.
+    if (action.kind !== 'position' || before === place()) tried.add(action.key);
+  }
+}
+async function carryOutMove(action) {
+  const { kind, card } = action;
+  if (kind === 'summon') return normalSummon(action, latest.duel);
+  if (kind === 'spell') return useSpell(card, action.effect, action.want);
+  if (kind === 'passive') return playPassive(action);
+  if (kind === 'extra') return extraSummon({ card, kind: action.extra, materials: action.materials });
+  if (kind === 'position') {
+    const before = structuredClone(latest);
+    const m1 = structuredClone(latest.guestBoard.m1);
+    const now = m1[action.index];
+    if (!now?.exists || !sameCopy(now, card)) return null;
+    m1[action.index] = { ...now, set: false, defensePosition: now.set ? false : !now.defensePosition, positionTurn: latest.duel.turn };
+    await patch({ 'guestBoard.m1': m1 });
+    log(action.flip ? `Flip Summoned ${card.name}` : `Changed ${card.name} to ${m1[action.index].defensePosition ? 'Defense' : 'Attack'} Position`);
+    return useTriggers(before);
+  }
+  const before = structuredClone(latest);
+  await carryOut(card, action.effect, action.self, structuredClone(latest.guestBoard), action.want);
+  return action.self.zone === 'hand' ? useTriggers(before) : null;
+}
+// The next attack of the best plan for this Battle Phase, in chooseAttack's form.
+function plannedAttack() {
+  const state = { mine: latest.guestBoard, theirs: hidden(latest.hostBoard), duel: latest.duel, bot: BOT, host: HOST };
+  const [first] = botAttacks(state).steps;
+  if (first) return { attackerIndex: first.a.i, targetIndex: first.t ? first.t.i : null };
+  // One that must attack still does.
+  const forced = chooseAttack({ me: latest.guestBoard, them: latest.hostBoard, turn: latest.duel.turn, attacked: latest.duel.attacks || [], stats: statsFn(latest), duel: latest.duel });
+  return forced && mustAttack(latest.guestBoard.m1[forced.attackerIndex], { mine: latest.guestBoard, theirs: latest.hostBoard, turn: latest.duel.turn }) ? forced : null;
 }
 
 async function playTurn(duel) {
@@ -1155,32 +1254,16 @@ async function playTurn(duel) {
   const noMain1 = phaseAfter(latest.duel) !== 'main1';
   if (!noMain1) {
   await phase('main1');
+  if (PLANS) { await ritualSummon(); await plannedMain(!firstTurn && !phaseProblem('battle', latest.duel, BOT, [latest.guestBoard, latest.hostBoard])); }
 
-  // Main Phase 1: Spells that clear the way (Dark Hole...), the Normal Summon, then Spells
+  // Easy, Main Phase 1: Spells that clear the way (Dark Hole...), the Normal Summon, then Spells
   // that need a monster (Tribute to the Doomed...), then Set the Traps.
+  if (!PLANS) {
   await useGoodSpells();
   await waitForTheirEffect();
   me = structuredClone(latest.guestBoard);
   const summon = chooseSummon({ me, them: latest.hostBoard });
-  if (summon && !summonBlocked(summon.card, summon.set ? 'set' : 'normal')) {
-    const { card, set, tributes } = summon;
-    const beforeSummon = structuredClone(latest);
-    const tributedCards = tributes.map((i) => me.m1[i]).filter((c) => c && c.exists);
-    for (const i of tributes) {
-      me.graveyard.push(asGraveCard(me.m1[i]));
-      log(`Tributed ${me.m1[i].name}`);
-      me.m1[i] = emptySlot();
-    }
-    const slot = SLOTS.find((i) => vacant(me.m1[i]));
-    me.hand.splice(me.hand.findIndex((c) => sameCopy(c, card)), 1);
-    me.m1[slot] = { ...card, exists: true, set, defensePosition: set };
-    await patch({
-      'guestBoard.hand': me.hand, 'guestBoard.m1': me.m1, 'guestBoard.graveyard': me.graveyard,
-      'duel.normalSummon': { turn: duel.turn, by: BOT, name: set ? null : card.name },
-    });
-    log(set ? 'Set a monster face-down in Defense Position' : `Summoned ${card.name} (ATK ${atk(card)})`);
-    await useTriggers(beforeSummon, tributedCards);
-  }
+  if (summon && !summonBlocked(summon.card, summon.set ? 'set' : 'normal')) await normalSummon(summon, duel);
   await useGoodSpells();
   await ritualSummon();
   await secondNormalSummon(duel);
@@ -1188,6 +1271,7 @@ async function playTurn(duel) {
   await extraSummons();
   await usePassiveSpells();
   await useCardEffects();
+  }
   me = structuredClone(latest.guestBoard);
   let setAny = false;
   for (const card of me.hand.filter((c) => /Trap/.test(c.type))) {
@@ -1210,7 +1294,7 @@ async function playTurn(duel) {
     for (let n = 0; n < 5 && !over() && !roomGone && latest.duel.phase === 'battle'; n++) {
       if ((latest.hostBoard.lifePoints ?? 8000) <= 0) break;
       if (await waitForTheirEffect() && latest.duel.phase !== 'battle') break;
-      const choice = chooseAttack({ me: latest.guestBoard, them: latest.hostBoard, turn: latest.duel.turn, attacked: latest.duel.attacks || [], stats: statsFn(latest), duel: latest.duel });
+      const choice = PLANS ? plannedAttack() : chooseAttack({ me: latest.guestBoard, them: latest.hostBoard, turn: latest.duel.turn, attacked: latest.duel.attacks || [], stats: statsFn(latest), duel: latest.duel });
       if (!choice) break;
       const a = choice.attackerIndex, t = choice.targetIndex;
       const attacker = withCurrentStats(latest, 'guestBoard', a);
@@ -1247,6 +1331,14 @@ async function playTurn(duel) {
           latest = (await getDoc(api, 'rooms', ROOM)) || latest;
           continue;
         }
+        // You Summoned a monster in answer to it, and the bot has a card that could respond.
+        const summon = latest.duel && latest.duel.pendingSummon;
+        if (summon && summon.by === HOST && summon.at !== answeringSummon) {
+          answeringSummon = summon.at;
+          try { await answerSummon(summon); } catch (err) { log('Answering the Summon failed:', err.message); }
+          latest = (await getDoc(api, 'rooms', ROOM)) || latest;
+          continue;
+        }
         const p = latest.duel && latest.duel.pendingAttack;
         if (p && p.by === BOT && p.status === 'replay') {
           try { await chooseAgain(); } catch (err) { log('Choosing again failed:', err.message); }
@@ -1268,7 +1360,8 @@ async function playTurn(duel) {
   }
 
   // Main Phase 2: monsters that would lose to your strongest go to Defense Position.
-  const changes = choosePositionChanges({ me: latest.guestBoard, them: latest.hostBoard, turn: latest.duel.turn, attacked: latest.duel.attacks || [], stats: statsFn(latest) });
+  if (PLANS && latest.duel.phase === 'main2') await plannedMain(false);
+  const changes = PLANS ? [] : choosePositionChanges({ me: latest.guestBoard, them: latest.hostBoard, turn: latest.duel.turn, attacked: latest.duel.attacks || [], stats: statsFn(latest) });
   if (changes.length) {
     const m1 = structuredClone(latest.guestBoard.m1);
     for (const i of changes) { m1[i] = { ...m1[i], defensePosition: true }; log(`Changed ${m1[i].name} to Defense Position`); }
@@ -1325,6 +1418,31 @@ const STOPS = (o) => o.entry.stop || o.entry.destroy || o.entry.banishAttacker |
 // This turn's battle locks (Waboku) join the modifiers: the host attacks, the bot defends.
 const resolveAgainstBot = (attacker, target, modifiers, ctx) => applyModifiers(battle(attacker, target, ctx), { ...lockModifiers(latest && latest.duel, { attacker: latest && latest.host, defender: BOT }), ...modifiers });
 
+// Normal and Hard keep their Traps for an attack that matters: one that would beat a monster worth
+// keeping, do 1000 or more damage, or bring the bot low, by a monster worth stopping. A card that
+// destroys every attacker waits for two of them, unless it's needed now.
+function worthStopping(options, pending, { a, t }) {
+  if (!options.length || !a) return null;
+  const me = latest.guestBoard, them = latest.hostBoard;
+  const r = resolveAgainstBot(a, t, {}, { attackerBoard: them, defenderBoard: me, turn: latest.duel.turn });
+  const life = Number(me.lifePoints ?? 8000), damage = r.damageToDefender || 0;
+  if (!r.targetDestroyed && !damage) return null;
+  // What your other monsters that haven't attacked could still do this turn.
+  const later = SLOTS.map((i) => ({ i, c: them.m1[i] })).filter(({ i, c }) => c?.exists && !c.set && !c.defensePosition && i !== pending.attackerIndex && !(latest.duel.attacks || []).includes(i));
+  const more = later.reduce((n, { i }) => n + atk(withCurrentStats(latest, 'hostBoard', i)), 0);
+  const danger = life - damage - (SLOTS.some((i) => me.m1[i]?.exists && i !== pending.targetIndex) ? 0 : more) <= 1500;
+  const strongest = Math.max(0, ...later.map(({ i }) => atk(withCurrentStats(latest, 'hostBoard', i))));
+  const matters = danger || damage >= 1000 || (r.targetDestroyed && Math.max(atk(t), Number(t && t.def) || 0) >= 1500);
+  if (!matters) return null;
+  const wide = (o) => o.entry.destroy && o.entry.destroy !== 'attacker';
+  const stops = options.filter(STOPS);
+  const single = stops.filter((o) => !wide(o)), all = stops.filter(wide);
+  if (later.length && all.length) return all[0];
+  // A stronger monster of yours is still to attack: keep the last card for that one.
+  if (single.length === 1 && !danger && strongest >= atk(a) + 400) return null;
+  return single[0] || (danger || atk(a) >= 2300 ? all[0] : null) || options.find((o) => o.entry.modifiers) || null;
+}
+
 async function answerAttack(pending) {
   const done = (...kinds) => ({ 'duel.pendingAttack': null, 'duel.event': kinds.map((kind) => ({ by: BOT, kind })) });
   // Its monster's own effects for before damage (Yubel, Reflect Bounder) first.
@@ -1349,7 +1467,7 @@ async function answerAttack(pending) {
   };
   const hurts = (() => { const { a, t } = statsOf(latest); const r = resolveAgainstBot(a, t, {}, { attackerBoard: latest.hostBoard, defenderBoard: me, turn: latest.duel.turn }); return r.damageToDefender > 0 || r.targetDestroyed; })();
   const options = findResponses({ board: me, duel: latest.duel, pending, me: BOT }).filter((o) => o.entry && !lockedOut(latest, o.card));
-  let option = options.find(STOPS) || (hurts ? options.find((o) => o.entry.modifiers) : null);
+  let option = PLANS ? worthStopping(options, pending, statsOf(latest)) : options.find(STOPS) || (hurts ? options.find((o) => o.entry.modifiers) : null);
   let attackOver = false;
 
   // Activating it starts a Chain: a set card is turned face-up, and you may respond to it (Trap
