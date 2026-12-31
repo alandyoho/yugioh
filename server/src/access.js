@@ -73,6 +73,8 @@ export function checkWrite({ me, profiles, collection, id, method, body, previou
       if (method === 'DELETE') return null;
       if (!next || !sameEmail(next.email, me.email)) deny("Your profile's email is changed from Settings");
       if (next.username !== undefined && next.username !== id) deny("Your username can't be changed");
+      // Only one that was earned: POST /badges/show. (Older apps save profiles without it.)
+      if (next.badge !== undefined && next.badge !== ((previous && previous.badge) ?? null) && next.badge !== (previous && previous.badge)) deny('Choose your badge from your page');
       return null;
     }
     if (!previous) {

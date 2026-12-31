@@ -1,0 +1,107 @@
+// Badges, earned in finished duels against other players. The server works them out from the
+// duel records each time (server/src/duelRecords.js), so nothing is stored but the one a player
+// chose to show (users/<name>.badge), and a new badge also counts duels already played.
+//
+// Each has a goal and a count that only goes up; it's earned in the duel that reaches the goal.
+//   gold      a hard one
+//   progress  show how far along it is ("12 of 25"); for the others it's done or it isn't
+//   count     (t: the running totals below) => a number
+
+const newTotals = () => ({
+  played: 0, won: 0, streak: 0, bestStreak: 0, second: 0, summons: { fusion: 0, ritual: 0, synchro: 0, xyz: 0 }, inOneDuel: 0,
+  chain: 0, bigHit: 0, bigTurn: 0, cards: {}, decks: new Set(), foes: {}, sweeps: 0, bot: 0,
+  exodia: 0, deckOut: 0, fast: 0, long: 0, untouched: 0, comeback: 0, wire: 0,
+});
+const most = (o) => Math.max(0, ...Object.values(o));
+
+export const BADGES = [
+  { id: 'first-win', name: 'First Win', how: 'Win a duel', icon: 'trophy', goal: 1, count: (t) => t.won },
+  { id: 'wins-10', name: 'Duelist', how: 'Win 10 duels', icon: 'trophy', goal: 10, progress: true, count: (t) => t.won },
+  { id: 'wins-25', name: 'Finalist', how: 'Win 25 duels', icon: 'trophy', goal: 25, progress: true, count: (t) => t.won },
+  { id: 'wins-50', name: 'Champion', how: 'Win 50 duels', icon: 'crown', goal: 50, progress: true, count: (t) => t.won },
+  { id: 'wins-100', name: 'King of Games', how: 'Win 100 duels', icon: 'crown', gold: true, goal: 100, progress: true, count: (t) => t.won },
+  { id: 'streak-3', name: 'Hat Trick', how: 'Win 3 duels in a row', icon: 'flame', goal: 3, progress: true, count: (t) => t.bestStreak },
+  { id: 'streak-5', name: 'Unstoppable', how: 'Win 5 duels in a row', icon: 'flame', goal: 5, progress: true, count: (t) => t.bestStreak },
+  { id: 'streak-10', name: 'On Fire', how: 'Win 10 duels in a row', icon: 'flame', gold: true, goal: 10, progress: true, count: (t) => t.bestStreak },
+  { id: 'heart', name: 'Heart of the Cards', how: 'Win after falling below 500 Life Points', icon: 'heart', gold: true, goal: 1, count: (t) => t.comeback },
+  { id: 'wire', name: 'Down to the Wire', how: 'Win with 100 Life Points or fewer left', icon: 'heart', gold: true, goal: 1, count: (t) => t.wire },
+  { id: 'untouched', name: 'Untouchable', how: 'Win without ever falling below 8,000 Life Points', icon: 'shield', gold: true, goal: 1, count: (t) => t.untouched },
+  { id: 'exodia', name: 'Obliterate!', how: 'Win with Exodia', icon: 'eye', gold: true, goal: 1, count: (t) => t.exodia },
+  { id: 'deck-out', name: 'Nothing Left', how: 'Win because your opponent ran out of cards', icon: 'cards', goal: 1, count: (t) => t.deckOut },
+  { id: 'fast', name: 'Blitz', how: 'Win by turn 3', icon: 'bolt', goal: 1, count: (t) => t.fast },
+  { id: 'long', name: 'Long Game', how: 'Win after turn 20', icon: 'hourglass', goal: 1, count: (t) => t.long },
+  { id: 'second', name: 'Second Wind', how: 'Win 5 duels going second', icon: 'hourglass', goal: 5, progress: true, count: (t) => t.second },
+  { id: 'hit-3000', name: 'Heavy Hitter', how: 'Deal 3,000 damage in one hit', icon: 'swords', goal: 3000, count: (t) => t.bigHit },
+  { id: 'hit-5000', name: 'Devastator', how: 'Deal 5,000 damage in one hit', icon: 'swords', gold: true, goal: 5000, count: (t) => t.bigHit },
+  { id: 'one-turn', name: 'One Turn', how: 'Deal 8,000 damage in one turn', icon: 'bolt', gold: true, goal: 8000, count: (t) => t.bigTurn },
+  { id: 'chain-3', name: 'Quick Thinking', how: 'Take part in a Chain of 3', icon: 'chain', goal: 3, count: (t) => t.chain },
+  { id: 'chain-4', name: 'Chain Reaction', how: 'Take part in a Chain of 4', icon: 'chain', goal: 4, count: (t) => t.chain },
+  { id: 'chain-6', name: 'Chain Master', how: 'Take part in a Chain of 6', icon: 'chain', gold: true, goal: 6, count: (t) => t.chain },
+  { id: 'fusion-1', name: 'Polymerized', how: 'Fusion Summon a monster', icon: 'spiral', goal: 1, count: (t) => t.summons.fusion },
+  { id: 'fusion-25', name: 'Fusion Master', how: 'Fusion Summon 25 monsters', icon: 'spiral', goal: 25, progress: true, count: (t) => t.summons.fusion },
+  { id: 'ritual-1', name: 'Ancient Rite', how: 'Ritual Summon a monster', icon: 'eye', goal: 1, count: (t) => t.summons.ritual },
+  { id: 'synchro-1', name: 'In Tune', how: 'Synchro Summon a monster', icon: 'star', goal: 1, count: (t) => t.summons.synchro },
+  { id: 'synchro-25', name: 'Synchro Star', how: 'Synchro Summon 25 monsters', icon: 'star', goal: 25, progress: true, count: (t) => t.summons.synchro },
+  { id: 'xyz-1', name: 'Overlay', how: 'Xyz Summon a monster', icon: 'layers', goal: 1, count: (t) => t.summons.xyz },
+  { id: 'xyz-25', name: 'Overlay Master', how: 'Xyz Summon 25 monsters', icon: 'layers', goal: 25, progress: true, count: (t) => t.summons.xyz },
+  { id: 'all-kinds', name: 'Full Spectrum', how: 'Fusion, Ritual, Synchro and Xyz Summon at least once each', icon: 'star', gold: true, goal: 4, progress: true, count: (t) => Object.values(t.summons).filter(Boolean).length },
+  { id: 'storm', name: 'Summoning Storm', how: 'Summon 5 monsters from your Extra Deck in one duel', icon: 'layers', goal: 5, count: (t) => t.inOneDuel },
+  { id: 'signature', name: 'Signature Card', how: 'Play the same card 25 times', icon: 'cards', goal: 25, progress: true, count: (t) => most(t.cards) },
+  { id: 'variety', name: 'Collector', how: 'Play 200 different cards', icon: 'cards', gold: true, goal: 200, progress: true, count: (t) => Object.keys(t.cards).length },
+  { id: 'decks-3', name: 'Deck Doctor', how: 'Win with 3 different Decks', icon: 'cards', goal: 3, progress: true, count: (t) => t.decks.size },
+  { id: 'sweep', name: 'Match Champion', how: 'Win a Match 2–0', icon: 'crown', goal: 1, count: (t) => t.sweeps },
+  { id: 'rival-10', name: 'Rivalry', how: 'Duel the same player 10 times', icon: 'swords', goal: 10, progress: true, count: (t) => most(t.foes) },
+  { id: 'foes-5', name: 'New Faces', how: 'Duel 5 different players', icon: 'people', goal: 5, progress: true, count: (t) => Object.keys(t.foes).length },
+  { id: 'played-10', name: 'Regular', how: 'Play 10 duels', icon: 'shield', goal: 10, progress: true, count: (t) => t.played },
+  { id: 'played-100', name: 'Duelist for Life', how: 'Play 100 duels', icon: 'shield', gold: true, goal: 100, progress: true, count: (t) => t.played },
+  { id: 'bot', name: 'Training Day', how: 'Beat the practice bot', icon: 'chip', goal: 1, count: (t) => t.bot },
+];
+const BY_ID = Object.fromEntries(BADGES.map((b) => [b.id, b]));
+export const badgeOf = (id) => (Object.hasOwn(BY_ID, id) ? BY_ID[id] : null);
+
+function addDuel(t, r, name) {
+  const won = r.winner === name;
+  if (r.bot) { if (won) t.bot += 1; return; }
+  const mine = r.players[name], foe = r.host === name ? r.guest : r.host;
+  t.played += 1;
+  t.streak = won ? t.streak + 1 : 0;
+  t.bestStreak = Math.max(t.bestStreak, t.streak);
+  t.foes[foe] = (t.foes[foe] || 0) + 1;
+  for (const key of ['chain', 'bigHit', 'bigTurn']) t[key] = Math.max(t[key], mine[key] || 0);
+  let extra = 0;
+  for (const kind of Object.keys(t.summons)) {
+    const n = (mine.summons && mine.summons[kind]) || 0;
+    t.summons[kind] += n;
+    if (kind !== 'ritual') extra += n;
+  }
+  t.inOneDuel = Math.max(t.inOneDuel, extra);
+  for (const [card, n] of Object.entries(mine.cards || {})) t.cards[card] = (t.cards[card] || 0) + n;
+  // A Match's score is in the record of each of its duels; it's over in the last one.
+  if (r.match && r.match.over && r.match.winner === name && !(r.match.wins && r.match.wins[foe])) t.sweeps += 1;
+  if (!won) return;
+  t.won += 1;
+  if (r.first && r.first !== name) t.second += 1;
+  if (r.how === 'exodia') t.exodia += 1;
+  if (r.how === 'deck') t.deckOut += 1;
+  if (r.turns > 20) t.long += 1;
+  if (mine.deck) t.decks.add(mine.deck);
+  // An opponent who gave up at once isn't a feat.
+  if (r.how === 'surrender') return;
+  if (r.turns <= 3) t.fast += 1;
+  if (typeof mine.lowest === 'number' && mine.lowest >= 8000) t.untouched += 1;
+  if (typeof mine.lowest === 'number' && mine.lowest < 500) t.comeback += 1;
+  if (typeof mine.end === 'number' && mine.end > 0 && mine.end <= 100) t.wire += 1;
+}
+
+// Every badge as this player has it: { id, earned: when or null, duel: the startedAt of the duel
+// that earned it, have: how far along (at most the goal) }.
+export function badgesOf(records, name) {
+  const t = newTotals();
+  t.cards = Object.create(null); t.foes = Object.create(null); // names as keys
+  const got = {};
+  for (const r of records.filter((x) => x && x.players && x.players[name]).sort((a, b) => a.at - b.at)) {
+    addDuel(t, r, name);
+    for (const b of BADGES) if (!got[b.id] && b.count(t) >= b.goal) got[b.id] = { earned: r.at, duel: r.startedAt ?? null };
+  }
+  return BADGES.map((b) => ({ id: b.id, earned: null, duel: null, ...got[b.id], have: Math.min(b.goal, b.count(t)) }));
+}
