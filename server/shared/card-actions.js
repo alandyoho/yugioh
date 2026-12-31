@@ -3912,6 +3912,8 @@ function describePlain(step) {
     return `Special Summon ${step.n === 1 ? `1 "${t.name}"` : `${step.n} "${t.name}s"`} (${t.race}/${t.attribute}/Level ${t.level}/ATK ${t.atk}/DEF ${t.def})${step.side === 'theirs' ? " to your opponent's field" : ''}${step.position ? ` in ${step.position === 'defense' ? 'Defense' : 'Attack'} Position` : ''}`;
   }
   if (step.do === 'stats') {
+    // Before the LP is paid (Bark of Dark Ruler): the amount isn't known yet.
+    if (step.ofPaid && step.pick) return `${step.pick.battled ? "The opponent's battling monster" : 'It'} loses that much ${[step.atk && 'ATK', step.def && 'DEF'].filter(Boolean).join(' and ')} until the end of this turn`;
     const whom = step.pick ? `${describeWhich(step.pick)} ${describeFrom(step.pick)}` : 'this card';
     if (step.ofDamage) return `${whom.charAt(0).toUpperCase()}${whom.slice(1)}: ${(step.ofDamage.atk || step.ofDamage.def) > 0 ? 'gains' : 'loses'} ${step.ofDamage.atk ? 'ATK' : 'DEF'} equal to the damage`;
     if (step.rankSum) return `This card: gains ${step.rankSum} ATK for each Rank of the Xyz Monsters on the field${untilWords(step.until)}`;
