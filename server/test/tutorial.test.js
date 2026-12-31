@@ -4,7 +4,7 @@ import fs from 'node:fs';
 
 // The app's files aren't next to the server's on the Pi: these tests are skipped there.
 const missing = (e) => { if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e; return {}; };
-const { answerCard, answersTo, atkOf, CARDS, isLost, makeBoard, judge, movesOn, nextPhase, play, reasonFor, refuse, tributeZones, vexEvent, vexPlay, zoneOf } = await import('../../src/tutorial/engine.js').catch(missing);
+const { answerCard, answersTo, atkOf, CARDS, isLost, makeBoard, judge, movesOn, nextPhase, play, reasonFor, refuse, tributeZones, vexEvent, vexPlay, tricksFor, zoneOf } = await import('../../src/tutorial/engine.js').catch(missing);
 const { UNITS, LESSONS, lessonStatus, afterLesson, unlockedBy, finishText } = await import('../../src/tutorial/lessons.js').catch(missing);
 const { repliesOf, openChain, addLink, vexReply, runChain, resolveChain, speedOf } = await import('../../src/tutorial/chain.js').catch(missing);
 const { materialsWrong } = await import('../../src/tutorial/extra.js').catch(missing);
@@ -21,7 +21,8 @@ const plainName = (board, move) => {
   if (['end', 'next', 'draw'].includes(move.type)) return move.type;
   if (move.type === 'cast' || move.type === 'place') return `${move.type} ${move.card}`;
   if (move.type === 'activate') return `cast ${board.back[move.zone].k}${move.pay ? ` - ${move.pay}` : ''}`;
-  return `${board.mine[move.from].k}>${move.to === null ? 'vex' : board.foe[move.to].k}`;
+  if (move.type === 'calloff') return 'call off';
+  return `${board.mine[move.from].k}>${move.to === null ? 'vex' : board.foe[move.to].k}${move.tricks ? ` with ${move.tricks.join(' then ')}` : ''}`;
 };
 function wins(board, seen = new Map()) {
   if (!board.vex) return [[]];
@@ -69,7 +70,7 @@ function wanted(step, board) {
   if (step.why === 'freshTrap') return { type: 'activate', zone: zoneOf(board.back, step.card) };
   if (step.act === 'turn' || step.why === 'freshSet') return { type: 'turn', zone: zoneOf(board.mine, step.card) };
   if (step.act === 'summon' || step.why === 'summoned' || step.why === 'tributes') return { type: 'summon', card: step.card, zone: board.mine.findIndex((m) => !m), how: step.how || 'atk' };
-  return { type: 'attack', from: zoneOf(board.mine, step.card), to: foe < 0 ? null : foe };
+  return { type: 'attack', from: zoneOf(board.mine, step.card), to: foe < 0 ? null : foe, ...(step.use && { tricks: step.use }) };
 }
 
 test('every lesson can be played from start to finish', () => {
@@ -610,4 +611,51 @@ test('the final notices a lost board quickly', () => {
   const from = Date.now();
   assert.equal(judge(step, b, { type: 'attack', from: 0, to: null }).stuck, true);
   assert.ok(Date.now() - from < 1500, `${Date.now() - from} ms`);
+});
+
+test('Battle’s boards have one way to win, to the exact Life Point', () => {
+  // A plan: the fights, and the cards used, wherever in the turn a Spell was used.
+  const plans = (id) => [...new Set(wins(boardAt(id, 'solve').board).map((line) => line.filter((m) => !m.startsWith('place')).sort().join(', ')))];
+  assert.deepEqual(plans('straight-through').filter((p) => p.includes('swordbeast>fang')).length, plans('straight-through').length);
+  assert.deepEqual(plans('new-challenger'), ['gemini>skull with shrink, gemini>vex']);
+  assert.ok(plans('who-hits-what').length && plans('who-hits-what').every((p) => p.includes('skull>ox') && p.includes('swordbeast>fang')));
+  assert.ok(plans('blow-for-blow').length && plans('blow-for-blow').every((p) => p.includes('doll>dragon with honest then shrink') && p.includes('swordbeast>fang') && p.includes('atk swordbeast')), plans('blow-for-blow').join(' / '));
+  for (const id of ['straight-through', 'new-challenger', 'who-hits-what', 'blow-for-blow']) {
+    const { board } = boardAt(id, 'solve');
+    assert.equal(wins({ ...board, vex: board.vex + 100 }).length, 0, `${id}: 100 more is out of reach`);
+  }
+});
+
+test('cards in the middle of an attack', () => {
+  const b = makeBoard({ mine: { 1: 'doll', 2: 'gemini' }, foe: { 1: 'dragon' }, hand: ['honest', 'shrink', 'rush'], tricks: true, spells: true, turns: 3 });
+  const hit = (from, tricks, on = b) => ({ type: 'attack', from, to: 1, tricks });
+  assert.deepEqual([tricksFor(b, hit(1)), tricksFor(b, hit(2))], [['honest', 'shrink', 'rush'], ['shrink', 'rush']], 'Honest is for LIGHT monsters');
+  assert.equal(refuse(b, hit(2, ['honest'])), 'gone');
+  assert.equal(refuse(b, hit(1, ['shrink', 'shrink'])), 'gone', 'each card once');
+  const took = (from, tricks) => 8000 - play(b, hit(from, tricks)).board.vex;
+  assert.deepEqual([took(1, ['honest']), took(1, ['honest', 'shrink']), took(1, ['shrink', 'honest']), took(2, ['shrink'])], [1600, 3100, 1600, 400]);
+  assert.deepEqual(play(b, hit(1, ['honest', 'shrink'])).board.hand, ['rush']);
+  assert.deepEqual(tricksFor({ ...b, foeBack: [{ k: 'armor' }, null, null, null, null] }, hit(1)), [], 'his Trap comes first');
+  assert.deepEqual(tricksFor({ ...b, tricks: undefined }, hit(1)), [], 'only in lessons that teach it');
+  const halved = play(b, { type: 'cast', card: 'shrink', zone: 0, target: { side: 'foe', zone: 1 } }).board;
+  assert.deepEqual([atkOf(halved.foe[1]), tricksFor(halved, hit(1))], [1500, ['honest', 'rush']]);
+  assert.equal(atkOf(play({ ...halved, mine: halved.mine.map(() => null) }, { type: 'end' }).board.foe[1]), 3000, 'until the end of the turn');
+});
+
+test('piercing damage goes through a weaker defender only', () => {
+  const b = makeBoard({ mine: { 1: 'swordbeast', 2: 'gemini' }, foe: { 1: { k: 'fang', pos: 'def' }, 2: { k: 'elf', pos: 'def' }, 3: { k: 'kuriboh', pos: 'set' } } });
+  const at = (from, to) => { const { board } = play(b, { type: 'attack', from, to }); return [8000 - board.vex, 8000 - board.you]; };
+  assert.deepEqual([at(1, 1), at(1, 2), at(1, 3), at(2, 1)], [[600, 0], [0, 600], [1200, 0], [0, 0]]);
+});
+
+test('a replay: attack the new monster or call it off, and nothing else first', () => {
+  const b = makeBoard({ mine: { 1: 'ox', 2: 'gemini' }, foeBack: { 2: 'call' }, foeGrave: ['skull'], hand: ['shrink'], tricks: true, spells: true });
+  const { board, replay, trapped } = play(b, { type: 'attack', from: 2, to: null });
+  assert.deepEqual([replay, trapped, board.vex, board.foe[2].k, board.foeBack[2].up], [true, 2, 8000, 'skull', true]);
+  assert.equal(refuse(board, { type: 'attack', from: 1, to: 2 }), 'replay');
+  assert.equal(refuse(board, { type: 'cast', card: 'shrink', zone: 2 }), 'replay');
+  const off = play(board, { type: 'calloff' }).board;
+  assert.deepEqual([refuse(off, { type: 'attack', from: 2, to: 2 }), refuse(off, { type: 'attack', from: 1, to: 2 }), refuse(off, { type: 'calloff' })], ['hit', null, 'gone']);
+  const won = play(board, { type: 'attack', from: 2, to: 2, tricks: ['shrink'] }).board;
+  assert.deepEqual([won.vex, onField(won.foe), onField(won.foeBack)], [7350, [], []], 'Call of the Haunted goes with its monster');
 });
