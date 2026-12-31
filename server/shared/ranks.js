@@ -5,11 +5,11 @@
 // of these later would drop players who are only just past it.
 export const RANKS = [
   { id: 'iron', name: 'Iron', at: 500 },
-  { id: 'copper', name: 'Copper', at: 2500 },
-  { id: 'silver', name: 'Silver', at: 8000 },
-  { id: 'gold', name: 'Gold', at: 20000 },
-  { id: 'platinum', name: 'Platinum', at: 40000 },
-  { id: 'diamond', name: 'Diamond', at: 75000 },
+  { id: 'copper', name: 'Copper', at: 2000 },
+  { id: 'silver', name: 'Silver', at: 5500 },
+  { id: 'gold', name: 'Gold', at: 11500 },
+  { id: 'platinum', name: 'Platinum', at: 21000 },
+  { id: 'diamond', name: 'Diamond', at: 35000 },
 ];
 const BY_ID = new Map(RANKS.map((r) => [r.id, r]));
 export const rankInfo = (id) => BY_ID.get(id) || null;
