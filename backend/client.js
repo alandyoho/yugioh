@@ -441,6 +441,12 @@ export const auth = {
     return { user: auth.currentUser };
   },
 
+  // A new account has its player profile now: tell the app, which goes on to the home screen.
+  // (Signing up itself can't do that, since the profile doesn't exist yet at that point.)
+  profileReady() {
+    for (const listener of authListeners) listener(auth.currentUser);
+  },
+
   async signOut() {
     await restored;
     if (session.token) await request('POST', '/auth/logout').catch(() => {});

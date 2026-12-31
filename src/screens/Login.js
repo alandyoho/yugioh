@@ -1,150 +1,74 @@
-import React, { Component } from 'react'
-import { Keyboard, KeyboardAvoidingView, StyleSheet } from 'react-native'
-import Alert from '../components/duelAlert'
-
-import { Block, Input, Text } from '../components';
-import { theme } from '../constants';
-import { CardDrift } from '../ui/terminal';
+import React, { useRef, useState } from 'react';
+import { Keyboard } from 'react-native';
 import AppButton from '../ui/AppButton';
+import { AuthLink, AuthPage, EMAIL_RE, Field, FormProblem } from '../components/AuthForm';
+import { auth } from '../../backend/client';
 
-const VALID_EMAIL = "yugi@moto.com";
-const VALID_PASSWORD = "******";
-import { createUser } from "../actions"
-import { connect } from 'react-redux';
-import { bindActionCreators } from 'redux';
-import { auth } from "../../backend/client"
+export default function Login({ navigation }) {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [errors, setErrors] = useState({});
+  const [loading, setLoading] = useState(false);
+  const busy = useRef(false); // set at once, before the button redraws
+  const passwordField = useRef(null);
 
-class Login extends Component {
-  state = {
-    email: "",
-    password: "",
-    errors: [],
-    loading: false,
-  }
-  validEmail = (e) => {
-    var filter = /^\s*[\w\-\+_]+(\.[\w\-\+_]+)*\@[\w\-\+_]+\.[\w\-\+_]+(\.[\w\-\+_]+)*\s*$/;
-    return String(e).search(filter) != -1;
-  }
-  signIn = async (email, password) => {
-    return await auth.signInWithEmailAndPassword(email, password);
+  const type = (key, set) => (value) => { set(value); setErrors({}); };
+
+  const logIn = async () => {
+    if (busy.current) return;
+    Keyboard.dismiss();
+    const found = {};
+    if (!EMAIL_RE.test(email.trim())) found.email = 'Enter your email address.';
+    if (!password) found.password = 'Enter your password.';
+    setErrors(found);
+    if (Object.keys(found).length) return;
+    busy.current = true;
+    setLoading(true);
+    try {
+      // On success the sign-in listener takes the app to the home screen.
+      const { user } = await auth.signInWithEmailAndPassword(email.trim(), password);
+      // An account whose sign-up stopped before the username: go on from there.
+      if (user && !user.displayName) navigation.navigate('SignUp');
+    } catch (err) {
+      if (err.code === 'auth/invalid-credential' || err.code === 'auth/wrong-password' || err.code === 'auth/user-not-found') setErrors({ password: 'Wrong email or password.' });
+      else if (err.code === 'auth/too-many-requests') setErrors({ form: err.message || 'Too many tries. Wait a moment, then try again.' });
+      else setErrors({ form: "Couldn't log in. Check your connection and try again." });
+    } finally {
+      busy.current = false;
+      setLoading(false);
+    }
   };
 
-  handleLogin = async () => {
-    // Ignore taps while a login is in progress (the flag is set at once, before re-render).
-    if (this.busy) return;
-    this.busy = true;
-    try {
-      await this.login();
-    } finally {
-      this.busy = false;
-    }
-  }
-
-  login = async () => {
-    const { navigation } = this.props;
-    const { email, password } = this.state;
-    const errors = [];
-
-    Keyboard.dismiss();
-    this.setState({ loading: true });
-
-    // check with backend API or with some static data
-    if (!this.validEmail(email)) {
-      errors.push('email');
-    }
-    if (!password.length) {
-      errors.push("password")
-    }
-    if (errors.length) {
-      this.setState({ loading: false, errors });
-    } else {
-      try {
-        await this.signIn(email, password)
-      } catch (err) {
-        if (err.code === "auth/user-not-found") {
-          Alert.alert('Email does not exist!')
-        } else if (err.code === "auth/wrong-password" || err.code === "auth/invalid-credential") {
-          Alert.alert('Invalid email or password!')
-        } else if (err.code === "auth/too-many-requests") {
-          Alert.alert('Too many attempts. Please wait a moment and try again.')
-        } else {
-          console.log(err.toString())
-          Alert.alert('Login failed', err.message)
-        }
-      }
-      this.setState({ loading: false });
-    }
-
-
-
-
-
-
-  }
-
-  render() {
-    const { navigation } = this.props;
-    const { loading, errors } = this.state;
-    const hasErrors = key => errors.includes(key) ? styles.hasErrors : null;
-
-    return (
-      <KeyboardAvoidingView style={styles.login} behavior="padding">
-        <CardDrift shade="form" />
-        <Block padding={[0, theme.sizes.base * 2]}>
-          <Text h1 bold>Log In</Text>
-          <Block middle>
-            <Input
-              label="Email"
-              error={hasErrors('email')}
-              style={[styles.input, hasErrors('email')]}
-              placeholder={"yugi@moto.com"}
-              onChangeText={text => this.setState({ email: text })}
-            />
-            <Input
-              secure
-              label="Password"
-              error={hasErrors('password')}
-              style={[styles.input, hasErrors('password')]}
-              placeholder={"******"}
-              onChangeText={text => this.setState({ password: text })}
-            />
-            <AppButton title="Log In" onPress={this.handleLogin} loading={loading} style={{ marginVertical: 8 }} />
-
-            <AppButton title="Forgot your password?" variant="text" onPress={() => navigation.navigate('Forgot')} style={{ marginVertical: 8 }} />
-          </Block>
-        </Block>
-      </KeyboardAvoidingView>
-    )
-  }
+  return (
+    <AuthPage title="Log In" footer={<AuthLink words="New here?" link="Create account" onPress={() => navigation.navigate('SignUp')} />}>
+      <Field
+        label="Email"
+        value={email}
+        error={errors.email}
+        onChangeText={type('email', setEmail)}
+        placeholder="yugi@moto.com"
+        keyboardType="email-address"
+        textContentType="username"
+        autoComplete="email"
+        returnKeyType="next"
+        submitBehavior="submit"
+        onSubmitEditing={() => passwordField.current && passwordField.current.focus()}
+      />
+      <Field
+        ref={passwordField}
+        secure
+        label="Password"
+        value={password}
+        error={errors.password}
+        onChangeText={type('password', setPassword)}
+        textContentType="password"
+        autoComplete="current-password"
+        returnKeyType="go"
+        onSubmitEditing={logIn}
+      />
+      <FormProblem>{errors.form}</FormProblem>
+      <AppButton title="Log In" onPress={logIn} loading={loading} style={{ marginTop: 6 }} />
+      <AppButton title="Forgot your password?" variant="text" onPress={() => navigation.navigate('Forgot')} style={{ marginTop: 4 }} />
+    </AuthPage>
+  );
 }
-
-
-
-const mapStateToProps = (state) => {
-  const { user, cards } = state
-  return { user, cards }
-};
-const mapDispatchToProps = dispatch => (
-  bindActionCreators({
-    createUser
-  }, dispatch)
-);
-
-export default connect(mapStateToProps, mapDispatchToProps)(Login);
-
-
-const styles = StyleSheet.create({
-  login: {
-    flex: 1,
-    justifyContent: 'center',
-  },
-  input: {
-    borderRadius: 0,
-    borderWidth: 0,
-    borderBottomColor: theme.colors.gray2,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  hasErrors: {
-    borderBottomColor: theme.colors.accent,
-  }
-})

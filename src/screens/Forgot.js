@@ -1,196 +1,129 @@
-import React, { Component } from 'react';
-import { Keyboard, KeyboardAvoidingView, ScrollView, StyleSheet } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { Keyboard, StyleSheet, Text } from 'react-native';
 import Alert from '../components/duelAlert';
-
-import { Block, Input, Text } from '../components';
-import { theme } from '../constants';
-import { CardDrift } from '../ui/terminal';
 import AppButton from '../ui/AppButton';
+import { colors } from '../ui/theme';
+import { AuthPage, EMAIL_RE, Field, FormProblem, PASSWORD_MIN } from '../components/AuthForm';
 import { auth } from '../../backend/client';
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const OFFLINE = 'Check your connection and try again.';
 
 // Forgotten password, in two steps: ask for a 6-digit code by email, then type it with a new
 // password. A correct code signs you in, and the app goes on as after logging in.
 // If the server can't send email, it says to ask the person who runs it instead
 // (`npm run reset-password -- <email>` in the server folder).
-export default class Forgot extends Component {
-  state = {
-    step: 'email', // 'email', then 'code'
-    email: '',
-    code: '',
-    password: '',
-    confirm: '',
-    errors: [],
-    loading: false,
-  }
+export default function Forgot({ navigation }) {
+  const [step, setStep] = useState('email'); // 'email', then 'code'
+  const [form, setForm] = useState({ email: '', code: '', password: '', confirm: '' });
+  const [errors, setErrors] = useState({});
+  const [loading, setLoading] = useState(false);
+  const busy = useRef(false); // set at once, before the button redraws
 
-  askOwner(email) {
-    Alert.alert(
-      'Ask the server owner',
-      `Passwords can't be emailed from this server. Ask the person who runs it to reset the password for ${email}. They'll give you a temporary one, which you can change from your profile.`,
-      [{ text: 'OK', onPress: () => this.props.navigation.navigate('Login') }],
-      { cancelable: false }
-    );
-  }
+  const email = form.email.trim();
+  const type = (key) => (value) => {
+    setForm((f) => ({ ...f, [key]: value }));
+    setErrors((e) => ({ ...e, [key]: null, form: null }));
+  };
+  const run = async (work) => {
+    if (busy.current) return;
+    busy.current = true;
+    setLoading(true);
+    try { await work(); } finally { busy.current = false; setLoading(false); }
+  };
 
-  sendCode = async () => {
-    if (this.state.loading) return;
-    const email = this.state.email.trim();
+  const askOwner = () => Alert.alert(
+    'Ask the server owner',
+    `Passwords can't be emailed from this server. Ask the person who runs it to reset the password for ${email}. They'll give you a temporary one, which you can change from your profile.`,
+    [{ text: 'OK', onPress: () => navigation.navigate('Login') }],
+    { cancelable: false }
+  );
+
+  const sendCode = () => {
     Keyboard.dismiss();
-    if (!EMAIL_RE.test(email)) {
-      this.setState({ errors: ['email'] });
-      Alert.alert('Check your email address', "That doesn't look like an email address.");
-      return;
-    }
-    this.setState({ errors: [], loading: true });
-    try {
-      await auth.requestPasswordReset(email);
-      this.setState({ step: 'code', code: '' });
-    } catch (err) {
-      if (err.code === 'auth/reset-unavailable') this.askOwner(email);
-      else if (err.code === 'auth/too-many-requests') Alert.alert('Too many codes asked for', err.message);
-      else Alert.alert("Couldn't send a code", 'Check your connection and try again.');
-    } finally {
-      this.setState({ loading: false });
-    }
-  }
-
-  resetPassword = async () => {
-    if (this.state.loading) return;
-    const { email, code, password, confirm } = this.state;
-    Keyboard.dismiss();
-    const errors = [];
-    if (code.replace(/\D/g, '').length !== 6) errors.push('code');
-    if (password.length < 6) errors.push('password');
-    if (password !== confirm) errors.push('confirm');
-    this.setState({ errors });
-    if (errors.includes('code')) return Alert.alert('Check the code', 'The code in the email has 6 digits.');
-    if (errors.includes('password')) return Alert.alert('Choose a longer password', 'Use at least 6 characters.');
-    if (errors.includes('confirm')) return Alert.alert("Passwords don't match", 'Type the same new password twice.');
-
-    this.setState({ loading: true });
-    try {
-      // On success the sign-in listener takes the app to the home screen.
-      await auth.confirmPasswordReset(email.trim(), code, password);
-    } catch (err) {
-      this.setState({ loading: false });
-      if (err.code === 'auth/invalid-code') {
-        this.setState({ errors: ['code'] });
-        Alert.alert("That code didn't work", "It may be mistyped or expired, or replaced by a newer one. Check the latest email, or send a new code.");
-      } else if (err.code === 'auth/too-many-requests') {
-        Alert.alert('Too many tries', err.message);
-      } else if (err.code === 'auth/weak-password') {
-        Alert.alert('Choose a longer password', err.message);
-      } else {
-        Alert.alert("Couldn't reset your password", 'Check your connection and try again.');
+    if (!EMAIL_RE.test(email)) return setErrors({ email: 'Enter your email address.' });
+    setErrors({});
+    return run(async () => {
+      try {
+        await auth.requestPasswordReset(email);
+        setForm((f) => ({ ...f, code: '' }));
+        setStep('code');
+      } catch (err) {
+        if (err.code === 'auth/reset-unavailable') askOwner();
+        else if (err.code === 'auth/invalid-email') setErrors({ email: err.message });
+        else if (err.code === 'auth/too-many-requests') setErrors({ form: err.message });
+        else setErrors({ form: `Couldn't send a code. ${OFFLINE}` });
       }
-    }
-  }
+    });
+  };
 
-  renderEmailStep(hasErrors) {
-    const { loading } = this.state;
-    return (
-      <>
-        <Text gray style={styles.note}>Type your account's email. We'll send it a 6-digit code to reset your password.</Text>
-        <Input
-          label="Email"
-          error={hasErrors('email')}
-          style={[styles.input, hasErrors('email')]}
-          defaultValue={this.state.email}
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="email-address"
-          textContentType="emailAddress"
-          onChangeText={text => this.setState({ email: text })}
-        />
-        <AppButton title="Send code" onPress={this.sendCode} loading={loading} style={{ marginVertical: 8 }} />
-      </>
-    );
-  }
+  const resetPassword = () => {
+    Keyboard.dismiss();
+    const found = {};
+    if (form.code.replace(/\D/g, '').length !== 6) found.code = 'The code in the email has 6 digits.';
+    if (form.password.length < PASSWORD_MIN) found.password = `Use at least ${PASSWORD_MIN} characters.`;
+    else if (form.password !== form.confirm) found.confirm = "The passwords don't match.";
+    setErrors(found);
+    if (Object.keys(found).length) return undefined;
+    return run(async () => {
+      try {
+        // On success the sign-in listener takes the app to the home screen.
+        await auth.confirmPasswordReset(email, form.code, form.password);
+      } catch (err) {
+        if (err.code === 'auth/invalid-code') setErrors({ code: "That code didn't work. It may be mistyped, expired, or replaced by a newer one." });
+        else if (err.code === 'auth/weak-password') setErrors({ password: err.message });
+        else if (err.code === 'auth/too-many-requests') setErrors({ form: err.message });
+        else setErrors({ form: `Couldn't reset your password. ${OFFLINE}` });
+      }
+    });
+  };
 
-  renderCodeStep(hasErrors) {
-    const { loading, email } = this.state;
-    return (
-      <>
-        <Text gray style={styles.note}>
-          If {email.trim()} has an account, a code is on its way. It can take a minute, so check spam too. It works for 15 minutes.
-        </Text>
-        <Input
-          label="6-digit code"
-          error={hasErrors('code')}
-          style={[styles.input, hasErrors('code')]}
-          value={this.state.code}
-          keyboardType="number-pad"
-          textContentType="oneTimeCode"
-          autoComplete="one-time-code"
-          maxLength={7}
-          onChangeText={text => this.setState({ code: text })}
-        />
-        <Input
-          secure
-          label="New password"
-          error={hasErrors('password')}
-          style={[styles.input, hasErrors('password')]}
-          textContentType="newPassword"
-          onChangeText={text => this.setState({ password: text })}
-        />
-        <Input
-          secure
-          label="Confirm new password"
-          error={hasErrors('confirm')}
-          style={[styles.input, hasErrors('confirm')]}
-          textContentType="newPassword"
-          onChangeText={text => this.setState({ confirm: text })}
-        />
-        <AppButton title="Reset password" onPress={this.resetPassword} loading={loading} style={{ marginVertical: 8 }} />
-        <AppButton title="Send a new code" variant="text" onPress={this.sendCode} disabled={loading} style={{ marginVertical: 8 }} />
-        <AppButton title="Use a different email" variant="text" onPress={() => this.setState({ step: 'email', errors: [] })} disabled={loading} style={{ marginVertical: 8 }} />
-      </>
-    );
-  }
-
-  render() {
-    const { navigation } = this.props;
-    const { errors, step } = this.state;
-    const hasErrors = key => errors.includes(key) ? styles.hasErrors : null;
-
-    return (
-      <KeyboardAvoidingView style={styles.forgot} behavior="padding">
-        <CardDrift shade="form" />
-        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-          <Block padding={[0, theme.sizes.base * 2]}>
-            <Text h1 bold>Forgot password</Text>
-            <Block middle style={{ marginTop: theme.sizes.base }}>
-              {step === 'email' ? this.renderEmailStep(hasErrors) : this.renderCodeStep(hasErrors)}
-              <AppButton title="Back to Log In" variant="text" onPress={() => navigation.navigate('Login')} style={{ marginVertical: 8 }} />
-            </Block>
-          </Block>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    )
-  }
+  return (
+    <AuthPage title="Forgot Password">
+      {step === 'email' ? (
+        <>
+          <Text style={styles.note}>Type your account's email. We'll send it a 6-digit code to reset your password.</Text>
+          <Field
+            label="Email"
+            value={form.email}
+            error={errors.email}
+            onChangeText={type('email')}
+            placeholder="yugi@moto.com"
+            keyboardType="email-address"
+            textContentType="username"
+            autoComplete="email"
+            returnKeyType="send"
+            onSubmitEditing={sendCode}
+          />
+          <FormProblem>{errors.form}</FormProblem>
+          <AppButton title="Send code" onPress={sendCode} loading={loading} style={styles.main} />
+        </>
+      ) : (
+        <>
+          <Text style={styles.note}>If {email} has an account, a code is on its way. It can take a minute, so check spam too. It works for 15 minutes.</Text>
+          <Field
+            label="6-digit code"
+            value={form.code}
+            error={errors.code}
+            onChangeText={type('code')}
+            keyboardType="number-pad"
+            textContentType="oneTimeCode"
+            autoComplete="one-time-code"
+            maxLength={7}
+          />
+          <Field secure label="New password" value={form.password} error={errors.password} hint={`At least ${PASSWORD_MIN} characters.`} onChangeText={type('password')} textContentType="newPassword" autoComplete="new-password" />
+          <Field secure label="Confirm new password" value={form.confirm} error={errors.confirm} onChangeText={type('confirm')} textContentType="newPassword" autoComplete="new-password" returnKeyType="go" onSubmitEditing={resetPassword} />
+          <FormProblem>{errors.form}</FormProblem>
+          <AppButton title="Reset password" onPress={resetPassword} loading={loading} style={styles.main} />
+          <AppButton title="Send a new code" variant="text" onPress={sendCode} disabled={loading} />
+          <AppButton title="Use a different email" variant="text" onPress={() => { setErrors({}); setStep('email'); }} disabled={loading} />
+        </>
+      )}
+      <AppButton title="Back to Log In" variant="text" onPress={() => navigation.navigate('Login')} />
+    </AuthPage>
+  );
 }
 
 const styles = StyleSheet.create({
-  forgot: {
-    flex: 1,
-  },
-  scroll: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    paddingVertical: theme.sizes.base * 2,
-  },
-  note: {
-    marginBottom: theme.sizes.base,
-  },
-  input: {
-    borderRadius: 0,
-    borderWidth: 0,
-    borderBottomColor: theme.colors.gray2,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  hasErrors: {
-    borderBottomColor: theme.colors.accent,
-  }
-})
+  note: { fontSize: 14, lineHeight: 20, color: colors.textMuted, marginBottom: 16 },
+  main: { marginTop: 6 },
+});
