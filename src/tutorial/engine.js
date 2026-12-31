@@ -75,6 +75,9 @@ export const CARDS = {
   shrink: { id: 55713623, name: 'Shrink', sort: 'Quick-Play', kind: 'Quick-Play Spell', trick: true, desc: 'Target 1 face-up monster on the field; its original ATK becomes halved until the end of this turn.' },
   honest: { id: 37742478, name: 'Honest', level: 4, atk: 1100, def: 1900, kind: 'Fairy', light: true, effect: true, trick: true, desc: "During your Main Phase: You can return this face-up card from the field to the hand. During the Damage Step, when a LIGHT monster you control battles (Quick Effect): You can send this card from your hand to the GY; that monster gains ATK equal to the ATK of the opponent's monster it is battling, until the end of this turn." },
   call: { id: 97077563, name: 'Call of the Haunted', sort: 'Trap', kind: 'Continuous Trap', desc: 'Activate this card by targeting 1 monster in your GY; Special Summon that target in Attack Position. When this card leaves the field, destroy that monster. When that monster is destroyed, destroy this card.' },
+  // Unit 10.
+  rota: { id: 32807846, name: 'Reinforcement of the Army', sort: 'Normal', kind: 'Normal Spell', desc: 'Add 1 Level 4 or lower Warrior monster from your Deck to your hand.' },
+  captain: { id: 2460565, name: 'Marauding Captain', level: 3, atk: 1200, def: 400, kind: 'Warrior', effect: true, desc: 'Your opponent cannot target Warrior monsters for attacks, except this one. When this card is Normal Summoned: You can Special Summon 1 Level 4 or lower monster from your hand.' },
   // Not a real card: it has no number, and its picture comes with the app.
   token: { name: 'Fluff Token', token: true, level: 1, atk: 0, def: 0, kind: 'Plant', effect: true, desc: 'Special Summoned by the effect of "Dandylion".' },
 };
@@ -114,6 +117,11 @@ const shielded = (board, k) => CARDS[k].kind === 'Dragon' && [...board.mine, ...
 export const aimsFor = (board, k) => (k === 'taker' ? board.foe.map((m, zone) => (m && m.pos !== 'set' ? { side: 'foe', zone } : null)).filter(Boolean) : targetsFor(board, k));
 // What could be discarded for a card's cost, or null when it has none.
 export const paysFor = (board, k) => (k === 'vortex' ? board.hand.filter((h) => h !== k) : null);
+
+// What a card can add from your Deck, or null when it doesn't search.
+export const findsFor = (board, k) => (k === 'rota' ? board.deck.filter((d) => CARDS[d].kind === 'Warrior' && CARDS[d].level <= 4) : null);
+// What Marauding Captain can bring along when it's Normal Summoned.
+export const callsFor = (board, k) => (k === 'captain' && howMany(board.mine) < 4 ? board.hand.filter((h) => h !== k && !isSpell(h) && CARDS[h].level <= 4) : []);
 
 // What a card can be used on, as { side, zone }. null: it doesn't need a target. A lesson only offers
 // the side it helps on: nobody learns anything from equipping his monster.
@@ -159,14 +167,15 @@ const noTarget = (board, k) => targetsFor(board, k)?.length === 0;
 const cantUse = (board, k, target) => {
   if (k === 'poly' && !fusionsFor(board).length) return 'noFusion';
   if (paysFor(board, k)?.length === 0) return 'noCost';
+  if (findsFor(board, k)?.length === 0) return 'noFind';
   if (noTarget(board, k) || (k === 'vortex' && !board.foe.some((m) => m && m.pos !== 'set'))) return 'noTarget';
   return k === 'taker' && target && !targetsFor(board, k).some((t) => t.zone === target.zone) ? 'protected' : null;
 };
 
 // Why a move isn't allowed, or null.
-//   { type: 'cast', card, zone, target, pay }  use a Spell from the hand; pay: the card discarded for it   { type: 'place', card, zone }  Set a Spell or Trap
+//   { type: 'cast', card, zone, target, pay, find }  use a Spell from the hand; pay: the card discarded for it; find: the card it adds   { type: 'place', card, zone }  Set a Spell or Trap
 //   { type: 'activate', zone, target }      use a Set one on your turn
-//   { type: 'summon', card, zone, how: 'atk' | 'set' }   { type: 'attack', from, to }  (to: null for a direct attack)
+//   { type: 'summon', card, zone, how: 'atk' | 'set', call }  (call: what Marauding Captain brings along)   { type: 'attack', from, to }  (to: null for a direct attack)
 //   { type: 'special', card, zones, zone }   from the Extra Deck, with the monsters in zones
 //   { type: 'effect', zone, target }   use a monster's effect; target: the monster it Tributes
 //   { type: 'turn', zone }  change position or flip      { type: 'end' }  end the turn
@@ -202,6 +211,7 @@ export function refuse(board, move) {
     if (!board.hand.includes(move.card)) return 'gone';
     if (board.summoned) return 'summoned';
     if (tributesFor(move.card) > howMany(board.mine)) return 'tributes';
+    if (move.call && (move.how !== 'atk' || !callsFor(board, move.card).includes(move.call))) return 'gone';
     return board.mine[move.zone] && !tributeZones(board, move.card, move.zone).includes(move.zone) ? 'taken' : null;
   }
   if (move.type === 'special') {
@@ -214,6 +224,7 @@ export function refuse(board, move) {
     if (board.back[move.zone]) return 'taken';
     if (move.type === 'place') return null;
     if (CARDS[move.card].sort === 'Trap') return 'trapFromHand';
+    if (move.find && !findsFor(board, move.card)?.includes(move.find)) return 'gone';
     return cantUse(board, move.card, move.target);
   }
   if (move.type === 'activate') {
@@ -269,6 +280,7 @@ const REASONS = {
   freshQuick: 'You can’t use a Quick-Play Spell the turn you Set it.',
   notYet: 'A Trap waits for its moment. Read when it can be used.',
   noFusion: 'You don’t have the monsters your Fusion Monster needs.',
+  noFind: 'There’s nothing in your Deck for it to add.',
   noCost: 'You have nothing to discard, so you can’t pay for that.',
   protected: 'Lord of D. protects it: Dragons can’t be targeted.',
   once: 'Once per turn, and you’ve used it.',
@@ -365,6 +377,13 @@ function cast(next, k, zone, target, which) {
 function paid(next, move, k) {
   const pay = paysFor(next, k) && (move.pay || paysFor(next, k)[0]);
   if (pay) next.hand.splice(next.hand.indexOf(pay), 1);
+  const finds = findsFor(next, k);
+  if (finds) {
+    const found = move.find || finds[0];
+    next.deck.splice(next.deck.indexOf(found), 1);
+    next.hand.push(found);
+    return NOTHING;
+  }
   const did = cast(next, k, move.zone, move.target, move.fuse);
   if (pay) sentAway(next, 'mine', pay, false);
   return did;
@@ -411,6 +430,10 @@ export function play(board, move) {
       next.foeBack[pit] = null;
       lose(next, move.zone);
       return { board: next, ...NOTHING, lost: true, trapped: pit };
+    }
+    if (move.call) {
+      next.hand.splice(next.hand.indexOf(move.call), 1);
+      next.mine[next.mine.findIndex((m) => !m)] = monster({ k: move.call, fresh: true });
     }
     return { board: next, ...NOTHING };
   }
@@ -600,10 +623,13 @@ export function movesOn(board) {
   const on = (k) => targetsFor(board, k) || [null];
   for (const card of board.hand.filter(isSpell)) {
     moves.push({ type: 'place', card, zone: room });
-    for (const target of on(card)) for (const pay of paysFor(board, card) || [null]) moves.push({ type: 'cast', card, zone: room, target, ...(pay && { pay }) });
+    for (const target of on(card)) for (const pay of paysFor(board, card) || [null]) for (const find of findsFor(board, card) || [null]) moves.push({ type: 'cast', card, zone: room, target, ...(pay && { pay }), ...(find && { find }) });
   }
-  board.back.forEach((m, zone) => { if (m) for (const target of on(m.k)) for (const pay of paysFor(board, m.k) || [null]) moves.push({ type: 'activate', zone, target, ...(pay && { pay }) }); });
-  for (const card of board.hand.filter((k) => !isSpell(k))) for (const how of ['atk', 'set']) moves.push({ type: 'summon', card, zone: tributesFor(card) ? board.mine.findIndex(Boolean) : free, how });
+  board.back.forEach((m, zone) => { if (m) for (const target of on(m.k)) for (const pay of paysFor(board, m.k) || [null]) for (const find of findsFor(board, m.k) || [null]) moves.push({ type: 'activate', zone, target, ...(pay && { pay }), ...(find && { find }) }); });
+  for (const card of board.hand.filter((k) => !isSpell(k))) {
+    for (const how of ['atk', 'set']) moves.push({ type: 'summon', card, zone: tributesFor(card) ? board.mine.findIndex(Boolean) : free, how });
+    for (const call of callsFor(board, card)) moves.push({ type: 'summon', card, zone: free, how: 'atk', call });
+  }
   moves.push(...specialMoves(board));
   board.mine.forEach((m, from) => {
     if (!m) return;
@@ -679,6 +705,7 @@ function judgeMove(step, board, move) {
   if (act === 'summon' && move.type === 'summon') {
     if (move.card !== step.card) return { ok: false, say: step.wrong };
     if (move.how !== (step.how || 'atk')) return { ok: false, say: step.wrongHow };
+    if (step.call && move.call !== step.call) return { ok: false, say: step.wrongCall };
     return { ok: true, ...play(board, move) };
   }
   if (act === 'special' && move.type === 'special' && made(step, board, move)) return { ok: true, ...play(board, move) };

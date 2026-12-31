@@ -7,11 +7,12 @@ import AppButton from './ui/AppButton';
 import { showMenu } from './components/duelAlert';
 import { colors, type } from './ui/theme';
 import { DuelWindow, haptic, MazeBackdrop, palette } from './ui/terminal';
-import { aimsFor, answerCard, answersTo, atkOf, CARDS, during, isSpell, judge, play, refuse, targetsFor, tributesFor, tributeZones, tricksFor, vexEvent, nextPhase, paysFor, vexPlay, withTrick, zoneOf } from './tutorial/engine';
+import { aimsFor, answerCard, answersTo, atkOf, callsFor, CARDS, during, findsFor, isSpell, judge, play, refuse, targetsFor, tributesFor, tributeZones, tricksFor, vexEvent, nextPhase, paysFor, vexPlay, withTrick, zoneOf } from './tutorial/engine';
 import { addLink, askedNow, openChain, repliesOf, resolveChain, speedOf, vexReply } from './tutorial/chain';
 import { ChainResolving, ReplyPrompt } from './tutorial/ChainPanel';
 import { fusionsFor, isExtra, materialsWrong } from './tutorial/extra';
 import MaterialPicker from './tutorial/MaterialPicker';
+import { Deal, Trim } from './tutorial/DeckSteps';
 import { afterLesson, finishText, lessonOf } from './tutorial/lessons';
 import { badgeOf, boardStyles, HitNumber, LifePoints, Reading, UsedCard, useFight } from './tutorial/Board';
 import { Arrow, Finger, holds, LessonCard, lessonTile, measure, pictureOf, TapFinger, Zone, DeckPile, PHASE_NAME, PhaseBar } from './tutorial/Pieces';
@@ -22,6 +23,9 @@ import { CARD_ASPECT } from './utils/cardSize';
 import { shown as nameOf } from './utils/playerNames';
 import { windowSize } from './utils/screenSize';
 import useReduceMotion from './utils/useReduceMotion';
+
+// A monster in a menu, where its card can't be seen.
+const withAtk = (k) => `${CARDS[k].name} · ${CARDS[k].atk} ATK`;
 
 // One lesson, played on a small duel board (tutorial/lessons.js says what happens in it).
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -111,13 +115,16 @@ function LessonPage({ navigation, user }) {
   const zones = useRef([]), foes = useRef([]), backs = useRef([]), cards = useRef({});
   const { lunge, fighting, fight, hit, showHit } = useFight({ reduce, live, zones, foes });
   const step = lesson.steps[at];
-  const question = !!(step.ask || step.order);
+  const asked = step.ask || step.order || step.deal || step.trim;
+  const question = !!asked;
   const free = !!step.act && !busy && !reading;
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   // Spells and Traps are shown large the moment they're used, so their pictures are fetched first.
   useEffect(() => {
     const used = lesson.steps.flatMap(({ board: b, card }) => (b ? [card, ...(b.extra || []), ...b.mine.map((m) => m?.k), ...b.hand, ...b.deck, ...b.back.map((m) => m?.k), ...b.foeBack.map((m) => m?.k)] : []));
     for (const k of new Set(used)) if (k && (isSpell(k) || isExtra(k) || CARDS[k].trick)) cacheImage(pictureOf(k, '').uri);
+    // And what a Spell can add from the Deck.
+    for (const { board: b } of lesson.steps) if (b?.hand.includes('rota')) findsFor(b, 'rota').forEach((k) => cacheImage(pictureOf(k, '').uri));
   }, [lesson]);
 
   const go = useCallback((to) => {
@@ -437,6 +444,7 @@ function LessonPage({ navigation, user }) {
       }
       if (move.type === 'cast' || move.type === 'special') await show(move.card);
       if (move.type === 'activate') await show(board.back[move.zone].k);
+      if (move.find && live.current) await show(move.find); // it has to be shown
       // Then what Polymerization made.
       const made = verdict.board.mine.find((m) => m && isExtra(m.k) && board.extra?.includes(m.k));
       if (live.current && made && move.type !== 'special') await show(made.k);
@@ -480,7 +488,12 @@ function LessonPage({ navigation, user }) {
     const tributes = tributeZones(board, k, zone).map((z) => CARDS[board.mine[z].k].name);
     const title = tributes.length ? `${CARDS[k].name}: Tribute ${tributes.join(' and ')}` : CARDS[k].name;
     return showMenu({ title, options: [tributes.length ? 'Tribute Summon' : 'Normal Summon', 'Set', 'Cancel'], cancelButtonIndex: 2 }, (i) => {
-      if (i < 2 && live.current) tryMove({ type: 'summon', card: k, zone, how: i ? 'set' : 'atk' });
+      if (i > 1 || !live.current) return undefined;
+      const calls = i ? [] : callsFor(board, k);
+      if (!calls.length) return tryMove({ type: 'summon', card: k, zone, how: i ? 'set' : 'atk' });
+      return showMenu({ title: `${CARDS[k].name}: Special Summon which monster?`, options: [...calls.map(withAtk), 'Nobody'], cancelButtonIndex: calls.length }, (n) => {
+        if (live.current) tryMove({ type: 'summon', card: k, zone, how: 'atk', ...(calls[n] && { call: calls[n] }) });
+      });
     });
   };
   // An Extra Deck monster dropped on one of your zones. An Xyz Monster goes on top of its first material.
@@ -516,6 +529,12 @@ function LessonPage({ navigation, user }) {
       const pays = paysFor(board, k);
       return showMenu({ title: `${CARDS[k].name}: discard which card?`, options: [...pays.map((c) => CARDS[c].name), 'Cancel'], cancelButtonIndex: pays.length }, (i) => {
         if (i < pays.length && live.current) tryMove({ ...move, target: null, pay: pays[i] });
+      });
+    }
+    if (findsFor(board, k) && !refuse(board, move)) {
+      const finds = findsFor(board, k);
+      return showMenu({ title: `${CARDS[k].name}: add which card?`, options: [...finds.map(withAtk), 'Cancel'], cancelButtonIndex: finds.length }, (i) => {
+        if (i < finds.length && live.current) tryMove({ ...move, target: null, find: finds[i] });
       });
     }
     const targets = aimsFor(board, k);
@@ -632,7 +651,7 @@ function LessonPage({ navigation, user }) {
     if (k === step.card) next();
     else setLine({ who: 'juno', mood: 'hint', say: step.wrong });
   };
-  const answer = () => { setAnswered(true); setLine({ who: step.who, mood: step.who === 'vex' ? 'shock' : 'joy', say: (step.ask || step.order).why }); };
+  const answer = () => { setAnswered(true); setLine({ who: step.who, mood: step.who === 'vex' ? 'shock' : 'joy', say: asked.why }); };
 
   const { height } = windowSize();
   const small = board.spells;
@@ -683,7 +702,9 @@ function LessonPage({ navigation, user }) {
           <>
             <Text style={styles.lessonTitle}>{lesson.title}</Text>
             <View style={styles.talkTop}><Speech ref={speech} line={said} onNext={onNext} reduce={reduce} /></View>
-            <Question key={at} step={step} onRight={answer} onWrong={() => setLine({ who: 'juno', mood: 'hint', say: step.order ? 'Not that one yet. What has to come first?' : 'Not quite. Have another look.' })} />
+            {step.deal ? <Deal key={at} deal={step.deal} onRight={answer} onWrong={(say) => setLine({ who: 'juno', mood: 'hint', say })} /> : null}
+            {step.trim ? <Trim key={at} trim={step.trim} onRight={answer} onSay={(mood, say) => setLine({ who: 'juno', mood, say })} onRead={setReading} /> : null}
+            {step.ask || step.order ? <Question key={at} step={step} onRight={answer} onWrong={() => setLine({ who: 'juno', mood: 'hint', say: step.order ? 'Not that one yet. What has to come first?' : 'Not quite. Have another look.' })} /> : null}
           </>
         ) : (
           <>

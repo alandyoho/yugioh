@@ -4,10 +4,11 @@ import fs from 'node:fs';
 
 // The app's files aren't next to the server's on the Pi: these tests are skipped there.
 const missing = (e) => { if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e; return {}; };
-const { answerCard, answersTo, atkOf, CARDS, isLost, makeBoard, judge, movesOn, nextPhase, play, reasonFor, refuse, tributeZones, vexEvent, vexPlay, tricksFor, zoneOf } = await import('../../src/tutorial/engine.js').catch(missing);
+const { answerCard, answersTo, atkOf, CARDS, isLost, makeBoard, judge, movesOn, nextPhase, callsFor, findsFor, play, reasonFor, refuse, tributeZones, vexEvent, vexPlay, tricksFor, zoneOf } = await import('../../src/tutorial/engine.js').catch(missing);
 const { UNITS, LESSONS, lessonStatus, afterLesson, unlockedBy, finishText } = await import('../../src/tutorial/lessons.js').catch(missing);
 const { repliesOf, openChain, addLink, vexReply, runChain, resolveChain, speedOf } = await import('../../src/tutorial/chain.js').catch(missing);
 const { materialsWrong } = await import('../../src/tutorial/extra.js').catch(missing);
+const { oddsOf, mixOdds, dealHand } = await import('../../src/tutorial/deck.js').catch(missing);
 const test = (name, body) => run(name, { skip: !LESSONS }, body);
 
 // Every way to play a board out: the winning lines, without the moves that change nothing.
@@ -15,12 +16,13 @@ const nameOf = (board, move) => plainName(board, move) + (move.replies?.some(Boo
 const plainName = (board, move) => {
   if (move.type === 'effect') return move.target ? `tribute ${board.mine[move.target.zone].k}` : `effect ${board.mine[move.zone].k}`;
   if (move.type === 'cast' && move.pay) return `cast ${move.card} - ${move.pay}`;
-  if (move.type === 'summon') return `${move.how} ${move.card}`;
+  if (move.type === 'cast' && move.find) return `cast ${move.card} - ${move.find}`;
+  if (move.type === 'summon') return `${move.how} ${move.card}${move.call ? ` + ${move.call}` : ''}`;
   if (move.type === 'special') return `${move.card} (${move.zones.map((z) => board.mine[z].k).sort().join(' + ')})`;
   if (move.type === 'turn') return `turn ${board.mine[move.zone].k}`;
   if (['end', 'next', 'draw'].includes(move.type)) return move.type;
   if (move.type === 'cast' || move.type === 'place') return `${move.type} ${move.card}`;
-  if (move.type === 'activate') return `cast ${board.back[move.zone].k}${move.pay ? ` - ${move.pay}` : ''}`;
+  if (move.type === 'activate') return `cast ${board.back[move.zone].k}${move.pay || move.find ? ` - ${move.pay || move.find}` : ''}`;
   if (move.type === 'calloff') return 'call off';
   return `${board.mine[move.from].k}>${move.to === null ? 'vex' : board.foe[move.to].k}${move.tricks ? ` with ${move.tricks.join(' then ')}` : ''}`;
 };
@@ -69,7 +71,7 @@ function wanted(step, board) {
   if (step.act === 'effect' || step.why === 'once') return { type: 'effect', zone: zoneOf(board.mine, step.card), target: step.target ? { side: 'mine', zone: zoneOf(board.mine, step.target) } : null };
   if (step.why === 'freshTrap') return { type: 'activate', zone: zoneOf(board.back, step.card) };
   if (step.act === 'turn' || step.why === 'freshSet') return { type: 'turn', zone: zoneOf(board.mine, step.card) };
-  if (step.act === 'summon' || step.why === 'summoned' || step.why === 'tributes') return { type: 'summon', card: step.card, zone: board.mine.findIndex((m) => !m), how: step.how || 'atk' };
+  if (step.act === 'summon' || step.why === 'summoned' || step.why === 'tributes') return { type: 'summon', card: step.card, zone: board.mine.findIndex((m) => !m), how: step.how || 'atk', ...(step.call && { call: step.call }) };
   return { type: 'attack', from: zoneOf(board.mine, step.card), to: foe < 0 ? null : foe, ...(step.use && { tricks: step.use }) };
 }
 
@@ -82,6 +84,8 @@ test('every lesson can be played from start to finish', () => {
       assert.ok(board && step.say && step.who && step.mood, at);
       if (step.ask) assert.ok(step.ask.options[step.ask.answer] && step.ask.why, at);
       else if (step.order) assert.deepEqual([...step.order.shown].sort(), step.order.items.map((_, n) => n), at);
+      else if (step.deal) assert.ok(step.deal.why && step.deal.decks.every((d, n) => n === step.deal.answer || d.wrong), at);
+      else if (step.trim) assert.ok(step.trim.why && step.trim.keepAny && Object.keys({ ...step.trim.out, ...step.trim.keep }).every((k) => step.trim.cards.includes(k)) && Object.values(step.trim.out).every(Boolean), at);
       else if (step.act === 'read' || step.act === 'pick') assert.ok(board.hand.includes(step.card) && step.wrong, at);
       else if (step.act === 'solve') assert.ok(wins(board).length && step.lose, at);
       else if (step.act === 'survive') {
@@ -99,7 +103,7 @@ test('every lesson can be played from start to finish', () => {
           assert.ok(step.wrongReply, at);
           assert.equal(judge(step, board, { ...wanted(step, board), replies: step.respond.map((k) => (k ? null : 'any')) }).ok, false, `${at}: another answer isn’t accepted`);
         }
-        assert.ok((step.wrong || step.act === 'answer') && (!['summon', 'cast'].includes(step.act) || step.wrongHow) && (!step.target || step.act === 'refused' || step.wrongTarget), at);
+        assert.ok((step.wrong || step.act === 'answer') && (!['summon', 'cast'].includes(step.act) || step.wrongHow) && (!step.target || step.act === 'refused' || step.wrongTarget) && (!step.call || step.wrongCall), at);
         board = verdict.board;
       }
     });
@@ -685,4 +689,51 @@ test('Strategy’s boards can only be won the way they teach', () => {
     const { board } = boardAt(id, 'solve');
     assert.equal(wins({ ...board, vex: board.vex + 100 }).length, 0, `${id}: 100 more is out of reach`);
   }
+});
+
+// Unit 10: Deck Building.
+test('Reinforcement of the Army adds a Level 4 or lower Warrior', () => {
+  const b = makeBoard({ hand: ['rota'], deck: ['celtic', 'raider', 'tune', 'gaia'], spells: true });
+  assert.deepEqual(findsFor(b, 'rota'), ['celtic', 'tune'], 'not a Beast-Warrior, not Level 6');
+  const cast = { type: 'cast', card: 'rota', zone: 2, find: 'tune' };
+  const after = play(b, cast).board;
+  assert.deepEqual([after.hand, after.deck, after.back[2], b.deck.length], [['tune'], ['celtic', 'raider', 'gaia'], null, 4]);
+  assert.deepEqual([refuse(b, { ...cast, find: 'raider' }), refuse({ ...b, deck: ['raider'] }, { ...cast, find: undefined })], ['gone', 'noFind']);
+});
+
+test('Marauding Captain brings a Level 4 or lower monster, only when Normal Summoned face-up', () => {
+  const b = makeBoard({ hand: ['captain', 'tune', 'skull', 'fissure'], mine: { 0: 'ox' }, spells: true });
+  const summon = { type: 'summon', card: 'captain', zone: 2, how: 'atk', call: 'tune' };
+  assert.deepEqual(callsFor(b, 'captain'), ['tune']);
+  const after = play(b, summon).board;
+  assert.deepEqual([onField(after.mine), after.hand, after.summoned], [['ox', 'tune', 'captain'], ['skull', 'fissure'], true]);
+  assert.equal(refuse(after, { type: 'attack', from: 1, to: null }), null);
+  assert.deepEqual([refuse(b, { ...summon, how: 'set' }), refuse(b, { ...summon, call: 'skull' })], ['gone', 'gone']);
+  assert.deepEqual(callsFor(makeBoard({ hand: ['captain', 'tune'], mine: { 0: 'ox', 1: 'ox', 2: 'ox', 3: 'ox' } }), 'captain'), [], 'no room for two');
+  assert.deepEqual(onField(play({ ...b, foeBack: [{ k: 'hole' }, null, null, null, null] }, summon).board.mine), ['ox'], 'Trap Hole comes first');
+});
+
+test('Deck Building’s boards need the search, the combo and the right Level', () => {
+  const plans = (id) => [...new Set(wins(boardAt(id, 'solve').board).map((line) => line.filter((m) => m !== 'next' && !m.startsWith('place')).sort().join(', ')))];
+  assert.deepEqual(plans('go-find-it'), ['atk tune, cast rota - tune, tune>vex']);
+  assert.deepEqual(plans('built-to-win'), ['atk captain + tune, cast fissure, cast rota - captain, gaia (captain + tune), gaia>skull, ox>vex']);
+  for (const id of ['go-find-it', 'built-to-win']) {
+    const { board } = boardAt(id, 'solve');
+    assert.equal(wins({ ...board, vex: board.vex + 100 }).length, 0, `${id}: 100 more is out of reach`);
+  }
+});
+
+test('the odds the lessons quote are right', () => {
+  const percent = (n) => Math.round(n * 100);
+  assert.deepEqual([percent(oddsOf(3)), percent(oddsOf(3, 60)), percent(oddsOf(4))], [34, 23, 43]);
+  assert.deepEqual([8, 20, 34].map((n) => percent(mixOdds(n))), [69, 95, 58]);
+  assert.equal(percent(2 * oddsOf(3) - oddsOf(6)), 10, 'two certain cards at once');
+  const roll = dice(4), hands = Array.from({ length: 4000 }, () => dealHand(8, roll));
+  assert.ok(hands.every((h) => h.length === 5 && new Set(h).size === 5 && h.every((k) => CARDS[k])));
+  assert.ok(Math.abs(hands.filter((h) => h.some((k) => CARDS[k].sort) && h.some((k) => !CARDS[k].sort)).length / 4000 - mixOdds(8)) < 0.03, 'the hands dealt match the odds shown');
+});
+
+test('what the Deck lessons say about limits matches the app’s list', async () => {
+  const { limitOf } = await import('../shared/banlist.js');
+  assert.deepEqual(['darkhole', 'rota', 'tune', 'captain', 'raider', 'typhoon'].map((k) => limitOf({ name: CARDS[k].name })), [1, 1, 3, 3, 3, 3]);
 });
