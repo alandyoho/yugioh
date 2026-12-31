@@ -16,6 +16,7 @@ import { ROOM_HEARTBEAT_MS, keepRoomAlive, retrieveCardsFromDeck, retrieveDeckIn
 import { firestore, inviteBot, duelDeck, requestRematch } from "../backend/client"
 import { TouchableOpacity, FlatList } from 'react-native-gesture-handler';
 import { GameLogic } from "./DuelingRoomPageComponents"
+import BotLevels from "./DuelingRoomPageComponents/BotLevels"
 import DuelStatus, { nextPhaseOf } from "./DuelingRoomPageComponents/DuelStatus"
 import { LifePointsCounter, LifePointsCalculator } from "./DuelingRoomPageComponents/LifePoints"
 import BattleDialog from "./DuelingRoomPageComponents/BattleDialog"
@@ -6375,11 +6376,11 @@ class DraggableDuelingRoomPage extends Component {
     fadePopupTo = (toValue) => {
         Animated.timing(this.popupBackgroundColor, { toValue, duration: 1000, useNativeDriver: false }).start()
     }
-    inviteBot = async () => {
+    inviteBot = async (level) => {
         if (this.state.invitingBot || this.state.botInvited) return
-        this.setState({ invitingBot: true })
+        this.setState({ invitingBot: level })
         try {
-            await inviteBot(this.props.user.username, this.state.hostedBy)
+            await inviteBot(this.props.user.username, this.state.hostedBy, level)
             this.setState({ invitingBot: false, botInvited: true })
             // If the bot hasn't joined in 30 s, let the player try again.
             this.botInviteTimer = setTimeout(() => { if (!this.state.opponent) this.setState({ botInvited: false }) }, 30000)
@@ -6717,8 +6718,7 @@ class DraggableDuelingRoomPage extends Component {
                                 <Text style={{ color: colors.text, fontSize: 22, textAlign: "center", paddingHorizontal: 20 }}>Waiting for {this.state.invited} to join...</Text>
                         ) : <Text style={{ color: colors.text, fontSize: 30 }}>Waiting for opponent...</Text>}
                         {this.state.host === this.props.user.username && !this.state.opponent && (
-                            <DuelButton onPress={this.inviteBot} loading={this.state.invitingBot} disabled={this.state.botInvited} style={{ marginTop: 20 }}
-                                title={this.state.botInvited ? "Bot is joining..." : "Play against the bot"} accessibilityLabel={this.state.invitingBot ? "Starting bot..." : undefined} />
+                            <BotLevels onPick={this.inviteBot} starting={this.state.invitingBot} joining={this.state.botInvited} />
                         )}
                     </Animated.View>
                     <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, top: 0, zIndex: -3 }}>

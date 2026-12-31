@@ -40,13 +40,14 @@ export const monsters = (board) => SLOTS.filter((i) => here(cardIn(board.m1 && b
 // and in the hand, and LP. Used to compare a board before and after a Spell.
 const UNKNOWN = { atk: 1200, def: 1200 }; // your face-down monster, whatever it is
 const monsterValue = (c) => Math.max(atk(c), def(c) * 0.8) + 200;
-export function valueOf(mine, theirs) {
+//   unseen: copyKeys of your face-down monsters it hasn't seen (all of them, when left out)
+export function valueOf(mine, theirs, unseen = null) {
   // ATK and DEF with what's changing them on this board (an Equip Card, a Field Spell, a lasting gain).
   const room = { hostBoard: theirs || {}, guestBoard: mine || {} };
   const now = (b, i, c) => { if (c.set) return c; const key = b === mine ? 'guestBoard' : 'hostBoard'; const st = currentStats(room, key, i); return { atk: st.atk, def: st.def }; };
   const side = (b) => {
     let v = 0;
-    for (const i of SLOTS) { const c = cardIn(b.m1 && b.m1[i]); if (here(c)) v += monsterValue(b === theirs && c.set ? UNKNOWN : now(b, i, c)) - (c.negated && !c.set ? 100 : 0); }
+    for (const i of SLOTS) { const c = cardIn(b.m1 && b.m1[i]); if (here(c)) v += monsterValue(b === theirs && c.set && (!unseen || unseen.has(copyKey(c))) ? UNKNOWN : now(b, i, c)) - (c.negated && !c.set ? 100 : 0); }
     for (const i of [1, 2, 3, 4, 5, 6]) { const c = cardIn(b.st && b.st[i]); if (here(c) && !c.spent) v += 400; }
     v += 350 * ((b.hand || []).length);
     v += 0.25 * (typeof b.lifePoints === 'number' ? b.lifePoints : 8000);
@@ -771,11 +772,13 @@ export async function planEffect({ card, effect, mine, theirs, self, me, opponen
     put: async () => {},
   };
   const before = valueOf(mine, theirs);
+  // One that goes face-down now, it saw first (The Shallow Grave, Book of Moon).
+  const unseen = new Set(monsters(theirs).map((i) => cardIn(theirs.m1[i])).filter((c) => c.set).map(copyKey));
   const after = await runEffect({ card, effect, mine, theirs, self, me, opponent, io, decks, turn, want, seen });
   if (!after) return null;
   // A stopped attack, or an ended Battle Phase, saves what the attack would have cost.
   const saved = (after.stopAttack || after.endBattle ? 1000 : 0) + 100 * (after.millTheirs || 0) - 300 * (after.drawTheirs || 0);
-  return { gain: valueOf(after.mine, after.theirs) - before + saved, after };
+  return { gain: valueOf(after.mine, after.theirs, unseen) - before + saved, after };
 }
 
 // ---- Battle ----

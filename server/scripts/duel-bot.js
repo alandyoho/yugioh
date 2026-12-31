@@ -53,9 +53,15 @@ const TURNS = flag('turns', Infinity);
 // --level=easy: one move at a time, as below. normal, hard: plans its turns (bot-planner.js).
 const LEVEL = ((args.find((a) => a.startsWith('--level=')) || '').split('=')[1]) || 'easy';
 const PLANS = LEVEL !== 'easy';
+// Hard looks at more lines of play, and further ahead.
+const THINKING = LEVEL === 'hard' ? { width: 10, depth: 8, budget: 2500 } : { width: 5, depth: 5, budget: 1200 };
 const ROOM_FRESH_MS = 2 * 60 * 1000; // same rule as the app's room list
 const GIVE_UP_MS = 10 * 60 * 1000; // how long to wait for a room to open
-const DECK = 'Kaiba Reloaded Starter Deck';
+// The Decks it may play (--deck=<name>, more than once): one at random each duel.
+const DECKS = args.filter((a) => a.startsWith('--deck=')).map((a) => a.slice('--deck='.length));
+if (!DECKS.length) DECKS.push('Kaiba Reloaded Starter Deck');
+const pickDeck = () => DECKS[Math.floor(Math.random() * DECKS.length)];
+let DECK = pickDeck();
 const STEP_MS = 1500; // pause between moves, so they can be followed on screen
 
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
@@ -1196,7 +1202,7 @@ async function plannedMain(attacks) {
     await waitForTheirEffect();
     if (!['main1', 'main2'].includes(latest.duel.phase)) return;
     const began = Date.now();
-    const move = await chooseMove({ mine: structuredClone(latest.guestBoard), theirs: structuredClone(latest.hostBoard), duel: latest.duel, bot: BOT, host: HOST, mainDeck: botDeck || [], extraDeck: botExtra || [], rules: RULES, attacks, tried });
+    const move = await chooseMove({ mine: structuredClone(latest.guestBoard), theirs: structuredClone(latest.hostBoard), duel: latest.duel, bot: BOT, host: HOST, mainDeck: botDeck || [], extraDeck: botExtra || [], rules: RULES, attacks, tried, ...THINKING });
     if (!move) { log(`No better move. Hand: ${(latest.guestBoard.hand || []).map((c) => c.name).join(', ') || 'empty'}`); return; }
     const { action } = move;
     log(`Plan (+${move.gain > 100000 ? 'win' : Math.round(move.gain)}, ${Date.now() - began} ms): ${move.line.join(', ')}`);
@@ -1720,6 +1726,7 @@ while (!roomGone) {
   if (latest.duel && !latest.duel.result && latest.duel.startedAt !== playedStart) { again = true; break; }
 }
 if (!again) break;
+DECK = pickDeck();
 const redealt = await deckRequest('start', { deck: DECK });
 botDeck = redealt.mainDeck || [];
 botExtra = redealt.extraDeck || [];

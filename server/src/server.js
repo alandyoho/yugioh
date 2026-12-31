@@ -208,6 +208,10 @@ export function profileFor(viewer, collection, data) {
   return shown;
 }
 
+// The practice bot's levels: easy plays one move at a time, normal plans its turns, and hard plans
+// them with a stronger Deck (bot-decks.json). A room remembers its own (room.botLevel).
+const BOT_LEVELS = ['easy', 'normal', 'hard'];
+const BOT_DECKS_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'bot-decks.json');
 const BOT_SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'duel-bot.js');
 
 export function createServer({ dataDir, log = console, fetchImpl = fetch, startBot = null, downloadsDir = null, inviteOnly = false, limits = {}, cardLibraryFile = null, mailer = null, push = null, awayMs = undefined } = {}) {
@@ -278,6 +282,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
   // Card search; without a card library the app searches YGOPRODeck instead.
   const cards = createCardSearch(libraryFile || '/nonexistent');
   const starterDecks = createStarterDecks(cards);
+  const botDecks = createStarterDecks(cards, { file: BOT_DECKS_FILE });
 
   // "It's your turn" and "Do you have a response?" (push.js): sent after the write that passed the
   // turn or opened a response window, to the player the duel now waits for. Failures are only logged.
@@ -333,7 +338,9 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
   const running = (child) => child && child.exitCode === null && !child.killed;
   const botCount = () => [...bots.values()].filter(running).length;
   const launchBot = (host, apiUrl) => {
-    const child = (startBot || spawnBot)(host, apiUrl);
+    const { botLevel } = db.getDocument('rooms', host) || {};
+    const level = BOT_LEVELS.includes(botLevel) ? botLevel : 'easy';
+    const child = (startBot || spawnBot)(host, apiUrl, { level, decks: level === 'hard' ? readyBotDecks() : [] });
     child.host = host;
     bots.set(host, child);
     if (typeof child.on === 'function') child.on('exit', () => { if (bots.get(host) === child) bots.delete(host); });
@@ -354,10 +361,26 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     log.log(`The practice bot left room ${idle[0]}, paused, for another duel`);
     return true;
   };
-  const spawnBot = (host, apiUrl) => {
+  // Hard's Decks, put in the bot's account from the card library each time it starts, so a change to
+  // bot-decks.json counts at once. Without a card library it plays its usual Deck.
+  const readyBotDecks = () => {
+    const botName = practiceBotName();
+    try {
+      const list = botName ? botDecks.list() : null;
+      return (list || []).map(({ id, title }) => {
+        const { deck } = botDecks.build(id, (card) => db.getDocument('cards', card));
+        db.putDocument('decks', `${botName}-${title}`, deck);
+        return title;
+      });
+    } catch (err) {
+      log.error?.("Couldn't build the practice bot's Decks:", err.message);
+      return [];
+    }
+  };
+  const spawnBot = (host, apiUrl, { level = 'easy', decks = [] } = {}) => {
     const logFile = path.join(dataDir === ':memory:' ? uploadsDir : dataDir, 'bot.log');
     const out = fs.openSync(logFile, 'a');
-    const child = spawn(process.execPath, [BOT_SCRIPT, host], {
+    const child = spawn(process.execPath, [BOT_SCRIPT, host, `--level=${level}`, ...decks.map((name) => `--deck=${name}`)], {
       cwd: path.dirname(path.dirname(BOT_SCRIPT)),
       env: { ...process.env, API_URL: apiUrl },
       stdio: ['ignore', out, out],
@@ -756,7 +779,9 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     // ---- practice bot: the host of an open room asks for the bot to join it ----
     if (req.method === 'POST' && url.pathname === '/bot/invite') {
       const me = requireUser();
-      const { username, room: asked } = await readJson(req);
+      // Versions of the app without the choice of level get the usual one, normal.
+      const { username, room: asked, level = 'normal' } = await readJson(req);
+      if (!BOT_LEVELS.includes(level)) throw new HttpError(400, `level must be one of: ${BOT_LEVELS.join(', ')}`);
       const profile = typeof username === 'string' && username ? db.getDocument('users', username) : null;
       if (!profile || profile.email !== me.email) throw new HttpError(403, "That isn't your account", 'permission-denied');
       // Older versions of the app don't say which room: it's the one under their name.
@@ -767,8 +792,10 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       if (room.opponent) throw new HttpError(409, 'Your room already has an opponent', 'already-exists');
       if (running(bots.get(roomId))) return send(res, 200, { ok: true, alreadyRunning: true });
       if (!botFree()) throw new HttpError(409, `The practice bot is already in ${MAX_BOTS} duels. Try again in a few minutes.`, 'resource-exhausted');
+      db.transaction(() => writes.save(roomId, room, { ...room, botLevel: level }));
+      notify('rooms', roomId);
       launchBot(roomId, `http://127.0.0.1:${req.socket.localPort}`);
-      log.log(`Started the practice bot in room ${roomId}`);
+      log.log(`Started the practice bot (${level}) in room ${roomId}`);
       return send(res, 202, { ok: true });
     }
 
