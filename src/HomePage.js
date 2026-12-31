@@ -65,6 +65,7 @@ class HomePage extends Component {
         this.askForNotifications()
         // "It's your turn": into that duel, if it's still going. Another one on screen is paused.
         this.stopNotificationTaps = onNotificationOpened(async (data) => {
+            if (data && data.type === 'review' && this.props.user && !getDuelOnScreen()) return this.props.navigation.navigate("TutorialPage")
             if (!data || data.type !== 'yourTurn' || !this.props.user) return
             if (!data.room || getDuelOnScreen() === data.room) return
             const { duels } = await myDuels(this.props.user.username).catch(() => ({ duels: [] }))
@@ -309,7 +310,7 @@ class HomePage extends Component {
                     <Dialog
                         visible={settingsPopupVisible}
                         width={0.88}
-                        height={240}
+                        height={300}
 
                         dialogAnimation={new ScaleAnimation({
                             initialValue: 0, // optional
@@ -318,7 +319,7 @@ class HomePage extends Component {
                         onTouchOutside={this.dismissSettingsPopup}
                     >
                         <DialogContent style={{ flex: 1, paddingTop: 22 }}>
-                            <SettingsPopup updatePreferences={this.props.updatePreferences} preferences={this.props.preferences} loadAndEnableAudio={this.loadAndEnableAudio} />
+                            <SettingsPopup username={user && user.username} updatePreferences={this.props.updatePreferences} preferences={this.props.preferences} loadAndEnableAudio={this.loadAndEnableAudio} />
                         </DialogContent>
                     </Dialog>
                     <Dialog

@@ -20,7 +20,7 @@
 //     can bring back. replay: the zone of your monster that has to choose its attack again
 //   hand: card keys. summoned: whether this turn's Normal Summon or Set is used.
 
-import { fuse, fusionsFor, materialsWrong, specialMoves, specialSummon } from './extra.js';
+import { fuse, fusionsFor, materialsWrong, specialMoves, specialSummon, offersFor, offerWrong, ritualSummon } from './extra.js';
 import { allReplies, runChain } from './chain.js';
 
 export const CARDS = {
@@ -86,6 +86,9 @@ export const CARDS = {
   wingman: { id: 35809262, name: 'Elemental HERO Flame Wingman', level: 6, atk: 2100, def: 1200, kind: 'Warrior', effect: true, from: 'fusion', fuse: ['avian', 'burst'], desc: '"Elemental HERO Avian" + "Elemental HERO Burstinatrix"\nMust be Fusion Summoned and cannot be Special Summoned by other ways. When this card destroys a monster by battle and sends it to the Graveyard: Inflict damage to your opponent equal to the ATK of the destroyed monster in the Graveyard.' },
   ecall: { id: 213326, name: 'E - Emergency Call', sort: 'Normal', kind: 'Normal Spell', desc: 'Add 1 "Elemental HERO" monster from your Deck to your hand.' },
   zaborg: { id: 51945556, name: 'Zaborg the Thunder Monarch', level: 5, atk: 2400, def: 1000, kind: 'Thunder', effect: true, desc: 'If this card is Tribute Summoned: Target 1 monster on the field; destroy that target.' },
+  // Unit 12. ritual: it's Summoned by the Ritual Spell with that key. makes: the monster a Ritual Spell Summons.
+  luster: { id: 5405694, name: 'Black Luster Soldier', level: 8, atk: 3000, def: 2500, kind: 'Warrior', ritual: 'lusterRitual', desc: 'You can Ritual Summon this card with "Black Luster Ritual".' },
+  lusterRitual: { id: 55761792, name: 'Black Luster Ritual', sort: 'Normal', kind: 'Ritual Spell', makes: 'luster', desc: 'This card is used to Ritual Summon "Black Luster Soldier". You must also Tribute monsters from your hand or field whose total Levels equal 8 or more.' },
   // Not a real card: it has no number, and its picture comes with the app.
   token: { name: 'Fluff Token', token: true, level: 1, atk: 0, def: 0, kind: 'Plant', effect: true, desc: 'Special Summoned by the effect of "Dandylion".' },
 };
@@ -183,7 +186,8 @@ export function withTrick(board, move, k) {
   return next;
 }
 const noTarget = (board, k) => targetsFor(board, k)?.length === 0;
-const cantUse = (board, k, target) => {
+const cantUse = (board, k, target, offer) => {
+  if (CARDS[k].makes) return !board.hand.includes(CARDS[k].makes) ? 'noRitual' : offerWrong(board, k, offer) ? 'offer' : null;
   if (k === 'poly' && !fusionsFor(board).length) return 'noFusion';
   if (paysFor(board, k)?.length === 0) return 'noCost';
   if (findsFor(board, k)?.length === 0) return 'noFind';
@@ -193,6 +197,7 @@ const cantUse = (board, k, target) => {
 
 // Why a move isn't allowed, or null.
 //   { type: 'cast', card, zone, target, pay, find }  use a Spell from the hand; pay: the card discarded for it; find: the card it adds   { type: 'place', card, zone }  Set a Spell or Trap
+//     offer: { zones, hand }  what a Ritual Spell Tributes: monsters on your field (zones) and in your hand (keys)
 //   { type: 'activate', zone, target }      use a Set one on your turn
 //   { type: 'summon', card, zone, how: 'atk' | 'set', call, hit }  (call: what Marauding Captain brings along; hit: what Zaborg destroys)   { type: 'attack', from, to }  (to: null for a direct attack)
 //   { type: 'special', card, zones, zone }   from the Extra Deck, with the monsters in zones
@@ -228,6 +233,7 @@ export function refuse(board, move) {
   if (move.type === 'end') return board.turns ? null : 'gone';
   if (move.type === 'summon') {
     if (!board.hand.includes(move.card)) return 'gone';
+    if (CARDS[move.card].ritual) return 'ritual';
     if (board.summoned) return 'summoned';
     if (tributesFor(move.card) > board.mine.filter(canTribute).length) return 'tributes';
     if (move.hit && !hitsFor(board, move.card, move.zone).some((t) => t.side === move.hit.side && t.zone === move.hit.zone)) return 'gone';
@@ -245,7 +251,7 @@ export function refuse(board, move) {
     if (move.type === 'place') return null;
     if (CARDS[move.card].sort === 'Trap') return 'trapFromHand';
     if (move.find && !findsFor(board, move.card)?.includes(move.find)) return 'gone';
-    return cantUse(board, move.card, move.target);
+    return cantUse(board, move.card, move.target, move.offer);
   }
   if (move.type === 'activate') {
     const m = board.back[move.zone];
@@ -254,7 +260,7 @@ export function refuse(board, move) {
     if (m.fresh && sort === 'Trap') return 'freshTrap';
     if (m.fresh && sort === 'Quick-Play') return 'freshQuick';
     if (sort === 'Trap' && !(board.chains && m.k === 'desserts' && has(board.foe))) return 'notYet';
-    return cantUse(board, m.k, move.target);
+    return cantUse(board, m.k, move.target, move.offer);
   }
   if (move.type === 'effect') {
     const m = board.mine[move.zone], use = m && m.pos !== 'set' && CARDS[m.k].use;
@@ -299,6 +305,8 @@ const REASONS = {
   freshTrap: 'You can’t use a Trap the turn you Set it.',
   freshQuick: 'You can’t use a Quick-Play Spell the turn you Set it.',
   notYet: 'A Trap waits for its moment. Read when it can be used.',
+  ritual: 'A Ritual Monster can’t be Normal Summoned or Set. It needs its Ritual Spell.',
+  noRitual: 'The Ritual Monster it Summons has to be in your hand.',
   noFusion: 'You don’t have the monsters your Fusion Monster needs.',
   noFind: 'There’s nothing in your Deck for it to add.',
   noCost: 'You have nothing to discard, so you can’t pay for that.',
@@ -320,6 +328,7 @@ const REASONS = {
 };
 export function reasonFor(board, move, no) {
   if (no === 'materials') return materialsWrong(board, move.card, move.zones);
+  if (no === 'offer') return offerWrong(board, move.card || board.back[move.zone].k, move.offer);
   if (no !== 'tributes') return REASONS[no];
   const { name, level } = CARDS[move.card], cost = tributesFor(move.card), have = board.mine.filter(canTribute).length;
   return `${name} is Level ${level}. It needs ${cost === 1 ? '1 Tribute' : `${cost} Tributes`}, and you have ${have || 'none'}.`;
@@ -361,7 +370,11 @@ function sentAway(next, side, k, last) {
 }
 
 // A Spell does its work. It has already left the hand or its zone.
-function cast(next, k, zone, target, which) {
+function cast(next, k, zone, target, which, offer) {
+  if (CARDS[k].makes) {
+    ritualSummon(next, CARDS[k].makes, offer, monster, lose);
+    return NOTHING;
+  }
   if (k === 'poly') {
     fuse(next, which || fusionsFor(next)[0], monster, lose);
     return NOTHING;
@@ -404,7 +417,7 @@ function paid(next, move, k) {
     next.hand.push(found);
     return NOTHING;
   }
-  const did = cast(next, k, move.zone, move.target, move.fuse);
+  const did = cast(next, k, move.zone, move.target, move.fuse, move.offer);
   if (pay) sentAway(next, 'mine', pay, false);
   return did;
 }
@@ -663,9 +676,11 @@ export function movesOn(board) {
   const on = (k) => targetsFor(board, k) || [null];
   for (const card of board.hand.filter(isSpell)) {
     moves.push({ type: 'place', card, zone: room });
+    if (CARDS[card].makes) { for (const offer of offersFor(board, card)) moves.push({ type: 'cast', card, zone: room, offer }); continue; }
     for (const target of on(card)) for (const pay of paysFor(board, card) || [null]) for (const find of findsFor(board, card) || [null]) moves.push({ type: 'cast', card, zone: room, target, ...(pay && { pay }), ...(find && { find }) });
   }
-  board.back.forEach((m, zone) => { if (m) for (const target of on(m.k)) for (const pay of paysFor(board, m.k) || [null]) for (const find of findsFor(board, m.k) || [null]) moves.push({ type: 'activate', zone, target, ...(pay && { pay }), ...(find && { find }) }); });
+  board.back.forEach((m, zone) => { if (m && CARDS[m.k].makes) for (const offer of offersFor(board, m.k)) moves.push({ type: 'activate', zone, offer }); });
+  board.back.forEach((m, zone) => { if (m && !CARDS[m.k].makes) for (const target of on(m.k)) for (const pay of paysFor(board, m.k) || [null]) for (const find of findsFor(board, m.k) || [null]) moves.push({ type: 'activate', zone, target, ...(pay && { pay }), ...(find && { find }) }); });
   for (const card of board.hand.filter((k) => !isSpell(k))) {
     const zones = tributesFor(card) ? [0, 1, 2, 3, 4].filter((z) => canTribute(board.mine[z])) : [free];
     for (const zone of zones) for (const how of ['atk', 'set']) {
@@ -718,12 +733,13 @@ export function judge(step, board, move) {
   return verdict;
 }
 // Whether it's the Extra Deck Summon a step asks for: that monster, and those materials.
+const offered = (step, board, { offer }) => String([...offer.zones.map((z) => board.mine[z]?.k), ...offer.hand].sort()) === String([...step.with].sort());
 const made = (step, board, move) => move.card === step.card && String(move.zones.map((z) => board.mine[z]?.k).sort()) === String([...step.with].sort());
 function judgeMove(step, board, move) {
   if (step.act === 'answer' && move.type === 'answer') return { ok: true, ...play(board, move) };
   const no = refuse(board, move);
   const { act } = step;
-  if (act === 'refused') return no === step.why && (move.type !== 'special' || made(step, board, move)) && (move.type !== 'effect' || board.mine[move.zone].k === step.card) ? { ok: true, refused: true, board } : { ok: false, say: step.wrong };
+  if (act === 'refused') return no === step.why && (move.type !== 'special' || made(step, board, move)) && (!move.offer || offered(step, board, move)) && (move.type !== 'effect' || board.mine[move.zone].k === step.card) ? { ok: true, refused: true, board } : { ok: false, say: step.wrong };
   if (no) return { ok: false, say: reasonFor(board, move, no) };
   if (act === 'solve') {
     const after = play(board, move);
@@ -764,6 +780,7 @@ function judgeMove(step, board, move) {
   if (act === 'cast' && (move.type === 'cast' || move.type === 'place') && move.card === step.card) {
     if (move.type === 'place') return { ok: false, say: step.wrongHow };
     if (step.target && board.mine[move.target.zone].k !== step.target) return { ok: false, say: step.wrongTarget };
+    if (step.with && !offered(step, board, move)) return { ok: false, say: step.wrongTarget };
     return { ok: true, ...play(board, move) };
   }
   if (act === 'end' && move.type === 'end') return { ok: true, ...play(board, move) };

@@ -37,7 +37,7 @@ const UNIT_BADGES = [
   ['first-blood-unit', 'First Blood', 'swords'], ['hold-the-line', 'Hold the Line', 'shield'], ['spells-and-traps', 'Spellbound', 'star'],
   ['the-turn', 'Your Move', 'hourglass'], ['chains', 'Last In, First Out', 'chain'], ['the-extra-deck', 'Beyond the Deck', 'layers'],
   ['card-text', 'The Fine Print', 'eye'], ['battle', 'Battle Ready', 'bolt'], ['strategy', 'Big Brain', 'Psychic'],
-  ['deck-building', 'Deck Architect', 'cards'], ['mastery', 'Worthy Rival', 'crown'],
+  ['deck-building', 'Deck Architect', 'cards'], ['mastery', 'Worthy Rival', 'crown'], ['encore', 'Encore', 'trophy'],
 ];
 
 const most = (o) => Math.max(0, ...Object.values(o));

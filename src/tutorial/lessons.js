@@ -19,10 +19,12 @@
 //   { act: 'answer', card, respond, wrongReply }            Vex uses that card, and you can answer it (chain.js)
 //     respond: on any move, the answers it asks for, in order (null: don't respond). tryFirst: a card that's too
 //     slow, to be tried before the right one
-//   { act: 'special', card, with, say, wrong }              Summon it from the Extra Deck, using those monsters
+//   { act: 'special', card, with, say, wrong }              Summon it from the Extra Deck, using those monsters.
+//     with: on a 'cast' step, the monsters a Ritual Spell Tributes; wrongTarget is said for others
 //   { act: 'survive', safe, turn, say, hint, lose }         get through Vex's turn. safe: without losing anything
 //   { act: 'solve', say, hint, lose }                       a board to win any way you like
 //   { ask: { options, answer, why, match, shows }, say }    a question. match: two monsters to show with it; shows: a card
+//     It's asked again days later (reviews.js). alone: how it reads by itself; here: it only makes sense in its lesson
 //   { order: { items, shown }, say }                        put the items in order
 //   { deal: { decks, answer, why }, say }                   deal hands from different Decks, then choose one
 //   { trim: { cards, out, keep, keepAny, why }, say }       take out the cards that don't belong; out: why, for each
@@ -208,8 +210,8 @@ const choose = {
     vex('smug', 'Let’s say a friend of mine needs advice. A friend. Not me.', { board: makeBoard({ mine: { 2: 'ox' }, foe: { 2: 'doll' }, positions: true }) }),
     juno('calm', 'Help his “friend” out. Pick the move and the reason.'),
     vex('smug', 'My friend has Battle Ox. The other guy has Rogue Doll, attacking.', { ask: { match: { his: 'ox', facing: 'doll', pos: 'atk' }, options: ['Defend. 1600 is too close to risk', 'Attack. Rogue Doll is destroyed and they lose 100', 'Attack. They lose the full 1700'], answer: 1, why: 'That’s what my friend was going to say.' } }),
-    vex('smug', 'Now Celtic Guardian, against a rock that’s lying down.', { ask: { match: { his: 'celtic', facing: 'soldier', pos: 'def' }, options: ['Don’t attack. He’d lose 600', 'Attack. It can’t hurt him while it’s defending', 'Attack. 1400 beats its 1300 ATK'], answer: 0, why: 'My friend may have already done that one.' } }),
-    vex('smug', 'Last one. Battle Ox, facing Gemini Elf, with 100 Life Points left.', { ask: { match: { his: 'ox', facing: 'gemini', pos: 'atk' }, options: ['Stay in Attack Position. 1700 is a lot', 'Attack first, before they can', 'Switch to Defense. He’d lose the monster, not the duel'], answer: 2, why: 'I knew that. I was testing you.' } }),
+    vex('smug', 'Now Celtic Guardian, against a rock that’s lying down.', { ask: { here: true, match: { his: 'celtic', facing: 'soldier', pos: 'def' }, options: ['Don’t attack. He’d lose 600', 'Attack. It can’t hurt him while it’s defending', 'Attack. 1400 beats its 1300 ATK'], answer: 0, why: 'My friend may have already done that one.' } }),
+    vex('smug', 'Last one. Battle Ox, facing Gemini Elf, with 100 Life Points left.', { ask: { here: true, match: { his: 'ox', facing: 'gemini', pos: 'atk' }, options: ['Stay in Attack Position. 1700 is a lot', 'Attack first, before they can', 'Switch to Defense. He’d lose the monster, not the duel'], answer: 2, why: 'I knew that. I was testing you.' } }),
     juno('calm', 'When is defending better than attacking?', { ask: { options: ['When their attack would beat your monster', 'Always, it’s safer', 'Never, attacking wins duels'], answer: 0, why: 'Right. Give up the fight, keep the Life Points.' } }),
     vex('respect', 'My friend says thanks. He’s still going to beat you.'),
   ],
@@ -292,7 +294,7 @@ const when = {
     vex('shock', 'I hadn’t even attacked yet!'),
     juno('joy', 'You didn’t need him to. Every Trap names its own moment.'),
     juno('calm', 'Which of these lets you use Trap Hole?', { ask: { shows: 'hole', options: ['He Sets a monster', 'He Special Summons Summoned Skull', 'He Normal Summons Battle Ox', 'He attacks with Vorse Raider'], answer: 2, why: 'Right. A Normal Summon, with 1700 ATK.' } }),
-    juno('calm', 'And Sakuretsu Armor?', { ask: { shows: 'armor', options: ['When he Summons a monster', 'When his monster attacks', 'Whenever you like'], answer: 1, why: 'Right. It waits for an attack.' } }),
+    juno('calm', 'And Sakuretsu Armor?', { ask: { alone: 'When can you use Sakuretsu Armor?', shows: 'armor', options: ['When he Summons a monster', 'When his monster attacks', 'Whenever you like'], answer: 1, why: 'Right. It waits for an attack.' } }),
     vex('smug', 'I’ll Flip Summon my monster instead. Trap Hole only stops Normal Summons.', { ask: { options: ['He’s right', 'He’s wrong: it says Normal OR Flip Summons'], answer: 1, why: 'You READ it? The whole thing?' } }),
     juno('joy', 'Find the word “when”, and you know when to use it.'),
   ],
@@ -310,9 +312,9 @@ const quick = {
     juno('hint', 'Same fight, but Rush Recklessly is in your hand. End your turn.', { board: makeBoard({ mine: { 2: 'celtic' }, foe: { 2: 'raider' }, hand: ['rush'], spells: true, turns: 9 }), act: 'end', wrong: 'Leave it in your hand this time, and tap End turn.' }),
     juno('calm', 'You never got to respond. On his turn, a Quick-Play Spell has to be Set already.'),
     juno('calm', 'And like a Trap, it can’t be used the turn you Set it.'),
-    juno('calm', 'Sort these. When can you use Fissure?', { ask: { shows: 'fissure', options: SPEEDS, answer: 0, why: 'It’s a Normal Spell, so only on your own turn.' } }),
-    juno('calm', 'Sakuretsu Armor?', { ask: { shows: 'armor', options: SPEEDS, answer: 1, why: 'It’s a Trap. Set it first, always.' } }),
-    juno('calm', 'Rush Recklessly?', { ask: { shows: 'rush', options: SPEEDS, answer: 2, why: 'Quick-Play Spells are the only ones that do both.' } }),
+    juno('calm', 'Sort these. When can you use Fissure?', { ask: { alone: 'When can you use Fissure?', shows: 'fissure', options: SPEEDS, answer: 0, why: 'It’s a Normal Spell, so only on your own turn.' } }),
+    juno('calm', 'Sakuretsu Armor?', { ask: { alone: 'When can you use Sakuretsu Armor?', shows: 'armor', options: SPEEDS, answer: 1, why: 'It’s a Trap. Set it first, always.' } }),
+    juno('calm', 'Rush Recklessly?', { ask: { alone: 'When can you use Rush Recklessly?', shows: 'rush', options: SPEEDS, answer: 2, why: 'Quick-Play Spells are the only ones that do both.' } }),
     vex('respect', 'You’re reacting now. I liked you better when you just sat there.'),
   ],
 };
@@ -492,12 +494,12 @@ const speeds = {
     vex('shock', 'You stopped my STOP?'),
     juno('joy', 'Magic Jammer is Speed 3, so only another Counter Trap could answer it. That cost you 1000, and it’s worth it.'),
     juno('hint', 'Fissure worked, and he has 1900 left. Attack!', { act: 'attack', card: 'raider', guide: true, wrong: 'Drag Vorse Raider up to his side.' }),
-    juno('calm', 'Sort these. Fissure?', { ask: { shows: 'fissure', options: SPEED, answer: 0, why: 'A Normal Spell. It can’t answer anything.' } }),
-    juno('calm', 'Book of Moon?', { ask: { shows: 'book', options: SPEED, answer: 1, why: 'A Quick-Play Spell.' } }),
-    juno('calm', 'Magic Jammer?', { ask: { shows: 'jammer', options: SPEED, answer: 2, why: 'A Counter Trap, the fastest there is.' } }),
-    juno('calm', 'Sakuretsu Armor?', { ask: { shows: 'armor', options: SPEED, answer: 1, why: 'A Trap, but not a Counter Trap.' } }),
-    juno('calm', 'Dark Hole?', { ask: { shows: 'darkhole', options: SPEED, answer: 0, why: 'A Normal Spell, however scary it is.' } }),
-    juno('calm', 'Seven Tools of the Bandit?', { ask: { shows: 'tools', options: SPEED, answer: 2, why: 'A Counter Trap. It can answer another one.' } }),
+    juno('calm', 'Sort these. Fissure?', { ask: { alone: 'Which Spell Speed is Fissure?', shows: 'fissure', options: SPEED, answer: 0, why: 'A Normal Spell. It can’t answer anything.' } }),
+    juno('calm', 'Book of Moon?', { ask: { alone: 'Which Spell Speed is Book of Moon?', shows: 'book', options: SPEED, answer: 1, why: 'A Quick-Play Spell.' } }),
+    juno('calm', 'Magic Jammer?', { ask: { alone: 'Which Spell Speed is Magic Jammer?', shows: 'jammer', options: SPEED, answer: 2, why: 'A Counter Trap, the fastest there is.' } }),
+    juno('calm', 'Sakuretsu Armor?', { ask: { alone: 'Which Spell Speed is Sakuretsu Armor?', shows: 'armor', options: SPEED, answer: 1, why: 'A Trap, but not a Counter Trap.' } }),
+    juno('calm', 'Dark Hole?', { ask: { alone: 'Which Spell Speed is Dark Hole?', shows: 'darkhole', options: SPEED, answer: 0, why: 'A Normal Spell, however scary it is.' } }),
+    juno('calm', 'Seven Tools of the Bandit?', { ask: { alone: 'Which Spell Speed is Seven Tools of the Bandit?', shows: 'tools', options: SPEED, answer: 2, why: 'A Counter Trap. It can answer another one.' } }),
     juno('joy', 'The card’s icon tells you: a lightning bolt for Quick-Play, a curved arrow for Counter Traps.'),
   ],
 };
@@ -559,7 +561,7 @@ const underneath = {
     juno('calm', '500 damage, and 500 was all you had. The answer was right underneath.'),
     juno('hint', 'Same turn again. Detach a material for each attack.', { board: twoAttacks, act: 'end', answer: 'utopia', guide: true, turn: 'Again! Both of you!', wrong: 'You can’t take that hit. Use Number 39: Utopia!' }),
     vex('shock', 'You stopped them BOTH? With ONE monster?'),
-    juno('calm', 'That used up both materials. Next turn, he attacks Utopia again. What happens?', { ask: { shows: 'utopia', options: ['It fights with its 2500 ATK', 'It’s destroyed before the fight', 'The attack is negated anyway'], answer: 1, why: 'Right. It’s in the last line of the card. With no materials, being attacked destroys it.' } }),
+    juno('calm', 'That used up both materials. Next turn, he attacks Utopia again. What happens?', { ask: { alone: 'Utopia has no materials left, and a monster attacks it. What happens?', shows: 'utopia', options: ['It fights with its 2500 ATK', 'It’s destroyed before the fight', 'The attack is negated anyway'], answer: 1, why: 'Right. It’s in the last line of the card. With no materials, being attacked destroys it.' } }),
     juno('joy', 'An Xyz Monster runs on what’s underneath it. Count it before you spend it.'),
   ],
 };
@@ -591,7 +593,7 @@ const together = {
     juno('hint', 'Activate Polymerization.', { act: 'cast', card: 'poly', guide: true, wrong: 'Use Polymerization. Drag it to your Spell & Trap Zones.', wrongHow: 'Set, it does nothing yet. Choose Activate.' }),
     juno('hint', '3200 ATK. Attack Blue-Eyes!', { act: 'attack', card: 'blackskull', guide: true, wrong: 'Drag Black Skull Dragon up to his side.' }),
     vex('shock', 'My DRAGON! With a dragon! A dragon with a SKULL!'),
-    juno('calm', 'What did that Summon cost you?', { ask: { options: ['1 card', '2 cards', '3 cards'], answer: 2, why: 'Right. Two monsters and Polymerization became one card, so make it count.' } }),
+    juno('calm', 'What did that Summon cost you?', { ask: { alone: 'You fuse two monsters from your hand with Polymerization. How many cards did that cost you?', options: ['1 card', '2 cards', '3 cards'], answer: 2, why: 'Right. Two monsters and Polymerization became one card, so make it count.' } }),
     vex('smug', 'I’ll just fuse Summoned Skull with Kuriboh. Same thing.', { ask: { shows: 'blackskull', options: ['He’s right', 'He’s wrong: the card names both monsters'], answer: 1, why: 'Black Skull... Fluffball? No? Fine.' } }),
     juno('joy', 'Three cards became one. When it’s the right one, that’s a bargain.'),
   ],
@@ -637,7 +639,7 @@ const semicolon = {
     juno('hint', 'Now you have Kuriboh too. Activate it, and discard Kuriboh.', { board: text({ vex: 1900, mine: { 2: 'gemini' }, foe: { 1: 'skull', 3: 'raider' }, hand: ['kuriboh', 'vortex'] }), act: 'cast', card: 'vortex', guide: true, wrong: 'Lightning Vortex first. Drag it to your Spell & Trap Zones.', wrongHow: 'Set, it does nothing yet. Choose Activate.' }),
     juno('hint', 'Both gone. Attack him directly!', { act: 'attack', card: 'gemini', guide: true, wrong: 'Drag Gemini Elf up to his side.' }),
     vex('shock', 'You threw away the fluffball to do THAT?'),
-    juno('calm', 'Vex negates your Lightning Vortex. Do you get Kuriboh back?', { ask: { shows: 'vortex', options: ['Yes, nothing happened', 'No, you already paid'], answer: 1, why: 'Right. A cost is paid either way.' } }),
+    juno('calm', 'Vex negates your Lightning Vortex. Do you get Kuriboh back?', { ask: { alone: 'You discard Kuriboh for Lightning Vortex, and Vex negates it. Do you get Kuriboh back?', shows: 'vortex', options: ['Yes, nothing happened', 'No, you already paid'], answer: 1, why: 'Right. A cost is paid either way.' } }),
     vex('smug', 'So with an empty hand, you just skip the first part and blow everything up.', { ask: { options: ['He’s right', 'He’s wrong: if you can’t pay, you can’t play it'], answer: 1, why: 'Then why print the good part SECOND?' } }),
     juno('joy', 'Before the semicolon, you pay. After it, something happens.'),
   ],
@@ -684,7 +686,7 @@ const once = {
     juno('calm', '“Once per turn.” Now Cannon Soldier: “You can Tribute 1 monster; inflict 500 damage to your opponent.” What’s missing?'),
     juno('hint', 'There’s no “once per turn”. He has 1000 left. Win this turn.', { act: 'solve', hint: 'Every Tribute is 500 damage. Cannon Soldier is a monster too.', lose: ['juno', 'hint', 'So close. Each Tribute is worth 500, so use every monster, and Cannon Soldier last.'] }),
     vex('shock', 'It shot ITSELF at me?!'),
-    juno('calm', 'You have two Volcanic Slicers. How many times can you burn him this turn?', { ask: { shows: 'slicer', options: ['Once', 'Twice', 'As often as you like'], answer: 1, why: 'Right. Each one has its own “once per turn”.' } }),
+    juno('calm', 'You have two Volcanic Slicers. How many times can you burn him this turn?', { ask: { alone: 'Volcanic Slicer burns him for 500, once per turn. You have two of them. How many times can you burn him this turn?', shows: 'slicer', options: ['Once', 'Twice', 'As often as you like'], answer: 1, why: 'Right. Each one has its own “once per turn”.' } }),
     juno('calm', 'Garbage Ogre says: “You can only use the effect of ‘Garbage Ogre’ once per turn.” You have two. How many times can you use it?', { ask: { options: ['Once', 'Twice'], answer: 0, why: 'Right. That limit is on the name, so every copy shares it.' } }),
     juno('joy', 'No limit on the card? Then ask how far you can take it.'),
   ],
@@ -767,7 +769,7 @@ const damageStep = {
     juno('calm', 'It’s the Damage Step. Can you use Mystical Space Typhoon?', { ask: { shows: 'typhoon', options: STEP_ANSWERS, answer: 1, why: 'Right. It doesn’t change ATK or DEF.' } }),
     juno('calm', 'It’s the Damage Step. Can you use Shrink?', { ask: { shows: 'shrink', options: STEP_ANSWERS, answer: 0, why: 'Right. It changes ATK.' } }),
     juno('calm', 'It’s the Damage Step. Can you use Sakuretsu Armor?', { ask: { shows: 'armor', options: STEP_ANSWERS, answer: 1, why: 'Right. Its moment was when the attack was declared.' } }),
-    vex('smug', 'Honest would have saved your Gemini Elf too.', { ask: { shows: 'honest', options: ['He’s right', 'He’s wrong: Gemini Elf isn’t LIGHT'], answer: 1, why: 'She GLOWS a little. In the right light.' } }),
+    vex('smug', 'Honest would have saved your Gemini Elf too.', { ask: { here: true, shows: 'honest', options: ['He’s right', 'He’s wrong: Gemini Elf isn’t LIGHT'], answer: 1, why: 'She GLOWS a little. In the right light.' } }),
     juno('calm', 'Honest adds the ATK the other monster has right then. You hold Honest and Shrink. Which one goes first?', { ask: { shows: 'honest', options: ['Shrink, then Honest', 'Honest, then Shrink', 'It makes no difference'], answer: 1, why: 'Right. Take his full ATK first, then halve him.' } }),
   ],
 };
@@ -849,7 +851,7 @@ const water = {
     juno('hint', 'He has 1900 Life Points. Win this turn.', { act: 'solve', hint: 'Send the one you can afford to lose first. Vorse Raider has to hit.', lose: ['juno', 'hint', 'His Trap took Vorse Raider, and 1400 isn’t enough. Let it take the other one.'] }),
     vex('shock', 'Sakuretsu Armor. On a GUARDIAN. I waited all turn for that!'),
     juno('joy', 'He had to use it or lose. Then the way was open.'),
-    juno('calm', 'He has 1400 Life Points, no monsters and one Set card. You have the same two monsters. Which attacks first?', { ask: { options: ['Celtic Guardian: 1400 is enough too', 'Vorse Raider: the stronger one', 'Neither'], answer: 0, why: 'Right. If it hits, you win. If it’s stopped, Vorse Raider wins.' } }),
+    juno('calm', 'He has 1400 Life Points, no monsters and one Set card. You have the same two monsters. Which attacks first?', { ask: { here: true, options: ['Celtic Guardian: 1400 is enough too', 'Vorse Raider: the stronger one', 'Neither'], answer: 0, why: 'Right. If it hits, you win. If it’s stopped, Vorse Raider wins.' } }),
     juno('calm', 'You could win this turn, but he has a Set card. If you wait, he draws more cards. What do you do?', { ask: { options: ['Always wait', 'Attack, weakest first'], answer: 1, why: 'Right. Being careful isn’t the same as doing nothing.' } }),
     vex('smug', 'My face-down card could be ANYTHING. You should be too scared to attack.', { ask: { options: ['He’s right', 'He’s wrong: attack in the order that loses the least'], answer: 1, why: 'You were supposed to be SCARED.' } }),
   ],
@@ -936,7 +938,7 @@ const find = {
     juno('calm', 'Reinforcement of the Army adds a Level 4 or lower Warrior from your Deck to your hand. It’s whichever one you need today.', { lit: 'hand' }),
     juno('hint', 'He has 1600 Life Points and no monsters. Win this turn.', { act: 'solve', hint: 'Celtic Guardian has 1400 ATK, and that’s not enough. Look for a stronger Warrior.', lose: ['juno', 'hint', 'You found a Warrior, but not the right one. You need 1600 ATK.'] }),
     vex('shock', 'You had an EMPTY hand! That was one card!'),
-    juno('calm', 'Vorse Raider was in your Deck too, with 1900 ATK. Why couldn’t you add it?', { ask: { shows: 'raider', options: ['Its Level is too high', 'It’s a Beast-Warrior, and that isn’t a Warrior'], answer: 1, why: 'Right. The type has to match exactly.' } }),
+    juno('calm', 'Vorse Raider was in your Deck too, with 1900 ATK. Why couldn’t you add it?', { ask: { here: true, shows: 'raider', options: ['Its Level is too high', 'It’s a Beast-Warrior, and that isn’t a Warrior'], answer: 1, why: 'Right. The type has to match exactly.' } }),
     juno('calm', 'You play 3 Tune Warrior and 1 Reinforcement of the Army. How many cards in your Deck get you Tune Warrior?', { ask: { shows: 'tune', options: ['3', '4'], answer: 1, why: 'Right. That’s 43% of opening hands instead of 34%.' } }),
     juno('calm', 'You add a card with Reinforcement of the Army. Do you show it to him?', { ask: { shows: 'rota', options: YOU_SHOW, answer: 0, why: 'Right. He gets to see that it’s a Warrior, Level 4 or lower.' } }),
     vex('smug', 'Looking through your own Deck is cheating.', { ask: { options: ['He’s right', 'He’s wrong: a card told you to'], answer: 1, why: 'Then why did they shout at ME for it?' } }),
@@ -991,7 +993,7 @@ const backwards = {
   steps: [
     vex('smug', 'Three monsters against two. I’ll put the kettle on.', { board: backBoard }),
     juno('calm', 'Don’t start with your first card. Start with the last attack, and work backwards.'),
-    juno('calm', 'He has 2650 left. Your two have 3600 ATK between them. One of them can fight a monster you’ve halved with Shrink, and the other attacks directly. Which monster should be left for that?', { ask: { options: ['Summoned Skull, 2500 ATK', 'Vorse Raider, 1900 ATK'], answer: 1, why: 'Right. Halved, it only stops 950 of your 3600. That leaves exactly 2650.' } }),
+    juno('calm', 'He has 2650 left. Your two have 3600 ATK between them. One of them can fight a monster you’ve halved with Shrink, and the other attacks directly. Which monster should be left for that?', { ask: { here: true, options: ['Summoned Skull, 2500 ATK', 'Vorse Raider, 1900 ATK'], answer: 1, why: 'Right. Halved, it only stops 950 of your 3600. That leaves exactly 2650.' } }),
     juno('hint', 'So the other two have to go. Read Smashing Ground and Fissure, and win this turn.', { act: 'solve', hint: 'Fissure takes the lowest ATK. Smashing Ground takes the highest DEF. Which one can reach Summoned Skull, and what has to be gone first?', lose: ['juno', 'hint', 'Right cards, wrong order. Giant Soldier has the lowest ATK and the highest DEF, so whichever you use first takes it.'] }),
     vex('shock', 'To the POINT! You left me at zero to the POINT!'),
     juno('hint', 'Put the thinking in order.', { order: { items: ['Count his Life Points', 'Choose the last attack', 'See what’s in its way', 'Choose the first card'], shown: [3, 1, 0, 2], why: 'Right. You play it forwards, but you find it backwards.' } }),
@@ -1026,7 +1028,7 @@ const frogs = {
     juno('hint', 'He can only attack Dupe Frog. You have 2000 Life Points, and he has three attackers. Get through his turn without losing anything.', { act: 'survive', safe: true, turn: 'Three attackers. Goodbye, frog.', hint: 'Dupe Frog says he can’t attack any of your other monsters. What if one of the others was a Dupe Frog too?', lose: ['juno', 'hint', 'He got past your Dupe Frog. What if there were two, both face-up, each saying “attack only me”?'] }),
     vex('shock', 'Attack! ...ATTACK! Why is nobody ATTACKING?'),
     juno('joy', 'Each one says he can’t attack the other. So he can’t attack at all.'),
-    juno('calm', 'Would it have worked with the second Dupe Frog Set face-down?', { ask: { shows: 'dupe', options: ['Yes', 'No'], answer: 1, why: 'Right. A face-down monster’s effect does nothing.' } }),
+    juno('calm', 'Would it have worked with the second Dupe Frog Set face-down?', { ask: { here: true, shows: 'dupe', options: ['Yes', 'No'], answer: 1, why: 'Right. A face-down monster’s effect does nothing.' } }),
     juno('calm', 'Dupe Frog and Ronintoadin both change their name while they’re on the field. What is Ronintoadin called there?', { ask: { options: ['Ronintoadin', 'Des Frog', 'Both'], answer: 1, why: 'Right. A card that looks for “Ronintoadin” on the field won’t find one.' } }),
     juno('calm', 'Which of these would break the lock?', { ask: { options: ['A monster with 5000 ATK', 'Dark Hole'], answer: 1, why: 'Right. It stops attacks, not effects. Know what beats your own Deck, too.' } }),
     vex('smug', 'So I just need a bigger monster.', { ask: { options: ['He’s right', 'He’s wrong: no monster can attack at all'], answer: 1, why: 'I hate frogs. I’ve ALWAYS hated frogs.' } }),
@@ -1042,7 +1044,7 @@ const heroes = {
     juno('calm', 'Flame Wingman is in your Extra Deck. It’s Avian and Burstinatrix together, and it burns him when it destroys a monster. In the next step, open the Extra Deck and tap it to read the rest.'),
     juno('hint', 'He has 2500 Life Points. Win this turn.', { act: 'solve', hint: 'Flame Wingman burns him for the ATK of what it destroys, whatever position it was in. Which of his monsters has the most ATK?', lose: ['juno', 'hint', 'Summoned Skull is lying down with 1200 DEF, but it still has 2500 ATK. Flame Wingman only cares about the ATK.'] }),
     vex('shock', 'My OWN monster did that to me!'),
-    juno('calm', 'Emergency Call could also have found Sparkman, with 1600 ATK. Why was Burstinatrix better?', { ask: { shows: 'burst', options: ['It completes the Fusion', 'It has more DEF'], answer: 0, why: 'Right. With a plan, you search for the missing piece, not the strongest one.' } }),
+    juno('calm', 'Emergency Call could also have found Sparkman, with 1600 ATK. Why was Burstinatrix better?', { ask: { here: true, shows: 'burst', options: ['It completes the Fusion', 'It has more DEF'], answer: 0, why: 'Right. With a plan, you search for the missing piece, not the strongest one.' } }),
     juno('calm', 'Flame Wingman, 2100 ATK, destroys Silver Fang, 1200 ATK, in Attack Position. How much does he lose?', { ask: { shows: 'wingman', options: ['900', '1200', '2100'], answer: 2, why: 'Right. 900 from the battle, and 1200 from the effect.' } }),
     vex('smug', 'I’ll just put everything in Defense Position. Problem solved.', { ask: { options: ['He’s right', 'He’s wrong: the effect still burns him'], answer: 1, why: 'Is there a position where I WIN?' } }),
   ],
@@ -1078,6 +1080,30 @@ const eight = {
   ],
 };
 
+const ritualBoard = stacked({ vex: 500, mine: { 2: 'ox' }, foe: { 2: 'magician' }, hand: ['luster', 'lusterRitual', 'celtic', 'skull'], extra: undefined });
+const blue = {
+  id: 'the-blue-cards', title: 'The Blue Cards', icon: 'sun', about: 'Ritual Summons', after: 'the-extra-deck',
+  steps: [
+    vex('smug', 'Blue? Now you’re just making up colors.', { board: ritualBoard }),
+    juno('calm', 'Black Luster Soldier is a Ritual Monster. It goes in your Main Deck, so you have to draw it.', { lit: 'hand' }),
+    juno('hint', 'Try to Normal Summon it.', { act: 'refused', why: 'ritual', card: 'luster', wrong: 'Try Black Luster Soldier. Drag it onto one of your Monster Zones.' }),
+    juno('calm', 'It won’t go. It needs its own Ritual Spell, and you’re holding that too: Black Luster Ritual.'),
+    juno('hint', 'Hold a finger on Black Luster Ritual to read what it asks for.', { act: 'read', card: 'lusterRitual', wrong: 'That’s a different one. Hold Black Luster Ritual.' }),
+    juno('calm', 'You Tribute monsters from your hand or field. Their Levels have to add up to 8 or more.'),
+    juno('hint', 'Battle Ox is Level 4. Activate Black Luster Ritual and Tribute only Battle Ox.', { act: 'refused', why: 'offer', card: 'lusterRitual', with: ['ox'], guide: true, wrong: 'Activate Black Luster Ritual, and choose only Battle Ox.' }),
+    juno('calm', 'Level 4 isn’t enough. Celtic Guardian is Level 4 too, and it can go straight from your hand.'),
+    juno('hint', 'Activate it again. Tribute Battle Ox and Celtic Guardian.', { act: 'cast', card: 'lusterRitual', with: ['ox', 'celtic'], guide: true, wrong: 'Use Black Luster Ritual. Drag it to your Spell & Trap Zones.', wrongHow: 'Set, it does nothing yet. Choose Activate.', wrongTarget: 'That would work too. But keep Summoned Skull, and Tribute Battle Ox and Celtic Guardian.' }),
+    juno('hint', '3000 ATK against 2500, and he has 500 left. Attack!', { act: 'attack', card: 'luster', guide: true, wrong: 'Drag Black Luster Soldier up to his side.' }),
+    vex('shock', 'By exactly 500? You did MATH at me AGAIN!'),
+    juno('calm', 'A Ritual Spell asks for Levels of 8 or more. Can you Tribute a Level 6 and a Level 4 monster?', { ask: { options: ['Yes', 'No, it has to be exactly 8'], answer: 0, why: 'Right. 10 is fine here. Only a Synchro Summon has to match exactly.' } }),
+    vex('smug', 'Special color, special monster. It goes in the Extra Deck. Obviously.', { ask: { shows: 'luster', options: ['He’s right', 'He’s wrong: it goes in the Main Deck'], answer: 1, why: 'So you have to DRAW it? And the Spell? ...Respect.' } }),
+    juno('joy', 'The monster, its Spell, and enough Levels. That’s every Ritual Summon.'),
+  ],
+};
+
+// The last one: the full duel again, at 8000 Life Points and with Chains (rematch.js).
+const rematch = { id: 'the-rematch', title: 'The Rematch', icon: 'award', about: 'Vex practiced. 8000 Life Points, and Chains', after: 'mastery', final: true, duel: true, steps: [] };
+
 export const UNITS = [
   { id: 'first-blood-unit', title: 'First Blood', about: 'Bring your rival to zero', lessons: [zero, read, summon, clash, path, final] },
   { id: 'hold-the-line', title: 'Hold the Line', about: 'Defense, Setting and Tributes', lessons: [shields, faceDown, surprise, price, choose, wall] },
@@ -1090,15 +1116,18 @@ export const UNITS = [
   { id: 'strategy', title: 'Strategy', about: 'Think one turn ahead', lessons: [count, save, water, keepBack, pressure, longGame] },
   { id: 'deck-building', title: 'Deck Building', about: 'Make a Deck that works', lessons: [forty, mix, find, plusOne, three, built] },
   { id: 'mastery', title: 'Mastery', about: 'Winning turns, timing and three famous Decks', lessons: [backwards, late, frogs, heroes, monarchs, eight] },
+  { id: 'encore', title: 'Encore', about: 'One more Summon, and one more duel', lessons: [blue, rematch] },
 ];
 
 export const LESSONS = UNITS.flatMap((unit) => unit.lessons);
 export const lessonOf = (id) => LESSONS.find((lesson) => lesson.id === id) || null;
 
 // 'done', 'open' or 'locked'. Lessons open one after another; a unit's final challenge is always
-// open, so someone who already plays can go straight to it.
+// open, so someone who already plays can go straight to it. after: it opens once that whole unit is done.
 export function lessonStatus(id, done) {
   if (done.includes(id)) return 'done';
+  const { after } = lessonOf(id);
+  if (after) return UNITS.find((unit) => unit.id === after).lessons.every((lesson) => done.includes(lesson.id)) ? 'open' : 'locked';
   const at = LESSONS.findIndex((lesson) => lesson.id === id);
   return LESSONS[at].final || at === 0 || done.includes(LESSONS[at - 1].id) ? 'open' : 'locked';
 }

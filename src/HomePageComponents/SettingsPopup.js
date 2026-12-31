@@ -3,6 +3,8 @@ import { StyleSheet, View, Dimensions, FlatList, Text, TouchableOpacity, Image, 
 import Dialog, { DialogContent, DialogTitle, DialogFooter, DialogButton, ScaleAnimation } from '../components/Dialog';
 import { TextInput } from "react-native-gesture-handler";
 import { updateMainDeckInfo, retrieveDeckInfo, deleteDeck, hostDuel, joinDuel } from "../../backend/methods"
+import { tutorialProgress } from "../../backend/client"
+import { duelAlert } from "../components/duelAlert"
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { colors, radius, switchColors, type } from '../ui/theme';
 
@@ -13,7 +15,17 @@ export default class SettingsPopup extends Component {
         // Start from the settings the app is using right now. These come from storage, or from
         // the defaults (music on) when nothing has been saved yet.
         const { musicEnabled = true, soundEffectsEnabled = false } = props.preferences || {}
-        this.state = { musicEnabled, soundEffectsEnabled }
+        this.state = { musicEnabled, soundEffectsEnabled, reminders: null } // reminders: kept on the server, null until it answers
+    }
+    loadReminders = () => tutorialProgress(this.props.username, []).then(({ reminders }) => this.setState({ reminders: reminders !== false }), () => { })
+    updateReminders = async (isOn) => {
+        this.setState({ reminders: isOn })
+        try {
+            await tutorialProgress(this.props.username, [], isOn)
+        } catch (err) {
+            this.setState({ reminders: !isOn })
+            duelAlert("Not saved", "The server didn't answer. Please try again.")
+        }
     }
     _storeData = async ({ musicEnabled, soundEffectsEnabled }) => {
         try {
@@ -46,6 +58,7 @@ export default class SettingsPopup extends Component {
 
 
     async componentDidMount() {
+        this.loadReminders()
         const presets = await this._retrieveData()
         if (!presets) return // nothing saved yet: keep the app's current settings
         try {
@@ -56,7 +69,7 @@ export default class SettingsPopup extends Component {
         }
     }
 
-    renderRow(title, detail, value, onChange, last) {
+    renderRow(title, detail, value, onChange, last, disabled) {
         return (
             <View style={[styles.row, !last && styles.rowDivider]}>
                 <View style={{ flex: 1, paddingRight: 12 }}>
@@ -68,6 +81,7 @@ export default class SettingsPopup extends Component {
                     {...switchColors}
                     activeThumbColor={colors.text}
                     onValueChange={onChange}
+                    disabled={disabled}
                     accessibilityLabel={title}
                 />
             </View>
@@ -80,7 +94,8 @@ export default class SettingsPopup extends Component {
                 <Text style={styles.heading}>Preferences</Text>
                 <View style={styles.card}>
                     {this.renderRow("Music", "Background music on the menus", this.state.musicEnabled, (isOn) => this.updateMusicEnabled(isOn))}
-                    {this.renderRow("Sound Effects", "Sounds during a duel", this.state.soundEffectsEnabled, (isOn) => this.updateSoundEffectsEnabled(isOn), true)}
+                    {this.renderRow("Sound Effects", "Sounds during a duel", this.state.soundEffectsEnabled, (isOn) => this.updateSoundEffectsEnabled(isOn))}
+                    {this.renderRow("Tutorial Reminders", "A question from Juno, once a day", !!this.state.reminders, (isOn) => this.updateReminders(isOn), true, this.state.reminders === null)}
                 </View>
             </View>
         )

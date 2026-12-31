@@ -8,6 +8,9 @@ const { answerCard, answersTo, atkOf, CARDS, isLost, makeBoard, judge, movesOn, 
 const { UNITS, LESSONS, lessonStatus, afterLesson, unlockedBy, finishText } = await import('../../src/tutorial/lessons.js').catch(missing);
 const { repliesOf, openChain, addLink, vexReply, runChain, resolveChain, speedOf } = await import('../../src/tutorial/chain.js').catch(missing);
 const { materialsWrong } = await import('../../src/tutorial/extra.js').catch(missing);
+const { offerWrong } = await import('../../src/tutorial/extra.js').catch(missing);
+const { questionsOf, reviewOf } = await import('../../src/tutorial/reviews.js').catch(missing);
+const rematch = await import('../../src/tutorial/rematch.js').catch(missing);
 const { oddsOf, mixOdds, dealHand } = await import('../../src/tutorial/deck.js').catch(missing);
 const test = (name, body) => run(name, { skip: !LESSONS }, body);
 
@@ -62,6 +65,10 @@ function wanted(step, board) {
     assert.deepEqual([...new Set(answers.filter((z) => z !== null).map((z) => answerCard(board, z)))], step.answer ? [step.answer] : [], 'he can be answered exactly when the lesson says so');
     return { type: 'end', answers };
   }
+  if (step.with && CARDS[step.card].makes) {
+    const zones = step.with.map((k) => zoneOf(board.mine, k)).filter((z) => z >= 0);
+    return { type: 'cast', card: step.card, zone: 2, offer: { zones, hand: step.with.filter((k) => zoneOf(board.mine, k) < 0) } };
+  }
   if (step.with) { const zones = step.with.map((k) => zoneOf(board.mine, k)); return { type: 'special', card: step.card, zones, zone: zones[0] ?? board.mine.findIndex((m) => !m) }; }
   if (step.act === 'draw' || step.why === 'firstDraw') return { type: 'draw' };
   if (step.act === 'discard') return { type: 'discard', card: board.hand[0] };
@@ -71,7 +78,7 @@ function wanted(step, board) {
   if (step.act === 'effect' || step.why === 'once') return { type: 'effect', zone: zoneOf(board.mine, step.card), target: step.target ? { side: 'mine', zone: zoneOf(board.mine, step.target) } : null };
   if (step.why === 'freshTrap') return { type: 'activate', zone: zoneOf(board.back, step.card) };
   if (step.act === 'turn' || step.why === 'freshSet') return { type: 'turn', zone: zoneOf(board.mine, step.card) };
-  if (step.act === 'summon' || step.why === 'summoned' || step.why === 'tributes') return { type: 'summon', card: step.card, zone: board.mine.findIndex((m) => !m), how: step.how || 'atk', ...(step.call && { call: step.call }) };
+  if (step.act === 'summon' || step.why === 'summoned' || step.why === 'tributes' || step.why === 'ritual') return { type: 'summon', card: step.card, zone: board.mine.findIndex((m) => !m), how: step.how || 'atk', ...(step.call && { call: step.call }) };
   return { type: 'attack', from: zoneOf(board.mine, step.card), to: foe < 0 ? null : foe, ...(step.use && { tricks: step.use }) };
 }
 
@@ -815,4 +822,125 @@ test('the server knows the same units and lessons', async () => {
   const first = TUTORIAL_UNITS[0].lessons;
   assert.equal(unitFinished(first.slice(1), first).id, 'first-blood-unit');
   assert.equal(unitFinished(first, [...first, 'shields']), null, 'its badge is only new once');
+});
+
+// Unit 12: Encore.
+test('Ritual Summons: the Spell, its monster, and Levels of 8 or more without extras', () => {
+  const board = makeBoard({ spells: true, mine: { 2: 'ox' }, foe: { 2: 'magician' }, hand: ['luster', 'lusterRitual', 'celtic', 'skull', 'elf'] });
+  const cast = (zones, hand) => ({ type: 'cast', card: 'lusterRitual', zone: 0, offer: { zones, hand } });
+  assert.equal(refuse(board, { type: 'summon', card: 'luster', zone: 0, how: 'atk' }), 'ritual');
+  assert.equal(refuse({ ...board, hand: ['lusterRitual', 'celtic'] }, cast([2], ['celtic'])), 'noRitual');
+  for (const [zones, hand, words] of [[[], [], /needs Tributes/], [[2], [], /Level 4 isn’t enough/], [[2], ['celtic', 'skull'], /extra/], [[], ['luster'], /Only monsters/]]) {
+    assert.equal(refuse(board, cast(zones, hand)), 'offer');
+    assert.match(offerWrong(board, 'lusterRitual', { zones, hand }), words);
+  }
+  assert.equal(refuse(board, cast([2], ['skull'])), null, '4 + 6 is more than 8, and that’s fine');
+  const after = play(board, cast([2], ['celtic'])).board;
+  assert.deepEqual([after.mine[2].k, after.hand, after.back[0], after.summoned], ['luster', ['skull', 'elf'], null, false]);
+  const full = makeBoard({ spells: true, mine: { 0: 'fang', 1: 'fang', 2: 'fang', 3: 'fang', 4: 'fang' }, hand: ['luster', 'lusterRitual', 'celtic', 'elf'] });
+  assert.match(offerWrong(full, 'lusterRitual', { zones: [], hand: ['celtic', 'elf'] }), /Monster Zone/);
+});
+
+test('Encore opens piece by piece: a unit that’s finished stays finished', () => {
+  const done = (...ids) => UNITS.filter((u) => ids.includes(u.id)).flatMap((u) => u.lessons.map((l) => l.id));
+  assert.equal(lessonStatus('the-blue-cards', done('chains')), 'locked');
+  assert.equal(lessonStatus('the-blue-cards', done('the-extra-deck')), 'open');
+  assert.equal(lessonStatus('the-rematch', [...done('the-extra-deck'), 'the-blue-cards']), 'locked');
+  assert.equal(lessonStatus('the-rematch', done('mastery')), 'open');
+  assert.deepEqual(afterLesson('the-rematch', ['zero'], true), ['zero', 'the-rematch']);
+});
+
+test('the Rematch: legal Decks and moves, no card appears or vanishes, and it always ends', async () => {
+  const { limitOf } = await import('../shared/banlist.js');
+  const { YOUR_REMATCH_DECK, VEX_REMATCH_DECK, newRematch, rematchMove, rematchHint, playMove, allowed, REMATCH_POINTS } = rematch;
+  const copies = (deck, k) => deck.filter((c) => c === k).length;
+  for (const deck of [YOUR_REMATCH_DECK, VEX_REMATCH_DECK]) {
+    assert.equal(deck.length, 40);
+    for (const k of new Set(deck)) assert.ok(copies(deck, k) <= limitOf({ name: CARDS[k].name }), k);
+  }
+  const DECKS = [[YOUR_REMATCH_DECK, 'hand', 'deck', 'mine', 'back'], [VEX_REMATCH_DECK, 'foeHand', 'foeDeck', 'foe', 'foeBack']];
+  const whole = (d) => {
+    assert.ok(d.you >= 0 && d.vex >= 0 && d.you <= REMATCH_POINTS && d.vex <= REMATCH_POINTS);
+    for (const [deck, ...rows] of DECKS) {
+      const left = rows.flatMap((r) => d[r]).filter(Boolean).map((c) => c.k || c);
+      for (const k of new Set(left)) assert.ok(copies(left, k) <= copies(deck, k), k);
+    }
+    if (!d.over) assert.ok([...d.back, ...d.foeBack].every((m) => !m?.up), 'a used card has left the field');
+  };
+  let won = 0;
+  const countered = {};
+  for (let seed = 1; seed <= 240; seed += 1) {
+    const roll = dice(seed + 5000), random = seed % 4 === 0; // every fourth duel is played at random
+    let d = newRematch(dice(seed)), n = 0;
+    for (; n < 3000 && !d.over; n += 1) {
+      const moves = random && d.who === 'you' ? yourMoves(d) : null;
+      const move = d.who === 'vex' ? rematchMove(viewOf(d, 'vex')) : moves ? moves[Math.floor(roll() * moves.length)] : rematchHint(viewOf(d, 'you')).move;
+      assert.ok(allowed(d, move), `seed ${seed}: ${d.who} ${JSON.stringify(move)} in ${d.phase}`);
+      const played = playMove(d, move);
+      for (const l of played.chain || []) if (l.by === 'vex' && l.on !== null) countered[played.chain[l.on].k] = (countered[played.chain[l.on].k] || 0) + 1;
+      d = played.duel;
+      whole(d);
+    }
+    assert.ok(d.over, `seed ${seed} never ended`);
+    if (d.over.won && !random) won += 1;
+  }
+  assert.ok(won / 180 > 0.45 && won / 180 < 0.75, `${won / 180}`);
+  assert.ok(countered.smashing && countered.fissure && !countered.typhoon, JSON.stringify(countered));
+});
+
+test('the Rematch: what Vex saves his Counter Traps for, and how a Chain ends', () => {
+  const { newRematch, open, answersOf, askedSide, addLink, settle, chooseAnswer, chainOf, playMove, duelOf } = rematch;
+  const on = (k, pos = 'atk') => ({ k, pos, boost: 0, rush: 0, hit: false });
+  const set = (...ks) => [0, 1, 2, 3, 4].map((z) => (ks[z] ? { k: ks[z], fresh: false } : null));
+  const base = { ...newRematch(dice(5), 'you'), turn: 4, drawn: true, phase: 'main1', foeHand: ['fang', 'dragon'] };
+  const cast = (card) => ({ type: 'cast', card, zone: 4, target: null });
+  const strong = { ...base, foe: [on('skull'), null, null, null, null], mine: [on('raider'), null, null, null, null], foeBack: set('jammer'), hand: ['smashing', 'fissure'] };
+  assert.equal(chooseAnswer(open(strong, cast('smashing')), 'vex').k, 'jammer');
+  assert.equal(chooseAnswer(open({ ...strong, foe: [on('fang'), null, null, null, null] }, cast('smashing')), 'vex'), null, 'not for a Silver Fang');
+  const stopped = playMove(strong, cast('smashing'), (s, side) => (side === 'vex' ? chooseAnswer(s, side) : null));
+  assert.deepEqual([stopped.duel.foe[0].k, stopped.duel.foeHand, stopped.duel.foeBack[0], stopped.duel.hand], ['skull', ['dragon'], null, ['fissure']]);
+  // Your Seven Tools answers it, for 1000 Life Points, and Smashing Ground works after all.
+  let state = addLink(open({ ...strong, back: set('tools') }, cast('smashing')), chooseAnswer(open(strong, cast('smashing')), 'vex'));
+  assert.equal(askedSide(state), 'you');
+  assert.deepEqual(answersOf(state, 'you').can.map((l) => l.k), ['tools']);
+  state = addLink(state, answersOf(state, 'you').can[0]);
+  assert.deepEqual(chainOf(state).map((l) => l.by), ['you', 'vex', 'you']);
+  const end = settle(state);
+  assert.deepEqual([end.duel.foe[0], end.duel.you, end.steps.map((s) => s.status)], [null, 7000, ['done', 'negated', 'done']]);
+  // On his turn, from the other side of the table: your Trap Hole, and your Magic Jammer with the card you choose.
+  const his = { ...base, who: 'vex', foeHand: ['raider', 'smashing'], hand: ['fang', 'dragon'], mine: [on('skull'), null, null, null, null], back: set('hole', 'jammer') };
+  const summon = open(his, { type: 'summon', card: 'raider', zone: 2, how: 'atk' });
+  assert.deepEqual([askedSide(summon), answersOf(summon, 'you').can.map((l) => l.k), duelOf(summon).foe[2].k], ['you', ['hole'], 'raider']);
+  assert.deepEqual([settle(addLink(summon, answersOf(summon, 'you').can[0])).duel.foe[2], settle(summon).duel.foe[2].k], [null, 'raider']);
+  const spell = open(his, cast('smashing')), jam = answersOf(spell, 'you').can.find((l) => l.k === 'jammer');
+  assert.deepEqual(settle(addLink(spell, { ...jam, pay: 'dragon' })).duel.hand, ['fang']);
+  // An attack stopped by Book of Moon doesn't go on.
+  const attack = open({ ...his, phase: 'battle', foe: [on('raider'), null, null, null, null], mine: [null, null, null, null, null], back: set('book') }, { type: 'attack', from: 0, to: null });
+  assert.deepEqual([settle(attack).duel.you, settle(addLink(attack, answersOf(attack, 'you').can[0])).duel.you], [6100, 8000]);
+});
+
+test('the Rematch: Vex doesn’t look at your hidden cards', () => {
+  const { newRematch, rematchMove, playMove, open, opens, chooseAnswer, askedSide } = rematch;
+  for (let seed = 1; seed <= 40; seed += 1) {
+    let d = newRematch(dice(seed));
+    while (!d.over) {
+      const move = d.who === 'vex' ? rematchMove(viewOf(d, 'vex')) : rematch.rematchHint(viewOf(d, 'you')).move;
+      if (d.who === 'you' && opens(d, move)) {
+        const other = { ...d, hand: d.hand.map((k) => (k === move.card ? k : 'kuriboh')), back: d.back.map((m, z) => (m && z !== move.zone ? { ...m, k: 'gravity' } : m)), deck: d.deck.map(() => 'kuriboh') };
+        const a = open(d, move), b = open(other, move);
+        if (askedSide(a) === 'vex') assert.deepEqual(chooseAnswer(a, 'vex'), chooseAnswer(b, 'vex'));
+      }
+      d = playMove(d, move).duel;
+    }
+  }
+});
+
+test('every lesson but the finals has a question for later, and the server knows which', async () => {
+  const { hasReview } = await import('../shared/tutorial-units.js');
+  for (const lesson of LESSONS) {
+    assert.equal(!!reviewOf(lesson.id), hasReview(lesson.id), lesson.id);
+    for (const { say } of questionsOf(lesson)) assert.doesNotMatch(say, /^(And|Sort these|Now|Last one)\b/, say);
+  }
+  assert.equal(reviewOf('speed-limits', 1).step.say, 'Which Spell Speed is Book of Moon?');
+  assert.equal(reviewOf('no-such-lesson'), null);
 });

@@ -51,13 +51,13 @@ import { openDatabase } from './db.js';
 import { handleUpdates } from './updates.js';
 import { createAuth, AuthError, RESET_CODE_MS } from './auth.js';
 import { resetCodeEmail } from './mailer.js';
-import { duelInviteNotification, deckGiftNotification, turnNotification, responseNotification, resumeNotification } from './push.js';
+import { duelInviteNotification, reviewNotification, deckGiftNotification, turnNotification, responseNotification, resumeNotification } from './push.js';
 import { createPresence, PING_MS } from './presence.js';
 import { badgesOf } from '../shared/badges.js';
 import { arrangeDeck } from '../shared/side-deck.js';
 import { xpOf } from '../shared/xp.js';
 import { createRanks } from './ranks.js';
-import { withLessons } from '../shared/tutorial-units.js';
+import { dueReview, reminderFor, withLessons, withReview } from '../shared/tutorial-units.js';
 import { checkWrite, AccessError } from './access.js';
 import { changeName, NameError, namesOfAll, nameTaken } from './playerNames.js';
 import { shownName, withShownNames } from '../shared/player-names.js';
@@ -678,15 +678,32 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     // ---- the Tutorial lessons you've finished: adds the phone's, answers all of them ----
     if (req.method === 'POST' && url.pathname === '/tutorial') {
       const me = requireUser();
-      const { username, done } = await readJson(req);
+      // offset: the phone's minutes from UTC. reminders: the switch in Preferences, when it was just changed.
+      const { username, done, offset, reminders } = await readJson(req);
       ownProfile(me, username);
       const kept = db.transaction(() => {
         const before = db.getDocument(TUTORIAL, username);
-        const next = withLessons(before, done, Date.now());
-        if (before ? next !== before : next.done.length) db.putDocument(TUTORIAL, username, next);
+        let next = withLessons(before, done, Date.now());
+        if (Number.isInteger(offset) && Math.abs(offset) <= 14 * 60 && next.offset !== offset) next = { ...next, offset };
+        if (typeof reminders === 'boolean' && !next.noReminders !== reminders) next = { ...next, noReminders: !reminders };
+        if (before ? next !== before : next.done.length || next.noReminders) db.putDocument(TUTORIAL, username, next);
         return next;
       });
-      return send(res, 200, { done: kept.done });
+      return send(res, 200, { done: kept.done, review: dueReview(kept, Date.now()), reminders: !kept.noReminders });
+    }
+
+    // ---- an answer to the question about an earlier lesson; answers the next one that's waiting ----
+    if (req.method === 'POST' && url.pathname === '/tutorial/review') {
+      const me = requireUser();
+      const { username, lesson, right } = await readJson(req);
+      ownProfile(me, username);
+      const kept = db.transaction(() => {
+        const before = db.getDocument(TUTORIAL, username);
+        const next = withReview(before, String(lesson), right === true, Date.now());
+        if (next !== before) db.putDocument(TUTORIAL, username, next);
+        return next;
+      });
+      return send(res, 200, { review: dueReview(kept, Date.now()) });
     }
 
     // ---- your rank, for the ring around your own picture ----
@@ -1327,12 +1344,29 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     });
   });
 
+  // Reminds players of a waiting Tutorial question, each in their own evening.
+  const remindReviews = (now = Date.now()) => {
+    if (!push || (push.configured && !push.configured())) return;
+    for (const { id, data } of db.listDocuments(TUTORIAL)) {
+      if (!reminderFor(data, now)) continue;
+      const tokens = db.pushTokensFor(id);
+      if (!tokens.length) continue;
+      db.putDocument(TUTORIAL, id, { ...data, reminded: now, unanswered: (data.unanswered || 0) + 1 });
+      push.send(tokens, reviewNotification()).then((results) => {
+        for (const r of results) if (r.gone) db.deletePushToken(r.token);
+      }).catch((err) => log.error("Couldn't send the Tutorial reminder:", err.message));
+    }
+  };
+  const reminder = setInterval(() => remindReviews(), 15 * 60_000);
+  reminder.unref();
+
   const pinger = setInterval(() => { for (const ws of wss.clients) if (ws.readyState === 1) ws.ping(); }, PING_MS);
   pinger.unref();
 
   return {
     server,
     db, // for tests and the scripts that run beside the server
+    remindReviews, // for tests
     async listen(port, host) {
       const address = await new Promise((resolve) => server.listen(port, host, () => resolve(server.address())));
       resumeBot(`http://127.0.0.1:${address.port}`);
@@ -1341,6 +1375,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     async close() {
       clearInterval(sweeper);
       clearInterval(pinger);
+      clearInterval(reminder);
       if (push && push.close) push.close();
       for (const child of bots.values()) if (running(child)) child.kill();
       for (const client of wss.clients) client.terminate();
