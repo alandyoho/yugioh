@@ -37,7 +37,7 @@ const ACTION = [
   ['noBattlePhase', /conduct your Battle Phase/i],
   // Destiny HERO - Doom Lord, Blaze Accelerator: "You cannot declare an attack the turn you activate
   // this effect" (attackProblems checks it; activating it after attacking is refused here).
-  ['noAttack', /declare an attack|cannot attack(?= during the turn this card is activated)/i],
+  ['noAttack', /declare an attack/i],
   // Chaos Emperor Dragon: "You cannot activate other cards or effects during the turn you activate
   // this card's effect."
   ['noOtherActivations', /activate other cards or effects/i],
@@ -67,6 +67,8 @@ export function turnLocksOf(card) {
     // Number 61: Volcasaurus: "This card cannot attack your opponent directly during the turn you
     // activate this effect." (card.noDirectTurn, read by attackProblems).
     if (/^This card cannot attack (?:your opponent )?directly (?:the turn|during the turn) you activate this (?:card|effect)\.?$/i.test(s)) { out.push({ kind: 'selfNoDirect', when: 'activate' }); continue; }
+    // Chain Material (its own step stops later attacks; this refuses it after one).
+    if (/^You cannot attack during the turn this card is activated\.?$/i.test(s)) { out.push({ kind: 'noAttack', when: 'activate' }); continue; }
     // Burst Stream of Destruction: '"Blue-Eyes White Dragon" you control cannot attack the turn you
     // activate this card.': your monsters with that name, that turn.
     // Phantom Skyblaster: '"Skyblaster" monsters you control cannot declare an attack during the turn

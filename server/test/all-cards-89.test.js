@@ -1,3 +1,4 @@
+import { turnLocksOf } from '../shared/turn-locks.js';
 import { raihoOver, RAIHO_DISCARD, markOf, spiritSwap, swapped, attackProblems, summonProblems } from '../shared/restrictions.js';
 import { ownsNow } from '../shared/card-actions.js';
 import { runEffect } from '../scripts/bot-brain.js';
@@ -83,8 +84,14 @@ test('Spirit Elimination: monsters on the field are banished instead of the ones
   assert.equal(spiritSwap(step, picks, board(), 'mine'), null);
   assert.deepEqual([!!markOf({ turn: 3, locks: [lock('spiritElimination', 'x')] }, 'yugi', 'spiritElimination'), !!markOf({ turn: 4, locks: [lock('spiritElimination', 'x')] }, 'yugi', 'spiritElimination')], [true, false]);
 });
+test('a banished card remembers the card whose effect banished it', () => {
+  const foe = card('Sorcerer'), up = card('Up'), mine = board({ m: [foe] });
+  const out = applyStep({ mine, theirs: board({ m: [up] }), step: { do: 'move', to: 'banished', pick: { from: ['monsters'], side: 'theirs', filter: {}, n: 1 } }, picks: [{ card: up, side: 'theirs', zone: 'monsters', index: 1 }], me: 'kaiba', opponent: 'yugi', turn: 3, self: { side: 'mine', zone: 'monsters', index: 1, card: foe } });
+  assert.deepEqual([...out.mine.banishedZone, ...out.theirs.banishedZone].map((c) => [c.name, c.sentBy.name, c.sentBy.turn]), [['Up', 'Sorcerer', 3]]);
+});
 test('Chain Material: marks the turn, and its player cannot attack', () => {
   const [e] = parseActions(real('Chain Material')).effects;
+  assert.deepEqual(turnLocksOf(real('Chain Material')), [{ kind: 'noAttack', when: 'activate' }]);
   assert.deepEqual(e.steps.map((s) => [s.do, s.kind]), [['lockSelf', 'chainMaterial'], ['turnLock', 'noAttack']]);
   const mine = board({ m: [card('A')] }), theirs = board();
   const stops = (locks) => attackProblems({ attacker: mine.m1[1], attackerIndex: 1, target: null, mine, theirs, turn: 3, duel: { turn: 3, turnPlayer: 'yugi', locks }, user: 'yugi' }).length;
