@@ -188,7 +188,7 @@ function declareName({ room, mine, username, request, random }) {
 //   conscript a monster that can be Normal Summoned/Set goes to your field, anything else to their hand
 //   name      { declared }: 1 copy goes from their Deck to their hand, and their Deck is shuffled
 export const THEIR_TOP = {
-  'Grave Lure': { mode: 'lure' }, "Pharaoh's Treasure": { mode: 'bury' },
+  'Grave Lure': { mode: 'lure' }, "Pharaoh's Treasure": { mode: 'bury' }, 'Parasite Paracide': { mode: 'parasite' },
   'Dragunity Knight - Trident': { mode: 'extra', max: 3 }, 'Xyz Avenger': { mode: 'extra', max: 1 }, 'Contact with the Aquamirror': { n: 2, mode: 'pair' },
   'Success Probability 0%': { mode: 'fusions' }, 'Tri-and-Guess': { mode: 'guess' }, 'Inferno Tempest': { mode: 'purge' },
   'Dark Scorpion - Chick the Yellow': { n: 1, mode: 'ends' },
@@ -229,6 +229,15 @@ function theirTop({ room, mine, theirs, username, request, random }) {
     const name = deck[0].name;
     theirs.mainDeck = shuffle(deck, random);
     return said(`${name}, the top card of ${them}'s Deck, was turned face-up and shuffled in`);
+  }
+  // Parasite Paracide: from its field, or its graveyard once a battle destroyed it.
+  if (rule.mode === 'parasite') {
+    const without = (list) => (list || []).filter((c) => !(c && sameCopy(c, source)));
+    const m1 = (b.m1 || []).map((s) => (on(s) && on(s).exists && sameCopy(on(s), source) ? { card: { defenseMode: false, exists: false } } : s));
+    theirs.mainDeck = shuffle([...deck, { ...fromDeck(source), user: source.user || username, parasite: true }], random);
+    room[meBoard] = { ...b, m1, graveyard: without(b.graveyard), banishedZone: without(b.banishedZone) };
+    room[themBoard] = { ...tb, deckCount: theirs.mainDeck.length };
+    return said(`${username} shuffled ${request.name} face-up into ${them}'s Deck`);
   }
   if (rule.mode === 'bury') {
     const at = (b.st || []).findIndex((s) => on(s) && on(s).exists && sameCopy(on(s), source));

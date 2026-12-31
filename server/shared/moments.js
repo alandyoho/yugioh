@@ -39,7 +39,7 @@ export function factsOf(before, after, { me, board }) {
   const them = other(board), turn = after.duel.turn;
   const was = { mine: before[board] || {}, theirs: before[them] || {} }, now = { mine: after[board] || {}, theirs: after[them] || {} };
   const pa = after.duel.pendingAttack, pb = before.duel.pendingAttack;
-  const declared = pa && pa.status === 'declared' && !pa.instead && !(pb && pb.attackerId === pa.attackerId && pb.by === pa.by) ? pa : null;
+  const declared = pa && pa.status === 'declared' && !pa.instead && !(pb && pb.status !== 'own' && pb.attackerId === pa.attackerId && pb.by === pa.by) ? pa : null;
   const finished = pb && !(pa && pa.attackerId === pb.attackerId && pa.by === pb.by) ? pb : null;
   const summons = [], turned = [], left = [], added = [];
   const m1Counts = (r) => counts([...((r[board] || {}).m1 || []), ...((r[them] || {}).m1 || [])].map(on).filter(Boolean));
@@ -783,6 +783,8 @@ export function findMoments(before, after, { me, board }) {
       if (!hit) continue;
       // Its other conditions (Infernity Force: no cards in your hand).
       if (boardNeedsProblem(w.effect, now, f.now.theirs, p.card)) continue;
+      // Number 39: Utopia: negating your own attack was asked as you declared it (ownAttackStopper).
+      if (f.declared && f.declared.mine && w.effect.steps.some((st) => st.do === 'negateAttack')) continue;
       // Swift Scarecrow and the like are answered from the attack's own list.
       if (f.declared && !f.declared.mine && RESPONSES[p.card.name] && w.about === 'other') continue;
       const where = hit !== true && w.about === 'other' && hit.cards ? { gained: hit.cards } : hit !== true && w.about === 'other' && ['monsters', 'graveyard', 'banished'].includes(hit.zone) ? { battled: { side: hit.side, zone: hit.zone, index: hit.index, ...(hit.materials ? { materials: hit.materials } : {}), ...(hit.gap != null ? { gap: hit.gap } : {}), id: hit.card.id, ...uidOf(hit.card) } } : {};

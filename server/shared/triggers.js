@@ -482,7 +482,7 @@ export function findTriggers(before, after, { me, board }) {
   // (One that attacks instead of another isn't declared again: Dark Spirit of the Silent.)
   const declared = after.duel.pendingAttack && !after.duel.pendingAttack.instead ? after.duel.pendingAttack : null;
   const wasAttack = before.duel.pendingAttack;
-  if (declared && declared.by !== me && declared.status === 'declared' && !(wasAttack && wasAttack.attackerId === declared.attackerId && wasAttack.by === declared.by)) {
+  if (declared && declared.by !== me && declared.status === 'declared' && !(wasAttack && wasAttack.status !== 'own' && wasAttack.attackerId === declared.attackerId && wasAttack.by === declared.by)) {
     const direct = declared.targetId == null;
     const attacker = locate(after, declared.attackerId, board, other);
     (now.m1 || []).forEach((slot, i) => {
@@ -652,7 +652,7 @@ export function findTriggers(before, after, { me, board }) {
     });
   }
   // "When this card declares an attack:": your attack, just declared.
-  if (declared && declared.by === me && declared.status === 'declared' && !(wasAttack && wasAttack.attackerId === declared.attackerId && wasAttack.by === declared.by)) {
+  if (declared && declared.by === me && declared.status === 'declared' && !(wasAttack && wasAttack.status !== 'own' && wasAttack.attackerId === declared.attackerId && wasAttack.by === declared.by)) {
     // Battlin' Boxer Cheat Commissioner: another monster of yours attacks.
     const striker = (now.m1 || []).map(on).find((c) => isIt(c, declared.attackerId));
     (now.m1 || []).forEach((slot, i) => {

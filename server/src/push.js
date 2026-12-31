@@ -214,7 +214,7 @@ export function responseNotification(previous, next, { botName, roomId = next &&
     const defender = attack.by === next.host ? next.opponent : next.host;
     return say(defender, 'Choose what to attack', `${defender} has a monster now, so ${attack.attackerName || 'your monster'} needs a new target.`);
   }
-  if (attack && attack.status === 'declared' && (!was.pendingAttack || was.pendingAttack.status === 'replay')) {
+  if (attack && attack.status === 'declared' && (!was.pendingAttack || ['replay', 'own'].includes(was.pendingAttack.status))) {
     const board = next[attack.by === next.host ? 'guestBoard' : 'hostBoard'] || {};
     const target = attack.targetIndex == null ? null : inSlot((board.m1 || [])[attack.targetIndex]);
     const aim = attack.targetIndex == null ? 'you directly' : `your ${!target || target.set ? 'face-down monster' : target.name || attack.targetName || 'monster'}`;

@@ -454,6 +454,8 @@ export function applyDeclaredRule(next) {
   const reptiles = BOARDS.flatMap((b) => (next[b].st || []).map(cardIn)).filter((c) => faceUp(c) && !c.negated && c.name === 'Reptilianne Rage' && c.equippedTo).map((c) => copyKey(c.equippedTo));
   // Naturia Pineapple: all face-up monsters its player controls are Plants.
   const pineapple = BOARDS.filter((b) => (next[b].m1 || []).map(cardIn).some((c) => faceUp(c) && !c.negated && c.name === 'Naturia Pineapple')).flatMap((b) => (next[b].m1 || []).map(cardIn)).filter(faceUp).map(copyKey);
+  // Parasite Paracide, on the field an opponent's draw put it on: the monsters there are Insects.
+  const infested = BOARDS.filter((b) => (next[b].m1 || []).map(cardIn).some((c) => faceUp(c) && !c.negated && c.parasiteOn)).flatMap((b) => (next[b].m1 || []).map(cardIn)).filter(faceUp).map(copyKey);
   const shackled = BOARDS.filter((b) => ownerOf(next, b) === next.duel.turnPlayer && (next[b].st || []).map(cardIn).some((c) => faceUp(c) && !c.negated && c.name === 'Ivy Shackles'))
     .flatMap((b) => (next[b === 'hostBoard' ? 'guestBoard' : 'hostBoard'].m1 || []).map(cardIn)).filter(faceUp).map(copyKey);
   // The Noble Knights: "While equipped with a "Noble Arms" Equip Spell Card, ... this card becomes DARK and its Level is
@@ -468,7 +470,7 @@ export function applyDeclaredRule(next) {
     if ((!up && !down) || !plain || /XYZ|Link/i.test(c.type || '')) return null;
     return { ...(up ? { attribute: 'DARK' } : {}), level: Math.max(1, plain + up - down) };
   };
-  const ownKind = (c) => { const kind = plainKind(c), race = hasIt(shackled, c) || hasIt(pineapple, c) ? 'Plant' : hasIt(reptiles, c) ? 'Reptile' : null, level = levelled(c); return race || level ? { ...(level || {}), ...(kind || {}), ...(race ? { race } : {}) } : kind; };
+  const ownKind = (c) => { const kind = plainKind(c), race = hasIt(infested, c) ? 'Insect' : hasIt(shackled, c) || hasIt(pineapple, c) ? 'Plant' : hasIt(reptiles, c) ? 'Reptile' : null, level = levelled(c); return race || level ? { ...(level || {}), ...(kind || {}), ...(race ? { race } : {}) } : kind; };
   // Advanced Dark: "Crystal Beast" monsters on the field and in the graveyard are DARK. Skelesaurus:
   // an EARTH Dinosaur once Gemini Summoned.
   const darkField = BOARDS.flatMap((b) => (next[b].st || []).map(cardIn)).some((c) => faceUp(c) && !c.negated && c.name === 'Advanced Dark');
