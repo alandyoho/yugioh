@@ -13,7 +13,8 @@ import { ChainResolving, ReplyPrompt } from './tutorial/ChainPanel';
 import { fusionsFor, isExtra, materialsWrong } from './tutorial/extra';
 import MaterialPicker from './tutorial/MaterialPicker';
 import { Deal, Trim } from './tutorial/DeckSteps';
-import { afterLesson, finishText, lessonOf } from './tutorial/lessons';
+import { afterLesson, finishText, lessonOf, unitFinished } from './tutorial/lessons';
+import { UnitBadge } from './components/Badge';
 import { badgeOf, boardStyles, HitNumber, LifePoints, Reading, UsedCard, useFight } from './tutorial/Board';
 import { Arrow, Finger, holds, LessonCard, lessonTile, measure, pictureOf, TapFinger, Zone, DeckPile, PHASE_NAME, PhaseBar } from './tutorial/Pieces';
 import { readDone, saveDone } from './tutorial/progress';
@@ -147,7 +148,7 @@ function LessonPage({ navigation, user }) {
     const before = await readDone(user.username);
     const done = afterLesson(lesson.id, before, firstTry);
     await saveDone(user.username, done).catch(() => {});
-    if (live.current) setFinished({ text: finishText(lesson.id, before, done) });
+    if (live.current) setFinished({ text: finishText(lesson.id, before, done), unit: unitFinished(before, done) });
   }, [lesson, user.username]);
 
   // The board as this step began, for starting it again. It can come from an earlier step.
@@ -821,6 +822,7 @@ function LessonPage({ navigation, user }) {
             <Image source={lesson.final ? PORTRAITS.vex.respect : PORTRAITS.juno.joy} style={styles.finishPicture} />
             <Text style={type.heading}>{lesson.final ? lesson.title : 'Lesson complete'}</Text>
             <Text style={styles.finishText}>{finished.text}</Text>
+            <UnitBadge unit={finished.unit} />
             {/* Back to the tree, which shows what this unlocked. */}
             <AppButton title="Continue" onPress={() => navigation.goBack()} style={styles.finishButton} />
           </DuelWindow>

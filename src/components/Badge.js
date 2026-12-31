@@ -109,6 +109,24 @@ export function NewBadges({ me, startedAt }) {
   );
 }
 
+// The badge for a Tutorial unit just finished, for the window at the end of a lesson.
+export function UnitBadge({ unit }) {
+  const badge = unit && badgeOf(`unit-${unit.id}`);
+  if (!badge) return null;
+  return (
+    <View style={[styles.news, { alignSelf: 'stretch' }]} accessible accessibilityLabel={`New badge: ${badge.name}. ${badge.how}`}>
+      <Text style={styles.newsTitle}>New badge</Text>
+      <View style={styles.newsRow}>
+        <Badge id={badge.id} size={48} />
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.newsName, { color: badgeColor(badge) }]}>{badge.name}</Text>
+          <Text style={styles.newsHow}>{badge.how}</Text>
+        </View>
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   news: { marginTop: 14, padding: 12, gap: 9, borderWidth: 1, borderColor: palette.grid, backgroundColor: palette.baseDeep },
   newsTitle: { ...StyleSheet.flatten(terminalText.button), color: palette.text },

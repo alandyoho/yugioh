@@ -8,7 +8,7 @@ import { connect } from 'react-redux';
 import { colors, type } from './ui/theme';
 import { ALL_CORNERS, chamferPath, haptic, MazeBackdrop, palette, terminalText } from './ui/terminal';
 import { lessonOf, LESSONS, lessonStatus, unlockedBy, UNITS } from './tutorial/lessons';
-import { readDone } from './tutorial/progress';
+import { readDone, syncDone } from './tutorial/progress';
 import useReduceMotion from './utils/useReduceMotion';
 
 // The tutorial's skill tree: a circuit that lights up lesson by lesson (tutorial/lessons.js).
@@ -150,6 +150,13 @@ function TutorialPage({ navigation, user }) {
       });
       later(1500, () => { if (opened.length) haptic('rigid'); setNews({ finished, opened, stage: 'open' }); });
       later(2700, () => setNews(null));
+    }).then(() => syncDone(user.username)).then((all) => {
+      // Lessons finished on another phone: they're just there, without the unlocking.
+      if (!live || !all || all.length <= (known.current || []).length) return;
+      known.current = all;
+      setDone(all);
+      const next = LESSONS.find((lesson) => lessonStatus(lesson.id, all) === 'open');
+      if (next) later(100, () => showLesson(next.id, false));
     });
     return () => { live = false; timers.forEach(clearTimeout); run.stopAnimation(); setNews(null); };
   }, [user.username, reduce, run, showLesson]));

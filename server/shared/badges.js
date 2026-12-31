@@ -1,17 +1,20 @@
-// Badges, earned in finished duels against other players. The server works them out from the
+import { TUTORIAL_UNITS } from './tutorial-units.js';
+
+// Badges, earned in finished duels against other players, and in the Tutorial. The server works the first out from the
 // duel records each time (server/src/duelRecords.js), so nothing is stored but the one a player
 // chose to show (users/<name>.badge), and a new badge also counts duels already played.
 //
 // Each has a goal and a count that only goes up; it's earned in the duel that reaches the goal.
 //   gold      a hard one
 //   type      the Type of monster it's about
+//   unit      the Tutorial unit it's for (its count is of lessons finished)
 //   progress  show how far along it is ("12 of 25"); for the others it's done or it isn't
 //   count     (t: the running totals below) => a number
 
 const newTotals = () => ({
   played: 0, won: 0, streak: 0, bestStreak: 0, second: 0, summons: { fusion: 0, ritual: 0, synchro: 0, xyz: 0 }, inOneDuel: 0,
   chain: 0, bigHit: 0, bigTurn: 0, cards: {}, types: {}, decks: new Set(), foes: {}, sweeps: 0, bot: 0,
-  losing: 0, worstRun: 0, noExtra: 0, exodia: 0, deckOut: 0, fast: 0, long: 0, untouched: 0, comeback: 0, wire: 0,
+  lessons: [], losing: 0, worstRun: 0, noExtra: 0, exodia: 0, deckOut: 0, fast: 0, long: 0, untouched: 0, comeback: 0, wire: 0,
 });
 // Badges for winning with a Deck of one Type of monster: its Main Deck has at least 10 monsters, and at
 // least 80% are that Type. (Divine-Beast has only three cards.)
@@ -28,6 +31,14 @@ export function mainType(types) {
   const found = all >= TYPE_MIN && Object.entries(types).find(([, n]) => n / all >= TYPE_SHARE);
   return found ? found[0] : null;
 }
+
+// One for each unit of the Tutorial (tutorial-units.js): its name and icon.
+const UNIT_BADGES = [
+  ['first-blood-unit', 'First Blood', 'swords'], ['hold-the-line', 'Hold the Line', 'shield'], ['spells-and-traps', 'Spellbound', 'star'],
+  ['the-turn', 'Your Move', 'hourglass'], ['chains', 'Last In, First Out', 'chain'], ['the-extra-deck', 'Beyond the Deck', 'layers'],
+  ['card-text', 'The Fine Print', 'eye'], ['battle', 'Battle Ready', 'bolt'], ['strategy', 'Big Brain', 'Psychic'],
+  ['deck-building', 'Deck Architect', 'cards'], ['mastery', 'Worthy Rival', 'crown'],
+];
 
 const most = (o) => Math.max(0, ...Object.values(o));
 
@@ -77,6 +88,10 @@ export const BADGES = [
     id: `type-${type.toLowerCase().replace(' ', '-')}`, name, how: `Win with a Deck of 10 or more monsters, at least 80% of them ${type}`, icon: type, type, goal: 1, count: (t) => t.types[type] || 0,
   })),
   { id: 'bot', name: 'Training Day', how: 'Beat the practice bot', icon: 'chip', goal: 1, count: (t) => t.bot },
+  ...UNIT_BADGES.map(([unit, name, icon], i) => {
+    const { lessons } = TUTORIAL_UNITS.find(({ id }) => id === unit);
+    return { id: `unit-${unit}`, name, how: `Finish Unit ${i + 1} of the Tutorial`, icon, unit, gold: unit === 'mastery', goal: lessons.length, progress: true, count: (t) => lessons.filter((id) => t.lessons.includes(id)).length };
+  }),
 ];
 const BY_ID = Object.fromEntries(BADGES.map((b) => [b.id, b]));
 export const badgeOf = (id) => (Object.hasOwn(BY_ID, id) ? BY_ID[id] : null);
@@ -121,8 +136,9 @@ function addDuel(t, r, name) {
 }
 
 // Every badge as this player has it: { id, earned: when or null, duel: the startedAt of the duel
-// that earned it, have: how far along (at most the goal) }.
-export function badgesOf(records, name) {
+// that earned it, have: how far along (at most the goal) }. tutorial: what's kept of their lessons
+// (tutorial-units.js), or null.
+export function badgesOf(records, name, tutorial = null) {
   const t = newTotals();
   t.cards = Object.create(null); t.foes = Object.create(null); // names as keys
   const got = {};
@@ -130,5 +146,7 @@ export function badgesOf(records, name) {
     addDuel(t, r, name);
     for (const b of BADGES) if (!got[b.id] && b.count(t) >= b.goal) got[b.id] = { earned: r.at, duel: r.startedAt ?? null };
   }
+  t.lessons = (tutorial && tutorial.done) || [];
+  for (const b of BADGES) if (b.unit && tutorial && tutorial.units[b.unit]) got[b.id] = { earned: tutorial.units[b.unit] };
   return BADGES.map((b) => ({ id: b.id, earned: null, duel: null, ...got[b.id], have: Math.min(b.goal, b.count(t)) }));
 }

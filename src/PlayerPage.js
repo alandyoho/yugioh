@@ -7,6 +7,7 @@ import { connect } from 'react-redux';
 import defaultAvatarImage from '../assets/default-image.jpg';
 import { duelHistory, playerStats, showBadge } from '../backend/client';
 import { BADGES, badgeOf } from '../server/shared/badges';
+import { syncDone } from './tutorial/progress';
 import { updateUser } from './actions';
 import Badge, { badgeColor } from './components/Badge';
 import Alert from './components/duelAlert';
@@ -185,7 +186,7 @@ function Badges({ badges, shown, onOpen }) {
     const got = some.filter((b) => b.earned).sort((a, b) => b.earned - a.earned);
     return { title: `${title} · ${got.length} of ${some.length}`, list: [...got, ...some.filter((b) => !b.earned)] };
   };
-  const groups = [group('Earned in duels', all.filter((b) => !b.type)), group('Monster Types', all.filter((b) => b.type))].filter((g) => g.list.length);
+  const groups = [group('Earned in duels', all.filter((b) => !b.type && !b.unit)), group('Tutorial', all.filter((b) => b.unit)), group('Monster Types', all.filter((b) => b.type))].filter((g) => g.list.length);
   return groups.map(({ title, list }) => (
     <React.Fragment key={title}>
       <Text style={styles.label}>{title}</Text>
@@ -243,13 +244,15 @@ function PlayerPage({ navigation, user, updateUser: saveUser }) {
   const open = useRef(true);
   const load = useCallback(async () => {
     try {
+      // Lessons finished without a connection count too.
+      if (mine) await syncDone(me);
       const got = await playerStats(me, username);
       if (open.current) { setPage(got); setProblem(null); }
     } catch (err) {
       if (open.current) setProblem(err.message);
     }
     if (open.current) setRefreshing(false);
-  }, [me, username]);
+  }, [me, mine, username]);
   const loadHistory = useCallback(async () => {
     try {
       const { duels } = await duelHistory(me);

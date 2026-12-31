@@ -1119,6 +1119,12 @@ export function unlockedBy(before, after) {
   };
 }
 
+// The unit this finished, whose badge is new, or null.
+export function unitFinished(before, after) {
+  const all = (unit, done) => unit.lessons.every((lesson) => done.includes(lesson.id));
+  return UNITS.find((unit) => all(unit, after) && !all(unit, before)) || null;
+}
+
 // What the window at the end of a lesson says, going from the lessons finished before to those finished now.
 export function finishText(id, before, after) {
   const lesson = lessonOf(id);
