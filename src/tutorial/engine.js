@@ -23,6 +23,7 @@ export const CARDS = {
   doll: { id: 91939608, name: 'Rogue Doll', level: 4, atk: 1600, def: 1000, kind: 'Spellcaster', desc: 'A deadly doll gifted with mystical power, it is particularly powerful when attacking against dark forces.' },
   elf: { id: 15025844, name: 'Mystical Elf', level: 4, atk: 800, def: 2000, kind: 'Spellcaster', desc: 'A delicate elf that lacks offense, but has a terrific defense backed by mystical power.' },
   skull: { id: 70781052, name: 'Summoned Skull', level: 6, atk: 2500, def: 1200, kind: 'Fiend', desc: 'A fiend with dark powers for confusing the enemy. Among the Fiend-Type monsters, this monster boasts considerable force.' },
+  magician: { id: 46986414, name: 'Dark Magician', level: 7, atk: 2500, def: 2100, kind: 'Spellcaster', desc: 'The ultimate wizard in terms of attack and defense.' },
   dragon: { id: 89631139, name: 'Blue-Eyes White Dragon', level: 8, atk: 3000, def: 2500, kind: 'Dragon', desc: 'This legendary dragon is a powerful engine of destruction. Virtually invincible, very few have faced this awesome creature and lived to tell the tale.' },
   kuriboh: { id: 40640057, name: 'Kuriboh', level: 1, atk: 300, def: 200, kind: 'Fiend', desc: "During damage calculation, if your opponent's monster attacks (Quick Effect): You can discard this card; you take no battle damage from that battle." },
   // sort: 'Normal', 'Equip', 'Quick-Play' or 'Trap'.
@@ -260,7 +261,8 @@ export function play(board, move) {
     return { board: next, ...NOTHING };
   }
   const mine = next.mine[move.from];
-  const trap = next.foeBack.findIndex((m) => m && m.k === 'armor');
+  // In a lesson his Trap always springs. In a duel, duel.js has already settled any answer (settled).
+  const trap = move.settled ? -1 : next.foeBack.findIndex((m) => m && m.k === 'armor');
   if (trap >= 0) {
     next.foeBack[trap] = null;
     lose(next, move.from);

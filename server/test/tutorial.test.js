@@ -296,3 +296,88 @@ run('card numbers match the card library', { skip: !CARDS || !fs.existsSync(new 
     else assert.deepEqual([card.name, card.atk, card.def, card.level, card.kind], [real.name, real.atk, real.def, real.level, real.race]);
   }
 });
+
+const { newDuel, take, legal, vexMove, vexAnswer, viewOf, answersFor, hintFor, yourMoves, YOUR_DECK, VEX_DECK, START_POINTS } = await import('../../src/tutorial/duel.js').catch(() => ({}));
+const dice = (seed) => () => {
+  seed = (seed + 0x6D2B79F5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+// A whole duel. choose(duel) makes your moves; answers: whether you use your Set cards on his turn.
+function playOut(seed, choose, answers = true, each = () => {}) {
+  let duel = newDuel(dice(seed));
+  for (let n = 0; n < 3000 && !duel.over; n += 1) {
+    const move = duel.who === 'vex' ? vexMove(viewOf(duel, 'vex')) : choose(duel);
+    assert.ok(legal(duel, move), `seed ${seed}: ${duel.who} ${JSON.stringify(move)} in ${duel.phase}`);
+    const answer = duel.who === 'vex' ? (answers ? answersFor(duel, move)[0] ?? null : null) : vexAnswer(duel, move);
+    duel = take(duel, move, answer).duel;
+    each(duel);
+  }
+  assert.ok(duel.over, `seed ${seed} never ended`);
+  return duel;
+}
+
+test('the full duel: legal Decks, made of cards from the lessons', () => {
+  for (const deck of [YOUR_DECK, VEX_DECK]) {
+    assert.equal(deck.length, 40);
+    for (const k of new Set(deck)) assert.ok(CARDS[k] && deck.filter((c) => c === k).length <= (k === 'darkhole' ? 1 : 3), k);
+  }
+  const met = new Set(LESSONS.flatMap((l) => l.steps).flatMap(({ board: b }) => (b ? [...b.hand, ...b.deck, ...[...b.mine, ...b.foe, ...b.back, ...b.foeBack].map((m) => m?.k)] : [])));
+  assert.deepEqual([...new Set(YOUR_DECK)].filter((k) => !met.has(k)), []);
+});
+
+test('the full duel: every move is legal, no card appears or vanishes, and it always ends', () => {
+  const whole = (d) => {
+    assert.ok(d.you >= 0 && d.vex >= 0 && d.you <= START_POINTS && d.vex <= START_POINTS);
+    for (const [deck, ...at] of [[YOUR_DECK, d.hand, d.deck, d.mine, d.back], [VEX_DECK, d.foeHand, d.foeDeck, d.foe, d.foeBack]]) {
+      const left = at.flat().filter(Boolean).map((c) => c.k || c);
+      for (const k of new Set(left)) assert.ok(left.filter((c) => c === k).length <= deck.filter((c) => c === k).length, k);
+    }
+  };
+  for (let seed = 1; seed <= 150; seed += 1) {
+    const roll = dice(seed + 9000);
+    playOut(seed, (d) => { const moves = yourMoves(d); return moves[Math.floor(roll() * moves.length)]; }, true, whole);
+    playOut(seed, (d) => hintFor(d).move, true, whole);
+  }
+});
+
+test('the full duel: Vex can be beaten, but not by doing nothing', () => {
+  const won = (choose, answers) => Array.from({ length: 300 }, (_, i) => playOut(i + 1, choose, answers).over.won).filter(Boolean).length / 300;
+  const good = won((d) => hintFor(d).move);
+  assert.ok(good > 0.6 && good < 0.85, `${good}`);
+  const passing = won((d) => (d.phase === 'draw' && !refuse(d, { type: 'draw' }) ? { type: 'draw' } : d.phase !== 'end' ? { type: 'next' } : d.hand.length > 6 ? { type: 'discard', card: d.hand[0] } : { type: 'end' }));
+  assert.equal(passing, 0);
+});
+
+test('the full duel: neither side sees what it shouldn’t', () => {
+  const start = newDuel(dice(3), 'vex');
+  const duel = { ...start, phase: 'main1', mine: [{ k: 'elf', pos: 'set', boost: 0, rush: 0 }, null, null, null, null], back: [{ k: 'armor' }, null, null, null, null] };
+  const his = viewOf(duel, 'vex');
+  assert.deepEqual([his.foe[0].k, his.foeBack[0].k], [null, null]);
+  assert.ok([...his.foeHand, ...his.foeDeck, ...his.deck].every((k) => k === null));
+  assert.deepEqual(his.hand, duel.foeHand);
+});
+
+test('the full duel: his Traps answer you, yours answer him, and an empty Deck loses', () => {
+  const on = (k, pos = 'atk') => ({ k, pos, boost: 0, rush: 0 });
+  const base = { ...newDuel(dice(5), 'you'), turn: 4, drawn: true };
+  const summon = { type: 'summon', card: 'raider', zone: 0, how: 'atk' };
+  const holed = { ...base, phase: 'main1', hand: ['raider'], foeBack: [null, { k: 'hole' }, null, null, null] };
+  assert.equal(vexAnswer(holed, summon), 1);
+  const gone = take(holed, summon, 1);
+  assert.deepEqual([gone.used, gone.duel.mine[0], gone.duel.foeBack[1], gone.duel.summoned], ['hole', null, null, true]);
+  assert.equal(vexAnswer(holed, { ...summon, how: 'set' }), null, 'Trap Hole can’t answer a Set');
+  const his = { ...base, who: 'vex', phase: 'battle', foe: [on('skull'), null, null, null, null], mine: [on('raider'), null, null, null, null], back: [{ k: 'armor' }, { k: 'rush' }, null, null, null] };
+  const attack = { type: 'attack', from: 0, to: 0 };
+  assert.deepEqual(answersFor(his, attack), [0, 1]);
+  assert.deepEqual([take(his, attack, 0).duel.foe[0], take(his, attack, 0).duel.you], [null, base.you]);
+  assert.deepEqual([take(his, attack, 1).duel.foe[0], take(his, attack, 1).hurt, take(his, attack, 1).damage], [null, 'vex', 100]);
+  assert.deepEqual([take(his, attack).hurt, take(his, attack).damage], ['you', 600]);
+  assert.deepEqual(take({ ...base, phase: 'end', hand: [], foeDeck: [] }, { type: 'end' }).duel.over, { won: true, why: 'deck' });
+});
+
+test('winning the full duel finishes only that lesson', () => {
+  assert.deepEqual(afterLesson('first-duel', ['zero'], true), ['zero', 'first-duel']);
+  assert.equal(lessonStatus('first-duel', []), 'open');
+});

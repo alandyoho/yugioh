@@ -86,7 +86,7 @@ function Node({ lesson, status, current, fresh, unlocked, x, y, width, onPress, 
       </Animated.View>
       <View style={[styles.words, { alignItems: left ? 'flex-end' : 'flex-start' }]}>
         <Text style={[styles.title, locked && styles.dim, left && styles.end]}>{lesson.title}</Text>
-        <Text style={[styles.about, left && styles.end]}>{lesson.final && !done ? 'Already play? Start here. Win first try to skip the unit.' : lesson.about}</Text>
+        <Text style={[styles.about, left && styles.end]}>{lesson.final && !lesson.duel && !done ? 'Already play? Start here. Win first try to skip the unit.' : lesson.about}</Text>
       </View>
     </TouchableOpacity>
   );
@@ -207,7 +207,7 @@ function TutorialPage({ navigation, user }) {
                       {unit.lessons.map((lesson, i) => (
                         <Node key={lesson.id} lesson={lesson} status={statusOf(lesson.id)} current={current === lesson}
                           fresh={!!news && news.finished.includes(lesson.id)} unlocked={!!news && news.stage === 'open' && news.opened.includes(lesson.id)} {...points[i]} width={width} reduce={reduce}
-                          onPress={() => { haptic('light'); navigation.navigate('LessonPage', { lesson: lesson.id }); }} />
+                          onPress={() => { haptic('light'); navigation.navigate(lesson.duel ? 'TutorialDuelPage' : 'LessonPage', { lesson: lesson.id }); }} />
                       ))}
                     </View>
                   ) : null}

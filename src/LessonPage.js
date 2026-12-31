@@ -1,19 +1,19 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from '@expo/vector-icons/Feather';
 import { connect } from 'react-redux';
 import AppButton from './ui/AppButton';
 import { showMenu } from './components/duelAlert';
-import { FadeScaleImage } from './ComplexComponents';
 import { colors, type } from './ui/theme';
-import { DuelWindow, haptic, MazeBackdrop, palette, terminalText } from './ui/terminal';
+import { DuelWindow, haptic, MazeBackdrop, palette } from './ui/terminal';
 import { answersTo, atkOf, CARDS, during, isSpell, judge, refuse, targetsFor, tributesFor, tributeZones, vexEvent, nextPhase, vexPlay } from './tutorial/engine';
 import { afterLesson, finishText, lessonOf } from './tutorial/lessons';
+import { badgeOf, boardStyles, HitNumber, LifePoints, Reading, UsedCard, useFight } from './tutorial/Board';
 import { Arrow, Finger, holds, LessonCard, lessonTile, measure, pictureOf, TapFinger, Zone, DeckPile, PHASE_NAME, PhaseBar } from './tutorial/Pieces';
 import { readDone, saveDone } from './tutorial/progress';
 import Speech, { PORTRAITS } from './tutorial/Speech';
-import { cacheImage, resolveUri } from './utils/cardImages';
+import { cacheImage } from './utils/cardImages';
 import { CARD_ASPECT } from './utils/cardSize';
 import { windowSize } from './utils/screenSize';
 import useReduceMotion from './utils/useReduceMotion';
@@ -21,40 +21,6 @@ import useReduceMotion from './utils/useReduceMotion';
 // One lesson, played on a small duel board (tutorial/lessons.js says what happens in it).
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const middle = (box, root) => ({ x: box.x - root.x + box.width / 2, y: box.y - root.y + box.height / 2 });
-
-// What's written under a monster on the field. Which number counts matters once positions do.
-const badgeOf = (m, positions) => (m.pos === 'set' ? 'Set' : m.pos === 'def' ? `DEF ${CARDS[m.k].def}` : `${positions ? 'ATK ' : ''}${m.boost === undefined ? CARDS[m.k].atk : atkOf(m)}`);
-
-function LifePoints({ name, points, foe }) {
-  return (
-    <View style={styles.life} accessible accessibilityLabel={`${name}: ${points} Life Points`}>
-      <Text style={styles.lifeName}>{name}</Text>
-      <Text style={[styles.lifePoints, { color: foe ? '#FF6B81' : palette.cyan }]}>{points} <Text style={styles.lp}>LP</Text></Text>
-    </View>
-  );
-}
-
-// A card read up close.
-function Reading({ k, onClose }) {
-  const card = CARDS[k];
-  const width = Math.min(230, windowSize().height * 0.27);
-  return (
-    <TouchableOpacity activeOpacity={1} style={styles.cover} onPress={onClose} accessibilityViewIsModal accessibilityLabel={card.sort ? `${card.name}. ${card.kind}. ${card.desc}` : `${card.name}. Level ${card.level}. ${card.atk} attack. ${card.def} defense. ${card.desc}`} accessibilityHint="Closes the card">
-      <DuelWindow style={styles.window}>
-        <FadeScaleImage source={pictureOf(k, '')} resizeMode="contain" style={{ width, height: width / CARD_ASPECT }} />
-        <Text style={styles.cardName}>{card.name}</Text>
-        <Text style={styles.faint}>{card.sort ? card.kind : `Level ${card.level} · ${card.kind}`}</Text>
-        {card.sort ? <Text style={styles.finishText}>{card.desc}</Text> : (
-          <View style={styles.stats}>
-            <View style={styles.stat}><Text style={styles.statValue}>{card.atk}</Text><Text style={styles.faint}>ATK, for attacking</Text></View>
-            <View style={styles.stat}><Text style={styles.statValue}>{card.def}</Text><Text style={styles.faint}>DEF, for defending</Text></View>
-          </View>
-        )}
-        <Text style={[styles.faint, { marginTop: 10 }]}>Tap to close</Text>
-      </DuelWindow>
-    </TouchableOpacity>
-  );
-}
 
 // The two monsters a question is about.
 function Match({ his, facing, pos }) {
@@ -124,7 +90,6 @@ function LessonPage({ navigation, user }) {
   const [busy, setBusy] = useState(false);
   const [bad, setBad] = useState(null);
   const [guide, setGuide] = useState(null);
-  const [hit, setHit] = useState(null);
   const [aiming, setAiming] = useState(null); // { move, targets }: a Spell waiting for its target
   const [shown, setShown] = useState(null); // the Spell or Trap being used
   const [finished, setFinished] = useState(null);
@@ -134,9 +99,7 @@ function LessonPage({ navigation, user }) {
   const live = useRef(true);
   const root = useRef(null), side = useRef(null);
   const zones = useRef([]), foes = useRef([]), backs = useRef([]), cards = useRef({});
-  const lunge = useRef(new Animated.ValueXY()).current;
-  const [fighting, setFighting] = useState(null); // 'mine-2' or 'foe-2', the one attacking
-  const float = useRef(new Animated.Value(0)).current;
+  const { lunge, fighting, fight, hit, showHit } = useFight({ reduce, live, zones, foes });
   const step = lesson.steps[at];
   const question = !!(step.ask || step.order);
   const free = !!step.act && !busy && !reading;
@@ -204,25 +167,6 @@ function LessonPage({ navigation, user }) {
     haptic('warning');
     setBad(zone);
     setTimeout(() => live.current && setBad(null), 700);
-  };
-
-  // The attacker runs at its target and comes back; then the numbers change.
-  const fight = async (who, from, target) => {
-    const [a, b] = await Promise.all([measure((who === 'mine' ? zones : foes).current[from]), measure(target)]);
-    if (!a || !b || reduce !== false) return;
-    const x = b.x + b.width / 2 - a.x - a.width / 2, y = b.y + b.height / 2 - a.y - a.height / 2;
-    setFighting(`${who}-${from}`);
-    const to = (value, duration, easing) => Animated.timing(lunge, { toValue: value, duration, easing, useNativeDriver: false });
-    await new Promise((resolve) => Animated.sequence([to({ x: 0, y: who === 'mine' ? 14 : -14 }, 160, Easing.out(Easing.quad)), to({ x: x * 0.85, y: y * 0.85 }, 220, Easing.in(Easing.quad))]).start(resolve));
-    haptic('rigid');
-    await new Promise((resolve) => to({ x: 0, y: 0 }, 240, Easing.out(Easing.quad)).start(resolve));
-    if (live.current) setFighting(null);
-  };
-  const showHit = (result) => {
-    if (!result.hurt) return;
-    setHit(result);
-    float.setValue(0);
-    Animated.timing(float, { toValue: 1, duration: 1300, easing: Easing.out(Easing.quad), useNativeDriver: true }).start(() => live.current && setHit(null));
   };
 
   // A Spell or Trap being used, up close for a moment.
@@ -469,7 +413,6 @@ function LessonPage({ navigation, user }) {
   const dim = (part) => (step.lit && step.lit !== part ? { opacity: 0.35 } : null);
   const progress = finished ? 1 : at / lesson.steps.length;
   const onNext = line.retry ? retry : !step.act && (!question || answered) ? next : null;
-  const floatStyle = useMemo(() => ({ opacity: float.interpolate({ inputRange: [0, 0.12, 0.7, 1], outputRange: [0, 1, 1, 0] }), transform: [{ translateY: float.interpolate({ inputRange: [0, 1], outputRange: [8, -26] }) }] }), [float]);
 
   return (
     <View ref={root} collapsable={false} style={styles.page}>
@@ -577,12 +520,8 @@ function LessonPage({ navigation, user }) {
         )}
       </SafeAreaView>
       {guide && !question ? (guide.to ? <Finger {...guide} reduce={reduce} /> : <TapFinger {...guide} reduce={reduce} />) : null}
-      {hit ? <Animated.Text pointerEvents="none" style={[styles.hit, hit.hurt === 'vex' ? styles.hitVex : styles.hitYou, floatStyle]}>−{hit.damage}</Animated.Text> : null}
-      {shown ? (
-        <View pointerEvents="none" style={styles.shown} accessibilityLiveRegion="polite" accessibilityLabel={`${CARDS[shown].name} is used`}>
-          <Image source={{ uri: resolveUri(pictureOf(shown, '').uri) }} resizeMode="contain" style={{ width: 190, height: 190 / CARD_ASPECT }} />
-        </View>
-      ) : null}
+      <HitNumber hit={hit} />
+      <UsedCard k={shown} />
       {reading ? <Reading k={reading} onClose={closeReading} /> : null}
       {finished ? (
         <View style={styles.cover} accessibilityViewIsModal>
@@ -601,53 +540,19 @@ function LessonPage({ navigation, user }) {
 
 export default connect(({ user }) => ({ user }))(LessonPage);
 
-const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: palette.gridDeep },
-  header: { flexDirection: 'row', alignItems: 'center', height: 50 },
-  close: { width: 50, height: 50, alignItems: 'center', justifyContent: 'center' },
+const styles = { ...boardStyles, ...StyleSheet.create({
   track: { flex: 1, height: 10, borderRadius: 5, backgroundColor: palette.base, overflow: 'hidden' },
   fill: { height: 10, borderRadius: 5, backgroundColor: palette.cyan },
   lessonTitle: { ...StyleSheet.flatten(type.heading), marginTop: 10 },
   talkTop: { marginTop: 18, marginBottom: 14 },
-  life: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 38, marginHorizontal: 12, paddingHorizontal: 12, backgroundColor: palette.base, borderWidth: 1, borderColor: palette.tileSide, borderRadius: 4 },
-  lifeName: { fontFamily: terminalText.phase.fontFamily, fontSize: 16, fontWeight: '800', color: palette.text },
-  lifePoints: { ...terminalText.value, fontSize: 21, lineHeight: 26 },
-  lp: { fontSize: 13 },
-  side: { marginTop: 8, marginHorizontal: 8, paddingTop: 24, paddingBottom: 12, borderRadius: 10, borderWidth: 1.5, borderColor: 'transparent' },
-  sideSmall: { marginTop: 4, paddingTop: 20, paddingBottom: 4 },
-  sideOpen: { borderColor: palette.cyan, backgroundColor: 'rgba(0, 243, 255, 0.12)' },
-  drop: { position: 'absolute', left: 0, right: 0, top: 3, textAlign: 'center', fontSize: 14, fontWeight: '800', color: palette.text },
-  row: { flexDirection: 'row', justifyContent: 'center' },
-  onZone: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
-  talk: { flex: 1, justifyContent: 'center', zIndex: 3 },
-  deck: { position: 'absolute', right: 8 },
-  you: { marginTop: 14, flexDirection: 'row', alignItems: 'center' },
-  end: { height: 44, paddingHorizontal: 16, marginRight: 12, alignItems: 'center', justifyContent: 'center', borderRadius: 4, backgroundColor: palette.cyan },
-  endOff: { opacity: 0.4 },
-  endText: { fontSize: 15, fontWeight: '800', color: colors.onAccent },
   match: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 22, marginBottom: 12 },
   matchSide: { alignItems: 'center', gap: 8, minWidth: 110 },
   matchTitle: { fontSize: 15, fontWeight: '700', color: palette.text },
   versus: { ...StyleSheet.flatten(type.section) },
-  hand: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 12, marginTop: 4 },
   options: { paddingHorizontal: 16, paddingBottom: 24, gap: 12 },
   option: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 12, backgroundColor: palette.base, borderWidth: 1.5, borderColor: palette.zoneLine, borderRadius: 6 },
   optionRight: { backgroundColor: colors.accent, borderColor: colors.accent },
   optionOut: { borderColor: colors.danger, opacity: 0.7 },
   optionText: { flex: 1, fontSize: 17, lineHeight: 22, fontWeight: '600', color: colors.text },
   place: { fontSize: 19, fontWeight: '900', color: colors.onAccent },
-  hit: { position: 'absolute', left: 0, right: 0, textAlign: 'center', fontSize: 40, fontWeight: '900', color: '#FFFFFF', textShadowColor: palette.baseDeep, textShadowRadius: 8, textShadowOffset: { width: 0, height: 2 } },
-  hitVex: { top: '19%' },
-  hitYou: { top: '66%' },
-  shown: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(4, 8, 20, 0.45)' },
-  cover: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.overlay },
-  window: { width: '86%', maxWidth: 380, alignItems: 'center', padding: 20 },
-  cardName: { ...StyleSheet.flatten(type.heading), marginTop: 12 },
-  faint: { fontSize: 14, color: colors.textMuted, textAlign: 'center' },
-  stats: { flexDirection: 'row', marginTop: 12 },
-  stat: { flex: 1, alignItems: 'center' },
-  statValue: { ...terminalText.value },
-  finishPicture: { width: 132, height: 132, borderRadius: 8, marginBottom: 14 },
-  finishText: { fontSize: 16, lineHeight: 22, color: colors.text, textAlign: 'center', marginTop: 8, marginBottom: 8 },
-  finishButton: { alignSelf: 'stretch', marginTop: 10 },
-});
+}) };

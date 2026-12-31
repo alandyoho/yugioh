@@ -409,11 +409,14 @@ const plan = {
   ],
 };
 
+// The unit's final: a real duel, on its own screen (TutorialDuelPage.js, duel.js).
+const firstDuel = { id: 'first-duel', title: 'Your First Duel', icon: 'award', about: 'A full duel against Vex', final: true, duel: true, steps: [] };
+
 export const UNITS = [
   { id: 'first-blood-unit', title: 'First Blood', about: 'Bring your rival to zero', lessons: [zero, read, summon, clash, path, final] },
   { id: 'hold-the-line', title: 'Hold the Line', about: 'Defense, Setting and Tributes', lessons: [shields, faceDown, surprise, price, choose, wall] },
   { id: 'spells-and-traps', title: 'Spells and Traps', about: 'Break the rules', lessons: [magic, power, trap, when, quick, trapSprung] },
-  { id: 'the-turn', title: 'The Turn', about: 'Play a whole turn', lessons: [stops, after, first, fuel, plan], next: 'Your first full duel against Vex' },
+  { id: 'the-turn', title: 'The Turn', about: 'Play a whole turn', lessons: [stops, after, first, fuel, plan, firstDuel], next: 'Chains' },
 ];
 
 export const LESSONS = UNITS.flatMap((unit) => unit.lessons);
@@ -427,10 +430,11 @@ export function lessonStatus(id, done) {
   return LESSONS[at].final || at === 0 || done.includes(LESSONS[at - 1].id) ? 'open' : 'locked';
 }
 
-// The lessons finished after this one. Winning a final challenge on the first try finishes its whole unit.
+// The lessons finished after this one. Winning a final challenge on the first try finishes its whole unit,
+// except the full duel: luck can win that, and it doesn't show that you know the lessons.
 export function afterLesson(id, done, firstTry) {
   const unit = UNITS.find((u) => u.lessons.some((lesson) => lesson.id === id));
-  const more = lessonOf(id).final && firstTry ? unit.lessons.map((lesson) => lesson.id) : [id];
+  const more = lessonOf(id).final && !lessonOf(id).duel && firstTry ? unit.lessons.map((lesson) => lesson.id) : [id];
   return [...new Set([...done, ...more])];
 }
 
