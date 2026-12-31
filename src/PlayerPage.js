@@ -154,10 +154,14 @@ const day = (at) => new Date(at).toLocaleDateString(undefined, { month: 'long', 
 function Badges({ badges, shown, onOpen }) {
   const byId = Object.fromEntries(badges.map((b) => [b.id, b]));
   const all = BADGES.filter((b) => byId[b.id]).map((b) => ({ ...b, ...byId[b.id] }));
-  const list = [...all.filter((b) => b.earned).sort((a, b) => b.earned - a.earned), ...all.filter((b) => !b.earned)];
-  return (
-    <>
-      <Text style={styles.label}>{all.filter((b) => b.earned).length} of {all.length} earned</Text>
+  const group = (title, some) => {
+    const got = some.filter((b) => b.earned).sort((a, b) => b.earned - a.earned);
+    return { title: `${title} · ${got.length} of ${some.length}`, list: [...got, ...some.filter((b) => !b.earned)] };
+  };
+  const groups = [group('Earned in duels', all.filter((b) => !b.type)), group('Monster Types', all.filter((b) => b.type))].filter((g) => g.list.length);
+  return groups.map(({ title, list }) => (
+    <React.Fragment key={title}>
+      <Text style={styles.label}>{title}</Text>
       <View style={styles.badges}>
         {list.map((b) => {
           const part = b.progress && !b.earned;
@@ -177,8 +181,8 @@ function Badges({ badges, shown, onOpen }) {
           );
         })}
       </View>
-    </>
-  );
+    </React.Fragment>
+  ));
 }
 
 // One badge up close. Your own earned ones can go beside your name in duels.
