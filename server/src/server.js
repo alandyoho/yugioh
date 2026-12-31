@@ -54,7 +54,7 @@ import { createWrites } from './writes.js';
 import { recordReplay, replayFor, REPLAYS } from './replay.js';
 import { recordDuel } from './finishedDuels.js';
 import { roomFor, liveDuels } from './spectate.js';
-import { DECKS, deckId, byName, applyDeckRequest, DeckError, settleReturns } from './duelDecks.js';
+import { DECKS, deckId, byName, applyDeckRequest, checkDeckOut, DeckError, settleReturns } from './duelDecks.js';
 import { applySpecial } from './special-effects.js';
 import { createTokens } from './tokens.js';
 import { applyRematch, RematchError } from './rematch.js';
@@ -938,7 +938,8 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
             const previous = db.getDocument(collection, id);
             // Sent again because the answer got lost: it's done already.
             if (write && writes.done(me.email, write.id)) return { skipped: true, data: previous };
-            const updated = stripSecrets(collection, req.method === 'PUT' ? applySet(previous, body.data, { merge: !!body.merge }) : applyUpdate(previous, body.fields));
+            let updated = stripSecrets(collection, req.method === 'PUT' ? applySet(previous, body.data, { merge: !!body.merge }) : applyUpdate(previous, body.fields));
+            if (collection === 'rooms') updated = checkDeckOut(previous, updated, (u) => db.getDocument(DECKS, deckId(id, u)));
             // Which player of the room wrote this (the Standby revivals ask whose effect sent a card).
             const writer = collection === 'rooms' && previous ? [previous.host, previous.opponent].find((name) => name && (db.getDocument('users', name) || {}).email === me.email) : undefined;
             let next = collection === 'rooms' ? applyRoomRules(previous, updated, { writer }) : updated;

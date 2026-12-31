@@ -55,6 +55,18 @@ function cardsInPlay(room, board, username) {
   return all.filter((c) => c && c.name && (!c.user || c.user === username));
 }
 
+// "I couldn't draw" loses the duel, so it only counts when the Deck the server keeps is empty. A
+// phone that says so while its Deck is still loading keeps its draw for the turn instead.
+//   storedDeck (username) => that player's private Deck, or null
+export function checkDeckOut(previous, next, storedDeck) {
+  const player = next && next.duel && next.duel.deckOut;
+  const was = (previous && previous.duel) || {};
+  if (!player || player === was.deckOut) return next;
+  const stored = storedDeck(player);
+  if (!stored || stored.startedAt !== (next.duel.startedAt ?? null) || !stored.mainDeck.length) return next;
+  return { ...next, duel: { ...next.duel, deckOut: was.deckOut ?? null, drawnTurn: was.drawnTurn ?? null } };
+}
+
 export class DeckError extends Error {
   constructor(status, message, code) {
     super(message);
