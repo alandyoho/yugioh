@@ -1932,6 +1932,8 @@ export function ownNeedsProblem(effect, mine, card, duel, theirs = null) {
   // Divine Dragon - Excelion: an effect it gained; Assault Spirits: not yet an Equip Card; Behemoth: how many Tributes.
   // Lineage of Destruction, Inherited Fortune (activated in the turn before), Blasting Fuse.
   if (n.brokeDefense && !(duel && theirs && ['graveyard', 'banishedZone'].some((p) => (theirs[p] || []).some((c) => c && /Monster/.test(c.type || '') && c.left && c.left.turn === duel.turn && c.left.defense && (c.left.battle || c.destroyedTurn === duel.turn))))) return "You haven't destroyed a Defense Position monster your opponent controlled this turn.";
+  // Confusion Chaff (duel.directs, top-rules.js).
+  if (n.secondDirect && !(duel && duel.directs && duel.directs.turn === duel.turn && duel.directs.n >= 2)) return 'No monster attacked directly before this one.';
   if (n.markAbove && !(card && Number(card[n.markAbove]) > 0)) return 'No Spells were activated after it resolved.';
   if (n.markLast && !(card && duel && card[n.markLast] != null && duel.turn > card[n.markLast] && duel.turn <= card[n.markLast] + 2)) return `${card ? card.name : 'This card'} wasn't activated last turn.`;
   if (n.emptyField && [...((mine && mine.m1) || []), ...((mine && mine.st) || [])].some((s) => exists(cardIn(s)))) return 'You control a card.';

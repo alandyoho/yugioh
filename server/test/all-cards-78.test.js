@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { parseActions, applyStep, candidates as listed, withCount, ownNeedsProblem } from '../shared/card-actions.js';
+import { parseActions, applyStep, candidates as listed, withCount, ownNeedsProblem, boardNeedsProblem } from '../shared/card-actions.js';
 import { findTriggers } from '../shared/triggers.js';
 import { findActivationResponses } from '../shared/activation-responses.js';
 import { applySummonWindow } from '../shared/summon-responses.js';
@@ -61,6 +61,8 @@ test('Confusion Chaff: the two direct attackers battle', () => {
   const chaff = real('Confusion Chaff', { set: true, setTurn: 1 }), mine = board(); mine.st[1] = chaff;
   const { r1, r3 } = twice(mine), offered = (r) => findResponses({ board: r.hostBoard, duel: r.duel, pending: r.duel.pendingAttack, me: 'yugi' }).filter((o) => o.card.name === chaff.name).length;
   assert.deepEqual([offered(r1), offered(r3)], [0, 1]);
+  const { r0, r2 } = twice(mine), prompted = (x, y) => findTriggers(x, y, { me: 'yugi', board: 'hostBoard' }).filter((t) => t.card.name === chaff.name && !ownNeedsProblem(t.effect, y.hostBoard, t.card, y.duel)).length;
+  assert.deepEqual([prompted(r0, r1), prompted(r2, r3)], [0, 1]);
   const stat = (i) => r3.guestBoard.m1[i], now = clashBattle({ mine: r3.hostBoard, theirs: r3.guestBoard, duel: r3.duel, stat, me: 'yugi' });
   assert.deepEqual([N(now.theirs), now.hurt, now.theirs.lifePoints, now.theirs.graveyard.map((c) => c.name)], [['First'], 500, 7500, ['Second']]);
   const turned = structuredClone(r3.guestBoard); turned.m1[1].defensePosition = true;
@@ -75,6 +77,8 @@ test('Super Junior Confrontation: the two lowest monsters battle, then the Battl
   const now = juniorBattle({ mine, theirs, pending, stat: (side, i) => (side === 'mine' ? mine : theirs).m1[i] }).pending;
   assert.deepEqual([now.attackerName, now.targetName, now.modifiers.endsPhase], ['Small', 'Low', true]);
   assert.ok(juniorBattle({ mine: board(), theirs, pending, stat: () => ({}) }).problem);
+  const [e] = effects('Super Junior Confrontation'), hidden = board({ m: [card('Hidden', { set: true, defensePosition: true }), card('Up')] });
+  assert.equal(boardNeedsProblem(e, mine, theirs), null); assert.ok(boardNeedsProblem(e, hidden, theirs));
   const r = room(mine, theirs, { phase: 'battle', turnPlayer: 'kaiba', pendingAttack: now });
   assert.equal(over(r).duel.phase, 'main2');
 });
