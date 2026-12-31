@@ -13,7 +13,7 @@ import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
 import { createUser, updateSelectedDeck } from "./actions"
 import { ROOM_HEARTBEAT_MS, keepRoomAlive, retrieveCardsFromDeck, retrieveDeckInfo, leaveDuel, alterBoard as saveZone, alterLinkZone, requestAccessToGraveyard, dismissRequestAccessToGraveyard, approveAccessToGraveyard, updateLifePoints as saveLifePoints, highlightCard, requestAccessToHand, dismissRequestAccessToHand, approveAccessToHand } from "../backend/methods"
-import { firestore, inviteBot, duelDeck, requestRematch } from "../backend/client"
+import { firestore, inviteBot, duelDeck, requestRematch, listPlayers, myRank } from "../backend/client"
 import { TouchableOpacity, FlatList } from 'react-native-gesture-handler';
 import { GameLogic } from "./DuelingRoomPageComponents"
 import BotLevels from "./DuelingRoomPageComponents/BotLevels"
@@ -197,6 +197,7 @@ class DraggableDuelingRoomPage extends Component {
             host: "",
             opponent: "",
             opponentData: null,
+            ranks: {}, // { username: rank }, for the rings around both pictures
             hosting: null,
             boardsRetrieved: false,
             initializeNewGame: true,
@@ -334,6 +335,7 @@ class DraggableDuelingRoomPage extends Component {
                     const wasDuel = this.state.duel
                     const rematchStarted = !!(wasDuel && room.duel && wasDuel.startedAt !== room.duel.startedAt && this.openingHandDealt)
                     if (rematchStarted) {
+                        this.loadRanks()
                         this.openingHandDealt = false
                         this.lastMove = null
                     }
@@ -356,6 +358,7 @@ class DraggableDuelingRoomPage extends Component {
                         this.onOpponentJoin()
                         const opponentData = await retrieveDeckInfo(host === this.props.user.username ? opponent : host)
                         this.setState({ initializeNewGame: false, opponentData })
+                        this.loadRanks()
                         this.initialDraw()
                     }
                     if (myBoard.requestingAccessToHand.popupVisible) {
@@ -3558,6 +3561,14 @@ class DraggableDuelingRoomPage extends Component {
         this.setState({ advancingPhase: false })
     }
     // ---- life points ----
+    // Both players' ranks. The practice bot isn't in the list and has none.
+    loadRanks = async () => {
+        const me = this.props.user.username
+        try {
+            const [mine, players] = await Promise.all([myRank(me), listPlayers()])
+            this.setState({ ranks: { ...Object.fromEntries(players.map(p => [p.username, p.rank])), [me]: mine } })
+        } catch { /* offline: pictures without rings */ }
+    }
     openLifePoints = (target) => this.setState({ lifePointsCalculator: target })
     applyLifePoints = (target, lifePoints) => {
         const board = target === "me" ? this.state.thisBoard : this.state.thatBoard
@@ -6750,11 +6761,11 @@ class DraggableDuelingRoomPage extends Component {
                         ))}
                         <View ref={view => this.userInfoView = view} style={{ position: "absolute", top: boardLayout().lifePointsTop - boardLayout().opponentBottom, left: LP_GAP, width: LP_WIDTH, zIndex: 50 }}>
                             {/* Both players' LP appear once there's someone to duel. */}
-                            {!!this.state.opponent && boardsRetrieved && <LifePointsCounter name={this.props.user.username} badge={this.props.user.badge} hand={thisHand.length} active={!!(this.state.duel && !this.state.duel.result && this.state.duel.turnPlayer === this.props.user.username)}
+                            {!!this.state.opponent && boardsRetrieved && <LifePointsCounter name={this.props.user.username} badge={this.props.user.badge} imageURL={this.props.user.imageURL} rank={this.state.ranks[this.props.user.username]} hand={thisHand.length} active={!!(this.state.duel && !this.state.duel.result && this.state.duel.turnPlayer === this.props.user.username)}
                                 lifePoints={this.state[thisBoard].lifePoints} soundEnabled={!!(this.props.preferences && this.props.preferences.soundEffectsEnabled)} onDamage={this.flashDamage} onPress={() => this.openLifePoints("me")} />}
                         </View>
                         <View style={{ position: "absolute", top: boardLayout().lifePointsTop - boardLayout().opponentBottom, right: LP_GAP, width: LP_WIDTH, zIndex: 50 }}>
-                            {this.state.opponentData && boardsRetrieved && <LifePointsCounter name={this.state.opponentData.username} badge={this.state.opponentData.badge} hand={thatHand.length} active={!!(this.state.duel && !this.state.duel.result && this.state.duel.turnPlayer === this.state.opponentData.username)}
+                            {this.state.opponentData && boardsRetrieved && <LifePointsCounter name={this.state.opponentData.username} badge={this.state.opponentData.badge} imageURL={this.state.opponentData.imageURL} rank={this.state.ranks[this.state.opponentData.username]} pictureAbove hand={thatHand.length} active={!!(this.state.duel && !this.state.duel.result && this.state.duel.turnPlayer === this.state.opponentData.username)}
                                 lifePoints={this.state[thatBoard].lifePoints} soundEnabled={!!(this.props.preferences && this.props.preferences.soundEffectsEnabled)} onPress={() => this.openLifePoints("them")} />}
                         </View>
                         <TouchableOpacity style={{ ...styles.viewStyles, borderWidth: 0 }} onPress={this.toggleBanishedZonePopup} onLongPress={this.handleBanishedZoneLongPress} disabled={!this.myBoard() || this.myBoard().banishedZone.length === 0}>
