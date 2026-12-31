@@ -6747,7 +6747,8 @@ class DraggableDuelingRoomPage extends Component {
                             </View>
                         ))}
                         <View ref={view => this.userInfoView = view} style={{ position: "absolute", top: boardLayout().lifePointsTop - boardLayout().opponentBottom, left: LP_GAP, width: LP_WIDTH, zIndex: 50 }}>
-                            {boardsRetrieved && <LifePointsCounter name={this.props.user.username} badge={this.props.user.badge} hand={thisHand.length} active={!!(this.state.duel && !this.state.duel.result && this.state.duel.turnPlayer === this.props.user.username)}
+                            {/* Both players' LP appear once there's someone to duel. */}
+                            {!!this.state.opponent && boardsRetrieved && <LifePointsCounter name={this.props.user.username} badge={this.props.user.badge} hand={thisHand.length} active={!!(this.state.duel && !this.state.duel.result && this.state.duel.turnPlayer === this.props.user.username)}
                                 lifePoints={this.state[thisBoard].lifePoints} soundEnabled={!!(this.props.preferences && this.props.preferences.soundEffectsEnabled)} onDamage={this.flashDamage} onPress={() => this.openLifePoints("me")} />}
                         </View>
                         <View style={{ position: "absolute", top: boardLayout().lifePointsTop - boardLayout().opponentBottom, right: LP_GAP, width: LP_WIDTH, zIndex: 50 }}>
