@@ -7,7 +7,7 @@ import AppButton from './ui/AppButton';
 import { showMenu } from './components/duelAlert';
 import { colors, type } from './ui/theme';
 import { DuelWindow, haptic, MazeBackdrop, palette } from './ui/terminal';
-import { aimsFor, answerCard, answersTo, atkOf, CARDS, during, isSpell, judge, play, refuse, targetsFor, tributesFor, tributeZones, vexEvent, nextPhase, paysFor, vexPlay, zoneOf } from './tutorial/engine';
+import { aimsFor, answerCard, answersTo, atkOf, CARDS, during, isSpell, judge, play, refuse, targetsFor, tributesFor, tributeZones, tricksFor, vexEvent, nextPhase, paysFor, vexPlay, withTrick, zoneOf } from './tutorial/engine';
 import { addLink, askedNow, openChain, repliesOf, resolveChain, speedOf, vexReply } from './tutorial/chain';
 import { ChainResolving, ReplyPrompt } from './tutorial/ChainPanel';
 import { fusionsFor, isExtra, materialsWrong } from './tutorial/extra';
@@ -117,7 +117,7 @@ function LessonPage({ navigation, user }) {
   // Spells and Traps are shown large the moment they're used, so their pictures are fetched first.
   useEffect(() => {
     const used = lesson.steps.flatMap(({ board: b, card }) => (b ? [card, ...(b.extra || []), ...b.mine.map((m) => m?.k), ...b.hand, ...b.deck, ...b.back.map((m) => m?.k), ...b.foeBack.map((m) => m?.k)] : []));
-    for (const k of new Set(used)) if (k && (isSpell(k) || isExtra(k))) cacheImage(pictureOf(k, '').uri);
+    for (const k of new Set(used)) if (k && (isSpell(k) || isExtra(k) || CARDS[k].trick)) cacheImage(pictureOf(k, '').uri);
   }, [lesson]);
 
   const go = useCallback((to) => {
@@ -340,6 +340,32 @@ function LessonPage({ navigation, user }) {
     }
     return live.current ? verdict : null;
   };
+  // Cards used in the middle of your attack, one at a time. Comes back with them, in order.
+  const askTricks = async (move) => {
+    const used = [];
+    let now = board;
+    while (live.current && tricksFor(now, move).length) {
+      const can = tricksFor(now, move), mine = now.mine[move.from], his = move.to === null ? null : now.foe[move.to];
+      const against = his && (his.pos === 'atk' ? atkOf(his) : CARDS[his.k].def);
+      const title = `${CARDS[mine.k].name} attacks: ${atkOf(mine)}${his ? ` against ${his.pos === 'set' ? 'a face-down monster' : against}` : ''}. Use a card?`;
+      const choice = await new Promise((resolve) => showMenu({ title, options: [...can.map((k) => `Use ${CARDS[k].name}`), used.length ? 'That’s all' : 'No card'], cancelButtonIndex: can.length }, resolve));
+      if (!live.current) return null;
+      const k = can[choice];
+      if (step.use && (k ? !step.use.includes(k) : used.length < step.use.length)) {
+        setLine({ who: 'juno', mood: 'hint', say: step.wrongUse });
+        await wait(2200);
+        continue;
+      }
+      if (!k) break;
+      used.push(k);
+      await show(k);
+      if (!live.current) return null;
+      now = withTrick(now, move, k);
+      setBoard(now);
+      await wait(700);
+    }
+    return used;
+  };
   // What a step's move led to: the next step, another try, or nothing yet.
   const settle = (verdict, move) => {
     if (verdict.stuck) {
@@ -371,6 +397,14 @@ function LessonPage({ navigation, user }) {
       move = { ...move, answers: await vexMoves() };
       if (!live.current) return;
     }
+    const trickable = move.type === 'attack' && !refuse(board, move) && tricksFor(board, move).length > 0;
+    // Whether the attack itself is right comes first, then the cards used in it.
+    if (trickable && (step.act === 'solve' || judge(step, board, { ...move, tricks: step.use || [] }).ok !== false)) {
+      setBusy(true);
+      const tricks = await askTricks(move);
+      if (!tricks || !live.current) return;
+      move = { ...move, tricks };
+    }
     const verdict = judge(step, board, move);
     if (verdict.ok === false && !verdict.stuck) {
       refusedAt(move.type === 'activate' || move.type === 'cast' ? `back-${move.zone}` : move.zone ?? null);
@@ -387,7 +421,7 @@ function LessonPage({ navigation, user }) {
         if (move.type === 'summon') { setBoard(play({ ...board, foeBack: board.foeBack.map(() => null) }, move).board); await wait(700); }
         if (live.current) await show(board.foeBack[verdict.trapped].k);
       }
-      else if (move.type === 'attack') {
+      else if (move.type === 'attack' && !verdict.replay) {
         // What he hid is turned over before the fight.
         if (move.to !== null && board.foe[move.to].pos === 'set') {
           setBoard({ ...board, foe: board.foe.map((m, z) => (z === move.to ? { ...m, pos: 'def' } : m)) });
@@ -402,7 +436,7 @@ function LessonPage({ navigation, user }) {
       const made = verdict.board.mine.find((m) => m && isExtra(m.k) && board.extra?.includes(m.k));
       if (live.current && made && move.type !== 'special') await show(made.k);
       if (!live.current) return;
-      if (['turn', 'place', 'draw', 'next', 'discard'].includes(move.type)) haptic('light');
+      if (['turn', 'place', 'draw', 'next', 'discard', 'calloff'].includes(move.type)) haptic('light');
       setBoard(verdict.board);
       showHit(verdict);
       if (move.type === 'attack' || move.type === 'special' || (move.type !== 'end' && verdict.hurt)) await wait(verdict.ok === null ? 500 : 1000);
@@ -483,7 +517,7 @@ function LessonPage({ navigation, user }) {
     if (refuse(board, move) || !targets || targets.length < 2) return tryMove({ ...move, target: targets ? targets[0] : null });
     setPicked(null);
     setAiming({ move, targets });
-    return setLine({ who: 'juno', mood: 'hint', say: targets[0].side === 'foe' ? `Now tap the monster ${CARDS[k].name} should destroy.` : `Now tap the monster ${CARDS[k].name} should go on.` });
+    return setLine({ who: 'juno', mood: 'hint', say: targets[0].side === 'foe' ? `Now tap the monster ${CARDS[k].name} should ${k === 'shrink' ? 'weaken' : 'destroy'}.` : `Now tap the monster ${CARDS[k].name} should go on.` });
   };
   // Uses a monster's effect. A Tribute is chosen first, and it can be the monster itself.
   const useMonster = (z) => {
@@ -522,10 +556,19 @@ function LessonPage({ navigation, user }) {
     return tryMove({ type: 'attack', from, to: foe < 0 ? null : foe });
   };
 
+  // An attack that has to be chosen again.
+  const askReplay = (z) => {
+    const foe = board.foe.findIndex(Boolean);
+    return showMenu({ title: `${CARDS[board.mine[z].k].name}: choose again`, options: [`Attack ${CARDS[board.foe[foe].k].name}`, 'Call off the attack'], cancelButtonIndex: 2 }, (i) => {
+      if (live.current && i < 2) tryMove(i ? { type: 'calloff' } : { type: 'attack', from: z, to: foe });
+    });
+  };
+
   // Two quick taps turn a monster; one picks it to attack with.
   const tapMine = (z) => {
     if (choosing) return toggleMaterial(z);
     if (aiming) return aimAt('mine', z);
+    if (board.replay === z) return askReplay(z);
     if (picked && picked.hand && !isSpell(picked.hand) && tributesFor(picked.hand)) return summonAt(picked.hand, z);
     const now = Date.now(), again = board.positions && lastTap.current.zone === z && now - lastTap.current.time < 450;
     lastTap.current = { zone: again ? null : z, time: now };

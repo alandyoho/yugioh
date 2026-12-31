@@ -15,6 +15,8 @@
 //     A Spell & Trap Zone can then also hold { k, up } (face-up) and { k, seen } (Set, but you know what it is)
 //   extra: your Extra Deck (extra.js). swarm: each of Vex's monsters attacks on his turn, not only the first
 //   foeDeck: monsters Vex can still Special Summon from his Deck. A monster's effect: see `use` in CARDS and sentAway().
+//   tricks: you can use cards in the middle of your own attack (tricksFor). foeGrave: monsters his Call of the Haunted
+//     can bring back. replay: the zone of your monster that has to choose its attack again
 //   hand: card keys. summoned: whether this turn's Normal Summon or Set is used.
 
 import { fuse, fusionsFor, materialsWrong, specialMoves, specialSummon } from './extra.js';
@@ -27,11 +29,11 @@ export const CARDS = {
   raider: { id: 14898066, name: 'Vorse Raider', level: 4, atk: 1900, def: 1200, kind: 'Beast-Warrior', desc: 'This wicked Beast-Warrior does every horrid thing imaginable, and loves it! His axe bears the marks of his countless victims.' },
   fang: { id: 90357090, name: 'Silver Fang', level: 3, atk: 1200, def: 800, kind: 'Beast', desc: "A snow wolf that's beautiful to the eye, but absolutely vicious in battle." },
   gemini: { id: 69140098, name: 'Gemini Elf', level: 4, atk: 1900, def: 900, kind: 'Spellcaster', desc: 'Elf twins that alternate their attacks.' },
-  doll: { id: 91939608, name: 'Rogue Doll', level: 4, atk: 1600, def: 1000, kind: 'Spellcaster', desc: 'A deadly doll gifted with mystical power, it is particularly powerful when attacking against dark forces.' },
+  doll: { id: 91939608, name: 'Rogue Doll', light: true, level: 4, atk: 1600, def: 1000, kind: 'Spellcaster', desc: 'A deadly doll gifted with mystical power, it is particularly powerful when attacking against dark forces.' },
   elf: { id: 15025844, name: 'Mystical Elf', level: 4, atk: 800, def: 2000, kind: 'Spellcaster', desc: 'A delicate elf that lacks offense, but has a terrific defense backed by mystical power.' },
   skull: { id: 70781052, name: 'Summoned Skull', level: 6, atk: 2500, def: 1200, kind: 'Fiend', desc: 'A fiend with dark powers for confusing the enemy. Among the Fiend-Type monsters, this monster boasts considerable force.' },
   magician: { id: 46986414, name: 'Dark Magician', level: 7, atk: 2500, def: 2100, kind: 'Spellcaster', desc: 'The ultimate wizard in terms of attack and defense.' },
-  dragon: { id: 89631139, name: 'Blue-Eyes White Dragon', level: 8, atk: 3000, def: 2500, kind: 'Dragon', desc: 'This legendary dragon is a powerful engine of destruction. Virtually invincible, very few have faced this awesome creature and lived to tell the tale.' },
+  dragon: { id: 89631139, name: 'Blue-Eyes White Dragon', light: true, level: 8, atk: 3000, def: 2500, kind: 'Dragon', desc: 'This legendary dragon is a powerful engine of destruction. Virtually invincible, very few have faced this awesome creature and lived to tell the tale.' },
   kuriboh: { id: 40640057, name: 'Kuriboh', level: 1, atk: 300, def: 200, kind: 'Fiend', effect: true, desc: "During damage calculation, if your opponent's monster attacks (Quick Effect): You can discard this card; you take no battle damage from that battle." },
   // sort: 'Normal', 'Equip', 'Quick-Play' or 'Trap'.
   fissure: { id: 66788016, name: 'Fissure', sort: 'Normal', kind: 'Normal Spell', desc: 'Destroy the 1 face-up monster your opponent controls that has the lowest ATK (your choice, if tied).' },
@@ -39,7 +41,7 @@ export const CARDS = {
   ookazi: { id: 19523799, name: 'Ookazi', sort: 'Normal', kind: 'Normal Spell', desc: 'Inflict 800 damage to your opponent.' },
   nuzzler: { id: 99597615, name: 'Malevolent Nuzzler', sort: 'Equip', kind: 'Equip Spell', desc: 'The equipped monster gains 700 ATK. When this card is sent from the field to the Graveyard: You can pay 500 LP; place this card on the top of your Deck.' },
   typhoon: { id: 5318639, name: 'Mystical Space Typhoon', sort: 'Quick-Play', kind: 'Quick-Play Spell', desc: 'Target 1 Spell/Trap on the field; destroy that target.' },
-  rush: { id: 70046172, name: 'Rush Recklessly', sort: 'Quick-Play', kind: 'Quick-Play Spell', desc: 'Target 1 face-up monster on the field; it gains 700 ATK until the end of this turn.' },
+  rush: { id: 70046172, name: 'Rush Recklessly', trick: true, sort: 'Quick-Play', kind: 'Quick-Play Spell', desc: 'Target 1 face-up monster on the field; it gains 700 ATK until the end of this turn.' },
   armor: { id: 56120475, name: 'Sakuretsu Armor', sort: 'Trap', kind: 'Normal Trap', desc: "When an opponent's monster declares an attack: Target the attacking monster; destroy that target." },
   darkhole: { id: 53129443, name: 'Dark Hole', sort: 'Normal', kind: 'Normal Spell', desc: 'Destroy all monsters on the field.' },
   hole: { id: 4206964, name: 'Trap Hole', sort: 'Trap', kind: 'Normal Trap', desc: 'When your opponent Normal or Flip Summons 1 monster with 1000 or more ATK: Target that monster; destroy that target.' },
@@ -67,6 +69,11 @@ export const CARDS = {
   cannon: { id: 11384280, name: 'Cannon Soldier', level: 4, atk: 1400, def: 1300, kind: 'Machine', effect: true, use: 'tribute', desc: 'You can Tribute 1 monster; inflict 500 damage to your opponent.' },
   dandy: { id: 15341821, name: 'Dandylion', level: 3, atk: 300, def: 300, kind: 'Plant', effect: true, desc: 'If this card is sent to the Graveyard: Special Summon 2 "Fluff Tokens" (Plant-Type/WIND/Level 1/ATK 0/DEF 0) in Defense Position. These Tokens cannot be Tributed for a Tribute Summon during the turn they are Special Summoned.' },
   peten: { id: 52624755, name: 'Peten the Dark Clown', level: 3, atk: 500, def: 1200, kind: 'Spellcaster', effect: true, desc: 'When this card is sent to your Graveyard: You can banish this card from your Graveyard; Special Summon 1 "Peten the Dark Clown" from your hand or Deck.' },
+  // Unit 8. pierce: extra damage goes through a defender. trick: it can be used in the middle of your attack.
+  swordbeast: { id: 79870141, name: 'Mad Sword Beast', level: 4, atk: 1400, def: 1200, kind: 'Dinosaur', effect: true, pierce: true, desc: 'If this card attacks a Defense Position monster, inflict piercing battle damage.' },
+  shrink: { id: 55713623, name: 'Shrink', sort: 'Quick-Play', kind: 'Quick-Play Spell', trick: true, desc: 'Target 1 face-up monster on the field; its original ATK becomes halved until the end of this turn.' },
+  honest: { id: 37742478, name: 'Honest', level: 4, atk: 1100, def: 1900, kind: 'Fairy', light: true, effect: true, trick: true, desc: "During your Main Phase: You can return this face-up card from the field to the hand. During the Damage Step, when a LIGHT monster you control battles (Quick Effect): You can send this card from your hand to the GY; that monster gains ATK equal to the ATK of the opponent's monster it is battling, until the end of this turn." },
+  call: { id: 97077563, name: 'Call of the Haunted', sort: 'Trap', kind: 'Continuous Trap', desc: 'Activate this card by targeting 1 monster in your GY; Special Summon that target in Attack Position. When this card leaves the field, destroy that monster. When that monster is destroyed, destroy this card.' },
   // Not a real card: it has no number, and its picture comes with the app.
   token: { name: 'Fluff Token', token: true, level: 1, atk: 0, def: 0, kind: 'Plant', effect: true, desc: 'Special Summoned by the effect of "Dandylion".' },
 };
@@ -76,17 +83,17 @@ export const isSpell = (k) => !!CARDS[k].sort;
 
 // A monster: its key for face-up attack, or { k, pos } for one that starts turned or face-down.
 //   fresh: Summoned or Set this turn. moved: its position already changed this turn. hit: it attacked.
-//   boost: ATK from Equip Spells. rush: ATK until the end of the turn.
+//   boost: ATK from Equip Spells. rush: ATK until the end of the turn. half: Shrink halved its original ATK.
 const monster = (m) => ({ pos: 'atk', hit: false, fresh: false, moved: false, boost: 0, rush: 0, ...(typeof m === 'string' ? { k: m } : m) });
 const row = (cards = {}) => [0, 1, 2, 3, 4].map((z) => (cards[z] ? monster(cards[z]) : null));
 
 const backRow = (cards = {}) => [0, 1, 2, 3, 4].map((z) => (cards[z] ? { fresh: false, ...(typeof cards[z] === 'string' ? { k: cards[z] } : cards[z]) } : null));
-export const atkOf = (m) => CARDS[m.k].atk + m.boost + m.rush;
+export const atkOf = (m) => (m.half ? CARDS[m.k].atk / 2 : CARDS[m.k].atk) + m.boost + m.rush;
 
 // { mine: { 2: 'ox' }, foe: {}, hand: ['fang'], vex: 1700 } -> a board.
 // positions: monsters can be turned and flipped. spells: Spell & Trap Zones are in play. turns: how many turns there are, with Vex attacking after each.
-export const makeBoard = ({ you = 8000, vex = 8000, mine, foe, back, foeBack, hand = [], positions = false, spells = false, turns = 0, plays = [], phase = null, deck = [], first = false, chains = false, foeHand = 0, foeTurn = false, extra = null, swarm = false, foeDeck = null } = {}) =>
-  ({ you, vex, mine: row(mine), foe: row(foe), back: backRow(back), foeBack: backRow(foeBack), hand: [...hand], summoned: false, positions, spells, turns, turn: 1, plays, phase, deck: [...deck], drawn: false, first, ...(extra && { extra: [...extra] }), ...(swarm && { swarm }), ...(foeDeck && { foeDeck: [...foeDeck] }), ...(chains && { chains, foeHand, foeTurn }) });
+export const makeBoard = ({ you = 8000, vex = 8000, mine, foe, back, foeBack, hand = [], positions = false, spells = false, turns = 0, plays = [], phase = null, deck = [], first = false, chains = false, foeHand = 0, foeTurn = false, extra = null, swarm = false, foeDeck = null, tricks = false, foeGrave = null } = {}) =>
+  ({ you, vex, mine: row(mine), foe: row(foe), back: backRow(back), foeBack: backRow(foeBack), hand: [...hand], summoned: false, positions, spells, turns, turn: 1, plays, phase, deck: [...deck], drawn: false, first, ...(extra && { extra: [...extra] }), ...(swarm && { swarm }), ...(foeDeck && { foeDeck: [...foeDeck] }), ...(tricks && { tricks }), ...(foeGrave && { foeGrave: [...foeGrave] }), ...(chains && { chains, foeHand, foeTurn }) });
 
 export const zoneOf = (zones, k) => zones.findIndex((m) => m && m.k === k);
 const has = (zones) => zones.some(Boolean);
@@ -114,7 +121,7 @@ export function targetsFor(board, k) {
   if (k === 'nuzzler' || k === 'rush') return on('mine', (m) => m.pos !== 'set');
   if (k === 'typhoon') return on('foeBack', () => true);
   if (k === 'book') return on('foe', (m) => m.pos !== 'set');
-  if (k === 'taker') return on('foe', (m) => m.pos !== 'set' && !shielded(board, m.k));
+  if (k === 'taker' || k === 'shrink') return on('foe', (m) => m.pos !== 'set' && !shielded(board, m.k));
   if (k === 'smashing') {
     const up = on('foe', (m) => m.pos !== 'set');
     const high = Math.max(...up.map((t) => CARDS[board.foe[t.zone].k].def));
@@ -126,6 +133,26 @@ export function targetsFor(board, k) {
     return up.filter((t) => atkOf(board.foe[t.zone]) === low);
   }
   return null;
+}
+// His Set card that answers your attack in a lesson: Sakuretsu Armor, or Call of the Haunted on a direct attack.
+const answerTo = (board, move) => board.foeBack.findIndex((m) => m && !m.up && (m.k === 'armor' || (m.k === 'call' && move.to === null && board.foeGrave?.length)));
+// The cards you can use in the middle of this attack, before damage is worked out.
+export function tricksFor(board, move) {
+  if (!board.tricks || answerTo(board, move) >= 0) return [];
+  const his = move.to === null ? null : board.foe[move.to];
+  const fits = (k) => CARDS[k].trick && (k === 'rush' || (his && (k === 'shrink' ? !his.half && !shielded(board, his.k) : CARDS[board.mine[move.from].k].light)));
+  return [...board.hand, ...board.back.filter((m) => m && m.on === undefined && !m.fresh).map((m) => m.k)].filter(fits);
+}
+// The board once one of them was used in that attack.
+export function withTrick(board, move, k) {
+  const next = copy(board), at = next.hand.indexOf(k);
+  if (at >= 0) next.hand.splice(at, 1);
+  else next.back[zoneOf(next.back, k)] = null;
+  // What he hid was turned over as the fight began.
+  if (next.foe[move.to]?.pos === 'set') next.foe[move.to] = { ...next.foe[move.to], pos: 'def' };
+  if (k === 'shrink') next.foe[move.to] = { ...next.foe[move.to], half: true };
+  else next.mine[move.from] = { ...next.mine[move.from], rush: next.mine[move.from].rush + (k === 'rush' ? 700 : atkOf(next.foe[move.to])) };
+  return next;
 }
 const noTarget = (board, k) => targetsFor(board, k)?.length === 0;
 const cantUse = (board, k, target) => {
@@ -142,6 +169,8 @@ const cantUse = (board, k, target) => {
 //   { type: 'special', card, zones, zone }   from the Extra Deck, with the monsters in zones
 //   { type: 'effect', zone, target }   use a monster's effect; target: the monster it Tributes
 //   { type: 'turn', zone }  change position or flip      { type: 'end' }  end the turn
+//   { type: 'attack', from, to, tricks }   tricks: the cards used in the middle of it, in order
+//   { type: 'calloff' }  in a replay: don't attack after all
 //   { type: 'draw' }   { type: 'next' }  go to the next phase   { type: 'discard', card }  down to the hand limit
 const goingFirst = (board) => board.first && board.turn === 1;
 // The phase after this one, or null when the turn ends.
@@ -165,6 +194,8 @@ function wrongPhase(board, move) {
 export function refuse(board, move) {
   const phase = wrongPhase(board, move);
   if (phase || ['draw', 'next', 'discard'].includes(move.type)) return phase;
+  if (board.replay !== undefined && move.type !== 'calloff' && (move.type !== 'attack' || move.from !== board.replay)) return 'replay';
+  if (move.type === 'calloff') return board.replay === undefined ? 'gone' : null;
   if (move.type === 'end') return board.turns ? null : 'gone';
   if (move.type === 'summon') {
     if (!board.hand.includes(move.card)) return 'gone';
@@ -213,8 +244,11 @@ export function refuse(board, move) {
   if (me.hit) return 'hit';
   if (me.k === 'slicer' && me.used) return 'burned';
   if (CARDS[me.k].level >= 4 && board.foeBack.some((m) => m && m.up && m.k === 'gravity')) return 'bound';
-  if (move.to === null) return has(board.foe) ? 'guarded' : null;
-  return board.foe[move.to] ? null : 'gone';
+  if (move.to === null) return has(board.foe) ? 'guarded' : (move.tricks || []).every((k) => tricksFor(board, move).includes(k)) ? null : 'gone';
+  if (!board.foe[move.to]) return 'gone';
+  let now = board;
+  for (const k of move.tricks || []) { if (!tricksFor(now, move).includes(k)) return 'gone'; now = withTrick(now, move, k); }
+  return null;
 }
 
 const REASONS = {
@@ -239,6 +273,7 @@ const REASONS = {
   once: 'Once per turn, and you’ve used it.',
   burned: 'Volcanic Slicer used its effect, so it can’t attack this turn.',
   burnLate: 'Volcanic Slicer attacked, so it can’t use its effect this turn.',
+  replay: 'Choose your attack again first, or tap your monster to call it off.',
   noTarget: 'There’s nothing for that card to work on right now.',
   mustDraw: 'Draw your card first. Tap your Deck.',
   drawn: 'You draw once, in your Draw Phase.',
@@ -259,15 +294,16 @@ export function reasonFor(board, move, no) {
 
 // Who attacks whom, face-up. ATK against ATK: the lower one is destroyed and its owner takes the
 // difference; a tie destroys both. ATK against DEF: only the defender can be destroyed, nobody on its
-// side is hurt, and an attack that's too weak hurts the attacker's owner.
+// side is hurt (unless the attacker pierces), and an attack that's too weak hurts the attacker's owner.
 function battle(attacker, defender) {
   const atk = atkOf(attacker);
   if (!defender) return { damage: atk, hurts: 'defender', attackerLost: false, defenderLost: false };
   const up = defender.pos === 'atk';
+  const through = up || !!CARDS[attacker.k].pierce;
   const against = up ? atkOf(defender) : CARDS[defender.k].def;
   return {
-    damage: atk > against && !up ? 0 : Math.abs(atk - against),
-    hurts: atk > against ? (up ? 'defender' : null) : atk < against ? 'attacker' : null,
+    damage: atk > against && !through ? 0 : Math.abs(atk - against),
+    hurts: atk > against ? (through ? 'defender' : null) : atk < against ? 'attacker' : null,
     attackerLost: up && atk <= against,
     defenderLost: up ? atk >= against : atk > against,
   };
@@ -275,7 +311,7 @@ function battle(attacker, defender) {
 
 const NOTHING = { damage: 0, hurt: null, lost: false, beat: false };
 
-const copy = (board) => ({ ...board, mine: [...board.mine], foe: [...board.foe], back: [...board.back], foeBack: [...board.foeBack], hand: [...board.hand], deck: [...board.deck], ...(board.foeDeck && { foeDeck: [...board.foeDeck] }), ...(board.extra && { extra: [...board.extra] }) });
+const copy = (board) => ({ ...board, mine: [...board.mine], foe: [...board.foe], back: [...board.back], foeBack: [...board.foeBack], hand: [...board.hand], deck: [...board.deck], ...(board.foeDeck && { foeDeck: [...board.foeDeck] }), ...(board.foeGrave && { foeGrave: [...board.foeGrave] }), ...(board.extra && { extra: [...board.extra] }) });
 // Your monster leaves, and what it was equipped with goes too.
 export const lose = (board, zone) => {
   board.mine[zone] = null;
@@ -318,7 +354,8 @@ function cast(next, k, zone, target, which) {
     next.mine[at.zone] = { ...next.mine[at.zone], boost: next.mine[at.zone].boost + 700 };
     next.back[zone] = { k, fresh: false, on: at.zone };
   }
-  if (k === 'rush') next.mine[at.zone] = { ...next.mine[at.zone], rush: 700 };
+  if (k === 'rush') next.mine[at.zone] = { ...next.mine[at.zone], rush: next.mine[at.zone].rush + 700 };
+  if (k === 'shrink') next.foe[at.zone] = { ...next.foe[at.zone], half: true };
   if (['typhoon', 'fissure', 'taker', 'smashing'].includes(k)) next[at.side][at.zone] = null;
   return { ...NOTHING, beat: ['fissure', 'taker', 'smashing'].includes(k) };
 }
@@ -385,16 +422,30 @@ export function play(board, move) {
     next.mine[move.zone] = { ...m, pos: m.pos === 'atk' ? 'def' : 'atk', moved: true };
     return { board: next, ...NOTHING };
   }
-  const mine = next.mine[move.from];
+  delete next.replay;
+  if (move.type === 'calloff') {
+    next.mine[board.replay] = { ...next.mine[board.replay], hit: true };
+    return { board: next, ...NOTHING };
+  }
   // In a lesson his Trap always springs. In a duel, duel.js has already settled any answer (settled).
-  const trap = move.settled ? -1 : next.foeBack.findIndex((m) => m && m.k === 'armor');
+  const trap = move.settled ? -1 : answerTo(next, move);
+  if (trap >= 0 && next.foeBack[trap].k === 'call') {
+    // A monster arrives in the middle of a direct attack, so there's a replay: choose again.
+    next.foeBack[trap] = { ...next.foeBack[trap], up: true };
+    next.foe[2] = monster({ k: next.foeGrave.shift(), called: trap });
+    next.replay = move.from;
+    return { board: next, ...NOTHING, trapped: trap, replay: true };
+  }
   if (trap >= 0) {
     next.foeBack[trap] = null;
     lose(next, move.from);
     return { board: next, ...NOTHING, lost: true, trapped: trap };
   }
+  for (const k of move.tricks || []) Object.assign(next, withTrick(next, move, k));
+  const mine = next.mine[move.from];
   next.mine[move.from] = { ...mine, hit: true };
   const r = battle(mine, move.to === null ? null : next.foe[move.to]);
+  if (r.defenderLost && next.foe[move.to].called !== undefined) next.foeBack[next.foe[move.to].called] = null;
   if (r.attackerLost) lose(next, move.from);
   if (r.defenderLost) next.foe[move.to] = null;
   else if (move.to !== null && next.foe[move.to].pos === 'set') next.foe[move.to] = { ...next.foe[move.to], pos: 'def' };
@@ -518,11 +569,19 @@ function endTurn(board, answers) {
   delete next.foeStep;
   if (next.phase) { next.phase = 'draw'; next.drawn = false; }
   if (next.swarm) next.foe = next.foe.map((m) => m && { ...m, hit: false });
+  if (next.tricks) next.foe = next.foe.map((m) => m && { ...m, half: false });
   next.mine = next.mine.map((m) => m && { ...m, hit: false, fresh: false, moved: false, rush: 0, ...(m.used && { used: false }) });
   next.back = next.back.map((m) => m && { ...m, fresh: false });
   next.summoned = false;
   next.turn += 1;
   return { board: next, ...result };
+}
+
+// An attack with every set of cards you could use in it, in every order.
+function withTricks(board, move) {
+  if (!board.tricks) return [move];
+  const used = move.tricks || [];
+  return [move, ...tricksFor(board, move).flatMap((k) => withTricks(withTrick(board, move, k), { ...move, tricks: [...used, k] }))];
 }
 
 // Every legal move, for "nothing left to do" and for the tests that try them all.
@@ -543,10 +602,10 @@ export function movesOn(board) {
     moves.push({ type: 'turn', zone: from });
     if (CARDS[m.k].use === 'once') moves.push({ type: 'effect', zone: from });
     if (CARDS[m.k].use === 'tribute') board.mine.forEach((t, zone) => t && moves.push({ type: 'effect', zone: from, target: { side: 'mine', zone } }));
-    if (!has(board.foe)) moves.push({ type: 'attack', from, to: null });
-    board.foe.forEach((f, to) => f && moves.push({ type: 'attack', from, to }));
+    if (!has(board.foe)) moves.push(...withTricks(board, { type: 'attack', from, to: null }));
+    board.foe.forEach((f, to) => f && moves.push(...withTricks(board, { type: 'attack', from, to })));
   });
-  moves.push({ type: 'draw' }, { type: 'next' }, { type: 'end' });
+  moves.push({ type: 'draw' }, { type: 'next' }, { type: 'end' }, { type: 'calloff' });
   const legal = moves.filter((move) => !(move.type === 'summon' && move.zone < 0) && !refuse(board, move));
   if (!board.chains) return legal;
   return legal.flatMap((move) => (['cast', 'activate', 'attack'].includes(move.type) ? allReplies(board, move).map((replies) => ({ ...move, replies })) : [move]));
@@ -592,7 +651,7 @@ function judgeMove(step, board, move) {
     const after = play(board, move);
     if (!after.board.vex) return { ok: true, ...after };
     // Once an attack can't win any more, playing out the rest of the hand would only be confusing.
-    const spent = (['attack', 'next', 'effect'].includes(move.type) || after.trapped !== undefined) && board.spells && !board.turns && !canWin(after.board);
+    const spent = (['attack', 'calloff', 'next', 'effect'].includes(move.type) || after.trapped !== undefined) && board.spells && !board.turns && !canWin(after.board);
     if (isLost(after.board) || spent) return { ok: false, stuck: true, ...after };
     return { ok: null, ...after };
   }
@@ -615,6 +674,7 @@ function judgeMove(step, board, move) {
     return { ok: true, ...play(board, move) };
   }
   if (act === 'special' && move.type === 'special' && made(step, board, move)) return { ok: true, ...play(board, move) };
+  if (act === 'attack' && move.type === 'attack' && board.mine[move.from].k === step.card && String([...(move.tricks || [])].sort()) !== String([...(step.use || [])].sort())) return { ok: false, say: step.wrongUse };
   if (act === 'attack' && move.type === 'attack' && board.mine[move.from].k === step.card) return { ok: true, ...play(board, move) };
   if (act === 'effect' && move.type === 'effect' && board.mine[move.zone].k === step.card) {
     if (step.target && board.mine[move.target.zone].k !== step.target) return { ok: false, say: step.wrongTarget };

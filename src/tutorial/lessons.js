@@ -3,6 +3,7 @@
 //   { say, who, mood }                                      a line; a tap goes on
 //   { act: 'read' | 'pick', card, say }                     hold a card to read it / tap the right one
 //   { act: 'summon' | 'attack', card, say, wrong, guide }   one move. guide: finger, arrow and glow
+//     use: on an attack, the cards to use in the middle of it; wrongUse is said for others
 //   { act: 'turn', card, say, wrong, guide }                double-tap: change position, or flip
 //   { act: 'effect', card, target, say, wrong, wrongTarget }  use a monster's effect; target: the monster to Tribute
 //   { act: 'end', say, wrong, guide, answer }               end the turn; Vex attacks or Summons. answer: the
@@ -715,6 +716,97 @@ const finePrint = {
   ],
 };
 
+// Unit 8: Battle.
+const fightBoard = (more) => makeBoard({ spells: true, tricks: true, ...more });
+
+const through = {
+  id: 'straight-through', title: 'Straight Through', icon: 'chevrons-right', about: 'Piercing damage',
+  steps: [
+    vex('smug', 'Two monsters in Defense. Hit them all day, I lose nothing.', { board: fightBoard({ vex: 600, mine: { 1: 'gemini', 3: 'swordbeast' }, foe: { 1: { k: 'fang', pos: 'def' }, 3: { k: 'elf', pos: 'def' } } }) }),
+    juno('calm', 'Usually true. But Mad Sword Beast inflicts piercing damage: what’s left over goes through to his Life Points.', { lit: 'mine' }),
+    juno('hint', 'He has 600 left. Tap his monsters to read their DEF, and win this turn.', { act: 'solve', hint: 'Mad Sword Beast has 1400 ATK. Which of his monsters has 600 DEF less than that?', lose: ['juno', 'hint', 'Only Mad Sword Beast pierces, and it needs the weaker defender. Leave Silver Fang for it.'] }),
+    vex('shock', 'That was a WALL. Walls are supposed to work!'),
+    juno('joy', '1400 against 800. The other 600 went straight through.'),
+    juno('calm', 'Mad Sword Beast attacks a monster with 2000 DEF. What happens?', { ask: { shows: 'swordbeast', options: ['He takes 600', 'You take 600', 'Nobody takes damage'], answer: 1, why: 'Right. Piercing only helps when your ATK is higher.' } }),
+    vex('smug', 'Defense Position is safe. Always. Everybody knows that.', { ask: { options: ['He’s right', 'He’s wrong: piercing damage gets through'], answer: 1, why: 'Everybody was WRONG.' } }),
+    juno('joy', 'Before you hide behind a monster, read what’s attacking it.'),
+  ],
+};
+
+const early = fightBoard({ vex: 100, mine: { 2: 'gemini' }, foe: { 2: 'skull' }, foeBack: { 2: { k: 'armor', seen: true } }, hand: ['rush'] });
+const notYet = {
+  id: 'not-yet', title: 'Not Yet', icon: 'pause-circle', about: 'Saving your cards for the fight',
+  steps: [
+    vex('smug', '1900 against 2500. Go on, use your little Spell. Use it NOW.', { board: early }),
+    juno('hint', 'Do it his way once. Activate Rush Recklessly on Gemini Elf.', { act: 'cast', card: 'rush', guide: true, wrong: 'Rush Recklessly first. Drag it to your Spell & Trap Zones.', wrongHow: 'Set, it does nothing yet. Choose Activate.' }),
+    juno('hint', '2600 now. Attack Summoned Skull.', { act: 'attack', card: 'gemini', guide: true, wrong: 'Drag Gemini Elf onto Summoned Skull.' }),
+    vex('smug', 'Sakuretsu Armor! That’s your monster AND your Spell. Thank you.'),
+    juno('hint', 'Same board. This time, attack first and keep the Spell.', { board: early, act: 'attack', card: 'gemini', guide: true, wrong: 'Leave Rush Recklessly in your hand. Drag Gemini Elf onto Summoned Skull.' }),
+    juno('calm', 'You still lost Gemini Elf. But Rush Recklessly is still in your hand.', { lit: 'hand' }),
+    juno('calm', 'After you attack, you can use Quick-Play Spells in the middle of the fight. Shrink is one too: it halves a monster’s original ATK.'),
+    juno('hint', 'Attack Blue-Eyes with Gemini Elf. When you’re asked, use both cards.', { board: fightBoard({ vex: 1100, mine: { 2: 'gemini' }, foe: { 2: 'dragon' }, hand: ['rush', 'shrink'] }), act: 'attack', card: 'gemini', use: ['rush', 'shrink'], guide: true, wrong: 'Keep them in your hand for now. Drag Gemini Elf onto Blue-Eyes.', wrongUse: 'You need both: Rush Recklessly AND Shrink.' }),
+    vex('shock', 'You attacked a dragon with THAT and I laughed. I’d like the laugh back.'),
+    juno('joy', '2600 against 1500. He couldn’t see it coming, because you hadn’t done it yet.'),
+    juno('calm', 'It’s your turn, and he has a Set card. When do you use Rush Recklessly?', { ask: { shows: 'rush', options: ['Before attacking, to look strong', 'After attacking, once you know it’s needed'], answer: 1, why: 'Right. If the attack is stopped, you still have the card.' } }),
+  ],
+};
+
+const STEP_ANSWERS = ['Yes', 'No'];
+const damageStep = {
+  id: 'the-damage-step', title: 'The Damage Step', icon: 'activity', about: 'Cards you can use mid-fight',
+  steps: [
+    vex('smug', 'You have a doll. I have a dragon. Do you need a minute?', { board: fightBoard({ vex: 1600, mine: { 2: 'doll' }, foe: { 2: 'dragon' }, hand: ['honest'] }) }),
+    juno('calm', 'When two monsters collide, the Damage Step begins. Most cards are locked out. Cards that change ATK or DEF still work, until damage is worked out.'),
+    juno('calm', 'Honest is made for it. Send it from your hand, and your LIGHT monster gains the ATK of the monster it’s fighting. Rogue Doll is LIGHT.', { lit: 'hand' }),
+    juno('hint', 'Attack Blue-Eyes with Rogue Doll, and use Honest.', { act: 'attack', card: 'doll', use: ['honest'], guide: true, wrong: 'Keep Honest in your hand. Drag Rogue Doll onto Blue-Eyes.', wrongUse: 'Use Honest! 1600 can’t beat 3000 without it.' }),
+    vex('shock', 'From your HAND? There was nothing on the field to be afraid of!'),
+    juno('joy', '1600 plus 3000, against 3000. That’s why people fear one card in a hand.'),
+    juno('calm', 'It’s the Damage Step. Can you use Mystical Space Typhoon?', { ask: { shows: 'typhoon', options: STEP_ANSWERS, answer: 1, why: 'Right. It doesn’t change ATK or DEF.' } }),
+    juno('calm', 'It’s the Damage Step. Can you use Shrink?', { ask: { shows: 'shrink', options: STEP_ANSWERS, answer: 0, why: 'Right. It changes ATK.' } }),
+    juno('calm', 'It’s the Damage Step. Can you use Sakuretsu Armor?', { ask: { shows: 'armor', options: STEP_ANSWERS, answer: 1, why: 'Right. Its moment was when the attack was declared.' } }),
+    vex('smug', 'Honest would have saved your Gemini Elf too.', { ask: { shows: 'honest', options: ['He’s right', 'He’s wrong: Gemini Elf isn’t LIGHT'], answer: 1, why: 'She GLOWS a little. In the right light.' } }),
+    juno('calm', 'Honest adds the ATK the other monster has right then. You hold Honest and Shrink. Which one goes first?', { ask: { shows: 'honest', options: ['Shrink, then Honest', 'Honest, then Shrink', 'It makes no difference'], answer: 1, why: 'Right. Take his full ATK first, then halve him.' } }),
+  ],
+};
+
+const replay = {
+  id: 'new-challenger', title: 'New Challenger', icon: 'user-plus', about: 'When a monster appears mid-attack',
+  steps: [
+    vex('smug', 'Empty field, 650 Life Points. Go on. Attack me.', { board: fightBoard({ vex: 650, mine: { 2: 'gemini' }, foeBack: { 2: 'call' }, foeGrave: ['skull'], hand: ['shrink'] }) }),
+    juno('hint', '1900 would finish it. Attack him directly.', { act: 'attack', card: 'gemini', guide: true, wrong: 'Keep Shrink for now. Drag Gemini Elf up to his side.' }),
+    vex('smug', 'Call of the Haunted! Welcome back, Summoned Skull.'),
+    juno('calm', 'A monster appeared in the middle of your attack, so you choose again. That’s a replay: attack the new monster, or call it off.', { lit: 'foe' }),
+    juno('hint', 'Choose, and win this turn. Drag Gemini Elf again, or tap it.', { act: 'solve', hint: 'Half of 2500 is 1250. How much more is 1900?', lose: ['juno', 'hint', 'That was Gemini Elf’s attack for the turn. Attack Summoned Skull, and use Shrink in the fight.'] }),
+    vex('shock', 'I brought back my best monster and you made it SMALLER.'),
+    juno('calm', 'You call off an attack in a replay. Can that monster attack again this turn?', { ask: { options: ['Yes, it never hit anything', 'No, that was its attack'], answer: 1, why: 'Right. It declared an attack, and that counts.' } }),
+    vex('smug', 'I got a new monster, so your attack just disappears.', { ask: { options: ['He’s right', 'He’s wrong: you get to choose again'], answer: 1, why: 'It should disappear. That would be FAIRER. To me.' } }),
+    juno('joy', 'An empty field with a Set card isn’t empty. Keep something in your hand.'),
+  ],
+};
+
+const whoHits = {
+  id: 'who-hits-what', title: 'Who Hits What?', icon: 'shuffle', about: 'Finding the winning attack',
+  steps: [
+    vex('smug', 'Three against three. You’ll just swing at everything, won’t you?', { board: fightBoard({ vex: 1400, mine: { 1: 'skull', 2: 'gemini', 3: 'swordbeast' }, foe: { 1: 'ox', 2: { k: 'soldier', pos: 'def' }, 3: { k: 'fang', pos: 'def' } } }) }),
+    juno('calm', 'Don’t ask “what can I destroy?” Ask “which fights add up to his Life Points?”'),
+    juno('hint', 'He has 1400. Work out each fight first, then win this turn.', { act: 'solve', hint: 'Only two fights hurt him: the one in Attack Position, and the one you can pierce. Who should take each?', lose: ['juno', 'hint', 'Destroying Giant Soldier of Stone does no damage. Save your strongest monster for the fight where the difference counts.'] }),
+    vex('shock', 'You ignored my biggest wall. That’s just rude.'),
+    juno('joy', '800 from Battle Ox, 600 through Silver Fang. The wall never mattered.'),
+    juno('calm', 'He has 500 Life Points, and Battle Ox (1700) in Attack Position. Which of yours wins right now?', { ask: { shows: 'ox', options: ['Gemini Elf, 1900 ATK', 'Summoned Skull, 2500 ATK', 'Either one'], answer: 1, why: 'Right. 800 is enough, and 200 isn’t.' } }),
+  ],
+};
+
+const blowBoard = fightBoard({ vex: 3700, mine: { 1: 'doll', 3: 'gemini' }, foe: { 1: 'dragon', 2: 'skull', 3: { k: 'fang', pos: 'def' } }, hand: ['shrink', 'honest', 'ox', 'swordbeast'] });
+const blow = {
+  id: 'blow-for-blow', title: 'Blow for Blow', icon: 'award', about: 'Final challenge: one turn, no hints', final: true,
+  steps: [
+    vex('smug', 'Blue-Eyes. Summoned Skull. A wall. I’ve stopped underestimating you. This is my real field.', { board: blowBoard }),
+    juno('calm', 'He has 3700 Life Points. Win this turn. Hold any card to read it.', { act: 'solve', board: blowBoard, lose: ['vex', 'smug', 'So close. I counted. Did you? Right cards, maybe. Right ORDER?'] }),
+    vex('shock', '3100. From a DOLL.'),
+    vex('respect', 'That was my real field, {name}. ...Same time tomorrow?'),
+  ],
+};
+
 export const UNITS = [
   { id: 'first-blood-unit', title: 'First Blood', about: 'Bring your rival to zero', lessons: [zero, read, summon, clash, path, final] },
   { id: 'hold-the-line', title: 'Hold the Line', about: 'Defense, Setting and Tributes', lessons: [shields, faceDown, surprise, price, choose, wall] },
@@ -722,7 +814,8 @@ export const UNITS = [
   { id: 'the-turn', title: 'The Turn', about: 'Play a whole turn', lessons: [stops, after, first, fuel, plan, firstDuel] },
   { id: 'chains', title: 'Chains', about: 'Answer cards with cards', lessons: [back, lifo, negate, speeds, bait, chainReaction] },
   { id: 'the-extra-deck', title: 'The Extra Deck', about: 'Xyz, Synchro and Fusion', lessons: [otherDeck, underneath, doTheMath, together, around, fullPower] },
-  { id: 'card-text', title: 'Card Text', about: 'Read any card', lessons: [semicolon, target, leave, once, whenIf, finePrint], next: 'Battle' },
+  { id: 'card-text', title: 'Card Text', about: 'Read any card', lessons: [semicolon, target, leave, once, whenIf, finePrint] },
+  { id: 'battle', title: 'Battle', about: 'Win every fight', lessons: [through, notYet, damageStep, replay, whoHits, blow], next: 'Strategy' },
 ];
 
 export const LESSONS = UNITS.flatMap((unit) => unit.lessons);
