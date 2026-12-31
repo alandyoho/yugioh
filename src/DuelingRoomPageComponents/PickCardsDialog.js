@@ -12,11 +12,11 @@ const CARD_BACK = require("../../assets/default_card.png")
 // the field), or the cards to discard down to the hand size limit.
 //   sections: [{ title, items: [{ key, card }] }]   chosen: [key]   onToggle(key)
 //   status: a line under the rows, e.g. "Levels chosen: 6 of 8 or more"; ready colours it.
-//   confirmTitle / onConfirm, onCancel (cancelTitle), and an optional otherAction { title, onPress }.
+//   confirmTitle / onConfirm (confirmDisabled greys it out), onCancel (cancelTitle), and an optional otherAction { title, onPress }.
 export default class PickCardsDialog extends Component {
     state = { preview: null }
     render() {
-        const { title, subtitle, sections = [], chosen = [], onToggle, status, ready, confirmTitle, onConfirm, onCancel, cancelTitle = "Cancel", otherAction } = this.props
+        const { title, subtitle, sections = [], chosen = [], onToggle, status, ready, confirmTitle, confirmDisabled = false, emptyText = "There are no cards to choose.", onConfirm, onCancel, cancelTitle = "Cancel", otherAction } = this.props
         return (
             <Modal visible transparent animationType="fade" onRequestClose={onCancel}>
                 <View style={styles.dim}>
@@ -45,12 +45,12 @@ export default class PickCardsDialog extends Component {
                                     </View>
                                 </React.Fragment>
                             ))}
-                            {!sections.some(s => s.items.length) && <Text style={styles.empty}>There are no cards to choose.</Text>}
+                            {!sections.some(s => s.items.length) && <Text style={styles.empty}>{emptyText}</Text>}
                         </ScrollView>
                         {!!status && <Text style={[styles.status, ready && styles.statusReady]}>{status}</Text>}
                         <View style={styles.buttons}>
                             <DuelButton variant="text" title={cancelTitle} onPress={onCancel} style={{ flex: 1 }} />
-                            <DuelButton title={confirmTitle} onPress={onConfirm} style={{ flex: 1.4 }} />
+                            <DuelButton title={confirmTitle} disabled={confirmDisabled} onPress={onConfirm} style={{ flex: 1.4 }} />
                         </View>
                         {!!otherAction && <DuelButton variant="text" size="small" title={otherAction.title} onPress={otherAction.onPress} style={{ alignSelf: "center", marginTop: 4 }} />}
                     </DuelWindow>

@@ -54,6 +54,7 @@ import { resetCodeEmail } from './mailer.js';
 import { duelInviteNotification, deckGiftNotification, turnNotification, responseNotification, resumeNotification } from './push.js';
 import { createPresence, PING_MS } from './presence.js';
 import { badgesOf } from '../shared/badges.js';
+import { arrangeDeck } from '../shared/side-deck.js';
 import { xpOf } from '../shared/xp.js';
 import { createRanks } from './ranks.js';
 import { withLessons } from '../shared/tutorial-units.js';
@@ -227,7 +228,9 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
   // Finished duels are written down (finishedDuels.js). A problem there never stops a move.
   const deckAs = (host, room) => (username) => {
     const dealt = username && db.getDocument(DECKS, deckId(host, username));
-    const saved = dealt && dealt.deck ? db.getDocument('decks', `${username}-${dealt.deck}`) : null;
+    const original = dealt && dealt.deck ? db.getDocument('decks', `${username}-${dealt.deck}`) : null;
+    // As it was played: swapped with the Side Deck, in a Match's later duels.
+    const saved = (original && dealt.played && arrangeDeck(original, dealt.played)) || original;
     if (!dealt || dealt.startedAt !== (room.duel.startedAt ?? null)) return null;
     const cards = (list) => (Array.isArray(list) ? list : []).map((c) => ({ id: c.id, name: c.name, n: Math.max(1, Math.min(3, Number(c.quantity) || 1)) }));
     return { name: dealt.deck || null, mainDeck: cards(saved && saved.mainDeck), extraDeck: cards(saved && saved.extraDeck), types: monsterTypes(saved && saved.mainDeck) };
@@ -910,7 +913,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       if (!profile || profile.email !== me.email) throw new HttpError(403, "That isn't your account", 'permission-denied');
       if (typeof host !== 'string' || !host || host.includes('/')) throw new HttpError(400, 'host is required');
       const write = writes.read(request, username);
-      const looking = ['get', 'peek'].includes(request.op);
+      const looking = ['get', 'peek', 'side'].includes(request.op);
       let result;
       try {
         result = db.transaction(() => {

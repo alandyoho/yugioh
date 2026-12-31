@@ -63,6 +63,8 @@ class ExaminePopupContent extends Component {
     render() {
         const card = this.props.selectedCard
         if (!card) return null
+        // elsewhere: copies in the deck's other parts. moves: [{ title, onPress }], to another part.
+        const { elsewhere = 0, moves = [], where = "in this deck" } = this.props
         const maxQuant = limitOf(card)
         const status = statusOf(card)
         const saving = this.state.savingQuantity
@@ -78,10 +80,10 @@ class ExaminePopupContent extends Component {
                         <View style={[styles.badge, { backgroundColor: maxQuant === 0 ? colors.danger : colors.warning }]}>
                             <Text style={styles.badgeText}>{maxQuant === 0 ? "Forbidden: remove it to use this deck" : `${status}: at most ${maxQuant}`}</Text>
                         </View> :
-                        <Text style={styles.hint}>Copies in this deck</Text>}
+                        <Text style={styles.hint}>{`Copies ${where}`}</Text>}
                     <View style={styles.segments}>
                         {[1, 2, 3].map((item, index) => {
-                            const allowed = item <= maxQuant
+                            const allowed = item <= maxQuant - elsewhere
                             const selected = item == card.quantity
                             return (
                                 <TouchableOpacity
@@ -96,6 +98,11 @@ class ExaminePopupContent extends Component {
                             )
                         })}
                     </View>
+                    {moves.map(({ title, onPress }) => (
+                        <TouchableOpacity key={title} disabled={saving !== null} onPress={onPress} style={styles.move} accessibilityRole="button">
+                            <Text style={styles.moveText}>{title}</Text>
+                        </TouchableOpacity>
+                    ))}
                 </View>
             </View>
         )
@@ -164,6 +171,8 @@ const styles = StyleSheet.create({
         alignItems: "center",
         justifyContent: "center",
     },
+    move: { width: "80%", height: 44, marginTop: 12, borderRadius: radius.control, borderWidth: 1, borderColor: ACCENT, alignItems: "center", justifyContent: "center" },
+    moveText: { fontSize: 15, fontWeight: "700", color: ACCENT },
     segmentDivider: {
         borderLeftWidth: StyleSheet.hairlineWidth,
         borderLeftColor: colors.border,

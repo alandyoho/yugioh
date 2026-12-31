@@ -1,6 +1,6 @@
 import { limitOf } from '../server/shared/banlist'
 import { firestore, auth, storage, FieldValue, serverNow, pushDuelInvite, openDuelRoom, joinableRooms } from "./client"
-import { isExtraDeckCard } from "../src/utils/extraDeck"
+import { cardCount, isExtraDeckCard, moveCopy, SIDE_MAX } from "../server/shared/side-deck"
 
 
 const updateLifePointsField = (val) => {
@@ -78,44 +78,31 @@ const reorderDeckCards = async ({ username, deck, list, ids }) => {
     await firestore.collection("decks").doc(`${username}-${deck}`).update({ [list]: updated })
 }
 
-const deleteCard = async (obj) => {
-    const { mainDeck, extraDeck } = await retrieveCardsFromDeck(obj)
+// The part of a deck a card is in, or goes to: obj.list when it's given ("sideDeck"), otherwise the
+// Extra Deck or the Main Deck, by its kind.
+const pileOf = (obj) => obj.list || (isExtraDeckCard(obj.card) ? "extraDeck" : "mainDeck")
 
-    if (isExtraDeckCard(obj.card)) {
-        const filteredCard = extraDeck.filter(card => card.id != obj.card.id)
-        await firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).set({
-            "extraDeck": filteredCard
-        }, { merge: true })
-    } else {
-        const filteredCard = mainDeck.filter(card => card.id != obj.card.id)
-        await firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).set({
-            "mainDeck": filteredCard
-        }, { merge: true })
-    }
+const deleteCard = async (obj) => {
+    const pile = pileOf(obj)
+    const { [pile]: cards = [] } = await retrieveCardsFromDeck(obj)
+    await firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).set({ [pile]: cards.filter(card => card.id != obj.card.id) }, { merge: true })
 }
+// Sets a card's number of copies to obj.val; 0 removes it.
 const removeCardsFromDeck = async (obj) => {
-    //check quantity property.
-    const { mainDeck, extraDeck } = await retrieveCardsFromDeck(obj)
-    if (isExtraDeckCard(obj.card)) {
-        const filt = extraDeck.filter(card => card.id == obj.card.id)
-        if (filt.length && obj.val == 0) {
-            await deleteCard(obj)
-        } else {
-            await setCopies(obj, "extraDeck", extraDeck, filt[0], obj.val)
-        }
-    } else {
-        // //
-        const filt = mainDeck.filter(card => card.id == obj.card.id)
-        if (filt.length && obj.val == 0) {
-            await deleteCard(obj)
-        } else {
-            await setCopies(obj, "mainDeck", mainDeck, filt[0], obj.val)
-        }
-    }
-    //if quantity property === 1
-    //delete card from deck
-    //else
-    //decrement quantity property by 1
+    const pile = pileOf(obj)
+    const { [pile]: cards = [] } = await retrieveCardsFromDeck(obj)
+    const card = cards.find(c => c.id == obj.card.id)
+    if (!card) return
+    if (obj.val == 0) await deleteCard(obj)
+    else await setCopies(obj, pile, cards, card, obj.val)
+}
+// Moves one copy of a card between a deck's Main or Extra Deck and its Side Deck. Answers false when
+// the Side Deck is full.
+const moveCardCopy = async ({ username, deck, card, from, to }) => {
+    const moved = moveCopy(await retrieveCardsFromDeck({ username, deck }), card.id, from, to)
+    if (!moved) return false
+    await firestore.collection("decks").doc(`${username}-${deck}`).update(moved)
+    return true
 }
 
 const alterBoard = async (obj) => {
@@ -167,13 +154,16 @@ const uploadImageAsync = async (imageUrl, id) => {
 }
 // Adds a card to a deck, or sets its quantity (obj.val). Returns a reason instead when the 2014
 // Forbidden & Limited list doesn't allow it: "forbidden", or "max quantity reached" when the deck
-// already has as many copies as that card may have (counted by name, across both decks).
+// already has as many copies as that card may have (counted by name, across all
+// of it), or "side full". obj.list "sideDeck" puts it in the Side Deck.
 const addCardsToDeck = async (obj) => {
+    const pile = pileOf(obj)
     if (limitOf(obj.card) === 0) return "forbidden"
     if (obj.val === undefined) {
-        const { mainDeck = [], extraDeck = [] } = (await retrieveCardsFromDeck(obj)) || {}
-        const copies = [...mainDeck, ...extraDeck].filter(card => card.name === obj.card.name).reduce((n, card) => n + (Number(card.quantity) || 1), 0)
+        const { mainDeck = [], extraDeck = [], sideDeck = [] } = (await retrieveCardsFromDeck(obj)) || {}
+        const copies = [...mainDeck, ...extraDeck, ...sideDeck].filter(card => card.name === obj.card.name).reduce((n, card) => n + (Number(card.quantity) || 1), 0)
         if (copies >= limitOf(obj.card)) return "max quantity reached"
+        if (pile === "sideDeck" && cardCount(sideDeck) >= SIDE_MAX) return "side full"
     }
     console.log("beans, toast", obj)
     const cardRef = firestore.collection('cards').doc(obj.card.id)
@@ -200,67 +190,20 @@ const addCardsToDeck = async (obj) => {
         }
     });
 
-
-
-
-
-
-
-    if (isExtraDeckCard(obj.card)) {
-        const { extraDeck } = await retrieveCardsFromDeck(obj)
-        const filt = extraDeck.filter(card => card.id == obj.card.id)
-        //check if card exists in "deck" model
-        //if exists, increase quantity property by one 
-
+    const { [pile]: cards = [] } = await retrieveCardsFromDeck(obj)
+    const saved = cards.find(card => card.id == obj.card.id)
+    if (saved) {
+        // Adding from search passes no val: that means one more copy. (It used to save
+        // the quantity as undefined, which showed as "x" and made the totals "NaN".)
         // The April 2014 list's limit (server/shared/banlist.js), not today's (banlist_info).
-        const maxQuant = limitOf(obj.card)
-        if (filt.length) {
-            // Adding from search passes no val: that means one more copy. (It used to save
-            // the quantity as undefined, which showed as "x" and made the totals "NaN".)
-            const current = Number(filt[0].quantity) || 1
-            const next = obj.val ?? current + 1
-            if (obj.val === undefined && current >= maxQuant) return "max quantity reached"
-            // const quant = filt[0].quantity
-            await setCopies(obj, "extraDeck", extraDeck, filt[0], Math.min(next, maxQuant))
-        } else {
-            obj.card.set = false
-            obj.card.quantity = 1
-            obj.card.card_images[0].image_url_small = cardImgUrlSmall
-            obj.card.card_images[0].image_url = cardImgUrl
-            console.log("new card", obj.card)
-            await firestore.collection("users").doc(obj.username).set({ hasUpdates: true }, { merge: true })
-            return firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).update({
-                "extraDeck": FieldValue.arrayUnion(obj.card)
-            })
-        }
-
+        const next = obj.val ?? (Number(saved.quantity) || 1) + 1
+        await setCopies(obj, pile, cards, saved, Math.min(next, limitOf(obj.card)))
     } else {
-        const { mainDeck } = await retrieveCardsFromDeck(obj)
-        const filt = mainDeck.filter(card => card.id == obj.card.id)
-
-        // The April 2014 list's limit (server/shared/banlist.js), not today's (banlist_info).
-        const maxQuant = limitOf(obj.card)
-        //check if card exists in "deck" model
-        //if exists, increase quantity property by one 
-        if (filt.length) {
-            // Adding from search passes no val: that means one more copy. (It used to save
-            // the quantity as undefined, which showed as "x" and made the totals "NaN".)
-            const current = Number(filt[0].quantity) || 1
-            const next = obj.val ?? current + 1
-            if (obj.val === undefined && current >= maxQuant) return "max quantity reached"
-            // const quant = filt[0].quantity
-            await setCopies(obj, "mainDeck", mainDeck, filt[0], Math.min(next, maxQuant))
-        } else {
-            obj.card.set = false
-            obj.card.quantity = 1
-            obj.card.card_images[0].image_url_small = cardImgUrlSmall
-            obj.card.card_images[0].image_url = cardImgUrl
-            console.log("card!!!", obj.card)
-            await firestore.collection("users").doc(obj.username).set({ hasUpdates: true }, { merge: true })
-            return firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).update({
-                "mainDeck": FieldValue.arrayUnion(obj.card)
-            })
-        }
+        // A copy: the same card may be in another part of the deck, with its own quantity.
+        const [picture, ...others] = obj.card.card_images
+        const card = { ...obj.card, set: false, quantity: 1, card_images: [{ ...picture, image_url_small: cardImgUrlSmall, image_url: cardImgUrl }, ...others] }
+        await firestore.collection("users").doc(obj.username).set({ hasUpdates: true }, { merge: true })
+        await firestore.collection("decks").doc(`${obj.username}-${obj.deck}`).update({ [pile]: [...cards, card] })
     }
 }
 
@@ -419,4 +362,4 @@ const highlightCard = ({ location, hostUsername }) => {
 }
 
 
-export { ROOM_HEARTBEAT_MS, setDeckToken, keepRoomAlive, updateUser, updateUserInfo, updateMainDeckInfo, retrieveDeckInfo, retrieveCardsFromDeck, addCardsToDeck, deleteDeck, deleteCard, removeCardsFromDeck, reorderDeckCards, hostDuel, returnAvailableDuels, setOpenRoom, joinDuel, sendDuelInvite, openDuelInvites, declineDuelInvite, listenForBoardUpdates, leaveDuel, alterBoard, doubleAlterBoard, requestAccessToGraveyard, approveAccessToGraveyard, dismissRequestAccessToGraveyard, updateLifePointsField, alterLinkZone, addFriend, retrieveFriendInfo, deleteFriendRequest, sendFriendRequest, updateLifePoints, highlightCard, requestAccessToHand, dismissRequestAccessToHand, approveAccessToHand }
+export { ROOM_HEARTBEAT_MS, setDeckToken, keepRoomAlive, updateUser, updateUserInfo, updateMainDeckInfo, retrieveDeckInfo, retrieveCardsFromDeck, addCardsToDeck, deleteDeck, deleteCard, removeCardsFromDeck, moveCardCopy, reorderDeckCards, hostDuel, returnAvailableDuels, setOpenRoom, joinDuel, sendDuelInvite, openDuelInvites, declineDuelInvite, listenForBoardUpdates, leaveDuel, alterBoard, doubleAlterBoard, requestAccessToGraveyard, approveAccessToGraveyard, dismissRequestAccessToGraveyard, updateLifePointsField, alterLinkZone, addFriend, retrieveFriendInfo, deleteFriendRequest, sendFriendRequest, updateLifePoints, highlightCard, requestAccessToHand, dismissRequestAccessToHand, approveAccessToHand }

@@ -1,7 +1,8 @@
 import React from "react"
 import { Text, View } from "react-native"
 import Alert from "./components/duelAlert"
-import { deckProblems, statusOf, limitOf, LIST_NAME } from "../server/shared/banlist"
+import { deckProblems, statusOf, limitOf, LIST_NAME, SIDE_MAX } from "../server/shared/banlist"
+import { PILES } from "../server/shared/side-deck"
 import { colors, radius } from './ui/theme';
 
 // What's wrong with a deck under the 2014 rules, shown in the deck builder. Nothing when it's fine.
@@ -34,9 +35,17 @@ export const StatusBadge = ({ card, compact }) => {
     )
 }
 
-// After adding a card: explain a refusal from addCardsToDeck ("forbidden" or "max quantity reached").
+// A Side Deck that can't take another card.
+export const explainSideFull = () => Alert.alert("Your Side Deck is full", `It can have at most ${SIDE_MAX} cards.`)
+
+// How many copies of a card a deck has outside one of its parts ("mainDeck", "extraDeck", "sideDeck").
+export const copiesElsewhere = (deck, card, pile) => (card ? PILES.filter((p) => p !== pile).flatMap((p) => (deck && deck[p]) || [])
+    .filter((c) => c.name === card.name).reduce((n, c) => n + (Number(c.quantity) || 1), 0) : 0)
+
+// After adding a card: explain a refusal from addCardsToDeck ("forbidden", "side full" or "max quantity reached").
 export const explainAddResult = (result, card) => {
     if (result === "forbidden") Alert.alert(`${card.name} is Forbidden`, `It can't be put in a deck under the ${LIST_NAME}.`)
+    else if (result === "side full") explainSideFull()
     else if (result === "max quantity reached") {
         const limit = limitOf(card)
         const why = statusOf(card) ? `${card.name} is ${statusOf(card)}` : "A deck can have at most 3 copies of a card"

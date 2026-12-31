@@ -11,6 +11,8 @@
 import { noteDrew } from '../shared/drew.js';
 import { stampCards, copyIndex } from '../shared/copies.js';
 import { deckProblems, LIST_NAME } from '../shared/banlist.js';
+import { arrangeDeck, cardCount, layoutOf, PILES } from '../shared/side-deck.js';
+import { matchGoing } from './match.js';
 import { virusHits, skipsDraw } from '../shared/special-flips.js';
 
 export const DECKS = 'duelDecks';
@@ -86,7 +88,9 @@ export function isNormalDraw(duel, username) {
 
 // Applies one request to the room and the player's private Deck. Called inside a transaction.
 //   room     the current room document (it is changed in place)
-//   stored   the player's private { startedAt, deck, mainDeck, extraDeck } or null
+//   stored   the player's private { startedAt, deck, mainDeck, extraDeck, side, layout } or null.
+//            side: how many cards their Side Deck has, if any. layout: how they swapped it during this Match;
+//            played: the same, as it was dealt for the current duel
 //   loadDeck (name) => the saved deck document, for "start"
 //   rules    (deck) => the reasons it can't be used: the 2014 Forbidden & Limited list and deck sizes
 //   tokenPicture (key) => the Token picture a deck picked ({ key, name, file, small }) or null;
@@ -99,20 +103,45 @@ export function applyDeckRequest({ room, stored, username, request, loadDeck, ra
   const { op } = request;
   const result = {};
 
+  // Between the duels of a Match: 'side' answers the Deck as it stands, 'swap' rearranges it for the
+  // next duel. Nothing about it goes in the room, so the opponent isn't told.
+  if (op === 'side' || op === 'swap') {
+    if (!stored || stored.startedAt !== startedAt || !matchGoing(room) || !room.duel?.result) throw new DeckError(409, 'You can only use your Side Deck between the duels of a Match.');
+    const saved = loadDeck(stored.deck);
+    if (!saved) throw new DeckError(404, `No deck called "${stored.deck}"`);
+    if (op === 'swap') {
+      if ((Array.isArray(room.rematch) ? room.rematch : []).includes(username)) throw new DeckError(409, "You've already said you're ready for the next duel.");
+      const swapped = arrangeDeck(saved, request.layout);
+      if (!swapped) throw new DeckError(422, 'Swap cards one for one: your Side Deck must keep the same number of cards.');
+      const problems = rules(swapped);
+      if (problems.length) throw new DeckError(422, problems.join(' '));
+      stored = { ...stored, layout: layoutOf(swapped) };
+    }
+    const now = arrangeDeck(saved, stored.layout) || saved;
+    for (const pile of PILES) result[pile] = (now[pile] || []).map(forDuel);
+    result.original = layoutOf(saved);
+    return { stored, room, result };
+  }
+
   if (op === 'start') {
     // Already dealt for this duel (the screen was reopened): change nothing.
     // (Whatever deck name is sent: "Return to your duel" doesn't know which deck was chosen.)
     if (stored && stored.startedAt === startedAt) {
       room[board] = { ...room[board], deckCount: stored.mainDeck.length, extraDeckCount: stored.extraDeck.length };
-      return { stored, room, result: { resumed: true, deck: stored.deck, mainDeck: [...stored.mainDeck].sort(byName), extraDeck: stored.extraDeck, hand: room[board].hand || [], graveyard: room[board].graveyard || [] } };
+      return { stored, room, result: { resumed: true, deck: stored.deck, side: stored.side || 0, mainDeck: [...stored.mainDeck].sort(byName), extraDeck: stored.extraDeck, hand: room[board].hand || [], graveyard: room[board].graveyard || [] } };
     }
     // The later duels of a Match use the Deck the first one was played with, even if the app was
     // reopened in between and has another one selected.
     // It also stands in when the app sends no name: a rematch after the app was reopened.
     const later = room.match && room.match.number > 1;
     const name = stored && stored.deck && (later || !request.deck) ? stored.deck : request.deck;
-    const saved = loadDeck(name);
-    if (!saved) throw new DeckError(404, `No deck called "${name}"`);
+    const original = loadDeck(name);
+    if (!original) throw new DeckError(404, `No deck called "${name}"`);
+    // As swapped with the Side Deck, for the rest of this Match only. (A Deck edited since then is
+    // no longer the one that was swapped: it's used as saved.)
+    const layout = later && stored && stored.deck === name ? stored.layout : null;
+    const swapped = layout ? arrangeDeck(original, layout) : null;
+    const saved = swapped || original;
     // Only a deck that follows the rules is dealt (a duel already under way keeps its Deck, above).
     const problems = rules(saved);
     if (problems.length) throw new DeckError(422, `"${name}" can't be used under the ${LIST_NAME}. ${problems.join(' ')}`);
@@ -135,7 +164,9 @@ export function applyDeckRequest({ room, stored, username, request, loadDeck, ra
     }
     const token = saved.token ? tokenPicture(saved.token) : null;
     room[board] = { ...(room[board] || {}), token: token ? { key: token.key, name: token.name, file: token.file, small: token.small } : null };
-    stored = { startedAt, deck: name, mainDeck, extraDeck };
+    const side = cardCount(saved.sideDeck);
+    stored = { startedAt, deck: name, mainDeck, extraDeck, ...(side ? { side } : {}), ...(swapped ? { layout, played: layout } : {}) };
+    result.side = side;
   } else {
     if (!stored || stored.startedAt !== startedAt) throw new DeckError(409, 'Your Deck for this duel has not been dealt yet');
     stored = { ...stored, mainDeck: [...stored.mainDeck], extraDeck: [...stored.extraDeck] };

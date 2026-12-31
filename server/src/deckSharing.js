@@ -36,6 +36,7 @@ export const deckSize = (deck) => ({
 export const deckCopy = (deck) => ({
   mainDeck: structuredClone(Array.isArray(deck.mainDeck) ? deck.mainDeck : []),
   extraDeck: structuredClone(Array.isArray(deck.extraDeck) ? deck.extraDeck : []),
+  ...(Array.isArray(deck.sideDeck) && deck.sideDeck.length ? { sideDeck: structuredClone(deck.sideDeck) } : {}),
 });
 
 // A deck's name as it's stored: no slashes (it's part of the deck's id), and not too long.

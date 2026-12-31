@@ -219,6 +219,7 @@ export default class DuelStatus extends Component {
                         <Text style={styles.scoreNote} numberOfLines={1}>{`You – ${rival || "Opponent"} · Best of 3`}</Text>
                     </View> : null}
                     {rival ? <Text style={styles.resultTurns}>{asked}</Text> : null}
+                    {rematch.going && !busy && this.props.onSideDeck ? <DuelButton variant="secondary" title="Side Deck" onPress={this.props.onSideDeck} accessibilityHint="Swap cards for the next duel" style={styles.button} /> : null}
                     {rematch.choosing ? <View>
                         <Text style={styles.choose}>You choose who goes first in Duel {match.number + 1}.</Text>
                         <View style={{ flexDirection: "row" }}>
