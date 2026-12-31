@@ -178,6 +178,7 @@ export const ACTIVATION_RESPONSES = {
   'Kagemusha of the Six Samurai': { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 0, retarget: 'self', judged: 'that targets exactly 1 face-up "Six Samurai" monster you control, and could target this card' },
   // Face-up Spells and Traps that answer from the field (from: 'stUp'). onceEver: only once while it's
   // there (card.answered); sendSelf: it goes to the graveyard after; draws: its player draws.
+  'Ancient City - Rainbow Ruins': { kinds: ['spell', 'trap'], from: 'stUp', partial: true, covers: /^(?:● )?3\+: During either player's turn, when a Spell\/Trap Card is activated/i, boardNeeds: [{ side: 'mine', row: 'st', min: 3, filter: { kind: 'monster', named: 'Crystal Beast', faceUp: true } }], tribute: { filter: { kind: 'monster', named: 'Crystal Beast', faceUp: true }, rows: ['m1'], to: 'graveyard', says: 'send to the graveyard' } },
   "The Dragon's Bead": { kinds: ['trap'], from: 'stUp', discard: 'any', judged: 'that targets 1 face-up Dragon monster' },
   'Rare Metalmorph': { kinds: ['spell'], from: 'stUp', negateOnly: true, onceEver: true, judged: 'that targets the monster this card was activated on', partial: true, covers: /^Once, negate a Spell effect that targets that monster/i },
   "Rod of Silence - Kay'est": { kinds: ['spell'], from: 'stUp', judged: 'that targets the equipped monster', partial: true, covers: /^Negate other Spell effects that target the equipped monster/i },
@@ -717,6 +718,7 @@ export function payResponse({ option, responder, discard, banish, tribute, turn 
     r.st = [...r.st];
     if (entry.sendSelf) { r.st[option.index] = emptySlot(); r.graveyard.push(leaving(card)); } else if (entry.onceEver) r.st[option.index] = { ...cardIn(r.st[option.index]), answered: true };
     payDiscard();
+    payExtras();
     return r;
   }
   if (option.from === 'graveyard') {

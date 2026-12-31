@@ -726,6 +726,9 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
     const hamons = fieldCards(theirs, mine, 'attractsAttacks');
     const hamon = hamons.filter((c) => !(target.set && inPlay(c, ctx).attractsAttacks === 'faceUp')).length > (inPlay(target, ctx).attractsAttacks ? 1 : 0) ? hamons[0] : null;
     if (hamon) problems.push(/Defense Position/i.test(hamon.desc || '') ? `While ${hamon.name} is in Defense Position, your monsters can only attack it.` : `${hamon.name} stops your monsters attacking any monster but itself.`);
+    // Double Tool C&D: during the turn of its player's opponent, only the equipped monster.
+    const tool = ((theirs && theirs.st) || []).map(cardIn).find((c) => faceUp(c) && !c.negated && c.name === 'Double Tool C&D' && c.equippedTo && ((theirs.m1) || []).map(cardIn).some((m) => faceUp(m) && sameCopy(m, c.equippedTo)));
+    if (tool && !sameCopy(target, tool.equippedTo)) problems.push(`${tool.name} lets your monsters attack only the monster it's equipped to.`);
     const captains = !target.set ? fieldCards(theirs, mine, 'attractsTypeAttacks').filter((c) => target.race === inPlay(c, ctx).attractsTypeAttacks) : [];
     const captain = captains.length > (inPlay(target, ctx).attractsTypeAttacks === target.race ? 1 : 0) ? captains[0] : null;
     if (captain) problems.push(`${captain.name} stops your monsters attacking other ${target.race} monsters.`);
@@ -1442,8 +1445,11 @@ export const controlCanSwitch = (card, boards = []) => !(card && card.exists && 
 // Continuous Traps cannot be destroyed ..., except "Imperial Custom""; Fusion Sword Murasame Blade for itself.
 export const FIELDS_SAFE = /Face-up Field Spell Cards cannot be destroyed by (?:card )?effects/i;
 export const TRAPS_SAFE = /Face-up Continuous Traps cannot be destroyed by battle or card effect/i;
+// Ancient City - Rainbow Ruins, with a "Crystal Beast" in its player's Spell & Trap Zone.
+const ruinsSafe = (card, boards) => !card.negated && card.name === 'Ancient City - Rainbow Ruins' && boards.some((b) => { const st = ((b && b.st) || []).map(cardIn).filter((c) => c && c.exists && !c.set); return st.some((c) => sameCopy(c, card)) && st.some((c) => /Monster/.test(c.type || '') && /Crystal Beast/.test(c.name || '')); });
 export function spellTrapProof(card, boards) {
   if (!card || card.set) return false;
+  if (ruinsSafe(card, boards)) return true;
   if (!card.negated && (card.name === 'Rising Sun Slash' || inPlay(card).indestructibleByEffects === 'any')) return true;
   const ups = boards.flatMap((b) => ['m1', 'st'].flatMap((row) => ((b && b[row]) || []).map(cardIn))).filter((c) => c && c.exists && !c.set && !c.negated);
   if (/Spell/.test(card.type || '') && card.race === 'Field' && ups.some((c) => FIELDS_SAFE.test(c.desc || ''))) return true;
