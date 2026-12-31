@@ -4995,6 +4995,8 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
         (result.replaced = result.replaced || []).push(`${here.name} can't be destroyed (Field Barrier).`);
         continue;
       }
+      // Fake Trap was destroyed instead of that player's Trap Cards.
+      if (step.destroy && step.sparesTraps && p.side === 'theirs' && p.zone === 'spelltraps' && /Trap/.test(here.type || '')) { (result.replaced = result.replaced || []).push(`${here.set ? 'A Set card' : here.name} isn't destroyed (Fake Trap).`); continue; }
       if (step.destroy && p.zone === 'spelltraps' && !here.set && spellTrapProof(here, [boards.mine, boards.theirs])) { (result.replaced = result.replaced || []).push(`${here.name} can't be destroyed by card effects.`); continue; }
       if (step.destroy && p.zone === 'monsters' && effectProof(here, { boards: p.side === 'theirs' ? [boards.theirs, boards.mine] : [boards.mine, boards.theirs], opponent: p.side === 'theirs', spellTrap: !!(self && self.card && /Spell|Trap/.test(self.card.type || '')) })) {
         (result.replaced = result.replaced || []).push(`${here.name} can't be destroyed by card effects.`);

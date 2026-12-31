@@ -173,6 +173,14 @@ export const ACTIVATION_RESPONSES = {
   // (retarget 'becomes': the activated effect is now "Destroy 1 Spell/Trap Card your opponent controls").
   'Artifact Durendal': { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 1, oncePerTurn: true, retarget: 'becomes', judged: 'that is a monster effect on the field, or a Normal Spell or Trap Card' },
   'Shift': { kinds: ['spell', 'trap'], opponentsOnly: true, retarget: 'own', judged: 'that targets exactly 1 monster you control and nothing else' },
+  'Remote Revenge': { kinds: ['spell', 'trap', 'monster'], opponentsOnly: true, retarget: 'own', judged: 'that targets exactly 1 monster you control and destroys 1 monster', boardNeeds: [{ side: 'mine', min: 1, filter: { kind: 'monster' } }] },
+  // The Spell's steps are turned around (forOtherPlayer).
+  'Mystical Refpanel': { kinds: ['spell'], opponentsOnly: true, retarget: 'player', judged: 'that targets 1 player (such as inflicting damage, gaining LP, drawing or discarding)' },
+  // reflect 'fake': the effect doesn't destroy Trap Cards of its player's; this card is what's destroyed.
+  'Fake Trap': { kinds: ['spell', 'trap', 'monster'], opponentsOnly: true, reflect: 'fake', judged: 'that would destroy a Trap Card you control', boardNeeds: [{ side: 'mine', row: 'st', min: 2, filter: { kind: 'trap' } }] },
+  // goesOn: the effect isn't negated, but the card it targeted is gone; then it's Special Summoned (its followUp).
+  'Dragonic Knight': { kinds: ['monster'], from: 'hand', anyTurn: true, opponentsOnly: true, keepsSelf: true, goesOn: true, judged: 'that targets and destroys a card you control', tribute: { filter: { kind: 'card' }, rows: ['m1', 'st'], to: 'graveyard', says: 'send the targeted card' }, then: 'Special Summon this card from your hand.',
+    thenSteps: [{ do: 'move', pick: { from: ['hand'], side: 'mine', filter: { kind: 'monster', names: ['Dragonic Knight'] }, n: 1, all: false, upTo: false }, to: 'field', say: 'Special Summon this card from your hand' }] },
   "Fairy's Hand Mirror": { kinds: ['spell'], opponentsOnly: true, retarget: 'any', judged: 'that targets exactly 1 monster on the field and nothing else' },
   'Cairngorgon, Antiluminescent Knight': { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 1, retarget: 'any', judged: 'that targets exactly 1 card on the field and nothing else' },
   'Kagemusha of the Six Samurai': { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 0, retarget: 'self', judged: 'that targets exactly 1 face-up "Six Samurai" monster you control, and could target this card' },
@@ -380,13 +388,16 @@ export function describeActivationResponse(entry) {
   if (entry.mill) parts.push(`send the top ${entry.mill === 1 ? 'card' : `${entry.mill} cards`} of your Deck to the graveyard`);
   if (entry.opponentDraws) parts.push('your opponent draws 1 card');
   if (entry.judged) parts.push(`(only ${entry.judged})`);
-  if (entry.from === 'hand') parts.push('send this card to the graveyard');
+  if (entry.from === 'hand' && !entry.keepsSelf) parts.push('send this card to the graveyard');
   if (entry.from === 'graveyard') parts.push('banish this card from your graveyard');
   if (entry.detach) parts.push(`detach ${entry.detach} material${entry.detach === 1 ? '' : 's'}`);
   if (entry.sendSelf) parts.push('send this card to the graveyard');
   if (entry.spellCounters) parts.push(`remove ${entry.spellCounters} Spell Counters from your field`);
   if (entry.retarget === 'discards') { parts.push('its effect becomes "Your opponent discards 1 random card" (you do)'); return parts.join(', '); }
   if (entry.retarget === 'becomes') { parts.push('its effect becomes "Destroy 1 Spell/Trap Card your opponent controls"'); return parts.join(', '); }
+  if (entry.goesOn) { parts.push(`then ${entry.then.charAt(0).toLowerCase()}${entry.then.slice(1).replace(/\.$/, '')}`); return parts.join(', '); }
+  if (entry.retarget === 'player') { parts.push('its effect is applied to the other player instead'); return parts.join(', '); }
+  if (entry.reflect === 'fake') { parts.push('this card is destroyed instead of your Trap Cards'); return parts.join(', '); }
   if (entry.retarget) { parts.push(entry.retarget === 'self' ? 'this card becomes its target' : 'you choose its new target'); return parts.join(', '); }
   if (entry.reflect === 'guard' || entry.reflect === 'void') { parts.push(entry.reflect === 'void' ? 'its damage becomes 0' : 'you take no damage from it'); if (entry.then) parts.push('then your opponent discards 1 card'); return parts.join(', '); }
   if (entry.reflect === 'spare') { parts.push("your monsters aren't destroyed by it"); return parts.join(', '); }
@@ -730,9 +741,9 @@ export function payResponse({ option, responder, discard, banish, tribute, turn 
   }
   if (option.from === 'hand') {
     const i = r.hand.findIndex((c) => c && sameCopy(c, card));
-    if (i >= 0) r.hand.splice(i, 1);
+    if (i >= 0 && !entry.keepsSelf) r.hand.splice(i, 1);
   } else r.st[option.index] = emptySlot();
-  r.graveyard.push(leaving(card));
+  if (!entry.keepsSelf) r.graveyard.push(leaving(card));
   const lp = Number(r.lifePoints) || 0;
   if (entry.pay) r.lifePoints = Math.max(0, lp - (entry.pay === 'half' ? Math.floor(lp / 2) : entry.pay));
   payDiscard();
@@ -897,10 +908,16 @@ export function applyChainRule(previous, next) {
       events.push({ by: link.by, kind: 'effect', name: link.response, steps: [`Discard the cards ${target.name} draws`] });
       continue;
     }
+    // Dragonic Knight: the activated effect goes ahead, without the card it targeted.
+    if (entry.goesOn) {
+      events.push({ by: link.by, kind: 'effect', name: link.response, steps: ['Send the targeted card to the graveyard'] });
+      followUps.push({ user: link.by, id: copyKey(link), name: link.response, target: target.name, at: link.at, turn: next.duel.turn, inHand: true });
+      continue;
+    }
     // Barrel Behind the Door: the activated effect goes ahead, but its player takes the damage.
     if (entry.reflect) {
       if (i === 1) reflect = entry.reflect;
-      events.push({ by: link.by, kind: 'reflectedDamage', name: link.response, target: target.name, ...(entry.reflect === 'absorb' ? { absorb: true } : {}), ...(['guard', 'void', 'spare'].includes(entry.reflect) ? { stopped: entry.reflect } : {}) });
+      events.push({ by: link.by, kind: 'reflectedDamage', name: link.response, target: target.name, ...(entry.reflect === 'absorb' ? { absorb: true } : {}), ...(['guard', 'void', 'spare', 'fake'].includes(entry.reflect) ? { stopped: entry.reflect } : {}) });
       if (entry.then) followUps.push({ user: link.by, id: link.id, name: link.response, target: target.name, at: link.at, turn: next.duel.turn, stopped: true });
       continue;
     }
@@ -909,7 +926,7 @@ export function applyChainRule(previous, next) {
     boards[target.board] = r.targetBoard;
     if (entry.retarget) {
       if (i === 1) retarget = { by: link.by, name: link.response, id: link.id, where: entry.retarget };
-      events.push({ by: link.by, kind: BECAME[entry.retarget] ? 'effectBecame' : 'retargeted', name: link.response, target: target.name });
+      events.push(entry.retarget === 'player' ? { by: link.by, kind: 'effect', name: link.response, steps: [`${target.name} is applied to the other player`] } : { by: link.by, kind: BECAME[entry.retarget] ? 'effectBecame' : 'retargeted', name: link.response, target: target.name });
       if (entry.oncePerTurn) used.push(responseUse(link, next.duel.turn));
       continue;
     }
@@ -1009,6 +1026,15 @@ export function followUpEffect(x, card) {
   return effect && !read.left.length ? { ...effect, trigger: 'followUp', limit: undefined, noResponse: true, text: entry.then, ...needs } : null;
 }
 
+// Mystical Refpanel: a Spell's step for the other player ("inflict damage to your opponent", "draw 2 cards").
+const TURNED = { draw: 'drawTheirs', drawTheirs: 'draw', mill: 'millTheirs', millTheirs: 'mill' };
+export function forOtherPlayer(step) {
+  if (step.do === 'lp' && ['me', 'opponent'].includes(step.who)) return { ...step, who: step.who === 'me' ? 'opponent' : 'me', say: undefined };
+  if (TURNED[step.do]) return { ...step, do: TURNED[step.do], say: undefined };
+  const from = step.pick && step.pick.from;
+  if (from && from.length === 1 && from[0] === 'hand' && ['mine', 'theirs'].includes(step.pick.side)) return { ...step, pick: { ...step.pick, side: step.pick.side === 'mine' ? 'theirs' : 'mine' }, say: undefined };
+  return step;
+}
 // Artifact Durendal: what the answered effect does instead, for the player who activated it.
 export const BECOMES = { do: 'move', pick: { from: ['spelltraps'], side: 'theirs', filter: { kind: 'spelltrap' }, n: 1, all: false, upTo: false }, to: 'graveyard', destroy: true };
 // What an activated effect turns into, by the answer's retarget (Artifact Durendal, Dark Deal).

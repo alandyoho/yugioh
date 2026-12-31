@@ -22,7 +22,7 @@ import BattleDialog from "./DuelingRoomPageComponents/BattleDialog"
 import AttackResponse from "./DuelingRoomPageComponents/AttackResponse"
 import SummonResponse from "./DuelingRoomPageComponents/SummonResponse"
 import ActivationResponse from "./DuelingRoomPageComponents/ActivationResponse"
-import { findActivationResponses, payResponse, linkFor, activationKind, summonsByEffect, unanswerable, sealedBy, monstersOnlyAnswer, shutTargets, BECAME, discardFits, chainEffects, chainCosts, chainPayable, withoutCosts, paidCard, tributeOptions, banishOptions } from "../server/shared/activation-responses"
+import { forOtherPlayer, findActivationResponses, payResponse, linkFor, activationKind, summonsByEffect, unanswerable, sealedBy, monstersOnlyAnswer, shutTargets, BECAME, discardFits, chainEffects, chainCosts, chainPayable, withoutCosts, paidCard, tributeOptions, banishOptions } from "../server/shared/activation-responses"
 import BlockedZone from "./DuelingRoomPageComponents/BlockedZone"
 import { vacant, blockable, zoneWords, neighbours } from "../server/shared/blocked-zones.js"
 import { mustAttack } from "../server/shared/forced-attacks.js"
@@ -880,6 +880,11 @@ class DraggableDuelingRoomPage extends Component {
                     reflect = Number(answer.reflect) || turned
                     absorb = answer.reflect === "absorb"
                     stopped = answer.reflect === "guard" || answer.reflect === "void" ? answer.reflect : null
+                    // Fake Trap: their Trap Cards aren't destroyed.
+                    if (answer.reflect === "fake") {
+                        for (let k = stepIndex; k < steps.length; k++) if (steps[k].destroy) steps[k] = { ...steps[k], sparesTraps: true }
+                        if (step.destroy) step = { ...step, sparesTraps: true }
+                    }
                     // White Hole: Dark Hole destroys only your monsters.
                     if (answer.reflect === "spare" && step.pick) step = { ...step, pick: { ...step.pick, side: "mine" }, say: "Destroy all monsters you control" }
                     retarget = answer.retarget || null
@@ -890,6 +895,12 @@ class DraggableDuelingRoomPage extends Component {
                         theirs = this.state[thatBoard]
                         start.mine = mine
                         start.theirs = theirs
+                    }
+                    // Mystical Refpanel: the Spell is applied to the other player.
+                    if (retarget && retarget.where === "player") {
+                        retarget = null
+                        for (let k = stepIndex; k < steps.length; k++) steps[k] = forOtherPlayer(steps[k])
+                        step = forOtherPlayer(step)
                     }
                     // Artifact Durendal: this effect becomes another one.
                     if (retarget && BECAME[retarget.where]) {
