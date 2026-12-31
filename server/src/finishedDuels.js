@@ -9,6 +9,7 @@
 // hands are private. scripts/finished-duels.js reads them on the server.
 import { addedLines } from './replay.js';
 import { snapshotBoard } from '../shared/board-snapshot.js';
+import { addFacts, recordOf, RECORDS } from './duelRecords.js';
 
 export const RUNNING = 'runningDuels';
 export const FINISHED = 'finishedDuels';
@@ -29,31 +30,33 @@ const lastBoard = (board = {}) => ({
 const brief = (board) => { const s = snapshotBoard(board); const n = (row) => row.filter(Boolean).map((c) => (c.set ? `${c.name} (set)` : c.name)); return { lifePoints: s.lifePoints, m1: n(s.m1), st: n(s.st), hand: names(board && board.hand) }; };
 
 // What's written down of the duel so far, with this room write added.
-export function addToRunning(stored, previous, next) {
+export function addToRunning(stored, previous, next, by = {}) {
   const duel = next.duel;
   const startedAt = duel.startedAt ?? null;
   const lines = addedLines(previous, next);
   const same = stored && stored.startedAt === startedAt;
-  if (same && !lines.length) return stored;
+  const facts = addFacts(same ? stored.facts : null, previous, next, lines, by);
+  if (same && !lines.length && facts === stored.facts) return stored;
   const running = same ? stored : { startedAt, lines: [], turns: [] };
   const turn = { turn: duel.turn, turnPlayer: duel.turnPlayer, hostBoard: brief(next.hostBoard), guestBoard: brief(next.guestBoard) };
   return {
     startedAt,
+    facts,
     lines: [...running.lines, ...lines.map((e) => ({ at: e.at, turn: duel.turn, text: e.text }))].slice(-MAX_LINES),
     turns: [...running.turns.filter((t) => t.turn !== duel.turn), turn].slice(-MAX_TURNS),
   };
 }
 
 // Called in the same transaction as the room write. deckOf(username) is that player's Deck name
-// and cards for this duel, or null.
-export function recordDuel(db, host, previous, next, deckOf = () => null) {
+// and cards for this duel, or null; writer and pending: see addFacts (duelRecords.js).
+export function recordDuel(db, host, previous, next, deckOf = () => null, { writer = null, pending = null, isBot } = {}) {
   if (!next || !next.duel || !next.opponent) return;
   const { duel } = next;
   const was = previous && previous.duel;
   const sameDuel = was && was.startedAt === duel.startedAt;
   if (sameDuel && was.result) return; // over already
   const stored = db.getDocument(RUNNING, host);
-  const running = addToRunning(stored, previous, next);
+  const running = addToRunning(stored, previous, next, { writer, pending });
   if (!duel.result) {
     if (running !== stored) db.putDocument(RUNNING, host, running);
     return;
@@ -66,6 +69,8 @@ export function recordDuel(db, host, previous, next, deckOf = () => null) {
     boards: { hostBoard: lastBoard(next.hostBoard), guestBoard: lastBoard(next.guestBoard) },
     lines: running.lines, byTurn: running.turns,
   });
+  // The small record for stats, never deleted.
+  db.putDocument(RECORDS, `${last}-${host}`, recordOf(next, running.facts, { startedAt: running.startedAt, at: last, deckOf: (name) => (deckOf(name) || {}).name || null, isBot }));
   db.deleteDocument(RUNNING, host);
   // The oldest go once there are more than KEEP.
   db.raw.prepare('DELETE FROM documents WHERE collection = ? AND id NOT IN (SELECT id FROM documents WHERE collection = ? ORDER BY id DESC LIMIT ?)').run(FINISHED, FINISHED, KEEP);
