@@ -52,7 +52,7 @@ import { findBattleTricks, useBattleTrick, damageStepOptions, battleEffectUsedWr
 import DamageStepDialog from "./DuelingRoomPageComponents/DamageStepDialog"
 import { upOnField, needsProblem, totalLevelProblem, totalLevelPossible, withCount, movedNone, tossFor, matchesFilter, declaredFilter, withoutOne } from "../server/shared/card-actions"
 import { drawChoices } from "../server/shared/normal-draw"
-import { chateauSaves, levelOf, extraKinds, ALL_TYPES, ALL_ATTRIBUTES, boardNeedsProblem, attackStepProblem, parseActions, isGemini, describeStep, sayStep, sayWords, candidates, unpaidTribute, tokenRoom, counterProblem, counterLoan, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, banishCostProblem, lpChange, activationTimingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
+import { evenSplitMost, chateauSaves, levelOf, extraKinds, ALL_TYPES, ALL_ATTRIBUTES, boardNeedsProblem, attackStepProblem, parseActions, isGemini, describeStep, sayStep, sayWords, candidates, unpaidTribute, tokenRoom, counterProblem, counterLoan, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, banishCostProblem, lpChange, activationTimingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
 import { momentHolds } from "../server/shared/moments"
 import { findTriggers, damageTaken } from "../server/shared/triggers"
 import { withTokenPictures, boardTokenPicture } from "./utils/tokens"
@@ -1108,6 +1108,18 @@ class DraggableDuelingRoomPage extends Component {
                     done.push(`Reveal ${bottom.name}, ${banish ? "banished face-down" : "placed on top of the Deck"}`)
                     continue
                 }
+                // Esper Girl: the top card of your Deck is banished face-down, and remembered (card.tuckedBy).
+                if (step.do === "tuckTop") {
+                    const seen = await this.deckOp("get", { order: "draw" })
+                    const top = ((seen && seen.drawOrder) || [])[0]
+                    const r = top ? await this.deckOp("take", { pile: "mainDeck", id: top.id, uid: top.uid }) : {}
+                    if (!r.card) throw stop("Your Deck is empty.")
+                    const now = applyStep({ mine, theirs, step: { do: "move", to: "banished", faceDown: true, pick: { from: ["deck"], side: "mine", filter: {}, n: 1 } }, picks: [{ key: "taken", card: { ...r.card, tuckedBy: copyKey(card) }, side: "mine", zone: "taken", index: -1 }], me, opponent: them, turn: this.state.duel && this.state.duel.turn })
+                    await this.writeBoards(now.mine, now.theirs, { mine, theirs })
+                    mine = now.mine; theirs = now.theirs
+                    done.push(describeStep(step))
+                    continue
+                }
                 // Spellbook Organization: "Look at the top 3 cards of your Deck, then return them ... in any order".
                 if (step.do === "orderTop") {
                     // Orea: as many as the Level of the monster just sent.
@@ -2158,6 +2170,12 @@ class DraggableDuelingRoomPage extends Component {
                     if (step.do === "move") lastMoved = 0 // so an "and if you do" after it doesn't happen (Neo-Spacian Marine Dolphin)
                     done.push(`${describeStep(step)} (nothing to choose)`)
                     continue
+                }
+                // House Duston: as many for each side.
+                if (step.pick.evenSplit) {
+                    const most = evenSplitMost(options, mine, theirs)
+                    if (!most) throw stop("There must be a monster and a free Monster Zone for each side of the field.")
+                    step = { ...step, pick: { ...step.pick, n: most } }
                 }
                 if (step.pick.totalLevel && !totalLevelPossible(step.pick.totalLevel, options.map(o => o.card))) throw stop(`No choice of cards has the total Level for "${describeStep(step)}".`)
                 let picks = options

@@ -389,6 +389,9 @@ const OTHERS = [
   [/^your opponent draws for their normal draw in their Draw Phase$/i, (m, x) => drawnBy(x, 'theirs', (d) => d.how === 'normal')],
   [/^your opponent draws for their normal draw in their Draw Phase, and any is a Spell\/Trap Card$/i, (m, x) => (drawnBy(x, 'theirs', (d) => d.how === 'normal', { kind: 'spelltrap' }) ? drawnBy(x, 'theirs') : null)],
   // Returned from the field to a hand.
+  // Major Riot; Don Thousand's Throne.
+  [/^a monster you control is returned to your hand by your opponent's effect$/i, (m, x) => (x.f.added.some((a) => a.side === 'mine' && a.field && a.field.row === 'm1' && a.field.s === 'mine' && a.byOpponent) ? true : null)],
+  [/^a "Number" monster you control, except a "Number C" monster, is targeted for an attack$/i, (m, x) => { const a = x.f.declared, t = a && !a.mine && a.target; return t && !t.set && matchesFilter(t, { named: 'Number' }) && !matchesFilter(t, { named: 'Number C' }) ? { side: 'mine', zone: 'monsters', index: a.targetIndex, card: t } : null; }],
   [/^a monster is returned from the field to (your|your opponent's) hand$/i, (m, x) => (x.f.added.some((a) => a.side === (/opponent/i.test(m[1]) ? 'theirs' : 'mine') && a.field && a.field.row === 'm1') ? true : null)],
   // Ambulanceroid.
   [/^a "([^"]+)" monster is added from your (?:GY|Graveyard) to your hand$/i, (m, x) => { const s = x.f.added.filter((a) => a.side === 'mine' && a.fromGrave && matchesFilter(a.card, { kind: 'monster', named: m[1] })); return s.length ? { cards: s.map((a) => copyKey(a.card)) } : null; }],
