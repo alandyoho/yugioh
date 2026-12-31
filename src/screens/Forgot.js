@@ -1,5 +1,6 @@
 import React, { Component } from 'react';
-import { Alert, Keyboard, KeyboardAvoidingView, ScrollView, StyleSheet } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, ScrollView, StyleSheet } from 'react-native';
+import Alert from '../components/duelAlert';
 
 import { Block, Input, Text } from '../components';
 import { theme } from '../constants';

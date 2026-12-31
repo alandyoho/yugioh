@@ -1,6 +1,7 @@
 import React, { Component } from "react"
 
-import { Animated, Alert } from "react-native"
+import { Animated } from "react-native"
+import Alert from "../components/duelAlert"
 import PlayerRowLayout from "./PlayerRowLayout"
 import AppButton from "../ui/AppButton"
 

@@ -1,5 +1,6 @@
 import React from "react"
-import { View, Text, Modal, ScrollView, StyleSheet } from "react-native"
+import { View, Text, ScrollView, StyleSheet } from "react-native"
+import Modal from "./AppModal"
 import { colors, type } from '../ui/theme';
 import { DuelWindow, palette } from '../ui/terminal';
 import AppButton from '../ui/AppButton';

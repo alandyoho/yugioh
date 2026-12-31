@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react"
-import { View, Text, Modal, FlatList, Image, TextInput, TouchableOpacity, ActivityIndicator, StyleSheet, Dimensions } from "react-native"
+import { View, Text, FlatList, Image, TextInput, TouchableOpacity, ActivityIndicator, StyleSheet, Dimensions } from "react-native"
+import Modal from "./AppModal"
 import { colors, type } from '../ui/theme';
 import { DuelWindow } from '../ui/terminal';
 import AppButton from '../ui/AppButton';

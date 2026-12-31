@@ -1,5 +1,7 @@
 import React, { Component } from "react"
-import { View, Text, Modal, ScrollView, StyleSheet, ActivityIndicator, Alert } from "react-native"
+import { View, Text, ScrollView, StyleSheet, ActivityIndicator } from "react-native"
+import Alert from "./duelAlert"
+import Modal from "./AppModal"
 import { colors, type } from '../ui/theme';
 import { DuelWindow } from '../ui/terminal';
 import AppButton from '../ui/AppButton';

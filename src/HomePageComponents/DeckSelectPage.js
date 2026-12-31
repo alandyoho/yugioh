@@ -1,5 +1,6 @@
 import React, { Component } from "react"
-import { StyleSheet, View, Dimensions, FlatList, Text, TouchableOpacity, TouchableHighlight, Image, ActivityIndicator, Alert } from 'react-native';
+import { StyleSheet, View, Dimensions, FlatList, Text, TouchableOpacity, TouchableHighlight, Image, ActivityIndicator } from 'react-native';
+import Alert from '../components/duelAlert';
 import Dialog, { DialogContent, DialogTitle, DialogFooter, DialogButton, ScaleAnimation } from '../components/Dialog';
 import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { TextInput } from "react-native-gesture-handler";

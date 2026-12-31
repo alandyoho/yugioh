@@ -1,4 +1,5 @@
-import { View, StyleSheet, Animated, Easing, Text, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
+import { View, StyleSheet, Animated, Easing, Text, TouchableOpacity, ActivityIndicator } from 'react-native';
+import Alert from '../components/duelAlert';
 import React, { Component } from "react"
 import * as FileSystem from 'expo-file-system/legacy'
 import { colors, shapes } from '../ui/theme';

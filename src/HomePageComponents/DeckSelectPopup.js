@@ -1,6 +1,7 @@
 import Icon from '@expo/vector-icons/Feather'
 import React, { Component } from "react"
-import { StyleSheet, View, Dimensions, FlatList, Text, TouchableOpacity, Image, Alert, ActivityIndicator } from 'react-native';
+import { StyleSheet, View, Dimensions, FlatList, Text, TouchableOpacity, Image, ActivityIndicator } from 'react-native';
+import Alert from '../components/duelAlert';
 import Dialog, { DialogContent, DialogTitle, DialogFooter, DialogButton, ScaleAnimation } from '../components/Dialog';
 import { TextInput } from "react-native-gesture-handler";
 import { updateMainDeckInfo, retrieveDeckInfo, retrieveCardsFromDeck, deleteDeck, hostDuel, joinDuel, sendDuelInvite } from "../../backend/methods"

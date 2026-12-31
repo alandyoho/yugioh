@@ -1,5 +1,6 @@
 import React, { Component } from 'react'
-import { Animated, Dimensions, Image, FlatList, Modal, StyleSheet, ScrollView, View } from 'react-native';
+import { Animated, Dimensions, Image, FlatList, StyleSheet, ScrollView, View } from 'react-native';
+import Modal from '../components/AppModal';
 
 import { Block, Text } from '../components';
 import { theme } from '../constants';
