@@ -22,6 +22,7 @@ import { palette, terminalText } from './ui/terminal';
 import { CARD_ASPECT } from './utils/cardSize';
 import { PlayerName } from './components/NameText';
 import { shown as nameOf } from './utils/playerNames';
+import { BADGE_FILTERS, badgeGroups } from './utils/badgeFilters.js';
 
 // A player's page: your own (stats, rivals and your account), or a friend's (stats, and your record
 // against them). The numbers come from the server (playerStats.js there).
@@ -215,16 +216,26 @@ function Rank({ xp: { xp, losing, safeUntil }, picture, mine }) {
   );
 }
 
-// Earned ones first, the latest first; then the rest in their own order.
-function Badges({ badges, shown, onOpen }) {
+// All of them, in groups, with filters above (badgeFilters.js).
+function Badges({ badges, shown, filter, onFilter, onOpen }) {
   const byId = Object.fromEntries(badges.map((b) => [b.id, b]));
   const all = BADGES.filter((b) => byId[b.id]).map((b) => ({ ...b, ...byId[b.id] }));
-  const group = (title, some) => {
-    const got = some.filter((b) => b.earned).sort((a, b) => b.earned - a.earned);
-    return { title: `${title} · ${got.length} of ${some.length}`, list: [...got, ...some.filter((b) => !b.earned)] };
-  };
-  const groups = [group('Earned in duels', all.filter((b) => !b.type && !b.unit)), group('Tutorial', all.filter((b) => b.unit)), group('Monster Types', all.filter((b) => b.type))].filter((g) => g.list.length);
-  return groups.map(({ title, list }) => (
+  const groups = badgeGroups(all, filter);
+  const filters = (
+    <View key="filters" style={styles.filters} accessibilityRole="tablist">
+      {BADGE_FILTERS.map(({ id, name, has }) => {
+        const on = id === filter, n = all.filter(has).length;
+        return (
+          <TouchableOpacity key={id} style={[styles.filter, on && styles.tabOn]} onPress={() => onFilter(id)} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={`${name}: ${count(n, 'badge')}`}>
+            <Text style={[styles.filterText, on && { color: colors.onAccent }]} numberOfLines={1} adjustsFontSizeToFit>{name}</Text>
+            <Text style={[styles.filterCount, on && { color: colors.onAccent }]}>{n}</Text>
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
+  if (!groups.length) return [filters, <Text key="none" style={[styles.note, styles.none]}>{BADGE_FILTERS.find((f) => f.id === filter).none}</Text>];
+  return [filters, ...groups.map(({ title, list }) => (
     <React.Fragment key={title}>
       <Text style={styles.label}>{title}</Text>
       <View style={styles.badges}>
@@ -247,7 +258,7 @@ function Badges({ badges, shown, onOpen }) {
         })}
       </View>
     </React.Fragment>
-  ));
+  ))];
 }
 
 // One badge up close. Your own earned ones can go beside your name in duels.
@@ -276,6 +287,7 @@ function PlayerPage({ navigation, user, updateUser: saveUser }) {
   const [refreshing, setRefreshing] = useState(false);
   const [editing, setEditing] = useState(false);
   const [looking, setLooking] = useState(null);
+  const [filter, setFilter] = useState('all'); // of the badges
   const [saving, setSaving] = useState(false);
   const [history, setHistory] = useState({});
   const open = useRef(true);
@@ -362,7 +374,7 @@ function PlayerPage({ navigation, user, updateUser: saveUser }) {
           )}
           {page && tab === 'Stats' && <Stats stats={page.stats} mine={mine} />}
           {page && page.xp && tab === 'Badges' && <Rank xp={page.xp} picture={picture} mine={mine} />}
-          {page && tab === 'Badges' && <Badges badges={page.badges || []} shown={shown} onOpen={setLooking} />}
+          {page && tab === 'Badges' && <Badges badges={page.badges || []} shown={shown} filter={filter} onFilter={setFilter} onOpen={setLooking} />}
           {page && mine && tab === 'Rivals' && <Rivals rivals={page.rivals} month={page.month} me={me} onOpen={see} onChallenge={challenge} />}
           {mine && tab === 'History' && <History duels={history.duels} problem={history.problem} onOpen={(d) => navigation.push('DuelHistoryPage', { id: d.id, username: me })} />}
         </ScrollView>
@@ -391,6 +403,11 @@ const styles = StyleSheet.create({
   ranks: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 20, marginTop: 24, marginBottom: 4 },
   rankStep: { width: '33.33%', alignItems: 'center' },
   rankStepName: { marginTop: 14, fontSize: 15, fontWeight: '800' },
+  filters: { flexDirection: 'row', gap: 6, marginTop: 6 },
+  filter: { flex: 1, minHeight: 52, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 4 },
+  filterText: { fontSize: 14, fontWeight: '700', color: colors.textMuted },
+  filterCount: { fontSize: 13, fontWeight: '600', color: colors.textMuted, fontVariant: ['tabular-nums'], marginTop: 1 },
+  none: { textAlign: 'center', marginTop: 24 },
   badges: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 18 },
   badge: { width: '33.33%', alignItems: 'center', paddingHorizontal: 4 },
   badgeName: { marginTop: 6, fontSize: 14, lineHeight: 17, fontWeight: '700', color: colors.text, textAlign: 'center' },

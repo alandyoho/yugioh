@@ -8,13 +8,14 @@ import { TUTORIAL_UNITS } from './tutorial-units.js';
 //   gold      a hard one
 //   type      the Type of monster it's about
 //   unit      the Tutorial unit it's for (its count is of lessons finished)
+//   kept      about Decks or friends: counted and kept by the server (server/src/milestones.js)
 //   progress  show how far along it is ("12 of 25"); for the others it's done or it isn't
 //   count     (t: the running totals below) => a number
 
 const newTotals = () => ({
   played: 0, won: 0, streak: 0, bestStreak: 0, second: 0, summons: { fusion: 0, ritual: 0, synchro: 0, xyz: 0 }, inOneDuel: 0,
   chain: 0, bigHit: 0, bigTurn: 0, cards: {}, types: {}, decks: new Set(), foes: {}, sweeps: 0, bot: 0,
-  lessons: [], losing: 0, worstRun: 0, noExtra: 0, exodia: 0, deckOut: 0, fast: 0, long: 0, untouched: 0, comeback: 0, wire: 0,
+  lessons: [], built: 0, friends: 0, losing: 0, worstRun: 0, noExtra: 0, exodia: 0, deckOut: 0, fast: 0, long: 0, untouched: 0, comeback: 0, wire: 0,
 });
 // Badges for winning with a Deck of one Type of monster: its Main Deck has at least 10 monsters, and at
 // least 80% are that Type. (Divine-Beast has only three cards.)
@@ -88,6 +89,12 @@ export const BADGES = [
     id: `type-${type.toLowerCase().replace(' ', '-')}`, name, how: `Win with a Deck of 10 or more monsters, at least 80% of them ${type}`, icon: type, type, goal: 1, count: (t) => t.types[type] || 0,
   })),
   { id: 'bot', name: 'Training Day', how: 'Beat the practice bot', icon: 'chip', goal: 1, count: (t) => t.bot },
+  { id: 'built-1', name: 'Grand Design', how: 'Build a Deck of your own, with 40 or more cards', icon: 'cards', kept: true, goal: 1, count: (t) => t.built },
+  { id: 'built-5', name: 'Stacked Deck', how: 'Build 5 different Decks', icon: 'cards', kept: true, goal: 5, progress: true, count: (t) => t.built },
+  { id: 'built-10', name: 'Full Arsenal', how: 'Build 10 different Decks', icon: 'layers', kept: true, gold: true, goal: 10, progress: true, count: (t) => t.built },
+  { id: 'friends-1', name: 'Tag Team', how: 'Make a friend', icon: 'people', kept: true, goal: 1, count: (t) => t.friends },
+  { id: 'friends-5', name: 'Full Party', how: 'Make 5 friends', icon: 'people', kept: true, goal: 5, progress: true, count: (t) => t.friends },
+  { id: 'friends-10', name: 'Friendship Speech', how: 'Make 10 friends', icon: 'heart', kept: true, gold: true, goal: 10, progress: true, count: (t) => t.friends },
   ...UNIT_BADGES.map(([unit, name, icon], i) => {
     const { lessons } = TUTORIAL_UNITS.find(({ id }) => id === unit);
     return { id: `unit-${unit}`, name, how: `Finish Unit ${i + 1} of the Tutorial`, icon, unit, gold: unit === 'mastery', goal: lessons.length, progress: true, count: (t) => lessons.filter((id) => t.lessons.includes(id)).length };
@@ -137,8 +144,8 @@ function addDuel(t, r, name) {
 
 // Every badge as this player has it: { id, earned: when or null, duel: the startedAt of the duel
 // that earned it, have: how far along (at most the goal) }. tutorial: what's kept of their lessons
-// (tutorial-units.js), or null.
-export function badgesOf(records, name, tutorial = null) {
+// (tutorial-units.js), or null. kept: what's kept of their Decks and friends (milestones.js), or null.
+export function badgesOf(records, name, tutorial = null, kept = null) {
   const t = newTotals();
   t.cards = Object.create(null); t.foes = Object.create(null); // names as keys
   const got = {};
@@ -148,5 +155,9 @@ export function badgesOf(records, name, tutorial = null) {
   }
   t.lessons = (tutorial && tutorial.done) || [];
   for (const b of BADGES) if (b.unit && tutorial && tutorial.units[b.unit]) got[b.id] = { earned: tutorial.units[b.unit] };
+  if (kept) {
+    t.built = kept.built; t.friends = kept.friends;
+    for (const b of BADGES) if (b.kept && kept.at[b.id]) got[b.id] = { earned: kept.at[b.id] };
+  }
   return BADGES.map((b) => ({ id: b.id, earned: null, duel: null, ...got[b.id], have: Math.min(b.goal, b.count(t)) }));
 }

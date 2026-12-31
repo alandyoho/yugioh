@@ -60,15 +60,15 @@ export function xpOf(records, name, tutorial = null, now = Date.now(), badges = 
   for (const b of badges) {
     if (!b.earned) continue;
     const worth = badgeOf(b.id).gold ? XP.gold : XP.badge;
-    const event = !badgeOf(b.id).unit && byDuel.get(b.earned);
+    const event = !badgeOf(b.id).unit && !badgeOf(b.id).kept && byDuel.get(b.earned);
     if (event) event.badges += worth;
-    else events.push({ at: b.earned, duel: 0, streak: 0, badges: worth, lesson: true });
+    else events.push({ at: b.earned, duel: 0, streak: 0, badges: worth, noDuel: true });
   }
   let xp = 0, since = null, last = null;
   for (const e of events.sort((a, b) => a.at - b.at)) {
     const total = e.duel + e.streak + e.badges, was = afterRest(xp, since, e.at);
     if (total) { xp = was + total; since = e.at; }
-    if (e.lesson) continue;
+    if (e.noDuel) continue;
     const rank = rankFor(was + total);
     last = { startedAt: e.startedAt, duel: e.duel, streak: e.streak, badges: e.badges, total, before: was, after: was + total, rank: rank !== rankFor(was) ? rank.id : null };
   }

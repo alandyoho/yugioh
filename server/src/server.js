@@ -68,6 +68,7 @@ import { recordReplay, replayFor, REPLAYS } from './replay.js';
 import { FINISHED, recordDuel } from './finishedDuels.js';
 import { RECORDS, monsterTypes } from './duelRecords.js';
 import { beforeLeaving } from './duel.js';
+import { createMilestones, deckPrint } from './milestones.js';
 import { addOlderDuels, duelMoves, historyOf } from './duelHistory.js';
 import { rivalsOf, statsOf, versus } from './playerStats.js';
 import { roomFor, liveDuels } from './spectate.js';
@@ -413,7 +414,8 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
   };
   const pictureOf = (username) => (db.getDocument('users', username) || {}).imageURL || null;
   // The practice bot has a picture, but no rank.
-  const ranks = createRanks(db, TUTORIAL);
+  const milestones = createMilestones(db, { starters: new Set(starterDecks.mains().map(deckPrint)), botName: practiceBotName });
+  const ranks = createRanks(db, TUTORIAL, milestones);
   const rankOf = (username) => (username === practiceBotName() ? null : ranks(username));
   // Saves a copy of a deck among the player's decks, under a name they don't have yet, and
   // answers that name. hasUpdates makes the app save the new pictures on the phone.
@@ -423,7 +425,8 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       const profile = db.getDocument('users', username);
       const taken = new Set(Array.isArray(profile.decks) ? profile.decks : []);
       name = freeDeckName(wanted, (n) => taken.has(n) || !!db.getDocument('decks', `${username}-${n}`));
-      db.putDocument('decks', `${username}-${name}`, deck);
+      // copyOf: what it's a copy of, so it only counts for a badge once it's changed.
+      db.putDocument('decks', `${username}-${name}`, { ...deck, copyOf: deckPrint(deck.mainDeck) });
       db.putDocument('users', username, applyUpdate(profile, { decks: { __op: 'arrayUnion', values: [name] }, hasUpdates: true }));
     });
     notify('decks', `${username}-${name}`);
@@ -647,7 +650,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
         const card = stats.favoriteCard && cards.card(stats.favoriteCard.name);
         if (card) stats.favoriteCard.card_images = (card.card_images || []).slice(0, 1);
         const { badge = null } = db.getDocument('users', name) || {};
-        const tutorial = db.getDocument(TUTORIAL, name), badges = badgesOf(records, name, tutorial);
+        const tutorial = db.getDocument(TUTORIAL, name), badges = badgesOf(records, name, tutorial, db.transaction(() => milestones.record(name)));
         const xp = xpOf(records, name, tutorial, Date.now(), badges);
         return { username: name, imageURL: pictureOf(name), rank: xp.rank, xp, badge, badges, stats };
       };
@@ -710,6 +713,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     // ---- your rank, for the ring around your own picture ----
     if (req.method === 'GET' && url.pathname === '/rank') {
       const { username } = ownProfile(requireUser(), url.searchParams.get('username'));
+      db.transaction(() => milestones.record(username));
       return send(res, 200, { rank: rankOf(username) });
     }
 
@@ -719,7 +723,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       const { username, badge = null } = await readJson(req);
       ownProfile(me, username);
       if (badge !== null) {
-        const has = badgesOf(db.listDocuments(RECORDS).map(({ data }) => data), username, db.getDocument(TUTORIAL, username)).find((b) => b.id === badge);
+        const has = badgesOf(db.listDocuments(RECORDS).map(({ data }) => data), username, db.getDocument(TUTORIAL, username), milestones.of(username)).find((b) => b.id === badge);
         if (!has || !has.earned) throw new HttpError(403, "You haven't earned that badge", 'permission-denied');
       }
       db.transaction(() => db.putDocument('users', username, { ...db.getDocument('users', username), badge }));
@@ -1125,6 +1129,8 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
             let next = collection === 'rooms' ? applyRoomRules(previous, updated, { writer }) : updated;
             // Who may change what: access.js.
             if (allowWrite(me, collection, id, req.method, body, previous, next) === 'skip') return { skipped: true, data: previous };
+            // A Deck is about to go: it still counts.
+            if (collection === 'users' && previous && (next.decks || []).length < (previous.decks || []).length) milestones.record(id);
             if (collection === 'rooms') next = settle(id, next);
             if (collection === 'rooms') {
               next = writes.save(id, previous, next, { by: writer, ...write, fields: req.method === 'PUT' ? body.data : body.fields });
@@ -1148,7 +1154,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
           allowWrite(me, collection, id, 'DELETE', null, previous, null);
           db.deleteDocument(collection, id);
           if (collection === 'rooms') writes.forget(id);
-          if (collection === 'users') db.deleteDocument(TUTORIAL, id); // the name can be taken again
+          if (collection === 'users') { db.deleteDocument(TUTORIAL, id); milestones.forget(id); } // the name can be taken again
           notify(collection, id);
           return send(res, 200, { ok: true });
         }
