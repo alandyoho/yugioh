@@ -231,7 +231,7 @@ class DraggableDuelingRoomPage extends Component {
             hasBeenFlippedBefore: false
         }
         this.popupBackgroundColor = new Animated.Value(0)
-        this.waitingForOpponentViewOpacity = new Animated.Value(0.50)
+        this.waitingForOpponentViewOpacity = new Animated.Value(0.88)
         this.damageFlash = new Animated.Value(0)
         this.popupBackgroundColorOpacity = colors.surface
         this.popupOpacity = 1
