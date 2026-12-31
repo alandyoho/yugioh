@@ -23,6 +23,7 @@ export const STEPS = {
   attackTwice: { monstersOnly: 'boolean', attacksOfMoved: 'boolean', extraOfLast: 'boolean', extraMonsters: 'boolean' },
   battleMod: { mod: 'string' },
   blockZones: { side: 'string', rows: 'array', until: 'string', of: 'string', named: 'string' },
+  bottomCard: {},
   bonusNormal: {
     name: 'string', except: 'string', optional: 'boolean', times: 'number', attribute: 'string',
     many: 'boolean', race: 'string', level: 'number', normal: 'boolean',

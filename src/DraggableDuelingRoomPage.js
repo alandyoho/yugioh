@@ -50,7 +50,7 @@ import { findBattleTricks, useBattleTrick, damageStepOptions, battleEffectUsedWr
 import DamageStepDialog from "./DuelingRoomPageComponents/DamageStepDialog"
 import { upOnField, needsProblem, totalLevelProblem, totalLevelPossible, withCount, movedNone, tossFor, matchesFilter, declaredFilter, withoutOne } from "../server/shared/card-actions"
 import { drawChoices } from "../server/shared/normal-draw"
-import { levelOf, extraKinds, ALL_TYPES, ALL_ATTRIBUTES, boardNeedsProblem, attackStepProblem, parseActions, isGemini, describeStep, sayStep, sayWords, candidates, unpaidTribute, tokenRoom, counterProblem, counterLoan, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, banishCostProblem, lpChange, activationTimingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
+import { chateauSaves, levelOf, extraKinds, ALL_TYPES, ALL_ATTRIBUTES, boardNeedsProblem, attackStepProblem, parseActions, isGemini, describeStep, sayStep, sayWords, candidates, unpaidTribute, tokenRoom, counterProblem, counterLoan, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, banishCostProblem, lpChange, activationTimingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
 import { momentHolds } from "../server/shared/moments"
 import { findTriggers, damageTaken } from "../server/shared/triggers"
 import { withTokenPictures, boardTokenPicture } from "./utils/tokens"
@@ -1044,6 +1044,23 @@ class DraggableDuelingRoomPage extends Component {
                     done.push(describeStep(step))
                     continue
                 }
+                // Goblin Circus: the bottom card of your Deck, shown to both players, goes on top or is banished face-down.
+                if (step.do === "bottomCard") {
+                    const seen = await this.deckOp("get", { order: "draw" })
+                    const bottom = ((seen && seen.drawOrder) || []).slice(-1)[0]
+                    if (!bottom) throw stop("Your Deck is empty.")
+                    const banish = await this.askChoice(card.name, `The bottom card of your Deck is ${bottom.name}.`, ["Place It on Top", "Banish It Face-Down"]) === 1
+                    const r = await this.deckOp("take", { pile: "mainDeck", id: bottom.id, uid: bottom.uid })
+                    if (!r.card) throw stop(`${bottom.name} isn't in your Deck any more.`)
+                    if (banish) {
+                        const now = applyStep({ mine, theirs, step: { do: "move", to: "banished", faceDown: true, pick: { from: ["deck"], side: "mine", filter: {}, n: 1 } }, picks: [{ key: "taken", card: r.card, side: "mine", zone: "taken", index: -1 }], me, opponent: them, turn: this.state.duel && this.state.duel.turn })
+                        await this.writeBoards(now.mine, now.theirs, { mine, theirs })
+                        mine = now.mine; theirs = now.theirs
+                    }
+                    else await this.deckOp("put", { pile: "mainDeck", card: r.card, position: "top" })
+                    done.push(`Reveal ${bottom.name}, ${banish ? "banished face-down" : "placed on top of the Deck"}`)
+                    continue
+                }
                 // Spellbook Organization: "Look at the top 3 cards of your Deck, then return them ... in any order".
                 if (step.do === "orderTop") {
                     if (step.ofMoved) { if (lastMoved < 2) continue; step = { ...step, n: lastMoved } }
@@ -1057,7 +1074,7 @@ class DraggableDuelingRoomPage extends Component {
                     }
                     order.push(left[0])
                     // Gishki Mollusk: "to the top or to the bottom of the Deck, in any order".
-                    const under = step.askEnd ? await this.askChoice(card.name, "Return them to the top or the bottom of your Deck?", ["Top", "Bottom"]) === 1 : false
+                    const under = step.askEnd ? await this.askChoice(card.name, order.length === 1 ? `The top card of your Deck is ${order[0].name}. Return it to the top or the bottom?` : "Return them to the top or the bottom of your Deck?", ["Top", "Bottom"]) === 1 : false
                     if (under) for (const c of order) {
                         const r = await this.deckOp("take", { pile: "mainDeck", id: c.id, uid: c.uid })
                         if (r.card) await this.deckOp("put", { pile: "mainDeck", card: r.card, position: "bottom" })
@@ -2176,9 +2193,24 @@ class DraggableDuelingRoomPage extends Component {
                     p.zone = "taken"
                     mine = { ...mine, hand: r.hand, graveyard: r.graveyard }
                 }
+                if (chateauSaves(step, card, mine, picks) && (await this.askChoice("Madolche Chateau", `Add ${picks.filter(p => p.zone === "graveyard" && p.side === "mine").map(p => p.card.name).join(" and ")} to your hand instead of returning to the Deck?`, ["Add to Hand", "Return to the Deck"])) === 0) step = { ...step, to: "hand", top: undefined, bottom: undefined, say: undefined }
                 if (step.to === "field" && step.do === "move" && !step.control && !step.onto) {
                     for (const p of picks) {
                         const from = { hand: "hand", graveyard: "graveyard", banished: "banished", taken: "deck" }[p.zone] || p.zone
+                        // Tyrant Dragon, from the graveyard: "unless you Tribute 1 Dragon monster".
+                        if (p.card.name === "Tyrant Dragon" && from === "graveyard") {
+                            const tribute = { do: "move", to: "graveyard", cost: true, tribute: true, pick: { from: ["monsters"], side: "mine", filter: { kind: "monster", race: "Dragon" }, n: 1, all: false, upTo: false } }
+                            const dragons = candidates({ mine, theirs, step: tribute, self, source: card })
+                            if (dragons.length) {
+                                const keys = await this.pickCards({ title: p.card.name, question: "Tribute which Dragon monster to Special Summon it from the graveyard?", options: dragons, n: 1, upTo: false })
+                                if (!keys) throw stop(null)
+                                const paid = applyStep({ mine, theirs, step: tribute, picks: dragons.filter(o => keys.includes(o.key)), me, opponent: them, turn: this.state.duel && this.state.duel.turn, self })
+                                await this.writeBoards(paid.mine, paid.theirs, { mine, theirs })
+                                mine = paid.mine; theirs = paid.theirs
+                                done.push("Tribute 1 Dragon monster")
+                                continue
+                            }
+                        }
                         if (!(await this.confirmSummon(p.card, "special", from, card && card.name))) throw stop(null)
                     }
                 }

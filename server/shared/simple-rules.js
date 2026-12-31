@@ -33,6 +33,8 @@ const GHOSTRICK_FIELDS = ['Ghostrick Parade', 'Ghostrick Museum', 'Ghostrick Man
 export const NO_TRAPS = /When this card is Normal Summoned(?: successfully[,:] no Trap Cards can be activated|, Trap Cards cannot be activated)/i;
 // The sentences each rule stands for.
 const COVERS = {
+  "Koa'ki Meiru Doom": [/^Negate the effects of LIGHT and DARK monsters that activate during the Main Phase/i],
+  "Gravekeeper's Shaman": [/^Negate all monster effects that activate in the (?:GY|Graveyard), except "Gravekeeper's" monsters/i, /^While "Necrovalley" is on the field, your opponent cannot activate Field Spell Cards/i],
   Horseytail: [/^When this Token is destroyed by battle with a Plant/i],
   "Gravekeeper's Oracle": [/^You can Tribute 3 monsters or 1 "Gravekeeper's" monster to Tribute Summon/i],
   'Number C43: High Manipulator of Chaos': [/^All Tokens you control can make a second attack/i],
@@ -518,6 +520,9 @@ export function simpleLockProblems(room, user, action) {
   if (quiet) out.push(`${quiet.source}: you can't activate monster effects in the hand or graveyard during this Battle Phase.`);
   const everyone = [...upOf(room[board]), ...upOf(foe)];
   const effect = action.effect;
+  if (isMonster(card) && ['LIGHT', 'DARK'].includes(card.attribute) && ['main1', 'main2'].includes(duel.phase) && everyone.some((c) => c.name === "Koa'ki Meiru Doom" && !c.negated)) out.push("Koa'ki Meiru Doom: the effects of LIGHT and DARK monsters that activate during the Main Phase are negated.");
+  if (isMonster(card) && action.zone === 'graveyard' && !has(card, "Gravekeeper's") && everyone.some((c) => c.name === "Gravekeeper's Shaman" && !c.negated)) out.push("Gravekeeper's Shaman: monster effects that activate in the graveyard are negated.");
+  if (/Spell/.test(card.type || '') && card.race === 'Field' && everyone.some((c) => c.name === 'Necrovalley') && upOf(foe).some((c) => c.name === "Gravekeeper's Shaman" && !c.negated)) out.push("Gravekeeper's Shaman: you can't activate Field Spell Cards while \"Necrovalley\" is on the field.");
   if (isMonster(card) && effect && !card.exists) {
     // A Summon by its own procedure (Cyber Dragon) isn't an effect that activates.
     const fromHand = action.zone === 'hand' || (!action.zone && (effect.from || []).length > 0 && effect.from.every((z) => z === 'hand'));

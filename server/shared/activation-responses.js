@@ -187,7 +187,7 @@ export const ACTIVATION_RESPONSES = {
   // Monsters that shield themselves or others from what targets them, at no cost.
   'Gora Turtle of Illusion': { kinds: ['spell', 'trap'], from: 'm1', detach: 0, opponentsOnly: true, negateOnly: true, judged: 'that targets this card' },
   'Frontier Wiseman': { kinds: ['spell'], from: 'm1', detach: 0, judged: 'that targets a Warrior monster you control' },
-  'Tyrant Dragon': { kinds: ['trap'], from: 'm1', detach: 0, judged: 'that targets this card', partial: true, covers: /^Negate any Trap effects that target this card on the field/i },
+  'Tyrant Dragon': { kinds: ['trap'], from: 'm1', detach: 0, judged: 'that targets this card', covers: /^Negate any Trap effects that target this card on the field/i },
   'Mid Shield Gardna': { kinds: ['spell'], from: 'm1', detach: 0, faceDown: true, flipUp: true, judged: 'that targets this face-down card and nothing else', partial: true, covers: /^Negate the activation of any Spell Card that targets this 1 face-down monster|^At that time, flip this card into face-up Defense Position/i },
   "Fiend's Hand Mirror": { kinds: ['spell'], opponentsOnly: true, retarget: 'any', judged: 'that targets 1 Spell or Trap Card' },
   'Mermail Abysstrite': { kinds: ['spell', 'trap'], from: 'm1', detach: 1, opponentsOnly: true, retarget: 'self', judged: 'that targets exactly 1 face-up "Mermail" monster you control, and could target this card', partial: true, covers: /^During either player's turn, when your opponent targets exactly 1 face-up "Mermail" monster you control for an attack/i },

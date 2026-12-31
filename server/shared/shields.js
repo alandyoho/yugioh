@@ -90,8 +90,11 @@ const HOST = {
 // Each turn, only the first monster of a kind.
 const first = (x, test) => (monstersOf(x.own).some((c) => test(c) && saves(c, x.turn)) ? false : 'once');
 const forest = (c) => ['Beast', 'Beast-Warrior', 'Plant'].includes(c.race);
+// Gravekeeper's Shaman: with "Necrovalley" on the field, the other player's effects can't destroy Field Spells.
+const fieldSpell = (c, x) => effect(x) && /Spell/.test(c.type || '') && c.race === 'Field' && [x.own, x.other].some((b) => upOf(b).some((s) => s.name === 'Necrovalley'));
 // On cards of the same player's field: (card, x, the card with the rule).
 const AURA = {
+  "Gravekeeper's Shaman": (c, x, s) => !s.negated && !!x.byOpponent && fieldSpell(c, x),
   'Lone Wolf': (c, x) => battle(x) && isMonster(c) && ['Chu-Ske the Mouse Fighter', 'Monk Fighter', 'Master Monk'].includes(c.name),
   'Xyz Tribalrivals': (c, x) => effect(x) && isMonster(c) && isXyz(c) && (c.xyzMaterials || []).length >= 2,
   // Winged Beasts, Insects and Plants in the same battle position as Alpacaribou.
@@ -121,6 +124,7 @@ const EVERYWHERE = {
 // On the monster battling the one this card is equipped to (Thorn of Malice: "cannot be destroyed by that battle").
 // On the monsters of the other player's field.
 const FOES = {
+  "Gravekeeper's Shaman": (c, x) => !x.byOpponent && fieldSpell(c, x),
   'Serpent Suppression': (c, x) => battle(x) && !c.defensePosition && atkOf(c) === 0 && has(x.foe, 'Reptilianne'),
 };
 const FOE_OF_HOST = { 'Thorn of Malice': (c, x) => battle(x) };
