@@ -68,8 +68,8 @@ test('Maharaghi remembers its Summon in the hand, for your next Draw Phase only'
   const end = structuredClone(r); end.duel.phase = 'end'; r = applyRoomRules(r, end, { writer: 'yugi', by: 'yugi' });
   const next = structuredClone(r); Object.assign(next.duel, { turn: 4, phase: 'draw', turnPlayer: 'kaiba' }); r = applyRoomRules(r, next, { writer: 'yugi', by: 'yugi' });
   assert.deepEqual([r.hostBoard.hand.map((c) => c.name), r.hostBoard.hand[0].foresaw], [['Maharaghi'], 3]);
-  const offered = (turn, player, held = r.hostBoard.hand) => { const a = room(board({ hand: held }), board(), { turn: turn - 1, phase: 'end', turnPlayer: 'x' }), b = room(board({ hand: held }), board(), { turn, phase: 'draw', turnPlayer: player }); return findTriggers(a, b, { me: 'yugi', board: 'hostBoard' }).filter((t) => !ownNeedsProblem(t.effect, b.hostBoard, t.card, b.duel, b.guestBoard)).map((t) => t.card.name); };
-  assert.deepEqual([offered(5, 'yugi'), offered(4, 'kaiba'), offered(7, 'yugi'), offered(5, 'yugi', [real('Maharaghi', { exists: false })])], [['Maharaghi'], [], [], []]);
+  const effect = read('Maharaghi'), held = r.hostBoard.hand[0], works = (turn, c = held) => !ownNeedsProblem(effect, r.hostBoard, c, { ...r.duel, turn, phase: 'draw' }, r.guestBoard);
+  assert.deepEqual([effect.trigger, works(5), works(4), works(3), works(7), works(5, real('Maharaghi', { exists: false }))], ['beforeDraw', true, true, false, false, false]);
 });
 
 test('Goblin Circus is offered in your own End Phase', () => {

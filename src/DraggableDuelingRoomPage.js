@@ -3100,6 +3100,16 @@ class DraggableDuelingRoomPage extends Component {
             Alert.alert("Draw Phase skipped", "A card's effect makes you skip this Draw Phase.")
             return
         }
+        // Maharaghi: "during your next Draw Phase (before you draw)".
+        const early = this.state[this.state.thisBoard]
+        for (const [zone, cards] of [["hand", early.hand || []], ["monsters", (early.m1 || []).map(z => (z && z.card ? z.card : z))]]) {
+            for (const [index, card] of cards.entries()) {
+                if (!card || (zone === "monsters" && (!card.exists || card.set))) continue
+                for (const effect of parseActions(card).effects.filter(e => e.trigger === "beforeDraw")) {
+                    if (!ownNeedsProblem(effect, early, card, duel, this.state[this.state.thatBoard])) await this.runEffect(card, effect, { side: "mine", zone, index, id: card.id, uid: card.uid, card })
+                }
+            }
+        }
         // Magical Blast, Skull Flame, Malefic World ...: something else instead of the normal draw (shared/normal-draw.js).
         const choices = drawChoices(this.state[this.state.thisBoard])
         if (choices.length) {
