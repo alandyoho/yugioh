@@ -38,6 +38,7 @@ export const monsters = (board) => SLOTS.filter((i) => here(cardIn(board.m1 && b
 // ---- how good a board is for its owner ----
 // Monsters by their ATK (or DEF, if higher, a little less), cards in the Spell & Trap Zones
 // and in the hand, and LP. Used to compare a board before and after a Spell.
+const UNKNOWN = { atk: 1200, def: 1200 }; // your face-down monster, whatever it is
 const monsterValue = (c) => Math.max(atk(c), def(c) * 0.8) + 200;
 export function valueOf(mine, theirs) {
   // ATK and DEF with what's changing them on this board (an Equip Card, a Field Spell, a lasting gain).
@@ -45,7 +46,7 @@ export function valueOf(mine, theirs) {
   const now = (b, i, c) => { if (c.set) return c; const key = b === mine ? 'guestBoard' : 'hostBoard'; const st = currentStats(room, key, i); return { atk: st.atk, def: st.def }; };
   const side = (b) => {
     let v = 0;
-    for (const i of SLOTS) { const c = cardIn(b.m1 && b.m1[i]); if (here(c)) v += monsterValue(now(b, i, c)) - (c.negated && !c.set ? 100 : 0); }
+    for (const i of SLOTS) { const c = cardIn(b.m1 && b.m1[i]); if (here(c)) v += monsterValue(b === theirs && c.set ? UNKNOWN : now(b, i, c)) - (c.negated && !c.set ? 100 : 0); }
     for (const i of [1, 2, 3, 4, 5, 6]) { const c = cardIn(b.st && b.st[i]); if (here(c) && !c.spent) v += 400; }
     v += 350 * ((b.hand || []).length);
     v += 0.25 * (typeof b.lifePoints === 'number' ? b.lifePoints : 8000);
@@ -113,7 +114,7 @@ export function chooseExtraSummon({ me, them, extra = [], duel = null, username 
 // The sets of the bot's face-up monsters (zone indexes) that fit the card's materials, weakest
 // first: Xyz, the number of monsters with its Level; Synchro, its Tuner(s) and non-Tuners whose
 // Levels add up to its Level.
-function materialSets(card, faceUp, me) {
+export function materialSets(card, faceUp, me) {
   const c = (i) => cardIn(me.m1[i]);
   // Debris Dragon, Ronintoadin and the like: only the monsters that may be materials for this card.
   const byAtk = [...faceUp].filter((i) => !materialBlock(c(i), isXyzMonster(card) ? 'xyz' : 'synchro', card)).sort((a, b) => atk(c(a)) - atk(c(b)));
@@ -282,11 +283,29 @@ export function usableEffect(card) {
 
 // Which cards a step is used on: the opponent's best cards for what removes cards; for what
 // brings a monster out or into the hand, the bot's best; for a cost, its least useful.
-function pickFor(step, options) {
+//   ctx: { want, seen, self }: the planner's own choice of targets (want, optionKeys to take first),
+//   where to note what there was to choose from (seen), and the card using it.
+export const optionKey = (o) => `${o.side}:${o.zone}:${o.card ? copyKey(o.card) : o.index}`;
+function pickFor(step, options, ctx = {}) {
+  const wanted = (list) => (ctx.want ? [...list.filter((o) => ctx.want.includes(optionKey(o))), ...list.filter((o) => !ctx.want.includes(optionKey(o)))] : list);
+  const ranked = rankFor(step, options, ctx, wanted);
+  if (ctx.seen && !step.pick.all && !step.pick.self && options.length > ranked.length) ctx.seen.push({ cost: !!step.cost, options, picked: ranked });
+  return ranked;
+}
+function rankFor(step, options, ctx, wanted) {
+  // Machina Fortress: "discard Machine monsters whose total Levels equal 8 or more": the least it can.
+  if (step.cost && step.pick.minTotalLevel) {
+    const use = [], pool = options.filter((o) => !(ctx.self && ctx.self.card && sameCopy(o.card, ctx.self.card))).sort((a, b) => atk(a.card) - atk(b.card));
+    const total = () => use.reduce((k, o) => k + (Number(o.card.level) || 0), 0);
+    for (const o of pool) if (total() < step.pick.minTotalLevel) use.push(o);
+    for (const o of [...use]) if (total() - (Number(o.card.level) || 0) >= step.pick.minTotalLevel) use.splice(use.indexOf(o), 1);
+    return total() >= step.pick.minTotalLevel ? use : [];
+  }
   const n = step.pick.all || step.pick.self ? options.length : Math.min(step.pick.n || 1, options.length);
   const removing = ['graveyard', 'banished', 'hand', 'deck'].includes(step.to) && !step.cost;
-  const worth = (o) => (isMonster(o.card) ? Math.max(atk(o.card), def(o.card)) : 300);
-  const ranked = [...options].sort((a, b) => {
+  // Your face-down cards are unknown to it.
+  const worth = (o) => (o.side === 'theirs' && o.card && o.card.set ? (o.zone === 'monsters' ? 1200 : 300) : isMonster(o.card) ? Math.max(atk(o.card), def(o.card)) : 300);
+  const ranked = wanted([...options].sort((a, b) => {
     if (step.cost) return worth(a) - worth(b);
     if (removing && ['monsters', 'spelltraps'].includes(a.zone)) {
       // Take the opponent's cards from the field first, strongest first; the bot's own last.
@@ -294,7 +313,7 @@ function pickFor(step, options) {
       return a.side === 'theirs' ? worth(b) - worth(a) : worth(a) - worth(b);
     }
     return worth(b) - worth(a);
-  });
+  }));
   // "up to": only what helps (the opponent's field cards, or the bot's own gains).
   if ((step.pick.upTo || step.optional) && removing) return ranked.filter((o) => o.side === 'theirs' || !['monsters', 'spelltraps'].includes(o.zone)).slice(0, n);
   // Obedience Schooled: "with different names": one of each name.
@@ -309,7 +328,7 @@ function pickFor(step, options) {
 // the steps done (for the log) and how many cards it drew, or null when it can't be carried out.
 // answer: how the other player answered its activation ({ reflect, retarget }: activation-responses.js).
 const PHONE_STEPS = ['bait', 'lastTurn', 'xyzDuel', 'tributeNow', 'equipShot', 'clash', 'lastCounter', 'juniors', 'theyChoose', 'iChoose', 'swapLp', 'theyPickAttribute', 'copyChosen', 'orderTop', 'lookTop', 'theirTop', 'xyzNow', 'peekHand', 'myGuess', 'theirChoiceOf', 'zoneDie', 'shuffleDeck', 'blockZones', 'shiftZone', 'distribute', 'swapAttacker', 'tradeAttack', 'declareAny', 'payMultiple', 'lockBoth', 'synchroNow', 'theirGuess', 'magicHats', 'turnLock', 'excavateTop', 'heroEmerges', 'reequip', 'bottomCard', 'tuckTop', 'gatherEquips', 'soulExchange', 'synchroLend', 'copyCard'];
-export async function runEffect({ card, effect, mine, theirs, self, me, opponent, io, decks = {}, turn, answer = null }) {
+export async function runEffect({ card, effect, mine, theirs, self, me, opponent, io, decks = {}, turn, answer = null, want = null, seen = null }) {
   const reflect = Number(answer && answer.reflect) || 0;
   const absorb = !!answer && answer.reflect === 'absorb'; // Energy-Absorbing Monolith
   const stopped = answer && ['guard', 'void'].includes(answer.reflect) ? answer.reflect : null; // Trap of Board Eraser, Ring of Defense
@@ -446,7 +465,8 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     if (step.do === 'revealPick') {
       const options = candidates({ mine, theirs, mainDeck: decks.mainDeck || [], extraDeck: [], step, self });
       if (options.length < step.pick.n) return null;
-      const worth = (o) => (isMonster(o.card) ? atk(o.card) : 1200);
+      // Your face-down cards are unknown to it.
+  const worth = (o) => (o.side === 'theirs' && o.card && o.card.set ? (o.zone === 'monsters' ? 1200 : 300) : isMonster(o.card) ? atk(o.card) : 1200);
       const shown = [...options].sort((a, b) => worth(b) - worth(a)).slice(0, step.pick.n);
       const answer = step.chooser === 'opponent' && io.theirOption ? await io.theirOption(shown.map((o) => o.card.name), card.name, step.question) : null;
       const keep = answer != null && shown[answer] ? answer : Math.floor(Math.random() * shown.length);
@@ -667,7 +687,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       if (!options.length) return null;
       const many = step.pick.n || 1;
       if (options.length < many) return null;
-      lastPicks = step.pick.battled || step.pick.battling ? options : pickFor({ ...step, pick: { ...step.pick, n: many } }, options);
+      lastPicks = step.pick.battled || step.pick.battling ? options : pickFor({ ...step, pick: { ...step.pick, n: many } }, options, { want, seen, self });
       done.push(step);
       continue;
     }
@@ -693,7 +713,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       const chosen = options.length <= n ? options : options.filter((o, i) => (onField ? picked.includes(i) : hasIt(ids, o.card))).slice(0, n);
       theirs1 = chosen.length < n ? [...chosen, ...options.filter((o) => !chosen.includes(o)).sort(() => Math.random() - 0.5).slice(0, n - chosen.length)] : chosen;
     }
-    let picks = (theirs1 || (again && again.length ? again : step.pick.battled || step.pick.battling || step.pick.random ? options : pickFor(step, named || options))).map((o) => ({ ...o }));
+    let picks = (theirs1 || (again && again.length ? again : step.pick.battled || step.pick.battling || step.pick.random ? options : pickFor(step, named || options, { want, seen, self }))).map((o) => ({ ...o }));
     if (step.pick.target) lastTargetPick = JSON.stringify(step.pick);
     if (!picks.length) continue;
     // Skill Prisoner: the effect is negated.
@@ -741,7 +761,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
 
 // A dry run of an effect: the board's value for the bot afterwards minus before, with the Deck
 // copied (a drawn card counts as an unknown card in the hand). null when it can't be used.
-export async function planEffect({ card, effect, mine, theirs, self, me, opponent, mainDeck = [], extraDeck = [] }) {
+export async function planEffect({ card, effect, mine, theirs, self, me, opponent, mainDeck = [], extraDeck = [], turn, want = null, seen = null }) {
   const decks = { mainDeck: [...mainDeck], extraDeck: [...extraDeck] };
   const io = {
     take: async (pile, c) => { const i = decks[pile].findIndex((x) => sameCopy(x, c)); if (i < 0) return null; const [got] = decks[pile].splice(i, 1); return got; },
@@ -749,7 +769,7 @@ export async function planEffect({ card, effect, mine, theirs, self, me, opponen
     put: async () => {},
   };
   const before = valueOf(mine, theirs);
-  const after = await runEffect({ card, effect, mine, theirs, self, me, opponent, io, decks });
+  const after = await runEffect({ card, effect, mine, theirs, self, me, opponent, io, decks, turn, want, seen });
   if (!after) return null;
   // A stopped attack, or an ended Battle Phase, saves what the attack would have cost.
   const saved = (after.stopAttack || after.endBattle ? 1000 : 0) + 100 * (after.millTheirs || 0) - 300 * (after.drawTheirs || 0);
