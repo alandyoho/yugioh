@@ -7,7 +7,7 @@
 import { atkOf, CARDS, HAND_LIMIT, isSpell, makeBoard, movesOn, play, refuse, targetsFor, tributesFor } from './engine.js';
 
 export const START_POINTS = 4000;
-const list = (counts) => Object.entries(counts).flatMap(([k, n]) => Array(n).fill(k));
+export const list = (counts) => Object.entries(counts).flatMap(([k, n]) => Array(n).fill(k));
 
 // Yours has only cards from the lessons. Malevolent Nuzzler and Kuriboh are left out: their effects in the
 // Graveyard and the hand aren't part of these rules.
@@ -24,15 +24,15 @@ export function shuffle(cards, random) {
   return out;
 }
 
-export function newDuel(random = Math.random, who = random() < 0.5 ? 'you' : 'vex') {
-  const yours = shuffle(YOUR_DECK, random), his = shuffle(VEX_DECK, random);
-  const board = makeBoard({ you: START_POINTS, vex: START_POINTS, hand: yours.slice(0, 5), deck: yours.slice(5), phase: 'draw', first: true, positions: true, spells: true, turns: 999 });
+export function newDuel(random = Math.random, who = random() < 0.5 ? 'you' : 'vex', { points = START_POINTS, yourDeck = YOUR_DECK, vexDeck = VEX_DECK } = {}) {
+  const yours = shuffle(yourDeck, random), his = shuffle(vexDeck, random);
+  const board = makeBoard({ you: points, vex: points, hand: yours.slice(0, 5), deck: yours.slice(5), phase: 'draw', first: true, positions: true, spells: true, turns: 999 });
   return { ...board, foeHand: his.slice(0, 5), foeDeck: his.slice(5), who, over: null };
 }
 
 // The same board from the other side of the table.
-const flip = (b) => ({ ...b, you: b.vex, vex: b.you, mine: b.foe, foe: b.mine, back: b.foeBack, foeBack: b.back, hand: b.foeHand, foeHand: b.hand, deck: b.foeDeck, foeDeck: b.deck });
-const seenBy = (duel, who) => (who === 'vex' ? flip(duel) : duel);
+export const flip = (b) => ({ ...b, you: b.vex, vex: b.you, mine: b.foe, foe: b.mine, back: b.foeBack, foeBack: b.back, hand: b.foeHand, foeHand: b.hand, deck: b.foeDeck, foeDeck: b.deck });
+export const seenBy = (duel, who) => (who === 'vex' ? flip(duel) : duel);
 
 // What a player can see: the other one's hand, Deck and face-down cards are blanks, and so is the order of
 // their own Deck.
@@ -96,10 +96,10 @@ export function take(duel, move, answer = null) {
   return { duel: next, ...did, used };
 }
 
-const up = (zones) => zones.map((m, zone) => m && { ...m, zone }).filter((m) => m && m.pos !== 'set');
-const best = (items, score) => items.reduce((top, it) => (top === null || score(it) > score(top) ? it : top), null);
+export const up = (zones) => zones.map((m, zone) => m && { ...m, zone }).filter((m) => m && m.pos !== 'set');
+export const best = (items, score) => items.reduce((top, it) => (top === null || score(it) > score(top) ? it : top), null);
 const defOf = (m) => CARDS[m.k].def;
-const guardOf = (m) => (m.pos === 'atk' ? atkOf(m) : defOf(m));
+export const guardOf = (m) => (m.pos === 'atk' ? atkOf(m) : defOf(m));
 
 // Vex's next move, from what he can see. His habits are what beats him: he attacks every face-down
 // monster, he never wonders about your Set cards, and he holds on to monsters he can't Summon yet.

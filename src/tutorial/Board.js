@@ -32,14 +32,14 @@ export function Reading({ k, onClose }) {
       <DuelWindow style={styles.window}>
         <FadeScaleImage source={pictureOf(k, '')} resizeMode="contain" style={{ width, height: width / CARD_ASPECT }} />
         <Text style={styles.cardName}>{card.name}</Text>
-        <Text style={styles.faint}>{card.sort ? card.kind : `${card.rank ? 'Rank' : 'Level'} ${card.rank || card.level} · ${card.kind}${card.tuner ? ' · Tuner' : card.from ? ` · ${{ xyz: 'Xyz', synchro: 'Synchro', fusion: 'Fusion' }[card.from]} Monster` : ''}`}</Text>
+        <Text style={styles.faint}>{card.sort ? card.kind : `${card.rank ? 'Rank' : 'Level'} ${card.rank || card.level} · ${card.kind}${card.tuner ? ' · Tuner' : card.ritual ? ' · Ritual' : card.from ? ` · ${{ xyz: 'Xyz', synchro: 'Synchro', fusion: 'Fusion' }[card.from]} Monster` : ''}`}</Text>
         {card.sort ? <Text style={styles.finishText}>{card.desc}</Text> : (
           <View style={styles.stats}>
             <View style={styles.stat}><Text style={styles.statValue}>{card.atk}</Text><Text style={styles.faint}>ATK, for attacking</Text></View>
             <View style={styles.stat}><Text style={styles.statValue}>{card.def}</Text><Text style={styles.faint}>DEF, for defending</Text></View>
           </View>
         )}
-        {card.from || card.effect ? <Text style={styles.finishText}>{card.desc}</Text> : null}
+        {card.from || card.effect || card.ritual ? <Text style={styles.finishText}>{card.desc}</Text> : null}
         <Text style={[styles.faint, { marginTop: 10 }]}>Tap to close</Text>
       </DuelWindow>
     </TouchableOpacity>

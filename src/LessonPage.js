@@ -10,7 +10,7 @@ import { DuelWindow, haptic, MazeBackdrop, palette } from './ui/terminal';
 import { aimsFor, answerCard, answersTo, atkOf, callsFor, CARDS, during, findsFor, hitsFor, isSpell, judge, play, refuse, targetsFor, tributesFor, tributeZones, tricksFor, vexEvent, nextPhase, paysFor, vexPlay, withTrick, zoneOf } from './tutorial/engine';
 import { addLink, askedNow, openChain, repliesOf, resolveChain, speedOf, vexReply } from './tutorial/chain';
 import { ChainResolving, ReplyPrompt } from './tutorial/ChainPanel';
-import { fusionsFor, isExtra, materialsWrong } from './tutorial/extra';
+import { fusionsFor, isExtra, materialsWrong, offerWrong } from './tutorial/extra';
 import MaterialPicker from './tutorial/MaterialPicker';
 import { Deal, Trim } from './tutorial/DeckSteps';
 import { afterLesson, finishText, lessonOf, unitFinished } from './tutorial/lessons';
@@ -18,6 +18,7 @@ import { UnitBadge } from './components/Badge';
 import { badgeOf, boardStyles, HitNumber, LifePoints, Reading, UsedCard, useFight } from './tutorial/Board';
 import { Arrow, Finger, holds, LessonCard, lessonTile, measure, pictureOf, TapFinger, Zone, DeckPile, PHASE_NAME, PhaseBar } from './tutorial/Pieces';
 import { readDone, saveDone } from './tutorial/progress';
+import Question from './tutorial/Question';
 import Speech, { TapAnywhere, PORTRAITS } from './tutorial/Speech';
 import { cacheImage } from './utils/cardImages';
 import { CARD_ASPECT } from './utils/cardSize';
@@ -31,60 +32,6 @@ const withAtk = (k) => `${CARDS[k].name} · ${CARDS[k].atk} ATK`;
 // One lesson, played on a small duel board (tutorial/lessons.js says what happens in it).
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const middle = (box, root) => ({ x: box.x - root.x + box.width / 2, y: box.y - root.y + box.height / 2 });
-
-// The two monsters a question is about.
-function Match({ his, facing, pos }) {
-  const height = Math.min(118, windowSize().height * 0.135), size = { width: height * CARD_ASPECT, height };
-  const one = (title, k, at) => (
-    <View style={styles.matchSide}>
-      <Text style={styles.matchTitle}>{title}</Text>
-      <LessonCard k={k} {...size} turned={at === 'def'} badge={badgeOf({ k, pos: at }, true)} disabled />
-    </View>
-  );
-  return <View style={styles.match}>{one('His friend’s', his, 'atk')}<Text style={styles.versus}>vs</Text>{one('Facing', facing, pos)}</View>;
-}
-
-const SHOWN = Math.min(150, windowSize().height * 0.17);
-
-// A question, or steps to put in order. Calls onRight() once.
-function Question({ step, onRight, onWrong }) {
-  const [tried, setTried] = useState([]);
-  const [right, setRight] = useState(false);
-  const { ask, order } = step;
-  const answer = (i) => {
-    if (right || tried.includes(i)) return;
-    if (order ? i === tried.length : i === ask.answer) {
-      const all = [...tried, i];
-      haptic('light');
-      if (order) setTried(all);
-      if (!order || all.length === order.items.length) { setRight(true); onRight(); }
-    } else {
-      haptic('warning');
-      if (!order) setTried([...tried, i]);
-      onWrong();
-    }
-  };
-  const rows = order ? order.shown.map((i) => [i, order.items[i]]) : ask.options.map((text, i) => [i, text]);
-  return (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.options}>
-      {ask && ask.match ? <Match {...ask.match} /> : null}
-      {ask && ask.shows ? <View style={styles.match}><LessonCard k={ask.shows} width={SHOWN * CARD_ASPECT} height={SHOWN} disabled /></View> : null}
-      {rows.map(([i, text]) => {
-        const good = order ? tried.includes(i) : right && i === ask.answer;
-        const out = !order && tried.includes(i);
-        return (
-          <TouchableOpacity key={i} onPress={() => answer(i)} disabled={right || good || out} activeOpacity={0.7}
-            style={[styles.option, good && styles.optionRight, out && styles.optionOut]}
-            accessibilityRole="button" accessibilityLabel={text} accessibilityState={{ disabled: right || good || out, selected: good }}>
-            <Text style={[styles.optionText, good && { color: colors.onAccent }]}>{text}</Text>
-            {good ? (order ? <Text style={styles.place}>{i + 1}</Text> : <Icon name="check" size={20} color={colors.onAccent} />) : null}
-            {out ? <Icon name="x" size={20} color={colors.danger} /> : null}
-          </TouchableOpacity>
-        );
-      })}
-    </ScrollView>
-  );
-}
 
 function LessonPage({ navigation, user }) {
   const lesson = lessonOf(navigation.getParam('lesson'));
@@ -105,7 +52,8 @@ function LessonPage({ navigation, user }) {
   const [prompt, setPrompt] = useState(null); // you can answer a card: ReplyPrompt's props
   const [resolving, setResolving] = useState(null); // a Chain being carried out: ChainResolving's props
   const [showExtra, setShowExtra] = useState(false); // the Extra Deck's cards, in place of the hand
-  const [choosing, setChoosing] = useState(null); // { card, zone, zones, note }: materials being picked
+  // Materials being picked: { card, zone, zones, note }. For a Ritual also hand, the cards chosen there, and spell, the move.
+  const [choosing, setChoosing] = useState(null);
   const [finished, setFinished] = useState(null);
   const said = useMemo(() => ({ ...line, say: line.say.replace('{name}', nameOf(user.username)) }), [line, user.username]);
   const losses = useRef(0), walls = useRef(0), ending = useRef(false), speech = useRef(null);
@@ -123,7 +71,7 @@ function LessonPage({ navigation, user }) {
   // Spells and Traps are shown large the moment they're used, so their pictures are fetched first.
   useEffect(() => {
     const used = lesson.steps.flatMap(({ board: b, card }) => (b ? [card, ...(b.extra || []), ...b.mine.map((m) => m?.k), ...b.hand, ...b.deck, ...b.back.map((m) => m?.k), ...b.foeBack.map((m) => m?.k)] : []));
-    for (const k of new Set(used)) if (k && (isSpell(k) || isExtra(k) || CARDS[k].trick)) cacheImage(pictureOf(k, '').uri);
+    for (const k of new Set(used)) if (k && (isSpell(k) || isExtra(k) || CARDS[k].ritual || CARDS[k].trick)) cacheImage(pictureOf(k, '').uri);
     // And what a Spell can add from the Deck.
     for (const { board: b } of lesson.steps) b?.hand.flatMap((h) => findsFor(b, h) || []).forEach((k) => cacheImage(pictureOf(k, '').uri));
   }, [lesson]);
@@ -159,8 +107,15 @@ function LessonPage({ navigation, user }) {
 
   // The finger and arrow, once the board has been drawn.
   const showGuide = useCallback(async () => {
+    // A Ritual Spell is played first. Then its Tributes are tapped, on the field and in the hand.
+    if (choosing && choosing.spell) {
+      const k = step.with.find((m) => !choosing.hand.includes(m) && !choosing.zones.some((z) => board.mine[z].k === m));
+      const [r, box] = await Promise.all([measure(root.current), measure(k && (cards.current[`mine-${k}`] || cards.current[`hand-${k}`]))]);
+      if (live.current && r && box && box.width) setGuide({ at: middle(box, r) });
+      return;
+    }
     // Open the Extra Deck, drag the monster out, then tap the rest of its materials.
-    if (step.with) {
+    if (step.with && !isSpell(step.card)) {
       const to = step.with.length ? zoneOf(board.mine, step.with[0]) : board.mine.findIndex((m) => !m);
       const left = choosing && step.with.map((k) => zoneOf(board.mine, k)).find((z) => !choosing.zones.includes(z));
       if (choosing && left === undefined) return;
@@ -446,8 +401,8 @@ function LessonPage({ navigation, user }) {
       if (move.type === 'cast' || move.type === 'special') await show(move.card);
       if (move.type === 'activate') await show(board.back[move.zone].k);
       if (move.find && live.current) await show(move.find); // it has to be shown
-      // Then what Polymerization made.
-      const made = verdict.board.mine.find((m) => m && isExtra(m.k) && board.extra?.includes(m.k));
+      // Then what Polymerization or a Ritual Spell made.
+      const made = verdict.board.mine.find((m) => m && ((isExtra(m.k) && board.extra?.includes(m.k)) || (CARDS[m.k].ritual && board.hand.includes(m.k))));
       if (live.current && made && move.type !== 'special') await show(made.k);
       if (!live.current) return;
       if (['turn', 'place', 'draw', 'next', 'discard', 'calloff'].includes(move.type)) haptic('light');
@@ -515,8 +470,21 @@ function LessonPage({ navigation, user }) {
     haptic('light');
     setChoosing({ ...choosing, note: null, zones: choosing.zones.includes(z) ? choosing.zones.filter((at_) => at_ !== z) : [...choosing.zones, z] });
   };
+  const toggleTribute = (k) => {
+    if (isSpell(k) || k === choosing.card) { haptic('warning'); setChoosing({ ...choosing, note: k === choosing.card ? `${CARDS[k].name} is the one being Summoned.` : 'Only monsters can be Tributed.' }); return; }
+    haptic('light');
+    setChoosing({ ...choosing, note: null, hand: choosing.hand.includes(k) ? choosing.hand.filter((h) => h !== k) : [...choosing.hand, k] });
+  };
   const summonChosen = () => {
     const { card, zone, zones: used } = choosing;
+    if (choosing.spell) {
+      const offer = { zones: used, hand: choosing.hand }, no = offerWrong(board, CARDS[card].ritual, offer);
+      const chosen = [...used.map((z) => board.mine[z].k), ...choosing.hand];
+      if (no && !(step.act === 'refused' && String([...chosen].sort()) === String([...step.with].sort()))) { haptic('warning'); setChoosing({ ...choosing, note: no }); return; }
+      setChoosing(null);
+      tryMove({ ...choosing.spell, target: null, offer });
+      return;
+    }
     const wrong = materialsWrong(board, card, used);
     // A step can ask for a Summon that doesn't work; otherwise the window says what's missing.
     if (wrong && !(step.act === 'refused' && used.length === step.with.length)) { haptic('warning'); setChoosing({ ...choosing, note: wrong }); return; }
@@ -527,6 +495,8 @@ function LessonPage({ navigation, user }) {
   // Uses a Spell. When it could go on more than one card, that's asked first.
   const useSpell = (k, move) => {
     if (step.act === 'cast' && k !== step.card) return setLine({ who: 'juno', mood: 'hint', say: step.wrong });
+    // With its monster in the hand, what to Tribute is asked next.
+    if (CARDS[k].makes && refuse(board, move) === 'offer') return setChoosing({ card: CARDS[k].makes, spell: move, zones: [], hand: [] });
     if (k === 'poly' && !refuse(board, move)) {
       const made = fusionsFor(board);
       return showMenu({ title: 'Fusion Summon which monster?', options: [...made.map((m) => CARDS[m].name), 'Cancel'], cancelButtonIndex: made.length }, (i) => {
@@ -618,6 +588,7 @@ function LessonPage({ navigation, user }) {
   };
 
   const dropHand = async (k, x, y) => {
+    if (choosing) return;
     if (isSpell(k)) {
       const rows = await Promise.all(backs.current.map(measure));
       const to = rows.findIndex((box) => holds(box, x, y));
@@ -648,6 +619,7 @@ function LessonPage({ navigation, user }) {
       haptic('light');
       return next();
     }
+    if (choosing) return choosing.spell ? toggleTribute(k) : undefined;
     if (step.act === 'discard') return tryMove({ type: 'discard', card: k });
     if (step.act === 'read') return setReading(k); // a tap reads it too: the point is to look
     setAiming(null);
@@ -678,7 +650,7 @@ function LessonPage({ navigation, user }) {
   const playing = liftedHand || (picked && picked.hand) || (step.guide && !aiming && (['summon', 'cast', 'place'].includes(step.act) || (step.act === 'refused' && board.hand.includes(step.card))) && step.card);
   const spell = !!playing && isSpell(playing);
   const tributing = !!playing && !spell && tributesFor(playing) > 0 && tributesFor(playing) <= board.mine.filter(Boolean).length;
-  const handRow = !!step.act && !busy && (lifted === 'hand' || (picked && picked.hand) || (step.guide && !aiming && ['summon', 'refused', 'cast', 'place'].includes(step.act)));
+  const handRow = !!step.act && !busy && !choosing && (lifted === 'hand' || (picked && picked.hand) || (step.guide && !aiming && ['summon', 'refused', 'cast', 'place'].includes(step.act)));
   // Where the Extra Deck card being dragged can go: an Xyz Monster only on top of a monster.
   const extraTo = (m) => lifted === 'extra' && (CARDS[liftedHand]?.from !== 'xyz' || !!m);
   const pile = board.extra || [];
@@ -802,7 +774,7 @@ function LessonPage({ navigation, user }) {
                   ))}
                 </View>
               ) : board.hand.map((k) => (
-                <LessonCard key={k} ref={(r) => { cards.current[`hand-${k}`] = r; }} k={k} {...inHand} picked={!!picked && picked.hand === k} disabled={!free}
+                <LessonCard key={k} ref={(r) => { cards.current[`hand-${k}`] = r; }} k={k} {...inHand} picked={choosing ? !!choosing.hand?.includes(k) : !!picked && picked.hand === k} disabled={!free}
                   onLift={(up) => { setLifted(up ? 'hand' : null); setLiftedHand(up ? k : null); }} onDrop={(x, y) => dropHand(k, x, y)} onTap={() => tapHand(k)} onHold={() => setReading(k)} />
               ))}
             </View>
@@ -811,7 +783,7 @@ function LessonPage({ navigation, user }) {
       </SafeAreaView>
       {guide && !question ? (guide.to ? <Finger {...guide} reduce={reduce} /> : <TapFinger {...guide} reduce={reduce} />) : null}
       <HitNumber hit={hit} />
-      {choosing ? <MaterialPicker card={choosing.card} chosen={choosing.zones.map((z) => board.mine[z].k)} note={choosing.note} onSummon={summonChosen} onCancel={() => setChoosing(null)} /> : null}
+      {choosing ? <MaterialPicker card={choosing.card} chosen={[...choosing.zones.map((z) => board.mine[z].k), ...(choosing.hand || [])]} note={choosing.note} onSummon={summonChosen} onCancel={() => setChoosing(null)} /> : null}
       {resolving ? <ChainResolving {...resolving} /> : null}
       {prompt ? <ReplyPrompt {...prompt} /> : null}
       <UsedCard k={shown} />
@@ -839,16 +811,6 @@ const styles = { ...boardStyles, ...StyleSheet.create({
   fill: { height: 10, borderRadius: 5, backgroundColor: palette.cyan },
   lessonTitle: { ...StyleSheet.flatten(type.heading), marginTop: 10 },
   talkTop: { marginTop: 18, marginBottom: 14 },
-  match: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 22, marginBottom: 12 },
-  matchSide: { alignItems: 'center', gap: 8, minWidth: 110 },
-  matchTitle: { fontSize: 15, fontWeight: '700', color: palette.text },
-  versus: { ...StyleSheet.flatten(type.section) },
-  options: { paddingHorizontal: 16, paddingBottom: 24, gap: 12 },
-  option: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 12, backgroundColor: palette.base, borderWidth: 1.5, borderColor: palette.zoneLine, borderRadius: 6 },
-  optionRight: { backgroundColor: colors.accent, borderColor: colors.accent },
-  optionOut: { borderColor: colors.danger, opacity: 0.7 },
-  optionText: { flex: 1, fontSize: 17, lineHeight: 22, fontWeight: '600', color: colors.text },
   extraRow: { flexDirection: 'row', gap: 10, alignItems: 'center', paddingHorizontal: 12, paddingTop: 20, paddingBottom: 6, borderWidth: 1.5, borderColor: palette.cyan, borderRadius: 8, backgroundColor: 'rgba(4, 8, 20, 0.6)' },
   extraTitle: { position: 'absolute', left: 0, right: 0, top: 2, textAlign: 'center', fontSize: 13, fontWeight: '800', color: palette.text },
-  place: { fontSize: 19, fontWeight: '900', color: colors.onAccent },
 }) };

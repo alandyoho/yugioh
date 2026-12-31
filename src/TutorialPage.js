@@ -8,7 +8,9 @@ import { connect } from 'react-redux';
 import { colors, type } from './ui/theme';
 import { ALL_CORNERS, chamferPath, haptic, MazeBackdrop, palette, terminalText } from './ui/terminal';
 import { lessonOf, LESSONS, lessonStatus, unlockedBy, UNITS } from './tutorial/lessons';
-import { readDone, syncDone } from './tutorial/progress';
+import { readDone, syncTutorial } from './tutorial/progress';
+import { ReviewCard, ReviewWindow } from './tutorial/Review';
+import { reviewOf } from './tutorial/reviews';
 import useReduceMotion from './utils/useReduceMotion';
 
 // The tutorial's skill tree: a circuit that lights up lesson by lesson (tutorial/lessons.js).
@@ -86,7 +88,7 @@ function Node({ lesson, status, current, fresh, unlocked, x, y, width, onPress, 
       </Animated.View>
       <View style={[styles.words, { alignItems: left ? 'flex-end' : 'flex-start' }]}>
         <Text style={[styles.title, locked && styles.dim, left && styles.end]}>{lesson.title}</Text>
-        <Text style={[styles.about, left && styles.end]}>{lesson.final && !lesson.duel && !done ? 'Already play? Start here. Win first try to skip the unit.' : lesson.about}</Text>
+        <Text style={[styles.about, left && styles.end]}>{lesson.final && !lesson.duel && !lesson.after && !done ? 'Already play? Start here. Win first try to skip the unit.' : lesson.about}</Text>
       </View>
     </TouchableOpacity>
   );
@@ -105,6 +107,8 @@ function TutorialPage({ navigation, user }) {
   const { width } = useWindowDimensions();
   const reduce = useReduceMotion();
   const [done, setDone] = useState(null);
+  const [review, setReview] = useState(null); // a question about an earlier lesson
+  const [asking, setAsking] = useState(false);
   // Back from a lesson: what it finished and unlocked. The path runs to the next lesson ('path'),
   // then its lock breaks ('open').
   const [news, setNews] = useState(null);
@@ -151,7 +155,8 @@ function TutorialPage({ navigation, user }) {
       });
       later(1500, () => { if (opened.length) haptic('rigid'); setNews({ finished, opened, stage: 'open' }); });
       later(2700, () => setNews(null));
-    }).then(() => syncDone(user.username)).then((all) => {
+    }).then(() => syncTutorial(user.username)).then(({ done: all, review: waits }) => {
+      if (live) setReview(waits);
       // Lessons finished on another phone: they're just there, without the unlocking.
       if (!live || !all || all.length <= (known.current || []).length) return;
       known.current = all;
@@ -178,6 +183,7 @@ function TutorialPage({ navigation, user }) {
           <Text style={styles.heading}>Tutorial</Text>
           <Text style={styles.count}>{done ? `${done.filter((id) => LESSONS.some((l) => l.id === id)).length} of ${LESSONS.length}` : ''}</Text>
         </View>
+        {done && review ? <ReviewCard review={review} onPress={() => setAsking(true)} /> : null}
         {done ? (
           <ScrollView ref={scroll} contentContainerStyle={{ paddingBottom: 60 }}
             onContentSizeChange={() => { sized.current = true; openAtFirst(); }}>
@@ -226,6 +232,10 @@ function TutorialPage({ navigation, user }) {
           </ScrollView>
         ) : null}
       </SafeAreaView>
+      {asking && review && reviewOf(review.lesson) ? (
+        <ReviewWindow key={`${review.lesson}-${review.n}`} review={review} username={user.username} onClose={() => setAsking(false)}
+          onNext={(waits) => { setReview(waits); if (!waits) setAsking(false); }} />
+      ) : null}
     </View>
   );
 }

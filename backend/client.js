@@ -529,9 +529,15 @@ export async function duelMoves(username, id) {
   return request('GET', `/duel/history?username=${encodeURIComponent(username)}&id=${encodeURIComponent(id)}`);
 }
 
-// Adds the Tutorial lessons finished on this phone to your account: { done: every one you've finished }.
-export async function tutorialProgress(username, done) {
-  return request('POST', '/tutorial', { body: { username, done } });
+// Adds the Tutorial lessons finished on this phone to your account: { done: every one you've finished,
+// review: { lesson, n, more } for a question that's waiting, or null, reminders: whether you get reminders of them }.
+// reminders: true or false to change that.
+export async function tutorialProgress(username, done, reminders) {
+  return request('POST', '/tutorial', { body: { username, done, offset: -new Date().getTimezoneOffset(), reminders } });
+}
+// Your answer to that question: { review } is the next one, or null.
+export async function answerReview(username, lesson, right) {
+  return request('POST', '/tutorial/review', { body: { username, lesson, right } });
 }
 
 // Your rank (server/shared/ranks.js), or null before the first one.

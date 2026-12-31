@@ -15,8 +15,9 @@ const pendingOf = (chain, more) => { const links = linksOf(chain); return { ...l
 // What answering with it costs you.
 const costOf = (k, board) => (k === 'tools' ? 'Pay 1000 Life Points' : k === 'jammer' ? `Discard ${CARDS[board.hand[0]].name}` : undefined);
 
-/** can: links you could add. slow: cards that aren't fast enough. note: what Juno says about your last choice. onPick(k or null) */
-export function ReplyPrompt({ state, can, slow, note, onPick }) {
+/** can: links you could add. slow: cards that aren't fast enough. note: what Juno says about your last choice.
+ *  what: what you'd be answering, when it isn't a card. about: { k: what it would do }. onPick(k or null) */
+export function ReplyPrompt({ state, can, slow, note, what, about, onPick }) {
   const last = state.chain.at(-1);
   return (
     <DuelWindow style={styles.window} accessibilityViewIsModal>
@@ -24,10 +25,10 @@ export function ReplyPrompt({ state, can, slow, note, onPick }) {
         <Text style={styles.title} accessibilityRole="header">{state.chain.length > 1 ? `Chain Link ${state.chain.length}` : 'Respond?'}</Text>
         <Text style={styles.points} accessibilityLabel={`You have ${state.board.you} Life Points`}>{state.board.you} LP</Text>
       </View>
-      <Text style={styles.words}>Vex used {CARDS[last.k].name}.</Text>
+      <Text style={styles.words}>{last ? `Vex used ${CARDS[last.k].name}.` : what}</Text>
       {state.chain.length > 1 ? <ChainLine pending={pendingOf(state.chain)} me="you" /> : null}
       {note ? <Text style={styles.note} accessibilityLiveRegion="polite">{note}</Text> : null}
-      {can.map(({ k }) => <AppButton key={k} title={CARDS[k].name} subtitle={costOf(k, state.board)} onPress={() => onPick(k)} style={styles.button} />)}
+      {can.map(({ k }) => <AppButton key={k} title={CARDS[k].name} subtitle={about ? about[k] : costOf(k, state.board)} onPress={() => onPick(k)} style={styles.button} />)}
       {slow.map((k) => (
         <TouchableOpacity key={k} onPress={() => onPick(k)} style={styles.slow} accessibilityRole="button" accessibilityLabel={`${CARDS[k].name}, Speed ${speedOf(k)}`}>
           <Text style={styles.slowText}>{CARDS[k].name}</Text>

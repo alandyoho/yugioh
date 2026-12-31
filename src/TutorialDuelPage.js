@@ -9,6 +9,8 @@ import { colors, type } from './ui/theme';
 import { DuelWindow, haptic, MazeBackdrop, palette, terminalText } from './ui/terminal';
 import { badgeOf, boardStyles, HitNumber, LifePoints, Reading, UsedCard, useFight } from './tutorial/Board';
 import { answersFor, hintFor, newDuel, START_POINTS, take, vexAnswer, vexMove, VEX_DECK, viewOf, YOUR_DECK } from './tutorial/duel';
+import { ChainResolving, ReplyPrompt } from './tutorial/ChainPanel';
+import { addLink, answersOf, askedSide, chainOf, chooseAnswer, duelOf, newRematch, open, opens, REMATCH_POINTS, rematchHint, rematchMove, settle, VEX_REMATCH_DECK, YOUR_REMATCH_DECK } from './tutorial/rematch';
 import { atkOf, CARDS, HAND_LIMIT, isSpell, nextPhase, reasonFor, refuse, targetsFor, tributesFor, tributeZones } from './tutorial/engine';
 import { afterLesson, finishText, unitFinished } from './tutorial/lessons';
 import { UnitBadge } from './components/Badge';
@@ -21,20 +23,44 @@ import { shown as nameOf } from './utils/playerNames';
 import { windowSize } from './utils/screenSize';
 import useReduceMotion from './utils/useReduceMotion';
 
-// The tutorial's full duel against Vex. tutorial/duel.js has the turns, his decisions and the hints.
-const ID = 'first-duel';
-const HINTS = 3;
+// The tutorial's full duels against Vex. tutorial/duel.js has the turns, his decisions and the hints of the
+// first one, and tutorial/rematch.js the second one's, where cards are answered with Chains.
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const any = (lines) => lines[Math.floor(Math.random() * lines.length)];
 const vex = (mood, say) => ({ who: 'vex', mood, say });
 const juno = (mood, say) => ({ who: 'juno', mood, say });
 const cards = (n) => `${n} ${n === 1 ? 'card' : 'cards'}`;
 
-const START = [
+const FIRST_HINTS = 3;
+const FIRST = [
   vex('smug', 'No puzzle this time. No answer. Just you and me.'),
   juno('calm', `You each have a 40-card Deck and ${START_POINTS} Life Points. Most duels start at 8000, so this one’s quicker.`),
-  juno('hint', `I’ll stay quiet unless you ask. You can tap Hint ${HINTS} times.`),
+  juno('hint', `I’ll stay quiet unless you ask. You can tap Hint ${FIRST_HINTS} times.`),
 ];
+const REMATCH = [
+  vex('smug', 'I practiced. Don’t tell Juno.'),
+  juno('calm', `I heard that. ${REMATCH_POINTS} Life Points each, and this time you can both answer cards with cards.`),
+  juno('calm', 'He has Counter Traps now, and he saves them for your best cards. Make him waste them.'),
+  juno('hint', 'You’re on your own, except for one Hint.'),
+];
+const DUELS = {
+  'first-duel': {
+    title: 'Your First Duel', start: FIRST, hints: FIRST_HINTS, deal: () => newDuel(), hint: hintFor, move: vexMove, cards: [...YOUR_DECK, ...VEX_DECK],
+    won: (name) => `Good duel, ${name}.`, lost: 'Good duel. Don’t quote me. Again?',
+  },
+  'the-rematch': {
+    title: 'The Rematch', start: REMATCH, hints: 1, deal: () => newRematch(), hint: rematchHint, move: rematchMove, cards: [...YOUR_REMATCH_DECK, ...VEX_REMATCH_DECK], chains: true,
+    won: () => 'Good. I’d have been insulted if you’d gone easy.', lost: 'I told you I practiced. Again?',
+  },
+};
+// What an answer would do, for the button it's on.
+const aboutOf = ({ k, target }, d) => {
+  const on = target && !target.side.endsWith('ack') && d[target.side][target.zone];
+  return {
+    armor: () => `Destroys ${CARDS[on.k].name}`, hole: () => `Destroys ${CARDS[on.k].name}`, book: () => `Turns ${CARDS[on.k].name} face-down`, rush: () => `${CARDS[on.k].name} gains 700 ATK`,
+    typhoon: () => 'Destroys his leftmost face-down card', jammer: () => 'Discard 1 card', tools: () => 'Pay 1000 Life Points',
+  }[k]?.();
+};
 const SAYS = {
   hurt: ['Ow!', 'That one was free.', 'Lucky.', 'I felt that.'],
   trap: ['Where did THAT come from?', 'Nobody told me about that card!', 'A Trap? Again?'],
@@ -42,16 +68,17 @@ const SAYS = {
   hits: ['Right through!', 'That’s got to sting.', 'Too easy.'],
   bounced: ['...it was hiding THAT?', 'Ow! My own attack!'],
   sets: ['One face-down. Don’t think about it too hard.', 'This one’s a surprise.'],
+  counter: ['I was SAVING this!', 'Not that one, you don’t.', 'Practice, remember?'],
 };
-
-const fresh = () => newDuel();
 
 function TutorialDuelPage({ navigation, user }) {
   const reduce = useReduceMotion();
-  const [duel, setDuel] = useState(fresh);
+  const ID = navigation.getParam('lesson') === 'the-rematch' ? 'the-rematch' : 'first-duel';
+  const game = DUELS[ID];
+  const [duel, setDuel] = useState(game.deal);
   const now = useRef(duel); // the duel as it is, for the moves that take a while to play out
   const [intro, setIntro] = useState(0); // which opening line, or null once the duel is on
-  const [line, setLine] = useState(START[0]);
+  const [line, setLine] = useState(game.start[0]);
   const [picked, setPicked] = useState(null); // { hand: k, at: place in the hand } or { mine: zone }
   const [lifted, setLifted] = useState(null); // 'hand' or 'mine', while a card is dragged
   const [liftedHand, setLiftedHand] = useState(null);
@@ -60,7 +87,9 @@ function TutorialDuelPage({ navigation, user }) {
   const [bad, setBad] = useState(null);
   const [aiming, setAiming] = useState(null); // { move, targets }: a Spell waiting for its target
   const [shown, setShown] = useState(null);
-  const [hints, setHints] = useState(HINTS);
+  const [hints, setHints] = useState(game.hints);
+  const [prompt, setPrompt] = useState(null); // you can answer a card: ReplyPrompt's props
+  const [resolving, setResolving] = useState(null); // a Chain being carried out: ChainResolving's props
   const [finished, setFinished] = useState(null);
   const lastTap = useRef({ zone: null, time: 0 });
   const live = useRef(true);
@@ -68,7 +97,7 @@ function TutorialDuelPage({ navigation, user }) {
   const { lunge, fighting, fight, hit, showHit } = useFight({ reduce, live, zones, foes });
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   // Spells and Traps are shown large the moment they're used, so their pictures are fetched first.
-  useEffect(() => { for (const k of new Set([...YOUR_DECK, ...VEX_DECK])) if (isSpell(k)) cacheImage(pictureOf(k, '').uri); }, []);
+  useEffect(() => { for (const k of new Set(game.cards)) if (isSpell(k)) cacheImage(pictureOf(k, '').uri); }, [game]);
 
   const yours = duel.who === 'you' && !duel.over && intro === null;
   const free = yours && !busy && !reading;
@@ -123,6 +152,75 @@ function TutorialDuelPage({ navigation, user }) {
     return choice < names.length ? answers[choice] : null;
   };
 
+  // The Rematch: your answer to his card, Summon or attack, or null.
+  const askYou = async (state) => {
+    const d = duelOf(state), { can, slow } = answersOf(state, 'you');
+    if (!can.length) return null;
+    const { move } = state;
+    const what = move.type === 'attack' ? `Vex attacks ${move.to === null ? 'you' : d.mine[move.to].pos === 'set' ? 'your face-down monster' : CARDS[d.mine[move.to].k].name} with ${CARDS[d.foe[move.from].k].name}.`
+      : `Vex Summoned ${CARDS[d.foe[move.zone]?.k]?.name}.`;
+    // From his side of the table, what you'd use it on is his.
+    const mirror = (l) => (state.who === 'you' || !l.target ? l : { ...l, target: { ...l.target, side: l.target.side === 'mine' ? 'foe' : l.target.side === 'foe' ? 'mine' : l.target.side } });
+    const about = Object.fromEntries(can.map((l) => [l.k, aboutOf(mirror(l), d)]));
+    let note = null;
+    for (;;) {
+      const words = note;
+      const k = await new Promise((resolve) => setPrompt({ state: { board: d, chain: chainOf(state) }, can, slow, note: words, what, about, onPick: resolve }));
+      if (!live.current) return null;
+      if (slow.includes(k)) { haptic('warning'); note = `${CARDS[k].name} isn’t fast enough to answer that.`; continue; }
+      const link = can.find((l) => l.k === k);
+      setPrompt(null);
+      if (!link || k !== 'jammer' || d.hand.length < 2) return link || null;
+      const pay = await new Promise((resolve) => showMenu({ title: 'Magic Jammer: discard which card?', options: [...d.hand.map((c) => CARDS[c].name), 'Cancel'], cancelButtonIndex: d.hand.length }, resolve));
+      if (!live.current) return null;
+      if (pay < d.hand.length) return { ...link, pay: d.hand[pay] };
+    }
+  };
+  // The Rematch: one move, every answer to it, and how it all resolves. Null when the screen was left.
+  const chainMove = async (d, move) => {
+    let state = open(d, move);
+    setDuel(duelOf(state));
+    if (state.chain.length) await show(state.chain[0].k);
+    else if (move.type !== 'attack') { haptic('light'); await wait(600); }
+    while (live.current) {
+      const his = askedSide(state) === 'vex';
+      const link = his ? chooseAnswer(state, 'vex') : await askYou(state);
+      if (!link || !live.current) break;
+      if (his) setLine(vex('smug', link.k === 'jammer' || link.k === 'tools' ? any(SAYS.counter) : `Not so fast. ${CARDS[link.k].name}!`));
+      state = addLink(state, link);
+      setDuel(duelOf(state));
+      await show(link.k);
+    }
+    if (!live.current) return null;
+    const result = settle(state), chain = chainOf(state), done = [], negated = [];
+    for (const { at, status, duel: after, ...hurt } of result.steps) {
+      const { name } = CARDS[chain[at].k];
+      if (chain.length > 1) {
+        const words = status === 'negated' ? `${name} was negated.` : status === 'nothing' ? `${name} has nothing to work on.` : `${name} resolves.`;
+        setResolving({ chain, now: status === 'negated' ? null : at, done: [...done], negated: [...negated], words });
+        await wait(1300);
+        if (!live.current) return null;
+      }
+      setDuel(after);
+      showHit(hurt);
+      done.push(at);
+      if (status === 'done' && chain[at].on !== null) negated.push(chain[at].on);
+      await wait(chain.length > 1 || hurt.hurt ? 800 : 300);
+      if (!live.current) return null;
+    }
+    setResolving(null);
+    if (result.fight) {
+      const mine = d.who === 'you';
+      await reveal(result.fight, mine ? 'foe' : 'mine', move.to);
+      if (live.current) await fight(mine ? 'mine' : 'foe', move.from, mine ? (move.to === null ? side.current : foes.current[move.to]) : zones.current[move.to ?? 2]);
+      if (!live.current) return null;
+    }
+    put(result.duel);
+    showHit(result);
+    const hurt = result.hurt || result.steps.find((s) => s.hurt)?.hurt;
+    return { ...result, hurt, trapped: chain.some((l, at) => at && l.by === 'you') || (!!chain.length && chain[0].by !== d.who) };
+  };
+
   const vexTurn = async () => {
     setBusy(true);
     setPicked(null);
@@ -130,11 +228,26 @@ function TutorialDuelPage({ navigation, user }) {
     setLine(vex('smug', 'My turn.'));
     await wait(900);
     while (live.current && now.current.who === 'vex' && !now.current.over) {
-      const d = now.current, move = vexMove(viewOf(d, 'vex'));
+      const d = now.current, move = game.move(viewOf(d, 'vex'));
       const calm = take(d, move).duel; // the board if you don't answer
       if (['draw', 'next', 'end'].includes(move.type)) {
         put(calm);
         await wait(move.type === 'draw' ? 500 : 120);
+        continue;
+      }
+      if (game.chains && opens(d, move)) {
+        const me = CARDS[move.card || (move.type === 'attack' ? d.foe[move.from] : move.type === 'turn' ? d.foe[move.zone] : d.foeBack[move.zone]).k].name;
+        const tributes = move.type === 'summon' ? tributeZones({ mine: d.foe }, move.card, move.zone).map((z) => CARDS[d.foe[z].k].name) : [];
+        const it = move.type === 'attack' && move.to !== null ? d.mine[move.to] : null;
+        setLine(vex('smug', move.type === 'attack' ? (!it ? `${me}, attack directly!` : it.pos === 'set' ? 'Let’s see what you’re hiding.' : `${me} attacks ${CARDS[it.k].name}!`)
+          : move.type === 'turn' ? `I Flip Summon ${me}!` : tributes.length ? `I Tribute ${tributes.join(' and ')} for ${me}!` : move.type === 'summon' ? `I Normal Summon ${me}!` : `I activate ${me}!`));
+        if (move.type === 'attack' || tributes.length) await wait(800);
+        const did = live.current && await chainMove(d, move);
+        if (!did || !live.current) return;
+        if (did.trapped) setLine(vex('shock', any(SAYS.trap)));
+        else if (did.hurt === 'vex') setLine(vex('shock', any(SAYS.bounced)));
+        else if (did.hurt === 'you') setLine(vex('smug', any(SAYS.hits)));
+        await wait(did.hurt || did.trapped ? 1300 : 700);
         continue;
       }
       if (move.type === 'attack') {
@@ -202,7 +315,20 @@ function TutorialDuelPage({ navigation, user }) {
       return;
     }
     setBusy(true);
-    const answer = vexAnswer(d, move), result = take(d, move, answer);
+    if (game.chains && opens(d, move)) {
+      setLifted(null);
+      const did = await chainMove(d, move);
+      if (!did || !live.current) return;
+      if (did.hurt === 'vex') setLine(vex('shock', any(SAYS.hurt)));
+      else if (did.hurt === 'you') setLine(vex('smug', any(SAYS.hits)));
+      else if (did.beat) setLine(vex('shock', any(SAYS.lostOne)));
+      await wait(500);
+      if (!live.current) return;
+      if (did.duel.over) finish(did.duel.over);
+      else setBusy(false);
+      return;
+    }
+    const answer = game.chains ? null : vexAnswer(d, move), result = take(d, move, answer);
     if (move.type === 'attack') await reveal(d, 'foe', move.to);
     if (move.type === 'cast') await show(move.card);
     if (move.type === 'activate') await show(d.back[move.zone].k);
@@ -246,25 +372,25 @@ function TutorialDuelPage({ navigation, user }) {
 
   const speech = useRef(null);
   const onNext = intro === null ? null : () => {
-    if (intro + 1 < START.length) { setLine(START[intro + 1]); setIntro(intro + 1); return; }
+    if (intro + 1 < game.start.length) { setLine(game.start[intro + 1]); setIntro(intro + 1); return; }
     setIntro(null);
     if (now.current.who === 'you') yourTurn();
     else vexTurn();
   };
   const hint = () => {
-    const { say } = hintFor(now.current);
+    const { say } = game.hint(now.current);
     haptic('light');
     setHints(hints - 1);
     setLine(juno('hint', say));
   };
   const again = () => {
-    put(fresh());
+    put(game.deal());
     setFinished(null);
-    setHints(HINTS);
+    setHints(game.hints);
     setPicked(null);
     setAiming(null);
     setBusy(false);
-    setIntro(START.length - 1);
+    setIntro(game.start.length - 1);
     setLine(vex('smug', 'Shuffle up.'));
   };
   const leave = () => {
@@ -365,7 +491,7 @@ function TutorialDuelPage({ navigation, user }) {
           <TouchableOpacity onPress={leave} style={styles.close} accessibilityRole="button" accessibilityLabel="Leave the duel">
             <Icon name="x" size={26} color={colors.text} />
           </TouchableOpacity>
-          <Text style={styles.turn} numberOfLines={1}>{intro !== null ? 'Your First Duel' : `Turn ${duel.turn}: ${duel.who === 'you' ? 'You' : 'Vex'}`}</Text>
+          <Text style={styles.turn} numberOfLines={1}>{intro !== null ? game.title : `Turn ${duel.turn}: ${duel.who === 'you' ? 'You' : 'Vex'}`}</Text>
           <TouchableOpacity onPress={hint} disabled={!free || !hints} style={[styles.hint, (!free || !hints) && styles.endOff]} accessibilityRole="button" accessibilityLabel={`Ask Juno for a hint, ${hints} left`} accessibilityState={{ disabled: !free || !hints }}>
             <Text style={styles.hintText}>Hint ({hints})</Text>
           </TouchableOpacity>
@@ -379,7 +505,7 @@ function TutorialDuelPage({ navigation, user }) {
           <View style={styles.row}>
             {duel.foeBack.map((m, z) => (
               <Zone key={z} small open={isTarget('foeBack', z)}>
-                {m ? <View style={styles.onZone}><LessonCard k={m.k} {...onField} faceDown label="Vex’s face-down card" badge="Set" disabled={!free} onTap={() => tapFoe('foeBack', z)} onDrop={() => {}} /></View> : null}
+                {m ? <View style={styles.onZone}><LessonCard k={m.k} {...onField} faceDown={!m.up} label={m.up ? `Vex’s ${CARDS[m.k].name}` : 'Vex’s face-down card'} badge={m.up ? undefined : 'Set'} disabled={!free} onTap={() => tapFoe('foeBack', z)} onDrop={() => {}} /></View> : null}
               </Zone>
             ))}
           </View>
@@ -421,7 +547,7 @@ function TutorialDuelPage({ navigation, user }) {
               onPress={!m && free && picked && picked.hand && isSpell(picked.hand) ? () => castAt(picked.hand, z) : undefined}>
               {m ? (
                 <View style={styles.onZone}>
-                  <LessonCard k={m.k} {...onField} faceDown badge="Set" disabled={!free} onTap={() => (aiming ? setAiming(null) : useSpell(m.k, { type: 'activate', zone: z }))} onHold={() => setReading(m.k)} onDrop={() => {}} />
+                  <LessonCard k={m.k} {...onField} faceDown={!m.up} badge={m.up ? undefined : 'Set'} disabled={!free} onTap={() => (aiming ? setAiming(null) : useSpell(m.k, { type: 'activate', zone: z }))} onHold={() => setReading(m.k)} onDrop={() => {}} />
                 </View>
               ) : null}
             </Zone>
@@ -450,6 +576,8 @@ function TutorialDuelPage({ navigation, user }) {
         </View>
       </SafeAreaView>
       <HitNumber hit={hit} />
+      {resolving ? <ChainResolving {...resolving} /> : null}
+      {prompt ? <ReplyPrompt {...prompt} /> : null}
       <UsedCard k={shown} />
       {reading ? <Reading k={reading} onClose={() => setReading(null)} /> : null}
       {finished ? (
@@ -459,7 +587,7 @@ function TutorialDuelPage({ navigation, user }) {
             <Text style={type.heading}>{finished.won ? 'You won' : 'You lost'}</Text>
             <Text style={styles.finishText}>{finished.text}</Text>
             <UnitBadge unit={finished.unit} />
-            <Text style={styles.quote}>{finished.won ? `“Good duel, ${nameOf(user.username)}.”` : '“Good duel. Don’t quote me. Again?”'}</Text>
+            <Text style={styles.quote}>{`“${finished.won ? game.won(nameOf(user.username)) : game.lost}”`}</Text>
             {finished.won ? <AppButton title="Continue" onPress={() => navigation.goBack()} style={styles.finishButton} /> : (
               <>
                 <AppButton title="Duel again" onPress={again} style={styles.finishButton} />

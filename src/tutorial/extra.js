@@ -60,6 +60,32 @@ export function specialSummon(next, { card, zones, zone }, make, lose) {
   next.mine[zone] = make({ k: card, fresh: true, ...(CARDS[card].from === 'xyz' && { under }) });
 }
 
+// A Ritual Summon: what its Ritual Spell Tributes. offer: { zones: [places on your field], hand: [keys] }.
+const levelsOf = (board, { zones, hand }) => [...zones.map((z) => board.mine[z]?.k), ...hand].map((k) => (k && CARDS[k].level) || 0);
+export function offerWrong(board, spell, offer = { zones: [], hand: [] }) {
+  const { name, level } = CARDS[CARDS[spell].makes];
+  const left = [...board.hand];
+  left.splice(left.indexOf(CARDS[spell].makes), 1); // the monster being Summoned can't pay for itself
+  for (const k of offer.hand) { if (!left.includes(k) || CARDS[k].sort) return 'Only monsters can be Tributed.'; left.splice(left.indexOf(k), 1); }
+  const levels = levelsOf(board, offer), sum = levels.reduce((a, b) => a + b, 0);
+  if (levels.some((n) => !n)) return 'Only monsters with a Level can be Tributed for this.';
+  if (sum < level) return levels.length ? `${levels.length > 1 ? `${levels.join(' + ')} = ${sum}` : `Level ${sum}`} isn’t enough. ${name} needs ${level} or more.` : `${name} needs Tributes: Levels adding up to ${level} or more.`;
+  if (levels.some((n) => sum - n >= level)) return 'That’s one more than you need. You can’t Tribute extra monsters.';
+  return offer.zones.length || board.mine.some((m) => !m) ? null : 'There’s no Monster Zone free for it.';
+}
+export function ritualSummon(next, k, { zones, hand }, make, lose) {
+  for (const z of zones) lose(next, z);
+  for (const h of [...hand, k]) next.hand.splice(next.hand.indexOf(h), 1);
+  next.mine[zones.length ? zones[0] : free(next.mine)] = make({ k, fresh: true });
+}
+// Every set of Tributes you could try for it, right or wrong.
+export function offersFor(board, spell) {
+  const zones = board.mine.map((m, z) => (m ? { z } : null)).filter(Boolean);
+  const hand = board.hand.filter((k) => !CARDS[k].sort && k !== CARDS[spell].makes).map((k) => ({ k }));
+  return [...zones, ...hand].reduce((all, one) => [...all, ...all.map((set) => [...set, one])], [[]])
+    .map((set) => ({ zones: set.filter((o) => o.k === undefined).map((o) => o.z), hand: set.filter((o) => o.k).map((o) => o.k) }));
+}
+
 // Every Xyz and Synchro Summon you could try, legal or not.
 export function specialMoves(board) {
   const zones = board.mine.map((m, z) => (m ? z : -1)).filter((z) => z >= 0);

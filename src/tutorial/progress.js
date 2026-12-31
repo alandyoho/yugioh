@@ -29,17 +29,18 @@ function add(username, more) {
 }
 
 // Sends what's finished on this phone and adds what the account has. Without a connection it answers
-// what's on the phone; the next time sends it.
-export async function syncDone(username) {
+// what's on the phone; the next time sends it. review: the question that's waiting (reviews.js), or null.
+export async function syncTutorial(username) {
   const mine = await readDone(username);
-  if (!username) return mine;
+  if (!username) return { done: mine, review: null };
   try {
-    const { done } = await tutorialProgress(username, mine);
-    return await add(username, Array.isArray(done) ? done.filter((id) => typeof id === 'string') : []);
+    const { done, review } = await tutorialProgress(username, mine);
+    return { done: await add(username, Array.isArray(done) ? done.filter((id) => typeof id === 'string') : []), review: review || null };
   } catch {
-    return readDone(username);
+    return { done: await readDone(username), review: null };
   }
 }
+export const syncDone = async (username) => (await syncTutorial(username)).done;
 
 export async function saveDone(username, done) {
   await add(username, done);
