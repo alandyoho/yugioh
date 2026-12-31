@@ -972,6 +972,10 @@ export function applyChainRule(previous, next) {
 export const AFTER_BATTLE = {
   'Arcana Force EX - The Dark Ruler': { then: 'Destroy all cards on the field.', what: 'was destroyed (its coin came up tails)',
     thenSteps: [{ do: 'move', pick: { from: ['monsters', 'spelltraps'], side: 'either', filter: { kind: 'card' }, n: 1, all: true, upTo: false }, to: 'graveyard', destroy: true, say: 'Destroy all cards on the field' }] },
+  'Vicious Claw': { then: 'Destroy 1 monster, except the one that battled the equipped monster, inflict 600 damage to your opponent, then Special Summon 1 "Evil Token" on their side of the field.', what: 'returned to your hand', notChosen: true,
+    thenSteps: [{ do: 'move', pick: { from: ['monsters'], side: 'either', filter: { kind: 'monster' }, n: 1, all: false, upTo: false }, to: 'graveyard', destroy: true, say: 'Destroy 1 monster, except the one that battled the equipped monster' },
+      { do: 'lp', who: 'opponent', amount: -600 },
+      { do: 'token', n: 1, side: 'theirs', token: { name: 'Evil Token', race: 'Fiend', attribute: 'DARK', level: 7, atk: 2500, def: 2500 }, position: null }] },
   "Tyrant's Tantrum": { then: 'Send 1 Spell Card from your Deck to the Graveyard.', what: 'makes you send a Spell from your Deck for the Spell you activated',
     thenSteps: [{ do: 'move', pick: { from: ['deck'], side: 'mine', filter: { kind: 'spell' }, n: 1, all: false, upTo: false }, to: 'graveyard', say: 'Send 1 Spell Card from your Deck to the graveyard' }] },
   // Clear World: for the player with an EARTH (Standby Phase) or WATER (End Phase) monster.
@@ -995,6 +999,7 @@ export function followUpEffect(x, card) {
   const read = parseActions({ id: `then:${x.name}`, name: x.name, type: (card && card.type) || 'Trap Card', race: 'Normal', desc: entry.then });
   // Retort: "a card with that name", the negated card's.
   const steps = entry.sameNameInGY ? entry.thenSteps.map((st) => ({ ...st, pick: { ...st.pick, filter: { ...st.pick.filter, names: [x.target] } } }))
+    : entry.notChosen ? entry.thenSteps.map((st) => (st.pick ? { ...st, pick: { ...st.pick, filter: { ...st.pick.filter, notIds: x.chosen || [] } } } : st))
     : entry.chosen ? entry.thenSteps.map((st) => ({ ...st, pick: { ...st.pick, filter: { ...st.pick.filter, ids: x.chosen || [] } } }))
     : entry.thenHit ? entry.thenSteps.map((st) => (st.pick ? { ...st, pick: { ...st.pick, filter: { ...st.pick.filter, ids: x.chosen || [] } } } : st)) : entry.thenSteps;
   if (steps) return { text: entry.then, steps, note: null, from: ['monsters', 'graveyard', 'spelltraps'], trigger: 'followUp', noResponse: true, ...needs };
