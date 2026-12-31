@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { parseActions, applyStep, candidates as listed, withCount, evenSplitMost } from '../shared/card-actions.js';
+import { parseActions, applyStep, candidates as listed, withCount, evenSplitMost, tieCard } from '../shared/card-actions.js';
 import { findTriggers } from '../shared/triggers.js';
 import { applyRoomRules } from '../src/rules.js';
 let id = 74950;
@@ -28,6 +28,12 @@ const declared = (hostBoard, guestBoard, by, attacker, target) => {
 };
 
 const effects = (name) => parseActions({ name, type: 'x', desc: 'x' }).effects;
+
+test('Safe Zone: tied to the monster chosen, and only from the field', () => {
+  const zone = real('Safe Zone'), pal = card('Pal'), mine = board({ s: [zone] }), self = { zone: 'spelltraps', index: 1 }, on = { zone: 'monsters', side: 'mine', index: 2, card: pal };
+  assert.deepEqual((({ card: c, ...slot }) => (c || slot).equippedTo)(tieCard(mine, self, zone, on, 'hostBoard').st[1]), { board: 'hostBoard', index: 2, id: pal.id, uid: pal.uid });
+  assert.ok(tieCard(mine, { ...self, index: 2 }, zone, on, 'hostBoard') === mine && tieCard(mine, self, zone, undefined, 'hostBoard') === mine);
+});
 
 test('Battle-Scarred: the other player pays the same, and the two cards leave together', () => {
   const lord = card('Terrorking Archfiend', { desc: 'The controller of this card pays 800 Life Points during each of his/her Standby Phases (this is not optional).' });
