@@ -167,13 +167,14 @@ export const ACTIVATION_RESPONSES = {
   'Spell of Pain': { kinds: ['spell', 'trap', 'monster'], reflect: 1, opponentsOnly: true, judged: 'that would inflict effect damage to you' },
   'Crimson Fire': { kinds: ['spell', 'trap'], reflect: 2, opponentsOnly: true, judged: 'that would inflict damage to you, while you control "Red Dragon Archfiend"' },
   // "that Spell now targets the new target": the effect goes ahead on a target this player picks
+  // (retarget 'theirs': a card of the player who activated it; 'gone': its target is gone, so it does nothing to it).
   // (retarget: 'own' a monster of theirs, 'any' a card on the field, 'self' this card).
   // "This card loses exactly 500 ATK and DEF and that activation is negated" (loses: needs that much of both).
   'Light and Darkness Dragon': { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 0, oncePerChain: true, negateOnly: true, loses: 500 },
   // (retarget 'becomes': the activated effect is now "Destroy 1 Spell/Trap Card your opponent controls").
   'Artifact Durendal': { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 1, oncePerTurn: true, retarget: 'becomes', judged: 'that is a monster effect on the field, or a Normal Spell or Trap Card' },
   'Shift': { kinds: ['spell', 'trap'], opponentsOnly: true, retarget: 'own', judged: 'that targets exactly 1 monster you control and nothing else' },
-  'Remote Revenge': { kinds: ['spell', 'trap', 'monster'], opponentsOnly: true, retarget: 'own', judged: 'that targets exactly 1 monster you control and destroys 1 monster', boardNeeds: [{ side: 'mine', min: 1, filter: { kind: 'monster' } }] },
+  'Remote Revenge': { kinds: ['spell', 'trap', 'monster'], opponentsOnly: true, retarget: 'theirs', judged: 'that targets exactly 1 monster you control, destroys 1 monster, and could target a monster your opponent controls', boardNeeds: [{ side: 'mine', min: 1, filter: { kind: 'monster' } }] },
   // The Spell's steps are turned around (forOtherPlayer).
   'Mystical Refpanel': { kinds: ['spell'], opponentsOnly: true, retarget: 'player', judged: 'that targets 1 player (such as inflicting damage, gaining LP, drawing or discarding)' },
   // reflect 'fake': the effect doesn't destroy Trap Cards of its player's; this card is what's destroyed.
@@ -911,7 +912,8 @@ export function applyChainRule(previous, next) {
     // Dragonic Knight: the activated effect goes ahead, without the card it targeted.
     if (entry.goesOn) {
       events.push({ by: link.by, kind: 'effect', name: link.response, steps: ['Send the targeted card to the graveyard'] });
-      followUps.push({ user: link.by, id: copyKey(link), name: link.response, target: target.name, at: link.at, turn: next.duel.turn, inHand: true });
+      if (i === 1) retarget = { by: link.by, name: link.response, id: link.id, where: 'gone' };
+      followUps.push({ user: link.by, id: copyKey(link), name: link.response, target: target.name, at: link.at, turn: next.duel.turn, inHand: true, goesOn: true });
       continue;
     }
     // Barrel Behind the Door: the activated effect goes ahead, but its player takes the damage.
@@ -1035,6 +1037,8 @@ export function forOtherPlayer(step) {
   if (from && from.length === 1 && from[0] === 'hand' && ['mine', 'theirs'].includes(step.pick.side)) return { ...step, pick: { ...step.pick, side: step.pick.side === 'mine' ? 'theirs' : 'mine' }, say: undefined };
   return step;
 }
+// Whether a card can be the new target (Shift: one of the answering player's; Remote Revenge: of the other's).
+export const canBecomeTarget = (retarget, o) => ['monsters', 'spelltraps'].includes(o.zone) && (retarget.where !== 'own' || o.side === 'theirs') && (retarget.where !== 'theirs' || o.side === 'mine') && (retarget.where !== 'self' || sameCopy(o.card, retarget));
 // Artifact Durendal: what the answered effect does instead, for the player who activated it.
 export const BECOMES = { do: 'move', pick: { from: ['spelltraps'], side: 'theirs', filter: { kind: 'spelltrap' }, n: 1, all: false, upTo: false }, to: 'graveyard', destroy: true };
 // What an activated effect turns into, by the answer's retarget (Artifact Durendal, Dark Deal).
