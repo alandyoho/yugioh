@@ -39,7 +39,7 @@ export function Reading({ k, onClose }) {
             <View style={styles.stat}><Text style={styles.statValue}>{card.def}</Text><Text style={styles.faint}>DEF, for defending</Text></View>
           </View>
         )}
-        {card.from ? <Text style={styles.finishText}>{card.desc}</Text> : null}
+        {card.from || card.effect ? <Text style={styles.finishText}>{card.desc}</Text> : null}
         <Text style={[styles.faint, { marginTop: 10 }]}>Tap to close</Text>
       </DuelWindow>
     </TouchableOpacity>

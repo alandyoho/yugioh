@@ -11,7 +11,8 @@ import { CARD_ASPECT } from '../utils/cardSize';
 import { windowSize } from '../utils/screenSize';
 import { CARDS, PHASES } from './engine';
 
-export const pictureOf = (k, size = '_small') => ({ uri: serverFileUrl(`${CARDS[k].id}${size}.jpg`) });
+const TOKEN = require('../../assets/token_card.jpg');
+export const pictureOf = (k, size = '_small') => (CARDS[k].token ? TOKEN : { uri: serverFileUrl(`${CARDS[k].id}${size}.jpg`) });
 
 // A lesson has one row of five zones a side, so they're bigger than a duel's seven across.
 const GAP = 8;
