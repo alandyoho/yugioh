@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from '@expo/vector-icons/Feather';
@@ -8,6 +8,8 @@ import { showMenu } from './components/duelAlert';
 import { colors, type } from './ui/theme';
 import { DuelWindow, haptic, MazeBackdrop, palette } from './ui/terminal';
 import { answersTo, atkOf, CARDS, during, isSpell, judge, refuse, targetsFor, tributesFor, tributeZones, vexEvent, nextPhase, vexPlay } from './tutorial/engine';
+import { addLink, askedNow, openChain, repliesOf, resolveChain, speedOf, vexReply } from './tutorial/chain';
+import { ChainResolving, ReplyPrompt } from './tutorial/ChainPanel';
 import { afterLesson, finishText, lessonOf } from './tutorial/lessons';
 import { badgeOf, boardStyles, HitNumber, LifePoints, Reading, UsedCard, useFight } from './tutorial/Board';
 import { Arrow, Finger, holds, LessonCard, lessonTile, measure, pictureOf, TapFinger, Zone, DeckPile, PHASE_NAME, PhaseBar } from './tutorial/Pieces';
@@ -15,6 +17,7 @@ import { readDone, saveDone } from './tutorial/progress';
 import Speech, { PORTRAITS } from './tutorial/Speech';
 import { cacheImage } from './utils/cardImages';
 import { CARD_ASPECT } from './utils/cardSize';
+import { shown as nameOf } from './utils/playerNames';
 import { windowSize } from './utils/screenSize';
 import useReduceMotion from './utils/useReduceMotion';
 
@@ -92,7 +95,10 @@ function LessonPage({ navigation, user }) {
   const [guide, setGuide] = useState(null);
   const [aiming, setAiming] = useState(null); // { move, targets }: a Spell waiting for its target
   const [shown, setShown] = useState(null); // the Spell or Trap being used
+  const [prompt, setPrompt] = useState(null); // you can answer a card: ReplyPrompt's props
+  const [resolving, setResolving] = useState(null); // a Chain being carried out: ChainResolving's props
   const [finished, setFinished] = useState(null);
+  const said = useMemo(() => ({ ...line, say: line.say.replace('{name}', nameOf(user.username)) }), [line, user.username]);
   const losses = useRef(0), walls = useRef(0);
   const lastTap = useRef({ zone: null, time: 0 });
   const endButton = useRef(null), deck = useRef(null);
@@ -106,7 +112,7 @@ function LessonPage({ navigation, user }) {
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   // Spells and Traps are shown large the moment they're used, so their pictures are fetched first.
   useEffect(() => {
-    const used = lesson.steps.flatMap(({ board: b }) => (b ? [...b.hand, ...b.deck, ...b.back.map((m) => m?.k), ...b.foeBack.map((m) => m?.k)] : []));
+    const used = lesson.steps.flatMap(({ board: b, card }) => (b ? [card, ...b.hand, ...b.deck, ...b.back.map((m) => m?.k), ...b.foeBack.map((m) => m?.k)] : []));
     for (const k of new Set(used)) if (k && isSpell(k)) cacheImage(pictureOf(k, '').uri);
   }, [lesson]);
 
@@ -234,9 +240,109 @@ function LessonPage({ navigation, user }) {
     return { who: 'vex', mood, say };
   };
 
+  // Your answer to the last link: a link to add, or null. Undefined when you have nothing to answer with.
+  const askReply = async (state, wanted) => {
+    const { can, slow } = repliesOf(state);
+    if (!can.length) return undefined;
+    const need = speedOf(state.chain.at(-1).k);
+    let note = null, tried = null;
+    for (;;) {
+      const words = note;
+      const k = await new Promise((resolve) => setPrompt({ state, can, slow, note: words, onPick: resolve }));
+      if (!live.current) return null;
+      if (slow.includes(k)) {
+        tried = k;
+        note = `Too slow. ${CARDS[k].name} is Speed ${speedOf(k)}, and ${CARDS[state.chain.at(-1).k].name} is Speed ${need}.`;
+      } else if (wanted !== undefined && k !== wanted) note = step.wrongReply;
+      else if (step.tryFirst && tried !== step.tryFirst) note = `Try ${CARDS[step.tryFirst].name} first, and see what happens.`;
+      else {
+        setPrompt(null);
+        return can.find((l) => l.k === k) || null;
+      }
+      haptic('warning');
+    }
+  };
+  // A card or an attack that can be answered: the Chain is built, resolves backwards, and then an attack goes on.
+  const chainMove = async (move) => {
+    const planned = judge(step, board, { ...move, replies: step.respond || [] });
+    if (planned.ok === false && !planned.stuck) {
+      refusedAt(move.type === 'attack' ? null : `back-${move.zone}`);
+      setLine({ who: 'juno', mood: 'hint', say: planned.say });
+      return null;
+    }
+    setBusy(true);
+    let state = openChain(board, move);
+    const replies = [];
+    setBoard(state.board);
+    if (state.chain.length) await show(state.chain[0].k);
+    while (live.current) {
+      let made;
+      if (askedNow(state) === 'vex') made = vexReply(state);
+      else {
+        made = await askReply(state, step.respond?.[replies.length]);
+        if (made !== undefined) replies.push(made && made.k);
+      }
+      if (!made || !live.current) break;
+      state = addLink(state, made);
+      setBoard(state.board);
+      await show(made.k);
+    }
+    const { chain } = state, done = [], negated = [];
+    for (const { at, board: after, status, ...hurt } of resolveChain(state)) {
+      if (!live.current) return null;
+      const { name } = CARDS[chain[at].k];
+      if (chain.length > 1) {
+        const words = status === 'negated' ? `${name} was negated.` : status === 'nothing' ? `${name} has nothing to work on.` : `${name} resolves.`;
+        setResolving({ chain, now: status === 'negated' ? null : at, done: [...done], negated: [...negated], words });
+        await wait(1500);
+        if (!live.current) return null;
+      }
+      setBoard(after);
+      showHit(hurt);
+      done.push(at);
+      if (status === 'done' && chain[at].on !== null) negated.push(chain[at].on);
+      await wait(chain.length > 1 || hurt.hurt ? 900 : 300);
+    }
+    if (!live.current) return null;
+    setResolving(null);
+    const verdict = judge(step, board, { ...move, replies });
+    if (verdict.fought) {
+      const foe = move.to === null ? null : verdict.fought.foe[move.to];
+      if (foe && foe.pos === 'set') {
+        setBoard({ ...verdict.fought, foe: verdict.fought.foe.map((m, z) => (z === move.to ? { ...m, pos: 'def' } : m)) });
+        await wait(800);
+        if (!live.current) return null;
+      }
+      await fight('mine', move.from, move.to === null ? side.current : foes.current[move.to]);
+      if (!live.current) return null;
+      setBoard(verdict.board);
+      showHit(verdict);
+      await wait(verdict.ok === null ? 500 : 1000);
+    }
+    return live.current ? verdict : null;
+  };
+  // What a step's move led to: the next step, another try, or nothing yet.
+  const settle = (verdict, move) => {
+    if (verdict.stuck) {
+      losses.current += 1;
+      const trapped = verdict.trapped !== undefined || (board.chains && verdict.lost);
+      const [who, mood, say] = step.short && !trapped ? step.short : step.lose;
+      setLine({ who, mood, say, retry: true });
+      return; // still busy, until the board is reset
+    }
+    setBusy(false);
+    if (verdict.ok) next();
+    else if (move.type === 'end') setLine(vexSays(verdict));
+  };
+
   const tryMove = async (asked) => {
     setPicked(null);
     setAiming(null);
+    if (board.chains && ['cast', 'activate', 'attack', 'answer'].includes(asked.type)) {
+      const verdict = await chainMove(asked);
+      if (verdict) settle(verdict, asked);
+      return;
+    }
     let move = asked;
     // What Vex does, and your answer to it, is part of ending the turn.
     if (move.type === 'end' && ['end', 'solve', 'survive'].includes(step.act) && !refuse(board, move)) {
@@ -274,17 +380,16 @@ function LessonPage({ navigation, user }) {
       if (move.type === 'attack' || (move.type !== 'end' && verdict.hurt)) await wait(verdict.ok === null ? 500 : 1000);
       if (move.type === 'end') await wait(1000);
     }
-    if (!live.current) return;
-    if (verdict.stuck) {
-      losses.current += 1;
-      const [who, mood, say] = step.short && verdict.trapped === undefined ? step.short : step.lose;
-      setLine({ who, mood, say, retry: true });
-      return; // still busy, until the board is reset
-    }
-    setBusy(false);
-    if (verdict.ok) next();
-    else if (move.type === 'end') setLine(vexSays(verdict));
+    if (live.current) settle(verdict, move);
   };
+
+  // Vex uses a card by himself, once his line has been read.
+  useEffect(() => {
+    if (step.act !== 'answer') return undefined;
+    setBusy(true);
+    const timer = setTimeout(() => tryMove({ type: 'answer', card: step.card }), 1300);
+    return () => clearTimeout(timer);
+  }, [at]);
 
   const retry = () => {
     walls.current = 0;
@@ -435,12 +540,12 @@ function LessonPage({ navigation, user }) {
         {question ? (
           <>
             <Text style={styles.lessonTitle}>{lesson.title}</Text>
-            <View style={styles.talkTop}><Speech line={line} onNext={onNext} reduce={reduce} /></View>
+            <View style={styles.talkTop}><Speech line={said} onNext={onNext} reduce={reduce} /></View>
             <Question key={at} step={step} onRight={answer} onWrong={() => setLine({ who: 'juno', mood: 'hint', say: step.order ? 'Not that one yet. What has to come first?' : 'Not quite. Have another look.' })} />
           </>
         ) : (
           <>
-            <View style={dim('vex')}><LifePoints name="Vex" points={board.vex} foe /></View>
+            <View style={dim('vex')}><LifePoints name="Vex" points={board.vex} foe extra={board.foeHand ? `${board.foeHand} card${board.foeHand > 1 ? 's' : ''} in hand` : undefined} /></View>
             <View ref={side} collapsable={false} style={[styles.side, small && styles.sideSmall, sideOpen && styles.sideOpen, { zIndex: fighting && fighting.startsWith('foe') ? 5 : 1 }, dim('foe')]}
               onStartShouldSetResponder={() => free && !!picked && picked.mine !== undefined} onResponderRelease={() => attackFrom(picked.mine)}>
               {sideOpen ? <Text style={styles.drop}>Drop to attack</Text> : null}
@@ -448,7 +553,7 @@ function LessonPage({ navigation, user }) {
                 <View style={styles.row}>
                   {board.foeBack.map((m, z) => (
                     <Zone key={z} small>
-                      {m ? <View style={styles.onZone}><LessonCard k={m.k} {...onField} faceDown label="Vex’s face-down card" badge="Set" onTap={() => (free && picked && picked.mine !== undefined ? attackFrom(picked.mine) : null)} onDrop={() => {}} /></View> : null}
+                      {m ? <View style={styles.onZone}><LessonCard k={m.k} {...onField} faceDown={!m.up} label={m.up ? `Vex’s ${CARDS[m.k].name}` : m.seen ? `Vex’s face-down ${CARDS[m.k].name}` : 'Vex’s face-down card'} badge={m.up ? undefined : m.seen ? 'Seen' : 'Set'} onTap={() => (free && picked && picked.mine !== undefined ? attackFrom(picked.mine) : (m.up || m.seen) && setReading(m.k))} onDrop={() => {}} /></View> : null}
                     </Zone>
                   ))}
                 </View>
@@ -464,7 +569,7 @@ function LessonPage({ navigation, user }) {
             </View>
             {/* Under the words. */}
             {guide && guide.to ? <Arrow {...guide} /> : null}
-            <View style={styles.talk}><Speech line={line} onNext={onNext} reduce={reduce} compact={small || height < 740} /></View>
+            <View style={styles.talk}><Speech line={said} onNext={onNext} reduce={reduce} compact={small || height < 740} /></View>
             <View style={[styles.row, { zIndex: lifted === 'mine' || (fighting && fighting.startsWith('mine')) ? 5 : 1 }, dim('mine')]}>
               {board.mine.map((m, z) => (
                 <View key={z} style={{ zIndex: lifted === 'mine' || fighting === `mine-${z}` ? 5 : 1 }}>
@@ -489,7 +594,7 @@ function LessonPage({ navigation, user }) {
                     onPress={!m && free && picked && picked.hand && isSpell(picked.hand) ? () => castAt(picked.hand, z) : undefined}>
                     {m ? (
                       <View style={styles.onZone}>
-                        <LessonCard k={m.k} {...onField} faceDown={m.on === undefined} badge={m.on === undefined ? 'Set' : 'Equipped'} disabled={!free} onTap={() => tapBack(z)} onHold={() => setReading(m.k)} onDrop={() => {}} />
+                        <LessonCard k={m.k} {...onField} faceDown={m.on === undefined && !m.up} badge={m.up ? undefined : m.on === undefined ? 'Set' : 'Equipped'} disabled={!free} onTap={() => tapBack(z)} onHold={() => setReading(m.k)} onDrop={() => {}} />
                       </View>
                     ) : null}
                   </Zone>
@@ -521,6 +626,8 @@ function LessonPage({ navigation, user }) {
       </SafeAreaView>
       {guide && !question ? (guide.to ? <Finger {...guide} reduce={reduce} /> : <TapFinger {...guide} reduce={reduce} />) : null}
       <HitNumber hit={hit} />
+      {resolving ? <ChainResolving {...resolving} /> : null}
+      {prompt ? <ReplyPrompt {...prompt} /> : null}
       <UsedCard k={shown} />
       {reading ? <Reading k={reading} onClose={closeReading} /> : null}
       {finished ? (
