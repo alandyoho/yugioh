@@ -78,6 +78,14 @@ export const CARDS = {
   // Unit 10.
   rota: { id: 32807846, name: 'Reinforcement of the Army', sort: 'Normal', kind: 'Normal Spell', desc: 'Add 1 Level 4 or lower Warrior monster from your Deck to your hand.' },
   captain: { id: 2460565, name: 'Marauding Captain', level: 3, atk: 1200, def: 400, kind: 'Warrior', effect: true, desc: 'Your opponent cannot target Warrior monsters for attacks, except this one. When this card is Normal Summoned: You can Special Summon 1 Level 4 or lower monster from your hand.' },
+  // Unit 11.
+  dupe: { id: 46239604, name: 'Dupe Frog', level: 2, atk: 100, def: 2000, kind: 'Aqua', effect: true, desc: 'This card\'s name becomes "Des Frog" while it is on the field. Monsters your opponent controls cannot target monsters for attacks, except this one. When this card is sent from the field to the Graveyard: You can add 1 "Frog" monster from your Deck or Graveyard to your hand, except "Dupe Frog".' },
+  avian: { id: 21844576, name: 'Elemental HERO Avian', level: 3, atk: 1000, def: 1000, kind: 'Warrior', desc: 'A winged Elemental HERO who wheels through the sky and manipulates the wind. His signature move, Featherbreak, gives villainy a blow from sky-high.' },
+  burst: { id: 58932615, name: 'Elemental HERO Burstinatrix', level: 3, atk: 1200, def: 800, kind: 'Warrior', desc: 'A flame manipulator who was the first Elemental HERO woman. Her Burstfire burns away villainy.' },
+  sparkman: { id: 20721928, name: 'Elemental HERO Sparkman', light: true, level: 4, atk: 1600, def: 1400, kind: 'Warrior', desc: "An Elemental HERO and a warrior of light who proficiently wields many kinds of armaments. His Static Shockwave cuts off the path of villainy." },
+  wingman: { id: 35809262, name: 'Elemental HERO Flame Wingman', level: 6, atk: 2100, def: 1200, kind: 'Warrior', effect: true, from: 'fusion', fuse: ['avian', 'burst'], desc: '"Elemental HERO Avian" + "Elemental HERO Burstinatrix"\nMust be Fusion Summoned and cannot be Special Summoned by other ways. When this card destroys a monster by battle and sends it to the Graveyard: Inflict damage to your opponent equal to the ATK of the destroyed monster in the Graveyard.' },
+  ecall: { id: 213326, name: 'E - Emergency Call', sort: 'Normal', kind: 'Normal Spell', desc: 'Add 1 "Elemental HERO" monster from your Deck to your hand.' },
+  zaborg: { id: 51945556, name: 'Zaborg the Thunder Monarch', level: 5, atk: 2400, def: 1000, kind: 'Thunder', effect: true, desc: 'If this card is Tribute Summoned: Target 1 monster on the field; destroy that target.' },
   // Not a real card: it has no number, and its picture comes with the app.
   token: { name: 'Fluff Token', token: true, level: 1, atk: 0, def: 0, kind: 'Plant', effect: true, desc: 'Special Summoned by the effect of "Dandylion".' },
 };
@@ -105,9 +113,11 @@ const howMany = (zones) => zones.filter(Boolean).length;
 
 // Tributes a monster needs: Levels 5 and 6 cost one, Level 7 and up costs two.
 export const tributesFor = (k) => (CARDS[k].level > 6 ? 2 : CARDS[k].level > 4 ? 1 : 0);
+// Fluff Tokens can't be Tributed for a Tribute Summon the turn they arrive.
+const canTribute = (m) => !!m && !(m.k === 'token' && m.fresh);
 // The zones they come from: the one it's played in first, then from the left.
 export function tributeZones(board, k, zone) {
-  const zones = [0, 1, 2, 3, 4].filter((z) => board.mine[z]).sort((a, b) => (b === zone) - (a === zone) || a - b);
+  const zones = [0, 1, 2, 3, 4].filter((z) => canTribute(board.mine[z])).sort((a, b) => (b === zone) - (a === zone) || a - b);
   return zones.slice(0, tributesFor(k));
 }
 
@@ -119,7 +129,16 @@ export const aimsFor = (board, k) => (k === 'taker' ? board.foe.map((m, zone) =>
 export const paysFor = (board, k) => (k === 'vortex' ? board.hand.filter((h) => h !== k) : null);
 
 // What a card can add from your Deck, or null when it doesn't search.
-export const findsFor = (board, k) => (k === 'rota' ? board.deck.filter((d) => CARDS[d].kind === 'Warrior' && CARDS[d].level <= 4) : null);
+export const findsFor = (board, k) => (k === 'rota' ? board.deck.filter((d) => CARDS[d].kind === 'Warrior' && CARDS[d].level <= 4)
+  : k === 'ecall' ? board.deck.filter((d) => CARDS[d].name.startsWith('Elemental HERO') && !isSpell(d)) : null);
+// What Zaborg can destroy when it's Tribute Summoned, as { side, zone }. With none of his monsters there, it has to be one of yours.
+export function hitsFor(board, k, zone) {
+  if (k !== 'zaborg') return [];
+  const his = board.foe.map((m, z) => (m ? { side: 'foe', zone: z } : null)).filter(Boolean);
+  if (his.length) return his;
+  const gone = tributeZones(board, k, zone);
+  return [0, 1, 2, 3, 4].filter((z) => z === zone || (board.mine[z] && !gone.includes(z))).map((z) => ({ side: 'mine', zone: z }));
+}
 // What Marauding Captain can bring along when it's Normal Summoned.
 export const callsFor = (board, k) => (k === 'captain' && howMany(board.mine) < 4 ? board.hand.filter((h) => h !== k && !isSpell(h) && CARDS[h].level <= 4) : []);
 
@@ -175,7 +194,7 @@ const cantUse = (board, k, target) => {
 // Why a move isn't allowed, or null.
 //   { type: 'cast', card, zone, target, pay, find }  use a Spell from the hand; pay: the card discarded for it; find: the card it adds   { type: 'place', card, zone }  Set a Spell or Trap
 //   { type: 'activate', zone, target }      use a Set one on your turn
-//   { type: 'summon', card, zone, how: 'atk' | 'set', call }  (call: what Marauding Captain brings along)   { type: 'attack', from, to }  (to: null for a direct attack)
+//   { type: 'summon', card, zone, how: 'atk' | 'set', call, hit }  (call: what Marauding Captain brings along; hit: what Zaborg destroys)   { type: 'attack', from, to }  (to: null for a direct attack)
 //   { type: 'special', card, zones, zone }   from the Extra Deck, with the monsters in zones
 //   { type: 'effect', zone, target }   use a monster's effect; target: the monster it Tributes
 //   { type: 'turn', zone }  change position or flip      { type: 'end' }  end the turn
@@ -210,7 +229,8 @@ export function refuse(board, move) {
   if (move.type === 'summon') {
     if (!board.hand.includes(move.card)) return 'gone';
     if (board.summoned) return 'summoned';
-    if (tributesFor(move.card) > howMany(board.mine)) return 'tributes';
+    if (tributesFor(move.card) > board.mine.filter(canTribute).length) return 'tributes';
+    if (move.hit && !hitsFor(board, move.card, move.zone).some((t) => t.side === move.hit.side && t.zone === move.hit.zone)) return 'gone';
     if (move.call && (move.how !== 'atk' || !callsFor(board, move.card).includes(move.call))) return 'gone';
     return board.mine[move.zone] && !tributeZones(board, move.card, move.zone).includes(move.zone) ? 'taken' : null;
   }
@@ -301,7 +321,7 @@ const REASONS = {
 export function reasonFor(board, move, no) {
   if (no === 'materials') return materialsWrong(board, move.card, move.zones);
   if (no !== 'tributes') return REASONS[no];
-  const { name, level } = CARDS[move.card], cost = tributesFor(move.card), have = howMany(board.mine);
+  const { name, level } = CARDS[move.card], cost = tributesFor(move.card), have = board.mine.filter(canTribute).length;
   return `${name} is Level ${level}. It needs ${cost === 1 ? '1 Tribute' : `${cost} Tributes`}, and you have ${have || 'none'}.`;
 }
 
@@ -420,7 +440,8 @@ export function play(board, move) {
     return { board: next, ...NOTHING, damage: 500, hurt: 'vex' };
   }
   if (move.type === 'summon') {
-    for (const z of tributeZones(board, move.card, move.zone)) next.mine[z] = null;
+    const hit = move.how === 'atk' && (move.hit || hitsFor(board, move.card, move.zone)[0]);
+    const tributed = tributeZones(board, move.card, move.zone).map((z) => { const { k } = next.mine[z]; lose(next, z); return k; });
     next.hand.splice(next.hand.indexOf(move.card), 1);
     next.mine[move.zone] = monster({ k: move.card, pos: move.how, fresh: true });
     next.summoned = true;
@@ -430,6 +451,14 @@ export function play(board, move) {
       next.foeBack[pit] = null;
       lose(next, move.zone);
       return { board: next, ...NOTHING, lost: true, trapped: pit };
+    }
+    // The Summon came after the Tribute, so a "when" is too late here too.
+    for (const k of tributed) sentAway(next, 'mine', k, false);
+    if (hit) {
+      const { k } = next[hit.side][hit.zone];
+      if (hit.side === 'mine') lose(next, hit.zone); else next.foe[hit.zone] = null;
+      sentAway(next, hit.side, k, true);
+      return { board: next, ...NOTHING, lost: hit.side === 'mine', beat: hit.side === 'foe' };
     }
     if (move.call) {
       next.hand.splice(next.hand.indexOf(move.call), 1);
@@ -475,6 +504,13 @@ export function play(board, move) {
   else if (move.to !== null && next.foe[move.to].pos === 'set') next.foe[move.to] = { ...next.foe[move.to], pos: 'def' };
   const hurt = r.hurts && (r.hurts === 'defender' ? 'vex' : 'you');
   if (hurt) next[hurt] = Math.max(0, next[hurt] - r.damage);
+  // Flame Wingman burns him for the ATK of what it destroyed.
+  if (r.defenderLost && !r.attackerLost && mine.k === 'wingman' && next.you) {
+    const burn = CARDS[board.foe[move.to].k].atk;
+    next.vex = Math.max(0, next.vex - burn);
+    sentAway(next, 'foe', board.foe[move.to].k, true);
+    return { board: next, damage: (hurt ? r.damage : 0) + burn, hurt: 'vex', lost: false, beat: true };
+  }
   if (r.attackerLost) sentAway(next, 'mine', mine.k, true);
   if (r.defenderLost) sentAway(next, 'foe', board.foe[move.to].k, true);
   return { board: next, damage: r.damage, hurt, lost: r.attackerLost, beat: r.defenderLost };
@@ -494,8 +530,12 @@ function playChain(board, move) {
 // newest face-down one, else the softest defender. null: nothing's in the way. -1: he holds back.
 function aim(board, from) {
   const atk = atkOf(board.foe[from]);
-  const mine = board.mine.map((m, z) => m && { ...m, z }).filter(Boolean);
+  let mine = board.mine.map((m, z) => m && { ...m, z }).filter(Boolean);
   if (!mine.length) return null;
+  // Dupe Frog: he can't attack anything else. With two of them, each protects the other.
+  const frogs = mine.filter((m) => m.k === 'dupe' && m.pos !== 'set');
+  if (frogs.length > 1) return -1;
+  if (frogs.length) mine = frogs;
   const up = mine.filter((m) => m.pos === 'atk' && atkOf(m) <= atk).sort((a, b) => atkOf(a) - atkOf(b));
   const down = mine.filter((m) => m.pos === 'set').sort((a, b) => b.fresh - a.fresh);
   const def = mine.filter((m) => m.pos === 'def').sort((a, b) => CARDS[a.k].def - CARDS[b.k].def);
@@ -627,7 +667,11 @@ export function movesOn(board) {
   }
   board.back.forEach((m, zone) => { if (m) for (const target of on(m.k)) for (const pay of paysFor(board, m.k) || [null]) for (const find of findsFor(board, m.k) || [null]) moves.push({ type: 'activate', zone, target, ...(pay && { pay }), ...(find && { find }) }); });
   for (const card of board.hand.filter((k) => !isSpell(k))) {
-    for (const how of ['atk', 'set']) moves.push({ type: 'summon', card, zone: tributesFor(card) ? board.mine.findIndex(Boolean) : free, how });
+    const zones = tributesFor(card) ? [0, 1, 2, 3, 4].filter((z) => canTribute(board.mine[z])) : [free];
+    for (const zone of zones) for (const how of ['atk', 'set']) {
+      const hits = how === 'atk' ? hitsFor(board, card, zone) : [];
+      for (const hit of hits.length ? hits : [null]) moves.push({ type: 'summon', card, zone, how, ...(hit && { hit }) });
+    }
     for (const call of callsFor(board, card)) moves.push({ type: 'summon', card, zone: free, how: 'atk', call });
   }
   moves.push(...specialMoves(board));

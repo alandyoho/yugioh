@@ -984,6 +984,100 @@ const built = {
   ],
 };
 
+// Unit 11: Mastery.
+const backBoard = planBoard({ vex: 2650, mine: { 1: 'ox', 3: 'gemini' }, foe: { 1: { k: 'soldier', pos: 'def' }, 2: 'skull', 3: 'raider' }, hand: ['smashing', 'fissure', 'shrink'] });
+const backwards = {
+  id: 'work-backwards', title: 'Work Backwards', icon: 'rewind', about: 'How to find the winning turn',
+  steps: [
+    vex('smug', 'Three monsters against two. I’ll put the kettle on.', { board: backBoard }),
+    juno('calm', 'Don’t start with your first card. Start with the last attack, and work backwards.'),
+    juno('calm', 'He has 2650 left. Your two have 3600 ATK between them. One of them can fight a monster you’ve halved with Shrink, and the other attacks directly. Which monster should be left for that?', { ask: { options: ['Summoned Skull, 2500 ATK', 'Vorse Raider, 1900 ATK'], answer: 1, why: 'Right. Halved, it only stops 950 of your 3600. That leaves exactly 2650.' } }),
+    juno('hint', 'So the other two have to go. Read Smashing Ground and Fissure, and win this turn.', { act: 'solve', hint: 'Fissure takes the lowest ATK. Smashing Ground takes the highest DEF. Which one can reach Summoned Skull, and what has to be gone first?', lose: ['juno', 'hint', 'Right cards, wrong order. Giant Soldier has the lowest ATK and the highest DEF, so whichever you use first takes it.'] }),
+    vex('shock', 'To the POINT! You left me at zero to the POINT!'),
+    juno('hint', 'Put the thinking in order.', { order: { items: ['Count his Life Points', 'Choose the last attack', 'See what’s in its way', 'Choose the first card'], shown: [3, 1, 0, 2], why: 'Right. You play it forwards, but you find it backwards.' } }),
+    vex('smug', 'I just play my best card first and see what happens.', { ask: { options: ['He’s right', 'He’s wrong: the end decides the beginning'], answer: 1, why: 'What happens is usually that I LOSE. Oh.' } }),
+  ],
+};
+
+const late = {
+  id: 'too-late', title: 'Too Late', icon: 'watch', about: 'Missing the timing',
+  steps: [
+    vex('smug', 'The clown again? He was late last time.', { board: planBoard({ foe: { 2: 'raider' }, mine: { 2: 'peten' }, hand: ['skull'], deck: ['peten'] }) }),
+    juno('calm', 'Peten says “When... you can”, so its moment has to be the very last thing that happened. Let’s see where else that goes wrong.'),
+    juno('hint', 'Tribute Peten to Summon Summoned Skull.', { act: 'summon', card: 'skull', guide: true, wrong: 'Drag Summoned Skull onto Peten.', wrongHow: 'Choose Tribute Summon.' }),
+    vex('smug', 'And no second clown. He missed the bus!'),
+    juno('hint', 'Put it in the order it happened.', { order: { items: ['You Tribute Peten', 'Peten reaches the Graveyard', 'Summoned Skull is Summoned'], shown: [2, 0, 1], why: 'Right. The last thing was the Summon, so Peten was too late.' } }),
+    juno('hint', 'Now Tribute Dandylion instead. It says “If”.', { board: planBoard({ foe: { 2: 'raider' }, mine: { 2: 'dandy' }, hand: ['skull'] }), act: 'summon', card: 'skull', guide: true, wrong: 'Drag Summoned Skull onto Dandylion.', wrongHow: 'Choose Tribute Summon.' }),
+    juno('joy', 'Two Tokens. “If” doesn’t care what happened last.'),
+    juno('calm', 'A Chain: his Link 1 destroys a Spell of his own choosing, your Link 2 sends Peten to the Graveyard. Link 2 resolves first. Can you use Peten?', { ask: { shows: 'peten', options: ['Yes', 'No: Link 1 resolved after it'], answer: 1, why: 'Right. By the end of the Chain, something else had happened.' } }),
+    juno('calm', 'Another card says “When this card is sent to the Graveyard: Draw 1 card.” There’s no “you can”. Can it be too late?', { ask: { options: ['Yes, it says “when”', 'No, it has to happen'], answer: 1, why: 'Right. Only “When... you can” misses. If there’s no choice, it always happens.' } }),
+    vex('shock', 'So it’s two words AND a third word? Who WRITES these?'),
+    juno('joy', 'Look for “when” and “you can” together. Those are the ones to be careful with.'),
+  ],
+};
+
+const frogBoard = planBoard({ you: 2000, mine: { 2: { k: 'dupe', pos: 'def' } }, foe: { 1: 'skull', 2: 'magician', 3: 'dragon' }, hand: ['dupe', 'soldier', 'raider'], swarm: true, turns: 9 });
+const frogs = {
+  id: 'the-frogs', title: 'The Frogs', icon: 'droplet', about: 'A Deck that won’t let him attack',
+  steps: [
+    vex('smug', 'I have a dragon, a wizard and a demon. You have a FROG.', { board: frogBoard }),
+    juno('calm', 'Every Deck has a plan. The Frogs’ plan is that he never gets to attack.'),
+    juno('hint', 'Tap Dupe Frog to read it.', { act: 'read', card: 'dupe', wrong: 'Not that one. Tap Dupe Frog, the monster in Defense Position.' }),
+    juno('hint', 'He can only attack Dupe Frog. You have 2000 Life Points, and he has three attackers. Get through his turn without losing anything.', { act: 'survive', safe: true, turn: 'Three attackers. Goodbye, frog.', hint: 'Dupe Frog says he can’t attack any of your other monsters. What if one of the others was a Dupe Frog too?', lose: ['juno', 'hint', 'He got past your Dupe Frog. What if there were two, both face-up, each saying “attack only me”?'] }),
+    vex('shock', 'Attack! ...ATTACK! Why is nobody ATTACKING?'),
+    juno('joy', 'Each one says he can’t attack the other. So he can’t attack at all.'),
+    juno('calm', 'Would it have worked with the second Dupe Frog Set face-down?', { ask: { shows: 'dupe', options: ['Yes', 'No'], answer: 1, why: 'Right. A face-down monster’s effect does nothing.' } }),
+    juno('calm', 'Dupe Frog and Ronintoadin both change their name while they’re on the field. What is Ronintoadin called there?', { ask: { options: ['Ronintoadin', 'Des Frog', 'Both'], answer: 1, why: 'Right. A card that looks for “Ronintoadin” on the field won’t find one.' } }),
+    juno('calm', 'Which of these would break the lock?', { ask: { options: ['A monster with 5000 ATK', 'Dark Hole'], answer: 1, why: 'Right. It stops attacks, not effects. Know what beats your own Deck, too.' } }),
+    vex('smug', 'So I just need a bigger monster.', { ask: { options: ['He’s right', 'He’s wrong: no monster can attack at all'], answer: 1, why: 'I hate frogs. I’ve ALWAYS hated frogs.' } }),
+  ],
+};
+
+const heroBoard = planBoard({ vex: 2500, foe: { 1: 'raider', 3: { k: 'skull', pos: 'def' } }, hand: ['ecall', 'avian', 'poly'], deck: ['sparkman', 'burst'], extra: ['wingman'] });
+const heroes = {
+  id: 'the-heroes', title: 'The HEROs', icon: 'zap', about: 'A Deck that fuses to finish',
+  steps: [
+    vex('smug', 'A man with feathers. Should I be scared, or call someone?', { board: heroBoard }),
+    juno('calm', 'The Elemental HEROs aren’t strong alone. Their plan is Fusion, and their Spells find the pieces.'),
+    juno('calm', 'Flame Wingman is in your Extra Deck. It’s Avian and Burstinatrix together, and it burns him when it destroys a monster. In the next step, open the Extra Deck and tap it to read the rest.'),
+    juno('hint', 'He has 2500 Life Points. Win this turn.', { act: 'solve', hint: 'Flame Wingman burns him for the ATK of what it destroys, whatever position it was in. Which of his monsters has the most ATK?', lose: ['juno', 'hint', 'Summoned Skull is lying down with 1200 DEF, but it still has 2500 ATK. Flame Wingman only cares about the ATK.'] }),
+    vex('shock', 'My OWN monster did that to me!'),
+    juno('calm', 'Emergency Call could also have found Sparkman, with 1600 ATK. Why was Burstinatrix better?', { ask: { shows: 'burst', options: ['It completes the Fusion', 'It has more DEF'], answer: 0, why: 'Right. With a plan, you search for the missing piece, not the strongest one.' } }),
+    juno('calm', 'Flame Wingman, 2100 ATK, destroys Silver Fang, 1200 ATK, in Attack Position. How much does he lose?', { ask: { shows: 'wingman', options: ['900', '1200', '2100'], answer: 2, why: 'Right. 900 from the battle, and 1200 from the effect.' } }),
+    vex('smug', 'I’ll just put everything in Defense Position. Problem solved.', { ask: { options: ['He’s right', 'He’s wrong: the effect still burns him'], answer: 1, why: 'Is there a position where I WIN?' } }),
+  ],
+};
+
+const kingBoard = planBoard({ vex: 4100, mine: { 1: 'ox', 3: 'dandy' }, foe: { 2: 'skull' }, hand: ['zaborg', 'soldier'] });
+const monarchs = {
+  id: 'the-monarchs', title: 'The Monarchs', icon: 'cloud-lightning', about: 'A Deck that Tributes and takes',
+  steps: [
+    vex('smug', 'Summoned Skull says no. Whatever the question was.', { board: kingBoard }),
+    juno('calm', 'Monarchs are 2400 ATK each, and each does something when it’s Tribute Summoned. Zaborg destroys a monster.', { lit: 'hand' }),
+    juno('calm', 'So the plan is one big Summon each turn. The question is always what to Tribute.'),
+    juno('hint', 'He has 4100 Life Points. Win this turn. Drag Zaborg onto the monster you want to Tribute.', { act: 'solve', hint: 'Add up what’s left to attack with after the Tribute.', lose: ['juno', 'hint', 'You need Battle Ox’s 1700 as well. Which monster would you miss the least?'] }),
+    vex('shock', 'You destroyed my Skull by SUMMONING? That’s not fighting, that’s paperwork!'),
+    juno('joy', 'And Dandylion left two Tokens. A Monarch Deck loves monsters that give something back.'),
+    juno('calm', 'Which is the best monster to Tribute for a Monarch?', { ask: { options: ['One that comes back or leaves something behind', 'Your strongest one', 'Peten the Dark Clown'], answer: 0, why: 'Right. And Peten would be too late.' } }),
+    juno('calm', 'You Set Zaborg, by Tributing a monster. Does it destroy something?', { ask: { shows: 'zaborg', options: ['Yes', 'No'], answer: 1, why: 'Right. A Tribute Set isn’t a Tribute Summon.' } }),
+    juno('calm', 'Frogs, HEROs, Monarchs. Before you play a new Deck, what’s the first thing to find out?', { ask: { options: ['Its strongest monster', 'How it wins'], answer: 1, why: 'Right. Once you know the plan, every card tells you why it’s there.' } }),
+    vex('smug', 'My Deck’s plan is to have a dragon.', { ask: { options: ['That’s a plan', 'That’s a card, not a plan'], answer: 1, why: '...I’m going to need a minute.' } }),
+  ],
+};
+
+const lastBoard = planBoard({ phase: 'main1', vex: 8000, mine: { 1: 'cannon', 3: 'dandy' }, foe: { 1: { k: 'ox', pos: 'def' }, 3: 'dragon' }, hand: ['ecall', 'avian', 'poly', 'zaborg'], deck: ['sparkman', 'burst'], extra: ['wingman'] });
+const eight = {
+  id: 'eight-thousand', title: 'Eight Thousand', icon: 'award', about: 'The last challenge: one turn, no hints', final: true,
+  steps: [
+    vex('smug', '8000 Life Points. Full. Not a scratch. And I got my dragon back out.', { board: lastBoard }),
+    juno('calm', 'All of it, in one turn. Everything you’ve learned is on this board.', { act: 'solve', board: lastBoard, lose: ['vex', 'smug', 'I’m still here! Go again. I’ve got all day.'] }),
+    vex('shock', 'From EIGHT THOUSAND. In ONE TURN.'),
+    juno('joy', 'I have nothing left to teach you. Go and play someone.'),
+    vex('respect', 'When you started, you didn’t know what a Tribute was, {name}. Now I lose to you for a living.'),
+    vex('respect', 'Same time tomorrow? ...Rival.'),
+  ],
+};
+
 export const UNITS = [
   { id: 'first-blood-unit', title: 'First Blood', about: 'Bring your rival to zero', lessons: [zero, read, summon, clash, path, final] },
   { id: 'hold-the-line', title: 'Hold the Line', about: 'Defense, Setting and Tributes', lessons: [shields, faceDown, surprise, price, choose, wall] },
@@ -994,7 +1088,8 @@ export const UNITS = [
   { id: 'card-text', title: 'Card Text', about: 'Read any card', lessons: [semicolon, target, leave, once, whenIf, finePrint] },
   { id: 'battle', title: 'Battle', about: 'Win every fight', lessons: [through, notYet, damageStep, replay, whoHits, blow] },
   { id: 'strategy', title: 'Strategy', about: 'Think one turn ahead', lessons: [count, save, water, keepBack, pressure, longGame] },
-  { id: 'deck-building', title: 'Deck Building', about: 'Make a Deck that works', lessons: [forty, mix, find, plusOne, three, built], next: 'Mastery' },
+  { id: 'deck-building', title: 'Deck Building', about: 'Make a Deck that works', lessons: [forty, mix, find, plusOne, three, built] },
+  { id: 'mastery', title: 'Mastery', about: 'Winning turns, timing and three famous Decks', lessons: [backwards, late, frogs, heroes, monarchs, eight] },
 ];
 
 export const LESSONS = UNITS.flatMap((unit) => unit.lessons);
