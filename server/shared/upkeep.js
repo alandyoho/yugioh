@@ -19,7 +19,7 @@ const emptySlot = () => ({ card: { defenseMode: false, exists: false } });
 const leaving = (card) => ({ ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 });
 
 import { sameCopy, uidOf, isIt } from './copies.js';
-import { parseWhich, matchesFilter } from './card-actions.js';
+import { parseWhich, matchesFilter, notePaid } from './card-actions.js';
 
 const UPKEEP = /(?:Once per turn, )?during (?:each of )?(?:your|the) (Standby|End) Phases?, (you must )?pay (\d+) (?:LP|Life Points)( \(this is not optional\))?,? or (?:destroy this (?:card|Token)|this card is destroyed)/i;
 // Koa'ki Meiru, Iron Core Specimen Lab: "destroy this card unless you send X from your hand to the
@@ -95,7 +95,7 @@ export function upkeepDue(room) {
     if (!exists(c) || c.set || c.negated) continue;
     const u = upkeepOf(c);
     if (free && u && u.pay && row === 'm1' && /Archfiend/.test(c.name || '')) continue;
-    if (u && u.phase === duel.phase) out.push({ board, row, index: i, id: c.id, ...uidOf(c), name: c.name, ...u });
+    if (u && u.phase === duel.phase) out.push({ board, row, index: i, id: c.id, ...uidOf(c), name: c.name, turn: duel.turn, ...u });
   }
   return out;
 }
@@ -129,7 +129,7 @@ export function resolveUpkeep(board, entry, pay, by) {
   }
   if (pay === true && entry.pay && lp > entry.pay) {
     b.lifePoints = lp - entry.pay;
-    return { board: b, event: { by, kind: 'upkeepPaid', name: entry.name, pay: entry.pay, card: entry.uid ?? entry.id } };
+    return { board: notePaid(b, entry.pay, entry.turn), event: { by, kind: 'upkeepPaid', name: entry.name, pay: entry.pay, card: entry.uid ?? entry.id } };
   }
   b[entry.row][entry.index] = emptySlot();
   if (!c.isToken) b.graveyard.push(leaving(c));

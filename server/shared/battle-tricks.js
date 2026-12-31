@@ -149,6 +149,7 @@ function damageCalcOptions(room, role, battle, mineCard, foeCard, used) {
   const atk = (c) => Math.max(0, Number(c.atk) || 0), def = (c) => Math.max(0, Number(c.def) || 0);
   // "and you would take damage": from the ATK and DEF the battle uses now.
   const iTakeDamage = role === 'attacker' ? (foeCard.defensePosition ? def(o) > atk(m) : atk(o) > atk(m)) : !mineCard.defensePosition && atk(o) > atk(m);
+  const iWouldDie = role !== 'attacker' && mineCard.defensePosition ? atk(o) > def(m) : !(role === 'attacker' && foeCard.defensePosition) && atk(o) >= atk(m) && atk(o) > 0;
   const places = [
     ...((board.m1 || []).map((slot, index) => ({ zone: 'monsters', index, card: slot && slot.card ? slot.card : slot }))),
     ...((board.st || []).map((slot, index) => ({ zone: 'spelltraps', index, card: slot && slot.card ? slot.card : slot }))),
@@ -158,7 +159,7 @@ function damageCalcOptions(room, role, battle, mineCard, foeCard, used) {
   const out = [];
   for (const place of places) {
     const card = place.card;
-    if (!/damage (?:calculation|step)|Battle Step, if a /i.test(card.desc || '')) continue;
+    if (!/damage (?:calculation|step)|Battle Step, if a |would be destroyed by battle, you can send 1 /i.test(card.desc || '')) continue;
     parseActions(card).effects.forEach((e, i) => {
       if (e.trigger !== 'damageCalc') return;
       // dcZones, dcMatch: a handler's own zones, and which of your monsters it helps (Gem-Merchant).
@@ -168,6 +169,8 @@ function damageCalcOptions(room, role, battle, mineCard, foeCard, used) {
       if (e.dcRole === 'attacker' && role !== 'attacker') return;
       if (e.dcRole === 'target' && role === 'attacker') return;
       if (e.foeHigherAtk && atk(o) <= atk(m)) return;
+      // Catapult Zone: "if a monster you control would be destroyed by battle".
+      if (e.dcWouldDie && !iWouldDie) return;
       const f = e.dcFilter;
       if (f && f.race && String(mineCard.race || '').toLowerCase() !== f.race.toLowerCase()) return;
       if (f && f.named && !String(mineCard.name || '').includes(f.named)) return;

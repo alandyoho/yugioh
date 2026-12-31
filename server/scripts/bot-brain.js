@@ -17,7 +17,7 @@ import { BECAME } from '../shared/activation-responses.js';
 import { laterIds } from '../shared/later.js';
 import { momentHolds } from '../shared/moments.js';
 import { currentStats } from '../shared/stats.js';
-import { parseActions, candidates, applyStep, movedNone, countOf, levelOf, parseWhich, matchesFilter, declaredFilter, counterProblem, withCount, fusionMaterials, tossFor, lpChange } from '../shared/card-actions.js';
+import { parseActions, candidates, applyStep, movedNone, countOf, levelOf, parseWhich, matchesFilter, declaredFilter, counterProblem, withCount, fusionMaterials, tossFor, lpChange, notePaid, controlsNow } from '../shared/card-actions.js';
 import { xyzLevelLock } from '../shared/turn-locks.js';
 import { isSynchroMonster, isTuner, synchroRequirement, isXyzMonster, xyzRequirement, xyzLevelFits } from '../shared/extra-summon.js';
 import { detach } from '../shared/xyz.js';
@@ -342,6 +342,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     if ((written.coinRight && coinWon === false) || (written.coinWrong && coinWon !== false)) continue;
     if (written.ifRoll && !written.ifRoll.includes(lastRoll)) continue;
     if (written.unlessGrave && ((written.who === 'me' ? mine : theirs).graveyard || []).some((c) => c && c.name === written.unlessGrave)) continue;
+    if ((written.ifControl || written.ifMoved) && !controlsNow(written, mine, lastMoved)) { lastMoved = 0; continue; }
     const step = withCount(written, mine, (written.paid || (written.pick && written.pick.paid)) && paidPicks.length ? paidPicks : lastPicks, lastMoved, declared, { theirs, self: summonedSelf || self, turn, myTurn: io.turnPlayer === undefined || io.turnPlayer === me });
     if (movedNone(step)) { lastMoved = 0; continue; }
     // "declare 1 Type of monster": the one that most of the opponent's face-up monsters have, and
@@ -622,7 +623,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       if (stopped && !step.cost && amount < 0 && (stopped === 'void' || side === 'theirs')) { done.push(step); continue; }
       amount = lpChange(amount, side, { mine, theirs });
       const next = step.amount === 'half' ? Math.ceil(lp / 2) : Math.max(0, lp + amount);
-      if (side === 'mine') mine = { ...mine, lifePoints: next }; else theirs = { ...theirs, lifePoints: next };
+      if (side === 'mine') mine = step.cost ? notePaid({ ...mine, lifePoints: next }, lp - next, turn) : { ...mine, lifePoints: next }; else theirs = { ...theirs, lifePoints: next };
       done.push(reflected ? { do: 'lp', who: 'me', amount } : step);
       continue;
     }

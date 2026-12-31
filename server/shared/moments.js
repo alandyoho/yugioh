@@ -389,6 +389,7 @@ const OTHERS = [
   [/^your opponent draws for their normal draw in their Draw Phase$/i, (m, x) => drawnBy(x, 'theirs', (d) => d.how === 'normal')],
   [/^your opponent draws for their normal draw in their Draw Phase, and any is a Spell\/Trap Card$/i, (m, x) => (drawnBy(x, 'theirs', (d) => d.how === 'normal', { kind: 'spelltrap' }) ? drawnBy(x, 'theirs') : null)],
   // Returned from the field to a hand.
+  [/^this face-up card is returned from the field to your Deck$/i, (m, x) => (x.zone === 'deck' ? true : null)],
   // Major Riot; Don Thousand's Throne.
   [/^a monster you control is returned to your hand by your opponent's effect$/i, (m, x) => (x.f.added.some((a) => a.side === 'mine' && a.field && a.field.row === 'm1' && a.field.s === 'mine' && a.byOpponent) ? true : null)],
   [/^a "Number" monster you control, except a "Number C" monster, is targeted for an attack$/i, (m, x) => { const a = x.f.declared, t = a && !a.mine && a.target; return t && !t.set && matchesFilter(t, { named: 'Number' }) && !matchesFilter(t, { named: 'Number C' }) ? { side: 'mine', zone: 'monsters', index: a.targetIndex, card: t } : null; }],
@@ -729,7 +730,10 @@ export function findMoments(before, after, { me, board }) {
   if (!before || !after || !before.duel || !after.duel || after.duel.result || !before[board] || !after[board]) return [];
   if ((before.duel.startedAt ?? null) !== (after.duel.startedAt ?? null)) return [];
   const f = factsOf(before, after, { me, board });
-  if (!f.summons.length && !f.turned.length && !f.left.length && !f.added.length && !f.declared && !f.finished && !f.ups.length && !f.chain && !f.drew && !f.lp.mine && !f.lp.theirs && !tookMine(f) && !setByThem(f.was, f.now)) return [];
+  // Serpentine Princess: back in your Deck, so nowhere either player can see.
+  const intoDeck = fieldCards(f.was.mine).filter(({ c, row }) => row === 'm1' && !c.set && !c.isToken && /returned from the field to your Deck/i.test(c.desc || '')
+    && !['mine', 'theirs'].some((s) => { const b = f.now[s] || {}; return [...fieldCards(b).map((y) => y.c), ...['graveyard', 'banishedZone', 'hand'].flatMap((z) => b[z] || [])].some((y) => y && (sameCopy(y, c) || (y.xyzMaterials || []).some((k) => sameCopy(k, c)))); }));
+  if (!intoDeck.length && !f.summons.length && !f.turned.length && !f.left.length && !f.added.length && !f.declared && !f.finished && !f.ups.length && !f.chain && !f.drew && !f.lp.mine && !f.lp.theirs && !tookMine(f) && !setByThem(f.was, f.now)) return [];
   const found = [];
   const now = f.now.mine;
   const places = [];
@@ -737,6 +741,7 @@ export function findMoments(before, after, { me, board }) {
   (now.hand || []).forEach((c, index) => c && places.push({ card: c, zone: 'hand', index }));
   (now.graveyard || []).forEach((c, index) => c && places.push({ card: c, zone: 'graveyard', index }));
   (now.banishedZone || []).forEach((c, index) => c && !c.set && places.push({ card: c, zone: 'banished', index }));
+  for (const { c, index } of intoDeck) places.push({ card: c, zone: 'deck', index });
   for (const p of places) {
     if (!p.card.desc || (p.card.user && p.card.user !== me && !(p.card.exists && p.card.controlTaken)) || (p.card.negated && p.card.exists)) continue;
     // A Set monster has no effects to offer; a Set Spell or Trap can be activated from the turn after it was Set.
