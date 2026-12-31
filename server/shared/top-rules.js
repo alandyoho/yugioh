@@ -927,6 +927,15 @@ export function applyTopRules(previous, next, writer) {
   const later = battle && !duel.pendingAttack && battle.modifiers && battle.modifiers.afterBattle;
   if (later) out = { ...out, duel: { ...out.duel, followUps: [...(out.duel.followUps || []).filter((x) => x && x.turn === turn), { ...later, afterBattle: true, target: '', at: `battle:${battle.at || out.duel.seq || turn}`, turn }] } };
 
+  // Out of the Blue: the other player's effect targeted a card in a graveyard (duel.graveAim, noted by their phone).
+  { const aim = duel.graveAim, was0 = previous.duel.graveAim, b = aim && aim.at !== (was0 && was0.at) && boardOf(next, aim.by);
+    for (const x of b ? upNamed(out, 'Out of the Blue').filter((y) => y.board !== b) : []) {
+      out = toGrave(out, x, { destroyed: true });
+      const back = (out[b].graveyard || []).filter(Boolean);
+      out = { ...out, [b]: { ...out[b], graveyard: [], returning: [...(out[b].returning || []), ...back.map((c) => ({ pile: /Fusion|Synchro|XYZ/i.test(c.type || '') ? 'extraDeck' : 'mainDeck', card: off(c) }))] } };
+      say(`Out of the Blue was destroyed: ${aim.by} shuffles their graveyard into their Deck.`);
+      break;
+    } }
   // Super Junior Confrontation: "After that battle, end the Battle Phase."
   if (battle && !duel.pendingAttack && battle.modifiers && battle.modifiers.endsPhase && duel.phase === 'battle') { out = { ...out, duel: { ...out.duel, phase: 'main2' } }; say('Super Junior Confrontation: the Battle Phase ends.'); }
 
@@ -1006,6 +1015,16 @@ export function applyTopRules(previous, next, writer) {
       const inGrave = BOARDS.some((b) => (ids(out[b].graveyard).get(dead) || 0) > (ids(previous[b].graveyard).get(dead) || 0));
       const by = find(out, killer);
       if (inGrave && by) for (const b of BOARDS) { const g = out[b].graveyard || [], k = g.map((c) => c && c.id).lastIndexOf(dead); if (k >= (previous[b].graveyard || []).length || (k >= 0 && (ids(g).get(dead) || 0) > (ids(previous[b].graveyard).get(dead) || 0))) out = { ...out, [b]: { ...out[b], graveyard: g.map((c, i) => (i === k ? { ...c, killedBy: { id: killer.id, ...uidOf(killer), turn } } : c)) } }; }
+      // Bujintervention: the destroyed monster is banished, with every copy its player has.
+      if (inGrave && by && by.c.bujinTurn === turn && Number(currentStats(previous, gone.board, gone.index).atk) >= (Number(by.c.originalAtk ?? by.c.atk) || 0)) {
+        const foe = other(by.board), name = gone.c.name, same = (c) => c && c.name === name && isMonster(c);
+        for (const b of BOARDS) {
+          const g = out[b].graveyard || [], k = g.map((c) => !!(c && isIt(c, copyKey(gone.c)))).lastIndexOf(true), hit = (c, i) => i === k || (b === foe && same(c));
+          const hand = b === foe ? (out[b].hand || []).filter(same) : [], went = [...g.filter(hit), ...hand];
+          if (went.length || b === foe) out = { ...out, [b]: { ...out[b], graveyard: g.filter((c, i) => !hit(c, i)), ...(hand.length ? { hand: out[b].hand.filter((c) => !same(c)) } : {}), banishedZone: [...(out[b].banishedZone || []), ...went.map(off)], ...(b === foe ? { returning: [...(out[b].returning || []), { banishAll: name }] } : {}) } };
+        }
+        say(`Bujintervention: every ${name} of ${userOf(out, foe)}'s is banished.`);
+      }
       if (!inGrave || !by || by.c.set || isXyz(by.c) || levelOf(by.c) < 10) continue;
       for (const { c } of lasting('Mound of the Bound Creator')) { out = damage(out, gone.board, 1000); say(`${c.name}: ${userOf(out, gone.board)} takes 1000 damage.`); }
     }

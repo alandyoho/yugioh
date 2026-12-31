@@ -375,6 +375,22 @@ export function clashBattle({ mine, theirs, duel, stat, me }) {
   t.lifePoints = Math.max(0, lp(t) - hurt);
   return { mine: m, theirs: t, names, hurt, against: to.card.name, by: a.name };
 }
+// Equip Shot: my monster and theirs, both in Attack Position, battle right away. `stat(side, index)` gives a
+// monster its ATK now (after the Equip Card moved).
+export function shotBattle({ mine, theirs, at, to, stat, me, turn }) {
+  const a = stat('mine', at).atk, b = stat('theirs', to).atk, boards = { mine: copy(mine), theirs: copy(theirs) }, names = [];
+  const dead = [...(a > b || (a === b && a > 0) ? [['theirs', to]] : []), ...(a <= b && b > 0 ? [['mine', at]] : [])];
+  for (const [side, i] of dead) {
+    const { xyzMaterials, ...body } = slotCard(boards[side], i);
+    const home = (c) => (c.user ? (c.user === me ? boards.mine : boards.theirs) : boards[side]);
+    boards[side].m1[i] = emptySlot(); names.push(body.name);
+    for (const k of xyzMaterials || []) home(k).graveyard.push(leaving(k));
+    if (!body.isToken) home(body).graveyard.push({ ...leaving(body), destroyedTurn: turn });
+  }
+  const hurt = Math.abs(a - b), side = a > b ? 'theirs' : 'mine';
+  if (hurt) boards[side].lifePoints = Math.max(0, lp(boards[side]) - hurt);
+  return { ...boards, names, hurt, side };
+}
 // Super Junior Confrontation: their Attack Position monster with the lowest ATK attacks my Defense Position
 // monster with the lowest DEF instead. `stat(side, index)` gives a monster its ATK and DEF now.
 export function juniorBattle({ mine, theirs, pending, stat }) {

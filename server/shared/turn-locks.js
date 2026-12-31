@@ -262,6 +262,8 @@ export function effectActions(effect) {
     const from = (st.pick && st.pick.from) || [];
     if (st.do === 'move' && !st.cost && st.to !== 'graveyard' && (from.includes('graveyard') || (st.pick && st.pick.self && (effect.from || []).length && effect.from.every((z) => z === 'graveyard')))) kinds.add('fromGrave');
     if (st.do === 'move' && st.to === 'field' && from.includes('deck')) kinds.add('deckSpecial');
+    // The End of Anubis: it targets a card in a graveyard, and nowhere else.
+    if (st.pick && st.pick.target && from.length && from.every((z) => z === 'graveyard')) kinds.add('aimGrave');
     if (st.do === 'special' && ['Morphing Jar', 'Dekoichi the Battlechanted Locomotive', 'Magical Merchant'].includes(st.name)) kinds.add('draw');
   }
   return [...kinds];
