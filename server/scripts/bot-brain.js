@@ -22,7 +22,7 @@ import { prisonerOf, parseActions, candidates, applyStep, movedNone, countOf, le
 import { xyzLevelLock } from '../shared/turn-locks.js';
 import { isSynchroMonster, isTuner, synchroRequirement, isXyzMonster, xyzRequirement, xyzLevelFits } from '../shared/extra-summon.js';
 import { detach } from '../shared/xyz.js';
-import { summonProblems, attackProblems, applyRestrictions, inPlay, attacksAllowed, materialBlock, tributeBlock, tributeRule } from '../shared/restrictions.js';
+import { summonProblems, attackProblems, applyRestrictions, inPlay, attacksAllowed, materialBlock, tributeBlock, tributeRule, raihoOver, RAIHO_DISCARD, spiritSwap, swapped } from '../shared/restrictions.js';
 import { lastingPositionProblem } from '../shared/lasting-rules.js';
 import { isRitualMonster, findRitualSpell, ritualRequirement, ritualFromDeck, ritualPay, levelSum } from '../shared/rituals.js';
 
@@ -342,6 +342,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
   let coinWon = null;
   let lastRoll = null;
   let declared = null;
+  let raihoAnswered = false;
   if (effect.needsDamage && !(self && self.damage > 0)) return null;
   for (const [stepIndex, written] of effect.steps.entries()) {
     if ((written.coinRight && coinWon === false) || (written.coinWrong && coinWon !== false)) continue;
@@ -363,6 +364,17 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       declared = step.also ? { race: declared, [key]: best[0] } : best[0];
       done.push({ ...step, value: declared });
       continue;
+    }
+    // General Raiho of the Ice Barrier: the bot discards 1 card when it can; with none, its effect is negated.
+    if (!raihoAnswered && !step.cost && step.do !== 'lasting') {
+      raihoAnswered = true;
+      if (raihoOver(card, self, theirs)) {
+        const held = candidates({ mine, theirs, step: RAIHO_DISCARD, self, source: card });
+        if (!held.length) return null;
+        const paid = applyStep({ mine, theirs, step: RAIHO_DISCARD, picks: [held.reduce((x, y) => ((Number(y.card.atk) || 1200) < (Number(x.card.atk) || 1200) ? y : x))], me, opponent, turn, self });
+        mine = paid.mine; theirs = paid.theirs;
+        done.push(RAIHO_DISCARD);
+      }
     }
     const prev = effect.steps[stepIndex - 1];
     if (step.ifDone && prev && (prev.do === 'move' || prev.do === 'token') && lastMoved === 0) break;
@@ -571,6 +583,8 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     if (step.do === 'toEndPhase') { toEndPhase = true; done.push(step); continue; }
     if (step.do === 'skipDraw') { skipDraw = step.theirs ? 'theirs' : true; done.push(step); continue; }
     if (step.do === 'lockOpponent') { lockOpponent.push(step); done.push(step); continue; }
+    // Dice Re-Roll, Chain Material, Spirit Elimination: only the duel screen uses these.
+    if (step.do === 'lockSelf' && ['reRoll', 'chainMaterial', 'spiritElimination'].includes(step.kind)) return null;
     if (step.do === 'lockSelf') { lockSelf.push(step); done.push(step); continue; }
     // Different Dimension Capsule: finished by the server later (shared/later.js).
     if (step.do === 'later') { later.push({ step, ids: laterIds(step, card, lastPicks) }); done.push(step); continue; }
@@ -692,6 +706,13 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
         picks = [{ ...(others[chosen[0] ?? Math.floor(Math.random() * others.length)] || others[0]) }];
       }
       retarget = null;
+    }
+    // Your Spirit Elimination: monsters you control are banished instead of the ones in your graveyard.
+    const swap = io.spiritElimination && spiritSwap(step, picks, theirs, 'theirs');
+    if (swap) {
+      const said = swap.instead.length > swap.n && io.theirField ? (await io.theirField(swap.instead, swap.n, 'Spirit Elimination', 'to be banished instead')) || [] : [];
+      const chosen = swap.instead.filter((o, i) => said.includes(i)).slice(0, swap.n);
+      picks = swapped(picks, swap, [...chosen, ...swap.instead.filter((o) => !chosen.includes(o))].slice(0, swap.n));
     }
     for (const p of picks.filter((x) => x.zone === 'deck' || x.zone === 'extraDeck')) {
       const pile = p.zone === 'deck' ? 'mainDeck' : 'extraDeck';

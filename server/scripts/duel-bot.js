@@ -27,7 +27,7 @@ import { takesControlWhenEquipped } from '../shared/control-equips.js';
 import { attackCosts, attackCostProblem, attackCostWords, attackCostTotal, lastingExtraNormal } from '../shared/lasting-rules.js';
 import { upkeepOf, resolveUpkeep, upkeepOptions } from '../shared/upkeep.js';
 import { laterEntry } from '../shared/later.js';
-import { phaseProblem, summonProblems, monsterEffectsBlocked, opponentLock, selfLock, lockModifiers } from '../shared/restrictions.js';
+import { phaseProblem, summonProblems, monsterEffectsBlocked, opponentLock, selfLock, lockModifiers, markOf } from '../shared/restrictions.js';
 import { markSaved } from '../shared/shields.js';
 import { lockProblems, effectActions, damageTurned, NAME_LOCK, phaseAfter } from '../shared/turn-locks.js';
 import { HAND_TRAPS, handTrapEffect, handTrapProblem, handTrapLock, maxxDraws } from '../shared/hand-traps.js';
@@ -903,6 +903,7 @@ async function carryOut(card, effect, self, me) {
     theirField: (options, n, name, text) => askHostField(options, n, name, text),
     theirOption: async (options, name, text) => { const a = await askHost('option', { options, text }, name); return a ? a.index : null; },
     turnPlayer: latest.duel && latest.duel.turnPlayer,
+    spiritElimination: !!markOf(latest.duel, HOST, 'spiritElimination'),
     theirStep: async (step, { mine, theirs, name }) => {
       // What the bot has done so far goes on the board first, so your screen shows it.
       const fields = {};

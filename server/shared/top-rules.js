@@ -68,6 +68,8 @@ export const nextSpiritMessage = (board) => SPIRIT_MESSAGES.find((n) => !((board
 const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'Left Arm of the Forbidden One', 'Right Leg of the Forbidden One', 'Left Leg of the Forbidden One'];
 // The sentences each of these cards' rules stand for.
 const COVERS = {
+  'General Raiho of the Ice Barrier': [/^When an effect resolves that was activated by an Effect Monster that was on your opponent's side/i],
+  'Theinen the Great Sphinx': [/^This card cannot be Normal Summoned or Set/i, /^This card cannot be Special Summoned except by paying 500 Life Points when both/i],
   'Light Barrier': [/^During your Standby Phase, toss a coin/i, /^If the result is Tails, the following effects are negated/i, /^(?:● )?When you Summon an "Arcana Force" monster, choose which effect/i, /^If an "Arcana Force" monster destroys an opponent's monster by battle/i],
   'Brain Research Lab': [/^If successful, place 1 Psychic Counter/i, /^You can also place 1 Psychic Counter on this card instead of paying/i, /^When this card is removed from the field, the controller/i],
   'Spell Chronicle': [/^If this face-up card in the Spell & Trap Zone leaves the field/i],

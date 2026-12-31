@@ -597,6 +597,19 @@ const OTHERS = [
   [/^an Xyz Monster you control is destroyed by battle$/i, (m, x) => { const l = x.f.left.find((y) => lostMonster(y) && y.battle && y.field.s === 'mine' && /xyz/i.test(`${y.field.c.frameType || ''} ${y.field.c.type || ''}`)); return l ? goneAbout(l) : null; }],
   [/^a monster on your side of the field is destroyed by battle$/i, (m, x) => (x.f.left.some((y) => y.battle && y.field && y.field.s === 'mine') ? true : null)],
   [/^a face-up "([^"]+)" monster on the field is destroyed during the End Phase$/i, (m, x) => (x.f.duel.phase === 'end' && x.f.left.some((y) => lostMonster(y) && y.destroyed && !y.field.c.set && matchesFilter(y.card, { named: m[1] })) ? true : null)],
+  // Only the last of them in the graveyard, as many as were used this turn.
+  [/^a card (in your hand|you control|in your Graveyard) is removed from play by an opponent's Effect Monster while "([^"]+)" applies$/i, (m, x) => {
+    const used = (x.f.duel.locks || []).filter((l) => l && l.source === m[2] && l.by === x.f.me && l.turn === x.f.turn).length;
+    const mine = (x.f.now.mine.graveyard || []).map((c, i) => (c && c.name === m[2] ? i : -1)).filter((i) => i >= 0);
+    if (!used || !mine.slice(-used).includes(x.index)) return null;
+    const from = (y) => (/hand/i.test(m[1]) ? y.fromHand : /control/i.test(m[1]) ? !!y.field && y.field.s === 'mine' : y.fromGrave);
+    return x.f.left.some((y) => y.side === 'mine' && y.zone === 'banished' && from(y) && y.byOpponent && !y.battle && y.sentBy && /Monster/.test(y.sentBy.type || '')) ? true : null;
+  }],
+  // Theinen the Great Sphinx (carried out by Andro Sphinx).
+  [/^this card and "([^"]+)" you control are destroyed at the same time$/i, (m, x) => {
+    const fell = (y) => lostMonster(y) && y.field.s === 'mine' && y.destroyed;
+    return x.f.left.some((y) => fell(y) && y.zone === x.zone && sameCopy(y.card, x.card)) && x.f.left.some((y) => fell(y) && y.card.name === m[1]) ? true : null;
+  }],
   [/^a monster is banished by the effect of "([^"]+)"$/i, (m, x) => (x.f.left.some((y) => y.zone === 'banished' && isMonster(y.card) && y.sentBy && y.sentBy.name === m[1]) ? true : null)],
   // Bujin Arasuda.
   [/^a "([^"]+)" monster in your Graveyard or face-up on your side of the field is banished$/i, (m, x) => (x.f.left.some((y) => y.zone === 'banished' && y.side === 'mine' && (y.fromGrave || (lostMonster(y) && !y.field.c.set)) && matchesFilter(y.card, { named: m[1], kind: 'monster' })) ? true : null)],

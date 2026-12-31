@@ -69,7 +69,7 @@ import ReplayDialog from "./DuelingRoomPageComponents/ReplayDialog"
 import StatBadge from "./DuelingRoomPageComponents/StatBadge"
 import { canAttack, resolveBattle, battleWrite } from "./utils/battle"
 import { laterIds, laterEntry, locksThroughEnd } from "../server/shared/later"
-import { materialBlock, handMaterials, attackProblems, attacksDirectly, phaseProblem, summonProblems, locksFromUsing, activeLocks, describeRestrictions, tributeBlock, attacksAllowed, monsterEffectsBlocked, opponentLock, selfLock, lockModifiers } from "../server/shared/restrictions"
+import { materialBlock, handMaterials, attackProblems, attacksDirectly, phaseProblem, summonProblems, locksFromUsing, activeLocks, describeRestrictions, tributeBlock, attacksAllowed, monsterEffectsBlocked, opponentLock, selfLock, lockModifiers, raihoOver, RAIHO_DISCARD, markOf, spiritSwap, swapped } from "../server/shared/restrictions"
 import RestrictionTag from "./DuelingRoomPageComponents/RestrictionTag"
 import SideMenu from "./ComplexComponents/SideMenuWithButton"
 import CustomSideMenu from "./SideMenu"
@@ -319,7 +319,7 @@ class DraggableDuelingRoomPage extends Component {
                         if (hurt) this.tookDamage = { ...hurt, turn: room.duel.turn }
                         const found = findTriggers(seenBefore, room, { me: this.props.user.username, board: thisBoard })
                         const inferno = this.infernoOffer(seenBefore, room, thisBoard)
-                        if (found.length || inferno) this.queueTriggers([...found, ...(inferno ? [inferno] : [])])
+                        if (found.length || inferno) this.queueTriggers([...found.filter(t => !t.effect.needsOwned || ownsNow({ ifOwns: t.effect.needsOwned }, room[thisBoard], this.state.mainDeck)), ...(inferno ? [inferno] : [])])
                     }
                     const { opponent, host, linkZones } = room
                     // Each deck's Tokens show the picture its owner picked in the deck builder.
@@ -841,6 +841,7 @@ class DraggableDuelingRoomPage extends Component {
             let lastRoll = null
             let declared = null
             const steps = [...effect.steps]
+            let raihoAnswered = false
             let faces = null // both faces of two dice (Number 7: Lucky Straight)
             let offered = null // the cards your opponent chose from (theirChoiceOf), without the chosen one
             for (const [stepIndex, asWritten] of steps.entries()) {
@@ -914,6 +915,21 @@ class DraggableDuelingRoomPage extends Component {
                         step = BECAME[retarget.where]
                         retarget = null
                         steps.splice(stepIndex, steps.length, step)
+                    }
+                }
+                // General Raiho of the Ice Barrier: discard 1 card, or your monster's effect is negated.
+                if (!raihoAnswered && !step.cost && step.do !== "lasting") {
+                    raihoAnswered = true
+                    const raiho = raihoOver(card, self, theirs)
+                    if (raiho) {
+                        const held = candidates({ mine, theirs, step: RAIHO_DISCARD, self, source: card })
+                        const pays = held.length > 0 && (await this.askChoice(raiho.name, `Discard 1 card, or ${card.name}'s effect is negated.`, ["Discard 1 Card", "Let It Be Negated"])) === 0
+                        const keys = pays ? await this.pickCards({ title: raiho.name, question: "Discard which card?", options: held, n: 1, upTo: false }) : null
+                        if (!keys) throw Object.assign(new Error(""), { quiet: true, negated: { by: them, name: raiho.name } })
+                        const r = applyStep({ mine, theirs, step: RAIHO_DISCARD, picks: held.filter(o => keys.includes(o.key)), me, opponent: them, turn: this.state.duel && this.state.duel.turn, self })
+                        await this.writeBoards(r.mine, r.theirs, { mine, theirs })
+                        mine = r.mine; theirs = r.theirs
+                        done.push(`Discard 1 card (${raiho.name})`)
                     }
                 }
                 // Gishki Diviner, Archfiend's Oath, Alsei, Mind Crush: declare a card name; the server
@@ -1668,7 +1684,10 @@ class DraggableDuelingRoomPage extends Component {
                     if (!fusionKeys) throw stop(null)
                     const fusion = { ...fusions.find(o => fusionKeys.includes(o.key)) }
                     const need = fusionMaterials(fusion.card)
-                    const materialStep = { do: "move", pick: { from: step.materials.from, side: step.materials.side, filter: { kind: "monster" }, n: need.count, upTo: false }, to: step.materials.to || "graveyard", ...(step.materials.tribute ? { tribute: true, cost: true } : {}) }
+                    // Chain Material: materials banished from the field, Deck, hand or graveyard; destroyed in the End Phase.
+                    const anywhere = !firstPick && !step.materials.withSelf && markOf(this.state.duel, me, "chainMaterial")
+                        && (await this.askChoice("Chain Material", `Banish ${fusion.card.name}'s materials from your field, Deck, hand or graveyard? It's destroyed during the End Phase.`, ["Use Chain Material", "Fusion Summon as Usual"])) === 0
+                    const materialStep = anywhere ? { do: "move", pick: { from: ["monsters", "hand", "graveyard", "deck"], side: "mine", filter: { kind: "monster" }, n: need.count, upTo: false }, to: "banished" } : { do: "move", pick: { from: step.materials.from, side: step.materials.side, filter: { kind: "monster" }, n: need.count, upTo: false }, to: step.materials.to || "graveyard", ...(step.materials.tribute ? { tribute: true, cost: true } : {}) }
                     if (firstPick) {
                         const taken = await this.deckOp("take", { pile: "extraDeck", id: fusion.card.id, uid: fusion.card.uid })
                         if (!taken.card) throw stop(`${fusion.card.name} isn't in your Extra Deck any more.`)
@@ -1692,6 +1711,17 @@ class DraggableDuelingRoomPage extends Component {
                     if (withSelf.length && !used.some(o => o.key === withSelf[0].key)) throw stop(`${card.name} must be one of the materials.`)
                     const unfit = fusionProblem(fusion.card, used.map(o => o.card))
                     if (unfit) throw stop(unfit)
+                    if (anywhere) {
+                        fusionStep.endPhase = "destroy"
+                        const deck = used.filter(o => o.zone === "deck")
+                        for (const o of deck) {
+                            const r = await this.deckOp("take", { pile: "mainDeck", id: o.card.id, uid: o.card.uid })
+                            if (!r.card) throw stop(`${o.card.name} isn't in your Deck any more.`)
+                            o.card = r.card
+                            o.zone = "taken"
+                        }
+                        if (deck.length) await this.deckOp("shuffle")
+                    }
                     const taken = await this.deckOp("take", { pile: "extraDeck", id: fusion.card.id, uid: fusion.card.uid })
                     if (!taken.card) throw stop(`${fusion.card.name} isn't in your Extra Deck any more.`)
                     mine = { ...mine, hand: taken.hand, graveyard: taken.graveyard }
@@ -2460,6 +2490,24 @@ class DraggableDuelingRoomPage extends Component {
                         done.push(`${retarget.name}: the target is now ${to.card.set ? "a face-down card" : to.card.name}`)
                     }
                     retarget = null
+                }
+                // Spirit Elimination: monsters its player controls are banished instead of the ones in their graveyard.
+                for (const [side, user] of [["mine", me], ["theirs", them]]) {
+                    const swap = markOf(this.state.duel, user, "spiritElimination") && spiritSwap(step, picks, side === "mine" ? mine : theirs, side)
+                    if (!swap) continue
+                    let chosen = swap.instead.length === swap.n ? swap.instead : null
+                    if (!chosen && side === "mine") {
+                        const keys = await this.pickCards({ title: "Spirit Elimination", question: `Banish which monster${swap.n === 1 ? "" : "s"} you control instead?`, options: swap.instead, n: swap.n, upTo: false })
+                        if (!keys) throw stop(null)
+                        chosen = swap.instead.filter(o => keys.includes(o.key))
+                    }
+                    if (!chosen) {
+                        const answer = await this.askOpponentChoice({ kind: "field", n: swap.n, name: "Spirit Elimination", options: fieldChoices(swap.instead, thisBoard, thatBoard), text: "to be banished instead" })
+                        chosen = swap.instead.filter((o, i) => ((answer && answer.picks) || []).includes(i)).slice(0, swap.n)
+                        chosen = [...chosen, ...swap.instead.filter(o => !chosen.includes(o))].slice(0, swap.n)
+                    }
+                    picks = swapped(picks, swap, chosen)
+                    done.push(`Spirit Elimination: ${chosen.map(o => o.card.set ? "a face-down monster" : o.card.name).join(", ")} instead`)
                 }
                 // Cards from your Deck or Extra Deck come out through the server first.
                 const searched = picks.some(p => p.zone === "deck")
