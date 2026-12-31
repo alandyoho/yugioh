@@ -18,19 +18,13 @@ const GLOW = {
   at: [0, 0.4, 1],
 };
 
-// With smaller copies made ahead, so the outline of a card turned nearly edge-on doesn't break up.
-function useCardImage(source: number) {
-  const image = useImage(source);
-  return useMemo(() => image?.makeCopyWithDefaultMipmaps() ?? null, [image]);
-}
-
 /** The glass cards drifting upward (see terminal/CardDrift.tsx), all in one canvas. */
 function CardDriftView({ shade = 'middle' }: { shade?: Shade }) {
   const { width, height } = useWindowDimensions();
   const [time] = useLoop(LOOP_MS, STILL_AT);
-  const sharp = useCardImage(SHARP);
-  const small = useCardImage(SMALL);
-  const blurred = useCardImage(BLURRED);
+  const sharp = useImage(SHARP);
+  const small = useImage(SMALL);
+  const blurred = useImage(BLURRED);
 
   const cards = useMemo(
     () =>
