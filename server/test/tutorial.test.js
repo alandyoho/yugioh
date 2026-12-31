@@ -5,7 +5,7 @@ import fs from 'node:fs';
 // The app's files aren't next to the server's on the Pi: these tests are skipped there.
 const missing = (e) => { if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e; return {}; };
 const { CARDS, makeBoard, judge, movesOn, play, refuse, zoneOf } = await import('../../src/tutorial/engine.js').catch(missing);
-const { UNITS, LESSONS, lessonStatus, afterLesson, unlockedBy } = await import('../../src/tutorial/lessons.js').catch(missing);
+const { UNITS, LESSONS, lessonStatus, afterLesson, unlockedBy, finishText } = await import('../../src/tutorial/lessons.js').catch(missing);
 const test = (name, body) => run(name, { skip: !LESSONS }, body);
 
 // Every way to play a board out: the winning lines.
@@ -65,6 +65,14 @@ test('battles: the difference, a tie, and a direct attack', () => {
   r = fight('raider', 'gemini');
   assert.deepEqual([r.board.vex, r.board.you, r.beat, r.lost, r.hurt], [8000, 8000, true, true, null]);
   assert.equal(fight('ox').board.vex, 6300);
+});
+
+test('the slip of the tongue is only for the first win', () => {
+  const end = (before, firstTry) => finishText('first-blood', before, afterLesson('first-blood', before, firstTry));
+  assert.equal(end([], false), 'You beat Anton - I mean Vex.');
+  assert.equal(end([], true), 'You beat Anton - I mean Vex. First try, so all of Unit 1 is complete.');
+  assert.equal(end(['first-blood'], false), 'You beat Vex.');
+  assert.equal(finishText('zero', [], ['zero']), 'Zero Means Zero: done.');
 });
 
 test('illegal moves are stopped', () => {

@@ -9,7 +9,7 @@ import { FadeScaleImage } from './ComplexComponents';
 import { colors, type } from './ui/theme';
 import { DuelWindow, haptic, MazeBackdrop, palette, terminalText } from './ui/terminal';
 import { CARDS, judge, refuse } from './tutorial/engine';
-import { afterLesson, lessonOf } from './tutorial/lessons';
+import { afterLesson, finishText, lessonOf } from './tutorial/lessons';
 import { Arrow, Finger, holds, LessonCard, lessonTile, measure, pictureOf, Zone } from './tutorial/Pieces';
 import { readDone, saveDone } from './tutorial/progress';
 import Speech, { PORTRAITS } from './tutorial/Speech';
@@ -130,7 +130,7 @@ function LessonPage({ navigation, user }) {
     const before = await readDone(user.username);
     const done = afterLesson(lesson.id, before, firstTry);
     await saveDone(user.username, done).catch(() => {});
-    if (live.current) setFinished({ skipped: !!lesson.final && done.length - before.length > 1 });
+    if (live.current) setFinished({ text: finishText(lesson.id, before, done) });
   }, [lesson, user.username]);
 
   const next = useCallback(() => (at + 1 < lesson.steps.length ? go(at + 1) : finish()), [at, lesson, go, finish]);
@@ -348,7 +348,7 @@ function LessonPage({ navigation, user }) {
           <DuelWindow style={styles.window}>
             <Image source={lesson.final ? PORTRAITS.vex.respect : PORTRAITS.juno.joy} style={styles.finishPicture} />
             <Text style={type.heading}>{lesson.final ? 'First Blood' : 'Lesson complete'}</Text>
-            <Text style={styles.finishText}>{finished.skipped ? 'You won on your first try, so all of Unit 1 is complete.' : lesson.final ? 'You beat Vex with no hints.' : `${lesson.title}: done.`}</Text>
+            <Text style={styles.finishText}>{finished.text}</Text>
             {/* Back to the tree, which shows what this unlocked. */}
             <AppButton title="Continue" onPress={() => navigation.goBack()} style={styles.finishButton} />
           </DuelWindow>
