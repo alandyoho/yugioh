@@ -18,8 +18,8 @@ const secure = (n) => {
   return Array.from({ length: n }, () => Math.floor(Math.random() * 256));
 };
 let bytes = secure;
-// For replaying a recorded duel, whose uids must come out the same again: a function (n) => n bytes.
-export const uidsFrom = (source) => { bytes = source || secure; };
+// For a duel whose uids must come out the same again: a function (n) => n bytes. Returns the one used until now.
+export const uidsFrom = (source) => { const before = bytes; bytes = source || secure; return before; };
 export const newUid = () => bytes(10).map((b) => LETTERS[b % 32]).join('');
 
 const isCard = (c) => !!c && typeof c === 'object' && typeof c.name === 'string' && c.name !== '';

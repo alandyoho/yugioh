@@ -67,6 +67,8 @@ import { applySet, applyUpdate, queryDocuments, BadRequestError, NotFoundError }
 import { applyRoomRules } from './rules.js';
 import { createWrites } from './writes.js';
 import { recordReplay, replayFor, REPLAYS } from './replay.js';
+import { reduce, ActionError, TOLD } from './engine/reduce.js';
+import { createSwitch, engineOf, keepAction, ENGINE } from './engine/store.js';
 import { FINISHED, recordDuel } from './finishedDuels.js';
 import { RECORDS, monsterTypes } from './duelRecords.js';
 import { beforeLeaving } from './duel.js';
@@ -224,7 +226,7 @@ const BOT_LEVELS = ['easy', 'normal', 'hard'];
 const BOT_DECKS_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'bot-decks.json');
 const BOT_SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'duel-bot.js');
 
-export function createServer({ dataDir, log = console, fetchImpl = fetch, startBot = null, downloadsDir = null, inviteOnly = false, limits = {}, cardLibraryFile = null, mailer = null, push = null, awayMs = undefined } = {}) {
+export function createServer({ dataDir, log = console, fetchImpl = fetch, startBot = null, downloadsDir = null, inviteOnly = false, limits = {}, cardLibraryFile = null, mailer = null, push = null, awayMs = undefined, engine = null } = {}) {
   const db = openDatabase(dataDir === ':memory:' ? ':memory:' : path.join(dataDir, 'yugioh.sqlite'));
   // Cards the room rules sent back to a stored Deck (board.returning): moved there now.
   const settle = (host, room) => {
@@ -244,7 +246,9 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
   const keepDuel = (host, previous, room, writer, pending = null) => {
     try { recordDuel(db, host, previous, room, room && room.duel ? deckAs(host, room) : undefined, { writer, pending, isBot: (name) => name === practiceBotName() }); } catch (err) { log.error?.('Could not write the duel down:', err.message); }
   };
-  const writes = createWrites({ db, dataDir, log });
+  // The actions the duel engine carries out (engine/store.js); engine: a fixed list, for tests.
+  const engineOn = createSwitch({ dataDir, fixed: engine, log });
+  const writes = createWrites({ db, dataDir, log, engine: engineOn });
   const timings = createTimings({ dataDir, log });
   const auth = createAuth(db);
   const uploadsDir = dataDir === ':memory:' ? fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'yugioh-uploads-')) : path.join(dataDir, 'uploads');
@@ -1047,6 +1051,55 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       return sendDocs(res, req, 200, result);
     }
 
+    // ---- a player's action, carried out by the duel engine (engine/reduce.js) ----
+    if (req.method === 'POST' && url.pathname === '/duel/action') {
+      const me = requireUser();
+      const request = await readJson(req);
+      const { host, username } = request;
+      const sent = request.action && typeof request.action === 'object' && !Array.isArray(request.action) ? request.action : {};
+      const profile = typeof username === 'string' && username ? db.getDocument('users', username) : null;
+      if (!profile || profile.email !== me.email) throw new HttpError(403, "That isn't your account", 'permission-denied');
+      if (typeof host !== 'string' || !host || host.includes('/')) throw new HttpError(400, 'host is required');
+      const write = writes.read(request, username);
+      let outcome;
+      try {
+        outcome = db.transaction(() => {
+          // Before the switch: an action that went through is still done if it was turned off since.
+          const again = writes.done(me.email, write.id);
+          if (again) return { result: again.result };
+          if (!engineOn().includes(sent.type)) throw new ActionError(409, 'The engine is off for this action', 'engine-off');
+          const previous = db.getDocument('rooms', host);
+          if (!previous) throw new ActionError(404, 'That duel room is gone', 'no-room');
+          const kept = engineOf(db, host, previous);
+          // Only what an action may say, with the server's clock.
+          const action = { type: sent.type, by: username, at: Date.now(), turn: sent.turn, phase: sent.phase, ...(typeof sent.to === 'string' ? { to: sent.to } : {}), ...(sent.anyway === true ? { anyway: true } : {}) };
+          const before = {};
+          for (const name of [previous.host, previous.opponent]) {
+            const stored = name && db.getDocument(DECKS, deckId(host, name));
+            if (stored) before[name] = stored;
+          }
+          const { state, events, result } = reduce({ room: previous, decks: before, seed: kept.seed, n: kept.n }, action);
+          for (const [name, stored] of Object.entries(state.decks)) db.putDocument(DECKS, deckId(host, name), stored);
+          const board = previous.host === username ? 'hostBoard' : 'guestBoard';
+          const room = writes.save(host, previous, state.room, { by: username, ...write, told: [`${board}.hand`, `${board}.graveyard`, ...TOLD] });
+          keepAction(db, host, kept, { n: state.n, rev: room.rev, action, events });
+          writes.remember(me.email, write.id, result);
+          recordReplay(db, host, previous, room);
+          keepDuel(host, previous, room, username);
+          return { result, previous, room };
+        });
+      } catch (err) {
+        if (err instanceof ActionError || err instanceof DeckError) throw new HttpError(err.status, err.message, err.code);
+        throw err;
+      }
+      if (outcome.room) {
+        notify('rooms', host);
+        pushTurn(host, outcome.previous, outcome.room);
+        rejoinBot(host, outcome.room, `http://127.0.0.1:${req.socket.localPort}`);
+      }
+      return sendDocs(res, req, 200, outcome.result);
+    }
+
     // ---- accounts ----
     if (parts[0] === 'auth') {
       const route = `${req.method} ${parts.slice(1).join('/')}`;
@@ -1206,7 +1259,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
           if (previous === null) return send(res, 200, { ok: true });
           allowWrite(me, collection, id, 'DELETE', null, previous, null);
           db.deleteDocument(collection, id);
-          if (collection === 'rooms') writes.forget(id);
+          if (collection === 'rooms') { writes.forget(id); db.deleteDocument(ENGINE, id); }
           if (collection === 'users') { db.deleteDocument(TUTORIAL, id); milestones.forget(id); } // the name can be taken again
           notify(collection, id);
           return send(res, 200, { ok: true });

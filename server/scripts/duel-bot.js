@@ -293,7 +293,20 @@ async function waitForTheirEffect() {
   if (waited) { await sleep(1500); latest = (await getDoc(api, 'rooms', ROOM)) || latest; }
   return waited;
 }
-const phase = async (name) => { await waitForTheirEffect(); return patch({ 'duel.phase': name }); };
+// A move the server's engine works out when the room says so (room.engine): its answer, or null when
+// it's off or refused, and the bot then writes the result itself as before.
+async function act(action) {
+  const { duel, engine } = latest || {};
+  if (!duel || !(engine || []).includes(action.type)) return null;
+  let answer;
+  try {
+    answer = await api.request('POST', '/duel/action', { host: ROOM, username: BOT, action: { ...action, turn: duel.turn, phase: duel.phase } });
+  } catch (err) { log(`The engine didn't take "${action.type}": ${err.message}`); return null; }
+  await sleep(STEP_MS);
+  await waitOnSummon();
+  return answer || {};
+}
+const phase = async (name) => { await waitForTheirEffect(); return (await act({ type: 'phase', to: name })) || patch({ 'duel.phase': name }); };
 
 // ---- effects that happen when something is done to the bot's cards ----
 // The Tributed monsters' effects ("When this card is Tributed:"), and what findTriggers sees in
@@ -1264,14 +1277,15 @@ async function playTurn(duel) {
     await patch({ 'duel.drawnTurn': duel.turn });
     log('Skipped the Draw Phase (Reckless Greed).');
   } else if (!firstTurn && duel.drawnTurn !== duel.turn) {
-    const drew = await deckRequest('draw');
+    const done = await act({ type: 'draw' }); // notes the draw, or the loss, itself
+    const drew = done || await deckRequest('draw');
     botDeck = drew.mainDeck || botDeck;
     if (!drew.drawn) {
-      await patch({ 'duel.deckOut': BOT, 'duel.drawnTurn': duel.turn });
+      if (!done) await patch({ 'duel.deckOut': BOT, 'duel.drawnTurn': duel.turn });
       log('Out of cards to draw: the bot loses.');
       return;
     }
-    await patch({ 'duel.drawnTurn': duel.turn });
+    if (!done) await patch({ 'duel.drawnTurn': duel.turn });
     log(`Drew ${drew.hand[drew.hand.length - 1].name} (${botDeck.length} left in deck)`);
   }
   // Solomon's Lawbook, Timeater: a phase it skips.
@@ -1717,7 +1731,7 @@ while (!roomGone && !over() && turns < TURNS) {
     await waitForTheirEffect();
     // Gamble: "skip your next turn".
     const skipped = ((latest.duel && latest.duel.locks) || []).some((l) => l && l.kind === 'skipTurn' && l.by === HOST && l.turn === duel.turn + 1);
-    if (!over()) await patch({ 'duel.turn': duel.turn + (skipped ? 2 : 1), 'duel.turnPlayer': skipped ? BOT : HOST, 'duel.phase': 'draw' });
+    if (!over() && !(await act({ type: 'endTurn' }))) await patch({ 'duel.turn': duel.turn + (skipped ? 2 : 1), 'duel.turnPlayer': skipped ? BOT : HOST, 'duel.phase': 'draw' });
   } catch (err) {
     log('Turn failed:', err.message);
     await sleep(5000);

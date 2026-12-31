@@ -82,8 +82,10 @@ export function documents(db) {
 const duelOf = (docs) => Object.fromEntries(Object.entries(docs).filter(([k]) => /^(rooms|duelDecks)\//.test(k)));
 
 // Sends a scene's writes to a new server. Returns { hashes, statuses, doubled, end }.
-export async function replay(scene) {
-  const app = createServer({ dataDir: ':memory:', log: { log() {}, warn() {}, error() {} }, startBot: () => ({ on() {}, kill() {}, exitCode: 0, killed: true }) });
+//   engine   the actions the duel engine is on for
+//   instead  (write, room) => the write to send in its place, or null to leave it out
+export async function replay(scene, { engine = null, instead = (w) => w } = {}) {
+  const app = createServer({ dataDir: ':memory:', engine, log: { log() {}, warn() {}, error() {} }, startBot: () => ({ on() {}, kill() {}, exitCode: 0, killed: true }) });
   const address = await app.listen(0, '127.0.0.1');
   const base = `http://127.0.0.1:${address.port}`;
   const post = (path, body, token, method = 'POST') => fetch(base + path, { method, headers: { 'Content-Type': 'application/json', Connection: 'close', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -99,7 +101,9 @@ export async function replay(scene) {
       app.db.putDocument(key.slice(0, i), key.slice(i + 1), structuredClone(data));
     }
     const hashes = [], statuses = [], doubled = [];
-    for (const w of scene.writes) {
+    for (const written of scene.writes) {
+      const w = instead(written, app.db.getDocument('rooms', written.body.host || written.path.split('/').pop()));
+      if (!w) continue;
       const res = await hold(w.at, async () => { const r = await post(w.path, w.body, tokens[w.by], w.method); await r.arrayBuffer(); return r; });
       statuses.push(res.status);
       const docs = duelOf(documents(app.db));
