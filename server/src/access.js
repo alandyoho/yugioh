@@ -1,7 +1,7 @@
 // Who may change which documents through /db (server.js). Reading is open to signed-in
 // players (other players' email addresses are hidden separately); writing is limited to:
 //
-//   users/<name>   your own profile, which keeps your email and its own username. Someone
+//   users/<name>   your own profile, which keeps your email, its own username and its shown name. Someone
 //                  else's only to: send a friend request (add yourself to friendRequests),
 //                  accept one of theirs (add yourself to friends, after they asked you), or
 //                  invite them to a duel (add yourself to duelInvites, while your room invites
@@ -15,6 +15,7 @@
 //   cards/<id>     card data shared by everyone: added once, never changed or removed.
 //
 // "You" are every profile whose email is your account's email (normally exactly one).
+import { nameTaken } from './playerNames.js';
 import { MAX_DUELS_AT_ONCE, roomOwner, unfinished } from './rooms.js';
 
 export class AccessError extends Error {
@@ -75,6 +76,7 @@ export function checkWrite({ me, profiles, collection, id, method, body, previou
       if (next.username !== undefined && next.username !== id) deny("Your username can't be changed");
       // Only one that was earned: POST /badges/show. (Older apps save profiles without it.)
       if (next.badge !== undefined && next.badge !== ((previous && previous.badge) ?? null) && next.badge !== (previous && previous.badge)) deny('Choose your badge from your page');
+      if (next.shownName !== undefined && next.shownName !== (previous && previous.shownName)) deny('Your name is changed from your profile');
       return null;
     }
     if (!previous) {
@@ -82,6 +84,7 @@ export function checkWrite({ me, profiles, collection, id, method, body, previou
       if (!next || !sameEmail(next.email, me.email)) deny('A new profile needs your own email');
       if (next.username !== undefined && next.username !== id) deny("A profile's username must match its name");
       if (mine.size) deny('You already have a profile');
+      if (nameTaken(profiles, id) || next.shownName !== undefined) deny('That username is taken');
       return null;
     }
     // Someone else's profile: only the three friendly nudges, each adding your own name.

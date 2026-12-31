@@ -1,5 +1,6 @@
 import React from "react"
-import { View, Text, StyleSheet, Dimensions, ScrollView } from "react-native"
+import { View, StyleSheet, Dimensions, ScrollView } from "react-native"
+import { DuelText as Text } from "../components/NameText"
 import ScreenOverlay from "./ScreenOverlay"
 import { colors } from '../ui/duelTheme';
 import { DuelButton, DuelWindow } from '../ui/terminal';

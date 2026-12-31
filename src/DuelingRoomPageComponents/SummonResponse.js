@@ -1,5 +1,6 @@
 import React, { Component } from "react"
-import { View, Text, TouchableOpacity, StyleSheet, Dimensions, ScrollView, Image } from "react-native"
+import { View, TouchableOpacity, StyleSheet, Dimensions, ScrollView, Image } from "react-native"
+import { DuelText as Text } from "../components/NameText"
 import ScreenOverlay from "./ScreenOverlay"
 import CardPreview from "./CardPreview"
 import { describeSummonResponse } from "../../server/shared/summon-responses"

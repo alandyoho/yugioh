@@ -6,6 +6,8 @@ import { myDuels } from "../../backend/client"
 import defaultAvatarImage from "../../assets/default-image.jpg"
 import { colors, radius, type } from '../ui/theme';
 import AppButton from '../ui/AppButton';
+import { PlayerName } from "../components/NameText"
+import { shown } from "../utils/playerNames"
 
 const ACCENT = colors.accent
 
@@ -43,10 +45,10 @@ export default class DuelingRoomSelectPage extends Component {
     renderItem = ({ item }) => {
         return (
             <TouchableOpacity style={styles.row} onPress={() => this.joinDuel({ room: item.room, username: this.props.user.username })}
-                accessibilityRole="button" accessibilityLabel={`Join ${item.username}'s room`}>
+                accessibilityRole="button" accessibilityLabel={`Join ${shown(item.username)}'s room`}>
                 <Image style={styles.avatar} source={item.imageURL ? { uri: item.imageURL } : defaultAvatarImage} />
                 <View style={{ flex: 1 }}>
-                    <Text style={styles.rowTitle} numberOfLines={1}>{item.username}</Text>
+                    <Text style={styles.rowTitle} numberOfLines={1}><PlayerName username={item.username} /></Text>
                     {item.invitedYou ?
                         <Text style={[styles.hint, { color: ACCENT, fontWeight: "700" }]}>{item.match ? "Invited you to a Match · Best of 3" : "Invited you to a duel"}</Text> :
                         <Text style={styles.hint}>{item.match ? "Match · Best of 3" : "Waiting for an opponent"}</Text>}
@@ -72,10 +74,10 @@ export default class DuelingRoomSelectPage extends Component {
                         <View key={duel.room}>
                             {i > 0 && this.FlatListItemSeparator()}
                             <TouchableOpacity style={styles.row} onPress={() => this.props.returnToDuel(duel)}
-                                accessibilityRole="button" accessibilityLabel={`Resume your duel with ${duel.opponentName}. ${duel.yourMove ? "Your move" : "Their move"}`}>
+                                accessibilityRole="button" accessibilityLabel={`Resume your duel with ${shown(duel.opponentName)}. ${duel.yourMove ? "Your move" : "Their move"}`}>
                                 <Image style={styles.avatar} source={duel.imageURL ? { uri: duel.imageURL } : defaultAvatarImage} />
                                 <View style={{ flex: 1 }}>
-                                    <Text style={styles.rowTitle} numberOfLines={1}>{duel.opponentName}</Text>
+                                    <Text style={styles.rowTitle} numberOfLines={1}><PlayerName username={duel.opponentName} /></Text>
                                     <Text style={styles.hint} numberOfLines={2}>
                                         <Text style={duel.yourMove ? { color: ACCENT, fontWeight: "700" } : null}>{duel.yourMove ? "Your move" : "Their move"}</Text>
                                         {` · ${where}${score}`}

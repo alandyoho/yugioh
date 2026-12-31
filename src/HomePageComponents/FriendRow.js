@@ -3,6 +3,7 @@ import React, { Component } from "react"
 import { Animated } from "react-native"
 import PlayerRowLayout from "./PlayerRowLayout"
 import AppButton from "../ui/AppButton"
+import { shown } from "../utils/playerNames"
 
 
 export default class FriendRow extends Component {
@@ -39,13 +40,13 @@ export default class FriendRow extends Component {
                 onImageLoad={this.handleContentLoad} onLoadingImageLoad={this.fadeInLoadingImage}>
                 {this.props.onDecks &&
                     <AppButton size="small" variant="secondary" title="Decks" onPress={() => this.props.onDecks(this.props.item)}
-                        accessibilityLabel={`See ${username}'s decks`} />}
+                        accessibilityLabel={`See ${shown(username)}'s decks`} />}
                 {this.props.duel && this.props.onWatch &&
                     <AppButton size="small" variant="secondary" title="Watch" onPress={() => this.props.onWatch(this.props.duel)}
-                        accessibilityLabel={`Watch ${username}'s duel`} />}
+                        accessibilityLabel={`Watch ${shown(username)}'s duel`} />}
                 {this.props.onInvite &&
                     <AppButton size="small" title="Duel" onPress={() => this.props.onInvite(this.props.item)}
-                        accessibilityLabel={`Invite ${username} to a duel`} />}
+                        accessibilityLabel={`Invite ${shown(username)} to a duel`} />}
             </PlayerRowLayout>
         )
     }

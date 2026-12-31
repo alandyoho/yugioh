@@ -1,5 +1,7 @@
 import React, { Component } from "react"
-import { View, Text, StyleSheet, ActivityIndicator, Dimensions } from "react-native"
+import { View, StyleSheet, ActivityIndicator, Dimensions } from "react-native"
+import { DuelText as Text } from "../components/NameText"
+import { setDuelPlayers } from "../utils/playerNames"
 import Modal from "../components/AppModal"
 import { colors } from '../ui/duelTheme';
 import { DuelButton, DuelWindow, terminalText } from '../ui/terminal';
@@ -18,12 +20,14 @@ export default class WatchDialog extends Component {
     state = { loading: true, room: null, gone: false }
 
     componentDidMount() {
+        setDuelPlayers(this, [this.props.host, this.props.opponent])
         this.unsubscribe = firestore.collection("rooms").doc(this.props.room).onSnapshot(doc => {
             if (!doc.exists) return this.setState({ loading: false, gone: true })
             this.setState({ loading: false, room: doc.data(), gone: false })
         })
     }
     componentWillUnmount() {
+        setDuelPlayers(this, null)
         if (this.unsubscribe) this.unsubscribe()
     }
 

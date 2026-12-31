@@ -10,6 +10,8 @@ import Icon from '@expo/vector-icons/Feather'
 import { colors, radius, type } from '../ui/theme';
 import AppButton from '../ui/AppButton';
 import { deckGifts, acceptDeckGift, declineDeckGift } from '../../backend/client';
+import { PlayerName } from "../components/NameText"
+import { shown } from "../utils/playerNames"
 
 export default class DeckSelectPage extends Component {
     constructor(props) {
@@ -55,12 +57,12 @@ export default class DeckSelectPage extends Component {
             {this.state.gifts.map(gift => (
                 <View key={gift.id} style={styles.giftRow}>
                     <Text style={styles.giftName} numberOfLines={2}>{gift.name}</Text>
-                    <Text style={styles.giftFrom} numberOfLines={1}>from {gift.from} · {gift.main} cards{gift.extra ? ` + ${gift.extra} Extra` : ""}</Text>
+                    <Text style={styles.giftFrom} numberOfLines={1}>from <PlayerName username={gift.from} /> · {gift.main} cards{gift.extra ? ` + ${gift.extra} Extra` : ""}</Text>
                     <View style={styles.giftButtons}>
                     <AppButton size="small" variant="text" title="No thanks" disabled={!!this.state.giftBusy} onPress={() => this.answerGift(gift, false)}
-                        accessibilityLabel={`Turn down ${gift.name} from ${gift.from}`} />
+                        accessibilityLabel={`Turn down ${gift.name} from ${shown(gift.from)}`} />
                     <AppButton size="small" icon="plus" title="Add" loading={this.state.giftBusy === gift.id} disabled={!!this.state.giftBusy} onPress={() => this.answerGift(gift, true)}
-                        accessibilityLabel={`Add ${gift.name} from ${gift.from}`} />
+                        accessibilityLabel={`Add ${gift.name} from ${shown(gift.from)}`} />
                     </View>
                 </View>
             ))}

@@ -16,6 +16,8 @@ import AppButton from './ui/AppButton';
 import { colors, type } from './ui/theme';
 import { palette, terminalText } from './ui/terminal';
 import { CARD_ASPECT } from './utils/cardSize';
+import { PlayerName } from './components/NameText';
+import { shown as nameOf } from './utils/playerNames';
 
 // A player's page: your own (stats, rivals and your account), or a friend's (stats, and your record
 // against them). The numbers come from the server (playerStats.js there).
@@ -115,18 +117,18 @@ function Rivals({ rivals, month, me, onOpen, onChallenge }) {
     <>
       {top && (
         <Panel label="Your biggest rival">
-          <Text style={styles.value}>{top.username}</Text>
+          <Text style={styles.value}><PlayerName username={top.username} /></Text>
           <Text style={styles.note}>{count(top.played, 'duel')}{lead === 0 ? ", and you're level" : lead > 0 ? `, and you lead by ${lead}` : `, and they lead by ${-lead}`}</Text>
-          <AppButton title="Challenge" icon="zap" style={{ marginTop: 10 }} onPress={() => onChallenge(top.username)} accessibilityLabel={`Challenge ${top.username} to a duel`} />
+          <AppButton title="Challenge" icon="zap" style={{ marginTop: 10 }} onPress={() => onChallenge(top.username)} accessibilityLabel={`Challenge ${nameOf(top.username)} to a duel`} />
         </Panel>
       )}
       <Panel label="Head to head (your wins – theirs)">
         {rivals.map((r) => (
-          <TouchableOpacity key={r.username} style={styles.rival} onPress={() => onOpen(r)} accessibilityRole="button" accessibilityLabel={`${r.username}: ${r.played ? `you won ${r.won} and lost ${r.lost}` : 'no duels yet'}`}>
+          <TouchableOpacity key={r.username} style={styles.rival} onPress={() => onOpen(r)} accessibilityRole="button" accessibilityLabel={`${nameOf(r.username)}: ${r.played ? `you won ${r.won} and lost ${r.lost}` : 'no duels yet'}`}>
             <Image source={r.imageURL ? { uri: r.imageURL } : defaultAvatarImage} style={styles.small} />
             <View style={{ flex: 1 }}>
               <View style={styles.line}>
-                <Text style={styles.name} numberOfLines={1}>{r.username}</Text>
+                <Text style={styles.name} numberOfLines={1}><PlayerName username={r.username} /></Text>
                 {r.draws > 0 && <Text style={styles.note}>{count(r.draws, 'draw')}</Text>}
                 <Text style={[styles.score, r.played > 0 && { color: r.won >= r.lost ? colors.accent : '#FF7A72' }]}>{r.played ? score(r) : 'No duels yet'}</Text>
               </View>
@@ -139,7 +141,7 @@ function Rivals({ rivals, month, me, onOpen, onChallenge }) {
         {month.map((r, i) => (
           <View key={r.username} style={[styles.place, r.username === me && { backgroundColor: colors.accentSoft }]} accessible>
             <Text style={styles.rank}>{month.findIndex((o) => o.won === r.won) + 1}</Text>
-            <Text style={styles.name} numberOfLines={1}>{r.username === me ? 'You' : r.username}</Text>
+            <Text style={styles.name} numberOfLines={1}>{r.username === me ? 'You' : <PlayerName username={r.username} />}</Text>
             <Text style={styles.note}>{count(r.won, 'win')}</Text>
           </View>
         ))}
@@ -253,7 +255,7 @@ function PlayerPage({ navigation, user, updateUser: saveUser }) {
           </TouchableOpacity>
           <Image source={picture ? { uri: picture } : defaultAvatarImage} style={styles.avatar} />
           <View style={{ flex: 1, marginHorizontal: 12 }}>
-            <Text style={styles.player} numberOfLines={1}>{username}</Text>
+            <Text style={styles.player} numberOfLines={1}><PlayerName username={username} /></Text>
             {badgeOf(shown) && (
               <View style={styles.wearing} accessible accessibilityLabel={`Badge: ${badgeOf(shown).name}`}>
                 <Badge id={shown} size={18} />
@@ -278,7 +280,7 @@ function PlayerPage({ navigation, user, updateUser: saveUser }) {
             <Panel label="You against them">
               <Text style={styles.value}>{page.versus.played ? `You won ${page.versus.won}, lost ${page.versus.lost}${page.versus.draws ? ` and drew ${page.versus.draws}` : ''}` : 'No duels yet'}</Text>
               {page.versus.played > 0 && <ScoreBar won={page.versus.won} lost={page.versus.lost} />}
-              <AppButton title="Challenge" icon="zap" style={{ marginTop: 12 }} onPress={() => challenge(username)} accessibilityLabel={`Challenge ${username} to a duel`} />
+              <AppButton title="Challenge" icon="zap" style={{ marginTop: 12 }} onPress={() => challenge(username)} accessibilityLabel={`Challenge ${nameOf(username)} to a duel`} />
             </Panel>
           )}
           {page && tab === 'Stats' && <Stats stats={page.stats} mine={mine} />}

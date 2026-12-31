@@ -7,6 +7,8 @@ import { View, Text, StyleSheet, Image, Animated, TouchableOpacity } from "react
 import Icon from "@expo/vector-icons/Feather"
 import defaultAvatarImage from "../../assets/default-image.jpg"
 import { colors, type } from "../ui/theme"
+import { PlayerName } from "../components/NameText"
+import { shown } from "../utils/playerNames"
 
 function RowPlaceholder({ opacity, onShown }) {
     const pulse = useRef(new Animated.Value(1)).current
@@ -35,11 +37,11 @@ export default function PlayerRowLayout({ item, contentOpacity, loadingOpacity, 
     return (
         <View style={[styles.row, stacked && styles.tallRow]}>
             <Animated.View style={[styles.content, { opacity: contentOpacity }]}>
-                <TouchableOpacity disabled={!onOpen} onPress={onOpen} accessible={!!onOpen} accessibilityRole="button" accessibilityLabel={`See ${username}'s stats`}>
+                <TouchableOpacity disabled={!onOpen} onPress={onOpen} accessible={!!onOpen} accessibilityRole="button" accessibilityLabel={`See ${shown(username)}'s stats`}>
                     <Image style={styles.avatar} onLoad={onImageLoad} source={imageURL ? { uri: imageURL } : defaultAvatarImage} />
                 </TouchableOpacity>
                 <View style={[styles.details, stacked && styles.stackedDetails]}>
-                    <Text style={[styles.name, stacked && styles.stackedName]} numberOfLines={1} onPress={onOpen}>{username}{onOpen ? <Text style={styles.arrow}> <Icon name="chevron-right" size={17} /></Text> : null}</Text>
+                    <Text style={[styles.name, stacked && styles.stackedName]} numberOfLines={1} onPress={onOpen}><PlayerName username={username} />{onOpen ? <Text style={styles.arrow}> <Icon name="chevron-right" size={17} /></Text> : null}</Text>
                     <View style={styles.actions}>{children}</View>
                 </View>
             </Animated.View>

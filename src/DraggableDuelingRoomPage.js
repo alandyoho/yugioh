@@ -1,7 +1,9 @@
 import { sameCopy, uidOf, copyKey, isIt, hasIt } from "../server/shared/copies.js"
 import { detachFromChosen } from "../server/shared/xyz.js"
 import React, { Component } from "react"
-import { StyleSheet, View, Dimensions, AppState, Image, Text, Animated, ImageBackground, ActivityIndicator, FlatList as RNFlatList, TouchableOpacity as RNTouchableOpacity } from 'react-native';
+import { StyleSheet, View, Dimensions, AppState, Image, Animated, ImageBackground, ActivityIndicator, FlatList as RNFlatList, TouchableOpacity as RNTouchableOpacity } from 'react-native';
+import { DuelText as Text } from './components/NameText';
+import { setDuelPlayers } from './utils/playerNames';
 import Alert, { showMenu } from './components/duelAlert';
 import { legalZones } from './utils/legalZones';
 import { setDoubleSwipe } from './utils/doubleSwipe';
@@ -3645,6 +3647,8 @@ class DraggableDuelingRoomPage extends Component {
             || s.banishedZonePopupVisible || s.extraDeckPopupVisible)
     }
     componentDidUpdate(prevProps, prevState) {
+        const { host, opponent } = this.state
+        if (host !== prevState.host || opponent !== prevState.opponent) setDuelPlayers(this, [host, opponent, this.props.user.username])
         if (this.dialogShown(prevState) && !this.dialogShown(this.state)) this.dialogClosedAt = Date.now()
         if (!prevState.promptsQueued && this.state.promptsQueued && this.dialogShown(this.state)) this.responseHiddenAt = Date.now()
     }
@@ -5986,6 +5990,7 @@ class DraggableDuelingRoomPage extends Component {
         this.closed = true
         setDoubleSwipe(false)
         setDuelOnScreen(null)
+        setDuelPlayers(this, null)
         clearTimeout(this.botInviteTimer)
         clearTimeout(this.windowTimer)
         clearTimeout(this.stuckTimer)

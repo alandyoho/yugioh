@@ -7,7 +7,8 @@ import defaultAvatarImage from "../../assets/default-image.jpg"
 import { updateUserInfo, updateUser } from "../../backend/methods"
 
 
-import { auth, storage } from "../../backend/client"
+import { auth, changeShownName, storage } from "../../backend/client"
+import { setMyName, shown } from "../utils/playerNames"
 // import { ImagePicker, Permissions } from 'expo';
 import * as ImagePicker from 'expo-image-picker'
 import { randomUUID } from 'expo-crypto';
@@ -120,6 +121,53 @@ export default class EditProfileForm extends Component {
         this.setState({ changingPassword: false })
     }
 
+    // Only the name on screen changes (utils/playerNames.js), so it's fine in the middle of a duel.
+    submitUsername = async () => {
+        const name = (this.state.newUsername || "").trim()
+        if (!name || name === shown(this.props.user.username)) return
+        Keyboard.dismiss()
+        this.setState({ changingUsername: true })
+        try {
+            const saved = await changeShownName(this.props.user.username, name)
+            setMyName(this.props.user.username, saved)
+            this.setState({ newUsername: null })
+            Alert.alert("Username changed", `Everyone sees you as ${saved} now, also in the duels you're playing.`)
+        } catch (err) {
+            Alert.alert("Couldn't change your username", err.message)
+        }
+        this.setState({ changingUsername: false })
+    }
+
+    renderUsername(user) {
+        const { newUsername, changingUsername } = this.state
+        const current = shown(user.username) || ""
+        const typed = newUsername == null ? current : newUsername
+        const changed = !!typed.trim() && typed.trim() !== current
+        return (
+            <View style={styles.field}>
+                <Text style={styles.fieldLabel}>Username</Text>
+                <View style={styles.usernameRow}>
+                    <TextInput
+                        style={[styles.fieldValue, styles.usernameInput]}
+                        value={typed}
+                        onChangeText={text => this.setState({ newUsername: text })}
+                        onSubmitEditing={this.submitUsername}
+                        editable={!changingUsername}
+                        maxLength={16}
+                        returnKeyType="done"
+                        keyboardAppearance="dark"
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                        spellCheck={false}
+                        accessibilityLabel="Username"
+                    />
+                    {changed && <AppButton size="small" title="Save" loading={changingUsername} onPress={this.submitUsername} accessibilityLabel="Save your new username" />}
+                </View>
+                <Text style={styles.hint}>{changed ? "3 to 16 letters, numbers or _" : "Tap the name to change it"}</Text>
+            </View>
+        )
+    }
+
     renderPasswordInput(key, placeholder) {
         return (
             <TextInput
@@ -160,15 +208,13 @@ export default class EditProfileForm extends Component {
                         <View>
                             <Image
                                 source={this.state.image ? { uri: this.state.image } : (user.imageURL ? { uri: user.imageURL } : defaultAvatarImage)}
-                                onLoadStart={() => this.setState({ avatarLoading: true })}
-                                onLoadEnd={() => this.setState({ avatarLoading: false })}
                                 style={styles.avatar} />
-                            {this.state.avatarLoading && <ActivityIndicator color={colors.accent} size={"large"} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }} />}
+                            {this.state.uploading && <ActivityIndicator color={colors.accent} size={"large"} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }} />}
                         </View>
                         <Text style={styles.avatarHint}>{this.state.uploading ? "Uploading…" : "Tap to change picture"}</Text>
                     </TouchableOpacity>
                     {!!user.name && this.renderField("Full name", user.name)}
-                    {this.renderField("Username", user.username)}
+                    {this.renderUsername(user)}
                     {this.renderField("Email address", user.email)}
                     <Text style={styles.sectionTitle}>Change password</Text>
                     {this.renderPasswordInput("currentPassword", "Current password")}
@@ -233,6 +279,20 @@ const styles = StyleSheet.create({
     fieldValue: {
         color: colors.text,
         fontSize: 17,
+    },
+    usernameRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        minHeight: 44,
+    },
+    usernameInput: {
+        flex: 1,
+        paddingVertical: 8,
+    },
+    hint: {
+        color: colors.textMuted,
+        fontSize: 13,
     },
     sectionTitle: {
         width: '100%',

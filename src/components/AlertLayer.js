@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useSyncExternalStore } from "react"
-import { BackHandler, Dimensions, ScrollView, StyleSheet, Text, TouchableWithoutFeedback, View } from "react-native"
+import { BackHandler, Dimensions, ScrollView, StyleSheet, TouchableWithoutFeedback, View } from "react-native"
+import { DuelText as Text } from "./NameText"
 import { colors } from "../ui/duelTheme"
 import { DuelButton, DuelWindow, terminalText } from "../ui/terminal"
 import { createAlertStack, ROOT } from "../utils/alertStack"

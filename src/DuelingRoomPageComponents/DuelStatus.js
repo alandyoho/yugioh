@@ -1,5 +1,7 @@
 import React, { Component } from "react"
-import { View, Text, ScrollView, Dimensions, Animated, TouchableOpacity, StyleSheet } from "react-native"
+import { View, ScrollView, Dimensions, Animated, TouchableOpacity, StyleSheet } from "react-native"
+import { DuelText as Text } from "../components/NameText"
+import { duelText } from "../utils/playerNames"
 import Modal from "../components/AppModal"
 import Alert, { showMenu } from "../components/duelAlert"
 import { colors, radius } from '../ui/duelTheme';
@@ -212,7 +214,7 @@ export default class DuelStatus extends Component {
                     <Text style={styles.resultReason}>{reason}.</Text>
                     <Text style={styles.resultTurns}>The duel lasted {duel.turn} {duel.turn === 1 ? "turn" : "turns"}.</Text>
                     <NewBadges me={me} startedAt={duel.startedAt} />
-                    {score ? <View style={styles.score} accessible accessibilityLabel={`Match score: you ${score.mine}, ${rival || "your opponent"} ${score.theirs}`}>
+                    {score ? <View style={styles.score} accessible accessibilityLabel={`Match score: you ${score.mine}, ${duelText(rival) || "your opponent"} ${score.theirs}`}>
                         <Text style={styles.scoreNumbers}>{score.mine} – {score.theirs}</Text>
                         <Text style={styles.scoreNote} numberOfLines={1}>{`You – ${rival || "Opponent"} · Best of 3`}</Text>
                     </View> : null}
