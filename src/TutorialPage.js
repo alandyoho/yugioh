@@ -211,6 +211,7 @@ function TutorialPage({ navigation, user }) {
                       ))}
                     </View>
                   ) : null}
+                  {unit.next ? <View style={styles.next}><Icon name="lock" size={15} color={colors.textMuted} /><Text style={styles.nextText}>Coming soon: {unit.next}</Text></View> : null}
                 </View>
               );
             })}
@@ -233,6 +234,8 @@ const styles = StyleSheet.create({
   soon: { borderColor: palette.telemetry, marginTop: 14 },
   unitTitle: { ...StyleSheet.flatten(type.section) },
   unitAbout: { fontSize: 14, color: colors.textMuted, marginTop: 2 },
+  next: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginHorizontal: 16, marginTop: 4 },
+  nextText: { flexShrink: 1, fontSize: 14, color: colors.textMuted },
   soonText: { fontSize: 13, fontWeight: '700', color: colors.textMuted },
   node: { position: 'absolute', alignItems: 'center', gap: 8 },
   icon: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },

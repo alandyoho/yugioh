@@ -8,9 +8,9 @@ import { showMenu } from './components/duelAlert';
 import { FadeScaleImage } from './ComplexComponents';
 import { colors, type } from './ui/theme';
 import { DuelWindow, haptic, MazeBackdrop, palette, terminalText } from './ui/terminal';
-import { answersTo, atkOf, CARDS, during, isSpell, judge, refuse, targetsFor, tributesFor, tributeZones, vexEvent } from './tutorial/engine';
+import { answersTo, atkOf, CARDS, during, isSpell, judge, refuse, targetsFor, tributesFor, tributeZones, vexEvent, nextPhase, vexPlay } from './tutorial/engine';
 import { afterLesson, finishText, lessonOf } from './tutorial/lessons';
-import { Arrow, Finger, holds, LessonCard, lessonTile, measure, pictureOf, TapFinger, Zone } from './tutorial/Pieces';
+import { Arrow, Finger, holds, LessonCard, lessonTile, measure, pictureOf, TapFinger, Zone, DeckPile, PHASE_NAME, PhaseBar } from './tutorial/Pieces';
 import { readDone, saveDone } from './tutorial/progress';
 import Speech, { PORTRAITS } from './tutorial/Speech';
 import { cacheImage, resolveUri } from './utils/cardImages';
@@ -130,7 +130,7 @@ function LessonPage({ navigation, user }) {
   const [finished, setFinished] = useState(null);
   const losses = useRef(0), walls = useRef(0);
   const lastTap = useRef({ zone: null, time: 0 });
-  const endButton = useRef(null);
+  const endButton = useRef(null), deck = useRef(null);
   const live = useRef(true);
   const root = useRef(null), side = useRef(null);
   const zones = useRef([]), foes = useRef([]), backs = useRef([]), cards = useRef({});
@@ -143,7 +143,7 @@ function LessonPage({ navigation, user }) {
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   // Spells and Traps are shown large the moment they're used, so their pictures are fetched first.
   useEffect(() => {
-    const used = lesson.steps.flatMap(({ board: b }) => (b ? [...b.hand, ...b.back.map((m) => m?.k), ...b.foeBack.map((m) => m?.k)] : []));
+    const used = lesson.steps.flatMap(({ board: b }) => (b ? [...b.hand, ...b.deck, ...b.back.map((m) => m?.k), ...b.foeBack.map((m) => m?.k)] : []));
     for (const k of new Set(used)) if (k && isSpell(k)) cacheImage(pictureOf(k, '').uri);
   }, [lesson]);
 
@@ -170,8 +170,9 @@ function LessonPage({ navigation, user }) {
 
   // The finger and arrow, once the board has been drawn.
   const showGuide = useCallback(async () => {
-    if (step.act === 'turn' || step.act === 'end') {
-      const [r, box] = await Promise.all([measure(root.current), measure(step.act === 'end' ? endButton.current : cards.current[`mine-${step.card}`])]);
+    if (['turn', 'end', 'phase', 'draw'].includes(step.act)) {
+      const spot = step.act === 'turn' ? cards.current[`mine-${step.card}`] : step.act === 'draw' ? deck.current : endButton.current;
+      const [r, box] = await Promise.all([measure(root.current), measure(spot)]);
       if (live.current && r && box && box.width) setGuide({ at: middle(box, r), twice: step.act === 'turn' });
       return;
     }
@@ -228,17 +229,28 @@ function LessonPage({ navigation, user }) {
     if (live.current) setShown(null);
   };
 
-  // Vex's turn: he Summons, or turns over what he attacks and attacks it. Comes back with the zone of
-  // the Set card you answered with, or null.
+  // Vex's turn, one thing after another. Comes back with your answer to each: the zone of a Set card, or null.
   const vexMoves = async () => {
-    const event = vexEvent(board);
-    setLine({ who: 'vex', mood: 'smug', say: event && event.flipped ? 'My turn. Let’s see what you’re hiding.' : 'My turn.' });
-    await wait(1100);
-    if (!live.current || !event) return null;
+    const answers = [];
+    let now = board, event = vexEvent(now);
+    setLine({ who: 'vex', mood: 'smug', say: step.turn || (event && event.flipped ? 'My turn. Let’s see what you’re hiding.' : 'My turn.') });
+    await wait(step.turn ? 2200 : 1100);
+    while (event && live.current) {
+      const answer = await vexMove(now, event);
+      if (!live.current) break;
+      answers.push(answer);
+      now = vexPlay(now, event, answer).board;
+      event = vexEvent(now);
+      if (event) { setBoard(now); await wait(500); }
+    }
+    return answers;
+  };
+  // He Summons, or turns over what he attacks and attacks it.
+  const vexMove = async (board, event) => {
     if (event.type === 'summon' || event.flipped) {
       setBoard(during(board, event));
-      if (event.type === 'summon') { haptic('light'); setLine({ who: 'vex', mood: 'smug', say: `I Normal Summon ${CARDS[event.card].name}!` }); }
-      await wait(event.type === 'summon' ? 1300 : 800);
+      if (event.type === 'summon') { haptic('light'); setLine({ who: 'vex', mood: 'smug', say: event.tribute ? `I Tribute ${CARDS[event.tribute].name} for ${CARDS[event.card].name}!` : `I Normal Summon ${CARDS[event.card].name}!` }); }
+      await wait(event.type === 'summon' ? 1500 : 800);
     }
     const answers = answersTo(board, event);
     let answer = null;
@@ -279,9 +291,9 @@ function LessonPage({ navigation, user }) {
     setAiming(null);
     let move = asked;
     // What Vex does, and your answer to it, is part of ending the turn.
-    if (move.type === 'end' && (step.act === 'end' || step.act === 'solve') && !refuse(board, move)) {
+    if (move.type === 'end' && ['end', 'solve', 'survive'].includes(step.act) && !refuse(board, move)) {
       setBusy(true);
-      move = { ...move, answer: await vexMoves() };
+      move = { ...move, answers: await vexMoves() };
       if (!live.current) return;
     }
     const verdict = judge(step, board, move);
@@ -296,11 +308,19 @@ function LessonPage({ navigation, user }) {
       await wait(700);
     } else {
       if (verdict.trapped !== undefined) await show(board.foeBack[verdict.trapped].k);
-      else if (move.type === 'attack') await fight('mine', move.from, move.to === null ? side.current : foes.current[move.to]);
+      else if (move.type === 'attack') {
+        // What he hid is turned over before the fight.
+        if (move.to !== null && board.foe[move.to].pos === 'set') {
+          setBoard({ ...board, foe: board.foe.map((m, z) => (z === move.to ? { ...m, pos: 'def' } : m)) });
+          await wait(800);
+          if (!live.current) return;
+        }
+        await fight('mine', move.from, move.to === null ? side.current : foes.current[move.to]);
+      }
       if (move.type === 'cast') await show(move.card);
       if (move.type === 'activate') await show(board.back[move.zone].k);
       if (!live.current) return;
-      if (move.type === 'turn' || move.type === 'place') haptic('light');
+      if (['turn', 'place', 'draw', 'next', 'discard'].includes(move.type)) haptic('light');
       setBoard(verdict.board);
       showHit(verdict);
       if (move.type === 'attack' || (move.type !== 'end' && verdict.hurt)) await wait(verdict.ok === null ? 500 : 1000);
@@ -328,7 +348,7 @@ function LessonPage({ navigation, user }) {
   };
 
   const summonAt = async (k, zone) => {
-    if (step.act !== 'solve' && step.act !== 'summon' && step.act !== 'refused') return setLine({ who: 'juno', mood: 'hint', say: step.wrong });
+    if (step.act !== 'solve' && step.act !== 'survive' && step.act !== 'summon' && step.act !== 'refused') return setLine({ who: 'juno', mood: 'hint', say: step.wrong });
     // Not allowed whichever way it's played: say so without asking how.
     const no = refuse(board, { type: 'summon', card: k, zone, how: 'atk' });
     if (no) {
@@ -351,7 +371,7 @@ function LessonPage({ navigation, user }) {
     return setLine({ who: 'juno', mood: 'hint', say: `Now tap the monster ${CARDS[k].name} should go on.` });
   };
   const castAt = (k, zone) => {
-    if (!['cast', 'place', 'solve', 'refused'].includes(step.act)) return setLine({ who: 'juno', mood: 'hint', say: step.wrong });
+    if (!['cast', 'place', 'solve', 'survive', 'refused'].includes(step.act)) return setLine({ who: 'juno', mood: 'hint', say: step.wrong });
     if (board.back[zone]) return tryMove({ type: 'place', card: k, zone });
     const choices = CARDS[k].sort === 'Trap' ? ['Set'] : ['Activate', 'Set'];
     return showMenu({ title: CARDS[k].name, options: [...choices, 'Cancel'], cancelButtonIndex: choices.length }, (i) => {
@@ -410,6 +430,7 @@ function LessonPage({ navigation, user }) {
       haptic('light');
       return next();
     }
+    if (step.act === 'discard') return tryMove({ type: 'discard', card: k });
     if (step.act === 'read') return setReading(k); // a tap reads it too: the point is to look
     setAiming(null);
     return setPicked(picked && picked.hand === k ? null : { hand: k });
@@ -429,7 +450,12 @@ function LessonPage({ navigation, user }) {
   const cardHeight = tile.height - 6;
   const onField = { width: cardHeight * CARD_ASPECT, height: cardHeight };
   const handHeight = Math.min(118, height * 0.135);
-  const inHand = { width: handHeight * CARD_ASPECT, height: handHeight };
+  // A big hand gets smaller cards.
+  const handGap = board.hand.length > 4 ? 6 : 12;
+  const handWidth = Math.min(handHeight * CARD_ASPECT, (windowSize().width - 24) / Math.max(1, board.hand.length) - handGap);
+  const inHand = { width: handWidth, height: handWidth / CARD_ASPECT };
+  // The button goes to the next phase, then ends the turn.
+  const following = board.phase && nextPhase(board);
   // The hand card being played, and whether it goes on top of a monster it Tributes.
   const playing = liftedHand || (picked && picked.hand) || (step.guide && !aiming && ['summon', 'cast', 'place'].includes(step.act) && step.card);
   const spell = !!playing && isSpell(playing);
@@ -452,7 +478,7 @@ function LessonPage({ navigation, user }) {
           <View style={styles.track} accessible accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }}>
             <View style={[styles.fill, { width: `${progress * 100}%` }]} />
           </View>
-          {step.act === 'solve' && !finished ? (
+          {(step.act === 'solve' || step.act === 'survive') && !finished ? (
             <TouchableOpacity onPress={() => { losses.current += 1; retry(); }} disabled={busy} style={styles.close} accessibilityRole="button" accessibilityLabel="Start the board again">
               <Icon name="rotate-ccw" size={22} color={colors.text} />
             </TouchableOpacity>
@@ -482,9 +508,9 @@ function LessonPage({ navigation, user }) {
               ) : null}
               <View style={styles.row}>
                 {board.foe.map((m, z) => (
-                  <Zone key={z} small={small} ref={(r) => { foes.current[z] = r; }} label={m ? `Vex’s ${CARDS[m.k].name}` : undefined}>
-                    {m ? <View style={styles.onZone}><LessonCard k={m.k} {...onField} atk={m.pos === 'set' ? undefined : atkOf(m)} turned={m.pos !== 'atk'} badge={badgeOf(m, board.positions)} move={fighting === `foe-${z}` ? lunge : null} onHold={() => setReading(m.k)}
-                      onTap={() => (free && picked && picked.mine !== undefined ? attackFrom(picked.mine) : setReading(m.k))} onDrop={() => {}} /></View> : null}
+                  <Zone key={z} small={small} ref={(r) => { foes.current[z] = r; }} label={m ? (m.pos === 'set' ? 'Vex’s face-down monster' : `Vex’s ${CARDS[m.k].name}`) : undefined}>
+                    {m ? <View style={styles.onZone}><LessonCard k={m.k} {...onField} faceDown={m.pos === 'set'} label={m.pos === 'set' ? 'Vex’s face-down monster' : undefined} atk={m.pos === 'set' ? undefined : atkOf(m)} turned={m.pos !== 'atk'} badge={badgeOf(m, board.positions)} move={fighting === `foe-${z}` ? lunge : null} onHold={() => m.pos !== 'set' && setReading(m.k)}
+                      onTap={() => (free && picked && picked.mine !== undefined ? attackFrom(picked.mine) : m.pos !== 'set' && setReading(m.k))} onDrop={() => {}} /></View> : null}
                   </Zone>
                 ))}
               </View>
@@ -521,17 +547,23 @@ function LessonPage({ navigation, user }) {
                     ) : null}
                   </Zone>
                 ))}
+                {board.phase ? (
+                  <View style={[styles.deck, { top: tile.inset }]}>
+                    {board.deck.length ? <DeckPile ref={deck} count={board.deck.length} width={tile.width - 4} height={tile.height - 4} disabled={!free} onPress={() => tryMove({ type: 'draw' })} /> : null}
+                  </View>
+                ) : null}
               </View>
             ) : null}
             <View style={[styles.you, small && { marginTop: 6 }, dim('you')]}>
               <View style={{ flex: 1 }}><LifePoints name={step.act === 'solve' && board.turns ? `Turn ${Math.min(board.turn, board.turns)} of ${board.turns}` : 'You'} points={board.you} /></View>
-              {board.turns ? (
-                <TouchableOpacity ref={endButton} onPress={() => tryMove({ type: 'end' })} disabled={!free} style={[styles.end, !free && styles.endOff]} accessibilityRole="button" accessibilityLabel="End turn" accessibilityState={{ disabled: !free }}>
-                  <Text style={styles.endText}>End turn</Text>
+              {following || board.turns ? (
+                <TouchableOpacity ref={endButton} onPress={() => tryMove({ type: following ? 'next' : 'end' })} disabled={!free} style={[styles.end, board.phase && { width: 134, paddingHorizontal: 4 }, !free && styles.endOff]} accessibilityRole="button" accessibilityLabel={following ? `Go to ${PHASE_NAME[following]}` : 'End turn'} accessibilityState={{ disabled: !free }}>
+                  <Text style={styles.endText}>{following ? PHASE_NAME[following] : 'End turn'}</Text>
                 </TouchableOpacity>
               ) : null}
             </View>
-            <View style={[styles.hand, { height: handHeight + 16, zIndex: lifted === 'hand' ? 6 : 1 }, dim('hand')]}>
+            {board.phase ? <View style={dim('you')}><PhaseBar phase={board.phase} first={board.first && board.turn === 1} off={busy && board.phase === 'end'} /></View> : null}
+            <View style={[styles.hand, { height: handHeight + 16, gap: handGap, zIndex: lifted === 'hand' ? 6 : 1 }, dim('hand')]}>
               {board.hand.map((k) => (
                 <LessonCard key={k} ref={(r) => { cards.current[`hand-${k}`] = r; }} k={k} {...inHand} picked={!!picked && picked.hand === k} disabled={!free}
                   onLift={(up) => { setLifted(up ? 'hand' : null); setLiftedHand(up ? k : null); }} onDrop={(x, y) => dropHand(k, x, y)} onTap={() => tapHand(k)} onHold={() => setReading(k)} />
@@ -584,6 +616,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', justifyContent: 'center' },
   onZone: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   talk: { flex: 1, justifyContent: 'center', zIndex: 3 },
+  deck: { position: 'absolute', right: 8 },
   you: { marginTop: 14, flexDirection: 'row', alignItems: 'center' },
   end: { height: 44, paddingHorizontal: 16, marginRight: 12, alignItems: 'center', justifyContent: 'center', borderRadius: 4, backgroundColor: palette.cyan },
   endOff: { opacity: 0.4 },

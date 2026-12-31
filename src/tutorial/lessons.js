@@ -9,11 +9,15 @@
 //   { act: 'cast', card, target, say, wrong, wrongHow, wrongTarget }  use a Spell; target: the monster it goes on
 //   { act: 'place', card, say, wrong }                      Set a Spell or Trap
 //   { act: 'refused', why, card, say, wrong }               a move the rules don't allow, tried on purpose
+//   { act: 'draw', say, wrong }                             draw from the Deck
+//   { act: 'phase', to, say, wrong }                        go on to that phase
+//   { act: 'discard', say, wrong }                          discard a card, any card
+//   { act: 'survive', safe, turn, say, hint, lose }         get through Vex's turn. safe: without losing anything
 //   { act: 'solve', say, hint, lose }                       a board to win any way you like
 //   { ask: { options, answer, why, match, shows }, say }    a question. match: two monsters to show with it; shows: a card
 //   { order: { items, shown }, say }                        put the items in order
 // A 'summon' step can ask for how: 'set'; wrongHow is said when the other way is chosen. In a "solve" step
-// with turns, held and broke are what Vex says after his attack.
+// with turns, held and broke are what Vex says after his attack. turn: what he says as his turn starts.
 // A step with `board` starts from that board (see makeBoard in engine.js).
 import { makeBoard } from './engine.js';
 
@@ -313,11 +317,103 @@ const trapSprung = {
   ],
 };
 
+const stops = {
+  id: 'six-stops', title: 'Six Stops', icon: 'list', about: 'The phases of a turn',
+  steps: [
+    vex('smug', 'You’ve been playing in slices. Try a whole turn.', { board: makeBoard({ vex: 3400, deck: ['ox', 'fang', 'elf'], phase: 'draw', spells: true, turns: 9 }) }),
+    juno('calm', 'Every turn has six phases, always in the same order. The bar under your Life Points shows where you are.', { lit: 'you' }),
+    juno('hint', 'First, the Draw Phase. Tap your Deck to draw a card.', { act: 'draw', guide: true, wrong: 'Tap your Deck to draw.' }),
+    juno('hint', 'Next is the Standby Phase. Some cards do things there, but none of yours. Go on to Main Phase 1.', { act: 'phase', to: 'main1', guide: true, wrong: 'Tap the button until you reach Main Phase 1.' }),
+    juno('hint', 'Main Phase 1 is for playing cards. Summon Battle Ox.', { act: 'summon', card: 'ox', guide: true, wrong: 'Summon Battle Ox first.', wrongHow: 'It has to attack this turn. Choose Normal Summon.' }),
+    juno('hint', 'Now try to attack with it.', { act: 'refused', why: 'phaseAttack', card: 'ox', wrong: 'Try to attack with Battle Ox.' }),
+    juno('hint', 'Not yet. Attacks only happen in the Battle Phase. Go there.', { act: 'phase', to: 'battle', guide: true, wrong: 'Tap the button to enter your Battle Phase.' }),
+    juno('hint', 'Now attack!', { act: 'attack', card: 'ox', guide: true, wrong: 'Drag Battle Ox up to his side.' }),
+    juno('hint', 'Main Phase 2 is one more chance to play cards. Go there.', { act: 'phase', to: 'main2', guide: true, wrong: 'Tap the button to go to Main Phase 2.' }),
+    juno('hint', 'You have nothing left to play. Go to the End Phase, then end your turn.', { act: 'end', guide: true, wrong: 'Tap the button until your turn ends.' }),
+    vex('smug', 'You needed SIX steps for that?'),
+    juno('calm', 'Your turn. Put the phases in order.', { order: { items: ['Draw Phase', 'Standby Phase', 'Main Phase 1', 'Battle Phase', 'Main Phase 2', 'End Phase'], shown: [3, 0, 5, 2, 4, 1], why: 'That’s every turn you’ll ever play.' } }),
+    vex('smug', 'I draw whenever I need a card.', { ask: { options: ['He’s right', 'He’s wrong: you draw once, in your Draw Phase'], answer: 1, why: 'So THAT’S why people keep yelling at me.' } }),
+    juno('joy', 'You just played a whole turn, start to finish.'),
+  ],
+};
+
+const after = {
+  id: 'attack-first', title: 'Attack First, Decide After', icon: 'eye', about: 'Main Phase 2',
+  steps: [
+    vex('smug', 'One face-down monster. Come and find out.', { board: makeBoard({ vex: 4000, mine: { 2: 'raider' }, foe: { 2: { k: 'soldier', pos: 'set' } }, hand: ['armor'], phase: 'main1', spells: true, turns: 9, plays: [{ k: 'skull', tribute: true, attacks: true }] }) }),
+    juno('calm', 'You could Set your Trap now. But find out what that is before you show him anything else.'),
+    juno('hint', 'Keep your card, and go to your Battle Phase.', { act: 'phase', to: 'battle', guide: true, wrong: 'Not yet. Go to your Battle Phase first.' }),
+    juno('hint', 'Attack it with Vorse Raider.', { act: 'attack', card: 'raider', guide: true, wrong: 'Drag Vorse Raider up to his side.' }),
+    juno('calm', 'Giant Soldier of Stone, with 2000 DEF. That cost you 100, but now you know.'),
+    juno('hint', 'You still have Main Phase 2. Go there.', { act: 'phase', to: 'main2', guide: true, wrong: 'Tap the button to go to Main Phase 2.' }),
+    juno('hint', 'Vorse Raider needs protecting. Set Sakuretsu Armor.', { act: 'place', card: 'armor', guide: true, wrong: 'Set Sakuretsu Armor first.' }),
+    juno('hint', 'End your turn, and use it when he attacks.', { act: 'end', answer: 'armor', guide: true, wrong: 'Summoned Skull beats Vorse Raider. Use Sakuretsu Armor!' }),
+    vex('shock', 'You set that AFTER you attacked? That’s allowed?'),
+    juno('hint', 'Same turn again, but keep the Trap in your hand. End your turn.', { board: makeBoard({ you: 7900, vex: 4000, mine: { 2: { k: 'raider', hit: true } }, foe: { 2: { k: 'soldier', pos: 'def' } }, hand: ['armor'], phase: 'main2', spells: true, turns: 9, plays: [{ k: 'skull', tribute: true, attacks: true }] }), act: 'end', wrong: 'Leave it in your hand this time, and end your turn.' }),
+    juno('calm', 'You lost Vorse Raider and 600 Life Points. Main Phase 2 is easy to forget.'),
+    juno('calm', 'Can you Normal Summon in Main Phase 2?', { ask: { options: ['No, only in Main Phase 1', 'Yes, if you haven’t already this turn', 'Yes, one more'], answer: 1, why: 'Right. It’s still one for the whole turn.' } }),
+    juno('joy', 'Attack first. Then decide, knowing more than you did.'),
+  ],
+};
+
+const opening = ['raider', 'elf', 'skull', 'fissure', 'armor'];
+const first = {
+  id: 'going-first', title: 'Going First', icon: 'flag', about: 'The first turn',
+  steps: [
+    vex('smug', 'I’ll be generous. You go first.', { board: makeBoard({ hand: opening, deck: ['ox', 'fang'], first: true, phase: 'draw', spells: true, turns: 9 }) }),
+    juno('calm', 'A duel starts with five cards each. This is your first hand.', { lit: 'hand' }),
+    juno('hint', 'It’s your Draw Phase. Try to draw.', { act: 'refused', why: 'firstDraw', card: 'deck', wrong: 'Tap your Deck.' }),
+    juno('hint', 'No draw. Whoever goes first starts with five. Go to Main Phase 1.', { act: 'phase', to: 'main1', wrong: 'Tap the button until you reach Main Phase 1.' }),
+    juno('hint', 'Normal Summon Vorse Raider.', { act: 'summon', card: 'raider', wrong: 'Summon Vorse Raider this time.', wrongHow: 'Choose Normal Summon, so it could attack.' }),
+    juno('hint', 'Now try to attack.', { act: 'refused', why: 'firstAttack', card: 'raider', wrong: 'Try to attack with Vorse Raider.' }),
+    juno('calm', 'No attack either. The first turn is only for getting ready.'),
+    juno('hint', 'Start over. He attacks next turn, so get ready. Don’t lose any Life Points or a monster.', { board: makeBoard({ hand: opening, deck: ['ox', 'fang'], first: true, phase: 'main1', spells: true, turns: 9, plays: [{ k: 'gemini', attacks: true }] }), act: 'survive', safe: true, turn: 'Nothing? You did NOTHING? ...Why don’t I like this?', hint: 'His best monsters have around 1900 ATK. Hold your cards to read them. What could stop that?', lose: ['juno', 'hint', 'He got through. You have a wall and a Trap in that hand. Try again.'] }),
+    vex('shock', 'I went second! I had an extra card! HOW?'),
+    vex('smug', 'Going first is always better.', { ask: { options: ['He’s right', 'He’s wrong: you can’t draw or attack that turn'], answer: 1, why: 'Then why did I let YOU... never mind.' } }),
+    juno('calm', 'Your opponent went first. Can you attack on your first turn?', { ask: { options: ['Yes', 'No, nobody attacks on their first turn'], answer: 0, why: 'Right. Only the very first turn of the duel has no attacks.' } }),
+    juno('joy', 'Going first means setting up in peace. Use it.'),
+  ],
+};
+
+const fuel = {
+  id: 'cards-are-fuel', title: 'Cards Are Fuel', icon: 'layers', about: 'Making cards count',
+  steps: [
+    vex('smug', 'Two monsters. You have none. Do the math.', { board: makeBoard({ vex: 1900, foe: { 1: 'ox', 3: 'doll' }, hand: ['fissure', 'darkhole', 'raider'], phase: 'main1', spells: true }) }),
+    juno('calm', 'Every card you play is one you don’t have later. So make each one count.', { lit: 'hand' }),
+    juno('hint', 'He has 1900 Life Points. Win this turn.', { act: 'solve', hint: 'One of your Spells can deal with both his monsters. When should you Summon?', lose: ['juno', 'hint', 'Not this time. Which card trades for two, and what does it do to your own monster?'] }),
+    juno('joy', 'One Dark Hole for two monsters. That’s a good trade.'),
+    juno('hint', 'Here you Summoned first. Use Dark Hole now.', { board: makeBoard({ vex: 1900, mine: { 2: 'raider' }, foe: { 1: 'ox', 3: 'doll' }, hand: ['darkhole'], phase: 'main1', spells: true }), act: 'cast', card: 'darkhole', wrong: 'Activate Dark Hole.', wrongHow: 'Choose Activate.' }),
+    juno('calm', 'It said ALL monsters, and that includes yours. The order you play cards in matters.'),
+    juno('hint', 'Don’t hoard them either. You can only keep six, and this is seven. Tap one to discard it.', { board: makeBoard({ hand: ['ox', 'skull', 'elf', 'dragon', 'fang', 'fissure', 'typhoon'], phase: 'end', spells: true, turns: 9 }), act: 'discard', wrong: 'Tap a card in your hand to discard it.' }),
+    juno('calm', 'That only happens in your End Phase. During your turn, you can hold as many as you like.'),
+    juno('calm', 'Your Deck is empty, and it’s your Draw Phase. What happens?', { ask: { options: ['Nothing. You play with what you have', 'You shuffle your Graveyard into your Deck', 'You lose'], answer: 2, why: 'Right. If you have to draw and can’t, you lose.' } }),
+    vex('smug', 'I play my whole hand every turn. Efficient.', { ask: { options: ['He’s right', 'He’s wrong: then he has nothing left when things change'], answer: 1, why: 'I wondered why my turns got so short.' } }),
+    juno('joy', 'Trade one for two, and you’ll still have cards when he’s run out.'),
+  ],
+};
+
+const PLANS = ['Win now', 'Hold on'];
+const plan = {
+  id: 'win-or-survive', title: 'Win or Survive?', icon: 'compass', about: 'Planning a turn',
+  steps: [
+    juno('calm', 'Ask two things every turn. Can I win now? If not, can I survive his turn?', { board: makeBoard({ vex: 3300, mine: { 1: 'celtic' }, foe: { 2: 'ox' }, hand: ['fissure', 'raider'], phase: 'main1', spells: true }) }),
+    vex('smug', '3300 Life Points and a Battle Ox. I’m very comfortable.'),
+    juno('hint', 'Can you win now? Add up your ATK, and try it.', { act: 'solve', hint: '1400 and 1900 make 3300. So nothing can be in the way.', lose: ['juno', 'hint', 'He’s still standing. Both of your monsters have to hit him directly.'] }),
+    vex('shock', 'I was COMFORTABLE!'),
+    juno('hint', 'Now you have 500 Life Points, and you can’t win this turn. Survive his.', { board: makeBoard({ you: 500, foe: { 2: 'skull' }, hand: ['raider', 'fang'], phase: 'main1', spells: true, turns: 9 }), act: 'survive', turn: 'Summoned Skull. Finish this.', hint: 'Your monster will lose that fight either way. Which position costs you no Life Points?', lose: ['juno', 'hint', 'That was more than 500. Lose the monster if you must, but not the duel.'] }),
+    juno('joy', 'You lost a monster and kept the duel. That’s a good trade too.'),
+    juno('calm', 'He has 1700 Life Points and no monsters. You have Battle Ox.', { ask: { options: PLANS, answer: 0, why: '1700 is exactly enough.' } }),
+    juno('calm', 'He has 3000 Life Points and Summoned Skull. You have 900, and Silver Fang.', { ask: { options: PLANS, answer: 1, why: 'Right. Put Silver Fang in Defense Position and wait for a better card.' } }),
+    juno('calm', 'He has 1900 Life Points and Rogue Doll. You have Vorse Raider, and Fissure in your hand.', { ask: { options: PLANS, answer: 0, why: 'Fissure clears the way, and Vorse Raider hits for 1900.' } }),
+    vex('respect', 'You’re planning now. Next time, no puzzles. A real duel.'),
+  ],
+};
+
 export const UNITS = [
   { id: 'first-blood-unit', title: 'First Blood', about: 'Bring your rival to zero', lessons: [zero, read, summon, clash, path, final] },
   { id: 'hold-the-line', title: 'Hold the Line', about: 'Defense, Setting and Tributes', lessons: [shields, faceDown, surprise, price, choose, wall] },
   { id: 'spells-and-traps', title: 'Spells and Traps', about: 'Break the rules', lessons: [magic, power, trap, when, quick, trapSprung] },
-  { id: 'the-turn', title: 'The Turn', about: 'Your first full duel', soon: true, lessons: [] },
+  { id: 'the-turn', title: 'The Turn', about: 'Play a whole turn', lessons: [stops, after, first, fuel, plan], next: 'Your first full duel against Vex' },
 ];
 
 export const LESSONS = UNITS.flatMap((unit) => unit.lessons);

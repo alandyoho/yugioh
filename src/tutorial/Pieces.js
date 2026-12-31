@@ -1,6 +1,6 @@
 // The lesson board's parts: a zone, a card you can drag, tap or hold, and the finger that shows a move.
 import React, { forwardRef, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, PanResponder, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, PanResponder, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { serverFileUrl } from '../../backend/client';
 import { FadeScaleImage } from '../ComplexComponents';
@@ -9,7 +9,7 @@ import { TILE_CUT } from '../ui/terminal/BoardFloor';
 import { Glow } from '../ui/terminal/Glow';
 import { CARD_ASPECT } from '../utils/cardSize';
 import { windowSize } from '../utils/screenSize';
-import { CARDS } from './engine';
+import { CARDS, PHASES } from './engine';
 
 export const pictureOf = (k, size = '_small') => ({ uri: serverFileUrl(`${CARDS[k].id}${size}.jpg`) });
 
@@ -60,6 +60,37 @@ export const Zone = forwardRef(function Zone({ children, open, bad, onPress, lab
       ) : null}
       {children}
     </View>
+  );
+});
+
+const SHORT = { draw: 'DP', standby: 'SP', main1: 'M1', battle: 'BP', main2: 'M2', end: 'EP' };
+export const PHASE_NAME = { draw: 'Draw Phase', standby: 'Standby Phase', main1: 'Main Phase 1', battle: 'Battle Phase', main2: 'Main Phase 2', end: 'End Phase' };
+
+/** Where you are in your turn, like the duel's own bar. off: it's Vex's turn. */
+export function PhaseBar({ phase, first, off }) {
+  return (
+    <View style={[styles.phases, off && { opacity: 0.4 }]} accessible accessibilityLabel={off ? 'Vex’s turn' : PHASE_NAME[phase]}>
+      {PHASES.map((p, i) => {
+        const now = p === phase && !off, past = i < PHASES.indexOf(phase);
+        return (
+          <View key={p} style={[styles.phase, first && (p === 'battle' || p === 'main2') && { opacity: 0.35 }]}>
+            <Text style={[styles.phaseText, now && { color: palette.cyan }]}>{SHORT[p]}</Text>
+            <View style={[styles.phaseLine, (now || past) && { backgroundColor: now ? palette.cyan : palette.electric }]} />
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Your Deck, with how many cards are left in it. */
+export const DeckPile = forwardRef(function DeckPile({ count, width, height, onPress, disabled }, ref) {
+  return (
+    <TouchableOpacity ref={ref} onPress={onPress} disabled={disabled} activeOpacity={0.7} style={{ width, height }}
+      accessibilityRole="button" accessibilityLabel={`Your Deck, ${count} ${count === 1 ? 'card' : 'cards'}`} accessibilityState={{ disabled: !!disabled }}>
+      <Face faceDown />
+      <View pointerEvents="none" style={styles.badge}><Text style={styles.badgeText}>{count}</Text></View>
+    </TouchableOpacity>
   );
 });
 
@@ -213,6 +244,10 @@ export function Finger({ k, from, to, reduce }) {
 }
 
 const styles = StyleSheet.create({
+  phases: { flexDirection: 'row', gap: 4, marginHorizontal: 12, marginTop: 7 },
+  phase: { flex: 1, alignItems: 'center', gap: 2 },
+  phaseText: { fontSize: 12, lineHeight: 14, fontWeight: '800', color: palette.text },
+  phaseLine: { alignSelf: 'stretch', height: 3, borderRadius: 1.5, backgroundColor: palette.telemetry },
   face: { flex: 1, borderRadius: 3, overflow: 'hidden', backgroundColor: palette.base },
   picked: { borderWidth: 2.5, borderColor: palette.cyan },
   back: { flex: 1, backgroundColor: '#7A3B12', borderWidth: 2, borderColor: '#E3B45F', alignItems: 'center', justifyContent: 'center' },

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 
 // The app's files aren't next to the server's on the Pi: these tests are skipped there.
 const missing = (e) => { if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e; return {}; };
-const { answersTo, atkOf, CARDS, isLost, makeBoard, judge, movesOn, play, reasonFor, refuse, tributeZones, vexEvent, zoneOf } = await import('../../src/tutorial/engine.js').catch(missing);
+const { answersTo, atkOf, CARDS, isLost, makeBoard, judge, movesOn, nextPhase, play, reasonFor, refuse, tributeZones, vexEvent, vexPlay, zoneOf } = await import('../../src/tutorial/engine.js').catch(missing);
 const { UNITS, LESSONS, lessonStatus, afterLesson, unlockedBy, finishText } = await import('../../src/tutorial/lessons.js').catch(missing);
 const test = (name, body) => run(name, { skip: !LESSONS }, body);
 
@@ -12,7 +12,7 @@ const test = (name, body) => run(name, { skip: !LESSONS }, body);
 const nameOf = (board, move) => {
   if (move.type === 'summon') return `${move.how} ${move.card}`;
   if (move.type === 'turn') return `turn ${board.mine[move.zone].k}`;
-  if (move.type === 'end') return 'end';
+  if (['end', 'next', 'draw'].includes(move.type)) return move.type;
   if (move.type === 'cast' || move.type === 'place') return `${move.type} ${move.card}`;
   if (move.type === 'activate') return `cast ${board.back[move.zone].k}`;
   return `${board.mine[move.from].k}>${move.to === null ? 'vex' : board.foe[move.to].k}`;
@@ -25,14 +25,34 @@ function wins(board, seen = new Map()) {
   return seen.get(key);
 }
 
+// The ways through a "survive" step: what was played before ending the turn, and what answered Vex.
+function survivals(step, board, line = []) {
+  const found = new Set();
+  for (const move of movesOn(board)) {
+    if (move.type !== 'end') {
+      for (const way of survivals(step, play(board, move).board, move.type === 'next' ? line : [...line, nameOf(board, move)])) found.add(way);
+      continue;
+    }
+    const tries = [[]];
+    for (let b = board, event = vexEvent(b), i = 0; event; b = vexPlay(b, event).board, event = vexEvent(b), i += 1) {
+      for (const z of answersTo(b, event)) tries.push([...Array(i).fill(null), z]);
+    }
+    for (const answers of tries) if (judge(step, board, { type: 'end', answers }).ok) found.add([...line].sort().join(', ') + (answers.length ? ' + answer' : ''));
+  }
+  return found;
+}
+
 // The move a step asks for.
 function wanted(step, board) {
   const foe = board.foe.findIndex(Boolean);
   if (step.act === 'end') {
-    const answers = answersTo(board, vexEvent(board));
-    assert.deepEqual(answers.map((z) => board.back[z].k), step.answer ? [step.answer] : [], 'he can be answered exactly when the lesson says so');
-    return { type: 'end', answer: answers[0] ?? null };
+    const answers = [];
+    for (let b = board, event = vexEvent(b); event; b = vexPlay(b, event, answers.at(-1)).board, event = vexEvent(b)) answers.push(answersTo(b, event)[0] ?? null);
+    assert.deepEqual(answers.filter((z) => z !== null).map((z) => board.back[z].k), step.answer ? [step.answer] : [], 'he can be answered exactly when the lesson says so');
+    return { type: 'end', answers };
   }
+  if (step.act === 'draw' || step.why === 'firstDraw') return { type: 'draw' };
+  if (step.act === 'discard') return { type: 'discard', card: board.hand[0] };
   if (step.act === 'cast' || step.act === 'place') return { type: step.act, card: step.card, zone: 2, target: step.target ? { side: 'mine', zone: zoneOf(board.mine, step.target) } : null };
   if (step.why === 'freshTrap') return { type: 'activate', zone: zoneOf(board.back, step.card) };
   if (step.act === 'turn' || step.why === 'freshSet') return { type: 'turn', zone: zoneOf(board.mine, step.card) };
@@ -51,7 +71,15 @@ test('every lesson can be played from start to finish', () => {
       else if (step.order) assert.deepEqual([...step.order.shown].sort(), step.order.items.map((_, n) => n), at);
       else if (step.act === 'read' || step.act === 'pick') assert.ok(board.hand.includes(step.card) && step.wrong, at);
       else if (step.act === 'solve') assert.ok(wins(board).length && step.lose, at);
-      else if (step.act) {
+      else if (step.act === 'survive') {
+        assert.ok(survivals(step, board).size && step.lose && step.hint, at);
+      } else if (step.act) {
+        while ((step.act === 'phase' && nextPhase(board) !== step.to) || (step.act === 'end' && board.phase && board.phase !== 'end')) {
+          const on = judge(step, board, { type: 'next' });
+          assert.equal(on.ok, null, at);
+          board = on.board;
+        }
+        if (step.act === 'phase') { const there = judge(step, board, { type: 'next' }); assert.equal(there.ok, true, at); board = there.board; return; }
         const verdict = judge(step, board, wanted(step, board));
         assert.equal(verdict.ok, true, at);
         assert.ok(step.wrong && (!['summon', 'cast'].includes(step.act) || step.wrongHow) && (!step.target || step.wrongTarget), at);
@@ -162,6 +190,65 @@ test('battles: the difference, a tie, and a direct attack', () => {
   r = fight('raider', 'gemini');
   assert.deepEqual([r.board.vex, r.board.you, r.beat, r.lost, r.hurt], [8000, 8000, true, true, null]);
   assert.equal(fight('ox').board.vex, 6300);
+});
+
+const stepOf = (id, act) => { const { steps } = LESSONS.find((l) => l.id === id); const at = steps.findIndex((s) => s.act === act); return { ...steps[at], board: steps.slice(0, at + 1).findLast((s) => s.board).board }; };
+
+test('phases: what each one allows, and the hand limit', () => {
+  let b = makeBoard({ deck: ['ox', 'elf'], hand: ['fissure', 'rush', 'fang'], mine: { 0: 'celtic' }, foe: { 0: 'doll' }, phase: 'draw', spells: true, turns: 9 });
+  const go = () => { b = play(b, { type: 'next' }).board; };
+  const attack = { type: 'attack', from: 0, to: 0 }, summon = { type: 'summon', card: 'fang', zone: 1, how: 'atk' };
+  assert.equal(refuse(b, { type: 'next' }), 'mustDraw');
+  b = play(b, { type: 'draw' }).board;
+  assert.deepEqual([b.hand.at(-1), b.deck, refuse(b, { type: 'draw' }), refuse(b, summon)], ['ox', ['elf'], 'drawn', 'phaseMain']);
+  go(); go();
+  assert.deepEqual([b.phase, refuse(b, attack), refuse(b, summon), refuse(b, { type: 'end' })], ['main1', 'phaseAttack', null, 'notEnd']);
+  go();
+  assert.deepEqual([refuse(b, attack), refuse(b, summon), refuse(b, { type: 'cast', card: 'fissure', zone: 0 }), refuse(b, { type: 'cast', card: 'rush', zone: 0 })], [null, 'phaseMain', 'phaseMain', null]);
+  go();
+  assert.deepEqual([b.phase, refuse(b, attack), refuse(b, summon)], ['main2', 'phaseAttack', null]);
+  go();
+  const after = play(b, { type: 'end' }).board;
+  assert.deepEqual([after.phase, after.drawn, after.turn, after.foeStep], ['draw', false, 2, undefined]);
+  const full = makeBoard({ hand: ['ox', 'elf', 'fang', 'doll', 'skull', 'dragon', 'rush'], phase: 'end', turns: 9 });
+  assert.equal(refuse(full, { type: 'end' }), 'handLimit');
+  assert.equal(refuse(play(full, { type: 'discard', card: 'rush' }).board, { type: 'end' }), null);
+});
+
+test('going first: no draw, no Battle Phase, until the next turn', () => {
+  const b = makeBoard({ deck: ['ox'], mine: { 0: 'fang' }, phase: 'main1', first: true, turns: 9 });
+  assert.deepEqual([nextPhase(b), refuse(b, { type: 'attack', from: 0, to: null }), refuse({ ...b, phase: 'draw' }, { type: 'draw' })], ['end', 'firstAttack', 'firstDraw']);
+  const later = play({ ...b, phase: 'end' }, { type: 'end' }).board;
+  assert.deepEqual([refuse(later, { type: 'draw' }), nextPhase({ ...later, phase: 'main1' })], [null, 'battle']);
+});
+
+test('Vex can Tribute, Summon and attack in one turn, and a face-down monster is turned over', () => {
+  const b = makeBoard({ mine: { 2: 'raider' }, foe: { 2: { k: 'soldier', pos: 'set' } }, back: { 0: 'armor' }, spells: true, turns: 9, plays: [{ k: 'skull', tribute: true, attacks: true }] });
+  const hit = play(b, { type: 'attack', from: 2, to: 2 });
+  assert.deepEqual([hit.board.you, hit.board.foe[2].pos, hit.board.mine[2].k], [7900, 'def', 'raider']);
+  const saved = play(hit.board, { type: 'end', answers: [null, 0] }), lost = play(hit.board, { type: 'end' });
+  assert.deepEqual([saved.board.foe[2], saved.board.mine[2].k, saved.board.you], [null, 'raider', 7900]);
+  assert.deepEqual([lost.board.foe[2].k, lost.board.mine[2], lost.board.you], ['skull', null, 7300]);
+});
+
+test('Unit 4’s boards to win: Dark Hole before the Summon, and Fissure for both attacks', () => {
+  const plays = (id) => [...new Set(wins(stepOf(id, 'solve').board).map((line) => line.filter((m) => m !== 'next' && !m.startsWith('place')).join(', ')))];
+  assert.ok(plays('cards-are-fuel').length && plays('cards-are-fuel').every((l) => l.endsWith('cast darkhole, atk raider, raider>vex')), 'Fissure first also works, but wastes a card');
+  assert.ok(plays('win-or-survive').length && plays('win-or-survive').every((l) => /cast fissure/.test(l) && /celtic>vex/.test(l) && /raider>vex/.test(l)));
+  const { board } = stepOf('cards-are-fuel', 'solve');
+  const summoned = judge({ act: 'solve' }, board, { type: 'summon', card: 'raider', zone: 2, how: 'atk' });
+  assert.equal(summoned.ok, null, 'the mistake can be played out');
+  assert.equal(judge({ act: 'solve' }, summoned.board, { type: 'cast', card: 'darkhole', zone: 2 }).stuck, true);
+});
+
+test('Unit 4’s turns to survive', () => {
+  const open = survivals(stepOf('going-first', 'survive'), stepOf('going-first', 'survive').board);
+  assert.ok(open.has('set elf') && open.has('atk raider, place armor + answer'), [...open].join(' | '));
+  assert.ok(!open.has('') && !open.has('atk raider') && !open.has('set raider') && !open.has('atk elf'));
+  const low = survivals(stepOf('win-or-survive', 'survive'), stepOf('win-or-survive', 'survive').board);
+  assert.deepEqual([...low].sort(), ['set fang', 'set raider']);
+  const rash = judge({ act: 'survive' }, makeBoard({ you: 500, mine: { 0: 'raider' }, foe: { 2: 'skull' }, phase: 'battle', turns: 9 }), { type: 'attack', from: 0, to: 2 });
+  assert.equal(rash.stuck, true, 'losing on your own turn counts too');
 });
 
 test('the slip of the tongue is only for the first win', () => {
