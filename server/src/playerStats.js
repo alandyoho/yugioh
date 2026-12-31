@@ -27,18 +27,20 @@ export function statsOf(records, name) {
     }
     for (const [kind, n] of Object.entries(facts.summons || {})) summons[kind] = (summons[kind] || 0) + n;
     if (facts.deck) {
-      const d = decks.get(facts.deck) || { name: facts.deck, played: 0, won: 0 };
-      decks.set(facts.deck, { ...d, played: d.played + 1, won: d.won + (how === 'won' ? 1 : 0) });
+      const d = decks.get(facts.deck) || { name: facts.deck, played: 0, won: 0, lost: 0 };
+      decks.set(facts.deck, { ...d, played: d.played + 1, won: d.won + (how === 'won' ? 1 : 0), lost: d.lost + (how === 'lost' ? 1 : 0) });
     }
   }
   const decided = totals.won + totals.lost;
-  const best = [...decks.values()].filter((d) => d.played >= MIN_FOR_BEST_DECK).sort((a, b) => b.won / b.played - a.won / a.played || b.played - a.played)[0];
+  // Draws count toward neither, as in winRate.
+  const rate = (d) => d.won / (d.won + d.lost);
+  const best = [...decks.values()].filter((d) => d.played >= MIN_FOR_BEST_DECK && d.won + d.lost).sort((a, b) => rate(b) - rate(a) || b.played - a.played)[0];
   return {
     ...totals, winRate: decided ? Math.round((100 * totals.won) / decided) : null,
     last: duels.slice(-10).map((r) => outcome(r, name)), // oldest first
     streak, bestStreak, fastestWin, biggestHit, summons,
     favoriteCard: [...cards.values()].sort((a, b) => b.times - a.times || b.duels - a.duels || a.name.localeCompare(b.name))[0] || null,
-    bestDeck: best ? { ...best, winRate: Math.round((100 * best.won) / best.played) } : null,
+    bestDeck: best ? { name: best.name, played: best.played, won: best.won, winRate: Math.round(100 * rate(best)) } : null,
   };
 }
 

@@ -3,7 +3,8 @@
 // a long name still fits). Fades in once the picture has loaded, over a placeholder drawn in
 // the same shapes (a circle, a name bar and a button) so nothing is cropped at any row width.
 import React, { useEffect, useRef } from "react"
-import { View, Text, StyleSheet, Image, Animated } from "react-native"
+import { View, Text, StyleSheet, Image, Animated, TouchableOpacity } from "react-native"
+import Icon from "@expo/vector-icons/Feather"
 import defaultAvatarImage from "../../assets/default-image.jpg"
 import { colors, type } from "../ui/theme"
 
@@ -29,14 +30,16 @@ function RowPlaceholder({ opacity, onShown }) {
     )
 }
 
-export default function PlayerRowLayout({ item, contentOpacity, loadingOpacity, onImageLoad, onLoadingImageLoad, stacked, children }) {
+export default function PlayerRowLayout({ item, contentOpacity, loadingOpacity, onImageLoad, onLoadingImageLoad, stacked, onOpen, children }) {
     const { username, imageURL } = item
     return (
         <View style={[styles.row, stacked && styles.tallRow]}>
             <Animated.View style={[styles.content, { opacity: contentOpacity }]}>
-                <Image style={styles.avatar} onLoad={onImageLoad} source={imageURL ? { uri: imageURL } : defaultAvatarImage} />
+                <TouchableOpacity disabled={!onOpen} onPress={onOpen} accessible={!!onOpen} accessibilityRole="button" accessibilityLabel={`See ${username}'s stats`}>
+                    <Image style={styles.avatar} onLoad={onImageLoad} source={imageURL ? { uri: imageURL } : defaultAvatarImage} />
+                </TouchableOpacity>
                 <View style={[styles.details, stacked && styles.stackedDetails]}>
-                    <Text style={[styles.name, stacked && styles.stackedName]} numberOfLines={1}>{username}</Text>
+                    <Text style={[styles.name, stacked && styles.stackedName]} numberOfLines={1} onPress={onOpen}>{username}{onOpen ? <Text style={styles.arrow}> <Icon name="chevron-right" size={17} /></Text> : null}</Text>
                     <View style={styles.actions}>{children}</View>
                 </View>
             </Animated.View>
@@ -54,6 +57,7 @@ const styles = StyleSheet.create({
     details: { flex: 1, marginLeft: 12, flexDirection: "row", alignItems: "center" },
     stackedDetails: { flexDirection: "column", alignItems: "stretch", gap: 6 },
     stackedName: { flex: 0 },
+    arrow: { color: colors.accent },
     actions: { flexDirection: "row", alignItems: "center", gap: 8 },
     loading: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, justifyContent: "center", zIndex: 10 },
     bone: { backgroundColor: colors.surfaceAlt },

@@ -13,6 +13,7 @@ import { UpdateBanner } from './src/utils/appUpdates';
 import userReducer from './src/reducer';
 import { HomePage } from './src';
 import AuthLoadingScreen from './src/AuthLoadingPage';
+import PlayerPage from './src/PlayerPage';
 import DraggableDuelingRoomPage from './src/DraggableDuelingRoomPage';
 import MainDeckDeckConstructor from './src/MainDeckDeckConstructor';
 import ExtraDeckDeckConstructor from './src/ExtraDeckDeckConstructor';
@@ -44,6 +45,7 @@ const screen = (Component) => withLegacyNavigation(Component);
 const Screens = {
   AuthLoading: screen(AuthLoadingScreen),
   HomePage: screen(HomePage),
+  PlayerPage: screen(PlayerPage),
   MainDeckDeckConstructor: screen(MainDeckDeckConstructor),
   ExtraDeckDeckConstructor: screen(ExtraDeckDeckConstructor),
   DraggableDuelingRoomPage: screen(DraggableDuelingRoomPage),
@@ -72,6 +74,7 @@ function AppFlow() {
   return (
     <AppStack.Navigator screenOptions={{ ...fullScreen, headerShown: false }}>
       <AppStack.Screen name="HomePage" component={Screens.HomePage} />
+      <AppStack.Screen name="PlayerPage" component={Screens.PlayerPage} />
       <AppStack.Screen name="DeckConstructorPage" component={DeckConstructorPage} options={{ gestureEnabled: true }} />
       <AppStack.Screen name="DraggableDuelingRoomPage" component={Screens.DraggableDuelingRoomPage} options={{ gestureEnabled: false }} />
     </AppStack.Navigator>

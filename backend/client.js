@@ -499,6 +499,12 @@ export const storage = {
 // The other player's latest turn in this duel, move by move (server/src/replay.js):
 // { replay: { turn, player, frames: [{ lines, phase, boards: { hostBoard, guestBoard } }] } | null }.
 // Friends' duels under way, to watch (see the server's GET /duel/live): [{ room, host, opponent, turn, turnPlayer }].
+// A player's stats, yours or a friend's (server playerStats.js): { username, imageURL, stats, ... }
+// with rivals and month for your own, versus for a friend's.
+export async function playerStats(username, of = username) {
+  return request('GET', `/stats?username=${encodeURIComponent(username)}&of=${encodeURIComponent(of)}`);
+}
+
 export async function liveDuels(username) {
   const { duels } = await request('GET', `/duel/live?username=${encodeURIComponent(username)}`);
   return duels;

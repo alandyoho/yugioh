@@ -62,7 +62,7 @@ export default class FriendsComponent extends Component {
         if (section.title === "Friends") {
             // A duel this friend is playing in, to watch.
             const duel = this.state.duels.find(d => d.host === item.username || d.opponent === item.username)
-            return <FriendRow item={item} duel={duel} onWatch={(d) => this.setState({ watching: d })} onInvite={this.props.inviteToDuel} onDecks={(f) => this.setState({ decksOf: f.username })} />
+            return <FriendRow item={item} onOpen={this.props.onOpen} duel={duel} onWatch={(d) => this.setState({ watching: d })} onInvite={this.props.inviteToDuel} onDecks={(f) => this.setState({ decksOf: f.username })} />
         }
         if (section.title === "Friend Requests") {
             return <FriendRequestRow item={item} addFriend={this.addFriend} deleteFriendRequest={this.deleteFriendRequest} />

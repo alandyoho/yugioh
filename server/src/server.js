@@ -581,12 +581,20 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       if (!mine || mine.email !== me.email) throw new HttpError(403, "That isn't your account", 'permission-denied');
       const of = url.searchParams.get('of') || username;
       const records = db.listDocuments(RECORDS).map(({ data }) => data);
+      const pictureOf = (name) => (db.getDocument('users', name) || {}).imageURL || null;
+      const shown = (name) => {
+        const stats = statsOf(records, name);
+        const card = stats.favoriteCard && cards.card(stats.favoriteCard.name);
+        if (card) stats.favoriteCard.card_images = (card.card_images || []).slice(0, 1);
+        return { username: name, imageURL: pictureOf(name), stats };
+      };
       if (of !== username) {
         if (!areFriends(mine, db.getDocument('users', of))) throw new HttpError(403, "You can only see your friends' stats", 'permission-denied');
-        return sendDocs(res, req, 200, { username: of, stats: statsOf(records, of), versus: versus(records, username, of) });
+        return sendDocs(res, req, 200, { ...shown(of), versus: versus(records, username, of) });
       }
-      const friends = (Array.isArray(mine.friends) ? mine.friends : []).filter((name) => areFriends(mine, db.getDocument('users', name)));
-      return sendDocs(res, req, 200, { username, stats: statsOf(records, username), ...rivalsOf(records, username, friends, Date.now()) });
+      const friends = (Array.isArray(mine.friends) ? mine.friends : []).filter((name) => name !== practiceBotName() && areFriends(mine, db.getDocument('users', name)));
+      const { rivals, month } = rivalsOf(records, username, friends, Date.now());
+      return sendDocs(res, req, 200, { ...shown(username), rivals: rivals.map((r) => ({ ...r, imageURL: pictureOf(r.username) })), month });
     }
 
     // ---- everyone signed up, for adding friends without searching ----

@@ -19,7 +19,6 @@ import CustomSideMenu from "./SideMenu"
 import { createAudioPlayer } from 'expo-audio';
 import { FadeImage } from "./ComplexComponents"
 import * as Haptics from 'expo-haptics';
-import EditProfileForm from "./HomePageComponents/EditProfileForm"
 import FriendsPopup from "./HomePageComponents/FriendsPopup"
 import setNativeProps from './utils/setNativeProps';
 
@@ -37,7 +36,6 @@ class HomePage extends Component {
             deckSelectPopupZPosition: 2,
             type: "",
             settingsPopupVisible: false,
-            profilePopupVisible: false,
             friendsPopupVisible: false,
             animatedValue: new Animated.Value(0),
             FadeViewZIndex: 20
@@ -161,6 +159,12 @@ class HomePage extends Component {
     enableAudio = async () => {
         await this.loadAndEnableAudio()
     }
+    // "Challenge" on a player's page (PlayerPage.js) comes back here to pick a Deck.
+    componentDidUpdate(before) {
+        const { getParam } = this.props.navigation
+        const at = getParam("inviteAt", null)
+        if (at && at !== before.navigation.getParam("inviteAt", null)) this.inviteToDuel({ username: getParam("invite") })
+    }
     componentWillUnmount() {
         if (this.unsubscribeUser) this.unsubscribeUser()
         if (this.unsubscribeFocus) this.unsubscribeFocus()
@@ -214,14 +218,17 @@ class HomePage extends Component {
 
         this.setState({ friendsPopupVisible: !this.state.friendsPopupVisible })
     }
-    toggleProfilePopup = () => {
-        this.setState({ profilePopupVisible: !this.state.profilePopupVisible })
+    // Your own page: stats, rivals and your account.
+    openProfile = () => this.props.navigation.navigate("PlayerPage", {})
+    openFriend = (friend) => {
+        this.setState({ friendsPopupVisible: false })
+        this.props.navigation.navigate("PlayerPage", { username: friend.username, imageURL: friend.imageURL || null })
     }
     render() {
         const { user, navigation, updateSelectedDeck } = this.props
-        const { duelingRoomSelectPageVisible, deckSelectPageVisible, settingsPopupVisible, friendsPopupVisible, profilePopupVisible } = this.state
+        const { duelingRoomSelectPageVisible, deckSelectPageVisible, settingsPopupVisible, friendsPopupVisible } = this.state
         return (
-            <SideMenu openMenuOffset={Math.min(Dimensions.get("window").width * 0.66, 280)} menu={<CustomSideMenu screen={"HomePage"} navigation={navigation} CustomSideMenu={Dimensions.get("window").width / 3} toggleSettingsPopup={() => this.setState({ settingsPopupVisible: true })} toggleFriendsPopup={this.toggleFriendsPopup} toggleProfilePopup={this.toggleProfilePopup} user={this.props.user} />}>
+            <SideMenu openMenuOffset={Math.min(Dimensions.get("window").width * 0.66, 280)} menu={<CustomSideMenu screen={"HomePage"} navigation={navigation} CustomSideMenu={Dimensions.get("window").width / 3} toggleSettingsPopup={() => this.setState({ settingsPopupVisible: true })} toggleFriendsPopup={this.toggleFriendsPopup} toggleProfilePopup={this.openProfile} user={this.props.user} />}>
                 <View style={styles.container}>
                     <CardDrift />
                     <Animated.View style={{ position: "absolute", flex: 1, flexDirection: "row", justifyContent: "center", alignItems: "center", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: "transparent", zIndex: 20 }} ref={v => this.fadeView = v}>
@@ -296,7 +303,6 @@ class HomePage extends Component {
                         </DialogContent>
                     </Dialog>
                     <Dialog
-                        // visible={profilePopupVisible}
                         visible={friendsPopupVisible}
 
                         children={[]}
@@ -310,26 +316,8 @@ class HomePage extends Component {
                     >
                         <DialogContent style={{ flex: 1, flexDirection: "row", justifyContent: "center", alignItems: "flex-start", paddingLeft: 0, paddingRight: 0, paddingBottom: 0 }}>
                             <View style={{ width: Dimensions.get('window').width * 0.90, height: Dimensions.get("window").height * 0.60, overflow: "hidden", paddingTop: 8 }}>
-                                <FriendsPopup user={this.props.user} inviteToDuel={this.inviteToDuel} friendsList={this.props.friendsList} updateFriendsList={this.props.updateFriendsList} addFriendToList={this.props.addFriendToList} />
+                                <FriendsPopup user={this.props.user} onOpen={this.openFriend} inviteToDuel={this.inviteToDuel} friendsList={this.props.friendsList} updateFriendsList={this.props.updateFriendsList} addFriendToList={this.props.addFriendToList} />
                             </View>
-                        </DialogContent>
-                    </Dialog>
-                    <Dialog
-                        // visible={profilePopupVisible}
-                        visible={profilePopupVisible}
-
-                        children={[]}
-                        onTouchOutside={this.toggleProfilePopup}
-                        dialogAnimation={new ScaleAnimation({
-                            initialValue: 0, // optional
-                            useNativeDriver: true, // optional
-                        })}
-                        width={0.88}
-                        height={Math.min(Dimensions.get("window").height * 0.85, 600)}
-                    // dialogStyle={{ backgroundColor: "transparent", width: Dimensions.get("window").width * 0.80, height: Dimensions.get("window").height * 0.80 }}
-                    >
-                        <DialogContent style={{ flex: 1, paddingTop: 14, flexDirection: "row", justifyContent: "center", alignItems: "flex-start" }}>
-                            <EditProfileForm user={this.props.user} updateUser={this.props.updateUser} />
                         </DialogContent>
                     </Dialog>
 
