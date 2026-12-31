@@ -1009,7 +1009,7 @@ const late = {
     juno('hint', 'Put it in the order it happened.', { order: { items: ['You Tribute Peten', 'Peten reaches the Graveyard', 'Summoned Skull is Summoned'], shown: [2, 0, 1], why: 'Right. The last thing was the Summon, so Peten was too late.' } }),
     juno('hint', 'Now Tribute Dandylion instead. It says “If”.', { board: planBoard({ foe: { 2: 'raider' }, mine: { 2: 'dandy' }, hand: ['skull'] }), act: 'summon', card: 'skull', guide: true, wrong: 'Drag Summoned Skull onto Dandylion.', wrongHow: 'Choose Tribute Summon.' }),
     juno('joy', 'Two Tokens. “If” doesn’t care what happened last.'),
-    juno('calm', 'A Chain: his Link 1 destroys a Spell of his own choosing, your Link 2 sends Peten to the Graveyard. Link 2 resolves first. Can you use Peten?', { ask: { shows: 'peten', options: ['Yes', 'No: Link 1 resolved after it'], answer: 1, why: 'Right. By the end of the Chain, something else had happened.' } }),
+    juno('calm', 'A Chain: his Link 1 destroys your Spell, and your Link 2 sends Peten to the Graveyard. Link 2 resolves first. Can you use Peten?', { ask: { shows: 'peten', options: ['Yes', 'No: Link 1 resolved after it'], answer: 1, why: 'Right. By the end of the Chain, something else had happened.' } }),
     juno('calm', 'Another card says “When this card is sent to the Graveyard: Draw 1 card.” There’s no “you can”. Can it be too late?', { ask: { options: ['Yes, it says “when”', 'No, it has to happen'], answer: 1, why: 'Right. Only “When... you can” misses. If there’s no choice, it always happens.' } }),
     vex('shock', 'So it’s two words AND a third word? Who WRITES these?'),
     juno('joy', 'Look for “when” and “you can” together. Those are the ones to be careful with.'),
