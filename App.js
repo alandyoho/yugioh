@@ -21,7 +21,7 @@ import LessonPage from './src/LessonPage';
 import TutorialDuelPage from './src/TutorialDuelPage';
 import DraggableDuelingRoomPage from './src/DraggableDuelingRoomPage';
 import MainDeckDeckConstructor from './src/MainDeckDeckConstructor';
-import ExtraDeckDeckConstructor from './src/ExtraDeckDeckConstructor';
+import ExtraDeckDeckConstructor, { SideDeckDeckConstructor } from './src/ExtraDeckDeckConstructor';
 import Welcome from './src/screens/Welcome';
 import Login from './src/screens/Login';
 import SignUp from './src/screens/SignUp';
@@ -58,6 +58,7 @@ const Screens = {
   TutorialDuelPage: screen(TutorialDuelPage),
   MainDeckDeckConstructor: screen(MainDeckDeckConstructor),
   ExtraDeckDeckConstructor: screen(ExtraDeckDeckConstructor),
+  SideDeckDeckConstructor: screen(SideDeckDeckConstructor),
   DraggableDuelingRoomPage: screen(DraggableDuelingRoomPage),
   Welcome: screen(Welcome),
   Login: screen(Login),
@@ -74,6 +75,7 @@ function DeckConstructorTabs() {
     >
       <DeckTabs.Screen name="MainDeckDeckConstructor" component={Screens.MainDeckDeckConstructor} />
       <DeckTabs.Screen name="TabsProfile" component={Screens.ExtraDeckDeckConstructor} />
+      <DeckTabs.Screen name="SideDeckDeckConstructor" component={Screens.SideDeckDeckConstructor} />
     </DeckTabs.Navigator>
   );
 }

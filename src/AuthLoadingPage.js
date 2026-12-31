@@ -64,8 +64,8 @@ class AuthLoadingScreen extends Component {
         try {
             await loadCacheIndex()
             for (const deck of userFromDB.decks || []) {
-                const { mainDeck = [], extraDeck = [] } = (await retrieveCardsFromDeck({ username: userFromDB.username, deck })) || {}
-                await cacheCards([...mainDeck, ...extraDeck])
+                const { mainDeck = [], extraDeck = [], sideDeck = [] } = (await retrieveCardsFromDeck({ username: userFromDB.username, deck })) || {}
+                await cacheCards([...mainDeck, ...extraDeck, ...sideDeck])
             }
             if (userFromDB.hasUpdates) await updateUser(userFromDB.username, { hasUpdates: false })
         } catch (err) {

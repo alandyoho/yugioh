@@ -7,7 +7,7 @@ import { searchResultCardSize } from "./utils/cardSize"
 import { FlatList } from 'react-native-gesture-handler';
 import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
-import { retrieveCardsFromDeck, addCardsToDeck, deleteCard, removeCardsFromDeck, reorderDeckCards, setDeckToken } from "../backend/methods"
+import { retrieveCardsFromDeck, addCardsToDeck, deleteCard, removeCardsFromDeck, moveCardCopy, reorderDeckCards, setDeckToken } from "../backend/methods"
 import SortableGrid from "./components/SortableGrid"
 import { FadeScaleImage, ShakingImage } from './ComplexComponents';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -22,7 +22,8 @@ import SearchFilters, { EMPTY_FILTERS, activeFilterCount } from "./components/Se
 import SearchResultsGrid from "./components/SearchResultsGrid"
 import CardPreview from "./components/CardPreview"
 import { cardSearchFilters } from "../backend/client"
-import { DeckRulesNote, explainAddResult, StatusBadge } from "./DeckRulesNote"
+import { DeckRulesNote, copiesElsewhere, explainAddResult, explainSideFull, StatusBadge } from "./DeckRulesNote"
+import { SIDE_MAX } from "../server/shared/side-deck"
 import { colors, radius, type } from './ui/theme';
 import { MazeBackdrop } from './ui/terminal';
 import DeckTitle from './components/DeckTitle';
@@ -77,6 +78,7 @@ class MainDeckDeckConstructor extends Component {
 
     componentDidMount = () => {
         this.refreshCards()
+        this.stopFocus = this.props.navigation.addListener("focus", () => this.refreshCards()) // cards move between the deck pages
         this.openSearchIfRequested(null) // a request that arrived as this tab was first shown
     }
     // The big checkmark shown when a card is added: bounces in, then out.
@@ -158,6 +160,7 @@ class MainDeckDeckConstructor extends Component {
     }
     componentWillUnmount() {
         clearTimeout(this.searchTimer)
+        if (this.stopFocus) this.stopFocus()
     }
     // Searches a moment after typing stops, so each letter doesn't start a search.
     onSearchChange = (search) => {
@@ -189,11 +192,11 @@ class MainDeckDeckConstructor extends Component {
         }
         this.searchTimer = setTimeout(() => this.search(search, filters), 300)
     }
-    // Copies of each card already in the deck, Main and Extra, by name.
+    // Copies of each card already in the deck, Main, Extra and Side, by name.
     copiesInDeck = () => {
         const counts = {}
         const deck = this.state.deck || {}
-        for (const card of [...(deck.mainDeck || []), ...(deck.extraDeck || [])]) counts[card.name] = (counts[card.name] || 0) + (Number(card.quantity) || 1)
+        for (const card of [...(deck.mainDeck || []), ...(deck.extraDeck || []), ...(deck.sideDeck || [])]) counts[card.name] = (counts[card.name] || 0) + (Number(card.quantity) || 1)
         return counts
     }
     renderResults = () => {
@@ -231,6 +234,34 @@ class MainDeckDeckConstructor extends Component {
             </CoverFlow>
         )
     }
+    // Where a tapped card goes: the Main or Extra Deck (by its kind), or the Side Deck.
+    renderAddTo = () => {
+        if (this.state.filtersOpen) return null
+        const side = (this.state.deck && this.state.deck.sideDeck) || []
+        return (
+            <View style={styles.addTo}>
+                <Text style={styles.addToLabel}>Add to</Text>
+                {[["Deck", false], [`Side Deck (${side.reduce((n, c) => n + (Number(c.quantity) || 1), 0)}/${SIDE_MAX})`, true]].map(([title, intoSide]) => {
+                    const on = !!this.state.intoSide === intoSide
+                    return (
+                        <TouchableOpacity key={String(intoSide)} onPress={() => this.setState({ intoSide })} style={[styles.toolbarButton, { marginLeft: 8 }, on && { backgroundColor: colors.accent }]}
+                            accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`Add cards to the ${intoSide ? "Side Deck" : "deck"}`}>
+                            <Text style={[styles.toolbarText, { marginLeft: 0 }, on && { color: colors.onAccent }]}>{title}</Text>
+                        </TouchableOpacity>
+                    )
+                })}
+            </View>
+        )
+    }
+    moveToSide = async (card) => {
+        this.setState({ popUpVisible: false })
+        try {
+            if (!await moveCardCopy({ username: this.props.user.username, deck: this.props.selectedDeck, card, from: "mainDeck", to: "sideDeck" })) explainSideFull()
+        } catch (err) {
+            Alert.alert("Couldn't move the card", "Check your connection and try again.")
+        }
+        await this.refreshCards()
+    }
     renderSearchToolbar = () => {
         const count = activeFilterCount(this.state.filters)
         const results = Math.max(this.state.total, Object.keys(this.state.cards).length)
@@ -265,7 +296,7 @@ class MainDeckDeckConstructor extends Component {
     }
     addCard = async (card) => {
         this.animateIcon()
-        explainAddResult(await addCardsToDeck({ username: this.props.user.username, deck: this.props.selectedDeck, card }), card)
+        explainAddResult(await addCardsToDeck({ username: this.props.user.username, deck: this.props.selectedDeck, card, ...(this.state.intoSide ? { list: "sideDeck" } : {}) }), card)
         await this.refreshCards()
     }
 
@@ -367,7 +398,7 @@ class MainDeckDeckConstructor extends Component {
             // A different section (monsters, spells, traps) starts a fresh search: its filters differ.
             const fresh = params.type !== this.searchedType
             this.searchedType = params.type
-            this.setState({ searchPopupVisible: true, cardType: params.type, shaking: false, previewCard: null, ...(fresh ? { filters: EMPTY_FILTERS, filtersOpen: false, filterOptions: null, cards: {}, searched: false, search: "", sort: "relevance" } : {}) })
+            this.setState({ searchPopupVisible: true, intoSide: !!params.intoSide, cardType: params.type, shaking: false, previewCard: null, ...(fresh ? { filters: EMPTY_FILTERS, filtersOpen: false, filterOptions: null, cards: {}, searched: false, search: "", sort: "relevance" } : {}) })
             if (fresh) this.loadFilterOptions(params.type)
         }
     }
@@ -502,6 +533,7 @@ class MainDeckDeckConstructor extends Component {
 
                         {this.renderResults()}
                         {this.renderSearchToolbar()}
+                        {this.renderAddTo()}
 
 
                         {/* <View style={{ flex: 1 / 10 }}> */}
@@ -528,7 +560,7 @@ class MainDeckDeckConstructor extends Component {
                     }}
                 >
                     <DialogContent style={{ flex: 1, paddingTop: 14, paddingBottom: 0 }}>
-                        <ExaminePopupContent updateCardQuantity={this.updateCardQuantity} dismissExaminePopup={() => this.setState({ popUpVisible: false })} selectedCard={this.state.selectedCard} selectedCard={this.state.selectedCard} user={this.props.user} selectedDeck={this.props.selectedDeck} />
+                        <ExaminePopupContent elsewhere={copiesElsewhere(this.state.deck, this.state.selectedCard, "mainDeck")} moves={[{ title: "Move 1 to Side Deck", onPress: () => this.moveToSide(this.state.selectedCard) }]} updateCardQuantity={this.updateCardQuantity} dismissExaminePopup={() => this.setState({ popUpVisible: false })} selectedCard={this.state.selectedCard} selectedCard={this.state.selectedCard} user={this.props.user} selectedDeck={this.props.selectedDeck} />
                     </DialogContent>
                 </Dialog>
             </SafeAreaView>
@@ -554,6 +586,8 @@ const CELL_HEIGHT = 130
 export default connect(mapStateToProps, mapDispatchToProps)(MainDeckDeckConstructor);
 
 const styles = StyleSheet.create({
+    addTo: { flexDirection: "row", alignItems: "center", paddingHorizontal: 4, marginBottom: 8 },
+    addToLabel: { color: colors.textMuted, fontSize: 13, fontWeight: "600" },
     section: { ...StyleSheet.flatten(type.section), paddingVertical: 10, paddingHorizontal: 20 },
     headerIcon: { width: 38, height: 38, borderRadius: 19, borderWidth: 1.5, borderColor: colors.accent, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center" },
     editBar: {

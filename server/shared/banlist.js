@@ -6,6 +6,8 @@
 // Shared by the app (deck builder, deck choice) and the server (dealing a duel's Deck), so both
 // apply the same rules.
 
+import { SIDE_MAX } from './side-deck.js';
+
 export const LIST_NAME = 'April 2014 TCG Forbidden & Limited list';
 
 const FORBIDDEN = [
@@ -189,6 +191,7 @@ export const MAIN_MIN = 40;
 export const MAIN_MAX = 60;
 export const EXTRA_MAX = 15;
 export const COPIES_MAX = 3;
+export { SIDE_MAX };
 
 // How many copies of a card a deck may hold: 0 (Forbidden), 1 (Limited), 2 (Semi-Limited) or 3.
 export const limitOf = (card) => {
@@ -202,9 +205,11 @@ export const statusOf = (card) => ['Forbidden', 'Limited', 'Semi-Limited'][limit
 const copies = (card) => Math.max(1, Number(card && card.quantity) || 1);
 const total = (list) => (Array.isArray(list) ? list : []).reduce((n, card) => n + copies(card), 0);
 
-// Everything wrong with a saved deck ({ mainDeck, extraDeck }, one entry per card with a
+// Everything wrong with a saved deck ({ mainDeck, extraDeck, sideDeck }, one entry per card with a
 // quantity), as sentences. An empty list means the deck can be used in a duel.
 export function deckProblems(deck) {
+  const side = (deck && deck.sideDeck) || [];
+  const sideCount = total(side);
   const main = (deck && deck.mainDeck) || [];
   const extra = (deck && deck.extraDeck) || [];
   const problems = [];
@@ -213,9 +218,10 @@ export function deckProblems(deck) {
   if (mainCount < MAIN_MIN) problems.push(`The Main Deck has ${mainCount} cards: it needs at least ${MAIN_MIN}.`);
   if (mainCount > MAIN_MAX) problems.push(`The Main Deck has ${mainCount} cards: it can have at most ${MAIN_MAX}.`);
   if (extraCount > EXTRA_MAX) problems.push(`The Extra Deck has ${extraCount} cards: it can have at most ${EXTRA_MAX}.`);
-  // Copies count by name, across both decks.
+  if (sideCount > SIDE_MAX) problems.push(`The Side Deck has ${sideCount} cards: it can have at most ${SIDE_MAX}.`);
+  // Copies count by name, across the Main, Extra and Side Decks.
   const counts = new Map();
-  for (const card of [...main, ...extra]) if (card && card.name) counts.set(card.name, (counts.get(card.name) || 0) + copies(card));
+  for (const card of [...main, ...extra, ...side]) if (card && card.name) counts.set(card.name, (counts.get(card.name) || 0) + copies(card));
   for (const [name, n] of counts) {
     const limit = limitOf(name);
     if (n <= limit) continue;
