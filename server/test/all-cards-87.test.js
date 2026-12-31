@@ -1,3 +1,4 @@
+import { leavesAfterUse } from '../shared/card-actions.js';
 import test from 'node:test';
 import { lastCounterAt, lastCounterBattle } from '../shared/attack-responses.js';
 import { ownChains, payOwnChain } from '../shared/own-chain.js';
@@ -81,4 +82,7 @@ test('Last Counter: who can battle, and the battle', () => {
   assert.deepEqual(fight(3, false, { atk: 3500, def: 2600 }, { atk: 2000, def: 0 }), [0, 8000, 7400]);
   const grown = applyStep({ mine, theirs, step: { do: 'stats', pick: { from: ['monsters'], side: 'mine', n: 1 }, atk: 2000, def: 0 }, picks: [mon(two, 2)], me: 'yugi', opponent: 'kaiba', self: spellAt(real('Last Counter'), 1), boardNames: { mine: 'hostBoard', theirs: 'guestBoard' } });
   assert.equal(currentStats(room(grown.mine, theirs), 'hostBoard', 2).atk, 3500);
+});
+test('A used Counter Trap leaves the field, like a Normal Trap', () => {
+  assert.deepEqual(['Last Counter', 'Trap Reclamation', 'Imperial Custom'].map((n) => leavesAfterUse(real(n))), [true, true, false]);
 });
