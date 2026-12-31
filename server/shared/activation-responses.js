@@ -470,6 +470,8 @@ function responsesTo({ board, duel, pending, room }) {
   const out = [];
   // Super Polymerization in a Chain: nothing answers it.
   if (!board || !pending || pending.sealed) return out;
+  // Gishki Vanity: nothing answers its player's "Gishki" Ritual Spells this turn.
+  if (pending.kind === 'spell' && ((duel && duel.locks) || []).some((l) => l && l.kind === 'quietSummon' && l.name && l.turn === duel.turn && l.by === pending.by && String(pending.name).includes(l.name)) && ((room && cardIn(((room[pending.board] || {}).st || [])[pending.index])) || {}).race === 'Ritual') return out;
   // Uria: "Neither player can activate Spell/Trap Cards in response": only monsters answer (pending.monstersOnly).
   if (pending.monstersOnly) return findActivationResponses({ board: { ...board, st: [], hand: (board.hand || []).map((c) => (c && /Monster/.test(c.type || '') ? c : null)) }, duel, pending: { ...pending, monstersOnly: false }, room });
   for (const i of [1, 2, 3, 4, 5, 6]) {

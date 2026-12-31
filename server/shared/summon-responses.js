@@ -178,7 +178,10 @@ export function findSummonResponses({ board: own, duel, pending, room }) {
 // respond to that Summon.
 const quietSummon = (next, s) => {
   const c = cardIn(((next[s.board] || {}).m1 || [])[s.index]);
-  if (!exists(c) || s.how !== 'special') return false;
+  if (!exists(c)) return false;
+  // Spell Wall (Spellcasters), Gishki Vanity ("Gishki" Ritual Summons): a lock of the player who Summons.
+  if (!c.set && ((next.duel && next.duel.locks) || []).some((l) => l && l.kind === 'quietSummon' && l.turn === next.duel.turn && l.by === s.by && (l.race ? c.race === l.race : s.how === 'special' && /Ritual/i.test(c.type || '') && String(c.name).toLowerCase().includes(String(l.name).toLowerCase())))) return true;
+  if (s.how !== 'special') return false;
   if (c.name === 'Star Eater' && !c.negated && c.summonedFrom !== 'graveyard' && c.summonedFrom !== 'banished') return true;
   const mats = [...(c.materialsUsed || []), ...(c.xyzMaterials || [])].filter(Boolean).map((m) => m.name);
   if (/synchro/i.test(c.type || '') && mats.includes('Blackwing - Kogarashi the Wanderer')) return true;

@@ -418,6 +418,7 @@ export function topLockProblems(room, user, action) {
   if (action.kind === 'activate' && card.name === 'The Monarchs Erupt' && (Number((room[board] || {}).extraDeckCount) > 0 || !fieldOf(room, board).some((x) => x.row === 'm1' && !x.c.set && x.c.tributeSummoned))) {
     out.push('The Monarchs Erupt: you need no cards in your Extra Deck and a Tribute Summoned monster.');
   }
+  if (action.kind === 'activate' && card.name === 'The Monarchs Awaken' && Number((room[board] || {}).extraDeckCount) > 0) out.push('The Monarchs Awaken: you need no cards in your Extra Deck.');
   // Cold Wave: "you and your opponent cannot play or Set any Spell or Trap Cards".
   const duel = room.duel || {};
   if (['activate', 'set'].includes(action.kind) && /Spell|Trap/.test(card.type || '') && !isMonster(card)) {
@@ -505,6 +506,17 @@ export function applyTopEvents(previous, next, writer) {
     const kept = out.duel.dragonsGone && out.duel.dragonsGone.turn === duel.turn ? out.duel.dragonsGone : { turn: duel.turn };
     const user = userOf(next, board);
     out = { ...out, duel: { ...out.duel, dragonsGone: { ...kept, [user]: (kept[user] || 0) + n } } };
+  }
+  // Ogre of the Scarlet Sorrow, Confusion Chaff: who attacked directly first this turn, and how many did.
+  { const pd = duel.pendingAttack;
+    if (pd && pd.attackerId != null && pd.targetIndex == null && !pd.instead && !sameAttack(previous.duel.pendingAttack, pd) && BOARDS.some((b) => [...((next[b] || {}).hand || []), ...((next[b] || {}).st || []).map(on)].some((c) => c && (c.name === 'Ogre of the Scarlet Sorrow' || c.name === 'Confusion Chaff')))) {
+      const d = duel.directs && duel.directs.turn === duel.turn && duel.directs.by === pd.by ? duel.directs : null;
+      out = { ...out, duel: { ...out.duel, directs: { turn: duel.turn, by: pd.by, n: (d ? d.n : 0) + 1, first: d ? d.first : { id: pd.attackerId, uid: pd.attackerUid ?? null } } } };
+    } }
+  // Spellbook of Judgment, in the graveyard: the Spells activated since it resolved, by either player.
+  if (BOARDS.some((b) => ((previous[b] || {}).graveyard || []).some((c) => c && c.judgeTurn === duel.turn))) {
+    const n = BOARDS.flatMap((b) => fieldOf(next, b)).filter((x) => x.row === 'st' && !x.c.set && /Spell/.test(x.c.type || '') && !isMonster(x.c) && !x.c.equipMonster && !BOARDS.some((b) => fieldOf(previous, b).some((y) => sameCopy(y.c, x.c) && !y.c.set))).length;
+    if (n) for (const b of BOARDS) out = { ...out, [b]: { ...out[b], graveyard: (out[b].graveyard || []).map((c) => (c && c.judgeTurn === duel.turn ? { ...c, judged: (c.judged || 0) + n } : c)) } };
   }
   // An attack declared while the other player's Mirror Wall is face-up: that monster is marked with it.
   const pa = duel.pendingAttack, before = previous.duel.pendingAttack;
@@ -914,6 +926,9 @@ export function applyTopRules(previous, next, writer) {
   // Fake Explosion: the battle was fought to the end, so its Summon is offered now (triggers.js).
   const later = battle && !duel.pendingAttack && battle.modifiers && battle.modifiers.afterBattle;
   if (later) out = { ...out, duel: { ...out.duel, followUps: [...(out.duel.followUps || []).filter((x) => x && x.turn === turn), { ...later, afterBattle: true, target: '', at: `battle:${battle.at || out.duel.seq || turn}`, turn }] } };
+
+  // Super Junior Confrontation: "After that battle, end the Battle Phase."
+  if (battle && !duel.pendingAttack && battle.modifiers && battle.modifiers.endsPhase && duel.phase === 'battle') { out = { ...out, duel: { ...out.duel, phase: 'main2' } }; say('Super Junior Confrontation: the Battle Phase ends.'); }
 
   // The names of the monsters Normal Summoned this turn, in order (Where Arf Thou?).
   const ns = duel.normalSummon;
