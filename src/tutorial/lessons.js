@@ -141,3 +141,11 @@ export function unlockedBy(before, after) {
     opened: LESSONS.map((lesson) => lesson.id).filter((id) => lessonStatus(id, before) === 'locked' && lessonStatus(id, after) === 'open'),
   };
 }
+
+// What the window at the end of a lesson says, going from the lessons finished before to those finished now.
+export function finishText(id, before, after) {
+  const lesson = lessonOf(id);
+  if (!lesson.final) return `${lesson.title}: done.`;
+  const beat = before.includes(id) ? 'You beat Vex.' : 'You beat Anton - I mean Vex.';
+  return after.length - before.length > 1 ? `${beat} First try, so all of Unit 1 is complete.` : beat;
+}
