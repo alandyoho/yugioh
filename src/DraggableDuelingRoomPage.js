@@ -42,7 +42,7 @@ import { activatesFromHand, placeFromHand } from "../server/shared/from-hand"
 import { canConscript, SPECIAL_CARDS, namedMaterials, VIRUS_TRIBUTE, virusTributes, skipsDraw, extraNormalSummon, extraTimes, FUTURE_FUSION, skipNextDraw } from "../server/shared/special-flips"
 import { fieldRuleProblems } from "../server/shared/field-rules"
 import { djinnsIn, ritualWith } from "../server/shared/ritual-grants"
-import { clashBattle, juniorBattle, redirectWrite, tradeForAttack, lendForAttack, fieldChoices, findResponses, applyResponse, applyModifiers, aimsAtAttacker, aimOf, battleModWrite } from "../server/shared/attack-responses"
+import { clashBattle, shotBattle, juniorBattle, redirectWrite, tradeForAttack, lendForAttack, fieldChoices, findResponses, applyResponse, applyModifiers, aimsAtAttacker, aimOf, battleModWrite } from "../server/shared/attack-responses"
 import ChoiceDialog from "./DuelingRoomPageComponents/ChoiceDialog"
 import CardReveal from "./DuelingRoomPageComponents/CardReveal"
 import SearchedCards from "./DuelingRoomPageComponents/SearchedCards"
@@ -612,6 +612,8 @@ class DraggableDuelingRoomPage extends Component {
     // The face-up monsters an effect targets, for Spirit Reaper (see runEffect).
     noteTargets = (options, keys) => {
         if (keys && this.effectTargets) this.effectTargets.push(...(options || []).filter(o => o.targeted && keys.includes(o.key) && o.zone === "monsters"))
+        // Out of the Blue: the server hears that a card in a graveyard was targeted.
+        if (keys && this.state.duel && (options || []).some(o => o.targeted && keys.includes(o.key) && o.zone === "graveyard") && ((this.state[this.state.thatBoard] || {}).st || []).some(z => { const c = z && z.card ? z.card : z; return c && c.exists && !c.set && !c.negated && c.name === "Out of the Blue" })) this.updateDuel({ "duel.graveAim": { by: this.props.user.username, at: Date.now() } }).catch(() => { })
     }
     finishPick = (keys) => {
         const pick = this.state.actionPick
@@ -1074,6 +1076,30 @@ class DraggableDuelingRoomPage extends Component {
                     done.push(`${now.pending.attackerName} attacks ${now.pending.targetName} instead`)
                     continue
                 }
+                // Equip Shot: the Equip Card moves to their monster, then the two battle at once.
+                if (step.do === "equipShot") {
+                    const slot = z => (z && z.card ? z.card : z), ready = c => c && c.exists && !c.set && !c.defensePosition
+                    const holder = c => (c && c.exists && !c.set && (mine.m1 || []).findIndex((z, i) => i > 0 && ready(slot(z)) && c.equippedTo && c.equippedTo.board === thisBoard && isIt(slot(z), c.equippedTo)))
+                    const equips = [["mine", mine], ["theirs", theirs]].flatMap(([side, b]) => (b.st || []).map((z, index) => ({ key: `${side}:spelltraps:${index}`, card: slot(z), side, zone: "spelltraps", index }))).filter(o => holder(o.card) > 0)
+                    if (!equips.length) throw stop("None of your Attack Position monsters has an Equip Card.")
+                    const first = equips.length === 1 ? [equips[0].key] : await this.pickCards({ title: card.name, question: "Move which Equip Card?", options: equips, n: 1, upTo: false })
+                    if (!first) throw stop(null)
+                    const equip = equips.find(o => first.includes(o.key)), at = holder(equip.card)
+                    const foes = (theirs.m1 || []).map((z, index) => ({ key: `theirs:monsters:${index}`, card: slot(z), side: "theirs", zone: "monsters", index })).filter(o => o.index > 0 && ready(o.card))
+                    if (!foes.length) throw stop(`${them} has no face-up Attack Position monster.`)
+                    const second = foes.length === 1 ? [foes[0].key] : await this.pickCards({ title: card.name, question: `Move ${equip.card.name} to which monster, and battle it?`, options: foes, n: 1, upTo: false })
+                    if (!second) throw stop(null)
+                    const to = foes.find(o => second.includes(o.key))
+                    const moved = applyStep({ mine, theirs, step: { do: "reequip" }, picks: [equip, to], me, opponent: them, self, boardNames: { mine: thisBoard, theirs: thatBoard } })
+                    await this.writeBoards(moved.mine, moved.theirs, { mine, theirs })
+                    const room = { ...this.roomNow(), [thisBoard]: moved.mine, [thatBoard]: moved.theirs }
+                    const now = shotBattle({ mine: moved.mine, theirs: moved.theirs, at, to: to.index, stat: (side, i) => currentStats(room, side === "mine" ? thisBoard : thatBoard, i), me, turn: room.duel && room.duel.turn })
+                    await this.writeBoards(now.mine, now.theirs, { mine: moved.mine, theirs: moved.theirs })
+                    const from = slot(mine.m1[at])
+                    mine = now.mine; theirs = now.theirs
+                    done.push(`${equip.card.name} moves to ${to.card.name}, and ${from.name} battles it${now.names.length ? `: ${now.names.join(" and ")} ${now.names.length > 1 ? "are" : "is"} destroyed` : ""}${now.hurt ? ` (${now.hurt} damage)` : ""}`)
+                    continue
+                }
                 // Confusion Chaff: their two monsters battle each other, and the direct attack is over.
                 if (step.do === "clash") {
                     const now = clashBattle({ mine, theirs, duel: this.roomNow().duel, stat: i => this.statCard(this.state.thatBoard, i), me })
@@ -1246,6 +1272,8 @@ class DraggableDuelingRoomPage extends Component {
                         const position = to === "field" ? (await this.askPosition(c.name)) || "attack" : null
                         now = applyStep({ mine: { ...now, hand: now.hand }, theirs, step: { do: "move", pick: { from: ["deck"], side: "mine", filter: {}, n: 1 }, to, ...(position ? { position } : {}) }, picks: [{ key: `top:${i}`, card: { ...r.card, ...(to === "graveyard" ? { excavated: this.state.duel && this.state.duel.turn } : {}) }, side: "mine", zone: "taken", index: i }], me, opponent: them, turn: this.state.duel && this.state.duel.turn, self }).mine
                     }
+                    // Diamond Dude: that Spell can be used in your next turn's Main Phase.
+                    if (step.dude && sent && sent.length && this.state.duel) { const g = now.graveyard || []; now = { ...now, graveyard: g.map((c, i) => (i === g.length - 1 ? { ...c, dudeTurn: this.state.duel.turn + 2 } : c)) } }
                     await this.writeBoards(now, theirs, { mine, theirs })
                     mine = now
                     // Gishki Chain: the rest go back on top, in the order you choose.
@@ -1924,6 +1952,7 @@ class DraggableDuelingRoomPage extends Component {
                 }
                 if (step.do === "choose") {
                     const options = candidates({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step, self, source: card })
+                    if (!options.length && step.addPicks && step.optional) continue
                     if (!options.length) throw stop(`There's nothing for "${describeStep(step)}".`)
                     // High Priestess of Prophecy: "reveal 3 "Spellbook" Spells in your hand".
                     // Artifacts Unleashed, Morphtronic Mix-up: "target 2".
@@ -1931,7 +1960,7 @@ class DraggableDuelingRoomPage extends Component {
                     if (options.length < many && !step.pick.upTo) throw stop(`You need ${many} cards for "${describeStep(step)}"; you have ${options.length}.`)
                     const keys = step.pick.battled || step.pick.battling ? options.map(o => o.key) : await this.pickCards({ title: card.name, question: describeStep(step), options, n: step.pick.upTo ? step.pick.n : many, upTo: !!step.pick.upTo })
                     if (!keys) throw stop(null)
-                    lastPicks = options.filter(o => keys.includes(o.key))
+                    lastPicks = [...(step.addPicks ? lastPicks : []), ...options.filter(o => keys.includes(o.key))]
                     if (step.pick.target) lastTargets = lastPicks
                     if (step.saysLevel && lastPicks[0]) declared = { level: levelOf(lastPicks[0].card) } // Monster Slots
                     // Safe Zone, Battle-Scarred: this card is tied to the monster chosen (it leaves with it).

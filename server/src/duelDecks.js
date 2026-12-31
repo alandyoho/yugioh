@@ -256,7 +256,7 @@ export function settleReturns(room, getStored, putStored) {
     if (stored && Array.isArray(stored.mainDeck) && Array.isArray(stored.extraDeck)) {
       const next = { ...stored, mainDeck: [...stored.mainDeck], extraDeck: [...stored.extraDeck] };
       let hand = rest.hand || [];
-      let graveyard = rest.graveyard || [];
+      let graveyard = rest.graveyard || [], banishedZone = rest.banishedZone || [];
       for (const item of queue) {
         // { draw: n } (Dark Bribe: the activator draws) and { mill: n } (Naturia Beast's cost).
         if (item && (Number.isInteger(item.draw) || Number.isInteger(item.mill))) {
@@ -265,6 +265,14 @@ export function settleReturns(room, getStored, putStored) {
           next.mainDeck = next.mainDeck.slice(n);
           if (item.draw) hand = [...hand, ...top];
           else graveyard = [...graveyard, ...top];
+          continue;
+        }
+        // { banishAll: name } (Bujintervention): every monster with that name in the Deck and Extra Deck.
+        if (item && typeof item.banishAll === 'string') {
+          const same = (c) => c && c.name === item.banishAll && /Monster/.test(c.type || '');
+          banishedZone = [...banishedZone, ...next.mainDeck.filter(same), ...next.extraDeck.filter(same)];
+          next.mainDeck = next.mainDeck.filter((c) => !same(c));
+          next.extraDeck = next.extraDeck.filter((c) => !same(c));
           continue;
         }
         // { purge: name } (Spell Vanishing): every Spell with that name in the Deck goes to the graveyard.
@@ -284,7 +292,7 @@ export function settleReturns(room, getStored, putStored) {
         else next.mainDeck = shuffle([...next.mainDeck, back]);
       }
       putStored(username, next);
-      out = { ...out, [board]: { ...rest, hand, graveyard, deckCount: next.mainDeck.length, extraDeckCount: next.extraDeck.length } };
+      out = { ...out, [board]: { ...rest, hand, graveyard, ...(rest.banishedZone || banishedZone.length ? { banishedZone } : {}), deckCount: next.mainDeck.length, extraDeckCount: next.extraDeck.length } };
     } else {
       // No stored Deck (a duel from before the server kept them): the cards go to the graveyard.
       out = { ...out, [board]: { ...rest, graveyard: [...(rest.graveyard || []), ...queue.map((x) => x && x.card).filter(Boolean)] } }; // (draws and mills need a stored Deck)

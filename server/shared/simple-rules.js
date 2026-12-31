@@ -33,6 +33,8 @@ const GHOSTRICK_FIELDS = ['Ghostrick Parade', 'Ghostrick Museum', 'Ghostrick Man
 export const NO_TRAPS = /When this card is Normal Summoned(?: successfully[,:] no Trap Cards can be activated|, Trap Cards cannot be activated)/i;
 // The sentences each rule stands for.
 const COVERS = {
+  'The End of Anubis': [/^While this card is face-up on the field, all effects of Spell, Trap, and Monster Cards that target/i],
+  'Out of the Blue': [/^Destroy this card if your opponent activates a card or effect that targets/i, /^When this card is destroyed by this effect and sent to the Graveyard/i],
   'Fabled Dianaira': [/^You can Tribute Summon this card in face-up Attack Position by Tributing 1 "Fabled"/i, /^Once per turn, the first opponent's Normal Spell Card effect to resolve becomes/i],
   "Koa'ki Meiru Doom": [/^Negate the effects of LIGHT and DARK monsters that activate during the Main Phase/i],
   "Gravekeeper's Shaman": [/^Negate all monster effects that activate in the (?:GY|Graveyard), except "Gravekeeper's" monsters/i, /^While "Necrovalley" is on the field, your opponent cannot activate Field Spell Cards/i],
@@ -516,6 +518,8 @@ export function simpleLockProblems(room, user, action) {
   }
   const noSet = ['set', 'setCard'].includes(action.kind) && (duel.locks || []).find((l) => l && l.kind === 'noSet' && l.turn === duel.turn && l.by === user);
   if (noSet) out.push(`${noSet.source}: you can't Set cards this turn.`);
+  const anubis = (action.kind === 'aimGrave' || (action.kind === 'activate' && action.zone === 'graveyard')) && live.some((c) => c.name === 'The End of Anubis' && !c.negated);
+  if (anubis) out.push('The End of Anubis: effects that target cards in the graveyard, or activate there, are negated.');
   if (action.kind !== 'activate' || !card) return out;
   const quiet = isMonster(card) && action.effect && ['hand', 'graveyard'].includes(action.zone) && (duel.locks || []).find((l) => l && l.kind === 'noHandGraveMonsters' && l.turn === duel.turn && l.by === user && (!l.phase || l.phase === duel.phase));
   if (quiet) out.push(`${quiet.source}: you can't activate monster effects in the hand or graveyard during this Battle Phase.`);
