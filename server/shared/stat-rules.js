@@ -75,6 +75,8 @@ export const STAT_RULES = {
     const races = new Set((own.graveyard || []).filter((x) => x && /Monster/.test(x.type || '')).map((x) => x.race));
     return side === 'yours' && races.size === 1 && races.has(m.race) ? atk(800) : null;
   } },
+  // During its player's own turn.
+  'Double Tool C&D': { covers: [/^(?:While equipped: )?(?:● )?During your turn: It gains 1000 ATK/i], change: ({ room, equipped, c, own }) => (equipped && room.duel && room.duel.turnPlayer === (own === room.hostBoard ? room.host : room.opponent) && !c.negated ? atk(1000) : null) },
   'Magnum Shield': { covers: [/^Apply this effect, depending on its battle position/i, /Attack Position: It gains ATK equal to its original DEF/i, /Defense Position: It gains DEF equal to its original ATK/i],
     change: ({ equipped, m, base }) => (!equipped ? null : m.defensePosition ? def(base.atk) : atk(base.def)) },
   'Chthonian Alliance': { covers: [/gains 800 ATK for each other face-up monster on the field that has the same name/i], change: ({ equipped, m, own, foe }) => (equipped ? atk(800 * Math.max(0, faceUps(own, foe).filter((x) => x.name === m.name).length - 1)) : null) },

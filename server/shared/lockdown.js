@@ -146,7 +146,7 @@ export function lockedOut(room, card) {
 // gone (and "until the end of this turn" negations from an earlier turn).
 // Rainbow Veil, ZW - Unicorn Spear, Gravity Blaster (on the equipped monster) and Koa'ki Meiru Powerhand:
 // a monster that battles theirs has its effects negated for that Battle Phase (card.quietBattle: { turn, by }).
-const QUIET_EQUIPS = ['Rainbow Veil', 'ZW - Unicorn Spear', 'Gravity Blaster'];
+const QUIET_EQUIPS = ['Rainbow Veil', 'ZW - Unicorn Spear', 'Gravity Blaster', 'Double Tool C&D'];
 export const quietedBy = (card, duel) => (card && card.quietBattle && duel && duel.phase === 'battle' && card.quietBattle.turn === duel.turn ? card.quietBattle.by : null);
 // "If this card attacks, it is unaffected by other card effects until the end of the Damage Step."
 const ATTACK_PROOF = ['Star Eater', 'Dododo Bot'];
@@ -175,7 +175,8 @@ export function markQuieted(room) {
   let out = room;
   for (const [x, y] of [pair, [pair[1], pair[0]]]) {
     if (y.c.set || quietedBy(y.c, room.duel)) continue;
-    const equip = !x.c.set && equips.find((e) => sameCopy(e.equippedTo, x.c));
+    // Double Tool C&D: only what it attacks, in its player's own turn.
+    const equip = !x.c.set && equips.find((e) => sameCopy(e.equippedTo, x.c) && (e.name !== 'Double Tool C&D' || x === pair[0]));
     const own = !x.c.set && !x.c.negated && x.c.name === "Koa'ki Meiru Powerhand" && ['LIGHT', 'DARK'].includes(y.c.attribute);
     // Advanced Dark: the target of an "Ultimate Crystal" monster's attack.
     const dark = !equip && !own && x === pair[0] && !x.c.set && /Ultimate Crystal/.test(x.c.name || '') && BOARDS.flatMap((b) => ((room[b] || {}).st || []).map(cardIn)).some((c) => exists(c) && !c.set && !c.negated && c.name === 'Advanced Dark');

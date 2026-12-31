@@ -2081,6 +2081,19 @@ class DraggableDuelingRoomPage extends Component {
                         done.push(`${describeStep({ ...step, result: toss.result })}, then toss again (Second Coin Toss)`)
                         toss = tossFor(step)
                     }
+                    // Dice Re-Roll: once this turn, the player who activated it can have the dice rolled again.
+                    for (const who of step.do === "die" ? [me, them] : []) {
+                        const d = this.roomNow().duel || {}
+                        const mark = (d.locks || []).find(l => l && l.kind === "reRoll" && l.by === who && l.turn === d.turn)
+                        if (!mark) continue
+                        const ask = `${card.name}: ${toss.result}. Roll again?`
+                        const again = who === me ? (await this.askChoice("Dice Re-Roll", ask, ["Roll Again", "Keep It"])) === 0
+                            : ((await this.askOpponentChoice({ kind: "option", n: 1, name: "Dice Re-Roll", options: ["Roll Again", "Keep It"], text: ask })) || {}).index === 0
+                        if (!again) continue
+                        await this.updateDuel({ "duel.locks": ((this.roomNow().duel || {}).locks || []).filter(l => !(l && l.kind === "reRoll" && l.by === who)) }).catch(() => { })
+                        done.push(`${describeStep({ ...step, result: toss.result })}, then roll again (Dice Re-Roll)`)
+                        toss = tossFor(step)
+                    }
                     done.push(describeStep({ ...step, result: toss.result }))
                     if (lucky && lucky.length) this.luckyToss = { at: Date.now(), source: card.name, face: toss.result, calls }
                     coinWon = toss.ok

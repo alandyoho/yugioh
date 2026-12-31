@@ -113,6 +113,8 @@ const COVERS = {
   'Fushioh Richie': [/^This card can only be Special Summoned from your hand or your Deck by Tributing/i],
   // card-actions.js applyStep (shieldFor).
   'Darkbishop Archfiend': [/^When an Archfiend Monster Card on your side of the field is targeted/i, /^If the result is 1, 3, or 6, negate the effect/i],
+  // Its parts are read by stat-rules.js, lockdown.js, restrictions.js and batch138-top.js.
+  'Double Tool C&D': [/^Equip only to a "Power Tool Dragon"/i, /If it attacks, any effects of the attack target/i, /^An opponent's monster that battles the equipped monster is destroyed/i],
   // Its Special Summon is part of Time Wizard's effect (batch137-top.js).
   'Dark Sage': [/^Must first be Special Summoned \(from your hand or Deck\) by Tributing 1 "Dark Magician"/i],
   // The duel screen's Tribute Summon.
