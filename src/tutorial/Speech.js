@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { palette, terminalText } from '../ui/terminal';
+import { windowSize } from '../utils/screenSize';
 
 export const PORTRAITS = {
   vex: { smug: require('../../assets/tutorial/vex-smug.png'), shock: require('../../assets/tutorial/vex-shock.png'), respect: require('../../assets/tutorial/vex-respect.png') },
@@ -34,6 +35,8 @@ export default function Speech({ line, onNext, reduce, compact }) {
 
   const size = compact ? 96 : 116;
   const vex = who === 'vex';
+  // A short phone has less room between the two sides of the board.
+  const words = [styles.words, windowSize().height < 740 && { fontSize: 15, lineHeight: 19 }];
   return (
     <TouchableOpacity
       activeOpacity={0.9}
@@ -52,7 +55,7 @@ export default function Speech({ line, onNext, reduce, compact }) {
       <View style={styles.bubble}>
         <Text style={[styles.name, { color: COLORS[who].name }]}>{NAMES[who]}</Text>
         {/* The whole line is always laid out, so the bubble doesn't grow while it's typed. */}
-        <Text style={styles.words}>{say.slice(0, count)}<Text style={styles.unsaid}>{say.slice(count)}</Text></Text>
+        <Text style={words}>{say.slice(0, count)}<Text style={styles.unsaid}>{say.slice(count)}</Text></Text>
         {onNext ? <Text style={[styles.next, typing && styles.unsaid]}>Tap to continue</Text> : null}
       </View>
     </TouchableOpacity>
