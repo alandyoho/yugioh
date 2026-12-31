@@ -69,8 +69,12 @@ test('Double Tool C&D: 1000 ATK and a quiet target in your turn, a lure in their
   assert.deepEqual([hits(host), hits(other), hits(other, [{ ...tool, negated: true }])], [0, 1, 0]);
   const mine = go(r('yugi'), (n) => { n.duel.pendingAttack = attack(host, foe, 'yugi'); }), theirs = go(r('kaiba'), (n) => { n.duel.pendingAttack = attack(foe, host, 'kaiba'); }, 'kaiba');
   assert.deepEqual([quietedBy(M(mine.guestBoard)[0], mine.duel), quietedBy(M(theirs.guestBoard)[0], theirs.duel)], ['Double Tool C&D', null]);
-  const end = (role, by, a, t) => damageStepOptions(r(by === 'yugi' ? 'yugi' : 'kaiba', { pendingAttack: attack(a, t, by) }), role).filter((o) => o.card.name === tool.name).map((o) => [o.trick.effect.dsWhen, o.trick.mandatory]);
-  assert.deepEqual([end('defender', 'kaiba', foe, host), end('attacker', 'yugi', host, foe)], [[['end', true]], []]);
+  const end = (by, a, t, change = () => {}) => { const w = r(by, { pendingAttack: attack(a, t, by) }); return go(w, (n) => { n.duel.pendingAttack = null; change(n); }, by); };
+  const left = (n) => M(n.guestBoard).length;
+  assert.deepEqual([left(end('kaiba', foe, host)), left(end('kaiba', foe, other)), left(end('yugi', host, foe))], [0, 1, 1]);
+  // The equipped monster destroyed by the battle, and the Equip Card with it: still.
+  assert.equal(left(end('kaiba', foe, host, (n) => { n.hostBoard.m1[1] = gone; n.hostBoard.graveyard = [host]; })), 0);
+  assert.equal(left(end('kaiba', foe, host, (n) => { n.duel.event = { by: 'yugi', kind: 'stopped' }; n.duel.log = [...(n.duel.log || []), { at: Date.now(), text: 'yugi stopped the attack.' }]; })), 1);
 });
 test('Dice Re-Roll: a mark for the turn, once', () => {
   const [e] = parseActions(real('Dice Re-Roll')).effects;
