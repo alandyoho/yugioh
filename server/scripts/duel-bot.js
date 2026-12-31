@@ -800,7 +800,7 @@ async function secondNormalSummon(duel) {
 async function extraSummons() {
   for (let n = 0; n < 2 && !over() && !roomGone; n++) {
     const me = structuredClone(latest.guestBoard);
-    const choice = chooseExtraSummon({ me, them: latest.hostBoard, extra: botExtra });
+    const choice = chooseExtraSummon({ me, them: latest.hostBoard, extra: botExtra, duel: latest.duel, username: BOT });
     if (!choice) return;
     if (summonBlocked(choice.card, 'special')) return;
     const { card, kind, materials } = choice;

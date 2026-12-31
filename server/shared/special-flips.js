@@ -26,6 +26,8 @@ export function specialFlipEffect(card) {
 // the request.
 export const SPECIAL_CARDS = {
   'Pot of Duality': { zone: 'st', text: 'Excavate the top 3 cards of your Deck, add 1 of them to your hand, and shuffle the rest back' },
+  'Exchange of the Spirit': { zone: 'st', text: 'Pay 1000 LP; each player swaps the cards in their graveyard with the cards in their Deck, then shuffles their Deck',
+    more: { limit: { hard: true, per: 'duel', index: 0 }, boardNeeds: [{ pile: 'graveyard', side: 'mine', min: 15, filter: { kind: 'card' } }, { pile: 'graveyard', side: 'theirs', min: 15, filter: { kind: 'card' } }, { lpMin: 1000 }] } },
   'Card Destruction': { zone: 'st', text: 'Both players discard their hands, then each draws the same number of cards' },
   'Allure of Darkness': { zone: 'st', text: 'Draw 2 cards, then banish 1 DARK monster from your hand, or send your whole hand to the graveyard if you have none' },
   'Common Charity': { zone: 'st', text: 'Draw 2 cards, then banish 1 Normal Monster from your hand, or send your whole hand to the graveyard if you have none' },
@@ -94,7 +96,7 @@ export const takesNoDamage = (duel, user) => !!(duel && Array.isArray(duel.noDam
 export const isSpecialCard = (card) => !!(card && Object.prototype.hasOwnProperty.call(SPECIAL_CARDS, card.name));
 export function specialCardEffect(card) {
   const s = SPECIAL_CARDS[card.name];
-  return { text: `${s.text}.`, steps: [{ do: 'special', name: card.name }], note: null, from: [s.zone === 'st' ? 'spelltraps' : 'monsters'], ...(s.oncePerTurn ? { limit: { per: 'turn', index: 0 } } : {}) };
+  return { text: `${s.text}.`, steps: [{ do: 'special', name: card.name }], note: null, from: [s.zone === 'st' ? 'spelltraps' : 'monsters'], ...(s.oncePerTurn ? { limit: { per: 'turn', index: 0 } } : {}), ...(s.more || {}) };
 }
 // A monster that can be Normal Summoned/Set (what Monster Gate and Reasoning excavate for).
 export const normalSummonable = (c) => /Monster/.test((c && c.type) || '') && !/Fusion|Synchro|Xyz|Link|Ritual|Token/.test(c.type || '')

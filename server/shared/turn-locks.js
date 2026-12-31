@@ -149,6 +149,12 @@ export function phaseAfter(duel) {
   return next;
 }
 
+// Mystical Fairy Elfuria: why this monster can't be used for an Xyz Summon now, or null.
+export function xyzLevelLock(duel, user, card) {
+  if (!card || /xyz/i.test(card.type || '')) return null;
+  const l = locksFor(duel, user).find((x) => x.kind === 'xyzLevel' && x.level !== Number(card.levelNow ?? card.level));
+  return l ? `is not Level ${l.level}, and only Level ${l.level} monsters can be used for an Xyz Summon now (${l.source})` : null;
+}
 export function lockProblems(room, user, action) {
   const duel = room && room.duel;
   if (!duel || duel.result) return [];
@@ -187,6 +193,9 @@ export function lockProblems(room, user, action) {
     if (action.kind === 'activate' && l.kind === 'noGraveyardActivations' && card && inGraveNow(room, card, action)) out.push(`You can't activate card effects in your graveyard for the rest of this turn${because}.`);
     // Block Golem: "their effects that activate on the field cannot be activated this turn".
     if (action.kind === 'activate' && l.kind === 'thatCard' && card && hasIt(l.uids, card) && (!l.onField || onFieldNow(room, card, action))) out.push(`You can't activate ${card.name}${l.onField ? "'s effects on the field" : ''} for the rest of this turn${because}.`);
+    // Ghost Fairy Elfobia: monsters with a higher Level (an Xyz Monster has none).
+    if (action.kind === 'activate' && l.kind === 'levelEffects' && card && /Monster/.test(card.type || '') && !/xyz/i.test(card.type) && (Number(card.levelNow ?? card.level) || 0) > l.level
+      && !(l.untilMain1 && duel.turn > l.from && !['draw', 'standby', 'main1'].includes(duel.phase))) out.push(`Monsters with a Level higher than ${l.level} can't activate their effects${because}.`);
     if (action.kind === 'activate' && l.kind === 'noFieldActivations' && card && onFieldNow(room, card, action)) out.push(`You can't activate cards or effects on the field for the rest of this turn${because}.`);
     // (A plain noSpecialSummon, noSummon or noBattlePhase is restrictions.js summonProblems' and phaseProblem's.)
     if (action.kind === 'special' && l.kind === 'noSpecialSummon' && l.except && !(card && matchesFilter(card, l.except))) out.push(`You activated ${l.source} this turn, so you can only Special Summon some monsters, and not this one.`);
