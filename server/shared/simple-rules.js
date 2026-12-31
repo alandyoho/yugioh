@@ -11,6 +11,7 @@
 import { sameCopy, isIt } from './copies.js';
 import { matchesFilter } from './card-actions.js';
 import { countersOf } from './counters.js';
+import { clearWorldOn } from './clear-world.js';
 
 const BOARDS = ['hostBoard', 'guestBoard'];
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
@@ -60,6 +61,15 @@ const COVERS = {
   'Gimmick Puppet Shadow Feeler': [/^If this card is an Xyz Material and would be sent to the Graveyard, banish it instead/i],
   // upkeep.js and simpleAttackProblems; restrictions.js isUnaffected; card-actions.js withCount; summon-responses.js.
   'Mind Protector': [/^This card's controller must pay 500 Life Points/i, /^If they cannot, destroy this card/i, /^Monsters with 2000 or less ATK cannot declare an attack, except for Psychic/i],
+  // xyz.js standIns.
+  'Number 19: Freezadon': [/^Once per turn, if an Xyz Monster you control would activate an effect by detaching/i],
+  'Xyz Override': [/^If an Xyz Monster on the field would activate its effect by detaching/i, /^Each player can only use this effect once per turn/i],
+  'Rising Sun Slash': [/^Equip only to a "Utopia" monster/i, /^It cannot be destroyed by card effects/i, /^Each time an attack is negated, place 1 Rising Sun Counter/i, /^If the equipped monster you control would detach its Xyz Material/i],
+  // clear-world.js; upkeep.js.
+  'Clear World': [/^During each of your End Phases, pay 500 Life Points/i, /^Each player receives effects, depending on/i, /^(?:● )?(?:LIGHT|DARK|EARTH|WATER|FIRE|WIND):/],
+  'Clear Vice Dragon': [/^You are unaffected by the effects of "Clear World"/i, /^If this card would be destroyed by an opponent's card effect, you can discard/i],
+  // activation-responses.js drawing; top-rules.js.
+  Muko: [/^(?:Activate only )?when an effect of drawing/i, /^Both players see the cards drawn/i],
   'Xyz Unit': [/^If the equipped monster you control would detach its Xyz Material to activate its effect/i],
   'Dust Barrier': [/^Face-up Normal Monsters on the field are unaffected by your opponent's Spell Cards/i],
   'Telekinetic Charging Cell': [/^You do not have to pay Life Points to activate its effect/i],
@@ -333,6 +343,7 @@ export function simpleAttackProblems(attacker, { mine, theirs, target, attackerI
   if (up(attacker) && attacker.name === 'Gagaga Caesar' && !monstersOf(mine).some((c) => !c.set && !sameCopy(c, attacker) && has(c, 'Gagaga'))) out.push('Gagaga Caesar can\'t attack unless you control another face-up "Gagaga" monster.');
   if (up(attacker) && attacker.name === 'Mecha Phantom Beast Sabre Hawk' && ((mine && mine.graveyard) || []).some((c) => c && isMonster(c) && !has(c, 'Mecha Phantom Beast'))) out.push('Mecha Phantom Beast Sabre Hawk can\'t attack while a monster that isn\'t a "Mecha Phantom Beast" is in your graveyard.');
   if (up(attacker) && attacker.name === 'Ally of Justice Thousand Arms' && duel && (duel.attacks || []).includes(attackerIndex) && target && (target.set || target.attribute !== 'LIGHT')) out.push('Ally of Justice Thousand Arms can only attack face-up LIGHT monsters after its first attack.');
+  if (monstersOf(mine).length >= 2 && clearWorldOn(mine, theirs, 'DARK')) out.push("Clear World: you control a DARK monster and 2 or more monsters, so you can't declare an attack.");
   if (attacker.harpieUntil && now != null && now <= attacker.harpieUntil) out.push(`Harpie Lady 3 stops ${attacker.name} attacking until turn ${attacker.harpieUntil} ends.`);
   const foeDid = up(attacker) && attacker.name === 'Naturia Spiderfang' && duel && duel.did;
   if (foeDid && !(foeDid.turn === duel.turn && Object.entries(foeDid).some(([u, d]) => u !== duel.turnPlayer && d && (d.activated || []).length))) out.push("Naturia Spiderfang can't attack unless your opponent activated a card or effect this turn.");

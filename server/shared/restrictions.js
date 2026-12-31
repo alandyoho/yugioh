@@ -1431,7 +1431,7 @@ export const FIELDS_SAFE = /Face-up Field Spell Cards cannot be destroyed by (?:
 export const TRAPS_SAFE = /Face-up Continuous Traps cannot be destroyed by battle or card effect/i;
 export function spellTrapProof(card, boards) {
   if (!card || card.set) return false;
-  if (!card.negated && inPlay(card).indestructibleByEffects === 'any') return true;
+  if (!card.negated && (card.name === 'Rising Sun Slash' || inPlay(card).indestructibleByEffects === 'any')) return true;
   const ups = boards.flatMap((b) => ['m1', 'st'].flatMap((row) => ((b && b[row]) || []).map(cardIn))).filter((c) => c && c.exists && !c.set && !c.negated);
   if (/Spell/.test(card.type || '') && card.race === 'Field' && ups.some((c) => FIELDS_SAFE.test(c.desc || ''))) return true;
   return /Trap/.test(card.type || '') && card.race === 'Continuous' && card.name !== 'Imperial Custom' && ups.some((c) => TRAPS_SAFE.test(c.desc || ''));

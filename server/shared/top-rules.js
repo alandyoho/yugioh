@@ -17,6 +17,8 @@ import { simpleTwice } from './simple-rules.js';
 import { vacant } from './blocked-zones.js';
 import { WOLVES, vassalHit } from './restrictions.js';
 import { newDraw } from './drew.js';
+import { clearWorldOn } from './clear-world.js';
+import { spellToll } from './lockdown.js';
 import { laterTurn } from './later.js';
 import { shieldFor } from './shields.js';
 import { applyStep, matchesFilter, levelOf } from './card-actions.js';
@@ -465,6 +467,15 @@ export function applyTopEvents(previous, next, writer) {
         out = { ...out, [board]: r.mine };
       }
     }
+  }
+  // Rising Sun Slash: a Rising Sun Counter each time an attack is negated.
+  if (previous.duel.pendingAttack && !duel.pendingAttack && events.some((e) => e.kind === 'stopped')) for (const x of upNamed(previous, 'Rising Sun Slash')) {
+    const c = on(((out[x.board] || {}).st || [])[x.index]);
+    if (c && up(c) && sameCopy(c, x.c)) out = setSlot(out, x.board, 'st', x.index, withCounters(c, countersOf(c, 'Rising Sun') + 1, 'Rising Sun'));
+  }
+  // Muko: the effect it answered is over (applyTopRules discards what it drew).
+  if ((duel.locks || []).some((l) => l && l.kind === 'muko' && events.some((e) => e.kind === 'effect' && e.by === l.user && e.name === l.name))) {
+    out = { ...out, duel: { ...out.duel, locks: out.duel.locks.map((l) => (l && l.kind === 'muko' && events.some((e) => e.kind === 'effect' && e.by === l.user && e.name === l.name) ? { ...l, over: true } : l)) } };
   }
   // Gimmick Puppet Shadow Feeler: banished instead when it was an Xyz Material.
   const under = BOARDS.flatMap((b) => fieldOf(previous, b)).flatMap(({ c }) => c.xyzMaterials || []).filter((c) => c && c.name === 'Gimmick Puppet Shadow Feeler');
@@ -1510,6 +1521,23 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
   }
   // The End Phase just began, or the turn passed without one.
   const ending = duel.turn === was.turn ? duel.phase === 'end' && was.phase !== 'end' : was.phase !== 'end';
+  // Clear World.
+  const worldAt = (board, attribute) => { const c = clearWorldOn(out[board], out[other(board)], attribute); return c && upNamed(previous, 'Clear World').some((x) => sameCopy(x.c, c)) ? c : null; };
+  const owes = (board, c, part) => { out = { ...out, duel: { ...out.duel, followUps: [...(out.duel.followUps || []).filter((x) => x && x.turn === turn), { user: userOf(out, board), ...uidOf(c), id: c.uid || c.id, name: `Clear World: ${part}`, afterBattle: true, target: '', at: `world:${part}:${was.turn}:${userOf(out, board)}`, turn }] } }; };
+  if (ending && boardOf(out, was.turnPlayer)) {
+    const board = boardOf(out, was.turnPlayer);
+    if (worldAt(board, 'FIRE')) { out = damage(out, board, 1000); say(`Clear World: ${was.turnPlayer} takes 1000 damage (FIRE).`); }
+    const water = worldAt(board, 'WATER');
+    if (water && (out[board].hand || []).length) owes(board, water, 'WATER');
+  }
+  if (duel.phase === 'standby' && (was.phase !== 'standby' || was.turn !== turn) && boardOf(out, duel.turnPlayer)) {
+    const board = boardOf(out, duel.turnPlayer), earth = worldAt(board, 'EARTH');
+    if (earth && fieldOf(out, board).some((x) => x.row === 'm1' && !x.c.set && x.c.defensePosition)) owes(board, earth, 'EARTH');
+  }
+  if (writerBoard && spellToll(previous, writerBoard)) {
+    const played = fieldOf(out, writerBoard).filter((x) => x.row === 'st' && !x.c.set && /Spell/.test(x.c.type || '') && !BOARDS.some((b) => fieldOf(previous, b).some((y) => !y.c.set && sameCopy(y.c, x.c))));
+    if (played.length) { out = damage(out, writerBoard, 500 * played.length); say(`Clear World: ${userOf(out, writerBoard)} pays ${500 * played.length} LP to activate ${played.map((x) => x.c.name).join(', ')} (WIND).`); }
+  }
   // Simorgh, Bird of Divinity: the player whose End Phase it is.
   if (ending) for (const x of upNamed(out, 'Simorgh, Bird of Divinity').filter((y) => upNamed(previous, y.c.name).some((z) => sameCopy(z.c, y.c)))) {
     const board = userOf(out, 'hostBoard') === was.turnPlayer ? 'hostBoard' : 'guestBoard';
@@ -1651,6 +1679,22 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
   }
   // Cyber Esper, Pikeru's Second Sight: the cards their opponent draws, named in the log. Greed: 500 each in the End Phase.
   const drew = newDraw(was, duel), drewBoard = drew && boardOf(out, drew.by);
+  // Muko: the cards the effect it answered drew, shown and discarded once that effect is over.
+  if ((out.duel.locks || []).some((l) => l && l.kind === 'muko')) {
+    const locks = [];
+    for (const l of out.duel.locks) {
+      if (!l || l.kind !== 'muko') { locks.push(l); continue; }
+      const drawn = [...(l.ids || []), ...(drew && drew.how === 'effect' ? drew.uids || drew.ids : [])];
+      if (!l.over) { locks.push({ ...l, ids: drawn }); continue; }
+      for (const b of BOARDS) {
+        const gone = (out[b].hand || []).filter((c) => c && drawn.some((k) => isIt(c, k)));
+        if (!gone.length) continue;
+        out = { ...out, [b]: { ...out[b], hand: out[b].hand.filter((c) => !gone.includes(c)), graveyard: [...(out[b].graveyard || []), ...gone.map(off)] } };
+        say(`Muko: ${userOf(out, b)} discarded the cards drawn (${gone.map((c) => c.name).join(', ')}).`);
+      }
+    }
+    out = { ...out, duel: { ...out.duel, locks } };
+  }
   if (drewBoard) {
     const shown = [...upNamed(out, 'Cyber Esper').filter((x) => x.board !== drewBoard && !x.c.defensePosition).map((x) => x.c), ...(out[other(drewBoard)].graveyard || []).filter((c) => c && c.name === "Pikeru's Second Sight" && c.seerTurn != null)][0];
     const cards = (drew.uids || drew.ids).map((k) => (out[drewBoard].hand || []).find((c) => isIt(c, k))).filter(Boolean);
