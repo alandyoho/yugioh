@@ -113,6 +113,10 @@ const COVERS = {
   'Fushioh Richie': [/^This card can only be Special Summoned from your hand or your Deck by Tributing/i],
   // card-actions.js applyStep (shieldFor).
   'Darkbishop Archfiend': [/^When an Archfiend Monster Card on your side of the field is targeted/i, /^If the result is 1, 3, or 6, negate the effect/i],
+  // own-chain.js, as you activate the card they're chained to; a rule below brings it back.
+  'Trap Reclamation': [/^Discard 1 card and chain this card to a Trap Card/i, /^Whenever that Trap Card is sent/i],
+  'Spell Reclamation': [/^Discard 1 card and chain this card to a Spell Card/i, /^Whenever that Spell Card is sent/i],
+  'Serial Spell': [/^Activate only when you activate one of your Normal Spell/i, /^Discard all the cards in your hand/i, /^The effect of this card becomes the same/i],
   // Its parts are read by stat-rules.js, lockdown.js, restrictions.js and a rule below.
   'Double Tool C&D': [/^Equip only to a "Power Tool Dragon"/i, /If it attacks, any effects of the attack target/i, /^(?:● )?During your opponent's turn: Your opponent cannot select a monster/i, /^An opponent's monster that battles the equipped monster is destroyed/i],
   // Its Special Summon is part of Time Wizard's effect (batch137-top.js).
@@ -1588,6 +1592,16 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
   }
   // All-Out Attacks: a monster just Special Summoned goes to Attack Position and must attack.
   if (standing('All-Out Attacks').length) for (const x of fresh) if (x.c.specialSummoned) { out = setSlot(out, x.board, 'm1', x.index, { ...on(out[x.board].m1[x.index]), defensePosition: false, mustAttackTurn: turn, mustAttackBy: 'All-Out Attacks' }); }
+  // Trap Reclamation, Spell Reclamation: the card they were chained to, sent to the graveyard, goes to its owner's hand.
+  for (const b of BOARDS) for (const x of fieldOf(previous, b)) {
+    if (x.row !== 'st' || !x.c.reclaimed || !x.c.exists) continue;
+    const home = BOARDS.find((h) => (out[h].graveyard || []).some((c) => c && sameCopy(c, x.c)) && !(previous[h].graveyard || []).some((c) => c && sameCopy(c, x.c)));
+    if (!home) continue;
+    const back = out[home].graveyard.find((c) => c && sameCopy(c, x.c)), owner = ownerBoard(out, back, home);
+    out = { ...out, [home]: { ...out[home], graveyard: out[home].graveyard.filter((c) => c !== back) } };
+    out = { ...out, [owner]: { ...out[owner], hand: [...(out[owner].hand || []), off(back)] } };
+    say(`${x.c.name} returned to ${userOf(out, owner)}'s hand (${/Trap/.test(x.c.type || '') ? 'Trap' : 'Spell'} Reclamation).`);
+  }
   // Double Tool C&D, in the turn of its player's opponent: the monster that battled the equipped one, after the damage.
   if (battle && battle.targetId != null) for (const x of upNamed(previous, 'Double Tool C&D')) {
     const foeBoard = other(x.board), old = (previous.duel.log || []);

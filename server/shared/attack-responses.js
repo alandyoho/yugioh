@@ -397,6 +397,35 @@ export function shotBattle({ mine, theirs, at, to, stat, me, turn }) {
   if (hurt) boards[side].lifePoints = Math.max(0, lp(boards[side]) - hurt);
   return { ...boards, names, hurt, side };
 }
+// Last Counter: which of my other "Battlin' Boxer" monsters could battle (in Attack Position if I attacked),
+// and the battle itself. `stat(side, index)` gives a monster its ATK and DEF now (the ATK already gained).
+export function lastCounterAt({ mine, theirs, pending, me }) {
+  if (!pending || pending.targetIndex == null) return { problem: "There's no attack on a monster right now." };
+  const attacking = pending.by === me;
+  const own = attacking ? pending.attackerIndex : pending.targetIndex, foe = attacking ? pending.targetIndex : pending.attackerIndex;
+  const boxer = slotCard(mine, own), other = slotCard(theirs, foe);
+  if (!boxer || !other || boxer.set || !/Battlin' Boxer/.test(boxer.name || '')) return { problem: "None of your \"Battlin' Boxer\" monsters is in this battle." };
+  return { own, foe, attacking, options: SLOTS.filter((i) => { const c = slotCard(mine, i); return i !== own && c && !c.set && /Battlin' Boxer/.test(c.name || '') && !(attacking && c.defensePosition); }) };
+}
+export function lastCounterBattle({ mine, theirs, at, to, attacking, stat, me, turn }) {
+  const t = { ...theirs, m1: [...theirs.m1] }, foe = slotCard(t, to);
+  if (foe.set) t.m1[to] = { ...foe, set: false };
+  const own = slotCard(mine, at), down = attacking ? foe.defensePosition : own.defensePosition;
+  if (!down) return shotBattle({ mine, theirs: t, at, to, stat, me, turn });
+  // Against a Defense Position monster: only it can be destroyed, and only the attacking player takes damage.
+  const atk = attacking ? stat('mine', at).atk : stat('theirs', to).atk, def = attacking ? stat('theirs', to).def : stat('mine', at).def;
+  const boards = { mine: copy(mine), theirs: copy(t) }, side = attacking ? 'theirs' : 'mine', i = attacking ? to : at, names = [];
+  if (atk > def) {
+    const { xyzMaterials, ...body } = slotCard(boards[side], i);
+    const home = (c) => (c.user ? (c.user === me ? boards.mine : boards.theirs) : boards[side]);
+    boards[side].m1[i] = emptySlot(); names.push(body.name);
+    for (const k of xyzMaterials || []) home(k).graveyard.push(leaving(k));
+    if (!body.isToken) home(body).graveyard.push({ ...leaving(body), destroyedTurn: turn });
+  }
+  const hurt = atk < def ? def - atk : 0, loser = attacking ? 'mine' : 'theirs';
+  if (hurt) boards[loser].lifePoints = Math.max(0, lp(boards[loser]) - hurt);
+  return { ...boards, names, hurt, side: loser };
+}
 // Super Junior Confrontation: their Attack Position monster with the lowest ATK attacks my Defense Position
 // monster with the lowest DEF instead. `stat(side, index)` gives a monster its ATK and DEF now.
 export function juniorBattle({ mine, theirs, pending, stat }) {

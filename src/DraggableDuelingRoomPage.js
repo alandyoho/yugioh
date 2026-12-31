@@ -45,7 +45,8 @@ import { fieldRuleProblems } from "../server/shared/field-rules"
 import { djinnsIn, ritualWith } from "../server/shared/ritual-grants"
 import { picksArcana } from "../server/shared/top-rules"
 import { withCounters } from "../server/shared/counters"
-import { clashBattle, shotBattle, juniorBattle, redirectWrite, tradeForAttack, lendForAttack, fieldChoices, findResponses, applyResponse, applyModifiers, aimsAtAttacker, aimOf, battleModWrite } from "../server/shared/attack-responses"
+import { ownChains, payOwnChain } from "../server/shared/own-chain.js"
+import { lastCounterAt, lastCounterBattle, clashBattle, shotBattle, juniorBattle, redirectWrite, tradeForAttack, lendForAttack, fieldChoices, findResponses, applyResponse, applyModifiers, aimsAtAttacker, aimOf, battleModWrite } from "../server/shared/attack-responses"
 import ChoiceDialog from "./DuelingRoomPageComponents/ChoiceDialog"
 import CardReveal from "./DuelingRoomPageComponents/CardReveal"
 import SearchedCards from "./DuelingRoomPageComponents/SearchedCards"
@@ -737,7 +738,15 @@ class DraggableDuelingRoomPage extends Component {
         this.decidingAt = null
         this.updateDuel({ "duel.resolving": { by: this.props.user.username, name: card.name, at } }).catch(() => { })
         try {
-            return await this.runEffectSteps(card, effect, self, options)
+            const result = await this.runEffectSteps(card, effect, self, options)
+            // Serial Spell: the same effect again, without its costs.
+            const serial = this.serialSpell
+            this.serialSpell = null
+            if (serial) {
+                this.runningEffect = false
+                await this.runEffectSteps(serial.card, serial.effect, { side: "mine", zone: "graveyard", index: -1, id: serial.card.id, card: serial.card }, { chained: true, paid: [] })
+            }
+            return result
         } finally {
             this.runningEffect = false
             if (this.resolvingAt === at) {
@@ -864,6 +873,8 @@ class DraggableDuelingRoomPage extends Component {
                 // Costs paid: the other player may now negate it (Solemn Judgment, Magic Jammer...).
                 if (!asked && !step.cost && step.do !== "lasting") {
                     asked = true
+                    // Trap Reclamation, Spell Reclamation, Serial Spell: chained to your own card.
+                    if (await this.chainOwn(card, effect, self)) { mine = this.state[thisBoard]; theirs = this.state[thatBoard]; start.mine = mine; start.theirs = theirs }
                     const answer = await this.askActivation(card, self, null, !!effect.monstersOnlyRespond || monstersOnlyAnswer(card), summonsByEffect(effect), shutTargets(effect, self && self.card) ? lastPicks.map(p => copyKey(p.card)) : null)
                     if (answer.negated) throw Object.assign(new Error(""), { quiet: true, negated: answer })
                     reflect = Number(answer.reflect) || turned
@@ -1087,6 +1098,31 @@ class DraggableDuelingRoomPage extends Component {
                     if (now.problem) throw stop(now.problem)
                     await this.updateDuel({ "duel.pendingAttack": now.pending })
                     done.push(`${now.pending.attackerName} attacks ${now.pending.targetName} instead`)
+                    continue
+                }
+                // Last Counter: the attack is negated, and another "Battlin' Boxer" battles that monster at once.
+                if (step.do === "lastCounter") {
+                    const now = lastCounterAt({ mine, theirs, pending: (this.roomNow().duel || {}).pendingAttack, me })
+                    if (now.problem) throw stop(now.problem)
+                    const slot = (b, i) => (b.m1[i] && b.m1[i].card ? b.m1[i].card : b.m1[i])
+                    const names = { mine: thisBoard, theirs: thatBoard }, fallen = slot(mine, now.own), foe = slot(theirs, now.foe)
+                    const options = now.options.map(index => ({ key: `mine:monsters:${index}`, card: slot(mine, index), side: "mine", zone: "monsters", index }))
+                    let keys = options.length > 1 ? null : options.map(o => o.key)
+                    while (!keys) keys = await this.pickCards({ title: card.name, question: "Which monster gains the ATK and battles?", options, n: 1, upTo: false })
+                    const boxer = options.find(o => keys.includes(o.key))
+                    let next = applyStep({ mine, theirs, step: { do: "move", to: "graveyard" }, picks: [{ card: fallen, side: "mine", zone: "monsters", index: now.own }], me, opponent: them, self, boardNames: names })
+                    const gain = Math.max(0, Number(foe.originalAtk != null ? foe.originalAtk : foe.atk) || 0)
+                    if (boxer) next = applyStep({ mine: next.mine, theirs: next.theirs, step: { do: "stats", pick: { from: ["monsters"], side: "mine", n: 1 }, atk: gain, def: 0 }, picks: [boxer], me, opponent: them, self, boardNames: names })
+                    await this.writeBoards(next.mine, next.theirs, { mine, theirs }, { "duel.pendingAttack": null, "duel.event": { by: me, kind: "stopped" } })
+                    mine = next.mine; theirs = next.theirs
+                    done.push(`Negate the attack and send ${fallen.name} to the graveyard`)
+                    if (!boxer) continue
+                    const room = { ...this.roomNow(), [thisBoard]: mine, [thatBoard]: theirs }
+                    const fought = lastCounterBattle({ mine, theirs, at: boxer.index, to: now.foe, attacking: now.attacking, stat: (side, i) => currentStats(room, side === "mine" ? thisBoard : thatBoard, i), me, turn: room.duel && room.duel.turn })
+                    const after = { ...fought.mine, lifePoints: Math.max(0, (Number(fought.mine.lifePoints) || 0) - gain) }
+                    await this.writeBoards(after, fought.theirs, { mine, theirs })
+                    mine = after; theirs = fought.theirs
+                    done.push(`${boxer.card.name} gains ${gain} ATK and battles ${foe.name}${fought.names.length ? `: ${fought.names.join(" and ")} ${fought.names.length > 1 ? "are" : "is"} destroyed` : ""}${fought.hurt ? ` (${fought.hurt} damage)` : ""}`, `You take ${gain} damage`)
                     continue
                 }
                 // Equip Shot: the Equip Card moves to their monster, then the two battle at once.
@@ -3573,6 +3609,35 @@ class DraggableDuelingRoomPage extends Component {
             }
         }
         return null
+    }
+    // Cards you can chain to your own Spell or Trap (server/shared/own-chain.js), offered as it's
+    // activated. True when one was used (the boards changed).
+    chainOwn = async (card, effect, self) => {
+        const me = this.props.user.username
+        let used = false
+        const declined = new Set()
+        for (;;) {
+            const { thisBoard } = this.state
+            const board = this.state[thisBoard]
+            const option = ownChains({ card, self, board, room: this.roomNow(), me }).find(o => !declined.has(o.name))
+            if (!option) return used
+            const cost = option.name === "Serial Spell" ? "Discard your whole hand to use the same effect again" : "Discard 1 card, and it returns to its owner's hand when it's sent to the graveyard"
+            if ((await this.askChoice(option.name, `Chain ${option.name} to ${card.name}? ${cost}.`, [`Chain ${option.name}`, "Don't Chain"])) !== 0) { declined.add(option.name); continue }
+            let discard = null
+            if (option.name !== "Serial Spell") {
+                const options = (board.hand || []).map((c, index) => ({ key: `mine:hand:${index}`, card: c, side: "mine", zone: "hand", index })).filter(o => o.card)
+                const keys = await this.pickCards({ title: option.name, question: "Discard which card?", options, n: 1, upTo: false })
+                if (!keys) { declined.add(option.name); continue }
+                discard = options.find(o => keys.includes(o.key)).card
+            }
+            const paid = payOwnChain({ board, option, self, discard })
+            if (!paid) { declined.add(option.name); continue }
+            await this.updateDuel({ [`${thisBoard}.st`]: paid.st, [`${thisBoard}.hand`]: paid.hand, [`${thisBoard}.graveyard`]: paid.graveyard, "duel.event": { by: me, kind: "effect", name: option.name, steps: [`Chained to ${card.name}`] } })
+            await this.waitForRoom(s => (s[thisBoard].graveyard || []).some(c => c && sameCopy(c, option.card)), 3000)
+            declined.add(option.name)
+            used = true
+            if (option.name === "Serial Spell") this.serialSpell = { card: { ...option.card, set: false }, effect: withoutCosts(effect) }
+        }
     }
     askActivation = async (card, self, target, monstersOnly = false, summons = null, shut = null) => {
         const { duel, thisBoard, opponent } = this.state
