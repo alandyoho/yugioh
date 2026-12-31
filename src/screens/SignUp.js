@@ -1,283 +1,237 @@
-import React, { Component } from 'react';
-import { Keyboard, KeyboardAvoidingView, StyleSheet, TouchableOpacity, Image, Dimensions } from 'react-native';
-import Alert from '../components/duelAlert';
-
-import { Block, Input, Text } from '../components';
-import { theme } from '../constants';
-import { CardDrift } from '../ui/terminal';
-import AppButton from '../ui/AppButton';
-import { colors as ui } from '../ui/theme';
-import * as ImagePicker from 'expo-image-picker'
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Image, Keyboard, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import Icon from '@expo/vector-icons/Feather';
+import * as ImagePicker from 'expo-image-picker';
 import { randomUUID } from 'expo-crypto';
-import defaultAvatarImage from "../../assets/default-image.jpg"
-import { storage, auth, firestore } from "../../backend/client"
-import { updateUserInfo } from "../../backend/methods"
+import Alert from '../components/duelAlert';
+import AppButton from '../ui/AppButton';
+import { colors, radius } from '../ui/theme';
+import { AuthLink, AuthPage, EMAIL_RE, Field, FormProblem, PASSWORD_MIN } from '../components/AuthForm';
+import { usernameProblem } from '../utils/usernameRules';
+import { auth, firestore, storage } from '../../backend/client';
+import { updateUserInfo } from '../../backend/methods';
+import defaultAvatarImage from '../../assets/default-image.jpg';
 
-import { createUser } from "../actions"
-import { connect } from 'react-redux';
-import { bindActionCreators } from 'redux';
+const CHECK_AFTER_MS = 450; // once the typing pauses
 
-class SignUp extends Component {
-  state = {
-    email: null,
-    username: null,
-    password: null,
-    inviteCode: null,
-    errors: [],
-    loading: false,
-    uploading: false,
-    image: null
-  }
-  validEmail = (e) => {
-    var filter = /^\s*[\w\-\+_]+(\.[\w\-\+_]+)*\@[\w\-\+_]+\.[\w\-\+_]+(\.[\w\-\+_]+)*\s*$/;
-    return String(e).search(filter) != -1;
-  }
-
-  handleSignUp = async () => {
-    // Ignore taps while a sign-up is in progress (the flag is set at once, before re-render).
-    if (this.busy) return;
-    this.busy = true;
-    try {
-      await this.signUpWithForm();
-    } finally {
-      this.busy = false;
-      this.setState({ loading: false });
-    }
-  }
-
-  signUpWithForm = async () => {
-    const { navigation } = this.props;
-    const { email, username, password, inviteCode } = this.state;
-    const errors = [];
-
-    Keyboard.dismiss();
-    this.setState({ loading: true });
-
-    // check with backend API or with some static data
-    if (!this.validEmail(email)) errors.push('email');
-    if (!username) errors.push('username');
-    if (!password) errors.push('password');
-
-    if (!errors.length) {
-      const user = {
-        email, username, password, inviteCode,
-        "imageURL": this.state.image || null
-      }
-
-      //check if user email exists as authenticated user
-
-      await this.signUp(user)
-      this.setState({ loading: false });
-
-    } else {
-      this.setState({ errors, loading: false });
-
-    }
-
-  }
-  _pickImage = async () => {
-    await ImagePicker.requestMediaLibraryPermissionsAsync();
-    let pickerResult = await ImagePicker.launchImageLibraryAsync({
-      allowsEditing: true,
-      aspect: [4, 3],
-    });
-    this._handleImagePicked(pickerResult);
-  };
-
-  _handleImagePicked = async pickerResult => {
-    try {
-      this.setState({ uploading: true });
-
-      if (!pickerResult.canceled) {
-        const uploadUrl = await this.uploadImageAsync(pickerResult.assets[0].uri);
-        this.setState({ image: uploadUrl });
-
-      }
-    } catch (e) {
-      console.log(e);
-      alert('Upload failed, sorry :(');
-    } finally {
-      this.setState({ uploading: false });
-    }
-  };
-
-  uploadImageAsync = async (uri) => {
-    const blob = await new Promise((resolve, reject) => {
-      const xhr = new XMLHttpRequest();
-      xhr.onload = function () {
-        resolve(xhr.response);
-      };
-      xhr.onerror = function (e) {
-        console.log(e);
-        reject(new TypeError('Network request failed'));
-      };
-      xhr.responseType = 'blob';
-      xhr.open('GET', uri, true);
-      xhr.send(null);
-    });
-    const ref = storage
-      .ref()
-      .child(randomUUID());
-    const snapshot = await ref.put(blob);
-    if (typeof blob.close === "function") blob.close();
-    return await snapshot.ref.getDownloadURL();
-  }
-  signUp = async (user) => {
-    //create the account on the local server
-    try {
-      await firestore.collection("users").doc(user.username).get()
-        .then(async (docSnapshot) => {
-          if (docSnapshot.exists) {
-            return Alert.alert("Username already taken!")
-          } else {
-            await auth.createUserWithEmailAndPassword(user.email, user.password, user.inviteCode);
-            await auth.currentUser.updateProfile({
-              photoURL: user.photoURL,
-              displayName: user.username
-            })
-            // await auth.signInWithEmailAndPassword(user.email, user.password);
-            Alert.alert(
-              'Success!',
-              'Your account has been created',
-            )
-            //update redux store with user info
-            this.props.createUser(user)
-            // Write the profile before signing back in: signing in triggers the auth listener,
-            // which loads this document and would find nothing if it came second.
-            // The password is never stored in Firestore.
-            const { password, inviteCode, ...profile } = user
-            await updateUserInfo(profile)
-            await auth.signOut()
-            await auth.signInWithEmailAndPassword(user.email, user.password)
-          }
-        });
-      //users can currently overwrite other usernames during signUp
-
-
-
-    } catch (err) {
-      if (err.code === "auth/weak-password") {
-        Alert.alert("Password must have at least six characters.")
-      } else if (err.code === "auth/email-already-in-use") {
-        Alert.alert("An account with that email already exists. Please log in.")
-      } else if (err.code === "auth/invalid-email") {
-        Alert.alert("That email address isn't valid.")
-      } else if (err.code === "auth/invalid-invite") {
-        Alert.alert("Invite code not valid", "Check the code you were sent. Each code works for one account.")
-      } else if (err.code === "auth/too-many-requests") {
-        Alert.alert("Too many attempts", err.message)
-      } else {
-        Alert.alert(err.toString())
-      }
-      console.log(err)
-      return false
-    }
-    //create user info in firestore, update user object to contain displayName
-  }
-
-  render() {
-    const { navigation } = this.props;
-    const { loading, errors } = this.state;
-    const hasErrors = key => errors.includes(key) ? styles.hasErrors : null;
-
-    return (
-      <KeyboardAvoidingView style={styles.signup} behavior="padding">
-        <CardDrift shade="form" />
-        <Block padding={[0, theme.sizes.base * 2]}>
-          <Text h1 bold>Sign Up</Text>
-          <TouchableOpacity style={styles.avatarContainer} onPress={this._pickImage}>
-            <Image style={styles.avatar} source={this.state.uploading ? require("../../assets/loading.gif") : (this.state.image ? { uri: this.state.image } : defaultAvatarImage)} />
-          </TouchableOpacity>
-          <Block middle>
-            <Input
-              email
-              label="Email"
-              error={hasErrors('email')}
-              style={[styles.input, hasErrors('email')]}
-              defaultValue={this.state.email}
-              placeholder={"yugi@moto.com"}
-              onChangeText={text => this.setState({ email: text })}
-            />
-            <Input
-              label="Username"
-              error={hasErrors('username')}
-              style={[styles.input, hasErrors('username')]}
-              defaultValue={this.state.username}
-              placeholder={"yugimoto"}
-              onChangeText={text => this.setState({ username: text })}
-            />
-            <Input
-              secure
-              label="Password"
-              error={hasErrors('password')}
-              style={[styles.input, hasErrors('password')]}
-              defaultValue={this.state.password}
-              placeholder={"******"}
-              onChangeText={text => this.setState({ password: text })}
-            />
-            <Input
-              label="Invite code"
-              style={styles.input}
-              defaultValue={this.state.inviteCode}
-              placeholder={"ABCD-EFGH-JKLM"}
-              autoCapitalize="characters"
-              onChangeText={text => this.setState({ inviteCode: text })}
-            />
-            <AppButton title="Sign Up" onPress={() => this.handleSignUp()} loading={loading} style={{ marginVertical: 8 }} />
-
-            <AppButton title="Back" variant="text" onPress={() => navigation.navigate('Welcome')} style={{ marginVertical: 8 }} />
-          </Block>
-        </Block>
-      </KeyboardAvoidingView>
-    )
-  }
+// Whether someone already goes by this name. Your own half-made profile doesn't count.
+async function taken(name, email) {
+  const doc = await firestore.collection('users').doc(name).get();
+  if (!doc.exists) return false;
+  const profile = doc.data();
+  return !(auth.currentUser && profile && profile.email && profile.email.toLowerCase() === email.toLowerCase());
 }
 
+async function uploadPicture(uri) {
+  const blob = await (await fetch(uri)).blob();
+  const { ref } = await storage.ref().child(randomUUID()).put(blob);
+  if (typeof blob.close === 'function') blob.close();
+  return ref.getDownloadURL();
+}
 
+// Creating an account, in two steps: the invite code, email and password, then the username and
+// picture. The account is made at the end. If the profile can't be saved after that, trying again
+// goes on with the same account, also after closing the app.
+export default function SignUp({ navigation }) {
+  const [made, setMade] = useState(() => !!auth.currentUser && !auth.currentUser.displayName);
+  const [step, setStep] = useState(made ? 2 : 1);
+  const [form, setForm] = useState({ inviteCode: '', email: '', password: '', username: '' });
+  const [errors, setErrors] = useState({});
+  const [picture, setPicture] = useState(null);
+  const [name, setName] = useState(null); // the username check: null, 'checking' or 'free'
+  const [loading, setLoading] = useState(false);
+  const busy = useRef(false);
+  const emailField = useRef(null);
+  const passwordField = useRef(null);
 
-const mapStateToProps = (state) => {
-  const { user, cards } = state
-  return { user, cards }
-};
-const mapDispatchToProps = dispatch => (
-  bindActionCreators({
-    createUser
-  }, dispatch)
-);
+  const email = made ? auth.currentUser.email : form.email.trim();
+  const username = form.username.trim();
 
-export default connect(mapStateToProps, mapDispatchToProps)(SignUp);
+  const type = (key) => (value) => {
+    setForm((f) => ({ ...f, [key]: value }));
+    setErrors((e) => ({ ...e, [key]: null, form: null }));
+  };
 
+  useEffect(() => {
+    setName(null);
+    if (step !== 2 || !username || usernameProblem(username)) return undefined;
+    let live = true;
+    const timer = setTimeout(async () => {
+      setName('checking');
+      try {
+        const used = await taken(username, email);
+        if (!live) return;
+        setName(used ? null : 'free');
+        if (used) setErrors((e) => ({ ...e, username: 'That username is taken.' }));
+      } catch {
+        if (live) setName(null); // no connection: it's checked again at the end
+      }
+    }, CHECK_AFTER_MS);
+    return () => { live = false; clearTimeout(timer); };
+  }, [username, step]);
 
+  const next = () => {
+    const found = {};
+    if (!form.inviteCode.trim()) found.inviteCode = 'Enter the code you were sent.';
+    if (!EMAIL_RE.test(email)) found.email = 'Enter your email address.';
+    if (form.password.length < PASSWORD_MIN) found.password = `Use at least ${PASSWORD_MIN} characters.`;
+    setErrors(found);
+    if (Object.keys(found).length) return;
+    Keyboard.dismiss();
+    setStep(2);
+  };
 
+  const pickPicture = async () => {
+    try {
+      const picked = await ImagePicker.launchImageLibraryAsync({ allowsEditing: true, aspect: [1, 1], quality: 0.8 });
+      if (!picked.canceled) setPicture(picked.assets[0].uri);
+    } catch {
+      Alert.alert("Couldn't open your photos", 'You can add a picture later, from your profile.');
+    }
+  };
 
-// A smaller picture on a short screen (iPhone SE), so the form fits under it.
-const AVATAR = Dimensions.get('window').height < 700 ? 72 : 130;
+  // Back to the field the server refused.
+  const refused = (err) => {
+    const first = (field, words) => { setErrors({ [field]: words }); setStep(1); };
+    if (err.code === 'auth/invalid-invite') return first('inviteCode', "That code isn't valid, or it has been used already.");
+    if (err.code === 'auth/email-already-in-use') return first('email', 'That email already has an account. Log in instead.');
+    if (err.code === 'auth/invalid-email') return first('email', "That email address isn't valid.");
+    if (err.code === 'auth/weak-password') return first('password', `Use at least ${PASSWORD_MIN} characters.`);
+    if (err.code === 'auth/too-many-requests') return setErrors({ form: err.message || 'Too many tries. Wait a moment, then try again.' });
+    if (err.code === 'permission-denied') return setErrors({ username: 'That username is taken.' });
+    console.log(err);
+    return setErrors({ form: "Couldn't finish creating your account. Check your connection and try again." });
+  };
+
+  const createAccount = async () => {
+    if (busy.current) return;
+    Keyboard.dismiss();
+    const problem = usernameProblem(username);
+    if (problem) return setErrors({ username: problem });
+    busy.current = true;
+    setLoading(true);
+    setErrors({});
+    try {
+      if (await taken(username, email)) return setErrors({ username: 'That username is taken.' });
+      if (!made) {
+        await auth.createUserWithEmailAndPassword(email, form.password, form.inviteCode);
+        setMade(true);
+      }
+      // The server only takes pictures from players who are signed in, so not before this.
+      let imageURL = null;
+      if (picture) {
+        try { imageURL = await uploadPicture(picture); } catch (err) {
+          Alert.alert("Your picture couldn't be saved", 'Your account is ready. You can add a picture from your profile.');
+        }
+      }
+      await updateUserInfo({ email, username, imageURL });
+      if (!auth.currentUser || auth.currentUser.displayName !== username) throw new Error('The username was not saved');
+      auth.profileReady(); // on to the home screen
+    } catch (err) {
+      refused(err);
+    } finally {
+      busy.current = false;
+      setLoading(false);
+    }
+  };
+
+  return (
+    <AuthPage
+      title="Create Account"
+      logo={false}
+      footer={made ? null : <AuthLink words="Have an account?" link="Log in" onPress={() => navigation.navigate('Login')} />}
+    >
+      <View accessible accessibilityLabel={`Step ${step} of 2`} style={styles.steps}>
+        <View style={[styles.step, styles.stepOn]} />
+        <View style={[styles.step, step === 2 && styles.stepOn]} />
+      </View>
+      <Text style={styles.stepWords}>{step === 1 ? 'Step 1 of 2: your account' : 'Step 2 of 2: your duelist'}</Text>
+
+      {step === 1 ? (
+        <>
+          <Field
+            label="Invite code"
+            value={form.inviteCode}
+            error={errors.inviteCode}
+            hint="From the person who invited you."
+            onChangeText={type('inviteCode')}
+            placeholder="ABCD-EFGH-JKLM"
+            autoCapitalize="characters"
+            autoComplete="off"
+            textContentType="none"
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => emailField.current && emailField.current.focus()}
+          />
+          <Field
+            ref={emailField}
+            label="Email"
+            value={form.email}
+            error={errors.email}
+            onChangeText={type('email')}
+            placeholder="yugi@moto.com"
+            keyboardType="email-address"
+            textContentType="username"
+            autoComplete="email"
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => passwordField.current && passwordField.current.focus()}
+          />
+          <Field
+            ref={passwordField}
+            secure
+            label="Password"
+            value={form.password}
+            error={errors.password}
+            hint={`At least ${PASSWORD_MIN} characters.`}
+            onChangeText={type('password')}
+            textContentType="newPassword"
+            autoComplete="new-password"
+            returnKeyType="next"
+            onSubmitEditing={next}
+          />
+          <FormProblem>{errors.form}</FormProblem>
+          <AppButton title="Next" onPress={next} style={{ marginTop: 6, marginBottom: 4 }} />
+        </>
+      ) : (
+        <>
+          <TouchableOpacity onPress={pickPicture} disabled={loading} accessibilityRole="button" accessibilityLabel={picture ? 'Change picture' : 'Add a picture, optional'} style={styles.duelist}>
+            <Image source={picture ? { uri: picture } : defaultAvatarImage} style={styles.picture} />
+            <View style={styles.duelistWords}>
+              <Text numberOfLines={1} style={[styles.duelistName, !username && { color: colors.textFaint }]}>{username || 'Your name'}</Text>
+              <Text style={styles.pictureLink}>{picture ? 'Change picture' : 'Add a picture (optional)'}</Text>
+            </View>
+          </TouchableOpacity>
+          <Field
+            label="Username"
+            value={form.username}
+            error={errors.username || (username && name === null ? usernameProblem(username, { typing: true }) : null)}
+            hint={name === 'free' ? 'Available. Other duelists see this name.' : 'Other duelists see this name.'}
+            right={name === 'checking' ? <ActivityIndicator size="small" color={colors.textMuted} /> : name === 'free' ? <Icon name="check" size={18} color={colors.accent} /> : null}
+            onChangeText={type('username')}
+            placeholder="yugimoto"
+            autoComplete="off"
+            textContentType="none"
+            returnKeyType="go"
+            onSubmitEditing={createAccount}
+          />
+          <FormProblem>{errors.form}</FormProblem>
+          <AppButton title="Start Dueling" onPress={createAccount} loading={loading} style={{ marginTop: 6 }} />
+          {made ? null : <AppButton title="Back" variant="text" disabled={loading} onPress={() => setStep(1)} style={{ marginTop: 4 }} />}
+        </>
+      )}
+    </AuthPage>
+  );
+}
 
 const styles = StyleSheet.create({
-  avatarContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 15
-  },
-  avatar: {
-    width: AVATAR,
-    height: AVATAR,
-    borderRadius: 63,
-    borderWidth: 2,
-    borderColor: ui.accent,
-    marginBottom: 10,
-  },
-  signup: {
-    flex: 1,
-    justifyContent: 'center',
-  },
-  input: {
-    borderRadius: 0,
-    borderWidth: 0,
-    borderBottomColor: theme.colors.gray2,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  hasErrors: {
-    borderBottomColor: theme.colors.accent,
-  }
-})
+  steps: { flexDirection: 'row', gap: 6 },
+  step: { flex: 1, height: 3, backgroundColor: colors.border },
+  stepOn: { backgroundColor: colors.accent },
+  stepWords: { fontSize: 13, color: colors.textMuted, marginTop: 8, marginBottom: 16 },
+  duelist: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 12, marginBottom: 16, borderWidth: 1, borderColor: colors.border, borderRadius: radius.control, backgroundColor: colors.surfaceAlt },
+  picture: { width: 60, height: 60, borderRadius: 30, borderWidth: 2, borderColor: colors.accent },
+  duelistWords: { flex: 1 },
+  duelistName: { fontSize: 18, fontWeight: '700', color: colors.text },
+  pictureLink: { fontSize: 14, color: colors.accent, marginTop: 3 },
+});
