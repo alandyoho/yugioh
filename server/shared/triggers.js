@@ -14,7 +14,8 @@ import { vassalHit } from './restrictions.js';
 import { grantedOnSummon } from './xyz-grants.js';
 import { sameCopy, uidOf, copyKey, isIt, hasIt, byCopy, switchedSides } from './copies.js';
 import { triggeredEffects, matchesFilter, asSpellTrap, boardNeedsProblem, handNeedsProblem, ownNeedsProblem, paidLastTurn } from './card-actions.js';
-import { RESPONSES } from './attack-responses.js';
+import { RESPONSES, firstDirect, firstDirectNow } from './attack-responses.js';
+import { currentStats } from './stats.js';
 import { findMoments } from './moments.js';
 import { followUpEffect } from './activation-responses.js';
 import { counterRules, lpRules } from './counters.js';
@@ -502,9 +503,11 @@ export function findTriggers(before, after, { me, board }) {
     (now.hand || []).forEach((card, i) => {
       if (!card || !mine(card) || RESPONSES[card.name]) return;
       // Vivid Knight: your monster under attack (self.battling), if it's the kind asked for (otherTargeted).
+      // Ogre of the Scarlet Sorrow: the first monster that attacked directly, and its ATK and DEF now.
+      const first = direct ? firstDirect(after.duel, declared) : null, there = first && firstDirectNow(after[other], first), like = there && currentStats(after, other, there.index);
       const at = direct ? -1 : (now.m1 || []).findIndex((s) => { const t = on(s); return t && t.exists && isIt(t, declared.targetId); }), aimed = at > 0 ? on(now.m1[at]) : null;
-      add(card, 'attackDeclared', { zone: 'hand', index: i, ...(attacker ? { battled: attacker } : {}), ...(aimed ? { battling: { side: 'mine', zone: 'monsters', index: at, id: aimed.id, ...uidOf(aimed) } } : {}) }, `can answer ${declared.attackerName || 'the'} attack`,
-        (e) => (e.from || []).includes('hand') && (!e.direct || direct) && (!e.otherTargeted || (aimed && !aimed.set && matchesFilter(aimed, e.otherTargeted))));
+      add(card, 'attackDeclared', { zone: 'hand', index: i, ...(like ? { firstDirect: { atk: like.atk, def: like.def } } : {}), ...(attacker ? { battled: attacker } : {}), ...(aimed ? { battling: { side: 'mine', zone: 'monsters', index: at, id: aimed.id, ...uidOf(aimed) } } : {}) }, `can answer ${declared.attackerName || 'the'} attack`,
+        (e) => (e.from || []).includes('hand') && (!e.direct || direct) && (!e.secondDirect || first) && (!e.otherTargeted || (aimed && !aimed.set && matchesFilter(aimed, e.otherTargeted))));
     });
   }
   // Battled (D.D. Warrior Lady): an attack between this card and an opponent's monster finished.

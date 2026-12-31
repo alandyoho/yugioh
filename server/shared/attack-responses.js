@@ -134,6 +134,7 @@ const ANSWERS_ONLY = {
   'Mirror Gate': (target) => exists(target) && !target.set && String(target.name || '').includes('Elemental HERO'),
   'Magical Arm Shield': (target, board) => SLOTS.some((i) => exists(board.m1 && board.m1[i])),
   'Reanimation Wave': (target) => !target,
+  'Super Junior Confrontation': (target, board) => SLOTS.some((i) => { const c = board.m1 && board.m1[i]; return exists(c) && !c.set && c.defensePosition; }),
 };
 export function findResponses({ board: own, duel, pending, me = null }) {
   const board = own && pending ? withHandCards(own, { ...duel, pendingAttack: pending }, me || 'defender') : own;
@@ -150,6 +151,7 @@ export function findResponses({ board: own, duel, pending, me = null }) {
     if (entry && entry.from !== from) return;
     if (entry && entry.directOnly && !direct) return;
     if (ANSWERS_ONLY[card.name] && !ANSWERS_ONLY[card.name](direct ? null : board.m1 && board.m1[pending.targetIndex], board)) return;
+    if (card.name === 'Confusion Chaff' && !firstDirect(duel, pending)) return;
     if (entry && entry.detach && materialsOf(card) < entry.detach) return;
     out.push({ key: `${from}:${index}:${card.id}`, card, from, index, entry, note });
   };
@@ -339,6 +341,50 @@ export function lendForAttack({ mine, theirs, pending, picked, next, turn, me, o
   t1[picked.index] = emptySlot();
   const { attackerUid, targetUid, ...rest } = pending;
   return { mine: { ...mine, m1 }, theirs: { ...theirs, m1: t1 }, pending: { ...rest, instead: true, attackerIndex: free, attackerId: card.id, attackerName: card.name, attackerAtk: card.atk, targetIndex: next.index, targetId: to.id, targetName: to.set ? 'a face-down monster' : to.name } };
+}
+// "a second direct attack during the same Battle Phase": the monster that attacked directly first this
+// turn (duel.directs, top-rules.js), if another one is attacking directly now. null: this is the first.
+export function firstDirect(duel, pending) {
+  const d = duel && duel.directs, p = pending || (duel && duel.pendingAttack);
+  if (!d || d.turn !== duel.turn || !p || p.targetIndex != null || d.by !== p.by || d.n < 2) return null;
+  return d.first;
+}
+const slotCard = (b, i) => { const z = i == null ? null : ((b && b.m1) || [])[i], c = z && z.card && typeof z.card === 'object' ? z.card : z; return exists(c) ? c : null; };
+// Where that monster is now, on its player's board, or null once it's gone or face-down.
+export function firstDirectNow(board, first) {
+  const index = first ? ((board && board.m1) || []).findIndex((z, i) => { const c = slotCard(board, i); return c && !c.set && isIt(c, first.uid ?? first.id); }) : -1;
+  return index > 0 ? { index, card: slotCard(board, index) } : null;
+}
+// Confusion Chaff: the attacking monster battles the first one that attacked directly; both are theirs, so
+// is the damage. `stat(index)` gives a monster of theirs its ATK and DEF now.
+export function clashBattle({ mine, theirs, duel, stat, me }) {
+  const pending = duel && duel.pendingAttack, a = pending && slotCard(theirs, pending.attackerIndex), to = pending && firstDirectNow(theirs, firstDirect(duel, pending));
+  if (!a || !isIt(a, pending.attackerUid ?? pending.attackerId)) return { problem: 'The attacking monster is no longer there.' };
+  if (!to || to.index === pending.attackerIndex) return { problem: 'The first monster that attacked directly is no longer there.' };
+  const x = stat(pending.attackerIndex), y = stat(to.index), down = !!to.card.defensePosition, against = down ? y.def : y.atk;
+  const dead = [...(x.atk > against || (!down && x.atk === against && x.atk > 0) ? [to.index] : []), ...(!down && x.atk <= against && against > 0 ? [pending.attackerIndex] : [])];
+  const hurt = down && x.atk > against ? 0 : Math.abs(x.atk - against);
+  const t = copy(theirs), m = copy(mine), names = [];
+  for (const i of dead) {
+    const c = slotCard(t, i), home = c.user === me ? m : t;
+    t.m1[i] = emptySlot(); names.push(c.name);
+    const { xyzMaterials, ...body } = c;
+    for (const k of xyzMaterials || []) (k.user === me ? m : t).graveyard.push(leaving(k));
+    if (!c.isToken) home.graveyard.push({ ...leaving(body), destroyedTurn: duel.turn });
+  }
+  t.lifePoints = Math.max(0, lp(t) - hurt);
+  return { mine: m, theirs: t, names, hurt, against: to.card.name, by: a.name };
+}
+// Super Junior Confrontation: their Attack Position monster with the lowest ATK attacks my Defense Position
+// monster with the lowest DEF instead. `stat(side, index)` gives a monster its ATK and DEF now.
+export function juniorBattle({ mine, theirs, pending, stat }) {
+  const lowest = (b, side, fits, key) => SLOTS.map((i) => ({ i, c: slotCard(b, i) })).filter((x) => x.c && !x.c.set && fits(x.c)).map((x) => ({ ...x, v: stat(side, x.i)[key] })).sort((p, q) => p.v - q.v)[0];
+  const by = lowest(theirs, 'theirs', (c) => !c.defensePosition, 'atk'), to = lowest(mine, 'mine', (c) => c.defensePosition, 'def');
+  if (!pending) return { problem: "There's no attack to change right now." };
+  if (!by) return { problem: 'Your opponent has no face-up Attack Position monster.' };
+  if (!to) return { problem: 'You have no face-up Defense Position monster.' };
+  const { attackerUid, targetUid, ...rest } = pending;
+  return { pending: { ...rest, instead: true, attackerIndex: by.i, attackerId: by.c.id, attackerName: by.c.name, attackerAtk: by.c.atk, targetIndex: to.i, targetId: to.c.id, targetName: to.c.name, modifiers: { ...(pending.modifiers || {}), endsPhase: true } } };
 }
 // The write for a battleMod step ("you take no battle damage from that battle"), for the player
 // whose effect it is.

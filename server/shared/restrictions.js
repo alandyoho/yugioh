@@ -679,6 +679,9 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
     const up = monstersOf(theirs).filter((m) => !m.set);
     if (up.filter((m) => !m.defensePosition).length >= 2 && (Number(target.atk) || 0) <= Math.min(...up.map((m) => Number(m.atk) || 0))) problems.push(`The Seal of Orichalcos: ${target.name} has the lowest ATK, so it can't be attacked.`);
   }
+  // Ogre of the Scarlet Sorrow, the turn it Summons itself.
+  const lone = monstersOf(theirs).find((m) => m && !m.set && turn != null && m.soleTargetTurn === turn);
+  if (lone && target && !sameCopy(target, lone)) problems.push(`${lone.name} is the only monster that can be attacked this turn.`);
   // Crimson Knight Vampire Bram, Sirocco: "only that monster can attack for the rest of this turn".
   const sole = duel && (duel.locks || []).find((l) => l && l.kind === 'onlyAttacker' && l.turn === duel.turn && l.by === duel.turnPlayer);
   if (target && target.set && duel && (duel.locks || []).some((l) => l && l.kind === 'noFaceDownTargets' && l.turn === duel.turn)) problems.push("A Feint Plan: face-down monsters can't be attacked this turn.");

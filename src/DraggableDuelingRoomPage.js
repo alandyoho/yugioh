@@ -42,7 +42,7 @@ import { activatesFromHand, placeFromHand } from "../server/shared/from-hand"
 import { canConscript, SPECIAL_CARDS, namedMaterials, VIRUS_TRIBUTE, virusTributes, skipsDraw, extraNormalSummon, extraTimes, FUTURE_FUSION, skipNextDraw } from "../server/shared/special-flips"
 import { fieldRuleProblems } from "../server/shared/field-rules"
 import { djinnsIn, ritualWith } from "../server/shared/ritual-grants"
-import { redirectWrite, tradeForAttack, lendForAttack, fieldChoices, findResponses, applyResponse, applyModifiers, aimsAtAttacker, aimOf, battleModWrite } from "../server/shared/attack-responses"
+import { clashBattle, juniorBattle, redirectWrite, tradeForAttack, lendForAttack, fieldChoices, findResponses, applyResponse, applyModifiers, aimsAtAttacker, aimOf, battleModWrite } from "../server/shared/attack-responses"
 import ChoiceDialog from "./DuelingRoomPageComponents/ChoiceDialog"
 import CardReveal from "./DuelingRoomPageComponents/CardReveal"
 import SearchedCards from "./DuelingRoomPageComponents/SearchedCards"
@@ -1063,6 +1063,24 @@ class DraggableDuelingRoomPage extends Component {
                     await this.updateDuel({ [`${this.state.thisBoard}.m1`]: now.mine.m1, [`${this.state.thatBoard}.m1`]: now.theirs.m1, "duel.pendingAttack": now.pending })
                     mine = now.mine; theirs = now.theirs
                     done.push(`Take control of ${picked.card.name}, which attacks ${now.pending.targetName} instead`)
+                    continue
+                }
+                // Super Junior Confrontation: two other monsters battle instead.
+                if (step.do === "juniors") {
+                    const pa = this.roomNow().duel && this.roomNow().duel.pendingAttack
+                    const now = juniorBattle({ mine, theirs, pending: pa && pa.by !== me ? pa : null, stat: (side, i) => this.statCard(side === "mine" ? this.state.thisBoard : this.state.thatBoard, i) })
+                    if (now.problem) throw stop(now.problem)
+                    await this.updateDuel({ "duel.pendingAttack": now.pending })
+                    done.push(`${now.pending.attackerName} attacks ${now.pending.targetName} instead`)
+                    continue
+                }
+                // Confusion Chaff: their two monsters battle each other, and the direct attack is over.
+                if (step.do === "clash") {
+                    const now = clashBattle({ mine, theirs, duel: this.roomNow().duel, stat: i => this.statCard(this.state.thatBoard, i), me })
+                    if (now.problem) throw stop(now.problem)
+                    await this.writeBoards(now.mine, now.theirs, { mine, theirs }, { "duel.pendingAttack": null })
+                    mine = now.mine; theirs = now.theirs
+                    done.push(`${now.by} battles ${now.against}${now.names.length ? `, and ${now.names.join(" and ")} ${now.names.length > 1 ? "are" : "is"} destroyed` : ""}${now.hurt ? ` (${now.hurt} damage)` : ""}`)
                     continue
                 }
                 // Magical Arm Shield, Mirror Gate: the monsters of this attack change sides (tradeForAttack).

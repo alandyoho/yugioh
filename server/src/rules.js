@@ -916,6 +916,12 @@ export function applyDependsRule(previous, next) {
       const attacker = BOARDS.map((b) => ((out[b] && out[b].m1) || []).map(cardIn).find((c) => isIt(c, paG.attackerUid || paG.attackerId))).find(Boolean);
       if (isFaceUp(attacker) && String(attacker.name).includes('Gusto')) out = { ...out, duel: { ...out.duel, pendingAttack: { ...paG, lockAllFor: paG.by === out.host ? out.opponent : out.host, lockAllBy: 'Dust Storm of Gusto' } } };
     }
+    // Spell Wall: the Spellcaster it chose attacks.
+    const paW = out.duel.pendingAttack;
+    if (paW && paW.attackerId != null && !paW.lockAllFor) {
+      const wall = BOARDS.map((b) => ((out[b] && out[b].m1) || []).map(cardIn).find((c) => isIt(c, paW.attackerUid || paW.attackerId))).find(Boolean);
+      if (isFaceUp(wall) && wall.quietAttackTurn === out.duel.turn) out = { ...out, duel: { ...out.duel, pendingAttack: { ...paW, lockAllFor: paW.by === out.host ? out.opponent : out.host, lockAllBy: 'Spell Wall' } } };
+    }
     const pa3 = out.duel.pendingAttack;
     if (pa3 && pa3.attackerId != null && !pa3.lockAllFor) {
       for (const [id, board] of BOARDS.flatMap((b) => [[pa3.attackerUid || pa3.attackerId, b], [pa3.targetUid || pa3.targetId, b]])) {
