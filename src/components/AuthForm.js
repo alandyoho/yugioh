@@ -1,7 +1,7 @@
 // The pieces of the sign-in screens (Log In, Create Account, Forgot Password): a page with the
 // title in one panel, and boxed fields that show their own problem underneath.
-import React, { forwardRef, useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import React, { forwardRef, useEffect, useState } from 'react';
+import { Image, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import Icon from '@expo/vector-icons/Feather';
 import { CardDrift, TerminalPanel } from '../ui/terminal';
 import { colors, radius, type } from '../ui/theme';
@@ -45,9 +45,18 @@ export function FormProblem({ children }) {
 }
 
 // error: a sentence, shown in place of the hint. right: something small at the end of the box.
-export const Field = forwardRef(function Field({ label, error, hint, secure, right, style, onFocus, onBlur, ...props }, ref) {
+export const Field = forwardRef(function Field({ label, error, hint, secure, right, style, value, onFocus, onBlur, ...props }, ref) {
   const [focused, setFocused] = useState(false);
   const [shown, setShown] = useState(false);
+  // iOS leaves a password it fills in itself black, which can't be read on the dark box, and keeps
+  // it black whatever colour the field is given. A new field with the same text gets ours, so make
+  // one once a password is in and nobody is typing in it.
+  const [redrawn, setRedrawn] = useState(0);
+  useEffect(() => {
+    if (Platform.OS !== 'ios' || !secure || !value || focused) return undefined;
+    const timer = setTimeout(() => setRedrawn((n) => n + 1), 50);
+    return () => clearTimeout(timer);
+  }, [secure, value, focused]);
   const under = error || hint;
   return (
     <View style={styles.field}>
@@ -65,6 +74,8 @@ export const Field = forwardRef(function Field({ label, error, hint, secure, rig
           secureTextEntry={!!secure && !shown}
           onFocus={(e) => { setFocused(true); if (onFocus) onFocus(e); }}
           onBlur={(e) => { setFocused(false); if (onBlur) onBlur(e); }}
+          key={redrawn}
+          value={value}
           style={[styles.input, style]}
           {...props}
         />
