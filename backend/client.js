@@ -522,6 +522,11 @@ export async function duelMoves(username, id) {
   return request('GET', `/duel/history?username=${encodeURIComponent(username)}&id=${encodeURIComponent(id)}`);
 }
 
+// Adds the Tutorial lessons finished on this phone to your account: { done: every one you've finished }.
+export async function tutorialProgress(username, done) {
+  return request('POST', '/tutorial', { body: { username, done } });
+}
+
 // The badge beside your name in duels (one you've earned), or null for none.
 export async function showBadge(username, badge) {
   return request('POST', '/badges/show', { body: { username, badge } });

@@ -18,6 +18,7 @@
 //   GET    /tokens                                          the Token pictures a deck can pick (tokens.js)
 //   GET    /stats?username=&of=                         a player's stats, yours or a friend's (playerStats.js)
 //   GET    /duel/history?username=&id=                 your finished duels, or one of them move by move (duelHistory.js)
+//   POST   /tutorial  { username, done }              adds finished Tutorial lessons, answers all of them: { done }
 //   POST   /badges/show  { username, badge }           the badge beside your name (shared/badges.js), or null
 //   POST   /players/rename  { username, name }          change the name you're shown by (playerNames.js)
 //   GET    /duel/mine?username=…                            your unfinished duels (rooms.js)
@@ -52,6 +53,7 @@ import { resetCodeEmail } from './mailer.js';
 import { duelInviteNotification, deckGiftNotification, turnNotification, responseNotification, resumeNotification } from './push.js';
 import { createPresence, PING_MS } from './presence.js';
 import { badgesOf } from '../shared/badges.js';
+import { withLessons } from '../shared/tutorial-units.js';
 import { checkWrite, AccessError } from './access.js';
 import { changeName, NameError, namesOfAll, nameTaken } from './playerNames.js';
 import { shownName, withShownNames } from '../shared/player-names.js';
@@ -85,6 +87,7 @@ const NO_LIMIT = { check() {}, hit() {}, clear() {}, sweep() {} };
 const BOT_RESUME_MS = 7 * 24 * 60 * 60 * 1000;
 // How many duels the practice bot plays at once (one process each, about 60 MB apiece on the Pi).
 const MAX_BOTS = 4;
+const TUTORIAL = 'tutorial'; // by username: the lessons they've finished (shared/tutorial-units.js)
 const COLLECTIONS = new Set(['users', 'decks', 'rooms', 'cards']);
 const MAX_JSON_BYTES = 5 * 1024 * 1024;
 const MAX_FILE_BYTES = 15 * 1024 * 1024;
@@ -611,7 +614,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
         const card = stats.favoriteCard && cards.card(stats.favoriteCard.name);
         if (card) stats.favoriteCard.card_images = (card.card_images || []).slice(0, 1);
         const { badge = null } = db.getDocument('users', name) || {};
-        return { username: name, imageURL: pictureOf(name), badge, badges: badgesOf(records, name), stats };
+        return { username: name, imageURL: pictureOf(name), badge, badges: badgesOf(records, name, db.getDocument(TUTORIAL, name)), stats };
       };
       if (of !== username) {
         if (!areFriends(mine, db.getDocument('users', of))) throw new HttpError(403, "You can only see your friends' stats", 'permission-denied');
@@ -638,13 +641,27 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       return sendDocs(res, req, 200, { duels: historyOf(db, username).map((d) => ({ ...d, imageURL: pictureOf(d.opponent) })) });
     }
 
+    // ---- the Tutorial lessons you've finished: adds the phone's, answers all of them ----
+    if (req.method === 'POST' && url.pathname === '/tutorial') {
+      const me = requireUser();
+      const { username, done } = await readJson(req);
+      ownProfile(me, username);
+      const kept = db.transaction(() => {
+        const before = db.getDocument(TUTORIAL, username);
+        const next = withLessons(before, done, Date.now());
+        if (before ? next !== before : next.done.length) db.putDocument(TUTORIAL, username, next);
+        return next;
+      });
+      return send(res, 200, { done: kept.done });
+    }
+
     // ---- the badge shown beside your name: one you've earned, or null for none ----
     if (req.method === 'POST' && url.pathname === '/badges/show') {
       const me = requireUser();
       const { username, badge = null } = await readJson(req);
       ownProfile(me, username);
       if (badge !== null) {
-        const has = badgesOf(db.listDocuments(RECORDS).map(({ data }) => data), username).find((b) => b.id === badge);
+        const has = badgesOf(db.listDocuments(RECORDS).map(({ data }) => data), username, db.getDocument(TUTORIAL, username)).find((b) => b.id === badge);
         if (!has || !has.earned) throw new HttpError(403, "You haven't earned that badge", 'permission-denied');
       }
       db.transaction(() => db.putDocument('users', username, { ...db.getDocument('users', username), badge }));
@@ -1067,6 +1084,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
           allowWrite(me, collection, id, 'DELETE', null, previous, null);
           db.deleteDocument(collection, id);
           if (collection === 'rooms') writes.forget(id);
+          if (collection === 'users') db.deleteDocument(TUTORIAL, id); // the name can be taken again
           notify(collection, id);
           return send(res, 200, { ok: true });
         }

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BADGES, badgeOf, badgesOf, mainType } from '../shared/badges.js';
 import { addFacts, monsterTypes, RECORDS } from '../src/duelRecords.js';
+import { TUTORIAL_UNITS, withLessons } from '../shared/tutorial-units.js';
 import { createServer } from '../src/server.js';
 
 let at = 0;
@@ -12,11 +13,11 @@ const rec = (winner, mine = {}, more = {}) => ({
 const earned = (records, name = 'ann') => badgesOf(records, name).filter((b) => b.earned).map((b) => b.id);
 const has = (id, ...records) => earned(records).includes(id);
 
-test('sixty-three badges, each its own', () => {
-  assert.equal(BADGES.length, 63);
-  assert.equal(new Set(BADGES.map((b) => b.id)).size, 63);
-  assert.equal(new Set(BADGES.map((b) => b.name)).size, 63);
-  assert.equal(new Set(BADGES.map((b) => b.how)).size, 63);
+test('seventy-four badges, each its own', () => {
+  assert.equal(BADGES.length, 74);
+  assert.equal(new Set(BADGES.map((b) => b.id)).size, 74);
+  assert.equal(new Set(BADGES.map((b) => b.name)).size, 74);
+  assert.equal(new Set(BADGES.map((b) => b.how)).size, 74);
   assert.deepEqual(earned([]), []);
   assert.equal(badgeOf('nope'), null);
 });
@@ -98,6 +99,21 @@ test('the practice bot counts for one badge only', () => {
   assert.deepEqual(earned([bot('kaiba-bot')]), []);
 });
 
+test('a badge for each unit of the Tutorial', () => {
+  const [first] = TUTORIAL_UNITS;
+  const some = withLessons(null, [...first.lessons.slice(1), 'nope', 'nope', 7], 50);
+  assert.deepEqual(some, { done: first.lessons.slice(1), units: {} });
+  const badge = (kept) => badgesOf([], 'ann', kept).find((b) => b.id === 'unit-first-blood-unit');
+  assert.deepEqual([badge(some).earned, badge(some).have], [null, 5]);
+  const all = withLessons(some, first.lessons, 60);
+  assert.deepEqual([badge(all).earned, badge(all).duel, badge(all).have], [60, null, 6]);
+  assert.equal(withLessons(all, ['zero'], 70), all, 'nothing new');
+  assert.equal(withLessons(all, 'zero', 70), all, 'not a list');
+  assert.equal(withLessons(all, ['shields'], 80).units['first-blood-unit'], 60, 'keeps when it was earned');
+  assert.equal(BADGES.filter((b) => b.unit).length, TUTORIAL_UNITS.length);
+  assert.equal(badgesOf([], 'ann').filter((b) => b.earned).length, 0, 'without any lessons');
+});
+
 test('over the network: seen by friends, shown only when earned', async () => {
   const app = createServer({ dataDir: ':memory:', log: { log() {}, error() {}, warn() {} } });
   const { port } = await app.listen(0, '127.0.0.1');
@@ -120,5 +136,18 @@ test('over the network: seen by friends, shown only when earned', async () => {
     assert.equal((await call('/db/users/ann', ann, { fields: { hosting: false } }, 'PATCH')).status, 200);
     assert.equal((await call('/badges/show', ann, { username: 'ann', badge: null })).status, 200);
     assert.equal((await (await call('/stats?username=ann', ann)).json()).badge, null);
+    // The Tutorial: phones send what they have, and get everything.
+    const lessons = TUTORIAL_UNITS[0].lessons;
+    assert.equal((await call('/tutorial', bob, { username: 'ann', done: ['zero'] })).status, 403, 'only your own');
+    assert.equal((await call('/tutorial', null, { username: 'ann', done: ['zero'] })).status, 401);
+    assert.deepEqual(await (await call('/tutorial', ann, { username: 'ann', done: lessons.slice(0, 3) })).json(), { done: lessons.slice(0, 3) });
+    assert.equal((await call('/badges/show', ann, { username: 'ann', badge: 'unit-first-blood-unit' })).status, 403, 'not finished');
+    assert.deepEqual((await (await call('/tutorial', ann, { username: 'ann', done: lessons.slice(3) })).json()).done, lessons, 'both phones');
+    assert.deepEqual((await (await call('/tutorial', ann, { username: 'ann', done: [] })).json()).done, lessons, 'a new phone');
+    assert.ok((await (await call('/stats?username=bob&of=ann', bob)).json()).badges.find((b) => b.id === 'unit-first-blood-unit').earned, 'friends see it');
+    assert.equal((await call('/badges/show', ann, { username: 'ann', badge: 'unit-first-blood-unit' })).status, 200);
+    assert.notEqual((await call('/db/tutorial/ann', bob)).status, 200, 'not readable directly');
+    assert.equal((await call('/db/users/ann', ann, undefined, 'DELETE')).status, 200);
+    assert.equal(app.db.getDocument('tutorial', 'ann'), null, 'gone with the profile');
   } finally { await app.close(); }
 });

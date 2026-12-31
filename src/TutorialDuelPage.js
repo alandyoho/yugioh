@@ -10,7 +10,8 @@ import { DuelWindow, haptic, MazeBackdrop, palette, terminalText } from './ui/te
 import { badgeOf, boardStyles, HitNumber, LifePoints, Reading, UsedCard, useFight } from './tutorial/Board';
 import { answersFor, hintFor, newDuel, START_POINTS, take, vexAnswer, vexMove, VEX_DECK, viewOf, YOUR_DECK } from './tutorial/duel';
 import { atkOf, CARDS, HAND_LIMIT, isSpell, nextPhase, reasonFor, refuse, targetsFor, tributesFor, tributeZones } from './tutorial/engine';
-import { afterLesson, finishText } from './tutorial/lessons';
+import { afterLesson, finishText, unitFinished } from './tutorial/lessons';
+import { UnitBadge } from './components/Badge';
 import { DeckPile, holds, LessonCard, lessonTile, measure, PHASE_NAME, PhaseBar, pictureOf, Zone } from './tutorial/Pieces';
 import { readDone, saveDone } from './tutorial/progress';
 import Speech, { TapAnywhere, PORTRAITS } from './tutorial/Speech';
@@ -88,14 +89,16 @@ function TutorialDuelPage({ navigation, user }) {
   const finish = async ({ won, why }) => {
     setBusy(true);
     await wait(900);
+    let unit = null;
     let text = why === 'deck' ? 'You had to draw, and your Deck was empty.' : 'Your Life Points reached 0.';
     if (won) {
       const before = await readDone(user.username);
       const done = afterLesson(ID, before, false);
       await saveDone(user.username, done).catch(() => {});
+      unit = unitFinished(before, done);
       text = `${finishText(ID, before, done)}${why === 'deck' ? ' His Deck ran out.' : ''}`;
     }
-    if (live.current) { haptic(won ? 'rigid' : 'warning'); setFinished({ won, text }); }
+    if (live.current) { haptic(won ? 'rigid' : 'warning'); setFinished({ won, text, unit }); }
   };
 
   const yourTurn = () => {
@@ -455,6 +458,7 @@ function TutorialDuelPage({ navigation, user }) {
             <Image source={finished.won ? PORTRAITS.vex.respect : PORTRAITS.vex.smug} style={styles.finishPicture} />
             <Text style={type.heading}>{finished.won ? 'You won' : 'You lost'}</Text>
             <Text style={styles.finishText}>{finished.text}</Text>
+            <UnitBadge unit={finished.unit} />
             <Text style={styles.quote}>{finished.won ? `“Good duel, ${nameOf(user.username)}.”` : '“Good duel. Don’t quote me. Again?”'}</Text>
             {finished.won ? <AppButton title="Continue" onPress={() => navigation.goBack()} style={styles.finishButton} /> : (
               <>

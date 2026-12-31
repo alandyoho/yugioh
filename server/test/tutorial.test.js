@@ -807,3 +807,12 @@ test('Flame Wingman burns for the ATK of what it destroys, in any position', () 
   const hit = (foe) => { const { board, damage } = play(makeBoard({ mine: { 2: 'wingman' }, foe: { 2: foe } }), { type: 'attack', from: 2, to: 2 }); return [8000 - board.vex, damage, 8000 - board.you]; };
   assert.deepEqual([hit('fang'), hit({ k: 'skull', pos: 'def' }), hit({ k: 'soldier', pos: 'def' }), hit('dragon'), hit({ k: 'dragon', pos: 'def' })], [[2100, 2100, 0], [2500, 2500, 0], [1300, 1300, 0], [0, 900, 900], [0, 400, 400]]);
 });
+
+test('the server knows the same units and lessons', async () => {
+  const { TUTORIAL_UNITS } = await import('../shared/tutorial-units.js');
+  const { unitFinished } = await import('../../src/tutorial/lessons.js');
+  assert.deepEqual(TUTORIAL_UNITS, UNITS.map((unit) => ({ id: unit.id, lessons: unit.lessons.map((lesson) => lesson.id) })));
+  const first = TUTORIAL_UNITS[0].lessons;
+  assert.equal(unitFinished(first.slice(1), first).id, 'first-blood-unit');
+  assert.equal(unitFinished(first, [...first, 'shields']), null, 'its badge is only new once');
+});
