@@ -7,11 +7,11 @@ import { ALL_CORNERS, chamferPath } from './geometry';
 import { palette } from './tokens';
 
 export const TILE_CUT = 7;
-const THICK = 3.5; // the side of a tile you can see under its front edge
-const DROP = 9; // how far below the tile its shadow lands on the grid
-const SOFT = [9, 6, 3]; // the shadow's soft rim, from the outside in
+export const THICK = 3.5; // the side of a tile you can see under its front edge
+export const DROP = 9; // how far below the tile its shadow lands on the grid
+export const SOFT = [9, 6, 3]; // the shadow's soft rim, from the outside in
 
-/** What makes the zones float: each tile's shadow on the grid, and its lit front edge. */
+/** What makes the zones float, on a phone without Skia: each tile's shadow on the grid, and its lit front edge. */
 function BoardFloorView() {
   const { width, height } = useWindowDimensions();
   const { shadows, sides, tops } = useMemo(() => {

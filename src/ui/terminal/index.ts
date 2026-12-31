@@ -12,7 +12,6 @@ export { palette, text as terminalText, toneColor } from './tokens';
 export type { Tone } from './tokens';
 export { ZoneFrame } from './ZoneFrame';
 export type { ZoneFrameProps } from './ZoneFrame';
-export { BoardFloor } from './BoardFloor';
 export { MazeBackdrop } from './MazeBackdrop';
 export { CardDrift } from './CardDrift';
 export { DuelWindow } from './DuelWindow';
