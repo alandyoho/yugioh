@@ -13,9 +13,10 @@ const LETTER = 18; // ms
 
 /**
  * Who's talking, and what they say, typed out. The first tap finishes the line; the next one calls
- * onNext, when there is one. ref.press() does the same as a tap, for TapAnywhere.
+ * onNext, when there is one. ref.press() does the same as a tap, for TapAnywhere. large: a big
+ * portrait above the words, for a screen that's only talk.
  */
-export default function Speech({ line, onNext, reduce, compact, ref }) {
+export default function Speech({ line, onNext, reduce, compact, large, ref }) {
   const [count, setCount] = useState(0);
   const pop = useRef(new Animated.Value(1)).current;
   const { who, mood, say } = line;
@@ -36,7 +37,7 @@ export default function Speech({ line, onNext, reduce, compact, ref }) {
   const press = () => { if (typing) setCount(say.length); else if (onNext) onNext(); };
   useImperativeHandle(ref, () => ({ press }));
 
-  const size = compact ? 96 : 116;
+  const size = large ? 192 : compact ? 96 : 116;
   const vex = who === 'vex';
   // A short phone has less room between the two sides of the board.
   const words = [styles.words, windowSize().height < 740 && { fontSize: 15, lineHeight: 19 }];
@@ -45,7 +46,7 @@ export default function Speech({ line, onNext, reduce, compact, ref }) {
       activeOpacity={0.9}
       disabled={!typing && !onNext}
       onPress={press}
-      style={[styles.row, vex && styles.right]}
+      style={[styles.row, vex && styles.right, large && styles.column]}
       accessibilityRole={onNext ? 'button' : 'text'}
       accessibilityLabel={`${NAMES[who]}: ${say}`}
       accessibilityHint={onNext ? 'Continues' : undefined}
@@ -54,8 +55,8 @@ export default function Speech({ line, onNext, reduce, compact, ref }) {
       <Animated.View style={{ transform: [{ scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) }] }}>
         <Image source={PORTRAITS[who][mood]} style={[styles.portrait, { width: size, height: size, borderColor: COLORS[who].frame }]} />
       </Animated.View>
-      <View style={[styles.tail, vex ? styles.tailRight : styles.tailLeft]} />
-      <View style={styles.bubble}>
+      <View style={large ? styles.tailUp : [styles.tail, vex ? styles.tailRight : styles.tailLeft]} />
+      <View style={[styles.bubble, large && styles.bubbleBelow]}>
         <Text style={[styles.name, { color: COLORS[who].name }]}>{NAMES[who]}</Text>
         {/* The whole line is always laid out, so the bubble doesn't grow while it's typed. */}
         <Text style={words}>{say.slice(0, count)}<Text style={styles.unsaid}>{say.slice(count)}</Text></Text>
@@ -81,7 +82,10 @@ const styles = StyleSheet.create({
   tail: { width: 0, height: 0, borderTopWidth: 9, borderBottomWidth: 9, borderTopColor: 'transparent', borderBottomColor: 'transparent' },
   tailLeft: { marginLeft: 6, borderRightWidth: 11, borderRightColor: '#FFFFFF' },
   tailRight: { marginRight: 6, borderLeftWidth: 11, borderLeftColor: '#FFFFFF' },
+  column: { flexDirection: 'column', paddingHorizontal: 0 },
+  tailUp: { marginTop: 6, width: 0, height: 0, borderLeftWidth: 11, borderRightWidth: 11, borderBottomWidth: 12, borderLeftColor: 'transparent', borderRightColor: 'transparent', borderBottomColor: '#FFFFFF' },
   bubble: { flex: 1, minHeight: 92, backgroundColor: '#FFFFFF', borderRadius: 14, paddingHorizontal: 13, paddingVertical: 9 },
+  bubbleBelow: { flex: 0, alignSelf: 'stretch', minHeight: 104 },
   name: { fontFamily: terminalText.phase.fontFamily, fontSize: 14, fontWeight: '800' },
   words: { flexGrow: 1, fontSize: 16, lineHeight: 21, fontWeight: '600', color: palette.base },
   unsaid: { color: 'transparent' },

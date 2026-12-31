@@ -13,6 +13,8 @@ import * as Font from "expo-font"
 import { FadeImage } from "./ComplexComponents"
 import MatrixRegularSmallCaps from "../assets/MatrixRegularSmallCaps.ttf"
 import { colors } from './ui/theme';
+import { syncDone } from './tutorial/progress';
+import { isNewPlayer } from './utils/newPlayer';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { loadCacheIndex, storedCardsMap, onCacheChange, cacheCards } from './utils/cardImages';
 
@@ -92,7 +94,9 @@ class AuthLoadingScreen extends Component {
                         // Save this player's deck pictures in the background; the cache tells the
                         // app as they arrive, so nothing waits on it.
                         this.cacheDeckPictures(userFromDB)
-                        this.props.navigation.navigate("App")
+                        // Someone new meets Juno first (WelcomePage.js), with the home page underneath.
+                        const greet = isNewPlayer(userFromDB) && isNewPlayer(userFromDB, await syncDone(userFromDB.username))
+                        this.props.navigation.navigate("App", greet ? { screen: "WelcomePage", initial: false } : undefined)
                         this.props.updateDeckList(userFromDB.decks)
                     } catch (err) {
                         // Without this the app sat on the loading screen forever when the profile couldn't be loaded.

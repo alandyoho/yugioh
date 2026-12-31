@@ -39,7 +39,7 @@ export function createLegacyNavigation(navigation, route, parentParams) {
       const root = navigationRef.isReady() ? navigationRef : rootOf(navigation);
       const rootState = root.getRootState ? root.getRootState() : root.getState();
       if (rootState && rootState.routes[rootState.index].name === name) return;
-      root.reset({ index: 0, routes: [{ name }] });
+      root.reset({ index: 0, routes: [{ name, params: navParams }] });
       return;
     }
     const stack = findStackContaining(navigation, name);

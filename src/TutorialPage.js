@@ -109,7 +109,8 @@ function TutorialPage({ navigation, user }) {
   // then its lock breaks ('open').
   const [news, setNews] = useState(null);
   const run = useRef(new Animated.Value(0)).current;
-  const known = useRef(null);
+  // Opened from Juno's greeting it starts behind Lesson 1, so what that unlocks is still news.
+  const known = useRef(navigation.getParam('fromLesson') ? [] : null);
   const scroll = useRef(null), unitTops = useRef({});
   const first = useRef(null); // the lesson to open at, once the tree has been laid out
   const showLesson = useCallback((id, animated) => {

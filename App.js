@@ -15,6 +15,7 @@ import { HomePage } from './src';
 import AuthLoadingScreen from './src/AuthLoadingPage';
 import PlayerPage from './src/PlayerPage';
 import DuelHistoryPage from './src/DuelHistoryPage';
+import WelcomePage from './src/WelcomePage';
 import TutorialPage from './src/TutorialPage';
 import LessonPage from './src/LessonPage';
 import TutorialDuelPage from './src/TutorialDuelPage';
@@ -51,6 +52,7 @@ const Screens = {
   HomePage: screen(HomePage),
   PlayerPage: screen(PlayerPage),
   DuelHistoryPage: screen(DuelHistoryPage),
+  WelcomePage: screen(WelcomePage),
   TutorialPage: screen(TutorialPage),
   LessonPage: screen(LessonPage),
   TutorialDuelPage: screen(TutorialDuelPage),
@@ -84,6 +86,8 @@ function AppFlow() {
       <AppStack.Screen name="HomePage" component={Screens.HomePage} />
       <AppStack.Screen name="PlayerPage" component={Screens.PlayerPage} />
       <AppStack.Screen name="DuelHistoryPage" component={Screens.DuelHistoryPage} />
+      {/* A new player's first screen. It has its own way out. */}
+      <AppStack.Screen name="WelcomePage" component={Screens.WelcomePage} options={{ gestureEnabled: false, animation: 'fade' }} />
       <AppStack.Screen name="TutorialPage" component={Screens.TutorialPage} />
       {/* No swipe back: it would steal drags that start near the edge. */}
       <AppStack.Screen name="LessonPage" component={Screens.LessonPage} options={{ gestureEnabled: false }} />
