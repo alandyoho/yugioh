@@ -6,7 +6,8 @@ import Icon from '@expo/vector-icons/Feather';
 import { connect } from 'react-redux';
 import { duelHistory, playerStats, showBadge } from '../backend/client';
 import { BADGES, badgeOf } from '../server/shared/badges';
-import { earnedCount, nextRank, rankFor, rankInfo, RANKS } from '../server/shared/ranks';
+import { nextRank, rankFor, rankInfo, RANKS } from '../server/shared/ranks';
+import { XP } from '../server/shared/xp';
 import { syncDone } from './tutorial/progress';
 import { updateUser } from './actions';
 import Avatar from './components/Avatar';
@@ -180,25 +181,36 @@ function History({ duels, problem, onOpen }) {
 
 const day = (at) => new Date(at).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
 
-// The ranks, by badges earned: where they are, and what's next. Each ring around their own picture.
-function Rank({ badges, picture, mine }) {
-  const have = earnedCount(badges), now = rankFor(have), next = nextRank(have);
+const DAY = 24 * 60 * 60 * 1000;
+const xpText = (n) => `${n.toLocaleString()} XP`;
+
+// Where they are on the ladder of ranks, and what's next. Each ring around their own picture.
+function Rank({ xp: { xp, losing, safeUntil }, picture, mine }) {
+  const now = rankFor(xp), next = nextRank(xp);
   const from = now ? now.at : 0;
+  const days = safeUntil ? Math.ceil((safeUntil - Date.now()) / DAY) : 0;
+  const floor = now ? `You can't drop below ${now.name}.` : '';
   return (
     <Panel label="Rank">
-      <Text style={[styles.value, now && { color: RANK_LOOKS[now.id].text }]}>{now ? now.name : 'No rank yet'}</Text>
-      <Text style={styles.note}>{count(have, 'badge')}{next ? `. ${next.at - have} more for ${next.name}` : '. The highest rank there is'}{next && mine && !now ? ', and a ring around your picture' : ''}.</Text>
-      {next && <View style={styles.rankBar}><View style={{ height: '100%', width: `${(100 * (have - from)) / (next.at - from)}%`, backgroundColor: RANK_LOOKS[next.id].text }} /></View>}
+      <View style={styles.line}>
+        <Text style={[styles.value, { flex: 1 }, now && { color: RANK_LOOKS[now.id].text }]}>{now ? now.name : 'No rank yet'}</Text>
+        <Text style={[styles.score, { color: colors.text }]}>{xpText(xp)}</Text>
+      </View>
+      {next && <View style={styles.rankBar}><View style={{ height: '100%', width: `${(100 * (xp - from)) / (next.at - from)}%`, backgroundColor: RANK_LOOKS[next.id].text }} /></View>}
+      <Text style={styles.note}>{next ? `${xpText(next.at - xp)} to ${next.name}` : 'The highest rank there is'}</Text>
+      {mine && losing > 0 && <Text style={[styles.note, { color: palette.amber }]}>You're losing {xpText(losing)} a day. Finish a duel to stop it. {floor}</Text>}
+      {mine && !losing && days > 0 && days <= 3 && <Text style={[styles.note, { color: palette.amber }]}>Earn some XP within {count(days, 'day')}, or you'll start to lose it. {floor}</Text>}
       <View style={styles.ranks}>
         {RANKS.map((r) => (
-          <View key={r.id} style={[styles.rankStep, have < r.at && { opacity: 0.5 }]} accessible
-            accessibilityLabel={`${r.name}: ${count(r.at, 'badge')}${now && r.id === now.id ? (mine ? '. Your rank' : '. Their rank') : ''}`}>
-            <Avatar imageURL={picture} rank={r.id} size={54} moving={have >= r.at} />
+          <View key={r.id} style={[styles.rankStep, xp < r.at && { opacity: 0.5 }]} accessible
+            accessibilityLabel={`${r.name}: ${xpText(r.at)}${now && r.id === now.id ? (mine ? '. Your rank' : '. Their rank') : ''}`}>
+            <Avatar imageURL={picture} rank={r.id} size={54} moving={xp >= r.at} />
             <Text style={[styles.rankStepName, { color: RANK_LOOKS[r.id].text }]}>{r.name}</Text>
-            <Text style={styles.badgeNote}>{count(r.at, 'badge')}</Text>
+            <Text style={styles.badgeNote}>{xpText(r.at)}</Text>
           </View>
         ))}
       </View>
+      {mine && <Text style={[styles.note, { marginTop: 14 }]}>Duels and badges earn XP. Wins, streaks and longer duels earn more. After {count(XP.graceDays, 'day')} without any you lose a little each day, but never your rank.</Text>}
     </Panel>
   );
 }
@@ -349,7 +361,7 @@ function PlayerPage({ navigation, user, updateUser: saveUser }) {
             </Panel>
           )}
           {page && tab === 'Stats' && <Stats stats={page.stats} mine={mine} />}
-          {page && tab === 'Badges' && <Rank badges={page.badges} picture={picture} mine={mine} />}
+          {page && page.xp && tab === 'Badges' && <Rank xp={page.xp} picture={picture} mine={mine} />}
           {page && tab === 'Badges' && <Badges badges={page.badges || []} shown={shown} onOpen={setLooking} />}
           {page && mine && tab === 'Rivals' && <Rivals rivals={page.rivals} month={page.month} me={me} onOpen={see} onChallenge={challenge} />}
           {mine && tab === 'History' && <History duels={history.duels} problem={history.problem} onOpen={(d) => navigation.push('DuelHistoryPage', { id: d.id, username: me })} />}

@@ -19,7 +19,7 @@
 //   GET    /stats?username=&of=                         a player's stats, yours or a friend's (playerStats.js)
 //   GET    /duel/history?username=&id=                 your finished duels, or one of them move by move (duelHistory.js)
 //   POST   /tutorial  { username, done }              adds finished Tutorial lessons, answers all of them: { done }
-//   GET    /rank?username=                              your rank, by badges earned (shared/ranks.js): { rank }
+//   GET    /rank?username=                              your rank, by XP (shared/xp.js, ranks.js): { rank }
 //   POST   /badges/show  { username, badge }           the badge beside your name (shared/badges.js), or null
 //   POST   /players/rename  { username, name }          change the name you're shown by (playerNames.js)
 //   GET    /duel/mine?username=…                            your unfinished duels (rooms.js)
@@ -54,6 +54,7 @@ import { resetCodeEmail } from './mailer.js';
 import { duelInviteNotification, deckGiftNotification, turnNotification, responseNotification, resumeNotification } from './push.js';
 import { createPresence, PING_MS } from './presence.js';
 import { badgesOf } from '../shared/badges.js';
+import { xpOf } from '../shared/xp.js';
 import { createRanks } from './ranks.js';
 import { withLessons } from '../shared/tutorial-units.js';
 import { checkWrite, AccessError } from './access.js';
@@ -642,7 +643,9 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
         const card = stats.favoriteCard && cards.card(stats.favoriteCard.name);
         if (card) stats.favoriteCard.card_images = (card.card_images || []).slice(0, 1);
         const { badge = null } = db.getDocument('users', name) || {};
-        return { username: name, imageURL: pictureOf(name), rank: rankOf(name), badge, badges: badgesOf(records, name, db.getDocument(TUTORIAL, name)), stats };
+        const tutorial = db.getDocument(TUTORIAL, name), badges = badgesOf(records, name, tutorial);
+        const xp = xpOf(records, name, tutorial, Date.now(), badges);
+        return { username: name, imageURL: pictureOf(name), rank: xp.rank, xp, badge, badges, stats };
       };
       if (of !== username) {
         if (!areFriends(mine, db.getDocument('users', of))) throw new HttpError(403, "You can only see your friends' stats", 'permission-denied');

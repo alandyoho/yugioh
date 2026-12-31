@@ -1,8 +1,8 @@
 // Each player's rank (shared/ranks.js), sent wherever their picture is. Worked out from the duel
 // records like the badges, so nothing is stored. Kept in memory until another duel is recorded or
-// the player finishes a lesson: lists of players ask for everyone's at once.
-import { badgesOf } from '../shared/badges.js';
-import { earnedCount, rankFor } from '../shared/ranks.js';
+// the player finishes a lesson: lists of players ask for everyone's at once. (XP drops with time,
+// but never past the rank's floor.)
+import { xpOf } from '../shared/xp.js';
 import { RECORDS } from './duelRecords.js';
 
 export function createRanks(db, tutorialCollection) {
@@ -19,7 +19,7 @@ export function createRanks(db, tutorialCollection) {
     const kept = known.get(username);
     if (kept && kept.units === units) return kept.rank;
     if (!records) records = db.listDocuments(RECORDS).map(({ data }) => data);
-    const rank = (rankFor(earnedCount(badgesOf(records, username, tutorial))) || { id: null }).id;
+    const { rank } = xpOf(records, username, tutorial);
     known.set(username, { units, rank });
     return rank;
   };
