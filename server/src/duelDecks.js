@@ -176,6 +176,8 @@ export function applyDeckRequest({ room, stored, username, request, loadDeck, ra
         }
         b.hand = [...(b.hand || []), ...drawn.filter((c) => !destroyed.includes(c))];
         room.duel = noteDrew(room.duel, username, drawn.filter((c) => !destroyed.includes(c)), !['effect', 'extra'].includes(reason) && isNormalDraw(room.duel, username) ? 'normal' : 'effect');
+        // The turn's normal draw made from the Deck itself: reopening the duel mustn't draw another.
+        if (reason === 'deck' && drawn.length && room.duel && isNormalDraw(room.duel, username)) room.duel = { ...room.duel, drawnTurn: room.duel.turn };
         result.drawn = drawn.length;
         result.empty = drawn.length < count;
         break;

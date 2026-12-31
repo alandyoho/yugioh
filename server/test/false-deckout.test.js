@@ -51,7 +51,9 @@ test('over the network: the duel goes on, and the card can still be drawn', asyn
     assert.equal(after.duel.result, null);
     assert.notEqual(after.duel.drawnTurn, 2);
     const draw = () => go('POST', '/duel/deck', { host: 'ann', username: player, op: 'draw' }, tokens[player]);
-    assert.equal((await draw()).drawn, 1);
+    // Drawn by hand from the Deck: that was this turn's draw, so reopening the duel won't draw again.
+    assert.equal((await go('POST', '/duel/deck', { host: 'ann', username: player, op: 'draw', reason: 'deck' }, tokens[player])).drawn, 1);
+    assert.equal((await now()).duel.drawnTurn, 2);
     assert.equal((await draw()).drawn, 1);
     assert.equal((await draw()).drawn, 0);
     await giveUp();
