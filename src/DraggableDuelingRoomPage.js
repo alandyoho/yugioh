@@ -1079,7 +1079,7 @@ class DraggableDuelingRoomPage extends Component {
                 // Equip Shot: the Equip Card moves to their monster, then the two battle at once.
                 if (step.do === "equipShot") {
                     const slot = z => (z && z.card ? z.card : z), ready = c => c && c.exists && !c.set && !c.defensePosition
-                    const holder = c => (c && c.exists && !c.set && (mine.m1 || []).findIndex((z, i) => i > 0 && ready(slot(z)) && c.equippedTo && c.equippedTo.board === thisBoard && isIt(slot(z), c.equippedTo)))
+                    const holder = c => (c && c.exists && !c.set && (mine.m1 || []).findIndex((z, i) => i > 0 && ready(slot(z)) && c.equippedTo && c.equippedTo.board === thisBoard && sameCopy(slot(z), c.equippedTo)))
                     const equips = [["mine", mine], ["theirs", theirs]].flatMap(([side, b]) => (b.st || []).map((z, index) => ({ key: `${side}:spelltraps:${index}`, card: slot(z), side, zone: "spelltraps", index }))).filter(o => holder(o.card) > 0)
                     if (!equips.length) throw stop("None of your Attack Position monsters has an Equip Card.")
                     const first = equips.length === 1 ? [equips[0].key] : await this.pickCards({ title: card.name, question: "Move which Equip Card?", options: equips, n: 1, upTo: false })
