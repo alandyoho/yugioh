@@ -3,6 +3,7 @@
 //   { say, who, mood }                                      a line; a tap goes on
 //   { act: 'read' | 'pick', card, say }                     hold a card to read it / tap the right one
 //   { act: 'summon' | 'attack', card, say, wrong, guide }   one move. guide: finger, arrow and glow
+//     call: on a Summon, the monster Marauding Captain brings along; wrongCall is said for another
 //     use: on an attack, the cards to use in the middle of it; wrongUse is said for others
 //   { act: 'turn', card, say, wrong, guide }                double-tap: change position, or flip
 //   { act: 'effect', card, target, say, wrong, wrongTarget }  use a monster's effect; target: the monster to Tribute
@@ -23,6 +24,8 @@
 //   { act: 'solve', say, hint, lose }                       a board to win any way you like
 //   { ask: { options, answer, why, match, shows }, say }    a question. match: two monsters to show with it; shows: a card
 //   { order: { items, shown }, say }                        put the items in order
+//   { deal: { decks, answer, why }, say }                   deal hands from different Decks, then choose one
+//   { trim: { cards, out, keep, keepAny, why }, say }       take out the cards that don't belong; out: why, for each
 // A 'summon' step can ask for how: 'set'; wrongHow is said when the other way is chosen. In a "solve" step
 // with turns, held and broke are what Vex says after his attack. turn: what he says as his turn starts.
 // {name} in a line is the player's username.
@@ -891,6 +894,96 @@ const longGame = {
   ],
 };
 
+// Unit 10: Deck Building. The numbers in these lines are worked out in deck.js, and the tests check them.
+const forty = {
+  id: 'forty', title: 'Forty', icon: 'grid', about: 'How big, and how many copies',
+  steps: [
+    vex('smug', 'My Deck has sixty cards. SIXTY. Every card I like is in there somewhere.', { board: planBoard({ hand: ['raider'] }) }),
+    juno('calm', 'A Main Deck has 40 to 60 cards, with up to 3 copies of each. “Somewhere” is the problem.'),
+    juno('calm', 'You play 3 copies of your best card. Which Deck puts it in your opening hand more often?', { ask: { shows: 'raider', options: ['The 40-card Deck', 'The 60-card Deck', 'It makes no difference'], answer: 0, why: 'Right. 34% of opening hands, against 23% with 60 cards.' } }),
+    juno('calm', 'So start at 40, and make every extra card earn its place.'),
+    juno('calm', 'Some cards are so strong that they’re Limited: only 1 copy in a Deck. Dark Hole is one. You’d like 3. What do you do?', { ask: { shows: 'darkhole', options: ['Play 1, and other cards that destroy monsters', 'Play 3 and hope nobody counts'], answer: 0, why: 'Right. The Deck Constructor stops you at the limit anyway.' } }),
+    juno('calm', 'You have a monster you love, but it only helps in one duel out of ten. How many copies?', { ask: { options: ['3: I love it', '1, or none'], answer: 1, why: 'Right. Play 3 of what you always want to see.' } }),
+    vex('smug', 'More cards, more power. It’s simple.', { ask: { options: ['He’s right', 'He’s wrong: more cards means seeing the best ones less'], answer: 1, why: 'So THAT’S where my dragon has been.' } }),
+    juno('joy', 'Forty cards, no passengers.'),
+  ],
+};
+
+const mix = {
+  id: 'the-mix', title: 'The Mix', icon: 'pie-chart', about: 'Monsters, Spells and Traps',
+  steps: [
+    vex('smug', 'Monsters win duels. So: all monsters. You’re welcome.', { board: planBoard({ hand: ['raider', 'gemini', 'ox', 'celtic', 'doll'] }) }),
+    juno('calm', 'A hand like that can fight, but it can’t answer anything. You want some of each.'),
+    juno('hint', 'Three Decks of 40. Deal a hand from each, more than once if you like. Then choose the one to play.', { deal: { decks: [{ monsters: 8, wrong: 'Plenty of answers, but too often nobody to fight with.' }, { monsters: 20, wrong: '' }, { monsters: 34, wrong: 'Plenty of fighters, but too often nothing to clear the way.' }], answer: 1, why: 'Right. 95% of its hands have some of each. Around half monsters is a good place to start.' } }),
+    vex('smug', 'Fine. Here’s a Deck of mine. It’s perfect.'),
+    juno('hint', 'It wins by attacking with small monsters. Three of these cards don’t belong. Tap them to take them out.', { trim: {
+      cards: ['raider', 'gemini', 'poly', 'skull', 'fissure', 'dragon', 'armor', 'lord'],
+      out: { poly: 'Right. With no Fusion Monsters, Polymerization does nothing.', dragon: 'Right. Two Tributes is a lot to ask of a Deck this small and quick.', lord: 'Right. Lord of D. only protects Dragons.' },
+      keep: { skull: 'One Tribute for 2500 ATK is worth it, now and then. Which cards need something this Deck doesn’t have?', armor: 'Sakuretsu Armor stops any attacker. Keep it.', fissure: 'Fissure clears the way for your attackers. Keep it.' },
+      keepAny: 'That’s one of its attackers. Which cards need something this Deck doesn’t have?',
+      why: 'That’s all three. Every card left works by itself.' } }),
+    juno('calm', 'How many monsters that need Tributes should a 40-card Deck have?', { ask: { options: ['A few', 'As many as possible: they’re the strongest'], answer: 0, why: 'Right. You need small monsters on the field before a big one can come out.' } }),
+    vex('shock', 'You cut my DRAGON.'),
+    juno('joy', 'A good card in the wrong Deck is a bad card.'),
+  ],
+};
+
+const YOU_SHOW = ['Yes', 'No, it’s secret'];
+const find = {
+  id: 'go-find-it', title: 'Go Find It', icon: 'search', about: 'Cards that search your Deck',
+  steps: [
+    vex('smug', 'One card in your hand, and it’s not even a monster. What’s it going to do, READ to me?', { board: planBoard({ vex: 1600, hand: ['rota'], deck: ['celtic', 'raider', 'tune'] }) }),
+    juno('calm', 'Reinforcement of the Army adds a Level 4 or lower Warrior from your Deck to your hand. It’s whichever one you need today.', { lit: 'hand' }),
+    juno('hint', 'He has 1600 Life Points and no monsters. Win this turn.', { act: 'solve', hint: 'Celtic Guardian has 1400 ATK, and that’s not enough. Look for a stronger Warrior.', lose: ['juno', 'hint', 'You found a Warrior, but not the right one. You need 1600 ATK.'] }),
+    vex('shock', 'You had an EMPTY hand! That was one card!'),
+    juno('calm', 'Vorse Raider was in your Deck too, with 1900 ATK. Why couldn’t you add it?', { ask: { shows: 'raider', options: ['Its Level is too high', 'It’s a Beast-Warrior, and that isn’t a Warrior'], answer: 1, why: 'Right. The type has to match exactly.' } }),
+    juno('calm', 'You play 3 Tune Warrior and 1 Reinforcement of the Army. How many cards in your Deck get you Tune Warrior?', { ask: { shows: 'tune', options: ['3', '4'], answer: 1, why: 'Right. That’s 43% of opening hands instead of 34%.' } }),
+    juno('calm', 'You add a card with Reinforcement of the Army. Do you show it to him?', { ask: { shows: 'rota', options: YOU_SHOW, answer: 0, why: 'Right. He gets to see that it’s a Warrior, Level 4 or lower.' } }),
+    vex('smug', 'Looking through your own Deck is cheating.', { ask: { options: ['He’s right', 'He’s wrong: a card told you to'], answer: 1, why: 'Then why did they shout at ME for it?' } }),
+  ],
+};
+
+const plusOne = {
+  id: 'one-plus-one', title: 'One Plus One', icon: 'git-merge', about: 'Cards that work together',
+  steps: [
+    vex('smug', 'A captain with 1200 ATK and some guy with an antenna. I’m shaking.', { board: planBoard({ vex: 700, foe: { 2: 'raider' }, hand: ['captain', 'tune'], extra: ['gaia'] }) }),
+    juno('calm', 'Neither of them beats Vorse Raider. But when you Normal Summon Marauding Captain, it brings another monster along.', { lit: 'hand' }),
+    juno('hint', 'Normal Summon Marauding Captain, and bring Tune Warrior.', { act: 'summon', card: 'captain', call: 'tune', guide: true, wrong: 'Marauding Captain first. It brings the other one.', wrongHow: 'Face-down, it brings nobody. Choose Normal Summon.', wrongCall: 'Don’t come alone. Choose Tune Warrior.' }),
+    juno('hint', 'Level 3 and Level 3, and one is a Tuner. Synchro Summon Gaia Knight.', { act: 'special', card: 'gaia', with: ['captain', 'tune'], guide: true, wrong: 'Open your Extra Deck, and drag Gaia Knight onto Marauding Captain.' }),
+    juno('hint', '2600 ATK. Finish it.', { act: 'attack', card: 'gaia', wrong: 'Drag Gaia Knight onto Vorse Raider.' }),
+    vex('shock', 'Two weak cards are supposed to be TWO WEAK CARDS!'),
+    juno('joy', 'That’s a combo: cards that are worth more together than apart.'),
+    juno('calm', 'A combo needs two certain cards, and you play 3 copies of each. How many opening hands have both?', { ask: { options: ['About 1 in 10', 'About half', 'Nearly all of them'], answer: 0, why: 'Right. So choose combos whose cards are useful alone, too.' } }),
+    juno('calm', 'Which combo would you rather build a Deck around?', { ask: { options: ['Four certain cards, and you win at once', 'Any two Level 4 monsters, for an Xyz Monster'], answer: 1, why: 'Right. The best combo is the one that happens.' } }),
+    vex('smug', 'My combo needs five cards. When it works, it’s UNSTOPPABLE.', { ask: { options: ['He’s right to build around it', 'He’s wrong: it will almost never work'], answer: 1, why: 'It worked once. Nobody was watching.' } }),
+  ],
+};
+
+const three = {
+  id: 'best-of-three', title: 'Best of Three', icon: 'repeat', about: 'Matches and Side Decks',
+  steps: [
+    vex('smug', 'One duel is luck. Let’s play three. I’ll be lucky three times.', { board: planBoard({ foeBack: { 1: { k: 'hole', seen: true }, 2: { k: 'armor', seen: true }, 3: { k: 'gravity', up: true } }, hand: ['fissure', 'typhoon', 'elf'] }) }),
+    juno('calm', 'That’s a Match: the first to win two duels. You can choose one here when you open a room.'),
+    juno('calm', 'At tournaments you also bring a Side Deck: up to 15 cards you can swap in between duels. This app doesn’t have it yet, but the thinking makes any Deck better.'),
+    juno('hint', 'In the first duel, these beat you. Tap the card you’d want more of in the second.', { act: 'pick', card: 'typhoon', wrong: 'What beats Traps?' }),
+    juno('calm', 'Another rival plays almost no Spells or Traps. Which card would you take out against them?', { ask: { options: ['Vorse Raider', 'Mystical Space Typhoon', 'Fissure'], answer: 1, why: 'Right. A card with nothing to destroy is an empty card.' } }),
+    juno('calm', 'You lost the first duel of a Match. Who chooses who goes first in the second?', { ask: { options: ['You do', 'The winner does', 'Nobody, it’s a coin toss'], answer: 0, why: 'Right. The loser chooses.' } }),
+    vex('smug', 'I lost the first duel. So the Match is over.', { ask: { options: ['He’s right', 'He’s wrong: you need two wins'], answer: 1, why: 'I knew that. I was being DRAMATIC.' } }),
+    juno('joy', 'After every duel, ask which card sat in your hand doing nothing. That’s the one to change.'),
+  ],
+};
+
+const builtBoard = planBoard({ phase: 'main1', vex: 1800, mine: { 1: 'ox' }, foe: { 1: 'raider', 3: 'skull' }, hand: ['rota', 'tune', 'fissure', 'elf'], deck: ['celtic', 'captain'], extra: ['gaia', 'archfiend', 'pearl'] });
+const built = {
+  id: 'built-to-win', title: 'Built to Win', icon: 'award', about: 'Final challenge: one turn, no hints', final: true,
+  steps: [
+    vex('smug', 'Forty cards. I counted. I even took the dragon out. Now show me what YOURS does.', { board: builtBoard }),
+    juno('calm', 'He has 1800 Life Points. Win this turn, with everything you built.', { act: 'solve', board: builtBoard, lose: ['vex', 'smug', 'Nice cards. Shame they’ve never met each other.'] }),
+    vex('shock', 'One Spell. ONE Spell did all of that.'),
+    vex('respect', 'I’m rebuilding my Deck tonight, {name}. ...You could look at it. If you want. I don’t care.'),
+  ],
+};
+
 export const UNITS = [
   { id: 'first-blood-unit', title: 'First Blood', about: 'Bring your rival to zero', lessons: [zero, read, summon, clash, path, final] },
   { id: 'hold-the-line', title: 'Hold the Line', about: 'Defense, Setting and Tributes', lessons: [shields, faceDown, surprise, price, choose, wall] },
@@ -900,7 +993,8 @@ export const UNITS = [
   { id: 'the-extra-deck', title: 'The Extra Deck', about: 'Xyz, Synchro and Fusion', lessons: [otherDeck, underneath, doTheMath, together, around, fullPower] },
   { id: 'card-text', title: 'Card Text', about: 'Read any card', lessons: [semicolon, target, leave, once, whenIf, finePrint] },
   { id: 'battle', title: 'Battle', about: 'Win every fight', lessons: [through, notYet, damageStep, replay, whoHits, blow] },
-  { id: 'strategy', title: 'Strategy', about: 'Think one turn ahead', lessons: [count, save, water, keepBack, pressure, longGame], next: 'Deck Building' },
+  { id: 'strategy', title: 'Strategy', about: 'Think one turn ahead', lessons: [count, save, water, keepBack, pressure, longGame] },
+  { id: 'deck-building', title: 'Deck Building', about: 'Make a Deck that works', lessons: [forty, mix, find, plusOne, three, built], next: 'Mastery' },
 ];
 
 export const LESSONS = UNITS.flatMap((unit) => unit.lessons);
